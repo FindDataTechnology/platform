@@ -301,6 +301,50 @@ test("缺 priority 字段按 0 处理（真实旧行都是 DEFAULT 0）", async 
   assert.equal(ranked[0].changeId, "expedited");
 });
 
+// ── tide-priority-crosses-rank：operator band 跨 MODE_RANK 层 ────────────────
+test("priority=200 的 pool 卡越过 rework 卡（跨层正例）", async () => {
+  const { rankDispatchable } = await import("./tide-drive.mjs");
+  const ranked = rankDispatchable([
+    { changeId: "plain-rework", mode: "rework", priority: 0 },
+    { changeId: "urgent-pool", mode: "pool", priority: 200 },
+  ]);
+  assert.equal(ranked[0].changeId, "urgent-pool");
+});
+
+test("priority=50 (<floor 100) 不跨层：rework 仍先（回归负例）", async () => {
+  const { rankDispatchable } = await import("./tide-drive.mjs");
+  const ranked = rankDispatchable([
+    { changeId: "near-pool", mode: "pool", priority: 50 },
+    { changeId: "plain-rework", mode: "rework", priority: 0 },
+  ]);
+  assert.equal(ranked[0].changeId, "plain-rework");
+});
+
+test("operator band 内按 priority 排序（200 > 0 同 mode 仍成立）", async () => {
+  const { rankDispatchable } = await import("./tide-drive.mjs");
+  const ranked = rankDispatchable([
+    { changeId: "cross-pool", mode: "rework", priority: 0 },
+    { changeId: "big-pool", mode: "pool", priority: 200 },
+    { changeId: "small-pool", mode: "pool", priority: 100 },
+  ]);
+  assert.equal(ranked[0].changeId, "big-pool");
+  assert.equal(ranked[1].changeId, "small-pool");
+});
+
+test("launchLineOf 跨层行带 [cross-rank] 标记", async () => {
+  const { launchLineOf } = await import("./tide-drive.mjs");
+  assert.match(launchLineOf({ changeId: "x", mode: "pool", priority: 200 }), /\[cross-rank\]$/);
+  assert.doesNotMatch(launchLineOf({ changeId: "y", mode: "pool", priority: 50 }), /cross-rank/);
+});
+
+test("prioritizeNote 200 报跨层、50 报同层且不含「跨层」", async () => {
+  const { prioritizeNote } = await import("./tide-drive.mjs");
+  assert.match(prioritizeNote(200), /跨层生效/);
+  const near = prioritizeNote(50);
+  assert.match(near, /同层提前/);
+  assert.doesNotMatch(near, /跨层/);
+});
+
 test("tasks.yaml 声明 priority 即可加急（plan → card → ledger 全链）", async () => {
   const { normalizeTaskPlan } = await import("../server/tide-task-plan.js");
   const raw = { tasks: [{ id: "1.1", kind: "implement", role: "tide-implementer", change: "demo", priority: 7, files: ["a.js"], acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };
