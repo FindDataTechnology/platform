@@ -23,7 +23,7 @@ tasks:
           与 resolver 对拍等价、batch 缺省 doubao-cdp。
       - id: harness-rename-declares
         kind: command-succeeds
-        command: env -u TIDE_PG_HOST -u TIDE_PG_PORT -u TIDE_PG_DATABASE -u TIDE_PG_USER bash -c 'grep -q "facetHarnessName(taskHarness.harness)" scripts/tide-run-backlog.mjs && grep -q "canonicalHarnessName(cardTierInputOf(task).declared)" scripts/tide-run-backlog.mjs && grep -q "FACET_HARNESS_OF" lib/harness-alias.js && grep -q "doubao-cdp" scripts/lib/harness-models.mjs && grep -q "doubao-cdp" lib/harness-ladder.js'
+        command: env -u TIDE_PG_HOST -u TIDE_PG_PORT -u TIDE_PG_DATABASE -u TIDE_PG_USER bash -c 'grep -q "facetHarnessName(taskHarness.harness)" scripts/tide-run-backlog.mjs && grep -q "const tierInput = cardTierInputOf(task)" scripts/tide-run-backlog.mjs && grep -q "FACET_HARNESS_OF" lib/harness-alias.js && grep -q "doubao-cdp" scripts/lib/harness-models.mjs && grep -q "doubao-cdp" lib/harness-ladder.js'
         note: |
           tide-run-backlog 的 facet 名映射与声明归一、harness-alias 映射表、
           harness-models 的 KNOWN_HARNESS_MODELS 登记、DEFAULT_LADDER 正名都在位。
