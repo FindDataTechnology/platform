@@ -404,3 +404,46 @@ test("坏声明不得开盘：空白/非字符串 root 在舰队级与 agent 级
   });
   assert.equal(agentKept.workspace.shared.root, "/srv/solo", "agent 合法盘根去空白后照旧生效");
 });
+
+// 读面同形的**写入口**：delta 第一条场景说的是「一支舰队声明 workspace → 运行域
+// 读回同形」——声明从哪来？运行域的 POST /api/fleets（建队）与 PATCH /:id 是舰队
+// 行的两个写入口。PATCH 有 `normalizeFleetWorkspace` 闸；建队路由却只认 name，
+// 请求体里的 workspace 被整段忽略——调用者拿到了 201，读回的却是 null（声明
+// 静默丢失，正是「MUST NOT 只停在…而无宿主可消费」的反面：这次连存都没存）。
+// 用真路由 + 真 sqlite 文件跑：坏的形状必须 400（不是静默丢弃半合法声明），
+// 合法声明落库且读回与声明同形（`root` 去空白后原样、`members` 不丢、不凭空补
+// `tenant`/`unit`），未声明仍是 null。
+test("HTTP 建队写入口：workspace 与 PATCH 同形（合法落库、坏声明 400、未声明 null）", async () => {
+  const db = createFleetDatabase({ file: path.join(ROOT, "create-face.db") });
+  setFleetDatabase(db);
+  const app = express();
+  app.use(express.json());
+  createFleetRoutes(app, { cellUserEmail: "owner@local" });
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const base = `http://127.0.0.1:${server.address().port}/api/fleets`;
+    const post = (body) => fetch(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+    const ok = await post({ name: "Declared", workspace: { root: "  /srv/disk  ", members: ["m1", "m2"], tenant: "spoof", unit: "spoof" } });
+    assert.equal(ok.status, 201);
+    const created = (await ok.json()).fleet;
+    assert.deepEqual(
+      created.workspace,
+      { root: "/srv/disk", members: ["m1", "m2"] },
+      "建队写入口必须把声明落库并与 PATCH 同形（root 去空白、members 不丢、不存 tenant/unit）",
+    );
+    // 同一行的独立读面（getFleet）也必须同形——响应体不是唯一真相。
+    assert.deepEqual(db.getFleet(created.id).workspace, { root: "/srv/disk", members: ["m1", "m2"] });
+
+    const bad = await post({ name: "Bad", workspace: { root: "   " } });
+    assert.equal(bad.status, 400, "坏声明（空白 root）必须 400，不得静默建出一支没有盘的队");
+    assert.equal(db.listFleets({ ownerEmail: "owner@local" }).filter((f) => f.name === "Bad").length, 0, "坏声明不得留下半截舰队行");
+
+    const none = await post({ name: "Legacy" });
+    assert.equal(none.status, 201);
+    assert.equal((await none.json()).fleet.workspace, null, "未声明 = null，不是 {}");
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});

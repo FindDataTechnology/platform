@@ -4903,10 +4903,25 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       if (!name || typeof name !== "string" || !name.trim()) {
         return res.status(400).json({ error: "Fleet name is required" });
       }
+      // Fleet-level shared disk (openspec:shared-agent-workspace「舰队级共享盘
+      // 声明在运行域同形可读」): creating a fleet is a WRITE face for the same
+      // declaration PATCH /:id accepts — before this, a body-carried `workspace`
+      // was dropped here while the caller got a 201, so a fleet read back `null`
+      // and the declaration never reached the run domain at all. Same shape gate
+      // as PATCH (`normalizeFleetWorkspace`): a malformed one is refused, not
+      // silently half-stored. Absent = null (undeclared is not `{}`).
+      let workspace = null;
+      if (req.body?.workspace !== undefined) {
+        workspace = normalizeFleetWorkspace(req.body.workspace);
+        if (workspace === undefined) {
+          return res.status(400).json({ error: "workspace must be {root: string, members?: string[]} or null" });
+        }
+      }
       const fleet = getFleetDatabase().createFleet({
         id: fleetId(),
         name: name.trim().slice(0, 120),
         ownerEmail: user.email,
+        workspace,
       });
       res.status(201).json({ fleet });
     } catch (err) {
@@ -5756,4 +5771,3 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   if (typeof guard === "function") app.use(mount, guard, router);
   else app.use(mount, router);
 }
-
