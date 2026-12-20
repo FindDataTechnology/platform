@@ -3540,16 +3540,17 @@ export function resolveCardHarness(task, {
   });
   // 不换人时这张卡会跑在哪：既是优先级链，也是换人事件里的 from。
   const base = chain;
-  // 2026-12-20 用户裁决：大卡（acc>=3 ∨ files>=4）在 doubao-cdp 不行时优先
-  // claude-acp，不先掉回 doubao-acp（同账号通道）。只在 base 为大卡 CDP 时
-  // 交换阶梯里 doubao-acp / claude-acp 的次序；小卡/声明他家的卡不受影响。
+  // 2026-12-21 用户裁决：大卡（acc>=3 ∨ files>=4）在 doubao-cdp 不行时优先
+  // codex-acp（旧配置含 claude-acp 时兼容），不先掉回 doubao-acp（同账号通道）。
+  // 只在 base 为大卡 CDP 时交换阶梯里 doubao-acp / 该兜底通道的次序；小卡/声明他家的卡不受影响。
   const escalationLadder = (() => {
     if (!isBigCardTask(task) || base?.harness !== "doubao-cdp") return ladder;
     const order = Array.isArray(ladder?.priority) ? ladder.priority.slice() : [];
     const iAcp = order.indexOf("doubao-acp");
-    const iClaude = order.indexOf("claude-acp");
-    if (iAcp === -1 || iClaude === -1) return ladder;
-    [order[iAcp], order[iClaude]] = [order[iClaude], order[iAcp]];
+    const fallbackName = order.includes("codex-acp") ? "codex-acp" : (order.includes("claude-acp") ? "claude-acp" : null);
+    const iFallback = fallbackName ? order.indexOf(fallbackName) : -1;
+    if (iAcp === -1 || iFallback === -1) return ladder;
+    [order[iAcp], order[iFallback]] = [order[iFallback], order[iAcp]];
     return { ...ladder, priority: order };
   })();
 
@@ -5125,7 +5126,7 @@ function facetChatRunner() {
       // (586-line frontend = 20min+ measured, 7 cards hit turn_timeout in 40
       // minutes on the claude overflow lane). Default doubles for claude unless
       // the operator pins --turn-deadline-ms explicitly.
-      const DEFAULT_TURN_MS = { claude: 40 * 60 * 1000, "claude-acp": 40 * 60 * 1000, doubao: 20 * 60 * 1000, "doubao-cdp": 20 * 60 * 1000, "doubao-acp": 20 * 60 * 1000 };
+      const DEFAULT_TURN_MS = { claude: 40 * 60 * 1000, "claude-acp": 40 * 60 * 1000, "codex-acp": 40 * 60 * 1000, doubao: 20 * 60 * 1000, "doubao-cdp": 20 * 60 * 1000, "doubao-acp": 20 * 60 * 1000 };
       const turnDeadlineMs = (() => {
         const fallback = DEFAULT_TURN_MS[taskHarness.harness] ?? 20 * 60 * 1000;
         const n = Number(arg("turn-deadline-ms", String(fallback)));
