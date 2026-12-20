@@ -1,105 +1,53 @@
 # land-fleet-workspace-shared-agent-declaration — Verify
 
 变更: land-fleet-workspace-shared-agent-declaration
-基线: aee6e719f3adbc34a358ab47c8a53548e5f45b3b
-分支: drive/land-fleet-wor
+基线（卡片声明）: 10b06049938b053f57bc8e3a13d7e68785e85c52
+实测 HEAD: a2202edd201c9a0ac36aa46d4f8ec19dd7080af0（分支 drive/land-fleet-workspace-shared-agent-declaration）
 验证角色: tide-verifier
-日期: 2026-12-15
+日期: 2026-12-20 22:09
+明细证据: openspec/changes/land-fleet-workspace-shared-agent-declaration/notes/verify-20261220-220953.md
 
 ## CI
 
-命令: `gh run list --repo FindDataTechnology/platform --commit aee6e719f3adbc34a358ab47c8a53548e5f45b3b --limit 5 --json headSha,conclusion,status,databaseId`
-
-输出: `[]`
-
-结论: 结构性 no-run（公开仓无 run 对应此 commit）。基线 commit 是内部整合分支的 merge commit，未推公开仓。ci=unknown。
+命令: `gh run list --repo FindDataTechnology/platform --commit 10b06049938b053f57bc8e3a13d7e68785e85c52 --limit 5 --json headSha,conclusion,status,databaseId`
+输出: `[]`（RC=0）
+补证: `gh api repos/FindDataTechnology/platform/commits/10b06049…` → `No commit found for SHA` (HTTP 422)；HEAD `a2202edd…` 同 422。两个 sha 都不在公开仓，公开仓 CI 本身在跑（`CI @ cdc5793052` = failure、`CI @ eb654dde36` = success）。
+结论: ci = **no-run（未知）**。结构性原因是交付提交只在 gitee origin / 本地分支，未推 github remote；不是超时、不是鉴权失败。
 
 ## Acceptance per Scenario
 
-### 1. 声明落到运行域且读回同形
+统一复跑:
+- `node tmp/verify-land-fleet-ws-probe.mjs` → **10/10 PASS, 0 FAIL**（rc=0）
+- `node --test test/fleet-workspace-on-run-domain.test.mjs` → **11 pass / 0 fail**
 
-命令: `node --test test/fleet-workspace-on-run-domain.test.mjs`
+| Scenario | 真实判点 | 真实输出 | 判定 |
+|---|---|---|---|
+| 1 声明落到运行域且读回同形 | 真 sqlite 文件写→读；`probe:64`（`:68` 文件存在、`:70` 同形、`:71/:72` 不补 tenant/unit）+ 真 HTTP 列表读面 `probe:252`（`app.listen` :261 / `fetch` :264） | `{"workspace":{"root":"/srv/disk","members":["m1","m2"]}}`；列表读面 `{"declared":{"root":"/srv/disk","members":["m1","m2"]},"undeclared":null}` | PASS |
+| 2 旧行读回 null | `probe:77`（`:89/:90/:91`，含 `notDeepEqual(…,{})`） | `{"legacy":null,"undeclared":null}` | PASS |
+| 3 舰队声明驱动运行时落盘 | `probe:96` 真 provisioner(`createFleetDatabase`+`provisionFleetFromTemplate`) → `composeDescriptor` → 真 FS 盘根 | `{"dataDir":"/var/folders/.../srv-shared-disk","tenant":"owner@x.com","workspaceSource":"fleet"}` | PASS（计算落点级；tasks 2.2 仍 BLOCKED） |
+| 4 agent 覆盖胜且留痕 | `probe:170` | `{"root":"/srv/agent","workspaceSource":"agent","alias":"agent"}` | PASS |
+| 5 agent 单独声明照旧 | `probe:329` | `{"byteIdenticalToBaseline":true,"workspaceSource":"agent"}` | PASS |
+| 6 未声明不改变行为 | `probe:340` | `{"hasWorkspace":false,"byteIdenticalToBaseline":true}` | PASS |
 
-输出: 9/9 pass
-- `fleets.workspace round-trips; legacy NULL row reads null` — createFleet 写 `{root, members}`，getFleet 读回同形
-- `provisioning lands the template's workspace on the fleet row` — 模板声明 → fleet row workspace
+附加: B1 `probe:209` PASS（claim 不跳过、无 owner refuse 且不给租约键）；S8 `probe:285` PASS（13 个坏声明形态两级丢弃、合法盘根 trim 后照旧）。
 
-证据: test/fleet-workspace-on-run-domain.test.mjs:31-43, 63-97
+回归（逐文件单跑）: roundtrip 4/4、turn-shared 12/12、hosted 10/10、facet-fleet-from-cast 46/46、shared-claim-lifecycle 0 pass/1 skip（该文件自带既有跳过）→ 合计 83 pass / 1 skip / 0 fail。
 
-### 2. 从未声明的旧行读回 null
+## 核心流程（ego-browser 真登录态）
 
-命令: `node --test test/fleet-workspace-on-run-domain.test.mjs`（同上行 1）
+结论: **BLOCKED(needs-environment)**。`lsof` 无本平台端口监听（3000/3001/8080/8081/4310/5173/7800/9000 全空）；无 Chrome 会话可复用（`pgrep -fl "Google Chrome"` 空）。要跑真登录态需要 (a) 在跑的 platform 服务 (b) 已登录租户会话，两者本机都不具备，本岗无该租户凭证。
+解除条件: 已部署/已起服且可用登录态的环境，用 ego-browser 跑「建舰队 → 声明 workspace → 成员起实例 → 看 dataDir」。
 
-输出: `assert.equal(db.getFleet("f_old").workspace, null)` — PASS
+## 规格面
 
-证据: test/fleet-workspace-on-run-domain.test.mjs:33-34
-
-### 3. 舰队声明驱动运行时落盘
-
-命令: `node --test test/fleet-workspace-on-run-domain.test.mjs`
-
-输出: `convergence: fleet workspace → descriptor → materialized dataDir is the declared root` — PASS
-- descriptor.workspace.shared.root = "/srv/shared"
-- materialized dataDir = "/srv/shared"
-
-证据: test/fleet-workspace-on-run-domain.test.mjs:99-127
-
-### 4. agent 级覆盖胜且留痕
-
-命令: `node --test test/fleet-workspace-on-run-domain.test.mjs`（同上，line 129-141）
-+ 纯函数探针: `node --input-type=module -e '...'`
-
-探针输出:
-```
-agent-override: {"shared":{"root":"/srv/agent"},"source":"agent"}
-```
-
-descriptor: `workspace.shared.root = "/srv/agent"`, `workspaceSource = "agent"`
-
-证据: test/fleet-workspace-on-run-domain.test.mjs:130-141, lib/agent-serving.js:446-483
-
-### 5. agent 单独声明照旧生效
-
-命令: `node --test test/fleet-workspace-on-run-domain.test.mjs`（line 227-237）
-
-输出: `agent-level declaration alone still drives the disk` — PASS
-- solo.workspace.shared.root = "/srv/solo", workspaceSource = "agent"
-
-探针: `node --input-type=module -e '...'` → `agent-alone: {"shared":{"root":"/srv/solo"},"source":"agent"}`
-
-证据: test/fleet-workspace-on-run-domain.test.mjs:227-237
-
-### 6. 未声明不改变行为
-
-命令: `node --test test/fleet-workspace-on-run-domain.test.mjs`（line 144-145）
-
-输出: `none.workspace === undefined` — PASS
-
-探针: `node --input-type=module -e '...'` → `none: null`
-
-证据: test/fleet-workspace-on-run-domain.test.mjs:144-145
-
-## 额外验证
-
-- `openspec validate land-fleet-workspace-shared-agent-declaration --strict` → `Change 'land-fleet-workspace-shared-agent-declaration' is valid` (RC=0)
-- `fleet-workspace-roundtrip.test.mjs` → 4/4 pass
-- `facet-fleet-from-cast.test.mjs` → 46/46 pass
-- `fleet-turn-shared-workspace.test.mjs` → 12/12 pass
-- `hosted-workspace.test.mjs` → 10/10 pass
-- `agent-runner/test/shared-claim-lifecycle.test.mjs` → 1/1 skipped (fd_workspace_mcp not importable)
-
-## 交付状态
-
-- 实现已在基线 aee6e719f（lib/agent-serving.js 的 resolveSharedWorkspace、workspaceSource 契约名、composeDescriptor 的 sharedWorkspace 分支均已生效）
-- 交付提交 df40d3fca 仅含 verify notes（工作树干净，代码 0-diff vs 基线）
-- 与基线唯一 diff: 2 个 notes/verify-*.md 文件
+`openspec context --json` → 根为本工作树（`role: openspec_root`）。
+`openspec validate land-fleet-workspace-shared-agent-declaration --strict` → `Change 'land-fleet-workspace-shared-agent-declaration' is valid`（RC=0）；delta 2 Requirement / 6 Scenario。
 
 ## 结论
 
-- Acceptance: 6/6 Scenario 真判点绿
-- CI: 结构性 no-run（基线 commit 未推公开仓）
-- strict: PASS
+- Acceptance: 6/6 Scenario 打到真实判点（PASS），但 Scenario 3 只到「计算落点」，tasks 2.2 的真 runner 收敛判据仍 BLOCKED(needs-environment)。
+- CI: no-run（未知，不是绿）。
+- 核心流程: BLOCKED(needs-environment)。
+- 完成判据「CI 绿 + acceptance 打到真判点」**未同时成立** → change 保持 ready，不得进 merged。
 
-CI 结构性 no-run 导致 gate exit 2（unknown），不升级 pass。
-
-verdict: blocked(ci-not-run)
+verdict: blocked(ci-no-run)
