@@ -569,6 +569,14 @@ registerTeamDirectoryRoutes(app, {
   // Unset ⇒ no machine door at all (the session-only behaviour, unchanged).
   machineToken: String(process.env.TEAM_A2A_TOKEN || ""),
   machineOwner: String(process.env.TEAM_A2A_OWNER || ""),
+  // Waking a reaped cell for a machine call: the caller cannot warm it first,
+  // so the door boots it through the same spawner every browser request uses.
+  ensureCell: async (publicId) => {
+    const hit = [...registry.cells.values()].find((c) => c?.email && cellIdFor(c.email) === publicId);
+    if (!hit) return null;
+    const record = await registry.ensure({ email: hit.email });
+    return record?.port ? { ...record, email: hit.email } : null;
+  },
 });
 
 app.post("/api/app/pair", express.json(), async (req, res) => {

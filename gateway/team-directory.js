@@ -214,6 +214,10 @@ export function registerTeamDirectoryRoutes(
     // caller so the cell's team door resolves an owner-scoped identity.
     machineToken = "",
     machineOwner = "",
+    // Boot-on-call for the machine door: an idle-reaped cell is woken instead
+    // of answering not_found, because a `facet` on another host has no way to
+    // warm it first.
+    ensureCell = null,
   },
 ) {
   // `resolveUser` only ever yields a browser cookie session or a session-
@@ -267,7 +271,7 @@ export function registerTeamDirectoryRoutes(
   // catch-all first and the route became dead code (the fleet-room-bridge
   // lesson).
   if (typeof findCell === "function") {
-    const forward = (suffix) => (req, res) => {
+    const forward = (suffix) => async (req, res) => {
       const user = resolveUser(req);
       // The a2a door also admits a machine caller (`facet` on another host).
       // It is only admitted when the deployment configured a token AND the
@@ -276,7 +280,15 @@ export function registerTeamDirectoryRoutes(
       // an additional door, never a replacement for the team's own decision.
       const machine = !user?.email && suffix === "/a2a" && machineTokenMatches(req.headers.authorization, machineToken);
       if (!user?.email && !machine) return rejectUnauthenticated(req, res);
-      const cell = findCell(String(req.params.cellId || ""));
+      const asked = String(req.params.cellId || "");
+      let cell = findCell(asked);
+      if (!cell && machine && typeof ensureCell === "function") {
+        try {
+          cell = await ensureCell(asked);
+        } catch (err) {
+          console.error(`[team-directory] a2a machine wake failed: ${err?.message || err}`);
+        }
+      }
       if (!cell) return res.status(404).json(NOT_FOUND);
       // A machine caller is stamped as the target cell's own owner: the cell
       // resolves its gateway-stamped identity, and the team door still re-checks
@@ -338,7 +350,15 @@ export function registerTeamDirectoryRoutes(
       });
       req.pipe(upstream);
     };
-    app.post("/api/teams/:cellId/:handle/a2a", forward("/a2a"));
+    // The door is async (it may wake a reaped cell), so a rejection is caught
+    // here: express 4 would otherwise turn it into an unhandled rejection that
+    // takes the gateway down on the first machine call that goes wrong.
+    app.post("/api/teams/:cellId/:handle/a2a", (req, res) => {
+      forward("/a2a")(req, res).catch((err) => {
+        console.error(`[team-directory] a2a door failed: ${err?.message || err}`);
+        if (!res.headersSent) res.status(502).json({ error: { code: "internal_error", message: "a2a door failed" } });
+      });
+    });
     // The `listed` request door and the caller's own standing (7.1).
     app.post("/api/teams/:cellId/:handle/request", forward("/request"));
     app.get("/api/teams/:cellId/:handle/request", forward("/request"));
