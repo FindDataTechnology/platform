@@ -449,6 +449,45 @@ test("HTTP 建队写入口：workspace 与 PATCH 同形（合法落库、坏声�
   }
 });
 
+// detail 读面（GET /api/fleets/:id）是宿主点开一支舰队时的真相来源。列表
+// 读面已有同形断言（上文），但建队只用 POST 响应体 + db.getFleet 断言过——
+// 没有一条走真实 HTTP detail 读面把声明读回来。若有人把 detail 的投影改成
+// 逐字段拼行（列表曾经的缺陷）或在这里补 tenant/unit，声明会在该读面静默
+// 变形，而所有既有断言全绿。本用例走两步真实 HTTP（POST → GET detail），
+// 并钉住旧行读回 null。
+test("HTTP detail 读面：workspace 两步读回同形（不凭空补 tenant/unit，旧行 null）", async () => {
+  const db = createFleetDatabase({ file: path.join(ROOT, "detail-face.db") });
+  setFleetDatabase(db);
+  const app = express();
+  app.use(express.json());
+  createFleetRoutes(app, { cellUserEmail: "owner@local" });
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const base = `http://127.0.0.1:${server.address().port}/api/fleets`;
+    const post = (body) => fetch(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+    const created = (await (await post({ name: "Declared", workspace: { root: "  /srv/detail  ", members: ["m1", "m2"] } })).json()).fleet;
+    const detail = await fetch(`${base}/${created.id}`);
+    assert.equal(detail.status, 200);
+    const read = (await detail.json()).fleet;
+    assert.deepEqual(
+      read.workspace,
+      { root: "/srv/detail", members: ["m1", "m2"] },
+      "detail 读面必须透传与声明同形的 workspace（root 原样、members 不丢）",
+    );
+    assert.equal(Object.hasOwn(read.workspace, "tenant"), false, "detail 读面不得凭空补 tenant");
+    assert.equal(Object.hasOwn(read.workspace, "unit"), false, "detail 读面不得凭空补 unit");
+
+    const legacyId = (await (await post({ name: "Legacy" })).json()).fleet.id;
+    const legacyDetail = await fetch(`${base}/${legacyId}`);
+    assert.equal(legacyDetail.status, 200);
+    assert.equal((await legacyDetail.json()).fleet.workspace, null, "detail 读面的旧行必须是 null，不是 {}");
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});
+
 // ── 租约键（unit）：一块盘一个 unit，不是一个人一个 unit ─────────────────────
 // 认领键是 `/v1/tenants/<tenant>/claim/<unit>`。`tenant` 已归一到一处（见上）；
 // `unit` 仍会按 **agent 身份**分叉：agent 级声明没写 unit 时 `composeDescriptor`
