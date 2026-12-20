@@ -9,7 +9,7 @@
 | --- | --- | --- |
 | `law-bench/platform:<sha>` | 壹座本体：dsh 矩阵、harness、chromium、平台 SPA、agent-runner | 平台 deployment |
 | `law-bench/facet:facet-<sha>` | 谦面服务：`node facet/index.js` + 薄 SPA + 门厅静态物 | `fd-prod/facet` deployment |
-| `/data/facet`（hostPath） | 市场数据：`packs.db`（253 packs / 1648 versions / 59MB）、`tide.db`（370MB）、`evidence` | cheap-8 `/opt/platform/facet` |
+| `/data/facet`（hostPath） | 市场数据：`packs.db`（253 packs / 1648 versions / 59MB）、`tide.db`（370MB）、`evidence` | 市场节点上的 hostPath |
 
 三者版本互不绑定：滚 facet 不动 platform，换 pack 数据不动镜像。
 
@@ -33,7 +33,7 @@
 
 ### 为什么这条边界要写成闸门
 
-2026-12-20 线上实测（cheap-8 `facet-88558845-7xr4t`，当时还是平台同片）：
+2026-12-20 线上实测（生产 pod，当时还是平台同片）：
 
 | 口径 | 同片（现状） | facet 本体 |
 | --- | --- | --- |
@@ -75,7 +75,7 @@ gh run watch
 3. **角色自证**：容器起来后 `/api/health` 必须 `{"ok":true,"service":"facet"}`，
    且 `GET /api/packs` 不是 5xx（闭包缺文件会在这里炸）。
 
-产物：`hkccr.ccs.tencentyun.com/law-bench/facet:main` + 不可变 `facet-<7位sha>`；
+产物：私有镜像仓的 `law-bench/facet:main` + 不可变 `facet-<7位sha>`；
 tcr-relay ≤5 分钟回灌 `ccr.ccs.tencentyun.com/law-bench/facet`。
 
 ## 4. 上线（GitOps）
@@ -85,7 +85,7 @@ tcr-relay ≤5 分钟回灌 `ccr.ccs.tencentyun.com/law-bench/facet`。
 ssh cheap9 'source /etc/tcr-relay/env && skopeo inspect --creds "$TCR_USER:$TCR_PASS" \
   docker://ccr.ccs.tencentyun.com/law-bench/facet:facet-<sha>'
 
-# 2) 改 fd-infra-deploy/all-services/prod/facet.yaml 的 image 行（注释写 sha+digest）
+# 2) 改部署仓 all-services/prod/facet.yaml 的 image 行（注释写 sha+digest）
 #    只 git add 这一行；push gitee main
 
 # 3) ArgoCD 对齐
@@ -130,7 +130,7 @@ push + ArgoCD refresh。数据面（`/data/facet`、`/srv/facet-site`）两侧�
 ### 一个必须知道的坑：ccr 上已有的 `facet-*` 不是瘦身片
 
 2026-12-21 把 `law-bench/facet` 登记进 relay 后，ccr 侧的 `law-bench/facet` 仓是**新开的**，
-relay 正在把 hkccr 上的 43 个历史 `facet-*` / `main` 标签逐个回灌（每个约 1.25GB、30–45 秒）。
+relay 正在把上游镜像仓的 43 个历史 `facet-*` / `main` 标签逐个回灌（每个约 1.25GB、30–45 秒）。
 这批标签是当时 `facet-image.yml` 还用 `Dockerfile`（平台同片）时铸的，**内容就是 platform 片**，
 只证明回灌通道通了，**不能拿去部署**。要认瘦身片，看两条：tag 时间晚于本变更合入，
 且 `skopeo inspect` 的体积明显小于 1000MB。
