@@ -233,9 +233,9 @@ user_stories:
     when: 再跑 3 轮探针
     then: 同一故障不重复开第二张卡；全绿时不产生任何 change 目录（负例）
   - id: A3
-    given: 2026-12-19 cheap-6 离线的真实输入（6443 超时 + 9 域 502 + 5 域 503）
+    given: 2026-12-19 控制面节点离线的真实输入（6443 超时 + 9 域 502 + 5 域 503）
     when: 用该 fixture 跑 classifyProbeRound
-    then: incident=true，reasons 点名「cheap-6:6443 不可达」与「5xx 域数=14」；探针进程不依赖集群内组件（不调 k8s API）
+    then: incident=true，reasons 点名「控制面:6443 不可达」与「5xx 域数=14」；探针进程不依赖集群内组件（不调 k8s API）
 - id: us-sentinel-sustained-red
   title: 外部哨兵持续红不会静默
   as_a: 值班/发布岗
@@ -279,7 +279,7 @@ user_stories:
     when: 读 tide-operator 的 skills 列表
     then: 含 tide-control-plane-outage-playbook；playbook 至少五段——判据命令（tailscale status --json / nc -z <ip> 6443 / kubectl 超时）、分级与升级对象、带外动作清单、恢复后验证、证据格式，每段给可复制命令
   - id: A2
-    given: 控制面整机离线的真实样本（tailscale cheap6 offline、6443 timeout、k3s agent 日志 dial tcp 100.64.0.13:6443 timed out）
+    given: 控制面整机离线的真实样本（tailscale 节点 offline、6443 timeout、k3s agent 日志 dial tcp <tailnet-ip>:6443 timed out）
     when: 按 playbook 第一段逐条执行判据命令
     then: 每条命令有可判读输出与判定；playbook 明写「控制面不在集群内，不能只靠 kubectl 判它自己」
   - id: A3
@@ -307,13 +307,13 @@ user_stories:
     when: 停掉其中一台（维护演练，带走 etcd leader）后 5 分钟内执行 `kubectl get nodes` 与 `kubectl get ns`
     then: 集群 API 可用（≤ 1 次短抖动），故障节点被标 NotReady；演练记录含时间与输出
   - id: A3
-    given: MCP registry 栈（registry/auth/mcpgw，见 fd-infra-deploy/mcp-registry/prod）
+    given: MCP registry 栈（registry/auth/mcpgw，见私有部署仓的 mcp-registry 生产清单）
     when: 检查 Deployment 的 nodeSelector 与 replicas，及 edge Caddy 的 mcp 上游
-    then: 不再「replicas=1 + 单节点 nodeSelector(cheap-6) + 单上游」三件套；至少无状态组件 ≥2 副本跨节点，或上游 ≥2 且 Caddy 配主动健康检查（health_uri）不随机打到死上游
+    then: 不再「replicas=1 + 单节点 nodeSelector(<控制面节点>) + 单上游」三件套；至少无状态组件 ≥2 副本跨节点，或上游 ≥2 且 Caddy 配主动健康检查（health_uri）不随机打到死上游
 history:
 - version: 12
   date: '2026-12-20'
-  note: 新增 4 条故事——外部探针→运维岗卡 / 哨兵持续红重发 / 控制面离线 playbook / 控制面与 registry 非单点（2026-12-19 cheap-6 离线 37.7h 事故：14 域 502/503、MCP registry 随控制面消失、disk-sentinel 12-15 起静默）。
+  note: 新增 4 条故事——外部探针→运维岗卡 / 哨兵持续红重发 / 控制面离线 playbook / 控制面与 registry 非单点（2026-12-19 控制面节点离线 37.7h 事故：14 域 502/503、MCP registry 随控制面消失、disk-sentinel 12-15 起静默）。
 - version: 11
   date: '2026-12-18'
   note: 3 条故事挂 ops-cluster-evidence——集群探针 4 场景（磁盘压力/内存比/OOM/上游数）。
