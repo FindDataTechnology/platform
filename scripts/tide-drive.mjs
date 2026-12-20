@@ -251,8 +251,16 @@ function changeApprovalOf(changeId, { repo = REPO } = {}) {
 // tick — 1,643 crash attempts in a day (the root cause is fixed in
 // tide-task-plan.js; this preflight is the second line, so ANY future
 // build-time refusal costs one skip line instead of a crash loop).
-function planBuildableOf(changeId, { repo = REPO } = {}) {
-  const planPath = path.join(repo, "openspec", "changes", changeId, "tasks.yaml");
+export function planBuildableOf(changeId, { repo = REPO } = {}) {
+  const changeDir = path.join(repo, "openspec", "changes", changeId);
+  // 2026-12-20: test fixtures (and orphaned ledger rows) used to pass because a
+  // missing tasks.yaml returned ok:true; the pump then dispatched phantom
+  // changes created by tests against production PG. A change is only buildable
+  // when its openspec directory actually exists in the owning repo.
+  if (!existsSync(changeDir)) {
+    return { ok: false, reason: `change dir missing from repo: openspec/changes/${changeId}` };
+  }
+  const planPath = path.join(changeDir, "tasks.yaml");
   if (!existsSync(planPath)) return { ok: true };
   try {
     const plan = loadTaskPlanFile(planPath, { changeId });
@@ -1129,8 +1137,12 @@ export function sliceRound({ ranked, limit, free = limit, reworkShare = Number(p
   const chosenOther = others.slice(0, Math.max(0, cap - chosenRework.length));
   const planned = [...rescues, ...chosenRework, ...chosenOther];
   const deferred = [...reworks.slice(chosenRework.length), ...others.slice(chosenOther.length)];
+  // Preserve the full launch shape (mode/priority/redo/planGaps). Dropping it
+  // here turned deferred rework/steward entries into pool entries and lost the
+  // --force-redo targets the slot worker needs, so blocked cards were retried
+  // without the redo and skipped unchanged forever.
   const capacityDeferred = deferred.map((p) => ({
-    changeId: p.changeId,
+    ...p,
     reason: `no free slot this round (ranked beyond top ${cap}; prioritise or wait)`,
   }));
   return { planned, capacityDeferred };
@@ -2729,6 +2741,16 @@ export async function main() {
       const nowMs = Date.now();
       let prev = [];
       try { prev = JSON.parse(readFileSync(planPath, "utf8")).entries ?? []; } catch { /* first beat */ }
+      const planEntryOf = (p) => {
+        const { reason: _deferReason, ...rest } = p;
+        return {
+          ...rest,
+          mode: rest.mode ?? "pool",
+          priority: rest.priority ?? 0,
+          at: nowMs,
+          repo: repoOf(p.changeId),
+        };
+      };
       const next = [
         // `repo` rides the entry so the slot worker can build the lane INSIDE
         // the change's owning repo (satellite-repo-dispatch 2.1). Without it the
@@ -2736,8 +2758,11 @@ export async function main() {
         // change got a `paas-tide-drive-*` tree whose change dir does not exist
         // — the runner degraded to the legacy placeholder triple every tick
         // (measured 2026-12-18: logto-manifest-in-infra regenerated 3×).
-        ...planned.map((p) => ({ changeId: p.changeId, mode: p.mode, priority: p.priority ?? 0, at: nowMs, repo: repoOf(p.changeId), ...(p.redo ? { redo: p.redo } : {}), ...(p.planGaps ? { planGaps: p.planGaps } : {}) })),
-        ...capacityDeferred.map((p) => ({ changeId: p.changeId, mode: p.mode ?? "pool", priority: p.priority ?? 0, at: nowMs, repo: repoOf(p.changeId) })),
+        // Both planned and capacityDeferred entries keep their full launch shape
+        // (redo/planGaps/mode) — with live full, only capacityDeferred is left
+        // and dropping redo there broke every rework round.
+        ...planned.map(planEntryOf),
+        ...capacityDeferred.map(planEntryOf),
       ];
       const entries = mergePlan(prev, next, { now: nowMs });
       mkdirSync(path.dirname(planPath), { recursive: true });

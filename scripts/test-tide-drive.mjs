@@ -617,3 +617,41 @@ test("latestGateEvent: requeue 之后的旧 gate 不再算数（负例：无 req
   const gate2 = { kind: "task.gate", detail: { verdict: "pass", missing: [], checks: [] } };
   assert.deepEqual(latestGateEvent([gate, requeue, gate2])?.missing, []);
 });
+
+// ── 2026-12-20: deferred pull-plan entries must keep their launch shape ──────
+test("sliceRound: 无空槽时 capacityDeferred 保留 rework 的 mode/redo/priority（不静默降级 pool）", async () => {
+  const { sliceRound } = await import("./tide-drive.mjs");
+  const ranked = [
+    { changeId: "rw-a", mode: "rework", priority: 120, redo: ["bl-rw-a--1.1"] },
+    { changeId: "rw-b", mode: "rework", priority: 80, redo: ["bl-rw-b--2.1", "bl-rw-b--1.2"] },
+    { changeId: "pl-c", mode: "pool", priority: 10 },
+  ];
+  const { planned, capacityDeferred } = sliceRound({ ranked, limit: 6, free: 0 });
+  assert.equal(planned.length, 0, "free=0 时没有名额");
+  assert.equal(capacityDeferred.length, 3);
+  const byId = Object.fromEntries(capacityDeferred.map((d) => [d.changeId, d]));
+  assert.equal(byId["rw-a"].mode, "rework");
+  assert.deepEqual(byId["rw-a"].redo, ["bl-rw-a--1.1"]);
+  assert.equal(byId["rw-a"].priority, 120);
+  assert.equal(byId["rw-b"].mode, "rework");
+  assert.deepEqual(byId["rw-b"].redo, ["bl-rw-b--2.1", "bl-rw-b--1.2"]);
+  assert.equal(byId["pl-c"].mode, "pool");
+  assert.match(byId["rw-a"].reason, /no free slot this round/);
+});
+
+test("planBuildableOf: 没有 openspec/changes/<id> 目录的幽灵 change 被具名拒绝（测试夹具不得派发）", async () => {
+  const { planBuildableOf } = await import("./tide-drive.mjs");
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "tide-drive-buildable-"));
+  try {
+    const ghost = planBuildableOf("phantom-change", { repo });
+    assert.equal(ghost.ok, false);
+    assert.match(ghost.reason, /change dir missing from repo/);
+    fs.mkdirSync(path.join(repo, "openspec", "changes", "legacy-change"), { recursive: true });
+    assert.equal(planBuildableOf("legacy-change", { repo }).ok, true);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
