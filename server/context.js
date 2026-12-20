@@ -22,6 +22,7 @@ import * as extensionStore from "../extension-store.js";
 import * as skillMaterialize from "../skill-materialize.js";
 import * as catalog from "../catalog.js";
 import { createTeamDispatch } from "./team-dispatch.js";
+import { runFleetPostTurn } from "./fleet-post-turn.js";
 
 // Split a bundle-manifest permissions policy ("mcp:<name>"/"skill:<name>" →
 // { allow?, deny?, locked? }) into the extensions-DB columns: the locked flag
@@ -149,6 +150,12 @@ export function attachTeamDispatch(c) {
   c.teamDispatch = createTeamDispatch({
     ownerEmail: () => c.cellUserEmail ?? null,
     cloudMode: () => !!c.CLOUD_MODE,
+    // Persona receptions are this cell's own posts: the same in-process turn
+    // the gateway's room seats use (server/fleet-post-turn.js). Without this the
+    // door could only reach a post that was itself an a2a service, so a team of
+    // local posts refused every call from another machine.
+    runLocalTurn: ({ owner, fleetId, memberId, text }) =>
+      runFleetPostTurn({ ctx: c, owner, fleetId, memberId, text, sessionIdPrefix: "team" }),
     log: console,
   });
   return c;
