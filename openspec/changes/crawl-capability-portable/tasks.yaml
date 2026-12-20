@@ -4,7 +4,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: crawl-capability-portable
-    harness: claude
+    harness: doubao
     files:
       - "product-blueprints/crawl-platform.yaml"
       - "openspec/specs/crawl-platform/spec.md"
@@ -24,7 +24,7 @@ tasks:
     role: tide-implementer
     change: crawl-capability-portable
     needs: ["1.1"]
-    harness: claude
+    harness: doubao
     files:
       - "docs/runbooks/crawl-local-runbook.md"
       - "deploy/local/compose.yaml"

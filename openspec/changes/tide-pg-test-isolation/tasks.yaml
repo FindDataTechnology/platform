@@ -1,0 +1,44 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-pg-test-isolation
+    harness: doubao
+    files:
+      - lib/wave-ledger.js
+      - lib/tide-pg-url.js
+      - lib/pg-sync.js
+      - lib/test-ledger-env.js
+      - scripts/tide.mjs
+      - scripts/test-story-exemption-refusal.mjs
+      - server/tide-task-plan.test.js
+      - scripts/test-pg-test-isolation.mjs
+    acceptance:
+      - id: pg-test-isolation
+        kind: command-succeeds
+        command: node --test scripts/test-pg-test-isolation.mjs
+        note: |
+          三件都验（毒化 env = TIDE_PG_HOST=127.0.0.1 TIDE_PG_PORT=1 TIDE_PG_DATABASE=tide，不写真实库）：
+          (A1) 毒化 env 下 `node --test server/tide-task-plan.test.js` 与
+              `node --test scripts/test-story-exemption-refusal.mjs` 全绿（显式临时 sqlite 路径压过 PG env，
+              子进程 env 已清 PG 变量）；突变自证：还原 configureWaveLedgerDb 旧行为（PG 优先）→ 毒化 env 下
+              连接失败变红；
+          (A2) 毒化 env 下 `node scripts/tide.mjs --db <tmp>/x.db list --all --json` 成功且临时 sqlite 落表；
+              不带 --db 时 pgUrl() 仍返回 PG URL；TIDE_LEDGER_BACKEND=sqlite 时 pgUrl() 返回 null；
+          (A3) DDL 守卫纯函数：库名 tide + `ALTER TABLE task_ledger DROP COLUMN kind` 未设放行 env → 抛错且不执行；
+              库名 tide_test 或 TIDE_PG_ALLOW_DESTRUCTIVE=1 → 放行；ADD COLUMN IF NOT EXISTS 恒放行。
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-pg-test-isolation
+    needs: ["1.1"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: delta-valid-and-tests-green
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-pg-test-isolation --strict && node --test scripts/test-pg-test-isolation.mjs && node --test scripts/test-story-exemption-refusal.mjs'
+        note: |
+          spec delta 三场景各有真证据（A1 毒化 env 下旧测试全绿 / A2 显式 --db 压过 PG env /
+          A3 破坏性 DDL 被护栏拒绝）；strict 过、测试全绿。

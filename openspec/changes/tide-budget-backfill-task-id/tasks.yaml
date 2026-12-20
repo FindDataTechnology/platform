@@ -1,0 +1,38 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-budget-backfill-task-id
+    harness: doubao
+    files:
+      - lib/wave-ledger.js
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-budget-backfill-task-id.mjs
+    acceptance:
+      - id: budget-backfill-task-id
+        kind: command-succeeds
+        command: node --test scripts/test-budget-backfill-task-id.mjs
+        note: |
+          三条夹具 + 突变自证都要绿：
+          (A1) camelCase 卡对象（只有 taskId）回填 → session_budget.task_id = 卡的 taskId、
+              session_id = task:<taskId>:<now>（无 undefined），task_events 落一条
+              session.budget_backfill（不再 NOT NULL constraint failed: task_events.task_id）；
+          (A2) 卡 id 缺失时 ensureBudgetRowOn 在写任何行之前抛错，session_budget 行数不变；
+          (A3) 预置 task:undefined:<ts> / task_id NULL 的开行 → reaper dry-run 报 1 条可回收，
+              apply 后 closed_at 非空 + close_reason='stale_reap'；有 task_id 的 running 行不回收。
+          测试用临时 SQLite 文件搭夹具，不写真实 ~/.facet/tide.db。
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-budget-backfill-task-id
+    needs: ["1.1"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: delta-valid-and-tests-green
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-budget-backfill-task-id --strict && node --test scripts/test-budget-backfill-task-id.mjs'
+        note: |
+          spec delta 三场景各有真证据（A1 正确 task_id 记账 / A2 缺 id 拒绝落行 / A3 存量
+          task:undefined 孤儿行被具名回收）；strict 过、测试全绿。

@@ -1,0 +1,26 @@
+# 任务：acp-sandbox
+
+- [ ] 1.1 统一沙箱契约：`SandboxSpec` + `SandboxBackend` 接口（create / exec / status / destroy）
+  - 新建 `lib/sandbox-contract.js`（契约规范化 + 校验 + 审计事件名 `sandbox_denied` / `network_denied` / `limit_violation`）
+  - 新建 `test/sandbox-contract.test.mjs`
+- [ ] 1.2 本地后端（macOS）：Seatbelt profile 生成 + `sandbox-exec` exec stdio transport
+  - 新建 `lib/sandbox-local.js`（workspace 只写；工具链只读；网络 proxy/deny；资源上限尽力）
+  - 新建 `test/sandbox-local.test.mjs`
+- [ ] 1.3 接线：`AcpHarnessAdapter` #start() 的 spawn transport 走 `sandbox.exec`
+  - `agent-runner/harness/acp.js`：`spawnSpec.sandbox` 分支（缺省走原 spawn）
+  - `facet/cli/facet.js`：`openAcpSession()` 的 spawnSpec 加 sandbox（默认 local，`FACET_SANDBOX=off` 可关）
+  - `agent-runner/harness/registry.js`：云端 ACP spawnSpec 加 sandbox
+  - 新建 `test/sandbox-wiring.test.mjs`（含 ACP 基线握手/turn 回归）
+- [ ] 1.4 云端后端（万星 k8s）：k8s agent-sandbox CRD + gVisor RuntimeClass
+  - 新建 `lib/sandbox-k8s.js`（SandboxClaim 创建 / exec 流 / destroy）
+  - 新建 `test/sandbox-k8s.test.mjs`（fake client 单测）
+- [ ] 1.5 conformance 套件：`scripts/sandbox-conformance.mjs --backend local|k8s`
+  - 同一探针组：ACP 握手 / 文件越界 / 网络 / 资源 / 生命周期 / 关沙箱对照组
+  - 新建 `test/sandbox-conformance.test.mjs`
+- [ ] 1.6 云端部署清单 + runbook：gVisor RuntimeClass 与 agent-sandbox SandboxTemplate 的 YAML 清单 + 值守手册
+  - 新建 `k8s/acp-sandbox-runtimeclass-gvisor.yaml`（RuntimeClass handler=runsc）
+  - 新建 `k8s/acp-sandbox-sandboxtemplate.yaml`（agent-sandbox SandboxTemplate：runtimeClassName=gvisor、镜像、资源上限）
+  - 新建 `docs/runbooks/acp-sandbox-k8s.md`（装 controller → 节点装 runsc → 注册 RuntimeClass → 建模板/预热池 → `node scripts/sandbox-conformance.mjs --backend k8s` 验）
+  - 环境门（真机轮，不在 tasks.yaml）：cheap 集群实装 agent-sandbox controller + gVisor，`kubectl --context cheap get runtimeclass gvisor -o name` 有输出
+- [ ] 2.1 审核（`npx openspec validate acp-sandbox --strict`）
+- [ ] 3.1 验证：本地 conformance 全绿 + 单测全过

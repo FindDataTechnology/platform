@@ -3,7 +3,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: ai-native-language-kernel
-    harness: claude
+    harness: doubao
     files:
       - research/ai-native-language/kernel-spec.md
     acceptance:
@@ -17,7 +17,7 @@ tasks:
     role: tide-implementer
     change: ai-native-language-kernel
     needs: ["1.1"]
-    harness: claude
+    harness: doubao
     files:
       - research/ai-native-language/parser.mjs
       - research/ai-native-language/parser.test.mjs
@@ -32,7 +32,7 @@ tasks:
     role: tide-implementer
     change: ai-native-language-kernel
     needs: ["1.2"]
-    harness: claude
+    harness: doubao
     files:
       - research/ai-native-language/diagnose.mjs
       - research/ai-native-language/diagnose.test.mjs
@@ -47,7 +47,7 @@ tasks:
     role: tide-implementer
     change: ai-native-language-kernel
     needs: ["2.1"]
-    harness: claude
+    harness: doubao
     files:
       - research/ai-native-language/samples/
     acceptance:

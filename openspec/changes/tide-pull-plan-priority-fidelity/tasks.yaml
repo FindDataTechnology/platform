@@ -1,0 +1,35 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-pull-plan-priority-fidelity
+    harness: doubao
+    files:
+      - scripts/tide-drive.mjs
+      - scripts/test-pull-plan-priority-fidelity.mjs
+    acceptance:
+      - id: pull-plan-priority-fidelity
+        kind: command-succeeds
+        command: node --test scripts/test-pull-plan-priority-fidelity.mjs
+        note: |
+          三条夹具 + 突变自证都要绿（不写真实台账）：
+          (A1) sliceRound({ranked:[{changeId:"prio",mode:"pool",priority:100},{changeId:"low",mode:"pool",priority:0},{changeId:"rw",mode:"rework",priority:0}], limit:20, free:0})
+               → capacityDeferred 里 prio 的 priority=100、mode=pool；rw 的 mode=rework 保留；low priority=0；
+          (A2) 按 drive 2688 行同款映射拼 next → mergePlan(prev=[], next, {now}) 排序后 prio 在 low 之前；
+          (A3) 回归：priority 相同的条目仍按 seq 排；free>0 时 planned 的内容与顺序不变。
+          突变自证：把 capacityDeferred 映射改回只回 {changeId, reason} → A1/A2 红。
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-pull-plan-priority-fidelity
+    needs: ["1.1"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: delta-valid-and-tests-green
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-pull-plan-priority-fidelity --strict && node --test scripts/test-pull-plan-priority-fidelity.mjs && node --test scripts/test-tide-drive.mjs'
+        note: |
+          spec delta 三场景各有真证据（A1 字段保真 / A2 计划面排序 / A3 同优先级 seq 回归）；
+          strict 过、新测试与 test-tide-drive.mjs 回归全绿。

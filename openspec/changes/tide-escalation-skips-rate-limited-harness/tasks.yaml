@@ -1,0 +1,39 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-escalation-skips-rate-limited-harness
+    harness: doubao
+    files:
+      - lib/harness-ladder.js
+      - lib/no-deliverable-escalation.js
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-escalation-skips-rate-limited.mjs
+    acceptance:
+      - id: escalation-skips-rate-limited
+        kind: command-succeeds
+        command: node --test scripts/test-escalation-skips-rate-limited.mjs
+        note: |
+          四条都验（临时 SQLite 台账夹具，不写真实 ~/.facet/tide.db）：
+          (A1) 卡声明 claude + 连续 2 轮 task.convergence{reason: opening_only_no_deliverable} + 近 10 分钟
+              有 doubao 的 task.settled{evidenceRef.error 含 710022004} → resolveCardHarness 返回
+              harness=claude、escalation=null（不写 task.harness_escalated）；重派不再撞 429；
+          (A2) 去掉该 429 证据（或挪到窗口外）→ 换人照旧 to=doubao（回归）；
+          (A3) 阶梯 ["claude","doubao","qwen"] + skip ["doubao"] + current claude → escalationTarget 返回
+              "qwen"；skip 覆盖全阶梯 → 返回 null；
+          突变自证：删掉 skip 过滤 → A1 返回 doubao，用例红。
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-escalation-skips-rate-limited-harness
+    needs: ["1.1"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: delta-valid-and-tests-green
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-escalation-skips-rate-limited-harness --strict && node --test scripts/test-escalation-skips-rate-limited.mjs'
+        note: |
+          spec delta 三场景各有真证据（A1 429 冷却跳过 / A2 无证据回归 / A3 多档阶梯跳档）；
+          strict 过、测试全绿。

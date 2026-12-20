@@ -1,0 +1,30 @@
+# 任务：facet-steward-team
+
+- [ ] 1.1 官方 starter 种子「主理人团队」+ starter 序列「自带」类目
+  - 新建 `docs/fleet-templates/facet-steward-team.seed.json`：五岗（主理人 steward / 寻队官 scout / 计划官 planner / 军师 strategist / 书记 scribe），全部 `pack-preset` 自携 1:1（`{{PACK_ID}}`），全被动岗无 cadence；编排 `dispatch×4`（steward→四岗）+ `report×4`（四岗→steward）
+  - `web/src/lib/packGuides.ts`：`StarterTeam.role` 联合类型加 `"steward"`；`STARTER_TEAMS` 最前加「主理人团队」条目（自带）；`web/src/components/HelpDialog.tsx` 联合类型与「自带」标签对齐
+  - `scripts/test-fleet-templates.mjs`：`SEED_ORCHESTRATION_NARRATIVE["facet-steward-team.seed.json"] = { dispatch: 4, report: 4 }`
+  - `scripts/test-official-starter-teams.mjs`：7 支 → 8 支（preferred 1 / secondary 2 / advanced 3 / builder 1 / steward 1）
+  - 新建 `scripts/test-facet-steward-team.mjs`：种子过 `parseFleetTemplate`、agents↔pack-preset 1:1、无 cadence、叙事底数、STARTER_TEAMS 条目与种子同源
+  - `docs/from-zero-to-first-team.md`：教程补「主理人团队」入口
+- [ ] 1.2 三层交互契约与拍板纪律（`lib/steward-team-contract.js` + `test/steward-team-contract.test.mjs`）
+  - `classifyInbound`：team / owner / coordination 三层路由分类
+  - `buildDecisionItem`：拍板项 2–6 个结构化选项 + 必带证据（缺一拒绝；选项数越界拒绝）
+  - `guardOwnerDecision`：未拍板不代拍、不落地（负例：无拍板 → 零动作）
+- [ ] 1.3 团队发现 + 团队信息读面（`lib/steward-team-discovery.js` + `test/steward-team-discovery.test.mjs`）
+  - `recommendTeams`：从模板目录/市场条目出候选（名称 / 定位 / 岗位 / 凭据 / 来源）；无匹配 `{ matched: false }` + builderEntry，不硬推
+  - `guardInstall`：未确认零安装（确认后才放行既有安装链）
+  - `formatTeamFacts`：真实读数作答；读失败如实说 + 原因；陈旧标 `as_of`
+- [ ] 1.4 统筹工作计划（`lib/steward-work-plan.js` + `test/steward-work-plan.test.mjs`）
+  - `buildPlan`：目标 → 任务 / 负责团队或岗位 / 时间 / 依赖
+  - `listMissingDependencies`：缺依赖逐条点名（未装 / 未配凭据）
+  - `deviationOptions`：偏离（超时 / 失败 / 待拍板）→ 2–6 个结构化选项
+- [ ] 1.5 建议与系统任务（`lib/steward-advice.js` + `test/steward-advice.test.mjs`）
+  - `listSystemTasks`：真实待拍板项 + 运行中任务（带 id 与出处）
+  - `buildAdvice`：建议必带可回查证据；证据不足返回「证据不足以建议」
+  - `toDecisionProposal`：改动建议只入拍板队列，未批零变化
+- [ ] 1.6 个人数字分身大脑（`lib/steward-twin.js` + `test/steward-twin.test.mjs`）
+  - `recallProfile`：召回并引用偏好 / 约束 / 决定；缺项标「未采集」不臆测
+  - `decideByMandate`：未配置域回落 advise；act-notify 在授权范围内执行并即时通报；越权拒并记审计
+- [ ] 2.1 审核（`npx openspec validate facet-steward-team --strict`）
+- [ ] 3.1 验证：全部验收命令全绿

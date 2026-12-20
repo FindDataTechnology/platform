@@ -1,0 +1,125 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: acp-sandbox
+    harness: claude
+    files:
+      - lib/sandbox-contract.js
+      - test/sandbox-contract.test.mjs
+    acceptance:
+      - id: sbx-contract-tests
+        kind: command-succeeds
+        command: "node --test test/sandbox-contract.test.mjs"
+        note: "SandboxSpec 规范化/校验 + SandboxBackend 接口面 + 审计事件名（sandbox_denied / network_denied / limit_violation）"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: acp-sandbox
+    harness: claude
+    needs: ["1.1"]
+    files:
+      - lib/sandbox-local.js
+      - test/sandbox-local.test.mjs
+    acceptance:
+      - id: sbx-local-tests
+        kind: command-succeeds
+        command: "node --test test/sandbox-local.test.mjs"
+        note: "Seatbelt profile 生成 + sandbox-exec 真跑：workspace 外读被拒 / workspace 内可写 / 未列 host 拒；无 sandbox-exec 时 fail 不 skip"
+    cls: codeable
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: acp-sandbox
+    harness: claude
+    needs: ["1.1", "1.2"]
+    files:
+      - agent-runner/harness/acp.js
+      - facet/cli/facet.js
+      - agent-runner/harness/registry.js
+      - test/sandbox-wiring.test.mjs
+    acceptance:
+      - id: sbx-wiring-tests
+        kind: command-succeeds
+        command: "node --test test/sandbox-wiring.test.mjs"
+        note: "spawnSpec.sandbox 存在走 sandbox.exec；缺省走原 spawn 路径；ACP 握手 + 一个 turn 走沙箱 stdio"
+      - id: sbx-acp-baseline
+        kind: command-succeeds
+        command: "node --test test/acp-*.test.mjs"
+        note: "ACP 既有基线单测不回归"
+    cls: codeable
+  - id: "1.4"
+    kind: implement
+    role: tide-implementer
+    change: acp-sandbox
+    harness: claude
+    needs: ["1.1"]
+    files:
+      - lib/sandbox-k8s.js
+      - test/sandbox-k8s.test.mjs
+    acceptance:
+      - id: sbx-k8s-tests
+        kind: command-succeeds
+        command: "node --test test/sandbox-k8s.test.mjs"
+        note: "SandboxClaim 创建 / exec 流 / destroy 的 fake client 单测；未就绪时 fail-loud 不退回宿主直跑"
+    cls: codeable
+  - id: "1.5"
+    kind: implement
+    role: tide-implementer
+    change: acp-sandbox
+    harness: claude
+    needs: ["1.1", "1.2", "1.3", "1.4"]
+    files:
+      - scripts/sandbox-conformance.mjs
+      - test/sandbox-conformance.test.mjs
+    acceptance:
+      - id: sbx-conformance-local
+        kind: command-succeeds
+        command: "node scripts/sandbox-conformance.mjs --backend local"
+        note: "同一探针组（ACP 握手 / 文件越界 / 网络 / 资源 / 生命周期 / 关沙箱对照组）；后端缺位 fail 不 skip"
+    cls: codeable
+  - id: "1.6"
+    kind: implement
+    role: tide-implementer
+    change: acp-sandbox
+    harness: claude
+    needs: ["1.4"]
+    files:
+      - docs/runbooks/acp-sandbox-k8s.md
+      - k8s/acp-sandbox-runtimeclass-gvisor.yaml
+      - k8s/acp-sandbox-sandboxtemplate.yaml
+    acceptance:
+      - id: sbx-k8s-manifests-parse
+        kind: command-succeeds
+        command: "node -e \"const fs=require('fs'),y=require('js-yaml');const r=y.load(fs.readFileSync('k8s/acp-sandbox-runtimeclass-gvisor.yaml','utf8'));const t=y.load(fs.readFileSync('k8s/acp-sandbox-sandboxtemplate.yaml','utf8'));const ok=r&&r.kind==='RuntimeClass'&&r.handler==='runsc'&&t&&t.kind;if(ok){process.exit(0)}process.exit(1)\""
+        note: "两份清单可被 js-yaml 解析：RuntimeClass kind=RuntimeClass handler=runsc；SandboxTemplate 有 kind 字段"
+      - id: sbx-k8s-runbook
+        kind: file-contains
+        target: docs/runbooks/acp-sandbox-k8s.md
+        expect: "RuntimeClass"
+        note: "runbook 记了 controller 安装、RuntimeClass(runsc) 注册、SandboxTemplate 与验证命令"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: acp-sandbox
+    needs: ["1.1", "1.2", "1.3", "1.4", "1.5", "1.6"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate acp-sandbox --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: acp-sandbox
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: sbx-local-all-green
+        kind: command-succeeds
+        command: "node scripts/sandbox-conformance.mjs --backend local && node --test test/sandbox-contract.test.mjs test/sandbox-local.test.mjs test/sandbox-wiring.test.mjs test/sandbox-k8s.test.mjs"
+        note: "本地后端 conformance 全绿 + 全部单测过；云端 conformance 在 1.6 完成后补跑"
+    cls: codeable

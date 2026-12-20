@@ -3,7 +3,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: add-agent-harness-layer
-    harness: claude
+    harness: doubao
     priority: 0
     files:
       - scripts/lib/agent-harness-layer.mjs
@@ -23,7 +23,7 @@ tasks:
     role: tide-reviewer
     change: add-agent-harness-layer
     needs: ["1.1"]
-    harness: claude
+    harness: doubao
     priority: 0
     files: []
     acceptance:
@@ -36,7 +36,7 @@ tasks:
     role: tide-verifier
     change: add-agent-harness-layer
     needs: ["2.1"]
-    harness: claude
+    harness: doubao
     priority: 0
     files: []
     acceptance:

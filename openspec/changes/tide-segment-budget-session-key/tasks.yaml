@@ -1,0 +1,38 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-segment-budget-session-key
+    harness: doubao
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-segment-budget-session-key.mjs
+    acceptance:
+      - id: segment-budget-session-key
+        kind: command-succeeds
+        command: node --test scripts/test-segment-budget-session-key.mjs
+        note: |
+          四条都验（临时 SQLite 台账夹具，不写真实 ~/.facet/tide.db / PG）：
+          (A1) start 路径 admit 后 session_budget 行的 session_id === lease.sessionKey（含 ":segment:"），
+               不是 backlog-run:...:task:<taskId>:... 形；
+          (A2) worker 退出（idle_exit / drain → closeSession(act.sessionKey)）后该行 closed_at 非空、
+               close_reason 不是 'stale_reap'；
+          (A3) 同段连续 2 张卡（start → card 复用）只 1 行预算会话，卡结算后仍 open 归 worker 持有，
+               worker 退出才 closed_at；
+          (A4) TIDE_SEGMENT_RESIDENT=0 的 per_card 回落：仍 :task: 行 admit、卡结束 closeSession 关行；
+          突变自证：把 start 路径 sessionId 改回 `${budgetParentId}:task:${task.taskId}:...` → A1/A2 红。
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-segment-budget-session-key
+    needs: ["1.1"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: delta-valid-and-tests-green
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-segment-budget-session-key --strict && node --test scripts/test-segment-budget-session-key.mjs'
+        note: |
+          spec delta 三场景各有真证据（A1 记账 id / A2 退出关行 / A3 复用只 1 行 / A4 per_card 回归）；
+          strict 过、测试全绿。

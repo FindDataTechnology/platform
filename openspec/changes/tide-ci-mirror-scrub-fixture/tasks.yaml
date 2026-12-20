@@ -1,0 +1,34 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-ci-mirror-scrub-fixture
+    harness: doubao
+    files:
+      - scripts/test-pull-plan-priority-fidelity.mjs
+    acceptance:
+      - id: fixture-no-private-repo-name-and-tests-green
+        kind: command-succeeds
+        command: bash -c '! grep -n fd-infra-deploy scripts/test-pull-plan-priority-fidelity.mjs && node --test scripts/test-pull-plan-priority-fidelity.mjs'
+        note: |
+          改前必红：`grep -n fd-infra-deploy scripts/test-pull-plan-priority-fidelity.mjs` 命中 L101、L103（禁品闸
+          `[private repo name]` 因此在快照切出时拒绝 → 2026-12-19 20:42 起 CI mirror 每拍 `snapshot refused`）。
+          只把两处夹具值 `/w/fd-infra-deploy` 换成中性占位名 `/w/example-repo`（mergePlan 透传 repo 字段的断言
+          语义不变，仍是 `assert.equal(out[0].repo, "/w/example-repo")`），然后 `node --test` 全绿（17 pass / 0 fail）。
+          不要改 make-public-snapshot.mjs 的禁品表或 ALLOWED 豁免表；不要动别的文件。
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-ci-mirror-scrub-fixture
+    needs: ["1.1"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: delta-valid-and-tests-green
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-ci-mirror-scrub-fixture --strict && ! grep -n fd-infra-deploy scripts/test-pull-plan-priority-fidelity.mjs && node --test scripts/test-pull-plan-priority-fidelity.mjs'
+        note: |
+          strict 过 + 无私有仓名字面量 + 单测全绿。合并后下一拍 `paas_ci_mirror_sync.sh`（泵 maint_run mirror，1200s）
+          的 /tmp/paas-ci-mirror.log 应出现 `✓ published` 或 `✓ CI mirror is current`，不再 `snapshot refused`；
+          把该行贴进验证证据。

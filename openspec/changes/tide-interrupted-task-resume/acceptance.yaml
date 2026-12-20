@@ -1,0 +1,18 @@
+# 新故事 us-tide-interrupted-cards-resume 的三条验收场景：A1→inspect 快路回收；
+# A2→逐卡续跑判据+锚点提前；A3→重派带工作树残留提示。
+scenarios:
+  - story: us-tide-interrupted-cards-resume
+    scenario: A1
+    kind: command-succeeds
+    command: node --test scripts/test-tide-inspect.mjs
+    expect: "pass"
+  - story: us-tide-interrupted-cards-resume
+    scenario: A2
+    kind: command-succeeds
+    command: node --test test/tide-run-backlog-resume.test.mjs
+    expect: "pass"
+  - story: us-tide-interrupted-cards-resume
+    scenario: A3
+    kind: command-succeeds
+    command: node --test test/tide-run-backlog-resume.test.mjs
+    expect: "pass"

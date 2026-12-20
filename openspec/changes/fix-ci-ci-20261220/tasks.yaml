@@ -10,7 +10,7 @@ tasks:
     # unit shard files), and 63 deliveries were judged outside_whitelist
     # (fix-ci-ci-20261213's note, 12-14). Declare all three faces; the
     # implementer narrows further in its delivery.
-    files: [".github/workflows/", "e2e/", "scripts/", "test/"]
+    files: [".github/workflows/", "e2e/", "scripts/", "test/", "lib/ci-path-tier.test.mjs", "lib/ci-path-tier.js"]
     priority: 10
     acceptance:
       - id: failure-evidence-read

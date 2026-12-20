@@ -1,0 +1,19 @@
+# 新故事 us-tide-budget-backfill-task-id 的三条验收场景：
+# A1→camelCase 卡回填落真实 task_id（不再 task:undefined）；A2→缺 id 拒绝落行；
+# A3→存量 task:undefined 孤儿行被 tide-session-reap 具名回收。
+scenarios:
+  - story: us-tide-budget-backfill-task-id
+    scenario: A1
+    kind: command-succeeds
+    command: node --test scripts/test-budget-backfill-task-id.mjs
+    expect: "pass"
+  - story: us-tide-budget-backfill-task-id
+    scenario: A2
+    kind: command-succeeds
+    command: node --test scripts/test-budget-backfill-task-id.mjs
+    expect: "pass"
+  - story: us-tide-budget-backfill-task-id
+    scenario: A3
+    kind: command-succeeds
+    command: node --test scripts/test-budget-backfill-task-id.mjs
+    expect: "pass"

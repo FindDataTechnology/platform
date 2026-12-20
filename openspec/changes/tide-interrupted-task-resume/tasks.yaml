@@ -1,0 +1,56 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-interrupted-task-resume
+    harness: doubao
+    files:
+      - scripts/tide-inspect.mjs
+      - scripts/test-tide-inspect.mjs
+    acceptance:
+      - id: inspect-reclaim-before-admit
+        kind: command-succeeds
+        command: node --test scripts/test-tide-inspect.mjs
+        note: |
+          inspect 的 orphan-runner / budget-leak 回收 MUST 不依赖 merge 卡的 admit 串行扫描：
+          计划里 reclaim 与 closeBudget 先于 admit 探测（或可经只跑回收入口单独调用）。
+          判据命令新增可红用例：夹具 12 张 running 无 runner + session_budget 未关 →
+          reclaim 落账（task.orphan_reclaimed）且不调用 admit；负例：runner 活着的 running 卡不动。
+          突变自证：把 reclaim 放回 admit 之后（或让 reclaim 依赖 admit 结果）→ 该用例红。
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-interrupted-task-resume
+    needs: ["1.1"]
+    harness: doubao
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/tide-launch.sh
+      - server/tide-dispatch.js
+      - test/tide-run-backlog-resume.test.mjs
+    acceptance:
+      - id: safe-resume-policy-and-anchor
+        kind: command-succeeds
+        command: node --test test/tide-run-backlog-resume.test.mjs
+        note: |
+          三件都验：(a) 逐卡续跑判据——有 task.session 的 facetSessionId 且非 init 期死 → argv 带
+          --resume；无锚点或 init 期死 → 不带 --resume；TIDE_NO_RESUME=1 仍可强制关；
+          launcher 不再全局 export TIDE_NO_RESUME=1；
+          (b) facetSessionId 一产生就写 task.session（不等整轮结算）；
+          (c) worktree 有未提交改动时重派 prompt 含残留提示行，干净 worktree 无此行。
+          负例：无 session 事件 / init 期死 的卡不得带 --resume。
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-interrupted-task-resume
+    needs: ["1.2"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: delta-valid-and-tests-green
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-interrupted-task-resume --strict && node --test scripts/test-tide-inspect.mjs && node --test test/tide-run-backlog-resume.test.mjs'
+        note: |
+          spec delta 的三个场景各有真证据：inspect 快路回收、逐卡续跑判据+锚点提前、残留提示；
+          strict 过、两个测试文件全绿。

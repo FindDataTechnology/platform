@@ -1,0 +1,114 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-steward-team
+    harness: doubao
+    files:
+      - docs/fleet-templates/facet-steward-team.seed.json
+      - web/src/lib/packGuides.ts
+      - web/src/components/HelpDialog.tsx
+      - scripts/test-official-starter-teams.mjs
+      - scripts/test-fleet-templates.mjs
+      - scripts/test-facet-steward-team.mjs
+      - docs/from-zero-to-first-team.md
+    acceptance:
+      - id: fst-seed-starter-tests
+        kind: command-succeeds
+        command: "node --test scripts/test-official-starter-teams.mjs scripts/test-fleet-templates.mjs scripts/test-facet-steward-team.mjs"
+        note: "种子过 parseFleetTemplate、agents↔pack-preset 1:1、无 cadence、叙事 dispatch≥4/report≥4；STARTER_TEAMS 增 role=steward「主理人团队」（自带）且 7→8 支守恒；说明卡与种子同源"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-steward-team
+    harness: doubao
+    files:
+      - lib/steward-team-contract.js
+      - test/steward-team-contract.test.mjs
+      - docs/facet-steward-team.md
+    acceptance:
+      - id: fst-contract-tests
+        kind: command-succeeds
+        command: "node --test test/steward-team-contract.test.mjs"
+        note: "三层路由分类（team / owner / coordination）；拍板项 2–6 个结构化选项 + 必带证据（缺一拒绝）；未拍板不代拍（无拍板→零动作）"
+    cls: codeable
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: facet-steward-team
+    harness: doubao
+    files:
+      - lib/steward-team-discovery.js
+      - test/steward-team-discovery.test.mjs
+    acceptance:
+      - id: fst-discovery-tests
+        kind: command-succeeds
+        command: "node --test test/steward-team-discovery.test.mjs"
+        note: "候选带名称/定位/岗位/凭据/来源；无匹配如实说 + Builder 入口；未确认零安装守卫；团队信息读数真实同源、读失败如实说、陈旧标 as_of"
+    cls: codeable
+  - id: "1.4"
+    kind: implement
+    role: tide-implementer
+    change: facet-steward-team
+    harness: doubao
+    files:
+      - lib/steward-work-plan.js
+      - test/steward-work-plan.test.mjs
+    acceptance:
+      - id: fst-workplan-tests
+        kind: command-succeeds
+        command: "node --test test/steward-work-plan.test.mjs"
+        note: "目标→计划（任务/负责团队或岗位/时间/依赖）；缺依赖逐条点名；偏离→2–6 个结构化选项"
+    cls: codeable
+  - id: "1.5"
+    kind: implement
+    role: tide-implementer
+    change: facet-steward-team
+    harness: doubao
+    files:
+      - lib/steward-advice.js
+      - test/steward-advice.test.mjs
+    acceptance:
+      - id: fst-advice-tests
+        kind: command-succeeds
+        command: "node --test test/steward-advice.test.mjs"
+        note: "系统任务/待拍板清单来自真实台账并带 id 与出处；建议必带可回查证据、不足说证据不足；改动建议只入拍板队列（未批零变化）"
+    cls: codeable
+  - id: "1.6"
+    kind: implement
+    role: tide-implementer
+    change: facet-steward-team
+    harness: doubao
+    files:
+      - lib/steward-twin.js
+      - test/steward-twin.test.mjs
+    acceptance:
+      - id: fst-twin-tests
+        kind: command-succeeds
+        command: "node --test test/steward-twin.test.mjs"
+        note: "全景记忆召回并引用、缺项标「未采集」不臆测；委托状三态：未配置域=advise / act-notify 执行并通报 / 越权拒并记审计"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: facet-steward-team
+    needs: ["1.1", "1.2", "1.3", "1.4", "1.5", "1.6"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate facet-steward-team --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: facet-steward-team
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: fst-all-green
+        kind: command-succeeds
+        command: "node --test scripts/test-official-starter-teams.mjs scripts/test-fleet-templates.mjs scripts/test-facet-steward-team.mjs test/steward-team-contract.test.mjs test/steward-team-discovery.test.mjs test/steward-work-plan.test.mjs test/steward-advice.test.mjs test/steward-twin.test.mjs"
+        note: "全部验收命令全绿：starter 种子/序列守恒 + 五支契约单测"
+    cls: codeable

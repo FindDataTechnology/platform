@@ -1,0 +1,359 @@
+version: 1
+change: component-library-base-ui
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: component-library-base-ui
+    harness: doubao
+    priority: 1
+    files:
+      - packages/facet-tokens/package.json
+      - packages/facet-tokens/tokens.css
+      - packages/facet-tokens/tokens.json
+      - scripts/check-design-tokens.mjs
+      - scripts/test-design-tokens.mjs
+    acceptance:
+      - id: tokens-gate-green
+        kind: command-succeeds
+        command: node --test scripts/test-design-tokens.mjs
+        note: "共享 token 源存在（tokens.css 对齐 shadcn 语义名 + light-dark 成对）；机检脚本在字面色值/未登记 token 名时非零退出（负例在测内）。"
+      - id: contrast-gate-green
+        kind: command-succeeds
+        command: node scripts/test-design-tokens.mjs
+        note: "light/dark 两态全部前景-背景配对比 WCAG AA（正文 ≥4.5、控件/大字 ≥3）。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: component-library-base-ui
+    harness: doubao
+    priority: 1
+    needs: ["1.1"]
+    files:
+      - packages/facet-components/src/styles.css
+      - packages/chat-kit/src/styles.css
+      - web/src/styles/globals.css
+      - web/src/pages/FacetComponentsSentinel.tsx
+    acceptance:
+      - id: tokens-shared
+        kind: command-succeeds
+        command: node scripts/check-design-tokens.mjs
+      - id: web-design-lint
+        kind: command-succeeds
+        command: node scripts/design-lint.mjs
+      - id: facet-components-ci
+        kind: command-succeeds
+        command: npm --prefix packages/facet-components run ci
+        note: "两包 styles.css 只剩 var(...) 引用与别名映射；宿主只覆写 --primary 等语义 token 时两包同步换色。"
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: component-library-base-ui
+    harness: doubao
+    priority: 1
+    files:
+      - packages/facet-components/package.json
+      - packages/facet-components/src/internal/portal.tsx
+      - packages/facet-components/src/internal/interaction.ts
+      - packages/facet-components/src/internal/motion.tsx
+      - packages/facet-components/src/form-dialog/index.tsx
+      - packages/facet-components/src/ui-states/index.tsx
+      - packages/facet-components/src/filter-bar/index.tsx
+      - packages/facet-components/scripts/verify-zero-deps.mjs
+    acceptance:
+      - id: zero-deps-whitelist
+        kind: command-succeeds
+        command: npm --prefix packages/facet-components run verify-zero-deps
+        note: "白名单 = react/react-dom peer + @base-ui/react；lodash 等其它 import 非零退出并点名。"
+      - id: typecheck-green
+        kind: command-succeeds
+        command: npm --prefix packages/facet-components run typecheck
+      - id: logic-tests-green
+        kind: command-succeeds
+        command: npm --prefix packages/facet-components run test:logic
+        note: "@base-ui/react 是唯一 runtime dep；Dialog/Menu/Select/Combobox/Tooltip 改由 Base UI 提供，删除自研 focus-trap；devDeps 加 axe-core（供 2.2）。"
+    cls: codeable
+  - id: "2.2"
+    kind: implement
+    role: tide-implementer
+    change: component-library-base-ui
+    harness: doubao
+    priority: 1
+    needs: ["2.1"]
+    files:
+      - packages/facet-components/test/dom/a11y.test.tsx
+      - packages/facet-components/test/dom/components.test.tsx
+      - packages/facet-components/test/dom/setup.ts
+    acceptance:
+      - id: dom-a11y-green
+        kind: command-succeeds
+        command: npm --prefix packages/facet-components run test:dom
+        note: "FormDialog/ActionMenu/FilterBar：Tab 圈定、Esc 关闭并归还焦点、方向键选值、axe serious 0。"
+    cls: codeable
+  - id: "3.1"
+    kind: implement
+    role: tide-implementer
+    change: component-library-base-ui
+    harness: doubao
+    priority: 1
+    needs: ["1.2", "2.1", "2.2"]
+    files:
+      - packages/facet-components/package.json
+      - packages/facet-components/CHANGELOG.md
+      - packages/facet-components/scripts/check-publish-manifest.mjs
+      - .github/workflows/facet-components-publish.yml
+    acceptance:
+      - id: publish-manifest-ok
+        kind: command-succeeds
+        command: node packages/facet-components/scripts/check-publish-manifest.mjs
+        note: "版本 1.1.0；npm pack 清单含 dist、schemas、docs/for-agents、skills、registry、presets、llms.txt。"
+      - id: facet-components-ci
+        kind: command-succeeds
+        command: npm --prefix packages/facet-components run ci
+    cls: codeable
+  - id: "3.2"
+    kind: implement
+    role: tide-implementer
+    change: component-library-base-ui
+    harness: doubao
+    priority: 2
+    needs: ["3.1"]
+    files:
+      - .github/workflows/facet-components-publish.yml
+      - packages/facet-components/package.json
+    acceptance:
+      - id: npm-facet-components-visible
+        kind: command-succeeds
+        command: npm view @finddatatechnology/facet-components version
+        note: "env-gated：需维护者 npm 授权或 Trusted Publisher；发布 ≥1.1.0。"
+    cls: env-gated
+  - id: "3.3"
+    kind: implement
+    role: tide-implementer
+    change: component-library-base-ui
+    harness: doubao
+    priority: 1
+    needs: ["3.2"]
+    files:
+      - web/package.json
+      - web/package-lock.json
+      - web/vite.config.ts
+      - web/tsconfig.json
+      - web/src/facet-components.d.ts
+    acceptance:
+      - id: no-source-bridge
+        kind: command-succeeds
+        command: >-
+          bash -c '! grep -q "packages/facet-components/src" web/vite.config.ts && test ! -e web/src/facet-components.d.ts'
+      - id: web-build-green
+        kind: command-succeeds
+        command: npm --prefix web run build
+      - id: web-typecheck-green
+        kind: command-succeeds
+        command: npm --prefix web run typecheck
+    cls: codeable
+  - id: "4.1"
+    kind: implement
+    role: tide-implementer
+    change: component-library-base-ui
+    harness: doubao
+    priority: 2
+    files:
+      - packages/facet-components/scripts/build-registry.mjs
+      - packages/facet-components/registry/index.json
+      - packages/facet-components/registry/*.json
+      - scripts/check-registry.mjs
+      - packages/facet-components/docs/consumption/registry.md
+    acceptance:
+      - id: registry-valid
+        kind: command-succeeds
+        command: node scripts/check-registry.mjs
+        note: "每条 registry item 有 name/type/files/dependencies/cssVars；缺字段或文件不存在非零退出。"
+      - id: registry-build
+        kind: command-succeeds
+        command: node packages/facet-components/scripts/build-registry.mjs
+    cls: codeable
+  - id: "4.2"
+    kind: implement
+    role: tide-implementer
+    change: component-library-base-ui
+    harness: doubao
+    priority: 2
+    needs: ["1.1"]
+    files:
+      - packages/facet-components/presets/finddata.json
+      - packages/facet-components/scripts/build-preset.mjs
+      - packages/facet-components/docs/consumption/preset.md
+    acceptance:
+      - id: preset-check
+        kind: command-succeeds
+        command: node packages/facet-components/scripts/build-preset.mjs --check
+        note: "preset 生成的语义 token 与 web/src/styles/globals.css 同名且过对比度机检。"
+    cls: codeable
+  - id: "4.3"
+    kind: implement
+    role: tide-implementer
+    change: component-library-base-ui
+    harness: doubao
+    priority: 2
+    needs: ["4.1", "4.2"]
+    files:
+      - packages/facet-components/llms.txt
+      - packages/facet-components/skills/facet-components/SKILL.md
+      - packages/facet-components/schemas/capability-index.json
+      - packages/facet-components/scripts/check-agent-discovery.mjs
+    acceptance:
+      - id: agent-discovery-ok
+        kind: command-succeeds
+        command: node packages/facet-components/scripts/check-agent-discovery.mjs
+        note: "llms.txt 的组件名+registry URL+版本+安装命令与 capability-index.json 一致。"
+    cls: codeable
+  - id: "5.1"
+    kind: implement
+    role: tide-implementer
+    change: component-library-base-ui
+    harness: doubao
+    priority: 2
+    files:
+      - docs/component-library-adoption.json
+      - scripts/check-component-adoption.mjs
+      - scripts/test-component-adoption.mjs
+    acceptance:
+      - id: adoption-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-component-adoption.mjs
+        note: "含负例：清单漏 fd-wire/web 判红并点名。"
+      - id: adoption-self-check
+        kind: command-succeeds
+        command: node scripts/check-component-adoption.mjs --self-check
+        note: "枚举 13 React + 5 Astro 系统，状态计数可读。"
+    cls: codeable
+  - id: "5.2"
+    kind: implement
+    role: tide-implementer
+    change: component-library-base-ui
+    harness: doubao
+    priority: 2
+    needs: ["5.1"]
+    files:
+      - scripts/design-lint.mjs
+      - scripts/test-design-lint-freeze.mjs
+      - web/src/components/ui/*.tsx
+    acceptance:
+      - id: freeze-lint-test
+        kind: command-succeeds
+        command: node --test scripts/test-design-lint-freeze.mjs
+        note: "负例：已接入页面新增 import @/components/ui/button 判红并点名文件。"
+      - id: design-lint-green
+        kind: command-succeeds
+        command: node scripts/design-lint.mjs
+        note: "旧原语 19 个文件标 @deprecated；既有 baseline 只减不增。"
+    cls: codeable
+  - id: "6.1"
+    kind: implement
+    role: tide-implementer
+    change: component-library-base-ui
+    harness: doubao
+    priority: 2
+    needs: ["5.1"]
+    files:
+      - docs/component-library-migration.md
+      - scripts/check-migration-map.mjs
+    acceptance:
+      - id: migration-map-complete
+        kind: command-succeeds
+        command: node scripts/check-migration-map.mjs
+        note: "web/src/components/ui 下 19 个原语文件全部有映射项。"
+    cls: codeable
+  - id: "6.2"
+    kind: implement
+    role: tide-implementer
+    change: component-library-base-ui
+    harness: doubao
+    priority: 2
+    needs: ["6.1", "3.3"]
+    files:
+      - web/src/pages/ResourcesPage.tsx
+      - web/src/pages/__tests__/ResourcesPage.test.tsx
+    acceptance:
+      - id: resources-no-old-ui
+        kind: command-succeeds
+        command: >-
+          bash -c '! grep -q "@/components/ui/" web/src/pages/ResourcesPage.tsx'
+        note: "迁移页不再 import @/components/ui/* 旧原语。"
+      - id: web-build-green
+        kind: command-succeeds
+        command: npm --prefix web run build
+    cls: codeable
+  - id: "7.1"
+    kind: implement
+    role: tide-implementer
+    change: component-library-base-ui
+    harness: doubao
+    priority: 2
+    needs: ["3.1", "4.3"]
+    files:
+      - packages/facet-components/schemas/capability-index.json
+      - packages/facet-components/schemas/*.schema.json
+      - packages/facet-components/docs/for-agents/*.md
+      - packages/facet-components/skills/facet-components/SKILL.md
+      - packages/facet-components/scripts/verify-schema-version.mjs
+      - packages/facet-components/scripts/check-agent-contract.mjs
+    acceptance:
+      - id: contracts-green
+        kind: command-succeeds
+        command: npm --prefix packages/facet-components run contracts
+      - id: schema-version-green
+        kind: command-succeeds
+        command: npm --prefix packages/facet-components run verify-schema-version
+        note: "capability-index / schema / guide / SKILL.md 版本 = package.json 1.1.0；缺 guide 判红。"
+    cls: codeable
+  - id: "8.1"
+    kind: implement
+    role: tide-implementer
+    change: component-library-base-ui
+    harness: doubao
+    priority: 3
+    needs: ["3.1", "2.2"]
+    files:
+      - packages/facet-components/playwright.config.ts
+      - packages/facet-components/test/visual/visual.spec.ts
+      - packages/facet-components/test/visual/baseline/*
+      - packages/facet-components/package.json
+    acceptance:
+      - id: visual-gate-green
+        kind: command-succeeds
+        command: npm --prefix packages/facet-components run test:visual
+        note: "12 类组件（6 范式 + 6 状态）示例页有截图基线，console error 0。"
+    cls: codeable
+  - id: "9.1"
+    kind: review
+    role: tide-reviewer
+    change: component-library-base-ui
+    harness: doubao
+    priority: 0
+    files: []
+    acceptance:
+      - id: review-verdict
+        kind: file-contains
+        target: openspec/changes/component-library-base-ui/notes/review.md
+        expect: "verdict: pass"
+    cls: codeable
+  - id: "9.2"
+    kind: verify
+    role: tide-verifier
+    change: component-library-base-ui
+    harness: doubao
+    priority: 0
+    files: []
+    acceptance:
+      - id: verify-verdict
+        kind: file-contains
+        target: openspec/changes/component-library-base-ui/notes/verify.md
+        expect: "verdict: pass"
+      - id: openspec-strict
+        kind: command-succeeds
+        command: npx openspec validate component-library-base-ui --strict
+    cls: codeable

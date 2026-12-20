@@ -1,0 +1,1 @@
+{"level":50,"reason":"巡检#29 立项：build-facet-cli 不拷 lib/pg-sync-worker.js → 重建后的 bundle 读 PG 每次查询等 120s 超时后回空（facet tide blueprint list 全 0）；补拷到 dist/ 与 dist/board/ + 构建期断言","at":1797735427487}

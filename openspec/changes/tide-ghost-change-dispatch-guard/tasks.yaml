@@ -1,0 +1,55 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-ghost-change-dispatch-guard
+    harness: doubao
+    files:
+      - scripts/tide-drive.mjs
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-ghost-change-guard.mjs
+    acceptance:
+      - id: ghost-change-not-dispatched
+        kind: command-succeeds
+        command: node --test scripts/test-ghost-change-guard.mjs
+        note: |
+          两件都验：(a) 夹具台账一条 queued 卡 change_id=ghost-x、openspec 根下无该目录
+          （archive 也无）→ drive 的 pull-plan / launch 不含 ghost-x，skip 行具名
+          ghost_change_no_dir；同一夹具里 openspec/changes/<id> 存在的 change 照常进计划（正例）；
+          (b) tide-run-backlog --changes ghost-x 对无目录 change → 非 0 退出且报
+          change_dir_missing，台账不新增波次/卡；目录存在的 change 正常。
+          突变自证：把守卫去掉（恢复只按台账 status 派发 / 恢复 `⚠ change dir missing` 仍建 3 卡）
+          → 用例红。
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-ghost-change-dispatch-guard
+    needs: ["1.1"]
+    harness: doubao
+    files:
+      - scripts/test-tide-stories.mjs
+      - scripts/test-ghost-change-guard.mjs
+    acceptance:
+      - id: test-ledger-isolation
+        kind: command-succeeds
+        command: node --test scripts/test-ghost-change-guard.mjs
+        note: |
+          scripts/test-tide-stories.mjs 不再默认写 ~/.facet/tide.db：未设 TIDE_DB 时用临时副本
+          （或具名拒绝）；合成的 bl-probe-lifecycle-* 卡 try/finally 必删，失败路径也不得在
+          真实台账留下 queued/ready 行。用例：无 TIDE_DB 跑该脚本后 ~/.facet/tide.db 的
+          mtime/行数不变；模拟中途抛错后合成行数为 0。
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-ghost-change-dispatch-guard
+    needs: ["1.2"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: delta-valid-and-tests-green
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-ghost-change-dispatch-guard --strict && node --test scripts/test-ghost-change-guard.mjs'
+        note: |
+          spec delta 三个场景各有真证据：幽灵 change 不派发、run-backlog 拒绝无目录 legacy 派发、
+          测试不写生产台账；strict 过、测试全绿。

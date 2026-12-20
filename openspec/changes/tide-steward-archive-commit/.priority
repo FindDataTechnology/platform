@@ -1,0 +1,1 @@
+{"level":50,"reason":"巡检#28 立项：steward 6/8 archive 后不提交（tasks.md 未勾、archive 残留未 commit）→ gate openspec 判 archived entry invalid → merge 卡 blocked→inspect 解锁→重派死循环","at":1797731194000}

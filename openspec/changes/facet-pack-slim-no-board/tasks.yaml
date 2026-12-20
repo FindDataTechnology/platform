@@ -1,0 +1,39 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-pack-slim-no-board
+    harness: doubao
+    files:
+      - scripts/build-facet-cli.mjs
+      - scripts/test-facet-cli-packaging.mjs
+      - scripts/test-facet-local-board.mjs
+      - facet/cli/README.md
+    acceptance:
+      - id: facet-dist-without-board-under-4m
+        kind: command-succeeds
+        command: bash -c 'node scripts/build-facet-cli.mjs && test ! -e facet/cli/dist/board && test "$(du -sk facet/cli/dist | cut -f1)" -le 4096 && grep -q "FACET_BUILD_BOARD" scripts/build-facet-cli.mjs && grep -q "FACET_BUILD_BOARD" scripts/test-facet-cli-packaging.mjs'
+        note: |
+          改前必红：现在 build 后存在 facet/cli/dist/board（11M），du -sk 约 15000 > 4096。
+          改后：默认构建不产生 dist/board，dist 合计 ≤ 4MiB（facet.js 2.8M + assets）。
+      - id: board-opt-in-build-still-works
+        kind: command-succeeds
+        command: bash -c 'FACET_BUILD_BOARD=1 node scripts/build-facet-cli.mjs && test -f facet/cli/dist/board/index.js && test -f facet/cli/dist/board/web/index.html && rm -rf facet/cli/dist/board'
+        note: "显式 FACET_BUILD_BOARD=1 仍能产出 board bundle 与 SPA 壳（本地调试路径不回归）；跑完清掉 dist/board。"
+      - id: packaging-test-pass
+        kind: command-succeeds
+        command: bash -c 'node --test scripts/test-facet-cli-packaging.mjs'
+        note: "tarball 断言无 dist/board/、解包体积 <4MiB；facet board 无资源时诚实报前置；board host smoke 只在 FACET_BUILD_BOARD=1 下跑。"
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: facet-pack-slim-no-board
+    needs: ["1.1"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: strict-valid-and-size-witness
+        kind: command-succeeds
+        command: bash -c 'openspec validate facet-pack-slim-no-board --strict && node scripts/build-facet-cli.mjs && test ! -e facet/cli/dist/board && test "$(du -sk facet/cli/dist | cut -f1)" -le 4096 && node --test scripts/test-facet-cli-packaging.mjs'
+        note: "strict 过 + 默认 dist 无 board 且 ≤4MiB + 打包测试全绿；把 du -sk 输出贴进证据。"

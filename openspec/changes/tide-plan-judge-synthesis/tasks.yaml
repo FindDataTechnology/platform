@@ -3,7 +3,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: tide-plan-judge-synthesis
-    harness: claude
+    harness: doubao
     files:
       - server/tide-task-plan.js
       - test/tide-plan-judge-synthesis.test.mjs
@@ -20,7 +20,7 @@ tasks:
     role: tide-implementer
     change: tide-plan-judge-synthesis
     needs: ["1.1"]
-    harness: claude
+    harness: doubao
     files:
       - scripts/tide.mjs
       - server/tide-task-plan.js

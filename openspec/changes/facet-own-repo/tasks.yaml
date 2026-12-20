@@ -3,7 +3,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: facet-own-repo
-    harness: claude
+    harness: doubao
     files:
       - packages/facet-runtime/package.json
       - packages/facet-runtime/src/runtime.js
@@ -20,7 +20,7 @@ tasks:
     role: tide-implementer
     change: facet-own-repo
     needs: ["1.1"]
-    harness: claude
+    harness: doubao
     files:
       - facet/index.js
       - facet/tide-overview-routes.js
@@ -41,7 +41,7 @@ tasks:
     role: tide-implementer
     change: facet-own-repo
     needs: ["1.1"]
-    harness: claude
+    harness: doubao
     files:
       - tools/split-facet-repo.mjs
       - tools/split-facet-repo.test.mjs
@@ -56,7 +56,7 @@ tasks:
     role: tide-implementer
     change: facet-own-repo
     needs: ["1.2", "1.3"]
-    harness: claude
+    harness: doubao
     files:
       - .github/workflows/facet-image.yml
       - .github/workflows/facet-own-repo-mirror.yml

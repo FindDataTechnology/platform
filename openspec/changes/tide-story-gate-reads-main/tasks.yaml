@@ -1,0 +1,37 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-story-gate-reads-main
+    harness: doubao
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-story-gate-stale-worktree.mjs
+    acceptance:
+      - id: story-gate-reads-main
+        kind: command-succeeds
+        command: node --test scripts/test-story-gate-stale-worktree.mjs
+        note: |
+          三条夹具与突变自证都要绿：
+          (A) 主仓 proposal 的 story_exempt_reason 以「纯工具/测试基建：」开头、worktree 副本同路径
+              仍是旧文本（无合法前缀，如「基础设施迁移：…」）→ storyGateRefusalsOf({repoRoot: wt,
+              fallbackRoot: main}) 返回 []（放行）；
+          (B) 主仓非法（无合法前缀）、worktree 副本合法 → 仍拒，reason 码 story_exemption_invalid；
+          (C) 主仓无该 change 的 proposal.md → 退回 worktree 副本判定（合法放行 / 非法拒）。
+          突变自证：把候选顺序还原为 [repoRoot, fallbackRoot] → 夹具 A 变红。
+          测试用临时目录搭夹具，不写真实台账、不读真实仓库文件。
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-story-gate-reads-main
+    needs: ["1.1"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: delta-valid-and-tests-green
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-story-gate-reads-main --strict && node --test scripts/test-story-gate-stale-worktree.mjs'
+        note: |
+          spec delta 三场景各有真证据（A1 主仓合法放行 / A2 主仓非法仍拒 / A3 主仓缺失退回
+          worktree 副本）；strict 过、测试全绿。

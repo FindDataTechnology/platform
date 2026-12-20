@@ -1,0 +1,36 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-lane-seed-change-dir
+    harness: doubao
+    files:
+      - lib/lane-change-dir.js
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-lane-seed-change-dir.mjs
+    acceptance:
+      - id: lane-seed-change-dir
+        kind: command-succeeds
+        command: node --test scripts/test-lane-seed-change-dir.mjs
+        note: |
+          三条夹具 + 突变自证都要绿（临时目录 mkdtemp，不写真实台账）：
+          (A1) 源树有 change 目录（.openspec.yaml/proposal.md/tasks.yaml/acceptance.yaml/specs/，另放 notes/old.md）
+              → seedLaneChangeDir 返回 seeded:true，lane 树里计划面文件齐备、notes/ 不被复制；
+          (A2) lane 树已有 change 目录（含本地改动）→ 返回 seeded:false reason=exists，文件内容不被覆盖；
+          (A3) 两处都没有 → 返回 seeded:false reason=missing，lane 树不新建该目录。
+          突变自证：把复制逻辑去掉 / 改成覆盖已存在目录 → 用例红。
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-lane-seed-change-dir
+    needs: ["1.1"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: delta-valid-and-tests-green
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-lane-seed-change-dir --strict && node --test scripts/test-lane-seed-change-dir.mjs'
+        note: |
+          spec delta 三场景各有真证据（A1 源树有、lane 树缺 → 补齐 / A2 已存在不覆盖 /
+          A3 两处都没有不建目录）；strict 过、测试全绿。

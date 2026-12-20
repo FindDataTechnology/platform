@@ -1,0 +1,68 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+# 判据来自 product-blueprints/team-builder.yaml 的 us-tb-bench-facet-pack（A1/A2/A3）。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: bench-as-facet-pack
+    harness: doubao
+    files:
+      - packs/bench/manifest.json
+      - packs/bench/skills/bench-admin/SKILL.md
+      - test/bench-pack-manifest.test.mjs
+    acceptance:
+      - id: bench-pack-manifest-valid
+        kind: command-succeeds
+        command: node --test test/bench-pack-manifest.test.mjs
+        note: "packs/bench/manifest.json 过 validatePackManifest + validateBench（mode=use、assets=[ontology,ruler,gold,eval-suite]、source 定 version+digest、store.home=platform）+ facetPlugin 声明合法（routes /bench/*、surfaces bench-assets、contributes service+skill、requires core>=0.5）；负例：删 ontology 或 eval-suite 各红一次并点名 bench.assets；store.home 写地址按「地址不是声明」先拒；bench-admin 技能正文非空且不编造命令。"
+      - id: bench-pack-surfaces-no-regression
+        kind: command-succeeds
+        command: node --test scripts/test-pack-surfaces.mjs
+        note: "既有 pack surfaces 契约测试不回归（负例：新 pack 若声明 surfaces 不得占用既有 nav slug）。"
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: bench-as-facet-pack
+    harness: doubao
+    needs: ["1.1"]
+    files:
+      - packs/bench/facet-plugin/index.mjs
+      - test/bench-pack-plugin.test.mjs
+    acceptance:
+      - id: bench-pack-plugin-test
+        kind: command-succeeds
+        command: node --test test/bench-pack-plugin.test.mjs
+        note: "用 createPluginHost（临时 root）真装/卸 packs/bench：装后 GET /bench/assets 200 且 ontology/ruler/gold/eval-suite 四类各带 version+digest；读面不发起网络请求（断网可读）；GET /bench/status 的 state ∈ BENCH_REPORT_STATES；store.home=customer 无绑定 → awaiting-store-binding 且平台存储无新增；store.home=platform → bound（负例对照）；卸载后 /bench/* 404 且 stateDir 台账保留；重装同版本读回同 version+digest。"
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: bench-as-facet-pack
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: reviewed-strict
+        kind: command-succeeds
+        command: npx openspec validate bench-as-facet-pack --strict
+        note: "复核：manifest 校验未另造第二套 bench 校验；插件路由只在 /bench/* 命名空间；台账落 stateDir（不写核心树）；有负例自证。"
+    cls: codeable
+
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: bench-as-facet-pack
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: bench-pack-all-green
+        kind: command-succeeds
+        command: node --test test/bench-pack-manifest.test.mjs test/bench-pack-plugin.test.mjs
+        note: "两张 implement 卡判据合跑全绿；蓝图 us-tb-bench-facet-pack 的 A1/A2/A3 各有对应断言。"
+      - id: team-builder-blueprint-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs --strict product-blueprints/team-builder.yaml
+        note: "team-builder 蓝图 strict 仍 exit 0（us-tb-bench-facet-pack 已挂 change 关系）。"
+    cls: codeable

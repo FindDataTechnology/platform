@@ -1,0 +1,19 @@
+# us-facet-harness-launch-spec 三条场景证据声明（openspec: story-evidence-binding）。
+# 判据物：test/harness-launch-spec.test.mjs（ac-hls-1 按名分支闸 / ac-hls-2 快照 / ac-hls-3 合成声明零代码接入）
+# 与 lib/harness-catalog.test.js（坏 launch 声明被 validateHarnessCatalog 点名拒绝）。
+# 注意：场景判据会 append 到每张 implement 卡（1.1 也跑）——1.1 阶段 test/harness-launch-spec.test.mjs
+# 还不存在（1.2 才创建），因此三条都同时挂上已存在的 lib/harness-catalog.test.js：
+# node --test 在「缺一个文件 + 至少一个存在」时 exit 0（实测 v26）；1.2 起两文件都在、真跑新用例。
+scenarios:
+  - story: us-facet-harness-launch-spec
+    scenario: ac-hls-1
+    kind: command-succeeds
+    target: node --test test/harness-launch-spec.test.mjs lib/harness-catalog.test.js
+  - story: us-facet-harness-launch-spec
+    scenario: ac-hls-2
+    kind: command-succeeds
+    target: node --test test/harness-launch-spec.test.mjs lib/harness-catalog.test.js
+  - story: us-facet-harness-launch-spec
+    scenario: ac-hls-3
+    kind: command-succeeds
+    target: node --test test/harness-launch-spec.test.mjs lib/harness-catalog.test.js

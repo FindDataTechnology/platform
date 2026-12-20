@@ -1,0 +1,37 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-bundle-cli-pg-worker
+    harness: doubao
+    files:
+      - scripts/build-facet-cli.mjs
+      - scripts/test-build-facet-cli-worker.mjs
+    acceptance:
+      - id: worker-copied-to-both-bundles
+        kind: command-succeeds
+        command: env -u TIDE_PG_HOST -u TIDE_PG_PORT -u TIDE_PG_DATABASE -u TIDE_PG_USER bash -c 'node scripts/build-facet-cli.mjs >/dev/null 2>&1 && test -s facet/cli/dist/pg-sync-worker.js && test -s facet/cli/dist/board/pg-sync-worker.js'
+        note: |
+          改前必红：现在的 build-facet-cli 只拷 3 个 JSON，dist 里没有 pg-sync-worker.js。
+          改后：构建 rc=0 且 dist/ 与 dist/board/ 两处 worker 均非空（4199B 左右）。
+      - id: worker-test-green
+        kind: command-succeeds
+        command: env -u TIDE_PG_HOST -u TIDE_PG_PORT -u TIDE_PG_DATABASE -u TIDE_PG_USER bash -c 'node --test scripts/test-build-facet-cli-worker.mjs'
+        note: "新增回归测试：断言构建脚本的 worker 拷贝覆盖 distDir 与 dirname(boardOut)，且当前 dist 内 worker 存在（改前必红）。"
+      - id: build-script-syntax
+        kind: command-succeeds
+        command: bash -c 'node --check scripts/build-facet-cli.mjs'
+        note: "脚本语法可解析。"
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-bundle-cli-pg-worker
+    needs: ["1.1"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: strict-and-worker-test
+        kind: command-succeeds
+        command: env -u TIDE_PG_HOST -u TIDE_PG_PORT -u TIDE_PG_DATABASE -u TIDE_PG_USER bash -c 'openspec validate tide-bundle-cli-pg-worker --strict && node --test scripts/test-build-facet-cli-worker.mjs && test -s facet/cli/dist/pg-sync-worker.js'
+        note: "strict 过 + 回归测试全绿 + dist 内 worker 落盘；把 pass/fail 计数贴进证据。"

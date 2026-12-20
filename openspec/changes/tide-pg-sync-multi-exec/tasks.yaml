@@ -1,0 +1,40 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-pg-sync-multi-exec
+    harness: doubao
+    files:
+      - lib/pg-sync-worker.js
+      - lib/pg-sync.js
+      - scripts/test-pg-sync-multi-exec.mjs
+    acceptance:
+      - id: pg-sync-multi-exec-fix
+        kind: command-succeeds
+        command: node --test scripts/test-pg-sync-multi-exec.mjs
+        note: |
+          纯单元测试（离线，不连真 PG；测试文件先清 TIDE_PG_* 环境变量，只 import 纯函数 + stub prepare）：
+          (A1) `coerceQueryResult([5 条 CREATE 结果], "run")` 不抛错，返回 {changes, lastInsertRowid:null, rows:[]}；
+               最后一条带 rows:[{id:7}] 时返回该行；单条 Result 的模式 "all"/"get"/"run" 与旧行为逐值一致；
+               rows 内 jsonb 对象照旧 JSON.stringify 成 TEXT；
+          (A2) `splitSqlStatements`：poolMain 的 5 条 CREATE TABLE DDL 拆成 5 段；单引号里的 ';' 与行注释里的 ';' 不拆；
+          (A3) `new PgSyncDatabase("postgres://x")` 把实例 `.prepare` 换成记录桩后调用 `exec(5 条 DDL)`：
+               prepare 被调用 5 次，每次 SQL 非空且按分号切分后逐条；单语句 exec 只调用 1 次；
+          (A4) 静态：`scripts/tide.mjs` 的 poolMain 仍有 `db.exec(` 建 5 张 pool_* 表（DDL 未被删）。
+          负例（必须红）：删掉 coerceQueryResult 的数组分支 → A1 红；把 exec 改回 `this.prepare(sql).run()` 单次 → A3 红。
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-pg-sync-multi-exec
+    needs: ["1.1"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: delta-valid-and-tests-green
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-pg-sync-multi-exec --strict && node --test scripts/test-pg-sync-multi-exec.mjs'
+        note: |
+          strict 过 + 单测全绿；合并后在主树带 PG env 实跑 `node scripts/tide.mjs pool list` 须 exit 0
+          （改前 02:47 rc=1：`Cannot read properties of undefined (reading '0') at syncCall (lib/pg-sync.js:82)`），
+          并把该输出贴进验证证据。

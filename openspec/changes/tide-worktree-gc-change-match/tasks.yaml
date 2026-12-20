@@ -1,0 +1,34 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-worktree-gc-change-match
+    harness: doubao
+    files:
+      - scripts/tide-worktree-gc.mjs
+      - scripts/test-tide-worktree-gc-change-match.mjs
+    acceptance:
+      - id: worktree-gc-change-match
+        kind: command-succeeds
+        command: node --test scripts/test-tide-worktree-gc-change-match.mjs
+        note: |
+          A1-A3 全绿 + 突变自证（reclaimDecision 改回旧前缀比对 → A1/A2 红）：
+          (A1) activeChanges 含 tide-pull-plan-priority-fidelity、分支 drive/pull-plan-priority-fidelity → ok=false（change still active）
+          (A2) active 空、liveChanges 含 tide-pull-plan-priority-fidelity → ok=false（lane alive）
+          (A3) 回归：非 tide- 前缀 change 的 active / archived+clean / dirty 未收编 三种行为不变
+          夹具全走纯函数，不碰真实台账与真实 worktree。
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-worktree-gc-change-match
+    needs: ["1.1"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: delta-valid-and-tests-green
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-worktree-gc-change-match --strict && node --test scripts/test-tide-worktree-gc-change-match.mjs'
+        note: |
+          spec delta 三场景（A1 active 判定 / A2 live 判定 / A3 回归）各有真证据；
+          strict 过、新测试全绿；A1/A2 在修复前能红（突变自证）。

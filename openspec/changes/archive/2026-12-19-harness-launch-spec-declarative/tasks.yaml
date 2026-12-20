@@ -1,0 +1,66 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: harness-launch-spec-declarative
+    harness: claude
+    files:
+      - lib/harness-catalog.json
+      - lib/harness-catalog.js
+      - lib/harness-catalog.test.js
+    acceptance:
+      - id: hls-catalog-tests
+        kind: command-succeeds
+        command: "node --test lib/harness-catalog.test.js"
+        note: "launch 坏声明各形态（非 acp 带 launch / 未知键 / 非法 bins / 空 token / 缺占位符）被点名拒绝；doubao/codex launch 声明与 claude-code aliases 补 acp 后 validateHarnessCatalog() 全绿"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: harness-launch-spec-declarative
+    harness: claude
+    needs: ["1.1"]
+    files:
+      - server/acp-local-harnesses.js
+      - test/harness-launch-spec.test.mjs
+    acceptance:
+      - id: hls-launch-spec-tests
+        kind: command-succeeds
+        command: "node --test test/harness-launch-spec.test.mjs"
+        note: "按名分支闸 0 命中（基线 2）；doubao/codex 6 组入参逐字节快照一致；fixture-acp 合成声明零代码接入；别名/入口只来自声明"
+      - id: hls-model-alias-regression
+        kind: command-succeeds
+        command: "node --test test/acp-model-alias.test.mjs"
+        note: "既有 doubao 模型别名断言不回归"
+      - id: hls-usage-matrix-gate
+        kind: command-succeeds
+        command: "node scripts/check-tide-usage-matrix.mjs"
+        note: "harness 用法矩阵闸对 availableLocalHarnesses() 推导出的合法集合仍全绿"
+      - id: hls-related-tests
+        kind: command-succeeds
+        command: "node --test test/canonicalize-harness-names.test.mjs test/resolve-runner-harness-name.test.mjs test/fail-fast-unsupported-harness.test.mjs scripts/test-facet-docs-facts.mjs"
+        note: "harness 名归一/路由/拒绝/文档事实回归"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: harness-launch-spec-declarative
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate harness-launch-spec-declarative --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: harness-launch-spec-declarative
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: hls-all-green
+        kind: command-succeeds
+        command: "node --test lib/harness-catalog.test.js test/harness-launch-spec.test.mjs test/acp-model-alias.test.mjs test/canonicalize-harness-names.test.mjs test/resolve-runner-harness-name.test.mjs test/fail-fast-unsupported-harness.test.mjs scripts/test-facet-docs-facts.mjs && node scripts/check-tide-usage-matrix.mjs"
+        note: "全部验收命令全绿：catalog 校验 + 声明派生 + 零回归快照 + 合成接入 + 消费方回归"
+    cls: codeable

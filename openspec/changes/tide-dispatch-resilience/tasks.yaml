@@ -3,7 +3,7 @@ tasks:
     kind: implement
     role: tide-implementer
     change: tide-dispatch-resilience
-    harness: claude
+    harness: doubao
     files:
       - lib/dispatch-ladder.js
       - lib/dispatch-ladder.test.mjs
@@ -18,7 +18,7 @@ tasks:
     role: tide-implementer
     change: tide-dispatch-resilience
     needs: ["1.1"]
-    harness: claude
+    harness: doubao
     files:
       - scripts/tide-run-backlog.mjs
       - scripts/tide-drive.mjs
@@ -33,7 +33,7 @@ tasks:
     role: tide-implementer
     change: tide-dispatch-resilience
     needs: ["1.1"]
-    harness: claude
+    harness: doubao
     files:
       - scripts/tide-run-backlog.mjs
     acceptance:
@@ -47,7 +47,7 @@ tasks:
     role: tide-implementer
     change: tide-dispatch-resilience
     needs: ["1.2"]
-    harness: claude
+    harness: doubao
     files:
       - facet/dispatch-health-routes.js
       - facet/dispatch-health-routes.test.mjs
@@ -63,7 +63,7 @@ tasks:
     role: tide-implementer
     change: tide-dispatch-resilience
     needs: ["1.1"]
-    harness: claude
+    harness: doubao
     files:
       - scripts/lib/pull-plan.mjs
       - scripts/lib/pull-plan.test.mjs

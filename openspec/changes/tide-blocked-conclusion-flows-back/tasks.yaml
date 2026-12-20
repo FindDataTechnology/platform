@@ -1,0 +1,39 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-blocked-conclusion-flows-back
+    harness: doubao
+    files:
+      - lib/wave-ledger.js
+      - lib/blocked-verdict.js
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-tide-blocked-verdict.mjs
+    acceptance:
+      - id: blocked-verdict-test-green
+        kind: command-succeeds
+        command: bash -c 'node --test scripts/test-tide-blocked-verdict.mjs'
+        note: |
+          改前必红：现在没有 scripts/test-tide-blocked-verdict.mjs（node --test 直接 ENOENT）。
+          改后：判据函数单测 + settleTask fixture（第一次 blocked_verdict 仍 ready；同结论第二次置 blocked）+ prompt 含「上一轮结论」三段断言全绿。
+      - id: steward-probe-still-green
+        kind: command-succeeds
+        command: bash -c 'node --test scripts/test-steward-probe.mjs'
+        note: "主理人一步脚本探针回归（16 pass）。"
+      - id: gate-settle-still-green
+        kind: command-succeeds
+        command: bash -c 'node --test scripts/test-tide-gate-settle.mjs'
+        note: "settleTask / gate settle 既有断言回归。"
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-blocked-conclusion-flows-back
+    needs: ["1.1"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: strict-valid-and-tests
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-blocked-conclusion-flows-back --strict && node --test scripts/test-tide-blocked-verdict.mjs && node --test scripts/test-tide-gate-settle.mjs && node --test scripts/test-steward-probe.mjs'
+        note: "strict 过 + 三个测试文件全绿；把 node --test 的 pass/fail 计数贴进证据。"

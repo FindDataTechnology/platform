@@ -1,0 +1,40 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-slot-hour-window-fallback
+    harness: doubao
+    files:
+      - lib/harness-ladder.js
+      - scripts/tide-drive.mjs
+      - scripts/tide-slot-worker.mjs
+      - scripts/test-slot-hour-window-fallback.mjs
+    acceptance:
+      - id: slot-hour-window-fallback
+        kind: command-succeeds
+        command: node --test scripts/test-slot-hour-window-fallback.mjs
+        note: |
+          五条都验（临时 SQLite 台账夹具，不写真实 ~/.facet/tide.db / PG）：
+          (A1) priority=["doubao","claude"]、perHourFor={doubao:90, claude:"unlimited"}、
+               openedInWindow={doubao:88}（cap−2 边界）→ pickHarnessForWindow 返回 "claude"；
+          (A2) openedInWindow={doubao:10} → 返回 "doubao"（回归：没满还是豆包）；
+          (A3) doubao 95 + claude 30（claude 声明有限上限 20，也满）→ 返回 "doubao"（无人可换）；
+               claude "unlimited" + doubao 95 → 返回 "claude"；
+          (A4) slot-worker harnessForSpawn() 用夹具（FACET_HARNESS_CONFIG 临时 harness.json + 临时台账
+               session_budget 行）返回 "claude"；FACET_HARNESS=claude2 显式覆盖仍返回 "claude2"；
+          突变自证：删掉 pickHarnessForWindow 的 nearFull 分支 → A1 返回 doubao，用例红。
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-slot-hour-window-fallback
+    needs: ["1.1"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: delta-valid-and-tests-green
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-slot-hour-window-fallback --strict && node --test scripts/test-slot-hour-window-fallback.mjs'
+        note: |
+          spec delta 三场景各有真证据（A1 窗满切换 / A2 未满回归 / A3 无人可换 / A4 显式覆盖）；
+          strict 过、测试全绿。

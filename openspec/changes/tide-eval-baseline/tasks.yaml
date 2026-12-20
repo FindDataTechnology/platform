@@ -1,0 +1,89 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-eval-baseline
+    harness: doubao
+    files:
+      - lib/eval-baseline.js
+      - lib/eval-baseline.test.mjs
+    acceptance:
+      - id: eval-baseline-pure-functions
+        kind: command-succeeds
+        command: node --test lib/eval-baseline.test.mjs
+        note: |
+          纯函数全验（node:test，无 IO）：
+          (A1) METRICS_SCHEMA === "tide-eval/v1"；METRIC_DEFS 至少含 v1 的 13 个指标 id
+               （done_cards(up) / sessions(info) / sessions_per_done_card(down) / median_claim_to_settle_min(down) /
+               stale_reap(down) / timeout_events(down) / forced_redo(down) / refusals(down) / refusals_max_live(down) /
+               queued_cards(info) / ready_cards(info) / blocked_cards(info) / live_sessions(info)）；
+          (A2) baselineOf：取被判定桶之前 ≤7 天（excludeBucket 生效）同指标快照中位数，返回 { value, samples }；
+               其中某指标 samples < minSamples(3) → 标记 insufficient（不出结论）；
+          (A3) compareWithBaseline：up 且 Δ<=-30% → worse、Δ>=+30% → better；down 且 Δ>=+30% → worse、Δ<=-30% → better；
+               其余 ok；baseline 缺失或 0 → no-baseline；direction=info → info；
+          (A4) regressionAlarms 只返回 worse 行；renderBaselineTable 输出每行含指标 id、当前、基线、Δ%、判定词；
+          负例（必须红）：把 minSamples 判断去掉（2 个样本也当基线）→ A2 断言红；把 down 方向判反 → A3 断言红。
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-eval-baseline
+    needs: ["1.1"]
+    harness: doubao
+    files:
+      - scripts/tide-metrics.mjs
+      - scripts/tide.mjs
+      - scripts/test-tide-metrics.mjs
+    acceptance:
+      - id: tide-metrics-cli-and-table
+        kind: command-succeeds
+        command: node --test scripts/test-tide-metrics.mjs
+        note: |
+          CLI 与快照表全验（临时 SQLite 夹具：mkdtempSync + 清 TIDE_PG_* 环境变量，绝不写真实 ~/.facet/tide.db / PG）：
+          (A1) 建表 tide_metric_snapshots(bucket PK, taken_at, schema, payload)，CREATE TABLE IF NOT EXISTS，不改已有表；
+          (A2) `tide metrics snapshot --json` 写今日桶 1 行，payload.metrics 的 done_cards / sessions /
+               sessions_per_done_card / median_claim_to_settle_min / stale_reap / timeout_events / forced_redo /
+               refusals / refusals_max_live 与夹具期望值逐项相等；重复跑同桶仍 1 行（幂等）；
+          (A3) `tide metrics backfill --days 3 --json` 写 3 个过去日桶（Asia/Shanghai 整日窗），再跑不增行；
+               `tide metrics history --days 14 --json` 返回按 bucket 升序、可 JSON.parse 的数组；
+          (A4) `tide metrics show`（无历史样本）逐指标打 insufficient-samples 并退出 0；有 ≥3 天历史时给出基线中位与 verdict；
+               无任何快照时 `tide metrics show` 明确报「无快照」且非全 0 正常表（非零退出）；
+          (A5) tide.mjs 的 TIDE_COMMANDS 注册 metrics，`node scripts/tide.mjs metrics show --db <tmp>` 能路由。
+          负例（必须红）：把 upsert 改成纯 INSERT → 幂等断言红；把 minSamples 判断删掉 → insufficient 断言红。
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: tide-eval-baseline
+    needs: ["1.2"]
+    harness: doubao
+    files:
+      - scripts/tide-digest.mjs
+      - scripts/lib/progress-digest.mjs
+      - scripts/tide-drive.mjs
+      - scripts/test-tide-eval-wire.mjs
+    acceptance:
+      - id: digest-and-drive-wiring
+        kind: command-succeeds
+        command: node --test scripts/test-tide-eval-wire.mjs
+        note: |
+          接线全验（临时 SQLite 夹具，清 TIDE_PG_*）：
+          (A1) `tide digest --full` 输出含「评估基准」小节与至少一个指标 id（与 tide metrics show 同源走 compareWithBaseline）；
+          (A2) `tide digest --json` stdout 仍可 JSON.parse 且原有四段字段仍在；
+          (A3) drive 的快照间隔守卫：最新快照 taken_at 距 now 10min → 不写新行；60min → 写 1 行（bucket=今日 Asia/Shanghai）；
+          (A4) 有 worse 指标时 drive 打含 "[eval]" 与 metric id 的告警行并写 wave_events(kind='drive.eval_regression',
+               wave_id='drive')，同 detail 连续第二次不追加（原子去重）；快照抛错只 warn，不影响 drive 本轮既有输出；
+          负例（必须红）：把间隔守卫去掉 → A3 红；把去重条件去掉 → A4 红。
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-eval-baseline
+    needs: ["1.3"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: eval-baseline-end-to-end-green
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-eval-baseline --strict && node --test lib/eval-baseline.test.mjs && node --test scripts/test-tide-metrics.mjs && node --test scripts/test-tide-eval-wire.mjs'
+        note: |
+          四份判据全绿：spec 4 条 Requirement 的 Scenario 都有真证据（A1–A5 断言），strict 过；
+          并在主树/派发树上跑通 `node scripts/tide.mjs metrics show --db <tmp>` 一例（verify 岗补证据）。

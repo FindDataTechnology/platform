@@ -1,0 +1,19 @@
+# 新故事 us-tide-pull-plan-priority-fidelity 的三条验收场景：
+# A1→sliceRound 切下的条目保留 mode/priority；A2→mergePlan 排序使提权项前置（tide prioritize 在计划面生效）；
+# A3→同优先级仍按 seq、planned 切片内容不变（回归）。
+scenarios:
+  - story: us-tide-pull-plan-priority-fidelity
+    scenario: A1
+    kind: command-succeeds
+    command: node --test scripts/test-pull-plan-priority-fidelity.mjs
+    expect: "pass"
+  - story: us-tide-pull-plan-priority-fidelity
+    scenario: A2
+    kind: command-succeeds
+    command: node --test scripts/test-pull-plan-priority-fidelity.mjs
+    expect: "pass"
+  - story: us-tide-pull-plan-priority-fidelity
+    scenario: A3
+    kind: command-succeeds
+    command: node --test scripts/test-pull-plan-priority-fidelity.mjs
+    expect: "pass"

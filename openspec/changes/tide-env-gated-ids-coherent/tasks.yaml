@@ -4,7 +4,7 @@ tasks:
   kind: implement
   role: tide-implementer
   change: tide-env-gated-ids-coherent
-  harness: claude
+  harness: doubao
   files:
   - scripts/tide-run-backlog.mjs
   acceptance:
@@ -25,7 +25,7 @@ tasks:
   role: tide-implementer
   change: tide-env-gated-ids-coherent
   needs: ['1.1']
-  harness: claude
+  harness: doubao
   files:
   - lib/wave-ledger.js
   acceptance:
@@ -39,7 +39,7 @@ tasks:
   role: tide-verifier
   change: tide-env-gated-ids-coherent
   needs: ['1.2']
-  harness: claude
+  harness: doubao
   files:
   - openspec/changes/tide-env-gated-ids-coherent/notes/
   acceptance:
