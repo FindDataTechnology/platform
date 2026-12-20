@@ -54,9 +54,15 @@ ENV NODE_OPTIONS=--max-old-space-size=1024 \
 
 # 先装依赖（可缓存层）。facet/web 的 devDeps 必须装（vite 在里头），
 # 但它的 node_modules 只用于构建，不进 runtime。
+# web/ 的依赖也要装：facet/web 的 vite alias 指进 ../web/src（薄 SPA 复用平台组件），
+# 那些组件的第三方依赖（lucide-react 等）挂在 web/node_modules 下——不装就在
+# rollup 解析阶段炸（2026-12-21 首片实测：Rollup failed to resolve import
+# "lucide-react" from /app/web/src/components/ui/icon.tsx）。同样只用于构建。
 COPY package*.json ./
 COPY facet/web/package*.json ./facet/web/
+COPY web/package*.json ./web/
 RUN npm ci --omit=dev --ignore-scripts \
+    && npm --prefix web ci --ignore-scripts \
     && npm --prefix facet/web ci --ignore-scripts
 
 COPY . .
