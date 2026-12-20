@@ -111,6 +111,7 @@ import {
 import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
 import { cardTierInputOf } from "./lib/harness-tiering.mjs";
+import { canonicalHarnessName, facetHarnessName } from "../lib/harness-alias.js";
 import { dynamicDeadlineMsFor } from "./lib/dynamic-deadline.mjs";
 import { rolePreferenceFor, ROLE_PACK_REF } from "./lib/role-preference.mjs";
 // agent（pack 岗位）级 harness 层（add-agent-harness-layer D1）：纯决策，IO 由本
@@ -3495,22 +3496,32 @@ export function resolveCardHarness(task, {
   agentDecl = null, // pack agent 块 {harness, model_family?}——调用方注入，IO 不在本函数
 } = {}) {
   const tide = task?.card?.source?.tide ?? {};
-  const { declared } = cardTierInputOf(task);
-  const rolePref = rolePreferenceFor({
+  // tide-harness-doubao-cdp（2026-12-20 正名）：tide 通道名 = `<产品>-<接入面>`；
+  // 旧名 `doubao` 归一为 `doubao-cdp`——声明/agent/岗位偏好/阶梯同一张脸，一个通道
+  // 只落一个桶（限额/429 冷却/健康读数/记账都按归一后的名字分桶）。
+  const declared = canonicalHarnessName(cardTierInputOf(task).declared);
+  const rolePrefRaw = rolePreferenceFor({
     role: tide.role ?? role ?? null,
     declaredHarness: declared,
     declaredModel: tide.model ?? null,
     config: harnessCfg,
   });
+  const rolePref = rolePrefRaw?.harness ? { ...rolePrefRaw, harness: canonicalHarnessName(rolePrefRaw.harness) } : rolePrefRaw;
   // multi-harness（2026-12-19）：阶梯从配置的 priority 派生，缺省 DEFAULT_LADDER。
   // 换人目标、忙时偏置、阶梯耗尽判定、零依据兜底都读这一份——不再有 harness 字面量。
   const ladder = (() => {
     const p = harnessCfg?.priority;
-    return Array.isArray(p) && p.length > 0 ? { priority: p, fallback: harnessCfg?.fallback ?? null } : DEFAULT_LADDER;
+    return Array.isArray(p) && p.length > 0
+      ? {
+        priority: p.map(canonicalHarnessName),
+        fallback: harnessCfg?.fallback ? canonicalHarnessName(harnessCfg.fallback) : null,
+      }
+      : DEFAULT_LADDER;
   })();
   // agent 层（add-agent-harness-layer D1）：pack agent 块的 harness 声明——压过岗位偏好，
   // 与 rolePref 共用同一份 ladder（其名字也应是阶梯成员）。
-  const agentLayer = resolveAgentHarness({ card: { harness: declared }, agent: agentDecl });
+  const agentDeclC = agentDecl?.harness ? { ...agentDecl, harness: canonicalHarnessName(agentDecl.harness) } : agentDecl;
+  const agentLayer = resolveAgentHarness({ card: { harness: declared }, agent: agentDeclC });
   // 最终链：声明 > agent > 岗位偏好 > 阶梯主力。体量（tiered）不再决定 harness，
   // 只由 dynamicDeadlineMsFor 决定死线——这里不把 tiered 传进 harness 决策。
   const chain = decideCardHarness({
@@ -3689,22 +3700,22 @@ if (noRole && !packRef) {
 // through the same layered config the CLI uses (harness-default-resolution), so
 // an explicit --harness wins, else the per-pack/agent/global default, else the
 // `--harness` arg / builtin. `--runner acp` also uses this name to pick its spec.
-let resolvedHarnessName = harness;
+let resolvedHarnessName = canonicalHarnessName(harness);
 let harnessConfig = null;
 try {
   const { resolveHarness, loadHarnessConfig, resolvePreferredHarness } = await import("../facet/cli/harness-config.mjs");
   harnessConfig = loadHarnessConfig();
   const explicit = arg("harness", null);
   const h = resolveHarness({ packId: packRef, agentId, explicit, config: harnessConfig });
-  resolvedHarnessName = h.name;
+  resolvedHarnessName = canonicalHarnessName(h.name);
   // ACP preference plane (user 2026-12-10): when the layers above landed on the
   // BUILTIN and the config names a priority order, use the first priority
   // harness that is actually available locally. Explicit/default choices stand.
   if (h.origin === "builtin" && harnessConfig.priority.length) {
     const { availableLocalHarnesses } = await import("../server/acp-local-harnesses.js");
     const preferred = resolvePreferredHarness({
-      priority: harnessConfig.priority,
-      available: availableLocalHarnesses(),
+      priority: harnessConfig.priority.map(canonicalHarnessName),
+      available: availableLocalHarnesses().map(canonicalHarnessName),
     });
     if (preferred) resolvedHarnessName = preferred;
   }
@@ -5078,8 +5089,10 @@ function facetChatRunner() {
           return m.model ?? facetModel;
         } catch { return facetModel; }
       })();
+      // tide-harness-doubao-cdp：facet chat 只认 catalog 的 harness 名
+      // （doubao-cdp → doubao）；桥由下方 FACET_ACP_BIN 注入。记账/限额/冷却仍用 tide 通道名。
       const { command, args } = facetChatArgs({
-        prompt, work, harness: taskHarness.harness, model: cardModel, json: true, packRef: packForTask(task), agentId: agentForTask(task), resume,
+        prompt, work, harness: facetHarnessName(taskHarness.harness), model: cardModel, json: true, packRef: packForTask(task), agentId: agentForTask(task), resume,
       });
       // Per-turn hard deadline (2026-12-12, b7's G7): the OLD execFileSync here
       // blocked the event loop, so dispatchTask's Promise.race could never fire
@@ -5092,7 +5105,7 @@ function facetChatRunner() {
       // (586-line frontend = 20min+ measured, 7 cards hit turn_timeout in 40
       // minutes on the claude overflow lane). Default doubles for claude unless
       // the operator pins --turn-deadline-ms explicitly.
-      const DEFAULT_TURN_MS = { claude: 40 * 60 * 1000, doubao: 20 * 60 * 1000 };
+      const DEFAULT_TURN_MS = { claude: 40 * 60 * 1000, doubao: 20 * 60 * 1000, "doubao-cdp": 20 * 60 * 1000 };
       const turnDeadlineMs = (() => {
         const fallback = DEFAULT_TURN_MS[taskHarness.harness] ?? 20 * 60 * 1000;
         const n = Number(arg("turn-deadline-ms", String(fallback)));
@@ -5116,7 +5129,7 @@ function facetChatRunner() {
       {
         const rawBridge = process.env.TIDE_DOUBAO_CDP_BRIDGE;
         const bridgePath = rawBridge === "0" ? "" : (rawBridge || path.join(REPO_ROOT, "scripts", "acp-cdp-bridge.mjs"));
-        if (taskHarness.harness === "doubao" && bridgePath && existsSync(bridgePath)) env.FACET_ACP_BIN = bridgePath;
+        if (facetHarnessName(taskHarness.harness) === "doubao" && bridgePath && existsSync(bridgePath)) env.FACET_ACP_BIN = bridgePath;
       }
       // ── steward 回合产出探针（tide-steward-agent-execution 1.1 ①）───────────
       // F16：steward 回合零产出（无提交、无 notes、无文件），卡留 queued 直到
@@ -5302,7 +5315,7 @@ const anyCardPack = built.some((b) => taskCardPackOf(b) != null);
 if (runnerKind === "facet" || packRef || anyCardPack) {
   runner = facetChatRunner();
 } else {
-  const spec = localAcpSpawnSpec(resolvedHarnessName, { cwd: runCwd });
+  const spec = localAcpSpawnSpec(facetHarnessName(resolvedHarnessName), { cwd: runCwd });
   // memory-plugin-system: the rotation's declared memory preset / notification
   // profile / knowledge profile ride the worker env, so the child's memory
   // stack and notification routing follow the role instead of the global

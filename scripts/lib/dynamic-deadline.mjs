@@ -20,6 +20,8 @@
 //   TIDE_DEADLINE_BIG_MS / _SMALL_MS     基线覆盖
 //   TIDE_DEADLINE_FEEDBACK=off           关反馈调节
 
+import { legacyHarnessNames } from "../../lib/harness-alias.js";
+
 export const DEADLINE_BASELINE_MS = Object.freeze({ big: 40 * 60 * 1000, small: 20 * 60 * 1000 });
 export const MIN_MS = 5 * 60 * 1000;
 export const MAX_MS = 90 * 60 * 1000;
@@ -82,7 +84,16 @@ export function dynamicDeadlineMsFor({
 } = {}) {
   const hard = Number(hardOverrideMs);
   if (Number.isFinite(hard) && hard > 0) return hard;
-  const envHard = Number(env?.[`TIDE_TURN_DEADLINE_MS_${String(harness ?? "").toUpperCase()}`]);
+  const envHardKey = (nm) => `TIDE_TURN_DEADLINE_MS_${String(nm ?? "").toUpperCase()}`;
+  let envHard = Number(env?.[envHardKey(harness)]);
+  // tide-harness-doubao-cdp：旧 env 名（TIDE_TURN_DEADLINE_MS_DOUBAO）改名后仍对
+  // doubao-cdp 生效——tide-launch.sh 的 export 是泵启动时定的，改脚本不回溯已跑进程。
+  if (!(Number.isFinite(envHard) && envHard > 0)) {
+    for (const legacy of legacyHarnessNames(harness)) {
+      const v = Number(env?.[envHardKey(legacy)]);
+      if (Number.isFinite(v) && v > 0) { envHard = v; break; }
+    }
+  }
   if (Number.isFinite(envHard) && envHard > 0) return envHard;
   const base = calibratedMsOf(samples) ?? baselineMsFor(card, env);
   const feedbackOn = !/^(off|0|false|no)$/i.test(String(env?.TIDE_DEADLINE_FEEDBACK ?? ""));

@@ -1,0 +1,29 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-harness-doubao-cdp
+    files: []
+    cls: codeable
+    acceptance:
+      - id: harness-alias-unit
+        kind: command-succeeds
+        command: env -u TIDE_PG_HOST -u TIDE_PG_PORT -u TIDE_PG_DATABASE -u TIDE_PG_USER bash -c 'node --test lib/harness-alias.test.js'
+        note: |
+          harness-alias 纯函数单测 4 例全绿：doubao → doubao-cdp 归一；
+          facetHarnessName(doubao-cdp)=doubao；canonicalHarnessList 保序丢空；
+          legacyHarnessNames(doubao-cdp)=["doubao"]。
+      - id: harness-rename-wiring
+        kind: command-succeeds
+        command: env -u TIDE_PG_HOST -u TIDE_PG_PORT -u TIDE_PG_DATABASE -u TIDE_PG_USER bash -c 'node --test lib/no-deliverable-escalation.test.js scripts/test-agent-harness-layer.mjs lib/dispatch-policy.test.mjs lib/batch-plan.test.js scripts/test-idle-round-churn.mjs'
+        note: |
+          归一接线后的既有语义单测全绿（共 106 例）：resolveCardHarness 的
+          声明/agent/岗位/阶梯归一、换人阶梯 doubao-cdp→claude、dispatch-policy
+          与 resolver 对拍等价、batch 缺省 doubao-cdp。
+      - id: harness-rename-declares
+        kind: command-succeeds
+        command: env -u TIDE_PG_HOST -u TIDE_PG_PORT -u TIDE_PG_DATABASE -u TIDE_PG_USER bash -c 'grep -q "facetHarnessName(taskHarness.harness)" scripts/tide-run-backlog.mjs && grep -q "canonicalHarnessName(cardTierInputOf(task).declared)" scripts/tide-run-backlog.mjs && grep -q "FACET_HARNESS_OF" lib/harness-alias.js && grep -q "doubao-cdp" scripts/lib/harness-models.mjs && grep -q "doubao-cdp" lib/harness-ladder.js'
+        note: |
+          tide-run-backlog 的 facet 名映射与声明归一、harness-alias 映射表、
+          harness-models 的 KNOWN_HARNESS_MODELS 登记、DEFAULT_LADDER 正名都在位。

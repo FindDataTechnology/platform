@@ -75,17 +75,17 @@ test("接线: 卡未声明 + agent 声明 claude 压过档位兜底 → claude(a
 
 test("接线: 卡声明保持零变化（agent 声明不覆盖卡）→ doubao(declared)", () => {
   const got = resolveCardHarness(cardTask({ tide: { harness: "doubao" } }), { agentDecl: { harness: "claude" } });
-  assert.deepEqual({ harness: got.harness, via: got.via }, { harness: "doubao", via: "declared" });
+  assert.deepEqual({ harness: got.harness, via: got.via }, { harness: "doubao-cdp", via: "declared" });
 });
 
 test("接线: agent 声明按 D1 顺序压过大卡 claude 保护（agent > tiered）", () => {
   const got = resolveCardHarness(bigCard(), { agentDecl: { harness: "doubao" } });
-  assert.deepEqual({ harness: got.harness, via: got.via }, { harness: "doubao", via: "agent" });
+  assert.deepEqual({ harness: got.harness, via: got.via }, { harness: "doubao-cdp", via: "agent" });
 });
 
 test("接线: 无 agentDecl → 零依据走阶梯主力 doubao(ladder)", () => {
   const got = resolveCardHarness(cardTask(), {});
-  assert.deepEqual({ harness: got.harness, via: got.via }, { harness: "doubao", via: "ladder" });
+  assert.deepEqual({ harness: got.harness, via: got.via }, { harness: "doubao-cdp", via: "ladder" });
 });
 
 test("接线: 空转换人压过 agent 层（事实 > 声明）", () => {

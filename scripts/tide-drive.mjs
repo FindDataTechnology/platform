@@ -49,6 +49,7 @@ const require = createRequire(import.meta.url);
 import { tierHarnessForCard } from "./lib/harness-tiering.mjs";
 import { batchPlanOf } from "../lib/batch-plan.js";
 import { primaryHarness, DEFAULT_LADDER } from "../lib/harness-ladder.js";
+import { canonicalHarnessName } from "../lib/harness-alias.js";
 
 /** 历史缺省主力（roundHarnessChoice 未显式传 primary 时的回滚面）。 */
 export const DOUBAO_LEGACY_PRIMARY = "doubao";
@@ -1494,7 +1495,7 @@ function batchableCardsOf(changeId) {
       kind: t.kind || "implement",
       files: Array.isArray(s.files) ? s.files : [],
       acceptance: Array.isArray(s.acceptance) ? s.acceptance : [],
-      harness: typeof s.harness === "string" && s.harness.trim() ? s.harness.trim() : null,
+      harness: typeof s.harness === "string" && s.harness.trim() ? canonicalHarnessName(s.harness.trim()) : null,
       needs: [],
     };
   });

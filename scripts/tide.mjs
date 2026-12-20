@@ -49,6 +49,7 @@ import { fileURLToPath } from "node:url";
 import { runCwdOf } from "../server/tide-task-card.js";
 import { readChangeApproval, writeChangeApproval } from "../lib/change-approval.js";
 import { primaryHarness as ladderPrimary, DEFAULT_LADDER } from "../lib/harness-ladder.js";
+import { canonicalHarnessName, facetHarnessName } from "../lib/harness-alias.js";
 import { isPgBackend, syncSqlRows, syncSqlLines, syncSqlExec } from "../lib/tide-sync-db.js";
 
 // Two different roots, deliberately distinct (measured 2026-12-11):
@@ -1703,12 +1704,13 @@ async function main(argv) {
         const { loadHarnessConfig, resolvePreferredHarness } = await import("../facet/cli/harness-config.mjs");
         const { availableLocalHarnesses } = await import("../server/acp-local-harnesses.js");
         const cfg = loadHarnessConfig();
-        harness = resolvePreferredHarness({ priority: cfg.priority, available: availableLocalHarnesses() }) || ladderPrimary(DEFAULT_LADDER) || "doubao";
+        harness = resolvePreferredHarness({ priority: cfg.priority.map(canonicalHarnessName), available: availableLocalHarnesses().map(canonicalHarnessName) }) || ladderPrimary(DEFAULT_LADDER) || "doubao";
       } catch {
         harness = ladderPrimary(DEFAULT_LADDER) || "doubao"; // 默认阶梯主力；丢配置不复活旧别名
       }
     }
-    const launch = facetChatArgs({ prompt: text, work, harness, model: flagValue(argv, "model"), resume: sid });
+    harness = canonicalHarnessName(harness); // tide-harness-doubao-cdp：台账记规范通道名
+    const launch = facetChatArgs({ prompt: text, work, harness: facetHarnessName(harness), model: flagValue(argv, "model"), resume: sid });
     // The ask leaf must leave a trace (openspec: add-human-tide-board 1.1):
     // one `task.ask` event BEFORE the turn starts, so a turn that never returns
     // still shows up in the activity face ("系统最近在干什么"). A ledger write

@@ -111,11 +111,11 @@ test("idle_round_churn + convergence 混合读面共存", () => {
   assert.ok(reasons.includes("idle_round_churn"));
 });
 
-test("escalationFor: base=doubao + idle 事件 → escalation 指向 claude", () => {
+test("escalationFor: base=doubao-cdp + idle 事件 → escalation 指向 claude", () => {
   const events = [idleChurnEvent("t-churn")];
-  const result = escalationFor({ taskId: "t-churn", events, baseHarness: "doubao", threshold: 1 });
+  const result = escalationFor({ taskId: "t-churn", events, baseHarness: "doubao-cdp", threshold: 1 });
   assert.ok(result, "应触发换人");
-  assert.equal(result.event.detail.from, "doubao");
+  assert.equal(result.event.detail.from, "doubao-cdp");
   assert.equal(result.event.detail.to, "claude");
   assert.equal(result.event.detail.reason, "idle_round_churn");
 });

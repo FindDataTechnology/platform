@@ -24,6 +24,9 @@ export const KNOWN_HARNESS_MODELS = Object.freeze({
   codex: Object.freeze({ priority: Object.freeze(["smart", "deepseek-flash", "glm-flash"]) }),
   "claude-code": Object.freeze({ priority: Object.freeze(["fable", "opus", "sonnet", "haiku"]) }),
   doubao: Object.freeze({ priority: Object.freeze(["DeepSeek V4.1 Flash", "豆包 2.1 Lite"]) }),
+  // tide 通道正名（tide-harness-doubao-cdp）：doubao-cdp = 桌面端 CDP 桥通道（与
+  // doubao 同一账号/同一模型面）——进 KNOWN_HARNESSES 后 tasks.yaml/rolePrefs 可声明。
+  "doubao-cdp": Object.freeze({ priority: Object.freeze(["DeepSeek V4.1 Flash", "豆包 2.1 Lite"]) }),
   dsh: Object.freeze({ priority: Object.freeze([]) }),
 });
 

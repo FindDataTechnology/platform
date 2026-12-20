@@ -66,6 +66,7 @@ export ACP_STARTUP_TIMEOUT_MS=90000
 # doubao 回合 20min 死线内干不完 → turn_timeout 18 起（近 6h）。抬到 35min
 # （排队 + 干活都装得下；burn-detection 仍保底——零进度照样砍）。claude 不动。
 export TIDE_TURN_DEADLINE_MS_DOUBAO=2100000
+export TIDE_TURN_DEADLINE_MS_DOUBAO_CDP=2100000
 # launchd 默认 soft fd 只有 256（``launchctl limit maxfiles`` 实测）——inspect 的
 # board-probe 子进程 + 各 lane 的 socket 一多就 EMFILE（错误形如 kqueue: Too many
 # open files，完全不指向 fd 上限）。抬到 65536，子进程全部继承。
