@@ -777,6 +777,57 @@ export function stewardOutputSample({ cwd, exec = execFileSync } = {}) {
 }
 
 /**
+ * 进程树解析（纯函数）：给 `ps -axo pid=,ppid=` 的输出与根 pid，返回全部后代
+ * （不含根）。回合超时/零产出判死后必须连 detached 的 ACP 子进程与它拉起的
+ * vitest 一起收掉；只 `child.kill()` 会把它们留给 launchd 变成 PPID=1 孤儿。
+ */
+export function descendantPidsOf(rootPid, psOut) {
+  const root = Number(rootPid);
+  if (!Number.isFinite(root) || root <= 0) return [];
+  const byParent = new Map();
+  for (const line of String(psOut ?? "").split("\n")) {
+    const m = /^\s*(\d+)\s+(\d+)\s*$/.exec(line);
+    if (!m) continue;
+    const pid = Number(m[1]);
+    const ppid = Number(m[2]);
+    if (!Number.isFinite(pid) || !Number.isFinite(ppid)) continue;
+    if (!byParent.has(ppid)) byParent.set(ppid, []);
+    byParent.get(ppid).push(pid);
+  }
+  const out = [];
+  const seen = new Set([root]);
+  const stack = [root];
+  while (stack.length) {
+    const cur = stack.pop();
+    for (const pid of byParent.get(cur) ?? []) {
+      if (seen.has(pid)) continue;
+      seen.add(pid);
+      out.push(pid);
+      stack.push(pid);
+    }
+  }
+  return out;
+}
+
+function processTable() {
+  try {
+    return execFileSync("ps", ["-axo", "pid=,ppid="], { encoding: "utf8", timeout: 5000 });
+  } catch {
+    return "";
+  }
+}
+
+function pidAlive(pid) {
+  if (!Number.isFinite(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e?.code !== "ESRCH";
+  }
+}
+
+/**
  * 跑一个 turn，同时按窗口采样它的产出；零产出到窗口就**真的**杀子进程。
  *
  * 为什么不是 setInterval 之外的老写法：facet 的同步 `execFileSync` 会占死事件
@@ -803,7 +854,14 @@ export async function runWatchedTurn({
   return await new Promise((resolve) => {
     let child;
     try {
-      child = spawnImpl(command, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+      child = spawnImpl(command, args, {
+        cwd,
+        env,
+        stdio: ["ignore", "pipe", "pipe"],
+        // 自成一个进程组，收尾时可以连带非 detached 的 shell/tool 子进程一起杀。
+        // ACP agent 自己还会再 detached 一层（acp.js），所以下面还要按 ppid 树收后代。
+        detached: process.platform !== "win32",
+      });
     } catch (err) {
       resolve({ code: null, signal: null, stdout: "", stderr: "", killed: null, error: String(err?.message ?? err) });
       return;
@@ -815,24 +873,69 @@ export async function runWatchedTurn({
     let deadlineTimer = null;
     let watchTimer = null;
     let graceTimer = null;
+    let pollTimer = null;
+    let pendingFinish = null;
+    let killTargets = [];
     const startedAt = now();
     const clearAll = () => {
       if (deadlineTimer) clearTimeout(deadlineTimer);
       if (watchTimer) clearInterval(watchTimer);
       if (graceTimer) clearTimeout(graceTimer);
+      if (pollTimer) clearInterval(pollTimer);
     };
-    const finish = (extra) => {
+    const resolveNow = (extra) => {
       if (settled) return;
       settled = true;
       clearAll();
       resolve({ code: null, signal: null, stdout, stderr, killed, ...extra });
     };
+    const allTargetsDead = () => killTargets.every((pid) => !pidAlive(pid));
+    const maybeResolveKilled = () => {
+      if (settled || !killed || !pendingFinish) return;
+      if (allTargetsDead()) resolveNow(pendingFinish);
+    };
+    const finish = (extra) => {
+      if (settled) return;
+      if (!killed) { resolveNow(extra); return; }
+      pendingFinish = extra;
+      maybeResolveKilled();
+      if (settled) return;
+      if (!pollTimer) {
+        pollTimer = setInterval(maybeResolveKilled, 50);
+      }
+    };
+    const collectKillTargets = () => {
+      const targets = new Set();
+      if (Number.isFinite(child.pid)) targets.add(child.pid);
+      if (process.platform !== "win32" && Number.isFinite(child.pid)) {
+        for (const pid of descendantPidsOf(child.pid, processTable())) targets.add(pid);
+      }
+      return [...targets];
+    };
+    const signalTree = (signal) => {
+      if (process.platform !== "win32" && Number.isFinite(child.pid)) {
+        try { process.kill(-child.pid, signal); } catch { /* already gone */ }
+      }
+      for (const pid of killTargets) {
+        try { process.kill(pid, signal); } catch { /* already gone */ }
+      }
+    };
     const stop = (reason, evidence) => {
       if (settled || killed) return;
       killed = { reason, evidence };
-      try { child.kill("SIGTERM"); } catch { /* already gone */ }
-      graceTimer = setTimeout(() => { try { child.kill("SIGKILL"); } catch { /* already gone */ } }, killGraceMs);
-      graceTimer.unref?.();
+      // 快照必须先取：父进程一死，后代会立刻被 launchd 收养（PPID 1），树就断了。
+      killTargets = collectKillTargets();
+      signalTree("SIGTERM");
+      const grace = Math.max(0, Number(killGraceMs) || 0);
+      graceTimer = setTimeout(() => {
+        signalTree("SIGKILL");
+        maybeResolveKilled();
+        // 等进程真的被内核收走（孤儿由 launchd 回收）；最多再等 1s 兜底，
+        // 避免 close 先到而 Promise 永远挂在 poll 上。
+        setTimeout(() => {
+          if (!settled && killed) resolveNow(pendingFinish ?? { code: null, signal: "SIGKILL" });
+        }, 1000);
+      }, grace);
     };
     if (timeoutMs > 0) {
       deadlineTimer = setTimeout(() => stop("timeout", { timeoutMs }), timeoutMs);

@@ -19,6 +19,7 @@ const {
   stewardProgressOf,
   stewardTurnDeath,
   runWatchedTurn,
+  descendantPidsOf,
 } = mod;
 
 // ── ① 判据真的会红（criterion-must-fire-on-real-data）─────────────────────────
@@ -158,6 +159,36 @@ test("硬超时仍然兜底（探针之外的第二道）", async () => {
     killGraceMs: 100,
   });
   assert.equal(r.killed?.reason, "timeout");
+});
+
+test("descendantPidsOf 递归收全孙子，不把根算进去", () => {
+  const table = ["  10 1", "  11 10", "  12 10", "  13 11", "  20 1"].join("\n");
+  assert.deepEqual(new Set(descendantPidsOf(10, table)), new Set([11, 12, 13]));
+});
+
+test("真跑：硬超时连 detached 孙进程一起收掉（模拟 ACP/vitest 孤儿）", async () => {
+  const script = `
+    const { spawn } = require('node:child_process');
+    const g = spawn(process.execPath, ['-e', 'process.on("SIGTERM",()=>{});setInterval(()=>{},1000)'], { detached: true, stdio: 'ignore' });
+    g.unref();
+    process.stdout.write('grand=' + g.pid + '\\n');
+    setInterval(()=>{}, 1000);
+  `;
+  const r = await runWatchedTurn({
+    command: process.execPath,
+    args: ["-e", script],
+    timeoutMs: 500,
+    killGraceMs: 250,
+  });
+  assert.equal(r.killed?.reason, "timeout");
+  const m = /grand=(\d+)/.exec(r.stdout ?? "");
+  assert.ok(m, "父进程应回报孙进程 pid");
+  const grand = Number(m[1]);
+  try {
+    assert.throws(() => process.kill(grand, 0), /ESRCH/, "detached 孙进程必须随回合超时一起死");
+  } finally {
+    try { process.kill(grand, "SIGKILL"); } catch { /* already dead */ }
+  }
 });
 
 // ── ③ prompt 压成单条 Bash 调用 ───────────────────────────────────────────────
