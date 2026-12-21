@@ -1,0 +1,40 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-observability-metrics
+    harness: doubao
+    files:
+      - lib/facet-metrics.js
+      - facet/cli/metrics-commands.mjs
+      - facet/cli/metrics-commands.test.mjs
+    acceptance:
+      - id: facet-metrics-core
+        kind: command-succeeds
+        command: node --test facet/cli/metrics-commands.test.mjs
+        note: |
+          (A1) createCollectorRegistry 注册/列表/采集；单 collector 抛错只标记该 collector error，不影响其他；
+          (A2) hostCollector 产出 host.disk_free_pct/disk_used_pct/mem_free_pct/load1/load5/load15/rss_bytes/uptime_sec；
+          (A3) 日桶按 Asia/Shanghai（UTC 16:30 → 次日），upsertSnapshot 同桶幂等、maxSnapshots 裁剪最旧；
+          (A4) baselineOf 前 ≤7 天中位、minSamples=3；compareSnapshotToBaseline 对 up/down 给出 worse/better/info，
+               samples<3 给 insufficient-samples；alarms 只含 worse。
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-observability-metrics
+    needs: ["1.1"]
+    harness: doubao
+    files:
+      - facet/cli/metrics-commands.mjs
+      - facet/cli/facet.js
+      - facet/cli/metrics-commands.test.mjs
+    acceptance:
+      - id: facet-metrics-cli
+        kind: command-succeeds
+        command: node --test facet/cli/metrics-commands.test.mjs
+        note: |
+          (A1) `facet metrics collectors --json` 列出 host；`snapshot --json --store <tmp>` 写一个日桶且返回 ok/bucket/total；
+          (A2) 同 Shanghai 日重复 snapshot 不增行；`history --json` 按 bucket 升序返回；
+          (A3) `show --json` 无历史样本时逐指标 insufficient-samples 且退出 0；空 store 返回 NO_SNAPSHOT 且退出 1；
+          (A4) `facet/cli/facet.js` command 表与 rawArgs 拦截接入 metrics（帮助可见、`node facet/cli/facet.js metrics ...` 可运行）。

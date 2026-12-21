@@ -742,6 +742,28 @@ export const COMMANDS = [
     ],
   },
   {
+    name: "metrics",
+    summary: "Facet 通用观测：collector 注册表、宿主机快照、历史与基线对比（只读除 snapshot 落快照）",
+    usage: "  facet metrics <collectors|snapshot|show|history> [--json] [--store <path>] [--days N]",
+    usageLines: [
+      "  facet metrics collectors [--json]",
+      "  facet metrics snapshot [--json] [--store <path>] [--retention N]",
+      "  facet metrics show [--json] [--store <path>] [--days N]",
+      "  facet metrics history [--json] [--store <path>] [--days N]",
+    ],
+    flags: [
+      { flag: "--json", desc: "机器可读 JSON" },
+      { flag: "--store <path>", desc: "快照存储路径（默认 ~/.facet/metrics/snapshots.json）" },
+      { flag: "--days <n>", desc: "history 窗口 / show 基线窗口" },
+    ],
+    subcommands: [],
+    exitCodes: {"0":"成功","1":"无快照或读不到","2":"未知子命令/参数"},
+    examples: ["facet metrics snapshot", "facet metrics show --json"],
+    details: [
+      "Facet 持有通用观测底座：collector 注册表、宿主机采集、按 Asia/Shanghai 日桶的本地快照存储与基线对比。组件领域指标（例如 tide metrics）通过 collector 接入，不在 Tide 内重复建通用监控栈。",
+    ],
+  },
+  {
     name: "packs",
     summary: "列已装 pack（岗位 / 命令 / MCP）与单包详情——读安装台账，离线可用；可查可更新 / 按 harness 反查",
     usage: "  facet packs [--json] [--target <t>] [--outdated]\n  facet packs <packId> [--json]",
@@ -8525,6 +8547,10 @@ if (isMain) {
         process.exit(2);
       }
       process.exit(0);
+    }
+    if (rawArgs[0] === "metrics") {
+      const { metricsMain } = await import("./metrics-commands.mjs");
+      process.exit(await metricsMain(rawArgs.slice(1)));
     }
     const opts = parseArgs(rawArgs);
     if (opts.command === "help" || opts.command === null) {
