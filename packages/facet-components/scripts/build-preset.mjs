@@ -25,6 +25,8 @@
 //   5b. 宿主声明必须可判：`light-dark(oklch(…), oklch(…))` 或 `var(--color-…)` 之外的
 //      写法（单值、hex、color-mix）解析器取不到，同名同值判据就看不见它——静默逃逸
 //      等于这条判据不存在，所以 `--check` 把这类声明单独点名（host-declaration-unparsed）；
+//   5c. 标量同名同值：`--radius` / `--font-sans` / `--font-mono` 与宿主归一后逐字相同。
+//      只比颜色的话，宿主把圆角从 0.625rem 调到 0.5rem，preset 还原出来的圆角静默变旧；
 //   6. 对比度：PAIRS 的每一对在 light / dark 都过各自的 AA 门槛（正文 4.5、大字号/
 //      图标/边界 3.0、分隔线 1.2）。色值换成 hex 也照算，不是只认 oklch 字面量。
 //
@@ -200,10 +202,15 @@ export function contrast(fgLinear, bgLinear) {
 
 // ── 解析宿主 globals.css ──────────────────────────────────────────────────────
 
+/** 声明值归一：折行与多空格压成单空格（宿主的字体栈是跨行写的）。 */
+export const normalizeValue = (v) => String(v).replace(/\s+/g, " ").trim();
+
 /**
  * 读 globals.css 的 `--color-*` 两类声明：
  *   - literals：`light-dark(oklch(a), oklch(b))` 的两态色值；
  *   - aliases：`var(--color-x)` 的指向（status-* 那组）。
+ * 另读 `SEMANTIC_SCALARS`（圆角 / 字体栈）——它们与颜色同属「宿主主题」，
+ * 只比颜色就是「半径换了而 preset 没跟」也能绿。
  * series 色阶也在这里出现，调用侧用 RAMP_TOKENS 排除（它们不进 preset）。
  */
 export function parseGlobals(css) {
@@ -217,11 +224,17 @@ export function parseGlobals(css) {
   }
   const aliasRe = /--color-([\w-]+)\s*:\s*var\(--color-([\w-]+)\)\s*;/g;
   for (const [, name, target] of body.matchAll(aliasRe)) aliases.set(name, target);
+  // 标量：`--radius: 0.625rem;` / 跨行字体栈。名字后必须紧跟冒号，
+  // 所以 `--radius-md`、`border-radius: var(--radius)` 都不会误命中。
+  const scalars = new Map();
+  const scalarAlt = SEMANTIC_SCALARS.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const scalarRe = new RegExp(`(${scalarAlt})\\s*:\\s*([^;]+);`, "g");
+  for (const [, name, value] of body.matchAll(scalarRe)) scalars.set(name, normalizeValue(value));
   // 宿主**声明**了哪些 --color-*（不看形式）：与上面两张表对差，差集就是判据的盲区。
   const declared = new Set();
   for (const [, name] of body.matchAll(/--color-([\w-]+)\s*:/g)) declared.add(name);
   const unparsed = [...declared].filter((n) => !literals.has(n) && !aliases.has(n)).sort();
-  return { literals, aliases, declared, unparsed };
+  return { literals, aliases, scalars, declared, unparsed };
 }
 
 // ── preset 读取 / 校验 ───────────────────────────────────────────────────────
@@ -347,6 +360,7 @@ export function validatePreset(preset, { globals = { literals: new Map(), aliase
 
   // 4 别名不悬空 + 6 对比度（两态各算一遍）。
   const contrastChecked = [];
+  let argmin = null;
   for (const mode of ["light", "dark"]) {
     const group = groups[mode];
     if (!group) continue;
@@ -368,6 +382,8 @@ export function validatePreset(preset, { globals = { literals: new Map(), aliase
       if (!fgLin || !bgLin) continue; // unparseable-color 已点名
       const ratio = contrast(fgLin, bgLin);
       contrastChecked.push(ratio);
+      // 记下最低的那一对：横幅要说出「最低是谁」，不能硬编码成「分隔线地板」。
+      if (!argmin || ratio < argmin.ratio) argmin = { mode, fg, bg, ratio, min };
       if (ratio < min) {
         push(
           "contrast-below-aa",
@@ -426,6 +442,22 @@ export function validatePreset(preset, { globals = { literals: new Map(), aliase
       `globals.css 的 --color-${name} 不是 light-dark(oklch(…), oklch(…)) 也不是 var(--color-…) 形式，preset 的同名同值判据看不见它`,
     );
   }
+  // 5c 标量同名同值：半径 / 字体栈也是宿主主题的一部分。只比颜色时，
+  //    宿主把 --radius 从 0.625rem 调到 0.5rem，preset 还原出来的圆角就静默变旧。
+  let hostScalars = 0;
+  const scalarDrift = [];
+  for (const name of SEMANTIC_SCALARS) {
+    const hostValue = globals.scalars?.get(name);
+    if (hostValue === undefined) continue;
+    hostScalars += 1;
+    const presetValue = theme[name];
+    if (typeof presetValue !== "string") continue; // 缺标量已由 missing-scalar 点名
+    if (normalizeValue(presetValue) !== hostValue) {
+      scalarDrift.push(name);
+      push("scalar-drift", `${name} preset "${normalizeValue(presetValue)}" ≠ globals.css "${hostValue}"`);
+    }
+  }
+
   return {
     issues,
     stats: {
@@ -434,16 +466,21 @@ export function validatePreset(preset, { globals = { literals: new Map(), aliase
       hostLiterals,
       hostDeclared: globals.declared?.size ?? 0,
       hostUnparsed: (globals.unparsed ?? []).length,
+      hostScalars,
+      scalarDrift,
       pairsPerMode: PAIRS.length,
       contrasts: contrastChecked.length,
       minRatio: contrastChecked.length ? Math.min(...contrastChecked) : null,
+      argmin,
     },
   };
 }
 
 /**
  * 还原：preset → 可直接落盘的 CSS。
- * 语义 token 以 `light-dark(<light>, <dark>)` 写成一对（与宿主同一机制，无 JS、不闪），
+ * 语义 token 以 `light-dark(<light>, <dark>)` 写成一对（与宿主同一机制，无 JS、不闪）；
+ * 两态同值的 `var(--x)` 别名（status-*）直接写成别名——包一层
+ * `light-dark(var(--success), var(--success))` 不增加信息，只多一层可错的地方。
  * 再给 Tailwind v4 host 一条 `@theme inline` 把 `--color-<name>` 映射到同名语义 token。
  */
 export function generateCss(preset) {
@@ -458,7 +495,13 @@ export function generateCss(preset) {
     const light = cssVars.light?.[`--${name}`];
     const dark = cssVars.dark?.[`--${name}`];
     if (typeof light !== "string" || typeof dark !== "string") continue;
-    lines.push(`  --${name}: light-dark(${light.trim()}, ${dark.trim()});`);
+    const l = light.trim();
+    const d = dark.trim();
+    if (l === d && /^var\(/.test(l)) {
+      lines.push(`  --${name}: ${l};`);
+      continue;
+    }
+    lines.push(`  --${name}: light-dark(${l}, ${d});`);
   }
   for (const name of SEMANTIC_SCALARS) {
     if (typeof theme[name] !== "string") continue;
@@ -481,8 +524,9 @@ export function generateCss(preset) {
 export function generatedCssIssues(css) {
   const issues = [];
   for (const name of SEMANTIC_COLORS) {
-    if (!new RegExp(`--${name}:\\s*light-dark\\(`).test(css)) {
-      issues.push({ kind: "generate-missing-token", detail: `生成的 CSS 里没有 --${name}: light-dark(…)` });
+    // 两态同值的别名写成 `var(--x)`，其余写成 light-dark 对——两种都算「输出里有这个 token」。
+    if (!new RegExp(`--${name}:\\s*(light-dark\\(|var\\()`).test(css)) {
+      issues.push({ kind: "generate-missing-token", detail: `生成的 CSS 里没有 --${name}: light-dark(…) 或 var(…)` });
     }
     if (!new RegExp(`--color-${name}:\\s*var\\(--${name}\\)`).test(css)) {
       issues.push({ kind: "generate-missing-mapping", detail: `@theme inline 里没有 --color-${name}: var(--${name})` });
@@ -513,9 +557,10 @@ export function checkPreset(code, { presetsDir = PRESETS_DIR, globals } = {}) {
  */
 export function runSelfTest({ globals, code, presetsDir = PRESETS_DIR, globalsCssPath } = {}) {
   const base = loadPreset(code, presetsDir);
-  if (!base) return [{ kind: "self-test-base", detail: `负例基座 ${code}.json 不在` }];
+  if (!base) return { failures: [{ kind: "self-test-base", detail: `负例基座 ${code}.json 不在` }], kinds: [] };
   const clone = () => structuredClone(base);
   const failures = [];
+  const kinds = new Set();
   const expect = (kind, preset, opts = {}) => {
     const { issues } = validatePreset(preset, { globals, code, ...opts });
     if (!issues.some((i) => i.kind === kind)) {
@@ -523,6 +568,8 @@ export function runSelfTest({ globals, code, presetsDir = PRESETS_DIR, globalsCs
         kind,
         detail: `负例没有触发 ${kind}（实际：${issues.map((i) => i.kind).join(", ") || "无问题"}）——判据在这批数据上不可判红`,
       });
+    } else {
+      kinds.add(kind);
     }
   };
 
@@ -530,6 +577,8 @@ export function runSelfTest({ globals, code, presetsDir = PRESETS_DIR, globalsCs
   const unknown = checkPreset(`${code}-does-not-exist`, { presetsDir, globals });
   if (!unknown.issues.some((i) => i.kind === "preset-code-unknown")) {
     failures.push({ kind: "preset-code-unknown", detail: "不存在的短码没有非零退出" });
+  } else {
+    kinds.add("preset-code-unknown");
   }
 
   // ② 缺 token（dark 少了 --muted）
@@ -583,6 +632,30 @@ export function runSelfTest({ globals, code, presetsDir = PRESETS_DIR, globalsCs
   const genIssues = generatedCssIssues(":root { --background: light-dark(a, b); }");
   if (!genIssues.some((i) => i.kind.startsWith("generate-"))) {
     failures.push({ kind: "generate-missing-token", detail: "生成器的残缺输出没有被点名" });
+  } else {
+    kinds.add("generate-missing-token");
+  }
+
+  // ⑫ 宿主标量漂移：preset 的圆角与宿主不同（preset 自己改了半径）。
+  const scalarClone = clone();
+  scalarClone.cssVars.theme["--radius"] = "0.75rem";
+  expect("scalar-drift", scalarClone);
+
+  // ⑬ 宿主标量漂移的另一半：改的是**真实 globals.css 的副本**，preset 不动。
+  //     只比颜色时这条永远绿——圆角换了而 preset 还原出来的是上一版的圆角。
+  if (globalsCssPath && fs.existsSync(globalsCssPath)) {
+    const hostRaw = fs.readFileSync(globalsCssPath, "utf8");
+    const hostRadiusDrift = hostRaw.replace(/--radius:\s*[^;]+;/, "--radius: 0.75rem;");
+    if (hostRadiusDrift === hostRaw) {
+      failures.push({ kind: "scalar-drift", detail: "真实 globals.css 里找不到 --radius 声明，负例基座失效" });
+    } else {
+      expect("scalar-drift", clone(), { globals: parseGlobals(hostRadiusDrift) });
+    }
+  } else {
+    failures.push({
+      kind: "scalar-drift",
+      detail: `没有可用的 globals.css（${globalsCssPath ?? "未传"}），宿主标量漂移负例无法在真数据上跑`,
+    });
   }
 
   // ⑫ 宿主把 token 写成判据看不见的形式：在**真实 globals.css 的副本**上把
@@ -609,7 +682,7 @@ export function runSelfTest({ globals, code, presetsDir = PRESETS_DIR, globalsCs
     }
   }
 
-  return failures;
+  return { failures, kinds: [...kinds].sort() };
 }
 
 const isEntrypoint = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
@@ -652,10 +725,17 @@ if (isEntrypoint) {
 
   if (selfTest) {
     // 负例基座是本目录里的第一条 preset；每条判定都必须真的红一次。
-    const failures = runSelfTest({ globals, code: askedCode ?? codes[0], presetsDir, globalsCssPath: globalsPath });
+    const { failures, kinds } = runSelfTest({
+      globals,
+      code: askedCode ?? codes[0],
+      presetsDir,
+      globalsCssPath: globalsPath,
+    });
     for (const f of failures) console.error(`self-test-failed ${f.kind}: ${f.detail}`);
     if (failures.length) process.exit(1);
-    console.log(`self-test 绿：12 类判定 + ${PAIRS.length * 2} 对比对都在真 preset 的副本上红过`);
+    console.log(
+      `self-test 绿：${kinds.length} 类判定（${kinds.join(" / ")}）+ ${PAIRS.length * 2} 对比对都在真 preset 的副本上红过`,
+    );
     process.exit(0);
   }
 
@@ -685,11 +765,14 @@ if (isEntrypoint) {
       for (const i of issues) console.error(`${i.kind} ${code}: ${i.detail}`);
       continue;
     }
+    const low = stats.argmin;
+    const lowest = low
+      ? `最低 ${low.mode}: ${low.fg} on ${low.bg} = ${low.ratio.toFixed(2)}:1 / 门槛 ${low.min.toFixed(1)}:1`
+      : "无可算配对";
     console.log(
-      `preset 绿：${code} —— 颜色 ${stats.colors}/${stats.colors} 双态齐、标量 ${stats.scalars}、` +
+      `preset 绿：${code} —— 颜色 ${stats.colors}/${stats.colors} 双态齐、标量 ${stats.scalars}（宿主 ${stats.hostScalars} 条同值）、` +
         `与 globals.css ${stats.hostLiterals} 名同值、宿主 ${stats.hostDeclared} 条声明全部可判、` +
-        `对比度 ${stats.contrasts} 对过 AA` +
-        `（最低 ${stats.minRatio.toFixed(2)}:1，属 1.2:1 的分隔线地板）、生成器输出逐 token 对上`,
+        `对比度 ${stats.contrasts} 对过 AA（${lowest}）、生成器输出逐 token 对上`,
     );
   }
   if (failed) {

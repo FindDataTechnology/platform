@@ -53,6 +53,10 @@ and cannot flash — the same mechanism `web/src/styles/globals.css` already use
 An explicit choice is one attribute: `<html data-theme="dark">` plus the
 `color-scheme` rules the host already ships.
 
+Tokens that are the same alias in both themes (`--status-*`) are written as the
+alias itself — `--status-running: var(--success);` — not as
+`light-dark(var(--success), var(--success))`. One alias, one place to change.
+
 Token families in the preset (`--` names, shadcn convention):
 
 | family | tokens |
@@ -75,10 +79,13 @@ the preset carries both.
 The preset is not a second palette that "looks similar". It is the host's own
 values, and the gate proves it: every `--color-*` that
 `web/src/styles/globals.css` declares (the `series-1..4` ramp excepted, see §5)
-must appear in the preset **with the same value in both themes**, and every
-`var(--x)` alias in the host must have the same target in the preset. Change one
-side and the gate goes red naming the token — the preset cannot quietly restore
-"the theme from three releases ago".
+must appear in the preset **with the same value in both themes**, every
+`var(--x)` alias in the host must have the same target in the preset, and the
+three scalars (`--radius`, `--font-sans`, `--font-mono`) must match the host's
+declarations after whitespace normalisation. Change one side and the gate goes
+red naming the token — the preset cannot quietly restore "the theme from three
+releases ago", and a radius bump on the host cannot leave the preset rounding
+corners at the old value.
 
 The gate can only compare what it can read, so a host declaration written as
 anything but a `light-dark(oklch(…), oklch(…))` pair or a `var(--color-…)`
@@ -107,10 +114,13 @@ line names the preset, the token and the mode:
    host reads;
 4. **no dangling aliases** — `var(--x)` must point at a token in the same group;
 5. **same names and values as the host** — see §3;
-6. **host declarations are readable** — a `--color-*` the parser cannot read
+6. **same scalars as the host** — `--radius`, `--font-sans`, `--font-mono`
+   compared after collapsing whitespace (the host writes its font stacks across
+   several lines, so a raw string compare would red on formatting alone);
+7. **host declarations are readable** — a `--color-*` the parser cannot read
    (single value / hex / `color-mix()`) is `host-declaration-unparsed`, not a
    silent skip;
-7. **contrast** — every foreground/background pair the components actually paint
+8. **contrast** — every foreground/background pair the components actually paint
    clears WCAG AA in both themes: body text 4.5:1, large text / icons / boundaries
    3.0:1, separators a 1.2:1 visibility floor. Hex values get converted too —
    the gate is not "oklch only".
@@ -118,8 +128,12 @@ line names the preset, the token and the mode:
 Green output on the current tree:
 
 ```
-preset 绿：finddata —— 颜色 36/36 双态齐、标量 3、与 globals.css 31 名同值、宿主 40 条声明全部可判、对比度 62 对过 AA（最低 1.27:1，属 1.2:1 的分隔线地板）、生成器输出逐 token 对上
+preset 绿：finddata —— 颜色 36/36 双态齐、标量 3（宿主 3 条同值）、与 globals.css 31 名同值、宿主 40 条声明全部可判、对比度 62 对过 AA（最低 dark: border on card = 1.27:1 / 门槛 1.2:1）、生成器输出逐 token 对上
 ```
+
+The "lowest" figure names the pair that actually attained it, and the threshold
+that pair has to clear — it is not a fixed caption, so tightening the separators
+cannot leave a reassuring but wrong sentence behind.
 
 The gate also runs the **generator** and asserts on its output, token by token.
 Checking only the JSON would stay green while the "restore" step lost a variable.
@@ -134,13 +148,29 @@ Negative cases that must stay red (each reproduced on a copy of the real files �
 | dark loses `--scrim` | 1 | `missing-token` + `unpaired-token` + `generate-missing-token` |
 | host `globals.css` gains `--color-brand-new` | 1 | `host-token-unknown` |
 | host `--color-success` → single value `oklch(0.52 0.15 145)` (no `light-dark` pair) | 1 | `host-declaration-unparsed … preset 的同名同值判据看不见它` |
+| host `--radius: 0.625rem` → `0.5rem` | 1 | `scalar-drift … --radius preset "0.625rem" ≠ globals.css "0.5rem"` |
+| host `--font-sans` gains `"Inter"` | 1 | `scalar-drift … --font-sans …` |
+| preset `--radius` → `0.75rem` | 1 | `scalar-drift … --radius preset "0.75rem" ≠ globals.css "0.625rem"` |
 | preset gains an unlisted `--brand` | 1 | `unknown-token` |
 
-`--self-test` drives the same twelve judgements in-process and fails if any one
+Reproduce any row without touching the tree — copy the real file, mutate the
+copy, point the gate at it:
+
+```bash
+mkdir -p /tmp/preset-neg/presets
+cp packages/facet-components/presets/finddata.json /tmp/preset-neg/presets/
+sed 's/--radius: 0.625rem;/--radius: 0.5rem;/' web/src/styles/globals.css \
+  > /tmp/preset-neg/globals.css
+node packages/facet-components/scripts/build-preset.mjs --check \
+  --presets-dir /tmp/preset-neg/presets --globals-css /tmp/preset-neg/globals.css
+# scalar-drift finddata: --radius preset "0.625rem" ≠ globals.css "0.5rem"   → exit 1
+```
+
+`--self-test` drives the same thirteen judgements in-process and fails if any one
 of them **does not** fire — a criterion nobody can make red is not a criterion.
-Its `host-declaration-unparsed` case mutates a **copy of the real
-`globals.css`**, so the blind spot is proven on the actual host file shape, not
-on an imagined one.
+Its `host-declaration-unparsed` and both `scalar-drift` cases mutate a **copy of
+the real `globals.css`**, so those blind spots are proven on the actual host file
+shape, not on an imagined one.
 
 ## 5. What is deliberately not in the preset
 
@@ -170,12 +200,19 @@ Packaging/plumbing still owned by neighbouring change tasks:
 
 ## 7. Known limits
 
-- The gate is `build-preset.mjs --check` (a build-script command), and its
-  negatives live inside the same file as `--self-test`. The unit lane
-  (`scripts/unit-shard.mjs`) collects `scripts/test-*.mjs` / `*.test.mjs`, so
-  nothing runs this file's cases in CI yet: onboarding it needs a
-  `scripts/test-preset.mjs` shim (or a `ci.yml` gates step). That file is outside
-  this task's write whitelist, so it is reported, not smuggled in.
+- **Nothing runs this gate in CI yet.** The gate is `build-preset.mjs --check`,
+  and its negatives live inside the same file as `--self-test`. The unit lane
+  (`scripts/unit-shard.mjs::UNIT_DIRS`) collects `scripts/test-*.mjs` /
+  `*.test.mjs`, and `packages/facet-components/package.json` `ci` does not call
+  this script, so every case here is green-on-demand only. Onboarding it needs a
+  `scripts/test-preset.mjs` shim on the lane, or a `build-preset --check` step in
+  `ci`. Both living files are outside this task's write whitelist
+  (`package.json` belongs to 3.1, `scripts/` to the test lane), so this is
+  reported upstream rather than smuggled in. Until it lands, treat "preset
+  green" as evidence from the last manual run, not as a guarded invariant.
+- Scalar parity covers `--radius` / `--font-sans` / `--font-mono` only — the
+  three scalars the host declares. A host scalar outside `SEMANTIC_SCALARS` is
+  neither compared nor named; add it to that list first.
 - Contrast is computed from declared values, not from a rendered page: a
   `color-mix()` over a token (e.g. the 12% status tint) is approximated by its
   full-strength source, the conservative floor.
