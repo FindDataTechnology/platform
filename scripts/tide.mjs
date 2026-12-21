@@ -707,8 +707,15 @@ export function budgetStatusView(status = {}, refusals = []) {
     perHourRemaining: status.perHourRemaining ?? 0,
     childrenRemaining: status.childrenRemaining ?? 0,
     limits: status.limits ?? {},
+    // facet-slot-classes 1.2: who holds the pool, and how much overdraft is left
+    // for merge/emergency cards. Read here so `tide budget status --json` answers
+    // "why was my card refused, and is the emergency class still open".
+    live: status.live ?? 0,
+    liveByClass: status.liveByClass ?? { normal: 0, merge: 0, emergency: 0 },
+    emergencyHeadroom: status.emergencyHeadroom ?? 0,
     refusals: (refusals ?? []).map((r) => ({
       taskId: r.taskId ?? null,
+      slotClass: r.slotClass ?? null,
       reason: r.reason ?? null,
       live: r.live ?? null,
       openedInWindow: r.openedInWindow ?? null,
