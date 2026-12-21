@@ -218,7 +218,33 @@ function machineAssertionPasses(assertion, evidence) {
     }
     case "output-contains": {
       const needle = assertion.expect;
-      if (typeof needle !== "string" || typeof ev.output !== "string") return null;
+      if (typeof needle !== "string") return null;
+      // 2026-12-21: 声明了 command 的 output-contains 在 regate 路径上永远判红——
+      // 本 evaluator 只读回合文本 ev.output，从不对该 kind 执行命令，而 regate
+      // 的 ev.output 是空串。带 command 的判据（如 "openspec validate ... --strict"
+      // 的 verdict 行）先执行命令再在输出里找子串；没有 command 的保持原语义。
+      const cmd = typeof assertion.target === "string" && assertion.target.trim()
+        ? assertion.target
+        : typeof assertion.command === "string" && assertion.command.trim() ? assertion.command : null;
+      if (cmd && facts.runCommand === true) {
+        const root = typeof facts.workspace === "string" && facts.workspace ? facts.workspace : null;
+        if (!root) return null;
+        try {
+          const out = execFileSync("sh", ["-c", cmd], {
+            cwd: root,
+            stdio: "pipe",
+            timeout: Number(assertion.timeoutMs) > 0 ? Number(assertion.timeoutMs) : 120_000,
+          });
+          return String(out ?? "").includes(needle);
+        } catch (err) {
+          if (err?.code === "ENOENT" && !err?.status) return null;
+          // 命令跑了但失败：把它的输出也拿来判（有些判据允许非零退出但仍打印 verdict）
+          const out = String(err?.stdout ?? "");
+          if (out) return out.includes(needle);
+          return false;
+        }
+      }
+      if (typeof ev.output !== "string") return null;
       return ev.output.includes(needle);
     }
     case "file-contains": {
