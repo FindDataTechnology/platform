@@ -125,7 +125,9 @@ test("cardTierLinesOf names each card's harness and its source (declared|tiered)
   ].join("\n") + "\n");
 
   const lines = cardTierLinesOf("demo-change", { repo });
-  assert.equal(lines.length, 2, lines.join("\n"));
+  // 3 行：2 张 implement + 1 张合成的 review-verify 判官卡（judge-synthesis 1.1
+  // 起，implement-only 计划会合成判官卡，planCardSpecs 的可见形状随之多一行）。
+  assert.equal(lines.length, 3, lines.join("\n"));
   // undeclared, 4 whitelist files → tiered doubao-cdp
   assert.match(lines[0], /card=1\.1 acc=1 files=4 harness=doubao-cdp\(tiered\)/);
   // declared wins regardless of size（claude 别名归一 claude-acp）
