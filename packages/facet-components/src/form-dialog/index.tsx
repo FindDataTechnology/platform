@@ -10,11 +10,10 @@
 
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { Dialog } from "@base-ui/react/dialog";
 import { Button, IconButton } from "../internal/button";
-import { useFocusTrap } from "../internal/dom";
 import { Icon } from "../internal/icons";
 import { MotionStyles, keyframe } from "../internal/motion";
-import { Portal } from "../internal/portal";
 import { cx, font, mergeStyle, radius, sp, v } from "../internal/theme";
 import type { DialogSize } from "../internal/types";
 import { createAsyncValidator } from "./async-validate";
@@ -144,7 +143,6 @@ export const FormDialog = forwardRef<FormDialogHandle, FormDialogProps>(function
   ref
 ) {
   const titleId = useId();
-  const descId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const firstFieldRef = useRef<HTMLDivElement>(null);
   const validator = useMemo(() => createAsyncValidator({ debounceMs: 300 }), []);
@@ -185,7 +183,6 @@ export const FormDialog = forwardRef<FormDialogHandle, FormDialogProps>(function
     validator.reset();
   }, [open]);
 
-  useFocusTrap(panelRef, open, submitting ? undefined : onCancel, firstFieldRef);
 
   const asyncBlocked = Object.values(asyncStates).some((state) => state.pending || Boolean(state.error));
   const dirty = isDirty(initial, values);
@@ -452,38 +449,41 @@ export const FormDialog = forwardRef<FormDialogHandle, FormDialogProps>(function
   };
 
   return (
-    <Portal>
-      <MotionStyles />
-      <div
-        data-fc="dialog-overlay"
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget && !submitting) onCancel();
-        }}
-        style={{
-          position: "fixed",
-          inset: 0,
-          zIndex: v("z-dialog"),
-          background: v("color-overlay"),
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: sp(2),
-          animation: keyframe("fade-in"),
-        }}
-      >
-        <div
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (next || submitting) return;
+        onCancel();
+      }}
+      modal
+    >
+      <Dialog.Portal>
+        <MotionStyles />
+        <Dialog.Backdrop
+          data-fc="dialog-overlay"
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: v("z-dialog"),
+            background: v("color-overlay"),
+            animation: keyframe("fade-in"),
+          }}
+        />
+        <Dialog.Popup
           ref={panelRef}
-          role="dialog"
           aria-modal="true"
-          aria-labelledby={titleId}
-          aria-describedby={description ? descId : undefined}
-          tabIndex={-1}
+          initialFocus={firstFieldRef}
+          finalFocus
           className={cx("fc-form-dialog", className)}
           data-fc="form-dialog"
           data-size={size}
           data-testid={testId}
           style={mergeStyle(
             {
+              position: "fixed",
+              top: "50%",
+              left: "50%",
+              transform: "translate(-50%, -50%)",
               width: SIZE_VAR[size],
               maxWidth: "calc(100vw - 32px)",
               maxHeight: v("form-max-height"),
@@ -493,7 +493,8 @@ export const FormDialog = forwardRef<FormDialogHandle, FormDialogProps>(function
               border: `1px solid ${v("dialog-border")}`,
               borderRadius: v("dialog-radius"),
               boxShadow: v("dialog-shadow"),
-              animation: keyframe("scale-in"),
+              animation: keyframe("dialog-in"),
+              outline: "none",
             },
             style
           )}
@@ -509,21 +510,24 @@ export const FormDialog = forwardRef<FormDialogHandle, FormDialogProps>(function
             }}
           >
             <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-              <div id={titleId} style={{ color: v("dialog-title-color"), ...font("lg", 600) }}>
+              <Dialog.Title style={{ color: v("dialog-title-color"), ...font("lg", 600), margin: 0 }}>
                 {title}
-              </div>
+              </Dialog.Title>
               {description ? (
-                <div id={descId} style={{ color: v("dialog-desc-color"), ...font("md") }}>
+                <Dialog.Description style={{ color: v("dialog-desc-color"), ...font("md"), margin: 0 }}>
                   {description}
-                </div>
+                </Dialog.Description>
               ) : null}
             </div>
-            <IconButton
-              label="关闭"
-              icon={<Icon name="close" size={14} />}
-              onClick={onCancel}
+            <Dialog.Close
               disabled={submitting}
-              testId={testId ? `${testId}-close` : undefined}
+              render={
+                <IconButton
+                  label="关闭"
+                  icon={<Icon name="close" size={14} />}
+                  testId={testId ? `${testId}-close` : undefined}
+                />
+              }
             />
           </header>
 
@@ -640,8 +644,8 @@ export const FormDialog = forwardRef<FormDialogHandle, FormDialogProps>(function
               {submitting ? (pendingLabel ?? "提交中…") : (submitLabel ?? "保存")}
             </Button>
           </footer>
-        </div>
-      </div>
-    </Portal>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 });
