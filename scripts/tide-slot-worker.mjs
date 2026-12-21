@@ -20,19 +20,68 @@ import { fileURLToPath } from "node:url";
 import { claimableEntry, planKey } from "./lib/pull-plan.mjs";
 // 工作tree 规则只此一份（drive 导出的纯函数）；tide-drive 有 isMain 守卫，import 无副作用。
 import { laneSlug, laneWorktreeFor } from "./tide-drive.mjs";
-import { primaryHarness, DEFAULT_LADDER } from "../lib/harness-ladder.js";
+import { primaryHarness, DEFAULT_LADDER, pickHarnessForWindow } from "../lib/harness-ladder.js";
+import { canonicalHarnessName } from "../lib/harness-alias.js";
+import { harnessCredsMap } from "../lib/harness-availability.js";
 import { isPgBackend, syncSqlLines } from "../lib/tide-sync-db.js";
 const laneWorktreeHelpers = { laneSlug, laneWorktreeFor };
 
 // multi-harness（2026-12-19）：lane 缺省 harness 从配置 priority 派生（阶梯主力），
 // 不写死 doubao。FACET_HARNESS 显式覆盖仍最高。读不到配置 → 默认阶梯主力。
-function defaultHarness() {
+function defaultHarness(env = process.env) {
   try {
-    const cfgPath = process.env.FACET_HARNESS_CONFIG || path.join(process.env.FACET_HOME || os.homedir(), ".facet", "harness.json");
+    const cfgPath = env.FACET_HARNESS_CONFIG || path.join(env.FACET_HOME || os.homedir(), ".facet", "harness.json");
     const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
-    if (Array.isArray(cfg?.priority) && cfg.priority.length) return primaryHarness({ priority: cfg.priority }) || "doubao";
+    if (Array.isArray(cfg?.priority) && cfg.priority.length) {
+      const priority = cfg.priority.map((n) => canonicalHarnessName(String(n ?? "").trim())).filter(Boolean);
+      return primaryHarness({ priority }) || "doubao-cdp";
+    }
   } catch { /* no config → default ladder */ }
-  return primaryHarness(DEFAULT_LADDER) || "doubao";
+  return primaryHarness(DEFAULT_LADDER) || "doubao-cdp";
+}
+
+/**
+ * 每条 lane 现算 harness（tide-slot-hour-window-fallback）：主力小时窗满时
+ * 沿 priority 换到有余量、有凭据的 harness，不再抱着满窗主力让槽位空转。
+ * 与 push 轮级共用 pickHarnessForWindow；FACET_HARNESS 显式覆盖最高；
+ * 配置/台账读不到 → 回退 defaultHarness()。
+ */
+export async function harnessForSpawn({ env = process.env, sqlQuery = null, now = Date.now, creds = null } = {}) {
+  const explicit = env.FACET_HARNESS;
+  if (typeof explicit === "string" && explicit.trim()) return explicit.trim();
+  let cfg;
+  try {
+    const cfgPath = env.FACET_HARNESS_CONFIG || path.join(env.FACET_HOME || os.homedir(), ".facet", "harness.json");
+    cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
+  } catch { return defaultHarness(env); }
+  const rawPriority = Array.isArray(cfg?.priority) ? cfg.priority : [];
+  const priority = [...new Set(rawPriority.map((n) => canonicalHarnessName(String(n ?? "").trim())).filter(Boolean))];
+  if (!priority.length) return defaultHarness(env);
+  const primary = primaryHarness({ priority }) || defaultHarness(env);
+  const perHourFor = {};
+  for (const [k, v] of Object.entries(cfg?.limits?.perHarnessPerHour ?? {})) {
+    perHourFor[canonicalHarnessName(k)] = v;
+  }
+  const openedInWindow = {};
+  try {
+    const query = sqlQuery ?? ((q) => (isPgBackend(env) ? (syncSqlLines(q) ?? []) : sqlLines(q)));
+    for (const line of query(
+      `SELECT agent, COUNT(*) FROM session_budget WHERE opened_at > ${now() - 3600000} GROUP BY agent`,
+    ) ?? []) {
+      const [rawAgent, n] = String(line).split("|");
+      if (!rawAgent) continue;
+      const agent = canonicalHarnessName(rawAgent);
+      openedInWindow[agent] = (openedInWindow[agent] || 0) + (Number(n) || 0);
+    }
+  } catch { return primary; }
+  const credsMap = creds && typeof creds === "object" ? creds : harnessCredsMap(priority, { env });
+  return pickHarnessForWindow({
+    primary,
+    priority,
+    perHourFor,
+    openedInWindow,
+    creds: credsMap,
+  });
 }
 
 const REPO = process.env.TIDE_DRIVE_REPO || process.cwd();
@@ -154,7 +203,7 @@ function branchPathOf() {
 }
 
 /** 跑一条 lane 到退出。返回耗时（ms）。 */
-function runLane(entry) {
+async function runLane(entry) {
   const t0 = Date.now();
   // worktree 复用 drive 的命名/反查规则（2026-12-16 实测：自行拼名会漏掉
   // 旧截短命名的工作树，--cwd not found、0s 空跑）。
@@ -326,7 +375,7 @@ function runLane(entry) {
   // rework 用普通 lane 重跑（force-redo 列表带上）；steward 是唯一需要 --role 的轮。
   if (entry.mode === "steward") args.push("--role", "steward");
   for (const tid of entry.redo ?? []) args.push("--force-redo", tid);
-  args.push("--harness", process.env.FACET_HARNESS || defaultHarness(),
+  args.push("--harness", await harnessForSpawn(),
     "--fleet", `pull-${entry.mode}-${laneWorktreeHelpers.laneSlug(entry.changeId)}-${Date.now().toString(36).slice(-5)}`,
     "--repo", wt, "--cwd", wt, "--allow-in-flight");
   return new Promise((resolve) => {
