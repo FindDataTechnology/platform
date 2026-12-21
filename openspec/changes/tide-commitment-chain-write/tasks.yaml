@@ -1,0 +1,43 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-commitment-chain-write
+    harness: doubao
+    files:
+      - lib/commitment-chain-write.js
+      - scripts/tide-commitment-write.mjs
+      - test/tide-commitment-chain-write.test.mjs
+    acceptance:
+      - id: commitment-chain-write-surface
+        kind: command-succeeds
+        command: bash -c 'node --test test/tide-commitment-chain-write.test.mjs'
+        note: |
+          写面（W1–W3）：
+          (W1) 纯函数：init → vc → evidence（同内容重复 added:false，doc 原样）→ decision
+               （编号 dec:<id>/1、/2 递增；approve 无 cites / reject 无 reason_code 拒）→ set-state
+               建出的链过 lintChain ok=true；非法输入一律抛错，省略 change.id 时用 opts.changeId 编号；
+          (W2) 写 CLI 在夹具 change 目录从零走完 init/vc-add/evidence-add×2/decision-add/set-state，
+               每步 exit 0 且回报 chain 读数，重复 evidence-add 文件字节不变；
+               只读 CLI `--change` 读到 ok=true；
+          (W3) 拒绝：重复 vc / 覆盖 init / reject 缺 reason_code → exit 1 文件字节不变；
+               未知参数 exit 2；change 目录不存在 exit 1；commitment.json 坏 JSON exit 2。
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-commitment-chain-write
+    needs: ["1.1"]
+    files:
+      - openspec/changes/tide-commitment-chain-write/commitment.json
+    cls: codeable
+    acceptance:
+      - id: commitment-chain-write-dogfood
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-commitment-chain-write --strict && node --test test/tide-commitment-chain-write.test.mjs && node scripts/tide-commitment-chain.mjs --change tide-commitment-chain-v0 --json'
+        note: |
+          自举 dogfood：本 change 自己的 commitment.json 由写 CLI 生成
+          （init → vc-add → evidence-add → decision-add → set-state），
+          `--change tide-commitment-chain-write --json` ok=true；
+          本命令验 strict + 写面测试 + v0 真实链读面 ok=true（写面不破读面）；
+          回归：写面不改只读 CLI / 硬闸 / admit（原测试全绿）。

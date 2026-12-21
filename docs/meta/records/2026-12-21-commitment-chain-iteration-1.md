@@ -77,3 +77,20 @@
 - 可移植性实测：内核 `lib/commitment-chain.js` 与 CLI **一行未改**，`node scripts/tide-commitment-chain.mjs --file domains/research-note/notes/2026-12-21-momentum/commitment.json` → `ok: true`（exit 0）；`node domains/research-note/verify.mjs` → `{"n":12,"mean_return":0.012833,"win_rate":0.6667}`、exit 0，stdout 指纹与 `evidence.run_id` 一致；`node --test test/tide-domain-pack.test.mjs` 4/4 通过。
 - 反例转红：负收益样本 → 执行器 exit 1；把观察改为 `fail` 后仍 approve → 内核报 A5；改证据内容不改 id → 内核报 A4。
 - 局限：单条示例链只证机制可移植，不是投资结论；样本量下限/多重比较等投研领域专有约束未写进领域规范，留给后续。
+
+## 8. 迭代 2：写面（tide-commitment-chain-write，v0 Open Question 留下的缺口）
+
+- 缺口：词表（v0）、落盘与硬闸（gate）都冻结后，链记录仍靠一次性 node 脚本手写（指纹手算、编号手排）；M1 声明覆盖率 2.0%（2/100）。
+- 交付（新 change `openspec/changes/tide-commitment-chain-write/`，strict 通过）：`lib/commitment-chain-write.js`（纯函数 `initChainDoc` / `appendVerifyCondition` / `appendEvidence` / `appendDecision` / `setChangeState`）、`scripts/tide-commitment-write.mjs`（写 CLI：`init | vc-add | evidence-add | decision-add | set-state`，tmp+rename 原子写，写后立刻回报 `lintChain`）、`test/tide-commitment-chain-write.test.mjs`（4 用例）。
+- 自举 dogfood：本 change 自己的 `commitment.json` 由写 CLI 逐步生成——`init --state proposed` → `vc-add`×3 → `evidence-add`×3（`ev:sha256:71aa9bf42011` / `f00ab62ce8c1` / `fafcaac8336e`，commit `3c964ca935`）→ `decision-add`（`dec:tide-commitment-chain-write/1`）→ `set-state --state decided --head 3c964ca935`。`node scripts/tide-commitment-chain.mjs --change tide-commitment-chain-write --json` → `ok=true`、3 VC / 3 Evidence / 1 approve。
+- 反例回流：
+
+| # | 反例 | 在哪暴露 | 规范迭代 |
+|---|---|---|---|
+| 9 | 狗粮 VC 若用 `--change <本 change>` 会自指：链 ok 要 decision，decision 要 pass Evidence，Evidence 又要 `--change` 先 ok | 设计 tasks 2.1 时 | 照 gate 做法：dogfood VC 读已存在的 v0 链（`--change tide-commitment-chain-v0`），自身链的 ok 由读面另行验证；写面不代判 ok |
+| 10 | 回归命令把测试文件名拼成 `tide-commitment-chain-metrics.test.mjs` → 中途 `Could not find` exit 1 | 首次实跑 C2 | 以真实文件名写入 VC.target；命令字符串错误会被验收原样打红 |
+| 11 | `decision-add` 后 `change.head` 未填 → 写后 lint 立刻报 A6「change.head 缺失」 | 写 CLI 的 chain 回报 | `set-state --head` 补齐；实证「写后即报 lint」的价值 |
+| 12 | 写面校验与内核枚举各写一份，可能漂移 | 设计 D 风险 | 测试兜底：写面建出的链必须过 `lintChain` |
+
+- 指标影响：M1 声明覆盖率 2/100 → 3/100（worktree 口径 2/97 → 3/98）；M2–M4 分母 +1 仍 100%；M5 不变（0）。
+- 局限：`set-state` 不校验状态迁移合法性；无 `--dry-run` / 文件锁（单写者串行使用）；写面不被任何既有流程调用，纯增量、可整段回滚。

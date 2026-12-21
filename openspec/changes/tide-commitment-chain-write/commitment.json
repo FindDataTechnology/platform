@@ -1,0 +1,93 @@
+{
+  "schema": "tide-commitment/v0",
+  "change": {
+    "id": "change:tide-commitment-chain-write",
+    "specs": [
+      "spec:commitment-chain"
+    ],
+    "state": "decided",
+    "head": "3c964ca935840b01ba1da1140ab3772e1f5426be"
+  },
+  "verifyConditions": [
+    {
+      "id": "vc:tide-commitment-chain-write/write-surface",
+      "kind": "command",
+      "target": "node --test test/tide-commitment-chain-write.test.mjs",
+      "expect": "exit-0",
+      "bound_to": "spec:commitment-chain",
+      "state": "active",
+      "statement": "tasks 1.1 验收：写面纯函数 + CLI（W1–W3）"
+    },
+    {
+      "id": "vc:tide-commitment-chain-write/regression",
+      "kind": "command",
+      "target": "bash -c 'node --test lib/commitment-chain.test.mjs && node --test test/tide-commitment-chain-store.test.mjs && node --test test/tide-commitment-chain-gate.test.mjs && node --test scripts/test-tide-commitment-chain.mjs && node --test test/tide-commitment-metrics.test.mjs && node --test test/tide-meta-records.test.mjs && node --test test/tide-domain-pack.test.mjs && node --test test/tide-admit.test.mjs'",
+      "expect": "exit-0",
+      "bound_to": "spec:commitment-chain",
+      "state": "active",
+      "statement": "回归：写面不破只读 CLI / A7 硬闸 / admit / 指标 / 元层 / domain pack"
+    },
+    {
+      "id": "vc:tide-commitment-chain-write/dogfood-e2e",
+      "kind": "command",
+      "target": "bash -c 'openspec validate tide-commitment-chain-write --strict && node --test test/tide-commitment-chain-write.test.mjs && node scripts/tide-commitment-chain.mjs --change tide-commitment-chain-v0 --json'",
+      "expect": "exit-0",
+      "bound_to": "spec:commitment-chain",
+      "state": "active",
+      "statement": "tasks 2.1 验收：strict + 写面测试 + v0 真实链读面 ok=true"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ev:sha256:71aa9bf42011",
+      "vc": "vc:tide-commitment-chain-write/write-surface",
+      "commit": "3c964ca935840b01ba1da1140ab3772e1f5426be",
+      "run_id": "run-20261221T175857+0800-write-surface",
+      "observed": "pass",
+      "reproduce": "node --test test/tide-commitment-chain-write.test.mjs",
+      "harness": "doubao",
+      "at": "2026-12-21T17:58:57+08:00",
+      "result": "tests 4 pass, fail 0",
+      "note": "worktree dirty: 新增文件尚未提交（HEAD=3c964ca935）"
+    },
+    {
+      "id": "ev:sha256:f00ab62ce8c1",
+      "vc": "vc:tide-commitment-chain-write/regression",
+      "commit": "3c964ca935840b01ba1da1140ab3772e1f5426be",
+      "run_id": "run-20261221T175931+0800-regression",
+      "observed": "pass",
+      "reproduce": "bash -c 'node --test lib/commitment-chain.test.mjs && node --test test/tide-commitment-chain-store.test.mjs && node --test test/tide-commitment-chain-gate.test.mjs && node --test scripts/test-tide-commitment-chain.mjs && node --test test/tide-commitment-metrics.test.mjs && node --test test/tide-meta-records.test.mjs && node --test test/tide-domain-pack.test.mjs && node --test test/tide-admit.test.mjs'",
+      "harness": "doubao",
+      "at": "2026-12-21T17:59:31+08:00",
+      "result": "tests 14+3+3+7+3+1+4+18 pass, fail 0",
+      "note": "worktree dirty: 新增文件尚未提交（HEAD=3c964ca935）"
+    },
+    {
+      "id": "ev:sha256:fafcaac8336e",
+      "vc": "vc:tide-commitment-chain-write/dogfood-e2e",
+      "commit": "3c964ca935840b01ba1da1140ab3772e1f5426be",
+      "run_id": "run-20261221T175903+0800-dogfood-e2e",
+      "observed": "pass",
+      "reproduce": "bash -c 'openspec validate tide-commitment-chain-write --strict && node --test test/tide-commitment-chain-write.test.mjs && node scripts/tide-commitment-chain.mjs --change tide-commitment-chain-v0 --json'",
+      "harness": "doubao",
+      "at": "2026-12-21T17:59:03+08:00",
+      "result": "openspec valid; write tests 4 pass; --change tide-commitment-chain-v0 ok=true",
+      "note": "worktree dirty: 新增文件尚未提交（HEAD=3c964ca935）"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "dec:tide-commitment-chain-write/1",
+      "issuer": "role:tide-verifier",
+      "verdict": "approve",
+      "cites": [
+        "ev:sha256:71aa9bf42011",
+        "ev:sha256:f00ab62ce8c1",
+        "ev:sha256:fafcaac8336e"
+      ],
+      "rationale": "第三条真实链（本 change 自己）：由写 CLI 自举生成（init → vc-add×3 → evidence-add×3 → decision-add → set-state），Evidence 的 id 由写面内容寻址算出。三条 active VerifyCondition（写面测试、既有测试回归、strict+v0 读面）均被本机实跑 pass Evidence 覆盖。main-agent 以 tide-verifier 岗位本机执行，未走台账波次；change 尚未 landed。",
+      "issued_at": "2026-12-21T18:04:00+08:00",
+      "state": "active"
+    }
+  ]
+}
