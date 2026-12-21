@@ -55,3 +55,17 @@
 - 本轮结论：猜想未被证伪；但样本只有 2 条真实 change，不足以宣称范式成立。下一步：
   1. 路线第 4 步「指标」：定 5 个固定指标做前后对比；
   2. 路线第 5 步「跨领域」：把「五类一等公民 + 关系断言 + 判定 kernel」复制到一个非 Tide 领域（domain pack）验可移植性。
+
+## 6. 指标基线（路线第 4 步）
+
+只读脚本 `scripts/tide-commitment-metrics.mjs`（schema `tide-commitment-metrics/v0`，5 个固定指标）在仓库 `tide/commitment-chain` @ `5c33b85c94` + main worktree 同内容上的首测基线（2026-12-21 17:47 +08:00，台账 `~/.facet/tide.db` 只读扫 19.6s）：
+
+| 指标 | 定义 | 基线 |
+|---|---|---|
+| M1 declared_coverage | 有 `commitment.json` 的活跃 change / `openspec/changes` 下非 archive 目录 | 2.0%（2/100） |
+| M2 chain_completeness | lint ok 的声明链 / 声明链 | 100%（2/2，failed=[]） |
+| M3 evidence_reproducibility | 带非空 run_id + reproduce 的 Evidence / 声明链全部 Evidence | 100%（6/6） |
+| M4 decision_coverage | 有效 approve 的 pass Evidence 覆盖的必需 VC / 必需 VC | 100%（6/6） |
+| M5 hard_gate_blocks | 台账 `task_events` 中 kind=`task.merge_admission` 且 detail 含 `commitment-chain` 的行数 | 0（60668 条 merge_admission 里 0 条被 A7 硬闸拦） |
+
+覆盖率分母 0 时读数为 `null`（n/a）；`--no-ledger` 时 M5 为 `null`。基线解读：质量类指标（M2–M4）当前满分只因样本只有 2 条真实链，不构成范式成立的证据；M1 说明存量 100 个活跃 change 里 98 个未声明（opt-in 设计使然）；M5=0 说明硬闸上线以来尚未实际拦截过合并。
