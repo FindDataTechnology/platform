@@ -8,6 +8,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PgSyncDatabase } from "../lib/pg-sync.js";
+import { pgUrl } from "../lib/tide-pg-url.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -34,7 +35,10 @@ const run = (args, opts = {}) => {
   });
   return { code: r.status ?? 1, out: String(r.stdout ?? "") };
 };
-const PG_URL = process.env.DAAS_DATABASE_URL || process.env.FD_OPEN_DATA_MCP_DATABASE_URL || process.env.PG_DATABASE_URL || null;
+// 探针必须和 `tide` CLI 看同一本台账：CLI 走 lib/tide-pg-url.js（TIDE_PG_* 等），
+// 旧版只认三个 *_DATABASE_URL，lane 里 TIDE_PG_* 在场时探针连 sqlite、CLI 连 PG →
+// 合成卡查无此卡（cancel exit=1，2026-12-22 实测）。
+const PG_URL = pgUrl(process.env) || process.env.DAAS_DATABASE_URL || process.env.FD_OPEN_DATA_MCP_DATABASE_URL || process.env.PG_DATABASE_URL || null;
 let probePg = null;
 const probeDb = () => {
   if (!probePg) probePg = new PgSyncDatabase(PG_URL);
@@ -132,10 +136,10 @@ const CHECKS = {
     const d = asJson(r.out);
     if (!d) fail("admit --json 读不出");
     const keys = Object.keys(d).sort();
-    const expected = ["changeId", "envGatedPending", "evidence", "missing", "nextActions", "ok", "verifySource"].sort();
+    const expected = ["archived", "changeId", "envGatedPending", "evidence", "missing", "nextActions", "ok", "verifySource"].sort();
     if (JSON.stringify(keys) !== JSON.stringify(expected)) fail(`admit --json 键集漂移：${keys.join(",")}`);
     if (!d.evidence || !Array.isArray(d.evidence.implement)) fail("evidence 缺 implement");
-    return "admit --json 六键齐（spec 承诺）";
+    return "admit --json 八键齐（spec 承诺：1.2 verifySource / 5.2 nextActions / tide-archived-change-readibility archived）";
   },
   "us-tide-steward-three-rows.A2": () => {
     // 不可合的 change：missing 必须点名 review/verify 之类的段
