@@ -1,0 +1,55 @@
+# facet-components
+
+> Paradigm UI components for the FindData web family, with machine-readable configs.
+> This file is the agent discovery entry: it names every component, its registry
+> item, version, install command and the schema/guide to load next. Paths are
+> relative to the package root (`<pkg>/`). Generated from
+> `schemas/capability-index.json` + `registry/index.json` by
+> `scripts/check-agent-discovery.mjs --write` — edit the JSON, then regenerate.
+
+- Package: `@finddatatechnology/facet-components`
+- Contract version: 1.0.0
+- Registry: `facet-components` — https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/index.json
+- shadcn `components.json`: `{"registries": {"@facet": "https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/{name}.json"}}`
+- Theme first: `npx shadcn@latest add @facet/facet-theme`
+- Preset: `finddata` — `npx shadcn@latest init --preset finddata` (or https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/presets/finddata.json)
+
+## Components
+
+Each row is enough to install: the URL serves the registry item (source inlined),
+and the command works once `components.json` carries the `@facet` mapping above.
+
+| id | Component | registry item | version | registry URL | install command |
+| --- | --- | --- | --- | --- | --- |
+| `data-table` | DataTable | `data-table` | 1.0.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/data-table.json | `npx shadcn@latest add @facet/data-table` |
+| `master-detail` | MasterDetail | `master-detail` | 1.0.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/master-detail.json | `npx shadcn@latest add @facet/master-detail` |
+| `form-dialog` | FormDialog | `form-dialog` | 1.0.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/form-dialog.json | `npx shadcn@latest add @facet/form-dialog` |
+| `filter-bar` | FilterBar | `filter-bar` | 1.0.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/filter-bar.json | `npx shadcn@latest add @facet/filter-bar` |
+| `dashboard-grid` | DashboardGrid | `dashboard-grid` | 1.0.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/dashboard-grid.json | `npx shadcn@latest add @facet/dashboard-grid` |
+| `kpi-row` | KPIRow | `dashboard-grid` | 1.0.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/dashboard-grid.json | `npx shadcn@latest add @facet/dashboard-grid` |
+| `ui-states` | UI states | `ui-states` | 1.0.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/ui-states.json | `npx shadcn@latest add @facet/ui-states` |
+| `data-hooks` | Data hooks | `data-hooks` | 1.0.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/data-hooks.json | `npx shadcn@latest add @facet/data-hooks` |
+| `tanstack-query-adapter` | TanStack Query adapter | `tanstack-query-adapter` | 1.0.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/tanstack-query-adapter.json | `npx shadcn@latest add @facet/tanstack-query-adapter` |
+
+## Per-component contracts
+
+Read the schema before writing config, and the guide's "When to use" before
+choosing a component. Load only the row(s) you need.
+
+| id | schema | guide |
+| --- | --- | --- |
+| `data-table` | `schemas/data-table.schema.json` | `docs/for-agents/data-table.md` |
+| `master-detail` | `schemas/master-detail.schema.json` | `docs/for-agents/master-detail.md` |
+| `form-dialog` | `schemas/form-dialog.schema.json` | `docs/for-agents/form-dialog.md` |
+| `filter-bar` | `schemas/filter-bar.schema.json` | `docs/for-agents/filter-bar.md` |
+| `dashboard-grid` | `schemas/dashboard-grid.schema.json` | `docs/for-agents/dashboard-grid.md` |
+| `kpi-row` | `schemas/dashboard-grid.schema.json` | `docs/for-agents/dashboard-grid.md` |
+| `ui-states` | `schemas/ui-states.schema.json` | `docs/for-agents/ui-states.md` |
+| `data-hooks` | `schemas/data-hooks.schema.json` | `docs/for-agents/data-hooks.md` |
+| `tanstack-query-adapter` | `schemas/data-hooks.schema.json` | `docs/for-agents/data-hooks.md` |
+
+## Checks
+
+- `npm run verify-schema-version` — capability-index/schema/guide versions and examples
+- `npm run contracts` — every schema key exists as a component prop
+- `node scripts/check-agent-discovery.mjs` — this file agrees with its two JSON sources

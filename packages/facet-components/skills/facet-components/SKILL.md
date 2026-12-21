@@ -7,8 +7,8 @@ metadata:
 
 # facet-components 使用手册（给 agent）
 
-包：`@finddatatechnology/facet-components` v1.0.0。零运行时依赖，React 是 peer，
-外观只走 CSS 变量。
+包：`@finddatatechnology/facet-components` v1.0.0。React 是 peer；唯一运行时依赖是
+`@base-ui/react`（弹层/菜单/选择/提示等交互原语由它提供）。外观只走 CSS 变量。
 
 **包根 `<pkg>` 在哪**：在 paas 仓里是 `packages/facet-components/`；装进业务仓后是
 `node_modules/@finddatatechnology/facet-components/`。下面所有路径都以 `<pkg>/` 开头。
@@ -69,7 +69,35 @@ cat <pkg>/docs/for-agents/<component>.md
 变量全集在 `<pkg>/src/styles.css`（按组件分块）；语义与用法见 `<pkg>/THEMING.md`。
 缺变量是包的 bug——补变量，不要包一层覆盖类。
 
-## 5. 验收命令（在包目录）
+## 5. 不装包也能接入：shadcn registry 与 preset
+
+三条入口，按「只要外观 / 要组件源码 / 要编译好的包」选：
+
+| 要什么 | 入口 | 命令 |
+|---|---|---|
+| 只要主题变量 | preset | `npx shadcn@latest init --preset finddata` |
+| 组件源码进自己仓（vendoring） | registry | `npx shadcn@latest add @facet/data-table` |
+| 编译好的 npm 包 | npm | `npm install @finddatatechnology/facet-components` |
+
+**先读发现入口**：`<pkg>/llms.txt` 一页给出每个组件的 registry URL、版本、安装命令
+和要接着读的 schema/guide；机读版是 `schemas/capability-index.json` 的 `registry` 字段
+（`urlTemplate` / `indexUrl` / `installCommand` / `registries` / `preset`）。两者与
+`registry/index.json` 的一致性由 `node scripts/check-agent-discovery.mjs` 判；改了一边不
+改另一边会红。`llms.txt` 是**生成物**，别手改：改 JSON 后跑
+`node scripts/check-agent-discovery.mjs --write`。
+
+registry 接入要在宿主 `components.json` 里先登记：
+
+```json
+{ "registries": { "@facet": "<pkg registry urlTemplate>" } }
+```
+
+然后 `npx shadcn@latest add @facet/facet-theme` 起手（组件条目自带 `registryDependencies`，
+单独装组件也会把主题拉进来）。vendored 目录保留 `src/` 相对结构（`components/facet/...`），
+否则组件间的 `../internal/*` import 会断。细节：`<pkg>/docs/consumption/registry.md`、
+`<pkg>/docs/consumption/preset.md`。
+
+## 6. 验收命令（在包目录）
 
 ```bash
 npm run typecheck
@@ -80,10 +108,13 @@ npm run verify-schema-version
 npm run bundle-budget  # 需要先 build
 ```
 
-## 6. 改包时的硬规则
+## 7. 改包时的硬规则
 
 - 纯逻辑抽到独立模块（`cache`/`query`/`filter-sync`/`validate`/`layout`/`period`），
   组件只做组合；新增逻辑必须带 `test/logic`。
 - 新变量必须同时进 `src/styles.css`，否则 `test/logic/theming.test.ts` 会红。
 - 新 schema 字段必须同时更新 guide 对应小节与 `capability-index.json` 的版本。
-- 零依赖是硬约束：`verify-zero-deps` 只允许 `react`/`react-dom`/相对导入。
+- 依赖白名单是硬约束：`verify-zero-deps` 只允许 `react`/`react-dom`/`@base-ui/react`/相对导入；
+  加别的 runtime dep 必须同改白名单与 `package.json`，否则门红。
+- 改 registry 要重跑生成器：`node scripts/build-registry.mjs`，否则 `node scripts/check-registry.mjs` 报 stale；
+  `llms.txt` 与 `capability-index.json` 的 registry 字段同改，否则 `check-agent-discovery.mjs` 红。
