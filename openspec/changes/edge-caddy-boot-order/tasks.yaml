@@ -1,0 +1,43 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: edge-caddy-boot-order
+    files:
+      - fd-infra-deploy/edge/systemd/caddy.service.d/10-tailscale-bind-readiness.conf
+      - fd-infra-deploy/tools/edge_caddy_boot_probe.py
+      - fd-infra-deploy/docs/edge-caddyfile.md
+    acceptance:
+      - id: drop-in-shipped
+        kind: command-succeeds
+        command: bash -c 'git -C ~/finddata/fd-infra-deploy cat-file -e gitee/main:edge/systemd/caddy.service.d/10-tailscale-bind-readiness.conf && git -C ~/finddata/fd-infra-deploy show gitee/main:edge/systemd/caddy.service.d/10-tailscale-bind-readiness.conf | grep -q "ExecStartPre"'
+        note: "drop-in 真在 fd-infra-deploy gitee/main 上且带 ExecStartPre——此前这张卡的交付是零 diff（12-21 review 判词）。"
+      - id: probe-selftest-green
+        kind: command-succeeds
+        command: bash -c 't=$(mktemp -d); git -C ~/finddata/fd-infra-deploy show gitee/main:tools/edge_caddy_boot_probe.py > "$t/p.py" && python3 -I "$t/p.py" --selftest; rc=$?; rm -rf "$t"; exit $rc'
+        note: "四夹具自证（正例 + 三条红：activating / admin 不通 / tailscale0 无地址）；探针退出码 0/1/2 三态，2=判不出。"
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: edge-caddy-boot-order
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: review-verdict
+        kind: file-contains
+        target: openspec/changes/edge-caddy-boot-order/notes/review.md
+        expect: "verdict: pass"
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: edge-caddy-boot-order
+    needs: ["1.1", "2.1"]
+    files: []
+    cls: env-gated
+    acceptance:
+      - id: reboot-on-real-edge
+        kind: file-contains
+        target: openspec/changes/edge-caddy-boot-order/notes/verify.md
+        expect: "verdict: pass"
+        note: "环境门：需要真重启边缘机（cheap1）后 5 分钟内 caddy active + 全域名 200 + 探针三判据绿。不可在本机伪造。"

@@ -1,10 +1,12 @@
-stories: [us-tb-ontology-event-aware]
+---
+stories: [us-tb-build-domain-bench-ontology-verify]
+---
+
+# Proposal: add-bench-ontology-event-awareness — Builder 建队链默认知道知验台本体事件层
 
 ## Stories
 
-- us-tb-ontology-event-aware — 建队能力域默认知道本体事件层
-
-# Proposal: add-bench-ontology-event-awareness — Builder 建队链默认知道知验台本体事件层
+- us-tb-build-domain-bench-ontology-verify — 建队能力域默认带知验台的本体与验证方案（事件层是该能力域的一部分；原提案此处写的 us-tb-ontology-event-aware 在任何蓝图里都不存在，rehang 到 team-builder.yaml 的既有故事）
 
 ## Why
 

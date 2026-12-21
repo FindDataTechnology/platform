@@ -1,10 +1,10 @@
 ---
-stories: [us-tide-ghost-change-guard]
+stories: [us-tide-supersede-retires-ghosts]
 ---
 
 ## Stories
 
-- us-tide-ghost-change-guard
+- us-tide-supersede-retires-ghosts
 
 # Proposal: tide-ghost-change-dispatch-guard — 幽灵 change（台账有行、change 目录全无）不再被派发，测试不再污染真实台账
 

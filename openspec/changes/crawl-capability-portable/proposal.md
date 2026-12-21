@@ -1,5 +1,6 @@
 ---
-story: crawl-platform
+story: none
+story_exempt_reason: "纯工具/测试基建：crawl-platform 蓝图现有 2 条 ready 故事（us-cp-manifest-goes-live / us-cp-streams-not-buffers）都以集群调度（ArgoCD→CronJob）为验收形态，不覆盖「同一机制搬到客户本地、无 k8s」这条新能力；新增故事须主人先批蓝图修订（本轮 out_of_scope），机制有效性由本 change 的 render-parity 探针 + 本地 runbook 判据承接"
 ---
 
 # Proposal: crawl-capability-portable

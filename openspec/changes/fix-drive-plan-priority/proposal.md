@@ -1,4 +1,12 @@
+---
+stories: [us-tide-dispatch-resilience]
+---
+
 # Proposal: fix-drive-plan-priority
+
+## Stories
+
+- us-tide-dispatch-resilience
 
 ## Why
 

@@ -1,3 +1,8 @@
+---
+story: none
+story_exempt_reason: "纯工具/测试基建：ac-oct-2 分类表判据锚在漂移文本上，修的是测试自身"
+---
+
 # fix-ac-oct2-allowlist-fragility — ac-oct-2 分类表锚在漂移文本上，每晚咬人
 
 ## Why（2026-12-16/17 一夜五例实测）

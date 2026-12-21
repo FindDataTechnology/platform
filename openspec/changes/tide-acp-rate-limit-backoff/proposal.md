@@ -1,10 +1,10 @@
 ---
-stories: [us-tide-acp-rate-limit-resilience]
+stories: [us-tide-dispatch-resilience]
 ---
 
 ## Stories
 
-- us-tide-acp-rate-limit-resilience
+- us-tide-dispatch-resilience
 
 # Proposal: tide-acp-rate-limit-backoff — ACP 429 限流不再把卡打成 failed 终态：环境级退避重试 + 重启首拍渐入限并发
 

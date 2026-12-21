@@ -1,10 +1,10 @@
 ---
-stories: [us-tide-lane-seed-change-dir]
+stories: [us-tide-worktree-per-change]
 ---
 
 ## Stories
 
-- us-tide-lane-seed-change-dir
+- us-tide-worktree-per-change
 
 # Proposal: tide-lane-seed-change-dir — lane worktree 缺 change 目录时从派发源树补齐，不再 change dir missing
 

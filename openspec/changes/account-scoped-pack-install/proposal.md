@@ -8,6 +8,11 @@ stories:
 
 （蓝图故事：product-blueprints/facet-market.yaml `us-fm-account-scoped-install`、`us-fm-install-without-repack`；用户 2026-12-17 00:5x：「platform 下载插件什么的就不应该是和 pod 绑定，而是和账号绑定的……很多用户需要独特的插件，我觉得选择肯定有很大的问题，架构设计有问题」）
 
+## Stories
+
+- us-fm-account-scoped-install
+- us-fm-install-without-repack
+
 ## Why（2026-12-17 逐点核实）
 
 | 现状 | 证据 |

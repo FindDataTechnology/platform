@@ -1,3 +1,8 @@
+---
+story: none
+story_exempt_reason: "纯工具/测试基建：execution-plane 横向扩容（nodes 表 + PG 领取），把节点变成账本一等实体；tide.yaml 现有故事无「多机」条目（lane-any-repo 是任何仓不是任何机器），新增须主人先批蓝图修订"
+---
+
 # Proposal: add-multi-host-fleet
 
 ## Why

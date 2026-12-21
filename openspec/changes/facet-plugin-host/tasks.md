@@ -150,6 +150,11 @@
     `"facetPlugin": {"id":"tide-dashboard","provides":{"surfaces":["tide-dashboard"]},"contributes":["ui"],"requires":{"core":">=0.5"}}`
     （与本 change 测试里已装通的声明逐字一致）；② 三通道（standalone / facet embedded / 壹座 external-service）各打开一次。
     ① 在**另一个仓**、② 要真部署——都出本波次白名单，保持未勾。
+  - **2026-12-21 21:5x 进展**：解除条件①**已完成**——`fleet-packs` 仓
+    `tide/tide-coding-fleet/manifest.json` 已加 `facetPlugin` 段并推 origin/main
+    （commit `7ce4ebe`，`tooling/validate_manifest.py` 通过，唯一告警是
+    `fd-memory` 不在注册表——既有现象）。⑤`grep -c facetPlugin` 现为 1。
+    解除条件②（三通道各打开一次）仍是**真部署环境门**，故 5.1 保持 `[ ]`。
 - [x] 5.2 蓝图判据对齐自检：对照 `product-blueprints/facet-core.yaml` 的 ac-oct-1/ac-oct-2/ac-pad-1/ac-pad-2 逐条跑 — **verify**: 四条判据各给出 pass 证据（或 BLOCKED 并注明缺什么）
   - 验证：蓝图已建（`product-blueprints/facet-core.yaml`，244 行，schema `product-blueprint/v1`，
     五个故事 + 六条判据 ac-oct-1/2、ac-pad-1/2、ac-lzd-1/2；其中三个故事挂本 change）。逐条状态：

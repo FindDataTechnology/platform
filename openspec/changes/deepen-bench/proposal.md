@@ -1,3 +1,8 @@
+---
+story: none
+story_exempt_reason: "纯工具/测试基建：提案泵按 depthGaps 读数自动立案的蓝图深度增补（deepen-<domain> 骨架）——产出是产品蓝图里的用户故事文本，不交付任何可判的产品行为；同族 16 个 deepen-* 已按同一形状归档。批末把新增故事挂到承载 change 后由 tide-dashboard/yongyi 同型证据批次承接"
+---
+
 # Proposal: deepen-bench
 
 ## Why
