@@ -14,6 +14,8 @@
 //   卡在哪 = blocked/ready 卡的最近一次 task.gate checks
 //   需拍板 = decisions.md 未勾选行
 
+import { renderBaselineTable } from "../../lib/eval-baseline.js";
+
 export const DIGEST_SCHEMA = "progress-digest/v1";
 
 /** 固定顺序：人读版按这个顺序印，JSON 消费方不用猜。 */
@@ -229,6 +231,7 @@ export function assembleDigest({
   stuckCards = [],
   decisions = null,
   excludedMergeCards = 0,
+  evalReport = null,
 } = {}) {
   const product = summarizeProduct(boards, { deliveredToday, archivedToday });
   return {
@@ -243,6 +246,8 @@ export function assembleDigest({
       open: Array.isArray(decisions?.open) ? decisions.open : [],
       openCount: Array.isArray(decisions?.open) ? decisions.open.length : 0,
     },
+    // null = 没接线（纯单测 fixture 的形状）；对象 = tide metrics show 同源产物。
+    eval: evalReport ?? null,
   };
 }
 
@@ -277,6 +282,34 @@ function exampleOf(bucket) {
     return `${example.taskId ?? "—"}${missing ? `（${missing}）` : ""}`;
   }
   return example.taskId ?? "—";
+}
+
+export const EVAL_SECTION_HEADER = "━━ 评估基准 ━━";
+
+/**
+ * 「评估基准」小节（tide-eval-baseline 1.3）：与 `tide metrics show` 同一份
+ * rows（`compareWithBaseline` 的产物，由 IO 侧算好传进来），只列 up/down 指标
+ * ——info 指标只作读数，不进退化判定。行体直接复用 `renderBaselineTable`，
+ * 保证「当前 / 基线(n=N) / Δ% / 判定词」与 CLI 表同形，不出现第二份格式。
+ *
+ * 只挂在 --full：人读版默认 ≤30 行（design D4），8 行指标明细归明细面。
+ */
+export function renderEvalSection(evalReport) {
+  if (!evalReport) return [];
+  if (evalReport.ok === false) {
+    return [
+      `${EVAL_SECTION_HEADER}  无快照`,
+      `  ${evalReport.message ?? "先跑 tide metrics snapshot 或 tide metrics backfill"}`,
+    ];
+  }
+  const rows = Array.isArray(evalReport.rows)
+    ? evalReport.rows.filter((row) => row && row.direction !== "info")
+    : [];
+  const alarms = Array.isArray(evalReport.alarms) ? evalReport.alarms.length : 0;
+  const bucket = evalReport.bucket ? `  bucket=${evalReport.bucket}` : "";
+  const lines = [`${EVAL_SECTION_HEADER}${bucket}${alarms ? ` · 退化 ${alarms} 项` : ""}`];
+  for (const line of renderBaselineTable(rows).split("\n")) lines.push(`  ${line}`);
+  return lines;
 }
 
 /**
@@ -351,6 +384,11 @@ export function renderDigest(report, { full = false } = {}) {
       lines.push(`  ${circled(index + 1)} ${item.text}${need}${date}`);
     });
     if (decisions.open.length > max) lines.push(`  …另 ${decisions.open.length - max} 项（--full）`);
+  }
+
+  // 评估基准（tide-eval-baseline 1.3）：--full 才铺明细，默认版守住 30 行预算。
+  if (full) {
+    for (const line of renderEvalSection(report?.eval)) lines.push(line);
   }
 
   return lines.join("\n");

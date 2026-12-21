@@ -701,7 +701,25 @@ async function main() {
           const decl = readAcceptanceDecl(dir);
           // readAcceptanceDecl already emits the card vocabulary
           // ({id: "<story>.<scenario>", kind, target, expect, rubric}).
-          if (decl?.ok && Array.isArray(decl.scenarios) && decl.scenarios.length > 0) return decl.scenarios;
+          if (decl?.ok && Array.isArray(decl.scenarios) && decl.scenarios.length > 0) {
+            // Change-level scenarios are evidence about the WHOLE delivery.
+            // Appending them to EVERY judged card deadlocks a multi-card chain
+            // (1.1 waits on a scenario only 1.2 can make pass, while 1.2 needs
+            // 1.1 — measured 2026-12-21 on tide-interrupted-task-resume). The
+            // dispatch builder rides them on the terminal implement card only;
+            // this reader applies the SAME placement rule instead of inventing
+            // a second one. A card with no acceptance of its own (legacy
+            // whole-change card) still receives the full declaration.
+            const own = Array.isArray(t?.acceptance) ? t.acceptance : [];
+            if (own.length === 0) return decl.scenarios;
+            const { cardMayCarryChangeScenarios } = requireNode("../lib/plan-terminal.js");
+            const { loadTaskPlanFile } = requireNode("../server/tide-task-plan.js");
+            let planTasks = [];
+            try { planTasks = loadTaskPlanFile(path.join(dir, "tasks.yaml"), { changeId }).tasks ?? []; } catch { planTasks = []; }
+            const tid = String(t?.taskId ?? task.taskId ?? "");
+            const cardId = tid.includes("--") ? tid.slice(tid.lastIndexOf("--") + 2) : "";
+            return cardMayCarryChangeScenarios(cardId, planTasks) ? decl.scenarios : [];
+          }
         }
         return null;
       } catch { return null; }

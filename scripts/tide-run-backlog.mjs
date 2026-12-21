@@ -109,6 +109,7 @@ import {
   taskCardPackOf,
 } from "../server/tide-task-plan.js";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
+import { terminalImplementIds } from "../lib/plan-terminal.js";
 import { trailingBlockedVerdictEvents, BLOCKED_VERDICT_EVENT } from "../lib/blocked-verdict.js";
 import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
 import { cardTierInputOf, tieredHarnessBySize, isBigCardTask, choose429FallbackHarness } from "./lib/harness-tiering.mjs";
@@ -3186,6 +3187,7 @@ export function mergeCardNeeds(planSpecs = []) {
   return ids;
 }
 
+
 /**
  * The steward round's FIRST STEP, as one line (F14 4.1). The first battle burnt
  * 19min to ETIMEDOUT because the round never read the admission gate; the rule
@@ -4394,6 +4396,8 @@ for (const change of changeList) {
     }
     const isMergeRound = ROLE === "steward";
     const cardSpecs = isMergeRound ? [mergeSpec] : [...specs, mergeSpec];
+    const terminalIds = new Set(terminalImplementIds(specs));
+    const isTerminalImplement = (spec) => spec.kind === "implement" && terminalIds.has(spec.id);
     // A steward round registers its card in the wave the plan ran in (resolved
     // above); every other round opens its own wave as before.
     const cardWaveId = isMergeRound ? (stewardWaveByChange.get(change) ?? wave.waveId) : wave.waveId;
@@ -4542,7 +4546,16 @@ for (const change of changeList) {
         baseSha,
         branch,
         fileWhitelist: whitelist,
-        acceptance: spec.kind === "implement" && storyScenarios.length > 0
+        // Story scenarios are CHANGE-level evidence (they test the whole
+        // delivery), so they ride only the terminal implement cards — the ones
+        // no other implement card waits on. Appending them to EVERY card makes
+        // card 1.1 wait on a scenario that tests card 1.2's deliverable while
+        // 1.2 needs 1.1: a real deadlock (measured 2026-12-21 on
+        // tide-interrupted-task-resume, A2/A3 green only after 1.2 lands).
+        // Review/verify cards keep their own acceptance: the change-level
+        // scenarios reach the gate through the terminal implement card, and a
+        // reviewer card has no worker round that could make them pass.
+        acceptance: spec.kind === "implement" && storyScenarios.length > 0 && isTerminalImplement(spec)
           ? [...spec.acceptance, ...storyScenarios]
           : spec.acceptance,
         deliverable: spec.deliverable,
