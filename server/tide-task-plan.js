@@ -1256,8 +1256,23 @@ function latestReviewFor(reviews, taskId) {
  * their behavior, and a change with a verify row never consults the fallback.
  * `verifySource` names which channel was accepted: `verify-row` |
  * `combined-judge-card` | `implement-gate-detail` | `missing`.
+ *
+ * `commitment`（tide-commitment-chain-gate，可选）：调用方用
+ * `loadCommitmentGate(changeId)` 读到的五段链 lint 结果。`null` = 该 change 没声明
+ * `commitment.json`，判据原样；给了且 `ok !== true` → `missing` 追加段名
+ * `commitment-chain`（A7 硬闸：缺链不得准入/landed）。审计细节走
+ * `node scripts/tide-commitment-chain.mjs --change <id>`，此处不扩 `--json` 键集。
  */
-export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent = null, gateDetailOf = null, verifyOnlyPlan = false, now = Date.now() } = {}) {
+export function mergeGateFor({
+  changeId,
+  tasks = [],
+  reviews = [],
+  recordEvent = null,
+  gateDetailOf = null,
+  verifyOnlyPlan = false,
+  commitment = null,
+  now = Date.now(),
+} = {}) {
   if (!changeId || typeof changeId !== "string") throw new Error("MERGE_GATE_CHANGE_ID_REQUIRED");
   // Cancelled cards are not evidence: a superseded/duplicate segment card
   // (measured 12-13 03:05: two legacy umbrella review/verify cards queued
@@ -1383,6 +1398,16 @@ export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent =
       if (pending) envGatedPending.push(...(t?.evidenceRef?.envGatedPending?.taskIds ?? []));
       if (verdict !== "pass" && !pending) missing.push(`${t.taskId}:verify`);
     }
+  }
+
+  // ── A7 硬闸（tide-commitment-chain-gate）：声明了 commitment.json 的 change ──
+  //
+  // 五段链（Spec→VerifyCondition→Evidence→Decision）lint ok 才可准入：
+  // `commitment` 为 null 表示该 change 没声明 v0 链（存量判据原样，byte for byte）；
+  // 给了且 ok!==true → missing 追加 `commitment-chain`，且它挡在 F11 降级之前，
+  // ci-only 降级不得替它兜底。段名固定；细节由 `tide-commitment-chain --change` 答。
+  if (commitment && commitment.ok !== true) {
+    missing.push("commitment-chain");
   }
 
   // ── F11 (tide-merge-gate-ci-pending): a ci-only gap is an environment gate ─

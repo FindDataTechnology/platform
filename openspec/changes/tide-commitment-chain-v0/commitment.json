@@ -1,0 +1,93 @@
+{
+  "schema": "tide-commitment/v0",
+  "change": {
+    "id": "change:tide-commitment-chain-v0",
+    "specs": [
+      "spec:commitment-chain"
+    ],
+    "head": "7e1cfba570023bcb67218ae44716a51e677efcbc",
+    "state": "decided"
+  },
+  "verifyConditions": [
+    {
+      "id": "vc:tide-commitment-chain-v0/pure-lint",
+      "kind": "command",
+      "target": "node --test lib/commitment-chain.test.mjs",
+      "expect": "exit-0",
+      "bound_to": "spec:commitment-chain",
+      "state": "active",
+      "statement": "A1–A12 纯函数机检 14 用例全绿"
+    },
+    {
+      "id": "vc:tide-commitment-chain-v0/cli-readonly",
+      "kind": "command",
+      "target": "node --test scripts/test-tide-commitment-chain.mjs",
+      "expect": "exit-0",
+      "bound_to": "spec:commitment-chain",
+      "state": "active",
+      "statement": "只读影子 CLI 7 用例全绿（含只读/exit 码/legacy-missing）"
+    },
+    {
+      "id": "vc:tide-commitment-chain-v0/e2e-green",
+      "kind": "command",
+      "target": "bash -c 'openspec validate tide-commitment-chain-v0 --strict && node --test lib/commitment-chain.test.mjs && node --test scripts/test-tide-commitment-chain.mjs'",
+      "expect": "exit-0",
+      "bound_to": "spec:commitment-chain",
+      "state": "active",
+      "statement": "tasks.yaml 2.1 组合验收命令全绿"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ev:sha256:2abb9d950ad9",
+      "vc": "vc:tide-commitment-chain-v0/pure-lint",
+      "commit": "7e1cfba570023bcb67218ae44716a51e677efcbc",
+      "run_id": "run-20261221T171955+0800-pure-lint",
+      "observed": "pass",
+      "reproduce": "node --test lib/commitment-chain.test.mjs",
+      "harness": "doubao",
+      "at": "2026-12-21T17:19:55+08:00",
+      "result": "tests 14 pass 14 fail 0",
+      "note": "worktree dirty: 新增文件尚未提交（HEAD=7e1cfba570）"
+    },
+    {
+      "id": "ev:sha256:784ba86d964e",
+      "vc": "vc:tide-commitment-chain-v0/cli-readonly",
+      "commit": "7e1cfba570023bcb67218ae44716a51e677efcbc",
+      "run_id": "run-20261221T171956+0800-cli-readonly",
+      "observed": "pass",
+      "reproduce": "node --test scripts/test-tide-commitment-chain.mjs",
+      "harness": "doubao",
+      "at": "2026-12-21T17:19:56+08:00",
+      "result": "tests 7 pass 7 fail 0",
+      "note": "worktree dirty: 新增文件尚未提交（HEAD=7e1cfba570）"
+    },
+    {
+      "id": "ev:sha256:8eb9ac984be9",
+      "vc": "vc:tide-commitment-chain-v0/e2e-green",
+      "commit": "7e1cfba570023bcb67218ae44716a51e677efcbc",
+      "run_id": "run-20261221T172008+0800-e2e-green",
+      "observed": "pass",
+      "reproduce": "bash -c 'openspec validate tide-commitment-chain-v0 --strict && node --test lib/commitment-chain.test.mjs && node --test scripts/test-tide-commitment-chain.mjs'",
+      "harness": "doubao",
+      "at": "2026-12-21T17:20:08+08:00",
+      "result": "openspec valid; tests 14 + 7 pass, fail 0",
+      "note": "worktree dirty: 新增文件尚未提交（HEAD=7e1cfba570）"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "dec:tide-commitment-chain-v0/1",
+      "issuer": "role:tide-verifier",
+      "verdict": "approve",
+      "cites": [
+        "ev:sha256:2abb9d950ad9",
+        "ev:sha256:784ba86d964e",
+        "ev:sha256:8eb9ac984be9"
+      ],
+      "rationale": "首个 dogfood：三条 active VerifyCondition 均被本机实跑的 pass Evidence 覆盖，Evidence.commit 与 change.head 一致。由 main-agent 以 tide-verifier 岗位在本机执行（未走台账波次）；change 尚未 landed，此裁决只授权下一步落地。",
+      "issued_at": "2026-12-21T17:20:30+08:00",
+      "state": "active"
+    }
+  ]
+}

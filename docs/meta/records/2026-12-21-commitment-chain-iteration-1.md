@@ -1,0 +1,57 @@
+# meta record：commitment-chain iteration 1（2026-12-21）
+
+- meta Change：`change:meta-commitment-chain-iteration-1`（state=decided）
+- meta Spec：`spec:meta-paradigm`（`docs/meta/specs/meta-paradigm.md`）
+- 机检链：`docs/meta/records/2026-12-21-commitment-chain-iteration-1.json`（`lintChain` ok=true）
+- 覆盖的 Tide changes：
+  - `tide-commitment-chain-v0` —— 声明 v0：五类一等公民、关系断言 A1–A12、只读影子 CLI
+  - `tide-commitment-chain-gate` —— 竖切片：落盘形态、`--change` 读面、A7 硬闸、两条真实 dogfood 链
+
+## 1. 猜想（Hypothesis）
+
+把「验证条件 / 证据 / 裁决」升为一等公民，并用可机检的关系断言锁住它们，能让「缺证据可合」从口头问题变成机器可拒的事件；先冻结词表（声明 v0），再用一条真实 change 竖切，比直接改流程更能长出新范式。
+
+可证伪判据（三条，任一不成立即猜想被证伪）：
+
+1. 任一真实 change 能被一条命令答出五段链与缺环；
+2. 声明了链的 change 缺环 / 违规时，合并准入必须给出「不可合」；
+3. 存量未声明链的 change 判据零回归。
+
+## 2. 规范约束（Constraint）
+
+- `tide-commitment-chain-v0`：8 条 Requirement（五类公民 ID 与生命周期、A1–A12、链文档形状、版本与维护策略）；`lib/commitment-chain.js`（纯函数）+ `scripts/tide-commitment-chain.mjs`（只读 CLI，`--file`）。
+- `tide-commitment-chain-gate`：3 条 ADDED Requirement——落盘位置 `openspec/changes/<id>/commitment.json` 与目录补全、`--change` 读面、A7 硬闸 opt-in（`missing` 追加段名 `commitment-chain`，挡住 F11 ci-only 降级）。
+- 规模：新增 7 个文件共 1701 行（kernel 376、store 110、CLI 156、测试 1059）；三处既有文件接线（`server/tide-task-plan.js`、`scripts/tide.mjs`、`scripts/tide-inspect.mjs`）。以上文件仍是未提交状态（HEAD `7e1cfba570` + worktree dirty）。
+
+## 3. 判定（Verification）
+
+| 判据 | 命令 | 结果 |
+|---|---|---|
+| v0 纯函数机检 | `node --test lib/commitment-chain.test.mjs` | 14 pass / 0 fail |
+| v0 CLI 只读 | `node --test scripts/test-tide-commitment-chain.mjs` | 7 pass / 0 fail |
+| store + `--change` 读面 | `node --test test/tide-commitment-chain-store.test.mjs` | 3 pass / 0 fail |
+| A7 硬闸 + admit 回归 | `node --test test/tide-commitment-chain-gate.test.mjs && node --test test/tide-admit.test.mjs` | 3 + 18 pass / 0 fail |
+| 真实链读面 | `node scripts/tide-commitment-chain.mjs --change <id>`（v0 / gate） | 两条均 ok=true（各 3 VC / 3 Evidence / 1 Decision） |
+| 规范 strict | `openspec validate <id> --strict`（v0 / gate） | 均 valid |
+
+三条可证伪判据全部通过：判据 1 → 两条 `ok=true` 的真链；判据 2 → 坏链夹具 admit exit 1 且 `missing` 含 `commitment-chain`；判据 3 → `test/tide-admit.test.mjs` 原 18 用例全绿、未声明 change 判据不变。meta 层 4 条 VC 的实跑 Evidence 见同名 `.json`。
+
+## 4. 反例（Counterexamples，本轮真实摩擦）
+
+| # | 反例 | 在哪暴露 | 规范迭代 |
+|---|---|---|---|
+| 1 | 首条 Requirement 501 字符 > OpenSpec strict 500 上限 | `openspec validate --strict` 拒 | 压到 485 字符；规范文本自身也受工具约束 |
+| 2 | `tide admit --json` 键集被 `test/tide-admit.test.mjs` 逐字锁为 8 键 | 想新增顶层键会破既有契约 | 不扩键：复用 `missing[]` 段名 `commitment-chain` |
+| 3 | `mergeGateFor` 的 F11 ci-only 降级会把 `missing.length` 清零 | 硬闸插在降级之后会被洗白 | 硬闸放在 F11 之前；`onlyCiGateGaps` 只认 `:gate` 后缀，`commitment-chain` 自然挡住降级 |
+| 4 | `tide-inspect` 的 stale-merge 判定复算「现在可合」 | 不同尺子会把被缺链挡住的 merge 卡误判为 stale | 两处都传 `loadCommitmentGate`，同一把尺子 |
+| 5 | 工作树 dirty：HEAD `7e1cfba570` + 未提交新文件 | 证据 `commit=HEAD` 与文件内容不完全一致 | Evidence 里加 `note: worktree dirty` 明示，不假装干净 commit |
+| 6 | 存量 change 没有 `commitment.json`（A12 禁止补造） | 全量强制会冻结合并流 | opt-in：未声明 → `loadCommitmentGate` 返回 `null` → 存量判据原样 |
+| 7 | 链只有一次性脚本生成，没有正式写面 | 先造写者会过度设计 | 写面留 Open Question（归后续 change） |
+| 8 | 工作树另有大量未提交 WIP，且 `scripts/tide-inspect.mjs` 的 WIP 与本次接线同文件 | 直接 `git add`/commit 会把 WIP 混入 | 保持未提交；落地需要一个干净载体（待定） |
+
+## 5. 规范迭代（Spec revision）
+
+- v0（词表 + 影子 lint）→ gate（落盘 + `--change` 读面 + A7 硬闸 + 两条真实链）。三条新 Requirement 写回 `openspec/changes/tide-commitment-chain-gate/specs/commitment-chain/spec.md`。
+- 本轮结论：猜想未被证伪；但样本只有 2 条真实 change，不足以宣称范式成立。下一步：
+  1. 路线第 4 步「指标」：定 5 个固定指标做前后对比；
+  2. 路线第 5 步「跨领域」：把「五类一等公民 + 关系断言 + 判定 kernel」复制到一个非 Tide 领域（domain pack）验可移植性。

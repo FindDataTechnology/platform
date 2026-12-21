@@ -1,0 +1,89 @@
+{
+  "schema": "tide-commitment/v0",
+  "change": {
+    "head": "7e1cfba570023bcb67218ae44716a51e677efcbc",
+    "state": "decided"
+  },
+  "verifyConditions": [
+    {
+      "id": "vc:tide-commitment-chain-gate/store-readface",
+      "kind": "command",
+      "target": "bash -c 'node --test test/tide-commitment-chain-store.test.mjs && node --test scripts/test-tide-commitment-chain.mjs'",
+      "expect": "exit-0",
+      "bound_to": "spec:commitment-chain",
+      "state": "active",
+      "statement": "tasks 1.1 验收：落盘形态 + --change 读面（G1/G2）+ CLI 回归 7 用例"
+    },
+    {
+      "id": "vc:tide-commitment-chain-gate/a7-gate",
+      "kind": "command",
+      "target": "bash -c 'node --test test/tide-commitment-chain-gate.test.mjs && node --test test/tide-admit.test.mjs'",
+      "expect": "exit-0",
+      "bound_to": "spec:commitment-chain",
+      "state": "active",
+      "statement": "tasks 1.2 验收：A7 硬闸（G3/G4）+ admit 18 用例回归"
+    },
+    {
+      "id": "vc:tide-commitment-chain-gate/dogfood-e2e",
+      "kind": "command",
+      "target": "bash -c 'openspec validate tide-commitment-chain-gate --strict && node --test lib/commitment-chain.test.mjs && node --test test/tide-commitment-chain-store.test.mjs && node --test test/tide-commitment-chain-gate.test.mjs && node --test scripts/test-tide-commitment-chain.mjs && node --test test/tide-admit.test.mjs && node scripts/tide-commitment-chain.mjs --change tide-commitment-chain-v0 --json'",
+      "expect": "exit-0",
+      "bound_to": "spec:commitment-chain",
+      "state": "active",
+      "statement": "tasks 2.1 验收：strict + 全量相关测试 + v0 真实链读面 ok=true"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ev:sha256:0721fdf84268",
+      "vc": "vc:tide-commitment-chain-gate/store-readface",
+      "commit": "7e1cfba570023bcb67218ae44716a51e677efcbc",
+      "run_id": "run-20261221T172250+0800-store-readface",
+      "observed": "pass",
+      "reproduce": "bash -c 'node --test test/tide-commitment-chain-store.test.mjs && node --test scripts/test-tide-commitment-chain.mjs'",
+      "harness": "doubao",
+      "at": "2026-12-21T17:22:50+08:00",
+      "result": "tests 3 + 7 pass, fail 0",
+      "note": "worktree dirty: 新增/修改文件尚未提交（HEAD=7e1cfba570）"
+    },
+    {
+      "id": "ev:sha256:c8bf19f66614",
+      "vc": "vc:tide-commitment-chain-gate/a7-gate",
+      "commit": "7e1cfba570023bcb67218ae44716a51e677efcbc",
+      "run_id": "run-20261221T172253+0800-a7-gate",
+      "observed": "pass",
+      "reproduce": "bash -c 'node --test test/tide-commitment-chain-gate.test.mjs && node --test test/tide-admit.test.mjs'",
+      "harness": "doubao",
+      "at": "2026-12-21T17:22:53+08:00",
+      "result": "tests 3 + 18 pass, fail 0",
+      "note": "worktree dirty: 新增/修改文件尚未提交（HEAD=7e1cfba570）"
+    },
+    {
+      "id": "ev:sha256:48ea123607ac",
+      "vc": "vc:tide-commitment-chain-gate/dogfood-e2e",
+      "commit": "7e1cfba570023bcb67218ae44716a51e677efcbc",
+      "run_id": "run-20261221T172234+0800-dogfood-e2e",
+      "observed": "pass",
+      "reproduce": "bash -c 'openspec validate tide-commitment-chain-gate --strict && node --test lib/commitment-chain.test.mjs && node --test test/tide-commitment-chain-store.test.mjs && node --test test/tide-commitment-chain-gate.test.mjs && node --test scripts/test-tide-commitment-chain.mjs && node --test test/tide-admit.test.mjs && node scripts/tide-commitment-chain.mjs --change tide-commitment-chain-v0 --json'",
+      "harness": "doubao",
+      "at": "2026-12-21T17:22:34+08:00",
+      "result": "openspec valid; tests 14+3+3+7+18 pass, fail 0; --change tide-commitment-chain-v0 ok=true",
+      "note": "worktree dirty: 新增/修改文件尚未提交（HEAD=7e1cfba570）"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "dec:tide-commitment-chain-gate/1",
+      "issuer": "role:tide-verifier",
+      "verdict": "approve",
+      "cites": [
+        "ev:sha256:0721fdf84268",
+        "ev:sha256:c8bf19f66614",
+        "ev:sha256:48ea123607ac"
+      ],
+      "rationale": "第二条真实链（本 change 自己）：三条 active VerifyCondition 覆盖 tasks.yaml 的 1.1/1.2/2.1 验收命令，均被本机实跑 pass Evidence 覆盖，Evidence.commit 与 change.head 一致。change.id / change.specs 故意省略，由 change 目录补全（D1 实测）。main-agent 以 tide-verifier 岗位本机执行，未走台账波次；change 尚未 landed。",
+      "issued_at": "2026-12-21T17:23:05+08:00",
+      "state": "active"
+    }
+  ]
+}
