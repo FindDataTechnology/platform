@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.10.0"
+  version: "1.12.0"
 ---
 
 # 与特定岗位对话（tide-role）
@@ -31,17 +31,7 @@ metadata:
 tide role list [--json]
 ```
 
-输出岗位表（角色 / 当前 harness+model / 可用工具面）。七岗与对应 agent id（`scripts/tide-role.mjs` 的 `ROLE_AGENT_IDS`，两处漂移由 `scripts/tide-role.test.mjs` 的 manifest 对拍判红）：
-
-| 岗位 | agent id |
-|---|---|
-| planner | tide-planner |
-| proposer | tide-proposer |
-| implementer | tide-implementer |
-| reviewer | tide-reviewer |
-| verifier | tide-verifier |
-| steward | tide-steward |
-| dispatcher | tide-dispatch |
+输出岗位表（角色 / 当前 harness+model / 可用工具面）。七岗 = planner / proposer / implementer / reviewer / verifier / steward / dispatcher；agent id 一般是 `tide-<role>`，唯 dispatcher 是 `tide-dispatch`（真源 `scripts/tide-role.mjs` 的 `ROLE_AGENT_IDS`，漂移由 `scripts/tide-role.test.mjs` 的 manifest 对拍判红）。
 
 ## 第 2 步：开一个岗位会话
 
@@ -50,9 +40,7 @@ tide role open <role> [--change <change-id>] \
     [--harness h] [--model m] [--pack dir] [--cwd dir] [--json] [--timeout ms]
 ```
 
-- `<role>`：上一步列出的岗位名，精确匹配。
-- `--change <id>`：自动注入该 change 的 tasks.yaml 计划与台账 gate 状态到开场 prompt。
-- 未加 `--change`：岗位只有 persona 无上下文，适合泛泛聊该岗位方法论。
+- `--change <id>`：自动注入该 change 的 tasks.yaml 计划与台账 gate 状态到开场 prompt；未加则岗位只有 persona（适合泛聊方法论）。
 - 会话落台账（`role_sessions` 表），看板可见。
 
 ## 第 3 步：续聊
