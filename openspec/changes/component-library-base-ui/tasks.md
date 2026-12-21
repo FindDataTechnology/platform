@@ -10,7 +10,7 @@
 ## 2. Base UI 原语（us-fc-base-ui-primitives）
 
 - [ ] 2.1 facet-components 引入唯一 runtime dep `@base-ui/react@^1.10.0`；Dialog/Menu/Select/Combobox/Tooltip 换 Base UI；删自研 focus-trap；`verify-zero-deps` 改白名单；devDeps 加 axe-core
-- [ ] 2.2 `test/dom/a11y.test.tsx`：Tab 圈定 / Esc 关闭归还焦点 / 方向键 / axe serious 0
+- [x] 2.2 `test/dom/a11y.test.tsx`：Tab 圈定 / Esc 关闭归还焦点 / 方向键 / axe serious 0 — 验证：`npm --prefix packages/facet-components run test:dom`（2 files / 37 tests pass，exit 0；a11y 14 条含 Tab 环 11 次正反向均留在 dialog 内且页外容器 `aria-hidden`、Esc 关闭后焦点回 trigger（FormDialog/ActionMenu）、ArrowDown+Enter 选值（ActionMenu 首项、FilterBar select 提交 `{status:"active"}`）、axe serious 0；负例对照 `describe("the gate itself")`：无名 input 判 `label` serious、带 label 的 input 判空 —— 证明这套断言会红）。另有 `test.fails` 记录已知缺口：FilterBar 自由文本输入无 `aria-label`（`src/filter-bar/index.tsx`，属 2.1 白名单，本卡不可改）；`setup.ts` 补 jsdom 缺的 `PointerEvent`（Base UI 键鼠激活依赖）。
 
 ## 3. 发布与拆源码桥（us-fc-publish-npm）
 

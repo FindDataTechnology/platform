@@ -71,6 +71,37 @@ if (!window.matchMedia) {
   }) as typeof window.matchMedia;
 }
 
+/**
+ * jsdom has no `PointerEvent` (it stopped at MouseEvent). Base UI activates a
+ * keyboard-selected menu/select item by dispatching a synthetic
+ * `PointerEvent('click')` from `dispatchClickWithModifiers`, which throws
+ * `PointerEvent is not a constructor` without this shim — every `Enter` on a
+ * highlighted item would die before reaching our handler. A `MouseEvent`
+ * subclass is enough: Base UI only reads `type`, `bubbles`, and the
+ * modifier flags it sets itself.
+ */
+if (typeof window.PointerEvent === "undefined") {
+  class PointerEventShim extends MouseEvent {
+    readonly pointerId: number;
+    readonly pointerType: string;
+    readonly isPrimary: boolean;
+    readonly width = 1;
+    readonly height = 1;
+    readonly pressure = 0;
+    readonly pointerWidth = 1;
+    readonly pointerHeight = 1;
+
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 1;
+      this.pointerType = init.pointerType ?? "mouse";
+      this.isPrimary = init.isPrimary ?? true;
+    }
+  }
+  (window as unknown as { PointerEvent: unknown }).PointerEvent = PointerEventShim;
+  (globalThis as unknown as { PointerEvent: unknown }).PointerEvent = PointerEventShim;
+}
+
 /** jsdom lacks ResizeObserver; tables observe their scroll frame. */
 if (!("ResizeObserver" in window)) {
   class MockResizeObserver {
