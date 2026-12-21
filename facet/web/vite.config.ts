@@ -49,6 +49,11 @@ export default defineConfig({
       // e2e build dies with "Rollup failed to resolve".
       "@finddatatechnology/facet-components/styles.css": path.resolve(import.meta.dirname, "../../packages/facet-components/src/styles.css"),
       "@finddatatechnology/facet-components": path.resolve(import.meta.dirname, "../../packages/facet-components/src/index.ts"),
+      // facet-components' source imports @base-ui/react; resolution from that
+      // file's tree never reaches this package's node_modules — point the
+      // prefix alias there or the build dies "Rollup failed to resolve import"
+      // (same 2026-12-22 failure as web/vite.config.ts, fixed the same way).
+      "@base-ui/react": path.resolve(import.meta.dirname, "node_modules/@base-ui/react"),
     },
   },
   base: "/",
