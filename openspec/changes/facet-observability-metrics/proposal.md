@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "通用观测基础设施：Facet 侧指标注册表/collector 运行器/日桶快照存储/基线判定；是 Tide 等组件共用的监控底座，不直接交付终端产品故事"
+story_exempt_reason: "纯工具/测试基建：Facet 侧指标注册表/collector 运行器/日桶快照存储/基线判定；是 Tide 等组件共用的监控底座，不直接交付终端产品故事"
 ---
 
 # Proposal: facet-observability-metrics — Facet 承接通用观测底座，Tide 只保留领域指标
