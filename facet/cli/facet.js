@@ -8502,6 +8502,30 @@ if (isMain) {
       const code = await tideMain(rawArgs.slice(1));
       process.exit(code || 0);
     }
+    // `facet task <list|show|ask|cancel>` — 与看板同源的台账命令族
+    // （openspec: facet-task-dashboard-interaction 1.2）。实现在
+    // task-commands.mjs，四动词与看板同一台账读面；这里的拦截只做参数整形，
+    // 不复制任何台账逻辑（cancel 复用 tide 的取消路径）。
+    if (rawArgs[0] === "task") {
+      const { taskList, taskShow, taskAsk, taskCancel } = await import("./task-commands.mjs");
+      const sub = rawArgs[1] ?? "list";
+      const flag = (n) => rawArgs.includes(`--${n}`);
+      const val = (n) => {
+        const i = rawArgs.indexOf(`--${n}`);
+        return i >= 0 ? rawArgs[i + 1] : null;
+      };
+      const positional = rawArgs.slice(2).filter((a, i, arr) => !a.startsWith("--") && !(arr[i - 1] ?? "").startsWith("--"));
+      const common = { json: flag("json"), all: flag("all"), dbPath: val("db") };
+      if (sub === "list") await taskList({ ...common, waveId: val("wave") });
+      else if (sub === "show") await taskShow({ ...common, taskId: positional[0] });
+      else if (sub === "ask") await taskAsk({ ...common, taskId: positional[0], text: positional.slice(1).join(" "), harness: val("harness") ?? "acp", model: val("model"), cwd: val("cwd") });
+      else if (sub === "cancel") await taskCancel({ ...common, taskId: positional[0] });
+      else {
+        console.error(tmsgT("task 的子命令只接受 list/show/ask/cancel（收到 {0}）", [sub]));
+        process.exit(2);
+      }
+      process.exit(0);
+    }
     const opts = parseArgs(rawArgs);
     if (opts.command === "help" || opts.command === null) {
       // Per-command help (`facet install --help`) selects ONE entry; unknown

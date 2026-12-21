@@ -205,7 +205,15 @@ export function ghostChangeSkips(changeIds = [], { repoRoots = [], exists = exis
     for (const base of [path.join(root, "openspec", "changes"), path.join(root, "openspec", "changes", "archive")]) {
       let entries;
       try { entries = readdir(base, { withFileTypes: true }); } catch { continue; }
-      for (const entry of entries ?? []) if (entry?.isDirectory?.() && entry.name !== "archive") found.add(entry.name);
+      for (const entry of entries ?? []) {
+        if (!entry?.isDirectory?.() || entry.name === "archive") continue;
+        found.add(entry.name);
+        // Archive dirs are named `<YYYY-MM-DD>-<changeId>`; the bare id must also
+        // be known or every archived change reads as a ghost (measured 2026-12-21:
+        // ~30 `ghost_change_no_dir` skip lines per drive round, all archived).
+        const archived = entry.name.match(/^\d{4}-\d{2}-\d{2}-(.+)$/);
+        if (archived) found.add(archived[1]);
+      }
     }
     return found;
   };
