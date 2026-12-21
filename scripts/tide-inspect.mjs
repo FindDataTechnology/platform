@@ -71,13 +71,36 @@ function sqlExec(query) {
   if (isPgBackend()) { syncSqlExec(query); return; }
   execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, query], { encoding: "utf8", maxBuffer: 16 << 20, stdio: ["ignore", "pipe", "pipe"] });
 }
-const runnerAliveFor = (changeId) => {
+// ── 判活：change 有没有活 runner（这条模式就是「runner 活着的卡不动」的判据）──
+// 2026-12-22 修：旧模式 `--changes ${id}( |$)` 只认**单卡**形态，而
+// `tide-drive` 自 2026-12-16 起按批派 lane —— argv 是 `--changes a,b,c`
+// （scripts/tide-drive.mjs::batchLaneArgs，runner 已支持逗号批）。批 lane 里
+// 正在跑的 change 于是被判成「无 runner」：inspect 会把活卡当 orphan 回收回
+// ready、顺手关掉它的 session_budget，同时下一拍 runner 还在跑同一张卡。
+// 判据 scripts/test-tide-inspect.mjs「判活模式」用真实 argv 形态钉住：
+// 单卡 + 批 lane（首/中/末位）都命中，子串（`ab` vs `abx`）不误命。
+// 与 scripts/tide-drive.mjs::laneAlivePattern 同口径（token 边界，不子串）；
+// change id 里的正则元字符转义——id 带 `.` 时旧模式还会误命中别的 change。
+export function runnerAlivePattern(changeId) {
+  const esc = String(changeId).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return `tide-run-backlog\\.mjs --changes ([^ ]*,)?${esc}(,| |$)`;
+}
+
+/**
+ * change 是否有活 runner。空 changeId = 判不了 → true（宁可不治，不可错治：
+ * 误回收一张活卡比漏回收一张死卡贵得多）。
+ * `pgrep` 可注入（收模式字符串，返回布尔），让判据能断言「真去比对的模式长什么样」。
+ */
+export function runnerAlive(changeId, { pgrep = null } = {}) {
   if (!changeId) return true; // cannot judge → do not heal
+  const pattern = runnerAlivePattern(changeId);
+  if (typeof pgrep === "function") return pgrep(pattern);
   try {
-    execFileSync("pgrep", ["-f", `tide-run-backlog\\.mjs --changes ${changeId}( |$)`], { stdio: "ignore" });
+    execFileSync("pgrep", ["-f", pattern], { stdio: "ignore" });
     return true;
   } catch { return false; }
-};
+}
+const runnerAliveFor = (changeId) => runnerAlive(changeId);
 
 // Node liveness by LEASE, not Ready (12-13: three "Ready lies" in one day —
 // two edge nodes and a control-plane shard, up to 25h stale. condition.lastHeartbeatTime
