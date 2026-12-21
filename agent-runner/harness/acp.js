@@ -42,6 +42,7 @@ import { isAbsolute, join, dirname } from "node:path";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { unsupportedCapability } from "./adapter.js";
 import { normalizePermissionRequest } from "../acp-permission-policy.js";
+import { registerChildProcess } from "../../lib/temp-registry.mjs";
 import { homedir } from "node:os";
 // The flotilla session layer (openspec: flotilla-multi-device-session-layer).
 // acp.js stays the legacy lane; when FLOTILLA_ENABLED=1 it becomes the SAME
@@ -349,6 +350,11 @@ export class AcpHarnessAdapter {
     // keeps real errors visible and counts the known-benign class instead.
     const proc = spawn(command, args, { cwd, env: { ...env }, stdio: ["pipe", "pipe", "pipe"], detached: process.platform !== "win32" });
     this.#proc = proc;
+    // 注册到进程级清理面：父 facet 被 SIGTERM/异常退出时，temp-registry 的
+    // exit/signal 钩子会 kill 整个 ACP 进程组，避免它拉起的 vitest/openclaw-acp
+    // 被 launchd 收养成 PPID=1 孤儿（2026-12-22 巡检实测 4+2 个）。正常 exit 会
+    // 由 registry 的 once("exit") 自动摘除，不积累旧 pid。
+    registerChildProcess(proc, { group: process.platform !== "win32" });
     this.#rl = createInterface({ input: proc.stdout });
     this.#rl.on("line", (line) => this.#onLine(line));
     this.#rlErr = createInterface({ input: proc.stderr });

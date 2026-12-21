@@ -112,8 +112,10 @@ import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { terminalImplementIds } from "../lib/plan-terminal.js";
 import { trailingBlockedVerdictEvents, BLOCKED_VERDICT_EVENT } from "../lib/blocked-verdict.js";
 import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
-import { cardTierInputOf, tieredHarnessBySize, isBigCardTask, choose429FallbackHarness } from "./lib/harness-tiering.mjs";
+import { cardTierInputOf, tieredHarnessBySize, isBigCardTask, choose429FallbackHarness, applyBigCardCapacityFallback, BIG_CARD_FALLBACK_POOL_ID, BIG_CARD_FALLBACK_POOL_DEFAULT } from "./lib/harness-tiering.mjs";
 import { canonicalHarnessName, facetHarnessName, legacyHarnessNames } from "../lib/harness-alias.js";
+import { harnessKnowsModel, smartModelOf } from "./lib/harness-models.mjs";
+import { harnessAvailable } from "../lib/harness-availability.js";
 import { dynamicDeadlineMsFor } from "./lib/dynamic-deadline.mjs";
 import { rolePreferenceFor, ROLE_PACK_REF } from "./lib/role-preference.mjs";
 // agent（pack 岗位）级 harness 层（add-agent-harness-layer D1）：纯决策，IO 由本
@@ -777,6 +779,57 @@ export function stewardOutputSample({ cwd, exec = execFileSync } = {}) {
 }
 
 /**
+ * 进程树解析（纯函数）：给 `ps -axo pid=,ppid=` 的输出与根 pid，返回全部后代
+ * （不含根）。回合超时/零产出判死后必须连 detached 的 ACP 子进程与它拉起的
+ * vitest 一起收掉；只 `child.kill()` 会把它们留给 launchd 变成 PPID=1 孤儿。
+ */
+export function descendantPidsOf(rootPid, psOut) {
+  const root = Number(rootPid);
+  if (!Number.isFinite(root) || root <= 0) return [];
+  const byParent = new Map();
+  for (const line of String(psOut ?? "").split("\n")) {
+    const m = /^\s*(\d+)\s+(\d+)\s*$/.exec(line);
+    if (!m) continue;
+    const pid = Number(m[1]);
+    const ppid = Number(m[2]);
+    if (!Number.isFinite(pid) || !Number.isFinite(ppid)) continue;
+    if (!byParent.has(ppid)) byParent.set(ppid, []);
+    byParent.get(ppid).push(pid);
+  }
+  const out = [];
+  const seen = new Set([root]);
+  const stack = [root];
+  while (stack.length) {
+    const cur = stack.pop();
+    for (const pid of byParent.get(cur) ?? []) {
+      if (seen.has(pid)) continue;
+      seen.add(pid);
+      out.push(pid);
+      stack.push(pid);
+    }
+  }
+  return out;
+}
+
+function processTable() {
+  try {
+    return execFileSync("ps", ["-axo", "pid=,ppid="], { encoding: "utf8", timeout: 5000 });
+  } catch {
+    return "";
+  }
+}
+
+function pidAlive(pid) {
+  if (!Number.isFinite(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e?.code !== "ESRCH";
+  }
+}
+
+/**
  * 跑一个 turn，同时按窗口采样它的产出；零产出到窗口就**真的**杀子进程。
  *
  * 为什么不是 setInterval 之外的老写法：facet 的同步 `execFileSync` 会占死事件
@@ -803,7 +856,14 @@ export async function runWatchedTurn({
   return await new Promise((resolve) => {
     let child;
     try {
-      child = spawnImpl(command, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+      child = spawnImpl(command, args, {
+        cwd,
+        env,
+        stdio: ["ignore", "pipe", "pipe"],
+        // 自成一个进程组，收尾时可以连带非 detached 的 shell/tool 子进程一起杀。
+        // ACP agent 自己还会再 detached 一层（acp.js），所以下面还要按 ppid 树收后代。
+        detached: process.platform !== "win32",
+      });
     } catch (err) {
       resolve({ code: null, signal: null, stdout: "", stderr: "", killed: null, error: String(err?.message ?? err) });
       return;
@@ -815,24 +875,69 @@ export async function runWatchedTurn({
     let deadlineTimer = null;
     let watchTimer = null;
     let graceTimer = null;
+    let pollTimer = null;
+    let pendingFinish = null;
+    let killTargets = [];
     const startedAt = now();
     const clearAll = () => {
       if (deadlineTimer) clearTimeout(deadlineTimer);
       if (watchTimer) clearInterval(watchTimer);
       if (graceTimer) clearTimeout(graceTimer);
+      if (pollTimer) clearInterval(pollTimer);
     };
-    const finish = (extra) => {
+    const resolveNow = (extra) => {
       if (settled) return;
       settled = true;
       clearAll();
       resolve({ code: null, signal: null, stdout, stderr, killed, ...extra });
     };
+    const allTargetsDead = () => killTargets.every((pid) => !pidAlive(pid));
+    const maybeResolveKilled = () => {
+      if (settled || !killed || !pendingFinish) return;
+      if (allTargetsDead()) resolveNow(pendingFinish);
+    };
+    const finish = (extra) => {
+      if (settled) return;
+      if (!killed) { resolveNow(extra); return; }
+      pendingFinish = extra;
+      maybeResolveKilled();
+      if (settled) return;
+      if (!pollTimer) {
+        pollTimer = setInterval(maybeResolveKilled, 50);
+      }
+    };
+    const collectKillTargets = () => {
+      const targets = new Set();
+      if (Number.isFinite(child.pid)) targets.add(child.pid);
+      if (process.platform !== "win32" && Number.isFinite(child.pid)) {
+        for (const pid of descendantPidsOf(child.pid, processTable())) targets.add(pid);
+      }
+      return [...targets];
+    };
+    const signalTree = (signal) => {
+      if (process.platform !== "win32" && Number.isFinite(child.pid)) {
+        try { process.kill(-child.pid, signal); } catch { /* already gone */ }
+      }
+      for (const pid of killTargets) {
+        try { process.kill(pid, signal); } catch { /* already gone */ }
+      }
+    };
     const stop = (reason, evidence) => {
       if (settled || killed) return;
       killed = { reason, evidence };
-      try { child.kill("SIGTERM"); } catch { /* already gone */ }
-      graceTimer = setTimeout(() => { try { child.kill("SIGKILL"); } catch { /* already gone */ } }, killGraceMs);
-      graceTimer.unref?.();
+      // 快照必须先取：父进程一死，后代会立刻被 launchd 收养（PPID 1），树就断了。
+      killTargets = collectKillTargets();
+      signalTree("SIGTERM");
+      const grace = Math.max(0, Number(killGraceMs) || 0);
+      graceTimer = setTimeout(() => {
+        signalTree("SIGKILL");
+        maybeResolveKilled();
+        // 等进程真的被内核收走（孤儿由 launchd 回收）；最多再等 1s 兜底，
+        // 避免 close 先到而 Promise 永远挂在 poll 上。
+        setTimeout(() => {
+          if (!settled && killed) resolveNow(pendingFinish ?? { code: null, signal: "SIGKILL" });
+        }, 1000);
+      }, grace);
     };
     if (timeoutMs > 0) {
       deadlineTimer = setTimeout(() => stop("timeout", { timeoutMs }), timeoutMs);
@@ -3876,7 +3981,7 @@ try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 
 const {
   configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask, listTaskLedger,
-  listTaskOffers, listTaskEvents, listTaskEventsSince, listWaves, admitSession, closeSession, ensureBudgetRowOn, sessionBudgetStatus, sessionBudgetLimits, budgetCeilingFor, settleTask, recordTaskEvent, recordWaveEvent, getWaveDb, refreshTaskCard, taskTransitionById,
+  listTaskOffers, listTaskEvents, listTaskEventsSince, listWaves, admitSession, closeSession, ensureBudgetRowOn, sessionBudgetStatus, sessionBudgetHarnessSnapshot, sessionBudgetLimits, budgetCeilingFor, settleTask, recordTaskEvent, recordWaveEvent, getWaveDb, refreshTaskCard, taskTransitionById,
   reapStaleTasks,
   // 岗位产物探针（tide-role-product-probe 1.1）：审核行的任务级读面 + 改判写面。
   listReviews, refuseTaskForMissingRoleProduct, ROLE_PRODUCT_MISSING,
@@ -5120,6 +5225,39 @@ function isStewardTask(task) {
   return ROLE === "steward";
 }
 
+// 每卡最终 harness 只解析一次：外圈 claim/admit 与 facetChatRunner 执行、deadline
+// 共用同一对象，避免容量快照在多次重解析间漂移。
+const cardExecByTask = new Map();
+
+function bigCardFallbackPoolOf() {
+  try {
+    const configured = harnessPoolFor?.({ id: BIG_CARD_FALLBACK_POOL_ID, config: harnessConfig });
+    if (configured) return configured;
+  } catch { /* fall through to default pool */ }
+  return BIG_CARD_FALLBACK_POOL_DEFAULT;
+}
+
+/**
+ * 解析本卡生效 harness：resolveCardHarness → 429 冷却兜底 → 大卡容量兜底。
+ * 只在 facet runner 且大卡落 doubao-cdp 时才查预算快照（其余卡零额外 IO）。
+ */
+function resolveEffectiveCardHarness(task, opts = {}) {
+  const resolved = applyHarness429Fallback(resolveCardHarness(task, opts), harnessConfig, Date.now(), { big: isBigCardTask(task) });
+  if (runnerKind !== "facet" || opts.allowCapacityFallback === false) return resolved;
+  if (!isBigCardTask(task) || resolved.harness !== "doubao-cdp") return resolved;
+  try {
+    const snapshot = sessionBudgetHarnessSnapshot({ now: Date.now(), windowMs: budgetLimits?.windowMs ?? 3600000 });
+    const pool = bigCardFallbackPoolOf();
+    const perHourFor = {};
+    for (const [k, v] of Object.entries(harnessConfig?.limits?.perHarnessPerHour ?? {})) perHourFor[canonicalHarnessName(k)] = v;
+    const perHarness = {};
+    for (const [k, v] of Object.entries(harnessConfig?.limits?.perHarness ?? {})) perHarness[canonicalHarnessName(k)] = v;
+    const available = (Array.isArray(pool?.members) ? pool.members : []).filter((m) => harnessAvailable(m));
+    return applyBigCardCapacityFallback(resolved, { big: true, snapshot, perHourFor, perHarness, pool, available });
+  } catch {
+    return resolved;
+  }
+}
 
 function facetChatRunner() {
   // F35 (user 12-12): 续跑——同卡同工作树的重派/续轮尽量接回原会话，不丢上下文。
@@ -5167,16 +5305,19 @@ function facetChatRunner() {
       // （opening_only / turn_timeout，两个写面都读）时，这里直接答
       // claude(via=no-deliverable-escalation)；事件在**真正派发处**写一次，不在
       // admit 记账处写（记账先于派发，写在那里会把「排上队但没跑」也记成换人）。
-      const resolvedCardHarness = applyHarness429Fallback(resolveCardHarness(task, {
+      const resolvedCardHarness = cardExecByTask.get(task.taskId) ?? resolveEffectiveCardHarness(task, {
         harnessConfig,
         role: ROLE_AGENTS[ROLE] ?? null,
         listEvents: listTaskEvents,
         health: harnessHealth,
         agentDecl: agentDeclForTask(task),
-      }), harnessConfig, Date.now(), { big: isBigCardTask(task) });
+      });
       const { harness: taskHarnessName, via: taskHarnessVia, rolePref, escalation } = resolvedCardHarness;
       if (resolvedCardHarness.rateLimitFallbackFrom) {
         console.log(`[tide-run-backlog] ${task.taskId}: ${resolvedCardHarness.rateLimitFallbackFrom} 429 冷却中——执行 harness 降档为 ${taskHarnessName}`);
+      }
+      if (resolvedCardHarness.capacityFallbackFrom) {
+        console.log(`[tide-run-backlog] ${task.taskId}: ${resolvedCardHarness.capacityFallbackFrom} 容量饱和（${resolvedCardHarness.capacityFallbackReason}）→ 溢出 ${taskHarnessName}（池 live ${resolvedCardHarness.capacityFallbackPool?.live ?? "?"}/${resolvedCardHarness.capacityFallbackPool?.maxLive ?? "?"}）`);
       }
       if (escalation) {
         // 写失败不拦这一轮：换人是事实，证据写不进去要响，但不能把工作卡死。
@@ -5193,20 +5334,28 @@ function facetChatRunner() {
         }
       }
       const taskHarness = { harness: taskHarnessName, via: taskHarnessVia };
-      console.log(`[tide-run-backlog] ${task.taskId}: harness=${taskHarness.harness}(${taskHarness.via})${rolePref.model ? ` model=${rolePref.model}(${rolePref.via})` : ""}`);
+      console.log(`[tide-run-backlog] ${task.taskId}: harness=${taskHarness.harness}(${taskHarness.via})${taskHarness.capacityFallbackFrom ? ` ←capacity(${taskHarness.capacityFallbackFrom})` : ""}${rolePref.model ? ` model=${rolePref.model}(${rolePref.via})` : ""}`);
       // Model must follow the CARD's final harness, not the lane's start-time
       // one: tiering can downgrade claude→doubao per card, and the run-level
       // facetModel ("fable") is not a doubao model (12-13: every tiered small
       // card on a claude lane died in 1s with ACP --model 参数非法).
       // Role-pref model wins when it was chosen FOR this harness; otherwise
-      // fall back to the per-harness config, then the lane default.
+      // fall back to the per-harness config; cross-harness fallbacks use the
+      // target harness's own smart model, never the lane's doubao model.
       const cardModel = (() => {
         const roleModelBelongs = rolePref.model && rolePref.harness === taskHarness.harness ? rolePref.model : null;
         if (roleModelBelongs) return roleModelBelongs;
+        let configured = null;
         try {
-          const m = resolveHarnessModel({ name: taskHarness.harness, explicit: explicitModelArg, config: harnessConfig });
-          return m.model ?? facetModel;
-        } catch { return facetModel; }
+          configured = resolveHarnessModel({ name: taskHarness.harness, explicit: explicitModelArg, config: harnessConfig }).model;
+        } catch { /* fall through */ }
+        const crossHarness = taskHarness.harness !== resolvedHarnessName;
+        if (configured && (!crossHarness || harnessKnowsModel(taskHarness.harness, configured))) return configured;
+        if (crossHarness) {
+          const smart = smartModelOf(taskHarness.harness);
+          if (smart) return smart;
+        }
+        return configured ?? facetModel;
       })();
       // tide-harness-doubao-cdp：facet chat 只认 catalog 的 harness 名
       // （doubao-cdp → doubao）；桥由下方 FACET_ACP_BIN 注入。记账/限额/冷却仍用 tide 通道名。
@@ -5543,12 +5692,14 @@ let harnessCaps = { perHarness: Infinity, total: Infinity, perHarnessPerHour: nu
 // Per-CARD caps re-use this binding in the admit loop below; without the module
 // it answers the run-level (caps-off) shape, so an old bundle admits as before.
 let harnessLimitFor = () => harnessCaps;
+let harnessPoolFor = () => null;
 // 窗口满时的 harness 建议（tide-budget-aware-ordering 1.1）：只按配置声明说
 // 事实——doubao 满 → claude 的 perHarnessPerHour 若声明 unlimited 就明说依据。
 let windowSuggestion = null;
 try {
   const harnessConfigMod = await import("../facet/cli/harness-config.mjs");
   harnessLimitFor = harnessConfigMod.harnessLimitFor;
+  harnessPoolFor = harnessConfigMod.harnessPoolFor;
   harnessCaps = harnessLimitFor({ name: resolvedHarnessName, config: harnessConfig });
   windowSuggestion = budgetWindowSuggestion({
     harness: resolvedHarnessName,
@@ -5828,18 +5979,23 @@ for (const task of toDispatch) {
     // claim 的 agent 也必须答卡级 harness，否则同一张卡在两张账面上答出两个 harness
     // （2026-12-19 实测：task.claimed=backlog-doubao，session_budget=claude）。
     // 纯计算 + 只读台账，提前无副作用；轮级 resolvedHarnessName 仅作兜底。
-    let cardExec = applyHarness429Fallback(resolveCardHarness(task, {
+    let cardExec = resolveEffectiveCardHarness(task, {
       harnessConfig,
       role: ROLE_AGENTS[ROLE] ?? null,
       listEvents: runnerKind === "facet" ? listTaskEvents : null,
       health: runnerKind === "facet" ? harnessHealth : null,
-    }), harnessConfig, Date.now(), { big: isBigCardTask(task) });
+      agentDecl: agentDeclForTask(task),
+    });
+    cardExecByTask.set(task.taskId, cardExec);
     // 2026-12-20 巡检 #24 例外热补：解析出的 harness 正在 429 冷却 → 改走 priority
     // 阶梯下一家（claude）。记 task.harness_rate_limit_fallback 留痕；runner 里同名
     // 包装（applyHarness429Fallback）保证 claim/admit/执行三处答同一个 harness。
     if (cardExec.rateLimitFallbackFrom) {
       console.error(`[tide-run-backlog] ${task.taskId}: harness=${cardExec.rateLimitFallbackFrom} 429 冷却中（剩 ${Math.ceil(cardExec.rateLimitCooldownLeftMs / 1000)}s）→ 改走 ${cardExec.harness}`);
       try { recordTaskEvent(task.taskId, "task.harness_rate_limit_fallback", { detail: { from: cardExec.rateLimitFallbackFrom, to: cardExec.harness, cooldownLeftMs: cardExec.rateLimitCooldownLeftMs } }); } catch { /* 事件失败不阻塞 */ }
+    }
+    if (cardExec.capacityFallbackFrom) {
+      console.error(`[tide-run-backlog] ${task.taskId}: 大卡 ${cardExec.capacityFallbackFrom} 容量饱和（${cardExec.capacityFallbackReason}）→ 溢出兜底池 ${cardExec.harness}（池 live ${cardExec.capacityFallbackPool?.live ?? "?"}/${cardExec.capacityFallbackPool?.maxLive ?? "?"}）`);
     }
     // dispatch-ladder 1.2：换人阶梯走完（base 已 claude 仍在失败）⇒ 具名 blocked，
     // 不再烧一个注定失败的回合。事件 task.dispatch_exhausted 供 inspect 计数。
@@ -5912,6 +6068,10 @@ for (const task of toDispatch) {
     sessionId = task.__preAdmitted ?? `${budgetParentId}:task:${task.taskId}:${Date.now()}`;
     dispatchHarnessName = cardExec.harness ?? null;
     const cardCaps = harnessLimitFor({ name: cardExec.harness, config: harnessConfig });
+    const fallbackPool = bigCardFallbackPoolOf();
+    const cardPool = cardExec.harness && Array.isArray(fallbackPool?.members) && fallbackPool.members.includes(cardExec.harness)
+      ? fallbackPool
+      : null;
     const admit = task.__preAdmitted ? { ok: true, live: 0, openedInWindow: 0 } : admitSession({
       sessionId,
       taskId: task.taskId,
@@ -5925,6 +6085,7 @@ for (const task of toDispatch) {
       perHarness: cardCaps.perHarness,
       perHourForHarness: cardCaps.perHarnessPerHour ?? null,
       total: cardCaps.total,
+      harnessPool: cardPool,
     });
     if (!admit.ok) {
       // worker 没活过：丢弃 lease 起的那个，不留 idle_exit（无人可退出），
@@ -5949,6 +6110,17 @@ for (const task of toDispatch) {
     }
     openBudgetSessions.add(sessionId);
     admittedWaiting.delete(task.taskId);
+    }
+    if (cardExec.capacityFallbackFrom) {
+      const detail = {
+        from: cardExec.capacityFallbackFrom,
+        to: cardExec.harness,
+        reason: cardExec.capacityFallbackReason,
+        poolLive: cardExec.capacityFallbackPool?.live ?? null,
+        poolMaxLive: cardExec.capacityFallbackPool?.maxLive ?? null,
+      };
+      try { recordTaskEvent(task.taskId, "task.harness_capacity_fallback", { detail }); } catch { /* 事件失败不阻塞 */ }
+      console.log(`[tide-run-backlog] ${task.taskId}: 容量兜底生效 → harness=${cardExec.harness}（from=${detail.from}, reason=${detail.reason}, pool=${detail.poolLive}/${detail.poolMaxLive}）`);
     }
     // ── 写面探针的轮开始快照（tide-role-write-face-lockdown 2.3 / design D2）──
     // 必须紧贴 dispatchTask 之前取，**不复用** per-run baseline（上面的
@@ -5994,13 +6166,7 @@ for (const task of toDispatch) {
           // files≥4 的大卡会被误判成小卡拿 20min 短钟。
           turnDeadlineMs: dynamicDeadlineMsFor({
             card: cardTierInputOf(task),
-            harness: applyHarness429Fallback(resolveCardHarness(task, {
-              harnessConfig,
-              role: ROLE_AGENTS[ROLE] ?? null,
-              listEvents: runnerKind === "facet" ? listTaskEvents : null,
-              health: runnerKind === "facet" ? harnessHealth : null,
-              agentDecl: agentDeclForTask(task),
-            }), harnessConfig, Date.now(), { big: isBigCardTask(task) }).harness,
+            harness: cardExec.harness,
             hardOverrideMs: arg("turn-deadline-ms", null),
             // 历史样本与反馈计数来自台账（同类卡的 done 墙钟 / 连续超时）。
             samples: deadlineSamplesOf(task),

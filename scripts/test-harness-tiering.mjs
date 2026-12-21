@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { tierHarnessForCard, turnDeadlineMsFor, cardTierInputOf, TURN_DEADLINE_MS, isBigCardTask, choose429FallbackHarness } from "./lib/harness-tiering.mjs";
+import { tierHarnessForCard, turnDeadlineMsFor, cardTierInputOf, TURN_DEADLINE_MS, isBigCardTask, choose429FallbackHarness, applyBigCardCapacityFallback } from "./lib/harness-tiering.mjs";
 
 // 三车道（2026-12-20 tide-harness-three-lane-routing）：
 //   declared → 规范化名（claude→claude-acp、doubao→doubao-cdp）
@@ -202,4 +202,62 @@ test("choose429FallbackHarness: 阶梯含 codex-acp 时大卡优先 codex-acp，
   assert.equal(choose429FallbackHarness({ current: "doubao-cdp", ladder, available, big: true }), "codex-acp");
   assert.equal(choose429FallbackHarness({ current: "doubao-cdp", ladder, available, big: false }), "doubao-acp");
   assert.equal(turnDeadlineMsFor("codex-acp", null), 40 * 60 * 1000);
+});
+
+// ── 大卡容量兜底（tide-bigcard-harness-fallback）────────────────────────────
+const bigCdpResolved = { harness: "doubao-cdp", via: "declared", rolePref: {}, escalation: null };
+const capacityBase = {
+  big: true,
+  perHourFor: { "doubao-cdp": 140, "codex-acp": "unlimited", "claude-acp": "unlimited" },
+  perHarness: { "doubao-cdp": 32 },
+  snapshot: { liveByHarness: { "doubao-cdp": 2 }, openedInWindow: { "doubao-cdp": 138 } },
+  pool: { id: "big-card-fallback", members: ["codex-acp", "claude-acp"], maxLive: 8 },
+  available: ["codex-acp", "claude-acp"],
+};
+
+test("applyBigCardCapacityFallback: 大卡 cdp nearFull → 首选 codex-acp 并留痕", () => {
+  const r = applyBigCardCapacityFallback(bigCdpResolved, capacityBase);
+  assert.equal(r.harness, "codex-acp");
+  assert.equal(r.via, "declared", "原 via 保留，容量兜底另记字段");
+  assert.equal(r.capacityFallbackFrom, "doubao-cdp");
+  assert.equal(r.capacityFallbackReason, "hour-window");
+  assert.deepEqual(r.capacityFallbackPool, { id: "big-card-fallback", live: 0, maxLive: 8 });
+});
+
+test("applyBigCardCapacityFallback: codex 不可用/自身满窗 → claude-acp", () => {
+  const byAvail = applyBigCardCapacityFallback(bigCdpResolved, { ...capacityBase, available: ["claude-acp"] });
+  assert.equal(byAvail.harness, "claude-acp");
+  assert.equal(byAvail.capacityFallbackFrom, "doubao-cdp");
+  const byCodexHour = applyBigCardCapacityFallback(bigCdpResolved, {
+    ...capacityBase,
+    perHourFor: { ...capacityBase.perHourFor, "codex-acp": 10 },
+    snapshot: { liveByHarness: {}, openedInWindow: { "doubao-cdp": 138, "codex-acp": 10 } },
+  });
+  assert.equal(byCodexHour.harness, "claude-acp");
+});
+
+test("applyBigCardCapacityFallback: 池内合计 live=8 → 不溢出；live 并发满也触发", () => {
+  const fullPool = applyBigCardCapacityFallback(bigCdpResolved, {
+    ...capacityBase,
+    snapshot: { liveByHarness: { "codex-acp": 3, "claude-acp": 5 }, openedInWindow: { "doubao-cdp": 139 } },
+  });
+  assert.equal(fullPool, bigCdpResolved, "池满时原样返回（深等）");
+
+  const liveFull = applyBigCardCapacityFallback(bigCdpResolved, {
+    ...capacityBase,
+    snapshot: { liveByHarness: { "doubao-cdp": 32 }, openedInWindow: { "doubao-cdp": 10 } },
+  });
+  assert.equal(liveFull.harness, "codex-acp");
+  assert.equal(liveFull.capacityFallbackReason, "live-concurrency");
+});
+
+test("applyBigCardCapacityFallback: 小卡 / 未饱和 / 非 cdp → 原样返回", () => {
+  assert.equal(applyBigCardCapacityFallback(bigCdpResolved, { ...capacityBase, big: false }), bigCdpResolved);
+  assert.equal(applyBigCardCapacityFallback(bigCdpResolved, {
+    ...capacityBase,
+    snapshot: { liveByHarness: {}, openedInWindow: { "doubao-cdp": 10 } },
+  }), bigCdpResolved);
+  const acp = { harness: "doubao-acp", via: "tiered" };
+  assert.equal(applyBigCardCapacityFallback(acp, capacityBase), acp);
+  assert.equal(applyBigCardCapacityFallback(bigCdpResolved, { ...capacityBase, available: [] }), bigCdpResolved);
 });

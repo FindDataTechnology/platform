@@ -200,6 +200,9 @@ while true; do
   # 水位 ≥85% 才动手，只回收「已归档/已消失 + 无活 lane + 产物全在 main」的
   # worktree —— 宁可留着，不可删未收集产物。低于阈值只报告。
   maint_run worktreegc "cd /Users/chengsishi/finddata/paas-tide && node scripts/tide-worktree-gc.mjs --apply >> /tmp/tide-worktree-gc.log 2>&1" 3600  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
+  # quarantine 坏树回收（2026-12-22 巡检实测 25 个 /tmp/zombie-wt-* 堆到 3.5G，从未有 janitor）。
+  # 只删命名匹配、≥30 分钟、且没有任何活进程 cwd 在里面的目录；每 10 分钟一次。
+  maint_run zombiegc "cd \"\$REPO\" && node scripts/tide-worktree-gc.mjs --zombie-only --apply >> /tmp/tide-zombie-gc.log 2>&1" 600
   # 交付完整性闸（2026-12-16 普查）：done 卡白名单代码文件必须最终在 main——
   # collector 漏搬/交付没提交曾积累到 34 个 change；每日一次具名列出待救项。
   # 交付完整性闸（2026-12-16 用户「经常发生就该机制化」）：探测 → 多来源抢救

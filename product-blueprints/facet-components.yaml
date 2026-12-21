@@ -25,7 +25,7 @@
 #   https://ui.shadcn.com/docs/changelog/2026-07-react-aria ；npm 现版 @base-ui/react 1.10.0、shadcn 4.24.1。
 
 schema: product-blueprint/v1
-version: 1
+version: 2
 updated: 2026-12-19
 
 vision: >-
@@ -97,7 +97,7 @@ user_stories:
         when: 打开哨兵页并运行 node scripts/design-lint.mjs
         then: facet-components 与 chat-kit 组件同步换色，design-lint 报告 0 新增违例
     links:
-      changes: [component-library-base-ui]
+      changes: [component-library-base-ui, facet-components-story-evidence]
   - id: us-fc-publish-npm
     title: facet-components 发 npm，拆掉源码桥
     as_a: 应用开发
@@ -115,7 +115,7 @@ user_stories:
         when: 安装 npm 版本并运行 typecheck 与 vite build
         then: 依赖来自 npm 版本号；vite.config.ts 无 ../packages/facet-components/src alias，web/src/facet-components.d.ts 已删除；typecheck 与 build exit 0
     links:
-      changes: [component-library-base-ui]
+      changes: [component-library-base-ui, facet-components-story-evidence]
   - id: us-fc-base-ui-primitives
     title: 交互原语切 Base UI，无障碍可测
     as_a: 组件库维护者
@@ -133,7 +133,7 @@ user_stories:
         when: 用键盘走查（Tab/Shift+Tab/Esc/方向键）并跑 axe 扫描
         then: 焦点被圈定、Esc 关闭并把焦点还给触发元素，axe serious 违规 0 条（测试 exit 0）
     links:
-      changes: [component-library-base-ui]
+      changes: [component-library-base-ui, facet-components-story-evidence]
   - id: us-fc-registry-cli
     title: shadcn 兼容的 registry/CLI/preset 分发
     as_a: 内部系统前端开发
@@ -151,7 +151,7 @@ user_stories:
         when: 运行 shadcn init --preset <code>（或内部等价命令）
         then: 生成与 web/src/styles/globals.css 同名的语义 token（--background/--foreground/--primary 等）且对比度机检通过
     links:
-      changes: [component-library-base-ui]
+      changes: [component-library-base-ui, facet-components-story-evidence]
   - id: us-fc-adoption-inventory
     title: 全系统接入清单与哨兵，逐仓推进有度量
     as_a: 组件库维护者
@@ -169,7 +169,7 @@ user_stories:
         when: 在其页面新增引用 web/src/components/ui 旧原语并跑 CI
         then: design-lint 棘轮门判红并点名该文件
     links:
-      changes: [component-library-base-ui]
+      changes: [component-library-base-ui, facet-components-story-evidence]
   - id: us-fc-migration-path
     title: 旧原语到新库的迁移路径
     as_a: 系统维护者
@@ -183,7 +183,7 @@ user_stories:
         when: 运行迁移映射表校验并迁移 1 个真实页面到 facet-components
         then: 映射表覆盖全部 19 个原语；该页面通过构建、单测与哨兵截图；旧原语标 @deprecated 且新增引用被 lint 拦截
     links:
-      changes: [component-library-base-ui]
+      changes: [component-library-base-ui, facet-components-story-evidence]
   - id: us-fc-agent-contract-sync
     title: agent 契约与实现同版本
     as_a: 编码智能体
@@ -201,7 +201,7 @@ user_stories:
         when: 生成一个 DataTable 配置
         then: 生成结果通过 schemas/data-table.schema.json 校验（3/3 用例）
     links:
-      changes: [component-library-base-ui]
+      changes: [component-library-base-ui, facet-components-story-evidence]
   - id: us-fc-visual-a11y-gate
     title: 示例、视觉回归与无障碍门
     as_a: 组件库维护者
@@ -216,8 +216,11 @@ user_stories:
         then: 12 类组件均有基线截图，console error 0、axe serious 违规 0（exit 0）
 
     links:
-      changes: [component-library-base-ui]
+      changes: [component-library-base-ui, facet-components-story-evidence]
 history:
   - version: 1
     date: 2026-12-19
     note: 首版：按用户拍板边界（Base UI/shadcn 体系重建；全系统逐仓推进；双包共享 token）起草
+  - version: 2
+    date: 2026-12-22
+    note: 8 条故事 links.changes 追加 facet-components-story-evidence（14 场景证据探针与声明），双侧登记闭环；验收 prose 未改。

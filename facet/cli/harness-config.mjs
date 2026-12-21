@@ -158,8 +158,28 @@ export function harnessLimitFor({ name, pack = null, config = null } = {}) {
   return { perHarness, total, perHarnessPerHour, packLimit: packLimitFor({ pack, config }) };
 }
 
+/**
+ * Named cross-harness live pool（例：big-card-fallback = codex-acp + claude-acp 合计 ≤8）。
+ * 读侧 fail-open：坏配置返回 null（admit 不挂池闸），写侧由 validateHarnessPrefs 拒。
+ */
+export function harnessPoolFor({ id, config = null } = {}) {
+  const poolId = typeof id === "string" ? id.trim() : "";
+  if (!poolId) return null;
+  const raw = config?.limits?.perHarnessPools?.[poolId];
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  if (!Array.isArray(raw.members)) return null;
+  const members = [...new Set(
+    raw.members
+      .map((m) => (typeof m === "string" ? m.trim().toLowerCase() : ""))
+      .filter(Boolean),
+  )];
+  const maxLive = Number(raw.maxLive);
+  if (!members.length || !Number.isFinite(maxLive) || maxLive <= 0 || Math.floor(maxLive) !== maxLive) return null;
+  return { id: poolId, members, maxLive };
+}
+
 /** The keys `limits` may carry. A key outside this set is a write error, never dropped. */
-export const LIMIT_KEYS = Object.freeze(["total", "perHarness", "perHarnessPerHour", "perPack"]);
+export const LIMIT_KEYS = Object.freeze(["total", "perHarness", "perHarnessPerHour", "perPack", "perHarnessPools"]);
 
 /**
  * Pure: one `limits.perPack` value → `{ ok, value }`. `0` is LEGAL and real —
@@ -306,7 +326,7 @@ export function validateHarnessPrefs(patch, { known = null } = {}) {
   }
   if ("limits" in doc) {
     const lim = doc.limits;
-    if (!lim || typeof lim !== "object" || Array.isArray(lim)) return { ok: false, error: "limits 是 {total?, perHarness?, perHarnessPerHour?, perPack?} 对象" };
+    if (!lim || typeof lim !== "object" || Array.isArray(lim)) return { ok: false, error: "limits 是 {total?, perHarness?, perHarnessPerHour?, perPack?, perHarnessPools?} 对象" };
     // 不认识的键 = 拼错 = 用户以为配了其实没有。这里拒，不静默丢（perHarnessPerHour
     // 原先就落在这个洞里：写面吞掉、读面 harnessLimitFor 却读它）。
     const unknown = Object.keys(lim).filter((k) => !LIMIT_KEYS.includes(k));
@@ -357,6 +377,35 @@ export function validateHarnessPrefs(patch, { known = null } = {}) {
         per[id] = q.value;
       }
       out.perPack = per;
+    }
+    if (lim.perHarnessPools != null) {
+      const raw = lim.perHarnessPools;
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        return { ok: false, error: "limits.perHarnessPools 是 {poolId: {members:[harness...], maxLive:N}} 对象" };
+      }
+      const pools = {};
+      for (const [k, v] of Object.entries(raw)) {
+        const id = typeof k === "string" ? k.trim() : "";
+        if (!id || id !== k) return { ok: false, error: `limits.perHarnessPools 的键「${k}」需要非空 pool id（不带空白）` };
+        if (!v || typeof v !== "object" || Array.isArray(v)) {
+          return { ok: false, error: `limits.perHarnessPools.${k} 需要 {members, maxLive} 对象` };
+        }
+        const extra = Object.keys(v).filter((f) => f !== "members" && f !== "maxLive");
+        if (extra.length) return { ok: false, error: `limits.perHarnessPools.${k} 不认识的字段：${extra.join(", ")}（只接受 members/maxLive）` };
+        if (!Array.isArray(v.members) || v.members.length === 0) {
+          return { ok: false, error: `limits.perHarnessPools.${k}.members 需要非空 harness 数组` };
+        }
+        const members = [];
+        for (const rawMember of v.members) {
+          const r = nameOk(rawMember, `limits.perHarnessPools.${k}.members`);
+          if (r.error) return { ok: false, error: r.error };
+          if (!members.includes(r.name)) members.push(r.name);
+        }
+        const n = posInt(v.maxLive, `limits.perHarnessPools.${k}.maxLive`);
+        if (n.error) return { ok: false, error: n.error };
+        pools[id] = { members, maxLive: n.n };
+      }
+      out.perHarnessPools = pools;
     }
     value.limits = out;
     // 同一份 patch 里既有 total 又有 perPack 时当场判定（total 在磁盘上时由

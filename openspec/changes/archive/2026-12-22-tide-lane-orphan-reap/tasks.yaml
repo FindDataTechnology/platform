@@ -1,0 +1,86 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-lane-orphan-reap
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-steward-probe.mjs
+    acceptance:
+      - id: watched-turn-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-steward-probe.mjs
+      - id: descendant-parser-present
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('scripts/tide-run-backlog.mjs','utf8');for(const k of ['descendantPidsOf','detached: process.platform !== \"win32\"','signalTree','killTargets'])if(!s.includes(k))throw new Error('missing '+k)"
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-lane-orphan-reap
+    files:
+      - agent-runner/harness/acp.js
+    acceptance:
+      - id: acp-registers-child-process
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('agent-runner/harness/acp.js','utf8');if(!s.includes('temp-registry.mjs'))throw new Error('missing temp-registry import');if(!s.includes('registerChildProcess(proc'))throw new Error('missing registerChildProcess(proc)')"
+      - id: temp-registry-tests-green
+        kind: command-succeeds
+        command: node --test lib/temp-registry.mjs
+      - id: acp-liveness-tests-green
+        kind: command-succeeds
+        command: node --test test/acp-thought-pulse.test.mjs
+    cls: codeable
+
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: tide-lane-orphan-reap
+    needs: ["1.1", "1.2"]
+    files:
+      - scripts/tide-worktree-gc.mjs
+      - scripts/test-zombie-wt-gc.mjs
+      - scripts/tide-launch.sh
+    acceptance:
+      - id: zombie-gc-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-zombie-wt-gc.mjs
+      - id: old-worktree-gc-green
+        kind: command-succeeds
+        command: node --test scripts/test-tide-worktree-gc-change-match.mjs
+      - id: launcher-hook-present
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('scripts/tide-launch.sh','utf8');if(!s.includes('maint_run zombiegc'))throw new Error('missing maint_run zombiegc');if(!s.includes('--zombie-only --apply'))throw new Error('missing --zombie-only --apply')"
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-lane-orphan-reap
+    needs: ["1.1", "1.2", "1.3"]
+    files: []
+    acceptance:
+      - id: orphan-and-zombie-suites-green
+        kind: command-succeeds
+        command: node --test scripts/test-steward-probe.mjs scripts/test-zombie-wt-gc.mjs scripts/test-tide-worktree-gc-change-match.mjs
+      - id: spec-scenarios-present
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('openspec/changes/tide-lane-orphan-reap/specs/tide-lane-resource-hygiene/spec.md','utf8');const req=(s.match(/^### Requirement:/gm)||[]).length;const sc=(s.match(/^#### Scenario:/gm)||[]).length;if(req<3)throw new Error('expected >=3 requirements, got '+req);if(sc<req)throw new Error('every requirement needs >=1 scenario')"
+    cls: codeable
+
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-lane-orphan-reap
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: openspec-strict-zero
+        kind: command-succeeds
+        command: openspec validate tide-lane-orphan-reap --strict
+      - id: all-oracle-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-steward-probe.mjs scripts/test-zombie-wt-gc.mjs scripts/test-tide-worktree-gc-change-match.mjs lib/temp-registry.mjs test/acp-thought-pulse.test.mjs
+    cls: codeable

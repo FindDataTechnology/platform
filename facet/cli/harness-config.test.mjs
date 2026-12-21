@@ -66,7 +66,7 @@ test("store round-trips through disk (0600)", () => {
 });
 
 // ── ACP preference plane (user 2026-12-10) ─────────────────────────────────
-import { resolveHarnessModel, resolvePreferredHarness, harnessLimitFor, packLimitFor, auditPackQuotas, validateHarnessPrefs, LIMIT_KEYS } from "./harness-config.mjs";
+import { resolveHarnessModel, resolvePreferredHarness, harnessLimitFor, packLimitFor, auditPackQuotas, validateHarnessPrefs, LIMIT_KEYS, harnessPoolFor } from "./harness-config.mjs";
 
 test("per-harness model: explicit > config.models > harness default", () => {
   const config = { models: { claude: "deepseek-flash", doubao: "deepseek-v4.1-flash" } };
@@ -217,7 +217,7 @@ test("validateHarnessPrefs: an unknown limits key is refused, never silently dro
   const typo = validateHarnessPrefs({ limits: { total: 4, perPac: { tide: 2 } } });
   assert.equal(typo.ok, false);
   assert.match(typo.error, /perPac/);
-  assert.deepEqual([...LIMIT_KEYS].sort(), ["perHarness", "perHarnessPerHour", "perPack", "total"]);
+  assert.deepEqual([...LIMIT_KEYS].sort(), ["perHarness", "perHarnessPerHour", "perHarnessPools", "perPack", "total"]);
   // 读面也点得出这个拼错的键（保留在磁盘上、不被解释，但不装作没有）
   assert.deepEqual(auditPackQuotas({ config: { limits: { total: 4, perPac: { tide: 2 } } } }).unknownKeys, ["perPac"]);
   // perHarnessPerHour 是既有读面（harnessLimitFor 读它）而写面原来静默吞掉它——
@@ -227,6 +227,26 @@ test("validateHarnessPrefs: an unknown limits key is refused, never silently dro
   assert.deepEqual(hourly.value.limits, { perHarnessPerHour: { doubao: 30 } });
   assert.equal(validateHarnessPrefs({ limits: { perHarnessPerHour: { doubao: "unlimited" } } }).value.limits.perHarnessPerHour.doubao, "unlimited");
   assert.equal(validateHarnessPrefs({ limits: { perHarnessPerHour: { doubao: "bogus" } } }).ok, false);
+});
+
+test("validateHarnessPrefs: perHarnessPools round-trips and rejects malformed pools", () => {
+  const ok = validateHarnessPrefs({
+    limits: { perHarnessPools: { "big-card-fallback": { members: ["codex-acp", "claude-acp", "codex-acp"], maxLive: 8 } } },
+  });
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.value.limits.perHarnessPools["big-card-fallback"], {
+    members: ["codex-acp", "claude-acp"],
+    maxLive: 8,
+  });
+  assert.deepEqual(
+    harnessPoolFor({ id: "big-card-fallback", config: { limits: ok.value.limits } }),
+    { id: "big-card-fallback", members: ["codex-acp", "claude-acp"], maxLive: 8 },
+  );
+  assert.equal(harnessPoolFor({ id: "missing", config: { limits: ok.value.limits } }), null);
+  assert.equal(validateHarnessPrefs({ limits: { perHarnessPools: [] } }).ok, false);
+  assert.equal(validateHarnessPrefs({ limits: { perHarnessPools: { p: { members: [], maxLive: 8 } } } }).ok, false);
+  assert.equal(validateHarnessPrefs({ limits: { perHarnessPools: { p: { members: ["codex-acp"], maxLive: 0 } } } }).ok, false);
+  assert.equal(validateHarnessPrefs({ limits: { perHarnessPools: { p: { members: ["codex-acp"], maxLive: 8, extra: 1 } } } }).ok, false);
 });
 
 test("validateHarnessPrefs: an over-allocated patch is refused with the same named code", () => {

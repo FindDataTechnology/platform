@@ -708,3 +708,38 @@ test("pull slot worker 起 lane 前必须合并 origin/main（不得跑钉死旧
   assert.match(slot, /"stash", "push", "-u", "-q"/, "运行时脏文件需先 stash -u（fail-closed）");
   assert.match(slot, /tide-quarantine/, "merge 冲突必须隔离旧 HEAD（不得继续跑钉死旧代码）");
 });
+
+// ── 2026-12-22: 全 env-gated 的 change 在任何轮次都不得开工 ─────────────────
+//
+// 实测形态：platform-single-node-unpin 4/4 卡 cls=env-gated，12h 内被 rework
+// 领了 351 次、开了 70 个波（68 个空波）、烧 ~25 槽时，零进展。worker 唯一诚实
+// 答复是 BLOCKED（真机/真集群判据拿不到）。正确消费面是 `tide env-round`。
+test("envGatedOnly: rework 轮也不得重派（正例：全 env-gated 的 change）", () => {
+  const { launch, skip } = planRound({
+    rework: true,
+    changes: [{
+      changeId: "platform-single-node-unpin",
+      envGatedOnly: true,
+      cards: [{ taskId: "bl-platform-single-node-unpin--review-verify", status: "blocked", kind: "review" },
+              { taskId: "bl-platform-single-node-unpin--1.1", status: "blocked", kind: "implement" }],
+      implementIds: ["bl-platform-single-node-unpin--1.1"],
+    }],
+  });
+  assert.equal(launch.length, 0, "全 env-gated 不许在 rework 轮开工");
+  assert.match(skip[0].reason, /environment-gated/);
+  assert.match(skip[0].reason, /tide env-round/);
+});
+
+test("envGatedOnly 负例：有 codeable 卡的 change 照常进 rework（不误伤）", () => {
+  const { launch } = planRound({
+    rework: true,
+    changes: [{
+      changeId: "component-library-base-ui",
+      envGatedOnly: false,
+      cards: [{ taskId: "bl-component-library-base-ui--review-verify", status: "blocked", kind: "review" }],
+      implementIds: ["bl-component-library-base-ui--1.2"],
+    }],
+  });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "rework");
+});

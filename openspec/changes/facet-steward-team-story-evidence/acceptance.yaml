@@ -1,0 +1,127 @@
+# facet-steward-team 场景证据声明（story-evidence-binding 格式，25 场景）。
+scenarios:
+  - story: us-steward-official-starter
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-official-starter --scenario A1
+    expect: "pass"
+  - story: us-steward-official-starter
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-official-starter --scenario A2
+    expect: "pass"
+  - story: us-steward-official-starter
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-official-starter --scenario A3
+    expect: "pass"
+  - story: us-steward-team-discovery
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-team-discovery --scenario A1
+    expect: "pass"
+  - story: us-steward-team-discovery
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-team-discovery --scenario A2
+    expect: "pass"
+  - story: us-steward-team-discovery
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-team-discovery --scenario A3
+    expect: "pass"
+  - story: us-steward-team-info
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-team-info --scenario A1
+    expect: "pass"
+  - story: us-steward-team-info
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-team-info --scenario A2
+    expect: "pass"
+  - story: us-steward-team-info
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-team-info --scenario A3
+    expect: "pass"
+  - story: us-steward-work-plan
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-work-plan --scenario A1
+    expect: "pass"
+  - story: us-steward-work-plan
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-work-plan --scenario A2
+    expect: "pass"
+  - story: us-steward-work-plan
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-work-plan --scenario A3
+    expect: "pass"
+  - story: us-steward-advice-system-tasks
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-advice-system-tasks --scenario A1
+    expect: "pass"
+  - story: us-steward-advice-system-tasks
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-advice-system-tasks --scenario A2
+    expect: "pass"
+  - story: us-steward-advice-system-tasks
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-advice-system-tasks --scenario A3
+    expect: "pass"
+  - story: us-steward-three-layer-interface
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-three-layer-interface --scenario A1
+    expect: "pass"
+  - story: us-steward-three-layer-interface
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-three-layer-interface --scenario A2
+    expect: "pass"
+  - story: us-steward-three-layer-interface
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-three-layer-interface --scenario A3
+    expect: "pass"
+  - story: us-steward-three-layer-interface
+    scenario: A4
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-three-layer-interface --scenario A4
+    expect: "pass"
+  - story: us-steward-digital-twin-brain
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-digital-twin-brain --scenario A1
+    expect: "pass"
+  - story: us-steward-digital-twin-brain
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-digital-twin-brain --scenario A2
+    expect: "pass"
+  - story: us-steward-digital-twin-brain
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-digital-twin-brain --scenario A3
+    expect: "pass"
+  - story: us-steward-cross-machine-dispatch
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-cross-machine-dispatch --scenario A1
+    expect: "pass"
+  - story: us-steward-cross-machine-dispatch
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-cross-machine-dispatch --scenario A2
+    expect: "pass"
+  - story: us-steward-cross-machine-dispatch
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-facet-steward-team-stories.mjs --story us-steward-cross-machine-dispatch --scenario A3
+    expect: "pass"

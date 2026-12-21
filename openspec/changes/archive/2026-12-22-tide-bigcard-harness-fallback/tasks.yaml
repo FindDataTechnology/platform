@@ -1,0 +1,55 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-bigcard-harness-fallback
+    harness: doubao
+    files:
+      - lib/harness-ladder.js
+      - lib/harness-availability.js
+      - lib/wave-ledger.js
+      - facet/cli/harness-config.mjs
+      - scripts/lib/harness-tiering.mjs
+      - scripts/tide-slot-worker.mjs
+      - scripts/tide-drive.mjs
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-slot-hour-window-fallback.mjs
+      - scripts/test-harness-tiering.mjs
+      - scripts/test-card-model-follows-harness.mjs
+      - facet/cli/harness-config.test.mjs
+    acceptance:
+      - id: slot-hour-window-fallback-restored
+        kind: command-succeeds
+        command: node --test scripts/test-slot-hour-window-fallback.mjs
+        note: |
+          (A1) cdp 窗 138/140（cap-2）→ 槽位选 doubao-acp（或下一个有窗余量与凭据的 priority harness）；
+          (A2) 未满 → 仍选 primary；
+          (A3) 备胎窗也满/无凭据 → 返回 primary（诚实拒派，不乱切）；
+          (A4) harnessForSpawn 用临时 session_budget 计数/临时 harness.json 验证；FACET_HARNESS 显式覆盖最高。
+      - id: bigcard-capacity-fallback-pure
+        kind: command-succeeds
+        command: bash -c 'node --test scripts/test-harness-tiering.mjs scripts/test-card-model-follows-harness.mjs'
+        note: |
+          大卡 + doubao-cdp nearFull 或 live 达 cap → 溢出 codex-acp；codex 不可用/满 → claude-acp；
+          pool live 合计 >=8 → 不溢出；小卡/未饱和/非 cdp → 原样；
+          跨 harness 模型跟随目标 harness（claude-acp→fable，codex-acp→deepseek-flash），不把 lane 的 doubao 模型带过去。
+      - id: pool-cap-atomic-admit
+        kind: command-succeeds
+        command: bash -c 'node --test lib/session-budget-pack.test.js facet/cli/harness-config.test.mjs'
+        note: |
+          test 通过真实 admitSession：pool members 合计 8 live 后第 9 个被拒 reason=max-harness-pool-live，
+          拒绝行落库；非成员可继续 admit；关闭 1 个后成员可再 admit；
+          perHarnessPools 配置读写/校验通过，harnessPoolFor 归一 members 与 maxLive。
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-bigcard-harness-fallback
+    needs: ["1.1"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: strict-and-regression
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-bigcard-harness-fallback --strict && node --test scripts/test-slot-hour-window-fallback.mjs scripts/test-harness-tiering.mjs lib/session-budget-pack.test.js facet/cli/harness-config.test.mjs scripts/test-card-model-follows-harness.mjs'
+        note: "OpenSpec strict 校验 + 全部新增/回归测试全绿；真实泵日志确认大卡派发出现 codex-acp/claude-acp 且池 live 不超过 8。"
