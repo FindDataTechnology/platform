@@ -1,0 +1,91 @@
+# 产品蓝图：artifact-studio（看板与产物构建 · 能力面）
+#
+# 依据（写文件前逐条复核，2026-12-14）：
+# - site-plaza/capability-domains.json `artifact-studio`：cluster=create、
+#   entry=https://wire.finddatatech.cloud/、summary「用对话把取来的数据变成看得见、
+#   可评审的产物：看板、正文、录入表单、单记录页，草稿优先、发布独立」、
+#   boundary「只产与改产物，不负责取数（归数据面）；产物结构由服务端 spec 校验」
+# - 工作区证据：wire 仓的面板时间戳/陈旧徽章（a733246、85885e9，归档 mark-kept-
+#   panels-stale）；paas 仓 artifact 相关；fd-daas-dashboard skill
+#
+# 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-14
+
+vision: >-
+  用对话把数据变成可评审的产物：看板、正文、录入表单、单记录页——草稿随便改，
+  发布是独立的一步。
+
+problem: >-
+  把取来的数据变成「给人看的东西」通常是手工活：做一版看板、贴一份正文，改一版
+  要重发一次，草稿与线上混在一起。产物构建面要把「对话→草稿→评审→发布」变成
+  一条独立可控的路径。
+
+outcomes:
+  - id: O1
+    text: 对话产产物：看板/正文/录入表单/单记录页由对话生成草稿
+  - id: O2
+    text: 草稿与发布分离：草稿改动不影响线上，发布是显式一步
+  - id: O3
+    text: 结构由服务端 spec 校验：不合规产物不发布
+
+roles:
+  - id: r-author
+    name: 产物作者
+    wants: 用对话改一件产物，草稿随便试，满意了再发布
+  - id: r-reviewer
+    name: 评审者
+    wants: 看到的是可评审的产物体，不是散落的数据
+
+out_of_scope:
+  - 不负责取数（capability boundary；数据归 data-intelligence）
+  - 产物结构不由对话自由发挥：服务端 spec 是硬门
+  - 不做视频渲染（归 video-generation）
+
+uses:
+  components:
+    - DashboardGrid
+    - DataTable
+
+user_stories:
+  - id: us-as-draft-then-publish
+    title: 草稿随便改，发布是独立一步
+    as_a: 产物作者
+    i_want: 对一件产物连续改草稿，线上保持旧版直到我显式发布
+    so_that: 试验不污染线上
+    status: ready
+    roles: [r-author]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 一件已发布的产物
+        when: 改草稿若干次但不发布
+        then: 线上版本不变；草稿可预览
+      - id: A2
+        given: 草稿结构不合服务端 spec
+        when: 尝试发布
+        then: 发布被拒并指出不合规字段，线上保持旧版
+
+  - id: us-as-reviewable-artifact
+    title: 产物可评审，时间戳可核
+    as_a: 评审者
+    i_want: 打开就是一件可评审的产物体，数据带取数时间
+    so_that: 分享出去的产物不会把旧数据冒充成刚刷新
+    status: ready
+    roles: [r-reviewer]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 一件含看板面板的产物
+        when: 评审
+        then: 每个面板带其取数时间；刷新后仍为旧数据的面板标陈旧（2026-12-05 看板实证 a733246/85885e9）
+      - id: A2
+        given: 某面板快照无取数时间
+        when: 展示
+        then: 明示「时间未知」，不留空白冒充新鲜
+
+history:
+  - version: 1
+    date: 2026-12-14
+    note: 首版：capability-domains artifact-studio 面首份蓝图（12 未注册面之一）。证据锚 capability-domains.json、wire 看板时间戳提交。

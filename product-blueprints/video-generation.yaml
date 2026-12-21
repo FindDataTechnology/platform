@@ -1,0 +1,87 @@
+# 产品蓝图：video-generation（视频生成 · 能力面）
+#
+# 依据（写文件前逐条复核，2026-12-14）：
+# - site-plaza/capability-domains.json `video-generation`：cluster=create、
+#   entry=internal、summary「用代码合成视频：分镜、动效、字幕到成片，可在自有算力上
+#   渲染」、boundary「只产出视频与渲染，不处理办公文档」
+# - 与 domains.json 的 video-creation（剧创产品面）分工：剧创是图生视频的生成工具
+#   链；本能力面是「代码合成」的渲染引擎面（分镜/动效/字幕 → 成片）
+# - 工作区证据：hyperframes skill（HTML→视频渲染、render contract）
+#
+# 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-14
+
+vision: >-
+  视频是代码的产物：分镜用结构化声明写，动效与字幕由声明驱动，渲染在自有算力上
+  完成，成片可重跑。
+
+problem: >-
+  合成视频（片头、讲解、数据动画）大多是手工时间线活：改一句文案就要重剪一遍。
+  代码合成面要把「分镜→动效→字幕→成片」变成可重跑的声明管线。
+
+outcomes:
+  - id: O1
+    text: 分镜、动效、字幕以声明表达，整片可重渲染（改声明而非重剪）
+  - id: O2
+    text: 渲染在自有算力上完成，不依赖外部生成服务
+
+roles:
+  - id: r-producer
+    name: 内容生产者
+    wants: 用声明做视频，改文案后一键重出
+  - id: r-agent
+    name: 自动化 agent
+    wants: 程序化发起渲染并取回成片
+
+out_of_scope:
+  - 不做办公文档（归 document-processing）
+  - 不做图生视频的生成工具链（归 video-creation 产品面）
+  - 不提供外部云渲染托管作为默认路径
+
+uses:
+  components:
+    - KPIRow
+
+user_stories:
+  - id: us-vg-declarative-cut
+    title: 声明式分镜与字幕，改一处重渲染
+    as_a: 内容生产者
+    i_want: 分镜、动效、字幕用结构化声明写，改一句文案只改声明
+    so_that: 视频是可重跑的产物，不是一次性的时间线工程
+    status: ready
+    roles: [r-producer]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 一份含分镜/字幕/动效声明的工程
+        when: 修改一条字幕文案后重渲染
+        then: 成片仅该处变化，其余场景与动效保持一致
+      - id: A2
+        given: 声明引用了不存在的资源（字体/素材）
+        when: 渲染
+        then: 明确报缺失资源并定位到声明行，不产出半渲染成片
+
+  - id: us-vg-self-hosted-render
+    title: 自有算力渲染，成片可取回
+    as_a: 自动化 agent
+    i_want: 在自有算力上发起渲染并取回成片文件
+    so_that: 不依赖外部生成服务也能稳定出片
+    status: ready
+    roles: [r-agent]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 一份声明工程与一段渲染时长预算
+        when: 发起渲染
+        then: 成片文件可取回且时长/尺寸符合声明；渲染过程无外部生成服务调用
+      - id: A2
+        given: 渲染中途算力不足或超时
+        when: 渲染
+        then: 明确报「渲染未完成」并保留可续跑状态，不交付截断成片冒充完成
+
+history:
+  - version: 1
+    date: 2026-12-14
+    note: 首版：capability-domains video-generation 面首份蓝图（12 未注册面之一）。证据锚 capability-domains.json 与 hyperframes 渲染能力。

@@ -1,0 +1,92 @@
+# 产品蓝图：legal-text（法律文本 · 识律 · 能力面）
+#
+# 依据（写文件前逐条复核，2026-12-14）：
+# - site-plaza/capability-domains.json `legal-text`：cluster=supply、
+#   entry=https://lex.finddatatech.cloud/、summary「法律与政务文本的检索与文书套件，
+#   按文书口径取数、结论带出处」、boundary「只做检索与文书，不替代通用数据取数面」
+# - 与 domains.json 的 serious-text（识律产品面）分工：serious-text 是「检索只给
+#   关键词命中、不给文书口径与出处」的产品域；本能力面是它的检索/文书引擎面
+#
+# 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-14
+
+vision: >-
+  法律与政务文本按「文书口径」检索：命中不是终点，口径与出处随结论一起返回。
+
+problem: >-
+  法条、判例、政务文本的检索工具大多只给关键词命中：写作时还要回头人工核对口径，
+  引用时找不到出处。文书套件与语料散在各处，没有一层统一的「按口径取数、带出处
+  作答」的引擎面。
+
+outcomes:
+  - id: O1
+    text: 检索按文书口径：结果带文书类型/法院层级/时效等口径维度，不只关键词命中
+  - id: O2
+    text: 结论带出处：每条引用可回链到语料原文位置
+  - id: O3
+    text: 文书套件可组合：模板/要素/口径由语料驱动，不硬编码在应用里
+
+roles:
+  - id: r-legal-pro
+    name: 法律从业者
+    wants: 一次检索拿到带口径与处方的结果，写作引用可直接落
+  - id: r-agent
+    name: 法律 agent
+    wants: 经 MCP/CLI 调用检索与文书能力，结果可机器消费
+  - id: r-corpus-owner
+    name: 语料维护者
+    wants: 语料版本与口径维度可管理，结论可追溯
+
+out_of_scope:
+  - 不替代通用数据取数面：经济/行情数据取数归 data-intelligence（capability boundary）
+  - 不提供法律意见或裁判预测：只做检索与文书工具
+  - 不绕过许可直取付费语料正文
+
+uses:
+  components:
+    - DataTable
+    - FilterBar
+
+user_stories:
+  - id: us-lt-caliber-retrieval
+    title: 按文书口径检索，结果带口径维度
+    as_a: 法律从业者
+    i_want: 检索法条/判例/政务文本时按文书类型、层级、时效等口径收窄，结果自带这些维度
+    so_that: 不用在命中列表里逐条人工核对口径
+    status: ready
+    roles: [r-legal-pro]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 语料含多种文书类型
+        when: 检索一个跨类型的查询并按「仅现行有效」口径过滤
+        then: 结果只含现行有效文书，且每条显式携带其口径维度字段
+      - id: A2
+        given: 口径过滤后零命中
+        when: 检索
+        then: 返回空态并说明该口径下无结果，不把放宽口径后的结果混入
+
+  - id: us-lt-cited-conclusion
+    title: 结论带出处，引用可回链
+    as_a: 法律从业者
+    i_want: 每条结论附到语料原文位置的引用
+    so_that: 写材料时直接可引，不用再找原文
+    status: ready
+    roles: [r-legal-pro, r-agent]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 一次检索返回若干结论
+        when: 展开任一结论的引用
+        then: 回链到语料原文的具体位置（文档+段落），位置真实可达
+      - id: A2
+        given: 某结论的语料来源缺失或不可读
+        when: 返回该结论
+        then: 明确标注「出处不可达」，不静默去掉引用冒充无出处结论
+
+history:
+  - version: 1
+    date: 2026-12-14
+    note: 首版：capability-domains legal-text 面首份蓝图（12 未注册面之一）。证据锚 capability-domains.json（summary/boundary/entry lex.finddatatech.cloud）。

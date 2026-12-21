@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 46
+version: 48
 updated: 2026-12-17
 vision: tide 是「人给意图、机器给证据」的开发舰队：目标写成产品蓝图与用户故事，故事拆成 change 与卡，卡在隔离树里并行实施，完成由确定性 gate 判，合并只在 implement/review/verify 三行证据齐备时放行；任何时刻的进度与证据都能从台账读出。
 problem: 直到今天，tide 的机制全部长在代码与台账里，没有故事级的承诺载体：派发、实施、验证、 合并准入、预算各自有命令，却没有任何一处回答「tide 向使用者承诺了什么、哪条已验证、 缺口在哪」。后果是所有自修只有机制面登记，蓝图看板永远不覆盖 tide 自身；机制退化 （例如 gate 长期 0 次 pass、unknown 被折算成 pass）也没有故事级判据能红。
@@ -548,6 +548,7 @@ user_stories:
     - tide-legacy-card-supersede
     - tide-blueprint-evidence
     - tide-story-evidence-batch3
+    - tide-ghost-change-dispatch-guard
   acceptance:
   - id: A1
     given: 一个 change 同时有 plan 编号卡（--1.1 等）与 legacy 占位卡（--review/--verify）在 queued
@@ -557,6 +558,10 @@ user_stories:
     given: 一个没有 tasks.yaml 的 legacy change（分卡只有它自己的 --review/--verify 占位）
     when: 运行 tide inspect --apply
     then: 该 change 的任何卡都不退役（dry-run 实测：第一版规则会把 ignition 五张 change 的唯一实施卡误退役——此负例 MUST 保持绿）
+  - id: A3
+    given: 一个 change 目录全无、但台账里有历史行的幽灵 change
+    when: 运行 test-tide-stories / run-backlog 的合成路径
+    then: 判据不写生产台账（真实库行数不变），合成的临时卡在用例结束时必删；负例：残留合成卡会让同名 change 的后续真卡被拒
 - id: us-tide-judge-file-reachable
   title: 判官卡引用的仓内文件必须有实施卡能造出来
   as_a: 提案岗 / 审核岗
@@ -637,6 +642,7 @@ user_stories:
     - tide-blueprint-evidence
     - tide-blueprint-evidence
     - tide-story-evidence
+    - tide-lane-seed-change-dir
   acceptance:
   - id: A1
     given: 两个日期后缀 change（fix-ci-ci-20261213 / -20261214）
@@ -646,6 +652,10 @@ user_stories:
     given: lane 树停在 merge 态（MERGE_HEAD 存在、冲突已解）
     when: collector 提交交付
     then: 先收尾 merge 再提交；冲突未解时返回 merge_conflicts_unresolved 而非 git_failed；GIT_DIR 注入下测试不得写真实仓（实测事故的负例）
+  - id: A3
+    given: 派发源树与 lane 树都没有该 change 的目录
+    when: lane 启动时的 change-dir 补齐步骤
+    then: 不建空目录、不伪造计划面（缺失语义保持不变，由派发层具名拒绝）；负例：建空目录会让 run-backlog 以为 change 存在而空跑回合
 - id: us-tide-fleet-observable
   title: 舰队健康一屏可读——派发、闸、证据、磁盘都在看板上有读数
   as_a: 操作者
@@ -742,6 +752,7 @@ user_stories:
     changes:
     - tide-blueprint-evidence
     - tide-story-evidence-batch3
+    - tide-interrupted-task-resume
   acceptance:
   - id: A1
     given: 一个仍有活跃 runner 的波次
@@ -751,6 +762,10 @@ user_stories:
     given: 一个含 orphan running 卡 / 泄漏 budget 行 / stale offered 卡的旧波次
     when: 运行 tide inspect --apply
     then: 三类残留各自被回收并写具名事件（task.orphan_reclaimed / task.budget_leak_closed / task.stale_offered_reclaimed），计数在输出里
+  - id: A3
+    given: 一张因意外终止而被打回重派的卡，其 lane 工作树里仍有上次运行的残留文件
+    when: 重派该卡
+    then: 派发提示里点名工作树残留（让新回合知道先清理/复用），而不是静默在脏树上开跑
 - id: us-tide-archive-when-done
   title: 完成的 change 自动归档，不靠人记得——archive-sweep 按「卡全终态 + strict 过」判定
   as_a: 操作者
@@ -979,6 +994,9 @@ user_stories:
     - tide-dispatch-resilience
     - tide-story-evidence-batch3
     - tide-workbench-ref-lane-bound
+    - tide-acp-rate-limit-backoff
+    - fix-drive-plan-priority
+    - fix-slice-operator-band
   acceptance:
   - id: A1
     given: 一张卡在候选 harness 上全部环境秒死
@@ -1038,6 +1056,12 @@ user_stories:
     when: 泵并发派发
     then: 两条 lane 的 cwd/repo/whitelist 各自正确，互不串仓；卫星仓不可用（缺失/非 git）时具名跳过不崩泵
 history:
+- version: 48
+  date: '2026-12-21'
+  note: 三处 A3 场景补齐（supersede-retires-ghosts / wave-close-recoverable / worktree-per-change，与三个 change 的 acceptance.yaml 对齐）；dispatch-resilience 补挂 fix-drive-plan-priority、fix-slice-operator-band 两个机制修复 change。
+- version: 47
+  date: '2026-12-21'
+  note: 四张机制卡 rehang 到既有故事并双向登记：acp-rate-limit→dispatch-resilience、ghost-guard→supersede-retires-ghosts、interrupted-resume→wave-close-recoverable、lane-seed→worktree-per-change。
 - version: 46
   date: '2026-12-21'
   note: 关系对账：补挂 commitment-chain 系列 / carry 系列故事链接（changes --strict 存量债清理）。

@@ -76,7 +76,7 @@
 # 20 行 / 6 文件；差额为 product-blueprints/bench.yaml:1——外部新增文件，非本域来源）；本文件命中 10 行未变。
 # 进入通道见 product-blueprints/README.md。
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: 2026-12-15
 
 vision: >-
@@ -177,6 +177,8 @@ user_stories:
     i_want: 在实体声明之外读到实体间的关系声明（起点、终点、关系类型）
     so_that: 建图时边从声明来，不靠人工猜字段对应或隐式 join
     status: draft
+    links:
+      changes: [carry-data-ontology-stories]
     roles: [r-kg-team, r-data-engineer]
     domains: [data-ontology]
     acceptance:
@@ -195,6 +197,8 @@ user_stories:
     i_want: 在同一台 lawbench 控制台的域列表里同时看到 legal-kg 与 data-ontology
     so_that: 不用在多个控制台之间切换，域与实体的说法在一处对齐
     status: draft
+    links:
+      changes: [carry-data-ontology-stories]
     roles: [r-kg-team]
     domains: [data-ontology]
     acceptance:
@@ -233,6 +237,8 @@ user_stories:
     i_want: 查看每个知识单元的机器判定，并按 silver/gold 边界升格
     so_that: 单元质量有机器判据，升格不会越过人签边界
     status: draft
+    links:
+      changes: [carry-data-ontology-stories]
     roles: [r-steward]
     domains: [data-ontology]
     acceptance:
@@ -251,6 +257,8 @@ user_stories:
     i_want: 在提案收件箱看到待人决策的草稿，逐条读全文与事件轨迹，再决定是否确认入本体
     so_that: 知识单元进入本体有可回查的提案与决策轨迹，草稿不会被机器直接写成正式声明
     status: draft
+    links:
+      changes: [carry-data-ontology-stories]
     roles: [r-steward, r-agent]
     domains: [data-ontology]
     acceptance:
@@ -269,6 +277,8 @@ user_stories:
     i_want: 用一个只读调用拿到 data-ontology 的 state、待人决策的待办与最近一次发布，而不是逐个工具试探
     so_that: 每天开工先知道域是否可用、有什么在等人拍板，不用翻控制台页面或猜最近改了什么
     status: draft
+    links:
+      changes: [carry-data-ontology-stories]
     roles: [r-steward, r-kg-team]
     domains: [data-ontology]
     acceptance:
@@ -287,6 +297,8 @@ user_stories:
     i_want: 按天数看本域用量总额与按执行者的拆分，并确认失败于回答前的回合也留了行（计数为空而不是省略）
     so_that: 能回答「谁花的」而不只是「花了多少」，也不会把失败回合当零成本静默丢掉
     status: draft
+    links:
+      changes: [carry-data-ontology-stories]
     roles: [r-steward, r-agent]
     domains: [data-ontology]
     acceptance:
@@ -305,6 +317,8 @@ user_stories:
     i_want: 分清 law-bench 哪些工具属对外商业面、哪些是内部评测与语料工具，只把商业面写进依赖
     so_that: 自动化不会把内部工具当稳定契约，对外话术也不会引用随时会变的内网面
     status: draft
+    links:
+      changes: [carry-data-ontology-stories]
     roles: [r-agent, r-kg-team]
     domains: [data-ontology]
     acceptance:
@@ -323,6 +337,8 @@ user_stories:
     i_want: 拿到实体声明时同时读到读数取自哪条通道、时点是什么（source + as_of），而不只在登记页看到样例的日期
     so_that: 能把声明直接接进建图流水线，并在读数过期时自己重取，不靠猜
     status: draft
+    links:
+      changes: [carry-data-ontology-stories]
     roles: [r-data-engineer, r-kg-team]
     domains: [data-ontology]
     acceptance:
@@ -364,6 +380,8 @@ user_stories:
     i_want: 一次导出某域全部实体与关系声明（机读格式）
     so_that: 下游图数据库构建消费一份产物，而不是逐实体抓接口
     status: draft
+    links:
+      changes: [carry-data-ontology-stories]
     roles: [r-data-engineer, r-kg-team]
     domains: [data-ontology]
     acceptance:
@@ -382,6 +400,8 @@ user_stories:
     i_want: 本体声明的写入闸拒绝缺 keys/display_columns 的实体
     so_that: 「机器读不出它是什么」的实体进不了本体（solves[0] 的问题面）
     status: draft
+    links:
+      changes: [carry-data-ontology-stories]
     roles: [r-steward, r-kg-team]
     domains: [data-ontology]
     acceptance:
@@ -400,6 +420,8 @@ user_stories:
     i_want: 同一实体在 legal-kg 与 data-ontology 两处出现时，能按 external_key 找到对齐关系
     so_that: 两个域共用控制台时（solves[1]）建图不出现两个孤岛
     status: draft
+    links:
+      changes: [carry-data-ontology-stories]
     roles: [r-kg-team, r-data-engineer]
     domains: [data-ontology]
     acceptance:
@@ -418,6 +440,8 @@ user_stories:
     i_want: 指定两个版本的域声明，拿到实体/字段级增删改清单
     so_that: 下游建图消费新版本前先看清变了什么
     status: draft
+    links:
+      changes: [carry-data-ontology-stories]
     roles: [r-data-engineer, r-kg-team]
     domains: [data-ontology]
     acceptance:
@@ -432,6 +456,11 @@ user_stories:
 
 
 history:
+
+  - version: 9
+    date: 2026-12-21
+    note: >-
+      补 links.changes：12 条 draft 故事（us-ont-*）挂 carry-data-ontology-stories，补全蓝图侧登记（此前只有 change 侧单向声称）。纯关系补登，故事正文与验收不变。
   - version: 8
     date: 2026-12-16
     note: >-

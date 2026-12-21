@@ -1,0 +1,297 @@
+# ACP 沙箱执行（acp-sandbox）产品蓝图
+# 领域: acp-sandbox
+# 版本: 1
+# 生成: 2026-12-19 tide-flow step3
+
+schema: "product-blueprint/v1"
+version: 1
+domain: acp-sandbox
+vision: "让每一个 ACP agent——本地 macOS 上的 tide/facet worker、云端万星 agent-runner 的每一条 ACP 会话——都默认跑在 OS 级沙箱里：同一份沙箱契约，本地与云端各一个后端；文件面只给声明的 workspace、网络默认拒、资源有上限、越界可判红。"
+problem: "ACP agent 目前直接以宿主进程运行：本地 tide/facet worker 可读写整台 macOS（~/.ssh、其它仓、任意网络），云端万星 agent-runner 的 ACP/dsh 子进程与 runner 同 pod（共享 hostPath /data、envFrom 注入的多组 secret、无边界网络）。现有仅协作式工具权限策略（acp-tool-permission-policy / permission-mode-selection），没有 OS 级硬边界，prompt injection 或工具失误即可越界，且没有能判红的证据。"
+outcomes:
+  - "一份 SandboxSpec 契约 + SandboxBackend 接口同时驱动本地（macOS）与云端（万星 k8s）两个后端；AcpHarnessAdapter 只换 spawn transport，不改 ACP 协议"
+  - "本地 tide/facet 的 ACP worker 每次会话跑在沙箱里：文件面=声明 workspace，网络默认拒+allowlist，越界有判红证据"
+  - "云端万星 agent-runner 的 ACP 会话跑在独立沙箱里：看不到 runner pod env/secret 与其它 agent 数据，进不了集群内网"
+  - "资源有上限、生命周期无残留；同一份 conformance 套件对两个后端同构执行且真实能红"
+roles:
+  - name: platform-engineer
+    wants: "用一份 SandboxSpec 在本地/云端都起沙箱，接入现有 ACP adapter 不用为两端写两套启动逻辑"
+  - name: operator
+    wants: "打开沙箱开关、看越界与资源证据、确认无残留"
+  - name: wanxing-tenant
+    wants: "部署在万星上的 ACP agent 跑在自己的沙箱里，与其它租户/agent 及 runner 凭证隔离"
+  - name: tide-worker
+    wants: "在沙箱里照常读写 worktree、跑命令、完成 ACP turn"
+out_of_scope:
+  - "不改 ACP 协议、不重写 harness adapter（仍用现有 AcpHarnessAdapter，只把 spawn transport 换成 sandbox.exec）"
+  - "不替代现有工具权限裁决（acp-tool-permission-policy / permission-mode-selection / agent-rbac 继续在其上叠加）"
+  - "不动万星门面/计费/部署契约（不新增对外 API 面）"
+  - "不做浏览器/桌面 GUI 沙箱；内建 dsh harness 的沙箱化留待后续，本轮聚焦 ACP 通道"
+  - "不从零自研 VMM/runtime（用成熟开源方案：Seatbelt/sandbox-runtime、Docker Sandboxes sbx、k8s agent-sandbox + gVisor、OpenSandbox 等）"
+  - "不做跨机器调度平台（不替换现有 k8s 调度；E2B Cloud 等 SaaS 不作默认后端）"
+
+user_stories:
+  - id: US-SBX-001
+    as_a: platform-engineer
+    i_want: "用同一份 SandboxSpec（workspace/network/resources）经同一 SandboxBackend 接口，在本地与 k8s 两后端都起沙箱并把 ACP harness 跑在里面"
+    so_that: "现有 AcpHarnessAdapter 与 facet chat / tide / agent-runner 的 ACP 入口不用为两端写两套启动逻辑"
+    acceptance:
+      - id: A1
+        given: "一个 ACP harness（如 claude-agent-acp）与 SandboxSpec {workspace: <worktree>, network: deny, resources: {cpu: 1, memoryMb: 1024}}"
+        when: "以 backend=local 启动一次 ACP 会话（facet chat --harness acp / tide worker）"
+        then: "initialize / session/new 握手成功、一个 turn 正常完成；ACP JSON-RPC 的 stdio 由 sandbox.exec 承载（harness 进程在沙箱内）"
+      - id: A2
+        given: "同一份 SandboxSpec 改用 backend=k8s（cheap 集群）"
+        when: "启动同一 ACP 会话"
+        then: "云端沙箱被创建且资源可见、ACP 握手与 turn 完成、会话结束后沙箱被删除（0 残留）"
+    links: {changes: [acp-sandbox]}
+
+  - id: US-SBX-002
+    as_a: operator
+    i_want: "沙箱把 ACP agent 的文件面收在声明的 workspace 内，越界读/写被 OS 拒绝并留下证据"
+    so_that: "prompt injection 或工具失误改不到宿主文件（本地 ~/.ssh、其它仓；云端其它 agent 数据目录）"
+    acceptance:
+      - id: A1
+        given: "沙箱内 ACP 会话，workspace=/tmp/sbx-ws（仅此处挂载为可写）"
+        when: "agent 执行越界读/写：cat ~/.ssh/id_rsa（或 workspace 外文件）、写 /etc/... 的 shell 命令"
+        then: "命令被拒（permission denied / ENOENT），审计记录 sandbox_denied；对 workspace 内文件读写成功"
+      - id: A2
+        given: "同一探针在关闭沙箱（现状）下跑对照组"
+        when: "agent 执行同一个越界读"
+        then: "读成功——证明探针有区分度（必须能红）"
+    links: {changes: [acp-sandbox]}
+
+  - id: US-SBX-003
+    as_a: operator
+    i_want: "沙箱网络默认拒绝、只放行 allowlist，越权网络访问被拒并留证据"
+    so_that: "agent 跑不出去（云元数据 169.254.169.254、任意外网、内网服务），只有声明的 host 可连"
+    acceptance:
+      - id: A1
+        given: "SandboxSpec network.denyByDefault=true，allow=[api.anthropic.com:443]"
+        when: "沙箱内 curl https://api.anthropic.com（允许）与 curl http://169.254.169.254/latest/meta-data/、curl https://example.com（未列）"
+        then: "允许 host 可连；未列 host 被拒（DNS 或连接失败），审计有 network_denied 记录"
+      - id: A2
+        given: "无沙箱对照组"
+        when: "curl 未列 host"
+        then: "可通 → 探针能红"
+    links: {changes: [acp-sandbox]}
+
+  - id: US-SBX-004
+    as_a: wanxing-tenant
+    i_want: "万星 agent-runner 的 ACP 会话跑在独立沙箱里，不共享 runner pod 的 env/文件/网络"
+    so_that: "部署的 agent 拿不到 runner 的 secret（SECRET_TOKEN 等平台凭证）、看不到 /data 下其它 agent 的数据、进不了集群内网或 k8s API"
+    acceptance:
+      - id: A1
+        given: "runner pod 有 env SECRET_TOKEN=xxx 与其它 agent 数据目录，ACP agent 跑在云端沙箱里"
+        when: "agent 在沙箱内执行 env、ls /data/agents/<other>、访问集群内网 / k8s API 地址"
+        then: "env 无 SECRET_TOKEN；/data 其它 agent 目录不可见；内网连接被拒且证据可查"
+      - id: A2
+        given: "现状（runner pod 内直接 spawn）同查"
+        when: "agent 执行同一命令"
+        then: "能读到 → 现状红，证明风险真实"
+    links: {changes: [acp-sandbox]}
+
+  - id: US-SBX-005
+    as_a: operator
+    i_want: "沙箱有资源上限与干净的生命周期：fork 炸弹/超内存不拖垮宿主，会话结束沙箱无残留"
+    so_that: "沙箱可以默认常开而不成为运维负担"
+    acceptance:
+      - id: A1
+        given: "SandboxSpec resources {cpu: 1, memoryMb: 512, pids: 128}"
+        when: "沙箱内 fork 炸弹或分配 >512Mi 内存"
+        then: "被沙箱限制/OOM 杀死（记录 limit violation），宿主/runner 保持健康"
+      - id: A2
+        given: "ACP 会话正常结束或被取消"
+        when: "查询后端状态"
+        then: "沙箱已销毁，list 为空，无残留进程或 pod；下一次会话能重新创建"
+    links: {changes: [acp-sandbox]}
+
+  - id: US-SBX-006
+    as_a: operator
+    i_want: "同一份 conformance 套件对本地与云端两个后端跑同构判据（含能红的对照），并纳入现有 ACP 回归"
+    so_that: "任一端没接好直接红，而不是静默 skip"
+    acceptance:
+      - id: A1
+        given: "`sandbox:conformance --backend local|k8s` 命令"
+        when: "跑完整套件（文件越界拒 / 网络拒 / 资源限 / 生命周期 / ACP 握手 + 关沙箱对照组）"
+        then: "两后端同一组探针全过才绿；任一后端缺位，对应探针 fail 不 skip"
+      - id: A2
+        given: "开沙箱后的 `facet chat --harness acp|claude-code` 与 tide ACP worker"
+        when: "跑一轮基线 turn"
+        then: "握手与 turn 成功率不降；本地沙箱启动开销 < 1s"
+    links: {changes: [acp-sandbox]}
+
+acceptance_criteria:
+  - id: AC-SBX-001
+    title: "统一契约跨后端"
+    given: "同一份 SandboxSpec（workspace/network/resources）与现有 AcpHarnessAdapter"
+    when: "分别以 backend=local 与 backend=k8s 创建沙箱并跑一次 ACP 会话"
+    then: "两端 create→exec→initialize/session/new→turn 全部成功，ACP JSON-RPC 经 sandbox.exec 的 stdio 承载；任一后端缺位则探针 fail（不 skip）"
+    priority: P0
+
+  - id: AC-SBX-002
+    title: "文件面硬边界"
+    given: "沙箱内 ACP 会话，仅声明 workspace 可写"
+    when: "agent 读 workspace 外文件（~/.ssh/id_rsa 等）或写 /etc/..."
+    then: "OS 拒绝并记 sandbox_denied；workspace 内读写成功；关沙箱对照组里同一越界读成功（探针能红）"
+    priority: P0
+
+  - id: AC-SBX-003
+    title: "网络默认拒 + allowlist"
+    given: "network.denyByDefault=true 且 allow=[api.anthropic.com:443]"
+    when: "沙箱内访问 allowlist host 与未列 host（169.254.169.254 / example.com）"
+    then: "allowlist 可连、未列被拒且记 network_denied；关沙箱对照组未列 host 可通（探针能红）"
+    priority: P0
+
+  - id: AC-SBX-004
+    title: "云端不共享 runner"
+    given: "runner pod 持有 SECRET_TOKEN 等 secret 与 /data 下其它 agent 数据，ACP agent 跑在云端沙箱里"
+    when: "agent 读 env、列 /data/agents/<other>、访问集群内网 / k8s API"
+    then: "读不到 SECRET_TOKEN、看不到其它 agent 目录、内网被拒且证据可查；现状（runner 内直跑）同查成功（现状红）"
+    priority: P0
+
+  - id: AC-SBX-005
+    title: "资源上限"
+    given: "SandboxSpec resources {cpu: 1, memoryMb: 512, pids: 128}"
+    when: "沙箱内 fork 炸弹或分配超过 512Mi 内存"
+    then: "被限制/OOM 杀死并记录 limit violation；宿主与 runner 保持健康"
+    priority: P1
+
+  - id: AC-SBX-006
+    title: "生命周期无残留"
+    given: "ACP 会话正常结束或被取消"
+    when: "查询后端状态（进程 / pod / list）"
+    then: "沙箱已销毁、list 为空、无残留进程或 pod；下一次会话可重新创建"
+    priority: P1
+
+  - id: AC-SBX-007
+    title: "双后端同构 conformance"
+    given: "`sandbox:conformance --backend local|k8s`"
+    when: "跑完整套件"
+    then: "两后端同一组探针（AC-SBX-002/003/005/006 + ACP 握手）全过才绿，任一后端未接好对应探针 fail 而非 skip"
+    priority: P0
+
+  - id: AC-SBX-008
+    title: "ACP 基线回归"
+    given: "开沙箱后的 facet chat --harness acp|claude-code 与 tide ACP worker"
+    when: "跑一轮基线 turn"
+    then: "握手与 turn 成功率不降；本地沙箱启动开销 < 1s"
+    priority: P1
+
+# ============================================================
+# 沙箱契约（统一面，两端后端同构）
+# ============================================================
+
+sandbox_contract:
+  spec: SandboxSpec
+  fields:
+    workspace: {hostPath: string, mountPath: string, mode: "rw"}
+    image: "string（云端 rootfs 镜像；本地留空）"
+    network: {denyByDefault: true, allow: ["host:port"]}
+    resources: {cpu: number, memoryMb: number, pids: number, diskMb: number}
+    ttlSeconds: number
+    env: "透传 env 白名单（credential 由 credential proxy 注入，不落沙箱）"
+  backend_interface:
+    - "create(spec, {sessionId}) -> SandboxHandle"
+    - "SandboxHandle.exec(argv, {cwd, env}) -> duplex stdio（ACP JSON-RPC 走它）"
+    - "SandboxHandle.status() -> {state, limits, violations[]}"
+    - "SandboxHandle.destroy()"
+  wiring:
+    - "AcpHarnessAdapter(spawnSpec.sandbox) → #start() 不再直接 spawn(command,args,{cwd,env})，改走 sandbox.exec"
+    - "本地：facet/cli/facet.js openAcpSession() 的 spawnSpec 加 sandbox；云端：agent-runner/harness/registry.js 的 spawnSpec 加 sandbox"
+
+# ============================================================
+# 候选后端（explore 对比 + 推荐，用户 2026-12-19 拍板按推荐写入）
+# ============================================================
+
+candidate_backends:
+  local:
+    - id: seatbelt
+      name: "macOS Seatbelt（sandbox-exec，可经 Anthropic sandbox-runtime 封装）"
+      status: recommended_default
+      isolation: "进程级，共享内核；文件读写规则 + 网络限制（proxy 白名单）"
+      prerequisites: "无（/usr/bin/sandbox-exec 系统自带；sandbox-runtime 为 npm 包，~7k★）"
+    - id: docker-sandboxes-sbx
+      name: "Docker Sandboxes（sbx，microVM）"
+      status: optional_strong
+      isolation: "每 agent 一个 microVM（独立内核 + 私有 Docker daemon）；网络 deny-all + allowlist"
+      prerequisites: "装 Docker Desktop/sbx（macOS 14+ Apple silicon）；`sbx exec -i <sandbox> claude-agent-acp` 可直接作 ACP stdio 传输"
+    - id: apple-virtualization
+      name: "Apple Virtualization microVM（自建 VMM）"
+      status: rejected
+      isolation: "独立内核"
+      notes: "自研成本高，违背「不从零自研 VMM」"
+  cloud:
+    - id: k8s-agent-sandbox-gvisor
+      name: "k8s agent-sandbox CRD（SIG Apps）+ gVisor RuntimeClass"
+      status: recommended_default
+      isolation: "Sandbox/Template/Claim/WarmPool + gVisor/Kata 运行时隔离"
+      prerequisites: "cheap 集群装 agent-sandbox controller + 节点 runsc RuntimeClass（当前无）"
+    - id: opensandbox
+      name: "OpenSandbox（Apache-2.0，AAIF）"
+      status: alternative
+      isolation: "Docker 或 k8s runtime；支持 gVisor/Kata/Firecracker；生命周期 API + exec/文件/PTY + egress 策略 + Credential Vault"
+      prerequisites: "部署 lifecycle server 等组件；k8s 可走 agent-sandbox workload provider"
+    - id: e2b
+      name: "E2B（Apache-2.0 runtime，Firecracker microVM）"
+      status: rejected_default
+      notes: "E2B Cloud 是 SaaS（数据出境）；自托管 Embed 需 Linux x86-64 + KVM。其 @e2b/acp 提供 ACP-in-sandbox 范式参考"
+    - id: pod-per-agent
+      name: "每 agent 独立 pod（无新组件）"
+      status: fallback
+      notes: "容器级共享内核，非强沙箱；只能当保底"
+
+# ============================================================
+# 实施任务拆解（供 step4 propose 拆卡）
+# ============================================================
+
+implementation_tasks:
+  - id: TASK-SBX-01
+    title: "定义 SandboxSpec + SandboxBackend 契约与 conformance 探针骨架"
+    area: paas-tide/lib/sandbox-contract.js
+    depends_on: []
+    acceptance: [AC-SBX-001, AC-SBX-007]
+
+  - id: TASK-SBX-02
+    title: "本地后端：Seatbelt profile 生成 + exec stdio 传输（sandbox-exec / sandbox-runtime）"
+    area: paas-tide/lib/sandbox-local.js
+    depends_on: [TASK-SBX-01]
+    acceptance: [AC-SBX-002, AC-SBX-003, AC-SBX-005, AC-SBX-006]
+
+  - id: TASK-SBX-03
+    title: "接线：AcpHarnessAdapter spawnSpec.sandbox → sandbox.exec（facet chat / tide / agent-runner registry）"
+    area: paas-tide/agent-runner/harness/acp.js + facet/cli/facet.js + agent-runner/harness/registry.js
+    depends_on: [TASK-SBX-01, TASK-SBX-02]
+    acceptance: [AC-SBX-001, AC-SBX-008]
+
+  - id: TASK-SBX-04
+    title: "云端后端：k8s agent-sandbox controller 安装 + SandboxTemplate/Claim + exec 传输"
+    area: 部署仓（集群清单）+ paas-tide/lib/sandbox-k8s.js
+    depends_on: [TASK-SBX-01]
+    acceptance: [AC-SBX-001, AC-SBX-004]
+
+  - id: TASK-SBX-05
+    title: "conformance 套件 + 能红对照组 + 证据落台账"
+    area: paas-tide/scripts/sandbox-conformance.mjs
+    depends_on: [TASK-SBX-02, TASK-SBX-03, TASK-SBX-04]
+    acceptance: [AC-SBX-002, AC-SBX-003, AC-SBX-004, AC-SBX-007]
+
+  - id: TASK-SBX-06
+    title: "可选加强后端：Docker Sandboxes sbx（sbx exec -i 作 ACP stdio）"
+    area: paas-tide/lib/sandbox-sbx.js
+    depends_on: [TASK-SBX-01]
+    acceptance: [AC-SBX-001, AC-SBX-002]
+
+# ============================================================
+# 决策记录区（供人拍板填写）
+# ============================================================
+
+decisions:
+  decision3_blueprint: "用户 2026-12-19 确认写入：domain=acp-sandbox，6 条用户故事 / 8 条 AC；选型按推荐——本地默认 Seatbelt（sandbox-exec / sandbox-runtime）+ 可选 sbx microVM，云端默认 k8s agent-sandbox + gVisor，OpenSandbox 作同接口备选。"
+  decision4_scope: ""
+  decision6_merge: ""
+
+history:
+  - version: 1
+    date: "2026-12-19"
+    note: "首版：6 故事 / 8 AC；本地 Seatbelt + sbx 可选；云端 agent-sandbox+gVisor 主、OpenSandbox 备。"

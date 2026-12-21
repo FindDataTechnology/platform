@@ -1,0 +1,241 @@
+# 产品蓝图：agent-rbac（智能体 RBAC · 统一授权裁决 · 传统系统接入 · AI 生成 CRUD）
+#
+# 依据（写文件前逐条核对，2026-12-18）：
+# - 已实现的主体模型：fd-mcp-registry registry/services/principal_service.py +
+#   registry/schemas/principal.py（user/agent/service 三类主体、agent 必须有
+#   owner、状态级联）；委托令牌 registry/api/grant_routes.py（scope/tenant/budget）。
+#   spec 真源：openspec/specs/principal-registry、delegation-grant（工作区根）。
+# - 工具/资产侧现有裁决半套：fd-mcp-registry registry/auth/access_resolver.py
+#   （server+tool 一次解析、fail-closed）、asset_permissions.py（四族资产
+#   list/create/modify/delete）、tool_filter.py（per-user 工具白名单）。
+# - 岗位工具面现有能力：paas/openspec/specs/pack-agent-scoping（preset 驱动收窄）、
+#   acp-tool-permission-policy（按 agent 策略裁决、dsh/ACP deny 集同源）；
+#   在途 change acp-readonly-role-tool-face（六档 toolFace 物化为
+#   .claude/settings.json allow/deny）。
+# - 目录权限雏形：paas/openspec/specs/permission-mode-selection（会话级 sandbox
+#   preset 人工切换 read-only/workspace-write/danger-full-access）；
+#   agent-runner spec「声明 data workspace 才可写」(paas/openspec/specs/agent-runner:252)。
+# - 业务系统身份：paas/openspec/specs/erp-gateway-proxy（服务端注入身份头、
+#   无会话 fail-closed、未绑定角色不注入）。
+# - 生成侧先例：builder-team-templates（四员 Builder 只产草稿、不代发布）、
+#   erp-template-foundry（spec→四件套脚手架且生成即过校验）。
+# - 现有权限面共五处且各判各的：ADMIN_GROUPS（server/auth.js）、registry 组∩scope
+#   （mcp_scopes_default）、pack allowTools（paas/lib/pack-manifest.js）、
+#   public-facing deny 集、role-system（spec 明说 v1 只管表现层）。
+# - 开源调研（2026-12-18，官方仓库/文档）：授权引擎首选 OpenFGA（CNCF 孵化、
+#   Zanzibar 关系模型、Node/Python SDK、单二进制+Postgres），次选 SpiceDB；
+#   Casbin 只够 groups→scope 平移、OPA/Cedar 是策略语言非授权存储。
+#   CRUD 生成参考 Amplication 模式（模型+权限声明→生成应用代码、代码内嵌裁决调用）；
+#   PostgREST+RLS 难表达 agent/service 主体区分，Hasura 重心已转 PromptQL，
+#   Directus/NocoDB 是整套低代码平台不合约束。
+# - 工具/目录沙箱调研（2026-12-18，官方文档/仓库）：Claude Code permissions 的
+#   deny→ask→allow 判序与 mcp__server__* 工具锚点、sandbox-runtime（mac seatbelt /
+#   Linux bubblewrap+seccomp；Landlock 在 Claude 与 Codex 两家现役实现里均只作兼容
+#   开关，别当主力边界）、Codex CLI 命名 profile（filesystem 逐 glob
+#   read|write|deny）与无审批面时「直接拒+WARNING 不默认放行」；MCP 授权规范
+#   （2026-07-28：OAuth2.1/PRM/RFC8707）无 per-tool scope 字段（SEP-1880/1881/2385
+#   均未通过），per-tool 裁决只能落在网关/宿主侧；A2A v1.0.0 Agent Card 有
+#   securitySchemes/securityRequirements、无 per-task 凭据字段。这些是 US-004 的
+#   实现选型参考。以上全部仅为 propose 阶段选型输入，本蓝图不钉实现。
+#
+# 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
+# 与 capability-domains.json（uses 只引用既有 id）。
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-18
+
+vision: >-
+  每个 agent 与 agent 团队都带着一份可判、可收窄、可撤销、可审计的授权运行：
+  它调哪些工具、读写哪些目录、碰哪些业务系统动作，由主体×动作×资源在一处裁决，
+  人给团队的权限岗位继承、岗位只许收窄；传统业务代码与 AI 新生成的 CRUD 服务
+  生来就接在这套裁决上，而不是各判各的。
+
+problem: >-
+  权限今天散在五处各判各的（ADMIN_GROUPS、registry 组∩scope、pack allowTools、
+  public-facing deny 集、只管表现层的 role-system），没有一颗统一的
+  「主体×动作×资源→allow/deny」：agent 主体立了模型却没有赋权面；本地目录权限
+  只有按会话人工切换的 sandbox preset，无语按岗位声明、无持久策略；传统业务 API
+  只到身份头注入，动作不进裁决、决策无跨系统记录；组在登录时定格，撤销要重新登录。
+  结果是「换了宿主就更宽松」「声明了限制≠限制在跑」这类缺陷无法从一处发现。
+
+outcomes:
+  - id: O1
+    text: 任一次越权尝试（工具/目录/业务 API）都在同一处被拒并留下同 schema 的决策记录
+  - id: O2
+    text: 团队授权被岗位缺省继承，岗位只能收窄不能放宽；改一处声明，工具面与目录面同时变
+  - id: O3
+    text: 新授权层只叠加不放宽既有四层闸（装包组门/registry scope/public-facing deny/pack allowTools）
+  - id: O4
+    text: 授权变更对下一请求即时生效，且每次裁决可按主体与时间检索（含 revoke 前后相反判定）
+  - id: O5
+    text: AI 团队从规格生成的 CRUD 服务生来受统一裁决管辖，生成物不携带自判权限
+
+roles:
+  - id: r-owner
+    name: 产品拥有者（团队主人）
+    wants: 给 agent 与团队授予最小必要权限，随时能收窄与撤销，出事能查到一次判定
+  - id: r-agent
+    name: AI agent（岗位）
+    wants: 清楚自己这一岗准做什么，越界时得到明确拒绝而不是静默失败
+  - id: r-pack-author
+    name: pack 作者
+    wants: 在 pack/persona 里声明岗位所需工具与目录，安装后由平台裁决，不自己造权限体系
+  - id: r-builder
+    name: AI 团队构建者
+    wants: 给出数据模型与权限声明，生成的 CRUD 服务自动接入统一裁决，不用手写鉴权
+  - id: r-operator
+    name: 运维者
+    wants: 授权决策可观测、可审计，降级面如实呈现「限制未生效」，不出现沉默放行
+
+out_of_scope:
+  - 不替换 Logto 身份源，不自研 IdP；组与组织仍来自 Logto claim
+  - 不做用量计费与配额（沿用 registry preflight 三件套）
+  - 不引入 Directus/NocoDB/Hasura 一类整套低代码平台
+  - 不做跨组织联邦授权与 B2B 委托链（本期只覆盖本租户内主体）
+  - 不在本期改 dsh/ACP 运行时本体（只在其既有裁决面上接策略来源）
+  - 新授权层不得绕开或替代既有四层闸，只叠加
+  - 不重写 fd-mcp-registry 既有 scope 存储，迁移按「平移后逐项收编」演进
+
+uses:
+  domains:
+    - yizuo-platform
+    - erp
+    - facet
+  capabilities:
+    - coding-workspace
+
+user_stories:
+  - id: us-rbac-single-decision-point
+    title: 工具/目录/业务动作由同一处裁决
+    as_a: r-owner
+    i_want: agent 调工具、读写目录、调业务 API 时，权限都由同一处判定，并留下同 schema 的决策记录
+    so_that: 「谁在什么资源上被拒过」只有一个答案，不用在五处各查各的
+    status: ready
+    roles: [r-owner, r-operator]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 某岗位声明可调工具 T、可改目录 D
+        when: 该岗位调 T 并写 D，另一岗位（未声明）调 T
+        then: 前者两类操作均放行，后者被拒；两条判定出现在同一决策记录面，schema 相同（含 principal/action/resource/verdict/reason）
+      - id: A2
+        given: 从岗位声明中移除工具 T 的授权
+        when: 同一岗位再次调 T
+        then: 被拒，且目录面行为不变——翻转一处声明只影响被声明的那一类（负例自证判据有区分度）
+
+  - id: us-rbac-role-inheritance
+    title: 团队授权由岗位继承，岗位只许收窄
+    as_a: r-owner
+    i_want: 给团队授一次权，其下岗位缺省继承；岗位自己的声明只能收窄，不能超出团队范围
+    so_that: 团队扩编不用逐岗重配，且不存在「岗位声明悄悄放大团队权限」
+    status: ready
+    roles: [r-owner, r-agent]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 团队授权含工具 A 与目录 D；岗位甲只声明工具 B、目录 E（均在团队范围内）
+        when: 岗位甲调 A 或写 D
+        then: 被拒（岗位声明收窄了继承面）；删除岗位甲的声明后同一操作放行（继承恢复的负例对照）
+      - id: A2
+        given: 岗位乙声明团队授权之外的工具 C
+        when: 保存该岗位声明
+        then: 保存被拒并指明超出团队授权的条目，不静默截断
+
+  - id: us-rbac-pack-layering
+    title: packs 经 RBAC 管 agent 与团队，且不绕既有四层闸
+    as_a: r-pack-author
+    i_want: 在 pack/persona 里声明岗位所需资源，安装后由统一裁决执行，同时照旧受装包组门与 registry scope 约束
+    so_that: pack 作者有一套声明可写，但新层不放宽任何既有闸
+    status: ready
+    roles: [r-pack-author, r-owner]
+    domains: [facet]
+    acceptance:
+      - id: A1
+        given: 一个岗位声明 legal 工具面，但安装账号不属于 legal 组（装包组门本应拦下）
+        when: 安装并尝试调用该工具
+        then: 仍被拒（新授权层未替代装包组门）；账号加入 legal 组后同一调用放行（负例对照）
+      - id: A2
+        given: 某 pack 的 persona 声明了资源集合
+        when: 安装到 workspace
+        then: 该岗位生效工具面 = 既有声明 ∩ 团队授权 ∩ pack allowTools，三者交集不放大只收窄
+
+  - id: us-rbac-local-directory
+    title: 岗位声明本地目录读改权限，运行时强制执行
+    as_a: r-agent
+    i_want: 我这一岗能读哪些目录、能改哪些目录被显式声明并在运行时被执行；越界写入得到明确拒绝
+    so_that: 「只读岗位」不是 persona 里的一句话，而是跑起来真的写不进去
+    status: ready
+    roles: [r-agent, r-owner, r-operator]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 岗位声明读 /a、读写 /b
+        when: 读 /a、写 /b、写 /a
+        then: 前两者成功；写 /a 被拒并留下决策记录（读≠写，负例自证）
+      - id: A2
+        given: 上述岗位的 /b 从 rw 降为 ro
+        when: 同一写 /b 操作再次执行
+        then: 被拒，决策记录 reason 指向降级后的声明；翻回 rw 恢复放行（负例对照）
+      - id: A3
+        given: 某 ACP 二进制不发起权限请求（无裁决落点）
+        when: 查看该岗位的生效状态
+        then: 读面如实呈现「工具/目录限制未生效（无权限请求面）」，不静默呈现为已生效
+
+  - id: us-rbac-business-api
+    title: 传统业务代码接入统一裁决
+    as_a: r-owner
+    i_want: 既有业务 REST 服务（如 ERP vertical API）的每个动作经统一裁决，只读凭据的写操作被拒且跨系统可查
+    so_that: 业务系统不再只靠身份头冒烟，动作级授权与决策记录与 agent 工具面同口径
+    status: ready
+    roles: [r-owner, r-agent]
+    domains: [erp]
+    acceptance:
+      - id: A1
+        given: 演示租户已配只读凭据的 agent 主体
+        when: 调 query_balance（读动作）
+        then: 放行返回余额读数；决策记录含该 principal、动作与资源
+      - id: A2
+        given: 同一只读凭据
+        when: 尝试过账（写动作）
+        then: 被明确拒绝（403/权限错误）且账簿数据不变（erp 蓝图 us-erp-readonly-agent-access 的既有判据保持），统一决策日志可按 principal 查到该条 deny（当前 403 只在进程内、无跨系统记录——这是本故事要补的差）
+
+  - id: us-rbac-crud-generation
+    title: AI 团队从规格生成 CRUD，生来接入统一裁决
+    as_a: r-builder
+    i_want: 给出数据模型+动作+权限声明，AI 团队生成 CRUD 服务代码，鉴权点内嵌统一裁决调用而非自造
+    so_that: 新服务上线第一天就有与既有系统同口径的授权与审计，没有「先裸奔后补鉴权」
+    status: ready
+    roles: [r-builder, r-owner]
+    domains: [yizuo-platform, erp]
+    acceptance:
+      - id: A1
+        given: 一份含 owner 字段与四动作（list/create/modify/delete）声明的规格
+        when: 生成服务并让 user 主体读写自己的行
+        then: 通过；读他人行被拒；agent 主体未获写授权时写入被拒（三态各一，负例自证）
+      - id: A2
+        given: 生成物源码
+        when: 审查鉴权路径
+        then: 每个写动作都经过统一裁决调用（决策日志可按该资源名过滤出对应条目），MUST NOT 出现生成物自带的独立角色表
+
+  - id: us-rbac-live-revocation-audit
+    title: 授权变更即时生效，判定可审计
+    as_a: r-owner
+    i_want: 撤销一个主体的授权后，它的下一请求立刻被拒（不重新登录）；任何一次 allow/deny 都能按主体与时间检索
+    so_that: 权限收回不是等下次登录碰运气，审计不靠翻五处日志拼图
+    status: ready
+    roles: [r-owner, r-operator]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 主体 S 已获工具 T 授权且刚成功调用过一次
+        when: 撤销授权后立即再调 T（会话与令牌不变）
+        then: 下一请求即被拒；决策记录出现 revoke 前后两条相反判定，可按主体过滤按时间排序读出
+      - id: A2
+        given: 决策记录面
+        when: 按主体 S 过滤
+        then: 返回该主体的全部 allow/deny 条目（含资源、动作、时间、reason）；无记录时返回空态，不伪造条目
+
+history:
+  - version: 1
+    date: 2026-12-18
+    note: 首版：用户 goal「agent RBAC + 传统业务代码接入 + AI 团队快速生成 CRUD + packs 权限管控 + 本地目录读改权限」；七故事覆盖统一裁决点/岗位继承收窄/packs 兼容/目录权限/业务 API 接入/生成接入/即时生效与审计。开源选型（OpenFGA 首选、Amplication 模式）仅记于文件头依据，未钉实现。

@@ -1,0 +1,92 @@
+# 产品蓝图：service-desk（客服台 · Chatwoot · 能力面）
+#
+# 依据（写文件前逐条复核，2026-12-14）：
+# - site-plaza/capability-domains.json `service-desk`：cluster=collaborate、
+#   entry=https://desk.finddatatech.cloud/、summary「人工客服的桌：收会话、分工、
+#   跟进工单，与智能体接待并存」、boundary「是人工客服面，不做智能体编排」
+# - 工作区证据：edge Caddyfile 的 chatwoot 路由（AGENTS.md 部署表 cheap 集群
+#   `chatwoot` Application）、crm-desk-reception-merchant skill（客服接待）
+#
+# 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-14
+
+vision: >-
+  智能体接待接不住的时候，人无缝接手：会话进同一张桌、分工清楚、工单跟到底。
+
+problem: >-
+  客服不是一个 agent 能包圆的：疑难要人接、投诉要人判、跟进要负责到底。
+  没有人工客服面时，agent 接待与人工跟进是断开的——客户要重述，团队不知道
+  谁在跟。客服台把这层补齐，并与智能体接待并存。
+
+outcomes:
+  - id: O1
+    text: 会话可从 agent 接待无缝转人工，客户不重述
+  - id: O2
+    text: 工单可分工、可跟进、可结单，责任到人
+  - id: O3
+    text: 人工与 agent 接待并存，交接有记录
+
+roles:
+  - id: r-agent-cs
+    name: 客服人员
+    wants: 一个收件箱接到所有会话，能分工与跟进
+  - id: r-customer
+    name: 客户
+    wants: 转人工后不用重述问题
+  - id: r-operator
+    name: 运营
+    wants: 接待量与工单状态可观察
+
+out_of_scope:
+  - 不做智能体编排（capability boundary；归 yizuo-cluster / wanxing-runtime）
+  - 不替代专业判断与产品答案本身（只是承载会话与工单的桌）
+  - 不做通用 CRM（客户资产主数据归各自产品线）
+
+uses:
+  components:
+    - DataTable
+    - FilterBar
+
+user_stories:
+  - id: us-sd-seamless-handoff
+    title: agent 接待无缝转人工
+    as_a: 客户
+    i_want: 转人工后客服看得到我与 agent 的完整对话
+    so_that: 不用把问题再说一遍
+    status: ready
+    roles: [r-customer, r-agent-cs]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 客户与 agent 已有多轮对话
+        when: 转人工
+        then: 客服台会话携带完整历史，客服从上下文继续，客户无需重述
+      - id: A2
+        given: 无客服在线
+        when: 客户请求转人工
+        then: 明确告知等待或转异步工单，不假装已有人接手
+
+  - id: us-sd-ticket-ownership
+    title: 工单分工与跟进到底
+    as_a: 客服人员
+    i_want: 会话能转成工单、指派到人、跟进到结单
+    so_that: 没有会话掉在地上
+    status: ready
+    roles: [r-agent-cs, r-operator]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 一个待跟进会话
+        when: 转工单并指派
+        then: 工单有负责人与状态；未结单前在负责人收件箱中可见
+      - id: A2
+        given: 工单被结单
+        when: 查看
+        then: 结单有结论与操作者记录，不被静默关闭
+
+history:
+  - version: 1
+    date: 2026-12-14
+    note: 首版：capability-domains service-desk 面首份蓝图（12 未注册面之一）。证据锚 capability-domains.json、chatwoot 部署、crm-desk-reception-merchant skill。

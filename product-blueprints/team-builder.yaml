@@ -1,0 +1,292 @@
+# 产品蓝图：team-builder（智能体团队构建与管理 · 建队能力域）
+#
+# 依据（写文件前逐条核对，2026-12-19）：
+# - 用户 2026-12-19 需求：优化「构建和管理智能体团队的智能体团队」；把知验台的本体
+#   与验证方案接入建队能力域；知验台能力成为 facet 基本能力（像其他 pack 一样
+#   下载到本地长期使用和管理）；被构建的智能体可选永忆/记忆机制、消息通知机制、
+#   知库权限；定期按实际使用情况自迭代；基于内部组件预存迭代所需信息；结构化
+#   留存关键对话与智能体交互（系统迭代与模型微调）；建队时按用户偏好授予 agent RBAC。
+# - 建队现状：docs/fleet-templates/team-builder-fleet.seed.json（Builder 建队队五岗：
+#   分诊台/团队架构师/蓝图构造师/智能体作者/分身工坊）；openspec/specs/builder-team-templates
+#   （四员只产草稿）；openspec/specs/agent-fleet-architect（fleet_draft/fleet_apply）；
+#   openspec/specs/fleet-blueprint-studio（团队蓝图 v2：五型断言）；openspec/specs/team-building-first-run。
+# - 逐岗字段现状：server/fleet-template.js MEMBER_RUNTIME_FIELDS = model/fallbackModel/
+#   effort/contextBudget/carrier/inputPolicy/concurrency/workbench/harness（+ memory.guidance
+#   ≤600 字）——没有逐岗记忆机制 / 通知机制 / 知库权限 / RBAC 声明。
+# - 知验台现状：openspec/specs/pack-bench-ability（manifest 顶层 bench：mode use|fork|share、
+#   assets ontology|ruler|gold|eval-suite、source version+digest、store platform|customer）；
+#   openspec/specs/facet-bench-resources（facet 端已发布本体+覆盖率视图）；
+#   product-blueprints/bench.yaml（10 故事，2 verified）；packs/ 14 个 pack 中没有 bench。
+# - 记忆/通知/知库：openspec/specs/pack-memory-declaration（pack 级四轴）、
+#   agent-memory-declaration（member memory.guidance）、fleet-turn-memory；
+#   openspec/specs/notification-inbox（人/agent 同一形状）；
+#   openspec/specs/knowledge-sharing-acl（audience）；product-blueprints/yongyi-memory.yaml / zhiku-knowledge.yaml。
+# - RBAC：product-blueprints/agent-rbac.yaml（7 条 ready 故事，0 change）——本蓝图只引用
+#   统一裁决模型；未落地前声明遇到未知项 fail-closed。
+# - 自迭代：openspec/specs/agent-self-iteration、skill-self-evolution、persona-self-evolution、
+#   fleet-owner-iteration；docs/team-steward.seed.json（只提案不落地）。
+# - 交互留存：无既有 spec/change（真缺口）。
+#
+# 注册状态：domain 名 team-builder 为本蓝图私有 key；不在 web/public/domains.json
+# 与 capability-domains.json（uses 只引用既有 id）。
+schema: product-blueprint/v1
+version: 2
+updated: 2026-12-19
+
+vision: >-
+  「构建和管理智能体团队」的智能体团队（Builder 建队队）升级为一条完整的建队体系：
+  建队即带知验台的本体与验证方案；知验台本身是 facet 可下载、可本地长期使用的
+  基础 pack；被建出的每个智能体按岗位选择记忆、通知、知库与 RBAC 权限；实际使用
+  数据与关键交互结构化留存，驱动定期、人批的自迭代。
+
+problem: >-
+  今天的建队只造「编制 + 工具面 + 草稿」：没有知验台的本体与验证方案，建出的团队
+  「干什么算对」没有尺子；知验台仍是平台内建面而不是可下载的 facet 基础 pack；
+  团队模板成员只认 model/effort/harness 等运行字段和 memory.guidance，不能逐岗选
+  永忆/记忆机制、消息通知机制、知库权限或 RBAC 权限；没有按真实使用数据定期迭代
+  的回路；关键对话与智能体交互没有结构化留存，系统迭代与模型微调没有语料底账；
+  建队设计时也不考虑 agent RBAC，无法按用户偏好授予最小必要的权限与能力。
+
+outcomes:
+  - id: O1
+    text: 建队产物（团队规格 / 团队蓝图）默认带知验台本体与验证方案，缺一不可交付
+  - id: O2
+    text: 知验台是 facet 的一个基础 pack：像其他 pack 一样可下载到本地，可装/可升/可卸、长期管理与使用
+  - id: O3
+    text: 被构建的每个智能体按岗位选择永忆与记忆机制、消息通知机制、知库权限，声明即生效
+  - id: O4
+    text: 团队按实际使用数据定期自迭代——只出带证据的建议单，经人批准才生效
+  - id: O5
+    text: 关键对话与智能体交互结构化留存、可追溯、可按权限导出，支撑系统迭代与模型微调
+  - id: O6
+    text: 建队即按用户偏好落地 agent RBAC——岗位继承、只收窄、越权被拒且可审计
+  - id: O7
+    text: 建队与迭代只依赖内部组件，并在建队时预存构建快照，为后续迭代留好底账
+
+roles:
+  - id: r-owner
+    name: 团队主人
+    wants: 用一句话说出要什么团队，团队生来带验证尺子、按我的偏好配好记忆/通知/知库/权限，越用越顺手
+  - id: r-builder
+    name: Builder 建队队（构建与管理智能体团队的智能体团队）
+    wants: 建队与管队时有完整的构建能力域——本体、验证方案、逐岗能力声明与迭代回路
+  - id: r-agent
+    name: 被构建的智能体（岗位）
+    wants: 清楚自己这一岗能读哪些记忆、从哪个渠道收通知、能看哪些知库、有哪些权限
+  - id: r-operator
+    name: 平台运维者
+    wants: 能力声明可观测、可审计，缺失或越界时 fail-closed 点名，不静默放行
+  - id: r-data
+    name: 数据 / 模型迭代者
+    wants: 关键对话与智能体交互有结构化留存，可按权限导出用于系统迭代与模型微调
+
+out_of_scope:
+  - 不实现团队运行时编排与调度（归 yizuo-platform / yizuo-cluster 蓝图）
+  - 不实现统一授权裁决引擎本体（归 agent-rbac 蓝图）
+  - 不实现知验台的评测/评分引擎（归 bench 蓝图）
+  - 不做模型微调训练流水线与标注平台（本文只做语料留存与导出）
+  - 不新建第二套记忆 / 通知 / 知库后端（复用永忆、notification-inbox、fd-knowledge）
+  - 不做跨组织联邦授权（同 agent-rbac 的 out_of_scope）
+
+uses:
+  domains:
+    - yizuo-platform
+    - facet
+    - bench
+  capabilities:
+    - yizuo-cluster
+    - yongyi-memory
+    - zhiyu-communication
+  components:
+    - DashboardGrid
+    - KPIRow
+    - DataTable
+    - FilterBar
+
+user_stories:
+  - id: us-tb-build-domain-bench-ontology-verify
+    title: 建队能力域默认带知验台的本体与验证方案
+    as_a: r-builder
+    i_want: 建队（团队架构师 / 蓝图构造师）产出的团队规格与团队蓝图里，自动带上知验台的本体与验证方案（尺子 / 金集 / 评测套件）
+    so_that: 团队从第一天就带着「怎么算做对」的判据，不靠感觉验收
+    status: ready
+    roles: [r-builder, r-owner]
+    domains: [bench, yizuo-platform]
+    links:
+      changes: [add-bench-ontology-event-awareness]
+    acceptance:
+      - id: A1
+        given: 一份新建团队草稿（能力域 + 岗位编制），知验台本体域已发布
+        when: 建队链产出团队规格 / 团队蓝图
+        then: 规格含 bench 声明块——ontology 域键、assets 至少含 ontology 与 eval-suite、source 固定 version 与 digest；缺任一项则建队校验报错并指名缺失字段
+      - id: A2
+        given: 一份只声明 ontology 没有验证方案（或只有验证方案没有本体）的团队规格
+        when: 提交建队 / 蓝图校验
+        then: 被拒并指名叫缺的那一半（负例自证），不得以「后续再补」静默通过
+
+  - id: us-tb-bench-facet-pack
+    title: 知验台成为 facet 基础 pack，可下载到本地长期使用和管理
+    as_a: r-owner
+    i_want: 像永忆 / 知库 pack 一样在 facet 安装 bench pack，把本体 / 尺子 / 金集 / 评测套件下载到本地，长期使用、升级、卸载
+    so_that: 不依赖云端控制台也能在本地跑知验台，资产版本与归属可管
+    status: ready
+    roles: [r-owner, r-operator]
+    domains: [facet, bench]
+    links:
+      changes:
+        - bench-as-facet-pack
+    acceptance:
+      - id: A1
+        given: 一台干净 facet 环境（本地 pack 清单）
+        when: 安装 bench pack（市场 / 本地 bundle 同链）
+        then: 本地出现 bench 能力面并列出资产清单（ontology / ruler / gold / eval-suite，各带版本与 digest），断网后仍可读
+      - id: A2
+        given: pack 声明 store.home=customer 而部署侧无客户存储绑定
+        when: 安装该 bench pack
+        then: 报告 awaiting-store-binding，平台存储无新增资产（不回落）；同 pack 改 store.home=platform 时报告 bound（负例对照）
+      - id: A3
+        given: bench pack 已安装
+        when: 卸载该 pack
+        then: bench 能力入口消失，本地已存资产按 store 归属保留（不无提示删除）；卸载后重装可读回同一版本资产
+
+  - id: us-tb-member-memory-choice
+    title: 建队时为岗位选择永忆与记忆机制
+    as_a: r-owner
+    i_want: 在团队模板 / 建队设计时为每个岗位单独选择记忆机制（专属区 / pack 共享 / 全库；读 / 写轴；记忆章程）
+    so_that: 不同岗位按需拿记忆，兄弟成员的专属区互不可见
+    status: ready
+    roles: [r-owner, r-agent]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 模板中两岗分别声明不同记忆范围——甲=专属区，乙=pack 共享只读
+        when: 实化团队并各自触发一轮
+        then: 甲只召回自己专属区与声明范围，乙读 pack 共享成功、读甲的专属区被拒并留下决策记录
+      - id: A2
+        given: 某岗声明了未知的 memory store 或越出团队授权的 scope
+        when: 保存团队模板 / 建队校验
+        then: 拒绝并指名岗位与字段（fail-closed），不静默降级成默认记忆机制
+
+  - id: us-tb-member-notify-choice
+    title: 建队时为岗位选择消息通知机制
+    as_a: r-owner
+    i_want: 逐岗选择通知渠道与档位（inbox / websocket / email / mattermost 等），并声明哪些产出或异常要通知谁
+    so_that: 每个岗位的产出和异常只到该到的地方，不乱刷屏也不漏
+    status: ready
+    roles: [r-owner, r-agent]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 两个岗位分别声明不同通知渠道——甲=inbox，乙=mattermost
+        when: 各触发一条岗位通知
+        then: 甲的通知只出现在 inbox，乙只走 mattermost；两条通知都符合同一种通知形状（recipient_kind=user|agent）
+      - id: A2
+        given: 某岗声明了部署未启用的通知渠道
+        when: 保存团队模板 / 建队校验
+        then: 如实报告该渠道不可用（不静默丢通知，也不改成默认渠道）
+
+  - id: us-tb-member-knowledge-role
+    title: 建队时为岗位选择知库权限
+    as_a: r-owner
+    i_want: 逐岗声明知库可见 audience 与 read / write / review 权限
+    so_that: 知库权限跟岗位走，不必全员一刀切
+    status: ready
+    roles: [r-owner, r-agent]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 甲岗只读 audience=A，乙岗读写 audience=B
+        when: 甲读 B、甲写 A、乙写 B
+        then: 甲读 B 被拒、甲写 A 被拒、乙写 B 成功（负例对照）
+      - id: A2
+        given: 某岗声明的知库权限超出团队授权
+        when: 保存团队模板 / 建队校验
+        then: 被拒并指名超出条目（不静默截断）
+
+  - id: us-tb-rbac-by-preference
+    title: 建队时按用户偏好给智能体授予基础设施权限与能力（agent RBAC）
+    as_a: r-owner
+    i_want: 设计团队时按我的偏好与岗位声明给每个智能体授予对应的工具、目录、业务动作权限，岗位只能收窄
+    so_that: 权限从建队第一天就可判、可收窄、可撤销、可审计
+    status: ready
+    roles: [r-owner, r-agent, r-operator]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 用户偏好声明 + 团队授权 + 岗位声明 + pack allowTools
+        when: 建队实化
+        then: 每岗生效权限是四者交集（只收窄不放宽）；越界调用被同一裁决点拒并落含 principal/action/resource/verdict/reason 的决策记录
+      - id: A2
+        given: 撤销某岗一份权限（会话与令牌不变）
+        when: 该岗下一次调用
+        then: 即时被拒（不回登录），决策记录可查到 revoke 前后两条相反判定
+      - id: A3
+        given: 统一裁决（agent-rbac）尚未落地
+        when: 建队校验一份含 RBAC 声明的团队规格
+        then: 未知权限项 fail-closed 拒绝并指明「待 agent-rbac 裁决」，不默认放行
+
+  - id: us-tb-self-iteration-usage
+    title: 团队按实际使用情况定期自迭代（只出建议单，人批后生效）
+    as_a: r-owner
+    i_want: 系统按节奏读团队的真实的实际使用数据——回合成败、工具调用、采纳与驳回、成本——产出带证据的优化建议单（改 persona / skill / 记忆声明 / 权限），经我批准后才改
+    so_that: 团队越用越顺手，但绝不会在无人拍板时被自动改配置
+    status: ready
+    roles: [r-owner, r-builder]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 团队运行了 N 轮且台账可读
+        when: 迭代周期到点
+        then: 产出一份带证据（轮次 / 指标 / 证据引用）的优化建议单进拍板队列；未批准前团队配置零变化（配置 diff 为空）
+      - id: A2
+        given: 建议被批准并落地
+        when: 下一周期复验
+        then: 报告「改善 / 未见改善 / 证据不足」三态之一；证据不足时不得宣称已改善
+      - id: A3
+        given: 使用数据不足或台账缺失
+        when: 迭代周期到点
+        then: 如实报「证据不足，不提案」，不凑建议单
+
+  - id: us-tb-build-snapshot-prefetch
+    title: 建队即存构建快照——只依赖内部组件，为以后迭代预存必要信息
+    as_a: r-operator
+    i_want: 每次建队或改队都落一份结构化构建快照（成员、能力域、记忆 / 通知 / 知库 / RBAC / bench 声明、引用版本与时间），且整条链只依赖内部组件
+    so_that: 迭代时可以按团队 id 回查「当初怎么建的」，不依赖外部服务或临时补数据
+    status: ready
+    roles: [r-operator, r-builder]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 一次建队实化完成
+        when: 按团队 id 读取构建快照
+        then: 得一份含全部成员声明与引用版本（pack / bench 的 version 与 digest）的结构化快照，字段齐全可机读
+      - id: A2
+        given: 快照引用了外部未声明服务或缺必填字段
+        when: 校验快照
+        then: 报缺并点名该字段 / 服务（不静默省略）；未引用任何外部服务时校验通过（负例对照）
+
+  - id: us-tb-interaction-trace-store
+    title: 关键对话与智能体交互结构化留存，可导出供系统迭代与模型微调
+    as_a: r-data
+    i_want: 关键对话、智能体交互（消息 / 工具调用 / 结果 / 判定）以结构化 schema 落库，可按会话或时间查询，并可按权限导出
+    so_that: 系统迭代与模型微调有可追溯的语料，不靠翻日志拼
+    status: ready
+    roles: [r-data, r-owner]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 一次含工具调用的多轮智能体交互
+        when: 回合结束
+        then: 落一条结构化记录（session / member / role / messages / tool_calls / results / verdict / timestamps / source 字段齐全），可按 session 或时间范围查询回放
+      - id: A2
+        given: 一次导出请求
+        when: 按过滤条件导出
+        then: 产出约定的 JSONL（每行一条、带记录 id 可回溯到原会话）；无权限者导出被拒并记审计；保留期外与应脱敏字段按规则处理
+
+history:
+  - version: 2
+    date: '2026-12-21'
+    note: us-tb-build-domain-bench-ontology-verify 挂 change add-bench-ontology-event-awareness（事件层并入该能力域的本体与验证方案）。
+  - version: 1
+    date: 2026-12-19
+    note: 首版：用户 2026-12-19 需求（建队能力域接入知验台本体与验证方案 / 知验台 facet pack 化 / 逐岗记忆·通知·知库·RBAC 选择 / 定期自迭代 / 构建快照 / 交互结构化留存）；9 条故事。仅 us-tb-bench-facet-pack 挂 change bench-as-facet-pack，其余待排。

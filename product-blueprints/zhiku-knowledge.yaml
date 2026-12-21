@@ -12,7 +12,7 @@
 # 注册状态：与 yongyi-memory 不同，知库尚未在 capability-domains.json 注册
 # 能力面（12 域无 knowledge 条目）；注册留人裁决。
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: 2026-12-19
 
 vision: >-
@@ -145,6 +145,8 @@ user_stories:
     links:
       changes:
         - knowledge-freshness-review
+      repos:
+        - fd-knowledge
     acceptance:
       - id: A1
         given: 一条知识页超过复审周期未复核
@@ -166,6 +168,8 @@ user_stories:
     links:
       changes:
         - memory-knowledge-promotion
+      repos:
+        - fd-knowledge
     acceptance:
       - id: A1
         given: 一条带来源的记忆页
@@ -201,6 +205,10 @@ user_stories:
         then: 拒绝并点名缺 source_ref（负例自证：缺来源的产物不许进知库）
 
 history:
+  - version: 4
+    date: '2026-12-21'
+    note: >-
+      跨仓关系补 links.repos：us-zk-freshness / us-zk-memory-promotion 挂 fd-knowledge 已归档的 knowledge-freshness-review 与 memory-knowledge-promotion，补全搜索空间。
   - version: 3
     date: 2026-12-19
     note: >-

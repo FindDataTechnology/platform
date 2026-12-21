@@ -51,7 +51,7 @@
 #   node scripts/check-product-blueprint.mjs --strict product-blueprints/education.yaml
 
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: 2026-12-15
 
 vision: >-
@@ -123,6 +123,8 @@ user_stories:
     i_want: 不登录直接打开启材检索（如「初中物理」），看到每条素材的许可层与可回访来源
     so_that: 备课时当场判断素材能不能用、来源能不能回访，不用逐个平台查版权
     status: ready
+    links:
+      changes: [carry-education-stories]
     roles: [r-teacher]
     domains: [education]
     acceptance:
@@ -141,6 +143,8 @@ user_stories:
     i_want: 经只读 MCP 取到与网页检索同一份素材记录，字段（许可层/来源/采集时间）完全一致
     so_that: 人和智能体读同一本目录，不必复制第二份数据，也不必猜网页与 API 是否同源
     status: draft
+    links:
+      changes: [carry-education-stories]
     roles: [r-agent, r-teacher]
     domains: [education]
     acceptance:
@@ -159,6 +163,8 @@ user_stories:
     i_want: 编目商业平台素材时只登记平台名、外链与许可层标注，正文一律不入库
     so_that: 编目面不承担版权风险，使用者点外链回原平台判断授权
     status: draft
+    links:
+      changes: [carry-education-stories]
     roles: [r-steward, r-teacher]
     domains: [education]
     acceptance:
@@ -177,6 +183,8 @@ user_stories:
     i_want: 对常用检索条件建立订阅，该方向有新素材入库时能收到更新
     so_that: 不必反复手动检索同一组许可素材
     status: draft
+    links:
+      changes: [carry-education-stories]
     roles: [r-teacher, r-steward]
     domains: [education]
     acceptance:
@@ -195,6 +203,8 @@ user_stories:
     i_want: 打开单条素材详情就读到 license_tier、source_url、ingested_at，并顺着 source_url 回原平台核对
     so_that: 一条素材能不能用，一次点击就能判完，不必开三个平台比对
     status: draft
+    links:
+      changes: [carry-education-stories]
     roles: [r-teacher]
     domains: [education]
     acceptance:
@@ -213,6 +223,8 @@ user_stories:
     i_want: 在目录里先看许可层——公版（如 cc0_pd）直接可用，其余只给外链让我回原平台判授权
     so_that: 版权判断留在原平台，我不替平台背书，也不会误用未授权正文
     status: draft
+    links:
+      changes: [carry-education-stories]
     roles: [r-teacher]
     domains: [education]
     acceptance:
@@ -231,6 +243,8 @@ user_stories:
     i_want: 编目一条新素材时 license_tier、source_url、ingested_at 缺一即拒收，并点名缺哪个
     so_that: 「每条素材带许可层、可回访来源与采集时间」是入库硬闸，不靠事后抽查
     status: draft
+    links:
+      changes: [carry-education-stories]
     roles: [r-steward]
     domains: [education]
     acceptance:
@@ -249,6 +263,8 @@ user_stories:
     i_want: 先调 edu_overview 拿到许可层分布，再按许可层（如 cc0_pd）检索，而不是先拉全量再自己筛
     so_that: 一次调用就知道这个方向有多少可用素材，不必把全量记录搬进上下文
     status: draft
+    links:
+      changes: [carry-education-stories]
     roles: [r-agent, r-teacher]
     domains: [education]
     acceptance:
@@ -270,6 +286,8 @@ user_stories:
     i_want: 说一句「检索初中物理的许可素材」就拿到素材与许可层
     so_that: 第一次使用不用学检索语法
     status: ready
+    links:
+      changes: [carry-education-stories]
     roles: [r-teacher, r-agent]
     domains: [education]
     acceptance:
@@ -288,6 +306,8 @@ user_stories:
     i_want: 从素材详情里直接回访原站，并看到采集时间
     so_that: 引用前能核实现状，不用把编目时的快照当现状
     status: draft
+    links:
+      changes: [carry-education-stories]
     roles: [r-teacher, r-steward]
     domains: [education]
     acceptance:
@@ -306,6 +326,8 @@ user_stories:
     i_want: 有人对商业平台素材请求全文时，系统明确拒绝并给外链
     so_that: 「只存元数据与外链不取正文」的边界（boundaries 第一条）有可判负例
     status: draft
+    links:
+      changes: [carry-education-stories]
     roles: [r-steward, r-agent]
     domains: [education]
     acceptance:
@@ -324,6 +346,8 @@ user_stories:
     i_want: 经匿名只读 MCP 只能读；尝试写入或改订阅时收到明确拒绝
     so_that: 无凭据的 agent 也能安全接上同一份记录（outcomes 第二条）
     status: draft
+    links:
+      changes: [carry-education-stories]
     roles: [r-agent, r-steward]
     domains: [education]
     acceptance:
@@ -338,6 +362,11 @@ user_stories:
 
 
 history:
+
+  - version: 4
+    date: 2026-12-21
+    note: >-
+      补 links.changes：12 条故事（us-edu-*）挂 carry-education-stories，补全蓝图侧登记（此前只有 change 侧单向声称）。纯关系补登，故事正文与验收不变。
   - version: 3
     date: 2026-12-15
     note: >-
