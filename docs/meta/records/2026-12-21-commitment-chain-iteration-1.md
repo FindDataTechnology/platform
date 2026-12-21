@@ -21,7 +21,7 @@
 
 - `tide-commitment-chain-v0`：8 条 Requirement（五类公民 ID 与生命周期、A1–A12、链文档形状、版本与维护策略）；`lib/commitment-chain.js`（纯函数）+ `scripts/tide-commitment-chain.mjs`（只读 CLI，`--file`）。
 - `tide-commitment-chain-gate`：3 条 ADDED Requirement——落盘位置 `openspec/changes/<id>/commitment.json` 与目录补全、`--change` 读面、A7 硬闸 opt-in（`missing` 追加段名 `commitment-chain`，挡住 F11 ci-only 降级）。
-- 规模：新增 7 个文件共 1701 行（kernel 376、store 110、CLI 156、测试 1059）；三处既有文件接线（`server/tide-task-plan.js`、`scripts/tide.mjs`、`scripts/tide-inspect.mjs`）。以上文件仍是未提交状态（HEAD `7e1cfba570` + worktree dirty）。
+- 规模：新增 7 个文件共 1701 行（kernel 376、store 110、CLI 156、测试 1059）；三处既有文件接线（`server/tide-task-plan.js`、`scripts/tide.mjs`、`scripts/tide-inspect.mjs`）。落地：干净分支 `tide/commitment-chain`（worktree `~/finddata/paas-tide-cc-wt`）提交 `b5423d418c`；链的 `change.head` 指向 `b5423d418c`、`ancestors` 保留 `7e1cfba570`（A6 可追溯）；原 main worktree 的未提交副本保留未动。
 
 ## 3. 判定（Verification）
 

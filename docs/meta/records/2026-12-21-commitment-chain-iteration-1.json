@@ -5,8 +5,11 @@
     "specs": [
       "spec:meta-paradigm"
     ],
-    "head": "7e1cfba570023bcb67218ae44716a51e677efcbc",
-    "state": "decided"
+    "head": "b5423d418c7a4fe7029fae8094aad8a63fdeb76c",
+    "state": "decided",
+    "ancestors": [
+      "7e1cfba570023bcb67218ae44716a51e677efcbc"
+    ]
   },
   "context": {
     "iteration": 1,
