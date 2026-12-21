@@ -1508,10 +1508,11 @@ async function main(rawArgv) {
     // and adds a 「归档: …」note, `--json` carries `archived: {path}` (null while
     // active).
     let archivedPath = null;
+    let openspecRoots = null;
     try {
       const { resolveOpenspecRoots, findArchivePath } = await import("./tide-reconcile.mjs");
-      const roots = resolveOpenspecRoots();
-      archivedPath = findArchivePath(changeId, roots.archive) ?? null;
+      openspecRoots = resolveOpenspecRoots();
+      archivedPath = findArchivePath(changeId, openspecRoots.archive) ?? null;
     } catch {
       // A root scan failure is not evidence of "not archived"; leave null and
       // let the normal judgment answer (it must not block a real verdict).
@@ -1650,7 +1651,17 @@ async function main(rawArgv) {
         eventError = err;
       }
     };
-    const result = mergeGateFor({ changeId, tasks, reviews, recordEvent, gateDetailOf, verifyOnlyPlan });
+    // A7 硬闸（tide-commitment-chain-gate）：声明了 commitment.json 的 change
+    // 必须五段链 lint ok 才可准入；没声明（loadCommitmentGate → null）的存量
+    // change 判据原样。段名 `commitment-chain` 落在既有 missing[] 里。
+    let commitment = null;
+    try {
+      const { loadCommitmentGate } = await import("../lib/commitment-chain-store.js");
+      commitment = loadCommitmentGate(changeId, { roots: openspecRoots ?? undefined });
+    } catch {
+      commitment = null;
+    }
+    const result = mergeGateFor({ changeId, tasks, reviews, recordEvent, gateDetailOf, verifyOnlyPlan, commitment });
     // Archiving is reported alongside the verdict, never instead of it
     // (2026-12-19): an archived change keeps its evidence, and a later audit
     // must still be able to read the judgment. `archivedPath` is null while the

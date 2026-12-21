@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*), Bash(git:*), Bash(npx:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.10.0"
+  version: "1.12.0"
 ---
 
 > **入口梯度**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide`（逐级降级，语义等价）；档位与自检见 `tide-onboard`。
@@ -43,14 +43,8 @@ tide status            # 只读探测：当前波次与 change 在途状态
 ```markdown
 # flow state for <change-id>
 lane: deep
-step1_goal: done
-step2_explore: done
-step3_blueprint: done
-step4_change: running
-step5_dispatch: pending
-step6_accept: pending
-step7_archive: pending
-step8_next: pending
+step1_goal: done | step2_explore: done | step3_blueprint: done | step4_change: running
+step5_dispatch: pending | step6_accept: pending | step7_archive: pending | step8_next: pending
 decision_goal: <谁/何时确认了哪版目标契约；逐条改了什么>
 decision_program: <谁/何时确认了哪些里程碑进战役>
 ```
@@ -151,13 +145,11 @@ deep 全程只有两次：① **目标契约**（含世界级基准）；② **�
 
 ## Guardrails
 
-- 不跳过 `tide-goal` 分道；不替用户选 deep/demo/fix。
-- deep 只收能力切片：不立纸面 change、不立 8 分钟小 change；不合格就并入或降道。
-- 不替人拍板目标契约与战役；也不在战役内逐 change 求批准。
+- 不替用户分道、不替人拍板目标契约与战役，也不在战役内逐 change 求批准。
+- deep 只收能力切片：不立纸面 change、不立 8 分钟小 change；不合格并入或降道；demo/fix 不得借 deep 名目立 change。
 - 对话即读面：目标契约、蓝图草稿、战役、next 摘要必须完整打印正文，不得只说「已写入 <路径>」。
 - 不 `git reset --hard` 解冲突；不重派 blocked 卡——先 `tide ask` 补证据。
-- demo/fix 不得借 deep 流程的名目立 change。
-- 不把「发/改 tag」当上线前提或需求颗粒度（tag 挂载在用户身上）；不据本地旧克隆判线上状态；不拿「只在帮助页/只进 main/只过单测」当完成。
+- 不把「发/改 tag」当上线前提或需求颗粒度，不据本地旧克隆判线上状态，不拿「只进 main/只过单测」当完成（见特殊处置）。
 
 ## Entry types
 

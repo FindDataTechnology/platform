@@ -1,0 +1,142 @@
+{
+  "schema": "tide-commitment/v0",
+  "change": {
+    "id": "change:meta-commitment-chain-iteration-1",
+    "specs": [
+      "spec:meta-paradigm"
+    ],
+    "head": "b5423d418c7a4fe7029fae8094aad8a63fdeb76c",
+    "state": "decided",
+    "ancestors": [
+      "7e1cfba570023bcb67218ae44716a51e677efcbc"
+    ]
+  },
+  "context": {
+    "iteration": 1,
+    "routeStep": 3,
+    "route": [
+      "声明 v0",
+      "竖切片",
+      "元层记录",
+      "指标",
+      "跨领域"
+    ],
+    "tideChanges": [
+      "tide-commitment-chain-v0",
+      "tide-commitment-chain-gate"
+    ],
+    "tideEvidence": [
+      "ev:sha256:2abb9d950ad9",
+      "ev:sha256:784ba86d964e",
+      "ev:sha256:8eb9ac984be9",
+      "ev:sha256:0721fdf84268",
+      "ev:sha256:c8bf19f66614",
+      "ev:sha256:48ea123607ac"
+    ],
+    "record": "docs/meta/records/2026-12-21-commitment-chain-iteration-1.md"
+  },
+  "verifyConditions": [
+    {
+      "id": "vc:meta-iteration-1/two-real-chains-green",
+      "kind": "command",
+      "target": "bash -c 'node scripts/tide-commitment-chain.mjs --change tide-commitment-chain-v0 --json >/dev/null && node scripts/tide-commitment-chain.mjs --change tide-commitment-chain-gate --json >/dev/null'",
+      "expect": "exit-0",
+      "bound_to": "spec:meta-paradigm",
+      "state": "active",
+      "statement": "证伪判据 1：两条真实 Tide change 都能读出五段链且 ok=true"
+    },
+    {
+      "id": "vc:meta-iteration-1/hard-gate-rejects-bad-chain",
+      "kind": "command",
+      "target": "node --test test/tide-commitment-chain-gate.test.mjs",
+      "expect": "exit-0",
+      "bound_to": "spec:meta-paradigm",
+      "state": "active",
+      "statement": "证伪判据 2：坏链使 admit 不可合（missing 含 commitment-chain），好链可合"
+    },
+    {
+      "id": "vc:meta-iteration-1/zero-regression-fleet",
+      "kind": "command",
+      "target": "bash -c 'node --test lib/commitment-chain.test.mjs && node --test test/tide-commitment-chain-store.test.mjs && node --test scripts/test-tide-commitment-chain.mjs && node --test test/tide-admit.test.mjs'",
+      "expect": "exit-0",
+      "bound_to": "spec:meta-paradigm",
+      "state": "active",
+      "statement": "证伪判据 3：存量 change 判据零回归（admit 18 用例 + kernel/store/CLI 回归）"
+    },
+    {
+      "id": "vc:meta-iteration-1/meta-records-lint",
+      "kind": "command",
+      "target": "node --test test/tide-meta-records.test.mjs",
+      "expect": "exit-0",
+      "bound_to": "spec:meta-paradigm",
+      "state": "active",
+      "statement": "元层记录本身机检：lint ok、spec 文档在、同名复盘在、引用 Tide change 在"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ev:sha256:2d8bdfe03a76",
+      "vc": "vc:meta-iteration-1/two-real-chains-green",
+      "commit": "7e1cfba570023bcb67218ae44716a51e677efcbc",
+      "run_id": "run-20261221T172848+0800-two-real-chains",
+      "observed": "pass",
+      "reproduce": "bash -c 'node scripts/tide-commitment-chain.mjs --change tide-commitment-chain-v0 --json >/dev/null && node scripts/tide-commitment-chain.mjs --change tide-commitment-chain-gate --json >/dev/null'",
+      "harness": "doubao",
+      "at": "2026-12-21T17:28:48+08:00",
+      "result": "exit 0; tide-commitment-chain-v0 与 tide-commitment-chain-gate 均 ok=true",
+      "note": "worktree dirty: 元层记录与既有改动尚未提交（HEAD=7e1cfba570）"
+    },
+    {
+      "id": "ev:sha256:0ab002352d71",
+      "vc": "vc:meta-iteration-1/hard-gate-rejects-bad-chain",
+      "commit": "7e1cfba570023bcb67218ae44716a51e677efcbc",
+      "run_id": "run-20261221T172849+0800-hard-gate",
+      "observed": "pass",
+      "reproduce": "node --test test/tide-commitment-chain-gate.test.mjs",
+      "harness": "doubao",
+      "at": "2026-12-21T17:28:49+08:00",
+      "result": "tests 3 pass 3 fail 0",
+      "note": "worktree dirty: 元层记录与既有改动尚未提交（HEAD=7e1cfba570）"
+    },
+    {
+      "id": "ev:sha256:77f554226fd5",
+      "vc": "vc:meta-iteration-1/zero-regression-fleet",
+      "commit": "7e1cfba570023bcb67218ae44716a51e677efcbc",
+      "run_id": "run-20261221T172852+0800-zero-regression",
+      "observed": "pass",
+      "reproduce": "bash -c 'node --test lib/commitment-chain.test.mjs && node --test test/tide-commitment-chain-store.test.mjs && node --test scripts/test-tide-commitment-chain.mjs && node --test test/tide-admit.test.mjs'",
+      "harness": "doubao",
+      "at": "2026-12-21T17:28:52+08:00",
+      "result": "tests 14+3+7+18 = 42 pass 0 fail",
+      "note": "worktree dirty: 元层记录与既有改动尚未提交（HEAD=7e1cfba570）"
+    },
+    {
+      "vc": "vc:meta-iteration-1/meta-records-lint",
+      "commit": "7e1cfba570023bcb67218ae44716a51e677efcbc",
+      "run_id": "run-20261221T172910+0800-meta-records-lint",
+      "observed": "pass",
+      "reproduce": "node --test test/tide-meta-records.test.mjs",
+      "harness": "doubao",
+      "at": "2026-12-21T17:29:13+08:00",
+      "result": "tests 1 pass 1 fail 0（test/tide-meta-records.test.mjs）",
+      "note": "worktree dirty: 元层记录与既有改动尚未提交（HEAD=7e1cfba570）",
+      "id": "ev:sha256:4be44866dfb0"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "dec:meta-commitment-chain-iteration-1/1",
+      "issuer": "role:meta-team",
+      "verdict": "approve",
+      "cites": [
+        "ev:sha256:2d8bdfe03a76",
+        "ev:sha256:0ab002352d71",
+        "ev:sha256:77f554226fd5",
+        "ev:sha256:4be44866dfb0"
+      ],
+      "rationale": "路线第 1–2 步（声明 v0 → 竖切片）的元层裁决：三条可证伪判据均通过（两条真链 ok=true、坏链被硬闸拒、存量零回归），8 条反例已写回记录与 gate change；样本仅 2 条真实 change，只授权继续路线第 4 步（指标）与第 5 步（跨领域 domain pack），不宣称范式已成立。main-agent 以 meta-team 岗位本机执行，未走台账波次。",
+      "issued_at": "2026-12-21T17:29:20+08:00",
+      "state": "active"
+    }
+  ]
+}

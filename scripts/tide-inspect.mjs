@@ -495,6 +495,7 @@ async function main() {
     if (cards.length) {
       const { collectAcrossWaves } = await import("./tide.mjs");
       const { mergeGateFor } = await import("../server/tide-task-plan.js");
+      const { loadCommitmentGate } = await import("../lib/commitment-chain-store.js");
       const ledger = await import("../lib/wave-ledger.js");
       const judged = new Set();
       for (const { changeId } of cards) {
@@ -508,7 +509,10 @@ async function main() {
           if (!found) continue;
           const tasks = found.tasks.filter((t) => t?.changeId === changeId);
           const reviews = ledger.listReviewsAcrossWaves(changeId);
-          const result = mergeGateFor({ changeId, tasks, reviews, recordEvent: null });
+          // 同一把尺子：admit 的 A7 硬闸（tide-commitment-chain-gate）也在这里判，
+          // 否则「admission NOW passes」会把被缺链挡住的 merge 卡误收成 stale。
+          const commitment = loadCommitmentGate(changeId);
+          const result = mergeGateFor({ changeId, tasks, reviews, recordEvent: null, commitment });
           ok = result?.ok === true && Array.isArray(result?.missing) && result.missing.length === 0;
         } catch { /* cannot judge this change → leave the card as it is */ continue; }
         if (!ok) continue;

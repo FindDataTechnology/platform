@@ -69,3 +69,19 @@ tide task 的 settle 证据里 `turn_timeout` / `TURN_STALLED`（后者是 `add-
 
 - **fable 禁止用于 worker 回合**：其他会话已把它用满。claude acp 配 `deepseek-flash`（网关别名）可以用，豆包 acp 可以用。
 - 派发前自查：命令里出现的模型名不得解析到 fable；claude provider 的 settings `model` 字段是 fable 时，`--model` 覆盖不了它（见陷阱 2），换别名而不是换 flag。
+
+## 七、豆包 CLI 账号：登录 / 登出直接用豆包自己的命令（2026-12-21）
+
+豆包 harness 的登录态属于豆包 CLI 自己，**不在 tide / ACP harness 的配置里**——别去翻 `acp-local-harnesses.js`、`harness.json` 找登录入口。ACP 用的二进制是 `~/.local/share/doubao-native/node_modules/.bin/doubao`（catalog 的 `INSTALL_PATHS.doubao`），`doubao acp serve` 与它共用同一份登录态：
+
+```bash
+DB=~/.local/share/doubao-native/node_modules/.bin/doubao
+$DB auth status        # 看登录状态；--verify 顺带验会话
+$DB logout             # 退出登录（顺带停掉当前账号下运行中的任务）
+$DB login --qr=png     # 出二维码：stdout 打 QR_IMAGE=<png 路径>，等豆包 App 扫码确认
+$DB login --qr=full    # 另一形态：终端里直接打二维码（small 小号）
+```
+
+- `--qr=png` 出的是临时图片，登录流程结束即清理——要发给用户就先把文件复制出来。
+- 已登录时 `doubao login` 不重复扫码；换账号先 `logout` 再 `login`。
+- 别和 PATH 上的 `/opt/homebrew/bin/doubao`（doubao-cli，另一套 CLI）混：那套的登录命令是 `doubao headless login`，与 ACP harness 用的不是同一个。

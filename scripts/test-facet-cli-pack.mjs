@@ -167,6 +167,46 @@ test("pack helpers: local dir resolves, default = single agent, prompt carries p
   assert.equal(first.agents.length, 8);
 });
 
+test("pack prompt budget: 按真进 SYSTEM_PROMPT 的字数算（前缀+正文），超预算 loud 告知不静默丢", async () => {
+  const { buildPackSystemPrompt, packSkillBudget } = await import(pathToFileURL(CLI).href);
+  const root = "/tmp/budget-root";
+  const pack = { id: "demo-pack", name: "演示包" };
+  const persona = { text: "你是评审岗：只按包内技能评审。", source: "agents[reviewer].persona" };
+  const skills = [
+    { name: "a-skill", description: "技能 A", body: `# A\n${"a".repeat(900)}`, bodySource: "manifest.skills[].content" },
+    { name: "b-skill", description: "技能 B", body: `# B\n${"b".repeat(900)}`, bodySource: "manifest.skills[].content" },
+  ];
+  const agent = { id: "tide-reviewer", name: "评审岗" };
+
+  // 缺省预算（无 prompt_budget_chars）：两篇正文都在，usedChars = 前缀 + 两篇正文
+  const plain = packSkillBudget({ pack, agent, persona, skills, root });
+  assert.equal(plain.overflow, false);
+  assert.deepEqual(plain.included, ["a-skill", "b-skill"]);
+  assert.equal(plain.declared, false);
+  assert.equal(plain.budgetChars, 32_000, "缺省预算 32k（24k bodies-only 口径下 reviewer 已实际越线）");
+  assert.equal(plain.usedChars, plain.introChars + skills[0].body.length + skills[1].body.length, "口径含 persona/header/catalog 前缀，不是只数正文");
+
+  // agent.prompt_budget_chars 优先：刚好放下 a-skill 放不下 b-skill
+  const tight = { ...agent, prompt_budget_chars: plain.introChars + skills[0].body.length + 1 };
+  const budget = packSkillBudget({ pack, agent: tight, persona, skills, root });
+  assert.equal(budget.declared, true);
+  assert.equal(budget.overflow, true);
+  assert.deepEqual(budget.excluded.map((e) => e.name), ["b-skill"]);
+
+  const prompt = buildPackSystemPrompt({ pack, agent: tight, persona, skills, mcpTools: {}, mcpServers: [], root });
+  assert.match(prompt, /### 技能 a-skill\n# A/, "放得下的技能正文照常注入");
+  assert.ok(!prompt.includes("b".repeat(50)), "超预算技能的正文不许半截注入");
+  assert.match(prompt, /### 技能 b-skill\n（⚠ 超出注入预算：正文 \d+ 字，预算 \d+ 字（前缀\+已注入 \d+），未注入——全文在 \/tmp\/budget-root\/skills\/b-skill\/SKILL\.md/);
+  assert.match(prompt, /用前先 Read；不要假装读过它/, "占位行要给出路，不是静默消失");
+
+  // limit 小于前缀本身：persona 超预算 → 明确报错，正文全不注（不静默崩）
+  const tooTight = { ...agent, prompt_budget_chars: 10 };
+  const errored = packSkillBudget({ pack, agent: tooTight, persona, skills, root });
+  assert.match(errored.error, /exceeds budget/);
+  const erroredPrompt = buildPackSystemPrompt({ pack, agent: tooTight, persona, skills, mcpTools: {}, mcpServers: [], root });
+  assert.match(erroredPrompt, /⚠ 注入预算配置有误（persona exceeds budget/);
+});
+
 test("chat --pack: one turn returns text, persona + skills land in the session workspace", async () => {
   const bodies = [];
   const stub = await startMessagesStub({ text: STUB_TEXT, model: "deepseek-flash", onRequest: (_entry, body) => bodies.push(body) });
@@ -198,6 +238,38 @@ test("chat --pack: one turn returns text, persona + skills land in the session w
       bodies.some((b) => b.includes("你是数智分身导师") && b.includes("# 数智分身：把用户的知识变成一个可发布的 AI 分身")),
       "the model request body carried BOTH the pack persona and the skill body",
     );
+  } finally {
+    await stub.close();
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("chat --pack banner: 打 skill-prompt 预算行；声明的小预算把技能挤出时 loud（⚠ 行 + system-prompt 占位）", async () => {
+  const stub = await startMessagesStub({ text: STUB_TEXT, model: "deepseek-flash" });
+  const { home, env } = sandbox();
+  try {
+    writeProvider(home, { baseUrl: stub.url, apiKey: BYOK_KEY, model: "deepseek-flash" });
+    const ok = await run(["chat", "--pack", DIGITAL_TWIN, "--prompt", "说一句"], { ...env });
+    assert.equal(ok.code, 0, ok.stderr);
+    assert.match(ok.stdout, /预算\s+skill-prompt: agent=digital-twin\/mentor used=\d+ budget=32000 excluded=-/, "缺省预算 32k 的 skill-prompt 诊断行");
+
+    const dir = path.join(home, "tight-pack");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({
+      id: "tight-pack",
+      name: "紧预算包",
+      agents: [{ id: "reviewer", persona: "你是紧预算岗：只答一句。", prompt_budget_chars: 500 }],
+      skills: [{ name: "big-skill", description: "大技能", content: `# 大技能\n${"甲".repeat(2000)}` }],
+      mcpServers: [],
+    }, null, 2) + "\n");
+    const tight = await run(["chat", "--pack", dir, "--prompt", "说一句"], { ...env });
+    assert.equal(tight.code, 0, tight.stderr);
+    assert.match(tight.stdout, /skill-prompt: agent=tight-pack\/reviewer used=\d+ budget=500 excluded=big-skill/);
+    assert.match(tight.stdout, /⚠ 超预算：big-skill 的正文没有进 SYSTEM_PROMPT/, "超预算必须在 banner 上响，不静默");
+    const promptFile = path.join(home, ".facet", "chat", "workspace", ".facet", "pack", "tight-pack", "reviewer", "system-prompt.md");
+    const promptText = fs.readFileSync(promptFile, "utf8");
+    assert.match(promptText, /### 技能 big-skill\n（⚠ 超出注入预算：正文 \d+ 字，预算 500 字/);
+    assert.ok(!promptText.includes("甲".repeat(50)), "被挤出的技能正文不许半截进 SYSTEM_PROMPT");
   } finally {
     await stub.close();
     fs.rmSync(home, { recursive: true, force: true });
