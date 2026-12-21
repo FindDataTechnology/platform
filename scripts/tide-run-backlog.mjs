@@ -3187,6 +3187,21 @@ export function mergeCardNeeds(planSpecs = []) {
 }
 
 /**
+ * Change-level story scenarios ride only the TERMINAL implement card(s) — the
+ * ones no other implement card waits on. Attaching them to every implement card
+ * deadlocks any change whose scenarios test a later card's deliverable: card 1.1
+ * waits on scenario A2 (which tests 1.2) while 1.2 needs 1.1 (measured
+ * 2026-12-21 on tide-interrupted-task-resume: A2/A3 red until 1.2 lands, 1.2
+ * never dispatchable). Review/verify cards never carry them — their round has
+ * no worker that could make a change-level scenario pass.
+ */
+export function terminalImplementIds(planSpecs = []) {
+  const impl = (planSpecs ?? []).filter((s) => s?.kind === "implement");
+  const dependedOn = new Set(impl.flatMap((s) => (Array.isArray(s.needs) ? s.needs : [])));
+  return impl.map((s) => s.id).filter((id) => typeof id === "string" && id && !dependedOn.has(id));
+}
+
+/**
  * The steward round's FIRST STEP, as one line (F14 4.1). The first battle burnt
  * 19min to ETIMEDOUT because the round never read the admission gate; the rule
  * is now the round's second line: read the gate, and a refusal ends the turn.
@@ -4394,6 +4409,13 @@ for (const change of changeList) {
     }
     const isMergeRound = ROLE === "steward";
     const cardSpecs = isMergeRound ? [mergeSpec] : [...specs, mergeSpec];
+    // Terminal implement card: no OTHER implement card waits on it. Only
+    // implement→implement edges count — a review/verify card always needs the
+    // last implement card, and counting that would leave no terminal card at
+    // all (the scenarios would attach to nothing).
+    const implementSpecs = specs.filter((s) => s.kind === "implement");
+    const dependedOn = new Set(implementSpecs.flatMap((s) => (Array.isArray(s.needs) ? s.needs : [])));
+    const isTerminalImplement = (spec) => spec.kind === "implement" && !dependedOn.has(spec.id);
     // A steward round registers its card in the wave the plan ran in (resolved
     // above); every other round opens its own wave as before.
     const cardWaveId = isMergeRound ? (stewardWaveByChange.get(change) ?? wave.waveId) : wave.waveId;
@@ -4542,7 +4564,16 @@ for (const change of changeList) {
         baseSha,
         branch,
         fileWhitelist: whitelist,
-        acceptance: spec.kind === "implement" && storyScenarios.length > 0
+        // Story scenarios are CHANGE-level evidence (they test the whole
+        // delivery), so they ride only the terminal implement cards — the ones
+        // no other implement card waits on. Appending them to EVERY card makes
+        // card 1.1 wait on a scenario that tests card 1.2's deliverable while
+        // 1.2 needs 1.1: a real deadlock (measured 2026-12-21 on
+        // tide-interrupted-task-resume, A2/A3 green only after 1.2 lands).
+        // Review/verify cards keep their own acceptance: the change-level
+        // scenarios reach the gate through the terminal implement card, and a
+        // reviewer card has no worker round that could make them pass.
+        acceptance: spec.kind === "implement" && storyScenarios.length > 0 && isTerminalImplement(spec)
           ? [...spec.acceptance, ...storyScenarios]
           : spec.acceptance,
         deliverable: spec.deliverable,
