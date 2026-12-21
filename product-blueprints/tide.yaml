@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 45
+version: 46
 updated: 2026-12-17
 vision: tide 是「人给意图、机器给证据」的开发舰队：目标写成产品蓝图与用户故事，故事拆成 change 与卡，卡在隔离树里并行实施，完成由确定性 gate 判，合并只在 implement/review/verify 三行证据齐备时放行；任何时刻的进度与证据都能从台账读出。
 problem: 直到今天，tide 的机制全部长在代码与台账里，没有故事级的承诺载体：派发、实施、验证、 合并准入、预算各自有命令，却没有任何一处回答「tide 向使用者承诺了什么、哪条已验证、 缺口在哪」。后果是所有自修只有机制面登记，蓝图看板永远不覆盖 tide 自身；机制退化 （例如 gate 长期 0 次 pass、unknown 被折算成 pass）也没有故事级判据能红。
@@ -112,6 +112,9 @@ user_stories:
     - tide-reader-env-gated-coverage
     - tide-regate-block-transition
     - story-verification-mechanism
+    - tide-commitment-chain-gate
+    - tide-commitment-chain-v0
+    - tide-commitment-chain-write
   acceptance:
   - id: A1
     given: 一张已 settle 的实施卡
@@ -143,6 +146,8 @@ user_stories:
     changes:
     - tide-steward-two-tier-close
     - tide-story-evidence
+    - tide-commitment-chain-gate
+    - tide-commitment-chain-v0
   acceptance:
   - id: A1
     given: 一个三行齐备且 verdict 全 pass 的 change（实例：expose-tide-merge-admission）
@@ -192,6 +197,9 @@ user_stories:
     changes:
     - tide-blueprint-evidence
     - tide-story-evidence
+    - tide-commitment-chain-gate
+    - tide-commitment-chain-v0
+    - tide-commitment-chain-write
   roles:
   - r-verifier
   - r-steward
@@ -1030,6 +1038,9 @@ user_stories:
     when: 泵并发派发
     then: 两条 lane 的 cwd/repo/whitelist 各自正确，互不串仓；卫星仓不可用（缺失/非 git）时具名跳过不崩泵
 history:
+- version: 46
+  date: '2026-12-21'
+  note: 关系对账：补挂 commitment-chain 系列 / carry 系列故事链接（changes --strict 存量债清理）。
 - version: 42
   date: '2026-12-18'
   note: 5 条故事挂 tide-story-evidence（11 场景：调度/gate 四项/admit/台账/change 证据）。

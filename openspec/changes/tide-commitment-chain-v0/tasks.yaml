@@ -1,0 +1,69 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-commitment-chain-v0
+    harness: doubao
+    files:
+      - lib/commitment-chain.js
+      - lib/commitment-chain.test.mjs
+    acceptance:
+      - id: commitment-chain-pure-lint
+        kind: command-succeeds
+        command: node --test lib/commitment-chain.test.mjs
+        note: |
+          纯函数全验（node:test，无 IO、不写台账）：
+          (A1) 导出 SCHEMA === "tide-commitment/v0"、makeEvidenceId(内容)→ev:sha256:<12hex>、五实体 ID 校验正则
+               （spec:/change:/vc:/ev:sha256:/dec:），非法 ID 判 violation；
+          (A2) lintChain(doc) 实现 A1–A12，每条断言至少一对红/绿用例；violation 形如 {code:"A1".."A12", path, message}；
+          (A3) A1 归属：change.specs 为空或引不存在 spec → violation；
+               A2：vc 缺 kind/target/expect/bound_to 任一 → violation；只有 statement 无 target → violation；
+          (A4) A3/A4：evidence 绑定的 vc 不存在或非唯一 → violation；observed 不在 {pass,fail,undetermined} → violation；
+               makeEvidenceId 对同内容稳定（幂等），同 ID 不同内容 → violation；
+          (A5) A5/A11：approve 的 cites 覆盖的 vc 集合不是必需 vc 超集 → violation；缺 reason_code 或不在
+               {implementation-defect,verify-defect,env-flake,spec-gap} 的 reject → violation；
+          (A6) A6/A7/A8：evidence.commit 与 change.head 不匹配且不可追溯 → violation；无有效 approve → violation；
+               被 revoke Decision 指向的 approve 失效；revoke 删原记录 → violation；
+          (A7) A9：同一 ev 被两处 cites → 不报错且反查返回两个引用者；A10：undetermined 不折算 pass/fail；
+               A12：evidence=[] 且 legacyNotes 非空 → missing 项 reason="legacy-missing"；
+          (A8) missingLinks(doc) 返回缺环 [{ring, reason}]；缺字段 fail-closed（violation，不跳过、不默认通过）。
+          负例（必须红）：删掉 A5 覆盖检查 → A5 用例红；把 undetermined 折成 pass → A10 用例红。
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-commitment-chain-v0
+    needs: ["1.1"]
+    harness: doubao
+    files:
+      - scripts/tide-commitment-chain.mjs
+      - scripts/test-tide-commitment-chain.mjs
+    acceptance:
+      - id: commitment-chain-cli-readonly
+        kind: command-succeeds
+        command: node --test scripts/test-tide-commitment-chain.mjs
+        note: |
+          CLI 全验（临时目录夹具 mkdtempSync；不写真实台账）：
+          (A1) `node scripts/tide-commitment-chain.mjs --file <chain.json> --json` 输出可 JSON.parse：
+               {schema, ok, specs, change, verifyConditions, evidence, decisions, missing, violations}；
+          (A2) 五段齐全且无 violation → ok=true、missing=[]、exit 0；
+          (A3) `decisions: []` → ok=false、violations 含 code=A7、missing 含 {ring:"decision"}、exit 1（stdout 仍是合法 JSON）；
+          (A4) `evidence: []` 且 legacyNotes 非空 → missing 含 {ring:"evidence", reason:"legacy-missing"}、exit 1；
+          (A5) 只读：运行前后比对夹具目录内容与 mtime 不变；脚本不 import 台账写路径（静态 grep 无 write/append 调用）；
+               `--file` 缺失或文件不存在 → exit 2 且 stderr 有说明；
+          负例（必须红）：把 exit 1 改成 exit 0 → A3 红；把 missing 写死成 [] → A3/A4 红。
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-commitment-chain-v0
+    needs: ["1.2"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: commitment-chain-e2e-green
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-commitment-chain-v0 --strict && node --test lib/commitment-chain.test.mjs && node --test scripts/test-tide-commitment-chain.mjs'
+        note: |
+          三份判据全绿：spec 8 条 Requirement 的 Scenario 都有真证据（A1–A12 断言），strict 过；
+          并在本机用一条真实 change 的坏链夹具跑一次 CLI（verify 岗补证据）：
+          ok=false、exit 1、violations 至少含 A7。

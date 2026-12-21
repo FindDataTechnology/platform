@@ -1,3 +1,17 @@
+---
+stories:
+  - us-ym-admin-surface
+  - us-ym-agent-private
+  - us-ym-cross-session
+  - us-ym-handoff
+  - us-ym-handoff-closure
+  - us-ym-links-network
+  - us-ym-pack-shared
+  - us-ym-recall-quality
+  - us-ym-temp-share
+  - us-ym-temporal-truth
+---
+
 # Proposal: yongyi-memory-story-evidence-batch1
 
 ## Why

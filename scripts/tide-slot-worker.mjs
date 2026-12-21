@@ -14,6 +14,7 @@
 import { readFileSync, writeFileSync, mkdirSync, openSync, closeSync, unlinkSync, statSync, readdirSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
 import os from "node:os";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { claimableEntry, planKey } from "./lib/pull-plan.mjs";
@@ -202,7 +203,18 @@ function runLane(entry) {
   // stash 也失败时直接拒绝本轮 lane（fail-closed），绝不在旧树上启动测试。
   let syncOk = false;
   try {
-    try { execFileSync("git", ["-C", wt, "fetch", "origin", "main", "-q"], { stdio: "ignore", timeout: 30_000 }); } catch { /* 离线时用现有 origin/main */ }
+    // 30s→120s 且 5 分钟新鲜度门（2026-12-21 实测）：gitee 单次 fetch main 19.4s，
+    // 18 槽并发全 fetch 时超 30s 必超时 → merge/reset 连环失败 → fail-closed 冷却
+    // 10min，池子空转。worktree 共享同一 refs，一个槽刷新全机可见；stamp 文件记
+    // 最近成功 fetch 时间（packed-refs 让 ref 文件 mtime 不可靠）。
+    try {
+      const stamp = path.join(os.tmpdir(), `tide-slot-fetch-${createHash("md5").update(repoOfLane).digest("hex").slice(0, 8)}.stamp`);
+      const fresh = (() => { try { return Date.now() - statSync(stamp).mtimeMs < 300_000; } catch { return false; } })();
+      if (!fresh) {
+        execFileSync("git", ["-C", wt, "fetch", "origin", "main", "-q"], { stdio: "ignore", timeout: 120_000 });
+        try { writeFileSync(stamp, String(Date.now())); } catch { /* best-effort */ }
+      }
+    } catch { /* 离线时用现有 origin/main */ }
     // 2026-12-20 #41 补充：旧 worker/旧冲突留下的 MERGE_HEAD 会让 `git stash` 直接失败
     // （"needs merge" / "could not write index"），fail-closed 后这些 change 永远启动不了。
     // 起 lane 前先 abort 遗留未完成合并、清掉无持有者且 >60s 的陈旧 index.lock，再 stash。

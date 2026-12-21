@@ -1,0 +1,70 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-commitment-chain-gate
+    harness: doubao
+    files:
+      - lib/commitment-chain-store.js
+      - scripts/tide-commitment-chain.mjs
+      - test/tide-commitment-chain-store.test.mjs
+    acceptance:
+      - id: commitment-chain-store-readface
+        kind: command-succeeds
+        command: bash -c 'node --test test/tide-commitment-chain-store.test.mjs && node --test scripts/test-tide-commitment-chain.mjs'
+        note: |
+          落盘形态 + --change 读面（G1/G2）：
+          (G1) openspec/changes/<id>/commitment.json 是落盘位置；change.id / change.specs 省略时由
+               change 目录补全（specs/<capability>/ → spec:<capability>），已写明的值不被覆盖；
+               archive/YYYY-MM-DD-<id>/commitment.json 也能被 findCommitmentFile 找到；
+               未声明 → loadCommitmentGate 返回 null；声明但 JSON 损坏 → declared:true、ok:false、带 error（fail-closed）；
+          (G2) `node scripts/tide-commitment-chain.mjs --change <id> --json`（TIDE_OPENSPEC_LOCAL_ROOT 夹具根）
+               → ok=true、change.id=change:<id>、specs=[spec:<capability>]、exit 0，运行前后夹具目录内容/mtime 不变；
+               未声明 commitment.json → exit 2 且 stderr 点名 commitment.json；--file 与 --change 同给 → exit 2；
+          回归：scripts/test-tide-commitment-chain.mjs 原 7 用例全绿（--file 行为不变）。
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-commitment-chain-gate
+    needs: ["1.1"]
+    harness: doubao
+    files:
+      - server/tide-task-plan.js
+      - scripts/tide.mjs
+      - scripts/tide-inspect.mjs
+      - test/tide-commitment-chain-gate.test.mjs
+    acceptance:
+      - id: commitment-chain-a7-gate
+        kind: command-succeeds
+        command: bash -c 'node --test test/tide-commitment-chain-gate.test.mjs && node --test test/tide-admit.test.mjs'
+        note: |
+          A7 硬闸接入（G3/G4）：
+          (G3) 真 sqlite 台账夹具（implement done∧gate pass + review pass + verify pass）+ 夹具 openspec 根：
+               未声明 commitment.json → tide admit ok=true missing=[] exit 0（存量判据原样）；
+               声明坏链（decisions: []）→ mergeGateFor missing 含 "commitment-chain"、ok=false；
+               tide admit --json exit 1、ok=false、missing 含 commitment-chain、键集仍为八个
+               （archived, changeId, envGatedPending, evidence, missing, nextActions, ok, verifySource）；
+               人读行含「不可合」与 commitment-chain；换回完整链 → ok=true missing=[] exit 0；
+               mergeGateFor 直接单测：commitment=null 不加段；commitment.ok=false 追加 commitment-chain；
+          (G4) admit 判定前后夹具 change 目录（含 commitment.json）内容与 mtime 不变；
+          回归：test/tide-admit.test.mjs 原 18 用例全绿（未声明 change 的 admit 行为不变）。
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-commitment-chain-gate
+    needs: ["1.2"]
+    files:
+      - openspec/changes/tide-commitment-chain-v0/commitment.json
+      - openspec/changes/tide-commitment-chain-gate/commitment.json
+    cls: codeable
+    acceptance:
+      - id: commitment-chain-gate-dogfood-e2e
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-commitment-chain-gate --strict && node --test lib/commitment-chain.test.mjs && node --test test/tide-commitment-chain-store.test.mjs && node --test test/tide-commitment-chain-gate.test.mjs && node --test scripts/test-tide-commitment-chain.mjs && node --test test/tide-admit.test.mjs && node scripts/tide-commitment-chain.mjs --change tide-commitment-chain-v0 --json'
+        note: |
+          全量判据 + 首个真实 dogfood 链：
+          openspec strict 过；v0 纯函数 14 用例 + store 3 用例 + gate 3 用例 + CLI 7 用例 + admit 18 用例全绿；
+          `--change tide-commitment-chain-v0 --json` 输出 ok=true：3 条 active VerifyCondition、3 条 ev:sha256 实跑
+          pass Evidence、1 条 approve Decision（cites 覆盖 3 条 VC）、change.state=decided、change.head 与
+          Evidence.commit 一致（A6）；缺 decision 的坏链必须 ok=false / exit 1（见 gate 用例）。

@@ -1312,7 +1312,18 @@ function latestReviewFor(reviews, taskId) {
  * `verifySource` names which channel was accepted: `verify-row` |
  * `combined-judge-card` | `implement-gate-detail` | `missing`.
  */
-export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent = null, gateDetailOf = null, verifyOnlyPlan = false, now = Date.now() } = {}) {
+export function mergeGateFor({
+  changeId,
+  tasks = [],
+  reviews = [],
+  recordEvent = null,
+  gateDetailOf = null,
+  verifyOnlyPlan = false,
+  // A7 硬闸（tide-commitment-chain-gate）：loadCommitmentGate(changeId) 的五段链
+  // lint 结果。null = 该 change 没声明 commitment.json（存量判据原样）。
+  commitment = null,
+  now = Date.now(),
+} = {}) {
   if (!changeId || typeof changeId !== "string") throw new Error("MERGE_GATE_CHANGE_ID_REQUIRED");
   // Cancelled cards are not evidence: a superseded/duplicate segment card
   // (measured 12-13 03:05: two legacy umbrella review/verify cards queued
@@ -1440,7 +1451,14 @@ export function mergeGateFor({ changeId, tasks = [], reviews = [], recordEvent =
     }
   }
 
-  // ── F11 (tide-merge-gate-ci-pending): a ci-only gap is an environment gate ─
+  // ── A7 硬闸（tide-commitment-chain-gate）：声明了 commitment.json 的 change ──
+// 五段链 lint ok 才可准入；commitment 为 null 的存量 change 判据原样。
+// 挡在 F11 降级之前：ci-only 降级不得替它兜底。
+if (commitment && commitment.ok !== true) {
+  missing.push("commitment-chain");
+}
+
+// ── F11 (tide-merge-gate-ci-pending): a ci-only gap is an environment gate ─
   //
   // When EVERYTHING the change still owes is a ci-only-unknown implement gate,
   // admit it as `env_gated_pending`: not pass (ci was never judged), not fail

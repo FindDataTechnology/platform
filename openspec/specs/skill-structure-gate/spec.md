@@ -7,7 +7,7 @@ TBD - created by archiving change equip-skill-structure-gate. Update Purpose aft
 
 ### Requirement: Skill 结构闸判六条骨架规则
 
-`scripts/check-skill-structure.mjs` SHALL 对指定 pack 的每个 `SKILL.md` 判定六条结构规则，每条以固定 code 报告：`ENTRY_SELFCHECK`（环境自检段存在且含至少一条只读探测命令）、`INPUT_CONTRACT`（参数缺省与歧义处理写明）、`HANDLE_STATES`（至少两个 state→动作分支）、`OUTPUT_CONTRACT`（完成后向用户报告什么）、`GUARDRAILS`（不做清单节）、`ENTRY_TYPES`（模糊进入与明确进入的分型）。退出码 SHALL 三态：0 = 全绿或仅白名单内债；1 = 白名单外结构违规（逐条点名 file + code）；2 = 判不出（pack 不存在/无 SKILL.md）。
+`scripts/check-skill-structure.mjs` SHALL 对指定 pack 的每个 `SKILL.md` 判定六条结构规则，每条以固定 code 报告：`ENTRY_SELFCHECK`（环境自检段存在且含至少一条只读探测命令）、`INPUT_CONTRACT`（参数缺省与歧义处理写明）、`HANDLE_STATES`（至少两个 state→动作分支，且至少一条分支的动作部分落到可执行动作：反引号命令 / `exit N` / 大写错误码 / 裸 CLI——纯散文不算）、`OUTPUT_CONTRACT`（完成后向用户报告什么）、`GUARDRAILS`（不做清单节）、`ENTRY_TYPES`（模糊进入与明确进入的分型）；另有第七条 `REFERENCE_DANGLING`（正文提到的 `references/<x>.md` 必须相对技能目录或仓库根真实存在；无技能目录上下文时该条不判红）。退出码 SHALL 三态：0 = 全绿或仅白名单内债；1 = 白名单外结构违规（逐条点名 file + code）；2 = 判不出（pack 不存在/无 SKILL.md）。
 
 #### Scenario: 存量技能缺骨架时被点名
 

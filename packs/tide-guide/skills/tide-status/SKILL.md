@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.10.0"
+  version: "1.12.0"
 ---
 
 # 看进度与 gate（tide-status）
@@ -20,13 +20,8 @@ tide show <taskId>     # 摘要头（gate 人话 + 下一步 + runCwd）+ 最近
 默认只列最近 10 个波次；`--all` 全量，`--json` 给脚本。行尾 `[LIVE]` = 还在跑。台账是进度的**唯一**口径（`openspec status` 只答工件写完没）；taskId 形如 `bl-<change>--<任务id>`，tasks.md 勾选只是投影不算交付。
 
 ## 真实输出
-```text
-$ tide status
-facet-components  ready=1/1  [closed]  (backlog-1796902416147 · tide-backlog)
-$ tide list --wave <id>  →  facet-components · [ready] gate=unknown (bl-facet-components)
-$ tide show bl-facet-components
-gate: unknown — 判不出（不算过）；下一步: 不能合 — tide ask <id> "…"
-```
+
+本机实跑样例见 `references/gate-verdicts.md`（波次行 `change  ready=N/M  [closed]  (waveId · fleet)`、任务行 `change · [ready] gate=unknown (taskId)`）。
 
 ## Input
 `tide status [--all]`；`tide list --wave <id>`；`tide show <taskId>`——id 都从上一级输出行尾取。多波次 active 且用户未指明→列出让用户选，不要猜。

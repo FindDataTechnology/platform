@@ -475,6 +475,21 @@ test("every tide skill body stays inside its line budget and drops the blacklist
   }
 });
 
+test("入口自检段是同一句规范行（引用块式技能逐字一致，不许各写各的）", () => {
+  const canonical =
+    "> **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试；档位与降级见 `tide-onboard`。";
+  const { skills } = packSkills(PACK);
+  let blockquote = 0;
+  for (const name of skills) {
+    const text = readFileSync(path.join(PACK, "skills", name, "SKILL.md"), "utf8");
+    assert.ok(text.includes("第 0 步：入口自检"), `${name} 缺入口自检段——六条结构线的 ENTRY_SELFCHECK 不能退`);
+    if (!text.includes("> **第 0 步：入口自检**")) continue;
+    blockquote += 1;
+    assert.ok(text.includes(canonical), `${name} 的入口自检行与规范行不一致（改一处就改版本，别各写各的）`);
+  }
+  assert.ok(blockquote >= 7, `引用块式自检技能应 >=7（实得 ${blockquote}）——少了说明有人改成了别的形态`);
+});
+
 test("every skill's internals really are in references/ (信息不丢失)", () => {
   const need = {
     "tide-status": ["gate 四态", "queueHealth", "file-whitelist", "maxLive"],

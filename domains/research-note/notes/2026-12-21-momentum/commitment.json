@@ -1,0 +1,45 @@
+{
+  "schema": "tide-commitment/v0",
+  "change": {
+    "id": "change:research-2026-12-21-momentum",
+    "specs": [
+      "spec:research-momentum-positive"
+    ],
+    "head": "snapshot:sha256:295e0f58bd70",
+    "state": "landed"
+  },
+  "verifyConditions": [
+    {
+      "id": "vc:research-2026-12-21/momentum-mean",
+      "kind": "command",
+      "target": "node domains/research-note/verify.mjs",
+      "expect": "exit 0 且 stdout 的 mean_return > 0（n=12）",
+      "bound_to": "spec:research-momentum-positive",
+      "state": "active"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ev:sha256:64c037d9c721",
+      "vc": "vc:research-2026-12-21/momentum-mean",
+      "commit": "snapshot:sha256:295e0f58bd70",
+      "run_id": "obs:sha256:ed380815d0c2",
+      "observed": "pass",
+      "reproduce": "node domains/research-note/verify.mjs",
+      "note": "示例数据（非真实行情）：12 个月度收益样本"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "dec:research-2026-12-21-momentum/1",
+      "issuer": "role:research-reviewer",
+      "verdict": "approve",
+      "cites": [
+        "ev:sha256:64c037d9c721"
+      ],
+      "rationale": "示例数据 12 个月样本均值 +1.28%、胜率 66.7%，证伪条件未触发；命题在该样本范围内成立（不外推到真实行情）。",
+      "issued_at": "2026-12-21T18:00:00+08:00",
+      "state": "active"
+    }
+  ]
+}
