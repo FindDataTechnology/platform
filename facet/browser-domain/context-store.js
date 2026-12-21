@@ -23,9 +23,7 @@
 // persistent backend drops in without the caller changing shape.
 
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { createRequire } from "node:module";
-
-const nodeRequire = createRequire(import.meta.url);
+import { openFacetDatabase } from "../../lib/facet-pg-store.js";
 
 export function createContextStore({ backend = null, crypto = null } = {}) {
   const mem = new Map(); // memory backend store: key → (maybe-encrypted) value
@@ -134,9 +132,7 @@ function normalizeKey(raw) {
  */
 export function createSqliteContextBackend({ file }) {
   if (!file) throw new Error("SQLITE_CONTEXT_BACKEND_FILE_REQUIRED");
-  const mod = nodeRequire("better-sqlite3"); // node-only module; backend is a node host concern
-  const db = new mod(file);
-  db.pragma("journal_mode = WAL");
+  const { db } = openFacetDatabase({ file, label: "browser_contexts" });
   db.exec("CREATE TABLE IF NOT EXISTS browser_context (k TEXT PRIMARY KEY, v TEXT NOT NULL, updated_at INTEGER NOT NULL)");
   const getStmt = db.prepare("SELECT v FROM browser_context WHERE k = ?");
   const upsert = db.prepare("INSERT INTO browser_context (k, v, updated_at) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at");
