@@ -109,6 +109,33 @@ test("ciVerdictOfRuns passes on real success runs, and marks fail/unknown on bad
   assert.equal(ciVerdictOfRuns({ runs: [], slug: "o/r" }).status, "unknown");
 });
 
+test("ciVerdictOfRuns: cancelled is neutral — never a fail; cancelled-only is unknown; success+cancelled is pass", () => {
+  const cancelled = [{ databaseId: 5, name: "CI", workflowName: "CI", status: "completed", conclusion: "cancelled", headSha: GREEN_SNAP }];
+  assert.equal(ciVerdictOfRuns({ runs: cancelled, slug: "o/r" }).status, "unknown", "a cancelled run proves nothing either way");
+  assert.equal(ciVerdictOfRuns({ runs: [...GREEN_RUNS, ...cancelled], slug: "o/r" }).status, "pass", "a green run is not negated by a sibling cancelled run");
+  const failed = [{ databaseId: 6, name: "CI", workflowName: "CI", status: "completed", conclusion: "failure", headSha: GREEN_SNAP }];
+  assert.equal(ciVerdictOfRuns({ runs: [...cancelled, ...failed], slug: "o/r" }).status, "fail", "a real failure still fails");
+});
+
+test("cancelled snapshot CI is not a fail: ancestry finds the newer GREEN snapshot covering the same card", async () => {
+  // Measured 2026-12-22: snapshot 08581de (cut from ff08bd712a) had its CI
+  // run cancelled when the superseding snapshot ff1c537 pushed; the message
+  // map hit 08581de first and its cancelled run read "fail", hiding the green
+  // snapshot whose base contains the same judged commit.
+  const CANCELLED_SNAP = "1111111111111111111111111111111111111111";
+  const snapsLines = `${GREEN_SNAP}\tsnapshot: paas gitee/main ${NEWER_BASE}\n${CANCELLED_SNAP}\tsnapshot: paas gitee/main ${CARD_ANCESTOR}`;
+  const cancelledRuns = [{ databaseId: 50913903046, name: "CI", workflowName: "CI", status: "completed", conclusion: "cancelled", headSha: CANCELLED_SNAP }];
+  const gitExec = async () => ({ stdout: "", stderr: "" }); // every base checked answers "ancestor"
+  const exec = fakeExec({
+    snapsLines,
+    runsByCommit: { [CARD_ANCESTOR]: [], [CANCELLED_SNAP]: cancelledRuns, [GREEN_SNAP]: GREEN_RUNS },
+  });
+  const v = await ancestryProbe({ exec, gitExec, sha: CARD_ANCESTOR })();
+  assert.equal(v.status, "pass", "the cancelled snapshot must not count as red: the green snapshot covers the card");
+  assert.equal(v.resolvedVia, "ancestry");
+  assert.equal(v.runId, 49123202948, "verdict comes from the green snapshot's all-runs list (ancestry path)");
+});
+
 // ── integration: the ancestry fallback ───────────────────────────────────────
 
 function ancestryProbe({ exec, gitExec, sha, fallbackSha = null }) {

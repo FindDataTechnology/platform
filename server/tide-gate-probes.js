@@ -83,7 +83,15 @@ export function snapshotCommitsOf(stdout) {
 export function ciVerdictOfRuns({ runs = [], slug = null } = {}) {
   const mine = Array.isArray(runs) ? runs : [];
   if (mine.length === 0) return { status: "unknown", reason: "no CI runs to judge" };
-  const bad = mine.filter((r) => r?.conclusion && r.conclusion !== "success" && r.conclusion !== "skipped");
+  // A cancelled run is not a verdict on the code: GitHub cancels the run of a
+  // superseded snapshot push, and the tiering reader already treats it as a
+  // non-failure (scripts/test-tide-ci-reader-tiering.mjs). Counting it as fail
+  // let a cancelled snapshot whose message names the judged sha hide the newer
+  // GREEN snapshot covering the same tree (measured 2026-12-22: snapshot
+  // 08581de cut from ff08bd712a had its CI cancelled by the superseding
+  // snapshot ff1c537; the message map picked 08581de and read "fail").
+  const NEUTRAL = new Set(["cancelled", "neutral"]);
+  const bad = mine.filter((r) => r?.conclusion && r.conclusion !== "success" && r.conclusion !== "skipped" && !NEUTRAL.has(r.conclusion));
   const pending = mine.filter((r) => !r?.conclusion || r?.status !== "completed");
   const pick = (r) => ({
     runId: r.databaseId ?? null,
@@ -92,6 +100,8 @@ export function ciVerdictOfRuns({ runs = [], slug = null } = {}) {
   });
   if (bad.length) return { status: "fail", ...pick(bad[0]), failures: bad.map((r) => `${r.workflowName ?? r.name}:${r.conclusion}`) };
   if (pending.length) return { status: "unknown", reason: `CI still running (${pending.length})`, ...pick(pending[0]) };
+  // Only neutral outcomes (cancelled/neutral) → no green run, no verdict.
+  if (mine.every((r) => NEUTRAL.has(r?.conclusion))) return { status: "unknown", reason: `CI run has no verdict (${mine.length} neutral)`, ...pick(mine[0]) };
   return { status: "pass", ...pick(mine[0]), runs: mine.length };
 }
 
@@ -683,6 +693,22 @@ export function buildGithubCiProbe({ slug, sha, fallbackSha = null, workflow = D
       };
     }
     const verdict = withResolvedVia(ciVerdictOfRuns({ runs: mine, slug }), resolvedVia);
+    if (verdict.status === "unknown" && mine.length > 0) {
+      // The run we mapped cannot judge (cancelled by a superseding snapshot /
+      // neutral / incomplete). A GREEN snapshot covering the card still can:
+      // the ancestry judge is the same one the no-run path uses, and it only
+      // ever returns a pass read from a green snapshot's runs.
+      const ancestry = await ancestryVerdictOf({
+        candidate: String(sha),
+        snapshots,
+        listMine: (commit) => listMine(commit, { allRuns: true }),
+        gitExec, git, repoRoot, slug,
+      });
+      if (ancestry) {
+        const a = withResolvedVia(ancestry, "ancestry");
+        return { ...a, relation, base, judged, snapshotPin: relation === "branch_point" ? { snapshotSha: full, snapshotBaseSha: base, judgedSha: judged, relation } : null };
+      }
+    }
     const snapshotPin = relation === "branch_point" ? { snapshotSha: full, snapshotBaseSha: base, judgedSha: judged, relation } : null;
     return { ...verdict, relation, base, judged, snapshotPin };
   };

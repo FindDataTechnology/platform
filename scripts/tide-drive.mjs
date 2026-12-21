@@ -48,8 +48,9 @@ import path from "node:path";
 const require = createRequire(import.meta.url);
 import { tierHarnessForCard } from "./lib/harness-tiering.mjs";
 import { batchPlanOf } from "../lib/batch-plan.js";
-import { primaryHarness, DEFAULT_LADDER } from "../lib/harness-ladder.js";
+import { primaryHarness, DEFAULT_LADDER, pickHarnessForWindow } from "../lib/harness-ladder.js";
 import { canonicalHarnessName } from "../lib/harness-alias.js";
+import { harnessCredsMap } from "../lib/harness-availability.js";
 
 /** 历史缺省主力（roundHarnessChoice 未显式传 primary 时的回滚面）。 */
 export const DOUBAO_LEGACY_PRIMARY = "doubao";
@@ -466,20 +467,6 @@ function liveCount() {
   return Number(n[0] ?? 0);
 }
 
-function claudeCredentialsVisible() {
-  // facet reads ~/.claude/settings.json itself, but detached lanes inherit
-  // whatever env launchd gave them — if the settings file is missing AND the
-  // env lacks the pair, every claude lane would die "未配置 provider" (12-12:
-  // burned 5 cards before the pattern was recognised).
-  try {
-    const settings = JSON.parse(readFileSync(path.join(os.homedir(), ".claude", "settings.json"), "utf8"));
-    const env = settings?.env ?? {};
-    if (env.ANTHROPIC_BASE_URL && (env.ANTHROPIC_AUTH_TOKEN || env.ANTHROPIC_API_KEY)) return true;
-  } catch { /* fall through to env */ }
-  const e = process.env;
-  return Boolean(e.ANTHROPIC_BASE_URL && (e.ANTHROPIC_AUTH_TOKEN || e.ANTHROPIC_API_KEY));
-}
-
 /**
  * Round-level harness for lanes whose cards carry no harness of their own (per-
  * card tiering/rolePrefs resolve inside the lane). Pure, so the rule is testable.
@@ -499,23 +486,8 @@ export function roundHarnessChoice({ priority = [], perHourFor = {}, openedInWin
   // multi-harness（2026-12-19）：主力由调用方从配置阶梯派生并显式传入（harnessForRound）。
   // 未传时按「DOUBAO_LEGACY_PRIMARY」（历史缺省）→ 保持既有单测语义与回滚面。
   if (!primary) primary = DOUBAO_LEGACY_PRIMARY;
-  const capOf = (name) => {
-    const n = perHourFor?.[name];
-    return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : Infinity;
-  };
-  const nearFull = (name) => {
-    const cap = capOf(name);
-    if (!Number.isFinite(cap)) return false;
-    // 2-slot headroom (the historical >=28 of 30): a round launches several
-    // lanes at once, so switch before the window hits its hard ceiling.
-    return (Number(openedInWindow?.[name]) || 0) >= (cap > 2 ? cap - 2 : cap);
-  };
-  if (!nearFull(primary)) return primary;
-  for (const name of priority) {
-    if (name === primary || creds[name] !== true || nearFull(name)) continue;
-    return name;
-  }
-  return primary; // no better lane: keep primary and let admit report the window honestly
+  // 规则单一真源在 harness-ladder：pull 槽位与 push 轮级共用，防 nearFull 口径漂移。
+  return pickHarnessForWindow({ primary, priority, perHourFor, openedInWindow, creds });
 }
 
 async function harnessForRound() {
@@ -530,8 +502,10 @@ async function harnessForRound() {
   for (const row of sql(
     `SELECT agent, COUNT(*) FROM session_budget WHERE opened_at > ${Date.now() - 3600000} GROUP BY agent`,
   )) {
-    const [agent, n] = row.split("|");
-    openedInWindow[agent] = Number(n) || 0;
+    const [rawAgent, n] = row.split("|");
+    if (!rawAgent) continue;
+    const agent = canonicalHarnessName(rawAgent);
+    openedInWindow[agent] = (openedInWindow[agent] || 0) + (Number(n) || 0);
   }
 
   // Harness health: read recent claimed+settled events to compute timeout/opening
@@ -554,17 +528,28 @@ async function harnessForRound() {
   } catch { /* best-effort: unreadable trail = empty health = no bias */ }
 
   // Apply health bias to the priority list: if doubao is busy, prefer claude first
-  const basePriority = config?.priority ?? [];
+  const rawBasePriority = Array.isArray(config?.priority) ? config.priority : [];
+  const basePriority = rawBasePriority.map((h) => canonicalHarnessName(String(h ?? "").trim())).filter(Boolean);
   const biasedPriority = preferHarness(basePriority, health, { busyTimeoutRate: busyTimeoutRateFromEnv() });
+  const perHourFor = {};
+  for (const [k, v] of Object.entries(config?.limits?.perHarnessPerHour ?? {})) {
+    perHourFor[canonicalHarnessName(k)] = v;
+  }
+  const candidateNames = [...new Set([
+    ...biasedPriority,
+    ...basePriority,
+    ...rawBasePriority,
+  ])];
+  const creds = harnessCredsMap(candidateNames);
 
   // multi-harness（2026-12-19）：轮级主力 = 配置阶梯首位（不写死 doubao）。
   // 显式传入后，roundHarnessChoice 不再套历史缺省；无配置 → DEFAULT_LADDER 首位。
   const roundPrimary = primaryHarness({ priority: biasedPriority.length ? biasedPriority : DEFAULT_LADDER.priority }) ?? DOUBAO_LEGACY_PRIMARY;
   return roundHarnessChoice({
     priority: biasedPriority,
-    perHourFor: config?.limits?.perHarnessPerHour ?? {},
+    perHourFor,
     openedInWindow,
-    creds: { claude: claudeCredentialsVisible() },
+    creds,
     primary: roundPrimary,
   });
 }

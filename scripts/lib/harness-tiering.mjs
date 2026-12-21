@@ -37,6 +37,88 @@ export function choose429FallbackHarness({ current, ladder = [], available = nul
   return cands[0];
 }
 
+export const BIG_CARD_FALLBACK_POOL_ID = "big-card-fallback";
+export const BIG_CARD_FALLBACK_POOL_DEFAULT = Object.freeze({
+  id: BIG_CARD_FALLBACK_POOL_ID,
+  members: Object.freeze(["codex-acp", "claude-acp"]),
+  maxLive: 8,
+});
+
+const positiveFinite = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+
+function hourWindowNearFull(harness, openedInWindow, perHourFor) {
+  const cap = positiveFinite(perHourFor?.[harness]);
+  if (!cap) return false;
+  const opened = Number(openedInWindow?.[harness]) || 0;
+  return opened >= (cap > 2 ? cap - 2 : cap);
+}
+
+function hourWindowFull(harness, openedInWindow, perHourFor) {
+  const cap = positiveFinite(perHourFor?.[harness]);
+  if (!cap) return false;
+  return (Number(openedInWindow?.[harness]) || 0) >= cap;
+}
+
+/**
+ * 大卡容量兜底（用户 2026-12-21 裁决）：大卡落 doubao-cdp 且 cdp 小时窗 nearFull
+ * 或 live 并发达到 perHarness["doubao-cdp"] 时，溢出到兜底池（默认 codex-acp →
+ * claude-acp），池成员合计 live 不超过 pool.maxLive（默认 8）。小卡 / 非 cdp /
+ * 未饱和 / 池满 / 无可用候选 → 原样返回（不造半截决策）。
+ */
+export function applyBigCardCapacityFallback(resolved, {
+  big = false,
+  snapshot = null,
+  perHourFor = {},
+  perHarness = {},
+  pool = null,
+  available = null,
+} = {}) {
+  const current = resolved?.harness ?? null;
+  if (!big || current !== SIZE_TIER_HARNESS.big) return resolved;
+  const liveByHarness = snapshot?.liveByHarness ?? {};
+  const openedInWindow = snapshot?.openedInWindow ?? {};
+  const cdpHourNearFull = hourWindowNearFull(current, openedInWindow, perHourFor);
+  const cdpLiveCap = positiveFinite(perHarness?.[current]);
+  const cdpLiveFull = cdpLiveCap ? (Number(liveByHarness[current]) || 0) >= cdpLiveCap : false;
+  if (!cdpHourNearFull && !cdpLiveFull) return resolved;
+
+  const poolSpec = {
+    id: typeof pool?.id === "string" && pool.id.trim() ? pool.id.trim() : BIG_CARD_FALLBACK_POOL_DEFAULT.id,
+    members: [...new Set(
+      (Array.isArray(pool?.members) && pool.members.length ? pool.members : BIG_CARD_FALLBACK_POOL_DEFAULT.members)
+        .map((m) => canonicalHarnessName(m))
+        .filter(Boolean),
+    )],
+    maxLive: positiveFinite(pool?.maxLive) ?? BIG_CARD_FALLBACK_POOL_DEFAULT.maxLive,
+  };
+  if (poolSpec.members.length === 0) return resolved;
+  const poolLive = poolSpec.members.reduce((sum, m) => sum + (Number(liveByHarness[m]) || 0), 0);
+  if (poolLive >= poolSpec.maxLive) return resolved;
+
+  const isAvailable = (member) => {
+    if (Array.isArray(available)) return available.includes(member);
+    if (available && typeof available === "object") return available[member] !== false;
+    return true;
+  };
+  for (const member of poolSpec.members) {
+    if (member === current || !isAvailable(member)) continue;
+    if (hourWindowFull(member, openedInWindow, perHourFor)) continue;
+    const memberLiveCap = positiveFinite(perHarness?.[member]);
+    if (memberLiveCap && (Number(liveByHarness[member]) || 0) >= memberLiveCap) continue;
+    return {
+      ...resolved,
+      harness: member,
+      capacityFallbackFrom: current,
+      capacityFallbackReason: cdpHourNearFull ? "hour-window" : "live-concurrency",
+      capacityFallbackPool: { id: poolSpec.id, live: poolLive, maxLive: poolSpec.maxLive },
+    };
+  }
+  return resolved;
+}
+
 export function tierHarnessForCard({ acceptance, files, declared }) {
   if (typeof declared === "string" && declared.trim()) {
     return { harness: canonicalHarnessName(declared.trim()), via: "declared" };
