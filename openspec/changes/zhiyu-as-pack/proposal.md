@@ -4,6 +4,13 @@ stories: [us-zhiyu-coattend-room, us-zhiyu-im-bridge-oneseat, us-zhiyu-guest-emb
 
 # Proposal: zhiyu-as-pack — 智语从「显示态壳」升级为真正的 facet pack
 
+## Stories
+
+- us-zhiyu-coattend-room
+- us-zhiyu-im-bridge-oneseat
+- us-zhiyu-guest-embed
+- us-zhiyu-presence-truth
+
 ## Why（用户 2026-12-16 架构裁决）
 
 「智语最好是做成 facet 的一个 pack，然后 facet 的所有 packs 都能很好的部署在萬星」

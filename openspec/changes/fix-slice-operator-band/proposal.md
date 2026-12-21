@@ -1,4 +1,12 @@
+---
+stories: [us-tide-dispatch-resilience]
+---
+
 # Proposal: fix-slice-operator-band
+
+## Stories
+
+- us-tide-dispatch-resilience
 
 ## Why
 
