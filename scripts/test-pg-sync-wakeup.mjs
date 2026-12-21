@@ -110,3 +110,49 @@ test("真实 worker 往返：500 次调用 p99 < 100ms（钉住不再有 1000ms 
     await worker.terminate();
   }
 });
+
+// ── 到点即死：worker 死亡必须 fail-fast，不是等满 120s ──────────────────────
+//
+// 2026-12-22 实测：在没有 node_modules 的 worktree 里，worker 的 `import pg`
+// 在模块加载期就失败，线程死掉；而主线程正阻塞在 Atomics.wait —— worker 的
+// error/exit 事件要事件循环才投递，阻塞的主线程永远收不到，于是每条台账查询
+// 都白等满 120 秒。同形状还有 client.connect() 失败（坏端口/坏库）。
+//
+// 判据：坏连接串必须在远小于 120s 内抛错，且错误里带得上 worker 留下的原因。
+// 负例自证：把 CTRL_DEAD 标志位去掉，这条测试就会撞 120s 超时（测试自身
+// 用 timeout 兜住，不会真挂 2 分钟）。
+
+test("坏连接串：worker 连接失败要 fail-fast 且带原因（不许等满 120s）", async () => {
+  const path = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const HERE = path.dirname(fileURLToPath(import.meta.url));
+  const { PgSyncDatabase } = await import(path.join(HERE, "..", "lib", "pg-sync.js"));
+  // Port 1 on the loopback: nothing listens there, connect() fails immediately.
+  const db = new PgSyncDatabase("postgresql://nobody@127.0.0.1:1/nothing");
+  const t = process.hrtime.bigint();
+  let message = "";
+  try {
+    db.prepare("SELECT 1 AS x").all();
+    assert.fail("坏连接串的查询不该成功");
+  } catch (e) {
+    message = String(e?.message ?? e);
+  }
+  const ms = Number(process.hrtime.bigint() - t) / 1e6;
+  assert.ok(ms < 15_000, `应在数秒内失败，实测 ${ms.toFixed(0)}ms（120s 盲等即回归）`);
+  assert.match(message, /worker died before answering/, `错误应指明 worker 已死，实测: ${message.slice(0, 200)}`);
+  assert.match(message, /ECONNREFUSED|connect/i, `错误应带上 worker 留下的原因，实测: ${message.slice(0, 200)}`);
+});
+
+test("bridgeDead：CTRL_DEAD 槽位一置位即判死（不依赖 threadId/事件循环）", async () => {
+  const path = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const HERE = path.dirname(fileURLToPath(import.meta.url));
+  const { bridgeDead } = await import(path.join(HERE, "..", "lib", "pg-sync.js"));
+  const sab = new SharedArrayBuffer(64);
+  const ctrl = new Int32Array(sab, 0, 4);
+  const fakeWorker = { threadId: 7 };
+  assert.equal(bridgeDead(fakeWorker, ctrl), false, "标志未置位时不该判死");
+  Atomics.store(ctrl, 3, 1);
+  assert.equal(bridgeDead(fakeWorker, ctrl), true, "标志置位后必须判死（threadId 仍是活的）");
+  assert.equal(bridgeDead(null, ctrl), true, "没有 worker 也是死");
+});

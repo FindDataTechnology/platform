@@ -39,7 +39,7 @@ import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import os from "node:os";
 import path from "node:path";
-import { completeTask, configureWaveLedgerDb } from "../lib/wave-ledger.js";
+import { completeTask, configureWaveLedgerDb, sessionBudgetLimits } from "../lib/wave-ledger.js";
 import { isPgBackend, syncSqlLines, syncSqlExec } from "../lib/tide-sync-db.js";
 import { loadPolicy } from "../lib/dispatch-policy.js";
 import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
@@ -494,7 +494,11 @@ async function main() {
     const [sessionId, taskId, openedAt, taskStatus, changeId, taskUpdatedAt] = line.split("|");
     return { sessionId, taskId, openedAt: Number(openedAt), taskStatus, changeId, taskUpdatedAt: Number(taskUpdatedAt), runnerAlive: runnerAliveFor(changeId) };
   });
-  const maxLive = Number(process.env.TIDE_SESSION_MAX_LIVE || 10);
+  // The ceiling inspect reports must be the SAME ceiling the dispatcher enforces
+  // (SESSION_BUDGET_DEFAULTS.maxLive = 24, env-overridable). A bare `|| 10` here
+  // reported "over ceiling" whenever >10 sessions were live in a shell that had
+  // not exported TIDE_SESSION_MAX_LIVE — a false red in the inspection face.
+  const maxLive = sessionBudgetLimits().maxLive;
   // 只喂 running 卡与预算行：回收计划**不读** staleMerge / admit 的任何结果。
   const reclaimPlan = planInspection({ runningCards, budgetRows, now, graceMs, liveSessions: budgetRows.length, maxLive });
   let healed = 0;

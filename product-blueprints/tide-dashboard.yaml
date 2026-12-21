@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 10
-updated: 2026-12-19
+version: 11
+updated: 2026-12-22
 vision: pack 携带的看板是 pack 的一部分：装上就能看，卸掉就消失，宿主只提供托管与发现， 不替 pack 写页面；同一份看板产物在 standalone / facet 嵌入 / 壹座 三处行为一致。
 problem: 今天的看板绑死在宿主里：tide 看板是壹座的一个页面（web/src/pages/TideBoardPage.tsx）， facet 的看板要宿主手写，pack 无法自带走板。于是每个新产品面都要宿主改动， 这正是「新增能力=新增插件、核心零改动」要拆掉的形态。
 outcomes:
@@ -113,8 +113,8 @@ user_stories:
   - r-team
   links:
     changes:
-    - tide-portable-onboarding
     - tide-dashboard-story-evidence-batch1
+    - tide-portable-onboarding
   acceptance:
   - id: ac-lpd-1
     given: 本机装了一个真声明 dashboard 段的 pack，facet dashboard 在跑
@@ -144,9 +144,9 @@ user_stories:
   - facet
   links:
     changes:
+    - tide-dashboard-story-evidence-batch1
     - add-human-tide-board
     - tide-dashboard-story-evidence
-    - tide-dashboard-story-evidence-batch1
   acceptance:
   - id: ac-haq-1
     given: 台账同时存在 failed、blocked、待裁决（review/verify 卡未判）与在跑（running/leased）四类行（`tide status` 可复现同一集合）
@@ -419,8 +419,11 @@ user_stories:
     then: 管理动作入口如实禁用并说明原因（取服务端 reason），而不是隐藏成「不存在」
 history:
 - version: 10
-  date: 2026-12-19
+  date: '2026-12-19'
   note: tide-dashboard-story-evidence-batch1 的双侧登记：8 条故事补 links.changes → 该 change（24 场景声明此前全部 ACCEPTANCE_RELATION_UNREGISTERED）。
+- version: 11
+  date: '2026-12-22'
+  note: tide-dashboard-story-evidence-batch1 探针恢复为 24 条真实模块断言（上一轮工作树丢失后按 c0f4413826 内容回填并逐条实跑）；history.version 与 updated 随批次推进，不改故事声明。
 - version: 9
   date: '2026-12-17'
   note: 5 条故事挂 tide-dashboard-story-evidence（6 场景：CSP 沙箱/共享产物/本机台账/attention/panorama）。

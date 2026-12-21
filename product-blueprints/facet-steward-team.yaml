@@ -116,7 +116,7 @@ user_stories:
     roles: [r-owner, r-steward-team]
     domains: [facet]
     links:
-      changes: [facet-steward-team]
+      changes: [facet-steward-team, facet-steward-team-story-evidence]
     acceptance:
       - id: A1
         given: 新用户首次打开 first-run 引导或官方集合面
@@ -140,7 +140,7 @@ user_stories:
     roles: [r-owner, r-steward-team]
     domains: [facet]
     links:
-      changes: [facet-steward-team]
+      changes: [facet-steward-team, facet-steward-team-story-evidence]
     acceptance:
       - id: A1
         given: 系统已有团队模板 / 官方 starter 清单可读
@@ -164,7 +164,7 @@ user_stories:
     roles: [r-owner, r-steward-team]
     domains: [facet, yizuo-platform]
     links:
-      changes: [facet-steward-team]
+      changes: [facet-steward-team, facet-steward-team-story-evidence]
     acceptance:
       - id: A1
         given: 主用户名下有团队且读面可用
@@ -188,7 +188,7 @@ user_stories:
     roles: [r-owner, r-steward-team, r-peer-team]
     domains: [yizuo-platform]
     links:
-      changes: [facet-steward-team]
+      changes: [facet-steward-team, facet-steward-team-story-evidence]
     acceptance:
       - id: A1
         given: 主用户名下已有团队与其真实节奏 / 排期事实
@@ -212,7 +212,7 @@ user_stories:
     roles: [r-owner, r-steward-team]
     domains: [facet]
     links:
-      changes: [facet-steward-team]
+      changes: [facet-steward-team, facet-steward-team-story-evidence]
     acceptance:
       - id: A1
         given: 台账 / 待拍板队列可读
@@ -236,7 +236,7 @@ user_stories:
     roles: [r-owner, r-steward-team, r-peer-team]
     domains: [facet, yizuo-platform]
     links:
-      changes: [facet-steward-team]
+      changes: [facet-steward-team, facet-steward-team-story-evidence]
     acceptance:
       - id: A1
         given: 其他智能体团队或外部来件提交任务
@@ -264,7 +264,7 @@ user_stories:
     roles: [r-owner, r-steward-team]
     domains: [yizuo-platform]
     links:
-      changes: [facet-steward-team]
+      changes: [facet-steward-team, facet-steward-team-story-evidence]
     acceptance:
       - id: A1
         given: 用户曾在会话中说过偏好、约束或决定
@@ -288,7 +288,7 @@ user_stories:
     roles: [r-owner, r-steward-team]
     domains: [yizuo-platform]
     links:
-      changes: [facet-steward-team]
+      changes: [facet-steward-team, facet-steward-team-story-evidence]
     acceptance:
       - id: A1
         given: 本机以 HOST=0.0.0.0 跑着平台，主理人团队已实化并发布团队卡（接收岗=主理人）
