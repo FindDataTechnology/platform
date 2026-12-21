@@ -203,3 +203,79 @@ test("suggestionAction: 浅域信号不被「无缺失域」吞掉（判据域�
   // 两类都空 → 寂静
   assert.equal(suggestionAction({ gaps: [], depthGaps: [] }), "silent");
 });
+
+// ── created git fallback (tide-blueprint-created-from-git 1.1) ──────────────
+// 判据域：「.openspec.yaml 无 created:」不得让闸把所有新 change 读成 legacy。
+// 正例/负例都造真提交——只 mock loadChanges 的入参测不到「首个 add-commit 日期」。
+
+async function withTempChangeRepo(t) {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const pathMod = await import("node:path");
+  const { execFileSync } = await import("node:child_process");
+  const root = fs.mkdtempSync(pathMod.join(os.tmpdir(), "created-fallback-"));
+  const baseEnv = {
+    ...process.env,
+    GIT_AUTHOR_NAME: "t",
+    GIT_AUTHOR_EMAIL: "t@example.invalid",
+    GIT_COMMITTER_NAME: "t",
+    GIT_COMMITTER_EMAIL: "t@example.invalid",
+  };
+  execFileSync("git", ["init", "-q", root], { encoding: "utf8", env: baseEnv });
+  const commit = (date, message) => {
+    execFileSync("git", ["-C", root, "add", "-A"], { encoding: "utf8", env: baseEnv });
+    execFileSync("git", ["-C", root, "commit", "-q", "-m", message], {
+      encoding: "utf8",
+      env: { ...baseEnv, GIT_AUTHOR_DATE: `${date}T12:00:00`, GIT_COMMITTER_DATE: `${date}T12:00:00` },
+    });
+  };
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  return { root, commit, fs, pathMod };
+}
+
+test("created git 回退：.openspec.yaml 无 created 时取该目录首个 add-commit 日期", async (t) => {
+  const { root, commit, fs, pathMod } = await withTempChangeRepo(t);
+  const dir = pathMod.join(root, "openspec", "changes", "from-scaffolder");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(pathMod.join(dir, ".openspec.yaml"), "schema: spec-driven\nskip_specs: true\n");
+  fs.writeFileSync(pathMod.join(dir, "proposal.md"), "---\nstory: none\nstory_exempt_reason: \"x\"\n---\n");
+  commit("2026-12-15", "add from-scaffolder");
+  // 后续改动不得把 created 往后推（判据：首个 add-commit，不是最近一次触碰）。
+  fs.writeFileSync(pathMod.join(dir, "tasks.md"), "# tasks\n");
+  commit("2026-12-20", "later edit");
+  const { loadChanges } = await import("../check-product-blueprint.mjs");
+  const row = loadChanges(root).find((r) => r.changeId === "from-scaffolder");
+  assert.equal(row.created, "2026-12-15", "必须是首个 add-commit 日期，不是最近一次改动");
+});
+
+test("负例：未提交的新目录 created 保持 null（legacy 语义不变）", async (t) => {
+  const { root, commit, fs, pathMod } = await withTempChangeRepo(t);
+  const seeded = pathMod.join(root, "openspec", "changes", "committed");
+  fs.mkdirSync(seeded, { recursive: true });
+  fs.writeFileSync(pathMod.join(seeded, "proposal.md"), "---\nstory: none\nstory_exempt_reason: \"x\"\n---\n");
+  commit("2026-12-14", "seed");
+  const fresh = pathMod.join(root, "openspec", "changes", "uncommitted");
+  fs.mkdirSync(fresh, { recursive: true });
+  fs.writeFileSync(pathMod.join(fresh, "proposal.md"), "---\nstory: none\nstory_exempt_reason: \"x\"\n---\n");
+  const { loadChanges } = await import("../check-product-blueprint.mjs");
+  const rows = loadChanges(root);
+  assert.equal(rows.find((r) => r.changeId === "uncommitted").created, null);
+  assert.equal(rows.find((r) => r.changeId === "committed").created, "2026-12-14");
+});
+
+test("真仓哨兵：active change 中 created=null 的数量 = 0（回填后）", async (t) => {
+  // workspace-only: needs openspec/changes/ —— 公开快照仓剪掉该目录。
+  const fs = await import("node:fs");
+  const pathMod = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const repoRoot = pathMod.resolve(pathMod.dirname(fileURLToPath(import.meta.url)), "..", "..");
+  if (!fs.existsSync(pathMod.join(repoRoot, "openspec", "changes"))) {
+    t.skip("no openspec/changes/ (public snapshot) — workspace-only acceptance");
+    return;
+  }
+  const { loadChanges } = await import("../check-product-blueprint.mjs");
+  const missing = loadChanges(repoRoot)
+    .filter((r) => !r.archived && !r.created)
+    .map((r) => r.changeId);
+  assert.deepEqual(missing, [], `active change 缺 created（跑 node scripts/backfill-change-created.mjs）: ${missing.join(", ")}`);
+});

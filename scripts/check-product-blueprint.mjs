@@ -140,10 +140,51 @@ export function loadBlueprints(root = DEFAULT_ROOT, files = null) {
   });
 }
 
+/**
+ * First `git add` date of every path under openspec/changes, from ONE batch log
+ * (measured: 1.2s / 22826 entries for the whole history; per-dir `git log`
+ * would be ~89 subprocesses per gate run). Used only when `.openspec.yaml`
+ * carries no `created:` — openspec's own scaffolder writes just
+ * `schema:`/`skip_specs:`, so without this fallback every change it mints
+ * reads as legacy and the story gate never fires (measured 2026-12-14: 33/85).
+ */
+export function firstAddDatesByPath(root, run = defaultGit) {
+  let out;
+  try {
+    out = run(["log", "--diff-filter=A", "--name-only", "--format=@@%ad", "--date=short", "--", "openspec/changes"], root);
+  } catch {
+    return new Map(); // not a git repo (public snapshot): every created stays null
+  }
+  const dates = new Map();
+  let current = null;
+  for (const line of out.split("\n")) {
+    if (line.startsWith("@@")) { current = line.slice(2).trim(); continue; }
+    const file = line.trim();
+    // `git log` walks newest-first; the LAST date seen for a path is its
+    // earliest add (a delete+re-add must not move `created` forward).
+    if (file && current) dates.set(file, current);
+  }
+  return dates;
+}
+
+function defaultGit(args, cwd) {
+  return execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+}
+
 /** Change dirs: open ones first, then archive (archived changes keep relations). */
 export function loadChanges(root = DEFAULT_ROOT) {
   const base = path.join(root, "openspec", "changes");
   const out = [];
+  const addDates = firstAddDatesByPath(root);
+  // One pass to fold per-file dates into per-change-dir earliest dates.
+  const dirAdded = new Map();
+  for (const [file, date] of addDates) {
+    const m = file.match(/^openspec\/changes\/(?:archive\/\d{4}-\d{2}-\d{2}-)?([^/]+)\//);
+    if (!m) continue;
+    const key = m[1];
+    const prev = dirAdded.get(key);
+    if (!prev || date < prev) dirAdded.set(key, date);
+  }
   const push = (dir, archived) => {
     const proposalPath = path.join(dir, "proposal.md");
     // Archived dirs keep relations even when the body was never committed
@@ -160,7 +201,10 @@ export function loadChanges(root = DEFAULT_ROOT) {
         if (m) return m[1];
       }
       const dated = path.basename(dir).match(/^(\d{4}-\d{2}-\d{2})-/);
-      return dated ? dated[1] : null;
+      if (dated) return dated[1];
+      // Git fallback: the date the dir's first file was added. Uncommitted dirs
+      // have no entry and stay null — legacy, exactly as before this fallback.
+      return dirAdded.get(path.basename(dir).replace(/^\d{4}-\d{2}-\d{2}-/, "")) ?? null;
     })();
     out.push({
       changeId,
