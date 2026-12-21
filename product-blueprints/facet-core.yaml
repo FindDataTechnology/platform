@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 33
+version: 34
 updated: 2026-12-19
 vision: 任何人用自己的机器、一条命令起 facet-core，拿到的能力面与线上是同一份核心代码； 本地与线上只差一份插件清单，重要凭据与台账始终留在用户自己的存储里。
 problem: 本地与线上长期是两套实现：facet/index.js 在核心路径上直接 import registry-bridge， 本地 MCP 目录在运行期远程读我们的 registry；能力目录同样有两份实现（本地 market-catalog.json 静态文件 / 线上 registry 的 Python + MongoDB）；安装链路也分叉。 想自管的客户因此必须自建 fd-mcp-registry
@@ -330,6 +330,131 @@ user_stories:
     given: 检索抛错或知识库为空
     when: 回合构建
     then: 知库腿缺席（段仍可含 memory/doc），有告警日志，不失败回合
+- id: us-facet-context-surface-declaration
+  title: 上下文与可见文件是一份声明——agent / 团队都说清「看到什么」，不再散在各路
+  as_a: 团队管理员
+  i_want: 用一份声明写清一个 agent / 一个团队运行时注入哪些上下文（instructions/persona、skills、MCP、记忆/知识）与哪些文件可见（上下文文件、共享盘、私有区、只读区），字段有校验、每条带来源
+  so_that: 配 agent / 配团队只看一处，不再靠翻 dsh-profile、compose-acp、fleet-context、tide 四五处代码猜「它到底能看见什么」
+  status: ready
+  roles:
+  - r-team
+  domains:
+  - facet
+  links:
+    changes:
+    - agent-context-injection
+  acceptance:
+  - id: ac-csd-1
+    given: "2026-12-19 基线：上下文声明散在 pack manifest（persona/skills/mcpServers/instructions/commands/rules/subagents）、fleet-template（member.memory.guidance）与 harness catalog（install.instructionsFile 等），仓内无 context-surface 模块（grep contextSurface|context-surface 0 命中）"
+    when: 对一份 agent 声明 + 团队声明调 lib/context-surface.js 的 resolveContextSurface()
+    then: 返回确定性的 context surface——sections[]（instructions/skills/mcp/memory/knowledge 逐项带 source）与 visibleFiles[]（上下文文件 + 工作区可见根，逐项带 access 与 scope）；同入参两次输出逐字节一致
+  - id: ac-csd-2
+    given: '一份带未知字段或非法 access（如 access: "admin"）的 surface 声明'
+    when: 跑声明校验 validateContextSurface
+    then: 非零报错并点名该字段与合法取值（read/read-write），MUST NOT 静默忽略未知键
+- id: us-facet-context-surface-landing
+  title: 上下文按 harness 事实标准落位——prompt、skills、MCP 各有其位，落不了就点名
+  as_a: AI agent（被部署的 agent / 团队岗位）
+  i_want: 声明里的上下文按目标 harness 的约定落位（claude-code 落 CLAUDE.md 与 .claude/skills、MCP 进 session 的 mcpServers；doubao 按它的标准），落不了的项在回执里显式写明「未落位 + 原因」，不悄悄丢
+  so_that: 不会再出现「prompt 声称装了技能、工具面却缺席」
+  status: ready
+  roles:
+  - r-agent
+  - r-team
+  domains:
+  - facet
+  links:
+    changes:
+    - agent-context-injection
+  acceptance:
+  - id: ac-csl-1
+    given: "claude-code 的 catalog 记录（install.instructionsFile=~/.claude/CLAUDE.md、install.skillsDir=~/.claude/skills）与一份含 persona、2 个 skills、MCP 声明的 surface"
+    when: 物化到临时 workspace（走 agent-runner/compose-acp.js 同一路径）
+    then: 磁盘出现 CLAUDE.md 管理块（含 persona）与 .claude/skills/<name>/SKILL.md 及 .facet-skills.json 记账；回执 sections 逐项 status=landed 且 target 等于实际落盘路径
+  - id: ac-csl-2
+    given: 'doubao 的 catalog 记录（install=null：无 instructionsFile / skillsDir，仅 execute.layout=instructions-file）'
+    when: 同一份声明物化 / 解析
+    then: 回执里 instructions / skills 项 status=unmapped 且 reason 非空（如 no_instructions_file / no_skills_dir）并带 source；MUST NOT 记成 landed；MUST NOT 只在日志 warn 后丢弃（对照基线 agent-runner/compose-acp.js:151/179 仅 log.warn + 字符串数组 unmapped）
+  - id: ac-csl-3
+    given: 同一份 MCP 声明，一次给 claude-code（http 行）一次给 doubao（stdio-only，需 supergateway 桥）
+    when: 生成 session/new 的 mcpServers 行
+    then: 两家的行来自同一份 plan（沿用 acpPackMcpServers / packMcpPlan，不写第二份端点解析）；桥不可用时结构化失败并点名原因，MUST NOT 静默空行
+- id: us-facet-visible-files-surface
+  title: 可见文件一层管——共享盘、私有区、注入的上下文文件同进一份清单，谁能看可判
+  as_a: 智能体团队成员（岗位）
+  i_want: 一份可查的「我能看到哪些文件」清单——团队共享盘挂在哪个根、我的私有 data 目录在哪、哪些上下文文件被注入，各是什么权限；不在名单里的看不到
+  so_that: 成员共享不踩踏、私有区不被别的成员看到、权限边界说得出
+  status: ready
+  roles:
+  - r-team
+  - r-agent
+  domains:
+  - facet
+  links:
+    changes:
+    - agent-context-injection
+  acceptance:
+  - id: ac-vfs-1
+    given: '团队声明 workspace={root, members:[m1,m2]} 且成员 m3 不在 members 名单（server/fleet-shared-workspace.js 现有语义：不在名单返回 null）'
+    when: 分别解析 m1 与 m3 的 context surface
+    then: 'm1.visibleFiles 含 {path: root, access: "read-write", scope: "team"}；m3.visibleFiles 不含该 root'
+  - id: ac-vfs-2
+    given: 'agent 声明 workspace.enabled=true（descriptor.workspace → <home>/data，子进程 env AGENT_DATA_DIR）'
+    when: 解析该 agent 与同团队另一成员的 surface
+    then: '该 agent visibleFiles 含 {path: <home>/data, access: "read-write", scope: "private"}；另一成员不含'
+  - id: ac-vfs-3
+    given: claude-code 落位后的 workspace（CLAUDE.md 管理块 + .claude/skills）
+    when: 读 surface.visibleFiles 的 layer=context 条目
+    then: 每条 path 与磁盘实际落位路径逐项一致；负例：unmapped 的项 MUST NOT 出现在「已注入」清单
+- id: us-facet-context-surface-receipt
+  title: 可回答「这个 agent 这一回拿到了哪些上下文与可见文件」——声明、生效、未落位都在一张回执上
+  as_a: 团队管理员
+  i_want: 对任意 agent / 团队成员的一次运行，按 agent 查到它的上下文面回执：声明了什么、落位了什么、什么没落位及原因，不用翻进程日志猜
+  so_that: 排障有据可查，「已注入」不是口头声称
+  status: ready
+  roles:
+  - r-team
+  - r-solo
+  domains:
+  - facet
+  links:
+    changes:
+    - agent-context-injection
+  acceptance:
+  - id: ac-csr-1
+    given: 一次已完成物化的 ACP 部署（fixture 真跑 claude-code workspace）或一次成员回合
+    when: 读该 agent 的 context surface 回执（surfaceId / 生成时间 / sections / visibleFiles）
+    then: 回执结构与 resolver 输出同 schema；sections 每项带 status 与 target/reason
+  - id: ac-csr-2
+    given: doubao（install=null）上的同一份声明
+    when: 读回执
+    then: 回执 unmapped 非空且逐项点名原因；该 section MUST NOT 记成 landed（负例：日志只 warn、回执却报绿）
+  - id: ac-csr-3
+    given: 'cell 侧既有注入面记账（readInjectionSurface：servers/skillRoots/skillBytes；dsh-profile.js:1465 / lib/injection-surface.js）'
+    when: 与同一会话的回执对拍
+    then: server 数 / skill 字节数与回执同源一致，不另算一份；读面缺席时如实标 null，MUST NOT 以 0 冒充
+- id: us-facet-context-surface-all-teams
+  title: 所有智能体团队共用同一条上下文面注入链——tide 只是其中一个管开发的团队
+  as_a: 团队管理员
+  i_want: 任意团队（含 tide 开发团队、官方 starter 团队、用户自建团队）的成员回合都走同一份 context surface 解析与落位，不按团队 id 写分支
+  so_that: 新团队零接入成本，tide 的特殊性只存在于它的 pack 声明里
+  status: ready
+  roles:
+  - r-team
+  domains:
+  - facet
+  links:
+    changes:
+    - agent-context-injection
+  acceptance:
+  - id: ac-alt-1
+    given: '两份团队声明：tide-coding-fleet 与任一非 tide 团队（如 personal-staff-fleet 或 fixture）'
+    when: 同一 resolver 解析两份声明
+    then: 输出同 schema 的 context surface；lib/context-surface.js 对 "tide" 字面量 grep 0 命中（无按团队 id 的分支）
+  - id: ac-alt-2
+    given: 一个非 tide 团队的成员回合
+    when: 回合上下文与 resolver 输出对拍
+    then: 回合拿到的上下文面与 surface 一致（roster / memory / knowledge 逐项可追）；负例：只在 tide 路径存在的注入项在另一方缺席 → 判红
 allowlist:
 - file: facet/task-thread-replier.js
   text: "// Hosted fallback (openspec: task-conversation-surface D1/D2): a worker"
@@ -621,3 +746,6 @@ history:
 - version: 33
   date: '2026-12-19'
   note: ac-oct-2 allowlist 补 pool-policy 写面的 write_face_hosted 403（与 role-prefs/task 写面同一条安全红线）；判据本身未动。
+- version: 34
+  date: '2026-12-19'
+  note: 新增 5 条上下文面故事（us-facet-context-surface-declaration / landing / visible-files-surface / receipt / all-teams）——用户 2026-12-19 拍板「可见文件两层统一管 + 所有智能体团队共用 + 挂进 facet-core + 机制全链」；挂 change agent-context-injection。

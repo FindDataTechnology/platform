@@ -1,0 +1,223 @@
+# 产品蓝图：facet-components（内部组件库：Base UI/shadcn 体系重建）
+#
+# 依据（均为 2026-12-19 在 paas main（paas-tide worktree）核到的事实）：
+# - packages/facet-components/package.json：@finddatatechnology/facet-components v1.0.0，零运行时依赖，react peer；
+#   src 8.4k 行，6 范式组件 + 6 状态原语 + 3 data hooks，样式只走 --fc-* CSS 变量（src/styles.css）。
+# - packages/chat-kit/package.json：@finddatatechnology/chat-kit 0.1.3 已发布；token 为 --fd-chat-*（src/styles.css）；
+#   fd-lex/web、fd-zhengxin/web、fd-wanxing/wanxing-web 的 package.json 已依赖 ^0.1.3。
+# - web/components.json：shadcn 配置（style=new-york，cssVariables=true，iconLibrary=lucide）；
+#   web/src/styles/globals.css：Tailwind v4 light-dark() 语义 token（--color-background 等 shadcn 同名变量）；
+#   scripts/design-lint.mjs：color-discipline 棘轮门；scripts/test-palette-contrast.mjs：WCAG AA 对比度机检。
+# - npm view @finddatatechnology/facet-components → 404（未发布）；
+#   web/vite.config.ts 以 ../packages/facet-components/src 作 alias 源码桥，web/src/facet-components.d.ts 为手写类型垫片。
+# - openspec/changes/archive/2026-12-11-facet-components/tasks.md：69 项完成 53 项，16 项未勾
+#   （9.1 schema 生成、10.2-10.4 跨仓哨兵、11.1-11.7 真实页面迁移、12.1 发布、12.2 Trusted Publisher、
+#   12.5 拆源码桥、12.6 通知消费方、12.7 fd-build-channel 版本一致性）。
+# - 内部前端系统栈（各 package.json 实测）：
+#   React 19 + Tailwind 4：paas/web、paas/facet/web、fd-wire/web、fd-lex/web、fd-zhengxin/web、fd-zhesi/web、
+#     fd-juchuang/web、fd-shilun/web、fd-wanxing/wanxing-web、open-connector-mt/web；
+#   React 18：fd-mcp-registry/frontend（Tailwind 3）、lawcraw/frontend（Tailwind 3）、fd-paper-trading/web；
+#   Astro：fd-bench-web、fd-bot-web、fd-marketing-web、fd-official-web、fd-qicai-web；
+#   非 React Web 栈（不在本轮接入）：fd-erp/site（Vue 3）、sub2api/frontend（Vue 3）、paas/app（React Native）、paas/miniapp。
+# - 2026-12 开源现状：shadcn/ui 自 2026-07 默认 Base UI（当月公布 Base UI 1.6.0、6M+ 周下载）：
+#   https://ui.shadcn.com/docs/changelog/2026-07-base-ui-default ；shadcn/cli v4（2026-03）引入 skills、--preset、
+#   registry:base：https://ui.shadcn.com/docs/changelog/2026-03-cli-v4 ；React Aria 2026-07 成为一等 base：
+#   https://ui.shadcn.com/docs/changelog/2026-07-react-aria ；npm 现版 @base-ui/react 1.10.0、shadcn 4.24.1。
+
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-19
+
+vision: >-
+  内部所有 React/Astro 系统共用一套基于 Base UI + shadcn 约定的组件库：facet-components 与
+  chat-kit 双包共享一套设计 token，逐仓接入、可独立升级，人和编码智能体都按同一份契约用它迭代页面。
+
+problem: >-
+  内部 20 余个前端系统各自手写列表、表单、筛选、弹窗与空/载/错状态，交互、样式与可访问性持续漂移；
+  facet-components v1.0.0 已写成零依赖手写实现但未发 npm（registry 404），仅 paas/web 用 vite alias
+  直连源码 + 手写 d.ts 桥接，已归档 change 还欠 16 项（发布、跨仓哨兵、真实页面迁移、拆桥）；
+  chat-kit 0.1.3 已发布但和 facet-components 不共享 token（--fc-* / --fd-chat-* / web 的 --color-* 三套词表）。
+  2026 开源侧 shadcn/ui 已默认 Base UI（@base-ui/react 1.10.0），以 registry/CLI/preset/skills 分发源码
+  与设计系统；对照之下我们缺 Base UI 级无障碍原语、统一 token/preset 契约、可被 CLI/agent 安装的分发层，
+  以及逐仓迁移与机器门。
+
+outcomes:
+  - id: O1
+    text: facet-components 与 chat-kit 共享同一套语义 CSS token（primitive→semantic），明暗对比度有机器门，任何系统只覆写语义 token 即可换肤
+  - id: O2
+    text: '@finddatatechnology/facet-components 发布到 npm，paas/web 删除 vite alias 源码桥与手写 d.ts，所有内部系统可正常 npm 安装并按版本升级'
+  - id: O3
+    text: facet-components 的弹层/菜单/选择/焦点等交互原语改为 Base UI（@base-ui/react）实现，键盘导航、焦点归还与 ARIA 有自动化用例
+  - id: O4
+    text: 提供 shadcn 兼容的 registry + CLI + preset 主题码，任一内部系统可用一条命令接入或升级组件
+  - id: O5
+    text: 全系统清单逐仓推进——每个 React/Astro 系统有接入状态、哨兵页/测试与 design-lint 棘轮门，旧手写原语只减不增
+  - id: O6
+    text: 组件文档、示例与 agent 契约（capability-index.json / schema / guide / SKILL.md）随版本发布并通过契约与 schema 版本校验
+
+roles:
+  - id: r-app-dev
+    name: 内部系统前端开发
+    wants: 一条命令接入组件、只改 token 就能符合系统主题，不被锁死实现
+  - id: r-agent
+    name: 编码智能体
+    wants: 从契约（schema/guide/skills/registry）读到与实现同版本的 API，不猜 props 地生成与迁移页面
+  - id: r-maintainer
+    name: 组件库维护者
+    wants: 一处发版、全系统可升级，机器门拦住漂移与分叉
+  - id: r-owner
+    name: 系统负责人
+    wants: 界面一致、可访问、迭代成本下降，不需要重写业务
+
+out_of_scope:
+  - 不做 Vue/Svelte/React Native/小程序组件：fd-erp/site（Vue 3）、sub2api/frontend（Vue 3）、paas/app（React Native）、paas/miniapp 不在接入清单
+  - 不重做业务页面功能，不做整站改版；只做组件库本体、发布与分发通路、哨兵与被选中的真实页面迁移
+  - 不做完整品牌视觉重设计；语义 token 名对齐 shadcn 约定，各系统只覆写自己的语义值
+  - 不合并 facet-components 与 chat-kit 为单包，不改 chat-kit 的对话契约与协议
+  - 不引入付费/商业组件库（MUI X Pro、HeroUI Pro 等）
+
+uses:
+  components: [DataTable, MasterDetail, FormDialog, FilterBar, DashboardGrid, KPIRow]
+
+user_stories:
+  - id: us-fc-shared-tokens
+    title: 两包共享一套 token，系统只覆写语义值
+    as_a: 组件库维护者
+    i_want: facet-components 与 chat-kit 的颜色、圆角、字阶走同一份 token 契约，各系统只覆写语义值
+    so_that: 各系统看着一致又能各自定制，不再各维护一份颜色词表
+    status: draft
+    roles: [r-maintainer, r-app-dev]
+    acceptance:
+      - id: A1
+        given: packages/facet-components/src/styles.css 的 --fc-* 与 packages/chat-kit/src/styles.css 的 --fd-chat-* 各自声明字面色值
+        when: 运行 token 契约机检（新增 verify-design-tokens 或扩展 scripts/test-palette-contrast.mjs）
+        then: 两包颜色/圆角/字阶 token 名 100% 落入同一份共享 token 表，组件 CSS 零字面色值；明暗对比度断言通过（exit 0）
+      - id: A2
+        given: paas/web 只覆写语义 token（如 --color-primary）
+        when: 打开哨兵页并运行 node scripts/design-lint.mjs
+        then: facet-components 与 chat-kit 组件同步换色，design-lint 报告 0 新增违例
+    links:
+      changes: [component-library-base-ui]
+  - id: us-fc-publish-npm
+    title: facet-components 发 npm，拆掉源码桥
+    as_a: 应用开发
+    i_want: 从 npm 安装 @finddatatechnology/facet-components 并在 paas/web 正常 import
+    so_that: 不再靠 vite alias 源码桥和手写 d.ts，版本可锁定、可升级
+    status: draft
+    roles: [r-app-dev, r-maintainer]
+    acceptance:
+      - id: A1
+        given: 发布工作流 .github/workflows/facet-components-publish.yml 与 npm 发布授权就绪
+        when: 触发发布并查询 npm view @finddatatechnology/facet-components version 与 npm pack --dry-run
+        then: 版本号 ≥1.0.1 且非 404；包清单含 dist、schemas、docs/for-agents、skills
+      - id: A2
+        given: paas/web 的 package.json 与 vite.config.ts
+        when: 安装 npm 版本并运行 typecheck 与 vite build
+        then: 依赖来自 npm 版本号；vite.config.ts 无 ../packages/facet-components/src alias，web/src/facet-components.d.ts 已删除；typecheck 与 build exit 0
+    links:
+      changes: [component-library-base-ui]
+  - id: us-fc-base-ui-primitives
+    title: 交互原语切 Base UI，无障碍可测
+    as_a: 组件库维护者
+    i_want: Dialog、Menu、Select/Combobox、Tooltip、Tabs 等交互原语由 @base-ui/react 实现
+    so_that: 键盘导航、焦点管理与 ARIA 满足标准，不再手写易错弹层
+    status: draft
+    roles: [r-maintainer, r-agent]
+    acceptance:
+      - id: A1
+        given: packages/facet-components/package.json 与 src 源码
+        when: 检查依赖与 import
+        then: 交互原语依赖 @base-ui/react 且源码不再包含自研 focus-trap/弹层定位实现
+      - id: A2
+        given: FormDialog、ActionMenu、FilterBar 的示例页
+        when: 用键盘走查（Tab/Shift+Tab/Esc/方向键）并跑 axe 扫描
+        then: 焦点被圈定、Esc 关闭并把焦点还给触发元素，axe serious 违规 0 条（测试 exit 0）
+    links:
+      changes: [component-library-base-ui]
+  - id: us-fc-registry-cli
+    title: shadcn 兼容的 registry/CLI/preset 分发
+    as_a: 内部系统前端开发
+    i_want: 通过 components.json 的 registries 配置与 shadcn CLI（或内部等价 CLI）按需安装组件和主题
+    so_that: 新系统接入与升级是一步命令，不靠人肉拷代码
+    status: draft
+    roles: [r-app-dev, r-agent]
+    acceptance:
+      - id: A1
+        given: 一个没有 facet-components 依赖的内部 React 系统
+        when: 按文档配置 registry 并运行 npx shadcn@latest add <registry-item>
+        then: 组件源码与依赖落入该仓、哨兵页可渲染，命令 exit 0
+      - id: A2
+        given: 内部 preset 短码/JSON
+        when: 运行 shadcn init --preset <code>（或内部等价命令）
+        then: 生成与 web/src/styles/globals.css 同名的语义 token（--background/--foreground/--primary 等）且对比度机检通过
+    links:
+      changes: [component-library-base-ui]
+  - id: us-fc-adoption-inventory
+    title: 全系统接入清单与哨兵，逐仓推进有度量
+    as_a: 组件库维护者
+    i_want: 一份内部系统清单（路径/栈/状态/哨兵）与每个接入系统的哨兵与 design-lint 门
+    so_that: 迭代能逐仓推进且可度量，不漏系统、不回退
+    status: draft
+    roles: [r-maintainer, r-owner]
+    acceptance:
+      - id: A1
+        given: 接入清单文件（如 docs/component-library-adoption.md 或 JSON）与校验脚本
+        when: 运行校验脚本
+        then: 枚举全部 React/Astro 内部系统（路径+栈+状态），未接入条目不得标 done，状态与哨兵文件一致（exit 0）
+      - id: A2
+        given: 任一已接入系统
+        when: 在其页面新增引用 web/src/components/ui 旧原语并跑 CI
+        then: design-lint 棘轮门判红并点名该文件
+    links:
+      changes: [component-library-base-ui]
+  - id: us-fc-migration-path
+    title: 旧原语到新库的迁移路径
+    as_a: 系统维护者
+    i_want: 有映射表、codemod 与迁移指南，且至少一个真实页面完成迁移
+    so_that: 迁移不必一次性重写页面
+    status: draft
+    roles: [r-app-dev, r-maintainer]
+    acceptance:
+      - id: A1
+        given: paas/web 的 web/src/components/ui（19 个原语文件）与真实列表/表单页面
+        when: 运行迁移映射表校验并迁移 1 个真实页面到 facet-components
+        then: 映射表覆盖全部 19 个原语；该页面通过构建、单测与哨兵截图；旧原语标 @deprecated 且新增引用被 lint 拦截
+    links:
+      changes: [component-library-base-ui]
+  - id: us-fc-agent-contract-sync
+    title: agent 契约与实现同版本
+    as_a: 编码智能体
+    i_want: 从 capability-index.json、schema、guide 与 SKILL.md 读到与实现同版本的 API
+    so_that: 生成的页面不会用错 props
+    status: draft
+    roles: [r-agent, r-maintainer]
+    acceptance:
+      - id: A1
+        given: 一个新增或修改的组件
+        when: 运行 npm run contracts 与 npm run verify-schema-version
+        then: capability-index/schema/docs/guide 的版本等于 package.json 版本，缺任一项判红（exit 1）
+      - id: A2
+        given: 只读 <pkg>/skills/facet-components/SKILL.md 与 schemas/capability-index.json 的编码智能体
+        when: 生成一个 DataTable 配置
+        then: 生成结果通过 schemas/data-table.schema.json 校验（3/3 用例）
+    links:
+      changes: [component-library-base-ui]
+  - id: us-fc-visual-a11y-gate
+    title: 示例、视觉回归与无障碍门
+    as_a: 组件库维护者
+    i_want: 6 范式组件 + 6 状态原语的示例页有截图基线与 axe 扫描
+    so_that: 升级 Base UI 或改 token 不破坏外观与交互
+    status: draft
+    roles: [r-maintainer]
+    acceptance:
+      - id: A1
+        given: 组件示例站（或哨兵页）与 CI
+        when: 运行 Playwright 截图回归与 axe 扫描
+        then: 12 类组件均有基线截图，console error 0、axe serious 违规 0（exit 0）
+
+    links:
+      changes: [component-library-base-ui]
+history:
+  - version: 1
+    date: 2026-12-19
+    note: 首版：按用户拍板边界（Base UI/shadcn 体系重建；全系统逐仓推进；双包共享 token）起草

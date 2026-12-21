@@ -1,0 +1,85 @@
+# 产品蓝图：document-processing（文档处理 · 能力面）
+#
+# 依据（写文件前逐条复核，2026-12-14）：
+# - site-plaza/capability-domains.json `document-processing`：cluster=create、
+#   entry=internal、summary「让智能体读写可编辑的文档：文字、表格、幻灯片都能生成
+#   并原地修改」、boundary「只处理文档，不做视频与图像生成」
+# - 工作区证据：officecli skill（.docx/.xlsx/.pptx 创建、检查、校验、修改、图表）
+#   与 paas 的 SheetReadonly / office 组件线（d202c3daa 等）
+#
+# 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-14
+
+vision: >-
+  智能体交付的是可编辑的真文档：文字、表格、幻灯片生成后还能原地改，而不是
+  导出后只能重来的死文件。
+
+problem: >-
+  办公文档对智能体长期是只读或一次性生成的：改一处格式就要重来一遍，表格公式与
+  图表结构丢失。文档处理面要给出「生成即可编辑、编辑可校验」的能力。
+
+outcomes:
+  - id: O1
+    text: 三类文档（docx/xlsx/pptx）生成后可原地修改，不重生成整份
+  - id: O2
+    text: 结构可校验：格式、样式、图表、公式在修改后保持一致
+
+roles:
+  - id: r-agent
+    name: 文档 agent
+    wants: 生成并原地编辑三类办公文档
+  - id: r-reviewer
+    name: 审阅者
+    wants: 打开就是可用格式，改动可逐处校验
+
+out_of_scope:
+  - 不做视频与图像生成（capability boundary；视频归 video-generation）
+  - 不做在线协同编辑（那是另一类产品）
+
+uses:
+  components:
+    - DataTable
+
+user_stories:
+  - id: us-dp-generate-editable
+    title: 生成可编辑的三类文档
+    as_a: 文档 agent
+    i_want: 一次生成 docx/xlsx/pptx，产物打开即可编辑
+    so_that: 用户能在一个真文档上继续工作，而不是一张不可改的导出
+    status: ready
+    roles: [r-agent]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 一份结构化内容（标题/段落/表格/图表描述）
+        when: 生成对应格式文档
+        then: 产物可被标准办公软件打开编辑；表格保留真实单元格结构（非图片化）
+      - id: A2
+        given: 目标格式不支持某内容元素
+        when: 生成
+        then: 明确报告降级或拒绝，不静默丢内容
+
+  - id: us-dp-edit-in-place
+    title: 原地修改并校验结构
+    as_a: 审阅者
+    i_want: 改完之后格式与结构仍校验通过（样式、图表、公式都在）
+    so_that: 修改不会破坏文档
+    status: ready
+    roles: [r-reviewer]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 一份含图表与公式的 xlsx/pptx
+        when: 修改若干单元格/文本后保存
+        then: 结构校验通过；图表与公式仍在且引用正确
+      - id: A2
+        given: 修改引用了不存在的样式/引用
+        when: 保存
+        then: 校验失败并指出断链位置，不产出损坏文档
+
+history:
+  - version: 1
+    date: 2026-12-14
+    note: 首版：capability-domains document-processing 面首份蓝图（12 未注册面之一）。证据锚 capability-domains.json 与 officecli 能力。
