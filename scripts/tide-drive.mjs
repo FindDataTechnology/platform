@@ -1029,6 +1029,16 @@ export function planRound({ changes, rework = false, inlineRework = false, first
     // mode can route around it. Named reason: pool_paused / pool_drained.
     const poolReason = poolControlSkipReason(c);
     if (poolReason) { skip.push({ changeId: c.changeId, reason: poolReason }); continue; }
+    // ENV-GATED-ONLY gate (2026-12-22): every open plan task needs a real
+    // cluster/device/CI — no lane can advance it (the worker's only honest
+    // answer is BLOCKED). Scheduled rounds name-skip; `tide env-round <taskId>`
+    // is the consumer that dispatches only the tails. Measured: 351 rework
+    // lanes / 70 waves (68 empty) / ~25 slot-hours burned in 12h on one such
+    // change. Placed before every mode so no round can route around it.
+    if (c.envGatedOnly) {
+      skip.push({ changeId: c.changeId, reason: "all open tasks are environment-gated (real cluster/device/CI) — use `tide env-round` for the tails, scheduled rounds skip" });
+      continue;
+    }
     // change-proposal-review-gate 1.2 (spec: unapproved changes never dispatch):
     // a proposed / changes_requested change is NOT work — a human has to read
     // the solution (tasks.yaml) first. The reason is NAMED per status, never
@@ -2675,7 +2685,27 @@ export async function main() {
       const lastBlockAt = lastBlockAtByChange.get(changeId) ?? 0;
       if (lastBlockAt > 0) treeMovedAfterBlock = treeChangedSince(changeId, lastBlockAt, { repo });
     } catch { /* probe failure = pre-guard behaviour */ }
-    return { changeId, repo, cards, implementIds, planGaps, orphanOnly, judgeUnreachable, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId, { repo }), approval: changeApprovalOf(changeId, { repo }), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock, ...(poolControlState.pausedChanges.has(changeId) ? { poolPaused: true } : {}), ...(poolControlState.drainedChanges.has(changeId) ? { poolDrained: true } : {}) };
+    // ENV-GATED-ONLY probe (2026-12-22): a change whose every plan task declares
+    // `cls: env-gated` (real cluster / real device / real CI) cannot be advanced
+    // by ANY lane — the worker's only honest answer is BLOCKED, and the rework
+    // round would re-dispatch it every tick. Measured live: platform-single-node-
+    // unpin burned 351 rework lanes / ~25 slot-hours and 70 waves (68 empty) in
+    // 12h while its 4/4 cards were cls=env-gated. `tide env-round` is the real
+    // consumer of those tails; scheduled rounds must name-skip it instead.
+    // The declaration source is tasks.yaml `cls` — the same field the runner and
+    // the gate classify by. tasks.md prose is NOT the source (its free-text lines
+    // never match the env-gated patterns; measured all-false above).
+    // Fail-open: no/unreadable plan = pre-guard behaviour.
+    let envGatedOnly = false;
+    try {
+      const planPath = path.join(repo, "openspec", "changes", changeId, "tasks.yaml");
+      if (existsSync(planPath) && !archivedOf(changeId, { repo })) {
+        const plan = loadTaskPlanFile(planPath, { changeId });
+        const tasks = Array.isArray(plan?.tasks) ? plan.tasks : [];
+        envGatedOnly = tasks.length > 0 && tasks.every((t) => t?.cls === "env-gated");
+      }
+    } catch { envGatedOnly = false; }
+    return { changeId, repo, cards, implementIds, planGaps, orphanOnly, judgeUnreachable, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId, { repo }), approval: changeApprovalOf(changeId, { repo }), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock, envGatedOnly, ...(poolControlState.pausedChanges.has(changeId) ? { poolPaused: true } : {}), ...(poolControlState.drainedChanges.has(changeId) ? { poolDrained: true } : {}) };
   });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
   // set so the POOL planner sees the honest shape. Steward mode must NOT drop
