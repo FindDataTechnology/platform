@@ -3273,8 +3273,14 @@ export function findChangeWaveId({ changeId, listWaves, listTaskLedger } = {}) {
  * needs gate keeps its say. Pure over injected rows for tests.
  */
 export function orphanQueuedOf({ rows = [], waveId = null } = {}) {
-  return (rows ?? []).filter((t) => t && t.status === "queued" && t.waveId !== waveId)
-    .map((t) => t.taskId);
+  // Ledger rows arrive snake_case (`task_id`) while fixtures use camelCase; a
+  // shape mismatch here is a SILENT no-op — adopted ids come out `undefined`,
+  // the UPDATE matches nothing, and every run logs "收养 N 张: , , ," while
+  // orphaned cards stay stranded (measured 2026-12-21 15:32).
+  return (rows ?? [])
+    .filter((t) => t && t.status === "queued" && (t.waveId ?? t.wave_id) !== waveId)
+    .map((t) => t.taskId ?? t.task_id)
+    .filter((id) => typeof id === "string" && id.length > 0);
 }
 
 export function ownOffersOf(offers = [], taskIds = []) {
