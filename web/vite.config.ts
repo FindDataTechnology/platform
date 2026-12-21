@@ -29,6 +29,12 @@ export default defineConfig({
       "@finddatatechnology/facet-components": path.resolve(
         import.meta.dirname, "../packages/facet-components/src/index.ts",
       ),
+      // facet-components' source imports @base-ui/react; Node/vite resolves it
+      // from THAT file's tree (packages/facet-components has no node_modules),
+      // which never reaches web/node_modules — the alias must point there or
+      // the build dies "Rollup failed to resolve import" (2026-12-22 run
+      // 50863665301). Prefix alias so subpaths (/dialog, /menu…) resolve inside.
+      "@base-ui/react": path.resolve(import.meta.dirname, "node_modules/@base-ui/react"),
     },
   },
   base: "/",
