@@ -1,0 +1,49 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-slot-classes
+    files:
+      - lib/wave-ledger.js
+      - scripts/test-slot-classes.mjs
+    acceptance:
+      - id: classes-and-headroom
+        kind: command-succeeds
+        command: node --test scripts/test-slot-classes.mjs
+        note: "真台账（better-sqlite3 临时库）四断言：① live=maxLive 时 normal 拒、merge 放行；② merge 超 maxEmergencyLive 也拒；③ normal 不得借用透支额度；④ 不带 slotClass 的旧调用行为不变。"
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-slot-classes
+    needs: ["1.1"]
+    files:
+      - lib/wave-ledger.js
+      - scripts/tide.mjs
+      - scripts/test-slot-classes.mjs
+    acceptance:
+      - id: budget-status-reads-classes
+        kind: command-succeeds
+        command: bash -c 'node scripts/tide.mjs budget status --json | node -e "let s=\"\";process.stdin.on(\"data\",d=>s+=d).on(\"end\",()=>{const j=JSON.parse(s);if(!j.liveByClass||j.emergencyHeadroom===undefined)process.exit(1)})"'
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-slot-classes
+    needs: ["1.1"]
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/tide-slot-runner.mjs
+    acceptance:
+      - id: merge-cards-admit-as-merge-class
+        kind: command-succeeds
+        command: bash -c 'grep -q "slotClass" scripts/tide-run-backlog.mjs && grep -q "slotClass" scripts/tide-slot-runner.mjs'
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: facet-slot-classes
+    needs: ["1.2", "2.1"]
+    files: []
+    acceptance:
+      - id: real-ledger-showthrough
+        kind: command-succeeds
+        command: node --test scripts/test-slot-classes.mjs
