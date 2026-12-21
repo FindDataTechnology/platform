@@ -1,3 +1,15 @@
+---
+stories:
+  - us-agent-activity-timeline
+  - us-board-is-usable
+  - us-board-per-personal-ledger
+  - us-board-reads-are-honest
+  - us-human-attention-queue
+  - us-human-intervention
+  - us-local-pack-dashboards
+  - us-many-pack-dashboards
+---
+
 # Proposal: tide-dashboard-story-evidence-batch1
 
 ## Why

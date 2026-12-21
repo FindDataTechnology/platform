@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: 2026-12-16
 vision: 严肃场合里，人和自己的智能体分身坐在同一张桌子边说话：语音会议、IM 群、网站 接待都是同一场对话的不同入口；分身带着你的授权与上下文在场，谁说的、对谁说的、 有没重复，全程可判。
 problem: 智能体要么在封闭的聊天框里，要么只能替人跑腿——「和我一起在场」这件事没有产品 形态。会议要它旁听记要、群聊要它替你接话、网站接待要它先应门，可这些场景各用 一套系统，分身的话在不同渠道重复、丢失或串台；更没有一处能判定「此刻它是否在 场、以谁的授权说话」。
@@ -35,6 +35,7 @@ user_stories:
   links:
     changes:
     - serious-social-story-evidence
+    - zhiyu-as-pack
   acceptance:
   - id: acc-zhiyu-room-1
     given: 场主已建一个智语空间（/zhiyu/:roomId 可达）
@@ -69,6 +70,7 @@ user_stories:
   links:
     changes:
     - serious-social-story-evidence
+    - zhiyu-as-pack
   acceptance:
   - id: acc-zhiyu-bridge-1
     given: 某空间的 IM 桥已绑定（GET/PUT /api/zhiyu-im-bridge/bots/:botId/room）
@@ -90,6 +92,7 @@ user_stories:
   links:
     changes:
     - serious-social-story-evidence
+    - zhiyu-as-pack
   acceptance:
   - id: acc-zhiyu-guest-1
     given: 场主在其站点嵌入 /zhiyu/embed/* 窗口
@@ -111,6 +114,7 @@ user_stories:
   links:
     changes:
     - serious-social-story-evidence
+    - zhiyu-as-pack
   acceptance:
   - id: acc-zhiyu-presence-1
     given: 某空间有至少一个分身成员
@@ -154,6 +158,9 @@ uses:
   domains:
   - serious-social
 history:
+- version: 9
+  date: '2026-12-21'
+  note: 关系对账：补挂 commitment-chain 系列 / carry 系列故事链接（changes --strict 存量债清理）。
 - version: 8
   date: '2026-12-17'
   note: 清 4 条死链 change（copresence/im-bridge/guest-lane 从未建目录）
