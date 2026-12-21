@@ -467,7 +467,9 @@
       "title": "FormDialog",
       "description": "Modal form: declarative fields, validation, async checks, pending and server-error states.",
       "version": "1.0.0",
-      "dependencies": [],
+      "dependencies": [
+        "@base-ui/react/dialog"
+      ],
       "registryDependencies": [
         "facet-theme",
         "facet-internal"
@@ -548,7 +550,10 @@
       "title": "FilterBar",
       "description": "Filter chrome with six control types, removable pills, advanced section and URL sync.",
       "version": "1.0.0",
-      "dependencies": [],
+      "dependencies": [
+        "@base-ui/react/combobox",
+        "@base-ui/react/select"
+      ],
       "registryDependencies": [
         "facet-theme",
         "facet-internal",
@@ -685,7 +690,10 @@
       "title": "UI states",
       "description": "Empty, loading, error, confirm dialog, action menu and bulk action bar — the six states every list page hand-writes.",
       "version": "1.0.0",
-      "dependencies": [],
+      "dependencies": [
+        "@base-ui/react/dialog",
+        "@base-ui/react/menu"
+      ],
       "registryDependencies": [
         "facet-theme",
         "facet-internal"
