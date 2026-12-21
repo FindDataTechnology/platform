@@ -14,7 +14,9 @@
 import { readFileSync, writeFileSync, mkdirSync, openSync, closeSync, unlinkSync, statSync, readdirSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
 import os from "node:os";
+import { createHash } from "node:crypto";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { claimableEntry, planKey } from "./lib/pull-plan.mjs";
 // 工作tree 规则只此一份（drive 导出的纯函数）；tide-drive 有 isMain 守卫，import 无副作用。
 import { laneSlug, laneWorktreeFor } from "./tide-drive.mjs";
@@ -49,6 +51,41 @@ const sql = (q) => {
   try { return execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, q], { encoding: "utf8", timeout: 20_000 }).trim(); } catch { return ""; }
 };
 const liveCount = () => Number(sql("SELECT COUNT(*) FROM session_budget WHERE closed_at IS NULL") || 0);
+
+// ── Pool control reader (openspec: tide-pool-control-has-reader 1.1) ────────
+// 二次核对：drive 已过滤 paused/drained，但计划文件在暂停（30min TTL）之前
+// 发布时仍会列着它——领卡前现查表，命中就整条跳过（slot worker 不领）。
+export function poolControlFromRows(pausedRows = [], drainedRows = []) {
+  const ids = (rows) => new Set((Array.isArray(rows) ? rows : [])
+    .map((r) => String(r ?? "").split("|")[0].trim())
+    .filter(Boolean));
+  return { pausedChanges: ids(pausedRows), drainedChanges: ids(drainedRows) };
+}
+
+/** 纯函数：在未领取/未在跑的条目里挑第一条，且该 change 不在 paused/drained 表里。 */
+export function pickClaimable(entries = [], { isClaimed = () => false, isInFlight = () => false, poolControl = null } = {}) {
+  const paused = poolControl?.pausedChanges ?? new Set();
+  const drained = poolControl?.drainedChanges ?? new Set();
+  const eligible = (Array.isArray(entries) ? entries : [])
+    .filter((e) => e && e.changeId && !paused.has(e.changeId) && !drained.has(e.changeId));
+  return claimableEntry(eligible, { isClaimed, isInFlight });
+}
+
+/** 读全部行（sqlite CLI 与 PG 同形："|"-joined 行）。表不存在/库不可读 → 空（fail-open）。 */
+function sqlLines(q) {
+  if (isPgBackend()) { try { return syncSqlLines(q); } catch { return []; } }
+  try {
+    const out = execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, q], { encoding: "utf8", timeout: 20_000 }).trim();
+    return out ? out.split("\n") : [];
+  } catch { return []; }
+}
+
+function poolControlNow() {
+  return poolControlFromRows(
+    sqlLines("SELECT change_id FROM pool_paused_changes"),
+    sqlLines("SELECT change_id FROM pool_drained_changes"),
+  );
+}
 
 function readPlan() {
   try { return JSON.parse(readFileSync(PLAN, "utf8")).entries ?? []; } catch { return []; }
@@ -166,7 +203,18 @@ function runLane(entry) {
   // stash 也失败时直接拒绝本轮 lane（fail-closed），绝不在旧树上启动测试。
   let syncOk = false;
   try {
-    try { execFileSync("git", ["-C", wt, "fetch", "origin", "main", "-q"], { stdio: "ignore", timeout: 30_000 }); } catch { /* 离线时用现有 origin/main */ }
+    // 30s→120s 且 5 分钟新鲜度门（2026-12-21 实测）：gitee 单次 fetch main 19.4s，
+    // 18 槽并发全 fetch 时超 30s 必超时 → merge/reset 连环失败 → fail-closed 冷却
+    // 10min，池子空转。worktree 共享同一 refs，一个槽刷新全机可见；stamp 文件记
+    // 最近成功 fetch 时间（packed-refs 让 ref 文件 mtime 不可靠）。
+    try {
+      const stamp = path.join(os.tmpdir(), `tide-slot-fetch-${createHash("md5").update(repoOfLane).digest("hex").slice(0, 8)}.stamp`);
+      const fresh = (() => { try { return Date.now() - statSync(stamp).mtimeMs < 300_000; } catch { return false; } })();
+      if (!fresh) {
+        execFileSync("git", ["-C", wt, "fetch", "origin", "main", "-q"], { stdio: "ignore", timeout: 120_000 });
+        try { writeFileSync(stamp, String(Date.now())); } catch { /* best-effort */ }
+      }
+    } catch { /* 离线时用现有 origin/main */ }
     // 2026-12-20 #41 补充：旧 worker/旧冲突留下的 MERGE_HEAD 会让 `git stash` 直接失败
     // （"needs merge" / "could not write index"），fail-closed 后这些 change 永远启动不了。
     // 起 lane 前先 abort 遗留未完成合并、清掉无持有者且 >60s 的陈旧 index.lock，再 stash。
@@ -304,7 +352,7 @@ async function main() {
     const claimed = claimedKeys();
     // 先选后领：claimableEntry 只读，真正的原子性在 tryClaim（O_EXCL）
     for (;;) {
-      const pick = claimableEntry(entries, { isClaimed: (k) => claimed.has(k) || cooling(k), isInFlight: (c) => inFlight(c) });
+      const pick = pickClaimable(entries, { isClaimed: (k) => claimed.has(k) || cooling(k), isInFlight: (c) => inFlight(c), poolControl: poolControlNow() });
       if (!pick) break;
       const key = planKey(pick);
       if (!tryClaim(key)) { claimed.add(key); continue; }
@@ -328,4 +376,6 @@ async function main() {
   }
 }
 
-main().catch((e) => { console.error(`[slot ${SLOT_ID}] fatal: ${e?.message ?? e}`); process.exit(1); });
+// 导出的纯函数供 node --test 直接 import；仅 CLI 直跑时进常驻循环（import 无副作用）。
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+if (isMain) main().catch((e) => { console.error(`[slot ${SLOT_ID}] fatal: ${e?.message ?? e}`); process.exit(1); });

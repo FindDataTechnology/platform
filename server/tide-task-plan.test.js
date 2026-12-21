@@ -1174,16 +1174,22 @@ test("F11 1.1 双源一致性：gate 自己的 missing 与 checks 对不上就�
   assert.match(agree.reason, /^ci-not-covered: /);
 });
 
-test("docs-only plan with NO judge rows does not synthesize an empty combined card", async () => {
+test("docs-only plan with NO judge rows synthesizes a judge card with NON-EMPTY acceptance (never the crash-loop shape)", async () => {
+  // tide-plan-judge-synthesis 1.1 改了契约：无判官行的 implement-only 计划现在也合成
+  // 一张 combined 判官卡（否则 admit 的 review/verify 段永远无卡可填）。本测试原本
+  // 钉的是「不合成空壳」——那个不变量仍在，只是守卫从「不合成」换成「合成但不空」。
   const { validateTaskPlan, planCardSpecs } = await import("../server/tide-task-plan.js");
   const plan = validateTaskPlan({ tasks: [
     { id: "1.1", kind: "implement", change: "d", files: ["openspec/changes/d/proposal.md"], acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] },
   ]}, { changeId: "d" });
   assert.equal(plan.ok, true, JSON.stringify(plan.errors));
-  assert.equal(plan.combined, false, "no judges to fold → not combined");
+  assert.equal(plan.combined, true, "implement-only plan synthesizes the judge card");
+  assert.equal(plan.synthesized, true);
   const specs = planCardSpecs({ plan, changeId: "d" });
-  assert.equal(specs.length, 1);
-  for (const s of specs) assert.ok(Array.isArray(s.acceptance) && s.acceptance.length > 0, `${s.id} acceptance empty — buildTideTaskCard would throw`);
+  assert.equal(specs.length, 2, "implement card + synthesized judge card");
+  const judge = specs.find((s) => s.kind === "review" || s.kind === "verify");
+  assert.ok(judge, "synthesized judge card exists");
+  assert.ok(Array.isArray(judge.acceptance) && judge.acceptance.length > 0, `${judge.id} acceptance empty — buildTideTaskCard would throw`);
 });
 
 // ── plan 自洽性：判官卡引用的仓内文件必须有 implement 卡能造出来 ──────────

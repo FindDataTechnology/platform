@@ -967,6 +967,32 @@ export function reworkDecisionOf(c, { now = Date.now(), ciOnlyOf = ciOnlyBlocked
   return { eligible: true, redo, reason: "blocked review/verify judgement" };
 }
 
+// ── Pool control reader (openspec: tide-pool-control-has-reader 1.1) ────────
+// `tide pool pause|drain` writes pool_paused_changes / pool_drained_changes but
+// the dispatch path never read them (control face with no reader —
+// closed-loop-must-have-probe-and-reader counter-example: the command lied).
+// The caller resolves the DB rows once per round into per-change flags
+// (planRound stays pure); planRound skips paused/drained changes BEFORE every
+// round (pool/rework/steward/ignition), at the same gate position as the
+// approval gate, with a NAMED reason so the skip row says why.
+export function poolControlStateFromRows(pausedRows = [], drainedRows = []) {
+  // sqlite3 CLI rows are "|"-joined lines ("<change_id>" or "<change_id>|ts").
+  const ids = (rows) => new Set((Array.isArray(rows) ? rows : [])
+    .map((r) => String(r ?? "").split("|")[0].trim())
+    .filter(Boolean));
+  return { pausedChanges: ids(pausedRows), drainedChanges: ids(drainedRows) };
+}
+
+/** Pure gate: NAMED skip reason for a paused/drained change, else null. */
+export function poolControlSkipReason(c) {
+  if (!c) return null;
+  // drain = removed from the queue (stronger); pause = held. Both block every
+  // round; the reason names which table the change is in.
+  if (c.poolDrained === true || c.poolControl === "drained") return "pool_drained";
+  if (c.poolPaused === true || c.poolControl === "paused") return "pool_paused";
+  return null;
+}
+
 export function planRound({ changes, rework = false, inlineRework = false, firstDispatch = false, steward = false, now = Date.now(), ciOnlyOf = ciOnlyBlocked } = {}) {
   // Pure planner: changes = [{changeId, cards:[{taskId,status,kind}|…], archived, admitOk}]
   // Returns {launch:[…], skip:[{changeId, reason}]}.
@@ -982,6 +1008,12 @@ export function planRound({ changes, rework = false, inlineRework = false, first
   const skip = [];
   for (const c of changes) {
     if (c.archived) { skip.push({ changeId: c.changeId, reason: `archived (${c.archived})` }); continue; }
+    // Pool control gate (tide-pool-control-has-reader 1.1): a change paused or
+    // drained via `tide pool pause|drain` enters NO round (pool/rework/
+    // steward/ignition) — same gate position as the approval gate below, so no
+    // mode can route around it. Named reason: pool_paused / pool_drained.
+    const poolReason = poolControlSkipReason(c);
+    if (poolReason) { skip.push({ changeId: c.changeId, reason: poolReason }); continue; }
     // change-proposal-review-gate 1.2 (spec: unapproved changes never dispatch):
     // a proposed / changes_requested change is NOT work — a human has to read
     // the solution (tasks.yaml) first. The reason is NAMED per status, never
@@ -2404,6 +2436,13 @@ export async function main() {
   } catch { /* probe failure = pre-guard behaviour */ }
   const _archivedPre = new Set();
   for (const id of changeIds) if (archivedOf(id)) _archivedPre.add(id);
+  // Pool control reader (tide-pool-control-has-reader 1.1): read the pause/drain
+  // tables once per round. Missing table / unreadable DB fails OPEN (= stock
+  // behaviour, no control state) — the control face must never crash the pump.
+  const poolControlState = (() => {
+    const readIds = (table) => { try { return sql(`SELECT change_id FROM ${table}`); } catch { return []; } };
+    return poolControlStateFromRows(readIds("pool_paused_changes"), readIds("pool_drained_changes"));
+  })();
   const changes = changeIds.filter((id) => !_archivedPre.has(id)).map((changeId) => {
     const repo = repoOf(changeId);
     // rework inventories blocked+done+ready: a filed block verdict leaves the
@@ -2518,7 +2557,7 @@ export async function main() {
       const lastBlockAt = lastBlockAtByChange.get(changeId) ?? 0;
       if (lastBlockAt > 0) treeMovedAfterBlock = treeChangedSince(changeId, lastBlockAt, { repo });
     } catch { /* probe failure = pre-guard behaviour */ }
-    return { changeId, repo, cards, implementIds, planGaps, orphanOnly, judgeUnreachable, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId, { repo }), approval: changeApprovalOf(changeId, { repo }), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock };
+    return { changeId, repo, cards, implementIds, planGaps, orphanOnly, judgeUnreachable, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId, { repo }), approval: changeApprovalOf(changeId, { repo }), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock, ...(poolControlState.pausedChanges.has(changeId) ? { poolPaused: true } : {}), ...(poolControlState.drainedChanges.has(changeId) ? { poolDrained: true } : {}) };
   });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
   // set so the POOL planner sees the honest shape. Steward mode must NOT drop
@@ -2658,7 +2697,11 @@ export async function main() {
   for (const p of escalations) {
     const { taskId, verdict, streak } = p.escalate;
     const written = writeEscalation({ taskId, verdict, streak });
-    console.log(`[escalate] change=${p.changeId} task=${taskId} verdict=${verdict} streak=${streak} — tree unchanged since first block${written ? "" : " (already logged or dry-run)"}`);
+    // --json = ONE machine-read document on stdout; human lines ride stderr
+    // (same contract as the summary/suggestions lines below). The escalate
+    // line used to console.log on stdout and broke JSON.parse(--json output)
+    // whenever any change was escalated.
+    (asJson ? console.error : console.log)(`[escalate] change=${p.changeId} task=${taskId} verdict=${verdict} streak=${streak} — tree unchanged since first block${written ? "" : " (already logged or dry-run)"}`);
   }
   // Cross-change ordering: mode first, then the change's expedite priority
   // (tide prioritize), then pending count — see rankDispatchable.

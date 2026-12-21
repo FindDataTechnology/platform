@@ -63,7 +63,7 @@ import { DISPATCH_MODE_CATALOG, dispatchModeAdvice, modesForChange } from "../li
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "findings", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "role", "drive", "inspect", "pool", "prioritize", "change", "digest", "dispatch-modes", "metrics"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "findings", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "role", "drive", "inspect", "pool", "prioritize", "change", "digest", "dispatch-modes"];
 
 /**
  * The exec-type worker scripts this wrapper delegates to. They live in
@@ -306,14 +306,6 @@ export function usageText() {
     "                                 一条命令回答「进展如何」：产品面 / 在做什么 / 卡在哪 / 需拍板；",
     "                                 人读版 ≤30 行（--full 看明细），--json 给 AI；",
     "                                 台账缺失=「判不出」exit 2，绝不输出全零的正常样子",
-    "  metrics snapshot [--json] [--db <path>]",
-    "                                 评估基准：算今日（Asia/Shanghai）自 00:00 到 now 的指标并 upsert 快照",
-    "  metrics backfill --days N [--json] [--db <path>]",
-    "                                 回填过去 N 个整日桶（Asia/Shanghai [00:00, 24:00)），幂等 upsert",
-    "  metrics show [--json] [--db <path>]",
-    "                                 最新快照 vs 前 7 天中位基线 → 判定表；无快照报「无快照」非零退出",
-    "  metrics history [--days N] [--json] [--db <path>]",
-    "                                 快照序列（bucket 升序，--json 为 JSON 数组；机读面）",
     "  pool list [--wave <id>] [--db <path>] [--json]",
     "                                 工作池读面：当前池中任务（running/leased/offered/ready/queued）与槽位可用数",
     "  pool promote <taskId> [--json]   提权：将任务移至队列前端",
@@ -1227,15 +1219,6 @@ async function main(rawArgv) {
     return await digestMain(argv.slice(1), { dbPath: dbPathOf(argv, { create: false }) });
   }
 
-  // `metrics` is the eval-baseline snapshot/read face (tide-eval-baseline 1.2).
-  // Mounted before the ledger import for the same reason as digest/role: it
-  // owns its own tide_metric_snapshots table and must answer on a --db fixture
-  // (or a missing ledger -> 「无快照」非零退出) without creating anything first.
-  if (cmd === "metrics") {
-    const { metricsMain } = await import("./tide-metrics.mjs");
-    return await metricsMain(argv.slice(1), { dbPath: dbPathOf(argv, { create: false }) });
-  }
-
   const ledger = await import("../lib/wave-ledger.js");
   ledger.configureWaveLedgerDb(dbPathOf(argv), { explicit: hasFlag(argv, "db") });
 
@@ -1668,10 +1651,9 @@ async function main(rawArgv) {
         eventError = err;
       }
     };
-    // A7 硬闸（tide-commitment-chain-gate）：声明了
-    // `openspec/changes/<id>/commitment.json` 的 change 必须五段链 lint ok 才可准入；
-    // 没声明（loadCommitmentGate → null）的存量 change 判据原样。段名
-    // `commitment-chain` 落在既有 missing[] 里，`--json` 键集仍是八个。
+    // A7 硬闸（tide-commitment-chain-gate）：声明了 commitment.json 的 change
+    // 必须五段链 lint ok 才可准入；没声明（loadCommitmentGate → null）的存量
+    // change 判据原样。段名 `commitment-chain` 落在既有 missing[] 里。
     let commitment = null;
     try {
       const { loadCommitmentGate } = await import("../lib/commitment-chain-store.js");

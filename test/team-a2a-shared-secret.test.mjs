@@ -52,3 +52,29 @@ test("真会话 Bearer 仍走会话适配器，不被共享密钥挡掉", async 
   assert.equal(out.adapter, "platform-session");
   assert.equal(out.caller.subject, "bruce@finddata.tech");
 });
+
+// 会话门不得挡在 a2a 门前（生产 401 的真根因）：本机实测时 AUTH_DISABLED=1 掩盖了
+// 这一层，线上 logto 会话门把远程 facet 的 Bearer 直接 401 掉，团队门根本没被调用。
+test("会话门放行 a2a 面：POST/GET /api/teams/<handle>/a2a 在服务豁免表内", async () => {
+  const { AUTH_EXEMPT_SERVICE } = await import("../server/auth.js");
+  const exempt = (method, path) => AUTH_EXEMPT_SERVICE.some((e) => e.method === method && e.re.test(path));
+  assert.equal(exempt("POST", "/api/teams/steward-team/a2a"), true);
+  assert.equal(exempt("GET", "/api/teams/steward-team/a2a"), true);
+  // 不放宽到团队目录的其余写面：发布/下线/调用列表仍要会话。
+  assert.equal(exempt("POST", "/api/teams/steward-team/publish"), false);
+  assert.equal(exempt("POST", "/api/teams/steward-team/calls"), false);
+  assert.equal(exempt("DELETE", "/api/teams/steward-team/a2a"), false);
+});
+
+// 网关层的机器门（facet-steward-team 跨机器）：外部 facet 没有浏览器会话，走
+// `POST /api/teams/<cellId>/<handle>/a2a` + TEAM_A2A_TOKEN，常量时间比对后放行。
+test("网关 a2a 机器门：常量时间比对只认同串 Bearer，空令牌整门不开", async () => {
+  const { machineTokenMatches } = await import("../gateway/team-directory.js");
+  assert.equal(machineTokenMatches(`Bearer ${SECRET}`, SECRET), true);
+  assert.equal(machineTokenMatches(SECRET, SECRET), true);
+  assert.equal(machineTokenMatches("Bearer wrong-string-of-same-length-xx", SECRET), false);
+  assert.equal(machineTokenMatches("Bearer short", SECRET), false);
+  assert.equal(machineTokenMatches("", SECRET), false);
+  // 没配令牌时不得放行任何调用（保持改前的会话门语义）。
+  assert.equal(machineTokenMatches(`Bearer ${SECRET}`, ""), false);
+});

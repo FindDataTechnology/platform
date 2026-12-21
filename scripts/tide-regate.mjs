@@ -29,7 +29,11 @@
 //
 // Appends a `task.gate` event (audit) and, on a PASS for a ready task, settles
 // via completeTask (the 2.4 evidence guard enforces the full four-check set).
-// Any other verdict records the event and leaves the task status untouched.
+// A BLOCK for a ready, non-merge task walks the same ready→blocked edge
+// completeTask uses (settleGateBlock — tide-regate-block-transition 1.1): a
+// verdict that never moved the state left 19 cards permanently un-reworkable
+// (measured 2026-12-14: rework only collects `status='blocked'`). `unknown`
+// records the event and leaves the status untouched.
 //
 // F21: when the re-judged task is a VERIFY card, the verdict is ALSO filed as a
 // `wave_reviews` row (`recordReview`, reviewer=tide-verifier). `admit` reads
@@ -54,7 +58,7 @@ import { buildCiProbe, buildGithubCiProbe, githubWorkflowNamesOf } from "../serv
 import { resolveBrowserBaseUrl } from "../server/browser-steps-probe.js";
 import { snapshotRelation, parseSnapshotBaseFromMessage, ciVerdictForRelation, makeGitIsAncestor } from "../server/tide-snapshot-pin.js";
 import { runTideGate } from "../server/tide-gate.js";
-import { configureWaveLedgerDb, getTask, getWaveDb, listReviews, recordReview, recordTaskEvent, refreshEvidenceGate, completeTask, taskTransitionById } from "../lib/wave-ledger.js";
+import { configureWaveLedgerDb, getTask, getWaveDb, listReviews, recordReview, recordTaskEvent, refreshEvidenceGate, completeTask, settleGateBlock, taskTransitionById } from "../lib/wave-ledger.js";
 import { runCwdOf } from "../server/tide-task-card.js";
 
 function arg(flags, name) {
@@ -773,6 +777,24 @@ async function main() {
     refreshEvidenceGate(taskId, { verdict: gate.verdict, missing: gate.missing ?? [], checks: gate.checks });
   }
 
+  // ── tide-regate-block-transition 1.1: a block verdict IS a state change ────
+  //
+  // MEASURED 2026-12-14: 19 ready cards carried a fresh verifier `block` and
+  // were never collected by the rework round, because that round only reads
+  // `status='blocked'`. Writing the event alone left the verdicts piling up on
+  // an unmoved card (one card 9x). The edge now walks HERE, through the very
+  // transition completeTask uses, so regate and settle can never disagree.
+  // Merge cards, `unknown`, and already-blocked cards are no-ops by construction
+  // (see gateBlockTransitionOf) — their `task.gate` event above is the record.
+  let blocked = null;
+  if (!dryRun && gate.verdict === "block") {
+    try {
+      blocked = settleGateBlock(taskId, { gate, byRole });
+    } catch (e) {
+      console.error(`[tide-regate] block transition FAILED: ${e?.message ?? e} — card stays ${task.status}, the rework round cannot see it`);
+    }
+  }
+
   // F21: a verify card files its verdict into the row admit reads. Only
   // kind=verify owns a `:verify` segment; gated so a re-gate of an implement/
   // review/merge card cannot mint a verdict nobody asked for. `env_gated_pending`
@@ -855,12 +877,14 @@ async function main() {
   }
 
   if (asJson) {
-    process.stdout.write(JSON.stringify({ taskId, status: task.status, gate, review, settled, dryRun }, null, 2) + "\n");
+    process.stdout.write(JSON.stringify({ taskId, status: task.status, gate, review, settled, blocked, dryRun }, null, 2) + "\n");
   } else {
     console.log(`${taskId} [${task.status}] → verdict ${gate.verdict}${gate.missing?.length ? ` (missing: ${gate.missing.join(",")})` : ""}`);
     for (const c of gate.checks) console.log(`  ${c.id}: ${c.status}${c.reason ? ` — ${c.reason}` : ""}`);
     if (review?.filed) console.log(`  review row filed: ${review.row.verdict} · round ${review.row.round} · reviewer=${review.row.reviewer}`);
     else if (review?.row) console.log(`  review row: already ${review.row.verdict} (round ${review.row.round}) — no duplicate filed`);
+    if (blocked?.transitioned) console.log(`  blocked: ${blocked.from} → ${blocked.to} (task.gate_settled verdict=fail) — the rework round can collect it`);
+    else if (blocked) console.log(`  blocked transition skipped: ${blocked.code}`);
     if (settled) console.log(settled.ok ? "  settled → done" : `  settle refused: ${settled.code}`);
     if (dryRun) console.log("  (dry-run: nothing written)");
   }
