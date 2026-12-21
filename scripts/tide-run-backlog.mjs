@@ -109,6 +109,7 @@ import {
   taskCardPackOf,
 } from "../server/tide-task-plan.js";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
+import { trailingBlockedVerdictEvents, BLOCKED_VERDICT_EVENT } from "../lib/blocked-verdict.js";
 import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
 import { cardTierInputOf, tieredHarnessBySize, isBigCardTask, choose429FallbackHarness } from "./lib/harness-tiering.mjs";
 import { canonicalHarnessName, facetHarnessName, legacyHarnessNames } from "../lib/harness-alias.js";
@@ -1600,7 +1601,7 @@ export function hasUncollectedDelivery({ dirty = [], whitelist = [], changeId = 
 
 export function reclaimAndRegister(
   built = [],
-  { getTask, deleteTask, registerTideCard, offerTask, recordEvent, forceRedo = new Set(), needsSatisfied, treeChangedSinceOf = null, ciOnlyPendingOf = null, ciWaitGateOf = null, hasUncollectedDelivery = null, refreshCardSnapshot = null, log = () => {} } = {},
+  { getTask, deleteTask, registerTideCard, offerTask, recordEvent, forceRedo = new Set(), needsSatisfied, treeChangedSinceOf = null, ciOnlyPendingOf = null, ciWaitGateOf = null, hasUncollectedDelivery = null, refreshCardSnapshot = null, listTaskEvents = null, log = () => {} } = {},
 ) {
   const out = { registered: [], reclaimed: [], skipped: [], skipBlocked: [], forced: [], error: null };
   for (const b of built) {
@@ -1675,14 +1676,30 @@ export function reclaimAndRegister(
       continue;
     }
     if (existing) {
+      // A reclaim deletes the row and CASCADEs the event trail. The blocked
+      // verdict streak is the only memory that turns "said BLOCKED again" into
+      // a terminal block, so carry its trailing identical conclusions across
+      // the re-register. Without this the count resets to zero on every
+      // redispatch and the same conclusion can loop forever (measured live:
+      // each reclaim starts a fresh task_events stream).
+      const carried = typeof listTaskEvents === "function"
+        ? trailingBlockedVerdictEvents(listTaskEvents(b.taskId) ?? []).slice(-2)
+        : [];
       const del = deleteTask(b.taskId);
       if (!del.ok) {
         out.error = { taskId: b.taskId, change: b.change, code: del.code };
         return out;
       }
       out.reclaimed.push(b.taskId);
+      registerTideCard(b.card); // writes the ledger task (via the card→task bridge)
+      for (const event of carried) {
+        recordEvent?.(b.taskId, BLOCKED_VERDICT_EVENT, {
+          detail: { conclusion: event.conclusion, carried: true, originalAttempt: event.attempt },
+        });
+      }
+    } else {
+      registerTideCard(b.card); // writes the ledger task (via the card→task bridge)
     }
-    registerTideCard(b.card); // writes the ledger task (via the card→task bridge)
     offerTask(b.taskId, { needsSatisfied });
     if (action === "force_redo") {
       // AFTER the re-register: deleteTask cascades the event trail, so an event
@@ -3622,6 +3639,31 @@ export function dispatcherPromptFor(change, openspecRoot, { note = null, planPat
   ].join("\n");
 }
 
+export function previousRoundConclusionOf(task, { limit = 2000 } = {}) {
+  const evidenceRef = task?.evidenceRef ?? task?.evidence_ref ?? null;
+  const text = typeof evidenceRef === "string"
+    ? evidenceRef
+    : (evidenceRef && typeof evidenceRef.text === "string" ? evidenceRef.text : "");
+  return text.trim() ? text.trim().slice(0, limit) : "";
+}
+
+export function previousRoundConclusionLines(task) {
+  const conclusion = previousRoundConclusionOf(task);
+  if (!conclusion) return [];
+  return [
+    ``,
+    `上一轮结论（上一次 attempt 结束时的原文，先读它再动手）：`,
+    conclusion,
+    ``,
+  ];
+}
+
+export function appendPreviousRoundConclusion(prompt, task) {
+  const lines = previousRoundConclusionLines(task);
+  if (lines.length === 0) return prompt;
+  return `${prompt}\n${lines.join("\n")}`.replace(/\n+$/, "\n");
+}
+
 export async function main(argv = process.argv.slice(2)) {
 function arg(name, fallback = null) {
   const i = argv.indexOf(`--${name}`);
@@ -4364,6 +4406,9 @@ for (const change of changeList) {
     // merge placeholder is a REVIEW-kind card but a STEWARD role — its prompt
     // is the merge round (and, in a steward run, carries the real admit output).
     const promptForSpec = (spec) => {
+      const readPrevious = (taskId) => {
+        try { return taskId ? (getTask(taskId) ?? null) : null; } catch { return null; }
+      };
       const note = arg("note", null);
       // 岗位独立记忆令牌（tide-role-memory-scope 1.3）：回落共享令牌时 prompt 明示
       // 「共享身份」；TIDE_MEMORY_SCOPE=0 → null → 不加行（现役字节等价）。
@@ -4415,7 +4460,7 @@ for (const change of changeList) {
       if (primed.missing) {
         console.error(`[tide-run-backlog] ${change}: context_primer_library_missing — 事实树/文档库不可用，跳过先验注入（不阻断派发）`);
       }
-      return appendRoleIdentity(buildPrimedPrompt(primed, prompt), roleIdentity);
+      return appendRoleIdentity(buildPrimedPrompt(primed, appendPreviousRoundConclusion(prompt, readPrevious(spec.taskId))), roleIdentity);
     };
     // cls → the gate's taskClass. An env-gated task is the device tail: its
     // acceptance still gets judged, and the verdict is downgraded to
@@ -4619,6 +4664,7 @@ for (const change of changeList) {
   // Build the card for one repo. `taskClass` is the classifier's output, so the
   // card (and the gate) know which tasks are codeable and which are tails.
   const cardFor = (taskId, repoPath, repoBranch, repoBase, extra = {}) => {
+    const prior = (() => { try { return getTask(taskId) ?? null; } catch { return null; } })();
     const rawPrompt = ROLE === "verifier"
       ? verifierPromptFor(change, openspecRoot, { note: arg("note", null), repo: repoRoot, dbPath, taskId })
       : ROLE === "steward"
@@ -4626,6 +4672,7 @@ for (const change of changeList) {
         : ROLE === "dispatcher"
           ? dispatcherPromptFor(change, openspecRoot, { note: arg("note", null), planPath: process.env.TIDE_SCHEDULE_PLAN ?? null, dbPath })
           : promptFor(change, openspecRoot, { envGated: cls.envGated, note: arg("note", null), subagents: harnessConfig?.subagents ?? "prefer" });
+    const withPrior = appendPreviousRoundConclusion(rawPrompt, prior);
     // 先验注入（tide-card-context-priming）：与 plan 卡同一把尺子；库缺位具名日志不阻断。
     // 岗位知识域（tide-role-memory-scope 1.2）：legacy 卡的岗位就是 lane 的 --role。
     const primed = primeContext({
@@ -4640,7 +4687,7 @@ for (const change of changeList) {
     return buildTideTaskCard({
       taskId,
       title: change,
-      prompt: appendRoleIdentity(buildPrimedPrompt(primed, rawPrompt), resolveRoleToken(ROLE_AGENTS[ROLE])),
+      prompt: appendRoleIdentity(buildPrimedPrompt(primed, withPrior), resolveRoleToken(ROLE_AGENTS[ROLE])),
       waveId: wave.waveId,
       changeId: change,
       repo: repoPath,
@@ -4695,10 +4742,11 @@ for (const change of changeList) {
           `任务 id: \`${slot.taskId}\`。台账入口: ${slot.kind === "review" ? `\`tide review-state ${slot.taskId} --verdict pass|fail --reasons "..."\`` : `\`node scripts/tide-regate.mjs ${slot.taskId} --role verifier\``}。`,
           `Gate evidence for THIS card: 把结论写进 ${notePath}，其中一行恰好是 \`${LEGACY_PLACEHOLDER_VERDICT_EXPECT}\`。判不出 pass 时必须不写这一行——卡片停在未过，才是诚实的结论。`,
         ].join("\n");
+        const slotPrior = (() => { try { return getTask(slot.taskId) ?? null; } catch { return null; } })();
         const slotCard = buildTideTaskCard({
           taskId: slot.taskId,
           title: change,
-          prompt: slotPrompt,
+          prompt: appendPreviousRoundConclusion(slotPrompt, slotPrior),
           waveId: wave.waveId,
           changeId: change,
           repo: repoRoot,
@@ -4877,6 +4925,7 @@ const written = reclaimAndRegister(built, {
   treeChangedSinceOf: changeTreeChangedSinceOf,
   ciOnlyPendingOf: (row) => ciOnlyGatePendingOf(row.taskId, row, latestGateEvent(listTaskEvents(row.taskId))).pending === true,
   refreshCardSnapshot: (taskId, card) => refreshTaskCard(taskId, card),
+  listTaskEvents,
   ciWaitGateOf: (row) => {
     const activeClaimOf = (taskId) => {
       try { return Boolean(getWaveDb().prepare("SELECT id FROM task_claims WHERE task_id = ? AND status = 'active'").get(taskId)); } catch { return true; }
