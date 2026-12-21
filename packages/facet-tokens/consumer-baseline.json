@@ -1,0 +1,7 @@
+{
+  "note": "字面色值棘轮（只减不增）。1.1 建门时两包 styles.css 里已有 36 处字面色值：facet-components 30 / chat-kit 6。1.2 卡把它们改成 var() 引用后，把这里清零并删掉本文件——之后任何字面色值直接判红。",
+  "files": {
+    "packages/facet-components/src/styles.css": 30,
+    "packages/chat-kit/src/styles.css": 6
+  }
+}

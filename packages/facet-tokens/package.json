@@ -1,0 +1,24 @@
+{
+  "name": "@finddatatechnology/facet-tokens",
+  "version": "1.0.0",
+  "description": "The facet family's single design-token source: shadcn semantic names as light-dark() pairs, a machine-readable mirror (tokens.json), and the --fc-* / --fd-chat-* alias layer. CSS-only, no runtime code.",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    "./tokens.css": "./tokens.css",
+    "./tokens.json": "./tokens.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "tokens.css",
+    "tokens.json"
+  ],
+  "scripts": {
+    "check": "node ../../scripts/check-design-tokens.mjs",
+    "test": "node --test ../../scripts/test-design-tokens.mjs"
+  }
+}
