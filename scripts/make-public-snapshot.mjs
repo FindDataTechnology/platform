@@ -789,8 +789,9 @@ const ALLOWED = [
       "scripts/lib/pull-plan.test.mjs",
       "server/tide-gate-ci-not-applicable.test.js",
       "server/tide-gate-probes.js",
+      "openspec/specs/morning-brief-fleet/spec.md",
     ],
-    why: "2026-12-18: 部署仓的兄弟目录法是这几处的机制本身——spec 说「清单真源是部署仓」，pull-plan 测试用部署仓路径做夹具，tide-gate 的 CI 判定要按该仓的 remote 形状分叉（它的 workflows 是镜像到 gitee 的，没有可跑的 CI）。抹掉名字这些判据会静默失效；公开快照里既没有那个仓也没有那份清单，名字本身不泄漏凭据或地址。同 lib/batch-affinity.mjs 与 scripts/tide-drive.mjs 那两条的先例。",
+    why: "2026-12-18: 部署仓的兄弟目录法是这几处的机制本身——spec 说「清单真源是部署仓」，pull-plan 测试用部署仓路径做夹具，tide-gate 的 CI 判定要按该仓的 remote 形状分叉（它的 workflows 是镜像到 gitee 的，没有可跑的 CI）。抹掉名字这些判据会静默失效；公开快照里既没有那个仓也没有那份清单，名字本身不泄漏凭据或地址。同 lib/batch-affinity.mjs 与 scripts/tide-drive.mjs 那两条的先例。2026-12-22: morning-brief-fleet 的 Requirement 点名 chain-probes.json 作为登记真源（chain-probes-gate 每日机检的就是它），抹掉名字这条 requirement 就不可执行。",
   },
 ];
 
