@@ -137,32 +137,97 @@ test("components/ui is never scanned by the freeze pass, though it imports itsel
 });
 
 // ── compareFrozen: the pin decides, exactly ─────────────────────────────────
-test("a pinned count passes, one more import fails and points at the file", () => {
-  const pin = { "web/src/pages/A.tsx": 2 };
-  assert.deepEqual(compareFrozen(new Map([["web/src/pages/A.tsx", { count: 2 }]]), pin).violations, []);
-  const { violations } = compareFrozen(new Map([["web/src/pages/A.tsx", { count: 3 }]]), pin);
+test("a pinned set passes, one more specifier fails and points at the file", () => {
+  const pin = { "web/src/pages/A.tsx": ["@/components/ui/button", "@/components/ui/card"] };
+  const atPin = new Map([
+    [
+      "web/src/pages/A.tsx",
+      { refs: ["@/components/ui/button", "@/components/ui/card"] },
+    ],
+  ]);
+  assert.deepEqual(compareFrozen(atPin, pin).violations, []);
+
+  const over = new Map([
+    [
+      "web/src/pages/A.tsx",
+      { refs: ["@/components/ui/button", "@/components/ui/card", "@/components/ui/dialog"] },
+    ],
+  ]);
+  const { violations } = compareFrozen(over, pin);
   assert.deepEqual(violations, [
-    { file: "web/src/pages/A.tsx", rule: FROZEN_RULE, found: 3, allowed: 2 },
+    {
+      file: "web/src/pages/A.tsx",
+      rule: FROZEN_RULE,
+      found: 3,
+      allowed: 2,
+      added: ["@/components/ui/dialog"],
+    },
+  ]);
+});
+
+test("a same-count SWAP is still a new reference (the hole a count pin left open)", () => {
+  // Measured on the real tree: ResourcesPage.tsx pinned for page-shell+toast,
+  // dropping page-shell and adding dialog keeps the count at 2 — a count-only
+  // pin printed "no new violations." with rc 0 while `dialog` had never been
+  // referenced there. The pin is a set precisely so this fails.
+  const pin = { "web/src/pages/A.tsx": ["@/components/ui/page-shell", "@/components/ui/toast"] };
+  const swapped = new Map([
+    [
+      "web/src/pages/A.tsx",
+      { refs: ["@/components/ui/dialog", "@/components/ui/toast"] },
+    ],
+  ]);
+  const { violations } = compareFrozen(swapped, pin);
+  assert.deepEqual(violations, [
+    {
+      file: "web/src/pages/A.tsx",
+      rule: FROZEN_RULE,
+      found: 2,
+      allowed: 2,
+      added: ["@/components/ui/dialog"],
+    },
   ]);
 });
 
 test("a surface with no pin may not import a primitive at all", () => {
-  const { violations } = compareFrozen(new Map([["web/src/pages/BrandNew.tsx", { count: 1 }]]), {});
+  const { violations } = compareFrozen(
+    new Map([["web/src/pages/BrandNew.tsx", { refs: ["@/components/ui/button"] }]]),
+    {}
+  );
   assert.deepEqual(violations, [
-    { file: "web/src/pages/BrandNew.tsx", rule: FROZEN_RULE, found: 1, allowed: 0 },
+    {
+      file: "web/src/pages/BrandNew.tsx",
+      rule: FROZEN_RULE,
+      found: 1,
+      allowed: 0,
+      added: ["@/components/ui/button"],
+    },
   ]);
 });
 
 test("dropping below the pin is a tighten hint, not a failure", () => {
-  const { violations, tightened } = compareFrozen(new Map([["web/src/pages/A.tsx", { count: 0 }]]), {
-    "web/src/pages/A.tsx": 2,
-  });
+  const { violations, tightened } = compareFrozen(
+    new Map([["web/src/pages/A.tsx", { refs: ["@/components/ui/button"] }]]),
+    { "web/src/pages/A.tsx": ["@/components/ui/button", "@/components/ui/card"] }
+  );
   assert.equal(violations.length, 0);
-  assert.deepEqual(tightened, [{ file: "web/src/pages/A.tsx", rule: FROZEN_RULE, found: 0, allowed: 2 }]);
+  assert.deepEqual(tightened, [
+    {
+      file: "web/src/pages/A.tsx",
+      rule: FROZEN_RULE,
+      found: 1,
+      allowed: 2,
+      removed: ["@/components/ui/card"],
+    },
+  ]);
 });
 
 test("a partial tree does not report vanished pins as tightenings (--changed path)", () => {
-  const { tightened } = compareFrozen(new Map(), { "web/src/pages/Elsewhere.tsx": 3 }, { reportVanished: false });
+  const { tightened } = compareFrozen(
+    new Map(),
+    { "web/src/pages/Elsewhere.tsx": ["@/components/ui/dialog"] },
+    { reportVanished: false }
+  );
   assert.deepEqual(tightened, []);
 });
 
@@ -173,14 +238,18 @@ test("the shipped pin matches the live tree exactly (only-shrink, no drift)", ()
   assert.deepEqual(
     violations,
     [],
-    `the tree imports more old primitives than the pin allows:\n${violations.map((v) => `  ${v.file} ${v.found}>${v.allowed}`).join("\n")}`
+    `the tree references primitives its pin does not allow:\n${violations.map((v) => `  ${v.file} +${(v.added || []).join(",")} ${v.found}>${v.allowed}`).join("\n")}`
   );
   assert.deepEqual(
     tightened,
     [],
-    `a surface shed old-primitive imports — delete its line from FROZEN_OLD_PRIMITIVE in the same change:\n${tightened.map((t) => `  ${t.file} ${t.found}/${t.allowed}`).join("\n")}`
+    `a surface shed old-primitive imports — shrink its entry in FROZEN_OLD_PRIMITIVE in the same change:\n${tightened.map((t) => `  ${t.file} -${(t.removed || []).join(",")} ${t.found}/${t.allowed}`).join("\n")}`
   );
   assert.ok(Object.keys(FROZEN_OLD_PRIMITIVE).length > 100, "the pin must cover the real adopter set");
+  for (const [file, allowed] of Object.entries(FROZEN_OLD_PRIMITIVE)) {
+    assert.ok(Array.isArray(allowed), `${file}: the pin is a SET of specifiers, not a count`);
+    assert.ok(allowed.length > 0, `${file}: an empty pin should be deleted, not kept`);
+  }
 });
 
 // ── the real gate is green on the real tree ────────────────────────────────
@@ -202,7 +271,7 @@ test("a real adopted page + one new old-primitive import fails and names the fil
     const page = path.join(srcCopy, "pages", "ResourcesPage.tsx");
     const pinned = FROZEN_OLD_PRIMITIVE[rel];
     assert.ok(
-      pinned > 0,
+      Array.isArray(pinned) && pinned.length > 0,
       `${rel} must already import old primitives — the red case has to fire on a pinned file, not on an empty one`
     );
 
@@ -223,8 +292,69 @@ test("a real adopted page + one new old-primitive import fails and names the fil
 
     const detail = runCli(srcCopy);
     const relViolations = detail.json.frozen.violations.filter((v) => v.file === rel);
-    assert.deepEqual(relViolations, [{ file: rel, rule: FROZEN_RULE, found: pinned + 1, allowed: pinned }]);
+    assert.deepEqual(relViolations, [
+      {
+        file: rel,
+        rule: FROZEN_RULE,
+        found: pinned.length + 1,
+        allowed: pinned.length,
+        added: ["@/components/ui/button"],
+      },
+    ]);
     assert.equal(detail.json.frozen.violations.length, 1, "exactly one surface moved — nothing else may fire");
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+// ── RED on real data: a same-count swap, which a count pin let through ──────
+test("a same-count swap on a real page fails (drop page-shell, add dialog)", () => {
+  const tmp = mkdtempSync(path.join(tmpdir(), "design-lint-swap-"));
+  const srcCopy = path.join(tmp, "web", "src");
+  cpSync(webSrc, srcCopy, { recursive: true });
+  try {
+    const rel = "web/src/pages/ResourcesPage.tsx";
+    const page = path.join(srcCopy, "pages", "ResourcesPage.tsx");
+    const pinned = FROZEN_OLD_PRIMITIVE[rel];
+    const dropped = "@/components/ui/page-shell";
+    assert.ok(pinned.includes(dropped), `${rel} is pinned for ${dropped} — the swap needs a real one to drop`);
+
+    const text = fs.readFileSync(page, "utf8");
+    const line = 'import { PageShell } from "@/components/ui/page-shell";';
+    assert.ok(text.includes(line), `the swap fixture expects ${line} in ${rel}`);
+    fs.writeFileSync(
+      page,
+      text.replace(line, 'import { Dialog } from "@/components/ui/dialog";')
+    );
+
+    // The count at this surface is unchanged (2 in, 2 out); the set moved.
+    const scanAfter = oldPrimitiveRefs(fs.readFileSync(page, "utf8"));
+    assert.equal(scanAfter.length, pinned.length, "the swap must keep the count identical — that is the point");
+
+    const after = runCli(srcCopy, { json: false });
+    assert.equal(
+      after.status,
+      1,
+      `the gate stayed green on a same-count swap:\n${after.out}\n${after.err}`
+    );
+    assert.ok(
+      after.err.includes(`${rel}: ${FROZEN_RULE}`),
+      `design-lint must name the offending file and rule, got:\n${after.err}`
+    );
+
+    const detail = runCli(srcCopy);
+    const relViolations = detail.json.frozen.violations.filter((v) => v.file === rel);
+    assert.deepEqual(relViolations, [
+      {
+        file: rel,
+        rule: FROZEN_RULE,
+        found: pinned.length,
+        allowed: pinned.length,
+        added: ["@/components/ui/dialog"],
+      },
+    ]);
+    assert.equal(detail.json.frozen.violations.length, 1, "the dropped specifier must not fire as a violation");
+    assert.equal(detail.json.tightened.filter((t) => t.file === rel).length, 0, "a swap is a violation, not a tightening");
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

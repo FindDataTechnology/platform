@@ -43,6 +43,11 @@
 //   are pinned in FROZEN_OLD_PRIMITIVE below and may only shrink — but a NEW
 //   import fails the gate and names the file. Migrated surfaces talk to
 //   @finddatatechnology/facet-components instead.
+//   The pin is a per-file SET of specifiers, not a count, because "new" means
+//   "a primitive this surface did not reference before" — measured on a real
+//   copy of ResourcesPage.tsx, dropping `page-shell` and adding `dialog` keeps
+//   the count at 2 while introducing a brand-new reference, and a count-only
+//   pin printed "no new violations." with rc 0.
 //   Why the pin lives HERE and not in design-lint-baseline.json: --update-baseline
 //   rewrites that file wholesale from the current scan, so one run would launder
 //   every new import into "allowed". A freeze list is a hand-edited, one-line-at-
@@ -432,156 +437,160 @@ export function shouldFreezeScan(rel) {
 }
 
 // The freeze set. Pinned from the live tree on 2026-12-21 (component-library-
-// base-ui 5.2): `<file>` -> how many `@/components/ui/*` module specifiers that
-// file already imports. This map is edited by hand and only ever goes DOWN —
-// deleting a line is how a migration pays the debt off. Adding a line back (or a
-// new file appearing) is exactly what the gate exists to refuse, so it happens
-// only when 主理人 decides a surface stays on the old primitives.
+// base-ui 5.2): `<file>` -> the exact `@/components/ui/*` specifiers that file
+// already imports — a SET, so "new" means "a primitive this file never
+// referenced". This map is edited by hand and only ever goes DOWN: deleting one
+// name pays part of the debt off, deleting a whole line pays it off entirely.
+// Adding a name back (or a new file appearing) is exactly what the gate exists
+// to refuse, so it happens only when 主理人 decides a surface stays on the old
+// primitives.
 export const FROZEN_OLD_PRIMITIVE = {
-  "web/src/components/ChatSessionMenu.tsx": 1,
-  "web/src/components/CronToolCard.tsx": 1,
-  "web/src/components/HelpDialog.tsx": 2,
-  "web/src/components/OverlayPanel.tsx": 1,
-  "web/src/components/SessionToPresetDialog.tsx": 5,
-  "web/src/components/ShellErrorBoundary.tsx": 1,
-  "web/src/components/Sidebar.tsx": 1,
-  "web/src/components/agents/AgentRosterView.tsx": 2,
-  "web/src/components/bots/BotQrPanel.tsx": 3,
-  "web/src/components/bots/ChannelBindingPanel.tsx": 4,
-  "web/src/components/chat-kit/AssistantTurn.tsx": 1,
-  "web/src/components/chat-kit/Composer.tsx": 1,
-  "web/src/components/chat-kit/ControlStrip.tsx": 2,
-  "web/src/components/chat-kit/Markdown.tsx": 1,
-  "web/src/components/chat-kit/TurnArtifactStrip.tsx": 1,
-  "web/src/components/console/ConsoleBody.tsx": 4,
-  "web/src/components/console/ConsolePublishBar.tsx": 2,
-  "web/src/components/console/TeamConsole.tsx": 1,
-  "web/src/components/extensions/ChatwootConnectPanel.tsx": 4,
-  "web/src/components/extensions/CiyuanAccountConnectPanel.tsx": 3,
-  "web/src/components/extensions/ConnectorConnectPanel.tsx": 4,
-  "web/src/components/extensions/ExternalInstallDialog.tsx": 2,
-  "web/src/components/extensions/ExternalSourceTab.tsx": 2,
-  "web/src/components/extensions/ExternalUpdateDialog.tsx": 1,
-  "web/src/components/extensions/FacetMarketConnectPanel.tsx": 4,
-  "web/src/components/extensions/LineOpsConnectPanel.tsx": 3,
-  "web/src/components/extensions/McpCredentialPanel.tsx": 3,
-  "web/src/components/extensions/McpInstalledView.tsx": 2,
-  "web/src/components/extensions/McpMarketCard.tsx": 1,
-  "web/src/components/extensions/McpServerCard.tsx": 3,
-  "web/src/components/extensions/McpServerForm.tsx": 7,
-  "web/src/components/extensions/PaperTradingConnectPanel.tsx": 4,
-  "web/src/components/extensions/RegistryConnectPanel.tsx": 4,
-  "web/src/components/extensions/SkillCard.tsx": 3,
-  "web/src/components/extensions/SkillForm.tsx": 7,
-  "web/src/components/extensions/SkillMarketCard.tsx": 1,
-  "web/src/components/extensions/SkillPackageDialog.tsx": 5,
-  "web/src/components/extensions/SkillsInstalledView.tsx": 1,
-  "web/src/components/fleet/FleetCapabilityPanel.tsx": 2,
-  "web/src/components/fleet/FleetCredentialPack.tsx": 3,
-  "web/src/components/fleet/FleetGeneralView.tsx": 2,
-  "web/src/components/fleet/FleetOrchestrationPanel.tsx": 1,
-  "web/src/components/fleet/FleetRoleTrail.tsx": 1,
-  "web/src/components/fleet/FleetStructureTree.tsx": 1,
-  "web/src/components/fleet/InspectorDrawer.tsx": 4,
-  "web/src/components/fleet/OwnerBoardStrip.tsx": 1,
-  "web/src/components/fleet/PublishTeamCardDialog.tsx": 8,
-  "web/src/components/fleet/RunTimeline.tsx": 3,
-  "web/src/components/fleet/TeamApprovalsDialog.tsx": 4,
-  "web/src/components/fleet/TeamCallDialog.tsx": 4,
-  "web/src/components/fleet/TeamsManagementView.tsx": 3,
-  "web/src/components/fleet/TeamsOverviewBoard.tsx": 2,
-  "web/src/components/knowledge/KnowledgePortal.tsx": 8,
-  "web/src/components/knowledge/KnowledgeWorkspace.tsx": 9,
-  "web/src/components/llm/ModelList.tsx": 1,
-  "web/src/components/llm/ModelListEditor.tsx": 2,
-  "web/src/components/llm/ProviderCard.tsx": 1,
-  "web/src/components/llm/ProviderForm.tsx": 3,
-  "web/src/components/llm/SyncModelsButton.tsx": 2,
-  "web/src/components/llm/TestConnectionButton.tsx": 1,
-  "web/src/components/llm/VoiceCard.tsx": 5,
-  "web/src/components/office/DeckEditor.tsx": 1,
-  "web/src/components/packs/AgentSpecSheet.tsx": 1,
-  "web/src/components/packs/FacadeMattersPanel.tsx": 1,
-  "web/src/components/packs/FleetTemplateWizard.tsx": 2,
-  "web/src/components/packs/MyPacksView.tsx": 1,
-  "web/src/components/packs/PackCard.tsx": 2,
-  "web/src/components/packs/PackDeployPanel.tsx": 1,
-  "web/src/components/packs/PackDetailPage.tsx": 1,
-  "web/src/components/packs/PackDraftsView.tsx": 5,
-  "web/src/components/packs/PackInstallReport.tsx": 1,
-  "web/src/components/packs/PackMarketView.tsx": 3,
-  "web/src/components/packs/PackPillarsEditor.tsx": 4,
-  "web/src/components/packs/PresetPublishFlow.tsx": 5,
-  "web/src/components/packs/PublishChecklist.tsx": 1,
-  "web/src/components/packs/RhythmEditor.tsx": 3,
-  "web/src/components/persona/PersonaAmendmentsView.tsx": 1,
-  "web/src/components/plugins/PluginCatalogView.tsx": 4,
-  "web/src/components/preview/PreviewDrawer.tsx": 1,
-  "web/src/components/recruitment/DeviceStatusPanel.tsx": 1,
-  "web/src/components/recruitment/RecruitmentApplyModal.tsx": 1,
-  "web/src/components/recruitment/RecruitmentJobCard.tsx": 1,
-  "web/src/components/recruitment/RecruitmentResult.tsx": 1,
-  "web/src/components/resources/ChartBinding.tsx": 2,
-  "web/src/components/settings/ConnectorBindingsView.tsx": 2,
-  "web/src/components/settings/CredentialDoors.tsx": 3,
-  "web/src/components/settings/GeneralSection.tsx": 1,
-  "web/src/components/settings/MandateSection.tsx": 2,
-  "web/src/components/settings/PairingSection.tsx": 1,
-  "web/src/components/settings/SettingsDialog.tsx": 1,
-  "web/src/components/settings/StatusSection.tsx": 1,
-  "web/src/components/settings/StorageSection.tsx": 2,
-  "web/src/components/skills/SkillCandidatesView.tsx": 1,
-  "web/src/components/studio/AcceptanceEditor.tsx": 3,
-  "web/src/components/studio/AdoptPanel.tsx": 2,
-  "web/src/components/studio/AgentBucketsEditor.tsx": 3,
-  "web/src/components/studio/AiDraftOverlay.tsx": 1,
-  "web/src/components/studio/BuildConversation.tsx": 1,
-  "web/src/components/studio/DocumentLibrary.tsx": 3,
-  "web/src/components/studio/LifecycleRibbon.tsx": 2,
-  "web/src/components/studio/PostDrawer.tsx": 4,
-  "web/src/components/studio/ValidationPanel.tsx": 1,
-  "web/src/components/voice/AttributionPanel.tsx": 2,
-  "web/src/components/voice/CaptureSession.tsx": 7,
-  "web/src/components/zhiyu/ControlDeck.tsx": 6,
-  "web/src/components/zhiyu/DecisionCard.tsx": 1,
-  "web/src/components/zhiyu/MeetingPanel.tsx": 3,
-  "web/src/components/zhiyu/RoomComposer.tsx": 2,
-  "web/src/components/zhiyu/TeamAccountsCard.tsx": 6,
-  "web/src/components/zhiyu/ZhiyuProposalCard.tsx": 1,
-  "web/src/pages/AgentMarketPage.tsx": 4,
-  "web/src/pages/AgentPackDetailPage.tsx": 1,
-  "web/src/pages/AgentStudioPage.tsx": 6,
-  "web/src/pages/AppCenterPage.tsx": 4,
-  "web/src/pages/BlueprintsPage.tsx": 1,
-  "web/src/pages/BoardsPage.tsx": 4,
-  "web/src/pages/BotsPage.tsx": 9,
-  "web/src/pages/CustomPresetsPage.tsx": 7,
-  "web/src/pages/DashboardPage.tsx": 2,
-  "web/src/pages/DocumentsPage.tsx": 8,
-  "web/src/pages/DomainDetailPage.tsx": 1,
-  "web/src/pages/DomainsPage.tsx": 3,
-  "web/src/pages/ExtensionsPage.tsx": 2,
-  "web/src/pages/FleetConsolePage.tsx": 2,
-  "web/src/pages/FleetsPage.tsx": 8,
-  "web/src/pages/FlowBoardPage.tsx": 10,
-  "web/src/pages/InboxPage.tsx": 3,
-  "web/src/pages/MachinesPage.tsx": 3,
-  "web/src/pages/MeetingRoomPage.tsx": 1,
-  "web/src/pages/MemoryPage.tsx": 4,
-  "web/src/pages/ModelsPage.tsx": 5,
-  "web/src/pages/OfficeDocsPage.tsx": 2,
-  "web/src/pages/ResourcesPage.tsx": 2,
-  "web/src/pages/TasksPage.tsx": 5,
-  "web/src/pages/TeamDirectoryPage.tsx": 7,
-  "web/src/pages/TideBoardPage.tsx": 1,
-  "web/src/pages/TracePage.tsx": 2,
-  "web/src/pages/TuningPage.tsx": 1,
-  "web/src/pages/ZhiyuEmbedPage.tsx": 1,
-  "web/src/pages/ZhiyuPage.tsx": 8,
-  "web/src/pages/ZhiyuRoomPage.tsx": 5,
+  "web/src/components/ChatSessionMenu.tsx": ["@/components/ui/dialog"],
+  "web/src/components/CronToolCard.tsx": ["@/components/ui/confirm-dialog"],
+  "web/src/components/HelpDialog.tsx": ["@/components/ui/dialog", "@/components/ui/tabs"],
+  "web/src/components/OverlayPanel.tsx": ["@/components/ui/dialog"],
+  "web/src/components/SessionToPresetDialog.tsx": ["@/components/ui/button", "@/components/ui/dialog", "@/components/ui/input", "@/components/ui/label", "@/components/ui/textarea"],
+  "web/src/components/ShellErrorBoundary.tsx": ["@/components/ui/button"],
+  "web/src/components/Sidebar.tsx": ["@/components/ui/confirm-dialog"],
+  "web/src/components/agents/AgentRosterView.tsx": ["@/components/ui/button", "@/components/ui/states-kit"],
+  "web/src/components/bots/BotQrPanel.tsx": ["@/components/ui/button", "@/components/ui/input", "@/components/ui/toast"],
+  "web/src/components/bots/ChannelBindingPanel.tsx": ["@/components/ui/button", "@/components/ui/input", "@/components/ui/label", "@/components/ui/toast"],
+  "web/src/components/chat-kit/AssistantTurn.tsx": ["@/components/ui/toast"],
+  "web/src/components/chat-kit/Composer.tsx": ["@/components/ui/toast"],
+  "web/src/components/chat-kit/ControlStrip.tsx": ["@/components/ui/confirm-dialog", "@/components/ui/dialog"],
+  "web/src/components/chat-kit/Markdown.tsx": ["@/components/ui/toast"],
+  "web/src/components/chat-kit/TurnArtifactStrip.tsx": ["@/components/ui/toast"],
+  "web/src/components/console/ConsoleBody.tsx": ["@/components/ui/button", "@/components/ui/card", "@/components/ui/states-kit", "@/components/ui/status-pill"],
+  "web/src/components/console/ConsolePublishBar.tsx": ["@/components/ui/button", "@/components/ui/status-pill"],
+  "web/src/components/console/TeamConsole.tsx": ["@/components/ui/states-kit"],
+  "web/src/components/extensions/ChatwootConnectPanel.tsx": ["@/components/ui/button", "@/components/ui/icon", "@/components/ui/input", "@/components/ui/label"],
+  "web/src/components/extensions/CiyuanAccountConnectPanel.tsx": ["@/components/ui/button", "@/components/ui/icon", "@/components/ui/input"],
+  "web/src/components/extensions/ConnectorConnectPanel.tsx": ["@/components/ui/button", "@/components/ui/icon", "@/components/ui/input", "@/components/ui/label"],
+  "web/src/components/extensions/ExternalInstallDialog.tsx": ["@/components/ui/dialog", "@/components/ui/icon"],
+  "web/src/components/extensions/ExternalSourceTab.tsx": ["@/components/ui/dialog", "@/components/ui/icon"],
+  "web/src/components/extensions/ExternalUpdateDialog.tsx": ["@/components/ui/dialog"],
+  "web/src/components/extensions/FacetMarketConnectPanel.tsx": ["@/components/ui/button", "@/components/ui/icon", "@/components/ui/input", "@/components/ui/label"],
+  "web/src/components/extensions/LineOpsConnectPanel.tsx": ["@/components/ui/button", "@/components/ui/icon", "@/components/ui/label"],
+  "web/src/components/extensions/McpCredentialPanel.tsx": ["@/components/ui/button", "@/components/ui/input", "@/components/ui/toast"],
+  "web/src/components/extensions/McpInstalledView.tsx": ["@/components/ui/button", "@/components/ui/switch"],
+  "web/src/components/extensions/McpMarketCard.tsx": ["@/components/ui/button"],
+  "web/src/components/extensions/McpServerCard.tsx": ["@/components/ui/button", "@/components/ui/confirm-dialog", "@/components/ui/switch"],
+  "web/src/components/extensions/McpServerForm.tsx": ["@/components/ui/button", "@/components/ui/dialog", "@/components/ui/icon", "@/components/ui/input", "@/components/ui/label", "@/components/ui/switch", "@/components/ui/textarea"],
+  "web/src/components/extensions/PaperTradingConnectPanel.tsx": ["@/components/ui/button", "@/components/ui/icon", "@/components/ui/input", "@/components/ui/label"],
+  "web/src/components/extensions/RegistryConnectPanel.tsx": ["@/components/ui/button", "@/components/ui/icon", "@/components/ui/input", "@/components/ui/label"],
+  "web/src/components/extensions/SkillCard.tsx": ["@/components/ui/button", "@/components/ui/confirm-dialog", "@/components/ui/switch"],
+  "web/src/components/extensions/SkillForm.tsx": ["@/components/ui/button", "@/components/ui/dialog", "@/components/ui/icon", "@/components/ui/input", "@/components/ui/label", "@/components/ui/switch", "@/components/ui/textarea"],
+  "web/src/components/extensions/SkillMarketCard.tsx": ["@/components/ui/button"],
+  "web/src/components/extensions/SkillPackageDialog.tsx": ["@/components/ui/button", "@/components/ui/dialog", "@/components/ui/icon", "@/components/ui/input", "@/components/ui/label"],
+  "web/src/components/extensions/SkillsInstalledView.tsx": ["@/components/ui/button"],
+  "web/src/components/fleet/FleetCapabilityPanel.tsx": ["@/components/ui/card", "@/components/ui/select"],
+  "web/src/components/fleet/FleetCredentialPack.tsx": ["@/components/ui/button", "@/components/ui/card", "@/components/ui/status-pill"],
+  "web/src/components/fleet/FleetGeneralView.tsx": ["@/components/ui/button", "@/components/ui/card"],
+  "web/src/components/fleet/FleetOrchestrationPanel.tsx": ["@/components/ui/button"],
+  "web/src/components/fleet/FleetRoleTrail.tsx": ["@/components/ui/card"],
+  "web/src/components/fleet/FleetStructureTree.tsx": ["@/components/ui/button"],
+  "web/src/components/fleet/InspectorDrawer.tsx": ["@/components/ui/button", "@/components/ui/confirm-dialog", "@/components/ui/input", "@/components/ui/label"],
+  "web/src/components/fleet/OwnerBoardStrip.tsx": ["@/components/ui/button"],
+  "web/src/components/fleet/PublishTeamCardDialog.tsx": ["@/components/ui/button", "@/components/ui/confirm-dialog", "@/components/ui/dialog", "@/components/ui/input", "@/components/ui/label", "@/components/ui/status-pill", "@/components/ui/switch", "@/components/ui/textarea"],
+  "web/src/components/fleet/RunTimeline.tsx": ["@/components/ui/button", "@/components/ui/confirm-dialog", "@/components/ui/status-pill"],
+  "web/src/components/fleet/TeamApprovalsDialog.tsx": ["@/components/ui/button", "@/components/ui/confirm-dialog", "@/components/ui/dialog", "@/components/ui/select"],
+  "web/src/components/fleet/TeamCallDialog.tsx": ["@/components/ui/button", "@/components/ui/dialog", "@/components/ui/label", "@/components/ui/textarea"],
+  "web/src/components/fleet/TeamsManagementView.tsx": ["@/components/ui/button", "@/components/ui/confirm-dialog", "@/components/ui/input"],
+  "web/src/components/fleet/TeamsOverviewBoard.tsx": ["@/components/ui/button", "@/components/ui/states-kit"],
+  "web/src/components/knowledge/KnowledgePortal.tsx": ["@/components/ui/button", "@/components/ui/card", "@/components/ui/confirm-dialog", "@/components/ui/input", "@/components/ui/label", "@/components/ui/select", "@/components/ui/states-kit", "@/components/ui/toast"],
+  "web/src/components/knowledge/KnowledgeWorkspace.tsx": ["@/components/ui/button", "@/components/ui/card", "@/components/ui/confirm-dialog", "@/components/ui/input", "@/components/ui/label", "@/components/ui/prompt-dialog", "@/components/ui/states-kit", "@/components/ui/textarea", "@/components/ui/toast"],
+  "web/src/components/llm/ModelList.tsx": ["@/components/ui/button"],
+  "web/src/components/llm/ModelListEditor.tsx": ["@/components/ui/button", "@/components/ui/toast"],
+  "web/src/components/llm/ProviderCard.tsx": ["@/components/ui/button"],
+  "web/src/components/llm/ProviderForm.tsx": ["@/components/ui/button", "@/components/ui/dialog", "@/components/ui/input"],
+  "web/src/components/llm/SyncModelsButton.tsx": ["@/components/ui/button", "@/components/ui/toast"],
+  "web/src/components/llm/TestConnectionButton.tsx": ["@/components/ui/button"],
+  "web/src/components/llm/VoiceCard.tsx": ["@/components/ui/button", "@/components/ui/input", "@/components/ui/label", "@/components/ui/switch", "@/components/ui/toast"],
+  "web/src/components/office/DeckEditor.tsx": ["@/components/ui/button"],
+  "web/src/components/packs/AgentSpecSheet.tsx": ["@/components/ui/status-pill"],
+  "web/src/components/packs/FacadeMattersPanel.tsx": ["@/components/ui/button"],
+  "web/src/components/packs/FleetTemplateWizard.tsx": ["@/components/ui/button", "@/components/ui/input"],
+  "web/src/components/packs/MyPacksView.tsx": ["@/components/ui/button"],
+  "web/src/components/packs/PackCard.tsx": ["@/components/ui/site-mark", "@/components/ui/status-pill"],
+  "web/src/components/packs/PackDeployPanel.tsx": ["@/components/ui/button"],
+  "web/src/components/packs/PackDetailPage.tsx": ["@/components/ui/button"],
+  "web/src/components/packs/PackDraftsView.tsx": ["@/components/ui/button", "@/components/ui/input", "@/components/ui/label", "@/components/ui/switch", "@/components/ui/textarea"],
+  "web/src/components/packs/PackInstallReport.tsx": ["@/components/ui/button"],
+  "web/src/components/packs/PackMarketView.tsx": ["@/components/ui/button", "@/components/ui/input", "@/components/ui/states-kit"],
+  "web/src/components/packs/PackPillarsEditor.tsx": ["@/components/ui/button", "@/components/ui/input", "@/components/ui/label", "@/components/ui/textarea"],
+  "web/src/components/packs/PresetPublishFlow.tsx": ["@/components/ui/button", "@/components/ui/dialog", "@/components/ui/input", "@/components/ui/label", "@/components/ui/textarea"],
+  "web/src/components/packs/PublishChecklist.tsx": ["@/components/ui/status-pill"],
+  "web/src/components/packs/RhythmEditor.tsx": ["@/components/ui/button", "@/components/ui/input", "@/components/ui/textarea"],
+  "web/src/components/persona/PersonaAmendmentsView.tsx": ["@/components/ui/button"],
+  "web/src/components/plugins/PluginCatalogView.tsx": ["@/components/ui/states-kit", "@/components/ui/status-pill", "@/components/ui/switch", "@/components/ui/toast"],
+  "web/src/components/preview/PreviewDrawer.tsx": ["@/components/ui/toast"],
+  "web/src/components/recruitment/DeviceStatusPanel.tsx": ["@/components/ui/button"],
+  "web/src/components/recruitment/RecruitmentApplyModal.tsx": ["@/components/ui/button"],
+  "web/src/components/recruitment/RecruitmentJobCard.tsx": ["@/components/ui/button"],
+  "web/src/components/recruitment/RecruitmentResult.tsx": ["@/components/ui/button"],
+  "web/src/components/resources/ChartBinding.tsx": ["@/components/ui/confirm-dialog", "@/components/ui/toast"],
+  "web/src/components/settings/ConnectorBindingsView.tsx": ["@/components/ui/button", "@/components/ui/icon"],
+  "web/src/components/settings/CredentialDoors.tsx": ["@/components/ui/button", "@/components/ui/card", "@/components/ui/status-pill"],
+  "web/src/components/settings/GeneralSection.tsx": ["@/components/ui/toast"],
+  "web/src/components/settings/MandateSection.tsx": ["@/components/ui/button", "@/components/ui/select"],
+  "web/src/components/settings/PairingSection.tsx": ["@/components/ui/tabs"],
+  "web/src/components/settings/SettingsDialog.tsx": ["@/components/ui/dialog"],
+  "web/src/components/settings/StatusSection.tsx": ["@/components/ui/tabs"],
+  "web/src/components/settings/StorageSection.tsx": ["@/components/ui/button", "@/components/ui/input"],
+  "web/src/components/skills/SkillCandidatesView.tsx": ["@/components/ui/button"],
+  "web/src/components/studio/AcceptanceEditor.tsx": ["@/components/ui/button", "@/components/ui/input", "@/components/ui/textarea"],
+  "web/src/components/studio/AdoptPanel.tsx": ["@/components/ui/button", "@/components/ui/tooltip"],
+  "web/src/components/studio/AgentBucketsEditor.tsx": ["@/components/ui/button", "@/components/ui/input", "@/components/ui/textarea"],
+  "web/src/components/studio/AiDraftOverlay.tsx": ["@/components/ui/button"],
+  "web/src/components/studio/BuildConversation.tsx": ["@/components/ui/button"],
+  "web/src/components/studio/DocumentLibrary.tsx": ["@/components/ui/button", "@/components/ui/input", "@/components/ui/status-pill"],
+  "web/src/components/studio/LifecycleRibbon.tsx": ["@/components/ui/button", "@/components/ui/tooltip"],
+  "web/src/components/studio/PostDrawer.tsx": ["@/components/ui/button", "@/components/ui/input", "@/components/ui/label", "@/components/ui/textarea"],
+  "web/src/components/studio/ValidationPanel.tsx": ["@/components/ui/toast"],
+  "web/src/components/voice/AttributionPanel.tsx": ["@/components/ui/button", "@/components/ui/select"],
+  "web/src/components/voice/CaptureSession.tsx": ["@/components/ui/button", "@/components/ui/confirm-dialog", "@/components/ui/dialog", "@/components/ui/input", "@/components/ui/label", "@/components/ui/status-pill", "@/components/ui/textarea"],
+  "web/src/components/zhiyu/ControlDeck.tsx": ["@/components/ui/button", "@/components/ui/confirm-dialog", "@/components/ui/dialog", "@/components/ui/input", "@/components/ui/label", "@/components/ui/textarea"],
+  "web/src/components/zhiyu/DecisionCard.tsx": ["@/components/ui/button"],
+  "web/src/components/zhiyu/MeetingPanel.tsx": ["@/components/ui/button", "@/components/ui/input", "@/components/ui/label"],
+  "web/src/components/zhiyu/RoomComposer.tsx": ["@/components/ui/button", "@/components/ui/textarea"],
+  "web/src/components/zhiyu/TeamAccountsCard.tsx": ["@/components/ui/button", "@/components/ui/card", "@/components/ui/input", "@/components/ui/label", "@/components/ui/states-kit", "@/components/ui/status-pill"],
+  "web/src/components/zhiyu/ZhiyuProposalCard.tsx": ["@/components/ui/button"],
+  "web/src/pages/AgentMarketPage.tsx": ["@/components/ui/button", "@/components/ui/page-shell", "@/components/ui/states-kit", "@/components/ui/tabs"],
+  "web/src/pages/AgentPackDetailPage.tsx": ["@/components/ui/page-shell"],
+  "web/src/pages/AgentStudioPage.tsx": ["@/components/ui/button", "@/components/ui/confirm-dialog", "@/components/ui/input", "@/components/ui/status-pill", "@/components/ui/textarea", "@/components/ui/toast"],
+  "web/src/pages/AppCenterPage.tsx": ["@/components/ui/card", "@/components/ui/page-shell", "@/components/ui/states-kit", "@/components/ui/status-pill"],
+  "web/src/pages/BlueprintsPage.tsx": ["@/components/ui/page-shell"],
+  "web/src/pages/BoardsPage.tsx": ["@/components/ui/button", "@/components/ui/page-shell", "@/components/ui/states-kit", "@/components/ui/tabs"],
+  "web/src/pages/BotsPage.tsx": ["@/components/ui/button", "@/components/ui/dialog", "@/components/ui/input", "@/components/ui/label", "@/components/ui/page-shell", "@/components/ui/states-kit", "@/components/ui/switch", "@/components/ui/textarea", "@/components/ui/toast"],
+  "web/src/pages/CustomPresetsPage.tsx": ["@/components/ui/button", "@/components/ui/confirm-dialog", "@/components/ui/input", "@/components/ui/label", "@/components/ui/states-kit", "@/components/ui/textarea", "@/components/ui/toast"],
+  "web/src/pages/DashboardPage.tsx": ["@/components/ui/page-shell", "@/components/ui/states-kit"],
+  "web/src/pages/DocumentsPage.tsx": ["@/components/ui/button", "@/components/ui/confirm-dialog", "@/components/ui/icon", "@/components/ui/page-shell", "@/components/ui/states-kit", "@/components/ui/switch", "@/components/ui/tabs", "@/components/ui/toast"],
+  "web/src/pages/DomainDetailPage.tsx": ["@/components/ui/states-kit"],
+  "web/src/pages/DomainsPage.tsx": ["@/components/ui/input", "@/components/ui/page-shell", "@/components/ui/states-kit"],
+  "web/src/pages/ExtensionsPage.tsx": ["@/components/ui/states-kit", "@/components/ui/tabs"],
+  "web/src/pages/FleetConsolePage.tsx": ["@/components/ui/page-shell", "@/components/ui/states-kit"],
+  "web/src/pages/FleetsPage.tsx": ["@/components/ui/button", "@/components/ui/confirm-dialog", "@/components/ui/dialog", "@/components/ui/input", "@/components/ui/label", "@/components/ui/states-kit", "@/components/ui/textarea", "@/components/ui/toast"],
+  "web/src/pages/FlowBoardPage.tsx": ["@/components/ui/button", "@/components/ui/dialog", "@/components/ui/input", "@/components/ui/label", "@/components/ui/page-shell", "@/components/ui/prompt-dialog", "@/components/ui/select", "@/components/ui/states-kit", "@/components/ui/textarea", "@/components/ui/toast"],
+  "web/src/pages/InboxPage.tsx": ["@/components/ui/button", "@/components/ui/page-shell", "@/components/ui/states-kit"],
+  "web/src/pages/MachinesPage.tsx": ["@/components/ui/button", "@/components/ui/page-shell", "@/components/ui/states-kit"],
+  "web/src/pages/MeetingRoomPage.tsx": ["@/components/ui/button"],
+  "web/src/pages/MemoryPage.tsx": ["@/components/ui/page-shell", "@/components/ui/states-kit", "@/components/ui/tabs", "@/components/ui/toast"],
+  "web/src/pages/ModelsPage.tsx": ["@/components/ui/button", "@/components/ui/dialog", "@/components/ui/page-shell", "@/components/ui/states-kit", "@/components/ui/toast"],
+  "web/src/pages/OfficeDocsPage.tsx": ["@/components/ui/button", "@/components/ui/prompt-dialog"],
+  "web/src/pages/ResourcesPage.tsx": ["@/components/ui/page-shell", "@/components/ui/toast"],
+  "web/src/pages/TasksPage.tsx": ["@/components/ui/button", "@/components/ui/confirm-dialog", "@/components/ui/page-shell", "@/components/ui/states-kit", "@/components/ui/toast"],
+  "web/src/pages/TeamDirectoryPage.tsx": ["@/components/ui/button", "@/components/ui/dialog", "@/components/ui/input", "@/components/ui/page-shell", "@/components/ui/states-kit", "@/components/ui/status-pill", "@/components/ui/switch"],
+  "web/src/pages/TideBoardPage.tsx": ["@/components/ui/page-shell"],
+  "web/src/pages/TracePage.tsx": ["@/components/ui/page-shell", "@/components/ui/states-kit"],
+  "web/src/pages/TuningPage.tsx": ["@/components/ui/page-shell"],
+  "web/src/pages/ZhiyuEmbedPage.tsx": ["@/components/ui/confirm-dialog"],
+  "web/src/pages/ZhiyuPage.tsx": ["@/components/ui/button", "@/components/ui/card", "@/components/ui/dialog", "@/components/ui/input", "@/components/ui/label", "@/components/ui/page-shell", "@/components/ui/states-kit", "@/components/ui/status-pill"],
+  "web/src/pages/ZhiyuRoomPage.tsx": ["@/components/ui/button", "@/components/ui/dialog", "@/components/ui/input", "@/components/ui/label", "@/components/ui/states-kit"],
 };
 
-/** Scan the freeze scope under a web/src root. Returns Map rel -> {count, refs}. */
+/** Scan the freeze scope under a web/src root.
+ *  Returns Map rel -> {count, refs, names} (names = the distinct specifiers, which
+ *  is what the set pin is written in). */
 export function scanFrozenImports(webSrcDir) {
   const srcRoot = path.resolve(webSrcDir);
   const projectRoot = path.resolve(srcRoot, "..", "..");
@@ -591,7 +600,7 @@ export function scanFrozenImports(webSrcDir) {
     if (!fs.existsSync(d)) continue;
     for (const { rel, full } of collectFiles(d, projectRoot, shouldFreezeScan)) {
       const refs = oldPrimitiveRefs(fs.readFileSync(full, "utf8"));
-      if (refs.length) out.set(rel, { count: refs.length, refs });
+      if (refs.length) out.set(rel, { count: refs.length, refs, names: [...new Set(refs)] });
     }
   }
   return out;
@@ -642,10 +651,18 @@ export function compareRatchet(scan, baseline) {
 
 const entriesOf = (s) => (s instanceof Map ? s.entries() : Object.entries(s).map(([k, v]) => [k, v]));
 
-/** Freeze comparison. scan: Map|Object rel -> count|{count}; pinned: rel -> the
- *  allowed count. A file with no pin may not import a frozen primitive at all
- *  (found > 0 vs allowed 0). Returns { violations: [...], tightened: [...] };
+/** Freeze comparison. scan: Map|Object rel -> {refs} (or a bare array of specs);
+ *  pinned: rel -> the exact specifiers that surface is allowed to keep. A file
+ *  with no pin may not import a frozen primitive at all (allowed = []).
+ *  Returns { violations: [{file, rule, found, allowed, added}], tightened: [...] };
  *  tightened is the "pay the freeze down" hint — never a failure.
+ *
+ *  Set semantics, deliberately: the judgment is "does this surface reference a
+ *  primitive that was NOT already in its pin", not "does it reference more of
+ *  them than before". A same-count swap introduces a new reference and must
+ *  fail — measured on the real tree, ResourcesPage.tsx dropping `page-shell` for
+ *  `dialog` kept the count at 2 and a count-only pin said "no new violations."
+ *
  *  options.reportVanished: a pinned file missing from the scan counts as a
  *  tightening. True for a full-tree scan; false for --changed / partial trees,
  *  where "missing" only means "not in this diff". */
@@ -655,15 +672,22 @@ export function compareFrozen(scan, pinned, { reportVanished = true } = {}) {
   const present = new Set();
   for (const [file, v] of entriesOf(scan)) {
     present.add(file);
-    const found = typeof v === "number" ? v : v.count || 0;
-    const allowed = pinned[file] || 0;
-    if (found > allowed) violations.push({ file, rule: FROZEN_RULE, found, allowed });
-    else if (found < allowed) tightened.push({ file, rule: FROZEN_RULE, found, allowed });
+    const refs = Array.isArray(v) ? v : v && v.refs ? v.refs : [];
+    const foundSet = new Set(refs);
+    const allowed = pinned[file] || [];
+    const added = [...foundSet].filter((spec) => !allowed.includes(spec));
+    const removed = allowed.filter((spec) => !foundSet.has(spec));
+    if (added.length) {
+      violations.push({ file, rule: FROZEN_RULE, found: foundSet.size, allowed: allowed.length, added });
+    } else if (removed.length) {
+      tightened.push({ file, rule: FROZEN_RULE, found: foundSet.size, allowed: allowed.length, removed });
+    }
   }
   if (!reportVanished) return { violations, tightened };
   // A pinned file that no longer imports anything at all is also a tightening.
   for (const [file, allowed] of Object.entries(pinned)) {
-    if (!present.has(file)) tightened.push({ file, rule: FROZEN_RULE, found: 0, allowed });
+    if (present.has(file)) continue;
+    tightened.push({ file, rule: FROZEN_RULE, found: 0, allowed: allowed.length, removed: allowed });
   }
   return { violations, tightened };
 }
@@ -739,7 +763,8 @@ if (isEntrypoint(import.meta.url)) {
       console.error(`  ${v.file}: ${v.rule} found ${v.found}, allowed ${v.allowed}`);
       if (v.rule === FROZEN_RULE) {
         console.error(
-          `    ↳ the old primitives in web/src/components/ui are frozen: a NEW "${OLD_PRIMITIVE_PREFIX}<x>" import is refused.` +
+          `    ↳ the old primitives in web/src/components/ui are frozen: a NEW "${OLD_PRIMITIVE_PREFIX}<x>" import is refused` +
+            ` (new here: ${(v.added || []).join(", ") || "—"}).` +
             " Migrate this surface to @finddatatechnology/facet-components (docs/component-library-migration.md)."
         );
       }
@@ -751,7 +776,7 @@ if (isEntrypoint(import.meta.url)) {
       const freezeTightened = tightened.filter((t) => t.rule === FROZEN_RULE);
       if (freezeTightened.length) {
         console.log(
-          `  hint: ${freezeTightened.length} frozen surface(s) below the pin — delete those lines from FROZEN_OLD_PRIMITIVE to pay the debt down` +
+          `  hint: ${freezeTightened.length} frozen surface(s) below the pin — shrink (or delete) their entries in FROZEN_OLD_PRIMITIVE to pay the debt down` +
             ` (${freezeTightened.slice(0, 5).map((t) => `${t.file} ${t.found}/${t.allowed}`).join(", ")}${freezeTightened.length > 5 ? ", …" : ""})`
         );
       }
