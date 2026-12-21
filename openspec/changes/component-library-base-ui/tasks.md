@@ -31,7 +31,7 @@
 
 ## 6. 迁移路径（us-fc-migration-path）
 
-- [ ] 6.1 `docs/component-library-migration.md`（19 个旧原语映射）+ `scripts/check-migration-map.mjs`
+- [x] 6.1 `docs/component-library-migration.md`（19 个旧原语映射）+ `scripts/check-migration-map.mjs` — 验证：`node scripts/check-migration-map.mjs`（rc 0，`migration-map 绿：19/19 个旧原语有映射（replace 3 / partial 1 / keep 15）；目的地 6 个符号全部在 facet-components 公共面上（ui-states:ConfirmDialog, form-dialog:FormDialog, ui-states:LoadingState, ui-states:EmptyState, ui-states:ErrorState）`）+ `node scripts/check-migration-map.mjs --self-test`（13 tests pass，负例全部基于真实文档 + 真实源码做变异：删一行 → `missing-entry`、ConfirmDialog 标 keep → `keep-but-exported`、目的地写成不存在的符号 → `unknown-destination`、子路径写错 → `destination-subpath-mismatch`、符号改名不同步 → `export-not-found`、重复行 → `duplicate-entry`、注入 ghost.tsx → `missing-entry`、目的地清空 → `destination-empty`、备注空/partial 备注太短、计数标记漂移、备注含未转义 `|` → `row-malformed`）+ 真实数据 CLI 红绿对照（拷真实文档到 /tmp 删 `confirm-dialog.tsx` 行 → rc 1 `[missing-entry] confirm-dialog.tsx` + 两条 `marker-drift`；`--ui-dir` 指向只留 `button.tsx` 的真实目录 → rc 1 逐行 `orphan-entry` 点名 card.tsx…；ConfirmDialog 行改 keep → rc 1 `keep-but-exported: ConfirmDialog（子路径 ui-states）`；还原真实文档 → rc 0）+ `node --test scripts/test-design-lint-freeze.mjs`（17 pass，5.2 的 `@deprecated` 头注释指向本映射表断言仍绿）+ `node --test scripts/test-unit-shard-coverage.mjs`（8 pass）+ biome（`check-migration-map.mjs` 干净）。负例内嵌在闸的 `--self-test`：本卡白名单只有这两个文件，`scripts/test-*.mjs` 不在白名单、新建也进不了车道
 - [ ] 6.2 `web/src/pages/ResourcesPage.tsx` 迁到新库组件并去掉 `@/components/ui/*` 引用；build 绿
 
 ## 7. 契约版本同步（us-fc-agent-contract-sync）
