@@ -109,7 +109,7 @@ import {
   taskCardPackOf,
 } from "../server/tide-task-plan.js";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
-import { cardMayCarryChangeScenarios, terminalImplementIds } from "../lib/plan-terminal.js";
+import { terminalImplementIds } from "../lib/plan-terminal.js";
 import { trailingBlockedVerdictEvents, BLOCKED_VERDICT_EVENT } from "../lib/blocked-verdict.js";
 import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
 import { cardTierInputOf, tieredHarnessBySize, isBigCardTask, choose429FallbackHarness } from "./lib/harness-tiering.mjs";
