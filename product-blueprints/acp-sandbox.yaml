@@ -266,7 +266,7 @@ implementation_tasks:
 
   - id: TASK-SBX-04
     title: "云端后端：k8s agent-sandbox controller 安装 + SandboxTemplate/Claim + exec 传输"
-    area: fd-infra-deploy + paas-tide/lib/sandbox-k8s.js
+    area: 部署仓（集群清单）+ paas-tide/lib/sandbox-k8s.js
     depends_on: [TASK-SBX-01]
     acceptance: [AC-SBX-001, AC-SBX-004]
 
