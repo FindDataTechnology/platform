@@ -15,7 +15,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { TIDE_ROLE_TOOLS, TIDE_MEMORY_SERVER, validateTideTopology } from "../../../../server/tide-topology.js";
+import { TIDE_ROLE_TOOLS, TIDE_MEMORY_SERVER, TIDE_PERMISSION_ROLES, validateTideTopology } from "../../../../server/tide-topology.js";
 import { effectiveMcpTools } from "../../../../lib/pack-manifest.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -99,7 +99,9 @@ scenario("R1S1", "只读叶在案、写面零命中", () => {
 // ── R1 S2: 蓝图面只开给提案岗 ──────────────────────────────────────────────
 scenario("R1S2", "蓝图面只开给提案岗", () => {
   const { rolesManifest } = load();
-  const others = rolesManifest.agents.filter((a) => a.id !== "tide-proposer");
+  const others = rolesManifest.agents.filter(
+    (a) => TIDE_PERMISSION_ROLES.includes(a.id) && a.id !== "tide-proposer",
+  );
   const memoryThree = ["memory_query", "memory_read_page", "memory_write_page"];
   const seen = [];
   for (const agent of others) {
@@ -115,7 +117,10 @@ scenario("R1S2", "蓝图面只开给提案岗", () => {
     );
     expect(!JSON.stringify(effective).includes("blueprint_"), `${agent.id} carries a blueprint leaf`);
   }
-  expect(others.length === 5, `expected 5 other roles, got ${others.length}`);
+  expect(
+    others.length === TIDE_PERMISSION_ROLES.length - 1,
+    `expected ${TIDE_PERMISSION_ROLES.length - 1} non-proposer permission roles, got ${others.length}`,
+  );
   return seen;
 });
 

@@ -8,7 +8,7 @@
 
 ### Requirement: 提案岗只持一条蓝图只读叶
 
-`server/tide-topology.js` 的 `TIDE_ROLE_TOOLS["tide-proposer"]` SHALL 含 `blueprint_drafts_list`，且该岗的蓝图面 MUST 恰为这一条工具。写面工具 `blueprint_save` 与 `blueprint_validate` MUST NOT 出现在提案岗的任何工具面（duty face、pack 声明、序列化后的授权表）中。其余五个岗位（dispatch / implementer / reviewer / verifier / steward）MUST NOT 获得任何 blueprint 工具，其 duty face 仍为 `memory_query` / `memory_read_page` / `memory_write_page` 三件。
+`server/tide-topology.js` 的 `TIDE_ROLE_TOOLS["tide-proposer"]` SHALL 含 `blueprint_drafts_list`，且该岗的蓝图面 MUST 恰为这一条工具。写面工具 `blueprint_save` 与 `blueprint_validate` MUST NOT 出现在提案岗的任何工具面（duty face、pack 声明、序列化后的授权表）中。除提案岗外的全部岗位（dispatch / implementer / reviewer / verifier / steward / operator）MUST NOT 获得任何 blueprint 工具，其 duty face 仍为 `memory_query` / `memory_read_page` / `memory_write_page` 三件。
 
 #### Scenario: 只读叶在案、写面零命中
 
@@ -17,7 +17,7 @@
 
 #### Scenario: 蓝图面只开给提案岗
 
-- **WHEN** 读其余五岗的 duty face 与 `effectiveMcpTools`
+- **WHEN** 读除提案岗外全部岗位的 duty face 与 `effectiveMcpTools`
 - **THEN** 只含 `fd-memory` 的三件记忆工具，不含 `blueprint-author` 的任何叶
 
 ### Requirement: pack 声明与 topology 白名单双书一致

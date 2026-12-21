@@ -4,7 +4,7 @@
 
 见 proposal.md — Why。决定实现形状的事实：
 
-- 平台侧实现已在 `77c69f5b3` 落盘：`server/tide-topology.js:44` 新增 `TIDE_MEMORY_SERVER`；`:48` proposer 的 duty face 多一条 `blueprint_drafts_list`；`:297-303` 记忆义务只对 `TIDE_MEMORY_SERVER` 施加。测试同提交新增（按用例名点名，行号随插入漂移）：`red: a pack widened into blueprint_drafts_list…` / `red: the topology granting blueprint_drafts_list…`（双书两负例）、`pack: the proposer's blueprint face is one read-only leaf, and only the proposer has it`（只读一叶 + 写面零 + 其余五岗不变）。
+- 平台侧实现已在 `77c69f5b3` 落盘：`server/tide-topology.js:44` 新增 `TIDE_MEMORY_SERVER`；`:48` proposer 的 duty face 多一条 `blueprint_drafts_list`；`:297-303` 记忆义务只对 `TIDE_MEMORY_SERVER` 施加。测试同提交新增（按用例名点名，行号随插入漂移）：`red: a pack widened into blueprint_drafts_list…` / `red: the topology granting blueprint_drafts_list…`（双书两负例）、`pack: the proposer's blueprint face is one read-only leaf, and only the proposer has it`（只读一叶 + 写面零 + 其余岗位不变）。
 - 该提交信息自引 `blueprint-authoring-skills 5.1`，即根 openspec 的同一 change；本仓从未登记过该 change 的 proposal/spec delta。
 - pack 侧在另一个仓：`fleet-packs` main `1cc4847`（Merge `tide/blueprint-authoring`），`tide/tide-coding-roles/manifest.json:152,160-161,278-281` 声明 `blueprint-author` 与 `blueprint_drafts_list`。
 - 本仓测试读共享 `../fleet-packs`（`server/tide-topology.test.js:23`，`FP_PACKS_ROOT` 可覆盖），所以「双书一致」在本仓可被判：manifest 与 topology 缺一处必红。
@@ -34,7 +34,7 @@
 
 ### D2 判据优先用「已有用例」，只给缺判官的那一条补断言
 
-**选择**：三条 Requirement 的 Scenario 逐条对拍 `server/tide-topology.test.js` 的既有用例，**按用例名点名**（行号会随每次插入漂移，名字不会）：`red: a pack widened into blueprint_drafts_list before the topology grants it is a widen`（pack 先扩 → WIDEN）、`red: the topology granting blueprint_drafts_list without a pack declaration is a dead channel`（topology 先授 → REQUIRED）、`pack: the proposer's blueprint face is one read-only leaf, and only the proposer has it`（只读一叶 + 写面零 + 五岗不变）。R3 S2 原本无判官，由 D7 补一条（不让 duty-face floor 兜底）。
+**选择**：三条 Requirement 的 Scenario 逐条对拍 `server/tide-topology.test.js` 的既有用例，**按用例名点名**（行号会随每次插入漂移，名字不会）：`red: a pack widened into blueprint_drafts_list before the topology grants it is a widen`（pack 先扩 → WIDEN）、`red: the topology granting blueprint_drafts_list without a pack declaration is a dead channel`（topology 先授 → REQUIRED）、`pack: the proposer's blueprint face is one read-only leaf, and only the proposer has it`（只读一叶 + 写面零 + 其余岗位不变）。R3 S2 原本无判官，由 D7 补一条（不让 duty-face floor 兜底）。
 
 **理由**：`criterion-must-fire-on-real-data` 的直接应用——判据必须已经在真实 pack 上能红过一次（前两条就是红过的负例），而不是为这次写一条只能绿的断言。
 
