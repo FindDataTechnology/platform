@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*), Bash(node:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.10.0"
+  version: "1.12.0"
 ---
 
 > **入口梯度**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide`（逐级降级，语义等价）；档位与自检见 `tide-onboard`。
@@ -26,7 +26,6 @@ tide blueprint list      # 只读探测：该领域有没有既有蓝图
 
 - 用户的一句话想法/需求；`--domain <name>` 缺省从话语推断。**歧义或候选多个时列出让用户选，不猜。**
 - 已有 change 续跑（用户点名 change id）→ 不重走本 skill，直接去 `tide-flow`。
-- 明显是缺陷/CI/一行小改 → 不必问，直接按 fix 处理。
 
 ## Handle states
 
@@ -69,7 +68,6 @@ tide blueprint list      # 只读探测：该领域有没有既有蓝图
 
 ## Guardrails
 
-- 不替用户分道——「深做还是 demo」必须由用户拍板。
 - 不写代码——本 skill 只产目标契约与蓝图；也不建 change（交 `tide-flow`）。
 - 说不出 `frontier` 与 `lead_criterion` 就不算世界级目标——宁可退回 demo。
 - 不把目标契约只在文件里落盘——必须完整打印在对话正文。

@@ -63,7 +63,7 @@ import { DISPATCH_MODE_CATALOG, dispatchModeAdvice, modesForChange } from "../li
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "findings", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "role", "drive", "inspect", "pool", "prioritize", "change", "digest", "dispatch-modes"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "findings", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "role", "drive", "inspect", "pool", "prioritize", "change", "digest", "dispatch-modes", "metrics"];
 
 /**
  * The exec-type worker scripts this wrapper delegates to. They live in
@@ -319,6 +319,9 @@ export function usageText() {
     "                                 方案审阅门：写 change 的 .openspec.yaml approval 键（approved|changes_requested）+",
     "                                 台账 change.approval 审计事件；proposed/changes_requested 的 change",
     "                                 drive 会具名跳过（change_awaiting_review / change_changes_requested）",
+    "  metrics snapshot|backfill|show|history [--days N] [--json] [--db <path>]",
+    "                                 评估基准快照：写每日桶指标（tide_metric_snapshots），show 对前",
+    "                                 7 日中位基线判 up/down（minSamples=3，样本不足如实标注）",
     "  help                           本用法",
     "",
     "读命令都支持 --json（结构化输出，供 AI/CI 消费）。",
@@ -2201,6 +2204,14 @@ async function main(rawArgv) {
     // and leaked budget rows were invisible until a human asked "why only 4
     // lanes". Report-only by default; --apply heals with audit events.
     return await runTideScript("tide-inspect.mjs", argv.slice(1));
+  }
+
+  if (cmd === "metrics") {
+    // 评估基准快照 + 基线判定（openspec: tide-eval-baseline 1.2）——实现早就在
+    // scripts/tide-metrics.mjs，但当时没在 TIDE_COMMANDS 注册，phase 1.2 的
+    // 八条验收全红（2026-12-21 快照 3451b07）。
+    const { metricsMain } = await import("./tide-metrics.mjs");
+    return await metricsMain(argv.slice(1));
   }
 
   if (cmd === "pool") {

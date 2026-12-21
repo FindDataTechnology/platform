@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.10.0"
+  version: "1.12.0"
 ---
 
 > **入口梯度**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide`（逐级降级，语义等价）；档位与自检见 `tide-onboard`。
@@ -35,19 +35,18 @@ tide blueprint list        # 只读探测：该领域已有蓝图和是否在途
 
 ## 第 1 步：澄清领域（先分道）
 
-问清楚：领域名（写入 yaml 的 key）、用户要解决什么问题、验收范围（哪些能力在范围内、哪些明确不做）。**先由 `tide-goal` 拍板深做还是 demo**——只有 deep 才落蓝图。网络调研走 `web-access` 纪律；本地事实核对读台账与数据源。
+问清楚：领域名（写入 yaml 的 key）、用户要解决什么问题、验收范围（哪些能力在范围内、哪些明确不做）。**先由 `tide-goal` 拍板 deep 还是 demo**——只有 deep 才落蓝图。网络调研走 `web-access` 纪律；本地事实核对读台账与数据源。
 
 ## 第 2 步：领域调研（事实核对）
 
-1. 读已有 change 与蓝图（`tide blueprint list` / `tide blueprint list --product <domain>`）做事实核对——不重复已调研的工作。
+1. 读已有 change 与蓝图（`tide blueprint list` / `tide blueprint list --product <domain>`），不重复已调研的工作。
 2. 读台账确认数据源与覆盖范围。
-3. 调研结果整理成「已有什么 / 缺什么 / 需新增什么能力」三段。
+3. 整理成「已有什么 / 缺什么 / 需新增什么能力」三段。
 
 ## 第 3 步：蓝图共创（对话式）
 
 - 把「该领域要什么能力」一块一块聊清：每块给选项、标取舍、写清为什么这么选。
-- 把「怎么验收」写成可触发的 acceptance 判据——不是「能跑通」而是「在真实数据上会红一次的负例」。
-- 蓝图条目必须含可触发的 acceptance 判据：条目缺判据或判据在真实数据上恒不触发 = 蓝图不合法。
+- 每条蓝图条目必须带**可触发的 acceptance 判据**：在真实数据上会红一次的负例；缺判据或恒不触发 = 蓝图不合法。
 - **目标契约（deep 必写）**：`benchmark`（`frontier` 全球最强做法 / `gap` 我们差在哪 / `lead_criterion` 可验证的领先判据）、`principles[]`（不可妥协的理念）、`anti_goals[]`（做成什么样也算失败）。说不出三件套就退回 `tide-goal` 或改走 demo。
 
 ## 第 4 步：落盘前确认
@@ -73,13 +72,12 @@ tide blueprint list        # 只读探测：该领域已有蓝图和是否在途
 node scripts/check-product-blueprint.mjs --strict product-blueprints/<domain>.yaml
 ```
 
-退出码 0 = 蓝图合法；退出码 1 = 违反逐条点名（`STORY_ACCEPTANCE_MISSING` 等）——回第 3 步修判据。
-
-坑：`check-product-blueprint` 有三个 mode——默认（blueprints）模式才校验蓝图文件；`changes` 模式查 change 的 story 声明；`audit` 模式只列 `story: none` 豁免清单。拿 `changes`/`audit` 的 0 当「蓝图合法」是接错了判事那一环。
+退出码 0 = 蓝图合法；1 = 逐条点名（`STORY_ACCEPTANCE_MISSING` 等）→ 回第 3 步修判据。
+坑：`check-product-blueprint` 默认（blueprints）模式才校验蓝图；`changes` 查 change 的故事声明、`audit` 只列 `story: none` 豁免——拿 `changes`/`audit` 的 0 当「蓝图合法」是接错判事环。
 
 ## 改既有蓝图
 
-对已有 yaml 的增删改走同一 skill：先 `cat product-blueprints/<domain>.yaml` 看当前内容 → 对话式告知要改什么 → 用户确认后写入 → `node scripts/check-product-blueprint.mjs --strict product-blueprints/<domain>.yaml` 验证。
+同一流程走第 4→5→6 步（先 `cat product-blueprints/<domain>.yaml` 看现状）。
 
 ## Output
 
@@ -94,14 +92,14 @@ node scripts/check-product-blueprint.mjs --strict product-blueprints/<domain>.ya
 - 对话即读面：蓝图草稿整段打印在回复正文，不得用「已写到 product-blueprints/...」代替。
 - 不用 `changes`/`audit` 模式的 0 冒充「蓝图合法」。
 - 不自动起 change——蓝图定稿后由用户（或 `tide-flow`）决定下一步。
-- 不把缺 `benchmark` 三件套的蓝图当深做蓝图——回 `tide-goal` 补或改走 demo。
+- 不把缺 `benchmark` 三件套的蓝图当深做蓝图。
 
 ## Entry types
 
-- **模糊**（「调研一下这个领域」）→ 从话语中推断 domain，歧义时让用户选。
+- **模糊**（「调研一下这个领域」）→ 从话语推断 domain，歧义时让用户选。
 - **点名**（「改 product-blueprints/xxx.yaml 的条目 3」）→ 直接读文件，改前确认。
 - **续接**（旧会话上下文）→ 先 `cat` 看当前蓝图，再增量改。
 
 ## 与 proposer 的关系
 
-explore 产蓝图 → proposer 的 sweep/proactive 轮自动消费补全：proposer 读蓝图里的 acceptance 判据自动拆 change card。explore 不需要手动喂给 proposer——蓝图落盘即被 sweep 消费。
+蓝图落盘即被 proposer 的 sweep 消费（读 acceptance 判据自动拆 change card），不用手动喂。

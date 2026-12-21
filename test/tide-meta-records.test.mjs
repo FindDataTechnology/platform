@@ -19,7 +19,12 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const META = path.join(REPO, "docs", "meta");
 const RECORDS = path.join(META, "records");
 
-test("docs/meta/records：每条元层记录 lint ok、spec 文档在、同名复盘在、引用的 Tide change 在", () => {
+test("docs/meta/records：每条元层记录 lint ok、spec 文档在、同名复盘在、引用的 Tide change 在", (t) => {
+  // workspace-only: context.tideChanges 校验要 openspec/changes/<id>/ 在场——
+  // make-public-snapshot 整树剪掉 openspec/changes/，公开快照仓结构性不可满足。
+  if (!existsSync(path.join(REPO, "openspec", "changes"))) {
+    return t.skip("no openspec/changes/ (public snapshot) — workspace-only acceptance");
+  }
   assert.ok(existsSync(RECORDS), "缺少 docs/meta/records/");
   const files = readdirSync(RECORDS)
     .filter((f) => f.endsWith(".json"))

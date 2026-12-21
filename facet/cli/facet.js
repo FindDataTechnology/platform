@@ -68,6 +68,7 @@ import * as skillRouter from "../../skill-materialize.js";
 // effectiveMcpTools the deploy gate uses — two surfaces, one definition.
 import { roleSkillReport } from "../../lib/agent-serving.js";
 import { effectiveMcpTools } from "../../lib/pack-manifest.js";
+import { budgetSkillPrompt, formatSkillPromptLine } from "../../scripts/lib/skill-prompt-budget.mjs";
 // 插件清单（openspec: facet-plugin-host，ADR-0007）：CLI 与宿主共用同一份逻辑，
 // 免得「命令行看到的」和「服务装上的」是两套判定。
 import { createPluginHost } from "../plugin-host.js";
@@ -5988,9 +5989,12 @@ function externalHarnessInstallHint(harness) {
 // bodies ride the same prompt as text — the output says so instead of
 // implying a skill tool exists.
 const PACK_MANIFEST_FILE = "manifest.json";
-// Env vars have a per-string ceiling (Linux MAX_ARG_STRLEN = 128 KiB); the
-// budget is in characters, so 24k stays under it even at 3 bytes/char.
-const PACK_PROMPT_SKILL_BUDGET = 24_000;
+// 注入预算的缺省上限（字符），agent.prompt_budget_chars 可覆盖。
+// 口径 = 真进 SYSTEM_PROMPT 的前缀（persona + 岗位 header + 技能目录）+ 技能正文，
+// 见 packSkillBudget()。2026-12-21 实测 tide-reviewer 正文 22.7k + 前缀 1.9k = 24.6k：
+// 旧口径（只数正文）24k 看似还剩 1.3k，实际已越线。上调到 32k 留出 ~23% 余量；
+// Linux MAX_ARG_STRLEN = 128 KiB，32k 字符按 3 字节/字算 96 KiB，仍在单串上限内。
+const PACK_PROMPT_SKILL_BUDGET = 32_000;
 
 function safePackSegment(value) {
   const clean = String(value ?? "").replace(/[^A-Za-z0-9._-]/g, "_").replace(/^_+|_+$/g, "");
@@ -6221,8 +6225,8 @@ function packMcpWiringStatement({ mcpMode, mcpUnresolved = 0, mcpReason = null, 
   return "ACP 会话里这些 MCP 会真接入（session/new mcpServers）";
 }
 
-/** The exact system prompt the turn will carry: persona, skills, MCP truth. */
-export function buildPackSystemPrompt({ pack, agent, persona, skills, mcpTools, mcpServers, root, mcpMode = null, mcpUnresolved = 0, mcpReason = null, obligations = null }) {
+/** 技能正文之前的固定前缀：persona + 岗位 header + 技能目录（注入与预算共用这一份拼法）。 */
+function packPromptIntro({ pack, agent, persona, skills, root }) {
   const parts = [];
   if (persona.text) {
     parts.push(persona.text);
@@ -6230,11 +6234,45 @@ export function buildPackSystemPrompt({ pack, agent, persona, skills, mcpTools, 
     parts.push(`（岗位包「${pack.name}」未声明 persona——本次会话按包内技能工作）`);
   }
   parts.push(`\n\n# 岗位包：${pack.name}（${pack.id}）· 角色 ${agent.name ?? agent.id}（${agent.id}）`);
-
   if (skills.length > 0) {
     const catalog = skills.map((s) => `- ${s.name}${s.description ? ` — ${s.description}` : ""}`).join("\n");
     parts.push(`\n\n## 包内技能（已物化到 ${root}/skills/；正文如下，动手前先按相关技能执行）\n${catalog}`);
-    let used = 0;
+  } else {
+    parts.push("\n\n## 包内技能\n（该岗位未声明技能）");
+  }
+  return parts.join("");
+}
+
+/**
+ * 注入预算（openspec: skill-prompt-budget）：
+ * - `agent.prompt_budget_chars` 优先，缺省 `PACK_PROMPT_SKILL_BUDGET`；
+ * - 口径是「真进 SYSTEM_PROMPT 的字」= persona + 岗位 header + 技能目录 + 技能正文，
+ *   不是只数正文——只数正文时 reviewer 正文 22.7k < 24k 看似没事，加上 persona/catalog
+ *   实际 24.6k 已经越线（2026-12-21 实测）；
+ * - 裁剪按技能边界（不切半个技能），放不下的进 excluded——由 buildPackSystemPrompt 写进
+ *   提示词的 ⚠ 占位行、由 printPackBanner 打一行 `skill-prompt:`，不静默丢。
+ */
+export function packSkillBudget({ pack, agent, persona, skills, root }) {
+  const declared = Number.isInteger(agent?.prompt_budget_chars) && agent.prompt_budget_chars > 0 ? agent.prompt_budget_chars : null;
+  const budgetChars = declared ?? PACK_PROMPT_SKILL_BUDGET;
+  const intro = packPromptIntro({ pack, agent, persona, skills, root });
+  const withBody = skills.filter((s) => s.body);
+  const result = budgetSkillPrompt({
+    persona: intro,
+    skills: withBody.map((s) => ({ name: s.name, chars: stripSkillFrontmatter(s.body).length })),
+    budgetChars,
+  });
+  return { ...result, budgetChars, introChars: intro.length, declared: declared !== null };
+}
+
+/** The exact system prompt the turn will carry: persona, skills, MCP truth. */
+export function buildPackSystemPrompt({ pack, agent, persona, skills, mcpTools, mcpServers, root, mcpMode = null, mcpUnresolved = 0, mcpReason = null, obligations = null, skillBudget = null }) {
+  const parts = [packPromptIntro({ pack, agent, persona, skills, root })];
+
+  if (skills.length > 0) {
+    const budget = skillBudget ?? packSkillBudget({ pack, agent, persona, skills, root });
+    const excluded = new Map((budget.excluded ?? []).map((e) => [e.name, e]));
+    let used = budget.usedChars;
     const bodies = [];
     for (const skill of skills) {
       if (!skill.body) {
@@ -6242,16 +6280,18 @@ export function buildPackSystemPrompt({ pack, agent, persona, skills, mcpTools, 
         continue;
       }
       const body = stripSkillFrontmatter(skill.body);
-      if (used + body.length > PACK_PROMPT_SKILL_BUDGET) {
-        bodies.push(`### 技能 ${skill.name}\n（正文 ${body.length} 字超出注入预算，未注入——全文在 ${root}/skills/${safePackSegment(skill.name)}/SKILL.md）`);
+      const drop = excluded.get(skill.name);
+      if (drop || budget.error) {
+        const why = budget.error
+          ? `注入预算配置有误（${budget.error}）`
+          : `超出注入预算：正文 ${body.length} 字，预算 ${budget.budgetChars} 字（前缀+已注入 ${used}）`;
+        bodies.push(`### 技能 ${skill.name}\n（⚠ ${why}，未注入——全文在 ${root}/skills/${safePackSegment(skill.name)}/SKILL.md，用前先 Read；不要假装读过它）`);
         continue;
       }
       used += body.length;
       bodies.push(`### 技能 ${skill.name}\n${body}`);
     }
     parts.push(`\n\n${bodies.join("\n\n")}`);
-  } else {
-    parts.push("\n\n## 包内技能\n（该岗位未声明技能）");
   }
 
   if (mcpServers.length > 0) {
@@ -6371,6 +6411,8 @@ export async function preparePackTurn({ packRef, pack: preResolved = null, agent
   // The root is deterministic, so the prompt can name exact skill files
   // before those files are written.
   const root = packMaterializeRoot(work, pack, agent);
+  // 预算只算一遍：buildPackSystemPrompt 用同一份决定注入/⚠ 占位，banner 打同一份诊断。
+  const skillBudget = packSkillBudget({ pack, agent, persona, skills, root });
   const systemPrompt = buildPackSystemPrompt({
     pack, agent, persona, skills, mcpTools, mcpServers, root,
     // The caller's single MCP plan (D3b) — the prompt states the same fact the
@@ -6379,9 +6421,10 @@ export async function preparePackTurn({ packRef, pack: preResolved = null, agent
     mcpUnresolved: mcpPlan?.unresolved ?? 0,
     mcpReason: mcpPlan?.reason ?? null,
     obligations: mcpPlan?.obligations ?? null,
+    skillBudget,
   });
   const materialized = await materializePackTurn({ work, pack, agent, persona, skills, mcpServers, mcpTools, report, systemPrompt });
-  return { pack, agent, selection, persona, report, skills, mcpServers, mcpTools, root, systemPrompt, materialized };
+  return { pack, agent, selection, persona, report, skills, mcpServers, mcpTools, root, systemPrompt, materialized, skillBudget };
 }
 
 function printPackBanner(capability, { command, identity = true, log = console.log, mcpMode = null, mcpUnresolved = 0, mcpReason = null }) {
@@ -6421,6 +6464,18 @@ function printPackBanner(capability, { command, identity = true, log = console.l
     log("  MCP   该包未声明 mcpServers");
   }
   log(`  注入   persona + ${withBody.length} 个技能正文 → SYSTEM_PROMPT（全文 ${root}/system-prompt.md）`);
+  const budget = capability.skillBudget;
+  if (budget) {
+    log(`  预算   ${formatSkillPromptLine({ packId: pack.id, agentId: agent.id, result: budget })}`);
+    if (budget.overflow) {
+      if (budget.error) {
+        log(`  ⚠ 注入预算配置有误：${budget.error}——技能正文全部未注入（全文仍在 ${root}/skills/，用前先 Read）`);
+      } else {
+        const names = (budget.excluded ?? []).map((e) => e.name).join("、");
+        log(`  ⚠ 超预算：${names} 的正文没有进 SYSTEM_PROMPT——全文仍在 ${root}/skills/，用前先 Read`);
+      }
+    }
+  }
 }
 
 // The built-in dsh runtime preflight (node floor + binary), read from the

@@ -242,9 +242,16 @@ async function main() {
   const hours = Math.max(0, Number(val("hours", "1")) || 1);
   const beats = Math.max(1, Math.round(hours * 4));
   const db = val("db", process.env.TIDE_DB || join(homedir(), ".facet", "tide.db"));
+  // 存在 ≠ 可判：CI runner 上 facet 初始化会留下一个空库文件（existsSync 真、
+  // 里面没有 task_ledger），只判存在会炸「no such table」（2026-12-21 shard 5）。
+  const ledgerReadable = () => {
+    if (isPgBackend()) return true;
+    if (!existsSync(db)) return false;
+    try { execFileSync("sqlite3", ["-cmd", ".timeout 5000", db, "SELECT 1 FROM task_ledger LIMIT 1"], { stdio: "ignore", timeout: 10_000 }); return true; } catch { return false; }
+  };
 
   let summary;
-  if (!has("self-prove") && (isPgBackend() || existsSync(db))) {
+  if (!has("self-prove") && ledgerReadable()) {
     summary = { ...await runOnLedger(db, hours), beats: 1 };
     printHuman(`real ledger ${db} (last ${hours}h)`, summary);
   } else {
