@@ -261,7 +261,10 @@ async function startTask(task, slotId, wave, runner) {
   // Admit session (respects the ledger budget). closeSession keys on sessionId,
   // so the session must be admitted under the deterministic id endTask reuses.
   const sessionId = slotSessionId(wave.waveId, taskId);
-  const admitted = admitSession({ sessionId, taskId, agent: harnessName });
+  // facet-slot-classes 2.1: steward 卡是合并回合，走 merge 类透支额度——
+  // 它的杠杆是「一张卡清掉整条 change」，不该排在普通实现卡后面饿死。
+  const slotClass = role === "tide-steward" ? "merge" : "normal";
+  const admitted = admitSession({ sessionId, taskId, agent: harnessName, slotClass });
   if (!admitted.ok) {
     throw new Error(`Session admit refused: ${admitted.reason}`);
   }

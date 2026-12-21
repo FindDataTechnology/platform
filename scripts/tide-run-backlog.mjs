@@ -3846,7 +3846,7 @@ try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 
 const {
   configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask, listTaskLedger,
-  listTaskOffers, listTaskEvents, listTaskEventsSince, listWaves, admitSession, closeSession, ensureBudgetRowOn, sessionBudgetStatus, sessionBudgetLimits, settleTask, recordTaskEvent, recordWaveEvent, getWaveDb, refreshTaskCard, taskTransitionById,
+  listTaskOffers, listTaskEvents, listTaskEventsSince, listWaves, admitSession, closeSession, ensureBudgetRowOn, sessionBudgetStatus, sessionBudgetLimits, budgetCeilingFor, settleTask, recordTaskEvent, recordWaveEvent, getWaveDb, refreshTaskCard, taskTransitionById,
   reapStaleTasks,
   // 岗位产物探针（tide-role-product-probe 1.1）：审核行的任务级读面 + 改判写面。
   listReviews, refuseTaskForMissingRoleProduct, ROLE_PRODUCT_MISSING,
@@ -5706,7 +5706,11 @@ for (const task of offeredNow) {
   // admittedWaiting tracks cards that passed precheck but haven't been admitted
   // yet — prevents over-admission in the gap between precheck and real admit.
   const budget = sessionBudgetStatus({ parentId: budgetParentId });
-  const pre = precheckBudgetSlot({ live: budget.live, maxLive: budgetLimits.maxLive, admittedWaiting });
+  // facet-slot-classes 2.1: the precheck must use the SAME ceiling admit will
+  // use, or a merge card dies here with no refusal row and never reaches admit
+  // (the emergency headroom it is entitled to would be invisible).
+  const preLiveCap = budgetCeilingFor(budgetLimits, isStewardTask(task) ? "merge" : "normal");
+  const pre = precheckBudgetSlot({ live: budget.live, maxLive: preLiveCap, admittedWaiting });
   if (!pre.canTake) {
     // Precheck refusal (tide-budget-slot-discipline): the card does NOT take a
     // live slot. The durable refusal row is written by the real admit path when
@@ -5868,6 +5872,10 @@ for (const task of toDispatch) {
       taskId: task.taskId,
       parentId: budgetParentId,
       agent: cardExec.harness,
+      // facet-slot-classes 2.1: a merge card closes a whole change, so it spends
+      // the emergency headroom instead of starving behind ordinary cards
+      // (2026-12-21: two admit-passing merge cards refused max-live-sessions).
+      slotClass: isStewardTask(task) ? "merge" : "normal",
       limits: budgetLimits,
       perHarness: cardCaps.perHarness,
       perHourForHarness: cardCaps.perHarnessPerHour ?? null,
