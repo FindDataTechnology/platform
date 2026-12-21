@@ -1,0 +1,72 @@
+# facet-components 场景证据声明（story-evidence-binding 格式，14 场景）。
+scenarios:
+  - story: us-fc-shared-tokens
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-components-stories.mjs --story us-fc-shared-tokens --scenario A1
+    expect: "pass"
+  - story: us-fc-shared-tokens
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-components-stories.mjs --story us-fc-shared-tokens --scenario A2
+    expect: "pass"
+  - story: us-fc-publish-npm
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-components-stories.mjs --story us-fc-publish-npm --scenario A1
+    expect: "pass"
+  - story: us-fc-publish-npm
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-components-stories.mjs --story us-fc-publish-npm --scenario A2
+    expect: "pass"
+  - story: us-fc-base-ui-primitives
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-components-stories.mjs --story us-fc-base-ui-primitives --scenario A1
+    expect: "pass"
+  - story: us-fc-base-ui-primitives
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-components-stories.mjs --story us-fc-base-ui-primitives --scenario A2
+    expect: "pass"
+  - story: us-fc-registry-cli
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-components-stories.mjs --story us-fc-registry-cli --scenario A1
+    expect: "pass"
+  - story: us-fc-registry-cli
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-components-stories.mjs --story us-fc-registry-cli --scenario A2
+    expect: "pass"
+  - story: us-fc-adoption-inventory
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-components-stories.mjs --story us-fc-adoption-inventory --scenario A1
+    expect: "pass"
+  - story: us-fc-adoption-inventory
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-components-stories.mjs --story us-fc-adoption-inventory --scenario A2
+    expect: "pass"
+  - story: us-fc-migration-path
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-components-stories.mjs --story us-fc-migration-path --scenario A1
+    expect: "pass"
+  - story: us-fc-agent-contract-sync
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-components-stories.mjs --story us-fc-agent-contract-sync --scenario A1
+    expect: "pass"
+  - story: us-fc-agent-contract-sync
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-components-stories.mjs --story us-fc-agent-contract-sync --scenario A2
+    expect: "pass"
+  - story: us-fc-visual-a11y-gate
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-components-stories.mjs --story us-fc-visual-a11y-gate --scenario A1
+    expect: "pass"
