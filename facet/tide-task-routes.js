@@ -24,13 +24,12 @@
 // 导出函数直连）。
 
 import { existsSync } from "node:fs";
-import { createRequire } from "node:module";
 import * as ledgerLib from "../lib/wave-ledger.js";
 import { runCwdOf } from "../server/tide-task-card.js";
 // The ask path's pieces live in the intervention module — import, never copy.
 import { askTrigger, sessionOfTask, validateInterveneBody } from "./tide-intervention-routes.js";
-
-const require = createRequire(import.meta.url);
+// PG-first read handle (TIDE_PG_* → shared Postgres, otherwise SQLite readonly).
+import { openTideReadDb, tideReadTarget } from "./tide-read-db.js";
 
 export const TASK_DETAIL_ROUTE = "/api/tide/tasks/:id";
 export const TASK_CANCEL_ROUTE = "/api/tide/tasks/:id/cancel";
@@ -170,7 +169,9 @@ export function buildSessionLanes({ sessions = [], claimedByTask = {}, startedAt
 export function readLiveSessions(db) {
   const sessions = db
     .prepare(
-      `SELECT sb.session_id AS sessionId, sb.task_id AS taskId, sb.agent, sb.opened_at AS openedAt, t.change_id AS changeId
+      // 别名加双引号：PG 会把未引用的 camelCase 别名折叠成小写，
+      // 这里必须保大小写才能对上 buildSessionLanes 读的驼峰键。
+      `SELECT sb.session_id AS "sessionId", sb.task_id AS "taskId", sb.agent, sb.opened_at AS "openedAt", t.change_id AS "changeId"
          FROM session_budget sb LEFT JOIN task_ledger t ON t.task_id = sb.task_id
         WHERE sb.closed_at IS NULL`,
     )
@@ -242,17 +243,17 @@ export function registerTideTaskRoutes(app, {
     corsRead(res);
     const user = resolveUser(req);
     if (!user) { res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" }); return; }
-    if (dbFile && !existsSync(dbFile)) { ledgerMissing(res); return; }
-    let db = null;
+    let opened = null;
+    const sessionsTarget = tideReadTarget(dbFile);
+    if (sessionsTarget.backend === "sqlite" && dbFile && !existsSync(dbFile)) { ledgerMissing(res); return; }
     try {
-      const Database = require("better-sqlite3");
-      db = new Database(dbFile, { readonly: true, fileMustExist: true });
-      res.json(buildSessionLanes({ ...readLiveSessions(db), now: Date.now() }));
+      opened = openTideReadDb(dbFile);
+      res.json(buildSessionLanes({ ...readLiveSessions(opened.db), now: Date.now() }));
     } catch (err) {
       console.error("[tide-sessions] read failed:", err?.message ?? err);
       fail(res, 503, "tide_db_unreadable", "台账不可读", String(err?.message ?? err).slice(0, 200));
     } finally {
-      try { db?.close(); } catch { /* read-only */ }
+      opened?.close();
     }
   });
 
@@ -261,7 +262,7 @@ export function registerTideTaskRoutes(app, {
     corsRead(res);
     const user = resolveUser(req);
     if (!user) { res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" }); return; }
-    if (dbFile && !existsSync(dbFile)) { ledgerMissing(res); return; }
+    if (tideReadTarget(dbFile).backend === "sqlite" && dbFile && !existsSync(dbFile)) { ledgerMissing(res); return; }
     const taskId = String(req.params?.id ?? "").trim();
     if (!taskId) { fail(res, 400, "taskId_required", "需要 taskId"); return; }
     try {
@@ -279,12 +280,12 @@ export function registerTideTaskRoutes(app, {
     corsRead(res);
     const user = resolveUser(req);
     if (!user) { res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" }); return; }
-    if (dbFile && !existsSync(dbFile)) { ledgerMissing(res); return; }
-    let db = null;
+    let opened = null;
+    const lanesTarget = tideReadTarget(dbFile);
+    if (lanesTarget.backend === "sqlite" && dbFile && !existsSync(dbFile)) { ledgerMissing(res); return; }
     try {
-      // Lazy require: the board tree may serve without better-sqlite3 linked.
-      const Database = require("better-sqlite3");
-      db = new Database(dbFile, { readonly: true, fileMustExist: true });
+      opened = openTideReadDb(dbFile);
+      const db = opened.db;
       const tasks = db
         .prepare("SELECT task_id, change_id, status, updated_at FROM task_ledger")
         .all()
@@ -294,7 +295,7 @@ export function registerTideTaskRoutes(app, {
       console.error("[tide-lanes] read failed:", err?.message ?? err);
       fail(res, 503, "tide_db_unreadable", "台账不可读", String(err?.message ?? err).slice(0, 200));
     } finally {
-      try { db?.close(); } catch { /* read-only */ }
+      opened?.close();
     }
   });
 
@@ -306,7 +307,7 @@ export function registerTideTaskRoutes(app, {
       const user = resolveUser(req);
       if (!user) { res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" }); return; }
       if (!(posture?.localMode === true)) { writeWall(res); return; }
-      if (dbFile && !existsSync(dbFile)) { ledgerMissing(res); return; }
+      if (tideReadTarget(dbFile).backend === "sqlite" && dbFile && !existsSync(dbFile)) { ledgerMissing(res); return; }
       const taskId = String(req.params?.id ?? "").trim();
       if (!taskId) { fail(res, 400, "taskId_required", "需要 taskId"); return; }
       const result = await ledger.cancelTask(taskId, { executorStop: executorStop ?? (async () => {}) });
@@ -338,7 +339,7 @@ export function registerTideTaskRoutes(app, {
       const user = resolveUser(req);
       if (!user) { res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" }); return; }
       if (!(posture?.localMode === true)) { writeWall(res); return; }
-      if (dbFile && !existsSync(dbFile)) { ledgerMissing(res); return; }
+      if (tideReadTarget(dbFile).backend === "sqlite" && dbFile && !existsSync(dbFile)) { ledgerMissing(res); return; }
       const taskId = String(req.params?.id ?? "").trim();
       const v = validateInterveneBody({ taskId, action: "ask", text: req.body?.text });
       if (!v.ok) { fail(res, v.status, v.code, v.error); return; }

@@ -25,6 +25,8 @@
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+// PG-first read handle (TIDE_PG_* → shared Postgres, otherwise SQLite readonly).
+import { openTideReadDb, tideReadTarget } from "./tide-read-db.js";
 
 const require = createRequire(import.meta.url);
 
@@ -584,8 +586,8 @@ export function buildStoryPanorama({ board = null, now = Date.now(), root = null
 
 function openLedger(file, { openDatabase = null } = {}) {
   try {
-    const Database = openDatabase ?? require("better-sqlite3");
-    return { db: new Database(file, { readonly: true, fileMustExist: true }) };
+    const opened = openTideReadDb(file, { openDatabase });
+    return { db: opened.db, backend: opened.backend, close: opened.close };
   } catch (err) {
     const code = err?.code ?? "";
     const driverMissing = code === "MODULE_NOT_FOUND" || code === "ERR_MODULE_NOT_FOUND" || /better-sqlite3/i.test(shortError(err));
@@ -624,6 +626,7 @@ export function readBoardScope({
   });
   if (p?.localMode === true) return resolveBoardScope({ user, posture: p, adminGroups, query });
   let db = null;
+  let opened = null;
   try {
     let fleets = [];
     if (typeof listFleetsFn === "function") {
@@ -641,7 +644,8 @@ export function readBoardScope({
         }
       }
     }
-    if (!dbFile || !existsSync(dbFile)) {
+    const scopeTarget = tideReadTarget(dbFile);
+    if (!dbFile || (scopeTarget.backend === "sqlite" && !existsSync(dbFile))) {
       return resolveBoardScope({ user, posture: p, adminGroups, query, fleets });
     }
     const opened = openLedger(dbFile, { openDatabase });
@@ -653,7 +657,7 @@ export function readBoardScope({
   } catch {
     return unscoped("scope_unavailable");
   } finally {
-    try { db?.close(); } catch { /* read-only */ }
+    try { opened?.close(); } catch { /* read-only */ }
   }
 }
 
@@ -715,7 +719,8 @@ export function readAttentionQueue({ dbFile, posture = null, now = Date.now(), o
   const sources = ["task_ledger", "task_claims"];
   const scopeInfo = scope ? scopeDescriptor(scope) : null;
   if (!dbFile) return buildAttentionQueue({ now, posture, sources, scope: scopeInfo, error: { reason: "tide_db_path_required" } });
-  if (!existsSync(dbFile)) {
+  const attentionTarget = tideReadTarget(dbFile);
+  if (attentionTarget.backend === "sqlite" && !existsSync(dbFile)) {
     return buildAttentionQueue({
       now,
       dbFile,
@@ -725,8 +730,9 @@ export function readAttentionQueue({ dbFile, posture = null, now = Date.now(), o
       empty: { reason: "tide_db_missing", path: dbFile },
     });
   }
-  const { db, error } = openLedger(dbFile, { openDatabase });
-  if (error) return buildAttentionQueue({ now, dbFile, posture, sources, scope: scopeInfo, error });
+  const opened = openLedger(dbFile, { openDatabase });
+  if (opened.error) return buildAttentionQueue({ now, dbFile, posture, sources, scope: scopeInfo, error: opened.error });
+  const db = opened.db;
   try {
     const tasks = db.prepare(ATTENTION_SQL).all().filter((t) => rowInScope(scope, t));
     const taskIds = new Set(tasks.map((t) => t.task_id));
@@ -736,7 +742,7 @@ export function readAttentionQueue({ dbFile, posture = null, now = Date.now(), o
   } catch (err) {
     return buildAttentionQueue({ now, dbFile, posture, sources, scope: scopeInfo, error: { reason: "tide_db_unreadable", detail: shortError(err) } });
   } finally {
-    try { db.close(); } catch { /* read-only */ }
+    try { opened.close(); } catch { /* read-only */ }
   }
 }
 
@@ -758,7 +764,8 @@ export function readActivityFeed({
   if (!dbFile) {
     return buildActivityFeed({ now, limit: limitApplied, change: changeId, since: sinceMs, sources, scope: scopeInfo, error: { reason: "tide_db_path_required" } });
   }
-  if (!existsSync(dbFile)) {
+  const activityTarget = tideReadTarget(dbFile);
+  if (activityTarget.backend === "sqlite" && !existsSync(dbFile)) {
     return buildActivityFeed({
       now,
       dbFile,
@@ -770,8 +777,9 @@ export function readActivityFeed({
       empty: { reason: "tide_db_missing", path: dbFile },
     });
   }
-  const { db, error } = openLedger(dbFile, { openDatabase });
-  if (error) return buildActivityFeed({ now, dbFile, limit: limitApplied, change: changeId, since: sinceMs, sources, scope: scopeInfo, error });
+  const opened = openLedger(dbFile, { openDatabase });
+  if (opened.error) return buildActivityFeed({ now, dbFile, limit: limitApplied, change: changeId, since: sinceMs, sources, scope: scopeInfo, error: opened.error });
+  const db = opened.db;
   try {
     const where = [];
     const params = [];
@@ -816,6 +824,6 @@ export function readActivityFeed({
       error: { reason: "tide_db_unreadable", detail: shortError(err) },
     });
   } finally {
-    try { db.close(); } catch { /* read-only */ }
+    try { opened.close(); } catch { /* read-only */ }
   }
 }
