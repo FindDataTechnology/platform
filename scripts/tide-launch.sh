@@ -4,7 +4,23 @@
 # 旧版每 180s 扫一轮补一批 = 批量脉冲，回合结束后槽位空转最多 3 分钟。
 # 现版 15s 一拍连续拉取：池子每拍补满全部空槽（回合时长 5-40min，15s 近似无感），
 # 各专业轮（steward/rework/ignition/巡检）按拍数降频。
-REPO=/Users/chengsishi/finddata/paas-tide  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
+# 2026-12-21 执行面漂移根治：泵不再跑共享主树。共享主树常有多会话脏改动
+# （12-21 实测：落后 gitee/main 50 提交 + 237 项别人未提交文件），ff-only 永远
+# 失败 —— 主树上的修复（含 tide 自身）泵全部吃不到。泵改跑自己的专属 worktree：
+# 只归泵所有，脏了可以硬重置，每 12 分钟无条件同步 gitee/main。
+SHARED_REPO=/Users/chengsishi/finddata/paas-tide  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
+PUMP_WT=${TIDE_PUMP_WT:-/Users/chengsishi/finddata/paas-tide-pump-wt}  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
+pump_wt_ensure() {
+  git -C "$SHARED_REPO" worktree list --porcelain 2>/dev/null | grep -qx "worktree $PUMP_WT" && return 0
+  git -C "$SHARED_REPO" worktree prune 2>/dev/null
+  git -C "$SHARED_REPO" worktree add "$PUMP_WT" --detach gitee/main -q 2>/dev/null && return 0
+  return 1
+}
+if [ ! -d "$PUMP_WT/.git" ] && [ ! -f "$PUMP_WT/.git" ]; then
+  echo "tide launcher: ⚠ 泵专属树 $PUMP_WT 不存在——尝试重建" >> /tmp/tide-drive.log
+  pump_wt_ensure || { echo "tide launcher: 专属树重建失败——退回共享主树（旧行为）" >> /tmp/tide-drive.log; PUMP_WT=$SHARED_REPO; }
+fi
+REPO=$PUMP_WT
 D=/Users/chengsishi/.facet/dispatch  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
 # 12-14 02:50 user：槽位提到 14，多用 claude——doubao 额度即将耗尽。
 # 12-14 03:15 小时闸 60→120：实测 lane 每个回合内会开子代理会话（占 live 口径
@@ -190,8 +206,15 @@ while true; do
   if [ "$((TICK % 50))" = "0" ]; then
     # 12-16 13:20 实锤：主树被切到 integrate/tide（领先 main 一个提交），
     # ff-only 每轮静默失败 → 泵跑了 40 分钟非 main 码。失败必须具名。
-    if timeout 60 git fetch gitee main -q 2>/dev/null && git merge --ff-only gitee/main -q >/dev/null 2>&1; then :;
-    else echo "tide launcher: ⚠ 主树 ff-only 失败（branch=$(git -C "$REPO" branch --show-current 2>/dev/null)）——泵在跑非 main 码" >> /tmp/tide-drive.log; fi
+    # 2026-12-21：专属树只归泵所有，脏/分叉一律硬重置到 gitee/main（不再 ff-only
+    # 静默跳过）。共享主树（有人工作）仍走 ff-only、失败只报名不动手。
+    if [ "$REPO" = "$SHARED_REPO" ]; then
+      if timeout 60 git fetch gitee main -q 2>/dev/null && git merge --ff-only gitee/main -q >/dev/null 2>&1; then :;
+      else echo "tide launcher: ⚠ 主树 ff-only 失败（branch=$(git -C "$REPO" branch --show-current 2>/dev/null)）——泵在跑非 main 码" >> /tmp/tide-drive.log; fi
+    else
+      if timeout 60 git -C "$REPO" fetch gitee main -q 2>/dev/null && timeout 60 git -C "$REPO" reset --hard gitee/main -q >/dev/null 2>&1; then :;
+      else echo "tide launcher: ⚠ 泵专属树同步 gitee/main 失败——继续跑当前码" >> /tmp/tide-drive.log; fi
+    fi
   fi
   # 流水线主泵：每拍补满空槽（free 由 maxLive/target/budget 共同裁决，drive 自己算）
   # 12-15 16:30（用户点问「为什么在排队，槽位没满」）：每轮名额 10 < 候选 20+，
