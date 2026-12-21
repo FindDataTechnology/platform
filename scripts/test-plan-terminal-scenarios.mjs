@@ -8,7 +8,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { terminalImplementIds } from "./tide-run-backlog.mjs";
+import { terminalImplementIds, cardMayCarryChangeScenarios } from "../lib/plan-terminal.js";
 
 const spec = (id, kind, needs = []) => ({ id, kind, needs });
 
@@ -36,4 +36,13 @@ test("empty / malformed input yields no ids", () => {
   assert.deepEqual(terminalImplementIds([]), []);
   assert.deepEqual(terminalImplementIds(null), []);
   assert.deepEqual(terminalImplementIds([{ kind: "implement", needs: [] }]), []);
+});
+
+test("merge card carries change scenarios; earlier cards do not", () => {
+  const specs = [spec("1.1", "implement"), spec("1.2", "implement", ["1.1"]), spec("review-verify", "review", ["1.2"])];
+  assert.equal(cardMayCarryChangeScenarios("merge", specs), true);
+  assert.equal(cardMayCarryChangeScenarios("1.2", specs), true);
+  assert.equal(cardMayCarryChangeScenarios("1.1", specs), false, "1.1 must not wait on 1.2's deliverable");
+  assert.equal(cardMayCarryChangeScenarios("review-verify", specs), false);
+  assert.equal(cardMayCarryChangeScenarios("", specs), false);
 });

@@ -109,6 +109,7 @@ import {
   taskCardPackOf,
 } from "../server/tide-task-plan.js";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
+import { cardMayCarryChangeScenarios, terminalImplementIds } from "../lib/plan-terminal.js";
 import { trailingBlockedVerdictEvents, BLOCKED_VERDICT_EVENT } from "../lib/blocked-verdict.js";
 import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
 import { cardTierInputOf, tieredHarnessBySize, isBigCardTask, choose429FallbackHarness } from "./lib/harness-tiering.mjs";
@@ -3186,20 +3187,6 @@ export function mergeCardNeeds(planSpecs = []) {
   return ids;
 }
 
-/**
- * Change-level story scenarios ride only the TERMINAL implement card(s) — the
- * ones no other implement card waits on. Attaching them to every implement card
- * deadlocks any change whose scenarios test a later card's deliverable: card 1.1
- * waits on scenario A2 (which tests 1.2) while 1.2 needs 1.1 (measured
- * 2026-12-21 on tide-interrupted-task-resume: A2/A3 red until 1.2 lands, 1.2
- * never dispatchable). Review/verify cards never carry them — their round has
- * no worker that could make a change-level scenario pass.
- */
-export function terminalImplementIds(planSpecs = []) {
-  const impl = (planSpecs ?? []).filter((s) => s?.kind === "implement");
-  const dependedOn = new Set(impl.flatMap((s) => (Array.isArray(s.needs) ? s.needs : [])));
-  return impl.map((s) => s.id).filter((id) => typeof id === "string" && id && !dependedOn.has(id));
-}
 
 /**
  * The steward round's FIRST STEP, as one line (F14 4.1). The first battle burnt
@@ -4409,13 +4396,8 @@ for (const change of changeList) {
     }
     const isMergeRound = ROLE === "steward";
     const cardSpecs = isMergeRound ? [mergeSpec] : [...specs, mergeSpec];
-    // Terminal implement card: no OTHER implement card waits on it. Only
-    // implement→implement edges count — a review/verify card always needs the
-    // last implement card, and counting that would leave no terminal card at
-    // all (the scenarios would attach to nothing).
-    const implementSpecs = specs.filter((s) => s.kind === "implement");
-    const dependedOn = new Set(implementSpecs.flatMap((s) => (Array.isArray(s.needs) ? s.needs : [])));
-    const isTerminalImplement = (spec) => spec.kind === "implement" && !dependedOn.has(spec.id);
+    const terminalIds = new Set(terminalImplementIds(specs));
+    const isTerminalImplement = (spec) => spec.kind === "implement" && terminalIds.has(spec.id);
     // A steward round registers its card in the wave the plan ran in (resolved
     // above); every other round opens its own wave as before.
     const cardWaveId = isMergeRound ? (stewardWaveByChange.get(change) ?? wave.waveId) : wave.waveId;
