@@ -845,11 +845,15 @@ async function main() {
     try {
       const fs = await import("node:fs");
       const path = await import("node:path");
+      // Anchor to the script's repo, not process.cwd(): launchd runs the CI
+      // reader with cwd=/ — every note then targeted /openspec/... and ENOENT'd
+      // (measured 2026-12-22 in /tmp/tide-ci-reader.err.log, every card).
+      const repoAnchor = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
       // An ARCHIVED change keeps its notes next to the archive entry; writing
       // under openspec/changes/<id>/ would RESURRECT the active directory
       // (measured 2026-12-11: decouple-local-from-registry came back as an
       // untracked notes/ tree after a verifier regate on the archived card).
-      const active = path.join(process.cwd(), "openspec", "changes", String(task.changeId));
+      const active = path.join(repoAnchor, "openspec", "changes", String(task.changeId));
       let root;
       if (fs.existsSync(active)) {
         root = path.join(active, "notes");
@@ -858,7 +862,7 @@ async function main() {
         // a ghost (born when an earlier note write mis-targeted the archive
         // path for an active change, 2026-12-11). Ghosts neither attract notes
         // nor count as "already archived".
-        const archiveDir = path.join(process.cwd(), "openspec", "changes", "archive");
+        const archiveDir = path.join(repoAnchor, "openspec", "changes", "archive");
         let hit = null;
         if (fs.existsSync(archiveDir)) {
           const cands = fs.readdirSync(archiveDir).filter((d) => d.endsWith(`-${task.changeId}`)).sort();
