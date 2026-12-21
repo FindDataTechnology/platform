@@ -12,7 +12,7 @@ tasks:
         note: "上一版交付留下的测试文件就是判据：convergence 第二轮 prompt（verdict=not_converged ∧ reason=opening_only_no_deliverable）必须包含 corrective 段。它当前在主线是红的（测试文件自己的注释写明「当前实现缺 corrective addendum」——那行注释是该测试的 README，不是交付证据）。实施岗在 server/tide-task-card.js 的 convergence prompt 组装处加 corrective 段，让该测试转绿；负例（reason=deliverable_observed 不加段）由同一测试覆盖"
       - id: existing-card-tests-not-regressed
         kind: command-succeeds
-        command: node --test server/tide-task-card.test.js
+        command: node --test server/tide-convergence.test.js
         note: "既有 prompt 组装测试不回归"
   - id: "2.1"
     kind: review
