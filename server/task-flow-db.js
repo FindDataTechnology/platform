@@ -16,15 +16,21 @@ import Database from "better-sqlite3";
 import path from "node:path";
 import fs from "node:fs";
 import { storeDir } from "../paths.js";
+import { openPlatformStore } from "../lib/platform-store.js";
 
 export function createTaskFlowDatabase({ file } = {}) {
   const dbPath = file || path.join(storeDir("data"), "task-flows.db");
 
+  // 显式 file 是测试夹具：直接开 SQLite；否则 PG-first（task_flows schema）。
   const dir = path.dirname(dbPath);
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  if (file && !fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const store = file
+    ? { db: new Database(dbPath), backend: "sqlite" }
+    : openPlatformStore({ kind: "task_flows", sqlitePath: dbPath });
+  const db = store.db;
 
-  const db = new Database(dbPath);
-  db.pragma("journal_mode = WAL");
+  if (store.backend === "sqlite") {
+    db.pragma("journal_mode = WAL");
 
   db.exec(`CREATE TABLE IF NOT EXISTS task_flows (
     flow_id TEXT PRIMARY KEY,
@@ -114,6 +120,9 @@ export function createTaskFlowDatabase({ file } = {}) {
   ]) {
     try { db.exec(`ALTER TABLE task_costs ADD COLUMN ${column}`); } catch { /* already present */ }
   }
+  }
+  // PG：task_flows / task_card_deps / flow_card_comments / task_flow_reassignments /
+  // task_costs 基线表由 platform-pg-migrate.sql 幂等建好。
 
   const rowToCost = (row) => ({
     taskId: row.task_id,
