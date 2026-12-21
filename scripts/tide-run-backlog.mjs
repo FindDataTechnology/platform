@@ -4461,11 +4461,18 @@ for (const change of changeList) {
     } catch (err) {
       console.error(`[tide-run-backlog] ${change}: acceptance 声明读取失败（plan 路径）——按无声明继续（${err?.message ?? err}）`);
     }
+    // envGated 的 id 是 ACCEPTANCE ids（2026-12-18 首修 fdf4a69c3a，被 5d23d91146 重构
+    // 回退成 [spec.id]——2026-12-21 再修）：admit/env 尾巴按 acceptance id 对齐，
+    // 用卡 id 会让 env-gated 判据永远对不上（tide-env-gated-ids-coherent 1.1）。
+    const envGatedIdsOfPlan = new Set(
+      cardSpecs.filter((s) => s.cls === "env-gated")
+        .flatMap((s) => s.acceptance.map((a, i) => (typeof a?.id === "string" && a.id.trim() ? a.id.trim() : `${s.id}.${i}`))),
+    );
     const classForSpec = (spec) => {
       const ids = spec.acceptance.map((a, i) => (typeof a?.id === "string" && a.id.trim() ? a.id.trim() : `${spec.id}.${i}`));
-      return spec.cls === "env-gated"
-        ? { codeable: [], envGated: [spec.id] }
-        : { codeable: ids };
+      const envGated = ids.filter((id) => envGatedIdsOfPlan.has(id));
+      const codeable = ids.filter((id) => !envGatedIdsOfPlan.has(id));
+      return envGated.length > 0 ? { codeable, envGated } : { codeable };
     };
     for (const spec of cardSpecs) {
       const taskId = spec.taskId;
