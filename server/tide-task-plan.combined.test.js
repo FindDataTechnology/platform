@@ -73,8 +73,13 @@ test("1.1 docs-only plan auto-combines and names the reason in the dispatch repo
   assert.equal(plan.combineReason, DOCS_ONLY_AUTO_COMBINED);
   assert.equal(planCardSpecs({ plan, changeId: "demo" }).filter((s) => s.combined).length, 1);
 
+  // judge-synthesis（tide-plan-judge-synthesis 1.1）：非 docs-only 的
+  // implement-only 计划也走合成判官卡（combined=true, synthesized=true），
+  // docs-only 自动合并且**有判官行**才是 DOCS_ONLY_AUTO_COMBINED。
   const mixed = loadTaskPlan(planText([{ id: "1.1", kind: "implement", files: ["server/tide-task-plan.js"] }]), { changeId: "demo" });
-  assert.equal(mixed.combined, false);
+  assert.equal(mixed.combined, true);
+  assert.equal(mixed.synthesized, true);
+  assert.notEqual(mixed.combineReason, DOCS_ONLY_AUTO_COMBINED);
   assert.equal(docsOnlyPlanOf(mixed.tasks), false);
 });
 

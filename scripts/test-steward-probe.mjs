@@ -241,7 +241,9 @@ test("真跑 CLI --dry-run：merge 卡的 prompt 恰好一条 bash -c，implemen
   ], { encoding: "utf8", env: { ...process.env, TIDE_PLAN_DUMP: "1", TIDE_PLAN_PROMPT: "1" }, timeout: 60_000 });
   assert.equal(r.status, 0, r.stderr);
   const prompts = r.stdout.split("\n").filter((l) => l.startsWith("TIDE_PLAN ")).map((l) => JSON.parse(l.slice("TIDE_PLAN ".length)));
-  assert.equal(prompts.length, 2, "1.1 + merge 两张卡");
+  // judge-synthesis（tide-plan-judge-synthesis 1.1）：implement-only 计划多一张
+  // 合成判官卡（review-verify），所以是 1.1 + 合成判官 + merge 三张。
+  assert.equal(prompts.length, 3, "1.1 + 合成判官 + merge 三张卡");
   const merge = prompts.find((p) => p.merge);
   const impl = prompts.find((p) => !p.merge);
   assert.ok(merge, "merge 卡的 prompt 必须出现");
