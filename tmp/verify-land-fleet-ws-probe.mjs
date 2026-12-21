@@ -873,6 +873,52 @@ judge("S19 模板拒收报具体原因：四种坏形状各有可行动错误", 
   return { refused: cases.length, reasons: cases.map(([, reason]) => reason) };
 });
 
+// ── Scenario 20: 计费与配额两面必须与其它声明面同一 trim 契约 ─────────────────
+// 声明面的 root 是盘的「名字」，空白不是名字的一部分：写面（normalizeFleetWorkspace）、
+// 组合期（lib/agent-serving.js）、开盘（agent-runner/compose.js）都先 trim 再判定。
+// 计费面（hostedWorkspaceDisks）与配额面（checkWorkspaceQuotas）此前读原始字符串：
+//   · " /srv/ws" 不是绝对路径 ⇒ compose 真挂上的托管盘**不计费**；
+//   · "/srv/ws " 是绝对路径但 dedup 键不同 ⇒ 同一块盘**计费两次**；
+//   · `du -sk " /srv/ws "` 打不开 ⇒ 超配额的共享盘**永远静默**。
+await judgeAsync("S20 计费/配额两面与其它声明面同一 trim 契约（同一块盘一个名字、一份账单）", async () => {
+  const { hostedWorkspaceDisks, ChildManager } = await import(path.join(REPO, "agent-runner/manager.js"));
+  const entry = (root, deployer) => ({ metadata: { workspace: { enabled: true, shared: { root } }, deployer_email: deployer } });
+
+  // ① 计费面：三种写法是同一块盘 ⇒ 一条账单，root 是去空白后的真盘根。
+  const billed = hostedWorkspaceDisks([
+    entry("/srv/ws-x", "a@t"),
+    entry(" /srv/ws-x ", "a@t"),
+    entry("/srv/ws-x ", "a@t"),
+  ]);
+  assert.deepEqual(billed, [{ root: "/srv/ws-x", deployer: "a@t" }], `同一块盘只能有一条账单，实际 ${JSON.stringify(billed)}`);
+  // ② 纯空白不是盘 ⇒ 不计费（与 compose.js 的 no-disk 判定一致）。
+  assert.deepEqual(hostedWorkspaceDisks([entry("   ", "a@t")]), [], "空白 root 不得计费");
+
+  // ③ 配额面：真目录、真 du -sk、真 meter 事件；root 带夹空白也必须量到同一块盘。
+  const sharedRoot = fs.mkdtempSync(path.join(ROOT, "quota-shared-"));
+  fs.writeFileSync(path.join(sharedRoot, "blob.bin"), Buffer.alloc(2 * 1024 * 1024, 7));
+  const homeRoot = fs.mkdtempSync(path.join(ROOT, "quota-home-"));
+  const events = [];
+  const warnings = [];
+  const manager = new ChildManager({
+    config: { homeRoot, meterFile: path.join(homeRoot, "meter.jsonl") },
+    registryClient: {},
+    clientFactory: () => null,
+    log: { log: () => {}, warn: (m) => warnings.push(m), error: () => {} },
+    events: (ev) => events.push(ev),
+  });
+  manager.entries = new Map([
+    ["packs-p-analyst", { path: "/packs/p/analyst", metadata: { workspace: { enabled: true, quotaMb: 1, shared: { root: `  ${sharedRoot}  ` } } } }],
+  ]);
+  manager.checkWorkspaceQuotas();
+  assert.equal(warnings.length, 1, "夹空白 root 的超配额共享盘必须被量到（否则守卫永远静默）");
+  assert.equal(events.length, 1);
+  assert.equal(events[0].kind, "workspace_quota_exceeded");
+  assert.ok(events[0].payload.usage_mb > 1, `实测用量应 >1MB，实际 ${events[0].payload.usage_mb}`);
+
+  return { billedRoots: billed.map((b) => b.root), blankBilled: 0, quotaUsageMb: events[0].payload.usage_mb };
+});
+
 const failed = results.filter((r) => r.status !== "PASS");
 console.log(`\n── summary: ${results.length - failed.length}/${results.length} PASS, ${failed.length} FAIL`);
 if (failed.length) console.log(`FAILED: ${failed.map((f) => f.id).join(" | ")}`);

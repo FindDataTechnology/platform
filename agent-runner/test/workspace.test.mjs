@@ -351,6 +351,34 @@ await test("quota guard: no quotaMb declared / workspace disabled → skipped en
   assert.equal(events.length, 0);
 });
 
+await test("quota guard (shared disk): a padded root measures the SAME real disk, not a phantom path", () => {
+  // Same contract as `hostedWorkspaceDisks` and `compose.js`: the root names a
+  // disk, whitespace around it is not part of the name. Reading the raw string
+  // made `du -sk " /srv/x "` fail on a path that does not exist, the guard
+  // `continue`d, and an over-quota shared disk stayed silent forever — the
+  // guardrail spoke for private `<home>/data` but never for the declared disk.
+  const sharedRoot = tmpDir("quota-shared");
+  writeFileSync(path.join(sharedRoot, "big.db"), Buffer.alloc(1536 * 1024, 1)); // ~1.5MB > 1MB quota
+  const homeRoot = tmpDir("quota-shared-home");
+  const warnings = [];
+  const events = [];
+  const manager = managerFor(
+    homeRoot,
+    new Map([["packs-p-analyst", {
+      path: "/packs/p/analyst",
+      metadata: { workspace: { enabled: true, quotaMb: 1, shared: { root: `  ${sharedRoot}  ` } } },
+    }]]),
+    { meterFile: path.join(homeRoot, "meter.jsonl"), log: { log: () => {}, warn: (m) => warnings.push(m), error: () => {} }, events: (ev) => events.push(ev) },
+  );
+
+  manager.checkWorkspaceQuotas();
+  assert.equal(warnings.length, 1, "padded root must still measure the real disk");
+  assert.equal(events.length, 1);
+  assert.equal(events[0].kind, "workspace_quota_exceeded");
+  assert.ok(events[0].payload.usage_mb > 1);
+  assert.ok(existsSync(path.join(sharedRoot, "big.db")), "guardrail only speaks — nothing deleted");
+});
+
 // ── Shutdown/reap paths never touch data/ (DSH_HOME persistence caliber) ────
 
 await test("external-context reap: stale srv-wx-* session reaped, data/ untouched", () => {
@@ -402,6 +430,25 @@ await test("hosted disks: BYO relative root, none, and unattributable are NOT bi
 await test("hosted disks: feed owner is the fallback deployer when the member has none", () => {
   const entries = [entryWithWs({ enabled: true, shared: { root: "/srv/ws-c" } }, "")];
   assert.deepEqual(hostedWorkspaceDisks(entries, "feed-owner@t"), [{ root: "/srv/ws-c", deployer: "feed-owner@t" }]);
+});
+
+await test("hosted disks: every declaration face trims the root — a padded root is the SAME disk, not a second one", () => {
+  // The declaration contract trims the root wherever it decides anything:
+  // `agent-runner/compose.js:435` (`rawRoot.trim()`) materializes the trimmed
+  // path, `lib/agent-serving.js:478` composes the trimmed path, and the write
+  // face (`normalizeFleetWorkspace`) already trims. Billing read the raw string,
+  // which split one disk into three possible verdicts:
+  //   · " /srv/ws-x " → `path.isAbsolute` is false → the real hosted disk that
+  //     compose DID mount is silently unbilled;
+  //   · "/srv/ws-x "  → absolute, but a DIFFERENT dedup key → one disk billed twice.
+  const entries = [
+    entryWithWs({ enabled: true, shared: { root: "/srv/ws-x" } }, "a@t"),
+    entryWithWs({ enabled: true, shared: { root: " /srv/ws-x " } }, "a@t"), // same disk, padded
+    entryWithWs({ enabled: true, shared: { root: "/srv/ws-x " } }, "a@t"), // same disk, trailing space
+  ];
+  assert.deepEqual(hostedWorkspaceDisks(entries), [{ root: "/srv/ws-x", deployer: "a@t" }]);
+  // Whitespace-only is NO declaration (compose.js:435 / agent-serving.js:478 agree).
+  assert.deepEqual(hostedWorkspaceDisks([entryWithWs({ enabled: true, shared: { root: "   " } }, "a@t")]), []);
 });
 
 // ── Hosted disk: REAL runner measures a REAL disk and emits workspace:<id> ────

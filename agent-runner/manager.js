@@ -116,7 +116,14 @@ export function hostedWorkspaceDisks(entries, feedOwner = "") {
     const ws = entry?.metadata?.workspace;
     const shared = ws?.shared;
     if (ws?.enabled !== true || !shared || typeof shared !== "object") continue;
-    const root = typeof shared.root === "string" ? shared.root : "";
+    // The root NAMES the disk: whitespace around it is not part of the name.
+    // Every other face of this declaration trims before deciding —
+    // `agent-runner/compose.js` materializes `root.trim()`, `lib/agent-serving.js`
+    // composes the trimmed root, `normalizeFleetWorkspace` stores a trimmed root.
+    // Reading the raw string here split one disk three ways: `" /srv/ws"` is not
+    // absolute ⇒ the hosted disk compose DID mount went unbilled, while
+    // `"/srv/ws "` is absolute but a different dedup key ⇒ billed twice.
+    const root = typeof shared.root === "string" ? shared.root.trim() : "";
     if (!root || !path.isAbsolute(root)) continue;
     if (byRoot.has(root) && byRoot.get(root)) continue; // already have a deployer
     const deployer = String(entry?.metadata?.deployer_email || feedOwner || "").toLowerCase();
@@ -1044,8 +1051,13 @@ export class ChildManager {
       if (ws?.enabled !== true || !Number.isInteger(quotaMb) || quotaMb <= 0) continue;
       // Shared workspaces live at a common root (multiple members on one dir),
       // so a per-key `<home>/<key>/data` path would measure the wrong thing.
-      const dataDir = ws?.shared?.root
-        ? String(ws.shared.root)
+      // Same trim contract as `hostedWorkspaceDisks` and `compose.js`: the root
+      // names the disk, and a padded string is not a path `du` can open — it
+      // failed, the guard `continue`d, and an over-quota shared disk stayed
+      // silent forever. Blank ⇒ no disk (compose falls back to `<home>/data`).
+      const sharedRoot = typeof ws?.shared?.root === "string" ? ws.shared.root.trim() : "";
+      const dataDir = sharedRoot
+        ? sharedRoot
         : path.join(this.config.homeRoot, key, "data");
       let usageMb = null;
       try {
