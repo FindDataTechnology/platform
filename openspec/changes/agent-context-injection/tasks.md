@@ -1,0 +1,22 @@
+# 任务：agent-context-injection
+
+- [x] 1.1 上下文面契约模块（`lib/context-surface.js` + `test/context-surface.test.mjs`）
+  - `validateContextSurfaceDeclaration`：未知字段 / 非法 access（只认 read｜read-write）/ 非法 scope / 非法 layer 逐条点名并给合法取值
+  - `resolveContextSurface({ declaration, harness, subject })`：确定性输出 `sections[]`（instructions/skills/mcp/memory/knowledge，逐项 source + status + target/reason）+ `visibleFiles[]`（layer=context｜workspace，access，scope）+ `unmapped[]`；同入参两次 `JSON.stringify` 逐字节一致
+  - 可见文件：`layer='context'` 的 landed 上下文文件；`scope='team'` 共享盘仅 members 在册可见（不在册不含）；`scope='private'` 的 `<home>/data` 仅该 agent；unmapped 项不得进 context 清单
+  - `issueContextSurfaceReceipt`（surfaceId=sha256 前 16、generatedAt）· `contextSurfaceCounts` 复用 `summarizeInjectionSurface`（缺面 null 不冒充 0）· `writeContextSurfaceReceipt` / `readContextSurfaceReceipt`（`<workspace>/.facet-context-surface.json`）
+  - 验证：`node --test test/context-surface.test.mjs` → `ℹ tests 52 / pass 52 / fail 0`（含新增 `counts the faces the surface already landed, without re-deriving the declaration`：`contextSurfaceCounts(surface)` 现从 surface 自身的 landed mcp/skills 段取数，显式入参仍优先，缺面 null）
+  - 红绿对照：把 `lib/context-surface.js` 的未知键检查置空 → `--test-name-pattern="rejects unknown fields"` 1 fail（2 pass 3 → 2 pass 1 fail）；把 `contextSurfaceCounts` 的 `sections` 置 `[]`（等价于忽略 surface）→ 新测试 1 fail；两处回填后各自复绿
+- [x] 1.2 ACP 落位接线（`agent-runner/compose-acp.js` + `test/context-surface-acp.test.mjs`）
+  - `materializeAcpWorkspace` 物化后写 `<workspace>/.facet-context-surface.json` 并返回 `spec.contextSurface`；旧 `unmapped` / `unmappedModules` 保持兼容（由回执派生）
+  - claude-code：`CLAUDE.md` 管理块 + `.claude/skills/<name>/SKILL.md` + `.facet-skills.json`，回执 sections 逐项 `status=landed` 且 `target` 等于实际落盘路径
+  - doubao（install=null）：instructions / skills `status=unmapped` + `reason`（no_instructions_file / no_skills_dir）+ source；不得记 landed、不得只 warn
+  - MCP 走既有 `acpMcpServers` 同一 plan（不写第二份端点解析）
+  - 验证：`node --test test/context-surface-acp.test.mjs scripts/test-compose-acp-skill-tree.mjs` → `ℹ tests 18 / pass 18 / fail 0`
+  - 红绿对照：`agent-runner/compose-acp.js` 换回 base 版（无回执接线）→ `node --test test/context-surface-acp.test.mjs` 6 fail / 0 pass；换回本版 → 6 pass / 0 fail
+- [ ] 1.3 团队回合共用（`server/fleet-context.js` + `server/cron-runner.js` + `test/context-surface-team.test.mjs`）
+  - `resolveFleetTurnContextSurface`：同一 `resolveContextSurface`——roster / memory / knowledge 进 sections，shared root / private data 进 visibleFiles；不按 team id 写分支（"tide" 字面量 0 命中）
+  - `cron-runner` 回合 `detail.contextSurface` 挂回执摘要（失败降级 `contextSurfaceError` 不阻断回合）
+  - **BLOCKED（文件白名单）**：本卡三件套都不在本波次白名单内——`server/fleet-context.js`、`server/cron-runner.js` 未列出；`test/context-surface-team.test.mjs` 虽在名单内，但它 `import { resolveFleetTurnContextSurface } from "../server/fleet-context.js"` 与 `import { contextSurfaceForJob, attachCronRunner } from "../server/cron-runner.js"`（分支版 `:15`/`:17`），主体不在名单时落这份测试只会在树里留红。报回调度岗扩名单后单独一轮交付。
+- [ ] 2.1 审核（`openspec validate agent-context-injection --strict`）
+- [ ] 3.1 验证：全部验收命令全绿（依赖 1.3 的 `ac-alt-1` / `ac-alt-2` 未跑；其余 11 条已逐条复跑 pass）
