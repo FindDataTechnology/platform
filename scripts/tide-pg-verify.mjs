@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Tide 台账：本地 PG（源）vs 共享 PG（目标）对拍。
 //
-// 每表核对：行数、max(id)、最大时间戳；并按主键做行指纹（md5(row_to_json)）
+// 每表核对：行数、max(id)、最大时间戳；并按主键做固定列序规范化指纹
 // 比对——小表全量，大表按 hashtext(pk) 抽样（默认 1000 行，--sample 可调）。
 // 输出 JSON 报告：/tmp/tide-pg-verify-report.json（密码不进报告）。
 //
@@ -12,6 +12,7 @@
 import { createRequire } from "node:module";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 
 const require = createRequire(import.meta.url);
 const pg = require("pg");
@@ -79,23 +80,30 @@ function pkExpr(pks) {
   return pks.map((p) => `"${p}"`).join("||'~'||");
 }
 
+function fingerprint(cols, row) {
+  // 固定列序的规范化指纹：不依赖 row_to_json 的物理列序（本地表与 migrate.sql
+  // 列序可能不同，按物理序取 JSON 会把「列序差异」误判成「字段不一致」）。
+  const canonical = cols.map((c) => `${c}=${JSON.stringify(row[c] ?? null)}`).join("|");
+  return crypto.createHash("md5").update(canonical).digest("hex");
+}
+
 async function fingerprintMap(client, table, cols, pks, sample) {
   const colList = cols.map((c) => `"${c}"`).join(",");
   const pk = pkExpr(pks);
   let rows;
   if (sample && sample > 0) {
     rows = (await client.query(
-      `SELECT ${pk} AS pk, md5(row_to_json(t)::text) AS fp FROM "${table}" t
-       WHERE hashtext(${pk}) % $1 = 0 ORDER BY pk LIMIT $2`,
+      `SELECT ${pk} AS pk, ${colList} FROM "${table}" t
+       WHERE hashtext(${pk}::text) % $1 = 0 ORDER BY pk LIMIT $2`,
       [sample, sample],
     )).rows;
   } else {
     rows = (await client.query(
-      `SELECT ${pk} AS pk, md5(row_to_json(t)::text) AS fp FROM "${table}" t ORDER BY pk`,
+      `SELECT ${pk} AS pk, ${colList} FROM "${table}" t ORDER BY pk`,
     )).rows;
   }
   const m = new Map();
-  for (const r of rows) m.set(r.pk, r.fp);
+  for (const r of rows) m.set(r.pk, fingerprint(cols, r));
   return m;
 }
 
