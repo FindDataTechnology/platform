@@ -1266,7 +1266,11 @@ async function main(rawArgv) {
       ledger.listBudgetRefusals({ limit: 20 }),
     );
     if (json) {
-      console.log(JSON.stringify({ db: dbPathOf(argv), ...view }, null, 2));
+      // facet-slot-classes 1.2: label with the backend the numbers came from.
+      // `dbPathOf` is the argv file path, which the ledger IGNORES when PG env
+      // is set — a readout pointing at a sqlite file that holds 0 of the rows
+      // is how "the numbers are wrong" gets misdiagnosed.
+      console.log(JSON.stringify({ db: ledger.ledgerBackendLabel?.() ?? dbPathOf(argv), ...view }, null, 2));
       return 0;
     }
     const { limits, refusals } = view;
