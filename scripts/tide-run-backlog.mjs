@@ -3074,7 +3074,15 @@ export function collectRoleProductEvidence({
     : [...declared];
   const base = baseline instanceof Set ? baseline : new Set(Array.isArray(baseline) ? baseline : []);
   try {
-    ev.dirty = readDirty(cwd).map((e) => e?.file ?? e).filter(Boolean).filter((f) => !base.has(f));
+    // Same ruler as planDeliveryCommit: dirt that predates this turn but sits
+    // INSIDE the card's own scope is this card's earlier output, not someone
+    // else's — a per-change lane worktree has exactly one writer. Filtering it
+    // unconditionally flattened a real delivery to failed(role_product_missing)
+    // when a re-run found the previous round's uncommitted files already in the
+    // baseline (2026-12-22: dashboard-story-evidence-batch1 1.1, files dirty
+    // since 03:39, claimed 04:09).
+    ev.dirty = readDirty(cwd).map((e) => e?.file ?? e).filter(Boolean)
+      .filter((f) => !base.has(f) || fileInWhitelist(f, ev.whitelist));
   } catch {
     ev.dirty = null;
   }
