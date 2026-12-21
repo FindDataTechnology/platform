@@ -13,11 +13,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-
 import { ghostChangeSkips } from "./tide-drive.mjs";
-
-const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 function fixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), "ghost-guard-"));
@@ -30,8 +26,7 @@ function fixture() {
   return root;
 }
 
-test("ghostChangeSkips：无目录判幽灵、有目录与已归档都不判", (t) => {
-  if (!path.isAbsolute(REPO)) return t.skip("unreachable repo root");
+test("ghostChangeSkips：无目录判幽灵、有目录与已归档都不判", () => {
   const root = fixture();
   try {
     const skips = ghostChangeSkips(
@@ -50,7 +45,7 @@ test("ghostChangeSkips：无目录判幽灵、有目录与已归档都不判", (
   }
 });
 
-test("ghostChangeSkips：多个 root 的已知集合并（卫星仓也算）", (t) => {
+test("ghostChangeSkips：多个 root 的已知集合并（卫星仓也算）", () => {
   const a = fixture();
   const b = fixture();
   try {
