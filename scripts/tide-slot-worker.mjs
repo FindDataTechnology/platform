@@ -15,6 +15,7 @@ import { readFileSync, writeFileSync, mkdirSync, openSync, closeSync, unlinkSync
 import { execFileSync, spawn } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { claimableEntry, planKey } from "./lib/pull-plan.mjs";
 // 工作tree 规则只此一份（drive 导出的纯函数）；tide-drive 有 isMain 守卫，import 无副作用。
 import { laneSlug, laneWorktreeFor } from "./tide-drive.mjs";
@@ -49,6 +50,41 @@ const sql = (q) => {
   try { return execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, q], { encoding: "utf8", timeout: 20_000 }).trim(); } catch { return ""; }
 };
 const liveCount = () => Number(sql("SELECT COUNT(*) FROM session_budget WHERE closed_at IS NULL") || 0);
+
+// ── Pool control reader (openspec: tide-pool-control-has-reader 1.1) ────────
+// 二次核对：drive 已过滤 paused/drained，但计划文件在暂停（30min TTL）之前
+// 发布时仍会列着它——领卡前现查表，命中就整条跳过（slot worker 不领）。
+export function poolControlFromRows(pausedRows = [], drainedRows = []) {
+  const ids = (rows) => new Set((Array.isArray(rows) ? rows : [])
+    .map((r) => String(r ?? "").split("|")[0].trim())
+    .filter(Boolean));
+  return { pausedChanges: ids(pausedRows), drainedChanges: ids(drainedRows) };
+}
+
+/** 纯函数：在未领取/未在跑的条目里挑第一条，且该 change 不在 paused/drained 表里。 */
+export function pickClaimable(entries = [], { isClaimed = () => false, isInFlight = () => false, poolControl = null } = {}) {
+  const paused = poolControl?.pausedChanges ?? new Set();
+  const drained = poolControl?.drainedChanges ?? new Set();
+  const eligible = (Array.isArray(entries) ? entries : [])
+    .filter((e) => e && e.changeId && !paused.has(e.changeId) && !drained.has(e.changeId));
+  return claimableEntry(eligible, { isClaimed, isInFlight });
+}
+
+/** 读全部行（sqlite CLI 与 PG 同形："|"-joined 行）。表不存在/库不可读 → 空（fail-open）。 */
+function sqlLines(q) {
+  if (isPgBackend()) { try { return syncSqlLines(q); } catch { return []; } }
+  try {
+    const out = execFileSync("sqlite3", ["-cmd", ".timeout 5000", DB, q], { encoding: "utf8", timeout: 20_000 }).trim();
+    return out ? out.split("\n") : [];
+  } catch { return []; }
+}
+
+function poolControlNow() {
+  return poolControlFromRows(
+    sqlLines("SELECT change_id FROM pool_paused_changes"),
+    sqlLines("SELECT change_id FROM pool_drained_changes"),
+  );
+}
 
 function readPlan() {
   try { return JSON.parse(readFileSync(PLAN, "utf8")).entries ?? []; } catch { return []; }
@@ -304,7 +340,7 @@ async function main() {
     const claimed = claimedKeys();
     // 先选后领：claimableEntry 只读，真正的原子性在 tryClaim（O_EXCL）
     for (;;) {
-      const pick = claimableEntry(entries, { isClaimed: (k) => claimed.has(k) || cooling(k), isInFlight: (c) => inFlight(c) });
+      const pick = pickClaimable(entries, { isClaimed: (k) => claimed.has(k) || cooling(k), isInFlight: (c) => inFlight(c), poolControl: poolControlNow() });
       if (!pick) break;
       const key = planKey(pick);
       if (!tryClaim(key)) { claimed.add(key); continue; }
@@ -328,4 +364,6 @@ async function main() {
   }
 }
 
-main().catch((e) => { console.error(`[slot ${SLOT_ID}] fatal: ${e?.message ?? e}`); process.exit(1); });
+// 导出的纯函数供 node --test 直接 import；仅 CLI 直跑时进常驻循环（import 无副作用）。
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+if (isMain) main().catch((e) => { console.error(`[slot ${SLOT_ID}] fatal: ${e?.message ?? e}`); process.exit(1); });
