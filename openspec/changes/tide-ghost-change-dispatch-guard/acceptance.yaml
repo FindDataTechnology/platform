@@ -1,17 +1,17 @@
-# 新故事 us-tide-ghost-change-guard 的三条验收场景：A1→幽灵 change 不入 pull-plan；
+# 新故事 us-tide-supersede-retires-ghosts 的三条验收场景：A1→幽灵 change 不入 pull-plan；
 # A2→run-backlog 对无目录 change 具名拒绝；A3→test-tide-stories 不写生产台账、合成卡必删。
 scenarios:
-  - story: us-tide-ghost-change-guard
+  - story: us-tide-supersede-retires-ghosts
     scenario: A1
     kind: command-succeeds
     command: node --test scripts/test-ghost-change-guard.mjs
     expect: "pass"
-  - story: us-tide-ghost-change-guard
+  - story: us-tide-supersede-retires-ghosts
     scenario: A2
     kind: command-succeeds
     command: node --test scripts/test-ghost-change-guard.mjs
     expect: "pass"
-  - story: us-tide-ghost-change-guard
+  - story: us-tide-supersede-retires-ghosts
     scenario: A3
     kind: command-succeeds
     command: node --test scripts/test-ghost-change-guard.mjs

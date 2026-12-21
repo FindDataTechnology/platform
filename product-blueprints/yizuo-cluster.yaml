@@ -1,0 +1,89 @@
+# 产品蓝图：yizuo-cluster（壹座 · 集群编排与团队 · 能力面）
+#
+# 依据（写文件前逐条复核，2026-12-14）：
+# - site-plaza/capability-domains.json `yizuo-cluster`：cluster=run、
+#   entry=https://agent.finddatatech.cloud/、summary「集群的主人在这里组队、管理与
+#   迭代：把能力域组合成持续运行的智能体团队」、boundary「负责编排，不负责跨机驻留
+#   与计费（归萬星）」
+# - 与 domains.json 的 yizuo-platform 分工：yizuo-platform 是平台产品域（workspace
+#   角色装配/团队值守/运行记录），本能力面是「集群编排」视角（把能力域组合成团队）
+#
+# 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-14
+
+vision: >-
+  集群是团队的家：主人在这里把能力域组合成一支持续运行的智能体团队，
+  组队、管理与迭代都在同一处。
+
+problem: >-
+  有一堆能力域不等于有一支会干活的团队：谁负责哪一块、怎么串起来持续运行、
+  迭代时改谁——缺一层「把能力域编排成持续团队」的面。集群编排补这层。
+
+outcomes:
+  - id: O1
+    text: 能力域可组合成团队：成员有角色、有分工、有节奏
+  - id: O2
+    text: 团队持续运行并可迭代：增删成员、换能力域不推倒重来
+  - id: O3
+    text: 编排决策可追溯：为什么这样组队、谁改的
+
+roles:
+  - id: r-owner
+    name: 集群主人
+    wants: 把能力域组合成团队，持续运行与迭代
+  - id: r-member
+    name: 团队成员 agent
+    wants: 清楚自己的角色与交接边界
+
+out_of_scope:
+  - 不负责跨机驻留与计费（capability boundary；归 wanxing-runtime）
+  - 不做工作区文件读写（归 coding-workspace）
+
+uses:
+  components:
+    - DashboardGrid
+    - KPIRow
+
+user_stories:
+  - id: us-yzc-compose-team
+    title: 能力域组合成团队
+    as_a: 集群主人
+    i_want: 把若干能力域按角色组合成一支团队，成员分工明确
+    so_that: 不是一个一个大包拼，而是有结构的队
+    status: ready
+    roles: [r-owner, r-member]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 若干可用能力域
+        when: 组建一支带角色的团队
+        then: 每个成员绑定其能力域与角色；团队可启动并进入值守
+      - id: A2
+        given: 某成员引用的能力域不可用
+        when: 启动团队
+        then: 明确报该成员配置缺失，不启动残缺团队冒充完整
+
+  - id: us-yzc-iterate-without-rebuild
+    title: 增删成员/换域不推倒重来
+    as_a: 集群主人
+    i_want: 迭代时增删成员或替换能力域，其余成员不受影响
+    so_that: 改一处不重建整队
+    status: ready
+    roles: [r-owner]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 一支运行中的团队
+        when: 新增一个成员（换一个能力域）
+        then: 其余成员运行不中断，新成员按其角色进入值守
+      - id: A2
+        given: 一次编排变更
+        when: 查看变更记录
+        then: 变更留有操作者与理由，可追溯
+
+history:
+  - version: 1
+    date: 2026-12-14
+    note: 首版：capability-domains yizuo-cluster 面首份蓝图（12 未注册面之一）。证据锚 capability-domains.json、entry agent.finddatatech.cloud。

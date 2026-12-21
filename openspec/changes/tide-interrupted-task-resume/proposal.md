@@ -1,10 +1,10 @@
 ---
-stories: [us-tide-interrupted-cards-resume]
+stories: [us-tide-wave-close-recoverable]
 ---
 
 ## Stories
 
-- us-tide-interrupted-cards-resume
+- us-tide-wave-close-recoverable
 
 # Proposal: tide-interrupted-task-resume — 意外终止的卡能自动回收并续跑，不再靠人手工 cancel+requeue
 

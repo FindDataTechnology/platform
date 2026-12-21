@@ -4,6 +4,10 @@ stories: [us-tide-verify-evidence-not-verdict]
 
 # Proposal: tide-env-gated-ids-coherent — env-gated 的 id 口径三处不一致
 
+## Stories
+
+- us-tide-verify-evidence-not-verdict
+
 ## Why（2026-12-16 实测，task-conversation-surface 现场）
 
 `cls: env-gated` 卡在本 workspace 上**永远拿不到 `pass`**，被判 `env_gated_pending`

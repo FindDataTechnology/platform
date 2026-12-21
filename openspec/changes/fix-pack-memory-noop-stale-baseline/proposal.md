@@ -1,3 +1,4 @@
+---
 story: none
 story_exempt_reason: "纯工具/测试基建：测试基线腐化修复——机制面，skip_specs"
 ---

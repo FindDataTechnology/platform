@@ -187,6 +187,37 @@ export function loadChanges(root = DEFAULT_ROOT) {
 }
 
 /**
+ * Where a declared `links.repos` id lives on disk.
+ *
+ * Candidate order: explicit `--repo` mapping, then sibling of the workspace
+ * root, then the two workspace conventions (`~/finddata`, `~/code`). A lane
+ * worktree under /tmp makes `root/..` point at /private/tmp, where the real
+ * repo is never checked out — resolving only there turned every cross-repo
+ * link into STORY_LINK_REPO_UNRESOLVED (measured 2026-12-21: fd-recruitment-mcp
+ * on a /tmp lane tree). First candidate whose git can resolve origin/main wins;
+ * when none does, the FIRST candidate is returned so the error message names
+ * the mapping the caller most likely meant.
+ */
+export function resolveRepoPath(repoId, repoTargets = new Map(), root = DEFAULT_ROOT, home = process.env.HOME) {
+  const mapped = repoTargets.get(repoId);
+  const candidates = [
+    mapped,
+    path.resolve(root, "..", repoId),
+    home ? path.join(home, "finddata", repoId) : null,
+    home ? path.join(home, "code", repoId) : null,
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    try {
+      execFileSync("git", ["-C", candidate, "rev-parse", "--verify", "origin/main^{commit}"], { stdio: "ignore" });
+      return candidate;
+    } catch {
+      // try the next candidate
+    }
+  }
+  return candidates[0];
+}
+
+/**
  * Read another repo's changes at a COMMIT, not from its working tree
  * (openspec: tide-cross-repo-story-links D3).
  *
@@ -391,7 +422,7 @@ export function check({ root = DEFAULT_ROOT, strict = false, files = null, chang
         ? [...new Set(allStories.flatMap((s) => s.repos).filter((r) => r && r !== self))]
         : [];
       for (const repoId of declaredRepoIds) {
-        const repoPath = repoTargets.get(repoId) ?? path.resolve(root, "..", repoId);
+        const repoPath = resolveRepoPath(repoId, repoTargets, root);
         const loaded = loadRepoChanges({ repoId, repoPath, ref, wanted, storyIds });
         if (loaded.error) {
           // Unreachable is RED (D3): silently treating it as "no relation

@@ -10,7 +10,7 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 5
+version: 6
 updated: 2026-12-19
 
 vision: >-
@@ -191,6 +191,8 @@ user_stories:
       changes:
         - memory-bitemporal-links
         - yongyi-memory-story-evidence-batch1
+      repos:
+        - fd-memory
     acceptance:
       - id: A1
         given: 一条事实在 T1 写入、在 T2 被更正的页 supersede
@@ -213,6 +215,8 @@ user_stories:
       changes:
         - memory-bitemporal-links
         - yongyi-memory-story-evidence-batch1
+      repos:
+        - fd-memory
     acceptance:
       - id: A1
         given: 两页讨论同一实体（如同一 PR 号/同一 change 名）
@@ -268,6 +272,10 @@ user_stories:
         then: open 计数下降、accepted/cancelled 上升——计数随状态迁移走，不是静态快照
 
 history:
+  - version: 6
+    date: '2026-12-21'
+    note: >-
+      跨仓关系补 links.repos：us-ym-temporal-truth / us-ym-links-network 挂 fd-memory 的 memory-bitemporal-links（已在该仓归档），补全搜索空间。
   - version: 5
     date: 2026-12-19
     note: >-
