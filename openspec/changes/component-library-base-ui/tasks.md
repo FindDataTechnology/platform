@@ -27,7 +27,7 @@
 ## 5. 全系统清单与冻结门（us-fc-adoption-inventory）
 
 - [x] 5.1 `docs/component-library-adoption.json`（13 React + 5 Astro 系统）+ `scripts/check-component-adoption.mjs` + `scripts/test-component-adoption.mjs` — 验证：`node --test scripts/test-component-adoption.mjs`（20 tests pass）+ `node scripts/check-component-adoption.mjs --self-check`（exit 0，systems 18 = react 13 + astro 5，status adopted 1/pilot 3/planned 14）+ `--root /Users/chengsishi/finddata` 对拍 consistent；负例（删 fd-wire/web）在真实目录上 exit 1 并点名 `missing-on-inventory: 磁盘上有系统 fd-wire/web，清单未登记`
-- [ ] 5.2 `scripts/design-lint.mjs` 增 `frozen-old-primitive` 规则（新增引用旧 `@/components/ui/*` 判红）+ 19 个旧原语标 `@deprecated`
+- [x] 5.2 `scripts/design-lint.mjs` 增 `frozen-old-primitive` 规则（新增引用旧 `@/components/ui/*` 判红）+ 19 个旧原语标 `@deprecated` — 验证：`node --test scripts/test-design-lint-freeze.mjs`（15 tests pass；负例在真实数据上：拷真实页 `web/src/pages/ResourcesPage.tsx`（pin 2）+ 追加 1 条 `@/components/ui/button` import → CLI rc 1、`frozen-old-primitive found 3, allowed 2` 并点名该文件；对照（原文拷贝）rc 0）+ 红绿对照（抽掉 `toast.tsx` 的 `@deprecated` → 该测例红，还原即绿）+ `node scripts/design-lint.mjs`（rc 0，全树 141 面 397 条既存引用 pin 内，0 新增；`--json` 增 `frozen` 段）+ `node --test scripts/test-design-lint.mjs`（29 pass，既有颜色基线 canary 不受影响）+ `node --test scripts/test-unit-shard-coverage.mjs`（8 pass，新测例在车道内）+ biome 21 文件干净
 
 ## 6. 迁移路径（us-fc-migration-path）
 

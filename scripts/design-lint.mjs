@@ -36,6 +36,23 @@
 //   unknown-mapped-to-neutral  `unknown: "neutral"` (or a `?? "neutral"` fallback on
 //                      an unknown-valued line) — unknown must stay `unknown`
 //
+// frozen-old-primitive (component-library-base-ui 5.2) — a SECOND judgment, not
+// part of scanText's per-file counts:
+//   The old local primitives in web/src/components/ui are FROZEN. A page or
+//   component may keep the `@/components/ui/<x>` imports it already has — those
+//   are pinned in FROZEN_OLD_PRIMITIVE below and may only shrink — but a NEW
+//   import fails the gate and names the file. Migrated surfaces talk to
+//   @finddatatechnology/facet-components instead.
+//   Why the pin lives HERE and not in design-lint-baseline.json: --update-baseline
+//   rewrites that file wholesale from the current scan, so one run would launder
+//   every new import into "allowed". A freeze list is a hand-edited, one-line-at-
+//   a-time, downward-only artifact. It also keeps scanText pure — the per-file
+//   counts (and therefore the existing shipped baseline) are untouched.
+//   Scope = web/src/pages/** + web/src/components/**, with components/ui itself
+//   exempt (that directory IS the frozen set). Known gap, stated so it is not
+//   mistaken for coverage: the app shell (web/src/App.tsx, main.tsx) sits outside
+//   that scope, so an old-primitive import added there is not caught yet.
+//
 // Ratchet semantics (scripts/design-lint-baseline.json):
 //   baseline maps "<file>" -> { "<rule>": allowedCount }.
 //   A scan FAILS when a file+rule count EXCEEDS the baseline (or appears in a
@@ -61,6 +78,7 @@
 //   node scripts/design-lint.mjs --json          machine output
 //   node scripts/design-lint.mjs --update-baseline  rewrite baseline from current scan
 //   node scripts/design-lint.mjs --fixture <dir> [file...]  scan a fixture dir (tests)
+//   node scripts/design-lint.mjs --src <dir>     scan an alternate web/src root (tests)
 //
 // Exits 1 on new debt, 0 otherwise.
 
@@ -306,17 +324,274 @@ export function shouldScan(rel) {
   return rel.includes("/pages/") || rel.includes("/components/");
 }
 
-/** Recursively collect scanned files under a directory (forward-slash paths
- *  relative to that dir's parent root). */
-export function collectFiles(dir, rootDir) {
+/** Recursively collect files under a directory (forward-slash paths
+ *  relative to that dir's parent root) that pass `predicate`. */
+export function collectFiles(dir, rootDir, predicate = shouldScan) {
   const out = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...collectFiles(full, rootDir));
+    if (entry.isDirectory()) out.push(...collectFiles(full, rootDir, predicate));
     else {
       const rel = path.relative(rootDir, full).split(path.sep).join("/");
-      if (shouldScan(rel)) out.push({ rel, full });
+      if (predicate(rel)) out.push({ rel, full });
+    }
+  }
+  return out;
+}
+
+// ── frozen-old-primitive: the old-primitive freeze gate ─────────────────────
+// See the header note. `OLD_PRIMITIVE` are the 19 local primitives; an adopted
+// page keeps its existing imports (pinned below) and any NEW one is debt.
+export const FROZEN_RULE = "frozen-old-primitive";
+export const OLD_PRIMITIVE_PREFIX = "@/components/ui/";
+
+// Module specifiers only: `from "…"` (import/export-from, incl. `import type`),
+// dynamic `import("…")`, side-effect `import "…"`, and `require("…")`. A bare
+// prose mention of the path (a comment, a doc string) is NOT a reference, which
+// is why this is matched on the comment-stripped text and why the match needs
+// the import/require keyword rather than the path alone.
+const MODULE_SPECIFIER =
+  /\bfrom\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']|\bimport\s+["']([^"']+)["']|\brequire\s*\(\s*["']([^"']+)["']/g;
+
+/** Comment-free view of the source, tracked line by line: block comments stay
+ *  open across lines, and a `//` only starts a comment OUTSIDE a string literal.
+ *  Why not the shared `stripComments` above: that one blanks `/*`…`*/` before it
+ *  looks at line comments, so a line comment that merely MENTIONS `/*` (measured:
+ *  App.tsx's "the older /extensions/*)") opens a phantom block and swallows the
+ *  next 22k characters. For the color rules that only loses counts; for a freeze
+ *  gate that must name a file, a masked import is a silent pass — so this
+ *  detector owns a stripper that cannot be fooled by prose. */
+export function stripCommentsLineAware(rawText) {
+  const out = [];
+  let inBlock = false;
+  for (const line of rawText.split("\n")) {
+    let code = "";
+    let quote = "";
+    let i = 0;
+    while (i < line.length) {
+      const ch = line[i];
+      if (inBlock) {
+        const close = line.indexOf("*/", i);
+        if (close < 0) {
+          i = line.length;
+          break;
+        }
+        i = close + 2;
+        inBlock = false;
+        code += " ";
+        continue;
+      }
+      if (quote) {
+        code += ch;
+        if (ch === quote && line[i - 1] !== "\\") quote = "";
+        i++;
+        continue;
+      }
+      if (ch === '"' || ch === "'" || ch === "`") {
+        quote = ch;
+        code += ch;
+        i++;
+        continue;
+      }
+      if (ch === "/" && line[i + 1] === "/") break; // rest of the line is prose
+      if (ch === "/" && line[i + 1] === "*") {
+        inBlock = true;
+        i += 2;
+        code += " ";
+        continue;
+      }
+      code += ch;
+      i++;
+    }
+    out.push(code);
+  }
+  return out.join("\n");
+}
+
+/** Every old-primitive module specifier imported by one file's source. Pure. */
+export function oldPrimitiveRefs(rawText) {
+  const text = stripCommentsLineAware(rawText);
+  const refs = [];
+  for (const m of text.matchAll(MODULE_SPECIFIER)) {
+    const spec = m[1] ?? m[2] ?? m[3] ?? m[4];
+    if (!spec) continue;
+    // Exact alias or a subpath of it; `@/components/ui-kit/x` is a different
+    // module and `@/components/uiplay` is not a directory.
+    if (spec === "@/components/ui" || spec.startsWith(OLD_PRIMITIVE_PREFIX)) refs.push(spec);
+  }
+  return refs;
+}
+
+/** Is this path inside the freeze scope? pages/** and components/**, with the
+ *  frozen primitives directory itself exempt. Same path form as shouldScan. */
+export function shouldFreezeScan(rel) {
+  if (!/\.(tsx|jsx|ts)$/.test(rel)) return false;
+  if (rel.includes("/components/ui/")) return false;
+  return rel.includes("/pages/") || rel.includes("/components/");
+}
+
+// The freeze set. Pinned from the live tree on 2026-12-21 (component-library-
+// base-ui 5.2): `<file>` -> how many `@/components/ui/*` module specifiers that
+// file already imports. This map is edited by hand and only ever goes DOWN —
+// deleting a line is how a migration pays the debt off. Adding a line back (or a
+// new file appearing) is exactly what the gate exists to refuse, so it happens
+// only when 主理人 decides a surface stays on the old primitives.
+export const FROZEN_OLD_PRIMITIVE = {
+  "web/src/components/ChatSessionMenu.tsx": 1,
+  "web/src/components/CronToolCard.tsx": 1,
+  "web/src/components/HelpDialog.tsx": 2,
+  "web/src/components/OverlayPanel.tsx": 1,
+  "web/src/components/SessionToPresetDialog.tsx": 5,
+  "web/src/components/ShellErrorBoundary.tsx": 1,
+  "web/src/components/Sidebar.tsx": 1,
+  "web/src/components/agents/AgentRosterView.tsx": 2,
+  "web/src/components/bots/BotQrPanel.tsx": 3,
+  "web/src/components/bots/ChannelBindingPanel.tsx": 4,
+  "web/src/components/chat-kit/AssistantTurn.tsx": 1,
+  "web/src/components/chat-kit/Composer.tsx": 1,
+  "web/src/components/chat-kit/ControlStrip.tsx": 2,
+  "web/src/components/chat-kit/Markdown.tsx": 1,
+  "web/src/components/chat-kit/TurnArtifactStrip.tsx": 1,
+  "web/src/components/console/ConsoleBody.tsx": 4,
+  "web/src/components/console/ConsolePublishBar.tsx": 2,
+  "web/src/components/console/TeamConsole.tsx": 1,
+  "web/src/components/extensions/ChatwootConnectPanel.tsx": 4,
+  "web/src/components/extensions/CiyuanAccountConnectPanel.tsx": 3,
+  "web/src/components/extensions/ConnectorConnectPanel.tsx": 4,
+  "web/src/components/extensions/ExternalInstallDialog.tsx": 2,
+  "web/src/components/extensions/ExternalSourceTab.tsx": 2,
+  "web/src/components/extensions/ExternalUpdateDialog.tsx": 1,
+  "web/src/components/extensions/FacetMarketConnectPanel.tsx": 4,
+  "web/src/components/extensions/LineOpsConnectPanel.tsx": 3,
+  "web/src/components/extensions/McpCredentialPanel.tsx": 3,
+  "web/src/components/extensions/McpInstalledView.tsx": 2,
+  "web/src/components/extensions/McpMarketCard.tsx": 1,
+  "web/src/components/extensions/McpServerCard.tsx": 3,
+  "web/src/components/extensions/McpServerForm.tsx": 7,
+  "web/src/components/extensions/PaperTradingConnectPanel.tsx": 4,
+  "web/src/components/extensions/RegistryConnectPanel.tsx": 4,
+  "web/src/components/extensions/SkillCard.tsx": 3,
+  "web/src/components/extensions/SkillForm.tsx": 7,
+  "web/src/components/extensions/SkillMarketCard.tsx": 1,
+  "web/src/components/extensions/SkillPackageDialog.tsx": 5,
+  "web/src/components/extensions/SkillsInstalledView.tsx": 1,
+  "web/src/components/fleet/FleetCapabilityPanel.tsx": 2,
+  "web/src/components/fleet/FleetCredentialPack.tsx": 3,
+  "web/src/components/fleet/FleetGeneralView.tsx": 2,
+  "web/src/components/fleet/FleetOrchestrationPanel.tsx": 1,
+  "web/src/components/fleet/FleetRoleTrail.tsx": 1,
+  "web/src/components/fleet/FleetStructureTree.tsx": 1,
+  "web/src/components/fleet/InspectorDrawer.tsx": 4,
+  "web/src/components/fleet/OwnerBoardStrip.tsx": 1,
+  "web/src/components/fleet/PublishTeamCardDialog.tsx": 8,
+  "web/src/components/fleet/RunTimeline.tsx": 3,
+  "web/src/components/fleet/TeamApprovalsDialog.tsx": 4,
+  "web/src/components/fleet/TeamCallDialog.tsx": 4,
+  "web/src/components/fleet/TeamsManagementView.tsx": 3,
+  "web/src/components/fleet/TeamsOverviewBoard.tsx": 2,
+  "web/src/components/knowledge/KnowledgePortal.tsx": 8,
+  "web/src/components/knowledge/KnowledgeWorkspace.tsx": 9,
+  "web/src/components/llm/ModelList.tsx": 1,
+  "web/src/components/llm/ModelListEditor.tsx": 2,
+  "web/src/components/llm/ProviderCard.tsx": 1,
+  "web/src/components/llm/ProviderForm.tsx": 3,
+  "web/src/components/llm/SyncModelsButton.tsx": 2,
+  "web/src/components/llm/TestConnectionButton.tsx": 1,
+  "web/src/components/llm/VoiceCard.tsx": 5,
+  "web/src/components/office/DeckEditor.tsx": 1,
+  "web/src/components/packs/AgentSpecSheet.tsx": 1,
+  "web/src/components/packs/FacadeMattersPanel.tsx": 1,
+  "web/src/components/packs/FleetTemplateWizard.tsx": 2,
+  "web/src/components/packs/MyPacksView.tsx": 1,
+  "web/src/components/packs/PackCard.tsx": 2,
+  "web/src/components/packs/PackDeployPanel.tsx": 1,
+  "web/src/components/packs/PackDetailPage.tsx": 1,
+  "web/src/components/packs/PackDraftsView.tsx": 5,
+  "web/src/components/packs/PackInstallReport.tsx": 1,
+  "web/src/components/packs/PackMarketView.tsx": 3,
+  "web/src/components/packs/PackPillarsEditor.tsx": 4,
+  "web/src/components/packs/PresetPublishFlow.tsx": 5,
+  "web/src/components/packs/PublishChecklist.tsx": 1,
+  "web/src/components/packs/RhythmEditor.tsx": 3,
+  "web/src/components/persona/PersonaAmendmentsView.tsx": 1,
+  "web/src/components/plugins/PluginCatalogView.tsx": 4,
+  "web/src/components/preview/PreviewDrawer.tsx": 1,
+  "web/src/components/recruitment/DeviceStatusPanel.tsx": 1,
+  "web/src/components/recruitment/RecruitmentApplyModal.tsx": 1,
+  "web/src/components/recruitment/RecruitmentJobCard.tsx": 1,
+  "web/src/components/recruitment/RecruitmentResult.tsx": 1,
+  "web/src/components/resources/ChartBinding.tsx": 2,
+  "web/src/components/settings/ConnectorBindingsView.tsx": 2,
+  "web/src/components/settings/CredentialDoors.tsx": 3,
+  "web/src/components/settings/GeneralSection.tsx": 1,
+  "web/src/components/settings/MandateSection.tsx": 2,
+  "web/src/components/settings/PairingSection.tsx": 1,
+  "web/src/components/settings/SettingsDialog.tsx": 1,
+  "web/src/components/settings/StatusSection.tsx": 1,
+  "web/src/components/settings/StorageSection.tsx": 2,
+  "web/src/components/skills/SkillCandidatesView.tsx": 1,
+  "web/src/components/studio/AcceptanceEditor.tsx": 3,
+  "web/src/components/studio/AdoptPanel.tsx": 2,
+  "web/src/components/studio/AgentBucketsEditor.tsx": 3,
+  "web/src/components/studio/AiDraftOverlay.tsx": 1,
+  "web/src/components/studio/BuildConversation.tsx": 1,
+  "web/src/components/studio/DocumentLibrary.tsx": 3,
+  "web/src/components/studio/LifecycleRibbon.tsx": 2,
+  "web/src/components/studio/PostDrawer.tsx": 4,
+  "web/src/components/studio/ValidationPanel.tsx": 1,
+  "web/src/components/voice/AttributionPanel.tsx": 2,
+  "web/src/components/voice/CaptureSession.tsx": 7,
+  "web/src/components/zhiyu/ControlDeck.tsx": 6,
+  "web/src/components/zhiyu/DecisionCard.tsx": 1,
+  "web/src/components/zhiyu/MeetingPanel.tsx": 3,
+  "web/src/components/zhiyu/RoomComposer.tsx": 2,
+  "web/src/components/zhiyu/TeamAccountsCard.tsx": 6,
+  "web/src/components/zhiyu/ZhiyuProposalCard.tsx": 1,
+  "web/src/pages/AgentMarketPage.tsx": 4,
+  "web/src/pages/AgentPackDetailPage.tsx": 1,
+  "web/src/pages/AgentStudioPage.tsx": 6,
+  "web/src/pages/AppCenterPage.tsx": 4,
+  "web/src/pages/BlueprintsPage.tsx": 1,
+  "web/src/pages/BoardsPage.tsx": 4,
+  "web/src/pages/BotsPage.tsx": 9,
+  "web/src/pages/CustomPresetsPage.tsx": 7,
+  "web/src/pages/DashboardPage.tsx": 2,
+  "web/src/pages/DocumentsPage.tsx": 8,
+  "web/src/pages/DomainDetailPage.tsx": 1,
+  "web/src/pages/DomainsPage.tsx": 3,
+  "web/src/pages/ExtensionsPage.tsx": 2,
+  "web/src/pages/FleetConsolePage.tsx": 2,
+  "web/src/pages/FleetsPage.tsx": 8,
+  "web/src/pages/FlowBoardPage.tsx": 10,
+  "web/src/pages/InboxPage.tsx": 3,
+  "web/src/pages/MachinesPage.tsx": 3,
+  "web/src/pages/MeetingRoomPage.tsx": 1,
+  "web/src/pages/MemoryPage.tsx": 4,
+  "web/src/pages/ModelsPage.tsx": 5,
+  "web/src/pages/OfficeDocsPage.tsx": 2,
+  "web/src/pages/ResourcesPage.tsx": 2,
+  "web/src/pages/TasksPage.tsx": 5,
+  "web/src/pages/TeamDirectoryPage.tsx": 7,
+  "web/src/pages/TideBoardPage.tsx": 1,
+  "web/src/pages/TracePage.tsx": 2,
+  "web/src/pages/TuningPage.tsx": 1,
+  "web/src/pages/ZhiyuEmbedPage.tsx": 1,
+  "web/src/pages/ZhiyuPage.tsx": 8,
+  "web/src/pages/ZhiyuRoomPage.tsx": 5,
+};
+
+/** Scan the freeze scope under a web/src root. Returns Map rel -> {count, refs}. */
+export function scanFrozenImports(webSrcDir) {
+  const srcRoot = path.resolve(webSrcDir);
+  const projectRoot = path.resolve(srcRoot, "..", "..");
+  const out = new Map();
+  for (const dir of ["pages", "components"]) {
+    const d = path.join(srcRoot, dir);
+    if (!fs.existsSync(d)) continue;
+    for (const { rel, full } of collectFiles(d, projectRoot, shouldFreezeScan)) {
+      const refs = oldPrimitiveRefs(fs.readFileSync(full, "utf8"));
+      if (refs.length) out.set(rel, { count: refs.length, refs });
     }
   }
   return out;
@@ -367,6 +642,32 @@ export function compareRatchet(scan, baseline) {
 
 const entriesOf = (s) => (s instanceof Map ? s.entries() : Object.entries(s).map(([k, v]) => [k, v]));
 
+/** Freeze comparison. scan: Map|Object rel -> count|{count}; pinned: rel -> the
+ *  allowed count. A file with no pin may not import a frozen primitive at all
+ *  (found > 0 vs allowed 0). Returns { violations: [...], tightened: [...] };
+ *  tightened is the "pay the freeze down" hint — never a failure.
+ *  options.reportVanished: a pinned file missing from the scan counts as a
+ *  tightening. True for a full-tree scan; false for --changed / partial trees,
+ *  where "missing" only means "not in this diff". */
+export function compareFrozen(scan, pinned, { reportVanished = true } = {}) {
+  const violations = [];
+  const tightened = [];
+  const present = new Set();
+  for (const [file, v] of entriesOf(scan)) {
+    present.add(file);
+    const found = typeof v === "number" ? v : v.count || 0;
+    const allowed = pinned[file] || 0;
+    if (found > allowed) violations.push({ file, rule: FROZEN_RULE, found, allowed });
+    else if (found < allowed) tightened.push({ file, rule: FROZEN_RULE, found, allowed });
+  }
+  if (!reportVanished) return { violations, tightened };
+  // A pinned file that no longer imports anything at all is also a tightening.
+  for (const [file, allowed] of Object.entries(pinned)) {
+    if (!present.has(file)) tightened.push({ file, rule: FROZEN_RULE, found: 0, allowed });
+  }
+  return { violations, tightened };
+}
+
 function gitChangedFiles() {
   const out = execFileSync("git", ["-C", root, "diff", "--name-only", "HEAD"], { encoding: "utf8" });
   const staged = execFileSync("git", ["-C", root, "diff", "--cached", "--name-only"], { encoding: "utf8" });
@@ -384,17 +685,28 @@ if (isEntrypoint(import.meta.url)) {
   const update = args.includes("--update-baseline");
   const changed = args.includes("--changed");
   const fixtureIdx = args.indexOf("--fixture");
+  const srcIdx = args.indexOf("--src");
+  const srcRoot = srcIdx >= 0 ? path.resolve(args[srcIdx + 1]) : path.join(root, "web", "src");
 
   let scan;
+  let freezeScan = new Map();
   if (fixtureIdx >= 0) {
     const dir = args[fixtureIdx + 1];
     const files = args.slice(fixtureIdx + 2).filter((a) => !a.startsWith("--"));
     scan = new Map();
     for (const f of files.length ? files : []) {
-      scan.set(path.basename(f), scanText(fs.readFileSync(path.join(dir, f), "utf8")));
+      const text = fs.readFileSync(path.join(dir, f), "utf8");
+      scan.set(path.basename(f), scanText(text));
+      // The freeze gate judges fixtures too, so a test can prove it red through
+      // the real CLI exit code instead of only through the exported functions.
+      // Fixture keys are basenames, which never collide with the repo-relative
+      // pin — a fixture may therefore only hold what the pin allows (0).
+      const refs = oldPrimitiveRefs(text);
+      if (refs.length) freezeScan.set(path.basename(f), { count: refs.length, refs });
     }
   } else {
-    scan = scanTree(path.join(root, "web", "src"));
+    scan = scanTree(srcRoot);
+    freezeScan = scanFrozenImports(srcRoot);
   }
 
   if (update) {
@@ -402,28 +714,47 @@ if (isEntrypoint(import.meta.url)) {
     for (const [f, c] of scan) obj[f] = c;
     fs.writeFileSync(BASELINE_PATH, JSON.stringify(obj, null, 2) + "\n");
     console.log(`baseline written: ${obj ? Object.keys(obj).length : 0} files with findings`);
+    console.log("  note: the freeze set (FROZEN_OLD_PRIMITIVE in design-lint.mjs) is hand-edited; --update-baseline never widens it");
     process.exit(0);
   }
 
   const baseline = fs.existsSync(BASELINE_PATH) ? JSON.parse(fs.readFileSync(BASELINE_PATH, "utf8")) : {};
   let scanToCompare = scan;
+  let freezeToCompare = freezeScan;
   if (changed && fixtureIdx < 0) {
     const set = gitChangedFiles();
     scanToCompare = new Map([...scan].filter(([rel]) => set.has(rel)));
+    freezeToCompare = new Map([...freezeScan].filter(([rel]) => set.has(rel)));
   }
-  const { newViolations, tightened } = compareRatchet(scanToCompare, baseline);
+  const ratchet = compareRatchet(scanToCompare, baseline);
+  const frozen = compareFrozen(freezeToCompare, FROZEN_OLD_PRIMITIVE, { reportVanished: !changed });
+  const newViolations = [...ratchet.newViolations, ...frozen.violations];
+  const tightened = [...ratchet.tightened, ...frozen.tightened];
 
   if (asJson) {
-    console.log(JSON.stringify({ newViolations, tightened }, null, 1));
+    console.log(JSON.stringify({ newViolations, tightened, frozen }, null, 1));
   } else if (newViolations.length) {
     console.error(`design-lint: ${newViolations.length} NEW violation(s) over baseline:`);
     for (const v of newViolations) {
       console.error(`  ${v.file}: ${v.rule} found ${v.found}, allowed ${v.allowed}`);
+      if (v.rule === FROZEN_RULE) {
+        console.error(
+          `    ↳ the old primitives in web/src/components/ui are frozen: a NEW "${OLD_PRIMITIVE_PREFIX}<x>" import is refused.` +
+            " Migrate this surface to @finddatatechnology/facet-components (docs/component-library-migration.md)."
+        );
+      }
     }
   } else {
     console.log("design-lint: no new violations.");
     if (tightened.length) {
       console.log(`  hint: ${tightened.length} rule(s) below baseline — run --update-baseline to lock in the progress`);
+      const freezeTightened = tightened.filter((t) => t.rule === FROZEN_RULE);
+      if (freezeTightened.length) {
+        console.log(
+          `  hint: ${freezeTightened.length} frozen surface(s) below the pin — delete those lines from FROZEN_OLD_PRIMITIVE to pay the debt down` +
+            ` (${freezeTightened.slice(0, 5).map((t) => `${t.file} ${t.found}/${t.allowed}`).join(", ")}${freezeTightened.length > 5 ? ", …" : ""})`
+        );
+      }
     }
   }
   process.exit(newViolations.length ? 1 : 0);
