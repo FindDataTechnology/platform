@@ -4,6 +4,13 @@ stories: [us-tide-subscribe-not-poll, us-tide-archive-when-done, us-tide-notes-e
 
 # Proposal: tide-subscribe-archive-notes-tests — 三条已实现机制的回归测试补齐
 
+## Stories
+
+- us-tide-subscribe-not-poll
+- us-tide-archive-when-done
+- us-tide-notes-evidence-hygiene
+
+
 > 背景：tide.yaml v15 里这三条故事已入册（机制都已实现），但**没有任何回归测试**
 > ——蓝图「实现」线（tide-blueprint-evidence）无法给它们绑场景证据，故事永远
 > 停在 ready。本 change 为每条故事补至少一个真实路径的测试。

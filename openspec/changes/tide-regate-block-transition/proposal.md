@@ -4,6 +4,11 @@ stories: [us-tide-verify-evidence-not-verdict]
 
 # Proposal: tide-regate-block-transition
 
+## Stories
+
+- us-tide-verify-evidence-not-verdict
+
+
 ## Why（2026-12-14 05:25 实测）
 
 **19 张 ready 卡的最近 gate 判词是 block（byRole=verifier），但它们不是 blocked。**

@@ -14,6 +14,20 @@ stories:
 
 # Proposal: yongyi-memory-story-evidence-batch1
 
+## Stories
+
+- us-ym-admin-surface
+- us-ym-agent-private
+- us-ym-cross-session
+- us-ym-handoff
+- us-ym-handoff-closure
+- us-ym-links-network
+- us-ym-pack-shared
+- us-ym-recall-quality
+- us-ym-temp-share
+- us-ym-temporal-truth
+
+
 ## Why
 
 蓝图 `yongyi-memory` 有 10 条已挂 change 的故事场景没有证据（第四发现轴 evidenceGaps，2026-12-18）——上一批证据 change 只声明了一部分就归档，剩下的场景永远停在 covered=false。本批接 20 个场景：
