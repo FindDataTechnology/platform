@@ -21,7 +21,16 @@
 //
 // USAGE
 //   tide inspect [--apply] [--json] [--grace-ms N] [--db path]
+//   tide inspect --reclaim-only [--apply] [--json]   # 只跑回收：重启后第一拍用
 // Exit: 0 = clean or healed; 1 = issues found in report-only mode; 2 = usage.
+//
+// ORDERING (this is the whole point of --reclaim-only): lanes are reclaimed
+// BEFORE the merge/admit scan, never behind it. Reclaim judges "running card +
+// no live runner for its change", which has nothing to do with whether a merge
+// card can be admitted. Measured 2026-12-19 08:16: `inspect --apply` ran ~60
+// merge admits (20-40s each) first, so 30 minutes after ignition it had still
+// printed zero reclaims; a human `cancel`+`requeue` of 12 cards did the job.
+// A restart must be able to give slots and budgets back in ONE call.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
@@ -43,6 +52,8 @@ const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
 const argv = process.argv.slice(2);
 const apply = argv.includes("--apply");
 const asJson = argv.includes("--json");
+// Fast path: reclaim + budget-leak only. Never touches the merge/admit scan.
+const reclaimOnly = argv.includes("--reclaim-only");
 const graceArg = argv.find((a) => a.startsWith("--grace-ms="));
 const gi = argv.indexOf("--grace-ms");
 const graceMs = Number(graceArg ? graceArg.split("=")[1] : gi >= 0 ? argv[gi + 1] : "") || 120_000;
@@ -132,6 +143,39 @@ export function planInspection({ runningCards = [], budgetRows = [], staleOffere
   // live > maxLive 是活会话太多，同样要报。只报不治——杀活会话不是 inspect 的权。
   const overCeiling = liveSessions > maxLive ? { liveSessions, maxLive, over: liveSessions - maxLive } : null;
   return { reclaim, closeBudget, reclaimStaleOffered, staleEvidence, staleMerge, stalePass, overCeiling };
+}
+
+// ── reclaim 落账（PHASE 1，可注入 exec 以便判据用真夹具断言）────────────────
+// 两个归还动作合成一次调用：running 卡回 ready + 写 `task.orphan_reclaimed` +
+// 关它的 session_budget 行。**这里没有任何 admit 依赖**——判据（
+// scripts/test-tide-inspect.mjs「reclaim 快路」）钉的就是这一条：把回收挪到
+// admit 扫描之后、或让回收读 admit 结果，该用例立刻红。
+export function healReclaim({ reclaim = [], closeBudget = [], now = Date.now(), exec = sqlExec } = {}) {
+  let healed = 0;
+  const reclaimed = [];
+  const closed = [];
+  for (const r of reclaim) {
+    try {
+      const tid = r.taskId.replace(/'/g, "''");
+      const cid = (r.changeId ?? "").replace(/'/g, "''");
+      exec(`UPDATE task_claims SET status='closed', closed_at=${now}, close_reason='orphaned_runner' WHERE task_id='${tid}' AND status='active';
+           UPDATE session_budget SET closed_at=${now} WHERE task_id='${tid}' AND closed_at IS NULL;
+           UPDATE task_ledger SET status='ready', lease_owner=NULL, lease_expires_at=NULL, updated_at=${now} WHERE task_id='${tid}' AND status='running';
+           INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${tid}','task.orphan_reclaimed','{"via":"tide inspect","changeId":"${cid}","ageMs":${r.ageMs}}',${now});`);
+      healed += 1;
+      reclaimed.push(r.taskId);
+    } catch { /* leave visible; next round retries */ }
+  }
+  for (const b of closeBudget) {
+    try {
+      const sid = b.sessionId.replace(/'/g, "''");
+      exec(`UPDATE session_budget SET closed_at=${now} WHERE session_id='${sid}' AND closed_at IS NULL;` +
+        (b.taskId ? ` INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${b.taskId.replace(/'/g, "''")}','task.budget_leak_closed','{"via":"tide inspect","sessionId":"${sid.replace(/"/g, '\\"')}","ageMs":${b.ageMs}}',${now});` : ""));
+      healed += 1;
+      closed.push(b.sessionId);
+    } catch { /* leave visible */ }
+  }
+  return { healed, reclaimed, closed };
 }
 
 // ── tide-legacy-card-supersede 1.1: legacy whole-change card retirement ─────
@@ -368,6 +412,15 @@ export function runBoardProbe({ db = DB, now = Date.now(), everyMs = PROBE_EVERY
 
 async function main() {
   const now = Date.now();
+
+  // ── PHASE 1 · reclaim 快路：永远排在 merge/admit 扫描之前 ───────────────
+  // 12-19 08:16 事故现场：12 张 08:06–08:10 claim 的卡随重启被杀，台账停在
+  // running、session_budget 未关 → in-flight 守卫拒派、live 18/24。负责回收的
+  // `inspect --apply` 却把 orphan 回收排在 ~60 张 merge 卡的 admit 扫描之后
+  // （20-40s/张），点火半小时零 reclaim，最后人工 cancel+requeue 12 张才救回。
+  // 回收判的是「running 卡 + 该 change 无活 runner」，跟一张 merge 卡能不能合
+  // 毫无关系——所以它先算、先落，admit 扫描挪到它后面。
+  // `--reclaim-only` 就停在这一段：重启后第一拍一次调用把槽与预算全还回来。
   const runningCards = sql(
     "SELECT task_id, COALESCE(change_id,''), updated_at FROM task_ledger WHERE status='running'",
   ).map((line) => {
@@ -382,6 +435,31 @@ async function main() {
     const [sessionId, taskId, openedAt, taskStatus, changeId, taskUpdatedAt] = line.split("|");
     return { sessionId, taskId, openedAt: Number(openedAt), taskStatus, changeId, taskUpdatedAt: Number(taskUpdatedAt), runnerAlive: runnerAliveFor(changeId) };
   });
+  const maxLive = Number(process.env.TIDE_SESSION_MAX_LIVE || 10);
+  // 只喂 running 卡与预算行：回收计划**不读** staleMerge / admit 的任何结果。
+  const reclaimPlan = planInspection({ runningCards, budgetRows, now, graceMs, liveSessions: budgetRows.length, maxLive });
+  let healed = 0;
+  if (apply && (reclaimPlan.reclaim.length || reclaimPlan.closeBudget.length)) {
+    configureWaveLedgerDb(DB);
+    healed += healReclaim({ reclaim: reclaimPlan.reclaim, closeBudget: reclaimPlan.closeBudget, now }).healed;
+  }
+  if (reclaimOnly) {
+    const out = {
+      db: DB, graceMs, apply, reclaimOnly: true, healed,
+      runningCards: runningCards.length, openSessions: budgetRows.length,
+      reclaim: reclaimPlan.reclaim, closeBudget: reclaimPlan.closeBudget,
+    };
+    if (asJson) {
+      console.log(JSON.stringify(out, null, 2));
+    } else {
+      const dirty = out.reclaim.length + out.closeBudget.length;
+      console.log(`tide inspect --reclaim-only${apply ? " --apply" : ""}: running=${out.runningCards} sessions=${out.openSessions} reclaim=${out.reclaim.length} budget-leak=${out.closeBudget.length}${apply ? ` healed=${healed}` : dirty ? " [report-only; --apply to heal]" : " (clean)"}`);
+      for (const c of out.reclaim) console.log(`  ${apply ? "✓ reclaimed" : "✗ orphan-runner"} ${c.taskId}（${Math.round(c.ageMs / 1000)}s 无 runner）`);
+      for (const b of out.closeBudget) console.log(`  ${apply ? "✓ closed session" : "✗ budget-leak"} ${b.sessionId}（task=${b.taskId || "?"} status=${b.taskStatus || "?"}）`);
+    }
+    return !apply && out.reclaim.length + out.closeBudget.length > 0 ? 1 : 0;
+  }
+
   const staleOffered = sql(
     `SELECT t.task_id, t.wave_id, t.created_at FROM task_ledger t
        JOIN wave_ledger w ON w.wave_id = t.wave_id
@@ -539,8 +617,15 @@ async function main() {
       if (taskId) stalePass.push({ taskId });
     }
   }
-  const maxLive = Number(process.env.TIDE_SESSION_MAX_LIVE || 10);
-  const plan = planInspection({ runningCards, budgetRows, staleOffered, staleEvidence, staleMerge, stalePass, now, graceMs, liveSessions: budgetRows.length, maxLive });
+  // 回收面已在 PHASE 1 算完并（--apply 时）落完账：这里只补其余面，绝不重算
+  // reclaim —— 重算等于给「回收依赖 admit 扫描」留了一条后门。
+  const plan = {
+    ...reclaimPlan,
+    reclaimStaleOffered: staleOffered.map((t) => ({ taskId: t.taskId, waveId: t.waveId, ageMs: now - (t.createdAt ?? 0) })),
+    staleEvidence,
+    staleMerge,
+    stalePass,
+  };
   // The probe is read-side only (a broken read face is what it detects), so it
   // runs on every inspection path, throttle permitting.
   const probe = runBoardProbe({ db: DB, now });
@@ -614,26 +699,8 @@ async function main() {
   }
 
   configureWaveLedgerDb(DB);
-  let healed = 0;
-  for (const r of plan.reclaim) {
-    try {
-      const tid = r.taskId.replace(/'/g, "''");
-      const cid = (r.changeId ?? "").replace(/'/g, "''");
-      sqlExec(`UPDATE task_claims SET status='closed', closed_at=${now}, close_reason='orphaned_runner' WHERE task_id='${tid}' AND status='active';
-           UPDATE session_budget SET closed_at=${now} WHERE task_id='${tid}' AND closed_at IS NULL;
-           UPDATE task_ledger SET status='ready', lease_owner=NULL, lease_expires_at=NULL, updated_at=${now} WHERE task_id='${tid}' AND status='running';
-           INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${tid}','task.orphan_reclaimed','{"via":"tide inspect","changeId":"${cid}","ageMs":${r.ageMs}}',${now});`);
-      healed += 1;
-    } catch { /* leave visible; next round retries */ }
-  }
-  for (const b of plan.closeBudget) {
-    try {
-      const sid = b.sessionId.replace(/'/g, "''");
-      sqlExec(`UPDATE session_budget SET closed_at=${now} WHERE session_id='${sid}' AND closed_at IS NULL;` +
-        (b.taskId ? ` INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${b.taskId.replace(/'/g, "''")}','task.budget_leak_closed','{"via":"tide inspect","sessionId":"${sid.replace(/"/g, '\\"')}","ageMs":${b.ageMs}}',${now});` : ""));
-      healed += 1;
-    } catch { /* leave visible */ }
-  }
+  // reclaim / closeBudget 已在 PHASE 1 落账（healReclaim），此处不再重跑：
+  // 让回收只发生在一个地方，判据（healReclaim 的调用点先于 admit 扫描）才站得住。
   for (const m of plan.staleMerge ?? []) {
     // merge 卡 blocked **或 queued** ∧ admit 可合 = 状态没跟上事实。两个面：
     // blocked 是旧准入摘要残留；queued 是 needs 已在别处满足但波次已关、没人
