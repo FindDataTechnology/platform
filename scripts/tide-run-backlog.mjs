@@ -3672,6 +3672,20 @@ export function appendPreviousRoundConclusion(prompt, task) {
   return `${prompt}\n${lines.join("\n")}`.replace(/\n+$/, "\n");
 }
 
+/**
+ * 预检 regate 的 pass 能不能直接把这张卡收成 done？
+ *
+ * merge 卡不能。它的判据是 `tide admit --change X`——admit 检查的是「别的卡全
+ * done、门禁齐」，**不检查交付是否真进了 main**。2026-12-22 实测：steward 派发
+ * 前预检在 worker worktree 上跑 admit 绿了，`bl-tide-eval-baseline--merge` 被记
+ * done，而 `git merge-base --is-ancestor <交付> main` 当时是 1——交付根本没合进
+ * main，账上却已是收口。merge 卡只允许由 steward 自己那一轮（它按 admit + 合并
+ * 提交定 done）收口。
+ */
+export function precheckMaySettle({ steward = false } = {}) {
+  return !steward;
+}
+
 export async function main(argv = process.argv.slice(2)) {
 function arg(name, fallback = null) {
   const i = argv.indexOf(`--${name}`);
@@ -5098,6 +5112,7 @@ function isStewardTask(task) {
   return ROLE === "steward";
 }
 
+
 function facetChatRunner() {
   // F35 (user 12-12): 续跑——同卡同工作树的重派/续轮尽量接回原会话，不丢上下文。
   // 进程内 map 接同一 dispatch 的多轮；跨进程（lane 重启、换号、require 重建）
@@ -5703,9 +5718,12 @@ for (const task of offeredNow) {
   // all-pass verdict settles the card done with real evidence; anything
   // else proceeds to a real turn.
   {
-    const pre = runAutoRegate({ taskId: task.taskId, dbPath: path.resolve(dbPath), cwd: runCwd });
+    // Merge 卡的预检 regate 不能收口（见 precheckMaySettle）：admit 绿 ≠ 交付
+    // 已进 main，12-22 实测把 merge 卡假 done 过一次。它照常进 steward 回合。
+    const steward = isStewardTask(task);
+    const pre = steward ? { ran: false, code: null } : runAutoRegate({ taskId: task.taskId, dbPath: path.resolve(dbPath), cwd: runCwd });
     const settledRow = pre.ran && pre.code === 0 ? getTask(task.taskId) : null;
-    if (settledRow?.status === "done") {
+    if (settledRow?.status === "done" && precheckMaySettle({ steward })) {
       console.log(`[tide-run-backlog] ${task.taskId}: 预检 regate 全过——acceptance 已在当前树满足，直接 done（不烧 worker 回合）`);
       recordTaskEvent(task.taskId, "task.prechecked_done", { detail: { via: "pre-dispatch regate", at: Date.now() } });
       continue;
