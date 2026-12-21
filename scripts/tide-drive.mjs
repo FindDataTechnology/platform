@@ -2617,7 +2617,13 @@ export async function main() {
         if (mergeCard) {
           try {
             const snap = readableSnapshotSha();
-            const args = [path.join(REPO, "scripts", "tide-regate.mjs"), mergeCard.taskId, "--merged", "HEAD", "--db", DB];
+            // regate deliberately refuses symbolic refs (`refs move; a short
+            // prefix can name a different commit elsewhere`), so resolve HEAD
+            // to the full sha here. Passing "HEAD" made EVERY merge card fail
+            // the deterministic settle with a usage error (measured 2026-12-21:
+            // the same two lines repeated ~29× per drive round in tide-drive.log).
+            const headSha = execFileSync("git", ["-C", REPO, "rev-parse", "--verify", "HEAD^{commit}"], { encoding: "utf8" }).trim();
+            const args = [path.join(REPO, "scripts", "tide-regate.mjs"), mergeCard.taskId, "--merged", headSha, "--db", DB];
             if (snap) args.push("--ci-snapshot", snap);
             const out = execFileSync("node", args, { encoding: "utf8", timeout: 300_000 });
             if (/settled → done/.test(out)) {
