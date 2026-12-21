@@ -1,0 +1,38 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-doubao-acp-bigcards-switch
+    harness: doubao
+    files:
+      - facet/cli/harness-config.mjs
+      - facet/cli/harness-config.test.mjs
+      - scripts/lib/harness-tiering.mjs
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-harness-tiering.mjs
+      - scripts/test-agent-harness-layer.mjs
+    acceptance:
+      - id: disabled-remap-and-acp-bigcard-tests
+        kind: command-succeeds
+        command: node --test scripts/test-harness-tiering.mjs scripts/test-agent-harness-layer.mjs facet/cli/harness-config.test.mjs
+        note: |
+          配置 disabledHarnesses=["doubao-cdp"] 时，大卡/声明 doubao 映射为 doubao-acp；
+          doubao-acp 小时窗 100/h 在 98 时触发大卡容量兜底到 codex-acp/claude-acp；
+          disabledHarnesses 配置读写与校验通过。
+      - id: harness-regression
+        kind: command-succeeds
+        command: node --test scripts/test-slot-hour-window-fallback.mjs lib/no-deliverable-escalation.test.js lib/session-budget-pack.test.js
+        note: "既有小时窗兜底、换人阶梯与池配额回归不退化。"
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-doubao-acp-bigcards-switch
+    needs: ["1.1"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: strict-and-real-config
+        kind: command-succeeds
+        command: bash -c 'openspec validate tide-doubao-acp-bigcards-switch --strict && node --test scripts/test-harness-tiering.mjs scripts/test-agent-harness-layer.mjs facet/cli/harness-config.test.mjs'
+        note: "OpenSpec strict + 测试全绿；本机 harness.json 设 disabledHarnesses=[doubao-cdp]、priority 首位 doubao-acp、perHarnessPerHour[doubao-acp]=100。"
