@@ -12,6 +12,34 @@ import { canonicalHarnessName } from "../../lib/harness-alias.js";
  */
 export const SIZE_TIER_HARNESS = Object.freeze({ big: "doubao-cdp", small: "doubao-acp" });
 
+/** 两个 Doubao 主通道（CDP / ACP）共享「大卡容量兜底」语义。 */
+export const DOUBAO_PRIMARY_HARNESSES = Object.freeze(["doubao-cdp", "doubao-acp"]);
+export function isDoubaoPrimaryHarness(harness) {
+  return DOUBAO_PRIMARY_HARNESSES.includes(canonicalHarnessName(harness));
+}
+
+/**
+ * 配置面退役通道（如先停用 doubao-cdp、把流量切到 doubao-acp）：卡级解析出的
+ * harness 命中 disabledHarnesses 时，落到 priority 中首个未禁用的 harness。
+ * 无配置/未命中时原样返回（既有测试与旧行为零漂移）。
+ */
+export function applyDisabledHarnessRemap(resolved, harnessCfg) {
+  const current = resolved?.harness ? canonicalHarnessName(resolved.harness) : null;
+  if (!current) return resolved;
+  const disabled = new Set(
+    (Array.isArray(harnessCfg?.disabledHarnesses) ? harnessCfg.disabledHarnesses : [])
+      .map(canonicalHarnessName)
+      .filter(Boolean),
+  );
+  if (!disabled.has(current)) return resolved;
+  const priority = (Array.isArray(harnessCfg?.priority) ? harnessCfg.priority : [])
+    .map(canonicalHarnessName)
+    .filter((h) => h && !disabled.has(h));
+  const target = priority[0];
+  if (!target || target === current) return resolved;
+  return { ...resolved, harness: target };
+}
+
 /** 体量 → 车道（纯函数；declared 不在此判）。 */
 export function tieredHarnessBySize({ acceptance, files } = {}) {
   const acc = Array.isArray(acceptance) ? acceptance.length : 0;
@@ -30,7 +58,7 @@ export function choose429FallbackHarness({ current, ladder = [], available = nul
   const ok = Array.isArray(available) ? list.filter((h) => available.includes(h)) : list;
   const cands = ok.filter((h) => typeof h === "string" && h && h !== current);
   if (cands.length === 0) return null;
-  if (big && current === SIZE_TIER_HARNESS.big) {
+  if (big && isDoubaoPrimaryHarness(current)) {
     const preferred = cands.find((h) => h === "codex-acp") ?? cands.find((h) => h === "claude-acp");
     if (preferred) return preferred;
   }
@@ -63,10 +91,10 @@ function hourWindowFull(harness, openedInWindow, perHourFor) {
 }
 
 /**
- * 大卡容量兜底（用户 2026-12-21 裁决）：大卡落 doubao-cdp 且 cdp 小时窗 nearFull
- * 或 live 并发达到 perHarness["doubao-cdp"] 时，溢出到兜底池（默认 codex-acp →
- * claude-acp），池成员合计 live 不超过 pool.maxLive（默认 8）。小卡 / 非 cdp /
- * 未饱和 / 池满 / 无可用候选 → 原样返回（不造半截决策）。
+ * 大卡容量兜底（用户 2026-12-21/22 裁决）：大卡落豆包主通道（doubao-cdp 或
+ * doubao-acp）且该通道小时窗 nearFull（cap-2）或 live 并发达到 perHarness 上限时，
+ * 溢出到兜底池（默认 codex-acp → claude-acp），池成员合计 live 不超过 pool.maxLive
+ * （默认 8）。小卡 / 非豆包主通道 / 未饱和 / 池满 / 无可用候选 → 原样返回。
  */
 export function applyBigCardCapacityFallback(resolved, {
   big = false,
@@ -77,13 +105,13 @@ export function applyBigCardCapacityFallback(resolved, {
   available = null,
 } = {}) {
   const current = resolved?.harness ?? null;
-  if (!big || current !== SIZE_TIER_HARNESS.big) return resolved;
+  if (!big || !isDoubaoPrimaryHarness(current)) return resolved;
   const liveByHarness = snapshot?.liveByHarness ?? {};
   const openedInWindow = snapshot?.openedInWindow ?? {};
-  const cdpHourNearFull = hourWindowNearFull(current, openedInWindow, perHourFor);
-  const cdpLiveCap = positiveFinite(perHarness?.[current]);
-  const cdpLiveFull = cdpLiveCap ? (Number(liveByHarness[current]) || 0) >= cdpLiveCap : false;
-  if (!cdpHourNearFull && !cdpLiveFull) return resolved;
+  const hourNearFull = hourWindowNearFull(current, openedInWindow, perHourFor);
+  const liveCap = positiveFinite(perHarness?.[current]);
+  const liveFull = liveCap ? (Number(liveByHarness[current]) || 0) >= liveCap : false;
+  if (!hourNearFull && !liveFull) return resolved;
 
   const poolSpec = {
     id: typeof pool?.id === "string" && pool.id.trim() ? pool.id.trim() : BIG_CARD_FALLBACK_POOL_DEFAULT.id,
@@ -112,7 +140,7 @@ export function applyBigCardCapacityFallback(resolved, {
       ...resolved,
       harness: member,
       capacityFallbackFrom: current,
-      capacityFallbackReason: cdpHourNearFull ? "hour-window" : "live-concurrency",
+      capacityFallbackReason: hourNearFull ? "hour-window" : "live-concurrency",
       capacityFallbackPool: { id: poolSpec.id, live: poolLive, maxLive: poolSpec.maxLive },
     };
   }
