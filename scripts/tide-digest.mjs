@@ -28,6 +28,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildBoard } from "./tide-blueprint.mjs";
 import { isPgBackend } from "../lib/tide-sync-db.js";
+import { openMetricsDb, showReport } from "./tide-metrics.mjs";
 import {
   assembleDigest,
   countDelivered,
@@ -87,6 +88,43 @@ export function readAllTasks(ledger) {
     }
   }
   return [...byId.values()];
+}
+
+/**
+ * 「评估基准」小节的数据面（tide-eval-baseline 1.3）：与 `tide metrics show`
+ * 同一份实现（`showReport` → `baselineOf` + `compareWithBaseline`），digest
+ * 不自己算第二份判定。读不到快照 = 判不出，明说原因，绝不拿全 0 冒充读数。
+ */
+export function evalSectionOf(dbFile) {
+  try {
+    const db = openMetricsDb(dbFile, { create: false });
+    if (!db) {
+      return {
+        ok: false,
+        code: "NO_SNAPSHOT",
+        message: `无快照：台账 ${dbFile} 不存在或还没有 tide_metric_snapshots——先跑 tide metrics snapshot`,
+      };
+    }
+    const report = showReport(db);
+    if (!report.ok) {
+      return { ok: false, code: report.code, message: report.message };
+    }
+    return {
+      ok: true,
+      bucket: report.bucket,
+      takenAt: report.takenAt,
+      schema: report.schema,
+      rows: report.rows,
+      alarms: report.alarms,
+    };
+  } catch (e) {
+    // 快照面坏了不拖垮整个 digest：四段照印，评估基准如实说判不出。
+    return {
+      ok: false,
+      code: "EVAL_UNAVAILABLE",
+      message: `判不出：评估快照读不了（${String(e?.message ?? e)}）`,
+    };
+  }
 }
 
 /**
@@ -232,6 +270,7 @@ export async function digestMain(argv = [], {
     stuckCards,
     decisions,
     excludedMergeCards,
+    evalReport: evalSectionOf(dbFile),
   });
 
   if (json) {

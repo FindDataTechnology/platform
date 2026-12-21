@@ -62,6 +62,13 @@ import { affinityOf } from "../lib/batch-affinity.mjs";
 import { planRevives } from "./lib/revive-failed.mjs";
 import { compareSchedule, launchOrderOf, validatePlan } from "../lib/schedule-shadow.mjs";
 import { planLegacySupersede } from "./tide-inspect.mjs";
+import {
+  DRIVE_SNAPSHOT_INTERVAL_MS,
+  maybeSnapshot,
+  openMetricsDb,
+  regressionAlarmLine,
+  regressionAlarms,
+} from "./tide-metrics.mjs";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
 import {
   configureWaveLedgerDb, getWaveLedger, listWaves, listTaskLedger,
@@ -1710,6 +1717,109 @@ export function roleQualityPatrol({ query = sql, emit = null, dryRun = false, no
   return { ...round, readings };
 }
 
+// ── Eval snapshot + regression alarm (tide-eval-baseline 1.3) ────────────────
+// 每拍末尾 best-effort 做一次评估快照：距上次 taken_at < 55 分钟跳过（泵 15s
+// 一拍，否则半小时就写几千行）；到点则 upsert 今日桶（Asia/Shanghai）并对
+// 前 7 日中位基线出判定。有 worse 指标 → 打具名 `[eval] ⚠ <id> current=…
+// baseline=… Δ=…` 行 + 写一条 wave_events(wave_id='drive',
+// kind='drive.eval_regression')，detail 与上一条相同则不追加（与
+// drive.role_quality_alarm 同一原子去重形态）。
+//
+// 失败纪律（spec）：快照/对比/写事件任何一步抛错只 warn，绝不中断本拍既有输出
+// 与派发——退化只是报告，决策归人或提案岗（proposal「Out of Scope」）。
+// 纯判定在 lib/eval-baseline.js（1.1），快照/守卫在 scripts/tide-metrics.mjs（1.2）；
+// 这里只做「本拍的 IO + 告警线」。
+export const EVAL_REGRESSION_KIND = "drive.eval_regression";
+
+/** 一拍告警的 detail：指标读数，**不含时间**（时间在 wave_events.at 上，同拍重复靠 detail 去重）。 */
+export function evalAlarmDetailOf(alarms = []) {
+  return JSON.stringify({
+    alarms: (Array.isArray(alarms) ? alarms : []).map((row) => ({
+      id: row?.id ?? null,
+      current: row?.current ?? null,
+      baseline: row?.baseline ?? null,
+      deltaPct: row?.deltaPct ?? null,
+      verdict: row?.verdict ?? null,
+    })),
+  });
+}
+
+/** INSERT 与 role_quality_alarm 同一原子去重形态：最新同 kind detail 相同则不追加。 */
+export function evalRegressionEventSql({ detail, at, pg = false }) {
+  const escaped = String(detail ?? "").replace(/'/g, "''");
+  // PG 侧 detail 是 jsonb：同值比较要 `IS DISTINCT FROM '<json>'::jsonb`；
+  // SQLite 侧是 TEXT：`IS NOT '<text>'`。与 buildSuggestionEventInsert 同口径。
+  const dedupe = pg ? `IS DISTINCT FROM '${escaped}'::jsonb` : `IS NOT '${escaped}'`;
+  return `INSERT INTO wave_events (wave_id, kind, detail, at) SELECT 'drive','${EVAL_REGRESSION_KIND}','${escaped}',${Number(at)} `
+    + `WHERE (SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='${EVAL_REGRESSION_KIND}' ORDER BY id DESC LIMIT 1) `
+    + `${dedupe};`;
+}
+
+/**
+ * 一拍的评估巡检。返回 { wrote, skipped, reason, bucket, alarms, lines, eventWritten }；
+ * 所有 IO 可注入（db / dbFile / now / emit / log / warn），测试用临时 SQLite 夹具
+ * 直接验间隔守卫与去重，不需要起一整轮 drive。
+ */
+export function evalSnapshotPatrol({
+  db = null,
+  dbFile = DB,
+  now = Date.now(),
+  dryRun = false,
+  minIntervalMs = DRIVE_SNAPSHOT_INTERVAL_MS,
+  emit = null,
+  log = null,
+  warn = null,
+} = {}) {
+  const say = log ?? ((line) => console.log(line));
+  const sayWarn = warn ?? ((line) => console.warn(line));
+  if (dryRun) return { wrote: false, skipped: true, reason: "dry-run", alarms: [], lines: [] };
+  try {
+    const handle = db ?? openMetricsDb(dbFile, { create: true });
+    if (!handle) return { wrote: false, skipped: true, reason: "db-unavailable", alarms: [], lines: [] };
+    const round = maybeSnapshot(handle, { now, minIntervalMs });
+    if (!round.wrote) {
+      return {
+        wrote: false,
+        skipped: true,
+        reason: round.reason ?? "interval",
+        elapsedMs: round.elapsedMs ?? null,
+        alarms: [],
+        lines: [],
+      };
+    }
+    const alarms = round.report?.ok ? regressionAlarms(round.report.rows) : [];
+    const lines = alarms.map((row) => regressionAlarmLine(row));
+    let eventWritten = false;
+    if (alarms.length) {
+      const sql = evalRegressionEventSql({
+        detail: evalAlarmDetailOf(alarms),
+        at: now,
+        pg: isPgBackend(),
+      });
+      try {
+        (emit ?? sqlExec)(sql);
+        eventWritten = true;
+      } catch (e) {
+        // 事件写失败不吞告警行（人还得看见），也不中断 drive。
+        sayWarn(`tide drive: eval regression event write failed (best-effort): ${e?.message ?? e}`);
+      }
+    }
+    for (const line of lines) say(line);
+    return {
+      wrote: true,
+      skipped: false,
+      bucket: round.bucket,
+      takenAt: round.takenAt,
+      alarms,
+      lines,
+      eventWritten,
+    };
+  } catch (e) {
+    sayWarn(`tide drive: eval snapshot patrol failed (best-effort): ${e?.message ?? e}`);
+    return { wrote: false, skipped: false, error: String(e?.message ?? e), alarms: [], lines: [] };
+  }
+}
+
 // ── Findings → proposal suggestions (add-findings-capture-loop 1.3) ──────────
 // The archive sweep parks graded review findings in a wave-level inbox
 // (`drive.improvement_findings`), but the proposer only ever saw blueprint
@@ -3006,8 +3116,34 @@ export async function main() {
     console.warn(`tide drive: proposal suggestions failed (best-effort): ${e?.message ?? e}`);
   }
 
+  // ── Eval snapshot + regression alarm (tide-eval-baseline 1.3) ──────────────
+  // 每拍末尾 best-effort：间隔守卫 → 快照 → 对基线出 worse 告警。本轮没有
+  // 任何派发（planned=0）也照跑——快照是「日桶」读数，不该只在有活时写。
+  // 失败只 warn（spec：不得影响本轮既有输出与派发）。
+  let evalRound = { wrote: false, skipped: true, reason: dryRun ? "dry-run" : null, alarms: [] };
+  if (!dryRun) {
+    try {
+      evalRound = evalSnapshotPatrol({
+        dbFile: DB,
+        now: Date.now(),
+        // --json 时 stdout 是一份机读文档：[eval] 行走 stderr（同 role-quality）。
+        log: asJson ? (line) => console.error(line) : (line) => console.log(line),
+      });
+    } catch (e) {
+      console.warn(`tide drive: eval snapshot failed (best-effort): ${e?.message ?? e}`);
+    }
+  }
+  const evalSummary = {
+    wrote: Boolean(evalRound.wrote),
+    skipped: Boolean(evalRound.skipped),
+    reason: evalRound.reason ?? null,
+    bucket: evalRound.bucket ?? null,
+    alarms: (evalRound.alarms ?? []).map((row) => row.id),
+    error: evalRound.error ?? null,
+  };
+
   if (asJson) {
-    console.log(JSON.stringify({ db: DB, stewardMode, harness, batchEnabled, free, planned, batches, skipped: [...skip, ...ghostSkips, ...heldBack, ...ignitionSkips, ...satelliteSkips, ...capacityDeferred], dryRun, suggestions: { gaps: suggestions.gaps, findings: suggestions.findings } }, null, 2));
+    console.log(JSON.stringify({ db: DB, stewardMode, harness, batchEnabled, free, planned, batches, skipped: [...skip, ...ghostSkips, ...heldBack, ...ignitionSkips, ...satelliteSkips, ...capacityDeferred], dryRun, eval: evalSummary, suggestions: { gaps: suggestions.gaps, findings: suggestions.findings } }, null, 2));
   } else {
     console.log(`tide drive${stewardMode ? " (steward)" : ""}${reworkMode ? " (rework)" : ""}${firstDispatchMode ? " (first-dispatch)" : ""}: ${planned.length} launch(es), ${skip.length + ghostSkips.length + heldBack.length + ignitionSkips.length + satelliteSkips.length} skip(s), free=${free}, harness=${harness} (per-card tiering in lane)${batchEnabled ? `, batch=${batches.length}` : ", batch=off"}${dryRun ? " [dry-run]" : ""}`);
     for (const p of planned) console.log(launchLineOf(p) + (p.repo && p.repo !== REPO ? ` [${p.repo}]` : ""));
