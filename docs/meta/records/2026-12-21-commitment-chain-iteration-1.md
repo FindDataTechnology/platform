@@ -69,3 +69,11 @@
 | M5 hard_gate_blocks | 台账 `task_events` 中 kind=`task.merge_admission` 且 detail 含 `commitment-chain` 的行数 | 0（60668 条 merge_admission 里 0 条被 A7 硬闸拦） |
 
 覆盖率分母 0 时读数为 `null`（n/a）；`--no-ledger` 时 M5 为 `null`。基线解读：质量类指标（M2–M4）当前满分只因样本只有 2 条真实链，不构成范式成立的证据；M1 说明存量 100 个活跃 change 里 98 个未声明（opt-in 设计使然）；M5=0 说明硬闸上线以来尚未实际拦截过合并。
+
+## 7. 跨领域 domain pack（路线第 5 步：投研备忘）
+
+- 位置：`domains/research-note/`（不是 Tide change、不进 `openspec/changes`）：`README.md`（领域语言映射）、`data/returns-sample.csv`（示例数据，非真实行情）、`verify.mjs`（证伪执行器）、`notes/2026-12-21-momentum/commitment.json`（五段链）、`test/tide-domain-pack.test.mjs`（4 用例）。
+- 领域语言映射：Spec→研究命题 `spec:research-momentum-positive`；Change→研究备忘 `change:research-2026-12-21-momentum`（`landed`=已发布）；VerifyCondition→证伪条件 `vc:research-2026-12-21/momentum-mean`（`kind=command`）；Evidence→观察（`commit`=数据快照指纹 `snapshot:sha256:295e0f58bd70`，`run_id`=执行器 stdout 指纹 `obs:sha256:ed380815d0c2`）；Decision→裁决（`role:research-reviewer`，approve=发布）。
+- 可移植性实测：内核 `lib/commitment-chain.js` 与 CLI **一行未改**，`node scripts/tide-commitment-chain.mjs --file domains/research-note/notes/2026-12-21-momentum/commitment.json` → `ok: true`（exit 0）；`node domains/research-note/verify.mjs` → `{"n":12,"mean_return":0.012833,"win_rate":0.6667}`、exit 0，stdout 指纹与 `evidence.run_id` 一致；`node --test test/tide-domain-pack.test.mjs` 4/4 通过。
+- 反例转红：负收益样本 → 执行器 exit 1；把观察改为 `fail` 后仍 approve → 内核报 A5；改证据内容不改 id → 内核报 A4。
+- 局限：单条示例链只证机制可移植，不是投资结论；样本量下限/多重比较等投研领域专有约束未写进领域规范，留给后续。
