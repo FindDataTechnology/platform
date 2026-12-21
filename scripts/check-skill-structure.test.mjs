@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 单元测试：只调闸自己的判定函数（不抄第二份规则）。
-// 覆盖六条规则的正/负例、三态退出码、BASELINE_GREW / BASELINE_STALE、REFERENCE_UNDERFIT，
+// 覆盖七条规则的正/负例、三态退出码、BASELINE_GREW / BASELINE_STALE、REFERENCE_UNDERFIT、
 // 以及一条真实负例（当期 tide-status 必须报出四条）与一条真实存量对账（白名单 == 真实红）。
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -12,6 +12,8 @@ import path from "node:path";
 import {
   judgeSkillStructure,
   countStateBranches,
+  countExecutableBranches,
+  danglingReferences,
   splitLines,
   evaluateAgainstBaseline,
   runGate,
@@ -42,7 +44,7 @@ const INPUT = [
 ];
 const STATES = [
   "## Handle states",
-  "- **If `state: \"blocked\"`:** 报缺失项并暂停。",
+  "- **If `state: \"blocked\"`:** 报缺失项并暂停；`tide ask <id> \"缺什么\"` 问清再动。",
   "- **If `state: \"all_done\"`:** 报告全完成，建议归档。",
   "",
 ];
@@ -78,14 +80,14 @@ function fullFixture(omit = []) {
   return compose(all.filter(([name]) => !omit.includes(name)).map(([, lines]) => lines));
 }
 
-// ── 六条规则：正例 ──────────────────────────────────────────────────────────
+// ── 七条规则：正例 ──────────────────────────────────────────────────────────
 test("六条齐备的样板 → 无 finding", () => {
   const verdict = judgeSkillStructure(fullFixture());
   assert.deepEqual(verdict.codes, []);
   assert.deepEqual(verdict.reasons, {});
 });
 
-// ── 六条规则：逐条负例（删掉哪块就只报哪条）────────────────────────────────
+// ── 六条骨架：逐条负例（删掉哪块就只报哪条；第七条见下方 REFERENCE_DANGLING 用例）────────────────────────────────
 const NEGATIVES = [
   ["SELFCHECK", "ENTRY_SELFCHECK"],
   ["INPUT", "INPUT_CONTRACT"],
@@ -155,6 +157,86 @@ test("两行以上的 If 分支才算状态分支；只有一条仍报 HANDLE_ST
     ENTRY,
   ]);
   assert.deepEqual(judgeSkillStructure(md).codes, ["HANDLE_STATES"]);
+});
+
+test("状态分支的动作部分全是散文 → 仍报 HANDLE_STATES（不能只靠 If 关键词过闸）", () => {
+  const md = compose([
+    HEAD,
+    SELFCHECK,
+    INPUT,
+    ["## Handle states", "- **If blocked:** 先停一停，看看情况。", "- **If all_done:** 总结一下就好。", ""],
+    OUTPUT,
+    GUARD,
+    ENTRY,
+  ]);
+  const lines = splitLines(md);
+  assert.equal(countStateBranches(lines), 2, "关键词层面仍有两条分支");
+  assert.equal(countExecutableBranches(lines), 0, "但动作部分没有一条落到可执行动作");
+  const verdict = judgeSkillStructure(md);
+  assert.deepEqual(verdict.codes, ["HANDLE_STATES"]);
+  assert.match(verdict.reasons.HANDLE_STATES, /可执行/);
+});
+
+test("可执行动作认反引号命令 / exit N / 大写错误码，不要求非粗体分支", () => {
+  const md = compose([
+    HEAD,
+    SELFCHECK,
+    INPUT,
+    ["## Handle states", "- If blocked: 跑 `tide list --all` 找真 id。", "- If all_done: 汇报并归档。", ""],
+    OUTPUT,
+    GUARD,
+    ENTRY,
+  ]);
+  assert.equal(countExecutableBranches(splitLines(md)), 1);
+  assert.deepEqual(judgeSkillStructure(md).codes, []);
+  const exitForm = compose([
+    HEAD,
+    SELFCHECK,
+    INPUT,
+    ["## Handle states", "- **If exit 0:** 全绿，报波次。", "- **If exit 2:** 修参数再派。", ""],
+    OUTPUT,
+    GUARD,
+    ENTRY,
+  ]);
+  assert.equal(countExecutableBranches(splitLines(exitForm)), 2, "exit N 也算可执行信号");
+  assert.deepEqual(judgeSkillStructure(exitForm).codes, []);
+});
+
+test("REFERENCE_DANGLING：正文提到不存在的 references 文件 → 报红；文件补上后转绿", () => {
+  const dir = tempDir();
+  const skillDir = writeSkill(dir, "alpha", `${fullFixture()}\n细节读 \`references/alpha-internals.md\`。\n`);
+  const md = readFileSync(path.join(skillDir, "SKILL.md"), "utf8");
+  const missing = judgeSkillStructure(md, { skillDir, repoRoot: dir });
+  assert.deepEqual(missing.codes, ["REFERENCE_DANGLING"]);
+  assert.match(missing.reasons.REFERENCE_DANGLING, /references\/alpha-internals\.md/);
+  assert.deepEqual(danglingReferences(splitLines(md), { skillDir, repoRoot: dir }), ["references/alpha-internals.md"]);
+
+  mkdirSync(path.join(skillDir, "references"), { recursive: true });
+  writeFileSync(path.join(skillDir, "references", "alpha-internals.md"), "# ok\n");
+  assert.deepEqual(judgeSkillStructure(md, { skillDir, repoRoot: dir }).codes, []);
+});
+
+test("REFERENCE_DANGLING：跨技能相对路径 ../<skill>/references/<x>.md 跟着技能目录解析", () => {
+  const dir = tempDir();
+  const otherDir = writeSkill(dir, "beta", fullFixture());
+  mkdirSync(path.join(otherDir, "references"), { recursive: true });
+  writeFileSync(path.join(otherDir, "references", "beta-internals.md"), "# ok\n");
+  const okMd = `${fullFixture()}\n矩阵读 \`../beta/references/beta-internals.md\`。\n`;
+  const okSkill = writeSkill(dir, "alpha", okMd);
+  const md = readFileSync(path.join(okSkill, "SKILL.md"), "utf8");
+  assert.deepEqual(judgeSkillStructure(md, { skillDir: okSkill, repoRoot: dir }).codes, []);
+  const badMd = `${fullFixture()}\n矩阵读 \`../beta/references/nope.md\`。\n`;
+  writeFileSync(path.join(okSkill, "SKILL.md"), badMd);
+  assert.deepEqual(judgeSkillStructure(badMd, { skillDir: okSkill, repoRoot: dir }).codes, ["REFERENCE_DANGLING"]);
+});
+
+test("REFERENCE_DANGLING：没有 ctx（判不出技能目录）时不报红；代码块里的提及不算", () => {
+  const md = `${fullFixture()}\n细节读 \`references/nope.md\`。\n`;
+  assert.deepEqual(judgeSkillStructure(md).codes, [], "无 ctx 判不出发言权，不报红");
+  const dir = tempDir();
+  const fenced = `${fullFixture()}\n\`\`\`md\n见 references/example-placeholder.md\n\`\`\`\n`;
+  const skillDir = writeSkill(dir, "alpha", fenced);
+  assert.deepEqual(judgeSkillStructure(fenced, { skillDir, repoRoot: dir }).codes, []);
 });
 
 test("入口分型必须同时有模糊与明确两条", () => {
@@ -255,6 +337,20 @@ test("CLI rc=0：全绿 pack + 空白名单", () => {
   assert.equal(status, 0);
   assert.match(stdout, /✓ demo-skill/);
   assert.match(stdout, /rc=0/);
+});
+
+test("CLI rc=1：悬空 references 被点名（file + REFERENCE_DANGLING），补文件后转绿", () => {
+  const dir = tempDir();
+  const skillDir = writeSkill(dir, "alpha", `${fullFixture()}\n细节读 \`references/alpha-internals.md\`。\n`);
+  const baseline = path.join(dir, "baseline.json");
+  writeBaseline(baseline, {}, 0, 0);
+  const { status, stdout } = runCli(["--pack", dir, "--baseline", baseline]);
+  assert.equal(status, 1);
+  assert.match(stdout, /REFERENCE_DANGLING/);
+  assert.match(stdout, /references\/alpha-internals\.md/);
+  mkdirSync(path.join(skillDir, "references"), { recursive: true });
+  writeFileSync(path.join(skillDir, "references", "alpha-internals.md"), "# ok\n");
+  assert.equal(runCli(["--pack", dir, "--baseline", baseline]).status, 0);
 });
 
 test("CLI rc=1：白名单外的红被逐条点名（file + code）", () => {
@@ -450,5 +546,6 @@ test("CODES 顺序固定（JSON 消费方按序读）", () => {
     "OUTPUT_CONTRACT",
     "GUARDRAILS",
     "ENTRY_TYPES",
+    "REFERENCE_DANGLING",
   ]);
 });

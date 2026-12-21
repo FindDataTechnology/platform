@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// Gate: tide/facet SKILL.md 的六条结构骨架 —— 「openspec 级 skill」的可执行判据。
+// Gate: tide/facet SKILL.md 的七条结构骨架 —— 「openspec 级 skill」的可执行判据。
 //
-// 六条规则（每条固定 code，判不过逐条点名）：
-//   ENTRY_SELFCHECK  环境自检段（第 0 步 / 入口自检 / project check）+ 至少一条只读探测命令
-//   INPUT_CONTRACT   输入契约：参数缺省怎么推断 + 歧义时怎么办
-//   HANDLE_STATES    至少两个 state → 动作分支（`- **If X:**` / `- If X:` / `- 若X：`），失败散文不算
-//   OUTPUT_CONTRACT  完成后向用户报告什么（显式输出块，或收尾验证回环：重跑指令 + 确认状态变化）
-//   GUARDRAILS       不做清单节（guardrails / 纪律 / 红线 / 禁止）
-//   ENTRY_TYPES      入口分型：模糊进入 vs 明确点名
+// 七条规则（每条固定 code，判不过逐条点名）：
+//   ENTRY_SELFCHECK    环境自检段（第 0 步 / 入口自检 / project check）+ 至少一条只读探测命令
+//   INPUT_CONTRACT     输入契约：参数缺省怎么推断 + 歧义时怎么办
+//   HANDLE_STATES      ≥2 个 state → 动作分支（`- **If X:**` / `- If X:` / `- 若X：`），且至少一条分支的动作部分落到可执行动作（反引号命令 / exit N / 大写错误码 / 裸 CLI）——纯散文不算，失败散文不算
+//   OUTPUT_CONTRACT    完成后向用户报告什么（显式输出块，或收尾验证回环：重跑指令 + 确认状态变化）
+//   GUARDRAILS         不做清单节（guardrails / 纪律 / 红线 / 禁止）
+//   ENTRY_TYPES        入口分型：模糊进入 vs 明确点名
+//   REFERENCE_DANGLING 正文提到的 references/<x>.md 必须相对技能目录（或仓库根）真实存在
 //
 // 退出码三态：0 = 全绿或仅白名单内债 · 1 = 白名单外结构违规 / ratchet 破线 · 2 = 判不出（无 pack / 无 SKILL.md / 参数坏）
 //
@@ -40,15 +41,18 @@ export const CODES = Object.freeze([
   "OUTPUT_CONTRACT",
   "GUARDRAILS",
   "ENTRY_TYPES",
+  "REFERENCE_DANGLING",
 ]);
 
 export const CODE_HINTS = Object.freeze({
   ENTRY_SELFCHECK: "缺环境自检：开头写「第 0 步：入口自检」类只读探测（含 root:null 是合法回答）",
   INPUT_CONTRACT: "缺输入契约：参数缺省怎么推断、歧义/多个候选时必须提示",
   HANDLE_STATES: "缺状态分支：≥2 个 state → 动作对（- **If blocked:** …），失败散文不算",
-  OUTPUT_CONTRACT: "缺成功输出契约：完成后向用户报什么（或用「重跑指令 + 确认状态变化」收尾回环）",
+  HANDLE_STATES_PROSE: "状态分支全是散文：至少一条分支的「动作」部分要落到可执行动作（反引号命令 / exit N / 大写错误码）",
+  OUTPUT_CONTRACT: "缺成功输出契约：完成后向用户报什么（或用「重跑指令 + 确认状态变化」收尾闭环）",
   GUARDRAILS: "缺 guardrails 节：明确的不做清单（纪律 / 红线 / 禁止 / Don't）",
   ENTRY_TYPES: "缺入口分型：模糊进入 vs 明确点名，两条路径各自怎么走",
+  REFERENCE_DANGLING: "引用悬空：正文提到的 references/<x>.md 必须相对技能目录（或仓库根）真实存在",
 });
 
 // ── 文本判定用的模式（全部以真实技能校准，见 openspec/changes/equip-skill-structure-gate/notes）──
@@ -69,6 +73,10 @@ const RE = Object.freeze({
   guardrailsAnchor: /(guardrails?|纪律|红线|硬约束|禁止|不许|不做清单|don'?t\b)/i,
   vagueEntry: /(vague|模糊|不明确|没说清|auto[- ]?select(ed)?|没点名|judged\s+yourself)/i,
   explicitEntry: /(explicit|明确|点名|显式|named\s+(the|this)\s+(skill|workflow)|user\s+named|specific\s+request)/i,
+  // 分支「动作」部分的可执行信号：反引号命令/代码、exit N、大写常量/错误码、裸 CLI 调用。
+  branchExec: [/`[^`]+`/, /\bexit\s+\d/, /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/, /(?:^|[\s（(])(?:tide|facet|npx|git|npm|node|openspec|doubao|command)\s+\S/],
+  // 正文里提到的 references/<x>.md（含 ../<skill>/references/<x>.md 形态）。
+  referenceMention: /(?:\.\.\/)?[A-Za-z0-9_.\-/]*references\/[A-Za-z0-9_.\-]+\.md/g,
 });
 
 // ── 行/节解析 ───────────────────────────────────────────────────────────────
@@ -113,7 +121,7 @@ function bad(reason) {
   return { pass: false, reason };
 }
 
-// ── 六条规则（纯函数：markdown 行 → 判定）────────────────────────────────────
+// ── 七条规则（纯函数：markdown 行 → 判定）────────────────────────────────────
 export function checkEntrySelfcheck(lines) {
   for (let i = 0; i < lines.length; i += 1) {
     if (!RE.selfcheckAnchor.test(lines[i])) continue;
@@ -143,10 +151,61 @@ export function countStateBranches(lines) {
   return lines.filter((line) => RE.branchBullet.test(line)).length;
 }
 
+/** 分支行「动作」部分：`- **If X:** 动作` 取粗体之后的正文；`- If X: 动作` 取冒号后的正文。 */
+export function branchAction(line) {
+  const bold = line.match(/^\s*[-*]\s+\*\*(.+?)\*\*\s*[:：]?\s*(.*)$/);
+  if (bold) return bold[2];
+  const plain = line.match(/^\s*[-*]\s+(?:\*\*)?(?:if|when|若|如果|当)[^:：]*[:：]\s*(.*)$/i);
+  return plain ? plain[1] : "";
+}
+
+/** 至少一条状态分支落到可执行动作（反引号命令 / exit N / 大写错误码 / 裸 CLI）——散文不算。 */
+export function countExecutableBranches(lines) {
+  return lines.filter((line) => RE.branchBullet.test(line)).filter(branchIsExecutable).length;
+}
+
+function branchIsExecutable(line) {
+  const action = branchAction(line);
+  if (RE.branchExec.some((pattern) => pattern.test(action))) return true;
+  // 条件本身是可执行读数（`If exit 0` / `If admit exit 2`）也算：分支给的是按读数分流的具体判据。
+  return /\bexit\s+\d\b/.test(line);
+}
+
 export function checkHandleStates(lines) {
   const branches = countStateBranches(lines);
-  if (branches >= 2) return ok();
-  return bad(`${CODE_HINTS.HANDLE_STATES}（当期 ${branches} 条）`);
+  if (branches < 2) return bad(`${CODE_HINTS.HANDLE_STATES}（当期 ${branches} 条）`);
+  const executable = countExecutableBranches(lines);
+  if (executable < 1) return bad(`${CODE_HINTS.HANDLE_STATES_PROSE}（${branches} 条分支，0 条可执行）`);
+  return ok();
+}
+
+/** 正文提到的 references/<x>.md 逐个解析：相对技能目录或仓库根存在才算数。无 ctx 时判不出，不报红。 */
+export function danglingReferences(lines, ctx = {}) {
+  const skillDir = ctx.skillDir;
+  if (!skillDir) return [];
+  const mentions = [];
+  let inFence = false;
+  for (const line of lines) {
+    if (/^\s*```/.test(line)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    for (const m of line.matchAll(RE.referenceMention)) mentions.push(m[0]);
+  }
+  const dangling = [];
+  for (const mention of new Set(mentions)) {
+    const fromSkill = path.resolve(skillDir, mention);
+    const fromRepo = path.resolve(ctx.repoRoot ?? REPO_ROOT, mention);
+    if (!existsSync(fromSkill) && !existsSync(fromRepo)) dangling.push(mention);
+  }
+  return dangling;
+}
+
+export function checkReferenceDangling(lines, ctx) {
+  const dangling = danglingReferences(lines, ctx);
+  if (dangling.length) return bad(`${CODE_HINTS.REFERENCE_DANGLING}（${dangling.join("、")}）`);
+  return ok();
 }
 
 export function checkOutputContract(lines) {
@@ -195,15 +254,16 @@ const RULES = Object.freeze({
   OUTPUT_CONTRACT: checkOutputContract,
   GUARDRAILS: checkGuardrails,
   ENTRY_TYPES: checkEntryTypes,
+  REFERENCE_DANGLING: checkReferenceDangling,
 });
 
-/** 判一份 SKILL.md 的六条骨架。返回 { codes, reasons }，codes 顺序固定。 */
-export function judgeSkillStructure(markdown) {
+/** 判一份 SKILL.md 的骨架。ctx 可带 { skillDir, repoRoot } 供 REFERENCE_DANGLING 解析；无 ctx 时该条不判红。 */
+export function judgeSkillStructure(markdown, ctx = {}) {
   const lines = splitLines(markdown);
   const codes = [];
   const reasons = {};
   for (const code of CODES) {
-    const verdict = RULES[code](lines);
+    const verdict = RULES[code](lines, ctx);
     if (!verdict.pass) {
       codes.push(code);
       reasons[code] = verdict.reason;
@@ -410,7 +470,7 @@ function judgeFiles(files, { only }) {
     if (only.length && !only.includes(name) && !only.includes(path.basename(path.dirname(file)))) continue;
     const rel = toRepoPath(file);
     scannedFiles.add(rel);
-    const { codes, reasons } = judgeSkillStructure(text);
+    const { codes, reasons } = judgeSkillStructure(text, { skillDir: path.dirname(file), repoRoot: REPO_ROOT });
     skills.push({ name, file: rel, codes, clean: codes.length === 0 });
     if (codes.length) findingsByFile.set(rel, codes);
     for (const code of codes) findings.push({ file: rel, skill: name, code, reason: reasons[code] });

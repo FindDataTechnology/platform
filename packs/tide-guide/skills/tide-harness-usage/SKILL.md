@@ -3,16 +3,15 @@ name: tide-harness-usage
 description: 在任何 AI harness（claude/codex/doubao/qwen/gemini…）里正确驱动 tide 的一页式入口：选哪个 harness、模型怎么配、启动/续跑/凭证的实测陷阱。
 metadata:
   author: finddata
-  version: "1.10.0"
+  version: "1.11.0"
 ---
 
 # tide 在 AI harness 里的用法（一页入口）
 
-本页是索引，不重复细节：**完整矩阵读 `packs/tide-guide/skills/tide-dispatch/references/harness-matrix.md`**；
-tide 命令面细节读 `references/usage-internals.md`；凭证域读 `references/credential-domains.md`；
-排障读 `references/troubleshooting.md`。
+本页是索引，不重复细节：**完整矩阵读 `../tide-dispatch/references/harness-matrix.md`**；
+tide 命令面细节读 `references/usage-internals.md`（含三域调用键）。
 
-> **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试（后两级与第一级语义等价）；档位与降级见 `tide-onboard`。入口梯度确认后再选 harness。
+> **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试；档位与降级见 `tide-onboard`。
 
 ## 三步上手
 
@@ -35,6 +34,7 @@ tide 命令面细节读 `references/usage-internals.md`；凭证域读 `referenc
 - **If claude `--model` 被 settings.json 压掉**: 换网关别名（`~/.claude/settings.json` 的 `model` 优先于 CLI flag）。
 - **If harness 启动后无回报**: 读台账 `tide list`/`tide events` 判三态（在思考/已死未结算/未死未动），别凭感觉 kill。
 - **If 跨家族模型名被拒**: 台账注册闸拒收（fable → doubao = 1 秒死）——换同家族模型名。
+- **If 豆包 harness 报未登录 / 401**: 直接用豆包 CLI 自带账号命令重新登录（`~/.local/share/doubao-native/node_modules/.bin/doubao` 的 `auth status` → `logout` → `login --qr=png`，见矩阵七）；别翻 tide / ACP 配置找登录入口。
 
 ## Output
 - **成功**: 报告 harness 名称、模型、启动方式（tide dispatch 或 facet chat），以及凭据验证结果。

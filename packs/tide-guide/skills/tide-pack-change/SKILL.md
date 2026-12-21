@@ -5,11 +5,11 @@ allowed-tools: Bash(openspec:*), Bash(python3:*), Bash(node:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.10.0"
+  version: "1.11.0"
 ---
 
 # 改 tide 编制（tide-pack-change）
-> **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试（后两级与第一级语义等价）；档位与降级见 `tide-onboard`。
+> **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试；档位与降级见 `tide-onboard`。
 tide 的编制只有一个手写真源：`fleet-packs/tide/<pack>/template.json`（结构）+ `cast.json`（壳字段）。`manifest.json` 是铸造产物，**禁止手改**。
 
 ## 先判改哪层
