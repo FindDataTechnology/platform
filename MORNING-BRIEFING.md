@@ -49,3 +49,4 @@
 - 自驱轮 12-21 ~19:50（Claude 主会话）：**又修一条 CI 红** `test-harness-tiering.mjs`——judge-synthesis 让 implement-only 计划的 planCardSpecs 多一张合成卡，行数 2→3（推 f163e4b239）。**doubao 状态**：代码层 ACP 传输连续失败（renderer 抖动），已改用 codex-acp 兜底跑 acp-rate-limit-backoff 1.1；用户已告知 doubao 风控需人工处理（切账号/解风控），后续遇 doubao 级失败直接上报，不再反复重试。
 
 - 15:5x doubao 诊断：ACP 不能用的根因=CLI 2.39.2 落后桌面版 2.41.14（initialize 挂死），已升级 doubao-native 到 2.41.1，initialize 通过；但服务端回 429 (710022004)=账号级限流/风控，交用户手动处理。CDP 一直正常（4 条 doubao-cdp 车道在跑）。codex-acp 并发上限已设 10（harness.json perHarness）。
+- 自驱轮 12-21 ~16:5x（Claude 主会话）：修 **CI 全红真因**——facet/cli lockfile 与 package.json 脱同步（npm ci EUSAGE，16 个 job 全灭），重新生成 lock 推 gitee/main（a833a31649）+ 新快照 0bceaca 后 8 个 unit 分片全绿、e2e 剩 1 片在跑。清 5 个已归档陈尸 open 目录。6 张 blocked 卡 + 2 张 failed 卡（pushed-base 平行重写/spawn ENOENT）全部重排 ready，泵槽位 16/18 在跑。
