@@ -146,7 +146,12 @@ export function loadChanges(root = DEFAULT_ROOT) {
   const out = [];
   const push = (dir, archived) => {
     const proposalPath = path.join(dir, "proposal.md");
-    if (!existsSync(proposalPath)) return;
+    // Archived dirs keep relations even when the body was never committed
+    // (measured 2026-12-21: handoff-lifecycle-closure archived with only
+    // notes/, and RELATION_CHANGE_UNKNOWN fired on a story that legitimately
+    // links it — the error text already promises "归档目录同样计入").
+    if (!existsSync(proposalPath) && !archived) return;
+    const proposalText = existsSync(proposalPath) ? readFileSync(proposalPath, "utf8") : "";
     const changeId = archived ? path.basename(dir).replace(/^\d{4}-\d{2}-\d{2}-/, "") : path.basename(dir);
     const created = (() => {
       const meta = path.join(dir, ".openspec.yaml");
@@ -162,7 +167,7 @@ export function loadChanges(root = DEFAULT_ROOT) {
       dir,
       archived,
       created,
-      proposalText: readFileSync(proposalPath, "utf8"),
+      proposalText,
     });
   };
   if (existsSync(base)) {
@@ -349,17 +354,22 @@ export function check({ root = DEFAULT_ROOT, strict = false, files = null, chang
       // acceptance.yaml (openspec: story-evidence-binding): declarations must
       // point at real stories/scenarios and a registered relation. A dangling
       // declaration would silently mint evidence ids nobody consumes — red.
+      // Archived rows are frozen history: an archive commit must never mint
+      // new reds (same legacy arm as the proposal-side declaration); their
+      // findings surface as warnings instead.
+      const archivedRow = row.archived === true;
+      const pushDeclError = (e) => (archivedRow ? warnings : errors).push(archivedRow ? { ...e, legacy: true, archived: true } : e);
       try {
         const { readAcceptanceDecl, validateAcceptanceDecl } = declMod;
         const decl = readAcceptanceDecl(row.dir);
         if (!decl.ok) {
-          errors.push(...decl.errors.map((e) => ({ ...e, file: `openspec/changes/${row.changeId}/acceptance.yaml` })));
+          decl.errors.map((e) => ({ ...e, file: `openspec/changes/${row.changeId}/acceptance.yaml` })).forEach(pushDeclError);
         } else if (decl.scenarios.length > 0) {
           const v = validateAcceptanceDecl({ changeId: row.changeId, scenarios: decl.scenarios, blueprints: allBlueprints.map((b) => ({ product: b.product ?? b.rel, doc: b.doc })) });
-          errors.push(...v.errors.map((e) => ({ ...e, file: `openspec/changes/${row.changeId}/acceptance.yaml` })));
+          v.errors.map((e) => ({ ...e, file: `openspec/changes/${row.changeId}/acceptance.yaml` })).forEach(pushDeclError);
         }
       } catch (err) {
-        errors.push({ code: "ACCEPTANCE_DECL_UNREADABLE", file: `openspec/changes/${row.changeId}/acceptance.yaml`, message: String(err?.message ?? err) });
+        pushDeclError({ code: "ACCEPTANCE_DECL_UNREADABLE", file: `openspec/changes/${row.changeId}/acceptance.yaml`, message: String(err?.message ?? err) });
       }
       const result = validateChangeStoryDeclaration({ changeId: row.changeId, proposalText: row.proposalText, created: row.created, archived: row.archived === true });
       errors.push(...result.errors.map((e) => ({ ...e, file: `openspec/changes/${row.changeId}/proposal.md` })));
