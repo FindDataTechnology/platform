@@ -347,3 +347,70 @@ test("顺序判据：回收落账与 --reclaim-only 早退都在 merge/admit 扫
   // 反向：确认这一段真的取到了 reclaim 计划（否则切片落空、上面那条断言永久为真）。
   assert.match(codeOnly, /const reclaimPlan = planInspection\(/, "切片没覆盖 reclaim 计划：判据空转");
 });
+
+// ── 判活模式（负例「runner 活着的卡不动」的真实数据一半）──────────────────────
+//
+// 上面两条负例把 `runnerAlive` 当布尔夹具传进来，所以**判活模式本身**（inspect
+// 真去 pgrep 的那条 ERE）从没被判定过。2026-12-16 起 `tide-drive` 按批派 lane，
+// argv 是 `--changes a,b,c`（scripts/tide-drive.mjs::batchLaneArgs）；旧模式
+// `--changes ${id}( |$)` 只认单卡形态，于是批 lane 里的活 runner 全读成「死」——
+// inspect 会回收正在跑的卡并关它的预算行。这一条就是那个形状的钉子。
+const ARGV = (changes) =>
+  `node scripts/tide-run-backlog.mjs --changes ${changes} --harness claude --max-rounds 20 --fleet drive-batch-x --repo /w --cwd /w --allow-in-flight`;
+const hits = (pattern, argv) => new RegExp(pattern).test(argv);
+
+test("判活模式：单卡与批 lane（首/中/末位）都命中，子串不误命", async () => {
+  const { runnerAlivePattern } = await import("./tide-inspect.mjs");
+  // 单卡形态（历史，仍存在）
+  assert.equal(hits(runnerAlivePattern("alpha"), ARGV("alpha")), true, "单卡 runner 没被判活");
+  // 批 lane：同一 change 在首、中、末位都要命中
+  assert.equal(hits(runnerAlivePattern("alpha"), ARGV("alpha,beta,gamma")), true, "批 lane 首位没命中");
+  assert.equal(hits(runnerAlivePattern("beta"), ARGV("alpha,beta,gamma")), true, "批 lane 中位没命中");
+  assert.equal(hits(runnerAlivePattern("gamma"), ARGV("alpha,beta,gamma")), true, "批 lane 末位没命中");
+  // 负例：子串/前缀不许误命（`ab` 不是 `abx`，也不是 `xab`）
+  assert.equal(hits(runnerAlivePattern("ab"), ARGV("abx")), false, "ab 误命 abx：会把别人的 runner 当自己的");
+  assert.equal(hits(runnerAlivePattern("ab"), ARGV("xab")), false, "ab 误命 xab");
+  assert.equal(hits(runnerAlivePattern("ab"), ARGV("a,abx")), false, "ab 误命批内的 abx");
+  // 负例：id 里的正则元字符要转义（旧模式把 `.` 当通配）
+  assert.equal(hits(runnerAlivePattern("fix.v1"), ARGV("fixXv1")), false, "点号没转义：fix.v1 误命 fixXv1");
+  assert.equal(hits(runnerAlivePattern("fix.v1"), ARGV("fix.v1")), true, "点号转义过头：真 id 反而不命中");
+});
+
+test("判活模式：旧窄模式在批 lane 上读成死（本卡要红的形状）", async () => {
+  const { runnerAlivePattern } = await import("./tide-inspect.mjs");
+  // 旧模式原样：`tide-run-backlog\.mjs --changes ${id}( |$)`
+  const oldNarrow = (id) => `tide-run-backlog\\.mjs --changes ${id}( |$)`;
+  const argv = ARGV("alpha,beta,gamma");
+  assert.equal(hits(oldNarrow("beta"), argv), false, "旧窄模式居然命中了批 lane：这条负例失去意义");
+  assert.equal(hits(runnerAlivePattern("beta"), argv), true, "新模式没修好批 lane 判活");
+  // 旧模式对单卡仍命中——旧口径没错、只是窄；新口径是它的超集。
+  assert.equal(hits(oldNarrow("alpha"), ARGV("alpha")), true);
+});
+
+test("runnerAlive：pgrep 收到 token 边界模式；空 changeId 判不了 → 不治", async () => {
+  const { runnerAlive, runnerAlivePattern } = await import("./tide-inspect.mjs");
+  const seen = [];
+  const alive = runnerAlive("beta", { pgrep: (p) => { seen.push(p); return true; } });
+  assert.equal(alive, true);
+  assert.deepEqual(seen, [runnerAlivePattern("beta")], "传给 pgrep 的不是判活模式：接线断了");
+  // 空 changeId：无法判定 → 视为活（不得回收无主卡）。pgrep 一次都不许起。
+  const notCalled = [];
+  assert.equal(runnerAlive("", { pgrep: () => { notCalled.push(1); return false; } }), true);
+  assert.equal(runnerAlive(null, { pgrep: () => { notCalled.push(1); return false; } }), true);
+  assert.deepEqual(notCalled, [], "空 changeId 仍去 pgrep：判不了的东西被当成死");
+});
+
+test("接线：main 的判活走 runnerAlive，不许就地再拼一条窄模式", () => {
+  const src = readFileSync(new URL("./tide-inspect.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(
+    src,
+    /--changes \$\{changeId\}\( \|\$\)/,
+    "又出现单卡窄模式：批 lane 里的活卡会被回收",
+  );
+  assert.match(src, /runnerAliveFor = \(changeId\) => runnerAlive\(changeId\)/, "判活没接到 runnerAlive");
+  assert.equal(
+    (src.match(/execFileSync\("pgrep"/g) ?? []).length,
+    1,
+    "pgrep 调用点不止一处：判活模式分叉（别处会漂回窄口径）",
+  );
+});
