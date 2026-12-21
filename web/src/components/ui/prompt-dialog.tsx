@@ -1,3 +1,10 @@
+/**
+ * @deprecated Frozen old primitive (component-library-base-ui 5.2).
+ * New code must use `@finddatatechnology/facet-components`; this file’s
+ * destination is listed in docs/component-library-migration.md. Existing
+ * imports only shrink — design-lint’s `frozen-old-primitive` rule refuses a new
+ * `@/components/ui/*` import and names the offending file.
+ */
 import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"

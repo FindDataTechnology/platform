@@ -22,3 +22,16 @@ test("orphanQueuedOf: only queued rows from OTHER waves", () => {
   assert.deepEqual(orphanQueuedOf({ rows: [], waveId: "current" }), []);
   assert.deepEqual(orphanQueuedOf({}), []);
 });
+
+// The production caller feeds rows straight from SQL: `task_id` / `wave_id`.
+// The camelCase-only version matched nothing there and adoption was a silent
+// no-op (log: "收养 4 张关波 queued 卡进本波: , , , ," — 2026-12-21 15:32).
+test("orphanQueuedOf: reads snake_case ledger rows", () => {
+  const rows = [
+    { task_id: "b--1.1", status: "queued", waveId: "old-wave" },
+    { task_id: "b--1.2", status: "queued", wave_id: "ancient-wave" },
+    { task_id: "", status: "queued", waveId: "old-wave" },
+    { task_id: "b--1.3", status: "queued", wave_id: "current" },
+  ];
+  assert.deepEqual(orphanQueuedOf({ rows, waveId: "current" }), ["b--1.1", "b--1.2"]);
+});

@@ -4,6 +4,11 @@ stories: [us-sub-single-database-one-postgres]
 
 # Proposal: sqlite-to-postgres-migration
 
+## Stories
+
+- us-sub-single-database-one-postgres
+
+
 ## Why（用户 2026-12-18 裁决）
 
 「不只是 tide 要完成 postgres 的切换啊，之前的所有应用，用 sqlite 的都应该切换到 postgres 吧」——ADR-0033 的落地范围此前只做了 tide（wave-ledger 同步桥）。盘面实测（2026-12-18）：

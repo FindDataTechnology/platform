@@ -12,6 +12,18 @@ stories:
 
 # Proposal: tide-dashboard-story-evidence-batch1
 
+## Stories
+
+- us-agent-activity-timeline
+- us-board-is-usable
+- us-board-per-personal-ledger
+- us-board-reads-are-honest
+- us-human-attention-queue
+- us-human-intervention
+- us-local-pack-dashboards
+- us-many-pack-dashboards
+
+
 ## Why
 
 蓝图 `tide-dashboard` 有 12 条已挂 change 的故事场景没有证据（第四发现轴 evidenceGaps，2026-12-18）——上一批证据 change 只声明了一部分就归档，剩下的场景永远停在 covered=false。本批接 24 个场景：

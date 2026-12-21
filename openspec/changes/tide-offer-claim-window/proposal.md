@@ -5,6 +5,11 @@ stories:
 
 # Proposal: tide-offer-claim-window
 
+## Stories
+
+- us-mm-workbench-per-node
+
+
 ## Why（2026-12-17 05:0x-05:2x 实锤）
 
 `gate-snapshot-pin-discipline` 的 review-verify 卡连续 **9 次**派发全部报

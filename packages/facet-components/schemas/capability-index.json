@@ -4,6 +4,21 @@
   "title": "facet-components capability index",
   "description": "Agent discovery entry point: read this file, then load only the schema and guide you need. All paths are relative to the package root.",
   "version": "1.0.0",
+  "registry": {
+    "name": "facet-components",
+    "urlTemplate": "https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/{name}.json",
+    "indexUrl": "https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/index.json",
+    "installCommand": "npx shadcn@latest add @facet/{name}",
+    "registries": {
+      "@facet": "https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/{name}.json"
+    },
+    "themeItem": "facet-theme",
+    "preset": {
+      "code": "finddata",
+      "path": "presets/finddata.json",
+      "installCommand": "npx shadcn@latest init --preset finddata"
+    }
+  },
   "components": [
     {
       "id": "data-table",

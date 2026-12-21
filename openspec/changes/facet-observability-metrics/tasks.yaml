@@ -1,0 +1,89 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-observability-metrics
+    harness: doubao
+    files:
+      - lib/facet-metrics.js
+      - facet/cli/metrics-commands.mjs
+      - facet/cli/metrics-commands.test.mjs
+    acceptance:
+      - id: facet-metrics-core
+        kind: command-succeeds
+        command: node --test facet/cli/metrics-commands.test.mjs
+        note: |
+          (A1) createCollectorRegistry 注册/列表/采集；单 collector 抛错只标记该 collector error，不影响其他；
+          (A2) hostCollector 产出 host.disk_free_pct/disk_used_pct/mem_free_pct/load1/load5/load15/rss_bytes/uptime_sec；
+          (A3) 日桶按 Asia/Shanghai（UTC 16:30 → 次日），upsertSnapshot 同桶幂等、maxSnapshots 裁剪最旧；
+          (A4) baselineOf 前 ≤7 天中位、minSamples=3；compareSnapshotToBaseline 对 up/down 给出 worse/better/info，
+               samples<3 给 insufficient-samples；alarms 只含 worse。
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-observability-metrics
+    needs: ["1.1"]
+    harness: doubao
+    files:
+      - facet/cli/metrics-commands.mjs
+      - facet/cli/facet.js
+      - facet/cli/metrics-commands.test.mjs
+    acceptance:
+      - id: facet-metrics-cli
+        kind: command-succeeds
+        command: node --test facet/cli/metrics-commands.test.mjs
+        note: |
+          (A1) `facet metrics collectors --json` 列出 host；`snapshot --json --store <tmp>` 写一个日桶且返回 ok/bucket/total；
+          (A2) 同 Shanghai 日重复 snapshot 不增行；`history --json` 按 bucket 升序返回；
+          (A3) `show --json` 无历史样本时逐指标 insufficient-samples 且退出 0；空 store 返回 NO_SNAPSHOT 且退出 1；
+          (A4) `facet/cli/facet.js` command 表与 rawArgs 拦截接入 metrics（帮助可见、`node facet/cli/facet.js metrics ...` 可运行）。
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-observability-metrics
+    needs: ["1.2"]
+    harness: doubao
+    files:
+      - lib/facet-tide-collector.js
+      - lib/facet-tide-collector.test.mjs
+      - lib/facet-metrics.js
+      - facet/cli/metrics-commands.mjs
+    acceptance:
+      - id: facet-tide-collector
+        kind: command-succeeds
+        command: node --test lib/facet-tide-collector.test.mjs
+        note: |
+          Tide 领域 collector（交接 3.2）：把 Tide 的领域指标以 Facet 统一指标形状注入 registry。
+          (A1) 新增 `tideCollector({run})`：`run` 可注入（测试用夹具），默认执行
+               `tide metrics show --json`（命令可由 FACET_TIDE_METRICS_CMD 覆盖，未设时在 PATH 上找 `tide`；
+               找不到或执行失败 → collector status="error" 且 error 文本说明原因，绝不当 0）。
+          (A2) 成功时把 `tide metrics show --json` 的 `rows[]`（13 个指标，含 id/label/unit/direction/current）
+               转成 `tide.<id>` 指标，direction 原样保留（done_cards up；sessions_per_done_card / median_claim_to_settle_min /
+               stale_reap / timeout_events / forced_redo / refusals / refusals_max_live down；sessions /
+               queued_cards / ready_cards / blocked_cards / live_sessions info）；
+               非数值 current（null/缺失）跳过该指标而不是写入 0。
+          (A3) builtinRegistry 默认带上 tide collector；tide 不可用时该 collector status="error"，host collector 仍 status="ok"
+               且快照照常产出（隔离在 registry 层保证，测试用注入 run 抛错自证）。
+          (A4) 失败语义负例自证：run 抛错 → collector error + 快照仍含 host；run 返回垃圾 JSON → error 而非 crash。
+          判据命令必须在**无真 PG、无真 tide 二进制**的机器上可绿（全部经注入 run）。
+  - id: "2.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-observability-metrics
+    needs: ["1.2"]
+    harness: doubao
+    files:
+      - openspec/changes/facet-observability-metrics/proposal.md
+      - openspec/changes/facet-observability-metrics/specs/facet-observability-metrics/spec.md
+    acceptance:
+      - id: facet-metrics-storage-decision
+        kind: command-succeeds
+        command: node -e "const fs=require('fs');const p=fs.readFileSync('openspec/changes/facet-observability-metrics/proposal.md','utf8');const s=fs.readFileSync('openspec/changes/facet-observability-metrics/specs/facet-observability-metrics/spec.md','utf8');if(!/FACET_METRICS_STORE_URL/.test(p)||!/FACET_METRICS_STORE_URL/.test(s)){console.error('缺 FACET_METRICS_STORE_URL 迁移路径');process.exit(1)}if(!/本地 JSON/.test(p)){console.error('缺首版例外声明');process.exit(1)}console.log('ok')"
+        note: |
+          交接 3.3 的决策落字（文档-only）：明确首版存储 = 本地 JSON（`~/.facet/metrics/snapshots.json`）
+          是**显式例外**，不是默认终态；写清未来迁移到本机共享 PG 5432 的路径——逻辑隔离用独立
+          schema（`facet_metrics`），连接串由 `FACET_METRICS_STORE_URL`（或复用 `TIDE_PG_*`）提供，
+          适配器须保持 `loadSnapshotStore/upsertSnapshot` 的接口不变；不新建独立 PostgreSQL 实例。
+          proposal.md 的 Out of Scope 与 spec.md 的存储要求两处都要出现 `FACET_METRICS_STORE_URL`
+          与「本地 JSON」首版例外声明（判据命令逐字检查，缺一处即红）。

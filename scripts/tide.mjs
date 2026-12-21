@@ -707,8 +707,15 @@ export function budgetStatusView(status = {}, refusals = []) {
     perHourRemaining: status.perHourRemaining ?? 0,
     childrenRemaining: status.childrenRemaining ?? 0,
     limits: status.limits ?? {},
+    // facet-slot-classes 1.2: who holds the pool, and how much overdraft is left
+    // for merge/emergency cards. Read here so `tide budget status --json` answers
+    // "why was my card refused, and is the emergency class still open".
+    live: status.live ?? 0,
+    liveByClass: status.liveByClass ?? { normal: 0, merge: 0, emergency: 0 },
+    emergencyHeadroom: status.emergencyHeadroom ?? 0,
     refusals: (refusals ?? []).map((r) => ({
       taskId: r.taskId ?? null,
+      slotClass: r.slotClass ?? null,
       reason: r.reason ?? null,
       live: r.live ?? null,
       openedInWindow: r.openedInWindow ?? null,
@@ -1259,7 +1266,11 @@ async function main(rawArgv) {
       ledger.listBudgetRefusals({ limit: 20 }),
     );
     if (json) {
-      console.log(JSON.stringify({ db: dbPathOf(argv), ...view }, null, 2));
+      // facet-slot-classes 1.2: label with the backend the numbers came from.
+      // `dbPathOf` is the argv file path, which the ledger IGNORES when PG env
+      // is set — a readout pointing at a sqlite file that holds 0 of the rows
+      // is how "the numbers are wrong" gets misdiagnosed.
+      console.log(JSON.stringify({ db: ledger.ledgerBackendLabel?.() ?? dbPathOf(argv), ...view }, null, 2));
       return 0;
     }
     const { limits, refusals } = view;

@@ -123,3 +123,14 @@ test("the runner wires the hook inside the settle branch, after the delivery com
   // there ("no such task" on every card). The path must be pinned first.
   assert.match(src, /dbPath: path\.resolve\(dbPath\)/);
 });
+
+// ── verifier notes land in the repo, never at the process's cwd ─────────────
+test("note anchor: the regate source builds openspec paths from its own repo, not process.cwd()", () => {
+  // 2026-12-22: launchd runs the CI reader with cwd=/, so every verifier note
+  // targeted /openspec/... and died ENOENT — the whole batch wrote zero notes.
+  // A cwd-anchored path passes every unit test and fails only under launchd,
+  // which is why this is a source-level pin, not a runtime assertion.
+  const src = readFileSync(SCRIPT, "utf8");
+  assert.ok(!/path\.join\(process\.cwd\(\), "openspec"/.test(src), "openspec note paths must not be cwd-anchored");
+  assert.match(src, /path\.resolve\(path\.dirname\(new URL\(import\.meta\.url\)\.pathname\), "\.\."\)/);
+});

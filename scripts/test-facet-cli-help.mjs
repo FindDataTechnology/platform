@@ -78,10 +78,18 @@ const LEGACY_COMMAND_LINES = [
 
 // The dispatcher's accepted set, read from the source. It is a hand-written
 // if-else chain on purpose (design D3: help refactor only, no table-driven
-// dispatch), so the agreement is asserted against the real chain text.
+// dispatch), so the agreement is asserted against the real chain text. Two
+// shapes exist: `opts.command === "x"` and the rawArgs intercepts
+// (`if (rawArgs[0] === "x") { … process.exit(…) }`) used by tide/task/metrics
+// — those used to be invisible here, which read `metrics` as a ghost command
+// (2026-12-22, CI shard 5 red).
 async function dispatchedCommands() {
   const src = await readFile(CLI, "utf8");
   const names = new Set([...src.matchAll(/opts\.command === "([^"]+)"/g)].map((m) => m[1]));
+  const intercepted = [...src.matchAll(/if \(rawArgs\[0\] === "([^"]+)"\) \{/g)].map((m) => m[1]);
+  // `tide`/`task` are dispatcher aliases documented in the notes block, not
+  // catalog entries (their surface is owned by tide's own CLI).
+  for (const name of intercepted) if (name !== "tide" && name !== "task") names.add(name);
   return names;
 }
 

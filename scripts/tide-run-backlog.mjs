@@ -109,6 +109,7 @@ import {
   taskCardPackOf,
 } from "../server/tide-task-plan.js";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
+import { terminalImplementIds } from "../lib/plan-terminal.js";
 import { trailingBlockedVerdictEvents, BLOCKED_VERDICT_EVENT } from "../lib/blocked-verdict.js";
 import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
 import { cardTierInputOf, tieredHarnessBySize, isBigCardTask, choose429FallbackHarness } from "./lib/harness-tiering.mjs";
@@ -3073,7 +3074,15 @@ export function collectRoleProductEvidence({
     : [...declared];
   const base = baseline instanceof Set ? baseline : new Set(Array.isArray(baseline) ? baseline : []);
   try {
-    ev.dirty = readDirty(cwd).map((e) => e?.file ?? e).filter(Boolean).filter((f) => !base.has(f));
+    // Same ruler as planDeliveryCommit: dirt that predates this turn but sits
+    // INSIDE the card's own scope is this card's earlier output, not someone
+    // else's — a per-change lane worktree has exactly one writer. Filtering it
+    // unconditionally flattened a real delivery to failed(role_product_missing)
+    // when a re-run found the previous round's uncommitted files already in the
+    // baseline (2026-12-22: dashboard-story-evidence-batch1 1.1, files dirty
+    // since 03:39, claimed 04:09).
+    ev.dirty = readDirty(cwd).map((e) => e?.file ?? e).filter(Boolean)
+      .filter((f) => !base.has(f) || fileInWhitelist(f, ev.whitelist));
   } catch {
     ev.dirty = null;
   }
@@ -3186,6 +3195,7 @@ export function mergeCardNeeds(planSpecs = []) {
   return ids;
 }
 
+
 /**
  * The steward round's FIRST STEP, as one line (F14 4.1). The first battle burnt
  * 19min to ETIMEDOUT because the round never read the admission gate; the rule
@@ -3273,8 +3283,14 @@ export function findChangeWaveId({ changeId, listWaves, listTaskLedger } = {}) {
  * needs gate keeps its say. Pure over injected rows for tests.
  */
 export function orphanQueuedOf({ rows = [], waveId = null } = {}) {
-  return (rows ?? []).filter((t) => t && t.status === "queued" && t.waveId !== waveId)
-    .map((t) => t.taskId);
+  // Ledger rows arrive snake_case (`task_id`) while fixtures use camelCase; a
+  // shape mismatch here is a SILENT no-op — adopted ids come out `undefined`,
+  // the UPDATE matches nothing, and every run logs "收养 N 张: , , ," while
+  // orphaned cards stay stranded (measured 2026-12-21 15:32).
+  return (rows ?? [])
+    .filter((t) => t && t.status === "queued" && (t.waveId ?? t.wave_id) !== waveId)
+    .map((t) => t.taskId ?? t.task_id)
+    .filter((id) => typeof id === "string" && id.length > 0);
 }
 
 export function ownOffersOf(offers = [], taskIds = []) {
@@ -3664,6 +3680,20 @@ export function appendPreviousRoundConclusion(prompt, task) {
   return `${prompt}\n${lines.join("\n")}`.replace(/\n+$/, "\n");
 }
 
+/**
+ * 预检 regate 的 pass 能不能直接把这张卡收成 done？
+ *
+ * merge 卡不能。它的判据是 `tide admit --change X`——admit 检查的是「别的卡全
+ * done、门禁齐」，**不检查交付是否真进了 main**。2026-12-22 实测：steward 派发
+ * 前预检在 worker worktree 上跑 admit 绿了，`bl-tide-eval-baseline--merge` 被记
+ * done，而 `git merge-base --is-ancestor <交付> main` 当时是 1——交付根本没合进
+ * main，账上却已是收口。merge 卡只允许由 steward 自己那一轮（它按 admit + 合并
+ * 提交定 done）收口。
+ */
+export function precheckMaySettle({ steward = false } = {}) {
+  return !steward;
+}
+
 export async function main(argv = process.argv.slice(2)) {
 function arg(name, fallback = null) {
   const i = argv.indexOf(`--${name}`);
@@ -3846,7 +3876,7 @@ try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 
 const {
   configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask, listTaskLedger,
-  listTaskOffers, listTaskEvents, listTaskEventsSince, listWaves, admitSession, closeSession, ensureBudgetRowOn, sessionBudgetStatus, sessionBudgetLimits, settleTask, recordTaskEvent, recordWaveEvent, getWaveDb, refreshTaskCard, taskTransitionById,
+  listTaskOffers, listTaskEvents, listTaskEventsSince, listWaves, admitSession, closeSession, ensureBudgetRowOn, sessionBudgetStatus, sessionBudgetLimits, budgetCeilingFor, settleTask, recordTaskEvent, recordWaveEvent, getWaveDb, refreshTaskCard, taskTransitionById,
   reapStaleTasks,
   // 岗位产物探针（tide-role-product-probe 1.1）：审核行的任务级读面 + 改判写面。
   listReviews, refuseTaskForMissingRoleProduct, ROLE_PRODUCT_MISSING,
@@ -4388,6 +4418,8 @@ for (const change of changeList) {
     }
     const isMergeRound = ROLE === "steward";
     const cardSpecs = isMergeRound ? [mergeSpec] : [...specs, mergeSpec];
+    const terminalIds = new Set(terminalImplementIds(specs));
+    const isTerminalImplement = (spec) => spec.kind === "implement" && terminalIds.has(spec.id);
     // A steward round registers its card in the wave the plan ran in (resolved
     // above); every other round opens its own wave as before.
     const cardWaveId = isMergeRound ? (stewardWaveByChange.get(change) ?? wave.waveId) : wave.waveId;
@@ -4536,7 +4568,16 @@ for (const change of changeList) {
         baseSha,
         branch,
         fileWhitelist: whitelist,
-        acceptance: spec.kind === "implement" && storyScenarios.length > 0
+        // Story scenarios are CHANGE-level evidence (they test the whole
+        // delivery), so they ride only the terminal implement cards — the ones
+        // no other implement card waits on. Appending them to EVERY card makes
+        // card 1.1 wait on a scenario that tests card 1.2's deliverable while
+        // 1.2 needs 1.1: a real deadlock (measured 2026-12-21 on
+        // tide-interrupted-task-resume, A2/A3 green only after 1.2 lands).
+        // Review/verify cards keep their own acceptance: the change-level
+        // scenarios reach the gate through the terminal implement card, and a
+        // reviewer card has no worker round that could make them pass.
+        acceptance: spec.kind === "implement" && storyScenarios.length > 0 && isTerminalImplement(spec)
           ? [...spec.acceptance, ...storyScenarios]
           : spec.acceptance,
         deliverable: spec.deliverable,
@@ -5078,6 +5119,7 @@ function isStewardTask(task) {
   if (typeof declared === "string" && declared.trim() === MERGE_PLACEHOLDER_ROLE) return true;
   return ROLE === "steward";
 }
+
 
 function facetChatRunner() {
   // F35 (user 12-12): 续跑——同卡同工作树的重派/续轮尽量接回原会话，不丢上下文。
@@ -5684,9 +5726,12 @@ for (const task of offeredNow) {
   // all-pass verdict settles the card done with real evidence; anything
   // else proceeds to a real turn.
   {
-    const pre = runAutoRegate({ taskId: task.taskId, dbPath: path.resolve(dbPath), cwd: runCwd });
+    // Merge 卡的预检 regate 不能收口（见 precheckMaySettle）：admit 绿 ≠ 交付
+    // 已进 main，12-22 实测把 merge 卡假 done 过一次。它照常进 steward 回合。
+    const steward = isStewardTask(task);
+    const pre = steward ? { ran: false, code: null } : runAutoRegate({ taskId: task.taskId, dbPath: path.resolve(dbPath), cwd: runCwd });
     const settledRow = pre.ran && pre.code === 0 ? getTask(task.taskId) : null;
-    if (settledRow?.status === "done") {
+    if (settledRow?.status === "done" && precheckMaySettle({ steward })) {
       console.log(`[tide-run-backlog] ${task.taskId}: 预检 regate 全过——acceptance 已在当前树满足，直接 done（不烧 worker 回合）`);
       recordTaskEvent(task.taskId, "task.prechecked_done", { detail: { via: "pre-dispatch regate", at: Date.now() } });
       continue;
@@ -5706,7 +5751,11 @@ for (const task of offeredNow) {
   // admittedWaiting tracks cards that passed precheck but haven't been admitted
   // yet — prevents over-admission in the gap between precheck and real admit.
   const budget = sessionBudgetStatus({ parentId: budgetParentId });
-  const pre = precheckBudgetSlot({ live: budget.live, maxLive: budgetLimits.maxLive, admittedWaiting });
+  // facet-slot-classes 2.1: the precheck must use the SAME ceiling admit will
+  // use, or a merge card dies here with no refusal row and never reaches admit
+  // (the emergency headroom it is entitled to would be invisible).
+  const preLiveCap = budgetCeilingFor(budgetLimits, isStewardTask(task) ? "merge" : "normal");
+  const pre = precheckBudgetSlot({ live: budget.live, maxLive: preLiveCap, admittedWaiting });
   if (!pre.canTake) {
     // Precheck refusal (tide-budget-slot-discipline): the card does NOT take a
     // live slot. The durable refusal row is written by the real admit path when
@@ -5868,6 +5917,10 @@ for (const task of toDispatch) {
       taskId: task.taskId,
       parentId: budgetParentId,
       agent: cardExec.harness,
+      // facet-slot-classes 2.1: a merge card closes a whole change, so it spends
+      // the emergency headroom instead of starving behind ordinary cards
+      // (2026-12-21: two admit-passing merge cards refused max-live-sessions).
+      slotClass: isStewardTask(task) ? "merge" : "normal",
       limits: budgetLimits,
       perHarness: cardCaps.perHarness,
       perHourForHarness: cardCaps.perHarnessPerHour ?? null,

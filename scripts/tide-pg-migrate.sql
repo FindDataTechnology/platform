@@ -161,8 +161,12 @@ CREATE TABLE IF NOT EXISTS session_budget (
     opened_at      BIGINT NOT NULL,
     closed_at      BIGINT,
     pack           VARCHAR(128),
-    close_reason   TEXT
+    close_reason   TEXT,
+    slot_class     TEXT
 );
+-- facet-slot-classes 1.1: tables created before the column existed grow in
+-- place; the sqlite ensure-migration never runs on this backend.
+ALTER TABLE session_budget ADD COLUMN IF NOT EXISTS slot_class TEXT;
 CREATE INDEX IF NOT EXISTS idx_session_budget_open ON session_budget(closed_at, opened_at);
 CREATE INDEX IF NOT EXISTS idx_session_budget_parent ON session_budget(parent_id, closed_at);
 CREATE INDEX IF NOT EXISTS idx_session_budget_pack ON session_budget(pack, closed_at);
@@ -179,8 +183,10 @@ CREATE TABLE IF NOT EXISTS session_budget_refusals (
     opened_in_window   INT NOT NULL,
     children           INT NOT NULL,
     at                 BIGINT NOT NULL,
-    pack               VARCHAR(128)
+    pack               VARCHAR(128),
+    slot_class         TEXT
 );
+ALTER TABLE session_budget_refusals ADD COLUMN IF NOT EXISTS slot_class TEXT;
 CREATE INDEX IF NOT EXISTS idx_budget_refusals_wave ON session_budget_refusals(wave_id, id);
 CREATE INDEX IF NOT EXISTS idx_budget_refusals_at ON session_budget_refusals(at);
 
