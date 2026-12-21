@@ -414,3 +414,28 @@ test("接线：main 的判活走 runnerAlive，不许就地再拼一条窄模式
     "pgrep 调用点不止一处：判活模式分叉（别处会漂回窄口径）",
   );
 });
+
+// ── 顶棚口径必须与派发器同源（2026-12-22 假红实证）──────────────────────────
+//
+// 2026-12-22：inspect 用 `Number(process.env.TIDE_SESSION_MAX_LIVE || 10)` 取
+// 顶棚。在没 export 该变量的 shell 里跑，15 个活会话被判成「超限 5 个」——
+// 而派发器（lib/wave-ledger.js::sessionBudgetLimits）的缺省是 24。同一时刻
+// 同一个数字，两个读面两个答案：一个说池子满了、一个说还有空位。巡检面
+// 报假红会把人的注意力引到不存在的问题上。
+//
+// 判据钉的是「读同一处」而不是某个数字：源码里不许再出现裸的 `|| 10`，
+// main 必须调 sessionBudgetLimits()。
+test("接线：inspect 的 maxLive 走 sessionBudgetLimits()，不许裸写默认值", () => {
+  const src = readFileSync(new URL("./tide-inspect.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(
+    src,
+    /TIDE_SESSION_MAX_LIVE\s*\|\|\s*\d+/,
+    "又出现裸的 process.env.TIDE_SESSION_MAX_LIVE || <数字>：顶棚口径与派发器分家了",
+  );
+  assert.match(src, /const maxLive = sessionBudgetLimits\(\)\.maxLive/, "maxLive 没接到 sessionBudgetLimits()");
+  assert.match(
+    src,
+    /import \{[^}]*sessionBudgetLimits[^}]*\} from "\.\.\/lib\/wave-ledger\.js"/,
+    "wave-ledger 的 sessionBudgetLimits 没被引入",
+  );
+});
