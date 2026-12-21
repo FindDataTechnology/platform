@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 import { ActionMenu, BulkActionBar, ConfirmDialog, EmptyState, ErrorState, LoadingState } from "../../src/ui-states/index";
 import { DataTable, type DataTableColumn } from "../../src/data-table/index";
@@ -75,7 +76,7 @@ describe("ui states", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
-  test("ConfirmDialog traps focus, confirms and cancels on Escape", () => {
+  test("ConfirmDialog confirms, and cancels on Escape once the confirm has settled", async () => {
     const onConfirm = vi.fn();
     const onCancel = vi.fn();
     render(
@@ -93,11 +94,22 @@ describe("ui states", () => {
     expect(dialog.getAttribute("aria-modal")).toBe("true");
     fireEvent.click(within(dialog).getByRole("button", { name: "删除" }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
+
+    // The confirm button stays `pending` until the promise settles, and a
+    // destructive dialog must not be dismissible mid-save — so Escape is only
+    // honoured after the button is back.
+    await vi.waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: "删除" }).hasAttribute("disabled")).toBe(false)
+    );
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
-  test("ActionMenu navigates with the keyboard", () => {
+  test("ActionMenu opens from the keyboard and activates the highlighted item", async () => {
+    // Base UI owns menu keyboard handling since task 2.1, and it reads the
+    // pressed key off the focused element — a synthetic `keydown` fired at the
+    // popup node by hand never reaches that path, so this drives real keys.
+    const user = userEvent.setup();
     const onEdit = vi.fn();
     render(
       <ActionMenu<Row>
@@ -109,10 +121,11 @@ describe("ui states", () => {
         ]}
       />
     );
-    fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
-    const menu = screen.getByRole("menu");
-    fireEvent.keyDown(menu, { key: "ArrowDown" });
-    fireEvent.keyDown(menu, { key: "Enter" });
+    const trigger = screen.getByRole("button", { name: "更多操作" });
+    trigger.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(await screen.findByRole("menu")).toBeTruthy();
+    await user.keyboard("{Enter}");
     expect(onEdit).toHaveBeenCalledTimes(1);
   });
 
@@ -235,7 +248,7 @@ describe("DataTable", () => {
 });
 
 describe("FilterBar", () => {
-  test("debounces text input, commits selects immediately and removes pills", () => {
+  test("debounces text input", () => {
     vi.useFakeTimers();
     try {
       const onChange = vi.fn();
@@ -243,34 +256,56 @@ describe("FilterBar", () => {
         <FilterBar
           urlSync={false}
           debounceMs={200}
-          filters={[
-            { key: "q", label: "搜索", type: "text", testId: "f-q" },
-            {
-              key: "status",
-              label: "状态",
-              type: "select",
-              defaultValue: "all",
-              options: [
-                { label: "启用", value: "active" },
-                { label: "停用", value: "disabled" },
-              ],
-              testId: "f-status",
-            },
-          ]}
-          value={{ q: "", status: "all" }}
+          filters={[{ key: "q", label: "搜索", type: "text", testId: "f-q" }]}
+          value={{ q: "" }}
           onChange={onChange}
         />
       );
       fireEvent.change(screen.getByTestId("f-q"), { target: { value: "abc" } });
       expect(onChange).not.toHaveBeenCalled();
       vi.advanceTimersByTime(250);
-      expect(onChange).toHaveBeenCalledWith({ q: "abc", status: "all" });
-
-      fireEvent.change(screen.getByTestId("f-status"), { target: { value: "active" } });
-      expect(onChange).toHaveBeenLastCalledWith({ q: "", status: "active" });
+      expect(onChange).toHaveBeenCalledWith({ q: "abc" });
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  test("selects commit immediately through the keyboard", async () => {
+    // Since task 2.1 the select is a Base UI Select (trigger + listbox), not a
+    // native `<select>`: there is no `change` event to fire, so the test drives
+    // it the way a keyboard user does.
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <FilterBar
+        urlSync={false}
+        filters={[
+          { key: "q", label: "搜索", type: "text", testId: "f-q" },
+          {
+            key: "status",
+            label: "状态",
+            type: "select",
+            defaultValue: "all",
+            options: [
+              { label: "启用", value: "active" },
+              { label: "停用", value: "disabled" },
+            ],
+            testId: "f-status",
+          },
+        ]}
+        value={{ q: "abc", status: "all" }}
+        onChange={onChange}
+      />
+    );
+
+    await user.click(screen.getByTestId("f-status"));
+    await screen.findByRole("listbox");
+    // 全部 is highlighted first, 启用 second.
+    await user.keyboard("{ArrowDown}");
+    await user.keyboard("{ArrowDown}");
+    await user.keyboard("{Enter}");
+
+    await vi.waitFor(() => expect(onChange).toHaveBeenCalledWith({ q: "abc", status: "active" }));
   });
 
   test("renders one removable pill per active filter", () => {

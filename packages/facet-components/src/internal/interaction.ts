@@ -1,11 +1,14 @@
 /**
  * Hover / focus as state.
  *
- * `styles.css` is declarations-only, so `:hover` and `:focus-visible` cannot be
- * expressed there. Components track these two interactions explicitly and swap
- * a variable-backed style. The cost is one boolean per interactive primitive —
- * far cheaper than shipping a stylesheet full of selectors the host must
- * override with `!important`.
+ * Focus *containment* is not here. Dialog, menu, select and combobox focus
+ * scopes, `Esc` handling and focus return are owned by `@base-ui/react` since
+ * `component-library-base-ui` (design D2); the only remaining trap is the
+ * master-detail drawer in `internal/dom.ts`. What stays in this module is the
+ * cheaper half: hover and focus-visibility as a boolean, because `styles.css`
+ * is declarations-only and cannot express `:hover` / `:focus-visible`. The cost
+ * is one boolean per interactive primitive — far cheaper than shipping a
+ * stylesheet full of selectors the host must override with `!important`.
  */
 
 import { useCallback, useState } from "react";

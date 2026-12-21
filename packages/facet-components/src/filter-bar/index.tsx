@@ -10,6 +10,8 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { Combobox } from "@base-ui/react/combobox";
+import { Select } from "@base-ui/react/select";
 import { Icon } from "../internal/icons";
 import { useFocus, useHover } from "../internal/interaction";
 import { cx, font, mergeStyle, radius, sp, v } from "../internal/theme";
@@ -225,6 +227,31 @@ function useAsyncOptions(def: FilterDef): {
   return { options, loading, search, setSearch };
 }
 
+const MENU_ITEM_STYLE: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: sp(1),
+  padding: `var(--fc-menu-item-padding-y) var(--fc-menu-item-padding-x)`,
+  borderRadius: v("radius-sm"),
+  whiteSpace: "nowrap",
+  outline: "none",
+  ...font("sm"),
+};
+
+const MENU_POPUP_STYLE: CSSProperties = {
+  zIndex: v("z-menu"),
+  background: v("menu-bg"),
+  border: `1px solid ${v("menu-border")}`,
+  borderRadius: v("menu-radius"),
+  boxShadow: v("menu-shadow"),
+  padding: `var(--fc-menu-padding-y)`,
+  minWidth: 160,
+};
+
+function optionText(option: FilterOption): string {
+  return typeof option.label === "string" ? option.label : option.value;
+}
+
 function SelectFilter({
   def,
   value,
@@ -236,37 +263,131 @@ function SelectFilter({
   onCommit: (value: string | undefined) => void;
   labels?: FilterBarLabels;
 }) {
-  const { options, loading, search, setSearch } = useAsyncOptions(def);
+  const { options, loading, setSearch } = useAsyncOptions(def);
+  const selected = value === undefined || value === null ? "" : String(value);
+  const labelText = typeof def.label === "string" ? def.label : def.key;
+
+  if (def.asyncOptions) {
+    return (
+      <Combobox.Root
+        value={selected}
+        onValueChange={(next) => onCommit(next === null || next === "" ? undefined : String(next))}
+        onInputValueChange={setSearch}
+        filter={null}
+      >
+        <Combobox.Input
+          placeholder={labels?.searchOptions ?? "搜索…"}
+          aria-label={`${labelText} 搜索`}
+          aria-busy={loading ? true : undefined}
+          data-testid={def.testId}
+          style={mergeStyle(INPUT_STYLE, { width: def.width ?? 180 })}
+        />
+        <Combobox.Portal>
+          <Combobox.Positioner side="bottom" align="start" sideOffset={6}>
+            <Combobox.Popup style={MENU_POPUP_STYLE}>
+              <Combobox.List style={{ display: "flex", flexDirection: "column", gap: v("menu-item-gap") }}>
+                {options.map((option) => (
+                  <Combobox.Item
+                    key={option.value}
+                    value={option.value}
+                    disabled={option.disabled}
+                    style={{
+                      ...MENU_ITEM_STYLE,
+                      color: option.disabled ? v("menu-item-disabled-color") : v("menu-item-color"),
+                      cursor: option.disabled ? "not-allowed" : "pointer",
+                      opacity: option.disabled ? 0.6 : 1,
+                    }}
+                  >
+                    <span style={{ flex: 1 }}>
+                      {optionText(option)}
+                      {option.count !== undefined ? ` (${option.count})` : ""}
+                    </span>
+                  </Combobox.Item>
+                ))}
+                {options.length === 0 ? (
+                  <Combobox.Empty
+                    style={{
+                      ...MENU_ITEM_STYLE,
+                      color: v("menu-item-disabled-color"),
+                    }}
+                  >
+                    {loading ? (labels?.loadingOptions ?? "加载中…") : (labels?.emptyOptions ?? "无匹配项")}
+                  </Combobox.Empty>
+                ) : null}
+              </Combobox.List>
+            </Combobox.Popup>
+          </Combobox.Positioner>
+        </Combobox.Portal>
+      </Combobox.Root>
+    );
+  }
 
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: sp(0.5) }}>
-      {def.asyncOptions ? (
-        <input
-          type="search"
-          value={search}
-          placeholder={labels?.searchOptions ?? "搜索…"}
-          onChange={(event) => setSearch(event.target.value)}
-          aria-label={`${typeof def.label === "string" ? def.label : def.key} 搜索`}
-          style={mergeStyle(INPUT_STYLE, { width: 110 })}
-        />
-      ) : null}
-      <select
-        value={value === undefined || value === null ? "" : String(value)}
-        onChange={(event) => onCommit(event.target.value === "" ? undefined : event.target.value)}
+    <Select.Root
+      value={selected}
+      onValueChange={(next) => onCommit(next === null || next === "" ? undefined : String(next))}
+    >
+      <Select.Trigger
+        aria-label={labelText}
         aria-busy={loading || undefined}
         data-testid={def.testId}
-        style={mergeStyle(INPUT_STYLE, { width: def.width ?? 140, cursor: "pointer" })}
+        style={mergeStyle(INPUT_STYLE, {
+          width: def.width ?? 160,
+          cursor: "pointer",
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: sp(0.5),
+        })}
       >
-        <option value="">{def.placeholder ?? (typeof labels?.all === "string" ? labels.all : "全部")}</option>
-        {loading ? <option disabled>{labels?.loadingOptions ?? "加载中…"}</option> : null}
-        {options.map((option) => (
-          <option key={option.value} value={option.value} disabled={option.disabled}>
-            {typeof option.label === "string" ? option.label : option.value}
-            {option.count !== undefined ? ` (${option.count})` : ""}
-          </option>
-        ))}
-      </select>
-    </span>
+        <Select.Value
+          placeholder={def.placeholder ?? (typeof labels?.all === "string" ? labels.all : "全部")}
+        >
+          {(current) => {
+            if (current === null || current === "") return null;
+            const option = options.find((entry) => entry.value === current);
+            return option ? optionText(option) : String(current);
+          }}
+        </Select.Value>
+        <Select.Icon>
+          <Icon name="chevron-down" size={12} />
+        </Select.Icon>
+      </Select.Trigger>
+      <Select.Portal>
+        <Select.Positioner side="bottom" align="start" sideOffset={6}>
+          <Select.Popup style={MENU_POPUP_STYLE}>
+            <Select.List style={{ display: "flex", flexDirection: "column", gap: v("menu-item-gap") }}>
+              <Select.Item
+                value=""
+                style={{ ...MENU_ITEM_STYLE, color: v("menu-item-color"), cursor: "pointer" }}
+              >
+                <Select.ItemText>
+                  {def.placeholder ?? (typeof labels?.all === "string" ? labels.all : "全部")}
+                </Select.ItemText>
+              </Select.Item>
+              {options.map((option) => (
+                <Select.Item
+                  key={option.value}
+                  value={option.value}
+                  disabled={option.disabled}
+                  style={{
+                    ...MENU_ITEM_STYLE,
+                    color: option.disabled ? v("menu-item-disabled-color") : v("menu-item-color"),
+                    cursor: option.disabled ? "not-allowed" : "pointer",
+                    opacity: option.disabled ? 0.6 : 1,
+                  }}
+                >
+                  <Select.ItemText>
+                    {optionText(option)}
+                    {option.count !== undefined ? ` (${option.count})` : ""}
+                  </Select.ItemText>
+                </Select.Item>
+              ))}
+            </Select.List>
+          </Select.Popup>
+        </Select.Positioner>
+      </Select.Portal>
+    </Select.Root>
   );
 }
 
@@ -512,20 +633,69 @@ function BooleanFilter({
 }) {
   const raw = value === true ? "true" : value === false ? "false" : "";
   return (
-    <select
+    <Select.Root
       value={raw}
-      aria-label={typeof def.label === "string" ? def.label : def.key}
-      onChange={(event) => {
-        const next = event.target.value;
-        onCommit(next === "" ? undefined : next === "true");
+      onValueChange={(next) => {
+        const text = next === null || next === "" ? "" : String(next);
+        onCommit(text === "" ? undefined : text === "true");
       }}
-      data-testid={def.testId}
-      style={mergeStyle(INPUT_STYLE, { width: def.width ?? 110, cursor: "pointer" })}
     >
-      <option value="">{def.placeholder ?? (typeof labels?.all === "string" ? labels.all : "全部")}</option>
-      <option value="true">{typeof def.trueLabel === "string" ? def.trueLabel : "是"}</option>
-      <option value="false">{typeof def.falseLabel === "string" ? def.falseLabel : "否"}</option>
-    </select>
+      <Select.Trigger
+        aria-label={typeof def.label === "string" ? def.label : def.key}
+        data-testid={def.testId}
+        style={mergeStyle(INPUT_STYLE, {
+          width: def.width ?? 120,
+          cursor: "pointer",
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: sp(0.5),
+        })}
+      >
+        <Select.Value
+          placeholder={def.placeholder ?? (typeof labels?.all === "string" ? labels.all : "全部")}
+        >
+          {(current) =>
+            current === "true"
+              ? (typeof def.trueLabel === "string" ? def.trueLabel : "是")
+              : current === "false"
+                ? (typeof def.falseLabel === "string" ? def.falseLabel : "否")
+                : null
+          }
+        </Select.Value>
+        <Select.Icon>
+          <Icon name="chevron-down" size={12} />
+        </Select.Icon>
+      </Select.Trigger>
+      <Select.Portal>
+        <Select.Positioner side="bottom" align="start" sideOffset={6}>
+          <Select.Popup style={MENU_POPUP_STYLE}>
+            <Select.List style={{ display: "flex", flexDirection: "column", gap: v("menu-item-gap") }}>
+              <Select.Item
+                value=""
+                style={{ ...MENU_ITEM_STYLE, color: v("menu-item-color"), cursor: "pointer" }}
+              >
+                <Select.ItemText>
+                  {def.placeholder ?? (typeof labels?.all === "string" ? labels.all : "全部")}
+                </Select.ItemText>
+              </Select.Item>
+              <Select.Item
+                value="true"
+                style={{ ...MENU_ITEM_STYLE, color: v("menu-item-color"), cursor: "pointer" }}
+              >
+                <Select.ItemText>{typeof def.trueLabel === "string" ? def.trueLabel : "是"}</Select.ItemText>
+              </Select.Item>
+              <Select.Item
+                value="false"
+                style={{ ...MENU_ITEM_STYLE, color: v("menu-item-color"), cursor: "pointer" }}
+              >
+                <Select.ItemText>{typeof def.falseLabel === "string" ? def.falseLabel : "否"}</Select.ItemText>
+              </Select.Item>
+            </Select.List>
+          </Select.Popup>
+        </Select.Positioner>
+      </Select.Portal>
+    </Select.Root>
   );
 }
 

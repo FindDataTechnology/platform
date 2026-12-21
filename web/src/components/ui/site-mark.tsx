@@ -1,3 +1,10 @@
+/**
+ * @deprecated Frozen old primitive (component-library-base-ui 5.2).
+ * New code must use `@finddatatechnology/facet-components`; this file’s
+ * destination is listed in docs/component-library-migration.md. Existing
+ * imports only shrink — design-lint’s `frozen-old-primitive` rule refuses a new
+ * `@/components/ui/*` import and names the offending file.
+ */
 // Text-character site marks (facet-platform spec: "Site marks are text
 // characters sized by placement"). The header carries the line's single
 // character; the footer brand block and the ladder rows carry the

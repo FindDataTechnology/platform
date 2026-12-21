@@ -1,7 +1,7 @@
 {
   "name": "@finddatatechnology/facet-components",
   "version": "1.0.0",
-  "description": "Paradigm components for work surfaces: DataTable, MasterDetail, FormDialog, FilterBar, KPIRow, DashboardGrid, UI states and three zero-dependency data hooks. Zero runtime dependencies, CSS-variable theming, agent-readable contracts.",
+  "description": "Paradigm components for work surfaces: DataTable, MasterDetail, FormDialog, FilterBar, KPIRow, DashboardGrid, UI states and three zero-dependency data hooks. One runtime dependency (@base-ui/react) for accessible interaction primitives, CSS-variable theming, agent-readable contracts.",
   "type": "module",
   "license": "MIT",
   "sideEffects": [
@@ -70,6 +70,9 @@
     "react": ">=18",
     "react-dom": ">=18"
   },
+  "dependencies": {
+    "@base-ui/react": "^1.10.0"
+  },
   "devDependencies": {
     "@changesets/cli": "^2.27.11",
     "@commitlint/cli": "^19.6.1",
@@ -80,6 +83,7 @@
     "@types/react": "^19.0.2",
     "@types/react-dom": "^19.0.2",
     "@vitejs/plugin-react": "^4.3.4",
+    "axe-core": "^4.10.2",
     "jsdom": "^25.0.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -115,7 +119,8 @@
     "dashboard",
     "design-system",
     "css-variables",
-    "zero-dependencies"
+    "base-ui",
+    "accessible-interaction-primitives"
   ],
   "types": "./dist/index.d.ts"
 }

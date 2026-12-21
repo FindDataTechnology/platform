@@ -26,6 +26,7 @@ import {
   autoRegateArgs,
   autoRegateEnabled,
   autoRegateRoleOf,
+  precheckMaySettle,
   runAutoRegate,
 } from "./tide-run-backlog.mjs";
 import {
@@ -223,6 +224,24 @@ test("runAutoRegate: the REAL child reads the pinned ledger and records task.gat
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// ── merge 卡不许被预检 regate 假收口（2026-12-22 tide-eval-baseline 实测）────
+test("precheckMaySettle: merge 卡永不由预检收口；普通卡可以", () => {
+  // merge 卡的判据是 admit，admit 绿只说明「别的卡全 done」，不说明交付进了
+  // main。12-22 实测：预检在 worker worktree 上跑 admit 绿 → merge 卡 done，
+  // 而交付根本没合进 main。
+  assert.equal(precheckMaySettle({ steward: true }), false, "merge 卡的预检 pass 不得直接 done");
+  assert.equal(precheckMaySettle({ steward: false }), true, "普通卡预检全过照常直接 done");
+  assert.equal(precheckMaySettle(), true, "缺省不是 merge");
+  // 接线钉子：预检块必须先问 isStewardTask 而且 steward 卡跳过 runAutoRegate。
+  const src = readFileSync(RUNNER, "utf8");
+  const block = src.indexOf("const steward = isStewardTask(task);");
+  assert.ok(block > 0, "预检块必须按 isStewardTask 分流");
+  assert.ok(
+    src.indexOf("steward ? { ran: false, code: null } : runAutoRegate(", block) > block,
+    "steward 卡不得跑预检 regate（它的 pass 没有收口资格）",
+  );
 });
 
 test("the runner wires the hook inside the settle branch, after the delivery commit", () => {

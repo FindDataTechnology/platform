@@ -9,19 +9,12 @@
  * selectors.
  */
 
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { Dialog } from "@base-ui/react/dialog";
+import { Menu } from "@base-ui/react/menu";
 import { Button, IconButton } from "../internal/button";
-import { getFocusable, useClickOutside, useFocusTrap } from "../internal/dom";
 import { Icon } from "../internal/icons";
-import { useFocus, useHover } from "../internal/interaction";
 import { MotionStyles, keyframe } from "../internal/motion";
 import { Portal } from "../internal/portal";
 import { CONTROL_RESET, cx, font, mergeStyle, sp, v } from "../internal/theme";
@@ -587,17 +580,12 @@ export function ConfirmDialog({
   style,
   testId,
 }: ConfirmDialogProps) {
-  const titleId = useId();
-  const descId = useId();
-  const panelRef = useRef<HTMLDivElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
     if (!open) setPending(false);
   }, [open]);
-
-  useFocusTrap(panelRef, open, pending ? undefined : onCancel, confirmRef);
 
   if (!open) return null;
 
@@ -611,39 +599,42 @@ export function ConfirmDialog({
   };
 
   return (
-    <Portal>
-      <MotionStyles />
-      <div
-        data-fc="confirm-overlay"
-        data-testid={testId ? `${testId}-overlay` : undefined}
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget && !pending) onCancel();
-        }}
-        style={{
-          position: "fixed",
-          inset: 0,
-          zIndex: v("z-dialog"),
-          background: v("color-overlay"),
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: sp(2),
-          animation: keyframe("fade-in"),
-        }}
-      >
-        <div
-          ref={panelRef}
-          role="alertdialog"
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (next || pending) return;
+        onCancel();
+      }}
+      modal
+    >
+      <Dialog.Portal>
+        <MotionStyles />
+        <Dialog.Backdrop
+          data-fc="confirm-overlay"
+          data-testid={testId ? `${testId}-overlay` : undefined}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: v("z-dialog"),
+            background: v("color-overlay"),
+            animation: keyframe("fade-in"),
+          }}
+        />
+        <Dialog.Popup
           aria-modal="true"
-          aria-labelledby={titleId}
-          aria-describedby={description ? descId : undefined}
-          tabIndex={-1}
+          initialFocus={confirmRef}
+          finalFocus
+          role="alertdialog"
           className={cx("fc-confirm", className)}
           data-fc="confirm-dialog"
           data-testid={testId}
           data-variant={variant}
           style={mergeStyle(
             {
+              position: "fixed",
+              top: "50%",
+              left: "50%",
+              transform: "translate(-50%, -50%)",
               width: "min(420px, 100%)",
               background: v("confirm-bg"),
               border: `1px solid ${v("confirm-border")}`,
@@ -653,7 +644,8 @@ export function ConfirmDialog({
               display: "flex",
               flexDirection: "column",
               gap: v("dialog-gap"),
-              animation: keyframe("scale-in"),
+              animation: keyframe("dialog-in"),
+              outline: "none",
             },
             style
           )}
@@ -668,13 +660,13 @@ export function ConfirmDialog({
               />
             )}
             <div style={{ display: "flex", flexDirection: "column", gap: sp(0.75) }}>
-              <div id={titleId} style={{ color: v("confirm-title-color"), ...font("lg", 600) }}>
+              <Dialog.Title style={{ color: v("confirm-title-color"), ...font("lg", 600), margin: 0 }}>
                 {title}
-              </div>
+              </Dialog.Title>
               {description ? (
-                <div id={descId} style={{ color: v("confirm-desc-color"), ...font("md") }}>
+                <Dialog.Description style={{ color: v("confirm-desc-color"), ...font("md"), margin: 0 }}>
                   {description}
-                </div>
+                </Dialog.Description>
               ) : null}
             </div>
           </div>
@@ -705,9 +697,9 @@ export function ConfirmDialog({
               {pending ? (pendingLabel ?? "处理中…") : (confirmLabel ?? DEFAULT_LABELS.confirm)}
             </Button>
           </div>
-        </div>
-      </div>
-    </Portal>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 
@@ -730,48 +722,15 @@ export interface ActionMenuProps<TRow = unknown> {
   onOpenChange?: (open: boolean) => void;
 }
 
-interface AnchorRect {
-  top: number;
-  left: number;
-  minWidth: number;
-}
-
-function useAnchor(open: boolean, triggerRef: React.RefObject<HTMLElement | null>, align: "start" | "end", placement: "bottom" | "top"): AnchorRect {
-  const [rect, setRect] = useState<AnchorRect>({ top: 0, left: 0, minWidth: 0 });
-
-  useEffect(() => {
-    if (!open) return;
-    const measure = () => {
-      const node = triggerRef.current;
-      if (!node) return;
-      const box = node.getBoundingClientRect();
-      const menuWidth = 180;
-      const left =
-        align === "end" ? Math.max(8, box.right - menuWidth) : Math.min(box.left, window.innerWidth - menuWidth - 8);
-      const top = placement === "top" ? Math.max(8, box.top - 8) : box.bottom + 6;
-      setRect({ top, left, minWidth: Math.max(menuWidth, box.width) });
-    };
-    measure();
-    window.addEventListener("resize", measure);
-    window.addEventListener("scroll", measure, true);
-    return () => {
-      window.removeEventListener("resize", measure);
-      window.removeEventListener("scroll", measure, true);
-    };
-  }, [open, align, placement, triggerRef]);
-
-  return rect;
-}
-
 interface MenuRowProps {
   label: ReactNode;
   icon?: ReactNode;
   destructive?: boolean;
   disabled?: boolean;
-  active: boolean;
+  highlighted: boolean;
   confirming: boolean;
   pending: boolean;
-  onHover: () => void;
+  dataKey: string;
   onActivate: () => void;
   onConfirm: () => void;
   onCancel: () => void;
@@ -785,10 +744,10 @@ function MenuRow({
   icon,
   destructive,
   disabled,
-  active,
+  highlighted,
   confirming,
   pending,
-  onHover,
+  dataKey,
   onActivate,
   onConfirm,
   onCancel,
@@ -796,8 +755,6 @@ function MenuRow({
   cancelLabel,
   testId,
 }: MenuRowProps) {
-  const [hovered, hoverHandlers] = useHover(disabled);
-  const [focused, focusHandlers] = useFocus();
   const color = destructive ? v("menu-item-destructive-color") : v("menu-item-color");
 
   if (confirming) {
@@ -831,22 +788,14 @@ function MenuRow({
   }
 
   return (
-    <div
-      role="menuitem"
-      tabIndex={-1}
-      aria-disabled={disabled || undefined}
+    <Menu.Item
+      disabled={disabled}
+      closeOnClick={false}
       data-fc="menu-item"
-      data-active={active || undefined}
+      data-fc-action-key={dataKey}
       data-destructive={destructive || undefined}
       data-testid={testId}
-      onMouseEnter={hoverHandlers.onMouseEnter}
-      onMouseLeave={hoverHandlers.onMouseLeave}
-      onMouseMove={onHover}
-      onClick={() => {
-        if (!disabled) onActivate();
-      }}
-      onFocus={focusHandlers.onFocus}
-      onBlur={focusHandlers.onBlur}
+      onClick={onActivate}
       style={{
         display: "flex",
         alignItems: "center",
@@ -854,18 +803,17 @@ function MenuRow({
         padding: `var(--fc-menu-item-padding-y) var(--fc-menu-item-padding-x)`,
         borderRadius: v("radius-sm"),
         color: disabled ? v("menu-item-disabled-color") : color,
-        background: active || hovered ? v("menu-item-hover-bg") : "transparent",
+        background: highlighted ? v("menu-item-hover-bg") : "transparent",
         cursor: disabled ? "not-allowed" : "pointer",
         opacity: disabled ? 0.6 : 1,
         whiteSpace: "nowrap",
         outline: "none",
         ...font("sm"),
-        ...(focused || active ? { boxShadow: v("focus-ring") } : null),
       }}
     >
       {icon ? <span style={{ display: "flex", width: 14, height: 14 }}>{icon}</span> : null}
       <span style={{ flex: 1 }}>{label}</span>
-    </div>
+    </Menu.Item>
   );
 }
 
@@ -886,73 +834,19 @@ export function ActionMenu<TRow = unknown>({
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const isControlled = controlledOpen !== undefined;
   const open = isControlled ? controlledOpen : uncontrolledOpen;
-  const [activeIndex, setActiveIndex] = useState(-1);
+  const [highlighted, setHighlighted] = useState<string | null>(null);
   const [confirmingKey, setConfirmingKey] = useState<string | null>(null);
   const [pendingKey, setPendingKey] = useState<string | null>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const anchor = useAnchor(open, triggerRef, align, placement);
   const actions = useMemo(() => visibleActions(items, row), [items, row]);
 
-  const setOpenState = useCallback(
-    (next: boolean) => {
-      if (!isControlled) setUncontrolledOpen(next);
-      onOpenChange?.(next);
-      if (!next) {
-        setActiveIndex(-1);
-        setConfirmingKey(null);
-      }
-    },
-    [isControlled, onOpenChange]
-  );
-
-  useClickOutside(
-    menuRef,
-    (event) => {
-      if (triggerRef.current?.contains(event.target as Node)) return;
-      setOpenState(false);
-    },
-    open
-  );
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        setOpenState(false);
-        triggerRef.current?.focus();
-        return;
-      }
-      if (event.key === "Tab") {
-        setOpenState(false);
-        return;
-      }
-      if (confirmingKey) return;
-      if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
-        event.preventDefault();
-        setActiveIndex((current) => nextMenuIndex(current, actions.length, event.key));
-        return;
-      }
-      if (event.key === "Enter" || event.key === " ") {
-        if (activeIndex < 0) return;
-        const item = actions[activeIndex];
-        if (!item || item.disabled) return;
-        event.preventDefault();
-        activate(item);
-      }
-    };
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => document.removeEventListener("keydown", onKeyDown, true);
-  });
-
-  useEffect(() => {
-    if (!open) return;
-    const node = menuRef.current;
-    if (!node) return;
-    const target = getFocusable(node)[0];
-    target?.focus();
-  }, [open]);
+  const setOpenState = (next: boolean) => {
+    if (!isControlled) setUncontrolledOpen(next);
+    onOpenChange?.(next);
+    if (!next) {
+      setHighlighted(null);
+      setConfirmingKey(null);
+    }
+  };
 
   const activate = (item: ActionItem<TRow> & { key: string }) => {
     if (item.confirm) {
@@ -976,90 +870,89 @@ export function ActionMenu<TRow = unknown>({
 
   return (
     <div className={cx("fc-menu-anchor", className)} style={mergeStyle({ display: "inline-flex" }, style)} data-testid={testId}>
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={label}
-        title={label}
-        disabled={disabled}
-        onClick={() => setOpenState(!open)}
-        data-fc="menu-trigger"
-        data-testid={testId ? `${testId}-trigger` : undefined}
-        style={{
-          ...CONTROL_RESET,
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          width: "var(--fc-control-height-sm)",
-          height: "var(--fc-control-height-sm)",
-          borderRadius: v("radius-sm"),
-          border: "1px solid transparent",
-          background: open ? v("color-surface-hover") : "transparent",
-          color: v("color-text-muted"),
-          cursor: disabled ? "not-allowed" : "pointer",
-          opacity: disabled ? 0.5 : 1,
+      <Menu.Root
+        open={open}
+        onOpenChange={(next) => setOpenState(next)}
+        onItemHighlighted={(highlightedItem) => {
+          setHighlighted(highlightedItem?.getAttribute("data-fc-action-key") ?? null);
         }}
       >
-        {trigger ?? <Icon name="more" />}
-      </button>
-      {open ? (
-        <Portal>
+        <Menu.Trigger
+          aria-label={label}
+          title={label}
+          disabled={disabled}
+          data-fc="menu-trigger"
+          data-testid={testId ? `${testId}-trigger` : undefined}
+          style={{
+            ...CONTROL_RESET,
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            width: "var(--fc-control-height-sm)",
+            height: "var(--fc-control-height-sm)",
+            borderRadius: v("radius-sm"),
+            border: "1px solid transparent",
+            background: open ? v("color-surface-hover") : "transparent",
+            color: v("color-text-muted"),
+            cursor: disabled ? "not-allowed" : "pointer",
+            opacity: disabled ? 0.5 : 1,
+          }}
+        >
+          {trigger ?? <Icon name="more" />}
+        </Menu.Trigger>
+        <Menu.Portal>
           <MotionStyles />
-          <div
-            ref={menuRef}
-            role="menu"
-            aria-label={label}
-            data-fc="menu"
-            data-testid={testId ? `${testId}-menu` : undefined}
-            style={{
-              position: "fixed",
-              top: anchor.top,
-              left: anchor.left,
-              minWidth: anchor.minWidth,
-              maxWidth: `calc(100vw - ${sp(2)})`,
-              zIndex: v("z-menu"),
-              background: v("menu-bg"),
-              border: `1px solid ${v("menu-border")}`,
-              borderRadius: v("menu-radius"),
-              boxShadow: v("menu-shadow"),
-              padding: `var(--fc-menu-padding-y)`,
-              display: "flex",
-              flexDirection: "column",
-              gap: v("menu-item-gap"),
-              animation: keyframe("scale-in"),
-            }}
-          >
-            {actions.map((item, index) => (
-              <div key={item.key}>
-                {item.divider ? (
-                  <div
-                    role="separator"
-                    style={{ height: 1, background: v("menu-divider"), margin: `${sp(0.5)} 0` }}
+          <Menu.Positioner side={placement === "top" ? "top" : "bottom"} align={align === "end" ? "end" : "start"} sideOffset={6}>
+            <Menu.Popup
+              aria-label={label}
+              data-fc="menu"
+              data-testid={testId ? `${testId}-menu` : undefined}
+              style={{
+                minWidth: 180,
+                maxWidth: `calc(100vw - ${sp(2)})`,
+                zIndex: v("z-menu"),
+                background: v("menu-bg"),
+                border: `1px solid ${v("menu-border")}`,
+                borderRadius: v("menu-radius"),
+                boxShadow: v("menu-shadow"),
+                padding: `var(--fc-menu-padding-y)`,
+                display: "flex",
+                flexDirection: "column",
+                gap: v("menu-item-gap"),
+                animation: keyframe("scale-in"),
+                outline: "none",
+              }}
+            >
+              {actions.map((item, index) => (
+                <div key={item.key}>
+                  {item.divider ? (
+                    <div
+                      role="separator"
+                      style={{ height: 1, background: v("menu-divider"), margin: `${sp(0.5)} 0` }}
+                    />
+                  ) : null}
+                  <MenuRow
+                    label={item.label}
+                    icon={item.icon}
+                    destructive={item.variant === "destructive"}
+                    disabled={item.disabled}
+                    highlighted={highlighted === item.key}
+                    confirming={confirmingKey === item.key}
+                    pending={pendingKey === item.key}
+                    dataKey={item.key}
+                    onActivate={() => activate(item)}
+                    onConfirm={() => void confirm(item)}
+                    onCancel={() => setConfirmingKey(null)}
+                    confirmLabel={DEFAULT_LABELS.confirm}
+                    cancelLabel={DEFAULT_LABELS.cancel}
+                    testId={item.testId ?? (testId ? `${testId}-item-${index}` : undefined)}
                   />
-                ) : null}
-                <MenuRow
-                  label={item.label}
-                  icon={item.icon}
-                  destructive={item.variant === "destructive"}
-                  disabled={item.disabled}
-                  active={index === activeIndex}
-                  confirming={confirmingKey === item.key}
-                  pending={pendingKey === item.key}
-                  onHover={() => setActiveIndex(index)}
-                  onActivate={() => activate(item)}
-                  onConfirm={() => void confirm(item)}
-                  onCancel={() => setConfirmingKey(null)}
-                  confirmLabel={DEFAULT_LABELS.confirm}
-                  cancelLabel={DEFAULT_LABELS.cancel}
-                  testId={item.testId ?? (testId ? `${testId}-item-${index}` : undefined)}
-                />
-              </div>
-            ))}
-          </div>
-        </Portal>
-      ) : null}
+                </div>
+              ))}
+            </Menu.Popup>
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.Root>
     </div>
   );
 }

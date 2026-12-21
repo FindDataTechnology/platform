@@ -1,7 +1,13 @@
 /**
- * Overlay host. Dialogs, drawers and action menus mount at `document.body` so
- * a table inside `overflow: auto` cannot clip them. Renders nothing during SSR
- * or the first client paint, which keeps hydration honest.
+ * Overlay host for the surfaces Base UI does not own yet.
+ *
+ * Dialogs and action menus no longer mount through this module: since
+ * `component-library-base-ui` (design D2) their portal, backdrop, focus scope
+ * and `Esc`/focus-return live in `@base-ui/react/dialog` and
+ * `@base-ui/react/menu`. `Portal` remains for the master-detail drawer, which
+ * is not a Base UI primitive yet and still mounts at `document.body` so a table
+ * inside `overflow: auto` cannot clip it. Renders nothing during SSR or the
+ * first client paint, which keeps hydration honest.
  */
 
 import { useEffect, useState } from "react";

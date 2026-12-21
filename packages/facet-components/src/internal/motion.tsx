@@ -30,6 +30,10 @@ const KEYFRAMES = `
   from { opacity: 0; transform: scale(0.97); }
   to { opacity: 1; transform: scale(1); }
 }
+@keyframes fc-dialog-in {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(0.97); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
 `;
 
 const STYLE_ID = "fc-keyframes";
@@ -57,3 +61,12 @@ export function MotionStyles(): null {
 export function keyframe(name: string, extra?: string): string {
   return `fc-${name} var(--fc-motion-duration, 150ms) var(--fc-motion-ease, ease)${extra ? ` ${extra}` : ""}`;
 }
+
+/**
+ * Centred dialog/sheet entrance. `fc-scale-in` animates `transform` only, so
+ * pairing it with a static `translate(-50%, -50%)` would drop the centring for
+ * the duration of the run (the animation's value wins). `fc-dialog-in` carries
+ * the translate inside its own keyframes, so the panel stays centred while it
+ * scales. Use `keyframe("dialog-in")` for any popup whose centring lives in
+ * `transform`.
+ */
