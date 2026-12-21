@@ -166,6 +166,20 @@ while true; do
   fi
   # 心跳（tide-pump-heartbeat-and-versioned-launcher 1.1）：拍首也写一次。
   hb_beat
+  # facet CLI 自愈（2026-12-21 20:36 复发第二次）：全局包是扁平发布形状——bin 指向
+  # dist/facet.js，但全局安装不带 dist/（只在包内自带 tgz 里）。任何一次全局重装/清理
+  # 抹掉 dist/ 后，每条 lane 的 facet chat 都会在 claim 后 50-640ms 内 spawn ENOENT
+  # 死掉——泵看起来在派活（每轮 17-18 launch），实际零产出，波次 3 分钟被强关回收。
+  # 检测成本一次 test -f；修复=从包内 tgz 解回。
+  if [ ! -f /opt/homebrew/lib/node_modules/@finddatatechnology/facet/dist/facet.js ]; then
+    _fb=/opt/homebrew/lib/node_modules/@finddatatechnology/facet # // absolute-ok: machine-local launchd daemon
+    if [ -f "$_fb/finddatatechnology-facet-0.5.5.tgz" ]; then
+      ( cd "$_fb" && tar xzf finddatatechnology-facet-0.5.5.tgz --include='package/dist/*' \
+        && rm -rf dist.tmp && mv package/dist dist.tmp \
+        && rm -rf dist && mv dist.tmp dist ) >> /tmp/tide-facet-cli-heal.log 2>&1
+      echo "facet-cli-heal $(date +%FT%T) dist restored, facet --version rc=$(/opt/homebrew/bin/facet --version >/dev/null 2>&1; echo $?)" >> /tmp/tide-facet-cli-heal.log
+    fi
+  fi
   # 槽位面：由独立 tide-slot-supervisor.sh 每 10s 补齐（#41），不再依赖本循环拍首。
   # 维护段本体（节流值：镜像 20min / land-sweep 5min / 归档 12min / 看板 20min / 证据 60min）
   maint_run mirror  "bash /Users/chengsishi/finddata/scripts/paas_ci_mirror_sync.sh" 1200  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
