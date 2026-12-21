@@ -63,3 +63,39 @@ curl -sS -H "Authorization: Bearer $TEAM_A2A_TOKEN" -H 'content-type: applicatio
 - 失败形状：无令牌/错令牌 `401 {"error":"Authentication required"}`；`cellId` 不
   存在或该 cell 没有这张卡 `404 {"error":"not found"}`；cell 起来失败
   `502 {"error":{"code":"internal_error",…}}`。
+
+## 生产实况（2026-12-21 发布）
+
+主理人团队已在生产 cell 落地，卡与队都指向同一个 fleet：
+
+| 项 | 值 |
+|---|---|
+| 网关入口 | `http://<host>:31870/api/teams/cell-1da519d4c1c0bf89/steward-team/a2a` |
+| `cellId`（目录卡上的公开 id） | `cell-1da519d4c1c0bf89`（= `cellIdFor(aloadtree@gmail.com)`，**不是** registry 里的裸 hash `1da519d4c1c0bf89`） |
+| 团队 | `fleet_1797843810348_l5hd0r`（主理人团队，5 岗，`state=active`） |
+| 受理岗 | 主理人 `m_1797843810348_dbcfut`（persona 车道，本 cell 自己跑） |
+| 可见性 | `listed`（`private` 在调用面与「不存在」同体，远程根本调不到） |
+
+发布路径（可重放）：`POST /api/extensions/packs/install`（带 manifest）→
+`POST /api/fleets/from-template {packId:"facet-steward-team"}` →
+`POST /api/teams/cards/steward-team {fleetId, displayName, visibility:"listed", reception:<主理人 id>}`
+→ `PATCH /api/fleets/<id> {state:"active"}`。三步都在 cell 侧以主人身份完成，未走会话。
+
+**常见坑**：`fleet` 建出来默认 `paused`，不 `PATCH state=active` 调用面回
+`409 team_paused`；`visibility` 留默认 `private` 则回 `404 not found`（与「没有这张卡」同体）。
+
+## 本机（Mac）跑同一个团队
+
+本机实例与生产同源（`gitee/main` 的 worktree `/Users/chengsishi/finddata/paas-steward-local`），
+一键起停：
+
+```bash
+bash ~/.facet/platform-local/start-local-platform.sh start   # 或 stop / status
+```
+
+- 端口 `4899`，数据目录 `~/.facet/platform-local`（`AUTH_DISABLED=1` + `TEAM_A2A_TOKEN=t2a-local-crossmachine`）。
+- 模型线路取 `~/.facet/llm-key.json` 的 key 打到 `https://token.finddatatech.cloud/v1`；
+  `~/.dsh/.credentials.yaml` 里那把 `LLM_API_KEY` 已失效（实测 `401 INVALID_API_KEY`），别再拿它当源。
+- 调用面：`http://127.0.0.1:4899/api/teams/steward-team/a2a` 或
+  `http://<局域网IP>:4899/api/teams/steward-team/a2a`（同机单 cell 拓扑，不带 `cellId` 段）。
+- 首次发布走与生产同一套三步（`/api/extensions/packs/install` → `from-template` → `cards` → `PATCH state=active`）。

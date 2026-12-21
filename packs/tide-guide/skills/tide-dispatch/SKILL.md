@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.10.0"
+  version: "1.12.0"
 ---
 
 # 派发一个 backlog 波次（tide-dispatch）
@@ -46,7 +46,6 @@ tide dispatch --changes <change-id>[,<id2>] --repo <仓> --cwd <隔离worktree> 
 - 失败：exit code + 报告正文 + 下一步建议。
 
 ## Guardrails
-- 不在共享主树派（`--cwd` 指向共享工作树是错的）。
 - 不传 `--expect-json`（豆包 CLI 原生 flag，facet 用 `--json`）。
 - `--no-role` 不是默认——丢失实施岗约束，只用于 A/B。
 

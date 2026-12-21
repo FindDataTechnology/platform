@@ -1,0 +1,69 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: agent-context-injection
+    harness: claude
+    files:
+      - lib/context-surface.js
+      - test/context-surface.test.mjs
+    acceptance:
+      - id: context-surface-contract
+        kind: command-succeeds
+        command: "node --test test/context-surface.test.mjs"
+        note: "validateContextSurfaceDeclaration：未知字段/非法 access（admin）非零报错并点名；resolveContextSurface：同入参两次 JSON.stringify 逐字节一致，sections 逐项带 source+status+target/reason，visibleFiles 带 layer/access/scope；m3 不在 members → 无 shared root，m1 含 read-write/team；private data 只属该 agent；unmapped 项不进 layer=context；contextSurfaceCounts 复用 summarizeInjectionSurface（缺面 null 不冒充 0）；回执 surfaceId + 落盘 .facet-context-surface.json 可读回"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: agent-context-injection
+    harness: claude
+    files:
+      - agent-runner/compose-acp.js
+      - test/context-surface-acp.test.mjs
+    acceptance:
+      - id: context-surface-acp
+        kind: command-succeeds
+        command: "node --test test/context-surface-acp.test.mjs scripts/test-compose-acp-skill-tree.mjs"
+        note: "claude-code 真落盘：CLAUDE.md 管理块 + .claude/skills/<name>/SKILL.md + .facet-skills.json，回执 sections status=landed 且 target==落盘路径；doubao（install=null）instructions/skills status=unmapped + reason（no_instructions_file/no_skills_dir）+ source，不记 landed；materializeAcpWorkspace 写 <workspace>/.facet-context-surface.json 并返回 spec.contextSurface；旧 unmapped 数组兼容；MCP 行来自既有 acpMcpServers 同一 plan；既有 skill-tree 测试不回归"
+    cls: codeable
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: agent-context-injection
+    harness: claude
+    files:
+      - server/fleet-context.js
+      - server/cron-runner.js
+      - test/context-surface-team.test.mjs
+    acceptance:
+      - id: context-surface-team
+        kind: command-succeeds
+        command: "node --test test/context-surface-team.test.mjs"
+        note: "resolveFleetTurnContextSurface 用同一 resolveContextSurface：roster/memory/knowledge 进 sections、shared root/private data 进 visibleFiles；非 tide 团队 fixture 与 tide 声明同 schema 输出；lib/context-surface.js 与 fleet-context 新增段对 \"tide\" 字面量 0 命中；cron-runner 回合 detail.contextSurface 摘要存在、resolver 抛错走 contextSurfaceError 不阻断回合"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: agent-context-injection
+    harness: claude
+    needs: ["1.1", "1.2", "1.3"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: openspec validate agent-context-injection --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: agent-context-injection
+    harness: claude
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: acs-all-green
+        kind: command-succeeds
+        command: "node --test test/context-surface.test.mjs test/context-surface-acp.test.mjs test/context-surface-team.test.mjs scripts/test-compose-acp-skill-tree.mjs"
+        note: "三支新测 + 既有 compose-acp skill-tree 回归全绿；openspec validate agent-context-injection --strict 绿"
+    cls: codeable
