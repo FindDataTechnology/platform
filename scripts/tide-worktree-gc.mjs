@@ -15,7 +15,7 @@
 // 退出码：0 已处理或无需处理｜1 超阈值但无可回收（该人工看）｜2 判不出
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -23,12 +23,19 @@ const argv = process.argv.slice(2);
 const has = (n) => argv.includes(`--${n}`);
 const apply = has("apply");
 const asJson = has("json");
+const zombieOnly = has("zombie-only");
 const threshold = (() => {
   const i = argv.indexOf("--threshold");
   const v = i >= 0 ? Number(argv[i + 1]) : Number(process.env.TIDE_DISK_GC_THRESHOLD || 85);
   return Number.isFinite(v) && v > 0 && v <= 100 ? v : 85;
 })();
+const zombieMinAgeMs = (() => {
+  const i = argv.indexOf("--zombie-min-age-min");
+  const v = i >= 0 ? Number(argv[i + 1]) : Number(process.env.TIDE_ZOMBIE_MIN_AGE_MIN || 30);
+  return Number.isFinite(v) && v >= 0 ? v * 60_000 : 30 * 60_000;
+})();
 
+const ZOMBIE_ROOT = process.env.TIDE_ZOMBIE_ROOT || "/tmp";
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 
 function sh(cmd, args, opts = {}) {
@@ -93,11 +100,73 @@ export function reclaimDecision({ branch, archivedChanges = new Set(), activeCha
   return { ok: true, why: gone ? "change gone + clean-or-collected" : "archived + clean-or-collected" };
 }
 
+/** `/tmp/zombie-wt-*` 是 slot-worker 隔离坏树时 mv 出来的备份；过去没有 janitor，
+ *  25 个堆到 3.5G（2026-12-22 巡检实测）。只回收符合命名、够老、且没有任何
+ *  活进程 cwd 落在里面的目录；读不到活进程 cwd 就 fail-closed。 */
+export function isZombieWtName(name) {
+  return /^zombie-wt-/.test(String(name ?? ""));
+}
+
+export function zombieReclaimDecision({ name, mtimeMs, root = "/tmp", now = Date.now(), minAgeMs = 30 * 60_000, liveCwds = [] }) {
+  if (!isZombieWtName(name)) return { ok: false, why: "not zombie-wt" };
+  if (!Number.isFinite(mtimeMs) || now - mtimeMs < minAgeMs) return { ok: false, why: "too recent" };
+  const dir = path.join(root, name);
+  const prefix = `${dir}/`;
+  for (const cwd of liveCwds) {
+    if (cwd === dir || String(cwd).startsWith(prefix)) return { ok: false, why: "held by live process" };
+  }
+  return { ok: true, path: dir };
+}
+
+function liveCwdSet() {
+  const out = sh("lsof", ["-d", "cwd", "-Fn"], { timeout: 20_000 });
+  if (out === null) return null; // fail-closed: 判不出谁在用，就不删
+  const set = new Set();
+  for (const line of out.split("\n")) if (line.startsWith("n") && line.length > 1) set.add(line.slice(1));
+  return set;
+}
+
+function zombieCandidates({ root = ZOMBIE_ROOT, now = Date.now(), minAgeMs = zombieMinAgeMs } = {}) {
+  let rootReal;
+  try { rootReal = realpathSync(root); } catch { rootReal = root; }
+  let entries = [];
+  try { entries = readdirSync(rootReal, { withFileTypes: true }); } catch { entries = []; }
+  const live = liveCwdSet();
+  if (live === null) return { candidates: [], skipped: ["lsof cwd unreadable — fail-closed"], root: rootReal };
+  const candidates = [];
+  const skipped = [];
+  for (const ent of entries) {
+    if (!ent.isDirectory() || !isZombieWtName(ent.name)) continue;
+    let mtimeMs;
+    try { mtimeMs = statSync(path.join(rootReal, ent.name)).mtimeMs; } catch { continue; }
+    const d = zombieReclaimDecision({ name: ent.name, mtimeMs, root: rootReal, now, minAgeMs, liveCwds: [...live] });
+    if (d.ok) candidates.push(d.path); else skipped.push(`${ent.name}: ${d.why}`);
+  }
+  return { candidates, skipped, root: rootReal };
+}
+
 function main() {
   const used = diskUsedPercent();
   if (used === null) {
     console.error("tide-worktree-gc: df unreadable — 判不出（不是「有空间」）");
     return 2;
+  }
+  const z = zombieCandidates();
+  const zApplied = [];
+  for (const dir of z.candidates) {
+    if (!apply) continue;
+    const r = spawnSync("rm", ["-rf", dir], { encoding: "utf8", timeout: 120_000 });
+    if (r.status === 0) zApplied.push(dir);
+    else console.error(`  ✗ zombie ${path.basename(dir)}: rm failed — ${(r.stderr ?? "").trim().split("\n")[0]}`);
+  }
+  if (zombieOnly) {
+    if (asJson) {
+      console.log(JSON.stringify({ usedPercent: used, threshold, zombieOnly: true, zombieCandidates: z.candidates, zombieApplied: zApplied, skipped: z.skipped }, null, 1));
+      return 0;
+    }
+    console.log(`tide-worktree-gc[zombie]: 本机磁盘 ${used}%，zombie-wt 候选 ${z.candidates.length} 个，已回收 ${zApplied.length} 个`);
+    for (const s of z.skipped) console.log(`  skip: ${s}`);
+    return 0;
   }
   const porcelain = sh("git", ["-C", REPO, "worktree", "list", "--porcelain"]);
   if (porcelain === null) {
