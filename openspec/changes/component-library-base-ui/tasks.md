@@ -4,7 +4,7 @@
 
 ## 1. 共享 design token（us-fc-shared-tokens）
 
-- [ ] 1.1 新建 `packages/facet-tokens`（tokens.css + tokens.json，shadcn 语义名 + light-dark 成对）+ `scripts/check-design-tokens.mjs` + `scripts/test-design-tokens.mjs`
+- [x] 1.1 新建 `packages/facet-tokens`（tokens.css + tokens.json，shadcn 语义名 + light-dark 成对）+ `scripts/check-design-tokens.mjs` + `scripts/test-design-tokens.mjs` — 验证：`node --test scripts/test-design-tokens.mjs`（14 tests pass，含 8 条负例：字面色值 / 未登记 token / 未成对颜色 / manifest 漂移 / 悬空别名 / 缺 color-scheme / `--muted-foreground` 降到 2.1:1 子进程 exit 1）+ `node scripts/test-design-tokens.mjs`（exit 0，light 34/34、dark 34/34 配对过 AA）+ `node scripts/check-design-tokens.mjs`（共享源 38 色对/13 标量/5 别名自洽；两包 coverage 100%（164/164、107/107）；剩余 36 条 literal-color 落在 facet-components 与 chat-kit 的 styles.css，属 1.2）
 - [ ] 1.2 facet-components `src/styles.css` 与 chat-kit `src/styles.css` 改引用共享 token 并保留 `--fc-*`/`--fd-chat-*` 别名；paas/web `globals.css` 只覆写语义 token，哨兵页 `/sentinel/facet-components` 同步换色；design-lint 0 新增
 
 ## 2. Base UI 原语（us-fc-base-ui-primitives）
@@ -20,13 +20,13 @@
 
 ## 4. registry / preset / agent 发现（us-fc-registry-cli）
 
-- [ ] 4.1 `scripts/build-registry.mjs` 产出 shadcn registry-item JSON（registry/index.json + 每组件一条）+ `scripts/check-registry.mjs` + 消费文档
+- [x] 4.1 `scripts/build-registry.mjs` 产出 shadcn registry-item JSON（registry/index.json + 每组件一条）+ `scripts/check-registry.mjs` + 消费文档 — 验证：`node packages/facet-components/scripts/build-registry.mjs`（`registry written: 0 file(s)`，与磁盘逐字一致；`--check` → `registry in sync`）+ `node scripts/check-registry.mjs`（exit 0，`registry 绿：10 条 item / 33 个文件；capability 覆盖 9 个组件`）+ `node --test scripts/check-registry.mjs`（16 tests pass，含 16 条负例：缺 files/name/cssVars、文件不存在、content 漂移、type 不在白名单、registryDependencies 悬空、capability 未覆盖、target 破坏 src 布局、同名重复、生成物漂移与孤儿文件、未归属分节、归属表残留）；真实数据负例：抽掉 `registry/data-table.json` → rc 1（`item-file-missing` + 3 连带）、放孤儿 `registry/ghost-item.json` → rc 1（`orphan-file`）、副本注入未登记分节 → rc 1（`section-unowned Layer 2: new-widget`）且生成器拒绝写盘、副本分节改名 → `section-owner-stale menu` + `section-unowned menu-renamed`
 - [ ] 4.2 preset（finddata.json）+ `scripts/build-preset.mjs --check`（生成同名语义 token 并过对比度）
 - [ ] 4.3 `llms.txt` + `SKILL.md` + `capability-index.json` registry 字段 + `check-agent-discovery.mjs`
 
 ## 5. 全系统清单与冻结门（us-fc-adoption-inventory）
 
-- [ ] 5.1 `docs/component-library-adoption.json`（13 React + 5 Astro 系统）+ `scripts/check-component-adoption.mjs` + `scripts/test-component-adoption.mjs`
+- [x] 5.1 `docs/component-library-adoption.json`（13 React + 5 Astro 系统）+ `scripts/check-component-adoption.mjs` + `scripts/test-component-adoption.mjs` — 验证：`node --test scripts/test-component-adoption.mjs`（20 tests pass）+ `node scripts/check-component-adoption.mjs --self-check`（exit 0，systems 18 = react 13 + astro 5，status adopted 1/pilot 3/planned 14）+ `--root /Users/chengsishi/finddata` 对拍 consistent；负例（删 fd-wire/web）在真实目录上 exit 1 并点名 `missing-on-inventory: 磁盘上有系统 fd-wire/web，清单未登记`
 - [ ] 5.2 `scripts/design-lint.mjs` 增 `frozen-old-primitive` 规则（新增引用旧 `@/components/ui/*` 判红）+ 19 个旧原语标 `@deprecated`
 
 ## 6. 迁移路径（us-fc-migration-path）
