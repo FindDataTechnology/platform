@@ -41,11 +41,35 @@ import {
 // bytes a dsh home would, or a skill that ships scripts/ reads differently in
 // the cloud than on the user's machine.
 import { writeSkillTree } from "../skill-materialize.js";
+// Context surface contract (agent-context-injection 1.2)
+import {
+  CONTEXT_SURFACE_VERSION,
+  validateContextSurfaceDeclaration,
+  resolveContextSurface,
+  issueContextSurfaceReceipt,
+  writeContextSurfaceReceipt,
+  contextSurfaceCounts,
+} from "../lib/context-surface.js";
 
 // The SAME suffix the dsh persona preset row carries (compose.js — one
 // composition voice across harnesses). Both literals must stay in lockstep;
 // the materializer suite trips the drift by reading compose.js's source.
 const SERVING_SUFFIX = "\n\nYou are serving as a standing A2A agent service; answer in text.";
+
+// The pre-change `unmapped` array spoke bare part names ("persona" / "skills" /
+// "mcpServers") while the receipt speaks section kinds. Keep the old shape for
+// callers that still read it, derived from the receipt so there is one source
+// of truth (tasks.md 1.2: legacy unmapped is receipt-derived).
+const LEGACY_UNMAPPED_NAME = { instructions: "persona", skills: "skills", mcp: "mcpServers" };
+
+export function legacyUnmappedFromReceipt(receipt) {
+  const out = [];
+  for (const entry of receipt?.unmapped ?? []) {
+    const name = LEGACY_UNMAPPED_NAME[entry.kind];
+    if (name && !out.includes(name)) out.push(name);
+  }
+  return out;
+}
 
 // The layout each harness name maps to (design D5). Names resolve through the
 // canonical harness catalog (openspec: unify-harness-capability-domain); a
@@ -82,9 +106,11 @@ export function acpLandingFor(harnessName) {
 // `skillContents` maps descriptor.skills paths → either the legacy SKILL.md
 // body string or a packaged tree `{ body, files?, frontmatter? }` (fetched by
 // the caller, exactly as the dsh path fetches). Returns
-// { workspace, dataDir, dataQuotaMb, unmapped, layout, toolFace } — `unmapped`
-// names the declared content parts that found no native mapping (bare layouts
-// only; a mapped layout either lands content or throws), and `toolFace` is the
+// { workspace, dataDir, dataQuotaMb, unmapped, unmappedModules, layout, toolFace, contextSurface } —
+// `contextSurface` is the receipt also written to
+// `<workspace>/.facet-context-surface.json`; the legacy `unmapped` array is
+// derived from that receipt (bare part names), `unmappedModules` names the
+// declarative modules that found no catalog spot, and `toolFace` is the
 // role's READ face over the settings file it just wrote (null when the role
 // declared no face — legacy behavior, nothing written, nothing claimed).
 export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillContents, harnessName, memoryDiscipline = null, log = console }) {
@@ -125,30 +151,80 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
     if (Number.isInteger(quotaMb) && quotaMb > 0) dataQuotaMb = quotaMb;
   }
 
+  // ── Context Surface (agent-context-injection 1.2) ─────────────────────────
+  const name = entry.name || descriptor.agentName || null;
+  // Build declaration from descriptor for context surface resolution
+  const declaration = {
+    version: 1,
+    persona: descriptor.persona || name,
+    skills: (descriptor.skills ?? []).map((s) => ({ name: String(s).split("/").pop(), source: String(s) })),
+    mcpServers: (descriptor.mcpServers ?? []).map((s) => ({ name: String(s) })),
+    workspace: descriptor.workspace ?? { enabled: false },
+  };
+
+  // Validate declaration (should not throw, just for internal consistency)
+  const validation = validateContextSurfaceDeclaration(declaration);
+  if (!validation.ok) {
+    log.warn(`[agent-runner] context surface declaration invalid: ${validation.errors.map((e) => e.message).join("; ")}`);
+  }
+
+  // Resolve context surface using actual materialization results
+  // We need to update the status/target based on what actually landed
+  const subject = {
+    memberId: descriptor.memberId ?? null,
+    homeDir: descriptor.homeDir ?? process.env.HOME,
+    dataDir: dataDir,
+  };
+  // The resolver refuses a harness the catalog has never heard of, but an
+  // unknown ACP binary still serves bare (the pre-change behavior) with every
+  // declared part named — same catalog lookup the resolver does, no message sniffing.
+  const knownHarness = canonicalHarnessId(harnessName) ?? null;
+  let surface = knownHarness && getHarness(knownHarness)
+    ? resolveContextSurface({ declaration, harness: harnessName, subject })
+    : bareSurfaceFor(declaration, harnessName, subject);
+
   if (!layout) {
-    const unmapped = [];
-    if (descriptor.persona || entry.name || descriptor.agentName) unmapped.push("persona");
-    if ((descriptor.skills ?? []).length > 0) unmapped.push("skills");
-    if ((descriptor.mcpServers ?? []).length > 0) unmapped.push("mcpServers");
+    // No native layout (bare): every declared part with no landing spot is
+    // unmapped, but we still produce a receipt.
+    const unmappedParts = [];
+    if (descriptor.persona || entry.name || descriptor.agentName) unmappedParts.push("persona");
+    if ((descriptor.skills ?? []).length > 0) unmappedParts.push("skills");
+    if ((descriptor.mcpServers ?? []).length > 0) unmappedParts.push("mcpServers");
+
+    // This branch measures nothing (no layout to probe): keep the reason the
+    // resolver / bare synthesizer already gave instead of overwriting it.
+    surface = updateSurfaceWithActualLanding(surface, { unmapped: unmappedParts, personaFile: null, skillsDir: null, measured: false });
+
+    // Issue and write receipt (counts: servers from the declared mcpServers; other faces unknown → null)
+    const receipt = issueContextSurfaceReceipt(surface, {
+      counts: contextSurfaceCounts(surface, {
+        serverNames: (descriptor.mcpServers ?? []).map((s) => String(s)),
+      }),
+    });
+    writeContextSurfaceReceipt(workspace, receipt);
+
+    // Legacy array derived from the receipt (not a second, independently built list).
+    const unmapped = legacyUnmappedFromReceipt(receipt);
     if (unmapped.length > 0) {
       log.warn(`[agent-runner] harness '${harnessName}' has no native layout for ${unmapped.join(", ")} — serving bare (cwd/env/model only)`);
     }
-    return { workspace, dataDir, dataQuotaMb, unmapped, layout: null, toolFace: null };
+
+    return { workspace, dataDir, dataQuotaMb, unmapped, unmappedModules: [], layout: null, toolFace: null, contextSurface: receipt };
   }
+  // ── End Context Surface (bare) ────────────────────────────────────────────
 
   // Layout-driven materialization (D1/D2): the landing spots come from the
   // catalog's install facet, so a new ACP harness materializes with no new
   // branch here. claude-code stays byte-identical: ~/.claude/CLAUDE.md →
   // CLAUDE.md at the root, ~/.claude/skills → .claude/skills.
   const landing = acpLandingFor(harnessName);
-  const unmapped = [];
-  const name = entry.name || descriptor.agentName || null;
+  const unmappedParts = [];
   const persona = descriptor.persona || name;
   const packId = descriptor.packId ?? "pack";
   if (persona) {
     if (!landing?.personaFile) {
       // A harness with no declared instructions file cannot take a persona.
-      unmapped.push("persona");
+      unmappedParts.push("persona");
       log.warn(`[agent-runner] harness '${harnessName}' declares no instructionsFile — persona did not land`);
     } else {
       const personaFile = path.join(workspace, landing.personaFile);
@@ -176,7 +252,7 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
   const declaredSkills = (descriptor.skills ?? []);
   let currentOwned = [];
   if (declaredSkills.length > 0 && !landing?.skillsDir) {
-    unmapped.push("skills");
+    unmappedParts.push("skills");
     log.warn(`[agent-runner] harness '${harnessName}' declares no skillsDir — skills did not land`);
   } else if (landing?.skillsDir) {
     const skillsRoot = path.join(workspace, landing.skillsDir);
@@ -223,6 +299,26 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
     workspace, descriptor, harnessName, log,
   });
 
+  // Update surface with actual landing results (for layout-enabled harnesses)
+  surface = updateSurfaceWithActualLanding(surface, {
+    unmapped: unmappedParts,
+    personaFile: persona && landing?.personaFile ? path.join(workspace, landing.personaFile) : null,
+    skillsDir: landing?.skillsDir ? path.join(workspace, landing.skillsDir) : null,
+  });
+
+  // Issue and write receipt (counts: servers from declared mcpServers; skill root = landed skills dir; bytes unknown → null)
+  const landedSkillsDir = landing?.skillsDir ? path.join(workspace, landing.skillsDir) : null;
+  const receipt = issueContextSurfaceReceipt(surface, {
+    counts: contextSurfaceCounts(surface, {
+      serverNames: (descriptor.mcpServers ?? []).map((s) => String(s)),
+      skillRoots: landedSkillsDir && !unmappedParts.includes("skills") ? 1 : 0,
+    }),
+  });
+  writeContextSurfaceReceipt(workspace, receipt);
+
+  // Legacy array derived from the receipt (not a second, independently built list).
+  const unmapped = legacyUnmappedFromReceipt(receipt);
+
   // Enforce the declared face on the harness's own settings channel, after the
   // skills/modules landed (the `.claude` root exists by now either way; the
   // writer creates it when it doesn't). A `code` face declares no rules and
@@ -235,7 +331,7 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
     toolFaceFace = readToolFaceFace({ workspace, toolFace });
   }
 
-  return { workspace, dataDir, dataQuotaMb, unmapped, unmappedModules, layout, toolFace: toolFaceFace };
+  return { workspace, dataDir, dataQuotaMb, unmapped, unmappedModules, layout, toolFace: toolFaceFace, contextSurface: receipt };
 }
 
 // §6: the four declaration-only module kinds, into the landing spots the
@@ -285,6 +381,90 @@ function materializeDeclaredModules({ workspace, descriptor, harnessName, log })
     log.warn(`[agent-runner] harness '${harnessName}' declares no location for ${unmapped.join(", ")} — those modules did not land`);
   }
   return unmapped;
+}
+
+// The surface for a harness the catalog does not know: every declared context
+// part unmapped with a reason, and only the harness-neutral workspace entries
+// (private data dir / team shared root) visible. Same shape as the resolver's
+// output — "no record" must not be laundered into "landed" or vanish.
+function bareSurfaceFor(declaration, harnessName, subject) {
+  const reason = `unknown_harness:${harnessName}`;
+  const sections = [];
+  if (declaration.persona) sections.push({ kind: "instructions", source: "declaration.persona", status: "unmapped", reason });
+  for (const skill of declaration.skills ?? []) {
+    sections.push({ kind: "skills", source: skill.source ?? `skill:${skill.name}`, status: "unmapped", reason });
+  }
+  for (const server of declaration.mcpServers ?? []) {
+    sections.push({ kind: "mcp", source: `mcp:${server.name}`, status: "unmapped", reason });
+  }
+  const visibleFiles = [];
+  const ws = declaration.workspace ?? {};
+  if (ws.enabled === true && subject.homeDir) {
+    visibleFiles.push({ path: subject.dataDir ?? path.join(subject.homeDir, "data"), layer: "workspace", access: "read-write", scope: "private" });
+  }
+  const shared = ws.shared;
+  if (shared?.root && subject.memberId && (shared.members ?? []).map(String).includes(String(subject.memberId))) {
+    visibleFiles.push({ path: shared.root, layer: "workspace", access: "read-write", scope: "team" });
+  }
+  return { version: CONTEXT_SURFACE_VERSION, harness: harnessName, sections, visibleFiles, unmapped: sections.map((s) => ({ kind: s.kind, reason: s.reason, source: s.source })) };
+}
+
+// Update context surface sections with actual materialization results
+// (agent-context-injection 1.2)
+function updateSurfaceWithActualLanding(surface, { unmapped, personaFile, skillsDir, measured = true }) {
+  // `measured` = this branch actually tried a landing spot, so the short reason
+  // codes are the honest answer. The bare branch measures nothing and keeps
+  // whatever reason the resolver/bare synthesizer already recorded.
+  const reasonFor = (section, shortCode) => (measured || !section.reason ? shortCode : section.reason);
+  const sections = surface.sections.map((section) => {
+    // instructions: check if actually landed
+    if (section.kind === "instructions") {
+      if (unmapped.includes("persona")) {
+        return { ...section, status: "unmapped", target: undefined, reason: reasonFor(section, "no_instructions_file") };
+      }
+      if (personaFile) {
+        return { ...section, status: "landed", target: personaFile, reason: undefined };
+      }
+    }
+    // skills: check if actually landed
+    if (section.kind === "skills") {
+      if (unmapped.includes("skills")) {
+        return { ...section, status: "unmapped", target: undefined, reason: reasonFor(section, "no_skills_dir") };
+      }
+      if (skillsDir) {
+        return { ...section, status: "landed", target: skillsDir, reason: undefined };
+      }
+    }
+    // mcp/memory/knowledge: the resolver already marks these landed (session /
+    // injected rows — nothing lands on disk for this layer to re-measure)
+    return section;
+  });
+
+  // Rebuild only the CONTEXT files from the sections just re-measured. Workspace
+  // entries (private data dir, team shared root) stay as the resolver scoped
+  // them against the declaration — one scoping rule, one place. One section per
+  // declared skill but ONE skills dir: dedupe by target, or N skills list N copies.
+  const visibleFiles = surface.visibleFiles.filter((f) => f.layer !== "context");
+  const seen = new Set();
+  for (const section of sections) {
+    if (section.status !== "landed" || !section.target) continue;
+    if (section.kind !== "instructions" && section.kind !== "skills") continue;
+    if (seen.has(section.target)) continue;
+    seen.add(section.target);
+    visibleFiles.push({ path: section.target, layer: "context", access: "read", scope: "agent" });
+  }
+
+  // unmapped = sections with status === 'unmapped', mapped to { kind, reason, source }
+  const unmappedStructured = sections
+    .filter((s) => s.status === "unmapped")
+    .map((s) => ({ kind: s.kind, reason: s.reason, source: s.source }));
+
+  return {
+    ...surface,
+    sections,
+    visibleFiles,
+    unmapped: unmappedStructured,
+  };
 }
 
 // One ACP wire row per registry MCP reference — the http branch of the
