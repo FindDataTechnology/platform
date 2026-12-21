@@ -98,6 +98,18 @@ test("接线: 空转换人压过 agent 层（事实 > 声明）：agent doubao�
   assert.equal(got.escalation.event.detail.to, "doubao-acp");
 });
 
+test("接线: disabledHarnesses=[doubao-cdp] → 大卡与声明 doubao 都落 doubao-acp；换人落到 codex-acp", () => {
+  const cfg = { priority: ["doubao-acp", "codex-acp", "claude-acp"], disabledHarnesses: ["doubao-cdp"] };
+  const big = resolveCardHarness(bigCard(), { harnessConfig: cfg });
+  assert.deepEqual({ harness: big.harness, via: big.via }, { harness: "doubao-acp", via: "tiered" });
+  const declared = resolveCardHarness(cardTask({ tide: { harness: "doubao" }, acceptance: [{ id: "a" }, { id: "b" }, { id: "c" }] }), { harnessConfig: cfg });
+  assert.deepEqual({ harness: declared.harness, via: declared.via }, { harness: "doubao-acp", via: "declared" });
+  const escalated = resolveCardHarness(bigCard(), { harnessConfig: cfg, listEvents: eventsReader(convEvents(DEFAULT_ESCALATION_THRESHOLD)) });
+  assert.equal(escalated.harness, "codex-acp");
+  assert.equal(escalated.escalation.event.detail.from, "doubao-acp");
+  assert.equal(escalated.escalation.event.detail.to, "codex-acp");
+});
+
 // ── 3. pack manifest 校验 ────────────────────────────────────────────────────
 
 const manifestWithAgent = (agent) => ({

@@ -34,6 +34,11 @@ export function loadHarnessConfig() {
       // ORDER, and concurrency LIMITS. All optional; absent = old behaviour.
       models: doc?.models && typeof doc.models === "object" ? doc.models : {},
       priority: Array.isArray(doc?.priority) ? doc.priority.filter((n) => typeof n === "string") : [],
+      // 临时退役的 harness（如先停用 doubao-cdp，全量走 doubao-acp）：卡级解析
+      // 命中这里时按 priority 顺序落到首个未禁用通道，不要求重写 tasks.yaml。
+      disabledHarnesses: Array.isArray(doc?.disabledHarnesses)
+        ? doc.disabledHarnesses.filter((n) => typeof n === "string" && n.trim()).map((n) => n.trim())
+        : [],
       limits: doc?.limits && typeof doc.limits === "object" ? doc.limits : {},
       // Sub-agent preference for dispatched work: "max" | "prefer" | "off".
       // Absent = "prefer" (the historical prompt guidance).
@@ -46,7 +51,7 @@ export function loadHarnessConfig() {
       rolePrefs: doc?.rolePrefs && typeof doc.rolePrefs === "object" ? doc.rolePrefs : {},
     };
   } catch {
-    return { default: null, packs: {}, agents: {}, models: {}, priority: [], limits: {}, subagents: "prefer", rolePrefs: {} };
+    return { default: null, packs: {}, agents: {}, models: {}, priority: [], disabledHarnesses: [], limits: {}, subagents: "prefer", rolePrefs: {} };
   }
 }
 
@@ -69,6 +74,7 @@ export function saveHarnessConfig(config) {
   const doc = { schema: SCHEMA, default: config.default ?? null, packs: config.packs ?? {}, agents: config.agents ?? {} };
   if (config.models && Object.keys(config.models).length) doc.models = config.models;
   if (Array.isArray(config.priority) && config.priority.length) doc.priority = config.priority;
+  if (Array.isArray(config.disabledHarnesses) && config.disabledHarnesses.length) doc.disabledHarnesses = config.disabledHarnesses;
   if (config.limits && Object.keys(config.limits).length) doc.limits = config.limits;
   if (config.subagents && config.subagents !== "prefer") doc.subagents = config.subagents;
   if (config.rolePrefs && Object.keys(config.rolePrefs).length) doc.rolePrefs = config.rolePrefs;
@@ -311,6 +317,16 @@ export function validateHarnessPrefs(patch, { known = null } = {}) {
       names.push(r.name);
     }
     value.priority = [...new Set(names)];
+  }
+  if ("disabledHarnesses" in doc) {
+    if (!Array.isArray(doc.disabledHarnesses)) return { ok: false, error: "disabledHarnesses 是数组（如 [\"doubao-cdp\"]）" };
+    const names = [];
+    for (const raw of doc.disabledHarnesses) {
+      const r = nameOk(raw, "disabledHarnesses");
+      if (r.error) return { ok: false, error: r.error };
+      if (!names.includes(r.name)) names.push(r.name);
+    }
+    value.disabledHarnesses = names;
   }
   if ("models" in doc) {
     if (!doc.models || typeof doc.models !== "object" || Array.isArray(doc.models)) return { ok: false, error: "models 是 {harness: model} 对象" };

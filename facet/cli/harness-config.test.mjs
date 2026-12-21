@@ -50,7 +50,7 @@ test("store round-trips through disk (0600)", () => {
   process.env.FACET_HOME = home;
   delete process.env.FACET_HARNESS_CONFIG;
   try {
-    assert.deepEqual(loadHarnessConfig(), { default: null, packs: {}, agents: {}, models: {}, priority: [], limits: {}, subagents: "prefer", rolePrefs: {} }, "missing file = empty config (preference plane defaults empty)");
+    assert.deepEqual(loadHarnessConfig(), { default: null, packs: {}, agents: {}, models: {}, priority: [], disabledHarnesses: [], limits: {}, subagents: "prefer", rolePrefs: {} }, "missing file = empty config (preference plane defaults empty)");
     saveHarnessConfig({ default: "doubao", packs: { p: "qwen" }, agents: { p: { a: "codex" } }, rolePrefs: { planner: { harness: "codex", model: "smart" } } });
     const loaded = loadHarnessConfig();
     assert.equal(loaded.default, "doubao");
@@ -110,6 +110,22 @@ test("config round-trip preserves models/priority/limits; old file without them 
     assert.deepEqual(legacy.models, {});
     assert.deepEqual(legacy.priority, []);
     assert.deepEqual(legacy.limits, {});
+  } finally {
+    if (prev === undefined) delete process.env.FACET_HARNESS_CONFIG; else process.env.FACET_HARNESS_CONFIG = prev;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("disabledHarnesses: save round-trips and validator preserves/dedupes names", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hc-disabled-"));
+  const prev = process.env.FACET_HARNESS_CONFIG;
+  process.env.FACET_HARNESS_CONFIG = path.join(dir, "harness.json");
+  try {
+    saveHarnessConfig({ ...loadHarnessConfig(), priority: ["doubao-acp", "codex-acp", "claude-acp"], disabledHarnesses: ["doubao-cdp"] });
+    assert.deepEqual(loadHarnessConfig().disabledHarnesses, ["doubao-cdp"]);
+    const v = validateHarnessPrefs({ disabledHarnesses: ["doubao-cdp", "doubao-cdp"] });
+    assert.deepEqual(v.value.disabledHarnesses, ["doubao-cdp"]);
+    assert.equal(validateHarnessPrefs({ disabledHarnesses: "doubao-cdp" }).ok, false);
   } finally {
     if (prev === undefined) delete process.env.FACET_HARNESS_CONFIG; else process.env.FACET_HARNESS_CONFIG = prev;
     fs.rmSync(dir, { recursive: true, force: true });

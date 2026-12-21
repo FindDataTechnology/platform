@@ -112,7 +112,7 @@ import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { terminalImplementIds } from "../lib/plan-terminal.js";
 import { trailingBlockedVerdictEvents, BLOCKED_VERDICT_EVENT } from "../lib/blocked-verdict.js";
 import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
-import { cardTierInputOf, tieredHarnessBySize, isBigCardTask, choose429FallbackHarness, applyBigCardCapacityFallback, BIG_CARD_FALLBACK_POOL_ID, BIG_CARD_FALLBACK_POOL_DEFAULT } from "./lib/harness-tiering.mjs";
+import { cardTierInputOf, tieredHarnessBySize, isBigCardTask, choose429FallbackHarness, applyBigCardCapacityFallback, applyDisabledHarnessRemap, isDoubaoPrimaryHarness, BIG_CARD_FALLBACK_POOL_ID, BIG_CARD_FALLBACK_POOL_DEFAULT } from "./lib/harness-tiering.mjs";
 import { canonicalHarnessName, facetHarnessName, legacyHarnessNames } from "../lib/harness-alias.js";
 import { harnessKnowsModel, smartModelOf } from "./lib/harness-models.mjs";
 import { harnessAvailable } from "../lib/harness-availability.js";
@@ -3654,14 +3654,21 @@ export function resolveCardHarness(task, {
   const rolePref = rolePrefRaw?.harness ? { ...rolePrefRaw, harness: canonicalHarnessName(rolePrefRaw.harness) } : rolePrefRaw;
   // multi-harness（2026-12-19）：阶梯从配置的 priority 派生，缺省 DEFAULT_LADDER。
   // 换人目标、忙时偏置、阶梯耗尽判定、零依据兜底都读这一份——不再有 harness 字面量。
+  // 配置 disabledHarnesses 里的通道（如停用的 doubao-cdp）同时从阶梯中剔除，
+  // 保证换人不会落回已退役通道。
+  const disabledHarnesses = new Set(
+    (Array.isArray(harnessCfg?.disabledHarnesses) ? harnessCfg.disabledHarnesses : [])
+      .map(canonicalHarnessName)
+      .filter(Boolean),
+  );
   const ladder = (() => {
-    const p = harnessCfg?.priority;
-    return Array.isArray(p) && p.length > 0
-      ? {
-        priority: p.map(canonicalHarnessName),
-        fallback: harnessCfg?.fallback ? canonicalHarnessName(harnessCfg.fallback) : null,
-      }
-      : DEFAULT_LADDER;
+    const source = Array.isArray(harnessCfg?.priority) && harnessCfg.priority.length > 0
+      ? harnessCfg.priority
+      : DEFAULT_LADDER.priority;
+    return {
+      priority: source.map(canonicalHarnessName).filter((h) => h && !disabledHarnesses.has(h)),
+      fallback: harnessCfg?.fallback ? canonicalHarnessName(harnessCfg.fallback) : null,
+    };
   })();
   // agent 层（add-agent-harness-layer D1）：pack agent 块的 harness 声明——压过岗位偏好，
   // 与 rolePref 共用同一份 ladder（其名字也应是阶梯成员）。
@@ -3677,7 +3684,10 @@ export function resolveCardHarness(task, {
     ladder,
   });
   // 不换人时这张卡会跑在哪：既是优先级链，也是换人事件里的 from。
-  const base = chain;
+  // 配置退役（disabledHarnesses）在这里即时重映射：如 doubao-cdp 停产时，大卡体量
+  // 分层/声明旧别名 doubao 都改落 priority 首个未禁用通道（doubao-acp），记账与
+  // 限额随最终 harness 走，不再落到 cdp 桶。
+  const base = applyDisabledHarnessRemap(chain, harnessCfg);
   // 2026-12-21 用户裁决：大卡（acc>=3 ∨ files>=4）在 doubao-cdp 不行时优先
   // codex-acp（旧配置含 claude-acp 时兼容），不先掉回 doubao-acp（同账号通道）。
   // 只在 base 为大卡 CDP 时交换阶梯里 doubao-acp / 该兜底通道的次序；小卡/声明他家的卡不受影响。
@@ -3724,7 +3734,8 @@ export function resolveCardHarness(task, {
   ) {
     ladderExhausted = true;
   }
-  return { ...final, rolePref, escalation, ladderExhausted };
+  const finalRemapped = applyDisabledHarnessRemap(final, harnessCfg);
+  return { ...finalRemapped, rolePref, escalation, ladderExhausted };
 }
 
 /** dispatch-ladder 开关：默认开；TIDE_DISPATCH_LADDER=0 完整回滚（字节等价）。 */
@@ -5239,12 +5250,13 @@ function bigCardFallbackPoolOf() {
 
 /**
  * 解析本卡生效 harness：resolveCardHarness → 429 冷却兜底 → 大卡容量兜底。
- * 只在 facet runner 且大卡落 doubao-cdp 时才查预算快照（其余卡零额外 IO）。
+ * 只在 facet runner 且大卡落豆包主通道（doubao-cdp / doubao-acp）时才查预算
+ * 快照（其余卡零额外 IO）；小时窗/并发饱和时溢出到 codex/claude 兜底池。
  */
 function resolveEffectiveCardHarness(task, opts = {}) {
   const resolved = applyHarness429Fallback(resolveCardHarness(task, opts), harnessConfig, Date.now(), { big: isBigCardTask(task) });
   if (runnerKind !== "facet" || opts.allowCapacityFallback === false) return resolved;
-  if (!isBigCardTask(task) || resolved.harness !== "doubao-cdp") return resolved;
+  if (!isBigCardTask(task) || !isDoubaoPrimaryHarness(resolved.harness)) return resolved;
   try {
     const snapshot = sessionBudgetHarnessSnapshot({ now: Date.now(), windowMs: budgetLimits?.windowMs ?? 3600000 });
     const pool = bigCardFallbackPoolOf();
