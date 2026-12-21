@@ -25,7 +25,6 @@ const {
   getWaveDb,
   createWave,
   admitSession,
-  closeSession,
   sessionBudgetStatus,
   listBudgetRefusals,
   normalizeSlotClass,
