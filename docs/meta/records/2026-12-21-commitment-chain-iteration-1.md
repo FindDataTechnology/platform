@@ -94,3 +94,4 @@
 
 - 指标影响：M1 声明覆盖率 2/100 → 3/100（worktree 口径 2/97 → 3/98）；M2–M4 分母 +1 仍 100%；M5 不变（0）。
 - 局限：`set-state` 不校验状态迁移合法性；无 `--dry-run` / 文件锁（单写者串行使用）；写面不被任何既有流程调用，纯增量、可整段回滚。
+- 落地：干净分支 `tide/commitment-chain`（worktree `~/finddata/paas-tide-cc-wt`）提交 `d9a120a885`；链的 `change.head` 指向该提交、`ancestors` 保留 `3c964ca935`（A6 可追溯），证据以 ancestors 满足新鲜度。

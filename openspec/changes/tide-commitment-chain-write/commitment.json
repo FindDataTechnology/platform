@@ -6,7 +6,10 @@
       "spec:commitment-chain"
     ],
     "state": "decided",
-    "head": "3c964ca935840b01ba1da1140ab3772e1f5426be"
+    "head": "d9a120a885a9a4aa72847faddf25d314ebbf091e",
+    "ancestors": [
+      "3c964ca935840b01ba1da1140ab3772e1f5426be"
+    ]
   },
   "verifyConditions": [
     {
