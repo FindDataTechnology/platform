@@ -40,6 +40,7 @@ metadata:
 
 - `--expect-json` 是豆包 CLI 原生 flag，facet 不认——一律用 `--json`。
 - 只用同家族模型名（跨家族被注册闸拒收）；不靠 CLI `--model` 压 `~/.claude/settings.json` 的 `model`——换网关别名。
+- 给不支持 MCP 的 harness（如 doubao）写 prompt 时，**不许要求它调 MCP**——它手里没有，会空转。
 
 ## Entry types
 
