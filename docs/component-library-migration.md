@@ -64,7 +64,7 @@ import { FormDialog } from "@finddatatechnology/facet-components/form-dialog"
 | 处置合法性 | 处置不在这三种里 → `mode-invalid`；`keep` 却写了目的地 → `keep-has-destination`；`replace`/`partial` 目的地为空 → `destination-empty` |
 | 目的地真实 | 符号不在 `facet-components` 的公共导出面上 → `unknown-destination`；符号存在但不属于写的那个子路径 → `destination-subpath-mismatch` |
 | 自相矛盾 | `keep` 的符号名与新库导出的名字撞车（库里其实有）→ `keep-but-exported` |
-| 备注与汇总 | 备注空 → `note-empty`；`partial` 备注太短（说不清保留什么）→ `partial-note-thin`；表格上方的 `<!-- migration-map: total=… -->` 与实际行数/处置计数不符 → `marker-drift` |
+| 备注与汇总 | 备注空 → `note-empty`；`partial` 备注太短（说不清保留什么）→ `partial-note-thin`；表格上方的 `<!-- migration-map: total=… -->` 与实际行数/处置计数不符 → `marker-drift`；标记漏写某个计数（如只写 `total`/`replace`/`keep`，漏了 `partial`）→ `marker-missing-key`（漏掉的键，那条处置怎么漂都没人看得见） |
 
 退出码：`0` 全绿 / `1` 有违规（逐条点名并给文档行号）/ `2` 判不出（文档、旧原语目录或包源码读不到）。
 

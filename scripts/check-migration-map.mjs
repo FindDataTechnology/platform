@@ -17,7 +17,9 @@
 //   C 处置：处置不在 replace|partial|keep；keep 却写目的地；replace/partial 目的地为空。
 //   D 目的地：符号不在公共导出面；符号存在但不属于所写子路径。
 //   E 自相矛盾：keep 的符号名与新库导出撞车（库里其实有）；备注空；partial 备注太短。
-//   F 汇总：`<!-- migration-map: total=… -->` 标记与实际行数/处置计数漂移。
+//   F 汇总：`<!-- migration-map: total=… -->` 标记与实际行数/处置计数漂移；标记缺某个
+//     处置计数（如只写 total/replace/keep，漏了 partial）同样算红——漏掉的键，该处置
+//     的漂移就再没人看得见。
 //
 // 退出码：0 全绿 / 1 有违规 / 2 判不出（文档、旧原语目录、包源码读不到）。
 //
@@ -381,6 +383,18 @@ export function checkMap(model) {
         );
       }
     }
+    // 缺键不报会静默：漏掉某个处置计数，那条处置怎么漂都没人看得见。
+    for (const key of Object.keys(counts)) {
+      if (marker[key] === undefined) {
+        violations.push(
+          violation(
+            "marker-missing-key",
+            key,
+            `计数标记没有 ${key}=…（total 与三种处置计数都要写，实际是 ${counts[key]}）`
+          )
+        );
+      }
+    }
   } else {
     violations.push(
       violation(
@@ -588,6 +602,11 @@ function selfTest() {
   test("负例：计数标记漂移（total 写 20）→ marker-drift", () => {
     const doc = real.docText.replace(/(migration-map: total=)\d+/, "$120");
     assert.match(codes(withDoc(doc)).join("\n"), /marker-drift:total/);
+  });
+
+  test("负例：计数标记漏掉某个处置计数（partial）→ marker-missing-key，不静默放过", () => {
+    const doc = real.docText.replace(/(<!--\s*migration-map:[^>]*?)partial=1\s*/, "$1");
+    assert.match(codes(withDoc(doc)).join("\n"), /marker-missing-key:partial/);
   });
 
   test("负例：备注里出现未转义的 | → row-malformed，不静默丢行", () => {
