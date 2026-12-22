@@ -11,7 +11,7 @@
 //
 // 原子性：领取 = 对 `claims` 目录建独占文件（O_EXCL）。槽位崩溃留下的 claim 由
 // 下一个槽位按 mtime TTL 回收（与 plan TTL 同量级），不依赖锁服务。
-import { readFileSync, writeFileSync, mkdirSync, openSync, closeSync, unlinkSync, statSync, readdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, openSync, closeSync, unlinkSync, statSync, readdirSync, renameSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
 import os from "node:os";
 import { createHash } from "node:crypto";
@@ -22,7 +22,12 @@ import { claimableEntry, planKey } from "./lib/pull-plan.mjs";
 import { laneSlug, laneWorktreeFor } from "./tide-drive.mjs";
 import { primaryHarness, DEFAULT_LADDER, pickHarnessForWindow } from "../lib/harness-ladder.js";
 import { canonicalHarnessName } from "../lib/harness-alias.js";
-import { harnessCredsMap } from "../lib/harness-availability.js";
+import { harnessCredsMap, harnessAvailable } from "../lib/harness-availability.js";
+import {
+  defaultHarnessCooldownFile,
+  harnessCooldownLeftMs,
+  refreshDoubaoCDPHealth,
+} from "./lib/harness-health.mjs";
 import { isPgBackend, syncSqlLines } from "../lib/tide-sync-db.js";
 const laneWorktreeHelpers = { laneSlug, laneWorktreeFor };
 
@@ -46,7 +51,15 @@ function defaultHarness(env = process.env) {
  * 与 push 轮级共用 pickHarnessForWindow；FACET_HARNESS 显式覆盖最高；
  * 配置/台账读不到 → 回退 defaultHarness()。
  */
-export async function harnessForSpawn({ env = process.env, sqlQuery = null, now = Date.now, creds = null } = {}) {
+export async function harnessForSpawn({
+  env = process.env,
+  sqlQuery = null,
+  now = Date.now,
+  creds = null,
+  probeCdp = false,
+  skipCooled = false,
+  cooldownFile = null,
+} = {}) {
   const explicit = env.FACET_HARNESS;
   if (typeof explicit === "string" && explicit.trim()) return explicit.trim();
   let cfg;
@@ -57,7 +70,18 @@ export async function harnessForSpawn({ env = process.env, sqlQuery = null, now 
   const rawPriority = Array.isArray(cfg?.priority) ? cfg.priority : [];
   const priority = [...new Set(rawPriority.map((n) => canonicalHarnessName(String(n ?? "").trim())).filter(Boolean))];
   if (!priority.length) return defaultHarness(env);
-  const primary = primaryHarness({ priority }) || defaultHarness(env);
+  // 2026-12-23 巡检：领卡前健康/冷却过滤（仅主循环 opt-in；测试默认不探测）。
+  // CDP 不可达时写 2min 健康冷却，全部 harness 冷却/无凭据则返回 null，
+  // worker 等下一拍，不领卡、不让 18 槽反复空跑。
+  let effectivePriority = priority;
+  if (probeCdp || skipCooled) {
+    const file = cooldownFile || env.TIDE_HARNESS_COOLDOWN_FILE || defaultHarnessCooldownFile(env);
+    if (probeCdp) await refreshDoubaoCDPHealth({ file, force: true, now: now() });
+    const nowMs = now();
+    effectivePriority = priority.filter((h) => harnessCooldownLeftMs(h, { file, now: nowMs }) === 0 && harnessAvailable(h, { env }));
+    if (effectivePriority.length === 0) return skipCooled ? null : (priority[0] ?? defaultHarness(env));
+  }
+  const primary = primaryHarness({ priority: effectivePriority }) || defaultHarness(env);
   const perHourFor = {};
   for (const [k, v] of Object.entries(cfg?.limits?.perHarnessPerHour ?? {})) {
     perHourFor[canonicalHarnessName(k)] = v;
@@ -77,7 +101,7 @@ export async function harnessForSpawn({ env = process.env, sqlQuery = null, now 
   const credsMap = creds && typeof creds === "object" ? creds : harnessCredsMap(priority, { env });
   return pickHarnessForWindow({
     primary,
-    priority,
+    priority: effectivePriority,
     perHourFor,
     openedInWindow,
     creds: credsMap,
@@ -172,17 +196,80 @@ function tryClaim(key) {
   } catch { return false; }
 }
 
+export function renewClaimFile(file, slotId, pid, now = Date.now()) {
+  // 心跳只续自己的认领：先确认文件里的 pid 还是自己，避免误覆盖别人刚领到的同 key。
+  let cur = null;
+  try { cur = JSON.parse(readFileSync(file, "utf8")); } catch { cur = null; }
+  if (cur && Number(cur.pid) && Number(cur.pid) !== Number(pid)) return false;
+  if (!cur) {
+    try {
+      const fd = openSync(file, "wx");
+      try { writeFileSync(fd, JSON.stringify({ slot: slotId, at: now, pid })); } finally { closeSync(fd); }
+      return true;
+    } catch (e) {
+      if (e?.code !== "EEXIST") return false;
+      try { cur = JSON.parse(readFileSync(file, "utf8")); } catch { return false; }
+      if (Number(cur.pid) && Number(cur.pid) !== Number(pid)) return false;
+    }
+  }
+  try { writeFileSync(file, JSON.stringify({ slot: slotId, at: now, pid })); return true; } catch { return false; }
+}
+
+export function claimHeartbeatMs(claimTtlMs) {
+  return Math.max(1000, Math.min(60_000, Math.floor(Number(claimTtlMs) / 3) || 60_000));
+}
+
 function release(key) {
-  try { unlinkSync(path.join(CLAIMS, encodeURIComponent(key))); } catch { /* already gone */ }
+  const file = path.join(CLAIMS, encodeURIComponent(key));
+  try {
+    const cur = JSON.parse(readFileSync(file, "utf8"));
+    if (Number(cur.pid) && Number(cur.pid) !== process.pid) return; // 已经不是自己的认领
+  } catch { /* file gone or unreadable → unlink best-effort */ }
+  try { unlinkSync(file); } catch { /* already gone */ }
 }
 
 // 快速失败冷却（2026-12-18 01:45 实证）：坏工作树会让 lane 在 0 秒退出，
 // 下一拍立即重领同一张卡——槽位 15s 一轮空烧，ready 卡永远排不进来
 // （budget-ledger-desync 连烧 40+ 分钟）。同一 key 在 COOLDOWN 内失败过就
 // 跳过并让出槽位；冷却后重试一次，仍未变好就等下一次。
+//
+// 2026-12-23 巡检：原冷却 Map 是每个 worker 进程私有的：18 个槽位各自把同一
+// key 跑成 2-12s 快速退出后，各自冷却 10min，随后 18 槽一起空闲/在 16 条
+// no-op 计划里轮转。改为 ~/.facet/dispatch/slot-cooldowns 共享 marker 文件，
+// 一个槽位判定快速退出后所有槽位都跳过，等 TTL 到期再试（写入用 rename 原子替换）。
 const FAIL_COOLDOWN_MS = Number(process.env.TIDE_SLOT_FAIL_COOLDOWN_MS || 600_000);
-const failures = new Map(); // key → last failedAt
-const cooling = (key) => Date.now() - (failures.get(key) ?? 0) < FAIL_COOLDOWN_MS;
+const COOLDOWN_DIR = path.join(path.dirname(PLAN), "slot-cooldowns");
+
+export function slotCooldownFile(key, dir = COOLDOWN_DIR) {
+  return path.join(dir, encodeURIComponent(String(key ?? "")));
+}
+
+export function isSlotCooling(key, { now = Date.now(), dir = COOLDOWN_DIR } = {}) {
+  const file = slotCooldownFile(key, dir);
+  try {
+    const entry = JSON.parse(readFileSync(file, "utf8"));
+    if (Number(entry?.until ?? 0) > now) return true;
+    try { unlinkSync(file); } catch { /* raced */ }
+  } catch { /* missing or unreadable marker = not cooling */ }
+  return false;
+}
+
+export function markSlotCooldown(key, { now = Date.now(), ms = FAIL_COOLDOWN_MS, slot = SLOT_ID, dir = COOLDOWN_DIR } = {}) {
+  try {
+    mkdirSync(dir, { recursive: true });
+    const file = slotCooldownFile(key, dir);
+    const tmp = `${file}.tmp-${process.pid}-${now.toString(36)}`;
+    writeFileSync(tmp, JSON.stringify({ until: now + Math.max(0, Number(ms) || 0), at: now, ms, slot }));
+    renameSync(tmp, file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearSlotCooldown(key, { dir = COOLDOWN_DIR } = {}) {
+  try { unlinkSync(slotCooldownFile(key, dir)); return true; } catch { return false; }
+}
 
 
 /** branch → worktree path, from git (same lookup drive uses; see its 2026-12-16 note). */
@@ -203,7 +290,7 @@ function branchPathOf() {
 }
 
 /** 跑一条 lane 到退出。返回耗时（ms）。 */
-async function runLane(entry) {
+async function runLane(entry, chosenHarness = null) {
   const t0 = Date.now();
   // worktree 复用 drive 的命名/反查规则（2026-12-16 实测：自行拼名会漏掉
   // 旧截短命名的工作树，--cwd not found、0s 空跑）。
@@ -302,9 +389,21 @@ async function runLane(entry) {
         console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} stash 失败——fail-closed，本轮拒绝在旧树启动 lane`);
       }
     }
+    // 2026-12-23：steward/first_dispatch 必须从干净的 origin/main 起跑。
+    // 旧逻辑把 drive/<change> 分支上历史交付提交（例如旧 merge 交付删除了
+    // openspec/changes/<id>/）一并 merge 进来，导致 change dir missing 永循环
+    // （实测 yongyi-memory-story-evidence-batch1 每轮 steward 37s 空退）。
+    const freshStart = entry.mode === "steward" || entry.mode === "first_dispatch";
     if (!dirty || stashed) {
       let onFreshMain = false;
-      try {
+      if (freshStart) {
+        try {
+          execFileSync("git", ["-C", wt, "reset", "--hard", "origin/main"], { stdio: "ignore", timeout: 120_000 });
+          onFreshMain = true;
+        } catch (e) {
+          console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} fresh-start reset origin/main 失败: ${String(e?.message ?? e).slice(0, 120)}`);
+        }
+      } else try {
         execFileSync("git", ["-C", wt, "merge", "origin/main", "--no-edit", "-q"], { stdio: "ignore", timeout: 180_000 });
         onFreshMain = true;
       } catch {
@@ -323,7 +422,7 @@ async function runLane(entry) {
         }
       }
       if (onFreshMain) {
-        if (stashed) {
+        if (stashed && !freshStart) {
           try {
             execFileSync("git", ["-C", wt, "stash", "pop", "-q"], { stdio: "ignore", timeout: 60_000 });
           } catch {
@@ -375,7 +474,7 @@ async function runLane(entry) {
   // rework 用普通 lane 重跑（force-redo 列表带上）；steward 是唯一需要 --role 的轮。
   if (entry.mode === "steward") args.push("--role", "steward");
   for (const tid of entry.redo ?? []) args.push("--force-redo", tid);
-  args.push("--harness", await harnessForSpawn(),
+  args.push("--harness", chosenHarness || await harnessForSpawn(),
     "--fleet", `pull-${entry.mode}-${laneWorktreeHelpers.laneSlug(entry.changeId)}-${Date.now().toString(36).slice(-5)}`,
     "--repo", wt, "--cwd", wt, "--allow-in-flight");
   return new Promise((resolve) => {
@@ -394,29 +493,51 @@ function gitHealthy(p) {
 
 async function main() {
   console.log(`[slot ${SLOT_ID}] pull worker up — plan=${PLAN} maxLive=${MAX_LIVE} poll=${POLL_MS}ms`);
+  const scriptFile = fileURLToPath(import.meta.url);
+  let loadedMtime = 0;
+  try { loadedMtime = statSync(scriptFile).mtimeMs; } catch { /* ignore */ }
   for (;;) {
+    // 自更新：槽位空闲时发现脚本已更新就退出，由 supervisor 在 10s 内补新进程。
+    // 不在跑 lane 中退出，不杀活跃任务。
+    try {
+      if (loadedMtime > 0 && statSync(scriptFile).mtimeMs !== loadedMtime) {
+        console.log(`[slot ${SLOT_ID}] worker 代码已更新——退出让 supervisor 补新进程`);
+        process.exit(0);
+      }
+    } catch { /* ignore */ }
     if (liveCount() >= MAX_LIVE) { await sleep(POLL_MS); continue; }
     const entries = readPlan();
     if (entries.length === 0) { await sleep(POLL_MS); continue; }
+    // 2026-12-23 巡检：领卡前先过 harness 健康/冷却闸。全部通道冷却/无凭据时
+    // 不领卡（避免 18 槽反复领卡→跑 35s 空等→释放），直接等下一拍探测恢复。
+    const spawnHarness = await harnessForSpawn({ probeCdp: true, skipCooled: true }).catch(() => null);
+    if (!spawnHarness) { await sleep(POLL_MS); continue; }
     const claimed = claimedKeys();
     // 先选后领：claimableEntry 只读，真正的原子性在 tryClaim（O_EXCL）
     for (;;) {
-      const pick = pickClaimable(entries, { isClaimed: (k) => claimed.has(k) || cooling(k), isInFlight: (c) => inFlight(c), poolControl: poolControlNow() });
+      const pick = pickClaimable(entries, { isClaimed: (k) => claimed.has(k) || isSlotCooling(k), isInFlight: (c) => inFlight(c), poolControl: poolControlNow() });
       if (!pick) break;
       const key = planKey(pick);
       if (!tryClaim(key)) { claimed.add(key); continue; }
       console.log(`[slot ${SLOT_ID}] 领到 ${key}（priority=${pick.priority ?? 0}）`);
+      // 长任务（真实回合 5–40min）远超 claim TTL 10min：跑 lane 期间定时续 at/mtime，
+      // 否则认领文件被别的槽位当“崩溃遗留”清掉，看板把仍在干活的席位误判成 idle/stale，
+      // 计划也会把同一条重新标成可领。
+      const claimFile = path.join(CLAIMS, encodeURIComponent(key));
+      const hb = setInterval(() => renewClaimFile(claimFile, SLOT_ID, process.pid), claimHeartbeatMs(CLAIM_TTL_MS));
+      hb.unref?.();
       try {
-        const ms = await runLane(pick);
+        const ms = await runLane(pick, spawnHarness);
         if (ms < 30_000) {
-          // 30 秒内退出=未干成活（真回合 5-40min）。记冷却，避免空烧槽位。
-          failures.set(key, Date.now());
-          console.log(`[slot ${SLOT_ID}] ⚠ ${key} ${Math.round(ms / 1000)}s 快速退出——冷却 ${FAIL_COOLDOWN_MS / 60000}min 后再试`);
+          // 30 秒内退出=未干成活（真回合 5-40min）。记共享冷却，避免空烧槽位。
+          markSlotCooldown(key, { ms: FAIL_COOLDOWN_MS, slot: SLOT_ID });
+          console.log(`[slot ${SLOT_ID}] ⚠ ${key} ${Math.round(ms / 1000)}s 快速退出——共享冷却 ${FAIL_COOLDOWN_MS / 60000}min 后再试`);
         } else {
-          failures.delete(key);
+          clearSlotCooldown(key);
           console.log(`[slot ${SLOT_ID}] ${key} 跑完 ${Math.round(ms / 1000)}s — 回来领下一条`);
         }
       } finally {
+        clearInterval(hb);
         release(key);
       }
       break; // 一轮只领一条：跑完回到顶部重新看 live/计划

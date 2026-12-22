@@ -235,17 +235,47 @@ test("rework 触发：卡 ready + wave_reviews verdict=block（卡级 gate 不 b
   assert.equal(neg.launch.length, 0);
 });
 
-test("rework 负例：判词 block 但所有判官卡已 done——是过期行，不触发", async () => {
+test("rework 正例：判官卡 done + 最新 wave_reviews=block + implement 已 done → 重开 done 实现卡", async () => {
   const { planRound } = await import("./tide-drive.mjs");
   const changes = [{
-    changeId: "c-stale",
-    cards: [{ taskId: "bl-c-stale--2.1", status: "done", kind: "review" }],
-    implementIds: ["bl-c-stale--1.1"],
+    changeId: "c-done-judge",
+    cards: [
+      { taskId: "bl-c-done-judge--1.1", status: "done", kind: "implement" },
+      { taskId: "bl-c-done-judge--2.1", status: "done", kind: "review" },
+      { taskId: "bl-c-done-judge--merge", status: "blocked", kind: "review" },
+    ],
+    implementIds: [],
+    doneImplementIds: ["bl-c-done-judge--1.1"],
     reviewVerdict: "block",
   }];
-  const { launch, skip } = planRound({ changes, rework: true });
-  assert.equal(launch.length, 0);
-  assert.match(skip[0].reason, /no blocked/);
+  const { launch } = planRound({ changes, rework: true });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "rework");
+  assert.deepEqual(launch[0].redo, ["bl-c-done-judge--1.1"]);
+  // 负例：最新判词 pass 不触发
+  const neg = planRound({ changes: [{ ...changes[0], reviewVerdict: "pass" }], rework: true });
+  assert.equal(neg.launch.length, 0);
+});
+
+test("failed 卡可见：失败的实施/判官卡进入 pool；失败 merge 卡在 admit 通过时进入 steward", async () => {
+  const { planRound } = await import("./tide-drive.mjs");
+  const { launch: poolLaunch } = planRound({
+    changes: [{ changeId: "c-failed", cards: [{ taskId: "bl-c-failed--1.1", status: "failed", kind: "implement" }], admitOk: false }],
+  });
+  assert.equal(poolLaunch.length, 1);
+  assert.equal(poolLaunch[0].mode, "pool");
+  const { launch: stewardLaunch } = planRound({
+    steward: true,
+    changes: [{ changeId: "c-merge", admitOk: true, cards: [{ taskId: "bl-c-merge--merge", status: "failed", kind: "review" }] }],
+  });
+  assert.equal(stewardLaunch.length, 1);
+  assert.equal(stewardLaunch[0].mode, "steward");
+  const { launch: blockedSteward } = planRound({
+    steward: true,
+    changes: [{ changeId: "c-merge2", admitOk: true, cards: [{ taskId: "bl-c-merge2--merge", status: "blocked", kind: "review" }] }],
+  });
+  assert.equal(blockedSteward.length, 1);
+  assert.equal(blockedSteward[0].mode, "steward");
 });
 
 // b7 23:58：自动轮绝不重开 done 卡；judgement block 而无非 done 实现卡 → 只 requeue 判官
@@ -696,10 +726,67 @@ test("planBuildableOf: 没有 openspec/changes/<id> 目录的幽灵 change 被�
     assert.equal(ghost.ok, false);
     assert.match(ghost.reason, /change dir missing from repo/);
     fs.mkdirSync(path.join(repo, "openspec", "changes", "legacy-change"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "openspec", "changes", "legacy-change", "tasks.md"), "- [ ] one\n");
     assert.equal(planBuildableOf("legacy-change", { repo }).ok, true);
+    // notes-only 残留目录（无 tasks.yaml / tasks.md）不得派发（tide-archive-sweep-durable-push 形态）
+    fs.mkdirSync(path.join(repo, "openspec", "changes", "notes-only", "notes"), { recursive: true });
+    const notesOnly = planBuildableOf("notes-only", { repo });
+    assert.equal(notesOnly.ok, false);
+    assert.match(notesOnly.reason, /neither tasks\.yaml nor tasks\.md/);
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
   }
+});
+
+test("planRound: PG JSON needs 的阻塞前置（含传递闭包）触发 skip，tree 变化或无关 needs 则放行", () => {
+  const cards = [
+    { taskId: "bl-demo--1.1", status: "done", kind: "implement", needs: [] },
+    { taskId: "bl-demo--1.2", status: "blocked", kind: "implement", needs: '["bl-demo--1.1"]' },
+    { taskId: "bl-demo--3.1", status: "queued", kind: "implement", needs: '["bl-demo--1.2"]' },
+    { taskId: "bl-demo--3.2", status: "queued", kind: "implement", needs: '["bl-demo--3.1"]' },
+    { taskId: "bl-demo--merge", status: "queued", kind: "review", needs: '["bl-demo--3.2"]' },
+  ];
+  const change = {
+    changeId: "demo",
+    cards,
+    blockedTaskIds: ["bl-demo--1.2"],
+    treeChangedSince: false,
+  };
+  const blocked = planRound({ changes: [change] });
+  assert.equal(blocked.launch.length, 0);
+  assert.match(blocked.skip[0].reason, /blocked on blocked prerequisites/);
+
+  const moved = planRound({ changes: [{ ...change, cards: structuredClone(cards), treeChangedSince: true }] });
+  assert.equal(moved.launch.length, 1);
+  assert.equal(moved.launch[0].mode, "pool");
+
+  const ready = planRound({ changes: [{
+    changeId: "ready-demo",
+    cards: [
+      { taskId: "bl-ready-demo--1.1", status: "blocked", kind: "implement", needs: '[]' },
+      { taskId: "bl-ready-demo--2.1", status: "ready", kind: "implement", needs: '[]' },
+    ],
+    blockedTaskIds: ["bl-ready-demo--1.1"],
+    treeChangedSince: false,
+  }] });
+  assert.equal(ready.launch.length, 1, "无阻塞 needs 的 ready 卡照常开工");
+});
+
+test("supersededCombinedJudgeIds: combined 判官计划里旧的分卡 review/verify id 被识别为过期行", async () => {
+  const { supersededCombinedJudgeIds } = await import("./tide-drive.mjs");
+  const plan = {
+    reviewVerify: "combined",
+    tasks: [
+      { id: "1.1", kind: "implement" },
+      { id: "2.1", kind: "review" },
+      { id: "3.1", kind: "verify" },
+    ],
+  };
+  assert.deepEqual([...supersededCombinedJudgeIds({ changeId: "demo", plan })].sort(), [
+    "bl-demo--2.1",
+    "bl-demo--3.1",
+  ]);
+  assert.equal(supersededCombinedJudgeIds({ changeId: "demo", plan: { tasks: plan.tasks } }).size, 0);
 });
 
 test("pull slot worker 起 lane 前必须合并 origin/main（不得跑钉死旧代码的 worktree）", () => {
@@ -742,4 +829,19 @@ test("envGatedOnly 负例：有 codeable 卡的 change 照常进 rework（不误
   });
   assert.equal(launch.length, 1);
   assert.equal(launch[0].mode, "rework");
+});
+
+test("env-gated ready judge card is not re-dispatched as pool work (env-round owns it)", async () => {
+  const { planRound } = await import("./tide-drive.mjs");
+  const changes = [{
+    changeId: "c-env-ready",
+    cards: [
+      { taskId: "bl-c-env-ready--1.1", status: "done", kind: "implement" },
+      { taskId: "bl-c-env-ready--3.1", status: "ready", kind: "verify", gateVerdict: "env_gated_pending" },
+    ],
+    envGatedPendingJudgement: true,
+  }];
+  const { launch, skip } = planRound({ changes });
+  assert.equal(launch.length, 0);
+  assert.match(skip[0].reason, /env-gated pending/);
 });

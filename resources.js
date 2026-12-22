@@ -462,7 +462,7 @@ export async function artifactsForSession({ sessionId, sinceMs = null, limit = 8
       .getDb()
       .prepare(
         `SELECT id, type, title, file_path, created_at FROM resources
-         WHERE session_id = ? AND (? IS NULL OR created_at >= ?)
+         WHERE session_id = ? AND (CAST(? AS TEXT) IS NULL OR created_at >= CAST(? AS TEXT))
          ORDER BY created_at DESC, rowid DESC LIMIT ?`,
       )
       .all(sessionId, sinceIso, sinceIso, capped);

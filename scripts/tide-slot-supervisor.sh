@@ -15,7 +15,8 @@ if [ -f "$PIDFILE" ]; then
   fi
 fi
 echo $$ > "$PIDFILE"
-trap 'rm -f "$PIDFILE"' EXIT INT TERM
+trap 'rm -f "$PIDFILE"' EXIT
+trap 'rm -f "$PIDFILE"; exit 0' INT TERM
 want=${TIDE_SLOT_TARGET:-18}
 interval=${TIDE_SLOT_SUPERVISOR_INTERVAL:-10}
 echo "$(date '+%F %T') supervisor up pid=$$ repo=$REPO want=$want interval=${interval}s" >> "$LOG"
@@ -25,8 +26,16 @@ while true; do
   if [ "$have" -lt "$want" ]; then
     i=0
     while [ "$have" -lt "$want" ]; do
+      used_ids=""
+      for p in $(pgrep -f '[n]ode .*/scripts/tide-slot-worker\.mjs$' || true); do
+        id=$(ps eww -p "$p" 2>/dev/null | tr ' ' '\n' | sed -n 's/^TIDE_SLOT_ID=//p' | head -1)
+        [ -n "$id" ] && used_ids="$used_ids $id"
+      done
+      # shellcheck disable=SC2086
+      next_id=$(node "$REPO/scripts/tide-slot-seat.mjs" "$$" "$want" $used_ids)
+      [ -n "$next_id" ] || break
       i=$((i + 1))
-      TIDE_SLOT_ID="slot-p$$-$i" nohup node "$REPO/scripts/tide-slot-worker.mjs" >> /tmp/pull-slots.log 2>&1 &
+      TIDE_SLOT_ID="$next_id" nohup node "$REPO/scripts/tide-slot-worker.mjs" >> /tmp/pull-slots.log 2>&1 &
       have=$((have + 1))
     done
     echo "$(date '+%F %T') refilled +$i -> want=$want" >> "$LOG"

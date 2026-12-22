@@ -502,6 +502,10 @@ const EXCLUDE_PATHS = new Set([
   // 是否干净；公开仓的 domains.json 清洁已由本 scrubber 保证，不需要在公开面再列一遍黑名单。
   "scripts/check-domains-no-private-paths.mjs",
   "scripts/test-domains-privacy-gate.mjs",
+  // 导入计划分类器测试：引用被整目录排除的私有工具链 pg/import/lib/model.js。
+  // 留在公开快照会在 unit 阶段 ERR_MODULE_NOT_FOUND，并触发孤儿 import 扫描；
+  // 随私有工具链一起排除（参见上面 test-domains-privacy-gate 的成对排除先例）。
+  "scripts/test-platform-import-model.mjs",
   // Live probes a shipped test only asserts to be ABSENT (OPTIONAL_PROBES in
   // test-agent-runner-identity): tailnet IPs, deliberately not public. An
   // explicit EXCLUDE_PATHS entry is checked first, so the derived
@@ -517,7 +521,14 @@ const EXCLUDE_PATHS = new Set([
 // 它本该永不进仓（已写进 .git/info/exclude），但本仓是多会话共用工作树——
 // 别人一次 `git add -A` 就足以把它们提交，而下一次快照会把它们推到公开仓。
 // 所以在这里再堵一道：进仓也不出仓。
-const EXCLUDE_PREFIXES_EXTRA = [".githooks/", "servers/fd-health-mcp/", "docs/sub2api-fork-patches/", "evidence/", ".facet-home/"];
+const EXCLUDE_PREFIXES_EXTRA = [".githooks/", "servers/fd-health-mcp/", "docs/sub2api-fork-patches/", "evidence/", ".facet-home/",
+  // PG 迁移导入/对账工具链（pg/import/）：内含集群节点名与内网 tailnet IP，属私有运维工具；
+  // 运行时镜像不引用它（server/lib/facet/packages 均无 import），整目录不入公开快照。
+  "pg/import/",
+  // 本机 PG 切流/隧道运维：launchd 常驻隧道 plist 含内网 tailnet IP 与 ClusterIP，
+  // cutover 脚本含节点名与本机 worktree 路径；均为私有本地运维，运行时镜像不引用。
+  "scripts/launchd/",
+  "scripts/tide-pg-cutover.sh"];
 
 const EXCLUDE_PREFIXES = [
   // 广场站点生成产物与部署跑本（2026-11-03 禁品扫描拦下：雷池 IP、真实市场邮箱）：
@@ -1138,8 +1149,26 @@ try {
       // a release loses code, so restore every base-only path from the fetched
       // base instead of refusing — "additive" then holds by construction, and a
       // genuine internal deletion still shows up as a diff hunk, never as a drop.
-      execFileSync("git", ["checkout", "FETCH_HEAD", "--", ...dels], { cwd: OUT });
-      console.log(`kept ${dels.length} base-only file(s) (additive re-publish): ${dels.slice(0, 5).join(", ")}${dels.length > 5 ? ", …" : ""}`);
+      //
+      // 例外：以下路径是有意从公开面撤下的内部运维工具（内网 tailnet IP、
+      // ClusterIP、集群节点名），即便旧基座里留有副本也不得恢复，否则会把
+      // 泄漏重新带回公开仓。其余基座独有文件按惯例保留。
+      const DROP_FROM_BASE = new Set([
+        "scripts/launchd/cloud.finddata.fd-shared-pg-pf.plist",
+        "scripts/tide-pg-cutover.sh",
+        // 导入分类器测试：随私有 pg/import 工具链一并排除（EXCLUDE_PATHS 已列）；
+        // 旧基座残留副本不得经 additive restore 带回，否则 unit 阶段孤儿 import 复现。
+        "scripts/test-platform-import-model.mjs",
+      ]);
+      const restore = dels.filter((d) => !DROP_FROM_BASE.has(d));
+      const dropped = dels.filter((d) => DROP_FROM_BASE.has(d));
+      if (restore.length > 0) {
+        execFileSync("git", ["checkout", "FETCH_HEAD", "--", ...restore], { cwd: OUT });
+      }
+      if (dropped.length > 0) {
+        console.log(`dropped ${dropped.length} now-internal-only file(s): ${dropped.join(", ")}`);
+      }
+      console.log(`kept ${restore.length} base-only file(s) (additive re-publish): ${restore.slice(0, 5).join(", ")}${restore.length > 5 ? ", …" : ""}`);
     }
 
     execFileSync(

@@ -18,9 +18,9 @@
 //
 // WAL, snake_case columns, camelCase API — identical to the other sqlite stores.
 
-import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
+import { openFacetDatabase } from "../lib/facet-pg-store.js";
 
 export const FLEET_STATES = ["active", "paused", "archived"];
 export const FLEET_ORIGINS = ["facet"];
@@ -171,8 +171,7 @@ export function createFleetDatabase({ file } = {}) {
   const dir = path.dirname(file);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
-  const db = new Database(file);
-  db.pragma("journal_mode = WAL");
+  const { db } = openFacetDatabase({ file, label: "fleets" });
 
   db.exec(`CREATE TABLE IF NOT EXISTS fleets (
     id TEXT PRIMARY KEY,

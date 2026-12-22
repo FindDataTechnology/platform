@@ -4,7 +4,7 @@
 // 每个场景必须写成真实锚（文件/命令/结构断言）；TODO 桩一律红。
 import { execFileSync, spawnSync } from "node:child_process";
 import os from "node:os";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PgSyncDatabase } from "../lib/pg-sync.js";
@@ -451,6 +451,49 @@ const CHECKS = {
     const src = read("scripts/tide-drive.mjs");
     if (!/change_awaiting_review|changes_requested|approval/.test(src)) fail("无审批门 skip 理由锚");
     return "drive 有 change_awaiting_review / changes_requested 具名 skip";
+  },
+  "us-tide-blueprint-drives-itself.A1": () => {
+    const r = spawnSync("node", [path.join(ROOT, "scripts/check-product-blueprint.mjs"), "--strict"], { cwd: ROOT, encoding: "utf8", timeout: 120_000, maxBuffer: 32 << 20 });
+    if (r.status !== 0) fail(`check-product-blueprint --strict exit=${r.status}: ${String(r.stderr || r.stdout).slice(-200)}`);
+    const out = String(r.stdout || "");
+    if (!/strict 通过/.test(out)) fail("strict 输出缺「strict 通过」");
+    const okLines = out.split("\n").filter((l) => /^product-blueprints\/[^:]+: OK — \d+ story\(ies\), version \d+/.test(l));
+    if (okLines.length < 10) fail(`逐文件 story 数/version 行只有 ${okLines.length} 行`);
+    const bad = path.join(os.tmpdir(), `bad-bp-probe-${process.pid}.yaml`);
+    writeFileSync(bad, "schema: product-blueprint\nversion: 1\nuser_stories:\n  - id: us-bad\n    title: t\n    acceptance: []\n");
+    const neg = spawnSync("node", [path.join(ROOT, "scripts/check-product-blueprint.mjs"), "--strict", bad], { cwd: ROOT, encoding: "utf8", timeout: 60_000 });
+    try { rmSync(bad, { force: true }); } catch {}
+    if (neg.status === 0) fail("负例：缺字段的坏蓝图未非零退出");
+    if (!/BLUEPRINT_FIELD_MISSING|out_of_scope/.test(String(neg.stdout || "") + String(neg.stderr || ""))) fail("负例输出未点名缺项");
+    return `${okLines.length} 个蓝图文件逐条 OK；坏蓝图负例 exit=${neg.status} 并点名缺项`;
+  },
+  "us-tide-blueprint-drives-itself.A2": () => {
+    const r = spawnSync("node", [path.join(ROOT, "scripts/check-product-blueprint.mjs"), "changes", "--strict"], { cwd: ROOT, encoding: "utf8", timeout: 120_000, maxBuffer: 32 << 20 });
+    if (r.status !== 0) fail(`check-product-blueprint changes --strict exit=${r.status}: ${String(r.stderr || r.stdout).slice(-200)}`);
+    const out = String(r.stdout || "");
+    if (!/strict 通过/.test(out)) fail("changes --strict 输出缺「strict 通过」");
+    const src = read("scripts/check-product-blueprint.mjs");
+    if (!/crossCheckRelations/.test(src)) fail("校检器源码缺 crossCheckRelations 判据锚");
+    if (!/parseChangeStoryDeclaration/.test(src)) fail("校检器源码缺 parseChangeStoryDeclaration 判据锚");
+    return "changes --strict exit 0，双侧登记/豁免判据锚在";
+  },
+  "us-tide-blueprint-drives-itself.A3": () => {
+    const l = run(["blueprint", "list"]);
+    if (l.code !== 0) fail(`tide blueprint list exit=${l.code}: ${l.out.slice(0, 150)}`);
+    const storyLines = l.out.split("\n").filter((s) => /^\s+\S+\s+(ready|verified|blocked|draft)\s+changes\(\d+\)/.test(s));
+    if (storyLines.length < 10) fail(`blueprint list 逐故事 status/changes 行只有 ${storyLines.length} 行`);
+    const outFile = path.join(os.tmpdir(), `tide-blueprint-board-probe-${process.pid}.json`);
+    try { rmSync(outFile, { force: true }); } catch {}
+    const b = run(["blueprint", "board", "--out", outFile], { timeout: 240_000 });
+    if (b.code !== 0) fail(`tide blueprint board exit=${b.code}`);
+    if (!existsSync(outFile)) fail("board --out 未写出文件");
+    let doc = null;
+    try { doc = JSON.parse(readFileSync(outFile, "utf8")); } catch { fail("board 输出不是合法 JSON"); }
+    try { rmSync(outFile, { force: true }); } catch {}
+    if (!Array.isArray(doc?.boards) || doc.boards.length === 0) fail("board JSON 缺 boards[]");
+    const verdicts = new Set(doc.boards.flatMap((p) => (p.stories || []).map((s) => s.verdict)));
+    if (![...verdicts].every((v) => typeof v === "string" && v.length > 0)) fail("board 存在空 verdict（伪造/缺失）");
+    return `${storyLines.length} 行 status/changes，board 写出 ${doc.boards.length} 个产品板`;
   },
 };
 const check = CHECKS[`${story}.${scenario}`];

@@ -5,7 +5,7 @@
 //   2) claimableEntry：返回的首条可领条目 = 计划排序后的最高优先级可领项。
 //   3) 多轮合并：旧条目未过期且同 key 时，新 priority 生效；跨轮 priority 不反转。
 //   4) repo/redo/planGaps 等附加字段随 priority 一同穿过 mergePlan。
-//   5) 同 priority 不同 mode：mode 等级优先于 priority（rework > steward > first_dispatch > pool）。
+//   5) 同 priority 不同 mode：mode 等级优先于 priority（steward > first_dispatch > rework > pool；2026-12-23 收口/点火不再被返修长队饿死）。
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -117,7 +117,7 @@ test("mergePlan：planGaps 数组随条目穿过", () => {
   assert.deepEqual(out[0].planGaps, ["gap1", "gap2"]);
 });
 
-// ── 5) mode 等级优先于 priority（rework > steward > first_dispatch > pool）──
+// ── 5) mode 等级优先于 priority（steward > first_dispatch > rework > pool）──
 test("mergePlan：rework 即使 priority 为 0 也排在 pool priority 100 之前", () => {
   const prev = [
     { changeId: "pool-high", mode: "pool", at: NOW, priority: 100 },
@@ -126,6 +126,17 @@ test("mergePlan：rework 即使 priority 为 0 也排在 pool priority 100 之�
   const out = mergePlan(prev, [], { now: NOW, ttlMs: 120_000 });
   assert.equal(out[0].changeId, "rework-low", "rework mode 等级高于 pool，排在最前");
   assert.equal(out[1].changeId, "pool-high");
+});
+
+test("mergePlan：steward/first_dispatch 优先于 rework 长队，但 rework 仍优先于 pool", () => {
+  const prev = [
+    { changeId: "pool-high", mode: "pool", at: NOW, priority: 100 },
+    { changeId: "rework-low", mode: "rework", at: NOW, priority: 0 },
+    { changeId: "fd", mode: "first_dispatch", at: NOW, priority: 0 },
+    { changeId: "steward", mode: "steward", at: NOW, priority: 0 },
+  ];
+  const out = mergePlan(prev, [], { now: NOW, ttlMs: 120_000 });
+  assert.deepEqual(out.map((e) => e.mode), ["steward", "first_dispatch", "rework", "pool"]);
 });
 
 test("mergePlan：steward 排在 first_dispatch 与 pool 之间", () => {
@@ -188,4 +199,29 @@ test("claimableEntry：全部不可领 → null", () => {
   assert.equal(claimableEntry(entries, { isInFlight: () => true }), null);
   const claimed = new Set([planKey(entries[0])]);
   assert.equal(claimableEntry(entries, { isClaimed: (k) => claimed.has(k) }), null);
+});
+
+// ── 8) 拥有某 mode 的轮次重发完整候选集，旧死条目不能靠 TTL 续命 ───────────
+test("mergePlan：replaceModes 清掉该 mode 的旧死条目，其它 mode 原样保留", () => {
+  const prev = [
+    { changeId: "dead-rework", mode: "rework", at: NOW, priority: 0 },
+    { changeId: "old-pool", mode: "pool", at: NOW, priority: 5 },
+    { changeId: "steward-1", mode: "steward", at: NOW, priority: 0 },
+  ];
+  const next = [{ changeId: "live-rework", mode: "rework", at: NOW, priority: 0 }];
+  const out = mergePlan(prev, next, { now: NOW, ttlMs: 120_000, replaceModes: ["rework"] });
+  assert.equal(out.some((e) => e.changeId === "dead-rework"), false);
+  assert.equal(out.some((e) => e.changeId === "live-rework"), true);
+  assert.equal(out.some((e) => e.changeId === "old-pool"), true);
+  assert.equal(out.some((e) => e.changeId === "steward-1"), true);
+});
+
+test("mergePlan：main 轮 replaceModes=[pool,rework] 同时清两类的旧死条目", () => {
+  const prev = [
+    { changeId: "dead-rework", mode: "rework", at: NOW, priority: 0 },
+    { changeId: "dead-pool", mode: "pool", at: NOW, priority: 0 },
+    { changeId: "steward-1", mode: "steward", at: NOW, priority: 0 },
+  ];
+  const out = mergePlan(prev, [], { now: NOW, ttlMs: 120_000, replaceModes: ["pool", "rework"] });
+  assert.deepEqual(out.map((e) => e.changeId), ["steward-1"]);
 });

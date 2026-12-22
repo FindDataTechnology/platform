@@ -1,6 +1,6 @@
 ---
 story: none
-story_exempt_reason: "部署形态变更：知识库从 platform 进程内嵌改为独立服务，产品行为与读面不变（zhiku-knowledge.yaml 现有 7 条故事均描述产品行为，无「部署形态」故事；新增此类故事须主人先批蓝图修订）"
+story_exempt_reason: "纯工具/测试基建：部署形态变更：知识库从 platform 进程内嵌改为独立服务，产品行为与读面不变（zhiku-knowledge.yaml 现有 7 条故事均描述产品行为，无「部署形态」故事；新增此类故事须主人先批蓝图修订）"
 ---
 
 # knowledge-standalone-deploy — 知识库独立部署，不再随 platform 重打包

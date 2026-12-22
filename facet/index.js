@@ -23,6 +23,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
+import { createRequestMetrics } from "./request-metrics.js";
 import { TURN_TIMEOUT_MS } from "./task-thread-replier.js";
 import { createPackRegistry, registerPackRoutes } from "../packages/facet-market/src/packs.js";
 import { createSupplyStore, registerSupplyStoreRoutes } from "../gateway/supply-store.js";
@@ -50,7 +51,11 @@ import { registerSolutionRoutes } from "./solution-routes.js";
 import { registerSessionRoutes } from "./session-routes.js";
 import { localIdentityPosture, localIdentity, registerBoardRoutes } from "./board-dispatch.js";
 import { registerTideOverviewRoutes, registerTideConfigRoute, tideDbPath } from "./tide-overview-routes.js";
+import { registerAssistantRoutes, readRetroFromDb } from "./assistant-routes.js";
 import { registerTideTaskRoutes } from "./tide-task-routes.js";
+// Tide read-face backend resolution (PG-first, SQLite fallback) — one shared
+// opener so every /api/tide/* face picks the same source.
+import { tideReadTarget } from "./tide-read-db.js";
 import { registerTaskThreadRoutes } from "./task-thread-routes.js";
 import { registerTidePlanRoutes } from "./tide-plan-routes.js";
 // Dispatch-policy read/write face (tide-card-harness-routing 1.3): GET/PUT
@@ -106,6 +111,10 @@ const DATA_ROOT = process.env.FACET_DATA_ROOT || process.env.DATA_ROOT || (proce
 // facet $HOME lives inside the pod: a reboot wiped it. fleets.db keeps ONLY
 // fleet organization data.
 configureWaveLedgerDb(tideDbPath());
+// Boot-time backend declaration: PG env present → shared Postgres; otherwise
+// the SQLite ledger file below. Log names the backend only, never credentials.
+const tideReadTargetInfo = tideReadTarget(tideDbPath());
+console.log(`[tide-read] backend=${tideReadTargetInfo.backend} file=${tideReadTargetInfo.dbFile ?? "(default tide.db)"}`);
 const FLEET_DB_FILE = path.join(DATA_ROOT, "fleets.db");
 // The SPA shell. Default is MODULE-relative (…/web/dist beside this service),
 // not cwd-relative: `facet board` starts this process from whatever directory
@@ -191,7 +200,12 @@ app.disable("x-powered-by");
 // jsonLimit is shadowed — Express runs this one first.
 app.use(express.json({ limit: "24mb" }));
 
+// L1-platform request metrics recorder (ring buffer of /api/* responses; no external deps).
+const requestMetrics = createRequestMetrics();
+app.use(requestMetrics.middleware());
+
 app.get("/api/health", (_req, res) => res.json({ ok: true, service: "facet" }));
+app.get("/api/metrics", (_req, res) => res.json({ ok: true, service: "facet", ...requestMetrics.snapshot(), uptimeSec: Math.round(process.uptime()), rssBytes: process.memoryUsage().rss }));
 
 // Identity probe for the SPA header. `creator`/`admin` are computed HERE —
 // the group-name envs (PACK_CREATOR_GROUPS / ADMIN_GROUPS) are server
@@ -350,6 +364,15 @@ if (localPosture.localMode) {
 // the honest mount reason. The write face above exists only in the localMode
 // block, so the read face and the write face agree by construction.
 registerTideOverviewRoutes(app, { resolveUser, posture: localPosture });
+registerAssistantRoutes(app, {
+  resolveUser,
+  readSlotsSnapshot: async () => {
+    const { readSlotsSnapshot } = await import("./tide-slots.js");
+    return readSlotsSnapshot({ target: Number(process.env.TIDE_SLOT_TARGET || 18) || 18 });
+  },
+  getMetrics: () => ({ ok: true, service: "facet", ...requestMetrics.snapshot(), uptimeSec: Math.round(process.uptime()), rssBytes: process.memoryUsage().rss }),
+  readRetro: ({ days = 7 } = {}) => readRetroFromDb(tideDbPath(), days),
+});
 
 // Task detail / lanes surface (facet-task-dashboard-interaction 1.1): the
 // board could READ cards but had no detail or action face. Same two-posture

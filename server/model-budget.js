@@ -226,7 +226,7 @@ export function createBudgetEngine({ db, config, now = () => Date.now() } = {}) 
     const rows = db.prepare(
       `SELECT owner, fleet, model, tier, used, window_start AS windowStart, window_end AS windowEnd
        FROM model_budget_scope
-       WHERE window_end > ? AND (? IS NULL OR window_end > ?)
+       WHERE window_end > ? AND (CAST(? AS BIGINT) IS NULL OR window_end > CAST(? AS BIGINT))
        ORDER BY used DESC, owner, fleet, model, tier`
     ).all(nowMs, sinceMs, sinceMs ?? nowMs);
     return rows.map((r) => ({

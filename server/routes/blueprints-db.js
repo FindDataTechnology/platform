@@ -14,6 +14,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { storeDir } from "../../paths.js";
 import { credentialFindings, v1FormatFindings } from "../blueprint-validate.js";
+import { openPlatformStore, isPgHandle } from "../../lib/platform-store.js";
 
 export const BLUEPRINT_STATUSES = ["draft", "approved", "cast"];
 
@@ -44,35 +45,43 @@ function assertStorable(content) {
 export function createBlueprintDatabase({ file } = {}) {
   const dbPath = file || path.join(storeDir("data"), "blueprints.db");
 
+  // 显式 file 是测试夹具：直接开 SQLite；否则 PG-first（blueprints schema）。
   const dir = path.dirname(dbPath);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+  if (file) {
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   }
+  const store = file
+    ? { db: new Database(dbPath), backend: "sqlite" }
+    : openPlatformStore({ kind: "blueprints", sqlitePath: dbPath });
+  const db = store.db;
 
-  const db = new Database(dbPath);
-  db.pragma("journal_mode = WAL");
+  if (store.backend === "sqlite") {
+    db.pragma("journal_mode = WAL");
 
-  // created_at/updated_at 是机器时间戳（ms int，随 fleets 仓俗）；approved_at
-  // 是批准凭据（ISO 文本，原样进铸造追溯 _casting 段）。
-  db.exec(`CREATE TABLE IF NOT EXISTS blueprints (
-    id TEXT PRIMARY KEY,
-    owner_email TEXT NOT NULL,
-    name TEXT NOT NULL,
-    one_line TEXT NOT NULL DEFAULT '',
-    out_of_scope TEXT NOT NULL DEFAULT '',
-    content_json TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'draft',
-    version INTEGER NOT NULL DEFAULT 1,
-    approved_by TEXT,
-    approved_at TEXT,
-    diff_summary TEXT,
-    cast_pack_id TEXT,
-    cast_pack_version INTEGER,
-    trial_report_json TEXT,
-    created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL
-  )`);
-  db.exec(`CREATE INDEX IF NOT EXISTS blueprints_owner_idx ON blueprints(owner_email, updated_at DESC)`);
+    // created_at/updated_at 是机器时间戳（ms int，随 fleets 仓俗）；approved_at
+    // 是批准凭据（ISO 文本，原样进铸造追溯 _casting 段）。
+    db.exec(`CREATE TABLE IF NOT EXISTS blueprints (
+      id TEXT PRIMARY KEY,
+      owner_email TEXT NOT NULL,
+      name TEXT NOT NULL,
+      one_line TEXT NOT NULL DEFAULT '',
+      out_of_scope TEXT NOT NULL DEFAULT '',
+      content_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'draft',
+      version INTEGER NOT NULL DEFAULT 1,
+      approved_by TEXT,
+      approved_at TEXT,
+      diff_summary TEXT,
+      cast_pack_id TEXT,
+      cast_pack_version INTEGER,
+      trial_report_json TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`);
+    db.exec(`CREATE INDEX IF NOT EXISTS blueprints_owner_idx ON blueprints(owner_email, updated_at DESC)`);
+  }
+  // PG：blueprints 基线表由 platform-pg-migrate.sql 幂等建好。
+
 
   function deserialize(row) {
     if (!row) return null;
@@ -133,11 +142,14 @@ export function createBlueprintDatabase({ file } = {}) {
     },
 
     listBlueprints(ownerEmail) {
+      const kindExpr = isPgHandle(db)
+        ? "content_json::jsonb->>'kind' AS kind_json"
+        : "json_extract(content_json, '$.kind') AS kind_json";
       return db
         .prepare(
           `SELECT id, owner_email, name, one_line, status, version, approved_by, approved_at,
                   cast_pack_id, cast_pack_version, created_at, updated_at,
-                  json_extract(content_json, '$.kind') AS kind_json
+                  ${kindExpr}
            FROM blueprints WHERE owner_email = ? ORDER BY updated_at DESC`,
         )
         .all(ownerEmail)

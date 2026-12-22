@@ -155,8 +155,8 @@ export function subagentUsageByParent({ parentSessionId = null, parentTurnId = n
               prompt_tokens AS promptTokens, completion_tokens AS completionTokens,
               total_tokens AS totalTokens
          FROM subagent_usage_events
-         WHERE (? IS NULL OR parent_session_id = ?)
-           AND (? IS NULL OR parent_turn_id = ?)
+         WHERE (CAST(? AS TEXT) IS NULL OR parent_session_id = CAST(? AS TEXT))
+           AND (CAST(? AS TEXT) IS NULL OR parent_turn_id = CAST(? AS TEXT))
          ORDER BY ts ASC`,
     )
     .all(parentSessionId, parentSessionId, parentTurnId, parentTurnId);
