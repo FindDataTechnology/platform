@@ -797,6 +797,22 @@ async function main() {
     // of env_gated_pending (measured 2026-12-22: all env-round refusals were
     // ENV_ROUND_NOT_ENV_GATED despite a recorded env_gated_pending verdict).
     refreshEvidenceGate(taskId, { verdict: gate.verdict, missing: gate.missing ?? [], checks: gate.checks, envGatedPending: gate.envGatedPending ?? null });
+    // env_gated_pending is NOT a failure: the codeable half passed and the card
+    // is ready for `tide env-round`. Older regate runs left such cards `blocked`
+    // (from an earlier block/unknown verdict), where completeTask refuses them
+    // forever — re-open the edge so the env-round consumer can settle them.
+    if (gate.verdict === "env_gated_pending" && task.status === "blocked") {
+      try {
+        const reopened = taskTransitionById(taskId, "ready", {
+          now: Date.now(),
+          reason: "env_gated_pending",
+          detail: { verdict: gate.verdict, envGatedTaskIds: gate.envGatedPending?.taskIds ?? [] },
+        });
+        if (!reopened?.ok) console.error(`[tide-regate] env-gated reopen FAILED: ${reopened?.code ?? "?"}`);
+      } catch (e) {
+        console.error(`[tide-regate] env-gated reopen FAILED: ${e?.message ?? e}`);
+      }
+    }
   }
 
   // ── tide-regate-block-transition 1.1: a block verdict IS a state change ────

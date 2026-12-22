@@ -773,3 +773,18 @@ test("envGatedOnly 负例：有 codeable 卡的 change 照常进 rework（不误
   assert.equal(launch.length, 1);
   assert.equal(launch[0].mode, "rework");
 });
+
+test("env-gated ready judge card is not re-dispatched as pool work (env-round owns it)", async () => {
+  const { planRound } = await import("./tide-drive.mjs");
+  const changes = [{
+    changeId: "c-env-ready",
+    cards: [
+      { taskId: "bl-c-env-ready--1.1", status: "done", kind: "implement" },
+      { taskId: "bl-c-env-ready--3.1", status: "ready", kind: "verify", gateVerdict: "env_gated_pending" },
+    ],
+    envGatedPendingJudgement: true,
+  }];
+  const { launch, skip } = planRound({ changes });
+  assert.equal(launch.length, 0);
+  assert.match(skip[0].reason, /env-gated pending/);
+});
