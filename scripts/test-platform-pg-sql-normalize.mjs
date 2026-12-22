@@ -37,6 +37,15 @@ test("instr(needle, haystack) 改写为 position(needle in haystack)", () => {
   );
 });
 
+test("instr 的 needle 是 CAST 表达式时仍翻成 position(CAST(...) in haystack)", () => {
+  const sql =
+    "SELECT id FROM t WHERE instr(audience, CAST(@subject AS TEXT)) > 0";
+  assert.equal(
+    normalizeSqlForPg(sql),
+    "SELECT id FROM t WHERE position(CAST(@subject AS TEXT) in audience) > 0",
+  );
+});
+
 test("整份基线 migrate.sql 归一化后字节不变（DDL 无 rowid/instr）", () => {
   const sql = readFileSync(
     path.join(path.dirname(fileURLToPath(import.meta.url)), "platform-pg-migrate.sql"),

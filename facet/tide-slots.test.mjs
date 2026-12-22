@@ -12,6 +12,10 @@ import {
   parseChatPrompt,
   parseLedgerStats,
   buildBlueprintProgress,
+  normalizeArchiveSlug,
+  loadArchivedChanges,
+  loadBlueprintIndex,
+  siblingRepoArchiveDirsOf,
 } from "./tide-slots.js";
 
 const NOW = 1_800_000_000_000;
@@ -257,4 +261,214 @@ test("readSlotsSnapshot: missing dispatch dir / log degrades to all-idle without
   assert.equal(snap.slots.length, 4);
   assert.ok(snap.slots.every((s) => s.status === "idle"));
   assert.equal(snap.idleNote, "计划为空：drive 还没发布下一拍");
+});
+test("readSlotsSnapshot: claim 文件过期/缺失但 worker 子进程仍在跑 lane → 按进程树补齐为 working", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "slots-infer-"));
+  try {
+    writeFileSync(path.join(dir, "pull-plan.json"), JSON.stringify({
+      updatedAt: NOW - 5_000,
+      entries: [{ changeId: "alpha-change", mode: "rework", priority: 5 }, { changeId: "delta-change", mode: "pool", priority: 0 }],
+    }));
+    const psRows = parsePsTable([
+      " 111 1 node /y/scripts/tide-slot-worker.mjs",
+      " 501 111 node /y/scripts/tide-run-backlog.mjs --changes alpha-change --harness doubao-cdp --fleet pull-rework-alpha-change-abc --repo /w --cwd /w --allow-in-flight",
+      " 502 501 node /opt/homebrew/bin/facet chat --harness doubao --work /w --prompt 任务: bl-alpha--1.2",
+    ].join("\n"));
+    const snap = readSlotsSnapshot({
+      dispatchDir: dir, target: 4, now: NOW, aliveFn: () => true, readTail: () => "",
+      workers: [{ pid: 111, slot: "slot-p1-3" }], psRows, blueprintIndex: EMPTY_BLUEPRINTS, ledgerQuery: () => "",
+    });
+    const slot = snap.slots.find((s) => s.slot === "slot-p1-3");
+    assert.equal(slot.status, "working");
+    assert.equal(slot.change, "alpha-change");
+    assert.equal(slot.mode, "rework");
+    assert.equal(slot.key, "rework|alpha-change");
+    assert.equal(slot.workerPid, 111);
+    assert.equal(slot.claimMissing, true);
+    assert.equal(slot.phase, "running");
+    assert.equal(snap.working, 1);
+    assert.equal(snap.occupied, 1);
+    assert.equal(snap.claims, 1); // 有效占席（含进程树兜底）
+    assert.equal(snap.claimFiles, 0);
+    assert.equal(snap.planPreview.find((e) => e.changeId === "alpha-change").status, "claimed");
+    assert.equal(snap.planPreview.find((e) => e.changeId === "delta-change").status, "claimable");
+    assert.match(snap.idleNote, /空闲席位 3 个/);
+    assert.equal(snap.slots.find((s) => s.seat === 1).status, "idle");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("readSlotsSnapshot: claim 心跳过期但 worker 有活跃 lane → 判 working 而不是 stale", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "slots-stale-lane-"));
+  try {
+    const claims = path.join(dir, "pull-claims");
+    mkdirSync(claims);
+    writeFileSync(path.join(claims, encodeURIComponent("rework|alpha-change")), JSON.stringify({ slot: "slot-p1-3", at: NOW - 700_000, pid: 111 }));
+    writeFileSync(path.join(dir, "pull-plan.json"), JSON.stringify({ updatedAt: NOW - 5_000, entries: [{ changeId: "alpha-change", mode: "rework", priority: 5 }] }));
+    const psRows = parsePsTable([
+      " 111 1 node /y/scripts/tide-slot-worker.mjs",
+      " 501 111 node /y/scripts/tide-run-backlog.mjs --changes alpha-change --fleet pull-rework-alpha-change-abc --repo /w --cwd /w",
+    ].join("\n"));
+    const snap = readSlotsSnapshot({
+      dispatchDir: dir, target: 4, now: NOW, aliveFn: () => true, readTail: () => "",
+      workers: [{ pid: 111, slot: "slot-p1-3" }], psRows, blueprintIndex: EMPTY_BLUEPRINTS, ledgerQuery: () => "",
+    });
+    const slot = snap.slots.find((s) => s.slot === "slot-p1-3");
+    assert.equal(slot.status, "working");
+    assert.equal(slot.stale, true);
+    assert.equal(slot.claimMissing, false);
+    assert.equal(snap.occupied, 1);
+    assert.equal(snap.stale, 0);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("normalizeArchiveSlug + loadArchivedChanges: 去掉日期前缀，目录缺失降级为空集", () => {
+  assert.equal(normalizeArchiveSlug("2026-09-24-add-vertical-sample-packs"), "add-vertical-sample-packs");
+  assert.equal(normalizeArchiveSlug("plain-change"), "plain-change");
+  const dir = mkdtempSync(path.join(os.tmpdir(), "archive-test-"));
+  try {
+    mkdirSync(path.join(dir, "2026-09-24-add-vertical-sample-packs"), { recursive: true });
+    mkdirSync(path.join(dir, "2026-12-18-serious-text-story-evidence"), { recursive: true });
+    writeFileSync(path.join(dir, ".DS_Store"), "x");
+    const set = loadArchivedChanges({ dir, now: NOW });
+    assert.equal(set.has("add-vertical-sample-packs"), true);
+    assert.equal(set.has("serious-text-story-evidence"), true);
+    assert.equal(set.has(".DS_Store"), false);
+    const missing = loadArchivedChanges({ dir: "/nonexistent-archive-dir-xyz", now: NOW });
+    assert.equal(missing.size, 0);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("buildBlueprintProgress: 归档 change 计完成；归档残留卡不计可推进；未建卡单列", () => {
+  const stats = parseLedgerStats([
+    "card-done\tdone\t2\t1",
+    "card-progress\tdone\t1\t0",
+    "card-progress\tqueued\t2\t0",
+    "arch-residual\tdone\t3\t1",
+    "arch-residual\tqueued\t1\t0",
+  ].join("\n"));
+  const index = {
+    changeToStories: new Map(),
+    blueprints: new Map([
+      ["bp-a", { name: "bp-a", file: "product-blueprints/bp-a.yaml", storyCount: 2, changes: new Set(["arch-old", "card-done", "card-progress", "unbuilt"]) }],
+      ["bp-b", { name: "bp-b", file: "product-blueprints/bp-b.yaml", storyCount: 1, changes: new Set(["arch-residual"]) }],
+      ["bp-c", { name: "bp-c", file: "product-blueprints/bp-c.yaml", storyCount: 1, changes: new Set(["arch-old"]) }],
+    ]),
+  };
+  const archived = new Set(["arch-old", "card-done", "arch-residual"]);
+  const list = buildBlueprintProgress({ index, ledgerStats: stats, archivedChanges: archived, now: NOW });
+  const a = list.find((x) => x.name === "bp-a");
+  assert.equal(a.changes, 4);
+  assert.equal(a.changesWithCards, 2);
+  assert.equal(a.changesArchived, 2); // arch-old + card-done
+  assert.equal(a.changesDone, 2); // arch-old 归档 + card-done 归档
+  assert.equal(a.changesUncarded, 1); // unbuilt
+  assert.equal(a.total, 5); // card-done 2 + card-progress 3
+  assert.equal(a.done, 3);
+  assert.equal(a.remaining, 2);
+  assert.equal(a.queued, 2);
+  assert.equal(a.actionable, 2);
+  assert.match(a.etaText, /1 change 未建卡未计入/);
+
+  const b = list.find((x) => x.name === "bp-b");
+  assert.equal(b.changesDone, 1);
+  assert.equal(b.total, 3); // archived → residual queued 1 不计入 total
+  assert.equal(b.done, 3);
+  assert.equal(b.queued, 0);
+  assert.equal(b.remaining, 0);
+  assert.equal(b.etaText, "全部完成（1/1 change 已完成）");
+
+  const c = list.find((x) => x.name === "bp-c");
+  assert.equal(c.total, 0);
+  assert.equal(c.changesDone, 1);
+  assert.equal(c.etaText, "全部 change 已完成（1/1）");
+});
+
+test("readSlotsSnapshot: 在跑席位归属全部蓝图 + 未归属单列，加总可与总在跑对账", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "slots-bpactive-"));
+  try {
+    const claims = path.join(dir, "pull-claims");
+    mkdirSync(claims);
+    writeFileSync(path.join(claims, encodeURIComponent("rework|alpha")), JSON.stringify({ slot: "slot-p1-1", at: NOW - 1000, pid: 111 }));
+    writeFileSync(path.join(claims, encodeURIComponent("rework|beta")), JSON.stringify({ slot: "slot-p1-2", at: NOW - 1000, pid: 222 }));
+    writeFileSync(path.join(dir, "pull-plan.json"), JSON.stringify({ updatedAt: NOW - 1000, entries: [] }));
+    const index = {
+      changeToStories: new Map([
+        ["alpha", [
+          { blueprint: "bp-a", file: "product-blueprints/bp-a.yaml", storyId: "us-a", storyTitle: "A" },
+          { blueprint: "bp-b", file: "product-blueprints/bp-b.yaml", storyId: "us-b", storyTitle: "B" },
+        ]],
+      ]),
+      blueprints: new Map([
+        ["bp-a", { name: "bp-a", file: "product-blueprints/bp-a.yaml", storyCount: 1, changes: new Set(["alpha", "old-archived"]) }],
+        ["bp-b", { name: "bp-b", file: "product-blueprints/bp-b.yaml", storyCount: 1, changes: new Set(["alpha"]) }],
+      ]),
+    };
+    const snap = readSlotsSnapshot({
+      dispatchDir: dir, target: 2, now: NOW, aliveFn: () => true, readTail: () => "",
+      workers: [{ pid: 111, slot: "slot-p1-1" }, { pid: 222, slot: "slot-p1-2" }], psRows: [],
+      blueprintIndex: index, archivedChanges: new Set(["old-archived"]),
+      ledgerQuery: () => "",
+    });
+    assert.equal(snap.working, 2);
+    assert.equal(snap.blueprintActive.totalActiveSlots, 2);
+    assert.equal(snap.blueprintActive.assignedActiveSlots, 1);
+    assert.equal(snap.blueprintActive.unassignedActiveSlots, 1);
+    assert.deepEqual(snap.blueprintActive.unassignedChanges, [{ changeId: "beta", slots: 1 }]);
+    assert.equal(snap.blueprintActive.sumByBlueprint, 2);
+    assert.equal(snap.blueprintActive.sharedActiveSlots, 1); // alpha 同时挂 bp-a / bp-b，多算 1 席
+    const a = snap.blueprints.find((b) => b.name === "bp-a");
+    const b = snap.blueprints.find((b) => b.name === "bp-b");
+    assert.equal(a.activeSlots, 1);
+    assert.equal(b.activeSlots, 1);
+    assert.equal(a.changesDone, 1); // old-archived 归档完成，alpha 未建卡
+    assert.equal(a.changesUncarded, 1);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("跨仓蓝图 change：links.repos/sibling archive 计完成，不再误报未建卡", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "xrepo-bp-"));
+  try {
+    const bpDir = path.join(dir, "product-blueprints");
+    mkdirSync(bpDir, { recursive: true });
+    writeFileSync(path.join(bpDir, "yongyi.yaml"), `
+schema: product-blueprint/v1
+user_stories:
+  - id: us-a
+    title: A
+    links:
+      changes: [memory-bitemporal-links, local-change]
+    repos: [fd-memory]
+  - id: us-b
+    title: B
+    repos: [fd-memory]
+    links:
+      changes: [cross-repo-2]
+      repos: [fd-memory]
+`);
+    const index = loadBlueprintIndex({ dir: bpDir, now: NOW });
+    assert.deepEqual([...index.changeRepos.get("memory-bitemporal-links")], ["fd-memory"]);
+    assert.deepEqual([...index.changeRepos.get("cross-repo-2")], ["fd-memory"]);
+    assert.deepEqual([...index.changeRepos.get("local-change")], ["fd-memory"]); // 故事级 repos 对该故事所有 change 可查跨仓归档
+
+    const localArchive = path.join(dir, "local", "openspec", "changes", "archive");
+    const siblingArchive = path.join(dir, "fd-memory", "openspec", "changes", "archive");
+    mkdirSync(localArchive, { recursive: true });
+    mkdirSync(siblingArchive, { recursive: true });
+    mkdirSync(path.join(siblingArchive, "2026-12-16-memory-bitemporal-links"), { recursive: true });
+    mkdirSync(path.join(siblingArchive, "2026-12-16-cross-repo-2"), { recursive: true });
+    const dirs = siblingRepoArchiveDirsOf(index, localArchive);
+    assert.deepEqual(dirs, [siblingArchive]);
+    const archived = loadArchivedChanges({ dir: localArchive, extraDirs: dirs, now: NOW });
+    assert.equal(archived.has("memory-bitemporal-links"), true);
+    assert.equal(archived.has("cross-repo-2"), true);
+
+    const stats = parseLedgerStats("local-change\tdone\t1\t0\n");
+    const progress = buildBlueprintProgress({ index, ledgerStats: stats, archivedChanges: archived, now: NOW });
+    const bp = progress.find((x) => x.name === "yongyi");
+    assert.equal(bp.changes, 3);
+    assert.equal(bp.changesDone, 3);
+    assert.equal(bp.changesArchived, 2);
+    assert.equal(bp.changesUncarded, 0);
+    assert.equal(bp.etaText, "全部完成（3/3 change 已完成）");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
