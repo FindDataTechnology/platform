@@ -250,6 +250,26 @@ test("completeTask still blocks through the same plan (refactor did not fork the
 
 // ── ⑧ 接线：regate 真的调用它（不是「函数存在但没人读」） ──────────────────
 
+test("refreshEvidenceGate carries envGatedPending.taskIds (tide env-round depends on it)", () => {
+  const { waveId } = freshLedger();
+  newTask(waveId, { taskId: "bl-env--3.1" });
+  assert.equal(ledger.refreshEvidenceGate("bl-env--3.1", {
+    verdict: "env_gated_pending",
+    missing: [],
+    checks: [],
+    envGatedPending: { taskIds: ["3.1", "3.1", "3.2"], count: 2 },
+  }).ok, true);
+  const ref = ledger.getTask("bl-env--3.1").evidenceRef;
+  assert.equal(ref.gateVerdict, "env_gated_pending");
+  assert.deepEqual(ref.envGatedPending.taskIds, ["3.1", "3.2"]);
+});
+
+test("tide-regate passes gate.envGatedPending through to the event and evidence refresh", () => {
+  const src = readFileSync(SCRIPT, "utf8");
+  assert.match(src, /envGatedPending: gate\.envGatedPending/);
+  assert.match(src, /refreshEvidenceGate\(taskId, \{[^}]*envGatedPending: gate\.envGatedPending/);
+});
+
 test("tide-regate wires the settle after the gate event and evidence refresh, never in dry-run", () => {
   const src = readFileSync(SCRIPT, "utf8");
   const call = src.indexOf("settleGateBlock(taskId, { gate, byRole })");
