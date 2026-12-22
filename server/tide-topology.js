@@ -692,6 +692,23 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
       const packList = Array.isArray(entry.allowTools) ? entry.allowTools : [];
       if (!Array.isArray(list) || list.length === 0) {
         fail(errors, "TIDE_ROLE_MCP_TOOLS_REQUIRED", `role '${role}' mcpTools['${server}'] must be a non-empty array`);
+        // A malformed narrowing is not neutral either: `effectiveMcpTools`
+        // (lib/pack-manifest.js:890) reads a non-array `mcpTools[server]` as
+        // "no narrowing", so that server's whole allowlist applies — measured
+        // 2026-12-23 on a clone of the live pack: a reviewer with
+        // `mcpTools['blueprint-author']` set to a string / object / null
+        // really received `blueprint_drafts_list`, while the validator booked
+        // only the REQUIRED row about the shape. R1 S2 puts the ban on the
+        // delivered face, so judge what the malformed declaration delivers.
+        if (role !== "tide-proposer") {
+          for (const [deliveredServer, tool] of deliveredBlueprintRows(rolesManifest, agent)) {
+            fail(
+              errors,
+              "TIDE_ROLE_MCP_TOOLS_FORBIDDEN",
+              `role '${role}' has a malformed mcpTools['${deliveredServer}'] narrowing and receives blueprint tool '${tool}' from server '${deliveredServer}' — only 'tide-proposer' holds the blueprint read face`,
+            );
+          }
+        }
         continue;
       }
       for (const tool of list) {

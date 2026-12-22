@@ -461,6 +461,65 @@ test("red: a role with no mcpTools narrowing is judged on what it actually recei
   );
 });
 
+// A malformed `mcpTools[server]` is the same omission wearing a declaration.
+// `effectiveMcpTools` (lib/pack-manifest.js:890) reads a non-array entry as
+// "no narrowing", so the server's whole allowlist applies. Measured 2026-12-23
+// on a clone of the live pack: `tide-reviewer` with
+// `mcpTools['blueprint-author']` set to a string / object / null / [] really
+// received `blueprint_drafts_list`, while the validator booked only
+// `TIDE_ROLE_MCP_TOOLS_REQUIRED` about the shape — R1 S2's delivered-face ban
+// had no reader on this shape. The row below is that reader.
+test("red: a malformed mcpTools narrowing is judged on the blueprint leaf it actually delivers", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const malformed = [
+    ["string", "blueprint_drafts_list"],
+    ["object", { leaves: ["blueprint_drafts_list"] }],
+    ["null", null],
+  ];
+  for (const [label, value] of malformed) {
+    const r = clone(rolesManifest);
+    const reviewer = r.agents.find((a) => a.id === "tide-reviewer");
+    reviewer.resources.mcpServers = ["fd-memory", "blueprint-author"];
+    reviewer.resources.mcpTools["blueprint-author"] = value;
+    assert.deepEqual(
+      effectiveMcpTools(r, reviewer)["blueprint-author"],
+      ["blueprint_drafts_list"],
+      `runtime check (${label}): the pack allowlist must really arrive when the narrowing is malformed`,
+    );
+    const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+    assert.equal(res.ok, false, `a malformed narrowing (${label}) must not pass`);
+    assert.ok(
+      res.errors.some(
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" &&
+          /tide-reviewer/.test(e.error) &&
+          /non-empty array/.test(e.error),
+      ),
+      `the malformed-shape row must stay booked (${label}): ${JSON.stringify(res.errors)}`,
+    );
+    assert.ok(
+      res.errors.some(
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+          /tide-reviewer/.test(e.error) &&
+          /malformed mcpTools/.test(e.error) &&
+          /blueprint_drafts_list/.test(e.error),
+      ),
+      `the delivered blueprint leaf must be booked FORBIDDEN on a malformed narrowing (${label}): ${JSON.stringify(res.errors)}`,
+    );
+  }
+
+  // Green half: the live reviewer has a well-formed narrowing to fd-memory only,
+  // so neither row may fire on the untouched pack.
+  const liveRes = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(liveRes.ok, true, JSON.stringify(liveRes.errors));
+  assert.equal(
+    liveRes.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /malformed mcpTools/.test(e.error)).length,
+    0,
+    "the malformed-narrowing ban fires on the untouched live pack",
+  );
+});
+
 // ── the blueprint read face rides ONE server (openspec:
 // blueprint-authoring-skills R1/R2) ─────────────────────────────────────────
 //

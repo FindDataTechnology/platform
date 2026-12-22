@@ -275,6 +275,33 @@ scenario("R1S2", "蓝图面只开给提案岗", () => {
     "no FORBIDDEN naming the reviewer and the single-owner rule",
   );
 
+  // Malformed-narrowing half: a non-array `mcpTools['blueprint-author']` is
+  // read by effectiveMcpTools as "no narrowing", so the whole server allowlist
+  // arrives. The validator used to book only the REQUIRED row about the shape.
+  const malformed = clone(rolesManifest);
+  const malformedReviewer = malformed.agents.find((a) => a.id === "tide-reviewer");
+  malformedReviewer.resources.mcpServers = ["fd-memory", TIDE_BLUEPRINT_SERVER];
+  malformedReviewer.resources.mcpTools[TIDE_BLUEPRINT_SERVER] = "blueprint_drafts_list";
+  console.log(
+    `[R1S2] malformed narrowing: reviewer effective=${JSON.stringify(effectiveMcpTools(malformed, malformedReviewer))}`,
+  );
+  expect(
+    carriesBlueprint(effectiveMcpTools(malformed, malformedReviewer)),
+    "the malformed-narrowing reviewer did not materialize the blueprint leaf — the gate assertion below would pin nothing",
+  );
+  const malformedRes = validateTideTopology({ rolesManifest: malformed, fleetManifest: load().fleetManifest });
+  console.log(
+    `[R1S2] malformed narrowing: validator ok=${malformedRes.ok} codes=${JSON.stringify(codes(malformedRes))} (want REQUIRED + FORBIDDEN)`,
+  );
+  expect(
+    has(malformedRes, "TIDE_ROLE_MCP_TOOLS_REQUIRED", "tide-reviewer", "non-empty array"),
+    "the malformed-shape row was dropped",
+  );
+  expect(
+    has(malformedRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-reviewer", "malformed mcpTools", "blueprint_drafts_list"),
+    "the delivered blueprint leaf was not booked FORBIDDEN on a malformed narrowing",
+  );
+
   // Third red-once control: the proposer itself renamed. The roster misses a
   // proposer (TIDE_ROLE_MISSING), but the renamed role still receives the leaf;
   // the exclusivity rule keys on the role id and must red there too.
