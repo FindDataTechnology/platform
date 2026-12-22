@@ -47,3 +47,7 @@ story_exempt_reason: "纯工具/测试基建：Facet 侧指标注册表/collecto
 - `node --test facet/cli/metrics-commands.test.mjs` 全绿；
 - `node facet/cli/facet.js metrics collectors --json` 返回 host collector；
 - 临时 store 上 `snapshot` 两次同桶仍 1 行，`show` 在无历史时逐指标 `insufficient-samples`，空 store `show` 退出 1。详见 `specs/facet-observability-metrics/spec.md`。
+## 存储决策（任务 2.2）
+
+- 首版存储 = 本地 JSON（`~/.facet/metrics/snapshots.json`）是**显式例外**，不是默认终态。
+- 迁移路径：未来切到本机共享 PostgreSQL 5432 实例，逻辑隔离用独立 schema `facet_metrics`；连接串由 `FACET_METRICS_STORE_URL`（或复用 `TIDE_PG_*`）提供；适配器必须保持 `loadSnapshotStore/upsertSnapshot` 接口不变；不新建独立 PostgreSQL 实例。

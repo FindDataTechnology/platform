@@ -5,6 +5,17 @@
 // is one such collector, never a second monitoring stack).
 
 import {
+  FACET_METRIC_ONTOLOGY_SCHEMA,
+  ONTOLOGY_ENTITIES,
+  ONTOLOGY_GAPS,
+  ONTOLOGY_METRICS,
+  ONTOLOGY_RELATIONS,
+  listOntologyMetrics,
+  ontologyCoverage,
+  ontologyLayersSummary,
+  validateOntology,
+} from "../../lib/facet-metric-ontology.js";
+import {
   builtinRegistry,
   collectSnapshot,
   compareSnapshotToBaseline,
@@ -120,12 +131,44 @@ export function metricsShow({ json = false, storePath = null, now = Date.now(), 
   return 0;
 }
 
+export function metricsOntology({ json = false, layer = null, emittedIds = null } = {}) {
+  const metrics = layer ? listOntologyMetrics({ layer }) : ONTOLOGY_METRICS;
+  const validation = validateOntology();
+  const payload = {
+    ok: validation.ok,
+    schema: FACET_METRIC_ONTOLOGY_SCHEMA,
+    counts: validation.counts,
+    validation,
+    layers: ontologyLayersSummary(),
+    entities: ONTOLOGY_ENTITIES,
+    metrics,
+    relations: ONTOLOGY_RELATIONS,
+    gaps: ONTOLOGY_GAPS,
+    coverage: Array.isArray(emittedIds) ? ontologyCoverage(emittedIds) : null,
+  };
+  if (json) {
+    console.log(JSON.stringify(payload, null, 2));
+    return validation.ok ? 0 : 1;
+  }
+  console.log(`facet metrics ontology · ${FACET_METRIC_ONTOLOGY_SCHEMA} · ${validation.counts.metrics} metrics / ${validation.counts.entities} entities / ${validation.counts.relations} relations · validation=${validation.ok ? "ok" : "FAILED"}`);
+  for (const l of payload.layers) {
+    console.log(`  ${l.layer}: ${l.wired}/${l.total} wired${l.gap ? ` — 缺口: ${l.gap}` : ""}`);
+  }
+  console.log("  metric                              layer              dir   unit      collector  wired");
+  for (const x of metrics) {
+    console.log(`  ${x.id.padEnd(34)} ${x.layer.padEnd(18)} ${x.direction.padEnd(5)} ${String(x.unit).padEnd(9)} ${String(x.collector).padEnd(10)} ${x.wired ? "yes" : "no"}`);
+  }
+  for (const e of validation.errors) console.log(`  ✗ ${e}`);
+  return validation.ok ? 0 : 1;
+}
+
 export async function metricsMain(argv = [], deps = {}) {
   const { has, value, positionals } = parse(argv);
   const sub = positionals[0] ?? "help";
   const json = has("json");
   const storePath = storePathOf(value("store", null));
   if (sub === "collectors") return metricsCollectors({ json, registry: deps.registry ?? builtinRegistry() });
+  if (sub === "ontology") return metricsOntology({ json, layer: value("layer", null), emittedIds: deps.emittedIds ?? null });
   if (sub === "snapshot") {
     return metricsSnapshot({
       json,
