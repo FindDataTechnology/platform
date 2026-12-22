@@ -1,12 +1,21 @@
-// 数字工位数据源：pull-claims + pull-plan + pull-slots.log tail + pgrep → 18 槽位快照。
+// 固定工位数据源：席位/认领/进程树（harness·模型·任务·阶段·验收）/蓝图进度/ETA/空闲原因。
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { readSlotsSnapshot, parseSlotLog } from "./tide-slots.js";
+import {
+  readSlotsSnapshot,
+  parseSlotLog,
+  parsePsTable,
+  describeSlotProcess,
+  parseChatPrompt,
+  parseLedgerStats,
+  buildBlueprintProgress,
+} from "./tide-slots.js";
 
 const NOW = 1_800_000_000_000;
+const EMPTY_BLUEPRINTS = { changeToStories: new Map(), blueprints: new Map() };
 
 function fixture() {
   const dir = mkdtempSync(path.join(os.tmpdir(), "slots-test-"));
@@ -36,7 +45,112 @@ test("parseSlotLog: claimed/done/other events and per-slot aggregates", () => {
   assert.equal(recentEvents[0].slot, "slot-p1-4");
 });
 
-test("readSlotsSnapshot: statuses (working/stale/dead/idle), plan queue, workers, log events", () => {
+test("parsePsTable + descendantsOf: process tree rows", () => {
+  const rows = parsePsTable("  500     1 node worker.mjs\n  501   500 node tide-run-backlog.mjs --changes x\n  502   501 node facet chat --harness doubao\n");
+  assert.equal(rows.length, 3);
+  assert.equal(rows[1].ppid, 500);
+  const d = describeSlotProcess(500, rows);
+  assert.equal(d.taskId, null);
+  assert.equal(d.harness, "doubao");
+  assert.equal(d.phase, "running");
+});
+
+test("parseChatPrompt + describeSlotProcess: harness/model/task/stage/acceptance/whitelist", () => {
+  const prompt = [
+    "任务: bl-alpha--1.2",
+    "波次: backlog-123-abc",
+    "仓库: /work/wt",
+    "分支: drive/alpha",
+    "",
+    "THIS CARD is plan task `1.2` (kind=implement)",
+    "只允许改这些文件:",
+    "- src/a.js",
+    "- src/a.test.mjs",
+    "验收判据:",
+    "1. node --test src/a.test.mjs",
+    "2. echo ok",
+    "交付纪律 [advisory]: 不要提交",
+  ].join("\\012");
+  const parsed = parseChatPrompt(prompt);
+  assert.equal(parsed.taskId, "bl-alpha--1.2");
+  assert.equal(parsed.wave, "backlog-123-abc");
+  assert.equal(parsed.branch, "drive/alpha");
+  assert.equal(parsed.stage, "implement");
+  assert.deepEqual(parsed.acceptance, ["node --test src/a.test.mjs", "echo ok"]);
+  assert.deepEqual(parsed.whitelist, ["src/a.js", "src/a.test.mjs"]);
+
+  const args = [
+    " 502 501 node /opt/homebrew/bin/facet chat --harness doubao --json --work /work/wt --model \"DeepSeek V4.1 Flash\" --pack k-1 --agent tide-implementer --prompt " + prompt,
+  ];
+  const rows = parsePsTable(
+    [
+      " 500 1 node /y/scripts/tide-slot-worker.mjs",
+      " 501 500 node /y/scripts/tide-run-backlog.mjs --changes alpha --force-redo bl-alpha--1.2 --harness doubao-cdp --fleet pull-rework-alpha --repo /work/wt --cwd /work/wt --allow-in-flight",
+      ...args,
+      " 503 502 node /bin/doubao acp serve -y -C /work/wt --model DeepSeek V4.1 Flash --effort max",
+    ].join("\n"),
+  );
+  const info = describeSlotProcess(500, rows);
+  assert.equal(info.harness, "doubao-cdp");
+  assert.equal(info.harnessCli, "doubao-acp");
+  assert.equal(info.model, "DeepSeek V4.1 Flash");
+  assert.equal(info.agent, "tide-implementer");
+  assert.equal(info.taskId, "bl-alpha--1.2");
+  assert.equal(info.stage, "implement");
+  assert.equal(info.stageLabel, "实施");
+  assert.equal(info.worktree, "/work/wt");
+  assert.equal(info.repo, "/work/wt");
+  assert.equal(info.fleet, "pull-rework-alpha");
+  assert.equal(info.taskPid, 502);
+  assert.deepEqual(info.acceptance, ["node --test src/a.test.mjs", "echo ok"]);
+  assert.deepEqual(info.whitelist, ["src/a.js", "src/a.test.mjs"]);
+  assert.equal(info.phase, "running");
+
+  const reviewer = parseChatPrompt("任务: bl-beta--review-verify\\012REVIEW + VERIFY OpenSpec change `beta`");
+  assert.equal(reviewer.stage, "review-verify");
+});
+
+test("parseLedgerStats + buildBlueprintProgress: done/total, 12h rate, ETA, zero-card blueprints", () => {
+  const stats = parseLedgerStats(
+    ["alpha\tdone\t5\t2", "alpha\trunning\t1\t0", "alpha\tqueued\t2\t0", "alpha\tblocked\t0\t0", "alpha\tcancelled\t3\t0", "beta\tdone\t1\t0", "beta\tqueued\t1\t0"].join("\n").replace(/ /g, ""),
+  );
+  assert.equal(stats.get("alpha").total, 8);
+  assert.equal(stats.get("alpha").done, 5);
+  assert.equal(stats.get("alpha").running, 1);
+  assert.equal(stats.get("alpha").queued, 2);
+  assert.equal(stats.get("alpha").cancelled, 3);
+  assert.equal(stats.get("alpha").done12h, 2);
+  assert.equal(stats.get("alpha").completed, false);
+  assert.equal(stats.get("beta").completed, false);
+
+  const index = {
+    changeToStories: new Map(),
+    blueprints: new Map([
+      ["bp-a", { name: "bp-a", file: "product-blueprints/bp-a.yaml", storyCount: 3, changes: new Set(["alpha"]) }],
+      ["bp-b", { name: "bp-b", file: "product-blueprints/bp-b.yaml", storyCount: 1, changes: new Set(["beta"]) }],
+      ["bp-zero", { name: "bp-zero", file: "product-blueprints/bp-zero.yaml", storyCount: 2, changes: new Set() }],
+    ]),
+  };
+  const list = buildBlueprintProgress({ index, ledgerStats: stats, activeSlotsByBlueprint: new Map([["bp-a", 2]]), now: NOW });
+  const a = list.find((b) => b.name === "bp-a");
+  const b = list.find((x) => x.name === "bp-b");
+  assert.equal(a.done, 5);
+  assert.equal(a.total, 8);
+  assert.equal(a.remaining, 3);
+  assert.equal(a.activeSlots, 2);
+  assert.equal(a.actionable, 3);
+  assert.equal(a.changesDone, 0);
+  assert.equal(a.ratePerHour, 0.17);
+  assert.ok(Math.abs(a.etaHours - 3 / (2 / 12)) < 0.01);
+  assert.match(a.etaText, /^≈18\.0 小时（可推进 3 卡，近12h完成 2 卡）/);
+  assert.equal(b.etaText, "近12h 0 卡完成，无法估时（可推进 1 卡）");
+  const zero = list.find((x) => x.name === "bp-zero");
+  assert.equal(zero.total, 0);
+  assert.equal(zero.etaText, "未拆 change");
+  assert.equal(list[0].name, "bp-a"); // active slots sort first
+});
+
+test("readSlotsSnapshot: 固定 18 席位不重排；状态 working/stale/dead/idle；计划条目状态与空闲原因", () => {
   const dir = fixture();
   try {
     const log = [
@@ -51,16 +165,27 @@ test("readSlotsSnapshot: statuses (working/stale/dead/idle), plan queue, workers
       now: NOW,
       aliveFn: (pid) => pid === 111 || pid === 222,
       readTail: () => log,
-      exec: (cmd, args) => (args.includes("tide-slot-worker.mjs") ? "11\n22\n33\n" : args.includes("tide-slot-supervisor.sh") ? "99\n" : ""),
+      workers: [
+        { pid: 111, slot: "slot-p1-3" },
+        { pid: 222, slot: "slot-p1-4" },
+        { pid: 333, slot: "slot-p1-5" },
+      ],
+      psRows: [],
+      blueprintIndex: EMPTY_BLUEPRINTS,
+      ledgerQuery: () => "",
     });
     assert.equal(snap.ok, true);
     assert.equal(snap.workers, 3);
-    assert.equal(snap.supervisors, 1);
     assert.equal(snap.claims, 3);
     assert.equal(snap.queue, 2);
-    assert.equal(snap.slots.length, 18); // padded with idle placeholders to target
-    const by = Object.fromEntries(snap.slots.filter((s) => s.slot).map((s) => [s.slot, s]));
-    assert.equal(by["slot-p1-3"].status, "working");
+    assert.equal(snap.claimable, 1); // delta-change 可领；alpha 已被领
+    assert.equal(snap.slots.length, 18);
+    assert.deepEqual(snap.slots.map((s) => s.seat), Array.from({ length: 18 }, (_, i) => i + 1));
+    assert.equal(snap.slots[2].slot, "slot-p1-3");
+    assert.equal(snap.slots[2].status, "working");
+    const active = snap.slots.filter((s) => s.status !== "idle");
+    assert.equal(active.length, 3);
+    const by = Object.fromEntries(active.map((s) => [s.slot, s]));
     assert.equal(by["slot-p1-3"].mode, "rework");
     assert.equal(by["slot-p1-3"].change, "alpha-change");
     assert.equal(by["slot-p1-3"].priority, 5);
@@ -70,15 +195,66 @@ test("readSlotsSnapshot: statuses (working/stale/dead/idle), plan queue, workers
     assert.equal(by["slot-p1-4"].status, "stale"); // alive but age > TTL 10min
     assert.equal(by["slot-p1-5"].status, "dead"); // pid not alive
     assert.equal(snap.slots.filter((s) => s.status === "idle").length, 15);
-    assert.equal(snap.planPreview[0].changeId, "alpha-change");
+    assert.match(snap.idleNote, /可领的活只有 1 个 change/);
+    assert.equal(snap.planPreview.find((e) => e.changeId === "alpha-change").status, "claimed");
+    assert.equal(snap.planPreview.find((e) => e.changeId === "delta-change").status, "claimable");
+    const idle = snap.slots[0];
+    assert.equal(idle.seat, 1);
+    assert.equal(idle.slot, "slot-p1-1");
+    assert.ok(idle.idleReason);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("readSlotsSnapshot: 席位挂 harness/任务/阶段/蓝图/验证入口，蓝图带 ETA", () => {
+  const dir = fixture();
+  try {
+    const prompt = ["任务: bl-alpha--1.2", "波次: w-1", "分支: drive/alpha", "THIS CARD (kind=implement)", "只允许改这些文件:", "- src/a.js", "验收判据:", "1. node --test src/a.test.mjs", "交付纪律: x"].join("\\012");
+    const psRows = parsePsTable(
+      [
+        " 501 111 node /y/tide-run-backlog.mjs --changes alpha-change --harness doubao-cdp --fleet pull-rework-alpha --repo /work/wt --cwd /work/wt",
+        " 502 501 node /opt/homebrew/bin/facet chat --harness doubao --work /work/wt --model DeepSeek V4.1 Flash --agent tide-implementer --prompt " + prompt,
+        " 503 502 /bin/doubao acp serve -y -C /work/wt",
+      ].join("\n"),
+    );
+    const index = {
+      changeToStories: new Map([["alpha-change", [{ blueprint: "tide", file: "product-blueprints/tide.yaml", storyId: "us-a", storyTitle: "故事A" }]]]),
+      blueprints: new Map([["tide", { name: "tide", file: "product-blueprints/tide.yaml", storyCount: 3, changes: new Set(["alpha-change"]) }]]),
+    };
+    const snap = readSlotsSnapshot({
+      dispatchDir: dir, target: 4, now: NOW, aliveFn: () => true, readTail: () => "",
+      workers: [{ pid: 111, slot: "slot-p1-3" }, { pid: 222, slot: "slot-p1-4" }, { pid: 333, slot: "slot-p1-5" }],
+      psRows, blueprintIndex: index,
+      ledgerQuery: (sql) => (sql.includes("task_ledger") ? "alpha-change\tdone\t3\t1\nalpha-change\trunning\t1\t0\n" : ""),
+    });
+    const slot = snap.slots.find((s) => s.slot === "slot-p1-3");
+    assert.equal(slot.harness, "doubao-cdp");
+    assert.equal(slot.harnessCli, "doubao-acp");
+    assert.equal(slot.model, "DeepSeek V4.1 Flash");
+    assert.equal(slot.agent, "tide-implementer");
+    assert.equal(slot.taskId, "bl-alpha--1.2");
+    assert.equal(slot.stageLabel, "实施");
+    assert.equal(slot.blueprint.name, "tide");
+    assert.equal(slot.blueprint.storyId, "us-a");
+    assert.equal(slot.blueprint.progress, "3/4 卡");
+    assert.match(slot.blueprint.etaText, /≈12\.0 小时/);
+    assert.equal(slot.verify.taskCmd, "tide show bl-alpha--1.2 --json");
+    assert.equal(slot.verify.openspecDir, "openspec/changes/alpha-change/");
+    assert.deepEqual(slot.verify.acceptance, ["node --test src/a.test.mjs"]);
+    assert.equal(snap.blueprints.length, 1);
+    assert.equal(snap.blueprints[0].name, "tide");
+    assert.equal(snap.blueprints[0].activeSlots, 1);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("readSlotsSnapshot: missing dispatch dir / log degrades to all-idle without throwing", () => {
-  const snap = readSlotsSnapshot({ dispatchDir: "/nonexistent-slots-dir", target: 4, now: NOW, readTail: () => "", exec: () => "" });
+  const snap = readSlotsSnapshot({
+    dispatchDir: "/nonexistent-slots-dir", target: 4, now: NOW, readTail: () => "",
+    workers: [], psRows: [], blueprintIndex: EMPTY_BLUEPRINTS, ledgerQuery: () => "",
+  });
   assert.equal(snap.ok, true);
   assert.equal(snap.claims, 0);
   assert.equal(snap.workers, 0);
   assert.equal(snap.slots.length, 4);
   assert.ok(snap.slots.every((s) => s.status === "idle"));
+  assert.equal(snap.idleNote, "计划为空：drive 还没发布下一拍");
 });

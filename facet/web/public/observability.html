@@ -98,6 +98,36 @@
   #chatPanel .chat-form { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid #1d2735; }
   #chatPanel textarea { flex: 1; resize: none; background: #0c1118; color: #e6e9ef; border: 1px solid #2a3648; border-radius: 8px; padding: 8px; font: inherit; font-size: 13px; }
   #chatPanel .chat-form button { align-self: flex-end; }
+
+  /* ── 固定工位墙（席位） ── */
+  .wall { grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); }
+  .desk { min-height: 168px; gap: 4px; cursor: pointer; }
+  .desk .timer { font-size: 14px; font-weight: 600; color: #b9c3d3 !important; }
+  .desk.working .timer { color: #e9f7ee !important; }
+  .desk.stale .timer { color: var(--yellow) !important; }
+  .desk.dead .timer { color: var(--red) !important; }
+  .desk .badge { font-size: 10px; padding: 1px 5px; border-radius: 5px; background: #16243c; color: #9ec1ff; white-space: nowrap; }
+  .desk .stage { font-size: 10px; padding: 1px 5px; border-radius: 4px; background: #2a2044; color: #d3b6ff; margin-right: 5px; white-space: nowrap; }
+  .desk .taskline { font-size: 11.5px; color: #cfd8e6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .desk .taskid { font-family: ui-monospace, Menlo, monospace; font-size: 11px; }
+  .desk .bpline { font-size: 11px; color: #9fb0c7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .desk .modelline { font-size: 10.5px; color: #7f8b9c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .desk .change { -webkit-line-clamp: 1; font-size: 13px; }
+  .idle-note { margin-top: 8px; font-size: 12px; color: var(--yellow); }
+  .plan-chip { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 5px; margin: 2px 4px 0 0; background: #0f141d; border: 1px solid var(--line); color: #aeb9c9; }
+  .plan-chip.claimable { color: #9ec1ff; border-color: #2b4166; }
+  .plan-chip.claimed { color: #8fd6a6; border-color: #24503a; }
+  .plan-chip.in-flight { color: #d3b6ff; border-color: #3a2d5c; }
+  .plan-chip.paused { color: #ffc857; border-color: #5a4a22; }
+  .bp-wrap { max-height: 460px; overflow-y: auto; border: 1px solid #1d2735; border-radius: 8px; }
+  .bp-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .bp-table thead th { position: sticky; top: 0; background: #111925; }
+  .bp-table th, .bp-table td { padding: 5px 8px; border-bottom: 1px solid #1d2735; text-align: right; }
+  .bp-table th:first-child, .bp-table td:first-child { text-align: left; }
+  .bp-table th { color: var(--muted); font-weight: 500; }
+  #drawer .sec-t { margin: 14px 0 4px; color: #8b95a5; font-size: 12px; font-weight: 600; }
+  #drawer .kv > div { word-break: break-word; }
+  #drawer .evlist code { font-size: 11px; }
 </style>
 </head>
 <body>
@@ -109,12 +139,19 @@
 </header>
 <main>
   <section>
-    <h2>数字工位墙 <span class="pill">工位 <b id="s-workers">—</b> / <b id="s-target">—</b></span>
-      <span class="pill">认领 <b id="s-claims">—</b></span><span class="pill">待领 <b id="s-queue">—</b></span>
+    <h2>数字工位墙（固定席位） <span class="pill">在岗 <b id="s-workers">—</b> / <b id="s-target">—</b></span>
+      <span class="pill">认领 <b id="s-claims">—</b></span><span class="pill">可领 <b id="s-claimable">—</b></span>
+      <span class="pill">计划 <b id="s-queue">—</b></span>
       <span class="pill">supervisor <b id="s-sup">—</b></span></h2>
-    <div class="sub">来源 <code>GET /api/tide/slots</code>：pull-claims + pull-plan + pull-slots.log 增量事件 + 进程存活；每 5 秒刷新，耗时每秒跳动</div>
+    <div class="sub">来源 <code>GET /api/tide/slots</code>：固定席位 1..18（槽位号来自 worker 的 TIDE_SLOT_ID），任务绑定席位不重排；进程树给出 harness/模型/任务卡/阶段，蓝图来自 product-blueprints；每 5 秒刷新，耗时每秒跳动，点卡片看详情与验证入口</div>
     <div class="wall" id="wall"></div>
+    <div class="idle-note" id="idleNote"></div>
     <div class="err" id="sloterr"></div>
+  </section>
+  <section>
+    <h2>蓝图进度与预计完成时间</h2>
+    <div class="sub">来源：<code>product-blueprints/*.yaml</code>（故事↔change）+ PG 5432 <code>task_ledger</code>（卡 done/total、change 全 done、近 12h 完成）。ETA 只按「可推进卡（queued/running）÷ 近 12h 速率」线性外推，blocked 单列不计入；样本少时波动大，仅供参考。全部蓝图都列出（未拆 change / 未建卡 明示）；跨蓝图共享的 change 会在各蓝图重复计数</div>
+    <div id="bpGrid"></div>
   </section>
   <section>
     <h2>L1 · Facet 平台运行时</h2>
@@ -160,33 +197,66 @@ function bars(list) {
 }
 let SLOTS = [];
 const STATUS_TEXT = { working: "在岗运行", stale: "疑似卡住", dead: "失联", idle: "空闲" };
-const shortSlot = (s) => s ? "#" + String(s).split("-").pop() : "空闲";
+const PHASE_TEXT = { running: "", preparing: "准备中（同步工作树）", claimed: "启动中" };
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const seatNo = (s) => "#" + String(s.seat ?? "").padStart(2, "0");
+function renderBlueprints(list) {
+  const el = $("bpGrid"); if (!el) return;
+  if (!list || !list.length) { el.innerHTML = `<div class="empty">暂无蓝图数据</div>`; return; }
+  el.innerHTML = `<div class="bp-wrap"><table class="bp-table"><thead><tr><th>蓝图</th><th>故事 · change 已全done/挂接</th><th>卡 done/total</th><th>在跑席位</th><th>可推进</th><th>阻塞</th><th>近12h完成</th><th>预计完成</th></tr></thead><tbody>` +
+    list.map((b) => {
+      const chg = `${b.changesDone ?? 0}/${b.changes ?? 0}`;
+      const act = b.actionable ?? ((b.queued ?? 0) + (b.running ?? 0));
+      const slotTxt = `${b.activeSlots}${b.running !== b.activeSlots ? `（台账 running ${b.running}）` : ""}`;
+      return `<tr><td><b>${esc(b.name)}</b></td><td>${b.stories ?? "—"} · ${chg}</td><td>${b.done}/${b.total}</td><td>${slotTxt}</td><td>${act}</td><td>${b.blocked ?? 0}</td><td>${b.done12h ?? 0}</td><td title="可推进卡 ÷ 近 12h 完成速率线性外推，不含 blocked">${esc(b.etaText)}</td></tr>`;
+    }).join("") +
+    `</tbody></table></div>` + `<div class="sub" style="margin-top:6px">共 ${list.length} 个蓝图（按在跑席位 / 台账 running / 剩余卡排序）</div>`;
+}
 function renderWall(d) {
   SLOTS = d.slots || [];
   $("s-workers").textContent = d.workers ?? "—";
   $("s-target").textContent = d.target ?? "—";
   $("s-claims").textContent = d.claims ?? "—";
   $("s-queue").textContent = d.queue ?? "—";
+  if ($("s-claimable")) $("s-claimable").textContent = d.claimable ?? "—";
   $("s-sup").textContent = d.supervisors ?? "—";
+  $("idleNote").textContent = d.idleNote ? "空闲说明：" + d.idleNote : "";
   if (!SLOTS.length) { $("wall").innerHTML = `<div class="empty">暂无槽位数据</div>`; return; }
   $("wall").innerHTML = SLOTS.map((s, i) => {
-    if (s.status === "idle") return `<div class="desk idle"><div class="top"><span class="seat">空闲工位</span><span class="right">#${s.idleIndex}</span></div><div class="change" style="color:#5d6a7d">等待领任务…</div><div class="foot"><span>—</span><span>idle</span></div></div>`;
+    if (s.status === "idle") {
+      return `<div class="desk idle" onclick="openDrawer(${i})">
+        <div class="top"><span class="dot"></span><span class="seat">${seatNo(s)}</span><span class="right">${esc(s.slot || "")}</span></div>
+        <div class="change" style="color:#5d6a7d">空闲</div>
+        <div class="ev">${esc(s.idleReason || "等下一轮")}</div>
+        <div class="foot"><span>—</span><span class="state-tag">idle</span></div>
+      </div>`;
+    }
     const mode = s.mode || "unknown";
-    const ev = s.lastEvent ? s.lastEvent.text : "暂无事件";
+    const taskText = s.taskId || PHASE_TEXT[s.phase] || "已领取，等进程信息";
+    const stageText = s.stageLabel ? `<span class="stage">${esc(s.stageLabel)}</span>` : "";
+    const harnessText = s.harness ? `${s.harness}${s.harnessCli ? "→" + s.harnessCli : ""}` : "—";
+    const modelText = [s.model, s.agent].filter(Boolean).join(" · ");
+    const bpText = s.blueprint ? `蓝图 ${s.blueprint.name} · ${s.blueprint.storyId}` : "未挂蓝图";
+    const ev = s.lastEvent ? s.lastEvent.text : (s.phase === "preparing" ? "同步工作树 / 启动中…" : "");
     return `<div class="desk ${s.status}" onclick="openDrawer(${i})">
-      <div class="top"><span class="dot"></span><span class="seat">${shortSlot(s.slot)}</span>
-        <span class="mode ${mode === "rework" || mode === "pool" ? mode : ""}">${mode}</span>
-        <span class="right">${s.pid ? "pid " + s.pid : ""}</span></div>
-      <div class="change" title="${s.change || ""}">${s.change || "—"}</div>
-      <div class="timer" data-claimed="${s.claimedAt || 0}">${s.claimedAt ? secs((Date.now() - s.claimedAt) / 1000) : "—"}</div>
-      <div class="ev" title="${ev}">${ev}</div>
+      <div class="top"><span class="dot"></span><span class="seat">${seatNo(s)}</span>
+        <span class="mode ${mode === "rework" || mode === "pool" ? mode : ""}">${esc(mode)}</span>
+        <span class="badge">${esc(harnessText)}</span>
+        <span class="timer right" data-claimed="${s.claimedAt || 0}">${s.claimedAt ? secs((Date.now() - s.claimedAt) / 1000) : "—"}</span></div>
+      <div class="change" title="${esc(s.change)}">${esc(s.change || "—")}</div>
+      <div class="taskline" title="${esc(taskText)}">${stageText}${esc(taskText)}</div>
+      <div class="bpline" title="${esc(bpText)}">${esc(bpText)}${s.blueprint?.progress ? " · " + esc(s.blueprint.progress) : ""}</div>
+      ${modelText ? `<div class="modelline" title="${esc(modelText)}">${esc(modelText)}</div>` : ""}
+      <div class="ev" title="${esc(ev)}">${esc(ev)}</div>
       <div class="foot"><span>完成 ${s.completions ?? 0}${s.avgSecs != null ? " · 均 " + s.avgSecs + "s" : ""}</span><span class="state-tag">${STATUS_TEXT[s.status] || s.status}</span></div>
     </div>`;
   }).join("");
-  if (d.planPreview && d.planPreview.length && d.planUpdatedAt) {
-    $("sloterr").textContent = `待领队列（updated ${clock(d.planUpdatedAt)}）：` + d.planPreview.slice(0, 8).map((p) => `${p.mode || ""}|${p.changeId}${p.priority ? " (p" + p.priority + ")" : ""}`).join("  ·  ");
+  renderBlueprints(d.blueprints);
+  if (d.planPreview && d.planPreview.length) {
+    const stTag = { claimed: "已领", "in-flight": "在跑", paused: "暂停", claimable: "可领" };
     $("sloterr").style.color = "#8b95a5";
-  } else $("sloterr").textContent = "";
+    $("sloterr").innerHTML = `计划队列（updated ${clock(d.planUpdatedAt)}）：` + d.planPreview.slice(0, 24).map((p) => `<span class="plan-chip ${esc(p.status)}">${esc(`${p.mode}|${p.changeId}`)} [${stTag[p.status] || p.status}]${p.priority ? " p" + p.priority : ""}</span>`).join(" ");
+  } else { $("sloterr").textContent = ""; }
 }
 setInterval(() => {
   document.querySelectorAll(".timer[data-claimed]").forEach((el) => {
@@ -195,22 +265,57 @@ setInterval(() => {
   });
 }, 1000);
 function openDrawer(i) {
-  const s = SLOTS[i]; if (!s || s.status === "idle") return;
-  const evs = (s.events || []).slice().reverse().map((e) => `<div>[${e.type}] ${e.text}</div>`).join("") || "<div>暂无事件</div>";
+  const s = SLOTS[i]; if (!s) return;
+  if (s.status === "idle") {
+    $("drawer").innerHTML = `<button class="close" onclick="closeDrawer()">关闭</button>
+      <h3>工位 ${seatNo(s)} · 空闲</h3>
+      <div class="kv"><div class="k">槽位</div><div>${esc(s.slot || "—")}</div>
+      <div class="k">空闲原因</div><div>${esc(s.idleReason || "—")}</div></div>
+      <div class="evlist"><div>${esc($("idleNote").textContent || "等待下一轮派发")}</div></div>`;
+    $("drawer").classList.add("open"); $("backdrop").classList.add("open"); return;
+  }
+  const evs = (s.events || []).slice().reverse().map((e) => `<div>[${esc(e.type)}] ${esc(e.text)}</div>`).join("") || "<div>暂无事件</div>";
+  const acc = (s.verify?.acceptance || []).map((c) => `<div><code>${esc(c)}</code></div>`).join("") || "<div>—</div>";
+  const wl = (s.verify?.whitelist || []).map((f) => `<code>${esc(f)}</code>`).join(" ") || "—";
+  const bp = s.blueprint;
   $("drawer").innerHTML = `<button class="close" onclick="closeDrawer()">关闭</button>
-    <h3>工位 ${s.slot}</h3>
-    <div class="meta" style="color:#8b95a5;font-size:12px">${STATUS_TEXT[s.status] || s.status}</div>
+    <h3>工位 ${seatNo(s)} · ${esc(s.change || "")}</h3>
+    <div class="meta" style="color:#8b95a5;font-size:12px">${STATUS_TEXT[s.status] || s.status} · ${esc(s.mode || "")}</div>
+    <div class="sec-t">任务</div>
     <div class="kv">
-      <div class="k">当前任务</div><div>${s.mode} | ${s.change}</div>
-      <div class="k">已耗时</div><div>${s.claimedAt ? secs((Date.now() - s.claimedAt) / 1000) : "—"}（已认领自 ${clock(s.claimedAt)}）</div>
+      <div class="k">任务卡</div><div>${esc(s.taskId || PHASE_TEXT[s.phase] || "—")}</div>
+      <div class="k">当前阶段</div><div>${esc(s.stageLabel || "—")}</div>
+      <div class="k">波次</div><div>${esc(s.wave || "—")}</div>
       <div class="k">优先级</div><div>${s.priority ?? "—"}</div>
-      <div class="k">PID / 存活</div><div>${s.pid ?? "—"} / ${s.alive ? "alive" : "dead"}</div>
+      <div class="k">已耗时</div><div>${s.claimedAt ? secs((Date.now() - s.claimedAt) / 1000) : "—"}（认领于 ${clock(s.claimedAt)}）</div>
+      <div class="k">分支</div><div>${esc(s.branch || "—")}</div>
+      <div class="k">工作树</div><div>${esc(s.worktree || "—")}</div>
+    </div>
+    <div class="sec-t">谁在干（执行者）</div>
+    <div class="kv">
+      <div class="k">Harness</div><div>${esc(s.harness || "—")}${s.harnessCli ? " → " + esc(s.harnessCli) : ""}</div>
+      <div class="k">模型</div><div>${esc(s.model || "—")}</div>
+      <div class="k">岗位</div><div>${esc(s.agent || "—")}</div>
+      <div class="k">进程</div><div>worker pid ${s.workerPid ?? "—"} / task pid ${s.taskPid ?? "—"} / ${s.alive ? "alive" : "dead"}</div>
       <div class="k">近期完成</div><div>${s.completions ?? 0} 次${s.avgSecs != null ? " · 平均 " + s.avgSecs + "s" : ""}</div>
     </div>
-    <div style="color:#8b95a5;font-size:12px">最近事件（来自 /tmp/pull-slots.log）</div>
-    <div class="evlist">${evs}</div>
-    <div style="color:#8b95a5;font-size:12px;margin-top:12px">认领快照</div>
-    <pre>${JSON.stringify({ slot: s.slot, pid: s.pid, key: s.key, claimedAt: s.claimedAt, ageMs: s.ageMs, status: s.status }, null, 2)}</pre>`;
+    <div class="sec-t">蓝图与预计完成</div>
+    <div class="kv">
+      <div class="k">蓝图</div><div>${bp ? esc(bp.name) + "（" + esc(bp.file) + "）" : "未挂蓝图"}</div>
+      <div class="k">用户故事</div><div>${bp ? esc(bp.storyId) + " — " + esc(bp.storyTitle) : "—"}</div>
+      <div class="k">蓝图进度</div><div>${bp?.progress ? esc(bp.progress) : "—"}${bp?.changeProgress ? " · " + esc(bp.changeProgress) : ""}</div>
+      <div class="k">预计完成</div><div>${bp?.etaText ? esc(bp.etaText) : "—"}</div>
+    </div>
+    <div class="sec-t">我到哪验证</div>
+    <div class="kv">
+      <div class="k">CLI 查卡</div><div><code>${esc(s.verify?.taskCmd || "tide list --change " + (s.change || ""))}</code></div>
+      <div class="k">规格 / 变更</div><div><code>${esc(s.verify?.openspecDir || "")}</code>（工作树内）</div>
+      <div class="k">验收判据</div><div>${acc}</div>
+      <div class="k">验证笔记</div><div><code>${esc(s.verify?.notesPath || "")}</code> ${s.verify?.notesExists ? "（已落盘）" : "（尚未生成）"}</div>
+      <div class="k">改动白名单</div><div>${wl}</div>
+    </div>
+    <div class="sec-t">最近事件（/tmp/pull-slots.log）</div>
+    <div class="evlist">${evs}</div>`;
   $("drawer").classList.add("open"); $("backdrop").classList.add("open");
 }
 function closeDrawer() { $("drawer").classList.remove("open"); $("backdrop").classList.remove("open"); }
