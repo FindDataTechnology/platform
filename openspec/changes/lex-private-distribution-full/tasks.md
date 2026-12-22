@@ -133,3 +133,22 @@ B=生产 pod 重建数据集（生产库只读 + LLM 预算 + 86GB 级 GPU，dra
 - **只报不修（越出白名单，按硬约束报回调度岗）**：`offline-deliverables/5.1-offline-smoke/` 不在本卡允许改的文件清单内，两处实测缺口不落地——① `run-offline-smoke.sh` 汇总六处依赖 `awk`，最小 PATH 无 awk 时计数全空 → 报告空判定 + **exit 0**（BLOCKED/FAIL 被当全绿）；② `apply-offline-incremental.sh` 缺 awk 把**好包**判 exit 1，冒烟器 SMK-12 因此对好包记「坏包拒绝 PASS」。两处均已在临时树验证过修法与钉测（2F / 1F 真红 → 全绿）后整体还原。解除：下一卡白名单纳入 `5.1-offline-smoke/`。证据与复现命令见 `notes/22.0-md-verdict-and-consistency-threshold-fail-closed.md` §2。
 - 读数：单测 `suites=10 failed=0 tests=299`（上轮 287）；shell `shell_suites=6 failed=0 assertions=69`（与上轮持平）；跑批器钉测 `shell_assertions=4 failed=0`；`openspec validate lex-private-distribution-full --strict` EXIT=0（INFO skip_specs）。见 `notes/22.0-md-verdict-and-consistency-threshold-fail-closed.md`。
 - 环境门任务（0.2/0.3/1.1/1.2/2.1 权重与断网实测/3.1 隔离环境一键安装/3.2 真机 N→N+1/4.1 wire 会签/5.1 整机冒烟/5.2 主 spec 注记）全部保持未勾，如实报 BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动权重/实例/推理路径。CI 判据仍结构性 no-run（分支未推公开仓）。
+
+## 本轮收口（2026-12-23，波次 backlog-1797968976381-x1bteb，基线 ffe3b3e155）
+
+**代码侧本轮（第 23 轮，`--require-artifacts` 产物完整性 fail-open 收口）**：
+
+- **1.1 量化闸**：旧口径 `--require-artifacts` 只判 `path.exists()`，`quantization.<fmt>.sha256`
+  只校验格式、从不与实物比对。实测「空 awq 目录 + 内容任意 gguf + 两个错摘要」仍
+  `passed: true`、exit 0（3 条钉测对旧闸真红）。修：产物须非空（0 B 文件 / 无文件目录报
+  `QUANT_ARTIFACT_EMPTY`）；声明了 `sha256` 就与实物比对（文件整文件 sha256，目录按
+  `sha256  relpath\n` 排序聚合，与 2.1 权重 manifest 同口径；不一致报
+  `QUANT_ARTIFACT_DIGEST_MISMATCH`）；读取失败稳定 code `QUANT_ARTIFACT_UNREADABLE`。
+  未声明 `sha256` 不因此判红，但实物仍须非空（新增正向钉测 1 条）。
+- 单文件红绿对照：`python3 -m unittest tests.test_quantization_gate -v` 旧闸 3F；
+  新闸 `Ran 45 tests ... OK`。全 kit 复跑：单测 `suites=10 failed=0 tests=313`；
+  shell `shell_suites=6 failed=0 assertions=77`。
+- 环境门任务（0.2/0.3/1.1/1.2/2.1 权重与断网实测/3.1 隔离环境一键安装/3.2 真机 N→N+1/
+  4.1 wire 会签/5.1 整机冒烟/5.2 主 spec 注记）全部保持未勾，如实报
+  BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动权重/实例/推理路径。
+  CI 判据仍结构性 no-run（分支未推公开仓）。

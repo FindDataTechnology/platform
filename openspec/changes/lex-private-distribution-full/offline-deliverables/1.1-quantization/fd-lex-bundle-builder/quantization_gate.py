@@ -235,6 +235,26 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _sha256_directory(root: Path) -> str:
+    """目录摘要：sorted `sha256  relpath\\n` 聚合，与 2.1 权重 manifest 同口径。"""
+    digest = hashlib.sha256()
+    for path in sorted(root.rglob("*")):
+        if path.is_file():
+            rel = path.relative_to(root).as_posix()
+            digest.update(f"{_sha256_file(path)}  {rel}\n".encode("utf-8"))
+    return digest.hexdigest()
+
+
+def _artifact_digest(path: Path) -> str:
+    return _sha256_directory(path) if path.is_dir() else _sha256_file(path)
+
+
+def _artifact_is_empty(path: Path) -> bool:
+    if path.is_file():
+        return path.stat().st_size == 0
+    return not any(child.is_file() for child in path.rglob("*"))
+
+
 def _resolve_evidence(change_root: Path, value: Any) -> Path:
     """evidence_ref.path 解析：相对路径按 change_root 解析，绝对路径直接用。"""
     raw = Path(str(value))
@@ -371,6 +391,34 @@ def check_quantization_manifest(
                     artifact_path = change_root / artifact_path
                 if not artifact_path.exists():
                     failures.append(item("QUANT_ARTIFACT_MISSING", str(artifact_path)))
+                    continue
+                try:
+                    if _artifact_is_empty(artifact_path):
+                        failures.append(
+                            item(
+                                "QUANT_ARTIFACT_EMPTY",
+                                f"quantization.{fmt}.path={artifact_path} 无产物内容"
+                                "（0 B 文件或空目录）",
+                            )
+                        )
+                        continue
+                    if isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest):
+                        actual = _artifact_digest(artifact_path)
+                        if actual != digest:
+                            failures.append(
+                                item(
+                                    "QUANT_ARTIFACT_DIGEST_MISMATCH",
+                                    f"quantization.{fmt}.sha256 期望 {digest} 实际 {actual}"
+                                    f"（{artifact_path}）",
+                                )
+                            )
+                except OSError as exc:
+                    failures.append(
+                        item(
+                            "QUANT_ARTIFACT_UNREADABLE",
+                            f"{artifact_path}: {type(exc).__name__}: {exc}",
+                        )
+                    )
     return failures
 
 

@@ -367,6 +367,13 @@ class TestRequireArtifactsIntegrity(GateFixture):
         result = self.run_gate(require_artifacts=True)
         self.assertTrue(result["passed"], result["failures"])
 
+    def test_missing_digest_still_checks_non_empty(self) -> None:
+        """manifest 未声明 sha256 ≠ 免检：实物仍须非空，但不能因缺摘要本身判红。"""
+        awq, gguf = self.materialize()
+        self.use_paths(awq, gguf, None, None)
+        result = self.run_gate(require_artifacts=True)
+        self.assertTrue(result["passed"], result["failures"])
+
 
 class TestRedManifestTypes(GateFixture):
     """必填字段必须是正确类型：非字符串 / 空白路径不得静默放行。
