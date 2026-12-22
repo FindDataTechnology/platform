@@ -974,6 +974,11 @@ BEGIN
 END
 $fleets_audit_fn$ LANGUAGE plpgsql;
 
+-- 函数 owner 固定为 replay 角色 platform：cell 基线迁移由 role=platform 执行。
+-- 早期 admin（app superuser）建过一份 owner=app 的函数，导致 platform 无法
+-- CREATE TRIGGER（must be owner of function）；显式归正，避免下次干净重放再踩。
+ALTER FUNCTION fleets.fleets_audit_after_update_fn() OWNER TO platform;
+
 DROP TRIGGER IF EXISTS fleets_audit_after_update ON fleets.fleets;
 CREATE TRIGGER fleets_audit_after_update
   AFTER UPDATE ON fleets.fleets
