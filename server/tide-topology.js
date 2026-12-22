@@ -178,6 +178,96 @@ export function proposerForbiddenSearchTool(tool) {
   return SEARCH_TOOL_RULES.find(([, pattern]) => pattern.test(name))?.[0] ?? null;
 }
 
+/**
+ * POST-LEVEL probe ban for the proposer, across every face a tool can arrive on.
+ *
+ * The proposer is a RECON post: no browser automation, no registry-search API
+ * (`tide-proposer-recon` "工具面不超范围"). The ban must key on the face the
+ * capability would be DELIVERED from, not on whether the role happens to carry
+ * a declaration: measured 2026-12-23 on a live-pack clone, a proposer that kept
+ * `playwright-mcp` / `snapshot` (or `brave-search` / `web_search`) with
+ * `resources.mcpTools` omitted really received the capability, while the
+ * validator returned only TIDE_ROLE_MCP_TOOLS_REQUIRED — the post-level gate
+ * sat after the missing-declaration `continue` and never ran. This helper is
+ * pure and returns rows instead of pushing into an error array, so every shape
+ * can be tested without a pack.
+ */
+export function proposerFaceViolations({ roleTools, agent, delivered }) {
+  const rows = [];
+  const tools = agent?.resources?.mcpTools;
+  const declaration = tools && typeof tools === "object" && !Array.isArray(tools) ? tools : {};
+  const deliveredFace = delivered ?? {};
+  const faces = [
+    ["duty face", Array.isArray(roleTools) ? roleTools : []],
+    ["pack declaration", Object.values(declaration).flat().filter((t) => typeof t === "string")],
+  ];
+  for (const [server, leaves] of Object.entries(deliveredFace)) {
+    faces.push([`delivered face from '${server}'`, Array.isArray(leaves) ? leaves : []]);
+  }
+  const toolFace = agent?.resources?.toolFace;
+  if (typeof toolFace === "string" && toolFace.length > 0) {
+    faces.push(["built-in allow rules", toolFaceRules(toolFace).allow]);
+  }
+  const booked = new Set();
+  for (const [face, faceTools] of faces) {
+    for (const tool of faceTools) {
+      const family = proposerForbiddenTool(tool);
+      if (!family || booked.has(tool)) continue;
+      booked.add(tool);
+      rows.push({
+        kind: "browser",
+        family,
+        tool,
+        error: `role 'tide-proposer' ${face} carries browser-class tool '${tool}' (${family}) — browser automation is not part of the proposer's face`,
+      });
+    }
+  }
+  const serverBooked = new Set();
+  const bookServer = (label, server) => {
+    const family = proposerForbiddenServer(server);
+    if (!family || serverBooked.has(server)) return;
+    serverBooked.add(server);
+    rows.push({
+      kind: "browser",
+      family,
+      server,
+      error: `role 'tide-proposer' ${label} carries browser-class server '${server}' (${family}) — browser automation is not part of the proposer's face`,
+    });
+  };
+  for (const server of Object.keys(declaration)) bookServer("pack declaration server", server);
+  for (const server of Object.keys(deliveredFace)) bookServer("delivered face server", server);
+
+  const searchBooked = new Set();
+  const bookSearch = (label, value, family) => {
+    if (!family) return;
+    const key = `${label}\u0000${family}\u0000${value}`;
+    if (searchBooked.has(key)) return;
+    searchBooked.add(key);
+    rows.push({
+      kind: "search",
+      family,
+      value,
+      error: `role 'tide-proposer' ${label} carries registry-search capability '${value}' (${family}) — a search API needs a new registry entry, which is not part of the proposer's face`,
+    });
+  };
+  for (const tool of Array.isArray(roleTools) ? roleTools : []) {
+    bookSearch("duty face tool", tool, proposerForbiddenSearchTool(tool));
+  }
+  for (const [server, leaves] of Object.entries(declaration)) {
+    bookSearch("pack declaration server", server, proposerForbiddenSearchServer(server));
+    for (const tool of Array.isArray(leaves) ? leaves : []) {
+      bookSearch("pack declaration tool", tool, proposerForbiddenSearchTool(tool));
+    }
+  }
+  for (const [server, leaves] of Object.entries(deliveredFace)) {
+    bookSearch("delivered face server", server, proposerForbiddenSearchServer(server));
+    for (const tool of Array.isArray(leaves) ? leaves : []) {
+      bookSearch("delivered face tool", tool, proposerForbiddenSearchTool(tool));
+    }
+  }
+  return rows;
+}
+
 export const TIDE_ROLE_TOOLS = Object.freeze({
   "tide-dispatch": Object.freeze(["memory_query", "memory_read_page", "memory_write_page"]),
   "tide-proposer": Object.freeze(["memory_query", "memory_read_page", "memory_write_page", "blueprint_drafts_list"]),
@@ -703,88 +793,15 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
     // whichever table was injected: a caller that widens all of them together
     // would otherwise read green.
     if (role === "tide-proposer") {
-      const faces = [
-        ["duty face", Array.isArray(roleTools[role]) ? roleTools[role] : []],
-        ["pack declaration", [...declared]],
-      ];
       const delivered = effectiveMcpTools(rolesManifest, agent);
-      for (const [server, leaves] of Object.entries(delivered)) {
-        faces.push([`delivered face from '${server}'`, leaves]);
-      }
-      const toolFace = agent?.resources?.toolFace;
-      if (typeof toolFace === "string" && toolFace.length > 0) {
-        faces.push(["built-in allow rules", toolFaceRules(toolFace).allow]);
-      }
-      const booked = new Set();
-      for (const [face, tools] of faces) {
-        for (const tool of tools) {
-          const family = proposerForbiddenTool(tool);
-          if (!family || booked.has(tool)) continue;
-          booked.add(tool);
-          fail(
-            errors,
-            "TIDE_ROLE_MCP_TOOLS_FORBIDDEN",
-            `role '${role}' ${face} carries browser-class tool '${tool}' (${family}) — browser automation is not part of the proposer's face`,
-          );
-        }
-      }
-      // A browser-family SERVER with a neutral leaf (`playwright-mcp` +
-      // `snapshot`) satisfies every leaf-prefix check while the runtime really
-      // hands over browser automation. Judge the server names on the two faces
-      // that can name a server: the role declaration and the materialized grant.
-      // Measured 2026-12-22 before this branch: the four books agreeing on
-      // `playwright-mcp` / `snapshot` returned `ok=true errors=[]`.
-      const serverBooked = new Set();
-      const bookServer = (label, server) => {
-        const family = proposerForbiddenServer(server);
-        if (!family || serverBooked.has(server)) return;
-        serverBooked.add(server);
-        fail(
-          errors,
-          "TIDE_ROLE_MCP_TOOLS_FORBIDDEN",
-          `role '${role}' ${label} carries browser-class server '${server}' (${family}) — browser automation is not part of the proposer's face`,
-        );
-      };
-      for (const server of Object.keys(tools)) bookServer("pack declaration server", server);
-      for (const server of Object.keys(delivered)) bookServer("delivered face server", server);
-      // Registry-search family. A search server in the role's mcpTools or
-      // delivered face can hide behind a neutral leaf name (`web_search`), so
-      // server names are judged too; the leaf name is checked for a
-      // family-prefixed tool on a renamed server. The built-in `toolFace` face
-      // is NOT judged here: its closed rule set (`TOOL_FACE_RULES`) carries no
-      // search-family name, so a check there could never fire on real data
-      // (criterion-must-fire-on-real-data). The bundled platform `websearch`
-      // server is NOT in a family either — the ban is about capabilities that
-      // need a NEW registry entry, not about search.
-      const searchBooked = new Set();
-      const bookSearch = (label, value, family) => {
-        if (!family) return;
-        // One row per (face, capability): the same server name reaches this
-        // function from several faces, and each face that carries it is worth
-        // naming — the label is what makes a deleted branch visible.
-        const key = `${label}\u0000${family}\u0000${value}`;
-        if (searchBooked.has(key)) return;
-        searchBooked.add(key);
-        fail(
-          errors,
-          "TIDE_ROLE_MCP_TOOLS_FORBIDDEN",
-          `role '${role}' ${label} carries registry-search capability '${value}' (${family}) — a search API needs a new registry entry, which is not part of the proposer's face`,
-        );
-      };
-      for (const tool of Array.isArray(roleTools[role]) ? roleTools[role] : []) {
-        bookSearch("duty face tool", tool, proposerForbiddenSearchTool(tool));
-      }
-      for (const [server, leaves] of Object.entries(tools)) {
-        bookSearch("pack declaration server", server, proposerForbiddenSearchServer(server));
-        for (const tool of Array.isArray(leaves) ? leaves : []) {
-          bookSearch("pack declaration tool", tool, proposerForbiddenSearchTool(tool));
-        }
-      }
-      for (const [server, leaves] of Object.entries(delivered)) {
-        bookSearch("delivered face server", server, proposerForbiddenSearchServer(server));
-        for (const tool of leaves) {
-          bookSearch("delivered face tool", tool, proposerForbiddenSearchTool(tool));
-        }
+      // The ban must survive a MISSING declaration: measured 2026-12-23 on a
+      // live-pack clone, a proposer that kept `playwright-mcp` / `snapshot`
+      // (or `brave-search` / `web_search`) with `resources.mcpTools` omitted
+      // really received the capability, while this gate sat after the
+      // missing-declaration `continue` and never ran — only REQUIRED was
+      // booked. Probe the delivered face here, before any declaration branch.
+      for (const row of proposerFaceViolations({ roleTools: roleTools[role], agent, delivered })) {
+        fail(errors, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", row.error);
       }
     }
   }
