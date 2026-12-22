@@ -3,8 +3,8 @@
 #
 # 本脚本只落地「配置与常驻隧道」，不重启正在跑的泵（泵在长任务里，打断代价高）。
 # 生效时机：
-#   · 共享 PG 的 kubectl port-forward 由 launchd 常驻（cloud.finddata.fd-shared-pg-pf），
-#     装好后隧道掉线会自动拉起。
+#   · 共享 PG 的 SSH 隧道（127.0.0.1:15432 → cheap-8 → ClusterIP 10.43.52.25:5432）
+#     由 launchd 常驻（cloud.finddata.fd-shared-pg-pf），掉线自动拉起。
 #   · tide-dispatch launchd plist 里的 TIDE_PG_* 改成共享 PG；**正在运行的泵进程
 #     继承的是旧环境**，要等下次 launchctl bootout/bootstrap（泵重启）才吃到新配置。
 #     重启命令见脚本末尾「重载」段。
@@ -13,7 +13,7 @@
 # 不写进仓库、日志或交付报告；生成的本机 plist 是用户目录私有文件。
 #
 # 用法：
-#   bash scripts/tide-pg-cutover.sh --install-pf        # 装常驻 port-forward
+#   bash scripts/tide-pg-cutover.sh --install-pf        # 装常驻 SSH 隧道
 #   bash scripts/tide-pg-cutover.sh --render-dispatch   # 重写 dispatch plist 指向共享 PG
 #   bash scripts/tide-pg-cutover.sh --all               # 上面两步（不重载泵）
 
@@ -53,7 +53,7 @@ install_pf() {
   cp "$REPO_ROOT/scripts/launchd/${PF_LABEL}.plist" "$AGENT_DIR/${PF_LABEL}.plist"
   launchctl bootout "gui/$(id -u)/$PF_LABEL" 2>/dev/null || true
   launchctl bootstrap "gui/$(id -u)" "$AGENT_DIR/${PF_LABEL}.plist"
-  echo "已安装常驻隧道: $PF_LABEL (127.0.0.1:15432 -> svc/postgres:5432)"
+  echo "已安装常驻 SSH 隧道: $PF_LABEL (127.0.0.1:15432 -> 10.43.52.25:5432)"
 }
 
 render_dispatch() {
