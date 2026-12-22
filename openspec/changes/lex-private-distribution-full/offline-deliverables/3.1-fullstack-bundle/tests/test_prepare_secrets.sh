@@ -100,7 +100,7 @@ cp "${SCRIPT}" "${TMP}/inst/bundle-9.9/scripts/prepare-secrets.sh"
 cp "${BUNDLE_DIR}/env.install.template" "${TMP}/inst/bundle-9.9/"
 printf 'services: {}\n' > "${TMP}/inst/bundle-9.9/docker-compose.yaml"
 tar -czf "${TMP}/inst/bundle-9.9.tar.gz" -C "${TMP}/inst/bundle-9.9" .
-printf '#!/bin/bash\n[[ "$1" == "info" ]] && exit 0\nexit 1\n' > "${TMP}/fakebin/docker"
+printf '#!/bin/bash\nif [[ "$1" == "info" ]]; then exit 0; fi\nexit 1\n' > "${TMP}/fakebin/docker"
 chmod +x "${TMP}/fakebin/docker"
 cp "${TMP}/good.env" "${TMP}/inst/.env"
 (
@@ -130,7 +130,7 @@ check "quoted changeme with trailing space is rejected" $?
 
 # ---- 一键安装链：tarball → .env 种子 → secret → compose ----
 mkdir -p "${TMP}/fakebin2"
-printf '#!/bin/bash\n[[ "$1" == "info" ]] && exit 0\nexit 0\n' > "${TMP}/fakebin2/docker"
+printf '#!/bin/bash\nif [[ "$1" == "info" ]]; then exit 0; fi\nexit 0\n' > "${TMP}/fakebin2/docker"
 chmod +x "${TMP}/fakebin2/docker"
 
 make_bundle() { # $1=bundle 目录 $2=yes|no 是否放 docker-compose.yaml
@@ -174,6 +174,38 @@ tar -czf "${TMP}/inst11/bundle-9.6.tar.gz" -C "${TMP}/inst11/bundle-9.6" .
 (cd "${TMP}/inst11" && PATH="${TMP}/fakebin2:${PATH}" bash "${BUNDLE_DIR}/install.sh" --version 9.6 >"${TMP}/inst11/run.log" 2>&1); rc=$?
 [[ ${rc} -eq 1 ]] && ! grep -q '入口: MCP' "${TMP}/inst11/run.log" && grep -q 'docker-compose.yaml' "${TMP}/inst11/run.log"
 check "bundle without docker-compose.yaml is not reported as installed" $?
+
+# 13) `--version` 缺值不得把下一个参数当版本号：`install.sh --version` 旧口径
+#     shift 越界后 `$2` 为空、`--version` 被当版本安装，错装成 bundle-.tar.gz。
+mkdir -p "${TMP}/inst13"
+(cd "${TMP}/inst13" && PATH="${TMP}/fakebin2:${PATH}" bash "${BUNDLE_DIR}/install.sh" --version >"${TMP}/inst13/run.log" 2>&1); rc13=$?
+missing_version_ok=1
+if [[ ${rc13} -eq 1 ]] && ! grep -q '入口: MCP' "${TMP}/inst13/run.log"; then
+    missing_version_ok=0
+fi
+check "missing --version value is a usage error" ${missing_version_ok}
+
+# 14) 宿主机挂载路径必须在 compose up 时注入：旧口径只把 .env 传给 compose
+#     （--env-file），compose 的 {{MODEL_WEIGHTS_HOST_PATH}} 等占位不被替换，
+#     `lex-model-weights` 卷 device 变成字面 `{{MODEL_WEIGHTS_HOST_PATH}}`，
+#     up 时才炸——而 install.sh 已经打印「安装成功」。
+mkdir -p "${TMP}/inst14/bundle-9.4/scripts"
+cp "${SCRIPT}" "${TMP}/inst14/bundle-9.4/scripts/prepare-secrets.sh"
+cp "${BUNDLE_DIR}/env.install.template" "${TMP}/inst14/bundle-9.4/"
+printf 'services: {}\n' > "${TMP}/inst14/bundle-9.4/docker-compose.yaml"
+tar -czf "${TMP}/inst14/bundle-9.4.tar.gz" -C "${TMP}/inst14/bundle-9.4" .
+printf 'PG_PASSWORD=pg-real-123\nMINIO_USER=u\nMINIO_PASSWORD=minio-real-123\nGRAFANA_PASSWORD=graf-real-123\nMODEL_WEIGHTS_HOST_PATH=/var/lib/lex-models\nDATA_PACKAGES_HOST_PATH=/var/lib/lex-data\n' > "${TMP}/inst14/.env"
+mkdir -p "${TMP}/fakebin3"
+printf '#!/bin/bash\nif [[ "$1" == "info" ]]; then exit 0; fi\nfor a in "$@"; do printf "%%s\\n" "$a" >> "%s/docker-calls.log"; done\nexit 0\n' "${TMP}" > "${TMP}/fakebin3/docker"
+chmod +x "${TMP}/fakebin3/docker"
+(cd "${TMP}/inst14" && PATH="${TMP}/fakebin3:${PATH}" bash "${BUNDLE_DIR}/install.sh" --version 9.4 >"${TMP}/inst14/run.log" 2>&1); rc14=$?
+host_paths_ok=1
+if [[ ${rc14} -eq 0 ]] \
+   && grep -q '/var/lib/lex-models' "${TMP}/inst14/docker-calls.log" 2>/dev/null \
+   && grep -q '/var/lib/lex-data' "${TMP}/inst14/docker-calls.log" 2>/dev/null; then
+    host_paths_ok=0
+fi
+check "install exports MODEL/DATA host paths to compose up" ${host_paths_ok}
 
 # 12) 坏 tarball：解包失败必须 exit 1（旧口径 `tar ... 2>/dev/null || true` 吞掉，
 #     目录里残留的旧文件照常被当成新安装跑完）
