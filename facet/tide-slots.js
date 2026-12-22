@@ -197,6 +197,7 @@ export function describeSlotProcess(workerPid, psRows) {
     taskId: null, stage: null, stageLabel: null, wave: null, branch: null,
     worktree: null, repo: null, fleet: null, taskPid: null, workerPid: workerPid ?? null,
     acceptance: [], whitelist: [], redo: [], phase: null,
+    laneChange: null, laneMode: null,
   };
   if (backlogRow) {
     out.harness = flagValue(backlogRow.args, "--harness");
@@ -204,6 +205,8 @@ export function describeSlotProcess(workerPid, psRows) {
     out.repo = flagValue(backlogRow.args, "--repo") ?? out.worktree;
     out.fleet = flagValue(backlogRow.args, "--fleet");
     out.redo = flagValues(backlogRow.args, "--force-redo");
+    out.laneChange = String(flagValue(backlogRow.args, "--changes") ?? "").split(/[,\s]+/).filter(Boolean)[0] ?? null;
+    out.laneMode = /^pull-(rework|pool|steward|env-round|verify|patch)-/.exec(out.fleet ?? "")?.[1] ?? null;
   }
   if (chatRow) {
     out.taskPid = chatRow.pid;
@@ -467,6 +470,27 @@ export function readSlotsSnapshot({
     if (c) inFlightChanges.add(c);
   }
 
+  // 认领文件不是唯一真相：旧版 worker 不续 heartbeat，长任务（>10min）的 claim 文件会被
+  // 当成崩溃遗留清掉，但 tide-slot-worker 进程和它的 tide-run-backlog 子进程还活着。
+  // 以 worker 的真实进程树补齐席位占用，避免看板把在干活的 10 个席位误报成 idle。
+  const planRawEntries = Array.isArray(plan.entries) ? plan.entries : [];
+  const workerProcInfoBySlot = new Map();
+  const inferredBySlot = new Map();
+  for (const w of workerList) {
+    if (!w.slot) continue;
+    const info = describeSlotProcess(w.pid, rows);
+    workerProcInfoBySlot.set(w.slot, info);
+    if (!info.laneChange) continue;
+    const entryMode = planRawEntries.find((e) => (e.changeId ?? e.change) === info.laneChange)?.mode;
+    const mode = info.laneMode || entryMode || "pool";
+    inferredBySlot.set(w.slot, {
+      slot: w.slot, pid: w.pid, alive: true, key: `${mode}|${info.laneChange}`,
+      mode, change: info.laneChange, at: null, ageMs: null, stale: false, inferred: true, info,
+    });
+  }
+  const effectiveBySlot = new Map(claimBySlot);
+  for (const [slot, c] of inferredBySlot) if (!effectiveBySlot.has(slot)) effectiveBySlot.set(slot, c);
+
   // 台账统计 + 暂停/排空
   let ledgerStats = new Map();
   let poolControl = new Set();
@@ -480,7 +504,7 @@ export function readSlotsSnapshot({
   const bpIndex = blueprintIndex ?? loadBlueprintIndex({ dir: blueprintDir, now });
 
   // 计划逐条状态
-  const claimedKeys = new Set([...claimBySlot.values()].map((c) => c.key));
+  const claimedKeys = new Set([...effectiveBySlot.values()].map((c) => c.key));
   const planEntries = Array.isArray(plan.entries) ? plan.entries : [];
   const planWithStatus = planEntries.map((e) => {
     const changeId = e.changeId ?? e.change ?? null;
@@ -506,7 +530,7 @@ export function readSlotsSnapshot({
     const n = seatNumberOf(w.slot);
     if (n) known.set(n, w.slot);
   }
-  for (const c of claimBySlot.values()) {
+  for (const c of effectiveBySlot.values()) {
     const n = seatNumberOf(c.slot);
     if (n && !known.has(n)) known.set(n, c.slot);
   }
@@ -518,7 +542,7 @@ export function readSlotsSnapshot({
     if (m) { prefix = m[1]; break; }
   }
 
-  const idleSeats = maxSeat - claimBySlot.size;
+  const idleSeats = Math.max(0, maxSeat - effectiveBySlot.size);
   let idleNote = "";
   if (idleSeats > 0) {
     if (planEntries.length === 0) idleNote = "计划为空：drive 还没发布下一拍";
@@ -530,22 +554,28 @@ export function readSlotsSnapshot({
   const activeSlotsByBlueprint = new Map();
   for (let n = 1; n <= maxSeat; n += 1) {
     const slotId = known.get(n) ?? (prefix ? `${prefix}${n}` : null);
-    const claim = slotId ? claimBySlot.get(slotId) : null;
+    const worker = slotId ? workersBySlot.get(slotId) ?? null : null;
+    const claim = slotId ? effectiveBySlot.get(slotId) : null;
     if (!claim) {
       slots.push({
-        seat: n, slot: slotId, status: "idle", pid: null, alive: false, mode: null, change: null, key: null,
+        seat: n, slot: slotId, status: "idle", pid: null, alive: false, workerPid: worker?.pid ?? null, workerAlive: Boolean(worker),
+        mode: null, change: null, key: null,
         claimedAt: null, ageMs: null, priority: null, lastEvent: null, completions: 0, avgSecs: null, events: [],
         idleReason: planEntries.length === 0 ? "等 drive 发布计划" : claimableCount === 0 ? "无更多可领任务" : "活不够分，等下一轮",
       });
       continue;
     }
     const agg = perSlot.get(slotId);
-    const status = !claim.alive ? "dead" : claim.stale ? "stale" : "working";
-    const workerPid = workersBySlot.get(slotId)?.pid ?? claim.pid;
-    const info = describeSlotProcess(workerPid, rows);
+    const info = worker
+      ? (workerProcInfoBySlot.get(slotId) ?? describeSlotProcess(worker.pid, rows))
+      : (claim.info ?? describeSlotProcess(claim.pid, rows));
+    const hasLane = Boolean(info.laneChange);
+    // claim 心跳过期但 worker 子进程确实在跑 lane：仍按 working 计；只有活着却没 lane 才算疑似卡住。
+    const status = claim.inferred ? "working" : !claim.alive ? "dead" : (claim.stale && !hasLane) ? "stale" : "working";
+    const workerPid = worker?.pid ?? claim.pid;
     const planEntry = planEntries.find((e) => e.changeId === claim.change && (e.mode ?? "pool") === claim.mode);
     const story = bpIndex?.changeToStories?.get(claim.change)?.[0] ?? null;
-    if (story) activeSlotsByBlueprint.set(story.blueprint, (activeSlotsByBlueprint.get(story.blueprint) ?? 0) + 1);
+    if (story && (status === "working" || status === "stale")) activeSlotsByBlueprint.set(story.blueprint, (activeSlotsByBlueprint.get(story.blueprint) ?? 0) + 1);
     const worktree = info.worktree;
     const notesPath = `openspec/changes/${claim.change}/notes/verify.md`;
     const notesExists = Boolean(worktree && existsSync(path.join(worktree, notesPath)));
@@ -562,6 +592,7 @@ export function readSlotsSnapshot({
       claimedAt: claim.at || null,
       ageMs: claim.ageMs,
       stale: claim.stale,
+      claimMissing: Boolean(claim.inferred),
       priority: planEntry?.priority ?? agg?.lastPriority ?? null,
       lastEvent: agg?.events?.length ? agg.events[agg.events.length - 1] : null,
       completions: agg?.completions ?? 0,
@@ -604,14 +635,24 @@ export function readSlotsSnapshot({
     s.blueprint.etaText = bp ? bp.etaText : null;
   }
 
+  const working = slots.filter((s) => s.status === "working").length;
+  const stale = slots.filter((s) => s.status === "stale").length;
+  const dead = slots.filter((s) => s.status === "dead").length;
+  const idle = slots.filter((s) => s.status === "idle").length;
   return {
     ok: true,
     now,
     target,
     ttlMs,
     workers: workerList.length,
+    working,
+    occupied: working + stale,
+    stale,
+    dead,
+    idle,
     supervisors,
-    claims: claimBySlot.size,
+    claims: effectiveBySlot.size,
+    claimFiles: claimBySlot.size,
     queue: planEntries.length,
     claimable: claimableCount,
     planStats: { entries: planEntries.length, distinctChanges: planDistinctChanges, claimed: planClaimed, inFlight: planInFlight, paused: planPaused, claimable: claimableCount },

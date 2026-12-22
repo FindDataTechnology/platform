@@ -258,3 +258,61 @@ test("readSlotsSnapshot: missing dispatch dir / log degrades to all-idle without
   assert.ok(snap.slots.every((s) => s.status === "idle"));
   assert.equal(snap.idleNote, "计划为空：drive 还没发布下一拍");
 });
+test("readSlotsSnapshot: claim 文件过期/缺失但 worker 子进程仍在跑 lane → 按进程树补齐为 working", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "slots-infer-"));
+  try {
+    writeFileSync(path.join(dir, "pull-plan.json"), JSON.stringify({
+      updatedAt: NOW - 5_000,
+      entries: [{ changeId: "alpha-change", mode: "rework", priority: 5 }, { changeId: "delta-change", mode: "pool", priority: 0 }],
+    }));
+    const psRows = parsePsTable([
+      " 111 1 node /y/scripts/tide-slot-worker.mjs",
+      " 501 111 node /y/scripts/tide-run-backlog.mjs --changes alpha-change --harness doubao-cdp --fleet pull-rework-alpha-change-abc --repo /w --cwd /w --allow-in-flight",
+      " 502 501 node /opt/homebrew/bin/facet chat --harness doubao --work /w --prompt 任务: bl-alpha--1.2",
+    ].join("\n"));
+    const snap = readSlotsSnapshot({
+      dispatchDir: dir, target: 4, now: NOW, aliveFn: () => true, readTail: () => "",
+      workers: [{ pid: 111, slot: "slot-p1-3" }], psRows, blueprintIndex: EMPTY_BLUEPRINTS, ledgerQuery: () => "",
+    });
+    const slot = snap.slots.find((s) => s.slot === "slot-p1-3");
+    assert.equal(slot.status, "working");
+    assert.equal(slot.change, "alpha-change");
+    assert.equal(slot.mode, "rework");
+    assert.equal(slot.key, "rework|alpha-change");
+    assert.equal(slot.workerPid, 111);
+    assert.equal(slot.claimMissing, true);
+    assert.equal(slot.phase, "running");
+    assert.equal(snap.working, 1);
+    assert.equal(snap.occupied, 1);
+    assert.equal(snap.claims, 1); // 有效占席（含进程树兜底）
+    assert.equal(snap.claimFiles, 0);
+    assert.equal(snap.planPreview.find((e) => e.changeId === "alpha-change").status, "claimed");
+    assert.equal(snap.planPreview.find((e) => e.changeId === "delta-change").status, "claimable");
+    assert.match(snap.idleNote, /空闲席位 3 个/);
+    assert.equal(snap.slots.find((s) => s.seat === 1).status, "idle");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("readSlotsSnapshot: claim 心跳过期但 worker 有活跃 lane → 判 working 而不是 stale", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "slots-stale-lane-"));
+  try {
+    const claims = path.join(dir, "pull-claims");
+    mkdirSync(claims);
+    writeFileSync(path.join(claims, encodeURIComponent("rework|alpha-change")), JSON.stringify({ slot: "slot-p1-3", at: NOW - 700_000, pid: 111 }));
+    writeFileSync(path.join(dir, "pull-plan.json"), JSON.stringify({ updatedAt: NOW - 5_000, entries: [{ changeId: "alpha-change", mode: "rework", priority: 5 }] }));
+    const psRows = parsePsTable([
+      " 111 1 node /y/scripts/tide-slot-worker.mjs",
+      " 501 111 node /y/scripts/tide-run-backlog.mjs --changes alpha-change --fleet pull-rework-alpha-change-abc --repo /w --cwd /w",
+    ].join("\n"));
+    const snap = readSlotsSnapshot({
+      dispatchDir: dir, target: 4, now: NOW, aliveFn: () => true, readTail: () => "",
+      workers: [{ pid: 111, slot: "slot-p1-3" }], psRows, blueprintIndex: EMPTY_BLUEPRINTS, ledgerQuery: () => "",
+    });
+    const slot = snap.slots.find((s) => s.slot === "slot-p1-3");
+    assert.equal(slot.status, "working");
+    assert.equal(slot.stale, true);
+    assert.equal(slot.claimMissing, false);
+    assert.equal(snap.occupied, 1);
+    assert.equal(snap.stale, 0);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
