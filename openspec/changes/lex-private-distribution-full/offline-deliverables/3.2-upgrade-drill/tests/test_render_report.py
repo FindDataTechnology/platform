@@ -162,6 +162,19 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(block["rollback_viability"], "blocked")
 
+    def test_missing_table_row_is_blocked_not_rendered_as_zero(self) -> None:
+        # 生成物表的 contracts 行在回退对账里缺席：旧口径 row_count(table) 返回 0，
+        # 报告渲染「47 → 0 PASS」——表没抓到被当成数据掉光，还给了通过（实测）。
+        write_full_set(self.root)
+        (self.root / "generated_rollback.json").write_text(
+            json.dumps(audit({"contract_reviews": 3}))
+        )
+        code, markdown, block = self.run_render()
+        self.assertEqual(code, 2)
+        self.assertEqual(block["rollback_viability"], "blocked")
+        self.assertIn("generated_rollback.json", block["missing"])
+        self.assertIn("| 生成物(合同) | 47 | BLOCKED | BLOCKED |", markdown)
+
     def test_error_string_in_audit_is_blocked_not_silently_dropped(self) -> None:
         # 审计脚本把 "ERROR: audit aborted" 追加进对账数组：旧口径过滤掉字符串后
         # 剩下合法行仍判 PASS（实测 exit 0），错误吞掉等于假绿。

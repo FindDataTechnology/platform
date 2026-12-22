@@ -159,6 +159,7 @@ def verify(
     expected_files: Dict[str, Any] = {}
     manifest_missing: List[str] = []
     manifest_invalid: List[str] = []
+    manifest_count_mismatch: List[Dict[str, Any]] = []
     if expected_manifest is not None:
         # 传了 manifest 就必须能真判：`{}` / 缺 files / 缺目录指纹都是「无法比对」，
         # 不能等同「没传 manifest」静默放行（实测空 manifest 可给篡改目录盖绿章）。
@@ -171,6 +172,19 @@ def verify(
                 expected_files = {}
             if not expected_manifest.get("directory_sha256"):
                 manifest_invalid.append("manifest 缺 directory_sha256（无法校验目录指纹）")
+            # file_count / total_bytes 是清单自述的目录概况；实测旧口径对篡改成任意值的
+            # 清单照样 [verify] OK（目录指纹正确、这两个字段却谎报），验收机读到的规模不实。
+            declared_count = expected_manifest.get("file_count")
+            declared_bytes = expected_manifest.get("total_bytes")
+            actual_bytes = sum(item["size"] for item in files.values())
+            if declared_count is not None and declared_count != len(files):
+                manifest_count_mismatch.append(
+                    {"field": "file_count", "expected": declared_count, "actual": len(files)}
+                )
+            if declared_bytes is not None and declared_bytes != actual_bytes:
+                manifest_count_mismatch.append(
+                    {"field": "total_bytes", "expected": declared_bytes, "actual": actual_bytes}
+                )
         for rel, expected in expected_files.items():
             if not isinstance(expected, dict) or not isinstance(expected.get("sha256"), str):
                 manifest_invalid.append(f"manifest.files[{rel}] 缺 sha256 字符串")
@@ -199,10 +213,12 @@ def verify(
             or unexpected
             or manifest_missing
             or manifest_invalid
+            or manifest_count_mismatch
         ),
         "missing": missing,
         "manifest_missing": manifest_missing,
         "manifest_invalid": manifest_invalid,
+        "manifest_count_mismatch": manifest_count_mismatch,
         "size_mismatch": size_mismatch,
         "sha_mismatch": sha_mismatch,
         "unexpected": unexpected,
@@ -283,6 +299,10 @@ def cmd_verify_only(
     problems += [f"缺文件: {rel}" for rel in report["missing"]]
     problems += [f"清单内缺文件: {rel}" for rel in report.get("manifest_missing", [])]
     problems += [f"清单无效: {msg}" for msg in report.get("manifest_invalid", [])]
+    problems += [
+        f"清单规模不符: {item['field']} 声明 {item['expected']} 实际 {item['actual']}"
+        for item in report.get("manifest_count_mismatch", [])
+    ]
     problems += [
         f"尺寸不符: {item['path']} 期望 {item['expected']} B 实际 {item['actual']} B"
         for item in report["size_mismatch"]

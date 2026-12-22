@@ -364,6 +364,49 @@ class TestManifestMustBeJudged(FixtureCase):
         self.assertEqual(code, 1)
         self.assertIn("维度不符", err.getvalue())
 
+    def test_manifest_self_declared_totals_must_match_disk(self) -> None:
+        """清单自述 file_count/total_bytes 被改成谎报值：旧口径仍 [verify] OK exit 0（实测）。"""
+        manifest = weights.build_manifest(weights.scan_dir(self.weights_dir))
+        manifest["file_count"] = 3
+        manifest["total_bytes"] = 1
+        report = weights.verify(
+            weights.scan_dir(self.weights_dir),
+            expected_sizes={},
+            expected_manifest=manifest,
+        )
+        self.assertFalse(report["ok"])
+        self.assertEqual(
+            {item["field"] for item in report["manifest_count_mismatch"]},
+            {"file_count", "total_bytes"},
+        )
+
+    def test_cli_flags_manifest_total_mismatch(self) -> None:
+        path = self.tmp / "m.json"
+        self.assertEqual(
+            weights.main(
+                [
+                    "--write-manifest", str(self.weights_dir),
+                    "--manifest-out", str(path),
+                    "--ignore-size-check",
+                ]
+            ),
+            0,
+        )
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["file_count"] = 2
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = weights.main(
+                [
+                    "--verify-only", str(self.weights_dir),
+                    "--manifest", str(path),
+                    "--ignore-size-check",
+                ]
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("清单规模不符: file_count", err.getvalue())
+
 
 class TestDigestIdentity(unittest.TestCase):
     """图纸指纹必须「名字 + 内容」都参与：这是骨架版 compute_dir_sha256 的真缺陷。"""

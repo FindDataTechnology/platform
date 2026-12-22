@@ -62,16 +62,30 @@ while IFS= read -r imgline; do
         continue
     fi
     base="$(printf '%s' "${img}" | sed -E 's#.*/##; s/@.*//; s/:.*//')"
+    # 「锁了 digest」必须是合法的 sha256:64hex，不是只要出现 `@sha256:`：
+    # `@sha256:zzz` 旧口径算已锁，业务镜像的不可变锁形同虚设（实测 PASS）。
     has_digest=0
-    [[ "${img}" == *"@sha256:"* ]] && has_digest=1
+    [[ "${img}" =~ @sha256:[0-9a-f]{64}$ ]] && has_digest=1
+    malformed_digest=0
+    [[ "${img}" == *"@sha256:"* && ${has_digest} -eq 0 ]] && malformed_digest=1
     if [[ "${base}" =~ ${INFRA_RE} ]]; then
-        if [[ ${has_digest} -eq 0 ]]; then
+        if [[ ${malformed_digest} -eq 1 ]]; then
+            # 带 `@sha256:` 却是垃圾值，不是「没锁」而是「锁错了」：WARN 会被 strict 之外的
+            # 默认运行当通过放过（实测 `postgres@sha256:zzz` 旧口径只 WARN、exit 0）。
+            echo "[guard][FAIL] 基础镜像 digest 非法(须 sha256:64hex): ${img}" >&2
+            FAILURES=$((FAILURES+1))
+        elif [[ ${has_digest} -eq 0 ]]; then
             echo "[guard][WARN] 基础镜像未锁 digest(可接受,建议锁定): ${img}" >&2
             WARNINGS=$((WARNINGS+1))
         fi
         continue
     fi
     # 业务镜像
+    if [[ ${malformed_digest} -eq 1 ]]; then
+        echo "[guard][FAIL] 业务镜像 digest 非法(须 sha256:64hex): ${img}" >&2
+        FAILURES=$((FAILURES+1))
+        continue
+    fi
     if [[ ${has_digest} -eq 0 ]]; then
         echo "[guard][FAIL] 业务镜像未锁 @sha256 digest: ${img}" >&2
         FAILURES=$((FAILURES+1))
@@ -99,8 +113,10 @@ done
 # 值首字符排除 $ { —— 模板占位（${VAR}/{{VAR}}）与注释不误报。
 SECRET_RE='(PASSWORD|SECRET|API_KEY|TOKEN)[=:][[:space:]]*["'"'"']?[^[:space:]"'"'"'#$\{]'
 SECRET_SKIP='_FILE|secretKeyRef|valueFrom'
-secret_hits="$(grep -hoE "${SECRET_RE}" "${COMPOSE_FILE}" 2>/dev/null \
-    | grep -vE "${SECRET_SKIP}" || true)"
+# 不区分大小写：design §安全与隔离（SMK-20）的 grep 本就是 `(password|secret|key)`；
+# 旧口径只认大写，`password: hunter2` / `secret: x` 整条漏判（实测 PASS）。
+secret_hits="$(grep -hoiE "${SECRET_RE}" "${COMPOSE_FILE}" 2>/dev/null \
+    | grep -viE "${SECRET_SKIP}" || true)"
 if [[ -n "${secret_hits}" ]]; then
     echo "[guard][FAIL] 发现疑似明文密钥硬编码:" >&2
     printf '%s\n' "${secret_hits}" | sed 's/^/      /' >&2

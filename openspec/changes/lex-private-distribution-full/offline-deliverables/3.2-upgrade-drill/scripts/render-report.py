@@ -73,7 +73,9 @@ def row_count(rows, table=None) -> int | None:
         for item in rows:
             if item.get("table_name") == table:
                 return item.get("row_count", 0)
-        return 0
+        # 指定表的行缺席不是「0 行」，是没抓到该项对账：旧口径 return 0 让
+        # 「生成物 contracts 47 → 缺席」渲染成「47 → 0 PASS」（实测）。
+        return None
     return sum(item.get("row_count", 0) for item in rows)
 
 

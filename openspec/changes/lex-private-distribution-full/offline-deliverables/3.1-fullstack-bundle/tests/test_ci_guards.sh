@@ -90,6 +90,47 @@ expect_green "template placeholders pass" "placeholder.yaml"
 probe "spacey.yaml" 'POSTGRES_PASSWORD: "my secret pass 2026"'
 expect_red "space-containing password reds" "spacey.yaml"
 
+# 8. 小写键名的明文口令：design §安全与隔离 SMK-20 的 grep 是 `(password|secret|key)`，
+#    旧口径只认大写，`password: hunter2` 整条漏判 PASS（实测）。
+probe "lowercase-pass.yaml" 'password: hunter2'
+expect_red "lowercase literal password reds" "lowercase-pass.yaml"
+
+# 9. 业务镜像只在 `@sha256:` 后带垃圾值：旧口径按「出现过 @sha256:」算已锁，
+#    `@sha256:zzz` 判 PASS（实测）。digest 锁定必须是 sha256:64hex。
+cat > "${TMP}/bad-digest.yaml" <<'EOF'
+services:
+  db:
+    image: registry.local/fd-lex/db@sha256:zzz
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg
+secrets:
+  pg_password: {file: ./x}
+  minio_user: {file: ./x}
+  minio_password: {file: ./x}
+EOF
+out="$(bash "${SCRIPT}" "${TMP}/bad-digest.yaml" 2>&1)"; rc=$?
+[[ ${rc} -eq 1 ]] && grep -q 'digest 非法' <<<"${out}"
+check "malformed business digest reds" $?
+
+# 10. 基础镜像带垃圾 digest：旧口径走 WARN 分支（默认运行 exit 0），^postgres@sha256:zzz
+#     被当「没锁、可接受」（实测）。锁错与没锁都是不可复核，必须 FAIL。
+cat > "${TMP}/bad-infra-digest.yaml" <<'EOF'
+services:
+  db:
+    image: postgres@sha256:zzz
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg
+secrets:
+  pg_password: {file: ./x}
+  minio_user: {file: ./x}
+  minio_password: {file: ./x}
+EOF
+out="$(bash "${SCRIPT}" "${TMP}/bad-infra-digest.yaml" 2>&1)"; rc=$?
+# 断言只看「非法 digest 被判红」：grep -n 把 `3:` 行号留在 img 里，`postgres` 在旧代码里
+# 也算不进 INFRA_RE、落进业务分支；两处都是 FAIL，判据是 digest 非法被点名。
+[[ ${rc} -eq 1 ]] && grep -q '镜像 digest 非法' <<<"${out}"
+check "malformed infra digest reds" $?
+
 echo "----"
 echo "shell_assertions=$((pass + fail)) failed=${fail}"
 [[ ${fail} -eq 0 ]]

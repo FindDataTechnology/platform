@@ -152,3 +152,39 @@ B=生产 pod 重建数据集（生产库只读 + LLM 预算 + 86GB 级 GPU，dra
   4.1 wire 会签/5.1 整机冒烟/5.2 主 spec 注记）全部保持未勾，如实报
   BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动权重/实例/推理路径。
   CI 判据仍结构性 no-run（分支未推公开仓）。
+
+## 本轮收口（2026-12-23，波次 backlog-1797970855071-c4mne8，基线 6f05f5ebf）
+
+**代码侧本轮（第 24 轮，清单类型/规模、digest 锁定、小写密钥、缺表 0 五类 fail-open 收口）**：
+
+- **3.1 `validate-manifest.py` 只查字段存在、不查 schema 类型/闭集/格式**：实测
+  `build_timestamp=""`/`"not a timestamp"`、组件 `name`/`image` 空串、`[123]` 能力名、
+  `host_deltas.cloud: "managed"`、`source_repos: [123]`、空 `build_command`、
+  `reference.included=true` 配空 `components` 全部 `ok: true`。现按 design §2 schema
+  逐项判：ISO 8601 时间、非空 name/image、能力项非空字符串、`host_deltas.*` 为字符串
+  array、`source_repos` 每项 `{name,url,commit}` 非空、reference 组件闭集且不空。
+  钉测 10 条对 HEAD 旧件 **10F** 真红，新件 32 测全绿。
+- **3.1 `ci-guards.sh` 的「已锁 digest」只认出现过 `@sha256:`**：`@sha256:zzz` 让业务镜像
+  判 PASS（实测），基础镜像则落 WARN 且默认运行 exit 0。现锁 = `@sha256:`+64hex；
+  带 `@sha256:` 但值非法 → FAIL（基础/业务同判）。
+- **3.1 / 5.1 明文密钥扫描大小写敏感**：design SMK-20 的 grep 是 `(password|secret|key)`，
+  旧口径只认大写，`password: hunter2` 在守卫与 SMK-20 都判 PASS（实测）。现 `-i` 同口径。
+- **5.1 SMK-21 只数 `@sha256:` 出现次数**：12 个 `@sha256:zzz` 旧口径判「12 个 digest PASS」
+  （实测）。现只计合法 `sha256:64hex`，非法 digest 具名 FAIL。
+- **3.2 `render-report.py` 指定表缺行被当 0**：`row_count(rows, "contracts")` 旧口径
+  `return 0`，生成物 contracts 47→缺席渲染成「47 → 0 PASS」、整体 exit 0（实测）。
+  现缺目标表返回 None → BLOCKED（与 `no_evidence` 同口径），钉测对 HEAD **1F** 真红。
+- **2.1 `download_embedding_weights.py` 清单自述规模不验**：篡改 manifest 的
+  `file_count`/`total_bytes` 仍 `[verify] OK` exit 0（实测）。现与磁盘实数比对，不符报
+  「清单规模不符」exit 1；钉测对 HEAD **2F** 真红。
+- 单文件红绿对照（旧件 → 新件）：validate-manifest 10F→OK、ci-guards 3F→10/10、
+  smoke 2F→26/26、render-report 1F→OK、download-weights 2F→OK。
+  全 kit 复跑：单测 `suites=10 failed=0 tests=326`（上轮 313）；shell
+  `shell_suites=6 failed=0 assertions=82`（上轮 77；含新增 2 条守卫断言 + 2 条冒烟断言，
+  计数为 10/22/10/26/4/10 六套合计）；`openspec validate
+  lex-private-distribution-full --strict` EXIT=0（INFO skip_specs）。见
+  `notes/24.0-manifest-schema-and-digest-fail-closed.md`。
+- 环境门任务（0.2/0.3/1.1/1.2/2.1 权重与断网实测/3.1 隔离环境一键安装/3.2 真机 N→N+1/
+  4.1 wire 会签/5.1 整机冒烟/5.2 主 spec 注记）全部保持未勾，如实报
+  BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动权重/实例/推理路径。
+  CI 判据仍结构性 no-run（分支未推公开仓）。

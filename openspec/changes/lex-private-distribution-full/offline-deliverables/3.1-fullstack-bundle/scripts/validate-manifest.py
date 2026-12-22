@@ -32,7 +32,14 @@ from typing import Any, Dict, List, Optional
 
 DIGEST_RE = re.compile(r"^sha256:[a-f0-9]{64}$")
 VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9]+(\.[a-z0-9]+)*)?$")
+# schema 写的是 `format: date-time`；旧口径只查字符串类型，`build_timestamp: ""` /
+# `"not a timestamp"` 都判绿（实测）。
+TIMESTAMP_RE = re.compile(
+    r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+)
 ROLES = {"infra", "core", "app", "fleet", "ops"}
+# design §2：reference.components 是闭集（law_db / law_catalog / guide_cases）
+REFERENCE_COMPONENTS = {"law_db", "law_catalog", "guide_cases"}
 
 TOP_REQUIRED = [
     "bundle_version",
@@ -51,6 +58,10 @@ DATA_PACKAGES = {
     "wenshu": ("included", "legal_review_record", "sha256_manifest"),
 }
 KNOWN_TOP_KEYS = set(TOP_REQUIRED) | {"pending_components", "$schema"}
+
+
+def _nonempty_str(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
 
 
 def validate(manifest: Any) -> Dict[str, Any]:
@@ -83,6 +94,8 @@ def validate(manifest: Any) -> Dict[str, Any]:
         value = manifest.get(key)
         if value is not None and not isinstance(value, str):
             errors.append(f"{key} 必须是字符串: {value!r}")
+        elif key == "build_timestamp" and isinstance(value, str) and not TIMESTAMP_RE.match(value):
+            errors.append(f"build_timestamp 不符合 ISO 8601 date-time: {value!r}")
 
     # ---- 组件 ----
     components = manifest.get("components")
@@ -108,7 +121,9 @@ def validate(manifest: Any) -> Dict[str, Any]:
             if name is not None and not isinstance(name, str):
                 errors.append(f"{prefix}.name 必须是字符串: {name!r}")
             elif isinstance(name, str):
-                if name in seen:
+                if not name.strip():
+                    errors.append(f"{prefix}.name 不得为空")
+                elif name in seen:
                     errors.append(
                         f"{prefix}.name 与 components[{seen[name]}] 重名: {name!r}"
                         "（镜像会互相覆盖）"
@@ -118,6 +133,8 @@ def validate(manifest: Any) -> Dict[str, Any]:
             image = component.get("image")
             if image is not None and not isinstance(image, str):
                 errors.append(f"{prefix}.image 必须是字符串: {image!r}")
+            elif isinstance(image, str) and not image.strip():
+                errors.append(f"{prefix}.image 不得为空")
             if "digest" in component:
                 digest = component["digest"]
                 if not isinstance(digest, str):
@@ -159,6 +176,27 @@ def validate(manifest: Any) -> Dict[str, Any]:
                     errors.append(
                         f"data_packages.{name}.included=true 时 sha256_manifest 不得为空"
                     )
+                if name == "reference":
+                    components = block.get("components")
+                    if not isinstance(components, list):
+                        errors.append(
+                            "data_packages.reference.components 必须是 array"
+                            f"（允许 {sorted(REFERENCE_COMPONENTS)}）"
+                        )
+                    elif not components:
+                        errors.append(
+                            "data_packages.reference.included=true 时 components 不得为空"
+                            "（至少一个数据组件随包）"
+                        )
+                    else:
+                        unknown = sorted(
+                            {str(item) for item in components} - REFERENCE_COMPONENTS
+                        )
+                        if unknown:
+                            errors.append(
+                                "data_packages.reference.components 含非法项: "
+                                f"{unknown}（允许 {sorted(REFERENCE_COMPONENTS)}）"
+                            )
                 if name == "wenshu":
                     record = block.get("legal_review_record")
                     if not isinstance(record, str) or not record:
@@ -179,6 +217,17 @@ def validate(manifest: Any) -> Dict[str, Any]:
                     capabilities[field], list
                 ):
                     errors.append(f"capabilities.{field} 必须是 array")
+                elif field in ("public", "private") and any(
+                    not _nonempty_str(item) for item in capabilities[field]
+                ):
+                    # 空串 / 数字能力名在 registry 侧无法路由；旧口径只查 array 类型。
+                    errors.append(
+                        f"capabilities.{field} 的每一项必须是非空字符串: {capabilities[field]!r}"
+                    )
+                elif field == "host_deltas" and not isinstance(capabilities[field], dict):
+                    errors.append(
+                        f"capabilities.host_deltas 必须是 object: {capabilities[field]!r}"
+                    )
 
     host_deltas = manifest.get("host_deltas")
     if host_deltas is not None:
@@ -188,6 +237,14 @@ def validate(manifest: Any) -> Dict[str, Any]:
             for field in ("cloud", "onprem"):
                 if field not in host_deltas:
                     errors.append(f"host_deltas 缺 '{field}'")
+                elif not isinstance(host_deltas[field], list):
+                    errors.append(
+                        f"host_deltas.{field} 必须是 array: {host_deltas[field]!r}"
+                    )
+                elif any(not _nonempty_str(item) for item in host_deltas[field]):
+                    errors.append(
+                        f"host_deltas.{field} 的每一项必须是非空字符串: {host_deltas[field]!r}"
+                    )
 
     # ---- 溯源 ----
     provenance = manifest.get("provenance")
@@ -201,6 +258,24 @@ def validate(manifest: Any) -> Dict[str, Any]:
             repos = provenance.get("source_repos")
             if "source_repos" in provenance and not isinstance(repos, list):
                 errors.append("provenance.source_repos 必须是 array")
+            elif isinstance(repos, list):
+                # schema 要求每项是 {name,url,commit} object；旧口径只查 list 类型，
+                # `[123]` / `[""]` 都能通过，构建来源不可复核。
+                for index, repo in enumerate(repos):
+                    if not isinstance(repo, dict):
+                        errors.append(
+                            f"provenance.source_repos[{index}] 必须是 object: {repo!r}"
+                        )
+                        continue
+                    for field in ("name", "url", "commit"):
+                        if not _nonempty_str(repo.get(field)):
+                            errors.append(
+                                f"provenance.source_repos[{index}].{field} 必须是非空字符串: "
+                                f"{repo.get(field)!r}"
+                            )
+            command = provenance.get("build_command")
+            if "build_command" in provenance and not _nonempty_str(command):
+                errors.append(f"provenance.build_command 必须是非空字符串: {command!r}")
             sha = provenance.get("builder_sha")
             if "builder_sha" in provenance and (
                 not isinstance(sha, str) or not sha

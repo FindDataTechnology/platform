@@ -166,15 +166,26 @@ if [[ -f "${COMPOSE_FILE}" ]]; then
     # 值只要求「冒号后有非空白、非占位、非注释的字面量」：旧口径只认 8 个以上 ASCII
     # 字符，`POSTGRES_PASSWORD: 你好Pass123`（首字符非 ASCII）整条漏判为「无明文密钥」
     # （实测）。与 ci-guards.sh 同口径，首字符排除 $ { 防模板占位误报。
-    secret_hits="$(grep -hoE "(PASSWORD|SECRET|API_KEY|TOKEN)[=:][[:space:]]*['\"]?[^[:space:]'\"#\$]" \
+    # 不区分大小写：design §安全与隔离（SMK-20）的 grep 本就是 `(password|secret|key)`，
+    # 旧口径只认大写——`password: hunter2` / `secret: x` 在 compose 与 .env 里都漏判（实测 PASS）。
+    secret_hits="$(grep -hoiE "(PASSWORD|SECRET|API_KEY|TOKEN)[=:][[:space:]]*['\"]?[^[:space:]'\"#\$]" \
         "${COMPOSE_FILE}" "${BUNDLE_DIR}/.env" "${BUNDLE_DIR}/compose/.env" 2>/dev/null \
-        | grep -vE "_FILE|secretKeyRef|valueFrom|[=:][[:space:]]*['\"]?\\{" || true)"
+        | grep -viE "_FILE|secretKeyRef|valueFrom|[=:][[:space:]]*['\"]?\\{" || true)"
     if [[ -n "${secret_hits}" ]]; then
         add "SMK-20" "密钥不硬编码" "FAIL" "compose/.env 存在明文密钥: $(echo "${secret_hits}" | head -3 | tr '\n' ';')"
     else add "SMK-20" "密钥不硬编码" "PASS" "compose/.env 无明文密钥"; fi
-    N_DIGEST="$(grep -c '@sha256:' "${COMPOSE_FILE}")"
-    [[ "${N_DIGEST}" -ge 10 ]] && add "SMK-21" "镜像 digest 锁定" "PASS" "${N_DIGEST} 个 digest" \
-        || add "SMK-21" "镜像 digest 锁定" "FAIL" "digest 数量 ${N_DIGEST} < 10"
+    # 只数 `@sha256:` 出现次数会把 `@sha256:zzz` 也当已锁（实测 12 个垃圾 digest 判 PASS）。
+    # 锁定 = 合法 sha256:64hex；非法 digest 单列出来指名。
+    N_DIGEST="$(grep -oE '@sha256:[0-9a-f]{64}' "${COMPOSE_FILE}" 2>/dev/null | wc -l | tr -d ' ')"
+    BAD_DIGEST="$(grep -oE "@sha256:[^[:space:]\"']*" "${COMPOSE_FILE}" 2>/dev/null \
+        | grep -vE '^@sha256:[0-9a-f]{64}$' | head -3 | tr '\n' ' ' || true)"
+    if [[ -n "${BAD_DIGEST}" ]]; then
+        add "SMK-21" "镜像 digest 锁定" "FAIL" "非法 digest: ${BAD_DIGEST}"
+    elif [[ "${N_DIGEST}" -ge 10 ]]; then
+        add "SMK-21" "镜像 digest 锁定" "PASS" "${N_DIGEST} 个 digest"
+    else
+        add "SMK-21" "镜像 digest 锁定" "FAIL" "digest 数量 ${N_DIGEST} < 10"
+    fi
 else
     add "SMK-20" "密钥不硬编码" "BLOCKED" "无 compose 文件；守卫脚本已覆盖该规则"
     add "SMK-21" "镜像 digest 锁定" "BLOCKED" "无 compose 文件；占位镜像待构建期解析"

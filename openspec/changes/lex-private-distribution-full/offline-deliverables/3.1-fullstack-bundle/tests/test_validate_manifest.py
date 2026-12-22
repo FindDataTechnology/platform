@@ -167,6 +167,75 @@ class TestTypeHoles(unittest.TestCase):
         self.assertEqual(len(result["warnings"]), 1)
 
 
+class TestSchemaTypeHoles(unittest.TestCase):
+    """schema 里有类型/闭集/格式约束，旧校验器只查「字段存在」。以下旧口径全判绿（实测）。"""
+
+    def assert_red(self, mutate, needle: str) -> None:
+        manifest = minimal_manifest()
+        mutate(manifest)
+        result = vm.validate(manifest)
+        self.assertFalse(result["ok"], result)
+        joined = "\n".join(result["errors"])
+        self.assertIn(needle, joined)
+
+    def test_empty_build_timestamp_is_red(self) -> None:
+        self.assert_red(lambda m: m.update(build_timestamp=""), "build_timestamp 不符合 ISO 8601")
+
+    def test_garbage_build_timestamp_is_red(self) -> None:
+        self.assert_red(
+            lambda m: m.update(build_timestamp="not a timestamp"),
+            "build_timestamp 不符合 ISO 8601",
+        )
+
+    def test_empty_component_name_and_image_are_red(self) -> None:
+        self.assert_red(lambda m: m["components"][0].update(name=""), "name 不得为空")
+        self.assert_red(lambda m: m["components"][0].update(image=""), "image 不得为空")
+
+    def test_reference_components_must_be_array_and_known(self) -> None:
+        def as_string(m):
+            m["data_packages"]["reference"]["components"] = "law_db"
+
+        def unknown(m):
+            m["data_packages"]["reference"]["components"] = ["sqlite"]
+
+        self.assert_red(as_string, "reference.components 必须是 array")
+        self.assert_red(unknown, "reference.components 含非法项")
+
+    def test_reference_included_true_needs_at_least_one_component(self) -> None:
+        self.assert_red(
+            lambda m: m["data_packages"]["reference"].update(components=[]),
+            "reference.included=true 时 components 不得为空",
+        )
+
+    def test_capability_items_must_be_nonempty_strings(self) -> None:
+        self.assert_red(lambda m: m["capabilities"].update(public=[""]), "每一项必须是非空字符串")
+        self.assert_red(lambda m: m["capabilities"].update(private=[123]), "每一项必须是非空字符串")
+
+    def test_capabilities_host_deltas_must_be_object(self) -> None:
+        self.assert_red(
+            lambda m: m["capabilities"].update(host_deltas=""), "capabilities.host_deltas 必须是 object"
+        )
+
+    def test_host_deltas_sides_must_be_arrays(self) -> None:
+        self.assert_red(lambda m: m["host_deltas"].update(cloud="managed"), "host_deltas.cloud 必须是 array")
+
+    def test_source_repos_items_must_be_complete_objects(self) -> None:
+        self.assert_red(
+            lambda m: m["provenance"].update(source_repos=[123]),
+            "source_repos[0] 必须是 object",
+        )
+        self.assert_red(
+            lambda m: m["provenance"].update(source_repos=[{"name": "r", "commit": "c"}]),
+            "source_repos[0].url 必须是非空字符串",
+        )
+
+    def test_empty_build_command_is_red(self) -> None:
+        self.assert_red(
+            lambda m: m["provenance"].update(build_command=""),
+            "build_command 必须是非空字符串",
+        )
+
+
 class TestCli(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()

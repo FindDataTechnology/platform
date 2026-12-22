@@ -234,6 +234,27 @@ bash "${SMOKE}" "${TMP}/placeholder-bundle" --report-out "${TMP}/r13.md" >/dev/n
 grep -q "| SMK-20 | 密钥不硬编码 | PASS |" "${TMP}/r13.md"
 check "template placeholder does not trip SMK-20" $?
 
+# 21d) 小写键名的明文口令：design §安全与隔离 SMK-20 的 grep 是 `(password|secret|key)`，
+#      旧口径只认大写，`password: hunter2` 判「无明文密钥」PASS（实测）。
+mkdir -p "${TMP}/lowercase-bundle"
+printf 'services:\n  db:\n    environment:\n      password: hunter2\n' > "${TMP}/lowercase-bundle/docker-compose.yaml"
+bash "${SMOKE}" "${TMP}/lowercase-bundle" --report-out "${TMP}/r14.md" >/dev/null 2>&1
+grep -q "| SMK-20 | 密钥不硬编码 | FAIL |" "${TMP}/r14.md"
+check "lowercase literal secret is FAIL" $?
+
+# 21e) SMK-21 只数 `@sha256:` 出现次数：12 个 `@sha256:zzz` 旧口径判「12 个 digest PASS」
+#      （实测，exit 1 来自 SMK-19 外网 FAIL，不是 digest 判据）。合法 digest 才计数。
+mkdir -p "${TMP}/bad-digest-bundle"
+{
+    echo 'services:'
+    for i in $(seq 1 12); do
+        printf '  s%d:\n    image: registry.local/x@sha256:zzz\n' "${i}"
+    done
+} > "${TMP}/bad-digest-bundle/docker-compose.yaml"
+bash "${SMOKE}" "${TMP}/bad-digest-bundle" --report-out "${TMP}/r15.md" >/dev/null 2>&1
+grep -q "| SMK-21 | 镜像 digest 锁定 | FAIL |" "${TMP}/r15.md"
+check "malformed digests are FAIL, not counted as locked" $?
+
 echo "----"
 echo "shell_assertions=$((pass + fail)) failed=${fail}"
 [[ ${fail} -eq 0 ]]
