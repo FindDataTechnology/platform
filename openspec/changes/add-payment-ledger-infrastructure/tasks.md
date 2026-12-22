@@ -944,3 +944,80 @@ R2S2 与「市场成交口径」在本轮之前已改读真身，但凭据类闸
   `pg_advisory_xact_lock`；并发两笔「首结算」的真判据只能在真 Postgres 上跑，
   归 §8.1 的环境门，本机未验。
 - `creditUsed > 0 && !creditOwner` 闸仍如 §28 所述保持（账本契约完整性）。
+
+---
+
+## 30. 本轮复核记录（2026-12-23 第三轮，基线 `7c0d4e8a38`，macOS / node v26.13.0）
+
+**本批做的是「§29 三条新闸的区分力体检」：全量判据复跑 + 四处变异实验。**
+账务语义零改动；唯一落地的生产改动是 `split.js` 两处**注释**——把「这道闸在当前腿形状下
+没有用例能区分它」的事实写在闸旁边（而不是让下一个人以为它有覆盖）。环境门任务一条未勾。
+
+### 30.1 判据复跑（本机真实输出）
+
+| 命令 | 结果 |
+|---|---|
+| `openspec validate add-payment-ledger-infrastructure --strict` | `Change 'add-payment-ledger-infrastructure' is valid`，rc=0 |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/` | `tests 254 / pass 254 / fail 0` |
+| `node --test fd-payments/test/scenario-probes.test.mjs` | `tests 15 / pass 15 / fail 0`（15 条 Scenario 全命中，与 `spec.md` 的 15 个 `#### Scenario` 一一对应） |
+| `node --test --test-concurrency=1 scripts/test-market-revenue-share.mjs scripts/test-platform-billing.mjs` | `tests 27 / pass 27 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=90000 tmp/tide-verify-repro/e2e-real-process.mjs` | `pass 1 / fail 0`（真进程 + 真 TCP，16 步） |
+| `node scripts/test-unit-shard-coverage.mjs` | `tests 8 / pass 8 / fail 0` |
+| `./node_modules/.bin/biome check fd-payments/src/split.js` | `Checked 1 file in 10ms. No fixes applied.` |
+
+覆盖率（`--experimental-test-coverage`，仅记录不设闸）：`split.js` 行 96.08% / 分支 92.31%、
+`postgres.js` 行 100% / 分支 92.00%、`http-api.js` 行 98.97%、`service.js` 行 98.75%、
+`ledger.js` 行 90.91%、`topup.js` 行 93.90%。
+
+静态面复查（与 §20/§29 同口径，本轮重跑）：`grep -rn "adjustBalance" server/ gateway/
+packages/facet-market/src/ lib/`（排除 `lib/sub2api-admin.js`）→ **零命中**；
+`assertIntentMatches` 两处调用（`topup.js:58/80/112`）、`assertSettleMatches`（`split.js:262`）、
+`creditSupplier` 通路（`ledger-client.js:110/114` → `market.js:301/467`）均在位。
+
+### 30.2 变异实验（`/tmp/fdmut30` 副本 + `lib` 软链；基线 `split-conservation` 24/24 绿）
+
+| 变异 | 结果 | 判读 |
+|---|---|---|
+| **M1** `drawFromReceivables` 的 `samePosting` 身份比对改 `if (false)` | `tests 24 / pass 24 / fail 0` | **无用例区分** |
+| **M2** `creditOwner` 改成 `supplier \|\| creditSupplier`（回退 §28 的属主优先级） | `tests 24 / pass 21 / fail 3` | 三条用例恰红，§28/§29.4 的属主语义被钉住 |
+| **M3** 删掉 `assertSettlementIdentity` 的「多出本次不该有的腿」半段 | `tests 24 / pass 24 / fail 0` | **无用例区分** |
+| **M4** `assertSettlementIdentity` 整段提前返回 | `tests 249 / pass 238 / fail 11` | 身份闸整体被 11 条用例钉住 |
+
+M1 / M3 判绿不是「闸写错了」，是**两道闸的次序**决定的：
+
+- **M1**：`settleMarket` 在事务里先跑 `assertSettlementIdentity`（成交记级四条腿对称比对），
+  它已经把 credit 腿的属主/金额跟本次参数比过一遍；换 `creditSupplier` 的重放先被它拦下，
+  `drawFromReceivables` 的 `samePosting` 在那条路径上是第二道门。契约上仍必须留它：
+  `drawFromReceivables` 服务所有抵扣/兑现调用方（含 `refundMarket` 的供应商腿与将来直调），
+  正确性不能依赖「调用方先跑过什么闸」。
+- **M3**：`cash = price − creditUsed` ⇒ 任何 `creditUsed` 变化都同时改动 charge 腿的
+  存在性或金额，先被 expected 循环拦下。这半段在当前四腿形状下**打不出来**，是留给
+  「以后新增第五类腿」的网（§29.7 已记这条耦合）。
+
+已把这两条事实写成代码注释（`split.js:93-101` 与 `split.js:329-334` 上方），
+免得下一轮把「删掉仍全绿」误读成「可以删」。
+
+### 30.3 未勾（环境门 / follow-up，判据一条未被替代）
+
+- **6.3** 进程级凭据隔离：代码面零 `adjustBalance`、零 `SUB2API_*` 解析（除 `fd-payments/src/gateway-admin.js`），
+  但网关进程要结算仍须配 `PAYMENTS_BASE_URL` 与账号键 → 凭据物理上仍在别的进程里。
+  **BLOCKED(needs-environment)**：需 §8.4 的独立部署（或把 5 个模块的钱路整体改调账本端点）。
+- **7.2** 真服务 + 真网关端到端：本机只有 `fd-payments` 与 spy 契约网关，无 sub2api、无真实
+  usage 事件。**BLOCKED(needs-environment)**：需真网关联调环境（§8.2）。
+- **7.3** GitHub CI：本批按纪律不提交、不推 CI。**BLOCKED(needs-environment)**：需推公开仓出 run，
+  `unit` 分片 + `biome check` + 覆盖率收口三条全绿才勾。
+- **8.1** 真 Postgres：适配器代码与假驱动 27 例已交付；「同键并发 INSERT 只赢一次 / 回滚不留半笔 /
+  唯一索引真实存在」只能真库验。**BLOCKED(needs-environment)**：需带 Postgres 的机器或 CI service container。
+- **8.2** 网关接线（真实 epay 商户联调、usage 真事件）：**BLOCKED(needs-environment)**，同 7.2。
+- **8.4** 独立仓 / 独立 DB / 独立部署：**BLOCKED(needs-environment)**，需抽仓 + 独立部署环境，
+  7.2 / 7.3 在抽取后跑。
+
+### 30.4 残余（如实记，不假装）
+
+- M1 / M3 覆盖不到的半段是本轮**新发现**、也已就地写明；仍不打算为它们伪造用例
+  （构造一个「四腿全对但多一条腿」的账本状态只能手写流水，不是真实形状，
+  违反 `criterion-must-fire-on-real-data`）。
+- `tmp/tide-verify-repro/e2e-real-process.mjs` 仍不在 `unitFiles()`（`tmp/` 是 scratch 车道），
+  只由人工/验证岗跑；要进 CI 需单独登记一条 e2e 车道（车道表改动跨本簇白名单，不自作主张）。
+- `topup.js:153-156` 的 `order-channel-mismatch` 依旧不可达（只注册了 epay 一个渠道），
+  归 §8.2 新渠道接入时补。

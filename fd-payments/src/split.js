@@ -90,6 +90,13 @@ export function createSplitService({
       // 重放只认「同一笔」：幂等键命中且 owner/amount/dimension/ref 完全相同的，
       // 才按旧行返回。换属主/换数额的重放必须响亮失败——否则响应会说新属主、
       // 账本行却记着旧属主，两笔钱静默合成一笔（ledger.js 同一纪律，不许旁路）。
+      //
+      // 两道门的次序（tasks §30 变异实测）：`settleMarket` 会先跑
+      // `assertSettlementIdentity`（成交记级四条腿对称比对），所以本函数的
+      // idempotency-conflict 在那条路径上是被前一道门遮住的第二道——删掉它，
+      // `fd-payments/test/` 仍全绿。保它是因为 drawFromReceivables 是给所有
+      // 抵扣/兑现调用方的契约（含 refundMarket 的供应商腿、以后的直调），
+      // 它的正确性不能依赖某个调用方先跑过什么闸。
       if (!samePosting(existing, { owner, kind: "split", direction: "debit", amount, dimension, ref })) {
         throw paymentsError(
           "idempotency-conflict",
@@ -319,6 +326,11 @@ export function createSplitService({
         );
       }
     }
+    // 「账本多出本次不该有的腿」这一半在当前四腿形状下打不出来：cash = price −
+    // creditUsed，所以任何 creditUsed 变化都会改动 charge 腿的金额/存在性，先被上面
+    // 那条 expected 循环拦下（tasks §30 变异实测：删掉本段，`fd-payments/test/` 仍全绿）。
+    // 留着是给「以后新增第五类腿」留的网——那类腿若不影响 charge/platform/supplier
+    // 的数额，就只有这一半能发现它（tasks §29.7 已记这条耦合）。
     const expectedKeys = new Set(expected.map((leg) => leg.key));
     for (const [key, entry] of existing) {
       if (entry && !expectedKeys.has(key)) {
