@@ -1156,6 +1156,9 @@ try {
       const DROP_FROM_BASE = new Set([
         "scripts/launchd/cloud.finddata.fd-shared-pg-pf.plist",
         "scripts/tide-pg-cutover.sh",
+        // 导入分类器测试：随私有 pg/import 工具链一并排除（EXCLUDE_PATHS 已列）；
+        // 旧基座残留副本不得经 additive restore 带回，否则 unit 阶段孤儿 import 复现。
+        "scripts/test-platform-import-model.mjs",
       ]);
       const restore = dels.filter((d) => !DROP_FROM_BASE.has(d));
       const dropped = dels.filter((d) => DROP_FROM_BASE.has(d));
