@@ -1,0 +1,14 @@
+# us-facet-work-runtime 的场景证据声明（story-evidence-binding 格式）：
+# ac-fwr-1 → facet work 声明/run-now 经真实 ACP harness 执行并诚实降级；
+# ac-fwr-2 → tick 单时钟互斥 + 过期 working 租约恢复不粘死、不伪成功。
+scenarios:
+  - story: us-facet-work-runtime
+    scenario: ac-fwr-1
+    kind: command-succeeds
+    command: node --test facet/cli/work-commands.test.mjs
+    expect: "pass"
+  - story: us-facet-work-runtime
+    scenario: ac-fwr-2
+    kind: command-succeeds
+    command: node --test test/facet-work-session-executor.test.mjs facet/cli/work-commands.test.mjs
+    expect: "pass"
