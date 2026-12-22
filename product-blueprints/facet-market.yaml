@@ -79,6 +79,8 @@ user_stories:
     i_want: 打开 facet.finddatatech.cloud 直接看到全部在架 pack 的目录与详情
     so_that: 决定装不装之前不需要交出任何账号
     status: ready
+    links:
+      changes: [facet-market-story-evidence-batch2]
     roles: [r-visitor]
     domains: [facet]
     acceptance:
@@ -117,6 +119,8 @@ user_stories:
     i_want: 在市场里选中的 pack 能一条命令装进壹座或我的命令行 harness，装完告诉我东西在哪
     so_that: 从「看见」到「能用」中间没有断点
     status: ready
+    links:
+      changes: [facet-market-story-evidence-batch2]
     roles: [r-installer]
     domains: [facet]
     acceptance:
