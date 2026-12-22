@@ -22,7 +22,12 @@ import { claimableEntry, planKey } from "./lib/pull-plan.mjs";
 import { laneSlug, laneWorktreeFor } from "./tide-drive.mjs";
 import { primaryHarness, DEFAULT_LADDER, pickHarnessForWindow } from "../lib/harness-ladder.js";
 import { canonicalHarnessName } from "../lib/harness-alias.js";
-import { harnessCredsMap } from "../lib/harness-availability.js";
+import { harnessCredsMap, harnessAvailable } from "../lib/harness-availability.js";
+import {
+  defaultHarnessCooldownFile,
+  harnessCooldownLeftMs,
+  refreshDoubaoCDPHealth,
+} from "./lib/harness-health.mjs";
 import { isPgBackend, syncSqlLines } from "../lib/tide-sync-db.js";
 const laneWorktreeHelpers = { laneSlug, laneWorktreeFor };
 
@@ -46,7 +51,15 @@ function defaultHarness(env = process.env) {
  * 与 push 轮级共用 pickHarnessForWindow；FACET_HARNESS 显式覆盖最高；
  * 配置/台账读不到 → 回退 defaultHarness()。
  */
-export async function harnessForSpawn({ env = process.env, sqlQuery = null, now = Date.now, creds = null } = {}) {
+export async function harnessForSpawn({
+  env = process.env,
+  sqlQuery = null,
+  now = Date.now,
+  creds = null,
+  probeCdp = false,
+  skipCooled = false,
+  cooldownFile = null,
+} = {}) {
   const explicit = env.FACET_HARNESS;
   if (typeof explicit === "string" && explicit.trim()) return explicit.trim();
   let cfg;
@@ -57,7 +70,18 @@ export async function harnessForSpawn({ env = process.env, sqlQuery = null, now 
   const rawPriority = Array.isArray(cfg?.priority) ? cfg.priority : [];
   const priority = [...new Set(rawPriority.map((n) => canonicalHarnessName(String(n ?? "").trim())).filter(Boolean))];
   if (!priority.length) return defaultHarness(env);
-  const primary = primaryHarness({ priority }) || defaultHarness(env);
+  // 2026-12-23 巡检：领卡前健康/冷却过滤（仅主循环 opt-in；测试默认不探测）。
+  // CDP 不可达时写 2min 健康冷却，全部 harness 冷却/无凭据则返回 null，
+  // worker 等下一拍，不领卡、不让 18 槽反复空跑。
+  let effectivePriority = priority;
+  if (probeCdp || skipCooled) {
+    const file = cooldownFile || env.TIDE_HARNESS_COOLDOWN_FILE || defaultHarnessCooldownFile(env);
+    if (probeCdp) await refreshDoubaoCDPHealth({ file, force: true, now: now() });
+    const nowMs = now();
+    effectivePriority = priority.filter((h) => harnessCooldownLeftMs(h, { file, now: nowMs }) === 0 && harnessAvailable(h, { env }));
+    if (effectivePriority.length === 0) return skipCooled ? null : (priority[0] ?? defaultHarness(env));
+  }
+  const primary = primaryHarness({ priority: effectivePriority }) || defaultHarness(env);
   const perHourFor = {};
   for (const [k, v] of Object.entries(cfg?.limits?.perHarnessPerHour ?? {})) {
     perHourFor[canonicalHarnessName(k)] = v;
@@ -77,7 +101,7 @@ export async function harnessForSpawn({ env = process.env, sqlQuery = null, now 
   const credsMap = creds && typeof creds === "object" ? creds : harnessCredsMap(priority, { env });
   return pickHarnessForWindow({
     primary,
-    priority,
+    priority: effectivePriority,
     perHourFor,
     openedInWindow,
     creds: credsMap,
@@ -231,7 +255,7 @@ function branchPathOf() {
 }
 
 /** 跑一条 lane 到退出。返回耗时（ms）。 */
-async function runLane(entry) {
+async function runLane(entry, chosenHarness = null) {
   const t0 = Date.now();
   // worktree 复用 drive 的命名/反查规则（2026-12-16 实测：自行拼名会漏掉
   // 旧截短命名的工作树，--cwd not found、0s 空跑）。
@@ -415,7 +439,7 @@ async function runLane(entry) {
   // rework 用普通 lane 重跑（force-redo 列表带上）；steward 是唯一需要 --role 的轮。
   if (entry.mode === "steward") args.push("--role", "steward");
   for (const tid of entry.redo ?? []) args.push("--force-redo", tid);
-  args.push("--harness", await harnessForSpawn(),
+  args.push("--harness", chosenHarness || await harnessForSpawn(),
     "--fleet", `pull-${entry.mode}-${laneWorktreeHelpers.laneSlug(entry.changeId)}-${Date.now().toString(36).slice(-5)}`,
     "--repo", wt, "--cwd", wt, "--allow-in-flight");
   return new Promise((resolve) => {
@@ -438,6 +462,10 @@ async function main() {
     if (liveCount() >= MAX_LIVE) { await sleep(POLL_MS); continue; }
     const entries = readPlan();
     if (entries.length === 0) { await sleep(POLL_MS); continue; }
+    // 2026-12-23 巡检：领卡前先过 harness 健康/冷却闸。全部通道冷却/无凭据时
+    // 不领卡（避免 18 槽反复领卡→跑 35s 空等→释放），直接等下一拍探测恢复。
+    const spawnHarness = await harnessForSpawn({ probeCdp: true, skipCooled: true }).catch(() => null);
+    if (!spawnHarness) { await sleep(POLL_MS); continue; }
     const claimed = claimedKeys();
     // 先选后领：claimableEntry 只读，真正的原子性在 tryClaim（O_EXCL）
     for (;;) {
@@ -453,7 +481,7 @@ async function main() {
       const hb = setInterval(() => renewClaimFile(claimFile, SLOT_ID, process.pid), claimHeartbeatMs(CLAIM_TTL_MS));
       hb.unref?.();
       try {
-        const ms = await runLane(pick);
+        const ms = await runLane(pick, spawnHarness);
         if (ms < 30_000) {
           // 30 秒内退出=未干成活（真回合 5-40min）。记冷却，避免空烧槽位。
           failures.set(key, Date.now());
