@@ -79,6 +79,14 @@ test("tailIdsOfTask: only env_gated_pending names tails; every other verdict nam
   // Deduplicated, blank ids dropped.
   const dup = { ...ORIGIN, evidenceRef: { gateVerdict: ENV_GATED_PENDING, envGatedPending: { taskIds: ["4.1", "4.1", " ", ""] } } };
   assert.deepEqual(tailIdsOfTask(dup), ["4.1"]);
+  // Fallback: newer evidence has gateVerdict but lost envGatedPending (regate);
+  // the card's own taskClass still names the env-gated tails.
+  const fallback = {
+    ...ORIGIN,
+    evidenceRef: { gateVerdict: ENV_GATED_PENDING },
+    card: { source: { tide: { taskClass: { envGatedTaskIds: ["3.1"] } } } },
+  };
+  assert.deepEqual(tailIdsOfTask(fallback), ["3.1"]);
 });
 
 test("tailEntryOfTask: text comes from tasks.md; a vanished line keeps its id", () => {
