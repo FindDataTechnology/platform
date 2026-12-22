@@ -159,7 +159,7 @@
 | P0 | 回填 8 个日桶 `tide-eval/v1` 快照，基线从 `insufficient` 变 `n=7` | **已完成** |
 | P0.5 | v2 写快照 + `GET /api/tide/eval` + observability.html 评测 panel | **已上线**：`lib/tide-eval-v2.js` 口径唯一实现、`tide_eval_v2_snapshots`（PG+sqlite 镜像 8 桶）、`cloud.finddata.tide-eval` 小时快照、`/api/tide/eval`、看板「Tide 评测 v2」 |
 | P1 | 事件补 `sysSha/harness/model/usage` + cohort 归因 | **已上线**：`tide-run-backlog` 派发带 `evalCtx{sysSha,harness}` → `task.eval_ctx` 事件（`dispatchTask` 写）+ `task.session` 补 `model/usage/cost`；`computeEvalV2Cohorts` + `tide-eval-report.mjs --cohort` 按 sysSha 归因（done/gate 代码过%/槽时每卡/token） |
-| P2 | 冻结 replay 语料 30 张 + `tide-eval-replay.mjs` + 合入闸门 eval delta | 待做 |
+| P2 | 冻结 replay 语料 30 张 + `tide-eval-replay.mjs` + 合入闸门 eval delta | **已上线**：`scripts/tide-eval-replay.mjs build|run|status`（语料 `~/.facet/eval/replay-corpus.json` 30 卡/100 判据；日 04:40 launchd `cloud.finddata.tide-eval-replay`）；首次基线 **pass@1 = 20/25 = 80%**（skipped 5 / stale 15）；`server/tide-gate.js` 的 `eval-delta` 检查（仅 `tide-*` merge 卡，缺 → unknown；`TIDE_WAIVE_EVAL=1` 或 card `waiveEvalDelta` 豁免并记 `task.eval_delta_waived`） |
 
 ---
 

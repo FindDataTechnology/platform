@@ -387,6 +387,66 @@ function splitAcceptanceByClass(items, envGatedIds) {
  *   openspecValidate(task) -> { status: "pass"|"fail"|"unknown", output? }
  * evidence.changedFiles -> string[] (relative repo paths)
  */
+// ── eval-delta：tide-* 自优化 change 的合入闸门（tide-eval/v2 P2）───────────────
+//
+// 只有 `tide-*` 自优化 change 的 merge 卡（`bl-<change>--merge`）被要求带一段
+// `eval delta`（设计文档 docs/tide-eval-observability-v2.md §4）：合入说明里写清
+// 这次改动前后指标怎么动（done_cards_aligned / gate_pass_code /
+// slot_hours_per_card / replay 至少两项）。缺 → gate 判 unknown（挡住 merge），
+// 除非显式豁免（env TIDE_WAIVE_EVAL=1 或卡上 source.tide.waiveEvalDelta）。
+export const EVAL_DELTA_CHECK_ID = "eval-delta";
+export const EVAL_DELTA_KEYS = Object.freeze(["done_cards_aligned", "gate_pass_code", "slot_hours_per_card", "replay"]);
+export function changeOfMergeTask(taskId) {
+  return String(taskId ?? "").replace(/^bl-/, "").replace(/--merge$/, "");
+}
+export function isTideSelfOptMergeTask(task, taskId = null) {
+  const id = String(taskId ?? task?.taskId ?? task?.[TASK_FIELDS.taskId] ?? "");
+  if (!/--merge$/.test(id)) return false;
+  const tide = task?.card?.source?.tide ?? {};
+  return /^tide-/.test(changeOfMergeTask(id)) || tide.evalDeltaRequired === true;
+}
+export function evalDeltaWaiverSource(task) {
+  if (String(process.env.TIDE_WAIVE_EVAL ?? "") === "1") return "env:TIDE_WAIVE_EVAL";
+  const tide = task?.card?.source?.tide ?? {};
+  if (tide.waiveEvalDelta === true) return "card:waiveEvalDelta";
+  return null;
+}
+/** 从一段文本里抽 `eval delta` 段（标题/行内均可，向后 1200 字符内找 key: value）。 */
+export function parseEvalDelta(text) {
+  const src = String(text ?? "");
+  const m0 = src.match(/eval[\s_-]?delta/i);
+  if (!m0 || m0.index == null) return null;
+  const tail = src.slice(m0.index, m0.index + 1200);
+  const found = {};
+  for (const k of EVAL_DELTA_KEYS) {
+    const m = tail.match(new RegExp(`${k}\\s*[:：]\\s*([^\\n]+)`));
+    if (m && m[1].trim()) found[k] = m[1].trim();
+  }
+  return Object.keys(found).length >= 2 ? found : null;
+}
+/** 先看回合输出（steward 的合并报告），再看 worktree 里改到的 .md/.txt/.yml 文件。 */
+export function evalDeltaFromEvidence(evidence = {}) {
+  for (const t of [evidence?.output, evidence?.text]) {
+    const d = parseEvalDelta(t);
+    if (d) return { delta: d, source: "turn-output" };
+  }
+  const ws = typeof evidence?.workspace === "string" && evidence.workspace ? evidence.workspace : null;
+  const files = Array.isArray(evidence?.changedFiles) ? evidence.changedFiles : [];
+  if (ws) {
+    for (const raw of files.slice(0, 60)) {
+      const rel = String(raw ?? "").trim().replace(/\\/g, "/").replace(/^\.\//, "");
+      if (!rel || rel.startsWith("/") || rel.split("/").includes("..")) continue;
+      if (!/\.(md|txt|ya?ml)$/i.test(rel)) continue;
+      try {
+        const body = readFileSync(path.join(ws, rel), "utf8").slice(0, 60_000);
+        const d = parseEvalDelta(body);
+        if (d) return { delta: d, source: `file:${rel}` };
+      } catch { /* 文件读不到就跳过 */ }
+    }
+  }
+  return null;
+}
+
 export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
   if (!task || typeof task !== "object") throw new Error("TIDE_GATE_TASK_REQUIRED");
   const checks = [];
@@ -514,6 +574,20 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
       : "unknown";
     const reason = status === "pass" ? (r?.reason ?? null) : (r?.reason ?? "lint verdict unavailable");
     checks.push(check(LINT_CHECK_ID, status, reason, r ?? null));
+  }
+
+  // 6) eval-delta — 仅 tide-* 自优化 change 的 merge 卡（其余卡检查列表不变）。
+  if (isTideSelfOptMergeTask(task)) {
+    const waiveSrc = evalDeltaWaiverSource(task);
+    const hit = waiveSrc ? null : evalDeltaFromEvidence(evidence);
+    if (waiveSrc) {
+      checks.push(check(EVAL_DELTA_CHECK_ID, "pass", `waived (${waiveSrc})`, { waived: true, source: waiveSrc }));
+    } else if (hit) {
+      checks.push(check(EVAL_DELTA_CHECK_ID, "pass", null, { delta: hit.delta, source: hit.source }));
+    } else {
+      checks.push(check(EVAL_DELTA_CHECK_ID, "unknown",
+        "eval delta missing — merge 报告需带 `eval delta` 段（done_cards_aligned / gate_pass_code / slot_hours_per_card / replay 至少两项），或显式豁免（TIDE_WAIVE_EVAL=1 / card waiveEvalDelta）"));
+    }
   }
 
   const anyFail = checks.some((c) => c.status === "fail");
