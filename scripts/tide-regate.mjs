@@ -786,13 +786,17 @@ async function main() {
   // byRole provenance in the gate detail is what probe-role-dispatch-compliance
   // judges. A coordinator run carries its override reason so a deliberate
   // override reads as reasoned (an unreasoned one is still flagged).
-  const detail = { attempt: task.attempt, detail: { verdict: gate.verdict, missing: gate.missing ?? [], checks: gate.checks, byRole, ...(overrideReason ? { overrideReason } : {}) } };
+  const detail = { attempt: task.attempt, detail: { verdict: gate.verdict, missing: gate.missing ?? [], checks: gate.checks, byRole, ...(gate.envGatedPending ? { envGatedPending: gate.envGatedPending } : {}), ...(overrideReason ? { overrideReason } : {}) } };
   if (!dryRun) {
     recordTaskEvent(taskId, "task.gate", detail);
     // F33: the re-judged verdict must also reach the snapshot admit reads —
     // a gate event alone left a done card's evidenceRef.gateVerdict stale
     // (mig61 1.1/2.3: regate pass, admit still missing `<task>:gate`).
-    refreshEvidenceGate(taskId, { verdict: gate.verdict, missing: gate.missing ?? [], checks: gate.checks });
+    // envGatedPending travels with it: tide-env-round reads the tail ids from
+    // evidence_ref, and a regate that dropped them disabled the only consumer
+    // of env_gated_pending (measured 2026-12-22: all env-round refusals were
+    // ENV_ROUND_NOT_ENV_GATED despite a recorded env_gated_pending verdict).
+    refreshEvidenceGate(taskId, { verdict: gate.verdict, missing: gate.missing ?? [], checks: gate.checks, envGatedPending: gate.envGatedPending ?? null });
   }
 
   // ── tide-regate-block-transition 1.1: a block verdict IS a state change ────
