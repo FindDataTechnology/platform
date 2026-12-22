@@ -3133,7 +3133,11 @@ export async function main() {
         ...planned.map(planEntryOf),
         ...capacityDeferred.map(planEntryOf),
       ];
-      const entries = mergePlan(prev, next, { now: nowMs });
+      const ownedModes = stewardMode ? ["steward"]
+        : firstDispatchMode ? ["first_dispatch"]
+          : reworkMode ? ["rework"]
+            : ["pool", "rework"];
+      const entries = mergePlan(prev, next, { now: nowMs, replaceModes: ownedModes });
       mkdirSync(path.dirname(planPath), { recursive: true });
       writeFileSync(planPath, JSON.stringify({ updatedAt: nowMs, entries }, null, 1));
     }
