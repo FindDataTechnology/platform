@@ -1031,6 +1031,30 @@ scenario("RECON1c", "浏览器族 server + 中性叶", () => {
     has(inheritedRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", "delivered face server", "playwright-mcp"),
     "the delivered-face half of the browser server ban did not fire",
   );
+  // Omitted-narrowing shape: the keep-set still names the browser server, the
+  // pack carries it, and only `resources.mcpTools` is gone. The post-level ban
+  // sat behind the missing-declaration `continue` and booked REQUIRED only —
+  // while `effectiveMcpTools` really delivered the neutral leaf. The scenario
+  // must judge the delivered capability, not the declaration branch.
+  const omitted = clone(rolesManifest);
+  omitted.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["snapshot"] });
+  const omittedProposer = omitted.agents.find((a) => a.id === "tide-proposer");
+  omittedProposer.resources.mcpServers = [...omittedProposer.resources.mcpServers, "playwright-mcp"];
+  delete omittedProposer.resources.mcpTools;
+  const omittedTools = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "snapshot"],
+  };
+  const omittedRes = validateTideTopology({ rolesManifest: omitted, fleetManifest, roleTools: omittedTools });
+  console.log(`[RECON1c] omitted narrowing, kept browser server: ok=${omittedRes.ok} codes=${JSON.stringify(codes(omittedRes))} (want false)`);
+  expect(
+    JSON.stringify(effectiveMcpTools(omitted, omittedProposer)["playwright-mcp"]) === JSON.stringify(["snapshot"]),
+    "effectiveMcpTools no longer delivers the browser server with an omitted narrowing — probe expectation out of date",
+  );
+  expect(
+    has(omittedRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", "playwright-mcp", "(playwright)"),
+    "the browser server ban did not fire when mcpTools was omitted",
+  );
   // Green half: no browser-family server on the live proposer face.
   const live = validateTideTopology({ rolesManifest, fleetManifest });
   expect(

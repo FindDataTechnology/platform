@@ -867,6 +867,79 @@ test("red: the proposer's face carries no browser-class tool, even when the pack
   );
 });
 
+// The two post-level bans above both sat AFTER the missing-`mcpTools`
+// `continue` in the role loop. A proposer whose `resources.mcpTools` was
+// omitted therefore read `TIDE_ROLE_MCP_TOOLS_REQUIRED` only - while
+// `effectiveMcpTools` really materialized the browser / search server from the
+// pack and the role's keep-set. The omission is not a declaration branch to
+// skip: it is one of the faces the capability can arrive on.
+test("red: the proposer's post-level bans survive an omitted mcpTools narrowing", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const proposerOf = (manifest) => manifest.agents.find((a) => a.id === "tide-proposer");
+
+  // Browser half: the pack carries the server, the proposer keeps it, and the
+  // duty table grants the neutral leaf. Only `mcpTools` is missing.
+  const browser = clone(rolesManifest);
+  browser.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["snapshot"] });
+  const browserProposer = proposerOf(browser);
+  browserProposer.resources.mcpServers = [...browserProposer.resources.mcpServers, "playwright-mcp"];
+  delete browserProposer.resources.mcpTools;
+  const browserTools = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "snapshot"],
+  };
+  assert.deepEqual(
+    effectiveMcpTools(browser, browserProposer)["playwright-mcp"],
+    ["snapshot"],
+    "runtime check: the browser server must really materialize when the narrowing is omitted",
+  );
+  const browserRes = validateTideTopology({ rolesManifest: browser, fleetManifest, roleTools: browserTools });
+  assert.equal(browserRes.ok, false, "an omitted narrowing must not hide a live browser channel");
+  assert.ok(
+    browserRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-proposer/.test(e.error) &&
+        /playwright-mcp/.test(e.error) &&
+        /\(playwright\)/.test(e.error),
+    ),
+    `a browser server delivered through an omitted narrowing must be booked FORBIDDEN: ${JSON.stringify(browserRes.errors)}`,
+  );
+
+  // Search half: same omission, a registry-search server whose leaf name is
+  // neutral (`web_search`). Only the server family can identify it.
+  const search = clone(rolesManifest);
+  search.mcpServers.push({ registryName: "brave-search", allowTools: ["web_search"] });
+  const searchProposer = proposerOf(search);
+  searchProposer.resources.mcpServers = [...searchProposer.resources.mcpServers, "brave-search"];
+  delete searchProposer.resources.mcpTools;
+  const searchTools = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "web_search"],
+  };
+  assert.deepEqual(
+    effectiveMcpTools(search, searchProposer)["brave-search"],
+    ["web_search"],
+    "runtime check: the search server must really materialize when the narrowing is omitted",
+  );
+  const searchRes = validateTideTopology({ rolesManifest: search, fleetManifest, roleTools: searchTools });
+  assert.equal(searchRes.ok, false, "an omitted narrowing must not hide a live registry-search channel");
+  assert.ok(
+    searchRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-proposer/.test(e.error) &&
+        /brave-search/.test(e.error) &&
+        /\(brave\)/.test(e.error),
+    ),
+    `a search server delivered through an omitted narrowing must be booked FORBIDDEN: ${JSON.stringify(searchRes.errors)}`,
+  );
+
+  // Green half: the untouched live pack still has no post-level ban.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(live.ok, true, JSON.stringify(live.errors));
+});
+
 // The contract's second clause — "需 registry 新注册的搜索 API（Tavily/Brave 等）"
 // — had no judge either. A registry-search server added ONLY to the injected
 // duty table read green (nothing materializes), and a server whose allowlist,

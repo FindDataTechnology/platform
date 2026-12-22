@@ -555,21 +555,29 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
   }
   // The blueprint server's OWN allowlist is the other half of the same rule.
   // This check must not `continue` past the home server: the allowlist is where
-  // a write face (blueprint_save / blueprint_validate) or a third read leaf
-  // (blueprint_export) first appears, and every role declaration is filtered by
-  // it. Measured 2026-12-22 before this branch: widening the home allowlist and
-  // the proposer's mcpTools to `blueprint_save` together returned
-  // `ok=true errors=[]`, and the leaf really materialized — the spec's
-  // "blueprint face is exactly one leaf" had no judge at the declaration layer.
+  // a write face (blueprint_save / blueprint_validate), a third read leaf
+  // (blueprint_export) or a NEUTRAL leaf (memory_query) first appears, and
+  // every role declaration is filtered by it. Measured 2026-12-22 before this
+  // branch: widening the home allowlist and the proposer's mcpTools to
+  // `blueprint_save` together returned `ok=true errors=[]`, and the leaf really
+  // materialized — the spec's "blueprint face is exactly one leaf" had no judge
+  // at the declaration layer. Measured 2026-12-23 for the neutral half:
+  // widening the home allowlist and the proposer's narrowing to `memory_query`
+  // again returned `ok=true codes=[]` while `effectiveMcpTools` delivered it —
+  // the "exactly" clause was only judged for `blueprint_*` names, so any other
+  // leaf rode in as part of the blueprint face. The face is one leaf, so judge
+  // membership by equality, not by prefix.
   for (const entry of mcpEntries) {
     if (entry.registryName !== TIDE_BLUEPRINT_SERVER) continue;
     for (const tool of Array.isArray(entry.allowTools) ? entry.allowTools : []) {
-      const extra = blueprintFaceViolation(tool);
-      if (!extra) continue;
+      if (tool === TIDE_BLUEPRINT_LEAF) continue;
+      const isBlueprint = String(tool ?? "").startsWith("blueprint_");
       fail(
         errors,
         "TIDE_ROLE_MCP_TOOLS_FORBIDDEN",
-        `server '${TIDE_BLUEPRINT_SERVER}' allowlist carries blueprint tool '${extra}' — the blueprint face is exactly '${TIDE_BLUEPRINT_LEAF}'`,
+        isBlueprint
+          ? `server '${TIDE_BLUEPRINT_SERVER}' allowlist carries blueprint tool '${tool}' — the blueprint face is exactly '${TIDE_BLUEPRINT_LEAF}'`
+          : `server '${TIDE_BLUEPRINT_SERVER}' allowlist carries non-blueprint tool '${tool}' — the blueprint face is exactly '${TIDE_BLUEPRINT_LEAF}', so every other leaf on it is part of that face`,
       );
     }
   }
@@ -638,6 +646,20 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
     const tools = agent?.resources?.mcpTools;
     if (!tools || typeof tools !== "object" || Array.isArray(tools)) {
       fail(errors, "TIDE_ROLE_MCP_TOOLS_REQUIRED", `role '${role}' must declare resources.mcpTools by evidence duty`);
+      // The two POST-LEVEL bans (tide-proposer-recon "工具面不超范围") must not
+      // sit behind this branch's `continue`: an omitted `mcpTools` is one more
+      // way the pack allowlist reaches the role, not a declaration to skip.
+      // Measured 2026-12-23 on a live-pack clone: a proposer that kept
+      // `playwright-mcp` / `snapshot` or `brave-search` / `web_search` but
+      // omitted `mcpTools` really received each capability, while the validator
+      // booked only the REQUIRED row above. Judge the delivered face here, on
+      // the same values the role loop would have passed at its end.
+      if (role === "tide-proposer") {
+        const delivered = effectiveMcpTools(rolesManifest, agent);
+        for (const row of proposerFaceViolations({ roleTools: roleTools[role], agent, delivered })) {
+          fail(errors, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", row.error);
+        }
+      }
       // …but a missing narrowing is NOT neutral: `effectiveMcpTools` then lets
       // the whole pack allowlist through for every server the role keeps (or
       // for the whole pack when `resources.mcpServers` is missing too). Measured

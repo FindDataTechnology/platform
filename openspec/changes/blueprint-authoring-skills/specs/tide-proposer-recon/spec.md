@@ -18,7 +18,7 @@
 #### Scenario: 浏览器族 server + 中性叶
 
 - **WHEN** pack 声明 `playwright-mcp`（allowlist 为 `["snapshot"]`）、提案岗的 `mcpServers` / `mcpTools` 收窄到它、注入的 duty table 也含 `snapshot`（叶名不含任何浏览器前缀）
-- **THEN** `effectiveMcpTools` 真的物化该 server 的 `snapshot`（证明这是活通道，不是声明噪声），`validateTideTopology` SHALL 判 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN` 并点名 `tide-proposer`、server 名与族名；判官 MUST 读 server 名，不能只读叶名前缀。**另一半边**：提案岗省略整张 `resources.mcpServers`、pack 默认把该浏览器族 server 整包物化时，`mcpTools` 里没有任何键可点名它，判官 MUST 在**物化面**上再扫一次 server 名并判同码（错误文本点名 `delivered face server`）——声明面与物化面两面各自可达。活 pack 上该判据零命中
+- **THEN** `effectiveMcpTools` 真的物化该 server 的 `snapshot`（证明这是活通道，不是声明噪声），`validateTideTopology` SHALL 判 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN` 并点名 `tide-proposer`、server 名与族名；判官 MUST 读 server 名，不能只读叶名前缀。**另一半边**：提案岗省略整张 `resources.mcpServers`、pack 默认把该浏览器族 server 整包物化时，`mcpTools` 里没有任何键可点名它，判官 MUST 在**物化面**上再扫一次 server 名并判同码（错误文本点名 `delivered face server`）。**第三半**：只省略 `resources.mcpTools`、仍保留 server 于 `mcpServers` 时，缺声明分支 MUST NOT 吞掉 post-level 禁令——先 `TIDE_ROLE_MCP_TOOLS_REQUIRED` 再照判 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN`，且 `effectiveMcpTools` 必须真下发该叶。三面各自可达，活 pack 上该判据零命中
 
 #### Scenario: 蓝图只读叶是唯一授权，写面仍关闭
 
