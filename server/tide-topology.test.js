@@ -478,6 +478,69 @@ test("red: a blueprint leaf on any server but blueprint-author is a dead channel
 // the blueprint face is exactly `blueprint_drafts_list`; a third read leaf
 // (blueprint_export) is the same hole. Each shape must red on both faces that
 // carry it, and the live pack must stay green.
+test("red: a SHADOWED duplicate server entry is still the pack's declaration — R2 judges the whole server list, not the surviving Map entry", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+
+  // Both `validateTideTopology` and `effectiveMcpTools` fold `mcpServers` into
+  // a last-wins Map. A bad entry placed BEFORE the clean one therefore has no
+  // runtime effect — but it is still declared by the pack, and R2 bans the leaf
+  // from every other server's list, not just the one that wins. Measured
+  // 2026-12-23 before this case: both shapes below returned `ok=true codes=[]`.
+
+  // Shape A: a shadowed fd-memory entry carries the blueprint leaf.
+  const shadowedOther = clone(rolesManifest);
+  shadowedOther.mcpServers = [
+    {
+      registryName: "fd-memory",
+      allowTools: ["memory_query", "memory_read_page", "memory_write_page", "blueprint_drafts_list"],
+    },
+    ...shadowedOther.mcpServers,
+  ];
+  const otherProposer = shadowedOther.agents.find((a) => a.id === "tide-proposer");
+  assert.ok(
+    !(effectiveMcpTools(shadowedOther, otherProposer)["fd-memory"] ?? []).includes("blueprint_drafts_list"),
+    "runtime check: the shadowed entry must not be the one that materializes",
+  );
+  const otherRes = validateTideTopology({ rolesManifest: shadowedOther, fleetManifest });
+  assert.equal(otherRes.ok, false, "a shadowed fd-memory entry carrying the leaf must not pass");
+  assert.ok(
+    otherRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER" &&
+        /server 'fd-memory' allowlist/.test(e.error) &&
+        /blueprint_drafts_list/.test(e.error),
+    ),
+    JSON.stringify(otherRes.errors),
+  );
+
+  // Shape B: a shadowed home-server entry carries a write leaf.
+  const shadowedHome = clone(rolesManifest);
+  shadowedHome.mcpServers = [
+    { registryName: "blueprint-author", allowTools: ["blueprint_drafts_list", "blueprint_save"] },
+    ...shadowedHome.mcpServers,
+  ];
+  const homeProposer = shadowedHome.agents.find((a) => a.id === "tide-proposer");
+  assert.deepEqual(
+    effectiveMcpTools(shadowedHome, homeProposer)["blueprint-author"],
+    ["blueprint_drafts_list"],
+    "runtime check: the shadowed write leaf must not materialize",
+  );
+  const homeRes = validateTideTopology({ rolesManifest: shadowedHome, fleetManifest });
+  assert.equal(homeRes.ok, false, "a shadowed home entry carrying a write leaf must not pass");
+  assert.ok(
+    homeRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /server 'blueprint-author' allowlist/.test(e.error) &&
+        /blueprint_save/.test(e.error),
+    ),
+    JSON.stringify(homeRes.errors),
+  );
+
+  // Green half: the live pack declares each server once and stays clean.
+  assert.equal(validateTideTopology({ rolesManifest, fleetManifest }).ok, true);
+});
+
 test("red: the blueprint face is exactly one read-only leaf — a write face or a third leaf reds on the home server too", { skip: PACK_SKIP }, () => {
   const { rolesManifest, fleetManifest } = load();
   const banned = ["blueprint_save", "blueprint_export"];

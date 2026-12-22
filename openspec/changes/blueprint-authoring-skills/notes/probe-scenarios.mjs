@@ -759,6 +759,36 @@ scenario("R2S5", "蓝图叶挂错 server 判红（含重复声明与 allowlist �
   );
   out.push(...rp.errors.map((e) => `c: ${e.code} | ${e.error}`));
 
+  // (d) SHADOWED DUPLICATE ENTRY: declare a bad entry BEFORE the clean one. The
+  //     last-wins Map keeps the clean entry, so nothing is delivered — but the
+  //     pack still declares the bad allowlist, and R2 judges the server list
+  //     itself. Before the mcpEntries half existed this shape read ok=true.
+  const shadowed = clone(rolesManifest);
+  shadowed.mcpServers = [
+    { registryName: TIDE_MEMORY_SERVER, allowTools: ["memory_query", "memory_read_page", "memory_write_page", "blueprint_drafts_list"] },
+    ...shadowed.mcpServers,
+  ];
+  const shadowProposer = shadowed.agents.find((a) => a.id === "tide-proposer");
+  console.log(`[R2S5d] shadowed proposer effective = ${JSON.stringify(effectiveMcpTools(shadowed, shadowProposer))}`);
+  expect(
+    !(effectiveMcpTools(shadowed, shadowProposer)[TIDE_MEMORY_SERVER] ?? []).includes("blueprint_drafts_list"),
+    "the shadowed allowlist entry reached the proposer at runtime — the shape is no longer declaration-only",
+  );
+  const rs = validateTideTopology({ rolesManifest: shadowed, fleetManifest });
+  console.log(`[R2S5d] ok=${rs.ok} codes=${JSON.stringify(codes(rs))}`);
+  for (const e of rs.errors) console.log(`[R2S5d]   ${e.code} | ${e.error}`);
+  expect(rs.ok === false, "validator stayed green with a shadowed server entry carrying the blueprint leaf");
+  expect(
+    rs.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER" &&
+        /server 'fd-memory' allowlist/.test(e.error) &&
+        /blueprint_drafts_list/.test(e.error),
+    ),
+    "no WRONG_SERVER naming the shadowed fd-memory allowlist and blueprint_drafts_list",
+  );
+  out.push(...rs.errors.map((e) => `d: ${e.code} | ${e.error}`));
+
   // Green half: the live pack rides blueprint-author only.
   const live = validateTideTopology({ rolesManifest, fleetManifest });
   expect(

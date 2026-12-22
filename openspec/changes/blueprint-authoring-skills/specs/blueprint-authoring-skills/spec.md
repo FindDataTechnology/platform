@@ -53,8 +53,8 @@
 
 #### Scenario: 蓝图叶挂错 server 判红（含重复声明与 allowlist 停放）
 
-- **WHEN** 把 `blueprint_drafts_list` 从 `blueprint-author` 移到 `fd-memory`（同宽的那个 server allowlist 也放宽），或同时在两个 server 上各声明一份，或只把该叶加进 `fd-memory` 的 `allowTools` 而没有任何角色声明它
-- **THEN** `TIDE_ROLE_MCP_TOOLS_WRONG_SERVER` 点名角色（存在角色声明时）、错误的 server 名与叶名；前两种形状另须由 `effectiveMcpTools` 的物化结果证明该叶真的会下发（判据不得凭空），第三种形状须证明物化面**不投放**该叶（这是清单层的半成品，不是活通道，判据仍须点名它）；活 pack 上该判据零命中
+- **WHEN** 把 `blueprint_drafts_list` 从 `blueprint-author` 移到 `fd-memory`（同宽的那个 server allowlist 也放宽），或同时在两个 server 上各声明一份，或只把该叶加进 `fd-memory` 的 `allowTools` 而没有任何角色声明它，或把该条坏 allowlist 放在同名干净条目前的**被覆盖位置**（后写覆盖前写，物化面不投放它）
+- **THEN** `TIDE_ROLE_MCP_TOOLS_WRONG_SERVER` 点名角色（存在角色声明时）、错误的 server 名与叶名；前两种形状另须由 `effectiveMcpTools` 的物化结果证明该叶真的会下发（判据不得凭空），第三种与第四种形状须证明物化面**不投放**该叶（这是清单层的半成品，不是活通道，判据仍须点名它）；活 pack 上该判据零命中
 
 ### Requirement: 记忆义务按 server 施加
 

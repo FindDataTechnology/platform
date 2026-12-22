@@ -412,6 +412,19 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
   const mcpByName = new Map(
     (Array.isArray(rolesManifest?.mcpServers) ? rolesManifest.mcpServers : []).map((m) => [m?.registryName, m]),
   );
+  // `mcpByName` keeps only the LAST entry per registryName, but the pack still
+  // DECLARES every entry in the list. The server-layer scans below used to read
+  // the Map alone, so a duplicate entry placed before the winning one was
+  // invisible: measured 2026-12-23 on a live-pack clone, a shadowed
+  // `fd-memory` allowlist carrying `blueprint_drafts_list` and a shadowed
+  // `blueprint-author` allowlist carrying `blueprint_save` both returned
+  // `ok=true codes=[]`. R2 says the ban applies to "pack 的 server 清单本身",
+  // so scan every declared entry, not just the surviving one. (The same
+  // last-wins read exists in `effectiveMcpTools`; a shadowed entry is therefore
+  // not a live channel — it is a declaration defect, and it is still booked.)
+  const mcpEntries = (Array.isArray(rolesManifest?.mcpServers) ? rolesManifest.mcpServers : []).filter(
+    (m) => m && typeof m === "object",
+  );
   // The one-server rule has a SERVER-layer face the role narrowing never shows:
   // a `blueprint_*` leaf parked in another server's `allowTools` names no role at
   // all, so every check below reads green while the pack has declared a home the
@@ -420,7 +433,8 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
   // that narrows it to this leaf is booked WRONG_SERVER. The allowlist itself is
   // where the leaf "appears on another server" (R2), so judge it there, once, and
   // not per role (which would repeat the same row seven times).
-  for (const [server, entry] of mcpByName) {
+  for (const entry of mcpEntries) {
+    const server = entry.registryName;
     if (server === TIDE_BLUEPRINT_SERVER) continue;
     const leaves = Array.isArray(entry?.allowTools) ? entry.allowTools : [];
     for (const tool of leaves) {
@@ -440,15 +454,17 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
   // the proposer's mcpTools to `blueprint_save` together returned
   // `ok=true errors=[]`, and the leaf really materialized — the spec's
   // "blueprint face is exactly one leaf" had no judge at the declaration layer.
-  const home = mcpByName.get(TIDE_BLUEPRINT_SERVER);
-  for (const tool of Array.isArray(home?.allowTools) ? home.allowTools : []) {
-    const extra = blueprintFaceViolation(tool);
-    if (!extra) continue;
-    fail(
-      errors,
-      "TIDE_ROLE_MCP_TOOLS_FORBIDDEN",
-      `server '${TIDE_BLUEPRINT_SERVER}' allowlist carries blueprint tool '${extra}' — the blueprint face is exactly '${TIDE_BLUEPRINT_LEAF}'`,
-    );
+  for (const entry of mcpEntries) {
+    if (entry.registryName !== TIDE_BLUEPRINT_SERVER) continue;
+    for (const tool of Array.isArray(entry.allowTools) ? entry.allowTools : []) {
+      const extra = blueprintFaceViolation(tool);
+      if (!extra) continue;
+      fail(
+        errors,
+        "TIDE_ROLE_MCP_TOOLS_FORBIDDEN",
+        `server '${TIDE_BLUEPRINT_SERVER}' allowlist carries blueprint tool '${extra}' — the blueprint face is exactly '${TIDE_BLUEPRINT_LEAF}'`,
+      );
+    }
   }
   // The memory obligation has a SERVER-layer face the per-role narrowing cannot
   // show. The role loop below only judges `mcpTools`, so a pack that narrows
