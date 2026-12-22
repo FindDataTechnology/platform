@@ -172,8 +172,36 @@ function tryClaim(key) {
   } catch { return false; }
 }
 
+export function renewClaimFile(file, slotId, pid, now = Date.now()) {
+  // 心跳只续自己的认领：先确认文件里的 pid 还是自己，避免误覆盖别人刚领到的同 key。
+  let cur = null;
+  try { cur = JSON.parse(readFileSync(file, "utf8")); } catch { cur = null; }
+  if (cur && Number(cur.pid) && Number(cur.pid) !== Number(pid)) return false;
+  if (!cur) {
+    try {
+      const fd = openSync(file, "wx");
+      try { writeFileSync(fd, JSON.stringify({ slot: slotId, at: now, pid })); } finally { closeSync(fd); }
+      return true;
+    } catch (e) {
+      if (e?.code !== "EEXIST") return false;
+      try { cur = JSON.parse(readFileSync(file, "utf8")); } catch { return false; }
+      if (Number(cur.pid) && Number(cur.pid) !== Number(pid)) return false;
+    }
+  }
+  try { writeFileSync(file, JSON.stringify({ slot: slotId, at: now, pid })); return true; } catch { return false; }
+}
+
+export function claimHeartbeatMs(claimTtlMs) {
+  return Math.max(1000, Math.min(60_000, Math.floor(Number(claimTtlMs) / 3) || 60_000));
+}
+
 function release(key) {
-  try { unlinkSync(path.join(CLAIMS, encodeURIComponent(key))); } catch { /* already gone */ }
+  const file = path.join(CLAIMS, encodeURIComponent(key));
+  try {
+    const cur = JSON.parse(readFileSync(file, "utf8"));
+    if (Number(cur.pid) && Number(cur.pid) !== process.pid) return; // 已经不是自己的认领
+  } catch { /* file gone or unreadable → unlink best-effort */ }
+  try { unlinkSync(file); } catch { /* already gone */ }
 }
 
 // 快速失败冷却（2026-12-18 01:45 实证）：坏工作树会让 lane 在 0 秒退出，
@@ -406,6 +434,12 @@ async function main() {
       const key = planKey(pick);
       if (!tryClaim(key)) { claimed.add(key); continue; }
       console.log(`[slot ${SLOT_ID}] 领到 ${key}（priority=${pick.priority ?? 0}）`);
+      // 长任务（真实回合 5–40min）远超 claim TTL 10min：跑 lane 期间定时续 at/mtime，
+      // 否则认领文件被别的槽位当“崩溃遗留”清掉，看板把仍在干活的席位误判成 idle/stale，
+      // 计划也会把同一条重新标成可领。
+      const claimFile = path.join(CLAIMS, encodeURIComponent(key));
+      const hb = setInterval(() => renewClaimFile(claimFile, SLOT_ID, process.pid), claimHeartbeatMs(CLAIM_TTL_MS));
+      hb.unref?.();
       try {
         const ms = await runLane(pick);
         if (ms < 30_000) {
@@ -417,6 +451,7 @@ async function main() {
           console.log(`[slot ${SLOT_ID}] ${key} 跑完 ${Math.round(ms / 1000)}s — 回来领下一条`);
         }
       } finally {
+        clearInterval(hb);
         release(key);
       }
       break; // 一轮只领一条：跑完回到顶部重新看 live/计划

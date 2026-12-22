@@ -140,6 +140,7 @@
 <main>
   <section>
     <h2>数字工位墙（固定席位） <span class="pill">在岗 <b id="s-workers">—</b> / <b id="s-target">—</b></span>
+      <span class="pill">worker 进程 <b id="s-worker-procs">—</b></span>
       <span class="pill">认领 <b id="s-claims">—</b></span><span class="pill">可领 <b id="s-claimable">—</b></span>
       <span class="pill">计划 <b id="s-queue">—</b></span>
       <span class="pill">supervisor <b id="s-sup">—</b></span></h2>
@@ -214,8 +215,10 @@ function renderBlueprints(list) {
 }
 function renderWall(d) {
   SLOTS = d.slots || [];
-  $("s-workers").textContent = d.workers ?? "—";
+  const occupied = d.occupied ?? SLOTS.filter((s) => s.status === "working" || s.status === "stale").length;
+  $("s-workers").textContent = occupied;
   $("s-target").textContent = d.target ?? "—";
+  if ($("s-worker-procs")) $("s-worker-procs").textContent = d.workers ?? "—";
   $("s-claims").textContent = d.claims ?? "—";
   $("s-queue").textContent = d.queue ?? "—";
   if ($("s-claimable")) $("s-claimable").textContent = d.claimable ?? "—";
