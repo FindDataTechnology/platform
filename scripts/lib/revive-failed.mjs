@@ -37,6 +37,12 @@ export const ENV_FAILURE_SIGNATURES = Object.freeze([
   // 2026-12-16 04:31：默认 pack 路径解析错（逐级查找把只有 memory-scopes.json 的
   // 假目录当真 pack）→ facet chat 直接「pack 未找到」退出 1，turn 从未开始。
   Object.freeze({ id: "role-pack-not-found", pattern: /facet: pack 未找到/i, note: "the role pack path did not resolve — the turn never started" }),
+  // 2026-12-23：Doubao 换号/风控期间 CDP 不可达、ACP transport 失败、runtime
+  // 未就绪——回合同样没真正开始，不能把卡留在 failed 终态（巡检实测 6 张）。
+  Object.freeze({ id: "doubao-cdp-unavailable", pattern: /Doubao CDP is unavailable|CDP is unavailable/i, note: "Doubao CDP endpoint was unavailable (account switch/risk control)" }),
+  Object.freeze({ id: "doubao-runtime-unavailable", pattern: /Doubao local runtime is not ready|local runtime is not ready/i, note: "Doubao local runtime was not ready before the turn started" }),
+  Object.freeze({ id: "mcp-servers-not-ready", pattern: /MCP servers did not become ready/i, note: "MCP servers failed to start in time — environment, not the card" }),
+  Object.freeze({ id: "acp-transport-failed", pattern: /ACP\s+\S+\s+transport failed/i, note: "ACP transport failed before the turn did any work" }),
 ]);
 
 /** Pure judge: is this failed card's evidence an ENVIRONMENT failure?
