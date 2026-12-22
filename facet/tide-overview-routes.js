@@ -27,6 +27,7 @@ import { buildBoard } from "../scripts/tide-blueprint.mjs";
 import { readRolePrefs, applyRolePrefUpdate } from "./role-prefs.js";
 // Pool policy plane (tide-task-pool 1.4): the same config the pool builder hot-reads.
 import { readPoolPolicy, applyPoolPolicyUpdate } from "../lib/task-pool.mjs";
+import { reportRetro } from "../scripts/tide-retro.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -585,5 +586,27 @@ export function registerTideOverviewRoutes(app, {
       env: process.env,
     });
     res.status(out.ok ? 200 : 400).json(out);
+  });
+
+  // ── 会话收尾观测 + 业务迭代指标（openspec: add-tide-retro-observability）───────
+  // GET /api/tide/retro?days=7 → {bucket, metrics, previous, compare, closings, markdown}
+  // 纯读：tide_retro_snapshots / tide_session_closings 由 tide-retro（每小时 launchd）写入。
+  app.options("/api/tide/retro", (_req, res) => { corsRead(res); res.sendStatus(204); });
+  app.get("/api/tide/retro", (req, res) => {
+    if (!authFail(req, res)) return;
+    res.setHeader("Cache-Control", "no-store");
+    const days = Math.max(0, Math.min(30, Number.parseInt(String(req.query?.days ?? "7"), 10) || 7));
+    let opened = null;
+    try {
+      opened = openTideReadDb(file);
+      const raw = opened.db;
+      const dbx = { all: (sql, params = []) => raw.prepare(sql).all(...params) };
+      const report = reportRetro(dbx, { days });
+      res.json({ ok: true, backend: opened.backend, ...report });
+    } catch (err) {
+      res.json({ ok: true, empty: { reason: "retro_unreadable", detail: String(err?.message ?? err).slice(0, 200) }, bucket: null, metrics: {}, closings: [], markdown: "" });
+    } finally {
+      opened?.close();
+    }
   });
 }
