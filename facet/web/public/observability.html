@@ -167,6 +167,14 @@
     <div id="retroExtra"></div>
     <div class="err" id="retroerr"></div>
   </section>
+  <section>
+    <h2>Tide 评测 v2 · 节拍 / 质量 / 成本 <span class="pill">代码级 gate 通过 <b id="ev-code">—</b></span>
+      <span class="pill">槽位有效占用 <b id="ev-util">—</b></span><span class="pill">快照 <b id="ev-at">—</b></span></h2>
+    <div class="sub">来源 <code>GET /api/tide/eval?days=7</code>（tide-eval/v2 小时快照：同刻对齐 · gate 剔除 CI 基础设施噪声 · 节拍分解 · 单卡槽时）</div>
+    <div class="cards" id="evalCards"></div>
+    <div id="evalTable"></div>
+    <div class="err" id="evalerr"></div>
+  </section>
 </main>
 <aside id="chatPanel" aria-label="观测助手">
   <div class="chat-head"><b>观测助手</b><span class="chat-model" id="chatModel">只读 · 基于实时快照</span><button onclick="toggleChat()">收起</button></div>
@@ -385,7 +393,36 @@ async function refreshRetro() {
     $("retroerr").textContent = "";
   } catch (e) { $("retroerr").textContent = "读取 /api/tide/retro 失败：" + e; }
 }
-async function refreshAll() { await Promise.all([refreshSlots(), refreshL1(), refreshRetro()]); $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 工位 5s / 运行时 15s / 收尾 30s"; }
+async function refreshEval() {
+  try {
+    const r = await fetch("api/tide/eval?days=7", { cache: "no-store" }).then((x) => x.json());
+    if (!r.ok) throw new Error((r.empty && r.empty.reason) || r.error || "no eval snapshot");
+    const rows = r.days || [];
+    const x = r.latest || rows[rows.length - 1] || {};
+    const t = (v) => (v == null ? "—" : String(v));
+    $("evalCards").innerHTML = [
+      card("完成卡", t(x.done_cards), "张", x.done_cards > 0 ? "good" : ""),
+      card("同刻完成", t(x.done_cards_aligned), "张"),
+      card("周期中位", t(x.cycle_p50), "min"),
+      card("执行中位", t(x.exec_p50), "min"),
+      card("判据等待", t(x.gate_wait_p50), "min"),
+      card("代码级 gate 通过", x.gate_pass_code == null ? "—" : x.gate_pass_code + "%", "", x.gate_pass_code != null && x.gate_pass_code < 85 ? "bad" : "good"),
+      card("CI 基础设施红", t(x.gate_infra_red), "次", (x.gate_infra_red ?? 0) > 0 ? "warn" : ""),
+      card("槽时/卡", t(x.slot_hours_per_card), "槽时"),
+      card("槽位有效占用", x.slot_util_pct == null ? "—" : x.slot_util_pct + "%", "", (x.slot_util_pct ?? 0) < 50 ? "warn" : "good"),
+      card("会话数", t(x.sessions), "个"),
+      card("stale_reap", x.stale_reap_pct == null ? "—" : x.stale_reap_pct + "%", "", (x.stale_reap_pct ?? 0) > 25 ? "warn" : ""),
+      card("noop claim", x.noop_pct == null ? "—" : x.noop_pct + "%", "", (x.noop_pct ?? 0) > 15 ? "bad" : "good"),
+    ].join("");
+    $("ev-code").textContent = x.gate_pass_code == null ? "—" : x.gate_pass_code + "%";
+    $("ev-util").textContent = x.slot_util_pct == null ? "—" : x.slot_util_pct + "%";
+    $("ev-at").textContent = r.generatedAt ? new Date(r.generatedAt).toLocaleTimeString() : "—";
+    const tr = rows.map((d) => `<tr><td>${d.bucket}${d.partial_day ? "（部分）" : ""}</td><td>${t(d.done_cards)}</td><td>${t(d.done_cards_aligned)}</td><td>${t(d.queue_wait_p50)}</td><td>${t(d.exec_p50)}</td><td>${t(d.gate_wait_p50)}</td><td>${t(d.cycle_p50)}</td><td>${t(d.gate_pass_raw)}%</td><td>${t(d.gate_infra_red)}</td><td><b>${t(d.gate_pass_code)}%</b></td><td>${t(d.sessions)}</td><td>${t(d.stale_reap_pct)}%</td><td>${t(d.slot_hours_per_card)}</td><td>${t(d.noop_pct)}%</td><td>${t(d.refusals)}</td></tr>`).join("");
+    $("evalTable").innerHTML = `<table><thead><tr><th>日期</th><th>完成</th><th>同刻</th><th>排队</th><th>执行</th><th>判据等</th><th>周期</th><th>gate原始%</th><th>溶CI</th><th>代码过%</th><th>会话</th><th>stale%</th><th>槽时/卡</th><th>noop%</th><th>拒绝</th></tr></thead><tbody>${tr}</tbody></table>`;
+    $("evalerr").textContent = "";
+  } catch (e) { $("evalerr").textContent = "读取 /api/tide/eval 失败：" + (e && e.message ? e.message : e); }
+}
+async function refreshAll() { await Promise.all([refreshSlots(), refreshL1(), refreshRetro(), refreshEval()]); $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 工位 5s / 运行时 15s / 收尾 30s / 评测 60s"; }
 
 // ── 观测助手：只读对话，SSE 流式 ──
 let chatOpen = false;
@@ -441,6 +478,7 @@ refreshAll();
 setInterval(refreshSlots, 5000);
 setInterval(refreshL1, 15000);
 setInterval(refreshRetro, 30000);
+setInterval(refreshEval, 60000);
 </script>
 </body>
 </html>

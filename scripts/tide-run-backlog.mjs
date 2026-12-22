@@ -239,6 +239,16 @@ const REPO_ROOT = (() => {
   return seed;
 })();
 
+// ── 评测归因（tide-eval/v2 cohort）：本进程执行的代码版本 ─────────────────────
+// 每条派发在 task.eval_ctx 里记下 sysSha：哪版代码跑出的卡、质量/成本如何。
+// 取本脚本所在树（pump 树）的 HEAD；不是 git 树 / 命令失败记 null（绝不猜）。
+const SYS_SHA = (() => {
+  try {
+    const sha = execFileSync("git", ["-C", REPO_ROOT, "rev-parse", "--short", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 4000 }).trim();
+    return sha || null;
+  } catch { return null; }
+})();
+
 // ── 交付提交：worker 不 commit，collector 在 gate pass 后替它落盘 ───────────
 //
 // 2026-12-12 b7 的 jobseeker Wave A 是这三条事实链（295d77b / 0955c12 /
@@ -6257,6 +6267,8 @@ for (const task of toDispatch) {
                 : ROLE === "verifier" ? "verifier"
                   : ROLE === "reviewer" ? "reviewer"
                     : ROLE === "steward" ? "steward" : "implementer",
+          // 评测归因（tide-eval/v2 cohort）：哪个 sysSha / harness 跑出了这张卡。
+          evalCtx: { sysSha: SYS_SHA, harness: cardHarness ?? null, model: null },
         });
         // 只有**真进过 harness 回合**的短命才算秒死（2026-12-16 03:25 根因）：
         // dispatchTask 在 stage=claim/start 的失败是台账层失败——与 harness
