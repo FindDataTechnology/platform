@@ -8,7 +8,7 @@
 - 该提交信息自引 `blueprint-authoring-skills 5.1`，即根 openspec 的同一 change；本仓从未登记过该 change 的 proposal/spec delta。
 - pack 侧在另一个仓：`fleet-packs` main `1cc4847`（Merge `tide/blueprint-authoring`），`tide/tide-coding-roles/manifest.json:152,160-161,278-281` 声明 `blueprint-author` 与 `blueprint_drafts_list`。
 - 本仓测试读共享 `../fleet-packs`（`server/tide-topology.test.js:23`，`FP_PACKS_ROOT` 可覆盖），所以「双书一致」在本仓可被判：manifest 与 topology 缺一处必红。
-- 本机 8GB 约束：不跑全量，只跑受影响单文件（`node --test server/tide-topology.test.js`，27 条 / 0.2s）。
+- 本机 8GB 约束：不跑全量，只跑受影响单文件（`node --test server/tide-topology.test.js`，2026-12-22 实测 35 条 / 0.3s；首轮登记时是 27 条，后续各轮补判官使条数增长）。
 
 ## Goals / Non-Goals
 
@@ -76,7 +76,7 @@
 
 **选择**：`validateTideTopology` 在逐岗校验中同时核对角色 `resources.mcpServers` 清单与 `mcpTools` 键集合：`mcpTools` 声明了但清单未保留该 server → `TIDE_ROLE_MCP_TOOLS_REQUIRED`（叶声明了、物化时整条被丢 = 死通道）；清单保留了但 `mcpTools` 无该 server 的收窄 → `TIDE_ROLE_MCP_TOOLS_WIDEN`（整份 pack allowlist 生效，非提案岗可凭空获得 `blueprint_drafts_list`）。
 
-**理由**：`effectiveMcpTools`（`lib/pack-manifest.js`）物化时按角色 `resources.mcpServers` 做 keep-set 过滤——这一面才是运行时真正下发的授权面。R2 正文写「两处同时声明」，但 2026-12-12 实测两个单边形状 `validateTideTopology` 都返回 `ok=true errors=[]`：判据在真实 pack 形状上触发不了（`criterion-must-fire-on-real-data`），且 R1 的「其余五岗 MUST NOT 获得蓝图工具」在清单这一面没有判官。补的是判官，不是新能力；产品语义不变（活 pack 上 `ok=true`）。
+**理由**：`effectiveMcpTools`（`lib/pack-manifest.js`）物化时按角色 `resources.mcpServers` 做 keep-set 过滤——这一面才是运行时真正下发的授权面。R2 正文写「两处同时声明」，但 2026-12-12 实测两个单边形状 `validateTideTopology` 都返回 `ok=true errors=[]`：判据在真实 pack 形状上触发不了（`criterion-must-fire-on-real-data`），且 R1 的「除提案岗外全部岗位 MUST NOT 获得蓝图工具」在清单这一面没有判官。补的是判官，不是新能力；产品语义不变（活 pack 上 `ok=true`）。
 
 **备选**：把 R2 正文收窄成「pack 与 topology 两书」、不判清单面——被否。清单面决定物化结果，不判它等于允许一条声明了却永远不到的死通道，与本 Requirement 的目的（防死通道/防单边扩面）相反。
 
@@ -93,7 +93,7 @@
 | 风险 | 缓解 |
 |------|------|
 | 根 openspec 与本仓各一份同名 change，日后漂移 | 本仓只承载平台侧 delta；另两段只给指针；归档顺序写进 tasks（根先、本仓后） |
-| 测试依赖共享 `../fleet-packs`，CI 树没有该目录 | **直跑该文件**（`FP_PACKS_ROOT=/tmp/definitely-no-packs node --test server/tide-topology.test.js`）时只有带 `{skip: PACK_SKIP}` 的用例 skip，其余 pack 用例 `load()` 抛错 ✖（2026-12-12 第七轮实测 `tests 30 / pass 7 / fail 16 / skipped 7`）。**但公开 CI 不直跑该文件**：首行声明 `workspace-only` 的文件由 `scripts/unit-shard.mjs:180` 整个从分片摘掉并点名，即公开 CI 零执行，判官只有 workspace 车道（`workspacePresent` 要求同级 `docs/` + `openspec/` 同时存在）。已在 tasks 残余 R3 记录 |
+| 测试依赖共享 `../fleet-packs`，CI 树没有该目录 | **直跑该文件**（`FP_PACKS_ROOT=/tmp/definitely-no-packs node --test server/tide-topology.test.js`）时只有带 `{skip: PACK_SKIP}` 的用例 skip，其余 pack 用例 `load()` 抛错 ✖（2026-12-22 实测 `tests 35 / pass 7 / fail 16 / skipped 12`；12-12 第七轮首次登记时是 `tests 30 / pass 7 / fail 16 / skipped 7`，条数随各轮补判官增长，红数未增）。**但公开 CI 不直跑该文件**：首行声明 `workspace-only` 的文件由 `scripts/unit-shard.mjs:180` 整个从分片摘掉并点名，即公开 CI 零执行，判官只有 workspace 车道（`workspacePresent` 要求同级 `docs/` + `openspec/` 同时存在）。已在 tasks 残余 R3 记录 |
 | 有人把「只读叶」扩成写面 | Requirement 1 的负例 + `pack: the proposer's blueprint face…` 用例的序列化扫描双重挡 |
 | 历史 change 的正式 spec `tide-proposer-recon:28` 仍要求 proposer 工具面含 `fetch`（自 `b3fb81cf6` 已无） | 本变更只改与只读叶直接冲突的「职责与工具面的边界」；`fetch` 回退属该 change 的后续提案，记 tasks 残余 R2，不越界修 |
 
