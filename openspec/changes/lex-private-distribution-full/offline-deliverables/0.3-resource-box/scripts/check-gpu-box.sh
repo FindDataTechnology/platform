@@ -175,7 +175,9 @@ else
     VERDICT="READY"; EXIT_CODE=0
 fi
 
-mkdir -p "$(dirname "${OUTPUT_FILE}")"
+# mkdir 只做 best-effort：dirname 不可用时不该先硬失败（最小 PATH 下实测），
+# 写不写得进去由下面的重定向结果判定，那才是真正的判事点。
+mkdir -p "$(dirname "${OUTPUT_FILE}")" 2>/dev/null || true
 {
     echo "# 0.3 量化资源与 Box 可达性检查记录（自动生成）"
     echo ""
@@ -190,7 +192,17 @@ mkdir -p "$(dirname "${OUTPUT_FILE}")"
     done
     echo ""
     echo "<!-- gpu-box-verdict: {\"verdict\": \"${VERDICT}\", \"pass\": ${PASS_N}, \"fail\": ${FAIL_N}, \"blocked\": ${BLOCKED_N}, \"skip\": ${SKIP_N}} -->"
-} > "${OUTPUT_FILE}"
+} > "${OUTPUT_FILE}" 2>/dev/null || {
+    # 写不出记录不得再打「记录: …」成功行：旧口径只出一行 bash IO 错误，仍宣称记录已落盘，
+    # 且 exit 1 与「检查项 FAIL」同码——写失败被读成目标失败（实测）。
+    echo "[check-gpu-box][BLOCKED_ENV] 记录写入失败：${OUTPUT_FILE}" >&2
+    echo "[check-gpu-box] 解除条件: 提供可写的 --output 路径后重跑；本次判定不作数。" >&2
+    exit 2
+}
+if [[ ! -s "${OUTPUT_FILE}" ]]; then
+    echo "[check-gpu-box][BLOCKED_ENV] 记录写入失败：${OUTPUT_FILE} 为空（不冒充已记录）" >&2
+    exit 2
+fi
 
 echo "[check-gpu-box] ${VERDICT}: PASS=${PASS_N} FAIL=${FAIL_N} BLOCKED=${BLOCKED_N} SKIP=${SKIP_N}"
 echo "[check-gpu-box] 记录: ${OUTPUT_FILE}"

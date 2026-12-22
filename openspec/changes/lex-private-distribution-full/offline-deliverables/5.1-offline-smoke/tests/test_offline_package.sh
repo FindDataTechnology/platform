@@ -161,6 +161,64 @@ bash "${SMOKE}" "${TMP}/bundle" --report-out "${TMP}/r9.md" >/dev/null 2>&1; rc=
 [[ ${rc} -eq 1 ]] && grep -q '| FAIL |' "${TMP}/r9.md" && grep -q '| BLOCKED |' "${TMP}/r9.md"
 check "FAIL outranks BLOCKED in smoke exit code" $?
 
+# 17) 最小 PATH（无 awk）下冒烟汇总不得静默退化：旧口径六处 `awk -F'|'` 在缺 awk 时
+#     全部返回空串，四个计数分支全不命中，报告写 `core= chan= infra= sec=` 且
+#     `FAIL= BLOCKED=`（空串）→ 判定落 exit 0；BLOCKED/FAIL 被当成全绿（实测）。
+#     新口径：纯 bash 计数；计数拿不到即 BLOCKED_ENV exit 2，绝不 exit 0。
+NOAWK_DIR="${TMP}/noawk-bin"
+mkdir -p "${NOAWK_DIR}"
+for tool in bash cat curl date dirname grep head jq mkdir sed tr printf find sort wc \
+            sha256sum shasum cmp cut env mktemp rm ls; do
+    p="$(command -v "${tool}" 2>/dev/null)" && ln -sf "${p}" "${NOAWK_DIR}/${tool}"
+done
+PATH="${NOAWK_DIR}" MCP_URL=http://127.0.0.1:1 API_URL=http://127.0.0.1:1 \
+    SUP_URL=http://127.0.0.1:1 OFFLINE_PROBE_URL=http://127.0.0.1:1 \
+    bash "${SMOKE}" --report-out "${TMP}/r10.md" >"${TMP}/r10.log" 2>&1; rc=$?
+# 计数必须是真数字：旧口径这里打 `FAIL= BLOCKED=`（空串）并 exit 0。
+[[ ${rc} -eq 2 ]] \
+    && grep -qE '\[DONE\] 判定: PASS=[0-9]+ FAIL=[0-9]+ BLOCKED=[0-9]+' "${TMP}/r10.log" \
+    && grep -qE '核心功能: [0-9]+/9' "${TMP}/r10.md"
+check "smoke without awk still emits numeric counts (never a silent green)" $?
+
+# 18) 报告写不出（--report-out 是目录）不得照打「报告: …」成功行当没事：
+#     旧口径 `{...} > "${REPORT_OUT}"` 失败只打一行 bash IO 错误，仍打印
+#     `[DONE] 报告: …` 与判定，退出码来自报告内容而非写入结果（实测：写不出仍走到 exit 2）。
+#     新口径：写不出即 BLOCKED_ENV exit 2 + 具名「报告写入失败」，不冒充判定已完成。
+mkdir -p "${TMP}/report-is-dir"
+MCP_URL=http://127.0.0.1:1 API_URL=http://127.0.0.1:1 SUP_URL=http://127.0.0.1:1 \
+    OFFLINE_PROBE_URL=http://127.0.0.1:1 \
+    bash "${SMOKE}" --report-out "${TMP}/report-is-dir" >"${TMP}/r11.log" 2>&1; rc=$?
+[[ ${rc} -eq 2 ]] && grep -q "报告写入失败" "${TMP}/r11.log" \
+    && ! grep -q '\[DONE\] 判定' "${TMP}/r11.log"
+check "unwritable report path is named BLOCKED_ENV, not a fake verdict" $?
+
+# 19) 缺 awk 不得改变判定：旧口径聚合哈希的 `awk '{print $1}'` 在缺 awk 时返回空串，
+#     **好包**被判「无法计算文件哈希(哈希工具缺失)」exit 1——而 exit 1 在本脚本是
+#     「完整性校验失败」，冒烟器 SMK-12 拿到 exit 1 就记「坏包拒绝 PASS」：对好包也成立，
+#     该判据在缺工具环境不可能红。新口径去掉 awk 依赖：好包仍 exit 0、坏包仍 exit 1，
+#     判定与 awk 在不在无关。
+PATH="${NOAWK_DIR}" bash "${APPLY}" "${PKG_VALID}" --check-only >/dev/null 2>&1; rc=$?
+[[ ${rc} -eq 0 ]]
+check "good package is still accepted without awk (exit 0)" $?
+
+# 20) 同一最小 PATH 下坏包仍必须被拒 exit 1（不是 exit 0 放过、也不是 2 冒充拒绝）。
+PATH="${NOAWK_DIR}" bash "${APPLY}" "${PKG_BAD}" --check-only >/dev/null 2>&1; rc=$?
+[[ ${rc} -eq 1 ]]
+check "bad package is still rejected without awk (exit 1)" $?
+
+# 21) 真的没有哈希工具（sha256sum/shasum 都不在）时，好包不得判成「篡改」：
+#     旧口径打「无法计算文件哈希」exit 1 → SMK-12 记「坏包拒绝 PASS」（假绿）。
+#     新口径：具名 BLOCKED_ENV exit 2，与缺 jq/psql 同口径。
+NOHASH_DIR="${TMP}/nohash-bin"
+mkdir -p "${NOHASH_DIR}"
+for tool in bash cat curl date dirname grep head jq mkdir sed tr printf find sort wc \
+            cmp cut env mktemp rm ls; do
+    p="$(command -v "${tool}" 2>/dev/null)" && ln -sf "${p}" "${NOHASH_DIR}/${tool}"
+done
+out="$(PATH="${NOHASH_DIR}" bash "${APPLY}" "${PKG_VALID}" --check-only 2>&1)"; rc=$?
+[[ ${rc} -eq 2 ]] && grep -q "BLOCKED_ENV" <<<"${out}" && ! grep -q "完整性校验失败" <<<"${out}"
+check "missing hash tools is BLOCKED_ENV, not tampering" $?
+
 echo "----"
 echo "shell_assertions=$((pass + fail)) failed=${fail}"
 [[ ${fail} -eq 0 ]]

@@ -179,13 +179,43 @@ fi
 add "SMK-22" "provenance 三件套抽样" "BLOCKED" "依赖核心工具可达后抽样 10 次"
 
 # ---- 汇总 ----
-count() { local re="$1" c=0; for r in "${RESULTS[@]}"; do [[ "$r" =~ $re ]] && [[ "$r" == *"|$2|" ]] && c=$((c+1)); done; echo "$c"; }
-CORE_PASS=$(printf '%s\n' "${RESULTS[@]}" | awk -F'|' '$1 ~ /^SMK-0[1-9]$/ && $3=="PASS"{c++} END{print c+0}')
-CHAN_PASS=$(printf '%s\n' "${RESULTS[@]}" | awk -F'|' '$1 ~ /^SMK-1[0-2]$/ && $3=="PASS"{c++} END{print c+0}')
-INFRA_PASS=$(printf '%s\n' "${RESULTS[@]}" | awk -F'|' '$1 ~ /^SMK-1[3-8]$/ && $3=="PASS"{c++} END{print c+0}')
-SEC_PASS=$(printf '%s\n' "${RESULTS[@]}" | awk -F'|' '$1 ~ /^SMK-(19|20|21|22)$/ && $3=="PASS"{c++} END{print c+0}')
+# 纯 bash 计数，不用 awk：旧口径六处 `awk -F'|'` 在最小 PATH（无 awk）下全部返回空串，
+# 四个计数分支全不命中，报告写 `core= chan= infra= sec=`、`FAIL= BLOCKED=`（空串），
+# 判定落 exit 0——BLOCKED/FAIL 被当成全绿（实测，见 notes/23.0-*）。
+# 口径同 0.3 的 count_status：逐行按 `|` 切出 id|status，再做 id 前缀匹配。
+# 计数结果必须是十进制数字；拿不到就 BLOCKED_ENV exit 2，绝不让空串流进 -gt 判成假。
+count_status() { # $1=id 正则 $2=status
+    local c=0 line id rest status
+    for line in "${RESULTS[@]+"${RESULTS[@]}"}"; do
+        [[ -z "${line}" ]] && continue
+        id="${line%%|*}"
+        rest="${line#*|}"          # 去掉 id：name|status|note
+        rest="${rest#*|}"          # 去掉 name：status|note
+        status="${rest%%|*}"
+        [[ "${id}" =~ $1 && "${status}" == "$2" ]] && c=$((c + 1))
+    done
+    echo "${c}"
+}
+is_count() { [[ "${1}" =~ ^[0-9]+$ ]]; }
+CORE_PASS="$(count_status '^SMK-0[1-9]$' PASS)"
+CHAN_PASS="$(count_status '^SMK-1[0-2]$' PASS)"
+INFRA_PASS="$(count_status '^SMK-1[3-8]$' PASS)"
+SEC_PASS="$(count_status '^SMK-(19|20|21|22)$' PASS)"
+FAIL_COUNT="$(count_status '.' FAIL)"
+BLOCKED_COUNT="$(count_status '.' BLOCKED)"
+PASS_COUNT=$((CORE_PASS + CHAN_PASS + INFRA_PASS + SEC_PASS))
+for _n in "${CORE_PASS}" "${CHAN_PASS}" "${INFRA_PASS}" "${SEC_PASS}" \
+          "${FAIL_COUNT}" "${BLOCKED_COUNT}" "${PASS_COUNT}"; do
+    if ! is_count "${_n}"; then
+        echo "[smoke][BLOCKED_ENV] 汇总计数不可用（结果集未生成计数: '${_n}'），不能把空判定当成全绿。" >&2
+        echo "[smoke] 解除条件: 修好 RESULTS 收集后重跑；本次不写报告、不退出 0。" >&2
+        exit 2
+    fi
+done
 
-mkdir -p "$(dirname "${REPORT_OUT}")"
+# mkdir 只做 best-effort：dirname 不可用时不该先硬失败（最小 PATH 下实测），
+# 写不写得进去由下面的重定向结果判定，那才是真正的判事点。
+mkdir -p "$(dirname "${REPORT_OUT}")" 2>/dev/null || true
 {
   echo "# 隔离环境整机冒烟报告"
   echo ""
@@ -200,16 +230,24 @@ mkdir -p "$(dirname "${REPORT_OUT}")"
   echo "| 编号 | 功能 | 状态 | 备注 |"
   echo "|---|---|---|---|"
   for r in "${RESULTS[@]}"; do IFS='|' read -r id name status note <<<"$r"; echo "| ${id} | ${name} | ${status} | ${note} |"; done
-} > "${REPORT_OUT}"
+} > "${REPORT_OUT}" 2>/dev/null || {
+    # 写不出报告不得再打「[DONE] 报告: …」成功行：旧口径只打印一行 bash IO 错误，
+    # 仍照打报告与判定，写失败被读成判定完成（实测）。
+    echo "[smoke][BLOCKED_ENV] 报告写入失败：${REPORT_OUT}" >&2
+    echo "[smoke] 解除条件: 提供可写的 --report-out 路径后重跑；本次判定不作数。" >&2
+    exit 2
+}
+if [[ ! -s "${REPORT_OUT}" ]]; then
+    echo "[smoke][BLOCKED_ENV] 报告写入失败：${REPORT_OUT} 为空（不冒充判定完成）" >&2
+    exit 2
+fi
 
 echo "[DONE] 报告: ${REPORT_OUT} (core=${CORE_PASS} chan=${CHAN_PASS} infra=${INFRA_PASS} sec=${SEC_PASS})"
 
 # 退出码（设计文档「有失败返回 1」；旧口径恒 exit 0，报告里的 FAIL 在 CI 里判不红）：
 #   1 = 报告有 FAIL（产品/配置真缺陷）  2 = 无 FAIL 但有 BLOCKED（未实测，不是通过）
 #   0 = 全 PASS
-FAIL_COUNT=$(printf '%s\n' "${RESULTS[@]}" | awk -F'|' '$3=="FAIL"{c++} END{print c+0}')
-BLOCKED_COUNT=$(printf '%s\n' "${RESULTS[@]}" | awk -F'|' '$3=="BLOCKED"{c++} END{print c+0}')
-echo "[DONE] 判定: PASS=$((CORE_PASS + CHAN_PASS + INFRA_PASS + SEC_PASS)) FAIL=${FAIL_COUNT} BLOCKED=${BLOCKED_COUNT}"
+echo "[DONE] 判定: PASS=${PASS_COUNT} FAIL=${FAIL_COUNT} BLOCKED=${BLOCKED_COUNT}"
 if [[ ${FAIL_COUNT} -gt 0 ]]; then
     exit 1
 fi
