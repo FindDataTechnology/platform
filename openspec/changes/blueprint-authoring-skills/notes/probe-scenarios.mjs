@@ -72,6 +72,14 @@ scenario("R1S1", "只读叶在案、写面零命中", () => {
   expect(face.includes("blueprint_drafts_list"), "duty face is missing blueprint_drafts_list");
   expect(!face.includes("blueprint_save"), "duty face carries blueprint_save");
   expect(!face.includes("blueprint_validate"), "duty face carries blueprint_validate");
+  // Spec R1: "该岗的蓝图面 MUST 恰为这一条工具" — the blueprint SUBSET of the
+  // duty face is pinned to exactly one leaf, so a third blueprint tool (e.g.
+  // blueprint_export) reds here by name instead of hiding behind includes().
+  const dutyBlueprint = face.filter((t) => t.startsWith("blueprint_"));
+  expect(
+    JSON.stringify(dutyBlueprint) === JSON.stringify(["blueprint_drafts_list"]),
+    `duty-face blueprint subset must be exactly ["blueprint_drafts_list"] (got ${JSON.stringify(dutyBlueprint)})`,
+  );
   expect(banned.length === 0, `serialized effective face carries write tools: ${banned}`);
   // detector self-check, two readings:
   // (a) widen ONLY the role declaration — the server allowTools still filters it

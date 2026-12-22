@@ -402,6 +402,16 @@ test("pack: the proposer's blueprint face is one read-only leaf, and only the pr
   assert.deepEqual(effective["blueprint-author"], ["blueprint_drafts_list"]);
   const proposerFace = TIDE_ROLE_TOOLS["tide-proposer"];
   assert.ok(proposerFace.includes("blueprint_drafts_list"));
+  // 契约原文是「该岗的蓝图面 MUST 恰为这一条工具」——只断言 includes + 两个
+  // 写面工具名会漏掉第三种 blueprint 叶（如 blueprint_export）：两书同时加它
+  // 时 effective 那条会红，但判词只指 pack 面；只加 duty face 时更是只有粗判
+  // `real tide packs validate` 的 TIDE_ROLE_MCP_TOOLS_REQUIRED 会红。把蓝图
+  // 子集本身钉死成一条，判红能直接点名「多出来的那一条」。
+  assert.deepEqual(
+    proposerFace.filter((t) => t.startsWith("blueprint_")),
+    ["blueprint_drafts_list"],
+    "proposer duty face blueprint subset must be exactly the one read-only leaf",
+  );
   // The duty face is the SECOND of the three faces this Requirement covers
   // (duty face / pack declaration / serialized grant). The serialized scan
   // below only sees the pack's materialized set, so a write leaf added to the
