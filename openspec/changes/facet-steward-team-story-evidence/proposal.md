@@ -1,9 +1,27 @@
 ---
-story: none
-story_exempt_reason: 纯工具/测试基建：租户故事证据探针（25 条 command-succeeds 判据，不改产品行为）
+stories:
+  - us-steward-official-starter
+  - us-steward-team-discovery
+  - us-steward-team-info
+  - us-steward-work-plan
+  - us-steward-advice-system-tasks
+  - us-steward-three-layer-interface
+  - us-steward-digital-twin-brain
+  - us-steward-cross-machine-dispatch
 ---
 
 # Proposal: facet-steward-team-story-evidence
+
+## Stories
+
+- us-steward-official-starter
+- us-steward-team-discovery
+- us-steward-team-info
+- us-steward-work-plan
+- us-steward-advice-system-tasks
+- us-steward-three-layer-interface
+- us-steward-digital-twin-brain
+- us-steward-cross-machine-dispatch
 
 ## Why
 

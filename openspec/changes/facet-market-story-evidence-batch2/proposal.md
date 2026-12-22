@@ -1,9 +1,15 @@
 ---
-story: none
-story_exempt_reason: 纯工具/测试基建：facet-market 免登浏览与目录安装的故事场景探针（4 条 command-succeeds 判据，不改产品行为）
+stories:
+  - us-fm-anonymous-browse
+  - us-fm-install-from-listing
 ---
 
 # Proposal: facet-market-story-evidence-batch2
+
+## Stories
+
+- us-fm-anonymous-browse
+- us-fm-install-from-listing
 
 ## Why
 
