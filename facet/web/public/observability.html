@@ -119,7 +119,9 @@
   .plan-chip.claimed { color: #8fd6a6; border-color: #24503a; }
   .plan-chip.in-flight { color: #d3b6ff; border-color: #3a2d5c; }
   .plan-chip.paused { color: #ffc857; border-color: #5a4a22; }
+  .bp-wrap { max-height: 460px; overflow-y: auto; border: 1px solid #1d2735; border-radius: 8px; }
   .bp-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .bp-table thead th { position: sticky; top: 0; background: #111925; }
   .bp-table th, .bp-table td { padding: 5px 8px; border-bottom: 1px solid #1d2735; text-align: right; }
   .bp-table th:first-child, .bp-table td:first-child { text-align: left; }
   .bp-table th { color: var(--muted); font-weight: 500; }
@@ -148,7 +150,7 @@
   </section>
   <section>
     <h2>蓝图进度与预计完成时间</h2>
-    <div class="sub">来源：<code>product-blueprints/*.yaml</code>（故事↔change）+ PG 5432 <code>task_ledger</code>（卡 done/total、近 6h 完成速率）。ETA 为「剩余卡 ÷ 近 6h 速率」的线性外推，仅供参考</div>
+    <div class="sub">来源：<code>product-blueprints/*.yaml</code>（故事↔change）+ PG 5432 <code>task_ledger</code>（卡 done/total、change 全 done、近 12h 完成）。ETA 只按「可推进卡（queued/running）÷ 近 12h 速率」线性外推，blocked 单列不计入；样本少时波动大，仅供参考。全部蓝图都列出（未拆 change / 未建卡 明示）；跨蓝图共享的 change 会在各蓝图重复计数</div>
     <div id="bpGrid"></div>
   </section>
   <section>
@@ -200,10 +202,15 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const seatNo = (s) => "#" + String(s.seat ?? "").padStart(2, "0");
 function renderBlueprints(list) {
   const el = $("bpGrid"); if (!el) return;
-  if (!list || !list.length) { el.innerHTML = `<div class="empty">暂无蓝图卡记录</div>`; return; }
-  el.innerHTML = `<table class="bp-table"><thead><tr><th>蓝图</th><th>故事数</th><th>卡 done/total</th><th>在跑席位</th><th>剩余卡</th><th>近6h完成</th><th>预计完成</th></tr></thead><tbody>` +
-    list.slice(0, 14).map((b) => `<tr><td><b>${esc(b.name)}</b></td><td>${b.stories ?? "—"}</td><td>${b.done}/${b.total}</td><td>${b.activeSlots}${b.running !== b.activeSlots ? `（台账 running ${b.running}）` : ""}</td><td>${b.remaining}</td><td>${b.done6h}</td><td title="按近 6h 完成速率外推">${esc(b.etaText)}</td></tr>`).join("") +
-    `</tbody></table>` + (list.length > 14 ? `<div class="sub" style="margin-top:6px">另有 ${list.length - 14} 个蓝图未显示（按在跑席位 / 剩余卡排序）</div>` : "");
+  if (!list || !list.length) { el.innerHTML = `<div class="empty">暂无蓝图数据</div>`; return; }
+  el.innerHTML = `<div class="bp-wrap"><table class="bp-table"><thead><tr><th>蓝图</th><th>故事 · change 已全done/挂接</th><th>卡 done/total</th><th>在跑席位</th><th>可推进</th><th>阻塞</th><th>近12h完成</th><th>预计完成</th></tr></thead><tbody>` +
+    list.map((b) => {
+      const chg = `${b.changesDone ?? 0}/${b.changes ?? 0}`;
+      const act = b.actionable ?? ((b.queued ?? 0) + (b.running ?? 0));
+      const slotTxt = `${b.activeSlots}${b.running !== b.activeSlots ? `（台账 running ${b.running}）` : ""}`;
+      return `<tr><td><b>${esc(b.name)}</b></td><td>${b.stories ?? "—"} · ${chg}</td><td>${b.done}/${b.total}</td><td>${slotTxt}</td><td>${act}</td><td>${b.blocked ?? 0}</td><td>${b.done12h ?? 0}</td><td title="可推进卡 ÷ 近 12h 完成速率线性外推，不含 blocked">${esc(b.etaText)}</td></tr>`;
+    }).join("") +
+    `</tbody></table></div>` + `<div class="sub" style="margin-top:6px">共 ${list.length} 个蓝图（按在跑席位 / 台账 running / 剩余卡排序）</div>`;
 }
 function renderWall(d) {
   SLOTS = d.slots || [];
@@ -296,7 +303,7 @@ function openDrawer(i) {
     <div class="kv">
       <div class="k">蓝图</div><div>${bp ? esc(bp.name) + "（" + esc(bp.file) + "）" : "未挂蓝图"}</div>
       <div class="k">用户故事</div><div>${bp ? esc(bp.storyId) + " — " + esc(bp.storyTitle) : "—"}</div>
-      <div class="k">蓝图进度</div><div>${bp?.progress ? esc(bp.progress) : "—"}</div>
+      <div class="k">蓝图进度</div><div>${bp?.progress ? esc(bp.progress) : "—"}${bp?.changeProgress ? " · " + esc(bp.changeProgress) : ""}</div>
       <div class="k">预计完成</div><div>${bp?.etaText ? esc(bp.etaText) : "—"}</div>
     </div>
     <div class="sec-t">我到哪验证</div>

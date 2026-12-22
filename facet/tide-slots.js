@@ -7,7 +7,7 @@
 //   · ps 进程树（worker pid 的后代）       → tide-run-backlog 的 --harness/--repo，facet chat 的
 //                                            --model/--agent/--prompt（任务卡 id、阶段、验收判据、白名单）
 //   · product-blueprints/*.yaml           → change → 蓝图 / 用户故事
-//   · PG 5432 task_ledger                 → 蓝图卡进度与近 6h 速率 → 预计完成时间
+//   · PG 5432 task_ledger                 → 蓝图卡进度与近 12h 速率 → 预计完成时间（不含 blocked 卡）
 //   · /tmp/pull-slots.log tail            → 每席最近事件与完成聚合
 // 所有 IO 可注入，纯函数导出供 node --test 直接测。
 
@@ -20,7 +20,7 @@ import { parse as parseYaml } from "yaml";
 
 export const SLOT_CLAIM_TTL_MS = 600_000;
 const BLUEPRINT_CACHE_TTL_MS = 60_000;
-const LEDGER_ETA_WINDOW_MS = 6 * 3600 * 1000;
+const LEDGER_ETA_WINDOW_MS = 12 * 3600 * 1000;
 const DEFAULT_BLUEPRINT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "product-blueprints");
 
 function parseKey(raw) {
@@ -326,24 +326,25 @@ function defaultLedgerQuery(sql, env = process.env) {
 const LEDGER_SQL = `SELECT change_id, status, count(*), COALESCE(SUM(CASE WHEN status='done' AND updated_at > (extract(epoch from now())*1000 - ${LEDGER_ETA_WINDOW_MS}) THEN 1 ELSE 0 END),0) FROM task_ledger WHERE change_id IS NOT NULL GROUP BY 1,2`;
 const POOL_CONTROL_SQL = "SELECT change_id FROM pool_paused_changes UNION ALL SELECT change_id FROM pool_drained_changes";
 
-/** PG 行 `changeId\tstatus\tcount\tdone6h` → Map<changeId, stats>。导出的纯函数。 */
+/** PG 行 `changeId\tstatus\tcount\tdone12h` → Map<changeId, stats>。导出的纯函数。 */
 export function parseLedgerStats(text) {
   const stats = new Map();
   for (const line of String(text ?? "").split("\n")) {
     if (!line.trim()) continue;
-    const [changeId, status, countRaw, done6hRaw] = line.split("\t");
+    const [changeId, status, countRaw, done12hRaw] = line.split("\t");
     if (!changeId || !status) continue;
     const n = Number(countRaw) || 0;
-    const done6h = Number(done6hRaw) || 0;
-    if (!stats.has(changeId)) stats.set(changeId, { total: 0, done: 0, running: 0, queued: 0, blocked: 0, cancelled: 0, done6h: 0 });
+    const done12h = Number(done12hRaw) || 0;
+    if (!stats.has(changeId)) stats.set(changeId, { total: 0, done: 0, running: 0, queued: 0, blocked: 0, cancelled: 0, done12h: 0, completed: false });
     const s = stats.get(changeId);
     if (status === "cancelled") { s.cancelled += n; continue; }
     s.total += n;
-    if (status === "done") { s.done += n; s.done6h += done6h; }
+    if (status === "done") { s.done += n; s.done12h += done12h; }
     else if (status === "running" || status === "leased" || status === "offered") s.running += n;
     else if (status === "queued" || status === "ready") s.queued += n;
     else if (status === "blocked" || status === "failed") s.blocked += n;
   }
+  for (const s of stats.values()) s.completed = s.total > 0 && s.done === s.total;
   return stats;
 }
 
@@ -355,7 +356,9 @@ function fmtEta(hours) {
   return `${(hours / 24).toFixed(1)} 天`;
 }
 
-/** 按蓝图聚合卡进度 + 近 6h 速率 → 预计完成时间。 */
+/** 按蓝图聚合卡进度 + 近 12h 速率 → 预计完成时间。
+ *  ETA 只对「可推进卡」（queued/ready/running/leased/offered）计算，blocked/failed 单列、不计入；
+ *  不在 total=0 时丢弃蓝图——所有蓝图都列出，未拆 change / 未建卡 明示。 */
 export function buildBlueprintProgress({ index, ledgerStats, activeSlotsByBlueprint = new Map(), now = Date.now() }) {
   const list = [];
   for (const [name, bp] of index?.blueprints ?? []) {
@@ -364,7 +367,9 @@ export function buildBlueprintProgress({ index, ledgerStats, activeSlotsByBluepr
     let running = 0;
     let queued = 0;
     let blocked = 0;
-    let done6h = 0;
+    let done12h = 0;
+    let changesWithCards = 0;
+    let changesDone = 0;
     for (const c of bp.changes) {
       const s = ledgerStats?.get(c);
       if (!s) continue;
@@ -373,20 +378,25 @@ export function buildBlueprintProgress({ index, ledgerStats, activeSlotsByBluepr
       running += s.running;
       queued += s.queued;
       blocked += s.blocked;
-      done6h += s.done6h;
+      done12h += s.done12h;
+      changesWithCards += 1;
+      if (s.completed) changesDone += 1;
     }
     const activeSlots = activeSlotsByBlueprint.get(name) ?? 0;
-    if (total === 0 && activeSlots === 0) continue;
     const remaining = Math.max(0, total - done);
-    const ratePerHour = done6h / (LEDGER_ETA_WINDOW_MS / 3600000);
-    const etaHours = remaining === 0 ? 0 : ratePerHour > 0 ? remaining / ratePerHour : null;
+    const actionable = queued + running;
+    const ratePerHour = done12h / (LEDGER_ETA_WINDOW_MS / 3600000);
+    const etaHours = remaining === 0 ? 0 : actionable > 0 && ratePerHour > 0 ? actionable / ratePerHour : null;
     let etaText;
-    if (remaining === 0 && total > 0) etaText = "卡已全 done";
-    else if (etaHours == null) etaText = "近6h 0 卡完成，无法估时";
-    else etaText = `≈${fmtEta(etaHours)}（近6h ${done6h} 卡，${ratePerHour.toFixed(1)} 卡/h）`;
+    if (total === 0) etaText = bp.changes.size === 0 ? "未拆 change" : "未建卡（change 未派发）";
+    else if (remaining === 0) etaText = "卡已全 done";
+    else if (actionable === 0) etaText = blocked > 0 ? `仅剩 ${blocked} 卡阻塞` : "无待推进卡";
+    else if (etaHours == null) etaText = `近12h 0 卡完成，无法估时（可推进 ${actionable} 卡）`;
+    else etaText = `≈${fmtEta(etaHours)}（可推进 ${actionable} 卡，近12h完成 ${done12h} 卡）`;
     list.push({
-      name, file: bp.file, stories: bp.storyCount, changes: bp.changes.size,
-      total, done, remaining, running, queued, blocked, activeSlots, done6h, ratePerHour: Number(ratePerHour.toFixed(2)), etaHours, etaText,
+      name, file: bp.file, stories: bp.storyCount, changes: bp.changes.size, changesWithCards, changesDone,
+      total, done, remaining, running, queued, blocked, actionable, activeSlots, done12h,
+      ratePerHour: Number(ratePerHour.toFixed(2)), etaHours, etaText,
       updatedAt: now,
     });
   }
@@ -585,6 +595,7 @@ export function readSlotsSnapshot({
     if (!s.blueprint) continue;
     const bp = bpByName.get(s.blueprint.name);
     s.blueprint.progress = bp ? `${bp.done}/${bp.total} 卡` : null;
+    s.blueprint.changeProgress = bp ? `${bp.changesDone}/${bp.changes} change` : null;
     s.blueprint.etaText = bp ? bp.etaText : null;
   }
 

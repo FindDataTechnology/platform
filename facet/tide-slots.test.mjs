@@ -110,7 +110,7 @@ test("parseChatPrompt + describeSlotProcess: harness/model/task/stage/acceptance
   assert.equal(reviewer.stage, "review-verify");
 });
 
-test("parseLedgerStats + buildBlueprintProgress: done/total, 6h rate, ETA", () => {
+test("parseLedgerStats + buildBlueprintProgress: done/total, 12h rate, ETA, zero-card blueprints", () => {
   const stats = parseLedgerStats(
     ["alpha\tdone\t5\t2", "alpha\trunning\t1\t0", "alpha\tqueued\t2\t0", "alpha\tblocked\t0\t0", "alpha\tcancelled\t3\t0", "beta\tdone\t1\t0", "beta\tqueued\t1\t0"].join("\n").replace(/ /g, ""),
   );
@@ -119,13 +119,16 @@ test("parseLedgerStats + buildBlueprintProgress: done/total, 6h rate, ETA", () =
   assert.equal(stats.get("alpha").running, 1);
   assert.equal(stats.get("alpha").queued, 2);
   assert.equal(stats.get("alpha").cancelled, 3);
-  assert.equal(stats.get("alpha").done6h, 2);
+  assert.equal(stats.get("alpha").done12h, 2);
+  assert.equal(stats.get("alpha").completed, false);
+  assert.equal(stats.get("beta").completed, false);
 
   const index = {
     changeToStories: new Map(),
     blueprints: new Map([
       ["bp-a", { name: "bp-a", file: "product-blueprints/bp-a.yaml", storyCount: 3, changes: new Set(["alpha"]) }],
       ["bp-b", { name: "bp-b", file: "product-blueprints/bp-b.yaml", storyCount: 1, changes: new Set(["beta"]) }],
+      ["bp-zero", { name: "bp-zero", file: "product-blueprints/bp-zero.yaml", storyCount: 2, changes: new Set() }],
     ]),
   };
   const list = buildBlueprintProgress({ index, ledgerStats: stats, activeSlotsByBlueprint: new Map([["bp-a", 2]]), now: NOW });
@@ -135,10 +138,15 @@ test("parseLedgerStats + buildBlueprintProgress: done/total, 6h rate, ETA", () =
   assert.equal(a.total, 8);
   assert.equal(a.remaining, 3);
   assert.equal(a.activeSlots, 2);
-  assert.equal(a.ratePerHour, 0.33);
-  assert.ok(Math.abs(a.etaHours - 3 / (2 / 6)) < 0.01);
-  assert.match(a.etaText, /^≈9\.0 小时（近6h 2 卡/);
-  assert.equal(b.etaText, "近6h 0 卡完成，无法估时");
+  assert.equal(a.actionable, 3);
+  assert.equal(a.changesDone, 0);
+  assert.equal(a.ratePerHour, 0.17);
+  assert.ok(Math.abs(a.etaHours - 3 / (2 / 12)) < 0.01);
+  assert.match(a.etaText, /^≈18\.0 小时（可推进 3 卡，近12h完成 2 卡）/);
+  assert.equal(b.etaText, "近12h 0 卡完成，无法估时（可推进 1 卡）");
+  const zero = list.find((x) => x.name === "bp-zero");
+  assert.equal(zero.total, 0);
+  assert.equal(zero.etaText, "未拆 change");
   assert.equal(list[0].name, "bp-a"); // active slots sort first
 });
 
@@ -228,7 +236,7 @@ test("readSlotsSnapshot: 席位挂 harness/任务/阶段/蓝图/验证入口，�
     assert.equal(slot.blueprint.name, "tide");
     assert.equal(slot.blueprint.storyId, "us-a");
     assert.equal(slot.blueprint.progress, "3/4 卡");
-    assert.match(slot.blueprint.etaText, /≈6\.0 小时/);
+    assert.match(slot.blueprint.etaText, /≈12\.0 小时/);
     assert.equal(slot.verify.taskCmd, "tide show bl-alpha--1.2 --json");
     assert.equal(slot.verify.openspecDir, "openspec/changes/alpha-change/");
     assert.deepEqual(slot.verify.acceptance, ["node --test src/a.test.mjs"]);
