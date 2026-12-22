@@ -3,6 +3,9 @@
 # 用法: ./install.sh [--version VERSION] [--data-tier reference|corpus|wenshu] [--offline]
 # 门槛: 无 docker daemon / 无 bundle tarball / 解包失败 / 缺 compose 时如实退出，
 #       不伪造安装成功（旧口径 `tar ... || true` 会把坏包当成已安装跑完并打印入口）。
+# 绑定卷: lex-model-weights / lex-data-packages 是 external 卷，由本脚本按 .env 的
+#       宿主机路径在安装机上 `docker volume create`——构建机不知道安装机路径，
+#       把路径烘进 bundle 会让 up 在别的机器上炸（compose 里只留卷名）。
 
 set -uo pipefail
 
@@ -73,6 +76,46 @@ if [[ ! -f "${BUNDLE_DIR}/scripts/prepare-secrets.sh" ]]; then
     exit 1
 fi
 bash "${BUNDLE_DIR}/scripts/prepare-secrets.sh" ".env" "${BUNDLE_DIR}/secrets" || exit 1
+
+# .env 读取：只取最后一次出现；支持 export 前缀、引号包裹（引号内 # 是值）
+get_env() {
+    local key="$1" raw value
+    raw="$(sed -n -E "s/^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*=[[:space:]]*//p" ".env" | tail -n 1)"
+    case "${raw}" in
+        \"*) value="${raw#\"}"; value="${value%%\"*}" ;;
+        \'*) value="${raw#\'}"; value="${value%%\'*}" ;;
+        *) value="${raw%%[[:space:]]#*}"; value="${value%"${value##*[![:space:]]}"}" ;;
+    esac
+    printf '%s\n' "${value}"
+}
+
+# 绑定卷按安装机路径创建；已存在且 device 不一致即 fail-closed（docker volume create
+# 对同名卷会静默保留旧 opts，不检查就会把「换了路径没生效」当安装成功）。
+ensure_bind_volume() { # $1=卷名 $2=宿主机路径
+    local name="$1" path="$2" current
+    if [[ ! -d "${path}" ]]; then
+        echo "[install][WARN] 宿主机路径不存在: ${path}（docker up 时绑定挂载会失败，请先创建）" >&2
+    fi
+    if ! docker volume create --driver local --opt type=none --opt o=bind \
+        --opt device="${path}" "${name}" >/dev/null; then
+        echo "[install][FAIL] 创建绑定卷失败: ${name} -> ${path}" >&2
+        exit 1
+    fi
+    current="$(docker volume inspect -f '{{ index .Options "device" }}' "${name}" 2>/dev/null || true)"
+    if [[ -n "${current}" && "${current}" != "${path}" ]]; then
+        echo "[install][FAIL] 卷 ${name} 已绑定到 ${current}，与 .env 的 ${path} 不一致。" >&2
+        echo "[install] 先 docker volume rm ${name} 再重跑（宿主机数据不受影响）。" >&2
+        exit 1
+    fi
+    return 0
+}
+
+MODEL_WEIGHTS_HOST_PATH="$(get_env MODEL_WEIGHTS_HOST_PATH)"
+DATA_PACKAGES_HOST_PATH="$(get_env DATA_PACKAGES_HOST_PATH)"
+MODEL_WEIGHTS_HOST_PATH="${MODEL_WEIGHTS_HOST_PATH:-/opt/lex/models}"
+DATA_PACKAGES_HOST_PATH="${DATA_PACKAGES_HOST_PATH:-/opt/lex/data}"
+ensure_bind_volume lex-model-weights "${MODEL_WEIGHTS_HOST_PATH}"
+ensure_bind_volume lex-data-packages "${DATA_PACKAGES_HOST_PATH}"
 
 if ! docker compose --env-file .env -f "${BUNDLE_DIR}/docker-compose.yaml" up -d; then
     if ! docker-compose --env-file .env -f "${BUNDLE_DIR}/docker-compose.yaml" up -d; then

@@ -5,7 +5,8 @@
 # 用法: ./build-bundle.sh [BUNDLE_VERSION]
 #
 # 渲染: compose 模板里的 {{VAR}} 全部由 scripts/render-compose.py 注入；
-#       构建环境（镜像名/digest/宿主机路径）写在 bundle-build.env，缺一个占位即 exit 2。
+#       构建环境（镜像名/digest/版本/网络）写在 bundle-build.env（种子=env.bundle.template），
+#       缺一个占位即 exit 2。安装机相关的宿主机路径不在构建期渲染（见 env.bundle.template）。
 #       原实现用 envsubst 渲染 {{VAR}}，一个都替换不了却仍写「成功」的半成品，已废弃。
 set -uo pipefail
 
@@ -37,17 +38,20 @@ fi
 # 1. 解析组件 digest（占位：构建机上用 crane digest <image:tag> 填充 bundle-build.env）
 echo "[build] Resolving image digests..."
 
-# 2. 构建环境：镜像名/digest/宿主机路径必须齐，缺项在渲染前就失败
+# 2. 构建环境：镜像名/digest 必须齐，缺项在渲染前就失败
 if [[ ! -f "${BUILD_ENV}" ]]; then
     echo "[build][BLOCKED_ENV] 缺构建环境文件: ${BUILD_ENV}" >&2
-    echo "[build] 解除条件: 由构建机解析镜像 digest 后生成 ${BUILD_ENV}（键见模板与 README 的 *_IMAGE / *_DIGEST / *_HOST_PATH 段）。" >&2
+    echo "[build] 解除条件: cp env.bundle.template bundle-build.env，由构建机解析镜像 digest 后填入 *_DIGEST。" >&2
     exit 2
 fi
 python3 "${SCRIPT_DIR}/render-compose.py" "${TEMPLATE}" --check --allow-empty LOGTO_ENDPOINT --env-file "${BUILD_ENV}" || exit $?
-set -a
-# shellcheck disable=SC1090
-. "${BUILD_ENV}"
-set +a
+# 不 source 构建环境：env 文件里的值不执行命令替换，也不允许覆盖命令行给的
+# BUNDLE_VERSION（旧口径 `. ${BUILD_ENV}` 后 env 里的 BUNDLE_VERSION 赢过 CLI 参数，
+# 打的包名与调用者要求的不一致）。只把 *_IMAGE 对导出给后续 ci-guards 的镜像解析。
+while IFS='=' read -r env_key env_value; do
+    [[ "${env_key}" =~ ^[A-Z][A-Z0-9_]*_IMAGE$ ]] || continue
+    export "${env_key}=${env_value//\"/}"
+done < "${BUILD_ENV}"
 export BUNDLE_VERSION
 
 # 3. CI 守卫（模板级：云端专属依赖 / secret 规则先红）
@@ -134,6 +138,21 @@ echo "[build] Validating manifest..."
 python3 "${SCRIPT_DIR}/validate-manifest.py" "${OUT_DIR}/bundle-manifest.json" || exit 1
 
 # 8. 打包 + provenance
-tar -czf "${OUT_DIR}.tar.gz" -C "${OUT_DIR}" .
-sha256sum "${OUT_DIR}.tar.gz" | cut -d' ' -f1 > "${OUT_DIR}/bundle.sha256"
+# 打包/哈希失败必须停：旧口径不查 `tar` 退出码，失败后照样打印 Done；`sha256sum`
+# 在 stock macOS 不存在（只有 shasum -a 256），输出空文件也 exit 0。
+if ! tar -czf "${OUT_DIR}.tar.gz" -C "${OUT_DIR}" .; then
+    echo "[build][FAIL] 打包失败: ${OUT_DIR}.tar.gz 未产出或损坏" >&2
+    exit 1
+fi
+if command -v sha256sum >/dev/null 2>&1; then
+    bundle_sha="$(sha256sum "${OUT_DIR}.tar.gz" | cut -d' ' -f1)"
+else
+    bundle_sha="$(shasum -a 256 "${OUT_DIR}.tar.gz" | cut -d' ' -f1)"
+fi
+if [[ ! "${bundle_sha}" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "[build][FAIL] 无法计算 bundle sha256（得到 ${bundle_sha:-<空>}）" >&2
+    exit 1
+fi
+printf '%s\n' "${bundle_sha}" > "${OUT_DIR}/bundle.sha256"
+[[ -f "${OUT_DIR}.tar.gz" ]] || { echo "[build][FAIL] 打包产物缺失" >&2; exit 1; }
 echo "[build] Done: ${OUT_DIR}.tar.gz (built ${BUILD_TIMESTAMP} by ${BUILDER_SHA})"

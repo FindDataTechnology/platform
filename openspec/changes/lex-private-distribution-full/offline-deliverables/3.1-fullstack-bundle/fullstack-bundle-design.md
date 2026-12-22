@@ -105,7 +105,7 @@ services:
     image: "{{FD_LEGAL_SEARCH_MCP_IMAGE}}@{{FD_LEGAL_SEARCH_MCP_DIGEST}}"
     container_name: lex-legal-search-mcp
     environment:
-      FD_OPEN_DATA_MCP_DATABASE_URL: "postgresql://fd:{{PG_PASSWORD}}@postgres:5432/fd_open_data"
+      FD_OPEN_DATA_MCP_DATABASE_URL: "postgresql://fd:${PG_PASSWORD}@postgres:5432/fd_open_data"
       QDRANT_URL: http://qdrant:6333
       MINIO_ENDPOINT: minio:9000
       MINIO_ACCESS_KEY_FILE: /run/secrets/minio_user
@@ -150,7 +150,7 @@ services:
     image: "{{LAWBENCH_API_IMAGE}}@{{LAWBENCH_API_DIGEST}}"
     container_name: lex-lawbench-api
     environment:
-      DATABASE_URL: "postgresql://fd:{{PG_PASSWORD}}@postgres:5432/lawbench"
+      DATABASE_URL: "postgresql://fd:${PG_PASSWORD}@postgres:5432/lawbench"
       FD_LEGAL_SEARCH_MCP_URL: http://fd-legal-search-mcp:8080
       # 离线单租户默认留空=关闭 Logto；需要接入时由构建方注入本地实例地址（不得指向云端）
       LOGTO_ENDPOINT: "{{LOGTO_ENDPOINT}}"
@@ -184,7 +184,7 @@ services:
     image: "{{LAWBENCH_WORKER_IMAGE}}@{{LAWBENCH_WORKER_DIGEST}}"
     container_name: lex-lawbench-worker
     environment:
-      DATABASE_URL: "postgresql://fd:{{PG_PASSWORD}}@postgres:5432/lawbench"
+      DATABASE_URL: "postgresql://fd:${PG_PASSWORD}@postgres:5432/lawbench"
       FD_LEGAL_SEARCH_MCP_URL: http://fd-legal-search-mcp:8080
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/1
@@ -226,7 +226,7 @@ services:
     image: "{{FD_LEX_FLEET_SUPERVISOR_IMAGE}}@{{FD_LEX_FLEET_SUPERVISOR_DIGEST}}"
     container_name: lex-fleet-supervisor
     environment:
-      FLEET_DB_URL: "postgresql://fd:{{PG_PASSWORD}}@postgres:5432/fleet"
+      FLEET_DB_URL: "postgresql://fd:${PG_PASSWORD}@postgres:5432/fleet"
       LAWBENCH_API_URL: http://lawbench-api:8081
       FD_LEGAL_SEARCH_MCP_URL: http://fd-legal-search-mcp:8080
       MCP_GATEWAY_URL: http://mcp-gateway:8082
@@ -281,7 +281,7 @@ services:
     image: "{{REGISTRY_IMAGE}}@{{REGISTRY_DIGEST}}"
     container_name: lex-registry
     environment:
-      DATABASE_URL: "postgresql://fd:{{PG_PASSWORD}}@postgres:5432/registry"
+      DATABASE_URL: "postgresql://fd:${PG_PASSWORD}@postgres:5432/registry"
     secrets:
       - pg_password
     volumes:
@@ -358,18 +358,14 @@ volumes:
   lex-registry-data:
   lex-prometheus-data:
   lex-grafana-data:
+  # 绑定卷由 install.sh 在安装机创建（docker volume create --opt device=...）：
+  # 构建机不知道安装机的宿主机路径，把路径烘进 bundle 会让 up 在别的机器上炸。
   lex-model-weights:
-    driver: local
-    driver_opts:
-      type: none
-      o: bind
-      device: "{{MODEL_WEIGHTS_HOST_PATH}}"
+    external: true
+    name: lex-model-weights
   lex-data-packages:
-    driver: local
-    driver_opts:
-      type: none
-      o: bind
-      device: "{{DATA_PACKAGES_HOST_PATH}}"
+    external: true
+    name: lex-data-packages
 
 secrets:
   pg_password:
@@ -756,22 +752,29 @@ exit 0
 
 ## 5. 环境变量模板
 
-**文件**: `.env.bundle.template`
+**文件**: `env.install.template`（运行时键；构建期键 `*_IMAGE/*_DIGEST` 见 `env.bundle.template`）
+
+> 两个模板不可互换：拿构建模板当运行时模板，`install.sh` 生成的 `.env` 会一个口令键都没有；
+> 拿运行时模板当构建模板，`render-compose.py` 会因缺 `*_IMAGE/*_DIGEST` 直接 exit 2。
+> 原文写作 `.env.bundle.template`——该名被 `.gitignore:16` 的 `.env.*` 吞掉，从未随包，
+> 首次安装 cp 必失败，故运行时模板改名为 `env.install.template`。
 
 ```bash
-# Bundle 运行时配置（安装时生成；密钥不得提交进 bundle 镜像/compose）
+# fd-lex bundle 运行时配置模板（install.sh 首次运行时复制为 .env）。
+# 填好本文件中的口令后重跑 install.sh：prepare-secrets.sh 会校验必填项并生成
+# secrets/*.txt（0600），随后 docker compose 才会拉起。
+# 注意：本模板是**运行时**变量；构建期变量（*_IMAGE / *_DIGEST / *_HOST_PATH）见
+# env.bundle.template，两者不可互换——旧口径拿构建模板当运行时模板，守卫列举的
+# 宿主机路径与口令键一个都不在，装起来即缺项。
+
 BUNDLE_VERSION=1.0.0-lex.1
 
-# 数据库
+# 数据库（必填，changeme 会被拒绝）
 PG_PASSWORD=changeme
 
-# MinIO（随包本地对象存储）
+# MinIO（随包本地对象存储；必填）
 MINIO_USER=minioadmin
 MINIO_PASSWORD=changeme
-
-# Registry 认证（离线内网 registry，非云端 Logto）
-REGISTRY_APP_ID=lex-onprem
-REGISTRY_APP_SECRET=changeme
 
 # 认证网关（离线单租户默认关闭：LOGTO_ENDPOINT 留空；
 # 需要时填本地实例地址，禁止指向云端 auth.finddatatech.cloud）
@@ -779,7 +782,7 @@ LOGTO_ENDPOINT=
 LOGTO_APP_ID=lex-onprem
 LOGTO_APP_SECRET=changeme
 
-# Grafana
+# Grafana（必填）
 GRAFANA_PASSWORD=changeme
 
 # 模型权重宿主机路径（bind mount 到容器 /models；依赖 1.1/2.1 产物就位）
@@ -791,13 +794,17 @@ DATA_PACKAGES_HOST_PATH=/opt/lex/data
 LEX_SUBNET=172.28.0.0/16
 ```
 
+**模板与设计块一致**：本节代码块与 `env.install.template` 必须逐字节一致，由
+`tests/test_compose_topology.py::test_design_runtime_env_block_matches_template` 强制。
+
 ---
 
 ## 6. 安装入口脚本
 
 > 以下为设计期骨架；**落地实件以 `install.sh` 为准**：`.env` 就位后调用
 > `scripts/prepare-secrets.sh` 生成 5 个 0600 secret 文件（必填缺失/`changeme` 占位即 exit 1），
-> 再 `docker compose up -d`。
+> 再按 `.env` 的宿主机路径创建两个 external 绑定卷（`lex-model-weights` /
+> `lex-data-packages`，已在卷上绑定到别的路径即 exit 1），最后 `docker compose up -d`。
 
 **文件**: `install.sh`
 
@@ -832,15 +839,18 @@ tar -xzf "bundle-${VERSION}.tar.gz" -C "bundle-${VERSION}"
 
 # 2. 生成 .env
 if [[ ! -f ".env" ]]; then
-    cp "bundle-${VERSION}/.env.bundle.template" ".env"
+    cp "bundle-${VERSION}/env.install.template" ".env"
     echo "[install] Generated .env from template. Please edit secrets before continuing."
     echo "[install] Required: PG_PASSWORD, MINIO_PASSWORD, LOGTO_APP_SECRET, GRAFANA_PASSWORD"
     exit 1
 fi
 
-# 3. 准备宿主机路径
+# 3. 按安装机路径创建 external 绑定卷（构建期不烘路径）
 source .env
-mkdir -p "${MODEL_WEIGHTS_HOST_PATH}" "${DATA_PACKAGES_HOST_PATH}"
+docker volume create --driver local --opt type=none --opt o=bind \
+    --opt device="${MODEL_WEIGHTS_HOST_PATH}" lex-model-weights
+docker volume create --driver local --opt type=none --opt o=bind \
+    --opt device="${DATA_PACKAGES_HOST_PATH}" lex-data-packages
 
 # 4. 若离线模式，校验数据包完整性
 if [[ "${OFFLINE_MODE}" == "true" ]]; then
