@@ -23,6 +23,7 @@
 // `--run` is what a developer uses instead of the full suite:
 //   npm run test:unit:shard -- 3 8
 import { spawnSync } from "node:child_process";
+import { isAreaPath } from "../lib/ci-path-tier.js";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -189,20 +190,16 @@ export const UNIT_DIRS = [
 ];
 
 /**
- * tide + facet 子集判据（CI area 档）——与 lib/ci-path-tier.js 的 area 白名单同源：
- * facet/ 全目录，或文件名含 tide（scripts/tide-*、lib/tide-*、server/tide-*、
- * scripts/test-tide-*…），或 tide 核心无 tide 字样的文件（wave-ledger / harness-*）。
- * 2026-12-20 巡检 #24 实测该子集 = 1769 个可跑文件里的 130 个（tide 90 + facet 47 去重）。
+ * tide + facet 子集判据（CI area 档）——直接复用 lib/ci-path-tier.js 的
+ * isAreaPath，**不保留第二份白名单**。
+ *
+ * 2026-12-20 事故：这里曾有一份与 lib/ci-path-tier.js 逐行复制的判定，注释
+ * 写着「同源」但没有任何代码钉住。area 热补改了 lib 侧（server/tide-gate.js
+ * 归 area）而这份副本没跟上时，CI 分档判 area、unit-shard --area 却按另一套
+ * 口径筛文件，两类红（测试期望漂移 / 子集不一致）都只会在快照上暴露。
+ * 现在两边是同一个函数：改一处不可能再漂移。
  */
-export function isTideFacetAreaFile(f) {
-  const p = String(f).replace(/\\/g, "/");
-  if (p.startsWith("facet/")) return true;
-  const base = p.split("/").pop() ?? "";
-  if (/tide/i.test(base)) return true;
-  if (base === "wave-ledger.js") return true;
-  if (/^harness-[a-z0-9-]+\.(js|json)$/i.test(base)) return true;
-  return false;
-}
+export const isTideFacetAreaFile = isAreaPath;
 
 export function unitFiles(repo = REPO) {
   const out = [];
@@ -342,8 +339,9 @@ function main(argv) {
   const { files, skipped } = runnableFiles();
   // 2026-12-20 巡检 #24 例外热补：--area tide-facet —— 只跑 tide + facet 子集
   // （CI area 档用：ci-path-tier.js area → ci-tiered-plan run_unit ["tide-facet"]
-  // → workflow 给 unit-shard 传这个开关；判据与 lib/ci-path-tier.js 的 area 白名单
-  // 同源，见 isTideFacetAreaFile）。不给 --area 时字节等价于原行为。
+  // → workflow 给 unit-shard 传这个开关；判据就是 lib/ci-path-tier.js 的
+  // isAreaPath（isTideFacetAreaFile 是它的别名，不是副本）。不给 --area 时
+  // 字节等价于原行为。
   const areaArg = arg("--area");
   let scoped = files;
   if (areaArg !== undefined) {
