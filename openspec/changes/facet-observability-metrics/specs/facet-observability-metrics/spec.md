@@ -59,3 +59,6 @@ upsert（同桶只留一行）并按 `maxSnapshots` 保留最近桶；写入 MUS
 - **WHEN** 用临时 store 跑 snapshot，再跑 history 与 show
 - **THEN** snapshot 返回 ok 且 total=1，history 返回 1 项，show 返回 ok 且行中含 insufficient-samples；
   空 store 上 show 返回 NO_SNAPSHOT 且退出 1
+## Storage requirement (task 2.2)
+
+- v1 storage is 本地 JSON (`~/.facet/metrics/snapshots.json`) as an explicit exception; migration target is the shared PostgreSQL 5432 instance with schema `facet_metrics`, configured via `FACET_METRICS_STORE_URL` (or `TIDE_PG_*`), keeping `loadSnapshotStore/upsertSnapshot` signatures unchanged.
