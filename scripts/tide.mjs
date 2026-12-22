@@ -63,7 +63,7 @@ import { DISPATCH_MODE_CATALOG, dispatchModeAdvice, modesForChange } from "../li
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "findings", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "role", "drive", "inspect", "pool", "prioritize", "change", "digest", "dispatch-modes", "metrics"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "findings", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "role", "drive", "inspect", "pool", "prioritize", "change", "digest", "dispatch-modes", "metrics", "retro"];
 
 /**
  * The exec-type worker scripts this wrapper delegates to. They live in
@@ -2223,6 +2223,13 @@ async function main(rawArgv) {
     // 八条验收全红（2026-12-21 快照 3451b07）。
     const { metricsMain } = await import("./tide-metrics.mjs");
     return await metricsMain(argv.slice(1));
+  }
+
+  if (cmd === "retro") {
+    // 会话收尾观测 + 业务迭代指标（openspec: add-tide-retro-observability）：
+    // tide retro report|snapshot|collect|run（--json 机读）。
+    const { retroMain } = await import("./tide-retro.mjs");
+    return await retroMain(argv.slice(1));
   }
 
   if (cmd === "pool") {
