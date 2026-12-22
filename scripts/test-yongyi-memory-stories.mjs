@@ -1,469 +1,875 @@
 #!/usr/bin/env node
-// lane-skip: parameterized probe — requires --story/--scenario（无参被单元分片收集不算失败）
-// yongyi-memory 20 场景判据（openspec: yongyi-memory-story-evidence-batch1）。
+// lane-skip: parameterized probe — requires --story/--scenario or --check-decl (bare run exits 2, never green)
+// yongyi-memory 故事场景判据（openspec: yongyi-memory-story-evidence-batch1）。
+// --check-decl 判「声明↔探针」对称：acceptance.yaml 声明的场景集合必须与下方 CHECKS 的键集合逐一相等，
+// 否则场景改名/漏登记时声明仍 valid、探针却再也跑不到（判据链断在声明与实现之间）。
+// 集合对称还不够：每条声明的 target/kind/expect 必须等于本探针的规范判据——否则把 target 改成
+// `true`/别的命令时集合照样对称，gate 会去跑一条不判事的命令（声明绿、判据空）。
 //
-// 判的是「场景所依赖的机制在本仓真实存在、并从真数据/真纯函数上验过」，不是「命令跑过」。
-// 三层锚，每条探针输出里点名它用了哪层（不许把 B 层说成 A 层）：
+// 判据不是「源码含某串」：每个场景真跑 fd-memory 编译产物上的 node --test（真 PG，
+// 失败即 rc=1）与本仓可执行函数/测试；本仓锚只做最小代码面印证（忽略注释行）。
+// fd-memory 钉版 sha（FD_PINNED_SHA）——同级检出不是钉版时，按钉版从该检出 `git archive`
+// 出干净快照（复用其 node_modules 并重 build），不拿脏工作树或旧编译产物充 pass。
+// 缺检出 / 钉版不在检出历史里 / dist 落后于 src / 无内置 node:sqlite（需 ≥22.5）/
+// 找不到可写本地 PG → rc=2 unknown，不记绿。
+// 退出码：0=pass｜1=fail（具名）｜2=unknown（前置缺失，判不出）
 //
-//   A 层｜本仓可执行机制（注入输入跑真逻辑，改坏即红）
-//     · lib/handoff.js            buildSessionHandoff —— 交接四节
-//     · lib/memory-scope.js       scopeForRole / loadScopeMap —— 岗位分区与共享授权
-//     · scripts/tide-run-backlog.mjs  roleIdentityNotice / resolveRoleToken —— 共享身份明示
-//     · lib/share-grant.js        projectGrant / validateShareGrant —— 切片读取与过期失效
-//     · fleet-packs/.../memory-scopes.json —— 真岗位数据
-//
-//   B 层｜本仓已生效契约（逐句断言，删句即红）
-//     · openspec/specs/fleet-memory/spec.md —— 记忆服务跨仓行为契约
-//     · openspec/specs/role-handoff/spec.md —— 交接落盘与下一岗读取
-//     · openspec/specs/memory-eval/spec.md —— 评测基线纪律
-//     · docs/adr/0030-memory-substrate-… —— Scope/Grant/supersede/评测三指标
-//     · packs/memory（manifest + memory-admin 技能）—— 管理面命令与工具面
-//
-//   C 层｜卫星仓 fd-memory 运行时（blueprint 用 links.repos 声明的故事）
-//     检出卫星仓（FD_MEMORY_ROOT 或 ../fd-memory）时逐条对实现；未检出时**明说未验**，
-//     只用 B 层契约成立作为本仓可判的部分，不冒充运行时通过。
-//
-// 退出码：0=pass｜1=fail（具名）｜2=用法（无参空跑不失败）
-// --root <dir>：红绿对照用（指到被改坏的树复跑应红）；默认本仓。
+// 负例对照（判据能红的实证，2026-12-22 本机实测，不在 CI 里跑）：
+//   --story us-ym-cross-session --scenario Z9        → rc=2 `unknown scenario`（不存在的场景不会静默绿）
+//   --check-decl --decl <删掉 handoff-closure.A2 的副本> → rc=1 `探针有实现但未声明（gate 永不执行）`
+//   声明侧 validateAcceptanceDecl：scenario→A9 → ACCEPTANCE_SCENARIO_UNKNOWN；story→us-ym-ghost → ACCEPTANCE_STORY_UNKNOWN
+// 复跑：见 openspec/changes/yongyi-memory-story-evidence-batch1/tasks.md 1.1 验证行。
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const FD_ROOT = path.resolve(process.env.FD_MEMORY_DIR || path.join(ROOT, "..", "fd-memory"));
+const FD_PINNED_SHA = "8b85d857f102445f349e42eb11e386f8f8410d63";
+let FD = FD_ROOT;
+let FD_PG_URL = process.env.FD_MEMORY_PG_URL || null;
+let fdResolved = null;
+const SPAWN_ENV = {
+  ...process.env,
+  PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin:${process.env.PATH ?? ""}`,
+};
+if (FD_PG_URL) SPAWN_ENV.FD_MEMORY_PG_URL = FD_PG_URL;
+
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
 const story = arg("story");
 const scenario = arg("scenario");
-if (!story || !scenario) {
-  console.log("usage: node scripts/test-yongyi-memory-stories.mjs --story <id> --scenario <A1|A2>（acceptance 探针，无参即空跑）");
+const wantDeclCheck = process.argv.includes("--check-decl");
+if ((!story || !scenario) && !wantDeclCheck) {
+  console.error("usage: node scripts/test-yongyi-memory-stories.mjs --story <id> --scenario <id>\n       node scripts/test-yongyi-memory-stories.mjs --check-decl [--decl <acceptance.yaml>]");
+  process.exit(2);
+}
+const fail = (msg) => { console.error(`fail ${story}.${scenario}: ${msg}`); process.exit(1); };
+const unknown = (msg) => { console.error(`unknown ${story}.${scenario}: ${msg}`); process.exit(2); };
+
+const repo = (p) => {
+  try { return readFileSync(path.join(ROOT, p), "utf8"); }
+  catch (e) { fail(`本仓锚不可读 ${p}: ${e?.code ?? e}`); }
+};
+/** 代码锚：按行匹配且忽略整行注释（注释里的串不能把探针判绿）。 */
+const codeHas = (text, needle, label) => {
+  const hit = text.split("\n").some((l) => {
+    const t = l.trim();
+    return t && !t.startsWith("//") && !t.startsWith("*") && !t.startsWith("/*") && l.includes(needle);
+  });
+  if (!hit) fail(`${label} 缺代码锚「${needle}」——能力声明/实现已不在`);
+};
+
+/**
+ * PG 前置：显式 FD_MEMORY_PG_URL 必须真连得上（连不上 → unknown，不换库）；
+ * 未显式给时按候选表发现一个可写的真 PG（建/删一次临时 schema 验证）。
+ * 候选：本机 Homebrew 的 5432 + `whoami`（macOS 多半 peer/trust），再用
+ * FD_MEMORY_PG_DATABASE / PG* 环境变量拼 URL。探不到 → unknown。
+ */
+function probePg(url) {
+  try {
+    const { Client } = createRequire(path.join(FD_ROOT, "package.json"))("pg");
+    const client = new Client({ connectionString: url, connectionTimeoutMillis: 2500 });
+    const name = `ym_probe_${process.pid}_${Date.now().toString(36)}`;
+    return (async () => {
+      try {
+        await client.connect();
+        await client.query(`CREATE SCHEMA "${name}"`);
+        await client.query(`DROP SCHEMA "${name}" CASCADE`);
+        return true;
+      } catch { return false; }
+      finally { try { await client.end(); } catch { /* ignore */ } }
+    })();
+  } catch { return Promise.resolve(false); }
+}
+
+async function resolvePgUrl() {
+  if (FD_PG_URL) {
+    if (await probePg(FD_PG_URL)) return FD_PG_URL;
+    unknown(`FD_MEMORY_PG_URL 指向的 PG 连不上（${FD_PG_URL}）：不拿别的库充数，不记绿`);
+  }
+  const user = process.env.PGUSER || safeUser();
+  const db = process.env.FD_MEMORY_PG_DATABASE || process.env.PGDATABASE || "fd_memory";
+  const host = process.env.PGHOST || "127.0.0.1";
+  const port = process.env.PGPORT || "5432";
+  const candidates = [
+    `postgresql://${encodeURIComponent(user)}@${host}:${port}/${db}`,
+    `postgresql://${encodeURIComponent(user)}@${host}:${port}/postgres`,
+  ];
+  for (const url of candidates) {
+    if (await probePg(url)) {
+      FD_PG_URL = url;
+      SPAWN_ENV.FD_MEMORY_PG_URL = url;
+      return FD_PG_URL;
+    }
+  }
+  unknown(`找不到可写本地 PG（试过 ${candidates.join(" / ")}）：起一个真 Postgres 或设 FD_MEMORY_PG_URL，不记绿`);
+}
+
+function safeUser() {
+  try { return userInfo().username; } catch { return "postgres"; }
+}
+
+/** 在 dir 里跑 git（钉版快照与祖先判定都用它）。 */
+function gitIn(dir, args, opts = {}) {
+  return spawnSync("git", ["-C", dir, ...args], { env: SPAWN_ENV, encoding: "utf8", timeout: opts.timeout ?? 120000, ...opts });
+}
+
+/**
+ * 同级检出不是钉版时，把钉版 commit 从该检出 `git archive` 成干净快照：
+ * archive 只含提交内容（工作树未提交改动不会混入），node_modules 从检出复用
+ * （deps 必须与钉版 package.json 一致），再在快照里重 build —— 判据跑的仍是钉版源码，
+ * 不是别人正在改的工作树，也不是旧 dist。
+ */
+function materializePinnedFd() {
+  if (fdResolved) return fdResolved;
+  // 同级检出恰好就是钉版且干净、dist 已构建：直接用，不复制。
+  if (
+    readGitHeadSha(FD_ROOT) === FD_PINNED_SHA &&
+    fdWorktreeDirty() === false &&
+    existsSync(path.join(FD_ROOT, "dist", "test", "core.test.js")) &&
+    newestMtime(path.join(FD_ROOT, "src"), ".ts") <= newestMtime(path.join(FD_ROOT, "dist"), ".js")
+  ) {
+    FD = FD_ROOT;
+    fdResolved = FD_ROOT;
+    return fdResolved;
+  }
+  if (!existsSync(FD_ROOT)) unknown(`fd-memory 未检出（${FD_ROOT}）：钉版 ${FD_PINNED_SHA} 无从取证；请同级检出 fd-memory`);
+  if (!readGitHeadSha(FD_ROOT)) unknown(`fd-memory 不是 git 检出（${FD_ROOT}）：无法核对钉版 ${FD_PINNED_SHA}`);
+  const hasPin = gitIn(FD_ROOT, ["cat-file", "-e", `${FD_PINNED_SHA}^{commit}`]);
+  if (hasPin.status !== 0) unknown(`fd-memory 检出（${FD_ROOT}）历史里没有钉版 ${FD_PINNED_SHA}：先 fetch 该提交`);
+  const parent = process.env.FD_MEMORY_PINNED_CACHE || path.join(tmpdir(), "fd-memory-pinned");
+  const finalDir = path.join(parent, `fd-memory-${FD_PINNED_SHA.slice(0, 12)}`);
+  const readyMarker = path.join(finalDir, ".probe-ready");
+  if (existsSync(readyMarker)) { FD = finalDir; fdResolved = finalDir; return fdResolved; }
+  try { mkdirSync(parent, { recursive: true }); } catch (e) { unknown(`钉版快照目录不可建（${parent}）：${e?.code ?? e}`); }
+  const stage = mkdtempSync(path.join(parent, ".stage-"));
+  try {
+    // 二进制 tar：encoding 必须是 buffer，否则 UTF-8 解码会把归档截断（实测缺 src/、tsconfig）。
+    const arch = gitIn(FD_ROOT, ["archive", "--format=tar", FD_PINNED_SHA], { encoding: "buffer", timeout: 180000, maxBuffer: 256 * 1024 * 1024 });
+    if (arch.status !== 0) unknown(`git archive 钉版 ${FD_PINNED_SHA} 失败：${String(arch.stderr ?? "").slice(0, 200)}`);
+    const untar = spawnSync("tar", ["-x", "-C", stage], { input: arch.stdout, env: SPAWN_ENV, timeout: 180000, maxBuffer: 256 * 1024 * 1024 });
+    if (untar.status !== 0) unknown(`解包钉版快照失败：${String(untar.stderr ?? "").slice(0, 200)}`);
+    const deps = spawnSync("node", ["-e", [
+      "const fs=require('node:fs');",
+      "const a=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));",
+      "const b=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));",
+      "const same=(x,y)=>JSON.stringify(x??{}).replace(/\\s+/g,'')===JSON.stringify(y??{}).replace(/\\s+/g,'');",
+      "process.exit(same(a.dependencies,b.dependencies)&&same(a.devDependencies,b.devDependencies)?0:1);",
+    ].join(""), path.join(FD_ROOT, "package.json"), path.join(stage, "package.json")], { env: SPAWN_ENV, encoding: "utf8", timeout: 20000 });
+    if (deps.status !== 0) unknown(`钉版 ${FD_PINNED_SHA.slice(0, 9)} 的依赖声明与检出（${FD_ROOT}）不同：不能复用 node_modules，先单独检出钉版并 npm ci`);
+    const nm = path.join(FD_ROOT, "node_modules");
+    if (!existsSync(nm)) unknown(`fd-memory 检出（${FD_ROOT}）没有 node_modules：先在钉版检出上 npm ci + npm run build`);
+    symlinkSync(nm, path.join(stage, "node_modules"), "dir");
+    const build = spawnSync("npm", ["run", "build"], { cwd: stage, env: SPAWN_ENV, encoding: "utf8", timeout: 300000, maxBuffer: 64 * 1024 * 1024 });
+    if (build.status !== 0) unknown(`钉版快照 npm run build 失败：${String(build.stderr ?? build.stdout ?? "").slice(-400)}`);
+    if (!existsSync(path.join(stage, "dist", "test", "core.test.js"))) unknown(`钉版快照 build 后缺 dist/test/core.test.js`);
+    writeFileSync(path.join(stage, ".probe-ready"), `${FD_PINNED_SHA}\n`);
+    try { renameSync(stage, finalDir); }
+    catch (e) {
+      if (!existsSync(readyMarker)) unknown(`钉版快照落位失败（${finalDir}）：${e?.code ?? e}`);
+      try { rmSync(stage, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { /* ignore */ }
+    }
+  } catch (e) {
+    try { rmSync(stage, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { /* ignore */ }
+    unknown(`钉版快照准备失败：${e?.message ?? e}`);
+  }
+  FD = finalDir;
+  fdResolved = finalDir;
+  return fdResolved;
+}
+
+/** 钉版快照的内容判定：有 ready 标记且 dist/test 齐即视为已构建。 */
+function fdDistReady(dir) {
+  return existsSync(path.join(dir, ".probe-ready")) && existsSync(path.join(dir, "dist", "test", "core.test.js"));
+}
+
+function readPinMarker(dir) {
+  try {
+    const p = path.join(dir, ".probe-ready");
+    if (!existsSync(p)) return null;
+    const sha = readFileSync(p, "utf8").trim();
+    return /^[0-9a-f]{40}$/.test(sha) ? sha : null;
+  } catch { return null; }
+}
+
+/** 读某个 git 检出的 HEAD sha（直接读 .git，不依赖 PATH 里有 git）。 */
+function readGitHeadSha(dir) {
+  try {
+    let gitDir = path.join(dir, ".git");
+    if (!existsSync(gitDir)) return null;
+    if (statSync(gitDir).isFile()) {
+      const line = readFileSync(gitDir, "utf8").trim();
+      if (!line.startsWith("gitdir:")) return null;
+      gitDir = path.resolve(dir, line.slice("gitdir:".length).trim());
+    }
+    const head = readFileSync(path.join(gitDir, "HEAD"), "utf8").trim();
+    if (!head.startsWith("ref:")) return head || null;
+    const ref = head.slice("ref:".length).trim();
+    const refFile = path.join(gitDir, ref);
+    if (existsSync(refFile)) return readFileSync(refFile, "utf8").trim();
+    const packed = path.join(gitDir, "packed-refs");
+    if (existsSync(packed)) {
+      for (const line of readFileSync(packed, "utf8").split("\n")) {
+        const m = /^([0-9a-f]{40})\s+(.+)$/.exec(line.trim());
+        if (m && m[2] === ref) return m[1];
+      }
+    }
+    return null;
+  } catch { return null; }
+}
+
+function newestMtime(dir, ext) {
+  if (!existsSync(dir)) return 0;
+  let newest = 0;
+  const stack = [dir];
+  while (stack.length) {
+    const cur = stack.pop();
+    for (const entry of readdirSync(cur, { withFileTypes: true })) {
+      const p = path.join(cur, entry.name);
+      if (entry.isDirectory()) stack.push(p);
+      else if (entry.name.endsWith(ext)) newest = Math.max(newest, statSync(p).mtimeMs);
+    }
+  }
+  return newest;
+}
+
+/** fd-memory 依赖内置 node:sqlite（Node ≥22.5）；低版本下 dist 加载即崩，属前置缺失记 unknown 不记红。 */
+function nodeHasSqlite() {
+  const [major, minor] = String(process.versions.node).split(".").map(Number);
+  return major > 22 || (major === 22 && minor >= 5);
+}
+
+async function fdReady(why) {
+  if (!nodeHasSqlite()) unknown(`当前 Node ${process.version}（${process.execPath}）无内置 node:sqlite（需 ≥22.5），fd-memory 编译产物无法加载：换 Node ≥22.5 再跑，不记绿`);
+  materializePinnedFd();
+  // 钉版快照不是 git 检出，它的身份来自 build 时写入的 .probe-ready（记录钉版 sha）。
+  const sha = readGitHeadSha(FD) ?? readPinMarker(FD);
+  if (!sha) unknown(`fd-memory 不是 git 检出（${FD}）：无法核对钉版 ${FD_PINNED_SHA}`);
+  if (sha !== FD_PINNED_SHA) unknown(`fd-memory HEAD ${sha} ≠ 探针钉版 ${FD_PINNED_SHA}（${why}）：先复核实现再更新钉版`);
+  if (!fdDistReady(FD)) {
+    if (fdWorktreeDirty()) unknown(`fd-memory 工作树有未提交改动（${why}）：钉版执行拒绝脏构建，先清理或提交后重 build`);
+    if (!existsSync(path.join(FD, "dist"))) unknown(`fd-memory dist 未构建（${why}）：先 npm run build`);
+  }
+  const srcM = newestMtime(path.join(FD, "src"), ".ts");
+  const distM = newestMtime(path.join(FD, "dist"), ".js");
+  if (srcM && distM && srcM > distM) unknown(`fd-memory dist 落后于 src（${why}）：先 npm run build，不拿旧编译产物充数`);
+  await resolvePgUrl();
+}
+
+const fdFile = async (rel, why) => {
+  await fdReady(why);
+  const p = path.join(FD, rel);
+  if (!existsSync(p)) fail(`fd-memory 锚文件缺 ${rel}（${why}）`);
+  return readFileSync(p, "utf8");
+};
+
+function statOf(combined, key) {
+  const m = new RegExp(`(?:ℹ|#)\\s*${key}\\s+(\\d+)`).exec(combined);
+  return m ? Number(m[1]) : null;
+}
+
+function judgeTestRun(res, { label, expectName, expectNames, minPass = 1 }) {
+  const combined = `${res.stdout ?? ""}\n${res.stderr ?? ""}`;
+  if (res.error) unknown(`${label} 无法执行：${res.error.code ?? ""} ${res.error.message ?? res.error}`);
+  const pass = statOf(combined, "pass");
+  const failN = statOf(combined, "fail");
+  const skipped = statOf(combined, "skipped");
+  if (res.status !== 0) {
+    if (/FD_MEMORY_PG_URL 未设置|ECONNREFUSED|connect ECONNREFUSED|Could not connect|password authentication failed|database .* does not exist/i.test(combined)) {
+      unknown(`${label} 前置 PG 不可用（${FD_PG_URL}）：不记绿`);
+    }
+    const failedNames = combined.split("\n").filter((l) => /^\s*✖/.test(l)).slice(0, 4).map((s) => s.trim()).join("; ");
+    fail(`${label} 红（rc=${res.status}）：${failedNames || "见 stderr"}`);
+  }
+  for (const name of [expectName, ...(expectNames ?? [])].filter(Boolean)) {
+    if (!combined.includes(name)) {
+      fail(`${label} 未跑到用例「${name}」——pattern 匹配 0 条不算绿`);
+    }
+  }
+  if ((failN ?? 0) > 0) fail(`${label} 有 ${failN} 条用例失败`);
+  if ((skipped ?? 0) > 0) unknown(`${label} 有 ${skipped} 条用例被 skip——判不出，不记绿`);
+  if (!pass || pass < minPass) fail(`${label} 通过用例不足（pass=${pass ?? 0}，要求 ≥${minPass}）`);
+  return { pass, fail: failN ?? 0 };
+}
+
+function spawnNodeTest(cwd, files, { pattern, timeout } = {}) {
+  const args = ["--test"];
+  if (pattern) args.push(`--test-name-pattern=${pattern}`);
+  args.push(...files);
+  return spawnSync(process.execPath, args, {
+    cwd,
+    env: SPAWN_ENV,
+    encoding: "utf8",
+    timeout: timeout ?? 180000,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+}
+
+/** 真跑 fd-memory 编译产物里的指定单测（真 PG；钉版校验后执行）。 */
+async function fdTest(file, { pattern, expectName, expectNames, minPass, why, timeout } = {}) {
+  await fdReady(why);
+  const rel = path.posix.join("dist", "test", file);
+  if (!existsSync(path.join(FD, rel))) unknown(`fd-memory 测试产物缺 ${rel}（${why}）：先 npm run build`);
+  const res = spawnNodeTest(FD, [rel], { pattern, timeout });
+  const out = judgeTestRun(res, { label: `fd-memory ${file}（${why}）`, expectName, expectNames, minPass });
+  return `${file}÷${out.pass} pass`;
+}
+
+/** 真跑本仓 node --test。 */
+function repoTest(file, { pattern, expectName, expectNames, minPass, why, timeout } = {}) {
+  if (!existsSync(path.join(ROOT, file))) fail(`本仓测试缺位 ${file}（${why}）`);
+  const res = spawnNodeTest(ROOT, [file], { pattern, timeout });
+  const out = judgeTestRun(res, { label: `本仓 ${file}（${why}）`, expectName, expectNames, minPass });
+  return `${file}÷${out.pass} pass`;
+}
+
+async function importFd(rel, why) {
+  await fdReady(why);
+  const p = path.join(FD, rel);
+  if (!existsSync(p)) unknown(`fd-memory 模块缺 ${rel}（${why}）：先 npm run build`);
+  try { return await import(pathToFileURL(p).href); }
+  catch (e) { unknown(`fd-memory 模块加载失败 ${rel}（${why}）：${e?.message ?? e}`); }
+}
+
+async function importRepo(rel, why) {
+  const p = path.join(ROOT, rel);
+  if (!existsSync(p)) fail(`本仓模块缺 ${rel}（${why}）`);
+  try { return await import(pathToFileURL(p).href); }
+  catch (e) { fail(`本仓模块加载失败 ${rel}（${why}）：${e?.message ?? e}`); }
+}
+
+const expect = (cond, msg) => { if (!cond) fail(msg); };
+
+/** fd-memory 工作树有未提交改动时即使 HEAD sha 相同也不是钉版内容；无 git 可判时返回 null（不误伤）。 */
+function fdWorktreeDirty() {
+  const res = spawnSync("git", ["-C", FD, "status", "--porcelain"], { env: SPAWN_ENV, encoding: "utf8", timeout: 15000 });
+  if (res.error || res.status !== 0) return null;
+  return String(res.stdout ?? "").split("\n").some((l) => l.trim() !== "");
+}
+
+/** 回收本次探针在 PG 里建的 schema（每个 mkdtemp dataDir 一个 schema，不回收会无限累积）。 */
+async function dropPgSchema(schema) {
+  if (!schema) return;
+  try {
+    const { createRequire } = await import("node:module");
+    const reqFd = createRequire(path.join(FD, "package.json"));
+    const { Client } = reqFd("pg");
+    const client = new Client({ connectionString: FD_PG_URL });
+    await client.connect();
+    try {
+      await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    } finally {
+      await client.end();
+    }
+  } catch { /* 清理解耦：回收失败不改判据结论 */ }
+}
+
+/**
+ * 真令牌 + 真 StoreRoot(PG) + 真 MCP 工具面（fd-memory 编译产物，grant 表逐调用判权）。
+ * 场景判据走运行时的 TokenStore.mint/revokeGrant + buildTools handler，而不是本仓里
+ * 没人调用的纯函数——写闸是否生效由真实 tool handler 的 isError/error 码判。
+ */
+async function withRuntimePack(pack, why, fn) {
+  const { TokenStore, namespaceParts } = await importFd("dist/auth.js", why);
+  const { StoreRoot, rootSchemaName } = await importFd("dist/store.js", why);
+  const { buildTools } = await importFd("dist/mcp.js", why);
+  if (!process.env.FD_MEMORY_PG_URL) process.env.FD_MEMORY_PG_URL = FD_PG_URL;
+  const data = mkdtempSync(path.join(tmpdir(), "ym-rt-"));
+  let root;
+  let schema = null;
+  try {
+    const store = new TokenStore(path.join(data, "tokens.db"), "probe-pepper");
+    const rootKey = namespaceParts(`d/${pack}/probe`).rootKey;
+    schema = rootSchemaName(data, rootKey);
+    root = new StoreRoot(data, rootKey);
+    const member = (agent) => {
+      const minted = store.mint("deployment", `d/${pack}/${agent}`);
+      const scope = store.verify(minted.token);
+      const tools = buildTools(scope, root, { allows: (n, m) => store.allows(scope.tokenId, n, m) });
+      const call = (name, args = {}) => {
+        const tool = tools.find((t) => t.name === name);
+        if (!tool) fail(`${why}: fd-memory 工具面缺 ${name}`);
+        const out = tool.handler(args);
+        const raw = out?.content?.[0]?.text ?? "";
+        let body = raw;
+        try { body = JSON.parse(raw); } catch { /* 非 JSON 文本 */ }
+        return { isError: out?.isError === true, body };
+      };
+      return { agent, tokenId: scope.tokenId, call };
+    };
+    return await fn({ store, root, member });
+  } catch (err) {
+    const msg = String(err?.message ?? err);
+    if (/FD_MEMORY_PG_URL|ECONNREFUSED|Could not connect|password authentication failed|database .* does not exist|ENOTFOUND/i.test(msg)) {
+      unknown(`${why}: 前置 PG 不可用（${FD_PG_URL}）：${msg}`);
+    }
+    throw err;
+  } finally {
+    try { root?.db?.close?.(); } catch { /* ignore */ }
+    await dropPgSchema(schema);
+    try { rmSync(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } catch { /* ignore */ }
+  }
+}
+
+const CHECKS = {
+  // 1. 跨会话召回：目录声明召回工具 + fd-memory 真测 member 读面 + memory_query 逐条 source+路径真跑。
+  "us-ym-cross-session.A1": async () => {
+    const catalog = JSON.parse(repo("market-catalog.json"));
+    const mem = (catalog.mcpServers ?? []).find((s) => s?.name === "fd-memory");
+    if (!mem) fail("market-catalog 缺 fd-memory 条目（永忆故事对象不在册）");
+    const blob = JSON.stringify(mem);
+    for (const tool of ["query/recent/read_page/overview/handoff_list/write_page/handoff_begin"]) {
+      if (!blob.includes(tool)) fail(`market-catalog fd-memory 描述缺工具面「${tool}」`);
+    }
+    if (!blob.includes("yongyi token mint")) fail("market-catalog fd-memory 缺令牌签发入口「yongyi token mint」");
+    const mcp = await fdFile("src/mcp.ts", "memory_query 来源标注");
+    codeHas(mcp, "source: sourceOf(row.project)", "memory_query 返回体来源字段");
+    const t = await fdTest("core.test.js", {
+      pattern: "mcp v2: member reads own\\+shared union with source",
+      expectName: "mcp v2: member reads own+shared union with source",
+      why: "跨会话召回逐条 source 真测",
+    });
+    const rt = await withRuntimePack("tide-coding-roles", "memory_query 逐条 source+页路径", async ({ member }) => {
+      const a = member("agentA");
+      const b = member("agentB");
+      const own = a.call("memory_write_page", { title: "结论", body: "跨会话结论 unique-alpha-note" });
+      expect(own.isError === false && own.body.source === "own", `own 写入应成功且 source=own，实测 ${JSON.stringify(own.body)}`);
+      const shared = a.call("memory_write_page", { title: "共享结论", body: "跨会话共享 unique-beta-note", target: "shared" });
+      expect(shared.isError === false && shared.body.source === "shared", `shared 写入应成功且 source=shared，实测 ${JSON.stringify(shared.body)}`);
+      const qOwn = a.call("memory_query", { q: "unique-alpha-note" });
+      expect(qOwn.isError === false && qOwn.body.results.length === 1, `memory_query 应召回 own 结论，实测 ${JSON.stringify(qOwn.body.results)}`);
+      expect(qOwn.body.results[0].source === "own" && String(qOwn.body.results[0].path).startsWith("agentA/"), `memory_query 结果应带 source=own 与页路径，实测 ${JSON.stringify(qOwn.body.results[0])}`);
+      const qShared = a.call("memory_query", { q: "unique-beta-note" });
+      expect(qShared.body.results.some((r) => r.source === "shared" && String(r.path).startsWith("shared/")), `memory_query 共享结论应带 source=shared 与页路径，实测 ${JSON.stringify(qShared.body.results)}`);
+      const qSibling = b.call("memory_query", { q: "unique-alpha-note" });
+      expect(qSibling.isError === false && qSibling.body.results.length === 0, `兄弟令牌不应召回别人私有页，实测 ${JSON.stringify(qSibling.body.results)}`);
+      return "memory_query 逐条带 source+路径（own/shared），兄弟不可见";
+    });
+    return `market-catalog 在册 + memory_query 来源字段 + fd-memory 真跑（${t}；runtime: ${rt}）`;
+  },
+  // 2. 更正后的版本：退役页不进现行读面（真测）+ as_of 旧版标注（真测）。
+  "us-ym-cross-session.A2": async () => {
+    const a = await fdTest("core.test.js", {
+      pattern: "a retired page is out of every read face",
+      expectName: "mcp read faces: a retired page is out of every read face",
+      why: "退役页排除 + 历史 opt-in 真测",
+    });
+    const b = await fdTest("bitemporal.test.js", {
+      pattern: "as_of: A@t1 superseded by B@t2",
+      expectName: "as_of: A@t1 superseded by B@t2",
+      why: "supersede 更正后版本 + as_of 旧版标记真测",
+    });
+    return `退役页不冒充现行 + 更正后版本/旧版标注（${a}；${b}）`;
+  },
+  // 3. 交接四字段：handoff_begin schema 四字段代码锚 + fd-memory 真测 + 真写真认领四字段往返。
+  "us-ym-handoff.A1": async () => {
+    const mcp = await fdFile("src/mcp.ts", "handoff_begin 工具 schema");
+    codeHas(mcp, "summary, open questions, next steps, files touched", "handoff_begin 描述四字段");
+    for (const key of ["open_questions", "next_steps", "files_touched"]) {
+      codeHas(mcp, `${key}: { type: "array"`, `handoff_begin.${key}`);
+    }
+    const store = await fdFile("src/store.ts", "beginHandoff 落库");
+    codeHas(store, "JSON.stringify(input.open_questions ?? [])", "beginHandoff 落库 open_questions");
+    const t = await fdTest("core.test.js", {
+      pattern: "mcp v2: member reads own\\+shared union with source",
+      expectName: "mcp v2: member reads own+shared union with source",
+      why: "handoff_begin/accept 真实调用",
+    });
+    const rt = await withRuntimePack("tide-coding-roles", "四字段交接真往返", async ({ member }) => {
+      const a = member("implementer");
+      const begin = a.call("memory_handoff_begin", {
+        summary: "阶段一完成",
+        open_questions: ["未决一"],
+        next_steps: ["下一步一"],
+        files_touched: ["scripts/test-yongyi-memory-stories.mjs"],
+      });
+      expect(begin.isError === false, `handoff_begin 应成功，实测 ${JSON.stringify(begin.body)}`);
+      const acc = a.call("memory_handoff_accept", { handoff_id: begin.body.handoff_id, agent: "successor" });
+      expect(acc.body?.status === "claimed", `handoff_accept 应认领，实测 ${JSON.stringify(acc.body)}`);
+      const h = acc.body.handoff ?? {};
+      expect(h.summary === "阶段一完成", `summary 往返不丢，实测 ${JSON.stringify(h.summary)}`);
+      expect(JSON.stringify(JSON.parse(h.open_questions ?? "[]")) === JSON.stringify(["未决一"]), `open_questions 往返不丢，实测 ${JSON.stringify(h.open_questions)}`);
+      expect(JSON.stringify(JSON.parse(h.next_steps ?? "[]")) === JSON.stringify(["下一步一"]), `next_steps 往返不丢，实测 ${JSON.stringify(h.next_steps)}`);
+      expect(JSON.stringify(JSON.parse(h.files_touched ?? "[]")) === JSON.stringify(["scripts/test-yongyi-memory-stories.mjs"]), `files_touched 往返不丢，实测 ${JSON.stringify(h.files_touched)}`);
+      return "summary/open_questions/next_steps/files_touched 真写真认领往返完整";
+    });
+    return `四字段 schema + 落库锚 + 真往返（${t}；runtime: ${rt}）`;
+  },
+  // 4. 交接认领：handoff_accept 单次认领（真测）+ 状态迁移落库代码锚 + to_agent 列表/认领真跑。
+  "us-ym-handoff.A2": async () => {
+    const mcp = await fdFile("src/mcp.ts", "handoff_accept 认领工具");
+    codeHas(mcp, 'name: "memory_handoff_accept"', "handoff_accept 工具名");
+    codeHas(mcp, "Claim an open handoff exactly once by its id", "handoff_accept 描述");
+    const store = await fdFile("src/store.ts", "acceptHandoff 状态迁移");
+    codeHas(store, "UPDATE handoffs SET state='claimed'", "acceptHandoff 状态迁移");
+    const t = await fdTest("core.test.js", {
+      pattern: "handoff claim-once across agents; scope has no namespace param",
+      expectName: "mcp tools: handoff claim-once across agents",
+      why: "单次认领真实测试",
+    });
+    const rt = await withRuntimePack("tide-coding-roles", "指名交接进接手者列表并可认领", async ({ member }) => {
+      const a = member("agentA");
+      const b = member("agentB");
+      const begin = a.call("memory_handoff_begin", { summary: "给 B 的交接", next_steps: ["接手第一步"], target: "shared", to_agent: "agentB" });
+      expect(begin.isError === false && begin.body.source === "shared", `点名交接应写共享区，实测 ${JSON.stringify(begin.body)}`);
+      const list = b.call("memory_handoff_list", {});
+      const row = (list.body?.handoffs ?? []).find((h) => h.id === begin.body.handoff_id);
+      expect(row && row.to_agent === "agentB" && row.summary === "给 B 的交接", `交接应出现在接手者列表并带 to_agent=agentB，实测 ${JSON.stringify(list.body)}`);
+      const acc = b.call("memory_handoff_accept", { handoff_id: begin.body.handoff_id, agent: "agentB" });
+      expect(acc.body?.status === "claimed" && acc.body.handoff?.to_agent === "agentB", `指名交接应可被认领，实测 ${JSON.stringify(acc.body)}`);
+      return "to_agent 交接出现在接手者列表并被认领（真令牌真工具面）";
+    });
+    return `handoff_accept 工具 + open→claimed 状态迁移 + 真跑（${t}；runtime: ${rt}）`;
+  },
+  // 5. 岗位私有区：本仓 scope 真测 + fd-memory 兄弟成员隔离真测（B 查 A 私有 0 命中）。
+  "us-ym-agent-private.A1": async () => {
+    const a = await repoTest("lib/memory-scope.test.mjs", { why: "岗位→member project 映射真测" });
+    const b = await fdTest("core.test.js", {
+      pattern: "mcp v2: member reads own\\+shared union with source",
+      expectName: "mcp v2: member reads own+shared union with source",
+      why: "兄弟令牌隔离真测（B 查 A 私有 0 命中 + forbidden_project）",
+    });
+    return `scope 映射真测 + 兄弟令牌隔离真跑（${a}；${b}）`;
+  },
+  // 6. 共享身份明示：真调 appendRoleIdentity 拼接 prompt + 两处接线代码锚（删接线即红）。
+  "us-ym-agent-private.A2": async () => {
+    const runSrc = repo("scripts/tide-run-backlog.mjs");
+    // 两处接线按当前真实代码形状锚（2026-12-21 复核：plan 卡把上一轮结论拼进 primed prompt 后才进
+    // appendRoleIdentity；legacy 卡拼的是 withPrior）。只锚一处等于半条接线——删掉另一处仍绿。
+    codeHas(runSrc, "appendRoleIdentity(buildPrimedPrompt(primed, appendPreviousRoundConclusion(prompt, readPrevious(spec.taskId))), roleIdentity)", "plan 卡 prompt 接共享身份明示");
+    codeHas(runSrc, "appendRoleIdentity(buildPrimedPrompt(primed, withPrior), resolveRoleToken(ROLE_AGENTS[ROLE]))", "legacy 卡 prompt 接共享身份明示");
+    const wiringCount = runSrc.split("\n").filter((l) => { const t = l.trim(); return t && !t.startsWith("//") && l.includes("appendRoleIdentity(buildPrimedPrompt("); }).length;
+    expect(wiringCount >= 2, `prompt 接共享身份明示的接线少于 2 处（实测 ${wiringCount}）——删一处接线即红`);
+    const mod = await importRepo("scripts/tide-run-backlog.mjs", "共享身份明示");
+    expect(mod.SHARED_IDENTITY_NOTICE === "共享身份：本岗位未配置独立记忆令牌，写入对其他岗位可见", "SHARED_IDENTITY_NOTICE 文案不对");
+    const shared = mod.resolveRoleToken("implementer", { env: { [mod.SHARED_MEMORY_TOKEN_ENV]: "shared-tok" }, tokens: null });
+    expect(shared?.source === "shared", `回落共享令牌应标 source=shared，实测 ${shared?.source}`);
+    const notice = mod.roleIdentityNotice(shared);
+    expect(typeof notice === "string" && notice.includes("共享身份：本岗位未配置独立记忆令牌，写入对其他岗位可见"), "共享身份明示文案缺位");
+    const appended = mod.appendRoleIdentity("BASE PROMPT", shared);
+    expect(appended.startsWith("BASE PROMPT") && appended.includes("共享身份：本岗位未配置独立记忆令牌，写入对其他岗位可见"), `appendRoleIdentity 应把明示拼进 prompt，实测 ${JSON.stringify(appended)}`);
+    const own = mod.resolveRoleToken("implementer", { env: { TIDE_ROLE_TOKEN_IMPLEMENTER: "own-tok" }, tokens: null });
+    expect(own?.source === "role-env", `岗位独立令牌应标 source=role-env，实测 ${own?.source}`);
+    expect(mod.roleIdentityNotice(own) === null, "独立令牌时不应注入共享身份明示");
+    expect(mod.appendRoleIdentity("BASE PROMPT", own) === "BASE PROMPT", "独立令牌时 appendRoleIdentity 应字节等价返回原 prompt");
+    const none = mod.resolveRoleToken("implementer", { env: {}, tokens: null });
+    expect(none?.source === "none" && mod.appendRoleIdentity("BASE PROMPT", none) === "BASE PROMPT", "无令牌时不应注入共享身份明示");
+    const fromFile = mod.resolveRoleToken("tide-implementer", { env: {}, tokens: { roles: { "tide-implementer": { token: "file-tok" } } } });
+    expect(fromFile?.source === "role-file" && mod.roleIdentityNotice(fromFile) === null, "令牌文件应命中 role-file 且不注入共享明示");
+    expect(mod.resolveRoleToken("implementer", { env: { TIDE_MEMORY_SCOPE: "0" } }) === null, "TIDE_MEMORY_SCOPE=0 回滚应返回 null");
+    expect(mod.appendRoleIdentity("BASE PROMPT", null) === "BASE PROMPT", "回滚开关下 appendRoleIdentity 应字节等价");
+    return "共享身份明示真拼接（appendRoleIdentity）+ prompt 两处接线代码锚";
+  },
+  // 7. pack 共享按授权读：scopeForRole 真解析 r/rw + 真令牌撤销 pack grant 后共享读面立即收窄。
+  "us-ym-pack-shared.A1": async () => {
+    const a = await repoTest("lib/memory-scope.test.mjs", { why: "memory-scopes 解析真测" });
+    const scopeMod = await importRepo("lib/memory-scope.js", "scopeForRole");
+    const map = scopeMod.loadScopeMap({ root: ROOT });
+    const proposer = scopeMod.scopeForRole("tide-proposer", { map, env: {} });
+    expect(JSON.stringify(proposer.sharedGrants) === JSON.stringify([{ kind: "pack", mode: "r" }]), `tide-proposer.sharedGrants 应为 pack:r，实测 ${JSON.stringify(proposer.sharedGrants)}`);
+    const dispatcher = scopeMod.scopeForRole("tide-dispatch", { map, env: {} });
+    expect(dispatcher.sharedGrants.some((g) => g?.kind === "pack" && g?.mode === "rw"), "tide-dispatch 应声明 pack:rw（区分 r 与 rw）");
+    const b = await fdTest("core.test.js", {
+      pattern: "revoking the pack grant narrows the shared face immediately",
+      expectName: "mcp: revoking the pack grant narrows the shared face immediately (per-call grants)",
+      why: "真令牌 grant 表：撤销 pack grant 后共享读面立即收窄",
+    });
+    return `pack r/rw 声明解析 + 真令牌撤销 pack grant 后共享读面收窄（${a}；${b}）`;
+  },
+  // 8. 空授权只写 own：scopeForRole 空授权解析 + 真令牌真写路径（无 pack rw 写共享区 forbidden_partition，own 放行）。
+  "us-ym-pack-shared.A2": async () => {
+    const scopeMod = await importRepo("lib/memory-scope.js", "scopeForRole 空授权");
+    const map = scopeMod.loadScopeMap({ root: ROOT });
+    const unknownRole = scopeMod.scopeForRole("tide-astronaut", { map, env: {} });
+    expect(unknownRole.known === false && unknownRole.sharedGrants.length === 0, "未知岗位应回落 sharedGrants=[]");
+    const emptyMap = {
+      ...map,
+      roles: { ...map.roles, "tide-empty": { ...(map.roles["tide-implementer"] ?? {}), sharedGrants: [] } },
+    };
+    const empty = scopeMod.scopeForRole("tide-empty", { map: emptyMap, env: {} });
+    expect(empty.known === true && empty.sharedGrants.length === 0, "空 sharedGrants 应解析为 []");
+    const rt = await withRuntimePack("tide-coding-roles", "无 pack rw 写共享区被拒（真令牌真写路径）", async ({ store, member }) => {
+      const m = member("tide-proposer");
+      const ok = m.call("memory_write_page", { title: "共享正例", body: "有 pack rw 可写共享区", target: "shared" });
+      expect(ok.isError === false && ok.body.source === "shared", `有 pack rw 时应可写共享区（正例），实测 ${JSON.stringify(ok.body)}`);
+      store.revokeGrant(m.tokenId, "pack", "d/tide-coding-roles");
+      const denied = m.call("memory_write_page", { title: "共享拒绝", body: "无 pack rw 不可写共享区", target: "shared" });
+      expect(denied.isError === true && denied.body.error === "forbidden_partition", `无 pack rw 写共享区应被拒 forbidden_partition，实测 ${JSON.stringify(denied.body)}`);
+      const own = m.call("memory_write_page", { title: "私有", body: "写 own 区应放行" });
+      expect(own.isError === false && own.body.source === "own", `写 own 区应放行，实测 ${JSON.stringify(own.body)}`);
+      return "无 pack rw → shared 写 forbidden_partition；own 写放行";
+    });
+    return `空 sharedGrants 解析为 [] + 真令牌真写路径（${rt}）`;
+  },
+  // 9. feed 只读切片：管理技能命令锚 + fd-memory feed MCP 真测（read tools only + slice 可见集）。
+  "us-ym-temp-share.A1": async () => {
+    const skill = repo("packs/memory/skills/memory-admin/SKILL.md");
+    for (const needle of ["yongyi feed create", "--mode ro", "--slice"]) {
+      if (!skill.includes(needle)) fail(`管理技能缺「${needle}」`);
+    }
+    const t = await fdTest("feed-mcp.test.js", {
+      expectName: "MCP feed face: read tools only, and the visible set is the slice",
+      why: "feed 只读工具面 + 切片可见集真测",
+    });
+    return `管理技能 feed 命令 + fd-memory feed 只读切片真跑（${t}）`;
+  },
+  // 10. feed 过期失效：真建过期 feed 判拒绝（getFeedByTokenId=null）+ 未过期放行 + HTTP 403 真测。
+  "us-ym-temp-share.A2": async () => {
+    const skill = repo("packs/memory/skills/memory-admin/SKILL.md");
+    if (!skill.includes("--expires-at")) fail("管理技能缺「--expires-at」");
+    const http = await fdFile("src/http.ts", "feed 过期 HTTP 拒绝");
+    codeHas(http, "feed_not_found_or_disabled", "feed 过期/禁用 403 响应");
+    const { TokenStore } = await importFd("dist/auth.js", "feed 过期判定");
+    const { normalizeSlice } = await importFd("dist/feed.js", "slice 归一化");
+    const dir = mkdtempSync(path.join(tmpdir(), "ym-feed-expiry-"));
+    try {
+      const store = new TokenStore(path.join(dir, "tokens.db"), "probe-pepper");
+      const slice = normalizeSlice({});
+      const expired = store.createFeed("u/probe", "u/probe", "expired", slice, "ro", "2020-01-01T00:00:00.000Z");
+      expect(store.getFeedByTokenId(expired.tokenId) === null, "过期 feed 仍被放行（应拒绝且不返回切片）");
+      const live = store.createFeed("u/probe", "u/probe", "live", slice, "ro", "2099-01-01T00:00:00.000Z");
+      expect(store.getFeedByTokenId(live.tokenId) !== null, "未过期 feed 被拒（判定不能恒拒绝）");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    const t = await fdTest("feed-routes.test.js", {
+      pattern: "禁用后 403",
+      expectName: "feed scope: 禁用后 403",
+      why: "feed 门 403 真实 HTTP 面",
+    });
+    return `--expires-at + 过期拒绝（真调用 auth）+ 403 面真跑（${t}）`;
+  },
+  // 11. 管理技能给可执行命令：manifest 与 SKILL.md 一致 + 给 mint/feed create 可执行命令。
+  "us-ym-admin-surface.A1": async () => {
+    const manifest = JSON.parse(repo("packs/memory/manifest.json"));
+    const entry = (manifest?.skills ?? []).find((s) => s?.name === "memory-admin");
+    if (!entry) fail("packs/memory/manifest.json 缺 memory-admin 技能登记");
+    const skill = repo("packs/memory/skills/memory-admin/SKILL.md");
+    expect(entry.content === skill, "manifest 内 memory-admin 技能内容与 SKILL.md 不一致（登记的不是当前技能）");
+    if (!skill.includes("allowed-tools: Bash(yongyi:*), Bash(curl:*)")) fail("技能缺 allowed-tools 命令面");
+    if (!skill.includes("yongyi token mint")) fail("技能缺 token mint 可执行命令");
+    if (!skill.includes("yongyi feed create")) fail("技能缺 feed create 可执行命令");
+    const cmdLines = skill.split("\n").filter((l) => l.includes("yongyi "));
+    if (cmdLines.some((l) => /\/src\/|源码/.test(l))) fail("管理技能把命令指向源码而非可执行命令");
+    return "manifest 与 SKILL.md 一致 + token mint/feed create 可执行命令（无源码指向）";
+  },
+  // 12. 三态探针：真跑探针（正常面 + 强制断服务面）核 rc 与 JSON 一致、断面点名、broken 优先。
+  "us-ym-admin-surface.A2": async () => {
+    const probeFile = "scripts/probe-memory-knowledge-admin.mjs";
+    const probeSrc = repo(probeFile);
+    codeHas(probeSrc, "const rc = broken.length ? 1 : unknown.length ? 2 : 0;", "三态判定（broken 优先）");
+    codeHas(probeSrc, "process.exit(rc)", "三态如实退出");
+    const runProbe = (env) => spawnSync(process.execPath, [probeFile, "--json"], { cwd: ROOT, env: { ...SPAWN_ENV, ...env }, encoding: "utf8", timeout: 30000 });
+    const live = runProbe({});
+    let liveJson;
+    try { liveJson = JSON.parse(live.stdout); } catch { fail(`探针 --json 不可解析：${String(live.stdout).slice(0, 200)}`); }
+    expect(liveJson.rc === live.status, `探针 rc 与 JSON 不一致：exit=${live.status} json.rc=${liveJson.rc}`);
+    expect([0, 1, 2].includes(liveJson.rc), `探针 rc 应在三态内，实测 ${liveJson.rc}`);
+    if (liveJson.rc === 0) expect(liveJson.broken.length === 0 && liveJson.unknown.length === 0, "rc=0 但 broken/unknown 非空");
+    if (liveJson.rc === 1) expect(liveJson.broken.length > 0, "rc=1 未点名 broken");
+    if (liveJson.rc === 2) expect(liveJson.broken.length === 0 && liveJson.unknown.length > 0, "rc=2 应为无 broken 且 unknown 非空");
+    const broken = runProbe({ FD_MEMORY_BASE: "http://127.0.0.1:1" });
+    let brokenJson;
+    try { brokenJson = JSON.parse(broken.stdout); } catch { fail(`断服务探针 --json 不可解析：${String(broken.stdout).slice(0, 200)}`); }
+    expect(broken.status === 1 && brokenJson.rc === 1, `强制断服务应 rc=1，实测 exit=${broken.status} json.rc=${brokenJson.rc}`);
+    expect(brokenJson.broken.some((b) => String(b).includes("永忆/healthz")), "rc=1 未点名 永忆/healthz");
+    return `三态探针真跑：live rc=${liveJson.rc}；强制断服务 rc=1 具名 永忆/healthz`;
+  },
+  // 13. 双时态 as-of：fd-memory bitemporal 真测（as_of=T1 返回旧版 + superseded_by/at 标注）。
+  "us-ym-temporal-truth.A1": async () => {
+    const mcp = await fdFile("src/mcp.ts", "as_of 工具契约");
+    codeHas(mcp, 'as_of: { type: "string"', "memory_query.as_of 参数");
+    const t = await fdTest("bitemporal.test.js", {
+      pattern: "as_of",
+      expectName: "as_of: A@t1 superseded by B@t2",
+      why: "as_of 双时态真测（旧版带 superseded_by/at）",
+    });
+    return `as_of 参数 + 旧版 superseded_by/at 标注 + fd-memory 真跑（${t}）`;
+  },
+  // 14. 无 as-of 只回现行：fd-memory core 真测（退役页从 search/recent 排除，显式 opt-in 才可见）。
+  "us-ym-temporal-truth.A2": async () => {
+    const db = await fdFile("src/db.ts", "aliveSql 退役页排除");
+    codeHas(db, "includeSuperseded ?", "aliveSql 退役页排除实现");
+    const t = await fdTest("core.test.js", {
+      pattern: "a retired page is out of every read face",
+      expectName: "mcp read faces: a retired page is out of every read face",
+      why: "search/recent 排除退役页 + 历史 opt-in 真测",
+    });
+    return `aliveSql 默认排除 + search/recent 真跑（${t}）`;
+  },
+  // 15. 链接网络：fd-memory page-links 真测（双向 page_links + relation/evidence）+ 工具面沿链召回。
+  "us-ym-links-network.A1": async () => {
+    const db = await fdFile("src/db.ts", "page_links 落库");
+    codeHas(db, "INSERT INTO page_links", "page_links 关系与依据落库语句");
+    const t = await fdTest("page-links.test.js", {
+      pattern: "bidirectional page_links pair with evidence=key",
+      expectName: "two pages sharing a change name get a bidirectional page_links pair with evidence=key",
+      why: "写路径自动落双向 page_links 真测",
+    });
+    const w = await fdTest("page-links.test.js", {
+      pattern: "memory_read_page with_links: one-hop neighbour",
+      expectName: "memory_read_page with_links: one-hop neighbour; a superseded neighbour resolves to the live page with via",
+      why: "召回页沿链取到另一页（工具面）真测",
+    });
+    return `page_links 落库锚 + 双向 relation/evidence + 沿链召回真跑（${t}；${w}）`;
+  },
+  // 16. 断链防护：fd-memory 真测（被 supersede 的邻页解析到 live 页，via 记录旧跳）。
+  "us-ym-links-network.A2": async () => {
+    const db = await fdFile("src/db.ts", "readPageNeighbors 沿链解析");
+    codeHas(db, "readPageNeighbors(relPath", "readPageNeighbors 实现");
+    const a = await fdTest("page-links.test.js", {
+      pattern: "superseded neighbour resolves to the live page with via",
+      expectName: "memory_read_page with_links: one-hop neighbour; a superseded neighbour resolves to the live page with via",
+      why: "旧邻页解析到 live 页 + via 真测",
+    });
+    const b = await fdTest("bitemporal.test.js", {
+      pattern: "readPageNeighbors: a longer supersede chain",
+      expectName: "readPageNeighbors: a longer supersede chain resolves to the newest live page",
+      why: "多跳 supersede 链解析真测",
+    });
+    return `readPageNeighbors 沿链解析 + via 真跑（${a}；${b}）`;
+  },
+  // 17. 召回质量基准：fd-memory memory-bench 真测（三分数 + 基线对比，锁两条用例名）。
+  "us-ym-recall-quality.A1": async () => {
+    const cli = await fdFile("scripts/memory-bench.mjs", "基准 CLI 基线对比");
+    codeHas(cli, "compareWithBaseline", "基准 CLI 与上次基线对比");
+    const t = await fdTest("memory-bench.test.js", {
+      pattern: "clean run: three scores present|baseline comparison: clean run matches baseline",
+      expectNames: [
+        "clean run: three scores present and inside",
+        "baseline comparison: clean run matches baseline",
+      ],
+      minPass: 2,
+      why: "三分数 + 基线对比真测",
+    });
+    return `三项分数 + 基线对比真跑（${t}）`;
+  },
+  // 18. 负例：fd-memory memory-bench 真测（poison 注入使 temporal_accuracy 严格下降并点名劣化）。
+  "us-ym-recall-quality.A2": async () => {
+    const t = await fdTest("memory-bench.test.js", {
+      pattern: "poison injects retired pages|baseline comparison: clean run with --poison degrades",
+      expectNames: [
+        "poison injects retired pages",
+        "baseline comparison: clean run with --poison degrades",
+      ],
+      minPass: 2,
+      why: "poison 负例真测（时效正确率严格下降 + 点名劣化）",
+    });
+    return `poison 注入使时效正确率严格下降并点名 + fd-memory 真跑（${t}）`;
+  },
+  // 19. 交接滞留：fd-memory handoff-lifecycle 真测（TTL 72h + stale/age_hours + overview 按状态计数）。
+  "us-ym-handoff-closure.A1": async () => {
+    const t = await fdTest("handoff-lifecycle.test.js", {
+      pattern: "handoff_list: old open row|overview handoffs: counts follow state transitions",
+      expectNames: [
+        "handoff_list: old open row carries stale + age_hours",
+        "overview handoffs: counts follow state transitions",
+      ],
+      minPass: 2,
+      why: "超 TTL 标 stale + age_hours + overview 按状态计数真测",
+    });
+    return `TTL 72h + stale/age_hours + overview 四数真跑（${t}）`;
+  },
+  // 20. 计数随状态迁移：fd-memory handoff-lifecycle 真测（accept 后 open-1/claimed+1/stale 归零）+ 落库状态迁移。
+  "us-ym-handoff-closure.A2": async () => {
+    const store = await fdFile("src/store.ts", "accept 状态迁移");
+    codeHas(store, "UPDATE handoffs SET state='claimed'", "accept 落库状态迁移");
+    const t = await fdTest("handoff-lifecycle.test.js", {
+      pattern: "overview handoffs: counts follow state transitions",
+      expectName: "overview handoffs: counts follow state transitions, not a snapshot",
+      why: "计数随 accept 迁移真测",
+    });
+    return `accept 前后计数迁移 + 落库状态迁移真跑（${t}）`;
+  },
+};
+
+/** 从 acceptance.yaml 抽场景条目（story/scenario/target/kind/expect）；只认 `- story:` 起头的条目。 */
+function declaredScenarios(yamlText) {
+  const items = [];
+  let cur = null;
+  const field = (line, name) => new RegExp(`^\\s*${name}:\\s*(.*?)\\s*$`).exec(line);
+  for (const line of yamlText.split("\n")) {
+    const s = /^\s*-\s*story:\s*(\S+)\s*$/.exec(line);
+    if (s) { cur = { story: s[1] }; items.push(cur); continue; }
+    if (!cur) continue;
+    const sc = field(line, "scenario");
+    if (sc) { cur.scenario = sc[1]; continue; }
+    const tg = field(line, "target");
+    if (tg) { cur.target = tg[1].replace(/^["']|["']$/g, ""); continue; }
+    const kd = field(line, "kind");
+    if (kd) { cur.kind = kd[1]; continue; }
+    const ex = field(line, "expect");
+    if (ex) { cur.expect = ex[1].replace(/^["']|["']$/g, ""); continue; }
+  }
+  return items.filter((x) => x.story && x.scenario);
+}
+
+/** 该场景的规范判据命令——gate 真正执行的串。 */
+const canonicalTarget = (storyId, scenarioId) =>
+  `node scripts/test-yongyi-memory-stories.mjs --story ${storyId} --scenario ${scenarioId}`;
+
+/**
+ * 声明的 target/kind/expect 必须等于该场景的规范判据。
+ * 键集合对称只保证「这个场景存在」，保证不了「gate 跑的是判它的那条命令」——
+ * target 被改写成 `true`、kind 写成串、expect 写成 pass 以外的值时集合照样对称。
+ */
+function declEntryDrift(items) {
+  const errors = [];
+  for (const it of items) {
+    const key = `${it.story}.${it.scenario}`;
+    const want = canonicalTarget(it.story, it.scenario);
+    if (!it.target) errors.push(`${key}: 缺 target（声明不指向任何判据）`);
+    else if (it.target !== want) errors.push(`${key}: target「${it.target}」≠ 规范判据「${want}」`);
+    if (it.kind !== "command-succeeds") errors.push(`${key}: kind「${it.kind ?? ""}」≠ command-succeeds（gate 判法不同）`);
+    if (it.expect !== "pass") errors.push(`${key}: expect「${it.expect ?? ""}」≠ pass（判据极性被改写）`);
+  }
+  return errors;
+}
+
+/**
+ * 声明↔探针 对称差：missing = 声明了却没实现（跑起来只会 rc=2 unknown）；
+ * extra = 实现了却没声明（gate 永不执行它，等于白写、且没人知道）。
+ */
+function declSymmetry(declared, implemented) {
+  const d = new Set(declared);
+  const i = new Set(implemented);
+  return {
+    missing: [...d].filter((k) => !i.has(k)).sort(),
+    extra: [...i].filter((k) => !d.has(k)).sort(),
+    declared: d.size,
+    implemented: i.size,
+  };
+}
+
+if (wantDeclCheck) {
+  const declPath = arg("decl") || path.join(ROOT, "openspec/changes/yongyi-memory-story-evidence-batch1/acceptance.yaml");
+  if (!existsSync(declPath)) { console.error(`unknown decl: 声明文件不可读 ${declPath}`); process.exit(2); }
+  const declaredItems = declaredScenarios(readFileSync(declPath, "utf8"));
+  const declared = declaredItems.map((x) => `${x.story}.${x.scenario}`);
+  if (declared.length === 0) { console.error(`unknown decl: ${declPath} 未解析出任何 story/scenario 声明`); process.exit(2); }
+  const drift = declEntryDrift(declaredItems);
+  if (drift.length) {
+    for (const e of drift) console.error(`fail decl: ${e}`);
+    process.exit(1);
+  }
+  const diff = declSymmetry(declared, Object.keys(CHECKS));
+  if (diff.missing.length || diff.extra.length) {
+    if (diff.missing.length) console.error(`fail decl: 声明了但探针缺实现（只会 rc=2 unknown）：${diff.missing.join(", ")}`);
+    if (diff.extra.length) console.error(`fail decl: 探针有实现但未声明（gate 永不执行）：${diff.extra.join(", ")}`);
+    process.exit(1);
+  }
+  console.log(`pass decl: ${diff.declared} declared = ${diff.implemented} implemented（对称，无漂移；target/kind/expect 逐条对齐规范判据）`);
   process.exit(0);
 }
 
-const ROOT = path.resolve(arg("root") ?? DEFAULT_ROOT);
-const SATELLITE = (() => {
-  const explicit = process.env.FD_MEMORY_ROOT;
-  if (explicit && String(explicit).trim()) return path.resolve(String(explicit).trim());
-  return path.resolve(ROOT, "..", "fd-memory");
-})();
-const satelliteOk = () => existsSync(path.join(SATELLITE, "src"));
-const satRead = (rel) => {
-  if (!satelliteOk()) return null;
-  try { return readFileSync(path.join(SATELLITE, rel), "utf8"); } catch { return null; }
-};
-const satNote = () => (satelliteOk() ? `运行时锚：fd-memory@${SATELLITE}` : "运行时未验：卫星仓 fd-memory 未检出（只判到契约层）");
-
-const fail = (msg) => { console.error(`fail ${story}.${scenario}: ${msg}`); process.exit(1); };
-const read = (rel) => { try { return readFileSync(path.join(ROOT, rel), "utf8"); } catch { return null; } };
-const mustRead = (rel) => {
-  const text = read(rel);
-  if (text === null) fail(`锚点文件读不到：${rel}（判据要红：删/改名即场景证据崩塌）`);
-  return text;
-};
-const mustHave = (text, needle, what) => { if (!text.includes(needle)) fail(`${what}：缺「${needle}」`); };
-const mustHaveAll = (text, needles, what) => { for (const n of needles) mustHave(text, n, what); };
-const jsonAt = (rel) => {
-  try { return JSON.parse(mustRead(rel)); } catch (e) { fail(`${rel} 不是合法 JSON：${e?.message ?? e}`); }
-};
-const loadLib = (rel) => import(pathToFileURL(path.join(ROOT, rel)).href);
-const loadYaml = (text) => createRequire(path.join(ROOT, "package.json"))("js-yaml").load(text);
-const blueprintDoc = () => loadYaml(mustRead("product-blueprints/yongyi-memory.yaml"));
-const blueprintStory = (id) => {
-  const doc = blueprintDoc();
-  const found = (doc?.user_stories ?? []).find((s) => s?.id === id);
-  if (!found) fail(`蓝图 product-blueprints/yongyi-memory.yaml 里没有故事 ${id}`);
-  return found;
-};
-// 归档证据：本仓 archived change 的 verify note 里有 gate pass 判词。
-const archiveGatePassed = (archiveDir, changeId) => {
-  const dir = path.join(ROOT, "openspec", "changes", "archive", archiveDir, "notes");
-  let files = [];
-  try { files = readdirSync(dir).filter((f) => /^verify-.*\.md$/.test(f)); } catch { fail(`归档证据缺失：openspec/changes/archive/${archiveDir}/notes 读不到`); }
-  if (!files.length) fail(`归档 ${archiveDir} 没有 verify note（实现记录不在）`);
-  const passed = files.filter((f) => {
-    const body = readFileSync(path.join(dir, f), "utf8");
-    return body.includes("verdict: **pass**") && body.includes(`--role verifier`);
-  });
-  if (!passed.length) fail(`归档 ${archiveDir} 的 verify note 里没有 gate pass 判词（${changeId} 未被闸门判过）`);
-  return `${archiveDir} 归档 ${files.length} 份 verify note，其中 ${passed.length} 份 gate pass`;
-};
-
-const MANIFEST = "packs/memory/manifest.json";
-const SKILL_MD = "packs/memory/skills/memory-admin/SKILL.md";
-const FLEET_SPEC = "openspec/specs/fleet-memory/spec.md";
-const HANDOFF_SPEC = "openspec/specs/role-handoff/spec.md";
-const EVAL_SPEC = "openspec/specs/memory-eval/spec.md";
-const ADR = "docs/adr/0030-memory-substrate-owned-engine-pluggable-scope-as-data.md";
-const SCOPE_MAP = "fleet-packs/tide/tide-coding-roles/memory-scopes.json";
-const memManifest = () => jsonAt(MANIFEST);
-const fdMemoryServer = () => {
-  const m = memManifest();
-  const srv = (m.mcpServers ?? []).find((s) => s?.registryName === "fd-memory");
-  if (!srv) fail(`${MANIFEST} 没有 fd-memory MCP 声明（永忆的工具面不在，场景无锚）`);
-  if (!Array.isArray(srv.allowTools) || srv.allowTools.length === 0) fail(`${MANIFEST} 的 fd-memory.allowTools 为空`);
-  return srv;
-};
-const skillMd = () => mustRead(SKILL_MD);
-
-const CHECKS = {
-  // ── 跨会话接回上次结论 ────────────────────────────────────────────────
-  "us-ym-cross-session.A1": () => {
-    // A：召回工具面在册（跨会话读回上次写下的页）
-    const tools = fdMemoryServer().allowTools;
-    for (const t of ["memory_query", "memory_recent", "memory_read_page"]) {
-      if (!tools.includes(t)) fail(`fd-memory.allowTools 缺 ${t}（召回面不在，接不回上次结论）`);
-    }
-    // A：tide 侧的会话续跑——从台账读回上次会话 id
-    const backlog = mustRead("scripts/tide-run-backlog.mjs");
-    mustHave(backlog, "const lastSessionIdOf = ", "跨会话续跑：台账读回会话 id");
-    mustHave(backlog, "TIDE_NO_RESUME", "跨会话续跑：续跑开关");
-    // B：召回结果必须带来源（own|shared + layer + sources[]）
-    const spec = mustRead(FLEET_SPEC);
-    mustHave(spec, "每条结果携带 `source`（own|shared）", "召回结果来源标注契约");
-    mustHave(spec, "L2 条目另携带 `sources[]` 溯源", "召回条目溯源契约");
-    return `A层 工具面 ${tools.length} 件含 query/recent/read_page + lastSessionIdOf；B层 fleet-memory 契约带 source/layer/sources[]`;
-  },
-
-  "us-ym-cross-session.A2": () => {
-    // A：更正语义——技能要求「更新既有结论写更正并 supersedes 旧页」
-    const md = skillMd();
-    mustHave(md, "更新既有结论时写「更正」note 并 `supersedes` 旧页", "更正（supersede）操作形态");
-    mustHave(md, "写前查重", "更正前查重（避免同题双页）");
-    // B：永不覆盖、只 supersede 的写入纪律
-    mustHave(mustRead(ADR), "永不覆盖只 supersede", "ADR 写入纪律");
-    mustHave(mustRead(FLEET_SPEC), "supersedes", "fact 页型 supersedes 字段");
-    return "A层 技能「更正 note + supersedes 旧页」；B层 ADR 永不覆盖只 supersede + 页型 supersedes 字段";
-  },
-
-  // ── 会话收尾留结构化交接 ──────────────────────────────────────────────
-  "us-ym-handoff.A1": async () => {
-    // A：直接跑交接构造器——有实质工作时必须产四节，且未决/动过文件是台账里的真值
-    const h = await loadLib("lib/handoff.js");
-    if (JSON.stringify(h.SESSION_SECTIONS) !== JSON.stringify(["做了什么", "未决", "下一步", "动过文件"])) {
-      fail(`交接节名漂移：${JSON.stringify(h.SESSION_SECTIONS)}`);
-    }
-    const doc = h.buildSessionHandoff({
-      taskId: "probe-handoff", changeId: "probe-change", role: "tide-implementer",
-      events: [{
-        kind: "task.gate",
-        detail: {
-          verdict: "block", byRole: "tide-reviewer",
-          checks: [{ id: "ci", status: "fail", reason: "red" }],
-          missing: ["verify"],
-          evidence: { changedFiles: ["scripts/a.mjs", "scripts/b.mjs"] },
-        },
-      }],
-    });
-    if (!doc) fail("有实质工作（gate block + 动过文件）时没有产出交接");
-    for (const s of h.SESSION_SECTIONS) {
-      if (!doc.includes(`## ${s}`)) fail(`交接缺节「## ${s}」`);
-    }
-    mustHave(doc, "- gate 判词：block", "做什么（判词）");
-    mustHave(doc, "gate:ci = fail（red）", "未决项点名未过闸检");
-    mustHave(doc, "gate missing：verify", "未决项点名缺失段");
-    mustHave(doc, "scripts/a.mjs", "动过文件清单");
-    // 负例：开关关掉必须彻底不产（不是产个空的）
-    const prev = process.env.TIDE_HANDOFF;
-    process.env.TIDE_HANDOFF = "0";
-    const off = h.buildSessionHandoff({ taskId: "probe-handoff", events: [] });
-    if (prev === undefined) delete process.env.TIDE_HANDOFF; else process.env.TIDE_HANDOFF = prev;
-    if (off !== null) fail("TIDE_HANDOFF=0 时仍产出交接（开关不生效＝写进没人读的假交接）");
-    return "A层 buildSessionHandoff 四节齐（做了什么/未决/下一步/动过文件）+ 未决点名 ci/missing + 开关=0 返回 null";
-  },
-
-  "us-ym-handoff.A2": () => {
-    // A：接手者拿得到交接件（工具面在册）
-    const tools = fdMemoryServer().allowTools;
-    for (const t of ["memory_handoff_list", "memory_handoff_begin"]) {
-      if (!tools.includes(t)) fail(`fd-memory.allowTools 缺 ${t}（接手者看不到未竟交接）`);
-    }
-    // B：类型化交接 + 恰被认领一次 + 定向归属
-    const spec = mustRead(FLEET_SPEC);
-    mustHave(spec, "交接是类型化且恰被认领一次的协议", "交接协议契约");
-    mustHave(spec, "`accept` MUST 恰成功一次", "认领恰一次（claim-once）");
-    mustHave(spec, "to_agent", "定向交接（指名给自己）");
-    mustHave(spec, "summary、开放问题、下一步、涉及文件与归属者", "交接记录字段");
-    // B：交接落盘后进下一岗上下文（role-handoff）
-    mustHave(mustRead(HANDOFF_SPEC), "下一岗 prompt 的 READ THESE FIRST 含该文件路径", "交接进下一岗上下文");
-    return "A层 handoff_list/begin 在册；B层 类型化+claim-once+to_agent 字段 + 下一岗 READ THESE FIRST 含交接文件";
-  },
-
-  // ── 专属记忆区：兄弟互不可见 ──────────────────────────────────────────
-  "us-ym-agent-private.A1": async () => {
-    const ms = await loadLib("lib/memory-scope.js");
-    const map = ms.loadScopeMap() ?? fail(`${SCOPE_MAP} 读不到（岗位分区数据不在）`);
-    const roles = Object.entries(map.roles ?? {});
-    if (roles.length < 2) fail(`岗位分区只有 ${roles.length} 个（谈不上一岗位一私有区）`);
-    const seen = new Map();
-    for (const [role, entry] of roles) {
-      const project = String(entry?.project ?? "");
-      if (!/^d\/[^/]+\/[^/]+$/.test(project)) fail(`${role}.project 不是 d/<pack>/<agent> 形状：${project}`);
-      if (project.endsWith("/shared")) fail(`${role}.project 落在共享区 d/<pack>/shared（专属区没了）`);
-      if (seen.has(project)) fail(`${role} 与 ${seen.get(project)} 共用 project ${project}（兄弟可互见）`);
-      seen.set(project, role);
-    }
-    // A：真数据上解析两个岗位，project 必须不同
-    const a = ms.scopeForRole("implementer");
-    const b = ms.scopeForRole("tide-reviewer");
-    if (!a?.project || !b?.project) fail(`岗位 project 解析为空（${JSON.stringify([a?.project, b?.project])}）`);
-    if (a.project === b.project) fail(`implementer 与 reviewer 解析出同一 project ${a.project}（私有区不隔离）`);
-    // B：服务端强制语义
-    mustHave(skillMd(), "兄弟成员的专属区互不可见", "专属区互不可见铁律");
-    const spec = mustRead(FLEET_SPEC);
-    mustHave(spec, "`agent`（成员私有，`d/<packId>/<agentId>`）", "agent Scope 命名空间契约");
-    mustHave(spec, "不同 owner 的数据 MUST 存于物理隔离的 store root", "物理隔离契约");
-    return `A层 ${roles.length} 岗位 project 唯一且 d/<pack>/<agent> 形状（implementer≠reviewer）；B层 铁律+Scope 契约`;
-  },
-
-  "us-ym-agent-private.A2": async () => {
-    // A：令牌回落共享身份时必须明示，不得静默降级
-    const rb = await loadLib("scripts/tide-run-backlog.mjs");
-    mustHaveAll(String(rb.SHARED_IDENTITY_NOTICE ?? ""), ["共享身份", "对其他岗位可见"], "共享身份明示文案");
-    const shared = rb.roleIdentityNotice({ role: "tide-implementer", token: "t", source: "shared" });
-    if (!shared || !shared.includes("共享身份")) fail("回落共享令牌时没有明示行（静默降级＝岗位以为自己在私有区）");
-    if (rb.roleIdentityNotice({ role: "tide-implementer", token: "t", source: "role-env" }) !== null) fail("独立令牌时仍加共享身份行（谎报身份）");
-    if (rb.roleIdentityNotice({ role: "tide-implementer", token: "t", source: "role-file" }) !== null) fail("令牌文件身份时仍加共享身份行");
-    if (rb.roleIdentityNotice({ role: "tide-implementer", token: null, source: "none" }) !== null) fail("无令牌时仍加共享身份行");
-    // A：解析链优先顺序——岗位令牌优先于共享令牌
-    const own = rb.resolveRoleToken("implementer", { env: { TIDE_ROLE_TOKEN_IMPLEMENTER: "own-token", YONGYI_TOKEN_CLAUDE_CODE: "shared-token" }, tokens: { roles: {} } });
-    if (own?.source !== "role-env") fail(`岗位令牌未优先（source=${own?.source}）`);
-    const fell = rb.resolveRoleToken("implementer", { env: { YONGYI_TOKEN_CLAUDE_CODE: "shared-token" }, tokens: { roles: {} } });
-    if (fell?.source !== "shared") fail(`没有岗位令牌时未回落共享（source=${fell?.source}）`);
-    return "A层 共享身份行只在 source=shared 时出现（role-env/role-file/none 均为 null）+ 解析链 env>shared";
-  },
-
-  // ── pack 共享区：按 grant 读、按 grant 写 ─────────────────────────────
-  "us-ym-pack-shared.A1": async () => {
-    const ms = await loadLib("lib/memory-scope.js");
-    const map = ms.loadScopeMap() ?? fail(`${SCOPE_MAP} 读不到`);
-    let grants = 0;
-    for (const [role, entry] of Object.entries(map.roles ?? {})) {
-      for (const g of entry?.sharedGrants ?? []) {
-        grants++;
-        if (g?.kind !== "pack") fail(`${role}.sharedGrants.kind=${g?.kind}（只认 pack）`);
-        if (!["r", "rw"].includes(String(g?.mode))) fail(`${role}.sharedGrants.mode=${g?.mode}（只认 r|rw）`);
-      }
-    }
-    if (!grants) fail("没有任何岗位登记 sharedGrants（共享区读授权不在）");
-    const impl = ms.scopeForRole("implementer");
-    const mode = impl?.sharedGrants?.[0]?.mode;
-    if (!["r", "rw"].includes(String(mode))) fail(`implementer 的共享授权模式解析为 ${mode}`);
-    // B：r 只读的语义写在技能里（写共享区被拒的依据）
-    mustHaveAll(skillMd(), ["共享区写入仍受 pack grant mode 约束", "r 只读、rw 可写"], "grant mode 读写语义");
-    mustHave(mustRead(ADR), "Grant = (principal, scope, mode r|rw)", "Grant 模型");
-    mustHave(mustRead(FLEET_SPEC), '`target: "shared"` 写共享区', "写共享区的相对选择器");
-    return `A层 ${grants} 条 sharedGrants 全为 pack+r|rw（implementer=${mode}）；B层 r 只读/rw 可写 + target:shared 契约`;
-  },
-
-  "us-ym-pack-shared.A2": async () => {
-    const ms = await loadLib("lib/memory-scope.js");
-    const map = ms.loadScopeMap() ?? fail(`${SCOPE_MAP} 读不到`);
-    // A：sharedGrants 为空 → 只写 own（共享授权不凭空出现）
-    const empty = ms.scopeForRole("implementer", {
-      map: { roles: { "tide-implementer": { project: "d/tide-coding-roles/tide-implementer", sharedGrants: [] } } },
-    });
-    if (!Array.isArray(empty?.sharedGrants) || empty.sharedGrants.length !== 0) {
-      fail(`sharedGrants 为空时仍解析出授权：${JSON.stringify(empty?.sharedGrants)}（会往共享区写）`);
-    }
-    if (empty?.project !== "d/tide-coding-roles/tide-implementer") fail(`own 区丢失：${empty?.project}`);
-    // A：未知岗位（数据表里没有）不得拿到共享授权或别人的 project
-    const unknown = ms.scopeForRole("no-such-role", { map });
-    if (unknown?.sharedGrants?.length) fail(`未知岗位拿到共享授权 ${JSON.stringify(unknown.sharedGrants)}`);
-    if (unknown?.project !== null) fail(`未知岗位拿到 project ${unknown?.project}`);
-    // B：写工具默认 own
-    mustHave(mustRead(FLEET_SPEC), "写工具（memory_write_page / memory_handoff_begin）默认写 own", "写工具默认 own 契约");
-    return "A层 空 grants→[] 且保留 own project；未知岗位→无授权无 project；B层 写工具默认 own";
-  },
-
-  // ── 临时开放：feed 带过期，到期即失效 ─────────────────────────────────
-  "us-ym-temp-share.A1": async () => {
-    const sg = await loadLib("lib/share-grant.js");
-    const caps = {
-      capabilities: [
-        { name: "p1", id: "p1", visibility: "public" },
-        { name: "p2", id: "p2", visibility: "public" },
-      ],
-    };
-    const grant = { grantId: "probe-feed", audience: "ai", expiresAt: "2026-12-31T00:00:00Z", itemRefs: ["p1"], surfaceSpec: {} };
-    const projected = sg.projectGrant(grant, caps, { now: Date.parse("2026-12-01T00:00:00Z") });
-    if (projected.expired) fail("未到 expires_at 就判过期");
-    const ids = (projected.items ?? []).map((i) => i.id ?? i.name);
-    if (ids.length !== 1 || ids[0] !== "p1") fail(`切片外内容泄漏/切片内缺失：${JSON.stringify(ids)}`);
-    // A：管理技能给出可执行入口（建 feed = 带切片 + 只读 + 过期）
-    const md = skillMd();
-    mustHaveAll(md, ["yongyi feed create", "--slice", "--mode ro", "--expires-at"], "临时开放命令形态");
-    mustHave(md, "只读工具面：query/recent/read_page/overview/handoff_list", "feed key 的只读工具集合");
-    return "A层 projectGrant 切片只返 itemRefs 内（p2 不外泄）；技能 feed create --slice/--mode ro/--expires-at + 只读工具集合";
-  },
-
-  "us-ym-temp-share.A2": async () => {
-    const sg = await loadLib("lib/share-grant.js");
-    const caps = { capabilities: [{ name: "p1", id: "p1", visibility: "public" }] };
-    const base = { grantId: "probe-feed", audience: "ai", itemRefs: ["p1"], surfaceSpec: {} };
-    const expired = sg.projectGrant({ ...base, expiresAt: "2026-01-01T00:00:00Z" }, caps, { now: Date.parse("2026-12-01T00:00:00Z") });
-    if (!expired.expired) fail("过了 expires_at 仍判未过期（临时开放变永久入口）");
-    if ((expired.items ?? []).length !== 0) fail(`过期后仍返回内容：${JSON.stringify(expired.items)}（泄露切片外/内内容）`);
-    // A：不设过期时间的入口必须被拒（永久后门）
-    const errors = sg.validateShareGrant({ ...base });
-    if (!errors.some((e) => e.entry === "grant.expiresAt")) fail("缺 expiresAt 的授权未被拒（永久入口可建）");
-    const md = skillMd();
-    mustHaveAll(md, ["到期自动失效", "yongyi feed revoke"], "过期失效与提前收回");
-    return "A层 过期→{expired:true,items:[]}；缺 expiresAt 校验报 grant.expiresAt；技能声明到期自动失效+revoke";
-  },
-
-  // ── 管理面：技能教 agent，探针三态如实 ────────────────────────────────
-  "us-ym-admin-surface.A1": () => {
-    const manifest = memManifest();
-    const skill = (manifest.skills ?? []).find((s) => s?.name === "memory-admin");
-    if (!skill) fail(`${MANIFEST} 未登记 memory-admin 技能（装了 pack 也没有管理技能）`);
-    const md = skillMd();
-    if (String(skill.content ?? "").trim() !== md.trim()) fail("manifest 内联技能正文与 SKILL.md 漂移（装下去的不是这份）");
-    mustHaveAll(md, ["yongyi token mint", "yongyi feed create", "yongyi connect"], "管理命令（可执行，不指向源码）");
-    mustHaveAll(md, ["command -v yongyi", "http://127.0.0.1:49375/healthz"], "入口自检");
-    mustHave(md, "## 状态分支", "失败怎么报（状态分支）");
-    const surface = (manifest.surfaces ?? []).find((s) => s?.route === "/memory");
-    if (!surface) fail(`${MANIFEST} 未声明 /memory 入口（人没有一键入口）`);
-    return `A层 manifest 内联技能==SKILL.md（${md.length} 字节）+ token mint/feed create/connect 三命令 + 状态分支 + /memory 入口`;
-  },
-
-  "us-ym-admin-surface.A2": async () => {
-    // B：三态 rc 契约（0 通 / 1 断点名 / 2 判不出，不记绿）
-    const probe = mustRead("scripts/probe-memory-knowledge-admin.mjs");
-    mustHave(probe, "rc: 0 = 三面全通 / 1 = 有面断（点名） / 2 = 判不出（前置缺失，不记绿）", "探针三态契约");
-    mustHave(probe, "const rc = broken.length ? 1 : unknown.length ? 2 : 0", "三态判定表达式");
-    mustHave(probe, "unknown.push(", "未知桶（判不出不冒充 pass）");
-    mustHave(probe, "broken.push(", "断裂桶（点名）");
-    // A：复算它的第三面（岗位 scope 数据）——环坏这里就读不出来，探针会点名
-    const ms = await loadLib("lib/memory-scope.js");
-    const map = ms.loadScopeMap() ?? fail(`${SCOPE_MAP} 读不到（探针第三面必断）`);
-    const roles = Object.entries(map.roles ?? {});
-    if (roles.length < 7) fail(`岗位 scope 只有 ${roles.length} 个（预期 ≥7，探针第三面会断）`);
-    for (const [role, entry] of roles) {
-      if (!String(entry?.project ?? "").startsWith("d/tide-coding-roles/")) fail(`${role}.project 前缀不是 d/tide-coding-roles/`);
-      if (!Array.isArray(entry?.knowledgePaths)) fail(`${role}.knowledgePaths 不是数组`);
-    }
-    return `B层 三态 rc 表达式+双桶；A层 复算第三面：${roles.length} 岗位 project 前缀与 knowledgePaths 结构成立`;
-  },
-
-  // ── 双时态：「当时有效」与「现在还有效」分开 ──────────────────────────
-  "us-ym-temporal-truth.A1": () => {
-    const adr = mustRead(ADR);
-    mustHaveAll(adr, ["永不覆盖只 supersede", "`sources[]`、`supersedes[]`、`confidence`、`expires_at`", "Graphiti 双时态"], "ADR 时态与页型");
-    mustHave(mustRead(FLEET_SPEC), "supersedes", "fact 页型 supersedes 契约");
-    // 跨仓声明：故事把运行时证据指向 fd-memory（本仓只判契约与声明）
-    const st = blueprintStory("us-ym-temporal-truth");
-    const repos = (st.links?.repos ?? []).map(String);
-    const changes = (st.links?.changes ?? []).map(String);
-    if (!repos.includes("fd-memory")) fail(`故事未声明 repos: fd-memory（运行时归属不明）`);
-    if (!changes.includes("memory-bitemporal-links")) fail("故事未挂 memory-bitemporal-links（双时态 change 没登记）");
-    const db = satRead("src/db.ts");
-    if (db === null) return `B层 ADR+spec supersede/双时态契约 + 蓝图 repos=fd-memory/change=memory-bitemporal-links；${satNote()}`;
-    mustHaveAll(db, ["asOf", "superseded_at"], "卫星仓 as-of / superseded_at 实现");
-    return `B层 契约齐 + C层 ${satNote()}：db.ts 有 asOf/superseded_at 双时态读数`;
-  },
-
-  "us-ym-temporal-truth.A2": () => {
-    // B：无 as-of 时的纪律——只现行的视图，旧版不混入；降级只走 supersede 链
-    const arch = mustRead("docs/memory-architecture-v2.md");
-    mustHave(arch, "永不覆盖，只 supersede；全链溯源", "写入纪律（现行视图唯一）");
-    mustHave(arch, "降级只走 supersede 链", "版本迁移只经 supersede 链");
-    mustHave(mustRead(ADR), "永不覆盖只 supersede", "ADR 同一条纪律");
-    const db = satRead("src/db.ts");
-    if (db === null) return `B层 现行视图纪律（永不覆盖只 supersede / 降级只走 supersede 链）；${satNote()}`;
-    mustHave(db, "Absent = today's view", "卫星仓：无 as-of 即现行视图");
-    return `B层 现行视图纪律齐 + C层 ${satNote()}：db.ts 明写「无 as-of = 今天的视图」`;
-  },
-
-  // ── 记忆是网：页与页链接、按关系召回 ──────────────────────────────────
-  "us-ym-links-network.A1": () => {
-    const st = blueprintStory("us-ym-links-network");
-    const repos = (st.links?.repos ?? []).map(String);
-    const changes = (st.links?.changes ?? []).map(String);
-    if (!repos.includes("fd-memory")) fail("故事未声明 repos: fd-memory（链接网络的运行时归属不明）");
-    if (!changes.includes("memory-bitemporal-links")) fail("故事未挂 memory-bitemporal-links（链接 change 未登记）");
-    mustHave(mustRead(ADR), "全链溯源", "ADR 全链溯源（页间可沿链回证据）");
-    const db = satRead("src/db.ts");
-    const test = satRead("src/test/page-links.test.ts");
-    if (db === null || test === null) {
-      return `B层 蓝图 repos=fd-memory/change=memory-bitemporal-links + ADR 全链溯源；${satNote()}`;
-    }
-    mustHave(db, "INSERT INTO page_links (from_path, to_path, relation, evidence", "page_links 落库（链接带关系与依据）");
-    mustHave(test, "bidirectional page_links pair with evidence=key", "双向链接 + 依据 的用例");
-    mustHave(test, "negative: two pages with no shared entity produce zero page_links rows", "负例：无共同实体不产链接");
-    return `B层 蓝图声明 + 全链溯源 + C层 ${satNote()}：page_links(relation,evidence) 与双向链接用例在跑`;
-  },
-
-  "us-ym-links-network.A2": () => {
-    const st = blueprintStory("us-ym-links-network");
-    if (!(st.links?.changes ?? []).map(String).includes("memory-bitemporal-links")) fail("故事未挂 memory-bitemporal-links");
-    // B：supersede 后旧页不冒充现行（链接跟随现行）
-    mustHave(mustRead(ADR), "永不覆盖只 supersede", "supersede 纪律");
-    const test = satRead("src/test/page-links.test.ts");
-    if (test === null) return `B层 supersede 纪律 + 蓝图挂 change；${satNote()}`;
-    mustHave(test, "a superseded neighbour resolves to the live page with via", "被取代邻居解析到现行页（不断链）");
-    mustHave(test, "rewrite dropping the shared entity removes stale edges", "旧边不残留（rewrite 清理）");
-    return `B层 supersede 纪律 + C层 ${satNote()}：被取代邻居解析到现行页 + 旧边清理用例在跑`;
-  },
-
-  // ── 召回质量：可度量、退化会红 ────────────────────────────────────────
-  "us-ym-recall-quality.A1": () => {
-    // B：三指标 + 基线入档
-    mustHave(mustRead(ADR), "指标：交接召回率、接续成功率（下一会话不重推导）、事实 QA 正确率", "ADR 三指标");
-    mustHave(mustRead(ADR), "基线取 spider-heal 与集群回合的脱敏转录", "基线语料来源");
-    const spec = mustRead(EVAL_SPEC);
-    mustHaveAll(spec, ["基线入档", "基线序列"], "memory-eval 基线纪律");
-    // 实现记录：本仓归档的 memory-recall-bench 过了闸
-    const rec = archiveGatePassed("2026-12-17-memory-recall-bench", "memory-recall-bench");
-    const bench = satRead("src/bench/memory-bench.ts");
-    if (bench === null) return `B层 三指标+基线入档（${rec}）；${satNote()}`;
-    mustHaveAll(bench, ["temporal_accuracy", "runBench", "scoreResults"], "卫星仓 bench 指标面");
-    return `B层 三指标+基线序列（${rec}）+ C层 ${satNote()}：bench 输出 temporal_accuracy 等分数`;
-  },
-
-  "us-ym-recall-quality.A2": () => {
-    // B：基线必须可指名复算；退化不许沉默
-    const spec = mustRead(EVAL_SPEC);
-    mustHaveAll(spec, ["基线 MUST 绑定两组版本标识", "不可复现而非沉默陈留"], "基线可复算/退化不许沉默");
-    mustHave(mustRead(ADR), "没有评测的迭代是盲改", "评测必要性");
-    const bench = satRead("src/bench/memory-bench.ts");
-    if (bench === null) return `B层 基线绑定版本+不可复现须标注；${satNote()}`;
-    mustHave(bench, "制造 temporal_accuracy 严格下降的退化场景", "卫星仓：注入被取代页制造时效正确率下降的负例");
-    mustHave(bench, "temporal", "temporal 问集");
-    return `B层 基线可指名复算 + C层 ${satNote()}：bench 内置「注入被取代页→temporal_accuracy 必降」负例`;
-  },
-
-  // ── 交接闭环：滞留被点名、计数随状态走 ────────────────────────────────
-  "us-ym-handoff-closure.A1": () => {
-    // B：本仓实现记录（归档的 change 过了闸）
-    const rec = archiveGatePassed("2026-12-17-handoff-lifecycle-closure", "handoff-lifecycle-closure");
-    // A：滞留要靠 list/overview 两个读面才看得见——工具面必须在册
-    const tools = fdMemoryServer().allowTools;
-    for (const t of ["memory_handoff_list", "memory_overview"]) {
-      if (!tools.includes(t)) fail(`fd-memory.allowTools 缺 ${t}（滞留名单与总览读不到）`);
-    }
-    // B：交接记录字段（stale 判定的对象）
-    mustHave(mustRead(FLEET_SPEC), "summary、开放问题、下一步、涉及文件与归属者", "交接记录字段");
-    const mcp = satRead("src/mcp.ts");
-    if (mcp === null) return `B层 ${rec} + list/overview 读面在册；${satNote()}`;
-    mustHave(mcp, 'envInt("FD_MEMORY_HANDOFF_TTL_HOURS", 72)', "卫星仓：默认 TTL 72h");
-    mustHave(mcp, "stale: ageHours > ttlHours", "卫星仓：超过 TTL 标 stale");
-    return `B层 ${rec} + list/overview 在册 + C层 ${satNote()}：TTL 默认 72h、超龄标 stale`;
-  },
-
-  "us-ym-handoff-closure.A2": () => {
-    const rec = archiveGatePassed("2026-12-17-handoff-lifecycle-closure", "handoff-lifecycle-closure");
-    // B：状态迁移的语义约束（认领恰一次 → 计数才会动）
-    mustHave(mustRead(FLEET_SPEC), "`accept` MUST 恰成功一次", "认领恰一次（计数随状态迁移）");
-    const tools = fdMemoryServer().allowTools;
-    if (!tools.includes("memory_overview")) fail("fd-memory.allowTools 缺 memory_overview（三数无处可查）");
-    const mcp = satRead("src/mcp.ts");
-    if (mcp === null) return `B层 ${rec} + claim-once 契约 + overview 读面在册；${satNote()}`;
-    mustHave(mcp, "handoffCounts = { open: 0, stale: 0, claimed: 0, cancelled: 0 }", "卫星仓：open/stale/claimed/cancelled 四数按状态聚合");
-    mustHave(mcp, "handoffCounts.stale = openRows", "卫星仓：stale 数由 open 行按龄算（随状态迁移）");
-    return `B层 ${rec} + claim-once 契约 + C层 ${satNote()}：总览四数按状态实时聚合`;
-  },
-};
-
 const check = CHECKS[`${story}.${scenario}`];
-if (!check) { console.error(`usage: unknown story/scenario ${story}.${scenario}`); process.exit(2); }
-const detail = await check();
-console.log(`pass ${story}.${scenario}: ${detail}`);
+if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
+try {
+  const detail = await check();
+  console.log(`pass ${story}.${scenario}: ${detail}`);
+} catch (err) {
+  fail(`未预期异常：${err?.stack ?? err?.message ?? err}`);
+}

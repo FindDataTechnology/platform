@@ -1,4 +1,7 @@
 # yongyi-memory 场景证据声明（story-evidence-binding 格式，20 场景）。
+# 各 target 真跑本仓测试 + 同级 fd-memory@8b85d857f（钉版）编译产物的 node --test 与真令牌 MCP 工具面（真 PG）：
+# 缺检出 / 版本漂移 / dist 落后 / 当前 Node 缺内置 node:sqlite（需 ≥22.5）→ rc=2 unknown（不记绿）；测试或锚红 → rc=1 具名 fail。
+# 声明↔探针对称由探针自带 `--check-decl` 判（声明集合 = CHECKS 键集合；且每条 target/kind/expect 逐条对齐规范判据）。
 scenarios:
   - story: us-ym-cross-session
     scenario: A1
