@@ -323,14 +323,14 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawe
 
 async function refreshSlots() {
   try {
-    const d = await fetch("/api/tide/slots", { cache: "no-store" }).then((r) => r.json());
+    const d = await fetch("api/tide/slots", { cache: "no-store" }).then((r) => r.json());
     if (!d.ok) throw new Error(d.error + " " + (d.detail || ""));
     renderWall(d);
   } catch (e) { $("sloterr").style.color = "#ff9b9b"; $("sloterr").textContent = "读取 /api/tide/slots 失败：" + e; }
 }
 async function refreshL1() {
   try {
-    const m = await fetch("/api/metrics", { cache: "no-store" }).then((r) => r.json());
+    const m = await fetch("api/metrics", { cache: "no-store" }).then((r) => r.json());
     $("l1").innerHTML = [
       card("broker 存活", m.ok ? "1" : "0", "bool", m.ok ? "good" : "bad"),
       card("近 1 分钟请求", m.requests1m ?? "—", "req"),
@@ -347,7 +347,7 @@ async function refreshL1() {
 }
 async function refreshRetro() {
   try {
-    const r = await fetch("/api/tide/retro?days=7", { cache: "no-store" }).then((x) => x.json());
+    const r = await fetch("api/tide/retro?days=7", { cache: "no-store" }).then((x) => x.json());
     if (!r.ok) throw new Error(r.error + " " + (r.detail || ""));
     const m = r.metrics || {};
     $("retro").innerHTML = [
@@ -388,7 +388,7 @@ async function sendChat(ev) {
   const bubble = appendChat("assistant", "…");
   let full = ""; let stamp = "";
   try {
-    const r = await fetch("/api/assistant/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: chatHist }) });
+    const r = await fetch("api/assistant/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: chatHist }) });
     if (!r.ok || !r.body || !(r.headers.get("content-type") || "").includes("text/event-stream")) {
       let t = ""; try { t = await r.text(); } catch { /* ignore */ }
       let msg = "HTTP " + r.status; try { const j = JSON.parse(t); msg += " " + (j.error || "") + (j.detail ? "：" + j.detail : ""); } catch { msg += " " + t.slice(0, 160); }
