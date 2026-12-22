@@ -472,3 +472,55 @@ user_stories:
     assert.equal(bp.etaText, "全部完成（3/3 change 已完成）");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("readSlotsSnapshot: 历史重复席位 worker 不折叠成假空闲，顺延到缺失席位", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "slots-dup-seat-"));
+  try {
+    const claims = path.join(dir, "pull-claims");
+    mkdirSync(claims);
+    const putClaim = (key, slot, pid) => writeFileSync(
+      path.join(claims, encodeURIComponent(key)),
+      JSON.stringify({ slot, at: NOW - 5_000, pid }),
+    );
+    putClaim("rework|alpha-change", "slot-p1-1", 101);
+    putClaim("pool|beta-change", "slot-p2-1", 102); // 席位 1 重复
+    putClaim("pool|gamma-change", "slot-p1-3", 103);
+    putClaim("pool|delta-change", "slot-p1-4", 104);
+    writeFileSync(path.join(dir, "pull-plan.json"), JSON.stringify({
+      updatedAt: NOW - 5_000,
+      entries: [
+        { changeId: "alpha-change", mode: "rework", priority: 5 },
+        { changeId: "beta-change", mode: "pool", priority: 0 },
+        { changeId: "gamma-change", mode: "pool", priority: 0 },
+        { changeId: "delta-change", mode: "pool", priority: 0 },
+      ],
+    }));
+    const snap = readSlotsSnapshot({
+      dispatchDir: dir,
+      target: 4,
+      now: NOW,
+      aliveFn: () => true,
+      readTail: () => "",
+      workers: [
+        { pid: 101, slot: "slot-p1-1" },
+        { pid: 102, slot: "slot-p2-1" },
+        { pid: 103, slot: "slot-p1-3" },
+        { pid: 104, slot: "slot-p1-4" },
+      ],
+      psRows: [],
+      blueprintIndex: EMPTY_BLUEPRINTS,
+      ledgerQuery: () => "",
+    });
+    assert.equal(snap.workers, 4);
+    assert.equal(snap.working, 4);
+    assert.equal(snap.idle, 0);
+    assert.equal(snap.claims, 4);
+    assert.deepEqual(snap.slots.map((s) => s.seat), [1, 2, 3, 4]);
+    assert.equal(snap.slots[0].slot, "slot-p1-1");
+    assert.equal(snap.slots[1].slot, "slot-p2-1"); // 重复席位 1 顺延到缺失席位 2
+    assert.equal(snap.slots[1].status, "working");
+    assert.equal(snap.slots[1].change, "beta-change");
+    assert.equal(snap.slots[2].slot, "slot-p1-3");
+    assert.equal(snap.slots[3].slot, "slot-p1-4");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

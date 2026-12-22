@@ -612,18 +612,30 @@ export function readSlotsSnapshot({
   const claimableChangeIds = new Set(planWithStatus.filter((e) => e.status === "claimable" && e.changeId).map((e) => e.changeId));
   const claimableCount = claimableChangeIds.size;
 
-  // 固定席位：以 worker 的 TIDE_SLOT_ID 为准（1..N），补齐到 target
+  // 固定席位：以 worker 的 TIDE_SLOT_ID 后缀为准（1..N），重复席位顺延到缺失席位。
+  // 旧 supervisor 曾给历史遗留 worker 发出重复席位号；直接按 seat 覆盖会把真实
+  // 在跑的 worker 折叠掉，并在 8/11 等空位上凭空补出假 idle。
   const known = new Map();
+  const overflowSlots = [];
   for (const w of workerList) {
+    if (!w?.slot) continue;
     const n = seatNumberOf(w.slot);
-    if (n) known.set(n, w.slot);
+    if (n && !known.has(n)) known.set(n, w.slot);
+    else if (n) overflowSlots.push(w.slot);
+  }
+  const declaredSeats = [...workerList, ...effectiveBySlot.values()]
+    .map((x) => seatNumberOf(x?.slot))
+    .filter(Boolean);
+  const maxSeat = Math.max(target, ...declaredSeats);
+  for (const slot of overflowSlots) {
+    for (let n = 1; n <= maxSeat; n += 1) {
+      if (!known.has(n)) { known.set(n, slot); break; }
+    }
   }
   for (const c of effectiveBySlot.values()) {
     const n = seatNumberOf(c.slot);
     if (n && !known.has(n)) known.set(n, c.slot);
   }
-  const seatNums = [...known.keys()];
-  const maxSeat = Math.max(target, ...(seatNums.length ? seatNums : []));
   let prefix = null;
   for (const s of known.values()) {
     const m = /^(.*-)\d+$/.exec(String(s));
