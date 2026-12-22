@@ -8,7 +8,7 @@
 - 该提交信息自引 `blueprint-authoring-skills 5.1`，即根 openspec 的同一 change；本仓从未登记过该 change 的 proposal/spec delta。
 - pack 侧在另一个仓：`fleet-packs` main `1cc4847`（Merge `tide/blueprint-authoring`），`tide/tide-coding-roles/manifest.json:152,160-161,278-281` 声明 `blueprint-author` 与 `blueprint_drafts_list`。
 - 本仓测试读共享 `../fleet-packs`（`server/tide-topology.test.js:23`，`FP_PACKS_ROOT` 可覆盖），所以「双书一致」在本仓可被判：manifest 与 topology 缺一处必红。
-- 本机 8GB 约束：不跑全量，只跑受影响单文件（`node --test server/tide-topology.test.js`，2026-12-22 实测 35 条 / 0.3s；首轮登记时是 27 条，后续各轮补判官使条数增长）。
+- 本机 8GB 约束：不跑全量，只跑受影响单文件（`node --test server/tide-topology.test.js`，2026-12-23 实测 39 条 / 1.5s；首轮登记时是 27 条，后续各轮补判官使条数增长）。
 
 ## Goals / Non-Goals
 
@@ -95,6 +95,14 @@
 **理由**：R1 S2 明写这个排他规则 MUST NOT 因角色不在名册而被跳过；但改编前实测（2026-12-23）：把 `tide-verifier` 改名 `tide-ghost` 并收窄到 `blueprint-author: ["blueprint_drafts_list"]`，叶真的下发，验证器只回一条 `TIDE_ROLE_MISSING`（说的是 verifier 不见了，不是谁拿到了叶），`FORBIDDEN` 零行——契约在这半边上没有读者（`verification-chain-must-reach-the-judge`）。判「下发面」而不是「声明面」：声明了却未保留 server、物化为空的形状是死通道，不构成授予；生效面才是运行时会真正拿到的能力。
 
 **备选**：让编制外角色走完整角色循环——被否。它们没有 duty face、没有 CLI-verb 授予，走完整循环会用「缺 duty tool」等无关错误淹没真正的排他判决；只判生效面就能指名道姓，且不会对无 pack 的公共 CI 形状误判。
+
+### D11 「MUST NOT 获得」的判据对每一种缺省都成立，不只对清单存在时
+
+**选择**：把「下发面有哪些蓝图叶」提成 `deliveredBlueprintRows()`，编制外分支与编制内「缺 `mcpTools`」分支都读它；编制内非提案岗缺整张 `mcpTools` 时，在 `TIDE_ROLE_MCP_TOOLS_REQUIRED` 之外另判 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN`。
+
+**理由**：R1 S2 把排他规则写在**生效面**上，而不是写在「字段存在时」。`effectiveMcpTools` 对缺 `resources.mcpTools` 的解读是「该 server 整份 allowlist 生效」，对缺 `resources.mcpServers` 的解读是「整包生效」——两者叠加时非提案岗真的收到 `blueprint_drafts_list`。2026-12-23 实测（活 pack 只读副本）：`tide-reviewer` 同时省去两张清单 → `effectiveMcpTools = {fd-memory: […5], blueprint-author: ["blueprint_drafts_list"]}`，而验证器只有一条 `TIDE_ROLE_MCP_TOOLS_REQUIRED`（讲的是缺声明），`FORBIDDEN` 零行；此前四个判官（2.11 / 2.14 / 2.26 / 2.32）各自只覆盖「清单存在」或「整条 agent 不在名册」的形状。
+
+**备选**：把「缺 `mcpTools`」当成 `mcpTools = []`（不收窄任何 server）来判——被否。`effectiveMcpTools` 的真实语义不是空收窄而是整包生效，改成空收窄会把判据和运行时拆成两套语义，下一次改 `effectiveMcpTools` 时二者静默分叉。
 
 ## Risks / Trade-offs
 

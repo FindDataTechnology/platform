@@ -86,6 +86,23 @@ export function blueprintFaceViolation(tool) {
   return name;
 }
 
+/**
+ * Blueprint leaves the runtime actually hands to one agent, as [server, tool].
+ *
+ * The exclusivity rule is a DELIVERY rule (spec R1 S2), so the judge reads the
+ * materialized face — `resources.mcpServers` keep-set × `resources.mcpTools`
+ * narrowing × the pack allowlist — never the declaration alone.
+ */
+function deliveredBlueprintRows(rolesManifest, agent) {
+  const rows = [];
+  for (const [server, leaves] of Object.entries(effectiveMcpTools(rolesManifest, agent))) {
+    for (const tool of Array.isArray(leaves) ? leaves : []) {
+      if (String(tool ?? "").startsWith("blueprint_")) rows.push([server, tool]);
+    }
+  }
+  return rows;
+}
+
 // The proposer is a RECON post, not an automation runner (openspec:
 // blueprint-authoring-skills / tide-proposer-recon "工具面不超范围"): browser
 // automation belongs to other posts or to later changes. The ban is an
@@ -499,16 +516,12 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
       // absent verifier). Judge the DELIVERED face, since that is where the
       // capability actually arrives; a declaration that never materializes is
       // a dead channel, not a granted leaf.
-      const delivered = effectiveMcpTools(rolesManifest, agent);
-      for (const [server, leaves] of Object.entries(delivered)) {
-        for (const tool of Array.isArray(leaves) ? leaves : []) {
-          if (!String(tool ?? "").startsWith("blueprint_")) continue;
-          fail(
-            errors,
-            "TIDE_ROLE_MCP_TOOLS_FORBIDDEN",
-            `role '${role}' outside TIDE_PERMISSION_ROLES receives blueprint tool '${tool}' from server '${server}' — only 'tide-proposer' holds the blueprint read face`,
-          );
-        }
+      for (const [server, tool] of deliveredBlueprintRows(rolesManifest, agent)) {
+        fail(
+          errors,
+          "TIDE_ROLE_MCP_TOOLS_FORBIDDEN",
+          `role '${role}' outside TIDE_PERMISSION_ROLES receives blueprint tool '${tool}' from server '${server}' — only 'tide-proposer' holds the blueprint read face`,
+        );
       }
       continue;
     }
@@ -528,6 +541,26 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
     const tools = agent?.resources?.mcpTools;
     if (!tools || typeof tools !== "object" || Array.isArray(tools)) {
       fail(errors, "TIDE_ROLE_MCP_TOOLS_REQUIRED", `role '${role}' must declare resources.mcpTools by evidence duty`);
+      // …but a missing narrowing is NOT neutral: `effectiveMcpTools` then lets
+      // the whole pack allowlist through for every server the role keeps (or
+      // for the whole pack when `resources.mcpServers` is missing too). Measured
+      // 2026-12-23 on a clone of the live pack — a non-proposer with BOTH lists
+      // omitted materialized `blueprint-author: ["blueprint_drafts_list"]`,
+      // and the validator returned only the REQUIRED row above: the delivery
+      // face, which is where R1 S2 says the ban lives, had no judge on this
+      // shape. Book what is actually delivered, then continue.
+      // The proposer is the owner: its missing narrowing is a REQUIRED row
+      // about its own duty face, already booked above (and no other role can
+      // inherit the leaf from it).
+      if (role !== "tide-proposer") {
+        for (const [server, tool] of deliveredBlueprintRows(rolesManifest, agent)) {
+          fail(
+            errors,
+            "TIDE_ROLE_MCP_TOOLS_FORBIDDEN",
+            `role '${role}' has no mcpTools narrowing and receives blueprint tool '${tool}' from server '${server}' — only 'tide-proposer' holds the blueprint read face`,
+          );
+        }
+      }
       continue;
     }
     const declared = new Set();

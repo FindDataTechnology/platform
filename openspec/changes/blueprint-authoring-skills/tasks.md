@@ -198,6 +198,13 @@
   - **验证（无 pack 形状不增红）**：`FP_PACKS_ROOT=/tmp/definitely-no-packs node --test server/tide-topology.test.js` → `tests 38 / pass 7 / fail 16 / skipped 15`（红数仍 16，只多一条 skip）
   - **边界说明**：同一 `registryName` 声明两次的「重复声明」本身仍无专属错误码（R2 S5 的「重复声明」指同一叶挂在两个 server 上，已判 `WRONG_SERVER`）；本条只保证被覆盖条目的 allowlist 内容也被判，不新增契约错误码。`tasks.md` 本轮可写（在簇白名单内）；3.2 仍 `BLOCKED(needs-environment)`、未勾
 
+- [x] 2.35 [本轮，2026-12-23，第六十三轮，基线 `b9c734fa50`，分支 `drive/blueprint-authoring-skills`] **补 R1「除提案岗外 MUST NOT 获得」的最后一种缺省：整张 `mcpTools` 缺失（常与 `mcpServers` 一起缺）**：`effectiveMcpTools` 对缺 `mcpTools` 的语义是「该 server 整份 allowlist 生效」，对缺 `mcpServers` 是「整包生效」；两者叠加时非提案岗真收到 `blueprint_drafts_list`，而角色循环在 `mcpTools` 缺失处先 `fail(TIDE_ROLE_MCP_TOOLS_REQUIRED)` 再 `continue`，排他判官在「声明不存在」的形状上不可达。实测活 pack 只读副本：`tide-reviewer` 删两张清单 → 物化 `blueprint-author: ["blueprint_drafts_list"]`，validator 只有 REQUIRED、FORBIDDEN 零行。处置：把下发面提成 `deliveredBlueprintRows()`（编制外分支与编制内缺省分支读同一份），编制内非提案岗缺 `mcpTools` 时在 REQUIRED 之外另判 FORBIDDEN；提案岗本体不判（owner 缺的是自己 duty face，REQUIRED 已点名）。spec R1 补同名 Scenario，探针加 `R1S3b` 并登记覆盖 — **verify**: 新用例绿；分支改恒假时套件与探针同红；活 pack 仍 `ok=true`
+  - **验证（发现，改前）**：`tide-reviewer` 删 `mcpTools` + 删 `mcpServers` → `effective = {"fd-memory":[…5],"blueprint-author":["blueprint_drafts_list"]}`、`codes=["TIDE_ROLE_MCP_TOOLS_REQUIRED"]`、`FORBIDDEN=0`；保留 `mcpServers=["fd-memory","blueprint-author"]` 同形状同结果
+  - **验证（改后，同一输入）**：套件 `--test-name-pattern="no mcpTools narrowing"` → `tests 1 / pass 1 / fail 0`；同输入 validator → `codes=["TIDE_ROLE_MCP_TOOLS_REQUIRED","TIDE_ROLE_MCP_TOOLS_FORBIDDEN"]`，FORBIDDEN 点名 `tide-reviewer` / `blueprint-author` / `blueprint_drafts_list`；提案岗同形状 → 仍只有 `REQUIRED`；活 pack → `ok=true errors=0`
+  - **验证（红对照，新分支承重）**：`cp` 备份后把 `if (role !== "tide-proposer") {` 改 `… && false) {` → 套件 `pass 0 / fail 1`（`actual` 只剩 REQUIRED 行）、探针 `FAIL R1S3b` / `scenarios=15 pass=13 fail=2`；`cp` 还原后 `cmp` → `RESTORED_IDENTICAL`，回 `39/39` 与 `15/15 + coverage=OK`
+  - **验证（收口复跑）**：strict valid / `RC=0`；`node --test server/tide-topology.test.js` → `tests 39 / pass 39 / fail 0 / skipped 0`；聚焦 15 条判据 → `15/15`；探针 → `scenarios=15 pass=15 fail=0`、`blueprint-authoring-skills=11/11 + tide-proposer-recon=4/4 covered`、`coverage=OK`；车道闸 `tests 8 / pass 8 / fail 0`；无 pack 形状 → `tests 39 / pass 7 / fail 16 / skipped 16`（红数不增）；`node --check` 三文件通过、`biome check` 两文件 `No fixes applied`
+  - 本轮记录详见 `notes/implement-20261223-round63.md`；3.2 仍 `BLOCKED(needs-environment)`，3.3 归主理人，均不勾
+
 ## 3. strict 与收口
 
 - [x] 3.1 `openspec validate blueprint-authoring-skills --strict` — **verify**: rc=0，输出 `Change 'blueprint-authoring-skills' is valid`

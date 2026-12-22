@@ -354,6 +354,77 @@ test("red: an absent resources.mcpServers list must not inherit the whole pack",
   );
 });
 
+// ── a missing mcpTools narrowing is not neutral either (openspec:
+// blueprint-authoring-skills R1 S2) ─────────────────────────────────────────
+//
+// The absent-`resources.mcpServers` case above judges the KEEP-SET half. The
+// other half is `resources.mcpTools`: omitting it makes `effectiveMcpTools`
+// hand the role the pack allowlist unfiltered, and with BOTH lists omitted a
+// non-proposer really receives `blueprint_drafts_list` — measured 2026-12-23
+// on a clone of the live pack: `effectiveMcpTools` returned
+// `{fd-memory: […5 leaves], blueprint-author: ["blueprint_drafts_list"]}` for
+// `tide-reviewer`, while `validateTideTopology` stopped at
+// `TIDE_ROLE_MCP_TOOLS_REQUIRED` (about the missing declaration) and booked no
+// `TIDE_ROLE_MCP_TOOLS_FORBIDDEN`. R1 S2 puts the ban on the DELIVERED face, so
+// the row about the absent declaration must not be the only reader.
+test("red: a role with no mcpTools narrowing is judged on what it actually receives, not only on the missing declaration", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+
+  // Shape A: both lists omitted. The runtime hands over the whole pack.
+  const bare = clone(rolesManifest);
+  const bareReviewer = bare.agents.find((a) => a.id === "tide-reviewer");
+  delete bareReviewer.resources.mcpTools;
+  delete bareReviewer.resources.mcpServers;
+  assert.deepEqual(
+    effectiveMcpTools(bare, bareReviewer)["blueprint-author"],
+    ["blueprint_drafts_list"],
+    "runtime check: the leaf must really arrive when both resource lists are omitted",
+  );
+  const bareRes = validateTideTopology({ rolesManifest: bare, fleetManifest });
+  assert.equal(bareRes.ok, false, "a role with no narrowing must not pass");
+  assert.ok(
+    bareRes.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" && /tide-reviewer/.test(e.error) && /must declare resources\.mcpTools/.test(e.error),
+    ),
+    `the missing-declaration row must stay booked: ${JSON.stringify(bareRes.errors)}`,
+  );
+  assert.ok(
+    bareRes.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /tide-reviewer/.test(e.error) && /blueprint_drafts_list/.test(e.error),
+    ),
+    `the delivered blueprint leaf must be booked FORBIDDEN, not only REQUIRED: ${JSON.stringify(bareRes.errors)}`,
+  );
+
+  // Shape B: the narrowing key is gone but the keep-set stays — same delivery.
+  const keyOnly = clone(rolesManifest);
+  const keyReviewer = keyOnly.agents.find((a) => a.id === "tide-reviewer");
+  delete keyReviewer.resources.mcpTools;
+  keyReviewer.resources.mcpServers = ["fd-memory", "blueprint-author"];
+  assert.deepEqual(
+    effectiveMcpTools(keyOnly, keyReviewer)["blueprint-author"],
+    ["blueprint_drafts_list"],
+    "runtime check: the leaf must really arrive when only the narrowing is omitted",
+  );
+  const keyRes = validateTideTopology({ rolesManifest: keyOnly, fleetManifest });
+  assert.equal(keyRes.ok, false, "a kept server with no narrowing must not pass");
+  assert.ok(
+    keyRes.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /tide-reviewer/.test(e.error) && /blueprint_drafts_list/.test(e.error),
+    ),
+    `a kept server with no narrowing delivers the leaf and must be named: ${JSON.stringify(keyRes.errors)}`,
+  );
+
+  // Green half: the exclusivity ban names non-proposer roles; the live pack
+  // keeps the reviewer on the memory server alone and stays clean.
+  assert.equal(validateTideTopology({ rolesManifest, fleetManifest }).ok, true);
+  const liveReviewer = rolesManifest.agents.find((a) => a.id === "tide-reviewer");
+  assert.deepEqual(
+    Object.keys(effectiveMcpTools(rolesManifest, liveReviewer)),
+    ["fd-memory"],
+    "the live reviewer keeps the memory server alone",
+  );
+});
+
 // ── the blueprint read face rides ONE server (openspec:
 // blueprint-authoring-skills R1/R2) ─────────────────────────────────────────
 //

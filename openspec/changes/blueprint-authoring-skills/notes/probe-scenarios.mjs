@@ -288,7 +288,87 @@ scenario("R1S2", "蓝图面只开给提案岗", () => {
     has(renamedRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-ghost", "blueprint_drafts_list"),
     "the validator did not book a renamed proposer still receiving the leaf",
   );
+
+  // Fourth red-once control: a roster non-proposer that omits BOTH resource
+  // lists. `effectiveMcpTools` then hands it the whole pack (the blueprint
+  // leaf included), while the validator used to stop at
+  // TIDE_ROLE_MCP_TOOLS_REQUIRED about the absent declaration. R1 S2 puts the
+  // ban on the delivered face, so the validator must also book FORBIDDEN.
+  const bare = clone(rolesManifest);
+  const bareReviewer = bare.agents.find((a) => a.id === "tide-reviewer");
+  delete bareReviewer.resources.mcpTools;
+  delete bareReviewer.resources.mcpServers;
+  console.log(
+    `[R1S2] no mcpTools narrowing: reviewer effective=${JSON.stringify(effectiveMcpTools(bare, bareReviewer))}`,
+  );
+  expect(
+    carriesBlueprint(effectiveMcpTools(bare, bareReviewer)),
+    "the both-lists-omitted reviewer did not materialize the blueprint leaf — the gate assertion below would pin nothing",
+  );
+  const bareRes = validateTideTopology({ rolesManifest: bare, fleetManifest: load().fleetManifest });
+  console.log(
+    `[R1S2] no mcpTools narrowing: validator ok=${bareRes.ok} codes=${JSON.stringify(codes(bareRes))} (want REQUIRED + FORBIDDEN)`,
+  );
+  expect(
+    has(bareRes, "TIDE_ROLE_MCP_TOOLS_REQUIRED", "tide-reviewer", "must declare resources.mcpTools"),
+    "the missing-declaration row was dropped",
+  );
+  expect(
+    has(bareRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-reviewer", "blueprint_drafts_list"),
+    "the delivered blueprint leaf was not booked FORBIDDEN when the narrowing is absent",
+  );
   return seen;
+});
+
+// ── R1 S3b: 省略 mcpTools 收窄同样按生效面判红 ────────────────────────────
+scenario("R1S3b", "省略 mcpTools 收窄同样按生效面判红", () => {
+  const { rolesManifest, fleetManifest } = load();
+
+  // (a) BOTH lists omitted — the whole pack materializes.
+  const bothOmitted = clone(rolesManifest);
+  const bothReviewer = bothOmitted.agents.find((a) => a.id === "tide-reviewer");
+  delete bothReviewer.resources.mcpTools;
+  delete bothReviewer.resources.mcpServers;
+  const bothEffective = effectiveMcpTools(bothOmitted, bothReviewer);
+  console.log(`[R1S3b] both lists omitted: reviewer effective=${JSON.stringify(bothEffective)}`);
+  expect(
+    JSON.stringify(bothEffective["blueprint-author"] ?? null) === JSON.stringify(["blueprint_drafts_list"]),
+    "runtime check: the leaf did not materialize when both lists are omitted",
+  );
+  const bothRes = validateTideTopology({ rolesManifest: bothOmitted, fleetManifest });
+  console.log(`[R1S3b] both lists omitted: ok=${bothRes.ok} codes=${JSON.stringify(codes(bothRes))}`);
+  expect(
+    has(bothRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-reviewer", "blueprint_drafts_list"),
+    "no FORBIDDEN for the delivered leaf when both lists are omitted",
+  );
+  expect(
+    has(bothRes, "TIDE_ROLE_MCP_TOOLS_REQUIRED", "tide-reviewer", "must declare resources.mcpTools"),
+    "the REQUIRED row for the absent narrowing must stay booked",
+  );
+
+  // (b) narrowing omitted, keep-set retains the home server — one server's
+  //     whole allowlist materializes.
+  const keyOnly = clone(rolesManifest);
+  const keyReviewer = keyOnly.agents.find((a) => a.id === "tide-reviewer");
+  delete keyReviewer.resources.mcpTools;
+  keyReviewer.resources.mcpServers = ["fd-memory", TIDE_BLUEPRINT_SERVER];
+  const keyEffective = effectiveMcpTools(keyOnly, keyReviewer);
+  console.log(`[R1S3b] keep-set kept, narrowing omitted: reviewer effective=${JSON.stringify(keyEffective)}`);
+  expect(
+    JSON.stringify(keyEffective[TIDE_BLUEPRINT_SERVER] ?? null) === JSON.stringify(["blueprint_drafts_list"]),
+    "runtime check: the leaf did not materialize when only the narrowing is omitted",
+  );
+  const keyRes = validateTideTopology({ rolesManifest: keyOnly, fleetManifest });
+  console.log(`[R1S3b] keep-set kept, narrowing omitted: ok=${keyRes.ok} codes=${JSON.stringify(codes(keyRes))}`);
+  expect(
+    has(keyRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-reviewer", "blueprint_drafts_list"),
+    "no FORBIDDEN for the delivered leaf when only the narrowing is omitted",
+  );
+
+  // Green half: no role on the live pack reaches this shape.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  expect(live.ok === true, `the live pack reds on the omitted-narrowing judge: ${JSON.stringify(live.errors)}`);
+  return { live: Object.keys(bothEffective) };
 });
 
 // ── R2 S1: pack 先扩、topology 未跟上 → WIDEN ──────────────────────────────
@@ -980,6 +1060,7 @@ const COVERS = Object.freeze({
     R1S1: ["只读叶在案、写面零命中"],
     R1S2: ["蓝图面只开给提案岗"],
     R1S3: ["省略 server 清单不得按整包默认放行"],
+    R1S3b: ["省略 mcpTools 收窄同样按生效面判红"],
     R2S1: ["pack 先扩、topology 未跟上判红"],
     R2S2: ["topology 先授、pack 未声明判红"],
     R2S3: ["server 清单与 mcpTools 同面，两个单边各自判红"],
