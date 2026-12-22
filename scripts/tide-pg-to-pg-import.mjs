@@ -117,7 +117,7 @@ function rowValues(table, columns, obj, types) {
   });
 }
 
-async function snapshotTable(src, table, columns, types) {
+async function snapshotTable(src, table, columns, _types) {
   const colList = columns.map((c) => `"${c}"`).join(",");
   const rows = (await src.query(`SELECT ${colList} FROM "${table}"`)).rows;
   const tsCol = TS_COLUMNS.find((c) => columns.includes(c));

@@ -18,13 +18,9 @@
 // 环境：PLATFORM_PG_URI / PLATFORM_PG_URL / PG_URL / DAAS_DATABASE_URL / PG_DATABASE_URL
 // （解析口径见 lib/platform-pg-url.js）。口令只从环境读，不落仓库/日志。
 
-import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
 import Database from "better-sqlite3";
 import pg from "pg";
-import { platformPgUrl, schemaFor, pgUrlWithSchema, GLOBAL_SCHEMAS } from "../lib/platform-pg-url.js";
-
-const require = createRequire(import.meta.url);
+import { platformPgUrl, schemaFor, pgUrlWithSchema } from "../lib/platform-pg-url.js";
 
 // ── CLI 参数 ────────────────────────────────────────────────────────────────
 function parseArgs(argv) {

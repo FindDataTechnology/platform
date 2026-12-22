@@ -4,9 +4,9 @@
 //
 // Read-only on both sides. Requires PLATFORM_PG_URI (roles.env); PG access goes through
 // `kubectl exec` into postgres-0, so it does not depend on the local 15432 tunnel.
-'use strict';
+
 import fs from 'node:fs';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { buildPlan, qualified } from './lib/model.js';
 import { spawnDump, pgScalar } from './lib/transport.js';
 

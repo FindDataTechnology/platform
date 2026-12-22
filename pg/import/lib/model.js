@@ -1,7 +1,6 @@
 // Classify SQLite inventory records -> PG plan. Pure, no IO to PG/SQLite.
-'use strict';
+
 import fs from 'node:fs';
-import path from 'node:path';
 
 const SHADOW_SUFFIX = /_(config|content|data|docsize|idx)$/;
 const SHADOW_V2_SUFFIX = /_v2_(config|content|data|docsize|idx)$/;

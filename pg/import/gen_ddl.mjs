@@ -1,6 +1,6 @@
 // Generate standalone DDL SQL for review: schemas + tables (FTS virtual/shadow excluded).
 import fs from 'node:fs';
-import { buildPlan, ddlFor, qualified } from './lib/model.js';
+import { buildPlan, ddlFor } from './lib/model.js';
 
 const { plan } = buildPlan(new URL('./reports-data/inventory.json', import.meta.url).pathname);
 const schemas = [...new Set(plan.map((p) => p.schema))].sort();

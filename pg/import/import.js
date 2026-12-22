@@ -10,7 +10,7 @@
 //   --only=<schema>   restrict to one target schema
 //   --skip-work       skip *_work (facet-work runtime sqlite) tables
 //   --min-free-mb=N   abort bulk load when node free disk < N MB (default 1200)
-'use strict';
+
 import fs from 'node:fs';
 import { buildPlan, orderPlan, ddlFor, qualified } from './lib/model.js';
 import { spawnDump, rangeInfo, psqlCopy, applySql, pgScalar, isTransient } from './lib/transport.js';
@@ -49,7 +49,7 @@ async function freeMb() {
   try {
     const df = sh(`kubectl --context cheap-ts -n postgres exec postgres-0 -- df -P /`).trim().split('\n').pop();
     return Math.round(parseInt(df.split(/\s+/)[3], 10) / 1024);
-  } catch (e) {
+  } catch {
     return null;
   }
 }
@@ -78,7 +78,7 @@ async function loadTable(p, t, qt, cols, where = null) {
     // A failed/aborted COPY can leave partially committed rows; wipe them before retrying
     // so a retry cannot collide on the primary key.
     if (attempt > 1) {
-      try { await truncateTable(qt); } catch (e) { /* truncate itself retried transiently */ }
+      try { await truncateTable(qt); } catch { /* truncate itself retried transiently */ }
     }
     const dump = spawnDump(p.path, t.table, 'cheap-7', where);
     let sshErr = '';

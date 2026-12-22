@@ -16,7 +16,7 @@ import Database from "better-sqlite3";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { storeDir } from "./paths.js";
-import { openPlatformStore, isPgHandle, splitSqlStatements } from "./lib/platform-store.js";
+import { openPlatformStore, isPgHandle } from "./lib/platform-store.js";
 import { resolvePlatformBackend } from "./lib/platform-pg-url.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -2289,15 +2289,6 @@ function latestVersion() {
 // 兼容旧测试/调用方的环境变量名（新解析器在 lib/platform-pg-url.js 里，
 // PLATFORM_PG_URI / PLATFORM_PG_URL / PG_URL 优先，旧 DAAS_/FD_OPEN_DATA_MCP_/
 // PG_DATABASE_URL 继续认）。
-const PG_URL_ENV_NAMES = [
-  "PLATFORM_PG_URI",
-  "PLATFORM_PG_URL",
-  "PG_URL",
-  "DAAS_DATABASE_URL",
-  "FD_OPEN_DATA_MCP_DATABASE_URL",
-  "PG_DATABASE_URL",
-];
-
 export function resolveDbBackend(env = process.env) {
   const r = resolvePlatformBackend(env, { kind: "main" });
   return { backend: r.backend, url: r.url, reason: r.reason, schema: r.schema };

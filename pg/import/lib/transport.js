@@ -1,6 +1,6 @@
 // Transport: read SQLite read-only on cheap-7 via ssh worker, pipe into psql \copy inside PG pod.
-'use strict';
-import { spawn, spawnSync, execSync } from 'node:child_process';
+
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 

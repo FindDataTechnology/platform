@@ -60,6 +60,9 @@ render_dispatch() {
   # 保留现有 dispatch plist 的业务环境，只把 TIDE_PG_* 指向共享 PG。
   # 这里按固定模板重写（与现有 plist 字段一一对应），密码由 TIDE_PG_PASSWORD 注入。
   local plist="$AGENT_DIR/${DISPATCH_LABEL}.plist"
+  # 本机 launchd 部署事实：随 HOME 渲染，不在源码硬编码 /Users 绝对路径。
+  local facet_dir="$HOME/.facet"
+  local tide_launch="$HOME/finddata/paas-tide-pump-wt/scripts/tide-launch.sh"
   cat > "$plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -70,13 +73,13 @@ render_dispatch() {
 		<key>ACP_STARTUP_TIMEOUT_MS</key><string>90000</string>
 		<key>FACET_BROWSER_BASE_URL</key><string>http://127.0.0.1:3155</string>
 		<key>FACET_BROWSER_OWNER</key><string>owner@local</string>
-		<key>FACET_EVIDENCE_DIR</key><string>/Users/chengsishi/.facet/evidence</string>
-		<key>FACET_LLM_KEY_PATH</key><string>/Users/chengsishi/.facet/llm-key.json</string>
-		<key>HOME</key><string>/Users/chengsishi</string>
-		<key>LLM_DEFAULT_STORE</key><string>/Users/chengsishi/.facet/llm-default.json</string>
-		<key>LLM_PROVIDERS_STORE</key><string>/Users/chengsishi/.facet/llm-providers.json</string>
+		<key>FACET_EVIDENCE_DIR</key><string>${facet_dir}/evidence</string>
+		<key>FACET_LLM_KEY_PATH</key><string>${facet_dir}/llm-key.json</string>
+		<key>HOME</key><string>${HOME}</string>
+		<key>LLM_DEFAULT_STORE</key><string>${facet_dir}/llm-default.json</string>
+		<key>LLM_PROVIDERS_STORE</key><string>${facet_dir}/llm-providers.json</string>
 		<key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
-		<key>PLATFORM_DATA_DIR</key><string>/Users/chengsishi/.facet/data</string>
+		<key>PLATFORM_DATA_DIR</key><string>${facet_dir}/data</string>
 		<key>TIDE_PG_DATABASE</key><string>${TIDE_PG_DATABASE}</string>
 		<key>TIDE_PG_HOST</key><string>${TIDE_PG_HOST}</string>
 		<key>TIDE_PG_PASSWORD</key><string>${TIDE_PG_PASSWORD}</string>
@@ -91,7 +94,7 @@ render_dispatch() {
 	<key>ProgramArguments</key>
 	<array>
 		<string>/bin/bash</string>
-		<string>/Users/chengsishi/finddata/paas-tide-pump-wt/scripts/tide-launch.sh</string>
+		<string>${tide_launch}</string>
 	</array>
 	<key>RunAtLoad</key><true/>
 	<key>SoftResourceLimits</key>
