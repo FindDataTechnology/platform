@@ -51,6 +51,7 @@ import { registerSolutionRoutes } from "./solution-routes.js";
 import { registerSessionRoutes } from "./session-routes.js";
 import { localIdentityPosture, localIdentity, registerBoardRoutes } from "./board-dispatch.js";
 import { registerTideOverviewRoutes, registerTideConfigRoute, tideDbPath } from "./tide-overview-routes.js";
+import { registerAssistantRoutes, readRetroFromDb } from "./assistant-routes.js";
 import { registerTideTaskRoutes } from "./tide-task-routes.js";
 // Tide read-face backend resolution (PG-first, SQLite fallback) — one shared
 // opener so every /api/tide/* face picks the same source.
@@ -363,6 +364,15 @@ if (localPosture.localMode) {
 // the honest mount reason. The write face above exists only in the localMode
 // block, so the read face and the write face agree by construction.
 registerTideOverviewRoutes(app, { resolveUser, posture: localPosture });
+registerAssistantRoutes(app, {
+  resolveUser,
+  readSlotsSnapshot: async () => {
+    const { readSlotsSnapshot } = await import("./tide-slots.js");
+    return readSlotsSnapshot({ target: Number(process.env.TIDE_SLOT_TARGET || 18) || 18 });
+  },
+  getMetrics: () => ({ ok: true, service: "facet", ...requestMetrics.snapshot(), uptimeSec: Math.round(process.uptime()), rssBytes: process.memoryUsage().rss }),
+  readRetro: ({ days = 7 } = {}) => readRetroFromDb(tideDbPath(), days),
+});
 
 // Task detail / lanes surface (facet-task-dashboard-interaction 1.1): the
 // board could READ cards but had no detail or action face. Same two-posture
