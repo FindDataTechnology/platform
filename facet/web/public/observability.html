@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Facet 观测看板 — 运行时与收尾质量</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; background: #0e1116; color: #e6e9ef; }
+  header { padding: 18px 24px 10px; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  header h1 { font-size: 20px; margin: 0; font-weight: 650; }
+  header .meta { color: #8b95a5; font-size: 12px; }
+  button { background: #1c2430; color: #dfe6f1; border: 1px solid #2c3a4d; border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 12px; }
+  main { padding: 6px 24px 40px; display: grid; gap: 22px; }
+  section { background: #131923; border: 1px solid #202a38; border-radius: 14px; padding: 16px 18px; }
+  section h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+  section .sub { color: #8b95a5; font-size: 12px; margin-bottom: 12px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 10px; }
+  .card { background: #0f141d; border: 1px solid #1f2a3a; border-radius: 10px; padding: 10px 12px; }
+  .card .k { color: #8b95a5; font-size: 11px; letter-spacing: .02em; }
+  .card .v { font-size: 22px; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .card .u { color: #7d8a9c; font-size: 11px; margin-left: 3px; font-weight: 400; }
+  .bad { color: #ff7a7a; } .good { color: #62d98b; } .warn { color: #ffc857; }
+  .bars { margin-top: 12px; display: grid; gap: 6px; }
+  .bar { display: grid; grid-template-columns: 220px 1fr 52px; gap: 8px; align-items: center; font-size: 12px; }
+  .bar .track { height: 8px; background: #1b2431; border-radius: 99px; overflow: hidden; }
+  .bar .fill { height: 100%; background: #4c8dff; border-radius: 99px; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; margin-top: 10px; }
+  th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid #1d2735; font-variant-numeric: tabular-nums; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: #8b95a5; font-weight: 500; }
+  .err { color: #ff9b9b; font-size: 12px; margin-top: 8px; }
+  code { color: #9ec1ff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Facet 观测看板</h1>
+  <span class="meta" id="meta">加载中…</span>
+  <button onclick="refresh()">立即刷新</button>
+</header>
+<main>
+  <section>
+    <h2>L1 · Facet 平台运行时</h2>
+    <div class="sub">来源 <code>GET /api/metrics</code>（broker 进程内环形缓冲，每 15 秒自动刷新）</div>
+    <div class="cards" id="l1"></div>
+    <div class="err" id="l1err"></div>
+  </section>
+  <section>
+    <h2>Tide 收尾与质量（L3）</h2>
+    <div class="sub">来源 <code>GET /api/tide/retro?days=7</code>（tide-retro 日桶快照 · 会话最后总结）</div>
+    <div class="cards" id="retro"></div>
+    <div id="retroExtra"></div>
+    <div class="err" id="retroerr"></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const pct = (v) => (v == null ? "—" : (Number(v) * 100).toFixed(1) + "%");
+const num = (v, d = 2) => (v == null ? "—" : Number(v).toFixed(d));
+const mb = (b) => (b == null ? "—" : (Number(b) / 1048576).toFixed(1));
+const secs = (s) => { if (s == null) return "—"; s = Number(s); if (s < 60) return s + "s"; if (s < 3600) return Math.floor(s / 60) + "m"; return (s / 3600).toFixed(1) + "h"; };
+function card(k, v, u = "", cls = "") { return `<div class="card"><div class="k">${k}</div><div class="v ${cls}">${v}<span class="u">${u}</span></div></div>`; }
+function bars(list) {
+  if (!list || !list.length) return "";
+  const max = Math.max(...list.map((x) => x.count || 0), 1);
+  return `<div class="bars">` + list.map((x) => `<div class="bar"><div>${x.key}</div><div class="track"><div class="fill" style="width:${Math.max(2, (x.count / max) * 100)}%"></div></div><div>${x.count}</div></div>`).join("") + `</div>`;
+}
+async function refresh() {
+  $("meta").textContent = "刷新中…";
+  try {
+    const m = await fetch("/api/metrics", { cache: "no-store" }).then((r) => r.json());
+    $("l1").innerHTML = [
+      card("broker 存活", m.ok ? "1" : "0", "bool", m.ok ? "good" : "bad"),
+      card("近 1 分钟请求", m.requests1m ?? "—", "req"),
+      card("QPS", m.qps1m ?? "—", "req/s"),
+      card("5xx 错误率", m.errorRate5m == null ? "—" : pct(m.errorRate5m), "", (m.errorRate5m ?? 0) > 0.05 ? "bad" : "good"),
+      card("延迟 P50", m.latencyP50Ms ?? "—", "ms"),
+      card("延迟 P95", m.latencyP95Ms ?? "—", "ms"),
+      card("RSS", mb(m.rssBytes), "MiB"),
+      card("运行时长", secs(m.uptimeSec), ""),
+      card("累计 /api 请求", m.requestsTotal ?? "—", "req"),
+    ].join("");
+    $("l1err").textContent = "";
+  } catch (e) { $("l1err").textContent = "读取 /api/metrics 失败：" + e; }
+  try {
+    const r = await fetch("/api/tide/retro?days=7", { cache: "no-store" }).then((x) => x.json());
+    if (!r.ok) throw new Error(r.error + " " + (r.detail || ""));
+    const m = r.metrics || {};
+    $("retro").innerHTML = [
+      card("收尾 ok 率", pct(m.settle_ok_rate), "", (m.settle_ok_rate ?? 1) < 0.6 ? "bad" : "good"),
+      card("一次通过率", pct(m.first_pass_rate), "", (m.first_pass_rate ?? 1) < 0.8 ? "warn" : "good"),
+      card("返工率", pct(m.rework_rate), "", (m.rework_rate ?? 0) > 0.15 ? "bad" : "good"),
+      card("gate 通过率", pct(m.gate_pass_rate), ""),
+      card("收尾总数", m.settled_total ?? "—", "条"),
+      card("收尾 ok", m.settled_ok ?? "—", "条"),
+      card("返工卡", m.rework_cards ?? "—", "张"),
+      card("一次通过卡", m.first_pass_cards ?? "—", "张"),
+      card("gate 判定/通过", (m.gate_total ?? "—") + " / " + (m.gate_pass ?? "—"), "次"),
+      card("超时事件", m.timeout_events ?? "—", "次"),
+    ].join("");
+    const rows = (r.buckets || []).map((b) => { const x = b.metrics || {}; return `<tr><td>${b.bucket}</td><td>${x.settled_total ?? "—"}</td><td>${pct(x.settle_ok_rate)}</td><td>${pct(x.first_pass_rate)}</td><td>${pct(x.rework_rate)}</td><td>${pct(x.gate_pass_rate)}</td></tr>`; }).join("");
+    $("retroExtra").innerHTML =
+      `<div style="margin-top:14px;color:#8b95a5;font-size:12px">主阻塞原因（top block reasons）</div>` + bars(r.top_block_reasons) +
+      `<div style="margin-top:14px;color:#8b95a5;font-size:12px">收尾标签（closing tags）</div>` + bars(r.closing_tags_top) +
+      (rows ? `<table><thead><tr><th>日桶</th><th>收尾总数</th><th>收尾 ok 率</th><th>一次通过率</th><th>返工率</th><th>gate 通过率</th></tr></thead><tbody>${rows}</tbody></table>` : `<div class="err">暂无日桶快照（${r.empty || "等待 tide-retro 首次采集"}）</div>`);
+    $("retroerr").textContent = "";
+  } catch (e) { $("retroerr").textContent = "读取 /api/tide/retro 失败：" + e; }
+  $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 每 15 秒自动刷新";
+}
+refresh();
+setInterval(refresh, 15000);
+</script>
+</body>
+</html>
