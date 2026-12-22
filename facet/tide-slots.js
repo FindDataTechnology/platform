@@ -482,7 +482,7 @@ export function readSlotsSnapshot({
   // 计划逐条状态
   const claimedKeys = new Set([...claimBySlot.values()].map((c) => c.key));
   const planEntries = Array.isArray(plan.entries) ? plan.entries : [];
-  const planPreview = planEntries.slice(0, 40).map((e) => {
+  const planWithStatus = planEntries.map((e) => {
     const changeId = e.changeId ?? e.change ?? null;
     const mode = e.mode ?? "pool";
     const key = `${mode}|${changeId}`;
@@ -492,7 +492,12 @@ export function readSlotsSnapshot({
     else if (changeId && poolControl.has(changeId)) entryStatus = "paused";
     return { changeId, mode, key, redo: Boolean(e.redo), redoList: Array.isArray(e.redo) ? e.redo : [], priority: e.priority ?? null, status: entryStatus };
   });
-  const claimableChangeIds = new Set(planPreview.filter((e) => e.status === "claimable" && e.changeId).map((e) => e.changeId));
+  const planPreview = planWithStatus.slice(0, 40);
+  const planDistinctChanges = new Set(planEntries.map((e) => e.changeId ?? e.change).filter(Boolean)).size;
+  const planClaimed = planWithStatus.filter((e) => e.status === "claimed").length;
+  const planInFlight = planWithStatus.filter((e) => e.status === "in-flight").length;
+  const planPaused = planWithStatus.filter((e) => e.status === "paused").length;
+  const claimableChangeIds = new Set(planWithStatus.filter((e) => e.status === "claimable" && e.changeId).map((e) => e.changeId));
   const claimableCount = claimableChangeIds.size;
 
   // 固定席位：以 worker 的 TIDE_SLOT_ID 为准（1..N），补齐到 target
@@ -517,8 +522,8 @@ export function readSlotsSnapshot({
   let idleNote = "";
   if (idleSeats > 0) {
     if (planEntries.length === 0) idleNote = "计划为空：drive 还没发布下一拍";
-    else if (claimableCount === 0) idleNote = `没有可领的活：计划 ${planEntries.length} 条里 ${planEntries.filter((e) => e.status === "claimed").length} 条已被领，其余同一 change 已在跑、暂停/排空或等待释放`;
-    else idleNote = `可领的活只有 ${claimableCount} 个 change，而空闲席位 ${idleSeats} 个——活不够分`;
+    else if (claimableCount === 0) idleNote = `当前计划里没有可领的活：计划 ${planEntries.length} 条 / ${planDistinctChanges} 个 change（已领 ${planClaimed}、在跑 ${planInFlight}、暂停 ${planPaused}），其余同一 change 已在跑、暂停/排空或等待释放`;
+    else idleNote = `当前计划里可领的活只有 ${claimableCount} 个 change（计划 ${planEntries.length} 条 / 去重 ${planDistinctChanges} 个 change：已领 ${planClaimed}、在跑 ${planInFlight}、暂停 ${planPaused}），空闲席位 ${idleSeats} 个——活不够分；累计 openspec change 多数在跑、等 merge/CI、阻塞或暂停，不在本拍可领计划里`;
   }
 
   const slots = [];
@@ -609,6 +614,7 @@ export function readSlotsSnapshot({
     claims: claimBySlot.size,
     queue: planEntries.length,
     claimable: claimableCount,
+    planStats: { entries: planEntries.length, distinctChanges: planDistinctChanges, claimed: planClaimed, inFlight: planInFlight, paused: planPaused, claimable: claimableCount },
     idleNote,
     planUpdatedAt: plan.updatedAt ?? null,
     planPreview,
