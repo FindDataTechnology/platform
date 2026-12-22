@@ -5585,9 +5585,9 @@ export function listAuditTimeline({
   const nowMs = Date.now();
   const revocableClause =
     revocable === true
-      ? "AND reversible_until IS NOT NULL AND reversible_until > @nowMs"
+      ? "AND reversible_until IS NOT NULL AND reversible_until > CAST(@nowMs AS BIGINT)"
       : revocable === false
-        ? "AND (reversible_until IS NULL OR reversible_until <= @nowMs)"
+        ? "AND (reversible_until IS NULL OR reversible_until <= CAST(@nowMs AS BIGINT))"
         : "";
   const said = db
     .prepare(
@@ -5595,20 +5595,20 @@ export function listAuditTimeline({
               mandate_ref AS mandateRef, content_digest AS contentDigest, reversible_until AS reversibleUntil,
               audience AS subject_line
        FROM outbound_ledger
-       WHERE (@subject IS NULL OR instr(audience, @subject) > 0)
-         AND (@audience IS NULL OR audience = @audience)
-         AND (@discloseLevel IS NULL OR disclose_level = @discloseLevel)
+       WHERE (CAST(@subject AS TEXT) IS NULL OR instr(audience, CAST(@subject AS TEXT)) > 0)
+         AND (CAST(@audience AS TEXT) IS NULL OR audience = CAST(@audience AS TEXT))
+         AND (CAST(@discloseLevel AS TEXT) IS NULL OR disclose_level = CAST(@discloseLevel AS TEXT))
          ${revocableClause}
-         ${principal !== null ? "AND principal = @principal" : ""}`
+         ${principal !== null ? "AND principal = CAST(@principal AS TEXT)" : ""}`
     )
     .all({ subject, audience, discloseLevel, revocable, nowMs, principal });
   const did = db
     .prepare(
       `SELECT created_at AS ts, 'did' AS kind, target AS subject_line, line, risk, impact_text AS impactText
        FROM action_audit
-       WHERE (@subject IS NULL OR target = @subject)
-         AND (@target IS NULL OR target = @target)
-         ${principal !== null ? "AND principal = @principal" : ""}`
+       WHERE (CAST(@subject AS TEXT) IS NULL OR target = CAST(@subject AS TEXT))
+         AND (CAST(@target AS TEXT) IS NULL OR target = CAST(@target AS TEXT))
+         ${principal !== null ? "AND principal = CAST(@principal AS TEXT)" : ""}`
     )
     .all({ subject, target, principal });
   // Newest first across BOTH sources: comparing ISO strings works because both
@@ -5827,11 +5827,11 @@ export function listResources({
     ...group.params,
     ...tagParams,
   };
-  const where = `WHERE (@type IS NULL OR type = @type)
-      AND (@q IS NULL OR title LIKE @q ESCAPE '\\')
-      AND (@since IS NULL OR created_at >= @since)
-      AND (@until IS NULL OR created_at <= @until)
-      AND (@tier IS NULL OR ${tierValid ? "tier = @tier" : "1=1"})
+  const where = `WHERE (CAST(@type AS TEXT) IS NULL OR type = CAST(@type AS TEXT))
+      AND (CAST(@q AS TEXT) IS NULL OR title LIKE CAST(@q AS TEXT) ESCAPE '\\')
+      AND (CAST(@since AS TEXT) IS NULL OR created_at >= CAST(@since AS TEXT))
+      AND (CAST(@until AS TEXT) IS NULL OR created_at <= CAST(@until AS TEXT))
+      AND (CAST(@tier AS TEXT) IS NULL OR ${tierValid ? "tier = CAST(@tier AS TEXT)" : "1=1"})
       ${tagClause}
       ${group.clause}`;
   const items = db
@@ -5861,9 +5861,9 @@ function emptyFacets() {
 function countGroups({ q = null, since = null, until = null } = {}) {
   if (!dbReady) return emptyFacets();
   const params = { q, since, until };
-  const where = `WHERE (@q IS NULL OR title LIKE @q ESCAPE '\\')
-      AND (@since IS NULL OR created_at >= @since)
-      AND (@until IS NULL OR created_at <= @until)`;
+  const where = `WHERE (CAST(@q AS TEXT) IS NULL OR title LIKE CAST(@q AS TEXT) ESCAPE '\\')
+      AND (CAST(@since AS TEXT) IS NULL OR created_at >= CAST(@since AS TEXT))
+      AND (CAST(@until AS TEXT) IS NULL OR created_at <= CAST(@until AS TEXT))`;
   const facets = emptyFacets();
   for (const row of db
     .prepare(`SELECT ${GROUP_EXPR} AS g, COUNT(*) AS n FROM resources ${where} GROUP BY g`)
@@ -6138,8 +6138,8 @@ export function latestChartForSession(sessionId, sinceIso = null) {
   return (
     stmt(
       `SELECT ${RESOURCE_COLS} FROM resources
-       WHERE type = 'chart' AND session_id = @session_id
-         AND (@since IS NULL OR created_at >= @since)
+       WHERE type = 'chart' AND session_id = CAST(@session_id AS TEXT)
+         AND (CAST(@since AS TEXT) IS NULL OR created_at >= CAST(@since AS TEXT))
        ORDER BY created_at DESC, rowid DESC LIMIT 1`
     ).get({ session_id: String(sessionId), since: sinceIso ?? null }) ?? null
   );
@@ -6229,9 +6229,9 @@ export function listChartRefreshes(bindingId, { since = null, until = null, limi
     limit: Math.max(1, Number(limit) || 100),
     offset: Math.max(0, Number(offset) || 0),
   };
-  const where = `WHERE binding_id = @bindingId
-    AND (@since IS NULL OR fetched_at >= @since)
-    AND (@until IS NULL OR fetched_at <= @until)`;
+  const where = `WHERE binding_id = CAST(@bindingId AS TEXT)
+    AND (CAST(@since AS TEXT) IS NULL OR fetched_at >= CAST(@since AS TEXT))
+    AND (CAST(@until AS TEXT) IS NULL OR fetched_at <= CAST(@until AS TEXT))`;
   const items = db
     .prepare(
       `SELECT id, binding_id AS bindingId, fetched_at AS fetchedAt, trigger, outcome,
