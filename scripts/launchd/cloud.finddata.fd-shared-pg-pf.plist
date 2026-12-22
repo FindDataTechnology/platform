@@ -19,7 +19,7 @@
 		<string>-o</string>
 		<string>ExitOnForwardFailure=yes</string>
 		<string>-i</string>
-		<string>/Users/chengsishi/.ssh/id_ed25519</string>
+		<string>~/.ssh/id_ed25519</string>
 		<string>-o</string>
 		<string>IdentitiesOnly=yes</string>
 		<string>-L</string>
