@@ -255,6 +255,20 @@ bash "${SMOKE}" "${TMP}/bad-digest-bundle" --report-out "${TMP}/r15.md" >/dev/nu
 grep -q "| SMK-21 | 镜像 digest 锁定 | FAIL |" "${TMP}/r15.md"
 check "malformed digests are FAIL, not counted as locked" $?
 
+# 21f) 10 个已锁 + 1 个浮动 tag：旧口径只数合法 digest 个数，判 `PASS | 10 个 digest`
+#      （实测），那条 `:latest` 从未被看。inventory 口径要求每条 image: 行都锁。
+mkdir -p "${TMP}/float-bundle"
+{
+    echo 'services:'
+    for i in $(seq 1 10); do
+        printf '  s%d:\n    image: registry.local/x@sha256:%s\n' "${i}" "$(printf 'a%.0s' {1..64})"
+    done
+    printf '  float:\n    image: registry.local/x:latest\n'
+} > "${TMP}/float-bundle/docker-compose.yaml"
+bash "${SMOKE}" "${TMP}/float-bundle" --report-out "${TMP}/r16.md" >/dev/null 2>&1
+grep -q "| SMK-21 | 镜像 digest 锁定 | FAIL |" "${TMP}/r16.md"
+check "a floating tag beside ten locked images is FAIL" $?
+
 echo "----"
 echo "shell_assertions=$((pass + fail)) failed=${fail}"
 [[ ${fail} -eq 0 ]]

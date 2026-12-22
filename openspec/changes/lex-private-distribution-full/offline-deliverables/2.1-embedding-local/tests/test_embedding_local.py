@@ -257,18 +257,18 @@ class TestCompare(unittest.TestCase):
         b = [math.cos(angle), math.sin(angle)]
         sim = consistency.cosine(a, b)
         self.assertTrue(
-            consistency.compare([{"id": "x", "vector": a}], {"x": b}, sim, 2)["summary"]["ok"]
+            consistency.compare([{"id": "x", "text": "t", "vector": a}], {"x": b}, sim, 2)["summary"]["ok"]
         )
         self.assertFalse(
             consistency.compare(
-                [{"id": "x", "vector": a}], {"x": b}, sim + 1e-9, 2
+                [{"id": "x", "text": "t", "vector": a}], {"x": b}, sim + 1e-9, 2
             )["summary"]["ok"]
         )
 
     def test_dim_mismatch_fails_even_if_cosine_computable(self) -> None:
         # 3 维 vs 3 维（余弦可算），但 expected_dim=4 → 不算通过
         report = consistency.compare(
-            [{"id": "x", "vector": [1.0, 0.0, 0.0]}],
+            [{"id": "x", "text": "t", "vector": [1.0, 0.0, 0.0]}],
             {"x": [1.0, 0.0, 0.0]},
             threshold=0.9,
             expected_dim=4,
@@ -278,7 +278,7 @@ class TestCompare(unittest.TestCase):
 
     def test_missing_candidate_is_named(self) -> None:
         report = consistency.compare(
-            [{"id": "chunk-7", "vector": [1.0, 0.0]}], {}, threshold=0.9, expected_dim=2
+            [{"id": "chunk-7", "text": "t", "vector": [1.0, 0.0]}], {}, threshold=0.9, expected_dim=2
         )
         self.assertEqual(report["details"][0]["status"], "MISSING_CANDIDATE")
         self.assertEqual(report["summary"]["failed_ids"], ["chunk-7"])
@@ -291,9 +291,9 @@ class TestCompare(unittest.TestCase):
 
     def test_summary_stats_exact(self) -> None:
         samples = [
-            {"id": "a", "vector": [1.0, 0.0]},
-            {"id": "b", "vector": [1.0, 0.0]},
-            {"id": "c", "vector": [1.0, 0.0]},
+            {"id": "a", "text": "t-a", "vector": [1.0, 0.0]},
+            {"id": "b", "text": "t-b", "vector": [1.0, 0.0]},
+            {"id": "c", "text": "t-c", "vector": [1.0, 0.0]},
         ]
         candidates = {"a": [1.0, 0.0], "b": [1.0, 0.0], "c": [-1.0, 0.0]}
         summary = consistency.compare(samples, candidates, 0.99, 2)["summary"]
@@ -483,6 +483,50 @@ class TestCli(unittest.TestCase):
             )
         self.assertEqual(code, 1)
 
+    def test_empty_chunk_text_is_not_evidence(self) -> None:
+        """空 chunk_text 无法重嵌入，不能拿既有向量跟自己对上就判一致。
+
+        真实形态：Qdrant payload 的 chunk_text 被清空 / 上游抓取漏列时，
+        `--candidates` 通道（离线比对）仍可能拿到同一 id 的既有向量。
+        旧口径对空 text 不做判定 → 1/1 passed exit 0（实测），是「没证据」盖成「一致」。
+        """
+        samples = self.tmp / "empty-text.json"
+        samples.write_text(
+            json.dumps([{"id": "a", "text": "", "existing_vector": [1.0, 0.0]}]),
+            encoding="utf-8",
+        )
+        self.candidates.write_text(json.dumps({"a": [1.0, 0.0]}), encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            code = consistency.main(
+                ["--samples", str(samples), "--candidates", str(self.candidates), "--dim", "2"]
+            )
+        self.assertEqual(code, 1, err.getvalue())
+        self.assertIn("空 chunk_text", err.getvalue())
+        self.assertIn("无重嵌入证据", err.getvalue())
+
+    def test_empty_chunk_text_report_records_no_evidence(self) -> None:
+        """--report-out 必须把「空正文=无证据」写进报告，不能只靠 stderr 判词。"""
+        samples = self.tmp / "empty-text.json"
+        samples.write_text(
+            json.dumps([{"id": "a", "text": "", "existing_vector": [1.0, 0.0]}]),
+            encoding="utf-8",
+        )
+        self.candidates.write_text(json.dumps({"a": [1.0, 0.0]}), encoding="utf-8")
+        report_path = self.tmp / "report.json"
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            code = consistency.main(
+                [
+                    "--samples", str(samples), "--candidates", str(self.candidates),
+                    "--dim", "2", "--report-out", str(report_path),
+                ]
+            )
+        self.assertEqual(code, 1)
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertFalse(report["summary"]["ok"])
+        self.assertEqual(report["summary"]["no_evidence"], [{"id": "a", "reason": "chunk_text 为空，无法重嵌入"}])
+        self.assertEqual(report["details"][0]["status"], "NO_EVIDENCE")
+
     def test_bad_samples_input_exit_2(self) -> None:
         self.candidates.write_text(json.dumps({"1": [1.0, 0.0]}), encoding="utf-8")
         bad = self.tmp / "bad.json"
@@ -494,6 +538,13 @@ class TestCli(unittest.TestCase):
             )
         self.assertEqual(code, 2)
         self.assertIn("缺 id", err.getvalue())
+
+    def test_falsy_text_is_not_replaced_by_chunk_text(self) -> None:
+        """`text: 0` 或 `text: false` 是坏数据，不得被 `or` 回退成同记录里的 chunk_text。"""
+        samples = consistency.normalize_samples(
+            [{"id": "x", "text": 0, "chunk_text": "正文", "existing_vector": [1.0, 0.0]}]
+        )
+        self.assertEqual(samples[0]["text"], "0", "坏 text 不得回退成 chunk_text")
 
     def test_openai_style_normalizer_rejects_missing_vector(self) -> None:
         with self.assertRaises(ValueError):

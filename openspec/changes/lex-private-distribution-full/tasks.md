@@ -188,3 +188,47 @@ B=生产 pod 重建数据集（生产库只读 + LLM 预算 + 86GB 级 GPU，dra
   4.1 wire 会签/5.1 整机冒烟/5.2 主 spec 注记）全部保持未勾，如实报
   BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动权重/实例/推理路径。
   CI 判据仍结构性 no-run（分支未推公开仓）。
+
+## 本轮收口（2026-12-23，波次 backlog-1797975541932-988ar6，基线 adb922ae4f）
+
+**代码侧本轮（第 25 轮，2.1 离线一致性通道空 chunk_text 假绿收口）**：
+
+- **2.1 `verify_embedding_consistency.py`**：`--candidates` 离线通道对空 `chunk_text`
+  旧口径不做判定——实测 `samples=[{"id":"a","text":"","existing_vector":[1,0]}]` +
+  `candidates={"a":[1,0]}` + `--dim 2` 输出 `total=1 passed=1 failed=0 …` 且 **exit 0**，
+  把「没有可重嵌入正文」盖成「向量口径一致」。现：`compare()` 记
+  `status=NO_EVIDENCE` + `summary.no_evidence`、`ok=False`，CLI 具名点名并 exit 1
+  （坏输入仍 exit 2；`--report-out` 报告同带 `no_evidence`）；正文取值改为「`text`
+  键在就用它，只有键缺失才取 `chunk_text`」——旧口径 `or` 串联让 `text: 0` 被同记录
+  `chunk_text` 顶替（实测旧件 normalize 后 text='正文'）。新增 3 条钉测，
+  单文件 61 测全绿；旧件对同一探针 rc=0（真红对照）。
+- 全 kit 复跑：单测 `suites=10 failed=0 tests=329`（上轮 326）；shell
+  `shell_suites=6 failed=0 assertions=82`（与上轮持平）；`openspec validate
+  lex-private-distribution-full --strict` EXIT=0（INFO skip_specs）。
+  见 `notes/25.0-empty-chunk-text-no-evidence.md`。
+- 环境门任务（0.2/0.3/1.1/1.2/2.1 权重与断网实测/3.1 隔离环境一键安装/3.2 真机 N→N+1/
+  4.1 wire 会签/5.1 整机冒烟/5.2 主 spec 注记）全部保持未勾，如实报
+  BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动权重/实例/推理路径。
+  CI 判据仍结构性 no-run（分支未推公开仓）。
+
+## 本轮收口（2026-12-23，波次 backlog-1797978184169-muu7lf，基线 900b222d2）
+
+**代码侧本轮（第 26 轮，3.1 manifest 必填 null + 5.1 digest inventory 两类 fail-open 收口）**：
+
+- **3.1 `validate-manifest.py`**：必填 string 字段为 `null` 时静默跳过——实测
+  `build_timestamp: null` + `builder_version: null` 的清单仍 `[manifest] OK`、exit 0
+  （schema 要求 string）。现两字段显式判 `null` 为红；钉测 1 条覆盖 2 个字段，
+  旧件实跑 `FAILED (failures=1)` 真红，新件 33 测全绿。
+- **5.1 `run-offline-smoke.sh` SMK-21**：旧口径只数合法 `@sha256:64hex` 的**个数**，
+  10 个已锁镜像 + 1 个 `:latest` 判 `PASS | 10 个 digest`（实测 exit 2 只因其它项
+  BLOCKED，digest 判据本身看不懂浮动 tag）。现按 inventory 口径：每条 `image:` 行都
+  必须带合法 `@sha256:64hex`，否则 FAIL 并指名未锁镜像；钉测 1 条（旧件 1F 真红，
+  新件 27/27 绿）。
+- 读数：单测 `suites=10 failed=0 tests=330`（上轮 329）；shell
+  `shell_suites=6 failed=0 assertions=83`（上轮 82）；跑批器钉测
+  `shell_assertions=4 failed=0`；`openspec validate lex-private-distribution-full --strict`
+  为 valid（`[INFO] skip_specs`）。见 `notes/26.0-manifest-null-and-digest-inventory-fail-closed.md`。
+- 环境门任务（0.2/0.3/1.1/1.2/2.1 权重与断网实测/3.1 隔离环境一键安装/3.2 真机 N→N+1/
+  4.1 wire 会签/5.1 整机冒烟/5.2 主 spec 注记）全部保持未勾，如实报
+  BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动权重/实例/推理路径。
+  CI 判据仍结构性 no-run（分支未推公开仓）。

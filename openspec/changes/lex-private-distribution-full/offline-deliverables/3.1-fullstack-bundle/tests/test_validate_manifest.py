@@ -235,6 +235,18 @@ class TestSchemaTypeHoles(unittest.TestCase):
             "build_command 必须是非空字符串",
         )
 
+    def test_null_required_strings_are_red(self) -> None:
+        # 必填 string 字段写成 null：旧口径 `value is not None and ...` 把 null 当
+        # 「跳过校验」，实测 `build_timestamp: null` + `builder_version: null` 的清单
+        # 仍 `[manifest] OK: 6 个组件`、exit 0。
+        self.assert_red(
+            lambda m: m.update(build_timestamp=None),
+            "build_timestamp 不得为 null",
+        )
+        self.assert_red(
+            lambda m: m.update(builder_version=None),
+            "builder_version 不得为 null",
+        )
 
 class TestCli(unittest.TestCase):
     def setUp(self) -> None:

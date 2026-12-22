@@ -177,10 +177,18 @@ if [[ -f "${COMPOSE_FILE}" ]]; then
     # 只数 `@sha256:` 出现次数会把 `@sha256:zzz` 也当已锁（实测 12 个垃圾 digest 判 PASS）。
     # 锁定 = 合法 sha256:64hex；非法 digest 单列出来指名。
     N_DIGEST="$(grep -oE '@sha256:[0-9a-f]{64}' "${COMPOSE_FILE}" 2>/dev/null | wc -l | tr -d ' ')"
+    # 只数「合法 digest 的个数」会把浮动 tag 混过去：10 个已锁镜像 + 1 个 `:latest`
+    # 旧口径判 `PASS | 10 个 digest`（实测），未锁的那个从未被看。inventory 口径：
+    # 每条 image: 行都必须带合法 `@sha256:64hex` 才算锁定。
+    UNLOCKED_IMAGES="$(grep -E '^[[:space:]]*image:' "${COMPOSE_FILE}" 2>/dev/null \
+        | sed -E 's/^[[:space:]]*image:[[:space:]]*//; s/[[:space:]]*#.*$//; s/^"//; s/"$//; s/^'"'"'//; s/'"'"'$//' \
+        | grep -vE '^[^[:space:]]+@sha256:[0-9a-f]{64}$' | head -3 | tr '\n' ' ' || true)"
     BAD_DIGEST="$(grep -oE "@sha256:[^[:space:]\"']*" "${COMPOSE_FILE}" 2>/dev/null \
         | grep -vE '^@sha256:[0-9a-f]{64}$' | head -3 | tr '\n' ' ' || true)"
     if [[ -n "${BAD_DIGEST}" ]]; then
         add "SMK-21" "镜像 digest 锁定" "FAIL" "非法 digest: ${BAD_DIGEST}"
+    elif [[ -n "${UNLOCKED_IMAGES}" ]]; then
+        add "SMK-21" "镜像 digest 锁定" "FAIL" "未锁 digest 的镜像: ${UNLOCKED_IMAGES}"
     elif [[ "${N_DIGEST}" -ge 10 ]]; then
         add "SMK-21" "镜像 digest 锁定" "PASS" "${N_DIGEST} 个 digest"
     else

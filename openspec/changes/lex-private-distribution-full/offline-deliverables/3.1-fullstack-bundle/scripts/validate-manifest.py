@@ -92,7 +92,12 @@ def validate(manifest: Any) -> Dict[str, Any]:
 
     for key in ("build_timestamp", "builder_version"):
         value = manifest.get(key)
-        if value is not None and not isinstance(value, str):
+        if key in manifest and value is None:
+            # 必填字段的 null 不是「未给」：schema 要求 string，旧口径
+            # `value is not None and not isinstance(...)` 把 null 当「跳过校验」，
+            # 于是 `build_timestamp: null` / `builder_version: null` 的清单照样绿（实测）。
+            errors.append(f"{key} 不得为 null（schema 要求非空字符串）")
+        elif value is not None and not isinstance(value, str):
             errors.append(f"{key} 必须是字符串: {value!r}")
         elif key == "build_timestamp" and isinstance(value, str) and not TIMESTAMP_RE.match(value):
             errors.append(f"build_timestamp 不符合 ISO 8601 date-time: {value!r}")
