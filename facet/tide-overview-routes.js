@@ -609,4 +609,21 @@ export function registerTideOverviewRoutes(app, {
       opened?.close();
     }
   });
+
+  // GET /api/tide/slots → 数字工位（固定 18 席位；进程树 + 蓝图 + 验证入口 + ETA）
+  let slotsCache = { at: 0, data: null };
+  app.options("/api/tide/slots", (_req, res) => { corsRead(res); res.sendStatus(204); });
+  app.get("/api/tide/slots", async (req, res) => {
+    if (!authFail(req, res)) return;
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      if (!slotsCache.data || Date.now() - slotsCache.at > 3000) {
+        const { readSlotsSnapshot } = await import("./tide-slots.js");
+        slotsCache = { at: Date.now(), data: readSlotsSnapshot({ target: Number(process.env.TIDE_SLOT_TARGET || 18) || 18 }) };
+      }
+      res.json(slotsCache.data);
+    } catch (err) {
+      res.json({ ok: false, error: "slots_unreadable", detail: String(err?.message ?? err).slice(0, 200), slots: [], blueprints: [] });
+    }
+  });
 }
