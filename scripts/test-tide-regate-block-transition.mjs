@@ -250,6 +250,12 @@ test("completeTask still blocks through the same plan (refactor did not fork the
 
 // ── ⑧ 接线：regate 真的调用它（不是「函数存在但没人读」） ──────────────────
 
+test("tide-regate re-opens blocked cards whose fresh verdict is env_gated_pending", () => {
+  const src = readFileSync(SCRIPT, "utf8");
+  assert.match(src, /gate\.verdict === "env_gated_pending" && task\.status === "blocked"/);
+  assert.match(src, /taskTransitionById\(taskId, "ready"/);
+});
+
 test("refreshEvidenceGate carries envGatedPending.taskIds (tide env-round depends on it)", () => {
   const { waveId } = freshLedger();
   newTask(waveId, { taskId: "bl-env--3.1" });

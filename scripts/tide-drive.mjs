@@ -1111,7 +1111,10 @@ export function planRound({ changes, rework = false, inlineRework = false, first
       launch.push({ changeId: c.changeId, ...(c.repo ? { repo: c.repo } : {}), mode: "rework", redo: d.redo, priority: c.priority ?? 0 });
       continue;
     }
-    const live = (c.cards ?? []).filter((t) => ["ready", "queued", "offered", "failed"].includes(t.status));
+    const envPendingJudgeCard = (t) => (t.kind === "review" || t.kind === "verify")
+      && !t.taskId.endsWith("--merge") && t.gateVerdict === "env_gated_pending";
+    const live = (c.cards ?? []).filter((t) => ["ready", "queued", "offered", "failed"].includes(t.status)
+      && !envPendingJudgeCard(t));
     const nonMerge = live.filter((t) => t.kind !== "review" || !t.taskId.endsWith("--merge"));
     const mergeCard = (c.cards ?? []).find((t) => t.taskId.endsWith("--merge"));
     // A merge placeholder left failed/blocked after admission passes (or after
@@ -2759,7 +2762,7 @@ export async function main() {
         envGatedOnly = tasks.length > 0 && tasks.every((t) => t?.cls === "env-gated");
       }
     } catch { envGatedOnly = false; }
-    return { changeId, repo, cards, implementIds, doneImplementIds, envGatedPendingJudgement: cards.some((t) => t.status === "blocked" && (t.kind === "review" || t.kind === "verify") && !t.taskId.endsWith("--merge") && t.gateVerdict === "env_gated_pending"), planGaps, orphanOnly, judgeUnreachable, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId, { repo }), approval: changeApprovalOf(changeId, { repo }), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock, envGatedOnly, ...(poolControlState.pausedChanges.has(changeId) ? { poolPaused: true } : {}), ...(poolControlState.drainedChanges.has(changeId) ? { poolDrained: true } : {}) };
+    return { changeId, repo, cards, implementIds, doneImplementIds, envGatedPendingJudgement: cards.some((t) => t.status !== "done" && (t.kind === "review" || t.kind === "verify") && !t.taskId.endsWith("--merge") && t.gateVerdict === "env_gated_pending"), planGaps, orphanOnly, judgeUnreachable, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId, { repo }), approval: changeApprovalOf(changeId, { repo }), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock, envGatedOnly, ...(poolControlState.pausedChanges.has(changeId) ? { poolPaused: true } : {}), ...(poolControlState.drainedChanges.has(changeId) ? { poolDrained: true } : {}) };
   });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
   // set so the POOL planner sees the honest shape. Steward mode must NOT drop
