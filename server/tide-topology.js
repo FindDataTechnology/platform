@@ -92,13 +92,20 @@ export function blueprintFaceViolation(tool) {
 // invariant of the post, not of whichever duty table a caller injects — a
 // caller that widens the table, the pack allowlist and the role declaration
 // together must still be judged red. Family prefixes are matched against the
-// tool name; `ego` covers the ego-browser lane's tool family.
+// tool name AND the server name: a `playwright-mcp` server with a neutral
+// `snapshot` leaf is still browser automation. `ego` covers the ego-browser
+// lane's tool family.
 export const TIDE_PROPOSER_FORBIDDEN_PREFIXES = Object.freeze(["playwright", "browser", "ego"]);
 
 /** The browser-class family a tool name belongs to, or null when it is clean. */
 export function proposerForbiddenTool(tool) {
   const name = String(tool ?? "").toLowerCase();
   return TIDE_PROPOSER_FORBIDDEN_PREFIXES.find((prefix) => name.startsWith(prefix)) ?? null;
+}
+
+/** The browser-class family a server name belongs to, or null when it is clean. */
+export function proposerForbiddenServer(server) {
+  return proposerForbiddenTool(server);
 }
 
 // Registry-search APIs are a second post-level ban (tide-proposer-recon
@@ -622,6 +629,25 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
           );
         }
       }
+      // A browser-family SERVER with a neutral leaf (`playwright-mcp` +
+      // `snapshot`) satisfies every leaf-prefix check while the runtime really
+      // hands over browser automation. Judge the server names on the two faces
+      // that can name a server: the role declaration and the materialized grant.
+      // Measured 2026-12-22 before this branch: the four books agreeing on
+      // `playwright-mcp` / `snapshot` returned `ok=true errors=[]`.
+      const serverBooked = new Set();
+      const bookServer = (label, server) => {
+        const family = proposerForbiddenServer(server);
+        if (!family || serverBooked.has(server)) return;
+        serverBooked.add(server);
+        fail(
+          errors,
+          "TIDE_ROLE_MCP_TOOLS_FORBIDDEN",
+          `role '${role}' ${label} carries browser-class server '${server}' (${family}) — browser automation is not part of the proposer's face`,
+        );
+      };
+      for (const server of Object.keys(tools)) bookServer("pack declaration server", server);
+      for (const server of Object.keys(delivered)) bookServer("delivered face server", server);
       // Registry-search family. A search server in the role's mcpTools or
       // delivered face can hide behind a neutral leaf name (`web_search`), so
       // server names are judged too; the leaf name is checked for a

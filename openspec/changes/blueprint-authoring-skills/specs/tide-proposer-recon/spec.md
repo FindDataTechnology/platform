@@ -13,7 +13,12 @@
 #### Scenario: 工具面不超范围
 
 - **WHEN** 检查变更后 proposer 的完整工具面（内置 + mcp）
-- **THEN** 无浏览器类工具；无 registry 需新注册的搜索 API（`tavily` / `brave` / `serper` / `serpapi` / `perplexity` / `exa` 族：server 名或族前缀叶任一命中即判 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN`，平台自带的 `websearch` server 及其 `web_search` 叶不在该族）；无 blueprint-author 写工具（`blueprint_save` / `blueprint_validate` 在序列化后的生效工具面里零命中）；blueprint-author 面恰为 `["blueprint_drafts_list"]`
+- **THEN** 无浏览器类工具；**浏览器族 server 名同样算命中**（`playwright` / `browser` / `ego` 前缀的 server，即使其叶名中性如 `snapshot`，也判 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN`）；无 registry 需新注册的搜索 API（`tavily` / `brave` / `serper` / `serpapi` / `perplexity` / `exa` 族：server 名或族前缀叶任一命中即判 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN`，平台自带的 `websearch` server 及其 `web_search` 叶不在该族）；无 blueprint-author 写工具（`blueprint_save` / `blueprint_validate` 在序列化后的生效工具面里零命中）；blueprint-author 面恰为 `["blueprint_drafts_list"]`
+
+#### Scenario: 浏览器族 server + 中性叶
+
+- **WHEN** pack 声明 `playwright-mcp`（allowlist 为 `["snapshot"]`）、提案岗的 `mcpServers` / `mcpTools` 收窄到它、注入的 duty table 也含 `snapshot`（叶名不含任何浏览器前缀）
+- **THEN** `effectiveMcpTools` 真的物化该 server 的 `snapshot`（证明这是活通道，不是声明噪声），`validateTideTopology` SHALL 判 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN` 并点名 `tide-proposer`、server 名与族名；判官 MUST 读 server 名，不能只读叶名前缀。**另一半边**：提案岗省略整张 `resources.mcpServers`、pack 默认把该浏览器族 server 整包物化时，`mcpTools` 里没有任何键可点名它，判官 MUST 在**物化面**上再扫一次 server 名并判同码（错误文本点名 `delivered face server`）——声明面与物化面两面各自可达。活 pack 上该判据零命中
 
 #### Scenario: 蓝图只读叶是唯一授权，写面仍关闭
 

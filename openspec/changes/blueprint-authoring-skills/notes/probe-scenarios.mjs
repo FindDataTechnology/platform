@@ -22,6 +22,7 @@ import {
   TIDE_PROPOSER_FORBIDDEN_PREFIXES,
   TIDE_PROPOSER_SEARCH_FAMILIES,
   TIDE_ROLE_TOOLS,
+  proposerForbiddenServer,
   proposerForbiddenSearchServer,
   proposerForbiddenSearchTool,
   proposerForbiddenTool,
@@ -761,6 +762,17 @@ scenario("RECON1", "工具面不超范围", () => {
     console.log(`[RECON1] ${face}: browser-class hits = ${JSON.stringify(hits)} (want [])`);
     expect(hits.length === 0, `${face} carries a browser-class tool: ${JSON.stringify(hits)}`);
   }
+  // A browser-family SERVER with a neutral leaf is the same post-level ban.
+  // Judge the two faces that can name a server; a leaf-prefix-only scan would
+  // read green on `playwright-mcp` / `snapshot`.
+  for (const [face, servers] of [
+    ["pack declaration server", Object.keys(proposer.resources.mcpTools)],
+    ["delivered face server", Object.keys(effective)],
+  ]) {
+    const hits = servers.filter((server) => proposerForbiddenServer(server));
+    console.log(`[RECON1] ${face}: browser-class hits = ${JSON.stringify(hits)} (want [])`);
+    expect(hits.length === 0, `${face} carries a browser-class server: ${JSON.stringify(hits)}`);
+  }
   console.log(`[RECON1] proposer toolFace = ${JSON.stringify(proposer.resources.toolFace)} (built-in allow=${JSON.stringify(builtin.allow)})`);
   console.log(`[RECON1] forbidden prefixes = ${JSON.stringify(TIDE_PROPOSER_FORBIDDEN_PREFIXES)}`);
 
@@ -808,7 +820,67 @@ scenario("RECON1", "工具面不超范围", () => {
     liveRes.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN").length === 0,
     "the browser ban fires on the untouched live pack",
   );
-  return { duty: TIDE_ROLE_TOOLS["tide-proposer"].filter((t) => proposerForbiddenTool(t)), pack: packDeclared.filter((t) => proposerForbiddenTool(t)), delivered: delivered.filter((t) => proposerForbiddenTool(t)) };
+  expect(
+    Object.keys(proposer.resources.mcpTools).filter((s) => proposerForbiddenServer(s)).length === 0,
+    "a browser-family server is on the live proposer face",
+  );
+  return {
+    duty: TIDE_ROLE_TOOLS["tide-proposer"].filter((t) => proposerForbiddenTool(t)),
+    pack: packDeclared.filter((t) => proposerForbiddenTool(t)),
+    delivered: delivered.filter((t) => proposerForbiddenTool(t)),
+    servers: Object.keys(effective).filter((s) => proposerForbiddenServer(s)),
+  };
+});
+
+// ── RECON S1b: 浏览器族 server 配中性叶 ────────────────────────────────────
+scenario("RECON1c", "浏览器族 server + 中性叶", () => {
+  const { rolesManifest, fleetManifest } = load();
+  // The server name is the only detectable signal: `snapshot` carries no
+  // browser prefix, so a leaf-prefix-only judge reads green here.
+  const neutral = clone(rolesManifest);
+  neutral.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["snapshot"] });
+  const neutralProposer = neutral.agents.find((a) => a.id === "tide-proposer");
+  neutralProposer.resources.mcpServers = [...neutralProposer.resources.mcpServers, "playwright-mcp"];
+  neutralProposer.resources.mcpTools["playwright-mcp"] = ["snapshot"];
+  const neutralBooks = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "snapshot"],
+  };
+  const neutralRes = validateTideTopology({ rolesManifest: neutral, fleetManifest, roleTools: neutralBooks });
+  console.log(`[RECON1c] browser server + neutral leaf: ok=${neutralRes.ok} codes=${JSON.stringify(codes(neutralRes))} (want false)`);
+  expect(neutralRes.ok === false, "a browser-family server with a neutral leaf passed");
+  expect(
+    has(neutralRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", "playwright-mcp", "(playwright)"),
+    "the browser ban did not fire on the server name",
+  );
+  expect(
+    JSON.stringify(effectiveMcpTools(neutral, neutralProposer)["playwright-mcp"]) === JSON.stringify(["snapshot"]),
+    "effectiveMcpTools no longer delivers the neutral-leaf browser tool — probe expectation out of date",
+  );
+  // Delivered-face-only shape: omit the whole `resources.mcpServers` list, so
+  // no `mcpTools` key names the browser server. The pack default materializes
+  // it whole; only the delivered-face scan can name the server there.
+  const inherited = clone(rolesManifest);
+  inherited.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["snapshot"] });
+  delete inherited.agents.find((a) => a.id === "tide-proposer").resources.mcpServers;
+  const inheritedProposer = inherited.agents.find((a) => a.id === "tide-proposer");
+  const inheritedRes = validateTideTopology({ rolesManifest: inherited, fleetManifest });
+  console.log(`[RECON1c] omitted list, inherited browser server: ok=${inheritedRes.ok} codes=${JSON.stringify(codes(inheritedRes))} (want false)`);
+  expect(
+    JSON.stringify(effectiveMcpTools(inherited, inheritedProposer)["playwright-mcp"]) === JSON.stringify(["snapshot"]),
+    "effectiveMcpTools no longer inherits the browser server — probe expectation out of date",
+  );
+  expect(
+    has(inheritedRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", "delivered face server", "playwright-mcp"),
+    "the delivered-face half of the browser server ban did not fire",
+  );
+  // Green half: no browser-family server on the live proposer face.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  expect(
+    live.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN").length === 0,
+    "the browser server ban fires on the untouched live pack",
+  );
+  return { live: Object.keys(neutralProposer.resources.mcpTools).filter((s) => proposerForbiddenServer(s)) };
 });
 
 // ── RECON S2: 蓝图只读叶是唯一授权，写面仍关闭 ────────────────────────────
@@ -863,6 +935,7 @@ const COVERS = Object.freeze({
   "tide-proposer-recon": Object.freeze({
     RECON1: ["工具面不超范围"],
     RECON1b: ["搜索族四账一致判红且四面各自可达"],
+    RECON1c: ["浏览器族 server + 中性叶"],
     RECON2: ["蓝图只读叶是唯一授权，写面仍关闭"],
   }),
 });

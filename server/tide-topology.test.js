@@ -9,6 +9,7 @@ import {
   TIDE_PROPOSER_SEARCH_FAMILIES,
   TIDE_ROLE_TOOLS,
   TIDE_RUNTIME_PRESETS,
+  proposerForbiddenServer,
   proposerForbiddenTool,
   proposerForbiddenSearchServer,
   proposerForbiddenSearchTool,
@@ -546,6 +547,14 @@ test("red: the blueprint face is exactly one read-only leaf — a write face or 
 test("red: the proposer's face carries no browser-class tool, even when the pack, the allowlist and the table agree", { skip: PACK_SKIP }, () => {
   const { rolesManifest, fleetManifest } = load();
 
+  // Detector first, including the neutral server name. A browser-family
+  // server may ship a leaf that does not start with a browser prefix; judging
+  // only leaf names would let `playwright-mcp` / `snapshot` read green.
+  assert.equal(proposerForbiddenServer("playwright-mcp"), "playwright");
+  assert.equal(proposerForbiddenServer("ego-browser"), "ego");
+  assert.equal(proposerForbiddenServer("fd-memory"), null);
+  assert.equal(proposerForbiddenServer("websearch"), null);
+
   const tableOnly = {
     ...TIDE_ROLE_TOOLS,
     "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "playwright_navigate"],
@@ -588,6 +597,56 @@ test("red: the proposer's face carries no browser-class tool, even when the pack
   // this tool, so this is a delivered capability, not a declarative accident.
   assert.deepEqual(effectiveMcpTools(widened, proposer)["playwright-mcp"], ["browser_snapshot"]);
 
+  // Neutral-leaf shape: the same browser server carries a leaf with no
+  // browser prefix. Every leaf-prefix check is satisfied; only the server-name
+  // judgment can see it. Measured 2026-12-22 before the server branch: this
+  // exact shape returned `ok=true errors=[]` while the tool materialized.
+  const neutral = clone(rolesManifest);
+  neutral.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["snapshot"] });
+  const neutralProposer = neutral.agents.find((a) => a.id === "tide-proposer");
+  neutralProposer.resources.mcpServers = [...neutralProposer.resources.mcpServers, "playwright-mcp"];
+  neutralProposer.resources.mcpTools["playwright-mcp"] = ["snapshot"];
+  const neutralTools = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "snapshot"],
+  };
+  assert.deepEqual(effectiveMcpTools(neutral, neutralProposer)["playwright-mcp"], ["snapshot"]);
+  const neutralRes = validateTideTopology({ rolesManifest: neutral, fleetManifest, roleTools: neutralTools });
+  assert.equal(neutralRes.ok, false, "a browser server with a neutral leaf must not pass");
+  assert.ok(
+    neutralRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-proposer/.test(e.error) &&
+        /playwright-mcp/.test(e.error) &&
+        /\(playwright\)/.test(e.error),
+    ),
+    JSON.stringify(neutralRes.errors),
+  );
+
+  // Delivered-face-only shape: the proposer omits `resources.mcpServers`, so
+  // no `mcpTools` key names the browser server; the pack default materializes
+  // it whole. The declaration-face scan cannot see it, the delivered-face scan
+  // must — otherwise that half of the branch is dead and only the WIDEN row
+  // (about the omitted list) would remain.
+  const inherited = clone(rolesManifest);
+  inherited.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["snapshot"] });
+  delete inherited.agents.find((a) => a.id === "tide-proposer").resources.mcpServers;
+  const inheritedProposer = inherited.agents.find((a) => a.id === "tide-proposer");
+  assert.deepEqual(effectiveMcpTools(inherited, inheritedProposer)["playwright-mcp"], ["snapshot"]);
+  const inheritedRes = validateTideTopology({ rolesManifest: inherited, fleetManifest });
+  assert.equal(inheritedRes.ok, false, "an inherited browser server must not pass");
+  assert.ok(
+    inheritedRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-proposer/.test(e.error) &&
+        /delivered face server/.test(e.error) &&
+        /playwright-mcp/.test(e.error),
+    ),
+    JSON.stringify(inheritedRes.errors),
+  );
+
   // Green half on real data: the live proposer face has no browser-class tool
   // and the ban does not fire on the untouched pack.
   const live = validateTideTopology({ rolesManifest, fleetManifest });
@@ -599,6 +658,10 @@ test("red: the proposer's face carries no browser-class tool, even when the pack
   assert.deepEqual(
     [...TIDE_ROLE_TOOLS["tide-proposer"], ...Object.values(rolesManifest.agents.find((a) => a.id === "tide-proposer").resources.mcpTools).flat()]
       .filter((t) => proposerForbiddenTool(t)),
+    [],
+  );
+  assert.deepEqual(
+    Object.keys(rolesManifest.agents.find((a) => a.id === "tide-proposer").resources.mcpTools).filter((s) => proposerForbiddenServer(s)),
     [],
   );
 });
