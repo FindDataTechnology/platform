@@ -29,6 +29,8 @@ import { spawn } from "node:child_process";
 import * as ledgerLib from "../lib/wave-ledger.js";
 import { facetLaunchCommand } from "./board-dispatch.js";
 import { runCwdOf } from "../server/tide-task-card.js";
+// PG-first backend resolution (TIDE_PG_* → shared Postgres, otherwise SQLite).
+import { tideReadTarget } from "./tide-read-db.js";
 
 export const INTERVENE_ROUTE = "/api/tide/intervene";
 
@@ -234,7 +236,8 @@ export function registerTideInterventionRoutes(app, {
 
       // A missing ledger is the EMPTY world, not a place to write: one honest
       // 5xx beats an "event not recorded" that pretends the card exists.
-      if (dbFile && !existsSync(dbFile)) {
+      const interveneTarget = tideReadTarget(dbFile);
+      if (interveneTarget.backend === "sqlite" && dbFile && !existsSync(dbFile)) {
         fail(res, 503, "tide_db_missing", "tide_db_missing", dbFile);
         return;
       }

@@ -51,6 +51,9 @@ import { registerSessionRoutes } from "./session-routes.js";
 import { localIdentityPosture, localIdentity, registerBoardRoutes } from "./board-dispatch.js";
 import { registerTideOverviewRoutes, registerTideConfigRoute, tideDbPath } from "./tide-overview-routes.js";
 import { registerTideTaskRoutes } from "./tide-task-routes.js";
+// Tide read-face backend resolution (PG-first, SQLite fallback) — one shared
+// opener so every /api/tide/* face picks the same source.
+import { tideReadTarget } from "./tide-read-db.js";
 import { registerTaskThreadRoutes } from "./task-thread-routes.js";
 import { registerTidePlanRoutes } from "./tide-plan-routes.js";
 // Dispatch-policy read/write face (tide-card-harness-routing 1.3): GET/PUT
@@ -106,6 +109,10 @@ const DATA_ROOT = process.env.FACET_DATA_ROOT || process.env.DATA_ROOT || (proce
 // facet $HOME lives inside the pod: a reboot wiped it. fleets.db keeps ONLY
 // fleet organization data.
 configureWaveLedgerDb(tideDbPath());
+// Boot-time backend declaration: PG env present → shared Postgres; otherwise
+// the SQLite ledger file below. Log names the backend only, never credentials.
+const tideReadTargetInfo = tideReadTarget(tideDbPath());
+console.log(`[tide-read] backend=${tideReadTargetInfo.backend} file=${tideReadTargetInfo.dbFile ?? "(default tide.db)"}`);
 const FLEET_DB_FILE = path.join(DATA_ROOT, "fleets.db");
 // The SPA shell. Default is MODULE-relative (…/web/dist beside this service),
 // not cwd-relative: `facet board` starts this process from whatever directory

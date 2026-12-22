@@ -7,49 +7,54 @@ import Database from "better-sqlite3";
 import path from "node:path";
 import fs from "node:fs";
 import { storeDir } from "../../paths.js";
+import { openPlatformStore } from "../../lib/platform-store.js";
 
 export function createClusterDatabase({ file }) {
   const dbPath = file || path.join(storeDir("data"), "clusters.db");
-  
-  // Ensure directory exists
-  const dir = path.dirname(dbPath);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-  
-  const db = new Database(dbPath);
-  db.pragma("journal_mode = WAL");
-  
-  // Create tables
-  db.exec(`CREATE TABLE IF NOT EXISTS dynamic_clusters (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    description TEXT DEFAULT '',
-    tags TEXT DEFAULT '[]',
-    agents TEXT NOT NULL DEFAULT '[]',
-    activate_all INTEGER NOT NULL DEFAULT 1,
-    bind_to_session INTEGER NOT NULL DEFAULT 0,
-    session_id TEXT,
-    created_at INTEGER NOT NULL,
-    last_used_at INTEGER NOT NULL,
-    total_executions INTEGER NOT NULL DEFAULT 0,
-    total_tokens_used INTEGER NOT NULL DEFAULT 0,
-    status TEXT NOT NULL DEFAULT 'ready',
-    owner_email TEXT
-  )`);
 
-  // Attribution added with fix-shared-deployment-ownership-gates: rows created
-  // before it have no owner and are treated as the cell owner's (no way to
-  // attribute them after the fact).
-  const clusterCols = new Set(
-    db.prepare("PRAGMA table_info(dynamic_clusters)").all().map((c) => c.name),
-  );
-  if (!clusterCols.has("owner_email")) db.exec("ALTER TABLE dynamic_clusters ADD COLUMN owner_email TEXT");
-  
-  // Index for efficient queries
-  db.exec(`CREATE INDEX IF NOT EXISTS idx_clusters_last_used ON dynamic_clusters(last_used_at)`);
-  db.exec(`CREATE INDEX IF NOT EXISTS idx_clusters_status ON dynamic_clusters(status)`);
-  
+  // 显式 file 是测试夹具：直接开 SQLite；否则 PG-first（clusters schema），未配置回退 SQLite。
+  const dir = path.dirname(dbPath);
+  if (file && !fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const store = file
+    ? { db: new Database(dbPath), backend: "sqlite" }
+    : openPlatformStore({ kind: "clusters", sqlitePath: dbPath });
+  const db = store.db;
+
+  if (store.backend === "sqlite") {
+    db.pragma("journal_mode = WAL");
+
+    // Create tables
+    db.exec(`CREATE TABLE IF NOT EXISTS dynamic_clusters (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      tags TEXT DEFAULT '[]',
+      agents TEXT NOT NULL DEFAULT '[]',
+      activate_all INTEGER NOT NULL DEFAULT 1,
+      bind_to_session INTEGER NOT NULL DEFAULT 0,
+      session_id TEXT,
+      created_at INTEGER NOT NULL,
+      last_used_at INTEGER NOT NULL,
+      total_executions INTEGER NOT NULL DEFAULT 0,
+      total_tokens_used INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'ready',
+      owner_email TEXT
+    )`);
+
+    // Attribution added with fix-shared-deployment-ownership-gates: rows created
+    // before it have no owner and are treated as the cell owner's (no way to
+    // attribute them after the fact).
+    const clusterCols = new Set(
+      db.prepare("PRAGMA table_info(dynamic_clusters)").all().map((c) => c.name),
+    );
+    if (!clusterCols.has("owner_email")) db.exec("ALTER TABLE dynamic_clusters ADD COLUMN owner_email TEXT");
+
+    // Index for efficient queries
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_clusters_last_used ON dynamic_clusters(last_used_at)`);
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_clusters_status ON dynamic_clusters(status)`);
+  }
+  // PG：dynamic_clusters 基线表由 platform-pg-migrate.sql 幂等建好。
+
   return {
     db,
     

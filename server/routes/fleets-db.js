@@ -11,6 +11,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { storeDir } from "../../paths.js";
 import * as dbModule from "../../db.js";
+import { openPlatformStore, isPgHandle } from "../../lib/platform-store.js";
 import { mergeMandatePolicies, normalizeMandatePolicy } from "../../lib/personal-mandate.js";
 import { normalizeDomainMap } from "../../lib/personal-domain-map.js";
 import { normalizeRuleText, ruleKey } from "../../lib/precedent-candidate.js";
@@ -43,13 +44,17 @@ export function isAttributableTargetKind(kind) {
 export function createFleetDatabase({ file } = {}) {
   const dbPath = file || path.join(storeDir("data"), "fleets.db");
 
+  // 显式 file 是测试夹具：直接开 SQLite；否则 PG-first（fleets schema），DDL 由基线 SQL 落地。
   const dir = path.dirname(dbPath);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
+  if (file && !fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const store = file
+    ? { db: new Database(dbPath), backend: "sqlite" }
+    : openPlatformStore({ kind: "fleets", sqlitePath: dbPath });
+  const db = store.db;
 
-  const db = new Database(dbPath);
-  db.pragma("journal_mode = WAL");
+  if (store.backend === "sqlite") {
+    db.pragma("journal_mode = WAL");
+  }
 
   db.exec(`CREATE TABLE IF NOT EXISTS fleets (
     id TEXT PRIMARY KEY,
@@ -2492,8 +2497,14 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
       // Money for the same window, from the turn rows (the only place the
       // per-turn estimate lives). `costUsd` stays null when NOTHING in the
       // window was priced — honest absence, never a zero posing as a reading.
-      const money = db
-        .prepare(`
+      const moneySql = isPgHandle(db)
+        ? `
+          SELECT SUM(CASE WHEN pricing_at IS NOT NULL THEN 1 ELSE 0 END) AS priced_turns,
+                 SUM(CASE WHEN detail::jsonb->>'usagePartial' = 'true' THEN 1 ELSE 0 END) AS partial_turns,
+                 SUM(COALESCE(cost_input_usd, 0) + COALESCE(cost_output_usd, 0)
+                     + COALESCE(cost_cache_write_usd, 0) + COALESCE(cost_cache_read_usd, 0)) AS usd
+          FROM member_turn_events WHERE fleet_id = ? AND started_at >= ?`
+        : `
           SELECT SUM(CASE WHEN pricing_at IS NOT NULL THEN 1 ELSE 0 END) AS priced_turns,
                  -- 半截用量（fix-overflow-attribution D4）：溢出回合保留已观测 usage，
                  -- 那些 token 真扣了钱，所以计入花费；但读面必须知道其中几条是半截快照。
@@ -2503,9 +2514,8 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
                  SUM(COALESCE(cost_input_usd, 0) + COALESCE(cost_output_usd, 0)
                      + COALESCE(cost_cache_write_usd, 0) + COALESCE(cost_cache_read_usd, 0)) AS usd,
                  SUM(CASE WHEN json_extract(detail, '$.usagePartial') = 1 THEN 1 ELSE 0 END) AS partial_turns
-          FROM member_turn_events WHERE fleet_id = ? AND started_at >= ?
-        `)
-        .get(fleetId, sinceMs);
+          FROM member_turn_events WHERE fleet_id = ? AND started_at >= ?`;
+      const money = db.prepare(moneySql).get(fleetId, sinceMs);
       // Delivery (enforce-report-contract): of the rounds that actually ran,
       // how many delivered what their post owes. Kept SEPARATE from the pass
       // rate on purpose — `ok` still means "the loop ended", and the delivery

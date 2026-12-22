@@ -185,7 +185,10 @@ while true; do
   maint_run mirror  "bash /Users/chengsishi/finddata/scripts/paas_ci_mirror_sync.sh" 1200  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
   maint_run landscape "bash \"$D/land-sweep.sh\"" 300
   maint_run archive "node scripts/tide-archive-sweep.mjs --apply; timeout 60 git push gitee HEAD:integrate/tide -q 2>/dev/null; timeout 60 git push gitee integrate/tide:main -q 2>/dev/null" 720
-  maint_run boardsync "bash \"$D/tide-board-sync.sh\"" 1200
+  # 看板快照同步（tide-board-sync.sh：把本地 SQLite 整库 scp 到 PG 节点）已停用：
+  # 台账权威源切到共享 PG（TIDE_PG_*），生产 facet 直连 PG，不再整文件回灌 SQLite。
+  # 开关 TIDE_BOARD_SYNC_ENABLED=1 可临时恢复（旧 SQLite 回灌路径，慎开）。
+  [ "${TIDE_BOARD_SYNC_ENABLED:-0}" = "1" ] && maint_run boardsync "bash \"$D/tide-board-sync.sh\"" 1200
   # ci-wait 全景（~30min 一拍）：27 等快照 vs 41 真缺口分开报，真缺口落 log 有读者
   maint_run ciwait "node scripts/probe-ci-wait-panorama.mjs" 1800
   # steel port-forward 自愈（~5min 一拍）：regate 的浏览器证据必须来自集群 steel

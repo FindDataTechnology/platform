@@ -20,10 +20,10 @@
 // endpoints; agent entries are persona-only — no baseUrl/model/credentials),
 // and createPublishRateLimiter() caps the publish rate per author.
 
-import Database from "better-sqlite3";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
+import { openFacetDatabase } from "../../../lib/facet-pg-store.js";
 import express from "express";
 import { PACK_LIMITS, packLimits, validatePackManifest as validateManifest, validateRhythm, budgetMinutesError, modelIdError, DISPLAY_FIELDS, missingDisplayFields, skillProvenanceView } from "../../../lib/pack-manifest.js";
 import { collectPublishVerdict, CREATOR_GROUP_REQUIRED } from "../../../gateway/pack-publish-gates.js";
@@ -131,8 +131,7 @@ function projectManifestForDetail(manifest) {
 
 export function createPackRegistry({ file }) {
   mkdirSync(path.dirname(file), { recursive: true });
-  const db = new Database(file);
-  db.pragma("journal_mode = WAL");
+  const { db, backend } = openFacetDatabase({ file, label: "packs" });
   db.exec(`CREATE TABLE IF NOT EXISTS packs (
     id TEXT PRIMARY KEY,
     author_email TEXT NOT NULL,
@@ -309,7 +308,10 @@ export function createPackRegistry({ file }) {
   // AFTER the registry push had already succeeded. The key was never persisted,
   // so the seat answered and settled NO_BILLING_KEY — an unbilled turn that
   // looked like a missing key in the panel.
-  for (const [table, basePk, ownerCol] of [
+  // Legacy SQLite PK rebuild (tenancy): a one-time SQLite file migration. The PG
+  // schema already ships the three-column primary key, so skip the table rebuild
+  // on the PG backend (information_schema has no SQLite `pk` ordinal anyway).
+  if (backend === "sqlite") for (const [table, basePk, ownerCol] of [
     ["pack_deployments", ["pack_id", "agent_id"], "deployed_by"],
     ["deployment_keys", ["pack_id", "agent_id"], "deployer"],
   ]) {
