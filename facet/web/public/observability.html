@@ -151,7 +151,7 @@
   </section>
   <section>
     <h2>蓝图进度与预计完成时间</h2>
-    <div class="sub">来源：<code>product-blueprints/*.yaml</code>（故事↔change）+ PG 5432 <code>task_ledger</code>（卡 done/total、change 全 done、近 12h 完成）。ETA 只按「可推进卡（queued/running）÷ 近 12h 速率」线性外推，blocked 单列不计入；样本少时波动大，仅供参考。全部蓝图都列出（未拆 change / 未建卡 明示）；跨蓝图共享的 change 会在各蓝图重复计数</div>
+    <div class="sub">来源：<code>product-blueprints/*.yaml</code>（故事↔change）+ PG 5432 <code>task_ledger</code>（卡 done/total、近 12h 完成）+ <code>openspec/changes/archive</code>（已归档 change 记完成，避免旧 change 被算成未完成）。未建卡 change 单列不计入 ETA；ETA 只按「可推进卡（queued/ready/running/offered）÷ 近 12h 实际完成卡数」线性外推，blocked 单列不计入，样本少时波动大。<b>在跑席位</b>按 worker 进程树归属到蓝图；未挂蓝图的 change 在表尾单列，跨蓝图共享的席位会在各蓝图重复计入</div>
     <div id="bpGrid"></div>
   </section>
   <section>
@@ -201,17 +201,29 @@ const STATUS_TEXT = { working: "在岗运行", stale: "疑似卡住", dead: "失
 const PHASE_TEXT = { running: "", preparing: "准备中（同步工作树）", claimed: "启动中" };
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const seatNo = (s) => "#" + String(s.seat ?? "").padStart(2, "0");
-function renderBlueprints(list) {
+function renderBlueprints(list, active) {
   const el = $("bpGrid"); if (!el) return;
   if (!list || !list.length) { el.innerHTML = `<div class="empty">暂无蓝图数据</div>`; return; }
-  el.innerHTML = `<div class="bp-wrap"><table class="bp-table"><thead><tr><th>蓝图</th><th>故事 · change 已全done/挂接</th><th>卡 done/total</th><th>在跑席位</th><th>可推进</th><th>阻塞</th><th>近12h完成</th><th>预计完成</th></tr></thead><tbody>` +
+  const ba = active || {};
+  const sumBp = ba.sumByBlueprint ?? list.reduce((n, b) => n + (b.activeSlots || 0), 0);
+  const unassigned = ba.unassignedActiveSlots ?? 0;
+  const totalActive = ba.totalActiveSlots ?? sumBp;
+  const assigned = ba.assignedActiveSlots ?? Math.max(0, totalActive - unassigned);
+  const shared = ba.sharedActiveSlots ?? 0;
+  const unChanges = ba.unassignedChanges || [];
+  const unassignedRow = unassigned > 0
+    ? `<tr class="bp-extra"><td><b>未归属蓝图</b><div class="sub">${esc(unChanges.map((x) => `${x.changeId}${x.slots > 1 ? "×" + x.slots : ""}`).join("、"))}</div></td><td>—</td><td>—</td><td title="这些在跑 change 还没挂到任何 product-blueprint 的 user_story.links.changes">${unassigned}</td><td>—</td><td>—</td><td>—</td><td>未挂蓝图，不计入任何蓝图的进度/ETA</td></tr>`
+    : "";
+  el.innerHTML =
+    `<div class="sub" style="margin-bottom:6px">在跑席位对账：<b>${totalActive}</b> 个在跑席位 = 蓝图归属 <b>${assigned}</b> 席 + 未归属蓝图 <b>${unassigned}</b> 席${shared > 0 ? `；同一席位挂多个蓝图多计 ${shared} 席（分蓝图加总 ${sumBp}）` : ""}${unChanges.length ? `；未归属 change：${esc(unChanges.map((x) => x.changeId).join("、"))}` : ""}</div>` +
+    `<div class="bp-wrap"><table class="bp-table"><thead><tr><th>蓝图</th><th>故事 · change 完成/挂接</th><th>卡 done/total</th><th>在跑席位</th><th>可推进</th><th>阻塞</th><th>近12h完成</th><th>预计完成</th></tr></thead><tbody>` +
     list.map((b) => {
-      const chg = `${b.changesDone ?? 0}/${b.changes ?? 0}`;
+      const chg = `${b.changesDone ?? 0}/${b.changes ?? 0}${b.changesUncarded ? `（未建卡 ${b.changesUncarded}）` : ""}`;
       const act = b.actionable ?? ((b.queued ?? 0) + (b.running ?? 0));
-      const slotTxt = `${b.activeSlots}${b.running !== b.activeSlots ? `（台账 running ${b.running}）` : ""}`;
-      return `<tr><td><b>${esc(b.name)}</b></td><td>${b.stories ?? "—"} · ${chg}</td><td>${b.done}/${b.total}</td><td>${slotTxt}</td><td>${act}</td><td>${b.blocked ?? 0}</td><td>${b.done12h ?? 0}</td><td title="可推进卡 ÷ 近 12h 完成速率线性外推，不含 blocked">${esc(b.etaText)}</td></tr>`;
-    }).join("") +
-    `</tbody></table></div>` + `<div class="sub" style="margin-top:6px">共 ${list.length} 个蓝图（按在跑席位 / 台账 running / 剩余卡排序）</div>`;
+      const slotTxt = `${b.activeSlots}${b.running !== b.activeSlots ? ` · 台账${b.running}` : ""}`;
+      return `<tr><td><b>${esc(b.name)}</b></td><td>${b.stories ?? "—"} · ${chg}</td><td>${b.done}/${b.total}</td><td title="来自 worker 进程树；台账 task_ledger 中 running/leased/offered 卡数=${b.running}，已归档 change ${b.changesArchived ?? 0} 个">${slotTxt}</td><td>${act}</td><td>${b.blocked ?? 0}</td><td>${b.done12h ?? 0}</td><td title="可推进卡 ÷ 近 12h 实际完成速率线性外推，不含 blocked/未建卡 change">${esc(b.etaText)}</td></tr>`;
+    }).join("") + unassignedRow +
+    `</tbody></table></div>` + `<div class="sub" style="margin-top:6px">共 ${list.length} 个蓝图（按在跑席位 / 台账 running / 剩余卡排序）；change 完成 = openspec 已归档或台账卡全 done；分蓝图在跑席位加总 ${sumBp}${unassigned ? ` + 未归属 ${unassigned}` : ""} = ${sumBp + unassigned}${totalActive && sumBp + unassigned !== totalActive ? `（跨蓝图共享 ${shared}）` : ""}</div>`;
 }
 function renderWall(d) {
   SLOTS = d.slots || [];
@@ -254,7 +266,7 @@ function renderWall(d) {
       <div class="foot"><span>完成 ${s.completions ?? 0}${s.avgSecs != null ? " · 均 " + s.avgSecs + "s" : ""}</span><span class="state-tag">${STATUS_TEXT[s.status] || s.status}</span></div>
     </div>`;
   }).join("");
-  renderBlueprints(d.blueprints);
+  renderBlueprints(d.blueprints, d.blueprintActive);
   if (d.planPreview && d.planPreview.length) {
     const stTag = { claimed: "已领", "in-flight": "在跑", paused: "暂停", claimable: "可领" };
     $("sloterr").style.color = "#8b95a5";
