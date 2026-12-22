@@ -1,0 +1,20 @@
+# tide 场景证据声明：us-tide-blueprint-drives-itself（蓝图自驱三场景）。
+scenarios:
+  - story: us-tide-blueprint-drives-itself
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-blueprint-drives-itself --scenario A1
+    expect: "pass"
+    note: "node scripts/check-product-blueprint.mjs --strict 逐文件 story 数/version + 坏蓝图负例非零退出"
+  - story: us-tide-blueprint-drives-itself
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-blueprint-drives-itself --scenario A2
+    expect: "pass"
+    note: "node scripts/check-product-blueprint.mjs changes --strict 双侧登记/豁免通过"
+  - story: us-tide-blueprint-drives-itself
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-tide-stories.mjs --story us-tide-blueprint-drives-itself --scenario A3
+    expect: "pass"
+    note: "tide blueprint list 逐故事 status/changes + tide blueprint board --out 写出合法 JSON"

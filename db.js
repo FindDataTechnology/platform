@@ -16,6 +16,10 @@ import Database from "better-sqlite3";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { storeDir } from "./paths.js";
+import { openPlatformStore, isPgHandle } from "./lib/platform-store.js";
+import { resolvePlatformBackend } from "./lib/platform-pg-url.js";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const DEFAULT_DB_PATH = process.env.DB_PATH
   ? path.resolve(process.env.DB_PATH)
@@ -2167,6 +2171,36 @@ function runMigrations() {
   }
 }
 
+// ── PG 基线 DDL ────────────────────────────────────────────────────────────
+//
+// PG 侧不逐条跑 SQLite 迁移链（ADD COLUMN 守卫 / PRAGMA / sqlite_master / FTS5
+// 都是 SQLite 方言）。基线脚本 scripts/platform-pg-migrate.sql 幂等建好最终
+// schema（main / trace / fleets / clusters / blueprints / task_flows / cell_*），
+// 运行时把迁移链 head 之前的版本全部记为已应用；后续 PG 上的结构演化走同一
+// 份幂等 DDL，不再复用 SQLite 迁移语句。
+
+const PG_MIGRATE_SQL = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "scripts",
+  "platform-pg-migrate.sql",
+);
+
+/** 按 `;` 切分 DDL 语句（本仓基线 DDL 无 DO/函数体，分隔符安全）。 */
+function runPgBaselineMigrations() {
+  bootstrapMigrationsTable();
+  const ddl = readFileSync(PG_MIGRATE_SQL, "utf8");
+  db.applyDdl(ddl);
+  const applied = appliedVersions();
+  for (const m of MIGRATIONS) {
+    if (applied.has(m.version)) continue;
+    db.prepare(
+      "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)"
+    ).run(m.version, nowIso());
+    applied.add(m.version);
+  }
+  console.log(`[db] PG baseline DDL applied (schema ${db.__platform?.schema ?? "main"}), migrations recorded to v${SCHEMA_HEAD}`);
+}
+
 // ── ADD COLUMN is made idempotent, deliberately ─────────────────────────────
 //
 // schema-migrations spec (harden-legacy-cell-migrations): "任一迁移抛出未预期错误时，
@@ -2187,12 +2221,30 @@ function runMigrations() {
 const ADD_COLUMN_RE = /^\s*ALTER\s+TABLE\s+"?([A-Za-z_][\w]*)"?\s+ADD\s+COLUMN\s+"?([A-Za-z_][\w]*)"?/i;
 
 function migrationTableExists(handle, table) {
+  if (isPgHandle(handle)) {
+    const row = handle
+      .prepare(
+        "SELECT count(*) AS c FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = ?"
+      )
+      .get(table);
+    return row.c === 1;
+  }
   return (
     handle.prepare("SELECT count(*) AS c FROM sqlite_master WHERE type = 'table' AND name = ?").get(table).c === 1
   );
 }
 
 function migrationColumns(handle, table) {
+  if (isPgHandle(handle)) {
+    return new Set(
+      handle
+        .prepare(
+          "SELECT column_name AS name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ?"
+        )
+        .all(table)
+        .map((column) => column.name),
+    );
+  }
   return new Set(handle.prepare(`PRAGMA table_info(${table})`).all().map((column) => column.name));
 }
 
@@ -2234,47 +2286,12 @@ function latestVersion() {
 //
 // `DB_BACKEND` is the deliberate override: `sqlite` is the rollback switch for
 // a migration that goes wrong, and it must beat a present URL.
-const PG_URL_ENV_NAMES = [
-  "DAAS_DATABASE_URL",
-  "FD_OPEN_DATA_MCP_DATABASE_URL",
-  "PG_DATABASE_URL",
-];
-
+// 兼容旧测试/调用方的环境变量名（新解析器在 lib/platform-pg-url.js 里，
+// PLATFORM_PG_URI / PLATFORM_PG_URL / PG_URL 优先，旧 DAAS_/FD_OPEN_DATA_MCP_/
+// PG_DATABASE_URL 继续认）。
 export function resolveDbBackend(env = process.env) {
-  const backendSwitch = String(env.DB_BACKEND ?? "").trim().toLowerCase();
-  const declared = PG_URL_ENV_NAMES.map((name) => [name, env[name]]);
-  const present = declared.find(([, v]) => v !== undefined && String(v).trim() !== "");
-
-  if (backendSwitch === "sqlite") {
-    return {
-      backend: "sqlite",
-      url: null,
-      reason: present
-        ? `DB_BACKEND=sqlite 显式回退（${present[0]} 已设置但被回退开关压过）——迁移出问题时这是止血阀`
-        : "DB_BACKEND=sqlite 显式回退（未设置任何 PG URL，同样走 SQLite）",
-    };
-  }
-
-  if (present) {
-    return { backend: "pg", url: String(present[1]).trim(), reason: null };
-  }
-
-  if (backendSwitch === "pg") {
-    return {
-      backend: "error",
-      url: null,
-      reason: `DB_BACKEND=pg 但没有任何 PG URL（${PG_URL_ENV_NAMES.join(" / ")} 都为空）——判不出，拒绝静默回退`,
-    };
-  }
-
-  const blank = declared.find(([, v]) => v !== undefined && String(v).trim() === "");
-  return {
-    backend: "sqlite",
-    url: null,
-    reason: blank
-      ? `回退 SQLite：${blank[0]} 是空白值（视为未设置）；设置 PG URL 即切 Postgres`
-      : `回退 SQLite：未设置 PG URL（${PG_URL_ENV_NAMES.join(" / ")} 均缺失）；设置任一即切 Postgres`,
-  };
+  const r = resolvePlatformBackend(env, { kind: "main" });
+  return { backend: r.backend, url: r.url, reason: r.reason, schema: r.schema };
 }
 
 // The path the open handle points at. Needed to tell "re-init the same
@@ -2297,17 +2314,10 @@ export async function initDb() {
     ? path.resolve(process.env.DB_PATH)
     : DEFAULT_DB_PATH;
 
-  // PG-first selection (sqlite-to-postgres-migration 1.1). The judgement lives
-  // in `resolveDbBackend()` — one copy, tested by `scripts/test-db-pg-select.mjs`
-  // — and this is the only place that acts on it.
-  //
-  // What it does NOT do yet: swap the handle type. `db.js`'s 36 callers use the
-  // synchronous better-sqlite3 API (`prepare().get()/.all()/.run()`, `pragma`,
-  // `transaction`), and the PG sync bridge (`PgSyncDatabase`, already powering
-  // the wave ledger) speaks that same subset — but wiring it here means
-  // vouching for every one of the 100+ migrations against PG. That is card 1.3
-  // (migration SQL), not 1.1. What 1.1 owes is: the decision is made, loudly,
-  // and a misconfiguration is refused instead of silently falling back.
+  // PG-first selection: the judgement lives in `resolveDbBackend()` — one
+  // copy, tested by `scripts/test-db-pg-select.mjs` — and this is the only
+  // place that acts on it. PG 走 PgSyncDatabase 同步桥（schema 隔离见
+  // lib/platform-pg-url.js）；未配置 PG 时回退 SQLite，理由具名。
   const backend = resolveDbBackend();
   if (backend.backend === "error") {
     // Refusing is the point: a deployment that asked for PG and got SQLite is
@@ -2328,11 +2338,6 @@ export async function initDb() {
     // became `SyntaxError: Unexpected token 'd'`. A diagnostic that corrupts
     // the data channel is not a diagnostic. Every backend line goes to stderr.
     console.error(`[db] ${backend.reason}`);
-  } else {
-    console.error(
-      `[db] PG 已配置（${backend.url.replace(/:[^:@/]*@/, ":***@")}）——` +
-        "迁移 SQL 尚未覆盖全部 100+ 条（1.3），本版仍以 SQLite 落盘，切换在 1.4 导入器落地后进行",
-    );
   }
 
   try {
@@ -2357,20 +2362,24 @@ export async function initDb() {
     // re-init even on the same handle.
     stmtCache.clear();
     if (!db) {
-      db = new Database(dbPath);
+      if (backend.backend === "pg") {
+        const store = openPlatformStore({ kind: "main", sqlitePath: dbPath });
+        db = store.db;
+      } else {
+        db = new Database(dbPath);
+        // auto_vacuum MUST be set before the journal mode / first table on a FRESH
+        // file, or SQLite silently keeps 0 (measured 2026-11-21: vac→wal ⇒ 2,
+        // wal→vac ⇒ 0). Doing it in a migration cannot work — a migration runs
+        // inside a transaction, and the pragma is a no-op there. chat-retention
+        // (D3) needs INCREMENTAL so a prune can hand pages back to the filesystem;
+        // on an EXISTING file this only takes effect after one VACUUM, which is a
+        // deliberate operator step (migration 126 reports whether it is still due).
+        db.pragma("auto_vacuum = INCREMENTAL");
+        db.pragma("journal_mode = WAL");
+        db.pragma("foreign_keys = ON");
+      }
       openedDbPath = dbPath;
     }
-    // auto_vacuum MUST be set before the journal mode / first table on a FRESH
-    // file, or SQLite silently keeps 0 (measured 2026-11-21: vac→wal ⇒ 2,
-    // wal→vac ⇒ 0). Doing it in a migration cannot work — a migration runs
-    // inside a transaction, and the pragma is a no-op there. chat-retention
-    // (D3) needs INCREMENTAL so a prune can hand pages back to the filesystem;
-    // on an EXISTING file this only takes effect after one VACUUM, which is a
-    // deliberate operator step (migration 126 reports whether it is still due).
-    db.pragma("auto_vacuum = INCREMENTAL");
-    db.pragma("journal_mode = WAL");
-    db.pragma("journal_mode = WAL");
-    db.pragma("foreign_keys = ON");
   } catch (err) {
     // "The file cannot be opened" stays tolerant: the cell degrades instead of
     // dying (a locked/absent database must not take the UI down). Migrations
@@ -2385,7 +2394,8 @@ export async function initDb() {
     // schema cannot reach the expected version serves empty-looking data on
     // every request and no probe ever fires. Exit non-zero; the supervisor
     // restarts it and /api/ready reports not-ready in the meantime.
-    runMigrations();
+    if (isPgHandle(db)) runPgBaselineMigrations();
+    else runMigrations();
   } catch (err) {
     dbReady = false;
     console.error(`[db] fatal: migration failed on ${dbPath}: ${err.message}`);
@@ -2865,9 +2875,17 @@ let _chunkV2Present = null;
 export function hasTrigramChunkIndex() {
   if (!dbReady) return false;
   if (_chunkV2Present === null) {
-    _chunkV2Present = !!db
-      .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='document_chunks_v2'")
-      .get();
+    if (isPgHandle(db)) {
+      _chunkV2Present = !!db
+        .prepare(
+          "SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'document_chunks_v2'"
+        )
+        .get();
+    } else {
+      _chunkV2Present = !!db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='document_chunks_v2'")
+        .get();
+    }
   }
   return _chunkV2Present;
 }
@@ -3007,6 +3025,10 @@ function pushCollectionIds(conds, params, collectionIds, docColumn) {
 
 export function searchDocumentChunks(matchExpr, { collectionId, docId, collectionIds = null, limit = 10 } = {}) {
   if (!dbReady) return [];
+  // PG 无 FTS5：退化为 LIKE 扫描（与 likeDocumentChunks 同路，不做 bm25 排序）。
+  if (isPgHandle(db)) {
+    return likeDocumentChunks(likePattern(matchExpr), { collectionId, docId, collectionIds, limit });
+  }
   const conds = [];
   const params = [matchExpr];
   if (collectionId) {
@@ -3041,7 +3063,11 @@ export function searchDocumentChunks(matchExpr, { collectionId, docId, collectio
 // the trigram table is absent so callers can fall back deliberately instead of
 // silently getting an empty list.
 export function searchDocumentChunksTrigram(matchExpr, { collectionId, docId, collectionIds = null, limit = 10 } = {}) {
-  if (!dbReady || !hasTrigramChunkIndex()) return null;
+  if (!dbReady) return null;
+  if (isPgHandle(db)) {
+    return likeDocumentChunks(likePattern(matchExpr), { collectionId, docId, collectionIds, limit });
+  }
+  if (!hasTrigramChunkIndex()) return null;
   const conds = [];
   const params = [matchExpr];
   if (collectionId) {
@@ -3074,7 +3100,9 @@ export function searchDocumentChunksTrigram(matchExpr, { collectionId, docId, co
 // tokenizer cannot MATCH. Unranked — row order is chunk insertion order.
 export function likeDocumentChunks(likeExpr, { collectionId, docId, collectionIds = null, limit = 10 } = {}) {
   if (!dbReady) return [];
-  const conds = ["c.text LIKE ? ESCAPE '\\'", "d.status = 'ready'"];
+  // SQLite LIKE 对 ASCII 大小写不敏感；PG LIKE 区分大小写，PG 分支用 ILIKE 对齐语义。
+  const textOp = isPgHandle(db) ? "ILIKE" : "LIKE";
+  const conds = [`c.text ${textOp} ? ESCAPE '\\'`, "d.status = 'ready'"];
   const params = [likeExpr];
   if (collectionId) {
     conds.push(
@@ -6595,14 +6623,20 @@ export function replaceKnowledgeIndex(pages = [], links = []) {
   );
   const insertFts = db.prepare("INSERT INTO knowledge_fts (text, id, title) VALUES (?, ?, ?)");
   const insertFtsV2 = db.prepare("INSERT INTO knowledge_fts_v2 (text, id, title) VALUES (?, ?, ?)");
-  const insertLink = db.prepare(
-    "INSERT OR REPLACE INTO knowledge_links (from_id, to_id, resolved) VALUES (?, ?, ?)",
-  );
+  const insertLink = isPgHandle(db)
+    ? db.prepare(
+        `INSERT INTO knowledge_links (from_id, to_id, resolved) VALUES (?, ?, ?)
+         ON CONFLICT (from_id, to_id) DO UPDATE SET resolved = excluded.resolved`,
+      )
+    : db.prepare(
+        "INSERT OR REPLACE INTO knowledge_links (from_id, to_id, resolved) VALUES (?, ?, ?)",
+      );
   const tx = db.transaction(() => {
-    db.exec("DELETE FROM knowledge_pages");
-    db.exec("DELETE FROM knowledge_links");
-    db.exec("DELETE FROM knowledge_fts");
-    db.exec("DELETE FROM knowledge_fts_v2");
+    // PG 下 db.exec 是 no-op（工厂 DDL 守卫），运行期 DELETE 必须走 prepare().run()。
+    db.prepare("DELETE FROM knowledge_pages").run();
+    db.prepare("DELETE FROM knowledge_links").run();
+    db.prepare("DELETE FROM knowledge_fts").run();
+    db.prepare("DELETE FROM knowledge_fts_v2").run();
     for (const p of pages) {
       insertPage.run({
         id: p.id,
@@ -6677,8 +6711,15 @@ export function getKnowledgeBacklinks(id) {
 
 // Result shape mirrors searchDocumentChunks: id/title/snippet plus the
 // lifecycle/trust metadata the caller needs to rank and cite.
+// PG 无 FTS5：知识页检索退化为 pg_trgm / LIKE 扫描（与 likeKnowledgePages 同路）。
+// matchExpr 是 FTS 表达式，退化时取裸词包成 LIKE 模式；排序不做 bm25 打分。
+function likePattern(term) {
+  return `%${String(term ?? "").replace(/[%_\\]/g, "\\$&")}%`;
+}
+
 export function searchKnowledgeFts(matchExpr, { limit = 10 } = {}) {
   if (!dbReady || !matchExpr) return [];
+  if (isPgHandle(db)) return likeKnowledgePages(likePattern(matchExpr), { limit });
   try {
     return db
       .prepare(
@@ -6697,6 +6738,7 @@ export function searchKnowledgeFts(matchExpr, { limit = 10 } = {}) {
 
 export function searchKnowledgeFtsTrigram(matchExpr, { limit = 10 } = {}) {
   if (!dbReady || !matchExpr) return [];
+  if (isPgHandle(db)) return likeKnowledgePages(likePattern(matchExpr), { limit });
   try {
     return db
       .prepare(
@@ -6716,11 +6758,13 @@ export function searchKnowledgeFtsTrigram(matchExpr, { limit = 10 } = {}) {
 export function likeKnowledgePages(likeExpr, { limit = 10 } = {}) {
   if (!dbReady || !likeExpr) return [];
   try {
+    // PG 分支用 ILIKE，对齐 SQLite LIKE 的 ASCII 大小写不敏感语义。
+    const textOp = isPgHandle(db) ? "ILIKE" : "LIKE";
     return db
       .prepare(
         `SELECT id, title, substr(body, 1, 220) AS snippet
            FROM knowledge_pages
-          WHERE body LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\'
+          WHERE body ${textOp} ? ESCAPE '\\' OR title ${textOp} ? ESCAPE '\\'
           LIMIT ?`,
       )
       .all(likeExpr, likeExpr, limit);

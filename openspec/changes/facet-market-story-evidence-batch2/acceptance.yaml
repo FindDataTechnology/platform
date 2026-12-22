@@ -1,0 +1,22 @@
+# facet-market 场景证据声明（batch2，4 场景）：免登浏览 + 从目录安装。
+scenarios:
+  - story: us-fm-anonymous-browse
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-market-stories.mjs --story us-fm-anonymous-browse --scenario A1
+    expect: "pass"
+  - story: us-fm-anonymous-browse
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-market-stories.mjs --story us-fm-anonymous-browse --scenario A2
+    expect: "pass"
+  - story: us-fm-install-from-listing
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-facet-market-stories.mjs --story us-fm-install-from-listing --scenario A1
+    expect: "pass"
+  - story: us-fm-install-from-listing
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-facet-market-stories.mjs --story us-fm-install-from-listing --scenario A2
+    expect: "pass"

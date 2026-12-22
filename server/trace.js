@@ -26,11 +26,10 @@
 // Payloads are stored raw; per-type summaries are derived at read time
 // (summarizeEvent) so upstream adding an event type needs no migration.
 
-import { mkdirSync } from "node:fs";
 import path from "node:path";
-import Database from "better-sqlite3";
 import { getDb, isDbReady } from "../db.js";
 import { storeDir } from "../paths.js";
+import { openPlatformStore, isPgHandle } from "../lib/platform-store.js";
 
 const FLUSH_MS = 500;
 const FLUSH_ROWS = 200;
@@ -166,29 +165,34 @@ export function bindTurn(turnId) {
 
 function openTraceDb() {
   traceDbPath = resolveTraceDbPath();
-  mkdirSync(path.dirname(traceDbPath), { recursive: true });
-  const db = new Database(traceDbPath);
-  // auto_vacuum MUST be set before the first table exists on this file, or it
-  // is silently ignored (the pragma only takes effect for a fresh database).
-  db.pragma("auto_vacuum = INCREMENTAL");
-  db.pragma("journal_mode = WAL");
-  for (const sql of TRACE_SCHEMA) db.exec(sql);
-  // 损坏必须自己说出来（2026-11-08 实证）：owner cell 的库 btree 坏了 8 天，
-  // 期间 `isTraceReady()` 一直 true、埋点照常调用，只有 prune 每小时抛一行
-  // `database disk image is malformed` 被埋在日志里。结果是"可观测性静默失效"：
-  // 2.3 GB 的库只增不减（DELETE 全失败），而没有任何读面暴露"这个库坏了"。
-  // quick_check 是 O(索引) 的轻量检查，放在打开时跑一次足够——它抓到的正是
-  // 那次故障的形态（btree 页错误），比 integrity_check 便宜两个数量级。
-  try {
-    const qc = db.pragma("quick_check", { simple: true });
-    integrity = qc === "ok" ? { ok: true, checkedAt: Date.now() } : { ok: false, detail: String(qc), checkedAt: Date.now() };
-    if (!integrity.ok) {
-      console.warn(`[trace] STORE CORRUPT: quick_check reported '${integrity.detail}' — writes and pruning may fail from here on; rebuild the file (see ops notes)`);
+  // PG-first：PLATFORM_PG_URI 等配置时走共享 PG（trace schema），否则回退 SQLite。
+  const store = openPlatformStore({ kind: "trace", sqlitePath: traceDbPath });
+  const db = store.db;
+  if (store.backend === "sqlite") {
+    // auto_vacuum MUST be set before the first table exists on this file, or it
+    // is silently ignored (the pragma only takes effect for a fresh database).
+    db.pragma("auto_vacuum = INCREMENTAL");
+    db.pragma("journal_mode = WAL");
+    for (const sql of TRACE_SCHEMA) db.exec(sql);
+    // 损坏必须自己说出来（2026-11-08 实证）：owner cell 的库 btree 坏了 8 天，
+    // 期间 `isTraceReady()` 一直 true、埋点照常调用，只有 prune 每小时抛一行
+    // `database disk image is malformed` 被埋在日志里。结果是"可观测性静默失效"：
+    // 2.3 GB 的库只增不减（DELETE 全失败），而没有任何读面暴露"这个库坏了"。
+    // quick_check 是 O(索引) 的轻量检查，放在打开时跑一次足够——它抓到的正是
+    // 那次故障的形态（btree 页错误），比 integrity_check 便宜两个数量级。
+    try {
+      const qc = db.pragma("quick_check", { simple: true });
+      integrity = qc === "ok" ? { ok: true, checkedAt: Date.now() } : { ok: false, detail: String(qc), checkedAt: Date.now() };
+      if (!integrity.ok) {
+        console.warn(`[trace] STORE CORRUPT: quick_check reported '${integrity.detail}' — writes and pruning may fail from here on; rebuild the file (see ops notes)`);
+      }
+    } catch (e) {
+      integrity = { ok: false, detail: `quick_check failed: ${e.message}`, checkedAt: Date.now() };
+      console.warn(`[trace] STORE CORRUPT: quick_check threw (${e.message})`);
     }
-  } catch (e) {
-    integrity = { ok: false, detail: `quick_check failed: ${e.message}`, checkedAt: Date.now() };
-    console.warn(`[trace] STORE CORRUPT: quick_check threw (${e.message})`);
   }
+  // PG：trace_events 基线表由 platform-pg-migrate.sql 幂等建好；quick_check 是
+  // SQLite 专有完整性检查，PG 下不适用，integrity 保持 null（读面如实暴露"未检查"）。
   return db;
 }
 
@@ -200,7 +204,7 @@ function prune() {
     if (info.changes) {
       // Hand the freed pages back to the filesystem: with auto_vacuum=OFF the
       // file only ever grew, which is how the 8GB store happened.
-      traceDb.pragma("incremental_vacuum");
+      if (!isPgHandle(traceDb)) traceDb.pragma("incremental_vacuum");
       console.log(`[trace] pruned ${info.changes} rows older than ${retentionDays}d`);
     }
     return info.changes;
@@ -223,6 +227,9 @@ function prune() {
 // re-run (INSERT OR IGNORE skips what already landed).
 function migrateLegacyTraceRows() {
   if (!traceDb || !isDbReady()) return 0;
+  // PG 模式：旧 SQLite app.db 里的遗留 trace 行由 platform-import 流导入主库，
+  // 运行时不再做文件到文件的搬迁。
+  if (isPgHandle(traceDb)) return 0;
   const app = getDb();
   let hasTable = false;
   try {

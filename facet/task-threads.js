@@ -16,9 +16,9 @@
 // Same store conventions as fleets-db.js / studio.js: better-sqlite3, WAL,
 // snake_case columns, camelCase API, idempotent CREATE, cursor reads.
 
-import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
+import { openFacetDatabase } from "../lib/facet-pg-store.js";
 
 export const THREAD_KINDS = Object.freeze(["human", "ai", "system"]);
 export const OWNER_KINDS = Object.freeze(["human", "ai", "unassigned"]);
@@ -29,8 +29,7 @@ export function createThreadStore({ file } = {}) {
   const dir = path.dirname(file);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
-  const db = new Database(file);
-  db.pragma("journal_mode = WAL");
+  const { db } = openFacetDatabase({ file, label: "threads" });
   db.exec(`CREATE TABLE IF NOT EXISTS thread_messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     task_id TEXT NOT NULL,
@@ -138,17 +137,17 @@ export function createThreadStore({ file } = {}) {
       const cap = Math.min(Math.max(Math.floor(Number(limit) || 200), 1), 500);
       const rows = db
         .prepare(
-          `SELECT m.task_id AS taskId,
-                  COUNT(*) AS messages,
-                  SUM(CASE WHEN m.id > COALESCE(s.last_read_cursor, 0) THEN 1 ELSE 0 END) AS unread,
-                  MAX(m.id) AS lastId,
-                  MAX(m.created_at) AS lastAt,
-                  COALESCE(s.owner_kind, 'ai') AS ownerKind,
-                  s.owner_ref AS ownerRef
+          `SELECT m.task_id AS "taskId",
+                  COUNT(*) AS "messages",
+                  SUM(CASE WHEN m.id > COALESCE(s.last_read_cursor, 0) THEN 1 ELSE 0 END) AS "unread",
+                  MAX(m.id) AS "lastId",
+                  MAX(m.created_at) AS "lastAt",
+                  COALESCE(s.owner_kind, 'ai') AS "ownerKind",
+                  s.owner_ref AS "ownerRef"
              FROM thread_messages m
              LEFT JOIN thread_state s ON s.task_id = m.task_id
-            GROUP BY m.task_id
-            ORDER BY lastId DESC
+            GROUP BY m.task_id, s.owner_kind, s.owner_ref
+            ORDER BY "lastId" DESC
             LIMIT ?`,
         )
         .all(cap);

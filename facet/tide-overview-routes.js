@@ -17,6 +17,8 @@ import path from "node:path";
 // live in tide-human-board.js (pure + thin adapters); this module keeps the
 // CORS/auth seams so the three faces cannot drift from the two existing ones.
 import { readAttentionQueue, readActivityFeed, buildStoryPanorama, postureFromIdentity, readBoardScope, scopeBoardStories, scopeDescriptor } from "./tide-human-board.js";
+// PG-first read handle (TIDE_PG_* → shared Postgres, otherwise SQLite readonly).
+import { openTideReadDb, tideReadTarget } from "./tide-read-db.js";
 // D2: the story verdict has ONE implementation. The route re-exports what
 // buildBoard judged; it never recomputes verdicts from the ledger.
 import { buildBoard } from "../scripts/tide-blueprint.mjs";
@@ -271,17 +273,17 @@ export function registerTideOverviewRoutes(app, {
       res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
       return;
     }
-    if (!existsSync(file)) {
-      // "No ledger yet" is a legitimate state, distinct from unreadable.
+    let opened = null;
+    const overviewTarget = tideReadTarget(file);
+    // SQLite: "No ledger yet" is a legitimate state, distinct from unreadable.
+    // PG: the local file need not exist — the shared ledger is the source.
+    if (overviewTarget.backend === "sqlite" && !existsSync(file)) {
       res.json(buildTideOverview({ dbFile: file, empty: { reason: "tide_db_missing", path: file } }));
       return;
     }
-    let db = null;
     try {
-      // Lazy require: the board tree may serve without better-sqlite3 linked.
-      // createRequire returns the constructor itself (no .default wrapper).
-      const Database = require("better-sqlite3");
-      db = new Database(file, { readonly: true, fileMustExist: true });
+      opened = openTideReadDb(file);
+      const db = opened.db;
       const waves = db.prepare("SELECT wave_id, fleet_id, status, capacity, started_at, closed_at FROM wave_ledger ORDER BY started_at DESC LIMIT ?").all(WAVE_LIMIT);
       const tasks = db.prepare("SELECT task_id, wave_id, change_id, status, evidence_ref, updated_at FROM task_ledger").all();
       res.json(buildTideOverview({ waves, tasks, dbFile: file }));
@@ -290,7 +292,7 @@ export function registerTideOverviewRoutes(app, {
       console.error("[tide-overview] read failed:", err?.message ?? err);
       res.json(buildTideOverview({ dbFile: file, empty: { reason: "tide_db_unreadable", detail: String(err?.message ?? err).slice(0, 200) } }));
     } finally {
-      try { db?.close(); } catch { /* read-only */ }
+      opened?.close();
     }
   });
 
@@ -305,14 +307,15 @@ export function registerTideOverviewRoutes(app, {
       res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
       return;
     }
-    if (!existsSync(file)) {
+    let opened = null;
+    const tasksTarget = tideReadTarget(file);
+    if (tasksTarget.backend === "sqlite" && !existsSync(file)) {
       res.json(buildTideTasks({ dbFile: file, tasks: [], count: 0 }));
       return;
     }
-    let db = null;
     try {
-      const Database = require("better-sqlite3");
-      db = new Database(file, { readonly: true, fileMustExist: true });
+      opened = openTideReadDb(file);
+      const db = opened.db;
       const change = typeof req.query?.change === "string" ? req.query.change.trim() : null;
       const status = typeof req.query?.status === "string" ? req.query.status.trim() : null;
       const where = [];
@@ -328,7 +331,7 @@ export function registerTideOverviewRoutes(app, {
       console.error("[tide-tasks] read failed:", err?.message ?? err);
       res.json(buildTideTasks({ dbFile: file, tasks: [], count: 0 }));
     } finally {
-      try { db?.close(); } catch { /* read-only */ }
+      opened?.close();
     }
   });
 
@@ -412,8 +415,10 @@ export function registerTideOverviewRoutes(app, {
       //
       // A MISSING ledger is not opened at all: wave-ledger's reader CREATES the
       // file on first use, and a read face must not write. Zero gates is the
-      // honest answer for a machine with no ledger yet.
-      const ledgerExists = existsSync(file);
+      // honest answer for a machine with no ledger yet. PG mode: the shared
+      // ledger is present even when no local sqlite file exists.
+      const storiesTarget = tideReadTarget(file);
+      const ledgerExists = storiesTarget.backend === "pg" || existsSync(file);
       // The TTL cache is shared by every caller: the owner's change set MUST be
       // part of the key, or B gets A's cached stories for free.
       const scopeKey = read.scope.scoped
@@ -423,7 +428,7 @@ export function registerTideOverviewRoutes(app, {
       const { at, board, cached } = await storiesCache.load(key, () =>
         buildBoardFn({
           product,
-          dbPath: ledgerExists ? file : null,
+          dbPath: storiesTarget.backend === "sqlite" && ledgerExists ? file : null,
           gates: ledgerExists ? undefined : new Map(),
           now: new Date().toISOString(),
         }),

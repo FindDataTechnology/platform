@@ -1,9 +1,27 @@
 ---
-story: none
-story_exempt_reason: 纯工具/测试基建：组件库故事证据探针（14 条 command-succeeds 判据，不改产品行为）
+stories:
+  - us-fc-shared-tokens
+  - us-fc-publish-npm
+  - us-fc-base-ui-primitives
+  - us-fc-registry-cli
+  - us-fc-adoption-inventory
+  - us-fc-migration-path
+  - us-fc-agent-contract-sync
+  - us-fc-visual-a11y-gate
 ---
 
 # Proposal: facet-components-story-evidence
+
+## Stories
+
+- us-fc-shared-tokens
+- us-fc-publish-npm
+- us-fc-base-ui-primitives
+- us-fc-registry-cli
+- us-fc-adoption-inventory
+- us-fc-migration-path
+- us-fc-agent-contract-sync
+- us-fc-visual-a11y-gate
 
 ## Why
 

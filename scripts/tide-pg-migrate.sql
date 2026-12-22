@@ -287,6 +287,37 @@ CREATE TABLE IF NOT EXISTS role_sessions (
     updated_at      BIGINT NOT NULL
 );
 
+-- 20. pull_plan
+CREATE TABLE IF NOT EXISTS pull_plan (
+    plan_key       TEXT PRIMARY KEY,
+    mode           TEXT NOT NULL DEFAULT 'pool',
+    change_id      TEXT NOT NULL,
+    priority       INTEGER NOT NULL DEFAULT 0,
+    payload        JSONB NOT NULL DEFAULT '{}',
+    at             BIGINT NOT NULL,
+    expires_at     BIGINT
+);
+CREATE INDEX IF NOT EXISTS idx_pull_plan_change ON pull_plan(change_id);
+
+-- 21. pull_claim
+CREATE TABLE IF NOT EXISTS pull_claim (
+    plan_key       TEXT PRIMARY KEY,
+    node_id        TEXT,
+    slot_id        TEXT,
+    claimed_at     BIGINT,
+    heartbeat_at   BIGINT,
+    lease_expires_at BIGINT
+);
+CREATE INDEX IF NOT EXISTS idx_pull_claim_node ON pull_claim(node_id);
+
+-- 22. tide_metric_snapshots
+CREATE TABLE IF NOT EXISTS tide_metric_snapshots (
+    bucket         TEXT PRIMARY KEY,
+    taken_at       BIGINT NOT NULL,
+    schema         TEXT NOT NULL,
+    payload        TEXT NOT NULL
+);
+
 -- SQLite 兼容视图：存量代码用 `SELECT name FROM sqlite_master WHERE type='table'`
 CREATE OR REPLACE VIEW sqlite_master AS
   SELECT table_name AS name, 'table'::text AS type, 'main'::text AS tbl_name

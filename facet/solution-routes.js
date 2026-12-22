@@ -6,7 +6,7 @@
 import path from "node:path";
 import fs from "node:fs";
 import { Router } from "express";
-import Database from "better-sqlite3";
+import { openFacetDatabase } from "../lib/facet-pg-store.js";
 
 function loadDomains(distDir) {
   const file = path.join(distDir, "domains.json");
@@ -44,11 +44,11 @@ export function registerSolutionRoutes(app, { resolveUser, dataRoot, webDist }) 
     webDist || path.join(dataRoot, "web", "dist"),
   );
 
-  const packsDbPath = path.join(dataRoot, "packs.db");
   let packsDb = null;
-  if (fs.existsSync(packsDbPath)) {
-    packsDb = new Database(packsDbPath);
-    packsDb.pragma("journal_mode = WAL");
+  try {
+    packsDb = openFacetDatabase({ file: path.join(dataRoot, "packs.db"), label: "packs" }).db;
+  } catch {
+    packsDb = null;
   }
 
   // ── GET /api/solutions/:id ──────────────────────────────────────────────────
