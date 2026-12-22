@@ -492,8 +492,15 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
   // TIDE_ROLE_MCP_TOOLS_REQUIRED rows, though spec R3 S2 requires the memory
   // server's own shortfall to be booked REQUIRED. Judge the declaration once,
   // at the server, and not seven times through the roles.
-  const memory = mcpByName.get(TIDE_MEMORY_SERVER);
-  if (Array.isArray(memory?.allowTools)) {
+  // Same all-entries read as the blueprint scan above: `mcpByName` is last-wins,
+  // so a shadowed `fd-memory` entry that drops a duty tool was invisible —
+  // measured 2026-12-23 on a live-pack clone, prepending an `fd-memory` entry
+  // without `memory_query` returned `ok=true codes=[]` while the clean entry
+  // won the runtime fold. A shadowed entry is a declaration defect, not a live
+  // channel, but R3 S2 bans the missing tool from the pack's `fd-memory`
+  // declaration, not from the surviving duplicate only.
+  for (const memory of mcpEntries.filter((m) => m.registryName === TIDE_MEMORY_SERVER)) {
+    if (!Array.isArray(memory?.allowTools)) continue;
     for (const required of ["memory_query", "memory_read_page"]) {
       if (!memory.allowTools.includes(required)) {
         fail(

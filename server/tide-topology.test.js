@@ -186,6 +186,41 @@ test("red: the memory server's own allowlist dropping a duty tool is booked REQU
   }
 });
 
+// R3 S2's THIRD face: the server-layer scan used to read the last-wins
+// `mcpByName` Map while the blueprint scan read every declared entry. A
+// shadowed `fd-memory` entry (declared BEFORE the clean one, so `effectiveMcpTools`
+// folds it away) that drops a memory tool therefore read `ok=true codes=[]`.
+// Measured 2026-12-23 on a live-pack clone. A shadowed entry is not a live
+// channel, but it is still the pack's `fd-memory` declaration, and R3 S2 bans
+// the missing tool from that declaration — not from the surviving duplicate.
+test("red: a SHADOWED fd-memory entry dropping a duty tool is still booked REQUIRED", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  for (const dropped of ["memory_query", "memory_read_page"]) {
+    const r = clone(rolesManifest);
+    const clean = r.mcpServers.find((m) => m.registryName === "fd-memory");
+    const shadow = clone(clean);
+    shadow.allowTools = shadow.allowTools.filter((t) => t !== dropped);
+    r.mcpServers = [shadow, ...r.mcpServers];
+    const proposer = r.agents.find((a) => a.id === "tide-proposer");
+    assert.ok(
+      (effectiveMcpTools(r, proposer)["fd-memory"] ?? []).includes(dropped),
+      `${dropped}: the shadowed entry must lose the runtime fold — otherwise this shape is the live-drop case above`,
+    );
+    const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+    assert.equal(res.ok, false, `${dropped}: a shadowed fd-memory drop must not pass`);
+    assert.ok(
+      res.errors.some(
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" &&
+          /server 'fd-memory' allowlist must keep/.test(e.error) &&
+          new RegExp(`must keep '${dropped}'`).test(e.error),
+      ),
+      `${dropped}: ${JSON.stringify(res.errors)}`,
+    );
+  }
+  assert.equal(validateTideTopology({ rolesManifest, fleetManifest }).ok, true);
+});
+
 // ── the memory duty is pinned to fd-memory (openspec: blueprint-authoring-skills
 // R3 S1) ─────────────────────────────────────────────────────────────────────
 //

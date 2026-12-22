@@ -701,6 +701,27 @@ scenario("R3S2", "记忆 server 掉工具仍判红", () => {
       `duty-face floor did not fire for ${dropped}`,
     );
     out.push({ dropped, errors: res.errors.map((e) => `${e.code} | ${e.error}`) });
+    // Third face of the same Scenario: a SHADOWED fd-memory entry (declared
+    // before the clean one, so `effectiveMcpTools` folds it away) that drops a
+    // duty tool used to read green, because the server-layer scan read the
+    // last-wins `mcpByName` Map. Measured 2026-12-23 on a live-pack clone.
+    const shadowed = clone(rolesManifest);
+    const clean = shadowed.mcpServers.find((m) => m.registryName === TIDE_MEMORY_SERVER);
+    const shadow = clone(clean);
+    shadow.allowTools = shadow.allowTools.filter((t) => t !== dropped);
+    shadowed.mcpServers = [shadow, ...shadowed.mcpServers];
+    const shadowProposer = shadowed.agents.find((a) => a.id === "tide-proposer");
+    const shadowDelivered = effectiveMcpTools(shadowed, shadowProposer)["fd-memory"] ?? [];
+    console.log(`[R3S2] shadow drop ${dropped}: runtime still delivers = ${shadowDelivered.includes(dropped)} (want true)`);
+    expect(shadowDelivered.includes(dropped), `${dropped}: the shadowed entry must lose the runtime fold`);
+    const shadowRes = validateTideTopology({ rolesManifest: shadowed, fleetManifest });
+    console.log(`[R3S2] shadow drop ${dropped}: ok=${shadowRes.ok} codes=${JSON.stringify(codes(shadowRes))}`);
+    for (const e of shadowRes.errors) console.log(`[R3S2]   ${e.code} | ${e.error}`);
+    expect(shadowRes.ok === false, `validator stayed green with a SHADOWED fd-memory entry missing ${dropped}`);
+    expect(
+      has(shadowRes, "TIDE_ROLE_MCP_TOOLS_REQUIRED", `server '${TIDE_MEMORY_SERVER}' allowlist must keep`, `'${dropped}'`),
+      `shadowed fd-memory drop of ${dropped} was not booked at the server layer`,
+    );
   }
   return out;
 });

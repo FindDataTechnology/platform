@@ -205,6 +205,14 @@
   - **验证（收口复跑）**：strict valid / `RC=0`；`node --test server/tide-topology.test.js` → `tests 39 / pass 39 / fail 0 / skipped 0`；聚焦 15 条判据 → `15/15`；探针 → `scenarios=15 pass=15 fail=0`、`blueprint-authoring-skills=11/11 + tide-proposer-recon=4/4 covered`、`coverage=OK`；车道闸 `tests 8 / pass 8 / fail 0`；无 pack 形状 → `tests 39 / pass 7 / fail 16 / skipped 16`（红数不增）；`node --check` 三文件通过、`biome check` 两文件 `No fixes applied`
   - 本轮记录详见 `notes/implement-20261223-round63.md`；3.2 仍 `BLOCKED(needs-environment)`，3.3 归主理人，均不勾
 
+- [x] 2.36 [本轮，2026-12-23，第六十四轮，基线 `2cb1cb5873`，分支 `drive/blueprint-authoring-skills`] **补 R3 S2 的第三面：被后写覆盖的 `fd-memory` 条目掉记忆工具**：2.34 把蓝图面的 server 层扫描改成逐条读 `mcpEntries`，记忆面仍读 last-wins 的 `mcpByName`。于是在 `mcpServers` 里前置一条「掉了 `memory_query`（或 `memory_read_page`）」的 `fd-memory`、后置干净条目时，运行时照常下发（被覆盖条目不中标），validator 却 `ok=true codes=[]`。这仍是 R3 S2 的形状（pack 的 `fd-memory` 声明不齐），不是新契约。处置：`server/tide-topology.js` 记忆 server 层扫描改为逐条读全部 `fd-memory` 条目；套件新增 `red: a SHADOWED fd-memory entry dropping a duty tool is still booked REQUIRED`（先证运行时不下发该坏条目、再证判红，活 pack 绿半边）；spec R3 S2 的 WHEN/THEN 补「被覆盖的重复声明也算，判据 MUST 读每一条」；探针 R3S2 加 shadowed 形状 — **verify**: 新用例绿；扫描改回 last-wins 时套件与探针同红；活 pack 仍 `ok=true`
+  - **验证（发现，改前，活 pack 只读克隆）**：前置 shadowed `fd-memory` 掉 `memory_query` → `effectiveMcpTools` 仍下发该叶（`true`），`validateTideTopology` → `ok=true codes=[]`；掉 `memory_read_page` 同形状同结果
+  - **验证（绿，套件）**：`node --test --test-name-pattern="SHADOWED fd-memory" server/tide-topology.test.js` → `tests 1 / pass 1 / fail 0`；full 单文件 → `tests 40 / pass 40 / fail 0 / skipped 0` / `RC=0`
+  - **验证（绿，探针）**：`node openspec/changes/blueprint-authoring-skills/notes/probe-scenarios.mjs` → `scenarios=15 pass=15 fail=0`、`blueprint-authoring-skills=11/11 + tide-proposer-recon=4/4 covered`、`coverage=OK` / `RC=0`；两条 shadowed 形状均 `runtime still delivers = true`、`ok=false codes=["TIDE_ROLE_MCP_TOOLS_REQUIRED"]`
+  - **验证（红对照，新分支承重）**：`cp` 备份后把记忆扫描改回 last-wins（`.slice(-1)`）→ 套件 `pass 0 / fail 1`（`AssertionError: memory_query: a shadowed fd-memory drop must not pass`）、探针 `[R3S2] shadow drop memory_query: ok=true codes=[]` → `FAIL R3S2` / `scenarios=15 pass=14 fail=1` / `RC=1`；`cp` 还原后 `cmp` → `RESTORED_IDENTICAL`，回 `40/40` 与 `15/15 + coverage=OK`
+  - **验证（收口复跑）**：strict valid / `RC=0`；车道闸 `tests 8 / pass 8 / fail 0` / `RC=0`；无 pack 形状 → `tests 40 / pass 7 / fail 16 / skipped 17`（红数仍 16，只多一条 skip）；`node --check` 两文件 `CHECK_OK`
+  - 本轮记录详见 `notes/implement-20261223-round64.md`；3.2 仍 `BLOCKED(needs-environment)`，3.3 归主理人，均不勾
+
 ## 3. strict 与收口
 
 - [x] 3.1 `openspec validate blueprint-authoring-skills --strict` — **verify**: rc=0，输出 `Change 'blueprint-authoring-skills' is valid`

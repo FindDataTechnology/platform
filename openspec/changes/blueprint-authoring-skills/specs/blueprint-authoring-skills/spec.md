@@ -74,5 +74,5 @@
 
 #### Scenario: 记忆 server 掉工具仍判红
 
-- **WHEN** pack 的 `fd-memory` 声明缺少 `memory_query` 或 `memory_read_page`
-- **THEN** 判 `TIDE_ROLE_MCP_TOOLS_REQUIRED`，点名缺失的记忆工具
+- **WHEN** pack 的 `fd-memory` 声明缺少 `memory_query` 或 `memory_read_page`——无论缺在**生效的那条**声明里，还是缺在一条**被后写覆盖**的重复声明里（`mcpServers` 逐名 last-wins，被覆盖条目不下发，但它仍是 pack 声明的一部分）
+- **THEN** 判 `TIDE_ROLE_MCP_TOOLS_REQUIRED`，点名缺失的记忆工具。判据 MUST 读 pack 声明的**每一条** `fd-memory` 条目，不得只读 last-wins 之后存活的那条；只判存活条目的实现会在真实数据上让「被覆盖条目掉工具」读绿

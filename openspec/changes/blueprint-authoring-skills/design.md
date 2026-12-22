@@ -8,7 +8,7 @@
 - 该提交信息自引 `blueprint-authoring-skills 5.1`，即根 openspec 的同一 change；本仓从未登记过该 change 的 proposal/spec delta。
 - pack 侧在另一个仓：`fleet-packs` main `1cc4847`（Merge `tide/blueprint-authoring`），`tide/tide-coding-roles/manifest.json:152,160-161,278-281` 声明 `blueprint-author` 与 `blueprint_drafts_list`。
 - 本仓测试读共享 `../fleet-packs`（`server/tide-topology.test.js:23`，`FP_PACKS_ROOT` 可覆盖），所以「双书一致」在本仓可被判：manifest 与 topology 缺一处必红。
-- 本机 8GB 约束：不跑全量，只跑受影响单文件（`node --test server/tide-topology.test.js`，2026-12-23 实测 39 条 / 1.5s；首轮登记时是 27 条，后续各轮补判官使条数增长）。
+- 本机 8GB 约束：不跑全量，只跑受影响单文件（`node --test server/tide-topology.test.js`，2026-12-23 实测 40 条 / 1.6s；首轮登记时是 27 条，后续各轮补判官使条数增长）。
 
 ## Goals / Non-Goals
 
@@ -109,7 +109,7 @@
 | 风险 | 缓解 |
 |------|------|
 | 根 openspec 与本仓各一份同名 change，日后漂移 | 本仓只承载平台侧 delta；另两段只给指针；归档顺序写进 tasks（根先、本仓后） |
-| 测试依赖共享 `../fleet-packs`，CI 树没有该目录 | **直跑该文件**（`FP_PACKS_ROOT=/tmp/definitely-no-packs node --test server/tide-topology.test.js`）时只有带 `{skip: PACK_SKIP}` 的用例 skip，其余 pack 用例 `load()` 抛错 ✖（2026-12-22 实测 `tests 35 / pass 7 / fail 16 / skipped 12`；12-12 第七轮首次登记时是 `tests 30 / pass 7 / fail 16 / skipped 7`，条数随各轮补判官增长，红数未增）。**但公开 CI 不直跑该文件**：首行声明 `workspace-only` 的文件由 `scripts/unit-shard.mjs:180` 整个从分片摘掉并点名，即公开 CI 零执行，判官只有 workspace 车道（`workspacePresent` 要求同级 `docs/` + `openspec/` 同时存在）。已在 tasks 残余 R3 记录 |
+| 测试依赖共享 `../fleet-packs`，CI 树没有该目录 | **直跑该文件**（`FP_PACKS_ROOT=/tmp/definitely-no-packs node --test server/tide-topology.test.js`）时只有带 `{skip: PACK_SKIP}` 的用例 skip，其余 pack 用例 `load()` 抛错 ✖（2026-12-23 第六十四轮实测 `tests 40 / pass 7 / fail 16 / skipped 17`；12-12 第七轮首次登记时是 `tests 30 / pass 7 / fail 16 / skipped 7`，条数随各轮补判官增长，红数未增）。**但公开 CI 不直跑该文件**：首行声明 `workspace-only` 的文件由 `scripts/unit-shard.mjs:180` 整个从分片摘掉并点名，即公开 CI 零执行，判官只有 workspace 车道（`workspacePresent` 要求同级 `docs/` + `openspec/` 同时存在）。已在 tasks 残余 R3 记录 |
 | 有人把「只读叶」扩成写面 | Requirement 1 的负例 + `pack: the proposer's blueprint face…` 用例的序列化扫描双重挡 |
 | 历史 change 的正式 spec `tide-proposer-recon:28` 仍要求 proposer 工具面含 `fetch`（自 `b3fb81cf6` 已无） | 本变更只改与只读叶直接冲突的「职责与工具面的边界」；`fetch` 回退属该 change 的后续提案，记 tasks 残余 R2，不越界修 |
 
