@@ -82,7 +82,7 @@
 // Exit 4 means "codeable done, environment-gated tails pending" (env_gated_pending):
 // not a failure, and emphatically not "all done" either.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import os, { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -113,9 +113,21 @@ import { terminalImplementIds } from "../lib/plan-terminal.js";
 import { trailingBlockedVerdictEvents, BLOCKED_VERDICT_EVENT } from "../lib/blocked-verdict.js";
 import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
 import { cardTierInputOf, tieredHarnessBySize, isBigCardTask, choose429FallbackHarness, applyBigCardCapacityFallback, applyDisabledHarnessRemap, isDoubaoPrimaryHarness, BIG_CARD_FALLBACK_POOL_ID, BIG_CARD_FALLBACK_POOL_DEFAULT } from "./lib/harness-tiering.mjs";
-import { canonicalHarnessName, facetHarnessName, legacyHarnessNames } from "../lib/harness-alias.js";
+import { canonicalHarnessName, facetHarnessName } from "../lib/harness-alias.js";
 import { harnessKnowsModel, smartModelOf } from "./lib/harness-models.mjs";
 import { harnessAvailable } from "../lib/harness-availability.js";
+import {
+  defaultHarnessCooldownFile,
+  harnessCooldownLeftMs,
+  noteHarnessCooldown,
+  noteHarness429 as noteHarness429Shared,
+  refreshDoubaoCDPHealth,
+  environmentFailureReason,
+  isEnvironmentInfraError,
+  isOutageReason,
+  cooldownMsFromEnv,
+  HARNESS_HEALTH_COOLDOWN_MS_DEFAULT,
+} from "./lib/harness-health.mjs";
 import { dynamicDeadlineMsFor } from "./lib/dynamic-deadline.mjs";
 import { rolePreferenceFor, ROLE_PACK_REF } from "./lib/role-preference.mjs";
 // agent（pack 岗位）级 harness 层（add-agent-harness-layer D1）：纯决策，IO 由本
@@ -3541,26 +3553,16 @@ export function timeoutBurnEscalationOf({ taskId = null, events = [], baseHarnes
 // 个槽在同一条死路上空转。粗粒度冷却闸：命中 429 → 该 harness 冷却 30min
 //（~/.facet/dispatch/harness-429.json）；冷却期内卡改走 priority 阶梯下一家
 //（claude），无别家可走就留 offered 等冷却结束，不再开新 session 空烧。
-const HARNESS_429_FILE = path.join(homedir(), ".facet", "dispatch", "harness-429.json");
-const HARNESS_429_COOLDOWN_MS = Number(process.env.TIDE_HARNESS_429_COOLDOWN_MS ?? 30 * 60 * 1000);
+const HARNESS_429_FILE = defaultHarnessCooldownFile();
+const HARNESS_429_COOLDOWN_MS = cooldownMsFromEnv();
+const HARNESS_HEALTH_COOLDOWN_MS = Number(process.env.TIDE_HARNESS_HEALTH_COOLDOWN_MS ?? HARNESS_HEALTH_COOLDOWN_MS_DEFAULT);
 export function harness429CooldownMs(harness, now = Date.now()) {
   if (!harness) return 0;
-  try {
-    const st = JSON.parse(readFileSync(HARNESS_429_FILE, "utf8"));
-    let until = Number(st?.[harness]?.until ?? 0);
-    for (const legacy of legacyHarnessNames(harness)) until = Math.max(until, Number(st?.[legacy]?.until ?? 0));
-    return until > now ? until - now : 0;
-  } catch { return 0; }
+  return harnessCooldownLeftMs(harness, { file: HARNESS_429_FILE, now });
 }
-export function noteHarness429(harness, taskId, cooldownMs = HARNESS_429_COOLDOWN_MS) {
+export function noteHarness429(harness, taskId, cooldownMs = HARNESS_429_COOLDOWN_MS, reason = "rate_limit") {
   if (!harness) return;
-  try {
-    let st = {};
-    try { st = JSON.parse(readFileSync(HARNESS_429_FILE, "utf8")) ?? {}; } catch { st = {}; }
-    st[harness] = { until: Date.now() + cooldownMs, at: Date.now(), taskId: taskId ?? null };
-    mkdirSync(path.dirname(HARNESS_429_FILE), { recursive: true });
-    writeFileSync(HARNESS_429_FILE, JSON.stringify(st, null, 2));
-  } catch { /* 冷却落盘失败不阻塞本轮 */ }
+  noteHarness429Shared(harness, taskId, cooldownMs, { file: HARNESS_429_FILE, reason });
 }
 /** resolveCardHarness 的结果过 429 冷却闸：冷却中 → priority 阶梯下一家（未冷却），
  *  没有下一家 → 原样返回（外层 admit 前的冷却闸会拒派）。记账/执行/死线共用这一处。 */
@@ -3570,7 +3572,7 @@ export function applyHarness429Fallback(resolved, harnessCfg, now = Date.now(), 
   const cdLeft = harness429CooldownMs(cur, now);
   if (cdLeft <= 0) return resolved;
   const ladderNames = Array.isArray(harnessCfg?.priority) ? harnessCfg.priority.map(canonicalHarnessName) : [];
-  const available = ladderNames.filter((h) => typeof h === "string" && h && h !== cur && harness429CooldownMs(h, now) === 0);
+  const available = ladderNames.filter((h) => typeof h === "string" && h && h !== cur && harness429CooldownMs(h, now) === 0 && harnessAvailable(h));
   // 2026-12-20 用户裁决：大卡走 doubao-cdp 不行时优先 claude-acp，不先掉回
   // 同账号的 doubao-acp（兜底次序：claude-acp → 其它可用 → 无）。
   const alt = choose429FallbackHarness({ current: cur, ladder: ladderNames, available, big });
@@ -3964,6 +3966,41 @@ try {
 } catch {
   console.error(`tide-run-backlog: ${runCwd} is not a git worktree`);
   return 2;
+}
+
+// ── Harness 健康闸门（2026-12-23 巡检）：Doubao CDP 不可达/换号期间不派卡 ─────
+// 旧行为：18 个槽位领卡后各自把回合打成 failed（ACP transport failed / Doubao
+// CDP unavailable）。现在先探测 CDP 写 2min 健康冷却，priority 阶梯自动降档到
+// codex/claude；全部通道都冷却时等待最长 35s（> worker 的 30s 快速退出阈值，旧
+// worker 不会把 change 打进 10min 冷却），仍不可用就本轮不派发、卡留待重领。
+const healthHarnessOrder = [...new Set([
+  ...(Array.isArray(harnessConfig?.priority) ? harnessConfig.priority.map(canonicalHarnessName) : []),
+  canonicalHarnessName(resolvedHarnessName),
+].filter(Boolean))];
+if (!dryRun && healthHarnessOrder.length) {
+  const sleepHealth = (ms) => new Promise((r) => setTimeout(r, ms));
+  const anyUsableHarness = async (forceProbe) => {
+    await refreshDoubaoCDPHealth({ file: HARNESS_429_FILE, force: forceProbe });
+    const nowHealth = Date.now();
+    return healthHarnessOrder.find((h) => harnessAvailable(h) && harness429CooldownMs(h, nowHealth) === 0) ?? null;
+  };
+  let usableHarness = await anyUsableHarness(false);
+  if (!usableHarness) {
+    const waitStart = Date.now();
+    console.error(`[tide-run-backlog] 所有 harness 均冷却/不可用（${healthHarnessOrder.join(", ")}）——等待恢复（最长 35s）…`);
+    while (Date.now() - waitStart < 35_000) {
+      await sleepHealth(4000);
+      usableHarness = await anyUsableHarness(true);
+      if (usableHarness) break;
+    }
+    if (!usableHarness) {
+      const elapsed = Date.now() - waitStart;
+      if (elapsed < 35_000) await sleepHealth(35_000 - elapsed);
+      console.error("[tide-run-backlog] 35s 内仍无可用 harness——本轮不派发，卡留待重领（避免把卡打成 failed）");
+      return 0;
+    }
+    console.error(`[tide-run-backlog] harness 已恢复：${usableHarness}（等待 ${Math.round((Date.now() - waitStart) / 1000)}s）`);
+  }
 }
 
 // ── 故事豁免派发闸（tide-story-exemption-gate 1.2）───────────────────────────
@@ -5516,7 +5553,8 @@ function facetChatRunner() {
   // provider 限流，属环境级——走同会话重试路径（不再新开 session 窗额），
   // 重试耗尽落 interrupted→ready，而不是把卡打成 failed 终态（原症状：
   // 05:00–05:48 全部 429 落 failed，再靠下一拍重建任务行重来 → 空燃窗额）。
-  const envKillByText = /ACP agent error|ACP agent exited|ACP initialize|ACP Internal error|ACP (Internal|Transport) error|initialize (failed|timed out)|ECONNRESET|EPIPE|spawn failed|SIGTERM|SIGKILL|exited SIG|未配置 provider|provider.*not configured|Too many requests|710022004|HTTP 429/i.test(detail);
+  const envKillByText = isEnvironmentInfraError(detail);
+  const envReason = environmentFailureReason(detail);
   const envKillByStructure = (() => {
     // The turn died before doing anything: stdout carried no JSON result line
     // AND the worktree delta is empty (the collection happens below for the
@@ -5535,6 +5573,24 @@ function facetChatRunner() {
   // (a dead end) instead of interrupted (retriable). exit-by-signal → env class.
   const envKillBySignal = turn.code === null && typeof turn.signal === "string" && turn.signal.length > 0;
   const envKill = envKillByText || envKillByStructure || envKillBySignal;
+          if (envKill && isOutageReason(envReason)) {
+            // 2026-12-23：换号/风控期间 CDP 不可达、ACP transport 失败或 429 限流——
+            // 不做进程内 30s×2 重试（换号前重试也是白烧），直接短冷却 + 走
+            // ENV_INFRA_ERROR → interrupted → ready；其余卡由阶梯降档/健康闸门接力。
+            const outageMs = envReason === "rate_limit" ? HARNESS_429_COOLDOWN_MS : HARNESS_HEALTH_COOLDOWN_MS;
+            const failureHarness = taskHarnessName ?? resolvedHarnessName;
+            noteHarnessCooldown(failureHarness, {
+              taskId: task?.taskId,
+              reason: envReason,
+              ms: outageMs,
+              file: HARNESS_429_FILE,
+              now: Date.now(),
+            });
+            console.error(`[tide-run-backlog] ${task.taskId}: harness=${failureHarness ?? "?"} 环境不可用（${envReason}）——冷却 ${Math.round(outageMs / 1000)}s，卡按 interrupted→ready 结算（不落 failed）`);
+            const err = new Error(`facet chat exited ${turn.code ?? turn.signal} (${envReason}, cooldown ${Math.round(outageMs / 1000)}s): ${detail}`);
+            err.code = "ENV_INFRA_ERROR";
+            throw err;
+          }
           if (envKill && envAttempt < ENV_KILL_ATTEMPTS) {
             console.error(`[tide-run-backlog] ${task.taskId}: 环境级回合失败（${detail.slice(0, 120)}）——重试 ${envAttempt + 1}/${ENV_KILL_ATTEMPTS}（30s 后）`);
             envAttempt += 1;
@@ -6023,6 +6079,7 @@ for (const task of toDispatch) {
     // 卡的记账/执行 harness：卡级解析优先，轮级只兜底（D1）。claim、admit、
     // dispatchTask 三处共用这一个名字——它们答出两个 harness 就是一条病历。
     const cardHarness = cardExec.harness ?? resolvedHarnessName;
+    dispatchHarnessName = cardHarness;
     const cardDispatchAgent = `backlog-${cardHarness}`;
     // Hold before the claim exists is harmless; drop-by-absence is a no-op.
     claims.hold(task.taskId, cardDispatchAgent);
@@ -6213,11 +6270,28 @@ for (const task of toDispatch) {
           // 2026-12-20 巡检 #24 例外热补：ACP 429 限流（Too many requests /
           // 710022004 / HTTP 429）不是卡的错，但每次重试都新开一格小时窗 +
           // 再派下一张卡又撞一次。命中一次就停本 run 剩余派发，卡留 offered。
-          if (outcome && outcome.ok === false && /Too many requests|710022004|HTTP 429/i.test(String(outcome.error ?? ""))) {
-            noteHarness429(dispatchHarnessName, task.taskId);
-            rateLimitedStop = { taskId: task.taskId, harness: dispatchHarnessName };
-            console.error(`[tide-run-backlog] ${task.taskId}: ACP 限流 429（harness=${dispatchHarnessName ?? "?"}）——该 harness 冷却 ${Math.round(HARNESS_429_COOLDOWN_MS / 60000)}min，本 run 停止继续派发，余卡留 offered`);
-            break;
+          if (outcome && outcome.ok === false) {
+            const outcomeText = String(outcome.error ?? "");
+            const outageReason = environmentFailureReason(outcomeText);
+            if (outageReason && isOutageReason(outageReason)) {
+              const isRateLimit = outageReason === "rate_limit";
+              const outageMs = isRateLimit ? HARNESS_429_COOLDOWN_MS : HARNESS_HEALTH_COOLDOWN_MS;
+              noteHarnessCooldown(dispatchHarnessName, {
+                taskId: task.taskId,
+                reason: outageReason,
+                ms: outageMs,
+                file: HARNESS_429_FILE,
+                now: Date.now(),
+              });
+              const fallback = applyHarness429Fallback({ harness: dispatchHarnessName }, harnessConfig, Date.now());
+              const hasFallback = Boolean(fallback?.harness && fallback.harness !== dispatchHarnessName);
+              if (isRateLimit || !hasFallback) {
+                rateLimitedStop = { taskId: task.taskId, harness: dispatchHarnessName };
+                console.error(`[tide-run-backlog] ${task.taskId}: harness=${dispatchHarnessName ?? "?"} 环境不可用（${outageReason}）——冷却 ${Math.round(outageMs / 60000)}min，本 run 停止继续派发，余卡留 offered`);
+                break;
+              }
+              console.error(`[tide-run-backlog] ${task.taskId}: harness=${dispatchHarnessName ?? "?"} 环境不可用（${outageReason}）——已冷却，余卡改走兜底 ${fallback.harness}`);
+            }
           }
         } else {
           console.error(`[tide-run-backlog] ${task.taskId}: 台账层失败（stage=${outcome?.stage}）——不计入 harness 秒死，卡留待下一拍`);

@@ -12,6 +12,13 @@ test("四种环境级签名全部命中", () => {
   assert.equal(envFailureOf(settle("role_product_missing worktree HEAD 越过基线（merge commit / ref 变化）"))?.id, "steward-probe-misattributed");
 });
 
+test("Doubao 换号/CDP 不可用/ACP transport/runtime 未就绪均归环境失败可复活", () => {
+  assert.equal(envFailureOf(settle("facet chat exited 1: facet: ACP doubao transport failed (rc=1): doubao: Doubao CDP is unavailable at http://127.0.0.1:9225"))?.id, "doubao-cdp-unavailable");
+  assert.equal(envFailureOf(settle("facet chat exited 1: facet: ACP doubao transport failed (rc=1): doubao: Doubao local runtime is not ready"))?.id, "doubao-runtime-unavailable");
+  assert.equal(envFailureOf(settle("facet chat exited 1: facet: ACP doubao transport failed (rc=1)"))?.id, "acp-transport-failed");
+  assert.equal(envFailureOf(settle("facet chat exited 1: MCP servers did not become ready in time"))?.id, "mcp-servers-not-ready");
+});
+
 test("负例：真交付失败不命中（worker 自己退 1 且错误与花架无关）", () => {
   assert.equal(envFailureOf(settle("facet chat exited 1: Error: TASK_PLAN_REQUIRED")), null);
   assert.equal(envFailureOf(settle("facet chat exited 1: assertion failed: expected 2 rows")), null);
