@@ -184,7 +184,7 @@ while true; do
   # 维护段本体（节流值：镜像 20min / land-sweep 5min / 归档 12min / 看板 20min / 证据 60min）
   maint_run mirror  "bash /Users/chengsishi/finddata/scripts/paas_ci_mirror_sync.sh" 1200  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
   maint_run landscape "bash \"$D/land-sweep.sh\"" 300
-  maint_run archive "node scripts/tide-archive-sweep.mjs --apply; timeout 60 git push gitee HEAD:integrate/tide -q 2>/dev/null; timeout 60 git push gitee integrate/tide:main -q 2>/dev/null" 720
+  maint_run archive "node scripts/tide-archive-sweep.mjs --apply; timeout 60 git push gitee HEAD:integrate/tide -q 2>/dev/null; timeout 60 git push gitee HEAD:main -q 2>/dev/null" 720
   # 看板快照同步（tide-board-sync.sh：把本地 SQLite 整库 scp 到 PG 节点）已停用：
   # 台账权威源切到共享 PG（TIDE_PG_*），生产 facet 直连 PG，不再整文件回灌 SQLite。
   # 开关 TIDE_BOARD_SYNC_ENABLED=1 可临时恢复（旧 SQLite 回灌路径，慎开）。

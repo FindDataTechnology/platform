@@ -1136,6 +1136,19 @@ export function planRound({ changes, rework = false, inlineRework = false, first
     // ready/offered counted, so a failed/blocked merge row held its change
     // forever even when `tide admit` printed 可合.
     const mergeDue = Boolean(mergeCard) && ["ready", "offered", "failed", "blocked"].includes(mergeCard.status);
+    // A ready/blocked merge card whose latest gate misses ONLY ci is waiting for
+    // an external snapshot, not for a steward turn. Scheduling it re-launches
+    // `tide-run-backlog --role steward`, which immediately skips it (ci pending)
+    // and exits in ~10s → 10min cooldown loop (measured tide-ghost-change-dispatch-guard
+    // at 02:47). Skip it here until CI reader or snapshot moves the gate.
+    const mergeWaitCi = Boolean(mergeCard)
+      && (mergeCard.status === "ready" || mergeCard.status === "blocked")
+      && typeof ciOnlyOf === "function"
+      && ciOnlyOf(mergeCard.taskId);
+    if (mergeWaitCi) {
+      skip.push({ changeId: c.changeId, reason: "merge card waiting CI (gate missing only ci)" });
+      continue;
+    }
     // Plan gap beats every other verdict: with a declared-but-rowless card the
     // ledger can never show the change complete and admit can never pass, no
     // matter which round runs. Re-dispatch registers the missing rows (done
