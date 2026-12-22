@@ -1,7 +1,7 @@
 // Steward admit 候选过滤：只对 merge 卡待收口的 change spawn `tide admit`。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { stewardAdmitCandidatesOf } from "./tide-drive.mjs";
+import { stewardAdmitCandidatesOf, planRound } from "./tide-drive.mjs";
 
 const c = (id, extra = {}) => ({ changeId: id, cards: [], ...extra });
 const merge = (status) => ({ taskId: `bl-${Math.random().toString(36).slice(2)}--merge`, kind: "review", status });
@@ -24,4 +24,47 @@ test("只保留有待收口 merge 卡的 change（ready/offered/blocked/failed�
 
 test("无 merge 卡的普通 pool change 不触发 admit spawn", () => {
   assert.equal(stewardAdmitCandidatesOf([c("a"), c("b", { cards: [{ taskId: "b--1.1", kind: "implement", status: "ready" }] })]).length, 0);
+});
+
+test("merge 卡 ready 且 gate 只缺 ci → 不排 steward 空转（steward 与主跑都跳过）", () => {
+  const m = { taskId: "bl-ciwait--merge", kind: "review", status: "ready" };
+  const change = { changeId: "ciwait", admitOk: true, cards: [m] };
+  for (const steward of [true, false]) {
+    const { launch, skip } = planRound({ changes: [change], steward, ciOnlyOf: (id) => id === m.taskId });
+    assert.equal(launch.length, 0, `steward=${steward} 不应排空转 steward`);
+    assert.match(skip[0].reason, /waiting CI/);
+  }
+});
+
+test("merge 卡 blocked 且 gate 只缺 ci → 同样等待 CI，不排 steward", () => {
+  const m = { taskId: "bl-ciwait2--merge", kind: "review", status: "blocked" };
+  const { launch, skip } = planRound({
+    changes: [{ changeId: "ciwait2", admitOk: true, cards: [m] }],
+    steward: true,
+    ciOnlyOf: (id) => id === m.taskId,
+  });
+  assert.equal(launch.length, 0);
+  assert.match(skip[0].reason, /waiting CI/);
+});
+
+test("merge 卡 failed 即使 gate 只缺 ci → 仍允许 steward 重试（不能把失败卡当等待跳过）", () => {
+  const m = { taskId: "bl-failed--merge", kind: "review", status: "failed" };
+  const { launch } = planRound({
+    changes: [{ changeId: "failed", admitOk: true, cards: [m] }],
+    steward: true,
+    ciOnlyOf: () => true,
+  });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "steward");
+});
+
+test("merge 卡 ready 且非 ci-only → steward 正常 launch", () => {
+  const m = { taskId: "bl-ok--merge", kind: "review", status: "ready" };
+  const { launch } = planRound({
+    changes: [{ changeId: "ok", admitOk: true, cards: [m] }],
+    steward: true,
+    ciOnlyOf: () => false,
+  });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "steward");
 });
