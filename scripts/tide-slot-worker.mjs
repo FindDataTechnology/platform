@@ -330,9 +330,21 @@ async function runLane(entry) {
         console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} stash 失败——fail-closed，本轮拒绝在旧树启动 lane`);
       }
     }
+    // 2026-12-23：steward/first_dispatch 必须从干净的 origin/main 起跑。
+    // 旧逻辑把 drive/<change> 分支上历史交付提交（例如旧 merge 交付删除了
+    // openspec/changes/<id>/）一并 merge 进来，导致 change dir missing 永循环
+    // （实测 yongyi-memory-story-evidence-batch1 每轮 steward 37s 空退）。
+    const freshStart = entry.mode === "steward" || entry.mode === "first_dispatch";
     if (!dirty || stashed) {
       let onFreshMain = false;
-      try {
+      if (freshStart) {
+        try {
+          execFileSync("git", ["-C", wt, "reset", "--hard", "origin/main"], { stdio: "ignore", timeout: 120_000 });
+          onFreshMain = true;
+        } catch (e) {
+          console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} fresh-start reset origin/main 失败: ${String(e?.message ?? e).slice(0, 120)}`);
+        }
+      } else try {
         execFileSync("git", ["-C", wt, "merge", "origin/main", "--no-edit", "-q"], { stdio: "ignore", timeout: 180_000 });
         onFreshMain = true;
       } catch {
@@ -351,7 +363,7 @@ async function runLane(entry) {
         }
       }
       if (onFreshMain) {
-        if (stashed) {
+        if (stashed && !freshStart) {
           try {
             execFileSync("git", ["-C", wt, "stash", "pop", "-q"], { stdio: "ignore", timeout: 60_000 });
           } catch {
