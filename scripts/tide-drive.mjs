@@ -57,7 +57,7 @@ export const DOUBAO_LEGACY_PRIMARY = "doubao";
 import { roleQualityOf, roleQualityRound, prevAlarmKeysOf } from "../lib/role-quality.mjs";
 import { runGapScan, shouldEmitSuggestion, buildSuggestionEventInsert, evidenceGapsFromBoards } from "./lib/blueprint-gap-scan.mjs";
 import { openFindings, MAX_FINDINGS } from "./lib/findings-loop.mjs";
-import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
+import { loadTaskPlanFile, planCardSpecs, combinedPlanInfoOf } from "../server/tide-task-plan.js";
 import { MODE_RANK } from "../lib/tide-pool.js";
 import { affinityOf } from "../lib/batch-affinity.mjs";
 import { planRevives } from "./lib/revive-failed.mjs";
@@ -200,6 +200,51 @@ function ledgerRow(changeId, statuses = "'ready','queued','offered','running'") 
   });
 }
 
+/** Parse ledger `needs` (PG JSON array text, sqlite JSON text, array, or legacy pipe list). */
+export function needsOfTask(task) {
+  const raw = task?.needs;
+  if (Array.isArray(raw)) return raw.map((x) => String(x)).filter(Boolean);
+  if (typeof raw !== "string") return [];
+  const s = raw.trim();
+  if (!s) return [];
+  if (s.startsWith("[")) {
+    try {
+      const arr = JSON.parse(s);
+      return Array.isArray(arr) ? arr.map((x) => String(x)).filter(Boolean) : [];
+    } catch { /* fall through to legacy pipe split */ }
+  }
+  return s.split("|").map((x) => x.trim()).filter(Boolean);
+}
+
+/** Raw split review/verify ledger ids superseded when a plan uses one combined judge card. */
+export function supersededCombinedJudgeIds({ changeId = null, plan = null } = {}) {
+  const ids = new Set();
+  if (!changeId || !plan || !combinedPlanInfoOf(plan).combined) return ids;
+  for (const t of plan.tasks ?? []) {
+    if ((t?.kind === "review" || t?.kind === "verify") && t.id !== "review-verify") {
+      ids.add(`bl-${changeId}--${t.id}`);
+    }
+  }
+  return ids;
+}
+
+/** Blocked prerequisite closure: a task is blocked if it needs any blocked task. */
+export function blockedDependencyClosure(cards = [], blockedTaskIds = []) {
+  const blocked = new Set(blockedTaskIds ?? []);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const t of cards ?? []) {
+      if (!t?.taskId || blocked.has(t.taskId)) continue;
+      if (needsOfTask(t).some((n) => blocked.has(n))) {
+        blocked.add(t.taskId);
+        changed = true;
+      }
+    }
+  }
+  return blocked;
+}
+
 /**
  * Ghost-change guard (tide-ghost-change-dispatch-guard 1.1): a ledger change
  * with no change directory in ANY openspec root (primary repo OR any satellite
@@ -301,7 +346,16 @@ export function planBuildableOf(changeId, { repo = REPO } = {}) {
     return { ok: false, reason: `change dir missing from repo: openspec/changes/${changeId}` };
   }
   const planPath = path.join(changeDir, "tasks.yaml");
-  if (!existsSync(planPath)) return { ok: true };
+  if (!existsSync(planPath)) {
+    // 2026-12-23 巡检：notes-only 残留目录（例如归档/同步后只剩 notes/ 的
+    // tide-archive-sweep-durable-push）不是可派发 change。旧 guard 只查目录
+    // 存在，drive 每拍把它放进 plan，worker 进干净 worktree 找不到 change dir，
+    // 2-12s 快速退出并触发 10min 冷却。legacy change 必须真有 tasks.md。
+    if (!existsSync(path.join(changeDir, "tasks.md"))) {
+      return { ok: false, reason: `change dir has neither tasks.yaml nor tasks.md: openspec/changes/${changeId}` };
+    }
+    return { ok: true };
+  }
   try {
     const plan = loadTaskPlanFile(planPath, { changeId });
     const specs = planCardSpecs({ plan, changeId, taskIdPrefix: "bl" });
@@ -1228,13 +1282,10 @@ export function planRound({ changes, rework = false, inlineRework = false, first
     // operator --force-redo reopens it. Fail-open: no probe data
     // (treeChangedSince !== false) keeps the pre-guard launch behaviour.
     const blockedIds = new Set(c.blockedTaskIds ?? []);
+    const blockedClosure = blockedDependencyClosure(c.cards ?? [], blockedIds);
     if (
       nonMerge.length > 0 && blockedIds.size > 0 && c.treeChangedSince === false
-      && nonMerge.every((t) => {
-        const needs = typeof t.needs === "string" && t.needs ? t.needs.split("|").filter(Boolean)
-          : Array.isArray(t.needs) ? t.needs : [];
-        return needs.some((n) => blockedIds.has(n));
-      })
+      && nonMerge.every((t) => needsOfTask(t).some((n) => blockedClosure.has(n)))
     ) {
       skip.push({ changeId: c.changeId, reason: "live work all blocked on blocked prerequisites (tree unchanged)" });
       continue;
@@ -2645,14 +2696,9 @@ export async function main() {
     // the pending state lives). Main also reads `failed` (2026-12-22): failed
     // implement/review/verify rows were invisible to every round and parked
     // their changes in "no non-merge work pending" forever.
-    const cards = ledgerRow(changeId, reworkMode
+    let cards = ledgerRow(changeId, reworkMode
       ? "'blocked','done','ready','offered','failed'"
       : "'ready','queued','offered','running','blocked','failed'");
-    for (const t of cards) {
-      if (t.status === "blocked" && (t.kind === "review" || t.kind === "verify") && !t.taskId.endsWith("--merge")) {
-        t.gateVerdict = latestGateOf(t.taskId)?.verdict ?? null;
-      }
-    }
     // PLAN GAP (b7 19:05 2026-12-13): the plan file declares cards the ledger
     // has no row for. Nothing used to heal this — first-dispatch only fires on
     // changes with ZERO rows, rework only on BLOCKED review/verify rows, and
@@ -2663,6 +2709,7 @@ export async function main() {
     // rows exist → first-dispatch skips). Re-dispatch is the heal: registration
     // skips done cards and mints the missing ones (reclaimAndRegister).
     let planGaps = [];
+    const supersededJudgeCards = new Set();
     try {
       const planFile = path.join(repo, "openspec", "changes", changeId, "tasks.yaml");
       if (existsSync(planFile) && !archivedOf(changeId, { repo })) {
@@ -2672,8 +2719,21 @@ export async function main() {
           `SELECT task_id FROM task_ledger WHERE change_id='${changeId.replace(/'/g, "''")}'`,
         ));
         planGaps = planIds.filter((id) => !haveIds.has(id));
+        // 2026-12-23 巡检：docs-only auto-combined / review_verify: combined
+        // 的 change 只由合成的 review-verify 卡推进；旧的分卡 review/verify
+        // 台账行（add-domain-blueprints-lex 的 2.1/3.1 queued）若继续留在
+        // cards 里，pool 会以为还有非 merge 活，每拍派 lane → 2s 退出冷却。
+        for (const id of supersededCombinedJudgeIds({ changeId, plan })) supersededJudgeCards.add(id);
       }
     } catch { /* unreadable plan is the dispatch round's own complaint, not ours */ }
+    if (supersededJudgeCards.size > 0) {
+      cards = cards.filter((t) => !supersededJudgeCards.has(t.taskId));
+    }
+    for (const t of cards) {
+      if (t.status === "blocked" && (t.kind === "review" || t.kind === "verify") && !t.taskId.endsWith("--merge")) {
+        t.gateVerdict = latestGateOf(t.taskId)?.verdict ?? null;
+      }
+    }
     // ORPHAN-ONLY probe (paired with the guard below): live set = cards the
     // planning decision can act on; if the change is plan-shaped and none of
     // its live cards' ids exist in the current plan (and none is the merge
@@ -2814,7 +2874,11 @@ export async function main() {
       // re-ran every 4 minutes, 74 sessions/h at ~4 min each, zero done moves).
       const blockedJudgement = [];
       c.cards = c.cards.filter((t) => {
-        if (t.status !== "ready" && t.status !== "offered") return true; // queued = needs-chain, real
+        // Legacy queued card with no needs is a real dispatchable row too (not a
+        // needs-chain placeholder); it must still honor the ci-only filter or the
+        // pool launches it only for the runner to skip on the same gate.
+        const queuedNoNeeds = t.status === "queued" && needsOfTask(t).length === 0;
+        if (t.status !== "ready" && t.status !== "offered" && !queuedNoNeeds) return true; // queued with needs = needs-chain, real
         const g = latestGateOf(t.taskId);
         // The MERGE placeholder is kind=review but its block is the admission
         // gate (missing review/verify SEGMENTS) — re-running the implementer

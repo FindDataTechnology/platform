@@ -11,7 +11,7 @@
 //
 // 原子性：领取 = 对 `claims` 目录建独占文件（O_EXCL）。槽位崩溃留下的 claim 由
 // 下一个槽位按 mtime TTL 回收（与 plan TTL 同量级），不依赖锁服务。
-import { readFileSync, writeFileSync, mkdirSync, openSync, closeSync, unlinkSync, statSync, readdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, openSync, closeSync, unlinkSync, statSync, readdirSync, renameSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
 import os from "node:os";
 import { createHash } from "node:crypto";
@@ -232,9 +232,44 @@ function release(key) {
 // 下一拍立即重领同一张卡——槽位 15s 一轮空烧，ready 卡永远排不进来
 // （budget-ledger-desync 连烧 40+ 分钟）。同一 key 在 COOLDOWN 内失败过就
 // 跳过并让出槽位；冷却后重试一次，仍未变好就等下一次。
+//
+// 2026-12-23 巡检：原冷却 Map 是每个 worker 进程私有的：18 个槽位各自把同一
+// key 跑成 2-12s 快速退出后，各自冷却 10min，随后 18 槽一起空闲/在 16 条
+// no-op 计划里轮转。改为 ~/.facet/dispatch/slot-cooldowns 共享 marker 文件，
+// 一个槽位判定快速退出后所有槽位都跳过，等 TTL 到期再试（写入用 rename 原子替换）。
 const FAIL_COOLDOWN_MS = Number(process.env.TIDE_SLOT_FAIL_COOLDOWN_MS || 600_000);
-const failures = new Map(); // key → last failedAt
-const cooling = (key) => Date.now() - (failures.get(key) ?? 0) < FAIL_COOLDOWN_MS;
+const COOLDOWN_DIR = path.join(path.dirname(PLAN), "slot-cooldowns");
+
+export function slotCooldownFile(key, dir = COOLDOWN_DIR) {
+  return path.join(dir, encodeURIComponent(String(key ?? "")));
+}
+
+export function isSlotCooling(key, { now = Date.now(), dir = COOLDOWN_DIR } = {}) {
+  const file = slotCooldownFile(key, dir);
+  try {
+    const entry = JSON.parse(readFileSync(file, "utf8"));
+    if (Number(entry?.until ?? 0) > now) return true;
+    try { unlinkSync(file); } catch { /* raced */ }
+  } catch { /* missing or unreadable marker = not cooling */ }
+  return false;
+}
+
+export function markSlotCooldown(key, { now = Date.now(), ms = FAIL_COOLDOWN_MS, slot = SLOT_ID, dir = COOLDOWN_DIR } = {}) {
+  try {
+    mkdirSync(dir, { recursive: true });
+    const file = slotCooldownFile(key, dir);
+    const tmp = `${file}.tmp-${process.pid}-${now.toString(36)}`;
+    writeFileSync(tmp, JSON.stringify({ until: now + Math.max(0, Number(ms) || 0), at: now, ms, slot }));
+    renameSync(tmp, file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearSlotCooldown(key, { dir = COOLDOWN_DIR } = {}) {
+  try { unlinkSync(slotCooldownFile(key, dir)); return true; } catch { return false; }
+}
 
 
 /** branch → worktree path, from git (same lookup drive uses; see its 2026-12-16 note). */
@@ -458,7 +493,18 @@ function gitHealthy(p) {
 
 async function main() {
   console.log(`[slot ${SLOT_ID}] pull worker up — plan=${PLAN} maxLive=${MAX_LIVE} poll=${POLL_MS}ms`);
+  const scriptFile = fileURLToPath(import.meta.url);
+  let loadedMtime = 0;
+  try { loadedMtime = statSync(scriptFile).mtimeMs; } catch { /* ignore */ }
   for (;;) {
+    // 自更新：槽位空闲时发现脚本已更新就退出，由 supervisor 在 10s 内补新进程。
+    // 不在跑 lane 中退出，不杀活跃任务。
+    try {
+      if (loadedMtime > 0 && statSync(scriptFile).mtimeMs !== loadedMtime) {
+        console.log(`[slot ${SLOT_ID}] worker 代码已更新——退出让 supervisor 补新进程`);
+        process.exit(0);
+      }
+    } catch { /* ignore */ }
     if (liveCount() >= MAX_LIVE) { await sleep(POLL_MS); continue; }
     const entries = readPlan();
     if (entries.length === 0) { await sleep(POLL_MS); continue; }
@@ -469,7 +515,7 @@ async function main() {
     const claimed = claimedKeys();
     // 先选后领：claimableEntry 只读，真正的原子性在 tryClaim（O_EXCL）
     for (;;) {
-      const pick = pickClaimable(entries, { isClaimed: (k) => claimed.has(k) || cooling(k), isInFlight: (c) => inFlight(c), poolControl: poolControlNow() });
+      const pick = pickClaimable(entries, { isClaimed: (k) => claimed.has(k) || isSlotCooling(k), isInFlight: (c) => inFlight(c), poolControl: poolControlNow() });
       if (!pick) break;
       const key = planKey(pick);
       if (!tryClaim(key)) { claimed.add(key); continue; }
@@ -483,11 +529,11 @@ async function main() {
       try {
         const ms = await runLane(pick, spawnHarness);
         if (ms < 30_000) {
-          // 30 秒内退出=未干成活（真回合 5-40min）。记冷却，避免空烧槽位。
-          failures.set(key, Date.now());
-          console.log(`[slot ${SLOT_ID}] ⚠ ${key} ${Math.round(ms / 1000)}s 快速退出——冷却 ${FAIL_COOLDOWN_MS / 60000}min 后再试`);
+          // 30 秒内退出=未干成活（真回合 5-40min）。记共享冷却，避免空烧槽位。
+          markSlotCooldown(key, { ms: FAIL_COOLDOWN_MS, slot: SLOT_ID });
+          console.log(`[slot ${SLOT_ID}] ⚠ ${key} ${Math.round(ms / 1000)}s 快速退出——共享冷却 ${FAIL_COOLDOWN_MS / 60000}min 后再试`);
         } else {
-          failures.delete(key);
+          clearSlotCooldown(key);
           console.log(`[slot ${SLOT_ID}] ${key} 跑完 ${Math.round(ms / 1000)}s — 回来领下一条`);
         }
       } finally {
