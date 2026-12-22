@@ -78,6 +78,26 @@
   #drawer .close { float: right; }
   .plan-list { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
   .plan-list span { font-size: 11px; background: #0f141d; border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; color: #aeb9c9; }
+
+  /* ── 观测助手（只读对话侧栏） ── */
+  body.chat-open main, body.chat-open header { margin-right: 372px; }
+  #chatPanel { position: fixed; top: 0; right: 0; bottom: 0; width: 372px; max-width: 92vw; background: #101620; border-left: 1px solid #263447; display: flex; flex-direction: column; z-index: 19; transform: translateX(100%); transition: transform .18s ease; }
+  #chatPanel.open { transform: translateX(0); }
+  #chatPanel .chat-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #1d2735; }
+  #chatPanel .chat-head b { font-size: 14px; }
+  #chatPanel .chat-model { color: #8b95a5; font-size: 11px; flex: 1; }
+  #chatPanel .chat-quick { display: flex; gap: 6px; padding: 8px 12px; flex-wrap: wrap; border-bottom: 1px solid #1d2735; }
+  #chatPanel .chat-quick button { font-size: 11px; padding: 3px 8px; border-radius: 99px; }
+  #chatPanel .chat-msgs { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  #chatPanel .chat-hint { color: #7f8b9c; font-size: 12px; line-height: 1.5; }
+  #chatPanel .msg { font-size: 13px; line-height: 1.55; padding: 8px 10px; border-radius: 10px; white-space: pre-wrap; word-break: break-word; max-width: 96%; }
+  #chatPanel .msg.user { align-self: flex-end; background: #1c2b44; border: 1px solid #2b4166; }
+  #chatPanel .msg.assistant { align-self: flex-start; background: #0f141d; border: 1px solid #1f2a3a; }
+  #chatPanel .msg.assistant.err { color: #ff9b9b; }
+  #chatPanel .msg .stamp { display: block; margin-top: 6px; color: #6f7c8f; font-size: 10px; }
+  #chatPanel .chat-form { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid #1d2735; }
+  #chatPanel textarea { flex: 1; resize: none; background: #0c1118; color: #e6e9ef; border: 1px solid #2a3648; border-radius: 8px; padding: 8px; font: inherit; font-size: 13px; }
+  #chatPanel .chat-form button { align-self: flex-end; }
 </style>
 </head>
 <body>
@@ -85,6 +105,7 @@
   <h1>Facet 观测看板</h1>
   <span class="meta" id="meta">加载中…</span>
   <button onclick="refreshAll()">立即刷新</button>
+  <button id="chatToggle" onclick="toggleChat()">观测助手</button>
 </header>
 <main>
   <section>
@@ -109,6 +130,20 @@
     <div class="err" id="retroerr"></div>
   </section>
 </main>
+<aside id="chatPanel" aria-label="观测助手">
+  <div class="chat-head"><b>观测助手</b><span class="chat-model" id="chatModel">只读 · 基于实时快照</span><button onclick="toggleChat()">收起</button></div>
+  <div class="chat-quick">
+    <button onclick="askQuick('现在谁卡住了？')">谁卡住了</button>
+    <button onclick="askQuick('待领队列还有啥？')">待领队列</button>
+    <button onclick="askQuick('返工率怎么样？')">返工率</button>
+    <button onclick="askQuick('总结一下现在的整体状态。')">总结现状</button>
+  </div>
+  <div class="chat-msgs" id="chatMsgs"><div class="chat-hint">问我工位墙、运行时、收尾质量的问题。只读，不会执行任何操作；每次回答都基于当下的实时快照。</div></div>
+  <form class="chat-form" onsubmit="sendChat(event)">
+    <textarea id="chatInput" rows="2" placeholder="问点什么，比如：#2 工位跑多久了？" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChat(event)}"></textarea>
+    <button type="submit" id="chatSend">发送</button>
+  </form>
+</aside>
 <div id="backdrop" onclick="closeDrawer()"></div>
 <aside id="drawer"></aside>
 <script>
@@ -231,6 +266,57 @@ async function refreshRetro() {
   } catch (e) { $("retroerr").textContent = "读取 /api/tide/retro 失败：" + e; }
 }
 async function refreshAll() { await Promise.all([refreshSlots(), refreshL1(), refreshRetro()]); $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 工位 5s / 运行时 15s / 收尾 30s"; }
+
+// ── 观测助手：只读对话，SSE 流式 ──
+let chatOpen = false;
+let chatBusy = false;
+let chatHist = [];
+function toggleChat() { chatOpen = !chatOpen; $("chatPanel").classList.toggle("open", chatOpen); document.body.classList.toggle("chat-open", chatOpen); if (chatOpen) $("chatInput").focus(); }
+function appendChat(role, text) { const el = document.createElement("div"); el.className = "msg " + role; el.textContent = text; $("chatMsgs").appendChild(el); $("chatMsgs").scrollTop = $("chatMsgs").scrollHeight; return el; }
+function askQuick(q) { if (chatBusy) return; $("chatInput").value = q; sendChat(null); }
+async function sendChat(ev) {
+  if (ev && ev.preventDefault) ev.preventDefault();
+  const input = $("chatInput"); const text = input.value.trim(); if (!text || chatBusy) return;
+  chatBusy = true; $("chatSend").disabled = true; input.value = "";
+  appendChat("user", text);
+  chatHist.push({ role: "user", content: text }); if (chatHist.length > 16) chatHist = chatHist.slice(-16);
+  const bubble = appendChat("assistant", "…");
+  let full = ""; let stamp = "";
+  try {
+    const r = await fetch("/api/assistant/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: chatHist }) });
+    if (!r.ok || !r.body || !(r.headers.get("content-type") || "").includes("text/event-stream")) {
+      let t = ""; try { t = await r.text(); } catch { /* ignore */ }
+      let msg = "HTTP " + r.status; try { const j = JSON.parse(t); msg += " " + (j.error || "") + (j.detail ? "：" + j.detail : ""); } catch { msg += " " + t.slice(0, 160); }
+      throw new Error(msg);
+    }
+    const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = "";
+    for (;;) {
+      const { done, value } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let m = /\r?\n\r?\n/.exec(buf);
+      while (m) {
+        const block = buf.slice(0, m.index); buf = buf.slice(m.index + m[0].length);
+        for (const line of block.split(/\r?\n/)) {
+          if (!line.startsWith("data:")) continue;
+          const data = line.slice(5).trim(); if (!data || data === "[DONE]") continue;
+          let j; try { j = JSON.parse(data); } catch { continue; }
+          if (j.snapshotTime) stamp = j.snapshotTime;
+          if (j.error) throw new Error(j.error);
+          if (j.delta) { full += j.delta; bubble.textContent = full; $("chatMsgs").scrollTop = $("chatMsgs").scrollHeight; }
+        }
+        m = /\r?\n\r?\n/.exec(buf);
+      }
+    }
+    if (!full) { bubble.textContent = "（没有返回内容）"; }
+    else {
+      chatHist.push({ role: "assistant", content: full });
+      const s = document.createElement("span"); s.className = "stamp"; s.textContent = stamp ? "基于 " + stamp + " 快照 · 只读" : "只读";
+      bubble.appendChild(s);
+    }
+  } catch (e) {
+    bubble.classList.add("err"); bubble.textContent = "请求失败：" + (e && e.message ? e.message : e);
+  } finally { chatBusy = false; $("chatSend").disabled = false; }
+}
 refreshAll();
 setInterval(refreshSlots, 5000);
 setInterval(refreshL1, 15000);
