@@ -450,6 +450,27 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
       `server '${TIDE_BLUEPRINT_SERVER}' allowlist carries blueprint tool '${extra}' — the blueprint face is exactly '${TIDE_BLUEPRINT_LEAF}'`,
     );
   }
+  // The memory obligation has a SERVER-layer face the per-role narrowing cannot
+  // show. The role loop below only judges `mcpTools`, so a pack that narrows
+  // `fd-memory`'s own `allowTools` past a memory tool books every declaring role
+  // as WIDEN while never saying the memory server itself can no longer serve
+  // it — and `effectiveMcpTools` really drops the leaf. Measured 2026-12-22 on a
+  // real pack copy: dropping `memory_query` from the allowlist returned zero
+  // TIDE_ROLE_MCP_TOOLS_REQUIRED rows, though spec R3 S2 requires the memory
+  // server's own shortfall to be booked REQUIRED. Judge the declaration once,
+  // at the server, and not seven times through the roles.
+  const memory = mcpByName.get(TIDE_MEMORY_SERVER);
+  if (Array.isArray(memory?.allowTools)) {
+    for (const required of ["memory_query", "memory_read_page"]) {
+      if (!memory.allowTools.includes(required)) {
+        fail(
+          errors,
+          "TIDE_ROLE_MCP_TOOLS_REQUIRED",
+          `server '${TIDE_MEMORY_SERVER}' allowlist must keep '${required}' — narrowing the memory reference must not weaken the memory duty`,
+        );
+      }
+    }
+  }
   for (const agent of agents) {
     const role = agent?.id;
     if (!TIDE_PERMISSION_ROLES.includes(role)) continue;

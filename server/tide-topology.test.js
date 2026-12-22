@@ -154,6 +154,38 @@ test("red: the memory server dropping a required memory tool is booked REQUIRED 
   }
 });
 
+// R3 S2 has a SECOND face the role loop cannot see: the memory SERVER's own
+// allowlist. Dropping a memory tool there leaves every role's mcpTools correct,
+// so the server-scoped branch stays silent and the pack is booked only WIDEN —
+// while `effectiveMcpTools` really stops delivering the leaf to all seven
+// roles. Measured 2026-12-22 before the server-layer branch: zero REQUIRED
+// rows. The runtime assertion first proves the drop is real (otherwise the
+// gate assertion would pin nothing), then the gate must name the server.
+test("red: the memory server's own allowlist dropping a duty tool is booked REQUIRED", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  for (const dropped of ["memory_query", "memory_read_page"]) {
+    const r = clone(rolesManifest);
+    const memory = r.mcpServers.find((m) => m.registryName === "fd-memory");
+    memory.allowTools = memory.allowTools.filter((t) => t !== dropped);
+    const delivered = r.agents.map((a) => effectiveMcpTools(r, a)["fd-memory"] ?? []);
+    assert.ok(
+      delivered.every((leaves) => !leaves.includes(dropped)),
+      `${dropped} is still delivered after the allowlist drop — this shape would prove nothing`,
+    );
+    const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+    assert.equal(res.ok, false, dropped);
+    assert.ok(
+      res.errors.some(
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" &&
+          /server 'fd-memory' allowlist must keep/.test(e.error) &&
+          new RegExp(`must keep '${dropped}'`).test(e.error),
+      ),
+      `${dropped}: ${JSON.stringify(res.errors)}`,
+    );
+  }
+});
+
 // ── the memory duty is pinned to fd-memory (openspec: blueprint-authoring-skills
 // R3 S1) ─────────────────────────────────────────────────────────────────────
 //
