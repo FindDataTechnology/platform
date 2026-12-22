@@ -21,6 +21,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { pgUrl } from "../lib/tide-pg-url.js";
 import {
   defaultMetricsDbPath,
   openMetricsDb,
@@ -234,6 +235,39 @@ export function retroMain(argv = [], { env = process.env, now = Date.now(), stdo
       }
     } else if (flags.has("json")) {
       stdout(JSON.stringify({ collect, snapshot }, null, 2));
+    }
+    // PG 台账 + 未显式 --db：把 PG 的日桶与收尾镜像进本机默认 sqlite（~/.facet/tide.db）——
+    // 不带 TIDE_PG_* 的 tide retro report 读 sqlite 也能看到同一份业务指标。
+    if (!values.db && pgUrl(env) && (command === "run" || command === "collect" || command === "snapshot")) {
+      try {
+        const localDb = openMetricsDb(defaultMetricsDbPath({}), { create: true, env: {} });
+        if (localDb) {
+          ensureTables(localDb);
+          const localMaxRow = localDb.all("SELECT MAX(settled_at) AS m FROM tide_session_closings")[0];
+          const localMax = Number(localMaxRow?.m ?? 0) || 0;
+          const fresh = db.all(
+            "SELECT task_id, settled_at, change_id, wave_id, kind, reason, tags, digest, summary FROM tide_session_closings WHERE settled_at > ? ORDER BY settled_at ASC",
+            [localMax],
+          ) ?? [];
+          for (let i = 0; i < fresh.length; i += 100) {
+            const chunk = fresh.slice(i, i + 100);
+            const ph = chunk.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ");
+            localDb.run(
+              "INSERT INTO tide_session_closings (task_id, settled_at, change_id, wave_id, kind, reason, tags, digest, summary) VALUES " + ph + " ON CONFLICT(task_id, settled_at) DO NOTHING",
+              chunk.flatMap((r) => [r.task_id, r.settled_at, r.change_id, r.wave_id, r.kind, r.reason, r.tags, r.digest, r.summary]),
+            );
+          }
+          const buckets = db.all("SELECT bucket, taken_at, schema, payload FROM tide_retro_snapshots WHERE bucket >= ?", [shanghaiBucketOf(Number(now) - 7 * DAY_MS)]) ?? [];
+          for (const row of buckets) {
+            localDb.run(
+              "INSERT INTO tide_retro_snapshots (bucket, taken_at, schema, payload) VALUES (?, ?, ?, ?) ON CONFLICT(bucket) DO UPDATE SET taken_at = excluded.taken_at, schema = excluded.schema, payload = excluded.payload",
+              [row.bucket, row.taken_at, row.schema, row.payload],
+            );
+          }
+        }
+      } catch (err) {
+        console.error(`tide-retro: sqlite mirror skipped: ${err?.message ?? err}`);
+      }
     }
     return 0;
   } catch (err) {
