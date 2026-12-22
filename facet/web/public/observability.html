@@ -3,43 +3,98 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Facet 观测看板 — 运行时与收尾质量</title>
+<title>Facet 观测看板 — 工位 · 运行时 · 收尾质量</title>
 <style>
-  :root { color-scheme: dark; }
-  body { margin: 0; font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; background: #0e1116; color: #e6e9ef; }
-  header { padding: 18px 24px 10px; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
-  header h1 { font-size: 20px; margin: 0; font-weight: 650; }
-  header .meta { color: #8b95a5; font-size: 12px; }
+  :root { color-scheme: dark; --bg:#0e1116; --panel:#131923; --card:#0f141d; --line:#1f2a3a; --muted:#8b95a5; --text:#e6e9ef;
+    --green:#48d17b; --yellow:#ffc857; --red:#ff6b6b; --blue:#4c8dff; --purple:#b07cff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 16px 24px 8px; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; position: sticky; top: 0; z-index: 5; background: rgba(14,17,22,.92); backdrop-filter: blur(8px); }
+  header h1 { font-size: 19px; margin: 0; font-weight: 650; }
+  header .meta { color: var(--muted); font-size: 12px; }
   button { background: #1c2430; color: #dfe6f1; border: 1px solid #2c3a4d; border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 12px; }
-  main { padding: 6px 24px 40px; display: grid; gap: 22px; }
-  section { background: #131923; border: 1px solid #202a38; border-radius: 14px; padding: 16px 18px; }
-  section h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
-  section .sub { color: #8b95a5; font-size: 12px; margin-bottom: 12px; }
+  button:hover { background: #243040; }
+  main { padding: 6px 24px 40px; display: grid; gap: 20px; }
+  section { background: var(--panel); border: 1px solid #202a38; border-radius: 14px; padding: 14px 16px; }
+  section h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  section .sub { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+  .pill { display: inline-flex; align-items: center; gap: 5px; background: #0f141d; border: 1px solid var(--line); border-radius: 99px; padding: 2px 9px; font-size: 11px; color: #b9c3d3; font-weight: 400; }
+  .pill b { color: #fff; font-weight: 600; }
+  /* ── 数字工位墙 ── */
+  .wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 10px; }
+  .desk { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 11px 9px; cursor: pointer; transition: border-color .15s, transform .15s; min-height: 132px; display: flex; flex-direction: column; gap: 5px; }
+  .desk:hover { border-color: #3a4d66; transform: translateY(-1px); }
+  .desk.working { border-left: 3px solid var(--green); }
+  .desk.stale { border-left: 3px solid var(--yellow); }
+  .desk.dead { border-left: 3px solid var(--red); }
+  .desk.idle { border-left: 3px solid #2a3444; opacity: .58; cursor: default; }
+  .desk .top { display: flex; align-items: center; gap: 6px; }
+  .desk .seat { font-weight: 650; font-size: 13px; letter-spacing: .02em; }
+  .desk .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #4a5568; }
+  .desk.working .dot { background: var(--green); box-shadow: 0 0 0 0 rgba(72,209,123,.6); animation: pulse 2s infinite; }
+  .desk.stale .dot { background: var(--yellow); }
+  .desk.dead .dot { background: var(--red); }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(72,209,123,.55); } 70% { box-shadow: 0 0 0 7px rgba(72,209,123,0); } 100% { box-shadow: 0 0 0 0 rgba(72,209,123,0); } }
+  .desk .mode { font-size: 10px; padding: 1px 6px; border-radius: 5px; background: #1b2431; color: #aeb9c9; text-transform: uppercase; letter-spacing: .03em; }
+  .desk .mode.rework { color: #d3b6ff; background: #2a2044; }
+  .desk .mode.pool { color: #9ec1ff; background: #16243c; }
+  .desk .right { margin-left: auto; font-size: 11px; color: var(--muted); }
+  .desk .change { font-size: 13px; font-weight: 550; line-height: 1.25; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .desk .timer { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+  .desk.working .timer { color: #e9f7ee; } .desk.stale .timer { color: var(--yellow); } .desk.dead .timer { color: var(--red); }
+  .desk .ev { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .desk .foot { margin-top: auto; display: flex; justify-content: space-between; font-size: 11px; color: #7f8b9c; }
+  .desk .state-tag { font-size: 11px; }
+  .desk.working .state-tag { color: var(--green); } .desk.stale .state-tag { color: var(--yellow); } .desk.dead .state-tag { color: var(--red); }
+  .empty { color: var(--muted); font-size: 12px; padding: 10px 0; }
+  /* ── KPI cards ── */
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 10px; }
-  .card { background: #0f141d; border: 1px solid #1f2a3a; border-radius: 10px; padding: 10px 12px; }
-  .card .k { color: #8b95a5; font-size: 11px; letter-spacing: .02em; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .card .k { color: var(--muted); font-size: 11px; }
   .card .v { font-size: 22px; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
   .card .u { color: #7d8a9c; font-size: 11px; margin-left: 3px; font-weight: 400; }
-  .bad { color: #ff7a7a; } .good { color: #62d98b; } .warn { color: #ffc857; }
+  .bad { color: var(--red); } .good { color: var(--green); } .warn { color: var(--yellow); }
   .bars { margin-top: 12px; display: grid; gap: 6px; }
   .bar { display: grid; grid-template-columns: 220px 1fr 52px; gap: 8px; align-items: center; font-size: 12px; }
   .bar .track { height: 8px; background: #1b2431; border-radius: 99px; overflow: hidden; }
-  .bar .fill { height: 100%; background: #4c8dff; border-radius: 99px; }
+  .bar .fill { height: 100%; background: var(--blue); border-radius: 99px; }
   table { border-collapse: collapse; width: 100%; font-size: 12px; margin-top: 10px; }
   th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid #1d2735; font-variant-numeric: tabular-nums; }
   th:first-child, td:first-child { text-align: left; }
-  th { color: #8b95a5; font-weight: 500; }
+  th { color: var(--muted); font-weight: 500; }
   .err { color: #ff9b9b; font-size: 12px; margin-top: 8px; }
   code { color: #9ec1ff; }
+  /* ── 抽屉 ── */
+  #backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; z-index: 20; }
+  #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 92vw); background: #121822; border-left: 1px solid #263447; padding: 18px 20px; overflow-y: auto; z-index: 21; transform: translateX(100%); transition: transform .18s ease; }
+  #drawer.open { transform: translateX(0); }
+  #backdrop.open { display: block; }
+  #drawer h3 { margin: 0 0 4px; font-size: 17px; }
+  #drawer .kv { display: grid; grid-template-columns: 96px 1fr; gap: 4px 10px; font-size: 12px; margin: 12px 0; }
+  #drawer .kv .k { color: var(--muted); }
+  #drawer .evlist { display: grid; gap: 4px; font-size: 12px; margin-top: 6px; }
+  #drawer .evlist div { padding: 5px 8px; background: #0f141d; border-radius: 6px; border: 1px solid #1d2735; word-break: break-all; }
+  #drawer pre { background: #0d121a; border: 1px solid #1d2735; border-radius: 8px; padding: 10px; font-size: 11px; overflow-x: auto; color: #b9c3d3; }
+  #drawer .close { float: right; }
+  .plan-list { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .plan-list span { font-size: 11px; background: #0f141d; border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; color: #aeb9c9; }
 </style>
 </head>
 <body>
 <header>
   <h1>Facet 观测看板</h1>
   <span class="meta" id="meta">加载中…</span>
-  <button onclick="refresh()">立即刷新</button>
+  <button onclick="refreshAll()">立即刷新</button>
 </header>
 <main>
+  <section>
+    <h2>数字工位墙 <span class="pill">工位 <b id="s-workers">—</b> / <b id="s-target">—</b></span>
+      <span class="pill">认领 <b id="s-claims">—</b></span><span class="pill">待领 <b id="s-queue">—</b></span>
+      <span class="pill">supervisor <b id="s-sup">—</b></span></h2>
+    <div class="sub">来源 <code>GET /api/tide/slots</code>：pull-claims + pull-plan + pull-slots.log 增量事件 + 进程存活；每 5 秒刷新，耗时每秒跳动</div>
+    <div class="wall" id="wall"></div>
+    <div class="err" id="sloterr"></div>
+  </section>
   <section>
     <h2>L1 · Facet 平台运行时</h2>
     <div class="sub">来源 <code>GET /api/metrics</code>（broker 进程内环形缓冲，每 15 秒自动刷新）</div>
@@ -54,20 +109,86 @@
     <div class="err" id="retroerr"></div>
   </section>
 </main>
+<div id="backdrop" onclick="closeDrawer()"></div>
+<aside id="drawer"></aside>
 <script>
 const $ = (id) => document.getElementById(id);
 const pct = (v) => (v == null ? "—" : (Number(v) * 100).toFixed(1) + "%");
-const num = (v, d = 2) => (v == null ? "—" : Number(v).toFixed(d));
 const mb = (b) => (b == null ? "—" : (Number(b) / 1048576).toFixed(1));
-const secs = (s) => { if (s == null) return "—"; s = Number(s); if (s < 60) return s + "s"; if (s < 3600) return Math.floor(s / 60) + "m"; return (s / 3600).toFixed(1) + "h"; };
+const secs = (s) => { if (s == null) return "—"; s = Math.max(0, Math.floor(Number(s))); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60; return h > 0 ? `${h}:${String(m).padStart(2,"0")}:${String(r).padStart(2,"0")}` : `${m}:${String(r).padStart(2,"0")}`; };
+const clock = (ms) => (ms ? new Date(ms).toLocaleTimeString() : "—");
 function card(k, v, u = "", cls = "") { return `<div class="card"><div class="k">${k}</div><div class="v ${cls}">${v}<span class="u">${u}</span></div></div>`; }
 function bars(list) {
   if (!list || !list.length) return "";
   const max = Math.max(...list.map((x) => x.count || 0), 1);
   return `<div class="bars">` + list.map((x) => `<div class="bar"><div>${x.key}</div><div class="track"><div class="fill" style="width:${Math.max(2, (x.count / max) * 100)}%"></div></div><div>${x.count}</div></div>`).join("") + `</div>`;
 }
-async function refresh() {
-  $("meta").textContent = "刷新中…";
+let SLOTS = [];
+const STATUS_TEXT = { working: "在岗运行", stale: "疑似卡住", dead: "失联", idle: "空闲" };
+const shortSlot = (s) => s ? "#" + String(s).split("-").pop() : "空闲";
+function renderWall(d) {
+  SLOTS = d.slots || [];
+  $("s-workers").textContent = d.workers ?? "—";
+  $("s-target").textContent = d.target ?? "—";
+  $("s-claims").textContent = d.claims ?? "—";
+  $("s-queue").textContent = d.queue ?? "—";
+  $("s-sup").textContent = d.supervisors ?? "—";
+  if (!SLOTS.length) { $("wall").innerHTML = `<div class="empty">暂无槽位数据</div>`; return; }
+  $("wall").innerHTML = SLOTS.map((s, i) => {
+    if (s.status === "idle") return `<div class="desk idle"><div class="top"><span class="seat">空闲工位</span><span class="right">#${s.idleIndex}</span></div><div class="change" style="color:#5d6a7d">等待领任务…</div><div class="foot"><span>—</span><span>idle</span></div></div>`;
+    const mode = s.mode || "unknown";
+    const ev = s.lastEvent ? s.lastEvent.text : "暂无事件";
+    return `<div class="desk ${s.status}" onclick="openDrawer(${i})">
+      <div class="top"><span class="dot"></span><span class="seat">${shortSlot(s.slot)}</span>
+        <span class="mode ${mode === "rework" || mode === "pool" ? mode : ""}">${mode}</span>
+        <span class="right">${s.pid ? "pid " + s.pid : ""}</span></div>
+      <div class="change" title="${s.change || ""}">${s.change || "—"}</div>
+      <div class="timer" data-claimed="${s.claimedAt || 0}">${s.claimedAt ? secs((Date.now() - s.claimedAt) / 1000) : "—"}</div>
+      <div class="ev" title="${ev}">${ev}</div>
+      <div class="foot"><span>完成 ${s.completions ?? 0}${s.avgSecs != null ? " · 均 " + s.avgSecs + "s" : ""}</span><span class="state-tag">${STATUS_TEXT[s.status] || s.status}</span></div>
+    </div>`;
+  }).join("");
+  if (d.planPreview && d.planPreview.length && d.planUpdatedAt) {
+    $("sloterr").textContent = `待领队列（updated ${clock(d.planUpdatedAt)}）：` + d.planPreview.slice(0, 8).map((p) => `${p.mode || ""}|${p.changeId}${p.priority ? " (p" + p.priority + ")" : ""}`).join("  ·  ");
+    $("sloterr").style.color = "#8b95a5";
+  } else $("sloterr").textContent = "";
+}
+setInterval(() => {
+  document.querySelectorAll(".timer[data-claimed]").forEach((el) => {
+    const at = Number(el.dataset.claimed) || 0;
+    if (at) el.textContent = secs((Date.now() - at) / 1000);
+  });
+}, 1000);
+function openDrawer(i) {
+  const s = SLOTS[i]; if (!s || s.status === "idle") return;
+  const evs = (s.events || []).slice().reverse().map((e) => `<div>[${e.type}] ${e.text}</div>`).join("") || "<div>暂无事件</div>";
+  $("drawer").innerHTML = `<button class="close" onclick="closeDrawer()">关闭</button>
+    <h3>工位 ${s.slot}</h3>
+    <div class="meta" style="color:#8b95a5;font-size:12px">${STATUS_TEXT[s.status] || s.status}</div>
+    <div class="kv">
+      <div class="k">当前任务</div><div>${s.mode} | ${s.change}</div>
+      <div class="k">已耗时</div><div>${s.claimedAt ? secs((Date.now() - s.claimedAt) / 1000) : "—"}（已认领自 ${clock(s.claimedAt)}）</div>
+      <div class="k">优先级</div><div>${s.priority ?? "—"}</div>
+      <div class="k">PID / 存活</div><div>${s.pid ?? "—"} / ${s.alive ? "alive" : "dead"}</div>
+      <div class="k">近期完成</div><div>${s.completions ?? 0} 次${s.avgSecs != null ? " · 平均 " + s.avgSecs + "s" : ""}</div>
+    </div>
+    <div style="color:#8b95a5;font-size:12px">最近事件（来自 /tmp/pull-slots.log）</div>
+    <div class="evlist">${evs}</div>
+    <div style="color:#8b95a5;font-size:12px;margin-top:12px">认领快照</div>
+    <pre>${JSON.stringify({ slot: s.slot, pid: s.pid, key: s.key, claimedAt: s.claimedAt, ageMs: s.ageMs, status: s.status }, null, 2)}</pre>`;
+  $("drawer").classList.add("open"); $("backdrop").classList.add("open");
+}
+function closeDrawer() { $("drawer").classList.remove("open"); $("backdrop").classList.remove("open"); }
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
+
+async function refreshSlots() {
+  try {
+    const d = await fetch("/api/tide/slots", { cache: "no-store" }).then((r) => r.json());
+    if (!d.ok) throw new Error(d.error + " " + (d.detail || ""));
+    renderWall(d);
+  } catch (e) { $("sloterr").style.color = "#ff9b9b"; $("sloterr").textContent = "读取 /api/tide/slots 失败：" + e; }
+}
+async function refreshL1() {
   try {
     const m = await fetch("/api/metrics", { cache: "no-store" }).then((r) => r.json());
     $("l1").innerHTML = [
@@ -83,6 +204,8 @@ async function refresh() {
     ].join("");
     $("l1err").textContent = "";
   } catch (e) { $("l1err").textContent = "读取 /api/metrics 失败：" + e; }
+}
+async function refreshRetro() {
   try {
     const r = await fetch("/api/tide/retro?days=7", { cache: "no-store" }).then((x) => x.json());
     if (!r.ok) throw new Error(r.error + " " + (r.detail || ""));
@@ -106,10 +229,12 @@ async function refresh() {
       (rows ? `<table><thead><tr><th>日桶</th><th>收尾总数</th><th>收尾 ok 率</th><th>一次通过率</th><th>返工率</th><th>gate 通过率</th></tr></thead><tbody>${rows}</tbody></table>` : `<div class="err">暂无日桶快照（${r.empty || "等待 tide-retro 首次采集"}）</div>`);
     $("retroerr").textContent = "";
   } catch (e) { $("retroerr").textContent = "读取 /api/tide/retro 失败：" + e; }
-  $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 每 15 秒自动刷新";
 }
-refresh();
-setInterval(refresh, 15000);
+async function refreshAll() { await Promise.all([refreshSlots(), refreshL1(), refreshRetro()]); $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 工位 5s / 运行时 15s / 收尾 30s"; }
+refreshAll();
+setInterval(refreshSlots, 5000);
+setInterval(refreshL1, 15000);
+setInterval(refreshRetro, 30000);
 </script>
 </body>
 </html>
