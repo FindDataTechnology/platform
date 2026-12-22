@@ -726,10 +726,67 @@ test("planBuildableOf: 没有 openspec/changes/<id> 目录的幽灵 change 被�
     assert.equal(ghost.ok, false);
     assert.match(ghost.reason, /change dir missing from repo/);
     fs.mkdirSync(path.join(repo, "openspec", "changes", "legacy-change"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "openspec", "changes", "legacy-change", "tasks.md"), "- [ ] one\n");
     assert.equal(planBuildableOf("legacy-change", { repo }).ok, true);
+    // notes-only 残留目录（无 tasks.yaml / tasks.md）不得派发（tide-archive-sweep-durable-push 形态）
+    fs.mkdirSync(path.join(repo, "openspec", "changes", "notes-only", "notes"), { recursive: true });
+    const notesOnly = planBuildableOf("notes-only", { repo });
+    assert.equal(notesOnly.ok, false);
+    assert.match(notesOnly.reason, /neither tasks\.yaml nor tasks\.md/);
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
   }
+});
+
+test("planRound: PG JSON needs 的阻塞前置（含传递闭包）触发 skip，tree 变化或无关 needs 则放行", () => {
+  const cards = [
+    { taskId: "bl-demo--1.1", status: "done", kind: "implement", needs: [] },
+    { taskId: "bl-demo--1.2", status: "blocked", kind: "implement", needs: '["bl-demo--1.1"]' },
+    { taskId: "bl-demo--3.1", status: "queued", kind: "implement", needs: '["bl-demo--1.2"]' },
+    { taskId: "bl-demo--3.2", status: "queued", kind: "implement", needs: '["bl-demo--3.1"]' },
+    { taskId: "bl-demo--merge", status: "queued", kind: "review", needs: '["bl-demo--3.2"]' },
+  ];
+  const change = {
+    changeId: "demo",
+    cards,
+    blockedTaskIds: ["bl-demo--1.2"],
+    treeChangedSince: false,
+  };
+  const blocked = planRound({ changes: [change] });
+  assert.equal(blocked.launch.length, 0);
+  assert.match(blocked.skip[0].reason, /blocked on blocked prerequisites/);
+
+  const moved = planRound({ changes: [{ ...change, cards: structuredClone(cards), treeChangedSince: true }] });
+  assert.equal(moved.launch.length, 1);
+  assert.equal(moved.launch[0].mode, "pool");
+
+  const ready = planRound({ changes: [{
+    changeId: "ready-demo",
+    cards: [
+      { taskId: "bl-ready-demo--1.1", status: "blocked", kind: "implement", needs: '[]' },
+      { taskId: "bl-ready-demo--2.1", status: "ready", kind: "implement", needs: '[]' },
+    ],
+    blockedTaskIds: ["bl-ready-demo--1.1"],
+    treeChangedSince: false,
+  }] });
+  assert.equal(ready.launch.length, 1, "无阻塞 needs 的 ready 卡照常开工");
+});
+
+test("supersededCombinedJudgeIds: combined 判官计划里旧的分卡 review/verify id 被识别为过期行", async () => {
+  const { supersededCombinedJudgeIds } = await import("./tide-drive.mjs");
+  const plan = {
+    reviewVerify: "combined",
+    tasks: [
+      { id: "1.1", kind: "implement" },
+      { id: "2.1", kind: "review" },
+      { id: "3.1", kind: "verify" },
+    ],
+  };
+  assert.deepEqual([...supersededCombinedJudgeIds({ changeId: "demo", plan })].sort(), [
+    "bl-demo--2.1",
+    "bl-demo--3.1",
+  ]);
+  assert.equal(supersededCombinedJudgeIds({ changeId: "demo", plan: { tasks: plan.tasks } }).size, 0);
 });
 
 test("pull slot worker 起 lane 前必须合并 origin/main（不得跑钉死旧代码的 worktree）", () => {
