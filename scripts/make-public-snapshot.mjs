@@ -520,7 +520,11 @@ const EXCLUDE_PATHS = new Set([
 const EXCLUDE_PREFIXES_EXTRA = [".githooks/", "servers/fd-health-mcp/", "docs/sub2api-fork-patches/", "evidence/", ".facet-home/",
   // PG 迁移导入/对账工具链（pg/import/）：内含集群节点名与内网 tailnet IP，属私有运维工具；
   // 运行时镜像不引用它（server/lib/facet/packages 均无 import），整目录不入公开快照。
-  "pg/import/"];
+  "pg/import/",
+  // 本机 PG 切流/隧道运维：launchd 常驻隧道 plist 含内网 tailnet IP 与 ClusterIP，
+  // cutover 脚本含节点名与本机 worktree 路径；均为私有本地运维，运行时镜像不引用。
+  "scripts/launchd/",
+  "scripts/tide-pg-cutover.sh"];
 
 const EXCLUDE_PREFIXES = [
   // 广场站点生成产物与部署跑本（2026-11-03 禁品扫描拦下：雷池 IP、真实市场邮箱）：
