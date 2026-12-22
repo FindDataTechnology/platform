@@ -18,7 +18,7 @@
 #### Scenario: 蓝图只读叶是唯一授权，写面仍关闭
 
 - **WHEN** 读 `TIDE_ROLE_TOOLS["tide-proposer"]` 与 pack 的 `mcpTools["blueprint-author"]`
-- **THEN** 两者都恰为 `["blueprint_drafts_list"]`；`JSON.stringify(effectiveMcpTools(roles, proposer))` 不含 `blueprint_save` / `blueprint_validate`
+- **THEN** 两者都恰为 `["blueprint_drafts_list"]`；`JSON.stringify(effectiveMcpTools(roles, proposer))` 不含 `blueprint_save` / `blueprint_validate`。**反向对照**：把 home server 的 `allowTools` 与提案岗 `mcpTools` 同时放宽到 `blueprint_save` / `blueprint_validate` 时，该写叶真的物化，`validateTideTopology` SHALL 判 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN`（不许「写面只在序列化扫描里查一遍」而声明判官读绿）
 
 #### Scenario: 搜索族四账一致判红且四面各自可达
 

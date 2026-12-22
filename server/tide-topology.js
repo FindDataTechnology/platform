@@ -71,6 +71,21 @@ export const TIDE_MEMORY_SERVER = "fd-memory";
 // a promised, dead channel that the declaration checks read green.
 export const TIDE_BLUEPRINT_SERVER = "blueprint-author";
 
+// The blueprint face is ONE read-only leaf. The proposer may cite a draft, not
+// save or validate one, and no third `blueprint_*` leaf is a second read lane:
+// the requirement says "the blueprint face MUST be exactly this one tool", so
+// every extra leaf is the same contract violation whichever read/write axis it
+// claims. Kept as a constant because the server allowlist and the role
+// declaration are two faces of the same promise and must not drift.
+export const TIDE_BLUEPRINT_LEAF = "blueprint_drafts_list";
+
+/** A blueprint-face tool that is not the one read-only leaf, or null when clean. */
+export function blueprintFaceViolation(tool) {
+  const name = String(tool ?? "");
+  if (!name.startsWith("blueprint_") || name === TIDE_BLUEPRINT_LEAF) return null;
+  return name;
+}
+
 // The proposer is a RECON post, not an automation runner (openspec:
 // blueprint-authoring-skills / tide-proposer-recon "工具面不超范围"): browser
 // automation belongs to other posts or to later changes. The ban is an
@@ -410,6 +425,24 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
       );
     }
   }
+  // The blueprint server's OWN allowlist is the other half of the same rule.
+  // This check must not `continue` past the home server: the allowlist is where
+  // a write face (blueprint_save / blueprint_validate) or a third read leaf
+  // (blueprint_export) first appears, and every role declaration is filtered by
+  // it. Measured 2026-12-22 before this branch: widening the home allowlist and
+  // the proposer's mcpTools to `blueprint_save` together returned
+  // `ok=true errors=[]`, and the leaf really materialized — the spec's
+  // "blueprint face is exactly one leaf" had no judge at the declaration layer.
+  const home = mcpByName.get(TIDE_BLUEPRINT_SERVER);
+  for (const tool of Array.isArray(home?.allowTools) ? home.allowTools : []) {
+    const extra = blueprintFaceViolation(tool);
+    if (!extra) continue;
+    fail(
+      errors,
+      "TIDE_ROLE_MCP_TOOLS_FORBIDDEN",
+      `server '${TIDE_BLUEPRINT_SERVER}' allowlist carries blueprint tool '${extra}' — the blueprint face is exactly '${TIDE_BLUEPRINT_LEAF}'`,
+    );
+  }
   for (const agent of agents) {
     const role = agent?.id;
     if (!TIDE_PERMISSION_ROLES.includes(role)) continue;
@@ -463,6 +496,33 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
             "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER",
             `role '${role}' declares blueprint leaf '${tool}' on server '${server}' — the blueprint read face must ride '${TIDE_BLUEPRINT_SERVER}'`,
           );
+        }
+        // The home server is not exempt from the "exactly one leaf" rule: a
+        // write face or an extra read leaf narrowed onto it is still part of
+        // the role's blueprint face, and materializes because the allowlist
+        // already carries it. The server-layer check above judges the source of
+        // the capability; this one names the role that received it, so a pack
+        // that widens the allowlist alone and one that narrows a role onto it
+        // each red on their own shape (each branch reachable on its own).
+        if (server === TIDE_BLUEPRINT_SERVER) {
+          const extra = blueprintFaceViolation(tool);
+          if (extra) {
+            fail(
+              errors,
+              "TIDE_ROLE_MCP_TOOLS_FORBIDDEN",
+              `role '${role}' declares blueprint tool '${extra}' on server '${TIDE_BLUEPRINT_SERVER}' — the blueprint face is exactly '${TIDE_BLUEPRINT_LEAF}'`,
+            );
+          } else if (role !== "tide-proposer") {
+            // The read leaf has exactly one owner. A non-proposer whose pack
+            // declaration and narrowing agree still gains the capability at
+            // delivery time; the duty table alone cannot carry this half
+            // because a caller may widen it together with the pack.
+            fail(
+              errors,
+              "TIDE_ROLE_MCP_TOOLS_FORBIDDEN",
+              `role '${role}' declares the blueprint read leaf on server '${TIDE_BLUEPRINT_SERVER}' — only 'tide-proposer' holds it`,
+            );
+          }
         }
       }
       // The memory duty is pinned to the memory server. Other servers a role

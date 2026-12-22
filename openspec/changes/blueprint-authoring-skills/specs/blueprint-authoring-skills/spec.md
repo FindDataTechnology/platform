@@ -13,12 +13,12 @@
 #### Scenario: 只读叶在案、写面零命中
 
 - **WHEN** 读 `TIDE_ROLE_TOOLS["tide-proposer"]`
-- **THEN** 含 `blueprint_drafts_list`；`blueprint_save` 与 `blueprint_validate` 均不出现；对提案岗生效工具面做序列化扫描（`JSON.stringify(effectiveMcpTools(...))`）同样零命中
+- **THEN** 含 `blueprint_drafts_list`；`blueprint_save` 与 `blueprint_validate` 均不出现，且蓝图子集恰为该一条；对提案岗生效工具面做序列化扫描（`JSON.stringify(effectiveMcpTools(...))`）同样零命中。**反向对照**：把 home server 的 `allowTools` 与提案岗 `mcpTools` 同时放宽到 `blueprint_save` 或第三枚 `blueprint_*` 叶（如 `blueprint_export`）时，该叶真的物化，`validateTideTopology` SHALL 判 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN`（server 面与角色面各自可达）
 
 #### Scenario: 蓝图面只开给提案岗
 
 - **WHEN** 读除提案岗外**每一个** pack 角色的 duty face 与 `effectiveMcpTools`——编制内的六个岗位，以及任何不在 `TIDE_PERMISSION_ROLES` 的 pack 角色
-- **THEN** 编制内岗位只含 `fd-memory` 的三件记忆工具；任何角色（编制内外）都不得在生效面上出现 `blueprint-author` 的任何叶。不在编制的角色按名册另判 `TIDE_ROLE_MISSING`，但「不得持蓝图叶」这一条 MUST 由本 Scenario 自己判，不得因它不在名册而被跳过
+- **THEN** 编制内岗位只含 `fd-memory` 的三件记忆工具；任何角色（编制内外）都不得在生效面上出现 `blueprint-author` 的任何叶。非提案岗即使把 `blueprint_drafts_list` 收窄到 home server、duty table 与 pack 四处账一致，也必须被 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN` 点名（该叶只有提案岗持有）。不在编制的角色按名册另判 `TIDE_ROLE_MISSING`，但「不得持蓝图叶」这一条 MUST 由本 Scenario 自己判，不得因它不在名册而被跳过
 
 #### Scenario: 省略 server 清单不得按整包默认放行
 

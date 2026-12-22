@@ -433,6 +433,107 @@ test("red: a blueprint leaf on any server but blueprint-author is a dead channel
   );
 });
 
+// ── the blueprint face is EXACTLY one read-only leaf (openspec:
+// blueprint-authoring-skills R1 / tide-proposer-recon RECON2) ───────────────
+//
+// The two cases above pin "only the proposer" and "only the home server", but a
+// widening on the HOME server was exempt from both: the server-layer scan
+// skipped `blueprint-author`, and the role check only asked for a home server
+// match. Measured 2026-12-22 on real pack clones: widening the home allowlist
+// and the proposer's mcpTools to `blueprint_save` together returned
+// `ok=true errors=[]`, and the write face really materialized. The spec says
+// the blueprint face is exactly `blueprint_drafts_list`; a third read leaf
+// (blueprint_export) is the same hole. Each shape must red on both faces that
+// carry it, and the live pack must stay green.
+test("red: the blueprint face is exactly one read-only leaf — a write face or a third leaf reds on the home server too", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const banned = ["blueprint_save", "blueprint_export"];
+  for (const extra of banned) {
+    // Shape A: the allowlist is widened ALONE. No role narrows it, so no role
+    // row may be booked — the server layer is the only face that sees it.
+    const allowlistOnly = clone(rolesManifest);
+    allowlistOnly.mcpServers.find((m) => m.registryName === "blueprint-author").allowTools.push(extra);
+    const allowlistRes = validateTideTopology({ rolesManifest: allowlistOnly, fleetManifest });
+    assert.equal(allowlistRes.ok, false, `${extra}: a widened home allowlist must not pass`);
+    assert.ok(
+      allowlistRes.errors.some(
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+          /server 'blueprint-author' allowlist/.test(e.error) &&
+          new RegExp(extra).test(e.error),
+      ),
+      `${extra}: ${JSON.stringify(allowlistRes.errors)}`,
+    );
+    assert.ok(
+      !allowlistRes.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /role '/.test(e.error)),
+      `${extra}: a server-only widening must not invent a role row: ${JSON.stringify(allowlistRes.errors)}`,
+    );
+
+    // Shape B: every book agrees — home allowlist, proposer mcpTools, injected
+    // duty table. The runtime really hands it over (otherwise the gate
+    // assertion below would pin nothing), and both faces are named.
+    const widened = clone(rolesManifest);
+    widened.mcpServers.find((m) => m.registryName === "blueprint-author").allowTools.push(extra);
+    const proposer = widened.agents.find((a) => a.id === "tide-proposer");
+    proposer.resources.mcpTools["blueprint-author"].push(extra);
+    assert.deepEqual(
+      effectiveMcpTools(widened, proposer)["blueprint-author"],
+      ["blueprint_drafts_list", extra],
+      `${extra}: runtime check — the widened leaf must really materialize`,
+    );
+    const roleTools = {
+      ...TIDE_ROLE_TOOLS,
+      "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], extra],
+    };
+    const widenedRes = validateTideTopology({ rolesManifest: widened, fleetManifest, roleTools });
+    assert.equal(widenedRes.ok, false, `${extra}: all books agreeing must not pass`);
+    assert.ok(
+      widenedRes.errors.some(
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+          /role 'tide-proposer' declares blueprint tool/.test(e.error) &&
+          new RegExp(extra).test(e.error),
+      ),
+      `${extra}: ${JSON.stringify(widenedRes.errors)}`,
+    );
+  }
+
+  // Shape C: a non-proposer gains the home read leaf with all its books
+  // agreeing. "Only the proposer" must hold on the delivery face, not only on
+  // the duty table — this shape is otherwise the clean half of the reviewer
+  // widening case above (server kept AND narrowed to the right leaf).
+  const reviewerWidened = clone(rolesManifest);
+  const reviewer = reviewerWidened.agents.find((a) => a.id === "tide-reviewer");
+  reviewer.resources.mcpServers = [...reviewer.resources.mcpServers, "blueprint-author"];
+  reviewer.resources.mcpTools["blueprint-author"] = ["blueprint_drafts_list"];
+  const reviewerRoleTools = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-reviewer": [...TIDE_ROLE_TOOLS["tide-reviewer"], "blueprint_drafts_list"],
+  };
+  assert.deepEqual(
+    effectiveMcpTools(reviewerWidened, reviewer)["blueprint-author"],
+    ["blueprint_drafts_list"],
+    "runtime check: the reviewer really receives the blueprint leaf on this shape",
+  );
+  const reviewerRes = validateTideTopology({ rolesManifest: reviewerWidened, fleetManifest, roleTools: reviewerRoleTools });
+  assert.equal(reviewerRes.ok, false, "a non-proposer receiving the read leaf must not pass even when every book agrees");
+  assert.ok(
+    reviewerRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-reviewer/.test(e.error) &&
+        /blueprint read leaf/.test(e.error) &&
+        /only 'tide-proposer' holds it/.test(e.error),
+    ),
+    JSON.stringify(reviewerRes.errors),
+  );
+
+  // Green half: the live pack carries exactly the one read leaf on each face.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(live.ok, true, JSON.stringify(live.errors));
+  assert.deepEqual(rolesManifest.mcpServers.find((m) => m.registryName === "blueprint-author").allowTools, ["blueprint_drafts_list"]);
+});
+
 // ── the proposer's face never gains browser automation (openspec:
 // blueprint-authoring-skills / tide-proposer-recon "工具面不超范围") ─────────
 //

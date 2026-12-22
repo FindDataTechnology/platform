@@ -93,6 +93,53 @@ scenario("R1S1", "只读叶在案、写面零命中", () => {
     `duty-face blueprint subset must be exactly ["blueprint_drafts_list"] (got ${JSON.stringify(dutyBlueprint)})`,
   );
   expect(banned.length === 0, `serialized effective face carries write tools: ${banned}`);
+  // Spec R1: "该岗的蓝图面 MUST 恰为这一条工具" — the HOME server's allowlist
+  // and the proposer's mcpTools are the two declaration faces that can widen the
+  // blueprint face together. Measured 2026-12-22 before the gate judged this:
+  // both faces agreeing on `blueprint_save` returned `ok=true errors=[]`, and
+  // the write face materialized. A third read leaf is the same violation.
+  for (const extra of ["blueprint_save", "blueprint_export"]) {
+    const widened = clone(rolesManifest);
+    widened.mcpServers.find((s) => s.registryName === TIDE_BLUEPRINT_SERVER).allowTools.push(extra);
+    const homeProposer = widened.agents.find((a) => a.id === "tide-proposer");
+    homeProposer.resources.mcpTools[TIDE_BLUEPRINT_SERVER].push(extra);
+    const widenedSerialized = JSON.stringify(effectiveMcpTools(widened, homeProposer));
+    const widenedRes = validateTideTopology({
+      rolesManifest: widened,
+      fleetManifest: load().fleetManifest,
+      roleTools: { ...TIDE_ROLE_TOOLS, "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], extra] },
+    });
+    console.log(
+      `[R1S1] home widened ${extra}: materialized=${widenedSerialized.includes(extra)} ok=${widenedRes.ok} codes=${JSON.stringify(codes(widenedRes))} (want materialized=true, ok=false)`,
+    );
+    expect(widenedSerialized.includes(extra), `${extra} did not materialize — the gate assertion below would pin nothing`);
+    expect(widenedRes.ok === false, `the blueprint face accepted a widened home server with ${extra}`);
+    expect(
+      has(widenedRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", extra),
+      `no FORBIDDEN naming tide-proposer + ${extra} on the widened home server`,
+    );
+  }
+  // Server-layer half on its own: widen ONLY the home allowlist. No role
+  // narrows it, so no role row exists — the only face that can see this shape
+  // is the allowlist scan itself. Without an assertion that pins THAT row, the
+  // role branch above can satisfy every check while the server branch is dead
+  // (measured: mutating the server scan to `for (const tool of [])` left the
+  // probe 13/13 until this assertion was added).
+  const homeOnly = clone(rolesManifest);
+  homeOnly.mcpServers.find((s) => s.registryName === TIDE_BLUEPRINT_SERVER).allowTools.push("blueprint_validate");
+  const homeOnlyRes = validateTideTopology({ rolesManifest: homeOnly, fleetManifest: load().fleetManifest });
+  console.log(
+    `[R1S1] home allowlist-only widen blueprint_validate: ok=${homeOnlyRes.ok} codes=${JSON.stringify(codes(homeOnlyRes))} (want ok=false)`,
+  );
+  expect(homeOnlyRes.ok === false, "a home allowlist widened alone was accepted");
+  expect(
+    has(homeOnlyRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "server 'blueprint-author' allowlist", "blueprint_validate"),
+    "no server-layer FORBIDDEN row naming the home allowlist",
+  );
+  expect(
+    !homeOnlyRes.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /role '/.test(e.error)),
+    "a server-only widen must not invent a role row",
+  );
   // detector self-check, two readings:
   // (a) widen ONLY the role declaration — the server allowTools still filters it
   //     out, so the effective face stays clean. This is a second lock, not the scan.
@@ -183,6 +230,37 @@ scenario("R1S2", "蓝图面只开给提案岗", () => {
     `[R1S2] planted non-roster '${ghost.id}': materialized=${carriesBlueprint(effectiveMcpTools(swapped, ghost))} judge reds=${ghostReds} (want 1)`,
   );
   expect(ghostReds === 1, `judge stayed green on a non-roster role carrying the blueprint leaf`);
+
+  // Second red-once control: a ROSTER non-proposer (reviewer) narrowed onto the
+  // home server's read leaf, with the pack declaration agreeing. This is the
+  // shape the validator-level branch judges by name; judgeRole() only scans
+  // effectiveMcpTools, so calling the validator here is what proves the gate —
+  // not merely the probe's local scan — sees the leaf on the roster as well.
+  const reviewerPlanted = clone(rolesManifest);
+  const reviewer = reviewerPlanted.agents.find((a) => a.id === "tide-reviewer");
+  reviewer.resources.mcpServers = [...reviewer.resources.mcpServers, TIDE_BLUEPRINT_SERVER];
+  reviewer.resources.mcpTools[TIDE_BLUEPRINT_SERVER] = ["blueprint_drafts_list"];
+  const reviewerRoleTools = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-reviewer": [...TIDE_ROLE_TOOLS["tide-reviewer"], "blueprint_drafts_list"],
+  };
+  expect(
+    carriesBlueprint(effectiveMcpTools(reviewerPlanted, reviewer)),
+    "planted reviewer did not materialize the blueprint leaf — the gate assertion below would pin nothing",
+  );
+  const reviewerRes = validateTideTopology({
+    rolesManifest: reviewerPlanted,
+    fleetManifest: load().fleetManifest,
+    roleTools: reviewerRoleTools,
+  });
+  console.log(
+    `[R1S2] planted roster '${reviewer.id}' narrowed onto the read leaf: materialized=true validator ok=${reviewerRes.ok} codes=${JSON.stringify(codes(reviewerRes))} (want ok=false)`,
+  );
+  expect(reviewerRes.ok === false, "the validator stayed green on a roster non-proposer carrying the blueprint read leaf");
+  expect(
+    has(reviewerRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-reviewer", "only 'tide-proposer' holds it"),
+    "no FORBIDDEN naming the reviewer and the single-owner rule",
+  );
   return seen;
 });
 
