@@ -219,6 +219,21 @@ out="$(PATH="${NOHASH_DIR}" bash "${APPLY}" "${PKG_VALID}" --check-only 2>&1)"; 
 [[ ${rc} -eq 2 ]] && grep -q "BLOCKED_ENV" <<<"${out}" && ! grep -q "完整性校验失败" <<<"${out}"
 check "missing hash tools is BLOCKED_ENV, not tampering" $?
 
+# 21b) SMK-20 非 ASCII 首字符的明文口令：旧口径只认 8 个以上 ASCII 字符，
+#      `POSTGRES_PASSWORD: 你好Pass123` 判「无明文密钥」PASS（实测）。必须 FAIL。
+printf 'services:\n  db:\n    environment:\n      POSTGRES_PASSWORD: 你好Pass123\n' > "${TMP}/bundle/docker-compose.yaml"
+bash "${SMOKE}" "${TMP}/bundle" --report-out "${TMP}/r12.md" >/dev/null 2>&1
+grep -q "| SMK-20 | 密钥不硬编码 | FAIL |" "${TMP}/r12.md"
+check "non-ASCII literal secret is FAIL" $?
+
+# 21c) ${VAR} / {{VAR}} 模板占位仍必须 PASS（收紧正则不得误杀）
+#      用干净目录：前面的用例在 ${TMP}/bundle/.env 留过明文密钥，会污染 SMK-20。
+mkdir -p "${TMP}/placeholder-bundle"
+printf 'services:\n  db:\n    environment:\n      POSTGRES_PASSWORD: ${PG_PASSWORD}\n' > "${TMP}/placeholder-bundle/docker-compose.yaml"
+bash "${SMOKE}" "${TMP}/placeholder-bundle" --report-out "${TMP}/r13.md" >/dev/null 2>&1
+grep -q "| SMK-20 | 密钥不硬编码 | PASS |" "${TMP}/r13.md"
+check "template placeholder does not trip SMK-20" $?
+
 echo "----"
 echo "shell_assertions=$((pass + fail)) failed=${fail}"
 [[ ${fail} -eq 0 ]]

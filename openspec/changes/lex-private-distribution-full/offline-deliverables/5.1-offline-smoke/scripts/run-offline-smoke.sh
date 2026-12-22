@@ -163,9 +163,12 @@ if [[ -f "${COMPOSE_FILE}" ]]; then
     # .env 里的明文密钥漏判（实测）。
     # 只取正则命中的片段（-o），不要 grep -v 整行：同一行既有明文密钥又有
     # OTHER_PASSWORD_FILE 引用时，旧口径整行被豁免过滤掉，真密钥盖绿（实测）。
-    secret_hits="$(grep -hoE "(PASSWORD|SECRET|API_KEY|TOKEN)[=:][[:space:]]*['\"]?[A-Za-z0-9/._+-]{8,}" \
+    # 值只要求「冒号后有非空白、非占位、非注释的字面量」：旧口径只认 8 个以上 ASCII
+    # 字符，`POSTGRES_PASSWORD: 你好Pass123`（首字符非 ASCII）整条漏判为「无明文密钥」
+    # （实测）。与 ci-guards.sh 同口径，首字符排除 $ { 防模板占位误报。
+    secret_hits="$(grep -hoE "(PASSWORD|SECRET|API_KEY|TOKEN)[=:][[:space:]]*['\"]?[^[:space:]'\"#\$]" \
         "${COMPOSE_FILE}" "${BUNDLE_DIR}/.env" "${BUNDLE_DIR}/compose/.env" 2>/dev/null \
-        | grep -vE "_FILE|secretKeyRef|valueFrom" || true)"
+        | grep -vE "_FILE|secretKeyRef|valueFrom|[=:][[:space:]]*['\"]?\\{" || true)"
     if [[ -n "${secret_hits}" ]]; then
         add "SMK-20" "密钥不硬编码" "FAIL" "compose/.env 存在明文密钥: $(echo "${secret_hits}" | head -3 | tr '\n' ';')"
     else add "SMK-20" "密钥不硬编码" "PASS" "compose/.env 无明文密钥"; fi

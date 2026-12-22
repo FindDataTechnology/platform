@@ -13,6 +13,11 @@
 - 有阈值规则的指标（`METRIC_RULES`）缺一项 → 整体判定 `not_measured`，
   该判定写进报告的 gate-verdict 块，构建闸据此拒绝「评测没跑就入包」。
 - 指标未定义（gold 为空、无配对样本）→ `None`，不是 0。
+- **判定必须指向真实测量产物**：`--predictions` / `--scores` 只给指标时，整体判定最高为
+  `not_measured`（只有检索/生成分数，缺硬件/数据集/量化产物元数据，等于没跑完整评测）；
+  要拿到 `pass` / `fail`，必须同时给 `--provenance` 元数据（GPU/数据集/基线/候选产物
+  与测量时间）。gate-verdict 块写 `evidence_ref`（输入文件路径 + sha256 + 测量时间），
+  准入闸据此拒绝「没有证据的 pass」。
 
 用法：
     # 1) 从逐样本预测算检索指标并渲染报告
@@ -22,19 +27,26 @@
     # 2) 只有逐样本分数（生成类指标）时：直接给 scores.json
     run-ab-eval.py --scores scores.json --template ... --output ...
 
-    # 3) 记录真实生成结果（需要 GPU）：本脚本只校验产物存在与指纹，不在此实现推理
-    run-ab-eval.py --check-artifacts /models/quantized --output-artifacts-only
+    # 3) 记录真实生成结果（需要 GPU）：本脚本只校验产物存在，不在此实现推理
+    run-ab-eval.py --check-artifacts /models/quantized
+
+    # 4) 真实评测：指标 + 测量元数据（GPU/数据集/产物/测量时间）一起给
+    run-ab-eval.py --scores scores.json --provenance provenance.json --template ... --output ...
 
 preds.json 结构：
     [{"task": "statute_retrieval", "id": "s1",
       "gold_ids": ["law-1#2"], "baseline_ranked": ["x", "law-1#2"], "candidate_ranked": ["law-1#2", "x"]}]
 scores.json 结构：
     {"recall@1": {"baseline": [0.4, 0.5], "candidate": [0.42, 0.5]}, ...}
+provenance.json 结构（真实评测必填；任何字段缺失/非字符串 → 整体 `not_measured`）：
+    {"gpu_spec": "...", "cuda_version": "...", "dataset_version": "...",
+     "baseline_model": "...", "candidate_model": "...", "measured_at": "2026-12-22T...Z"}
 """
 from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import hashlib
 import json
 import math
 import random
@@ -66,6 +78,73 @@ METRIC_RULES: Dict[str, Dict[str, Any]] = {
 }
 
 RETRIEVAL_METRICS = ("recall@1", "recall@5", "mrr", "ndcg@10")
+
+# 真实测量元数据：缺任何一项都意味着「评测没有在真机跑完」，判定只能是 NOT_MEASURED。
+PROVENANCE_FIELDS = (
+    "gpu_spec",
+    "cuda_version",
+    "dataset_version",
+    "baseline_model",
+    "candidate_model",
+    "measured_at",
+)
+
+
+
+def provenance_problem(meta: Any) -> Optional[str]:
+    """返回元数据问题；None = 齐备。"""
+    if meta is None:
+        return "缺少 --provenance（真实评测的 GPU/数据集/产物/测量时间元数据）"
+    if not isinstance(meta, dict):
+        return f"provenance 顶层必须是 object，实际 {type(meta).__name__}"
+    missing = [k for k in PROVENANCE_FIELDS if not isinstance(meta.get(k), str) or not meta[k].strip()]
+    if missing:
+        return "provenance 缺字段或非字符串: " + ", ".join(missing)
+    return None
+
+
+def parse_measured_at(value: Any) -> Optional[_dt.datetime]:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    raw = value.strip().replace("Z", "+00:00")
+    try:
+        parsed = _dt.datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=_dt.timezone.utc)
+    return parsed
+
+
+def evidence_ref(path: Path, measured_at: str) -> Dict[str, str]:
+    """输入文件路径 + sha256 + 测量时间：闸据此证明报告不是凭空造的。"""
+    try:
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError as exc:
+        raise ValueError(f"读取输入文件失败 {path}: {type(exc).__name__}: {exc}") from exc
+    return {"path": str(path), "sha256": digest, "measured_at": measured_at}
+
+
+def effective_verdict(input_kind: str, metric_verdict: str, meta: Any) -> Tuple[str, List[str]]:
+    """指标判定 × 证据级别 → 最终判定。返回 (verdict, reasons)。
+
+    判据只认真实测量元数据：有完整 provenance（GPU/数据集/基线/候选产物/measured_at）
+    时，分数才是「真机跑出来的」证据，pass/fail 可表达；缺任一项一律降到 not_measured。
+    这样既挡住「自报全绿、GPU=NOT_MEASURED 也写 pass」的假绿，也保证正向分支在真机上
+    能触发（否则判据永远无法为绿，等于失效）。
+    """
+    reasons: List[str] = []
+    problem = provenance_problem(meta)
+    if problem:
+        reasons.append(problem)
+    elif parse_measured_at(meta.get("measured_at")) is None:
+        reasons.append(
+            f"provenance.measured_at 不是可解析的 ISO 8601 时间: {meta.get('measured_at')!r}"
+        )
+    if reasons:
+        return "not_measured", reasons
+    return metric_verdict, []
+
 
 
 # --------------------------------------------------------------------------- #
@@ -325,8 +404,18 @@ def render_report(template: str, values: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def gate_block(verdict: str) -> str:
-    payload = {"ab_eval_verdict": verdict, "reviewed_at": _now()}
+def gate_block(verdict: str, measured_at: Optional[str] = None,
+               ref: Optional[Dict[str, str]] = None) -> str:
+    """gate-verdict 块：reviewed_at 只写证据上的测量时间，绝不写「现在」。
+
+    旧口径直接写 `_now()`：一份只含自报分数、GPU/数据集都是 NOT_MEASURED 的报告，
+    也能生成 `ab_eval_verdict=pass, reviewed_at=<今天>` 的块被准入闸接受（实测）。
+    """
+    payload: Dict[str, Any] = {"ab_eval_verdict": verdict}
+    if measured_at:
+        payload["reviewed_at"] = measured_at
+    if ref:
+        payload["evidence_ref"] = ref
     return (
         "\n---\n\n机器可读判定（供 `quantization_gate.py` 读取）：\n\n"
         f"<!-- gate-verdict: {json.dumps(payload, ensure_ascii=False)} -->\n"
@@ -337,8 +426,15 @@ def _now() -> str:
     return _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def build_values(summary: Dict[str, Any]) -> Dict[str, Any]:
-    values: Dict[str, Any] = {"EVAL_TIMESTAMP": _now()}
+def build_values(summary: Dict[str, Any], provenance: Optional[Dict[str, Any]] = None,
+                 evaluated_at: Optional[str] = None) -> Dict[str, Any]:
+    values: Dict[str, Any] = {"EVAL_TIMESTAMP": evaluated_at or NOT_MEASURED}
+    if provenance:
+        values["BASE_MODEL"] = provenance.get("baseline_model")
+        values["CANDIDATE_MODEL"] = provenance.get("candidate_model")
+        values["DATASET_VERSION"] = provenance.get("dataset_version")
+        values["GPU_SPEC"] = provenance.get("gpu_spec")
+        values["CUDA_VERSION"] = provenance.get("cuda_version")
     for metric, entry in summary["metrics"].items():
         upper = metric.upper().replace("@", "_AT_")
         values[f"{upper}_A"] = entry["baseline_mean"]
@@ -366,6 +462,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--template", help="报告模板路径")
     parser.add_argument("--output", help="报告输出路径")
     parser.add_argument("--summary-out", help="机器可读摘要输出路径")
+    parser.add_argument(
+        "--provenance",
+        help="真实测量元数据 JSON（GPU/数据集/基线/候选产物/measured_at）；缺它判定只能是 not_measured",
+    )
     parser.add_argument("--iterations", type=int, default=2000)
     args = parser.parse_args(argv)
 
@@ -389,12 +489,23 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
 
     try:
+        provenance = None
+        if args.provenance:
+            provenance = json.loads(Path(args.provenance).read_text(encoding="utf-8"))
+        input_kind = "predictions" if args.predictions else "scores"
+        input_meta = json.loads(Path(args.predictions or args.scores).read_text(encoding="utf-8"))
+        if isinstance(input_meta, dict) and input_meta.get("input_kind") == "measured":
+            input_kind = "measured"
         if args.predictions:
-            predictions = json.loads(Path(args.predictions).read_text(encoding="utf-8"))
-            scores = compute_from_predictions(predictions)
+            scores = compute_from_predictions(input_meta)
         else:
-            scores = json.loads(Path(args.scores).read_text(encoding="utf-8"))
+            scores = input_meta
         summary = summarize_scores(scores, iterations=args.iterations)
+        verdict, reasons = effective_verdict(input_kind, summary["overall_verdict"], provenance)
+        summary["metric_verdict"] = summary["overall_verdict"]
+        summary["overall_verdict"] = verdict
+        summary["verdict_reasons"] = reasons
+        summary["input_kind"] = input_kind
     except (OSError, ValueError, json.JSONDecodeError, RecursionError) as exc:
         print(f"[eval][FAIL] 输入无效: {exc}", file=sys.stderr)
         return 2
@@ -411,6 +522,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
     print(f"[eval] overall_verdict={summary['overall_verdict']}")
 
+    evidence: Optional[Dict[str, str]] = None
+    measured_at: Optional[str] = None
+    if provenance is not None and provenance_problem(provenance) is None:
+        measured_at = str(provenance["measured_at"])
+        try:
+            evidence = evidence_ref(Path(args.predictions or args.scores), measured_at)
+        except ValueError as exc:
+            print(f"[eval][FAIL] {exc}", file=sys.stderr)
+            return 2
+
     if args.output:
         if not args.template:
             print("[eval][FAIL] --output 需要 --template", file=sys.stderr)
@@ -426,8 +547,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 file=sys.stderr,
             )
             return 2
-        rendered = render_report(template, build_values(summary))
-        text = rendered["text"] + gate_block(summary["overall_verdict"])
+        rendered = render_report(template, build_values(summary, provenance, measured_at))
+        text = rendered["text"] + gate_block(summary["overall_verdict"], measured_at, evidence)
         output = Path(args.output)
         try:
             output.parent.mkdir(parents=True, exist_ok=True)
@@ -448,7 +569,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.summary_out:
         payload = dict(summary)
-        payload["generated_at"] = _now()
+        payload["generated_at"] = measured_at or _now()
+        payload["evidence_ref"] = evidence
         try:
             Path(args.summary_out).write_text(
                 json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

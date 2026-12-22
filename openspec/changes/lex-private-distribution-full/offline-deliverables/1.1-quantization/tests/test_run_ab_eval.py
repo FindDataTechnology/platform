@@ -271,6 +271,15 @@ class TestRender(unittest.TestCase):
         block = ab.gate_block("not_measured")
         self.assertIn("gate-verdict", block)
         self.assertIn("not_measured", block)
+        self.assertNotIn("reviewed_at", block)
+
+    def test_gate_block_only_records_measured_time(self) -> None:
+        block = ab.gate_block(
+            "pass", "2026-12-22T10:00:00Z",
+            {"path": "scores.json", "sha256": "a" * 64, "measured_at": "2026-12-22T10:00:00Z"},
+        )
+        self.assertIn('"reviewed_at": "2026-12-22T10:00:00Z"', block)
+        self.assertIn('"evidence_ref"', block)
 
 
 class TestCli(unittest.TestCase):
@@ -281,41 +290,72 @@ class TestCli(unittest.TestCase):
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
-    def _run(self, scores: dict) -> tuple:
+    def _run(self, scores: dict, provenance: dict | None = None) -> tuple:
         scores_path = self.tmp / "scores.json"
         scores_path.write_text(json.dumps(scores), encoding="utf-8")
         report_path = self.tmp / "report.md"
         summary_path = self.tmp / "summary.json"
+        argv = [
+            "--scores",
+            str(scores_path),
+            "--template",
+            str(TEMPLATE),
+            "--output",
+            str(report_path),
+            "--summary-out",
+            str(summary_path),
+            "--iterations",
+            "100",
+        ]
+        if provenance is not None:
+            prov_path = self.tmp / "provenance.json"
+            prov_path.write_text(json.dumps(provenance), encoding="utf-8")
+            argv += ["--provenance", str(prov_path)]
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = ab.main(
-                [
-                    "--scores",
-                    str(scores_path),
-                    "--template",
-                    str(TEMPLATE),
-                    "--output",
-                    str(report_path),
-                    "--summary-out",
-                    str(summary_path),
-                    "--iterations",
-                    "100",
-                ]
-            )
+            code = ab.main(argv)
         return code, report_path, summary_path, out.getvalue(), err.getvalue()
 
-    def test_pass_exit_zero_and_gate_block(self) -> None:
-        code, report, summary_path, out, _ = self._run(all_pass_scores())
+    def _provenance(self) -> dict:
+        return {
+            "gpu_spec": "NVIDIA RTX6000D 86GB",
+            "cuda_version": "12.1",
+            "dataset_version": "lex-ab-2026-12",
+            "baseline_model": "lex-drafter-a-fp16",
+            "candidate_model": "lex-drafter-a-awq4",
+            "measured_at": "2026-12-22T10:00:00Z",
+        }
+
+    def test_metrics_without_provenance_cannot_be_pass(self) -> None:
+        """只有自报分数、没有 GPU/数据集/测量时间：判定必须降到 not_measured。"""
+        code, report, summary_path, _, _ = self._run(all_pass_scores())
+        self.assertEqual(code, 3)
+        text = report.read_text(encoding="utf-8")
+        self.assertIn('"ab_eval_verdict": "not_measured"', text)
+        self.assertNotIn('"ab_eval_verdict": "pass"', text)
+        # 没证据时不得写「今天」当审计时间
+        self.assertNotIn("reviewed_at", text)
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        self.assertEqual(summary["metric_verdict"], "pass")
+        self.assertEqual(summary["overall_verdict"], "not_measured")
+
+    def test_measured_pass_carries_evidence_ref(self) -> None:
+        code, report, summary_path, out, _ = self._run(all_pass_scores(), self._provenance())
         self.assertEqual(code, 0, out)
         text = report.read_text(encoding="utf-8")
         self.assertIn('"ab_eval_verdict": "pass"', text)
+        self.assertIn('"reviewed_at": "2026-12-22T10:00:00Z"', text)
+        self.assertIn('"evidence_ref"', text)
         summary = json.loads(summary_path.read_text(encoding="utf-8"))
         self.assertEqual(summary["overall_verdict"], "pass")
+        self.assertEqual(summary["input_kind"], "scores")
+        self.assertEqual(summary["evidence_ref"]["measured_at"], "2026-12-22T10:00:00Z")
+        self.assertRegex(summary["evidence_ref"]["sha256"], r"^[0-9a-f]{64}$")
 
     def test_not_measured_exit_three(self) -> None:
         scores = all_pass_scores()
         del scores["hallucination_rate"]
-        code, report, _, _, err = self._run(scores)
+        code, report, _, _, err = self._run(scores, self._provenance())
         self.assertEqual(code, 3)
         self.assertIn("NOT_MEASURED", report.read_text(encoding="utf-8"))
         self.assertIn("WARN", err)
@@ -323,9 +363,24 @@ class TestCli(unittest.TestCase):
     def test_fail_exit_one(self) -> None:
         scores = all_pass_scores()
         scores["citation_accuracy"] = {"baseline": [0.9, 0.9], "candidate": [0.5, 0.5]}
-        code, report, _, _, _ = self._run(scores)
+        code, report, _, _, _ = self._run(scores, self._provenance())
         self.assertEqual(code, 1)
         self.assertIn('"ab_eval_verdict": "fail"', report.read_text(encoding="utf-8"))
+
+    def test_incomplete_provenance_cannot_be_pass(self) -> None:
+        """provenance 缺 GPU 或 measured_at：不完整元数据不能当测量证据。"""
+        prov = self._provenance()
+        prov["gpu_spec"] = "  "
+        code, report, _, _, _ = self._run(all_pass_scores(), prov)
+        self.assertEqual(code, 3)
+        self.assertIn('"ab_eval_verdict": "not_measured"', report.read_text(encoding="utf-8"))
+
+    def test_unparsable_measured_at_cannot_be_pass(self) -> None:
+        prov = self._provenance()
+        prov["measured_at"] = "not-a-date"
+        code, report, _, _, _ = self._run(all_pass_scores(), prov)
+        self.assertEqual(code, 3)
+        self.assertIn('"ab_eval_verdict": "not_measured"', report.read_text(encoding="utf-8"))
 
     def test_check_artifacts_reports_blocked(self) -> None:
         out, err = io.StringIO(), io.StringIO()
