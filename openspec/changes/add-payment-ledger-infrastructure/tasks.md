@@ -7,7 +7,7 @@
 ## 1. 钱包账本（唯一事实源）
 
 - [x] 1.1 钱包 DB schema：`wallets`(owner, balance) + `ledger`(id, owner, kind∈{recharge,consume,split}, amount, dimension, ref, idempotency_key, created_at)。（DDL 与行字段钉在 `fd-payments/src/schema.js`；存储契约为 `fd-payments/src/store/contract.js`；内存实现 `store/memory.js` 带幂等键唯一约束、CAS、事务回滚。生产 Postgres 适配器已在 §8.1 落成代码（`store/postgres.js`），真库判据仍 BLOCKED。`metadata` 列已补齐到 DDL 与 `LEDGER_FIELDS`，并由 `test/ledger.test.mjs` 钉住——见 §10。）
-- [x] 1.2 入账/扣减/分账 API 全部幂等（idempotency_key 唯一约束）。（`ledger.js`；重放返回同一 entry + 同一 `balance_after`；键复用但载荷不同 → `idempotency-conflict`。负例见 `test/ledger.test.mjs`。）
+- [x] 1.2 入账/扣减/分账 API 全部幂等（idempotency_key 唯一约束）。（`ledger.js`；重放返回同一 entry + 同一 `balance_after`；键复用但载荷不同 → `idempotency-conflict`。负例见 `test/ledger.test.mjs`。2026-12-23 补抵扣腿旁路：`split.js#drawFromReceivables` 原先命中幂等键就直接返回旧行、不经 `samePosting`，同一成交记换 `creditSupplier` 重放会「响应说新属主、账本行记旧属主」；现按与两个 store 实现同一份身份比对拒绝，负例见 `test/split-conservation.test.mjs`「成交重放换抵扣属主」，见 §29。）
 - [x] 1.3 对账端点 `GET /reconcile/:owner`：核 `Σrecharge − Σconsume − Σsplit = balance + 挂账`。（`reconcile.js` + `http-api.js`；不平时抛 `reconcile-mismatch` / HTTP 409；另有 `negative-available`（花掉网关还没收到的额度——恒等式仍成立但必须亮红）、`push-missing`、`push-orphan` 三条检查。负例见 `test/reconcile.test.mjs`。）
 
 ## 2. 额度桥（钱包→网关，派生+最终一致）
@@ -27,7 +27,7 @@
 ## 4. 多业务分账
 
 - [x] 4.1 分账 API `POST /split`（dimension=pack/业务线/成交记）。（`split.js` + `dimensionReport()`：同一本账按 `pack:<id>` / `line:<slug>` / `market:<settleId>` 汇总。）
-- [x] 4.2 市场成交：买家扣、平台抽成、供应商挂账落同一成交记同一账本，守恒校验（迁移 `gateway/market.js` 的结算到 fd-payments）。（结算逻辑已交付并测守恒（`test/split-conservation.test.mjs`，含四舍五入矩阵与余额不足整笔回滚）；2026-12-12 第九轮 `gateway/market.js` 已改调 `/market/settle`，见 §8.3。）
+- [x] 4.2 市场成交：买家扣、平台抽成、供应商挂账落同一成交记同一账本，守恒校验（迁移 `gateway/market.js` 的结算到 fd-payments）。（结算逻辑已交付并测守恒（`test/split-conservation.test.mjs`，含四舍五入矩阵与余额不足整笔回滚）；2026-12-12 第九轮 `gateway/market.js` 已改调 `/market/settle`，见 §8.3。2026-12-23 修 §27 记的跨供应商抵扣缺陷：抵扣腿改按收益池属主入账，见 §28。）
 
 ## 5. 迁移 5 个直连模块（BREAKING 内部）
 
@@ -779,3 +779,168 @@ R2S2 与「市场成交口径」在本轮之前已改读真身，但凭据类闸
   - `openspec validate add-payment-ledger-infrastructure --strict` → `Change 'add-payment-ledger-infrastructure' is valid`
 - **未勾（环境门，判据一条未被替代）**：6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、8.1 真 Postgres、8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，解除条件见各条目原文。
 - **阻塞信号（报回调度岗）**：跨供应商抵扣口径（事实 1/2/3）——不修则「市场分成守恒 + 账本/投影同源」只在「买家抵扣池属主 == pack 的 vendor」时成立；修它必须扩白名单收 `packages/facet-market/src/market.js`（若走 A 还要收 `fd-payments/src/{split,ledger-client,service,http-api}.js`，它们本就在白名单）。
+
+---
+
+## 28. 本轮复核记录（2026-12-23，基线 `4113614098a`，macOS / node v26.13.0）
+
+**修 §27 报回调度岗的跨供应商抵扣缺陷（事实 1/2/3）。** 那轮把修法 A 交回调度岗裁决；本轮白名单
+补入 `packages/facet-market/src/market.js`，于是按 A 落地：**抵扣腿的属主是收益池属主，不是本单
+供应商**。账务语义的其余部分未动；环境门任务一条未勾。
+
+- **根因**：`split.js` 的抵扣腿一律 `owner: supplier`。买家是 alpha 成员、拿 alpha 的应收去买
+  beta 的包时，账本去兑现 `vendor:beta` —— beta 无应收 ⇒ `insufficient-balance` ⇒ 市场 402
+  （事实 1）；beta 恰有应收 ⇒ 静默从 beta 扣，而投影扣的是 alpha 的池，两家「账本头寸 == 投影池」
+  同时破，各 owner 恒等式全平、无一处报警（事实 2）；无 vendor 署名的付费 pack + 有池买家 ⇒
+  `creditUsed>0 && !supplier` ⇒ 502（事实 3）。
+
+- **改动（path:line）**
+  - `fd-payments/src/split.js:52` `marketLegs` 收 `creditSupplier`，`:64` `creditOwner = creditSupplier ?? supplier`，
+    `:65` 闸改为「抵扣必须有归属（creditSupplier / supplier 至少一个）」——缺省仍是本单供应商，
+    同供应商抵扣的老形状一个字节未变。
+  - `fd-payments/src/split.js:188` settle 的抵扣腿 `owner: creditOwner`；`:203` 回显 `creditSupplier`。
+  - `fd-payments/src/split.js:241` `assertSettleMatches` 的抵扣腿按 `creditSupplier ?? supplier` 核对
+    归属（拒付不许把别家的应收退给本单供应商）；`:310` refund 的抵扣腿 `owner: creditOwner`；`:332` 回显。
+  - `fd-payments/src/ledger-client.js:110`/`:114` settle/refund 透传 `creditSupplier`。
+  - `packages/facet-market/src/market.js:291` `creditOwnerOf(row)` = `row.creditVendorSlug ? vendor:<slug> : null`；
+    `:301` 结算、`:467` 拒付各传一次。
+  - 测试：`fd-payments/test/split-conservation.test.mjs` +3 例（跨主体抵扣守恒 / 跨主体拒付 +
+    少给 creditSupplier ⇒ `refund-mismatch` / 无归属 ⇒ `invalid-argument`）；
+    `scripts/test-market-revenue-share.mjs` +1 例（真 express + 真 fd-payments 服务 + 真 ledger client：
+    beta 的 10 美元包、alpha 的池，现金 0 成交、两家的「账本头寸 == 投影池」、拒付双回）；
+    `fd-payments/test/gateway-port-market.test.mjs` 的 payload pin 补 `creditSupplier`（含抵扣单断言
+    属主 = `vendor:acme`）。
+
+- **红绿对照（变异在 `tmp/mut-backup` 备份+还原，还原后 `diff` 逐字节相同，备份已删）**
+  - M1 删 `market.js` 结算侧的 `creditSupplier:` 一行 → `scripts/test-market-revenue-share.mjs`
+    `tests 15 / pass 14 / fail 1`，恰红跨供应商那例（402 insufficient-balance）。
+  - M2 `split.js` 的 `creditOwner = creditSupplier ?? supplier` 退回 `= supplier` →
+    `split-conservation` `tests 19 / pass 17 / fail 2`，两条跨主体用例恰红。
+  - M3 `assertSettleMatches` 的抵扣腿退回 `owner: supplier` → `tests 19 / pass 18 / fail 1`，
+    恰红「少给 creditSupplier ⇒ refund-mismatch」。
+
+- **复跑（本机真实输出）**
+  - `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/` → `tests 249 / pass 249 / fail 0`。
+  - `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/split-conservation.test.mjs` → `tests 19 / pass 19 / fail 0`（本批前 16）。
+  - `node --test fd-payments/test/gateway-port-market.test.mjs` → `tests 6 / pass 6 / fail 0`。
+  - `node --test scripts/test-market-revenue-share.mjs` → `tests 15 / pass 15 / fail 0`（本批前 14）。
+  - `node --test scripts/test-platform-billing.mjs fd-payments/test/{ledger-client,scenario-probes,credential-boundary}.test.mjs` → `tests 40 / pass 40 / fail 0`。
+  - `node --test packages/facet-market/src/market.test.mjs` → `tests 5 / pass 5 / fail 0`。
+  - `node --test --test-concurrency=1 --test-timeout=60000 tmp/tide-verify-repro/e2e-real-process.mjs` → `pass 1 / fail 0`，`ALL E2E STEPS PASSED (real process + real TCP)`（16 步，evidence 已刷新）。
+  - `node --test tmp/tide-review-repro/cross-vendor-credit.test.mjs` → `2/2`（上一轮 1/2）；`cross-vendor-drain.test.mjs` → `3/3`（事实 3 的用例改判 201 并改标题）。
+  - `node scripts/test-unit-shard-coverage.mjs` → `tests 8 / pass 8 / fail 0`。
+  - `openspec validate add-payment-ledger-infrastructure --strict` → `Change ... is valid`。
+  - `./node_modules/.bin/biome check`（6 个改动文件）→ `Checked 6 files ... No fixes applied`。
+
+- **未勾（环境门，判据一条未被替代）**：6.3 进程级凭据隔离、7.2 真服务+真网关端到端、
+  7.3 GitHub CI、8.1 真 Postgres、8.2 网关联调、8.4 独立仓/独立部署——全部
+  **BLOCKED(needs-environment)**，解除条件见各条目原文。
+- **残余（如实记，不假装）**：`creditUsed > 0 && !creditOwner` 这条闸在**生产调用面已不可达**
+  （market.js 恒传 one of 两者），它只在「直接调账本端点且两边都不给」时响；保它是为了让账本
+  自己的契约完整，不是为了兜住某个已知调用方。
+  §27 的 `cross-vendor-*.test.mjs` 仍在 `tmp/`（不进 CI 车道），真判据已搬进
+  `fd-payments/test/split-conservation.test.mjs` 与 `scripts/test-market-revenue-share.mjs` 两条车道。
+
+---
+
+## 29. 本轮复核记录（2026-12-23 第二轮，基线 `a5f80d263a`，macOS / node v26.13.0）
+
+**修 §28 引入的抵扣腿幂等旁路，并顺带堵掉两条同源的「成交记重放换形状」漏洞。**
+三处漏洞同一根因：`settleMarket` 原来只靠「每条腿各自的幂等键」判重放，而成交记的
+身份是**四条腿的整组形状**（哪几条存在、每条腿的属主与数额）。逐腿判重放对
+「某条腿消失/新出现」的情形无感。三处都先写负例证明会红，再改根因。
+
+### 29.1 抵扣腿旁路（tasks 1.2 的同一纪律）
+
+§28 把抵扣腿属主从 `supplier` 改成 `creditSupplier ?? supplier` 后，属主由调用方
+参数决定；而 `drawFromReceivables` 在幂等键命中时**先返回旧行**，没经过 `samePosting`。
+同一成交记 `settleId` 换一个 `creditSupplier` 重放：旧代码返回 200，
+`replay.creditSupplier === "gamma"` 而 `replay.creditLeg.entry.owner === "alpha"`
+（`replayed:true`），`gamma` 账本 0 行、`alpha` 的 `mkt:P2:credit` 原封不动——响应说钱
+从 gamma 扣、账本说从 alpha 扣，两笔钱静默合成一笔，各 owner 恒等式却仍全平
+（`ledger.js:12` 明令禁止的形态）。
+
+- 改动：`fd-payments/src/split.js:23` 引入与两个 store 实现同一份
+  `store/posting.js#samePosting`（不另写第二套身份定义）；`:86`–`:91`
+  （`drawFromReceivables` 命中幂等键处）改为身份相同才按旧行返回，不同则抛
+  `idempotency-conflict`（错误带账本旧属主/旧金额）。
+- 负例：`fd-payments/test/split-conservation.test.mjs:370`。
+- 红绿：修复前 `tests 20 / pass 19 / fail 1`（`Missing expected rejection`）；
+  修复后单文件 `pass 24 / fail 0`。
+
+### 29.2 成交记重放换「现金/抵扣拆分」
+
+首单全额抵扣（`cash=0`，没有 `mkt:<id>:charge` 行），重放改成 `creditUsed=0`：
+现金腿是新键、平台/供应商腿逐列相同、抵扣腿整条消失。逐腿判重放三处都不冲突，
+于是返回一份**从未真实发生的成交**（响应说买家付了全价现金，账本仍是抵扣成交）。
+实测：`service.settleMarket` 返回成功，不是拒绝。
+
+- 改动：`fd-payments/src/split.js:146`（`settleMarket`）在结算事务内先取成交记级
+  owner 锁（`:172`，`tx.lockOwner("market:<id>")`，Postgres = `pg_advisory_xact_lock`，
+  防两个并发「首结算」各看到「还没有腿」）；`:173` 调 `assertSettlementIdentity`
+  （`:299`）——对四条结算腿键（`charge` / `platform` / `supplier` / `credit`，`:334`）
+  做**对称**比对：账本有而本次不该有、本次该有而账本没有、属主或金额不同，三者任一即
+  `idempotency-conflict`。锁与身份检查都在同一事务内，跨进程也成立。
+- 负例：`fd-payments/test/split-conservation.test.mjs:410`。
+- 红绿：修复前 `Missing expected rejection`；修复后该例转绿（当时单文件 `pass 22 / fail 0`，
+  现基线 `pass 24 / fail 0`）。
+
+### 29.3 成交记重放换买家
+
+同一 `settleId`、不同 `buyer`：现金腿键相同但属主变了。若身份检查只看「本次要产生的
+腿是否存在」，会漏掉原买家那条腿而静默放行——所以 29.2 的检查改成对四条腿键做对称
+比对（键存在且属主/金额一致才算同一笔），并补了这条负例把语义钉住。
+
+- 负例：`fd-payments/test/split-conservation.test.mjs:450`。
+- 退款侧**无**同类漏洞：`assertSettleMatches` 先按结算腿逐条证真，缺现金腿或
+  缺抵扣腿的退款重放都会被 `unknown-settlement` 挡下（两个方向都实测过），
+  用例钉在 `:471`，防止以后把它改成「只看本次要退的腿」而退化。
+
+### 29.4 未发生抵扣却回显抵扣属主（噪声）
+
+`creditUsed=0` 时调用方仍可能传 `creditSupplier`（market.js 的 `creditOwnerOf(row)`
+对无抵扣行返回 null，但直接调账本端点的调用方可以传任意值）。旧代码无论有没有抵扣腿
+都回显 `creditSupplier`，读面会像是动过那家的收益池——响应必须只说发生过的钱。
+
+- 改动：`fd-payments/src/split.js:67` `creditOwner` 改为
+  `creditUsed > 0 ? (creditSupplier ?? supplier) : null`（没有抵扣腿就没有抵扣属主；
+  同供应商抵扣、跨主体抵扣的老形状都不变）。
+- 负例：`fd-payments/test/split-conservation.test.mjs:339`（settle 与 refund 两侧都断言
+  `creditSupplier === null`、`creditLeg.entry === null`）。
+- 红绿：修复前 `tests 24 / pass 23 / fail 1`；修复后 `pass 24 / fail 0`。
+
+### 29.5 复跑（本机真实输出）
+
+- `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/split-conservation.test.mjs`
+  → `tests 24 / pass 24 / fail 0`（本批前 16）。
+- `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/`
+  → `tests 254 / pass 254 / fail 0`。
+- `node --test --test-concurrency=1 --test-timeout=120000 scripts/test-market-revenue-share.mjs fd-payments/test/gateway-port-market.test.mjs fd-payments/test/ledger-client.test.mjs scripts/test-platform-billing.mjs fd-payments/test/credential-boundary.test.mjs fd-payments/test/scenario-probes.test.mjs packages/facet-market/src/market.test.mjs`
+  → `tests 66 / pass 66 / fail 0`（含跨供应商抵扣真服务例）。
+- 并行跑「`fd-payments/test/` 全量 + 上述 66 条」时，`scripts/test-market-revenue-share.mjs` 的
+  「装前闸」曾红一次（`6919ms`，同文件单独跑 `758ms` 全绿、两条串行跑 `1301ms` 全绿）——
+  8GB 机器上两条重套件并行抢资源的抖动，不是产品缺陷；引用其绿值时以串行/单独跑为准。
+- `node --test --test-concurrency=1 --test-timeout=60000 tmp/tide-verify-repro/e2e-real-process.mjs`
+  → `pass 1 / fail 0`，`ALL E2E STEPS PASSED (real process + real TCP)`（16 步，evidence 已刷新）。
+- `node --test tmp/tide-review-repro/cross-vendor-credit.test.mjs tmp/tide-review-repro/cross-vendor-drain.test.mjs`
+  → `tests 5 / pass 5 / fail 0`（§27 的两份复现仍绿）。
+- `node scripts/test-unit-shard-coverage.mjs` → `pass 8 / fail 0`。
+- `./node_modules/.bin/biome check fd-payments/src/split.js fd-payments/test/split-conservation.test.mjs`
+  → `Checked 2 files ... No fixes applied.`
+- `openspec validate add-payment-ledger-infrastructure --strict` → `Change 'add-payment-ledger-infrastructure' is valid`。
+
+### 29.6 未勾（环境门，判据一条未被替代）
+
+6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、8.1 真 Postgres、
+8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，
+解除条件见各条目原文。
+
+### 29.7 残余（如实记，不假装）
+
+- 29.2/29.3 的成交记身份检查覆盖的是**结算**；退款的身份由 `assertSettleMatches`
+  对**已落库的结算腿**逐条证真，两种机制不共用同一段代码，但判据是同一条
+  「退的必须与当初落的一致」。若将来结算腿形状变化（例如新增第五类腿），两处都要改。
+- 29.2 的 owner 锁在内存实现里是空操作（内存事务本身全局串行），生产靠
+  `pg_advisory_xact_lock`；并发两笔「首结算」的真判据只能在真 Postgres 上跑，
+  归 §8.1 的环境门，本机未验。
+- `creditUsed > 0 && !creditOwner` 闸仍如 §28 所述保持（账本契约完整性）。

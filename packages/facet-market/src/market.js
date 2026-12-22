@@ -285,6 +285,10 @@ export function registerMarketRoutes(app, {
 
   // 结算执行（pending/failed → settled）：同一成交记（settleId=成交行 id）
   // 三条腿落同一本账；重试沿用同一 settleId，账本按派生键幂等吸收。
+  // 抵扣腿的属主是**收益池所属的 vendor**（`creditVendorSlug`），不是本单的
+  // 供应商：买家是 alpha 成员、拿 alpha 的应收买 beta 的包时，钱从 alpha 的应收里
+  // 扣，beta 只记分成（tasks §27 事实 1/2）。
+  const creditOwnerOf = (row) => (row?.creditVendorSlug ? `vendor:${row.creditVendorSlug}` : null);
   const attemptSettle = async (row) => {
     try {
       await payments().settleMarket({
@@ -294,6 +298,7 @@ export function registerMarketRoutes(app, {
         shareRate: row.shareRate,
         supplier: row.vendorSlug ? `vendor:${row.vendorSlug}` : null,
         creditUsed: toMinor(row.creditUsd),
+        creditSupplier: creditOwnerOf(row),
       });
       return { settled: market.markSettled(row.id) };
     } catch (err) {
@@ -459,6 +464,7 @@ export function registerMarketRoutes(app, {
         shareRate: original.shareRate,
         supplier: original.vendorSlug ? `vendor:${original.vendorSlug}` : null,
         creditUsed: toMinor(original.creditUsd),
+        creditSupplier: creditOwnerOf(original),
       });
     } catch (err) {
       const code = err?.code ?? "settlement-failed";
