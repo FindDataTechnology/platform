@@ -388,7 +388,9 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
         tasksByWave.set(t.waveId, arr);
       }
       const allTaskIds = [...tasksByWave.values()].flat().map((t) => t.taskId);
-      for (const e of ledger.listTaskEventsAcrossTasks(allTaskIds)) {
+      // 只有 task.gate* 事件被下方判定/故事证据采集消费；全量拉 117k 事件
+      //（200MB+ detail）会让每次 blueprint list 拖到 20-30s 并堵住泵的同步查询。
+      for (const e of ledger.listTaskEventsAcrossTasks(allTaskIds, { kindPrefix: "task.gate" })) {
         const arr = eventsByTask.get(e.taskId) ?? [];
         arr.push(e);
         eventsByTask.set(e.taskId, arr);
