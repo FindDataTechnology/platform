@@ -372,8 +372,38 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
       }
     };
     const reviewRows = new Map(); // `${repoId}::${changeId}` → newest wave_reviews row
-    for (const waveId of ledger.listWaves()) {
-      const tasks = ledger.listTaskLedger(waveId);
+    // 批量集合读面：一次取全部波次任务 / 全部任务事件 / 全部审核行，避免「逐波 × 逐任务」N+1。
+    // 旧台账模块缺批量方法时回退逐波读者（行为与改造前一致，SQLite 回退路径不受影响）。
+    const waveIds = ledger.listWaves();
+    const tasksByWave = new Map();
+    const eventsByTask = new Map();
+    const reviewsByWave = new Map();
+    const hasBatch = typeof ledger.listTaskLedgerAcrossWaves === "function"
+      && typeof ledger.listTaskEventsAcrossTasks === "function"
+      && typeof ledger.listReviewsAcrossAllWaves === "function";
+    if (hasBatch) {
+      for (const t of ledger.listTaskLedgerAcrossWaves(waveIds)) {
+        const arr = tasksByWave.get(t.waveId) ?? [];
+        arr.push(t);
+        tasksByWave.set(t.waveId, arr);
+      }
+      const allTaskIds = [...tasksByWave.values()].flat().map((t) => t.taskId);
+      for (const e of ledger.listTaskEventsAcrossTasks(allTaskIds)) {
+        const arr = eventsByTask.get(e.taskId) ?? [];
+        arr.push(e);
+        eventsByTask.set(e.taskId, arr);
+      }
+      for (const r of ledger.listReviewsAcrossAllWaves()) {
+        const arr = reviewsByWave.get(r.waveId) ?? [];
+        arr.push(r);
+        reviewsByWave.set(r.waveId, arr);
+      }
+    }
+    const tasksOfWave = (waveId) => (hasBatch ? tasksByWave.get(waveId) ?? [] : ledger.listTaskLedger(waveId));
+    const eventsOfTask = (taskId) => (hasBatch ? eventsByTask.get(taskId) ?? [] : ledger.listTaskEvents(taskId));
+    const reviewsOfWave = (waveId) => (hasBatch ? reviewsByWave.get(waveId) ?? [] : ledger.listReviews(waveId));
+    for (const waveId of waveIds) {
+      const tasks = tasksOfWave(waveId);
       // `wave_reviews` carries no repo (it is written from a wave, not a
       // worktree): a reviewed change's repo is the one its task rows ran in.
       const repoByChange = new Map();
@@ -393,7 +423,7 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
         // archive declaration was read correctly (the dotted items were in the
         // ledger, just never harvested).
         if (ledger.isMergeAdmissionCard(task)) {
-          const mergeEvents = ledger.listTaskEvents(task.taskId);
+          const mergeEvents = eventsOfTask(task.taskId);
           for (const e of mergeEvents) {
             if (typeof e?.kind !== "string" || !e.kind.startsWith("task.gate") || !e?.detail?.verdict) continue;
             const changeId = String(task?.changeId ?? "").trim();
@@ -407,7 +437,7 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
         const repoId = repoIdForPath(task?.repo, { repos, self, root }) ?? self;
         if (!repoByChange.has(changeId)) repoByChange.set(changeId, repoId);
         const key = gateKey(repoId, changeId);
-        const events = ledger.listTaskEvents(task.taskId);
+        const events = eventsOfTask(task.taskId);
         // A LATER gate event does not always supersede an earlier one: a
         // post-settlement re-check that comes back `unknown` (e.g. ci not yet
         // resolvable) must not erase a judged `pass` — unknown is "cannot
@@ -448,7 +478,7 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
       }
       // 审核面 — every review row of this wave. The change-level face is the
       // newest row across waves (round is per (wave, change); `at` leads).
-      for (const row of ledger.listReviews(waveId)) {
+      for (const row of reviewsOfWave(waveId)) {
         const changeId = String(row?.changeId ?? "").trim();
         if (!changeId) continue;
         const repoId = repoByChange.get(changeId) ?? self;
