@@ -13,9 +13,14 @@
 #### Scenario: 工具面不超范围
 
 - **WHEN** 检查变更后 proposer 的完整工具面（内置 + mcp）
-- **THEN** 无浏览器类工具、无 blueprint-author 写工具（`blueprint_save` / `blueprint_validate` 在序列化后的生效工具面里零命中）；blueprint-author 面恰为 `["blueprint_drafts_list"]`
+- **THEN** 无浏览器类工具；无 registry 需新注册的搜索 API（`tavily` / `brave` / `serper` / `serpapi` / `perplexity` / `exa` 族：server 名或族前缀叶任一命中即判 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN`，平台自带的 `websearch` server 及其 `web_search` 叶不在该族）；无 blueprint-author 写工具（`blueprint_save` / `blueprint_validate` 在序列化后的生效工具面里零命中）；blueprint-author 面恰为 `["blueprint_drafts_list"]`
 
 #### Scenario: 蓝图只读叶是唯一授权，写面仍关闭
 
 - **WHEN** 读 `TIDE_ROLE_TOOLS["tide-proposer"]` 与 pack 的 `mcpTools["blueprint-author"]`
 - **THEN** 两者都恰为 `["blueprint_drafts_list"]`；`JSON.stringify(effectiveMcpTools(roles, proposer))` 不含 `blueprint_save` / `blueprint_validate`
+
+#### Scenario: 搜索族四账一致判红且四面各自可达
+
+- **WHEN** proposer 的注入 duty face、pack server allowlist、角色 `mcpServers` / `mcpTools`、物化面同时放宽到 `brave-search` 的 `web_search`（叶名中性，只有 server 族能识别）；或只放宽注入 duty face 的 `tavily_search`；或只放宽声明 server / 声明叶 / 物化 server / 物化叶中的任一面
+- **THEN** `validateTideTopology` 判 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN`，点名 `tide-proposer`、server/叶名、族名与该行来自哪一个面（删掉任一面分支后，对应的单面形状各自转红）；**反向对照**：把平台自带的 `websearch` server（叶 `web_search` / `web_read`）按同样四账形状加给 proposer 时，搜索禁令零命中，活 pack 上同样零命中

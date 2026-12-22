@@ -86,6 +86,59 @@ export function proposerForbiddenTool(tool) {
   return TIDE_PROPOSER_FORBIDDEN_PREFIXES.find((prefix) => name.startsWith(prefix)) ?? null;
 }
 
+// Registry-search APIs are a second post-level ban (tide-proposer-recon
+// "工具面不超范围"): Tavily / Brave / Serper / SerpAPI / Perplexity / Exa-style
+// servers need a NEW registry entry, so granting one to the proposer is a
+// separate change. The platform's own bundled `websearch` MCP is NOT in this
+// family — it already exists, and its `web_search` / `web_read` leaves are not
+// "newly registered" — so the match keys on the server family and on
+// family-prefixed leaf names, never on the neutral `web_search` leaf alone.
+export const TIDE_PROPOSER_SEARCH_FAMILIES = Object.freeze([
+  "tavily",
+  "brave",
+  "serper",
+  "serpapi",
+  "perplexity",
+  "exa",
+]);
+
+// Compared after lowering and stripping non-alphanumerics, so `brave-search`,
+// `brave_search` and `braveSearch` are one family.
+const SEARCH_SERVER_RULES = Object.freeze([
+  ["tavily", /^tavily/],
+  ["brave", /^brave/],
+  ["serper", /^serper/],
+  ["serpapi", /^serpapi/],
+  ["perplexity", /^perplexity/],
+  // Bare `exa` is too short for a prefix test (`example` starts with it), so
+  // this family matches its registry spellings exactly (separators are already
+  // stripped, hence `examcp`).
+  ["exa", /^(exa|exa(search|api|mcp).*)$/],
+]);
+
+const SEARCH_TOOL_RULES = Object.freeze([
+  ["tavily", /^tavily/],
+  ["brave", /^brave/],
+  ["serper", /^serper/],
+  ["serpapi", /^serpapi/],
+  ["perplexity", /^perplexity/],
+  ["exa", /^exa(search|answer)/],
+]);
+
+const searchName = (value) => String(value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** The registry-search family a server name belongs to, or null when it is clean. */
+export function proposerForbiddenSearchServer(server) {
+  const name = searchName(server);
+  return SEARCH_SERVER_RULES.find(([, pattern]) => pattern.test(name))?.[0] ?? null;
+}
+
+/** The registry-search family a tool name belongs to, or null when it is clean. */
+export function proposerForbiddenSearchTool(tool) {
+  const name = searchName(tool);
+  return SEARCH_TOOL_RULES.find(([, pattern]) => pattern.test(name))?.[0] ?? null;
+}
+
 export const TIDE_ROLE_TOOLS = Object.freeze({
   "tide-dispatch": Object.freeze(["memory_query", "memory_read_page", "memory_write_page"]),
   "tide-proposer": Object.freeze(["memory_query", "memory_read_page", "memory_write_page", "blueprint_drafts_list"]),
@@ -468,7 +521,8 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
         ["duty face", Array.isArray(roleTools[role]) ? roleTools[role] : []],
         ["pack declaration", [...declared]],
       ];
-      for (const [server, leaves] of Object.entries(effectiveMcpTools(rolesManifest, agent))) {
+      const delivered = effectiveMcpTools(rolesManifest, agent);
+      for (const [server, leaves] of Object.entries(delivered)) {
         faces.push([`delivered face from '${server}'`, leaves]);
       }
       const toolFace = agent?.resources?.toolFace;
@@ -486,6 +540,45 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
             "TIDE_ROLE_MCP_TOOLS_FORBIDDEN",
             `role '${role}' ${face} carries browser-class tool '${tool}' (${family}) — browser automation is not part of the proposer's face`,
           );
+        }
+      }
+      // Registry-search family. A search server in the role's mcpTools or
+      // delivered face can hide behind a neutral leaf name (`web_search`), so
+      // server names are judged too; the leaf name is checked for a
+      // family-prefixed tool on a renamed server. The built-in `toolFace` face
+      // is NOT judged here: its closed rule set (`TOOL_FACE_RULES`) carries no
+      // search-family name, so a check there could never fire on real data
+      // (criterion-must-fire-on-real-data). The bundled platform `websearch`
+      // server is NOT in a family either — the ban is about capabilities that
+      // need a NEW registry entry, not about search.
+      const searchBooked = new Set();
+      const bookSearch = (label, value, family) => {
+        if (!family) return;
+        // One row per (face, capability): the same server name reaches this
+        // function from several faces, and each face that carries it is worth
+        // naming — the label is what makes a deleted branch visible.
+        const key = `${label}\u0000${family}\u0000${value}`;
+        if (searchBooked.has(key)) return;
+        searchBooked.add(key);
+        fail(
+          errors,
+          "TIDE_ROLE_MCP_TOOLS_FORBIDDEN",
+          `role '${role}' ${label} carries registry-search capability '${value}' (${family}) — a search API needs a new registry entry, which is not part of the proposer's face`,
+        );
+      };
+      for (const tool of Array.isArray(roleTools[role]) ? roleTools[role] : []) {
+        bookSearch("duty face tool", tool, proposerForbiddenSearchTool(tool));
+      }
+      for (const [server, leaves] of Object.entries(tools)) {
+        bookSearch("pack declaration server", server, proposerForbiddenSearchServer(server));
+        for (const tool of Array.isArray(leaves) ? leaves : []) {
+          bookSearch("pack declaration tool", tool, proposerForbiddenSearchTool(tool));
+        }
+      }
+      for (const [server, leaves] of Object.entries(delivered)) {
+        bookSearch("delivered face server", server, proposerForbiddenSearchServer(server));
+        for (const tool of leaves) {
+          bookSearch("delivered face tool", tool, proposerForbiddenSearchTool(tool));
         }
       }
     }

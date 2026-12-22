@@ -20,7 +20,10 @@ import {
   TIDE_MEMORY_SERVER,
   TIDE_PERMISSION_ROLES,
   TIDE_PROPOSER_FORBIDDEN_PREFIXES,
+  TIDE_PROPOSER_SEARCH_FAMILIES,
   TIDE_ROLE_TOOLS,
+  proposerForbiddenSearchServer,
+  proposerForbiddenSearchTool,
   proposerForbiddenTool,
   validateTideTopology,
 } from "../../../../server/tide-topology.js";
@@ -309,6 +312,144 @@ scenario("R1S3", "省略 server 清单不得按整包默认放行", () => {
   return res.errors.map((e) => `${e.code} | ${e.error}`);
 });
 
+// ── RECON S1 (cont.): the search clause of "工具面不超范围" ─────────────────
+// The suite's `registry-search` case pins the same shapes; this block is the
+// verifier's independent reading through the public validator only.
+scenario("RECON1b", "搜索族四账一致判红且四面各自可达", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const out = [];
+
+  // (a) table-only: nothing materializes, every subset check is satisfied.
+  const tableOnly = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "tavily_search"],
+  };
+  const tableRes = validateTideTopology({ rolesManifest, fleetManifest, roleTools: tableOnly });
+  console.log(`[RECON1b] table-only ok=${tableRes.ok} codes=${JSON.stringify(codes(tableRes))} (want false)`);
+  expect(tableRes.ok === false, "validator stayed green with a table-only search tool");
+  expect(
+    has(tableRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", "tavily_search"),
+    "no FORBIDDEN naming tide-proposer + tavily_search on the table-only shape",
+  );
+  out.push(...tableRes.errors.map((e) => `a: ${e.code} | ${e.error}`));
+
+  // (b) every surface agrees; the leaf name is neutral, so only the SERVER
+  //     family can identify it — and the runtime really hands it over.
+  const widened = clone(rolesManifest);
+  widened.mcpServers.push({ registryName: "brave-search", allowTools: ["web_search"] });
+  const proposer = widened.agents.find((a) => a.id === "tide-proposer");
+  proposer.resources.mcpServers = [...proposer.resources.mcpServers, "brave-search"];
+  proposer.resources.mcpTools["brave-search"] = ["web_search"];
+  const roleTools = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "web_search"],
+  };
+  expect(
+    JSON.stringify(effectiveMcpTools(widened, proposer)["brave-search"]) === JSON.stringify(["web_search"]),
+    "effectiveMcpTools no longer delivers the planted search server — probe expectation out of date",
+  );
+  const res = validateTideTopology({ rolesManifest: widened, fleetManifest, roleTools });
+  console.log(`[RECON1b] four surfaces agree ok=${res.ok} codes=${JSON.stringify(codes(res))} (want false)`);
+  for (const e of res.errors) console.log(`[RECON1b]   ${e.code} | ${e.error}`);
+  expect(res.ok === false, "validator stayed green with all four surfaces agreeing on a search server");
+  expect(
+    has(res, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", "brave-search", "(brave)"),
+    "no FORBIDDEN naming tide-proposer + brave-search + family brave",
+  );
+  out.push(...res.errors.map((e) => `b: ${e.code} | ${e.error}`));
+
+  // (b2) each remaining face reachable ALONE, with its own label pinned — the
+  //      labels are what a deleted branch would take away.
+  const proposerWith = (manifest) => manifest.agents.find((a) => a.id === "tide-proposer");
+  const forb = (r, label) =>
+    r.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /registry-search/.test(e.error) && label.test(e.error));
+
+  const declaredServer = clone(rolesManifest);
+  declaredServer.mcpServers.push({ registryName: "serper-mcp", allowTools: ["search"] });
+  proposerWith(declaredServer).resources.mcpTools["serper-mcp"] = ["search"];
+  const declaredServerRes = validateTideTopology({
+    rolesManifest: declaredServer,
+    fleetManifest,
+    roleTools: { ...TIDE_ROLE_TOOLS, "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "search"] },
+  });
+  console.log(`[RECON1b] declared-server-only rows = ${forb(declaredServerRes, /pack declaration server/).length} (want >=1)`);
+  expect(
+    forb(declaredServerRes, /pack declaration server/).some((e) => /serper-mcp/.test(e.error) && /\(serper\)/.test(e.error)),
+    `declaration-server face is not reachable alone: ${JSON.stringify(declaredServerRes.errors)}`,
+  );
+
+  const declaredLeaf = clone(rolesManifest);
+  declaredLeaf.mcpServers.push({ registryName: "search-gateway", allowTools: ["tavily_search"] });
+  proposerWith(declaredLeaf).resources.mcpTools["search-gateway"] = ["tavily_search"];
+  const declaredLeafRes = validateTideTopology({
+    rolesManifest: declaredLeaf,
+    fleetManifest,
+    roleTools: { ...TIDE_ROLE_TOOLS, "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "tavily_search"] },
+  });
+  console.log(`[RECON1b] declared-leaf-only rows = ${forb(declaredLeafRes, /pack declaration tool/).length} (want >=1)`);
+  expect(
+    forb(declaredLeafRes, /pack declaration tool/).some((e) => /tavily_search/.test(e.error)),
+    `declaration-leaf face is not reachable alone: ${JSON.stringify(declaredLeafRes.errors)}`,
+  );
+
+  const deliveredServer = clone(rolesManifest);
+  deliveredServer.mcpServers.push({ registryName: "serper-mcp", allowTools: ["search"] });
+  proposerWith(deliveredServer).resources.mcpServers = [...proposerWith(deliveredServer).resources.mcpServers, "serper-mcp"];
+  const deliveredServerRes = validateTideTopology({
+    rolesManifest: deliveredServer,
+    fleetManifest,
+    roleTools: { ...TIDE_ROLE_TOOLS, "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "search"] },
+  });
+  console.log(`[RECON1b] delivered-server-only rows = ${forb(deliveredServerRes, /delivered face server/).length} (want >=1)`);
+  expect(
+    forb(deliveredServerRes, /delivered face server/).some((e) => /serper-mcp/.test(e.error)),
+    `delivered-server face is not reachable alone: ${JSON.stringify(deliveredServerRes.errors)}`,
+  );
+
+  const deliveredLeaf = clone(rolesManifest);
+  deliveredLeaf.mcpServers.push({ registryName: "search-gateway", allowTools: ["tavily_search"] });
+  proposerWith(deliveredLeaf).resources.mcpServers = [...proposerWith(deliveredLeaf).resources.mcpServers, "search-gateway"];
+  const deliveredLeafRes = validateTideTopology({
+    rolesManifest: deliveredLeaf,
+    fleetManifest,
+    roleTools: { ...TIDE_ROLE_TOOLS, "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "tavily_search"] },
+  });
+  console.log(`[RECON1b] delivered-leaf-only rows = ${forb(deliveredLeafRes, /delivered face tool/).length} (want >=1)`);
+  expect(
+    forb(deliveredLeafRes, /delivered face tool/).some((e) => /tavily_search/.test(e.error)),
+    `delivered-leaf face is not reachable alone: ${JSON.stringify(deliveredLeafRes.errors)}`,
+  );
+
+  // (c) Anti-false-positive: the bundled platform `websearch` server (neutral
+  //     `web_search` leaf) is NOT a registry-search family. Same four-book
+  //     shape, and the ban must stay silent.
+  const bundled = clone(rolesManifest);
+  bundled.mcpServers.push({ registryName: "websearch", allowTools: ["web_search", "web_read"] });
+  const bundledProposer = bundled.agents.find((a) => a.id === "tide-proposer");
+  bundledProposer.resources.mcpServers = [...bundledProposer.resources.mcpServers, "websearch"];
+  bundledProposer.resources.mcpTools["websearch"] = ["web_search"];
+  const bundledRes = validateTideTopology({
+    rolesManifest: bundled,
+    fleetManifest,
+    roleTools: { ...TIDE_ROLE_TOOLS, "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "web_search"] },
+  });
+  const bundledHits = bundledRes.errors.filter(
+    (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /registry-search/.test(e.error),
+  );
+  console.log(`[RECON1b] bundled websearch booked as registry-search = ${bundledHits.length} (want 0)`);
+  for (const e of bundledHits) console.log(`[RECON1b]   ${e.code} | ${e.error}`);
+  expect(bundledHits.length === 0, `the bundled websearch server was booked as registry-search: ${JSON.stringify(bundledHits)}`);
+
+  // (d) Green half on real data, same signature as the suite.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  const liveHits = live.errors.filter(
+    (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /registry-search/.test(e.error),
+  );
+  console.log(`[RECON1b] live pack registry-search rows = ${liveHits.length} (want 0)`);
+  expect(liveHits.length === 0, `the search ban fires on the untouched live pack: ${JSON.stringify(liveHits)}`);
+  return out;
+});
+
 // ── R3 S2: 记忆 server 掉工具仍判红 ────────────────────────────────────────
 scenario("R3S2", "记忆 server 掉工具仍判红", () => {
   const { rolesManifest, fleetManifest } = load();
@@ -571,6 +712,7 @@ const COVERS = Object.freeze({
   }),
   "tide-proposer-recon": Object.freeze({
     RECON1: ["工具面不超范围"],
+    RECON1b: ["搜索族四账一致判红且四面各自可达"],
     RECON2: ["蓝图只读叶是唯一授权，写面仍关闭"],
   }),
 });

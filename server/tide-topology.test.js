@@ -6,9 +6,12 @@ import { fileURLToPath } from "node:url";
 import {
   TIDE_PACK_DIRS,
   TIDE_PERMISSION_ROLES,
+  TIDE_PROPOSER_SEARCH_FAMILIES,
   TIDE_ROLE_TOOLS,
   TIDE_RUNTIME_PRESETS,
   proposerForbiddenTool,
+  proposerForbiddenSearchServer,
+  proposerForbiddenSearchTool,
   readTidePackInputs,
   tidePackPaths,
   validateTideTopology,
@@ -456,6 +459,191 @@ test("red: the proposer's face carries no browser-class tool, even when the pack
   assert.deepEqual(
     [...TIDE_ROLE_TOOLS["tide-proposer"], ...Object.values(rolesManifest.agents.find((a) => a.id === "tide-proposer").resources.mcpTools).flat()]
       .filter((t) => proposerForbiddenTool(t)),
+    [],
+  );
+});
+
+// The contract's second clause — "需 registry 新注册的搜索 API（Tavily/Brave 等）"
+// — had no judge either. A registry-search server added ONLY to the injected
+// duty table read green (nothing materializes), and a server whose allowlist,
+// role declaration and injected table all agreed read green too. The guard has
+// to key on BOTH the server family and the family-prefixed leaf, never on the
+// neutral `web_search` leaf: the platform's own bundled `websearch` MCP ships
+// `web_search` / `web_read` and is not "newly registered", so a leaf-prefix-only
+// scan would either miss a renamed search server or red a bundled capability.
+test("red: the proposer's face carries no registry-search API, even when the pack, the allowlist and the table agree", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const proposerOf = (manifest) => manifest.agents.find((a) => a.id === "tide-proposer");
+
+  // Detector first, including the two shapes that must stay clean.
+  assert.deepEqual([...TIDE_PROPOSER_SEARCH_FAMILIES].sort(), ["brave", "exa", "perplexity", "serpapi", "serper", "tavily"]);
+  assert.equal(proposerForbiddenSearchServer("tavily-mcp"), "tavily");
+  assert.equal(proposerForbiddenSearchServer("brave-search"), "brave");
+  assert.equal(proposerForbiddenSearchServer("websearch"), null, "the bundled platform search server is not a registry-search family");
+  assert.equal(proposerForbiddenSearchServer("exa-mcp"), "exa");
+  assert.equal(proposerForbiddenSearchServer("exa-search-mcp"), "exa");
+  assert.equal(proposerForbiddenSearchServer("example-mcp"), null, "a bare `exa` prefix must not swallow `example`");
+  assert.equal(proposerForbiddenSearchTool("tavily_search"), "tavily");
+  assert.equal(proposerForbiddenSearchTool("web_search"), null, "the bundled websearch leaf is not a registry-search leaf");
+
+  // Shape (a): a search tool in the injected duty table only. Nothing
+  // materializes, so every subset check is satisfied.
+  const tableOnly = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "tavily_search"],
+  };
+  const tableRes = validateTideTopology({ rolesManifest, fleetManifest, roleTools: tableOnly });
+  assert.equal(tableRes.ok, false, "a table-only search tool must not pass");
+  assert.ok(
+    tableRes.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /tide-proposer/.test(e.error) && /tavily_search/.test(e.error),
+    ),
+    JSON.stringify(tableRes.errors),
+  );
+
+  // Shape (b): every edit surface agrees — pack server + allowlist + role
+  // mcpServers/mcpTools + injected duty table. The leaf name is deliberately
+  // neutral (`web_search`), so only the SERVER family can catch it.
+  const widened = clone(rolesManifest);
+  widened.mcpServers.push({ registryName: "brave-search", allowTools: ["web_search"] });
+  const proposer = proposerOf(widened);
+  proposer.resources.mcpServers = [...proposer.resources.mcpServers, "brave-search"];
+  proposer.resources.mcpTools["brave-search"] = ["web_search"];
+  const roleTools = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "web_search"],
+  };
+  const res = validateTideTopology({ rolesManifest: widened, fleetManifest, roleTools });
+  assert.equal(res.ok, false, "a proposer registry-search server must not pass even with all four books agreeing");
+  assert.ok(
+    res.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /tide-proposer/.test(e.error) && /brave-search/.test(e.error) && /\(brave\)/.test(e.error),
+    ),
+    JSON.stringify(res.errors),
+  );
+  // The materialized face is the reason: the runtime would really be handed it.
+  assert.deepEqual(effectiveMcpTools(widened, proposer)["brave-search"], ["web_search"]);
+  // Shapes (c)-(f): each of the four search faces is reachable on its own, so
+  // a deleted branch cannot hide behind another branch producing the same row.
+  // Every assertion pins the LABEL, which is emitted only by that face.
+  const proposerWith = (manifest) => manifest.agents.find((a) => a.id === "tide-proposer");
+  const forbiddenRows = (res, needle) =>
+    res.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /registry-search/.test(e.error) && needle.test(e.error));
+  // Each shape asserts the face label AND that the sibling faces stayed
+  // silent — otherwise one over-broad branch could satisfy every shape.
+  const assertOnly = (res, label, file) => {
+    const rows = forbiddenRows(res, /registry-search/);
+    assert.ok(rows.length > 0, `${label} shape produced no search row at all: ${file}`);
+    assert.deepEqual(
+      [...new Set(rows.map((e) => e.error.replace(/^role '[^']+' /, "").split(" carries ")[0]))],
+      [label],
+      `${label} shape was booked by the wrong face(s): ${file}`,
+    );
+  };
+
+  // (c) declaration SERVER only: declared in mcpTools, not kept in
+  //     mcpServers → nothing is delivered, so only the declaration face sees it.
+  const declaredServer = clone(rolesManifest);
+  declaredServer.mcpServers.push({ registryName: "serper-mcp", allowTools: ["search"] });
+  const declaredServerProposer = proposerWith(declaredServer);
+  declaredServerProposer.resources.mcpTools["serper-mcp"] = ["search"];
+  const declaredServerRes = validateTideTopology({
+    rolesManifest: declaredServer,
+    fleetManifest,
+    roleTools: { ...TIDE_ROLE_TOOLS, "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "search"] },
+  });
+  assert.equal(declaredServerRes.ok, false, "a search server declared but not delivered must red");
+  assert.ok(
+    forbiddenRows(declaredServerRes, /pack declaration server/).some((e) => /serper-mcp/.test(e.error) && /\(serper\)/.test(e.error)),
+    JSON.stringify(declaredServerRes.errors),
+  );
+  assertOnly(declaredServerRes, "pack declaration server", JSON.stringify(declaredServerRes.errors));
+
+  // (d) declaration LEAF only: a clean-named gateway serving a family-prefixed
+  //     leaf, declared but not kept → again nothing is delivered.
+  const declaredLeaf = clone(rolesManifest);
+  declaredLeaf.mcpServers.push({ registryName: "search-gateway", allowTools: ["tavily_search"] });
+  const declaredLeafProposer = proposerWith(declaredLeaf);
+  declaredLeafProposer.resources.mcpTools["search-gateway"] = ["tavily_search"];
+  // The duty face is left untouched on purpose: adding `tavily_search` there
+  // would also fire the duty-face face, and this shape must isolate the
+  // declaration-leaf one.
+  const declaredLeafRes = validateTideTopology({ rolesManifest: declaredLeaf, fleetManifest });
+  assert.equal(declaredLeafRes.ok, false, "a family-prefixed leaf declared but not delivered must red");
+  assert.ok(
+    forbiddenRows(declaredLeafRes, /pack declaration tool/).some((e) => /tavily_search/.test(e.error) && /\(tavily\)/.test(e.error)),
+    JSON.stringify(declaredLeafRes.errors),
+  );
+  assertOnly(declaredLeafRes, "pack declaration tool", JSON.stringify(declaredLeafRes.errors));
+
+  // (e) delivered SERVER only: the role keeps a family-named server with no
+  //     mcpTools narrowing, so the pack allowlist applies whole. The pack
+  //     declaration (`mcpTools`) never names the server — only delivery does.
+  const deliveredServer = clone(rolesManifest);
+  deliveredServer.mcpServers.push({ registryName: "serper-mcp", allowTools: ["search"] });
+  proposerWith(deliveredServer).resources.mcpServers = [...proposerWith(deliveredServer).resources.mcpServers, "serper-mcp"];
+  const deliveredServerRes = validateTideTopology({
+    rolesManifest: deliveredServer,
+    fleetManifest,
+    roleTools: { ...TIDE_ROLE_TOOLS, "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "search"] },
+  });
+  assert.equal(deliveredServerRes.ok, false, "a kept search server with no narrowing must red");
+  assert.ok(
+    forbiddenRows(deliveredServerRes, /delivered face server/).some((e) => /serper-mcp/.test(e.error)),
+    JSON.stringify(deliveredServerRes.errors),
+  );
+  assertOnly(deliveredServerRes, "delivered face server", JSON.stringify(deliveredServerRes.errors));
+
+  // (f) delivered LEAF only: the kept gateway's whole allowlist materializes a
+  //     family-prefixed leaf that the role's mcpTools never names.
+  const deliveredLeaf = clone(rolesManifest);
+  deliveredLeaf.mcpServers.push({ registryName: "search-gateway", allowTools: ["tavily_search"] });
+  proposerWith(deliveredLeaf).resources.mcpServers = [...proposerWith(deliveredLeaf).resources.mcpServers, "search-gateway"];
+  // Duty face untouched again: the leaf arrives through materialization (the
+  // kept gateway's whole allowlist), which is exactly the face under test.
+  const deliveredLeafRes = validateTideTopology({ rolesManifest: deliveredLeaf, fleetManifest });
+  assert.equal(deliveredLeafRes.ok, false, "a materialized family-prefixed leaf must red");
+  assert.ok(
+    forbiddenRows(deliveredLeafRes, /delivered face tool/).some((e) => /tavily_search/.test(e.error)),
+    JSON.stringify(deliveredLeafRes.errors),
+  );
+  assertOnly(deliveredLeafRes, "delivered face tool", JSON.stringify(deliveredLeafRes.errors));
+
+  // Anti-false-positive on the same data: the bundled `websearch` leaf is not
+  // judged, so the ban is about NEW registry entries, not about search in
+  // general. The other three declaration checks still apply to it — this case
+  // only asserts the search ban stays silent.
+  const bundled = clone(rolesManifest);
+  bundled.mcpServers.push({ registryName: "websearch", allowTools: ["web_search", "web_read"] });
+  const bundledProposer = proposerOf(bundled);
+  bundledProposer.resources.mcpServers = [...bundledProposer.resources.mcpServers, "websearch"];
+  bundledProposer.resources.mcpTools["websearch"] = ["web_search"];
+  const bundledRes = validateTideTopology({
+    rolesManifest: bundled,
+    fleetManifest,
+    roleTools: { ...TIDE_ROLE_TOOLS, "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "web_search"] },
+  });
+  assert.equal(
+    bundledRes.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /registry-search/.test(e.error)).length,
+    0,
+    `the bundled websearch server must not be booked as a registry-search family: ${JSON.stringify(bundledRes.errors)}`,
+  );
+
+  // Green half on real data: the live proposer face has no registry-search
+  // capability and the ban does not fire on the untouched pack.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(
+    live.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /registry-search/.test(e.error)).length,
+    0,
+    "the registry-search ban fires on the untouched live pack",
+  );
+  const liveProposer = proposerOf(rolesManifest);
+  assert.deepEqual(
+    [
+      ...TIDE_ROLE_TOOLS["tide-proposer"],
+      ...Object.keys(liveProposer.resources.mcpTools),
+      ...Object.keys(effectiveMcpTools(rolesManifest, liveProposer)),
+    ].filter((name) => proposerForbiddenSearchServer(name) || proposerForbiddenSearchTool(name)),
     [],
   );
 });
