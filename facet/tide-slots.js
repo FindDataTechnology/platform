@@ -22,6 +22,7 @@ export const SLOT_CLAIM_TTL_MS = 600_000;
 const BLUEPRINT_CACHE_TTL_MS = 60_000;
 const LEDGER_ETA_WINDOW_MS = 12 * 3600 * 1000;
 const DEFAULT_BLUEPRINT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "product-blueprints");
+const DEFAULT_ARCHIVE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "openspec", "changes", "archive");
 
 function parseKey(raw) {
   let key = String(raw ?? "");
@@ -197,6 +198,7 @@ export function describeSlotProcess(workerPid, psRows) {
     taskId: null, stage: null, stageLabel: null, wave: null, branch: null,
     worktree: null, repo: null, fleet: null, taskPid: null, workerPid: workerPid ?? null,
     acceptance: [], whitelist: [], redo: [], phase: null,
+    laneChange: null, laneMode: null,
   };
   if (backlogRow) {
     out.harness = flagValue(backlogRow.args, "--harness");
@@ -204,6 +206,8 @@ export function describeSlotProcess(workerPid, psRows) {
     out.repo = flagValue(backlogRow.args, "--repo") ?? out.worktree;
     out.fleet = flagValue(backlogRow.args, "--fleet");
     out.redo = flagValues(backlogRow.args, "--force-redo");
+    out.laneChange = String(flagValue(backlogRow.args, "--changes") ?? "").split(/[,\s]+/).filter(Boolean)[0] ?? null;
+    out.laneMode = /^pull-(rework|pool|steward|env-round|verify|patch)-/.exec(out.fleet ?? "")?.[1] ?? null;
   }
   if (chatRow) {
     out.taskPid = chatRow.pid;
@@ -302,6 +306,37 @@ export function loadBlueprintIndex({
   return index;
 }
 
+// 已归档的 openspec change（archive/<YYYY-MM-DD>-<change-id>）代表该 change 已完成；
+// 其中不少早于 task_ledger 建卡，旧逻辑只看台账会把它们算成“未完成/未建卡”。
+// 例如 serious-text 的 5 个 change 里 4 个早已归档，台账只有 serious-text-story-evidence。
+let archiveCache = null;
+
+export function normalizeArchiveSlug(name) {
+  return String(name ?? "").trim().replace(/^\d{4}-\d{2}-\d{2}-/, "");
+}
+
+export function loadArchivedChanges({
+  dir = DEFAULT_ARCHIVE_DIR,
+  readdir = readdirSync,
+  existsFn = existsSync,
+  now = Date.now(),
+  ttlMs = BLUEPRINT_CACHE_TTL_MS,
+} = {}) {
+  if (archiveCache && archiveCache.dir === dir && now - archiveCache.at < ttlMs) return archiveCache.set;
+  const set = new Set();
+  try {
+    if (existsFn(dir)) {
+      for (const f of readdir(dir)) {
+        if (!f || f.startsWith(".")) continue;
+        const slug = normalizeArchiveSlug(f);
+        if (slug) set.add(slug);
+      }
+    }
+  } catch { /* 归档目录不可读 → 不把归档算完成 */ }
+  archiveCache = { dir, at: now, set };
+  return set;
+}
+
 // ── 台账（PG）蓝图进度 ──────────────────────────────────────────────────────
 
 const DEFAULT_PSQL = ["/opt/homebrew/opt/postgresql@17/bin/psql", "/opt/homebrew/bin/psql", "psql"];
@@ -357,9 +392,14 @@ function fmtEta(hours) {
 }
 
 /** 按蓝图聚合卡进度 + 近 12h 速率 → 预计完成时间。
- *  ETA 只对「可推进卡」（queued/ready/running/leased/offered）计算，blocked/failed 单列、不计入；
- *  不在 total=0 时丢弃蓝图——所有蓝图都列出，未拆 change / 未建卡 明示。 */
-export function buildBlueprintProgress({ index, ledgerStats, activeSlotsByBlueprint = new Map(), now = Date.now() }) {
+ *  进度口径：
+ *   · 卡：task_ledger 里该蓝图挂接 change 的非 cancelled 卡（done/total，blocked/failed 单列）
+ *   · change：挂接 change 已归档（openspec archive）或台账卡全 done 记完成；
+ *     没有台账卡且未归档的计入 changesUncarded（未建卡/未入账），不伪装成 done。
+ *  ETA 只对「可推进卡」（queued/ready/running/leased/offered）按近 12h 实际完成卡数线性外推；
+ *  blocked/failed 与未建卡 change 不计入 ETA，但在文案里明示。 */
+export function buildBlueprintProgress({ index, ledgerStats, activeSlotsByBlueprint = new Map(), archivedChanges = new Set(), now = Date.now() }) {
+  const archived = archivedChanges instanceof Set ? archivedChanges : new Set(archivedChanges ?? []);
   const list = [];
   for (const [name, bp] of index?.blueprints ?? []) {
     let total = 0;
@@ -369,32 +409,53 @@ export function buildBlueprintProgress({ index, ledgerStats, activeSlotsByBluepr
     let blocked = 0;
     let done12h = 0;
     let changesWithCards = 0;
+    let changesArchived = 0;
     let changesDone = 0;
+    let changesUncarded = 0;
     for (const c of bp.changes) {
       const s = ledgerStats?.get(c);
-      if (!s) continue;
-      total += s.total;
-      done += s.done;
-      running += s.running;
-      queued += s.queued;
-      blocked += s.blocked;
-      done12h += s.done12h;
-      changesWithCards += 1;
-      if (s.completed) changesDone += 1;
+      const hasCards = Boolean(s && s.total > 0);
+      const isArchived = archived.has(c);
+      if (hasCards) {
+        if (isArchived) {
+          // change 已归档 = 已交付；台账里偶尔残留的 queued/failed 卡是归档后未清理的旧行，
+          // 不能再算成“可推进/阻塞”，否则会出现「卡 3/4 但预计完成已全 done」的自相矛盾。
+          total += s.done;
+          done += s.done;
+          done12h += s.done12h;
+        } else {
+          total += s.total;
+          done += s.done;
+          running += s.running;
+          queued += s.queued;
+          blocked += s.blocked;
+          done12h += s.done12h;
+        }
+        changesWithCards += 1;
+      }
+      if (isArchived) changesArchived += 1;
+      if (isArchived || (hasCards && s.completed)) changesDone += 1;
+      if (!hasCards && !isArchived) changesUncarded += 1;
     }
     const activeSlots = activeSlotsByBlueprint.get(name) ?? 0;
     const remaining = Math.max(0, total - done);
     const actionable = queued + running;
     const ratePerHour = done12h / (LEDGER_ETA_WINDOW_MS / 3600000);
-    const etaHours = remaining === 0 ? 0 : actionable > 0 && ratePerHour > 0 ? actionable / ratePerHour : null;
+    const pendingChanges = Math.max(0, bp.changes.size - changesDone);
+    const allChangesDone = bp.changes.size > 0 && pendingChanges === 0;
+    const etaHours = allChangesDone ? 0 : remaining === 0 ? null : (actionable > 0 && ratePerHour > 0 ? actionable / ratePerHour : null);
     let etaText;
-    if (total === 0) etaText = bp.changes.size === 0 ? "未拆 change" : "未建卡（change 未派发）";
-    else if (remaining === 0) etaText = "卡已全 done";
-    else if (actionable === 0) etaText = blocked > 0 ? `仅剩 ${blocked} 卡阻塞` : "无待推进卡";
-    else if (etaHours == null) etaText = `近12h 0 卡完成，无法估时（可推进 ${actionable} 卡）`;
-    else etaText = `≈${fmtEta(etaHours)}（可推进 ${actionable} 卡，近12h完成 ${done12h} 卡）`;
+    if (bp.changes.size === 0) etaText = "未拆 change";
+    else if (allChangesDone) etaText = total > 0 && remaining === 0 ? `全部完成（${changesDone}/${bp.changes.size} change 已完成）` : `全部 change 已完成（${changesDone}/${bp.changes.size}）`;
+    else if (total === 0) etaText = `未建卡（${changesUncarded} 个 change 未派发${changesArchived ? `，已归档 ${changesArchived}` : ""}）`;
+    else if (remaining === 0) etaText = changesUncarded > 0
+      ? `已建卡全 done；还有 ${pendingChanges} 个 change 未完成（其中未建卡 ${changesUncarded} 个，未计入 ETA）`
+      : `已建卡全 done；还有 ${pendingChanges} 个 change 未完成`;
+    else if (actionable === 0) etaText = (blocked > 0 ? `仅剩 ${blocked} 卡阻塞` : "无待推进卡") + (changesUncarded > 0 ? `；${changesUncarded} change 未建卡` : "");
+    else if (etaHours == null) etaText = `近12h 0 卡完成，无法估时（可推进 ${actionable} 卡${blocked > 0 ? `，另 ${blocked} 卡阻塞` : ""}${changesUncarded > 0 ? `，${changesUncarded} change 未建卡` : ""}）`;
+    else etaText = `≈${fmtEta(etaHours)}（可推进 ${actionable} 卡，近12h完成 ${done12h} 卡${blocked > 0 ? `；另 ${blocked} 卡阻塞未计入` : ""}${changesUncarded > 0 ? `；${changesUncarded} change 未建卡未计入` : ""}）`;
     list.push({
-      name, file: bp.file, stories: bp.storyCount, changes: bp.changes.size, changesWithCards, changesDone,
+      name, file: bp.file, stories: bp.storyCount, changes: bp.changes.size, changesWithCards, changesArchived, changesDone, changesUncarded,
       total, done, remaining, running, queued, blocked, actionable, activeSlots, done12h,
       ratePerHour: Number(ratePerHour.toFixed(2)), etaHours, etaText,
       updatedAt: now,
@@ -425,6 +486,8 @@ export function readSlotsSnapshot({
   psRows = null,
   blueprintIndex = null,
   blueprintDir = DEFAULT_BLUEPRINT_DIR,
+  archiveDir = DEFAULT_ARCHIVE_DIR,
+  archivedChanges = null,
   ledgerQuery = defaultLedgerQuery,
 } = {}) {
   const claimsDir = path.join(dispatchDir, "pull-claims");
@@ -467,6 +530,27 @@ export function readSlotsSnapshot({
     if (c) inFlightChanges.add(c);
   }
 
+  // 认领文件不是唯一真相：旧版 worker 不续 heartbeat，长任务（>10min）的 claim 文件会被
+  // 当成崩溃遗留清掉，但 tide-slot-worker 进程和它的 tide-run-backlog 子进程还活着。
+  // 以 worker 的真实进程树补齐席位占用，避免看板把在干活的 10 个席位误报成 idle。
+  const planRawEntries = Array.isArray(plan.entries) ? plan.entries : [];
+  const workerProcInfoBySlot = new Map();
+  const inferredBySlot = new Map();
+  for (const w of workerList) {
+    if (!w.slot) continue;
+    const info = describeSlotProcess(w.pid, rows);
+    workerProcInfoBySlot.set(w.slot, info);
+    if (!info.laneChange) continue;
+    const entryMode = planRawEntries.find((e) => (e.changeId ?? e.change) === info.laneChange)?.mode;
+    const mode = info.laneMode || entryMode || "pool";
+    inferredBySlot.set(w.slot, {
+      slot: w.slot, pid: w.pid, alive: true, key: `${mode}|${info.laneChange}`,
+      mode, change: info.laneChange, at: null, ageMs: null, stale: false, inferred: true, info,
+    });
+  }
+  const effectiveBySlot = new Map(claimBySlot);
+  for (const [slot, c] of inferredBySlot) if (!effectiveBySlot.has(slot)) effectiveBySlot.set(slot, c);
+
   // 台账统计 + 暂停/排空
   let ledgerStats = new Map();
   let poolControl = new Set();
@@ -478,9 +562,10 @@ export function readSlotsSnapshot({
   } catch { /* 台账不可读 → 蓝图进度仅按在跑槽位 */ }
 
   const bpIndex = blueprintIndex ?? loadBlueprintIndex({ dir: blueprintDir, now });
+  const archivedSet = archivedChanges ?? loadArchivedChanges({ dir: archiveDir, now });
 
   // 计划逐条状态
-  const claimedKeys = new Set([...claimBySlot.values()].map((c) => c.key));
+  const claimedKeys = new Set([...effectiveBySlot.values()].map((c) => c.key));
   const planEntries = Array.isArray(plan.entries) ? plan.entries : [];
   const planWithStatus = planEntries.map((e) => {
     const changeId = e.changeId ?? e.change ?? null;
@@ -506,7 +591,7 @@ export function readSlotsSnapshot({
     const n = seatNumberOf(w.slot);
     if (n) known.set(n, w.slot);
   }
-  for (const c of claimBySlot.values()) {
+  for (const c of effectiveBySlot.values()) {
     const n = seatNumberOf(c.slot);
     if (n && !known.has(n)) known.set(n, c.slot);
   }
@@ -518,7 +603,7 @@ export function readSlotsSnapshot({
     if (m) { prefix = m[1]; break; }
   }
 
-  const idleSeats = maxSeat - claimBySlot.size;
+  const idleSeats = Math.max(0, maxSeat - effectiveBySlot.size);
   let idleNote = "";
   if (idleSeats > 0) {
     if (planEntries.length === 0) idleNote = "计划为空：drive 还没发布下一拍";
@@ -528,24 +613,43 @@ export function readSlotsSnapshot({
 
   const slots = [];
   const activeSlotsByBlueprint = new Map();
+  const unassignedActiveByChange = new Map();
+  let sharedActiveSlots = 0; // 同一席位挂多个蓝图时多算的份数，用于向用户解释分蓝图加总 > 在跑席位数
   for (let n = 1; n <= maxSeat; n += 1) {
     const slotId = known.get(n) ?? (prefix ? `${prefix}${n}` : null);
-    const claim = slotId ? claimBySlot.get(slotId) : null;
+    const worker = slotId ? workersBySlot.get(slotId) ?? null : null;
+    const claim = slotId ? effectiveBySlot.get(slotId) : null;
     if (!claim) {
       slots.push({
-        seat: n, slot: slotId, status: "idle", pid: null, alive: false, mode: null, change: null, key: null,
+        seat: n, slot: slotId, status: "idle", pid: null, alive: false, workerPid: worker?.pid ?? null, workerAlive: Boolean(worker),
+        mode: null, change: null, key: null,
         claimedAt: null, ageMs: null, priority: null, lastEvent: null, completions: 0, avgSecs: null, events: [],
         idleReason: planEntries.length === 0 ? "等 drive 发布计划" : claimableCount === 0 ? "无更多可领任务" : "活不够分，等下一轮",
       });
       continue;
     }
     const agg = perSlot.get(slotId);
-    const status = !claim.alive ? "dead" : claim.stale ? "stale" : "working";
-    const workerPid = workersBySlot.get(slotId)?.pid ?? claim.pid;
-    const info = describeSlotProcess(workerPid, rows);
+    const info = worker
+      ? (workerProcInfoBySlot.get(slotId) ?? describeSlotProcess(worker.pid, rows))
+      : (claim.info ?? describeSlotProcess(claim.pid, rows));
+    const hasLane = Boolean(info.laneChange);
+    // claim 心跳过期但 worker 子进程确实在跑 lane：仍按 working 计；只有活着却没 lane 才算疑似卡住。
+    const status = claim.inferred ? "working" : !claim.alive ? "dead" : (claim.stale && !hasLane) ? "stale" : "working";
+    const workerPid = worker?.pid ?? claim.pid;
     const planEntry = planEntries.find((e) => e.changeId === claim.change && (e.mode ?? "pool") === claim.mode);
-    const story = bpIndex?.changeToStories?.get(claim.change)?.[0] ?? null;
-    if (story) activeSlotsByBlueprint.set(story.blueprint, (activeSlotsByBlueprint.get(story.blueprint) ?? 0) + 1);
+    const stories = bpIndex?.changeToStories?.get(claim.change) ?? [];
+    const story = stories[0] ?? null;
+    if (status === "working" || status === "stale") {
+      const bpNames = [...new Set(stories.map((x) => x.blueprint).filter(Boolean))];
+      if (bpNames.length === 0) {
+        const u = unassignedActiveByChange.get(claim.change) ?? { changeId: claim.change, slots: 0 };
+        u.slots += 1;
+        unassignedActiveByChange.set(claim.change, u);
+      } else {
+        for (const bpName of bpNames) activeSlotsByBlueprint.set(bpName, (activeSlotsByBlueprint.get(bpName) ?? 0) + 1);
+        if (bpNames.length > 1) sharedActiveSlots += bpNames.length - 1;
+      }
+    }
     const worktree = info.worktree;
     const notesPath = `openspec/changes/${claim.change}/notes/verify.md`;
     const notesExists = Boolean(worktree && existsSync(path.join(worktree, notesPath)));
@@ -562,6 +666,7 @@ export function readSlotsSnapshot({
       claimedAt: claim.at || null,
       ageMs: claim.ageMs,
       stale: claim.stale,
+      claimMissing: Boolean(claim.inferred),
       priority: planEntry?.priority ?? agg?.lastPriority ?? null,
       lastEvent: agg?.events?.length ? agg.events[agg.events.length - 1] : null,
       completions: agg?.completions ?? 0,
@@ -594,7 +699,7 @@ export function readSlotsSnapshot({
     });
   }
 
-  const blueprints = buildBlueprintProgress({ index: bpIndex, ledgerStats, activeSlotsByBlueprint, now });
+  const blueprints = buildBlueprintProgress({ index: bpIndex, ledgerStats, activeSlotsByBlueprint, archivedChanges: archivedSet, now });
   const bpByName = new Map(blueprints.map((b) => [b.name, b]));
   for (const s of slots) {
     if (!s.blueprint) continue;
@@ -604,14 +709,34 @@ export function readSlotsSnapshot({
     s.blueprint.etaText = bp ? bp.etaText : null;
   }
 
+  const working = slots.filter((s) => s.status === "working").length;
+  const stale = slots.filter((s) => s.status === "stale").length;
+  const dead = slots.filter((s) => s.status === "dead").length;
+  const idle = slots.filter((s) => s.status === "idle").length;
+  const activeSeatCount = working + stale;
+  const unassignedActiveSlots = [...unassignedActiveByChange.values()].reduce((n, x) => n + x.slots, 0);
+  const blueprintActive = {
+    totalActiveSlots: activeSeatCount,
+    assignedActiveSlots: Math.max(0, activeSeatCount - unassignedActiveSlots),
+    unassignedActiveSlots,
+    unassignedChanges: [...unassignedActiveByChange.values()].sort((a, b) => b.slots - a.slots || String(a.changeId).localeCompare(String(b.changeId))),
+    sumByBlueprint: [...activeSlotsByBlueprint.values()].reduce((n, x) => n + x, 0),
+    sharedActiveSlots: sharedActiveSlots,
+  };
   return {
     ok: true,
     now,
     target,
     ttlMs,
     workers: workerList.length,
+    working,
+    occupied: working + stale,
+    stale,
+    dead,
+    idle,
     supervisors,
-    claims: claimBySlot.size,
+    claims: effectiveBySlot.size,
+    claimFiles: claimBySlot.size,
     queue: planEntries.length,
     claimable: claimableCount,
     planStats: { entries: planEntries.length, distinctChanges: planDistinctChanges, claimed: planClaimed, inFlight: planInFlight, paused: planPaused, claimable: claimableCount },
@@ -621,5 +746,6 @@ export function readSlotsSnapshot({
     slots,
     recentEvents,
     blueprints,
+    blueprintActive,
   };
 }
