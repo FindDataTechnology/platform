@@ -1030,6 +1030,20 @@ export function poolControlSkipReason(c) {
   return null;
 }
 
+/** Steward 模式只需要对「有 merge 卡待收口」的 change 跑准入判定。
+ *  旧实现给每个台账 change 都 spawn 一次 `tide admit`（200+ 次 × node 启动/查询），
+ *  满载机器上单拍 >420s 被 timeout 杀掉，pull-plan 写不出来 → 所有 admit 可合的
+ *  change 永远卡在 merge 卡，steward 轮从未真正落地（2026-12-23 实测）。 */
+export function stewardAdmitCandidatesOf(changes = []) {
+  return (Array.isArray(changes) ? changes : []).filter((c) => {
+    if (!c || c.archived || c.poolPaused || c.poolDrained || c.envGatedOnly) return false;
+    if (approvalSkipReason(c.approval?.status ?? "approved")) return false;
+    const cards = Array.isArray(c.cards) ? c.cards : [];
+    return cards.some((t) => typeof t?.taskId === "string" && t.taskId.endsWith("--merge")
+      && ["ready", "offered", "blocked", "failed"].includes(t.status));
+  });
+}
+
 export function planRound({ changes, rework = false, inlineRework = false, firstDispatch = false, steward = false, now = Date.now(), ciOnlyOf = ciOnlyBlocked } = {}) {
   // Pure planner: changes = [{changeId, cards:[{taskId,status,kind}|…], archived, admitOk}]
   // Returns {launch:[…], skip:[{changeId, reason}]}.
@@ -2801,7 +2815,8 @@ export async function main() {
   }
   // Admission for steward mode (read-only CLI call).
   if (stewardMode) {
-    for (const c of changes) {
+    const admitCandidates = stewardAdmitCandidatesOf(changes);
+    for (const c of admitCandidates) {
       try {
         const out = execFileSync("node", [path.join(REPO, "scripts", "tide.mjs"), "admit", "--change", c.changeId, "--db", DB], { encoding: "utf8" });
         c.admitOk = out.includes("— 可合");
@@ -2822,7 +2837,7 @@ export async function main() {
             const headSha = execFileSync("git", ["-C", REPO, "rev-parse", "--verify", "HEAD^{commit}"], { encoding: "utf8" }).trim();
             const args = [path.join(REPO, "scripts", "tide-regate.mjs"), mergeCard.taskId, "--merged", headSha, "--db", DB];
             if (snap) args.push("--ci-snapshot", snap);
-            const out = execFileSync("node", args, { encoding: "utf8", timeout: 300_000 });
+            const out = execFileSync("node", args, { encoding: "utf8", timeout: 90_000 });
             if (/settled → done/.test(out)) {
               console.log(`tide drive (steward): ${mergeCard.taskId} settled by deterministic regate (deliverable already in tree)`);
               c.mergeSettledByRegate = true;

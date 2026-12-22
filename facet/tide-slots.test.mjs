@@ -14,6 +14,8 @@ import {
   buildBlueprintProgress,
   normalizeArchiveSlug,
   loadArchivedChanges,
+  loadBlueprintIndex,
+  siblingRepoArchiveDirsOf,
 } from "./tide-slots.js";
 
 const NOW = 1_800_000_000_000;
@@ -420,5 +422,53 @@ test("readSlotsSnapshot: 在跑席位归属全部蓝图 + 未归属单列，加�
     assert.equal(b.activeSlots, 1);
     assert.equal(a.changesDone, 1); // old-archived 归档完成，alpha 未建卡
     assert.equal(a.changesUncarded, 1);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("跨仓蓝图 change：links.repos/sibling archive 计完成，不再误报未建卡", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "xrepo-bp-"));
+  try {
+    const bpDir = path.join(dir, "product-blueprints");
+    mkdirSync(bpDir, { recursive: true });
+    writeFileSync(path.join(bpDir, "yongyi.yaml"), `
+schema: product-blueprint/v1
+user_stories:
+  - id: us-a
+    title: A
+    links:
+      changes: [memory-bitemporal-links, local-change]
+    repos: [fd-memory]
+  - id: us-b
+    title: B
+    repos: [fd-memory]
+    links:
+      changes: [cross-repo-2]
+      repos: [fd-memory]
+`);
+    const index = loadBlueprintIndex({ dir: bpDir, now: NOW });
+    assert.deepEqual([...index.changeRepos.get("memory-bitemporal-links")], ["fd-memory"]);
+    assert.deepEqual([...index.changeRepos.get("cross-repo-2")], ["fd-memory"]);
+    assert.deepEqual([...index.changeRepos.get("local-change")], ["fd-memory"]); // 故事级 repos 对该故事所有 change 可查跨仓归档
+
+    const localArchive = path.join(dir, "local", "openspec", "changes", "archive");
+    const siblingArchive = path.join(dir, "fd-memory", "openspec", "changes", "archive");
+    mkdirSync(localArchive, { recursive: true });
+    mkdirSync(siblingArchive, { recursive: true });
+    mkdirSync(path.join(siblingArchive, "2026-12-16-memory-bitemporal-links"), { recursive: true });
+    mkdirSync(path.join(siblingArchive, "2026-12-16-cross-repo-2"), { recursive: true });
+    const dirs = siblingRepoArchiveDirsOf(index, localArchive);
+    assert.deepEqual(dirs, [siblingArchive]);
+    const archived = loadArchivedChanges({ dir: localArchive, extraDirs: dirs, now: NOW });
+    assert.equal(archived.has("memory-bitemporal-links"), true);
+    assert.equal(archived.has("cross-repo-2"), true);
+
+    const stats = parseLedgerStats("local-change\tdone\t1\t0\n");
+    const progress = buildBlueprintProgress({ index, ledgerStats: stats, archivedChanges: archived, now: NOW });
+    const bp = progress.find((x) => x.name === "yongyi");
+    assert.equal(bp.changes, 3);
+    assert.equal(bp.changesDone, 3);
+    assert.equal(bp.changesArchived, 2);
+    assert.equal(bp.changesUncarded, 0);
+    assert.equal(bp.etaText, "全部完成（3/3 change 已完成）");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
