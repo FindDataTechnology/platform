@@ -10,6 +10,7 @@ import contextlib
 import io
 import json
 import math
+import os
 import sys
 import tempfile
 import unittest
@@ -22,6 +23,7 @@ sys.path.insert(0, str(DELIVERABLE_DIR / "fd_legal_search_mcp" / "embedding"))
 sys.path.insert(0, str(DELIVERABLE_DIR / "scripts"))
 
 import local_adapter as adapter_mod  # noqa: E402
+import verify_consistency_qdrant as qdrant  # noqa: E402
 import verify_embedding_consistency as consistency  # noqa: E402
 from local_adapter import (  # noqa: E402
     ConfigError,
@@ -420,6 +422,153 @@ class TestCli(unittest.TestCase):
     def test_openai_style_normalizer_rejects_missing_vector(self) -> None:
         with self.assertRaises(ValueError):
             consistency.normalize_samples([{"id": "x"}])
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self._payload = payload
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self._payload
+
+
+class FakeQdrant:
+    """按页返回的假 Qdrant：只用 post()，够 scroll_sample 用。"""
+
+    def __init__(self, pages):
+        self.pages = list(pages)
+        self.calls = 0
+
+    def post(self, path, json=None):
+        page = self.pages[self.calls] if self.calls < len(self.pages) else {"points": []}
+        self.calls += 1
+        return FakeResponse(page)
+
+
+class TestQdrantConsistency(unittest.TestCase):
+    """verify_consistency_qdrant.py 的纯函数与 --fetch-only 判定（无网络）。"""
+
+    def test_vector_len_shapes(self):
+        self.assertEqual(qdrant.vector_len([1.0, 2.0]), 2)
+        self.assertEqual(qdrant.vector_len({"default": [1.0] * 1024}), 1024)
+        # 旧口径对空 dict 抛 StopIteration、对多字段静默取任意一个
+        self.assertEqual(qdrant.vector_len({}), -1)
+        self.assertEqual(qdrant.vector_len({"a": [1.0], "b": [2.0]}), -1)
+        self.assertEqual(qdrant.vector_len({"default": "not-a-list"}), -1)
+        self.assertEqual(qdrant.vector_len("nope"), -1)
+
+    def test_cosine_scales_to_avoid_overflow(self):
+        huge = [1e200, 1e200]
+        self.assertAlmostEqual(qdrant.cosine(huge, huge), 1.0, places=12)
+        self.assertIsNone(qdrant.cosine([0.0, 0.0], [1.0, 0.0]))
+        self.assertIsNone(qdrant.cosine([1.0], [1.0, 2.0]))
+        self.assertIsNone(qdrant.cosine([float("inf")], [1.0]))
+        self.assertIsNone(qdrant.cosine(["x"], [1.0]))
+
+    def test_fetch_only_rejects_empty_sample(self):
+        self.assertTrue(qdrant.assess_fetch([], 1024))
+        self.assertIn("抽样为空", qdrant.assess_fetch([], 1024)[0])
+
+    def test_fetch_only_rejects_wrong_dim_and_empty_text(self):
+        rows = [
+            {"point_id": 1, "existing_vector_dim": 768, "text": "正文"},
+            {"point_id": 2, "existing_vector_dim": 1024, "text": ""},
+        ]
+        problems = qdrant.assess_fetch(rows, 1024)
+        self.assertEqual(len(problems), 2)
+        self.assertIn("768", problems[0])
+        self.assertIn("2", problems[1])
+
+    def test_fetch_only_accepts_real_shape(self):
+        rows = [{"point_id": i, "existing_vector_dim": 1024, "text": "法条正文"} for i in range(10)]
+        self.assertEqual(qdrant.assess_fetch(rows, 1024), [])
+
+    def test_summary_empty_is_not_ok(self):
+        summary = qdrant.summarize([], 0.99)
+        self.assertFalse(summary["ok"])
+        self.assertIsNone(summary["avg_cosine"])
+
+    def test_summary_requires_all_pass(self):
+        rows = [
+            {"dimension_match": True, "cosine_similarity": 0.999, "pass": True},
+            {"dimension_match": True, "cosine_similarity": 0.5, "pass": False},
+        ]
+        summary = qdrant.summarize(rows, 0.99)
+        self.assertFalse(summary["ok"])
+        self.assertEqual(summary["passed"], 1)
+        self.assertAlmostEqual(summary["min_cosine"], 0.5)
+
+    def test_scroll_sample_pages_and_truncates(self):
+        pages = [
+            {"result": {"points": [{"id": 1}, {"id": 2}], "next_page_offset": "p2"}},
+            {"result": {"points": [{"id": 3}, {"id": 4}], "next_page_offset": None}},
+        ]
+        client = FakeQdrant(pages)
+        sample = qdrant.scroll_sample(client, "law_chunks_v2", 3)
+        self.assertEqual([p["id"] for p in sample], [1, 2, 3])
+        self.assertEqual(client.calls, 2)
+
+    def test_scroll_sample_stops_on_empty_page(self):
+        client = FakeQdrant([{"result": {"points": [], "next_page_offset": None}}])
+        self.assertEqual(qdrant.scroll_sample(client, "c", 5), [])
+
+    def test_rows_keep_named_vector_shape(self):
+        points = [{
+            "id": "p1",
+            "payload": {"law_id": "L1", "chunk_no": 2, "chunk_text": "正文"},
+            "vector": {"default": [1.0] * 8},
+        }]
+        rows = qdrant._rows(points, keep_vectors=True)
+        self.assertEqual(rows[0]["existing_vector_dim"], 8)
+        self.assertEqual(rows[0]["law_id"], "L1")
+        fetched = qdrant._rows(points, keep_vectors=False)
+        self.assertIsNone(fetched[0]["existing_vector"])
+
+    def _run_main(self, argv, env):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, env, clear=False), \
+             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = qdrant.main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_cli_missing_qdrant_url_is_blocked(self):
+        without = {k: v for k, v in os.environ.items() if k != "FDLEX_QDRANT_URL"}
+        with mock.patch.dict(os.environ, without, clear=True):
+            code, _, err = self._run_main(["--fetch-only"], {})
+        self.assertEqual(code, 2)
+        self.assertIn("FDLEX_QDRANT_URL", err)
+
+    def test_cli_rejects_bad_sample_size_and_threshold(self):
+        self.assertEqual(self._run_main(["--fetch-only", "--sample-size", "0"], {})[0], 2)
+        self.assertEqual(self._run_main(["--fetch-only", "--threshold", "0"], {})[0], 2)
+        self.assertEqual(self._run_main(["--fetch-only", "--threshold", "1.5"], {})[0], 2)
+
+    def test_cli_fetch_only_reds_on_wrong_dim(self):
+        client = FakeQdrant([{"result": {"points": [
+            {"id": 1, "payload": {"chunk_text": "正文"}, "vector": [0.1] * 768},
+        ], "next_page_offset": None}}])
+        with mock.patch.object(qdrant, "qclient", return_value=client):
+            code, out, err = self._run_main(["--fetch-only", "--sample-size", "1"], {"FDLEX_QDRANT_URL": "http://x"})
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("768", err)
+
+    def test_cli_fetch_only_reds_on_empty_sample(self):
+        client = FakeQdrant([{"result": {"points": [], "next_page_offset": None}}])
+        with mock.patch.object(qdrant, "qclient", return_value=client):
+            code, _, err = self._run_main(["--fetch-only"], {"FDLEX_QDRANT_URL": "http://x"})
+        self.assertEqual(code, 1)
+        self.assertIn("抽样为空", err)
+
+    def test_cli_fetch_only_greens_on_real_shape(self):
+        points = [{"id": i, "payload": {"chunk_text": "正文"}, "vector": [0.5] * 1024} for i in range(10)]
+        client = FakeQdrant([{"result": {"points": points, "next_page_offset": None}}])
+        with mock.patch.object(qdrant, "qclient", return_value=client):
+            code, out, _ = self._run_main(["--fetch-only"], {"FDLEX_QDRANT_URL": "http://x"})
+        self.assertEqual(code, 0, out)
+        self.assertIn("sampled=10", out)
 
 
 if __name__ == "__main__":

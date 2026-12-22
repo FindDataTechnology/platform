@@ -119,11 +119,47 @@ out="$(PATH="${TMP}/misplaced-pkg/bin:${PATH}" FD_OPEN_DATA_MCP_DATABASE_URL=pos
 check "package without migrations/*.sql is not recorded as applied" $?
 
 # 13) SMK-09：非空错误页（404 body）不得记 PASS，必须 FAIL
-mkdir -p "${TMP}/notfound"
-printf 'not found\n' > "${TMP}/notfound/rubric_manage"
+# 13) SMK-09：非空错误页（404 body）不得记 PASS，必须 FAIL
+#     curl 对 file:// 的「文件不存在」也返回 000 + 空 body，那测到的是「不可达」；
+#     要测「可达但响应不是 2xx JSON object」，必须让错误页文件真的存在。
+#     冒烟器请求 ${SUP_URL}/tools/<tool>，故夹具落在 tools/ 子目录。
+mkdir -p "${TMP}/notfound/tools"
+printf 'not found\n' > "${TMP}/notfound/tools/rubric_manage"
 out="$(SUP_URL="file://${TMP}/notfound" bash "${SMOKE}" "${TMP}/bundle" --report-out "${TMP}/r6.md" 2>&1)"
 grep -q "| SMK-09 | LawBench 私有面工具 | FAIL |" "${TMP}/r6.md"
 check "error page body is FAIL (not PASS) for SMK-09" $?
+
+# 14) 冒烟脚本退出码：设计文档写明「有失败返回 1」，旧口径恒 exit 0（实测 4 条 FAIL 仍 0），
+#     整机冒烟的判据在 CI 里永远无法判红。
+printf 'services:\n  db:\n    environment:\n      POSTGRES_PASSWORD: supersecret123\n' > "${TMP}/bundle/docker-compose.yaml"
+bash "${SMOKE}" "${TMP}/bundle" --report-out "${TMP}/r7.md" >/dev/null 2>&1; rc=$?
+[[ ${rc} -eq 1 ]]
+check "smoke exits 1 when the report has FAIL rows" $?
+
+# 15) 只有 BLOCKED（无 FAIL）时退出 2：BLOCKED 不是通过，也不是产品失败。
+#     报告内容由本机网络决定（外网可达时 SMK-19 必 FAIL、file:// 端点会记 FAIL），
+#     故把三个探测端点与离线探针都指向不可达的本地端口，稳定拿到纯 BLOCKED 报告。
+#     需要 12 个 @sha256 才不触发 SMK-21 FAIL。
+mkdir -p "${TMP}/blocked-bundle"
+{
+    echo 'services:'
+    for i in $(seq 1 12); do
+        printf '  s%d:\n    image: registry.local/x@sha256:%s\n' "${i}" "$(printf 'a%.0s' {1..64})"
+    done
+} > "${TMP}/blocked-bundle/docker-compose.yaml"
+printf 'PASSWORD_FILE=x\n' > "${TMP}/blocked-bundle/.env"
+MCP_URL=http://127.0.0.1:1 API_URL=http://127.0.0.1:1 SUP_URL=http://127.0.0.1:1 \
+    OFFLINE_PROBE_URL=http://127.0.0.1:1 \
+    bash "${SMOKE}" "${TMP}/blocked-bundle" --report-out "${TMP}/r8.md" >/dev/null 2>&1; rc=$?
+[[ ${rc} -eq 2 ]] && ! grep -q '| FAIL |' "${TMP}/r8.md" && grep -q '| BLOCKED |' "${TMP}/r8.md"
+check "smoke exits 2 on BLOCKED-only report" $?
+
+# 16) 报告里既有 FAIL 又有 BLOCKED：FAIL 优先（exit 1）
+printf 'API_KEY=abcdefgh123456\n' > "${TMP}/bundle/.env"
+printf 'services:\n  db:\n    environment:\n      POSTGRES_PASSWORD: supersecret123\n' > "${TMP}/bundle/docker-compose.yaml"
+bash "${SMOKE}" "${TMP}/bundle" --report-out "${TMP}/r9.md" >/dev/null 2>&1; rc=$?
+[[ ${rc} -eq 1 ]] && grep -q '| FAIL |' "${TMP}/r9.md" && grep -q '| BLOCKED |' "${TMP}/r9.md"
+check "FAIL outranks BLOCKED in smoke exit code" $?
 
 echo "----"
 echo "shell_assertions=$((pass + fail)) failed=${fail}"

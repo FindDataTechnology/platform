@@ -111,3 +111,14 @@ B=生产 pod 重建数据集（生产库只读 + LLM 预算 + 86GB 级 GPU，dra
 - 环境门任务（0.2/0.3/1.1/1.2/2.1/3.1/3.2/4.1/5.1/5.2）全部保持未勾，如实报
   BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动权重/实例/推理路径。
   CI 判据仍结构性 no-run（分支未推公开仓）。
+
+## 本轮收口（2026-12-22，波次 backlog-1797948751006-pi09r4，基线 0f1bf8752）
+
+**代码侧本轮（第 21 轮，四处 fail-open / 装不上路径收口，非复跑）**：
+
+- **3.1 一键安装链**：`prepare-secrets.sh` 引号口令被 `#` 截断（实测 `"quoted pass # phrase"` → `quoted pass `，exit 0）改为先按引号截取；`install.sh` 坏 tarball 被 `|| true` 吞成「已安装」改为具名 exit 1，缺 `docker-compose.yaml` 同样红；新增运行时模板 `env.install.template`（旧口径拷从未随包的 `.env.bundle.template`，首次安装生不出 `.env`），`build-bundle.sh` 静态资产清单改打包它。
+- **5.1 冒烟退出码**：设计文档写「有失败返回 1」，实脚本恒 exit 0（实测 4 条 FAIL 仍 0）改为 FAIL→1 / 仅 BLOCKED→2 / 全 PASS→0；外网探针可 `OFFLINE_PROBE_URL` 覆盖；SMK-09 的 `000`+空 body 按「不可达」记 BLOCKED（与脚本自身口径一致）。
+- **3.2 演练前置**：删对账步骤的字面 `FD_OPEN_DATA_MCP_DATABASE_URL=…`（U+2026 会传给 psql）；前置点名缺 `FD_OPEN_DATA_MCP_DATABASE_URL` 与 `${N1_BUNDLE}/scripts/run-migrations.sh`；所有 `scripts/...` 调用改 `${SCRIPT_DIR}`。
+- **2.1 Qdrant 一致性探针**：`--fetch-only` 对零抽样、768 维旧口径恒 exit 0（对 HEAD 实测），现空样本/维度不符/正文为空 → exit 1，缺 URL/连不上/报告写不出 → exit 2；拆纯函数、去 numpy 依赖、依赖惰性导入；空 dict 向量不再抛 `StopIteration`。
+- 读数：单测 `suites=10 failed=0 tests=284`（上轮 269）；shell `shell_suites=6 failed=0 assertions=66`（上轮 53）；`openspec validate lex-private-distribution-full --strict` EXIT=0（INFO skip_specs）。新增钉测对 HEAD 旧件真红（3.1 5F、3.2 2F、5.1 3F、2.1 零抽样/768 维实测 exit 0）。见 `notes/21.0-install-chain-and-smoke-exit-fail-closed.md`。
+- 环境门任务（0.2/0.3/1.1/1.2/2.1 权重与断网实测/3.1 隔离环境一键安装/3.2 真机 N→N+1/4.1 wire 会签/5.1 整机冒烟/5.2 主 spec 注记）全部保持未勾，如实报 BLOCKED(needs-environment)，阻塞项与解除条件不变。CI 判据仍结构性 no-run（分支未推公开仓）。

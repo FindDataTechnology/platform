@@ -23,6 +23,8 @@ if ! command -v jq >/dev/null 2>&1; then
     exit 2
 fi
 
+# 外网可达性探针的目标可覆盖：默认百度，验收/回归可指向不可达地址以稳定拿到「离线」分支。
+OFFLINE_PROBE_URL="${OFFLINE_PROBE_URL:-https://www.baidu.com}"
 MCP_URL="${MCP_URL:-http://localhost:8080}"
 API_URL="${API_URL:-http://localhost:8081}"
 SUP_URL="${SUP_URL:-http://localhost:8083}"
@@ -59,7 +61,7 @@ echo "=== 隔离环境整机冒烟 ==="
 echo "Bundle: ${BUNDLE_DIR:-<未给>}  时间: $(date -u)"
 
 # 离线前置检查：外网可达则告警（不冒充离线）
-if curl -s --max-time 5 https://www.baidu.com >/dev/null 2>&1; then
+if curl -s --max-time 5 "${OFFLINE_PROBE_URL}" >/dev/null 2>&1; then
     echo "[WARN] 外网可达，当前环境并非离线；以下结果不得记为离线通过。"
     add "SMK-19" "无外网依赖" "FAIL" "探测到外网可达，环境非隔离"
 else
@@ -98,7 +100,10 @@ rub_raw="$(curl -s -X POST "${SUP_URL}/tools/rubric_manage" -H 'Content-Type: ap
     -d '{"action":"list"}' --max-time 5 -w '\n%{http_code}' 2>/dev/null)"
 rub_code="${rub_raw##*$'\n'}"
 rub="${rub_raw%$'\n'*}"
-if [[ -z "${rub_raw}" ]]; then
+# curl -w 在连接失败时仍会写出 "000"，raw 非空不等于端点可达。判「不可达」的充分条件
+# 是状态码 000 **且没有 body**（连接直接失败）；有 body 说明拿到了响应，仍需按
+# 2xx+JSON object 判 PASS/FAIL——file:// 错误页正是 000 + 非空 body。
+if [[ -z "${rub_raw}" ]] || { [[ "${rub_code}" == "000" ]] && [[ -z "${rub}" ]]; }; then
     add "SMK-09" "LawBench 私有面工具" "BLOCKED" "supervisor 不可达"
 elif [[ "${rub_code}" =~ ^2 ]] && printf '%s' "${rub}" | jq -e 'type == "object"' >/dev/null 2>&1; then
     add "SMK-09" "LawBench 私有面工具" "PASS" "HTTP ${rub_code}"
@@ -198,3 +203,17 @@ mkdir -p "$(dirname "${REPORT_OUT}")"
 } > "${REPORT_OUT}"
 
 echo "[DONE] 报告: ${REPORT_OUT} (core=${CORE_PASS} chan=${CHAN_PASS} infra=${INFRA_PASS} sec=${SEC_PASS})"
+
+# 退出码（设计文档「有失败返回 1」；旧口径恒 exit 0，报告里的 FAIL 在 CI 里判不红）：
+#   1 = 报告有 FAIL（产品/配置真缺陷）  2 = 无 FAIL 但有 BLOCKED（未实测，不是通过）
+#   0 = 全 PASS
+FAIL_COUNT=$(printf '%s\n' "${RESULTS[@]}" | awk -F'|' '$3=="FAIL"{c++} END{print c+0}')
+BLOCKED_COUNT=$(printf '%s\n' "${RESULTS[@]}" | awk -F'|' '$3=="BLOCKED"{c++} END{print c+0}')
+echo "[DONE] 判定: PASS=$((CORE_PASS + CHAN_PASS + INFRA_PASS + SEC_PASS)) FAIL=${FAIL_COUNT} BLOCKED=${BLOCKED_COUNT}"
+if [[ ${FAIL_COUNT} -gt 0 ]]; then
+    exit 1
+fi
+if [[ ${BLOCKED_COUNT} -gt 0 ]]; then
+    exit 2
+fi
+exit 0

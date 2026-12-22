@@ -64,8 +64,10 @@ python3 "${SCRIPT_DIR}/render-compose.py" "${TEMPLATE}" "${OUT_DIR}/docker-compo
 echo "[build] Running CI guards (rendered)..."
 bash "${SCRIPT_DIR}/ci-guards.sh" "${OUT_DIR}/docker-compose.yaml" || exit 1
 
-# 6. 静态资产：安装器 / secret 准备 / Prometheus 抓取配置 / 环境模板
-for asset in prometheus.yml install.sh env.bundle.template; do
+# 6. 静态资产：安装器 / secret 准备 / Prometheus 抓取配置 / 运行时环境模板
+#    （运行时模板是 env.install.template；env.bundle.template 是构建期 *_IMAGE/*_DIGEST，
+#     打进去会让 install.sh 生成的 .env 一个口令键都没有。）
+for asset in prometheus.yml install.sh env.install.template; do
     cp "${ROOT_DIR}/${asset}" "${OUT_DIR}/${asset}" || exit 1
 done
 cp -R "${ROOT_DIR}/init-sql" "${OUT_DIR}/init-sql" || exit 1
