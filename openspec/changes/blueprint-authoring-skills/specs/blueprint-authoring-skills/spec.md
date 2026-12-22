@@ -8,7 +8,7 @@
 
 ### Requirement: 提案岗只持一条蓝图只读叶
 
-`server/tide-topology.js` 的 `TIDE_ROLE_TOOLS["tide-proposer"]` SHALL 含 `blueprint_drafts_list`，且该岗的蓝图面 MUST 恰为这一条工具。写面工具 `blueprint_save` 与 `blueprint_validate` MUST NOT 出现在提案岗的任何工具面（duty face、pack 声明、序列化后的授权表）中。除提案岗外的全部岗位（dispatch / implementer / reviewer / verifier / steward / operator）MUST NOT 获得任何 blueprint 工具，其 duty face 仍为 `memory_query` / `memory_read_page` / `memory_write_page` 三件。
+`server/tide-topology.js` 的 `TIDE_ROLE_TOOLS["tide-proposer"]` SHALL 含 `blueprint_drafts_list`，且该岗的蓝图面 MUST 恰为这一条工具。写面工具 `blueprint_save` 与 `blueprint_validate` MUST NOT 出现在提案岗的任何工具面（duty face、pack 声明、序列化后的授权表）中。除提案岗外的全部岗位（dispatch / implementer / reviewer / verifier / steward / operator）MUST NOT 获得任何 blueprint 工具，其 duty face 仍为 `memory_query` / `memory_read_page` / `memory_write_page` 三件；该禁令 MUST 在**生效面**（`effectiveMcpTools` 物化结果）上成立，而不只是声明面。
 
 #### Scenario: 只读叶在案、写面零命中
 
@@ -20,9 +20,14 @@
 - **WHEN** 读除提案岗外全部岗位的 duty face 与 `effectiveMcpTools`
 - **THEN** 只含 `fd-memory` 的三件记忆工具，不含 `blueprint-author` 的任何叶
 
+#### Scenario: 省略 server 清单不得按整包默认放行
+
+- **WHEN** 角色按 pack schema 省去 `resources.mcpServers`（该维度缺失），而 pack 已声明第二个 server `blueprint-author`，该角色未在 `mcpTools` 收窄它
+- **THEN** `effectiveMcpTools` 会把 `blueprint_drafts_list` 物化给该角色，`validateTideTopology` SHALL 判 `TIDE_ROLE_MCP_TOOLS_WIDEN` 并点名角色与 `blueprint-author`；不能因为「清单字段不存在」就静默放行。若该角色在 `mcpTools` 里列出了每个 server，则运行时不放宽（求交），不算 widen
+
 ### Requirement: pack 声明与 topology 白名单双书一致
 
-提案岗的蓝图面 MUST 在两处同时声明：pack `agents[tide-proposer].resources.mcpServers` + `mcpTools` 里的 `blueprint-author: ["blueprint_drafts_list"]`，与 topology 的 `TIDE_ROLE_TOOLS["tide-proposer"]`。`resources.mcpServers` 的 server 清单与 `mcpTools` 的键集合 MUST 同面：单边只改其一同样判红（丢清单 = 叶声明了但物化被丢，死通道；只加清单 = 整份 pack allowlist 无收窄生效）。只改一处时 `validateTideTopology` SHALL 判红并点名角色与工具：pack 先扩、topology 未跟上 → `TIDE_ROLE_MCP_TOOLS_WIDEN`；topology 先授、pack 未声明 → `TIDE_ROLE_MCP_TOOLS_REQUIRED`。
+提案岗蓝图面 MUST 两处同时声明：pack 的 `resources.mcpServers` + `mcpTools["blueprint-author"]`（恰 `["blueprint_drafts_list"]`）与 topology 的 `TIDE_ROLE_TOOLS["tide-proposer"]`。`mcpServers` 清单与 `mcpTools` 键集合 MUST 同面；单边编辑、或省略清单留下未在 `mcpTools` 收窄的 server（= 该 server 按整包下发）均判红。pack 先扩 → `TIDE_ROLE_MCP_TOOLS_WIDEN`；topology 先授 → `TIDE_ROLE_MCP_TOOLS_REQUIRED`，错误文本点名角色与工具。
 
 #### Scenario: pack 先扩、topology 未跟上判红
 
@@ -38,6 +43,11 @@
 
 - **WHEN** 单边编辑角色声明：①从 `resources.mcpServers` 删掉 `blueprint-author` 而 `mcpTools` 仍声明该 server（`effectiveMcpTools` 物化时整条 server 被丢，叶永远不到）；②给非提案岗（`tide-reviewer`）的 `resources.mcpServers` 追加 `blueprint-author` 而 `mcpTools` 不加收窄（整份 pack allowlist 生效，该岗凭空获得 `blueprint_drafts_list`）
 - **THEN** ①判 `TIDE_ROLE_MCP_TOOLS_REQUIRED`、②判 `TIDE_ROLE_MCP_TOOLS_WIDEN`，错误文本均点名角色与 `server` 名
+
+#### Scenario: 缺整张清单按整包放行同样判红
+
+- **WHEN** 任意非提案岗省去 `resources.mcpServers`（对该维度缺省），而它没有在 `mcpTools` 收窄 `blueprint-author`
+- **THEN** 判 `TIDE_ROLE_MCP_TOOLS_WIDEN`，点名的 server 是 `blueprint-author`；**反向对照**：清单同样缺省、但每个 server 都在 `mcpTools` 里出现时，`effectiveMcpTools` 仍按角色收窄（与 `mcpTools` 求交），不得被这条误判成 widen
 
 ### Requirement: 记忆义务按 server 施加
 

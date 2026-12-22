@@ -377,7 +377,21 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
     //   · the role keeps a server with no mcpTools narrowing → the pack-level
     //     allowlist applies unfiltered (the role gains leaves by omission).
     const keptServers = Array.isArray(agent?.resources?.mcpServers) ? agent.resources.mcpServers : null;
-    if (keptServers) {
+    if (keptServers === null) {
+      // An ABSENT list is not neutral: effectiveMcpTools (lib/pack-manifest.js)
+      // treats a missing resources.mcpServers as "keep the whole pack". With a
+      // second server in the pack that default hands its leaves to every role,
+      // so each un-narrowed server is booked as the widen it is.
+      for (const server of mcpByName.keys()) {
+        if (!(server in tools)) {
+          fail(
+            errors,
+            "TIDE_ROLE_MCP_TOOLS_WIDEN",
+            `role '${role}' omits resources.mcpServers, so it keeps '${server}' by default without an mcpTools narrowing — the pack allowlist would apply unfiltered`,
+          );
+        }
+      }
+    } else {
       for (const server of Object.keys(tools)) {
         if (!keptServers.includes(server)) {
           fail(

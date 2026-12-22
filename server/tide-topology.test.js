@@ -251,6 +251,59 @@ test("red: the role's server list and mcpTools must name the same servers — ei
   assert.deepEqual(effectiveMcpTools(kept, reviewer)["blueprint-author"], ["blueprint_drafts_list"]);
 });
 
+// An ABSENT list is not neutral. `effectiveMcpTools` (lib/pack-manifest.js:885)
+// reads a missing `resources.mcpServers` as "keep the whole pack"; with the
+// pack carrying a second server, that default hands the proposer's blueprint
+// leaf to every role. Measured 2026-12-22 on a clone of the live pack with the
+// list deleted: validator `ok=true errors=[]` while `effectiveMcpTools`
+// returned `{ "blueprint-author": ["blueprint_drafts_list"] }` for all seven
+// roles. The two one-sided edits above are judged; omitting the list was the
+// same grant by default one field higher and had no judge.
+test("red: an absent resources.mcpServers list must not inherit the whole pack", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const r = clone(rolesManifest);
+  for (const agent of r.agents) delete agent.resources.mcpServers;
+  const reviewer = r.agents.find((a) => a.id === "tide-reviewer");
+  // Runtime half first: prove the leaf really is delivered on this shape,
+  // otherwise the gate assertion below would be pinning nothing.
+  assert.deepEqual(
+    effectiveMcpTools(r, reviewer)["blueprint-author"],
+    ["blueprint_drafts_list"],
+    "runtime check: the blueprint leaf must really arrive on the omitted list",
+  );
+  const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+  assert.equal(res.ok, false, "an absent server list must not pass — the whole pack would materialize");
+  assert.ok(
+    res.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_WIDEN" && /tide-reviewer/.test(e.error) && /blueprint-author/.test(e.error),
+    ),
+    JSON.stringify(res.errors),
+  );
+  // Control: the SAME omitted list with every server narrowed in mcpTools is
+  // NOT a widen — `effectiveMcpTools` intersects with the role's mcpTools, so
+  // a narrowed server keeps its narrowing. The branch must judge the missing
+  // KEY, not merely the missing list; measured 2026-12-22 (a first draft that
+  // booked every pack server here was wrong and was reverted).
+  const narrowed = clone(rolesManifest);
+  for (const agent of narrowed.agents) {
+    delete agent.resources.mcpServers;
+    for (const server of narrowed.mcpServers) {
+      if (!(server.registryName in agent.resources.mcpTools)) agent.resources.mcpTools[server.registryName] = [];
+    }
+  }
+  const proposer = narrowed.agents.find((a) => a.id === "tide-proposer");
+  assert.deepEqual(
+    effectiveMcpTools(narrowed, proposer)["fd-memory"],
+    proposer.resources.mcpTools["fd-memory"],
+    "runtime check: an omitted list must NOT widen a server the role narrows in mcpTools",
+  );
+  const narrowedRes = validateTideTopology({ rolesManifest: narrowed, fleetManifest });
+  assert.ok(
+    !narrowedRes.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_WIDEN" && /omits resources\.mcpServers/.test(e.error)),
+    `a fully narrowed omitted list must not be booked as a widen: ${JSON.stringify(narrowedRes.errors)}`,
+  );
+});
+
 test("red: pipeline mode and undeclared harness are rejected", () => {
   const { rolesManifest, fleetManifest } = load();
   const f = clone(fleetManifest);

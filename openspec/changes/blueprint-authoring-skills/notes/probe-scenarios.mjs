@@ -253,6 +253,53 @@ scenario("R3S1", "第二 server 的叶不被记忆义务误判", () => {
   return { ok: res.ok, errors: res.errors.length, misfired: misfired.length, outOfScope: other.length };
 });
 
+// ── R1 S3: 省略 server 清单不得按整包默认放行 ──────────────────────────────
+scenario("R1S3", "省略 server 清单不得按整包默认放行", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const r = clone(rolesManifest);
+  for (const a of r.agents) delete a.resources.mcpServers;
+  const reviewer = r.agents.find((a) => a.id === "tide-reviewer");
+  const effective = effectiveMcpTools(r, reviewer);
+  console.log(`[R1S3] reviewer effective(with list omitted) = ${JSON.stringify(effective)}`);
+  // Runtime half: on this shape the leaf really arrives (that is why the
+  // omission is a widen, not a harmless default).
+  expect(
+    JSON.stringify(effective["blueprint-author"]) === JSON.stringify(["blueprint_drafts_list"]),
+    "effectiveMcpTools no longer hands the whole pack on an omitted list — probe expectation out of date",
+  );
+  const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+  console.log(`[R1S3] ok=${res.ok} codes=${JSON.stringify(codes(res))}`);
+  for (const e of res.errors) console.log(`[R1S3]   ${e.code} | ${e.error}`);
+  expect(res.ok === false, "validator stayed green with every role's server list omitted");
+  expect(
+    has(res, "TIDE_ROLE_MCP_TOOLS_WIDEN", "tide-reviewer", "blueprint-author"),
+    "no WIDEN naming tide-reviewer + blueprint-author on the omitted list",
+  );
+  // Control: the same omitted list where every server IS narrowed in mcpTools
+  // is not a widen — effectiveMcpTools intersects with the role's mcpTools, so
+  // a narrowed server keeps its narrowing (measured 2026-12-22; a first draft
+  // that booked every pack server here was wrong).
+  const narrowed = clone(rolesManifest);
+  for (const a of narrowed.agents) {
+    delete a.resources.mcpServers;
+    for (const s of narrowed.mcpServers) {
+      if (!(s.registryName in a.resources.mcpTools)) a.resources.mcpTools[s.registryName] = [];
+    }
+  }
+  const p = narrowed.agents.find((a) => a.id === "tide-proposer");
+  console.log(`[R1S3] control (all narrowed) proposer fd-memory = ${JSON.stringify(effectiveMcpTools(narrowed, p)["fd-memory"])}`);
+  expect(
+    JSON.stringify(effectiveMcpTools(narrowed, p)["fd-memory"]) === JSON.stringify(p.resources.mcpTools["fd-memory"]),
+    "runtime check: an omitted list widened a server the role narrows in mcpTools",
+  );
+  const controlRes = validateTideTopology({ rolesManifest: narrowed, fleetManifest });
+  expect(
+    !controlRes.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_WIDEN" && /omits resources\.mcpServers/.test(e.error)),
+    `a fully narrowed omitted list must not be booked as a widen: ${JSON.stringify(controlRes.errors)}`,
+  );
+  return res.errors.map((e) => `${e.code} | ${e.error}`);
+});
+
 // ── R3 S2: 记忆 server 掉工具仍判红 ────────────────────────────────────────
 scenario("R3S2", "记忆 server 掉工具仍判红", () => {
   const { rolesManifest, fleetManifest } = load();
