@@ -58,7 +58,13 @@ const nowIso = (now) => new Date(typeof now === "number" ? now : Date.now()).toI
 export function tailIdsOfTask(task) {
   const ev = task?.evidenceRef ?? {};
   if (ev.gateVerdict !== ENV_GATED_PENDING) return [];
-  const ids = ev.envGatedPending?.taskIds;
+  // Older regate writes refreshed gateVerdict without envGatedPending, so the
+  // tail ids were lost even though the card itself names its env-gated tasks.
+  // Fall back to the card's taskClass; the verdict proof is still env_gated_pending.
+  const fromEvidence = ev.envGatedPending?.taskIds;
+  const ids = Array.isArray(fromEvidence) && fromEvidence.length > 0
+    ? fromEvidence
+    : (task?.card?.source?.tide?.taskClass?.envGatedTaskIds ?? []);
   if (!Array.isArray(ids)) return [];
   return [...new Set(ids.map((id) => String(id)).filter((id) => id.trim() !== ""))];
 }

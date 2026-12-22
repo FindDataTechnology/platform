@@ -5,8 +5,25 @@ import fs from 'node:fs';
 const SHADOW_SUFFIX = /_(config|content|data|docsize|idx)$/;
 const SHADOW_V2_SUFFIX = /_v2_(config|content|data|docsize|idx)$/;
 
+// Real tables whose names resemble an FTS shadow suffix and must never be
+// skipped: `deployment_config` matches `_config` but is a plain config table.
+const REAL_TABLE_OVERRIDE = new Set(["deployment_config"]);
+
+// FTS5 virtual tables whose rows ARE copied into a PG plain table on import.
+// Their MATCH/bm25 ranking is a degraded PG semantic (see platform-core §12.3);
+// the chunk/knowledge rows themselves are the data the runtime reads back.
+const IMPORTABLE_FTS = new Set([
+  "document_chunks",
+  "document_chunks_v2",
+  "knowledge_fts",
+  "knowledge_fts_v2",
+]);
+
 function isVirtual(sql) { return /VIRTUAL TABLE/i.test(sql || ''); }
-function isShadow(name) { return SHADOW_SUFFIX.test(name) || SHADOW_V2_SUFFIX.test(name); }
+function isShadow(name) {
+  if (REAL_TABLE_OVERRIDE.has(name)) return false;
+  return SHADOW_SUFFIX.test(name) || SHADOW_V2_SUFFIX.test(name);
+}
 
 function pgType(sqliteType, types) {
   const set = new Set((types || []).filter((t) => t !== 'null'));
@@ -41,7 +58,7 @@ export function buildPlan(inventoryPath) {
     const tables = [];
     for (const t of (rec.tables || [])) {
       if (t.error) { excluded.push({ ...rec, table: t.name, reason: t.error }); continue; }
-      if (isVirtual(t.sql)) { excluded.push({ ...rec, table: t.name, reason: 'FTS/module virtual table' }); continue; }
+      if (isVirtual(t.sql) && !IMPORTABLE_FTS.has(t.name)) { excluded.push({ ...rec, table: t.name, reason: 'FTS/module virtual table' }); continue; }
       if (isShadow(t.name)) { excluded.push({ ...rec, table: t.name, reason: 'FTS shadow table' }); continue; }
       const colTypes = t.col_types || {};
       const columns = (t.columns || []).map((c) => ({

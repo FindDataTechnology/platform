@@ -502,6 +502,10 @@ const EXCLUDE_PATHS = new Set([
   // 是否干净；公开仓的 domains.json 清洁已由本 scrubber 保证，不需要在公开面再列一遍黑名单。
   "scripts/check-domains-no-private-paths.mjs",
   "scripts/test-domains-privacy-gate.mjs",
+  // 导入计划分类器测试：引用被整目录排除的私有工具链 pg/import/lib/model.js。
+  // 留在公开快照会在 unit 阶段 ERR_MODULE_NOT_FOUND，并触发孤儿 import 扫描；
+  // 随私有工具链一起排除（参见上面 test-domains-privacy-gate 的成对排除先例）。
+  "scripts/test-platform-import-model.mjs",
   // Live probes a shipped test only asserts to be ABSENT (OPTIONAL_PROBES in
   // test-agent-runner-identity): tailnet IPs, deliberately not public. An
   // explicit EXCLUDE_PATHS entry is checked first, so the derived
@@ -1152,6 +1156,9 @@ try {
       const DROP_FROM_BASE = new Set([
         "scripts/launchd/cloud.finddata.fd-shared-pg-pf.plist",
         "scripts/tide-pg-cutover.sh",
+        // 导入分类器测试：随私有 pg/import 工具链一并排除（EXCLUDE_PATHS 已列）；
+        // 旧基座残留副本不得经 additive restore 带回，否则 unit 阶段孤儿 import 复现。
+        "scripts/test-platform-import-model.mjs",
       ]);
       const restore = dels.filter((d) => !DROP_FROM_BASE.has(d));
       const dropped = dels.filter((d) => DROP_FROM_BASE.has(d));
