@@ -1146,11 +1146,15 @@ try {
       // base instead of refusing — "additive" then holds by construction, and a
       // genuine internal deletion still shows up as a diff hunk, never as a drop.
       //
-      // 例外：此刻已被排除清单（EXCLUDE_PATHS/PREFIXES/EXTRA/GLOBS）命中的路径
-      // 是有意从公开面撤下的内部工具，不能再从旧基座恢复，否则会把刚排除的
-      // 内网 IP / 节点名等泄漏重新带回公开仓。
-      const restore = dels.filter((d) => !isExcluded(d));
-      const dropped = dels.filter((d) => isExcluded(d));
+      // 例外：以下路径是有意从公开面撤下的内部运维工具（内网 tailnet IP、
+      // ClusterIP、集群节点名），即便旧基座里留有副本也不得恢复，否则会把
+      // 泄漏重新带回公开仓。其余基座独有文件按惯例保留。
+      const DROP_FROM_BASE = new Set([
+        "scripts/launchd/cloud.finddata.fd-shared-pg-pf.plist",
+        "scripts/tide-pg-cutover.sh",
+      ]);
+      const restore = dels.filter((d) => !DROP_FROM_BASE.has(d));
+      const dropped = dels.filter((d) => DROP_FROM_BASE.has(d));
       if (restore.length > 0) {
         execFileSync("git", ["checkout", "FETCH_HEAD", "--", ...restore], { cwd: OUT });
       }
