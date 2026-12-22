@@ -237,6 +237,43 @@ describe("下单意图", () => {
     );
   });
 
+  // 额度去向（gatewayUserId）与支付方式（payType）同样是「同一个意图」的一部分：
+  // 静默沿用旧单会让调用方以为钱会加到新网关账号（额度推给错误的账户），
+  // 或以为换了支付方式（拿到一个不是本次请求的支付入口）。2026-12-23 实测：
+  // 旧实现这两条都 replayed:true 并原样返回旧单，删掉新增比较后整套仍全绿——
+  // 必须显式钉住，否则下次重构会把这两列从身份里再漏掉。
+  it("intentKey 复用但 gatewayUserId / payType 不同 ⇒ idempotency-conflict，不把额度推给旧账户", async () => {
+    const { service } = createTestService({ idFactory: counterIds() });
+    await service.createTopupIntent({ owner: "alice", amount: 1_00, channel: "epay", intentKey: "dest", gatewayUserId: 42, payType: "alipay" });
+    await assert.rejects(
+      () => service.createTopupIntent({ owner: "alice", amount: 1_00, channel: "epay", intentKey: "dest", gatewayUserId: 99, payType: "alipay" }),
+      (error) => error.code === "idempotency-conflict",
+    );
+    await assert.rejects(
+      () => service.createTopupIntent({ owner: "alice", amount: 1_00, channel: "epay", intentKey: "dest", gatewayUserId: 42, payType: "wxpay" }),
+      (error) => error.code === "idempotency-conflict",
+    );
+    // 同一意图的真重放仍然幂等（同 owner/同额度去向/同支付方式）
+    const replay = await service.createTopupIntent({ owner: "alice", amount: 1_00, channel: "epay", intentKey: "dest", gatewayUserId: 42, payType: "alipay" });
+    assert.equal(replay.replayed, true);
+  });
+
+  // 并发同键的输家也不能靠「先读单」那条路取回赢家的订单：这里让输家带着
+  // 不同的额度去向，证明 catch 分支上的身份闸独立成立（删掉它，输家会拿到
+  // 赢家的订单与支付入口——付款进别人钱包）。
+  it("同键并发、不同 gatewayUserId 抢同一 intentKey ⇒ 输家 idempotency-conflict", async () => {
+    const { service } = createTestService({ idFactory: counterIds() });
+    const results = await Promise.allSettled([
+      service.createTopupIntent({ owner: "alice", amount: 1_00, channel: "epay", intentKey: "race-dest", gatewayUserId: 42 }),
+      service.createTopupIntent({ owner: "alice", amount: 1_00, channel: "epay", intentKey: "race-dest", gatewayUserId: 99 }),
+    ]);
+    const fulfilled = results.filter((result) => result.status === "fulfilled");
+    const rejected = results.filter((result) => result.status === "rejected");
+    assert.equal(fulfilled.length, 1, "只有赢家拿单");
+    assert.equal(rejected.length, 1, "输家必须响亮失败，不能静默拿到赢家的订单");
+    assert.equal(rejected[0].reason?.code, "idempotency-conflict");
+  });
+
   // 并发同键：两个 request 都过了「按键查单」那一读（都读到 null），第二个在
   // createOrder 的唯一约束上撞 duplicate-order，走进 topup.js 的 catch 分支取回
   // 赢家。这条分支上的 assertIntentMatches 是独立于顺序重放那次调用的第二道口：

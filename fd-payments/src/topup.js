@@ -51,16 +51,34 @@ export function createTopupService({
   }
 
   /**
-   * 重放认的是「同一个下单意图」，不只是同一个键：owner/amount/channel 任一不同，
+   * 重放认的是「同一个下单意图」，不只是同一个键：owner/amount/channel/gatewayUserId/payType 任一不同，
    * 把别人的订单（连同支付入口）交给调用方就是「付款进别人钱包」。
    * 与账本 idempotency-conflict 同一纪律：键复用而载荷不同 ⇒ 拒绝，不静默按旧值返回。
    */
-  function assertIntentMatches(order, { owner, amount, channelName }) {
-    if (order.owner !== owner || order.amount !== amount || order.channel !== channelName) {
+  function assertIntentMatches(order, { owner, amount, channelName, gatewayUserId = null, payType = null }) {
+    // 额度去向（gatewayUserId）与支付方式（payType）也是「同一个意图」的一部分：
+    // 静默沿用旧单会让调用方以为钱会加到新网关账号、或以为换了支付方式——
+    // 前者把额度推给错误的账户，后者给出一个不是本次请求的支付入口。
+    if (
+      order.owner !== owner ||
+      order.amount !== amount ||
+      order.channel !== channelName ||
+      (order.gateway_user_id ?? null) !== (gatewayUserId ?? null) ||
+      (order.pay_type ?? null) !== (payType ?? null)
+    ) {
       throw paymentsError(
         "idempotency-conflict",
-        `intentKey ${order.intent_key} 已用于另一笔下单意图（${order.owner}/${order.amount} 分/${order.channel}），本次是 ${owner}/${amount} 分/${channelName}`,
-        { intentKey: order.intent_key, existing: { owner: order.owner, amount: order.amount, channel: order.channel } },
+        `intentKey ${order.intent_key} 已用于另一笔下单意图（${order.owner}/${order.amount} 分/${order.channel}/gateway:${order.gateway_user_id ?? "-"}/type:${order.pay_type ?? "-"}），本次是 ${owner}/${amount} 分/${channelName}/gateway:${gatewayUserId ?? "-"}/type:${payType ?? "-"}`,
+        {
+          intentKey: order.intent_key,
+          existing: {
+            owner: order.owner,
+            amount: order.amount,
+            channel: order.channel,
+            gatewayUserId: order.gateway_user_id ?? null,
+            payType: order.pay_type ?? null,
+          },
+        },
       );
     }
   }
@@ -77,7 +95,7 @@ export function createTopupService({
 
     const existing = await store.findOrderByIntent(intentKey);
     if (existing) {
-      assertIntentMatches(existing, { owner, amount, channelName });
+      assertIntentMatches(existing, { owner, amount, channelName, gatewayUserId, payType });
       const state = channels.availability(channelName);
       const payUrl = state.available ? channels.get(channelName).buildPayUrl(existing) : null;
       return { ok: true, order: existing, payUrl, replayed: true, available: state.available, reason: state.available ? null : state.reason };
@@ -109,7 +127,7 @@ export function createTopupService({
       if (error?.code === "duplicate-order") {
         const winner = await store.findOrderByIntent(intentKey);
         if (winner) {
-          assertIntentMatches(winner, { owner, amount, channelName });
+          assertIntentMatches(winner, { owner, amount, channelName, gatewayUserId, payType });
           return { ok: true, order: winner, payUrl: channels.get(channelName).buildPayUrl(winner), replayed: true, available: true, reason: null };
         }
       }
