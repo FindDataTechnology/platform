@@ -173,6 +173,15 @@
   - **验证（格式）**：`node --check server/tide-topology.js`、`server/tide-topology.test.js`、`notes/probe-scenarios.mjs` 均通过
   - 本轮记录详见 `notes/implement-20261223-round59.md`
 
+- [x] 2.32 [本轮，2026-12-23，第六十轮，基线 `978025b2fd`，分支 `drive/blueprint-authoring-skills`] **补 R1 S2 的第二面：编制外角色持蓝图叶必须由 validator 自己判，不能因不在名册而跳过**：`validateTideTopology` 的角色循环对 `!TIDE_PERMISSION_ROLES.includes(role)` 直接 `continue`，因此 spec 明写「编制内外任何角色持蓝图叶都不得跳过」的那一半在生产判官里没有读者（探针的本地扫描有，但它不是交付判官）。实测三形状：①把 `tide-verifier` 改名 `tide-ghost` 并收窄到 `blueprint-author: ["blueprint_drafts_list"]` → 真下发该叶，validator 只回 `TIDE_ROLE_MISSING`（说的是 verifier 不见了），零 `FORBIDDEN`；②把 `tide-proposer` 改名 → 叶照常下发、同样只报缺 proposer；③编制外角色声明叶但 `mcpServers` 为空（死通道，物化面 `{}`）→ 不应被判 FORBIDDEN。处置：编制外分支改为**判生效面**（`effectiveMcpTools` 的下发结果中任何 `blueprint_*` 叶 → `TIDE_ROLE_MCP_TOOLS_FORBIDDEN`，点名角色/server/叶），然后 `continue`；声明了但不下发的不误判。套件新增 `red: a non-roster role carrying a blueprint leaf is booked, not skipped`（三形状 + 活 pack 绿半边）；探针 R1S2 加「validator 也必须红」与改名 proposer 两条断言 — **verify**: 新用例绿；新分支扫描改空转时套件与探针 R1S2 各自转红；活 pack 仍 `ok=true`
+  - **验证（发现，改前）**：真实 pack 只读副本上 `tide-verifier → tide-ghost` + `blueprint-author: ["blueprint_drafts_list"]` → `effectiveMcpTools` 下发该叶，`validateTideTopology` `ok=false codes=["TIDE_ROLE_MISSING"]`、`FORBIDDEN` 零行；`tide-proposer → tide-ghost` 同形状同结果
+  - **验证（绿，活 pack）**：`node --test --test-name-pattern="non-roster role carrying a blueprint leaf" server/tide-topology.test.js` → `tests 1 / pass 1 / fail 0`；full 单文件 → `tests 37 / pass 37 / fail 0 / skipped 0` / `RC=0`；`validateTideTopology({rolesManifest: 活 pack, fleetManifest})` → `ok=true errors=0`；编制外「声明但未保留 server」形状（物化 `{}`）→ 无 `FORBIDDEN`，不被新分支误伤
+  - **验证（改后，同一输入）**：`tide-ghost` 形状 → `FORBIDDEN` 点名 `tide-ghost` + `blueprint_drafts_list` + `blueprint-author`；改名 proposer 形状 → 除 `TIDE_ROLE_MISSING` 外另有 `FORBIDDEN` 点名 `tide-ghost` + 叶
+  - **验证（红对照，新分支承重）**：`cp` 备份后把编制外分支的下发面扫描改为 `Object.entries({})` → 套件新用例 `pass 0 / fail 1`、探针 `FAIL R1S2` / `scenarios=14 pass=13 fail=1`；`cp` 还原后 `cmp` → `RESTORED_IDENTICAL`
+  - **验证（探针）**：`node openspec/changes/blueprint-authoring-skills/notes/probe-scenarios.mjs` → `scenarios=14 pass=14 fail=0`、`coverage=OK` / `RC=0`；`[R1S2] planted non-roster 'tide-ghost': validator ok=false codes=["TIDE_ROLE_MISSING","TIDE_ROLE_MCP_TOOLS_FORBIDDEN"]`、`renamed proposer: validator ok=false ... (want FORBIDDEN on 'tide-ghost')`
+  - **验证（strict / 车道闸 / 无 pack 形状 / 语法）**：`openspec validate blueprint-authoring-skills --strict` → valid / `RC=0`；`node --test scripts/test-unit-shard-coverage.mjs` → `tests 8 / pass 8 / fail 0`；`FP_PACKS_ROOT=/tmp/definitely-no-packs node --test server/tide-topology.test.js` → `tests 37 / pass 7 / fail 16 / skipped 14`（红数不增，只多一条 skip）；`node --check` 三文件通过
+  - 本轮记录详见 `notes/implement-20261223-round60.md`
+
 ## 3. strict 与收口
 
 - [x] 3.1 `openspec validate blueprint-authoring-skills --strict` — **verify**: rc=0，输出 `Change 'blueprint-authoring-skills' is valid`
@@ -256,6 +265,10 @@
 - **实施岗（2026-12-23，第五十九轮，基线 `7e959abc3a`，波次 `backlog-1797963031860-hr55da`，分支 `drive/blueprint-authoring-skills`）**：重派复核。worktree HEAD == 基线（`git status --short` 仅 `.facet-acp-sessions.json` 脏，非本簇改动），change 的代码/测试/探针/两份 delta 均已在基线 → **零功能 diff**（`server/` 零改动）。本轮做三件真事：①四条收口命令在活 pack（`fleet-packs` HEAD `f7d0b81` / manifest sha256 `e57562dab337`）上复跑全绿；②判官面抽样六个形状（`/tmp/sample-blueprint-r59.mjs`），四红两绿、未发现新缺口（见 2.31）；③红对照复证判据仍会红（`blueprintFaceViolation()` 改恒 `null` → 套件 `fail 1` / 探针 `FAIL R1S1`，还原 `RESTORED_IDENTICAL`）。3.2 仍 BLOCKED(needs-environment)（五步真机链需活舰队运行时），3.3 归主理人，均不勾；未提交（本轮规则，由 Tide 门结算）。本轮记录详见 `notes/implement-20261223-round59.md`
   - **复跑**：`openspec validate blueprint-authoring-skills --strict` → `Change 'blueprint-authoring-skills' is valid` / `RC=0`；`node --test server/tide-topology.test.js` → `tests 36 / pass 36 / fail 0 / skipped 0` / `RC=0`；探针 → `scenarios=14 pass=14 fail=0`、`blueprint-authoring-skills=10/10 + tide-proposer-recon=4/4 covered`、`coverage=OK`；`node --test scripts/test-unit-shard-coverage.mjs` → `tests 8 / pass 8 / fail 0`；无 pack 形状 → `tests 36 / pass 7 / fail 16 / skipped 13`（红数 16 不增）
   - **抽样（四红两绿）**：`operator 声明 blueprint-author: []` → `REQUIRED`×2；`blueprint-author-2` 持该叶 → `WRONG_SERVER`×2；`blueprint_author`（下划线变体）持该叶 → `WRONG_SERVER`×2；home server 改名而角色仍声明原名 → `WRONG_SERVER` + `MCP_UNKNOWN`×2 + `REQUIRED`；良性「同叶写两遍」「清单重复列 server」仍 `ok=true`
+
+- **实施岗（2026-12-23，第六十轮，基线 `978025b2fd`，分支 `drive/blueprint-authoring-skills`）**：本轮不是复跑，补了 2.32 的真实缺口——编制外 pack 角色持蓝图叶时，`validateTideTopology` 因 `!TIDE_PERMISSION_ROLES.includes(role)` 直接 `continue`，只报 `TIDE_ROLE_MISSING`，而 spec R1 S2 明确要求这半边必须自己判。修法把编制外分支改为判 `effectiveMcpTools` 的下发面（只有真的下发才判 `FORBIDDEN`），套件新增两形状 + 死通道反例，探针 R1S2 加 validator 断言。3.2 仍 BLOCKED(needs-environment)，3.3 归主理人；未提交（本轮规则，由 Tide 门结算）。本轮记录详见 `notes/implement-20261223-round60.md`
+  - **复跑（活 pack）**：strict valid / `RC=0`；`node --test server/tide-topology.test.js` → `tests 37 / pass 37 / fail 0`；探针 → `scenarios=14 pass=14 fail=0`、`coverage=OK` / `RC=0`；车道闸 → `tests 8 / pass 8 / fail 0`
+  - **红对照**：新分支下发面扫描改 `Object.entries({})` → 套件新用例 `fail 1`、探针 `FAIL R1S2` / `scenarios=14 pass=13 fail=1`；还原 `RESTORED_IDENTICAL`
 
 ## 残余（不勾，登记事实）
 

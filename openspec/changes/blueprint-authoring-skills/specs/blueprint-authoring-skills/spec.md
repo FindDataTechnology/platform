@@ -18,7 +18,7 @@
 #### Scenario: 蓝图面只开给提案岗
 
 - **WHEN** 读除提案岗外**每一个** pack 角色的 duty face 与 `effectiveMcpTools`——编制内的六个岗位，以及任何不在 `TIDE_PERMISSION_ROLES` 的 pack 角色
-- **THEN** 编制内岗位只含 `fd-memory` 的三件记忆工具；任何角色（编制内外）都不得在生效面上出现 `blueprint-author` 的任何叶。非提案岗即使把 `blueprint_drafts_list` 收窄到 home server、duty table 与 pack 四处账一致，也必须被 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN` 点名（该叶只有提案岗持有）。不在编制的角色按名册另判 `TIDE_ROLE_MISSING`，但「不得持蓝图叶」这一条 MUST 由本 Scenario 自己判，不得因它不在名册而被跳过
+- **THEN** 编制内岗位只含 `fd-memory` 的三件记忆工具；任何角色（编制内外）都不得在生效面上出现 `blueprint-author` 的任何叶。非提案岗即使把 `blueprint_drafts_list` 收窄到 home server、duty table 与 pack 四处账一致，也必须被 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN` 点名（该叶只有提案岗持有）。不在编制的角色按名册另判 `TIDE_ROLE_MISSING`，但「不得持蓝图叶」这一条 MUST 由本 Scenario 自己判，不得因它不在名册而被跳过；判据落在 `effectiveMcpTools` 的**下发结果**上（声明了却未物化的叶是死通道，不按授予判）。**反向对照**：把 `tide-verifier` 改名 `tide-ghost` 并收窄到 `blueprint-author: ["blueprint_drafts_list"]`，或把 `tide-proposer` 改名，验证器 MUST 在 `TIDE_ROLE_MISSING` 之外另发一条 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN` 点名该角色与叶
 
 #### Scenario: 省略 server 清单不得按整包默认放行
 

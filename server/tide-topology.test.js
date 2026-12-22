@@ -1085,6 +1085,68 @@ test("pack: the proposer's blueprint face is one read-only leaf, and only the pr
   }
 });
 
+// R1 S2's "every role, roster or not" half has a second face the role loop
+// used to skip: any pack agent outside TIDE_PERMISSION_ROLES hit `continue`
+// before the blueprint checks ran, so it was never judged for the leaf even
+// when it really received it. Measured 2026-12-23 on the live pack: renaming
+// `tide-verifier` to `tide-ghost` and narrowing it onto
+// `blueprint-author: ["blueprint_drafts_list"]` delivered the leaf, and the
+// validator returned only `TIDE_ROLE_MISSING` — a row about the absent
+// verifier, not about who received the capability. Renaming the proposer
+// itself behaves the same way. The spec says that half MUST NOT be skipped
+// just because the role is outside the roster.
+test("red: a non-roster role carrying a blueprint leaf is booked, not skipped", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+
+  // Shape A: an unknown role takes the leaf on the live pack's home server.
+  const planted = clone(rolesManifest);
+  const ghost = planted.agents.find((a) => a.id === "tide-verifier");
+  ghost.id = "tide-ghost";
+  ghost.resources.mcpServers = ["fd-memory", "blueprint-author"];
+  ghost.resources.mcpTools = {
+    "fd-memory": ["memory_query", "memory_read_page", "memory_write_page"],
+    "blueprint-author": ["blueprint_drafts_list"],
+  };
+  assert.deepEqual(
+    effectiveMcpTools(planted, ghost)["blueprint-author"],
+    ["blueprint_drafts_list"],
+    "runtime check: the non-roster role really receives the leaf",
+  );
+  const plantedRes = validateTideTopology({ rolesManifest: planted, fleetManifest });
+  assert.equal(plantedRes.ok, false, "a non-roster role carrying the leaf must not pass");
+  assert.ok(
+    plantedRes.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /tide-ghost/.test(e.error) && /blueprint_drafts_list/.test(e.error),
+    ),
+    JSON.stringify(plantedRes.errors),
+  );
+
+  // Shape B: the proposer itself renamed. The roster then lacks a proposer
+  // (TIDE_ROLE_MISSING), and the renamed role is the only holder of the leaf.
+  // The exclusivity rule keys on the role id, so this shape must red on the
+  // leaf too — the missing-role row alone says nothing about the delivery.
+  const renamed = clone(rolesManifest);
+  renamed.agents.find((a) => a.id === "tide-proposer").id = "tide-ghost";
+  const ghostProposer = renamed.agents.find((a) => a.id === "tide-ghost");
+  assert.deepEqual(
+    effectiveMcpTools(renamed, ghostProposer)["blueprint-author"],
+    ["blueprint_drafts_list"],
+    "runtime check: the renamed proposer still receives the leaf",
+  );
+  const renamedRes = validateTideTopology({ rolesManifest: renamed, fleetManifest });
+  assert.equal(renamedRes.ok, false, "a renamed proposer must still be judged by role id");
+  assert.ok(
+    renamedRes.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /tide-ghost/.test(e.error) && /blueprint_drafts_list/.test(e.error),
+    ),
+    JSON.stringify(renamedRes.errors),
+  );
+
+  // Green half: the untouched live pack has no non-roster role at all.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(live.ok, true, JSON.stringify(live.errors));
+});
+
 test("pack: the declared face materializes the documented deny set per lane", { skip: PACK_SKIP }, () => {
   const roles = JSON.parse(fs.readFileSync(ROLES, "utf8"));
   const rulesFor = (id) => toolFaceRules(roles.agents.find((a) => a.id === id).resources.toolFace);

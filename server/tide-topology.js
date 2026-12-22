@@ -473,7 +473,29 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
   }
   for (const agent of agents) {
     const role = agent?.id;
-    if (!TIDE_PERMISSION_ROLES.includes(role)) continue;
+    if (!TIDE_PERMISSION_ROLES.includes(role)) {
+      // The roster red is booked above (TIDE_ROLE_MISSING), but the blueprint
+      // exclusivity rule is NOT the roster's to skip: spec R1 S2 says every
+      // role — roster or not — must be judged for the leaf. Measured
+      // 2026-12-23: renaming `tide-verifier` to `tide-ghost` and narrowing it
+      // onto `blueprint-author: ["blueprint_drafts_list"]` delivered the leaf
+      // while the validator returned only `TIDE_ROLE_MISSING` (about the
+      // absent verifier). Judge the DELIVERED face, since that is where the
+      // capability actually arrives; a declaration that never materializes is
+      // a dead channel, not a granted leaf.
+      const delivered = effectiveMcpTools(rolesManifest, agent);
+      for (const [server, leaves] of Object.entries(delivered)) {
+        for (const tool of Array.isArray(leaves) ? leaves : []) {
+          if (!String(tool ?? "").startsWith("blueprint_")) continue;
+          fail(
+            errors,
+            "TIDE_ROLE_MCP_TOOLS_FORBIDDEN",
+            `role '${role}' outside TIDE_PERMISSION_ROLES receives blueprint tool '${tool}' from server '${server}' — only 'tide-proposer' holds the blueprint read face`,
+          );
+        }
+      }
+      continue;
+    }
     const skillsRef = agent?.resources?.skills;
     if (!Array.isArray(skillsRef) || !skillsRef.includes(TIDE_SKILL)) {
       fail(errors, "TIDE_ROLE_SKILL_MISSING", `role '${role}' must narrow resources.skills to '${TIDE_SKILL}'`);

@@ -88,6 +88,14 @@
 
 **备选**：把不变量写进 pack schema 的 server 白名单——被否。`blueprint-author` 同时提供写面，server 级白名单会连写面一起放行，挡住的是叶位置而不是 server 归属；判叶所在 server 才是这条契约的判定对象。
 
+### D10 编制外角色的排他判据落在「下发面」，不落在声明面
+
+**选择**：`validateTideTopology` 遇到 `!TIDE_PERMISSION_ROLES.includes(role)` 时，先按 `effectiveMcpTools` 的下发结果判一次「任何 `blueprint_*` 叶 → `TIDE_ROLE_MCP_TOOLS_FORBIDDEN`」，随后才 `continue`。
+
+**理由**：R1 S2 明写这个排他规则 MUST NOT 因角色不在名册而被跳过；但改编前实测（2026-12-23）：把 `tide-verifier` 改名 `tide-ghost` 并收窄到 `blueprint-author: ["blueprint_drafts_list"]`，叶真的下发，验证器只回一条 `TIDE_ROLE_MISSING`（说的是 verifier 不见了，不是谁拿到了叶），`FORBIDDEN` 零行——契约在这半边上没有读者（`verification-chain-must-reach-the-judge`）。判「下发面」而不是「声明面」：声明了却未保留 server、物化为空的形状是死通道，不构成授予；生效面才是运行时会真正拿到的能力。
+
+**备选**：让编制外角色走完整角色循环——被否。它们没有 duty face、没有 CLI-verb 授予，走完整循环会用「缺 duty tool」等无关错误淹没真正的排他判决；只判生效面就能指名道姓，且不会对无 pack 的公共 CI 形状误判。
+
 ## Risks / Trade-offs
 
 | 风险 | 缓解 |

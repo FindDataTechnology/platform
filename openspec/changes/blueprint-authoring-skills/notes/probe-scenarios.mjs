@@ -231,6 +231,18 @@ scenario("R1S2", "蓝图面只开给提案岗", () => {
     `[R1S2] planted non-roster '${ghost.id}': materialized=${carriesBlueprint(effectiveMcpTools(swapped, ghost))} judge reds=${ghostReds} (want 1)`,
   );
   expect(ghostReds === 1, `judge stayed green on a non-roster role carrying the blueprint leaf`);
+  // The local scan above is the probe's own judge. The SHIPPED validator is
+  // the one that matters at delivery; before 2026-12-23 it skipped every role
+  // outside TIDE_PERMISSION_ROLES before the blueprint checks, so this shape
+  // returned only TIDE_ROLE_MISSING and no FORBIDDEN row.
+  const ghostRes = validateTideTopology({ rolesManifest: swapped, fleetManifest: load().fleetManifest });
+  console.log(
+    `[R1S2] planted non-roster '${ghost.id}': validator ok=${ghostRes.ok} codes=${JSON.stringify(codes(ghostRes))} (want ok=false with FORBIDDEN)`,
+  );
+  expect(
+    has(ghostRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", ghost.id, "blueprint_drafts_list"),
+    "the validator skipped a non-roster role carrying the blueprint leaf",
+  );
 
   // Second red-once control: a ROSTER non-proposer (reviewer) narrowed onto the
   // home server's read leaf, with the pack declaration agreeing. This is the
@@ -261,6 +273,20 @@ scenario("R1S2", "蓝图面只开给提案岗", () => {
   expect(
     has(reviewerRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-reviewer", "only 'tide-proposer' holds it"),
     "no FORBIDDEN naming the reviewer and the single-owner rule",
+  );
+
+  // Third red-once control: the proposer itself renamed. The roster misses a
+  // proposer (TIDE_ROLE_MISSING), but the renamed role still receives the leaf;
+  // the exclusivity rule keys on the role id and must red there too.
+  const renamed = clone(rolesManifest);
+  renamed.agents.find((a) => a.id === "tide-proposer").id = "tide-ghost";
+  const renamedRes = validateTideTopology({ rolesManifest: renamed, fleetManifest: load().fleetManifest });
+  console.log(
+    `[R1S2] renamed proposer: validator ok=${renamedRes.ok} codes=${JSON.stringify(codes(renamedRes))} (want FORBIDDEN on 'tide-ghost')`,
+  );
+  expect(
+    has(renamedRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-ghost", "blueprint_drafts_list"),
+    "the validator did not book a renamed proposer still receiving the leaf",
   );
   return seen;
 });
