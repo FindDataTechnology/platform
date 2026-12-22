@@ -567,7 +567,7 @@ scenario("R2S4", "缺整张清单按整包放行同样判红", () => {
 });
 
 // ── R2 S5: 蓝图叶挂错 server ───────────────────────────────────────────────
-scenario("R2S5", "蓝图叶挂错 server 判红（含重复声明）", () => {
+scenario("R2S5", "蓝图叶挂错 server 判红（含重复声明与 allowlist 停放）", () => {
   const { rolesManifest, fleetManifest } = load();
   const out = [];
 
@@ -623,6 +623,36 @@ scenario("R2S5", "蓝图叶挂错 server 判红（含重复声明）", () => {
     "no WRONG_SERVER naming tide-proposer + fd-memory on the duplicated shape",
   );
   out.push(...rd.errors.map((e) => `b: ${e.code} | ${e.error}`));
+
+  // (c) ALLOWLIST-ONLY: park the leaf in fd-memory's allowTools and let no role
+  //     name it. Nothing is delivered (the role narrowing stays clean), so this
+  //     is a declaration-layer shape — and before the server-layer half of the
+  //     rule existed it read ok=true on a real pack copy. R2 says a blueprint
+  //     leaf appearing on another server is a wrong home; the allowlist is
+  //     where it appears, so the judgment must name the server and the leaf.
+  const parked = clone(rolesManifest);
+  const fd3 = parked.mcpServers.find((m) => m.registryName === TIDE_MEMORY_SERVER);
+  fd3.allowTools = [...fd3.allowTools, "blueprint_drafts_list"];
+  const parkProposer = parked.agents.find((a) => a.id === "tide-proposer");
+  console.log(`[R2S5c] parked proposer effective = ${JSON.stringify(effectiveMcpTools(parked, parkProposer))}`);
+  expect(
+    !(effectiveMcpTools(parked, parkProposer)[TIDE_MEMORY_SERVER] ?? []).includes("blueprint_drafts_list"),
+    "the parked allowlist leaf reached the proposer at runtime — the shape is no longer declaration-only",
+  );
+  const rp = validateTideTopology({ rolesManifest: parked, fleetManifest });
+  console.log(`[R2S5c] ok=${rp.ok} codes=${JSON.stringify(codes(rp))}`);
+  for (const e of rp.errors) console.log(`[R2S5c]   ${e.code} | ${e.error}`);
+  expect(rp.ok === false, "validator stayed green with the leaf parked on another server's allowlist");
+  expect(
+    rp.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER" &&
+        /server 'fd-memory' allowlist/.test(e.error) &&
+        /blueprint_drafts_list/.test(e.error),
+    ),
+    "no WRONG_SERVER naming the fd-memory allowlist and blueprint_drafts_list",
+  );
+  out.push(...rp.errors.map((e) => `c: ${e.code} | ${e.error}`));
 
   // Green half: the live pack rides blueprint-author only.
   const live = validateTideTopology({ rolesManifest, fleetManifest });
@@ -748,7 +778,7 @@ const COVERS = Object.freeze({
     R2S2: ["topology 先授、pack 未声明判红"],
     R2S3: ["server 清单与 mcpTools 同面，两个单边各自判红"],
     R2S4: ["缺整张清单按整包放行同样判红"],
-    R2S5: ["蓝图叶挂错 server 判红（含重复声明）"],
+    R2S5: ["蓝图叶挂错 server 判红（含重复声明与 allowlist 停放）"],
     R3S1: ["第二 server 的叶不被记忆义务误判"],
     R3S2: ["记忆 server 掉工具仍判红"],
   }),

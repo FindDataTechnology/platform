@@ -29,7 +29,7 @@
 
 提案岗蓝图面 MUST 两处同时声明：pack 的 `resources.mcpServers` + `mcpTools["blueprint-author"]`（恰 `["blueprint_drafts_list"]`）与 topology 的 `TIDE_ROLE_TOOLS["tide-proposer"]`。`mcpServers` 清单与 `mcpTools` 键集合 MUST 同面：单边编辑、或省略清单留下未收窄的 server，均判红。
 
-蓝图读面 MUST 只骑 `blueprint-author`：任何 `blueprint_*` 叶出现在其它 server 上（移动或重复声明）均判 `TIDE_ROLE_MCP_TOOLS_WRONG_SERVER`。该禁令 MUST 对全部角色生效，不只提案岗。
+蓝图读面 MUST 只骑 `blueprint-author`：任何 `blueprint_*` 叶出现在其它 server 上（移动、重复声明，或只写进该 server 的 `allowTools` 而尚无角色声明）均判 `TIDE_ROLE_MCP_TOOLS_WRONG_SERVER`。该禁令 MUST 对全部角色与 pack 的 server 清单本身生效，不只提案岗。
 
 #### Scenario: pack 先扩、topology 未跟上判红
 
@@ -51,10 +51,10 @@
 - **WHEN** 任意非提案岗省去 `resources.mcpServers`（对该维度缺省），而它没有在 `mcpTools` 收窄 `blueprint-author`
 - **THEN** 判 `TIDE_ROLE_MCP_TOOLS_WIDEN`，点名的 server 是 `blueprint-author`；**反向对照**：清单同样缺省、但每个 server 都在 `mcpTools` 里出现时，`effectiveMcpTools` 仍按角色收窄（与 `mcpTools` 求交），不得被这条误判成 widen
 
-#### Scenario: 蓝图叶挂错 server 判红（含重复声明）
+#### Scenario: 蓝图叶挂错 server 判红（含重复声明与 allowlist 停放）
 
-- **WHEN** 把 `blueprint_drafts_list` 从 `blueprint-author` 移到 `fd-memory`（同宽的那个 server allowlist 也放宽），或同时在两个 server 上各声明一份
-- **THEN** `TIDE_ROLE_MCP_TOOLS_WRONG_SERVER` 点名角色、错误的 server 名与叶名；`effectiveMcpTools` 的物化结果同时证明该叶真的会下发（判据不得凭空）；活 pack 上该判据零命中
+- **WHEN** 把 `blueprint_drafts_list` 从 `blueprint-author` 移到 `fd-memory`（同宽的那个 server allowlist 也放宽），或同时在两个 server 上各声明一份，或只把该叶加进 `fd-memory` 的 `allowTools` 而没有任何角色声明它
+- **THEN** `TIDE_ROLE_MCP_TOOLS_WRONG_SERVER` 点名角色（存在角色声明时）、错误的 server 名与叶名；前两种形状另须由 `effectiveMcpTools` 的物化结果证明该叶真的会下发（判据不得凭空），第三种形状须证明物化面**不投放**该叶（这是清单层的半成品，不是活通道，判据仍须点名它）；活 pack 上该判据零命中
 
 ### Requirement: 记忆义务按 server 施加
 

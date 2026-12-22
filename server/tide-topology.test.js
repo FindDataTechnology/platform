@@ -386,6 +386,45 @@ test("red: a blueprint leaf on any server but blueprint-author is a dead channel
     JSON.stringify(dupRes.errors),
   );
 
+  // Part 3: park the leaf in fd-memory's ALLOWLIST and let NO role name it.
+  // Before this half, the one-server rule only read role `mcpTools`, so this
+  // shape read `ok=true errors=[]` on a real pack copy while the pack had
+  // declared the leaf a home the server does not serve — R2 says "any
+  // blueprint_* leaf appearing on another server" is WRONG_SERVER, and the
+  // allowlist is where a leaf appears on a server. Runtime half first: nothing
+  // is delivered here (no role narrows the server to that leaf), which is why
+  // this shape is a declaration-layer defect and not a live channel — the
+  // judgment must still name it, or the sentence overclaims what it judges.
+  const parked = clone(rolesManifest);
+  const fd3 = parked.mcpServers.find((m) => m.registryName === "fd-memory");
+  fd3.allowTools = [...fd3.allowTools, "blueprint_drafts_list"];
+  for (const agent of parked.agents) {
+    assert.ok(
+      !JSON.stringify(effectiveMcpTools(parked, agent)).includes("blueprint_drafts_list") ||
+        agent.id === "tide-proposer",
+      "runtime check: the parked leaf must not be delivered to a non-proposer role",
+    );
+  }
+  const parkProposer = parked.agents.find((a) => a.id === "tide-proposer");
+  assert.deepEqual(
+    Object.keys(effectiveMcpTools(parked, parkProposer)).sort(),
+    ["blueprint-author", "fd-memory"],
+    "runtime check: the proposer's channel set is unchanged by the parked allowlist leaf",
+  );
+  assert.ok(
+    !(effectiveMcpTools(parked, parkProposer)["fd-memory"] ?? []).includes("blueprint_drafts_list"),
+    "runtime check: the parked leaf must not reach the proposer through fd-memory",
+  );
+  const parkRes = validateTideTopology({ rolesManifest: parked, fleetManifest });
+  assert.equal(parkRes.ok, false, "a blueprint leaf parked on another server's allowlist must not pass");
+  assert.ok(
+    parkRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER" && /server 'fd-memory' allowlist/.test(e.error) && /blueprint_drafts_list/.test(e.error),
+    ),
+    JSON.stringify(parkRes.errors),
+  );
+
   // Green half: the live pack puts the leaf on blueprint-author only.
   assert.equal(
     validateTideTopology({ rolesManifest, fleetManifest }).errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER").length,

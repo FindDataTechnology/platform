@@ -390,6 +390,26 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
   const mcpByName = new Map(
     (Array.isArray(rolesManifest?.mcpServers) ? rolesManifest.mcpServers : []).map((m) => [m?.registryName, m]),
   );
+  // The one-server rule has a SERVER-layer face the role narrowing never shows:
+  // a `blueprint_*` leaf parked in another server's `allowTools` names no role at
+  // all, so every check below reads green while the pack has declared a home the
+  // server cannot serve. It is one edit away from delivery — any role that keeps
+  // that server without an mcpTools narrowing is already booked WIDEN, and one
+  // that narrows it to this leaf is booked WRONG_SERVER. The allowlist itself is
+  // where the leaf "appears on another server" (R2), so judge it there, once, and
+  // not per role (which would repeat the same row seven times).
+  for (const [server, entry] of mcpByName) {
+    if (server === TIDE_BLUEPRINT_SERVER) continue;
+    const leaves = Array.isArray(entry?.allowTools) ? entry.allowTools : [];
+    for (const tool of leaves) {
+      if (!String(tool ?? "").startsWith("blueprint_")) continue;
+      fail(
+        errors,
+        "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER",
+        `server '${server}' allowlist carries blueprint leaf '${tool}' — the blueprint read face must ride '${TIDE_BLUEPRINT_SERVER}'`,
+      );
+    }
+  }
   for (const agent of agents) {
     const role = agent?.id;
     if (!TIDE_PERMISSION_ROLES.includes(role)) continue;
