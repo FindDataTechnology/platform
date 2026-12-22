@@ -122,3 +122,14 @@ B=生产 pod 重建数据集（生产库只读 + LLM 预算 + 86GB 级 GPU，dra
 - **2.1 Qdrant 一致性探针**：`--fetch-only` 对零抽样、768 维旧口径恒 exit 0（对 HEAD 实测），现空样本/维度不符/正文为空 → exit 1，缺 URL/连不上/报告写不出 → exit 2；拆纯函数、去 numpy 依赖、依赖惰性导入；空 dict 向量不再抛 `StopIteration`。
 - 读数：单测 `suites=10 failed=0 tests=284`（上轮 269）；shell `shell_suites=6 failed=0 assertions=66`（上轮 53）；`openspec validate lex-private-distribution-full --strict` EXIT=0（INFO skip_specs）。新增钉测对 HEAD 旧件真红（3.1 5F、3.2 2F、5.1 3F、2.1 零抽样/768 维实测 exit 0）。见 `notes/21.0-install-chain-and-smoke-exit-fail-closed.md`。
 - 环境门任务（0.2/0.3/1.1/1.2/2.1 权重与断网实测/3.1 隔离环境一键安装/3.2 真机 N→N+1/4.1 wire 会签/5.1 整机冒烟/5.2 主 spec 注记）全部保持未勾，如实报 BLOCKED(needs-environment)，阻塞项与解除条件不变。CI 判据仍结构性 no-run（分支未推公开仓）。
+
+## 本轮收口（2026-12-23，波次 backlog-1797958411525-zs206h，基线 ab32bcee0）
+
+**代码侧本轮（第 22 轮，三类 fail-open / 落盘失败码收口，非复跑；5.1 两处只报不修）**：
+
+- **2.1 一致性判据的阈值其本身没被判定**：`verify_embedding_consistency.py` 实测 `--threshold 0` 让正交向量 2/2 通过 **exit 0**、`--threshold -1` 让反向向量通过、NaN 不可判；`--allow-partial` 对「0 条通过」仍 exit 0（上轮只修了空样本）。修：纯函数 `threshold_problem()` 限 `0 < t <= 1` 且有限（读输入前 exit 2）；`passed == 0` 恒 exit 1。新增 4 测（旧码 4F 真红）。
+- **4.1 抽样下限可被参数关掉**：`--min-samples 0` / 负数让 `unique < min_samples` 恒假（实测 1 条样本 ok=true exit 0）。修：`check_provenance` 对非正下限抛 `ValueError`（纯函数面同挡），CLI 具名 exit 2；`--out`/`--markdown` 落盘失败从裸栈改为具名 exit 2。新增 4 测（旧码 4F）。
+- **2.1 / 3.2 落盘失败裸栈落成判定码**：`--manifest-out` 是目录（2.1）、报告输出是目录/父路径是文件（3.2）旧口径 exit 1——分别与「权重不完整」「任一项 FAIL」同码。修：具名「写入失败」exit 2。新增 4 测（旧码 4E）。
+- **只报不修（越出白名单，按硬约束报回调度岗）**：`offline-deliverables/5.1-offline-smoke/` 不在本卡允许改的文件清单内，两处实测缺口不落地——① `run-offline-smoke.sh` 汇总六处依赖 `awk`，最小 PATH 无 awk 时计数全空 → 报告空判定 + **exit 0**（BLOCKED/FAIL 被当全绿）；② `apply-offline-incremental.sh` 缺 awk 把**好包**判 exit 1，冒烟器 SMK-12 因此对好包记「坏包拒绝 PASS」。两处均已在临时树验证过修法与钉测（2F / 1F 真红 → 全绿）后整体还原。解除：下一卡白名单纳入 `5.1-offline-smoke/`。证据与复现命令见 `notes/22.0-md-verdict-and-consistency-threshold-fail-closed.md` §2。
+- 读数：单测 `suites=10 failed=0 tests=299`（上轮 287）；shell `shell_suites=6 failed=0 assertions=69`（与上轮持平）；跑批器钉测 `shell_assertions=4 failed=0`；`openspec validate lex-private-distribution-full --strict` EXIT=0（INFO skip_specs）。见 `notes/22.0-md-verdict-and-consistency-threshold-fail-closed.md`。
+- 环境门任务（0.2/0.3/1.1/1.2/2.1 权重与断网实测/3.1 隔离环境一键安装/3.2 真机 N→N+1/4.1 wire 会签/5.1 整机冒烟/5.2 主 spec 注记）全部保持未勾，如实报 BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动权重/实例/推理路径。CI 判据仍结构性 no-run（分支未推公开仓）。

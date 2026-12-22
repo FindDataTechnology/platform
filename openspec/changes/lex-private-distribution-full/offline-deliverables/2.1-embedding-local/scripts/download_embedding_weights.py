@@ -364,8 +364,21 @@ def cmd_write_manifest(target: Path, out: Path, ignore_size_check: bool = False)
             )
             return 1
     manifest = build_manifest(files)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    # 落盘失败（输出是目录 / 父路径是文件 / 无权限）必须具名 exit 2：旧口径裸栈落成
+    # exit 1，与「权重不完整」同码，构建机分不清「包坏」还是「写不出 manifest」。
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+    except OSError as exc:
+        _fail(
+            [
+                f"[manifest][FAIL] manifest 写入失败: {type(exc).__name__}: {exc}",
+                "  解除: --manifest-out 指向可写的普通文件路径（不能是目录，父路径不能是文件）。",
+            ]
+        )
+        return 2
     print(f"[manifest] 写入 {out}: dir_sha256={manifest['directory_sha256']}")
     return 0
 

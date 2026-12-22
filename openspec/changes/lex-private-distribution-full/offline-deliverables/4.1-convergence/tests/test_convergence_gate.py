@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import io
 import json
@@ -286,6 +287,55 @@ class CliTest(unittest.TestCase):
         path.write_text("[]", encoding="utf-8")
         code, _ = self.run_cli(["gate", "--record", str(path)])
         self.assertEqual(code, 2)
+
+
+class CliMinSamplesGuardTest(unittest.TestCase):
+    """--min-samples <= 0 会关掉抽样下限判据（实测 1 条样本 + --min-samples 0 判 ok）。"""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _run(self, argv: list[str]) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cg.main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_zero_min_samples_is_rejected(self) -> None:
+        path = self.root / "samples.jsonl"
+        path.write_text(json.dumps(sample()) + "\n")
+        code, _out, err = self._run(["provenance", "--samples", str(path), "--min-samples", "0"])
+        self.assertEqual(code, 2)
+        self.assertIn("min-samples", err)
+
+    def test_negative_min_samples_is_rejected(self) -> None:
+        path = self.root / "samples.jsonl"
+        path.write_text(json.dumps(sample()) + "\n")
+        code, _out, err = self._run(["provenance", "--samples", str(path), "--min-samples", "-3"])
+        self.assertEqual(code, 2)
+        self.assertIn("min-samples", err)
+
+    def test_check_provenance_rejects_nonpositive_min_samples(self) -> None:
+        # 纯函数面也要挡：调用方不经过 CLI 时同样不能把下限关掉。
+        with self.assertRaises(ValueError):
+            cg.check_provenance([sample()], min_samples=0, now=NOW)
+
+    def test_gate_out_is_directory_is_named_exit_2(self) -> None:
+        # 实测旧口径写 --out/--markdown 到目录时裸栈落成 exit 2 前先打 NO-GO：
+        # 判定已输出但落盘失败，调用方可能把 stdout 的 NO-GO 当结论。
+        record = good_record()
+        rec_path = self.root / "record.json"
+        rec_path.write_text(json.dumps(record))
+        out_dir = self.root / "out-dir"
+        out_dir.mkdir()
+        code, _out, err = self._run(["gate", "--record", str(rec_path), "--out", str(out_dir)])
+        self.assertEqual(code, 2)
+        self.assertIn("写入失败", err)
+        self.assertNotIn("Traceback", err)
 
 
 class SampleTest(unittest.TestCase):

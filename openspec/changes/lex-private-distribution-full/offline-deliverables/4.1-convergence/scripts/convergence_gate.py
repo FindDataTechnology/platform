@@ -102,7 +102,13 @@ def check_provenance(
     min_samples: int = 100,
     now: datetime | None = None,
 ) -> dict:
-    """核对抽样返回的 source / stable_id / as_of。空样本不是 PASS。"""
+    """核对抽样返回的 source / stable_id / as_of。空样本不是 PASS。
+
+    `min_samples` 必须 ≥ 1：0 / 负数会让「unique query_id < min_samples」恒假，
+    抽样下限判据整条失效（实测 1 条样本 + --min-samples 0 判 ok=True exit 0）。
+    """
+    if not isinstance(min_samples, int) or isinstance(min_samples, bool) or min_samples < 1:
+        raise ValueError(f"min_samples 必须是 ≥1 的整数（收到 {min_samples!r}）")
     now = now or datetime.now(timezone.utc)
     errors: list[dict] = []
     namespaces: set[str] = set()
@@ -281,6 +287,18 @@ def render_markdown(result: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+class OutputWriteError(OSError):
+    """--out / --markdown 落盘失败（写不出证据 ≠ 判定为 NO-GO）。"""
+
+
+def _write_output(path: Path, text: str) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    except OSError as exc:
+        raise OutputWriteError(f"{path}: {type(exc).__name__}: {exc}") from exc
+
+
 def _load_json(path: str) -> dict:
     return json.loads(Path(path).read_text())
 
@@ -302,6 +320,14 @@ def main(argv: list[str] | None = None) -> int:
     prov.add_argument("--out", help="核对报告 JSON 输出路径")
 
     args = parser.parse_args(argv)
+    # CLI 面先挡：0 / 负数在 check_provenance 里会抛 ValueError，落进「输入不可读」的
+    # 泛化报错；这里给具名原因，让调用方知道是参数错而不是文件错。
+    if args.command == "provenance" and args.min_samples < 1:
+        print(
+            f"[convergence-gate][ERROR] --min-samples 必须是 ≥1 的整数（收到 {args.min_samples}）",
+            file=sys.stderr,
+        )
+        return 2
     try:
         if args.command == "provenance":
             report = check_provenance(
@@ -312,7 +338,7 @@ def main(argv: list[str] | None = None) -> int:
             text = json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True)
             print(text)
             if args.out:
-                Path(args.out).write_text(text + "\n")
+                _write_output(Path(args.out), text + "\n")
             return 0 if report["ok"] else 1
 
         record = _load_json(args.record)
@@ -323,10 +349,14 @@ def main(argv: list[str] | None = None) -> int:
         text = json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True)
         print(text)
         if args.out:
-            Path(args.out).write_text(text + "\n")
+            _write_output(Path(args.out), text + "\n")
         if args.markdown:
-            Path(args.markdown).write_text(render_markdown(result))
+            _write_output(Path(args.markdown), render_markdown(result))
         return 0 if result["verdict"] == "GO" else 1
+    except OutputWriteError as exc:
+        # 判定已算出但落不了盘：具名 exit 2，不把「写不出证据」冒充成 NO-GO(1)
+        print(f"[convergence-gate][ERROR] 判定写入失败: {exc}", file=sys.stderr)
+        return 2
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"[convergence-gate][ERROR] 输入不可读: {exc}", file=sys.stderr)
         return 2

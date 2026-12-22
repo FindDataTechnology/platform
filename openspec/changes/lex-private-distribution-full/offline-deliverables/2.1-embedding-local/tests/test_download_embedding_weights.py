@@ -247,6 +247,44 @@ class TestRed(FixtureCase):
         self.assertIn("不是目录", err.getvalue())
 
 
+class TestManifestOutputPath(FixtureCase):
+    """--manifest-out 写不出来时必须具名退出，而不是裸栈冒充「校验失败」。"""
+
+    def test_manifest_out_is_directory_is_named_exit_1(self) -> None:
+        # 实测旧口径 IsADirectoryError 栈 + exit 1：退出码与「权重不完整」同码，
+        # 构建机分不清「目录坏」还是「包坏」。
+        out_dir = self.tmp / "out-dir"
+        out_dir.mkdir()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = weights.main(
+                [
+                    "--write-manifest", str(self.weights_dir),
+                    "--manifest-out", str(out_dir),
+                    "--ignore-size-check",
+                ]
+            )
+        self.assertEqual(code, 2)
+        self.assertIn("manifest 写入失败", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
+
+    def test_manifest_out_parent_is_file_is_named_exit_2(self) -> None:
+        blocker = self.tmp / "not-a-dir"
+        blocker.write_text("plain file", encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = weights.main(
+                [
+                    "--write-manifest", str(self.weights_dir),
+                    "--manifest-out", str(blocker / "m.json"),
+                    "--ignore-size-check",
+                ]
+            )
+        self.assertEqual(code, 2)
+        self.assertIn("manifest 写入失败", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
+
+
 class TestManifestMustBeJudged(FixtureCase):
     """传了 manifest 就必须能真比对：空/缺键 manifest 不得静默放行（fail-open 回归）。"""
 

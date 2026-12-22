@@ -6,7 +6,9 @@
 """
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
 import tempfile
 import unittest
@@ -191,6 +193,30 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("| 语料 | 0 | 0 | PASS |", markdown)
         self.assertIn("| 语料 | 0 | 0 | PASS |", markdown.split("## 2.")[1])
+
+    def test_output_path_is_directory_is_named_exit_2_not_traceback(self) -> None:
+        # 实测旧口径 IsADirectoryError 栈 + exit 1：exit 1 在渲染器里是「任一项 FAIL」
+        # 的判定码，写不出报告被误读成升级数据有差异。
+        write_full_set(self.root)
+        out_dir = self.root / "out-dir"
+        out_dir.mkdir()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = rr.main([str(self.root), str(out_dir)])
+        self.assertEqual(code, 2)
+        self.assertIn("报告写入失败", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
+
+    def test_output_parent_is_file_is_named_exit_2_not_traceback(self) -> None:
+        write_full_set(self.root)
+        blocker = self.root / "plain-file"
+        blocker.write_text("x", encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = rr.main([str(self.root), str(blocker / "report.md")])
+        self.assertEqual(code, 2)
+        self.assertIn("报告写入失败", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
 
     def test_usage_error(self) -> None:
         self.assertEqual(rr.main([]), 1)

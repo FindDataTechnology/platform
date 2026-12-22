@@ -396,6 +396,82 @@ class TestCli(unittest.TestCase):
             )
         self.assertEqual(code, 0)
 
+    def test_threshold_zero_is_rejected(self) -> None:
+        # --threshold 0 让正交向量（cosine=0）全部「通过」（实测 exit 0）：
+        # 判据在真实数据上不可能红，等于把一致性验收关掉。
+        self.candidates.write_text(
+            json.dumps({1: [0.0, 1.0], 2: [1.0, 0.0]}), encoding="utf-8"
+        )
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            code = consistency.main(
+                [
+                    "--samples", str(self.samples),
+                    "--candidates", str(self.candidates),
+                    "--dim", "2",
+                    "--threshold", "0",
+                ]
+            )
+        self.assertEqual(code, 2)
+        self.assertIn("threshold", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
+
+    def test_negative_threshold_is_rejected(self) -> None:
+        # -1：方向相反的向量（cosine=-1）也会通过（实测 exit 0）
+        self.candidates.write_text(
+            json.dumps({1: [-1.0, 0.0], 2: [0.0, -1.0]}), encoding="utf-8"
+        )
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            code = consistency.main(
+                [
+                    "--samples", str(self.samples),
+                    "--candidates", str(self.candidates),
+                    "--dim", "2",
+                    "--threshold", "-1",
+                ]
+            )
+        self.assertEqual(code, 2)
+        self.assertIn("threshold", err.getvalue())
+
+    def test_nan_threshold_is_rejected(self) -> None:
+        # NaN 与任何 cosine 比较都为 False：全部样本静默记 FAIL 且 exit 2 之外的
+        # 路径不可判；阈值必须先验形状。
+        self.candidates.write_text(
+            json.dumps({1: [1.0, 0.0], 2: [0.0, 1.0]}), encoding="utf-8"
+        )
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            code = consistency.main(
+                [
+                    "--samples", str(self.samples),
+                    "--candidates", str(self.candidates),
+                    "--dim", "2",
+                    "--threshold", "nan",
+                ]
+            )
+        self.assertEqual(code, 2)
+        self.assertIn("threshold", err.getvalue())
+
+    def test_allow_partial_does_not_green_total_failure(self) -> None:
+        # 2 条样本全部不通过（0/2）不是「部分不通过」：旧口径 --allow-partial
+        # 判 exit 0（实测），整份证据全红却盖绿章。
+        self.candidates.write_text(
+            json.dumps({1: [0.0, 1.0], 2: [1.0, 0.0]}), encoding="utf-8"
+        )
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            code = consistency.main(
+                [
+                    "--samples", str(self.samples),
+                    "--candidates", str(self.candidates),
+                    "--dim", "2",
+                    "--allow-partial",
+                ]
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("全部样本不通过", err.getvalue())
+
     def test_allow_partial_does_not_green_empty_samples(self) -> None:
         # --allow-partial 允许部分样本不过，不允许零证据（旧口径 exit 0）
         empty = self.tmp / "empty.json"

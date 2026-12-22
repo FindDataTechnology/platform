@@ -9,7 +9,7 @@
     <kind>_rollback_diff.json N vs 回退后对比
 
 缺文件时如实写 BLOCKED，不填伪数；判定只认 PASS / FAIL，其余字符串记 INVALID。
-退出码：0=升级与回退均 PASS；1=任一项 FAIL；2=BLOCKED（缺数据）；
+退出码：0=升级与回退均 PASS；1=任一项 FAIL；2=BLOCKED（缺数据）或报告写不出（输入/IO）；
         3=INVALID（对账文件形状不对）。
 """
 from __future__ import annotations
@@ -243,8 +243,21 @@ def main(argv: list[str] | None = None) -> int:
     out = Path(args[1])
     docs = collect(rdir)
     lines, verdict_block = render(docs, str(rdir))
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("\n".join(lines) + "\n")
+    # 报告写不出是输入/IO 错误（exit 2），不是「任一项 FAIL」（exit 1）：旧口径
+    # 裸栈落成 exit 1，写不出报告的机器被读成升级数据有差异（实测 IsADirectoryError）。
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text("\n".join(lines) + "\n")
+    except OSError as exc:
+        print(
+            f"[render-report][FAIL] 报告写入失败: {type(exc).__name__}: {exc}",
+            file=sys.stderr,
+        )
+        print(
+            "[render-report] 解除: 输出路径须指向可写普通文件（不能是目录，父路径不能是文件）。",
+            file=sys.stderr,
+        )
+        return 2
     print(f"Report rendered: {out}")
     print("upgrade_integrity={} rollback_viability={} missing={}".format(
         verdict_block["upgrade_integrity"],

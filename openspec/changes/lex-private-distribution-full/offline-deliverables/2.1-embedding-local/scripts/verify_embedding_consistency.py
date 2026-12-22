@@ -13,6 +13,11 @@
 时任何一条不过即退出码 1。样本为空是**失败**，不是「0% 通过」——空样本跑出 0 或 100
 都是假绿。
 
+阈值必须落在 (0, 1]：`--threshold 0` 让正交向量（cosine=0）全部通过、`--threshold -1`
+让反向向量（cosine=-1）也通过、NaN 与任何比较都为假——三种都实测 exit 0 盖绿，
+把一致性验收整条关掉。`--allow-partial` 只放宽「部分样本不过」，不放宽「0 条通过」：
+全部样本不通过（含空样本）恒 exit 1。
+
 用法：
     verify_embedding_consistency.py --samples samples.json \
         --candidates candidates.json --threshold 0.99 --report-out report.json
@@ -114,6 +119,23 @@ def normalize_candidates(raw: Any) -> Dict[str, List[float]]:
     raise ValueError("candidates 顶层必须是 object 或 array")
 
 
+def threshold_problem(threshold: Any) -> Optional[str]:
+    """阈值合法性：必须有限且落在 (0, 1]。
+
+    0 让正交向量通过、负数让反向向量通过、NaN 与任何比较都为假——三者都让这条
+    一致性判据在真实数据上不可能按预期红。返回 None 表示合法。
+    """
+    try:
+        value = float(threshold)
+    except (TypeError, ValueError):
+        return f"threshold 不是数值: {threshold!r}"
+    if not math.isfinite(value):
+        return f"threshold 必须有限（收到 {threshold!r}）"
+    if not 0.0 < value <= 1.0:
+        return f"threshold 须在 (0, 1]（收到 {threshold!r}）"
+    return None
+
+
 def compare(
     samples: List[Dict[str, Any]],
     candidates: Dict[str, List[float]],
@@ -212,6 +234,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not args.candidates and not args.model_dir:
         parser.error("需要 --candidates 或 --model-dir 之一")
 
+    problem = threshold_problem(args.threshold)
+    if problem:
+        print(f"[consistency][FAIL] {problem}", file=sys.stderr)
+        return 2
+
     try:
         samples = normalize_samples(load_json(Path(args.samples)))
         if args.candidates:
@@ -255,6 +282,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     # --allow-partial 允许「部分样本不过」，不允许「零证据」：空样本是失败，
     # 不是 0/0 的通过（实测 --allow-partial + [] 旧口径 exit 0）。
     if summary["total_samples"] == 0:
+        return 1
+    # 同理不允许「0 条通过」：2/2 都不过不是「部分不通过」，整份证据全红时
+    # --allow-partial 仍判 exit 0（实测），等于把全红报告盖成通过。
+    if summary["passed"] == 0:
+        print(
+            f"[consistency][FAIL] 全部样本不通过（0/{summary['total_samples']}）；"
+            "--allow-partial 只允许部分不通过",
+            file=sys.stderr,
+        )
         return 1
     return 0 if args.allow_partial else 1
 
