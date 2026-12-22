@@ -1,0 +1,113 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+# 判据来自 openspec/changes/facet-work-runtime 的规格与 design.md。
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-work-runtime
+    harness: doubao
+    priority: 200
+    files:
+      - packages/facet-kernel/src/work.js
+      - packages/facet-kernel/src/index.js
+      - test/facet-work-session-executor.test.mjs
+    acceptance:
+      - id: session-executor-suite
+        kind: command-succeeds
+        command: node --test test/facet-work-session-executor.test.mjs test/facet-work-engine.test.mjs
+        note: |
+          新增 test/facet-work-session-executor.test.mjs 覆盖：
+          (1) createSessionHarnessExecutor 注入 openSession，session.turn 返回 {text:"ok",stopReason:"end_turn"}
+              → 任务 committed、ledger/evidence 含输出、session.stop() 被调用；
+          (2) stopReason="cancelled" 与 openSession 抛错 → predicate_failed，绝不是 committed；
+          (3) 无 harness 执行器时 harness 任务 → not_executed/no_executor；
+          (4) 构造 state="working" 且 leaseExpiresAt 已过期的周期任务，engine.tick(now) 后不再 working、
+              有失败 evidence/run 记录且 nextAt 为未来窗口；未过期 working 行保持不动。
+          既有 test/facet-work-engine.test.mjs 必须继续全绿（不破坏旧导出/createHarnessExecutor）。
+      - id: kernel-exports
+        kind: command-succeeds
+        command: node -e "import('./packages/facet-kernel/src/work.js').then(m=>{if(typeof m.createSessionHarnessExecutor!=='function')throw new Error('createSessionHarnessExecutor not exported');console.log('ok')})"
+        note: "内核导出新会话执行器；旧 createHarnessExecutor 仍可用。"
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-work-runtime
+    harness: doubao
+    needs: ["1.1"]
+    priority: 200
+    files:
+      - facet/cli/work-commands.mjs
+      - facet/cli/work-commands.test.mjs
+      - facet/cli/work-session.mjs
+      - facet/cli/facet.js
+    acceptance:
+      - id: work-cli-suite-green
+        kind: command-succeeds
+        command: node --test facet/cli/work-commands.test.mjs
+        note: |
+          测试必须在临时 FACET_ROOT 下、经真实 CLI/模块完成：
+          (1) facet work declare/list/show/ledger/pause/resume/cancel/run-now/tick/up 命令族可用；
+          (2) 声明 requires.kinds=["harness"] 的卡片，FACET_WORK_ACP_SPEC 指向
+              {"command": process.execPath, "args": ["scripts/lib/dsh-contracts/fake-acp-agent.mjs", "--mode=normal"]}，
+              facet work run-now <id> 后状态 committed，ledger 含 fake acp ok 且 executor=harness；
+          (3) 无可用 ACP agent 时 harness 任务为 not_executed/no_executor，不伪造 committed；
+          (4) 同 root/space 并发 tick 一胜一 BUSY；同窗口不重复 run；
+          (5) pause 后 tick 不触发，resume 从未来窗口继续；cancel → abandoned；run-now 不改周期 nextAt。
+      - id: facet-cli-intercept
+        kind: command-succeeds
+        command: bash -c 't=$(mktemp -d); FACET_ROOT="$t" node facet/cli/facet.js work list --json; rc=$?; rm -rf "$t"; exit $rc'
+        note: "facet work 在同一 CLI 入口可调用（早期拦截，不污染既有 facet task / parseArgs）。"
+      - id: cli-regression-green
+        kind: command-succeeds
+        command: node --test test/facet-work-engine.test.mjs
+        note: "既有 work engine 测试不被 CLI 接线破坏。"
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: facet-work-runtime
+    harness: doubao
+    needs: ["1.1", "1.2"]
+    priority: 300
+    files: []
+    acceptance:
+      - id: review-tests-green
+        kind: command-succeeds
+        command: node --test test/facet-work-session-executor.test.mjs facet/cli/work-commands.test.mjs test/facet-work-engine.test.mjs
+        note: "审查岗复跑全部相关测试并检查：没有第二套存储/状态、unknown/cancelled 不判成功、过期恢复不伪造成功、没有在主树改动。"
+      - id: review-verdict-pass
+        kind: file-contains
+        target: openspec/changes/facet-work-runtime/notes/review.md
+        expect: "verdict: pass"
+        note: "审查岗将结论写入 notes/review.md，含反例/边界说明。"
+    cls: codeable
+
+  - id: "2.2"
+    kind: verify
+    role: tide-verifier
+    change: facet-work-runtime
+    harness: doubao
+    needs: ["2.1"]
+    priority: 300
+    files: []
+    acceptance:
+      - id: openspec-strict-zero
+        kind: command-succeeds
+        command: openspec validate facet-work-runtime --strict
+      - id: blueprint-strict-green
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs --strict product-blueprints/facet-core.yaml
+      - id: e2e-fake-acp-verification
+        kind: command-succeeds
+        command: bash -c 't=$(mktemp -d); spec=$(node -e "console.log(JSON.stringify({command:process.execPath,args:[\"scripts/lib/dsh-contracts/fake-acp-agent.mjs\",\"--mode=normal\"]}))"); printf "%s\n" "{\"schema\":\"run-card/1\",\"id\":\"verify-dogfood\",\"input\":{\"prompt\":\"say ok\"},\"requires\":{\"kinds\":[\"harness\"],\"capabilities\":[]},\"acceptance\":[{\"id\":\"ran\",\"kind\":\"command-succeeds\"}],\"budget\":{},\"deadline\":{\"seconds_max\":60},\"allowed_harnesses\":[]}" > "$t/card.json"; FACET_ROOT="$t" FACET_WORK_ACP_SPEC="$spec" node facet/cli/facet.js work declare --card "$t/card.json" >/dev/null && FACET_ROOT="$t" FACET_WORK_ACP_SPEC="$spec" node facet/cli/facet.js work run-now verify-dogfood --json > "$t/out.json" && grep -q "committed" "$t/out.json" && FACET_ROOT="$t" node facet/cli/facet.js work ledger --task verify-dogfood --json > "$t/ledger.json" && grep -q "fake acp ok" "$t/ledger.json"; rc=$?; rm -rf "$t"; exit $rc'
+        note: "独立进程端到端：真实 fake ACP stdio 子进程、CLI 声明→run-now→ledger；确认不是只在单元测试里 mock。"
+      - id: verify-verdict-pass
+        kind: file-contains
+        target: openspec/changes/facet-work-runtime/notes/verify.md
+        expect: "verdict: pass"
+        note: "验证岗在 notes/verify.md 记录以上命令真实输出与结论。"
+    cls: codeable
