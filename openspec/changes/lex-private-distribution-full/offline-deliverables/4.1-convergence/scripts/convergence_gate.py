@@ -294,7 +294,10 @@ def evaluate_gate(record: dict, provenance: dict | None, now: datetime | None = 
     # 一份手写/放宽口径跑出的 ok=true 报告（expected_source=business-mcp）旧口径直接 GO
     # （实测 120 条 business-mcp 样本 → verdict GO、exit 0），等于 V3 的「双轨比对证据」
     # 换成对侧工具自己的抽样也成立。
-    if provenance.get("ok") is True and isinstance(provenance.get("expected_source"), str):
+    # provenance 可能为 None（缺 --provenance）或非 dict（报告形状坏）：上面的分支已记
+    # PROVENANCE_REPORT_MISSING/INVALID，这里不能再裸解引用——旧口径在缺报告时抛
+    # AttributeError，闸不是判 NO-GO 而是崩栈，CLI 落成非约定退出码。
+    if isinstance(provenance, dict) and provenance.get("ok") is True and isinstance(provenance.get("expected_source"), str):
         if provenance["expected_source"] != EXPECTED_SOURCE:
             blockers.append({
                 "id": "V3",
@@ -302,7 +305,7 @@ def evaluate_gate(record: dict, provenance: dict | None, now: datetime | None = 
                 "detail": f"报告 expected_source={provenance['expected_source']!r}，"
                 f"checklist 要求 {EXPECTED_SOURCE!r}",
             })
-    if provenance.get("ok") is True and isinstance(provenance.get("namespaces"), list):
+    if isinstance(provenance, dict) and provenance.get("ok") is True and isinstance(provenance.get("namespaces"), list):
         if len(provenance["namespaces"]) > 1:
             blockers.append({
                 "id": "V3",
