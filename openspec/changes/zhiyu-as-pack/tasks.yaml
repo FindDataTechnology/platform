@@ -1,0 +1,32 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: zhiyu-as-pack
+    files:
+      - packs/zhiyu/manifest.json
+      - scripts/test-zhiyu-pack.mjs
+    acceptance:
+      - id: zhiyu-pack-contract
+        kind: command-succeeds
+        command: node --test scripts/test-zhiyu-pack.mjs
+        note: "正例 manifest 通过 validatePackManifest 且 agents/skills/mcpServers/facade 齐备；负例删任一类或 facade 引用不存在的角色/技能被判红并点名；surfaces 显示态契约保留（nav+/zhiyu）。"
+      - id: openspec-valid
+        kind: command-succeeds
+        command: npx openspec validate zhiyu-as-pack --strict
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: zhiyu-as-pack
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: zhiyu-pack-contract-verify
+        kind: command-succeeds
+        command: node --test scripts/test-zhiyu-pack.mjs
+      - id: openspec-valid-verify
+        kind: command-succeeds
+        command: npx openspec validate zhiyu-as-pack --strict
+    cls: codeable

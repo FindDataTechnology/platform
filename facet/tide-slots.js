@@ -278,6 +278,7 @@ export function loadBlueprintIndex({
 } = {}) {
   if (blueprintCache && blueprintCache.dir === dir && now - blueprintCache.at < ttlMs) return blueprintCache.index;
   const changeToStories = new Map();
+  const changeRepos = new Map();
   const blueprints = new Map();
   let files = [];
   try { files = existsFn(dir) ? readdir(dir).filter((f) => f.endsWith(".yaml")).sort() : []; } catch { files = []; }
@@ -292,16 +293,22 @@ export function loadBlueprintIndex({
       if (!s || !s.id) continue;
       bp.storyIds.add(s.id);
       const changes = s.links?.changes;
+      const rawRepos = s.links?.repos ?? s.repos;
+      const repos = (Array.isArray(rawRepos) ? rawRepos : rawRepos ? [rawRepos] : []).map(String).filter(Boolean);
       for (const c of Array.isArray(changes) ? changes : []) {
         if (!c) continue;
         bp.changes.add(String(c));
         if (!changeToStories.has(String(c))) changeToStories.set(String(c), []);
         changeToStories.get(String(c)).push({ blueprint: name, file: `product-blueprints/${f}`, storyId: s.id, storyTitle: s.title ?? "" });
+        if (repos.length > 0) {
+          if (!changeRepos.has(String(c))) changeRepos.set(String(c), new Set());
+          for (const r of repos) changeRepos.get(String(c)).add(r);
+        }
       }
     }
     blueprints.set(name, bp);
   }
-  const index = { dir, changeToStories, blueprints };
+  const index = { dir, changeToStories, changeRepos, blueprints };
   blueprintCache = { dir, at: now, index };
   return index;
 }
@@ -317,24 +324,40 @@ export function normalizeArchiveSlug(name) {
 
 export function loadArchivedChanges({
   dir = DEFAULT_ARCHIVE_DIR,
+  extraDirs = [],
   readdir = readdirSync,
   existsFn = existsSync,
   now = Date.now(),
   ttlMs = BLUEPRINT_CACHE_TTL_MS,
 } = {}) {
-  if (archiveCache && archiveCache.dir === dir && now - archiveCache.at < ttlMs) return archiveCache.set;
+  const dirs = [dir, ...(Array.isArray(extraDirs) ? extraDirs : []).filter(Boolean)];
+  const cacheKey = [...new Set(dirs)].join("\n");
+  if (archiveCache && archiveCache.key === cacheKey && now - archiveCache.at < ttlMs) return archiveCache.set;
   const set = new Set();
-  try {
-    if (existsFn(dir)) {
-      for (const f of readdir(dir)) {
-        if (!f || f.startsWith(".")) continue;
-        const slug = normalizeArchiveSlug(f);
-        if (slug) set.add(slug);
+  for (const d of dirs) {
+    try {
+      if (existsFn(d)) {
+        for (const f of readdir(d)) {
+          if (!f || f.startsWith(".")) continue;
+          const slug = normalizeArchiveSlug(f);
+          if (slug) set.add(slug);
+        }
       }
-    }
-  } catch { /* 归档目录不可读 → 不把归档算完成 */ }
-  archiveCache = { dir, at: now, set };
+    } catch { /* 归档目录不可读 → 不把归档算完成 */ }
+  }
+  archiveCache = { key: cacheKey, at: now, set };
   return set;
+}
+
+/** 蓝图故事里 links.repos 指向的兄弟仓（fd-memory / fd-knowledge …）归档目录。
+ *  跨仓 change 在所属仓归档即视为完成，不能一直算成本仓“未建卡”缺口。 */
+export function siblingRepoArchiveDirsOf(index, archiveDir = DEFAULT_ARCHIVE_DIR) {
+  const repoIds = new Set();
+  for (const repos of index?.changeRepos?.values?.() ?? []) for (const r of repos ?? []) repoIds.add(String(r));
+  if (repoIds.size === 0) return [];
+  const localRoot = path.resolve(archiveDir, "..", "..", "..");
+  const parent = path.dirname(localRoot);
+  return [...repoIds].map((id) => path.join(parent, id, "openspec", "changes", "archive"));
 }
 
 // ── 台账（PG）蓝图进度 ──────────────────────────────────────────────────────
@@ -562,7 +585,11 @@ export function readSlotsSnapshot({
   } catch { /* 台账不可读 → 蓝图进度仅按在跑槽位 */ }
 
   const bpIndex = blueprintIndex ?? loadBlueprintIndex({ dir: blueprintDir, now });
-  const archivedSet = archivedChanges ?? loadArchivedChanges({ dir: archiveDir, now });
+  const archivedSet = archivedChanges ?? loadArchivedChanges({
+    dir: archiveDir,
+    extraDirs: siblingRepoArchiveDirsOf(bpIndex, archiveDir),
+    now,
+  });
 
   // 计划逐条状态
   const claimedKeys = new Set([...effectiveBySlot.values()].map((c) => c.key));
