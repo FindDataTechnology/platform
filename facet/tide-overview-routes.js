@@ -28,6 +28,7 @@ import { readRolePrefs, applyRolePrefUpdate } from "./role-prefs.js";
 // Pool policy plane (tide-task-pool 1.4): the same config the pool builder hot-reads.
 import { readPoolPolicy, applyPoolPolicyUpdate } from "../lib/task-pool.mjs";
 import { reportRetro } from "../scripts/tide-retro.mjs";
+import { readEvalV2Report } from "../lib/tide-eval-v2.js";
 
 const require = createRequire(import.meta.url);
 
@@ -605,6 +606,28 @@ export function registerTideOverviewRoutes(app, {
       res.json({ ok: true, backend: opened.backend, ...report });
     } catch (err) {
       res.json({ ok: true, empty: { reason: "retro_unreadable", detail: String(err?.message ?? err).slice(0, 200) }, bucket: null, metrics: {}, closings: [], markdown: "" });
+    } finally {
+      opened?.close();
+    }
+  });
+
+  // ── Tide 评测 v2（tide-eval/v2：同刻对齐 + gate 拆 CI + 节拍分解 + 单卡成本）──
+  // GET /api/tide/eval?days=7 → 读 tide_eval_v2_snapshots（cloud.finddata.tide-eval 小时写）。
+  // 口径唯一实现 lib/tide-eval-v2.js；这里只读最近 days 个桶，不重算、不写库。
+  app.options("/api/tide/eval", (_req, res) => { corsRead(res); res.sendStatus(204); });
+  app.get("/api/tide/eval", (req, res) => {
+    if (!authFail(req, res)) return;
+    res.setHeader("Cache-Control", "no-store");
+    const days = Math.max(1, Math.min(31, Number.parseInt(String(req.query?.days ?? "7"), 10) || 7));
+    let opened = null;
+    try {
+      opened = openTideReadDb(file);
+      const raw = opened.db;
+      const dbx = { all: (sql, params = []) => raw.prepare(sql).all(...params) };
+      const report = readEvalV2Report(dbx, { days });
+      res.json({ ...report, backend: opened.backend });
+    } catch (err) {
+      res.json({ ok: false, error: "eval_unreadable", detail: String(err?.message ?? err).slice(0, 200), days: [] });
     } finally {
       opened?.close();
     }
