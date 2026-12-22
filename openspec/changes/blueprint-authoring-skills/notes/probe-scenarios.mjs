@@ -15,7 +15,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { TIDE_ROLE_TOOLS, TIDE_MEMORY_SERVER, TIDE_PERMISSION_ROLES, validateTideTopology } from "../../../../server/tide-topology.js";
+import {
+  TIDE_BLUEPRINT_SERVER,
+  TIDE_MEMORY_SERVER,
+  TIDE_PERMISSION_ROLES,
+  TIDE_PROPOSER_FORBIDDEN_PREFIXES,
+  TIDE_ROLE_TOOLS,
+  proposerForbiddenTool,
+  validateTideTopology,
+} from "../../../../server/tide-topology.js";
+import { toolFaceRules } from "../../../../agent-runner/harness/acp-config-dir.js";
 import { effectiveMcpTools } from "../../../../lib/pack-manifest.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -328,9 +337,215 @@ scenario("R3S2", "记忆 server 掉工具仍判红", () => {
   return out;
 });
 
+// ── R2 S4: 缺整张 server 清单按整包放行 ────────────────────────────────────
+scenario("R2S4", "缺整张清单按整包放行同样判红", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const out = [];
+
+  // A non-proposer omits the WHOLE resources.mcpServers key and does not
+  // narrow blueprint-author in mcpTools: the keep-set is null, so the pack
+  // allowlist applies unfiltered and the role really receives the leaf.
+  const bare = clone(rolesManifest);
+  const reviewer = bare.agents.find((a) => a.id === "tide-reviewer");
+  delete reviewer.resources.mcpServers;
+  const delivered = effectiveMcpTools(bare, reviewer);
+  console.log(`[R2S4a] reviewer effective(with list omitted) = ${JSON.stringify(delivered)}`);
+  expect(
+    JSON.stringify(delivered["blueprint-author"]) === JSON.stringify(["blueprint_drafts_list"]),
+    "effectiveMcpTools no longer hands the leaf on an omitted list — probe expectation out of date",
+  );
+  const res = validateTideTopology({ rolesManifest: bare, fleetManifest });
+  console.log(`[R2S4a] ok=${res.ok} codes=${JSON.stringify(codes(res))}`);
+  for (const e of res.errors) console.log(`[R2S4a]   ${e.code} | ${e.error}`);
+  expect(res.ok === false, "validator stayed green with the omitted list");
+  expect(
+    has(res, "TIDE_ROLE_MCP_TOOLS_WIDEN", "tide-reviewer", "blueprint-author"),
+    "no WIDEN naming tide-reviewer + blueprint-author on the omitted list",
+  );
+  out.push(...res.errors.map((e) => `a: ${e.code} | ${e.error}`));
+
+  // Reverse control: the SAME omitted list, but every server narrowed in
+  // mcpTools. `effectiveMcpTools` intersects with the role's narrowing, so a
+  // narrowed server keeps its narrowing and this must NOT be booked as a widen.
+  const narrowed = clone(rolesManifest);
+  for (const agent of narrowed.agents) {
+    delete agent.resources.mcpServers;
+    for (const server of narrowed.mcpServers) {
+      if (!(server.registryName in agent.resources.mcpTools)) agent.resources.mcpTools[server.registryName] = [];
+    }
+  }
+  const control = validateTideTopology({ rolesManifest: narrowed, fleetManifest });
+  const controlWidens = control.errors.filter(
+    (e) => e.code === "TIDE_ROLE_MCP_TOOLS_WIDEN" && /omits resources\.mcpServers/.test(e.error),
+  );
+  console.log(`[R2S4b] control (all narrowed) omitted-list widen rows = ${controlWidens.length} (want 0)`);
+  expect(controlWidens.length === 0, `a fully narrowed omitted list was booked as a widen: ${JSON.stringify(controlWidens)}`);
+  return out;
+});
+
+// ── RECON S1: 工具面不超范围（内置 + mcp） ────────────────────────────────
+scenario("RECON1", "工具面不超范围", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const proposer = rolesManifest.agents.find((a) => a.id === "tide-proposer");
+  expect(proposer, "pack declares no tide-proposer — the face has no holder");
+  const effective = effectiveMcpTools(rolesManifest, proposer);
+  const packDeclared = Object.values(proposer.resources.mcpTools).flat();
+  const delivered = Object.values(effective).flat();
+  const builtin = toolFaceRules(proposer.resources.toolFace);
+  const faces = [
+    ["duty face", TIDE_ROLE_TOOLS["tide-proposer"]],
+    ["pack declaration", packDeclared],
+    ["delivered face", delivered],
+    ["built-in allow rules", builtin.allow],
+  ];
+  for (const [face, tools] of faces) {
+    const hits = tools.filter((tool) => proposerForbiddenTool(tool));
+    console.log(`[RECON1] ${face}: browser-class hits = ${JSON.stringify(hits)} (want [])`);
+    expect(hits.length === 0, `${face} carries a browser-class tool: ${JSON.stringify(hits)}`);
+  }
+  console.log(`[RECON1] proposer toolFace = ${JSON.stringify(proposer.resources.toolFace)} (built-in allow=${JSON.stringify(builtin.allow)})`);
+  console.log(`[RECON1] forbidden prefixes = ${JSON.stringify(TIDE_PROPOSER_FORBIDDEN_PREFIXES)}`);
+
+  // Self-check (a): a browser tool in the injected duty table only. Nothing
+  // materializes, so every pre-existing check was satisfied — this half used
+  // to be unjudged and is the one the post-level ban must catch.
+  const tableOnly = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "playwright_navigate"],
+  };
+  const tableRes = validateTideTopology({ rolesManifest, fleetManifest, roleTools: tableOnly });
+  console.log(`[RECON1] self-check (a) table-only browser tool: ok=${tableRes.ok} codes=${JSON.stringify(codes(tableRes))} (want false)`);
+  expect(
+    has(tableRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", "playwright_navigate"),
+    "the browser ban did not fire on a table-only browser tool",
+  );
+
+  // Self-check (b): pack server + allowlist + role mcpTools + injected table
+  // all agree on a browser tool — still red.
+  const planted = clone(rolesManifest);
+  planted.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["browser_snapshot"] });
+  const plantedProposer = planted.agents.find((a) => a.id === "tide-proposer");
+  plantedProposer.resources.mcpServers = [...plantedProposer.resources.mcpServers, "playwright-mcp"];
+  plantedProposer.resources.mcpTools["playwright-mcp"] = ["browser_snapshot"];
+  const bothBooks = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "browser_snapshot"],
+  };
+  const plantedRes = validateTideTopology({ rolesManifest: planted, fleetManifest, roleTools: bothBooks });
+  console.log(`[RECON1] self-check (b) four surfaces agree: ok=${plantedRes.ok} codes=${JSON.stringify(codes(plantedRes))} (want false)`);
+  expect(plantedRes.ok === false, "a proposer browser tool passed with all surfaces agreeing");
+  expect(
+    has(plantedRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", "browser_snapshot"),
+    "the browser ban did not fire on the delivered face",
+  );
+  expect(
+    JSON.stringify(effectiveMcpTools(planted, plantedProposer)["playwright-mcp"]) === JSON.stringify(["browser_snapshot"]),
+    "effectiveMcpTools no longer delivers the planted browser tool — probe expectation out of date",
+  );
+
+  // Green half on real data: nothing on the live proposer face is browser-class
+  // and the ban does not fire on the untouched pack.
+  const liveRes = validateTideTopology({ rolesManifest, fleetManifest });
+  expect(
+    liveRes.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN").length === 0,
+    "the browser ban fires on the untouched live pack",
+  );
+  return { duty: TIDE_ROLE_TOOLS["tide-proposer"].filter((t) => proposerForbiddenTool(t)), pack: packDeclared.filter((t) => proposerForbiddenTool(t)), delivered: delivered.filter((t) => proposerForbiddenTool(t)) };
+});
+
+// ── RECON S2: 蓝图只读叶是唯一授权，写面仍关闭 ────────────────────────────
+scenario("RECON2", "蓝图只读叶是唯一授权，写面仍关闭", () => {
+  const { rolesManifest } = load();
+  const proposer = rolesManifest.agents.find((a) => a.id === "tide-proposer");
+  const dutyBlueprint = TIDE_ROLE_TOOLS["tide-proposer"].filter((t) => String(t).startsWith("blueprint_"));
+  const packBlueprint = proposer.resources.mcpTools[TIDE_BLUEPRINT_SERVER];
+  console.log(`[RECON2] duty blueprint = ${JSON.stringify(dutyBlueprint)} pack blueprint = ${JSON.stringify(packBlueprint)}`);
+  expect(
+    JSON.stringify(dutyBlueprint) === JSON.stringify(["blueprint_drafts_list"]),
+    `duty face blueprint set is not exactly the read leaf: ${JSON.stringify(dutyBlueprint)}`,
+  );
+  expect(
+    JSON.stringify(packBlueprint) === JSON.stringify(["blueprint_drafts_list"]),
+    `pack mcpTools['${TIDE_BLUEPRINT_SERVER}'] is not exactly the read leaf: ${JSON.stringify(packBlueprint)}`,
+  );
+  const serialized = JSON.stringify(effectiveMcpTools(rolesManifest, proposer));
+  for (const banned of ["blueprint_save", "blueprint_validate"]) {
+    expect(!serialized.includes(banned), `serialized effective face carries ${banned}: ${serialized}`);
+  }
+  return { dutyBlueprint, packBlueprint };
+});
+
 console.log("");
 const failed = results.filter((r) => r.status !== "pass");
 for (const r of results) console.log(`${r.status === "pass" ? "PASS" : "FAIL"}  ${r.id}  ${r.title}`);
 console.log("");
 console.log(`scenarios=${results.length} pass=${results.length - failed.length} fail=${failed.length}`);
-process.exit(failed.length ? 1 : 0);
+
+// Coverage is judged separately from the scenarios themselves: a missing block
+// is not a red Scenario, it is an absent one, and `fail=0` would read as green.
+// Expected titles are parsed from the spec deltas at run time (never a
+// hand-copied id list), so a Scenario added to a delta without a judge reds.
+const SPEC_DELTAS = Object.freeze({
+  "blueprint-authoring-skills": path.join(HERE, "..", "specs", "blueprint-authoring-skills", "spec.md"),
+  "tide-proposer-recon": path.join(HERE, "..", "specs", "tide-proposer-recon", "spec.md"),
+});
+const COVERS = Object.freeze({
+  "blueprint-authoring-skills": Object.freeze({
+    R1S1: ["只读叶在案、写面零命中"],
+    R1S2: ["蓝图面只开给提案岗"],
+    R1S3: ["省略 server 清单不得按整包默认放行"],
+    R2S1: ["pack 先扩、topology 未跟上判红"],
+    R2S2: ["topology 先授、pack 未声明判红"],
+    R2S3: ["server 清单与 mcpTools 同面，两个单边各自判红"],
+    R2S4: ["缺整张清单按整包放行同样判红"],
+    R3S1: ["第二 server 的叶不被记忆义务误判"],
+    R3S2: ["记忆 server 掉工具仍判红"],
+  }),
+  "tide-proposer-recon": Object.freeze({
+    RECON1: ["工具面不超范围"],
+    RECON2: ["蓝图只读叶是唯一授权，写面仍关闭"],
+  }),
+});
+const ALL_COVERS = Object.freeze(Object.assign({}, ...Object.values(COVERS)));
+const specScenarioTitles = (file) => {
+  if (!fs.existsSync(file)) return null;
+  return fs
+    .readFileSync(file, "utf8")
+    .split("\n")
+    .filter((line) => line.startsWith("#### Scenario:"))
+    .map((line) => line.slice("#### Scenario:".length).trim());
+};
+
+const ranIds = results.map((r) => r.id);
+const ranSet = new Set(ranIds);
+const coverageProblems = [];
+const summary = [];
+const unclaimedIds = ranIds.filter((id) => !ALL_COVERS[id]);
+if (unclaimedIds.length) coverageProblems.push(`unclaimed=[${unclaimedIds.join(", ")}] — a block ran without claiming any Scenario`);
+for (const [delta, coversById] of Object.entries(COVERS)) {
+  const specTitles = specScenarioTitles(SPEC_DELTAS[delta]);
+  const specTitleList = specTitles ?? [];
+  const claimedTitles = new Set();
+  const orphanClaims = [];
+  for (const id of ranIds) {
+    for (const title of coversById[id] ?? []) {
+      claimedTitles.add(title);
+      if (!specTitleList.includes(title)) orphanClaims.push(`${id}→${title}`);
+    }
+  }
+  const missingTitles = specTitleList.filter((title) => !claimedTitles.has(title));
+  const unlinkedIds = Object.keys(coversById).filter((id) => !ranSet.has(id));
+  const covered = specTitleList.filter((title) => claimedTitles.has(title)).length;
+  if (specTitles === null) coverageProblems.push(`${delta}: spec delta unreadable (${SPEC_DELTAS[delta]}) — nothing anchors the Scenario set`);
+  else if (specTitleList.length === 0) coverageProblems.push(`${delta}: spec delta names no Scenario — coverage would be vacuous`);
+  if (missingTitles.length) coverageProblems.push(`${delta}: missing=[${missingTitles.join(", ")}]`);
+  if (orphanClaims.length) coverageProblems.push(`${delta}: orphan=[${orphanClaims.join(", ")}]`);
+  if (unlinkedIds.length) coverageProblems.push(`${delta}: unlinked=[${unlinkedIds.join(", ")}]`);
+  summary.push(`${delta}=${covered}/${specTitleList.length} covered`);
+}
+const coverageOk = coverageProblems.length === 0;
+console.log(`spec deltas: ${summary.join(", ")}`);
+console.log(coverageOk
+  ? "coverage=OK — every Scenario in both spec deltas is judged by a block that ran"
+  : `coverage=FAIL ${coverageProblems.join(" ")}`);
+process.exit(failed.length || !coverageOk ? 1 : 0);

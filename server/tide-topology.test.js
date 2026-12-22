@@ -8,6 +8,7 @@ import {
   TIDE_PERMISSION_ROLES,
   TIDE_ROLE_TOOLS,
   TIDE_RUNTIME_PRESETS,
+  proposerForbiddenTool,
   readTidePackInputs,
   tidePackPaths,
   validateTideTopology,
@@ -49,9 +50,22 @@ test("real tide packs validate: 7 roles, 3 runtime presets, supervisor, 0 handof
   }
   // The reviewer is the one role that carries the code-quality skills: its
   // verdict is only as good as the review discipline shipped with it.
+  // 判据写成「下限 + 独占」，不写整条相等：tide-review-role spec 只规定 reviewer
+  // MUST 携带 ponytail-review / ocr-code-review-delegate，并未规定 skills 全集；
+  // fleet-packs 侧把 tide-norm-carrier 注入多个岗位后，整条相等会在真实数据上恒红
+  // 却证明不了任何新东西（fleet-packs 65fae67 起 reviewer 有 4 条）。独占性才是
+  // 「唯一携带代码质量技能」的本意，且它判的是原断言看不见的另一半。
+  const reviewerSkills = rolesManifest.agents.find((a) => a.id === "tide-reviewer").resources.skills;
+  for (const skill of ["tide-openspec-workflow", "ponytail-review", "ocr-code-review-delegate"]) {
+    assert.ok(reviewerSkills.includes(skill), `审核岗必须携带 ${skill}`);
+  }
+  const codeQuality = ["ponytail-review", "ocr-code-review-delegate"];
   assert.deepEqual(
-    rolesManifest.agents.find((a) => a.id === "tide-reviewer").resources.skills,
-    ["tide-openspec-workflow", "ponytail-review", "ocr-code-review-delegate"],
+    rolesManifest.agents
+      .filter((a) => codeQuality.some((s) => a.resources.skills.includes(s)))
+      .map((a) => a.id),
+    ["tide-reviewer"],
+    "审核岗是唯一携带代码质量技能的岗位",
   );
   assert.deepEqual(rolesManifest.agents.find((a) => a.id === "tide-implementer").serving, {
     protocol: "a2a",
@@ -301,6 +315,75 @@ test("red: an absent resources.mcpServers list must not inherit the whole pack",
   assert.ok(
     !narrowedRes.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_WIDEN" && /omits resources\.mcpServers/.test(e.error)),
     `a fully narrowed omitted list must not be booked as a widen: ${JSON.stringify(narrowedRes.errors)}`,
+  );
+});
+
+// ── the proposer's face never gains browser automation (openspec:
+// blueprint-authoring-skills / tide-proposer-recon "工具面不超范围") ─────────
+//
+// The contract says the proposer carries no browser-class tool. Before this
+// case that sentence had no judge in this repo: a browser tool added ONLY to
+// the injected duty table read green (nothing materializes, so every
+// declaration check was satisfied), and so did a browser server whose allowlist,
+// role declaration and duty table were all widened together. The invariant is
+// judged on every face, and it is not inherited from the injected table.
+test("red: the proposer's face carries no browser-class tool, even when the pack, the allowlist and the table agree", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+
+  const tableOnly = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "playwright_navigate"],
+  };
+  const tableRes = validateTideTopology({ rolesManifest, fleetManifest, roleTools: tableOnly });
+  assert.equal(tableRes.ok, false, "a table-only browser tool must not pass");
+  assert.ok(
+    tableRes.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /tide-proposer/.test(e.error) && /playwright_navigate/.test(e.error),
+    ),
+    JSON.stringify(tableRes.errors),
+  );
+
+  // The three edit surfaces agree on a browser tool: the pack declares a
+  // browser server whose allowlist carries the tool, the proposer keeps and
+  // narrows to it, and the injected duty table grants it. Every subset check
+  // is satisfied — only the post-level ban can judge this shape.
+  const widened = clone(rolesManifest);
+  widened.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["browser_snapshot"] });
+  const proposer = widened.agents.find((a) => a.id === "tide-proposer");
+  proposer.resources.mcpServers = [...proposer.resources.mcpServers, "playwright-mcp"];
+  proposer.resources.mcpTools["playwright-mcp"] = ["browser_snapshot"];
+  const roleTools = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "browser_snapshot"],
+  };
+  const res = validateTideTopology({ rolesManifest: widened, fleetManifest, roleTools });
+  assert.equal(res.ok, false, "a proposer browser tool must not pass even with all three books agreeing");
+  assert.ok(
+    res.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-proposer/.test(e.error) &&
+        /browser_snapshot/.test(e.error) &&
+        /browser/.test(e.error),
+    ),
+    JSON.stringify(res.errors),
+  );
+  // The materialized face is the reason: the runtime would really be handed
+  // this tool, so this is a delivered capability, not a declarative accident.
+  assert.deepEqual(effectiveMcpTools(widened, proposer)["playwright-mcp"], ["browser_snapshot"]);
+
+  // Green half on real data: the live proposer face has no browser-class tool
+  // and the ban does not fire on the untouched pack.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(
+    live.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN").length,
+    0,
+    "the browser ban fires on the untouched live pack",
+  );
+  assert.deepEqual(
+    [...TIDE_ROLE_TOOLS["tide-proposer"], ...Object.values(rolesManifest.agents.find((a) => a.id === "tide-proposer").resources.mcpTools).flat()]
+      .filter((t) => proposerForbiddenTool(t)),
+    [],
   );
 });
 

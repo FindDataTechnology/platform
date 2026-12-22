@@ -16,7 +16,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getHarness } from "../lib/harness-catalog.js";
+import { effectiveMcpTools } from "../lib/pack-manifest.js";
 import { validateOrchestration } from "./fleet-orchestration.js";
+import { toolFaceRules } from "../agent-runner/harness/acp-config-dir.js";
 
 export const TIDE_PERMISSION_ROLES = Object.freeze([
   "tide-dispatch",
@@ -62,6 +64,27 @@ export const TIDE_SKILL = "tide-openspec-workflow";
 // change can cite the owner's in-progress draft; blueprint_save /
 // blueprint_validate stay closed to it (openspec: blueprint-authoring-skills).
 export const TIDE_MEMORY_SERVER = "fd-memory";
+
+// The blueprint read face rides ONE server. A leaf moved onto another server
+// still materializes (the moved server's allowlist can be widened to match),
+// and `fd-memory/blueprint_drafts_list` is a tool that server does not serve —
+// a promised, dead channel that the declaration checks read green.
+export const TIDE_BLUEPRINT_SERVER = "blueprint-author";
+
+// The proposer is a RECON post, not an automation runner (openspec:
+// blueprint-authoring-skills / tide-proposer-recon "工具面不超范围"): browser
+// automation belongs to other posts or to later changes. The ban is an
+// invariant of the post, not of whichever duty table a caller injects — a
+// caller that widens the table, the pack allowlist and the role declaration
+// together must still be judged red. Family prefixes are matched against the
+// tool name; `ego` covers the ego-browser lane's tool family.
+export const TIDE_PROPOSER_FORBIDDEN_PREFIXES = Object.freeze(["playwright", "browser", "ego"]);
+
+/** The browser-class family a tool name belongs to, or null when it is clean. */
+export function proposerForbiddenTool(tool) {
+  const name = String(tool ?? "").toLowerCase();
+  return TIDE_PROPOSER_FORBIDDEN_PREFIXES.find((prefix) => name.startsWith(prefix)) ?? null;
+}
 
 export const TIDE_ROLE_TOOLS = Object.freeze({
   "tide-dispatch": Object.freeze(["memory_query", "memory_read_page", "memory_write_page"]),
@@ -420,6 +443,38 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
     for (const tool of roleTools[role] ?? []) {
       if (!declared.has(tool)) {
         fail(errors, "TIDE_ROLE_MCP_TOOLS_REQUIRED", `role '${role}' must declare duty tool '${tool}' granted by TIDE_ROLE_TOOLS`);
+      }
+    }
+    // The proposer's complete face carries no browser automation. This is a
+    // post-level invariant (tide-proposer-recon "工具面不超范围"), so it is
+    // judged on every face at once — duty table, pack declaration, the
+    // materialized grant and the built-in allow rules — and NOT inherited from
+    // whichever table was injected: a caller that widens all of them together
+    // would otherwise read green.
+    if (role === "tide-proposer") {
+      const faces = [
+        ["duty face", Array.isArray(roleTools[role]) ? roleTools[role] : []],
+        ["pack declaration", [...declared]],
+      ];
+      for (const [server, leaves] of Object.entries(effectiveMcpTools(rolesManifest, agent))) {
+        faces.push([`delivered face from '${server}'`, leaves]);
+      }
+      const toolFace = agent?.resources?.toolFace;
+      if (typeof toolFace === "string" && toolFace.length > 0) {
+        faces.push(["built-in allow rules", toolFaceRules(toolFace).allow]);
+      }
+      const booked = new Set();
+      for (const [face, tools] of faces) {
+        for (const tool of tools) {
+          const family = proposerForbiddenTool(tool);
+          if (!family || booked.has(tool)) continue;
+          booked.add(tool);
+          fail(
+            errors,
+            "TIDE_ROLE_MCP_TOOLS_FORBIDDEN",
+            `role '${role}' ${face} carries browser-class tool '${tool}' (${family}) — browser automation is not part of the proposer's face`,
+          );
+        }
       }
     }
   }
