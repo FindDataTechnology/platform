@@ -38,7 +38,8 @@ preds.json 结构：
       "gold_ids": ["law-1#2"], "baseline_ranked": ["x", "law-1#2"], "candidate_ranked": ["law-1#2", "x"]}]
 scores.json 结构：
     {"recall@1": {"baseline": [0.4, 0.5], "candidate": [0.42, 0.5]}, ...}
-provenance.json 结构（真实评测必填；任何字段缺失/非字符串 → 整体 `not_measured`）：
+provenance.json 结构（真实评测必填；任何字段缺失/非字符串、或填的是 `NOT_MEASURED`
+这类占位值 → 整体 `not_measured`）：
     {"gpu_spec": "...", "cuda_version": "...", "dataset_version": "...",
      "baseline_model": "...", "candidate_model": "...", "measured_at": "2026-12-22T...Z"}
 """
@@ -79,6 +80,9 @@ METRIC_RULES: Dict[str, Dict[str, Any]] = {
 
 RETRIEVAL_METRICS = ("recall@1", "recall@5", "mrr", "ndcg@10")
 
+# 渲染器/模板的未测量占位值：出现在 provenance 里说明元数据是抄占位、不是实测。
+PLACEHOLDER_VALUES = frozenset({"NOT_MEASURED", "NOT MEASURED", "TBD", "N/A", "UNKNOWN"})
+
 # 真实测量元数据：缺任何一项都意味着「评测没有在真机跑完」，判定只能是 NOT_MEASURED。
 PROVENANCE_FIELDS = (
     "gpu_spec",
@@ -92,7 +96,12 @@ PROVENANCE_FIELDS = (
 
 
 def provenance_problem(meta: Any) -> Optional[str]:
-    """返回元数据问题；None = 齐备。"""
+    """返回元数据问题；None = 齐备。
+
+    「齐备」必须是真的测量值：渲染器/模板用 `NOT_MEASURED` 占位，一份六个字段全填
+    `NOT_MEASURED` 的 provenance 长得像完整元数据——旧口径照给 pass（实测 12 指标全
+    pass、exit 0 并写出 gate-verdict pass 块）。占位值不是测量证据，单列出来报。
+    """
     if meta is None:
         return "缺少 --provenance（真实评测的 GPU/数据集/产物/测量时间元数据）"
     if not isinstance(meta, dict):
@@ -100,6 +109,13 @@ def provenance_problem(meta: Any) -> Optional[str]:
     missing = [k for k in PROVENANCE_FIELDS if not isinstance(meta.get(k), str) or not meta[k].strip()]
     if missing:
         return "provenance 缺字段或非字符串: " + ", ".join(missing)
+    placeholders = [
+        k for k in PROVENANCE_FIELDS if meta[k].strip().upper() in PLACEHOLDER_VALUES
+    ]
+    if placeholders:
+        return (
+            "provenance 字段是未测量占位值（不是测量证据）: " + ", ".join(placeholders)
+        )
     return None
 
 

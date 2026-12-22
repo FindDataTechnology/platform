@@ -147,6 +147,96 @@ class GateTest(unittest.TestCase):
         self.assertEqual(result["verdict"], "NO-GO")
         self.assertIn("PROVENANCE_REPORT_INVALID", [b["code"] for b in result["blockers"]])
 
+    def test_sample_count_below_checklist_minimum_is_not_evidence(self) -> None:
+        """checklist S2.2 是 ≥100 查询；`--min-samples 1` 跑出的 1 条样本同样 ok=true。
+
+        实测旧口径：sample_count=1 的 provenance + 全绿记录 → verdict GO、exit 0。
+        """
+        result = cg.evaluate_gate(
+            good_record(), {"ok": True, "sample_count": 1, "errors": [], "min_samples": 1}, NOW
+        )
+        self.assertEqual(result["verdict"], "NO-GO")
+        codes = [b["code"] for b in result["blockers"]]
+        self.assertIn("PROVENANCE_SAMPLE_TOO_SMALL", codes)
+
+    def test_report_declaring_weak_min_samples_is_not_evidence(self) -> None:
+        """报告自报 min_samples < 100（放宽口径跑的）不能当 checklist 的抽样证据。"""
+        result = cg.evaluate_gate(
+            good_record(),
+            {"ok": True, "sample_count": 100, "errors": [], "min_samples": 10},
+            NOW,
+        )
+        self.assertEqual(result["verdict"], "NO-GO")
+        self.assertIn("PROVENANCE_MIN_SAMPLES_WEAK", [b["code"] for b in result["blockers"]])
+
+    def test_many_rows_from_few_queries_is_not_100_queries(self) -> None:
+        """check_provenance 一次抽样可一行一结果：150 行只覆盖 5 个查询不是「≥100 查询」。
+
+        旧口径（只数 sample_count）会把 5 查询 × 30 行读成 150 ≥ 100 判 GO。
+        """
+        report = {
+            "ok": True,
+            "sample_count": 150,
+            "unique_queries": 5,
+            "errors": [],
+            "min_samples": 100,
+        }
+        result = cg.evaluate_gate(good_record(), report, NOW)
+        self.assertEqual(result["verdict"], "NO-GO")
+        detail = [b for b in result["blockers"] if b["code"] == "PROVENANCE_SAMPLE_TOO_SMALL"]
+        self.assertTrue(detail)
+        self.assertIn("unique_queries 5", detail[0]["detail"])
+
+    def test_report_sampled_from_wrong_source_is_not_evidence(self) -> None:
+        """报告自称 expected_source=business-mcp：V3 要的是 lex 侧双轨口径，不是对侧自证。
+
+        实测旧口径：120 条 business-mcp 样本 + 全绿记录 → verdict GO、exit 0。
+        """
+        report = {
+            "ok": True,
+            "expected_source": "business-mcp",
+            "sample_count": 120,
+            "unique_queries": 120,
+            "errors": [],
+            "min_samples": 100,
+        }
+        result = cg.evaluate_gate(good_record(), report, NOW)
+        self.assertEqual(result["verdict"], "NO-GO")
+        self.assertIn("PROVENANCE_SOURCE_MISMATCH", [b["code"] for b in result["blockers"]])
+
+    def test_report_with_mixed_stable_id_namespaces_is_not_evidence(self) -> None:
+        """checklist 写「stable_id 命名空间混用 → FAIL」；旧口径只看报告 ok 标志。"""
+        report = {
+            "ok": True,
+            "expected_source": "lex-legal",
+            "sample_count": 120,
+            "unique_queries": 120,
+            "namespaces": ["bm", "lex"],
+            "errors": [],
+            "min_samples": 100,
+        }
+        result = cg.evaluate_gate(good_record(), report, NOW)
+        self.assertEqual(result["verdict"], "NO-GO")
+        self.assertIn("PROVENANCE_NAMESPACE_MIXED", [b["code"] for b in result["blockers"]])
+
+    def test_report_sampled_from_lex_source_still_go(self) -> None:
+        report = {
+            "ok": True,
+            "expected_source": "lex-legal",
+            "sample_count": 120,
+            "unique_queries": 120,
+            "namespaces": ["lex"],
+            "errors": [],
+            "min_samples": 100,
+        }
+        result = cg.evaluate_gate(good_record(), report, NOW)
+        self.assertEqual(result["verdict"], "GO")
+
+    def test_report_without_min_samples_field_still_go_at_scale(self) -> None:
+        """没带 min_samples 的报告（旧产物）只要 sample_count 达标仍可 GO，不回归。"""
+        result = cg.evaluate_gate(good_record(), good_provenance(), NOW)
+        self.assertEqual(result["verdict"], "GO")
+
     def test_boolean_sample_count_is_not_evidence(self) -> None:
         # bool 是 int 子类，旧形状检查放过 sample_count=True
         report = {"ok": True, "sample_count": True, "errors": []}

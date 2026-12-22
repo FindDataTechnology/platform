@@ -52,9 +52,17 @@ fi
 # 3. 镜像 digest 锁定检查
 #    基础设施基础镜像(允许来自公共仓库)；业务/应用镜像必须来自私有 CCR 且 @sha256 锁定。
 INFRA_RE='^(postgres|redis|qdrant|minio|prometheus|grafana|alpine|node|postgres:|pgvector|nginx|busybox)$'
+# 基础镜像只允许来自公认公共仓库（或不带仓库的 Docker Hub 官方名）。没有这层限定，
+# 一个叫 `node` / `prometheus` 的业务镜像放在任意外部仓库里就会落进「基础镜像」分支：
+# 未锁 digest 只 WARN、私有仓库检查也不跑，默认运行 exit 0（实测
+# `evil.example.com/acme/node:18` → PASSED）。
+PUBLIC_REGISTRY_RE='^(docker\.io|index\.docker\.io|registry-1\.docker\.io|quay\.io|ghcr\.io|gcr\.io|k8s\.gcr\.io|registry\.k8s\.io|mcr\.microsoft\.com|public\.ecr\.aws|ccr\.ccs\.tencentyun\.com|registry\.local)$'
 while IFS= read -r imgline; do
     [[ -z "${imgline}" ]] && continue
-    img="$(printf '%s' "${imgline}" | sed -E 's/^[[:space:]]*image:[[:space:]]*//; s/[[:space:]]*#.*$//; s/^"//; s/"$//; s/^'"'"'//; s/'"'"'$//')"
+    # 先剥掉 `grep -n` 的 `N:` 行号前缀：留着会让 base 变成 `3:    postgres`，
+    # 基础镜像判不进 INFRA_RE——最干净的样本（`postgres@sha256:<valid>`，无仓库前缀）
+    # 也会被当业务镜像判「不在私有仓库」（实测 FAIL）。
+    img="$(printf '%s' "${imgline}" | sed -E 's/^[[:space:]]*[0-9]+://; s/^[[:space:]]*image:[[:space:]]*//; s/[[:space:]]*#.*$//; s/^"//; s/"$//; s/^'"'"'//; s/'"'"'$//')"
     # 占位模板({{...}})在构建期才渲染，守卫只 WARN 提示未解析
     if [[ "${img}" == *"{{"* ]]; then
         echo "[guard][WARN] 镜像仍为构建期占位(未解析 digest): ${img}" >&2
@@ -68,7 +76,21 @@ while IFS= read -r imgline; do
     [[ "${img}" =~ @sha256:[0-9a-f]{64}$ ]] && has_digest=1
     malformed_digest=0
     [[ "${img}" == *"@sha256:"* && ${has_digest} -eq 0 ]] && malformed_digest=1
+    # 仓库主机：带 `/` 才有主机段；`postgres:16` 这类 Docker Hub 官方名 host 为空。
+    host=""
+    [[ "${img}" == */* ]] && host="$(printf '%s' "${img}" | sed -E 's#^([^/]+)/.*#\1#')"
+    infra_eligible=0
     if [[ "${base}" =~ ${INFRA_RE} ]]; then
+        if [[ -z "${host}" || "${host}" =~ ${PUBLIC_REGISTRY_RE} ]]; then
+            infra_eligible=1
+        elif [[ ${has_digest} -eq 1 && "${img}" == *"ccr.ccs.tencentyun.com"* ]]; then
+            infra_eligible=1
+        else
+            echo "[guard][WARN] 名为 '${base}' 的镜像来自非公认公共仓库(${host})，按业务镜像规则检查" >&2
+            WARNINGS=$((WARNINGS+1))
+        fi
+    fi
+    if [[ ${infra_eligible} -eq 1 ]]; then
         if [[ ${malformed_digest} -eq 1 ]]; then
             # 带 `@sha256:` 却是垃圾值，不是「没锁」而是「锁错了」：WARN 会被 strict 之外的
             # 默认运行当通过放过（实测 `postgres@sha256:zzz` 旧口径只 WARN、exit 0）。

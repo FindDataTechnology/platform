@@ -248,6 +248,23 @@ class TestSchemaTypeHoles(unittest.TestCase):
             "builder_version 不得为 null",
         )
 
+    def test_null_component_fields_are_red(self) -> None:
+        # 组件必填字段写成 null：旧口径 `name is not None and ...` 把 null 当「未给」，
+        # 六个组件的 name/image/role 全 null 仍 `[manifest] OK`、exit 0（实测）。
+        self.assert_red(
+            lambda m: m["components"][0].update(name=None),
+            "name 不得为 null",
+        )
+        self.assert_red(
+            lambda m: m["components"][0].update(image=None),
+            "image 不得为 null",
+        )
+        self.assert_red(
+            lambda m: m["components"][0].update(role=None),
+            "role 不得为 null",
+        )
+
+
 class TestCli(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()

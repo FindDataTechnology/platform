@@ -41,6 +41,9 @@ STEPS = (
 ACCEPTANCE = ("V1", "V2", "V3", "V4")
 EXPECTED_SOURCE = "lex-legal"
 MIN_MIGRATION_RATE = 0.9
+# checklist「S2.2 启动双轨等价抽样（≥100 查询）」与 provenance 节的 `--min-samples 100`：
+# 全量闸只接受达到这条下限的抽样报告。
+PROVENANCE_MIN_SAMPLES = 100
 
 
 def _as_list(payload) -> list[dict]:
@@ -172,6 +175,24 @@ def check_provenance(
     }
 
 
+def sample_scale(provenance: dict) -> int:
+    """抽样规模按「查询」算：有 unique_queries 就用它，否则退回 sample_count。
+
+    check_provenance 一次抽样可能一个查询返回多行（row > query），只数 row 会把
+    5 个查询 × 30 行读成「150 ≥ 100」。两个字段缺哪个都退到另一个，形状不对时
+    由调用方的 shape 检查先挡（这里只被 ok=true 的报告调用）。
+    """
+    unique = provenance.get("unique_queries")
+    if isinstance(unique, int) and not isinstance(unique, bool):
+        return unique
+    return provenance["sample_count"]
+
+
+def sample_scale_label(provenance: dict) -> str:
+    unique = provenance.get("unique_queries")
+    return "unique_queries" if isinstance(unique, int) and not isinstance(unique, bool) else "sample_count"
+
+
 def _confirmed(item) -> bool:
     """只认 JSON 的 true；"true" / 1 / 缺字段都不算确认。"""
     return isinstance(item, dict) and item.get("confirmed") is True
@@ -248,6 +269,46 @@ def evaluate_gate(record: dict, provenance: dict | None, now: datetime | None = 
             "code": "PROVENANCE_REPORT_INVALID",
             "detail": "报告不是 check_provenance 产物（sample_count 须为正整数，ok=true 时 errors 须为空）",
         })
+    elif sample_scale(provenance) < PROVENANCE_MIN_SAMPLES:
+        # 形状对不等于证据够：`--min-samples 1` 跑出来的 1 条样本同样是「ok=true」，
+        # 旧口径直接给 GO（实测 sample_count=1 + 全绿记录 → verdict GO、exit 0），
+        # 与 checklist 的「≥100 查询」相悖。
+        blockers.append({
+            "id": "V3",
+            "code": "PROVENANCE_SAMPLE_TOO_SMALL",
+            "detail": f"{sample_scale_label(provenance)} {sample_scale(provenance)} "
+            f"< {PROVENANCE_MIN_SAMPLES}（checklist S2.2 要求 ≥100 查询）",
+        })
+    elif isinstance(provenance.get("min_samples"), int) and not isinstance(
+        provenance.get("min_samples"), bool
+    ) and provenance["min_samples"] < PROVENANCE_MIN_SAMPLES:
+        # check_provenance 会把调用时的 --min-samples 写进报告；报告自己承认抽样下限
+        # 低于 100，说明它是放宽口径跑的，不能冒充 checklist 的抽样证据。
+        blockers.append({
+            "id": "V3",
+            "code": "PROVENANCE_MIN_SAMPLES_WEAK",
+            "detail": f"报告 min_samples={provenance['min_samples']} < {PROVENANCE_MIN_SAMPLES}",
+        })
+    # 报告自称的抽样来源/命名空间也要真判：checklist 写「source 非 lex-legal、
+    # stable_id 命名空间混用 → FAIL」，而这两条只在 check_provenance 内部执行。
+    # 一份手写/放宽口径跑出的 ok=true 报告（expected_source=business-mcp）旧口径直接 GO
+    # （实测 120 条 business-mcp 样本 → verdict GO、exit 0），等于 V3 的「双轨比对证据」
+    # 换成对侧工具自己的抽样也成立。
+    if provenance.get("ok") is True and isinstance(provenance.get("expected_source"), str):
+        if provenance["expected_source"] != EXPECTED_SOURCE:
+            blockers.append({
+                "id": "V3",
+                "code": "PROVENANCE_SOURCE_MISMATCH",
+                "detail": f"报告 expected_source={provenance['expected_source']!r}，"
+                f"checklist 要求 {EXPECTED_SOURCE!r}",
+            })
+    if provenance.get("ok") is True and isinstance(provenance.get("namespaces"), list):
+        if len(provenance["namespaces"]) > 1:
+            blockers.append({
+                "id": "V3",
+                "code": "PROVENANCE_NAMESPACE_MIXED",
+                "detail": f"stable_id 命名空间混用: {sorted(map(str, provenance['namespaces']))}",
+            })
 
     # V4 迁移率按数值判定，不认字符串；只在 V4 自称通过时才查率
     v4 = acceptance.get("V4") if isinstance(acceptance, dict) else None

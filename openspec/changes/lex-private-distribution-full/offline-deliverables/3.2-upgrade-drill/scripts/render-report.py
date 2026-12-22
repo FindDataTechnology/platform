@@ -79,6 +79,26 @@ def row_count(rows, table=None) -> int | None:
     return sum(item.get("row_count", 0) for item in rows)
 
 
+def audit_signature(rows, table=None) -> dict | None:
+    """对账数据签名：{table_name: (row_count, 校验和)}；形状不认识返回 None。
+
+    用途是**交叉核对 diff 文件**：`<kind>_diff.json` 是被对比脚本写出来的自述判定，
+    渲染器旧口径照抄它（`verdict=PASS` 即 PASS）。实测把「10 行 → 4 行、校验和变了」
+    的一对审计配上一份 `{"verdict": "PASS"}` 的 diff（换了文件 / 手工写 / 产物错配），
+    报告照样渲染「10 → 4 PASS」并 exit 0。design §5 判定标准写的是「行数不变、
+    校验和一致」，所以行数/校验和对不上时 diff 的 PASS 不成立。
+    """
+    if row_count(rows, table) is None:
+        return None
+    selected = [item for item in rows if table is None or item.get("table_name") == table]
+    signature = {}
+    for item in selected:
+        name = item.get("table_name")
+        checksum = item.get("content_checksum", item.get("config_hash"))
+        signature[str(name)] = (item.get("row_count"), checksum)
+    return signature
+
+
 def combine(verdicts: list[str]) -> str:
     """把三类判定收敛成一个：任一 INVALID > FAIL > BLOCKED > PASS。"""
     if any(v == "INVALID" for v in verdicts):
@@ -111,6 +131,7 @@ def render(docs: dict, rdir_label: str) -> tuple[list[str], dict]:
     upgrade_verdicts: list[str] = []
     rollback_verdicts: list[str] = []
     missing: list[str] = []
+    contradictions: list[str] = []
     core_missing = False
     table_lines: list[str] = []
     rollback_lines: list[str] = []
@@ -149,6 +170,15 @@ def render(docs: dict, rdir_label: str) -> tuple[list[str], dict]:
             missing.append(diff_name)
         if no_evidence(base) or no_evidence(post):
             upgrade_verdict = "BLOCKED"
+        base_sig = audit_signature(base, table)
+        post_sig = audit_signature(post, table)
+        if base_sig is not None and post_sig is not None and base_sig != post_sig:
+            # 对账数据本身说「变了」，与 diff 自述的 PASS 矛盾：以数据为准判 FAIL。
+            contradictions.append(
+                "{}: 对账数据存在行数/校验和差异，但 {} 自称 PASS".format(kind, diff_name)
+            )
+            if upgrade_verdict in ("PASS", "BLOCKED"):
+                upgrade_verdict = "FAIL"
         upgrade_verdicts.append(upgrade_verdict)
 
         base_n = row_count(base, table)
@@ -169,6 +199,15 @@ def render(docs: dict, rdir_label: str) -> tuple[list[str], dict]:
             missing.append(rb_diff_name)
         if no_evidence(base) or no_evidence(rb):
             rollback_verdict = "BLOCKED"
+        rb_sig = audit_signature(rb, table)
+        if base_sig is not None and rb_sig is not None and base_sig != rb_sig:
+            contradictions.append(
+                "{}: 回退后对账与 N 基线存在行数/校验和差异，但 {} 自称 PASS".format(
+                    kind, rb_diff_name
+                )
+            )
+            if rollback_verdict in ("PASS", "BLOCKED"):
+                rollback_verdict = "FAIL"
         rollback_verdicts.append(rollback_verdict)
 
         rb_n = row_count(rb, table)
@@ -215,12 +254,16 @@ def render(docs: dict, rdir_label: str) -> tuple[list[str], dict]:
     if missing:
         lines += ["", "缺输入（按 BLOCKED 计，不以 0 代替）:"]
         lines += [f"- `{name}`" for name in sorted(set(missing))]
+    if contradictions:
+        lines += ["", "对账数据与 diff 自述矛盾（按数据判 FAIL）:"]
+        lines += [f"- {item}" for item in contradictions]
 
     verdict_block = {
         "audit": "3.2-upgrade-drill",
         "upgrade_integrity": upgrade.lower(),
         "rollback_viability": rollback.lower(),
         "missing": sorted(set(missing)),
+        "contradictions": contradictions,
     }
     lines += ["", "<!-- gate-verdict: {} -->".format(json.dumps(verdict_block, ensure_ascii=False, sort_keys=True))]
     return lines, verdict_block

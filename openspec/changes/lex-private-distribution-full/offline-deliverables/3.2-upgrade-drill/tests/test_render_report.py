@@ -198,6 +198,47 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(block["upgrade_integrity"], "blocked")
 
+    def test_diff_pass_contradicting_row_counts_is_fail(self) -> None:
+        """diff 自称 PASS、但对账数据 10→4 且校验和变了：design §5 要求「行数不变、校验和一致」。
+
+        实测旧口径照抄 diff 的 PASS，报告渲染「10 → 4 PASS」并 exit 0——换了一份 diff
+        文件 / 手工写 / 产物错配都能把数据掉光盖成升级完整保留。
+        """
+        write_full_set(self.root)
+        for kind in KINDS:
+            table = "contracts" if kind == "generated" else f"{kind}_table"
+            (self.root / f"{kind}_N1_post.json").write_text(
+                json.dumps([{"table_name": table, "row_count": 4, "content_checksum": "md5:changed"}])
+            )
+            (self.root / f"{kind}_diff.json").write_text(json.dumps(diff("PASS")))
+        code, markdown, block = self.run_render()
+        self.assertEqual(code, 1)
+        self.assertEqual(block["upgrade_integrity"], "fail")
+        self.assertTrue(block["contradictions"])
+        self.assertIn("| 语料 | 10 | 4 | FAIL |", markdown)
+        self.assertIn("对账数据与 diff 自述矛盾", markdown)
+
+    def test_rollback_diff_pass_contradicting_checksum_is_fail(self) -> None:
+        """回退后校验和与 N 基线不同：diff 自称 PASS 不得当回退可用。"""
+        write_full_set(self.root)
+        (self.root / "corpus_rollback.json").write_text(
+            json.dumps([{"table_name": "corpus_table", "row_count": 10, "content_checksum": "md5:changed"}])
+        )
+        code, markdown, block = self.run_render()
+        self.assertEqual(code, 1)
+        self.assertEqual(block["rollback_viability"], "fail")
+        self.assertIn("- 回退可用性: FAIL", markdown)
+
+    def test_contradiction_does_not_override_diff_fail(self) -> None:
+        """diff 已判 FAIL 时，矛盾检测不把它翻回别的码（仍 FAIL，exit 1）。"""
+        write_full_set(self.root, upgrade_verdict="FAIL")
+        (self.root / "corpus_N1_post.json").write_text(
+            json.dumps([{"table_name": "corpus_table", "row_count": 4, "content_checksum": "md5:changed"}])
+        )
+        code, _markdown, block = self.run_render()
+        self.assertEqual(code, 1)
+        self.assertEqual(block["upgrade_integrity"], "fail")
+
     def test_zero_rows_is_real_zero(self) -> None:
         write_full_set(self.root)
         for name in ("corpus_N_baseline.json", "corpus_N1_post.json", "corpus_rollback.json"):

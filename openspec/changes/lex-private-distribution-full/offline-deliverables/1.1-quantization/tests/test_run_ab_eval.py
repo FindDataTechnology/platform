@@ -128,6 +128,29 @@ class TestJudge(unittest.TestCase):
         self.assertEqual(ab.judge("recall@1", 1.0, None)["verdict"], "NOT_MEASURED")
 
 
+class TestProvenanceProblem(unittest.TestCase):
+    def test_placeholder_values_are_not_evidence(self) -> None:
+        prov = {key: "NOT_MEASURED" for key in ab.PROVENANCE_FIELDS}
+        prov["measured_at"] = "2026-12-22T10:00:00Z"
+        problem = ab.provenance_problem(prov)
+        self.assertIsNotNone(problem)
+        self.assertIn("占位", problem)
+        for key in ab.PROVENANCE_FIELDS:
+            if key != "measured_at":
+                self.assertIn(key, problem)
+
+    def test_real_values_stay_clean(self) -> None:
+        prov = {
+            "gpu_spec": "NVIDIA RTX6000D 86GB",
+            "cuda_version": "12.1",
+            "dataset_version": "lex-ab-2026-12",
+            "baseline_model": "lex-drafter-a-fp16",
+            "candidate_model": "lex-drafter-a-awq4",
+            "measured_at": "2026-12-22T10:00:00Z",
+        }
+        self.assertIsNone(ab.provenance_problem(prov))
+
+
 class TestSummarize(unittest.TestCase):
     def test_all_measured_and_passing(self) -> None:
         summary = ab.summarize_scores(all_pass_scores(), iterations=200)
@@ -381,6 +404,34 @@ class TestCli(unittest.TestCase):
         code, report, _, _, _ = self._run(all_pass_scores(), prov)
         self.assertEqual(code, 3)
         self.assertIn('"ab_eval_verdict": "not_measured"', report.read_text(encoding="utf-8"))
+
+    def test_placeholder_provenance_cannot_be_pass(self) -> None:
+        """六个字段全填 NOT_MEASURED 的 provenance 是占位不是证据：旧口径给 pass + exit 0。
+
+        实测：`gpu_spec/cuda_version/dataset_version/baseline_model/candidate_model` 全写
+        `NOT_MEASURED`、`measured_at` 写一个合法时间，12 指标全 pass → overall=pass、
+        gate-verdict `ab_eval_verdict: pass`、exit 0，构建闸会接收这份「没测过」的报告。
+        """
+        prov = {key: "NOT_MEASURED" for key in ab.PROVENANCE_FIELDS}
+        prov["measured_at"] = "2026-12-22T10:00:00Z"
+        code, report, summary_path, _, _ = self._run(all_pass_scores(), prov)
+        self.assertEqual(code, 3)
+        text = report.read_text(encoding="utf-8")
+        self.assertIn('"ab_eval_verdict": "not_measured"', text)
+        self.assertNotIn('"ab_eval_verdict": "pass"', text)
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        self.assertEqual(summary["overall_verdict"], "not_measured")
+        self.assertIn("占位", " ".join(summary["verdict_reasons"]))
+
+    def test_lowercase_and_spaced_placeholder_provenance_cannot_be_pass(self) -> None:
+        """占位值大小写/空格变体也要判出来：`not_measured` / ` NOT MEASURED ` 都是占位。"""
+        prov = self._provenance()
+        prov["gpu_spec"] = "not_measured"
+        prov["cuda_version"] = " NOT MEASURED "
+        problem = ab.provenance_problem(prov)
+        self.assertIsNotNone(problem)
+        self.assertIn("gpu_spec", problem)
+        self.assertIn("cuda_version", problem)
 
     def test_check_artifacts_reports_blocked(self) -> None:
         out, err = io.StringIO(), io.StringIO()

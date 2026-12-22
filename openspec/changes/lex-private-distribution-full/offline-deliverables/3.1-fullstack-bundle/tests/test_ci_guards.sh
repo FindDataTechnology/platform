@@ -131,6 +131,39 @@ out="$(bash "${SCRIPT}" "${TMP}/bad-infra-digest.yaml" 2>&1)"; rc=$?
 [[ ${rc} -eq 1 ]] && grep -q '镜像 digest 非法' <<<"${out}"
 check "malformed infra digest reds" $?
 
+# 11. 基础镜像名放在任意外部仓库：旧口径按「名在 INFRA_RE」就走基础分支，未锁 digest
+#     只 WARN、私有仓库检查也不跑，`evil.example.com/acme/node:18` 实测 PASSED exit 0。
+cat > "${TMP}/infra-name-elsewhere.yaml" <<'EOF'
+services:
+  app:
+    image: evil.example.com/acme/node:18
+secrets:
+  pg_password: {file: ./x}
+  minio_user: {file: ./x}
+  minio_password: {file: ./x}
+EOF
+out="$(bash "${SCRIPT}" "${TMP}/infra-name-elsewhere.yaml" 2>&1)"; rc=$?
+[[ ${rc} -eq 1 ]] && grep -q '业务镜像未锁 @sha256 digest' <<<"${out}"
+check "infra-named image from unknown registry is treated as business" $?
+
+# 12. 最干净的基础镜像（无仓库前缀 + 合法 digest）：旧口径的 base 带着 grep 的 `3:    `
+#     行号前缀，判不进 INFRA_RE，落业务分支被「不在私有仓库」判红（实测 FAIL）。
+cat > "${TMP}/clean-infra.yaml" <<'EOF'
+services:
+  db:
+    image: postgres@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+secrets:
+  pg_password: {file: ./x}
+  minio_user: {file: ./x}
+  minio_password: {file: ./x}
+EOF
+out="$(bash "${SCRIPT}" "${TMP}/clean-infra.yaml" 2>&1)"; rc=$?
+if [[ ${rc} -eq 0 ]] && ! grep -q '不在私有仓库' <<<"${out}"; then
+    check "bare public infra image with valid digest passes" 0
+else
+    check "bare public infra image with valid digest passes" 1
+fi
+
 echo "----"
 echo "shell_assertions=$((pass + fail)) failed=${fail}"
 [[ ${fail} -eq 0 ]]

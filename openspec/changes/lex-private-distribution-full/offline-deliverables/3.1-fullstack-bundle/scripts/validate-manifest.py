@@ -123,7 +123,12 @@ def validate(manifest: Any) -> Dict[str, Any]:
                 if field not in component:
                     errors.append(f"{prefix} 缺必填字段 '{field}'")
             name = component.get("name")
-            if name is not None and not isinstance(name, str):
+            if "name" in component and name is None:
+                # 必填字段写 null 不是「未给」：schema 要求非空字符串。旧口径
+                # `name is not None and ...` 把 null 跳过，`name: null` 的组件校验全绿
+                # （与顶层 build_timestamp: null 同型，第 26 轮只修了顶层）。
+                errors.append(f"{prefix}.name 不得为 null（schema 要求非空字符串）")
+            elif name is not None and not isinstance(name, str):
                 errors.append(f"{prefix}.name 必须是字符串: {name!r}")
             elif isinstance(name, str):
                 if not name.strip():
@@ -136,7 +141,9 @@ def validate(manifest: Any) -> Dict[str, Any]:
                 else:
                     seen[name] = index
             image = component.get("image")
-            if image is not None and not isinstance(image, str):
+            if "image" in component and image is None:
+                errors.append(f"{prefix}.image 不得为 null（schema 要求非空字符串）")
+            elif image is not None and not isinstance(image, str):
                 errors.append(f"{prefix}.image 必须是字符串: {image!r}")
             elif isinstance(image, str) and not image.strip():
                 errors.append(f"{prefix}.image 不得为空")
@@ -149,7 +156,9 @@ def validate(manifest: Any) -> Dict[str, Any]:
                 elif not DIGEST_RE.match(digest):
                     errors.append(f"{prefix} digest 非法(须 sha256:64hex): {digest!r}")
             role = component.get("role")
-            if role is not None and not isinstance(role, str):
+            if "role" in component and role is None:
+                errors.append(f"{prefix}.role 不得为 null（schema 要求枚举值）")
+            elif role is not None and not isinstance(role, str):
                 errors.append(f"{prefix}.role 必须是字符串: {role!r}")
             elif isinstance(role, str) and role not in ROLES:
                 errors.append(f"{prefix} role 非法: {role!r} (允许 {sorted(ROLES)})")
