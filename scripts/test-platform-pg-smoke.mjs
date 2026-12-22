@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// lane-skip: 需要共享 PG 连通（PLATFORM_PG_URI 或 ~/.config/fd-shared-pg/roles.env），
+//   本机手动 smoke 探针，不在 CI 单测护栏内跑。
 // Platform PG 读写 smoke（临时验证，不进 CI 单测护栏）。
 //
 // 前置：共享 PG 可达（本机 127.0.0.1:15432 端口转发）。PG 连接串优先读

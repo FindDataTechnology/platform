@@ -166,12 +166,11 @@ export function bindTurn(turnId) {
 function openTraceDb() {
   traceDbPath = resolveTraceDbPath();
   // PG-first：PLATFORM_PG_URI 等配置时走共享 PG（trace schema），否则回退 SQLite。
-  const store = openPlatformStore({ kind: "trace", sqlitePath: traceDbPath });
+  // autoVacuum：增量回收（prune 后把空闲页交还文件系统）；pragma 顺序敏感，
+  // 必须在 journal_mode/首表之前，由 opener 先设。
+  const store = openPlatformStore({ kind: "trace", sqlitePath: traceDbPath, autoVacuum: true });
   const db = store.db;
   if (store.backend === "sqlite") {
-    // auto_vacuum MUST be set before the first table exists on this file, or it
-    // is silently ignored (the pragma only takes effect for a fresh database).
-    db.pragma("auto_vacuum = INCREMENTAL");
     db.pragma("journal_mode = WAL");
     for (const sql of TRACE_SCHEMA) db.exec(sql);
     // 损坏必须自己说出来（2026-11-08 实证）：owner cell 的库 btree 坏了 8 天，
