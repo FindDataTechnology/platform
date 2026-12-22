@@ -1237,3 +1237,21 @@ test("merge 占位卡不落入 review 段（不得等自己的判词——循环
   assert.ok(!r.missing.includes("bl-x--merge:review"), JSON.stringify(r.missing));
   assert.ok(!r.evidence.review.some((e) => e.taskId === "bl-x--merge"), JSON.stringify(r.evidence));
 });
+
+
+test("mergeGateFor ignores env-round er-* cards when judging the change gate", () => {
+  const v = mergeGateFor({
+    changeId: "demo",
+    tasks: [
+      { taskId: "bl-demo--1.1", changeId: "demo", kind: "implement", status: "done", evidenceRef: { gateVerdict: "pass" } },
+      { taskId: "bl-demo--2.1", changeId: "demo", kind: "review", status: "done" },
+      { taskId: "bl-demo--3.1", changeId: "demo", kind: "verify", status: "done" },
+      { taskId: "er-bl-demo--3.1-r1", changeId: "demo", kind: "implement", status: "failed", evidenceRef: {} },
+    ],
+    reviews: [
+      { taskId: "bl-demo--2.1", verdict: "pass" },
+      { taskId: "bl-demo--3.1", verdict: "pass" },
+    ],
+  });
+  assert.ok(!v.missing.includes("er-bl-demo--3.1-r1:gate"), "env-round card must not hold admit hostage");
+});

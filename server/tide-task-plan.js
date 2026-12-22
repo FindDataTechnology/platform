@@ -1329,7 +1329,8 @@ export function mergeGateFor({
   // (measured 12-13 03:05: two legacy umbrella review/verify cards queued
   // since 18:46 kept admit demanding rows nobody would ever file) must drop
   // out of every segment instead of holding the gate hostage.
-  const scoped = tasks.filter((t) => (!t?.changeId || t.changeId === changeId) && t?.status !== "cancelled");
+  const isEnvRoundTask = (t) => typeof t?.taskId === "string" && t.taskId.startsWith("er-");
+  const scoped = tasks.filter((t) => (!t?.changeId || t.changeId === changeId) && t?.status !== "cancelled" && !isEnvRoundTask(t));
   const implement = scoped.filter((t) => (t.kind ?? "implement") === "implement");
   // The MERGE placeholder is kind=review but it is the closing card, not a
   // judgement row: counting it in the review segment made admit wait for the
