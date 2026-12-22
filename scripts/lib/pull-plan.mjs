@@ -18,7 +18,9 @@ export function planKey(entry) {
 
 /**
  * 合并新旧计划：旧条目保留未过期者，新条目覆盖同 key；按 mode 等级 + 到达顺序
- * 排序输出（rework 最前，与 MODE_RANK 一致；未知 mode 排最后）。
+ * 排序输出（steward 收口、first_dispatch 点火优先于 rework 返修；未知 mode 排最后）。
+ * 2026-12-23：返修条目常驻 20-30 条，旧序把 steward 收口与无卡 change 的点火饿死；
+ * 收口/点火数量有限（in-flight 即跳过），给它们让路不会堵死返修。
  */
 // 2026-12-20 #41：TTL 120s 短于 launcher 单拍（drive 段每个可跑满 420s，
 // 还有 first_dispatch/steward/rework 专用拍只写各自 mode 子集）。结果：主拍
@@ -27,7 +29,7 @@ export function planKey(entry) {
 // 且条目仍由 in-flight/claim 守卫去重；要更快过期可显式传 ttlMs 或 env。
 const PULL_PLAN_TTL_MS = 30 * 60 * 1000;
 export function mergePlan(prev = [], next = [], { now = Date.now(), ttlMs = PULL_PLAN_TTL_MS } = {}) {
-  const MODE_ORDER = { rework: 0, steward: 1, first_dispatch: 2, pool: 3 };
+  const MODE_ORDER = { steward: 0, first_dispatch: 1, rework: 2, pool: 3 };
   const byKey = new Map();
   for (const e of Array.isArray(prev) ? prev : []) {
     if (!e || typeof e.changeId !== "string" || !e.changeId) continue;

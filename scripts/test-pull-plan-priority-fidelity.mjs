@@ -5,7 +5,7 @@
 //   2) claimableEntry：返回的首条可领条目 = 计划排序后的最高优先级可领项。
 //   3) 多轮合并：旧条目未过期且同 key 时，新 priority 生效；跨轮 priority 不反转。
 //   4) repo/redo/planGaps 等附加字段随 priority 一同穿过 mergePlan。
-//   5) 同 priority 不同 mode：mode 等级优先于 priority（rework > steward > first_dispatch > pool）。
+//   5) 同 priority 不同 mode：mode 等级优先于 priority（steward > first_dispatch > rework > pool；2026-12-23 收口/点火不再被返修长队饿死）。
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -117,7 +117,7 @@ test("mergePlan：planGaps 数组随条目穿过", () => {
   assert.deepEqual(out[0].planGaps, ["gap1", "gap2"]);
 });
 
-// ── 5) mode 等级优先于 priority（rework > steward > first_dispatch > pool）──
+// ── 5) mode 等级优先于 priority（steward > first_dispatch > rework > pool）──
 test("mergePlan：rework 即使 priority 为 0 也排在 pool priority 100 之前", () => {
   const prev = [
     { changeId: "pool-high", mode: "pool", at: NOW, priority: 100 },
@@ -126,6 +126,17 @@ test("mergePlan：rework 即使 priority 为 0 也排在 pool priority 100 之�
   const out = mergePlan(prev, [], { now: NOW, ttlMs: 120_000 });
   assert.equal(out[0].changeId, "rework-low", "rework mode 等级高于 pool，排在最前");
   assert.equal(out[1].changeId, "pool-high");
+});
+
+test("mergePlan：steward/first_dispatch 优先于 rework 长队，但 rework 仍优先于 pool", () => {
+  const prev = [
+    { changeId: "pool-high", mode: "pool", at: NOW, priority: 100 },
+    { changeId: "rework-low", mode: "rework", at: NOW, priority: 0 },
+    { changeId: "fd", mode: "first_dispatch", at: NOW, priority: 0 },
+    { changeId: "steward", mode: "steward", at: NOW, priority: 0 },
+  ];
+  const out = mergePlan(prev, [], { now: NOW, ttlMs: 120_000 });
+  assert.deepEqual(out.map((e) => e.mode), ["steward", "first_dispatch", "rework", "pool"]);
 });
 
 test("mergePlan：steward 排在 first_dispatch 与 pool 之间", () => {
