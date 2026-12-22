@@ -98,6 +98,15 @@
   - **验证（无 pack 形状不增红）**：`FP_PACKS_ROOT=/tmp/definitely-no-packs node --test server/tide-topology.test.js` → `tests 32 / pass 7 / fail 16 / skipped 9`（与基线同红数 16；新增的 browser 用例带 `{ skip: PACK_SKIP }`，在无 pack 树上只多一条 skip）
   - **注（本轮发现一处契约与代码不一致，未自行改契约）**：R2 S4 的 THEN 只要求 `TIDE_ROLE_MCP_TOOLS_WIDEN`；探针第一版额外要求 `TIDE_ROLE_MCP_TOOLS_REQUIRED` 而代码不发这一条，已按契约把探针收回到只判 WIDEN（若要让「清单缺席」也记 REQUIRED，应改契约并单独提案，见残余 R12）
 
+- [x] 2.24 [本轮，2026-12-22，基线 `12a2c4ae29`，分支 `drive/blueprint-authoring-skills`] **把 `TIDE_BLUEPRINT_SERVER` 从「只导出」变成真判据**：该常量自 2.22 起导出，注释承诺「蓝图读面只骑一个 server；叶移到别的 server 仍会物化，是一条声明面读绿、运行期必死的通道」，但 `validateTideTopology` 从未读它。实测两个真实 pack 副本：①把 `blueprint_drafts_list` 移到 `fd-memory`（同宽 allowlist）→ `ok=true errors=[]`，`effectiveMcpTools` 真的下发 `fd-memory/blueprint_drafts_list`；②在两个 server 上各声明一份 → `ok=true errors=[]`。两者都违反 spec R2「蓝图读面只骑 `blueprint-author`」。处置：`server/tide-topology.js` 逐叶校验里加 `TIDE_ROLE_MCP_TOOLS_WRONG_SERVER`（`blueprint_*` 叶出现在非 `blueprint-author` 的 server 上），对全部角色生效；`server/tide-topology.test.js` 新增 `red: a blueprint leaf on any server but blueprint-author is a dead channel`（移动 + 重复两半，先证运行时真下发再证判红，活 pack 绿半边不得空转）；spec R2 补 S5；探针加 `R2S5` — **verify**: 新用例绿；分支改恒假时转红；活 pack 仍 `ok=true`
+  - **验证（发现，改前，两个真实 pack 副本）**：`moved-to-fd-memory` → `ok=true codes=[]`、`effective={"fd-memory":["memory_query","memory_read_page","memory_write_page","blueprint_drafts_list"]}`；`duplicated` → `ok=true codes=[]`、两个 server 都下发该叶
+  - **验证（绿）**：`node --test --test-name-pattern="blueprint leaf on any server" server/tide-topology.test.js` → `tests 1 / pass 1 / fail 0`；full 单文件 → `tests 33 / pass 33 / fail 0` / `RC=0`
+  - **验证（红对照）**：`cp` 备份后把新分支 `if (tool.startsWith("blueprint_") && server !== TIDE_BLUEPRINT_SERVER)` 改 `if (false)` → 同命令 `pass 0 / fail 1`，`AssertionError: a blueprint leaf on fd-memory must not pass`（`server/tide-topology.test.js:354`）；`cp` 还原后 `cmp` 一致（`RESTORED_IDENTICAL`），同命令回 `pass 1`
+  - **验证（活 pack 不变）**：`validateTideTopology({rolesManifest: 活 pack, fleetManifest})` → `ok=true errors=[]`；`TIDE_ROLE_MCP_TOOLS_WRONG_SERVER` 零命中
+  - **验证（探针）**：`node openspec/changes/blueprint-authoring-skills/notes/probe-scenarios.mjs` → `scenarios=12 pass=12 fail=0`，`spec deltas: blueprint-authoring-skills=10/10 covered, tide-proposer-recon=2/2 covered`，`coverage=OK`，`RC=0`；`[R2S5a]`/`[R2S5b]` 各判一条 `TIDE_ROLE_MCP_TOOLS_WRONG_SERVER | role 'tide-proposer' declares blueprint leaf 'blueprint_drafts_list' on server 'fd-memory' — the blueprint read face must ride 'blueprint-author'`
+  - **验证（strict）**：`openspec validate blueprint-authoring-skills --strict` → `Change 'blueprint-authoring-skills' is valid` / `RC=0`
+  - **验证（车道闸）**：`node --test scripts/test-unit-shard-coverage.mjs` → `tests 8 / pass 8 / fail 0` / `RC=0`
+
 ## 3. strict 与收口
 
 - [x] 3.1 `openspec validate blueprint-authoring-skills --strict` — **verify**: rc=0，输出 `Change 'blueprint-authoring-skills' is valid`
@@ -108,6 +117,8 @@
   - **未做（归主理人）**：归档属主理人（合并后、先备份 `openspec/specs`）；本岗不归档、不手改正式规格目录，走 `openspec archive` 通道
 
 ## 执行记录
+
+- **实施岗（2026-12-22，第四十七轮，基线 `12a2c4ae29`，分支 `drive/blueprint-authoring-skills`）**：本轮补掉一个真实漏判（2.24）。`TIDE_BLUEPRINT_SERVER` 自第四十六轮起已导出，注释写明了「蓝图读面只骑一个 server」的不变量，但没有任何判官读它：把叶移到 `fd-memory`（同宽 allowlist）或在两个 server 上重复声明，`validateTideTopology` 都返回 `ok=true errors=[]`，而 `effectiveMcpTools` 真的把叶下发。处置：加 `TIDE_ROLE_MCP_TOOLS_WRONG_SERVER`（全角色生效），套件新增移动 + 重复两半（先证运行时真下发、再证判红），spec R2 补 S5，探针加 `R2S5` 并纳入覆盖闸。活 pack 仍 `ok=true errors=[]`；full 单文件 `33/33`；探针 `12/12`、`10/10 + 2/2 covered`、`coverage=OK`；车道闸 `8/8`。3.2 仍 BLOCKED(needs-environment)（五步真机链需活舰队运行时），3.3 归主理人，均不勾；未提交（本轮规则，由 Tide 门结算）
 
 - **实施岗（2026-12-22，第四十六轮，基线 `6bc0457819`，分支 `drive/blueprint-authoring-skills`）**：本轮不是复跑。①**修掉本变更自己的一条恒红判据**（2.21，残余 R6 的解除）：reviewer skills 整条相等在活 pack 上必假，改成「下限 + 独占」，full 单文件从 `31 / 30 / 1` 变 `32 / 32 / 0`；②**补 R11 的判官**（2.22）：浏览器禁令此前在本仓零判官，四账一起放宽时 `ok=true`；现在由 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN` 判四个面，两个形状各自转红；③**给探针装覆盖闸**（2.23）：运行时从两份 spec delta 解析 Scenario 标题，装上后立刻暴露 `R2S4` / `RECON1` / `RECON2` 三个「spec 有名、无人判」的洞，已逐个补齐，探针 `11/11`、`coverage=OK`（`9/9 + 2/2`）。其中一处契约与代码不一致（清单缺席是否也记 REQUIRED）按契约收敛了探针、把分歧登记为 R12 交提案岗，未自行改 delta。3.2 仍 BLOCKED(needs-environment)（五步真机链需活舰队运行时），3.3 归主理人，均不勾；未提交（本轮规则，由 Tide 门结算）
   - **复跑（活 pack `fleet-packs` HEAD `65fae67` / manifest sha256 `e57562dab337`）**：`node --test server/tide-topology.test.js` → `tests 32 / pass 32 / fail 0` / `RC=0`；`node --test --test-name-pattern="real tide packs validate|browser-class tool|proposer's blueprint face|server-scoped duty|memory duty is pinned|server list and mcpTools|absent resources.mcpServers" server/tide-topology.test.js` → `tests 7 / pass 7 / fail 0`；探针 → `scenarios=11 pass=11 fail=0` + `coverage=OK` + `RC=0`；`node --test scripts/test-unit-shard-coverage.mjs` → `tests 8 / pass 8 / fail 0`；`openspec validate blueprint-authoring-skills --strict` → valid / `RC=0`

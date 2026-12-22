@@ -80,6 +80,14 @@
 
 **备选**：把 R2 正文收窄成「pack 与 topology 两书」、不判清单面——被否。清单面决定物化结果，不判它等于允许一条声明了却永远不到的死通道，与本 Requirement 的目的（防死通道/防单边扩面）相反。
 
+### D9 蓝图读面只骑一个 server（`TIDE_BLUEPRINT_SERVER` 必须被读）
+
+**选择**：`validateTideTopology` 对每个角色的每条声明叶判一次「`blueprint_*` 叶的 server 必须是 `blueprint-author`」，否则记 `TIDE_ROLE_MCP_TOOLS_WRONG_SERVER`；对全部角色生效，不只提案岗。
+
+**理由**：`effectiveMcpTools` 只做「角色叶 ∩ server allowlist」，不检查 server 是否真的提供该工具。把 `blueprint_drafts_list` 移到 `fd-memory`（或两处重复声明）时，只要把目标 server 的 allowlist 放宽，运行时照常下发，而此前的 declaration 检查全部读绿——实测两个真实 pack 副本 `ok=true errors=[]`。`server/blueprint-author-mcp.js` 只声明 `blueprint_drafts_list` / `blueprint_validate` / `blueprint_save`；`fd-memory` 不提供该叶，所以这是一条运行期必死的通道。第四十六轮导出的 `TIDE_BLUEPRINT_SERVER` 及其注释承诺的正是这条不变量，此前却无判官（`criterion-must-fire-on-real-data`：常量存在但判据触发不了）。
+
+**备选**：把不变量写进 pack schema 的 server 白名单——被否。`blueprint-author` 同时提供写面，server 级白名单会连写面一起放行，挡住的是叶位置而不是 server 归属；判叶所在 server 才是这条契约的判定对象。
+
 ## Risks / Trade-offs
 
 | 风险 | 缓解 |

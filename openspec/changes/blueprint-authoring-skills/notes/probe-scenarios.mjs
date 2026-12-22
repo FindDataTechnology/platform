@@ -383,6 +383,73 @@ scenario("R2S4", "缺整张清单按整包放行同样判红", () => {
   return out;
 });
 
+// ── R2 S5: 蓝图叶挂错 server ───────────────────────────────────────────────
+scenario("R2S5", "蓝图叶挂错 server 判红（含重复声明）", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const out = [];
+
+  // (a) MOVE the leaf to fd-memory and widen that server's allowlist, so the
+  //     runtime really hands it over. Declaration checks all read green on
+  //     this shape — only the one-server rule can red it.
+  const moved = clone(rolesManifest);
+  const fd = moved.mcpServers.find((m) => m.registryName === TIDE_MEMORY_SERVER);
+  fd.allowTools = [...fd.allowTools, "blueprint_drafts_list"];
+  const movedProposer = moved.agents.find((a) => a.id === "tide-proposer");
+  movedProposer.resources.mcpServers = movedProposer.resources.mcpServers.filter((s) => s !== TIDE_BLUEPRINT_SERVER);
+  movedProposer.resources.mcpTools[TIDE_MEMORY_SERVER] = [
+    ...movedProposer.resources.mcpTools[TIDE_MEMORY_SERVER],
+    "blueprint_drafts_list",
+  ];
+  delete movedProposer.resources.mcpTools[TIDE_BLUEPRINT_SERVER];
+  const delivered = effectiveMcpTools(moved, movedProposer);
+  console.log(`[R2S5a] moved effective = ${JSON.stringify(delivered)}`);
+  expect(
+    (delivered[TIDE_MEMORY_SERVER] ?? []).includes("blueprint_drafts_list"),
+    "effectiveMcpTools no longer delivers the moved leaf — probe expectation out of date",
+  );
+  const rm = validateTideTopology({ rolesManifest: moved, fleetManifest });
+  console.log(`[R2S5a] ok=${rm.ok} codes=${JSON.stringify(codes(rm))}`);
+  for (const e of rm.errors) console.log(`[R2S5a]   ${e.code} | ${e.error}`);
+  expect(rm.ok === false, "validator stayed green with the leaf moved off blueprint-author");
+  expect(
+    has(rm, "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER", "tide-proposer", TIDE_MEMORY_SERVER, "blueprint_drafts_list"),
+    "no WRONG_SERVER naming tide-proposer + fd-memory + blueprint_drafts_list",
+  );
+  out.push(...rm.errors.map((e) => `a: ${e.code} | ${e.error}`));
+
+  // (b) DUPLICATE the leaf: the primary channel is intact, so nothing else
+  //     reds — the wrong-server rule must still fire.
+  const dup = clone(rolesManifest);
+  const fd2 = dup.mcpServers.find((m) => m.registryName === TIDE_MEMORY_SERVER);
+  fd2.allowTools = [...fd2.allowTools, "blueprint_drafts_list"];
+  const dupProposer = dup.agents.find((a) => a.id === "tide-proposer");
+  dupProposer.resources.mcpTools[TIDE_MEMORY_SERVER] = [
+    ...dupProposer.resources.mcpTools[TIDE_MEMORY_SERVER],
+    "blueprint_drafts_list",
+  ];
+  expect(
+    JSON.stringify(effectiveMcpTools(dup, dupProposer)[TIDE_BLUEPRINT_SERVER]) === JSON.stringify(["blueprint_drafts_list"]),
+    "the primary blueprint channel is no longer intact in the duplicated shape",
+  );
+  const rd = validateTideTopology({ rolesManifest: dup, fleetManifest });
+  console.log(`[R2S5b] ok=${rd.ok} codes=${JSON.stringify(codes(rd))}`);
+  for (const e of rd.errors) console.log(`[R2S5b]   ${e.code} | ${e.error}`);
+  expect(rd.ok === false, "validator stayed green with the leaf duplicated across servers");
+  expect(
+    has(rd, "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER", "tide-proposer", TIDE_MEMORY_SERVER),
+    "no WRONG_SERVER naming tide-proposer + fd-memory on the duplicated shape",
+  );
+  out.push(...rd.errors.map((e) => `b: ${e.code} | ${e.error}`));
+
+  // Green half: the live pack rides blueprint-author only.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  expect(
+    live.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER").length === 0,
+    "the wrong-server rule fires on the untouched live pack",
+  );
+  return out;
+});
+
 // ── RECON S1: 工具面不超范围（内置 + mcp） ────────────────────────────────
 scenario("RECON1", "工具面不超范围", () => {
   const { rolesManifest, fleetManifest } = load();
@@ -498,6 +565,7 @@ const COVERS = Object.freeze({
     R2S2: ["topology 先授、pack 未声明判红"],
     R2S3: ["server 清单与 mcpTools 同面，两个单边各自判红"],
     R2S4: ["缺整张清单按整包放行同样判红"],
+    R2S5: ["蓝图叶挂错 server 判红（含重复声明）"],
     R3S1: ["第二 server 的叶不被记忆义务误判"],
     R3S2: ["记忆 server 掉工具仍判红"],
   }),

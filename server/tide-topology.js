@@ -379,6 +379,18 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
         if (!policy.includes(tool)) {
           fail(errors, "TIDE_ROLE_MCP_TOOLS_WIDEN", `role '${role}' tool '${tool}' exceeds its duty-level tool face`);
         }
+        // The blueprint read face has ONE home. A `blueprint_*` leaf on any
+        // other server is a promised, dead channel: the leaf still materializes
+        // because that server's allowlist can be widened to match, but the
+        // server does not serve the tool. Judge every role, not only the
+        // proposer — a second role gaining the leaf elsewhere is the same hole.
+        if (tool.startsWith("blueprint_") && server !== TIDE_BLUEPRINT_SERVER) {
+          fail(
+            errors,
+            "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER",
+            `role '${role}' declares blueprint leaf '${tool}' on server '${server}' — the blueprint read face must ride '${TIDE_BLUEPRINT_SERVER}'`,
+          );
+        }
       }
       // The memory duty is pinned to the memory server. Other servers a role
       // may reference (blueprint-author) carry their own leaves; forcing the

@@ -318,6 +318,79 @@ test("red: an absent resources.mcpServers list must not inherit the whole pack",
   );
 });
 
+// ── the blueprint read face rides ONE server (openspec:
+// blueprint-authoring-skills R1/R2) ─────────────────────────────────────────
+//
+// TIDE_BLUEPRINT_SERVER is not decoration: a `blueprint_*` leaf is only served
+// by `blueprint-author`. Moving it onto another server still materializes
+// (that server's allowlist can be widened to match), so every declaration
+// check read green — measured 2026-12-22 on two real pack clones: the leaf
+// moved to `fd-memory` and the leaf duplicated on both servers both returned
+// `ok=true errors=[]`. That is exactly the dead channel the constant's comment
+// promises to catch, and it was the one hole no case judged.
+test("red: a blueprint leaf on any server but blueprint-author is a dead channel", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+
+  // Part 1: move the leaf to fd-memory (the server that does not serve it) and
+  // widen that server's allowlist so the runtime really hands it over.
+  const moved = clone(rolesManifest);
+  const fd = moved.mcpServers.find((m) => m.registryName === "fd-memory");
+  fd.allowTools = [...fd.allowTools, "blueprint_drafts_list"];
+  const movedProposer = moved.agents.find((a) => a.id === "tide-proposer");
+  movedProposer.resources.mcpServers = movedProposer.resources.mcpServers.filter((s) => s !== "blueprint-author");
+  movedProposer.resources.mcpTools["fd-memory"] = [
+    ...movedProposer.resources.mcpTools["fd-memory"],
+    "blueprint_drafts_list",
+  ];
+  delete movedProposer.resources.mcpTools["blueprint-author"];
+  // Runtime half first: prove the leaf really is delivered on this shape,
+  // otherwise the gate assertion below would be pinning nothing.
+  assert.deepEqual(
+    effectiveMcpTools(moved, movedProposer)["fd-memory"],
+    ["memory_query", "memory_read_page", "memory_write_page", "blueprint_drafts_list"],
+    "runtime check: the moved leaf must really arrive on fd-memory",
+  );
+  const movedRes = validateTideTopology({ rolesManifest: moved, fleetManifest });
+  assert.equal(movedRes.ok, false, "a blueprint leaf on fd-memory must not pass");
+  assert.ok(
+    movedRes.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER" && /tide-proposer/.test(e.error) && /fd-memory/.test(e.error) && /blueprint_drafts_list/.test(e.error),
+    ),
+    JSON.stringify(movedRes.errors),
+  );
+
+  // Part 2: duplicate the leaf on both servers. The primary source stays
+  // intact, so nothing else reds — only the wrong-server judgment can.
+  const duplicated = clone(rolesManifest);
+  const fd2 = duplicated.mcpServers.find((m) => m.registryName === "fd-memory");
+  fd2.allowTools = [...fd2.allowTools, "blueprint_drafts_list"];
+  const dupProposer = duplicated.agents.find((a) => a.id === "tide-proposer");
+  dupProposer.resources.mcpTools["fd-memory"] = [
+    ...dupProposer.resources.mcpTools["fd-memory"],
+    "blueprint_drafts_list",
+  ];
+  assert.deepEqual(
+    effectiveMcpTools(duplicated, dupProposer)["blueprint-author"],
+    ["blueprint_drafts_list"],
+    "runtime check: the primary channel is still intact in the duplicated shape",
+  );
+  const dupRes = validateTideTopology({ rolesManifest: duplicated, fleetManifest });
+  assert.equal(dupRes.ok, false, "a duplicated blueprint leaf must not pass");
+  assert.ok(
+    dupRes.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER" && /tide-proposer/.test(e.error) && /fd-memory/.test(e.error),
+    ),
+    JSON.stringify(dupRes.errors),
+  );
+
+  // Green half: the live pack puts the leaf on blueprint-author only.
+  assert.equal(
+    validateTideTopology({ rolesManifest, fleetManifest }).errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER").length,
+    0,
+    "the wrong-server judgment fires on the untouched live pack",
+  );
+});
+
 // ── the proposer's face never gains browser automation (openspec:
 // blueprint-authoring-skills / tide-proposer-recon "工具面不超范围") ─────────
 //
