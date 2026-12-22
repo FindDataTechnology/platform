@@ -239,6 +239,16 @@ const REPO_ROOT = (() => {
   return seed;
 })();
 
+// ── 评测归因（tide-eval/v2 cohort）：本进程执行的代码版本 ─────────────────────
+// 每条派发在 task.eval_ctx 里记下 sysSha：哪版代码跑出的卡、质量/成本如何。
+// 取本脚本所在树（pump 树）的 HEAD；不是 git 树 / 命令失败记 null（绝不猜）。
+const SYS_SHA = (() => {
+  try {
+    const sha = execFileSync("git", ["-C", REPO_ROOT, "rev-parse", "--short", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 4000 }).trim();
+    return sha || null;
+  } catch { return null; }
+})();
+
 // ── 交付提交：worker 不 commit，collector 在 gate pass 后替它落盘 ───────────
 //
 // 2026-12-12 b7 的 jobseeker Wave A 是这三条事实链（295d77b / 0955c12 /
@@ -4373,6 +4383,22 @@ function stewardPromptFor(change, openspecRoot, { note = null, row = null, branc
     ...(note ? [``, `Operator note (constraints for THIS run — obey it):`, note] : []),
     ``,
   ];
+  // tide-* 自优化 change 的合入闸门（tide-eval/v2 P2）：merge 报告必须带 `eval delta` 段。
+  if (/^tide-/.test(String(change ?? ""))) {
+    lines.push(
+      "",
+      "Eval delta (REQUIRED — the merge gate judges it; missing → gate verdict `unknown`): end your report with a section titled `eval delta` carrying at least two measured lines, e.g.",
+      "```",
+      "eval delta:",
+      "done_cards_aligned: <before> → <after>",
+      "gate_pass_code: <before>% → <after>%",
+      "slot_hours_per_card: <before> → <after>",
+      "replay: <pass>/<total> → <pass>/<total>",
+      "```",
+      "Numbers come from `node scripts/tide-eval-report.mjs --days 7 --cohort` (read-only). If a metric is not measurable for this change, write `n/a` for it — but still leave >=2 measured lines. Operator can waive with TIDE_WAIVE_EVAL=1.",
+      "",
+    );
+  }
   if (branch) lines.push(`Lane branch (the branch this change's cards were dispatched on): \`${branch}\``);
   if (worktree) lines.push(`Worktree holding it: \`${worktree}\``);
   if (branch || worktree) lines.push(``);
@@ -6257,6 +6283,8 @@ for (const task of toDispatch) {
                 : ROLE === "verifier" ? "verifier"
                   : ROLE === "reviewer" ? "reviewer"
                     : ROLE === "steward" ? "steward" : "implementer",
+          // 评测归因（tide-eval/v2 cohort）：哪个 sysSha / harness 跑出了这张卡。
+          evalCtx: { sysSha: SYS_SHA, harness: cardHarness ?? null, model: null },
         });
         // 只有**真进过 harness 回合**的短命才算秒死（2026-12-16 03:25 根因）：
         // dispatchTask 在 stage=claim/start 的失败是台账层失败——与 harness
