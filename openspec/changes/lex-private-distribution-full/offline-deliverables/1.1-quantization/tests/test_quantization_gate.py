@@ -71,6 +71,16 @@ def good_manifest() -> dict:
     }
 
 
+def directory_digest(root: Path) -> str:
+    """目录摘要：sorted `sha256  relpath\\n` 聚合，与 2.1 权重 manifest 同口径。"""
+    digest = hashlib.sha256()
+    for path in sorted(root.rglob("*")):
+        if path.is_file():
+            rel = path.relative_to(root).as_posix()
+            digest.update(f"{sha256_text(path.read_bytes())}  {rel}\n".encode("utf-8"))
+    return digest.hexdigest()
+
+
 class GateFixture(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -294,6 +304,68 @@ class TestRedManifest(GateFixture):
         self.write(self.manifest_path, json.dumps(manifest))
         result = self.run_gate(require_artifacts=True)
         self.assertIn("QUANT_ARTIFACT_MISSING", self.codes(result))
+
+
+class TestRequireArtifactsIntegrity(GateFixture):
+    """`--require-artifacts` 必须核对产物本身，不只看路径存在。
+
+    2026-12-23 实测缺陷：`quantization.<fmt>.sha256` 只校验格式、从不与实物比对，
+    且目录只查 `exists()`。伪造的 `awq/` 空目录 + 内容任意的 gguf + 两个错摘要，
+    `--require-artifacts` 仍返回 `passed: true`、exit 0（见 tasks.md 第 23 轮记录）。
+    """
+
+    def materialize(self) -> tuple[Path, Path]:
+        awq = self.root / "models" / "awq-4bit-128g"
+        awq.mkdir(parents=True)
+        (awq / "config.json").write_text("{}\n", encoding="utf-8")
+        (awq / "model.safetensors").write_bytes(b"awq-weights")
+        gguf = self.root / "models" / "lex-drafter-a-Q4_K_M.gguf"
+        gguf.write_bytes(b"gguf-weights")
+        return awq, gguf
+
+    def use_paths(self, awq: Path, gguf: Path, awq_sha: str | None, gguf_sha: str | None) -> dict:
+        manifest = good_manifest()
+        manifest["quantization"]["awq"]["path"] = awq.relative_to(self.root).as_posix()
+        manifest["quantization"]["gguf"]["path"] = gguf.relative_to(self.root).as_posix()
+        for block, sha in ((manifest["quantization"]["awq"], awq_sha),
+                           (manifest["quantization"]["gguf"], gguf_sha)):
+            if sha is None:
+                block.pop("sha256", None)
+            else:
+                block["sha256"] = sha
+        self.write(self.manifest_path, json.dumps(manifest))
+        return manifest
+
+    def test_declared_digest_must_match_artifact(self) -> None:
+        awq, gguf = self.materialize()
+        self.use_paths(awq, gguf, directory_digest(awq), "0" * 64)
+        result = self.run_gate(require_artifacts=True)
+        self.assertFalse(result["passed"], "错摘要被当成通过")
+        self.assertIn("QUANT_ARTIFACT_DIGEST_MISMATCH", self.codes(result))
+
+    def test_empty_artifact_directory_is_rejected(self) -> None:
+        awq, gguf = self.materialize()
+        for item in awq.iterdir():
+            item.unlink()
+        self.use_paths(awq, gguf, None, sha256_text(gguf.read_bytes()))
+        result = self.run_gate(require_artifacts=True)
+        self.assertFalse(result["passed"], "空目录被当成产物")
+        self.assertIn("QUANT_ARTIFACT_EMPTY", self.codes(result))
+
+    def test_zero_byte_artifact_file_is_rejected(self) -> None:
+        awq, gguf = self.materialize()
+        gguf.write_bytes(b"")
+        self.use_paths(awq, gguf, directory_digest(awq), sha256_text(b""))
+        result = self.run_gate(require_artifacts=True)
+        self.assertFalse(result["passed"], "0 B 文件被当成产物")
+        self.assertIn("QUANT_ARTIFACT_EMPTY", self.codes(result))
+
+    def test_matching_digests_pass(self) -> None:
+        """正向分支必须可达：真实文件 + 目录摘要都对时放行。"""
+        awq, gguf = self.materialize()
+        self.use_paths(awq, gguf, directory_digest(awq), sha256_text(gguf.read_bytes()))
+        result = self.run_gate(require_artifacts=True)
+        self.assertTrue(result["passed"], result["failures"])
 
 
 class TestRedManifestTypes(GateFixture):
