@@ -541,6 +541,7 @@ export async function dispatchTask({
   turnDeadlineMs = turnDeadlineFromEnv(),
   convergenceRounds = convergenceRoundsFromEnv(),
   byRole = "implementer",
+  evalCtx = null,
   probe = probeDeliverable,
   gateWire = null,
   gateProbes = {},
@@ -588,6 +589,14 @@ export async function dispatchTask({
   }
 
   const task = started.task;
+  // 评测归因（tide-eval/v2 cohort）：哪版代码（sysSha）/哪个 harness 跑出了这张卡。
+  // 写进 task.eval_ctx 事件（而不是只进 evidence_ref——completeTask 会用 gate 摘要
+  // 覆盖 evidence_ref，usage/evalCtx 会被洗掉），cohort 按它把 done 卡归到版本组。
+  if (evalCtx && typeof evalCtx === "object") {
+    try {
+      recordTaskEvent(taskId, "task.eval_ctx", { attempt, detail: { ...evalCtx, byRole }, now: Date.now() });
+    } catch { /* 归因事件失败不阻塞派发 */ }
+  }
   const prompt = buildTidePrompt(task.card);
   const declaration = declarationOf(task);
   const roundsCap = normalizeRounds(convergenceRounds);
@@ -815,7 +824,17 @@ export async function dispatchTask({
     const acpSessionId = result?.acpSessionId ?? flotillaTurnDetail?.acpSessionId ?? null;
     if (acpSessionId) sessionDetail.acpSessionId = acpSessionId;
     if (Object.keys(sessionDetail).length > 0) {
-      recordTaskEvent(taskId, "task.session", { attempt, detail: sessionDetail, now: Date.now() });
+      recordTaskEvent(taskId, "task.session", {
+        attempt,
+        detail: {
+          ...sessionDetail,
+          ...(evalCtx && typeof evalCtx === "object" ? { sysSha: evalCtx.sysSha ?? null, harness: evalCtx.harness ?? null } : {}),
+          model: result?.model ?? (evalCtx && typeof evalCtx === "object" ? evalCtx.model ?? null : null),
+          usage: result?.usage ?? null,
+          cost: result?.cost ?? null,
+        },
+        now: Date.now(),
+      });
     }
 
     const evidenceBase = {
@@ -832,6 +851,8 @@ export async function dispatchTask({
       stopReason: result?.stopReason ?? null,
       text: typeof result?.text === "string" ? result.text.slice(0, 1000) : null,
       usage: result?.usage ?? null,
+      model: result?.model ?? null,
+      ...(evalCtx && typeof evalCtx === "object" ? { evalCtx } : {}),
       cwd,
     };
 
