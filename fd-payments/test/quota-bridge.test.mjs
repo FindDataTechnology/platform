@@ -134,6 +134,70 @@ describe("先钱包、后网关（2.3 的代码级证明）", () => {
 });
 
 describe("退款/冲正：反向 subtract 也走同一套挂账", () => {
+  // 同一幂等键重放是「同一个结果」，不是「再执行一次」：账本行当初声明
+  // needs_push=false（业务入账，金额已在网关之外落账），重放时把参数改成
+  // needsPush=true 若仍下发意图，就会出现「钱包判定重放、余额不变，网关却
+  // 多了一次 add」——正是 design D2 说不可能的方向（实测于 2026-12-23）。
+  it("deposit 重放不得翻转额度桥意图：账本行 needs_push=false 时，重放不推网关", async () => {
+    const gateway = createGateway();
+    const { service, store } = createTestService({ gateway });
+    const first = await service.deposit({
+      owner: "alice",
+      gatewayUserId: 42,
+      amount: 10_00,
+      dimension: "business",
+      idempotencyKey: "biz:1",
+      needsPush: false,
+    });
+    assert.equal(first.replayed, false);
+    assert.equal(gateway.calls.length, 0);
+
+    const replay = await service.deposit({
+      owner: "alice",
+      gatewayUserId: 42,
+      amount: 10_00,
+      dimension: "business",
+      idempotencyKey: "biz:1",
+      needsPush: true,
+    });
+    assert.equal(replay.replayed, true);
+    assert.equal(gateway.calls.length, 0, "账本行当初声明不推网关，重放也不得推");
+    assert.equal((await store.listPendingQuota({ owner: "alice" })).length, 0, "重放不得补一行挂账");
+
+    const view = await service.getWallet("alice");
+    assert.equal(view.balance, 10_00);
+    assert.equal(view.parked, 0);
+  });
+
+  // 反向：账本行当初声明 needs_push=true，重放时参数改成 false，意图仍然成立
+  // （落库行是真相源），额度照旧补齐、不因参数漂移而丢。
+  it("deposit 重放保住原有意图：账本行 needs_push=true 时，重放参数改成 false 仍推网关", async () => {
+    const gateway = createGateway();
+    const { service } = createTestService({ gateway });
+    const first = await service.deposit({
+      owner: "alice",
+      gatewayUserId: 42,
+      amount: 12_00,
+      dimension: "topup",
+      idempotencyKey: "topup:keep",
+      needsPush: true,
+    });
+    assert.equal(first.quota.status, "synced");
+    assert.equal(gateway.calls.length, 1);
+
+    const replay = await service.deposit({
+      owner: "alice",
+      gatewayUserId: 42,
+      amount: 12_00,
+      dimension: "topup",
+      idempotencyKey: "topup:keep",
+      needsPush: false,
+    });
+    assert.equal(replay.replayed, true);
+    assert.equal(replay.quota.status, "synced", "重放沿用落库的挂账行（已交付），不因参数漂移丢意图");
+    assert.equal(gateway.calls.length, 1, "已交付的推送不会二次执行");
+  });
+
   it("退款时桥失败 ⇒ 账面已减、可用未减（网关还攥着这笔额度），重试后对齐", async () => {
     const gateway = createGateway();
     const { service } = createTestService({ gateway });

@@ -115,13 +115,18 @@ export function createPaymentsService({
   /**
    * 充值类入账（渠道回调之外的来源：兑换码 / 手工）。钱包入账 + 额度同步意图
    * 同事务落库，提交后才推网关——与回调路径同一秩序。
+   *
+   * 「要不要推网关」以**账本行落库的 needs_push** 为准，不以本次调用参数为准：
+   * 同一幂等键重放时 payload 里的 needsPush 可能被改（false → true），若照本次
+   * 参数下发意图，账本判定为重放、余额不变，网关却被加了一次额度——正是 design
+   * D2 说「不可能」的「网关成功而钱包失败」。重放只能沿用第一次落库的意图。
    */
   async function deposit({ owner, gatewayUserId = null, amount, dimension = "manual", ref = "", idempotencyKey, needsPush = true } = {}) {
     assertMinor(amount);
     requireKey(idempotencyKey, "idempotencyKey");
     const outcome = await store.transaction(async (tx) => {
       const credited = await ledger.credit({ owner, amount, dimension, ref, idempotencyKey, needsPush }, tx);
-      const push = needsPush
+      const push = credited.entry.needs_push === true
         ? await bridge.intend({ owner, gatewayUserId, amount, operation: "add", ledgerKey: idempotencyKey, ref }, tx)
         : null;
       return { credited, push };
@@ -169,7 +174,11 @@ export function createPaymentsService({
         { owner, amount, dimension: `refund:${ref}`, ref, idempotencyKey: ledgerKey, needsPush: true },
         tx,
       );
-      const push = await bridge.intend({ owner, gatewayUserId, amount, operation: "subtract", ledgerKey, ref }, tx);
+      // 同 deposit：意图以落库行为准。refund 自己建的账本行恒为 needs_push=true；
+      // 若同键行是别的调用方以 needsPush:false 建的，就以那条行的事实为准，不二次翻案。
+      const push = debited.entry.needs_push === true
+        ? await bridge.intend({ owner, gatewayUserId, amount, operation: "subtract", ledgerKey, ref }, tx)
+        : null;
       return { debited, push };
     });
     return {
@@ -177,7 +186,7 @@ export function createPaymentsService({
       debited: !outcome.debited.replayed,
       entry: outcome.debited.entry,
       balance: outcome.debited.balance,
-      quota: quotaOf(await bridge.attempt(outcome.push.row)),
+      quota: outcome.push ? quotaOf(await bridge.attempt(outcome.push.row)) : { status: "not-applicable" },
     };
   }
 
