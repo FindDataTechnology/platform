@@ -953,6 +953,31 @@ CREATE TABLE IF NOT EXISTS fleets.fleet_row_audit (
   actor TEXT,
   via TEXT
 );
+-- 审计触发器：PG 重放 SQLite fleets_audit_after_update。AFTER UPDATE 逐行写审计行；
+-- strftime('%s','now') 改为 epoch 毫秒；IS NOT 用 IS NOT DISTINCT FROM 保留 NULL 相等语义。
+CREATE OR REPLACE FUNCTION fleets.fleets_audit_after_update_fn()
+RETURNS TRIGGER AS $fleets_audit_fn$
+DECLARE
+  changed_columns TEXT;
+BEGIN
+  changed_columns := '[' || trim(
+    CASE WHEN NEW.name IS NOT DISTINCT FROM OLD.name THEN '' ELSE '"name",' END ||
+    CASE WHEN NEW.state IS NOT DISTINCT FROM OLD.state THEN '' ELSE '"state",' END ||
+    CASE WHEN NEW.decision_policy IS NOT DISTINCT FROM OLD.decision_policy THEN '' ELSE '"decision_policy",' END ||
+    CASE WHEN NEW.source_template IS NOT DISTINCT FROM OLD.source_template THEN '' ELSE '"source_template",' END ||
+    CASE WHEN NEW.default_model IS NOT DISTINCT FROM OLD.default_model THEN '' ELSE '"default_model",' END ||
+    CASE WHEN NEW.orchestration IS NOT DISTINCT FROM OLD.orchestration THEN '' ELSE '"orchestration",' END
+  , ',') || ']';
+  INSERT INTO fleets.fleet_row_audit (ts, fleet_id, changed_columns, orchestration_old, orchestration_new)
+  VALUES (floor(EXTRACT(EPOCH FROM now()) * 1000)::BIGINT, NEW.id, changed_columns, OLD.orchestration, NEW.orchestration);
+  RETURN NEW;
+END
+$fleets_audit_fn$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS fleets_audit_after_update ON fleets.fleets;
+CREATE TRIGGER fleets_audit_after_update
+  AFTER UPDATE ON fleets.fleets
+  FOR EACH ROW EXECUTE FUNCTION fleets.fleets_audit_after_update_fn();
 CREATE TABLE IF NOT EXISTS fleets.fleet_runs (
   run_id TEXT PRIMARY KEY,
   fleet_id TEXT NOT NULL,
@@ -1384,11 +1409,11 @@ CREATE INDEX IF NOT EXISTS idx_trace_turn ON trace.trace_events(turn_id);
 CREATE INDEX IF NOT EXISTS idx_trace_ts ON trace.trace_events(ts);
 -- FTS 替代：文档块 / 知识页 trigram 索引（pg_trgm GIN）。
 -- 前提：平台库已装 pg_trgm（管理员在 platform 库执行 CREATE EXTENSION IF NOT EXISTS pg_trgm;）。
--- 未装扩展时读面退化为 LIKE/ILIKE，索引可后补：
--- CREATE INDEX IF NOT EXISTS idx_document_chunks_text_trgm ON main.document_chunks USING gin (text gin_trgm_ops);
--- CREATE INDEX IF NOT EXISTS idx_document_chunks_v2_text_trgm ON main.document_chunks_v2 USING gin (text gin_trgm_ops);
--- CREATE INDEX IF NOT EXISTS idx_knowledge_fts_text_trgm ON main.knowledge_fts USING gin (text gin_trgm_ops);
--- CREATE INDEX IF NOT EXISTS idx_knowledge_fts_v2_text_trgm ON main.knowledge_fts_v2 USING gin (text gin_trgm_ops);
+-- 读面在 PG 上退化为 LIKE/ILIKE 扫描；trigram GIN 支撑 ≥3 字子串的 ILIKE 走索引。
+CREATE INDEX IF NOT EXISTS idx_document_chunks_text_trgm ON main.document_chunks USING gin (text gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_document_chunks_v2_text_trgm ON main.document_chunks_v2 USING gin (text gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_knowledge_fts_text_trgm ON main.knowledge_fts USING gin (text gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_knowledge_fts_v2_text_trgm ON main.knowledge_fts_v2 USING gin (text gin_trgm_ops);
 
 -- 幂等对账：早期草稿已建、id 主键缺默认/identity 的 BIGSERIAL 表补 identity。
 -- 仅当 id 列既非 identity 也无默认值时执行；重复执行安全。

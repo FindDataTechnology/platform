@@ -3109,7 +3109,9 @@ export function searchDocumentChunksTrigram(matchExpr, { collectionId, docId, co
 // tokenizer cannot MATCH. Unranked — row order is chunk insertion order.
 export function likeDocumentChunks(likeExpr, { collectionId, docId, collectionIds = null, limit = 10 } = {}) {
   if (!dbReady) return [];
-  const conds = ["c.text LIKE ? ESCAPE '\\'", "d.status = 'ready'"];
+  // SQLite LIKE 对 ASCII 大小写不敏感；PG LIKE 区分大小写，PG 分支用 ILIKE 对齐语义。
+  const textOp = isPgHandle(db) ? "ILIKE" : "LIKE";
+  const conds = [`c.text ${textOp} ? ESCAPE '\\'`, "d.status = 'ready'"];
   const params = [likeExpr];
   if (collectionId) {
     conds.push(
@@ -6765,11 +6767,13 @@ export function searchKnowledgeFtsTrigram(matchExpr, { limit = 10 } = {}) {
 export function likeKnowledgePages(likeExpr, { limit = 10 } = {}) {
   if (!dbReady || !likeExpr) return [];
   try {
+    // PG 分支用 ILIKE，对齐 SQLite LIKE 的 ASCII 大小写不敏感语义。
+    const textOp = isPgHandle(db) ? "ILIKE" : "LIKE";
     return db
       .prepare(
         `SELECT id, title, substr(body, 1, 220) AS snippet
            FROM knowledge_pages
-          WHERE body LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\'
+          WHERE body ${textOp} ? ESCAPE '\\' OR title ${textOp} ? ESCAPE '\\'
           LIMIT ?`,
       )
       .all(likeExpr, likeExpr, limit);
