@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   TIDE_PACK_DIRS,
   TIDE_PERMISSION_ROLES,
+  TIDE_PROPOSER_FORBIDDEN_PREFIXES,
   TIDE_PROPOSER_SEARCH_FAMILIES,
   TIDE_ROLE_TOOLS,
   TIDE_RUNTIME_PRESETS,
@@ -1123,6 +1124,198 @@ test("red: the proposer's face carries no registry-search API, even when the pac
     ].filter((name) => proposerForbiddenSearchServer(name) || proposerForbiddenSearchTool(name)),
     [],
   );
+});
+
+// The ban names SIX families (`TIDE_PROPOSER_SEARCH_FAMILIES`), but the cases
+// above only ever exercised tavily (duty face + a derived leaf), brave (server
+// + neutral leaf), serper (declaration server / delivered server) and exa
+// (detector). Measured 2026-12-23 with a one-rule-at-a-time mutation: blanking
+// the TOOL rule for brave / serper / serpapi / perplexity / exa, or the SERVER
+// rule for serpapi / perplexity, left the suite 41/41 and the probe 15/15 —
+// five of six families were contract text with no judge behind them. A family
+// table that is only judged for its first row is one rename away from
+// silently accepting a capability the contract forbids. This case is
+// table-driven over the WHOLE family list, so a new family cannot be added to
+// the constant without a matching claim here.
+test("red: every declared registry-search family is reachable by BOTH detectors (server name and family-prefixed leaf)", () => {
+  // Each family's registry spellings. `exa` is the narrow one: a bare prefix
+  // would swallow `example`, so its exact shapes are pinned instead.
+  const spellings = {
+    tavily: { servers: ["tavily-mcp", "tavily"], leaves: ["tavily_search"] },
+    brave: { servers: ["brave-search", "brave"], leaves: ["brave_search"] },
+    serper: { servers: ["serper-mcp", "serper"], leaves: ["serper_search"] },
+    serpapi: { servers: ["serpapi-mcp", "serpapi"], leaves: ["serpapi_search"] },
+    perplexity: { servers: ["perplexity-mcp", "perplexity"], leaves: ["perplexity_search"] },
+    exa: { servers: ["exa-mcp", "exa-search-mcp", "exa-api"], leaves: ["exa_search", "exa_answer"] },
+  };
+  // Every family the contract declares must be covered here, so adding a
+  // family to the constant reds until this table (and therefore a judge) grows.
+  assert.deepEqual(
+    Object.keys(spellings).sort(),
+    [...TIDE_PROPOSER_SEARCH_FAMILIES].sort(),
+    "the family table and this judge's spelling table must name the same families",
+  );
+  for (const family of TIDE_PROPOSER_SEARCH_FAMILIES) {
+    const { servers, leaves } = spellings[family];
+    for (const server of servers) {
+      assert.equal(proposerForbiddenSearchServer(server), family, `server spelling '${server}' must resolve to family '${family}'`);
+    }
+    for (const leaf of leaves) {
+      assert.equal(proposerForbiddenSearchTool(leaf), family, `leaf spelling '${leaf}' must resolve to family '${family}'`);
+    }
+  }
+  // Anti-false-positive on the same table: near-misses must stay clean, or the
+  // judge above could be satisfied by an over-broad prefix instead of by the
+  // family it names.
+  // Prefix spelling is intentional (`tavilyx` still resolves to tavily), so the
+  // clean list names only shapes whose FAMILY is genuinely different.
+  for (const clean of ["websearch", "example-mcp", "brasserie-mcp", "exactly-not-a-search"]) {
+    assert.equal(proposerForbiddenSearchServer(clean), null, `'${clean}' must not be booked as a registry-search server`);
+  }
+  for (const clean of ["web_search", "web_read", "example_search", "search_tavily"]) {
+    assert.equal(proposerForbiddenSearchTool(clean), null, `'${clean}' must not be booked as a registry-search leaf`);
+  }
+});
+
+// The browser ban names THREE prefix families; the cases above exercise
+// `playwright` and `browser` but never `ego` (measured 2026-12-23: blanking
+// the `ego` entry left the suite green). Same table-driven treatment.
+test("red: every browser-class prefix is reachable, including the ego lane", () => {
+  const spellings = {
+    playwright: ["playwright", "playwright-mcp", "Playwright_MCP"],
+    browser: ["browser", "browser-use", "browser_snapshot"],
+    ego: ["ego", "ego-browser", "ego_lite"],
+  };
+  assert.deepEqual(
+    Object.keys(spellings).sort(),
+    [...TIDE_PROPOSER_FORBIDDEN_PREFIXES].sort(),
+    "the browser prefix table and this judge's spelling table must name the same families",
+  );
+  for (const family of TIDE_PROPOSER_FORBIDDEN_PREFIXES) {
+    for (const name of spellings[family]) {
+      assert.equal(proposerForbiddenTool(name), family, `'${name}' must resolve to browser family '${family}'`);
+      assert.equal(proposerForbiddenServer(name), family, `server '${name}' must resolve to browser family '${family}'`);
+    }
+  }
+  // `browserless-docs` is deliberately absent: it starts with the `browser`
+  // prefix, and the contract books by PREFIX, so it is a hit by design.
+  for (const clean of ["fd-memory", "websearch", "chrome-tools", "headless-docs"]) {
+    assert.equal(proposerForbiddenServer(clean), null, `'${clean}' must not be booked as a browser server`);
+  }
+});
+
+// The browser ban has one face no case could see: a browser leaf DECLARED in
+// `resources.mcpTools` on a clean-named server, where the role does not keep
+// that server. Nothing materializes (so the delivered-face scan is silent) and
+// the server name is neutral (so the declaration-SERVER scan is silent), but
+// the pack has still promised the proposer a browser capability. Measured
+// 2026-12-23: deleting the `["pack declaration", ...]` entry from the faces
+// list left the suite 41/41 and the probe 15/15 green.
+test("red: a browser leaf declared on a clean-named server is still the proposer's promise", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const declared = clone(rolesManifest);
+  declared.mcpServers.push({ registryName: "acme-gateway", allowTools: ["browser_snapshot"] });
+  const proposer = declared.agents.find((a) => a.id === "tide-proposer");
+  proposer.resources.mcpTools["acme-gateway"] = ["browser_snapshot"];
+  // Runtime half: nothing is delivered on this shape, so the delivered face
+  // cannot be the judge — the declaration is the whole promise.
+  assert.equal(
+    effectiveMcpTools(declared, proposer)["acme-gateway"],
+    undefined,
+    "runtime check: this shape must NOT materialize, otherwise it would be judging the delivered face",
+  );
+  const res = validateTideTopology({ rolesManifest: declared, fleetManifest });
+  assert.equal(res.ok, false, "a declared browser leaf on a clean server must not pass");
+  assert.ok(
+    res.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-proposer/.test(e.error) &&
+        /pack declaration/.test(e.error) &&
+        /browser_snapshot/.test(e.error) &&
+        /\(browser\)/.test(e.error),
+    ),
+    `no declaration-face FORBIDDEN for the browser leaf: ${JSON.stringify(res.errors)}`,
+  );
+
+  // Search half: same shape, one family-prefixed leaf on a clean server.
+  const searchDeclared = clone(rolesManifest);
+  searchDeclared.mcpServers.push({ registryName: "acme-gateway", allowTools: ["perplexity_search"] });
+  const searchProposer = searchDeclared.agents.find((a) => a.id === "tide-proposer");
+  searchProposer.resources.mcpTools["acme-gateway"] = ["perplexity_search"];
+  assert.equal(effectiveMcpTools(searchDeclared, searchProposer)["acme-gateway"], undefined);
+  const searchRes = validateTideTopology({ rolesManifest: searchDeclared, fleetManifest });
+  assert.equal(searchRes.ok, false, "a declared registry-search leaf on a clean server must not pass");
+  assert.ok(
+    searchRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-proposer/.test(e.error) &&
+        /pack declaration/.test(e.error) &&
+        /perplexity_search/.test(e.error) &&
+        /\(perplexity\)/.test(e.error),
+    ),
+    `no declaration-face FORBIDDEN for the search leaf: ${JSON.stringify(searchRes.errors)}`,
+  );
+
+  // Green half: the live pack declares neither.
+  assert.equal(validateTideTopology({ rolesManifest, fleetManifest }).ok, true);
+});
+
+// The home server's allowlist is where a leaf first appears. The `blueprint_*`
+// half of that scan is judged by "the blueprint face is exactly one read-only
+// leaf", but the NEUTRAL half — a non-blueprint leaf (e.g. `memory_query`)
+// riding the blueprint face — had no judge: measured 2026-12-23, deleting the
+// non-blueprint branch left the suite 41/41 and the probe 15/15.
+test("red: a non-blueprint leaf on the blueprint face is part of that face", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const homeOf = (m) => m.mcpServers.find((s) => s.registryName === "blueprint-author");
+
+  // Shape A: allowlist only. No role narrows it, so the server layer is the
+  // only face that can see it.
+  const allowlistOnly = clone(rolesManifest);
+  homeOf(allowlistOnly).allowTools.push("memory_query");
+  const allowlistRes = validateTideTopology({ rolesManifest: allowlistOnly, fleetManifest });
+  assert.equal(allowlistRes.ok, false, "a neutral leaf on the home allowlist must not pass");
+  assert.ok(
+    allowlistRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /server 'blueprint-author' allowlist/.test(e.error) &&
+        /non-blueprint tool 'memory_query'/.test(e.error),
+    ),
+    JSON.stringify(allowlistRes.errors),
+  );
+  assert.ok(
+    !allowlistRes.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /role '/.test(e.error)),
+    `a server-only widening must not invent a role row: ${JSON.stringify(allowlistRes.errors)}`,
+  );
+
+  // Shape B: every book agrees — home allowlist, proposer narrowing, injected
+  // duty table. The runtime really hands the neutral leaf over (otherwise the
+  // judgment below would pin nothing).
+  const widened = clone(rolesManifest);
+  homeOf(widened).allowTools.push("memory_write_page");
+  const proposer = widened.agents.find((a) => a.id === "tide-proposer");
+  proposer.resources.mcpTools["blueprint-author"] = ["blueprint_drafts_list", "memory_write_page"];
+  assert.deepEqual(
+    effectiveMcpTools(widened, proposer)["blueprint-author"],
+    ["blueprint_drafts_list", "memory_write_page"],
+    "runtime check: the neutral leaf must really materialize on the blueprint face",
+  );
+  const widenedRes = validateTideTopology({ rolesManifest: widened, fleetManifest });
+  assert.equal(widenedRes.ok, false, "a neutral leaf materialized on the blueprint face must not pass");
+  assert.ok(
+    widenedRes.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /non-blueprint tool 'memory_write_page'/.test(e.error),
+    ),
+    JSON.stringify(widenedRes.errors),
+  );
+
+  // Green half: the live home allowlist carries exactly the one leaf.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(live.ok, true, JSON.stringify(live.errors));
+  assert.deepEqual(homeOf(rolesManifest).allowTools, ["blueprint_drafts_list"]);
 });
 
 test("red: pipeline mode and undeclared harness are rejected", () => {
