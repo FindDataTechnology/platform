@@ -235,17 +235,47 @@ test("rework 触发：卡 ready + wave_reviews verdict=block（卡级 gate 不 b
   assert.equal(neg.launch.length, 0);
 });
 
-test("rework 负例：判词 block 但所有判官卡已 done——是过期行，不触发", async () => {
+test("rework 正例：判官卡 done + 最新 wave_reviews=block + implement 已 done → 重开 done 实现卡", async () => {
   const { planRound } = await import("./tide-drive.mjs");
   const changes = [{
-    changeId: "c-stale",
-    cards: [{ taskId: "bl-c-stale--2.1", status: "done", kind: "review" }],
-    implementIds: ["bl-c-stale--1.1"],
+    changeId: "c-done-judge",
+    cards: [
+      { taskId: "bl-c-done-judge--1.1", status: "done", kind: "implement" },
+      { taskId: "bl-c-done-judge--2.1", status: "done", kind: "review" },
+      { taskId: "bl-c-done-judge--merge", status: "blocked", kind: "review" },
+    ],
+    implementIds: [],
+    doneImplementIds: ["bl-c-done-judge--1.1"],
     reviewVerdict: "block",
   }];
-  const { launch, skip } = planRound({ changes, rework: true });
-  assert.equal(launch.length, 0);
-  assert.match(skip[0].reason, /no blocked/);
+  const { launch } = planRound({ changes, rework: true });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "rework");
+  assert.deepEqual(launch[0].redo, ["bl-c-done-judge--1.1"]);
+  // 负例：最新判词 pass 不触发
+  const neg = planRound({ changes: [{ ...changes[0], reviewVerdict: "pass" }], rework: true });
+  assert.equal(neg.launch.length, 0);
+});
+
+test("failed 卡可见：失败的实施/判官卡进入 pool；失败 merge 卡在 admit 通过时进入 steward", async () => {
+  const { planRound } = await import("./tide-drive.mjs");
+  const { launch: poolLaunch } = planRound({
+    changes: [{ changeId: "c-failed", cards: [{ taskId: "bl-c-failed--1.1", status: "failed", kind: "implement" }], admitOk: false }],
+  });
+  assert.equal(poolLaunch.length, 1);
+  assert.equal(poolLaunch[0].mode, "pool");
+  const { launch: stewardLaunch } = planRound({
+    steward: true,
+    changes: [{ changeId: "c-merge", admitOk: true, cards: [{ taskId: "bl-c-merge--merge", status: "failed", kind: "review" }] }],
+  });
+  assert.equal(stewardLaunch.length, 1);
+  assert.equal(stewardLaunch[0].mode, "steward");
+  const { launch: blockedSteward } = planRound({
+    steward: true,
+    changes: [{ changeId: "c-merge2", admitOk: true, cards: [{ taskId: "bl-c-merge2--merge", status: "blocked", kind: "review" }] }],
+  });
+  assert.equal(blockedSteward.length, 1);
+  assert.equal(blockedSteward[0].mode, "steward");
 });
 
 // b7 23:58：自动轮绝不重开 done 卡；judgement block 而无非 done 实现卡 → 只 requeue 判官
