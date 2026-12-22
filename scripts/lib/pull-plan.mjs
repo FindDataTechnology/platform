@@ -28,12 +28,17 @@ export function planKey(entry) {
 // entries=0 → 18 个 slot worker 全部空等。放到 30min 覆盖最坏一拍（4×420s）
 // 且条目仍由 in-flight/claim 守卫去重；要更快过期可显式传 ttlMs 或 env。
 const PULL_PLAN_TTL_MS = 30 * 60 * 1000;
-export function mergePlan(prev = [], next = [], { now = Date.now(), ttlMs = PULL_PLAN_TTL_MS } = {}) {
+export function mergePlan(prev = [], next = [], { now = Date.now(), ttlMs = PULL_PLAN_TTL_MS, replaceModes = [] } = {}) {
   const MODE_ORDER = { steward: 0, first_dispatch: 1, rework: 2, pool: 3 };
+  const replaced = new Set(replaceModes);
   const byKey = new Map();
   for (const e of Array.isArray(prev) ? prev : []) {
     if (!e || typeof e.changeId !== "string" || !e.changeId) continue;
     if (!Number.isFinite(e.at) || now - e.at > ttlMs) continue; // 过期不续命
+    // A round that owns a mode republishes its COMPLETE candidate set for that
+    // mode; keeping old entries after they stopped being eligible made workers
+    // claim dead rows and exit in seconds for up to the 30min TTL.
+    if (replaced.has(e.mode ?? "pool")) continue;
     byKey.set(planKey(e), e);
   }
   let seq = 0;

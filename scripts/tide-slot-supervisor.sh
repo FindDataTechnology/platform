@@ -15,7 +15,8 @@ if [ -f "$PIDFILE" ]; then
   fi
 fi
 echo $$ > "$PIDFILE"
-trap 'rm -f "$PIDFILE"' EXIT INT TERM
+trap 'rm -f "$PIDFILE"' EXIT
+trap 'rm -f "$PIDFILE"; exit 0' INT TERM
 want=${TIDE_SLOT_TARGET:-18}
 interval=${TIDE_SLOT_SUPERVISOR_INTERVAL:-10}
 echo "$(date '+%F %T') supervisor up pid=$$ repo=$REPO want=$want interval=${interval}s" >> "$LOG"

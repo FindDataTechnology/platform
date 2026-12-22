@@ -2742,6 +2742,11 @@ export async function main() {
         WHERE change_id='${changeId.replace(/'/g, "''")}'
           AND COALESCE(kind,'implement')='implement'
           AND task_id NOT LIKE '%--merge'
+          -- Env-round rows (er-bl-...-rN) are executed by tide env-round,
+          -- not by the lane's tasks.yaml dispatcher. Counting them as redo
+          -- targets made rework lanes spawn only to skip them and exit
+          -- (knowledge-standalone-deploy 12s quick-exit loop, 2026-12-23).
+          AND task_id NOT LIKE 'er-%'
           -- Terminal facts are not redo targets. Cancelled matters: a
           -- superseded legacy card (task.legacy_card_superseded) is cancelled,
           -- and treating it as rework-able kept add-acp-turn-watchdog picked
@@ -2753,6 +2758,7 @@ export async function main() {
         WHERE change_id='${changeId.replace(/'/g, "''")}'
           AND COALESCE(kind,'implement')='implement'
           AND task_id NOT LIKE '%--merge'
+          AND task_id NOT LIKE 'er-%'
           AND status='done'`,
     );
     const priority = Number(sql(
@@ -3127,7 +3133,11 @@ export async function main() {
         ...planned.map(planEntryOf),
         ...capacityDeferred.map(planEntryOf),
       ];
-      const entries = mergePlan(prev, next, { now: nowMs });
+      const ownedModes = stewardMode ? ["steward"]
+        : firstDispatchMode ? ["first_dispatch"]
+          : reworkMode ? ["rework"]
+            : ["pool", "rework"];
+      const entries = mergePlan(prev, next, { now: nowMs, replaceModes: ownedModes });
       mkdirSync(path.dirname(planPath), { recursive: true });
       writeFileSync(planPath, JSON.stringify({ updatedAt: nowMs, entries }, null, 1));
     }
