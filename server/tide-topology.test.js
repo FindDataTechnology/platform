@@ -823,17 +823,29 @@ test("pack: the proposer's blueprint face is one read-only leaf, and only the pr
   for (const banned of ["blueprint_save", "blueprint_validate"]) {
     assert.ok(!serialized.includes(banned), `proposer must not get the write face ${banned}`);
   }
-  // Blueprint access is a proposer-only read face: every other role stays on
-  // the memory server alone (their duty faces never name blueprint tools).
-  // Both halves are asserted — the duty face itself, not only the pack's
-  // materialized declaration: a grant added to TIDE_ROLE_TOOLS for another
-  // role must red here even before any pack declares it.
+  // Blueprint access is a proposer-only read face: EVERY other role — roster or
+  // not — stays on the memory server alone (their duty faces never name
+  // blueprint tools). Both halves are asserted — the duty face itself, not only
+  // the pack's materialized declaration: a grant added to TIDE_ROLE_TOOLS for
+  // another role must red here even before any pack declares it. A role outside
+  // TIDE_PERMISSION_ROLES has no duty face to compare (the roster is red
+  // elsewhere as TIDE_ROLE_MISSING), but it must still not be handed the leaf,
+  // so that shape gets its own named assertion instead of a TypeError on an
+  // undefined table entry.
   for (const agent of roles.agents.filter((a) => a.id !== "tide-proposer")) {
-    assert.deepEqual(Object.keys(effectiveMcpTools(roles, agent)), ["fd-memory"], agent.id);
-    assert.deepEqual(
-      [...TIDE_ROLE_TOOLS[agent.id]].sort(),
-      ["memory_query", "memory_read_page", "memory_write_page"],
-      `${agent.id} duty face gained a non-memory leaf`,
+    const agentEffective = effectiveMcpTools(roles, agent);
+    const roster = TIDE_PERMISSION_ROLES.includes(agent.id);
+    if (roster) {
+      assert.deepEqual(Object.keys(agentEffective), ["fd-memory"], agent.id);
+      assert.deepEqual(
+        [...TIDE_ROLE_TOOLS[agent.id]].sort(),
+        ["memory_query", "memory_read_page", "memory_write_page"],
+        `${agent.id} duty face gained a non-memory leaf`,
+      );
+    }
+    assert.ok(
+      !JSON.stringify(agentEffective).includes("blueprint_"),
+      `${agent.id}${roster ? "" : " (outside TIDE_PERMISSION_ROLES)"} carries a blueprint leaf`,
     );
   }
 });

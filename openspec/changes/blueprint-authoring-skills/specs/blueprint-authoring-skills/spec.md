@@ -17,8 +17,8 @@
 
 #### Scenario: 蓝图面只开给提案岗
 
-- **WHEN** 读除提案岗外全部岗位的 duty face 与 `effectiveMcpTools`
-- **THEN** 只含 `fd-memory` 的三件记忆工具，不含 `blueprint-author` 的任何叶
+- **WHEN** 读除提案岗外**每一个** pack 角色的 duty face 与 `effectiveMcpTools`——编制内的六个岗位，以及任何不在 `TIDE_PERMISSION_ROLES` 的 pack 角色
+- **THEN** 编制内岗位只含 `fd-memory` 的三件记忆工具；任何角色（编制内外）都不得在生效面上出现 `blueprint-author` 的任何叶。不在编制的角色按名册另判 `TIDE_ROLE_MISSING`，但「不得持蓝图叶」这一条 MUST 由本 Scenario 自己判，不得因它不在名册而被跳过
 
 #### Scenario: 省略 server 清单不得按整包默认放行
 

@@ -117,30 +117,72 @@ scenario("R1S1", "只读叶在案、写面零命中", () => {
 });
 
 // ── R1 S2: 蓝图面只开给提案岗 ──────────────────────────────────────────────
+// The spec's THEN is "every non-proposer role" — so this loop sweeps EVERY pack
+// agent, not just the roster. 2026-12-22 measured gap: filtering by
+// TIDE_PERMISSION_ROLES skipped a pack role outside the roster; renaming
+// `tide-verifier` to an unknown id and giving it `blueprint-author:
+// ["blueprint_drafts_list"]` really materializes the leaf, and the only red was
+// `TIDE_ROLE_MISSING` (about the missing verifier) — the exclusivity judgement
+// never saw the shape though the coverage gate counted this block as judging it
+// (verification-chain-must-reach-the-judge).
 scenario("R1S2", "蓝图面只开给提案岗", () => {
-  const { rolesManifest } = load();
-  const others = rolesManifest.agents.filter(
-    (a) => TIDE_PERMISSION_ROLES.includes(a.id) && a.id !== "tide-proposer",
-  );
   const memoryThree = ["memory_query", "memory_read_page", "memory_write_page"];
-  const seen = [];
-  for (const agent of others) {
+  const carriesBlueprint = (effective) => JSON.stringify(effective).includes("blueprint_");
+  const judgeRole = (roles, agent) => {
     const face = [...(TIDE_ROLE_TOOLS[agent.id] ?? [])].sort();
-    const effective = effectiveMcpTools(rolesManifest, agent);
-    seen.push({ id: agent.id, dutyFace: face, effective });
-    console.log(`[R1S2] ${agent.id} dutyFace=${JSON.stringify(face)} effective=${JSON.stringify(effective)}`);
-    expect(JSON.stringify(face) === JSON.stringify(memoryThree), `${agent.id} duty face is not the memory three`);
-    expect(JSON.stringify(Object.keys(effective)) === JSON.stringify(["fd-memory"]), `${agent.id} carries a non-memory server`);
+    const effective = effectiveMcpTools(roles, agent);
+    const roster = TIDE_PERMISSION_ROLES.includes(agent.id);
+    if (roster) {
+      expect(JSON.stringify(face) === JSON.stringify(memoryThree), `${agent.id} duty face is not the memory three`);
+      expect(JSON.stringify(Object.keys(effective)) === JSON.stringify(["fd-memory"]), `${agent.id} carries a non-memory server`);
+      expect(
+        JSON.stringify([...effective["fd-memory"]].sort()) === JSON.stringify(memoryThree),
+        `${agent.id} fd-memory face is not the memory three`,
+      );
+    }
+    // Roster or not: a non-proposer role must never materialize a blueprint leaf.
     expect(
-      JSON.stringify([...effective["fd-memory"]].sort()) === JSON.stringify(memoryThree),
-      `${agent.id} fd-memory face is not the memory three`,
+      !carriesBlueprint(effective),
+      `${agent.id}${roster ? "" : " (outside TIDE_PERMISSION_ROLES)"} carries a blueprint leaf — the exclusivity judge must not skip it`,
     );
-    expect(!JSON.stringify(effective).includes("blueprint_"), `${agent.id} carries a blueprint leaf`);
+    return { id: agent.id, roster, dutyFace: face, effective };
+  };
+
+  const { rolesManifest } = load();
+  const seen = [];
+  for (const agent of rolesManifest.agents.filter((a) => a.id !== "tide-proposer")) {
+    const row = judgeRole(rolesManifest, agent);
+    seen.push(row);
+    console.log(`[R1S2] ${agent.id}${row.roster ? "" : " (non-roster)"} dutyFace=${JSON.stringify(row.dutyFace)} effective=${JSON.stringify(row.effective)}`);
   }
+  const rosterOthers = seen.filter((r) => r.roster);
   expect(
-    others.length === TIDE_PERMISSION_ROLES.length - 1,
-    `expected ${TIDE_PERMISSION_ROLES.length - 1} non-proposer permission roles, got ${others.length}`,
+    rosterOthers.length === TIDE_PERMISSION_ROLES.length - 1,
+    `expected ${TIDE_PERMISSION_ROLES.length - 1} non-proposer permission roles, got ${rosterOthers.length}`,
   );
+
+  // Red-once control for the non-roster branch: swap `tide-verifier`'s id for an
+  // unknown one inside the roster size (so the count stays 7) and give it the
+  // leaf. The same judgeRole() must red it; the roster sweep above alone would
+  // have walked straight past this shape.
+  const swapped = clone(rolesManifest);
+  const ghost = swapped.agents.find((a) => a.id === "tide-verifier");
+  ghost.id = "tide-ghost";
+  ghost.resources.mcpServers = ["fd-memory", "blueprint-author"];
+  ghost.resources.mcpTools = {
+    "fd-memory": ["memory_query", "memory_read_page", "memory_write_page"],
+    "blueprint-author": ["blueprint_drafts_list"],
+  };
+  let ghostReds = 0;
+  try {
+    judgeRole(swapped, ghost);
+  } catch {
+    ghostReds = 1;
+  }
+  console.log(
+    `[R1S2] planted non-roster '${ghost.id}': materialized=${carriesBlueprint(effectiveMcpTools(swapped, ghost))} judge reds=${ghostReds} (want 1)`,
+  );
+  expect(ghostReds === 1, `judge stayed green on a non-roster role carrying the blueprint leaf`);
   return seen;
 });
 
