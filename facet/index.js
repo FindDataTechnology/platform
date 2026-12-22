@@ -23,6 +23,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
+import { createRequestMetrics } from "./request-metrics.js";
 import { TURN_TIMEOUT_MS } from "./task-thread-replier.js";
 import { createPackRegistry, registerPackRoutes } from "../packages/facet-market/src/packs.js";
 import { createSupplyStore, registerSupplyStoreRoutes } from "../gateway/supply-store.js";
@@ -198,7 +199,12 @@ app.disable("x-powered-by");
 // jsonLimit is shadowed — Express runs this one first.
 app.use(express.json({ limit: "24mb" }));
 
+// L1-platform request metrics recorder (ring buffer of /api/* responses; no external deps).
+const requestMetrics = createRequestMetrics();
+app.use(requestMetrics.middleware());
+
 app.get("/api/health", (_req, res) => res.json({ ok: true, service: "facet" }));
+app.get("/api/metrics", (_req, res) => res.json({ ok: true, service: "facet", ...requestMetrics.snapshot(), uptimeSec: Math.round(process.uptime()), rssBytes: process.memoryUsage().rss }));
 
 // Identity probe for the SPA header. `creator`/`admin` are computed HERE —
 // the group-name envs (PACK_CREATOR_GROUPS / ADMIN_GROUPS) are server

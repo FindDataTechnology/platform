@@ -744,9 +744,10 @@ export const COMMANDS = [
   {
     name: "metrics",
     summary: "Facet 通用观测：collector 注册表、宿主机快照、历史与基线对比（只读除 snapshot 落快照）",
-    usage: "  facet metrics <collectors|snapshot|show|history> [--json] [--store <path>] [--days N]",
+    usage: "  facet metrics <collectors|ontology|snapshot|show|history> [--json] [--store <path>] [--days N]",
     usageLines: [
       "  facet metrics collectors [--json]",
+      "  facet metrics ontology [--json] [--layer <layer>]",
       "  facet metrics snapshot [--json] [--store <path>] [--retention N]",
       "  facet metrics show [--json] [--store <path>] [--days N]",
       "  facet metrics history [--json] [--store <path>] [--days N]",
