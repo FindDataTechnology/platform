@@ -769,6 +769,23 @@ export function laneWorktreeFor({ changeId, changeIds = [], exists = () => false
   return { slug, wt: full, legacy: false };
 }
 
+/** branch → worktree path from `git worktree list`; shared by judge-reachable probe and dispatch. */
+function readWorktreeBranchMap(repoPath) {
+  const map = new Map();
+  try {
+    const porcelain = execFileSync("git", ["-C", repoPath, "worktree", "list", "--porcelain"], { encoding: "utf8", timeout: 15_000 });
+    let wt = null;
+    for (const line of porcelain.split("\n")) {
+      if (line.startsWith("worktree ")) wt = line.slice("worktree ".length);
+      else if (line.startsWith("branch ") && wt) {
+        const br = line.slice("branch ".length).replace(/^refs\/heads\//, "");
+        if (br.startsWith("drive/") && !map.has(br)) map.set(br, wt);
+      }
+    }
+  } catch { /* git unreadable: callers fall back to name-derived paths */ }
+  return map;
+}
+
 // ── Operator priority floor: the cross-mode escape hatch ───────────────────
 // 2026-12-15 巡检实测: a change the operator explicitly expedited
 // (`tide prioritize --level 200`) sat an hour without a lane while rework +
@@ -918,7 +935,7 @@ export function reworkDecisionOf(c, { now = Date.now(), ciOnlyOf = ciOnlyBlocked
   // for the next implementer round. The merge placeholder never triggers rework:
   // its block is the admission gate (missing review/verify SEGMENTS), which
   // re-running the implementer cannot create (b7 22:05 — the remaining hole).
-  const blockedRows = (c.cards ?? []).filter((t) => t.status === "blocked" && isJudgement(t) && !isMerge(t));
+  const blockedRows = (c.cards ?? []).filter((t) => t.status === "blocked" && isJudgement(t) && !isMerge(t) && t.gateVerdict !== "env_gated_pending");
   // main() strips ready/offered judgement rows whose LATEST verdict is block out
   // of c.cards into c.blockedJudgement (see the ci-only filter). They are the
   // same trigger in a different card state — a filed block verdict leaves the
@@ -945,24 +962,44 @@ export function reworkDecisionOf(c, { now = Date.now(), ciOnlyOf = ciOnlyBlocked
   // pending on it. When every judgement card is DONE, the block was superseded
   // by the final pass — a STALE row (measured 23:54: an 19:26 block force-redid
   // six done cards on two healthy changes).
-  const judgementPending = [...(c.cards ?? []), ...(c.blockedJudgement ?? [])]
-    .some((t) => isJudgement(t) && t.status !== "done" && !isMerge(t));
-  const verdictBlocked = blockedJudgement.length === 0 && c.reviewVerdict === "block" && judgementPending;
+  // A review card settles done once the reviewer has written its note; the
+  // verdict row it filed can still be block. A queued/running judge is active
+  // and must be allowed to finish; otherwise the latest block verdict IS the
+  // block (ready/offered rows with a block verdict are already stripped into
+  // blockedJudgement by main(); done rows mean the review already happened).
+  const judgementActive = [...(c.cards ?? []), ...(c.blockedJudgement ?? [])]
+    .some((t) => isJudgement(t) && !isMerge(t) && t.gateVerdict !== "env_gated_pending"
+      && ["queued", "running"].includes(t.status));
+  const verdictBlocked = blockedJudgement.length === 0 && c.reviewVerdict === "block" && !judgementActive;
   if (blockedJudgement.length === 0 && !verdictBlocked && staleBlockedImplement.length === 0) {
-    return { eligible: false, redo: [], reason: "no blocked review/verify card in rework round" };
+    const envGatedBlocked = (c.cards ?? []).some((t) => t.status === "blocked" && isJudgement(t) && !isMerge(t) && t.gateVerdict === "env_gated_pending");
+    return { eligible: false, redo: [], reason: envGatedBlocked ? "env-gated pending — use tide env-round" : "no blocked review/verify card in rework round" };
   }
   // Stale-blocked implement cards join the redo set: old rows are reclaimed in
   // place by reclaimDecision ("reclaim" for any non-done status).
   const staleIds = staleBlockedImplement.map((t) => t.taskId);
-  const redo = [...new Set([...(c.implementIds ?? []), ...staleIds])];
+  const redoTargets = [...(c.implementIds ?? [])];
+  // A blocked review after the implement cards were already accepted has no
+  // non-done implement row to redo. Without this fallback rework skips forever
+  // ("blocked judgement with no redo targets, tree unchanged"), which is the
+  // exact deadlock seen on tide-acp-rate-limit-backoff / edge-caddy-boot-order.
+  // Only a genuinely blocked/pending judgement (or a latest block verdict with
+  // no active judge) earns the done-card redo; a stale ready-row block does not.
+  if (redoTargets.length === 0 && (blockedRows.length > 0 || verdictBlocked) && Array.isArray(c.doneImplementIds)) {
+    for (const id of c.doneImplementIds) if (!redoTargets.includes(id)) redoTargets.push(id);
+  }
+  const redo = [...new Set([...redoTargets, ...staleIds])];
   // Empty redo + blocked judgement + unchanged tree: the lane's ONLY work would
   // be judging cards the runner immediately skip_blocked — a spawn-and-exit tick
   // (add-acp-turn-watchdog measured in 19 of 20 rounds 2026-12-14). A tree change
   // reopens it. NOTE: do NOT skip a NON-empty redo just because its targets are
   // blocked — rework dispatches them with --force-redo on purpose (measured:
   // add-collector-repo-gates--1.1 starved 5.7h under an over-broad guard).
-  if (redo.length === 0 && blockedJudgement.length > 0 && c.treeChangedSince === false) {
+  if (redo.length === 0 && (blockedJudgement.length > 0 || verdictBlocked) && c.treeChangedSince === false) {
     return { eligible: false, redo: [], reason: "blocked judgement with no redo targets, tree unchanged (judge would re-block)" };
+  }
+  if (redo.length === 0 && verdictBlocked) {
+    return { eligible: false, redo: [], reason: "blocked review verdict with no implement cards to redo" };
   }
   return { eligible: true, redo, reason: "blocked review/verify judgement" };
 }
@@ -1074,9 +1111,14 @@ export function planRound({ changes, rework = false, inlineRework = false, first
       launch.push({ changeId: c.changeId, ...(c.repo ? { repo: c.repo } : {}), mode: "rework", redo: d.redo, priority: c.priority ?? 0 });
       continue;
     }
-    const live = (c.cards ?? []).filter((t) => ["ready", "queued", "offered"].includes(t.status));
+    const live = (c.cards ?? []).filter((t) => ["ready", "queued", "offered", "failed"].includes(t.status));
     const nonMerge = live.filter((t) => t.kind !== "review" || !t.taskId.endsWith("--merge"));
-    const mergeDue = live.some((t) => t.taskId.endsWith("--merge") && (t.status === "ready" || t.status === "offered"));
+    const mergeCard = (c.cards ?? []).find((t) => t.taskId.endsWith("--merge"));
+    // A merge placeholder left failed/blocked after admission passes (or after
+    // a regate) is still due: steward owns closing it. Previously only
+    // ready/offered counted, so a failed/blocked merge row held its change
+    // forever even when `tide admit` printed 可合.
+    const mergeDue = Boolean(mergeCard) && ["ready", "offered", "failed", "blocked"].includes(mergeCard.status);
     // Plan gap beats every other verdict: with a declared-but-rowless card the
     // ledger can never show the change complete and admit can never pass, no
     // matter which round runs. Re-dispatch registers the missing rows (done
@@ -1128,6 +1170,10 @@ export function planRound({ changes, rework = false, inlineRework = false, first
     // round can re-judge it (worth naming rather than re-launching forever).
     if (c.judgeUnreachable === true && !steward) {
       skip.push({ changeId: c.changeId, reason: "judge unreachable: blocked review/verify with no worktree — needs a human (dispatch_exhausted)" });
+      continue;
+    }
+    if (c.envGatedPendingJudgement === true && nonMerge.length === 0 && (c.blockedJudgement ?? []).length === 0) {
+      skip.push({ changeId: c.changeId, reason: "env-gated pending — use tide env-round for the tails" });
       continue;
     }
     if (nonMerge.length === 0) {
@@ -2556,15 +2602,27 @@ export async function main() {
     const readIds = (table) => { try { return sql(`SELECT change_id FROM ${table}`); } catch { return []; } };
     return poolControlStateFromRows(readIds("pool_paused_changes"), readIds("pool_drained_changes"));
   })();
+  const worktreeMaps = new Map();
+  const worktreeMapOf = (repoPath) => {
+    let m = worktreeMaps.get(repoPath);
+    if (!m) { m = readWorktreeBranchMap(repoPath); worktreeMaps.set(repoPath, m); }
+    return m;
+  };
   const changes = changeIds.filter((id) => !_archivedPre.has(id)).map((changeId) => {
     const repo = repoOf(changeId);
     // rework inventories blocked+done+ready: a filed block verdict leaves the
     // judgement card ready (the verdict row is the trigger, the card is where
-    // the pending state lives). The main round reads blocked too — its inline
-    // rework leg judges the same cards (see statusFilter above).
+    // the pending state lives). Main also reads `failed` (2026-12-22): failed
+    // implement/review/verify rows were invisible to every round and parked
+    // their changes in "no non-merge work pending" forever.
     const cards = ledgerRow(changeId, reworkMode
-      ? "'blocked','done','ready','offered'"
-      : "'ready','queued','offered','running','blocked'");
+      ? "'blocked','done','ready','offered','failed'"
+      : "'ready','queued','offered','running','blocked','failed'");
+    for (const t of cards) {
+      if (t.status === "blocked" && (t.kind === "review" || t.kind === "verify") && !t.taskId.endsWith("--merge")) {
+        t.gateVerdict = latestGateOf(t.taskId)?.verdict ?? null;
+      }
+    }
     // PLAN GAP (b7 19:05 2026-12-13): the plan file declares cards the ledger
     // has no row for. Nothing used to heal this — first-dispatch only fires on
     // changes with ZERO rows, rework only on BLOCKED review/verify rows, and
@@ -2629,16 +2687,20 @@ export async function main() {
            AND status='blocked' AND kind IN ('review','verify') AND task_id NOT LIKE '%--merge'`,
       );
       if (blockedJudges.length > 0) {
-        // 三种命名形态都要查（2026-12-16 实测各出现过一次）：完整 slug、
-        // 14 字符截短、带 tide- 前缀的原始 changeId。只查前两种会把
-        // blueprint-created-from-git（带前缀命名的活工作树）误判成 unreachable。
-        const { slug: jSlug } = laneWorktreeFor({ changeId, changeIds: [], exists: () => false });
+        // Check the REAL worktree map first (pump worktrees are named
+        // `paas-tide-pump-wt-drive-*`; the older probe only knew `paas-tide-drive-*`,
+        // so it called a live worktree unreachable — measured fix-judge-fix-package-test-faces).
+        const { slug: jSlug, wt: jWt } = laneWorktreeFor({ changeId, changeIds: [], exists: existsSync, branchPathOf: worktreeMapOf(repo), repoBase: repo });
+        const repoBaseName = path.basename(repo) || "paas-tide";
         const names = [
-          `paas-tide-drive-${jSlug}-wt`,
-          `paas-tide-drive-${laneSlug(changeId).slice(0, 14)}-wt`,
-          `paas-tide-drive-${String(changeId).replace(/[^a-zA-Z0-9]/g, "-")}-wt`,
+          jWt,
+          path.join(os.homedir(), "finddata", `paas-tide-drive-${jSlug}-wt`),
+          path.join(os.homedir(), "finddata", `paas-tide-drive-${laneSlug(changeId).slice(0, 14)}-wt`),
+          path.join(os.homedir(), "finddata", `paas-tide-drive-${String(changeId).replace(/[^a-zA-Z0-9]/g, "-")}-wt`),
+          path.join(os.homedir(), "finddata", `${repoBaseName}-drive-${jSlug}-wt`),
+          path.join(os.homedir(), "finddata", `${repoBaseName}-drive-${laneSlug(changeId).slice(0, 14)}-wt`),
         ];
-        judgeUnreachable = names.every((d) => !existsSync(path.join(os.homedir(), "finddata", d)));
+        judgeUnreachable = names.every((d) => !existsSync(d));
       }
     } catch { judgeUnreachable = false; }
     // Redo targets: NON-done implement cards only (b7 23:58). An accepted card
@@ -2655,6 +2717,13 @@ export async function main() {
           -- and treating it as rework-able kept add-acp-turn-watchdog picked
           -- as a zero-work rework lane 19 of 20 rounds (measured 2026-12-14).
           AND status NOT IN ('done','cancelled')`,
+    );
+    const doneImplementIds = sql(
+      `SELECT task_id FROM task_ledger
+        WHERE change_id='${changeId.replace(/'/g, "''")}'
+          AND COALESCE(kind,'implement')='implement'
+          AND task_id NOT LIKE '%--merge'
+          AND status='done'`,
     );
     const priority = Number(sql(
       `SELECT COALESCE(MAX(priority),0) FROM task_ledger WHERE change_id='${changeId.replace(/'/g, "''")}'`,
@@ -2690,7 +2759,7 @@ export async function main() {
         envGatedOnly = tasks.length > 0 && tasks.every((t) => t?.cls === "env-gated");
       }
     } catch { envGatedOnly = false; }
-    return { changeId, repo, cards, implementIds, planGaps, orphanOnly, judgeUnreachable, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId, { repo }), approval: changeApprovalOf(changeId, { repo }), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock, envGatedOnly, ...(poolControlState.pausedChanges.has(changeId) ? { poolPaused: true } : {}), ...(poolControlState.drainedChanges.has(changeId) ? { poolDrained: true } : {}) };
+    return { changeId, repo, cards, implementIds, doneImplementIds, envGatedPendingJudgement: cards.some((t) => t.status === "blocked" && (t.kind === "review" || t.kind === "verify") && !t.taskId.endsWith("--merge") && t.gateVerdict === "env_gated_pending"), planGaps, orphanOnly, judgeUnreachable, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId, { repo }), approval: changeApprovalOf(changeId, { repo }), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock, envGatedOnly, ...(poolControlState.pausedChanges.has(changeId) ? { poolPaused: true } : {}), ...(poolControlState.drainedChanges.has(changeId) ? { poolDrained: true } : {}) };
   });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
   // set so the POOL planner sees the honest shape. Steward mode must NOT drop
@@ -2738,7 +2807,7 @@ export async function main() {
       // 当前树（regate pass）时，steward LLM 回合四连 opening_only_no_deliverable，
       // regate --merged HEAD 一次收口。LLM 回合只在 regate 判不过时才是必需的。
       if (c.admitOk && !dryRun) {
-        const mergeCard = (c.cards ?? []).find((t) => t.taskId.endsWith("--merge") && (t.status === "ready" || t.status === "offered"));
+        const mergeCard = (c.cards ?? []).find((t) => t.taskId.endsWith("--merge") && ["ready", "offered", "blocked", "failed"].includes(t.status));
         if (mergeCard) {
           try {
             const snap = readableSnapshotSha();
@@ -3172,18 +3241,7 @@ export async function main() {
 
   const allChangeIds = changes.map((c) => c.changeId);
   // branch → worktree path, straight from git (see laneWorktreeFor's 2026-12-16 note).
-  const branchPathOf = new Map();
-  try {
-    const porcelain = execFileSync("git", ["-C", REPO, "worktree", "list", "--porcelain"], { encoding: "utf8", timeout: 15_000 });
-    let wt = null;
-    for (const line of porcelain.split("\n")) {
-      if (line.startsWith("worktree ")) wt = line.slice("worktree ".length);
-      else if (line.startsWith("branch ") && wt) {
-        const br = line.slice("branch ".length).replace(/^refs\/heads\//, "");
-        if (br.startsWith("drive/") && !branchPathOf.has(br)) branchPathOf.set(br, wt);
-      }
-    }
-  } catch { /* git unreadable: fall back to name-derived paths */ }
+  const branchPathOf = readWorktreeBranchMap(REPO);
   for (const p of laneLaunches) {
     // Lossless slug (see laneWorktreeFor): date-suffixed changes must not share
     // a worktree; an unambiguous legacy dir with in-flight WIP is still reused.
