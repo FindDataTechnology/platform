@@ -931,6 +931,17 @@ export async function dispatchTask({
       // The settle evidence carries the verdict too: a card that ends
       // `env_gated_pending` is never written by completeTask, so evidence_ref is
       // the only place a reader (tide-run-backlog / `tide status`) can see it.
+      // eval delta 豁免（tide-* merge 卡）：waive 不是无声的 pass —— 记一条台账事件。
+      const evalDeltaCheck = Array.isArray(gate.checks) ? gate.checks.find((c) => c?.id === "eval-delta") : null;
+      if (evalDeltaCheck?.evidence?.waived === true) {
+        try {
+          recordTaskEvent(taskId, "task.eval_delta_waived", {
+            attempt,
+            detail: { byRole, source: evalDeltaCheck.evidence.source ?? "env", verdict: gate.verdict },
+            now: Date.now(),
+          });
+        } catch { /* 事件失败不阻塞 */ }
+      }
       evidenceBase.gateVerdict = gate.verdict;
       if (gate.envGatedPending) evidenceBase.envGatedPending = gate.envGatedPending;
     }
