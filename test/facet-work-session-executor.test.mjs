@@ -10,8 +10,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createWorkStore } from "../packages/facet-kernel/src/work-store.js";
-import { createWorkEngine, createSessionHarnessExecutor } from "../packages/facet-kernel/src/work.js";
-import { kernelCapabilities, createSessionHarnessExecutor as kernelSessionExecutor } from "../packages/facet-kernel/src/index.js";
+import { createWorkEngine, createSessionHarnessExecutor, createHarnessExecutor } from "../packages/facet-kernel/src/work.js";
+import {
+  kernelCapabilities,
+  createSessionHarnessExecutor as kernelSessionExecutor,
+  createHarnessExecutor as kernelLegacyExecutor,
+} from "../packages/facet-kernel/src/index.js";
 
 const T0 = Date.parse("2026-12-23T00:00:00.000Z");
 const MIN = 60_000;
@@ -480,4 +484,29 @@ test("kernel index exports the session harness executor and reports the work rou
   const caps = kernelCapabilities();
   assert.equal(caps.work.ok, true);
   assert.equal(caps.work.degraded ?? false, false);
+});
+
+test("legacy createHarnessExecutor stays exported and keeps its adapter start/turn/stop contract", async () => {
+  const calls = { starts: 0, turns: [], stops: 0 };
+  const harnessRegistry = {
+    create() {
+      return {
+        async start() { calls.starts += 1; },
+        async turn(prompt) { calls.turns.push(prompt); return "legacy ok"; },
+        async stop() { calls.stops += 1; },
+      };
+    },
+  };
+  const executor = createHarnessExecutor({ harnessRegistry, harnessName: "claude-code" });
+  const store = createWorkStore({ backend: "memory" });
+  const engine = createWorkEngine({ store, holder: "A", executors: [executor] });
+  engine.declare(harnessCard("legacy-harness", { acceptance: [{ id: "ran", kind: "command-succeeds" }] }), { now: T0 });
+
+  const result = await engine.tick(T0 + MIN);
+  assert.equal(result.settled[0].state, "committed");
+  assert.equal(calls.starts, 1);
+  assert.deepEqual(calls.turns, ["do the thing"]);
+  assert.equal(calls.stops, 1);
+  assert.equal(store.listRecords("ledger", { taskId: "legacy-harness" })[0].output, "legacy ok");
+  assert.equal(kernelLegacyExecutor, createHarnessExecutor, "index re-exports the legacy executor unchanged");
 });
