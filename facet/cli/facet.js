@@ -6620,7 +6620,7 @@ function readClaudeSettings(home) {
 // the CLI must never print it. The facet provider chain stays a fallback for a
 // BYOK Anthropic-compatible endpoint: a gateway key for an OpenAI wire would be
 // honest here but unusable for a Claude-backed agent.
-function claudeAcpCredential(home = HOME()) {
+export function claudeAcpCredential(home = HOME()) {
   const settings = readClaudeSettings(home);
   const settingsEnv = settings?.env && typeof settings.env === "object" && !Array.isArray(settings.env)
     ? { ...settings.env }
@@ -6829,8 +6829,8 @@ function persistChatSessionId(work, sessionId) {
   } catch { /* best-effort */ }
 }
 
-async function openAcpSession({ work, credential, model: requestedModel = null, systemPrompt = null, mcpServers = [], sessionId = null, harness = "claude" }) {
-  const agent = await resolveAcpAgent({ cwd: work, harness, model: requestedModel });
+export async function openAcpSession({ work, credential, model: requestedModel = null, systemPrompt = null, mcpServers = [], sessionId = null, harness = "claude", agent: preResolvedAgent = null }) {
+  const agent = preResolvedAgent ?? await resolveAcpAgent({ cwd: work, harness, model: requestedModel });
   if (!agent) return null;
   // spec.model: credential's declared model > the requested one (config/explicit
   // --model). "" = let the kernel project the credential's own; an injected name
@@ -8524,6 +8524,19 @@ if (isMain) {
       const { main: tideMain } = await import("../../scripts/tide.mjs");
       const code = await tideMain(rawArgs.slice(1));
       process.exit(code || 0);
+    }
+    // `facet work <declare|list|show|ledger|pause|resume|run-now|cancel|tick|up>`
+    // — FACET 本地任务执行面（openspec: facet-work-runtime 1.2）。实现在
+    // work-commands.mjs，复用 kernel work route（createWorkEngine/createWorkStore）
+    // 与 ACP 会话运行时；与 task/metrics 一样的早期拦截，不进 parseArgs。
+    if (rawArgs[0] === "work") {
+      const { workMain } = await import("./work-commands.mjs");
+      // Hand the ACP helpers over directly: facet.js is still mid-evaluation
+      // (this top-level await), so work-session cannot import back into it.
+      const code = await workMain(rawArgs.slice(1), {
+        acp: { openAcpSession, claudeAcpCredential, resolveProvider },
+      });
+      process.exit(code);
     }
     // `facet task <list|show|ask|cancel>` — 与看板同源的台账命令族
     // （openspec: facet-task-dashboard-interaction 1.2）。实现在

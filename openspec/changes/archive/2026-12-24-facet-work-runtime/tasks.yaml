@@ -1,0 +1,170 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+# 判据来自 openspec/changes/facet-work-runtime 的规格与 design.md。
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-work-runtime
+    harness: doubao
+    priority: 200
+    files:
+      - packages/facet-kernel/src/work.js
+      - packages/facet-kernel/src/index.js
+      - test/facet-work-session-executor.test.mjs
+    acceptance:
+      - id: session-executor-suite
+        kind: command-succeeds
+        command: node --test test/facet-work-session-executor.test.mjs test/facet-work-engine.test.mjs
+        note: |
+          新增 test/facet-work-session-executor.test.mjs 覆盖：
+          (1) createSessionHarnessExecutor 注入 openSession，session.turn 返回 {text:"ok",stopReason:"end_turn"}
+              → 任务 committed、ledger/evidence 含输出、session.stop() 被调用；
+          (2) stopReason="cancelled" 与 openSession 抛错 → predicate_failed，绝不是 committed；
+          (3) 无 harness 执行器时 harness 任务 → not_executed/no_executor；
+          (4) 构造 state="working" 且 leaseExpiresAt 已过期的周期任务，engine.tick(now) 后不再 working、
+              有失败 evidence/run 记录且 nextAt 为未来窗口；未过期 working 行保持不动。
+          既有 test/facet-work-engine.test.mjs 必须继续全绿（不破坏旧导出/createHarnessExecutor）。
+      - id: kernel-exports
+        kind: command-succeeds
+        command: node -e "import('./packages/facet-kernel/src/work.js').then(m=>{if(typeof m.createSessionHarnessExecutor!=='function')throw new Error('createSessionHarnessExecutor not exported');console.log('ok')})"
+        note: "内核导出新会话执行器；旧 createHarnessExecutor 仍可用。"
+      - id: cancel-during-tick-acceptance
+        kind: command-succeeds
+        command: node openspec/changes/facet-work-runtime/acceptance/cancel-during-tick.mjs
+        note: |
+          评审 must-fix #1 回归（修复前必红，修复后必绿）：
+          同一 tick 的 due 快照里 a、b 两张周期卡同时到期，a 的执行器挂起期间
+          取消（cancel）或暂停（pause）b —— b 不得被提交/复活：
+          cancel 后 b 保持 abandoned、nextAt=null、无 ledger/evidence，后续 tick 不再触发；
+          pause 后 b 保持 paused=true 且绝不 committed、无 ledger。
+          修复要点：executeDue 顶部与 patch 前从 store 重读持久化行（abandoned 直接跳过、paused 不变异），settleNotExecuted 同样加 state 守卫。
+      - id: stale-working-recovery-acceptance
+        kind: command-succeeds
+        command: node openspec/changes/facet-work-runtime/acceptance/stale-working-recovery.mjs
+        note: |
+          评审第 3 轮 must-fix #1 回归（修复前必红，修复后必绿）：
+          任务 T 的执行器挂着未返回，其 lease 过期后被 B 的 tick 以 worker_lost 结算（ledger 1 行 fail、状态 pending+lastRunState=predicate_failed）；
+          随后原 in-flight 执行以 pass 草稿晚到 —— 不得第二次结算：
+          ledger/evidence 仍各 1 行，状态不得变 committed，lastRunState 保持 worker_lost 的失败。
+          修复要点：settleWithEvidence 除 abandoned 外还要挡住“已被别的结算推进/本轮已终结”的持久化行（例如持久化 state 非本执行拥有的 working，或 run 已被 worker_lost 结算），晚到草稿只返回 skipped。
+      - id: deferred-lease-release-acceptance
+        kind: command-succeeds
+        command: node openspec/changes/facet-work-runtime/acceptance/deferred-lease-release.mjs
+        note: |
+          评审第 3 轮 must-fix #2 + 第 4 轮 must-fix #1 的合并回归（修复前必红，修复后必绿）：
+          deferred（宿主延后完成）落库的 working 行必须带一个“真实的、未来的”租约到期时间 leaseExpiresAt（数值，且晚于当前 tick 时刻；
+          既不能是已经过期旧值——否则下一 tick 就当 worker_lost 回收、宿主随后 complete() 拿 not_working 丢合法结果；
+          也不能是 null——否则行会永久粘在 working、任何 tick 都回收不了）。
+          到期前 tick 不得回收该行（无 fail ledger）；宿主在到期前 complete({success:true}) 仍须结算为 committed（ledger 恰 1 行 pass）。
+          修复要点：deferred 分支落库时写 leaseExpiresAt = max(tick 的 task 租约到期, startedAt + deadline.seconds_max*1000)（或等价真实到期时间），leaseHolder 可清空；
+          并同步更新既有 deferred 测试断言（不再断言 null）。到期后无 complete() 的回收见 deferred-stuck-recovery-acceptance。
+      - id: deferred-stuck-recovery-acceptance
+        kind: command-succeeds
+        command: node openspec/changes/facet-work-runtime/acceptance/deferred-stuck-recovery.mjs
+        note: |
+          评审第 4 轮 must-fix #1 回归（修复前必红，修复后必绿）：
+          deferred 交接后宿主永不调用 complete()（崩溃/OOM/runner 抛错）—— 到期后下一次 tick 必须以 worker_lost 回收该行：
+          recovered 含 {taskId, reason:"worker_lost"}，行离开 working，ledger 恰 1 行 fail（outcome 非 pass）；
+          之后晚到的 complete({success:true}) 是 skipped 无操作（不得翻 committed、不得追加第二行 ledger）。
+          修复要点：见上条（真实到期时间）+ recoverStaleWorking 对 deferred 行沿用同一 leaseExpiresAt 判定；FacetWorkCell 的 runner 拒绝路径应 complete({success:false}) 而非留行等无人设置的计时器。
+      - id: abandoned-update-negative-acceptance
+        kind: command-succeeds
+        command: node openspec/changes/facet-work-runtime/acceptance/abandoned-update-negative.mjs
+        note: |
+          评审第 4 轮 must-fix #2 回归（修复前必红，修复后必绿）：
+          已取消（cancel → abandoned、nextAt=null）的任务不得被宿主正常编辑面复活：
+          内核 update(id, {prompt 改}) 后 nextAt 仍为 null、后续 tick 不触发、无 ledger；
+          真实宿主路径 FacetWorkCell.updateRecord(id, {prompt:"edited prompt"}) 后 nextAt 仍为 null，tickOnce 不触发该任务。
+          修复要点：update() 对终态/已取消行（abandoned / not_executed，或 nextAt 为 null 的终态）只替换 card/acceptance 而不写 nextAt（或抛结构化 TERMINAL_STATE 由宿主呈报“编辑被拒”）；
+          需同步覆盖 cron 路由 updateJob / fleet-reconcile 的 full schedulePatch 路径。负向对照必须走 cell/HTTP 层（cancel → 改 prompt → tick 不触发）。
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-work-runtime
+    harness: doubao
+    needs: ["1.1"]
+    priority: 200
+    files:
+      - facet/cli/work-commands.mjs
+      - facet/cli/work-commands.test.mjs
+      - facet/cli/work-session.mjs
+      - facet/cli/facet.js
+    acceptance:
+      - id: work-cli-suite-green
+        kind: command-succeeds
+        command: node --test facet/cli/work-commands.test.mjs
+        note: |
+          测试必须在临时 FACET_ROOT 下、经真实 CLI/模块完成：
+          (1) facet work declare/list/show/ledger/pause/resume/cancel/run-now/tick/up 命令族可用；
+          (2) 声明 requires.kinds=["harness"] 的卡片，FACET_WORK_ACP_SPEC 指向
+              {"command": process.execPath, "args": ["scripts/lib/dsh-contracts/fake-acp-agent.mjs", "--mode=normal"]}，
+              facet work run-now <id> 后状态 committed，ledger 含 fake acp ok 且 executor=harness；
+          (3) 无可用 ACP agent 时 harness 任务为 not_executed/no_executor，不伪造 committed；
+          (4) 同 root/space 并发 tick 一胜一 BUSY；同窗口不重复 run；
+          (5) pause 后 tick 不触发，resume 从未来窗口继续；cancel → abandoned；run-now 不改周期 nextAt。
+      - id: facet-cli-intercept
+        kind: command-succeeds
+        command: bash -c 't=$(mktemp -d); FACET_ROOT="$t" node facet/cli/facet.js work list --json; rc=$?; rm -rf "$t"; exit $rc'
+        note: "facet work 在同一 CLI 入口可调用（早期拦截，不污染既有 facet task / parseArgs）。"
+      - id: cli-regression-green
+        kind: command-succeeds
+        command: node --test test/facet-work-engine.test.mjs
+        note: "既有 work engine 测试不被 CLI 接线破坏。"
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: facet-work-runtime
+    harness: doubao
+    needs: ["1.1", "1.2"]
+    priority: 300
+    files: []
+    acceptance:
+      - id: review-tests-green
+        kind: command-succeeds
+        command: node --test test/facet-work-session-executor.test.mjs facet/cli/work-commands.test.mjs test/facet-work-engine.test.mjs
+        note: "审查岗复跑全部相关测试并检查：没有第二套存储/状态、unknown/cancelled 不判成功、过期恢复不伪造成功、没有在主树改动。"
+      - id: review-verdict-pass
+        kind: file-contains
+        target: openspec/changes/facet-work-runtime/notes/review.md
+        expect: "verdict: pass"
+        note: "审查岗将结论写入 notes/review.md，含反例/边界说明。"
+    cls: codeable
+
+  - id: "2.2"
+    kind: verify
+    role: tide-verifier
+    change: facet-work-runtime
+    harness: doubao
+    needs: ["2.1"]
+    priority: 300
+    files: []
+    acceptance:
+      - id: openspec-strict-zero
+        kind: command-succeeds
+        command: openspec validate facet-work-runtime --strict
+      - id: blueprint-strict-green
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs --strict product-blueprints/facet-core.yaml
+      - id: e2e-fake-acp-verification
+        kind: command-succeeds
+        command: bash -c 't=$(mktemp -d); spec=$(node -e "console.log(JSON.stringify({command:process.execPath,args:[\"scripts/lib/dsh-contracts/fake-acp-agent.mjs\",\"--mode=normal\"]}))"); printf "%s\n" "{\"schema\":\"run-card/1\",\"id\":\"verify-dogfood\",\"input\":{\"prompt\":\"say ok\"},\"requires\":{\"kinds\":[\"harness\"],\"capabilities\":[]},\"acceptance\":[{\"id\":\"ran\",\"kind\":\"command-succeeds\"}],\"budget\":{},\"deadline\":{\"seconds_max\":60},\"allowed_harnesses\":[]}" > "$t/card.json"; FACET_ROOT="$t" FACET_WORK_ACP_SPEC="$spec" node facet/cli/facet.js work declare --card "$t/card.json" >/dev/null && FACET_ROOT="$t" FACET_WORK_ACP_SPEC="$spec" node facet/cli/facet.js work run-now verify-dogfood --json > "$t/out.json" && grep -q "committed" "$t/out.json" && FACET_ROOT="$t" node facet/cli/facet.js work ledger --task verify-dogfood --json > "$t/ledger.json" && grep -q "fake acp ok" "$t/ledger.json"; rc=$?; rm -rf "$t"; exit $rc'
+        note: "独立进程端到端：真实 fake ACP stdio 子进程、CLI 声明→run-now→ledger；确认不是只在单元测试里 mock。"
+      - id: verify-verdict-pass
+        kind: file-contains
+        target: openspec/changes/facet-work-runtime/notes/verify.md
+        expect: "verdict: pass"
+        note: "验证岗在 notes/verify.md 记录以上命令真实输出与结论。"
+      - id: us-facet-work-runtime.ac-fwr-1
+        kind: command-succeeds
+        command: node --test facet/cli/work-commands.test.mjs
+        note: "故事场景 ac-fwr-1 的证据只在 1.2 CLI 落地后的验证卡上产生：facet work declare/run-now 经真实 ACP harness 执行并诚实降级。"
+      - id: us-facet-work-runtime.ac-fwr-2
+        kind: command-succeeds
+        command: node --test test/facet-work-session-executor.test.mjs facet/cli/work-commands.test.mjs
+        note: "故事场景 ac-fwr-2：tick 单时钟互斥与过期 working 租约恢复不粘死、不伪造成功。"
+    cls: codeable

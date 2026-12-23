@@ -83,6 +83,7 @@ import { readChangeApproval, approvalSkipReason } from "../lib/change-approval.j
 import { harnessHealthOf, preferHarness, busyTimeoutRateFromEnv } from "../lib/harness-health.js";
 import { strategyFor, modeOwnedBy, dispatchPlanPath } from "../facet/dispatch-plane.js";
 import { satelliteRoots } from "../lib/satellite-roots.js";
+import { deliveryLandedOnMain, deliveryShaOfTask } from "./tide-run-backlog.mjs";
 
 const REPO = process.env.TIDE_DRIVE_REPO || process.cwd();
 const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
@@ -336,8 +337,20 @@ function changeApprovalOf(changeId, { repo = REPO } = {}) {
 // tick — 1,643 crash attempts in a day (the root cause is fixed in
 // tide-task-plan.js; this preflight is the second line, so ANY future
 // build-time refusal costs one skip line instead of a crash loop).
-export function planBuildableOf(changeId, { repo = REPO } = {}) {
-  const changeDir = path.join(repo, "openspec", "changes", changeId);
+export function planBuildableOf(changeId, { repo = REPO, allowArchived = false } = {}) {
+  let changeDir = path.join(repo, "openspec", "changes", changeId);
+  // 已归档 change（2026-12-23 实测）：steward 回合对 archive 里的 change 仍要能
+  // buildable（plan 从 archive/*-<id>/tasks.yaml 读回来，见 run-backlog 的
+  // resolvePlanPathFor）。其他轮 allowArchived=false，archived 的照旧 heldBack。
+  const hasPlanFile = (dir) => existsSync(path.join(dir, "tasks.yaml")) || existsSync(path.join(dir, "tasks.md"));
+  // 两个形态都要回退：changes/<id>/ 不存在；或只剩 ghost notes/（无 tasks.yaml/tasks.md）。
+  if (allowArchived && !hasPlanFile(changeDir)) {
+    const archiveRoot = path.join(repo, "openspec", "changes", "archive");
+    try {
+      const hit = readdirSync(archiveRoot).find((d) => d === changeId || d.endsWith(`-${changeId}`)) || null;
+      if (hit) changeDir = path.join(archiveRoot, hit);
+    } catch { /* unreadable archive = unbuildable as before */ }
+  }
   // 2026-12-20: test fixtures (and orphaned ledger rows) used to pass because a
   // missing tasks.yaml returned ok:true; the pump then dispatched phantom
   // changes created by tests against production PG. A change is only buildable
@@ -1195,10 +1208,14 @@ export function planRound({ changes, rework = false, inlineRework = false, first
     // `tide-run-backlog --role steward`, which immediately skips it (ci pending)
     // and exits in ~10s → 10min cooldown loop (measured tide-ghost-change-dispatch-guard
     // at 02:47). Skip it here until CI reader or snapshot moves the gate.
+    // EXCEPT when the delivery never reached main (deliveryNotLanded：前滚 main 失败，
+    // 如 worktree_add 超时 → 2026-12-23 tide-change-db-first 实历): CI 永远看不到没进
+    // main 的交付，gate 只缺 ci 是假等待——继续 skip 会把卡锁死在 ready。交 steward 回合重试前滚。
     const mergeWaitCi = Boolean(mergeCard)
       && (mergeCard.status === "ready" || mergeCard.status === "blocked")
       && typeof ciOnlyOf === "function"
-      && ciOnlyOf(mergeCard.taskId);
+      && ciOnlyOf(mergeCard.taskId)
+      && c.deliveryNotLanded !== true;
     if (mergeWaitCi) {
       skip.push({ changeId: c.changeId, reason: "merge card waiting CI (gate missing only ci)" });
       continue;
@@ -2683,6 +2700,25 @@ export async function main() {
   } catch { /* probe failure = pre-guard behaviour */ }
   const _archivedPre = new Set();
   for (const id of changeIds) if (archivedOf(id)) _archivedPre.add(id);
+  // archived change 的未收口 merge 卡（2026-12-23 实测）：archive 已被 steward step3 合进
+  // main 后 change 目录从 changes/ 消失 → _archivedPre 把整条 change 剔出本轮（归档的
+  // 不该被派发/返修）。但 merge 占位卡 bl-<id>--merge 可能还没 done（ready/failed/blocked）：
+  // 归档只证明交付在 main，不证明卡收口；剔掉后 steward 的「确定性 regate 收口」永远跑不到
+  // 它（P1 tide-landing-truthful / P3 tide-merge-queue-preview-ci 实测：归档后从 steward 候选
+  // 消失，drive --steward 只列 tide-change-db-first）。steward 轮把这类 change 当正常候选
+  // （archived 置空）：admit → 确定性 regate → 判不过才派 LLM 回合（run-backlog 会从 archive
+  // 找回 plan）。其他轮不受影响：archivedMergeOpen 只在 stewardMode 填充。
+  const archivedMergeOpen = new Set();
+  if (stewardMode) {
+    try {
+      for (const line of sql(
+        `SELECT change_id FROM task_ledger WHERE task_id LIKE '%-merge' AND change_id IS NOT NULL AND status IN ('ready','offered','blocked','failed')`,
+      )) {
+        const id = String(line).split("|")[0].trim();
+        if (id && _archivedPre.has(id)) archivedMergeOpen.add(id);
+      }
+    } catch { /* probe failure = pre-guard behaviour */ }
+  }
   // Pool control reader (tide-pool-control-has-reader 1.1): read the pause/drain
   // tables once per round. Missing table / unreadable DB fails OPEN (= stock
   // behaviour, no control state) — the control face must never crash the pump.
@@ -2696,7 +2732,7 @@ export async function main() {
     if (!m) { m = readWorktreeBranchMap(repoPath); worktreeMaps.set(repoPath, m); }
     return m;
   };
-  const changes = changeIds.filter((id) => !_archivedPre.has(id)).map((changeId) => {
+  const changes = changeIds.filter((id) => !_archivedPre.has(id) || archivedMergeOpen.has(id)).map((changeId) => {
     const repo = repoOf(changeId);
     // rework inventories blocked+done+ready: a filed block verdict leaves the
     // judgement card ready (the verdict row is the trigger, the card is where
@@ -2862,7 +2898,7 @@ export async function main() {
         envGatedOnly = tasks.length > 0 && tasks.every((t) => t?.cls === "env-gated");
       }
     } catch { envGatedOnly = false; }
-    return { changeId, repo, cards, implementIds, doneImplementIds, envGatedPendingJudgement: cards.some((t) => t.status !== "done" && (t.kind === "review" || t.kind === "verify") && !t.taskId.endsWith("--merge") && t.gateVerdict === "env_gated_pending"), planGaps, orphanOnly, judgeUnreachable, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId, { repo }), approval: changeApprovalOf(changeId, { repo }), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock, envGatedOnly, ...(poolControlState.pausedChanges.has(changeId) ? { poolPaused: true } : {}), ...(poolControlState.drainedChanges.has(changeId) ? { poolDrained: true } : {}) };
+    return { changeId, repo, cards, implementIds, doneImplementIds, envGatedPendingJudgement: cards.some((t) => t.status !== "done" && (t.kind === "review" || t.kind === "verify") && !t.taskId.endsWith("--merge") && t.gateVerdict === "env_gated_pending"), planGaps, orphanOnly, judgeUnreachable, priority, neverRegistered: firstDispatchMode, archived: archivedMergeOpen.has(changeId) ? null : archivedOf(changeId, { repo }), approval: changeApprovalOf(changeId, { repo }), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock, envGatedOnly, ...(poolControlState.pausedChanges.has(changeId) ? { poolPaused: true } : {}), ...(poolControlState.drainedChanges.has(changeId) ? { poolDrained: true } : {}) };
   });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
   // set so the POOL planner sees the honest shape. Steward mode must NOT drop
@@ -2918,19 +2954,62 @@ export async function main() {
         const mergeCard = (c.cards ?? []).find((t) => t.taskId.endsWith("--merge") && ["ready", "offered", "blocked", "failed"].includes(t.status));
         if (mergeCard) {
           try {
-            const snap = readableSnapshotSha();
-            // regate deliberately refuses symbolic refs (`refs move; a short
-            // prefix can name a different commit elsewhere`), so resolve HEAD
-            // to the full sha here. Passing "HEAD" made EVERY merge card fail
-            // the deterministic settle with a usage error (measured 2026-12-21:
-            // the same two lines repeated ~29× per drive round in tide-drive.log).
-            const headSha = execFileSync("git", ["-C", REPO, "rev-parse", "--verify", "HEAD^{commit}"], { encoding: "utf8" }).trim();
-            const args = [path.join(REPO, "scripts", "tide-regate.mjs"), mergeCard.taskId, "--merged", headSha, "--db", DB];
-            if (snap) args.push("--ci-snapshot", snap);
-            const out = execFileSync("node", args, { encoding: "utf8", timeout: 90_000 });
-            if (/settled → done/.test(out)) {
-              console.log(`tide drive (steward): ${mergeCard.taskId} settled by deterministic regate (deliverable already in tree)`);
-              c.mergeSettledByRegate = true;
+            // tide-landing-truthful 1.2：steward 的确定性收口必须有「交付在
+            // main」的硬证据。admit 绿只说明别的卡全 done——12-22 实测因此把
+            // `bl-…--merge` 假 done 过一次。交付不在 main → 本拍不落 done，
+            // 交后面的 steward 回合 / 下一拍再判。
+            const changeTasks = sql(
+              `SELECT task_id || char(9) || COALESCE(kind, 'implement') || char(9) || COALESCE(status, '') || char(9) || COALESCE(attempt::text, '0') FROM task_ledger WHERE change_id='${c.changeId.replace(/'/g, "''")}'`,
+            ).map((line) => {
+              const [taskId, kind = "implement", status = "", attempt = "0"] = String(line).split("\t");
+              return { taskId: taskId ?? "", kind: kind || "implement", status: status || undefined, attempt: Number(attempt) || 0 };
+            });
+            const landing = deliveryLandedOnMain({
+              changeId: c.changeId,
+              tasks: changeTasks,
+              // 台账走本进程的驱动面（sql/syncSql*）：PG 后端时 lib 的 taskDb()
+              // 会另起连接，和 drive 的 sql() 不是同一口径。这里只读已落库的
+              // detail，形状与 listTaskEvents 相同。task.prechecked_done 也要读：
+              // deliveryLandedOnMain 靠它识别 attempt=0 的预检收口卡（不欠交付）。
+              readEvents: (id) => sql(
+                `SELECT kind || char(9) || CAST(detail AS TEXT) FROM task_events WHERE task_id='${id.replace(/'/g, "''")}' AND kind IN ('task.delivery_landed','task.prechecked_done') ORDER BY id`,
+              ).map((line) => {
+                const tab = String(line).indexOf("\t");
+                const kind = tab >= 0 ? String(line).slice(0, tab) : "task.delivery_landed";
+                const raw = tab >= 0 ? String(line).slice(tab + 1) : "{}";
+                let detail = {};
+                try { detail = JSON.parse(raw); } catch { detail = {}; }
+                return { kind, detail };
+              }),
+              resolveSha: (id) => deliveryShaOfTask({ repo: REPO, taskId: id }),
+              isAncestor: (sha, ref) => {
+                execFileSync("git", ["-C", REPO, "merge-base", "--is-ancestor", sha, ref], { stdio: ["ignore", "pipe", "pipe"], timeout: 10_000 });
+                return true;
+              },
+            });
+            if (landing.landed !== true) {
+              // 交付不在 main：本拍不跑确定性收口。planRound 仍会派 steward 回合
+              // （admitOk && mergeDue），由它把 lane 合进 main；下一拍的落地判据
+              // 再看一遍。卡绝不在这里被记为 done。
+              // deliveryNotLanded：告知 planRound 不要把它当「等 CI」跳过——CI 永远看不到
+              // 没进 main 的交付（2026-12-23 change-db-first 前滚失败后卡在 gate 只缺 ci）。
+              c.deliveryNotLanded = true;
+              console.log(`tide drive (steward): ${mergeCard.taskId} 不落 done —— 交付不在 main（${landing.reason}），交 steward 回合`);
+            } else {
+              const snap = readableSnapshotSha();
+              // regate deliberately refuses symbolic refs (`refs move; a short
+              // prefix can name a different commit elsewhere`), so resolve HEAD
+              // to the full sha here. Passing "HEAD" made EVERY merge card fail
+              // the deterministic settle with a usage error (measured 2026-12-21:
+              // the same two lines repeated ~29× per drive round in tide-drive.log).
+              const headSha = execFileSync("git", ["-C", REPO, "rev-parse", "--verify", "HEAD^{commit}"], { encoding: "utf8" }).trim();
+              const args = [path.join(REPO, "scripts", "tide-regate.mjs"), mergeCard.taskId, "--merged", headSha, "--db", DB];
+              if (snap) args.push("--ci-snapshot", snap);
+              const out = execFileSync("node", args, { encoding: "utf8", timeout: 90_000 });
+              if (/settled → done/.test(out)) {
+                console.log(`tide drive (steward): ${mergeCard.taskId} settled by deterministic regate (deliverable already in tree)`);
+                c.mergeSettledByRegate = true;
+              }
             }
           } catch { /* regate 判不过 → 走 LLM steward 回合 */ }
         }
@@ -3091,7 +3170,7 @@ export async function main() {
     else {
       // Build-time preflight (see planBuildableOf): a refused plan is this
       // round's skip, never a lane that dies after createWave.
-      const buildable = planBuildableOf(p.changeId, { repo: p.repo ?? REPO });
+      const buildable = planBuildableOf(p.changeId, { repo: p.repo ?? REPO, allowArchived: stewardMode });
       if (!buildable.ok) heldBack.push({ changeId: p.changeId, reason: `unbuildable: ${buildable.reason}` });
       else filtered.push(p);
     }
