@@ -342,11 +342,11 @@ test("settlement clears persisted lease metadata (no stale holder/expiry on comm
   assert.equal(later.triggers.length, 0);
   assert.equal(engine.get("lease-cleared").state, "committed");
 
-  // A deferred execution releases its real worker lease in `finally`; the
-  // persisted row must not keep holder/expiry, or a later tick reads an
-  // expired expiry and recovers the row as a dead worker before complete()
-  // lands (review must-fix #2). Recovery of a genuinely dead deferred worker
-  // is the host's explicit path (complete with a failure draft), not a timer.
+  // A deferred execution releases its worker lease in `finally`, but the
+  // persisted row must still carry a real FUTURE recovery deadline: without
+  // one a host that crashes leaves the task `working` forever (review round 4
+  // must-fix #1). Before that deadline a tick leaves the row alone; the host's
+  // complete() still settles it.
   const deferredStore = createWorkStore({ backend: "memory" });
   const deferredExecutor = {
     name: "deferred-harness",
@@ -366,10 +366,11 @@ test("settlement clears persisted lease metadata (no stale holder/expiry on comm
   assert.equal(working.settled[0].state, "working");
   const inFlight = deferredEngine.get("deferred-lease");
   assert.equal(inFlight.leaseHolder, null, "deferred row must not keep a worker lease holder after release");
-  assert.equal(inFlight.leaseExpiresAt, null, "deferred row must not keep a worker lease expiry after release");
+  assert.equal(typeof inFlight.leaseExpiresAt, "number", "deferred row must persist a real numeric recovery deadline");
+  assert.ok(inFlight.leaseExpiresAt > T0 + MIN, "the recovery deadline is in the future");
 
-  // A later tick (past the released lease window) must not treat it as dead.
-  const laterDeferredTick = await deferredEngine.tick(T0 + MIN + 31_000);
+  // A tick before the persisted deadline must not treat it as dead.
+  const laterDeferredTick = await deferredEngine.tick(inFlight.leaseExpiresAt - 1_000);
   assert.equal(laterDeferredTick.recovered.length, 0, "deferred row is not recovered as worker_lost");
   assert.equal(deferredStore.listRecords("ledger", { taskId: "deferred-lease" }).length, 0);
 
@@ -383,6 +384,56 @@ test("settlement clears persisted lease metadata (no stale holder/expiry on comm
   assert.equal(done.leaseExpiresAt, null);
   assert.equal(deferredStore.getTask("deferred-lease").leaseHolder, null);
   assert.equal(deferredStore.listRecords("ledger", { taskId: "deferred-lease" }).length, 1, "exactly one ledger row");
+});
+
+test("deferred handoff with no complete(): a tick past its persisted expiry recovers worker_lost, and a late complete is a no-op", async () => {
+  const store = createWorkStore({ backend: "memory" });
+  const deferredExecutor = {
+    name: "deferred-harness",
+    kind: "harness",
+    capabilities: [],
+    async execute() { return { deferred: true, output: "" }; },
+  };
+  const engine = createWorkEngine({ store, holder: "D", executors: [deferredExecutor], tickTtlMs: 30_000, taskTtlMs: 30_000 });
+  engine.declare(harnessCard("deferred-stuck", { cadence: { at: new Date(T0 + MIN).toISOString() } }), { now: T0 });
+  const first = await engine.tick(T0 + MIN);
+  assert.equal(first.settled[0].deferred, true);
+  const expiry = store.getTask("deferred-stuck").leaseExpiresAt;
+  assert.equal(typeof expiry, "number", "the deferred row carries a real numeric expiry");
+
+  const second = await engine.tick(expiry + 1_000);
+  assert.ok(second.recovered.some((r) => r.taskId === "deferred-stuck" && r.reason === "worker_lost"));
+  const recovered = engine.get("deferred-stuck");
+  assert.notEqual(recovered.state, "working", "an expired deferred row must not stay working");
+  assert.equal(recovered.state, "predicate_failed");
+  assert.equal(store.listRecords("ledger", { taskId: "deferred-stuck" }).length, 1);
+  assert.notEqual(store.listRecords("ledger", { taskId: "deferred-stuck" })[0].outcome, "pass");
+
+  const late = await engine.complete("deferred-stuck", { evidence: { success: true, output: "late ok" }, now: expiry + 2_000 });
+  assert.equal(late.settled, false);
+  assert.notEqual(late.state, "committed");
+  assert.equal(store.listRecords("ledger", { taskId: "deferred-stuck" }).length, 1, "a late complete appends no second row");
+});
+
+test("update() does not re-arm a cancelled row: nextAt stays null and a later tick does not fire", async () => {
+  const store = createWorkStore({ backend: "memory" });
+  let turns = 0;
+  const executor = createSessionHarnessExecutor({
+    openSession: async () => ({ async turn() { turns += 1; return { text: "ok", stopReason: "end_turn" }; }, async stop() {} }),
+  });
+  const engine = createWorkEngine({ store, holder: "A", executors: [executor] });
+  engine.declare(recurringHarnessCard("edit-cancelled"), { now: T0 });
+  engine.cancel("edit-cancelled", { now: T0 + 1_000 });
+
+  const edited = engine.update("edit-cancelled", recurringHarnessCard("edit-cancelled", { input: { prompt: "edited prompt" } }), { now: T0 + 2_000 });
+  assert.equal(edited.state, "abandoned");
+  assert.equal(edited.nextAt, null, "a prompt-only edit must not re-arm a cancelled row");
+  assert.equal(edited.card.input.prompt, "edited prompt", "the edit itself is accepted");
+
+  const later = await engine.tick(T0 + 5 * MIN);
+  assert.equal(later.triggers.length, 0);
+  assert.equal(turns, 0);
+  assert.equal(store.listRecords("ledger", { taskId: "edit-cancelled" }).length, 0);
 });
 
 test("cancel while a session turn is in flight stays abandoned — settlement never flips it to committed", async () => {

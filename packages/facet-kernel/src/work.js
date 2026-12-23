@@ -1310,18 +1310,25 @@ export function createWorkEngine({
           manual,
           windowStart,
         });
-        // The real worker lease is released by the `finally` below, so the
-        // persisted deferred row must NOT keep leaseHolder/leaseExpiresAt —
-        // otherwise a later tick reads an expired expiry and recovers the row
-        // as a dead worker (fail ledger) before the host's complete() lands
-        // (measured 2026-12-23, review must-fix #2). The deferred marker keeps
-        // the round metadata; recovery relies on the host's complete().
+        // The real worker lease is released by the `finally` below, but the
+        // persisted row still needs a recovery deadline: a host that crashes,
+        // OOMs or loses its runner must not leave the task `working` forever
+        // (review round 4 must-fix #1). Persist a REAL future expiry — the
+        // later of the task lease and the card's own deadline — so a tick
+        // before it leaves the deferred turn alone while a tick past it can
+        // recover the row as worker_lost. The host's complete() before that
+        // expiry still settles normally and clears the field.
+        const deadlineSeconds = Number(task.card?.deadline?.seconds_max);
+        const deadlineMs = Number.isFinite(deadlineSeconds) && deadlineSeconds > 0
+          ? nowMs + deadlineSeconds * 1000
+          : nowMs + taskTtlMs;
+        const recoveryExpiresAt = Math.max(lease.lease.expiresAt, deadlineMs);
         patch(task, "working", {
           updatedAt: nowMs,
           nextAt,
           lastRunAt: iso(nowMs),
           leaseHolder: null,
-          leaseExpiresAt: null,
+          leaseExpiresAt: recoveryExpiresAt,
           deferred: { executor: executor.name, executorKind: executor.kind, startedAt: iso(nowMs), catchUp, missed, manual, windowStart },
         });
         return { taskId: task.id, state: "working", deferred: true, executor: executor.name };
@@ -1442,10 +1449,22 @@ export function createWorkEngine({
       const task = store.getTask(id);
       if (!task) return null;
       const normalized = validateRunCard({ ...card, id });
+      // A terminal row is not revived by an edit: a cancelled `abandoned` row
+      // (nextAt already null — an interrupted one keeps its future window and
+      // continues), `not_executed`, or a one-shot that already settled with no
+      // next window. The host's normal edit face (`updateRecord` / cron PATCH)
+      // always rewrites the cadence, so re-computing nextAt here used to
+      // restart a cancelled task silently (measured 2026-12-23, review round 4
+      // must-fix #2). Replace the card and acceptance, but keep nextAt.
+      const terminal = (task.state === "abandoned" && task.nextAt == null)
+        || task.state === "not_executed"
+        || (task.nextAt == null && (task.state === "committed" || task.state === "predicate_failed"));
       task.card = normalized;
       task.acceptance = normalized.acceptance;
       task.cadence = normalized.cadence;
-      task.nextAt = normalized.cadence ? iso(nextOccurrence(normalized.cadence, nowMs) ?? nowMs) : null;
+      if (!terminal) {
+        task.nextAt = normalized.cadence ? iso(nextOccurrence(normalized.cadence, nowMs) ?? nowMs) : null;
+      }
       task.paused = task.paused || normalized.cadence?.paused === true;
       task.updatedAt = nowMs;
       store.putTask(task);

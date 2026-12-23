@@ -1,10 +1,14 @@
-// Acceptance check for review must-fix #2 (round 3, facet-work-runtime):
-// a DEFERRED (host-settled-later) task released its real lease in executeDue's
-// finally, but the persisted row kept the expired leaseExpiresAt — the next
-// tick recovered it as worker_lost (fail ledger) and the host's later
-// complete() got `not_working`, dropping a legitimate result. After the fix
-// the persisted deferred row no longer carries a worker lease expiry, so a
-// later tick leaves it alone and complete() still settles it.
+// Acceptance check for review must-fix (round 3 #2 + round 4 #1, facet-work-runtime):
+// a DEFERRED (host-settles-later) handoff must persist a REAL, FUTURE lease
+// expiry on the working row:
+//  - before that expiry a later tick must NOT recover the row as worker_lost
+//    (round 3 #2: the old row kept an already-expired lease → next tick settled
+//    worker_lost and the host's complete() got `not_working`, dropping a
+//    legitimate result);
+//  - the host's complete() before the expiry still settles as committed
+//    (exactly one ledger row, outcome pass);
+//  - expiry with no complete() DOES recover the row (round 4 #1: a null expiry
+//    left the row `working` forever — covered by deferred-stuck-recovery.mjs).
 import assert from "node:assert/strict";
 
 const root = new URL("../../../../", import.meta.url);
@@ -39,28 +43,31 @@ const first = await engine.tick(T0 + MIN);
 assert.equal(first.settled[0].deferred, true, "first tick hands off a deferred execution");
 const rowAfterFirst = store.getTask("d");
 assert.equal(rowAfterFirst.state, "working");
-assert.equal(rowAfterFirst.leaseExpiresAt ?? null, null, "persisted deferred row must not keep a worker lease expiry after release");
+const E = rowAfterFirst.leaseExpiresAt ?? null;
+assert.equal(typeof E, "number", `persisted deferred row must carry a real numeric lease expiry (not ${JSON.stringify(E)})`);
+assert.ok(Number.isFinite(E) && E > T0 + MIN, `deferred lease expiry must be in the future (got ${E})`);
 
-// A later tick (lease window passed) must not treat the deferred row as a dead worker.
-const second = await engine.tick(T0 + MIN + TTL + 1000);
+// A tick BEFORE the persisted expiry must not treat the deferred row as a dead worker.
+const second = await engine.tick(E - 1000);
 const recovered = second.recovered.filter((r) => r.taskId === "d");
 const ledgerBeforeComplete = store.listRecords("ledger", { taskId: "d" });
-assert.equal(recovered.length, 0, "deferred row must not be recovered as worker_lost");
-assert.equal(ledgerBeforeComplete.filter((r) => r.outcome !== "pass").length, 0, "no worker_lost fail ledger for deferred row");
+assert.equal(recovered.length, 0, "a tick before the deferred expiry must not recover the row as worker_lost");
+assert.equal(ledgerBeforeComplete.filter((r) => r.outcome !== "pass").length, 0, "no worker_lost fail ledger before the deferred expiry");
 
-// The host finally reports the real result: it must still settle as committed.
-const done = await engine.complete("d", { evidence: { success: true, output: "ok" }, now: T0 + MIN + TTL + 2000 });
+// The host finally reports the real result (before the expiry): it must settle as committed.
+const done = await engine.complete("d", { evidence: { success: true, output: "ok" }, now: E - 500 });
 const ledgerAfter = store.listRecords("ledger", { taskId: "d" });
 const rowFinal = store.getTask("d");
 console.log(JSON.stringify({
-  leaseAfterFirst: rowAfterFirst.leaseExpiresAt ?? null,
+  leaseAfterFirst: E,
+  leaseIsFuture: E > T0 + MIN,
   recovered: recovered.length,
   ledgerBefore: ledgerBeforeComplete.map((r) => r.outcome),
   complete: { state: done.state, settled: done.settled ?? null, reason: done.reason ?? null },
   ledgerAfter: ledgerAfter.map((r) => r.outcome),
   final: { state: rowFinal.state, lastRunState: rowFinal.lastRunState ?? null },
 }));
-assert.equal(done.state, "committed", "host complete() after a later tick must settle the deferred task");
+assert.equal(done.state, "committed", "host complete() before the deferred expiry must settle the deferred task");
 assert.equal(ledgerAfter.length, 1, "exactly one ledger row for the deferred execution");
 assert.equal(ledgerAfter[0].outcome, "pass", "the deferred result is recorded as pass");
 console.log("deferred-lease-release acceptance: ok");

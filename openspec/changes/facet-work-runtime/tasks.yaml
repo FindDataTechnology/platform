@@ -52,10 +52,32 @@ tasks:
         kind: command-succeeds
         command: node openspec/changes/facet-work-runtime/acceptance/deferred-lease-release.mjs
         note: |
-          评审第 3 轮 must-fix #2 回归（修复前必红，修复后必绿）：
-          deferred（宿主延后完成）任务在 executeDue finally 释放真实租约后，持久化行不得再带 worker leaseExpiresAt/leaseHolder；
-          后续 tick 不得把它当 worker_lost 回收（不出 fail ledger）；宿主随后 complete({success:true}) 仍须正常结算为 committed（ledger 恰 1 行 pass）。
-          修复要点：deferred 分支落库时清掉 leaseHolder/leaseExpiresAt（保留 deferred 元数据供宿主 complete 与显式过期路径使用），并同步更新既有 deferred 测试断言。
+          评审第 3 轮 must-fix #2 + 第 4 轮 must-fix #1 的合并回归（修复前必红，修复后必绿）：
+          deferred（宿主延后完成）落库的 working 行必须带一个“真实的、未来的”租约到期时间 leaseExpiresAt（数值，且晚于当前 tick 时刻；
+          既不能是已经过期旧值——否则下一 tick 就当 worker_lost 回收、宿主随后 complete() 拿 not_working 丢合法结果；
+          也不能是 null——否则行会永久粘在 working、任何 tick 都回收不了）。
+          到期前 tick 不得回收该行（无 fail ledger）；宿主在到期前 complete({success:true}) 仍须结算为 committed（ledger 恰 1 行 pass）。
+          修复要点：deferred 分支落库时写 leaseExpiresAt = max(tick 的 task 租约到期, startedAt + deadline.seconds_max*1000)（或等价真实到期时间），leaseHolder 可清空；
+          并同步更新既有 deferred 测试断言（不再断言 null）。到期后无 complete() 的回收见 deferred-stuck-recovery-acceptance。
+      - id: deferred-stuck-recovery-acceptance
+        kind: command-succeeds
+        command: node openspec/changes/facet-work-runtime/acceptance/deferred-stuck-recovery.mjs
+        note: |
+          评审第 4 轮 must-fix #1 回归（修复前必红，修复后必绿）：
+          deferred 交接后宿主永不调用 complete()（崩溃/OOM/runner 抛错）—— 到期后下一次 tick 必须以 worker_lost 回收该行：
+          recovered 含 {taskId, reason:"worker_lost"}，行离开 working，ledger 恰 1 行 fail（outcome 非 pass）；
+          之后晚到的 complete({success:true}) 是 skipped 无操作（不得翻 committed、不得追加第二行 ledger）。
+          修复要点：见上条（真实到期时间）+ recoverStaleWorking 对 deferred 行沿用同一 leaseExpiresAt 判定；FacetWorkCell 的 runner 拒绝路径应 complete({success:false}) 而非留行等无人设置的计时器。
+      - id: abandoned-update-negative-acceptance
+        kind: command-succeeds
+        command: node openspec/changes/facet-work-runtime/acceptance/abandoned-update-negative.mjs
+        note: |
+          评审第 4 轮 must-fix #2 回归（修复前必红，修复后必绿）：
+          已取消（cancel → abandoned、nextAt=null）的任务不得被宿主正常编辑面复活：
+          内核 update(id, {prompt 改}) 后 nextAt 仍为 null、后续 tick 不触发、无 ledger；
+          真实宿主路径 FacetWorkCell.updateRecord(id, {prompt:"edited prompt"}) 后 nextAt 仍为 null，tickOnce 不触发该任务。
+          修复要点：update() 对终态/已取消行（abandoned / not_executed，或 nextAt 为 null 的终态）只替换 card/acceptance 而不写 nextAt（或抛结构化 TERMINAL_STATE 由宿主呈报“编辑被拒”）；
+          需同步覆盖 cron 路由 updateJob / fleet-reconcile 的 full schedulePatch 路径。负向对照必须走 cell/HTTP 层（cancel → 改 prompt → tick 不触发）。
     cls: codeable
 
   - id: "1.2"
