@@ -286,6 +286,63 @@ MCP_URL=http://127.0.0.1:1 API_URL=http://127.0.0.1:1 SUP_URL=http://127.0.0.1:1
 grep -q "| SMK-21 | 镜像 digest 锁定 | FAIL |" "${TMP}/r17.md"
 check "digests only in comments do not count as locked images" $?
 
+# 22) `SECRET_KEY` / `PRIVATE_KEY` / `apikey` 字面量：design SMK-20 的键名语义是
+#     `(password|secret|key)`，旧口径只认 PASSWORD/SECRET/API_KEY/TOKEN，
+#     这三类全判 PASS（实测）。
+for probe_key in 'SECRET_KEY: abc12345' 'PRIVATE_KEY: abc12345' 'apikey: abc12345'; do
+    mkdir -p "${TMP}/key-bundle"
+    printf 'services:\n  db:\n    image: postgres@sha256:%s\n    environment:\n      %s\n' \
+        "$(printf 'a%.0s' {1..64})" "${probe_key}" > "${TMP}/key-bundle/docker-compose.yaml"
+    MCP_URL=http://127.0.0.1:1 API_URL=http://127.0.0.1:1 SUP_URL=http://127.0.0.1:1 \
+        OFFLINE_PROBE_URL=http://127.0.0.1:1 \
+        bash "${SMOKE}" "${TMP}/key-bundle" --report-out "${TMP}/rk.md" >/dev/null 2>&1
+    grep -q "| SMK-20 | 密钥不硬编码 | FAIL |" "${TMP}/rk.md"
+    check "SMK-20 catches literal '${probe_key%%:*}'" $?
+done
+
+# 23) flow 风格 compose：`flow: {image: nginx:latest}` 的 image 不在行首，旧口径
+#     SMK-21 的 inventory 只读 `^\s*image:` 行 → 11 个已锁 + 1 个 flow `:latest`
+#     判 `PASS | 11 个 digest`（实测）。flow 镜像必须进 inventory 并被判未锁。
+mkdir -p "${TMP}/flow-bundle"
+{
+    echo 'services:'
+    for i in $(seq 1 11); do
+        printf '  s%d:\n    image: registry.local/x@sha256:%s\n' "${i}" "$(printf 'a%.0s' {1..64})"
+    done
+    printf '  flow: {image: nginx:latest}\n'
+} > "${TMP}/flow-bundle/docker-compose.yaml"
+MCP_URL=http://127.0.0.1:1 API_URL=http://127.0.0.1:1 SUP_URL=http://127.0.0.1:1 \
+    OFFLINE_PROBE_URL=http://127.0.0.1:1 \
+    bash "${SMOKE}" "${TMP}/flow-bundle" --report-out "${TMP}/rf.md" >/dev/null 2>&1
+grep -q "| SMK-21 | 镜像 digest 锁定 | FAIL |" "${TMP}/rf.md" \
+    && grep -q 'nginx:latest' "${TMP}/rf.md"
+check "SMK-21 inventories flow-style images" $?
+
+# 24) 单镜像 compose：旧口径固定要求 `N_DIGEST >= 10`，1 个合法 digest 也判
+#     `FAIL | digest 数量 1 < 10`（实测）——判据在真实小拓扑上触发错方向。
+#     验收判据是「每条镜像都锁」，不是数量下限。
+mkdir -p "${TMP}/single-bundle"
+printf 'services:\n  db:\n    image: postgres@sha256:%s\n' "$(printf 'a%.0s' {1..64})" \
+    > "${TMP}/single-bundle/docker-compose.yaml"
+MCP_URL=http://127.0.0.1:1 API_URL=http://127.0.0.1:1 SUP_URL=http://127.0.0.1:1 \
+    OFFLINE_PROBE_URL=http://127.0.0.1:1 \
+    bash "${SMOKE}" "${TMP}/single-bundle" --report-out "${TMP}/rs.md" >/dev/null 2>&1
+grep -q "| SMK-21 | 镜像 digest 锁定 | PASS |" "${TMP}/rs.md"
+check "SMK-21 accepts a single fully-locked image" $?
+
+# 25. 模板占位的 `{{...}}` 不能因 flow 展开被拆散：12 条占位镜像一条不剩时，
+#     旧口径 `N_DIGEST=0` 打 FAIL（方向上是红的，但同一套坏展开对「已锁模板」
+#     会丢失整条 image，判 PASS）。这里钉「占位仍在清单里被看到」：12 条未锁。
+mkdir -p "${TMP}/tmpl-bundle"
+cp "${SMOKE_DIR}/../3.1-fullstack-bundle/docker-compose.lex-full.yaml.template" \
+    "${TMP}/tmpl-bundle/docker-compose.yaml"
+MCP_URL=http://127.0.0.1:1 API_URL=http://127.0.0.1:1 SUP_URL=http://127.0.0.1:1 \
+    OFFLINE_PROBE_URL=http://127.0.0.1:1 \
+    bash "${SMOKE}" "${TMP}/tmpl-bundle" --report-out "${TMP}/rt.md" >/dev/null 2>&1
+grep -q "| SMK-21 | 镜像 digest 锁定 | FAIL |" "${TMP}/rt.md" \
+    && grep -q '{{POSTGRES_IMAGE}}' "${TMP}/rt.md"
+check "SMK-21 keeps template placeholders in the image inventory" $?
+
 echo "----"
 echo "shell_assertions=$((pass + fail)) failed=${fail}"
 [[ ${fail} -eq 0 ]]
