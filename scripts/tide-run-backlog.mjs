@@ -3841,7 +3841,12 @@ const runCwd = path.resolve(arg("cwd", repoRoot));
 // 解析 fail-open：配置坏/缺失时返回内置默认，不影响派发本身。
 const PLAN_MODE = (() => {
   const v = arg("plan-mode", process.env.TIDE_PLAN_MODE || null);
-  return v ? String(v).trim() || null : null;
+  if (v && String(v).trim()) return String(v).trim();
+  // 兜底：长驻 slot worker 重启前不会传 --plan-mode，但 --fleet 里已带模式前缀
+  // （pull-<mode>-<slug>-<stamp>），从中反推，保证归因立刻生效。
+  const fleet = String(arg("fleet", "") || "");
+  const m = /^pull-(steward|first_dispatch|rework|pool)-/.exec(fleet);
+  return m ? m[1] : null;
 })();
 const POLICY_SHA = (() => {
   try {
