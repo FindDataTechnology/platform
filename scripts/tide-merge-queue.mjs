@@ -1,12 +1,18 @@
 #!/usr/bin/env node
 // ── tide-merge-queue: per-change merge previews + atomic landing ─────────────
 //
-// openspec: tide-merge-queue-preview-ci 1.1. The queue is the scheduler seam
-// between "all cards/reviews passed" and "the change is an ancestor of main":
+// openspec: tide-merge-queue-preview-ci 1.1/1.2. The queue is the scheduler
+// seam between "all cards/reviews passed" and "the change is an ancestor of
+// main":
 //
 //   landing → rebase drive/<change> onto main → cut a per-change snapshot
 //           → judge that snapshot → green: one squash commit on main
 //                                  → red/timeout: only this change is blocked
+//
+// The preview snapshot names its scope in the commit subject:
+// `snapshot: paas preview/<changeId> <sha>` (the cutter's explicit `--ref`).
+// tide-ci-reader uses that subject to keep per-change verdicts off the shared
+// main baseline — a red preview cannot freeze a peer batch or main.
 //
 // The engine is dependency-injected so the red/green/timeout edges are testable
 // without a network, a runner or a real CI. The default preview path really
@@ -568,12 +574,23 @@ export function createPreviewForChange({
     if (!prepared.ok) return { status: "red", reason: prepared.reason, files: prepared.files ?? [], error: prepared.error };
 
     try {
+      // The snapshot subject is the reader's only way to tell a per-change
+      // preview from a main baseline. Name the ref deliberately: `snapshot:
+      // paas preview/<changeId> <sha>` can never be mistaken for main, and
+      // `make-public-snapshot` accepts an explicit ref (its HEAD-from-branch
+      // guard is for accidental branch checkouts, not this deliberate pin).
+      const previewRef = `preview/${safeId(changeId)}`;
+      // refs/preview/<id> (not refs/heads): the name resolves for the cutter,
+      // but it never looks like a live branch in the shared repo's branch list.
+      // It is deleted in the finally block once the snapshot (and its subject)
+      // exist — the subject is the durable evidence, the ref is not.
+      runGit(exec, ["update-ref", `refs/${previewRef}`, prepared.head], { cwd: prepared.worktree, env });
       const outDir = path.join(prepared.worktree, "dist-opensource", "previews", "snapshot");
       rmSync(outDir, { recursive: true, force: true });
       const snapshot = runSnapshot({
         worktree: prepared.worktree,
         outDir,
-        ref: "HEAD",
+        ref: previewRef,
         timeoutMs,
         extraArgs: snapshotArgs,
         env,
@@ -615,6 +632,7 @@ export function createPreviewForChange({
         snapshot,
       };
     } finally {
+      try { runGit(exec, ["update-ref", "-d", `refs/preview/${safeId(changeId)}`], { cwd: prepared.worktree, env }); } catch { /* already gone with the worktree */ }
       prepared.cleanup();
     }
   };
