@@ -1253,3 +1253,96 @@ request-target 打死进程」是同一类事故（未认证输入 → 进程级
   用户可见后果（钱已经记完），本轮不为它加测试。
 - 单机测试证的仍是「处理函数会复位」，不代表网关侧有连接级超时守卫；生产
   反向代理的 `client_body_timeout` 归 §8.4 部署配置，不在本 change。
+
+---
+
+## 35. 本轮复核记录（2026-12-23 第八轮，基线 `6999144fb627f12ab947fbb7d4298e0d086108ad`，macOS / node v26.13.0）
+
+**修「一半账户读失败、一半账户在网关侧消失」时回填健康度假绿。** 账务语义零改动；
+环境门一条未勾。
+
+### 35.1 根因（唯一判定口里的一处前置条件错误）
+
+`usage.js#backfillHealth` 是排水探针（`service.usageDrainStatus`）与
+`POST /usage/backfill` 共用的**唯一**判定口。旧实现两条判红条件：
+
+- `failed >= attempted` → `all-accounts-failed`
+- `failed === 0 && noSnapshot >= attempted` → `no-usage-snapshot`
+
+第二条要求 `failed === 0`。于是「N 个账户里 a 个读端抛错、b 个网关侧查不到、
+a+b = N」（例如 1 失败 + 1 缺席 / attempted 2）既不满足第一条（`failed < attempted`），
+也不满足第二条（`failed !== 0`）→ `ok:true, reason:null`。事实是**没有一个账户
+产出可用快照**，每轮 `recorded=0`，网关照扣、账本永远少记，而探针和只判状态码的
+脚本一起显示健康。
+
+### 35.2 复现（本轮开工时，工作树 = 基线未改，`node --test /tmp/tide-ledger-repro/mixed-stall.test.mjs`）
+
+```
+health: {"ok":true,"reason":null}
+true !== false
+  ✖ mixed stall: one read failure + one gateway-missing account must be red
+```
+
+即 `{attempted:2, recorded:0, skipped:2, failed:1, noNewUsage:0, noSnapshot:1}` 被判绿。
+
+### 35.3 修复（path:line，只有一个函数）
+
+- `fd-payments/src/usage.js:65` `backfillHealth` —— 判红口径改成「没有一个账户
+  产出可用快照」：`attempted > 0 && failed + noSnapshot >= attempted`。
+  - 两类结果的捕获取态互斥（一条结果要么带 `code`（读端/账本抛错），要么
+    `reason:"no-usage-snapshot"`，不会同时出现），所以 `failed + noSnapshot`
+    就是「没产出快照的账户数」，不会重复计数。
+  - 保持向后兼容的两个旧 reason：`failed === 0` 时仍报 `no-usage-snapshot`；
+    `failed >= attempted` 时仍先命中 `all-accounts-failed`（该分支保留在前，语义不变）。
+  - 混合停摆单独给 `reason:"all-accounts-stalled"`：告警读者能区分「全挂」「全漂移」
+    与「两类混合、一个都没成」，而不是被折叠成其中一个。
+  - 部分停摆仍绿：`failed + noSnapshot < attempted`（至少一个账户真产出快照）→
+    `ok:true`——与「部分账户失败/查不到不阻断」的既有语义一致。
+- 文档：`fd-payments/src/service.js:392` 探针注释补上 `all-accounts-stalled`；
+  `fd-payments/src/usage.js:59` 判定口注释写明「口径是没产出快照，不是全被同一类原因命中」。
+
+### 35.4 测试（新增 3 例，全部进既有车道文件，未动 `scripts/unit-shard.mjs`）
+
+- `fd-payments/test/usage.test.mjs:43` 纯函数：新增混合停摆 `{failed:1,noSnapshot:1}`
+  → `all-accounts-stalled`；新增 `{failed:1,noSnapshot:0}`（部分失败）仍绿。
+- `fd-payments/test/usage-facade.test.mjs:416` 探针：真 `startUsageDrain({autostart:false})`
+  + 真 `tick()`，账户 A 读端抛错、账户 B 网关返回 null ⇒ `recorded 0`、`failed 1`、
+  `noSnapshot 1`、`status.ok false`、`reason all-accounts-stalled`。
+- `fd-payments/test/usage-facade.test.mjs:729` HTTP：同一夹具走 `createHttpApi`
+  的 `POST /usage/backfill` ⇒ `502`（此前 200），body 的 `recorded/failed/noSnapshot` 原样。
+
+### 35.5 红绿对照（`/tmp/ledger-redctl`：`git archive HEAD` 的 `fd-payments/` + `lib/`，
+只把 `usage.js` 的 `backfillHealth` 换回基线实现，新测试原样拷入；工作树未动）
+
+- `node --test /tmp/ledger-redctl/fd-payments/test/usage.test.mjs`
+  → `tests 26 / pass 25 / fail 1`，恰红新增纯函数用例（`all-accounts-stalled` 断言）。
+- `node --test /tmp/ledger-redctl/fd-payments/test/usage-facade.test.mjs`
+  → `tests 34 / pass 32 / fail 2`，恰红新增的探针用例与 HTTP 502 用例。
+- 工作树（修复后）同两条命令 → `26/26`、`34/34` 全绿。
+
+### 35.6 复跑（本机真实输出）
+
+| 命令 | 结果 |
+|---|---|
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/` | `tests 272 / pass 272 / fail 0`（本批前 269；新增 3 例） |
+| `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/usage.test.mjs` | `tests 26 / pass 26 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/usage-facade.test.mjs` | `tests 34 / pass 34 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/scenario-probes.test.mjs` | `tests 15 / pass 15 / fail 0` |
+| `node scripts/test-unit-shard-coverage.mjs` | `tests 8 / pass 8 / fail 0`（未新增文件，车道零改动） |
+| `./node_modules/.bin/biome check fd-payments/src/usage.js fd-payments/src/service.js fd-payments/test/usage.test.mjs fd-payments/test/usage-facade.test.mjs` | `Checked 4 files in 58ms. No fixes applied.` |
+| `openspec validate add-payment-ledger-infrastructure --strict` | `Change 'add-payment-ledger-infrastructure' is valid` |
+
+### 35.7 未勾（环境门，判据一条未被替代）
+
+6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、8.1 真 Postgres、
+8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，
+解除条件见各条目原文。本轮不改账务语义、不勾任何环境门。
+
+### 35.8 残余（如实记，不假装）
+
+- 本轮判的仍是「账户级结果里没有可用快照」，不是「网关侧这些账户真的还有效」：
+  `noSnapshot` 的语义是读端返回 null（账户在网关不存在/被删），真正的 owner→userId
+  解析与重建流程归 §8.2，本机无网关。
+- 混合态只在 `failed + noSnapshot` 覆盖全部账户时判红；如果 N 个账户里有一个
+  「读到了快照但累计回退（`cumulative-regressed`）」，这不算停摆（读端工作正常，
+  是数据口径变化），仍按既有语义绿——回退本身由聚合读面的四态与人工判断承接。
