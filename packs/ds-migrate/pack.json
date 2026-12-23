@@ -1,6 +1,6 @@
 {
   "id": "ds-migrate",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "title": "存量/增量项目迁移包：接线（atoms+blocks）+ 三条车道（antd / native 接入 / normalize 视觉归一）",
   "requires": {
     "contract": ">=0.10.0",
