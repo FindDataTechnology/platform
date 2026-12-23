@@ -105,6 +105,31 @@ Tailwind v4 对**未定义的 token 不生成 utility**——类写了、构建�
 `--color-status-*` **故意不放进 tokens.css**：宿主没定义状态色时组件应当可见地降级（颜色退回继承），
 而不是被组件库偷偷补成一个假的状态色。
 
+## 运行时单实例（接线第 7 件，最容易漏）
+
+组件实现住在项目根之外，Node 从**文件所在位置**向上找 `node_modules`，于是拿到的是 ds 仓
+自己那份 `react`。宿主页面用宿主的 react —— 两个 React 实例，hooks 直接炸：
+
+```
+TypeError: Cannot read properties of null (reading 'useMemo')
+ ❯ SkeletonList ../../.ds-tooling/ds/blocks/states-kit.tsx:31:18
+```
+
+**这个洞在只跑 tsc + build 的时候完全看不见**：build 把 react 当 external，产物正常。
+只有 dev 与 test 会暴露，而 test 若连 `@ds/*` 都解析不到，会报 "no tests" 而不是失败
+—— 比失败更难发现。
+
+修法（`atoms-wire` 自动补）：`vite.config.*` **和** `vitest.config.*` 的 `resolve.dedupe`
+都要有 react：
+
+```ts
+resolve: { dedupe: ["react", "react-dom"] }
+```
+
+`dedupe` 而不是 alias：字符串形式的 alias `"react"` 会前缀匹配到 `react-dom`，把它替换成
+react 目录 + `-dom`，报错点跑到别的地方去。独立的 `vitest.config.ts` 还需要单独的 `@ds/*`
+alias（它不走 vite.config），且 `@ds/*` 要用字符串 find（前缀匹配子路径）。
+
 ## 组合层：`@ds/blocks`（已建，见 `../blocks/README.md`）
 
 对照上一节的分界——**换掉业务还成立，才往上走**：

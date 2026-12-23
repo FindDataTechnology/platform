@@ -125,3 +125,16 @@ grep -c "z-\[70\]" "$f"            # Toast host 独有
 - **`icon.tsx` 不进 blocks。** 它是宿主对 `lucide-react` 的适配出口；blocks 只内联了自己需要的三个图标。
   如果将来某处需要一整组图标，正确做法是宿主侧建适配层，而不是让 blocks 依赖图标库
   （那会让每个接 blocks 的仓都得装它，或各自加一条 tsconfig paths）。
+
+## 运行时单实例（接线第四处）
+
+blocks 的文件在项目根之外，`import * as React from "react"` 会解析到 `.ds-tooling/ds/node_modules/react`，
+与宿主的 react 不是同一个实例 → `Cannot read properties of null (reading 'useMemo')`。
+
+宿主的 `vite.config.*` 与 `vitest.config.*` 都必须有：
+
+```ts
+resolve: { dedupe: ["react", "react-dom"] }
+```
+
+只跑 build 发现不了（react 是 external）。`atoms-wire` 会自动补。

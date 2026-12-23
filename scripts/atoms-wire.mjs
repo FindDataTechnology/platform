@@ -141,6 +141,25 @@ if (cssEntry) {
   }
 }
 
+// 运行时单实例与测试解析：atoms/blocks 的文件在项目根之外，Node 从**它们所在位置**
+// 向上找 node_modules，会拿到 ds 仓自己那份 react —— 页面与组件两个 React，
+// hooks 报 "Cannot read properties of null (reading 'useMemo')"。
+// 这个洞在只跑 tsc+build 的时候完全看不见：build 把 react 当 external，dev 与 test 才炸。
+const runtimePatches = [];
+for (const f of ['vite.config.ts', 'vite.config.mts', 'vite.config.js', 'vitest.config.ts', 'vitest.config.mts', 'vitest.config.js']) {
+  const p = join(ROOT, f);
+  if (!(await exists(p))) continue;
+  const s = await readFile(p, 'utf8');
+  const needDedupe = !/dedupe\s*:\s*\[[^\]]*["']react["']/.test(s);
+  const isVitest = f.startsWith('vitest');
+  const needAlias = isVitest && !s.includes('"@ds/blocks"') && !s.includes("'@ds/blocks'");
+  if (needDedupe || needAlias) {
+    runtimePatches.push({ file: p, name: f, needDedupe, needAlias });
+    const bits = [needDedupe && 'dedupe(react)', needAlias && '@ds/* alias'].filter(Boolean).join(' + ');
+    plan.push(`${f} 补 ${bits}`);
+  }
+}
+
 let vitePatch = null;
 const missVite = { atoms: false, blocks: false, recipes: false };
 if (vitePath) {
@@ -227,6 +246,33 @@ if (APPLY && !blockers.length) {
       `$1\n\n/* 组件库依赖的语义色 token 默认值（Card/Input/Tooltip 要用）。本仓 @theme 里重写同名变量即可覆盖；\n   必须放在本文件 @theme 之前——后出现的胜出。 */\n@import "${tokenPatch.rel}";`,
     );
     await write(cssEntry, s);
+  }
+
+  for (const rp of runtimePatches) {
+    let s = await readFile(rp.file, 'utf8');
+    if (rp.needAlias) {
+      // 测试配置常常是独立的、只有 test 段：@ds/* 用字符串 find（前缀匹配子路径），
+      // react 交给 dedupe（字符串 "react" 会前缀匹配到 react-dom，反而更糟）。
+      const dsRelA = relative(ROOT, ATOMS).replace(/\\/g, '/');
+      const dsRelB = relative(ROOT, BLOCKS).replace(/\\/g, '/');
+      const block = `  resolve: {\n    dedupe: ["react", "react-dom"],\n    alias: [\n      { find: "@ds/atoms", replacement: path.resolve(import.meta.dirname, ${JSON.stringify(dsRelA)}) },\n      { find: "@ds/blocks", replacement: path.resolve(import.meta.dirname, ${JSON.stringify(dsRelB)}) },\n      { find: "@ds/recipes", replacement: path.resolve(import.meta.dirname, "src/components/ui/recipes.ts") },\n    ],\n  },\n`;
+      if (!/from\s+["']node:path["']/.test(s)) s = `import path from "node:path";\n${s}`;
+      if (/\bresolve\s*:\s*\{/.test(s)) {
+        s = s.replace(/(\bresolve\s*:\s*\{)/, `$1\n    dedupe: ["react", "react-dom"],`);
+        rp.needDedupe = false;
+      } else {
+        s = s.replace(/export default defineConfig\(\{/, `export default defineConfig({\n${block}`);
+        rp.needDedupe = false;
+      }
+    }
+    if (rp.needDedupe) {
+      if (/\bresolve\s*:\s*\{/.test(s)) {
+        s = s.replace(/(\bresolve\s*:\s*\{)/, `$1\n    dedupe: ["react", "react-dom"],`);
+      } else {
+        s = s.replace(/export default defineConfig\(\{/, `export default defineConfig({\n  resolve: { dedupe: ["react", "react-dom"] },`);
+      }
+    }
+    await write(rp.file, s);
   }
 
   if (cssPatches.length) {
