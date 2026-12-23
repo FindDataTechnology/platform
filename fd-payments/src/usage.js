@@ -49,6 +49,25 @@ export function utcDay(at = Date.now()) {
 }
 
 /**
+ * 一次批量回填结果「算不算健康」——**唯一**判定口。
+ *
+ * 两个读者共用这一份：排水探针（`service.usageDrainStatus`）与 HTTP
+ * `POST /usage/backfill`。分开写会让同一条事实出现两种口径：账户在网关侧全被
+ * 删掉时，探针报红（`no-usage-snapshot`），而只判状态码的脚本把 200 记成
+ * 「回填成功」——回填静默停摆，网关照扣、账本永远少记。
+ *
+ * 只判账户级结果；「没配账户」「还没跑过」「停滞」是循环形态，不在这里判。
+ */
+export function backfillHealth(result = {}) {
+  const attempted = Number(result?.attempted ?? 0);
+  const failed = Number(result?.failed ?? 0);
+  const noSnapshot = Number(result?.noSnapshot ?? 0);
+  if (attempted > 0 && failed >= attempted) return { ok: false, reason: "all-accounts-failed" };
+  if (attempted > 0 && failed === 0 && noSnapshot >= attempted) return { ok: false, reason: "no-usage-snapshot" };
+  return { ok: true, reason: null };
+}
+
+/**
  * 上游 `todayActualCost` 是必填项：缺失（字段改名 / 降级返回 `{}` / null）时**抛**，
  * 不兑现成 0。「读不到」与「网关说今天花了 0」必须可区分——把前者当后者，
  * 一整天的消费会静默消失在对账表里（审核 round 2 的 should-fix 2）。

@@ -13,6 +13,11 @@
 时任何一条不过即退出码 1。样本为空是**失败**，不是「0% 通过」——空样本跑出 0 或 100
 都是假绿。
 
+阈值必须落在 (0, 1]：`--threshold 0` 让正交向量（cosine=0）全部通过、`--threshold -1`
+让反向向量（cosine=-1）也通过、NaN 与任何比较都为假——三种都实测 exit 0 盖绿，
+把一致性验收整条关掉。`--allow-partial` 只放宽「部分样本不过」，不放宽「0 条通过」：
+全部样本不通过（含空样本）恒 exit 1。
+
 用法：
     verify_embedding_consistency.py --samples samples.json \
         --candidates candidates.json --threshold 0.99 --report-out report.json
@@ -86,10 +91,18 @@ def normalize_samples(raw: Any) -> List[Dict[str, Any]]:
         vector = _pick(record, VECTOR_KEYS)
         if not isinstance(vector, list) or not vector:
             raise ValueError(f"samples[{index}] 缺既有向量（{list(VECTOR_KEYS)} 之一）")
+        # 字段优先级：`text` 出现了就用它（哪怕 0 / false / null 这类坏值），
+        # 只有键缺失才看 `chunk_text`。旧口径用 `or` 串联，`text: 0` 会静默回退
+        # 到同记录里的 chunk_text，坏字段被一份合法正文顶替、判据假绿。
+        if "text" in record:
+            text = record.get("text")
+        else:
+            text = record.get("chunk_text")
+        text = "" if text is None else str(text)
         samples.append(
             {
                 "id": str(identifier),
-                "text": record.get("text") or record.get("chunk_text") or "",
+                "text": text,
                 "vector": [float(x) for x in vector],
             }
         )
@@ -114,6 +127,23 @@ def normalize_candidates(raw: Any) -> Dict[str, List[float]]:
     raise ValueError("candidates 顶层必须是 object 或 array")
 
 
+def threshold_problem(threshold: Any) -> Optional[str]:
+    """阈值合法性：必须有限且落在 (0, 1]。
+
+    0 让正交向量通过、负数让反向向量通过、NaN 与任何比较都为假——三者都让这条
+    一致性判据在真实数据上不可能按预期红。返回 None 表示合法。
+    """
+    try:
+        value = float(threshold)
+    except (TypeError, ValueError):
+        return f"threshold 不是数值: {threshold!r}"
+    if not math.isfinite(value):
+        return f"threshold 必须有限（收到 {threshold!r}）"
+    if not 0.0 < value <= 1.0:
+        return f"threshold 须在 (0, 1]（收到 {threshold!r}）"
+    return None
+
+
 def compare(
     samples: List[Dict[str, Any]],
     candidates: Dict[str, List[float]],
@@ -122,9 +152,28 @@ def compare(
 ) -> Dict[str, Any]:
     """逐条比对并汇总。空样本 → ok=False（不是通过）。"""
     details: List[Dict[str, Any]] = []
+    no_evidence: List[Dict[str, Any]] = []
     for sample in samples:
         identifier = sample["id"]
         existing = sample["vector"]
+        # 空正文没有可重嵌入的内容：用既有向量与候选向量比对只能证明「两个文件里
+        # 抄了同一个向量」，不能证明「拿本地权重重嵌入这段 chunk 后仍一致」。
+        # 真实形态里 payload.chunk_text 被清空 / 上游漏列时，旧口径照样 1/1 passed
+        # exit 0（实测）——把「没证据」盖成「一致」。
+        if not sample.get("text") or not str(sample["text"]).strip():
+            no_evidence.append({"id": identifier, "reason": "chunk_text 为空，无法重嵌入"})
+            details.append(
+                {
+                    "id": identifier,
+                    "status": "NO_EVIDENCE",
+                    "cosine": None,
+                    "dim_match": False,
+                    "pass": False,
+                    "existing_dim": len(existing),
+                    "candidate_dim": None,
+                }
+            )
+            continue
         candidate = candidates.get(identifier)
         if candidate is None:
             details.append(
@@ -168,10 +217,13 @@ def compare(
         "min_cosine": min(numeric) if numeric else None,
         "max_cosine": max(numeric) if numeric else None,
         "failed_ids": [item["id"] for item in details if not item["pass"]],
-        "ok": bool(total) and passed == total,
+        "no_evidence": no_evidence,
+        "ok": bool(total) and passed == total and not no_evidence,
     }
     if not total:
         summary["reason"] = "样本为空：空样本不得判通过"
+    if no_evidence:
+        summary["reason"] = "存在空 chunk_text 样本：无重嵌入证据，不得判通过"
     return {"summary": summary, "details": details}
 
 
@@ -212,6 +264,19 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not args.candidates and not args.model_dir:
         parser.error("需要 --candidates 或 --model-dir 之一")
 
+    # --dim 与 --threshold 同属判据本身：`--dim 0` / 负数让 `len(...) == expected_dim`
+    # 恒假（全部 FAIL，判据不可用）；非预期维度（比如 768）会被盖成「维度不符」的
+    # 质量结论，而非参数错。这里只接受正整数，与 threshold_problem 同口径先挡在
+    # 读输入之前。
+    if not isinstance(args.dim, int) or isinstance(args.dim, bool) or args.dim < 1:
+        print(f"[consistency][FAIL] --dim 必须是正整数（收到 {args.dim!r}）", file=sys.stderr)
+        return 2
+
+    problem = threshold_problem(args.threshold)
+    if problem:
+        print(f"[consistency][FAIL] {problem}", file=sys.stderr)
+        return 2
+
     try:
         samples = normalize_samples(load_json(Path(args.samples)))
         if args.candidates:
@@ -239,6 +304,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"[consistency][FAIL] {summary['reason']}", file=sys.stderr)
     if summary["failed_ids"]:
         print(f"[consistency][FAIL] 不通过样本: {', '.join(summary['failed_ids'])}", file=sys.stderr)
+    if summary.get("no_evidence"):
+        names = ", ".join(str(item["id"]) for item in summary["no_evidence"])
+        print(f"[consistency][FAIL] 空 chunk_text 样本（无重嵌入证据）: {names}", file=sys.stderr)
 
     if args.report_out:
         out = Path(args.report_out)
@@ -255,6 +323,19 @@ def main(argv: Optional[List[str]] = None) -> int:
     # --allow-partial 允许「部分样本不过」，不允许「零证据」：空样本是失败，
     # 不是 0/0 的通过（实测 --allow-partial + [] 旧口径 exit 0）。
     if summary["total_samples"] == 0:
+        return 1
+    # 有记录但没有可重嵌入正文：这不是「质量不达标」，是「没有判据输入」；
+    # 单独归因，别落进下面的「全部样本不通过」文案。
+    if summary.get("no_evidence"):
+        return 1
+    # 同理不允许「0 条通过」：2/2 都不过不是「部分不通过」，整份证据全红时
+    # --allow-partial 仍判 exit 0（实测），等于把全红报告盖成通过。
+    if summary["passed"] == 0:
+        print(
+            f"[consistency][FAIL] 全部样本不通过（0/{summary['total_samples']}）；"
+            "--allow-partial 只允许部分不通过",
+            file=sys.stderr,
+        )
         return 1
     return 0 if args.allow_partial else 1
 

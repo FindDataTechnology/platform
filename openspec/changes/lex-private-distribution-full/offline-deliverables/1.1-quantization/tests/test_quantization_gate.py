@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import sys
@@ -22,10 +23,26 @@ sys.path.insert(0, str(DELIVERABLE_DIR / "fd-lex-bundle-builder"))
 import quantization_gate as gate  # noqa: E402
 
 
-PASS_BLOCK = (
+# 旧口径（没有 evidence_ref）的 pass 块：只能用于 lineage；A/B pass 必须带证据引用。
+NAKED_PASS_BLOCK = (
     '<!-- gate-verdict: {"lineage_verdict": "pass", "ab_eval_verdict": "pass",'
     ' "reviewed_at": "2026-12-07", "scope": "synthetic"} -->'
 )
+
+MEASURED_AT = "2026-12-22T10:00:00Z"
+
+
+def sha256_text(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def pass_block_with_evidence(path: str, sha: str) -> str:
+    payload = {
+        "ab_eval_verdict": "pass",
+        "reviewed_at": MEASURED_AT,
+        "evidence_ref": {"path": path, "sha256": sha, "measured_at": MEASURED_AT},
+    }
+    return "<!-- gate-verdict: " + json.dumps(payload) + " -->"
 
 
 def good_manifest() -> dict:
@@ -54,13 +71,31 @@ def good_manifest() -> dict:
     }
 
 
+def directory_digest(root: Path) -> str:
+    """目录摘要：sorted `sha256  relpath\\n` 聚合，与 2.1 权重 manifest 同口径。"""
+    digest = hashlib.sha256()
+    for path in sorted(root.rglob("*")):
+        if path.is_file():
+            rel = path.relative_to(root).as_posix()
+            digest.update(f"{sha256_text(path.read_bytes())}  {rel}\n".encode("utf-8"))
+    return digest.hexdigest()
+
+
 class GateFixture(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
         (self.root / "reports").mkdir()
-        self.write(self.root / "reports" / "0.1-lineage-gate-review.md", PASS_BLOCK)
-        self.write(self.root / "reports" / "1.2-model-ab-eval.md", PASS_BLOCK)
+        self.write(self.root / "reports" / "0.1-lineage-gate-review.md", NAKED_PASS_BLOCK)
+        # A/B pass 必须指向真实测量输入：夹具落一份 scores.json 并写它的 sha256。
+        evidence = self.root / "reports" / "ab-scores.json"
+        payload = b'{"recall@1": {"baseline": [1.0], "candidate": [1.0]}}'
+        evidence.write_bytes(payload)
+        self.ab_evidence_rel = "reports/ab-scores.json"
+        self.write(
+            self.root / "reports" / "1.2-model-ab-eval.md",
+            pass_block_with_evidence(self.ab_evidence_rel, sha256_text(payload)),
+        )
         self.manifest_path = self.root / "quantization-manifest.json"
         self.write(self.manifest_path, json.dumps(good_manifest()))
 
@@ -89,7 +124,7 @@ class TestGreen(GateFixture):
         """追加更新场景：报告里旧块在上、新块在下，取最后一条。"""
         text = (
             '<!-- gate-verdict: {"lineage_verdict": "fail", "ab_eval_verdict": "fail"} -->\n'
-            + PASS_BLOCK
+            + NAKED_PASS_BLOCK
         )
         verdict, problem = gate.parse_gate_verdict(text)
         self.assertIsNone(problem)
@@ -156,6 +191,56 @@ class TestRedLineage(GateFixture):
         self.assertIn("AB_EVAL_VERDICT_NOT_PASS", self.codes(result))
 
 
+class TestRedAbEvidence(GateFixture):
+    """A/B pass 无证据引用 → 红：自报全绿不能进包（本轮实测旧口径放行）。"""
+
+    def test_missing_evidence_ref_is_rejected(self) -> None:
+        self.write(
+            self.root / "reports" / "1.2-model-ab-eval.md",
+            '<!-- gate-verdict: {"ab_eval_verdict": "pass", "reviewed_at": "2026-12-20"} -->',
+        )
+        result = self.run_gate()
+        self.assertFalse(result["passed"])
+        self.assertIn("AB_EVAL_EVIDENCE_MISSING", self.codes(result))
+
+    def test_evidence_sha_mismatch_is_rejected(self) -> None:
+        self.write(
+            self.root / "reports" / "1.2-model-ab-eval.md",
+            pass_block_with_evidence(self.ab_evidence_rel, "0" * 64),
+        )
+        result = self.run_gate()
+        self.assertFalse(result["passed"])
+        self.assertIn("AB_EVAL_EVIDENCE_MISMATCH", self.codes(result))
+
+    def test_missing_evidence_file_is_rejected(self) -> None:
+        self.write(
+            self.root / "reports" / "1.2-model-ab-eval.md",
+            pass_block_with_evidence("reports/nope.json", sha256_text(b"x")),
+        )
+        result = self.run_gate()
+        self.assertFalse(result["passed"])
+        self.assertIn("AB_EVAL_EVIDENCE_MISSING", self.codes(result))
+
+    def test_measured_at_must_match_reviewed_at(self) -> None:
+        block = pass_block_with_evidence(
+            self.ab_evidence_rel, sha256_text((self.root / self.ab_evidence_rel).read_bytes())
+        ).replace('"reviewed_at": "2026-12-22T10:00:00Z"', '"reviewed_at": "2026-12-21T10:00:00Z"')
+        self.write(self.root / "reports" / "1.2-model-ab-eval.md", block)
+        result = self.run_gate()
+        self.assertFalse(result["passed"])
+        self.assertIn("AB_EVAL_EVIDENCE_INVALID", self.codes(result))
+
+    def test_malformed_evidence_ref_is_rejected(self) -> None:
+        self.write(
+            self.root / "reports" / "1.2-model-ab-eval.md",
+            '<!-- gate-verdict: {"ab_eval_verdict": "pass", "reviewed_at": "2026-12-20",'
+            ' "evidence_ref": "reports/ab-scores.json"} -->',
+        )
+        result = self.run_gate()
+        self.assertFalse(result["passed"])
+        self.assertIn("AB_EVAL_EVIDENCE_MISSING", self.codes(result))
+
+
 class TestRedManifest(GateFixture):
     def test_missing_manifest_file(self) -> None:
         self.manifest_path.unlink()
@@ -219,6 +304,75 @@ class TestRedManifest(GateFixture):
         self.write(self.manifest_path, json.dumps(manifest))
         result = self.run_gate(require_artifacts=True)
         self.assertIn("QUANT_ARTIFACT_MISSING", self.codes(result))
+
+
+class TestRequireArtifactsIntegrity(GateFixture):
+    """`--require-artifacts` 必须核对产物本身，不只看路径存在。
+
+    2026-12-23 实测缺陷：`quantization.<fmt>.sha256` 只校验格式、从不与实物比对，
+    且目录只查 `exists()`。伪造的 `awq/` 空目录 + 内容任意的 gguf + 两个错摘要，
+    `--require-artifacts` 仍返回 `passed: true`、exit 0（见 tasks.md 第 23 轮记录）。
+    """
+
+    def materialize(self) -> tuple[Path, Path]:
+        awq = self.root / "models" / "awq-4bit-128g"
+        awq.mkdir(parents=True)
+        (awq / "config.json").write_text("{}\n", encoding="utf-8")
+        (awq / "model.safetensors").write_bytes(b"awq-weights")
+        gguf = self.root / "models" / "lex-drafter-a-Q4_K_M.gguf"
+        gguf.write_bytes(b"gguf-weights")
+        return awq, gguf
+
+    def use_paths(self, awq: Path, gguf: Path, awq_sha: str | None, gguf_sha: str | None) -> dict:
+        manifest = good_manifest()
+        manifest["quantization"]["awq"]["path"] = awq.relative_to(self.root).as_posix()
+        manifest["quantization"]["gguf"]["path"] = gguf.relative_to(self.root).as_posix()
+        for block, sha in ((manifest["quantization"]["awq"], awq_sha),
+                           (manifest["quantization"]["gguf"], gguf_sha)):
+            if sha is None:
+                block.pop("sha256", None)
+            else:
+                block["sha256"] = sha
+        self.write(self.manifest_path, json.dumps(manifest))
+        return manifest
+
+    def test_declared_digest_must_match_artifact(self) -> None:
+        awq, gguf = self.materialize()
+        self.use_paths(awq, gguf, directory_digest(awq), "0" * 64)
+        result = self.run_gate(require_artifacts=True)
+        self.assertFalse(result["passed"], "错摘要被当成通过")
+        self.assertIn("QUANT_ARTIFACT_DIGEST_MISMATCH", self.codes(result))
+
+    def test_empty_artifact_directory_is_rejected(self) -> None:
+        awq, gguf = self.materialize()
+        for item in awq.iterdir():
+            item.unlink()
+        self.use_paths(awq, gguf, None, sha256_text(gguf.read_bytes()))
+        result = self.run_gate(require_artifacts=True)
+        self.assertFalse(result["passed"], "空目录被当成产物")
+        self.assertIn("QUANT_ARTIFACT_EMPTY", self.codes(result))
+
+    def test_zero_byte_artifact_file_is_rejected(self) -> None:
+        awq, gguf = self.materialize()
+        gguf.write_bytes(b"")
+        self.use_paths(awq, gguf, directory_digest(awq), sha256_text(b""))
+        result = self.run_gate(require_artifacts=True)
+        self.assertFalse(result["passed"], "0 B 文件被当成产物")
+        self.assertIn("QUANT_ARTIFACT_EMPTY", self.codes(result))
+
+    def test_matching_digests_pass(self) -> None:
+        """正向分支必须可达：真实文件 + 目录摘要都对时放行。"""
+        awq, gguf = self.materialize()
+        self.use_paths(awq, gguf, directory_digest(awq), sha256_text(gguf.read_bytes()))
+        result = self.run_gate(require_artifacts=True)
+        self.assertTrue(result["passed"], result["failures"])
+
+    def test_missing_digest_still_checks_non_empty(self) -> None:
+        """manifest 未声明 sha256 ≠ 免检：实物仍须非空，但不能因缺摘要本身判红。"""
+        awq, gguf = self.materialize()
+        self.use_paths(awq, gguf, None, None)
+        result = self.run_gate(require_artifacts=True)
+        self.assertTrue(result["passed"], result["failures"])
 
 
 class TestRedManifestTypes(GateFixture):
@@ -316,7 +470,9 @@ class TestVersionedLedger(GateFixture):
         )
         self.write_ledger(
             "1.2-model-ab-eval-verdict.md",
-            '<!-- gate-verdict: {"ab_eval_verdict": "pass", "reviewed_at": "2026-12-20"} -->',
+            pass_block_with_evidence(
+                self.ab_evidence_rel, sha256_text((self.root / self.ab_evidence_rel).read_bytes())
+            ),
         )
         result = self.run_gate()
         self.assertTrue(result["passed"], result["failures"])
@@ -335,7 +491,9 @@ class TestVersionedLedger(GateFixture):
     def test_blank_reviewed_at_is_rejected(self) -> None:
         self.write(
             self.root / "reports" / "1.2-model-ab-eval.md",
-            '<!-- gate-verdict: {"ab_eval_verdict": "pass", "reviewed_at": "   "} -->',
+            '<!-- gate-verdict: {"ab_eval_verdict": "pass", "reviewed_at": "   ",'
+            ' "evidence_ref": {"path": "reports/ab-scores.json", "sha256": "' + "0" * 64 + '",'
+            ' "measured_at": "' + MEASURED_AT + '"}} -->',
         )
         result = self.run_gate()
         self.assertFalse(result["passed"])
@@ -366,7 +524,7 @@ class TestVersionedLedger(GateFixture):
         """append-only 台账里漏写 `-->` 的撤销追加不得让上一版 pass 复活（实测旧口径放行）。"""
         self.write_ledger(
             "0.1-lineage-gate-verdict.md",
-            PASS_BLOCK + "\n" + '<!-- gate-verdict: {"lineage_verdict": "fail", "reviewed_at": "2026-12-08"}\n',
+            NAKED_PASS_BLOCK + "\n" + '<!-- gate-verdict: {"lineage_verdict": "fail", "reviewed_at": "2026-12-08"}\n',
         )
         result = self.run_gate()
         self.assertFalse(result["passed"])
@@ -377,7 +535,7 @@ class TestVersionedLedger(GateFixture):
         """台账不可读（权限/ELOOP）⇒ 稳定 code，不抛栈、不回落到 reports/ 旧 pass。"""
         ledger = self.root / "notes" / "0.1-lineage-gate-verdict.md"
         ledger.parent.mkdir(exist_ok=True)
-        ledger.write_text(PASS_BLOCK, encoding="utf-8")
+        ledger.write_text(NAKED_PASS_BLOCK, encoding="utf-8")
         original = Path.read_text
 
         def deny(self_path, *args, **kwargs):
