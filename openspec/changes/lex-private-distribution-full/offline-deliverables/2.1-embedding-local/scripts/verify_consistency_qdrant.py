@@ -95,16 +95,25 @@ def cosine(a: Sequence[float], b: Sequence[float]) -> Optional[float]:
     return dot / (math.sqrt(norm_a) * math.sqrt(norm_b))
 
 
-def assess_fetch(fetched: List[Dict[str, Any]], expected_dim: int) -> List[str]:
-    """--fetch-only 的判定：空抽样/维度不符/正文为空逐项指名，返回问题清单。
+def assess_fetch(
+    fetched: List[Dict[str, Any]], expected_dim: int, requested: Optional[int] = None
+) -> List[str]:
+    """--fetch-only 的判定：空抽样/抽样不足/维度不符/正文为空逐项指名，返回问题清单。
 
     旧口径无论结果如何都 exit 0 并打印「期望 1024」——抽样 0 条、维度 768、
     正文空串都盖绿，验机拿不到「库侧口径是不是 1024 维 plain chunk text」的答案。
+    `requested`（命令行 `--sample-size`）给了就必须抽满：只抽到 1 条也判绿，
+    等于把「库侧只有 1 条可读点/抽样被截断」当成「口径一致」。
     """
     problems: List[str] = []
     if not fetched:
         problems.append(f"抽样为空：0 条（连一条既有向量都没读到，不能判口径一致）")
         return problems
+    if requested is not None and len(fetched) < requested:
+        problems.append(
+            f"抽样不足：只抽到 {len(fetched)} 条，请求 {requested} 条"
+            "（不足即无证据，不能判口径一致）"
+        )
     for row in fetched:
         point = row.get("point_id")
         dim = row.get("existing_vector_dim")
@@ -201,7 +210,7 @@ def _write_report(path: str, payload: Dict[str, Any]) -> None:
         Path(path).write_text(
             json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
-    except OSError as exc:
+    except (OSError, TypeError, ValueError) as exc:
         raise BlockedError(f"报告写入失败 {path}: {type(exc).__name__}: {exc}") from exc
 
 
@@ -247,9 +256,33 @@ def main(argv: Optional[List[str]] = None) -> int:
                   f"existing_dim={row['existing_vector_dim']} text_len={len(row['text'])}")
         dims = sorted({r["existing_vector_dim"] for r in fetched})
         print(f"[fetch-only] distinct existing dims={dims} (期望 {dim})；未加载本地模型。")
-        problems = assess_fetch(fetched, dim)
+        problems = assess_fetch(fetched, dim, requested=args.sample_size)
         for problem in problems:
             print(f"[fetch-only][FAIL] {problem}", file=sys.stderr)
+        if args.report_out:
+            # 旧口径 --fetch-only 接受 --report-out 却从不落盘：调用者以为拿到了证据，
+            # 实际目录是空的，事后无从复核抽了哪几条、维度与正文长度各是多少。
+            summary = {
+                "total_samples": len(fetched),
+                "requested": args.sample_size,
+                "expected_dim": dim,
+                "distinct_dims": dims,
+                "problems": problems,
+                "ok": not problems,
+            }
+            try:
+                _write_report(
+                    args.report_out,
+                    {
+                        "mode": "fetch-only",
+                        "collection": collection,
+                        "summary": summary,
+                        "details": fetched,
+                    },
+                )
+            except BlockedError as exc:
+                print(f"[consistency][BLOCKED] {exc}", file=sys.stderr)
+                return 2
         return 1 if problems else 0
 
     try:

@@ -717,6 +717,61 @@ class TestQdrantConsistency(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("sampled=10", out)
 
+    def test_fetch_only_rejects_short_sample(self):
+        # 默认要 10 条；只抽到 1 条旧口径判绿——验收要「≥10 条抽样」，
+        # 抽样不足等于没有证据，不能被当成「口径一致」。
+        rows = [{"point_id": 1, "existing_vector_dim": 1024, "text": "正文"}]
+        problems = qdrant.assess_fetch(rows, 1024, requested=10)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("抽样不足", problems[0])
+        self.assertIn("1", problems[0])
+        self.assertIn("10", problems[0])
+        # 达到请求数不报问题；不传 requested 时保持旧调用面（只判形状）。
+        ten = [{"point_id": i, "existing_vector_dim": 1024, "text": "正文"} for i in range(10)]
+        self.assertEqual(qdrant.assess_fetch(ten, 1024, requested=10), [])
+        self.assertEqual(qdrant.assess_fetch(ten, 1024), [])
+
+    def test_cli_fetch_only_reds_on_short_sample(self):
+        points = [{"id": 0, "payload": {"chunk_text": "正文"}, "vector": [0.5] * 1024}]
+        client = FakeQdrant([{"result": {"points": points, "next_page_offset": None}}])
+        with mock.patch.object(qdrant, "qclient", return_value=client):
+            code, _, err = self._run_main(["--fetch-only", "--sample-size", "10"], {"FDLEX_QDRANT_URL": "http://x"})
+        self.assertEqual(code, 1, err)
+        self.assertIn("抽样不足", err)
+
+    def test_cli_fetch_only_writes_report(self):
+        # --fetch-only 接受 --report-out 却从不落盘：请求证据的人拿到 exit 0 + 空目录，
+        # 事后无法复核「库侧抽了哪几条」。fetch-only 也必须写出报告。
+        points = [{"id": i, "payload": {"chunk_text": "正文"}, "vector": [0.5] * 1024} for i in range(10)]
+        client = FakeQdrant([{"result": {"points": points, "next_page_offset": None}}])
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "fetch-report.json"
+            with mock.patch.object(qdrant, "qclient", return_value=client):
+                code, out, err = self._run_main(
+                    ["--fetch-only", "--report-out", str(report)],
+                    {"FDLEX_QDRANT_URL": "http://x"},
+                )
+            self.assertEqual(code, 0, out + err)
+            self.assertTrue(report.is_file(), "fetch-only 未写出 --report-out 报告")
+            payload = json.loads(report.read_text(encoding="utf-8"))
+        self.assertEqual(payload["mode"], "fetch-only")
+        self.assertEqual(payload["collection"], "law_chunks_v2")
+        self.assertEqual(payload["summary"]["total_samples"], 10)
+        self.assertTrue(payload["summary"]["ok"])
+        self.assertEqual(len(payload["details"]), 10)
+
+    def test_cli_fetch_only_report_write_failure_is_blocked(self):
+        points = [{"id": i, "payload": {"chunk_text": "正文"}, "vector": [0.5] * 1024} for i in range(10)]
+        client = FakeQdrant([{"result": {"points": points, "next_page_offset": None}}])
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(qdrant, "qclient", return_value=client):
+                code, _, err = self._run_main(
+                    ["--fetch-only", "--report-out", tmp],  # 目录不能当文件写
+                    {"FDLEX_QDRANT_URL": "http://x"},
+                )
+        self.assertEqual(code, 2, err)
+        self.assertIn("报告写入失败", err)
+
 
 if __name__ == "__main__":
     unittest.main()
