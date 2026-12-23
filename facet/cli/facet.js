@@ -1041,6 +1041,45 @@ export const COMMANDS = [
       "发布形态从 dist/board/index.js 起；仓内从 facet/index.js 起。两者都没有时明确报前置，不假装可用。",
     ],
   },
+  {
+    name: "work",
+    summary: "FACET 本地任务执行面：声明/查看/驱动 work 卡（与内核 work 路由同一本账、同一引擎）",
+    usage: "  facet work <declare|list|show|ledger|pause|resume|run-now|cancel|tick|up> [options]",
+    usageLines: [
+      "  facet work <declare|list|show|ledger|pause|resume|run-now|cancel|tick|up> [options]",
+      "                          # 本地 work 台账（~/.facet/work）与内核 work 引擎的用户面；输出为单行 JSON",
+    ],
+    flags: [
+      { flag: "--root <dir>", desc: "work 根目录（缺省 ~/.facet/work）" },
+      { flag: "--space <name>", desc: "工作空间名（缺省 local）" },
+      { flag: "--holder <id>", desc: "持有者标识" },
+      { flag: "--harness <name>", desc: "执行用的 harness" },
+      { flag: "--cwd <abs dir>", desc: "执行工作目录" },
+      { flag: "--now <iso|ms>", desc: "注入当前时间（测试/回放用）" },
+      { flag: "--json", desc: "结构化输出（每个子命令默认也输出单行 JSON）" },
+    ],
+    subcommands: [
+      { name: "declare", summary: "声明一张 work 卡（--card <path|json>）" },
+      { name: "list", summary: "列出 work 卡" },
+      { name: "show", summary: "查看单张 work 卡" },
+      { name: "ledger", summary: "查看 work 台账（可按 --task 过滤）" },
+      { name: "pause", summary: "暂停一张 work 卡" },
+      { name: "resume", summary: "恢复一张 work 卡" },
+      { name: "run-now", summary: "立即驱动一张 work 卡运行" },
+      { name: "cancel", summary: "取消一张 work 卡" },
+      { name: "tick", summary: "推进一轮（--once）" },
+      { name: "up", summary: "常驻定时器循环驱动（--interval-ms N）" },
+    ],
+    exitCodes: {"0":"成功","1":"执行失败（结构化错误 JSON 落 stderr）","2":"未知子命令 / 参数缺失"},
+    examples: [
+      "facet work list",
+      "facet work ledger --json",
+      "facet work tick --once",
+    ],
+    details: [
+      "与内核 work 路由（packages/facet-kernel/src/work.js）共用同一本账（~/.facet/work）和同一引擎；harness 执行走 createSessionHarnessExecutor + ACP 会话，无可解析 ACP agent 时如实落 not_executed/no_executor。",
+    ],
+  },
 ];
 
 /** One catalog entry by command name (exact match). */
