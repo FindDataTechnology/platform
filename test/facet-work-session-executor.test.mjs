@@ -342,8 +342,11 @@ test("settlement clears persisted lease metadata (no stale holder/expiry on comm
   assert.equal(later.triggers.length, 0);
   assert.equal(engine.get("lease-cleared").state, "committed");
 
-  // Deferred executions keep lease metadata while working (so recovery can
-  // find them) and clear it when complete() settles the host evidence.
+  // A deferred execution releases its real worker lease in `finally`; the
+  // persisted row must not keep holder/expiry, or a later tick reads an
+  // expired expiry and recovers the row as a dead worker before complete()
+  // lands (review must-fix #2). Recovery of a genuinely dead deferred worker
+  // is the host's explicit path (complete with a failure draft), not a timer.
   const deferredStore = createWorkStore({ backend: "memory" });
   const deferredExecutor = {
     name: "deferred-harness",
@@ -351,13 +354,24 @@ test("settlement clears persisted lease metadata (no stale holder/expiry on comm
     capabilities: [],
     async execute() { return { deferred: true, output: "" }; },
   };
-  const deferredEngine = createWorkEngine({ store: deferredStore, holder: "D", executors: [deferredExecutor] });
+  const deferredEngine = createWorkEngine({
+    store: deferredStore,
+    holder: "D",
+    executors: [deferredExecutor],
+    tickTtlMs: 30_000,
+    taskTtlMs: 30_000,
+  });
   deferredEngine.declare(recurringHarnessCard("deferred-lease"), { now: T0 });
   const working = await deferredEngine.tick(T0 + MIN);
   assert.equal(working.settled[0].state, "working");
   const inFlight = deferredEngine.get("deferred-lease");
-  assert.equal(inFlight.leaseHolder, "D");
-  assert.ok(Number.isFinite(inFlight.leaseExpiresAt), "working row keeps its lease expiry for recovery");
+  assert.equal(inFlight.leaseHolder, null, "deferred row must not keep a worker lease holder after release");
+  assert.equal(inFlight.leaseExpiresAt, null, "deferred row must not keep a worker lease expiry after release");
+
+  // A later tick (past the released lease window) must not treat it as dead.
+  const laterDeferredTick = await deferredEngine.tick(T0 + MIN + 31_000);
+  assert.equal(laterDeferredTick.recovered.length, 0, "deferred row is not recovered as worker_lost");
+  assert.equal(deferredStore.listRecords("ledger", { taskId: "deferred-lease" }).length, 0);
 
   const completed = await deferredEngine.complete("deferred-lease", {
     evidence: { success: true, output: "ok" },
@@ -368,6 +382,7 @@ test("settlement clears persisted lease metadata (no stale holder/expiry on comm
   assert.equal(done.leaseHolder, null);
   assert.equal(done.leaseExpiresAt, null);
   assert.equal(deferredStore.getTask("deferred-lease").leaseHolder, null);
+  assert.equal(deferredStore.listRecords("ledger", { taskId: "deferred-lease" }).length, 1, "exactly one ledger row");
 });
 
 test("cancel while a session turn is in flight stays abandoned — settlement never flips it to committed", async () => {
@@ -608,6 +623,46 @@ test("cancelled task is not revived by run-now or resume; deferred complete afte
   assert.equal(stillCancelled.state, "abandoned");
   assert.equal(stillCancelled.nextAt, null);
   assert.equal(deferredStore.listRecords("ledger", { taskId: "cancel-deferred" }).length, 0);
+});
+
+test("late completion after worker_lost recovery is a skipped no-op (no second ledger/evidence row)", async () => {
+  const store = createWorkStore({ backend: "memory" });
+  const TTL = 30_000;
+  let release;
+  let markStarted;
+  const started = new Promise((resolve) => { markStarted = resolve; });
+  const gate = new Promise((resolve) => { release = resolve; });
+  const executor = createSessionHarnessExecutor({
+    openSession: async () => ({
+      async turn() {
+        markStarted();
+        await gate;
+        return { text: "ok", stopReason: "end_turn" };
+      },
+      async stop() {},
+    }),
+  });
+  const engine = createWorkEngine({ store, holder: "A", executors: [executor], tickTtlMs: TTL, taskTtlMs: TTL });
+  engine.declare(recurringHarnessCard("late-draft"), { now: T0 });
+
+  const running = engine.tick(T0 + MIN);
+  await started;
+
+  const other = createWorkEngine({ store, holder: "B", executors: [], tickTtlMs: TTL, taskTtlMs: TTL });
+  const recovered = await other.tick(T0 + MIN + TTL + 1_000);
+  assert.ok(recovered.recovered.some((r) => r.taskId === "late-draft" && r.reason === "worker_lost"));
+  assert.equal(store.listRecords("ledger", { taskId: "late-draft" }).length, 1);
+  assert.equal(store.listRecords("evidence", { taskId: "late-draft" }).length, 1);
+
+  release();
+  const result = await running;
+  const late = result.settled.find((item) => item.taskId === "late-draft");
+  assert.equal(late?.skipped, true, "the late draft must be skipped, not settled");
+  assert.equal(store.listRecords("ledger", { taskId: "late-draft" }).length, 1, "no second ledger row");
+  assert.equal(store.listRecords("evidence", { taskId: "late-draft" }).length, 1, "no second evidence row");
+  const row = store.getTask("late-draft");
+  assert.notEqual(row.state, "committed");
+  assert.equal(row.lastRunState, "predicate_failed", "worker_lost verdict stands");
 });
 
 test("kernel index exports the session harness executor and reports the work route healthy", () => {

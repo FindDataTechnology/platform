@@ -39,6 +39,23 @@ tasks:
           cancel 后 b 保持 abandoned、nextAt=null、无 ledger/evidence，后续 tick 不再触发；
           pause 后 b 保持 paused=true 且绝不 committed、无 ledger。
           修复要点：executeDue 顶部与 patch 前从 store 重读持久化行（abandoned 直接跳过、paused 不变异），settleNotExecuted 同样加 state 守卫。
+      - id: stale-working-recovery-acceptance
+        kind: command-succeeds
+        command: node openspec/changes/facet-work-runtime/acceptance/stale-working-recovery.mjs
+        note: |
+          评审第 3 轮 must-fix #1 回归（修复前必红，修复后必绿）：
+          任务 T 的执行器挂着未返回，其 lease 过期后被 B 的 tick 以 worker_lost 结算（ledger 1 行 fail、状态 pending+lastRunState=predicate_failed）；
+          随后原 in-flight 执行以 pass 草稿晚到 —— 不得第二次结算：
+          ledger/evidence 仍各 1 行，状态不得变 committed，lastRunState 保持 worker_lost 的失败。
+          修复要点：settleWithEvidence 除 abandoned 外还要挡住“已被别的结算推进/本轮已终结”的持久化行（例如持久化 state 非本执行拥有的 working，或 run 已被 worker_lost 结算），晚到草稿只返回 skipped。
+      - id: deferred-lease-release-acceptance
+        kind: command-succeeds
+        command: node openspec/changes/facet-work-runtime/acceptance/deferred-lease-release.mjs
+        note: |
+          评审第 3 轮 must-fix #2 回归（修复前必红，修复后必绿）：
+          deferred（宿主延后完成）任务在 executeDue finally 释放真实租约后，持久化行不得再带 worker leaseExpiresAt/leaseHolder；
+          后续 tick 不得把它当 worker_lost 回收（不出 fail ledger）；宿主随后 complete({success:true}) 仍须正常结算为 committed（ledger 恰 1 行 pass）。
+          修复要点：deferred 分支落库时清掉 leaseHolder/leaseExpiresAt（保留 deferred 元数据供宿主 complete 与显式过期路径使用），并同步更新既有 deferred 测试断言。
     cls: codeable
 
   - id: "1.2"

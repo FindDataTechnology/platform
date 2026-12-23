@@ -1075,8 +1075,17 @@ export function createWorkEngine({
     // in-flight cancellation wins — settlement MUST NOT flip an abandoned row
     // back to `produced`/`committed`; it only drops the stale lease metadata
     // and reports the skipped settlement.
+    //
+    // Capture THIS execution's run counter before re-reading: after a stale
+    // worker_lost recovery (or a new window that already started), the row's
+    // runs have advanced past it, and a late draft must not settle the window
+    // twice (measured 2026-12-23: fail + pass ledger rows for one window).
+    const ownedRuns = task.runs ?? 0;
     const persisted = store.getTask(task.id);
-    if (persisted) task = persisted;
+    if (!persisted) {
+      return { taskId: task.id, state: task.state ?? null, skipped: true, reason: "task is gone" };
+    }
+    task = persisted;
     if (task.state === "abandoned") {
       task.leaseHolder = null;
       task.leaseExpiresAt = null;
@@ -1086,10 +1095,16 @@ export function createWorkEngine({
       store.putTask(task);
       return { taskId: task.id, state: "abandoned", skipped: true, reason: "task is abandoned" };
     }
+    // A settled/advanced row belongs to another round: the in-flight worker
+    // was declared lost (worker_lost) or a newer window already started. The
+    // late draft is a skipped no-op, never a second settlement.
+    if (task.state !== "working" || (task.runs ?? 0) !== ownedRuns) {
+      return { taskId: task.id, state: task.state, skipped: true, reason: `round already ended (state=${task.state})` };
+    }
     // Settlement ends the task lease: clear the persisted holder/expiry here so
     // the read face never shows a settled row still owned by a worker. The
-    // deferred path keeps them on purpose until `complete()` settles it, and
-    // stale recovery clears them right before calling this same path.
+    // deferred path clears them when it persists the handoff (the lease is
+    // released in `finally`), so `complete()` has nothing stale to inherit.
     task.leaseHolder = null;
     task.leaseExpiresAt = null;
     const verdict = evaluateEvidence(task.acceptance, evidence, { judge });
@@ -1295,10 +1310,18 @@ export function createWorkEngine({
           manual,
           windowStart,
         });
+        // The real worker lease is released by the `finally` below, so the
+        // persisted deferred row must NOT keep leaseHolder/leaseExpiresAt —
+        // otherwise a later tick reads an expired expiry and recovers the row
+        // as a dead worker (fail ledger) before the host's complete() lands
+        // (measured 2026-12-23, review must-fix #2). The deferred marker keeps
+        // the round metadata; recovery relies on the host's complete().
         patch(task, "working", {
           updatedAt: nowMs,
           nextAt,
           lastRunAt: iso(nowMs),
+          leaseHolder: null,
+          leaseExpiresAt: null,
           deferred: { executor: executor.name, executorKind: executor.kind, startedAt: iso(nowMs), catchUp, missed, manual, windowStart },
         });
         return { taskId: task.id, state: "working", deferred: true, executor: executor.name };
@@ -1358,7 +1381,9 @@ export function createWorkEngine({
         startedAt,
         windowStart,
       });
-      recovered.push({ ...result, reason: "worker_lost" });
+      // A row another path already settled mid-scan is NOT a recovery; only
+      // report the rows this pass actually settled as worker_lost.
+      if (!result.skipped) recovered.push({ ...result, reason: "worker_lost" });
     }
     return recovered;
   }
