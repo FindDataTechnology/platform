@@ -116,8 +116,22 @@ async function profileRepo(repo) {
     /* 台账读不了不影响其它列 */
   }
 
+  // 「原子件来自哪里」才是这一列要回答的问题：接了 @ds/atoms 的仓，ui 目录只是转发层，
+  // 再叫它 native（本仓原子件）会让人以为实现还在仓里。
+  let shimCount = 0;
+  let uiFileCount = 0;
+  if (atomAbs) {
+    const uiFiles = (await walkSources(atomAbs, [])).filter((f) => /\.(tsx|ts)$/.test(f));
+    uiFileCount = uiFiles.length;
+    for (const f of uiFiles) {
+      if ((await readFile(f, 'utf8')).includes('@ds/atoms')) shimCount++;
+    }
+  }
+
   return {
     repo: repo.replace(ROOT + '/', ''),
+    shimCount,
+    uiFileCount,
     sourceFiles: files.length,
     atomFiles: atomAbs ? (await walkSources(atomAbs, [])).length : 0,
     dsUiFiles: dsUi,
@@ -128,13 +142,15 @@ async function profileRepo(repo) {
     rounds,
     ledgerFiles,
     verdict:
-      dsUi === 0 && antd > 0
-        ? 'antd 未换实现'
-        : dsUi === 0
-          ? 'native（本仓原子件）'
-          : antd > 0
-            ? '@ds/ui + antd 混存'
-            : '@ds/ui',
+      shimCount > 0
+        ? `→ @ds/atoms（${shimCount}/${uiFileCount} 件已收敛）`
+        : dsUi === 0 && antd > 0
+          ? 'antd 未换实现'
+          : dsUi === 0
+            ? 'native（本仓原子件）'
+            : antd > 0
+              ? '@ds/ui + antd 混存'
+              : '@ds/ui',
   };
 }
 
@@ -165,8 +181,9 @@ const totals = rows.reduce(
     dsUiFiles: t.dsUiFiles + r.dsUiFiles,
     antdFiles: t.antdFiles + r.antdFiles,
     rawControls: t.rawControls + r.rawControls,
+    converged: t.converged + (r.shimCount > 0 ? 1 : 0),
   }),
-  { repos: 0, sources: 0, dsUiFiles: 0, antdFiles: 0, rawControls: 0 },
+  { repos: 0, sources: 0, dsUiFiles: 0, antdFiles: 0, rawControls: 0, converged: 0 },
 );
 
 if (flag('json')) {
@@ -174,7 +191,7 @@ if (flag('json')) {
 } else {
   console.log(`\n车队视图（${totals.repos} 个做过迁移的仓，根 ${ROOT}）`);
   console.log(
-    `  源码 ${totals.sources} 文件 · 引 @ds/ui ${totals.dsUiFiles} · 引 antd ${totals.antdFiles} · 裸控件 ${totals.rawControls} 处\n`,
+    `  源码 ${totals.sources} 文件 · 引 @ds/ui ${totals.dsUiFiles} · 引 antd ${totals.antdFiles} · 裸控件 ${totals.rawControls} 处 · 已收敛到 @ds/atoms ${totals.converged}/${totals.repos} 仓\n`,
   );
   const pad = (s, n) => String(s).padEnd(n);
   console.log(`  ${pad('仓', 30)}${pad('@ds/ui', 8)}${pad('antd', 6)}${pad('裸控件', 8)}${pad('原子件目录', 22)}${pad('轮次', 5)}结论`);
