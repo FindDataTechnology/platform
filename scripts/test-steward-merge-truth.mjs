@@ -185,3 +185,49 @@ test("⑤ 已归档再入幂等：$CHDIR 不存在时跳过 validate/notes/archi
   const parsed = spawnSync("bash", ["-n"], { input: script, encoding: "utf8" });
   assert.equal(parsed.status, 0, parsed.stderr);
 });
+
+test("⑥ 已归档再入分支也回显 eval delta（否则 archived 的 merge 卡 eval-delta 永远 unknown）", () => {
+  const script = stewardOneShotScript({
+    change: "tide-demo",
+    repo: "/tmp/r",
+    worktree: "/tmp/w",
+    branch: "drive/tide-demo",
+    mergeTaskId: "bl-tide-demo--merge",
+  });
+  const elseAt = script.indexOf("已归档：$CHDIR 不存在");
+  const fiAt = script.indexOf("\nfi\n", elseAt);
+  assert.ok(elseAt > 0 && fiAt > elseAt);
+  const archivedBranch = script.slice(elseAt, fiAt);
+  // 2026-12-23 20:05 实测：归档后 notes/steward-merge.md 早已随 main 走了，changedFiles
+  // 里没有 .md → gate 的 evalDeltaFromEvidence 只能读回合输出；archived 分支不回显
+  // eval delta，P1 的 merge 卡就永远停在 missing:["ci","eval-delta"]。
+  assert.match(archivedBranch, /eval delta/);
+  assert.match(archivedBranch, /tide-eval-delta-lines\.mjs/);
+  // 回显文本必须真能被 gate 的 parseEvalDelta 解析（同一条规则的端到端断言）。
+  const sample = ["eval delta (archived re-entry):", "eval delta:", "done_cards_aligned: 1", "gate_pass_code: 90%"].join("\n");
+  assert.ok(parseEvalDelta(sample), "gate 必须能从 archived 回显文本里抽出 eval delta");
+});
+
+test("⑦ resolvePlanPathFor：已归档 change 只有 steward 回合能找回 archive 里的 tasks.yaml", () => {
+  const { resolvePlanPathFor } = mod;
+  assert.equal(typeof resolvePlanPathFor, "function");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "plan-path-"));
+  const mk = (rel, body = "") => { const p = path.join(root, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, body); };
+  try {
+    mk("openspec/changes/active-demo/tasks.yaml", "tasks: []\n");
+    mk("openspec/changes/archive/2026-12-23-archived-demo/tasks.yaml", "tasks: []\n");
+    // active：两岗都直达 changes/<id>/tasks.yaml
+    const active = resolvePlanPathFor({ change: "active-demo", openspecRoot: "openspec", planRootRepo: root, repoRoot: root, role: "steward" });
+    assert.equal(active, path.join(root, "openspec/changes/active-demo/tasks.yaml"));
+    const activeImpl = resolvePlanPathFor({ change: "active-demo", openspecRoot: "openspec", planRootRepo: root, repoRoot: root, role: "implementer" });
+    assert.equal(activeImpl, path.join(root, "openspec/changes/active-demo/tasks.yaml"));
+    // archived：steward 找回 archive 计划；implementer 不得复活归档 change
+    const arch = resolvePlanPathFor({ change: "archived-demo", openspecRoot: "openspec", planRootRepo: root, repoRoot: root, role: "steward" });
+    assert.equal(arch, path.join(root, "openspec/changes/archive/2026-12-23-archived-demo/tasks.yaml"));
+    assert.equal(resolvePlanPathFor({ change: "archived-demo", openspecRoot: "openspec", planRootRepo: root, repoRoot: root, role: "implementer" }), null);
+    // 红对照：没有任何 archive 的未知 change → null
+    assert.equal(resolvePlanPathFor({ change: "ghost-demo", openspecRoot: "openspec", planRootRepo: root, repoRoot: root, role: "steward" }), null);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
