@@ -176,6 +176,15 @@ const COMMANDS = {
         return { code: atomObserve.status ?? 1 };
       }
 
+      // 第二十道闸门：pack 模板 = 库实现的镜像。
+      // 它防的是「init 把旧实现复制进新仓」——那个目录曾长期落后于 ds/atoms（少 6 件、button 是旧版），
+      // 后果不是报错，是新仓天生缺件而它的 verify 照样绿。
+      const packMirror = spawnSync(process.execPath, [join(ROOT, 'scripts/check-pack-mirror.mjs')], { cwd: ROOT, stdio: 'inherit' });
+      if (packMirror.status !== 0) {
+        console.error('\n✗ pack 模板不是库实现的镜像：init 会复制旧实现（见上）');
+        return { code: packMirror.status ?? 1 };
+      }
+
       // 传感面的行为闸门：真 Chromium、真点击，证明事件在正确的语义点发出（约 12s，故只在 --full）
       const tel = spawnSync(process.execPath, [join(ROOT, 'scripts/telemetry-spec.mjs')], { cwd: ROOT, stdio: 'inherit' });
       if (tel.status !== 0) {

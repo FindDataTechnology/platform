@@ -9,6 +9,44 @@ description: 把存量前端搬到自有组件库上，三条车道：antd → @
 
 它不是脚本集合，是一条有台账的流水线。任何时候中断，下次都能从台账接着走。
 
+## 第 0 步永远是接线（`dsm wire`）
+
+三条车道都假设「本仓已经能用组件库」。这个假设先要被证明：
+
+```bash
+dsm wire --root <仓> --check     # 只验，不改
+dsm wire --root <仓> --apply     # 改完立刻验证，失败自动回滚（排除用 --keep）
+```
+
+一条命令处理五件互相牵连的事：
+
+1. `src/components/ui/<件>.tsx` 降为一行转发 —— 实现只有一份，页面 import 路径零改动
+2. CSS 的 `@source`（两条：atoms 与 blocks）—— 相对基准是 **CSS 文件所在目录**，算错一级静默失效
+3. `@import tokens.css` —— 语义色默认值，必须放在宿主 `@theme` **之前**（后出现者胜，宿主才能覆盖）
+4. vite `resolve.alias`：`@ds/atoms` / `@ds/blocks` / `@ds/recipes`
+5. tsconfig `paths`：含 react / react-dom / csstype 的类型单源；值以 `./` 开头，不写 `baseUrl`（TS5090/TS5101）
+
+**判据只有一条**：本次 build 之后写出的 CSS 里，必须出现「atoms 有、本仓 src 没有」的独有类。
+`tsc` 过、`vite build` 过、旧产物里有那些类——三种都不算通过，每一种都真发生过。
+
+接线成功之后再来选车道。顺序反了会在 600 个手搓点上同时做设计决策。
+
+## 组件库分三层，先认清你要用的是哪层
+
+| 层 | 内容 | 什么时候用它 |
+| --- | --- | --- |
+| `@ds/atoms` | 16 件原子件（button/input/select/textarea/checkbox/radio/range/file-input/color-input/table/card/label/switch/tooltip/tabs/dialog） | 页面里任何一个控件 |
+| `@ds/blocks` | 7 件复合件（`PageShell` `StatesKit` `RouteSkeleton` `StatusPill` `ConfirmDialog` `usePromptDialog` `Toast`/`toast-core`） | 空态、错态、不可用态、懒加载骨架、页面标题层级、确认/输入弹层、队列提示 |
+| 宿主 | 业务组件、品牌资产、i18n、图标集 | 换个产品就不成立的东西 |
+
+判定口诀：**换个产品还成立吗？** 成立往上走，不成立留宿主。
+`site-mark`（封泥色）与 `icon`（lucide 适配出口）留在宿主就是这个道理。
+
+两条由 blocks 钉死、不要在页面里重写的规则：
+
+- **组件不拥有字符串**：`usePromptDialog(labels)` 的 `labels` 必填。国际化留在宿主 adapter 层，调用点签名不变。
+- **颜色不单独表达含义**：`StatusPill` 的 `label` 必填；`unknown` 用虚线空心点，不许读成「没事」。
+
 ## 三条车道（先认清你在哪条）
 
 自有系统的形态不是只有一种，硬用一条车道会得到「计划 0 个文件」这种假绿：
@@ -109,6 +147,7 @@ node packs/ds-migrate/bin/dsm.mjs verify  --lane native --root <项目根>   # �
 ## 命令
 
 ```bash
+node packs/ds-migrate/bin/dsm.mjs wire    --root <项目根>   # 第 0 步：接上组件库（atoms+blocks+tokens+alias+paths）
 node packs/ds-migrate/bin/dsm.mjs scan    --root <项目根>   # 清点：哪些文件用了 antd、用了什么
 node packs/ds-migrate/bin/dsm.mjs plan    --root <项目根>   # 出计划：逐元素动作 + 阻塞理由 + 工时
 node packs/ds-migrate/bin/dsm.mjs migrate --root <项目根>   # 只改「全自动」的文件

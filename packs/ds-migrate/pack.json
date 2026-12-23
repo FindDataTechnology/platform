@@ -1,7 +1,7 @@
 {
   "id": "ds-migrate",
-  "version": "1.6.0",
-  "title": "存量/增量项目迁移包：三条车道（antd / native 接入 / normalize 视觉归一）",
+  "version": "1.7.0",
+  "title": "存量/增量项目迁移包：接线（atoms+blocks）+ 三条车道（antd / native 接入 / normalize 视觉归一）",
   "requires": {
     "contract": ">=0.10.0",
     "node": ">=22"
@@ -12,6 +12,7 @@
     "skill": "SKILL.md"
   },
   "commands": [
+    "wire",
     "scan",
     "plan",
     "migrate",
@@ -56,7 +57,10 @@
     "原子件已经内含的属性不许再从外面传一遍：`<input type=\"checkbox\" type>` 是重复语义，也是类型闸门红灯（契约里 Omit<\"type\">）。map 用 dropProps 声明，引擎落实例删除。",
     "「迁移产物 + 同一轮修错」只能靠 audit --adopt --reason \"<理由>\" 记账：无理由的 --adopt 只认 HEAD==工作区；带理由才采纳工作区现状，并把 HEAD/旧产物指纹留进 repair.beforeHash，之后任何再改照样红。",
     "闸门自证要跟着契约走：契约改了（如 checkbox 从 keep 变原子件），旧断言必须同步换成新契约的判据，而不是删掉断言。",
-    "keep 表归零是目标不是洁癖：每个裸控件必须先有裸模式原子件（视觉恒等、只换标签），再谈「这个控件要不要保留」。保留只允许两种形态——原子件本体（实现细节），或 `<root>/.dsm/profile.json` 的 nativeKeep（带理由的仓级例外）。`<table>` 只包标签，thead/tbody/tr/td 留在页面：那是 HTML 语义，不是组件语法。"
+    "keep 表归零是目标不是洁癖：每个裸控件必须先有裸模式原子件（视觉恒等、只换标签），再谈「这个控件要不要保留」。保留只允许两种形态——原子件本体（实现细节），或 `<root>/.dsm/profile.json` 的 nativeKeep（带理由的仓级例外）。`<table>` 只包标签，thead/tbody/tr/td 留在页面：那是 HTML 语义，不是组件语法。",
+    "模板是库的镜像，不是库的分支：packs/ds-migrate/atoms/ 必须与 ds/atoms/ 逐字节相同（第 20 道闸门守）。它曾长期落后（少 6 件、button 是旧版），后果不是报错，是 init 出来的新仓天生成缺而它的 verify 照样绿。",
+    "语义色 token 未定义 = 样式静默不存在：Tailwind v4 对没有的 token 不生成 utility，类写了、构建成功、画面空着。atoms/tokens.css 给可覆盖的默认值，宿主 @import 后在自己 @theme 里重写同名变量换皮肤；--color-status-* 故意不给默认值，状态色缺失必须可见地降级。",
+    "组件库不拥有字符串：所有可见文案走 props（含 usePromptDialog 的 labels 必填）。国际化、图标集、品牌资产留在宿主 adapter 层——那是「这家怎么说话」，不是契约。"
   ],
   "target": {
     "package": "@ds/ui",
@@ -90,5 +94,12 @@
       "typecheck/lint 命令",
       "类型基线"
     ]
+  },
+  "management": {
+    "layers": {
+      "atoms": "无业务语义、零第三方的原子件（16 件）",
+      "blocks": "有形态、无业务的复合件（7 件），依赖闭包 = react + @ds/atoms",
+      "host": "业务组件、品牌资产、国际化、图标集"
+    }
   }
 }

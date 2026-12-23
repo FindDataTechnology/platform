@@ -1010,9 +1010,11 @@ function scaffoldAtoms(alias = { '@': 'src' }) {
   const written = [];
   // observe 必须在这张清单里：四个原子件都 import 它，漏一个就是整仓 TS2307。
   // （这条漏过一次：第 18 道闸门当场把 init 后立刻测试的仓判红，才没让新仓带着跑不起来的接入面出生。）
-  const files = isTs
-    ? ['cn.ts', 'recipes.ts', 'observe.ts', 'button.tsx', 'input.tsx', 'select.tsx', 'textarea.tsx', 'checkbox.tsx', 'radio.tsx', 'file-input.tsx', 'range.tsx', 'color-input.tsx', 'table.tsx']
-    : ['cn.js', 'recipes.js', 'observe.js', 'button.jsx', 'input.jsx', 'select.jsx', 'textarea.jsx', 'checkbox.jsx', 'radio.jsx', 'file-input.jsx', 'range.jsx', 'color-input.jsx', 'table.jsx'];
+  // 清单读目录，不写死。曾经这里固定 13 项，库里扩到 16 件后新仓的接入面就天生缺 3 件，
+  // 而它的 verify 照样绿——因为没人比过「库有什么、这个仓有什么」。
+  // tokens.css 不落盘：它由宿主 CSS 用 @import 直接指向库里的那份，复制进来只会多一份要同步的东西。
+  const tmplFiles = readdirSync(tpl).filter((f) => !/^recipes\./.test(f) && !/\.css$/.test(f));
+  const files = isTs ? tmplFiles : tmplFiles.map((f) => f.replace(/\.tsx?$/, (m) => (m === '.tsx' ? '.jsx' : '.js')));
   const skipped = [];
   for (const f of files) {
     const dst = join(home, f);
@@ -1042,6 +1044,23 @@ function scaffoldAtoms(alias = { '@': 'src' }) {
  * 默认只补「缺的」，不覆盖已有文件：仓里的原子件很可能被本地化过（paas-tide 是定制品，
  * lawcraw 用的是自己的 shadcn）。要覆盖必须显式 --force，并且先看清楚 diff。
  */
+/**
+ * wire：把组件库接到本仓（atoms + blocks 两层）。
+ *
+ * 为什么要在 pack 里有个入口：改项目这件事不该需要人记住「接线归某个 script、迁移归某个 CLI」。
+ * 一个入口 = 一条能被 AI 照着走的路径；两个入口 = 两套要各自维护的口径。
+ *
+ * 底层是 ds/scripts/atoms-wire.mjs（唯一实现：alias/paths/@source/shim/tokens 都在那里判），
+ * 这里只负责把 --root 对齐到 pack 已经解析出来的 ROOT，免得两个入口对「本仓」的理解不一致。
+ */
+function wire() {
+  const script = join(DS, 'scripts', 'atoms-wire.mjs');
+  if (!existsSync(script)) return { ok: false, error: `找不到 ${script}` };
+  const rest = argv.slice(1).filter((a, i, all) => a !== '--root' && all[i - 1] !== '--root');
+  const r = spawnSync(process.execPath, [script, '--root', ROOT, ...rest], { cwd: ROOT, stdio: 'inherit' });
+  return { ok: r.status === 0, code: r.status ?? 1 };
+}
+
 function syncAtoms() {
   const isTs = existsSync(join(ROOT, 'tsconfig.json')) || existsSync(join(ROOT, 'node_modules/typescript'));
   const tpl = join(PACK, isTs ? 'atoms' : 'atoms-js');
@@ -1243,6 +1262,10 @@ const out = (data) => {
       }
       console.log(JSON.stringify(data.profile, null, 2));
       break;
+    case 'wire': {
+      const r = wire(); // spawnSync，同步
+      return { ok: r.ok, wire: r };
+    }
     case 'sync-atoms': {
       if (data.ok === false) { console.error(`✗ ${data.error}`); break; }
       console.log(`接入面：${data.home}（${data.mode === 'js' ? 'JS' : 'TS'} 形态）`);
@@ -1302,7 +1325,7 @@ const out = (data) => {
   }
 };
 
-const COMMANDS = { scan, plan, migrate, verify, status, report, audit, baseline, init, 'measure-init': measureInit, 'sync-atoms': syncAtoms, recipes: recipesReport, visual };
+const COMMANDS = { scan, plan, migrate, verify, status, report, audit, baseline, init, 'measure-init': measureInit, 'sync-atoms': syncAtoms, recipes: recipesReport, visual, wire };
 if (!COMMANDS[cmd]) {
   console.error('用法：dsm <scan|plan|migrate|verify|status|report> [--root .] [--json] [--dry] [--file <rel>]');
   process.exit(2);

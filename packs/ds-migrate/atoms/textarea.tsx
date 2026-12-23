@@ -2,7 +2,7 @@
 // 只依赖 ./cn 与 ./recipes，不引仓内别名，任何 React+Tailwind 工程都能直接用。
 import * as React from "react"
 import { cn } from "./cn"
-import { RECIPE, type FieldRecipe } from "./recipes"
+import { RECIPE, type FieldRecipe } from "@ds/recipes"
 import { emit, propsKeys } from "./observe"
 
 export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
