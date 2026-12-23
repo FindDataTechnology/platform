@@ -1,0 +1,17 @@
+# us-tide-intra-change-parallel 的三条验收场景：A1→同 change 白名单不相交卡并行占多槽；A2→相交串行；A3→卡 done 即小步合入 drive/<change>。
+scenarios:
+  - story: us-tide-intra-change-parallel
+    scenario: A1
+    kind: command-succeeds
+    command: node --test scripts/test-tide-intra-change-parallel.mjs
+    expect: "pass"
+  - story: us-tide-intra-change-parallel
+    scenario: A2
+    kind: command-succeeds
+    command: node --test scripts/test-tide-intra-change-parallel.mjs
+    expect: "pass"
+  - story: us-tide-intra-change-parallel
+    scenario: A3
+    kind: command-succeeds
+    command: node --test scripts/test-tide-intra-change-parallel.mjs
+    expect: "pass"
