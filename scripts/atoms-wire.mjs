@@ -131,6 +131,14 @@ const tsPatches = [];
     }
     tsPatches.push({ file: full, name: f, body: s });
   }
+  // React 版本：atoms 按 React 19 的类型写。18 的 @types/react 下会报 TS2786（'Button' cannot be used
+  // as a JSX component），报错点看起来在调用方，根因是版本。升级属于改动，所以只拦不自作主张。
+  try {
+    const pkg = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'));
+    const rv = String(pkg.dependencies?.react || pkg.devDependencies?.react || '');
+    if (rv && !/19/.test(rv)) blockers.push(`React ${rv}：atoms 需要 React 19（否则报 TS2786），先升级`);
+  } catch {}
+
   if (tsPatches.length) plan.push(`tsconfig 加 paths：${tsPatches.map((t) => t.name).join(', ')}`);
   if (!all.length) blockers.push('没有 tsconfig*.json');
 }
@@ -180,9 +188,14 @@ if (APPLY && !blockers.length) {
 
   for (const t of tsPatches) {
     const dsRel = relative(dirname(t.file), join(DS, 'atoms')).replace(/\\/g, '/');
-    const s = t.body.replace(
+    let s = t.body;
+    if (/"types"\s*:\s*\[/.test(s) && !/"node"/.test(s)) {
+      s = s.replace(/"types"\s*:\s*\[/, '"types": [\n      "node",');
+    }
+    const s0 = s;
+    s = s0.replace(
       /"compilerOptions"\s*:\s*\{/,
-      `"compilerOptions": {\n    "paths": {\n      "@ds/atoms/*": ["./${dsRel}/*"],\n      "@ds/recipes": ["./src/components/ui/recipes.ts"]\n    },`,
+      `"compilerOptions": {\n    "paths": {\n      "@ds/atoms/*": ["./${dsRel}/*"],\n      "@ds/recipes": ["./src/components/ui/recipes.ts"],\n      "react": ["./node_modules/@types/react"],\n      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime"],\n      "react-dom": ["./node_modules/@types/react-dom"],\n      "csstype": ["./node_modules/csstype"]\n    },`,
     );
     await write(t.file, s);
   }
@@ -291,7 +304,7 @@ if (CHECK || APPLY) {
   log(`  产物 CSS 含 atoms 独有类: ${r.cssHasAtoms}${r.ok ? ' ✓' : ' ✗'}`);
   log(`  visual: ${r.visual}`);
   const buildRegressed = baseBuildOk && r.build !== 'pass';
-  const passed = r.tsc !== 'fail' && !buildRegressed && r.ok && !String(r.visual).startsWith('fail');
+  const passed = !String(r.tsc).startsWith('fail') && !buildRegressed && r.ok && !String(r.visual).startsWith('fail');
   log(`  基线 build: ${baseBuildOk ? 'pass' : 'fail（既有，不计本次）'}`);
   log(`\n  ${passed ? '✓ 接上了' : '✗ 未通过'}`);
 
