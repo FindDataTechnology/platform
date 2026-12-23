@@ -4383,6 +4383,22 @@ function stewardPromptFor(change, openspecRoot, { note = null, row = null, branc
     ...(note ? [``, `Operator note (constraints for THIS run — obey it):`, note] : []),
     ``,
   ];
+  // tide-* 自优化 change 的合入闸门（tide-eval/v2 P2）：merge 报告必须带 `eval delta` 段。
+  if (/^tide-/.test(String(change ?? ""))) {
+    lines.push(
+      "",
+      "Eval delta (REQUIRED — the merge gate judges it; missing → gate verdict `unknown`): end your report with a section titled `eval delta` carrying at least two measured lines, e.g.",
+      "```",
+      "eval delta:",
+      "done_cards_aligned: <before> → <after>",
+      "gate_pass_code: <before>% → <after>%",
+      "slot_hours_per_card: <before> → <after>",
+      "replay: <pass>/<total> → <pass>/<total>",
+      "```",
+      "Numbers come from `node scripts/tide-eval-report.mjs --days 7 --cohort` (read-only). If a metric is not measurable for this change, write `n/a` for it — but still leave >=2 measured lines. Operator can waive with TIDE_WAIVE_EVAL=1.",
+      "",
+    );
+  }
   if (branch) lines.push(`Lane branch (the branch this change's cards were dispatched on): \`${branch}\``);
   if (worktree) lines.push(`Worktree holding it: \`${worktree}\``);
   if (branch || worktree) lines.push(``);
