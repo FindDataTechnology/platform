@@ -42,6 +42,8 @@ test("fallback pool harnesses resolve their own models, not the lane's doubao mo
   assert.equal(harnessKnowsModel("claude-acp", "DeepSeek V4.1 Flash"), false, "豆包模型不合法于 claude-acp");
   assert.equal(smartModelOf("claude-acp"), "fable");
   assert.ok(smartModelOf("codex-acp"));
+  assert.equal(smartModelOf("codex-acp"), "deepseek-v4.1-flash");
+  assert.ok(harnessKnowsModel("codex-acp", "deepseek-v4.1-flash"));
   // 若旧 lane 把其 doubao 模型当 explicit 传给 fallback harness，runner 必须丢弃并改用该 harness 自己的模型
   assert.equal(resolveHarnessModel({ name: "claude-acp", explicit: "DeepSeek V4.1 Flash", config: threeLane }).model, "DeepSeek V4.1 Flash");
   assert.equal(

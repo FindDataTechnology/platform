@@ -58,9 +58,11 @@ test("无模型表的 catalog harness 接受任意 model；不在 catalog 的仍
 });
 
 test("模型事实表：codex smart / claude fable / doubao 显示名", () => {
-  assert.equal(smartModelOf("codex"), "smart");
+  // 2026-12-23 巡检：上游 smart/deepseek-flash 别名 502/503，codex smart 档改回可用实名档
+  assert.equal(smartModelOf("codex"), "deepseek-v4.1-flash");
   assert.equal(smartModelOf("claude"), "fable");
   assert.ok(KNOWN_HARNESSES.includes("doubao"));
   assert.ok(harnessKnowsModel("doubao", "deepseek v4.1 flash"), "case-insensitive display-name match");
+  assert.ok(harnessKnowsModel("codex-acp", "deepseek-v4.1-flash"), "codex-acp 认可用实名模型");
   assert.ok(!harnessKnowsModel("doubao", "fable"), "cross-family is rejected");
 });

@@ -21,7 +21,10 @@ export const canonicalHarness = canonical;
  * 不会因为这张表没跟上而拒掉合法声明。
  */
 export const KNOWN_HARNESS_MODELS = Object.freeze({
-  codex: Object.freeze({ priority: Object.freeze(["smart", "deepseek-flash", "glm-flash"]) }),
+  // 2026-12-23 巡检：上游网关 192.168.1.3:32080 的 `smart`/`deepseek-flash` 别名
+  // 返回 502/503（codex-acp 回合空响应 → facet: ACP Internal error），
+  // `deepseek-v4.1-flash` 实测 200；把可用的实名档放在首位供 smartModelOf 兜底。
+  codex: Object.freeze({ priority: Object.freeze(["deepseek-v4.1-flash", "smart", "deepseek-flash", "glm-flash"]) }),
   "claude-code": Object.freeze({ priority: Object.freeze(["fable", "opus", "sonnet", "haiku"]) }),
   doubao: Object.freeze({ priority: Object.freeze(["DeepSeek V4.1 Flash", "豆包 2.1 Lite"]) }),
   // tide 通道正名（tide-harness-doubao-cdp）：doubao-cdp = 桌面端 CDP 桥通道（与
@@ -30,7 +33,7 @@ export const KNOWN_HARNESS_MODELS = Object.freeze({
   // tide-harness-three-lane-routing（2026-12-20）：三车道拆分——doubao-acp = 官方 ACP CLI
   // （同豆包模型面）；claude-acp = Claude Code ACP（同 claude-code 模型面）。
   "doubao-acp": Object.freeze({ priority: Object.freeze(["DeepSeek V4.1 Flash", "豆包 2.1 Lite"]) }),
-  "codex-acp": Object.freeze({ priority: Object.freeze(["smart", "deepseek-flash", "glm-flash"]) }),
+  "codex-acp": Object.freeze({ priority: Object.freeze(["deepseek-v4.1-flash", "smart", "deepseek-flash", "glm-flash"]) }),
   "claude-acp": Object.freeze({ priority: Object.freeze(["fable", "opus", "sonnet", "haiku"]) }),
   dsh: Object.freeze({ priority: Object.freeze([]) }),
 });
