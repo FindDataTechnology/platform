@@ -149,6 +149,10 @@ const EXCLUDE_PATHS = new Set([
   "docs/wire-lex-credential-ref-and-consent-asset-requirements.md",
   // this tool itself
   "scripts/make-public-snapshot.mjs",
+  // 快照器本体的单测：夹具要 cpSync 快照器本身并 import isSnapshotExcluded/snapshotCutsOf，
+  // 快照器不进公开面 → 这份测试在公开快照里既 import 不到也跑不了（2026-12-23 CI shard 5 实测
+  // ERR_MODULE_NOT_FOUND + shard 4 孤儿 import 扫描红），与快照器同进退。
+  "scripts/test-tide-merge-queue-preview-ci.mjs",
   // 2026-11-29: release.yml now SHIPS. Its lane-push step (tailnet RustFS +
   // registry relay + edge sync worker) was removed — the lane is published by an
   // operator machine after the release assets exist, and CI never holds edge
@@ -588,12 +592,7 @@ const ALLOWED = [
     ],
     why: "2026-12-18: 部署仓的兄弟目录法是这几处的机制本身——spec 说「清单真源是部署仓」，pull-plan 测试用部署仓路径做夹具，tide-gate 的 CI 判定要按该仓的 remote 形状分叉（它的 workflows 是镜像到 gitee 的，没有可跑的 CI）。抹掉名字这些判据会静默失效；公开快照里既没有那个仓也没有那份清单，名字本身不泄漏凭据或地址。同 lib/batch-affinity.mjs 与 scripts/tide-drive.mjs 那两条的先例。2026-12-22: morning-brief-fleet 的 Requirement 点名 chain-probes.json 作为登记真源（chain-probes-gate 每日机检的就是它），抹掉名字这条 requirement 就不可执行。",
   },
-  {
-    label: "internal runbook reference",
-    paths: ["scripts/test-tide-merge-queue-preview-ci.mjs"],
-    why: "tide-merge-queue-preview-ci 的测试用 DEPLOY.md 作夹具文件名（writeFileSync 造一个假 runbook、断言 snapshot 输出里 DEPLOY.md 不存在 / isSnapshotExcluded(DEPLOY.md) 为真）——字面量是断言数据，不是指向内部手册的引用；真正的 DEPLOY.md 本体在 EXCLUDE_PATHS 里，从不进公开快照。2026-12-23 快照切分实测被该行拦下（snapshot refused, 4 hits）。",
-  },
-];
+  ];
 
 // Any match in any snapshot text file fails the build. Patterns are
 // deliberately specific: public surfaces (www./craw./demo./mcp.
