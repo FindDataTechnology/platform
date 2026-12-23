@@ -1,6 +1,9 @@
-# facet-observability-metrics delta
+# facet-observability-metrics Specification
 
-## ADDED Requirements
+## Purpose
+TBD - created by archiving change facet-observability-metrics. Update Purpose after archive.
+
+## Requirements
 
 ### Requirement: Facet 提供通用 collector 注册表
 
@@ -59,6 +62,15 @@ upsert（同桶只留一行）并按 `maxSnapshots` 保留最近桶；写入 MUS
 - **WHEN** 用临时 store 跑 snapshot，再跑 history 与 show
 - **THEN** snapshot 返回 ok 且 total=1，history 返回 1 项，show 返回 ok 且行中含 insufficient-samples；
   空 store 上 show 返回 NO_SNAPSHOT 且退出 1
-## Storage requirement (task 2.2)
 
-- v1 storage is 本地 JSON (`~/.facet/metrics/snapshots.json`) as an explicit exception; migration target is the shared PostgreSQL 5432 instance with schema `facet_metrics`, configured via `FACET_METRICS_STORE_URL` (or `TIDE_PG_*`), keeping `loadSnapshotStore/upsertSnapshot` signatures unchanged.
+### Requirement: 指标快照存储首版为本地 JSON（含 PG 迁移路径）
+
+Facet 指标快照存储 v1 SHALL 使用本地 JSON（`~/.facet/metrics/snapshots.json`）作为**显式例外**，
+MUST NOT 把它当作默认终态。迁移目标 SHALL 是本机共享 PostgreSQL 5432 实例，逻辑隔离用独立
+schema `facet_metrics`，连接串由 `FACET_METRICS_STORE_URL`（或复用 `TIDE_PG_*`）提供；适配器
+MUST 保持 `loadSnapshotStore/upsertSnapshot` 的签名不变，且 MUST NOT 为此新建独立 PostgreSQL 实例。
+
+#### Scenario: 换存储只换适配层，调用方不变
+
+- **WHEN** 存储从本地 JSON 切到 `FACET_METRICS_STORE_URL` 指向的 `facet_metrics` schema
+- **THEN** `loadSnapshotStore/upsertSnapshot` 的签名与返回形状不变，`facet metrics snapshot/history/show` 的行为不变
