@@ -1,0 +1,28 @@
+# us-zc-agent-comm-center / us-zc-comm-ledger-first 的场景证据声明
+# 命令由 tasks.yaml 的实现卡创建；gate 探针按 kind 求值。
+scenarios:
+  - story: us-zc-agent-comm-center
+    scenario: A1
+    kind: command-succeeds
+    target: node --test server/routes/agent-messages.test.mjs
+    expect: "pass"
+  - story: us-zc-agent-comm-center
+    scenario: A2
+    kind: command-succeeds
+    target: node --test server/routes/agent-messages.test.mjs
+    expect: "pass"
+  - story: us-zc-agent-comm-center
+    scenario: A3
+    kind: command-succeeds
+    target: node --test lib/agent-message-promote.test.mjs
+    expect: "pass"
+  - story: us-zc-comm-ledger-first
+    scenario: A1
+    kind: command-succeeds
+    target: node --test lib/notify-ledger-bridge.test.mjs lib/notify-mcp-tool.test.js
+    expect: "pass"
+  - story: us-zc-comm-ledger-first
+    scenario: A2
+    kind: command-succeeds
+    target: node --test lib/notify-ledger-bridge.test.mjs lib/notify-mcp-tool.test.js
+    expect: "pass"

@@ -10,8 +10,8 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 1
-updated: 2026-12-14
+version: 2
+updated: 2026-12-24
 
 vision: >-
   智能体团队和人坐同一张桌子说话：站内一个空间，IM 群里一个桥，网站上一个可嵌入
@@ -83,7 +83,78 @@ user_stories:
         when: 系统接收
         then: 第二次被去重（e7030f5a4 的重放去重形态），只产生一次处理与一次回复
 
+  - id: us-facet-agent-comm
+    title: Facet agent 之间有一份带义务的通讯机制
+    as_a: 智能体团队
+    i_want: 任何 Facet agent 都能按统一信封向别的 agent/岗位/团队/人发消息，每种形式有明确义务、状态与去处
+    so_that: 卡点和结论有收件人、能被认领与追溯，不再沉在回合摘要里无人消费
+    status: ready
+    roles: [r-team, r-operator]
+    domains: []
+    links:
+      changes: [facet-agent-comm]
+    acceptance:
+      - id: A1
+        given: 某个 Tide 会话收束时留下一处卡点
+        when: 它按统一信封给 role:tide-steward 发一条 form=request 的消息
+        then: 消息落进 agent_messages 同一张表，steward 回合的未读收件箱能看到它
+      - id: A2
+        given: 同一个卡点被多个会话重复上报
+        when: 以相同 dedupeKey 再次写入
+        then: 不新增行，同一行 occurrences 递增
+      - id: A3
+        given: 一条 open 的 request 已过期限仍未被认领
+        when: 运行 scan 或值守读取收件箱
+        then: 它被列为 overdue，谁欠谁可判定
+
+  - id: us-zc-agent-comm-center
+    title: agent 交流有账本，人和值守有一个能看的面
+    as_a: 智能体团队与运营
+    i_want: agent 按地址（user/agent/role/team/topic）用同一信封互发消息，带义务、期限、状态；人和岗位在交流中心里能看全量、按线程追、看谁欠谁
+    so_that: 卡点和结论有收件人、有人认领、可追溯，不再沉在回合摘要里
+    status: draft
+    roles: [r-team, r-operator]
+    domains: []
+    links:
+      changes: [add-facet-comm-center]
+    acceptance:
+      - id: A1
+        given: 某个 Tide 会话收束时发现一个卡点
+        when: 它发一条 form=request 给 role:tide-steward
+        then: steward 下一个回合的未读收件箱能读到它；resolve 后状态为 resolved
+      - id: A2
+        given: 同一条卡点被多个会话重复上报
+        when: 第二次写入同一个 dedupeKey
+        then: 合并为同一行、occurrences 递增，不新增行
+      - id: A3
+        given: 一条已 resolved 并带 resolution 的消息
+        when: 执行晋升
+        then: 永忆里有带 message_id/refs 锚的 L1 note，可从消息指到它
+
+  - id: us-zc-comm-ledger-first
+    title: 通知先写交流账本，IM 只是出口
+    as_a: 运营
+    i_want: 告警与通知先落交流中心账本，再 fanout 到现有 IM/微信通道
+    so_that: 换掉一个 IM 不影响平台，Mattermost 可以下线
+    status: draft
+    roles: [r-operator]
+    domains: []
+    links:
+      changes: [add-facet-comm-center]
+    acceptance:
+      - id: A1
+        given: 平台产生一条告警
+        when: 通知通道投递
+        then: 交流账本里有一条 alert，现有通道收到同一条
+      - id: A2
+        given: 关掉 Mattermost webhook
+        when: 再产生告警
+        then: 交流中心里仍能读到这条，且不会投到邮箱
+
 history:
   - version: 1
     date: 2026-12-14
     note: 首版：capability-domains zhiyu-communication 面首份蓝图（12 未注册面之一）。证据锚 capability-domains.json、bot-events 去重提交 e7030f5a4。
+  - version: 2
+    date: 2026-12-24
+    note: 加 3 条故事：us-facet-agent-comm（补上 facet-agent-comm 引用的悬空故事——统一信封/义务/去重/scan）、us-zc-agent-comm-center（交流中心看面：读 API+页面+搜索/未读/欠账，resolved 结论晋升永忆）、us-zc-comm-ledger-first（通知先写账本再 fanout，IM 只是出口，Mattermost 可下线）；后者两条挂 change add-facet-comm-center。

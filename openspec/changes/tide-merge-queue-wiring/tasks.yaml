@@ -1,0 +1,58 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-merge-queue-wiring
+    harness: doubao
+    files:
+      - scripts/tide-merge-queue.mjs
+      - scripts/tide-drive.mjs
+      - scripts/tide.mjs
+      - scripts/tide-launch.sh
+      - scripts/tide-ci-reader.mjs
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-tide-merge-queue-preview-ci.mjs
+    acceptance:
+      - id: merge-queue-live-wiring
+        kind: command-succeeds
+        command: node --test scripts/test-tide-merge-queue-preview-ci.mjs
+        note: |
+          上一轮 tide-merge-queue-preview-ci 已归档但只交了引擎：scripts/tide-merge-queue.mjs 无任何
+          调度/launchd 调用点，PG task_events 里 merge_queue.% 0 条，线上 merge_backlog_hours=617.5h、
+          ci_collateral_wait_hours=253.3h、landing_wait_p90_min=2596.3min 未改善。必须接到真实调度入口：
+          tide-drive 每拍或 tide-launch.sh 的队列轮自动发现 landing-ready change 并执行 runMergeQueue
+          （无需人工 --job），用现有 make-public-snapshot/CI 探针/原子 lander 真跑；绿原子落 main 带
+          changeId，红/超时只退该批并写具名 merge_queue.* 事件；ci-reader 按预览快照判词且 main 红只
+          报 main + 立 fix-ci，不传播成其它 change 的 skip_ci_pending；merge 卡只在队列 landed 事件后
+          done（未 landed 不 done），保留 P1「交付是 main 祖先」硬判据。
+          测试必须走真实入口（导出的调度 tick 或 CLI 队列模式）并注入 fake git/CI：1) 预览绿 → 原子
+          落 main 且 commit 带 changeId + merge_queue.* 事件可读；2) 一批预览红只退该批 blocked，另一批
+          照常绿落 main；3) main 红只立 fix-ci，不让他批 merge 卡 skip_ci_pending；4) merge 卡 landed 才
+          done；5) 旧实现（无调用点）下入口测试必须红。
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-merge-queue-wiring
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate tide-merge-queue-wiring --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-merge-queue-wiring
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: verified
+        kind: command-succeeds
+        command: node --test scripts/test-tide-merge-queue-preview-ci.mjs
+        note: |
+          另在真台账复核：部署后一轮内 task_events 出现 merge_queue.* 事件，且 /api/tide/eval
+          的 merge_backlog_hours / landing_wait_p90_min / ci_collateral_wait_hours 不再维持基线。
+    cls: codeable

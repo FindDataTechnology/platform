@@ -1,0 +1,17 @@
+# us-tide-intra-change-parallel 实时接线验收：A1 同 change 不相交卡在真实调度入口并行；A2 相交串行；A3 done 即小步合入不变。
+scenarios:
+  - story: us-tide-intra-change-parallel
+    scenario: A1
+    kind: command-succeeds
+    command: node --test scripts/test-tide-intra-change-parallel.mjs scripts/test-tide-drive.mjs
+    expect: "pass"
+  - story: us-tide-intra-change-parallel
+    scenario: A2
+    kind: command-succeeds
+    command: node --test scripts/test-tide-intra-change-parallel.mjs scripts/test-tide-drive.mjs
+    expect: "pass"
+  - story: us-tide-intra-change-parallel
+    scenario: A3
+    kind: command-succeeds
+    command: node --test scripts/test-tide-intra-change-parallel.mjs scripts/test-tide-drive.mjs
+    expect: "pass"

@@ -38,7 +38,7 @@ import { platformCredentialKeysIn } from "./lib/platform-credential-keys.js";
 import { publishReportContracts } from "./server/report-contract.js";
 import { deriveFullModeToolScope, customPresetToolScope, capByOperatorFace } from "./lib/full-mode-tool-scope.js";
 import { OPERATOR_TOOL_FACES } from "./lib/operator-tool-face.js";
-import { trimServersToFace, serversFromFace, describeTrim, dedupeServerEntries } from "./lib/mcp-post-trim.js";
+import { trimServersToFace, serversFromFace, allowedServersWithBaseline, describeTrim, dedupeServerEntries } from "./lib/mcp-post-trim.js";
 import { describeInjectionSurface } from "./lib/injection-surface.js";
 // Runtime profile tier table (runtime-profile-tier): the single source for the
 // declared tiers and their four reduction knobs.
@@ -2542,7 +2542,11 @@ export async function writeMemberMcpPatch({ personaPreset, memoryToken = null, l
     const face = faceForPreset ? faceForPreset(personaPreset) : null;
     // null = 未声明（不裁剪）；{} = 显式空（裁到平台义务）；有面 = 裁到该面。
     if (face !== null) {
-      const allowed = serversFromFace(face);
+      // 平台基线（含永忆 keepMemory、文档库 library、智语 zhiyu-manager、
+      // PACK_BASELINE_MCP 的 fleet/playwright）同样属于每个智能体的底座；
+      // 岗位面只做“收窄到岗位能力”，不能把底座一起裁掉。只保留 insert
+      // 已有行，所以公开面收窄/显式停用仍然优先。
+      const allowed = allowedServersWithBaseline(face, [...baselineMcpNames(), ...PLATFORM_BASELINE_MCP]);
       trimmed = trimServersToFace(insert, { allowed, keepMemory: true, emptyMeansObligationsOnly: true });
       console.log(`[dsh-profile] member ${personaPreset}: ${describeTrim(insert, trimmed)}`);
     }
@@ -3197,7 +3201,15 @@ function baselineMcpNames() {
 // the human is not a capability a role opts into, it is how a role that needs a
 // human reaches them. (The public-facing narrowing still drops it — an owner-
 // only card answered by nobody must not sit in front of a visitor.)
-export const PLATFORM_BASELINE_MCP = Object.freeze(["input-request"]);
+export const PLATFORM_BASELINE_MCP = Object.freeze([
+  "input-request",
+  // 永忆是全局 memory 义务（cellMemoryMount 注入，trim keepMemory 保留），
+  // 这里补全「每个智能体自带文档面 + 智语面」：library 是对所有角色开放的
+  // 文档库读面（实际可见范围仍由 library-boundary 的 knowledge_profile 约束），
+  // zhiyu-manager 是智语房间/公告的读写提议面（7 个工具，含提议创建/邀请/结束）。
+  "library",
+  "zhiyu-manager",
+]);
 
 /**
  * Presets with an open turn, read from the runtime's existing per-session

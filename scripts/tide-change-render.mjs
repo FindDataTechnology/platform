@@ -15,7 +15,6 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import yaml from "js-yaml";
 import { getChange, listChanges } from "../lib/tide-change-store.js";
 
@@ -306,8 +305,12 @@ async function main(argv) {
   return 2;
 }
 
-const selfEntry = fileURLToPath(import.meta.url);
-if (process.argv[1] && path.resolve(process.argv[1]) === selfEntry) {
+// Guard by invoked filename, not import.meta.url equality: when this module is
+// bundled into facet/cli/dist/facet.js, import.meta.url becomes the bundle URL
+// and equals process.argv[1], so an equality guard would execute this CLI main
+// on every import and (2026-12-24) make `tide dispatch` exit 2 during build smoke.
+const invokedDirectly = Boolean(process.argv[1] && path.basename(process.argv[1]) === "tide-change-render.mjs");
+if (invokedDirectly) {
   main(process.argv.slice(2)).then(
     (code) => process.exit(code ?? 0),
     (err) => {

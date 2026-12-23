@@ -1,0 +1,101 @@
+change: add-facet-comm-center
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: add-facet-comm-center
+    harness: doubao
+    files:
+      - lib/agent-message-store.js
+      - lib/agent-message-center.js
+      - lib/agent-message-center.test.mjs
+      - server/routes/agent-messages.js
+      - server/routes/agent-messages.test.mjs
+      - server.js
+    acceptance:
+      - id: agent-message-center-read-api
+        kind: command-succeeds
+        command: node --test lib/agent-message-center.test.mjs server/routes/agent-messages.test.mjs
+        note: |
+          读面 API（真实 express + 临时 sqlite 夹具 `openAgentMessageDb({sqlitePath})`，不连 PG/网络）：
+          (A1) GET /api/agent-messages?to=role:tide-steward → 只返回该地址的消息（createdAt 倒序）；非法 to → 400 invalid_address；
+          (A2) ?state=open 过滤生效（resolved/expired 不出现）；非法 state → 400 invalid_state；
+          (A3) ?overdue=1 只返回未结且 dueAt 已过的消息（用 obligationOf(msg, now).overdue；未到期/resolved 不在）；
+          (A4) ?q=卡点 命中 title/body（大小写不敏感，CJK 子串）；?thread=<id> 返回该线程升序；
+          (A5) GET /api/agent-messages/:id → {ok:true, message, thread}，thread 为同 threadId 全部消息升序；未知 id → 404 not_found；
+          (A6) POST /:id/ack → state=acked；POST /:id/resolve {note} → state=resolved、resolution、resolvedBy 写入；对 expired 再 resolve → 409 illegal_transition 且行不改；
+          (A7) POST /:id/reply {body} → 新 reply（replyTo=父 id、同 threadId、to=父.from、form=notice），父 state=answered；返回 {ok:true, reply, parent}；
+          (A8) authEnabled 且无 req.user → GET/POST 都 401；路由不新建表、不复制 agent_messages 行（只读投影）。
+          负例（必须红）：overdue 过滤忽略 state/obligation → A3 红；resolve 直接 UPDATE state 绕开 transition → A6 红。
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: add-facet-comm-center
+    needs: ["1.1"]
+    harness: doubao
+    files:
+      - web/src/pages/CommCenterPage.tsx
+      - web/src/App.tsx
+      - web/src/components/Sidebar.tsx
+      - test/agent-comm-center-page.test.mjs
+    acceptance:
+      - id: comm-center-page
+        kind: command-succeeds
+        command: bash -c 'node --test test/agent-comm-center-page.test.mjs && node scripts/design-lint.mjs'
+        note: |
+          交流中心页面（静态+门禁；不连浏览器）：
+          (A1) web/src/App.tsx 注册 /comm 路由（lazy 加载 CommCenterPage）；Sidebar 有「交流中心」入口；
+          (A2) CommCenterPage 调 GET /api/agent-messages（带 to/state/overdue/q 参数）与 GET /api/agent-messages/:id；ack/resolve/reply 走 POST /api/agent-messages/:id/{ack,resolve,reply}；
+          (A3) 页面有 收件箱 / 主题 / 欠账 / 搜索 入口；渲染 form/state/priority、from/to、dueAt、occurrences、refs；
+          (A4) 不写死消息数组（无 mock 常量直接渲染），不新 import @/components/ui/*（design-lint 的 frozen-old-primitive 不新增）；
+          (A5) node scripts/design-lint.mjs 退出 0。
+          负例（必须红）：页面只渲染假数据、不出现 /api/agent-messages → A2 红。
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: add-facet-comm-center
+    needs: ["1.1"]
+    harness: doubao
+    files:
+      - lib/notify-ledger-bridge.js
+      - lib/notify-ledger-bridge.test.mjs
+      - lib/notify-mcp-tool.js
+      - lib/notify-mcp-tool.test.js
+    acceptance:
+      - id: notify-ledger-first
+        kind: command-succeeds
+        command: node --test lib/notify-ledger-bridge.test.mjs lib/notify-mcp-tool.test.js
+        note: |
+          通知先落账本（假 bus/sink/store，不连网）：
+          (A1) handleNotify 调用时，agent_messages 出现一条 form=alert、to=topic:ops.alerts 的消息：title 含 event 与 payload 摘要、refs 含 delivery:<message.id> 与 event:<eventId>、dedupeKey=入参 dedupKey（无则 notify:<message.id>）；
+          (A2) 原有 deliver 通道仍收到同一条（顺序：先 insert 账本行、后 deliver；用调用序断言）；
+          (A3) 通道未配置/投递失败（如无 MATTERMOST_WEBHOOK_URL 的 im 通道）→ 不抛错且账本行仍存在；
+          (A4) 注入 insert 抛错的 store → handleNotify 仍 deliver、不抛，返回体 ledger:{ok:false,error}；
+          (A5) 同 dedupKey 两次 handleNotify → agent_messages 只有 1 行且 occurrences=2；
+          (A6) import 失败/无 store 时 degrade-open（ledger:{ok:false,...}），不阻塞通知。
+          负例（必须红）：先 deliver 再写账本（deliver 抛错走不到 insert）→ A2 红；账本失败抛错 → A4 红。
+  - id: "2.2"
+    kind: implement
+    role: tide-implementer
+    change: add-facet-comm-center
+    needs: ["1.1"]
+    harness: doubao
+    files:
+      - lib/agent-message-promote.js
+      - lib/agent-message-promote.test.mjs
+      - scripts/agent-msg.mjs
+      - scripts/test-agent-msg.mjs
+      - facet/cli/facet.js
+    acceptance:
+      - id: agent-message-promote
+        kind: command-succeeds
+        command: bash -c 'node --test lib/agent-message-promote.test.mjs scripts/test-agent-msg.mjs && node --test scripts/test-facet-cli-help.mjs'
+        note: |
+          晋升永忆（假 memory client 注入，不连网；CLI 用临时 sqlite 夹具）：
+          (A1) promotionCandidate：request/ask/handoff/delegate 且 state=resolved 且 resolution 非空 → 返回候选（title/body/metadata）；notice、open、无 resolution → null；
+          (A2) promoteResolvedMessage 首次：memory_query 查无 → memory_write_page 调用 1 次，参数 type=note、metadata 含 source=agent_messages、message_id、thread_id、form、refs、as_of；
+          (A3) 幂等：memory_query 返回已有锚 → 不再 write，返回 {ok:true, skipped:"already_promoted"}；
+          (A4) 非候选 → {ok:false, skipped:"not_eligible"} 且不调用 memory；CELL_MEMORY_* 未设 → {ok:false, skipped:"no_memory_config"} 不抛；write 抛错 → {ok:false, error} 不抛；
+          (A5) facet msg resolve <id> --note 已修 → 输出 JSON 带 promotion 字段（无永忆配置时为 {ok:false, skipped:"no_memory_config"}），消息仍 resolved；facet msg promote <id> 可重试（幂等）；
+          (A6) facet msg promote 子命令存在（facet/cli/facet.js 目录与 dispatcher 一致，test-facet-cli-help 绿）。
+          负例（必须红）：幂等检查缺失（第二次仍 write）→ A3 红；无 CELL_MEMORY_* 时抛错 → A4 红。
