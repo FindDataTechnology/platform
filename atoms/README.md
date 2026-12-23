@@ -4,6 +4,18 @@
 同一份代码被复制了 8 遍，改一次要改 8 个地方——这不是组件库，是 8 份副本。
 
 这个目录把实现收成一份。**契约、判据、测量台都不动**，动的只是"代码从哪来"。
+现状：8/11 仓已收敛（`npm run fleet` 看实时数）。
+
+## 里面有什么
+
+| 层 | 件 | 规则 |
+|---|---|---|
+| 表单 | Button Input Select Textarea Checkbox Radio Range FileInput ColorInput | 有交互 → 发事件；带 `bare/unstyled` 过渡模式 |
+| 展示 | Card Label Table | **只有 render，不发事件**（展示件不越界：不该因为"画了个卡片"就往遥测里写一条） |
+| 浮层与导航 | Dialog Switch Tooltip Tabs | 保留键盘契约；Switch 发 toggle 事件 |
+
+`cn` 与 `observe` 也在包里（见下）。**没有业务语义**：状态枚举、页面骨架、站点标记这类
+东西不放这里，它们属于组合层（见文末）。
 
 ## 依赖方向
 
@@ -12,33 +24,63 @@
                 ↓
            @ds/atoms/<name>.tsx   ← 唯一实现（本目录）
                 ↓                    ↓
-        ./cn ./observe           #ds-recipes（仓注入）
+        ./cn ./observe           @ds/recipes（仓注入）
 ```
 
 - `cn.ts` / `observe.ts` 进包：8 个仓逐字节相同，且 observe 必须**单实例**，
   页面配置的 sink 与组件发事件必须是同一个模块实例，所以只能有一份。
 - `recipes.ts` **不进包**：它是各仓皮肤的唯一事实源（`rounded` 在 paas-tide 是 10px、
-  在别的仓是 6px），跨仓复制就是错的。包内组件从 `#ds-recipes` 导入，由各仓在
+  在别处是 6px），跨仓复制就是错的。包内组件从 `@ds/recipes` 导入，由各仓在
   vite alias / tsconfig paths 里指向自己的 `src/components/ui/recipes.ts`。
+- **不引第三方**：不引 lucide-react、不引任何 UI 库，也不依赖 `tailwindcss-animate`
+  这类插件类（宿主没装插件时那些类是"死类"：写了不生效、构建还不报错，只会骗人）。
+  皮肤差异走 CSS 变量单点注入（例：Switch 的选中填充是 `--switch-on`，没定义退回 `--color-primary`）——
+  靠 `className` 覆盖内置 utility 是不可靠的，`cn` 是零依赖字符串拼接，不做 tailwind-merge。
 
-## 在一个仓里接上（试点：fd-zhesi/web）
+## 在一个仓里接上（8 个仓的机械活已做成命令）
 
-1. `src/components/ui/<name>.tsx` 改成一行 `export * from "@ds/atoms/<name>";`（页面零改动）
-2. `vite.config.ts` 加
-   ```ts
-   resolve: { alias: {
-     "@ds/atoms": "<ds>/atoms",
-     "@ds/recipes": path.resolve(__dirname, "src/components/ui/recipes.ts"),
-   } },
-   server: { fs: { allow: ["..", "<ds>"] } },
+```bash
+node .ds-tooling/ds/scripts/atoms-wire.mjs --root <仓>/web          # 只打印计划
+node .ds-tooling/ds/scripts/atoms-wire.mjs --root <仓>/web --apply  # 改完立刻验证，失败自动回滚
+node .ds-tooling/ds/scripts/atoms-wire.mjs --root <仓>/web --check  # 只验已接线的
+```
+
+它做的事，以及每一条的理由：
+
+1. `src/components/ui/<name>.tsx` 改成一行 `export * from "@ds/atoms/<name>";`（页面零改动）。
+   `cn`/`observe` 是 `.ts` 不是 `.tsx`（Vite 解析顺序里 `.ts` 优先，写成 `.tsx` 会留下一个不生效的文件）。
+2. `vite.config.ts` 加 `resolve.alias`（`@ds/atoms` / `@ds/recipes`）+ `server.fs.allow`
+   （atoms 在仓外，dev 要放行）。已有 `resolve.alias` 就往表里插两项，不新建同名键；已有 `server` 段就跳过 `fs.allow`（只影响 dev）。
+3. `src/index.css`（或 `src/styles/globals.css`）加 `@source "<从 CSS 所在目录到 ds/atoms 的相对路径>"`。
+   **相对基准是 CSS 文件所在目录，不是项目根**——算错一级 Tailwind 会静默忽略，build 照样成功。
+4. `tsconfig`（include 含 src 的那份）加 `paths`，**不写 `baseUrl`**（已废弃，报 TS5101），值必须以 `./` 开头（否则 TS5090）：
+   ```jsonc
+   "@ds/atoms/*": ["./<ds 相对路径>/atoms/*"],
+   "@ds/recipes": ["./src/components/ui/recipes.ts"],
+   // atoms 在仓外，TS 从它所在位置向上找 node_modules，会拿到两份 @types/react + 两份 csstype，
+   // 报成 atoms 里某个 style 属性不兼容（TS2322），看着像组件写错了。必须锁到仓内单源：
+   "react": ["./node_modules/@types/react"],
+   "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime"],
+   "react-dom": ["./node_modules/@types/react-dom"],
+   "csstype": ["./node_modules/csstype"]
    ```
-3. `tsconfig.json` 加
-   ```json
-   "baseUrl": ".",
-   "paths": {
-     "@ds/atoms/*": ["<ds 相对路径>/atoms/*"],
-     "@ds/recipes": ["src/components/ui/recipes.ts"]
-   }
-   ```
-4. 判据不变：`tsc --noEmit` + `dsm verify` + `dsm visual`（配方逐字段相等）。
-   视觉若变，说明 recipes 注入错了，不是"整体重设计"。
+   显式限制了 `"types": [...]` 的 tsconfig 还要补 `"node"`（否则插进来的 `node:path` import 报 TS2307）。
+
+## 判据：不是"build 成功"
+
+**构建产物 CSS 里必须出现只有 atoms 才有的类**（`atoms-wire` 自动算这个集合）。
+`build` 成功说明不了任何事——这三种假通过都真的发生过：
+
+1. `@source` 算错一级 → Tailwind 静默忽略，build 成功，样式全丢。
+2. 判据用 `r.tsc !== 'fail'` 比字符串，而实际值是 `'fail: 详情'` → tsc 挂了也判过。
+3. 只认 `dist` 里的 CSS，而 build 根本没跑起来（`vite: command not found`），判据读到的是 5 小时前的旧产物。
+
+所以现在：只采信**这一轮 build 之后写出**的 CSS；tsc 用前缀判断；命中不足时打印缺哪几个类。
+有测量基线的仓还会跑 `dsm visual`（真 Chrome）逐字段比对配方几何，未声明差异必须为 0。
+
+## 组合层（还没建）
+
+paas-tide 另有 9 件不在这里，也不该在这里：`states-kit`（空/错/不可用态 + Skeleton）、
+`page-shell`、`route-skeleton`、`status-pill`、`site-mark`、`confirm-dialog`、`prompt-dialog`、
+`toast`、`icon`。它们带业务语义（状态枚举、页面骨架）、或需要第三方（lucide-react），
+属于 `@ds/blocks` 这一层：依赖 atoms、允许业务语义、但同样只有一份。
