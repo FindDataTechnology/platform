@@ -22,6 +22,8 @@ import {
   EVAL_V2_SCHEMA,
   computeEvalV2Range,
   computeEvalV2Cohorts,
+  computeBatchDesignMetrics,
+  parsePullSlotsModes,
   ensureEvalV2Table,
   writeEvalV2Snapshot,
   readEvalV2Snapshots,
@@ -29,6 +31,42 @@ import {
   renderEvalV2CohortTable,
   shanghaiBucketOf,
 } from "../lib/tide-eval-v2.js";
+import { loadEffectivePolicy } from "../lib/tide-policy.js";
+
+// pull-slots.log：槽位 worker 本机固定日志（只读尾部 32MB 估 rework 槽时占比，读不到给 null）。
+const PULL_SLOTS_LOG = "/tmp/pull-slots.log";
+function reworkSlotShareFromLog(file = PULL_SLOTS_LOG) {
+  try {
+    if (!fs.existsSync(file)) return null;
+    const st = fs.statSync(file);
+    if (!st.isFile() || st.size <= 0) return null;
+    const maxBytes = 32 * 1024 * 1024;
+    const start = Math.max(0, st.size - maxBytes);
+    const len = st.size - start;
+    const fd = fs.openSync(file, "r");
+    let text = "";
+    try {
+      const buf = Buffer.alloc(len);
+      fs.readSync(fd, buf, 0, len, start);
+      text = buf.toString("utf8");
+    } finally {
+      fs.closeSync(fd);
+    }
+    const parsed = parsePullSlotsModes(text);
+    return parsed.rework_share;
+  } catch {
+    return null;
+  }
+}
+
+function snapshotBatchMetrics(db, { days, now, dialect, repoRoot }) {
+  let reworkSlotShare = null;
+  try { reworkSlotShare = reworkSlotShareFromLog(); } catch { reworkSlotShare = null; }
+  const batchMetrics = computeBatchDesignMetrics(db, { days, now, dialect, reworkSlotShare });
+  let policySha = null;
+  try { policySha = loadEffectivePolicy({ repoDir: repoRoot }).policySha ?? null; } catch { policySha = null; }
+  return { batchMetrics, policySha };
+}
 
 function parseArgs(argv) {
   const flags = new Set();
@@ -69,9 +107,17 @@ export function evalReportMain(argv = [], { env = process.env, now = Date.now(),
       ensureEvalV2Table(db);
       const writeDays = Math.max(days, 8);
       const range = computeEvalV2Range(db, { days: writeDays, now, slotTarget, dialect });
+      // change 事务化设计的 4 组滚动指标 + 生效策略 sha：挂到「今天桶」的 payload 上
+      //（历史桶已收口不重写；今天桶每小时刷新，看板/接口读最新快照即可看到）。
+      const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+      const { batchMetrics, policySha } = snapshotBatchMetrics(db, { days: Math.min(7, writeDays), now, dialect, repoRoot });
+      const todayBucket = shanghaiBucketOf(now);
       let written = 0;
       for (const row of range.days ?? []) {
-        writeEvalV2Snapshot(db, { bucket: row.bucket, takenAt: now, row });
+        const payloadRow = row.bucket === todayBucket
+          ? { ...row, batch_metrics: batchMetrics, policy_sha: policySha }
+          : row;
+        writeEvalV2Snapshot(db, { bucket: row.bucket, takenAt: now, row: payloadRow });
         written += 1;
       }
       let mirrored = 0;
@@ -106,7 +152,14 @@ export function evalReportMain(argv = [], { env = process.env, now = Date.now(),
 
     const range = computeEvalV2Range(db, { days, now, slotTarget, dialect });
     const liveSnaps = readEvalV2Snapshots(db, { days, now });
-    const report = { ...range, snapshot: { lastTakenAt: liveSnaps.length ? liveSnaps[liveSnaps.length - 1].takenAt : null, count: liveSnaps.length } };
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+    const { batchMetrics, policySha } = snapshotBatchMetrics(db, { days: Math.min(7, days), now, dialect, repoRoot });
+    const report = {
+      ...range,
+      batch_metrics: batchMetrics,
+      policy_sha: policySha,
+      snapshot: { lastTakenAt: liveSnaps.length ? liveSnaps[liveSnaps.length - 1].takenAt : null, count: liveSnaps.length },
+    };
     let cohortText = null;
     if (flags.has("cohort")) {
       const coh = computeEvalV2Cohorts(db, { days: Math.max(days, 14), now, dialect });
