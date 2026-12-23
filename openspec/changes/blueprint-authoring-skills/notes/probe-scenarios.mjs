@@ -1102,6 +1102,46 @@ scenario("R2S6", "home server 未 pin（整面声明）同样判红", () => {
 });
 
 // ── RECON S1: 工具面不超范围（内置 + mcp） ────────────────────────────────
+// The starter-registry clause is its own block: it is a distinct Scenario in
+// the delta, so deleting this block must red coverage rather than let RECON1
+// keep claiming it. Reads the tracked `market-starters.json` inside this repo.
+scenario("RECON1d", "平台 starter 注册表里的 Browser 类 server 一律命中", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const starters = JSON.parse(fs.readFileSync(path.join(REPO, "market-starters.json"), "utf8"));
+  const browserStarters = (starters?.mcpServers ?? []).filter((m) => m?.category === "Browser");
+  expect(browserStarters.length > 0, "market-starters.json names no Browser-category server — the registry anchor is vacuous");
+  const unmatched = browserStarters.filter((m) => !proposerForbiddenServer(m.name) && !proposerForbiddenTool(m.name));
+  console.log(
+    `[RECON1d] registry Browser starters = ${JSON.stringify(browserStarters.map((m) => m.name))}, unmatched = ${JSON.stringify(unmatched.map((m) => m.name))} (want [])`,
+  );
+  expect(unmatched.length === 0, `registry Browser starter(s) not booked by the browser ban: ${JSON.stringify(unmatched.map((m) => m.name))}`);
+
+  // Red-once control on the registry-named family itself: a proposer that
+  // agrees on every surface still reds, and the tool really materializes.
+  const registryName = browserStarters[0].name;
+  const registryPlanted = clone(rolesManifest);
+  registryPlanted.mcpServers.push({ registryName, allowTools: ["snapshot"] });
+  const registryProposer = registryPlanted.agents.find((a) => a.id === "tide-proposer");
+  registryProposer.resources.mcpServers = [...registryProposer.resources.mcpServers, registryName];
+  registryProposer.resources.mcpTools[registryName] = ["snapshot"];
+  const registryTools = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "snapshot"],
+  };
+  const registryRes = validateTideTopology({ rolesManifest: registryPlanted, fleetManifest, roleTools: registryTools });
+  console.log(
+    `[RECON1d] registry starter '${registryName}' four-book: effective=${JSON.stringify(effectiveMcpTools(registryPlanted, registryProposer)[registryName])} ok=${registryRes.ok} codes=${JSON.stringify(codes(registryRes))} (want false)`,
+  );
+  expect(
+    JSON.stringify(effectiveMcpTools(registryPlanted, registryProposer)[registryName]) === JSON.stringify(["snapshot"]),
+    "the registry-named browser starter did not materialize — the judge below would pin nothing",
+  );
+  expect(
+    has(registryRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", registryName),
+    `the browser ban did not fire on the registry Browser starter '${registryName}'`,
+  );
+});
+
 scenario("RECON1", "工具面不超范围", () => {
   const { rolesManifest, fleetManifest } = load();
   const proposer = rolesManifest.agents.find((a) => a.id === "tide-proposer");
@@ -1134,47 +1174,6 @@ scenario("RECON1", "工具面不超范围", () => {
   }
   console.log(`[RECON1] proposer toolFace = ${JSON.stringify(proposer.resources.toolFace)} (built-in allow=${JSON.stringify(builtin.allow)})`);
   console.log(`[RECON1] forbidden prefixes = ${JSON.stringify(TIDE_PROPOSER_FORBIDDEN_PREFIXES)}`);
-
-  // Real-data anchor: the platform's own starter registry files browser
-  // automation under `category: "Browser"`. Measured 2026-12-23: that entry
-  // (`puppeteer`) was NOT matched by the original three-prefix table, and a
-  // four-book-consistent proposer face read `ok=true` while
-  // `effectiveMcpTools` really delivered `{"puppeteer": ["snapshot"]}`. The
-  // registry is a tracked file in this repo, so the judge reads it instead of
-  // trusting a hand-kept family list.
-  const starters = JSON.parse(fs.readFileSync(path.join(REPO, "market-starters.json"), "utf8"));
-  const browserStarters = (starters?.mcpServers ?? []).filter((m) => m?.category === "Browser");
-  expect(browserStarters.length > 0, "market-starters.json names no Browser-category server — the registry anchor is vacuous");
-  const unmatched = browserStarters.filter((m) => !proposerForbiddenServer(m.name) && !proposerForbiddenTool(m.name));
-  console.log(
-    `[RECON1] registry Browser starters = ${JSON.stringify(browserStarters.map((m) => m.name))}, unmatched = ${JSON.stringify(unmatched.map((m) => m.name))} (want [])`,
-  );
-  expect(unmatched.length === 0, `registry Browser starter(s) not booked by the browser ban: ${JSON.stringify(unmatched.map((m) => m.name))}`);
-
-  // Red-once control on the registry-named family itself: a proposer that
-  // agrees on every surface still reds, and the tool really materializes.
-  const registryName = browserStarters[0].name;
-  const registryPlanted = clone(rolesManifest);
-  registryPlanted.mcpServers.push({ registryName, allowTools: ["snapshot"] });
-  const registryProposer = registryPlanted.agents.find((a) => a.id === "tide-proposer");
-  registryProposer.resources.mcpServers = [...registryProposer.resources.mcpServers, registryName];
-  registryProposer.resources.mcpTools[registryName] = ["snapshot"];
-  const registryTools = {
-    ...TIDE_ROLE_TOOLS,
-    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "snapshot"],
-  };
-  const registryRes = validateTideTopology({ rolesManifest: registryPlanted, fleetManifest, roleTools: registryTools });
-  console.log(
-    `[RECON1] registry starter '${registryName}' four-book: effective=${JSON.stringify(effectiveMcpTools(registryPlanted, registryProposer)[registryName])} ok=${registryRes.ok} codes=${JSON.stringify(codes(registryRes))} (want false)`,
-  );
-  expect(
-    JSON.stringify(effectiveMcpTools(registryPlanted, registryProposer)[registryName]) === JSON.stringify(["snapshot"]),
-    "the registry-named browser starter did not materialize — the judge below would pin nothing",
-  );
-  expect(
-    has(registryRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", registryName),
-    `the browser ban did not fire on the registry Browser starter '${registryName}'`,
-  );
 
   // Self-check (a): a browser tool in the injected duty table only. Nothing
   // materializes, so every pre-existing check was satisfied — this half used
@@ -1361,6 +1360,7 @@ const COVERS = Object.freeze({
   }),
   "tide-proposer-recon": Object.freeze({
     RECON1: ["工具面不超范围"],
+    RECON1d: ["平台 starter 注册表里的 Browser 类 server 一律命中"],
     RECON1b: ["搜索族四账一致判红且四面各自可达"],
     RECON1c: ["浏览器族 server + 中性叶"],
     RECON2: ["蓝图只读叶是唯一授权，写面仍关闭"],
