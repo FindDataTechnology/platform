@@ -4583,7 +4583,20 @@ const planByChange = new Map();
 // below, before the ledger is opened, when no such wave can exist.
 const stewardPlanChanges = [];
 for (const change of changeList) {
-  const planPath = resolvePlanPathFor({ change, openspecRoot, planRootRepo, repoRoot, role: ROLE });
+  let planPath = resolvePlanPathFor({ change, openspecRoot, planRootRepo, repoRoot, role: ROLE });
+  if (!planPath) {
+    // tide-change-db-first 1.3：openspec 目录缺文件（仅 PG 立案 / 旧文件缺失）时
+    // 从 PG changes 行补齐渲染后重试一次——lane 仓是 main 的检出，PG-only 的 change
+    // 还没 commit；行在就能调度，不再退回 legacy 单卡路径（旧文件缺失 ≠ change 不存在）。
+    try {
+      const baseRoot = planRootRepo || repoRoot;
+      if (baseRoot) {
+        const { materializeChangeFromPgById } = await import("./tide-change-render.mjs");
+        const mat = await materializeChangeFromPgById(change, { root: baseRoot, requireMissingSource: true });
+        if (mat) planPath = resolvePlanPathFor({ change, openspecRoot, planRootRepo, repoRoot, role: ROLE });
+      }
+    } catch { /* changes 表未建 / PG 不可用：保持旧路径 */ }
+  }
   if (!planPath) {
     planByChange.set(change, null);
     continue;
