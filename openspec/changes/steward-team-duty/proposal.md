@@ -1,7 +1,3 @@
----
-stories: [us-steward-duty-capability]
----
-
 # Proposal: steward-team-duty — 主理人团队以岗位能力承接定时值守
 
 ## Why
