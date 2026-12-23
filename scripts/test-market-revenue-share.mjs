@@ -466,3 +466,29 @@ test("跨供应商抵扣：现金 0 成交、抵扣记在池主头上，两家�
   assert.equal((await pos("vendor:acme")), alphaBefore, "alpha 头寸回到成交前");
   assert.equal((await pos("vendor:beta")), betaBefore, "beta 头寸回到成交前（含挂账）");
 });
+
+// 半分边界（tasks §32）：成交记里的抽成/分成与账本腿必须同源于**一份按分的计算**。
+// 13.45 元 × 30% = 4.035 元，恰好落在半分上：浮点 round2 给 4.03，账本整数分
+// Math.round(1345×0.3) 给 4.04 —— 两边各写各的，供应商挂账就比投影多/少一分，
+// 买家用抵扣池时还会按不存在的额度扣钱。判据取账本自己的口径（整数分）。
+test("半分边界：成交记的分成与账本腿同源（13.45 × 30% = 404/941 分）", async () => {
+  const owner = "owner@halfcent.test";
+  const buyer = "half@test.dev";
+  assert.equal((await post("/api/vendors", owner, { slug: "halfcent", displayName: "Half Cent", contact: "h@h.test" })).status, 201);
+  await seedAccount(buyer, 1007, 20);
+  const pr = await post("/api/packs", owner, { manifest: manifest("halfcent-pack"), vendor: "halfcent", pricing: { priceUsd: 13.45 } });
+  const pid = (await pr.json()).id;
+  const r = await post(`/api/packs/${pid}/purchase`, buyer, {});
+  assert.equal(r.status, 201);
+  const row = (await r.json()).purchase;
+  const platformMinor = Math.round(1345 * 0.3);
+  assert.equal(platformMinor, 404, "账本侧的口径：整数分乘比率再四舍五入");
+  assert.equal(Math.round(row.platformEarnedUsd * 100), platformMinor, "成交记抽成必须等于账本抽成腿");
+  assert.equal(Math.round(row.vendorEarnedUsd * 100), 1345 - platformMinor, "成交记分成必须等于账本供应商腿");
+  const platformLeg = (await walletOf("platform")).entries.find((entry) => entry.idempotency_key === `mkt:${row.id}:platform`);
+  assert.equal(platformLeg.amount, platformMinor);
+  const supplierLeg = (await walletOf("vendor:halfcent")).entries.find((entry) => entry.idempotency_key === `mkt:${row.id}:supplier`);
+  assert.equal(supplierLeg.amount, 1345 - platformMinor);
+  const earnings = await (await get("/api/vendors/halfcent/earnings", owner)).json();
+  assert.equal(Math.round(earnings.earnings.settledUsd * 100), 1345 - platformMinor, "收益投影 == 账本供应商腿");
+});
