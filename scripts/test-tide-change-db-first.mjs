@@ -17,6 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
+import yaml from "js-yaml";
 
 import {
   ALL_CHANGE_PHASES,
@@ -36,6 +37,13 @@ import {
   listChanges,
   setChangePhase,
 } from "../lib/tide-change-store.js";
+import {
+  materializeChangeFromPgById,
+  materializeMissingChangesFromPg,
+  renderChangeFiles,
+  renderChangeToDir,
+} from "./tide-change-render.mjs";
+import { planBuildableOf } from "./tide-drive.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -445,6 +453,252 @@ test("回填不回退已推进 phase / landed_sha；仅 PG 的行（无 openspec
     const archived = await getChange("old-change", { db });
     assert.equal(archived.phase, "archived");
     assert.equal(archived.created_at, Date.parse("2026-12-01T00:00:00.000Z"));
+  } finally {
+    db.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+// ── 5. 1.2 渲染器：行 → openspec 文件（等价 + 幂等） ─────────────────────────
+test("1.2 渲染器：changeRowFromDir 行渲染出等价 proposal/tasks.yaml/acceptance.yaml，重复渲染幂等", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "tide-change-render-"));
+  try {
+    const srcDir = path.join(tmp, "src");
+    writeFiles(srcDir, {
+      "proposal.md": PROPOSAL,
+      "tasks.yaml": TASKS_YAML,
+      "acceptance.yaml": ACCEPTANCE_YAML,
+      ".openspec.yaml": "schema: spec-driven\ncreated: 2026-12-23\n",
+    });
+    const row = changeRowFromDir("demo-change", srcDir, { now: () => Date.parse("2026-12-23T00:00:00.000Z") });
+    const files = renderChangeFiles(row);
+    assert.equal(files["proposal.md"], PROPOSAL, "proposal.md 与原文逐字节一致（intent 是全文）");
+    assert.deepEqual(
+      yaml.load(files["tasks.yaml"]),
+      yaml.load(TASKS_YAML),
+      "tasks.yaml 语义等价（含 role/harness/needs/files/acceptance.cls/note）",
+    );
+    assert.deepEqual(yaml.load(files["acceptance.yaml"]), yaml.load(ACCEPTANCE_YAML), "acceptance.yaml 语义等价");
+    assert.match(files[".openspec.yaml"], /schema: spec-driven/);
+    assert.match(files[".openspec.yaml"], /created: 2026-12-23/);
+
+    const dstRoot = path.join(tmp, "repo");
+    const r1 = renderChangeToDir(row, { root: dstRoot });
+    assert.deepEqual(r1.written.slice().sort(), [
+      ".openspec.yaml",
+      "acceptance.yaml",
+      "proposal.md",
+      "tasks.md",
+      "tasks.yaml",
+    ]);
+    const onDisk = yaml.load(fs.readFileSync(path.join(dstRoot, "openspec/changes/demo-change/tasks.yaml"), "utf8"));
+    assert.deepEqual(onDisk, yaml.load(TASKS_YAML));
+
+    const r2 = renderChangeToDir(row, { root: dstRoot });
+    assert.deepEqual(r2.written, [], "第二次渲染不应写盘（幂等）");
+    assert.equal(r2.unchanged.length, 5);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("1.2/1.3 仅 PG 立案（无文件目录）→ materialize 渲染三件套并可被 planBuildableOf 放行", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "tide-change-pg-only-"));
+  const db = makeSqliteDb();
+  try {
+    await ensureChangesTable({ db });
+    const tasks = [
+      {
+        id: "1.1",
+        kind: "implement",
+        role: "tide-implementer",
+        change: "pg-only-change",
+        harness: "doubao",
+        files: ["lib/pg-only.js"],
+        acceptance: [
+          { id: "gate-1", kind: "command-succeeds", command: "node --test scripts/test-x.mjs", cls: "codeable" },
+        ],
+        cls: "codeable",
+        priority: 5,
+      },
+    ];
+    await createChange(
+      {
+        changeId: "pg-only-change",
+        phase: "planned",
+        blueprintId: "us-demo-story",
+        intent: PROPOSAL.replace(/demo-change/g, "pg-only-change"),
+        acceptance: {
+          scenarios: yaml.load(ACCEPTANCE_YAML).scenarios,
+          tasks,
+          meta: { review_verify: "combined" },
+        },
+        filesUnion: ["lib/pg-only.js"],
+      },
+      { db, now: () => 1000 },
+    );
+
+    // 对照（旧实现）：只有 PG 行、没有 openspec 目录 → 调度前置判据拒绝
+    const before = planBuildableOf("pg-only-change", { repo: tmp });
+    assert.equal(before.ok, false);
+    assert.match(before.reason, /change dir missing/);
+
+    const mat = await materializeMissingChangesFromPg({ root: tmp, db });
+    assert.deepEqual(mat.materialized.map((m) => m.changeId), ["pg-only-change"]);
+    assert.deepEqual(mat.materialized[0].written.slice().sort(), [
+      ".openspec.yaml",
+      "acceptance.yaml",
+      "proposal.md",
+      "tasks.md",
+      "tasks.yaml",
+    ]);
+
+    const dir = path.join(tmp, "openspec/changes/pg-only-change");
+    const rendered = yaml.load(fs.readFileSync(path.join(dir, "tasks.yaml"), "utf8"));
+    assert.equal(rendered.review_verify, "combined", "tasks.yaml 顶层 meta 保留");
+    assert.equal(rendered.tasks[0].cls, "codeable", "任务级 cls 保留");
+    assert.equal(rendered.tasks[0].priority, 5, "任务级 priority 保留");
+    assert.equal(rendered.tasks[0].acceptance[0].command, "node --test scripts/test-x.mjs");
+    assert.equal(yaml.load(fs.readFileSync(path.join(dir, "acceptance.yaml"), "utf8")).scenarios.length, 2);
+
+    // 下一拍调度前置判据放行：仅 PG 立案（无文件、未 commit）即可进入 first_dispatch
+    const after = planBuildableOf("pg-only-change", { repo: tmp });
+    assert.equal(after.ok, true, `planBuildableOf 应放行仅 PG 立案的 change：${JSON.stringify(after)}`);
+
+    // 重复 materialize 幂等：已经有全部文件 → 不再写
+    const again = await materializeMissingChangesFromPg({ root: tmp, db });
+    assert.deepEqual(again.materialized, []);
+  } finally {
+    db.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("1.3 旧文件缺失（目录只剩 notes/ 残骸）：PG 行在 → materialize 补齐，调度判据照常放行", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "tide-change-residue-"));
+  const db = makeSqliteDb();
+  try {
+    await ensureChangesTable({ db });
+    writeFiles(path.join(tmp, "openspec/changes/residue-change"), {
+      "notes/verify-1.md": "# old verify\n",
+    });
+    await createChange(
+      {
+        changeId: "residue-change",
+        phase: "executing",
+        intent: PROPOSAL.replace(/demo-change/g, "residue-change"),
+        acceptance: {
+          scenarios: [],
+          tasks: [
+            {
+              id: "1.1",
+              kind: "implement",
+              role: "tide-implementer",
+              change: "residue-change",
+              files: ["lib/residue.js"],
+              acceptance: [{ id: "gate-1", kind: "command-succeeds", command: "node --test scripts/test-x.mjs" }],
+            },
+          ],
+        },
+        filesUnion: ["lib/residue.js"],
+      },
+      { db, now: () => 2000 },
+    );
+
+    // 对照（旧实现）：目录存在但只有 notes/ → 判死
+    const before = planBuildableOf("residue-change", { repo: tmp });
+    assert.equal(before.ok, false);
+    assert.match(before.reason, /neither tasks\.yaml nor tasks\.md/);
+
+    const res = await materializeChangeFromPgById("residue-change", { root: tmp, db });
+    assert.ok(res && res.written.includes("tasks.yaml"));
+    // 残骸 notes 不被删（只补缺文件，不清理现场）
+    assert.ok(fs.existsSync(path.join(tmp, "openspec/changes/residue-change/notes/verify-1.md")));
+
+    const after = planBuildableOf("residue-change", { repo: tmp });
+    assert.equal(after.ok, true, `补齐后应放行：${JSON.stringify(after)}`);
+
+    // 已存在文件不覆盖：再 materialize 同一行无缺文件 → null
+    assert.equal(await materializeChangeFromPgById("residue-change", { root: tmp, db }), null);
+  } finally {
+    db.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+test("1.3 归档护栏：PG 行还是 planned 但 archive/ 已有归档 → 绝不渲染回 active", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "tide-change-archive-guard-"));
+  const db = makeSqliteDb();
+  try {
+    await ensureChangesTable({ db });
+    writeFiles(path.join(tmp, "openspec/changes/archive/2026-12-24-archived-race"), {
+      "proposal.md": "# archived\n",
+      "tasks.yaml": "tasks: []\n",
+    });
+    // 归档后 phase 同步未接：PG 行仍是 planned（陈旧行）
+    await createChange(
+      {
+        changeId: "archived-race",
+        phase: "planned",
+        intent: "# stale row\n",
+        acceptance: { scenarios: [], tasks: [] },
+      },
+      { db },
+    );
+
+    const res = await materializeMissingChangesFromPg({ root: tmp, db });
+    assert.deepEqual(res.materialized, [], "归档 change 不得被渲染回 active（否则每拍复活）");
+    assert.equal(
+      fs.existsSync(path.join(tmp, "openspec/changes/archived-race")),
+      false,
+      "不得创建 active 目录",
+    );
+    assert.equal(await materializeChangeFromPgById("archived-race", { root: tmp, db }), null);
+  } finally {
+    db.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("1.3 批量渲染不补存量 change：盘上已有 proposal/tasks.md 的老 change 不写脏主树", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "tide-change-legacy-skip-"));
+  const db = makeSqliteDb();
+  try {
+    await ensureChangesTable({ db });
+    // 老 change：只有散文式 tasks.md + proposal.md，没有 tasks.yaml
+    const dir = path.join(tmp, "openspec/changes/legacy-prose-change");
+    writeFiles(dir, {
+      "proposal.md": "# legacy\n",
+      "tasks.md": "## 1.1 do something\n- [x] done\n",
+    });
+    await createChange(
+      {
+        changeId: "legacy-prose-change",
+        phase: "planned",
+        intent: "# legacy\n",
+        acceptance: {
+          scenarios: [],
+          tasks: [{ id: "1.1", title: "do something", files: [], acceptance: [] }],
+        },
+      },
+      { db },
+    );
+
+    const res = await materializeMissingChangesFromPg({ root: tmp, db });
+    assert.deepEqual(res.materialized, [], "存量 change 不得被批量补渲染");
+    assert.equal(
+      fs.existsSync(path.join(dir, "tasks.yaml")),
+      false,
+      "不得给老 change 伪造 tasks.yaml（会写成 untracked 脏文件）",
+    );
+    assert.equal(
+      await materializeChangeFromPgById("legacy-prose-change", { root: tmp, db, requireMissingSource: true }),
+      null,
+      "调度兜底（requireMissingSource）同样不给老 change 补 tasks.yaml",
+    );
+    // 显式 topUpExisting 才补
+    const topUp = await materializeMissingChangesFromPg({ root: tmp, db, topUpExisting: true });
+    assert.equal(topUp.materialized.length, 1);
+    assert.ok(fs.existsSync(path.join(dir, "tasks.yaml")));
   } finally {
     db.close();
     fs.rmSync(tmp, { recursive: true, force: true });
