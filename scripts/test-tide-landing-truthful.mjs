@@ -688,7 +688,14 @@ test("end-to-end 负例：真进程 regate 对 merge 卡，gate pass 但交付�
 test("end-to-end 正例：真进程 regate 对 merge 卡，交付 laneSha 是 gitee/main 祖先 → done", () => {
   const fx = makeE2eLedger();
   try {
-    const mainSha = git(["rev-parse", "gitee/main"], REPO_ROOT);
+    // 公开快照 CI 的 checkout 只有 main/HEAD，没有 gitee 远端（2026-12-23 CI shard8
+    // 实测：rev-parse gitee/main → fatal: ambiguous argument）。同一语义取本地 main：
+    // tide-regate 的 deliveryLandedOnMain 也按 [gitee/main, main] 逐个试 ref。
+    const mainRef = ["gitee/main", "main", "HEAD"].find((ref) => {
+      try { git(["rev-parse", "--verify", `${ref}^{commit}`], REPO_ROOT); return true; } catch { return false; }
+    });
+    assert.ok(mainRef, "本仓应有可解析的 main 引用（gitee/main | main | HEAD）");
+    const mainSha = git(["rev-parse", mainRef], REPO_ROOT);
     recordTaskEvent(fx.implementTaskId, DELIVERY_LAND_EVENT.landed, {
       detail: { laneSha: mainSha, mainSha, via: "ff" },
     });
