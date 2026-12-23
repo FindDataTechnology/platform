@@ -21,7 +21,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { trimServersToFace, serversFromFace, describeTrim, dedupeServerEntries } = await import(
+const { trimServersToFace, serversFromFace, allowedServersWithBaseline, describeTrim, dedupeServerEntries } = await import(
   path.join(here, "../lib/mcp-post-trim.js")
 );
 
@@ -350,4 +350,26 @@ test("18. 声明非空且能解析 ⇒ 按声明裁剪", { skip: !faceForPresetF
   }];
   const face = faceForPresetFromPacks(packs, "intel-tech");
   assert.deepEqual(Object.keys(face), ["websearch"]);
+});
+
+// ── 平台底座：文档库 + 智语 + 记忆对所有智能体可见 ─────────────────────────
+test("allowedServersWithBaseline: 岗位面 + 平台基线一起作为 keep 集", () => {
+  const rows = [
+    ...OBLIGATION_ROWS.map((r) => r.config.serverName),
+    "library",
+    "zhiyu-manager",
+  ].map(row);
+  const allowed = allowedServersWithBaseline({ "facet-market": ["facet_market_pack_browse"] }, [
+    "library",
+    "zhiyu-manager",
+  ]);
+  const names = trimServersToFace(rows, { allowed, keepMemory: true }).map((e) => e.config.serverName).sort();
+  assert.deepEqual(names, ["fd-memory", "fleet", "fleet-architect", "library", "zhiyu-manager"]);
+});
+
+test("基线豁免不新增行：insert 没有的 library / zhiyu-manager 不会被造出来", () => {
+  const rows = OBLIGATION_ROWS.map((r) => r.config.serverName).map(row);
+  const allowed = allowedServersWithBaseline({}, ["library", "zhiyu-manager"]);
+  const names = trimServersToFace(rows, { allowed, keepMemory: true }).map((e) => e.config.serverName).sort();
+  assert.deepEqual(names, ["fd-memory", "fleet", "fleet-architect"]);
 });

@@ -270,8 +270,11 @@ test("⑤ 真 ACP + 外部槽：两任务并行、各自 session、finally 后 a
   await adapter.start();
   const runner = new AcpTaskRunner({ adapter, log: { log() {}, warn() {}, error() {} } });
   try {
-    registerTideCard(card(w, 0, { taskId: "acp-0" }));
-    registerTideCard(card(w, 1, { taskId: "acp-1" }));
+    // Distinct changes: this case exercises ACP external-slot parallelism, and
+    // tide-intra-change-parallel 1.1's same-change claim gate would reject the
+    // second card if both shared changeId + whitelist (2026-12-24 CI shard 2).
+    registerTideCard(card(w, 0, { taskId: "acp-0", changeId: "tide-acp-parallel-a" }));
+    registerTideCard(card(w, 1, { taskId: "acp-1", changeId: "tide-acp-parallel-b" }));
     offerTask("acp-0");
     offerTask("acp-1");
     const slot = (label, fn) => p.runExternalInSlot(label, fn, { timeoutMs: 5000 });
