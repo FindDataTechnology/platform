@@ -42,3 +42,13 @@ export function CloudOff({ className, ...props }: React.SVGProps<SVGSVGElement>)
     </svg>
   )
 }
+
+/** 关闭键的叉（lucide v0.469.0 的 X，ISC，路径逐字）。 */
+export function X({ className, ...props }: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...BASE} className={className} {...props}>
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
+    </svg>
+  )
+}
