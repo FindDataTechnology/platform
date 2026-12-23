@@ -106,7 +106,10 @@ test("archived fallback: ambiguous active-face validate falls back to --archived
   const r = await probe({ changeId: "demo-change" });
   assert.equal(r.status, "pass", JSON.stringify(r));
   assert.match(r.output, /2026-12-11-demo-change/);
-  assert.equal(calls.length, 2, "active-face call + archived call");
+  // active-face call → ambiguous：先按 CLI 的提示试 `--type spec` 消歧（仍不可判）→ 再落 archived 面。
+  assert.equal(calls.length, 3, "active-face call + --type spec disambiguation + archived call");
+  assert.match(calls[1], /--type spec/);
+  assert.match(calls.at(-1), /--archived/);
 });
 
 // ── 2026-12-14: the ci check judges the CODE suite, not every workflow ────────
@@ -138,4 +141,34 @@ test("a CI red still fails as before", async () => {
   const v = await probe();
   assert.equal(v.status, "fail");
   assert.ok(String(v.failures?.[0] ?? "").startsWith("CI:"));
+});
+
+test("已归档后残留的 ghost notes/ 目录不再判 change directory incomplete（走 archived 面判 pass）", async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { buildOpenSpecProbe } = await import("./tide-gate-probes.js");
+  const root = mkdtempSync(path.join(os.tmpdir(), "openspec-ghost-"));
+  try {
+    mkdirSync(path.join(root, "openspec/changes/demo-change/notes"), { recursive: true });
+    writeFileSync(path.join(root, "openspec/changes/demo-change/notes/verify-1.md"), "stale note\n");
+    const exec = async (_bin, args) => {
+      if (args[0] === "validate" && args[1] === "--archived") {
+        return { stdout: JSON.stringify({ items: [{ id: "2026-12-23-demo-change", type: "change", valid: true, issues: [] }] }) };
+      }
+      return { stdout: JSON.stringify({ status: [{ severity: "error", code: "unknown_item", message: "Unknown item 'demo-change'." }] }) };
+    };
+    const probe = buildOpenSpecProbe({ root, exec });
+    // 控制组：没有 archive 条目 → ghost 仍是半棵树，必须 fail（不许把闸放成永真）。
+    const before = await probe({ changeId: "demo-change" });
+    assert.equal(before.status, "fail", JSON.stringify(before));
+    assert.match(before.reason, /change directory incomplete/);
+    // 归档落地后：同一 ghost 目录不再触发完整度 fail，交给 archived 面。
+    mkdirSync(path.join(root, "openspec/changes/archive/2026-12-23-demo-change"), { recursive: true });
+    writeFileSync(path.join(root, "openspec/changes/archive/2026-12-23-demo-change/proposal.md"), "# demo\n");
+    const after = await probe({ changeId: "demo-change" });
+    assert.equal(after.status, "pass", JSON.stringify(after));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

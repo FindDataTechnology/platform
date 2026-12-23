@@ -141,3 +141,47 @@ test("③ merge 回合的交付白名单覆盖 archive/ 与 openspec/specs/（�
   assert.deepEqual(old.files, ["openspec/changes/tide-demo/proposal.md"]);
   assert.ok(old.skipped.some((s) => s.why === "outside_whitelist"), "旧白名单把 archive/spec 记为 outside_whitelist（红对照）");
 });
+
+test("④ step3 真把 $BR 合进 origin/main（不再自合并 no-op）；step7 push 带 --no-verify", () => {
+  const script = stewardOneShotScript({
+    change: "tide-demo",
+    repo: "/tmp/r",
+    worktree: "/tmp/w",
+    branch: "drive/tide-demo",
+    mergeTaskId: "bl-tide-demo--merge",
+  });
+  // 2026-12-23 实证：`git -C "$REPO" merge --no-ff "$BR"` 在签出 $BR 的 worktree
+  // 里是自合并（Already up to date）→ main 只拿到 openspec 文档，实现留在 drive。
+  assert.ok(!/git -C "\$REPO" merge --no-ff "\$BR"/.test(script), "不得回到自合并 no-op");
+  assert.match(script, /worktree add --detach "\$MERGE_WT" origin\/main/);
+  assert.match(script, /git -C "\$MERGE_WT" merge --no-ff "\$BR"/);
+  assert.match(script, /git -C "\$MERGE_WT" push origin HEAD:refs\/heads\/main/);
+  // 7/8：freshStart 的 merge commit 上 lint-changed 兜底会误拒 pre-push（P3 实证）。
+  assert.match(script, /git -C "\$REPO" push --no-verify origin "\$BR"/);
+  const parsed = spawnSync("bash", ["-n"], { input: script, encoding: "utf8" });
+  assert.equal(parsed.status, 0, parsed.stderr);
+});
+test("⑤ 已归档再入幂等：$CHDIR 不存在时跳过 validate/notes/archive，不再 STOP(strict_failed)", () => {
+  const script = stewardOneShotScript({
+    change: "tide-demo",
+    repo: "/tmp/r",
+    worktree: "/tmp/w",
+    branch: "drive/tide-demo",
+    mergeTaskId: "bl-tide-demo--merge",
+  });
+  // 2026-12-23 19:14 实证：交付提交已把 change 移进 archive/ 后，再跑 4/8
+  // `openspec validate tide-demo --strict` 必然失败 → exit 6，只差 push/admit 的
+  // merge 卡永远收不了口。validate/archive 必须包在 `if [ -d "$CHDIR" ]` 里。
+  const guardAt = script.indexOf('if [ -d "$CHDIR" ]; then');
+  const ensureAt = script.indexOf("openspec-ensure-purpose.mjs");
+  const archiveAt = script.indexOf("openspec archive");
+  const elseAt = script.indexOf("已归档：$CHDIR 不存在");
+  const fiAt = script.indexOf("\nfi\n", elseAt);
+  assert.ok(guardAt > 0, "必须有 [ -d \"$CHDIR\" ] 守卫");
+  assert.ok(guardAt < ensureAt && ensureAt < archiveAt, "ensure-purpose / validate / archive 都在守卫内");
+  assert.ok(elseAt > archiveAt, "已归档分支在 archive 之后");
+  assert.ok(fiAt > elseAt, "if 块要闭合");
+  assert.ok(script.indexOf("7/8 push") > fiAt, "7/8 push 在 if 块之后，两态都跑");
+  const parsed = spawnSync("bash", ["-n"], { input: script, encoding: "utf8" });
+  assert.equal(parsed.status, 0, parsed.stderr);
+});

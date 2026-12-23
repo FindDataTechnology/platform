@@ -28,7 +28,7 @@
 // that CAN be judged never loses its judge to this path.
 
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -189,10 +189,22 @@ export function buildOpenSpecProbe({
     {
       const dir = path.join(root, "openspec", "changes", String(changeId));
       if (existsSync(dir)) {
+        // A ghost dir (notes/ left behind after the change was archived) is not
+        // a half-collected tree: when the change already sits in archive/, the
+        // completeness rule does not apply — let validate fall through to its
+        // archived face below. Measured 2026-12-23: after the merge landed the
+        // archive commit on main, a leftover untracked
+        // `openspec/changes/<id>/notes/` in the checkout made the merge card's
+        // openspec gate fail with "change directory incomplete".
+        let archivedEntry = false;
+        try {
+          const archDir = path.join(root, "openspec", "changes", "archive");
+          archivedEntry = existsSync(archDir) && readdirSync(archDir).some((d) => String(d).endsWith(`-${changeId}`));
+        } catch { archivedEntry = false; }
         const has = (n) => existsSync(path.join(dir, n));
         const withSpecs = has("proposal.md") && has("specs");
         const withPlan = has("proposal.md") && (has("tasks.yaml") || has("tasks.md"));
-        if (!withSpecs && !withPlan) {
+        if (!archivedEntry && !withSpecs && !withPlan) {
           return {
             status: "fail",
             reason: `change directory incomplete: ${changeId} lacks proposal.md/specs/tasks — collector kept half the tree (收编不完整)`,
@@ -243,6 +255,30 @@ export function buildOpenSpecProbe({
     const archivedSymptom = verdict.status === "unknown" && /ambiguous|unknown item/i.test(String(verdict.reason ?? ""))
       || verdict.status === "fail" && /no deltas found/i.test(String(verdict.reason ?? ""));
     if (archivedSymptom) {
+      // Ambiguous = a ghost `openspec/changes/<id>/` (notes/ only, left over
+      // from before the archive) collides with the archived change's synced
+      // spec. A clean checkout validates that spec; resolve the ambiguity the
+      // CLI itself suggests (--type spec) before falling into --archived —
+      // whose verdict fails on the archived entry's unchecked task boxes and
+      // would block a merge card whose archive DID land (measured 2026-12-23:
+      // tide-landing-truthful archived tasks.md 1/4 ticked → archived face
+      // invalid; clean lane wt passed via the spec face).
+      if (/ambiguous/i.test(String(verdict.reason ?? ""))) {
+        try {
+          const s = await exec("openspec", ["validate", String(changeId), "--type", "spec", "--strict", "--json", "--no-interactive"], {
+            cwd: root,
+            timeout: timeoutMs,
+            maxBuffer: OPENSPEC_MAX_BUFFER,
+            encoding: "utf8",
+            stdio: ["ignore", "pipe", "pipe"],
+          });
+          const specVerdict = openspecVerdict(s?.stdout ?? "", String(changeId));
+          if (specVerdict.status !== "unknown") return specVerdict;
+        } catch (err) {
+          const specVerdict = openspecVerdict(err?.stdout ?? "", String(changeId));
+          if (specVerdict.status !== "unknown") return specVerdict;
+        }
+      }
       // `validate --archived` exits 1 whenever ANY archived entry has
       // unfinished tasks — the JSON we need is still on stdout, so read the
       // error's stdout too (the first live run swallowed it and stayed
