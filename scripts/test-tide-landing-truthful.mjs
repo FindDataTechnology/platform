@@ -650,6 +650,32 @@ function makeE2eLedger({ implementSuffix = "1.1" } = {}) {
   return { dir, dbFile, verdictFile, changeId, implementTaskId, mergeTaskId, fixtureFile };
 }
 
+// 公开快照 CI 不装 openspec CLI（workflow 没有全局安装步骤）：gate 的 openspec
+// 探针回 unknown → 整个闸 unknown → e2e 两个用例 exit 2 全红（2026-12-23 unit
+// shard 8/8 实测）。e2e 判的是 merge 落地判据，不是 openspec 校验本身：PATH 上
+// 找不到 openspec 时把最小 validate 桩放进 fx.dir/bin 前置到 PATH，只对夹具
+// change 回 valid:true；本机装了真 CLI 时 PATH 原样不动。
+function e2ePathWithOpenspecStub(fx) {
+  const dirs = String(process.env.PATH ?? "").split(path.delimiter).filter(Boolean);
+  const hasReal = dirs.some((d) => {
+    try { accessSync(path.join(d, "openspec"), constants.X_OK); return true; } catch { return false; }
+  });
+  if (hasReal) return process.env.PATH ?? "";
+  const binDir = path.join(fx.dir, "bin");
+  mkdirSync(binDir, { recursive: true });
+  writeFileSync(path.join(binDir, "openspec"), [
+    "#!/bin/sh",
+    "# fixture stub: gate openspec probe only needs a JSON verdict for the fixture change",
+    'if [ "$1" = "validate" ]; then',
+    '  printf \'{"items":[{"id":"%s","valid":true}]}\\n\' "$2"',
+    "  exit 0",
+    "fi",
+    "exit 0",
+    "",
+  ].join("\n"), { mode: 0o755 });
+  return `${binDir}${path.delimiter}${process.env.PATH ?? ""}`;
+}
+
 function runE2eRegate(fx, taskId) {
   const res = spawnSync(process.execPath, [
     new URL("./tide-regate.mjs", import.meta.url).pathname,
@@ -662,6 +688,7 @@ function runE2eRegate(fx, taskId) {
     timeout: 120_000,
     env: {
       ...process.env,
+      PATH: e2ePathWithOpenspecStub(fx),
       TIDE_DB: fx.dbFile,
       TIDE_CI_VERDICT_FILE: fx.verdictFile,
       TIDE_WAIVE_EVAL: "1",
