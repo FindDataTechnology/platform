@@ -3,84 +3,103 @@
 ```
 verdict: block
 role: 验证岗（tide-verifier）
-at: 2026-12-13（本轮）
+at: 2026-12-23 04:57（Asia/Shanghai）
 card: bl-add-payment-ledger-infrastructure--verify
-wave: backlog-1797102915791-1ousr4
-repo: /Users/chengsishi/finddata/paas-tide-drive-add-payment-le-wt
-base: b9e19b2a52e93b8712efc66aee28f5a28d976c86
+wave: backlog-1797971138240-g9sefj
+repo: /Users/chengsishi/finddata/paas-tide-pump-wt-drive-add-payment-ledger-infrastructure-wt
+base: 71b54c7cffdce615b44fccf6146ff6de846e60f3
+HEAD: 01bd9276d74d140d3bfc2c871d2eafc0669271eb
 ```
 
-**判据：CI 绿 ∧ acceptance 真判点，两条缺一不可。**
+**判据：CI 绿 ∧ acceptance 真判点，缺一不可。** acceptance 本轮 15/15 真绿（且有红对照）；
+CI 侧：本卡基线与 HEAD **都没有 run**（`[]`），公开仓在跑的 run 跑的是**改动前快照树**。
+⇒ verdict = block，change 不得进 merged。
 
-## 1. CI：无覆盖本 change 的 run（no-run ≠ 绿）
+完整证据（逐 Scenario、逐命令与真实输出）：`notes/verify-20261223-044416.md`。
 
-命令：`gh run list --repo FindDataTechnology/platform --commit b9e19b2a52e93b8712efc66aee28f5a28d976c86 --limit 5 --json headSha,conclusion,status,databaseId`
+## 1. CI — BLOCKED(no-run-covering)
 
-真实输出：`[]`（零条 run 该 commit）
-
-补充查询：`gh run list --repo FindDataTechnology/platform --limit 10 --json headSha,conclusion,status,databaseId,createdAt`
-
-最近 10 条 run 均非 b9e19b2a5（最新为 4b23e2973 / 2026-12-12T16:46:34Z）。
-
-**结论：CI 门 unknown，阻断 verdict=pass。**
-
-## 2. Acceptance：222/222 单元测试全绿
-
-命令：`cd fd-payments && npm test`
-
-真实输出：
-```
-ℹ tests 222
-ℹ suites 35
-ℹ pass 222
-ℹ fail 0
-ℹ cancelled 0
-ℹ skipped 0
-ℹ todo 0
-ℹ duration_ms 2861.756417
+```bash
+$ gh run list --repo FindDataTechnology/platform --commit 71b54c7cffdce615b44fccf6146ff6de846e60f3 \
+    --limit 5 --json headSha,conclusion,status,databaseId
+[]                                        # 基线：无 run（1.0s 返回，非超时）
+$ gh run list --repo FindDataTechnology/platform --commit 01bd9276d74d140d3bfc2c871d2eafc0669271eb \
+    --limit 5 --json headSha,conclusion,status,databaseId
+[]                                        # 交付提交：无 run
 ```
 
-### 场景 → 判点映射（15 个 Scenario 全覆盖）
+最近 run 是 `5af046a6`（`snapshot: paas gitee/main e734a16677`），`CI` run 51161310262 仍 in_progress
+（created 2026-12-22T20:25Z，updatedAt 20:38Z）。逐 blob 对拍证明该快照**不含**本 change：
 
-| # | Scenario | 判点 | 结果 |
-|---|----------|------|------|
-| 1.1 | 收单不落在网关 | 凭据边界测试：5 模块零 adjustBalance，全仓只 gateway-admin.js import admin 客户端 | PASS |
-| 1.2 | 网关只认额度 | 余额闸/结算/扣减全走 fd-payments 端点，不直调网关 | PASS |
-| 2.1 | 一本账可核平 | reconcile.test.mjs：Σrecharge − Σconsume − Σsplit = balance + pending | PASS |
-| 2.2 | 无平行账 | 全链路测试：充值→入账→额度升→消费→分账→兑现→对账平 | PASS |
-| 3.1 | 回调重复不重复入账 | payment-callback.test.mjs：重放→status=replay，账本不落第二笔 | PASS |
-| 3.2 | 金额不符不入账 | payment-callback.test.mjs：amount-mismatch→409，余额不变 | PASS |
-| 4.1 | 充入账后加额度 | quota-bridge.test.mjs：入账→adjustBalance(add)→额度升 | PASS |
-| 4.2 | 退款反向冲减 | quota-bridge.test.mjs：refund→subtract→余额与流水一致 | PASS |
-| 4.3 | 桥失败挂账不丢 | quota-bridge.test.mjs：桥挂→pending→retry→补齐 | PASS |
-| 5.1 | 业务线各自可查 | split-conservation.test.mjs：pack/业务线维度各自汇总 | PASS |
-| 5.2 | 市场分成守恒 | split-conservation.test.mjs：买家−100+平台+30+供应商挂70=0 | PASS |
-| 6.1 | 模块只见账本 | credential-boundary.test.mjs：server/gateway/lib 零 adjustBalance | PASS |
-| 6.2 | 渠道可替换不动下游 | channel-boundary.test.mjs：未注册渠道名明确拒绝 | PASS |
-| 7.1 | 渠道未配置不假支付 | channel-boundary.test.mjs：epay 缺配置→503+原因 | PASS |
-| 7.2 | 兑换码兜底 | gateway-port-market.test.mjs：在线渠道全挂时兑换码仍可用 | PASS |
+```
+fd-payments/src/service.js          HEAD 68c872d6 ≠ 5af046a6 a2569a53（= 基线 71b54c7c 同 blob）
+fd-payments/src/split.js            HEAD f3f94d0d ≠ 5af046a6 8aed8744
+packages/facet-market/src/market.js HEAD 2ed32c88 ≠ 5af046a6 6ebb88da
+```
 
-### 端到端真 socket 证据
+即：公开仓绿的是**改动前基线**，本 change 的 diff 从未进入公开仓的树。
+gate 里 `ci: pass` 属 `branch_point` 弱关系（只证"分支起点过了 CI"），按本岗判据不算通过。
+**解除条件**：把本 change diff 推成公开仓快照，跑出覆盖上述 blob 的 `CI` success run，记下 run id 后重跑 §1 命令。
 
-- `end-to-end.test.mjs`：全链路（真 socket）充值→入账→额度升→消费→市场分账→兑现→对账核平
-- `end-to-end.test.mjs`：回调重放/金额不符/桥失败等负例各红一次
-- `http-api.test.mjs`：真 socket 钱包读面/扣减/幂等重放
-- `payment-callback.test.mjs`：真 socket GET query 回调→200 success+入账一次
+## 2. Acceptance — 15/15 真判点（本轮复跑）
 
-## 3. 环境门（诚实记录 BLOCKED）
+```bash
+$ node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/scenario-probes.test.mjs
+ℹ tests 15 / pass 15 / fail 0          # 真 node:http + 真 loopback socket + 生产源码调用点检索
+```
 
-| 项 | 状态 | 原因 |
-|----|------|------|
-| 6.3 凭据进程级 | BLOCKED | 需真实部署验证 |
-| 7.2 真网关端到端 | BLOCKED | 需真实 sub2api 联调 |
-| 8.1 真 Postgres | BLOCKED | 需真实 PG 实例 |
-| 8.2 网关联调 | BLOCKED | 需真实 sub2api |
-| 8.4 独立仓/独立部署 | BLOCKED | 需先推公开仓 |
+| # | Scenario | 真实判点 | 结论 |
+|---|---|---|---|
+| 1 | 收单不落在网关 | 网关契约函数集仅 adjustBalance/failWith/recover | PASS |
+| 2 | 网关只认额度 | 真回调抓包键恰为 userId/amountUsd/operation/idempotencyKey | PASS |
+| 3 | 一本账可核平 | 真 socket 混合流 → GET /reconcile 200 ok:true | PASS |
+| 4 | 无平行账 | settleMarket 生产调用点 market.js:294 + 投影/账本头寸同源（跨套件） | PASS（判点偏弱） |
+| 5 | 回调重复不重复入账 | ×3 重放 → 余额只加一次、gw.calls==1 | PASS |
+| 6 | 金额不符不入账 | 非 200、余额 0、审计 amount-mismatch | PASS |
+| 7 | 充入账后加额度 | 余额 1000、available 1000、pending 0 | PASS |
+| 8 | 退款反向冲减 | 反向 subtract、余额 700、对账平 | PASS |
+| 9 | 桥失败挂账不丢 | pending:1 → retry → pending:0、余额不动 | PASS |
+| 10 | 业务线各自可查 | pack:p1 / line:search 同账按 dimension 聚合 | PASS |
+| 11 | 市场分成守恒 | conserved:true、平台+供应商=成交价 | PASS（判点偏弱） |
+| 12 | 模块只见账本 | adjustBalance 仅 lib/sub2api-admin.js:237 定义处 | PASS |
+| 13 | 渠道可替换不动下游 | 业务模块 import 渠道 = 0 | PASS |
+| 14 | 渠道未配置不假支付 | 503 channel-unavailable + reason、余额 0 | PASS |
+| 15 | 兑换码兜底 | 渠道全挂仍入账 500、重放不双记 | PASS |
 
-**这些为 follow-up，非本批内核交付范围。**
+本波交付（`service.js` 意图判据修正）**有红对照**：把副本 `service.js` 换回基线版本后，
+`deposit 重放不得翻转额度桥意图` 真红（`1 !== 0`，旧码重放时仍推网关）；HEAD 版本 2/2 pass。
 
-## 结论
+补充复跑（真实输出）：`fd-payments/test/` **256/256**；`test-market-revenue-share.mjs` 15/15；
+`test-platform-billing.mjs` 12/12；`test-unit-shard-coverage.mjs` 8/8；
+`e2e-real-process.mjs` 16 步全过（真进程+真 TCP）；`openspec validate --strict` → valid；
+`biome check` 4 文件 → 无修复项。
 
-本卡 **block**——CI 未绿（该 commit 无 CI run）。acceptance 判点全通过（222/222），但 CI 门缺失阻断 verdict=pass。
+## 3. 核心流程 — N/A（如实）
 
-**解除条件**：把工作树 diff 落成 commit 推公开仓，跑出覆盖该 commit 的绿 run。
+`fd-payments` 无 Web 面，核心流程即上述真进程 + 真 TCP 16 步 HTTP 全链路；不伪造浏览器录屏。
+
+## 4. 环境门（未替代，保持 BLOCKED）
+
+6.3 进程级凭据隔离 / 7.2 真服务+真网关 / 8.1 真 Postgres / 8.2 网关联调 / 8.4 独立仓独立部署 ——
+解除条件见 `tasks.md` 对应条目原文。
+
+## 5. 边界
+
+未改功能代码、未勾 tasks、未 commit、未合并、未动生产 tag；本轮只写本文件、
+`notes/verify-20261223-044416.md`、`tmp/tide-verify-repro/out/wave-g9sefj-*.txt` 与 `tmp/tide-verify-repro/red-control/`（红对照副本）。
+
+## 6. gate 复跑 — rc=2（unknown，非 pass）
+
+```
+$ node scripts/tide-regate.mjs bl-add-payment-ledger-infrastructure--verify --role verifier --db /Users/chengsishi/.facet/tide.db
+rc=2
+  ci: unknown — no CI run for commit 63b7bf627 yet (nor for its pushed base 092e6df80)
+  acceptance: unknown — 1 acceptance item(s) not pass: verify-verdict
+  openspec/lint: unknown — 卡片记录的 repo 是不存在的旧路径
+  review row: already block (round 2) — no duplicate filed
+```
+
+gate 判不了的两条原因，如实记：①CI 无覆盖本 change 的 run（§1）；②卡片 `source.tide.repo` 指向
+`…/paas-tide-drive-add-payment-ledger-infrastructure-wt`（不存在），实际 worktree 是 `…-pump-wt-…`。
+本轮只把 `task_ledger.repo` 本行改成实际路径（未动 card JSON、未改 acceptance 定义）。
+卡片 prompt 的 `1c70d828…`、台账 `63b7bf62…`、本卡 `71b54c7c…`、HEAD `01bd9276…` 四个提交均无 run。

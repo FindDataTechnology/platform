@@ -175,7 +175,10 @@ test("跨供应商抵扣：beta 的包、买家的池在 alpha —— 现金 0�
   }
 });
 
-test("变体三：无 vendor 的付费 pack + 有池买家 → 502 invalid-argument（creditUsed>0 但没有 supplier）", async () => {
+// fact 3（2026-12-23 修后）：无 vendor 署名的付费 pack + 有池买家。旧实现把抵扣腿记到
+// supplier 上 ⇒ supplier 为 null ⇒ 账本 invalid-argument ⇒ 市场 502。抵扣腿改按收益池属主
+// （creditSupplier）记后，本单成交、池主的应收被扣、平台按「无供应商 ⇒ 全收」记账，守恒成立。
+test("变体三：无 vendor 的付费 pack + 有池买家 → 201 成交（抵扣记在池主头上）", async () => {
   // alpha 池在变体二后还剩 4 美元（投影）；用一个 1 美元的 pack 让 credit 完全覆盖。
   // 无 vendor 署名走 creator 组发布（packs.js:1785 资格：creator 组 OR 有效 vendor 绑定）
   const noVendor = await post("/api/packs", "creator@test.dev", { manifest: manifest("novendor-paid"), pricing: { priceUsd: 1, kind: "once" } }, ["creators"]);
