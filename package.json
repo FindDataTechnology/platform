@@ -18,7 +18,8 @@
     "build:react": "esbuild demo-react/index.tsx --bundle --format=iife --target=chrome110 --jsx=automatic --loader:.css=css --outdir=demo-react/out --minify --legal-comments=none --define:process.env.NODE_ENV='\"production\"'",
     "ds": "node scripts/cli.mjs",
     "measure": "node scripts/measure.mjs",
-    "fc:bridge": "node scripts/gen-fc-bridge.mjs"
+    "fc:bridge": "node scripts/gen-fc-bridge.mjs",
+    "usage": "node scripts/usage-report.mjs"
   },
   "devDependencies": {
     "@types/react": "19.3.4",
