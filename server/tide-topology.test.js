@@ -1377,6 +1377,122 @@ test("red: a non-blueprint leaf on the blueprint face is part of that face", { s
   assert.deepEqual(homeOf(rolesManifest).allowTools, ["blueprint_drafts_list"]);
 });
 
+// The home server's allowlist is a NAME LIST only while it exists. A pack may
+// declare `fullSurface: true` (schema-valid, requires a reason) or simply omit
+// `allowTools`, and `effectiveMcpTools` then treats the server as unpinned —
+// the role's narrowing decides. Measured 2026-12-23 on a clean export of the
+// live pack: with `blueprint-author` unpinned and the proposer narrowing onto
+// `["blueprint_drafts_list", "memory_query"]`, both leaves really materialized
+// while the validator booked no server-layer row and no row for the neutral
+// leaf — the "blueprint face is exactly one leaf" rule had no judge on the
+// shape that removes the allowlist entirely. R2 bans the extra leaf from
+// "pack 的 server 清单本身"; an unpinned entry is that list's strongest form.
+test("red: an unpinned blueprint-author entry (fullSurface or no allowTools) is the same face", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const homeOf = (m) => m.mcpServers.find((s) => s.registryName === "blueprint-author");
+  const unpinned = [
+    [
+      "fullSurface",
+      (entry) => {
+        delete entry.allowTools;
+        entry.fullSurface = true;
+        entry.fullSurfaceReason = "the server serves the one leaf";
+      },
+    ],
+    [
+      "no allowTools key",
+      (entry) => {
+        delete entry.allowTools;
+      },
+    ],
+  ];
+  for (const [label, mutate] of unpinned) {
+    // Shape A: the entry is unpinned but NO role keeps it. Nothing materializes,
+    // so this is a declaration-layer defect: the judgment must still name it.
+    const declared = clone(rolesManifest);
+    mutate(homeOf(declared));
+    const proposer = declared.agents.find((a) => a.id === "tide-proposer");
+    proposer.resources.mcpServers = proposer.resources.mcpServers.filter((s) => s !== "blueprint-author");
+    delete proposer.resources.mcpTools["blueprint-author"];
+    for (const agent of declared.agents) {
+      assert.ok(
+        !JSON.stringify(effectiveMcpTools(declared, agent)).includes("blueprint_save"),
+        `runtime check (${label}): no write face may materialize when nobody keeps the home server`,
+      );
+    }
+    const declaredRes = validateTideTopology({ rolesManifest: declared, fleetManifest });
+    assert.equal(declaredRes.ok, false, `${label}: an unpinned home entry must not pass even when undeclared by roles`);
+    assert.ok(
+      declaredRes.errors.some(
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+          /blueprint-author/.test(e.error) &&
+          /unpinned/i.test(e.error),
+      ),
+      `${label}: no server-layer FORBIDDEN naming the unpinned home entry: ${JSON.stringify(declaredRes.errors)}`,
+    );
+
+    // Shape B: the same entry with the proposer's narrowing widened. The write
+    // face and the neutral memory leaf really arrive; both must be booked.
+    const widened = clone(rolesManifest);
+    mutate(homeOf(widened));
+    const widenedProposer = widened.agents.find((a) => a.id === "tide-proposer");
+    widenedProposer.resources.mcpTools["blueprint-author"] = [
+      "blueprint_drafts_list",
+      "blueprint_save",
+      "memory_query",
+    ];
+    assert.deepEqual(
+      effectiveMcpTools(widened, widenedProposer)["blueprint-author"],
+      ["blueprint_drafts_list", "blueprint_save", "memory_query"],
+      `${label}: runtime check — the unpinned entry must really hand over every narrowed leaf`,
+    );
+    const widenedRes = validateTideTopology({ rolesManifest: widened, fleetManifest });
+    assert.equal(widenedRes.ok, false, `${label}: an unpinned home entry widened by role must not pass`);
+    assert.ok(
+      widenedRes.errors.some(
+        (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /blueprint_save/.test(e.error),
+      ),
+      `${label}: the write leaf was not booked FORBIDDEN: ${JSON.stringify(widenedRes.errors)}`,
+    );
+    assert.ok(
+      widenedRes.errors.some(
+        (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /memory_query/.test(e.error),
+      ),
+      `${label}: the neutral leaf was not booked FORBIDDEN: ${JSON.stringify(widenedRes.errors)}`,
+    );
+
+    // Shape C: a SHADOWED unpinned entry (declared before the clean one). The
+    // runtime keeps the clean entry, so nothing materializes — but R2 judges
+    // the pack's server list itself, and a shadowed unpinned entry promises
+    // the whole face. The copy must be shallow-cloned, or mutating it would
+    // also unpin the surviving entry.
+    const shadowed = clone(rolesManifest);
+    shadowed.mcpServers = [{ ...homeOf(shadowed) }, ...shadowed.mcpServers];
+    mutate(shadowed.mcpServers[0]);
+    const shadowProposer = shadowed.agents.find((a) => a.id === "tide-proposer");
+    assert.deepEqual(
+      effectiveMcpTools(shadowed, shadowProposer)["blueprint-author"],
+      ["blueprint_drafts_list"],
+      `${label}: runtime check — the shadowed entry must not be the one that wins`,
+    );
+    const shadowRes = validateTideTopology({ rolesManifest: shadowed, fleetManifest });
+    assert.equal(shadowRes.ok, false, `${label}: a shadowed unpinned entry must not pass`);
+    assert.ok(
+      shadowRes.errors.some(
+        (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /blueprint-author/.test(e.error) && /unpinned/i.test(e.error),
+      ),
+      `${label}: no server-layer FORBIDDEN naming the shadowed unpinned entry: ${JSON.stringify(shadowRes.errors)}`,
+    );
+  }
+
+  // Green half: the live home entry keeps the one-leaf allowlist, so the new
+  // branch does not fire on the untouched pack.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(live.ok, true, JSON.stringify(live.errors));
+  assert.deepEqual(homeOf(rolesManifest).allowTools, ["blueprint_drafts_list"]);
+});
+
 test("red: pipeline mode and undeclared harness are rejected", () => {
   const { rolesManifest, fleetManifest } = load();
   const f = clone(fleetManifest);
