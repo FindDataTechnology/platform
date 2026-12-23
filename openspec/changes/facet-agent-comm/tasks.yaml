@@ -1,0 +1,131 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-agent-comm
+    harness: doubao
+    files:
+      - lib/agent-message.js
+      - lib/agent-message.test.mjs
+    acceptance:
+      - id: agent-message-pure-domain
+        kind: command-succeeds
+        command: node --test lib/agent-message.test.mjs
+        note: |
+          纯函数全验（node:test，无 IO）：
+          (A1) SCHEMA === "facet-agent-message/v0"；ADDRESS_KINDS 5 种；parseAddress 接受 role:tide-steward / user:owner / topic:tide.blockers，
+               拒绝 session:abc（invalid_address_kind）、role:（invalid_address_id）、含空白 id；formatAddress 往返一致；
+          (A2) MESSAGE_FORMS 七种：notice/topic(none)、alert(ack,30m,high)、request(ack,24h)、ask(reply,1h)、handoff(ack,4h)、delegate(result,4h)；
+          (A3) createEnvelope：缺 title / 未知 form / 非法地址 → 抛 AgentMessageError（带 code）；request 缺省 dueAt=now+24h、notice dueAt=null；
+          (A4) 状态机：open→acked→resolved、open→answered→resolved 合法；resolved 再 resolved 抛 illegal_transition；
+               resolved/expired → open 允许且 reopenCount+1、resolvedAt 清空；
+          (A5) obligationOf：request open owed=true；dueAt+1 overdue=true；notice owed=false；ask answered 后 owed=false；
+          (A6) dedupeFingerprint：同义大小写/空白稳定、sha 与数字归一；不同文本不同 fp；
+          (A7) renderInboxBlock：空列表返回 ""；有消息含 "## 未读收件箱"、[form/priority/state] 标签、id、from、title、refs；标题内换行被压平；
+          负例（必须红）：删掉 illegal_transition 检查 → A4 红；notice 也 owed → A5 红。
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-agent-comm
+    needs: ["1.1"]
+    harness: doubao
+    files:
+      - lib/agent-message-store.js
+      - lib/agent-message-store.test.mjs
+    acceptance:
+      - id: agent-message-store
+        kind: command-succeeds
+        command: node --test lib/agent-message-store.test.mjs
+        note: |
+          存储全验（临时目录 better-sqlite3 夹具）：
+          (A1) ensureSchema 建 agent_messages 表 + 索引；openAgentMessageDb({sqlitePath}) 走 sqlite 后端；
+          (A2) insert 往返：from/to/refs/state/occurrences 一致；同 dedupeKey 连续 insert 3 次 → 1 行、occurrences=3、后两次 merged=true；
+          (A3) resolve 后同 dedupeKey 再 insert → 新开一行（旧行仍 resolved）；
+          (A4) transition 走纯函数状态机（resolved 再 resolve 报错、不改行）；transition 写 ackedBy/resolvedBy/resolution/timestamps；
+          (A5) listInbox 按 to 地址过滤、按优先级+createdAt 排序、不含 resolved/expired（默认）；
+          (A6) overdue(now) 只返回未结且 due_at<now 且 obligationOf().overdue 的消息；resolved 的不在；
+          (A7) collectStewardInbox({env without PG}) → {ok:true, skipped:"no_pg_target"}；
+          负例（必须红）：dedupe 查询忽略 state <> 'resolved' → A3 红。
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: facet-agent-comm
+    needs: ["1.2"]
+    harness: doubao
+    files:
+      - scripts/agent-msg.mjs
+      - scripts/test-agent-msg.mjs
+      - facet/cli/facet.js
+    acceptance:
+      - id: agent-msg-cli
+        kind: command-succeeds
+        command: bash -c 'node --test scripts/test-agent-msg.mjs && node --test scripts/test-facet-cli-help.mjs'
+        note: |
+          CLI 全验（临时 sqlite 夹具，--store <path>）：
+          (A1) send request → 输出 {ok:true, created:true, message:{id,form,state:"open",...}}；inbox --to role:tide-steward 能看到；
+          (A2) ack → state=acked；resolve --note → resolved、resolvedBy 写入；list --overdue 能看到过期未结；
+          (A3) ask + reply：reply 生成 replyTo=父 id、同 threadId 的回复；父消息 state=answered；原发件人 inbox 有回复；
+          (A4) 非法地址 / 未知子命令 → exit 2 且 stderr 是 JSON 错误；操作不存在的 id → exit 1；
+          (A5) facet msg 拦截存在：facet/cli/facet.js 有 `if (rawArgs[0] === "msg") {` 且 COMMANDS 目录含 name:"msg"；
+               node --test scripts/test-facet-cli-help.mjs 绿（目录集合 == dispatcher 接受集合）。
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-agent-comm
+    needs: ["1.3"]
+    harness: doubao
+    files:
+      - lib/tide-blocker-extract.js
+      - lib/tide-blocker-extract.test.mjs
+      - scripts/tide-blocker-scan.mjs
+      - scripts/test-tide-blocker-scan.mjs
+    acceptance:
+      - id: tide-blocker-extract-scan
+        kind: command-succeeds
+        command: bash -c 'node --test lib/tide-blocker-extract.test.mjs && node --test scripts/test-tide-blocker-scan.mjs'
+        note: |
+          卡点抽取 + 扫描全验（--from-json 夹具 + --store 临时 sqlite）：
+          (A1) extractBlockers 对「旧 sqlite 影子 / --db ~/.facet/tide.db / 真台账在 PG」→ category=ledger；
+               对「从未进过 main / CI 永远 unknown」→ ci；对「恒绿 / 没有区分力 / 零 diff」→ verification；
+               对「pre_existing_dirt」→ worktree；「白名单外」→ whitelist；「env-gated / 环境门」→ env；「关键坑」→ general；
+          (A2) 普通不含信号词的 summary → []；同句重复 → 去重；≤6 条、每条 ≤200 字符；
+          (A3) scan：从 fixture 扫描 → created>0；消息 form=request、to=role:tide-steward、from=role:tide-worker、
+               refs 含 task: 与 change:、dedupeKey 以 tide-blocker: 开头；
+          (A4) 第二次扫描同 fixture → created=0、merged=created、occurrences=2；
+          (A5) --dry-run 不写 store（created=0/merged=0，store 文件不新建或行数不变）；
+          负例（必须红）：把 dedupeKey 写成随机 → A4 红；把信号词表清空 → A1 红。
+  - id: "2.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-agent-comm
+    needs: ["2.1"]
+    harness: doubao
+    files:
+      - scripts/steward-duty-run.mjs
+      - scripts/tide-run-backlog.mjs
+      - lib/agent-message-store.test.mjs
+    acceptance:
+      - id: agent-comm-wiring
+        kind: command-succeeds
+        command: bash -c 'node --test lib/agent-message.test.mjs && node --test lib/agent-message-store.test.mjs && node --test test/steward-duty-workflow.test.mjs && node --test scripts/test-facet-cli-help.mjs'
+        note: |
+          接线全验：
+          (A1) scripts/steward-duty-run.mjs 在 collectTideWatchInput 后写 input.agentInbox = collectStewardInbox(...)（源码断言）；
+          (A2) scripts/tide-run-backlog.mjs promptForSpec 返回前调 renderRoleInboxPrompt(role)（无未读返回 ""，字节等价；TIDE_AGENT_INBOX=0 关闭）；
+          (A3) renderRoleInboxPrompt 对无 PG 目标返回 ""、有未结消息返回含「## 未读收件箱」的段；
+          (A4) 既有 test/steward-duty-workflow.test.mjs 与 scripts/test-facet-cli-help.mjs 全绿（未破坏旧契约）。
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: facet-agent-comm
+    needs: ["2.2"]
+    files: []
+    cls: codeable
+    acceptance:
+      - id: facet-agent-comm-e2e-green
+        kind: command-succeeds
+        command: bash -c 'openspec validate facet-agent-comm --strict && node --test lib/agent-message.test.mjs && node --test lib/agent-message-store.test.mjs && node --test scripts/test-agent-msg.mjs && node --test lib/tide-blocker-extract.test.mjs && node --test scripts/test-tide-blocker-scan.mjs && node --test scripts/test-facet-cli-help.mjs'
+        note: |
+          六份判据全绿 + openspec strict 过；真机演练：在本地 facet 库跑一次 tide-blocker-scan 与
+          facet msg inbox --to role:tide-steward，确认一条真实空转 summary 的卡点进了 steward 收件箱。

@@ -38,6 +38,7 @@ import {
   parseDutyJsonFromText,
   validateDutyOutput,
 } from "../lib/steward-duty-workflow.js";
+import { collectStewardInbox } from "../lib/agent-message-store.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -81,6 +82,13 @@ try {
   } else if (dutyId === "tide-watch") {
     input = collectTideWatchInput({ now: Date.now(), home: os.homedir(), repoRoot: ROOT, env: process.env });
     inputSource = { kind: "collected", collector: "steward-duty-workflow.collectTideWatchInput" };
+    // openspec: facet-agent-comm 2.2 — role:tide-steward 的未结收件箱（agent_messages）
+    // 随值守输入一起进 prompt；无 PG 目标时 {ok:true, skipped:"no_pg_target"}，读失败不阻断值守。
+    try {
+      input.agentInbox = collectStewardInbox({ env: process.env, now: Date.now() });
+    } catch (err) {
+      input.agentInbox = { ok: false, error: String(err?.message ?? err).slice(0, 200) };
+    }
   } else {
     input = {};
     inputSource = { kind: "empty", note: "tide-diagnose expects caller-provided context via --fixture" };
