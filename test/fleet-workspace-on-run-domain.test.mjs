@@ -15,7 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import express from "express";
 import Database from "better-sqlite3";
-import { createFleetDatabase, setFleetDatabase } from "../server/routes/fleets-db.js";
+import { createFleetDatabase, setFleetDatabase, parseWorkspaceColumn } from "../server/routes/fleets-db.js";
 import { createFleetRoutes } from "../server/routes/fleets.js";
 import { parseFleetTemplate, normalizeFleetWorkspace, workspaceError } from "../server/fleet-template.js";
 import { provisionFleetFromTemplate } from "../server/fleet-provisioner.js";
@@ -1070,4 +1070,27 @@ test("读面韧性：坏 workspace JSON 行读回 null，不拖垮列表/详情�
   } finally {
     await new Promise((r) => server.close(r));
   }
+});
+
+// The tolerant read is a pure decision: half-written text, JSON scalars/arrays,
+// and an empty column all have no declaration shape. A parseable object is
+// returned verbatim (the read face must not re-normalize what the write faces
+// stored), and `parseWorkspaceColumn` must never be the thing that throws.
+test("parseWorkspaceColumn：无声明形状读 null，可解析对象原样返回，永不抛错", () => {
+  assert.equal(parseWorkspaceColumn(null), null);
+  assert.equal(parseWorkspaceColumn(undefined), null);
+  assert.equal(parseWorkspaceColumn(""), null);
+  assert.equal(parseWorkspaceColumn('{"root":"/srv/half'), null, "半截 JSON 不得抛错");
+  assert.equal(parseWorkspaceColumn("null"), null);
+  assert.equal(parseWorkspaceColumn("42"), null, "JSON 标量不是声明");
+  assert.equal(parseWorkspaceColumn('"a string"'), null, "JSON 字符串不是声明");
+  assert.equal(parseWorkspaceColumn("[]"), null, "JSON 数组不是声明");
+  assert.equal(parseWorkspaceColumn("true"), null);
+
+  const declared = { root: "/srv/disk", members: ["m1", "m2"] };
+  assert.deepEqual(parseWorkspaceColumn(JSON.stringify(declared)), declared, "合法声明逐字节同形读回");
+  // A legacy row written before the read face normalized anything: the read
+  // face hands it back as stored, never re-normalizes (no invented members[]).
+  assert.deepEqual(parseWorkspaceColumn('{"root":"/srv/legacy"}'), { root: "/srv/legacy" });
+  assert.deepEqual(parseWorkspaceColumn('{"root":"/srv/legacy","unit":"old-label"}'), { root: "/srv/legacy", unit: "old-label" });
 });

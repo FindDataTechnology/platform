@@ -977,6 +977,66 @@ await judgeAsync("S21 agent 单独声明走通真实安装链（manifest gate �
   return { gateErrors: 0, badRefused: badErrors[0].error, dataDir: spec.dataDir, tenant: plan.tenant };
 });
 
+// ── Scenario 22: a corrupt `workspace` column must not take the read face down ─
+// The column is JSON text this module writes, but it can also be written by an
+// older generation, a manual sqlite UPDATE, or a crash mid-write. The facet read
+// face already tolerates a bad row (`facet/fleets-db.js` json(v, null)); the run
+// domain used to `JSON.parse` raw, so one half-written row made `getFleet` —
+// and therefore the whole list/detail/PATCH face — throw. A corrupt row has no
+// "same shape" to read back, so it reads as `null` (= no usable declaration);
+// every other fleet's declaration keeps reading back verbatim, and the row can
+// still be repaired through the normal PATCH face.
+await judgeAsync("S22 坏 workspace JSON 行读回 null，列表/详情不 500，且可 PATCH 修复", async () => {
+  const { parseWorkspaceColumn } = await import(path.join(REPO, "server/routes/fleets-db.js"));
+  // Pure decision first: nothing here is allowed to throw, and scalars/arrays
+  // are not declaration shapes.
+  for (const raw of [null, undefined, "", '{"root":"/srv/half', "null", "42", '"a string"', "[]", "true"]) {
+    assert.equal(parseWorkspaceColumn(raw), null, `无声明形状 ${JSON.stringify(raw)} 必须读 null 且不抛错`);
+  }
+  assert.deepEqual(parseWorkspaceColumn('{"root":"/srv/legacy"}'), { root: "/srv/legacy" }, "合法旧行原样读回（读面不重新归一）");
+
+  const file = path.join(ROOT, "s22.db");
+  const db = createFleetDatabase({ file });
+  db.createFleet({ id: "f_ok", name: "Declared", ownerEmail: "owner@local", workspace: { root: "/srv/disk", members: ["m1"] } });
+  db.createFleet({ id: "f_bad", name: "Corrupt", ownerEmail: "owner@local" });
+  const rawDb = new Database(file);
+  rawDb.prepare("UPDATE fleets SET workspace = ? WHERE id = ?").run('{"root":"/srv/half', "f_bad");
+  rawDb.close();
+
+  assert.equal(db.getFleet("f_bad").workspace, null, "坏行必须读回 null（不是抛错）");
+  assert.deepEqual(db.getFleet("f_ok").workspace, { root: "/srv/disk", members: ["m1"] }, "同库合法声明照旧同形");
+
+  setFleetDatabase(db);
+  const app = express();
+  app.use(express.json());
+  createFleetRoutes(app, { cellUserEmail: "owner@local" });
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise((resolve) => server.once("listening", resolve));
+    const base = `http://127.0.0.1:${server.address().port}/api/fleets`;
+    const list = await fetch(base);
+    assert.equal(list.status, 200, `一行坏 JSON 不得让列表读面 500，实际 ${list.status}`);
+    const byId = Object.fromEntries((await list.json()).fleets.map((f) => [f.id, f]));
+    assert.equal(byId.f_bad.workspace, null, "列表读面的坏行必须是 null");
+    assert.deepEqual(byId.f_ok.workspace, { root: "/srv/disk", members: ["m1"] }, "列表读面的合法声明照旧同形");
+
+    const detail = await fetch(`${base}/f_bad`);
+    assert.equal(detail.status, 200, `详情读面不得因同一行坏 JSON 500，实际 ${detail.status}`);
+    assert.equal((await detail.json()).fleet.workspace, null);
+
+    const patch = await fetch(`${base}/f_bad`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ workspace: { root: "/srv/repaired", members: ["m2"] } }),
+    });
+    assert.equal(patch.status, 200, `坏行必须能被 PATCH 修复，实际 ${patch.status}`);
+    assert.deepEqual(db.getFleet("f_bad").workspace, { root: "/srv/repaired", members: ["m2"] }, "修复后读面同形");
+    return { listStatus: list.status, detailStatus: detail.status, repaired: db.getFleet("f_bad").workspace };
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});
+
 const failed = results.filter((r) => r.status !== "PASS");
 console.log(`\n── summary: ${results.length - failed.length}/${results.length} PASS, ${failed.length} FAIL`);
 if (failed.length) console.log(`FAILED: ${failed.map((f) => f.id).join(" | ")}`);
