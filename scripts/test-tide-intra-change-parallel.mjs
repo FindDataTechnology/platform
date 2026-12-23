@@ -322,3 +322,349 @@ test("裁决事件可读：被拒的第 4 张有 change_concurrency_cap 的 clai
   assert.equal(listActiveClaimSlices({ repo: tmpRoot }).filter((s) => s.changeId === changeId).length, 1);
   assert.ok(listTaskEvents("intra-events--1.1").some((e) => e.kind === "task.claimed"));
 });
+
+test("接线：runner 在交付提交之后、前滚 main 之前真调小步集成，并把冲突改成 blocked", () => {
+  const pumpSrc = fs.readFileSync(path.resolve(import.meta.dirname, "tide-run-backlog.mjs"), "utf8");
+  assert.ok(
+    pumpSrc.includes("const integrated = integrateDelivery({"),
+    "runner 必须直接接入小步合入器（不是只活在 lib 里，也不在接线处重造一份判定）",
+  );
+  const integrateIdx = pumpSrc.indexOf("const integrated = integrateDelivery({");
+  const landIdx = pumpSrc.indexOf("await landTaskDelivery({");
+  assert.ok(integrateIdx > 0, "runner 必须有小步集成接线块");
+  assert.ok(landIdx > integrateIdx, "小步集成必须排在前滚 main 之前（批内先合，收口再落 main）");
+  assert.ok(
+    pumpSrc.includes("blockTaskForIntegrationConflict(task.taskId"),
+    "冲突必须走台账写面把该卡标 blocked（不是只打印一行）",
+  );
+  // 集成冲突挡住的那张卡不许绕过集成分支直接前滚 main（那会让批在 main 上
+  // 先落地、冲突面被掩盖）。
+  assert.ok(
+    pumpSrc.includes("if (integrationBlocked)") && pumpSrc.includes("本轮跳过 main 前滚"),
+    "集成 blocked 的卡必须跳过 main 前滚，且理由具名",
+  );
+  const conflictIdx = pumpSrc.indexOf('if (integrated.action === "conflict" || integrated.action === "failed")');
+  const flagIdx = pumpSrc.indexOf("integrationBlocked = true;", conflictIdx);
+  assert.ok(conflictIdx > 0 && flagIdx > conflictIdx, "集成冲突/失败必须无条件跳过 main 前滚（done 卡同样不绕过集成分支）");
+  const blockIdx = pumpSrc.indexOf('if (integrated.action === "conflict") {', conflictIdx);
+  assert.ok(blockIdx > conflictIdx, "只有真冲突才把卡改判 blocked；集成器自身失败只具名，不冤枉卡");
+});
+
+// ── 1.2：卡 done 即小步合入 drive/<change>（真 git + 真台账）──────────────
+//
+// 判据（spec Scenario「首张卡 done 即合入」）：
+//   正例：首张卡 done（其余卡仍在跑）→ 交付进入 drive/<change>，台账出现
+//         task.delivery_integrated；分支真的前进了（判事的一环是真 ref，不是返回值）。
+//   冲突：交付与分支改动相交 → 分支不动（点名为证据），卡标 blocked 并留
+//         task.delivery_integrated_conflict（具名 files）。
+//
+// 不是构造 payload 断言对象：真跑 git（bare 远端 + 两棵 worktree），真跑
+// better-sqlite3 台账（createTask/offer/claim/settle/blockTaskForIntegrationConflict
+// 全是生产函数）。
+
+const { execFileSync } = await import("node:child_process");
+const { integrateDelivery, driveBranchFor } = await import("../lib/delivery-land.js");
+const { blockTaskForIntegrationConflict, completeTask, recordTaskEvent } = await import("../lib/wave-ledger.js");
+
+function resolveGitBin() {
+  const candidates = [
+    process.env.TIDE_GIT_BIN,
+    ...String(process.env.PATH ?? "").split(path.delimiter).filter(Boolean).map((d) => path.join(d, "git")),
+    "/opt/homebrew/bin/git",
+    "/usr/local/bin/git",
+    "/usr/bin/git",
+    "/bin/git",
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    try { fs.accessSync(candidate, fs.constants.X_OK); return candidate; } catch { /* next */ }
+  }
+  return "git";
+}
+const GIT_BIN = resolveGitBin();
+const GIT_ENV = (() => {
+  const e = { ...process.env };
+  for (const k of Object.keys(e)) if (k.startsWith("GIT_")) delete e[k];
+  return e;
+})();
+function gitIn(args, cwd = null) {
+  return execFileSync(GIT_BIN, cwd ? ["-C", cwd, ...args] : args, {
+    encoding: "utf8",
+    env: GIT_ENV,
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+}
+
+/**
+ * 真 git fixture：一个 bare 远端当 drive 分支的真源，一棵 lane worktree 带交付，
+ * 一棵 main 检出推进基线。
+ *   scenario=disjoint：lane 交付 lib/first.js，drive 分支已有一个 lib/other.js 提交 → 可合
+ *   scenario=conflict：lane 交付 lib/first.js，drive 分支已改同一文件 → 冲突
+ */
+function makeDriveFixture({ scenario = "disjoint" } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tide-intra-drive-"));
+  const remote = path.join(root, "origin.git");
+  const repo = path.join(root, "repo");
+  const lane = path.join(root, "lane");
+  const changeId = "tide-intra-drive-fixture";
+  const branch = driveBranchFor(changeId);
+  gitIn(["init", "--bare", "-q", remote]);
+  fs.mkdirSync(repo);
+  gitIn(["init", "-q", "-b", "main"], repo);
+  gitIn(["config", "user.name", "tide-test"], repo);
+  gitIn(["config", "user.email", "tide-test@example.invalid"], repo);
+  fs.writeFileSync(path.join(repo, "base.txt"), "base\n");
+  gitIn(["add", "base.txt"], repo);
+  gitIn(["commit", "-q", "-m", "base"], repo);
+  gitIn(["remote", "add", "origin", remote], repo);
+  gitIn(["push", "-q", "origin", "main:refs/heads/main"], repo);
+
+  // 集成分支先有一个提交（模拟「前一张卡已经合入」）。
+  // 用 bare 远端建分支（不在主仓检出它）：主仓的集成是 via ref，lane 才检出它。
+  gitIn(["push", "-q", "origin", "main:refs/heads/" + branch], repo);
+  const driveWork = path.join(root, "drivework");
+  fs.mkdirSync(driveWork);
+  gitIn(["init", "-q", "-b", branch], driveWork);
+  gitIn(["config", "user.name", "tide-test"], driveWork);
+  gitIn(["config", "user.email", "tide-test@example.invalid"], driveWork);
+  gitIn(["fetch", "-q", remote, `refs/heads/${branch}`], driveWork);
+  gitIn(["reset", "-q", "--hard", "FETCH_HEAD"], driveWork);
+  if (scenario === "conflict") {
+    fs.mkdirSync(path.join(driveWork, "lib"), { recursive: true });
+    fs.writeFileSync(path.join(driveWork, "lib", "first.js"), "from first card\n");
+  } else {
+    fs.mkdirSync(path.join(driveWork, "lib"), { recursive: true });
+    fs.writeFileSync(path.join(driveWork, "lib", "other.js"), "from first card\n");
+  }
+  gitIn(["add", "-A"], driveWork);
+  gitIn(["commit", "-q", "-m", "first card delivery"], driveWork);
+  gitIn(["push", "-q", remote, `${branch}:refs/heads/${branch}`], driveWork);
+  const driveBefore = gitIn(["rev-parse", "HEAD"], driveWork);
+  gitIn(["fetch", "-q", remote, `refs/heads/${branch}:refs/heads/${branch}`], repo);
+
+  // lane worktree：交付第二张卡（disjoint 改别的文件；conflict 改同一文件）。
+  gitIn(["worktree", "add", "-q", "-b", "tide/lane-fixture", lane, "main"], repo);
+  gitIn(["config", "user.name", "tide-lane"], lane);
+  gitIn(["config", "user.email", "tide-lane@example.invalid"], lane);
+  fs.mkdirSync(path.join(lane, "lib"), { recursive: true });
+  fs.writeFileSync(path.join(lane, "lib", "first.js"), scenario === "conflict" ? "from second card\n" : "second card\n");
+  gitIn(["add", "lib/first.js"], lane);
+  gitIn(["commit", "-q", "-m", "second card delivery"], lane);
+  const deliverySha = gitIn(["rev-parse", "HEAD"], lane);
+
+  return {
+    root,
+    remote,
+    repo,
+    driveWork,
+    lane,
+    branch,
+    changeId,
+    driveBefore,
+    deliverySha,
+    driveBranch: () => gitIn(["rev-parse", `refs/heads/${branch}`], repo),
+    cleanup: () => fs.rmSync(root, { recursive: true, force: true }),
+  };
+}
+
+function integrationCard({ waveId, taskId, changeId, files }) {
+  card({ waveId, taskId, changeId, files });
+  return getTask(taskId);
+}
+
+test("A3 正例：首张 done 即合入 drive/<change>（真 ref 前进 + 具名事件），不等其余卡", () => {
+  const fx = makeDriveFixture({ scenario: "disjoint" });
+  try {
+    const waveId = freshWave();
+    integrationCard({ waveId, taskId: "intra-a3--1.1", changeId: fx.changeId, files: ["lib/first.js"] });
+    // 第二张卡还在跑：证明小步合入不等全卡 done。
+    integrationCard({ waveId, taskId: "intra-a3--1.2", changeId: fx.changeId, files: ["lib/second.js"] });
+    claimAndRun("intra-a3--1.1", "a3-1");
+    claimAndRun("intra-a3--1.2", "a3-2");
+    assert.equal(getTask("intra-a3--1.2").status, "running", "第二张必须仍在跑（不是「全卡 done 才第一次合」）");
+
+    // 交付 = 第一张卡 done 的提交；把第一张卡推到 ready 后再写 blocked 判定。
+    settleTask("intra-a3--1.1", { agent: "a3-1", reason: "ok" });
+    assert.equal(getTask("intra-a3--1.1").status, "ready");
+
+    const events = [];
+    const res = integrateDelivery({
+      taskId: "intra-a3--1.1",
+      changeId: fx.changeId,
+      delivery: { committed: true, sha: fx.deliverySha, files: ["lib/first.js"] },
+      cwd: fx.repo,
+      remote: fx.remote,
+      recordEvent: (id, kind, opts) => {
+        events.push({ id, kind, detail: opts?.detail });
+        recordTaskEvent(id, kind, opts);
+      },
+    });
+    assert.equal(res.action, "cherry-pick", JSON.stringify(res));
+    // 判事的一环：drive 分支真的前进了，且新 tip 含第二张卡的交付文件。
+    const driveAfter = fx.driveBranch();
+    assert.notEqual(driveAfter, fx.driveBefore, "drive/<change> ref 必须前进");
+    assert.equal(gitIn(["show", `${fx.branch}:lib/first.js`], fx.repo), "second card", "交付字节必须真进分支");
+    assert.ok(gitIn(["show", `${fx.branch}:lib/other.js`], fx.repo).length > 0, "前一张卡的交付必须还在（增量合并）");
+
+    // 台账：具名事件可读（不是只活在返回值里）。
+    assert.equal(events.length, 1);
+    assert.equal(events[0].kind, "task.delivery_integrated");
+    assert.equal(events[0].detail.branch, fx.branch);
+    assert.equal(events[0].detail.via, "cherry-pick");
+    assert.ok(listTaskEvents("intra-a3--1.1").some((e) => e.kind === "task.delivery_integrated"), "事件必须落进真台账");
+    // 第二张卡不受影响。
+    assert.equal(getTask("intra-a3--1.2").status, "running");
+
+    // 幂等重放：同一交付再合一次 = already，不再移动 ref。
+    const again = integrateDelivery({
+      taskId: "intra-a3--1.1",
+      changeId: fx.changeId,
+      delivery: { committed: true, sha: fx.deliverySha, files: ["lib/first.js"] },
+      cwd: fx.repo,
+      recordEvent: () => {},
+    });
+    assert.equal(again.action, "already", JSON.stringify(again));
+    assert.equal(fx.driveBranch(), driveAfter, "重放不得再次推进 ref");
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test("A3 冲突：交付与集成分支相交 → 分支不动（具名文件）、卡标 blocked、冲突事件可读", () => {
+  const fx = makeDriveFixture({ scenario: "conflict" });
+  try {
+    const waveId = freshWave();
+    integrationCard({ waveId, taskId: "intra-a3c--1.1", changeId: fx.changeId, files: ["lib/first.js"] });
+    claimAndRun("intra-a3c--1.1", "a3c-1");
+    settleTask("intra-a3c--1.1", { agent: "a3c-1", reason: "ok" });
+    assert.equal(getTask("intra-a3c--1.1").status, "ready");
+
+    const res = integrateDelivery({
+      taskId: "intra-a3c--1.1",
+      changeId: fx.changeId,
+      delivery: { committed: true, sha: fx.deliverySha, files: ["lib/first.js"] },
+      cwd: fx.repo,
+      recordEvent: (id, kind, opts) => recordTaskEvent(id, kind, opts),
+    });
+    assert.equal(res.action, "conflict", JSON.stringify(res));
+    assert.ok((res.files ?? []).includes("lib/first.js"), `冲突文件必须点名 lib/first.js；实际 ${JSON.stringify(res.files)}`);
+    // 判事的一环：分支没动，也没留下 cherry-pick 中断态。
+    assert.equal(fx.driveBranch(), fx.driveBefore, "冲突时分支必须不动");
+    assert.equal(gitIn(["status", "--porcelain"], fx.repo), "", "冲突后不得留下中断态");
+
+    // 卡标 blocked 并具名：事件 + 状态机两条读面都要有。
+    const blocked = blockTaskForIntegrationConflict("intra-a3c--1.1", {
+      branch: fx.branch,
+      files: res.files,
+      laneSha: fx.deliverySha,
+      error: res.reason,
+    });
+    assert.equal(blocked.ok, true, JSON.stringify(blocked));
+    assert.equal(blocked.transitioned, true);
+    assert.equal(getTask("intra-a3c--1.1").status, "blocked");
+    const conflictEvent = listTaskEvents("intra-a3c--1.1").find((e) => e.kind === "task.delivery_integrated_conflict");
+    assert.ok(conflictEvent, "必须有一条具名冲突事件");
+    assert.deepEqual(conflictEvent.detail.files, ["lib/first.js"]);
+    assert.equal(conflictEvent.detail.branch, fx.branch);
+    assert.ok(listTaskEvents("intra-a3c--1.1").some((e) => e.kind === "task.transition" && e.detail?.from === "ready" && e.detail?.to === "blocked"), "ready→blocked 必须留 transition 事件");
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test("A3 生产形态：lane 的 drive/<change> 就是集成分支 → 合入器验祖先链后记「已集成」，不重复合并", () => {
+  const fx = makeDriveFixture({ scenario: "disjoint" });
+  try {
+    // 把 lane 切到集成分支上（复刻 drive 派发的真实形态）。
+    gitIn(["checkout", "-q", fx.branch], fx.lane);
+    // 交付就在这条分支上产生（lane 的 HEAD 即集成分支 HEAD）。
+    fs.writeFileSync(path.join(fx.lane, "lib", "first.js"), "committed on the drive branch\n");
+    gitIn(["add", "lib/first.js"], fx.lane);
+    gitIn(["commit", "-q", "-m", "delivery on drive branch"], fx.lane);
+    const onBranchSha = gitIn(["rev-parse", "HEAD"], fx.lane);
+    const events = [];
+    const res = integrateDelivery({
+      taskId: "intra-a3p--1.1",
+      changeId: fx.changeId,
+      delivery: { committed: true, sha: onBranchSha },
+      cwd: fx.lane,
+      recordEvent: (id, kind, opts) => events.push({ id, kind, detail: opts?.detail }),
+    });
+    assert.equal(res.action, "already", JSON.stringify(res));
+    assert.equal(res.branch, fx.branch);
+    assert.equal(events.length, 1, "必须且只写一条已集成事件");
+    assert.equal(events[0].kind, "task.delivery_integrated");
+    assert.equal(events[0].detail.via, "lane_is_integration_branch");
+    // 不同 change → 不同分支名（不会串到别人的集成线上）。
+    assert.notEqual(driveBranchFor("tide-intra-other"), fx.branch);
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test("A3 done 是既成事实：集成冲突不翻案 done，但事件照写（blocked:false 可读）", () => {
+  const fx = makeDriveFixture({ scenario: "conflict" });
+  try {
+    const waveId = freshWave();
+    integrationCard({ waveId, taskId: "intra-a3d--1.1", changeId: fx.changeId, files: ["lib/first.js"] });
+    claimAndRun("intra-a3d--1.1", "a3d-1");
+    settleTask("intra-a3d--1.1", { agent: "a3d-1", reason: "ok" });
+    // 直接给一个 pass gate 让 completeTask 把卡推进 done（与生产同一条写面）。
+    const done = completeTask("intra-a3d--1.1", {
+      gate: {
+        verdict: "pass",
+        checks: [
+          { id: "file-whitelist", status: "pass" },
+          { id: "ci", status: "not_applicable" },
+          { id: "acceptance", status: "pass" },
+          { id: "openspec", status: "pass" },
+        ],
+      },
+    });
+    assert.equal(done.ok, true, JSON.stringify(done));
+    assert.equal(getTask("intra-a3d--1.1").status, "done");
+
+    const res = blockTaskForIntegrationConflict("intra-a3d--1.1", {
+      branch: fx.branch,
+      files: ["lib/first.js"],
+      laneSha: fx.deliverySha,
+      error: "cherry_pick_failed",
+    });
+    assert.equal(res.ok, false);
+    assert.equal(res.code, "done_is_terminal");
+    assert.equal(getTask("intra-a3d--1.1").status, "done", "done 不得被集成冲突翻案");
+    assert.ok(listTaskEvents("intra-a3d--1.1").some((e) => e.kind === "task.delivery_integrated_conflict"), "事件仍必须可读");
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test("A3 护栏：drive 分支正被一棵脏工作树检出 → 不合、不改别人工作树，具名 holder_dirty", () => {
+  const fx = makeDriveFixture({ scenario: "disjoint" });
+  try {
+    // 另开一棵工作树检出集成分支，并留一个未提交改动（= 正在干活的 lane）。
+    const holder = path.join(fx.root, "holder");
+    gitIn(["worktree", "add", "-q", holder, fx.branch], fx.repo);
+    fs.writeFileSync(path.join(holder, "wip.txt"), "lane in flight\n");
+    const holderHead = gitIn(["rev-parse", "HEAD"], holder);
+
+    const events = [];
+    const res = integrateDelivery({
+      taskId: "intra-a3h--1.1",
+      changeId: fx.changeId,
+      delivery: { committed: true, sha: fx.deliverySha },
+      cwd: fx.repo,
+      recordEvent: (id, kind, opts) => events.push({ id, kind, detail: opts?.detail }),
+    });
+    assert.equal(res.action, "failed", JSON.stringify(res));
+    assert.equal(res.reason, "holder_dirty");
+    // 判事的一环：分支没前进；那棵工作树的 HEAD 与未提交文件都没被动过。
+    assert.equal(fx.driveBranch(), fx.driveBefore, "分支必须不动");
+    assert.equal(gitIn(["rev-parse", "HEAD"], holder), holderHead, "持有者的 HEAD 不得被推进");
+    assert.equal(gitIn(["status", "--porcelain"], holder), "?? wip.txt", "在途文件必须原样保留");
+    assert.equal(events.length, 1);
+    assert.equal(events[0].kind, "task.delivery_integrated_failed");
+    assert.equal(events[0].detail.reason, "holder_dirty");
+  } finally {
+    fx.cleanup();
+  }
+});

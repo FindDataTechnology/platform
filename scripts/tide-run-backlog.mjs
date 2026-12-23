@@ -204,6 +204,9 @@ import { pushDeliveredBranch } from "../lib/delivery-push.js";
 // 提交到 main，让 CI 看见；冲突写事件，有界重试，禁 force。
 import { isLandingEnabled, landDelivery } from "../lib/delivery-land.js";
 import { DELIVERY_LAND_EVENT } from "../lib/delivery-land.js";
+// 卡 done 即小步合入 drive/<change>（tide-intra-change-parallel 1.2）：与前滚
+// main 分开，冲突只挡这一张卡，不等全 change 的卡都 done。
+import { integrateDelivery, driveBranchFor } from "../lib/delivery-land.js";
 // 审核/验证轮的写面污染探针（tide-role-write-face-lockdown 2.3）：判定本身是
 // 纯函数（server/tide-write-face.js，卡 2.1），台账改判在 lib/wave-ledger.js
 // （卡 2.2，main() 里动态 import）。本脚本只负责两件事：轮前/轮后各取一次真
@@ -4162,6 +4165,9 @@ const {
   // 在跑卡的读面与 claim 闸的「peers」是同一条 SQL（lib/wave-ledger.js）。
   intraChangeClaimVerdict,
   listActiveClaimSlices,
+  // 小步集成的冲突留痕（tide-intra-change-parallel 1.2）：具名冲突事件 +
+  // ready→blocked。done 不翻案由这个写面自己判，接线处不重造状态机。
+  blockTaskForIntegrationConflict,
 } = await import("../lib/wave-ledger.js");
 // Runner lifecycle (harden-tide-runner-lifecycle 1.1): the process, not just
 // dispatchTask, must release the claims it holds. A SIGTERM'd turn used to leave
@@ -6598,6 +6604,7 @@ for (const task of toDispatch) {
               gate: outcome?.gate ?? null,
               ciPending: ciDeliveryPending,
             });
+        let integrationBlocked = false;
         if (delivery.committed) {
           console.log(`[tide-run-backlog] ${task.taskId}: ✓ 交付提交 ${delivery.sha}（${delivery.files.length} 文件，gate=${delivery.gateVerdict}${ciDeliveryPending ? "，ci-only pending 放行" : ""}）${delivery.subject}`);
         }
@@ -6627,18 +6634,69 @@ for (const task of toDispatch) {
             console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 交付推送步骤异常（不阻断）：${err?.message ?? err}`);
           }
         }
+        // ── 卡 done 即小步合入 drive/<change>（tide-intra-change-parallel 1.2）──
+        // 「卡 done 不等全 change」：每张有交付的卡一 done，就把它的交付提交合入
+        // 批内集成分支（不同分支名、不同事件）。冲突只挡这一张卡：具名冲突事件 +
+        // ready→blocked；done 是既成事实，不翻案（事件照写，说明分支没合进去）。
+        // 放在前滚 main 之前：main 落地是 change 收口后的事，批内集成必须更早。
+        if (delivery.committed) {
+          try {
+            const changeForCard = built.find((b) => b.taskId === task.taskId)?.change
+              ?? task[TASK_FIELDS.changeId] ?? null;
+            // 生产形态（lane 的 drive/<change> 就是集成分支）也走同一个合入器：
+            // 它先验「交付真在该分支祖先链里」再写事件，不会凭分支名就宣布已集成。
+            const integrated = integrateDelivery({
+              taskId: task.taskId,
+              changeId: changeForCard ?? "",
+              delivery,
+              cwd: taskCwd,
+              recordEvent: (id, kind, opts) => recordTaskEvent(id, kind, opts),
+            });
+            if (integrated.action === "conflict" || integrated.action === "failed") {
+              // 交付没进集成分支 = 不属于当前一致批：无论这张卡还能不能转 blocked
+              // （done 是事实），都不许绕过集成分支直接前滚 main。
+              integrationBlocked = true;
+              if (integrated.action === "conflict") {
+                // 只有真冲突才改卡状态（spec Scenario）；集成器自身的失败
+                // （branch_checked_out / base_unresolved）已写具名事件，不冤枉卡。
+                const blocked = blockTaskForIntegrationConflict(task.taskId, {
+                  branch: integrated.branch ?? driveBranchFor(changeForCard ?? ""),
+                  files: integrated.files ?? [],
+                  laneSha: delivery.sha ?? null,
+                  error: integrated.reason ?? null,
+                });
+                console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 小步集成冲突（${integrated.branch ?? "drive/?"}）：${(integrated.files ?? []).join(", ") || integrated.reason} → ${blocked.ok ? `blocked(${blocked.event})` : `留 ${blocked.status}（${blocked.code}；事件已记）`}`);
+              } else {
+                console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 小步集成失败（${integrated.reason ?? "unknown"}）——卡状态不改，本周转不进 main`);
+              }
+            } else if (integrated.action === "ff" || integrated.action === "cherry-pick") {
+              console.log(`[tide-run-backlog] ${task.taskId}: ⇢ 小步合入 ${integrated.branch} ${integrated.sha?.slice(0, 12)}（via ${integrated.action}）`);
+            } else if (integrated.action === "already") {
+              console.log(`[tide-run-backlog] ${task.taskId}: 小步集成已是 ${integrated.branch} 的祖先（幂等重放）`);
+            }
+          } catch (err) {
+            // 集成是批内那一步：异常只报，不改卡状态（前滚 main 仍是收口判据）。
+            console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 小步集成步骤异常（不阻断）：${err?.message ?? err}`);
+          }
+        }
         // ── 交付前滚到 main（tide-lane-delivery-lands-on-main 1.2 / tide-landing-truthful 1.1）──
         // 推 lane 分支让 CI 看见 lane 的 commit，但 CI 只跑 main/snapshot——
         // 交付必须前滚到 main 才能被 gate.ci 判 pass。landTaskDelivery 用
         // `worktree add --detach` 借 gitee/main 的提交（不再占 main 分支名，
         // 部署树 [main] 检出不冲突），落地后推回 gitee main。落到 helper 里是为了
         // 能被单测直接真跑；开关与交付判据都在 helper 内。
-        await landTaskDelivery({
-          taskId: task.taskId,
-          taskCwd,
-          delivery,
-          recordTaskEvent: (id, kind, opts) => recordTaskEvent(id, kind, opts),
-        });
+        if (integrationBlocked) {
+          // 批内集成已把这张卡挡在 blocked：它的交付不属于当前一致批，绝不
+          // 绕过集成分支直接前滚 main（那会让 conflated 的批在 main 上先落地）。
+          console.error(`[tide-run-backlog] ${task.taskId}: 小步集成 blocked —— 本轮跳过 main 前滚（先解集成冲突，再走收口）`);
+        } else {
+          await landTaskDelivery({
+            taskId: task.taskId,
+            taskCwd,
+            delivery,
+            recordTaskEvent: (id, kind, opts) => recordTaskEvent(id, kind, opts),
+          });
+        }
         if ((delivery.skipped ?? []).length > 0) {
           // 越界/基线文件「没有」进 commit 这件事必须显式记下来：它是证据，
           // 不是静默丢弃——把越界文件补进 commit 才更坏。
