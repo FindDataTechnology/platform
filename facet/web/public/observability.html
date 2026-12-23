@@ -174,6 +174,9 @@
     <div class="cards" id="evalCards"></div>
     <div id="evalTable"></div>
     <div class="err" id="evalerr"></div>
+    <div style="margin-top:18px;color:#8b95a5;font-size:12px">change 事务化 · 4 项批设计指标（P0；来源同 <code>/api/tide/eval</code> 的 <code>batch_metrics</code>，自 2026-12-23 起随每日快照累积）</div>
+    <div class="cards" id="batchCards"></div>
+    <div id="batchTrend"></div>
   </section>
 </main>
 <aside id="chatPanel" aria-label="观测助手">
@@ -393,6 +396,51 @@ async function refreshRetro() {
     $("retroerr").textContent = "";
   } catch (e) { $("retroerr").textContent = "读取 /api/tide/retro 失败：" + e; }
 }
+const BATCH_SERIES = [
+  { key: "intra_change_concurrency", label: "批内并行度", unit: "×", digits: 2 },
+  { key: "landing_wait_share_p50", label: "落地等待占比 p50", unit: "%", digits: 1 },
+  { key: "ci_collateral_wait_hours", label: "CI 连带冻结", unit: "h", digits: 1 },
+  { key: "rework_slot_share", label: "rework 槽时占比", unit: "%", digits: 1 },
+];
+const batchNum = (v, digits) => (v == null ? "—" : Number(v).toFixed(digits));
+function batchSpark(pts) {
+  const w = 170, h = 34, pad = 5;
+  if (!pts.length) return `<span style="color:#7f8b9c">暂无采样</span>`;
+  const vs = pts.map((p) => Number(p.v));
+  const lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+  const x = (i) => (pts.length === 1 ? w / 2 : pad + (i * (w - pad * 2)) / (pts.length - 1));
+  const y = (v) => h - pad - ((v - lo) / span) * (h - pad * 2);
+  const d = vs.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const dots = vs.map((v, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2.3" fill="#4c8dff"><title>${esc(pts[i].bucket)} ${v}</title></circle>`).join("");
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="trend"><path d="${d}" fill="none" stroke="#4c8dff" stroke-width="1.6"></path>${dots}</svg>`;
+}
+function renderBatchMetrics(rows, latest) {
+  const cardsEl = $("batchCards"), trendEl = $("batchTrend");
+  if (!cardsEl || !trendEl) return;
+  const b = latest && latest.batch_metrics ? latest.batch_metrics : null;
+  if (!b) { cardsEl.innerHTML = `<div class="empty">最新快照还没有 batch_metrics（等下一轮 eval 快照）</div>`; trendEl.innerHTML = ""; return; }
+  cardsEl.innerHTML = [
+    card("批内并行度", batchNum(b.intra_change_concurrency, 2), "×", (b.intra_change_concurrency ?? 1) > 1 ? "good" : ""),
+    card("批内并行占比", batchNum(b.intra_change_parallel_share, 1), "%", (b.intra_change_parallel_share ?? 0) > 0 ? "good" : ""),
+    card("落地等待 p50", batchNum(b.landing_wait_share_p50, 1), "%"),
+    card("落地等待 p90", batchNum(b.landing_wait_p90_min, 0), "min"),
+    card("CI 连带冻结", batchNum(b.ci_collateral_wait_hours, 1), "h", (b.ci_collateral_wait_hours ?? 0) > 0 ? "warn" : "good"),
+    card("CI 在等", batchNum(b.ci_wait_ongoing_hours, 1), "h", (b.ci_wait_ongoing_hours ?? 0) > 0 ? "warn" : ""),
+    card("merge 积压", batchNum(b.merge_backlog_hours, 1), "h"),
+    card("rework 槽时占比", batchNum(b.rework_slot_share, 1), "%", (b.rework_slot_share ?? 0) > 50 ? "warn" : ""),
+    card("rework 卡级占比", batchNum(b.rework_settled_ratio, 1), "%"),
+    card("策略 policySha", latest.policy_sha ?? "—", ""),
+  ].join("");
+  const days = (rows || []).map((d) => ({ bucket: d.bucket, bm: d.batch_metrics || null }));
+  const sampled = days.filter((d) => d.bm).length;
+  trendEl.innerHTML = `<div style="margin-top:12px;color:#8b95a5;font-size:12px">走势（${sampled}/${days.length} 天有 batch 采样${sampled < 2 ? "，曲线从 12-23 起随每日快照累积" : ""}）</div>` +
+    `<table><thead><tr><th>指标</th><th style="text-align:left">近 7 天</th><th>最新</th></tr></thead><tbody>` +
+    BATCH_SERIES.map((s) => {
+      const pts = days.filter((d) => d.bm && d.bm[s.key] != null).map((d) => ({ bucket: d.bucket, v: d.bm[s.key] }));
+      const last = pts.length ? pts[pts.length - 1].v : null;
+      return `<tr><td>${s.label}</td><td style="text-align:left">${batchSpark(pts)}</td><td><b>${batchNum(last, s.digits)}${last == null ? "" : s.unit}</b></td></tr>`;
+    }).join("") + `</tbody></table>`;
+}
 async function refreshEval() {
   try {
     const r = await fetch("api/tide/eval?days=7", { cache: "no-store" }).then((x) => x.json());
@@ -419,6 +467,7 @@ async function refreshEval() {
     $("ev-at").textContent = r.generatedAt ? new Date(r.generatedAt).toLocaleTimeString() : "—";
     const tr = rows.map((d) => `<tr><td>${d.bucket}${d.partial_day ? "（部分）" : ""}</td><td>${t(d.done_cards)}</td><td>${t(d.done_cards_aligned)}</td><td>${t(d.queue_wait_p50)}</td><td>${t(d.exec_p50)}</td><td>${t(d.gate_wait_p50)}</td><td>${t(d.cycle_p50)}</td><td>${t(d.gate_pass_raw)}%</td><td>${t(d.gate_infra_red)}</td><td><b>${t(d.gate_pass_code)}%</b></td><td>${t(d.sessions)}</td><td>${t(d.stale_reap_pct)}%</td><td>${t(d.slot_hours_per_card)}</td><td>${t(d.noop_pct)}%</td><td>${t(d.refusals)}</td></tr>`).join("");
     $("evalTable").innerHTML = `<table><thead><tr><th>日期</th><th>完成</th><th>同刻</th><th>排队</th><th>执行</th><th>判据等</th><th>周期</th><th>gate原始%</th><th>溶CI</th><th>代码过%</th><th>会话</th><th>stale%</th><th>槽时/卡</th><th>noop%</th><th>拒绝</th></tr></thead><tbody>${tr}</tbody></table>`;
+    renderBatchMetrics(rows, x);
     $("evalerr").textContent = "";
   } catch (e) { $("evalerr").textContent = "读取 /api/tide/eval 失败：" + (e && e.message ? e.message : e); }
 }
