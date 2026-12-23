@@ -40,6 +40,15 @@ fi
 hash_one() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi; }
 hash_stream() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi; }
 
+# 哈希工具缺失是环境问题（BLOCKED_ENV 2），不是「篡改」（校验失败 1）：
+# 旧口径缺哈希工具时聚合结果为空串，脚本打「无法计算文件哈希」exit 1，冒烟器 SMK-12
+# 把 exit 1 记成「坏包拒绝 PASS」——对好包同样成立，该判据在缺工具环境里不可能红。
+if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1; then
+    echo "[incremental][BLOCKED_ENV] 缺 sha256sum/shasum：无法做完整性校验，未把「算不出哈希」当成篡改。" >&2
+    echo "[incremental] 解除条件: 安装 coreutils（sha256sum）或 perl 自带 shasum 后重跑。" >&2
+    exit 2
+fi
+
 # 空包不得通过：只有 manifest.json 的包，聚合哈希是「空输入」的哈希，
 # 任何人手写 sha256=e3b0c442… 都能盖绿章（实测旧口径 exit 0）。
 PAYLOAD_COUNT="$(find "${PKG_DIR}" -type f \( -name '*.sql' -o -name '*.json' -o -name '*.parquet' \) \
@@ -58,13 +67,26 @@ if compgen -G "${PKG_DIR}/data/*.parquet" >/dev/null || compgen -G "${PKG_DIR}/*
     exit 2
 fi
 
-# 聚合校验和: 包内数据文件排序后逐个取哈希，再对哈希清单二次哈希
-ACTUAL_SHA="$(find "${PKG_DIR}" -type f \( -name '*.sql' -o -name '*.json' -o -name '*.parquet' \) \
-    ! -name manifest.json | sort | while read -r f; do hash_one "$f"; done \
-    | awk '{print $1}' | hash_stream | awk '{print $1}')"
+# 聚合校验和: 包内数据文件排序后逐个取哈希，再对哈希清单二次哈希。
+# 只取哈希字段用纯 bash 参数展开（`${line%% *}`），不依赖 awk：旧口径两条
+# `awk '{print $1}'` 在最小 PATH（无 awk）下返回空串，好包被判「篡改」exit 1。
+HASH_LIST=""
+while IFS= read -r f; do
+    line="$(hash_one "$f")" || { HASH_LIST=""; break; }
+    HASH_LIST="${HASH_LIST}${line%% *}"$'\n'
+done < <(find "${PKG_DIR}" -type f \( -name '*.sql' -o -name '*.json' -o -name '*.parquet' \) \
+    ! -name manifest.json | sort)
 
+if [[ -z "${HASH_LIST}" ]]; then
+    echo "[incremental][BLOCKED_ENV] 逐文件哈希失败（读到 0 个文件或哈希工具异常），未把空清单当成篡改。" >&2
+    echo "[incremental] 解除条件: 确认包内数据文件可读、sha256sum/shasum 可用后重跑。" >&2
+    exit 2
+fi
+ACTUAL_SHA="$(printf '%s' "${HASH_LIST}" | hash_stream)" || ACTUAL_SHA=""
+ACTUAL_SHA="${ACTUAL_SHA%% *}"
 if [[ -z "${ACTUAL_SHA}" ]]; then
-    echo "[incremental][ERROR] 无法计算文件哈希(哈希工具缺失)"; echo "校验失败"; exit 1
+    echo "[incremental][BLOCKED_ENV] 聚合哈希失败，未把空哈希当成篡改。" >&2
+    exit 2
 fi
 
 if [[ "${EXPECTED_SHA}" != "${ACTUAL_SHA}" ]]; then

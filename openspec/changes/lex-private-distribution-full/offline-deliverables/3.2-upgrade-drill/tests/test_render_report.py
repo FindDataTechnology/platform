@@ -6,7 +6,9 @@
 """
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
 import tempfile
 import unittest
@@ -160,6 +162,19 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(block["rollback_viability"], "blocked")
 
+    def test_missing_table_row_is_blocked_not_rendered_as_zero(self) -> None:
+        # 生成物表的 contracts 行在回退对账里缺席：旧口径 row_count(table) 返回 0，
+        # 报告渲染「47 → 0 PASS」——表没抓到被当成数据掉光，还给了通过（实测）。
+        write_full_set(self.root)
+        (self.root / "generated_rollback.json").write_text(
+            json.dumps(audit({"contract_reviews": 3}))
+        )
+        code, markdown, block = self.run_render()
+        self.assertEqual(code, 2)
+        self.assertEqual(block["rollback_viability"], "blocked")
+        self.assertIn("generated_rollback.json", block["missing"])
+        self.assertIn("| 生成物(合同) | 47 | BLOCKED | BLOCKED |", markdown)
+
     def test_error_string_in_audit_is_blocked_not_silently_dropped(self) -> None:
         # 审计脚本把 "ERROR: audit aborted" 追加进对账数组：旧口径过滤掉字符串后
         # 剩下合法行仍判 PASS（实测 exit 0），错误吞掉等于假绿。
@@ -183,6 +198,77 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(block["upgrade_integrity"], "blocked")
 
+    def test_diff_pass_contradicting_row_counts_is_fail(self) -> None:
+        """diff 自称 PASS、但对账数据 10→4 且校验和变了：design §5 要求「行数不变、校验和一致」。
+
+        实测旧口径照抄 diff 的 PASS，报告渲染「10 → 4 PASS」并 exit 0——换了一份 diff
+        文件 / 手工写 / 产物错配都能把数据掉光盖成升级完整保留。
+        """
+        write_full_set(self.root)
+        for kind in KINDS:
+            table = "contracts" if kind == "generated" else f"{kind}_table"
+            (self.root / f"{kind}_N1_post.json").write_text(
+                json.dumps([{"table_name": table, "row_count": 4, "content_checksum": "md5:changed"}])
+            )
+            (self.root / f"{kind}_diff.json").write_text(json.dumps(diff("PASS")))
+        code, markdown, block = self.run_render()
+        self.assertEqual(code, 1)
+        self.assertEqual(block["upgrade_integrity"], "fail")
+        self.assertTrue(block["contradictions"])
+        self.assertIn("| 语料 | 10 | 4 | FAIL |", markdown)
+        self.assertIn("对账数据与 diff 自述矛盾", markdown)
+
+    def test_rollback_diff_pass_contradicting_checksum_is_fail(self) -> None:
+        """回退后校验和与 N 基线不同：diff 自称 PASS 不得当回退可用。"""
+        write_full_set(self.root)
+        (self.root / "corpus_rollback.json").write_text(
+            json.dumps([{"table_name": "corpus_table", "row_count": 10, "content_checksum": "md5:changed"}])
+        )
+        code, markdown, block = self.run_render()
+        self.assertEqual(code, 1)
+        self.assertEqual(block["rollback_viability"], "fail")
+        self.assertIn("- 回退可用性: FAIL", markdown)
+
+    def test_contradiction_does_not_override_diff_fail(self) -> None:
+        """diff 已判 FAIL 时，矛盾检测不把它翻回别的码（仍 FAIL，exit 1）。"""
+        write_full_set(self.root, upgrade_verdict="FAIL")
+        (self.root / "corpus_N1_post.json").write_text(
+            json.dumps([{"table_name": "corpus_table", "row_count": 4, "content_checksum": "md5:changed"}])
+        )
+        code, _markdown, block = self.run_render()
+        self.assertEqual(code, 1)
+        self.assertEqual(block["upgrade_integrity"], "fail")
+
+    def test_audit_without_any_checksum_is_not_evidence(self) -> None:
+        """对账行只有 row_count、没有 content_checksum/config_hash：不算「校验和一致」。
+
+        design §5 的判据是「行数不变、校验和一致」；实测旧口径对三份不带任何校验和的
+        对账 + 自述 PASS 的 diff 渲染「10 → 10 PASS」并 exit 0——校验和那一半判据
+        从未被评估，换内容但行数不变的升级会被盖成完整保留。
+        """
+        for kind in KINDS:
+            table = "contracts" if kind == "generated" else f"{kind}_table"
+            payload = [{"table_name": table, "row_count": 10}]
+            for suffix in ("N_baseline", "N1_post", "rollback"):
+                (self.root / f"{kind}_{suffix}.json").write_text(json.dumps(payload))
+            for suffix in ("diff", "rollback_diff"):
+                (self.root / f"{kind}_{suffix}.json").write_text(json.dumps(diff("PASS")))
+        code, _markdown, block = self.run_render()
+        self.assertEqual(code, 2)
+        self.assertEqual(block["upgrade_integrity"], "blocked")
+        self.assertEqual(block["rollback_viability"], "blocked")
+
+    def test_empty_checksum_string_is_not_evidence(self) -> None:
+        """校验和是空串：看起来有字段，实际没有可比的摘要。"""
+        write_full_set(self.root)
+        for name in ("corpus_N_baseline.json", "corpus_N1_post.json", "corpus_rollback.json"):
+            (self.root / name).write_text(
+                json.dumps([{"table_name": "corpus_table", "row_count": 10, "content_checksum": ""}])
+            )
+        code, _markdown, block = self.run_render()
+        self.assertEqual(code, 2)
+        self.assertEqual(block["upgrade_integrity"], "blocked")
+
     def test_zero_rows_is_real_zero(self) -> None:
         write_full_set(self.root)
         for name in ("corpus_N_baseline.json", "corpus_N1_post.json", "corpus_rollback.json"):
@@ -191,6 +277,30 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("| 语料 | 0 | 0 | PASS |", markdown)
         self.assertIn("| 语料 | 0 | 0 | PASS |", markdown.split("## 2.")[1])
+
+    def test_output_path_is_directory_is_named_exit_2_not_traceback(self) -> None:
+        # 实测旧口径 IsADirectoryError 栈 + exit 1：exit 1 在渲染器里是「任一项 FAIL」
+        # 的判定码，写不出报告被误读成升级数据有差异。
+        write_full_set(self.root)
+        out_dir = self.root / "out-dir"
+        out_dir.mkdir()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = rr.main([str(self.root), str(out_dir)])
+        self.assertEqual(code, 2)
+        self.assertIn("报告写入失败", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
+
+    def test_output_parent_is_file_is_named_exit_2_not_traceback(self) -> None:
+        write_full_set(self.root)
+        blocker = self.root / "plain-file"
+        blocker.write_text("x", encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = rr.main([str(self.root), str(blocker / "report.md")])
+        self.assertEqual(code, 2)
+        self.assertIn("报告写入失败", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
 
     def test_usage_error(self) -> None:
         self.assertEqual(rr.main([]), 1)

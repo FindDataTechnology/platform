@@ -262,6 +262,11 @@ if __name__ == "__main__":
   读不到报告；台账入库才能让「pass」在构建面可表达，否则闸永远停在「报告缺失」。
 - 失败项带稳定 code（`LINEAGE_VERDICT_NOT_PASS` / `AB_EVAL_REPORT_MISSING` / `QUANT_*` 等），
   构建器与 CI 可指名到项；产物实物仅在 `--require-artifacts` 下校验。
+- `--require-artifacts` 的产物校验不止路径存在：0 B 文件 / 无文件目录报 `QUANT_ARTIFACT_EMPTY`；
+  manifest 声明 `sha256` 时必须与实物一致——文件按整文件 sha256，目录按
+  `sha256  relpath\n` 排序聚合（与 2.1 权重 manifest 同口径），不一致报
+  `QUANT_ARTIFACT_DIGEST_MISMATCH`；读取失败报 `QUANT_ARTIFACT_UNREADABLE`。未声明 `sha256`
+  不因此判红，但实物仍须非空（2026-12-23 收口：旧口径空目录 + 错摘要可放行）。
 
 ---
 

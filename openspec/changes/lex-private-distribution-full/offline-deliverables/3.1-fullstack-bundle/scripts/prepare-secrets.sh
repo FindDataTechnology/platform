@@ -26,13 +26,27 @@ if [[ ! -f "${ENV_FILE}" ]]; then
 fi
 
 # 取 KEY=VALUE 的最后一次出现（后者覆盖前者），支持 export 前缀与引号包裹。
-# 去掉值两侧空白：`PG_PASSWORD=changeme `（尾随空格）旧口径原样留下，占位值绕过
-# `case changeme` 检查被写成真密码（实测）。
+# 引号内的 `#` 是值的一部分，不是注释：旧口径先去引号再按 `#` 截断，把
+# `PG_PASSWORD="quoted pass # phrase"` 写成 `quoted pass `（密码错、exit 0，实测）。
+# 现在的顺序：先按引号截取（引号内原样保留），未加引号时才剥离 ` #` 行尾注释。
 get_env() {
-    local key="$1"
-    sed -n -E "s/^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*=[[:space:]]*//p" "${ENV_FILE}" \
-        | tail -n 1 \
-        | sed -E 's/^"(.*)"$/\1/; s/^'"'"'(.*)'"'"'$/\1/; s/[[:space:]]+$//; s/[[:space:]]+#.*$//'
+    local key="$1" raw value
+    raw="$(sed -n -E "s/^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*=[[:space:]]*//p" "${ENV_FILE}" | tail -n 1)"
+    case "${raw}" in
+        \"*)
+            value="${raw#\"}"
+            value="${value%%\"*}"
+            ;;
+        \'*)
+            value="${raw#\'}"
+            value="${value%%\'*}"
+            ;;
+        *)
+            value="${raw%%[[:space:]]#*}"
+            value="${value%"${value##*[![:space:]]}"}"
+            ;;
+    esac
+    printf '%s\n' "${value}"
 }
 
 random_hex() {
@@ -47,18 +61,20 @@ REQUIRED="PG_PASSWORD MINIO_USER MINIO_PASSWORD GRAFANA_PASSWORD"
 bad=""
 for key in ${REQUIRED}; do
     value="$(get_env "${key}")"
-    case "${value}" in
+    trimmed="${value%"${value##*[![:space:]]}"}"
+    case "${trimmed}" in
         "" | changeme) bad="${bad} ${key}" ;;
     esac
 done
 if [[ -n "${bad}" ]]; then
     echo "[prepare-secrets][FAIL] 以下必填项缺失或仍为占位(changeme):${bad}" >&2
-    echo "[prepare-secrets] 先把 .env.bundle.template 复制为 .env 并填真实值，再重跑安装。" >&2
+    echo "[prepare-secrets] 先把 env.install.template 复制为 .env 并填真实值，再重跑安装。" >&2
     exit 1
 fi
 
 LOGTO_SECRET="$(get_env LOGTO_APP_SECRET)"
-case "${LOGTO_SECRET}" in
+LOGTO_TRIMMED="${LOGTO_SECRET%"${LOGTO_SECRET##*[![:space:]]}"}"
+case "${LOGTO_TRIMMED}" in
     "" | changeme) LOGTO_SECRET="$(random_hex)" ;;
 esac
 
