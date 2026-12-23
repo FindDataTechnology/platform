@@ -329,6 +329,43 @@ describe("tide-reconcile 分类逻辑", () => {
     rmSync(join(fixtures.externalArchive, "2026-12-05-cross-root-change"), { recursive: true, force: true });
   });
 
+  it("classifyReadyTasks: 归档 change 的 notes 残骸目录不算 active（仍判 archived）", () => {
+    // 2026-12-24 实测：归档只搬走被跟踪文件，worker 留下的 untracked notes/verify-*.md
+    // 使 openspec/changes/<id>/ 目录仍存在 → 之前永远判 active，卡永不收口。
+    mkdirSync(join(fixtures.localChanges, "residue-archived-change", "notes"), { recursive: true });
+    writeFileSync(join(fixtures.localChanges, "residue-archived-change", "notes", "verify-1.md"), "# verify\n");
+    mkdirSync(join(fixtures.localArchive, "2026-12-24-residue-archived-change"), { recursive: true });
+
+    const roots = { active: [fixtures.localChanges], archive: [fixtures.localArchive] };
+    const tasks = [{ taskId: "t-residue", changeId: "residue-archived-change", repo: fixtures.worktreeOrphaned, status: "ready" }];
+    const result = classifyReadyTasks(tasks, { roots, localRepoRoot: fixtures.localRepoRoot, now: 1000 });
+
+    strictEqual(result.active.length, 0, "只有 notes/ 的残骸目录不应判 active");
+    strictEqual(result.archived.length, 1, "残骸目录 + 归档应判 archived");
+    strictEqual(result.archived[0].taskId, "t-residue");
+    ok(result.archived[0].archivePath);
+
+    rmSync(join(fixtures.localChanges, "residue-archived-change"), { recursive: true, force: true });
+    rmSync(join(fixtures.localArchive, "2026-12-24-residue-archived-change"), { recursive: true, force: true });
+  });
+
+  it("classifyReadyTasks: 带 proposal.md 的同名 active 目录仍优先于归档", () => {
+    mkdirSync(join(fixtures.localChanges, "same-id-new-change"), { recursive: true });
+    writeFileSync(join(fixtures.localChanges, "same-id-new-change", "proposal.md"), "# new change\n");
+    mkdirSync(join(fixtures.localArchive, "2026-12-24-same-id-new-change"), { recursive: true });
+
+    const roots = { active: [fixtures.localChanges], archive: [fixtures.localArchive] };
+    const tasks = [{ taskId: "t-same-id", changeId: "same-id-new-change", repo: fixtures.worktreeOrphaned, status: "ready" }];
+    const result = classifyReadyTasks(tasks, { roots, localRepoRoot: fixtures.localRepoRoot, now: 1000 });
+
+    strictEqual(result.active.length, 1, "带本体文件的 active 目录应优先");
+    strictEqual(result.active[0].taskId, "t-same-id");
+    strictEqual(result.archived.length, 0);
+
+    rmSync(join(fixtures.localChanges, "same-id-new-change"), { recursive: true, force: true });
+    rmSync(join(fixtures.localArchive, "2026-12-24-same-id-new-change"), { recursive: true, force: true });
+  });
+
   it("archive 目录名不可解析时进 superseded 并注明原因", () => {
     mkdirSync(join(fixtures.localArchive, "bad-dir-name"), { recursive: true });
     const roots = { active: [fixtures.localChanges], archive: [fixtures.localArchive] };

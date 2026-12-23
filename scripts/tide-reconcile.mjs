@@ -231,9 +231,19 @@ function isLocalActiveRoot(activeRoot, localRepoRoot, realpath = realpathSync) {
 }
 
 /**
+ * active 目录里有没有「change 本体」文件。
+ * 归档只搬走被跟踪文件，worker 跑过留在 openspec/changes/<id>/notes/ 里的
+ * 未跟踪笔记会留下同名残骸目录——只有 notes/ 的同名目录不代表 change 还
+ * active（tide-drive 的 archivedOf 用同一条判据：没有 proposal.md 即残骸）。
+ */
+function hasChangeDefinition(dir) {
+  return ["proposal.md", "tasks.yaml", "tasks.md", "acceptance.yaml"].some((f) => existsSync(path.join(dir, f)));
+}
+
+/**
  * 单任务分类纯函数：返回 { category: "archived"|"active"|"elsewhere"|"superseded"|"orphaned", ... }。
  * 优先级（本仓 active 优先于外根历史归档——跨根误判防御）：
- *  1. 本仓 active → active
+ *  1. 本仓 active → active（只有 notes/ 残骸且有归档的除外，按归档判）
  *  2. 归档（任意维护根）→ archived
  *  3. 归档目录名不可解析 → superseded + reason
  *  4. 别处 active → elsewhere
@@ -245,8 +255,18 @@ export function classifyTask(task, { roots, localRepoRoot = DEFAULT_REPO_ROOT, n
   const localActiveRoots = roots.active.filter(r => isLocalActiveRoot(r, localRepoRoot));
   const elsewhereActiveRoots = roots.active.filter(r => !isLocalActiveRoot(r, localRepoRoot));
 
-  if (findActivePath(changeId, localActiveRoots)) return { category: "active", task };
   const archivePath = findArchivePath(changeId, roots.archive);
+  const localActivePath = findActivePath(changeId, localActiveRoots);
+  // 2026-12-24 实测：tide-intra-change-parallel 等归档后，pump 树里只剩
+  // openspec/changes/<id>/notes/verify-*.md 残骸（untracked）→ findActivePath
+  // 命中同名目录 → 永远判 active，reconcile 永远不把它们转 done，卡死 merge 卡。
+  // 判据限定「本仓自己的 archive 命中」（跨根历史归档仍让位于本仓 active），
+  // 残骸（无 proposal/tasks/acceptance 本体文件）+ 本仓归档 → 按归档判；
+  // 本体文件在（真 active）时保持原有「本仓 active 优先」。
+  const localArchiveDir = path.resolve(localRepoRoot, "openspec", "changes", ARCHIVE_DIR);
+  const archiveIsLocal = Boolean(archivePath) && path.resolve(archivePath).startsWith(localArchiveDir + path.sep);
+  const localResidue = localActivePath && archiveIsLocal && !hasChangeDefinition(localActivePath);
+  if (localActivePath && !localResidue) return { category: "active", task };
   if (archivePath) return { category: "archived", task, archivePath, checkedAt: now };
   const badArchive = findUnparseableArchivePath(changeId, roots.archive);
   if (badArchive) return { category: "superseded", task, reason: "unparseable_archive_dir_name", archivePath: badArchive };

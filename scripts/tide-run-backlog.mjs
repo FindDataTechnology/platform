@@ -111,6 +111,7 @@ import {
 import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { terminalImplementIds } from "../lib/plan-terminal.js";
 import { loadEffectivePolicy } from "../lib/tide-policy.js";
+import { resolveChangeBatchPolicy } from "../lib/tide-policy.js";
 import { trailingBlockedVerdictEvents, BLOCKED_VERDICT_EVENT } from "../lib/blocked-verdict.js";
 import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
 import { cardTierInputOf, tieredHarnessBySize, isBigCardTask, choose429FallbackHarness, applyBigCardCapacityFallback, applyDisabledHarnessRemap, isDoubaoPrimaryHarness, BIG_CARD_FALLBACK_POOL_ID, BIG_CARD_FALLBACK_POOL_DEFAULT } from "./lib/harness-tiering.mjs";
@@ -204,6 +205,9 @@ import { pushDeliveredBranch } from "../lib/delivery-push.js";
 // 提交到 main，让 CI 看见；冲突写事件，有界重试，禁 force。
 import { isLandingEnabled, landDelivery } from "../lib/delivery-land.js";
 import { DELIVERY_LAND_EVENT } from "../lib/delivery-land.js";
+// 卡 done 即小步合入 drive/<change>（tide-intra-change-parallel 1.2）：与前滚
+// main 分开，冲突只挡这一张卡，不等全 change 的卡都 done。
+import { integrateDelivery, driveBranchFor } from "../lib/delivery-land.js";
 // 审核/验证轮的写面污染探针（tide-role-write-face-lockdown 2.3）：判定本身是
 // 纯函数（server/tide-write-face.js，卡 2.1），台账改判在 lib/wave-ledger.js
 // （卡 2.2，main() 里动态 import）。本脚本只负责两件事：轮前/轮后各取一次真
@@ -2102,6 +2106,147 @@ export function prioritizeOffersForBudget({ offers = [], admittedThisRun = [], l
   const fresh = (offers ?? []).filter((t) => !continued.has(taskIdOf(t)));
   const ordered = [...carrying, ...fresh];
   return Number.isFinite(limit) ? ordered.slice(0, Math.max(0, limit)) : ordered;
+}
+
+/**
+ * tasks.yaml 卡上的 `policy:` / `batch:` 是 change 级批内并发覆盖的**声明面**，
+ * 但 claim 闸与选卡预演只读卡面 `source.tide.intraChangePolicy`
+ * （lib/wave-ledger.js::intraChangePolicyOf / 本文件的 intraPolicyFor）。
+ * 建卡时若不把声明搬上卡面，这份覆盖就是死声明：tasks.yaml 写上限 1，claim 闸
+ * 仍按默认 3 放行（审核 round 3 实测：读面存在、写面从来没人写）。
+ *
+ * 只搬白名单字段 `batch.maxConcurrentCardsPerChange`；`conflictPolicy` 由
+ * resolveChangeBatchPolicy 具名拒绝，这里不替它开第二条路。返回 null = 未声明
+ * 或形状不认（宁可不写，也不凭空造一个覆盖）。
+ */
+export function intraChangePolicyStampOf(taskEntry) {
+  const entry = taskEntry && typeof taskEntry === "object" ? taskEntry : null;
+  if (!entry) return null;
+  const decl = entry.policy ?? entry.batch ?? null;
+  if (!decl || typeof decl !== "object" || Array.isArray(decl)) return null;
+  const batch = decl.batch && typeof decl.batch === "object" && !Array.isArray(decl.batch) ? decl.batch : decl;
+  const cap = Number(batch.maxConcurrentCardsPerChange);
+  if (!Number.isFinite(cap) || cap < 1) return null;
+  return { batch: { maxConcurrentCardsPerChange: Math.floor(cap) } };
+}
+
+/** 计划里某张卡的原始 tasks.yaml 条目（按 task id）；merge 占位卡/找不到 → null。 */
+export function planTaskEntryOf(plan, id) {
+  const tasks = Array.isArray(plan?.tasks) ? plan.tasks : [];
+  const want = String(id ?? "");
+  return tasks.find((t) => String(t?.id ?? "") === want) ?? null;
+}
+
+/**
+ * 一个 change 生效的批内并发覆盖：把**本 change 所有卡**上声明的 `policy:` 收成
+ * 一个值，取最严（最小）上限，再打到每一张卡的卡面上。
+ *
+ * 为什么要摊平到整个 change：`maxConcurrentCardsPerChange` 是 change 级旋钮，
+ * 而 claim 闸读的是「正在被领的那张卡」自己的 `source.tide.intraChangePolicy`
+ * （lib/wave-ledger.js::intraChangePolicyOf）。只给声明了的那一张卡打戳，别的卡
+ * 照默认 3 领——声明等于没写（本用例修的就是这个）。全 change 摊平后，
+ * 声明在任一卡上即可约束整个 change，且读面/写面都不新增格式。
+ *
+ * 返回 null = 这个 change 没有任何声明（宁可不写，也不凭空造覆盖）。
+ */
+export function intraChangePolicyForPlan(plan) {
+  const tasks = Array.isArray(plan?.tasks) ? plan.tasks : [];
+  const caps = tasks
+    .map((t) => intraChangePolicyStampOf(t))
+    .filter(Boolean)
+    .map((s) => s.batch.maxConcurrentCardsPerChange)
+    .filter((n) => Number.isFinite(n) && n >= 1);
+  if (caps.length === 0) return null;
+  return { batch: { maxConcurrentCardsPerChange: Math.min(...caps) } };
+}
+
+/**
+ * 同 change 的批内并发选卡（tide-intra-change-parallel 1.1，纯函数）。
+ *
+ * 输入是「本 round 已排好序的 offered 卡」，输出本次真正可派发的子集：
+ *   · merge 卡不受批内上限约束（它收口整个 change，不是并行写面）；
+ *   · 同 change 并发上限取策略值（默认 3），已计入正在跑（leased/running）的卡；
+ *   · 白名单与同 change 在跑卡相交 → 本拍不领（serialize；不并行写同一文件）。
+ *
+ * `activeByChange` 由调用方从台账真读（listActiveClaimSlices），所以本函数只做
+ * 判定不读 IO——测试可以直接喂真实形状。
+ */
+export function planIntraChangeAdmission({
+  offers = [],
+  activeSlices = [],
+  policyOf = null,
+  policy = null,
+  verdictOf = null,
+} = {}) {
+  if (typeof verdictOf !== "function") {
+    throw new Error("planIntraChangeAdmission: verdictOf (intraChangeClaimVerdict) is required — the claim gate and the selector must share one judge");
+  }
+  const admitted = [];
+  const deferred = [];
+  const takenByChange = new Map();
+  const activeByChange = new Map();
+  for (const slice of Array.isArray(activeSlices) ? activeSlices : []) {
+    const change = String(slice?.changeId ?? "").trim();
+    if (!change) continue;
+    // 与 claim 闸同一收窄面：只有 tide 卡参与批内并发。直接 createTask 的旧
+    // 行（fixture / 一次性探针）不该把这里的预演带偏。
+    if (slice?.tideCard === false) continue;
+    if (!["leased", "running"].includes(String(slice?.status ?? ""))) continue;
+    if (!activeByChange.has(change)) activeByChange.set(change, []);
+    activeByChange.get(change).push(slice);
+  }
+  for (const offer of Array.isArray(offers) ? offers : []) {
+    if (!offer?.taskId) continue;
+    if (isMergeOffer(offer)) { admitted.push(offer); continue; }
+    const change = String(changeOfCard(offer) ?? "").trim();
+    if (!change) { admitted.push(offer); continue; }
+    const resolved = typeof policyOf === "function" ? policyOf(offer) : (policy ?? null);
+    const cap = Number.isFinite(Number(resolved?.maxConcurrentCardsPerChange)) && Number(resolved.maxConcurrentCardsPerChange) >= 1
+      ? Number(resolved.maxConcurrentCardsPerChange)
+      : 3;
+    const conflictPolicy = resolved?.conflictPolicy ?? "serialize";
+    const running = activeByChange.get(change) ?? [];
+    const picked = takenByChange.get(change) ?? [];
+    const peers = [...running, ...picked];
+    const verdict = verdictOf({
+      task: {
+        taskId: offer.taskId,
+        changeId: change,
+        fileWhitelist: offer[TASK_FIELDS.fileWhitelist] ?? offer.fileWhitelist ?? [],
+      },
+      peers,
+      mergeCard: isMergeOffer(offer),
+      maxConcurrentCardsPerChange: cap,
+      conflictPolicy,
+    });
+    if (!verdict.ok) {
+      deferred.push({
+        taskId: offer.taskId,
+        changeId: change,
+        reason: verdict.code,
+        maxConcurrentCardsPerChange: cap,
+        intersecting: verdict.intersecting ?? null,
+        holder: verdict.holder ?? null,
+      });
+      continue;
+    }
+    admitted.push(offer);
+    if (!takenByChange.has(change)) takenByChange.set(change, []);
+    takenByChange.get(change).push({
+      taskId: offer.taskId,
+      changeId: change,
+      status: "running",
+      fileWhitelist: offer[TASK_FIELDS.fileWhitelist] ?? offer.fileWhitelist ?? [],
+    });
+  }
+  return { admitted, deferred };
+}
+
+function isMergeOffer(offer) {
+  if (!offer) return false;
+  if (String(offer.kind ?? "") === "merge") return true;
+  const role = offer?.card?.source?.tide?.role ?? offer?.role ?? null;
+  return String(offer.taskId ?? "").endsWith("--merge") || role === MERGE_PLACEHOLDER_ROLE;
 }
 
 /**
@@ -4389,6 +4534,13 @@ const {
   // 向 import server），漂移由 scripts/test-tide-write-face-wire.mjs 对拍。
   refuseTaskForWriteFacePollution,
   writeTx,
+  // 同 change 卡级并发（tide-intra-change-parallel 1.1）：选卡与 claim 共用同一判据，
+  // 在跑卡的读面与 claim 闸的「peers」是同一条 SQL（lib/wave-ledger.js）。
+  intraChangeClaimVerdict,
+  listActiveClaimSlices,
+  // 小步集成的冲突留痕（tide-intra-change-parallel 1.2）：具名冲突事件 +
+  // ready→blocked。done 不翻案由这个写面自己判，接线处不重造状态机。
+  blockTaskForIntegrationConflict,
 } = await import("../lib/wave-ledger.js");
 // Runner lifecycle (harden-tide-runner-lifecycle 1.1): the process, not just
 // dispatchTask, must release the claims it holds. A SIGTERM'd turn used to leave
@@ -5083,6 +5235,8 @@ for (const change of changeList) {
     // verify 的真机判据当 codeable 交给本轮（2026-12-24 实测 edge-caddy-boot-order）。
     // （tide-env-gated-ids-coherent 1.1）
     const classForSpec = (spec) => planTaskClassOf(spec, envItems);
+    // change 级批内并发覆盖读一次，摊平到本 change 的每张卡（见 intraChangePolicyForPlan）。
+    const intraPolicyStampForChange = intraChangePolicyForPlan(taskPlan);
     for (const spec of cardSpecs) {
       const taskId = spec.taskId;
       // The gate's whitelist is the plan's `files`; a task that declares none
@@ -5135,6 +5289,11 @@ for (const change of changeList) {
       // plan loader) rides the card so the ledger row is born expedited.
       if (Number.isFinite(Number(spec.priority))) card.source.tide.priority = Number(spec.priority);
       card.source.tide.files = Array.isArray(spec.files) ? spec.files : [];
+      // tasks.yaml 的 change 级批内并发覆盖（`policy:` / `batch:`）必须落到卡面：
+      // 读面（intraChangePolicyOf / intraPolicyFor）只认 `source.tide.intraChangePolicy`，
+      // planCardSpecs 不搬这个字段——不在这里补，声明就是死线（审核 round 3）。
+      // 覆盖是 change 级旋钮：声明在任一卡上，摊平后打到本 change 的每张卡上。
+      if (intraPolicyStampForChange) card.source.tide.intraChangePolicy = intraPolicyStampForChange;
       if (process.env.TIDE_PLAN_DUMP) {
         console.log(`TIDE_PLAN ${JSON.stringify({
           change, taskId, id: spec.id, kind: spec.kind, role: spec.role,
@@ -6281,6 +6440,27 @@ try {
     // dispatch-side twin of the "steward 不能重派分卡" refusal above.
     const ownTaskIds = new Set(built.map((b) => b.taskId));
     const ownOffers = (waveId) => ownOffersOf(listTaskOffers(waveId), ownTaskIds);
+    // 同 change 卡级并发（tide-intra-change-parallel 1.1）：策略按 change 读一次
+    // （卡面 `source.tide.intraChangePolicy` 让 tasks.yaml `policy:` 生效），选卡侧
+    // 只用它做预演；真正的排他判定在 claimTask 的同一事务里（lib/wave-ledger.js）。
+    const intraPolicyByChange = new Map();
+    const intraPolicyFor = (changeId) => {
+      const key = String(changeId ?? "");
+      if (intraPolicyByChange.has(key)) return intraPolicyByChange.get(key);
+      const card = built.find((b) => b.change === changeId)?.card ?? null;
+      let policy;
+      try {
+        const override = card?.source?.tide?.intraChangePolicy ?? card?.source?.tide?.policy ?? null;
+        policy = resolveChangeBatchPolicy({ repoDir: repoRoot, changeId: key, changeOverride: override });
+      } catch {
+        policy = { maxConcurrentCardsPerChange: 3, conflictPolicy: "serialize", policySha: null };
+      }
+      if (Array.isArray(policy.overrideRejected) && policy.overrideRejected.length > 0) {
+        console.error(`[tide-run-backlog] ${changeId}: 策略覆盖被拒 ${policy.overrideRejected.join(", ")}（change override 只允许白名单字段；已用下层策略）`);
+      }
+      intraPolicyByChange.set(key, policy);
+      return policy;
+    };
     for (let round = 1; round <= maxRounds; round += 1) {
       // Pre-dispatch slot check (read-only) → dispatch with one admit each.
 // A refused task is never dispatched: it stays `offered` (the correct "still owed
@@ -6288,8 +6468,26 @@ try {
 // by admitSession itself, and the reason is printed with the report below.
       const openOffers = ownOffers(dispatchWaveId);
       const dispatchable = openOffers.filter((t) => !refusedThisRun.has(t.taskId));
+      // 本拍只领「与同 change 在跑卡不相交且未到上限」的卡；被挡的留 offered，
+      // 由后续 round（前一张 settle 后）再判。判定是纯函数，输入是真台账行。
+      const activeSlices = (() => {
+        try { return listActiveClaimSlices({ repo: repoRoot }); } catch { return []; }
+      })();
+      const intraPlan = planIntraChangeAdmission({
+        offers: dispatchable,
+        activeSlices,
+        policyOf: (offer) => intraPolicyFor(changeOfCard(offer)),
+        verdictOf: intraChangeClaimVerdict,
+      });
+      for (const d of intraPlan.deferred) {
+        if (d.reason === "change_conflict") {
+          console.log(`[tide-run-backlog] ${d.taskId}: 同 change 白名单与在跑卡相交（${(d.intersecting ?? []).join(", ")}）——本拍留 offered（conflictPolicy=serialize）`);
+        } else if (d.reason === "change_concurrency_cap") {
+          console.log(`[tide-run-backlog] ${d.taskId}: 同 change 并发已达上限 ${d.maxConcurrentCardsPerChange}——本拍留 offered`);
+        }
+      }
       // Ordering, then the --limit cut: inherited rounds take the slots first.
-      const offeredNow = prioritizeOffersForBudget({ offers: dispatchable, admittedThisRun, limit: limitPerRound });
+      const offeredNow = prioritizeOffersForBudget({ offers: intraPlan.admitted, admittedThisRun, limit: limitPerRound });
       if (offeredNow.length === 0) {
         // Nothing this round can take: no card is offered at all, every offer
         // was budget-refused earlier in this run, or --limit 0 deliberately
@@ -6803,6 +7001,7 @@ for (const task of toDispatch) {
               gate: outcome?.gate ?? null,
               ciPending: ciDeliveryPending,
             });
+        let integrationBlocked = false;
         if (delivery.committed) {
           console.log(`[tide-run-backlog] ${task.taskId}: ✓ 交付提交 ${delivery.sha}（${delivery.files.length} 文件，gate=${delivery.gateVerdict}${ciDeliveryPending ? "，ci-only pending 放行" : ""}）${delivery.subject}`);
         }
@@ -6832,18 +7031,69 @@ for (const task of toDispatch) {
             console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 交付推送步骤异常（不阻断）：${err?.message ?? err}`);
           }
         }
+        // ── 卡 done 即小步合入 drive/<change>（tide-intra-change-parallel 1.2）──
+        // 「卡 done 不等全 change」：每张有交付的卡一 done，就把它的交付提交合入
+        // 批内集成分支（不同分支名、不同事件）。冲突只挡这一张卡：具名冲突事件 +
+        // ready→blocked；done 是既成事实，不翻案（事件照写，说明分支没合进去）。
+        // 放在前滚 main 之前：main 落地是 change 收口后的事，批内集成必须更早。
+        if (delivery.committed) {
+          try {
+            const changeForCard = built.find((b) => b.taskId === task.taskId)?.change
+              ?? task[TASK_FIELDS.changeId] ?? null;
+            // 生产形态（lane 的 drive/<change> 就是集成分支）也走同一个合入器：
+            // 它先验「交付真在该分支祖先链里」再写事件，不会凭分支名就宣布已集成。
+            const integrated = integrateDelivery({
+              taskId: task.taskId,
+              changeId: changeForCard ?? "",
+              delivery,
+              cwd: taskCwd,
+              recordEvent: (id, kind, opts) => recordTaskEvent(id, kind, opts),
+            });
+            if (integrated.action === "conflict" || integrated.action === "failed") {
+              // 交付没进集成分支 = 不属于当前一致批：无论这张卡还能不能转 blocked
+              // （done 是事实），都不许绕过集成分支直接前滚 main。
+              integrationBlocked = true;
+              if (integrated.action === "conflict") {
+                // 只有真冲突才改卡状态（spec Scenario）；集成器自身的失败
+                // （branch_checked_out / base_unresolved）已写具名事件，不冤枉卡。
+                const blocked = blockTaskForIntegrationConflict(task.taskId, {
+                  branch: integrated.branch ?? driveBranchFor(changeForCard ?? ""),
+                  files: integrated.files ?? [],
+                  laneSha: delivery.sha ?? null,
+                  error: integrated.reason ?? null,
+                });
+                console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 小步集成冲突（${integrated.branch ?? "drive/?"}）：${(integrated.files ?? []).join(", ") || integrated.reason} → ${blocked.ok ? `blocked(${blocked.event})` : `留 ${blocked.status}（${blocked.code}；事件已记）`}`);
+              } else {
+                console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 小步集成失败（${integrated.reason ?? "unknown"}）——卡状态不改，本周转不进 main`);
+              }
+            } else if (integrated.action === "ff" || integrated.action === "cherry-pick") {
+              console.log(`[tide-run-backlog] ${task.taskId}: ⇢ 小步合入 ${integrated.branch} ${integrated.sha?.slice(0, 12)}（via ${integrated.action}）`);
+            } else if (integrated.action === "already") {
+              console.log(`[tide-run-backlog] ${task.taskId}: 小步集成已是 ${integrated.branch} 的祖先（幂等重放）`);
+            }
+          } catch (err) {
+            // 集成是批内那一步：异常只报，不改卡状态（前滚 main 仍是收口判据）。
+            console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 小步集成步骤异常（不阻断）：${err?.message ?? err}`);
+          }
+        }
         // ── 交付前滚到 main（tide-lane-delivery-lands-on-main 1.2 / tide-landing-truthful 1.1）──
         // 推 lane 分支让 CI 看见 lane 的 commit，但 CI 只跑 main/snapshot——
         // 交付必须前滚到 main 才能被 gate.ci 判 pass。landTaskDelivery 用
         // `worktree add --detach` 借 gitee/main 的提交（不再占 main 分支名，
         // 部署树 [main] 检出不冲突），落地后推回 gitee main。落到 helper 里是为了
         // 能被单测直接真跑；开关与交付判据都在 helper 内。
-        await landTaskDelivery({
-          taskId: task.taskId,
-          taskCwd,
-          delivery,
-          recordTaskEvent: (id, kind, opts) => recordTaskEvent(id, kind, opts),
-        });
+        if (integrationBlocked) {
+          // 批内集成已把这张卡挡在 blocked：它的交付不属于当前一致批，绝不
+          // 绕过集成分支直接前滚 main（那会让 conflated 的批在 main 上先落地）。
+          console.error(`[tide-run-backlog] ${task.taskId}: 小步集成 blocked —— 本轮跳过 main 前滚（先解集成冲突，再走收口）`);
+        } else {
+          await landTaskDelivery({
+            taskId: task.taskId,
+            taskCwd,
+            delivery,
+            recordTaskEvent: (id, kind, opts) => recordTaskEvent(id, kind, opts),
+          });
+        }
         if ((delivery.skipped ?? []).length > 0) {
           // 越界/基线文件「没有」进 commit 这件事必须显式记下来：它是证据，
           // 不是静默丢弃——把越界文件补进 commit 才更坏。

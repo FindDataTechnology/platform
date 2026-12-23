@@ -35,8 +35,8 @@
 # 注册状态：domain 名 facet-steward-team 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-21
+version: 3
+updated: 2026-12-24
 
 vision: >-
   facet 给每位用户自带一支「主理人团队」：用户的管家团、秘书团与智囊团，也是系统里
@@ -264,7 +264,7 @@ user_stories:
     roles: [r-owner, r-steward-team]
     domains: [yizuo-platform]
     links:
-      changes: [facet-steward-team, facet-steward-team-story-evidence]
+      changes: [facet-steward-team, facet-steward-team-story-evidence, steward-team-memory-wiring, steward-watch-act]
     acceptance:
       - id: A1
         given: 用户曾在会话中说过偏好、约束或决定
@@ -310,3 +310,6 @@ history:
   - version: 2
     date: 2026-12-21
     note: 增 us-steward-cross-machine-dispatch（facet 跨机器调度本机岗位）：团队门的接收岗从「必须是 a2a 远端岗」扩到「a2a 或本机 persona 岗」，persona 接收由本机运行时跑真一轮（抽 server/fleet-post-turn.js，复用 gateway/sync-turn 那条已有能力）；补调用方身份（TEAM_A2A_TOKEN 共享密钥适配器）与「派发拒绝不再打死进程」两处硬化；实测 facet --endpoint 走 a2a 拿到真答案。
+  - version: 3
+    date: 2026-12-24
+    note: us-steward-digital-twin-brain 挂 change steward-team-memory-wiring 与 steward-watch-act——主理人团队五岗值守接通永忆/知库（pack 声明 + 岗位令牌 + recall/record 桥）并开放受策略白名单与审计门控的 watch.act 最小修复。
