@@ -86,6 +86,7 @@ import {
   pluginCatalogGate,
   publishLocalCatalogEnvironment,
 } from "./mcp-catalog-local.js";
+import { createGatewayCatalogSource } from "./gateway-catalog.js";
 import { readJsonOr } from "../lib/persistence.js";
 import * as db from "../db.js";
 
@@ -723,6 +724,17 @@ loadRepoAnnotations(bundledJson("market-annotations.json"));
 // 而它只在 REGISTRY_URL 非空时才传。探针 `scripts/probe-local-zero-dependency.mjs`
 // 就是这条判据的执行体（ac-lzd-1/ac-lzd-2）。
 const REGISTRY_BRIDGE_URL = (process.env.REGISTRY_URL || process.env.MARKET_REGISTRY_URL || "").trim();
+// 网关目录源（fd-mcp-gateway）：设了 FD_GATEWAY_URL 就把远程层换成它（本地优先：本地 pack/快照照旧在前）。
+// 与 REGISTRY_URL 同时设时 registry 仍是老大——切换要显式（不悄悄改别人的配置）。
+const GATEWAY_CATALOG_URL = REGISTRY_BRIDGE_URL ? "" : (process.env.FD_GATEWAY_URL || "").trim();
+const gatewayCatalogSource = createGatewayCatalogSource({
+  gatewayUrl: GATEWAY_CATALOG_URL,
+  token: (process.env.FD_GATEWAY_TOKEN || "").trim(),
+});
+if (gatewayCatalogSource.configured) {
+  void gatewayCatalogSource.refresh();
+  setInterval(() => void gatewayCatalogSource.refresh(), 30_000).unref?.();
+}
 const MCP_CONFIG_PATH = path.resolve(process.env.MCP_CONFIG_PATH || "mcp.json");
 // 取数环境：核心与 mcp-local 插件读的是**同一份**（插件 import 的就是这份库）。
 const localCatalogEnv = {
@@ -735,8 +747,15 @@ const localCatalogEnv = {
   snapshotPaths: [bundledJson("catalog.json"), bundledJson("market-catalog.json")],
   // 操作者层：mcp.json 的 mcpServers 是「本地实际怎么连」的唯一真源（同 catalog.js）。
   operatorServersFn: () => readJsonOr(MCP_CONFIG_PATH, {}, { label: "mcp-config" }).mcpServers || {},
-  registryUrl: REGISTRY_BRIDGE_URL,
+  registryUrl: REGISTRY_BRIDGE_URL || GATEWAY_CATALOG_URL,
+  // 远程层来源 id：接网关时报 "gateway"（report.sources.gateway），接 registry 时保持 "registry"。
+  remoteSourceId: GATEWAY_CATALOG_URL ? "gateway" : undefined,
   remoteEntriesFn: () => {
+    if (GATEWAY_CATALOG_URL) {
+      // 网关目录源：last-good 快照（ensureFresh 过 ttl 顺手刷新一次，读面不阻塞）。
+      const st = gatewayCatalogSource.ensureFresh();
+      return { entries: st.entries, error: st.entries.length ? undefined : new Error(st.reason ?? "gateway catalog is empty") };
+    }
     // bridge 的 TTL 快照（initFacetMcpCatalog 里已 init，这里只读）。空快照 = unavailable，
     // 不是「成功但没数据」——last-good 纪律要求把这两种情况分开说。
     const entries = getBridgeMarketEntries().mcpServers ?? [];
@@ -794,6 +813,7 @@ app.get("/api/mcp-catalog-sources", (_req, res) => {
       reason: !REGISTRY_BRIDGE_URL ? "REGISTRY_URL not configured" : agentCount > 0 ? null : "registry snapshot is empty",
     },
     registryConfigured: Boolean(REGISTRY_BRIDGE_URL),
+    gatewayConfigured: Boolean(GATEWAY_CATALOG_URL),
   });
 });
 
