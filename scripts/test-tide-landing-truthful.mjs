@@ -548,6 +548,44 @@ test("deliveryLandedOnMain: Q&A 卡（deliverable: none）与 verify-only 计划
   assert.equal(none.reason, "no_implement_card");
 });
 
+test("deliveryLandedOnMain: attempt=0 + prechecked_done（pre-dispatch regate 判 done，从未跑过）的 implement 卡不欠交付", () => {
+  // 2026-12-23 实测：P4 1.2/1.3、P3 1.3 attempt=0 且 done（从没被领取，台账里
+  // 不可能有它们的交付提交）→ 旧判据 delivery_not_recorded 把 merge 卡永久锁死。
+  const pre = deliveryLandedOnMain({
+    changeId: "pre-done",
+    tasks: [
+      { taskId: "bl-pre-done--1.1", kind: "implement", status: "done", deliverable: "required", attempt: 1 },
+      { taskId: "bl-pre-done--1.2", kind: "implement", status: "done", deliverable: "required", attempt: 0 },
+    ],
+    readEvents: (id) => (id.endsWith("1.1")
+      ? [{ kind: DELIVERY_LAND_EVENT.landed, detail: { laneSha: "b".repeat(40) } }]
+      : [{ kind: "task.prechecked_done", detail: { via: "pre-dispatch regate" } }]),
+    isAncestor: (sha, ref) => sha === "b".repeat(40) && ref === "gitee/main",
+  });
+  assert.equal(pre.landed, true, JSON.stringify(pre));
+  assert.deepEqual(pre.delivered.map((d) => d.taskId), ["bl-pre-done--1.1"]);
+
+  // 红对照 ①：真跑过（attempt≥1）的卡没交付仍必须红——不能把这道闸放成永真。
+  const ranNoDelivery = deliveryLandedOnMain({
+    changeId: "ran-missing",
+    tasks: [{ taskId: "bl-ran-missing--1.1", kind: "implement", status: "done", deliverable: "required", attempt: 1 }],
+    readEvents: () => [],
+    isAncestor: () => true,
+  });
+  assert.equal(ranNoDelivery.landed, false);
+  assert.match(ranNoDelivery.reason, /delivery_not_recorded/);
+
+  // 红对照 ②：attempt≥1 即使有 prechecked_done 也照旧要交付（两个条件缺一不可）。
+  const ranButPrechecked = deliveryLandedOnMain({
+    changeId: "ran-pre",
+    tasks: [{ taskId: "bl-ran-pre--1.1", kind: "implement", status: "done", deliverable: "required", attempt: 2 }],
+    readEvents: () => [{ kind: "task.prechecked_done", detail: {} }],
+    isAncestor: () => true,
+  });
+  assert.equal(ranButPrechecked.landed, false);
+  assert.match(ranButPrechecked.reason, /delivery_not_recorded/);
+});
+
 test("wiring: merge 卡 settle 门在 tide-regate / tide-drive / auto-regate 三处都问同一判据", () => {
   const regate = readFileSync(new URL("./tide-regate.mjs", import.meta.url), "utf8");
   // The judge is imported lazily (static import cost ~70ms on EVERY regate run,

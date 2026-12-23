@@ -1066,20 +1066,28 @@ export function stewardOneShotScript({
     // Purpose 占位缺陷（2026-12-23）：delta spec 没有 `## Purpose` 时 archive 会写
     // `TBD - created by archiving change <id>…`，紧随其后的 strict validate 判 ERROR
     // → merge 卡必然 blocked。归档前先补 Purpose（幂等；已有真 Purpose 不动）。
-    `say "3.5/8 ensure Purpose in delta specs（缺了 archive 写 TBD 占位 → strict fail）"`,
-    `node "$REPO/scripts/openspec-ensure-purpose.mjs" --root "$REPO" --change "$CH" || echo "ensure-purpose 失败——继续，让 strict 的报错说话"`,
-    `say "4/8 validate --strict"`,
-    `command -v openspec >/dev/null 2>&1 || { echo "STOP(not_wired): openspec 不在 PATH"; exit 6; }`,
-    `openspec validate "$CH" --strict || { echo "STOP(strict_failed): 不归档"; exit 6; }`,
-    `say "5/8 notes（归档前写，归档后 $CHDIR 就不在了）"`,
-    `mkdir -p "$CHDIR/notes"`,
+    // 幂等再入（2026-12-23 19:14 实证）：上一回合/交付提交已经把 change 移进 archive/
+    // 后 $CHDIR 不存在——再 validate/archive 必然 STOP(strict_failed)，把只差 push
+    // 的 merge 卡锁死。已归档就直接跳过 3.5–6/8，交给 7/8 push 与 8/8 admit。
+    `say "3.5–6/8 ensure Purpose + validate + notes + archive（仅当 $CHDIR 仍在）"`,
+    `if [ -d "$CHDIR" ]; then`,
+    `  say "3.5/8 ensure Purpose in delta specs（缺了 archive 写 TBD 占位 → strict fail）"`,
+    `  node "$REPO/scripts/openspec-ensure-purpose.mjs" --root "$REPO" --change "$CH" || echo "ensure-purpose 失败——继续，让 strict 的报错说话"`,
+    `  say "4/8 validate --strict"`,
+    `  command -v openspec >/dev/null 2>&1 || { echo "STOP(not_wired): openspec 不在 PATH"; exit 6; }`,
+    `  openspec validate "$CH" --strict || { echo "STOP(strict_failed): 不归档"; exit 6; }`,
+    `  say "5/8 notes（归档前写，归档后 $CHDIR 就不在了）"`,
+    `  mkdir -p "$CHDIR/notes"`,
     // eval delta 段（gate 判据）：由 tide-eval-delta-lines 从 7 天报告直接算出，写进
     // notes 并在脚本输出里回显——one-shot steward 的报告就是这段输出。
-    `{ echo "# steward merge — $CH"; echo; echo "- repo: $REPO"; echo "- worktree: $WT"; echo "- branch: $BR"; echo "- merged: $(git -C "$REPO" rev-parse HEAD)"; echo; node "$REPO/scripts/tide-eval-delta-lines.mjs" 2>/dev/null || echo "eval delta: (tide-eval-delta-lines 未产出)"; } > "$CHDIR/notes/steward-merge.md"`,
-    `say "6/8 backup + archive"`,
-    `BACKUP="/tmp/openspec-specs-$(date +%Y%m%d-%H%M%S)-$CH"`,
-    `cp -R "$CHDIR" "$BACKUP" || { echo "STOP(backup_failed): 不归档"; exit 6; }`,
-    `openspec archive "$CH" -y || { echo "STOP(archive_failed): 备份在 $BACKUP"; exit 6; }`,
+    `  { echo "# steward merge — $CH"; echo; echo "- repo: $REPO"; echo "- worktree: $WT"; echo "- branch: $BR"; echo "- merged: $(git -C "$REPO" rev-parse HEAD)"; echo; node "$REPO/scripts/tide-eval-delta-lines.mjs" 2>/dev/null || echo "eval delta: (tide-eval-delta-lines 未产出)"; } > "$CHDIR/notes/steward-merge.md"`,
+    `  say "6/8 backup + archive"`,
+    `  BACKUP="/tmp/openspec-specs-$(date +%Y%m%d-%H%M%S)-$CH"`,
+    `  cp -R "$CHDIR" "$BACKUP" || { echo "STOP(backup_failed): 不归档"; exit 6; }`,
+    `  openspec archive "$CH" -y || { echo "STOP(archive_failed): 备份在 $BACKUP"; exit 6; }`,
+    `else`,
+    `  echo "已归档：$CHDIR 不存在（先前交付提交已 archive）——跳过 validate/archive"`,
+    `fi`,
     `say "7/8 push $BR"`,
     // --no-verify：lane 分支在 freshStart 里 merge 过 origin/main，HEAD 是 merge
     // commit 时 pre-push 的 lint-changed 走 HEAD~1..HEAD 兜底会把随 merge 进来的
@@ -3914,6 +3922,12 @@ export function deliveryLandedOnMain({
       return { landed: false, reason: `event_read_failed:${t.taskId}`, delivered };
     }
     const landedEvent = [...events].reverse().find((e) => e?.kind === "task.delivery_landed");
+    // pre-dispatch regate 收口的卡（attempt=0 从未领取，台账里有一条
+    // task.prechecked_done）：它不可能有自己的交付提交，硬要它交货会把 merge 卡
+    // 永久锁在 ready（2026-12-23 实测：P4 1.2/1.3、P3 1.3 都是 attempt=0 的 done）。
+    // 两个条件同时成立才跳过——真跑过（attempt≥1）的卡没交付照旧红；旧夹具的
+    // readEvents 只回 delivery_landed，没有 prechecked_done，行为不变。
+    if ((t?.attempt ?? 0) === 0 && events.some((e) => e?.kind === "task.prechecked_done")) continue;
     // 两种交付形状的候选 sha（都要过 isAncestor 才算数）：
     //   · ff 落地：event.detail.laneSha 本身就是 main 的祖先；
     //   · cherry-pick 落地：main 上是**新**提交，laneSha 永远不会是 main 祖先；
@@ -6739,7 +6753,7 @@ for (const task of toDispatch) {
             ? deliveryLandedOnMain({
               changeId: settledTask?.changeId ?? task.changeId ?? "",
               tasks: listTaskLedgerByChange(settledTask?.changeId ?? task.changeId ?? ""),
-              readEvents: (id) => listTaskEvents(id, { kinds: ["task.delivery_landed"] }),
+              readEvents: (id) => listTaskEvents(id, { kinds: ["task.delivery_landed", "task.prechecked_done"] }),
               resolveSha: (id) => deliveryShaOfTask({ repo: runCwd, taskId: id }),
               isAncestor: (sha, ref) => {
                 execFileSync("git", ["-C", runCwd, "merge-base", "--is-ancestor", sha, ref], { stdio: ["ignore", "pipe", "pipe"], timeout: 10_000 });

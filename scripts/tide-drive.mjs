@@ -2924,25 +2924,27 @@ export async function main() {
             // `bl-…--merge` 假 done 过一次。交付不在 main → 本拍不落 done，
             // 交后面的 steward 回合 / 下一拍再判。
             const changeTasks = sql(
-              `SELECT task_id || char(9) || COALESCE(kind, 'implement') || char(9) || COALESCE(status, '') FROM task_ledger WHERE change_id='${c.changeId.replace(/'/g, "''")}'`,
+              `SELECT task_id || char(9) || COALESCE(kind, 'implement') || char(9) || COALESCE(status, '') || char(9) || COALESCE(attempt::text, '0') FROM task_ledger WHERE change_id='${c.changeId.replace(/'/g, "''")}'`,
             ).map((line) => {
-              const [taskId, kind = "implement", status = ""] = String(line).split("\t");
-              return { taskId: taskId ?? "", kind: kind || "implement", status: status || undefined };
+              const [taskId, kind = "implement", status = "", attempt = "0"] = String(line).split("\t");
+              return { taskId: taskId ?? "", kind: kind || "implement", status: status || undefined, attempt: Number(attempt) || 0 };
             });
             const landing = deliveryLandedOnMain({
               changeId: c.changeId,
               tasks: changeTasks,
               // 台账走本进程的驱动面（sql/syncSql*）：PG 后端时 lib 的 taskDb()
               // 会另起连接，和 drive 的 sql() 不是同一口径。这里只读已落库的
-              // detail，形状与 listTaskEvents 相同。
+              // detail，形状与 listTaskEvents 相同。task.prechecked_done 也要读：
+              // deliveryLandedOnMain 靠它识别 attempt=0 的预检收口卡（不欠交付）。
               readEvents: (id) => sql(
-                `SELECT kind || char(9) || CAST(detail AS TEXT) FROM task_events WHERE task_id='${id.replace(/'/g, "''")}' AND kind='task.delivery_landed' ORDER BY id`,
+                `SELECT kind || char(9) || CAST(detail AS TEXT) FROM task_events WHERE task_id='${id.replace(/'/g, "''")}' AND kind IN ('task.delivery_landed','task.prechecked_done') ORDER BY id`,
               ).map((line) => {
                 const tab = String(line).indexOf("\t");
+                const kind = tab >= 0 ? String(line).slice(0, tab) : "task.delivery_landed";
                 const raw = tab >= 0 ? String(line).slice(tab + 1) : "{}";
                 let detail = {};
                 try { detail = JSON.parse(raw); } catch { detail = {}; }
-                return { kind: "task.delivery_landed", detail };
+                return { kind, detail };
               }),
               resolveSha: (id) => deliveryShaOfTask({ repo: REPO, taskId: id }),
               isAncestor: (sha, ref) => {
