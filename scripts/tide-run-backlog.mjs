@@ -1087,6 +1087,11 @@ export function stewardOneShotScript({
     `  openspec archive "$CH" -y || { echo "STOP(archive_failed): 备份在 $BACKUP"; exit 6; }`,
     `else`,
     `  echo "已归档：$CHDIR 不存在（先前交付提交已 archive）——跳过 validate/archive"`,
+    // 已归档再入（2026-12-23 20:0x 实测）：notes/steward-merge.md 早已随归档进了 main，
+    // worktree 对 base 的 changedFiles 里没有 .md → gate 的 eval-delta 只能从回合输出
+    // 读。不在这里回显，archived 的 merge 卡就永远 eval-delta unknown（verdict 到不了 pass）。
+    `  echo "eval delta (archived re-entry):"`,
+    `  node "$REPO/scripts/tide-eval-delta-lines.mjs" 2>/dev/null || echo "eval delta: (tide-eval-delta-lines 未产出)"`,
     `fi`,
     `say "7/8 push $BR"`,
     // --no-verify：lane 分支在 freshStart 里 merge 过 origin/main，HEAD 是 merge
@@ -1112,6 +1117,33 @@ export function stewardOneShotScript({
 export function stewardOneShotCall(script) {
   if (typeof script !== "string" || !script.trim()) throw new Error("stewardOneShotCall: script is required");
   return `bash -c '${String(script).replace(/'/g, `'\\''`)}'`;
+}
+
+// 已归档 change 的计划寻址（2026-12-23 实测）：归档后 `openspec/changes/<id>/tasks.yaml`
+// 随整目录搬进 `changes/archive/<date>-<id>/` → 原寻址落空 → `--role steward` 退回
+// legacy 单卡路径，mint 出 `bl-<id>` implement 卡，真正的 merge 占位卡（bl-<id>--merge）
+// 永远没人碰（tide-landing-truthful 19:53 legacy steward 回合 480s 零产出判死，merge 卡
+// 原地 ready）。归档目录就是计划被搬去的地方，steward 回合按它把计划读回来（仅在
+// steward 回合回退：implementer 回合不得把已归档 change 从 archive 里复活）。
+export function resolvePlanPathFor({ change, openspecRoot = "openspec", planRootRepo: planRoot = null, repoRoot: repo = null, role = null } = {}) {
+  if (typeof change !== "string" || !change.trim()) return null;
+  const roots = [planRoot, repo].filter((r) => typeof r === "string" && r.trim() !== "");
+  for (const root of roots) {
+    const direct = path.join(root, openspecRoot, "changes", change, "tasks.yaml");
+    if (existsSync(direct)) return direct;
+  }
+  if (role !== "steward") return null;
+  for (const root of roots) {
+    const archiveDir = path.join(root, openspecRoot, "changes", "archive");
+    let names = [];
+    try { names = readdirSync(archiveDir); } catch { continue; }
+    const hits = names.filter((n) => n === change || n.endsWith(`-${change}`)).sort().reverse();
+    for (const name of hits) {
+      const archived = path.join(archiveDir, name, "tasks.yaml");
+      if (existsSync(archived)) return archived;
+    }
+  }
+  return null;
 }
 
 /** commit 的 subject：`tide(<taskId>): <changeId> 交付`——收编者据此追到卡。 */
@@ -4306,12 +4338,8 @@ const planByChange = new Map();
 // below, before the ledger is opened, when no such wave can exist.
 const stewardPlanChanges = [];
 for (const change of changeList) {
-  const planPath = (() => {
-    const inPlanRoot = path.join(planRootRepo, openspecRoot, "changes", change, "tasks.yaml");
-    if (existsSync(inPlanRoot)) return inPlanRoot;
-    return path.join(repoRoot, openspecRoot, "changes", change, "tasks.yaml");
-  })();
-  if (!existsSync(planPath)) {
+  const planPath = resolvePlanPathFor({ change, openspecRoot, planRootRepo, repoRoot, role: ROLE });
+  if (!planPath) {
     planByChange.set(change, null);
     continue;
   }
