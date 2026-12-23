@@ -1,0 +1,21 @@
+{
+  "ts": "2026-12-23T14:20:54.568Z",
+  "deviations": [
+    {
+      "target": "vanilla",
+      "check": "calendar-semantics",
+      "missing": [],
+      "cells": 35
+    },
+    {
+      "target": "react",
+      "check": "calendar-semantics",
+      "missing": [
+        "role=grid",
+        "role=gridcell",
+        "选中日的 aria-selected"
+      ],
+      "cells": 42
+    }
+  ]
+}

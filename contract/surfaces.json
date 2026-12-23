@@ -1,0 +1,78 @@
+{
+  "surfaces": {
+    "settings": {
+      "title": "设置页",
+      "allowed": [
+        "Card",
+        "Stack",
+        "Text",
+        "Divider",
+        "FormField",
+        "Input",
+        "Select",
+        "Switch",
+        "Checkbox",
+        "Button",
+        "Tag"
+      ],
+      "maxRung": 2,
+      "pattern": "分组卡片 + 逐项保存；分组超过 5 组时改为分步表单",
+      "forbidden": [
+        {
+          "component": "Table",
+          "because": "设置项不是数据集；用卡片分组，不要用表格"
+        }
+      ]
+    },
+    "list": {
+      "title": "列表页",
+      "allowed": [
+        "Card",
+        "Stack",
+        "Text",
+        "DatePicker",
+        "Select",
+        "Table",
+        "Pagination",
+        "Input",
+        "Button",
+        "Tag",
+        "Empty",
+        "Spinner",
+        "Modal"
+      ],
+      "maxRung": 2,
+      "pattern": "筛选区 + 表格 + 分页；空态与加载态必须显式实现",
+      "forbidden": [
+        {
+          "component": "FormField",
+          "because": "筛选区用轻量搜索框，不要退化成整表单"
+        },
+        {
+          "component": "Switch",
+          "because": "批量开关容易误触，状态变更走行内操作列"
+        }
+      ]
+    },
+    "detail": {
+      "title": "详情页",
+      "allowed": [
+        "Card",
+        "Stack",
+        "Text",
+        "Divider",
+        "Tag",
+        "Button",
+        "Spinner"
+      ],
+      "maxRung": 2,
+      "pattern": "标题区 + 关键属性 + 分区块；主操作固定在右上",
+      "forbidden": [
+        {
+          "component": "Table",
+          "because": "详情页的子列表不超过 5 行时用文本列表，不要塞表格"
+        }
+      ]
+    }
+  }
+}

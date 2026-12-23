@@ -1,0 +1,122 @@
+{
+  "name": "Modal",
+  "status": "stable",
+  "summary": "阻断式对话框。它必须能被 Esc 关闭，也必须管住焦点。",
+  "impl": {
+    "package": "@ds/ui",
+    "jsx": "Modal",
+    "strategy": "wrap",
+    "base": "antd",
+    "baseComponent": "Modal",
+    "cssClass": "ds-modal",
+    "behavior": {
+      "module": "behavior/ds-behavior.js",
+      "mounter": "dialog",
+      "engine": "@zag-js/dialog",
+      "engineVersion": "1.49.4",
+      "primitive": "dialog（焦点陷阱 / scroll lock / 外点关闭由 Zag 状态机负责）"
+    },
+    "baseVersion": "6.7.4",
+    "adapter": "adapters/react/commodity.tsx",
+    "note": "实现借 antd（渲染/键盘/焦点/ARIA 全归它），我们只保留契约维度与皮肤映射；零依赖版仍是 behavior/ + styles/。"
+  },
+  "variants": {
+    "size": [
+      "sm",
+      "md",
+      "lg"
+    ]
+  },
+  "props": [
+    {
+      "name": "open",
+      "type": "boolean",
+      "required": true,
+      "description": "受控开关"
+    },
+    {
+      "name": "title",
+      "type": "string",
+      "required": true,
+      "description": "标题，同时作为 aria-labelledby 来源"
+    },
+    {
+      "name": "children",
+      "type": "ReactNode",
+      "required": true,
+      "description": "正文"
+    },
+    {
+      "name": "footer",
+      "type": "ReactNode",
+      "required": false,
+      "description": "操作区；默认右侧对齐"
+    },
+    {
+      "name": "onClose",
+      "type": "function",
+      "required": true,
+      "description": "关闭回调；Esc、遮罩、关闭按钮都走这里"
+    },
+    {
+      "name": "size",
+      "type": "string",
+      "required": false,
+      "default": "md",
+      "enum": [
+        "sm",
+        "md",
+        "lg"
+      ],
+      "description": "宽度档位"
+    }
+  ],
+  "a11y": [
+    "role=\"dialog\" + aria-modal=\"true\" + aria-labelledby 指向标题",
+    "打开时焦点进入弹层，关闭后归还触发元素",
+    "Esc 关闭，遮罩点击可关（破坏性确认除外）"
+  ],
+  "antiPatterns": [
+    {
+      "id": "MD-01",
+      "bad": "用 Card + 绝对定位做弹层",
+      "good": "用 Modal",
+      "why": "没有焦点陷阱，Tab 会跑到背后的页面",
+      "rule": "DS010"
+    },
+    {
+      "id": "MD-02",
+      "bad": "弹层里再开弹层",
+      "good": "改成一个弹层内的分步",
+      "why": "双层遮罩让层级与返回路径都不清楚"
+    },
+    {
+      "id": "MD-03",
+      "bad": "关闭按钮只有图标没有说话文本",
+      "good": "加 aria-label=\"关闭\"",
+      "why": "读屏只会念“按钮”"
+    }
+  ],
+  "examples": [
+    {
+      "title": "删除确认",
+      "code": "<Modal open={open} title=\"删除数据源\" onClose={close} size=\"sm\"\n  footer={<><Button variant=\"secondary\" label=\"取消\" onPress={close} /><Button variant=\"danger\" label=\"删除\" onPress={confirm} /></>}>\n  删除后不可恢复，历史同步记录会一并清除。\n</Modal>"
+    }
+  ],
+  "telemetry": {
+    "events": {
+      "open": {
+        "when": "真正打开（afterOpenChange=false→true）",
+        "fields": [
+          "size"
+        ]
+      },
+      "close": {
+        "when": "关闭，outcome 区分 ok/cancel",
+        "fields": [
+          "outcome"
+        ]
+      }
+    }
+  }
+}

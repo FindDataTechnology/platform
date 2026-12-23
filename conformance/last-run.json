@@ -1,0 +1,107 @@
+{
+  "ts": "2026-12-23T14:20:54.578Z",
+  "summary": {
+    "total": 16,
+    "pass": 14,
+    "fail": 0,
+    "warn": 2
+  },
+  "results": [
+    {
+      "target": "vanilla",
+      "name": "A1 页面加载无报错",
+      "status": "PASS",
+      "detail": "h1 可见，0 报错"
+    },
+    {
+      "target": "vanilla",
+      "name": "A2 Modal：打开 → 焦点入内 → Esc 关闭",
+      "status": "PASS",
+      "detail": "打开 / 焦点入内 / Esc 关闭 均通过"
+    },
+    {
+      "target": "vanilla",
+      "name": "A3 Select：展开 aria-expanded → 键盘选中",
+      "status": "PASS",
+      "detail": "4 个可见选项 / 键盘选中「Asia/Shanghai (UTC+8)」→ aria-selected 回读一致"
+    },
+    {
+      "target": "vanilla",
+      "name": "A4 DatePicker：点开面板 → Esc 关闭",
+      "status": "PASS",
+      "detail": "面板打开 → Esc 关闭"
+    },
+    {
+      "target": "vanilla",
+      "name": "A5 Table：3 行数据 + 表头可见",
+      "status": "PASS",
+      "detail": "3 行 / 4 个表头"
+    },
+    {
+      "target": "vanilla",
+      "name": "A6 a11y：基准页 axe serious/critical = 0",
+      "status": "PASS",
+      "detail": "0 处 serious/critical"
+    },
+    {
+      "target": "vanilla",
+      "name": "A7 a11y：弹层打开态 axe serious/critical = 0",
+      "status": "PASS",
+      "detail": "0 处 serious/critical"
+    },
+    {
+      "target": "vanilla",
+      "name": "A8 观测：日历面板的可访问语义",
+      "status": "WARN",
+      "detail": "35 格，语义完整"
+    },
+    {
+      "target": "react",
+      "name": "A1 页面加载无报错",
+      "status": "PASS",
+      "detail": "h1 可见，0 报错"
+    },
+    {
+      "target": "react",
+      "name": "A2 Modal：打开 → 焦点入内 → Esc 关闭",
+      "status": "PASS",
+      "detail": "打开 / 焦点入内 / Esc 关闭 均通过"
+    },
+    {
+      "target": "react",
+      "name": "A3 Select：展开 aria-expanded → 键盘选中",
+      "status": "PASS",
+      "detail": "2 个可见选项 / 键盘选中「Asia/Tokyo」→ aria-selected 回读一致"
+    },
+    {
+      "target": "react",
+      "name": "A4 DatePicker：点开面板 → Esc 关闭",
+      "status": "PASS",
+      "detail": "面板打开 → Esc 关闭"
+    },
+    {
+      "target": "react",
+      "name": "A5 Table：3 行数据 + 表头可见",
+      "status": "PASS",
+      "detail": "3 行 / 4 个表头"
+    },
+    {
+      "target": "react",
+      "name": "A6 a11y：基准页 axe serious/critical = 0",
+      "status": "PASS",
+      "detail": "0 处 serious/critical"
+    },
+    {
+      "target": "react",
+      "name": "A7 a11y：弹层打开态 axe serious/critical = 0",
+      "status": "PASS",
+      "detail": "0 处 serious/critical"
+    },
+    {
+      "target": "react",
+      "name": "A8 观测：日历面板的可访问语义",
+      "status": "WARN",
+      "detail": "缺口：role=grid / role=gridcell / 选中日的 aria-selected"
+    }
+  ]
+}

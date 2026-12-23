@@ -1,0 +1,410 @@
+{
+  "pack": {
+    "id": "ds-migrate",
+    "version": "1.0.0"
+  },
+  "contract": {
+    "version": "0.7.0",
+    "hash": "5558353f75010c89"
+  },
+  "files": {
+    "src/App.tsx": {
+      "status": "verified",
+      "attempts": 1,
+      "actions": [],
+      "blockers": [],
+      "inventory": {
+        "antd": [],
+        "elements": 3,
+        "lines": 11,
+        "raw": {
+          "button": 0,
+          "input": 0,
+          "select": 0,
+          "table": 0
+        }
+      },
+      "updatedAt": "2026-12-22T23:46:52.697Z",
+      "elements": 3,
+      "effort": 7,
+      "estMinutes": 12,
+      "edits": 20,
+      "gate": {
+        "lint": 0,
+        "tsc": 0,
+        "at": "2026-12-23T14:20:57.435Z"
+      }
+    },
+    "src/pages/Preferences.tsx": {
+      "status": "verified",
+      "attempts": 1,
+      "actions": [],
+      "blockers": [],
+      "inventory": {
+        "antd": [
+          "Input",
+          "Select",
+          "Switch"
+        ],
+        "elements": 4,
+        "lines": 12,
+        "raw": {
+          "button": 0,
+          "input": 0,
+          "select": 0,
+          "table": 0
+        }
+      },
+      "updatedAt": "2026-12-22T23:46:53.346Z",
+      "elements": 3,
+      "effort": 0,
+      "estMinutes": 2,
+      "gate": {
+        "lint": 0,
+        "tsc": 0,
+        "at": "2026-12-23T14:20:57.436Z"
+      },
+      "edits": 4
+    },
+    "src/pages/Reports.tsx": {
+      "status": "clean",
+      "attempts": 0,
+      "actions": [],
+      "blockers": [],
+      "inventory": {
+        "antd": [
+          "DatePicker",
+          "Form"
+        ],
+        "elements": 3,
+        "lines": 12,
+        "raw": {
+          "button": 0,
+          "input": 0,
+          "select": 0,
+          "table": 0
+        }
+      },
+      "updatedAt": "2026-12-22T23:46:52.707Z",
+      "elements": 4,
+      "effort": 15,
+      "estMinutes": 24,
+      "gate": {
+        "lint": 0,
+        "tsc": 0,
+        "at": "2026-12-22T23:46:30.062Z"
+      }
+    },
+    "src/pages/Servers.tsx": {
+      "status": "verified",
+      "attempts": 1,
+      "actions": [],
+      "blockers": [],
+      "inventory": {
+        "antd": [],
+        "elements": 11,
+        "lines": 33,
+        "raw": {
+          "button": 0,
+          "input": 0,
+          "select": 0,
+          "table": 0
+        }
+      },
+      "updatedAt": "2026-12-22T23:46:52.711Z",
+      "elements": 11,
+      "effort": 14,
+      "estMinutes": 26,
+      "edits": 41,
+      "gate": {
+        "lint": 0,
+        "tsc": 0,
+        "at": "2026-12-23T14:20:57.436Z"
+      }
+    }
+  },
+  "rounds": [
+    {
+      "at": "2026-12-22T23:46:19.184Z",
+      "command": "scan",
+      "files": 4
+    },
+    {
+      "at": "2026-12-22T23:46:19.801Z",
+      "command": "plan",
+      "files": 4,
+      "mappable": 2
+    },
+    {
+      "at": "2026-12-22T23:46:20.421Z",
+      "command": "migrate",
+      "files": 4
+    },
+    {
+      "at": "2026-12-22T23:46:30.062Z",
+      "command": "verify",
+      "files": 2,
+      "lint": 0,
+      "tsc": 0
+    },
+    {
+      "at": "2026-12-22T23:46:49.385Z",
+      "command": "scan",
+      "files": 4
+    },
+    {
+      "at": "2026-12-22T23:46:52.711Z",
+      "command": "plan",
+      "files": 1,
+      "mappable": 1
+    },
+    {
+      "at": "2026-12-22T23:46:53.355Z",
+      "command": "migrate",
+      "files": 1
+    },
+    {
+      "at": "2026-12-22T23:47:03.285Z",
+      "command": "verify",
+      "files": 1,
+      "lint": 0,
+      "tsc": 0
+    },
+    {
+      "at": "2026-12-22T23:47:08.194Z",
+      "command": "plan",
+      "files": 0,
+      "mappable": 0
+    },
+    {
+      "at": "2026-12-22T23:47:12.111Z",
+      "command": "plan",
+      "files": 0,
+      "mappable": 0
+    },
+    {
+      "at": "2026-12-22T23:50:22.356Z",
+      "command": "verify",
+      "files": 3,
+      "lint": 0,
+      "tsc": 0
+    },
+    {
+      "at": "2026-12-22T23:52:01.964Z",
+      "command": "verify",
+      "files": 3,
+      "lint": 0,
+      "tsc": 0
+    },
+    {
+      "at": "2026-12-22T23:54:32.644Z",
+      "command": "verify",
+      "files": 3,
+      "lint": 0,
+      "tsc": 0
+    },
+    {
+      "at": "2026-12-23T00:02:40.697Z",
+      "command": "verify",
+      "files": 3,
+      "lint": 0,
+      "tsc": 0
+    },
+    {
+      "at": "2026-12-23T00:04:06.469Z",
+      "command": "verify",
+      "files": 3,
+      "lint": 0,
+      "tsc": 0
+    },
+    {
+      "at": "2026-12-23T00:59:51.758Z",
+      "command": "verify",
+      "files": 3,
+      "lint": 0,
+      "tsc": 0
+    },
+    {
+      "at": "2026-12-23T01:00:43.457Z",
+      "command": "verify",
+      "files": 3,
+      "lint": 0,
+      "tsc": 0
+    },
+    {
+      "at": "2026-12-23T01:02:13.382Z",
+      "command": "verify",
+      "files": 3,
+      "lint": 0,
+      "tsc": 0
+    },
+    {
+      "at": "2026-12-23T03:09:01.603Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T03:10:37.438Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T03:12:20.733Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T03:13:55.302Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T04:26:32.955Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T04:30:28.062Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T09:36:32.533Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T09:46:06.946Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T09:55:10.418Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T09:57:22.008Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T10:03:55.565Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T10:07:37.773Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T10:21:08.344Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T10:22:48.242Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T10:24:58.803Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T10:29:00.243Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T10:54:22.681Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T11:08:53.783Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T11:50:39.068Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T11:52:30.250Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T11:56:16.063Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T14:14:27.892Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T14:19:14.383Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T14:20:57.436Z",
+      "command": "verify",
+      "files": 3,
+      "lint": true,
+      "newErrors": 0
+    }
+  ]
+}

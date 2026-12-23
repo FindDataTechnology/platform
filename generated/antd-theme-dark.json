@@ -1,0 +1,58 @@
+{
+  "$comment": "由 scripts/gen-antd.mjs 从 contract/tokens.json（+ theme-dark.json）生成，勿手改",
+  "cssVar": {
+    "prefix": "ds-ant"
+  },
+  "token": {
+    "colorPrimary": "#1F6FEB",
+    "colorPrimaryHover": "#1A5FD0",
+    "colorPrimaryBg": "#16283F",
+    "colorText": "#E8EBF0",
+    "colorTextSecondary": "#9AA4B2",
+    "colorTextLightSolid": "#FFFFFF",
+    "colorBgBase": "#151A21",
+    "colorBgContainer": "#151A21",
+    "colorBgElevated": "#151A21",
+    "colorBgLayout": "#0F141A",
+    "colorFillQuaternary": "#1C232C",
+    "colorBorder": "#2B3440",
+    "colorBorderSecondary": "#2B3440",
+    "colorSuccess": "#12805C",
+    "colorWarning": "#B26A00",
+    "colorError": "#C42B1C",
+    "colorLink": "#1F6FEB",
+    "controlItemBgActive": "#16283F",
+    "controlItemBgHover": "#1C232C",
+    "borderRadius": 8,
+    "borderRadiusSM": 4,
+    "borderRadiusLG": 12,
+    "controlHeightSM": 28,
+    "controlHeight": 32,
+    "controlHeightLG": 40,
+    "fontSizeSM": 12,
+    "fontSize": 14,
+    "fontSizeLG": 16,
+    "fontFamily": "'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif",
+    "boxShadow": "0 1px 2px rgba(17,22,28,.06), 0 8px 24px rgba(17,22,28,.08)",
+    "boxShadowSecondary": "0 24px 64px rgba(17,22,28,.24)",
+    "motionDurationFast": "120ms",
+    "motionDurationMid": "200ms",
+    "zIndexPopupBase": 1000
+  },
+  "components": {
+    "Modal": {
+      "zIndexPopup": 1100,
+      "contentBg": "#151A21"
+    },
+    "Select": {
+      "optionSelectedBg": "#16283F"
+    },
+    "Table": {
+      "headerBg": "#1C232C",
+      "headerSplitColor": "transparent"
+    },
+    "DatePicker": {
+      "cellActiveWithRangeBg": "#16283F"
+    }
+  }
+}

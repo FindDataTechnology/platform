@@ -1,0 +1,58 @@
+{
+  "color": {
+    "$type": "color",
+    "text": {
+      "primary": {
+        "$value": "#E8EBF0"
+      },
+      "secondary": {
+        "$value": "#9AA4B2"
+      },
+      "inverse": {
+        "$value": "#FFFFFF"
+      }
+    },
+    "surface": {
+      "base": {
+        "$value": "#151A21"
+      },
+      "raised": {
+        "$value": "#1C232C"
+      },
+      "sunken": {
+        "$value": "#0F141A"
+      }
+    },
+    "border": {
+      "default": {
+        "$value": "#2B3440"
+      },
+      "strong": {
+        "$value": "#3D4A59"
+      }
+    },
+    "state": {
+      "$type": "color",
+      "success-ink": {
+        "$value": "#5FD3A8"
+      },
+      "warning-ink": {
+        "$value": "#E9A94A"
+      },
+      "danger-ink": {
+        "$value": "#FFA198"
+      }
+    },
+    "brand": {
+      "subtle": {
+        "$value": "#16283F"
+      },
+      "hover": {
+        "$value": "#1A5FD0"
+      },
+      "fg": {
+        "$value": "#8CBCFF"
+      }
+    }
+  }
+}

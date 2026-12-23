@@ -1,0 +1,70 @@
+{
+  "name": "Spinner",
+  "status": "stable",
+  "summary": "加载指示。它不阻塞交互，也不代表成功。",
+  "impl": {
+    "package": "@ds/ui",
+    "jsx": "Spinner",
+    "strategy": "native",
+    "base": "self",
+    "baseComponent": "Spinner",
+    "cssClass": "ds-spinner"
+  },
+  "variants": {
+    "size": [
+      "sm",
+      "md",
+      "lg"
+    ]
+  },
+  "props": [
+    {
+      "name": "size",
+      "type": "string",
+      "required": false,
+      "default": "md",
+      "enum": [
+        "sm",
+        "md",
+        "lg"
+      ],
+      "description": "尺寸"
+    },
+    {
+      "name": "label",
+      "type": "string",
+      "required": false,
+      "default": "加载中",
+      "description": "可访问名称",
+      "a11y": "读屏播报，视觉上可隐藏"
+    }
+  ],
+  "a11y": [
+    "role=\"status\" + aria-live=\"polite\"，让读屏知道在等",
+    "超过 1 秒才显示，避免闪烁"
+  ],
+  "antiPatterns": [
+    {
+      "id": "SP-01",
+      "bad": "首屏就显示 spinner 但数据 100ms 就回来了",
+      "good": "延迟 300ms 出现",
+      "why": "闪烁比空白更让人焦虑"
+    },
+    {
+      "id": "SP-02",
+      "bad": "用 spinner 代替骨架屏做整页加载",
+      "good": "整页用骨架，局部用 spinner",
+      "why": "整页转圈丢失布局信息，感知更慢"
+    }
+  ],
+  "examples": [
+    {
+      "title": "表格内加载",
+      "code": "<Spinner size=\"sm\" />"
+    }
+  ],
+  "telemetry": {
+    "events": {},
+    "note": "纯展示组件：只有全局 render（挂载一次），不采集交互。"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "name": "@ds/contract",
+  "private": true,
+  "type": "module",
+  "description": "AI-native 设计系统的契约层与规则层（不含组件实现，实现由底座提供）",
+  "scripts": {
+    "gen": "node scripts/gen.mjs",
+    "check": "node scripts/check.mjs",
+    "lint": "node scripts/lint-ast.mjs",
+    "verify": "node scripts/cli.mjs verify",
+    "spec": "node scripts/spec.mjs",
+    "build:behavior": "esbuild behavior/src/behavior.js --bundle --format=iife --target=chrome110 --outfile=behavior/ds-behavior.js --legal-comments=none",
+    "build:behavior:min": "esbuild behavior/src/behavior.js --bundle --format=iife --target=chrome110 --minify --outfile=behavior/ds-behavior.min.js",
+    "gen:antd": "node scripts/gen-antd.mjs",
+    "check:adapters": "node scripts/check-adapters.mjs",
+    "build:conformance": "esbuild demo-react/conformance.tsx --bundle --format=iife --target=chrome110 --jsx=automatic --loader:.css=css --outdir=demo-react/out --minify --legal-comments=none --define:process.env.NODE_ENV='\"production\"'",
+    "build:telemetry-spec": "esbuild demo-react/telemetry-spec.tsx --bundle --format=iife --target=chrome110 --jsx=automatic --loader:.css=css --outdir=demo-react/out --minify --legal-comments=none --define:process.env.NODE_ENV='\"production\"'",
+    "build:react": "esbuild demo-react/index.tsx --bundle --format=iife --target=chrome110 --jsx=automatic --loader:.css=css --outdir=demo-react/out --minify --legal-comments=none --define:process.env.NODE_ENV='\"production\"'",
+    "ds": "node scripts/cli.mjs",
+    "measure": "node scripts/measure.mjs",
+    "fc:bridge": "node scripts/gen-fc-bridge.mjs"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "axe-core": "4.14.1",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@zag-js/combobox": "1.49.4",
+    "@zag-js/date-picker": "1.49.4",
+    "@zag-js/dialog": "1.49.4",
+    "@zag-js/vanilla": "1.49.4",
+    "antd": "6.7.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "bin": {
+    "ds": "scripts/cli.mjs"
+  }
+}

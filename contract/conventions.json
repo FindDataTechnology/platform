@@ -1,0 +1,238 @@
+{
+  "package": "@ds/ui",
+  "bannedImports": [
+    "antd",
+    "@mui/material",
+    "@mui/x-data-grid",
+    "element-plus",
+    "naive-ui"
+  ],
+  "bannedImportNote": "业务与 agent 一律不得直连底座；只能从 @ds/ui 取组件。⚠️ antd 是本系统的**默认底座**，但它的 200 个 prop 会绕过全部契约，所以「禁止」指的是禁止在业务代码里 import；底座只允许出现在 adapters/react/ 里（DS007 + 适配器闸门双向拦）。底座升级由契约层负责，契约里的 impl.baseVersion 必须与 package.json 逐字符一致。",
+  "rungs": [
+    {
+      "level": 0,
+      "name": "as-is",
+      "desc": "直接用组件，不改任何样式"
+    },
+    {
+      "level": 1,
+      "name": "tokens",
+      "desc": "只能改 contract/tokens.json 或主题覆盖层里的变量"
+    },
+    {
+      "level": 2,
+      "name": "className",
+      "desc": "允许在业务侧加 className，但不得覆盖布局、间距、边框"
+    },
+    {
+      "level": 3,
+      "name": "css",
+      "desc": "允许写业务 CSS 直接命中组件内部结构；不得用 !important"
+    },
+    {
+      "level": 4,
+      "name": "swizzle",
+      "desc": "把组件源码搬进业务仓库自行维护；上游修复不再覆盖"
+    }
+  ],
+  "agentMaxRung": 2,
+  "agentRungNote": "agent 只能用到第 2 档。第 3、4 档必须由人发起并记录理由，否则迁移时无法批量处理。",
+  "globalAntiPatterns": [
+    {
+      "id": "GL-01",
+      "bad": "自造 <div> + 手写样式拼出已有组件",
+      "good": "用现有组件",
+      "why": "重复实现直接导致每个页面长得不一样",
+      "rule": "DS010"
+    },
+    {
+      "id": "GL-02",
+      "bad": "从底座包直接 import",
+      "good": "从 @ds/ui import",
+      "why": "直连底座会让语义层失效，且升级时无法统一处理",
+      "rule": "DS007"
+    },
+    {
+      "id": "GL-03",
+      "bad": "在组件外写死颜色/间距",
+      "good": "用 token 变量",
+      "why": "硬编码值使主题与暗色模式失效",
+      "rule": "DS001"
+    }
+  ],
+  "errorCodes": [
+    {
+      "code": "DS001",
+      "severity": "error",
+      "title": "硬编码颜色",
+      "fix": "改用 --ds-color-* 变量"
+    },
+    {
+      "code": "DS002",
+      "severity": "error",
+      "title": "硬编码间距尺寸",
+      "fix": "改用 --ds-space-* / --ds-radius-* 或组件 size"
+    },
+    {
+      "code": "DS003",
+      "severity": "error",
+      "title": "使用了 !important",
+      "fix": "调整定制档位或层级，不要靠提权"
+    },
+    {
+      "code": "DS004",
+      "severity": "error",
+      "title": "使用了不存在的 variant",
+      "fix": "查契约 variants 枚举"
+    },
+    {
+      "code": "DS005",
+      "severity": "error",
+      "title": "图标按钮缺少 label",
+      "fix": "补 label（会转为 aria-label）"
+    },
+    {
+      "code": "DS006",
+      "severity": "error",
+      "title": "组件越出页面类型允许范围",
+      "fix": "改查 surfaces.json，换允许的组件或提需求"
+    },
+    {
+      "code": "DS007",
+      "severity": "error",
+      "title": "直连底层 UI 库",
+      "fix": "从 @ds/ui 引用"
+    },
+    {
+      "code": "DS008",
+      "severity": "warn",
+      "title": "裸用 Input 未包 FormField",
+      "fix": "用 FormField 提供 label 与错误态"
+    },
+    {
+      "code": "DS010",
+      "severity": "warn",
+      "title": "疑似手搓已有组件",
+      "fix": "确认是否应使用现有组件"
+    },
+    {
+      "code": "DS011",
+      "severity": "error",
+      "title": "手写弹层代替 Modal",
+      "fix": "用 Modal（其行为由 @zag-js/dialog 提供：焦点陷阱 / scroll lock / 外点关闭）"
+    },
+    {
+      "code": "DS012",
+      "severity": "error",
+      "title": "combobox 缺 aria-expanded / aria-controls",
+      "fix": "用 Select（@zag-js/combobox），不要自己拼 aria-expanded/aria-controls"
+    },
+    {
+      "code": "DS013",
+      "severity": "error",
+      "title": "使用了未在契约登记的组件",
+      "fix": "用 surfaces 允许的组件；确实是新组件就先在 contract/components/ 建契约、gen 之后再写"
+    },
+    {
+      "code": "DS014",
+      "severity": "error",
+      "title": "用了底层库的记忆型 prop",
+      "fix": "换成契约维度：type→variant、danger→variant=\"danger\"、ghost/bordered=false→variant=\"ghost\"、shape=\"circle\"→isIconOnly"
+    }
+  ],
+  "priorAliases": {
+    "$comment": "模型的先验是 antd 的。这张表把「它会写的词」映射到「契约的词」，DS014 按它判、入口文档按它生成。",
+    "items": [
+      {
+        "antd": "type",
+        "value": "primary",
+        "ours": "variant",
+        "ourValue": "primary"
+      },
+      {
+        "antd": "type",
+        "value": "default",
+        "ours": "variant",
+        "ourValue": "secondary"
+      },
+      {
+        "antd": "type",
+        "value": "text",
+        "ours": "variant",
+        "ourValue": "ghost"
+      },
+      {
+        "antd": "type",
+        "value": "link",
+        "ours": "variant",
+        "ourValue": "secondary"
+      },
+      {
+        "antd": "danger",
+        "value": "true",
+        "ours": "variant",
+        "ourValue": "danger"
+      },
+      {
+        "antd": "ghost",
+        "value": "true",
+        "ours": "variant",
+        "ourValue": "ghost"
+      },
+      {
+        "antd": "bordered",
+        "value": "false",
+        "ours": "variant",
+        "ourValue": "ghost"
+      },
+      {
+        "antd": "shape",
+        "value": "circle",
+        "ours": "isIconOnly",
+        "ourValue": "true"
+      },
+      {
+        "antd": "size",
+        "value": "small",
+        "ours": "size",
+        "ourValue": "sm"
+      },
+      {
+        "antd": "size",
+        "value": "middle",
+        "ours": "size",
+        "ourValue": "md"
+      },
+      {
+        "antd": "size",
+        "value": "large",
+        "ours": "size",
+        "ourValue": "lg"
+      },
+      {
+        "antd": "status",
+        "value": "error",
+        "ours": "status",
+        "ourValue": "error"
+      },
+      {
+        "antd": "dataSource",
+        "value": "*",
+        "ours": "rows",
+        "ourValue": "Row[]"
+      },
+      {
+        "antd": "open",
+        "value": "*",
+        "ours": "open",
+        "ourValue": "boolean（一致，但 antd 的 visible 不是）"
+      },
+      {
+        "antd": "visible",
+        "value": "*",
+        "ours": "open",
+        "ourValue": "boolean"
+      }
+    ]
+  }
+}

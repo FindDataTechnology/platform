@@ -1,0 +1,89 @@
+{
+  "name": "Card",
+  "status": "stable",
+  "summary": "内容分组容器。它不做页面骨架，也不做弹层。",
+  "impl": {
+    "package": "@ds/ui",
+    "jsx": "Card",
+    "strategy": "native",
+    "base": "self",
+    "baseComponent": "Card",
+    "cssClass": "ds-card"
+  },
+  "variants": {
+    "size": [
+      "sm",
+      "md",
+      "lg"
+    ],
+    "elevation": [
+      "flat",
+      "raised"
+    ]
+  },
+  "props": [
+    {
+      "name": "size",
+      "type": "string",
+      "required": false,
+      "default": "md",
+      "enum": [
+        "sm",
+        "md",
+        "lg"
+      ],
+      "description": "内边距档位"
+    },
+    {
+      "name": "elevation",
+      "type": "string",
+      "required": false,
+      "default": "flat",
+      "enum": [
+        "flat",
+        "raised"
+      ],
+      "description": "扁平（默认，靠边框）或浮起（带阴影）"
+    },
+    {
+      "name": "title",
+      "type": "string",
+      "required": false,
+      "description": "分组标题；需要人给语义时在内容里用 Text as=\"h2\" 代替",
+      "a11y": "渲染为 h3 并以 aria-labelledby 关联卡片"
+    },
+    {
+      "name": "children",
+      "type": "ReactNode",
+      "required": true,
+      "description": "内容"
+    }
+  ],
+  "a11y": [
+    "卡片带 title 时用 h3 + aria-labelledby 建立分组语义；不用 title 时分组标题用 Text as=\"h2\" 放在卡片内首位"
+  ],
+  "antiPatterns": [
+    {
+      "id": "CD-01",
+      "bad": "卡片套卡片三层",
+      "good": "最多两层，第二层用 Divider 分区",
+      "why": "嵌套阴影与边框会让层级不可读"
+    },
+    {
+      "id": "CD-02",
+      "bad": "用 Card 做弹层",
+      "good": "用 Modal",
+      "why": "卡片没有焦点陷阱与 aria-modal"
+    }
+  ],
+  "examples": [
+    {
+      "title": "设置分组",
+      "code": "<Card>\n  <Stack gap={4}>\n    <Text as=\"h2\" size=\"lg\">基础信息</Text>\n    ...\n  </Stack>\n</Card>"
+    }
+  ],
+  "telemetry": {
+    "events": {},
+    "note": "纯展示组件：只有全局 render（挂载一次），不采集交互。"
+  }
+}

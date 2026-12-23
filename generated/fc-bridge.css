@@ -1,0 +1,43 @@
+/* 由 scripts/gen-fc-bridge.mjs 生成，勿手改。
+ * 把 facet-components 的 Layer 1 变量指向 @ds token；Layer 2 由 fc 自己派生。
+ * 有来源的 37 个；明确不由 ds 供给的 19 个，理由见 generated/fc-bridge.json。
+ */
+:root, .fc-theme, [data-fc-theme] {
+  --fc-color-primary: var(--ds-color-brand-base);
+  --fc-color-primary-hover: var(--ds-color-brand-hover);
+  --fc-color-primary-fg: var(--ds-color-text-inverse);
+  --fc-color-primary-soft: var(--ds-color-brand-subtle);
+  --fc-color-destructive: var(--ds-color-state-danger);
+  --fc-color-destructive-fg: var(--ds-color-text-inverse);
+  --fc-color-destructive-soft: var(--ds-color-brand-subtle);
+  --fc-color-text: var(--ds-color-text-primary);
+  --fc-color-text-muted: var(--ds-color-text-secondary);
+  --fc-color-text-subtle: var(--ds-color-text-secondary);
+  --fc-color-surface: var(--ds-color-surface-base);
+  --fc-color-surface-muted: var(--ds-color-surface-sunken);
+  --fc-color-surface-raised: var(--ds-color-surface-raised);
+  --fc-color-surface-hover: var(--ds-color-surface-sunken);
+  --fc-color-border: var(--ds-color-border-default);
+  --fc-color-border-strong: var(--ds-color-border-strong);
+  --fc-color-success: var(--ds-color-state-success);
+  --fc-color-warning: var(--ds-color-state-warning);
+  --fc-radius: var(--ds-radius-md);
+  --fc-radius-sm: var(--ds-radius-sm);
+  --fc-radius-lg: var(--ds-radius-lg);
+  --fc-radius-pill: var(--ds-radius-full);
+  --fc-spacing: var(--ds-space-2);
+  --fc-font-size-sm: var(--ds-font-size-sm);
+  --fc-font-size-md: var(--ds-font-size-md);
+  --fc-font-size-lg: var(--ds-font-size-lg);
+  --fc-font-size-xl: var(--ds-font-size-xl);
+  --fc-line-height: var(--ds-font-lineHeight-normal);
+  --fc-shadow-sm: var(--ds-shadow-raised);
+  --fc-shadow-md: var(--ds-shadow-raised);
+  --fc-shadow-lg: var(--ds-shadow-modal);
+  --fc-transition: var(--ds-motion-base);
+  --fc-motion-duration: var(--ds-motion-base);
+  --fc-control-height: var(--ds-size-control-md);
+  --fc-control-height-sm: var(--ds-size-control-sm);
+  --fc-z-menu: var(--ds-z-dropdown);
+  --fc-z-dialog: var(--ds-z-modal);
+}

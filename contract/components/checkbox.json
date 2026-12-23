@@ -1,0 +1,100 @@
+{
+  "name": "Checkbox",
+  "status": "stable",
+  "summary": "随表单统一提交的勾选项。即时生效的场景用 Switch。",
+  "impl": {
+    "package": "@ds/ui",
+    "jsx": "Checkbox",
+    "strategy": "native",
+    "base": "self",
+    "baseComponent": "Checkbox",
+    "cssClass": "ds-checkbox"
+  },
+  "variants": {
+    "size": [
+      "sm",
+      "md"
+    ]
+  },
+  "props": [
+    {
+      "name": "checked",
+      "type": "boolean",
+      "required": false,
+      "description": "受控状态"
+    },
+    {
+      "name": "defaultChecked",
+      "type": "boolean",
+      "required": false,
+      "description": "非受控初值"
+    },
+    {
+      "name": "indeterminate",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "半选（全选表头）",
+      "a11y": "必须同步 aria-checked=\"mixed\""
+    },
+    {
+      "name": "onChange",
+      "type": "function",
+      "required": false,
+      "description": "(checked: boolean) => void"
+    },
+    {
+      "name": "size",
+      "type": "string",
+      "required": false,
+      "default": "md",
+      "enum": [
+        "sm",
+        "md"
+      ],
+      "description": "尺寸"
+    },
+    {
+      "name": "label",
+      "type": "string",
+      "required": true,
+      "description": "勾选项文案",
+      "a11y": "与输入框关联"
+    }
+  ],
+  "a11y": [
+    "原生 input 承载状态，label 用 for 关联",
+    "indeterminate 需额外设置 aria-checked=mixed，仅视觉半选不合格"
+  ],
+  "antiPatterns": [
+    {
+      "id": "CB-01",
+      "bad": "用 div + 勾图自绘复选框",
+      "good": "用 Checkbox",
+      "why": "自绘控件丢失键盘、读屏与表单语义",
+      "rule": "DS010"
+    },
+    {
+      "id": "CB-02",
+      "bad": "全选框没有半选态",
+      "good": "部分选中时 indeterminate",
+      "why": "用户无法判断当前是“全选”还是“部分”"
+    }
+  ],
+  "examples": [
+    {
+      "title": "表头全选",
+      "code": "<Checkbox label=\"全选\" checked={all} indeterminate={some} onChange={toggleAll} />"
+    }
+  ],
+  "telemetry": {
+    "events": {
+      "toggle": {
+        "when": "勾选变化",
+        "fields": [
+          "outcome"
+        ]
+      }
+    }
+  }
+}
