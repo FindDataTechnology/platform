@@ -19,7 +19,8 @@
     "ds": "node scripts/cli.mjs",
     "measure": "node scripts/measure.mjs",
     "fc:bridge": "node scripts/gen-fc-bridge.mjs",
-    "usage": "node scripts/usage-report.mjs"
+    "usage": "node scripts/usage-report.mjs",
+    "fleet": "node scripts/fleet-report.mjs --root /Users/chengsishi/finddata"
   },
   "devDependencies": {
     "@types/react": "19.3.4",
