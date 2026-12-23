@@ -1,0 +1,12 @@
+# us-tide-landing-truthful 的两条验收场景：A1→部署树占 main 时前滚仍成功；A2→merge 卡交付未进 main 不假收口。
+scenarios:
+  - story: us-tide-landing-truthful
+    scenario: A1
+    kind: command-succeeds
+    command: node --test scripts/test-tide-landing-truthful.mjs
+    expect: "pass"
+  - story: us-tide-landing-truthful
+    scenario: A2
+    kind: command-succeeds
+    command: node --test scripts/test-tide-landing-truthful.mjs
+    expect: "pass"

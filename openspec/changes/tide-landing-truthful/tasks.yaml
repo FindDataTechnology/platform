@@ -1,0 +1,66 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-landing-truthful
+    harness: doubao
+    files:
+      - scripts/tide-run-backlog.mjs
+      - lib/delivery-land.js
+      - scripts/test-tide-landing-truthful.mjs
+    acceptance:
+      - id: landing-under-deploy-main
+        kind: command-succeeds
+        command: node --test scripts/test-tide-landing-truthful.mjs
+        note: |
+          根因：`scripts/tide-run-backlog.mjs` landing 块 `git worktree add <path> main` 在 main
+          已被部署树 ~/finddata/paas-tide 检出时必败（/tmp/pull-slots.log 992 条
+          fatal: 'main' is already used by worktree）。改成不占分支名的检出（如 --detach）并把
+          交付提交推回 gitee main；去掉 12×5s 空等。
+          测试：临时仓 + 一棵占着 main 的 worktree 作夹具，landing 必须成功落 main 且写
+          task.delivery_landed；红对照：恢复旧写法夹具必须失败。
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-landing-truthful
+    needs: ["1.1"]
+    harness: doubao
+    files:
+      - scripts/tide-regate.mjs
+      - scripts/tide-run-backlog.mjs
+      - scripts/tide-drive.mjs
+      - scripts/test-tide-landing-truthful.mjs
+    acceptance:
+      - id: merge-card-requires-landed
+        kind: command-succeeds
+        command: node --test scripts/test-tide-landing-truthful.mjs
+        note: |
+          `--merge` 卡（steward/merge）done 必须有硬证据：该 change 的交付提交是 main（或
+          gitee/main）的祖先且 admit/契约 gate 全过。预检侧 12-22 的 precheckMaySettle 守卫保持；
+          补 settle 后自动 regate 与 steward 确定性收口这两条路径。测试：负例（交付不在 main →
+          不落 done）+ 正例（在 main 且 gate 全过 → done）。
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-landing-truthful
+    needs: ["1.2"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate tide-landing-truthful --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-landing-truthful
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: verified
+        kind: command-succeeds
+        command: node --test scripts/test-tide-landing-truthful.mjs
+    cls: codeable

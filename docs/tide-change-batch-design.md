@@ -1,6 +1,6 @@
 # Tide「change 事务化」设计稿 v0.1
 
-> 状态：草案（供拍板）· 2026-12-23
+> 状态：P0 已落地（`de6f325ec0` + `28f8dcce8d`）；P1 已入蓝图；P2–P4 战役路线见 §11（待拍板）· 2026-12-23
 > 基线数据窗口：2026-12-16 08:40 ~ 12-23 08:40 CST（7d，PG `tide` 实测）
 > 背景：讨论「要不要拆掉 change」后的收敛结论：**change 保留为事务单元，拆掉它兼任的另三重角色**。
 
@@ -113,3 +113,19 @@
 4. living spec 更新时点：landed 还是 archived？和现有 `story` 字段如何兼容？
 5. wave 概念是否并入 change（同一类批次容器，建议一起收敛）？
 6. 度量剔除规则：瞬时收口（<5min）、fixture change 的固定排除名单。
+
+## 11. 战役路线：从 P0 到 P4 的蓝图落地（2026-12-23）
+
+> P0 已落地：`de6f325ec0`（tide-policy/v1 + 4 项指标入快照 + `task.claimed` 记 `mode`/`policySha`）+ `28f8dcce8d`（plan-mode 兜底反推）；`/api/tide/eval` 已返回 `batch_metrics`；看板 `observability.html` 同日补上 4 项指标卡与走势。
+> 落地方式：每一期 = `product-blueprints/tide.yaml` 一条 `us-tide-*` 故事（GWT 场景 + 阈值取实测值）+ 一个 `lane: deep` 的厚 change（proposal + tasks.yaml + acceptance.yaml + specs）；`node scripts/check-product-blueprint.mjs --strict` 与 `changes --strict` 通过后，泵的 `first_dispatch` 自动建卡，18 槽自然消化。
+
+| 期 | 蓝图故事 | change | 场景 / 准出（对照 P0 实测基线） | 状态 |
+|---|---|---|---|---|
+| P1 | `us-tide-landing-truthful` | `tide-landing-truthful` | A1 部署树占着 main 时前滚仍成功、写 `task.delivery_landed`（现 992 条 `already used by worktree` 失败）；A2 `--merge` 卡交付不在 main 时不落 done、在 main 且 gate 全过才 done | **已入蓝图**（v51），change 已建，等 `first_dispatch` |
+| P2 | `us-tide-intra-change-parallel` | `tide-intra-change-parallel` | A1 同 change 白名单不相交的卡并行占多槽 → `intra_change_concurrency > 1`（基线 1.00）、`intra_change_parallel_share > 0`（基线 0%）；A2 白名单相交串行（负例）；A3 卡 done 即小步 rebase 合入 `drive/<change>`。灰度 1–2 个小 change；默认取 `tide-policy`：`maxConcurrentCardsPerChange=3`、`conflictPolicy=serialize` | 待拍板 |
+| P3 | `us-tide-merge-queue-preview-ci` | `tide-merge-queue-preview-ci` | A1 per-change rebase 预览快照 + 该批 CI，绿 → 原子落 main（带 changeId），红只退该批、不冻结别批；A2 ci-reader 只报 main 红（fix-forward）。准出：`ci_collateral_wait_hours → 0`（基线 358.1h 已结束 + 117.4h 在等）、`landing_wait_p90_min < 60`（基线 1725.4min）、`merge_backlog_hours → 0`（基线 462.9h / 47 张） | 待拍板 |
+| P4 | `us-tide-change-db-first` | `tide-change-db-first` | A1 `changes` 表为单一真源、openspec 由行渲染、立案免 commit（下一拍即可调度）；A2 去掉 change-level mode，pull-plan 从 PG 派生 | 待拍板 |
+
+建议拍板项：
+- **顺序**：P1 → P2 → P3 → P4。P1 立刻插队（`first_dispatch` 排在 rework/pool 前）；P2–P4 排在存量之后或需要时插队（tide 蓝图 2026-12-23 09:00 读数：剩 37 卡、可推进 34、blocked 3、近 12h 完成 3 卡、ETA ≈5.7 天）。
+- **未决问题**（§10 六条）：P2/P3 先按 `DEFAULT_POLICY` 起步——批上限 8 卡 / 48h、同 change 最多 3 卡并发、冲突串行、merge train 3 批、预览超时 30min——灰度数据出来再调。
