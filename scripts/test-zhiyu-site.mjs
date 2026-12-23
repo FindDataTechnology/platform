@@ -78,9 +78,13 @@ test("'shipped' markers point at an anchor that really exists on the homepage", 
 // lie. Missing evidence = cannot judge, said out loud; NOT a pass. (Same
 // wording as test-blueprint-member-closure.mjs ⑦.)
 const CHANGES_DIR = path.join(root, "openspec", "changes");
-const NO_CHANGES_DIR = fs.existsSync(CHANGES_DIR)
-  ? false
-  : "openspec/changes/ 不在本树（随内部规划文档排除出公开面）——判不出，不是通过";
+const CHANGE_DIRS_PRESENT = fs.existsSync(CHANGES_DIR)
+  ? fs.readdirSync(CHANGES_DIR).filter((n) => n !== "archive").length
+  : 0;
+const NO_CHANGES_DIR =
+  CHANGE_DIRS_PRESENT > 0
+    ? false
+    : "openspec/changes/ 不在本树（随内部规划文档排除出公开面）——判不出，不是通过";
 
 test("'in-flight' markers name work that really exists in the repo", { skip: NO_CHANGES_DIR }, () => {
   // The evidence is checked HERE, never printed on the page: a visitor must not
@@ -92,8 +96,15 @@ test("'in-flight' markers name work that really exists in the repo", { skip: NO_
       ?? /data-work="([^"]+)"[^>]*data-status="in-flight"/.exec(card);
     if (!marker) continue;
     checked += 1;
+    // 归档（openspec/changes/archive/<date>-<id>/）同样是「工作在仓里真实存在」：
+    // 2026-11-25 add-staff-fleet-channels 归档后（0f26dd5fbb），活目录消失但工作仍在
+    // 仓里——只看活目录会让这条闸在真实仓里红（2026-12-23 CI shard 3 实测）。
+    const archivedDir = path.join(root, "openspec", "changes", "archive");
+    const archivedHit =
+      fs.existsSync(archivedDir) &&
+      fs.readdirSync(archivedDir).some((d) => d === marker[1] || d.endsWith(`-${marker[1]}`));
     assert.ok(
-      fs.existsSync(path.join(root, "openspec", "changes", marker[1])),
+      fs.existsSync(path.join(root, "openspec", "changes", marker[1])) || archivedHit,
       `in-flight work "${marker[1]}" has a change directory in the repo`,
     );
   }

@@ -326,7 +326,13 @@ test("changeRowFromDir：blueprint_id / intent / acceptance / files_union / phas
 });
 
 // ── 4. 真实仓回填幂等 ───────────────────────────────────────────────────────
-test("backfillChangesFromDisk：真实 openspec/changes（含 archive）回填两次逐字段一致", async () => {
+// 公开快照把 openspec/changes/ 整个排除（内部规划文档），那份树里没有可回填的真实 change——
+// 判不出，不是通过（同 test-zhiyu-site.mjs 的 NO_CHANGES_DIR 哨兵）。
+const CHANGES_DIR = path.join(REPO, "openspec", "changes");
+const NO_CHANGES_DIR = fs.existsSync(CHANGES_DIR)
+  ? false
+  : "openspec/changes/ 不在本树（公开快照排除内部规划文档）——真实仓回填判不出，不是通过";
+test("backfillChangesFromDisk：真实 openspec/changes（含 archive）回填两次逐字段一致", { skip: NO_CHANGES_DIR }, async () => {
   const db = makeSqliteDb();
   const first = await backfillChangesFromDisk({ root: REPO, db });
   const second = await backfillChangesFromDisk({ root: REPO, db });
