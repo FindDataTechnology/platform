@@ -40,7 +40,7 @@ test("桶标签：day 显式优先，缺省退 UTC 日", () => {
   assert.equal(utcDay(Date.UTC(2026, 11, 11, 23, 59)), "2026-12-11");
 });
 
-test("backfillHealth：全账户失败 / 全账户在网关查不到都判红；部分无快照仍绿", () => {
+test("backfillHealth：全账户失败 / 全账户在网关查不到 / 失败与缺席混合停摆都判红；部分无快照仍绿", () => {
   // 这是探针与 HTTP 回填共用的唯一判定口：同一条结果不能一边红一边 200。
   assert.deepEqual(backfillHealth({ attempted: 2, failed: 2, noSnapshot: 0 }), {
     ok: false,
@@ -50,8 +50,18 @@ test("backfillHealth：全账户失败 / 全账户在网关查不到都判红；
     ok: false,
     reason: "no-usage-snapshot",
   });
+  // 一半账户读失败、一半在网关侧查不到：没有任何账户产出快照 = 回填整体停摆。
+  // 旧判定要求 failed===0 才看 noSnapshot，这种混合态被判绿（2026-12-23 复现：
+  // `{attempted:2, failed:1, noSnapshot:1}` → ok:true），探针与只判状态码的脚本
+  // 一起假绿。reason 单独给一个，读者能分辨"全挂"与"全漂移"之外还有这种混合态。
+  assert.deepEqual(backfillHealth({ attempted: 2, failed: 1, noSnapshot: 1 }), {
+    ok: false,
+    reason: "all-accounts-stalled",
+  });
   // 部分账户在网关侧查不到、其余正常回填：不是停摆。
   assert.deepEqual(backfillHealth({ attempted: 2, failed: 0, noSnapshot: 1 }), { ok: true, reason: null });
+  // 部分账户读失败、其余正常回填：同样不是停摆。
+  assert.deepEqual(backfillHealth({ attempted: 2, failed: 1, noSnapshot: 0 }), { ok: true, reason: null });
   // 账已追上 / 零账户 不在此判（循环形态由探针别处判）。
   assert.deepEqual(backfillHealth({ attempted: 2, failed: 0, noSnapshot: 0 }), { ok: true, reason: null });
   assert.deepEqual(backfillHealth({ attempted: 0, failed: 0, noSnapshot: 0 }), { ok: true, reason: null });

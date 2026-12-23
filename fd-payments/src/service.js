@@ -387,8 +387,10 @@ export function createPaymentsService({
    * 刚启动还没跑第一轮时 ok=false（reason=not-yet-ticked），第一轮成功后才转绿——
    * 「还没跑过」不能算健康，否则一个从未 tick 的死循环会永远绿。
    * 最近一轮 attempted===0（没配账户）、账户级失败覆盖了全部 attempted
-   * （reason=no-accounts / all-accounts-failed），或全部账户在网关侧都查不到
-   * （reason=no-usage-snapshot）时也是红：回填全坏而读者只看 ok 是最坏的假绿。
+   * （reason=no-accounts / all-accounts-failed），全部账户在网关侧都查不到
+   * （reason=no-usage-snapshot），或两类停摆混合覆盖了全部账户
+   * （reason=all-accounts-stalled，一个都没产出快照）时也是红：
+   * 回填全坏而读者只看 ok 是最坏的假绿。
    */
   function usageDrainStatus() {
     const wired = Boolean(usageFeed);

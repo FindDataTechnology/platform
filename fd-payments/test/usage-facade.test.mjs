@@ -413,6 +413,35 @@ describe("定时排水：tick 可驱动、不叠跑、失败进探针", () => {
     }
   });
 
+  it("混合停摆（一个读失败 + 一个网关查不到）⇒ 探针红：reason=all-accounts-stalled", async () => {
+    // 没有任何账户产出快照时 recorded=0；旧判定只在 failed===0 时看 noSnapshot，
+    // 于是 1 失败 + 1 缺席被判绿——探针与只判 ok 的告警读者一起看不到回填已停摆。
+    const { service } = wiredService({
+      reader: async (gatewayUserId) => {
+        if (gatewayUserId === 43) throw Object.assign(new Error("单个账户读不到"), { code: "store-unavailable" });
+        return null; // 42 在网关侧不存在
+      },
+      accounts: [
+        { owner: "alice", gatewayUserId: 42 },
+        { owner: "bob", gatewayUserId: 43 },
+      ],
+    });
+    const handle = service.startUsageDrain({ autostart: false });
+    try {
+      const result = await handle.tick();
+      assert.equal(result.attempted, 2);
+      assert.equal(result.recorded, 0);
+      assert.equal(result.failed, 1);
+      assert.equal(result.noSnapshot, 1);
+
+      const status = service.usageDrainStatus();
+      assert.equal(status.ok, false, "没有任何账户产出快照 = 回填停摆，不能算健康");
+      assert.equal(status.reason, "all-accounts-stalled");
+    } finally {
+      handle.stop();
+    }
+  });
+
   it("全账户在网关查不到（快照全 null）⇒ 探针红：reason=no-usage-snapshot，lastResult 暴露 noSnapshot", async () => {
     // 账户漂移（网关删号/重建、id 变了）时每轮 recorded=0、failed=0：只看 failed
     // 的探针会永远绿，而网关侧照扣、账本永远少记（审核 round 3 的 should-fix 2）。
@@ -695,6 +724,27 @@ describe("HTTP 路由（纯函数层）", () => {
     assert.equal(partial.status, 200);
     assert.equal(partial.body.recorded, 1);
     assert.equal(partial.body.noSnapshot, 1);
+  });
+
+  it("POST /usage/backfill 混合停摆（读失败 + 网关查不到，无一产出快照）→ 502", async () => {
+    // 旧判定只在 failed===0 时看 noSnapshot：1 失败 + 1 缺席（recorded=0）返回 200。
+    const { service } = wiredService({
+      reader: async (gatewayUserId) => {
+        if (gatewayUserId === 43) throw Object.assign(new Error("单个账户读不到"), { code: "store-unavailable" });
+        return null;
+      },
+      accounts: [
+        { owner: "alice", gatewayUserId: 42 },
+        { owner: "bob", gatewayUserId: 43 },
+      ],
+    });
+    const api = createHttpApi({ service });
+    const response = await api.handle({ method: "POST", pathname: "/usage/backfill", body: {} });
+    assert.equal(response.status, 502, "所有账户都没产出快照：同一条事实不能在这里 200");
+    assert.equal(response.body.attempted, 2);
+    assert.equal(response.body.recorded, 0);
+    assert.equal(response.body.failed, 1);
+    assert.equal(response.body.noSnapshot, 1);
   });
 
   it("GET /usage/:owner 的网关读失败映射 503（生产读端 degraded，不是 200 空报告）", async () => {
