@@ -2,6 +2,56 @@
   "name": "主理人团队",
   "version": "1.0.0",
   "description": "用户自带的第一个智能体团队：主理人统一入口（澄清 / 拍板 / 汇报 / 升级）+ 寻队官发现并推荐系统已有团队 + 计划官把目标拆成可查计划 + 军师给带证据的建议与系统任务 + 书记做数字分身大脑（全景记忆 + 偏好 + 委托基础）。五岗全部 self-carried pack-preset 1:1，全被动岗（无 cadence），编排含 dispatch×4（主理人→四岗）+ report×4（四岗→主理人）。实化后全队暂停，用户亲手点燃才动。",
+  "mcpServers": [
+    {
+      "registryName": "fd-memory",
+      "allowTools": [
+        "memory_query",
+        "memory_recent",
+        "memory_read_page",
+        "memory_overview",
+        "memory_handoff_list",
+        "memory_write_page",
+        "memory_handoff_begin",
+        "memory_handoff_accept"
+      ]
+    },
+    {
+      "registryName": "library",
+      "allowTools": [
+        "list_library",
+        "search_library",
+        "read_document",
+        "fetch_document_file"
+      ]
+    },
+    {
+      "registryName": "zhiyu-manager",
+      "allowTools": [
+        "zhiyu_rooms_read",
+        "zhiyu_room_read",
+        "zhiyu_notices_read",
+        "zhiyu_propose_create_room",
+        "zhiyu_propose_invite",
+        "zhiyu_propose_update_room",
+        "zhiyu_propose_end_room"
+      ]
+    }
+  ],
+  "memory": {
+    "store": {
+      "home": "member"
+    },
+    "read": {
+      "scope": "own+shared"
+    },
+    "write": {
+      "authority": "private"
+    },
+    "process": {
+      "distill": "on"
+    }
+  },
   "agents": [
     {
       "id": "steward",
