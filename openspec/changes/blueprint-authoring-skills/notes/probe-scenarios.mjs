@@ -1142,6 +1142,80 @@ scenario("RECON1d", "平台 starter 注册表里的 Browser 类 server 一律命
   );
 });
 
+// ── RECON S1: 声明面单独命中的浏览器族 server（死通道也要点名） ─────────────
+// Its own block on purpose: the "工具面不超范围" Scenario now says the
+// DECLARATION face is judged on its own, so deleting this judge must red the
+// coverage gate rather than let RECON1 (which judges the delivered face) keep
+// claiming the clause.
+scenario("RECON1f", "工具面不超范围", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const declared = clone(rolesManifest);
+  declared.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["snapshot"] });
+  const proposer = declared.agents.find((a) => a.id === "tide-proposer");
+  // Named in the narrowing, NOT kept in resources.mcpServers.
+  proposer.resources.mcpTools["playwright-mcp"] = ["snapshot"];
+  const delivered = effectiveMcpTools(declared, proposer)["playwright-mcp"] ?? null;
+  console.log(`[RECON1f] declaration-only browser server: delivered=${JSON.stringify(delivered)} (want null)`);
+  expect(delivered === null, "the declaration-only shape delivered a tool — this is not the face under test");
+  const res = validateTideTopology({ rolesManifest: declared, fleetManifest });
+  console.log(`[RECON1f] ok=${res.ok} codes=${JSON.stringify(codes(res))} (want false)`);
+  expect(res.ok === false, "a browser server named only by the declaration read green");
+  expect(
+    has(res, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "pack declaration server", "playwright-mcp", "(playwright)"),
+    `the declaration face did not book the browser server: ${JSON.stringify(res.errors)}`,
+  );
+  expect(
+    !res.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /delivered face server/.test(e.error)),
+    "nothing is delivered, so no delivered-face row may be invented",
+  );
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  expect(
+    live.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN").length === 0,
+    "the declaration-face browser ban fires on the untouched live pack",
+  );
+  return { delivered, codes: codes(res) };
+});
+
+// ── RECON S1: 内置工具面不可解析 ────────────────────────────────────────────
+// The built-in half of the face is read through a MATERIALIZER (`toolFaceRules`),
+// which throws on an unknown name by design. A validator must return a verdict:
+// a thrown error books nothing, and callers that catch per pack record "could
+// not judge" instead of red.
+scenario("RECON1e", "内置工具面不可解析时判红，不得抛异常", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  expect(live.ok === true, `live pack must stay green: ${JSON.stringify(codes(live))}`);
+  expect(
+    !live.errors.some((e) => e.code === "TIDE_ROLE_TOOL_FACE_UNKNOWN"),
+    "the unreadable-built-in-face row fires on the untouched live pack",
+  );
+  const out = [];
+  for (const face of ["web-browser", "playwright"]) {
+    const m = clone(rolesManifest);
+    m.agents.find((a) => a.id === "tide-proposer").resources.toolFace = face;
+    let res = null;
+    let threw = null;
+    try {
+      res = validateTideTopology({ rolesManifest: m, fleetManifest });
+    } catch (err) {
+      threw = err;
+    }
+    expect(threw === null, `validator threw on toolFace '${face}': ${threw?.code ?? threw?.message}`);
+    expect(res.ok === false, `toolFace '${face}' read green`);
+    expect(
+      has(res, "TIDE_ROLE_TOOL_FACE_UNKNOWN", "tide-proposer", `'${face}'`),
+      `no TIDE_ROLE_TOOL_FACE_UNKNOWN naming '${face}': ${JSON.stringify(codes(res))}`,
+    );
+    expect(
+      !res.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN"),
+      `toolFace '${face}' dragged the untouched MCP face red: ${JSON.stringify(res.errors)}`,
+    );
+    out.push({ face, ok: res.ok, codes: codes(res) });
+  }
+  console.log(`[RECON1e] ${JSON.stringify(out)} (want ok=false each)`);
+  return out;
+});
+
 scenario("RECON1", "工具面不超范围", () => {
   const { rolesManifest, fleetManifest } = load();
   const proposer = rolesManifest.agents.find((a) => a.id === "tide-proposer");
@@ -1363,6 +1437,8 @@ const COVERS = Object.freeze({
     RECON1d: ["平台 starter 注册表里的 Browser 类 server 一律命中"],
     RECON1b: ["搜索族四账一致判红且四面各自可达"],
     RECON1c: ["浏览器族 server + 中性叶"],
+    RECON1e: ["内置工具面不可解析时判红，不得抛异常"],
+    RECON1f: ["工具面不超范围"],
     RECON2: ["蓝图只读叶是唯一授权，写面仍关闭"],
   }),
 });

@@ -15,6 +15,7 @@ import {
   proposerForbiddenSearchServer,
   proposerForbiddenSearchTool,
   readTidePackInputs,
+  resolveToolFace,
   tidePackPaths,
   validateTideTopology,
 } from "./tide-topology.js";
@@ -1947,6 +1948,101 @@ test("red: an unknown toolFace is refused, never silently emptied", () => {
   assert.throws(() => toolFaceRules(""), /unknown toolFace/);
   // The six faces are one closed set on both sides of the boundary.
   assert.deepEqual([...TOOL_FACE_NAMES].sort(), ["code", "docs", "merge", "orchestrate", "review", "verify"]);
+});
+
+// A validator that THROWS on its input books nothing: the caller records "could
+// not judge", not "red", and every MCP row in the same verdict is lost with it.
+// The post-level ban read `resources.toolFace` through the MATERIALIZER
+// (`toolFaceRules`), which throws by design on an unknown name — so measured
+// 2026-12-23, a proposer declaring `toolFace: "web-browser"` (or `"playwright"`)
+// crashed `validateTideTopology` with `TOOL_FACE_UNKNOWN` instead of judging the
+// built-in half of its face. The publish-time enum is a different gate on a
+// different input; the validator is handed staged copies and raw manifests.
+test("red: an unresolvable built-in tool face is booked, never thrown out of the validator", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+
+  // Green half on real data: the live proposer's face resolves, so the new row
+  // cannot be firing by accident.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(live.ok, true, JSON.stringify(live.errors));
+  assert.ok(!live.errors.some((e) => e.code === "TIDE_ROLE_TOOL_FACE_UNKNOWN"), JSON.stringify(live.errors));
+  assert.notEqual(resolveToolFace(rolesManifest.agents.find((a) => a.id === "tide-proposer").resources.toolFace), null);
+
+  for (const face of ["web-browser", "playwright"]) {
+    // The materializer still refuses the name — that is why the ban must resolve
+    // the face instead of calling it directly.
+    assert.throws(() => toolFaceRules(face), /unknown toolFace/);
+    assert.equal(resolveToolFace(face), null, `${face}: the ban's resolver must not throw`);
+
+    const m = clone(rolesManifest);
+    m.agents.find((a) => a.id === "tide-proposer").resources.toolFace = face;
+    let res = null;
+    assert.doesNotThrow(() => {
+      res = validateTideTopology({ rolesManifest: m, fleetManifest });
+    }, `${face}: the validator must return a verdict, not throw`);
+    assert.equal(res.ok, false, `${face}: an unresolvable built-in face must not read green`);
+    assert.ok(
+      res.errors.some(
+        (e) =>
+          e.code === "TIDE_ROLE_TOOL_FACE_UNKNOWN" &&
+          /tide-proposer/.test(e.error) &&
+          e.error.includes(`'${face}'`) &&
+          /not one of/.test(e.error),
+      ),
+      `${face}: no row naming the unreadable built-in face: ${JSON.stringify(res.errors)}`,
+    );
+    // The rest of the verdict survives: an exception used to take every row with it.
+    assert.ok(
+      !res.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN"),
+      `${face}: the untouched MCP face must not be dragged red by this row: ${JSON.stringify(res.errors)}`,
+    );
+  }
+});
+
+// The browser ban has three declaration faces and the delivered face. The
+// delivered half and the declaration-plus-delivery half each have a case; the
+// DECLARATION-ONLY half (the proposer's `mcpTools` names a browser server it
+// does not keep) had none — measured 2026-12-23, deleting the declaration scan
+// left the suite 50/50 green. It is a dead channel at runtime, so the row can
+// only come from the declaration face, and nothing else proves it still does.
+test("red: a browser server named only by the proposer's declaration is still booked", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const m = clone(rolesManifest);
+  m.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["snapshot"] });
+  const proposer = m.agents.find((a) => a.id === "tide-proposer");
+  // Named in the narrowing, NOT kept in `resources.mcpServers`.
+  proposer.resources.mcpTools["playwright-mcp"] = ["snapshot"];
+  assert.ok(!proposer.resources.mcpServers.includes("playwright-mcp"));
+  // Runtime check: nothing is delivered, so this row is the declaration face's
+  // alone — a delivered-face scan (or the WIDEN/REQUIRED rows) cannot stand in.
+  assert.equal(
+    effectiveMcpTools(m, proposer)["playwright-mcp"],
+    undefined,
+    "runtime check: a narrowing the role does not keep delivers no tool",
+  );
+  const res = validateTideTopology({ rolesManifest: m, fleetManifest });
+  assert.equal(res.ok, false);
+  assert.ok(
+    res.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-proposer/.test(e.error) &&
+        /pack declaration server/.test(e.error) &&
+        /playwright-mcp/.test(e.error) &&
+        /\(playwright\)/.test(e.error),
+    ),
+    JSON.stringify(res.errors),
+  );
+  assert.ok(
+    !res.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /delivered face server/.test(e.error)),
+    `nothing is delivered, so no delivered-face row may be invented: ${JSON.stringify(res.errors)}`,
+  );
+
+  // Green half: the live proposer declaration names no browser-class server.
+  const liveProposer = rolesManifest.agents.find((a) => a.id === "tide-proposer");
+  assert.deepEqual(Object.keys(liveProposer.resources.mcpTools).filter((s) => proposerForbiddenServer(s)), []);
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(live.ok, true, JSON.stringify(live.errors));
 });
 
 // ── CLI-verb duty: review-state / admit·merge·archive (merge-steward-lane 2.2/3.1)

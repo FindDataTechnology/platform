@@ -15,7 +15,12 @@
 #### Scenario: 工具面不超范围
 
 - **WHEN** 检查变更后 proposer 的完整工具面（内置 + mcp）
-- **THEN** 无浏览器类工具；**浏览器族 server 名同样算命中**（`playwright` / `puppeteer` / `selenium` / `webdriver` / `chromium` / `chrome` / `browser` / `ego` 前缀的 server，即使其叶名中性如 `snapshot`，也判 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN`）；无 registry 需新注册的搜索 API（`tavily` / `brave` / `serper` / `serpapi` / `perplexity` / `exa` 族：server 名或族前缀叶任一命中即判 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN`，平台自带的 `websearch` server 及其 `web_search` 叶不在该族）；无 blueprint-author 写工具（`blueprint_save` / `blueprint_validate` 在序列化后的生效工具面里零命中）；blueprint-author 面恰为 `["blueprint_drafts_list"]`
+- **THEN** 无浏览器类工具；**浏览器族 server 名同样算命中**（`playwright` / `puppeteer` / `selenium` / `webdriver` / `chromium` / `chrome` / `browser` / `ego` 前缀的 server，即使其叶名中性如 `snapshot`，也判 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN`）；**声明面单独算命中**：提案岗 `mcpTools` 里点名的浏览器族 server，即使 `resources.mcpServers` 未保留它、物化面不投放（死通道），也判 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN` 并点名 `pack declaration server`——该判据 MUST 由声明面自己判，不得由物化面或 WIDEN 行代判；无 registry 需新注册的搜索 API（`tavily` / `brave` / `serper` / `serpapi` / `perplexity` / `exa` 族：server 名或族前缀叶任一命中即判 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN`，平台自带的 `websearch` server 及其 `web_search` 叶不在该族）；无 blueprint-author 写工具（`blueprint_save` / `blueprint_validate` 在序列化后的生效工具面里零命中）；blueprint-author 面恰为 `["blueprint_drafts_list"]`
+
+#### Scenario: 内置工具面不可解析时判红，不得抛异常
+
+- **WHEN** 提案岗的 `resources.toolFace` 不在六面枚举（`orchestrate` / `docs` / `code` / `review` / `verify` / `merge`）内——例如 `web-browser` / `playwright`；staged 副本或尚未过发布闸的原始 manifest 就是这种输入
+- **THEN** `validateTideTopology` MUST NOT 抛异常，SHALL 返回 `ok=false` 并至少一条 `TIDE_ROLE_TOOL_FACE_UNKNOWN`，错误文本点名 `tide-proposer`、该面名与合法枚举；同一次判词里的其余行（MCP 面）不得被异常吞掉。判官读内置面时 MUST 把「解析不到」读成红，而不是直接调材质化器 `toolFaceRules`（后者对未知名字仍须抛错——那是发布闸的语义，不是校验器的）；活 pack 上该判据零命中
 
 #### Scenario: 浏览器族 server + 中性叶
 
