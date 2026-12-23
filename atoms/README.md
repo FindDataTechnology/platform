@@ -78,6 +78,33 @@ node .ds-tooling/ds/scripts/atoms-wire.mjs --root <仓>/web --check  # 只验已
 所以现在：只采信**这一轮 build 之后写出**的 CSS；tsc 用前缀判断；命中不足时打印缺哪几个类。
 有测量基线的仓还会跑 `dsm visual`（真 Chrome）逐字段比对配方几何，未声明差异必须为 0。
 
+
+## 语义色 token：`tokens.css`
+
+atoms 的 Card / Input / Tooltip 会写 `bg-card`、`bg-input`、`ring-ring`、`border-border`。
+Tailwind v4 对**未定义的 token 不生成 utility**——类写了、构建成功、样式静默不存在。
+
+这不是理论风险。2026-12-24 实测：8 个接入了 atoms 的仓里有 6 个从没定义过这些 token，
+于是 Card 没有背景色、Input 没有底色和焦点环、`border border-border` 的描边退回 currentColor。
+判据之所以一直绿，是因为它当时只覆盖那 10 件原子件的类；扩到 16 件后依赖才露出来
+（`atoms-wire` 现在会逐个报「本仓未定义的语义色 N 个：...」）。
+
+处理方式：`atoms/tokens.css` 提供一份**默认值**，宿主 `@import` 它即可让类正常生成；
+想换皮肤就在自己的 `@theme` 里重写同名变量——**后出现的胜出**，所以导入必须放在宿主 `@theme` 之前。
+
+```css
+@import "tailwindcss";
+@import "../../../.ds-tooling/ds/atoms/tokens.css";  /* 必须在下面 @theme 之前 */
+@source "../../../.ds-tooling/ds/atoms";
+@source "../../../.ds-tooling/ds/blocks";
+
+@theme { --color-card: ...; /* 想换的在这里重写，覆盖上面的默认值 */ }
+```
+
+默认值取 Tailwind v4 neutral 阶（与 shadcn 的语义变量同源），只保证层次关系，不主张品牌色。
+`--color-status-*` **故意不放进 tokens.css**：宿主没定义状态色时组件应当可见地降级（颜色退回继承），
+而不是被组件库偷偷补成一个假的状态色。
+
 ## 组合层：`@ds/blocks`（已建，见 `../blocks/README.md`）
 
 对照上一节的分界——**换掉业务还成立，才往上走**：

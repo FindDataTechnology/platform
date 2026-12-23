@@ -122,6 +122,25 @@ if (cssEntry) {
   }
 }
 
+// 语义色 token：Tailwind v4 对未定义的 token 不生成 utility——类写了、构建成功、样式不存在。
+// 实测：6 个接入了 atoms 的仓里 Card/Input/Tooltip 的背景、描边、焦点环一直是丢的。
+let tokenPatch = null;
+if (cssEntry) {
+  const cs = await readFile(cssEntry, 'utf8');
+  if (!cs.includes('tokens.css')) {
+    const tokenNames = [...(await readFile(join(ATOMS, 'tokens.css'), 'utf8').catch(() => '')).matchAll(/--color-([a-z-]+)\s*:/g)].map((m) => m[1]);
+    const defined = new Set([...cs.matchAll(/--color-([a-z-]+)\s*:/g)].map((m) => m[1]));
+    const missTokens = tokenNames.filter((t) => !defined.has(t));
+    if (missTokens.length) {
+      tokenPatch = {
+        rel: relative(dirname(cssEntry), join(ATOMS, 'tokens.css')).replace(/\\/g, '/'),
+        miss: missTokens,
+      };
+      plan.push(`CSS 补 @import tokens.css（本仓未定义的语义色 ${missTokens.length} 个：${missTokens.join(' ')}）`);
+    }
+  }
+}
+
 let vitePatch = null;
 const missVite = { atoms: false, blocks: false, recipes: false };
 if (vitePath) {
@@ -199,6 +218,15 @@ if (APPLY && !blockers.length) {
       : base === 'observe' ? 'observe 必须单实例：页面配的 sink 与组件发事件要是同一个模块。'
       : `实现只有一份：${pkg}（ds/${item.layer}/${base}）。本文件只做转发，不要再写实现。`;
     await write(item.path, `// ${why}\nexport * from "${pkg}/${base}";\n`);
+  }
+
+  if (tokenPatch) {
+    let s = await readFile(cssEntry, 'utf8');
+    s = s.replace(
+      /(@import\s+["']tailwindcss["'];)/,
+      `$1\n\n/* 组件库依赖的语义色 token 默认值（Card/Input/Tooltip 要用）。本仓 @theme 里重写同名变量即可覆盖；\n   必须放在本文件 @theme 之前——后出现的胜出。 */\n@import "${tokenPatch.rel}";`,
+    );
+    await write(cssEntry, s);
   }
 
   if (cssPatches.length) {
@@ -284,7 +312,17 @@ async function tokensOf(files) {
     const s = await readFile(f, 'utf8').catch(() => '');
     for (const m of s.matchAll(/["'`]([^"'`]{2,200})["'`]/g)) {
       for (const tok of m[1].split(/\s+/)) {
-        if (/^[a-z0-9:[\]/\-.%#(),]+$/.test(tok) && /[-:]/.test(tok) && !tok.endsWith(':') && !tok.startsWith('//')) out.add(tok);
+        // 只认可能真是类名的 token：必须字母/方括号开头、含 - 或 :、不是纯碎片。
+        // 曾把 "-1"（某个数值字面量的残片）算进候选，于是判据永远差一两个，看着像样式丢失。
+        if (
+          /^[a-z[\]]/.test(tok) &&
+          tok.length > 3 &&
+          /[-:]/.test(tok) &&
+          /^[a-z0-9:[\]/\-.%#(),]+$/.test(tok) &&
+          !tok.endsWith(':') &&
+          !tok.startsWith('//')
+        )
+          out.add(tok);
       }
     }
   }
