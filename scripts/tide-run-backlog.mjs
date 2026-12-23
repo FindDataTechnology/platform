@@ -7300,10 +7300,10 @@ export async function landTaskDelivery({
     let stage = "worktree_add";
     const env = { ...process.env };
     for (const k of Object.keys(env)) if (k.startsWith("GIT_")) delete env[k];
-    const gexec = (args) =>
+    const gexec = (args, callTimeoutMs = timeoutMs) =>
       execFileSync("git", args, {
         encoding: "utf8",
-        timeout: timeoutMs,
+        timeout: callTimeoutMs,
         stdio: ["ignore", "pipe", "pipe"],
         env,
       });
@@ -7328,7 +7328,9 @@ export async function landTaskDelivery({
       }
       landWorktree = path.join(worktreeDir ?? path.dirname(taskCwd), `.land-${taskId}-${Date.now()}`);
       // --detach：只借 ref 的提交，不检出 main 分支名 → 部署树 [main] 占着也不冲突。
-      gexec(["-C", taskCwd, "worktree", "add", "--detach", "-q", landWorktree, landBase]);
+      // 大仓 + 满载机器上 worktree add 实测 >10s（94% 磁盘时更久），30s 超时会被打穿
+      // （2026-12-23 change-db-first 实测 worktree_add_failed）——这一锤给 120s。
+      gexec(["-C", taskCwd, "worktree", "add", "--detach", "-q", landWorktree, landBase], Math.max(timeoutMs, 120_000));
       added = true;
       stage = "land";
       const landed = landDelivery({
@@ -7347,7 +7349,10 @@ export async function landTaskDelivery({
       }
       return landed;
     } catch (err) {
-      const msg = String(err?.stderr ?? err?.message ?? err ?? "").trim().split("\n").find(Boolean) || "unknown";
+      // stderr 为空串时（超时/被杀）不要把原因吞成 "unknown"：补 signal/code。
+      const msg =
+        String(err?.stderr ?? err?.message ?? err ?? "").trim().split("\n").find(Boolean)
+        || (err?.signal ? `killed by ${err.signal}` : err?.code ? `code ${err.code}` : "unknown");
       const reason = stage === "worktree_add" ? "worktree_add_failed" : "landing_failed";
       try {
         recordTaskEvent(taskId, DELIVERY_LAND_EVENT.failed, {

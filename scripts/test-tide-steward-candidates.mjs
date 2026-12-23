@@ -68,3 +68,17 @@ test("merge 卡 ready 且非 ci-only → steward 正常 launch", () => {
   assert.equal(launch.length, 1);
   assert.equal(launch[0].mode, "steward");
 });
+
+test("merge 卡 ready + gate 只缺 ci，但交付不在 main（deliveryNotLanded）→ 不当等待 CI，交 steward 重试前滚", () => {
+  // 2026-12-23 实历 tide-change-db-first：前滚 main 失败（worktree_add 超时）后 gate 只缺 ci，
+  // 被 mergeWaitCi 当「等 CI」永久跳过——CI 看不到没进 main 的交付。
+  const m = { taskId: "bl-unlanded--merge", kind: "review", status: "ready" };
+  const { launch, skip } = planRound({
+    changes: [{ changeId: "unlanded", admitOk: true, cards: [m], deliveryNotLanded: true }],
+    steward: true,
+    ciOnlyOf: (id) => id === m.taskId,
+  });
+  assert.equal(launch.length, 1);
+  assert.equal(launch[0].mode, "steward");
+  assert.equal(skip.length, 0);
+});
