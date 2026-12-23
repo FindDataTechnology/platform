@@ -239,6 +239,36 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(block["upgrade_integrity"], "fail")
 
+    def test_audit_without_any_checksum_is_not_evidence(self) -> None:
+        """对账行只有 row_count、没有 content_checksum/config_hash：不算「校验和一致」。
+
+        design §5 的判据是「行数不变、校验和一致」；实测旧口径对三份不带任何校验和的
+        对账 + 自述 PASS 的 diff 渲染「10 → 10 PASS」并 exit 0——校验和那一半判据
+        从未被评估，换内容但行数不变的升级会被盖成完整保留。
+        """
+        for kind in KINDS:
+            table = "contracts" if kind == "generated" else f"{kind}_table"
+            payload = [{"table_name": table, "row_count": 10}]
+            for suffix in ("N_baseline", "N1_post", "rollback"):
+                (self.root / f"{kind}_{suffix}.json").write_text(json.dumps(payload))
+            for suffix in ("diff", "rollback_diff"):
+                (self.root / f"{kind}_{suffix}.json").write_text(json.dumps(diff("PASS")))
+        code, _markdown, block = self.run_render()
+        self.assertEqual(code, 2)
+        self.assertEqual(block["upgrade_integrity"], "blocked")
+        self.assertEqual(block["rollback_viability"], "blocked")
+
+    def test_empty_checksum_string_is_not_evidence(self) -> None:
+        """校验和是空串：看起来有字段，实际没有可比的摘要。"""
+        write_full_set(self.root)
+        for name in ("corpus_N_baseline.json", "corpus_N1_post.json", "corpus_rollback.json"):
+            (self.root / name).write_text(
+                json.dumps([{"table_name": "corpus_table", "row_count": 10, "content_checksum": ""}])
+            )
+        code, _markdown, block = self.run_render()
+        self.assertEqual(code, 2)
+        self.assertEqual(block["upgrade_integrity"], "blocked")
+
     def test_zero_rows_is_real_zero(self) -> None:
         write_full_set(self.root)
         for name in ("corpus_N_baseline.json", "corpus_N1_post.json", "corpus_rollback.json"):

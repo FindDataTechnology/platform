@@ -44,7 +44,17 @@ def good_record() -> dict:
 
 
 def good_provenance() -> dict:
-    return {"ok": True, "errors": [], "sample_count": 100}
+    # check_provenance 的产物形状：expected_source / unique_queries / namespaces 自
+    # 第一版就必带（min_samples 是后加的，允许旧产物缺）。
+    return {
+        "ok": True,
+        "expected_source": "lex-legal",
+        "min_samples": 100,
+        "sample_count": 100,
+        "unique_queries": 100,
+        "namespaces": ["lex"],
+        "errors": [],
+    }
 
 
 def sample(**overrides) -> dict:
@@ -233,9 +243,56 @@ class GateTest(unittest.TestCase):
         self.assertEqual(result["verdict"], "GO")
 
     def test_report_without_min_samples_field_still_go_at_scale(self) -> None:
-        """没带 min_samples 的报告（旧产物）只要 sample_count 达标仍可 GO，不回归。"""
-        result = cg.evaluate_gate(good_record(), good_provenance(), NOW)
+        """没带 min_samples 的报告（旧产物）只要形状真、sample_count 达标仍可 GO。
+
+        形状真 = 带 check_provenance 从第一版就必产的 expected_source / unique_queries /
+        namespaces；只有 min_samples 是后加字段，允许缺。
+        """
+        report = good_provenance()
+        del report["min_samples"]
+        result = cg.evaluate_gate(good_record(), report, NOW)
         self.assertEqual(result["verdict"], "GO")
+
+    def test_three_key_handwritten_report_is_not_evidence(self) -> None:
+        """手写 {"ok": true, "sample_count": 100, "errors": []} 不是 check_provenance 产物。
+
+        实测旧口径：全绿记录 + 这份三键报告 → verdict GO、exit 0。它缺少
+        expected_source / unique_queries / namespaces 三个真实产物必带字段，无法回答
+        「抽样来自哪个供给面、覆盖多少查询、stable_id 命名空间是否一致」。
+        """
+        report = {"ok": True, "sample_count": 100, "errors": []}
+        result = cg.evaluate_gate(good_record(), report, NOW)
+        self.assertEqual(result["verdict"], "NO-GO")
+        self.assertIn("PROVENANCE_REPORT_INVALID", [b["code"] for b in result["blockers"]])
+
+    def test_ok_false_with_non_list_errors_is_invalid_not_traceback(self) -> None:
+        """ok=false 且 errors 不是 list（数字/字符串）：旧口径 len() 抛 TypeError 崩栈。
+
+        闸要给出具名判定码，不能把调用方崩成非约定退出码。
+        """
+        for bad_errors in (5, "boom", {"code": "X"}):
+            report = {"ok": False, "errors": bad_errors}
+            result = cg.evaluate_gate(good_record(), report, NOW)
+            self.assertEqual(result["verdict"], "NO-GO")
+            self.assertIn(
+                "PROVENANCE_REPORT_INVALID", [b["code"] for b in result["blockers"]]
+            )
+
+    def test_non_integer_unique_queries_is_invalid(self) -> None:
+        """unique_queries 是字符串 "120"：不能参与「≥100 查询」判定。"""
+        report = good_provenance()
+        report["unique_queries"] = "120"
+        result = cg.evaluate_gate(good_record(), report, NOW)
+        self.assertEqual(result["verdict"], "NO-GO")
+        self.assertIn("PROVENANCE_REPORT_INVALID", [b["code"] for b in result["blockers"]])
+
+    def test_namespaces_must_be_list_of_strings(self) -> None:
+        """namespaces 写成字符串 "lex"：旧口径只查 isinstance(list)，len("lex")=3 > 1 恒假通过。"""
+        report = good_provenance()
+        report["namespaces"] = "lex"
+        result = cg.evaluate_gate(good_record(), report, NOW)
+        self.assertEqual(result["verdict"], "NO-GO")
+        self.assertIn("PROVENANCE_REPORT_INVALID", [b["code"] for b in result["blockers"]])
 
     def test_boolean_sample_count_is_not_evidence(self) -> None:
         # bool 是 int 子类，旧形状检查放过 sample_count=True
