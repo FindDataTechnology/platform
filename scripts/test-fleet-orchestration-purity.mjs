@@ -44,7 +44,15 @@ test("purity: fleet-template.js's import face stays gateway-safe (no task-engine
   // `../lib/agent-role.js` 也在此列：它是**零 import 的纯模块**（validator 与
   // 服务端共用同一份 senses/器官口径，抄第二份必然漂移）。加它时同时钉一条断言：
   // 那个文件自己不许长出 import，否则「纯」这个前提就不再成立。
-  const ALLOWED = new Set(["cron-parser", "./fleet-orchestration.js", "../lib/agent-role.js", "./prompt-placeholders.js"]);
+  // `../lib/pack-bench.js` 同理：fleet-template 校验 bench 块复用同一 validateBench，
+  // 它只 import 零依赖的 ./bench-ontology-event-contract.js；下方有专门断言钉住。
+  const ALLOWED = new Set([
+    "cron-parser",
+    "./fleet-orchestration.js",
+    "../lib/agent-role.js",
+    "./prompt-placeholders.js",
+    "../lib/pack-bench.js",
+  ]);
   for (const spec of imports) {
     assert.ok(
       ALLOWED.has(spec),
@@ -64,6 +72,15 @@ test("purity: prompt-placeholders.js itself carries zero imports（同一条白�
   const src = fs.readFileSync(new URL("../server/prompt-placeholders.js", import.meta.url), "utf8");
   const imports = [...src.matchAll(/^\s*import\s/gm)];
   assert.equal(imports.length, 0, "prompt-placeholders.js grew an import — the allowed-face entry above is no longer safe");
+});
+
+test("purity: pack-bench.js only imports its zero-import event contract（白名单前提）", () => {
+  const src = fs.readFileSync(new URL("../lib/pack-bench.js", import.meta.url), "utf8");
+  const imports = [...src.matchAll(/^\s*import\s+(?:[\s\S]*?from\s+)?["']([^"']+)["']/gm)].map((m) => m[1]);
+  assert.deepEqual(imports, ["./bench-ontology-event-contract.js"], "lib/pack-bench.js grew an import — gateway-safe face is no longer true");
+  const contract = fs.readFileSync(new URL("../lib/bench-ontology-event-contract.js", import.meta.url), "utf8");
+  const contractImports = [...contract.matchAll(/^\s*import\s/gm)];
+  assert.equal(contractImports.length, 0, "bench-ontology-event-contract.js grew an import — pack-bench.js's allowed-face premise is no longer safe");
 });
 
 test("purity: the validator loads and runs STANDALONE in a bare subprocess", () => {
