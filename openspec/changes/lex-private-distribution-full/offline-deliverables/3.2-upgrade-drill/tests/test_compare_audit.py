@@ -79,6 +79,21 @@ class TestCompare(unittest.TestCase):
             "PASS",
         )
 
+    def test_ignoring_count_and_checksum_together_is_input_error(self) -> None:
+        """design §5 的两个判据（行数不变、校验和一致）不能同时被 --ignore 关掉。
+
+        实测旧口径：10 行 → 4 行、校验和全变，`--ignore row_count --ignore content_checksum`
+        判 PASS exit 0——关闭判据本身比判据变红更容易。
+        """
+        current = json.loads(json.dumps(BASE))
+        current[0]["row_count"] = 4
+        current[0]["content_checksum"] = "zzz"
+        with self.assertRaises(ca.AuditInputError) as ctx:
+            ca.compare_lists(BASE, current, ignore_fields=["row_count", "content_checksum"])
+        self.assertIn("不能同时排除", str(ctx.exception))
+        with self.assertRaises(ca.AuditInputError):
+            ca.compare_lists(BASE, current, ignore_fields=["row_count", "config_hash"])
+
     def test_missing_key_field_is_input_error_not_crash(self) -> None:
         with self.assertRaises(ca.AuditInputError) as ctx:
             ca.compare_lists([{"row_count": 1}], BASE)

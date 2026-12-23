@@ -264,6 +264,76 @@ class TestSchemaTypeHoles(unittest.TestCase):
             "role 不得为 null",
         )
 
+    def test_null_required_sections_are_red(self) -> None:
+        # 顶层必填 section 写成 null：旧口径 `if components is None: pass` 把 null 当
+        # 「未给」，schema 的 array/object 类型从未校验——`"components": null` 实测
+        # exit 0 并打印「0 个组件 OK」。
+        for key, expected in (
+            ("components", "array"),
+            ("data_packages", "object"),
+            ("capabilities", "object"),
+            ("host_deltas", "object"),
+            ("provenance", "object"),
+        ):
+            self.assert_red(
+                lambda m, key=key: m.update({key: None}),
+                f"{key} 不得为 null（schema 要求 {expected}）",
+            )
+
+    def test_empty_builder_version_is_red(self) -> None:
+        # schema 只写 type:string，但没有构建器版本的 bundle 无法复核来源；
+        # 与 build_timestamp 空串同型（旧口径仅查类型，空串判绿）。
+        self.assert_red(
+            lambda m: m.update(builder_version=""),
+            "builder_version 不得为空",
+        )
+
+    def test_component_healthcheck_and_resources_types_are_checked(self) -> None:
+        # schema: healthcheck string；resources object 的两个字段 string。旧口径
+        # 完全不看，`healthcheck: 42` / `resources: "2G"` / `memory_limit: 512` 全绿（实测）。
+        self.assert_red(
+            lambda m: m["components"][0].update(healthcheck=42),
+            "healthcheck 必须是非空字符串",
+        )
+        self.assert_red(
+            lambda m: m["components"][0].update(resources="2G"),
+            "resources 必须是 object",
+        )
+        self.assert_red(
+            lambda m: m["components"][0].update(
+                resources={"memory_limit": 512}
+            ),
+            "resources.memory_limit 必须是非空字符串",
+        )
+
+    def test_reference_included_false_is_red(self) -> None:
+        # schema 对 reference 写的是 const:true；旧口径只查 bool 类型（实测 exit 0）。
+        self.assert_red(
+            lambda m: m["data_packages"]["reference"].update(included=False),
+            "reference.included 必须为 true",
+        )
+
+    def test_sha256_manifest_must_be_string(self) -> None:
+        # 未随包时 schema 允许空串，但 null / 数字不是字符串。
+        self.assert_red(
+            lambda m: m["data_packages"]["corpus"].update(sha256_manifest=None),
+            "corpus.sha256_manifest 必须是字符串",
+        )
+
+    def test_capabilities_host_deltas_entries_are_checked(self) -> None:
+        # schema: additionalProperties 是 object（available bool / reason string）。
+        # 旧口径只查外层 object 类型（实测 `{"x": "y"}`、`available: "false"` 都 exit 0）。
+        self.assert_red(
+            lambda m: m["capabilities"].update(host_deltas={"gpu": "yes"}),
+            "capabilities.host_deltas.gpu 必须是 object",
+        )
+        self.assert_red(
+            lambda m: m["capabilities"].update(
+                host_deltas={"gpu": {"available": "false"}}
+            ),
+            "available 必须是 bool",
+        )
+
 
 class TestCli(unittest.TestCase):
     def setUp(self) -> None:

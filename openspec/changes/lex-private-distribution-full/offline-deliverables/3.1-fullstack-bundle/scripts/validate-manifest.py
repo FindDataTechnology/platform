@@ -90,6 +90,19 @@ def validate(manifest: Any) -> Dict[str, Any]:
     elif not VERSION_RE.match(version):
         errors.append(f"bundle_version 不符合语义化版本: {version!r}")
 
+    # 必填顶层 section 写成 null：旧口径 `if components is None: pass`（注释说由
+    # TOP_REQUIRED 覆盖）把「键存在但值是 null」当成「未给」，schema 的 object/array
+    # 类型从不校验——`"components": null` 的清单实测 exit 0、报「0 个组件 OK」。
+    for key, expected in (
+        ("components", "array"),
+        ("data_packages", "object"),
+        ("capabilities", "object"),
+        ("host_deltas", "object"),
+        ("provenance", "object"),
+    ):
+        if key in manifest and manifest[key] is None:
+            errors.append(f"{key} 不得为 null（schema 要求 {expected}）")
+
     for key in ("build_timestamp", "builder_version"):
         value = manifest.get(key)
         if key in manifest and value is None:
@@ -101,6 +114,9 @@ def validate(manifest: Any) -> Dict[str, Any]:
             errors.append(f"{key} 必须是字符串: {value!r}")
         elif key == "build_timestamp" and isinstance(value, str) and not TIMESTAMP_RE.match(value):
             errors.append(f"build_timestamp 不符合 ISO 8601 date-time: {value!r}")
+        elif key == "builder_version" and isinstance(value, str) and not value.strip():
+            # 空构建器版本无法回答「哪个构建器产出这份 bundle」，与 build_timestamp 空串同型。
+            errors.append("builder_version 不得为空（须为构建器版本/commit）")
 
     # ---- 组件 ----
     components = manifest.get("components")
@@ -162,6 +178,26 @@ def validate(manifest: Any) -> Dict[str, Any]:
                 errors.append(f"{prefix}.role 必须是字符串: {role!r}")
             elif isinstance(role, str) and role not in ROLES:
                 errors.append(f"{prefix} role 非法: {role!r} (允许 {sorted(ROLES)})")
+            # schema: healthcheck 是 string；resources 是 object，两个 memory 字段是 string。
+            # 旧口径完全不看这三项：`healthcheck: 42`、`resources: "2G"`、
+            # `memory_limit: 512` 全部 exit 0（实测）。
+            if "healthcheck" in component:
+                healthcheck = component["healthcheck"]
+                if not _nonempty_str(healthcheck):
+                    errors.append(
+                        f"{prefix}.healthcheck 必须是非空字符串: {healthcheck!r}"
+                    )
+            if "resources" in component:
+                resources = component["resources"]
+                if not isinstance(resources, dict):
+                    errors.append(f"{prefix}.resources 必须是 object: {resources!r}")
+                else:
+                    for field in ("memory_limit", "memory_reservation"):
+                        if field in resources and not _nonempty_str(resources[field]):
+                            errors.append(
+                                f"{prefix}.resources.{field} 必须是非空字符串: "
+                                f"{resources[field]!r}"
+                            )
 
     # ---- 数据包 ----
     packages = manifest.get("data_packages")
@@ -184,6 +220,20 @@ def validate(manifest: Any) -> Dict[str, Any]:
             included = block.get("included")
             if "included" in block and not isinstance(included, bool):
                 errors.append(f"data_packages.{name}.included 必须是 bool: {included!r}")
+            if name == "reference" and included is False:
+                # schema 对 reference 写的是 `"included": { "const": true }`：引用包是
+                # 离线供给的地基，声明不随包与 schema 相悖；旧口径只看 bool 类型，
+                # `reference.included=false` + `components=[]` 实测 exit 0。
+                errors.append(
+                    "data_packages.reference.included 必须为 true（schema const:true）"
+                )
+            if "sha256_manifest" in block:
+                sha_path = block["sha256_manifest"]
+                if not isinstance(sha_path, str):
+                    # schema 要求 string（未随包时允许空串，但不允许 null/数字）。
+                    errors.append(
+                        f"data_packages.{name}.sha256_manifest 必须是字符串: {sha_path!r}"
+                    )
             if included is True:
                 manifest_path = block.get("sha256_manifest")
                 if not isinstance(manifest_path, str) or not manifest_path:
@@ -242,6 +292,23 @@ def validate(manifest: Any) -> Dict[str, Any]:
                     errors.append(
                         f"capabilities.host_deltas 必须是 object: {capabilities[field]!r}"
                     )
+                elif field == "host_deltas":
+                    # schema: additionalProperties 是 object，内部 available 是 bool、
+                    # reason 是 string。旧口径只查外层 object 类型（实测 `{"x": "y"}`
+                    # 与 `available: "false"` 都 exit 0）。
+                    for delta_name, delta in capabilities[field].items():
+                        prefix = f"capabilities.host_deltas.{delta_name}"
+                        if not isinstance(delta, dict):
+                            errors.append(f"{prefix} 必须是 object: {delta!r}")
+                            continue
+                        if "available" in delta and not isinstance(delta["available"], bool):
+                            errors.append(
+                                f"{prefix}.available 必须是 bool: {delta['available']!r}"
+                            )
+                        if "reason" in delta and not isinstance(delta["reason"], str):
+                            errors.append(
+                                f"{prefix}.reason 必须是字符串: {delta['reason']!r}"
+                            )
 
     host_deltas = manifest.get("host_deltas")
     if host_deltas is not None:

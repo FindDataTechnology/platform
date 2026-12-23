@@ -212,6 +212,31 @@ def mean(values: Iterable[Optional[float]]) -> Optional[float]:
     return sum(numeric) / len(numeric) if numeric else None
 
 
+def _require_number(value: Any, context: str) -> Optional[float]:
+    """逐样本分数的形状闸：只收 bool 以外的有限实数。
+
+    实测旧口径把 `[true, true]` 读成均值 1.0（Python 里 bool 是 int 子类），配齐
+    provenance 后 11 个指标全 PASS、整体 pass exit 0；`["1.0"]` 的字符串分数同样
+    float() 成功并被当真测量。布尔 / 字符串 / 嵌套列表都不是测量值，一律拒绝。
+    返回 None 表示该样本无值（调用方的配对规则会跳过它）。
+    """
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise ValueError(f"{context} 分数不得是布尔: {value!r}")
+    if isinstance(value, (int, float)):
+        number = float(value)
+    elif isinstance(value, str):
+        raise ValueError(f"{context} 分数不得是字符串: {value!r}")
+    else:
+        raise ValueError(
+            f"{context} 分数必须是数字，实际 {type(value).__name__}: {value!r}"
+        )
+    if not math.isfinite(number):
+        raise ValueError(f"{context} 分数必须是有限值: {value!r}")
+    return number
+
+
 def paired_deltas(
     baseline: Sequence[Optional[float]], candidate: Sequence[Optional[float]]
 ) -> List[float]:
@@ -221,7 +246,7 @@ def paired_deltas(
             f"baseline/candidate 样本数不一致: {len(baseline)} vs {len(candidate)}"
         )
     deltas = [
-        float(c) - float(b)
+        _require_number(c, "candidate") - _require_number(b, "baseline")  # type: ignore[operator]
         for b, c in zip(baseline, candidate)
         if b is not None and c is not None
     ]
@@ -324,10 +349,14 @@ def summarize_scores(
             raise ValueError(f"指标 {metric} 必须含 baseline / candidate 两组")
         baseline = list(groups["baseline"])
         candidate = list(groups["candidate"])
+        # 均值也必须走同一形状闸：旧口径 mean() 对字符串/布尔直接 float()，
+        # 逐样本闸只挡了 paired_deltas 的话，分数仍能被字符串/布尔喂进判定。
+        baseline_numeric = [_require_number(v, f"{metric}.baseline") for v in baseline]
+        candidate_numeric = [_require_number(v, f"{metric}.candidate") for v in candidate]
         deltas = paired_deltas(baseline, candidate)
         entry: Dict[str, Any] = {
-            "baseline_mean": mean(baseline),
-            "candidate_mean": mean(candidate),
+            "baseline_mean": mean(baseline_numeric),
+            "candidate_mean": mean(candidate_numeric),
             "paired_n": len(deltas),
             "mean_delta": mean(deltas),
             "wins": sum(1 for d in deltas if d > 0),

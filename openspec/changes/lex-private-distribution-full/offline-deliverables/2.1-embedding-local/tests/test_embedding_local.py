@@ -483,6 +483,26 @@ class TestCli(unittest.TestCase):
             )
         self.assertEqual(code, 1)
 
+    def test_non_positive_dim_is_rejected_before_reading_inputs(self) -> None:
+        """--dim 是判据本身：0 / 负数让 `len(...) == expected_dim` 恒假。
+
+        旧口径把坏参数当「全部维度不符」的质量结论（exit 1）或直接判红；
+        参数错误必须具名 exit 2，且不把结果说成向量不一致。
+        """
+        self.candidates.write_text(json.dumps({1: [1.0, 0.0], 2: [0.0, 1.0]}), encoding="utf-8")
+        for dim in ("0", "-1"):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                code = consistency.main(
+                    [
+                        "--samples", str(self.samples),
+                        "--candidates", str(self.candidates),
+                        "--dim", dim,
+                    ]
+                )
+            self.assertEqual(code, 2, dim)
+            self.assertIn("--dim 必须是正整数", err.getvalue())
+
     def test_empty_chunk_text_is_not_evidence(self) -> None:
         """空 chunk_text 无法重嵌入，不能拿既有向量跟自己对上就判一致。
 

@@ -264,6 +264,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not args.candidates and not args.model_dir:
         parser.error("需要 --candidates 或 --model-dir 之一")
 
+    # --dim 与 --threshold 同属判据本身：`--dim 0` / 负数让 `len(...) == expected_dim`
+    # 恒假（全部 FAIL，判据不可用）；非预期维度（比如 768）会被盖成「维度不符」的
+    # 质量结论，而非参数错。这里只接受正整数，与 threshold_problem 同口径先挡在
+    # 读输入之前。
+    if not isinstance(args.dim, int) or isinstance(args.dim, bool) or args.dim < 1:
+        print(f"[consistency][FAIL] --dim 必须是正整数（收到 {args.dim!r}）", file=sys.stderr)
+        return 2
+
     problem = threshold_problem(args.threshold)
     if problem:
         print(f"[consistency][FAIL] {problem}", file=sys.stderr)

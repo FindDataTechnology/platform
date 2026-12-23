@@ -37,6 +37,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
@@ -172,16 +173,45 @@ def verify(
                 expected_files = {}
             if not expected_manifest.get("directory_sha256"):
                 manifest_invalid.append("manifest 缺 directory_sha256（无法校验目录指纹）")
+            # 清单自述的口径（维度 / chunk 格式）是「本地权重与现役法律库向量对齐」的
+            # 判据本身；旧口径只查 files/directory_sha256，把 dimensions 改成 768 或
+            # chunk_format 改成别的值仍 [verify] OK（实测）。与实际打包常量不符即红。
+            declared_dim = expected_manifest.get("dimensions")
+            if declared_dim is not None and declared_dim != EXPECTED_DIMENSIONS:
+                manifest_invalid.append(
+                    f"manifest.dimensions={declared_dim!r} != {EXPECTED_DIMENSIONS}"
+                    "（与 law_chunks_v2 的 1024 维口径不符）"
+                )
+            declared_chunk = expected_manifest.get("chunk_format")
+            if declared_chunk is not None and declared_chunk != CHUNK_FORMAT:
+                manifest_invalid.append(
+                    f"manifest.chunk_format={declared_chunk!r} != {CHUNK_FORMAT!r}"
+                    "（库内向量按 plain chunk_text 生成）"
+                )
             # file_count / total_bytes 是清单自述的目录概况；实测旧口径对篡改成任意值的
             # 清单照样 [verify] OK（目录指纹正确、这两个字段却谎报），验收机读到的规模不实。
             declared_count = expected_manifest.get("file_count")
             declared_bytes = expected_manifest.get("total_bytes")
             actual_bytes = sum(item["size"] for item in files.values())
-            if declared_count is not None and declared_count != len(files):
+            # 类型先判：`file_count: "10"` / `true` 旧口径拿字符串/布尔去比 int，
+            # 只要与磁盘数不等就记 mismatch、相等则放行——规模字段本身从没按类型校验。
+            if declared_count is not None and (
+                not isinstance(declared_count, int) or isinstance(declared_count, bool)
+            ):
+                manifest_invalid.append(
+                    f"manifest.file_count 必须是整数（收到 {declared_count!r}）"
+                )
+            elif declared_count is not None and declared_count != len(files):
                 manifest_count_mismatch.append(
                     {"field": "file_count", "expected": declared_count, "actual": len(files)}
                 )
-            if declared_bytes is not None and declared_bytes != actual_bytes:
+            if declared_bytes is not None and (
+                not isinstance(declared_bytes, int) or isinstance(declared_bytes, bool)
+            ):
+                manifest_invalid.append(
+                    f"manifest.total_bytes 必须是整数（收到 {declared_bytes!r}）"
+                )
+            elif declared_bytes is not None and declared_bytes != actual_bytes:
                 manifest_count_mismatch.append(
                     {"field": "total_bytes", "expected": declared_bytes, "actual": actual_bytes}
                 )
@@ -189,6 +219,22 @@ def verify(
             if not isinstance(expected, dict) or not isinstance(expected.get("sha256"), str):
                 manifest_invalid.append(f"manifest.files[{rel}] 缺 sha256 字符串")
                 continue
+            # sha256 必须是 64 位 hex：任意字符串（"deadbeef"）旧口径只查类型，
+            # 与实物比不等就记 sha mismatch；但它根本不是摘要，报「sha 不符」
+            # 会把坏清单说成坏权重。单列 manifest_invalid。
+            if not re.fullmatch(r"[a-f0-9]{64}", expected["sha256"]):
+                manifest_invalid.append(
+                    f"manifest.files[{rel}].sha256 须 64 位小写 hex: {expected['sha256']!r}"
+                )
+                continue
+            # 尺寸字段形状同样要判：字符串尺寸与磁盘 int 不等时只落 sha 比对，
+            # manifest 自述的权重规模（截断检测的前置）从未被当真。
+            if "size" in expected and (
+                not isinstance(expected["size"], int) or isinstance(expected["size"], bool)
+            ):
+                manifest_invalid.append(
+                    f"manifest.files[{rel}].size 必须是整数（收到 {expected['size']!r}）"
+                )
             actual = files.get(rel)
             if actual is None:
                 if rel not in required:

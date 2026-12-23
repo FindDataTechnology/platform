@@ -203,6 +203,65 @@ def _evidence(item) -> str | None:
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
+def provenance_report_problem(provenance) -> str | None:
+    """provenance 报告形状问题；None 表示形状可用（不判 ok 值本身）。
+
+    只认 `check_provenance()` 的产物形状。手写对象（如三键
+    `{"ok": true, "sample_count": 100, "errors": []}`）缺少真实产物必带的
+    `expected_source` / `unique_queries` / `namespaces`，回答不了「抽样来自哪个供给面、
+    覆盖多少查询、命名空间是否一致」；旧口径只看 ok 标志就 GO（实测 exit 0）。
+
+    `errors` 无论 ok 真假都必须是 list：`{"ok": false, "errors": 5}` 旧口径走
+    `len(provenance.get("errors") or [])` 抛 TypeError 崩栈，闸落成非约定退出码。
+    """
+    if not isinstance(provenance, dict):
+        return f"报告必须是 object（收到 {type(provenance).__name__}）"
+    errors = provenance.get("errors")
+    if not isinstance(errors, list):
+        return f"errors 必须是 array（收到 {type(errors).__name__}）"
+    ok = provenance.get("ok")
+    if not isinstance(ok, bool):
+        return f"ok 必须是 JSON 布尔（收到 {ok!r}）"
+    if not ok:
+        # 失败报告不要求抽样规模字段：check_provenance 在 0 样本时也产 sample_count=0。
+        if not isinstance(provenance.get("sample_count"), int) or isinstance(
+            provenance.get("sample_count"), bool
+        ):
+            return f"sample_count 必须是整数（收到 {provenance.get('sample_count')!r}）"
+        return None
+
+    sample_count = provenance.get("sample_count")
+    if not isinstance(sample_count, int) or isinstance(sample_count, bool) or sample_count <= 0:
+        return f"ok=true 时 sample_count 须为正整数（收到 {sample_count!r}）"
+    if errors:
+        return "ok=true 但 errors 非空（自相矛盾，不可能出自 check_provenance）"
+    unique_queries = provenance.get("unique_queries")
+    if not isinstance(unique_queries, int) or isinstance(unique_queries, bool) or unique_queries < 0:
+        return f"unique_queries 必须是非负整数（收到 {unique_queries!r}）"
+    if unique_queries > sample_count:
+        # 一个查询至少要有一行结果：unique_queries > sample_count 只可能是手写/错配。
+        # 旧口径会读 1000 个「unique 查询」配 1 行样本，把抽样规模判据整条绕过。
+        return f"unique_queries {unique_queries} > sample_count {sample_count}（形状不可能）"
+    expected_source = provenance.get("expected_source")
+    if not isinstance(expected_source, str) or not expected_source.strip():
+        return f"expected_source 必须是非空字符串（收到 {expected_source!r}）"
+    namespaces = provenance.get("namespaces")
+    if not isinstance(namespaces, list) or any(
+        not isinstance(item, str) or not item.strip() for item in namespaces
+    ):
+        return f"namespaces 必须是字符串数组（收到 {namespaces!r}）"
+    if "min_samples" in provenance:
+        min_samples = provenance["min_samples"]
+        if (
+            not isinstance(min_samples, int)
+            or isinstance(min_samples, bool)
+            or min_samples < 1
+        ):
+            # 字符串 "1" 旧口径不参与比较，`min_samples < 100` 永假 → WEAK 判据失效。
+            return f"min_samples 须为 ≥1 的整数（收到 {min_samples!r}）"
+    return None
+
+
 def evaluate_gate(record: dict, provenance: dict | None, now: datetime | None = None) -> dict:
     """fail-closed：缺项、非布尔 true、无证据、迁移率 < 0.9 都不给 GO。"""
     blockers: list[dict] = []
@@ -247,27 +306,16 @@ def evaluate_gate(record: dict, provenance: dict | None, now: datetime | None = 
     # V3 不能只凭记录自称：必须有 provenance 报告且 ok=true。
     # 报告自称 ok 时形状也要真判：`{"ok": true}` 这种缺 sample_count/errors 的单键对象，
     # 不是 check_provenance 的产物，不能当证据（实测旧口径直接 GO）。
+    problem = None if provenance is None else provenance_report_problem(provenance)
     if provenance is None:
         blockers.append({"id": "V3", "code": "PROVENANCE_REPORT_MISSING", "detail": "未提供 --provenance 报告"})
-    elif not isinstance(provenance, dict):
-        blockers.append({"id": "V3", "code": "PROVENANCE_REPORT_INVALID", "detail": type(provenance).__name__})
+    elif problem is not None:
+        blockers.append({"id": "V3", "code": "PROVENANCE_REPORT_INVALID", "detail": problem})
     elif provenance.get("ok") is not True:
         blockers.append({
             "id": "V3",
             "code": "PROVENANCE_MISMATCH",
             "detail": f"{len(provenance.get('errors') or [])} 条抽样错误",
-        })
-    elif (
-        not isinstance(provenance.get("sample_count"), int)
-        or isinstance(provenance["sample_count"], bool)
-        or provenance["sample_count"] <= 0
-        or not isinstance(provenance.get("errors"), list)
-        or bool(provenance["errors"])
-    ):
-        blockers.append({
-            "id": "V3",
-            "code": "PROVENANCE_REPORT_INVALID",
-            "detail": "报告不是 check_provenance 产物（sample_count 须为正整数，ok=true 时 errors 须为空）",
         })
     elif sample_scale(provenance) < PROVENANCE_MIN_SAMPLES:
         # 形状对不等于证据够：`--min-samples 1` 跑出来的 1 条样本同样是「ok=true」，

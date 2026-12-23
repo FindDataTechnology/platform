@@ -133,7 +133,10 @@ class GateTest(unittest.TestCase):
         self.assertIn("PROVENANCE_REPORT_MISSING", [b["code"] for b in result["blockers"]])
 
     def test_provenance_mismatch_blocks_v3(self) -> None:
-        result = cg.evaluate_gate(good_record(), {"ok": False, "errors": [{"code": "AS_OF_EMPTY"}]}, NOW)
+        # 失败报告同样是 check_provenance 产物：ok=false 时也带全形状（sample_count=0 等）。
+        report = dict(good_provenance(), ok=False, sample_count=0, unique_queries=0,
+                      namespaces=[], errors=[{"code": "AS_OF_EMPTY"}])
+        result = cg.evaluate_gate(good_record(), report, NOW)
         self.assertIn("PROVENANCE_MISMATCH", [b["code"] for b in result["blockers"]])
 
     def test_one_key_provenance_report_is_not_evidence(self) -> None:
@@ -162,20 +165,16 @@ class GateTest(unittest.TestCase):
 
         实测旧口径：sample_count=1 的 provenance + 全绿记录 → verdict GO、exit 0。
         """
-        result = cg.evaluate_gate(
-            good_record(), {"ok": True, "sample_count": 1, "errors": [], "min_samples": 1}, NOW
-        )
+        report = dict(good_provenance(), sample_count=1, unique_queries=1, min_samples=1)
+        result = cg.evaluate_gate(good_record(), report, NOW)
         self.assertEqual(result["verdict"], "NO-GO")
         codes = [b["code"] for b in result["blockers"]]
         self.assertIn("PROVENANCE_SAMPLE_TOO_SMALL", codes)
 
     def test_report_declaring_weak_min_samples_is_not_evidence(self) -> None:
         """报告自报 min_samples < 100（放宽口径跑的）不能当 checklist 的抽样证据。"""
-        result = cg.evaluate_gate(
-            good_record(),
-            {"ok": True, "sample_count": 100, "errors": [], "min_samples": 10},
-            NOW,
-        )
+        report = dict(good_provenance(), min_samples=10)
+        result = cg.evaluate_gate(good_record(), report, NOW)
         self.assertEqual(result["verdict"], "NO-GO")
         self.assertIn("PROVENANCE_MIN_SAMPLES_WEAK", [b["code"] for b in result["blockers"]])
 
@@ -186,8 +185,10 @@ class GateTest(unittest.TestCase):
         """
         report = {
             "ok": True,
+            "expected_source": "lex-legal",
             "sample_count": 150,
             "unique_queries": 5,
+            "namespaces": ["lex"],
             "errors": [],
             "min_samples": 100,
         }

@@ -223,6 +223,8 @@ class TestSummarize(unittest.TestCase):
 
 class TestCliInputHardening(unittest.TestCase):
     def test_non_finite_scores_cannot_reach_pass(self) -> None:
+        # 非有限分数是**坏输入**（json 的 1e999 解析成 inf），不是「没测到」：
+        # 形状闸在算均值前拒绝，CLI 具名 exit 2。旧口径给 NOT_MEASURED(3) 甚至 PASS(0)。
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "inf.json"
             metrics = [
@@ -234,9 +236,43 @@ class TestCliInputHardening(unittest.TestCase):
                 json.dumps({m: {"baseline": [1e999], "candidate": [1e999]} for m in metrics}),
                 encoding="utf-8",
             )
-            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
                 code = ab.main(["--scores", str(path)])
-        self.assertEqual(code, 3)  # not_measured，不是 0
+        self.assertEqual(code, 2)
+        self.assertIn("有限值", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
+
+    def test_boolean_scores_are_rejected_not_read_as_one(self) -> None:
+        """`[true, true]` 被旧口径读成均值 1.0：11 个指标全 PASS、配 provenance 后整体 pass。
+
+        布尔是 int 子类，`float(True)==1.0`；测量值不能是布尔。
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bool.json"
+            path.write_text(
+                json.dumps({m: {"baseline": [True], "candidate": [True]} for m in ab.METRIC_RULES}),
+                encoding="utf-8",
+            )
+            err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                code = ab.main(["--scores", str(path)])
+        self.assertEqual(code, 2)
+        self.assertIn("布尔", err.getvalue())
+
+    def test_string_scores_are_rejected(self) -> None:
+        """字符串分数 `"1.0"` 旧口径 float() 成功并当真测量（测得 pass）。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "str.json"
+            path.write_text(
+                json.dumps({m: {"baseline": ["1.0"], "candidate": ["1.0"]} for m in ab.METRIC_RULES}),
+                encoding="utf-8",
+            )
+            err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                code = ab.main(["--scores", str(path)])
+        self.assertEqual(code, 2)
+        self.assertIn("字符串", err.getvalue())
 
     def test_malformed_scores_exit_2_not_traceback(self) -> None:
         for payload in ('[]', '{"recall@1": {"baseline": 1.0, "candidate": 1.0}}'):

@@ -87,6 +87,10 @@ def audit_signature(rows, table=None) -> dict | None:
     的一对审计配上一份 `{"verdict": "PASS"}` 的 diff（换了文件 / 手工写 / 产物错配），
     报告照样渲染「10 → 4 PASS」并 exit 0。design §5 判定标准写的是「行数不变、
     校验和一致」，所以行数/校验和对不上时 diff 的 PASS 不成立。
+
+    校验和缺失/空串同样返回 None：只有行数的对账回答不了「内容有没有变」。
+    旧口径把缺席的 `content_checksum` 记成 (row_count, None)，两份都缺时签名相等，
+    纯行数对照会被渲染成「校验和一致」PASS（实测 exit 0）。
     """
     if row_count(rows, table) is None:
         return None
@@ -95,6 +99,8 @@ def audit_signature(rows, table=None) -> dict | None:
     for item in selected:
         name = item.get("table_name")
         checksum = item.get("content_checksum", item.get("config_hash"))
+        if not isinstance(checksum, str) or not checksum.strip():
+            return None
         signature[str(name)] = (item.get("row_count"), checksum)
     return signature
 
@@ -153,9 +159,11 @@ def render(docs: dict, rdir_label: str) -> tuple[list[str], dict]:
         # 形状不是 list 的对账（把 diff 对象塞进对账槽）同样不是证据。
         def no_evidence(doc) -> bool:
             # 行形状不对（错误字符串 / 缺 row_count）也是没有证据，不是 0 行 PASS
+            # 缺校验和（content_checksum/config_hash 缺席或空串）同样没有可比的摘要：
+            # design §5 要的是「行数不变、校验和一致」两半，少一半就不是证据。
             return (
                 doc is None or doc == [] or not isinstance(doc, list)
-                or row_count(doc, table) is None
+                or audit_signature(doc, table) is None
             )
 
         if no_evidence(post):
