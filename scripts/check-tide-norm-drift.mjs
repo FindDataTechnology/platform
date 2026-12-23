@@ -3,7 +3,9 @@
 // ① ROLE_AGENTS ↔ pack agents[].id（双向）
 // ② 「N 条硬约束」常量 ↔ constraints/*.md 实有文件数（数文件，不钉字面量）
 // ③ 声明 tide-norm-carrier 的岗位 ↔ 四岗（implementer/reviewer/verifier/proposer）
-// ④ carrier 词汇正名集 ↔ 根 CONTEXT.md + paas-tide CONTEXT.md 的 Language 节并集
+// ④ carrier 正文两件事（同一章的两个判据）：a) 词汇正名集 ↔ 根 CONTEXT.md + paas-tide
+//    CONTEXT.md 的 Language 节并集；b) `_Avoid_` 反名对拍；c) frontmatter 身份（正文能否被
+//    装成同名技能，见 ④f）
 // 只读 pack manifest + 本仓已有映射（ROLE_AGENTS），零网络零 token。
 // rc 0 = 四组全绿；1 = 至少一组红（逐组点名）；2 = 用法/环境错误（源缺失，不静默绿）。
 //
@@ -275,6 +277,62 @@ export function checkAvoidAliases(carrierAliases, sourceAliases) {
   return { covered, drift, ok: covered > 0 && drift.length === 0 };
 }
 
+// ── ④f 载体 frontmatter 身份：正文能不能被装成同名技能 ──────────────────────
+// spec 的「技能内联且长度受控」要求 content「以 YAML frontmatter（name/description）开头」；
+// pack 对另两件随包技能（`tide-openspec-workflow` 与 operator playbook）用
+// `server/tide-topology.js::frontmatterOk` 判的是同一条（"full SKILL.md content (frontmatter
+// name+description)"）——只有 carrier 没人判。实测两种漂移四组都读不出来（只报 group 1）：
+//   ① 整块 frontmatter 删掉；② `name:` 写成别的名字。
+// ② 更坏：`agent-runner/compose.js::withSkillFrontmatter` 明确写「authored frontmatter wins」——
+// 有 frontmatter 就原样透传，而落盘目录是 `skills/<skills[] 条目名>/`；于是 SKILL.md 的
+// `name:` ≠ 目录名，dsh 的 skill provider 按 frontmatter 索引，装出来的技能对不上号。
+// 只判事实、不改包侧正文（改正文是 1.2 的边界）。
+const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
+
+/** 只认「以 `---` 开头」的那一块（spec 要求「开头」，闭合 `---` 缺失即没有 frontmatter）。 */
+export function parseSkillFrontmatter(text) {
+  const body = String(text ?? "").replace(/^\uFEFF/, "");
+  const m = FRONTMATTER_RE.exec(body);
+  if (!m) return null;
+  const fields = {};
+  for (const line of m[1].split(/\r?\n/)) {
+    const kv = /^([A-Za-z_][\w-]*)\s*:\s*(.*)$/.exec(line.trim());
+    if (!kv) continue;
+    const value = kv[2]
+      .trim()
+      .replace(/^"(.*)"$/, "$1")
+      .replace(/^'(.*)'$/, "$1")
+      .trim();
+    if (value) fields[kv[1]] = value;
+  }
+  return fields;
+}
+
+/** carrier 的 frontmatter 必须点名自己：`name` == skills[] 条目名，`description` 非空。 */
+export function checkCarrierFrontmatter(skill) {
+  const expected = String(skill?.name ?? "");
+  const findings = [];
+  const fm = parseSkillFrontmatter(skill?.content);
+  if (!fm) {
+    findings.push({
+      code: "no-frontmatter",
+      message: "carrier skill body does not start with a closed YAML frontmatter block (--- name/description ---)",
+    });
+    return { ok: false, findings };
+  }
+  if (!fm.name) findings.push({ code: "missing-name", message: "carrier frontmatter has no non-empty 'name:' line" });
+  else if (fm.name !== expected) {
+    findings.push({
+      code: "name-mismatch",
+      message: `carrier frontmatter name '${fm.name}' ≠ skills[] entry name '${expected}' (materialized SKILL.md would not match its skills/<name>/ directory)`,
+    });
+  }
+  if (!fm.description) {
+    findings.push({ code: "missing-description", message: "carrier frontmatter has no non-empty 'description:' line" });
+  }
+  return { ok: findings.length === 0, findings };
+}
+
 // ── manifest 字符串遍历（persona/技能正文/promptTemplate 全在里面） ─────────
 export function walkStrings(value, file, prefix = "") {
   const out = [];
@@ -439,6 +497,31 @@ export function selfTest() {
   // 词汇节到下一个同级/更高级标题为止，子标题不截断
   const nested = "## 词汇\n### 品牌\n**甲**\n## 技术\n**乙**\n";
   assert.deepEqual([...parseTermEntries(carrierVocabularySection(nested)).keys()], ["甲"]);
+
+  // ④f 载体 frontmatter 身份：正文能被装成「同名」技能吗。
+  // 实测在真实 pack 上删掉整块 frontmatter、或把 `name:` 改成别的名字，四组全绿——
+  // 这两条负例就是补上 ④f 的原因（spec「技能内联且长度受控」要求以 frontmatter 开头；
+  // compose.js 又原样透传 authored frontmatter，名字错 = SKILL.md 与目录名对不上）。
+  assert.deepEqual(parseSkillFrontmatter("---\nname: a\ndescription: b\n---\n\nbody"), {
+    name: "a",
+    description: "b",
+  });
+  // 不以 `---` 开头 = 没有（spec 要「开头」）；闭合 `---` 缺失 = 没有
+  assert.equal(parseSkillFrontmatter("\n## 词汇\n**甲**\n"), null);
+  assert.equal(parseSkillFrontmatter("---\nname: a\ndescription: b\n"), null);
+  // 值带引号时去掉引号（YAML 允许），空值不算字段
+  assert.deepEqual(parseSkillFrontmatter('---\nname: "a"\ndescription:\n---\n'), { name: "a" });
+  const fmOk = `---\nname: ${CARRIER_NAME}\ndescription: 词汇正名受闸副本\n---\n\n## 词汇\n`;
+  assert.equal(checkCarrierFrontmatter({ name: CARRIER_NAME, content: fmOk }).ok, true);
+  assert.deepEqual(checkCarrierFrontmatter({ name: CARRIER_NAME, content: fmOk }).findings, []);
+  const fmCodes = (content) =>
+    checkCarrierFrontmatter({ name: CARRIER_NAME, content }).findings.map((f) => f.code);
+  assert.deepEqual(fmCodes("## 词汇\n**甲**\n"), ["no-frontmatter"]);
+  assert.equal(checkCarrierFrontmatter({ name: CARRIER_NAME, content: "## 词汇\n**甲**\n" }).ok, false);
+  // `name:` 写成别的名字 = 装出来的 SKILL.md 与 skills/<条目名>/ 不一致
+  assert.deepEqual(fmCodes(`---\nname: ${CARRIER_NAME}X\ndescription: d\n---\n`), ["name-mismatch"]);
+  assert.deepEqual(fmCodes(`---\ndescription: d\n---\n`), ["missing-name"]);
+  assert.deepEqual(fmCodes(`---\nname: ${CARRIER_NAME}\ndescription:   \n---\n`), ["missing-description"]);
 }
 
 // ── 真 pack 四组 ────────────────────────────────────────────────────────────
@@ -530,10 +613,15 @@ async function runFull(dir) {
     findings.push(`group 3 carrier injection drift: missing ${brief(g3.missing)}; extra ${brief(g3.extra)}`);
   }
 
-  const carrier = (roles.skills ?? []).find((s) => s?.name === CARRIER_NAME)?.content ?? "";
+  const carrierSkill = (roles.skills ?? []).find((s) => s?.name === CARRIER_NAME);
+  const carrier = carrierSkill?.content ?? "";
   if (!carrier) {
     findings.push(`group 4 carrier skill '${CARRIER_NAME}' absent from pack skills[]`);
   } else {
+    // ④f 先判身份：正文装不成同名技能时，后面的词汇判据读得再对也没有意义。
+    for (const f of checkCarrierFrontmatter(carrierSkill).findings) {
+      findings.push(`group 4 ${f.message}`);
+    }
     // 只判词汇节：技术节的指针行不是词表（见 carrierVocabularySection）。
     const carrierVocab = carrierVocabularySection(carrier);
     const sourceNames = new Set([

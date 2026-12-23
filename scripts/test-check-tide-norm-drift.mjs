@@ -13,6 +13,7 @@ import {
   carrierRolesFromPack,
   carrierVocabularySection,
   checkAvoidAliases,
+  checkCarrierFrontmatter,
   checkCarrierRoles,
   checkConstraintRefs,
   checkNormCounts,
@@ -26,6 +27,7 @@ import {
   locatePack,
   parseAvoidAliases,
   parseLanguageNames,
+  parseSkillFrontmatter,
   parseTermEntries,
   scopedCountStrings,
   walkStrings,
@@ -223,6 +225,34 @@ test("group 4b: `_Avoid_` aliases are judged, not just the canonical names", () 
 
   // 一条反名都不内联 = 空转绿，不许算通过
   assert.equal(checkAvoidAliases(parseAvoidAliases("**集群主人 (Owner)**\n说明\n"), source).ok, false);
+});
+
+test("group 4f: the carrier body must carry frontmatter that names itself", () => {
+  // 真实 pack 上实测：删掉整块 frontmatter、或把 `name:` 改成别的名字，四组全绿——
+  // 只报 group 1（role 集合）。这条判据就是补那个洞：正文装不成同名技能时，词汇读得再对也没用
+  // （compose.js::withSkillFrontmatter「authored frontmatter wins」原样透传，落盘目录却是
+  // skills/<条目名>/，于是 SKILL.md 的 name ≠ 目录名）。
+  const body = "## 词汇（受闸副本）\n**产品线 (Line)**\n";
+  assert.deepEqual(parseSkillFrontmatter(`---\nname: ${CARRIER_NAME}\ndescription: d\n---\n\n${body}`), {
+    name: CARRIER_NAME,
+    description: "d",
+  });
+  // spec 要「以 frontmatter 开头」：前导空行 / 未闭合都不算
+  assert.equal(parseSkillFrontmatter(`\n---\nname: ${CARRIER_NAME}\n---\n`), null);
+  assert.equal(parseSkillFrontmatter(`---\nname: ${CARRIER_NAME}\ndescription: d\n`), null);
+  assert.equal(parseSkillFrontmatter(undefined), null);
+  // 引号包裹的值按 YAML 语义去掉引号；空值不算「有该字段」
+  assert.deepEqual(parseSkillFrontmatter('---\nname: "a b"\ndescription:\n---\n'), { name: "a b" });
+
+  const codes = (content) => checkCarrierFrontmatter({ name: CARRIER_NAME, content }).findings.map((f) => f.code);
+  assert.equal(checkCarrierFrontmatter({ name: CARRIER_NAME, content: `---\nname: ${CARRIER_NAME}\ndescription: d\n---\n` }).ok, true);
+  assert.deepEqual(codes(body), ["no-frontmatter"]);
+  assert.deepEqual(codes(`---\nname: ${CARRIER_NAME}X\ndescription: d\n---\n`), ["name-mismatch"]);
+  assert.deepEqual(codes(`---\ndescription: d\n---\n`), ["missing-name"]);
+  assert.deepEqual(codes(`---\nname: ${CARRIER_NAME}\ndescription:  \n---\n`), ["missing-description"]);
+  // 名字对、描述空 —— 只报一条，不把两条都当同一次漂移
+  assert.equal(codes(`---\nname: ${CARRIER_NAME}\ndescription:  \n---\n`).length, 1);
+  assert.equal(checkCarrierFrontmatter({ name: CARRIER_NAME, content: body }).ok, false);
 });
 
 test("group 4: a compressed one-line carrier (每对一行) is read, not silently all-missing", () => {
@@ -536,6 +566,50 @@ test("e2e: a consistent fixture is green; breaking each group turns rc=1 with a 
     assert.match(g4b.stderr, /group 4 `_Avoid_` drift for 「根正名甲」/);
     assert.match(g4b.stderr, /not in source \[根反名丙\]/);
     writeFileSync(fx.rolesPath, JSON.stringify(roles, null, 2));
+  } finally {
+    rmSync(fx.tmp, { recursive: true, force: true });
+  }
+});
+
+// ④f 的端到端：两种形态的 frontmatter 漂移都必须让 CLI rc=1 并点名，还原后回绿。
+// 夹具的 carrier 构造上带正确 frontmatter，所以「绿」这一半不是靠没测到。
+test("e2e: carrier frontmatter drift (stripped / renamed) is red through the CLI", async () => {
+  const roleAgents = await roleAgentsValue();
+  const fx = makeFixture({ roleAgents });
+  try {
+    const green = runGate(["--pack", fx.packs], { FIND_DATA_ROOT: fx.tmp });
+    assert.equal(green.rc, 0, green.stderr);
+
+    const roles = JSON.parse(readFileSync(fx.rolesPath, "utf8"));
+    const carrier = roles.skills[0].content;
+
+    // ① 整块 frontmatter 删掉：正文还在、词汇还全 —— 只有 ④f 看不下去
+    const stripped = carrier.replace(/^---\n[\s\S]*?\n---\n/, "");
+    assert.ok(stripped.trimStart().startsWith("## 词汇规范"), "fixture frontmatter was not stripped");
+    writeFileSync(
+      fx.rolesPath,
+      JSON.stringify({ ...roles, skills: [{ ...roles.skills[0], content: stripped }] }, null, 2),
+    );
+    const g4f = runGate(["--pack", fx.packs], { FIND_DATA_ROOT: fx.tmp });
+    assert.equal(g4f.rc, 1, g4f.stderr);
+    assert.match(g4f.stderr, /group 4 carrier skill body does not start with a closed YAML frontmatter block/);
+    // 词汇维没报——证明这条红确实是身份判据抓到的，不是词汇偶然缺失
+    assert.doesNotMatch(g4f.stderr, /group 4 vocabulary drift/);
+
+    // ② `name:` 改成别的名字：结构与词汇都不动，装出来的 SKILL.md 与目录名对不上
+    const renamed = carrier.replace(`name: ${CARRIER_NAME}`, `name: ${CARRIER_NAME}X`);
+    writeFileSync(
+      fx.rolesPath,
+      JSON.stringify({ ...roles, skills: [{ ...roles.skills[0], content: renamed }] }, null, 2),
+    );
+    const g4n = runGate(["--pack", fx.packs], { FIND_DATA_ROOT: fx.tmp });
+    assert.equal(g4n.rc, 1, g4n.stderr);
+    assert.match(g4n.stderr, new RegExp(`group 4 carrier frontmatter name '${CARRIER_NAME}X' ≠ skills\\[\\] entry name '${CARRIER_NAME}'`));
+
+    // 还原后回绿：判据不是常红
+    writeFileSync(fx.rolesPath, JSON.stringify(roles, null, 2));
+    const back = runGate(["--pack", fx.packs], { FIND_DATA_ROOT: fx.tmp });
+    assert.equal(back.rc, 0, back.stderr);
   } finally {
     rmSync(fx.tmp, { recursive: true, force: true });
   }
