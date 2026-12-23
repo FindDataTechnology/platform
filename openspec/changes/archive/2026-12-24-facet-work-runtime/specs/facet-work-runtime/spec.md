@@ -1,5 +1,9 @@
 # facet-work-runtime delta
 
+## Purpose
+
+**用户定位（2026-12-23）**：循环任务不应跑在豆包客户端，也不应继续由 Tide 自建 launcher / slot-worker / 限额等基础设施承担。FACET 必须有「创建、调度、暂停、恢复、重跑、查账」的任务执行机制；Tide 只保留领域编排（blueprint/change/card/gate/admit/wave/steward/worktree/evidence），执行统一调用 FACET。 **已有底座，但缺产品面**：packages/facet-kernel/src/work.
+
 ## ADDED Requirements
 
 ### Requirement: `facet work` 提供完整本地任务管理命令族
