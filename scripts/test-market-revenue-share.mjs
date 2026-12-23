@@ -34,7 +34,7 @@ const registry = createPackRegistry({ file: path.join(tmp, "packs.db") });
 
 // ── 真账本：fd-payments 服务 + 真 loopback socket + 生产客户端 ────────────────
 const paymentsService = createTestService({}).service;
-const paymentsHttp = createPaymentsServer({ service: paymentsService });
+const paymentsHttp = createPaymentsServer({ service: paymentsService, allowUnauthenticated: true });
 const paymentsBase = await new Promise((resolve) =>
   paymentsHttp.listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${paymentsHttp.address().port}`)),
 );

@@ -30,7 +30,7 @@ const counterIds = () => {
 
 /** 起真端口（127.0.0.1:0），返回 base URL；用例结束由 t.after 收摊。 */
 const openServer = async (service, t) => {
-  const server = createServer({ service });
+  const server = createServer({ service, allowUnauthenticated: true });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(async () => {
     server.closeAllConnections?.();
