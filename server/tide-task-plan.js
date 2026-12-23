@@ -1338,8 +1338,20 @@ export function mergeGateFor({
   // review/verify rows ever hit (measured 2026-12-14: three changes stuck at
   // `missing: [review]` forever while their implement gates were fully pass).
   const isMergePlaceholder = (t) => typeof t?.taskId === "string" && t.taskId.endsWith("--merge");
-  const review = scoped.filter((t) => t.kind === "review" && !isMergePlaceholder(t));
-  const verify = scoped.filter((t) => t.kind === "verify" && !isMergePlaceholder(t));
+  let review = scoped.filter((t) => t.kind === "review" && !isMergePlaceholder(t));
+  let verify = scoped.filter((t) => t.kind === "verify" && !isMergePlaceholder(t));
+  // Combined judge card supersede (2026-12-24, add-domain-blueprints-lex): a
+  // combined plan collapses its separate review/verify rows into ONE
+  // `--review-verify` card (planCardSpecs; drive hides the old rows via
+  // supersededCombinedJudgeIds). When that card's row exists, legacy separate
+  // rows are stale bookkeeping no round can reach — reading them here made
+  // admit demand `--2.1:review` / `--3.1:verify` forever while the combined
+  // card had already passed. Read the same way drive does: ignore them.
+  const isCombinedJudge = (t) => t?.combined === true || (typeof t?.taskId === "string" && t.taskId.endsWith(`--${COMBINED_JUDGE_TASK_ID}`));
+  if (review.some(isCombinedJudge)) {
+    review = review.filter(isCombinedJudge);
+    verify = verify.filter(isCombinedJudge);
+  }
   const missing = [];
   const evidence = { implement: [], review: [], verify: [] };
   const envGatedPending = [];
