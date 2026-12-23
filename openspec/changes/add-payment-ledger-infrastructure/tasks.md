@@ -1067,3 +1067,64 @@ M1 / M3 判绿不是「闸写错了」，是**两道闸的次序**决定的：
 - **未勾（环境门，判据一条未被替代）**：6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、
   8.1 真 Postgres、8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，
   解除条件见各条目原文。本轮不改账务语义、不勾任何环境门。
+
+---
+
+## 32. 本轮复核记录（2026-12-23 第五轮，基线 `b80593c48b`，macOS / node v26.13.0）
+
+**补记上一轮（`b80593c48b`）的半分边界修复证据。** 该提交把市场成交记的抽成/分成改成
+「整数分 × 比率再四舍五入」，与新用例 `scripts/test-market-revenue-share.mjs`
+「半分边界：成交记的分成与账本腿同源（13.45 × 30% = 404/941 分）」同批落地；但当时的
+记录没有写进本文件，用例注释里的 `tasks §32` 指向一个不存在的节。本轮只补台账与证据，
+**生产代码零改动、无新增勾选**。
+
+### 32.1 根因（两处计算、两个口径）
+
+- 成交记投影（`packages/facet-market/src/market.js:287-294` 的 `splitFor`）原按 **USD 浮点**
+  `round2(price × shareRate)` 算平台抽成，再把余数当供应商分成；
+- 账本腿（`fd-payments/src/split.js` 的 `marketLegs` → `money.js#shareOf`）按 **整数分**
+  `Math.round(totalMinor × rate)` 算。两者在半分边界不一致：13.45 美元 × 30%，
+  浮点给 403 分、账本给 404 分。
+- 后果不是「显示差一分」：成交记里的 `vendorEarnedUsd` 是抵扣池投影的来源，供应商实际
+  挂账在账本是 941 分、投影却是 942 分；买家拿池子抵扣时会按不存在的 1 分消费，
+  「供应商账本头寸 == 投影池」这条恒等式从成交那一刻就破了。
+
+### 32.2 修复（`b80593c48b`，两文件）
+
+- `packages/facet-market/src/market.js:284-295`：`splitFor` 改为先在整数分上算
+  `platformMinor = Math.round(priceMinor × shareRate)`，`vendorEarned` 取
+  `priceMinor − platformMinor`，再回写 USD 字段——与账本腿**同一份计算**。
+- `scripts/test-market-revenue-share.mjs:470-497`：新增真 loopback 用例（真 fd-payments 服务 +
+  真 `createLedgerClient` + 真 express 市场路由），断言成交记抽成/分成、账本
+  `mkt:<id>:platform` / `mkt:<id>:supplier` 两条腿、供应商收益投影四者逐分相等。
+
+### 32.3 红绿对照（`/tmp/fdmut32`：`git archive b80593c4` 后只把
+`packages/facet-market/src/market.js` 换回 `b80593c4^`，工作树未动）
+
+- 旧代码：`node --test --test-concurrency=1 --test-timeout=120000 scripts/test-market-revenue-share.mjs`
+  → `tests 16 / pass 15 / fail 1`，失败行
+  `AssertionError: 成交记抽成必须等于账本抽成腿 / 403 !== 404`（恰红新用例）。
+- 交付代码（本工作树）：同命令 → `tests 16 / pass 16 / fail 0`。
+
+### 32.4 复跑（本机真实输出，2026-12-23）
+
+| 命令 | 结果 |
+|---|---|
+| `node --test --test-concurrency=1 --test-timeout=120000 scripts/test-market-revenue-share.mjs scripts/test-platform-billing.mjs` | `tests 28 / pass 28 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 packages/facet-market/src/market.test.mjs` | `tests 5 / pass 5 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/` | `tests 260 / pass 260 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/scenario-probes.test.mjs` | `tests 15 / pass 15 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 scripts/test-turn-pricing.mjs` | `tests 7 / pass 7 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 scripts/test-sub2api-usage.mjs` | `tests 11 / pass 11 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 scripts/test-task-cost-stamper.mjs` | `tests 9 / pass 9 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 scripts/test-agent-serving.mjs` | `tests 79 / pass 79 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 tmp/tide-verify-repro/e2e-real-process.mjs` | `tests 1 / pass 1 / fail 0`（真进程 + 真 TCP，16 步；跑后已把 evidence 产物还原） |
+| `node scripts/test-unit-shard-coverage.mjs` | `tests 8 / pass 8 / fail 0` |
+| `openspec validate add-payment-ledger-infrastructure --strict` | `Change 'add-payment-ledger-infrastructure' is valid` |
+| `./node_modules/.bin/biome check fd-payments packages/facet-market/src/market.js scripts/test-market-revenue-share.mjs` | `Checked 43 files ... No fixes applied.` |
+
+### 32.5 未勾（环境门，判据一条未被替代）
+
+6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、8.1 真 Postgres、
+8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，
+解除条件见各条目原文。本轮不改账务语义、不勾任何环境门。
