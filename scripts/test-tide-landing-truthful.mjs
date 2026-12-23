@@ -603,7 +603,13 @@ function makeE2eLedger({ implementSuffix = "1.1" } = {}) {
   taskTransitionById(implementTaskId, "ready", { reason: "fixture" });
   completeTask(implementTaskId, { gate: fullGate() });
   taskTransitionById(mergeTaskId, "ready", { reason: "fixture" });
-  return { dir, dbFile, verdictFile, changeId, implementTaskId, mergeTaskId };
+  // 夹具必须自带一个未跟踪的改动文件：gate 的 file-whitelist/lint 依赖
+  // changedFiles（git diff baseSha + untracked）。干净树上 changedFiles=null，
+  // 这两项判 unknown → 整闸 unknown，e2e 永远走不到 merge settle 判词。
+  // （旧写法靠作者当时脏工作树偶然供电，CI/干净克隆上必红。）
+  const fixtureFile = path.join(REPO_ROOT, `tide-landing-e2e-fixture-${process.pid}.md`);
+  writeFileSync(fixtureFile, "# e2e fixture (untracked; removed in finally)\n");
+  return { dir, dbFile, verdictFile, changeId, implementTaskId, mergeTaskId, fixtureFile };
 }
 
 function runE2eRegate(fx, taskId) {
@@ -636,6 +642,7 @@ test("end-to-end 负例：真进程 regate 对 merge 卡，gate pass 但交付�
     assert.match(r.out, /merge settle refused/, r.out);
     assert.equal(getTask(fx.mergeTaskId).status, "ready", "merge 卡保持 ready");
   } finally {
+    rmSync(fx.fixtureFile, { force: true });
     rmSync(fx.dir, { recursive: true, force: true });
   }
 });
@@ -652,6 +659,7 @@ test("end-to-end 正例：真进程 regate 对 merge 卡，交付 laneSha 是 gi
     assert.match(r.out, /settled → done/, r.out);
     assert.equal(getTask(fx.mergeTaskId).status, "done");
   } finally {
+    rmSync(fx.fixtureFile, { force: true });
     rmSync(fx.dir, { recursive: true, force: true });
   }
 });
