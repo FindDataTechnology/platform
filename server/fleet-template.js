@@ -54,6 +54,39 @@ const TARGET_KIND_TO_MEMBER_KIND = {
 const TOOL_TARGET_SHAPE_RE = /^([A-Za-z0-9][A-Za-z0-9._-]*)::([A-Za-z0-9][A-Za-z0-9._-]*)$/;
 export const TEMPLATE_MEMBER_LIMIT = 50;
 
+// The declaration's own bounds, unchanged from the values the old code applied
+// with `slice(...)`. What changed is the ANSWER to an over-limit declaration:
+// it used to be SILENTLY TRUNCATED, now it is REFUSED (`undefined` — the same
+// answer as any other malformed shape). Truncation was not a smaller store, it
+// was a different declaration: a root is the disk's identity
+// (`deriveSharedWorkspaceUnit` hashes it), so cutting two different roots to
+// the same 500 chars collapses two disks onto one lease key; cutting `members`
+// drops people the deployer named, and the caller still got a 201. The delta
+// says the read-back is same-shaped as the declaration ("root 原样、members 不
+// 丢"), so an over-limit value has no same-shaped storage — refuse it.
+// Exact-limit values pass byte-for-byte.
+export const FLEET_WORKSPACE_ROOT_MAX = 500;
+export const FLEET_WORKSPACE_MEMBERS_MAX = TEMPLATE_MEMBER_LIMIT;
+
+// Rejection reason for a bad `{root, members?}` declaration. The normalizer
+// intentionally answers `undefined` for every bad shape (all write faces gate
+// on that single value); this helper exists ONLY for the rejection message, so
+// a deployer hears why their declaration was refused. Never used to accept a
+// shape the normalizer refused.
+export function workspaceError(value) {
+  if (value === null) return "workspace must be {root: string, members?: string[]}";
+  if (!value || typeof value !== "object" || Array.isArray(value)) return "workspace must be an object {root, members?}";
+  const root = typeof value.root === "string" ? value.root.trim() : "";
+  if (!root) return "workspace.root must be a non-empty string";
+  if (root.length > FLEET_WORKSPACE_ROOT_MAX) return `workspace.root exceeds ${FLEET_WORKSPACE_ROOT_MAX} characters`;
+  if (value.members !== undefined && value.members !== null && !Array.isArray(value.members)) return "workspace.members must be an array";
+  if (Array.isArray(value.members)) {
+    const valid = value.members.filter((m) => typeof m === "string" && m.trim()).map((m) => m.trim());
+    if (valid.length > FLEET_WORKSPACE_MEMBERS_MAX) return `workspace.members exceeds ${FLEET_WORKSPACE_MEMBERS_MAX} entries`;
+  }
+  return "workspace must be {root: string, members?: string[]}";
+}
+
 // Fleet-level shared workspace (land-fleet-workspace-on-run-domain): the SAME
 // `{root, members?}` shape the facet stores (`facet/fleets-db.js`), so one
 // declaration crosses both hosts without a second format. Returns null when
@@ -64,10 +97,57 @@ export function normalizeFleetWorkspace(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const root = typeof value.root === "string" ? value.root.trim() : "";
   if (!root) return undefined;
+  if (root.length > FLEET_WORKSPACE_ROOT_MAX) return undefined;
+  // `members` is an ALLOW-LIST: the turn path reads `[]` as "no allow-list —
+  // every member shares". A non-array value is therefore not "absent": a
+  // deployer who typed `members:"m1"` meant to restrict the disk to m1, and
+  // coercing it to `[]` would fail-OPEN the restricted disk to the whole team
+  // while the caller got a 201. Refuse the bad shape instead of guessing a
+  // more permissive meaning. `undefined` / `null` still mean "no allow-list"
+  // (byte-identical to before); within an array, bad elements are filtered
+  // (the long-standing contract scripts/test-facet-fleets.mjs pins).
+  if (value.members !== undefined && value.members !== null && !Array.isArray(value.members)) return undefined;
   const members = Array.isArray(value.members)
     ? value.members.filter((m) => typeof m === "string" && m.trim()).map((m) => m.trim())
     : [];
-  return { root: root.slice(0, 500), members: members.slice(0, TEMPLATE_MEMBER_LIMIT) };
+  if (members.length > FLEET_WORKSPACE_MEMBERS_MAX) return undefined;
+  return { root, members };
+}
+
+// The same declaration arrives a SECOND time when a cast is replayed: the
+// provisioner's dedup anchor answers `deduped: true` with the existing row and
+// never looks at the body again (server/fleet-provisioner.js), so a body-carried
+// `workspace` used to stop dead at the run-domain door — the supply domain said
+// "/srv/new" (or cleared the disk), the run domain kept "/srv/old", and the
+// members' turns kept writing the disk the owner had moved away from. The
+// declaration MUST NOT stop in one host's store (openspec:shared-agent-workspace
+// 「舰队级共享盘声明在运行域同形可读」): a supplied override converges the existing
+// row; an ABSENT one (undefined) leaves it untouched so a re-install stays
+// byte-identical to the pre-change path (no re-declaration on replay).
+// Pure on purpose: the route applies the returned write, so the decision has one
+// testable home (`castWorkspaceUpdate`).
+export function castWorkspaceUpdate(existingWorkspace, override) {
+  if (override === undefined) return { write: false };
+  const next = normalizeFleetWorkspace(override);
+  // The write faces gate on `undefined` before they get here; if a caller feeds a
+  // malformed shape anyway, refuse to write rather than clear someone's disk.
+  if (next === undefined) return { write: false, malformed: true };
+  const current = normalizeFleetWorkspace(existingWorkspace ?? null);
+  // A stored value the normalizer cannot read (a hand-written row, a half
+  // migrated one) has no "same shape" to compare against: converge it.
+  if (current === undefined) return { write: true, workspace: next };
+  return sameDeclaredWorkspace(current, next) ? { write: false } : { write: true, workspace: next };
+}
+
+// Equality of two normalized declarations. `root` is the disk's identity, so it
+// compares verbatim; `members` is an allow-LIST, so its order is not part of the
+// declaration ({"m1","m2"} and {"m2","m1"} name the same team).
+function sameDeclaredWorkspace(a, b) {
+  if (a === null || b === null) return a === b;
+  if (a.root !== b.root) return false;
+  const left = [...a.members].sort();
+  const right = [...b.members].sort();
+  return left.length === right.length && left.every((m, i) => m === right[i]);
 }
 
 // ── Per-member runtime config (enrich-fleet-template-member-config) ──────────
@@ -668,7 +748,15 @@ export function parseFleetTemplate(manifest) {
   if (section.workspace !== undefined && section.workspace !== null) {
     workspace = normalizeFleetWorkspace(section.workspace);
     if (workspace === undefined) {
-      return { ok: false, error: "fleet.workspace must be {root: string, members?: string[]}", code: "fleet_workspace_invalid" };
+      return {
+        ok: false,
+        // The normalizer already rejected a SPECIFIC bad shape (blank root,
+        // over-limit root/members, non-array members). Keep its reason — the
+        // write faces do — so the deployer hears what to fix instead of a
+        // generic shape hint that also fits a valid declaration.
+        error: `fleet.workspace: ${workspaceError(section.workspace)}`,
+        code: "fleet_workspace_invalid",
+      };
     }
   }
 

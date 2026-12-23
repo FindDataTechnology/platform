@@ -21,7 +21,7 @@ import path from "node:path";
 import { Router } from "express";
 import { createFleetDatabase, staleSourceOf, mergeStructure, parentChainHasCycle, FLEET_STATES } from "./fleets-db.js";
 import { tideDbPath } from "./tide-overview-routes.js";
-import { parseFleetTemplate } from "../server/fleet-template.js";
+import { normalizeFleetWorkspace, parseFleetTemplate } from "../server/fleet-template.js";
 import { EDGE_KINDS } from "../server/fleet-orchestration.js";
 import { validateSelections } from "./run-bridge-client.js";
 import {
@@ -789,6 +789,11 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
   }
 
   function landFleet({ ownerEmail, name, members, edges, state = "paused", sourcePackId = null, sourcePackVersion = null, orchestration = null, workspace = null }) {
+    // Same gate as the run domain: a blank root / non-string members / a
+    // smuggled tenant+unit must not reach either store verbatim. undefined
+    // means malformed — refuse the write instead of silently dropping it.
+    const normalizedWorkspace = normalizeFleetWorkspace(workspace);
+    if (normalizedWorkspace === undefined) return null;
     const fleet = db.createFleet({
       id: newId("flt"),
       name,
@@ -798,7 +803,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       sourcePackId,
       sourcePackVersion,
       // Shared workspace (openspec: shared-agent-workspace 4.1).
-      workspace: workspace && typeof workspace === "object" && typeof workspace.root === "string" && workspace.root ? workspace : null,
+      workspace: normalizedWorkspace,
     });
     // Edges may arrive as `edges[]` (owner-typed POST /) or as
     // `orchestration.edges` (pack template) — normalise to the latter shape.
@@ -878,6 +883,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
       edges: req.body?.edges,
       workspace: req.body?.workspace,
     });
+    if (!fleet) return res.status(400).json({ error: "workspace must be {root, members?} with a non-empty root" });
     res.status(201).json(fleetDetail({ db, fleet, registry }));
   });
 
@@ -1014,7 +1020,9 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     // Shared workspace (4.1): set/replace with {root,members}, or clear with null.
     if (Object.hasOwn(req.body ?? {}, "workspace")) {
       const w = req.body.workspace;
-      updates.workspace = w && typeof w === "object" && typeof w.root === "string" && w.root ? w : null;
+      const normalized = normalizeFleetWorkspace(w);
+      if (normalized === undefined) return res.status(400).json({ error: "workspace must be {root, members?} with a non-empty root" });
+      updates.workspace = normalized;
     }
     // Publishing is part of the same row edit: an explicit act that derives the
     // share slug (mirrors the platform's publish gate without a second route).

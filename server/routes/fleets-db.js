@@ -3517,6 +3517,26 @@ function deserializeFitnessRun(row) {
   };
 }
 
+// The `workspace` column is JSON text this module writes, but the column can
+// also be written by a previous generation, by a manual sqlite UPDATE, or by a
+// crash that left half a string behind. A row with no parseable declaration has
+// no "same shape" to read back, so it reads as `null` (= no usable declaration)
+// instead of throwing: one corrupt row must not take the whole list/detail/
+// provision read face (all of which go through `getFleet`) down with it. The
+// facet read face already tolerates it the same way (`facet/fleets-db.js:277`).
+// A parseable object is returned verbatim — the read face must NOT re-normalize
+// what the write faces stored, or a legacy declaration would stop being readable
+// in the shape it was declared.
+export function parseWorkspaceColumn(raw) {
+  if (raw == null || raw === "") return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 function deserializeFleet(row) {
   // Meta-fleet read surface: record flag wins; FLEET_META_IDS is the
   // migration-period fallback. The source MUST be null for a normal fleet so
@@ -3540,7 +3560,7 @@ function deserializeFleet(row) {
     contextBudget: row.context_budget ?? null,
     inputPolicy: row.input_policy ? JSON.parse(row.input_policy) : null,
     orchestration: row.orchestration ? JSON.parse(row.orchestration) : null,
-    workspace: row.workspace ? JSON.parse(row.workspace) : null,
+    workspace: parseWorkspaceColumn(row.workspace),
     // Unpublished console = both null. A share request for a fleet without a
     // slug answers 404, so this pair IS the publication switch.
     consoleSlug: row.console_slug ?? null,

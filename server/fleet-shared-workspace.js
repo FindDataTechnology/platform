@@ -15,15 +15,18 @@
 //   GET  /v1/tenants/<tenant>/status/<unit>
 //   GET  /v1/claims                            (aggregate; machine detail)
 //
-// Tenant = the fleet owner's email (the disk belongs to the account), unit =
-// the fleet id (one unit per team), holder = `cell:<cellId>:<memberId>` so the
-// machine detail can tell WHICH cell/member holds it. Fail-closed: a declared
-// workspace whose service is unreachable or already claimed refuses the turn
-// instead of silently running somewhere else.
+// Tenant = the fleet owner's email (the disk belongs to the account), unit = the
+// disk itself (`deriveSharedWorkspaceUnit(root)` — one unit per directory, so a
+// second declaration of the same root can never claim a lease of its own),
+// holder = `cell:<cellId>:<memberId>` so the machine detail can tell WHICH
+// cell/member holds it. Fail-closed: a declared workspace whose service is
+// unreachable or already claimed refuses the turn instead of silently running
+// somewhere else.
 
 import fs from "node:fs";
 import path from "node:path";
 import { getFleetDatabase } from "./routes/fleets-db.js";
+import { deriveSharedWorkspaceUnit } from "../lib/agent-serving.js";
 
 export const CLAIM_HEARTBEAT_MS = 60_000;
 const CLAIM_TIMEOUT_MS = 5_000;
@@ -66,7 +69,13 @@ export function resolveTurnFleetWorkspace(job, { db = null, env = process.env } 
       return { error: `workspace root ${root} is outside WORKSPACE_ROOT ${base}`, code: "workspace_root_outside" };
     }
   }
-  return { fleetId, memberId, root, tenant, unit: fleetId, members };
+  // unit = the DISK, never the fleet: the claim lives at
+  // `/v1/tenants/<tenant>/claim/<unit>`, so a key that carries the fleet id puts
+  // two locks on one directory the moment two fleets of one owner point at the
+  // same root — or the moment a desktop seat (which loads the row without a
+  // fleet id) shares that root with the fleet (`lib/agent-serving.js` derives the
+  // same key, so turn and runner never lock the same disk twice).
+  return { fleetId, memberId, root, tenant, unit: deriveSharedWorkspaceUnit(root), members };
 }
 
 // Minimal service client. Returns null when the deployment has no workspace

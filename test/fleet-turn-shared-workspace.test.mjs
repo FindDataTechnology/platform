@@ -16,6 +16,7 @@ import {
   releaseSharedWorkspace,
   holderForMember,
 } from "../server/fleet-shared-workspace.js";
+import { deriveSharedWorkspaceUnit } from "../lib/agent-serving.js";
 
 const ROOT_BASE = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-ws-root-"));
 const ENV = { WORKSPACE_SERVICE_URL: "http://workspace.test", WORKSPACE_SERVICE_TOKEN: "wst_test", WORKSPACE_ROOT: ROOT_BASE, CELL_ID: "cellA" };
@@ -47,10 +48,14 @@ test("no declaration → null (legacy path)", () => {
   assert.equal(resolveTurnFleetWorkspace({ sourceTag: {} }, { db: fakeDb(FLEET), env: ENV }), null);
 });
 
-test("declaration resolves to tenant=owner, unit=fleet, root=declared", () => {
+test("declaration resolves to tenant=owner, unit=disk, root=declared", () => {
   const spec = resolveTurnFleetWorkspace(JOB, { db: fakeDb(FLEET), env: ENV });
   assert.equal(spec.tenant, "owner@example.com");
-  assert.equal(spec.unit, "fleet_1");
+  // unit is the DISK (`deriveSharedWorkspaceUnit`), never the fleet id: the same
+  // directory declared by another fleet, or by a desktop seat without a fleet id,
+  // must claim the same lease — otherwise two writers hold "a lock" each.
+  assert.equal(spec.unit, deriveSharedWorkspaceUnit(path.join(ROOT_BASE, "team")));
+  assert.notEqual(spec.unit, "fleet_1", "租约键不得是舰队身份");
   assert.equal(spec.root, path.join(ROOT_BASE, "team"));
   assert.equal(spec.memberId, "m_1");
 });
@@ -77,7 +82,7 @@ test("claim 200 acquires, creates the root, holder names the cell+member", async
   assert.ok(fs.existsSync(spec.root));
   const call = doFetch.calls[0];
   assert.equal(call.method, "POST");
-  assert.equal(call.url, "http://workspace.test/v1/tenants/owner%40example.com/claim/fleet_1");
+  assert.equal(call.url, `http://workspace.test/v1/tenants/owner%40example.com/claim/${deriveSharedWorkspaceUnit(path.join(ROOT_BASE, "team"))}`);
   assert.deepEqual(call.body, { holder: "cell:cellA:m_1" });
   assert.equal(call.headers.authorization, "Bearer wst_test");
 });
