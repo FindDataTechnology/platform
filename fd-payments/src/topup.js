@@ -17,6 +17,7 @@ import { randomBytes } from "node:crypto";
 import { assertMinor } from "./money.js";
 import { paymentsError } from "./errors.js";
 import { assertStoreShape } from "./store/contract.js";
+import { normalizeGatewayUserId } from "./store/posting.js";
 
 const defaultOrderId = () => `ord_${Date.now().toString(36)}_${randomBytes(5).toString("hex")}`;
 
@@ -92,10 +93,14 @@ export function createTopupService({
     assertMinor(amount);
     requireText(intentKey, "intentKey");
     const channelName = requireText(channel, "channel");
+    // 额度去向在**建单之前**就校验：它既是重放身份的一部分，也是回调入账时推给
+    // 网关的收件人。对象 / 空串这类 truthy 值若放过建单，回调时额度桥会把它
+    // 当成「账号已解析」直接推给网关（网关拿到的不是 userId）。
+    const target = normalizeGatewayUserId(gatewayUserId);
 
     const existing = await store.findOrderByIntent(intentKey);
     if (existing) {
-      assertIntentMatches(existing, { owner, amount, channelName, gatewayUserId, payType });
+      assertIntentMatches(existing, { owner, amount, channelName, gatewayUserId: target, payType });
       const state = channels.availability(channelName);
       const payUrl = state.available ? channels.get(channelName).buildPayUrl(existing) : null;
       return { ok: true, order: existing, payUrl, replayed: true, available: state.available, reason: state.available ? null : state.reason };
@@ -114,7 +119,7 @@ export function createTopupService({
       channel: channelName,
       status: "pending",
       intent_key: intentKey,
-      gateway_user_id: gatewayUserId,
+      gateway_user_id: target,
       pay_type: payType,
       name,
     };
@@ -127,7 +132,7 @@ export function createTopupService({
       if (error?.code === "duplicate-order") {
         const winner = await store.findOrderByIntent(intentKey);
         if (winner) {
-          assertIntentMatches(winner, { owner, amount, channelName, gatewayUserId, payType });
+          assertIntentMatches(winner, { owner, amount, channelName, gatewayUserId: target, payType });
           return { ok: true, order: winner, payUrl: channels.get(channelName).buildPayUrl(winner), replayed: true, available: true, reason: null };
         }
       }

@@ -23,6 +23,31 @@ export function requireString(value, label) {
 }
 
 /**
+ * 网关口 `userId` 的唯一校验口。它是 BIGINT 列，也是额度桥的收件人：
+ *   · 数字字符串（"42"）不能原样落库——内存实现会保留 `"42"`，Postgres 的
+ *     BIGINT 读回来是 `42`，同一次重放在两个实现里变成两种身份；
+ *   · 对象 / 布尔 / 空串不能进 `if (!row.gateway_user_id)` 之外的分支——这类
+ *     truthy 值会被当成「账号已解析」直接推给网关，而网关拿到的不是 userId。
+ * 允许的安全整数或纯数字字符串（在安全整数范围内）；`null` / `undefined`
+ * 表示尚未解析（挂账行可以停在这里，attempt 会如实报「账号未解析」）。
+ */
+export function normalizeGatewayUserId(value, label = "gatewayUserId") {
+  if (value === null || value === undefined) return null;
+  let parsed = value;
+  if (typeof value === "string") {
+    const raw = value.trim();
+    if (!/^-?\d+$/.test(raw)) {
+      throw paymentsError("invalid-argument", `${label} 必须是整数或纯数字字符串（收到 ${JSON.stringify(value)}）`);
+    }
+    parsed = Number(raw);
+  }
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+    throw paymentsError("invalid-argument", `${label} 必须是正整数（收到 ${JSON.stringify(value)}）`);
+  }
+  return parsed;
+}
+
+/**
  * 把调用方的入参收敛成一条待落库的账本行（尚未分配 id / created_at）。
  * 三类流的合法方向、挂账只允许 split-credit —— spec 与 DDL 各有一道，这里是第三道：
  * 坏输入在打开事务之前就该被挡住。

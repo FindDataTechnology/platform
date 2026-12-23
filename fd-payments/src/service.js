@@ -15,6 +15,7 @@ import { createReconciler } from "./reconcile.js";
 import { createUsageFeed, utcDay } from "./usage.js";
 import { assertMinor } from "./money.js";
 import { paymentsError } from "./errors.js";
+import { normalizeGatewayUserId } from "./store/posting.js";
 
 const requireKey = (value, label) => {
   if (typeof value !== "string" || value.trim() === "") {
@@ -124,10 +125,11 @@ export function createPaymentsService({
   async function deposit({ owner, gatewayUserId = null, amount, dimension = "manual", ref = "", idempotencyKey, needsPush = true } = {}) {
     assertMinor(amount);
     requireKey(idempotencyKey, "idempotencyKey");
+    const target = normalizeGatewayUserId(gatewayUserId);
     const outcome = await store.transaction(async (tx) => {
       const credited = await ledger.credit({ owner, amount, dimension, ref, idempotencyKey, needsPush }, tx);
       const push = credited.entry.needs_push === true
-        ? await bridge.intend({ owner, gatewayUserId, amount, operation: "add", ledgerKey: idempotencyKey, ref }, tx)
+        ? await bridge.intend({ owner, gatewayUserId: target, amount, operation: "add", ledgerKey: idempotencyKey, ref }, tx)
         : null;
       return { credited, push };
     });
@@ -168,6 +170,7 @@ export function createPaymentsService({
   async function refund({ owner, amount, ref = "", gatewayUserId = null, idempotencyKey } = {}) {
     assertMinor(amount);
     requireKey(idempotencyKey, "idempotencyKey");
+    const target = normalizeGatewayUserId(gatewayUserId);
     const ledgerKey = `refund:${idempotencyKey}`;
     const outcome = await store.transaction(async (tx) => {
       const debited = await ledger.debit(
@@ -177,7 +180,7 @@ export function createPaymentsService({
       // 同 deposit：意图以落库行为准。refund 自己建的账本行恒为 needs_push=true；
       // 若同键行是别的调用方以 needsPush:false 建的，就以那条行的事实为准，不二次翻案。
       const push = debited.entry.needs_push === true
-        ? await bridge.intend({ owner, gatewayUserId, amount, operation: "subtract", ledgerKey, ref }, tx)
+        ? await bridge.intend({ owner, gatewayUserId: target, amount, operation: "subtract", ledgerKey, ref }, tx)
         : null;
       return { debited, push };
     });
@@ -262,7 +265,11 @@ export function createPaymentsService({
     if (typeof owner !== "string" || owner.trim() === "") {
       throw paymentsError("invalid-argument", "owner 必须是非空字符串");
     }
-    const snapshot = gatewayUserId == null ? null : await feed.read(gatewayUserId);
+    // 空串 / "undefined" / 对象不是「没给账号」：`gatewayUserId=` 会让 String 化后的
+    // 查询参数变成空串，旧实现把它直接喂给读端（端口再 Number("") → 0），于是
+    // 读的是 0 号账号的用量并可能落成别人的 consume。没给就是 null；给了就必须合法。
+    const target = normalizeGatewayUserId(gatewayUserId);
+    const snapshot = target == null ? null : await feed.read(target);
     return feed.report({ owner, day, snapshot });
   }
 

@@ -65,6 +65,28 @@ describe("门面：没接线就拒绝（不假装没花钱）", () => {
     await assert.rejects(() => service.usageReport({ owner: "", gatewayUserId: 42 }), (e) => e.code === "invalid-argument");
     assert.equal(reads, 0);
   });
+
+  it("usageReport 的 gatewayUserId 必须是合法账号：空串 / 非数字 / 0 都不许读网关", async () => {
+    const reads = [];
+    const { service } = wiredService({
+      reader: async (gatewayUserId) => {
+        reads.push(gatewayUserId);
+        return snapshot(0.1);
+      },
+    });
+    for (const bad of ["", "  ", "alice", "1.5", 0, -1, {}, []]) {
+      await assert.rejects(
+        () => service.usageReport({ owner: "alice", gatewayUserId: bad }),
+        (error) => error.code === "invalid-argument",
+        `gatewayUserId=${JSON.stringify(bad)} 必须被拒`,
+      );
+    }
+    assert.deepEqual(reads, [], "非法账号一律不打扰网关（空串更不能读成 0 号）");
+
+    const ok = await service.usageReport({ owner: "alice", gatewayUserId: "42" });
+    assert.equal(ok.state, "backfill-pending");
+    assert.deepEqual(reads, [42], "合法数字串归一成整数再读");
+  });
 });
 
 describe("回填落同一本账", () => {
@@ -655,6 +677,30 @@ describe("HTTP 路由（纯函数层）", () => {
     });
     assert.equal(response.status, 503);
     assert.equal(response.body.code, "gateway-misconfigured");
+  });
+
+  it("GET /usage/:owner?gatewayUserId= 空值不当 0 号账号：不读网关，报告 uncompared", async () => {
+    const reads = [];
+    const { service } = wiredService({
+      reader: async (gatewayUserId) => {
+        reads.push(gatewayUserId);
+        return snapshot(0.25);
+      },
+    });
+    const api = createHttpApi({ service });
+    const response = await api.handle({
+      method: "GET",
+      pathname: "/usage/alice",
+      query: { day: DAY, gatewayUserId: "" },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.state, "uncompared", "空值 = 没给账号，读面不猜");
+    assert.equal(reads.length, 0, "空串不许让读端 Number('') → 0 去读别人的用量");
+
+    const bad = await api.handle({ method: "GET", pathname: "/usage/alice", query: { gatewayUserId: "oops" } });
+    assert.equal(bad.status, 400);
+    assert.equal(bad.body.code, "invalid-argument");
+    assert.equal(reads.length, 0);
   });
 });
 

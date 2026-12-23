@@ -99,7 +99,13 @@ export function createHttpApi({ service } = {}) {
         body: await service.usageReport({
           owner: segments[1],
           day: query?.day ?? null,
-          gatewayUserId: query?.gatewayUserId ?? null,
+          // 查询串里 `gatewayUserId=`（空值）与「没给」不是一回事：`??` 会把空串
+          // 原样放进读端，端口再 Number("") → 0，读成 0 号账号的用量。服务门面
+          // 现在会拒绝非法值；这里把空串/纯空白显式当成「没给」，其余交给门面校验。
+          gatewayUserId:
+            typeof query?.gatewayUserId === "string" && query.gatewayUserId.trim() === ""
+              ? null
+              : (query?.gatewayUserId ?? null),
         }),
       };
     }
