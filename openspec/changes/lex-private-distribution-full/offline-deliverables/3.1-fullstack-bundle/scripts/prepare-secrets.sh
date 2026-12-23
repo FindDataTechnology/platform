@@ -52,8 +52,12 @@ get_env() {
 random_hex() {
     if command -v openssl >/dev/null 2>&1; then
         openssl rand -hex 16
-    else
+    elif command -v od >/dev/null 2>&1; then
         dd if=/dev/urandom bs=32 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n'
+    else
+        # 两个生成器都没有时旧口径静默写出 0 字节 logto_secret.txt 并 exit 0
+        # （实测）：compose 会把空口令挂进容器，而安装报告说「5 个 secret 已写入」。
+        return 1
     fi
 }
 
@@ -75,7 +79,18 @@ fi
 LOGTO_SECRET="$(get_env LOGTO_APP_SECRET)"
 LOGTO_TRIMMED="${LOGTO_SECRET%"${LOGTO_SECRET##*[![:space:]]}"}"
 case "${LOGTO_TRIMMED}" in
-    "" | changeme) LOGTO_SECRET="$(random_hex)" ;;
+    "" | changeme)
+        # 生成失败（无 openssl 且无 od）必须具名 BLOCKED_ENV(2)，不能写空 secret 后 exit 0。
+        if ! LOGTO_SECRET="$(random_hex)"; then
+            echo "[prepare-secrets][BLOCKED_ENV] 缺 openssl 与 od，无法生成 logto_secret。" >&2
+            echo "[prepare-secrets] 解除条件: 安装 openssl（或 coreutils 的 od），或在 .env 显式给 LOGTO_APP_SECRET。" >&2
+            exit 2
+        fi
+        if [[ ! "${LOGTO_SECRET}" =~ ^[0-9a-f]{32}$ ]]; then
+            echo "[prepare-secrets][BLOCKED_ENV] 生成的 logto_secret 不是 32 位 hex（得到 '${LOGTO_SECRET}'），拒绝落盘。" >&2
+            exit 2
+        fi
+        ;;
 esac
 
 umask 077

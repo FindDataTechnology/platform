@@ -11,7 +11,7 @@
 //
 // 原子性：领取 = 对 `claims` 目录建独占文件（O_EXCL）。槽位崩溃留下的 claim 由
 // 下一个槽位按 mtime TTL 回收（与 plan TTL 同量级），不依赖锁服务。
-import { readFileSync, writeFileSync, mkdirSync, openSync, closeSync, unlinkSync, statSync, readdirSync, renameSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, openSync, closeSync, unlinkSync, statSync, readdirSync, renameSync, existsSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
 import os from "node:os";
 import { createHash } from "node:crypto";
@@ -389,19 +389,42 @@ async function runLane(entry, chosenHarness = null) {
         console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} stash 失败——fail-closed，本轮拒绝在旧树启动 lane`);
       }
     }
-    // 2026-12-23：steward/first_dispatch 必须从干净的 origin/main 起跑。
-    // 旧逻辑把 drive/<change> 分支上历史交付提交（例如旧 merge 交付删除了
-    // openspec/changes/<id>/）一并 merge 进来，导致 change dir missing 永循环
-    // （实测 yongyi-memory-story-evidence-batch1 每轮 steward 37s 空退）。
+    // 2026-12-23：steward/first_dispatch 起跑前要防的是「旧 drive/<change> 分支
+    // 把 openspec/changes/<id>/ 删了 → change dir missing 永循环」（实测
+    // yongyi-memory-story-evidence-batch1 每轮 steward 37s 空退）。但 02:15 的
+    // 一刀切 `reset --hard origin/main` 把本地分支指针也拉回 main：它在远端
+    // drive/<change> 已推的旧交付之上分叉，之后每次 push 都是 non-fast-forward
+    // （13:00–14:52 实测 13 张卡 delivery_push_failed；steward 合并脚本 7/8 push
+    // 被拒 → merge 卡 blocked）。所以先走普通 merge origin/main：change 目录还在
+    // 就按普通路径走（分支保留分叉，push 可快进）；只有目录缺失或 merge 失败
+    // 才回退到 reset --hard origin/main。
     const freshStart = entry.mode === "steward" || entry.mode === "first_dispatch";
+    const changeDirPresent = () => {
+      const cid = String(entry.changeId ?? "").trim();
+      if (!cid) return true; // 判不了就按普通路径走（fail-open，不扩大 reset 面）
+      try { return existsSync(path.join(wt, "openspec", "changes", cid)); } catch { return true; }
+    };
     if (!dirty || stashed) {
       let onFreshMain = false;
       if (freshStart) {
         try {
-          execFileSync("git", ["-C", wt, "reset", "--hard", "origin/main"], { stdio: "ignore", timeout: 120_000 });
-          onFreshMain = true;
-        } catch (e) {
-          console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} fresh-start reset origin/main 失败: ${String(e?.message ?? e).slice(0, 120)}`);
+          execFileSync("git", ["-C", wt, "merge", "origin/main", "--no-edit", "-q"], { stdio: "ignore", timeout: 180_000 });
+          if (changeDirPresent()) {
+            onFreshMain = true;
+          } else {
+            execFileSync("git", ["-C", wt, "reset", "--hard", "origin/main"], { stdio: "ignore", timeout: 120_000 });
+            onFreshMain = true;
+            console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} fresh-start: merge 后 change 目录缺失 → reset origin/main`);
+          }
+        } catch {
+          try { execFileSync("git", ["-C", wt, "merge", "--abort"], { stdio: "ignore", timeout: 30_000 }); } catch { /* not in merge */ }
+          try {
+            execFileSync("git", ["-C", wt, "reset", "--hard", "origin/main"], { stdio: "ignore", timeout: 120_000 });
+            onFreshMain = true;
+            console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} fresh-start: merge origin/main 失败 → reset origin/main`);
+          } catch (e) {
+            console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} fresh-start reset origin/main 失败: ${String(e?.message ?? e).slice(0, 120)}`);
+          }
         }
       } else try {
         execFileSync("git", ["-C", wt, "merge", "origin/main", "--no-edit", "-q"], { stdio: "ignore", timeout: 180_000 });

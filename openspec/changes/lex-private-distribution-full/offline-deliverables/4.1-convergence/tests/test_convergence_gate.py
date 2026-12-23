@@ -472,6 +472,24 @@ class CliMinSamplesGuardTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             cg.check_provenance([sample()], min_samples=0, now=NOW)
 
+    def test_empty_expected_source_is_rejected(self) -> None:
+        # `--expected-source ''` 让 source 判据恒真：实测 1 条 source="" 的样本
+        # 判 ok=true、exit 0（expected_source 是判据本身，空值等于把双轨比对关掉）。
+        path = self.root / "empty-source.jsonl"
+        path.write_text(json.dumps(sample(source="")) + "\n")
+        code, _out, err = self._run(
+            ["provenance", "--samples", str(path), "--min-samples", "1", "--expected-source", ""]
+        )
+        self.assertEqual(code, 2, err)
+        self.assertIn("expected-source", err)
+
+    def test_check_provenance_rejects_empty_expected_source(self) -> None:
+        # 纯函数面同样挡：调用方不经过 CLI 也不能把 source 判据关掉。
+        with self.assertRaises(ValueError):
+            cg.check_provenance([sample()], expected_source="", min_samples=1, now=NOW)
+        with self.assertRaises(ValueError):
+            cg.check_provenance([sample()], expected_source="   ", min_samples=1, now=NOW)
+
     def test_gate_out_is_directory_is_named_exit_2(self) -> None:
         # 实测旧口径写 --out/--markdown 到目录时裸栈落成 exit 2 前先打 NO-GO：
         # 判定已输出但落盘失败，调用方可能把 stdout 的 NO-GO 当结论。
