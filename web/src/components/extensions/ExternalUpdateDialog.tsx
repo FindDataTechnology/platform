@@ -16,6 +16,7 @@ import {
   type ExternalUpdatePreview,
 } from "@platform/core";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 
 const LicenseChip = ({ state }: { state: ExternalUpdatePreview["licenseState"] }) => {
   const { t } = useTranslation();
@@ -112,13 +113,13 @@ export function ExternalUpdateDialog({
             <div className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" data-testid="update-load-error">
               {loadError}
             </div>
-            <button
+            <Button variant="bare"
               onClick={() => void load()}
               className="h-8 rounded-md border border-input px-3 text-sm"
               data-testid="update-retry"
             >
               {t("extensions.external.install.retry")}
-            </button>
+            </Button>
           </div>
         )}
 
@@ -195,14 +196,14 @@ export function ExternalUpdateDialog({
               </label>
             )}
 
-            <button
+            <Button variant="bare"
               onClick={() => void handleUpdate()}
               disabled={!canUpdate}
               className="h-9 w-full rounded-md bg-primary text-sm text-primary-foreground disabled:opacity-50"
               data-testid="update-confirm"
             >
               {updating ? t("extensions.external.update.updating") : t("extensions.external.update.confirm")}
-            </button>
+            </Button>
           </div>
         )}
 
@@ -215,13 +216,13 @@ export function ExternalUpdateDialog({
               {result.message}
             </div>
             {!result.ok && (
-              <button
+              <Button variant="bare"
                 onClick={() => void load()}
                 className="h-8 rounded-md border border-input px-3 text-sm"
                 data-testid="update-retry"
               >
                 {t("extensions.external.install.retry")}
-              </button>
+              </Button>
             )}
           </div>
         )}

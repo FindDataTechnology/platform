@@ -306,14 +306,14 @@ export function AttributionPanel({ captureId, onChanged }: Props) {
 
       {data && data.events.length > 0 && (
         <div>
-          <button
+          <Button variant="bare"
             type="button"
             className="text-[11px] text-muted-foreground underline-offset-2 hover:underline"
             onClick={() => setShowTrail((v) => !v)}
             data-testid="attribution-events-toggle"
           >
             {t("speakerAttribution.trail", { n: data.events.length })}
-          </button>
+          </Button>
           {showTrail && (
             <ul className="mt-1 space-y-0.5" data-testid="attribution-events">
               {data.events.map((e) => (

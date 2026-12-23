@@ -1,0 +1,23 @@
+{
+  "alias": {
+    "@": "src"
+  },
+  "gates": {
+    "typecheck": "node node_modules/typescript/bin/tsc -p tsconfig.json --noEmit",
+    "lint": "../node_modules/.bin/biome lint",
+    "cssBuild": "node .dsm/measure/build.mjs"
+  },
+  "baseline": {
+    "typecheck": [
+      "src/components/chat-kit/assistant-turn-adapter.ts(9,8): TS2307",
+      "src/components/chat-kit/AssistantTurnKit.tsx(16,8): TS2307",
+      "src/components/chat-kit/chat-header-adapter.ts(5,56): TS2307",
+      "src/components/chat-kit/ChatHeaderKit.tsx(12,45): TS2307",
+      "src/components/chat-kit/MessageBubble.tsx(13,51): TS2307"
+    ],
+    "at": "2026-12-23T01:54:09.658Z",
+    "count": 5
+  },
+  "css": ".dsm/.cache/measure.css",
+  "recipesFile": "src/components/ui/recipes.ts"
+}

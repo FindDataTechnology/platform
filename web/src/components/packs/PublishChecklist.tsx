@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, AlertCircle, CheckCircle2 } from "lucide-react";
 import { StatusPill } from "@/components/ui/status-pill";
 import { groupChecklist, type ChecklistGate, type ChecklistRow } from "@/lib/publishChecklist";
+import { Button } from "@/components/ui/button";
 
 /** At most this many rows per gate before the rest fold away — a draft with 40
  *  en-coverage gaps should still be a panel, not a wall. The count stays
@@ -87,7 +88,7 @@ export function PublishChecklist({
               {visible.map((row) =>
                 row.locatable ? (
                   <li key={row.id}>
-                    <button
+                    <Button variant="bare"
                       type="button"
                       data-testid={`pack-publish-gap-${row.subject}`}
                       onClick={() => onJump(row.subject)}
@@ -97,7 +98,7 @@ export function PublishChecklist({
                       <span className="ml-2 font-sans text-[11px] text-muted-foreground">
                         {t("packs.checklist.jump")}
                       </span>
-                    </button>
+                    </Button>
                   </li>
                 ) : (
                   <li key={row.id} className="px-2 py-1 text-xs text-muted-foreground">
@@ -107,7 +108,7 @@ export function PublishChecklist({
               )}
             </ul>
             {hidden > 0 && (
-              <button
+              <Button variant="bare"
                 type="button"
                 onClick={() => setExpanded((e) => ({ ...e, [group.gate]: true }))}
                 className="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
@@ -115,17 +116,17 @@ export function PublishChecklist({
               >
                 <ChevronRight className="h-3 w-3" aria-hidden="true" />
                 {t("packs.checklist.more", { count: hidden })}
-              </button>
+              </Button>
             )}
             {showAll && group.rows.length > VISIBLE_PER_GATE && (
-              <button
+              <Button variant="bare"
                 type="button"
                 onClick={() => setExpanded((e) => ({ ...e, [group.gate]: false }))}
                 className="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
               >
                 <ChevronDown className="h-3 w-3" aria-hidden="true" />
                 {t("packs.checklist.collapse")}
-              </button>
+              </Button>
             )}
           </div>
         );

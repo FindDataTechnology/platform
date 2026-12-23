@@ -23,6 +23,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { QrCode } from "@/components/settings/QrCode";
 import { deriveConvergence, type ConvergenceState } from "@/lib/machine-convergence";
+import { Input } from "@/components/ui/input";
 
 interface Health {
   silence: "online" | "silent" | "never_reported";
@@ -256,9 +257,9 @@ function HistoryTimeline({ deviceId, t }: { deviceId: string; t: (k: string, o?:
         })}
       </ul>
       {events.length > HISTORY_PREVIEW && (
-        <button type="button" className="mt-2 text-xs underline text-muted-foreground" onClick={() => setExpanded((v) => !v)}>
+        <Button variant="bare" type="button" className="mt-2 text-xs underline text-muted-foreground" onClick={() => setExpanded((v) => !v)}>
           {expanded ? t("machines.history.collapse") : t("machines.history.expand", { n: events.length })}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -356,9 +357,9 @@ function PairingDialog({ onClose, t }: { onClose: () => void; t: (k: string, o?:
         ) : mintState === "error" ? (
           <div className="space-y-2">
             <p className="text-sm text-muted-foreground">{t("machines.pair.error")}</p>
-            <button type="button" className="rounded border border-input px-2 py-1 text-xs" onClick={() => void mint()} data-testid="machine-pair-retry">
+            <Button variant="bare" type="button" className="rounded border border-input px-2 py-1 text-xs" onClick={() => void mint()} data-testid="machine-pair-retry">
               {t("machines.pair.retry")}
-            </button>
+            </Button>
           </div>
         ) : mintState === "minting" ? (
           <p className="text-sm text-muted-foreground">{t("machines.pair.minting")}</p>
@@ -380,21 +381,21 @@ function PairingDialog({ onClose, t }: { onClose: () => void; t: (k: string, o?:
                   {code}
                 </span>
                 <span className="text-xs text-muted-foreground">{expired ? t("machines.pair.expired") : t("machines.pair.expiresIn", { time: clock(secondsLeft) })}</span>
-                <button type="button" className="rounded border border-input px-2 py-1 text-xs text-muted-foreground" onClick={() => void mint()} data-testid="machine-pairing-refresh">
+                <Button variant="bare" type="button" className="rounded border border-input px-2 py-1 text-xs text-muted-foreground" onClick={() => void mint()} data-testid="machine-pairing-refresh">
                   {t("machines.pair.refresh")}
-                </button>
+                </Button>
               </div>
             </div>
             <p className="text-xs leading-5 text-muted-foreground">{t("machines.pair.typeHint")}</p>
-            <button type="button" className="rounded bg-primary px-3 py-1.5 text-sm text-primary-foreground" onClick={() => setWaiting(true)} data-testid="machine-pair-wait-start">
+            <Button variant="bare" type="button" className="rounded bg-primary px-3 py-1.5 text-sm text-primary-foreground" onClick={() => setWaiting(true)} data-testid="machine-pair-wait-start">
               {t("machines.pair.waitStart")}
-            </button>
+            </Button>
           </>
         )}
         <div className="flex justify-end">
-          <button type="button" className="rounded border border-border px-3 py-1.5 text-sm" onClick={onClose}>
+          <Button variant="bare" type="button" className="rounded border border-border px-3 py-1.5 text-sm" onClick={onClose}>
             {t("machines.pair.close")}
-          </button>
+          </Button>
         </div>
       </div>
     </div>
@@ -605,7 +606,7 @@ export function MachinesPage() {
         <ul className="space-y-2" data-testid="machines-list">
           {machines.map((m) => (
             <li key={m.deviceId}>
-              <button
+              <Button variant="bare"
                 type="button"
                 onClick={() => setOpenId(m.deviceId)}
                 className="flex w-full items-center justify-between rounded border border-border px-4 py-3 text-left hover:bg-muted/40"
@@ -632,7 +633,7 @@ export function MachinesPage() {
                   </div>
                 </div>
                 <div className="shrink-0 text-xs text-muted-foreground">{ageLabel(m.lastSeenAt, t) ?? ""}</div>
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
@@ -741,21 +742,21 @@ export function MachinesPage() {
                         <div className="space-y-2">
                           <p className="text-xs text-muted-foreground">{t("machines.workspace.none")}</p>
                           <div className="flex flex-col gap-2">
-                            <input
+                            <Input unstyled
                               type="text"
                               placeholder={t("machines.workspace.rootPlaceholder")}
                               className="rounded border border-border px-2 py-1 text-sm"
                               data-testid="workspace-root-input"
                               onChange={(e) => setWsRoot(e.target.value)}
                             />
-                            <input
+                            <Input unstyled
                               type="text"
                               placeholder={t("machines.workspace.membersPlaceholder")}
                               className="rounded border border-border px-2 py-1 text-sm"
                               data-testid="workspace-members-input"
                               onChange={(e) => setWsMembers(e.target.value)}
                             />
-                            <button
+                            <Button variant="bare"
                               type="button"
                               className="rounded bg-primary px-3 py-1.5 text-sm text-primary-foreground"
                               disabled={busy || !wsRoot.trim()}
@@ -763,7 +764,7 @@ export function MachinesPage() {
                               data-testid="workspace-create"
                             >
                               {t("machines.workspace.create")}
-                            </button>
+                            </Button>
                           </div>
                         </div>
                       )}
@@ -802,12 +803,12 @@ export function MachinesPage() {
                             </span>
                           </span>
                           <span className="flex shrink-0 gap-2">
-                            <button type="button" className="text-xs underline" disabled={busy} onClick={() => toggleDesired(e)}>
+                            <Button variant="bare" type="button" className="text-xs underline" disabled={busy} onClick={() => toggleDesired(e)}>
                               {t(e.enabled ? "machines.desired.disable" : "machines.desired.enable")}
-                            </button>
-                            <button type="button" className="text-xs underline text-destructive" disabled={busy} onClick={() => removeDesired(e)}>
+                            </Button>
+                            <Button variant="bare" type="button" className="text-xs underline text-destructive" disabled={busy} onClick={() => removeDesired(e)}>
                               {t("machines.desired.remove")}
-                            </button>
+                            </Button>
                           </span>
                         </li>
                       ))}
@@ -818,7 +819,7 @@ export function MachinesPage() {
                       {(detail.detail.deployments ?? [])
                         .filter((d) => !detail.desired.entries.some((e) => desiredKey(e) === `${d.packId}/${d.agentId}`))
                         .map((d) => (
-                          <button
+                          <Button variant="bare"
                             key={d.agentPath}
                             type="button"
                             className="rounded border border-border px-2 py-1 text-xs hover:bg-muted/40"
@@ -827,7 +828,7 @@ export function MachinesPage() {
                             data-testid={`desired-add-${d.packId}-${d.agentId}`}
                           >
                             + {d.packId}/{d.agentId}
-                          </button>
+                          </Button>
                         ))}
                     </div>
                   )}
@@ -845,7 +846,7 @@ export function MachinesPage() {
                   {confirmingUnbind ? (
                     <div className="mt-2 flex items-center gap-2" data-testid="machine-unbind-confirming">
                       <span className="text-xs text-muted-foreground">{t("machines.unbind.confirmText")}</span>
-                      <button
+                      <Button variant="bare"
                         type="button"
                         className="rounded border border-destructive/40 bg-destructive/10 px-2 py-1 text-xs font-medium text-destructive hover:bg-destructive/20"
                         disabled={busy}
@@ -853,26 +854,26 @@ export function MachinesPage() {
                         data-testid="machine-unbind-confirm"
                       >
                         {t("machines.unbind.confirm")}
-                      </button>
-                      <button type="button" className="rounded border border-input px-2 py-1 text-xs text-muted-foreground" onClick={() => setConfirmingUnbind(false)}>
+                      </Button>
+                      <Button variant="bare" type="button" className="rounded border border-input px-2 py-1 text-xs text-muted-foreground" onClick={() => setConfirmingUnbind(false)}>
                         {t("machines.unbind.cancel")}
-                      </button>
+                      </Button>
                     </div>
                   ) : (
-                    <button
+                    <Button variant="bare"
                       type="button"
                       className="mt-2 rounded border border-destructive/40 px-2 py-1 text-xs font-medium text-destructive hover:bg-destructive/10"
                       onClick={() => setConfirmingUnbind(true)}
                       data-testid="machine-unbind"
                     >
                       {t("machines.unbind.title")}
-                    </button>
+                    </Button>
                   )}
                 </section>
 
-                <button type="button" className="rounded border border-border px-3 py-1.5 text-sm hover:bg-muted/40" onClick={() => setOpenId(null)}>
+                <Button variant="bare" type="button" className="rounded border border-border px-3 py-1.5 text-sm hover:bg-muted/40" onClick={() => setOpenId(null)}>
                   {t("machines.detail.close")}
-                </button>
+                </Button>
               </div>
             )}
           </div>

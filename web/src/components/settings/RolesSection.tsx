@@ -26,6 +26,8 @@ import {
   toggleSecondary,
   type AssignmentLike,
 } from "./roles-view";
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 
 interface RoleInfo {
   slug: string;
@@ -126,7 +128,7 @@ export function RolesSection() {
       header: t("settings.roles.primaryLabel"),
       width: 170,
       render: (row) => (
-        <select
+        <Select unstyled
           className={selectCls}
           aria-label={t("settings.roles.primaryLabel")}
           value={row.primary}
@@ -139,7 +141,7 @@ export function RolesSection() {
               {roleLabel(r.slug)}
             </option>
           ))}
-        </select>
+        </Select>
       ),
     },
     {
@@ -154,7 +156,7 @@ export function RolesSection() {
           ).map((slug) => {
             const active = row.secondary.includes(slug);
             return (
-              <button
+              <Button variant="bare"
                 key={slug}
                 type="button"
                 disabled={savingEmail === row.email}
@@ -168,7 +170,7 @@ export function RolesSection() {
                 )}
               >
                 {roleLabel(slug)}
-              </button>
+              </Button>
             );
           })}
         </div>
@@ -179,7 +181,7 @@ export function RolesSection() {
       header: t("settings.roles.adminLabel"),
       width: 120,
       render: (row) => (
-        <button
+        <Button variant="bare"
           type="button"
           disabled={savingEmail === row.email}
           aria-pressed={row.admin}
@@ -194,7 +196,7 @@ export function RolesSection() {
         >
           <ShieldCheck className="h-3.5 w-3.5" />
           {t("settings.roles.adminLabel")}
-        </button>
+        </Button>
       ),
     },
   ];

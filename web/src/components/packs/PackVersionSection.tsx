@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import * as api from "@/lib/packs-api";
 import type { PackManifest, PackVersionRow } from "@/lib/packs-api";
 import { shapeOf, diffShape, changedOnly, type ShapeDiffRow } from "./version-diff";
+import { Button } from "@/components/ui/button";
 
 export function PackVersionSection({
   packId,
@@ -120,14 +121,14 @@ export function PackVersionSection({
                   {t("packPage.versions.manifestJson")}
                 </a>
                 {!isCurrent && (
-                  <button
+                  <Button variant="bare"
                     type="button"
                     className="ml-auto text-xs text-primary hover:underline"
                     onClick={() => setSelected(r.version === selected ? null : r.version)}
                     data-testid={`pack-version-compare-${r.version}`}
                   >
                     {selected === r.version ? t("packPage.versions.hideCompare") : t("packPage.versions.compare")}
-                  </button>
+                  </Button>
                 )}
               </li>
             );

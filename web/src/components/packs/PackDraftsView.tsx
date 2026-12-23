@@ -31,6 +31,7 @@ import { PublishChecklist } from "./PublishChecklist";
 import { buildChecklist, rowsFromRefusal } from "@/lib/publishChecklist";
 import { trialTarget, trialHandoffHref, recordTrial } from "@/lib/trialHandoff";
 import { draftRelation } from "@/lib/draftRelation";
+import { Select } from "@/components/ui/select";
 
 const emptyEntries = { skills: [], mcpServers: [], agents: [] };
 
@@ -150,7 +151,7 @@ export function PackDraftsView({
       )}
       <div className="grid gap-3">
         {drafts.map((d) => (
-          <button
+          <Button variant="bare"
             key={d.id}
             onClick={() => setEditing(d)}
             data-testid={`pack-draft-item-${d.id}`}
@@ -171,7 +172,7 @@ export function PackDraftsView({
                 agents: d.entries.agents?.length ?? 0,
               })}
             </p>
-          </button>
+          </Button>
         ))}
       </div>
     </section>
@@ -879,7 +880,7 @@ function PackDraftEditor({
         {/* Usage guide (add-pack-tutorials-and-wizard): three authored steps,
             carried into the published manifest verbatim. */}
         <div>
-          <button
+          <Button variant="bare"
             type="button"
             onClick={() => setGuideOpen((v) => !v)}
             aria-expanded={guideOpen}
@@ -887,7 +888,7 @@ function PackDraftEditor({
             className="text-sm font-medium text-foreground hover:underline"
           >
             {t("packs.editor.guide.title")} {guideOpen ? "▾" : "▸"}
-          </button>
+          </Button>
           {guideOpen && (
             <div className="mt-2 space-y-3" data-testid="pack-guide-editor">
               <p className="text-xs text-muted-foreground">{t("packs.editor.guide.hint")}</p>
@@ -923,7 +924,7 @@ function PackDraftEditor({
         </div>
         <div className="flex items-center gap-2 mt-2">
           <Label htmlFor="pack-visibility">{t("packs.editor.visibility")}</Label>
-          <select
+          <Select unstyled
             id="pack-visibility"
             value={visibility}
             onChange={(e) => setVisibility(e.target.value === "private" ? "private" : "public")}
@@ -932,7 +933,7 @@ function PackDraftEditor({
           >
             <option value="public">{t("packs.editor.visibilityPublic")}</option>
             <option value="private">{t("packs.editor.visibilityPrivate")}</option>
-          </select>
+          </Select>
         </div>
       </div>
 
@@ -1007,7 +1008,7 @@ function PackDraftEditor({
             {referencableMcp.map((s) => {
               const on = mcpPicked.includes(s.name);
               return (
-                <button
+                <Button variant="bare"
                   key={s.name}
                   onClick={() =>
                     setMcpPicked(on ? mcpPicked.filter((n) => n !== s.name) : [...mcpPicked, s.name])
@@ -1018,7 +1019,7 @@ function PackDraftEditor({
                   data-testid={`pack-mcp-option-${s.name}`}
                 >
                   {s.displayName || s.name}
-                </button>
+                </Button>
               );
             })}
           </div>
@@ -1079,7 +1080,7 @@ function PackDraftEditor({
                   <div className="mt-1.5 grid gap-1.5">
                     <label className="flex items-center gap-2 text-xs text-muted-foreground">
                       <span className="w-28 shrink-0">{t("packs.editor.mcpDescription")}</span>
-                      <input
+                      <Input unstyled
                         value={mcpDescriptions[name] ?? ""}
                         maxLength={300}
                         onChange={(e) => setMcpDescriptions((prev) => ({ ...prev, [name]: e.target.value }))}
@@ -1089,7 +1090,7 @@ function PackDraftEditor({
                     </label>
                     <label className="flex items-center gap-2 text-xs text-muted-foreground">
                       <span className="w-28 shrink-0">{t("packs.editor.mcpDescriptionEn")}</span>
-                      <input
+                      <Input unstyled
                         value={mcpEnDescriptions[name] ?? ""}
                         maxLength={300}
                         onChange={(e) => setMcpEnDescriptions((prev) => ({ ...prev, [name]: e.target.value }))}
@@ -1131,7 +1132,7 @@ function PackDraftEditor({
                       {toolList.map((tool) => {
                         const on = selected.includes(tool);
                         return (
-                          <button
+                          <Button variant="bare"
                             key={tool}
                             onClick={() =>
                               setMcpTools((prev) => ({
@@ -1145,7 +1146,7 @@ function PackDraftEditor({
                             data-testid={`pack-mcp-tool-${name}-${tool}`}
                           >
                             {tool}
-                          </button>
+                          </Button>
                         );
                       })}
                     </div>
@@ -1170,7 +1171,7 @@ function PackDraftEditor({
             {vocabulary.map((v) => {
               const picked = domainPicks.includes(v.slug);
               return (
-                <button
+                <Button variant="bare"
                   key={v.slug}
                   type="button"
                   aria-pressed={picked}
@@ -1179,7 +1180,7 @@ function PackDraftEditor({
                   className={`rounded-full border px-2.5 py-1 text-xs ${picked ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground"}`}
                 >
                   {v.label}
-                </button>
+                </Button>
               );
             })}
             {domainPicks.filter((slug) => !vocabulary.some((v) => v.slug === slug)).map((slug) => (
@@ -1199,7 +1200,7 @@ function PackDraftEditor({
             {vocabulary.map((v) => {
               const picked = audiencePicks.includes(v.slug);
               return (
-                <button
+                <Button variant="bare"
                   key={v.slug}
                   type="button"
                   aria-pressed={picked}
@@ -1208,7 +1209,7 @@ function PackDraftEditor({
                   className={`rounded-full border px-2.5 py-1 text-xs ${picked ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground"}`}
                 >
                   {v.label}
-                </button>
+                </Button>
               );
             })}
             {audiencePicks.filter((slug) => !vocabulary.some((v) => v.slug === slug)).map((slug) => (
@@ -1227,7 +1228,7 @@ function PackDraftEditor({
 
       {/* 翻译工作台抽屉 (4.7): zh/目标语并排 + 服务端同一分母的覆盖率 + 缺项跳转。 */}
       <section>
-        <button
+        <Button variant="bare"
           type="button"
           onClick={() => setWorkbenchOpen((v) => !v)}
           aria-expanded={workbenchOpen}
@@ -1235,21 +1236,21 @@ function PackDraftEditor({
           className="text-sm font-medium text-primary underline-offset-4 hover:underline"
         >
           {t("packs.editor.workbench")}
-        </button>
+        </Button>
         {workbenchOpen && (
           <div className="mt-2 space-y-3 rounded-md border border-border p-3" data-testid="pack-workbench">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-medium text-muted-foreground" data-testid="pack-workbench-coverage">
                 {coverage ? t("packs.editor.coverageAdvisory", { covered: coverage.covered, total: coverage.total }) : t("packs.editor.coverageUnknown")}
               </p>
-              <button type="button" data-testid="pack-workbench-recompute" onClick={() => void recomputeCoverage()} className="shrink-0 text-xs text-primary underline">
+              <Button variant="bare" type="button" data-testid="pack-workbench-recompute" onClick={() => void recomputeCoverage()} className="shrink-0 text-xs text-primary underline">
                 {t("packs.editor.recompute")}
-              </button>
+              </Button>
             </div>
             {coverage && coverage.missing.length > 0 && (
               <div className="flex flex-wrap gap-1.5" data-testid="pack-workbench-gaps">
                 {coverage.missing.map((path) => (
-                  <button
+                  <Button variant="bare"
                     key={path}
                     type="button"
                     data-testid={`pack-workbench-gap-${path}`}
@@ -1257,7 +1258,7 @@ function PackDraftEditor({
                     className="rounded-full border border-border px-2 py-0.5 font-mono text-[10px] text-muted-foreground hover:text-foreground"
                   >
                     {path}
-                  </button>
+                  </Button>
                 ))}
               </div>
             )}
@@ -1668,7 +1669,7 @@ function AgentResourcesPicker({
         {names.map((name) => {
           const on = (resources?.[dim] ?? []).includes(name);
           return (
-            <button
+            <Button variant="bare"
               key={name}
               type="button"
               onClick={() => toggleChip(dim, name)}
@@ -1678,7 +1679,7 @@ function AgentResourcesPicker({
               data-testid={`pack-agent-resource-chip-${name}`}
             >
               {name}
-            </button>
+            </Button>
           );
         })}
       </div>
@@ -1751,7 +1752,7 @@ function AgentResourcesPicker({
                         {fallback.map((tool) => {
                           const on = (declared ?? []).includes(tool);
                           return (
-                            <button
+                            <Button variant="bare"
                               key={tool}
                               type="button"
                               aria-pressed={on}
@@ -1762,7 +1763,7 @@ function AgentResourcesPicker({
                               data-testid={`pack-agent-tool-leaf-${index}-${server}-${tool}`}
                             >
                               {tool}
-                            </button>
+                            </Button>
                           );
                         })}
                       </div>

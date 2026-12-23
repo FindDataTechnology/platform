@@ -9,6 +9,7 @@ import { listTraceTurns, getTraceTurn, type TraceTurnSummary, type TraceEvent } 
 import { PageShell } from "@/components/ui/page-shell";
 import { SkeletonList, EmptyState, ErrorState } from "@/components/ui/states-kit";
 import { reasonOf, reasonLine } from "@/lib/trace-reason";
+import { Button } from "@/components/ui/button";
 
 function fmtTime(ts: number): string {
   return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -107,7 +108,7 @@ function TurnList() {
                   </td>
                   <td className="py-2">
                     {turn.fleet && (
-                      <button
+                      <Button variant="bare"
                         type="button"
                         className="rounded bg-primary/15 px-1.5 py-0.5 text-xs text-primary hover:bg-primary/25"
                         title={t("trace.fleetBadge")}
@@ -118,7 +119,7 @@ function TurnList() {
                         }}
                       >
                         {t("trace.fleetBadge")}: {turn.fleet.memberTitle ?? turn.fleet.memberId}
-                      </button>
+                      </Button>
                     )}
                     {turn.hasError && (
                       <span className="rounded bg-destructive/15 px-1.5 py-0.5 text-xs text-destructive">
@@ -133,14 +134,14 @@ function TurnList() {
           </div>
         )}
         {offset > 0 && (
-          <button className="mt-3 mr-3 text-sm underline text-muted-foreground" onClick={() => load(Math.max(offset - PAGE, 0))}>
+          <Button variant="bare" className="mt-3 mr-3 text-sm underline text-muted-foreground" onClick={() => load(Math.max(offset - PAGE, 0))}>
             {t("trace.prev")}
-          </button>
+          </Button>
         )}
         {offset + turns.length < total && (
-          <button className="mt-3 text-sm underline text-muted-foreground" onClick={() => load(offset + PAGE)}>
+          <Button variant="bare" className="mt-3 text-sm underline text-muted-foreground" onClick={() => load(offset + PAGE)}>
             {t("trace.next")}
-          </button>
+          </Button>
         )}
       </div>
     </PageShell>
@@ -161,7 +162,7 @@ function TraceEventRow({ ev }: { ev: TraceEvent }) {
   const shown = reasonText.length > 200 ? `${reasonText.slice(0, 200)}…` : reasonText;
   return (
     <div className="border-b border-border/50" data-testid="trace-event-row">
-      <button
+      <Button variant="bare"
         className="w-full flex items-baseline gap-3 py-1.5 text-left hover:bg-muted/40"
         onClick={() => setOpen((v) => !v)}
       >
@@ -177,7 +178,7 @@ function TraceEventRow({ ev }: { ev: TraceEvent }) {
             </span>
           ) : null}
         </span>
-      </button>
+      </Button>
       {open && (
         <pre className="mx-[88px] mb-2 max-h-72 overflow-auto rounded border border-border bg-muted/40 p-2 text-xs">
           {JSON.stringify(ev.payload, null, 2)}
@@ -233,12 +234,12 @@ function TurnDetail() {
         ) : undefined
       }
       actions={
-        <button
+        <Button variant="bare"
           className="text-sm text-muted-foreground hover:text-foreground"
           onClick={() => navigate("/trace")}
         >
           ← {t("trace.back")}
-        </button>
+        </Button>
       }
       data-testid="trace-detail-page"
       bodyClassName="py-2"

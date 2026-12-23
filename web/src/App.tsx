@@ -40,6 +40,7 @@ import { settingsPath } from "@/components/settings/sections";
 import { WanxingCopilotHost } from "@/components/WanxingCopilotHost";
 import { useAppConfig } from "@/hooks/useAppConfig";
 import { refreshAppConfig } from "@/lib/app-config-store";
+import { Button } from "@/components/ui/button";
 
 // The desktop nav rail has three states (openspec: shell-space-ownership, D1).
 // The persistence key is the old boolean one — `"true"` still means "icon" — so
@@ -337,13 +338,13 @@ export default function App() {
       <div className="flex h-dvh items-center justify-center bg-background p-6 text-center" data-testid="auth-error">
         <div>
           <p className="text-sm font-medium text-destructive">{t("login.loadFailed", { error: auth.error })}</p>
-          <button
+          <Button variant="bare"
             type="button"
             onClick={() => void auth.refresh()}
             className="mt-4 rounded-md bg-primary-deep px-4 py-2 text-sm font-medium text-primary-foreground"
           >
             {t("chat.retry")}
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -470,7 +471,7 @@ export default function App() {
           (PageShell, driven by data-nav on this wrapper) so it never covers
           a page title. */}
       {navState === "hidden" && (
-        <button
+        <Button variant="bare"
           type="button"
           onClick={() => setNav("expanded")}
           aria-label={t("nav.recall")}
@@ -479,7 +480,7 @@ export default function App() {
           className="fixed left-2 top-2.5 z-30 hidden rounded-md border border-border bg-card p-1.5 text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground md:block"
         >
           <PanelLeft className="h-4 w-4" aria-hidden="true" />
-        </button>
+        </Button>
       )}
       {/* Below md, every surface that is NOT chat needs its own way into the
           drawer: the chat header carries the toggle, but the market / tuning /
@@ -487,7 +488,7 @@ export default function App() {
           on whatever page they were on (measured 2026-11-09 at 640px: sidebar
           gone, no affordance). One shell-level control covers them all. */}
       {!navOpen && !location.pathname.startsWith("/chat") && (
-        <button
+        <Button variant="bare"
           type="button"
           onClick={() => setNavOpen(true)}
           aria-label={t("nav.openMenu")}
@@ -496,7 +497,7 @@ export default function App() {
           className="fixed left-2 top-2.5 z-30 rounded-md border border-border bg-card p-1.5 text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground md:hidden"
         >
           <PanelLeft className="h-4 w-4" aria-hidden="true" />
-        </button>
+        </Button>
       )}
       {/* Below md: the same rail as an overlay drawer. Backdrop click dismisses. */}
       {navOpen && (

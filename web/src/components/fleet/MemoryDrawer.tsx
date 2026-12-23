@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getPackDeclaration, getPackPolicy, listDeployerMemoryEntries, type MemoryEntry, type PackDeclaration, type PackPolicy } from "@/api/memory";
+import { Button } from "@/components/ui/button";
 
 const LAYERS = ["L0", "L1", "L2"] as const;
 
@@ -84,20 +85,20 @@ export function MemoryDrawer({
     <div className="flex h-full flex-col" data-testid="fleet-memory-drawer">
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <div className="text-sm font-semibold">{t("memory.deployer.title")}</div>
-        <button className="text-xs text-muted-foreground hover:text-foreground" onClick={onClose} data-testid="fleet-memory-close">
+        <Button variant="bare" className="text-xs text-muted-foreground hover:text-foreground" onClick={onClose} data-testid="fleet-memory-close">
           {t("memory.deployer.close")}
-        </button>
+        </Button>
       </div>
       <div className="flex flex-wrap items-center gap-1 border-b border-border px-4 py-2">
         {([null, ...LAYERS] as const).map((l) => (
-          <button
+          <Button variant="bare"
             key={String(l)}
             className={`rounded-md px-2 py-0.5 text-xs ${layer === l ? "bg-primary/15 text-primary" : "text-muted-foreground hover:bg-muted"}`}
             onClick={() => setLayer(l)}
             data-testid={`fleet-memory-layer-${l ?? "all"}`}
           >
             {l ?? t("memory.all")}
-          </button>
+          </Button>
         ))}
         <span className="ml-auto text-xs text-muted-foreground">{fleetRootKey ?? "—"}{scope ? ` / ${scope}` : ""}</span>
       </div>
@@ -108,14 +109,14 @@ export function MemoryDrawer({
           PACK, so the same document governs every team landed from it. */}
       {rootKey ? (
         <div className="border-b border-border px-4 py-2" data-testid="fleet-memory-policy">
-          <button
+          <Button variant="bare"
             className="flex w-full items-center justify-between text-xs text-muted-foreground hover:text-foreground"
             onClick={() => setPolicyOpen((v) => !v)}
             data-testid="fleet-memory-policy-toggle"
           >
             <span>{t("memory.policy.title")}</span>
             <span className="font-mono">{policyOpen ? "−" : "+"}</span>
-          </button>
+          </Button>
 
           {policyOpen ? (
             policyDegraded ? (

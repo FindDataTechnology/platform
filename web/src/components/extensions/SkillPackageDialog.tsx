@@ -140,7 +140,7 @@ export function SkillPackageDialog({
             onChange={(e) => handlePick(e.target.files?.[0] ?? null)}
             data-testid="skill-package-file-input"
           />
-          <button
+          <Button variant="bare"
             type="button"
             onClick={() => fileInput.current?.click()}
             className="flex w-full flex-col items-center gap-1 rounded-md border border-dashed border-input px-4 py-6 text-muted-foreground hover:border-primary/50 hover:text-foreground"
@@ -149,7 +149,7 @@ export function SkillPackageDialog({
             <Icon name="upload" size={18} />
             <span>{file ? file.name : t("extensions.skills.package.pick")}</span>
             {file && <span className="text-xs">{fmtBytes(file.size)}</span>}
-          </button>
+          </Button>
 
           {loading && (
             <p className="text-sm text-muted-foreground" data-testid="skill-package-loading">

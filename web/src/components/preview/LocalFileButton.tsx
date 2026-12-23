@@ -9,6 +9,7 @@ import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Eye } from "lucide-react";
 import { usePreviewStore } from "@/hooks/usePreviewStore";
+import { Button } from "@/components/ui/button";
 
 export function LocalFileButton({ className }: { className?: string }) {
   const { t } = useTranslation();
@@ -30,7 +31,7 @@ export function LocalFileButton({ className }: { className?: string }) {
           e.target.value = "";
         }}
       />
-      <button
+      <Button variant="bare"
         type="button"
         onClick={() => inputRef.current?.click()}
         data-testid="preview-local-open"
@@ -39,7 +40,7 @@ export function LocalFileButton({ className }: { className?: string }) {
         className={className}
       >
         <Eye className="h-4 w-4" aria-hidden="true" />
-      </button>
+      </Button>
     </>
   );
 }

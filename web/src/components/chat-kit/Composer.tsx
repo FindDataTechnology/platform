@@ -38,6 +38,8 @@ import { uploadFile } from "@platform/core";
 import { usePreviewStore } from "@/hooks/usePreviewStore";
 import { fileUrl, type FileRef } from "@/lib/file-preview";
 import { mentionTriggerAt } from "@platform/core";
+import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
 
 // One attached document chip. `key` is the local chip identity — the server
 // document id doesn't exist until the upload resolves.
@@ -633,24 +635,24 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
                     <Paperclip className="h-3 w-3 text-muted-foreground" />
                   )}
                   {a.preview ? (
-                    <button
+                    <Button variant="bare"
                       type="button"
                       onClick={() => previewAttachment(a)}
                       aria-label={t("preview.openInDrawer")}
                       className="max-w-[12rem] truncate underline-offset-2 hover:underline focus-visible:underline"
                     >
                       {a.name}
-                    </button>
+                    </Button>
                   ) : (
                     <span className="max-w-[12rem] truncate">{a.name}</span>
                   )}
-                  <button
+                  <Button variant="bare"
                     onClick={() => removeAttachment(a.key)}
                     aria-label={a.state === "uploading" ? t("composer.cancelUpload") : t("composer.removeAttachment")}
                     className="-my-1 rounded p-1 text-muted-foreground hover:text-foreground"
                   >
                     <X className="h-3 w-3" aria-hidden="true" />
-                  </button>
+                  </Button>
                 </span>
               ))}
             </div>
@@ -683,14 +685,14 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
                   <TriangleAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
                   <span className="min-w-0 break-words">{voiceState.message}</span>
                   {voiceState.connect?.panel && <ConnectCta panel={voiceState.connect.panel} testId="composer-voice-connect" />}
-                  <button
+                  <Button variant="bare"
                     type="button"
                     onClick={() => recorder.dismissError()}
                     aria-label={t("composer.voice.dismiss")}
                     className="-my-1 rounded p-1 text-muted-foreground hover:text-foreground"
                   >
                     <X className="h-3 w-3" aria-hidden="true" />
-                  </button>
+                  </Button>
                 </>
               )}
             </div>
@@ -712,7 +714,7 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
                     and transcribe. Hidden when voice is unavailable or the
                     browser has no MediaRecorder (the file entry still works). */}
                 {canRecord && (
-                  <button
+                  <Button variant="bare"
                     type="button"
                     onClick={toggleRecording}
                     disabled={voiceState.kind === "transcribing"}
@@ -735,7 +737,7 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
                     ) : (
                       <Mic className="h-4 w-4" aria-hidden="true" />
                     )}
-                  </button>
+                  </Button>
                 )}
                 {
                   /* Typing is never disabled — a local-first product must absorb the
@@ -745,7 +747,7 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
                      submission shows the in-progress spinner through the blind
                      window until agent_start takes over; otherwise Send. */
                   isStreaming ? (
-                <button
+                <Button variant="bare"
                   onClick={() => {
                     // Real stop (live-runtime-control): the server cancels the
                     // run in the child; the local finalize below stays the
@@ -761,7 +763,7 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
                   )}
                 >
                   <Square className="h-3 w-3 fill-current" />
-                </button>
+                </Button>
               ) : promptInFlight ? (
                 <span
                   role="status"
@@ -772,7 +774,7 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
                   <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                 </span>
               ) : (
-                <button
+                <Button variant="bare"
                   onClick={submit}
                   disabled={!canSend}
                   aria-label={t("composer.send")}
@@ -783,7 +785,7 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
                   )}
                 >
                   <ArrowUp className="h-4 w-4" />
-                </button>
+                </Button>
                   )
                 }
               </>
@@ -815,7 +817,7 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
             e.target.value = "";
           }}
         />
-        <textarea
+        <Textarea unstyled
           ref={textareaRef}
           value={value}
           onChange={(e) => {

@@ -207,7 +207,7 @@ function AssistantTurnBase({
       {/* Turn actions: revealed on hover, keyboard-accessible always. */}
       <div className="ml-auto flex items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
         {answerText && voice.available && !turn.streaming && (
-          <button
+          <Button variant="bare"
             type="button"
             onClick={speak}
             aria-label={speaking ? t("turn.speakStop") : t("turn.speak")}
@@ -226,10 +226,10 @@ function AssistantTurnBase({
             ) : (
               <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-          </button>
+          </Button>
         )}
         {answerText && (
-          <button
+          <Button variant="bare"
             type="button"
             onClick={copy}
             aria-label={copied ? t("turn.copied") : t("turn.copy")}
@@ -242,10 +242,10 @@ function AssistantTurnBase({
             ) : (
               <Copy className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-          </button>
+          </Button>
         )}
         {onRegenerate && !turn.streaming && (
-          <button
+          <Button variant="bare"
             type="button"
             onClick={onRegenerate}
             aria-label={t("turn.regenerate")}
@@ -253,7 +253,7 @@ function AssistantTurnBase({
             className="grid h-6 w-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+          </Button>
         )}
       </div>
       <div className="flex flex-col gap-2 border-l border-border pl-4">

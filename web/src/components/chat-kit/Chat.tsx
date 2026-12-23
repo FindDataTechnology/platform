@@ -20,6 +20,7 @@ import { AssistantTurn } from "./AssistantTurn";
 import { AssistantTurnKit } from "./AssistantTurnKit";
 import { chatKitComponentsEnabled } from "@/lib/chat-kit-flag";
 import type { ClientMessage, ChatTurn } from "@platform/core";
+import { Button } from "@/components/ui/button";
 
 interface Props {
   send: (m: ClientMessage) => void;
@@ -296,7 +297,7 @@ export function Chat({ send, onPrefill }: Props) {
         ) : (
           <div className="mx-auto flex max-w-4xl flex-col gap-6">
             {showLoadEarlier && (
-              <button
+              <Button variant="bare"
                 type="button"
                 onClick={loadEarlier}
                 disabled={loadingEarlier}
@@ -304,7 +305,7 @@ export function Chat({ send, onPrefill }: Props) {
                 className="mx-auto rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
               >
                 {t("chat.loadEarlier", { count: remaining })}
-              </button>
+              </Button>
             )}
             {visibleRounds.map((round) => {
               const userTurn = round.user;
@@ -391,23 +392,23 @@ function QueuedBubble({
               })
             : t("chat.queuedIdle")}
         </span>
-        <button
+        <Button variant="bare"
           type="button"
           data-testid="queued-cancel"
           onClick={() => currentSessionId && send({ type: "stop_turn", id: currentSessionId })}
           className="rounded-full border border-border px-2 py-0.5 hover:bg-muted hover:text-foreground"
         >
           {t("chat.queuedCancel")}
-        </button>
+        </Button>
         {queued.waitingOn && (
-          <button
+          <Button variant="bare"
             type="button"
             data-testid="queued-preempt"
             onClick={() => send({ type: "stop_turn", id: queued.waitingOn!.id })}
             className="rounded-full border border-border px-2 py-0.5 hover:bg-muted hover:text-foreground"
           >
             {t("chat.queuedPreempt")}
-          </button>
+          </Button>
         )}
       </div>
     </div>

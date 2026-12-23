@@ -336,14 +336,14 @@ export function McpServerForm({ open, onOpenChange, server, initialConfig, setup
             </div>
           )}
           {connectPath && (
-            <button
+            <Button variant="bare"
               type="button"
               onClick={() => navigate(connectPath)}
               className="self-start text-xs text-primary underline hover:text-primary/80"
               data-testid="form-connect-link"
             >
               {t("extensions.mcp.goConnect")}
-            </button>
+            </Button>
           )}
 
           {/* Bundled servers whose deployment wiring lives in its own settings

@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { STATE_STYLES } from "@/components/fleet/stateStyles";
 import { objectUrl, decisionSummaryText } from "@/lib/object-links";
+import { Select } from "@/components/ui/select";
 
 export interface ManageFleet {
   id: string;
@@ -144,7 +145,7 @@ export function TeamsManagementView({
             data-testid={`teams-row-name-input-${f.id}`}
           />
         ) : (
-          <button
+          <Button variant="bare"
             type="button"
             className="truncate text-left font-medium hover:underline"
             onClick={() => {
@@ -155,7 +156,7 @@ export function TeamsManagementView({
             data-testid={`teams-row-name-${f.id}`}
           >
             {f.name}
-          </button>
+          </Button>
         )}
         {rowErrors[f.id] ? (
           <p className="mt-0.5 text-xs text-destructive" data-testid={`teams-row-error-${f.id}`}>
@@ -181,7 +182,7 @@ export function TeamsManagementView({
         ) : null}
       </td>
       <td className="px-3 py-2">
-        <select
+        <Select unstyled
           className="h-7 rounded-md border border-border bg-background px-1 text-xs"
           value={f.defaultModel ?? ""}
           onChange={(e) => void patchModel(f, e.target.value)}
@@ -193,7 +194,7 @@ export function TeamsManagementView({
               {m.id}
             </option>
           ))}
-        </select>
+        </Select>
       </td>
       <td className="px-3 py-2 text-muted-foreground">{f.memberCount ?? 0}</td>
       <td className="px-3 py-2 text-muted-foreground" data-testid={`teams-row-decisions-${f.id}`}>
@@ -319,7 +320,7 @@ export function TeamsManagementView({
             <tbody data-testid="teams-archived-group">
               <tr className="border-b border-border/60">
                 <td colSpan={7} className="px-3 py-2">
-                  <button
+                  <Button variant="bare"
                     type="button"
                     onClick={() => setArchivedOpen((v) => !v)}
                     aria-expanded={archivedOpen}
@@ -332,7 +333,7 @@ export function TeamsManagementView({
                       <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
                     )}
                     {t("fleets.archivedGroup", { count: archivedFleets.length })}
-                  </button>
+                  </Button>
                 </td>
               </tr>
               {archivedOpen ? archivedFleets.map(renderRow) : null}

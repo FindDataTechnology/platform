@@ -591,7 +591,7 @@ export function FlowBoardPage() {
   return (
     <PageShell title={t("flows.title")} titleTestId="flow-board-title">
       <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
-        <select
+        <Select unstyled
           value={projectFilter}
           onChange={(e) => setProjectFilter(e.target.value)}
           className="h-7 rounded-md border border-input bg-background px-2 text-xs"
@@ -601,7 +601,7 @@ export function FlowBoardPage() {
           <option value="all">{t("flows.project.all")}</option>
           <option value="default">{t("sidebar.defaultProject")}</option>
           {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
+        </Select>
         <Select
           value={editPick}
           onChange={(e) => setEditPick(e.target.value)}
@@ -716,9 +716,9 @@ export function FlowBoardPage() {
                   <ul className="divide-y divide-border">
                     {listBoard.columns[col].map((c) => (
                       <li key={c.id} className="flex flex-wrap items-center gap-2 py-2 text-xs" data-testid="flow-list-row" data-card-id={c.id}>
-                        <button className="text-left font-medium hover:underline" onClick={() => void openCard(c)}>
+                        <Button variant="bare" className="text-left font-medium hover:underline" onClick={() => void openCard(c)}>
                           {c.title || c.prompt}
-                        </button>
+                        </Button>
                         <span className="text-muted-foreground">{stationLabelOf(c)}</span>
                         {c.card?.labels?.length ? <span>{c.card.labels.map((l) => `#${l}`).join(" ")}</span> : null}
                         {c.card?.dueAt ? <span className="text-muted-foreground">{c.card.dueAt}</span> : null}
@@ -734,9 +734,9 @@ export function FlowBoardPage() {
                   <ul className="divide-y divide-border">
                     {listBoard.bypass[g].map((c) => (
                       <li key={c.id} className="flex flex-wrap items-center gap-2 py-2 text-xs" data-testid="flow-list-row" data-card-id={c.id}>
-                        <button className="text-left font-medium hover:underline" onClick={() => void openCard(c)}>
+                        <Button variant="bare" className="text-left font-medium hover:underline" onClick={() => void openCard(c)}>
                           {c.title || c.prompt}
-                        </button>
+                        </Button>
                         <span className="text-muted-foreground">{stationLabelOf(c)}</span>
                       </li>
                     ))}

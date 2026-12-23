@@ -245,7 +245,7 @@ export function TeamDirectoryPage() {
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="directory-list">
             {cards.map((entry) => (
               <li key={`${entry.cellId}:${entry.handle}`}>
-                <button
+                <Button variant="bare"
                   type="button"
                   onClick={() => setDetail(entry)}
                   data-testid={`directory-card-${entry.handle}`}
@@ -277,7 +277,7 @@ export function TeamDirectoryPage() {
                       })}
                     </span>
                   </span>
-                </button>
+                </Button>
               </li>
             ))}
           </ul>

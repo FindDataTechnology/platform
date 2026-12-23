@@ -15,6 +15,7 @@ import * as owner from "@/lib/fleet-owner-api";
 import { buildVacantSeats, type VacantEntry } from "@/lib/fleet-vacant-seats";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 
 type ParamDecl = {
   name: string;
@@ -165,7 +166,7 @@ export function FleetTemplateWizard({ pack, onCancel, onDone }: {
                   data-testid={`fleet-wizard-input-${p.name}`}
                 />
               ) : p.type === "enum" ? (
-                <select
+                <Select unstyled
                   className="h-8 rounded-md border border-border bg-background px-2 text-sm"
                   value={String(draft[p.name] ?? p.default ?? "")}
                   onChange={(e) => setField(p, e.target.value)}
@@ -174,7 +175,7 @@ export function FleetTemplateWizard({ pack, onCancel, onDone }: {
                   {(p.options ?? []).map((o) => (
                     <option key={o} value={o}>{o}</option>
                   ))}
-                </select>
+                </Select>
               ) : (
                 <Input
                   value={draft[p.name] === undefined ? "" : String(draft[p.name] as string | number)}

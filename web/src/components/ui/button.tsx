@@ -7,14 +7,44 @@
  */
 import * as React from "react"
 import { cn } from "@/lib/utils"
+import { RECIPE, STATE, type Recipe, type StateName } from "./recipes"
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "default" | "destructive" | "outline" | "secondary" | "ghost" | "link"
+  /**
+   * `bare` = 零视觉：只输出调用方给的 className，不加任何原子件的底色/内距/字号。
+   *
+   * 存在的理由只有一个：让「原生 <button> → Button」这一步可以做到**视觉零变化**的机械替换，
+   * 从而使存量页面先统一到接入面（可被观测、可被统一改版），再逐页做视觉归一。
+   * 它是过渡态，不是设计选项：新增代码不要用；台账里每个文件的 bare 数量就是待还的技术债。
+   */
+  variant?: "default" | "destructive" | "outline" | "secondary" | "ghost" | "link" | "bare"
   size?: "xs" | "sm" | "default" | "lg" | "icon"
+  /**
+   * 控件配方（见 ./recipes.ts）。给了 recipe 就以它为准，variant/size 不再参与。
+   * 与 variant="bare" 互斥：一个控件要么已被归一（recipe），要么还在欠债（bare）。
+   * 此时 className 只允许写布局类（w-full / mt-* / ml-auto …），闸门会查。
+   */
+  recipe?: Recipe
+  /**
+   * 状态叠加，仅与 recipe 搭配使用：
+   * `active` 底色+强调（分段控件选中）、`selected` 只加底色（当前会话行）、
+   * `current` 只加强调（当前项目）。
+   */
+  state?: StateName
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = "default", size = "default", ...props }, ref) => {
+  ({ className, variant = "default", size = "default", recipe, state, ...props }, ref) => {
+    // bare 必须完全短路：连 size 一起跳过，否则 h-10/px-4 会盖掉调用方自己的尺寸类
+    if (variant === "bare") {
+      if (recipe) {
+        throw new Error('Button: recipe 与 variant="bare" 互斥（bare 是待还债务，recipe 是已归一）')
+      }
+      return <button className={className} ref={ref} {...props} />
+    }
+    if (recipe) {
+      return <button className={cn(RECIPE[recipe], state && STATE[state], className)} ref={ref} {...props} />
+    }
     return (
       <button
         className={cn(

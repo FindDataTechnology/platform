@@ -16,6 +16,7 @@ import { ChatSessionMenu } from "@/components/ChatSessionMenu";
 import { LocalFileButton } from "@/components/preview/LocalFileButton";
 import { AssistantPicker, presetDisplayName } from "@/components/AssistantPicker";
 import { toChatHeaderProps } from "./chat-header-adapter";
+import { Button } from "@/components/ui/button";
 
 interface Props {
   send: (m: ClientMessage) => void;
@@ -105,17 +106,16 @@ export function ChatHeaderKit({ send }: Props) {
       <>
         <AssistantPicker send={send} variant="header" />
         <LocalFileButton className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground" />
-        <button
+        <Button recipe="icon.sm"
           type="button"
           ref={overflowRef}
           onClick={() => setMenuOpen(true)}
           data-testid="chat-header-overflow"
           aria-label={t("chat.header.sessionActions")}
           aria-haspopup="menu"
-          className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <MoreHorizontal className="h-4 w-4" />
-        </button>
+        </Button>
       </>
     ),
     labels: {
