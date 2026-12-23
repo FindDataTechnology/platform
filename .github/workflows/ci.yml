@@ -571,6 +571,23 @@ jobs:
             echo "::warning title=Skill pointer gate skipped::no pack checkout at $TIDE_PACK_DIR (fleet-packs is a separate repo); the gate's fixtures run in the unit lane"
           fi
 
+      # 规范注入漂移闸（add-tide-norm-injection 1.3）：技能/persona 正文里的「N 条硬约束」、
+      # 四岗注入集合与词汇正名对，任何一处与源文件（constraints/*.md、两份 CONTEXT.md
+      # Language 节）不一致时，worker 会逐字读旧规范，而没有任何东西会红。与上面的
+      # Skill pointer validity 同一口径：先跑 --self-test（四组负向夹具，不依赖真 pack）；
+      # pack 在 fleet-packs 另一只仓、runner 上没有它的检出 → 显式打 ::warning 跳过
+      # （环境事实，不能装作绿）；真 pack 在时判四组，任一漂移 rc=1，绝不以 warning 放行。
+      - name: Norm drift (pack when checked out)
+        env:
+          TIDE_PACK_DIR: ${{ github.workspace }}/../fleet-packs/tide/tide-coding-roles
+        run: |
+          node scripts/check-tide-norm-drift.mjs --self-test
+          if [ -f "$TIDE_PACK_DIR/manifest.json" ]; then
+            node scripts/check-tide-norm-drift.mjs --pack "$TIDE_PACK_DIR"
+          else
+            echo "::warning title=Norm drift gate skipped::no pack checkout at $TIDE_PACK_DIR (fleet-packs is a separate repo); --self-test still ran above"
+          fi
+
       # 技能结构骨架（equip-skill-structure-gate 2.1）：tide/facet 的 SKILL.md 是 agent
       # **逐字读**的操作手册。缺「环境自检 / 输入契约 / 状态分支 / 输出契约 / guardrails
       # / 入口分型」任一条时，模型只能即兴补，而且没有任何东西会红——这和上面那条
