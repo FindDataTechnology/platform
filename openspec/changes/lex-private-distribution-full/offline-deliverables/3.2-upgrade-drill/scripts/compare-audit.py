@@ -67,12 +67,15 @@ def compare_lists(
     # 3.2 design §5 的判定是「行数不变、校验和一致」。`--ignore row_count` /
     # `--ignore content_checksum`（或 config_hash）会把这条判据的两半一起关掉：
     # 实测 10 行 → 4 行 + 校验和全变，两个都 ignore 后判 PASS exit 0。
-    # 校验和别名算同一个概念：忽略任一个都不算还有校验和判据。
+    # 更隐蔽的一种：只 `--ignore content_checksum`（或 config_hash）——10 行没变、
+    # 校验和全变，旧口径判 PASS exit 0，校验和那一半判据整条被关掉（实测）。
+    # 口径：校验和是 design §5 的必判项，任何一个都不许被 --ignore 排除；
+    # 行数可与校验和一起判，单独 ignore row_count 仍允许（有校验和兜底）。
     checksum_fields = {"content_checksum", "config_hash"}
-    if "row_count" in ignored and ignored & checksum_fields:
+    if ignored & checksum_fields:
         raise AuditInputError(
-            "ignore 不能同时排除 row_count 与校验和（content_checksum/config_hash）："
-            "design §5 要求「行数不变、校验和一致」，两半都关掉等于没判"
+            "ignore 不能排除校验和（content_checksum/config_hash）："
+            "design §5 要求「行数不变、校验和一致」，校验和是必判项，关掉等于没判"
         )
 
     all_keys = set(base_map) | set(curr_map)
