@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 51
+version: 52
 updated: 2026-12-23
 vision: tide 是「人给意图、机器给证据」的开发舰队：目标写成产品蓝图与用户故事，故事拆成 change 与卡，卡在隔离树里并行实施，完成由确定性 gate 判，合并只在 implement/review/verify 三行证据齐备时放行；任何时刻的进度与证据都能从台账读出。
 problem: 直到今天，tide 的机制全部长在代码与台账里，没有故事级的承诺载体：派发、实施、验证、 合并准入、预算各自有命令，却没有任何一处回答「tide 向使用者承诺了什么、哪条已验证、 缺口在哪」。后果是所有自修只有机制面登记，蓝图看板永远不覆盖 tide 自身；机制退化 （例如 gate 长期 0 次 pass、unknown 被折算成 pass）也没有故事级判据能红。
@@ -1078,7 +1078,81 @@ user_stories:
     given: 一张 steward/merge 占位卡（--merge）
     when: worker 回合 settle 后跑自动 regate（以及预检 regate）
     then: 只有交付确实是 main 的祖先且 admit/契约 gate 全过时才落 done；交付不在 main 时保持 ready/blocked 交给 steward，不出现「台账 done 但 main 里没有交付」的假收口
+- id: us-tide-intra-change-parallel
+  title: 同一个 change 的多张卡能并行占多槽——白名单不相交才放行，done 即小步合入 drive 分支
+  as_a: 操作者
+  i_want: 同一 change 中文件白名单不相交、needs 已满足的卡能被多个槽同时领取（上限取 tide-policy 的 batch.maxConcurrentCardsPerChange，默认 3），白名单相交的卡按 conflictPolicy=serialize 自动串行；每张卡 done 就把交付小步 rebase 合入 drive/<change>，不必等整 change 的卡全跑完才第一次合
+  so_that: 18 个槽不再被 18 个不同 change 各占一张卡（基线同 change 并发 1.00、并行占比 0.1%）；一个 change 的等待从「卡数 × 单卡时长」压到接近关键路径（change 事务化 P2）
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  links:
+    changes:
+    - tide-intra-change-parallel
+  acceptance:
+  - id: A1
+    given: 同一 change 的两张卡 needs 已满足且 file whitelist 不相交，空槽充足
+    when: 泵派发并领取卡
+    then: 两卡被不同槽并行领取（intra_change_concurrency > 1，基线 1.00；intra_change_parallel_share > 0，基线 0.1%）；同 change 并发达到 batch.maxConcurrentCardsPerChange（默认 3）后不再领新卡
+  - id: A2
+    given: 同一 change 的两张卡 file whitelist 相交，batch.conflictPolicy=serialize
+    when: 泵尝试派发第二张卡
+    then: 第二张卡保持 queued/offered 直到第一张 done，两卡不并行写同一文件
+  - id: A3
+    given: 同一 change 第一张卡 done 而其余卡仍在跑
+    when: 泵执行交付合入
+    then: 该卡交付小步 rebase/merge 进 drive/<change> 并写具名事件；冲突时该卡标 blocked 留痕
+- id: us-tide-merge-queue-preview-ci
+  title: 合并队列 + 合并预览 CI——每批 rebase 预览判绿才原子落 main，红只退这一批
+  as_a: 操作者
+  i_want: change 通过全部卡与 review/verify 后由合并队列把交付 rebase 到 main 生成 per-change 预览快照、只跑该批 CI 与契约 gate，绿了原子合入 main（带 changeId），红或超时只退该批并具名标 blocked，不冻结别的批；ci-reader 只把 main 红报为事故并自动立 fix-ci
+  so_that: CI 连带冻结归零（基线 ci_collateral_wait_hours 358.1h 已结束 + 117.4h 在等），落地等待 p90 从 1725.4min 降到 <60min，merge 积压从 462.9h / 47 张压到 0（change 事务化 P3）
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  links:
+    changes:
+    - tide-merge-queue-preview-ci
+  acceptance:
+  - id: A1
+    given: 一批已通过 review/verify 的 change 交付进入合并队列
+    when: 队列把交付 rebase 到 main 生成预览快照并跑该批 CI + 契约 gate
+    then: 全绿 → 一次原子 merge/squash commit 落 main 且提交信息带 changeId；预览红/超时 → 只退该批（按 maxAttemptsBeforeBlocked 重试后 blocked 具名），其它批照常排队不冻结
+  - id: A2
+    given: main 快照 CI 红且存在等待中的 merge 卡
+    when: tide-ci-reader 判词
+    then: 只报 main 事故并按既有规则立 fix-ci-*（fix-forward），不把红传播成其它 change 的 merge 卡 skip_ci_pending 等待（ci_collateral_wait_hours → 0，基线 358.1h + 117.4h）
+  - id: A3
+    given: tide-policy 的 mergeQueue 配置（trainBatchSize=3、previewTimeoutMin=30、pinGreenBaseline=true、maxAttemptsBeforeBlocked=2）
+    when: 合并队列排队、选基线与超时重试
+    then: 基线取最近绿快照；单批预览超时按 maxAttemptsBeforeBlocked 重试后标 blocked；准出落地等待 p90 < 60min（基线 1725.4min）、merge_backlog_hours → 0（基线 462.9h / 47 张）
+- id: us-tide-change-db-first
+  title: change 状态数据库优先——PG 是唯一真源，openspec 文件只是渲染产物
+  as_a: 操作者
+  i_want: change 的存在、阶段与契约以 PG changes 表为准，openspec/changes/<id>/ 下的 proposal/tasks/tasks.yaml 由行渲染；立案只写 PG、下一拍即可被泵调度，不必先 commit/push main；pull-plan 从 PG 派生，去掉 change-level mode
+  so_that: 消除「未 commit 泵看不见」「change dir missing」「归档 sweep 丢状态」这些文件系统与 git 不同步造成的空转（change 事务化 P4）
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  links:
+    changes:
+    - tide-change-db-first
+  acceptance:
+  - id: A1
+    given: 一条新 change 仅写入 PG changes 表（未 commit 到 git、openspec 无目录）
+    when: 泵下一拍规划
+    then: 发现该 change 并进入 first_dispatch；同时 openspec/changes/<id>/{proposal.md,tasks.md,tasks.yaml,.openspec.yaml} 由该行渲染出等价内容且幂等；旧文件缺失不再导致 change dir missing 空转
+  - id: A2
+    given: 既有 change 从 openspec 文件回填迁入 changes 表
+    when: 回填两次并派生调度计划（pull-plan）
+    then: 回填幂等、行为等价；pull-plan 从 PG 派生且不再有 change-level mode 判定；旧实现下该例变红
 history:
+- version: 52
+  date: '2026-12-23'
+  note: 新增 us-tide-intra-change-parallel / us-tide-merge-queue-preview-ci / us-tide-change-db-first（change 事务化 P2–P4）并登记三个对应 change 骨架；三者均待泵 first_dispatch 排队消化（P1 在跑）。
 - version: 51
   date: '2026-12-23'
   note: 新增 us-tide-landing-truthful（change 事务化 P1：部署树占用 main 致 992 次前滚失败 + steward/merge 假收口）并登记 tide-landing-truthful；P2–P4 战役路线见 docs/tide-change-batch-design.md §11。
