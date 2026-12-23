@@ -1,6 +1,9 @@
-# tide-merge-queue-preview-ci
+# tide-merge-queue-preview-ci Specification
 
-## ADDED Requirements
+## Purpose
+P0 实测（docs/tide-change-batch-design.md §1、§8）： ci_collateral_wait_hours = **358.1h** 已结束 + **117.4h** 在等（≈475 slot·h，占 18 槽×168h 的 15.7%）——main 快照 CI 一红，所有等 CI 的 merge 卡一起冻结（gate_missing_ci_only → skip_ci_pending）。 landing_wait_p90_min = **1725.4min**（≈28.8h）。 merge_backlog_hours = **462.9h / 47 张**；
+
+## Requirements
 
 ### Requirement: 合并预览快照判绿才原子落 main
 
