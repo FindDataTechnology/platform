@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 34
-updated: 2026-12-19
+version: 35
+updated: 2026-12-23
 vision: 任何人用自己的机器、一条命令起 facet-core，拿到的能力面与线上是同一份核心代码； 本地与线上只差一份插件清单，重要凭据与台账始终留在用户自己的存储里。
 problem: 本地与线上长期是两套实现：facet/index.js 在核心路径上直接 import registry-bridge， 本地 MCP 目录在运行期远程读我们的 registry；能力目录同样有两份实现（本地 market-catalog.json 静态文件 / 线上 registry 的 Python + MongoDB）；安装链路也分叉。 想自管的客户因此必须自建 fd-mcp-registry
   九件套（mongodb / openbao / keycloak / postgres / otel-collector / prometheus / grafana / registry / auth-server）—— 这恰好就是用户明确要求拆掉的中心化。
@@ -455,6 +455,28 @@ user_stories:
     given: 一个非 tide 团队的成员回合
     when: 回合上下文与 resolver 输出对拍
     then: 回合拿到的上下文面与 surface 一致（roster / memory / knowledge 逐项可追）；负例：只在 tide 路径存在的注入项在另一方缺席 → 判红
+- id: us-facet-work-runtime
+  title: FACET 本地任务执行面——facet work 声明、定时、经 ACP harness 真执行
+  as_a: 单机用户
+  i_want: 用 facet work 声明并管理周期性或一次性任务（创建、暂停、恢复、重跑、取消、查账），由常驻 driver 单时钟触发并经 ACP harness 真跑，进程重启后状态仍可恢复
+  so_that: 巡检等循环任务不再寄生在豆包客户端或 Tide 自建 launcher/slot-worker，FACET 成为统一的执行底座，Tide 只做领域编排
+  status: ready
+  roles:
+  - r-solo
+  domains:
+  - facet
+  links:
+    changes:
+    - facet-work-runtime
+  acceptance:
+  - id: ac-fwr-1
+    given: 临时 FACET_ROOT 与一个 ACP stdio agent（测试用 fake-acp-agent，或本机已登录的 doubao/codex/claude）
+    when: 执行 facet work declare 声明 requires.kinds=["harness"] 的任务，再执行 facet work run-now 或 tick --once
+    then: 经 createSession + AcpHarnessAdapter 真跑一轮，任务落 committed、ledger 记录 executor=harness 且 output 含 agent 回复；没有可用 harness 时诚实落 not_executed/no_executor，绝不伪造 committed
+  - id: ac-fwr-2
+    given: 同 root/space 的任务，一条 state=working 且 leaseExpiresAt 已过期的周期任务，以及一次并发 tick
+    when: 另一进程执行 facet work tick --once（或两个 facet work up 同时启动）
+    then: 并发 tick 只有一个拿到 tick lease、另一个返回 BUSY 且同窗口不重复执行；过期 working 行被结算为失败证据并把 nextAt 推到下一未来窗口，不永久粘在 working、也不静默改判成功
 allowlist:
 - file: facet/task-thread-replier.js
   text: "// Hosted fallback (openspec: task-conversation-surface D1/D2): a worker"
@@ -749,3 +771,6 @@ history:
 - version: 34
   date: '2026-12-19'
   note: 新增 5 条上下文面故事（us-facet-context-surface-declaration / landing / visible-files-surface / receipt / all-teams）——用户 2026-12-19 拍板「可见文件两层统一管 + 所有智能体团队共用 + 挂进 facet-core + 机制全链」；挂 change agent-context-injection。
+- version: 35
+  date: '2026-12-23'
+  note: 新增 us-facet-work-runtime——用户拍板循环任务归 FACET 执行底座、Tide 改用 FACET 任务机制；本故事把 facet work 命令族与 ACP harness 真执行、过期租约恢复立为可判红验收，挂 change facet-work-runtime。

@@ -125,3 +125,29 @@ node --test test/steward-team-contract.test.mjs
 | `lib/steward-twin.js` | 数字分身大脑：记忆召回、未采集标注、委托状三态 |
 
 复用不重造：团队级 a2a 沿用 `agent-team-serving`；派活/收结果沿用 `agent-fleet-orchestration`；拍板队列沿用 `agent-fleet-decision-lane`；业务档案沿用 `server/steward-profile.js`；委托状沿用 `lib/personal-mandate.js`。
+## 4. 值守工作流（定时任务承接）— `lib/steward-duty-workflow.js` + `scripts/steward-duty-run.mjs`
+
+能力解析（上一节）回答「谁持有能力」，本工作流回答「一轮值守怎样独立跑完」：
+
+```bash
+node scripts/steward-duty-run.mjs --duty tide-watch --harness doubao --json
+```
+
+1. **只读采集**（`collectTideWatchInput`）：泵心跳 `~/.facet/dispatch/pump.heartbeat` 与 `tide-launch` / `tide-slot-worker` 进程、`df -k /`、loadavg、`vm.swapusage`、`facet work list --json`、`tide status --json`（台账 open waves）。任一探针失败在结果里落 `ok:false` / `flags`，不伪造健康读数。
+2. **能力解析**（`planDutyRun`）：`tide-watch` → planner（planner 不可用降 strategist；均不可用 `NO_ELIGIBLE_ROLE` 如实失败）；`tide-diagnose` → strategist；升级方固定 `watch.escalate` → steward。可用 `--unavailable a,b` 声明缺位岗位。
+3. **真实 ACP 回合**：`facet chat --harness <h> --pack packs/facet-steward-team/manifest.json --agent <resolved role> --prompt <duty prompt> --json`，物化该岗位 persona 与 `steward-duty` 技能。
+4. **契约校验与落盘**：`parseDutyJsonFromText` + `validateDutyOutput` 要求 `status∈healthy|issue|unknown`、`summary` 非空、`evidence` 非空且每条含 `command`/`result`、`changes` 数组、`escalate` 为 `null` 或 `{to,reason,options?}`、`needsUserDecision` 布尔；报告写到 `~/.facet/data/steward-duty/reports/<stamp>-<duty>-<status>.json`（schema `steward-duty-report/1`）。
+
+退出码（绝不把 unknown 当 pass）：`0`=healthy、`3`=issue（升级字段在输出里）、`4`=unknown、`1`=运行/契约失败（不是判词）、`2`=解析/配置失败（未知 duty、无合规岗位、manifest 不可读）。
+
+现有定时任务职责的承接映射：
+
+| 现有定时任务 | duty | 主值（按能力） | 升级 |
+|---|---|---|---|
+| Tide/Facet 定时巡检（每小时） | `tide-watch` | planner（缺位 strategist） | steward |
+| FACET/Tide 重要迭代盯盘 | `tide-watch`；异常时 `tide-diagnose` | planner / strategist | steward（拍板项带 2–6 选项） |
+| 异常处置与汇报 | `tide-diagnose` | strategist | steward |
+
+真实轮验证（2026-12-24 00:35）：`--duty tide-watch --harness doubao` 解析到 planner，52.0s 返回契约 JSON `status=issue`（pump 心跳 78ms、18 个 slot worker、tide-run-backlog 存活均健康；但磁盘可用 2.48GiB、load15 14.65、swap 75%、openWaves 15 仅展开 6 条明细），escalate 给 steward 并给出 A–E 5 个选项、`needsUserDecision=true`，报告落盘。
+
+接线边界：本节固化「工作流 CLI + 报告」；把 pack+role 做成 `facet work` harness 执行器的内建执行器（work card `input.duty` → `planDutyRun`）另立 change；`facet work` 定时器接线后即可替代外部 cron 触发。

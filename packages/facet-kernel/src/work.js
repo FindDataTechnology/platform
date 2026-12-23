@@ -764,6 +764,72 @@ export function createHarnessExecutor({ name = "harness", capabilities = [], har
   });
 }
 
+/**
+ * Session-backed harness executor: the host injects `openSession(task)` which
+ * returns a `createSession`-style session handle (or `{ session, harness }`)
+ * exposing `turn(text, options)` and `stop()`. The executor owns the lifecycle
+ * (always `session.stop()` in `finally`) and normalizes the turn result into an
+ * evidence draft. `cancelled`/`error`/unknown terminal states are failures —
+ * `unknown` never becomes a pass. A session whose `stop()` throws never
+ * rewrites the verdict.
+ */
+export function createSessionHarnessExecutor({ openSession, name = "harness", capabilities = [] } = {}) {
+  if (typeof openSession !== "function") {
+    fail("INVALID_EXECUTOR", `session harness executor '${name}' needs an openSession(task) function`);
+  }
+  return assertExecutor({
+    name,
+    kind: "harness",
+    capabilities,
+    async execute(task) {
+      const prompt = typeof task?.card?.input?.prompt === "string" ? task.card.input.prompt : "";
+      let session = null;
+      let harnessName = name;
+      try {
+        const opened = await openSession(task);
+        if (isObject(opened) && opened.session) {
+          session = opened.session;
+          if (typeof opened.harness === "string" && opened.harness) harnessName = opened.harness;
+        } else {
+          session = opened;
+        }
+        if (!session || typeof session.turn !== "function" || typeof session.stop !== "function") {
+          return { success: false, output: "", facts: { harness: harnessName }, error: "openSession returned no session with turn/stop" };
+        }
+        const raw = await session.turn(prompt, { taskId: task?.id ?? null });
+        const result = isObject(raw) ? raw : { text: raw };
+        const stopReason = result.stopReason ?? null;
+        const text = typeof result.text === "string" ? result.text : result.text == null ? "" : String(result.text);
+        const hasError = result.error !== undefined && result.error !== null && result.error !== false;
+        // Success only on an explicit normal end (or a legacy handle that
+        // reports no stopReason at all) with no error. `cancelled`, `error` and
+        // any unknown terminal state fail closed.
+        const normalEnd = stopReason === null || stopReason === undefined || stopReason === "end_turn";
+        const success = normalEnd && !hasError;
+        const draft = {
+          success,
+          output: text,
+          facts: { harness: harnessName, ...(stopReason === null ? {} : { stopReason }) },
+          evidence: { stopReason },
+        };
+        if (isObject(result.usage)) draft.usage = result.usage;
+        if (!success) {
+          draft.error = hasError
+            ? (typeof result.error === "string" ? result.error : result.error?.message || String(result.error))
+            : `stopReason '${stopReason}' is not a successful end`;
+        }
+        return draft;
+      } catch (err) {
+        return { success: false, output: "", facts: { harness: harnessName }, error: err?.message || String(err) };
+      } finally {
+        if (session && typeof session.stop === "function") {
+          try { await session.stop(); } catch { /* stop failures do not rewrite the verdict */ }
+        }
+      }
+    },
+  });
+}
+
 // ── Ledger (D9) ─────────────────────────────────────────────────────────────
 
 export function createLocalLedger(store) {
@@ -930,6 +996,28 @@ export function createWorkEngine({
     if (!NOT_EXECUTED_REASONS.includes(reason)) {
       fail("INVALID_NOT_EXECUTED_REASON", `not_executed reason '${reason}' is outside the closed set`, { legal: NOT_EXECUTED_REASONS });
     }
+    // The persisted row is the source of truth: between the tick's due
+    // snapshot and this miss settlement another caller may have cancelled
+    // (`abandoned`), paused, or otherwise transitioned the task. Re-check
+    // first so an honest miss cannot resurrect a cancelled task or flip a
+    // paused one back into the queue.
+    const persisted = store.getTask(task.id);
+    if (!persisted) {
+      return { taskId: task.id, state: task.state ?? null, skipped: true, reason: "task is gone" };
+    }
+    task = persisted;
+    // `abandoned` is ambiguous by design: a cancel sets nextAt=null and must
+    // never run again, while a host restart ("interrupted") keeps the future
+    // window armed and the rhythm continues. Gate on the window, not the word.
+    if (task.state === "abandoned" && task.nextAt == null) {
+      return { taskId: task.id, state: task.state, skipped: true, reason: `task is ${task.state}` };
+    }
+    if (task.state === "not_executed") {
+      return { taskId: task.id, state: task.state, skipped: true, reason: `task is ${task.state}` };
+    }
+    if (task.paused === true) {
+      return { taskId: task.id, state: task.state, paused: true, skipped: true, reason: "task is paused" };
+    }
     task.lastRunAt = iso(nowMs);
     task.lastRunState = "not_executed";
     task.stateReason = reason;
@@ -951,7 +1039,74 @@ export function createWorkEngine({
     return { taskId: task.id, state: "not_executed", reason };
   }
 
+  /**
+   * Merge a skipped-window count into the CURRENT persisted row. A due
+   * snapshot is stale by the time a later task is reached; re-reading here
+   * keeps a cancel/pause issued mid-tick from being overwritten by the count.
+   * Returns the fresh row (or null when the row is gone/terminal/paused).
+   */
+  function recordMissed(taskId, lostWindows, nowMs, { catchUp = false, windowStart = null, capped = false } = {}) {
+    const fresh = store.getTask(taskId);
+    if (!fresh) return null;
+    if ((fresh.state === "abandoned" && fresh.nextAt == null) || fresh.state === "not_executed" || fresh.paused === true) return null;
+    fresh.missedTotal = (fresh.missedTotal ?? 0) + lostWindows;
+    store.putTask(fresh);
+    if (!catchUp) {
+      // The gap is owed whether or not a make-up stands in for it: one round
+      // replaces N periods, so N-1 beats are still lost. The `missed` record
+      // stays for skipped windows only; a catch-up's own run row carries
+      // `missed`, but the counter must not stay at 0 — the read face derives
+      // downtime from it.
+      store.append("missed", {
+        taskId,
+        at: nowMs,
+        missed: lostWindows,
+        capped,
+        windowStart,
+        policy: "skip",
+      });
+    }
+    return fresh;
+  }
+
   function settleWithEvidence(task, evidence, { nowMs, executor, catchUp = false, missed = 0, manual = false, startedAt = nowMs, windowStart = null } = {}) {
+    // The persisted row is the source of truth: while an executor awaited its
+    // turn, another caller may have cancelled the task (`abandoned`). An
+    // in-flight cancellation wins — settlement MUST NOT flip an abandoned row
+    // back to `produced`/`committed`; it only drops the stale lease metadata
+    // and reports the skipped settlement.
+    //
+    // Capture THIS execution's run counter before re-reading: after a stale
+    // worker_lost recovery (or a new window that already started), the row's
+    // runs have advanced past it, and a late draft must not settle the window
+    // twice (measured 2026-12-23: fail + pass ledger rows for one window).
+    const ownedRuns = task.runs ?? 0;
+    const persisted = store.getTask(task.id);
+    if (!persisted) {
+      return { taskId: task.id, state: task.state ?? null, skipped: true, reason: "task is gone" };
+    }
+    task = persisted;
+    if (task.state === "abandoned") {
+      task.leaseHolder = null;
+      task.leaseExpiresAt = null;
+      delete task.deferred;
+      delete task.pendingWindow;
+      task.updatedAt = nowMs;
+      store.putTask(task);
+      return { taskId: task.id, state: "abandoned", skipped: true, reason: "task is abandoned" };
+    }
+    // A settled/advanced row belongs to another round: the in-flight worker
+    // was declared lost (worker_lost) or a newer window already started. The
+    // late draft is a skipped no-op, never a second settlement.
+    if (task.state !== "working" || (task.runs ?? 0) !== ownedRuns) {
+      return { taskId: task.id, state: task.state, skipped: true, reason: `round already ended (state=${task.state})` };
+    }
+    // Settlement ends the task lease: clear the persisted holder/expiry here so
+    // the read face never shows a settled row still owned by a worker. The
+    // deferred path clears them when it persists the handoff (the lease is
+    // released in `finally`), so `complete()` has nothing stale to inherit.
+    task.leaseHolder = null;
+    task.leaseExpiresAt = null;
     const verdict = evaluateEvidence(task.acceptance, evidence, { judge });
     store.append("evidence", {
       taskId: task.id,
@@ -992,6 +1147,8 @@ export function createWorkEngine({
       task: task.id,
       windowStart,
       executor: executor.name,
+      // output text for the read face (the full evidence bundle stays in `evidence` records)
+      output: typeof evidence.output === "string" ? evidence.output : null,
       // legacy/read-surface fields kept for existing readers
       id: `${task.id}:${task.runs + 1}`,
       taskId: task.id,
@@ -1047,6 +1204,29 @@ export function createWorkEngine({
   }
 
   async function executeDue(task, { nowMs, catchUp = false, missed = 0, manual = false } = {}) {
+    // The tick iterates a due snapshot taken before earlier executors ran; by
+    // the time it reaches this task, another process may have cancelled or
+    // paused it. Re-read the persisted row before any mutation so the stale
+    // snapshot cannot commit a cancelled sibling or flip `paused` back to
+    // false (review 2026-12-23, must-fix #1).
+    const persisted = store.getTask(task.id);
+    if (!persisted) {
+      return { taskId: task.id, state: task?.state ?? null, skipped: true, reason: "task is gone" };
+    }
+    task = persisted;
+    // Same distinction as settleNotExecuted: a cancelled row has no window;
+    // an interrupted recurring row keeps its future window and continues.
+    if (task.state === "abandoned" && task.nextAt == null) {
+      return { taskId: task.id, state: task.state, skipped: true, reason: `task is ${task.state}` };
+    }
+    if (task.state === "not_executed") {
+      return { taskId: task.id, state: task.state, skipped: true, reason: `task is ${task.state}` };
+    }
+    // run-now bypasses cadence, never an active lease: a row already
+    // working/leased in another process must not be executed twice.
+    if (task.state === "working" || task.state === "leased") {
+      return { taskId: task.id, state: task.state, skipped: true, reason: `task is ${task.state}` };
+    }
     // Paused rows never enter a lease/working state (2026-12-12): the host
     // enqueue below refuses paused tasks, but that refusal came AFTER the row
     // was patched to `working` — so a fire-on-paused left the row working
@@ -1069,6 +1249,17 @@ export function createWorkEngine({
     if (!lease.ok) {
       return { taskId: task.id, state: task.state, busy: true, holder: lease.lease?.holder ?? null };
     }
+    // Last re-read before the row leaves `pending`: a cancel/pause that landed
+    // while the lease was being taken wins. The lease is released here, not in
+    // the finally below, because the row must not be touched at all.
+    const afterLease = store.getTask(task.id);
+    if (!afterLease || (afterLease.state === "abandoned" && afterLease.nextAt == null)
+      || afterLease.state === "not_executed" || afterLease.paused === true) {
+      store.releaseLease({ kind: "task", key: leaseKey, holder });
+      const state = afterLease?.state ?? null;
+      return { taskId: task.id, state, paused: afterLease?.paused === true, skipped: true, reason: state ? `task is ${state}` : "task is gone" };
+    }
+    task = afterLease;
     try {
       task.leaseHolder = holder;
       task.leaseExpiresAt = lease.lease.expiresAt;
@@ -1087,6 +1278,23 @@ export function createWorkEngine({
       // recurring window so the driver does not re-fire it, releases the lease,
       // and waits for `complete(id,{evidence})` — no premature commit.
       if (draftObj.deferred === true) {
+        // The persisted row is the source of truth: while an executor awaited
+        // its draft, another caller may have cancelled the task (`abandoned`)
+        // or otherwise transitioned it. An in-flight cancellation wins — the
+        // deferred patch MUST NOT resurrect an abandoned row back into
+        // `working` (lease-less `deferred` rows would stick forever waiting
+        // for a `complete()` that no host will ever send).
+        const current = store.getTask(task.id);
+        if (current) task = current;
+        if (task.state !== "working") {
+          if (task.leaseHolder != null || task.leaseExpiresAt != null) {
+            task.leaseHolder = null;
+            task.leaseExpiresAt = null;
+            task.updatedAt = nowMs;
+            store.putTask(task);
+          }
+          return { taskId: task.id, state: task.state, skipped: true, reason: `task is ${task.state}` };
+        }
         const windowStart = task.pendingWindow ?? task.nextAt ?? null;
         task.pendingWindow = windowStart;
         const nextAt = task.cadence && task.cadence.kind !== "at" ? iso(nextOccurrence(task.cadence, nowMs) ?? nowMs) : null;
@@ -1102,10 +1310,25 @@ export function createWorkEngine({
           manual,
           windowStart,
         });
+        // The real worker lease is released by the `finally` below, but the
+        // persisted row still needs a recovery deadline: a host that crashes,
+        // OOMs or loses its runner must not leave the task `working` forever
+        // (review round 4 must-fix #1). Persist a REAL future expiry — the
+        // later of the task lease and the card's own deadline — so a tick
+        // before it leaves the deferred turn alone while a tick past it can
+        // recover the row as worker_lost. The host's complete() before that
+        // expiry still settles normally and clears the field.
+        const deadlineSeconds = Number(task.card?.deadline?.seconds_max);
+        const deadlineMs = Number.isFinite(deadlineSeconds) && deadlineSeconds > 0
+          ? nowMs + deadlineSeconds * 1000
+          : nowMs + taskTtlMs;
+        const recoveryExpiresAt = Math.max(lease.lease.expiresAt, deadlineMs);
         patch(task, "working", {
           updatedAt: nowMs,
           nextAt,
           lastRunAt: iso(nowMs),
+          leaseHolder: null,
+          leaseExpiresAt: recoveryExpiresAt,
           deferred: { executor: executor.name, executorKind: executor.kind, startedAt: iso(nowMs), catchUp, missed, manual, windowStart },
         });
         return { taskId: task.id, state: "working", deferred: true, executor: executor.name };
@@ -1118,6 +1341,58 @@ export function createWorkEngine({
       delete task.leaseHolder;
       delete task.leaseExpiresAt;
     }
+  }
+
+  /**
+   * Recover rows stuck in `working` whose persisted lease has expired (the
+   * worker process died). Settled through the unified evidence path with a
+   * failure draft — never silently re-committed: recurring tasks re-arm the
+   * next future window, one-shots land `predicate_failed`. Rows without a
+   * `leaseExpiresAt` (legacy) are left alone so a starting executor is not
+   * mistaken for a dead one.
+   */
+  function recoverStaleWorking(nowMs) {
+    const recovered = [];
+    const stale = store
+      .listTasks(space)
+      .filter((task) => task.state === "working" && task.leaseExpiresAt !== undefined && task.leaseExpiresAt !== null)
+      .map((task) => ({
+        task,
+        expiresAt: typeof task.leaseExpiresAt === "number" ? task.leaseExpiresAt : Date.parse(task.leaseExpiresAt),
+      }))
+      .filter(({ expiresAt }) => Number.isFinite(expiresAt) && expiresAt <= nowMs)
+      .sort((a, b) => a.expiresAt - b.expiresAt || a.task.id.localeCompare(b.task.id))
+      .map(({ task }) => task);
+    for (const task of stale) {
+      const deferred = isObject(task.deferred) ? task.deferred : {};
+      const executor = {
+        name: deferred.executor ?? "harness",
+        kind: deferred.executorKind ?? "harness",
+      };
+      const evidence = { success: false, output: "", facts: { workerLost: true }, error: "worker_lost: lease expired" };
+      const windowStart = deferred.windowStart ?? task.nextAt ?? null;
+      const startedAt = Date.parse(deferred.startedAt) || nowMs;
+      if (task.leaseHolder) {
+        try {
+          store.releaseLease({ kind: "task", key: task.card?.workbench ?? task.id, holder: task.leaseHolder });
+        } catch { /* a competing holder keeps its own lease */ }
+      }
+      task.leaseHolder = null;
+      task.leaseExpiresAt = null;
+      const result = settleWithEvidence(task, evidence, {
+        nowMs,
+        executor,
+        catchUp: deferred.catchUp === true,
+        missed: deferred.missed ?? 0,
+        manual: deferred.manual === true,
+        startedAt,
+        windowStart,
+      });
+      // A row another path already settled mid-scan is NOT a recovery; only
+      // report the rows this pass actually settled as worker_lost.
+      if (!result.skipped) recovered.push({ ...result, reason: "worker_lost" });
+    }
+    return recovered;
   }
 
   const engine = {
@@ -1174,10 +1449,22 @@ export function createWorkEngine({
       const task = store.getTask(id);
       if (!task) return null;
       const normalized = validateRunCard({ ...card, id });
+      // A terminal row is not revived by an edit: a cancelled `abandoned` row
+      // (nextAt already null — an interrupted one keeps its future window and
+      // continues), `not_executed`, or a one-shot that already settled with no
+      // next window. The host's normal edit face (`updateRecord` / cron PATCH)
+      // always rewrites the cadence, so re-computing nextAt here used to
+      // restart a cancelled task silently (measured 2026-12-23, review round 4
+      // must-fix #2). Replace the card and acceptance, but keep nextAt.
+      const terminal = (task.state === "abandoned" && task.nextAt == null)
+        || task.state === "not_executed"
+        || (task.nextAt == null && (task.state === "committed" || task.state === "predicate_failed"));
       task.card = normalized;
       task.acceptance = normalized.acceptance;
       task.cadence = normalized.cadence;
-      task.nextAt = normalized.cadence ? iso(nextOccurrence(normalized.cadence, nowMs) ?? nowMs) : null;
+      if (!terminal) {
+        task.nextAt = normalized.cadence ? iso(nextOccurrence(normalized.cadence, nowMs) ?? nowMs) : null;
+      }
       task.paused = task.paused || normalized.cadence?.paused === true;
       task.updatedAt = nowMs;
       store.putTask(task);
@@ -1204,6 +1491,11 @@ export function createWorkEngine({
           fail("INVALID_NOT_EXECUTED_REASON", `not_executed needs one reason from ${NOT_EXECUTED_REASONS.join(", ")}`, { legal: NOT_EXECUTED_REASONS });
         }
         if (task.state === "not_executed") fail("TERMINAL_STATE", `task '${id}' is already not_executed and cannot transition`);
+        // `abandoned` cannot move to `not_executed` (TRANSITIONS); the miss
+        // path's own guard would otherwise swallow the illegal move silently.
+        if (task.state === "abandoned") {
+          fail("ILLEGAL_TRANSITION", `task '${id}' cannot move abandoned → not_executed`, { from: task.state, allowed: TRANSITIONS.abandoned });
+        }
         return settleNotExecuted(task, reason, nowMs, evidence ? { evidence } : {});
       }
       if (task.state === "not_executed") {
@@ -1227,6 +1519,11 @@ export function createWorkEngine({
       const nowMs = toMs(now);
       const task = store.getTask(id);
       if (!task) return null;
+      // Terminal rows are not revived by resume: a cancelled (`abandoned`) or
+      // already-not-executed task stays exactly where it is.
+      if (task.state === "abandoned" || task.state === "not_executed") {
+        fail("TERMINAL_STATE", `task '${id}' is ${task.state}; resume does not revive a terminal task`, { state: task.state });
+      }
       task.paused = false;
       task.pausedAt = null;
       // Resume continues from the next FUTURE window; paused windows are not
@@ -1240,7 +1537,14 @@ export function createWorkEngine({
       const task = store.getTask(id);
       if (!task) return null;
       if (task.state === "not_executed") fail("TERMINAL_STATE", `task '${id}' is already not_executed`);
-      return patch(task, "abandoned", { updatedAt: toMs(now), nextAt: null });
+      delete task.deferred;
+      delete task.pendingWindow;
+      return patch(task, "abandoned", {
+        updatedAt: toMs(now),
+        nextAt: null,
+        leaseHolder: null,
+        leaseExpiresAt: null,
+      });
     },
     delete(id) {
       return store.deleteTask(id);
@@ -1251,6 +1555,7 @@ export function createWorkEngine({
       const task = store.getTask(id);
       if (!task) fail("NO_TASK", `no work task '${id}'`);
       if (task.state === "not_executed") fail("TERMINAL_STATE", `task '${id}' is already not_executed`);
+      if (task.state === "abandoned") fail("TERMINAL_STATE", `task '${id}' is abandoned (cancelled) and cannot run again`, { state: "abandoned" });
       // A paused row does not run — manual fire included. Before this guard a
       // fire on a paused task entered `working`, the host refused the turn
       // ("task is paused") and the row stayed working forever; the later
@@ -1296,51 +1601,58 @@ export function createWorkEngine({
       const nowMs = toMs(now);
       const tickLease = store.acquireLease({ kind: "tick", key: space, holder, ttlMs: tickTtlMs, now: nowMs });
       if (!tickLease.ok) {
-        return { ok: false, code: "BUSY", space, holder: tickLease.lease?.holder ?? null, expiresAt: tickLease.lease?.expiresAt ?? null, triggers: [], settled: [], skipped: [] };
+        return { ok: false, code: "BUSY", space, holder: tickLease.lease?.holder ?? null, expiresAt: tickLease.lease?.expiresAt ?? null, recovered: [], triggers: [], settled: [], skipped: [] };
       }
       const triggers = [];
       const settled = [];
       const skipped = [];
       try {
+        const recovered = recoverStaleWorking(nowMs);
         const due = store
           .listTasks(space)
           .filter((task) => !task.paused && task.nextAt && Date.parse(task.nextAt) <= nowMs
             && task.state !== "working" && task.state !== "leased")
           .sort((a, b) => Date.parse(a.nextAt) - Date.parse(b.nextAt) || a.id.localeCompare(b.id));
         for (const task of due) {
-          if (task.cadence?.maxRuns != null && (task.runs ?? 0) >= task.cadence.maxRuns) {
-            patch(task, task.lastRunState === "committed" ? "committed" : task.state, { nextAt: null, updatedAt: nowMs });
+          // Earlier executors in this tick awaited; re-read before computing
+          // this task's window so a cancel/pause issued meanwhile is honoured.
+          const current = store.getTask(task.id);
+          if (!current || current.paused === true || (current.state === "abandoned" && current.nextAt == null)
+            || current.state === "not_executed" || current.state === "working" || current.state === "leased") {
+            if (current && (current.paused === true || (current.state === "abandoned" && current.nextAt == null) || current.state === "not_executed")) {
+              skipped.push({ taskId: task.id, reason: current.paused === true ? "paused" : current.state });
+            } else if (current) {
+              skipped.push({ taskId: task.id, reason: "busy" });
+            }
             continue;
           }
-          const dueAt = Date.parse(task.nextAt);
-          const missed = occurrencesBetween(task.cadence, dueAt, nowMs);
-          const catchUp = task.cadence?.missPolicy === "catchUpOnce"
-            && task.cadence.toleranceMs != null
-            && nowMs - dueAt <= task.cadence.toleranceMs;
+          if (current.nextAt == null || Date.parse(current.nextAt) > nowMs) {
+            // Another caller already advanced this row (resume, update or a
+            // settlement); the stale snapshot's window is no longer due.
+            continue;
+          }
+          if (current.cadence?.maxRuns != null && (current.runs ?? 0) >= current.cadence.maxRuns) {
+            patch(current, current.lastRunState === "committed" ? "committed" : current.state, { nextAt: null, updatedAt: nowMs });
+            continue;
+          }
+          const dueAt = Date.parse(current.nextAt);
+          const missed = occurrencesBetween(current.cadence, dueAt, nowMs);
+          const catchUp = current.cadence?.missPolicy === "catchUpOnce"
+            && current.cadence.toleranceMs != null
+            && nowMs - dueAt <= current.cadence.toleranceMs;
           if (missed.count > 1) {
-            // The gap is owed whether or not a make-up stands in for it: one
-            // round replaces N periods, so N-1 beats are still lost. The `missed`
-            // LEDGER row stays for skipped windows only (a catch-up's own run row
-            // already carries `missed`), but the counter must not stay at 0 —
-            // the read face and the fleet status derive downtime from it.
-            task.missedTotal = (task.missedTotal ?? 0) + (missed.count - 1);
-            if (!catchUp) {
-              store.append("missed", {
-                taskId: task.id,
-                at: nowMs,
-                missed: missed.count - 1,
-                capped: missed.capped,
-                windowStart: task.nextAt,
-                policy: "skip",
-              });
+            const fresh = recordMissed(current.id, missed.count - 1, nowMs, { catchUp, windowStart: current.nextAt, capped: missed.capped });
+            if (!fresh) {
+              skipped.push({ taskId: current.id, reason: "cancelled_or_paused" });
+              continue;
             }
           }
-          triggers.push({ taskId: task.id, at: task.nextAt, catchUp, missed: missed.count });
-          const result = await executeDue(task, { nowMs, catchUp, missed: missed.count });
-          if (result.busy) skipped.push({ taskId: task.id, reason: "busy", holder: result.holder });
+          triggers.push({ taskId: current.id, at: current.nextAt, catchUp, missed: missed.count });
+          const result = await executeDue(current, { nowMs, catchUp, missed: missed.count });
+          if (result.busy) skipped.push({ taskId: current.id, reason: "busy", holder: result.holder });
           else settled.push(result);
         }
-        return { ok: true, space, holder, now: iso(nowMs), triggers, settled, skipped };
+        return { ok: true, space, holder, now: iso(nowMs), recovered, triggers, settled, skipped };
       } finally {
         store.releaseLease({ kind: "tick", key: space, holder });
       }

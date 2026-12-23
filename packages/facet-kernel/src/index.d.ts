@@ -382,6 +382,7 @@ export declare function createWorkEngine(options?: {
 export declare function createExecutorRegistry(options?: { executors?: WorkExecutor[] }): WorkEngine["executors"];
 export declare function createToolExecutor(options?: { name?: string; capabilities?: string[]; endpoint: string; toolName: string; fetchImpl?: typeof fetch; timeoutMs?: number; headers?: Record<string, string> }): WorkExecutor;
 export declare function createHarnessExecutor(options?: { name?: string; capabilities?: string[]; harnessRegistry: unknown; harnessName?: string; options?: unknown }): WorkExecutor;
+export declare function createSessionHarnessExecutor(options?: { openSession: (task: unknown) => unknown | Promise<unknown>; name?: string; capabilities?: string[] }): WorkExecutor;
 export declare function assertExecutor(executor: unknown, options?: { name?: string }): WorkExecutor;
 export declare function parseCadence(input: unknown): Cadence;
 export declare function nextOccurrence(cadence: Cadence | null, afterMs: number | Date | string): number | null;

@@ -4052,6 +4052,98 @@ export function deliveryShaOfTask({ repo = ".", taskId = "", mainRefs = ["gitee/
   return null;
 }
 
+// ── Plan task class: ONE identifier dialect（tide-env-gated-ids-coherent 1.1）──
+//
+// The gate compares an acceptance ITEM id (`splitAcceptanceByClass`,
+// server/tide-gate.js:368) against `taskClass.envGatedTaskIds`. Writing the CARD
+// id (`4.1`) into that set makes every comparison miss: the env tail can never
+// be recognised as verified, so the verdict is pinned to `env_gated_pending` and
+// the card never lands (measured 2026-12-16, task-conversation-surface 4.1 —
+// five reruns, two land-sweeps, then a plan-side `cls: codeable` workaround, i.e.
+// the env-gated species became unusable).
+//
+// So the dialect lives in exactly ONE place — the functions below — and both
+// readers of the declaration call them: the card (`classForSpec`) and the
+// dispatch prompt (`envGatedRows`). Prompt and gate cannot drift apart again.
+//
+// WHICH items are env-gated is decided by the ITEM, not by the card it ended up
+// on: `review_verify: combined` merges a review card and a verify card into ONE
+// judge card (`planCardSpecs`), and the merged card takes `cls` from the review
+// task only. Classifying by the card's `cls` therefore hands a verify task's
+// device criterion to this round as CODEABLE — the worker is asked to judge
+// something only a real device/CI round can run, so the card pins at `unknown`
+// and the tail is never tracked (measured 2026-12-24 on a real plan:
+// edge-caddy-boot-order's combined card is `cls: codeable` while verify task 3.1
+// declares `reboot-on-real-edge` as env-gated).
+//
+// A change-level union of ids is not the answer either: it reclassifies ANY
+// item carrying a shared string, so a codeable card's own criterion can leave
+// this round's judgement and its real `fail` no longer blocks (tide-gate.js:533
+// prefers the only-env branch over counting the item as bad). Provenance is:
+// `planCardSpecs` copies the acceptance ARRAY but never the items, so an item on
+// the merged card IS the object its declaring task declared. Identity keeps a
+// codeable card's same-named item in this round's judgement while holding out
+// the item an env-gated task declared — the only partition that is true for
+// both shapes.
+const PLAN_CLS_ENV_GATED = "env-gated";
+
+/** Acceptance item ids of one plan task: the declared id, else `<taskId>.<index>`. */
+export function planAcceptanceIdsOf(spec) {
+  const acceptance = Array.isArray(spec?.acceptance) ? spec.acceptance : [];
+  return acceptance.map((a, i) => (typeof a?.id === "string" && a.id.trim() ? a.id.trim() : `${spec?.id}.${i}`));
+}
+
+/**
+ * The acceptance ITEMS declared by the plan's `cls: env-gated` tasks — by item
+ * object identity, which survives the review+verify merge into one card.
+ * Items a card synthesised itself (no source task) are not here and stay
+ * codeable: nothing in the plan declared them a device tail.
+ */
+export function planEnvGatedItemsOf(tasks) {
+  const items = new Set();
+  for (const t of Array.isArray(tasks) ? tasks : []) {
+    if (t?.cls !== PLAN_CLS_ENV_GATED) continue;
+    for (const a of Array.isArray(t?.acceptance) ? t.acceptance : []) items.add(a);
+  }
+  return items;
+}
+
+/**
+ * The gate's `taskClass` for one plan task/card, expressed in acceptance-item
+ * ids. An env-gated decl contributes ALL of its own acceptance ids as the device
+ * tail; on a merged judge card only the items that came from an env-gated decl
+ * do (`envItems` names them, `spec.cls` still covers a card passed straight from
+ * one plan task).
+ */
+export function planTaskClassOf(spec, envItems = null) {
+  const acceptance = Array.isArray(spec?.acceptance) ? spec.acceptance : [];
+  const ids = planAcceptanceIdsOf(spec);
+  const envGated = [];
+  const codeable = [];
+  acceptance.forEach((item, i) => {
+    const isEnv = spec?.cls === PLAN_CLS_ENV_GATED || (envItems ? envItems.has(item) : false);
+    (isEnv ? envGated : codeable).push(ids[i]);
+  });
+  return envGated.length > 0 ? { codeable, envGated } : { codeable: ids };
+}
+
+/**
+ * The dispatch prompt's env-gated rows — the SAME ids the card's `taskClass`
+ * carries (so a worker reads the criterion name it will be judged on) on the
+ * card that actually owns them (`planEnvGatedRowsOf(specs)`, not the raw task
+ * list: a combined plan has no separate verify card to name).
+ */
+export function planEnvGatedRowsOf(specs, envItems = null) {
+  const list = Array.isArray(specs) ? specs : [];
+  return list.flatMap((s) => {
+    const cls = planTaskClassOf(s, envItems);
+    return (cls.envGated ? cls.envGated.map((id) => ({
+      id,
+      text: `plan task ${s.id} 的 acceptance（cls=env-gated；真机/CI 轮才判）`,
+    })) : []);
+  });
+}
+
 export async function main(argv = process.argv.slice(2)) {
 function arg(name, fallback = null) {
   const i = argv.indexOf(`--${name}`);
@@ -4853,10 +4945,14 @@ for (const change of changeList) {
     // A steward round registers its card in the wave the plan ran in (resolved
     // above); every other round opens its own wave as before.
     const cardWaveId = isMergeRound ? (stewardWaveByChange.get(change) ?? wave.waveId) : wave.waveId;
-    const envGatedRows = taskPlan.tasks
-      .filter((t) => t.cls === "env-gated")
-      .map((t) => ({ id: t.id, text: `plan task ${t.id}（cls=env-gated；真机/CI 轮才判）` }));
-    console.log(`[tide-run-backlog] ${change}: tasks.yaml ${specs.length} 张卡 — ${specs.filter((s) => s.kind === "implement").length} implement / ${specs.filter((s) => s.kind === "review").length} review / ${specs.filter((s) => s.kind === "verify").length} verify（${envGatedRows.length} 条环境门，来自 cls）；+1 merge 占位卡（role=${MERGE_PLACEHOLDER_ROLE}，needs=全部 ${specs.length} 张：${mergeSpec.needs.join(",")}）`);
+    // The prompt names the same acceptance ids the card hands the gate
+    // (`planEnvGatedRowsOf` / `planTaskClassOf` share `planAcceptanceIdsOf` and
+    // the same item provenance) — a worker can never be told "verify 4.1" while
+    // being judged on "skill-sync". Rows come from the CARDS (`specs`) so a
+    // combined plan names its judge card, not source tasks that were never cut.
+    const envItems = planEnvGatedItemsOf(taskPlan.tasks);
+    const envGatedRows = planEnvGatedRowsOf(specs, envItems);
+    console.log(`[tide-run-backlog] ${change}: tasks.yaml ${specs.length} 张卡 — ${specs.filter((s) => s.kind === "implement").length} implement / ${specs.filter((s) => s.kind === "review").length} review / ${specs.filter((s) => s.kind === "verify").length} verify（${envGatedRows.length} 条环境门，acceptance ids 来自 cls）；+1 merge 占位卡（role=${MERGE_PLACEHOLDER_ROLE}，needs=全部 ${specs.length} 张：${mergeSpec.needs.join(",")}）`);
     if (taskPlan.combined) {
       console.log(`[tide-run-backlog] ${change}: review+verify 合批为一张卡 ${specs.find((s) => s.combined)?.taskId ?? "(none)"}（${taskPlan.combineReason}）`);
     }
@@ -4969,18 +5065,13 @@ for (const change of changeList) {
       console.error(`[tide-run-backlog] ${change}: acceptance 声明读取失败（plan 路径）——按无声明继续（${err?.message ?? err}）`);
     }
     // envGated 的 id 是 ACCEPTANCE ids（2026-12-18 首修 fdf4a69c3a，被 5d23d91146 重构
-    // 回退成 [spec.id]——2026-12-21 再修）：admit/env 尾巴按 acceptance id 对齐，
-    // 用卡 id 会让 env-gated 判据永远对不上（tide-env-gated-ids-coherent 1.1）。
-    const envGatedIdsOfPlan = new Set(
-      cardSpecs.filter((s) => s.cls === "env-gated")
-        .flatMap((s) => s.acceptance.map((a, i) => (typeof a?.id === "string" && a.id.trim() ? a.id.trim() : `${s.id}.${i}`))),
-    );
-    const classForSpec = (spec) => {
-      const ids = spec.acceptance.map((a, i) => (typeof a?.id === "string" && a.id.trim() ? a.id.trim() : `${spec.id}.${i}`));
-      const envGated = ids.filter((id) => envGatedIdsOfPlan.has(id));
-      const codeable = ids.filter((id) => !envGatedIdsOfPlan.has(id));
-      return envGated.length > 0 ? { codeable, envGated } : { codeable };
-    };
+    // 回退成 [spec.id]——2026-12-21 再修，2026-12-23 收进单一函数，2026-12-24 加
+    // item 出身）：admit/env 尾巴按 acceptance id 对齐，用卡 id 会让 env-gated 判据
+    // 永远对不上；且「哪些 item 是 env」按拆解 item 出身判，既不让一张 codeable 卡
+    // 的同名 item 被并集划走（真 fail 不再 block），也不让 review+verify 合批卡把
+    // verify 的真机判据当 codeable 交给本轮（2026-12-24 实测 edge-caddy-boot-order）。
+    // （tide-env-gated-ids-coherent 1.1）
+    const classForSpec = (spec) => planTaskClassOf(spec, envItems);
     for (const spec of cardSpecs) {
       const taskId = spec.taskId;
       // The gate's whitelist is the plan's `files`; a task that declares none
