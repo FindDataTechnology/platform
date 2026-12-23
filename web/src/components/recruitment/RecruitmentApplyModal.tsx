@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { RISK_DISCLOSURE, maskAnswerValue } from "@/lib/recruitmentGate";
 import type { RecruitmentJob } from "./RecruitmentJobCard";
+import { Checkbox } from "@/components/ui/checkbox";
 
 export interface RecruitmentApplyPayload {
   job: RecruitmentJob;
@@ -68,8 +69,7 @@ export function RecruitmentApplyModal({ payload, onConfirm, onCancel }: Recruitm
           </p>
 
           <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
+            <Checkbox unstyled
               checked={acknowledged}
               onChange={(e) => setAcknowledged(e.target.checked)}
               data-testid="recruitment-risk-checkbox"

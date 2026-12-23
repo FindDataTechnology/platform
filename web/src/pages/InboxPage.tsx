@@ -34,6 +34,7 @@ import {
   type InboxPayload,
 } from "@platform/core";
 import { Select } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 
 type Segment = "waiting" | "inflight";
 
@@ -243,8 +244,7 @@ export function InboxPage() {
       <li key={`${it.laneId}:${it.itemRef}`} className="rounded-md border border-border bg-card p-3" data-testid={`inbox-item-${it.itemRef}`}>
         <div className="flex flex-wrap items-center gap-2">
           {selectable ? (
-            <input
-              type="checkbox"
+            <Checkbox unstyled
               checked={selected.has(it.itemRef)}
               onChange={() => toggle(it.itemRef)}
               aria-label={it.title}

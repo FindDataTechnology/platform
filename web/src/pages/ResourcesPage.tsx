@@ -31,14 +31,15 @@ import {
   type Resource,
   type ResourceGroup,
 } from "@platform/core";
-import { showToast } from "@/components/ui/toast";
+import { showToast } from "@/components/ui/toast"
+import { Input } from "@/components/ui/input";;
 import { EChart } from "@/components/EChart";
 import { ChartBindingBar, ChartBindPicker, ChartTimeline } from "@/components/resources/ChartBinding";
 import JSZip from "jszip";
 import { useResourcesStore, type ResourceTimePreset, type ResourceTypeFilter } from "@/hooks/useResourcesStore";
 import { usePreviewStore } from "@/hooks/usePreviewStore";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 
 export interface ResourcesPageProps {
   send: (msg: ClientMessage) => void;
@@ -236,8 +237,7 @@ function ResourceCard({
           spec: resource-library-ui). */}
       {resource.type === "file" && onToggleSelect ? (
         <label className="mb-1 flex w-fit cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
-          <input
-            type="checkbox"
+          <Checkbox unstyled
             checked={Boolean(selected)}
             onChange={onToggleSelect}
             data-testid="resource-select"

@@ -25,8 +25,9 @@ import {
   toggleUnlocked,
   type DelegationPolicy as Policy,
 } from "./delegation-view";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input";;
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select } from "@/components/ui/select";
 
 export function DelegationSection() {
@@ -99,8 +100,7 @@ export function DelegationSection() {
       {error ? <p className="text-sm text-destructive" data-testid="delegation-write-error">{error}</p> : null}
 
       <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
+        <Checkbox unstyled
           checked={policy.enabled}
           data-testid="delegation-enabled"
           onChange={(e) => patch({ enabled: e.target.checked })}
@@ -126,8 +126,7 @@ export function DelegationSection() {
               <span className="flex items-center gap-2">
                 {lockedByDefault ? (
                   <label className="flex items-center gap-1 text-xs text-muted-foreground">
-                    <input
-                      type="checkbox"
+                    <Checkbox unstyled
                       checked={unlocked}
                       disabled={busy}
                       data-testid={`delegation-unlock-${cat}`}

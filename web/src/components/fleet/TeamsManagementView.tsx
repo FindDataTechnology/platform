@@ -12,8 +12,9 @@ import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input";;
+import { Checkbox } from "@/components/ui/checkbox";
 import { STATE_STYLES } from "@/components/fleet/stateStyles";
 import { objectUrl, decisionSummaryText } from "@/lib/object-links";
 import { Select } from "@/components/ui/select";
@@ -122,8 +123,7 @@ export function TeamsManagementView({
   const renderRow = (f: ManageFleet) => (
     <tr key={f.id} className="border-b border-border/60 last:border-b-0" data-testid={`teams-row-${f.id}`}>
       <td className="px-3 py-2">
-        <input
-          type="checkbox"
+        <Checkbox unstyled
           checked={selected.has(f.id)}
           onChange={() => toggle(f.id)}
           aria-label={t("agentTeams.manage.selectRow", { name: f.name })}

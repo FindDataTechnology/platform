@@ -18,12 +18,13 @@ import { useCronStore } from "@platform/core";
 import { useAuthStore } from "@/hooks/useAuth";
 import { useProjectsStore } from "@/hooks/useProjectsStore";
 import { PageShell } from "@/components/ui/page-shell";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input";;
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
 import { showToast } from "@/components/ui/toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { usePromptDialog } from "@/components/ui/prompt-dialog";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -693,8 +694,7 @@ export function FlowBoardPage() {
                 {allLabels.map((label) => <option key={label} value={label}>{label}</option>)}
               </Select>
               <label className="flex items-center gap-1 text-xs">
-                <input
-                  type="checkbox"
+                <Checkbox unstyled
                   checked={mineOnly}
                   onChange={(e) => setMineOnly(e.target.checked)}
                   data-testid="flow-filter-mine"

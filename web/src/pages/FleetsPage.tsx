@@ -29,7 +29,8 @@ import { objectUrl, parseFocus } from "@/lib/object-links";
 import { ObjectSummary } from "@/components/fleet/ObjectSummary";
 import { PublishTeamCardDialog } from "@/components/fleet/PublishTeamCardDialog";
 import { TeamApprovalsDialog } from "@/components/fleet/TeamApprovalsDialog";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input";;
 import { Button } from "@/components/ui/button";
 import { showToast } from "@/components/ui/toast";
 import { OwnerBoardStrip } from "@/components/fleet/OwnerBoardStrip";
@@ -41,7 +42,7 @@ import { FleetCapabilityPanel } from "@/components/fleet/FleetCapabilityPanel";
 import { TeamProfileRail } from "@/components/fleet/TeamProfileRail";
 import { FleetStructureTree } from "@/components/fleet/FleetStructureTree";
 import { FleetOrchestrationPanel } from "@/components/fleet/FleetOrchestrationPanel";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -2066,7 +2067,7 @@ function DecisionsDrawer({
           </Button>
         </div>
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
-          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} data-testid="decisions-show-all" />
+          <Checkbox unstyled checked={showAll} onChange={(e) => setShowAll(e.target.checked)} data-testid="decisions-show-all" />
           {t("fleets.decisions.showAll")}
         </label>
         {error ? <p className="text-sm text-destructive" data-testid="decisions-error">{error}</p> : null}
@@ -2774,8 +2775,7 @@ function SwapDialog({ member, onClose, onDone }: { member: MemberView; onClose: 
             </div>
           </div>
           <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
+            <Checkbox unstyled
               data-testid="swap-fresh-session"
               checked={freshSession}
               onChange={(e) => setFreshSession(e.target.checked)}

@@ -39,9 +39,26 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.701Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "0d0aa6d2f70673b5"
+      "afterHash": "0d0aa6d2f70673b5",
+      "needsHands": [
+        {
+          "line": 341,
+          "reason": "no-mapping",
+          "cls": "mt-4 rounded-md bg-primary-deep px-4 py-2 text-sm font-medium text-primary-foreground"
+        },
+        {
+          "line": 474,
+          "reason": "no-mapping",
+          "cls": "fixed left-2 top-2.5 z-30 hidden rounded-md border border-border bg-card p-1.5 text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground md:block"
+        },
+        {
+          "line": 491,
+          "reason": "no-mapping",
+          "cls": "fixed left-2 top-2.5 z-30 rounded-md border border-border bg-card p-1.5 text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground md:hidden"
+        }
+      ]
     },
     "src/components/AssistantPicker.tsx": {
       "status": "verified",
@@ -86,7 +103,7 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.710Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
       "state": "normalized-partial",
       "recipes": 1,
@@ -96,21 +113,21 @@
           "reason": "className 是表达式（cn(...)），交给人"
         },
         {
-          "line": 383,
+          "line": 382,
           "reason": "no-mapping",
           "cls": "ml-auto shrink-0 rounded-sm border border-primary/40 bg-primary/10 px-1.5 py-px text-[10px] font-medium text-primary hover:bg-primary/20 disabled:opacity-50"
         },
         {
-          "line": 398,
+          "line": 397,
           "reason": "className 是表达式（cn(...)），交给人"
         },
         {
-          "line": 440,
-          "reason": "near:field.xs:-outline-none,focus:border-primary+text-foreground,placeholder:text-muted-foreground,focus:border-primary/40,focus:outline-none",
+          "line": 439,
+          "reason": "state-token-mismatch:-focus:border-primary+placeholder:text-muted-foreground,focus:border-primary/40,focus:outline-none",
           "cls": "w-full rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary/40 focus:outline-none"
         },
         {
-          "line": 461,
+          "line": 460,
           "reason": "className 是表达式（cn(...)），交给人"
         }
       ],
@@ -187,7 +204,7 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
       "state": "normalized-partial",
       "recipes": 4,
@@ -230,8 +247,8 @@
           "cls": "shrink-0 rounded border border-border px-2 py-0.5 text-xs text-destructive hover:bg-muted"
         },
         {
-          "line": 382,
-          "reason": "near:btn.outline.sm:-border,border-border,hover:bg-muted+bg-destructive-deep,text-destructive-foreground,hover:bg-destructive-deep/90",
+          "line": 381,
+          "reason": "state-token-mismatch:-hover:bg-muted+hover:bg-destructive-deep/90",
           "cls": "rounded-md bg-destructive-deep px-3 py-1.5 text-xs text-destructive-foreground hover:bg-destructive-deep/90 disabled:opacity-50"
         }
       ],
@@ -264,9 +281,20 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "aaafff169d2cfbb1"
+      "afterHash": "aaafff169d2cfbb1",
+      "needsHands": [
+        {
+          "line": 416,
+          "reason": "no-mapping",
+          "cls": "h-11 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+        },
+        {
+          "line": 448,
+          "reason": "className 是表达式（cn(...)），交给人"
+        }
+      ]
     },
     "src/components/ConnectCta.tsx": {
       "status": "verified",
@@ -291,9 +319,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "3a9b37b1be0d7286"
+      "afterHash": "3a9b37b1be0d7286",
+      "needsHands": [
+        {
+          "line": 17,
+          "reason": "no-mapping",
+          "cls": "inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-muted"
+        }
+      ]
     },
     "src/components/CopilotDock.tsx": {
       "status": "verified",
@@ -326,9 +361,25 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "2c07ee2368de2306"
+      "afterHash": "2c07ee2368de2306",
+      "needsHands": [
+        {
+          "line": 155,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 581,
+          "reason": "near:icon.sm:-inline-flex,items-center,justify-center+grid,place-items-center",
+          "cls": "grid h-7 w-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+        },
+        {
+          "line": 599,
+          "reason": "near:icon.sm:-inline-flex,items-center,justify-center+grid,place-items-center",
+          "cls": "grid h-7 w-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+        }
+      ]
     },
     "src/components/CronToolCard.tsx": {
       "status": "verified",
@@ -357,9 +408,21 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "a80136bd7b83fd95"
+      "afterHash": "a80136bd7b83fd95",
+      "needsHands": [
+        {
+          "line": 73,
+          "reason": "no-mapping",
+          "cls": "rounded-md border border-border px-2 py-0.5 text-[11px] hover:bg-muted"
+        },
+        {
+          "line": 82,
+          "reason": "no-mapping",
+          "cls": "rounded-md border border-destructive/40 px-2 py-0.5 text-[11px] text-destructive hover:bg-destructive/10"
+        }
+      ]
     },
     "src/components/DomainGuide.tsx": {
       "status": "verified",
@@ -396,9 +459,31 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "1c134c6b723b26dc"
+      "afterHash": "1c134c6b723b26dc",
+      "needsHands": [
+        {
+          "line": 153,
+          "reason": "state-token-mismatch:-hover:bg-muted,disabled:opacity-50+hover:border-primary/50",
+          "cls": "rounded-md border border-border px-3 text-xs hover:border-primary/50"
+        },
+        {
+          "line": 160,
+          "reason": "state-token-mismatch:-hover:bg-muted,disabled:opacity-50+hover:border-primary/50",
+          "cls": "rounded-md border border-border px-3 text-xs hover:border-primary/50"
+        },
+        {
+          "line": 202,
+          "reason": "no-mapping",
+          "cls": "inline-flex items-center gap-1 rounded-md border border-primary/40 px-3 py-1 text-xs text-primary hover:bg-primary/5"
+        },
+        {
+          "line": 217,
+          "reason": "no-mapping",
+          "cls": "rounded-md border border-primary/40 px-3 py-1 text-xs text-primary hover:bg-primary/5"
+        }
+      ]
     },
     "src/components/EChart.tsx": {
       "status": "clean",
@@ -454,9 +539,31 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "3c4574e89cc535a5"
+      "afterHash": "3c4574e89cc535a5",
+      "needsHands": [
+        {
+          "line": 138,
+          "reason": "near:icon.md:-rounded-md,p-2+rounded,p-0.5",
+          "cls": "rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+        },
+        {
+          "line": 182,
+          "reason": "no-mapping",
+          "cls": "mt-2 rounded-md border border-primary/40 px-3 py-1 text-xs text-foreground hover:border-primary disabled:opacity-60"
+        },
+        {
+          "line": 199,
+          "reason": "no-mapping",
+          "cls": "rounded-md bg-primary-deep px-4 py-2 text-sm text-primary-foreground disabled:opacity-50"
+        },
+        {
+          "line": 209,
+          "reason": "no-mapping",
+          "cls": "text-sm text-muted-foreground hover:text-foreground"
+        }
+      ]
     },
     "src/components/FirstRunCard.tsx": {
       "status": "verified",
@@ -501,9 +608,41 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "715d99981b5c23c2"
+      "afterHash": "715d99981b5c23c2",
+      "needsHands": [
+        {
+          "line": 124,
+          "reason": "no-mapping",
+          "cls": "text-xs text-primary hover:underline"
+        },
+        {
+          "line": 153,
+          "reason": "no-mapping",
+          "cls": "inline-flex items-center gap-1 rounded-md border border-warning/40 px-2 py-1 text-xs text-warning hover:bg-warning/10"
+        },
+        {
+          "line": 172,
+          "reason": "state-token-mismatch:-disabled:opacity-50+∅",
+          "cls": "inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted"
+        },
+        {
+          "line": 180,
+          "reason": "state-token-mismatch:-disabled:opacity-50+∅",
+          "cls": "inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted"
+        },
+        {
+          "line": 188,
+          "reason": "no-mapping",
+          "cls": "inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+        },
+        {
+          "line": 208,
+          "reason": "no-mapping",
+          "cls": "text-primary hover:underline"
+        }
+      ]
     },
     "src/components/FleetGraph.tsx": {
       "status": "clean",
@@ -551,9 +690,21 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "cbc495370e5cfc9c"
+      "afterHash": "cbc495370e5cfc9c",
+      "needsHands": [
+        {
+          "line": 115,
+          "reason": "no-mapping",
+          "cls": "self-start rounded-md border border-border px-2.5 py-1 text-xs text-foreground hover:bg-muted"
+        },
+        {
+          "line": 185,
+          "reason": "near:row.nav:-rounded,px-2,py-1.5,text-xs+justify-between,px-3,py-2,text-sm",
+          "cls": "flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-muted"
+        }
+      ]
     },
     "src/components/InputRequestInboxCard.tsx": {
       "status": "verified",
@@ -582,9 +733,21 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "a1250a1f71beaf4e"
+      "afterHash": "a1250a1f71beaf4e",
+      "needsHands": [
+        {
+          "line": 107,
+          "reason": "near:btn.outline.xs:-inline-flex,h-7,border,border-border+flex,gap-1,py-1",
+          "cls": "flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+        },
+        {
+          "line": 115,
+          "reason": "no-mapping",
+          "cls": "flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40"
+        }
+      ]
     },
     "src/components/IntentOnboarding.tsx": {
       "status": "verified",
@@ -633,9 +796,45 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "845c70e8730f031e"
+      "afterHash": "845c70e8730f031e",
+      "needsHands": [
+        {
+          "line": 222,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 246,
+          "reason": "no-mapping",
+          "cls": "rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
+        },
+        {
+          "line": 267,
+          "reason": "no-mapping",
+          "cls": "rounded-md border border-primary/40 bg-background px-3 py-1.5 text-xs text-foreground hover:border-primary"
+        },
+        {
+          "line": 278,
+          "reason": "no-mapping",
+          "cls": "rounded-md bg-primary-deep px-4 py-2 text-sm text-primary-foreground disabled:opacity-50"
+        },
+        {
+          "line": 287,
+          "reason": "no-mapping",
+          "cls": "text-sm text-muted-foreground hover:text-foreground"
+        },
+        {
+          "line": 339,
+          "reason": "no-mapping",
+          "cls": "rounded-md bg-primary-deep px-4 py-2 text-sm text-primary-foreground disabled:opacity-50"
+        },
+        {
+          "line": 385,
+          "reason": "no-mapping",
+          "cls": "self-start rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
+        }
+      ]
     },
     "src/components/LandingGate.tsx": {
       "status": "clean",
@@ -679,9 +878,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "372ea80c1d228bcd"
+      "afterHash": "372ea80c1d228bcd",
+      "needsHands": [
+        {
+          "line": 36,
+          "reason": "no-mapping",
+          "cls": "flex w-full items-center gap-2 px-3 py-2 text-left text-muted-foreground hover:text-foreground"
+        }
+      ]
     },
     "src/components/OverlayPanel.tsx": {
       "status": "verified",
@@ -714,36 +920,73 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "59d7c1f1025c8b36"
+      "afterHash": "59d7c1f1025c8b36",
+      "needsHands": [
+        {
+          "line": 51,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 76,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 354,
+          "reason": "no-mapping",
+          "cls": "rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+        }
+      ]
     },
     "src/components/SessionToPresetDialog.tsx": {
       "status": "verified",
-      "attempts": 1,
-      "actions": [],
+      "attempts": 2,
+      "actions": [
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 292 行 → <Input unstyled>",
+          "to": "Input"
+        }
+      ],
       "blockers": [],
       "inventory": {
         "controls": 1,
         "lines": 327
       },
-      "updatedAt": "2026-12-23T02:22:05.508Z",
+      "updatedAt": "2026-12-23T10:12:52.255Z",
       "elements": 37,
       "lane": "native",
-      "keeps": [
-        {
-          "at": "input type=\"checkbox\"（第 292 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        }
-      ],
+      "keeps": [],
       "bareDebt": 3,
-      "edits": 10,
+      "edits": 2,
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "72e70bc70475de21"
+      "afterHash": "bc1653842d4a6e01",
+      "beforeHash": "72e70bc70475de21",
+      "repair": {
+        "at": "2026-12-23T10:27:23.564Z",
+        "reason": "checkbox 契约落地同一轮修错（不再外传 type）",
+        "beforeHash": "72e70bc70475de21"
+      },
+      "needsHands": [
+        {
+          "line": 228,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 236,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 251,
+          "reason": "near:field.md:-px-2+px-3",
+          "cls": "rounded-md border border-border bg-background px-3 py-1.5 text-sm"
+        }
+      ]
     },
     "src/components/ShellErrorBoundary.tsx": {
       "status": "clean",
@@ -906,7 +1149,7 @@
         "controls": 33,
         "lines": 1725
       },
-      "updatedAt": "2026-12-23T02:21:18.073Z",
+      "updatedAt": "2026-12-23T10:27:11.000Z",
       "elements": 133,
       "lane": "native",
       "keeps": [],
@@ -915,7 +1158,7 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
       "needsHands": [],
       "state": "normalized",
@@ -949,9 +1192,19 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "5e37959f1771d87f"
+      "afterHash": "5e37959f1771d87f",
+      "needsHands": [
+        {
+          "line": 112,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 146,
+          "reason": "className 是表达式（cn(...)），交给人"
+        }
+      ]
     },
     "src/components/TaskCard.tsx": {
       "status": "verified",
@@ -976,9 +1229,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "ee52ec05e9333344"
+      "afterHash": "ee52ec05e9333344",
+      "needsHands": [
+        {
+          "line": 97,
+          "reason": "no-mapping",
+          "cls": "rounded-md border border-border px-1.5 py-0.5 hover:bg-muted"
+        }
+      ]
     },
     "src/components/TeamBuildingDoor.tsx": {
       "status": "verified",
@@ -1015,14 +1275,14 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
       "state": "normalized-partial",
       "recipes": 1,
       "needsHands": [
         {
           "line": 113,
-          "reason": "no-mapping",
+          "reason": "state-token-mismatch:-disabled:opacity-50+∅",
           "cls": "ml-auto shrink-0 rounded-md border border-border px-3 py-1.5 text-xs text-foreground hover:bg-muted"
         },
         {
@@ -1095,9 +1355,36 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "e5cd07ce8843ba86"
+      "afterHash": "e5cd07ce8843ba86",
+      "needsHands": [
+        {
+          "line": 117,
+          "reason": "no-mapping",
+          "cls": "rounded-md px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
+        },
+        {
+          "line": 155,
+          "reason": "no-mapping",
+          "cls": "rounded p-1 text-muted-foreground hover:text-foreground disabled:opacity-40"
+        },
+        {
+          "line": 165,
+          "reason": "no-mapping",
+          "cls": "rounded p-1 text-muted-foreground hover:text-foreground disabled:opacity-40"
+        },
+        {
+          "line": 175,
+          "reason": "no-mapping",
+          "cls": "rounded px-2 py-0.5 text-xs text-muted-foreground hover:text-destructive"
+        },
+        {
+          "line": 197,
+          "reason": "state-token-mismatch:-hover:bg-muted+∅",
+          "cls": "inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
+        }
+      ]
     },
     "src/components/agents/AgentRosterView.tsx": {
       "status": "planned",
@@ -1108,7 +1395,7 @@
         "controls": 1,
         "lines": 377
       },
-      "updatedAt": "2026-12-23T02:22:05.528Z",
+      "updatedAt": "2026-12-23T09:50:20.213Z",
       "elements": 55,
       "lane": "native",
       "keeps": [
@@ -1180,36 +1467,77 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "d55c8134d7ef935d"
+      "afterHash": "d55c8134d7ef935d",
+      "needsHands": [
+        {
+          "line": 111,
+          "reason": "near:field.md:-border-border,py-1.5+h-9,border-input",
+          "cls": "h-9 rounded-md border border-input bg-background px-2 text-sm"
+        }
+      ]
     },
     "src/components/chat-kit/ActionCard.tsx": {
       "status": "verified",
-      "attempts": 1,
-      "actions": [],
+      "attempts": 2,
+      "actions": [
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 349 行 → <Input unstyled>",
+          "to": "Input"
+        }
+      ],
       "blockers": [],
       "inventory": {
         "controls": 1,
         "lines": 415
       },
-      "updatedAt": "2026-12-23T02:22:05.533Z",
+      "updatedAt": "2026-12-23T10:12:52.286Z",
       "elements": 53,
       "lane": "native",
-      "keeps": [
-        {
-          "at": "input type=\"checkbox\"（第 349 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        }
-      ],
+      "keeps": [],
       "bareDebt": 5,
-      "edits": 16,
+      "edits": 2,
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "b2ae98f57e0d144d"
+      "afterHash": "04b83597ba48f187",
+      "beforeHash": "b2ae98f57e0d144d",
+      "repair": {
+        "at": "2026-12-23T10:27:23.665Z",
+        "reason": "checkbox 契约落地同一轮修错（不再外传 type）",
+        "beforeHash": "b2ae98f57e0d144d"
+      },
+      "needsHands": [
+        {
+          "line": 276,
+          "reason": "no-mapping",
+          "cls": "inline-flex items-center gap-1 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+        },
+        {
+          "line": 287,
+          "reason": "near:btn.outline.sm:-∅+bg-background",
+          "cls": "rounded-md border border-border bg-background px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
+        },
+        {
+          "line": 325,
+          "reason": "no-mapping",
+          "cls": "text-primary hover:underline"
+        },
+        {
+          "line": 372,
+          "reason": "state-token-mismatch:-focus:border-primary+∅",
+          "cls": "mt-1 w-full rounded border border-border bg-background px-2 py-1 font-mono text-xs"
+        },
+        {
+          "line": 390,
+          "reason": "state-token-mismatch:-focus:border-primary+∅",
+          "cls": "mt-1 w-full rounded border border-border bg-background px-2 py-1 text-xs"
+        }
+      ]
     },
     "src/components/chat-kit/ActivityGroup.tsx": {
       "status": "verified",
@@ -1234,9 +1562,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "83ab04f50533632c"
+      "afterHash": "83ab04f50533632c",
+      "needsHands": [
+        {
+          "line": 103,
+          "reason": "near:row.nav:-rounded,px-2,text-left+px-3",
+          "cls": "flex w-full items-center gap-2 px-3 py-1.5 text-xs hover:bg-muted"
+        }
+      ]
     },
     "src/components/chat-kit/AssistantTurn.tsx": {
       "status": "verified",
@@ -1269,9 +1604,25 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "e66c3d01fec40ee3"
+      "afterHash": "e66c3d01fec40ee3",
+      "needsHands": [
+        {
+          "line": 195,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 217,
+          "reason": "no-mapping",
+          "cls": "grid h-6 w-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+        },
+        {
+          "line": 233,
+          "reason": "no-mapping",
+          "cls": "grid h-6 w-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+        }
+      ]
     },
     "src/components/chat-kit/AssistantTurnKit.tsx": {
       "status": "clean",
@@ -1323,9 +1674,26 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "916b332594c96324"
+      "afterHash": "916b332594c96324",
+      "needsHands": [
+        {
+          "line": 268,
+          "reason": "no-mapping",
+          "cls": "mx-auto rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+        },
+        {
+          "line": 356,
+          "reason": "no-mapping",
+          "cls": "rounded-full border border-border px-2 py-0.5 hover:bg-muted hover:text-foreground"
+        },
+        {
+          "line": 365,
+          "reason": "no-mapping",
+          "cls": "rounded-full border border-border px-2 py-0.5 hover:bg-muted hover:text-foreground"
+        }
+      ]
     },
     "src/components/chat-kit/ChatHeader.tsx": {
       "status": "verified",
@@ -1366,7 +1734,7 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
       "state": "normalized-partial",
       "recipes": 3,
@@ -1377,7 +1745,7 @@
           "cls": "min-w-0 max-w-md flex-1 rounded-md border border-primary/60 bg-background px-2 py-1 text-sm text-foreground outline-none"
         },
         {
-          "line": 209,
+          "line": 207,
           "reason": "no-mapping",
           "cls": "group flex max-w-md items-center gap-1.5 truncate rounded-md px-1 py-0.5 text-sm font-medium text-foreground hover:bg-muted"
         }
@@ -1398,7 +1766,7 @@
         "controls": 1,
         "lines": 144
       },
-      "updatedAt": "2026-12-23T02:34:30.391Z",
+      "updatedAt": "2026-12-23T10:27:11.039Z",
       "elements": 6,
       "lane": "native",
       "keeps": [],
@@ -1407,7 +1775,7 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
       "state": "normalized",
       "recipes": 1,
@@ -1445,9 +1813,26 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "8985af47d698ed41"
+      "afterHash": "8985af47d698ed41",
+      "needsHands": [
+        {
+          "line": 48,
+          "reason": "near:icon.md:-rounded-md,p-2+rounded,p-0.5",
+          "cls": "rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+        },
+        {
+          "line": 61,
+          "reason": "near:row.nav:-mt-1,items-center,rounded-md,px-1+group,items-start,px-2,leading-5",
+          "cls": "group flex w-full items-start gap-1.5 px-2 py-1 text-left text-xs leading-5 text-muted-foreground hover:bg-muted hover:text-foreground"
+        },
+        {
+          "line": 80,
+          "reason": "no-mapping",
+          "cls": "pointer-events-auto m-1 flex h-8 w-5 items-center justify-center rounded-l-md border border-r-0 border-border bg-card/90 text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground"
+        }
+      ]
     },
     "src/components/chat-kit/ChatWelcome.tsx": {
       "status": "verified",
@@ -1476,9 +1861,21 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "893cdb528121f952"
+      "afterHash": "893cdb528121f952",
+      "needsHands": [
+        {
+          "line": 179,
+          "reason": "near:icon.md:-p-2,text-muted-foreground+px-2,py-1",
+          "cls": "rounded-md px-2 py-1 hover:bg-muted hover:text-foreground"
+        },
+        {
+          "line": 189,
+          "reason": "near:icon.md:-p-2,text-muted-foreground+px-2,py-1",
+          "cls": "rounded-md px-2 py-1 hover:bg-muted hover:text-foreground"
+        }
+      ]
     },
     "src/components/chat-kit/Composer.tsx": {
       "status": "verified",
@@ -1489,7 +1886,7 @@
         "controls": 2,
         "lines": 748
       },
-      "updatedAt": "2026-12-23T02:22:05.545Z",
+      "updatedAt": "2026-12-23T09:50:20.234Z",
       "elements": 37,
       "lane": "native",
       "keeps": [
@@ -1507,9 +1904,42 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "e75b87491277b458"
+      "afterHash": "e75b87491277b458",
+      "needsHands": [
+        {
+          "line": 544,
+          "reason": "no-mapping",
+          "cls": "max-w-[12rem] truncate underline-offset-2 hover:underline focus-visible:underline"
+        },
+        {
+          "line": 555,
+          "reason": "no-mapping",
+          "cls": "-my-1 rounded p-1 text-muted-foreground hover:text-foreground"
+        },
+        {
+          "line": 594,
+          "reason": "no-mapping",
+          "cls": "-my-1 rounded p-1 text-muted-foreground hover:text-foreground"
+        },
+        {
+          "line": 623,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 656,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 683,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 726,
+          "reason": "className 是表达式（cn(...)），交给人"
+        }
+      ]
     },
     "src/components/chat-kit/ComposerShell.tsx": {
       "status": "clean",
@@ -1532,43 +1962,44 @@
     },
     "src/components/chat-kit/ControlStrip.tsx": {
       "status": "verified",
-      "attempts": 2,
-      "actions": [],
+      "attempts": 3,
+      "actions": [
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 301 行 → <Input unstyled>",
+          "to": "Input"
+        }
+      ],
       "blockers": [],
       "inventory": {
         "controls": 1,
         "lines": 836
       },
-      "updatedAt": "2026-12-23T02:34:30.784Z",
+      "updatedAt": "2026-12-23T10:12:52.312Z",
       "elements": 78,
       "lane": "native",
-      "keeps": [
-        {
-          "at": "input type=\"checkbox\"（第 301 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        }
-      ],
+      "keeps": [],
       "bareDebt": 7,
-      "edits": 25,
+      "edits": 2,
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
       "state": "normalized-partial",
       "recipes": 1,
       "needsHands": [
         {
-          "line": 160,
+          "line": 161,
           "reason": "className 是表达式（cn(...)），交给人"
         },
         {
-          "line": 215,
+          "line": 216,
           "reason": "className 是表达式（cn(...)），交给人"
         },
         {
           "line": 311,
-          "reason": "no-mapping",
+          "reason": "state-token-mismatch:-disabled:opacity-50+∅",
           "cls": "rounded-md border border-border px-3 py-1.5 text-xs text-foreground hover:bg-muted"
         },
         {
@@ -1589,7 +2020,14 @@
           "reason": "className 是表达式（cn(...)），交给人"
         }
       ],
-      "hash": "b5c6c60d1b18aa31"
+      "hash": "3db4aae646eeb579",
+      "beforeHash": "b5c6c60d1b18aa31",
+      "afterHash": "0c9133456b7afb9a",
+      "repair": {
+        "at": "2026-12-23T10:27:23.768Z",
+        "reason": "checkbox 契约落地同一轮修错（不再外传 type）",
+        "beforeHash": "b5c6c60d1b18aa31"
+      }
     },
     "src/components/chat-kit/ConversationShell.tsx": {
       "status": "clean",
@@ -1612,30 +2050,65 @@
     },
     "src/components/chat-kit/InputRequestCard.tsx": {
       "status": "verified",
-      "attempts": 1,
-      "actions": [],
+      "attempts": 2,
+      "actions": [
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 90 行 → <Input unstyled>",
+          "to": "Input"
+        }
+      ],
       "blockers": [],
       "inventory": {
         "controls": 1,
         "lines": 409
       },
-      "updatedAt": "2026-12-23T02:22:05.552Z",
+      "updatedAt": "2026-12-23T10:12:52.319Z",
       "elements": 46,
       "lane": "native",
-      "keeps": [
-        {
-          "at": "input type=\"checkbox\"（第 90 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        }
-      ],
+      "keeps": [],
       "bareDebt": 6,
-      "edits": 18,
+      "edits": 2,
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "f67b28f00aa8fdfa"
+      "afterHash": "d55162da905bb72c",
+      "beforeHash": "f67b28f00aa8fdfa",
+      "repair": {
+        "at": "2026-12-23T10:27:23.791Z",
+        "reason": "checkbox 契约落地同一轮修错（不再外传 type）",
+        "beforeHash": "f67b28f00aa8fdfa"
+      },
+      "needsHands": [
+        {
+          "line": 108,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 131,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 146,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 159,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 358,
+          "reason": "near:row.nav:-mt-1,w-full,gap-1.5,px-1,text-left+gap-1,px-2.5",
+          "cls": "flex items-center gap-1 rounded-md px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+        },
+        {
+          "line": 367,
+          "reason": "no-mapping",
+          "cls": "flex items-center gap-1 rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+        }
+      ]
     },
     "src/components/chat-kit/InstrumentedShell.tsx": {
       "status": "clean",
@@ -1665,7 +2138,7 @@
         "controls": 1,
         "lines": 301
       },
-      "updatedAt": "2026-12-23T02:22:05.556Z",
+      "updatedAt": "2026-12-23T09:50:20.248Z",
       "elements": 32,
       "lane": "native",
       "keeps": [
@@ -1679,9 +2152,21 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "6b501a704bdd745c"
+      "afterHash": "6b501a704bdd745c",
+      "needsHands": [
+        {
+          "line": 214,
+          "reason": "no-mapping",
+          "cls": "absolute right-3 top-5 z-10 flex items-center gap-1 rounded-full border border-border bg-background/90 px-2 py-0.5 text-[11px] text-muted-foreground shadow-sm backdrop-blur transition-colors hover:text-foreground"
+        },
+        {
+          "line": 279,
+          "reason": "no-mapping",
+          "cls": "flex items-center gap-1 rounded px-1 py-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
+        }
+      ]
     },
     "src/components/chat-kit/MessageBubble.tsx": {
       "status": "clean",
@@ -1729,9 +2214,21 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "a1f506a565286fa8"
+      "afterHash": "a1f506a565286fa8",
+      "needsHands": [
+        {
+          "line": 104,
+          "reason": "near:icon.md:-p-2+ml-auto,p-1",
+          "cls": "ml-auto rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+        },
+        {
+          "line": 152,
+          "reason": "state-token-mismatch:-hover:text-foreground+∅",
+          "cls": "flex w-full items-center gap-1.5 rounded-md px-1 py-1 text-left text-xs hover:bg-muted"
+        }
+      ]
     },
     "src/components/chat-kit/QuestionCard.tsx": {
       "status": "verified",
@@ -1768,9 +2265,30 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "2f6515b86c75386d"
+      "afterHash": "2f6515b86c75386d",
+      "needsHands": [
+        {
+          "line": 186,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 206,
+          "reason": "state-token-mismatch:-focus:border-primary+placeholder:text-muted-foreground,focus:outline-none,focus:ring-1,focus:ring-primary",
+          "cls": "w-full rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+        },
+        {
+          "line": 217,
+          "reason": "near:row.nav:-mt-1,w-full,gap-1.5,px-1,text-left+gap-1,px-2.5",
+          "cls": "flex items-center gap-1 rounded-md px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+        },
+        {
+          "line": 226,
+          "reason": "no-mapping",
+          "cls": "flex items-center gap-1 rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+        }
+      ]
     },
     "src/components/chat-kit/RoleMentionPicker.tsx": {
       "status": "verified",
@@ -1795,9 +2313,15 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "8589b2110ae6e01d"
+      "afterHash": "8589b2110ae6e01d",
+      "needsHands": [
+        {
+          "line": 166,
+          "reason": "className 是表达式（cn(...)），交给人"
+        }
+      ]
     },
     "src/components/chat-kit/SkillBlock.tsx": {
       "status": "verified",
@@ -1822,9 +2346,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "883471a2eaa263d7"
+      "afterHash": "883471a2eaa263d7",
+      "needsHands": [
+        {
+          "line": 60,
+          "reason": "near:row.nav:-rounded,px-2,text-left+px-3",
+          "cls": "flex w-full items-center gap-2 px-3 py-1.5 text-xs hover:bg-muted"
+        }
+      ]
     },
     "src/components/chat-kit/ThinkingBlock.tsx": {
       "status": "verified",
@@ -1849,9 +2380,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "76836350b4678707"
+      "afterHash": "76836350b4678707",
+      "needsHands": [
+        {
+          "line": 18,
+          "reason": "state-token-mismatch:-hover:bg-muted+hover:text-foreground",
+          "cls": "flex w-full items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+        }
+      ]
     },
     "src/components/chat-kit/ToolBlock.tsx": {
       "status": "verified",
@@ -1880,9 +2418,21 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "b225002e3756653e"
+      "afterHash": "b225002e3756653e",
+      "needsHands": [
+        {
+          "line": 182,
+          "reason": "near:row.nav:-rounded,px-2,text-left+px-3",
+          "cls": "flex w-full items-center gap-2 px-3 py-1.5 text-xs hover:bg-muted"
+        },
+        {
+          "line": 227,
+          "reason": "no-mapping",
+          "cls": "inline-flex items-center gap-1 rounded-sm border border-border bg-background px-2 py-0.5 font-medium text-foreground hover:bg-muted"
+        }
+      ]
     },
     "src/components/chat-kit/TurnArtifactStrip.tsx": {
       "status": "verified",
@@ -1915,9 +2465,26 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "d120538a8a7dbbf3"
+      "afterHash": "d120538a8a7dbbf3",
+      "needsHands": [
+        {
+          "line": 105,
+          "reason": "no-mapping",
+          "cls": "max-w-48 truncate font-medium hover:underline"
+        },
+        {
+          "line": 116,
+          "reason": "no-mapping",
+          "cls": "grid h-5 w-5 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+        },
+        {
+          "line": 138,
+          "reason": "no-mapping",
+          "cls": "grid h-5 w-5 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+        }
+      ]
     },
     "src/components/chat-kit/UserTurn.tsx": {
       "status": "verified",
@@ -1942,9 +2509,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "39fab885f04e288b"
+      "afterHash": "39fab885f04e288b",
+      "needsHands": [
+        {
+          "line": 33,
+          "reason": "no-mapping",
+          "cls": "mb-0.5 grid h-6 w-6 place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+        }
+      ]
     },
     "src/components/chat-kit/Welcome.tsx": {
       "status": "verified",
@@ -1977,9 +2551,26 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.718Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "3b35114ebcef7f6a"
+      "afterHash": "3b35114ebcef7f6a",
+      "needsHands": [
+        {
+          "line": 89,
+          "reason": "no-mapping",
+          "cls": "group flex w-full items-center gap-3 border-b border-border/60 px-4 py-3 text-left transition-colors last:border-b-0 hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none"
+        },
+        {
+          "line": 149,
+          "reason": "no-mapping",
+          "cls": "text-xs text-muted-foreground hover:text-foreground"
+        },
+        {
+          "line": 162,
+          "reason": "no-mapping",
+          "cls": "flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-muted"
+        }
+      ]
     },
     "src/components/console/ConsoleBody.tsx": {
       "status": "clean",
@@ -2081,9 +2672,41 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.723Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "cda451cc449f7026"
+      "afterHash": "cda451cc449f7026",
+      "needsHands": [
+        {
+          "line": 139,
+          "reason": "no-mapping",
+          "cls": "min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-[0.86rem]"
+        },
+        {
+          "line": 146,
+          "reason": "no-mapping",
+          "cls": "rounded-lg border border-border px-4 py-2 text-[0.86rem] hover:border-primary/60"
+        },
+        {
+          "line": 246,
+          "reason": "no-mapping",
+          "cls": "border-l border-border bg-muted/30 px-3.5 font-mono text-[0.72rem] hover:text-primary"
+        },
+        {
+          "line": 434,
+          "reason": "no-mapping",
+          "cls": "text-primary no-underline"
+        },
+        {
+          "line": 450,
+          "reason": "no-mapping",
+          "cls": "inline-flex rounded-lg border border-border px-4 py-2.5 text-[0.9rem] hover:border-primary/60"
+        },
+        {
+          "line": 479,
+          "reason": "no-mapping",
+          "cls": "text-primary"
+        }
+      ]
     },
     "src/components/extensions/ChatwootConnectPanel.tsx": {
       "status": "clean",
@@ -2127,9 +2750,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "a694aff093edd2db"
+      "afterHash": "a694aff093edd2db",
+      "needsHands": [
+        {
+          "line": 306,
+          "reason": "no-mapping",
+          "cls": "text-xs text-muted-foreground underline-offset-2 hover:underline"
+        }
+      ]
     },
     "src/components/extensions/ConnectorConnectPanel.tsx": {
       "status": "clean",
@@ -2152,30 +2782,54 @@
     },
     "src/components/extensions/ExternalInstallDialog.tsx": {
       "status": "verified",
-      "attempts": 1,
-      "actions": [],
+      "attempts": 2,
+      "actions": [
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 184 行 → <Input unstyled>",
+          "to": "Input"
+        }
+      ],
       "blockers": [],
       "inventory": {
         "controls": 1,
         "lines": 232
       },
-      "updatedAt": "2026-12-23T02:22:05.586Z",
+      "updatedAt": "2026-12-23T10:12:52.371Z",
       "elements": 35,
       "lane": "native",
-      "keeps": [
-        {
-          "at": "input type=\"checkbox\"（第 184 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        }
-      ],
+      "keeps": [],
       "bareDebt": 3,
-      "edits": 10,
+      "edits": 3,
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "89d11d5dc325c6a8"
+      "afterHash": "0abea770fc5c6f08",
+      "beforeHash": "89d11d5dc325c6a8",
+      "needsHands": [
+        {
+          "line": 118,
+          "reason": "no-mapping",
+          "cls": "h-8 rounded-md border border-input px-3 text-sm"
+        },
+        {
+          "line": 195,
+          "reason": "no-mapping",
+          "cls": "h-9 w-full rounded-md bg-primary text-sm text-primary-foreground disabled:opacity-50"
+        },
+        {
+          "line": 218,
+          "reason": "no-mapping",
+          "cls": "h-8 rounded-md border border-input px-3 text-sm"
+        }
+      ],
+      "repair": {
+        "at": "2026-12-23T10:30:36.013Z",
+        "reason": "checkbox 契约落地同一轮修错：换 Checkbox 后不再外传 type，并补 import",
+        "beforeHash": "695942ecd1891912"
+      }
     },
     "src/components/extensions/ExternalSourceTab.tsx": {
       "status": "verified",
@@ -2212,36 +2866,82 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "22c50958d7a8b09e"
+      "afterHash": "22c50958d7a8b09e",
+      "needsHands": [
+        {
+          "line": 109,
+          "reason": "no-mapping",
+          "cls": "h-8 w-64 rounded-md border border-input bg-background px-3 text-sm"
+        },
+        {
+          "line": 119,
+          "reason": "no-mapping",
+          "cls": "h-8 rounded-md bg-primary px-3 text-sm text-primary-foreground disabled:opacity-50"
+        },
+        {
+          "line": 155,
+          "reason": "no-mapping",
+          "cls": "flex w-full flex-col items-start gap-1 rounded-lg border border-border p-3 text-left transition-colors hover:bg-accent/50"
+        },
+        {
+          "line": 238,
+          "reason": "no-mapping",
+          "cls": "h-9 w-full rounded-md bg-primary text-sm text-primary-foreground"
+        }
+      ]
     },
     "src/components/extensions/ExternalUpdateDialog.tsx": {
       "status": "verified",
-      "attempts": 1,
-      "actions": [],
+      "attempts": 2,
+      "actions": [
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 188 行 → <Input unstyled>",
+          "to": "Input"
+        }
+      ],
       "blockers": [],
       "inventory": {
         "controls": 1,
         "lines": 233
       },
-      "updatedAt": "2026-12-23T02:22:05.590Z",
+      "updatedAt": "2026-12-23T10:12:52.375Z",
       "elements": 32,
       "lane": "native",
-      "keeps": [
-        {
-          "at": "input type=\"checkbox\"（第 188 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        }
-      ],
+      "keeps": [],
       "bareDebt": 3,
-      "edits": 10,
+      "edits": 3,
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "695e569d70abd314"
+      "afterHash": "a0b6655347daaf44",
+      "beforeHash": "695e569d70abd314",
+      "needsHands": [
+        {
+          "line": 117,
+          "reason": "no-mapping",
+          "cls": "h-8 rounded-md border border-input px-3 text-sm"
+        },
+        {
+          "line": 199,
+          "reason": "no-mapping",
+          "cls": "h-9 w-full rounded-md bg-primary text-sm text-primary-foreground disabled:opacity-50"
+        },
+        {
+          "line": 219,
+          "reason": "no-mapping",
+          "cls": "h-8 rounded-md border border-input px-3 text-sm"
+        }
+      ],
+      "repair": {
+        "at": "2026-12-23T10:30:36.053Z",
+        "reason": "checkbox 契约落地同一轮修错：换 Checkbox 后不再外传 type，并补 import",
+        "beforeHash": "bdf0224efb67aa69"
+      }
     },
     "src/components/extensions/FacetMarketConnectPanel.tsx": {
       "status": "clean",
@@ -2385,7 +3085,7 @@
         "controls": 2,
         "lines": 584
       },
-      "updatedAt": "2026-12-23T02:22:05.597Z",
+      "updatedAt": "2026-12-23T09:50:20.296Z",
       "elements": 70,
       "lane": "native",
       "keeps": [
@@ -2403,9 +3103,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "79ea255e84394809"
+      "afterHash": "79ea255e84394809",
+      "needsHands": [
+        {
+          "line": 339,
+          "reason": "no-mapping",
+          "cls": "self-start text-xs text-primary underline hover:text-primary/80"
+        }
+      ]
     },
     "src/components/extensions/PaperTradingConnectPanel.tsx": {
       "status": "clean",
@@ -2504,34 +3211,49 @@
     },
     "src/components/extensions/SkillPackageDialog.tsx": {
       "status": "verified",
-      "attempts": 1,
-      "actions": [],
+      "attempts": 2,
+      "actions": [
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 233 行 → <Input unstyled>",
+          "to": "Input"
+        }
+      ],
       "blockers": [],
       "inventory": {
         "controls": 2,
         "lines": 263
       },
-      "updatedAt": "2026-12-23T02:22:05.602Z",
+      "updatedAt": "2026-12-23T10:12:52.394Z",
       "elements": 37,
       "lane": "native",
       "keeps": [
         {
           "at": "input type=\"file\"（第 135 行）",
           "reason": "文件选择器没有对应原子件，保留。"
-        },
-        {
-          "at": "input type=\"checkbox\"（第 233 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
         }
       ],
       "bareDebt": 1,
-      "edits": 3,
+      "edits": 2,
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "b0144bd871ee7174"
+      "afterHash": "8140e555708c12de",
+      "beforeHash": "b0144bd871ee7174",
+      "repair": {
+        "at": "2026-12-23T10:27:24.084Z",
+        "reason": "checkbox 契约落地同一轮修错（不再外传 type）",
+        "beforeHash": "b0144bd871ee7174"
+      },
+      "needsHands": [
+        {
+          "line": 144,
+          "reason": "no-mapping",
+          "cls": "flex w-full flex-col items-center gap-1 rounded-md border border-dashed border-input px-4 py-6 text-muted-foreground hover:border-primary/50 hover:text-foreground"
+        }
+      ]
     },
     "src/components/extensions/SkillsInstalledView.tsx": {
       "status": "clean",
@@ -2594,9 +3316,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "1bb4ebb7c248c7fa"
+      "afterHash": "1bb4ebb7c248c7fa",
+      "needsHands": [
+        {
+          "line": 688,
+          "reason": "no-mapping",
+          "cls": "ml-auto rounded-md border border-border px-2 py-px hover:bg-muted"
+        }
+      ]
     },
     "src/components/fleet/FleetCapabilityPanel.tsx": {
       "status": "clean",
@@ -2702,7 +3431,7 @@
         "controls": 1,
         "lines": 68
       },
-      "updatedAt": "2026-12-23T02:22:05.613Z",
+      "updatedAt": "2026-12-23T09:50:20.315Z",
       "elements": 16,
       "lane": "native",
       "keeps": [
@@ -2744,9 +3473,26 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "85f5c827f14a79d5"
+      "afterHash": "85f5c827f14a79d5",
+      "needsHands": [
+        {
+          "line": 142,
+          "reason": "no-mapping",
+          "cls": "rounded-sm border border-border px-1.5 py-px text-xs hover:bg-muted"
+        },
+        {
+          "line": 173,
+          "reason": "state-token-mismatch:-∅+hover:bg-muted",
+          "cls": "ml-auto rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted"
+        },
+        {
+          "line": 182,
+          "reason": "state-token-mismatch:-∅+hover:bg-muted",
+          "cls": "rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted"
+        }
+      ]
     },
     "src/components/fleet/InputRequestInbox.tsx": {
       "status": "verified",
@@ -2771,36 +3517,96 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.496Z"
       },
-      "afterHash": "1f754f46f1fc301b"
+      "afterHash": "1f754f46f1fc301b",
+      "needsHands": [
+        {
+          "line": 57,
+          "reason": "near:btn.outline.xs:-inline-flex,h-7,border,border-border+ml-auto,flex,gap-1,py-1",
+          "cls": "ml-auto flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+        }
+      ]
     },
     "src/components/fleet/InspectorDrawer.tsx": {
       "status": "verified",
-      "attempts": 1,
-      "actions": [],
+      "attempts": 2,
+      "actions": [
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 693 行 → <Input unstyled>",
+          "to": "Input"
+        }
+      ],
       "blockers": [],
       "inventory": {
         "controls": 1,
         "lines": 878
       },
-      "updatedAt": "2026-12-23T02:22:05.618Z",
+      "updatedAt": "2026-12-23T10:12:52.414Z",
       "elements": 142,
       "lane": "native",
-      "keeps": [
-        {
-          "at": "input type=\"checkbox\"（第 693 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        }
-      ],
+      "keeps": [],
       "bareDebt": 9,
-      "edits": 28,
+      "edits": 2,
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "f0892e5b32112ce4"
+      "afterHash": "8a93dca0d976e87d",
+      "beforeHash": "f0892e5b32112ce4",
+      "repair": {
+        "at": "2026-12-23T10:27:24.158Z",
+        "reason": "checkbox 契约落地同一轮修错（不再外传 type）",
+        "beforeHash": "f0892e5b32112ce4"
+      },
+      "needsHands": [
+        {
+          "line": 376,
+          "reason": "state-token-mismatch:-∅+hover:bg-muted",
+          "cls": "ml-auto rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted"
+        },
+        {
+          "line": 382,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 514,
+          "reason": "no-mapping",
+          "cls": "mt-1 rounded-md border border-border px-1.5 py-px hover:bg-muted"
+        },
+        {
+          "line": 574,
+          "reason": "no-mapping",
+          "cls": "h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+        },
+        {
+          "line": 592,
+          "reason": "no-mapping",
+          "cls": "h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+        },
+        {
+          "line": 650,
+          "reason": "no-mapping",
+          "cls": "h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+        },
+        {
+          "line": 678,
+          "reason": "no-mapping",
+          "cls": "h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+        },
+        {
+          "line": 731,
+          "reason": "no-mapping",
+          "cls": "rounded-sm border border-border px-1 hover:bg-muted"
+        },
+        {
+          "line": 844,
+          "reason": "no-mapping",
+          "cls": "ml-auto rounded-md border border-border px-2 py-0.5 hover:bg-muted"
+        }
+      ]
     },
     "src/components/fleet/MemoryDrawer.tsx": {
       "status": "verified",
@@ -2811,7 +3617,7 @@
         "controls": 2,
         "lines": 288
       },
-      "updatedAt": "2026-12-23T02:22:05.620Z",
+      "updatedAt": "2026-12-23T09:50:20.325Z",
       "elements": 69,
       "lane": "native",
       "keeps": [
@@ -2829,9 +3635,25 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "f27e28e98d872d44"
+      "afterHash": "f27e28e98d872d44",
+      "needsHands": [
+        {
+          "line": 88,
+          "reason": "no-mapping",
+          "cls": "text-xs text-muted-foreground hover:text-foreground"
+        },
+        {
+          "line": 94,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 112,
+          "reason": "no-mapping",
+          "cls": "flex w-full items-center justify-between text-xs text-muted-foreground hover:text-foreground"
+        }
+      ]
     },
     "src/components/fleet/MiniSpan.tsx": {
       "status": "clean",
@@ -2898,9 +3720,21 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "edbeea4f342753aa"
+      "afterHash": "edbeea4f342753aa",
+      "needsHands": [
+        {
+          "line": 276,
+          "reason": "no-mapping",
+          "cls": "w-full rounded-lg border border-border p-3 text-left hover:border-primary/50"
+        },
+        {
+          "line": 376,
+          "reason": "near:field.md:-text-sm+text-xs",
+          "cls": "w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs"
+        }
+      ]
     },
     "src/components/fleet/PublishTeamCardDialog.tsx": {
       "status": "planned",
@@ -2911,7 +3745,7 @@
         "controls": 1,
         "lines": 464
       },
-      "updatedAt": "2026-12-23T02:22:05.628Z",
+      "updatedAt": "2026-12-23T09:50:20.332Z",
       "elements": 60,
       "lane": "native",
       "keeps": [
@@ -2931,7 +3765,7 @@
         "controls": 1,
         "lines": 536
       },
-      "updatedAt": "2026-12-23T02:22:05.630Z",
+      "updatedAt": "2026-12-23T09:50:20.335Z",
       "elements": 54,
       "lane": "native",
       "keeps": [
@@ -2945,9 +3779,40 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "51ab668f124ede9f"
+      "afterHash": "51ab668f124ede9f",
+      "needsHands": [
+        {
+          "line": 249,
+          "reason": "near:field.sm:-bg-background,text-xs+bg-card",
+          "cls": "rounded-md border border-border bg-card px-2 py-1"
+        },
+        {
+          "line": 266,
+          "reason": "near:field.sm:-bg-background,text-xs+bg-card",
+          "cls": "rounded-md border border-border bg-card px-2 py-1"
+        },
+        {
+          "line": 289,
+          "reason": "near:field.sm:-bg-background,text-xs+bg-card",
+          "cls": "rounded-md border border-border bg-card px-2 py-1"
+        },
+        {
+          "line": 305,
+          "reason": "no-mapping",
+          "cls": "rounded-md border border-border px-2 py-0.5 disabled:opacity-40"
+        },
+        {
+          "line": 317,
+          "reason": "no-mapping",
+          "cls": "rounded-md border border-border px-2 py-0.5 disabled:opacity-40"
+        },
+        {
+          "line": 337,
+          "reason": "className 是表达式（cn(...)），交给人"
+        }
+      ]
     },
     "src/components/fleet/TeamApprovalsDialog.tsx": {
       "status": "clean",
@@ -3018,40 +3883,81 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "2a5012c99b5df262"
+      "afterHash": "2a5012c99b5df262",
+      "needsHands": [
+        {
+          "line": 42,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 56,
+          "reason": "state-token-mismatch:-hover:bg-muted,hover:text-foreground+xl:hidden",
+          "cls": "inline-flex h-7 items-center rounded-md border border-border px-2 text-xs xl:hidden"
+        },
+        {
+          "line": 73,
+          "reason": "no-mapping",
+          "cls": "flex w-full items-center justify-between text-left text-xs font-medium text-muted-foreground"
+        }
+      ]
     },
     "src/components/fleet/TeamsManagementView.tsx": {
       "status": "verified",
-      "attempts": 1,
-      "actions": [],
+      "attempts": 2,
+      "actions": [
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 125 行 → <Input unstyled>",
+          "to": "Input"
+        }
+      ],
       "blockers": [],
       "inventory": {
         "controls": 2,
         "lines": 362
       },
-      "updatedAt": "2026-12-23T02:22:05.635Z",
+      "updatedAt": "2026-12-23T10:12:52.432Z",
       "elements": 54,
       "lane": "native",
       "keeps": [
-        {
-          "at": "input type=\"checkbox\"（第 125 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        },
         {
           "at": "table（第 306 行）",
           "reason": "页面里的 <table> 带着自己的表壳/列宽/斑马纹，本仓没有 Table 原子件；DataTable 只覆盖一部分。保留，等 Table 契约定了再迁。"
         }
       ],
       "bareDebt": 3,
-      "edits": 10,
+      "edits": 2,
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "7293144259f27e16"
+      "afterHash": "43a3cca2b910fc3e",
+      "beforeHash": "7293144259f27e16",
+      "repair": {
+        "at": "2026-12-23T10:27:24.239Z",
+        "reason": "checkbox 契约落地同一轮修错（不再外传 type）",
+        "beforeHash": "7293144259f27e16"
+      },
+      "needsHands": [
+        {
+          "line": 148,
+          "reason": "no-mapping",
+          "cls": "truncate text-left font-medium hover:underline"
+        },
+        {
+          "line": 185,
+          "reason": "near:field.sm:-px-2,py-1+h-7,px-1",
+          "cls": "h-7 rounded-md border border-border bg-background px-1 text-xs"
+        },
+        {
+          "line": 323,
+          "reason": "no-mapping",
+          "cls": "flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+        }
+      ]
     },
     "src/components/fleet/TeamsOverviewBoard.tsx": {
       "status": "verified",
@@ -3084,9 +3990,23 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "67be099016978851"
+      "afterHash": "67be099016978851",
+      "needsHands": [
+        {
+          "line": 461,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 514,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 567,
+          "reason": "className 是表达式（cn(...)），交给人"
+        }
+      ]
     },
     "src/components/knowledge/KnowledgeGraphView.tsx": {
       "status": "clean",
@@ -3128,38 +4048,127 @@
     },
     "src/components/knowledge/KnowledgeWorkspace.tsx": {
       "status": "verified",
-      "attempts": 1,
-      "actions": [],
+      "attempts": 2,
+      "actions": [
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 678 行 → <Input unstyled>",
+          "to": "Input"
+        },
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 766 行 → <Input unstyled>",
+          "to": "Input"
+        }
+      ],
       "blockers": [],
       "inventory": {
         "controls": 3,
         "lines": 1202
       },
-      "updatedAt": "2026-12-23T02:22:05.646Z",
+      "updatedAt": "2026-12-23T10:12:52.446Z",
       "elements": 185,
       "lane": "native",
       "keeps": [
         {
           "at": "input type=\"file\"（第 550 行）",
           "reason": "文件选择器没有对应原子件，保留。"
-        },
-        {
-          "at": "input type=\"checkbox\"（第 678 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        },
-        {
-          "at": "input type=\"checkbox\"（第 766 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
         }
       ],
       "bareDebt": 16,
-      "edits": 49,
+      "edits": 4,
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "66ae2e4adaa6f2de"
+      "afterHash": "385287801fc39aac",
+      "beforeHash": "66ae2e4adaa6f2de",
+      "repair": {
+        "at": "2026-12-23T10:27:24.296Z",
+        "reason": "checkbox 契约落地同一轮修错（不再外传 type）",
+        "beforeHash": "66ae2e4adaa6f2de"
+      },
+      "needsHands": [
+        {
+          "line": 588,
+          "reason": "state-token-mismatch:-hover:bg-muted+hover:bg-accent",
+          "cls": "flex w-full flex-wrap items-center gap-2 rounded px-2 py-2 text-left text-xs hover:bg-accent"
+        },
+        {
+          "line": 606,
+          "reason": "no-mapping",
+          "cls": "mb-1 hidden h-8 w-fit items-center rounded-md border border-border px-3 text-xs text-foreground hover:bg-muted lg:inline-flex"
+        },
+        {
+          "line": 620,
+          "reason": "no-mapping",
+          "cls": "h-8 rounded border border-input bg-background px-2 text-xs"
+        },
+        {
+          "line": 660,
+          "reason": "no-mapping",
+          "cls": "rounded bg-muted px-2 py-1 text-xs hover:underline"
+        },
+        {
+          "line": 689,
+          "reason": "state-token-mismatch:-∅+hover:bg-muted",
+          "cls": "rounded border border-border px-2 py-1 text-xs hover:bg-muted"
+        },
+        {
+          "line": 698,
+          "reason": "state-token-mismatch:-∅+hover:bg-muted",
+          "cls": "rounded border border-border px-2 py-1 text-xs hover:bg-muted"
+        },
+        {
+          "line": 718,
+          "reason": "no-mapping",
+          "cls": "h-8 flex-1 rounded border border-input bg-background px-2 text-xs"
+        },
+        {
+          "line": 774,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 815,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 917,
+          "reason": "no-mapping",
+          "cls": "h-8 rounded border border-input bg-background px-2"
+        },
+        {
+          "line": 962,
+          "reason": "near:field.md:-rounded-md,border-border,py-1.5+h-9,rounded,border-input",
+          "cls": "h-9 w-full rounded border border-input bg-background px-2 text-sm"
+        },
+        {
+          "line": 972,
+          "reason": "near:field.md:-rounded-md,border-border,py-1.5+h-9,rounded,border-input",
+          "cls": "h-9 w-full rounded border border-input bg-background px-2 text-sm"
+        },
+        {
+          "line": 1052,
+          "reason": "no-mapping",
+          "cls": "text-destructive underline decoration-dotted"
+        },
+        {
+          "line": 1067,
+          "reason": "no-mapping",
+          "cls": "text-primary underline"
+        },
+        {
+          "line": 1082,
+          "reason": "no-mapping",
+          "cls": "rounded bg-muted px-2 py-1 hover:underline"
+        },
+        {
+          "line": 1112,
+          "reason": "state-token-mismatch:-∅+hover:bg-muted",
+          "cls": "rounded border border-border px-2 py-1 text-xs hover:bg-muted"
+        }
+      ]
     },
     "src/components/llm/ModelList.tsx": {
       "status": "verified",
@@ -3184,9 +4193,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "c95e8e6e618e5fcf"
+      "afterHash": "c95e8e6e618e5fcf",
+      "needsHands": [
+        {
+          "line": 121,
+          "reason": "no-mapping",
+          "cls": "rounded-md border border-input bg-background px-1.5 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-50"
+        }
+      ]
     },
     "src/components/llm/ModelListEditor.tsx": {
       "status": "verified",
@@ -3227,9 +4243,36 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "0905740ad6816ce1"
+      "afterHash": "0905740ad6816ce1",
+      "needsHands": [
+        {
+          "line": 108,
+          "reason": "near:field.sm:-border-border+w-24,border-input",
+          "cls": "w-24 rounded-md border border-input bg-background px-2 py-1 text-xs"
+        },
+        {
+          "line": 124,
+          "reason": "near:field.sm:-border-border+w-24,border-input",
+          "cls": "w-24 rounded-md border border-input bg-background px-2 py-1 text-xs"
+        },
+        {
+          "line": 150,
+          "reason": "no-mapping",
+          "cls": "h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs"
+        },
+        {
+          "line": 159,
+          "reason": "near:field.sm:-border-border,py-1+h-8,w-24,border-input",
+          "cls": "h-8 w-24 rounded-md border border-input bg-background px-2 text-xs"
+        },
+        {
+          "line": 169,
+          "reason": "near:field.sm:-border-border,py-1+h-8,w-24,border-input",
+          "cls": "h-8 w-24 rounded-md border border-input bg-background px-2 text-xs"
+        }
+      ]
     },
     "src/components/llm/ProviderCard.tsx": {
       "status": "verified",
@@ -3254,9 +4297,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "17a0524bd317bd98"
+      "afterHash": "17a0524bd317bd98",
+      "needsHands": [
+        {
+          "line": 206,
+          "reason": "no-mapping",
+          "cls": "h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs"
+        }
+      ]
     },
     "src/components/llm/ProviderForm.tsx": {
       "status": "verified",
@@ -3285,9 +4335,21 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "254dfbc9a501e696"
+      "afterHash": "254dfbc9a501e696",
+      "needsHands": [
+        {
+          "line": 140,
+          "reason": "state-token-mismatch:-disabled:opacity-50+∅",
+          "cls": "rounded-full border border-border px-3 py-1 text-xs hover:bg-muted"
+        },
+        {
+          "line": 151,
+          "reason": "state-token-mismatch:-disabled:opacity-50+∅",
+          "cls": "rounded-full border border-border px-3 py-1 text-xs hover:bg-muted"
+        }
+      ]
     },
     "src/components/llm/SyncModelsButton.tsx": {
       "status": "clean",
@@ -3354,9 +4416,21 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "d8ee81325d77c6a6"
+      "afterHash": "d8ee81325d77c6a6",
+      "needsHands": [
+        {
+          "line": 173,
+          "reason": "no-mapping",
+          "cls": "h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+        },
+        {
+          "line": 215,
+          "reason": "no-mapping",
+          "cls": "h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+        }
+      ]
     },
     "src/components/login/OfficialShowcaseStrip.tsx": {
       "status": "verified",
@@ -3381,9 +4455,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "fd6e31e6756ffd42"
+      "afterHash": "fd6e31e6756ffd42",
+      "needsHands": [
+        {
+          "line": 66,
+          "reason": "no-mapping",
+          "cls": "rounded-md border border-border bg-card/70 p-2.5 text-left transition-colors hover:border-primary/40"
+        }
+      ]
     },
     "src/components/office/DeckEditor.tsx": {
       "status": "verified",
@@ -3412,9 +4493,21 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "c48b15eab3a7af1b"
+      "afterHash": "c48b15eab3a7af1b",
+      "needsHands": [
+        {
+          "line": 203,
+          "reason": "no-mapping",
+          "cls": "underline hover:text-foreground"
+        },
+        {
+          "line": 248,
+          "reason": "no-mapping",
+          "cls": "h-full w-full bg-transparent text-sm outline-none"
+        }
+      ]
     },
     "src/components/office/DeckReadonly.tsx": {
       "status": "clean",
@@ -3463,7 +4556,7 @@
         "controls": 1,
         "lines": 110
       },
-      "updatedAt": "2026-12-23T02:22:05.656Z",
+      "updatedAt": "2026-12-23T09:50:20.368Z",
       "elements": 13,
       "lane": "native",
       "keeps": [
@@ -3497,9 +4590,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "a351a845594dc556"
+      "afterHash": "a351a845594dc556",
+      "needsHands": [
+        {
+          "line": 741,
+          "reason": "near:field.sm:-bg-background,py-1+bg-transparent,py-0.5,font-mono",
+          "cls": "rounded-md border border-border bg-transparent px-2 py-0.5 font-mono text-xs"
+        }
+      ]
     },
     "src/components/packs/Badge.tsx": {
       "status": "clean",
@@ -3548,7 +4648,7 @@
         "controls": 1,
         "lines": 139
       },
-      "updatedAt": "2026-12-23T02:22:05.661Z",
+      "updatedAt": "2026-12-23T09:50:20.378Z",
       "elements": 34,
       "lane": "native",
       "keeps": [
@@ -3620,36 +4720,57 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "e8d95267637e4c75"
+      "afterHash": "e8d95267637e4c75",
+      "needsHands": [
+        {
+          "line": 89,
+          "reason": "near:field.sm:-bg-background+w-full,bg-transparent",
+          "cls": "w-full rounded-md border border-border bg-transparent px-2 py-1 text-xs"
+        }
+      ]
     },
     "src/components/packs/FleetTemplateWizard.tsx": {
       "status": "verified",
-      "attempts": 1,
-      "actions": [],
+      "attempts": 2,
+      "actions": [
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 162 行 → <Input unstyled>",
+          "to": "Input"
+        }
+      ],
       "blockers": [],
       "inventory": {
         "controls": 1,
         "lines": 255
       },
-      "updatedAt": "2026-12-23T02:22:05.665Z",
+      "updatedAt": "2026-12-23T10:12:52.469Z",
       "elements": 36,
       "lane": "native",
-      "keeps": [
-        {
-          "at": "input type=\"checkbox\"（第 162 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        }
-      ],
+      "keeps": [],
       "bareDebt": 1,
-      "edits": 4,
+      "edits": 2,
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "0c116c94a6e87be3"
+      "afterHash": "77424d8d17b83a2d",
+      "beforeHash": "0c116c94a6e87be3",
+      "repair": {
+        "at": "2026-12-23T10:27:24.503Z",
+        "reason": "checkbox 契约落地同一轮修错（不再外传 type）",
+        "beforeHash": "0c116c94a6e87be3"
+      },
+      "needsHands": [
+        {
+          "line": 169,
+          "reason": "near:field.md:-py-1.5+h-8",
+          "cls": "h-8 rounded-md border border-border bg-background px-2 text-sm"
+        }
+      ]
     },
     "src/components/packs/MemoryAxes.tsx": {
       "status": "clean",
@@ -3693,9 +4814,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "4782994277094d4a"
+      "afterHash": "4782994277094d4a",
+      "needsHands": [
+        {
+          "line": 171,
+          "reason": "no-mapping",
+          "cls": "text-sm text-destructive underline"
+        }
+      ]
     },
     "src/components/packs/PackCard.tsx": {
       "status": "clean",
@@ -3770,9 +4898,31 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "14613c92a7899690"
+      "afterHash": "14613c92a7899690",
+      "needsHands": [
+        {
+          "line": 292,
+          "reason": "state-token-mismatch:-focus:border-primary+∅",
+          "cls": "mt-1 w-full rounded-md border border-border bg-transparent px-2 py-1 font-mono text-xs"
+        },
+        {
+          "line": 312,
+          "reason": "state-token-mismatch:-focus:border-primary+∅",
+          "cls": "mt-1 w-full rounded-md border border-border bg-transparent px-2 py-1 font-mono text-xs"
+        },
+        {
+          "line": 335,
+          "reason": "state-token-mismatch:-focus:border-primary+∅",
+          "cls": "mt-1 w-full rounded-md border border-border bg-transparent px-2 py-1 font-mono text-xs"
+        },
+        {
+          "line": 363,
+          "reason": "state-token-mismatch:-focus:border-primary+∅",
+          "cls": "mt-1 w-full rounded-md border border-border bg-transparent px-2 py-1 font-mono text-xs"
+        }
+      ]
     },
     "src/components/packs/PackDetailPage.tsx": {
       "status": "verified",
@@ -3821,20 +4971,72 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "50ed8c7ae81574cd"
+      "afterHash": "50ed8c7ae81574cd",
+      "needsHands": [
+        {
+          "line": 431,
+          "reason": "near:btn.outline.xs:-text-xs+mb-1,text-[11px]",
+          "cls": "mb-1 inline-flex h-7 items-center rounded-md border border-border px-2 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+        },
+        {
+          "line": 442,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 461,
+          "reason": "state-token-mismatch:-∅+lg:inline-flex",
+          "cls": "hidden h-7 shrink-0 items-center self-start rounded-md border border-border px-2 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground lg:inline-flex"
+        },
+        {
+          "line": 478,
+          "reason": "no-mapping",
+          "cls": "mb-4 text-sm text-primary hover:underline"
+        },
+        {
+          "line": 630,
+          "reason": "state-token-mismatch:-∅+hover:border-primary/50",
+          "cls": "rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground hover:border-primary/50"
+        },
+        {
+          "line": 895,
+          "reason": "no-mapping",
+          "cls": "text-left text-xs leading-5 text-primary hover:underline"
+        },
+        {
+          "line": 1185,
+          "reason": "no-mapping",
+          "cls": "shrink-0 rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+        }
+      ]
     },
     "src/components/packs/PackDraftsView.tsx": {
       "status": "verified",
-      "attempts": 1,
-      "actions": [],
+      "attempts": 2,
+      "actions": [
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 1447 行 → <Input unstyled>",
+          "to": "Input"
+        },
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 1702 行 → <Input unstyled>",
+          "to": "Input"
+        },
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 1714 行 → <Input unstyled>",
+          "to": "Input"
+        }
+      ],
       "blockers": [],
       "inventory": {
         "controls": 5,
         "lines": 1805
       },
-      "updatedAt": "2026-12-23T02:22:05.686Z",
+      "updatedAt": "2026-12-23T10:12:52.496Z",
       "elements": 224,
       "lane": "native",
       "keeps": [
@@ -3843,30 +5045,90 @@
           "reason": "文件选择器没有对应原子件，保留。"
         },
         {
-          "at": "input type=\"checkbox\"（第 1447 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        },
-        {
           "at": "input type=\"file\"（第 1585 行）",
           "reason": "文件选择器没有对应原子件，保留。"
-        },
-        {
-          "at": "input type=\"checkbox\"（第 1702 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        },
-        {
-          "at": "input type=\"checkbox\"（第 1714 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
         }
       ],
       "bareDebt": 14,
-      "edits": 41,
+      "edits": 6,
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "700ff0421996d8b4"
+      "afterHash": "676c0a8eb4fdbc57",
+      "beforeHash": "700ff0421996d8b4",
+      "repair": {
+        "at": "2026-12-23T10:27:24.581Z",
+        "reason": "checkbox 契约落地同一轮修错（不再外传 type）",
+        "beforeHash": "700ff0421996d8b4"
+      },
+      "needsHands": [
+        {
+          "line": 155,
+          "reason": "no-mapping",
+          "cls": "text-left border border-border rounded-lg p-4 hover:border-primary/50 transition-colors"
+        },
+        {
+          "line": 884,
+          "reason": "no-mapping",
+          "cls": "text-sm font-medium text-foreground hover:underline"
+        },
+        {
+          "line": 928,
+          "reason": "near:field.sm:-rounded-md,px-2+rounded,px-1.5",
+          "cls": "border border-border rounded px-1.5 py-1 text-xs bg-background"
+        },
+        {
+          "line": 1012,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 1084,
+          "reason": "near:field.sm:-rounded-md+flex-1,rounded",
+          "cls": "flex-1 rounded border border-border bg-background px-2 py-1 text-xs"
+        },
+        {
+          "line": 1094,
+          "reason": "near:field.sm:-rounded-md+flex-1,rounded",
+          "cls": "flex-1 rounded border border-border bg-background px-2 py-1 text-xs"
+        },
+        {
+          "line": 1136,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 1175,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 1204,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 1232,
+          "reason": "no-mapping",
+          "cls": "text-sm font-medium text-primary underline-offset-4 hover:underline"
+        },
+        {
+          "line": 1247,
+          "reason": "no-mapping",
+          "cls": "shrink-0 text-xs text-primary underline"
+        },
+        {
+          "line": 1254,
+          "reason": "no-mapping",
+          "cls": "rounded-full border border-border px-2 py-0.5 font-mono text-[10px] text-muted-foreground hover:text-foreground"
+        },
+        {
+          "line": 1672,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 1753,
+          "reason": "className 是表达式（cn(...)），交给人"
+        }
+      ]
     },
     "src/components/packs/PackInstallReport.tsx": {
       "status": "clean",
@@ -3946,9 +5208,53 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "d8d9a785285924e6"
+      "afterHash": "d8d9a785285924e6",
+      "needsHands": [
+        {
+          "line": 570,
+          "reason": "no-mapping",
+          "cls": "mb-3 hidden h-8 items-center rounded-md border border-border px-3 text-xs text-foreground hover:bg-muted lg:inline-flex"
+        },
+        {
+          "line": 608,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 628,
+          "reason": "no-mapping",
+          "cls": "mb-2 inline-flex h-8 items-center rounded-md border border-border px-3 text-xs text-foreground sm:hidden"
+        },
+        {
+          "line": 647,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 657,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 678,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 707,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 732,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 754,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 816,
+          "reason": "className 是表达式（cn(...)），交给人"
+        }
+      ]
     },
     "src/components/packs/PackPillarsEditor.tsx": {
       "status": "verified",
@@ -3977,9 +5283,20 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "925fce635291e8d0"
+      "afterHash": "925fce635291e8d0",
+      "needsHands": [
+        {
+          "line": 82,
+          "reason": "near:field.sm:-rounded-md,px-2+w-full,rounded,px-1.5",
+          "cls": "w-full rounded border border-border bg-background px-1.5 py-1 text-xs"
+        },
+        {
+          "line": 256,
+          "reason": "className 是表达式（cn(...)），交给人"
+        }
+      ]
     },
     "src/components/packs/PackVersionList.tsx": {
       "status": "verified",
@@ -4008,9 +5325,21 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "804fa4d83d4bc177"
+      "afterHash": "804fa4d83d4bc177",
+      "needsHands": [
+        {
+          "line": 62,
+          "reason": "no-mapping",
+          "cls": "flex w-full items-center justify-between text-left font-medium"
+        },
+        {
+          "line": 110,
+          "reason": "no-mapping",
+          "cls": "text-primary hover:underline disabled:opacity-40"
+        }
+      ]
     },
     "src/components/packs/PackVersionSection.tsx": {
       "status": "verified",
@@ -4021,7 +5350,7 @@
         "controls": 1,
         "lines": 191
       },
-      "updatedAt": "2026-12-23T02:22:05.695Z",
+      "updatedAt": "2026-12-23T09:50:20.417Z",
       "elements": 31,
       "lane": "native",
       "keeps": [
@@ -4035,36 +5364,62 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "a160676906af724a"
+      "afterHash": "a160676906af724a",
+      "needsHands": [
+        {
+          "line": 124,
+          "reason": "no-mapping",
+          "cls": "ml-auto text-xs text-primary hover:underline"
+        }
+      ]
     },
     "src/components/packs/PresetPublishFlow.tsx": {
       "status": "verified",
-      "attempts": 1,
-      "actions": [],
+      "attempts": 2,
+      "actions": [
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 259 行 → <Input unstyled>",
+          "to": "Input"
+        }
+      ],
       "blockers": [],
       "inventory": {
         "controls": 1,
         "lines": 412
       },
-      "updatedAt": "2026-12-23T02:22:05.697Z",
+      "updatedAt": "2026-12-23T10:12:52.509Z",
       "elements": 61,
       "lane": "native",
-      "keeps": [
-        {
-          "at": "input type=\"checkbox\"（第 259 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        }
-      ],
+      "keeps": [],
       "bareDebt": 2,
-      "edits": 6,
+      "edits": 2,
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "bca0de2ede9227d3"
+      "afterHash": "d53cab18af056678",
+      "beforeHash": "bca0de2ede9227d3",
+      "repair": {
+        "at": "2026-12-23T10:27:24.674Z",
+        "reason": "checkbox 契约落地同一轮修错（不再外传 type）",
+        "beforeHash": "bca0de2ede9227d3"
+      },
+      "needsHands": [
+        {
+          "line": 289,
+          "reason": "state-token-mismatch:-focus:border-primary+∅",
+          "cls": "mt-1 w-full rounded-md border border-border bg-transparent px-2 py-1 text-xs"
+        },
+        {
+          "line": 375,
+          "reason": "state-token-mismatch:-focus:border-primary+∅",
+          "cls": "mt-1 w-full rounded-md border border-border bg-transparent px-2 py-1 font-mono text-xs"
+        }
+      ]
     },
     "src/components/packs/PublishChecklist.tsx": {
       "status": "verified",
@@ -4097,9 +5452,26 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "8cb0caa2c26feed5"
+      "afterHash": "8cb0caa2c26feed5",
+      "needsHands": [
+        {
+          "line": 91,
+          "reason": "no-mapping",
+          "cls": "w-full rounded-md border border-border px-2 py-1 text-left font-mono text-[11px] text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+        },
+        {
+          "line": 111,
+          "reason": "no-mapping",
+          "cls": "mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        },
+        {
+          "line": 122,
+          "reason": "no-mapping",
+          "cls": "mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        }
+      ]
     },
     "src/components/packs/RhythmEditor.tsx": {
       "status": "verified",
@@ -4124,9 +5496,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "a749e1c7def60006"
+      "afterHash": "a749e1c7def60006",
+      "needsHands": [
+        {
+          "line": 70,
+          "reason": "near:field.sm:-rounded-md,px-2+rounded,px-1.5",
+          "cls": "border border-border rounded px-1.5 py-1 text-xs bg-background"
+        }
+      ]
     },
     "src/components/packs/VendorEarningsPanel.tsx": {
       "status": "clean",
@@ -4193,9 +5572,20 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "99ca67677bcb9f10"
+      "afterHash": "99ca67677bcb9f10",
+      "needsHands": [
+        {
+          "line": 248,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 284,
+          "reason": "no-mapping",
+          "cls": "inline-flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        }
+      ]
     },
     "src/components/preview/LocalFileButton.tsx": {
       "status": "verified",
@@ -4206,7 +5596,7 @@
         "controls": 1,
         "lines": 47
       },
-      "updatedAt": "2026-12-23T02:22:05.704Z",
+      "updatedAt": "2026-12-23T09:50:20.429Z",
       "elements": 3,
       "lane": "native",
       "keeps": [
@@ -4220,9 +5610,15 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "09db3848007267bd"
+      "afterHash": "09db3848007267bd",
+      "needsHands": [
+        {
+          "line": 34,
+          "reason": "className 是表达式（cn(...)），交给人"
+        }
+      ]
     },
     "src/components/preview/PreviewDrawer.tsx": {
       "status": "verified",
@@ -4231,14 +5627,14 @@
       "blockers": [],
       "inventory": {
         "controls": 1,
-        "lines": 567
+        "lines": 566
       },
-      "updatedAt": "2026-12-23T02:34:31.179Z",
+      "updatedAt": "2026-12-23T09:50:20.431Z",
       "elements": 61,
       "lane": "native",
       "keeps": [
         {
-          "at": "table（第 293 行）",
+          "at": "table（第 292 行）",
           "reason": "页面里的 <table> 带着自己的表壳/列宽/斑马纹，本仓没有 Table 原子件；DataTable 只覆盖一部分。保留，等 Table 契约定了再迁。"
         }
       ],
@@ -4247,14 +5643,14 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
       "state": "normalized-partial",
       "recipes": 1,
       "needsHands": [
         {
           "line": 91,
-          "reason": "near:icon.sm:-shrink-0+disabled:opacity-50",
+          "reason": "state-token-mismatch:-∅+disabled:opacity-50",
           "cls": "rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
         }
       ],
@@ -4280,24 +5676,38 @@
       "elements": 16
     },
     "src/components/recruitment/RecruitmentApplyModal.tsx": {
-      "status": "planned",
-      "attempts": 0,
-      "actions": [],
+      "status": "verified",
+      "attempts": 1,
+      "actions": [
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 71 行 → <Input unstyled>",
+          "to": "Input"
+        }
+      ],
       "blockers": [],
       "inventory": {
         "controls": 1,
         "lines": 92
       },
-      "updatedAt": "2026-12-23T02:22:05.708Z",
+      "updatedAt": "2026-12-23T10:12:52.522Z",
       "elements": 27,
       "lane": "native",
-      "keeps": [
-        {
-          "at": "input type=\"checkbox\"（第 71 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        }
-      ],
-      "bareDebt": 0
+      "keeps": [],
+      "bareDebt": 1,
+      "beforeHash": "748674fd8be8f8e5",
+      "afterHash": "6eafd9c131afb1a4",
+      "edits": 3,
+      "gate": {
+        "lint": 0,
+        "tsc": 0,
+        "at": "2026-12-23T10:31:54.498Z"
+      },
+      "repair": {
+        "at": "2026-12-23T10:30:36.823Z",
+        "reason": "checkbox 契约落地同一轮修错：换 Checkbox 后不再外传 type，并补 import",
+        "beforeHash": "f3c38df217ae905d"
+      }
     },
     "src/components/recruitment/RecruitmentJobCard.tsx": {
       "status": "clean",
@@ -4415,9 +5825,58 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "efeb491cb5a136fc"
+      "afterHash": "efeb491cb5a136fc",
+      "needsHands": [
+        {
+          "line": 193,
+          "reason": "near:btn.outline.sm:-px-3,py-1.5,text-xs+px-2,py-0.5",
+          "cls": "rounded-md border border-border px-2 py-0.5 hover:bg-muted disabled:opacity-50"
+        },
+        {
+          "line": 203,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 211,
+          "reason": "near:btn.outline.sm:-px-3,py-1.5,text-xs+px-2,py-0.5",
+          "cls": "rounded-md border border-border px-2 py-0.5 hover:bg-muted disabled:opacity-50"
+        },
+        {
+          "line": 238,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 289,
+          "reason": "state-token-mismatch:-hover:text-foreground+∅",
+          "cls": "mt-2 self-start rounded-md border border-dashed border-border px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
+        },
+        {
+          "line": 319,
+          "reason": "no-mapping",
+          "cls": "ml-auto rounded-md border border-border px-2 py-0.5 hover:bg-muted"
+        },
+        {
+          "line": 347,
+          "reason": "near:btn.outline.sm:-px-3,py-1.5,text-xs+shrink-0,px-2,py-0.5",
+          "cls": "shrink-0 rounded-md border border-border px-2 py-0.5 hover:bg-muted disabled:opacity-50"
+        },
+        {
+          "line": 415,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 428,
+          "reason": "no-mapping",
+          "cls": "ml-auto rounded-md bg-primary/15 px-2 py-0.5 text-primary"
+        },
+        {
+          "line": 492,
+          "reason": "no-mapping",
+          "cls": "ml-auto rounded-md border border-border px-2 py-0.5 hover:bg-muted"
+        }
+      ]
     },
     "src/components/settings/AccountSection.tsx": {
       "status": "clean",
@@ -4477,9 +5936,33 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "ff76b1dc3a8e0009"
+      "afterHash": "ff76b1dc3a8e0009",
+      "needsHands": [
+        {
+          "line": 145,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 156,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 182,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 199,
+          "reason": "state-token-mismatch:-∅+focus:outline-none",
+          "cls": "rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground focus:border-primary focus:outline-none"
+        },
+        {
+          "line": 220,
+          "reason": "no-mapping",
+          "cls": "w-fit rounded-md bg-primary-deep px-4 py-2 text-xs font-medium text-primary-foreground hover:bg-primary-deep/90 disabled:opacity-50"
+        }
+      ]
     },
     "src/components/settings/ConnectionsSection.tsx": {
       "status": "verified",
@@ -4495,7 +5978,7 @@
         "controls": 1,
         "lines": 293
       },
-      "updatedAt": "2026-12-23T02:34:31.595Z",
+      "updatedAt": "2026-12-23T10:27:11.390Z",
       "elements": 34,
       "lane": "native",
       "keeps": [],
@@ -4504,7 +5987,7 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
       "state": "normalized",
       "recipes": 1,
@@ -4534,9 +6017,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
-      "afterHash": "a4786594df716e81"
+      "afterHash": "a4786594df716e81",
+      "needsHands": [
+        {
+          "line": 254,
+          "reason": "near:field.md:-border-border,py-1.5+h-8,border-input",
+          "cls": "h-8 rounded-md border border-input bg-background px-2 text-sm"
+        }
+      ]
     },
     "src/components/settings/CredentialDoors.tsx": {
       "status": "clean",
@@ -4559,53 +6049,62 @@
     },
     "src/components/settings/DelegationSection.tsx": {
       "status": "verified",
-      "attempts": 2,
-      "actions": [],
+      "attempts": 3,
+      "actions": [
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 102 行 → <Input unstyled>",
+          "to": "Input"
+        },
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 129 行 → <Input unstyled>",
+          "to": "Input"
+        }
+      ],
       "blockers": [],
       "inventory": {
         "controls": 2,
-        "lines": 248
+        "lines": 244
       },
-      "updatedAt": "2026-12-23T02:58:09.638Z",
+      "updatedAt": "2026-12-23T10:12:52.535Z",
       "elements": 47,
       "lane": "native",
-      "keeps": [
-        {
-          "at": "input type=\"checkbox\"（第 102 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        },
-        {
-          "at": "input type=\"checkbox\"（第 129 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        }
-      ],
+      "keeps": [],
       "bareDebt": 3,
-      "edits": 21,
+      "edits": 4,
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.498Z"
       },
       "state": "normalized-partial",
       "recipes": 4,
       "needsHands": [
         {
-          "line": 139,
+          "line": 138,
           "reason": "near:field.md:-py-1.5+py-1",
           "cls": "rounded-md border border-border bg-background px-2 py-1 text-sm"
         },
         {
-          "line": 162,
+          "line": 161,
           "reason": "near:field.md:-w-full,py-1.5+w-24,py-1",
           "cls": "w-24 rounded-md border border-border bg-background px-2 py-1 text-sm"
         },
         {
-          "line": 230,
+          "line": 225,
           "reason": "no-mapping",
           "cls": "rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         }
       ],
-      "hash": "6e5de56c5eca5406"
+      "hash": "1713adecd8653472",
+      "beforeHash": "6e5de56c5eca5406",
+      "afterHash": "0dc9f3e14db30d74",
+      "repair": {
+        "at": "2026-12-23T10:27:24.812Z",
+        "reason": "checkbox 契约落地同一轮修错（不再外传 type）",
+        "beforeHash": "6e5de56c5eca5406"
+      }
     },
     "src/components/settings/DevicesSection.tsx": {
       "status": "verified",
@@ -4650,9 +6149,41 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "6670ad7b7284a180"
+      "afterHash": "6670ad7b7284a180",
+      "needsHands": [
+        {
+          "line": 162,
+          "reason": "no-mapping",
+          "cls": "inline-flex items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-accent"
+        },
+        {
+          "line": 200,
+          "reason": "state-token-mismatch:-hover:bg-muted,hover:text-foreground+hover:bg-accent",
+          "cls": "inline-flex items-center gap-1 rounded-md border border-input px-2 py-1 text-xs text-muted-foreground hover:bg-accent"
+        },
+        {
+          "line": 231,
+          "reason": "no-mapping",
+          "cls": "ml-1 inline-flex items-center gap-1 rounded-md border border-input px-2 py-0.5 text-xs text-muted-foreground hover:bg-accent"
+        },
+        {
+          "line": 268,
+          "reason": "no-mapping",
+          "cls": "rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1 text-xs font-medium text-destructive hover:bg-destructive/20"
+        },
+        {
+          "line": 276,
+          "reason": "state-token-mismatch:-∅+hover:bg-accent",
+          "cls": "rounded-md border border-input px-2 py-1 text-xs text-muted-foreground hover:bg-accent"
+        },
+        {
+          "line": 286,
+          "reason": "state-token-mismatch:-∅+hover:bg-accent",
+          "cls": "rounded-md border border-input px-2 py-1 text-xs text-muted-foreground hover:bg-accent"
+        }
+      ]
     },
     "src/components/settings/GeneralSection.tsx": {
       "status": "verified",
@@ -4685,9 +6216,24 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "95ac00e2348136b0"
+      "afterHash": "95ac00e2348136b0",
+      "needsHands": [
+        {
+          "line": 32,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 55,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 85,
+          "reason": "no-mapping",
+          "cls": "w-fit rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
+        }
+      ]
     },
     "src/components/settings/LayoutSection.tsx": {
       "status": "verified",
@@ -4728,9 +6274,31 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "c36ed3de483e3713"
+      "afterHash": "c36ed3de483e3713",
+      "needsHands": [
+        {
+          "line": 154,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 183,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 220,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 255,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 316,
+          "reason": "className 是表达式（cn(...)），交给人"
+        }
+      ]
     },
     "src/components/settings/MandateIntakeSection.tsx": {
       "status": "verified",
@@ -4755,9 +6323,15 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "554e33b31095b092"
+      "afterHash": "554e33b31095b092",
+      "needsHands": [
+        {
+          "line": 130,
+          "reason": "className 是表达式（cn(...)），交给人"
+        }
+      ]
     },
     "src/components/settings/MandateSection.tsx": {
       "status": "verified",
@@ -4794,9 +6368,30 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "54fc60e016276144"
+      "afterHash": "54fc60e016276144",
+      "needsHands": [
+        {
+          "line": 245,
+          "reason": "near:field.md:-py-1.5+h-9",
+          "cls": "h-9 rounded-md border border-border bg-background px-2 text-sm"
+        },
+        {
+          "line": 262,
+          "reason": "near:field.md:-py-1.5+h-9",
+          "cls": "h-9 rounded-md border border-border bg-background px-2 text-sm"
+        },
+        {
+          "line": 273,
+          "reason": "near:field.md:-py-1.5+h-9",
+          "cls": "h-9 rounded-md border border-border bg-background px-2 text-sm"
+        },
+        {
+          "line": 296,
+          "reason": "className 是表达式（cn(...)），交给人"
+        }
+      ]
     },
     "src/components/settings/PairingSection.tsx": {
       "status": "clean",
@@ -4867,9 +6462,23 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "818c00557f0e3f3c"
+      "afterHash": "818c00557f0e3f3c",
+      "needsHands": [
+        {
+          "line": 131,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 159,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 184,
+          "reason": "className 是表达式（cn(...)），交给人"
+        }
+      ]
     },
     "src/components/settings/SearchServiceCard.tsx": {
       "status": "verified",
@@ -4926,9 +6535,53 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "c8b6e88ea1bebc0a"
+      "afterHash": "c8b6e88ea1bebc0a",
+      "needsHands": [
+        {
+          "line": 166,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 182,
+          "reason": "no-mapping",
+          "cls": "rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-50"
+        },
+        {
+          "line": 191,
+          "reason": "state-token-mismatch:-hover:bg-muted+∅",
+          "cls": "rounded-md border border-input px-3 py-1.5 text-sm text-foreground disabled:opacity-50"
+        },
+        {
+          "line": 200,
+          "reason": "state-token-mismatch:-hover:bg-muted+∅",
+          "cls": "rounded-md border border-input px-3 py-1.5 text-sm text-foreground disabled:opacity-50"
+        },
+        {
+          "line": 315,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 333,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 349,
+          "reason": "no-mapping",
+          "cls": "rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-50"
+        },
+        {
+          "line": 357,
+          "reason": "state-token-mismatch:-hover:bg-muted+∅",
+          "cls": "rounded-md border border-input px-3 py-1.5 text-sm text-foreground disabled:opacity-50"
+        },
+        {
+          "line": 366,
+          "reason": "no-mapping",
+          "cls": "text-xs text-muted-foreground underline hover:text-foreground"
+        }
+      ]
     },
     "src/components/settings/SettingsDialog.tsx": {
       "status": "verified",
@@ -4961,13 +6614,13 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
       "state": "normalized-partial",
       "recipes": 2,
       "needsHands": [
         {
-          "line": 228,
+          "line": 227,
           "reason": "className 是表达式（cn(...)），交给人"
         }
       ],
@@ -5038,9 +6691,21 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "e59ddc5243c56b9b"
+      "afterHash": "e59ddc5243c56b9b",
+      "needsHands": [
+        {
+          "line": 127,
+          "reason": "no-mapping",
+          "cls": "inline-flex items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-accent"
+        },
+        {
+          "line": 160,
+          "reason": "state-token-mismatch:-hover:bg-muted,hover:text-foreground+hover:bg-accent",
+          "cls": "inline-flex items-center gap-1 rounded-md border border-input px-2 py-1 text-xs text-muted-foreground hover:bg-accent"
+        }
+      ]
     },
     "src/components/skills/SkillCandidatesView.tsx": {
       "status": "clean",
@@ -5079,7 +6744,7 @@
         "controls": 2,
         "lines": 147
       },
-      "updatedAt": "2026-12-23T02:58:10.045Z",
+      "updatedAt": "2026-12-23T10:27:11.448Z",
       "elements": 16,
       "lane": "native",
       "keeps": [],
@@ -5088,7 +6753,7 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
       "state": "normalized",
       "recipes": 2,
@@ -5118,9 +6783,15 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "ffc86aac5c153e6f"
+      "afterHash": "ffc86aac5c153e6f",
+      "needsHands": [
+        {
+          "line": 60,
+          "reason": "className 是表达式（cn(...)），交给人"
+        }
+      ]
     },
     "src/components/studio/AgentBucketsEditor.tsx": {
       "status": "verified",
@@ -5165,7 +6836,7 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
       "state": "normalized-partial",
       "recipes": 2,
@@ -5185,7 +6856,7 @@
           "cls": "text-xs text-muted-foreground hover:text-foreground"
         },
         {
-          "line": 262,
+          "line": 261,
           "reason": "className 是表达式（cn(...)），交给人"
         }
       ],
@@ -5218,9 +6889,21 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "4540fd933ac340b5"
+      "afterHash": "4540fd933ac340b5",
+      "needsHands": [
+        {
+          "line": 53,
+          "reason": "no-mapping",
+          "cls": "rounded p-1 text-muted-foreground hover:bg-muted"
+        },
+        {
+          "line": 70,
+          "reason": "near:field.md:-px-2,py-1.5+p-2",
+          "cls": "w-full rounded-md border border-border bg-background p-2 text-sm"
+        }
+      ]
     },
     "src/components/studio/BuildConversation.tsx": {
       "status": "verified",
@@ -5249,9 +6932,21 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "78c63351acab53d7"
+      "afterHash": "78c63351acab53d7",
+      "needsHands": [
+        {
+          "line": 62,
+          "reason": "no-mapping",
+          "cls": "rounded p-1 text-muted-foreground hover:bg-muted"
+        },
+        {
+          "line": 99,
+          "reason": "near:field.md:-px-2,py-1.5+p-2",
+          "cls": "w-full rounded-md border border-border bg-background p-2 text-sm"
+        }
+      ]
     },
     "src/components/studio/DocumentLibrary.tsx": {
       "status": "verified",
@@ -5280,9 +6975,20 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "efee9e8d22b284d5"
+      "afterHash": "efee9e8d22b284d5",
+      "needsHands": [
+        {
+          "line": 98,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 143,
+          "reason": "no-mapping",
+          "cls": "w-full rounded-md px-2 py-1 text-left hover:bg-muted/60"
+        }
+      ]
     },
     "src/components/studio/LifecycleRibbon.tsx": {
       "status": "clean",
@@ -5334,7 +7040,7 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
       "state": "normalized-partial",
       "recipes": 2,
@@ -5374,9 +7080,20 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "0d59afee05632a83"
+      "afterHash": "0d59afee05632a83",
+      "needsHands": [
+        {
+          "line": 102,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 119,
+          "reason": "near:icon.sm:-rounded-md,p-1.5+rounded,p-0.5",
+          "cls": "shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+        }
+      ]
     },
     "src/components/tuning/VerdictScorecard.tsx": {
       "status": "clean",
@@ -5404,22 +7121,22 @@
       "blockers": [],
       "inventory": {
         "controls": 3,
-        "lines": 67
+        "lines": 83
       },
-      "updatedAt": "2026-12-23T02:22:05.745Z",
+      "updatedAt": "2026-12-23T09:50:20.482Z",
       "elements": 1,
       "lane": "native",
       "keeps": [
         {
-          "at": "button（第 36 行）",
+          "at": "button（第 51 行）",
           "reason": "原子件本体：原生标签是它的实现，不该被换掉"
         },
         {
-          "at": "button（第 39 行）",
+          "at": "button（第 54 行）",
           "reason": "原子件本体：原生标签是它的实现，不该被换掉"
         },
         {
-          "at": "button（第 42 行）",
+          "at": "button（第 57 行）",
           "reason": "原子件本体：原生标签是它的实现，不该被换掉"
         }
       ],
@@ -5508,14 +7225,14 @@
       "blockers": [],
       "inventory": {
         "controls": 1,
-        "lines": 43
+        "lines": 54
       },
-      "updatedAt": "2026-12-23T02:22:05.747Z",
+      "updatedAt": "2026-12-23T09:50:20.485Z",
       "elements": 1,
       "lane": "native",
       "keeps": [
         {
-          "at": "input（第 22 行）",
+          "at": "input（第 30 行）",
           "reason": "原子件本体：原生标签是它的实现，不该被换掉"
         }
       ],
@@ -5604,14 +7321,14 @@
       "blockers": [],
       "inventory": {
         "controls": 1,
-        "lines": 45
+        "lines": 52
       },
-      "updatedAt": "2026-12-23T02:22:05.750Z",
+      "updatedAt": "2026-12-23T09:50:20.492Z",
       "elements": 1,
       "lane": "native",
       "keeps": [
         {
-          "at": "select（第 23 行）",
+          "at": "select（第 29 行）",
           "reason": "原子件本体：原生标签是它的实现，不该被换掉"
         }
       ],
@@ -5683,7 +7400,7 @@
         "controls": 1,
         "lines": 44
       },
-      "updatedAt": "2026-12-23T02:22:05.751Z",
+      "updatedAt": "2026-12-23T09:50:20.495Z",
       "elements": 3,
       "lane": "native",
       "keeps": [
@@ -5703,7 +7420,7 @@
         "controls": 1,
         "lines": 81
       },
-      "updatedAt": "2026-12-23T02:22:05.752Z",
+      "updatedAt": "2026-12-23T09:50:20.495Z",
       "elements": 2,
       "lane": "native",
       "keeps": [
@@ -5721,14 +7438,14 @@
       "blockers": [],
       "inventory": {
         "controls": 1,
-        "lines": 38
+        "lines": 48
       },
-      "updatedAt": "2026-12-23T02:22:05.752Z",
+      "updatedAt": "2026-12-23T09:50:20.496Z",
       "elements": 1,
       "lane": "native",
       "keeps": [
         {
-          "at": "textarea（第 18 行）",
+          "at": "textarea（第 25 行）",
           "reason": "原子件本体：原生标签是它的实现，不该被换掉"
         }
       ],
@@ -5743,7 +7460,7 @@
         "controls": 2,
         "lines": 142
       },
-      "updatedAt": "2026-12-23T02:22:05.753Z",
+      "updatedAt": "2026-12-23T09:50:20.497Z",
       "elements": 8,
       "lane": "native",
       "keeps": [
@@ -5800,9 +7517,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "725e9ab04e81ddc3"
+      "afterHash": "725e9ab04e81ddc3",
+      "needsHands": [
+        {
+          "line": 309,
+          "reason": "no-mapping",
+          "cls": "text-[11px] text-muted-foreground underline-offset-2 hover:underline"
+        }
+      ]
     },
     "src/components/voice/CaptureSession.tsx": {
       "status": "clean",
@@ -5866,9 +7590,41 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "de0a5f82a11fe932"
+      "afterHash": "de0a5f82a11fe932",
+      "needsHands": [
+        {
+          "line": 142,
+          "reason": "near:field.md:-border-border,px-2,py-1.5+px-3,py-2",
+          "cls": "w-full rounded-md border bg-background px-3 py-2 text-sm"
+        },
+        {
+          "line": 156,
+          "reason": "near:field.md:-border-border,px-2,py-1.5+px-3,py-2",
+          "cls": "w-full rounded-md border bg-background px-3 py-2 text-sm"
+        },
+        {
+          "line": 270,
+          "reason": "no-mapping",
+          "cls": "truncate text-xs text-primary hover:underline"
+        },
+        {
+          "line": 293,
+          "reason": "no-mapping",
+          "cls": "inline-action shrink-0 text-destructive"
+        },
+        {
+          "line": 309,
+          "reason": "near:field.md:-py-1.5,text-sm+h-7,text-xs",
+          "cls": "h-7 w-full rounded-md border border-border bg-background px-2 text-xs"
+        },
+        {
+          "line": 374,
+          "reason": "no-mapping",
+          "cls": "flex w-full items-center justify-between text-left text-xs font-medium"
+        }
+      ]
     },
     "src/components/zhiyu/DecisionCard.tsx": {
       "status": "verified",
@@ -5897,9 +7653,20 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "8860981df4431abf"
+      "afterHash": "8860981df4431abf",
+      "needsHands": [
+        {
+          "line": 109,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 146,
+          "reason": "state-token-mismatch:-focus:border-primary+∅",
+          "cls": "mt-1.5 w-full rounded border border-border/60 bg-background px-2 py-1 text-xs"
+        }
+      ]
     },
     "src/components/zhiyu/MeetingPanel.tsx": {
       "status": "clean",
@@ -5929,7 +7696,7 @@
         "controls": 2,
         "lines": 436
       },
-      "updatedAt": "2026-12-23T02:22:05.766Z",
+      "updatedAt": "2026-12-23T09:50:20.510Z",
       "elements": 26,
       "lane": "native",
       "keeps": [
@@ -5947,9 +7714,40 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "19acbe8135580423"
+      "afterHash": "19acbe8135580423",
+      "needsHands": [
+        {
+          "line": 276,
+          "reason": "no-mapping",
+          "cls": "max-w-[12rem] truncate underline-offset-2 hover:underline"
+        },
+        {
+          "line": 284,
+          "reason": "state-token-mismatch:-hover:bg-muted+∅",
+          "cls": "-my-1 rounded-md p-1 text-muted-foreground hover:text-foreground"
+        },
+        {
+          "line": 306,
+          "reason": "no-mapping",
+          "cls": "grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+        },
+        {
+          "line": 316,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 328,
+          "reason": "no-mapping",
+          "cls": "grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+        },
+        {
+          "line": 411,
+          "reason": "no-mapping",
+          "cls": "max-w-[16rem] truncate underline-offset-2 hover:underline"
+        }
+      ]
     },
     "src/components/zhiyu/RoomRoster.tsx": {
       "status": "verified",
@@ -5994,9 +7792,41 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "0877027b2e141ee0"
+      "afterHash": "0877027b2e141ee0",
+      "needsHands": [
+        {
+          "line": 73,
+          "reason": "no-mapping",
+          "cls": "text-[11px] text-primary hover:underline"
+        },
+        {
+          "line": 79,
+          "reason": "no-mapping",
+          "cls": "text-[11px] text-primary hover:underline"
+        },
+        {
+          "line": 83,
+          "reason": "no-mapping",
+          "cls": "text-[11px] text-primary hover:underline"
+        },
+        {
+          "line": 89,
+          "reason": "no-mapping",
+          "cls": "h-7 max-w-[6rem] rounded border border-input bg-background px-1 text-[11px]"
+        },
+        {
+          "line": 110,
+          "reason": "no-mapping",
+          "cls": "text-[11px] text-destructive hover:underline"
+        },
+        {
+          "line": 142,
+          "reason": "no-mapping",
+          "cls": "mb-0.5 flex w-full items-center gap-1 px-1 text-[11px] text-muted-foreground/70 hover:text-foreground"
+        }
+      ]
     },
     "src/components/zhiyu/RoomRun.tsx": {
       "status": "verified",
@@ -6021,9 +7851,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "e0925801736d2a07"
+      "afterHash": "e0925801736d2a07",
+      "needsHands": [
+        {
+          "line": 94,
+          "reason": "no-mapping",
+          "cls": "flex w-full items-center gap-2 text-left"
+        }
+      ]
     },
     "src/components/zhiyu/TeamAccountsCard.tsx": {
       "status": "verified",
@@ -6048,9 +7885,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "6f0f2b91f9c0280c"
+      "afterHash": "6f0f2b91f9c0280c",
+      "needsHands": [
+        {
+          "line": 214,
+          "reason": "near:field.md:-px-2,py-1.5+px-3,py-2",
+          "cls": "w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+        }
+      ]
     },
     "src/components/zhiyu/ZhiyuProposalCard.tsx": {
       "status": "clean",
@@ -6183,7 +8027,7 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
       "state": "normalized-partial",
       "recipes": 2,
@@ -6260,9 +8104,31 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "6eafc39aae6021e1"
+      "afterHash": "6eafc39aae6021e1",
+      "needsHands": [
+        {
+          "line": 157,
+          "reason": "no-mapping",
+          "cls": "inline-action inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline disabled:opacity-50"
+        },
+        {
+          "line": 181,
+          "reason": "no-mapping",
+          "cls": "inline-action inline-flex items-center gap-1 text-sm text-primary hover:underline"
+        },
+        {
+          "line": 195,
+          "reason": "no-mapping",
+          "cls": "inline-action inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+        },
+        {
+          "line": 229,
+          "reason": "no-mapping",
+          "cls": "inline-action inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground hover:underline"
+        }
+      ]
     },
     "src/pages/BlueprintsPage.tsx": {
       "status": "clean",
@@ -6314,9 +8180,26 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "f4297b4dfef9dffd"
+      "afterHash": "f4297b4dfef9dffd",
+      "needsHands": [
+        {
+          "line": 285,
+          "reason": "no-mapping",
+          "cls": "rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+        },
+        {
+          "line": 512,
+          "reason": "state-token-mismatch:-∅+hover:bg-muted,disabled:opacity-50",
+          "cls": "rounded-md border border-border bg-background px-2 py-1 text-xs hover:bg-muted disabled:opacity-50"
+        },
+        {
+          "line": 538,
+          "reason": "near:btn.primary.2xs:-px-2,py-0.5,text-[11px]+px-3,py-1.5,text-xs",
+          "cls": "rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+        }
+      ]
     },
     "src/pages/BotsPage.tsx": {
       "status": "verified",
@@ -6353,9 +8236,31 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "57c93ebe85dfdfc1"
+      "afterHash": "57c93ebe85dfdfc1",
+      "needsHands": [
+        {
+          "line": 154,
+          "reason": "no-mapping",
+          "cls": "flex items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2.5 text-left text-foreground transition-colors hover:border-primary/50 hover:bg-accent/50"
+        },
+        {
+          "line": 402,
+          "reason": "no-mapping",
+          "cls": "h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground disabled:opacity-50"
+        },
+        {
+          "line": 429,
+          "reason": "no-mapping",
+          "cls": "h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+        },
+        {
+          "line": 697,
+          "reason": "near:field.sm:-py-1+h-8,min-w-0,flex-1",
+          "cls": "h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-xs"
+        }
+      ]
     },
     "src/pages/ChatPage.tsx": {
       "status": "verified",
@@ -6420,9 +8325,66 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "ab7a53e2b560bec7"
+      "afterHash": "ab7a53e2b560bec7",
+      "needsHands": [
+        {
+          "line": 487,
+          "reason": "no-mapping",
+          "cls": "rounded border border-border min-h-7 px-1.5 hover:bg-background hover:text-foreground"
+        },
+        {
+          "line": 503,
+          "reason": "no-mapping",
+          "cls": "ml-auto rounded min-h-7 px-2 hover:bg-background hover:text-foreground"
+        },
+        {
+          "line": 538,
+          "reason": "no-mapping",
+          "cls": "rounded px-2 py-1 hover:bg-background hover:text-foreground"
+        },
+        {
+          "line": 550,
+          "reason": "no-mapping",
+          "cls": "ml-auto rounded min-h-7 px-2 hover:bg-background hover:text-foreground"
+        },
+        {
+          "line": 593,
+          "reason": "no-mapping",
+          "cls": "shrink-0 rounded p-1 hover:bg-muted hover:text-foreground"
+        },
+        {
+          "line": 627,
+          "reason": "no-mapping",
+          "cls": "grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+        },
+        {
+          "line": 657,
+          "reason": "no-mapping",
+          "cls": "rounded border border-border min-h-7 px-1.5 hover:bg-background hover:text-foreground"
+        },
+        {
+          "line": 682,
+          "reason": "no-mapping",
+          "cls": "rounded border border-border px-2 py-1 hover:bg-background hover:text-foreground"
+        },
+        {
+          "line": 718,
+          "reason": "no-mapping",
+          "cls": "rounded border border-border min-h-7 px-1.5 hover:bg-background hover:text-foreground"
+        },
+        {
+          "line": 734,
+          "reason": "no-mapping",
+          "cls": "ml-auto rounded min-h-7 px-2 hover:bg-background hover:text-foreground"
+        },
+        {
+          "line": 767,
+          "reason": "state-token-mismatch:-∅+hover:bg-muted",
+          "cls": "ml-1 rounded-md border border-border px-2 py-1 text-xs text-foreground hover:bg-muted"
+        }
+      ]
     },
     "src/pages/CustomPresetsPage.tsx": {
       "status": "verified",
@@ -6451,9 +8413,19 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "ab4338347e6e7512"
+      "afterHash": "ab4338347e6e7512",
+      "needsHands": [
+        {
+          "line": 60,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 309,
+          "reason": "className 是表达式（cn(...)），交给人"
+        }
+      ]
     },
     "src/pages/DashboardPage.tsx": {
       "status": "verified",
@@ -6469,7 +8441,7 @@
         "controls": 1,
         "lines": 223
       },
-      "updatedAt": "2026-12-23T02:58:11.630Z",
+      "updatedAt": "2026-12-23T10:27:11.674Z",
       "elements": 36,
       "lane": "native",
       "keeps": [],
@@ -6478,7 +8450,7 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
       "state": "normalized",
       "recipes": 1,
@@ -6487,44 +8459,46 @@
     },
     "src/pages/DocumentsPage.tsx": {
       "status": "verified",
-      "attempts": 2,
-      "actions": [],
+      "attempts": 3,
+      "actions": [
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 483 行 → <Input unstyled>",
+          "to": "Input"
+        }
+      ],
       "blockers": [],
       "inventory": {
         "controls": 2,
         "lines": 826
       },
-      "updatedAt": "2026-12-23T02:58:12.096Z",
+      "updatedAt": "2026-12-23T10:12:52.708Z",
       "elements": 145,
       "lane": "native",
       "keeps": [
-        {
-          "at": "input type=\"checkbox\"（第 483 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        },
         {
           "at": "input type=\"file\"（第 596 行）",
           "reason": "文件选择器没有对应原子件，保留。"
         }
       ],
       "bareDebt": 16,
-      "edits": 54,
+      "edits": 2,
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
       "state": "normalized-partial",
       "recipes": 2,
       "needsHands": [
         {
-          "line": 212,
-          "reason": "near:btn.outline.xs:-text-muted-foreground,hover:text-foreground+∅",
+          "line": 213,
+          "reason": "state-token-mismatch:-hover:text-foreground+∅",
           "cls": "inline-flex h-7 items-center rounded-md border border-border px-2 text-xs hover:bg-muted"
         },
         {
-          "line": 389,
-          "reason": "near:btn.outline.xs:-text-muted-foreground,hover:text-foreground+mt-3",
+          "line": 390,
+          "reason": "state-token-mismatch:-hover:text-foreground+∅",
           "cls": "mt-3 inline-flex h-7 items-center rounded-md border border-border px-2 text-xs hover:bg-muted"
         },
         {
@@ -6544,12 +8518,12 @@
         },
         {
           "line": 653,
-          "reason": "near:btn.outline.xs:-text-muted-foreground,hover:text-foreground+shrink-0,disabled:cursor-not-allowed,disabled:opacity-40",
+          "reason": "state-token-mismatch:-hover:text-foreground+disabled:cursor-not-allowed,disabled:opacity-40",
           "cls": "inline-flex h-7 shrink-0 items-center rounded-md border border-border px-2 text-xs hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
         },
         {
           "line": 657,
-          "reason": "near:icon.sm:-hover:bg-muted,hover:text-foreground+hover:bg-destructive/10,hover:text-destructive",
+          "reason": "state-token-mismatch:-hover:bg-muted,hover:text-foreground+hover:bg-destructive/10,hover:text-destructive",
           "cls": "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
         },
         {
@@ -6574,7 +8548,7 @@
         },
         {
           "line": 758,
-          "reason": "near:btn.outline.xs:-text-muted-foreground,hover:text-foreground+shrink-0",
+          "reason": "state-token-mismatch:-hover:text-foreground+∅",
           "cls": "inline-flex h-7 shrink-0 items-center rounded-md border border-border px-2 text-xs hover:bg-muted"
         },
         {
@@ -6584,7 +8558,7 @@
         },
         {
           "line": 773,
-          "reason": "near:icon.sm:-hover:bg-muted,hover:text-foreground+hover:bg-destructive/10,hover:text-destructive",
+          "reason": "state-token-mismatch:-hover:bg-muted,hover:text-foreground+hover:bg-destructive/10,hover:text-destructive",
           "cls": "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
         },
         {
@@ -6594,11 +8568,18 @@
         },
         {
           "line": 796,
-          "reason": "near:btn.outline.xs:-text-muted-foreground,hover:text-foreground+∅",
+          "reason": "state-token-mismatch:-hover:text-foreground+∅",
           "cls": "inline-flex h-7 items-center rounded-md border border-border px-2 text-xs hover:bg-muted"
         }
       ],
-      "hash": "bdb2601652f57cd9"
+      "hash": "9ad4df35c642afc3",
+      "beforeHash": "bdb2601652f57cd9",
+      "afterHash": "edebfc6e603a0c8b",
+      "repair": {
+        "at": "2026-12-23T10:27:25.277Z",
+        "reason": "checkbox 契约落地同一轮修错（不再外传 type）",
+        "beforeHash": "bdb2601652f57cd9"
+      }
     },
     "src/pages/DomainDetailPage.tsx": {
       "status": "clean",
@@ -6654,9 +8635,27 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "983f676007ee99ec"
+      "afterHash": "983f676007ee99ec",
+      "needsHands": [
+        {
+          "line": 89,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 90,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 91,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 92,
+          "reason": "className 是表达式（cn(...)），交给人"
+        }
+      ]
     },
     "src/pages/EmbeddedServicePages.tsx": {
       "status": "clean",
@@ -6723,9 +8722,21 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "d4fae76af87bce76"
+      "afterHash": "d4fae76af87bce76",
+      "needsHands": [
+        {
+          "line": 197,
+          "reason": "near:field.md:-bg-background,px-2+px-3",
+          "cls": "rounded-md border border-border px-3 py-1.5 text-sm"
+        },
+        {
+          "line": 207,
+          "reason": "near:field.md:-bg-background,px-2+px-3",
+          "cls": "rounded-md border border-border px-3 py-1.5 text-sm"
+        }
+      ]
     },
     "src/pages/FleetConsolePage.tsx": {
       "status": "clean",
@@ -6755,7 +8766,7 @@
         "controls": 1,
         "lines": 456
       },
-      "updatedAt": "2026-12-23T02:22:05.881Z",
+      "updatedAt": "2026-12-23T09:50:20.630Z",
       "elements": 79,
       "lane": "native",
       "keeps": [
@@ -6769,160 +8780,189 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "18fbcc92fce960aa"
+      "afterHash": "18fbcc92fce960aa",
+      "needsHands": [
+        {
+          "line": 290,
+          "reason": "state-token-mismatch:-∅+hover:bg-muted",
+          "cls": "rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted"
+        },
+        {
+          "line": 366,
+          "reason": "state-token-mismatch:-focus:border-primary+hover:bg-muted,disabled:cursor-not-allowed,disabled:opacity-60",
+          "cls": "flex-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+        },
+        {
+          "line": 376,
+          "reason": "state-token-mismatch:-∅+hover:bg-muted,disabled:opacity-60",
+          "cls": "flex-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted disabled:opacity-60"
+        },
+        {
+          "line": 386,
+          "reason": "state-token-mismatch:-∅+hover:bg-muted,disabled:opacity-60",
+          "cls": "rounded-md border border-border px-2 py-1 text-xs text-muted-foreground hover:bg-muted disabled:opacity-60"
+        },
+        {
+          "line": 408,
+          "reason": "state-token-mismatch:-∅+hover:bg-muted",
+          "cls": "rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted"
+        }
+      ]
     },
     "src/pages/FleetsPage.tsx": {
       "status": "verified",
-      "attempts": 3,
-      "actions": [],
+      "attempts": 4,
+      "actions": [
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 2069 行 → <Input unstyled>",
+          "to": "Input"
+        },
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 2777 行 → <Input unstyled>",
+          "to": "Input"
+        }
+      ],
       "blockers": [],
       "inventory": {
         "controls": 2,
-        "lines": 2800
+        "lines": 2799
       },
-      "updatedAt": "2026-12-23T02:58:12.573Z",
+      "updatedAt": "2026-12-23T10:12:52.734Z",
       "elements": 377,
       "lane": "native",
-      "keeps": [
-        {
-          "at": "input type=\"checkbox\"（第 2069 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        },
-        {
-          "at": "input type=\"checkbox\"（第 2778 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        }
-      ],
+      "keeps": [],
       "bareDebt": 26,
-      "edits": 101,
+      "edits": 4,
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
       "state": "normalized-partial",
       "recipes": 8,
       "needsHands": [
         {
-          "line": 962,
+          "line": 963,
           "reason": "className 是表达式（cn(...)），交给人"
         },
         {
-          "line": 1021,
+          "line": 1022,
           "reason": "className 是表达式（cn(...)），交给人"
         },
         {
-          "line": 1079,
+          "line": 1080,
           "reason": "near:row.section:-micro-label,px-2+px-1,text-xs",
           "cls": "flex w-full items-center gap-1 rounded-md px-1 py-1.5 text-left text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
         },
         {
-          "line": 1231,
+          "line": 1232,
           "reason": "near:field.sm:-border-border,bg-background+border-destructive/40,bg-destructive/5,text-destructive",
           "cls": "rounded-md border border-destructive/40 bg-destructive/5 px-2 py-1 text-xs text-destructive"
         },
         {
-          "line": 1241,
-          "reason": "near:field.sm:-bg-background+text-muted-foreground,hover:bg-muted",
+          "line": 1242,
+          "reason": "state-token-mismatch:-∅+hover:bg-muted",
           "cls": "rounded-md border border-border px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
         },
         {
-          "line": 1271,
+          "line": 1272,
           "reason": "near:row.nav:-flex,w-full,items-center,gap-2+∅",
           "cls": "rounded px-2 py-1.5 text-left text-xs hover:bg-muted"
         },
         {
-          "line": 1274,
+          "line": 1275,
           "reason": "near:row.nav:-flex,w-full,items-center,gap-2+∅",
           "cls": "rounded px-2 py-1.5 text-left text-xs hover:bg-muted"
         },
         {
-          "line": 1277,
+          "line": 1278,
           "reason": "near:row.nav:-flex,w-full,items-center,gap-2+∅",
           "cls": "rounded px-2 py-1.5 text-left text-xs hover:bg-muted"
         },
         {
-          "line": 1280,
+          "line": 1281,
           "reason": "near:row.nav:-flex,w-full,items-center,gap-2+∅",
           "cls": "rounded px-2 py-1.5 text-left text-xs hover:bg-muted"
         },
         {
-          "line": 1283,
+          "line": 1284,
           "reason": "near:row.nav:-flex,w-full,items-center,gap-2+∅",
           "cls": "rounded px-2 py-1.5 text-left text-xs hover:bg-muted"
         },
         {
-          "line": 1286,
+          "line": 1287,
           "reason": "near:row.nav:-flex,w-full,items-center,gap-2+∅",
           "cls": "rounded px-2 py-1.5 text-left text-xs hover:bg-muted"
         },
         {
-          "line": 1289,
+          "line": 1290,
           "reason": "near:row.nav:-flex,w-full,items-center,gap-2+text-destructive",
           "cls": "rounded px-2 py-1.5 text-left text-xs text-destructive hover:bg-muted"
         },
         {
-          "line": 1370,
+          "line": 1371,
           "reason": "className 是表达式（cn(...)），交给人"
         },
         {
-          "line": 1451,
+          "line": 1452,
           "reason": "near:field.sm:-bg-background,text-xs+bg-card",
           "cls": "rounded-md border border-border bg-card px-2 py-1"
         },
         {
-          "line": 1467,
+          "line": 1468,
           "reason": "near:field.sm:-bg-background,text-xs+w-28,bg-card",
           "cls": "w-28 rounded-md border border-border bg-card px-2 py-1"
         },
         {
-          "line": 1477,
+          "line": 1478,
           "reason": "near:field.sm:-bg-background,text-xs+bg-card",
           "cls": "rounded-md border border-border bg-card px-2 py-1"
         },
         {
-          "line": 1623,
+          "line": 1624,
           "reason": "near:btn.outline.sm:-px-3+w-full,px-2,text-left",
           "cls": "w-full rounded-md border border-border px-2 py-1.5 text-left text-xs hover:bg-muted disabled:opacity-50"
         },
         {
-          "line": 1665,
+          "line": 1666,
           "reason": "near:row.tile:-flex,flex-col,gap-0.5+w-full,border,border-border",
           "cls": "w-full rounded-md border border-border px-2 py-1.5 text-left text-xs hover:bg-muted"
         },
         {
-          "line": 1681,
+          "line": 1682,
           "reason": "no-mapping",
           "cls": "flex w-full items-center justify-between text-left text-xs text-muted-foreground"
         },
         {
-          "line": 1717,
+          "line": 1718,
           "reason": "no-mapping",
           "cls": "rounded-sm border border-border px-1.5 py-px hover:bg-muted"
         },
         {
-          "line": 2051,
+          "line": 2052,
           "reason": "className 是表达式（cn(...)），交给人"
         },
         {
-          "line": 2059,
+          "line": 2060,
           "reason": "className 是表达式（cn(...)），交给人"
         },
         {
-          "line": 2101,
+          "line": 2102,
           "reason": "no-mapping",
           "cls": "rounded-sm border border-border px-1.5 py-px text-xs hover:bg-muted"
         },
         {
-          "line": 2135,
+          "line": 2136,
           "reason": "no-mapping",
           "cls": "rounded-full border border-destructive/40 px-2 py-1.5 text-xs text-destructive"
         },
         {
-          "line": 2208,
-          "reason": "near:field.sm:-bg-background+mt-2,hover:bg-muted",
+          "line": 2209,
+          "reason": "state-token-mismatch:-∅+hover:bg-muted",
           "cls": "mt-2 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted"
         },
         {
@@ -6931,83 +8971,122 @@
           "cls": "rounded-sm border border-border px-1.5 py-px hover:bg-muted"
         }
       ],
-      "hash": "90b26a70e8667420"
+      "hash": "e1d267d0657ddad6",
+      "beforeHash": "90b26a70e8667420",
+      "afterHash": "565bc1ac3179de49",
+      "repair": {
+        "at": "2026-12-23T10:27:25.326Z",
+        "reason": "checkbox 契约落地同一轮修错（不再外传 type）",
+        "beforeHash": "90b26a70e8667420"
+      }
     },
     "src/pages/FlowBoardPage.tsx": {
       "status": "verified",
-      "attempts": 1,
-      "actions": [],
+      "attempts": 2,
+      "actions": [
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 696 行 → <Input unstyled>",
+          "to": "Input"
+        }
+      ],
       "blockers": [],
       "inventory": {
         "controls": 1,
         "lines": 1147
       },
-      "updatedAt": "2026-12-23T02:22:05.902Z",
+      "updatedAt": "2026-12-23T10:12:52.741Z",
       "elements": 190,
       "lane": "native",
-      "keeps": [
-        {
-          "at": "input type=\"checkbox\"（第 696 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        }
-      ],
+      "keeps": [],
       "bareDebt": 3,
-      "edits": 9,
+      "edits": 2,
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "9eae63944ea612f7"
+      "afterHash": "c812e54fdeb2150e",
+      "beforeHash": "9eae63944ea612f7",
+      "repair": {
+        "at": "2026-12-23T10:27:25.363Z",
+        "reason": "checkbox 契约落地同一轮修错（不再外传 type）",
+        "beforeHash": "9eae63944ea612f7"
+      },
+      "needsHands": [
+        {
+          "line": 595,
+          "reason": "near:field.sm:-border-border,py-1+h-7,border-input",
+          "cls": "h-7 rounded-md border border-input bg-background px-2 text-xs"
+        },
+        {
+          "line": 719,
+          "reason": "no-mapping",
+          "cls": "text-left font-medium hover:underline"
+        },
+        {
+          "line": 737,
+          "reason": "no-mapping",
+          "cls": "text-left font-medium hover:underline"
+        }
+      ]
     },
     "src/pages/InboxPage.tsx": {
       "status": "verified",
-      "attempts": 2,
-      "actions": [],
+      "attempts": 3,
+      "actions": [
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 246 行 → <Input unstyled>",
+          "to": "Input"
+        }
+      ],
       "blockers": [],
       "inventory": {
         "controls": 1,
-        "lines": 539
+        "lines": 538
       },
-      "updatedAt": "2026-12-23T02:58:12.976Z",
+      "updatedAt": "2026-12-23T10:12:52.747Z",
       "elements": 60,
       "lane": "native",
-      "keeps": [
-        {
-          "at": "input type=\"checkbox\"（第 246 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        }
-      ],
+      "keeps": [],
       "bareDebt": 4,
-      "edits": 16,
+      "edits": 3,
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
       "state": "normalized-partial",
       "recipes": 1,
       "needsHands": [
         {
-          "line": 366,
+          "line": 365,
           "reason": "className 是表达式（cn(...)），交给人"
         },
         {
-          "line": 412,
+          "line": 411,
           "reason": "no-mapping",
           "cls": "flex flex-col items-start rounded-md border border-border bg-card px-3 py-2 text-left hover:bg-muted/60"
         },
         {
-          "line": 421,
+          "line": 420,
           "reason": "no-mapping",
           "cls": "flex flex-col items-start rounded-md border border-border bg-card px-3 py-2 text-left hover:bg-muted/60"
         },
         {
-          "line": 438,
+          "line": 437,
           "reason": "className 是表达式（cn(...)），交给人"
         }
       ],
-      "hash": "3610daeadec0221f"
+      "hash": "a51bf0506eb66775",
+      "beforeHash": "3610daeadec0221f",
+      "afterHash": "8201d46d77c01f05",
+      "repair": {
+        "at": "2026-12-23T10:27:25.363Z",
+        "reason": "checkbox 契约落地同一轮修错（不再外传 type）",
+        "beforeHash": "3610daeadec0221f"
+      }
     },
     "src/pages/LegalPage.tsx": {
       "status": "clean",
@@ -7051,9 +9130,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "0b213ec1bfac4291"
+      "afterHash": "0b213ec1bfac4291",
+      "needsHands": [
+        {
+          "line": 20,
+          "reason": "state-token-mismatch:-∅+focus:outline-none",
+          "cls": "rounded-md border border-input bg-background px-1.5 py-1 text-xs text-foreground focus:border-primary focus:outline-none"
+        }
+      ]
     },
     "src/pages/MachinesPage.tsx": {
       "status": "verified",
@@ -7138,9 +9224,91 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "a0282095e0df7338"
+      "afterHash": "a0282095e0df7338",
+      "needsHands": [
+        {
+          "line": 260,
+          "reason": "no-mapping",
+          "cls": "mt-2 text-xs underline text-muted-foreground"
+        },
+        {
+          "line": 360,
+          "reason": "no-mapping",
+          "cls": "rounded border border-input px-2 py-1 text-xs"
+        },
+        {
+          "line": 384,
+          "reason": "no-mapping",
+          "cls": "rounded border border-input px-2 py-1 text-xs text-muted-foreground"
+        },
+        {
+          "line": 390,
+          "reason": "no-mapping",
+          "cls": "rounded bg-primary px-3 py-1.5 text-sm text-primary-foreground"
+        },
+        {
+          "line": 396,
+          "reason": "no-mapping",
+          "cls": "rounded border border-border px-3 py-1.5 text-sm"
+        },
+        {
+          "line": 609,
+          "reason": "no-mapping",
+          "cls": "flex w-full items-center justify-between rounded border border-border px-4 py-3 text-left hover:bg-muted/40"
+        },
+        {
+          "line": 745,
+          "reason": "no-mapping",
+          "cls": "rounded border border-border px-2 py-1 text-sm"
+        },
+        {
+          "line": 752,
+          "reason": "no-mapping",
+          "cls": "rounded border border-border px-2 py-1 text-sm"
+        },
+        {
+          "line": 759,
+          "reason": "no-mapping",
+          "cls": "rounded bg-primary px-3 py-1.5 text-sm text-primary-foreground"
+        },
+        {
+          "line": 806,
+          "reason": "no-mapping",
+          "cls": "text-xs underline"
+        },
+        {
+          "line": 809,
+          "reason": "no-mapping",
+          "cls": "text-xs underline text-destructive"
+        },
+        {
+          "line": 822,
+          "reason": "state-token-mismatch:-∅+hover:bg-muted/40",
+          "cls": "rounded border border-border px-2 py-1 text-xs hover:bg-muted/40"
+        },
+        {
+          "line": 849,
+          "reason": "no-mapping",
+          "cls": "rounded border border-destructive/40 bg-destructive/10 px-2 py-1 text-xs font-medium text-destructive hover:bg-destructive/20"
+        },
+        {
+          "line": 858,
+          "reason": "no-mapping",
+          "cls": "rounded border border-input px-2 py-1 text-xs text-muted-foreground"
+        },
+        {
+          "line": 863,
+          "reason": "no-mapping",
+          "cls": "mt-2 rounded border border-destructive/40 px-2 py-1 text-xs font-medium text-destructive hover:bg-destructive/10"
+        },
+        {
+          "line": 874,
+          "reason": "no-mapping",
+          "cls": "rounded border border-border px-3 py-1.5 text-sm hover:bg-muted/40"
+        }
+      ]
     },
     "src/pages/MeetingRoomPage.tsx": {
       "status": "clean",
@@ -7228,9 +9396,67 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "b0e3efd7ad8283d8"
+      "afterHash": "b0e3efd7ad8283d8",
+      "needsHands": [
+        {
+          "line": 276,
+          "reason": "near:field.md:-w-full,px-2+w-40,px-3",
+          "cls": "w-40 rounded-md border border-border bg-background px-3 py-1.5 text-sm"
+        },
+        {
+          "line": 294,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 305,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 316,
+          "reason": "no-mapping",
+          "cls": "ml-2 inline-flex h-7 items-center rounded-full bg-primary/15 px-2.5 text-xs text-primary hover:opacity-80"
+        },
+        {
+          "line": 354,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 396,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 440,
+          "reason": "no-mapping",
+          "cls": "rounded-md bg-primary px-3 py-1 text-xs text-primary-foreground disabled:opacity-50"
+        },
+        {
+          "line": 449,
+          "reason": "near:btn.outline.sm:-py-1.5+py-1,text-muted-foreground",
+          "cls": "rounded-md border border-border px-3 py-1 text-xs text-muted-foreground hover:bg-muted disabled:opacity-50"
+        },
+        {
+          "line": 537,
+          "reason": "state-token-mismatch:-hover:text-foreground+∅",
+          "cls": "inline-flex h-7 shrink-0 items-center rounded-md border border-border px-2 text-xs hover:bg-muted"
+        },
+        {
+          "line": 581,
+          "reason": "state-token-mismatch:-hover:text-foreground+∅",
+          "cls": "inline-flex h-7 shrink-0 items-center rounded-md border border-border px-2 text-xs hover:bg-muted"
+        },
+        {
+          "line": 597,
+          "reason": "no-mapping",
+          "cls": "rounded-md border border-border px-2 py-0.5 hover:bg-muted"
+        },
+        {
+          "line": 616,
+          "reason": "no-mapping",
+          "cls": "rounded-md border border-border px-2 py-0.5 hover:bg-muted"
+        }
+      ]
     },
     "src/pages/ModelsPage.tsx": {
       "status": "clean",
@@ -7274,9 +9500,15 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "7b5b8fe1914e39eb"
+      "afterHash": "7b5b8fe1914e39eb",
+      "needsHands": [
+        {
+          "line": 199,
+          "reason": "className 是表达式（cn(...)），交给人"
+        }
+      ]
     },
     "src/pages/RecruitmentPage.tsx": {
       "status": "clean",
@@ -7299,30 +9531,139 @@
     },
     "src/pages/ResourcesPage.tsx": {
       "status": "verified",
-      "attempts": 1,
-      "actions": [],
+      "attempts": 2,
+      "actions": [
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 239 行 → <Input unstyled>",
+          "to": "Input"
+        }
+      ],
       "blockers": [],
       "inventory": {
         "controls": 1,
         "lines": 833
       },
-      "updatedAt": "2026-12-23T02:22:05.921Z",
+      "updatedAt": "2026-12-23T10:12:52.768Z",
       "elements": 70,
       "lane": "native",
-      "keeps": [
-        {
-          "at": "input type=\"checkbox\"（第 239 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        }
-      ],
+      "keeps": [],
       "bareDebt": 21,
-      "edits": 62,
+      "edits": 2,
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "583b182a48491a50"
+      "afterHash": "4dc640923961fb07",
+      "beforeHash": "583b182a48491a50",
+      "repair": {
+        "at": "2026-12-23T10:27:25.454Z",
+        "reason": "checkbox 契约落地同一轮修错（不再外传 type）",
+        "beforeHash": "583b182a48491a50"
+      },
+      "needsHands": [
+        {
+          "line": 256,
+          "reason": "near:field.md:-w-full,py-1.5+min-w-0,flex-1,py-1",
+          "cls": "min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1 text-sm"
+        },
+        {
+          "line": 270,
+          "reason": "no-mapping",
+          "cls": "rounded-md bg-primary px-2 py-1 text-xs text-primary-foreground disabled:opacity-50"
+        },
+        {
+          "line": 327,
+          "reason": "near:field.sm:-py-1+min-w-0,flex-1,py-0.5",
+          "cls": "min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-0.5 text-xs"
+        },
+        {
+          "line": 339,
+          "reason": "state-token-mismatch:-hover:text-foreground+∅",
+          "cls": "inline-flex h-7 items-center rounded-md border border-border px-2 text-xs hover:bg-muted"
+        },
+        {
+          "line": 342,
+          "reason": "state-token-mismatch:-hover:text-foreground+∅",
+          "cls": "inline-flex h-7 items-center rounded-md px-2 text-xs text-muted-foreground hover:bg-muted"
+        },
+        {
+          "line": 356,
+          "reason": "state-token-mismatch:-hover:text-foreground+disabled:cursor-not-allowed,disabled:opacity-50",
+          "cls": "ml-auto inline-flex h-7 items-center rounded-md border border-border px-2 text-xs hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+        },
+        {
+          "line": 366,
+          "reason": "state-token-mismatch:-hover:text-foreground+disabled:cursor-not-allowed,disabled:opacity-50",
+          "cls": "inline-flex h-7 items-center rounded-md border border-border px-2 text-xs hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+        },
+        {
+          "line": 376,
+          "reason": "state-token-mismatch:-hover:text-foreground+disabled:cursor-not-allowed,disabled:opacity-50",
+          "cls": "inline-flex h-7 items-center rounded-md border border-border px-2 text-xs hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+        },
+        {
+          "line": 421,
+          "reason": "no-mapping",
+          "cls": "ml-auto inline-flex h-7 items-center rounded-md border border-primary/40 px-2"
+        },
+        {
+          "line": 439,
+          "reason": "no-mapping",
+          "cls": "flex w-full items-center gap-2 rounded-md border border-border bg-background px-3 py-6 text-left hover:bg-muted"
+        },
+        {
+          "line": 486,
+          "reason": "state-token-mismatch:-hover:text-foreground+∅",
+          "cls": "inline-flex h-7 items-center rounded-md border border-border px-2 hover:bg-muted"
+        },
+        {
+          "line": 505,
+          "reason": "state-token-mismatch:-hover:text-foreground+∅",
+          "cls": "inline-flex h-7 items-center rounded-md border border-border px-2 hover:bg-muted"
+        },
+        {
+          "line": 513,
+          "reason": "no-mapping",
+          "cls": "inline-flex h-7 items-center rounded-md border border-destructive/40 px-2 text-destructive hover:bg-destructive/10 disabled:opacity-50"
+        },
+        {
+          "line": 653,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 666,
+          "reason": "near:field.md:-w-full,px-2+w-56,px-3",
+          "cls": "w-56 rounded-md border border-border bg-background px-3 py-1.5 text-sm"
+        },
+        {
+          "line": 682,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 697,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 719,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 744,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 793,
+          "reason": "near:btn.primary.2xs:-px-2,py-0.5,text-[11px]+px-3,py-1.5,text-sm",
+          "cls": "rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+        },
+        {
+          "line": 818,
+          "reason": "near:btn.outline.sm:-text-xs+text-sm",
+          "cls": "rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted disabled:opacity-50"
+        }
+      ]
     },
     "src/pages/SharePage.tsx": {
       "status": "clean",
@@ -7458,7 +9799,7 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
       "state": "normalized-partial",
       "recipes": 3,
@@ -7480,12 +9821,12 @@
         },
         {
           "line": 637,
-          "reason": "near:btn.outline.xs:-border-border,text-muted-foreground,hover:bg-muted,hover:text-foreground+border-input,bg-background",
+          "reason": "state-token-mismatch:-hover:bg-muted,hover:text-foreground+∅",
           "cls": "inline-flex h-7 items-center rounded-md border border-input bg-background px-2 text-xs"
         },
         {
           "line": 672,
-          "reason": "near:btn.outline.xs:-rounded-md,px-2,hover:bg-muted+rounded-full,px-2.5,hover:border-primary/40",
+          "reason": "state-token-mismatch:-hover:bg-muted+hover:border-primary/40",
           "cls": "inline-flex h-7 items-center rounded-full border border-border px-2.5 text-xs text-muted-foreground hover:border-primary/40 hover:text-foreground"
         },
         {
@@ -7516,50 +9857,50 @@
           "cls": "w-16 rounded-md border border-border bg-background px-2 py-1.5 text-sm"
         },
         {
-          "line": 785,
+          "line": 784,
           "reason": "near:field.md:-px-2,py-1.5+px-3,py-2",
           "cls": "w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
         },
         {
-          "line": 793,
+          "line": 792,
           "reason": "near:field.md:-px-2,py-1.5+px-3,py-2",
           "cls": "rounded-md border border-border bg-background px-3 py-2 text-sm"
         },
         {
-          "line": 806,
+          "line": 805,
           "reason": "near:field.md:-w-full,py-1.5+w-24,py-1",
           "cls": "w-24 rounded-md border border-border bg-background px-2 py-1 text-sm"
         },
         {
-          "line": 825,
+          "line": 824,
           "reason": "className 是表达式（cn(...)），交给人"
         },
         {
-          "line": 850,
+          "line": 849,
           "reason": "near:field.md:-px-2,py-1.5+px-3,py-2",
           "cls": "w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
         },
         {
-          "line": 862,
+          "line": 861,
           "reason": "near:field.md:-px-2,py-1.5+px-3,py-2",
           "cls": "rounded-md border border-border bg-background px-3 py-2 text-sm"
         },
         {
-          "line": 869,
+          "line": 868,
           "reason": "near:field.md:-px-2,py-1.5+px-3,py-2",
           "cls": "rounded-md border border-border bg-background px-3 py-2 text-sm"
         },
         {
-          "line": 882,
+          "line": 881,
           "reason": "near:field.md:-px-2,py-1.5+mt-3,px-3,py-2",
           "cls": "mt-3 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
         },
         {
-          "line": 921,
+          "line": 919,
           "reason": "className 是表达式（cn(...)），交给人"
         },
         {
-          "line": 934,
+          "line": 932,
           "reason": "near:field.sm:-border-border,py-1+h-7,w-56,border-input",
           "cls": "h-7 w-56 rounded-md border border-input bg-background px-2 text-xs"
         }
@@ -7589,9 +9930,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "8f0818c05d13784b"
+      "afterHash": "8f0818c05d13784b",
+      "needsHands": [
+        {
+          "line": 248,
+          "reason": "no-mapping",
+          "cls": "flex h-full w-full flex-col gap-3 rounded-md border border-border bg-card p-4 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        }
+      ]
     },
     "src/pages/TideBoardPage.tsx": {
       "status": "clean",
@@ -7614,34 +9962,69 @@
     },
     "src/pages/TracePage.tsx": {
       "status": "verified",
-      "attempts": 1,
-      "actions": [],
+      "attempts": 2,
+      "actions": [
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 61 行 → <Input unstyled>",
+          "to": "Input"
+        }
+      ],
       "blockers": [],
       "inventory": {
         "controls": 2,
         "lines": 262
       },
-      "updatedAt": "2026-12-23T02:22:05.930Z",
+      "updatedAt": "2026-12-23T10:12:52.780Z",
       "elements": 45,
       "lane": "native",
       "keeps": [
-        {
-          "at": "input type=\"checkbox\"（第 61 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        },
         {
           "at": "table（第 83 行）",
           "reason": "页面里的 <table> 带着自己的表壳/列宽/斑马纹，本仓没有 Table 原子件；DataTable 只覆盖一部分。保留，等 Table 契约定了再迁。"
         }
       ],
       "bareDebt": 5,
-      "edits": 16,
+      "edits": 3,
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "3f20e5f5509946a8"
+      "afterHash": "9b7e629d177df9e1",
+      "beforeHash": "3f20e5f5509946a8",
+      "needsHands": [
+        {
+          "line": 112,
+          "reason": "no-mapping",
+          "cls": "rounded bg-primary/15 px-1.5 py-0.5 text-xs text-primary hover:bg-primary/25"
+        },
+        {
+          "line": 138,
+          "reason": "no-mapping",
+          "cls": "mt-3 mr-3 text-sm underline text-muted-foreground"
+        },
+        {
+          "line": 143,
+          "reason": "no-mapping",
+          "cls": "mt-3 text-sm underline text-muted-foreground"
+        },
+        {
+          "line": 166,
+          "reason": "no-mapping",
+          "cls": "w-full flex items-baseline gap-3 py-1.5 text-left hover:bg-muted/40"
+        },
+        {
+          "line": 238,
+          "reason": "no-mapping",
+          "cls": "text-sm text-muted-foreground hover:text-foreground"
+        }
+      ],
+      "repair": {
+        "at": "2026-12-23T10:30:37.578Z",
+        "reason": "checkbox 契约落地同一轮修错：换 Checkbox 后不再外传 type，并补 import",
+        "beforeHash": "c5e408b815183f4f"
+      }
     },
     "src/pages/TuningPage.tsx": {
       "status": "clean",
@@ -7685,9 +10068,16 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "242fef51ae018ead"
+      "afterHash": "242fef51ae018ead",
+      "needsHands": [
+        {
+          "line": 395,
+          "reason": "no-mapping",
+          "cls": "block w-full rounded-md px-2 py-1 text-left text-sm hover:bg-muted"
+        }
+      ]
     },
     "src/pages/ZhiyuPage.tsx": {
       "status": "verified",
@@ -7716,36 +10106,136 @@
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "e8dee972fe26fcad"
+      "afterHash": "e8dee972fe26fcad",
+      "needsHands": [
+        {
+          "line": 243,
+          "reason": "no-mapping",
+          "cls": "flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        },
+        {
+          "line": 348,
+          "reason": "no-mapping",
+          "cls": "flex w-full items-center gap-1 px-4 py-2 text-left text-xs font-medium text-muted-foreground hover:bg-muted/50"
+        }
+      ]
     },
     "src/pages/ZhiyuRoomPage.tsx": {
       "status": "verified",
-      "attempts": 1,
-      "actions": [],
+      "attempts": 2,
+      "actions": [
+        {
+          "kind": "tag-to-atom",
+          "at": "<input>第 1175 行 → <Input unstyled>",
+          "to": "Input"
+        }
+      ],
       "blockers": [],
       "inventory": {
         "controls": 1,
         "lines": 1399
       },
-      "updatedAt": "2026-12-23T02:22:05.941Z",
+      "updatedAt": "2026-12-23T10:12:52.791Z",
       "elements": 125,
       "lane": "native",
-      "keeps": [
-        {
-          "at": "input type=\"checkbox\"（第 1175 行）",
-          "reason": "语义是勾选，不是文本输入。本仓 ui/ 没有 Checkbox 原子件（只有 Switch），保留原生，随 Checkbox 契约补齐后再迁。"
-        }
-      ],
+      "keeps": [],
       "bareDebt": 12,
-      "edits": 36,
+      "edits": 2,
       "gate": {
         "lint": 0,
         "tsc": 0,
-        "at": "2026-12-23T09:16:37.726Z"
+        "at": "2026-12-23T10:31:54.499Z"
       },
-      "afterHash": "5bad85afce9e4745"
+      "afterHash": "aec363cf1769f8f8",
+      "beforeHash": "5bad85afce9e4745",
+      "repair": {
+        "at": "2026-12-23T10:27:25.550Z",
+        "reason": "checkbox 契约落地同一轮修错（不再外传 type）",
+        "beforeHash": "5bad85afce9e4745"
+      },
+      "needsHands": [
+        {
+          "line": 902,
+          "reason": "near:field.sm:-text-xs+∅",
+          "cls": "rounded-md border border-border bg-background px-2 py-1"
+        },
+        {
+          "line": 971,
+          "reason": "no-mapping",
+          "cls": "min-w-0 truncate text-left hover:underline"
+        },
+        {
+          "line": 984,
+          "reason": "no-mapping",
+          "cls": "shrink-0 whitespace-nowrap opacity-60 hover:opacity-100"
+        },
+        {
+          "line": 1032,
+          "reason": "no-mapping",
+          "cls": "text-xs text-muted-foreground underline-offset-2 hover:underline disabled:opacity-50"
+        },
+        {
+          "line": 1047,
+          "reason": "no-mapping",
+          "cls": "text-xs text-muted-foreground underline-offset-2 hover:underline disabled:opacity-50"
+        },
+        {
+          "line": 1106,
+          "reason": "no-mapping",
+          "cls": "fixed inset-0 z-40 cursor-default"
+        },
+        {
+          "line": 1108,
+          "reason": "near:row.nav:-gap-2,text-xs+justify-between,text-sm",
+          "cls": "flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-muted"
+        },
+        {
+          "line": 1111,
+          "reason": "near:row.nav:-gap-2,text-xs+justify-between,text-sm",
+          "cls": "flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-muted"
+        },
+        {
+          "line": 1115,
+          "reason": "near:row.nav:-flex,items-center,gap-2,text-xs+text-sm",
+          "cls": "w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted"
+        },
+        {
+          "line": 1120,
+          "reason": "near:row.nav:-flex,items-center,gap-2,text-xs+text-sm",
+          "cls": "w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted"
+        },
+        {
+          "line": 1160,
+          "reason": "className 是表达式（cn(...)），交给人"
+        },
+        {
+          "line": 1326,
+          "reason": "no-mapping",
+          "cls": "block w-full rounded-md px-2 py-1 text-left text-sm hover:bg-muted"
+        }
+      ]
+    },
+    "src/components/ui/checkbox.tsx": {
+      "status": "new",
+      "attempts": 0,
+      "actions": [],
+      "blockers": [],
+      "lane": "native"
+    },
+    "src/components/ui/recipes.ts": {
+      "status": "new",
+      "attempts": 0,
+      "actions": [],
+      "blockers": [],
+      "lane": "native",
+      "needsHands": [],
+      "state": "normalized",
+      "recipes": 1,
+      "bareDebt": 0,
+      "hash": "3716ed3cc6fb02af",
+      "updatedAt": "2026-12-23T10:27:11.472Z"
     }
   },
   "rounds": [
@@ -8159,6 +10649,88 @@
       "at": "2026-12-23T09:16:37.738Z",
       "command": "verify",
       "files": 139,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T09:50:20.701Z",
+      "command": "plan --lane native",
+      "files": 0,
+      "mappable": 0
+    },
+    {
+      "at": "2026-12-23T09:59:24.744Z",
+      "command": "verify",
+      "files": 139,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T10:12:52.792Z",
+      "command": "migrate --lane native",
+      "files": 22
+    },
+    {
+      "at": "2026-12-23T10:13:47.468Z",
+      "command": "verify",
+      "files": 140,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T10:17:04.229Z",
+      "command": "verify",
+      "files": 140,
+      "lint": false,
+      "newErrors": 214
+    },
+    {
+      "at": "2026-12-23T10:18:21.010Z",
+      "command": "verify",
+      "files": 140,
+      "lint": true,
+      "newErrors": 27
+    },
+    {
+      "at": "2026-12-23T10:20:00.898Z",
+      "command": "verify",
+      "files": 140,
+      "lint": true,
+      "newErrors": 0
+    },
+    {
+      "at": "2026-12-23T10:26:34.237Z",
+      "command": "migrate --lane native",
+      "files": 0
+    },
+    {
+      "at": "2026-12-23T10:27:02.815Z",
+      "cmd": "audit --adopt --reason",
+      "adopted": 13,
+      "reason": "checkbox 契约落地后同一轮修错：原子件内含 type=checkbox，产出标签不再传 type（CheckboxProps 显式 Omit<\"type\">）"
+    },
+    {
+      "at": "2026-12-23T10:27:11.820Z",
+      "command": "migrate --lane normalize",
+      "files": 140,
+      "edits": 0
+    },
+    {
+      "at": "2026-12-23T10:27:25.550Z",
+      "cmd": "audit --adopt --reason",
+      "adopted": 18,
+      "reason": "checkbox 契约落地同一轮修错（不再外传 type）"
+    },
+    {
+      "at": "2026-12-23T10:30:37.627Z",
+      "cmd": "audit --adopt --reason",
+      "adopted": 4,
+      "reason": "checkbox 契约落地同一轮修错：换 Checkbox 后不再外传 type，并补 import"
+    },
+    {
+      "at": "2026-12-23T10:31:54.500Z",
+      "command": "verify",
+      "files": 140,
       "lint": true,
       "newErrors": 0
     }

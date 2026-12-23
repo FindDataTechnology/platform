@@ -18,7 +18,8 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, CheckCircle, XCircle, Clock, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input";;
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 
@@ -346,9 +347,8 @@ function UserField({ field, value, onChange }: { field: UserFilledArg; value: Us
   if (field.kind === "boolean") {
     return (
       <label htmlFor={id} className="flex items-start gap-2 text-xs">
-        <input
+        <Checkbox unstyled
           id={id}
-          type="checkbox"
           data-testid={`action-field-${field.key}`}
           checked={value === true}
           onChange={(e) => onChange(e.target.checked)}

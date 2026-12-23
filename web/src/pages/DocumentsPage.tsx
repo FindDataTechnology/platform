@@ -16,7 +16,8 @@ import { KnowledgeWorkspace } from "@/components/knowledge/KnowledgeWorkspace";
 import { KnowledgePortal } from "@/components/knowledge/KnowledgePortal";
 import { tabFromQuery } from "@/lib/knowledge-portal";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { showToast } from "@/components/ui/toast";
+import { showToast } from "@/components/ui/toast"
+import { Input } from "@/components/ui/input";;
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -35,7 +36,7 @@ import { SkeletonList } from "@/components/ui/states-kit";
 import { cn } from "@/lib/utils";
 import type { ClientMessage } from "@platform/core";
 import { Select } from "@/components/ui/select";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -480,8 +481,7 @@ function RetrievalSection() {
             <div className="mt-4 rounded-md border border-border bg-muted/30 p-3" data-testid="retrieval-disclosure">
               <p className="text-sm leading-relaxed">{state.disclosure}</p>
               <label className="mt-3 flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
+                <Checkbox unstyled
                   className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--primary)]"
                   checked={ack}
                   onChange={(e) => setAck(e.target.checked)}

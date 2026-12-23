@@ -17,6 +17,7 @@ import {
 } from "@platform/core";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 
 const LicenseChip = ({ state }: { state: ExternalUpdatePreview["licenseState"] }) => {
   const { t } = useTranslation();
@@ -185,8 +186,7 @@ export function ExternalUpdateDialog({
 
             {needsAck && preview.diff.changed && (
               <label className="flex items-start gap-2 rounded-md bg-warning/10 p-2 text-xs text-warning">
-                <input
-                  type="checkbox"
+                <Checkbox unstyled
                   checked={acknowledged}
                   onChange={(e) => setAcknowledged(e.target.checked)}
                   className="mt-0.5"

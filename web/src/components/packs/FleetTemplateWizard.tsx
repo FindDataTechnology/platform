@@ -13,8 +13,9 @@ import * as api from "@/lib/packs-api";
 import type { PackDetail } from "@/lib/packs-api";
 import * as owner from "@/lib/fleet-owner-api";
 import { buildVacantSeats, type VacantEntry } from "@/lib/fleet-vacant-seats";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input";;
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select } from "@/components/ui/select";
 
 type ParamDecl = {
@@ -159,8 +160,7 @@ export function FleetTemplateWizard({ pack, onCancel, onDone }: {
                 {p.required && p.default === undefined && <span className="text-warning"> *</span>}
               </label>
               {p.type === "boolean" ? (
-                <input
-                  type="checkbox"
+                <Checkbox unstyled
                   checked={draft[p.name] === true}
                   onChange={(e) => setField(p, e.target.checked)}
                   data-testid={`fleet-wizard-input-${p.name}`}

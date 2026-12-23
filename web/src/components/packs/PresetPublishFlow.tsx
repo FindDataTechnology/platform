@@ -26,9 +26,10 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
-} from "@/components/ui/dialog";
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input";;
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "./Badge";
@@ -256,9 +257,8 @@ export function PresetPublishFlow({
             </p>
             <section className="border border-border rounded-md p-3 space-y-2" data-testid="preset-publish-facade">
               <div className="flex items-start gap-2">
-                <input
+                <Checkbox unstyled
                   id="preset-publish-facade-toggle"
-                  type="checkbox"
                   className="mt-0.5"
                   checked={asFacade && canFacade}
                   disabled={!canFacade || busy !== null}

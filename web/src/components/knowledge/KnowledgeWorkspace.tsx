@@ -40,10 +40,11 @@ import {
   type KnowledgeSearchHit,
 } from "@platform/core";
 import { usePromptDialog } from "@/components/ui/prompt-dialog";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input";;
 import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { showToast } from "@/components/ui/toast";
@@ -675,7 +676,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
           )}
 
           <label className="flex items-center gap-2 px-1 text-[11px] text-muted-foreground">
-            <input type="checkbox" checked={onlyReview} onChange={(e) => setOnlyReview(e.target.checked)} />
+            <Checkbox unstyled checked={onlyReview} onChange={(e) => setOnlyReview(e.target.checked)} />
             只看待审核（{pages.filter((p) => p.trust !== "human-reviewed").length}）
           </label>
 
@@ -763,8 +764,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                 <div className="space-y-0.5">
                   {list.map((p) => (
                     <div key={p.id} className="flex items-start gap-1">
-                      <input
-                        type="checkbox"
+                      <Checkbox unstyled
                         className="mt-2 ml-1 h-4 w-4 shrink-0"
                         checked={selectedIds.has(p.id)}
                         onChange={() => toggleSelect(p.id)}

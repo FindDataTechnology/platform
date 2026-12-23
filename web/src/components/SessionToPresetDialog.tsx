@@ -28,9 +28,10 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
-} from "@/components/ui/dialog";
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input";;
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -289,8 +290,7 @@ export function SessionToPresetDialog({ sessionId, agentPreset, onOpenChange }: 
                   {userMsgs.map((m, i) => (
                     // biome-ignore lint/suspicious/noArrayIndexKey: the message list is an immutable snapshot fetched for this dialog
                     <label key={i} className="flex items-start gap-2 rounded px-1 py-1 text-sm hover:bg-muted">
-                      <input
-                        type="checkbox"
+                      <Checkbox unstyled
                         checked={picked.includes(i)}
                         onChange={() => toggle(i)}
                         disabled={!picked.includes(i) && picked.length >= MAX_EXAMPLES}

@@ -22,8 +22,9 @@ import {
   type InputRequestView,
 } from "@platform/core";
 import { memo, useMemo, useState } from "react";
-import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea"
+import { Input } from "@/components/ui/input";;
+import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 
 type ToolBlockModel = Extract<Block, { kind: "tool" }>;
@@ -87,9 +88,8 @@ export function FieldControl({
   if (field.kind === "boolean") {
     return (
       <label className="flex items-center gap-2 text-xs text-foreground" htmlFor={id}>
-        <input
+        <Checkbox unstyled
           id={id}
-          type="checkbox"
           checked={value === true}
           onChange={(e) => onChange(e.target.checked)}
           data-testid="input-request-boolean"

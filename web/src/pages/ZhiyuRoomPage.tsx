@@ -12,9 +12,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Skeleton } from "@/components/ui/states-kit";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input";;
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { PollDriver, ZhiyuRoomClient } from "@platform/core";
 import { MeetingPanel } from "@/components/zhiyu/MeetingPanel";
@@ -1172,7 +1173,7 @@ export function ZhiyuRoomPage() {
             : null}
           {runView ? (
             <label className="ml-1 flex cursor-pointer items-center gap-1 text-muted-foreground" data-testid="zhiyu-filter-abnormal-only">
-              <input type="checkbox" className="h-3 w-3" checked={abnormalOnly} onChange={(e) => setAbnormalOnly(e.target.checked)} />
+              <Checkbox unstyled className="h-3 w-3" checked={abnormalOnly} onChange={(e) => setAbnormalOnly(e.target.checked)} />
               {t("zhiyu.room.filter.abnormalOnly")}
             </label>
           ) : null}

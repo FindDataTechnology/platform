@@ -14,8 +14,9 @@ import {
   previewSkillPackage,
   type SkillPackagePreview,
 } from "@platform/core";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input";;
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import {
   Dialog,
@@ -230,8 +231,7 @@ export function SkillPackageDialog({
 
               {needsAck && (
                 <label className="flex items-start gap-2 rounded-md bg-warning/10 p-2 text-xs text-warning">
-                  <input
-                    type="checkbox"
+                  <Checkbox unstyled
                     checked={acknowledged}
                     onChange={(e) => setAcknowledged(e.target.checked)}
                     className="mt-0.5"

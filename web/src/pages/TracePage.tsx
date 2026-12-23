@@ -10,6 +10,7 @@ import { PageShell } from "@/components/ui/page-shell";
 import { SkeletonList, EmptyState, ErrorState } from "@/components/ui/states-kit";
 import { reasonOf, reasonLine } from "@/lib/trace-reason";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 
 function fmtTime(ts: number): string {
   return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -58,7 +59,7 @@ function TurnList() {
       subtitle={t("trace.description")}
       filters={
         <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer">
-          <input type="checkbox" checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)} />
+          <Checkbox unstyled checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)} />
           {t("trace.errorsOnly")}
         </label>
       }

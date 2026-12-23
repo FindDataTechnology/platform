@@ -20,8 +20,9 @@ import { PackPillarsEditor } from "./PackPillarsEditor";
 import { withPillarEntries, setAgentToolLeaves, toggleAgentTool } from "@/lib/packDraftPillars";
 import { useExtensionsStore } from "@/hooks/useExtensionsStore";
 import { seedSkillPackage, isMarketOrigin } from "@platform/core";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input";;
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "./Badge";
@@ -1444,8 +1445,7 @@ function PackDraftEditor({
                   absent card fields derive from name/description/tags at
                   deploy time. */}
               <label className="flex items-start gap-2 text-xs" data-testid={`pack-agent-serving-toggle-${i}`}>
-                <input
-                  type="checkbox"
+                <Checkbox unstyled
                   className="mt-0.5"
                   checked={!!entry.value.serving}
                   onChange={(e) =>
@@ -1699,8 +1699,7 @@ function AgentResourcesPicker({
       <div className="space-y-2">
         <div>
           <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
+            <Checkbox unstyled
               checked={skillsOn}
               onChange={(e) => setDimension("skills", e.target.checked, ownSkillNames)}
               data-testid={`pack-agent-resource-toggle-skills-${index}`}
@@ -1711,8 +1710,7 @@ function AgentResourcesPicker({
         </div>
         <div>
           <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
+            <Checkbox unstyled
               checked={mcpOn}
               onChange={(e) => setDimension("mcpServers", e.target.checked, ownMcpNames)}
               data-testid={`pack-agent-resource-toggle-mcp-${index}`}

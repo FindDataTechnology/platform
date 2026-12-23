@@ -53,9 +53,10 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input";;
 import { cn } from "@/lib/utils";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 
 export interface ControlStripModel {
@@ -298,8 +299,7 @@ function FullAccessDialog({
           <DialogDescription>{t("composer.strip.permissionFull.confirmBody")}</DialogDescription>
         </DialogHeader>
         <label className="mt-4 flex items-start gap-2 text-xs text-foreground">
-          <input
-            type="checkbox"
+          <Checkbox unstyled
             checked={ack}
             onChange={(e) => setAck(e.target.checked)}
             data-testid="full-access-ack"
