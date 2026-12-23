@@ -16,6 +16,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import {
+  TIDE_BLUEPRINT_LEAF,
   TIDE_BLUEPRINT_SERVER,
   TIDE_MEMORY_SERVER,
   TIDE_PERMISSION_ROLES,
@@ -450,6 +451,44 @@ scenario("R1S4", "mcpTools 对象里缺单个 server 键同样按生效面判红
   const live = validateTideTopology({ rolesManifest, fleetManifest });
   expect(live.ok === true, `the live pack reds on the per-key omission judge: ${JSON.stringify(live.errors)}`);
   return { live: Object.keys(keptEffective) };
+});
+
+// ── R1 S5: 收窄里出现非工具名 ──────────────────────────────────────────────
+// A well-formed array whose ENTRIES are not tool names used to take the whole
+// verdict down: `tool.startsWith` threw a TypeError out of the validator, so
+// every row (blueprint and memory alike) disappeared. The runtime half is why
+// this is a shape row and not a delivered-leaf ban — `effectiveMcpTools` drops
+// non-string leaves.
+scenario("R1S5", "收窄数组里出现非工具名时按形状判红，不得抛出", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const shapes = [
+    ["proposer-null", "tide-proposer", null],
+    ["reviewer-number", "tide-reviewer", 42],
+    ["proposer-object", "tide-proposer", { name: TIDE_BLUEPRINT_LEAF }],
+  ];
+  for (const [label, role, value] of shapes) {
+    const m = clone(rolesManifest);
+    const agent = m.agents.find((a) => a.id === role);
+    agent.resources.mcpServers = [TIDE_MEMORY_SERVER, TIDE_BLUEPRINT_SERVER];
+    agent.resources.mcpTools[TIDE_BLUEPRINT_SERVER] = [value];
+    const delivered = effectiveMcpTools(m, agent)[TIDE_BLUEPRINT_SERVER] ?? [];
+    console.log(`[R1S5:${label}] delivered = ${JSON.stringify(delivered)}`);
+    expect(JSON.stringify(delivered) === "[]", `runtime check: a non-string leaf must not be delivered (${label})`);
+    let res;
+    try {
+      res = validateTideTopology({ rolesManifest: m, fleetManifest });
+    } catch (err) {
+      throw new Error(`the validator threw on ${label}: ${err?.name}: ${err?.message}`);
+    }
+    console.log(`[R1S5:${label}] ok=${res.ok} codes=${JSON.stringify(codes(res))}`);
+    expect(
+      has(res, "TIDE_ROLE_MCP_TOOLS_REQUIRED", `role '${role}' mcpTools['${TIDE_BLUEPRINT_SERVER}']`, "not a tool name"),
+      `no shape row naming the role and the server key (${label})`,
+    );
+  }
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  expect(live.ok === true, `the live pack reds on the non-string judge: ${JSON.stringify(live.errors)}`);
+  return { shapes: shapes.length };
 });
 
 // ── R2 S1: pack 先扩、topology 未跟上 → WIDEN ──────────────────────────────
@@ -1423,6 +1462,7 @@ const COVERS = Object.freeze({
     R1S3: ["省略 server 清单不得按整包默认放行"],
     R1S3b: ["省略 mcpTools 收窄同样按生效面判红"],
     R1S4: ["mcpTools 对象里缺单个 server 键同样按生效面判红"],
+    R1S5: ["收窄数组里出现非工具名时按形状判红，不得抛出"],
     R2S1: ["pack 先扩、topology 未跟上判红"],
     R2S2: ["topology 先授、pack 未声明判红"],
     R2S3: ["server 清单与 mcpTools 同面，两个单边各自判红"],

@@ -783,6 +783,28 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
         continue;
       }
       for (const tool of list) {
+        // A narrowing is a list of TOOL NAMES. A non-string entry is a shape
+        // defect, and before this guard it took the WHOLE verdict down:
+        // `tool.startsWith` below threw a TypeError out of
+        // `validateTideTopology`. Measured 2026-12-24 on a clean export of the
+        // live pack (`git archive HEAD`, manifest sha256 `90065df2b165`) —
+        // `mcpTools['blueprint-author'] = [null]` (proposer), `[42]`
+        // (reviewer) and `[{ name: … }]` (proposer) each returned
+        // `THREW TypeError` instead of rows, so every blueprint AND memory
+        // finding disappeared at once and a caller that catches per pack
+        // records "could not judge" rather than red. Same class as the
+        // unresolvable `toolFace` above: the validator must judge the input it
+        // is handed, never die on it. Book the shape and skip the entry —
+        // `effectiveMcpTools` drops non-string leaves, so nothing is delivered
+        // and this is a declaration defect, not a granted capability.
+        if (typeof tool !== "string") {
+          fail(
+            errors,
+            "TIDE_ROLE_MCP_TOOLS_REQUIRED",
+            `role '${role}' mcpTools['${server}'] entry ${JSON.stringify(tool)} is not a tool name — a narrowing must be a list of tool-name strings`,
+          );
+          continue;
+        }
         declared.add(tool);
         if (!packList.includes(tool)) {
           fail(errors, "TIDE_ROLE_MCP_TOOLS_WIDEN", `role '${role}' tool '${tool}' is outside the pack allowlist for '${server}'`);

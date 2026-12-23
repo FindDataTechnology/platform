@@ -521,6 +521,63 @@ test("red: a malformed mcpTools narrowing is judged on the blueprint leaf it act
   );
 });
 
+// The malformed case above pins the CONTAINER (`mcpTools[server]` must be a
+// non-empty array). The container can be a perfectly good array whose ELEMENTS
+// are not tool names, and before this case that shape killed the whole verdict:
+// measured 2026-12-24 on a clean export of the live pack, `[null]` (proposer),
+// `[42]` (reviewer) and `[{ name: … }]` (proposer) on `blueprint-author` each
+// made `validateTideTopology` throw `TypeError: tool.startsWith is not a
+// function` — every blueprint AND memory row vanished with it, so a caller that
+// catches per pack records "could not judge", not red
+// (`verification-chain-must-reach-the-judge`). The runtime half is the reason
+// this is a shape row and not a delivered-leaf ban: `effectiveMcpTools` drops
+// non-string leaves, so nothing is handed to the role.
+test("red: a non-string narrowing entry is booked as a shape defect, never thrown out of the validator", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const shapes = [
+    ["proposer home leaf null", "tide-proposer", null],
+    ["reviewer home leaf number", "tide-reviewer", 42],
+    ["proposer home leaf object", "tide-proposer", { name: "blueprint_drafts_list" }],
+  ];
+  for (const [label, role, value] of shapes) {
+    const r = clone(rolesManifest);
+    const agent = r.agents.find((a) => a.id === role);
+    agent.resources.mcpServers = ["fd-memory", "blueprint-author"];
+    agent.resources.mcpTools["blueprint-author"] = [value];
+    // Runtime half first: a non-string entry is not a tool, so the face is
+    // empty. Without this the case could pass on a grant it never proved.
+    assert.deepEqual(
+      effectiveMcpTools(r, agent)["blueprint-author"],
+      [],
+      `runtime check (${label}): a non-string leaf must not be delivered`,
+    );
+    let res = null;
+    assert.doesNotThrow(() => {
+      res = validateTideTopology({ rolesManifest: r, fleetManifest });
+    }, `a non-string narrowing entry (${label}) must be judged, not thrown out of the validator`);
+    assert.equal(res.ok, false, `a non-string narrowing entry (${label}) must not pass`);
+    assert.ok(
+      res.errors.some(
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" &&
+          e.error.includes(`role '${role}' mcpTools['blueprint-author']`) &&
+          /not a tool name/.test(e.error),
+      ),
+      `the shape row must name the role and the server key (${label}): ${JSON.stringify(res.errors)}`,
+    );
+  }
+
+  // Green half: the live pack carries no non-string leaf, so the shape row may
+  // not fire on it.
+  const liveRes = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(liveRes.ok, true, JSON.stringify(liveRes.errors));
+  assert.equal(
+    liveRes.errors.filter((e) => /not a tool name/.test(e.error)).length,
+    0,
+    "the non-string shape row fires on the untouched live pack",
+  );
+});
+
 // An `mcpTools` OBJECT that simply lacks the key for a server the role does not
 // narrow is the same omission one level narrower than the cases above: the
 // whole object exists, so the missing-declaration branch never runs, while
