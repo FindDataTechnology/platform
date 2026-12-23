@@ -18,13 +18,26 @@ dsm wire --root <仓> --check     # 只验，不改
 dsm wire --root <仓> --apply     # 改完立刻验证，失败自动回滚（排除用 --keep）
 ```
 
-一条命令处理五件互相牵连的事：
+一条命令处理七件互相牵连的事：
 
 1. `src/components/ui/<件>.tsx` 降为一行转发 —— 实现只有一份，页面 import 路径零改动
 2. CSS 的 `@source`（两条：atoms 与 blocks）—— 相对基准是 **CSS 文件所在目录**，算错一级静默失效
 3. `@import tokens.css` —— 语义色默认值，必须放在宿主 `@theme` **之前**（后出现者胜，宿主才能覆盖）
 4. vite `resolve.alias`：`@ds/atoms` / `@ds/blocks` / `@ds/recipes`
 5. tsconfig `paths`：含 react / react-dom / csstype 的类型单源；值以 `./` 开头，不写 `baseUrl`（TS5090/TS5101）
+6. `vite.config.*` 与 `vitest.config.*` 的 `resolve.dedupe: ["react","react-dom"]`
+7. 独立 `vitest.config.ts` 的 `@ds/*` alias（它不走 vite.config）
+
+**第 6、7 条是「接线看起来成功、但页面/dev/测试跑不起来」的唯一原因**，而且前面五条全绿也发现不了：
+
+- 组件文件在项目根之外，`import react` 从**它所在位置**向上找 `node_modules`，拿到的是 ds 仓那份。
+  两个 React 实例 → `Cannot read properties of null (reading 'useMemo')`，看着像组件写错了。
+- build 里 react 是 external，所以 `vite build` 一直通过；dev 与 test 才炸。
+- 独立 `vitest.config.ts` 没有 `@ds/*` alias 时，整个测试文件加载不了，vitest 报 **"no tests" 而不是失败**
+  —— 看起来像这个仓本来就没有测试。
+
+所以接线完成后**必须真跑一次 `vitest run`**，不是只看 tsc 与 build。八仓实测（2026-12-24）：
+fd-zhesi 36 / fd-shilun 46 / fd-juchuang 29 / fd-zhengxin 33 / fd-lex 128 / fd-wire 1127 / fd-paper-trading 74 全绿。
 
 **判据只有一条**：本次 build 之后写出的 CSS 里，必须出现「atoms 有、本仓 src 没有」的独有类。
 `tsc` 过、`vite build` 过、旧产物里有那些类——三种都不算通过，每一种都真发生过。
