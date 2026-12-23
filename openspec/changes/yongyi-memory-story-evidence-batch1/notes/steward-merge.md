@@ -66,3 +66,52 @@ node /Users/chengsishi/finddata/paas-tide-drive-yongyi-memory-story-evidence-bat
 2. **收窄 change 范围**：把无法实证的 3 条 story（`us-ym-cross-session.A1`、`us-ym-pack-shared.A1/A2`）摘出单独立账，只合可实证部分，按新 `tasks.yaml` 重跑合并。
 3. **降为 demo 车道**：若本意是「先做个 demo 看看」，按 OpenSpec 手册 demo 不建 change，改落 `docs/demos/<slug>.md`，本卡作废。
 4. **维持 BLOCKED 挂账**，等 owner 补证据后再来。
+
+---
+
+# 第 2 轮（续跑，2026-12-24 Asia/Shanghai）——仍 BLOCKED(no-admit)
+
+- 本轮 worktree HEAD：`f20d9f1cd8`（= 本波任务基线 `f20d9f1cd8160476e1e944eeb3faa4c9db89de48`，分支相对基线 **0 个新提交**）
+- 结果：**未开合并、未 push main、未 archive、未改任何代码/规格**；本轮唯一写入就是本 note。
+
+## 1. 门禁复跑（同一脚本、同一 DB）
+
+```sh
+node <repo>/scripts/tide.mjs admit --change yongyi-memory-story-evidence-batch1 --json --db /Users/chengsishi/.facet/tide.db
+```
+
+真实结论（脚本按 `STOP(no-admit)` 退出，exit 4）：
+
+```
+tide admit: yongyi-memory-story-evidence-batch1
+  ok=false  archived=null  verifySource=missing
+  missing:
+    bl-yongyi-memory-story-evidence-batch1--1.1:gate        （status=ready, gate=block）
+    bl-yongyi-memory-story-evidence-batch1--review-verify:review （verdict=block）
+    verify
+  evidence.verify = []        ← 空
+  nextActions[0]: review / tide-reviewer / queued
+    tide dispatch --changes yongyi-memory-story-evidence-batch1 --role reviewer
+```
+
+缺的仍是**三段他人段落**，不含本卡自己的 `--merge:review` 行 ⇒ `STEWARD_ALLOW_OWN_ROW=1` 例外不适用，派单里「admit exit 0、缺失（无）」的转述与实时台账不符，采信本次 rc≠0 的实证。
+
+reviewer 的 5 条 block 理由与第 1 轮完全一致（判据面静态文本锚 / `us-ym-cross-session.A1` 名不副实 / `us-ym-pack-shared.A1` 被实现反证 / `us-ym-pack-shared.A2` 不触真数据 / 注释锚可假绿且 `../fd-memory` 未钉 sha），本轮无一条被消解。
+
+## 2. 本轮新增观察
+
+- 环境层面：本机 `PATH` 里没有 `/bin:/usr/bin`（且含未展开的 `$PATH` 片段），直接跑 `bash -c '…'` 会得到 `bash: command not found`。本轮先 `export PATH=/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH` 才跑通门禁——**这是本机环境问题，不是门禁原因**，记录以免下次误判为「脚本坏了」。
+- change 目录仍**没有 `specs/<capability>/spec.md` delta**（只有 `acceptance.yaml / proposal.md / tasks.md / tasks.yaml / notes/`），即使门禁放行，`openspec validate --strict` 与 `openspec archive` 也无 delta 可归档。
+
+## 3. 解除条件（与第 1 轮一致，未变）
+
+1. `--1.1` 由实施岗重做判据面至 `gate=pass`：探针真实调用 fd-memory 端点（跨会话 `memory_write_page` → `memory_read_page` 取回），`FD=../fd-memory` 钉 sha，禁用 `has()` 静态文本锚与注释锚。
+2. `--review-verify` 复判 `pass`（5 条理由逐条消解；`us-ym-pack-shared.A1` 要么实现拒绝语义、要么改 Story 的 THEN）。
+3. `verify` 段出现证据来源（现为 `missing`）。
+4. 补齐 `specs/<capability>/spec.md` delta 且 `openspec validate --strict` rc=0。
+
+## 4. 待 owner 拍板（同第 1 轮 4 选项，默认记录后继续）
+
+① 打回实施岗重做判据面（推荐）；② 收窄 range 只合可实证部分；③ 降 demo 车道作废本卡；④ 维持 BLOCKED 挂账。
+
+report_status：`batches_merged: 0`；`open_escalations: 1`（no-admit：review-verify 判据面静态化，需实施/复核侧重做判据后重判，非主理人可自解）。
