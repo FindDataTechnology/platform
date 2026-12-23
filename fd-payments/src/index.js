@@ -5,7 +5,15 @@ export { createGatewayAdmin, createQuotaGateway, resolveGatewayAdminConfig } fro
 // 5.1/8.3 的钱路：业务模块只经账本端点（/wallet、/debit、/market/settle、/market/refund）。
 export { createLedgerClient, resolveLedgerClientConfig, LedgerClientError } from "./ledger-client.js";
 // 2.4 的账本内核 + 接线：快照 → 差额 → consume；生产读端走 admin 端口；聚合读面同账同维。
-export { createUsageBackfill, createGatewayUsageReader, createUsageFeed, costToMinor, usageDimension, utcDay } from "./usage.js";
+export {
+  backfillHealth,
+  createUsageBackfill,
+  createGatewayUsageReader,
+  createUsageFeed,
+  costToMinor,
+  usageDimension,
+  utcDay,
+} from "./usage.js";
 export { createMemoryStore } from "./store/memory.js";
 // 8.1 的生产适配器：驱动注入（pg Pool / client），未连库不产生副作用。
 export { createPostgresStore } from "./store/postgres.js";

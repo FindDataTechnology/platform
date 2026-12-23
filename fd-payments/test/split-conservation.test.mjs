@@ -206,6 +206,318 @@ describe("市场抵扣（供应商应收当钱用）与拒付反向", () => {
     assert.equal((await store.getWallet("buyer")).balance, 200_00 - 100_00, "买家拿回第二单现金 10.00");
   });
 
+  // 跨主体抵扣（tasks §27 事实 1/2）：买家是 alpha 的成员、拿 alpha 的收益池去买
+  // beta 的包。抵扣腿的属主是**收益池属主** alpha，不是本单供应商 beta。旧实现按
+  // supplier 记：beta 没应收 ⇒ 402；beta 恰有应收 ⇒ 静默从 beta 扣，账本与投影
+  // （alpha 的池）分叉，各 owner 恒等式却全平——没有任何一处报警。
+  it("跨主体抵扣：creditSupplier 的应收被扣减，本单供应商只记分成（守恒 + 四家对账平）", async () => {
+    const { service, store } = createTestService({});
+    await fund(service, "buyer", 200_00);
+    // alpha 先卖一单攒下 70.00 应收；beta 一分应收都没有
+    await service.settleMarket({ settleId: "X1", buyer: "buyer", price: 100_00, shareRate: 0.3, supplier: "alpha" });
+
+    const settle = await service.settleMarket({
+      settleId: "X2",
+      buyer: "buyer",
+      price: 100_00,
+      shareRate: 0.3,
+      supplier: "beta",
+      creditUsed: 70_00,
+      creditSupplier: "alpha",
+    });
+    assert.equal(settle.creditSupplier, "alpha", "抵扣属主如实回显");
+    assert.equal(settle.cash, 30_00);
+    assert.equal(settle.platformCut, 30_00);
+    assert.equal(settle.supplierShare, 70_00);
+    assert.equal(settle.conserved, true, "现金 30 + 抵扣 70 = 抽成 30 + 分成 70");
+
+    assert.equal(settle.creditLeg.entry.owner, "alpha", "抵扣腿记在收益池属主头上，不是本单供应商");
+    assert.equal(settle.creditLeg.entry.dimension, "market:X2:credit");
+
+    // alpha：70.00 应收被兑现后全额抵掉 ⇒ 余额 0、无挂账
+    assert.equal((await store.getWallet("alpha")).balance, 0);
+    assert.equal(
+      (await store.listLedger("alpha")).filter((entry) => entry.status === "pending").length,
+      0,
+      "alpha 的应收已被兜底兑现后扣尽",
+    );
+    // beta：只记自己那笔 70.00 分成（挂账），一分都没被抵扣腿动过
+    assert.equal((await store.getWallet("beta"))?.balance ?? 0, 0);
+    assert.equal(
+      (await store.listLedger("beta")).filter((entry) => entry.status === "pending").reduce((a, e) => a + e.amount, 0),
+      70_00,
+      "本单供应商的分成仍挂着",
+    );
+    // 买家：只付现金差额 30.00
+    assert.equal((await store.getWallet("buyer")).balance, 200_00 - 100_00 - 30_00);
+
+    const marketEntries = [
+      ...(await store.listLedger("buyer")),
+      ...(await store.listLedger("platform")),
+      ...(await store.listLedger("alpha")),
+      ...(await store.listLedger("beta")),
+    ].filter((entry) => entry.dimension.startsWith("market:"));
+    assert.equal(marketEntries.map(signed).reduce((a, b) => a + b, 0), 0, "守恒：钱没有凭空出现或消失");
+    for (const owner of ["buyer", "platform", "alpha", "beta"]) {
+      assert.equal((await service.checkReconcile(owner)).ok, true, `${owner} 对账仍平`);
+    }
+  });
+
+  it("跨主体抵扣的拒付：抵扣腿退回 creditSupplier；少给 creditSupplier ⇒ refund-mismatch", async () => {
+    const { service, store } = createTestService({});
+    await fund(service, "buyer", 200_00);
+    await service.settleMarket({ settleId: "Y1", buyer: "buyer", price: 100_00, shareRate: 0.3, supplier: "alpha" });
+    await service.settleMarket({
+      settleId: "Y2",
+      buyer: "buyer",
+      price: 100_00,
+      shareRate: 0.3,
+      supplier: "beta",
+      creditUsed: 70_00,
+      creditSupplier: "alpha",
+    });
+
+    // 拒付若不点名 creditSupplier，抵扣腿会被按 beta 反向 ⇒ 归属不符必须拒
+    await assert.rejects(
+      service.refundMarket({ settleId: "Y2", buyer: "buyer", price: 100_00, shareRate: 0.3, supplier: "beta", creditUsed: 70_00 }),
+      (error) => error.code === "refund-mismatch",
+      "抵扣腿属主不符的拒付必须拒",
+    );
+
+    const refund = await service.refundMarket({
+      settleId: "Y2",
+      buyer: "buyer",
+      price: 100_00,
+      shareRate: 0.3,
+      supplier: "beta",
+      creditUsed: 70_00,
+      creditSupplier: "alpha",
+    });
+    assert.equal(refund.creditSupplier, "alpha");
+    assert.equal(refund.conserved, true);
+    assert.equal(refund.creditLeg.entry.owner, "alpha", "退回的是被扣的那家");
+
+    // alpha 拿回 70.00 应收（兑现进余额）；beta 的分成被反向冲掉
+    assert.equal((await store.getWallet("alpha")).balance, 70_00);
+    assert.equal((await store.getWallet("beta"))?.balance ?? 0, 0);
+    assert.equal(
+      (await store.listLedger("beta")).filter((entry) => entry.status === "pending").reduce((a, e) => a + e.amount, 0),
+      0,
+      "beta 的挂账分成已随拒付冲掉",
+    );
+    // 买家拿回现金 30.00；平台退回本单抽成 30.00（只剩 Y1 那单的 30.00）
+    assert.equal((await store.getWallet("buyer")).balance, 200_00 - 100_00);
+    assert.equal((await store.getWallet("platform")).balance, 30_00);
+
+    assert.equal((await service.refundMarket({
+      settleId: "Y2",
+      buyer: "buyer",
+      price: 100_00,
+      shareRate: 0.3,
+      supplier: "beta",
+      creditUsed: 70_00,
+      creditSupplier: "alpha",
+    })).buyerLeg.replayed, true, "重放不双退");
+
+    for (const owner of ["buyer", "platform", "alpha", "beta"]) {
+      assert.equal((await service.checkReconcile(owner)).ok, true, `${owner} 对账仍平`);
+    }
+  });
+
+  it("creditUsed > 0 但既无 supplier 也无 creditSupplier ⇒ invalid-argument，不入账", async () => {
+    const { service } = createTestService({});
+    await fund(service, "buyer", 100_00);
+    await assert.rejects(
+      service.settleMarket({ settleId: "NOOWNER", buyer: "buyer", price: 10_00, shareRate: 0.3, creditUsed: 5_00 }),
+      (error) => error.code === "invalid-argument" && /creditSupplier/.test(error.message),
+      "抵扣没有归属必须响亮失败（不猜一个主体去扣）",
+    );
+  });
+
+  // creditUsed=0 时 creditSupplier 与钱无关（没有抵扣腿）。若原样回显，读面会像是
+  // 动了那家的收益池——响应必须只说发生过的钱：没有抵扣就没有抵扣属主。
+  it("creditUsed=0 时 creditSupplier 是噪声：响应回显 null，不冒充用池", async () => {
+    const { service } = createTestService({});
+    await fund(service, "buyer", 100_00);
+    const settle = await service.settleMarket({
+      settleId: "NOC",
+      buyer: "buyer",
+      price: 10_00,
+      shareRate: 0.3,
+      supplier: "beta",
+      creditUsed: 0,
+      creditSupplier: "alpha",
+    });
+    assert.equal(settle.creditSupplier, null, "没有抵扣腿就没有抵扣属主");
+    assert.equal(settle.creditLeg.entry, null);
+    const refund = await service.refundMarket({
+      settleId: "NOC",
+      buyer: "buyer",
+      price: 10_00,
+      shareRate: 0.3,
+      supplier: "beta",
+      creditUsed: 0,
+      creditSupplier: "alpha",
+    });
+    assert.equal(refund.creditSupplier, null, "退款响应同样不冒充");
+  });
+
+  // 幂等键命中时 drawFromReceivables 先返回旧行；若不比对载荷，「同一成交记换
+  // creditSupplier 重放」会静默成功：响应说 gamma、账本行却是 alpha，gamma 的
+  // 挂账一分未动，两笔钱被合成了同一笔（实测于 2026-12-23）。账本纪律
+  // （ledger.js: 键复用但 owner/amount/... 任一不同 ⇒ idempotency-conflict）
+  // 在抵扣腿上同样成立，不许有旁路。
+  it("成交重放换抵扣属主 ⇒ idempotency-conflict，响应不得冒充新属主", async () => {
+    const { service, store } = createTestService({});
+    await fund(service, "buyer", 200_00);
+    await service.settleMarket({ settleId: "Z1", buyer: "buyer", price: 100_00, shareRate: 0.3, supplier: "alpha" });
+    await service.settleMarket({
+      settleId: "Z2",
+      buyer: "buyer",
+      price: 100_00,
+      shareRate: 0.3,
+      supplier: "beta",
+      creditUsed: 70_00,
+      creditSupplier: "alpha",
+    });
+    const alphaSnapshot = (await store.listLedger("alpha")).map((entry) => [entry.idempotency_key, entry.owner, entry.amount]);
+
+    await assert.rejects(
+      service.settleMarket({
+        settleId: "Z2",
+        buyer: "buyer",
+        price: 100_00,
+        shareRate: 0.3,
+        supplier: "beta",
+        creditUsed: 70_00,
+        creditSupplier: "gamma",
+      }),
+      (error) => error.code === "idempotency-conflict",
+      "同一成交记换抵扣属主必须拒，而不是静默按旧属主记账",
+    );
+    assert.equal((await store.listLedger("gamma")).length, 0, "gamma 一分未动");
+    assert.deepEqual(
+      (await store.listLedger("alpha")).map((entry) => [entry.idempotency_key, entry.owner, entry.amount]),
+      alphaSnapshot,
+      "账本行仍是 alpha，未被重放改写",
+    );
+  });
+
+  // 同一成交记重放换「现金/抵扣拆分」：首单全额抵扣（cash=0），重放改 creditUsed=0。
+  // 每条腿的幂等键本身都没冲突（现金腿是新键、supplier/platform 腿与旧行相同、
+  // 抵扣腿整条消失），于是会静默返回一份**从未真实发生的成交**：响应说买家
+  // 付了 100.00 现金，账本却仍是抵扣成交。实测于 2026-12-23。
+  it("成交重放换现金/抵扣拆分 ⇒ idempotency-conflict，不得返回未发生过的成交", async () => {
+    const { service, store } = createTestService({});
+    await fund(service, "buyer", 300_00);
+    // alpha 攒 140.00 应收，够全额抵掉下面那单（SP0 现金 200.00 先花掉）
+    await service.settleMarket({ settleId: "SP0", buyer: "buyer", price: 200_00, shareRate: 0.3, supplier: "alpha" });
+    const first = await service.settleMarket({
+      settleId: "SP1",
+      buyer: "buyer",
+      price: 100_00,
+      shareRate: 0.3,
+      supplier: "alpha",
+      creditUsed: 100_00,
+      creditSupplier: "alpha",
+    });
+    assert.equal(first.cash, 0, "首单现金腿为 0，所以没有 mkt:SP1:charge 行");
+
+    const snapshot = async (owner) => [
+      (await store.getWallet(owner))?.balance ?? null,
+      (await store.listLedger(owner)).map((entry) => [entry.idempotency_key, entry.direction, entry.amount, entry.status]),
+    ];
+    const before = {
+      buyer: await snapshot("buyer"),
+      platform: await snapshot("platform"),
+      alpha: await snapshot("alpha"),
+    };
+
+    await assert.rejects(
+      service.settleMarket({ settleId: "SP1", buyer: "buyer", price: 100_00, shareRate: 0.3, supplier: "alpha", creditUsed: 0 }),
+      (error) => error.code === "idempotency-conflict",
+      "同一成交记换拆分必须拒，而不是返回一份没发生过的现金成交",
+    );
+    assert.deepEqual(
+      { buyer: await snapshot("buyer"), platform: await snapshot("platform"), alpha: await snapshot("alpha") },
+      before,
+      "被拒的重放一分不动",
+    );
+  });
+
+  // 同一成交记换买家：现金腿的幂等键相同但属主变了。身份检查必须按属主比对，
+  // 不能只按「键是否存在」放行——否则新买家会被当成原成交的付款人。
+  it("成交重放换买家 ⇒ idempotency-conflict，原买家不被二次扣款", async () => {
+    const { service, store } = createTestService({});
+    await fund(service, "buyer", 300_00);
+    await fund(service, "mallory", 300_00);
+    const first = await service.settleMarket({ settleId: "B1", buyer: "buyer", price: 100_00, shareRate: 0.3, supplier: "acme" });
+    assert.equal(first.cash, 100_00);
+    const buyerBefore = (await store.getWallet("buyer")).balance;
+    const malloryBefore = (await store.getWallet("mallory")).balance;
+
+    await assert.rejects(
+      service.settleMarket({ settleId: "B1", buyer: "mallory", price: 100_00, shareRate: 0.3, supplier: "acme" }),
+      (error) => error.code === "idempotency-conflict",
+      "同一成交记换买家必须拒",
+    );
+    assert.equal((await store.getWallet("buyer")).balance, buyerBefore, "原买家不被二次扣款");
+    assert.equal((await store.getWallet("mallory")).balance, malloryBefore, "新买家一分不动");
+  });
+
+  // 退款侧没有同类「换拆分」漏洞：assertSettleMatches 会先按结算腿逐条证真，
+  // 缺现金腿/缺抵扣腿的重放都会被 unknown-settlement 挡下。这条用例把该结论钉住，
+  // 防止以后把 assertSettleMatches 换成「只看本次要退的腿」后悄悄退化。
+  it("退款重放换拆分 ⇒ unknown-settlement，两个方向都拒", async () => {
+    const { service } = createTestService({});
+    await fund(service, "buyer", 300_00);
+    // 全额抵扣成交：没有现金腿
+    await service.settleMarket({ settleId: "RS0", buyer: "buyer", price: 200_00, shareRate: 0.3, supplier: "alpha" });
+    await service.settleMarket({
+      settleId: "RS1",
+      buyer: "buyer",
+      price: 100_00,
+      shareRate: 0.3,
+      supplier: "alpha",
+      creditUsed: 100_00,
+      creditSupplier: "alpha",
+    });
+    await service.refundMarket({
+      settleId: "RS1",
+      buyer: "buyer",
+      price: 100_00,
+      shareRate: 0.3,
+      supplier: "alpha",
+      creditUsed: 100_00,
+      creditSupplier: "alpha",
+    });
+    await assert.rejects(
+      service.refundMarket({ settleId: "RS1", buyer: "buyer", price: 100_00, shareRate: 0.3, supplier: "alpha", creditUsed: 0 }),
+      (error) => error.code === "unknown-settlement",
+      "原成交没有现金腿，重放改成现金退款必须拒",
+    );
+
+    // 纯现金成交：没有抵扣腿
+    await service.settleMarket({ settleId: "RS2", buyer: "buyer", price: 100_00, shareRate: 0.3, supplier: "alpha" });
+    await service.refundMarket({ settleId: "RS2", buyer: "buyer", price: 100_00, shareRate: 0.3, supplier: "alpha" });
+    await assert.rejects(
+      service.refundMarket({
+        settleId: "RS2",
+        buyer: "buyer",
+        price: 100_00,
+        shareRate: 0.3,
+        supplier: "alpha",
+        creditUsed: 100_00,
+        creditSupplier: "alpha",
+      }),
+      (error) => error.code === "unknown-settlement",
+      "原成交没有抵扣腿，重放改成抵扣退款必须拒",
+    );
+    for (const owner of ["buyer", "platform", "alpha"]) {
+      assert.equal((await service.checkReconcile(owner)).ok, true, `${owner} 对账仍平`);
+    }
+  });
+
   // 拒付必须退「真实发生过的钱」：没有这道闸时，refundMarket({settleId:"GHOST",
   // buyer:"mallory"}) 会给 mallory 凭空记一笔现金、再从平台真实余额里扣走，
   // 而每个 owner 的对账恒等式仍然平——没有任何一处报警（实测于 2026-12-16）。

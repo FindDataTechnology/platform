@@ -30,6 +30,8 @@ DESIGN = BUNDLE_DIR / "fullstack-bundle-design.md"
 GUARD = BUNDLE_DIR / "scripts" / "ci-guards.sh"
 CLOUD_SAMPLE = BUNDLE_DIR / "sample" / "docker-compose.cloud-dep.yaml"
 CLEAN_SAMPLE = BUNDLE_DIR / "sample" / "docker-compose.clean.yaml"
+BUILD_ENV_TEMPLATE = BUNDLE_DIR / "env.bundle.template"
+RUNTIME_ENV_TEMPLATE = BUNDLE_DIR / "env.install.template"
 
 # 仓根副本：tests → 3.1-fullstack-bundle → offline-deliverables → change → changes → openspec → repo
 REPO_ROOT = TESTS_DIR.parents[5]
@@ -172,6 +174,19 @@ def design_block() -> str:
     raise AssertionError("设计文档 ```yaml 代码块未闭合")
 
 
+def design_bash_blocks():
+    """设计文档里的全部 ```bash 代码块（按出现顺序）。"""
+    lines = DESIGN.read_text(encoding="utf-8").splitlines()
+    blocks, start = [], None
+    for i, line in enumerate(lines):
+        if start is None and line.strip() == "```bash":
+            start = i + 1
+        elif start is not None and line.strip() == "```":
+            blocks.append("\n".join(lines[start:i]))
+            start = None
+    return blocks
+
+
 def normalize(text: str) -> str:
     return "\n".join(line.rstrip() for line in text.strip("\n").splitlines())
 
@@ -190,6 +205,15 @@ class TopologyTest(unittest.TestCase):
     def test_design_doc_block_matches_template(self) -> None:
         self.assertEqual(normalize(design_block()), normalize(self.text),
                          "设计文档 §1 的 compose 与 kit 模板漂移")
+
+    def test_design_runtime_env_block_matches_template(self) -> None:
+        """§5 的运行时 env 块必须与 env.install.template 一致：两处各写一份就是第二真源。"""
+        matches = [b for b in design_bash_blocks()
+                   if "MODEL_WEIGHTS_HOST_PATH" in b and "PG_PASSWORD" in b]
+        self.assertTrue(matches, "设计文档缺少 §5 运行时 env 代码块")
+        actual = RUNTIME_ENV_TEMPLATE.read_text(encoding="utf-8")
+        self.assertEqual(normalize(matches[0]), normalize(actual),
+                         "设计文档 §5 的运行时 env 与 env.install.template 漂移")
 
     def test_repo_root_copy_matches_template(self) -> None:
         if not (REPO_ROOT / ".git").exists():
@@ -299,6 +323,39 @@ class TopologyTest(unittest.TestCase):
         bad = subprocess.run(["bash", str(GUARD), str(CLOUD_SAMPLE)], capture_output=True, text=True, timeout=60)
         self.assertEqual(bad.returncode, 1, "云端依赖样本未被守卫拒绝")
         self.assertIn("FAIL", bad.stderr + bad.stdout)
+
+    def test_build_env_template_covers_placeholders(self) -> None:
+        """env.bundle.template 是构建机的键种子：模板占位必须一一有键（旧模板
+        PG_IMAGE/_HOST_PATH 等键名与占位对不上，照它建 bundle-build.env 必 exit 2）。"""
+        text = BUILD_ENV_TEMPLATE.read_text(encoding="utf-8")
+        keys = set()
+        for line in text.splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                keys.add(line.split("=", 1)[0].strip())
+        placeholders = set(rc.find_placeholders(self.text))
+        self.assertEqual(placeholders - keys, set(), "构建环境模板缺少 compose 占位键")
+        self.assertEqual(keys - placeholders, set(), "构建环境模板含模板不用的键（会误导填值）")
+
+    def test_install_host_bind_paths_are_not_baked_into_bundle(self) -> None:
+        """安装机路径在构建期不可知：烘进 compose 会让 up 在别的机器上炸。卷必须是
+        external，由 install.sh 在安装机上按 .env 创建。"""
+        volumes_lines = _sections(self.text)["volumes"]
+        external, name, is_external = set(), None, False
+        for indent, line in volumes_lines:
+            if indent == 2 and line.endswith(":"):
+                if name and is_external:
+                    external.add(name)
+                name, is_external = _strip_quotes(line[:-1]), False
+            elif indent == 4 and line.startswith("external:") and _strip_quotes(line.split(":", 1)[1]) == "true":
+                is_external = True
+        if name and is_external:
+            external.add(name)
+        for volume in ("lex-model-weights", "lex-data-packages"):
+            with self.subTest(volume=volume):
+                self.assertIn(volume, external, "安装机路径不可烘进 bundle：卷必须是 external")
+        self.assertNotIn("MODEL_WEIGHTS_HOST_PATH", self.text)
+        self.assertNotIn("DATA_PACKAGES_HOST_PATH", self.text)
 
     def test_clean_sample_still_passes_guard(self) -> None:
         ok = subprocess.run(["bash", str(GUARD), str(CLEAN_SAMPLE)], capture_output=True, text=True, timeout=60)

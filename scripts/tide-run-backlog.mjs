@@ -202,6 +202,7 @@ import { pushDeliveredBranch } from "../lib/delivery-push.js";
 // 交付前滚到 main（tide-lane-delivery-lands-on-main 1.1）：cherry-pick 交付
 // 提交到 main，让 CI 看见；冲突写事件，有界重试，禁 force。
 import { isLandingEnabled, landDelivery } from "../lib/delivery-land.js";
+import { DELIVERY_LAND_EVENT } from "../lib/delivery-land.js";
 // 审核/验证轮的写面污染探针（tide-role-write-face-lockdown 2.3）：判定本身是
 // 纯函数（server/tide-write-face.js，卡 2.1），台账改判在 lib/wave-ledger.js
 // （卡 2.2，main() 里动态 import）。本脚本只负责两件事：轮前/轮后各取一次真
@@ -1051,12 +1052,19 @@ export function stewardOneShotScript({
     `if [ -n "$DIRTY" ]; then printf '%s\\n' "$DIRTY"; echo "STOP(pre_existing_dirt): 未提交改动不是本回合的清理对象"; exit 3; fi`,
     `say "3/8 merge --no-ff $BR"`,
     `git -C "$REPO" merge --no-ff "$BR" -m "merge $CH ($BR)" || { echo "STOP(conflict): 在 $WT 解冲突后重跑本脚本"; exit 5; }`,
+    // Purpose 占位缺陷（2026-12-23）：delta spec 没有 `## Purpose` 时 archive 会写
+    // `TBD - created by archiving change <id>…`，紧随其后的 strict validate 判 ERROR
+    // → merge 卡必然 blocked。归档前先补 Purpose（幂等；已有真 Purpose 不动）。
+    `say "3.5/8 ensure Purpose in delta specs（缺了 archive 写 TBD 占位 → strict fail）"`,
+    `node "$REPO/scripts/openspec-ensure-purpose.mjs" --root "$REPO" --change "$CH" || echo "ensure-purpose 失败——继续，让 strict 的报错说话"`,
     `say "4/8 validate --strict"`,
     `command -v openspec >/dev/null 2>&1 || { echo "STOP(not_wired): openspec 不在 PATH"; exit 6; }`,
     `openspec validate "$CH" --strict || { echo "STOP(strict_failed): 不归档"; exit 6; }`,
     `say "5/8 notes（归档前写，归档后 $CHDIR 就不在了）"`,
     `mkdir -p "$CHDIR/notes"`,
-    `{ echo "# steward merge — $CH"; echo; echo "- repo: $REPO"; echo "- worktree: $WT"; echo "- branch: $BR"; echo "- merged: $(git -C "$REPO" rev-parse HEAD)"; } > "$CHDIR/notes/steward-merge.md"`,
+    // eval delta 段（gate 判据）：由 tide-eval-delta-lines 从 7 天报告直接算出，写进
+    // notes 并在脚本输出里回显——one-shot steward 的报告就是这段输出。
+    `{ echo "# steward merge — $CH"; echo; echo "- repo: $REPO"; echo "- worktree: $WT"; echo "- branch: $BR"; echo "- merged: $(git -C "$REPO" rev-parse HEAD)"; echo; node "$REPO/scripts/tide-eval-delta-lines.mjs" 2>/dev/null || echo "eval delta: (tide-eval-delta-lines 未产出)"; } > "$CHDIR/notes/steward-merge.md"`,
     `say "6/8 backup + archive"`,
     `BACKUP="/tmp/openspec-specs-$(date +%Y%m%d-%H%M%S)-$CH"`,
     `cp -R "$CHDIR" "$BACKUP" || { echo "STOP(backup_failed): 不归档"; exit 6; }`,
@@ -1065,7 +1073,10 @@ export function stewardOneShotScript({
     `git -C "$REPO" push origin "$BR" || { echo "STOP(push): 拒绝就是拒绝，不伪造结论"; exit 7; }`,
     `say "8/8 post-merge admit + file the merge card"`,
     `node ${cli} admit --change "$CH" --json${dbFlag}; ADMIT_RC=$?`,
-    `if [ -d "$CHDIR" ]; then printf '%s\\n' "- post-merge admit: exit $ADMIT_RC" >> "$CHDIR/notes/steward-merge.md"; fi`,
+    // archive 之后 $CHDIR 已挪到 archive/，旧写法 if [ -d "$CHDIR" ] 永远假 → post-merge
+    // admit 结论从来没写进 notes。改为找归档后的目录再补一行。
+    `ARCHDIR=$(ls -d "$REPO/${openspecRoot}/changes/archive/"*"-$CH" 2>/dev/null | sort | tail -1)`,
+    `if [ -n "$ARCHDIR" ] && [ -d "$ARCHDIR" ]; then mkdir -p "$ARCHDIR/notes"; printf '%s\\n' "- post-merge admit: exit $ADMIT_RC" >> "$ARCHDIR/notes/steward-merge.md"; fi`,
     row
       ? `if [ "$ADMIT_RC" = "0" ]; then node ${cli} review-state ${q(row)} --verdict pass --reasons "merged $(git -C "$REPO" rev-parse --short HEAD); post-merge admit: pass"${dbFlag} || echo "review-state 失败——本卡保持未判，这是诚实结果"; else echo "post-merge admit exit $ADMIT_RC —— 不 file pass（合并不能过门就不是落地）"; fi`
       : `echo "（本卡没有 merge 占位行可 file：legacy steward 回合）"`,
@@ -4608,7 +4619,14 @@ for (const change of changeList) {
       planSpecs: specs,
       dbPath,
       tideScript: path.join(REPO_ROOT, "scripts", "tide.mjs"),
-      files: [`${openspecRoot}/changes/${change}/`],
+      // merge 回合的产物就是 archive 目录 + 新的主 spec：只列 change 目录时
+      // planDeliveryCommit 会把它们当 outside_whitelist 丢掉（实测 0d245bd2ac：
+      // 合并交付只提交了 change 目录的删除，archive/ 与 openspec/specs/ 全被跳过）。
+      files: [
+        `${openspecRoot}/changes/${change}/`,
+        `${openspecRoot}/changes/archive/`,
+        `${openspecRoot}/specs/`,
+      ],
     });
     if (specs.some((s) => s.taskId === mergeSpec.taskId)) {
       console.error(`[tide-run-backlog] ${change}: 计划里已有一张 ${mergeSpec.taskId}——merge 占位卡与 plan 卡 id 冲突，不派发`);
@@ -6493,88 +6511,18 @@ for (const task of toDispatch) {
             console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 交付推送步骤异常（不阻断）：${err?.message ?? err}`);
           }
         }
-        // ── 交付前滚到 main（tide-lane-delivery-lands-on-main 1.2）──────────
+        // ── 交付前滚到 main（tide-lane-delivery-lands-on-main 1.2 / tide-landing-truthful 1.1）──
         // 推 lane 分支让 CI 看见 lane 的 commit，但 CI 只跑 main/snapshot——
-        // 交付必须前滚到 main 才能被 gate.ci 判 pass。这里在 main 的临时 worktree
-        // 里 cherry-pick/ff 交付提交到 main（绝不 force），冲突写事件有界重试。
-        // 关键：运行在 lane worktree 会把 merge/cherry-pick 作用在 lane 自身（假 landed）；
-        // 必须在 main 检出里落实。TIDE_LAND_ON_MAIN=0 时完全跳过此步。
-        if (delivery.committed && isLandingEnabled()) {
-          let landWorktree = null;
-          try {
-            // 在 lane 的 repo 里把 main 检出到临时 worktree（main 未被别处检出则成功；
-            // 若被占用则工作树添加失败，记录警告并跳过——不阻断，交付仍在 lane 分支）。
-            landWorktree = `${path.dirname(taskCwd)}/.land-${task.taskId}-${Date.now()}`;
-            const { execFileSync: execGit } = await import("node:child_process");
-            const gitEnv = (() => {
-              const e = { ...process.env };
-              for (const k of Object.keys(e)) if (k.startsWith("GIT_")) delete e[k];
-              return e;
-            })();
-            const gexec = (args) =>
-              execGit("git", args, {
-                encoding: "utf8",
-                timeout: 30_000,
-                stdio: ["ignore", "pipe", "pipe"],
-                env: gitEnv,
-              });
-            // 2026-12-16 08:40：`worktree add main` 在另一个 lane 正前滚时失败
-            // （main 被它的临时 .land-* 占着）——实测 add-facet-pack 13 次、
-            // add-payment-le 7 次前滚失败，交付永远停在 lane 分支，卡永久
-            // waiting（reader 判 delivery newer than every green base）。
-            // 有界重试：最多等 60s（每 5s 一次），仍失败才放弃并具名。
-            {
-              let added = false;
-              let lastErr = null;
-              for (let attempt = 0; attempt < 12 && !added; attempt += 1) {
-                try {
-                  gexec(["-C", taskCwd, "worktree", "add", "-q", landWorktree, "main"]);
-                  added = true;
-                } catch (e) {
-                  lastErr = e;
-                  if (attempt === 0) console.error(`[tide-run-backlog] ${task.taskId}: main 被另一个前滚占用，等待重试（最多 60s）`);
-                  execFileSync("sleep", ["5"], { stdio: "ignore" });
-                }
-              }
-              if (!added) throw lastErr ?? new Error("worktree add main failed");
-            }
-            const landed = landDelivery({
-              taskId: task.taskId,
-              cwd: landWorktree,
-              delivery,
-              mainRef: "main",
-              recordEvent: (id, kind, opts) => recordTaskEvent(id, kind, opts),
-            });
-            if (landed.action === "conflict") {
-              console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 交付前滚冲突（${landed.reason ?? landed.event}）${landed.files?.length ? `: ${landed.files.join(", ")}` : ""}`);
-            } else if (landed.mainSha) {
-              console.log(`[tide-run-backlog] ${task.taskId}: ↗ 交付已前滚到 main ${landed.mainSha}（via ${landed.action}）`);
-            }
-          } catch (err) {
-            // landing 是「让 CI 看见」的一步，不是交付本身：异常也只报。
-            console.error(`[tide-run-backlog] ${task.taskId}: ⚠ 交付前滚步骤异常（不阻断）：${err?.message ?? err}`);
-          } finally {
-            if (landWorktree) {
-              try {
-                const { execFileSync: execGit } = await import("node:child_process");
-                const gitEnv = (() => {
-                  const e = { ...process.env };
-                  for (const k of Object.keys(e)) if (k.startsWith("GIT_")) delete e[k];
-                  return e;
-                })();
-                // --force：前滚冲突会留下脏树（cherry-pick 中断态），无 force 的
-                // remove 拒绝删脏树 → catch 吞掉 → .land-* 残留永远占着 main
-                // 分支，堵死后续所有前滚（12-15 实测连咬 6 次）。
-                execGit("git", ["-C", taskCwd, "worktree", "remove", "--force", "-q", landWorktree], {
-                  encoding: "utf8",
-                  timeout: 10_000,
-                  stdio: ["ignore", "pipe", "pipe"],
-                  env: gitEnv,
-                });
-              } catch { /* best effort cleanup */ }
-            }
-          }
-        }
+        // 交付必须前滚到 main 才能被 gate.ci 判 pass。landTaskDelivery 用
+        // `worktree add --detach` 借 gitee/main 的提交（不再占 main 分支名，
+        // 部署树 [main] 检出不冲突），落地后推回 gitee main。落到 helper 里是为了
+        // 能被单测直接真跑；开关与交付判据都在 helper 内。
+        await landTaskDelivery({
+          taskId: task.taskId,
+          taskCwd,
+          delivery,
+          recordTaskEvent: (id, kind, opts) => recordTaskEvent(id, kind, opts),
+        });
         if ((delivery.skipped ?? []).length > 0) {
           // 越界/基线文件「没有」进 commit 这件事必须显式记下来：它是证据，
           // 不是静默丢弃——把越界文件补进 commit 才更坏。
@@ -7088,6 +7036,103 @@ if (pendingOnly > 0) {
   return finish(4, `[tide-run-backlog] ${pendingOnly}/${rows.length} env_gated_pending: codeable 已验证，环境门尾巴待真机/CI 轮（不记 pass）`);
 }
 return finish(0, `[tide-run-backlog] ✓ all ${rows.length} change(s) done (gate-passed)`);
+}
+
+// ── 交付前滚到 main（tide-landing-truthful 1.1）──────────────────────────────
+// 不再争 main 分支名：`worktree add --detach <path> <base>` 只借提交做落地，
+// 部署树 ~/finddata/paas-tide 以 [main] 检出时也不会触发 `'main' is already
+// used by worktree`；落地后由 landDelivery 推回 gitee main。失败即记录具名事件，
+// 不再空等 12×5s 重试。基优先 gitee/main（远端推写真源，不受陈旧本地 main 影响），
+// 无则退回 main。TIDE_LAND_ON_MAIN=0 时不进这个块（语义不变）。
+export async function landTaskDelivery({
+  taskId = "",
+  taskCwd = ".",
+  delivery = null,
+  recordTaskEvent = () => {},
+  baseRef = null,
+  pushRemote = null,
+  worktreeDir = null,
+  timeoutMs = 30_000,
+} = {}) {
+  if (!delivery) return { attempted: false, action: "no_delivery", reason: "no_delivery" };
+  if (delivery.committed && isLandingEnabled()) {
+    let landWorktree = null;
+    let added = false;
+    let stage = "worktree_add";
+    const env = { ...process.env };
+    for (const k of Object.keys(env)) if (k.startsWith("GIT_")) delete env[k];
+    const gexec = (args) =>
+      execFileSync("git", args, {
+        encoding: "utf8",
+        timeout: timeoutMs,
+        stdio: ["ignore", "pipe", "pipe"],
+        env,
+      });
+    try {
+      let landBase = baseRef;
+      if (!landBase) {
+        try {
+          gexec(["-C", taskCwd, "rev-parse", "--verify", "--quiet", "gitee/main"]);
+          landBase = "gitee/main";
+        } catch {
+          landBase = "main";
+        }
+      }
+      let landRemote = pushRemote;
+      if (landRemote === null) {
+        try {
+          gexec(["-C", taskCwd, "remote", "get-url", "gitee"]);
+          landRemote = "gitee";
+        } catch {
+          landRemote = null;
+        }
+      }
+      landWorktree = path.join(worktreeDir ?? path.dirname(taskCwd), `.land-${taskId}-${Date.now()}`);
+      // --detach：只借 ref 的提交，不检出 main 分支名 → 部署树 [main] 占着也不冲突。
+      gexec(["-C", taskCwd, "worktree", "add", "--detach", "-q", landWorktree, landBase]);
+      added = true;
+      stage = "land";
+      const landed = landDelivery({
+        taskId,
+        cwd: landWorktree,
+        delivery,
+        mainRef: "main",
+        baseRef: landBase,
+        pushRemote: landRemote,
+        recordEvent: (id, kind, opts) => recordTaskEvent(id, kind, opts),
+      });
+      if (landed.action === "conflict") {
+        console.error(`[tide-run-backlog] ${taskId}: ⚠ 交付前滚冲突（${landed.reason ?? landed.event}）${landed.files?.length ? `: ${landed.files.join(", ")}` : ""}`);
+      } else if (landed.mainSha) {
+        console.log(`[tide-run-backlog] ${taskId}: ↗ 交付已前滚到 main ${landed.mainSha}（via ${landed.action}${landRemote ? ` → ${landRemote}/main` : ""}）`);
+      }
+      return landed;
+    } catch (err) {
+      const msg = String(err?.stderr ?? err?.message ?? err ?? "").trim().split("\n").find(Boolean) || "unknown";
+      const reason = stage === "worktree_add" ? "worktree_add_failed" : "landing_failed";
+      try {
+        recordTaskEvent(taskId, DELIVERY_LAND_EVENT.failed, {
+          detail: { laneSha: delivery.sha ?? null, mainRef: "main", reason, error: msg },
+        });
+      } catch { /* 事件失败不阻断 */ }
+      console.error(`[tide-run-backlog] ${taskId}: ⚠ 交付前滚失败（${reason}）—— 不阻断：${msg}`);
+      return { attempted: true, action: "failed", event: DELIVERY_LAND_EVENT.failed, reason };
+    } finally {
+      if (added && landWorktree) {
+        try {
+          // --force：前滚冲突会留下脏树（cherry-pick 中断态），无 force 的 remove 拒绝删脏树。
+          // 注意 `git worktree remove` 没有 -q（旧写法带 -q 每次都错，靠 launcher 的 landleaks 兜底）。
+          execFileSync("git", ["-C", taskCwd, "worktree", "remove", "--force", landWorktree], {
+            encoding: "utf8",
+            timeout: 10_000,
+            stdio: ["ignore", "pipe", "pipe"],
+            env,
+          });
+        } catch { /* best effort cleanup */ }
+      }
+    }
+  }
+  return { attempted: false, action: "disabled", reason: isLandingEnabled() ? "not_committed" : "TIDE_LAND_ON_MAIN=0" };
 }
 
 // ── CLI shell ───────────────────────────────────────────────────────────────

@@ -11,7 +11,14 @@
 // 输入校验与幂等身份比对从 ./posting.js 引——Postgres 适配器引的是同一份，
 // 两个实现对「什么算合法、什么算同一笔」只有一个答案。
 import { paymentsError } from "../errors.js";
-import { ORDER_STATUSES, normalizeLedgerEntry, requireString, samePosting } from "./posting.js";
+import {
+  ORDER_STATUSES,
+  normalizeGatewayUserId,
+  normalizeLedgerEntry,
+  requireString,
+  samePosting,
+  sameQuotaIntent,
+} from "./posting.js";
 
 const clone = (value) => structuredClone(value);
 
@@ -114,6 +121,18 @@ export function createMemoryStore({ clock = () => Date.now() } = {}) {
     const at = clock();
     draft.id = draft.id ?? nextId("led");
     draft.created_at = draft.created_at ?? at;
+    // 主键也唯一：DDL 里 ledger.id 是 PRIMARY KEY，idempotency_key 是另一条
+    // 唯一约束。旧实现直接 `state.ledger.set(draft.id, draft)`，第二笔换成另一个
+    // 幂等键但撞同一个 id 时会静默覆盖第一笔，而 ledgerByIdem 里旧键仍指向被
+    // 覆盖后的行——两笔钱合成一笔，重放旧键返回新金额。与 Postgres 适配器
+    // （INSERT 撞主键 → 返回空行 → 按幂等键读不到 → idempotency-conflict）同一纪律。
+    if (state.ledger.has(draft.id)) {
+      throw paymentsError(
+        "idempotency-conflict",
+        `账本行 id ${draft.id} 已存在（幂等键 ${draft.idempotency_key}）——疑似主键冲突，不得覆盖旧行`,
+        { id: draft.id, idempotency_key: draft.idempotency_key },
+      );
+    }
     // 行与钱包同一事务落地：生产 DDL 里 ledger.owner 有外键，挂账行也必须有主。
     ensureWalletInternal(draft.owner, at);
     if (draft.status === "delivered") applyPosting(draft, at);
@@ -162,6 +181,7 @@ export function createMemoryStore({ clock = () => Date.now() } = {}) {
       throw paymentsError("invalid-amount", `订单金额必须是正整数「分」（收到 ${JSON.stringify(raw.amount)}）`);
     }
     const channel = requireString(raw.channel, "order.channel");
+    const gatewayUserId = normalizeGatewayUserId(raw.gateway_user_id, "order.gateway_user_id");
     const status = raw.status ?? "pending";
     if (!ORDER_STATUSES.has(status)) throw paymentsError("invalid-argument", `订单状态非法：${status}`);
     if (state.orders.has(id)) throw paymentsError("duplicate-order", `订单已存在：${id}`);
@@ -179,7 +199,7 @@ export function createMemoryStore({ clock = () => Date.now() } = {}) {
       channel,
       status,
       intent_key: intentKey,
-      gateway_user_id: raw.gateway_user_id ?? null,
+      gateway_user_id: gatewayUserId,
       pay_type: raw.pay_type ?? null,
       name: raw.name ?? null,
       trade_no: null,
@@ -233,11 +253,20 @@ export function createMemoryStore({ clock = () => Date.now() } = {}) {
     if (raw.operation !== "add" && raw.operation !== "subtract") {
       throw paymentsError("invalid-argument", `额度桥 operation 必须是 add|subtract（收到 ${raw.operation}）`);
     }
+    const gatewayUserId = normalizeGatewayUserId(raw.gateway_user_id, "pending.gateway_user_id");
 
     const existingId = state.pendingByIdem.get(key);
     if (existingId) {
       const existing = state.pending.get(existingId);
-      if (existing.owner !== owner || existing.amount !== raw.amount || existing.operation !== raw.operation || existing.ledger_key !== raw.ledger_key) {
+      if (
+        !sameQuotaIntent(existing, {
+          owner,
+          amount: raw.amount,
+          operation: raw.operation,
+          ledger_key: raw.ledger_key,
+          gateway_user_id: gatewayUserId,
+        })
+      ) {
         throw paymentsError("idempotency-conflict", `挂账键 ${key} 已用于另一笔额度同步`, { idempotency_key: key });
       }
       return { row: clone(existing), created: false };
@@ -247,7 +276,7 @@ export function createMemoryStore({ clock = () => Date.now() } = {}) {
     const row = {
       id: nextId("pq"),
       owner,
-      gateway_user_id: raw.gateway_user_id ?? null,
+      gateway_user_id: gatewayUserId,
       amount: raw.amount,
       operation: raw.operation,
       ledger_key: requireString(raw.ledger_key, "pending.ledger_key"),

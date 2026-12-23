@@ -30,7 +30,7 @@ const counterIds = () => {
 
 /** 起真端口（127.0.0.1:0），返回 base URL；用例结束由 t.after 收摊。 */
 const openServer = async (service, t) => {
-  const server = createServer({ service });
+  const server = createServer({ service, allowUnauthenticated: true });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(async () => {
     server.closeAllConnections?.();
@@ -64,6 +64,27 @@ const notifyOverSocket = (base, params) =>
   fetch(`${base}/channels/epay/notify?${new URLSearchParams(params)}`, { headers: { connection: "close" } });
 
 describe("全链路（真 socket）", () => {
+  // 真 socket 上的坏请求形状：`curl -d null` 这种 JSON null 体在门面解构时
+  // 会抛 TypeError，若不当场拦下，server.js 的兜底会报 500 store-unavailable
+  // ——调用方发错请求，运维却按「账本库挂了」去查。这条走真 node:http，
+  // 证明的是状态码跨 socket 也没被兜底改写成 500（纯函数用例在 http-api.test.mjs）。
+  it("POST body=null 经真 socket 是 400 invalid-argument，不是 500 store-unavailable", async (t) => {
+    const { service, store } = createTestService({});
+    const base = await openServer(service, t);
+    for (const path of ["/debit", "/redeem", "/manual-credit", "/refund"]) {
+      const response = await fetch(`${base}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", connection: "close" },
+        body: "null",
+      });
+      const payload = await response.json();
+      assert.equal(response.status, 400, `${path} 实得 ${response.status} ${JSON.stringify(payload)}`);
+      assert.equal(payload.code, "invalid-argument", path);
+    }
+    assert.equal(await store.getWallet("alice"), null, "坏请求连钱包都不该创建");
+    assert.deepEqual(await store.listLedger("alice"), [], "坏请求一行流水都不该落");
+  });
+
   it("充值 → 入账 → 额度升 → 消费扣减 → 市场分账 → 兑现 → 对账核平", async (t) => {
     const { service, store, gateway } = createTestService({ idFactory: counterIds() });
     const base = await openServer(service, t);

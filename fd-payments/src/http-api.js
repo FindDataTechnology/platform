@@ -26,7 +26,22 @@
 //   GET  /channels              渠道可用性（如实）
 //   GET  /orders/:id            订单读面
 //   GET  /health                存活 + 渠道概览
-import { ERROR_STATUS, PaymentsError } from "./errors.js";
+//
+// 鉴权（服务令牌）：给了 `serviceToken` 时，除两条**必须能被外部打到**的路由外，
+// 一律要求 `Authorization: Bearer <token>`：
+//   · `GET /health`              —— 存活探针，没有任何钱面
+//   · `* /channels/:name/notify` —— 渠道回调，凭据是渠道签名（verifyNotify），
+//     渠道方不可能持有我们的服务令牌；对它要求 Bearer 等于让真实回调永远 401。
+// 令牌比对用 `timingSafeEqual`（等长才比），失败一律 401 `unauthorized`，且**在
+// 任何 service 调用之前返回**——被拒的请求不产生流水、不留半笔。
+//
+// 为什么要有这一层：`ledger-client.js` 早就在发 `Authorization: Bearer
+// PAYMENTS_SERVICE_TOKEN`，而服务端此前一个字都不读它——令牌是单向装饰，任何
+// 能连到端口的人都能 POST /credit 铸钱。客户端那一半早就存在，这里补的是判事
+// 的那一半（见 tasks §37）。
+import { timingSafeEqual } from "node:crypto";
+import { ERROR_STATUS, PaymentsError, paymentsError } from "./errors.js";
+import { backfillHealth } from "./usage.js";
 
 const fail = (code, reason, extra = {}) => ({
   status: ERROR_STATUS[code] ?? 400,
@@ -45,18 +60,104 @@ const callbackResponse = (result) => {
   return fail(result.code, result.reason, { acknowledge: false });
 };
 
-export function createHttpApi({ service } = {}) {
+// 钱端点的请求体形状：只接受「普通对象」。
+//
+// 一条真实的坏输入：POST 一个 JSON `null`（`curl -d null` / 某些 SDK 的
+// 「无参数」序列化）。`service.debit(body)` 等门面用解构读字段，`null` 会在
+// 门面里抛 TypeError；`server.js` 的兜底把它归成 500 `store-unavailable`——
+// 把「调用方发错请求」谎报成「账本库挂了」，运维按 500 去查库，实际请求根本
+// 不是对象。数组、字符串、数字同理：`['a']` 会静默丢掉 `owner` 变成别的错。
+// 所以在任何 service 调用之前统一判形，坏体一律 400 `invalid-argument`。
+const isPlainBody = (value) =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+// 已知的写路由（与下面 dispatch 的分支一一对应）。只对它们判 body 形状：
+// 未知路径必须仍然是 404「没有这个端点」，不能被一个坏 body 抢成 400——
+// 否则调用方拼错 URL 时会拿去查请求体，而真正的问题是路由不存在。
+const KNOWN_POST_ROUTES = new Set([
+  "debit",
+  "credit",
+  "redeem",
+  "manual-credit",
+  "refund",
+  "split",
+  "usage/backfill",
+  "market/settle",
+  "market/refund",
+  "market/deliver",
+  "topup/intent",
+]);
+const isKnownPostRoute = (segments) => KNOWN_POST_ROUTES.has(segments.join("/"));
+
+/** `Authorization: Bearer <token>` → token；没有/别的 scheme → null。 */
+const bearerOf = (headers) => {
+  const raw = headers?.authorization ?? headers?.Authorization ?? "";
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof value !== "string") return null;
+  const matched = /^Bearer +(.+)$/i.exec(value.trim());
+  return matched ? matched[1].trim() : null;
+};
+
+/** 等长才比，走 `timingSafeEqual`：不让响应时间成为令牌的旁路。 */
+const sameSecret = (presented, expected) => {
+  if (typeof presented !== "string" || presented === "") return false;
+  if (typeof expected !== "string" || expected === "") return false;
+  const left = Buffer.from(presented, "utf8");
+  const right = Buffer.from(expected, "utf8");
+  if (left.length !== right.length) return false;
+  return timingSafeEqual(left, right);
+};
+
+// 免鉴权的两条：存活探针、渠道回调（凭据是渠道签名，不是我们的服务令牌）。
+const isLiveness = (segments) => segments.length === 1 && segments[0] === "health";
+const isChannelCallback = (segments) =>
+  segments.length === 3 && segments[0] === "channels" && segments[2] === "notify";
+
+export function createHttpApi({ service, serviceToken = null } = {}) {
   if (!service || typeof service.getWallet !== "function") {
     throw new Error("createHttpApi 需要 payments service");
   }
+  let token = null;
+  if (serviceToken != null) {
+    if (typeof serviceToken !== "string" || serviceToken.trim() === "") {
+      throw paymentsError(
+        "invalid-argument",
+        "serviceToken 只能是空（不鉴权，仅限本机测试）或非空字符串（= PAYMENTS_SERVICE_TOKEN）",
+      );
+    }
+    token = serviceToken;
+  }
 
-  async function dispatch({ method = "GET", pathname = "/", body = {}, query = {} } = {}) {
+  function assertAuthorized(segments, headers) {
+    if (!token) return;
+    if (isLiveness(segments) || isChannelCallback(segments)) return;
+    if (!sameSecret(bearerOf(headers), token)) {
+      throw paymentsError(
+        "unauthorized",
+        "缺少或错误的服务令牌：钱端点只接受带 Authorization: Bearer <PAYMENTS_SERVICE_TOKEN> 的调用",
+      );
+    }
+  }
+
+  async function dispatch({ method = "GET", pathname = "/", body = {}, query = {}, headers = {} } = {}) {
     const verb = String(method).toUpperCase();
-    const segments = String(pathname)
-      .split("?")[0]
-      .split("/")
-      .filter(Boolean)
-      .map((segment) => decodeURIComponent(segment));
+    // 路径段来自网络：坏百分号编码（`%E0%A4%A`）会让 decodeURIComponent 抛
+    // URIError。不接住的话它穿过 handle() 的 PaymentsError 分支，在 HTTP 层被
+    // 当成 500 store-unavailable —— 把「调用方发了坏 URL」谎报成「账本库挂了」，
+    // 直接调用 api.handle 的调用方还会拿到裸异常。
+    let segments;
+    try {
+      segments = String(pathname)
+        .split("?")[0]
+        .split("/")
+        .filter(Boolean)
+        .map((segment) => decodeURIComponent(segment));
+    } catch {
+      return fail("invalid-argument", "路径含非法百分号编码");
+    }
+
+    // 鉴权在任何 service 调用之前：被拒的请求不产生流水、不留半笔。
+    assertAuthorized(segments, headers);
 
     // GET /wallet/:owner
     if (verb === "GET" && segments.length === 2 && segments[0] === "wallet") {
@@ -90,7 +191,13 @@ export function createHttpApi({ service } = {}) {
         body: await service.usageReport({
           owner: segments[1],
           day: query?.day ?? null,
-          gatewayUserId: query?.gatewayUserId ?? null,
+          // 查询串里 `gatewayUserId=`（空值）与「没给」不是一回事：`??` 会把空串
+          // 原样放进读端，端口再 Number("") → 0，读成 0 号账号的用量。服务门面
+          // 现在会拒绝非法值；这里把空串/纯空白显式当成「没给」，其余交给门面校验。
+          gatewayUserId:
+            typeof query?.gatewayUserId === "string" && query.gatewayUserId.trim() === ""
+              ? null
+              : (query?.gatewayUserId ?? null),
         }),
       };
     }
@@ -127,6 +234,16 @@ export function createHttpApi({ service } = {}) {
       return { status: 404, body: { ok: false, code: "invalid-argument", reason: `没有这个端点：${verb} ${pathname}` } };
     }
 
+    // 写钱端点的请求体先判形（见 isPlainBody 的注释）：`null` / 数组 / 标量
+    // 在门面里会解构成 TypeError，被 server.js 兜底成 500 store-unavailable。
+    // 统一在 service 之前拒绝，坏请求就不能伪装成「账本库故障」。
+    // `/usage/backfill` 例外：它的 body 本来就是可选的（空 = 用配置里的账户表），
+    // 下游自己按 `body ?? {}` 处理，老调用方的 `null` 语义保持不变。
+    const backfillRoute = segments.length === 2 && segments[0] === "usage" && segments[1] === "backfill";
+    if (isKnownPostRoute(segments) && !backfillRoute && !isPlainBody(body)) {
+      return fail("invalid-argument", "请求体必须是 JSON 对象（不能是 null / 数组 / 标量）");
+    }
+
     if (segments.length === 1 && segments[0] === "debit") {
       return { status: 200, body: await service.debit(body) };
     }
@@ -151,12 +268,12 @@ export function createHttpApi({ service } = {}) {
     }
     if (segments.length === 2 && segments[0] === "usage" && segments[1] === "backfill") {
       const result = await service.runUsageBackfill(body ?? {});
-      // 全账户失败不是「成功」：body 如实列出每条原因，但状态码不能让只判
-      // `curl -f` 的脚本把「一个都没回填」记成绿（审核 round 3 nice-to-have 3）。
-      if (result.attempted > 0 && result.failed >= result.attempted) {
-        return { status: 502, body: result };
-      }
-      return { status: 200, body: result };
+      // 账户级健康度与 `GET /usage/drain` 共用 `backfillHealth` 一份判定：
+      // 全账户失败、或全账户在网关侧都查不到（null 快照）都不是「成功」。
+      // body 如实保留每条原因，状态码只做适配——只判 `curl -f` 的脚本不能
+      // 把「一个都没回填」记成绿（审核 round 3 nice-to-have 3 + should-fix 2）。
+      const health = backfillHealth(result);
+      return { status: health.ok ? 200 : 502, body: result };
     }
     if (segments.length === 2 && segments[0] === "market" && segments[1] === "settle") {
       return { status: 200, body: await service.settleMarket(body) };

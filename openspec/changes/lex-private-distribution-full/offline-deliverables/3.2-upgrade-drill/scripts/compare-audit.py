@@ -64,6 +64,19 @@ def compare_lists(
     base_map = _index(baseline, key_field, "baseline")
     curr_map = _index(current, key_field, "current")
     ignored = (set(VOLATILE_FIELDS) | set(ignore_fields) | {key_field})
+    # 3.2 design §5 的判定是「行数不变、校验和一致」。`--ignore row_count` /
+    # `--ignore content_checksum`（或 config_hash）会把这条判据的两半一起关掉：
+    # 实测 10 行 → 4 行 + 校验和全变，两个都 ignore 后判 PASS exit 0。
+    # 更隐蔽的一种：只 `--ignore content_checksum`（或 config_hash）——10 行没变、
+    # 校验和全变，旧口径判 PASS exit 0，校验和那一半判据整条被关掉（实测）。
+    # 口径：校验和是 design §5 的必判项，任何一个都不许被 --ignore 排除；
+    # 行数可与校验和一起判，单独 ignore row_count 仍允许（有校验和兜底）。
+    checksum_fields = {"content_checksum", "config_hash"}
+    if ignored & checksum_fields:
+        raise AuditInputError(
+            "ignore 不能排除校验和（content_checksum/config_hash）："
+            "design §5 要求「行数不变、校验和一致」，校验和是必判项，关掉等于没判"
+        )
 
     all_keys = set(base_map) | set(curr_map)
     added = sorted(k for k in all_keys if k in curr_map and k not in base_map)
@@ -105,8 +118,87 @@ def compare_lists(
     }
 
 
-def verdict_of(result: Dict[str, Any]) -> str:
+def _evidence_problem(records: List[Dict[str, Any]], label: str) -> str | None:
+    """一侧记录里「可对账字段」的形状问题；None = 可用。
+
+    实测两处假绿：
+    - 校验和字段存在但值是空串：字段名进了 `compared_fields`，内容从未被比，
+      两份空串对账判 PASS（content_checksum 是 design §5 的必判项）；
+    - `row_count: true`（布尔）：Python 里 True == 1，布尔计数与真实 1 行对账判 PASS。
+    """
+    for position, record in enumerate(records):
+        if not isinstance(record, dict):
+            continue
+        for field in ("content_checksum", "config_hash"):
+            if field not in record:
+                continue
+            value = record[field]
+            if not isinstance(value, str) or not value.strip():
+                return (
+                    f"{label}[{position}].{field} 不是非空字符串（{value!r}）："
+                    "design §5 要求校验和一致，空校验和等于没比内容"
+                )
+        if "row_count" in record:
+            count = record["row_count"]
+            if not isinstance(count, int) or isinstance(count, bool):
+                return (
+                    f"{label}[{position}].row_count 不是整数（{count!r}）："
+                    "布尔/字符串计数不能当行数比对"
+                )
+    return None
+
+
+def verdict_of(
+    result: Dict[str, Any],
+    baseline: List[Dict[str, Any]] | None = None,
+    current: List[Dict[str, Any]] | None = None,
+    key_field: str = "table_name",
+) -> str:
+    """PASS 必须真的比过 design §5 的两半：行数不变 + 校验和一致。
+
+    实测旧口径：记录只剩 `table_name`（没有 row_count / 校验和）时，
+    `compared_fields` 为空也判 PASS——「什么都没比」被盖成「一致」。
+    没有可对账字段不是「0 行一致」，是没有证据：按输入错误（exit 2）处理。
+    另外两处字段「在场但不可比」同样按输入错误处理（见 `_evidence_problem`）：
+    空校验和与布尔/字符串行数都会让两半判据名存实亡。
+    """
     summary = result["summary"]
+    if not summary["compared_fields"]:
+        raise AuditInputError(
+            "没有可对账字段（记录只含 key/时间戳或被 --ignore 排空）："
+            "design §5 要求行数与校验和可比，未比过不能判 PASS"
+        )
+    # 只有 row_count 没有校验和：字段名进了 compared_fields，但 design §5 的另一半
+    # （「校验和一致」）从未判过。两侧都缺校验和时签名相同、判 PASS exit 0（实测
+    # `[{"table_name":"law_chunks","row_count":10}]` 两份对账 → PASS）。记录里存在
+    # 校验和字段却全为空串/garbage 时，`_evidence_problem` 会给更具体的指名。
+    present_checksums = {
+        field
+        for field in ("content_checksum", "config_hash")
+        if field in summary["compared_fields"]
+    }
+    if not present_checksums:
+        raise AuditInputError(
+            "没有任何校验和字段（content_checksum/config_hash 均缺席）："
+            "只有行数回答不了「内容有没有变」，design §5 的校验和一致判据未比过"
+        )
+    for label, records in (("baseline", baseline), ("current", current)):
+        if not isinstance(records, list) or not records:
+            continue
+        for position, record in enumerate(records):
+            if not isinstance(record, dict):
+                continue
+            if not any(field in record for field in present_checksums):
+                raise AuditInputError(
+                    f"{label}[{position}] 缺校验和字段"
+                    f"（{sorted(present_checksums)} 均缺席）：行数相同不能证明内容未变"
+                )
+    for label, records in (("baseline", baseline), ("current", current)):
+        if records is None:
+            continue
+        problem = _evidence_problem(records, label)
+        if problem:
+            raise AuditInputError(problem)
     return (
         "PASS"
         if summary["added"] == 0 and summary["removed"] == 0 and summary["changed"] == 0
@@ -191,7 +283,12 @@ def main(argv: List[str] | None = None) -> int:
         print(f"[audit][FAIL] 输入无效: {exc}", file=sys.stderr)
         return 2
 
-    verdict = verdict_of(result)
+    try:
+        verdict = verdict_of(result, baseline, current, key_field)
+    except AuditInputError as exc:
+        # 没有可对账字段 = 没有证据（不是有差异）：不得落成 exit 1 的 FAIL，也不得抛栈。
+        print(f"[audit][FAIL] 输入无效: {exc}", file=sys.stderr)
+        return 2
     print(
         json.dumps(
             {

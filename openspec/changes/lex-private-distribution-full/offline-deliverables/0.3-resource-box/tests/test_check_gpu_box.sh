@@ -157,6 +157,18 @@ rc=$?
     && grep -q '| GPU-05 | 磁盘 ≥ 500GB | PASS |' "${TMP}/r8.md"
 check "no awk still judges CUDA/disk correctly" $?
 
+# 9) 记录写不出（--output 是目录）不得打「记录: <path>」成功行、也不得把
+#    退出码伪装成检查判定：旧口径只出一行 bash IO 错误，仍打印 `记录: /tmp/...`，
+#    exit 1 与「检查项 FAIL」同码（实测：写不出仍 exit 1）。写失败是环境问题：
+#    具名 BLOCKED_ENV exit 2，且不冒充记录已落盘。
+mkdir -p "${TMP}/out-is-dir"
+out="$(PATH="${STUB}:/usr/bin:/bin:/usr/sbin:/sbin" PYTHON="${STUB}/python3" \
+    FAKE_VRAM=81920 FAKE_TORCH=ok FAKE_NC=0 \
+    bash "${SCRIPT}" --box-host 10.0.0.9 --output "${TMP}/out-is-dir" 2>&1)"; rc=$?
+[[ ${rc} -eq 2 ]] && grep -q "记录写入失败" <<<"${out}" \
+    && ! grep -q "^\[check-gpu-box\] 记录: " <<<"${out}"
+check "unwritable --output is named BLOCKED_ENV, not a fake record" $?
+
 echo "----"
 echo "shell_assertions=$((pass + fail)) failed=${fail}"
 [[ ${fail} -eq 0 ]]

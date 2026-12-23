@@ -167,6 +167,195 @@ class TestTypeHoles(unittest.TestCase):
         self.assertEqual(len(result["warnings"]), 1)
 
 
+class TestSchemaTypeHoles(unittest.TestCase):
+    """schema 里有类型/闭集/格式约束，旧校验器只查「字段存在」。以下旧口径全判绿（实测）。"""
+
+    def assert_red(self, mutate, needle: str) -> None:
+        manifest = minimal_manifest()
+        mutate(manifest)
+        result = vm.validate(manifest)
+        self.assertFalse(result["ok"], result)
+        joined = "\n".join(result["errors"])
+        self.assertIn(needle, joined)
+
+    def test_empty_build_timestamp_is_red(self) -> None:
+        self.assert_red(lambda m: m.update(build_timestamp=""), "build_timestamp 不符合 ISO 8601")
+
+    def test_garbage_build_timestamp_is_red(self) -> None:
+        self.assert_red(
+            lambda m: m.update(build_timestamp="not a timestamp"),
+            "build_timestamp 不符合 ISO 8601",
+        )
+
+    def test_empty_component_name_and_image_are_red(self) -> None:
+        self.assert_red(lambda m: m["components"][0].update(name=""), "name 不得为空")
+        self.assert_red(lambda m: m["components"][0].update(image=""), "image 不得为空")
+
+    def test_reference_components_must_be_array_and_known(self) -> None:
+        def as_string(m):
+            m["data_packages"]["reference"]["components"] = "law_db"
+
+        def unknown(m):
+            m["data_packages"]["reference"]["components"] = ["sqlite"]
+
+        self.assert_red(as_string, "reference.components 必须是 array")
+        self.assert_red(unknown, "reference.components 含非法项")
+
+    def test_reference_included_true_needs_at_least_one_component(self) -> None:
+        self.assert_red(
+            lambda m: m["data_packages"]["reference"].update(components=[]),
+            "reference.included=true 时 components 不得为空",
+        )
+
+    def test_capability_items_must_be_nonempty_strings(self) -> None:
+        self.assert_red(lambda m: m["capabilities"].update(public=[""]), "每一项必须是非空字符串")
+        self.assert_red(lambda m: m["capabilities"].update(private=[123]), "每一项必须是非空字符串")
+
+    def test_capabilities_host_deltas_must_be_object(self) -> None:
+        self.assert_red(
+            lambda m: m["capabilities"].update(host_deltas=""), "capabilities.host_deltas 必须是 object"
+        )
+
+    def test_host_deltas_sides_must_be_arrays(self) -> None:
+        self.assert_red(lambda m: m["host_deltas"].update(cloud="managed"), "host_deltas.cloud 必须是 array")
+
+    def test_source_repos_items_must_be_complete_objects(self) -> None:
+        self.assert_red(
+            lambda m: m["provenance"].update(source_repos=[123]),
+            "source_repos[0] 必须是 object",
+        )
+        self.assert_red(
+            lambda m: m["provenance"].update(source_repos=[{"name": "r", "commit": "c"}]),
+            "source_repos[0].url 必须是非空字符串",
+        )
+
+    def test_empty_build_command_is_red(self) -> None:
+        self.assert_red(
+            lambda m: m["provenance"].update(build_command=""),
+            "build_command 必须是非空字符串",
+        )
+
+    def test_null_required_strings_are_red(self) -> None:
+        # 必填 string 字段写成 null：旧口径 `value is not None and ...` 把 null 当
+        # 「跳过校验」，实测 `build_timestamp: null` + `builder_version: null` 的清单
+        # 仍 `[manifest] OK: 6 个组件`、exit 0。
+        self.assert_red(
+            lambda m: m.update(build_timestamp=None),
+            "build_timestamp 不得为 null",
+        )
+        self.assert_red(
+            lambda m: m.update(builder_version=None),
+            "builder_version 不得为 null",
+        )
+
+    def test_null_component_fields_are_red(self) -> None:
+        # 组件必填字段写成 null：旧口径 `name is not None and ...` 把 null 当「未给」，
+        # 六个组件的 name/image/role 全 null 仍 `[manifest] OK`、exit 0（实测）。
+        self.assert_red(
+            lambda m: m["components"][0].update(name=None),
+            "name 不得为 null",
+        )
+        self.assert_red(
+            lambda m: m["components"][0].update(image=None),
+            "image 不得为 null",
+        )
+        self.assert_red(
+            lambda m: m["components"][0].update(role=None),
+            "role 不得为 null",
+        )
+
+    def test_null_required_sections_are_red(self) -> None:
+        # 顶层必填 section 写成 null：旧口径 `if components is None: pass` 把 null 当
+        # 「未给」，schema 的 array/object 类型从未校验——`"components": null` 实测
+        # exit 0 并打印「0 个组件 OK」。
+        for key, expected in (
+            ("components", "array"),
+            ("data_packages", "object"),
+            ("capabilities", "object"),
+            ("host_deltas", "object"),
+            ("provenance", "object"),
+        ):
+            self.assert_red(
+                lambda m, key=key: m.update({key: None}),
+                f"{key} 不得为 null（schema 要求 {expected}）",
+            )
+
+    def test_empty_builder_version_is_red(self) -> None:
+        # schema 只写 type:string，但没有构建器版本的 bundle 无法复核来源；
+        # 与 build_timestamp 空串同型（旧口径仅查类型，空串判绿）。
+        self.assert_red(
+            lambda m: m.update(builder_version=""),
+            "builder_version 不得为空",
+        )
+
+    def test_component_healthcheck_and_resources_types_are_checked(self) -> None:
+        # schema: healthcheck string；resources object 的两个字段 string。旧口径
+        # 完全不看，`healthcheck: 42` / `resources: "2G"` / `memory_limit: 512` 全绿（实测）。
+        self.assert_red(
+            lambda m: m["components"][0].update(healthcheck=42),
+            "healthcheck 必须是非空字符串",
+        )
+        self.assert_red(
+            lambda m: m["components"][0].update(resources="2G"),
+            "resources 必须是 object",
+        )
+        self.assert_red(
+            lambda m: m["components"][0].update(
+                resources={"memory_limit": 512}
+            ),
+            "resources.memory_limit 必须是非空字符串",
+        )
+
+    def test_reference_included_false_is_red(self) -> None:
+        # schema 对 reference 写的是 const:true；旧口径只查 bool 类型（实测 exit 0）。
+        self.assert_red(
+            lambda m: m["data_packages"]["reference"].update(included=False),
+            "reference.included 必须为 true",
+        )
+
+    def test_whitespace_only_required_strings_are_red(self) -> None:
+        # 空白串不是「有值」：旧口径 included=true 只查 `not manifest_path`（空串），
+        # 纯空白 `"   "` 判绿；builder_sha 只查 `not sha`，同样放过空白（实测 exit 0）。
+        # 构建机若被 shell 变量误写成空白，bundle 的复核锚点（清单路径 / 构建提交）就空了。
+        self.assert_red(
+            lambda m: m["provenance"].update(builder_sha="   "),
+            "builder_sha 必须是非空字符串",
+        )
+        self.assert_red(
+            lambda m: m["data_packages"]["reference"].update(sha256_manifest="   "),
+            "sha256_manifest 不得为空",
+        )
+        self.assert_red(
+            lambda m: m["data_packages"]["wenshu"].update(
+                included=True,
+                legal_review_record="   ",
+                sha256_manifest="data/corpus/sha256-manifest.json",
+            ),
+            "legal_review_record 不得为空",
+        )
+
+    def test_sha256_manifest_must_be_string(self) -> None:
+        # 未随包时 schema 允许空串，但 null / 数字不是字符串。
+        self.assert_red(
+            lambda m: m["data_packages"]["corpus"].update(sha256_manifest=None),
+            "corpus.sha256_manifest 必须是字符串",
+        )
+
+    def test_capabilities_host_deltas_entries_are_checked(self) -> None:
+        # schema: additionalProperties 是 object（available bool / reason string）。
+        # 旧口径只查外层 object 类型（实测 `{"x": "y"}`、`available: "false"` 都 exit 0）。
+        self.assert_red(
+            lambda m: m["capabilities"].update(host_deltas={"gpu": "yes"}),
+            "capabilities.host_deltas.gpu 必须是 object",
+        )
+        self.assert_red(
+            lambda m: m["capabilities"].update(
+                host_deltas={"gpu": {"available": "false"}}
+            ),
+            "available 必须是 bool",
+        )
+
+
 class TestCli(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
