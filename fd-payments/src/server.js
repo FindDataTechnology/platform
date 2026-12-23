@@ -11,7 +11,7 @@ import { PaymentsError } from "./errors.js";
 // 与「请求太大」；同时 destroy 后外层仍尝试写响应，双重写会让整条请求路径失序）。
 // 超限后停止累积但继续把剩余字节读空，让响应能完整写回去；`settled` 保证只
 // resolve/reject 一次。
-const readBody = (req, limit) =>
+export const readBody = (req, limit) =>
   new Promise((resolve, reject) => {
     let size = 0;
     let overflow = false;
@@ -44,6 +44,15 @@ const readBody = (req, limit) =>
       }
     });
     req.on("error", (error) => settle(reject, error));
+    // 客户端在 body 发完前断开（关页 / 断网）：'end' 永远不会来。不收口的话
+    // 这条 promise 永远悬挂，chunks 数组常驻——每一次中断的上传泄漏一份，
+    // 未认证的请求就能把账本进程拖死。'close' 在正常读完 body 后也会触发，
+    // 所以只对「还没收到 end」的请求判失败；`req.complete` 为 true 表示
+    // 请求已被完整接收（Node 在 'end' 之后、'close' 之前置位）。
+    req.on("close", () => {
+      if (settled || req.complete) return;
+      settle(reject, new PaymentsError("invalid-argument", "客户端在请求体发送完成前断开"));
+    });
   });
 
 export function createServer({ service, maxBodyBytes = 1_000_000 } = {}) {
