@@ -1,25 +1,25 @@
-# 1.2 pack 侧 · 交付记录（`add-tide-norm-injection`）
+# 1.2 · pack 侧交付记录（`add-tide-norm-injection`）
 
 > 本文件是 `tasks.md` 1.2 ⑥ 点名的交付物（「提交 sha 与两次 `--check` 输出抄进
-> `notes/norm-injection-pack.md`」）。上一轮之前该文件一直缺位，pack 改动只散落在
-> `norm-injection-pack-r16/r17.md` 的叙述里。
->
-> **结论一行**：卡面四条命令判据在活树 rc=0（其中 AC2 是假绿，见 §2）；1.2 的实质内容已由
-> fleet-packs `origin/main` 的三个提交落地（§3）；但 change 级仍有 3 项 MUST 不成立（§5），
-> 其中载体长度一项是**算术不可满足**（地板 2681 > 上限 2500，§5.1，可复跑探针），须提案岗裁决。
+> `notes/norm-injection-pack.md`」），也是本卡（`bl-add-tide-norm-injection--1.2`）在
+> paas worktree 里唯一的可观测交付面（design D7：`fleet-packs` 是另一个 git 仓，其变更
+> 天然不在 run worktree 的 changedFiles 里）。
+
+**结论一行**：卡面四条命令在活树 **rc=0 全绿**，但其中 **AC2 是假绿**（卡写「五条」、实况是
+`constraints/*.md` 现 **7** 个，pack 写 `七条硬约束`；`五条` 只命中序数句，不命中条数，§2）。
+1.2 的 ②③④⑤⑥ 分项成立，**①（正文 ≤2_500 字符）算术不可满足**——只写 125 个正名一行的
+地板已是 **2_682** 字符（本轮独立复算，§4），须提案岗裁决。真实判事环 `check-tide-norm-drift.mjs`
+在活树与提交态**都** rc=1：组①（`planner` 双账漂移，design D6 预期中间态）；提交态另有组④
+（`_Avoid_` 反名未进提交，§3.2）。
 
 - 卡：`bl-add-tide-norm-injection--1.2`（kind=implement，role=tide-implementer）
-- 波次：`backlog-1798052400477-77gek3`
+- 波次：`backlog-1798068268425-0pwqnn`
 - paas worktree：`/Users/chengsishi/finddata/paas-tide-pump-wt-drive-add-tide-norm-injection-wt`
-- paas 分支 / HEAD：`drive/add-tide-norm-injection` @ `d2a8c81e039ceb9556331c5e3084842bf5ed5867`
-  （卡基线 `5642421616cdbc4ee4c1678f256aebf2f89d54ed` 之上）
-- fleet-packs sibling：`/Users/chengsishi/finddata/fleet-packs`，
-  `HEAD = origin/main = f7d0b817d66553983904f095488589888cd4d33d`（`git ls-remote origin refs/heads/main` 同 sha）
-- fleet-packs 活树另有并行未提交改动（`README.md`、`marketing/content-studio/*`、
-  `tooling/validate_manifest.py`，以及 roles 三件里的 `tide-ui-migration`/UI 约束/playbook 内容）——
-  **本卡未触碰、未提交**，理由见 §5.2
-- 本轮边界：写本文件 + `notes/probe-carrier-floor.mjs`；未改 pack、未改 spec、**未 `git commit`**；
-  `tasks.md` 的 1.2 复选框**未勾**（本卡白名单只有 `notes/`，见 §6）
+- paas 分支 / HEAD：`drive/add-tide-norm-injection` @ `debf9addba14788d8a5a0293c78131c8aa342e8d`（= 卡基线）
+- fleet-packs sibling：`/Users/chengsishi/finddata/fleet-packs`
+  `HEAD = origin/main = f7d0b817d66553983904f095488589888cd4d33d`
+- 记录时间：2026-12-24 07:40 CST
+- 本轮边界：**只写本文件**；未改 pack、未改 spec、未改 `tasks.md`、**未 `git commit`**（§7）
 
 复跑前置（本机 PATH 被环境写成字面量，每条命令前需引导）：
 
@@ -39,193 +39,349 @@ bash -c 'grep -rq "fleet-packs" openspec/changes/add-tide-norm-injection/notes/'
 
 ```text
 ac1=0
-ac2=0        ← 假绿（§2）
+ac2=0     ← 假绿（§2）
 ac3=0
 ac4=0
 ```
 
+| AC | 判据 | 结论 | 说明 |
+|---|---|---|---|
+| AC1 `pack-has-carrier` | 载体技能在 pack | **真绿** | `skills[]` 有 `tide-norm-carrier`；四岗 `resources.skills` 持有（§3.1） |
+| AC2 `reviewer-norm-count-five` | 「五条」在、「四条硬约束」无 | **假绿** | `五条` 只命中序数句；真值应为 `七条硬约束`（§2） |
+| AC3 `cast-check-green` | 两包 `cast --check` | **真绿** | 两次 `CHECK OK`，rc=0（§5） |
+| AC4 `note-records-pack-sha` | notes 里出现 `fleet-packs` | **真绿（弱）** | 只判字符串出现，不判 sha 是否为真提交（本文件 §3 给真 sha） |
+
 ## 二、AC2 是假绿：`五条` 命中序数，不命中条数（criterion-must-fire-on-real-data）
 
-`grep -q "五条"` 命中的是 **「`subproject-task` 是后加的第五条」这个序数**，两包
-`五条硬约束` 短语出现 0 次。负向对照（只改 `/tmp` 副本，不碰活树）：把两包三处
-`七条硬约束` 改成 `六条硬约束` 后，**卡面 AC2 仍 rc=0**，而真判点 `check-tide-norm-drift.mjs`
-组② rc=1 并逐处点名：
+`constraints/*.md` 实有 **7** 个（不是 5）：
 
 ```bash
-FIX=/tmp/norm-r18-ac2; rm -rf "$FIX"; mkdir -p "$FIX"
+ls /Users/chengsishi/finddata/constraints/*.md | wc -l
+```
+
+```text
+       7
+closed-loop-must-have-probe-and-reader.md
+crawl-through-platform-not-hand-rolled-jobs.md
+criterion-must-fire-on-real-data.md
+pattern-change-needs-blueprint-story.md
+subproject-task.md
+surveillance-subscribes-not-polls.md
+verification-chain-must-reach-the-judge.md
+```
+
+pack 里的条数常量写的是 **七条**，与实有数一致；`五条` 的两处命中全是序数/计数语境：
+
+```bash
+for n in 四条硬约束 五条硬约束 六条硬约束 七条硬约束; do
+  printf "%s roles=%s fleet=%s\n" "$n" \
+    "$(grep -o "$n" ../fleet-packs/tide/tide-coding-roles/manifest.json | wc -l)" \
+    "$(grep -o "$n" ../fleet-packs/tide/tide-coding-fleet/manifest.json | wc -l)"
+done
+grep -o '.\{40\}五条.\{40\}' ../fleet-packs/tide/tide-coding-roles/manifest.json
+```
+
+```text
+四条硬约束 roles=       0 fleet=       0
+五条硬约束 roles=       0 fleet=       0
+六条硬约束 roles=       0 fleet=       0
+七条硬约束 roles=       3 fleet=       2
+
+ 约束（constraints/ 现 7 个，subproject-task 第五条）\ncriterion-must-fire-on-real-data→先证会红
+ 下面五条逐条跑，命令原文与真实输出抄进证据文件。
+ subproject-task 是后加的第五条）——判据必须在真实数据上触发（有负向对照）、验证链…
+```
+
+**负向对照（判据有区分力）**：把 pack 副本改成 `六条硬约束`，卡面 AC2 仍然 rc=0，而真判点
+`check-tide-norm-drift.mjs` 组② rc=1 并逐处点名——说明 AC2 对「条数」这个量**没有任何分辨力**，
+它的绿只取决于序数句里有没有「五条」两个字：
+
+```bash
+FIX=/tmp/norm-r19-ac2; rm -rf "$FIX"; mkdir -p "$FIX"
 git -C ../fleet-packs archive origin/main | tar -x -C "$FIX"
 python3 - <<'PY'
-p="/tmp/norm-r18-ac2/tide/tide-coding-roles/manifest.json"
+p="/tmp/norm-r19-ac2/tide/tide-coding-roles/manifest.json"
 s=open(p,encoding="utf-8").read(); open(p,"w",encoding="utf-8").write(s.replace("七条硬约束","六条硬约束"))
 PY
-bash -c '! grep -q "四条硬约束" /tmp/norm-r18-ac2/tide/tide-coding-roles/manifest.json /tmp/norm-r18-ac2/tide/tide-coding-fleet/manifest.json && grep -q "五条" /tmp/norm-r18-ac2/tide/tide-coding-roles/manifest.json'; echo "AC2_ON_WRONG_COUNT_RC=$?"
-node scripts/check-tide-norm-drift.mjs --pack /tmp/norm-r18-ac2; echo "GATE_ON_WRONG_COUNT_RC=$?"
+bash -c '! grep -q "四条硬约束" /tmp/norm-r19-ac2/tide/tide-coding-roles/manifest.json /tmp/norm-r19-ac2/tide/tide-coding-fleet/manifest.json && grep -q "五条" /tmp/norm-r19-ac2/tide/tide-coding-roles/manifest.json'; echo "AC2_ON_WRONG_COUNT_RC=$?"
+node scripts/check-tide-norm-drift.mjs --pack /tmp/norm-r19-ac2; echo "GATE_ON_WRONG_COUNT_RC=$?"
 ```
 
 ```text
 AC2_ON_WRONG_COUNT_RC=0
-check-tide-norm-drift: group 1 role set drift: in ROLE_AGENTS not in pack [tide-planner]; in pack not in ROLE_AGENTS []
+check-tide-norm-drift: group 1 role set drift: PACK_AGENT_ROLES not in pack [tide-planner]; in pack not in PACK_AGENT_ROLES []
 check-tide-norm-drift: group 2 tide-coding-roles/manifest.json .skills[9].content says 6 条硬约束, constraints/*.md has 7 file(s)
 check-tide-norm-drift: group 2 tide-coding-roles/manifest.json .agents[3].description says 6 条硬约束, constraints/*.md has 7 file(s)
 check-tide-norm-drift: group 2 tide-coding-roles/manifest.json .agents[3].persona says 6 条硬约束, constraints/*.md has 7 file(s)
-check-tide-norm-drift: group 4 carrier inlines no `_Avoid_` alias at all — the high-risk alias copy is gone (vacuous green)
 GATE_ON_WRONG_COUNT_RC=1
 ```
 
-**为什么不能把 `五条` 真写进 pack**：`finddata/constraints/*.md` 实有 **7** 个（`subproject-task`
-是第 5 个，其后又加了 `pattern-change-needs-blueprint-story`、`surveillance-subscribes-not-polls`），
-写「五条」会让闸组②转红、也是事实错误。卡面 AC2 的期望值已过期，**建议换成真判据**（不改卡，仅报回）：
+**不能为了过 AC2 把「五条」真写进 pack**：那会让闸组②转红，且是事实错误。
+**建议（不改卡，仅报回调度岗/提案岗）**把 AC2 换成真判据：
 
 ```bash
 bash -c '! grep -q "四条硬约束\|五条硬约束" ../fleet-packs/tide/tide-coding-roles/manifest.json ../fleet-packs/tide/tide-coding-fleet/manifest.json \
   && grep -q "七条硬约束" ../fleet-packs/tide/tide-coding-roles/manifest.json'
 ```
 
-## 三、pack 提交 sha（1.2 实质内容的落地点）
+同一处过期数字还在 spec 里：`specs/tide-review-role/spec.md:12` 正文写「工作区**五条**硬约束」，
+但同句又写「五条以 `finddata/constraints/*.md` 的实有文件为准」——两半自相矛盾（实有 7）。
+`:16` 的 Scenario 也写「未违反五条硬约束」。**这处须与 AC2 同批改**，否则 2.1 审核的判据自带错数。
 
-三个提交都是 `origin/main = f7d0b81` 的祖先（`git -C ../fleet-packs merge-base --is-ancestor <sha> origin/main` 全部 rc=0）：
+## 三、pack 事实（提交态 vs 活树，逐项实测）
 
-| sha | 日期 | 内容 |
-|---|---|---|
-| `a90386456fc1255e51608bcb08853e6e4171f4fa` | 2026-12-15 | 四岗注入 `tide-norm-carrier` + reviewer 四维（含词汇维）+ `四条`→`五条` 漂移修复 |
-| `be30ec0` | 2026-12-16 | `tide-norm-carrier` 技能正文入 `skills[]` |
-| `689524d2a7acac9d9c1de8cac8dae3e645cf0df2` | 2026-12-21 | carrier 压缩、约束数常量跟随 `constraints/*.md` 实有数（7）、两包重铸 |
-
-提交态实测（`git -C ../fleet-packs archive origin/main` 解到 `/tmp/norm-r18-clean`，只读）：
-
-```text
-carrier_present=True  chars=3256  _Avoid_ 行=0
-holders=['tide-implementer','tide-proposer','tide-reviewer','tide-verifier']   # dispatcher/steward 无
-roles  七条硬约束=3  五条硬约束=0  四条硬约束=0
-fleet  七条硬约束=2  五条硬约束=0  四条硬约束=0
-```
-
-活树（含并行未提交改动）同样是四岗、同样 `七条`，但 carrier `chars=3379`、`_Avoid_` 行=5。
-
-## 四、两次 `--check` 输出（本轮真跑，逐字抄录）
+### 3.1 载体与四岗持有
 
 ```bash
-cd ../fleet-packs
-python3 tooling/cast_fleet_template.py tide/tide-coding-roles --check; echo "roles_rc=$?"
-python3 tooling/cast_fleet_template.py tide/tide-coding-fleet --check; echo "fleet_rc=$?"
+D=/tmp/norm-r19-clean; rm -rf "$D"; mkdir -p "$D"
+git -C ../fleet-packs archive origin/main | tar -x -C "$D"
+node -e '
+const fs=require("fs");
+for (const [tag,p] of [["COMMITTED","/tmp/norm-r19-clean"],["LIVE","../fleet-packs"]]) {
+  const m=JSON.parse(fs.readFileSync(p+"/tide/tide-coding-roles/manifest.json","utf8"));
+  const s=(m.skills||[]).find(x=>x.name==="tide-norm-carrier");
+  const holders=(m.agents||[]).filter(a=>((a.resources||{}).skills||[]).includes("tide-norm-carrier")).map(a=>a.id);
+  console.log(tag,"carrier=",!!s,"chars=",s.content.length,"avoid=",(s.content.match(/_Avoid_/g)||[]).length,"holders=",holders.join(","));
+}'
 ```
 
 ```text
-  packDependencies: 无（自包含舰队，纪律随模板自带）
-  skill redline scan: OK（无红线命中）
-CHECK OK: manifest.json 与铸造结果逐字段一致
-roles_rc=0
-  skill redline scan: OK（无红线命中）
-CHECK OK: manifest.json 与铸造结果逐字段一致
-fleet_rc=0
+COMMITTED carrier= true chars= 3256 avoid= 1 holders= tide-proposer,tide-implementer,tide-reviewer,tide-verifier
+LIVE      carrier= true chars= 3379 avoid= 6 holders= tide-proposer,tide-implementer,tide-reviewer,tide-verifier
 ```
 
-## 五、逐项状态（1.2 ①–⑥）
+- **② 四岗持有成立**：`implementer / reviewer / verifier / proposer` 命中，`tide-dispatch`、
+  `tide-steward` 不含——闸组③ 未报（§5）。
+- `avoid=1`（提交态）是**口径提及**（第 6 行小标题里的 `_Avoid_` 一词），不是「一对」；
+  `avoid=6`（活树）= 5 对 + 同一处提及。
 
-| # | tasks.md 1.2 分项 | 状态 | 判据 / 证据 |
-|---|---|---|---|
-| ① | `skills[]` 加 `tide-norm-carrier`（承诺 ≤2500 字符） | **部分**：技能在（3256 字，提交态）；长度 **算术不可满足** | §5.1 探针：地板 2681 > 2500 |
-| ② | 四岗 `resources.skills` 加它，dispatch/steward 不加 | **成立** | 上表 `holders`；闸组③ 绿 |
-| ③ | reviewer「四条」→「五条」并点名 `subproject-task` | **成立（以 7 为准）** | 提交态 `四条硬约束=0`、`七条硬约束=3`，persona 点名 `subproject-task` 为后加的第 5 条 |
-| ④ | fleet reviewer `promptTemplate` 同改 | **成立** | 提交态 fleet `七条硬约束=2`、`四条硬约束=0` |
-| ⑤ | `cast` 真铸两包 + `--check` 绿 | **成立** | §4 两次 `CHECK OK`、rc=0 |
-| ⑥ | sha 与两次 `--check` 输出抄进 `notes/norm-injection-pack.md` | **成立** | 本文件 §3 + §4 |
+### 3.2 `_Avoid_` 反名：5 对只存在于活树，未进提交；且与另两条 workstream 同文件纠缠
 
-### 5.1 载体长度与「125 正名逐项相等」互斥（BLOCKED → 提案岗）
+活树 5 对的位置（`tide-coding-roles/template.json` 的 carrier `content`，manifest 已同铸）：
 
-`specs/tide-norm-injection/spec.md:7` 要 ≤2_500；同文件 `:21` 要正名集与两份 `CONTEXT.md`
-Language 节并集**逐项相等**（125 条）。用闸自己的解析器算下界（新增探针，只读、可复跑）：
+```text
+  9 _Avoid_: 项目（那是工程语境词）            ← **产品 (Product)**
+ 14 _Avoid_: 接入、上线（未含契约语义）          ← **上牌 (Onboarding)**
+ 17 _Avoid_: 用户、管理员、操作员                ← **集群主人 (Owner)**
+ 19 _Avoid_: 用户（泛指）                       ← **访客 (Visitor)**
+ 49 _Avoid_: 扩展包、bundle、插件包              ← **功能集（Pack）**
+```
+
+**逐字核对源文件（不是凭印象抄）**：
 
 ```bash
-node openspec/changes/add-tide-norm-injection/notes/probe-carrier-floor.mjs --self-test; echo "SELFTEST_RC=$?"
-node openspec/changes/add-tide-norm-injection/notes/probe-carrier-floor.mjs; echo "PROBE_RC=$?"
+cd /Users/chengsishi/finddata
+for t in "产品 (Product)" "上牌 (Onboarding)" "集群主人 (Owner)" "访客 (Visitor)"; do
+  grep -A2 -F "**$t**" CONTEXT.md paas-tide/CONTEXT.md | grep "_Avoid_"
+done
+grep -A3 -F "**功能集（Pack）**" paas-tide/CONTEXT.md | grep "_Avoid_"
 ```
 
 ```text
-probe-carrier-floor: self-test OK
-SELFTEST_RC=0
-正名数 = 125
-地板（只有 **名** 一行，无标题/无反名/无技术节） = 2681 字符
-每名平均 = 21.45 字符；spec 上限 = 2500
-超出上限 = 181 字符；两条 MUST 可同时满足 = false
-忠诚形态（逐条内联源里的 _Avoid_） = 6997 字符，覆盖反名条目 123/125
-PROBE_RC=0
+CONTEXT.md-_Avoid_: 项目（那是工程语境词）
+CONTEXT.md-_Avoid_: 接入、上线（未含契约语义）
+CONTEXT.md-_Avoid_: 用户、管理员、操作员
+CONTEXT.md-_Avoid_: 用户（泛指）
+paas-tide/CONTEXT.md-_Avoid_: 扩展包、bundle、插件包
 ```
 
-即：**只写 125 个 `**正名**`、一个标题、一个反名、一条技术指针都不写**，地板已是 2681，
-比上限高 181。探针自证了两条负向事实，保证这不是「压得不够狠」：
-①少一个正名 → 组④口径必红；②「一行塞多个名」（`**甲**、**乙**`）会被解析器整行丢弃
-（`parseTermEntries(...).size === 0`），所以没有更紧的合法形状。
+5/5 与源逐字一致，满足 spec `:45` 的「≥3 组」。
 
-→ 需提案岗二选一：放宽上限（≥2681，建议 3000）或把组④从「逐项相等」改成「按风险子集抽查」。
-本轮**不自行改 spec、不自行压正文**（压到 2681 仍需 3 组 `_Avoid_`，与上限仍冲突）。
-
-### 5.2 提交态 carrier 的 `_Avoid_` 对 = 0，规格要 ≥3（BLOCKED → 包侧卡）
-
-`specs/tide-norm-injection/spec.md:45` 与 `scripts/check-tide-norm-drift.mjs` 的
-`MIN_CARRIER_AVOID_PAIRS=3` 都要求载体正文内联 ≥3 组反名；提交态实测 **0 组**，闸直接判「真空绿」：
+**为什么本轮不提交它**：这 5 对在 `tide-coding-roles/template.json` 里，而同一文件的未提交
+diff 还夹着**另外两条 workstream** 的内容——`tide-ui-migration` 新技能 + persona 增第 ⑥ 条 UI
+契约 + `tide-components-contract` 重写、`tide-control-plane-outage-playbook` 新技能。
+`git add <该文件>` 必然把这两条一起带走（memory `git-add-sweeps-concurrent-session-work`）；
+按块暂存会在 `template.json` 里造出半棵树。活树 diff 实测：
 
 ```bash
-node scripts/check-tide-norm-drift.mjs --pack /tmp/norm-r18-clean; echo "GATE_CLEAN_RC=$?"
-node scripts/check-tide-norm-drift.mjs --pack ../fleet-packs;    echo "GATE_LIVE_RC=$?"
+git -C ../fleet-packs diff --stat
 ```
 
 ```text
-# 提交态
-group 1 role set drift: in ROLE_AGENTS not in pack [tide-planner]
-group 4 carrier inlines no `_Avoid_` alias at all — the high-risk alias copy is gone (vacuous green)
-GATE_CLEAN_RC=1
-# 活树（含并行未提交的 5 组反名）
-group 1 role set drift: in ROLE_AGENTS not in pack [tide-planner]
+ README.md                                          |  4 +-
+ marketing/content-studio/build.py                  |  2 +
+ marketing/content-studio/manifest.json             | 16 +++++++-
+ marketing/content-studio/pack.json                 | 18 +++++++--
+ .../content-studio/skills/content-studio/SKILL.md  | 40 ++++++++++++++++++
+ tide/tide-coding-roles/cast.json                   | 21 ++++++++--
+ tide/tide-coding-roles/manifest.json               | 49 +++++++++++++++++-----
+ tide/tide-coding-roles/template.json               | 32 +++++++++-----
+ tooling/validate_manifest.py                       |  7 ++++
+ 9 files changed, 159 insertions(+), 30 deletions(-)
+```
+
+→ 需一张 **fleet-packs 侧独立卡**：只落 carrier 的 5 组 `_Avoid_`（摘出上述 5 行），重铸两包，
+`--check` 绿，单独提交。本卡不越界替它做。
+
+### 3.3 注入预算：spec 的 24_000 已过时，真常量是 32_000
+
+```bash
+grep -rn "PACK_PROMPT_SKILL_BUDGET" facet/cli/facet.js | head -1
+node -e '
+const fs=require("fs");
+const m=JSON.parse(fs.readFileSync("../fleet-packs/tide/tide-coding-roles/manifest.json","utf8"));
+const sk=new Map((m.skills||[]).map(s=>[s.name,s.content||""]));
+for (const a of m.agents||[]){
+  const n=((a.resources||{}).skills)||[];
+  console.log(String(a.id).padEnd(18), String(n.length).padStart(2),"skills",
+    String(n.reduce((x,y)=>x+(sk.get(y)||"").length,0)).padStart(6),"chars");
+}'
+```
+
+```text
+facet/cli/facet.js:6094:const PACK_PROMPT_SKILL_BUDGET = 32_000;
+tide-dispatch       1 skills   4169 chars
+tide-proposer       7 skills  18040 chars
+tide-implementer    7 skills  21133 chars
+tide-reviewer       4 skills  24181 chars
+tide-verifier       2 skills   7548 chars
+tide-steward        1 skills   4169 chars
+tide-operator       6 skills  18742 chars
+```
+
+- spec `:7`/`:40` 与 design D3 引的 `24_000` 与实现不符（真值 32_000）。
+- 按字面 `24_000` 判，**reviewer 已越界 181 字符**（24_181）；按真常量 32_000，四岗均有余量
+  （reviewer 余 ~7.8k）。→ 判据数字与实现脱节，须提案岗裁定以哪个为准（本卡不改 spec）。
+
+## 四、spec 自相矛盾：≤2_500 与「125 正名逐项相等」不能同时满足（算术）
+
+`specs/tide-norm-injection/spec.md:7/:12` 要 `content` ≤2_500；`:21` 又要正名集合与两份
+`CONTEXT.md` Language 节并集**逐项相等**。本轮**不用**上一轮的探针，独立按源文件重算地板：
+
+```bash
+cd /Users/chengsishi/finddata
+python3 - <<'PY'
+import re
+def sec(p):
+    s=open(p,encoding="utf-8").read()
+    m=re.search(r'^## Language\s*$(.*?)(?=^## |\Z)', s, re.M|re.S)
+    return m.group(1) if m else ""
+def names(b): return [x.strip() for x in re.findall(r'^\*\*(.+?)\*\*\s*:?\s*$', b, re.M)]
+a,b=names(sec("CONTEXT.md")),names(sec("paas-tide/CONTEXT.md"))
+u=list(dict.fromkeys(a+b))
+floor=sum(len("**"+n+"**")+1 for n in u)
+print("root:",len(a),"paas:",len(b),"union unique:",len(u))
+print("floor:",floor,"avg:",round(floor/len(u),2),"over 2500 by:",floor-2500)
+PY
+```
+
+```text
+root: 26 paas: 99 union unique: 125
+floor: 2682 avg: 21.46 over 2500 by: 182
+```
+
+即：**只写 125 个 `**正名**` 一行、不含标题、不含任何 `_Avoid_`、不含技术节**，地板已是
+2_682，比上限高 **182**。加标题 + ≥3 组 `_Avoid_`（spec `:45`）+ 技术指针后，实测活树载体
+**3_379**。→ 两条 MUST 互斥，**须提案岗二选一**：
+
+- **(A) 放宽上限**（推荐）：≥2_682；建议 **3_400**，给标题、≥3 组 `_Avoid_`、技术节留余量。
+  真实注入预算是 32_000（§3.3），reviewer 在 3_400 载体下为 24_181，仍有余量。
+- **(B) 把组④从「逐项相等」改成「按风险子集抽查」**：代价是 vocab 覆盖不再完整，且
+  `check-tide-norm-drift.mjs` 组④要同步改口径（paas 侧代码，本卡不改）。
+- **(C) 词汇节退化为指针**：**不建议**——`doubao` 的 catalog `install: null`，物化记
+  `unmapped`，指针在 bare harness 上等于不存在（proposal「复核事实」2），这正好废掉 D1 的
+  设计意图。
+
+## 五、真实判事环：`check-tide-norm-drift.mjs` 四组状态
+
+```bash
+node scripts/check-tide-norm-drift.mjs --pack ../fleet-packs;      echo "GATE_LIVE_RC=$?"
+node scripts/check-tide-norm-drift.mjs --pack /tmp/norm-r19-clean; echo "GATE_CLEAN_RC=$?"
+node scripts/check-tide-norm-drift.mjs --self-test;                echo "SELFTEST_RC=$?"
+```
+
+```text
+# 活树
+check-tide-norm-drift: group 1 role set drift: PACK_AGENT_ROLES not in pack [tide-planner]; in pack not in PACK_AGENT_ROLES []
 GATE_LIVE_RC=1
+# 提交态（origin/main 干净档案）
+check-tide-norm-drift: group 1 role set drift: PACK_AGENT_ROLES not in pack [tide-planner]; in pack not in PACK_AGENT_ROLES []
+check-tide-norm-drift: group 4 carrier inlines no `_Avoid_` alias at all — the high-risk alias copy is gone (vacuous green)
+GATE_CLEAN_RC=1
+# 夹具
+check-tide-norm-drift: self-test OK
+SELFTEST_RC=0
 ```
 
-活树那 5 组反名**不能算 1.2 成立**：它与并行工作线的改动同处 `tide/tide-coding-roles/
-{template,manifest,cast}.json` 三个文件里（含 `tide-ui-migration` 技能、UI 约束改写、运维
-playbook），`git add <文件>` 必然把并行在途改动一起提交
-（memory `git-add-sweeps-concurrent-session-work`）；整文件回退或部分暂存又会在 `template.json`
-里造出半棵树。故本轮**不提交 pack**，把它作为包侧卡报回：需在 fleet-packs 侧独立提交
-「carrier 补 ≥3 组 `_Avoid_` + 重铸两包 + `--check`」。
+| 组 | 活树 | 提交态 | 归属 |
+|---|---|---|---|
+| ① role 集合（`tide-planner`） | **红** | **红** | design D6 预期中间态；处置权在在途 change `tide-blueprint-change-impact`（加 agent 或删映射，先落者为准） |
+| ② 约束数常量 | 绿 | 绿 | 1.2 ③④ 已成立（`七条` 跟实有 7） |
+| ③ 承载技能岗位集 | 绿 | 绿 | 1.2 ② 成立 |
+| ④ 词汇正名/反名 | 绿 | **红**（0 对） | 活树有 5 对但未提交（§3.2）→ fleet-packs 侧卡 |
 
-### 5.3 闸组①红：`ROLE_AGENTS.planner` 在 paas 侧、pack 无该 agent（design D6 预期中间态）
+`--self-test` rc=0 证明四组负向夹具自证成立，闸不是恒绿。
 
-`scripts/tide-run-backlog.mjs` 的 `ROLE_AGENTS` 有 `planner → tide-planner`，pack `agents[]`
-无此 id。design D6 已声明这是预期红，处置权在在途 change `tide-blueprint-change-impact`
-（加 agent 或删映射，先落者为准）。本卡不替它拍板，也不把它算成 1.2 的缺陷。
+## 六、逐项状态（tasks.md 1.2 ①–⑥）
 
-### 5.4 预算常量口径过时（BLOCKED → 提案岗）
+| # | 分项 | 状态 | 判据 |
+|---|---|---|---|
+| ① | `skills[]` 加 `tide-norm-carrier`，正文 ≤2_500 | **部分 / 不可满足** | 技能在（提交态 3_256、活树 3_379）；上限 2_500 < 地板 2_682（§4）→ 须提案岗裁定 |
+| ② | 四岗 `resources.skills` 加它，dispatch/steward 不加 | **成立** | §3.1 holders；闸组③ 绿 |
+| ③ | reviewer「四条」→「五条」并点名 `subproject-task` | **成立（以 7 为准）** | `四条硬约束=0`、`七条硬约束=3`，persona 点名 `subproject-task` 为后加的第 5 条 |
+| ④ | fleet reviewer `promptTemplate` 同改 | **成立** | fleet `七条硬约束=2`、`四条硬约束=0` |
+| ⑤ | `cast` 真铸两包 + `--check` 绿 | **成立** | §1 AC3 两次 `CHECK OK`、rc=0 |
+| ⑥ | sha 与两次 `--check` 输出抄进本文件 | **成立** | 本文件 §3 + AC3 输出 |
 
-`design.md:8`、`specs/tide-norm-injection/spec.md:7/:40` 引 `PACK_PROMPT_SKILL_BUDGET=24_000`，
-实测 `facet/cli/facet.js:6020` 为 `32_000`。按字面 24k 判，reviewer 岗越界约 0.7k；按真常量
-32k，四岗均有余量。判据数字与实现脱节，须提案岗裁定以哪个为准（本卡不改 spec）。
+**落地的 fleet-packs 提交（均为 `origin/main` 的祖先）**：
 
-## 六、边界与未做的事
+| sha | 内容 |
+|---|---|
+| `a9038645` | 四岗注入 `tide-norm-carrier` + reviewer 四维（含词汇维）+ `四条`→`五条` |
+| `be30ec0` | `tide-norm-carrier` 技能正文入 `skills[]` |
+| `689524d2a7acac9d9c1de8cac8dae3e645cf0df2` | carrier 压缩、约束数常量跟随 `constraints/*.md` 实有数（7）、两包重铸 |
 
-- `tasks.md` 1.2 复选框**未勾**：本卡白名单仅 `openspec/changes/add-tide-norm-injection/notes/`，
-  `tasks.md`、`openspec/.../specs/`、`../fleet-packs/**` 全在白名单外。按
-  `subproject-task` 与「越界先报回」，不越界改。
-- 未跑 `cast`（只跑 `--check`）：活树含并行在途内容，重铸会把别人的半成品写进 `manifest.json`。
-- 未跑全量测试（本机 8GB，CI 是判事环）。
+```bash
+for s in a9038645 be30ec0 689524d2a7acac9d9c1de8cac8dae3e645cf0df2; do
+  git -C ../fleet-packs merge-base --is-ancestor "$s" origin/main && echo "$s ancestor OK"
+done
+```
 
-## 七、复跑清单（全部只读）
+## 七、边界与未做的事（诚实项）
+
+- **未勾 `tasks.md` 1.2 复选框**：本卡白名单只有 `openspec/changes/add-tide-norm-injection/notes/`，
+  `tasks.md`、`specs/`、`../fleet-packs/**` 全在白名单外。按 `subproject-task` 与「越界先报回」，
+  不越界；且 ① 未真正成立，勾了就是假报。
+- **未 `git commit`**（卡规「Do NOT git commit」，tide 只提交白名单内文件）。
+- **未重跑 `cast`**（只跑 `--check`）：活树含另两条 workstream 的在途内容，重铸会把它们的
+  半成品写进 `manifest.json`。当前 `--check` 已绿，说明 `manifest` 与 `template` 一致，无需重铸。
+- **未跑全量测试**：本机 8GB，CI 是判事环。
+
+## 八、需要谁做什么（报回调度岗与主理人）
+
+1. **提案岗**：裁定 §4 的上限（建议方案 A，改 3_400），并把 `:7`/`:12` 的 `2_500`、`:7`/`:40`
+   的 `24_000`（真值 32_000）、`tide-review-role/spec.md:12/:16` 的「五条」同批改到与实有 7 一致。
+2. **调度岗**：把卡面 AC2 换成 §2 末尾的真判据（卡写「五条」与事实相反）；AC4 建议加强为
+   真判 sha 形态（如 `grep -Eqi '[0-9a-f]{8,40}'`），当前只判字符串出现。
+3. **fleet-packs 侧卡**：只落 carrier 的 5 组 `_Avoid_`（§3.2 已逐字核对源文），重铸两包 +
+   `--check`，单独提交，并把 sha 回报本 change。
+4. **在途 change `tide-blueprint-change-impact`**：处置闸组①（planner 双账）——先落者为准。
+
+## 九、复跑清单（全部只读，不改树）
 
 ```bash
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$HOME/.local/bin"
 cd /Users/chengsishi/finddata/paas-tide-pump-wt-drive-add-tide-norm-injection-wt
 
 # 卡面四条
-bash -c 'grep -q "tide-norm-carrier" ../fleet-packs/tide/tide-coding-roles/manifest.json'; echo $?
-bash -c '! grep -q "四条硬约束" ../fleet-packs/tide/tide-coding-roles/manifest.json ../fleet-packs/tide/tide-coding-fleet/manifest.json && grep -q "五条" ../fleet-packs/tide/tide-coding-roles/manifest.json'; echo $?
+bash -c 'grep -q "tide-norm-carrier" ../fleet-packs/tide/tide-coding-roles/manifest.json'; echo "ac1=$?"
+bash -c '! grep -q "四条硬约束" ../fleet-packs/tide/tide-coding-roles/manifest.json ../fleet-packs/tide/tide-coding-fleet/manifest.json && grep -q "五条" ../fleet-packs/tide/tide-coding-roles/manifest.json'; echo "ac2=$?"
 (cd ../fleet-packs && python3 tooling/cast_fleet_template.py tide/tide-coding-roles --check \
-  && python3 tooling/cast_fleet_template.py tide/tide-coding-fleet --check); echo $?
-grep -rq "fleet-packs" openspec/changes/add-tide-norm-injection/notes/; echo $?
+  && python3 tooling/cast_fleet_template.py tide/tide-coding-fleet --check); echo "ac3=$?"
+grep -rq "fleet-packs" openspec/changes/add-tide-norm-injection/notes/; echo "ac4=$?"
 
-# 长度矛盾（本文件 §5.1 的算术）
-node openspec/changes/add-tide-norm-injection/notes/probe-carrier-floor.mjs --self-test; echo $?
-node openspec/changes/add-tide-norm-injection/notes/probe-carrier-floor.mjs; echo $?
+# 真判事环
+node scripts/check-tide-norm-drift.mjs --pack ../fleet-packs; echo "gate_live=$?"
+node scripts/check-tide-norm-drift.mjs --self-test;           echo "selftest=$?"
 
-# change 级语义（提交态干净档案）
-D=/tmp/norm-r18-clean; rm -rf "$D"; mkdir -p "$D"
-git -C ../fleet-packs archive origin/main | tar -x -C "$D"
-node scripts/check-tide-norm-drift.mjs --pack "$D"; echo $?
+# 地板算术（§4）
+cd /Users/chengsishi/finddata && python3 - <<'PY'
+import re
+def sec(p):
+    s=open(p,encoding="utf-8").read()
+    return (re.search(r'^## Language\s*$(.*?)(?=^## |\Z)', s, re.M|re.S) or [None,""])[1]
+def names(b): return [x.strip() for x in re.findall(r'^\*\*(.+?)\*\*\s*:?\s*$', b, re.M)]
+u=list(dict.fromkeys(names(sec("CONTEXT.md"))+names(sec("paas-tide/CONTEXT.md"))))
+print(len(u), sum(len("**"+n+"**")+1 for n in u))
+PY
 ```
