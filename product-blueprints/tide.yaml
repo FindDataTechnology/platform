@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 50
-updated: 2026-12-22
+version: 51
+updated: 2026-12-23
 vision: tide 是「人给意图、机器给证据」的开发舰队：目标写成产品蓝图与用户故事，故事拆成 change 与卡，卡在隔离树里并行实施，完成由确定性 gate 判，合并只在 implement/review/verify 三行证据齐备时放行；任何时刻的进度与证据都能从台账读出。
 problem: 直到今天，tide 的机制全部长在代码与台账里，没有故事级的承诺载体：派发、实施、验证、 合并准入、预算各自有命令，却没有任何一处回答「tide 向使用者承诺了什么、哪条已验证、 缺口在哪」。后果是所有自修只有机制面登记，蓝图看板永远不覆盖 tide 自身；机制退化 （例如 gate 长期 0 次 pass、unknown 被折算成 pass）也没有故事级判据能红。
 outcomes:
@@ -1057,7 +1057,31 @@ user_stories:
     given: 同一轮里 paas-tide 与引擎仓各有可派 change
     when: 泵并发派发
     then: 两条 lane 的 cwd/repo/whitelist 各自正确，互不串仓；卫星仓不可用（缺失/非 git）时具名跳过不崩泵
+- id: us-tide-landing-truthful
+  title: 交付能前滚到 main，merge 卡不假收口——落地与合并的数据可信
+  as_a: 操作者
+  i_want: 卡交付的提交在部署树占用 main 时也能真正前滚进 main，steward/merge 占位卡的 done 只在交付确实进了 main 且 gate 全过时才成立
+  so_that: 落地等待、merge 积压与吞吐这些指标说的是真话；卡不再停在「交付留在 lane 分支、永远等 CI」的死局里（change 事务化 P1）
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  links:
+    changes:
+    - tide-landing-truthful
+  acceptance:
+  - id: A1
+    given: 部署树 ~/finddata/paas-tide 以 [main] 检出占用 main 分支（2026-12-23 实测 992 条「main is already used by worktree」前滚失败）
+    when: 泵完成一张卡的交付并执行前滚
+    then: 前滚不再因部署树占用 main 而失败——交付提交进 main 且出现 task.delivery_landed 事件；日志不再出现 `already used by worktree` 与「交付前滚步骤异常」
+  - id: A2
+    given: 一张 steward/merge 占位卡（--merge）
+    when: worker 回合 settle 后跑自动 regate（以及预检 regate）
+    then: 只有交付确实是 main 的祖先且 admit/契约 gate 全过时才落 done；交付不在 main 时保持 ready/blocked 交给 steward，不出现「台账 done 但 main 里没有交付」的假收口
 history:
+- version: 51
+  date: '2026-12-23'
+  note: 新增 us-tide-landing-truthful（change 事务化 P1：部署树占用 main 致 992 次前滚失败 + steward/merge 假收口）并登记 tide-landing-truthful；P2–P4 战役路线见 docs/tide-change-batch-design.md §11。
 - version: 50
   date: '2026-12-22'
   note: "us-tide-blueprint-drives-itself 挂 tide-blueprint-drives-itself-evidence（A1/A2/A3 三条蓝图自驱探针）；并补齐三份证据 change 的 stories 双侧登记，changes --strict 归零。"
