@@ -55,7 +55,7 @@ import { tierRequiredKnobs } from "../lib/pack-manifest.js";
 // (add-deployment-secrets: one definition, two enforcement points — the
 // descriptor arrives from the registry, so the runner never assumes it was
 // validated).
-import { SECRET_NAME_RE, maskSecretRef } from "../lib/agent-serving.js";
+import { SECRET_NAME_RE, maskSecretRef, deriveSharedWorkspaceUnit, normalizeWorkspaceTenant } from "../lib/agent-serving.js";
 import { computeRuntimeFingerprint } from "../lib/runtime-fingerprint.js";
 
 // ── Home ownership guard (fix-agent-serving-stability 3.1) ───────────────────
@@ -425,13 +425,30 @@ export async function materializeAgentHome({ homeRoot, agentKey, entry, skillCon
   let sharedWorkspace = null;
   if (descriptor.workspace?.enabled === true) {
     if (descriptor.workspace.shared && typeof descriptor.workspace.shared === "object") {
-      const root = String(descriptor.workspace.shared.root || "");
-      const tenant = String(descriptor.workspace.shared.tenant || "");
+      // Only a string root names a disk. The registry entry can be older than
+      // the composition gate (`composeDescriptor`) or hand-written, so this
+      // consumer must apply the same contract: trim before deciding, and a
+      // root that is blank / non-string / absent is NO declaration — otherwise
+      // `String(42)` would materialize a disk named "42" and `"   "` a disk
+      // nobody can name. A rejected declaration falls back to the private data
+      // dir below, never to a directory derived from the bad value.
+      const rawRoot = descriptor.workspace.shared.root;
+      const root = typeof rawRoot === "string" ? rawRoot.trim() : "";
+      const tenant = normalizeWorkspaceTenant(descriptor.workspace.shared.tenant);
+      // The lease key names the DISK: a blank (or non-string) unit is not a
+      // key, so it derives from the root like `lib/agent-serving.js` does.
+      const rawUnit = descriptor.workspace.shared.unit;
+      const unit = typeof rawUnit === "string" ? rawUnit.trim() : "";
       if (root) {
         // The shared root is owned by the workspace host; the runner does NOT
         // create per-member dirs under it — members share one directory.
         dataDir = root;
-        sharedWorkspace = { root, tenant, unit: String(descriptor.workspace.shared.unit || descriptor.agentId || agentKey) };
+        // The lease key names the DISK, so a descriptor that arrives without a
+        // unit (an older registry entry, a hand-written one) must fall back to
+        // the root — never to `descriptor.agentId`: that keyed two members of one
+        // team onto one directory under two leases, each believing it held the
+        // lock. Same single rule as lib/agent-serving.js.
+        sharedWorkspace = { root, tenant, unit: unit || deriveSharedWorkspaceUnit(root) };
       } else {
         dataDir = path.join(home, "data");
         mkdirSync(dataDir, { recursive: true });
@@ -515,12 +532,34 @@ export function writeDeferredMcpPatch({ patchPath, entries }) {
 // null = no shared workspace declared — every caller stays inert.
 export const SHARED_CLAIM_MODE = Object.freeze({ CLAIM: "claim", REFUSE: "refuse", OFF: "off" });
 
+// The runner's claim loop takes this plan, never the raw descriptor's unit:
+// an older registry entry / hand-written one can carry a unit typed by a
+// deployer while the cell turn path derives the same disk's key from the root.
+// Claiming the hand-written label would put two locks on one directory; this
+// is the single decision point the claim loop reads. Child env keeps its
+// existing contract (it only reads the plan and is unaffected by this helper).
+export function claimUnitFromDescriptor(sharedWorkspace, env = {}) {
+  const plan = sharedClaimPlan(sharedWorkspace, env);
+  if (!plan || !sharedWorkspace?.root) return plan;
+  return { ...plan, unit: deriveSharedWorkspaceUnit(sharedWorkspace.root) };
+}
+
 export function sharedClaimPlan(sharedWorkspace, env = {}) {
   if (!sharedWorkspace || typeof sharedWorkspace !== "object") return null;
   const unit = String(sharedWorkspace.unit || "");
-  // Blank is missing: a whitespace tenant is not an owner, and claiming under
-  // it would create a lease namespace nobody else can reproduce.
-  const tenant = String(sharedWorkspace.tenant ?? "").trim();
+  // Same ONE normalization as the composition and the turn path
+  // (`normalizeWorkspaceTenant`: trim + lower), NOT a local `trim()`: the tenant
+  // is the lease NAMESPACE (`/v1/tenants/<tenant>/claim/<unit>`), and a runner
+  // that trimmed but kept the case claimed `Owner@Example.COM` while the turn
+  // path claimed `owner@example.com` on the same disk — two namespaces, two
+  // locks, no mutual exclusion. This module hands the descriptor in as
+  // `entry.metadata` (an older registry entry / a hand-written one), so it never
+  // arrives pre-normalized by `composeDescriptor`; a second normalization
+  // written here is exactly how the two paths drifted before.
+  // Blank stays blank: a whitespace tenant is not an owner (claiming under it
+  // would create a lease namespace nobody else can reproduce), so it falls
+  // through to refuse/off below.
+  const tenant = normalizeWorkspaceTenant(sharedWorkspace.tenant);
   if (tenant) return { mode: SHARED_CLAIM_MODE.CLAIM, tenant, unit };
   const serviceConfigured = Boolean(String(env.WORKSPACE_SERVICE_URL || env.FD_WORKSPACE_SERVICE || "").trim());
   return { mode: serviceConfigured ? SHARED_CLAIM_MODE.REFUSE : SHARED_CLAIM_MODE.OFF, tenant: "", unit };
@@ -999,18 +1038,26 @@ export async function materializePackHome({ homeRoot, packId: _packId, memberSpe
     const ws = spec.entry.metadata?.workspace;
     if (ws?.enabled === true && Number.isInteger(ws.quotaMb) && ws.quotaMb > 0) quotas.push(ws.quotaMb);
   }
-  const sharedMember = memberSpecs.find(
-    (s) => s.entry.metadata?.workspace?.enabled === true
-      && s.entry.metadata?.workspace?.shared && typeof s.entry.metadata.workspace.shared === "object"
-      && String(s.entry.metadata.workspace.shared.root || ""),
-  );
+  // The pod path consumes the same registry-entry shape as the solo path, so
+  // it applies the same contract: a string root is trimmed before deciding,
+  // and a blank / non-string root never opens a disk.
+  const rootOf = (s) => {
+    const shared = s.entry.metadata?.workspace?.shared;
+    if (s.entry.metadata?.workspace?.enabled !== true || !shared || typeof shared !== "object") return "";
+    return typeof shared.root === "string" ? shared.root.trim() : "";
+  };
+  const sharedMember = memberSpecs.find((s) => rootOf(s));
   if (sharedMember) {
     const sw = sharedMember.entry.metadata.workspace.shared;
-    dataDir = String(sw.root);
+    dataDir = rootOf(sharedMember);
+    const unit = typeof sw.unit === "string" ? sw.unit.trim() : "";
     sharedWorkspace = {
       root: dataDir,
-      tenant: String(sw.tenant || ""),
-      unit: String(sw.unit || sharedMember.entry.metadata?.agentId || sharedMember.entry.metadata?.packId || ""),
+      tenant: normalizeWorkspaceTenant(sw.tenant),
+      // One pod, one disk, one lease key — derived from the disk (not from a
+      // member's agent id) so co-hosted members and the single-member path
+      // agree on the key the claim loop and the child both use.
+      unit: unit || deriveSharedWorkspaceUnit(dataDir),
     };
     if (quotas.length) dataQuotaMb = Math.max(...quotas);
   } else if (memberSpecs.some((s) => s.entry.metadata?.workspace?.enabled === true)) {

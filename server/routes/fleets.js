@@ -179,7 +179,7 @@ import { compareVersions } from "../pack-projection.js";
 import { resolveReadPolicy, applyReadPolicy } from "../../lib/pack-memory.js";
 import { memoryRefClientFor, memoryRefSlug } from "../memory-refs.js";
 import * as engine from "../../task-engine.js";
-import { exportFleetToTemplate, buildPromotionContent, normalizeFleetWorkspace } from "../fleet-template.js";
+import { exportFleetToTemplate, buildPromotionContent, normalizeFleetWorkspace, castWorkspaceUpdate } from "../fleet-template.js";
 import { createConfigChangeProposal, runIterationCast, retryIterationCast } from "../fleet-iteration.js";
 import { provisionFleetFromTemplate, upgradeFleetFromTemplate } from "../fleet-provisioner.js";
 import { fleetBindingHealth } from "../../lib/fleet-binding-health.js";
@@ -2977,6 +2977,26 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         }
         return res.status(400).json({ error: out.error });
       }
+      // Re-cast convergence (land-fleet-workspace-shared-agent-declaration): the
+      // provisioner's dedup anchor answers `deduped: true` with the existing row
+      // and never reads the body again, so a body-carried `workspace` used to
+      // stop at this door — the supply domain said "/srv/new" (or cleared the
+      // disk) and the run domain answered 200 with the OLD root, still being
+      // written by the members' turns. The declaration MUST NOT stay in one
+      // host's store (openspec:shared-agent-workspace「舰队级共享盘声明在运行域
+      // 同形可读」), so a SUPPLIED override converges the existing row here. An
+      // absent one (undefined) writes nothing: a re-install stays byte-identical
+      // to the pre-change path. `workspaceSynced` reports what actually happened,
+      // so a client can never read "unchanged" as "applied".
+      if (out.deduped && workspaceOverride !== undefined) {
+        const plan = castWorkspaceUpdate(out.fleet?.workspace ?? null, workspaceOverride);
+        if (plan.write && out.fleet?.id) {
+          out.fleet = db.updateFleet(out.fleet.id, { workspace: plan.workspace }, auditMeta(req, "POST /api/fleets/from-template workspace sync"));
+          out.workspaceSynced = true;
+        } else {
+          out.workspaceSynced = false;
+        }
+      }
       // Team plugins land with the team (2.1): recomputed from every live
       // declaration, so a re-provision of an existing team is also a repair.
       syncFleetPlugins(db);
@@ -4799,6 +4819,15 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
             defaultModel: fleet.defaultModel ?? null,
             effort: fleet.effort ?? null,
             contextBudget: fleet.contextBudget ?? null,
+            // Fleet-level shared disk (openspec:shared-agent-workspace「舰队级共享盘
+            // 声明在运行域同形可读」): the list is a read face too, so the
+            // declaration rides it verbatim — `root` as declared, `members` not
+            // dropped, and nothing invented (`tenant`/`unit` are composition-time
+            // derivations, not part of the declaration). Undeclared = `null`, so a
+            // host reading only the list can never mistake "no declaration" for
+            // "an empty one". Detail/getFleet already carried it; omitting it here
+            // made the declaration vanish on the surface most hosts read first.
+            workspace: fleet.workspace ?? null,
             // Spend projection mirrors owner/board (same source of truth).
             spend: db.spendProjection(fleet.id),
             // The pending-decision count the nav badge reads (add-fleet-decision-lane
@@ -4894,10 +4923,25 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       if (!name || typeof name !== "string" || !name.trim()) {
         return res.status(400).json({ error: "Fleet name is required" });
       }
+      // Fleet-level shared disk (openspec:shared-agent-workspace「舰队级共享盘
+      // 声明在运行域同形可读」): creating a fleet is a WRITE face for the same
+      // declaration PATCH /:id accepts — before this, a body-carried `workspace`
+      // was dropped here while the caller got a 201, so a fleet read back `null`
+      // and the declaration never reached the run domain at all. Same shape gate
+      // as PATCH (`normalizeFleetWorkspace`): a malformed one is refused, not
+      // silently half-stored. Absent = null (undeclared is not `{}`).
+      let workspace = null;
+      if (req.body?.workspace !== undefined) {
+        workspace = normalizeFleetWorkspace(req.body.workspace);
+        if (workspace === undefined) {
+          return res.status(400).json({ error: "workspace must be {root: string, members?: string[]} or null" });
+        }
+      }
       const fleet = getFleetDatabase().createFleet({
         id: fleetId(),
         name: name.trim().slice(0, 120),
         ownerEmail: user.email,
+        workspace,
       });
       res.status(201).json({ fleet });
     } catch (err) {
@@ -5747,4 +5791,3 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   if (typeof guard === "function") app.use(mount, guard, router);
   else app.use(mount, router);
 }
-
