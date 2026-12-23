@@ -1,0 +1,88 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-merge-queue-preview-ci
+    harness: doubao
+    files:
+      - scripts/tide-merge-queue.mjs
+      - scripts/make-public-snapshot.mjs
+      - lib/tide-policy.js
+      - scripts/test-tide-merge-queue-preview-ci.mjs
+    acceptance:
+      - id: merge-queue-preview-atomic-land
+        kind: command-succeeds
+        command: node --test scripts/test-tide-merge-queue-preview-ci.mjs
+        note: |
+          新建 scripts/tide-merge-queue.mjs：change 进 landing 后把 drive/<change> 或交付 tip
+          rebase 到 main 生成 per-change 预览快照，只跑该批 CI + 契约 gate；绿 → 一次原子
+          merge/squash commit 落 main（info 带 changeId）；红/超时 → 只退该批（按
+          mergeQueue.maxAttemptsBeforeBlocked 重试后 blocked 具名），其它批不受影响。
+          策略读 lib/tide-policy.js（trainBatchSize=3、previewTimeoutMin=30、pinGreenBaseline、
+          maxAttemptsBeforeBlocked=2）。
+          测试：绿原子落 main；红只退该批另一批照常落 main；超时重试后 blocked。
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-merge-queue-preview-ci
+    needs: ["1.1"]
+    harness: doubao
+    files:
+      - scripts/tide-ci-reader.mjs
+      - scripts/tide-merge-queue.mjs
+      - scripts/tide-regate.mjs
+      - scripts/test-tide-merge-queue-preview-ci.mjs
+    acceptance:
+      - id: ci-reader-main-red-fix-forward-only
+        kind: command-succeeds
+        command: node --test scripts/test-tide-merge-queue-preview-ci.mjs
+        note: |
+          tide-ci-reader 增加预览快照判词；main 快照红只报 main 事故并按既有规则立 fix-ci-*，
+          不得传播成其它 change 的 merge 卡 skip_ci_pending 等待（基线 ci_collateral_wait_hours
+          358.1h 已结束 + 117.4h 在等）；pinGreenBaseline 时判官基线取最近绿快照。
+          测试：main 红不产生他批 merge wait；预览红判词落到该批。
+    cls: codeable
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: tide-merge-queue-preview-ci
+    needs: ["1.2"]
+    harness: doubao
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/tide-merge-queue.mjs
+      - lib/wave-ledger.js
+      - scripts/test-tide-merge-queue-preview-ci.mjs
+    acceptance:
+      - id: merge-card-driven-by-landed-event
+        kind: command-succeeds
+        command: node --test scripts/test-tide-merge-queue-preview-ci.mjs
+        note: |
+          合并队列接管 --merge 占位卡收口：只有队列 landed 事件（原子落 main 成功）才允许
+          merge 卡 done，保持 P1「交付是 main 祖先」硬判据；队列 blocked 时 merge 卡保持
+          ready/blocked 并带具名事件。测试：landed 才 done；未 landed 不 done。
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-merge-queue-preview-ci
+    needs: ["1.3"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate tide-merge-queue-preview-ci --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-merge-queue-preview-ci
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: verified
+        kind: command-succeeds
+        command: node --test scripts/test-tide-merge-queue-preview-ci.mjs
+    cls: codeable

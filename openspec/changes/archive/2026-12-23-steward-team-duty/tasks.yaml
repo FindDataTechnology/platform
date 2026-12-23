@@ -1,0 +1,47 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: steward-team-duty
+    files:
+      - packs/facet-steward-team/manifest.json
+      - docs/fleet-templates/facet-steward-team.seed.json
+      - lib/steward-team-duty.js
+      - test/steward-team-duty.test.mjs
+      - scripts/validate-steward-team-duty-acp.mjs
+      - openspec/changes/steward-team-duty/proposal.md
+      - openspec/changes/steward-team-duty/design.md
+      - openspec/changes/steward-team-duty/specs/facet-steward-team/spec.md
+      - openspec/changes/steward-team-duty/tasks.yaml
+    acceptance:
+      - id: steward-duty-contract
+        kind: command-succeeds
+        command: node --test test/steward-team-duty.test.mjs
+        note: "能力矩阵/偏好降级/无合规岗位失败/prompt 契约/不修改 manifest 正反例"
+      - id: steward-team-conservation
+        kind: command-succeeds
+        command: node scripts/test-facet-steward-team.mjs
+        note: "五岗被动无 cadence、1:1 preset 与编排守恒不被破坏"
+      - id: steward-starter-seed
+        kind: command-succeeds
+        command: node scripts/test-facet-steward-team-stories.mjs --story us-steward-official-starter --scenario A2
+        note: "官方种子仍过共享解析器且零 cadence"
+      - id: openspec-valid
+        kind: command-succeeds
+        command: npx openspec validate steward-team-duty --strict
+    cls: codeable
+  - id: "1.2"
+    kind: verify
+    role: tide-verifier
+    change: steward-team-duty
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: steward-duty-contract-verify
+        kind: command-succeeds
+        command: node --test test/steward-team-duty.test.mjs
+      - id: openspec-valid-verify
+        kind: command-succeeds
+        command: npx openspec validate steward-team-duty --strict
+    cls: codeable

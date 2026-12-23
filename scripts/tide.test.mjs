@@ -632,6 +632,7 @@ test("--role steward dispatches the steward lane and task_claims.role=tide-stewa
       // The fixture judges the lane/claim binding, not the gate: gate off
       // settles `ready` (exit 1), exactly like tide-budget-enforcement.
       GATE_WIRE_DISABLED: "1",
+      TIDE_HARNESS_HEALTH_GATE: "0",
       TIDE_CONVERGENCE_ROUNDS: "1",
       TIDE_SESSION_MAX_LIVE: "99",
       TIDE_SESSION_MAX_PER_HOUR: "999",
@@ -763,6 +764,7 @@ test("1.2 two cards bind different packs: card.source.tide.pack AND facetChatArg
       // The fixture judges the pack binding, not the gate: gate off settles
       // `ready` (exit 1), exactly like the steward fixture above.
       GATE_WIRE_DISABLED: "1",
+      TIDE_HARNESS_HEALTH_GATE: "0",
       TIDE_CONVERGENCE_ROUNDS: "1",
       TIDE_SESSION_MAX_LIVE: "99",
       TIDE_SESSION_MAX_PER_HOUR: "999",
