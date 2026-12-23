@@ -14,10 +14,12 @@ import {
   carrierVocabularySection,
   checkAvoidAliases,
   checkCarrierRoles,
+  checkConstraintRefs,
   checkNormCounts,
   checkRoleSet,
   checkVocabulary,
   countConstraintFiles,
+  extractConstraintRefs,
   extractNormCounts,
   isCountScopePath,
   languageSection,
@@ -86,6 +88,50 @@ test("group 2: norm-count extraction reads the number off the phrase", () => {
   // a count must not swallow the next phrase across punctuation
   assert.deepEqual(extractNormCounts("五条硬约束；四条硬约束"), [5, 4]);
   assert.deepEqual(extractNormCounts("没有硬约束常量"), []);
+});
+
+test("group 2: the two other real spellings of the same constant are read", () => {
+  // 真实 pack 里同一个常量有三种写法；旧实现只认第一种，另两种读出 [] ⇒
+  // 「现 7 个」过期而「七条」还对时，闸是绿的。
+  assert.deepEqual(extractNormCounts("工作区硬约束共 7 条"), [7]);
+  assert.deepEqual(extractNormCounts("硬约束（七条）"), [7]);
+  assert.deepEqual(extractNormCounts("以 finddata/constraints/*.md 实有文件为准，现 7 个"), [7]);
+  // 后置式必须带边界：否则「四条硬约束 五条硬约束」会被量成 4,5,5
+  assert.deepEqual(extractNormCounts("四条硬约束 五条硬约束"), [4, 5]);
+  // 「第五条」是位置，不是条数
+  assert.deepEqual(extractNormCounts("constraints/ 现 7 个，subproject-task 第五条"), [7]);
+  // 读数按出现位置排序，夹具才敢钉序列
+  assert.deepEqual(extractNormCounts("constraints/ 现 6 个，工作区七条硬约束"), [6, 7]);
+  // 目录式同样要带边界：「现 6 个」后面跟着散文不是一次声明
+  assert.deepEqual(extractNormCounts("constraints/ 现 6 个开发中"), []);
+});
+
+test("group 2b: constraint pointers must land on real files, not just a matching count", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "tide-norm-refs-"));
+  try {
+    writeFileSync(path.join(dir, "subproject-task.md"), "# c\n");
+    const strings = walkStrings(
+      { skills: [{ content: "指针 `constraints/subproject-task.md`；通配 `constraints/*.md`；占位 `constraints/<name>.md`" }] },
+      "manifest.json",
+    );
+    const scoped = scopedCountStrings(strings);
+    // 通配与占位不是具体指针，不收
+    assert.deepEqual(
+      extractConstraintRefs(scoped).map((r) => r.name),
+      ["subproject-task.md"],
+    );
+    assert.deepEqual(checkConstraintRefs(extractConstraintRefs(scoped), dir), []);
+    // 改名：目录里文件数不变（5 → 5 那类），条数判据全绿，只有身份判据看得出指针断了
+    rmSync(path.join(dir, "subproject-task.md"));
+    writeFileSync(path.join(dir, "subproject-scope.md"), "# c\n");
+    assert.equal(countConstraintFiles(dir), 1);
+    assert.deepEqual(
+      checkConstraintRefs(extractConstraintRefs(scoped), dir).map((r) => r.name),
+      ["subproject-task.md"],
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("group 2: expected count follows the real .md file population, not a fixed literal", () => {
@@ -385,6 +431,12 @@ function makeFixture({ roleAgents, constraintCount = 5 } = {}) {
     rootLanguage,
     PAAS_LANGUAGE,
     "",
+    // 技术节：指针 + 判据命令（真实 carrier 的 `tide-constraint-reflex` 就是逐条
+    // `finddata/constraints/<name>.md`）。组 ②b 靠它发现「数对了但指针断了」。
+    "## 技术规范",
+    "",
+    "**指针**：`constraints/c0.md`（判据命令 `node scripts/check-tide-norm-drift.mjs`）",
+    "",
   ].join("\n");
 
   const agents = roleAgents.map((id) => ({
@@ -484,6 +536,49 @@ test("e2e: a consistent fixture is green; breaking each group turns rc=1 with a 
     assert.match(g4b.stderr, /group 4 `_Avoid_` drift for 「根正名甲」/);
     assert.match(g4b.stderr, /not in source \[根反名丙\]/);
     writeFileSync(fx.rolesPath, JSON.stringify(roles, null, 2));
+  } finally {
+    rmSync(fx.tmp, { recursive: true, force: true });
+  }
+});
+
+test("e2e: renaming a constraint file is red even though the count is unchanged", async () => {
+  const roleAgents = await roleAgentsValue();
+  const fx = makeFixture({ roleAgents });
+  try {
+    const green = runGate(["--pack", fx.packs], { FIND_DATA_ROOT: fx.tmp });
+    assert.equal(green.rc, 0, green.stderr);
+
+    // 改名前后的文件数都是 5：只比条数的判据对这一手完全瞎。
+    rmSync(path.join(fx.tmp, "constraints", "c0.md"));
+    writeFileSync(path.join(fx.tmp, "constraints", "c0-renamed.md"), "# c\n");
+    assert.equal(readFileSync(path.join(fx.tmp, "constraints", "c0-renamed.md"), "utf8").length > 0, true);
+
+    const red = runGate(["--pack", fx.packs], { FIND_DATA_ROOT: fx.tmp });
+    assert.equal(red.rc, 1, red.stderr);
+    assert.match(red.stderr, /group 2 .*points at constraints\/c0\.md, which does not exist/);
+    // 条数那一组没有报——证明这条红确实是身份判据抓到的，不是条数偶然变化
+    assert.doesNotMatch(red.stderr, /says \d+ 条硬约束/);
+  } finally {
+    rmSync(fx.tmp, { recursive: true, force: true });
+  }
+});
+
+test("e2e: a stale 「现 N 个」 spelling is red while the 「N 条硬约束」 string is still right", async () => {
+  const roleAgents = await roleAgentsValue();
+  const fx = makeFixture({ roleAgents });
+  try {
+    const fleet = JSON.parse(readFileSync(fx.fleetPath, "utf8"));
+    writeFileSync(
+      fx.fleetPath,
+      JSON.stringify(
+        { ...fleet, description: `${fleet.description}（以 finddata/constraints/*.md 实有文件为准，现 9 个）` },
+        null,
+        2,
+      ),
+    );
+    const red = runGate(["--pack", fx.packs], { FIND_DATA_ROOT: fx.tmp });
+    assert.equal(red.rc, 1, red.stderr);
+    assert.match(red.stderr, /group 2 .*\.description says 9 条硬约束, constraints\/\*\.md has 5 file/);
   } finally {
     rmSync(fx.tmp, { recursive: true, force: true });
   }

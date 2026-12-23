@@ -48,17 +48,28 @@ export function checkRoleSet(roleAgentValues, packAgentIds) {
 // 中间允许短修饰（「五条工作区硬约束」），用标点作栅栏防跨句吞词、惰性防止
 // 跨过相邻的「…硬约束」短语把下一个数字一起吃掉。
 const COUNT_RE = /([一二三四五六七八九十\d]+)\s*条[^，。；、\n]{0,8}?硬约束/g;
+// 同一个常量在真实 pack 里还有两种拼法，旧实现一种都不认（`extractNormCounts`
+// 对下面两句返回 `[]`）：数字在短语之后「工作区硬约束共 7 条」，以及以 constraints
+// 目录计的「以 finddata/constraints/*.md 实有文件为准，现 7 个」。只认前一种时，
+// 一处「现 7 个」写成过期数字而「七条」那处恰好还对，闸就是绿的——常量与真实文件
+// 已经不一致，却没有任何一组喊。三条正则都必须带边界：后置式若不带，「四条硬约束
+// 五条硬约束」会从第一句的「硬约束」上再读出一个 5（把一个常数量成两个）。
+const COUNT_POST_RE = /硬约束\s*(?:共|计|现有|现|有)?\s*[（(]?\s*([一二三四五六七八九十\d]+)\s*条(?=[）),，。；\n]|$)/g;
+const COUNT_DIR_RE = /constraints[^\n。；]{0,24}?(?:现|共)\s*([一二三四五六七八九十\d]+)\s*个(?=[）),，。；\n]|$)/g;
 const CN_DIGITS = Object.freeze({ 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 });
 
 const toCount = (raw) => (/^\d+$/.test(raw) ? Number(raw) : CN_DIGITS[raw]);
 
+/** 三种拼法一起读，按出现位置排序（同一份文本的读数顺序必须稳定，否则夹具不敢钉序列）。 */
 export function extractNormCounts(text) {
-  const out = [];
-  for (const m of String(text).matchAll(COUNT_RE)) {
-    const n = toCount(m[1]);
-    if (Number.isFinite(n)) out.push(n);
+  const hits = [];
+  for (const re of [COUNT_RE, COUNT_POST_RE, COUNT_DIR_RE]) {
+    for (const m of String(text).matchAll(re)) {
+      const n = toCount(m[1]);
+      if (Number.isFinite(n)) hits.push({ at: m.index, n });
+    }
   }
-  return out;
+  return hits.sort((a, b) => a.at - b.at).map((h) => h.n);
 }
 
 export function countConstraintFiles(dir) {
@@ -89,6 +100,36 @@ export function checkNormCounts(strings, expected) {
     }
   }
   return findings;
+}
+
+// ── ②b 指针身份：数对了不等于指对了 ────────────────────────────────────────
+// 只比条数时，`constraints/subproject-task.md` 改名为 `constraints/subproject-scope.md`
+// 而文本不动 = 条数仍是 7、七条指针全断（真实 pack 的 `tide-constraint-reflex` 就逐条写着
+// `finddata/constraints/<name>.md`，7 条）。数字对、名字错，判据看不出来。所以声明字段里
+// 每个 `constraints/<name>.md` 引用都必须落到实有文件上；通配 `constraints/*.md` 与
+// 占位 `constraints/<name>.md` 不是具体指针，不收。
+const CONSTRAINT_REF_RE = /constraints\/([\w.-]+\.md)/g;
+
+export function extractConstraintRefs(strings) {
+  const refs = [];
+  for (const { file, path: where, text } of strings) {
+    for (const m of String(text).matchAll(CONSTRAINT_REF_RE)) {
+      refs.push({ file, path: where, name: m[1] });
+    }
+  }
+  return refs;
+}
+
+export function checkConstraintRefs(refs, dir) {
+  const dead = [];
+  const seen = new Set();
+  for (const ref of refs) {
+    const key = `${ref.file}\u0000${ref.path}\u0000${ref.name}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (!existsSync(path.join(dir, ref.name))) dead.push(ref);
+  }
+  return dead;
 }
 
 // ── ③ carrier 注入岗位 ──────────────────────────────────────────────────────
@@ -259,10 +300,35 @@ export function selfTest() {
 
   // ②
   assert.deepEqual(extractNormCounts("四条硬约束 五条硬约束 7 条硬约束 五条工作区硬约束"), [4, 5, 7, 5]);
+  // ② 的另外两种真实拼法：数字在短语之后、以 constraints 目录计。
+  assert.deepEqual(extractNormCounts("工作区硬约束共 7 条"), [7]);
+  assert.deepEqual(extractNormCounts("硬约束（七条）"), [7]);
+  assert.deepEqual(extractNormCounts("以 finddata/constraints/*.md 实有文件为准，现 7 个"), [7]);
+  assert.deepEqual(extractNormCounts("constraints/ 现 7 个，subproject-task 第五条"), [7]);
+  // 后置式必须带边界，否则相邻两个短语会被数成一个（「四条硬约束 五条硬约束」→ 4,5 不是 4,5,5）
+  assert.deepEqual(extractNormCounts("四条硬约束 五条硬约束"), [4, 5]);
+  // 「第五条」是位置不是条数：「subproject-task 第五条」不产生常量
+  assert.deepEqual(extractNormCounts("constraints/ 现 7 个，subproject-task 第五条"), [7]);
   assert.deepEqual(checkNormCounts([{ file: "m.json", path: ".x", text: "五条硬约束" }], 5), []);
   assert.deepEqual(checkNormCounts([{ file: "m.json", path: ".x", text: "五条硬约束" }], 7), [
     { file: "m.json", path: ".x", expected: 7, actual: 5 },
   ]);
+  // ②b 指针身份：数对、名字不存在 → 红（只比条数的旧实现过不了这一条）
+  {
+    const dir = mkdtempSync(path.join(tmpdir(), "norm-drift-refs-"));
+    try {
+      writeFileSync(path.join(dir, "a.md"), "# a\n");
+      const strings = walkStrings({ skills: [{ content: "见 `constraints/a.md` 与 `constraints/*.md`" }] }, "m.json");
+      const scoped = scopedCountStrings(strings);
+      assert.equal(extractConstraintRefs(scoped).length, 1); // 通配不收
+      assert.deepEqual(checkConstraintRefs(extractConstraintRefs(scoped), dir), []);
+      rmSync(path.join(dir, "a.md"));
+      const dead = checkConstraintRefs(extractConstraintRefs(scoped), dir);
+      assert.deepEqual(dead.map((d) => d.name), ["a.md"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
   // 判据必须跟随真实文件集体移动，不是钉字面量：临时目录 5 → 6 个 .md，
   // 同一个「五条」先绿后红（钉死 5 的实现过不了这一条）。
   {
@@ -450,6 +516,12 @@ async function runFull(dir) {
   for (const f of checkNormCounts(scoped, expected)) {
     findings.push(
       `group 2 ${f.file} ${f.path} says ${f.actual} 条硬约束, constraints/*.md has ${f.expected} file(s)`,
+    );
+  }
+  // 条数对、名字断：改名不动文本时 count 恒等，只有身份能看出来（7 条指针各自点名）。
+  for (const d of checkConstraintRefs(extractConstraintRefs(scoped), constraintsDir)) {
+    findings.push(
+      `group 2 ${d.file} ${d.path} points at constraints/${d.name}, which does not exist in ${constraintsDir} (dead pointer)`,
     );
   }
 
