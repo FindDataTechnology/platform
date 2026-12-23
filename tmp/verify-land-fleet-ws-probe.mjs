@@ -919,6 +919,64 @@ await judgeAsync("S20 计费/配额两面与其它声明面同一 trim 契约（
   return { billedRoots: billed.map((b) => b.root), blankBilled: 0, quotaUsageMb: events[0].payload.usage_mb };
 });
 
+// ── Scenario 21: the agent-level declaration must pass the REAL install gate ─
+// The delta's fourth scenario is "agent 单独声明照旧生效". `resolveSharedWorkspace`
+// consumes `serving.workspace.shared`, but the shared manifest gate
+// (`validatePackManifest`) used to reject it as an unknown key — so the only way
+// to reach that scenario was to hand-write a registry entry. This scenario drives
+// the supported path end to end: a real manifest → the SAME validator the install
+// and publish faces run → composeDescriptor → materializeAgentHome on a real dir.
+await judgeAsync("S21 agent 单独声明走通真实安装链（manifest gate → compose → 真盘）", async () => {
+  const { validatePackManifest } = await import(path.join(REPO, "lib/pack-manifest.js"));
+  const sharedRoot = path.join(ROOT, "s21-shared");
+  fs.mkdirSync(sharedRoot, { recursive: true });
+  const manifest = {
+    name: "shared-ws-pack",
+    agents: [
+      {
+        id: "analyst",
+        name: "分析师",
+        persona: "p",
+        serving: {
+          protocol: "a2a",
+          workspace: { enabled: true, shared: { root: sharedRoot, tenant: "Owner@Example.COM " } },
+        },
+      },
+    ],
+  };
+  // ① The real gate the install/publish faces run must accept the declaration.
+  assert.deepEqual(validatePackManifest(manifest), [], "agent 级 shared 声明必须过真安装门");
+  // ② A really-bad declaration is still refused by that same gate (not 恒绿).
+  const bad = structuredClone(manifest);
+  bad.agents[0].serving.workspace.shared = { root: "   " };
+  const badErrors = validatePackManifest(bad).filter((e) => String(e.error).includes("workspace"));
+  assert.equal(badErrors.length, 1, "空白 root 必须被安装门拒收");
+  assert.match(badErrors[0].error, /shared\.root/);
+  // ③ The descriptor + real materialization agree on the declared disk, and the
+  //    tenant reaches the claim plan in the one normalized form.
+  const descriptor = composeDescriptor({
+    packId: "shared-ws-pack",
+    version: 1,
+    manifest,
+    agent: manifest.agents[0],
+    skillPaths: [],
+    deployerEmail: "owner@example.com",
+  });
+  assert.equal(descriptor.workspace.workspaceSource, "agent");
+  const spec = await materializeAgentHome({
+    homeRoot: path.join(ROOT, "s21-home"),
+    agentKey: "shared-ws-pack-analyst",
+    entry: { metadata: descriptor },
+    skillContents: {},
+    mcpServers: [],
+  });
+  assert.equal(spec.dataDir, sharedRoot, "运行时落点必须是声明盘根");
+  const plan = sharedClaimPlan(spec.sharedWorkspace, { WORKSPACE_SERVICE_URL: "http://ws" });
+  assert.equal(plan.mode, "claim");
+  assert.equal(plan.tenant, "owner@example.com");
+  return { gateErrors: 0, badRefused: badErrors[0].error, dataDir: spec.dataDir, tenant: plan.tenant };
+});
+
 const failed = results.filter((r) => r.status !== "PASS");
 console.log(`\n── summary: ${results.length - failed.length}/${results.length} PASS, ${failed.length} FAIL`);
 if (failed.length) console.log(`FAILED: ${failed.map((f) => f.id).join(" | ")}`);

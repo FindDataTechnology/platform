@@ -106,6 +106,35 @@ await test("manifest: runtime configuration cannot be smuggled into workspace (u
   assert.match(errs[0].error, /unknown key 'path'/);
 });
 
+// The delta's own agent-level field must survive the SAME gate the install /
+// publish path runs. `serving.workspace.shared` is what composeDescriptor
+// consumes (resolveSharedWorkspace), so a manifest that declares it must not be
+// rejected as an "unknown key" — otherwise "agent 单独声明照旧生效" can only be
+// reached by hand-writing a registry entry, never by publishing a pack.
+await test("manifest: agent-level serving.workspace.shared passes the gate (it is the field compose consumes)", () => {
+  const shared = { root: "/srv/shared", tenant: "owner@example.com" };
+  for (const workspace of [
+    { enabled: true, shared },
+    { enabled: true, quotaMb: 1024, shared },
+    // Older entries may carry `unit` (an internal lease key, never a declaration
+    // field) — the gate must not be the reason a compatible entry cannot install.
+    { enabled: true, shared: { ...shared, unit: "legacy-hand-written-unit" } },
+  ]) {
+    assert.equal(wsErrors(manifestWith(workspace)).length, 0, JSON.stringify(workspace));
+  }
+
+  // The gate still refuses shapes the consumers drop: a blank / non-object root
+  // is not a declaration, and an unknown key remains an error (it is neither the
+  // legacy volume request nor the shared-disk declaration).
+  for (const shared of [{ root: "" }, { root: "   " }, { root: 42 }, {}, "not-an-object", null]) {
+    const errs = wsErrors(manifestWith({ enabled: true, shared }));
+    assert.equal(errs.length, 1, `shared=${JSON.stringify(shared)}`);
+    assert.match(errs[0].error, /shared/);
+  }
+  assert.equal(wsErrors(manifestWith({ enabled: true, shared: { root: "/srv/x", tenant: 42 } })).length, 1);
+  assert.equal(wsErrors(manifestWith({ enabled: true, shared: { root: "/srv/x", unknownKey: 1 } })).length, 1);
+});
+
 // ── Materialization (compose.materializeAgentHome) ───────────────────────────
 
 await test("materialize: enabled → <home>/data created; UPGRADE (re-materialize) preserves its content", async () => {
