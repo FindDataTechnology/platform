@@ -112,7 +112,27 @@ function deliveredBlueprintRows(rolesManifest, agent) {
 // tool name AND the server name: a `playwright-mcp` server with a neutral
 // `snapshot` leaf is still browser automation. `ego` covers the ego-browser
 // lane's tool family.
-export const TIDE_PROPOSER_FORBIDDEN_PREFIXES = Object.freeze(["playwright", "browser", "ego"]);
+//
+// The family list is not "whatever we remembered": the platform's own starter
+// registry (`market-starters.json`) files a `puppeteer` MCP under
+// `category: "Browser"`, and the original three-prefix table did not match it —
+// measured 2026-12-23 on a live-pack clone with the pack allowlist, the role
+// `mcpServers` / `mcpTools`, and the injected duty table all agreeing, the
+// validator returned `ok=true codes=[]` while `effectiveMcpTools` really
+// delivered `{"puppeteer": ["snapshot"]}`. A ban whose families come from a
+// hand-kept list is one registry entry away from reading green, so the driver
+// products the registry actually names are listed explicitly. Order matters:
+// `chromium` sits before `chrome` so it resolves to its own family.
+export const TIDE_PROPOSER_FORBIDDEN_PREFIXES = Object.freeze([
+  "playwright",
+  "puppeteer",
+  "selenium",
+  "webdriver",
+  "chromium",
+  "chrome",
+  "browser",
+  "ego",
+]);
 
 /** The browser-class family a tool name belongs to, or null when it is clean. */
 export function proposerForbiddenTool(tool) {

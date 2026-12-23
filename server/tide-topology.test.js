@@ -1313,12 +1313,25 @@ test("red: every declared registry-search family is reachable by BOTH detectors 
   }
 });
 
-// The browser ban names THREE prefix families; the cases above exercise
-// `playwright` and `browser` but never `ego` (measured 2026-12-23: blanking
-// the `ego` entry left the suite green). Same table-driven treatment.
+// The browser ban's families must stay reachable one at a time. Measured
+// 2026-12-23: blanking the `ego` entry left the suite green, so the table got
+// this driven case. Same measurement one round later on the family LIST: the
+// platform's own starter registry (`market-starters.json`) files `puppeteer`
+// under `category: "Browser"`, and the original three-prefix table did not
+// match it — with the pack allowlist, the role `mcpServers` / `mcpTools`, and
+// the injected duty table all agreeing, the validator returned
+// `ok=true codes=[]` while `effectiveMcpTools` really delivered
+// `{"puppeteer": ["snapshot"]}`. Keeping the spelling table equal to the
+// constant is what makes a new family judge-able: adding a prefix reds here
+// until its spellings and the clean list are re-argued.
 test("red: every browser-class prefix is reachable, including the ego lane", () => {
   const spellings = {
     playwright: ["playwright", "playwright-mcp", "Playwright_MCP"],
+    puppeteer: ["puppeteer", "puppeteer-mcp", "Puppeteer_MCP"],
+    selenium: ["selenium", "selenium-mcp", "Selenium_Grid"],
+    webdriver: ["webdriver", "webdriver-mcp", "webdriver_io"],
+    chromium: ["chromium", "chromium-mcp"],
+    chrome: ["chrome", "chrome-devtools", "Chrome_MCP"],
     browser: ["browser", "browser-use", "browser_snapshot"],
     ego: ["ego", "ego-browser", "ego_lite"],
   };
@@ -1334,10 +1347,77 @@ test("red: every browser-class prefix is reachable, including the ego lane", () 
     }
   }
   // `browserless-docs` is deliberately absent: it starts with the `browser`
-  // prefix, and the contract books by PREFIX, so it is a hit by design.
-  for (const clean of ["fd-memory", "websearch", "chrome-tools", "headless-docs"]) {
+  // prefix, and the contract books by PREFIX, so it is a hit by design. Same
+  // for `chrome-tools` / `headless-chrome`: the ban is post-level, so a
+  // chrome-shaped name is a hit whether or not the tool is "only" a devtools
+  // helper — the clean list must not quietly excuse a family it now names.
+  for (const clean of ["fd-memory", "websearch", "headless-docs", "example-mcp"]) {
     assert.equal(proposerForbiddenServer(clean), null, `'${clean}' must not be booked as a browser server`);
   }
+});
+
+// The browser family list is a hand-kept table, so nothing in the suite above
+// would notice a browser product the platform ALREADY ships. Measured
+// 2026-12-23: `market-starters.json` (tracked in this repo) files `puppeteer`
+// under `category: "Browser"`, the original three-prefix table did not match
+// it, and a four-book-consistent proposer face returned `ok=true codes=[]`
+// while `effectiveMcpTools` really delivered `{"puppeteer": ["snapshot"]}`.
+// This case anchors the family list to that registry: every Browser-category
+// starter must be booked, and the registry-named one must red on a face where
+// every book agrees.
+test("red: every Browser-category starter in the platform registry is booked by the browser ban", () => {
+  const starters = JSON.parse(fs.readFileSync(path.join(REPO, "market-starters.json"), "utf8"));
+  const browserStarters = (starters?.mcpServers ?? []).filter((m) => m?.category === "Browser");
+  assert.ok(
+    browserStarters.length > 0,
+    "market-starters.json names no Browser-category server — the registry anchor would be vacuous",
+  );
+  const unmatched = browserStarters.filter((m) => !proposerForbiddenServer(m.name) && !proposerForbiddenTool(m.name));
+  assert.deepEqual(
+    unmatched.map((m) => m.name),
+    [],
+    "every Browser-category starter must resolve to a browser family",
+  );
+});
+
+// The registry anchor above is a table check; this half proves the ban reaches
+// the validator on the registry-named family, with every book agreeing.
+test("red: a registry-named browser starter still reds when all four books agree", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const starters = JSON.parse(fs.readFileSync(path.join(REPO, "market-starters.json"), "utf8"));
+  const registryName = (starters?.mcpServers ?? []).find((m) => m?.category === "Browser")?.name;
+  assert.equal(typeof registryName, "string", "the starter registry names no Browser-category server");
+
+  const planted = clone(rolesManifest);
+  planted.mcpServers.push({ registryName, allowTools: ["snapshot"] });
+  const proposer = planted.agents.find((a) => a.id === "tide-proposer");
+  proposer.resources.mcpServers = [...proposer.resources.mcpServers, registryName];
+  proposer.resources.mcpTools[registryName] = ["snapshot"];
+  // Runtime half first: the leaf REALLY arrives, so the red below is about a
+  // delivered capability, not a declaration the validator happens to see.
+  assert.deepEqual(
+    effectiveMcpTools(planted, proposer)[registryName],
+    ["snapshot"],
+    "runtime check: the registry-named browser starter must materialize",
+  );
+  const books = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "snapshot"],
+  };
+  const res = validateTideTopology({ rolesManifest: planted, fleetManifest, roleTools: books });
+  assert.equal(res.ok, false, `a four-book-consistent '${registryName}' face must not pass`);
+  assert.ok(
+    res.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-proposer/.test(e.error) &&
+        new RegExp(registryName).test(e.error),
+    ),
+    `no FORBIDDEN naming the registry browser starter '${registryName}': ${JSON.stringify(res.errors)}`,
+  );
+
+  // Green half: the live pack carries no registry-named browser starter.
+  assert.equal(validateTideTopology({ rolesManifest, fleetManifest }).ok, true);
 });
 
 // The browser ban has one face no case could see: a browser leaf DECLARED in
