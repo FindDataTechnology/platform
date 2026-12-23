@@ -5720,10 +5720,15 @@ function facetChatRunner() {
       // （scripts/acp-cdp-bridge.mjs；spike 14:26–14:35 实测：桌面通道无 429，写文件+跑命令 OK，
       // facet chat --harness doubao 6s 回 end_turn）。只注入本卡子进程：claude 及其降档不受影响。
       // 关闸：TIDE_DOUBAO_CDP_BRIDGE=0；未设时默认取仓库 scripts/acp-cdp-bridge.mjs（存在才启）。
+      // 2026-12-23 巡检扩到 doubao-acp：官方 ACP CLI 2.41.1 的 session/new 间歇 -32603
+      // "invalid argument"（面聊复现；重装同版本无效），小卡 doubao-acp 反复
+      // ENV_INFRA_ERROR→ready。facet 侧同样是 --harness doubao，同样注入桥；
+      // 记账/限额/冷却仍按 tide 通道名 doubao-acp 分桶，互不影响。
       {
         const rawBridge = process.env.TIDE_DOUBAO_CDP_BRIDGE;
         const bridgePath = rawBridge === "0" ? "" : (rawBridge || path.join(REPO_ROOT, "scripts", "acp-cdp-bridge.mjs"));
-        if (taskHarness.harness === "doubao-cdp" && bridgePath && existsSync(bridgePath)) env.FACET_ACP_BIN = bridgePath;
+        const bridged = taskHarness.harness === "doubao-cdp" || taskHarness.harness === "doubao-acp";
+        if (bridged && bridgePath && existsSync(bridgePath)) env.FACET_ACP_BIN = bridgePath;
       }
       // ── steward 回合产出探针（tide-steward-agent-execution 1.1 ①）───────────
       // F16：steward 回合零产出（无提交、无 notes、无文件），卡留 queued 直到
