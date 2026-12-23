@@ -111,6 +111,7 @@ import {
 import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { terminalImplementIds } from "../lib/plan-terminal.js";
 import { loadEffectivePolicy } from "../lib/tide-policy.js";
+import { resolveChangeBatchPolicy } from "../lib/tide-policy.js";
 import { trailingBlockedVerdictEvents, BLOCKED_VERDICT_EVENT } from "../lib/blocked-verdict.js";
 import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
 import { cardTierInputOf, tieredHarnessBySize, isBigCardTask, choose429FallbackHarness, applyBigCardCapacityFallback, applyDisabledHarnessRemap, isDoubaoPrimaryHarness, BIG_CARD_FALLBACK_POOL_ID, BIG_CARD_FALLBACK_POOL_DEFAULT } from "./lib/harness-tiering.mjs";
@@ -2034,6 +2035,95 @@ export function prioritizeOffersForBudget({ offers = [], admittedThisRun = [], l
   const fresh = (offers ?? []).filter((t) => !continued.has(taskIdOf(t)));
   const ordered = [...carrying, ...fresh];
   return Number.isFinite(limit) ? ordered.slice(0, Math.max(0, limit)) : ordered;
+}
+
+/**
+ * 同 change 的批内并发选卡（tide-intra-change-parallel 1.1，纯函数）。
+ *
+ * 输入是「本 round 已排好序的 offered 卡」，输出本次真正可派发的子集：
+ *   · merge 卡不受批内上限约束（它收口整个 change，不是并行写面）；
+ *   · 同 change 并发上限取策略值（默认 3），已计入正在跑（leased/running）的卡；
+ *   · 白名单与同 change 在跑卡相交 → 本拍不领（serialize；不并行写同一文件）。
+ *
+ * `activeByChange` 由调用方从台账真读（listActiveClaimSlices），所以本函数只做
+ * 判定不读 IO——测试可以直接喂真实形状。
+ */
+export function planIntraChangeAdmission({
+  offers = [],
+  activeSlices = [],
+  policyOf = null,
+  policy = null,
+  verdictOf = null,
+} = {}) {
+  if (typeof verdictOf !== "function") {
+    throw new Error("planIntraChangeAdmission: verdictOf (intraChangeClaimVerdict) is required — the claim gate and the selector must share one judge");
+  }
+  const admitted = [];
+  const deferred = [];
+  const takenByChange = new Map();
+  const activeByChange = new Map();
+  for (const slice of Array.isArray(activeSlices) ? activeSlices : []) {
+    const change = String(slice?.changeId ?? "").trim();
+    if (!change) continue;
+    // 与 claim 闸同一收窄面：只有 tide 卡参与批内并发。直接 createTask 的旧
+    // 行（fixture / 一次性探针）不该把这里的预演带偏。
+    if (slice?.tideCard === false) continue;
+    if (!["leased", "running"].includes(String(slice?.status ?? ""))) continue;
+    if (!activeByChange.has(change)) activeByChange.set(change, []);
+    activeByChange.get(change).push(slice);
+  }
+  for (const offer of Array.isArray(offers) ? offers : []) {
+    if (!offer?.taskId) continue;
+    if (isMergeOffer(offer)) { admitted.push(offer); continue; }
+    const change = String(changeOfCard(offer) ?? "").trim();
+    if (!change) { admitted.push(offer); continue; }
+    const resolved = typeof policyOf === "function" ? policyOf(offer) : (policy ?? null);
+    const cap = Number.isFinite(Number(resolved?.maxConcurrentCardsPerChange)) && Number(resolved.maxConcurrentCardsPerChange) >= 1
+      ? Number(resolved.maxConcurrentCardsPerChange)
+      : 3;
+    const conflictPolicy = resolved?.conflictPolicy ?? "serialize";
+    const running = activeByChange.get(change) ?? [];
+    const picked = takenByChange.get(change) ?? [];
+    const peers = [...running, ...picked];
+    const verdict = verdictOf({
+      task: {
+        taskId: offer.taskId,
+        changeId: change,
+        fileWhitelist: offer[TASK_FIELDS.fileWhitelist] ?? offer.fileWhitelist ?? [],
+      },
+      peers,
+      mergeCard: isMergeOffer(offer),
+      maxConcurrentCardsPerChange: cap,
+      conflictPolicy,
+    });
+    if (!verdict.ok) {
+      deferred.push({
+        taskId: offer.taskId,
+        changeId: change,
+        reason: verdict.code,
+        maxConcurrentCardsPerChange: cap,
+        intersecting: verdict.intersecting ?? null,
+        holder: verdict.holder ?? null,
+      });
+      continue;
+    }
+    admitted.push(offer);
+    if (!takenByChange.has(change)) takenByChange.set(change, []);
+    takenByChange.get(change).push({
+      taskId: offer.taskId,
+      changeId: change,
+      status: "running",
+      fileWhitelist: offer[TASK_FIELDS.fileWhitelist] ?? offer.fileWhitelist ?? [],
+    });
+  }
+  return { admitted, deferred };
+}
+
+function isMergeOffer(offer) {
+  if (!offer) return false;
+  if (String(offer.kind ?? "") === "merge") return true;
+  const role = offer?.card?.source?.tide?.role ?? offer?.role ?? null;
+  return String(offer.taskId ?? "").endsWith("--merge") || role === MERGE_PLACEHOLDER_ROLE;
 }
 
 /**
@@ -4067,6 +4157,10 @@ const {
   // 向 import server），漂移由 scripts/test-tide-write-face-wire.mjs 对拍。
   refuseTaskForWriteFacePollution,
   writeTx,
+  // 同 change 卡级并发（tide-intra-change-parallel 1.1）：选卡与 claim 共用同一判据，
+  // 在跑卡的读面与 claim 闸的「peers」是同一条 SQL（lib/wave-ledger.js）。
+  intraChangeClaimVerdict,
+  listActiveClaimSlices,
 } = await import("../lib/wave-ledger.js");
 // Runner lifecycle (harden-tide-runner-lifecycle 1.1): the process, not just
 // dispatchTask, must release the claims it holds. A SIGTERM'd turn used to leave
@@ -5942,6 +6036,27 @@ try {
     // dispatch-side twin of the "steward 不能重派分卡" refusal above.
     const ownTaskIds = new Set(built.map((b) => b.taskId));
     const ownOffers = (waveId) => ownOffersOf(listTaskOffers(waveId), ownTaskIds);
+    // 同 change 卡级并发（tide-intra-change-parallel 1.1）：策略按 change 读一次
+    // （卡面 `source.tide.intraChangePolicy` 让 tasks.yaml `policy:` 生效），选卡侧
+    // 只用它做预演；真正的排他判定在 claimTask 的同一事务里（lib/wave-ledger.js）。
+    const intraPolicyByChange = new Map();
+    const intraPolicyFor = (changeId) => {
+      const key = String(changeId ?? "");
+      if (intraPolicyByChange.has(key)) return intraPolicyByChange.get(key);
+      const card = built.find((b) => b.change === changeId)?.card ?? null;
+      let policy;
+      try {
+        const override = card?.source?.tide?.intraChangePolicy ?? card?.source?.tide?.policy ?? null;
+        policy = resolveChangeBatchPolicy({ repoDir: repoRoot, changeId: key, changeOverride: override });
+      } catch {
+        policy = { maxConcurrentCardsPerChange: 3, conflictPolicy: "serialize", policySha: null };
+      }
+      if (Array.isArray(policy.overrideRejected) && policy.overrideRejected.length > 0) {
+        console.error(`[tide-run-backlog] ${changeId}: 策略覆盖被拒 ${policy.overrideRejected.join(", ")}（change override 只允许白名单字段；已用下层策略）`);
+      }
+      intraPolicyByChange.set(key, policy);
+      return policy;
+    };
     for (let round = 1; round <= maxRounds; round += 1) {
       // Pre-dispatch slot check (read-only) → dispatch with one admit each.
 // A refused task is never dispatched: it stays `offered` (the correct "still owed
@@ -5949,8 +6064,26 @@ try {
 // by admitSession itself, and the reason is printed with the report below.
       const openOffers = ownOffers(dispatchWaveId);
       const dispatchable = openOffers.filter((t) => !refusedThisRun.has(t.taskId));
+      // 本拍只领「与同 change 在跑卡不相交且未到上限」的卡；被挡的留 offered，
+      // 由后续 round（前一张 settle 后）再判。判定是纯函数，输入是真台账行。
+      const activeSlices = (() => {
+        try { return listActiveClaimSlices({ repo: repoRoot }); } catch { return []; }
+      })();
+      const intraPlan = planIntraChangeAdmission({
+        offers: dispatchable,
+        activeSlices,
+        policyOf: (offer) => intraPolicyFor(changeOfCard(offer)),
+        verdictOf: intraChangeClaimVerdict,
+      });
+      for (const d of intraPlan.deferred) {
+        if (d.reason === "change_conflict") {
+          console.log(`[tide-run-backlog] ${d.taskId}: 同 change 白名单与在跑卡相交（${(d.intersecting ?? []).join(", ")}）——本拍留 offered（conflictPolicy=serialize）`);
+        } else if (d.reason === "change_concurrency_cap") {
+          console.log(`[tide-run-backlog] ${d.taskId}: 同 change 并发已达上限 ${d.maxConcurrentCardsPerChange}——本拍留 offered`);
+        }
+      }
       // Ordering, then the --limit cut: inherited rounds take the slots first.
-      const offeredNow = prioritizeOffersForBudget({ offers: dispatchable, admittedThisRun, limit: limitPerRound });
+      const offeredNow = prioritizeOffersForBudget({ offers: intraPlan.admitted, admittedThisRun, limit: limitPerRound });
       if (offeredNow.length === 0) {
         // Nothing this round can take: no card is offered at all, every offer
         // was budget-refused earlier in this run, or --limit 0 deliberately
