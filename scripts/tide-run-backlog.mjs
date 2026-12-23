@@ -1052,12 +1052,19 @@ export function stewardOneShotScript({
     `if [ -n "$DIRTY" ]; then printf '%s\\n' "$DIRTY"; echo "STOP(pre_existing_dirt): 未提交改动不是本回合的清理对象"; exit 3; fi`,
     `say "3/8 merge --no-ff $BR"`,
     `git -C "$REPO" merge --no-ff "$BR" -m "merge $CH ($BR)" || { echo "STOP(conflict): 在 $WT 解冲突后重跑本脚本"; exit 5; }`,
+    // Purpose 占位缺陷（2026-12-23）：delta spec 没有 `## Purpose` 时 archive 会写
+    // `TBD - created by archiving change <id>…`，紧随其后的 strict validate 判 ERROR
+    // → merge 卡必然 blocked。归档前先补 Purpose（幂等；已有真 Purpose 不动）。
+    `say "3.5/8 ensure Purpose in delta specs（缺了 archive 写 TBD 占位 → strict fail）"`,
+    `node "$REPO/scripts/openspec-ensure-purpose.mjs" --root "$REPO" --change "$CH" || echo "ensure-purpose 失败——继续，让 strict 的报错说话"`,
     `say "4/8 validate --strict"`,
     `command -v openspec >/dev/null 2>&1 || { echo "STOP(not_wired): openspec 不在 PATH"; exit 6; }`,
     `openspec validate "$CH" --strict || { echo "STOP(strict_failed): 不归档"; exit 6; }`,
     `say "5/8 notes（归档前写，归档后 $CHDIR 就不在了）"`,
     `mkdir -p "$CHDIR/notes"`,
-    `{ echo "# steward merge — $CH"; echo; echo "- repo: $REPO"; echo "- worktree: $WT"; echo "- branch: $BR"; echo "- merged: $(git -C "$REPO" rev-parse HEAD)"; } > "$CHDIR/notes/steward-merge.md"`,
+    // eval delta 段（gate 判据）：由 tide-eval-delta-lines 从 7 天报告直接算出，写进
+    // notes 并在脚本输出里回显——one-shot steward 的报告就是这段输出。
+    `{ echo "# steward merge — $CH"; echo; echo "- repo: $REPO"; echo "- worktree: $WT"; echo "- branch: $BR"; echo "- merged: $(git -C "$REPO" rev-parse HEAD)"; echo; node "$REPO/scripts/tide-eval-delta-lines.mjs" 2>/dev/null || echo "eval delta: (tide-eval-delta-lines 未产出)"; } > "$CHDIR/notes/steward-merge.md"`,
     `say "6/8 backup + archive"`,
     `BACKUP="/tmp/openspec-specs-$(date +%Y%m%d-%H%M%S)-$CH"`,
     `cp -R "$CHDIR" "$BACKUP" || { echo "STOP(backup_failed): 不归档"; exit 6; }`,
@@ -1066,7 +1073,10 @@ export function stewardOneShotScript({
     `git -C "$REPO" push origin "$BR" || { echo "STOP(push): 拒绝就是拒绝，不伪造结论"; exit 7; }`,
     `say "8/8 post-merge admit + file the merge card"`,
     `node ${cli} admit --change "$CH" --json${dbFlag}; ADMIT_RC=$?`,
-    `if [ -d "$CHDIR" ]; then printf '%s\\n' "- post-merge admit: exit $ADMIT_RC" >> "$CHDIR/notes/steward-merge.md"; fi`,
+    // archive 之后 $CHDIR 已挪到 archive/，旧写法 if [ -d "$CHDIR" ] 永远假 → post-merge
+    // admit 结论从来没写进 notes。改为找归档后的目录再补一行。
+    `ARCHDIR=$(ls -d "$REPO/${openspecRoot}/changes/archive/"*"-$CH" 2>/dev/null | sort | tail -1)`,
+    `if [ -n "$ARCHDIR" ] && [ -d "$ARCHDIR" ]; then mkdir -p "$ARCHDIR/notes"; printf '%s\\n' "- post-merge admit: exit $ADMIT_RC" >> "$ARCHDIR/notes/steward-merge.md"; fi`,
     row
       ? `if [ "$ADMIT_RC" = "0" ]; then node ${cli} review-state ${q(row)} --verdict pass --reasons "merged $(git -C "$REPO" rev-parse --short HEAD); post-merge admit: pass"${dbFlag} || echo "review-state 失败——本卡保持未判，这是诚实结果"; else echo "post-merge admit exit $ADMIT_RC —— 不 file pass（合并不能过门就不是落地）"; fi`
       : `echo "（本卡没有 merge 占位行可 file：legacy steward 回合）"`,
@@ -4609,7 +4619,14 @@ for (const change of changeList) {
       planSpecs: specs,
       dbPath,
       tideScript: path.join(REPO_ROOT, "scripts", "tide.mjs"),
-      files: [`${openspecRoot}/changes/${change}/`],
+      // merge 回合的产物就是 archive 目录 + 新的主 spec：只列 change 目录时
+      // planDeliveryCommit 会把它们当 outside_whitelist 丢掉（实测 0d245bd2ac：
+      // 合并交付只提交了 change 目录的删除，archive/ 与 openspec/specs/ 全被跳过）。
+      files: [
+        `${openspecRoot}/changes/${change}/`,
+        `${openspecRoot}/changes/archive/`,
+        `${openspecRoot}/specs/`,
+      ],
     });
     if (specs.some((s) => s.taskId === mergeSpec.taskId)) {
       console.error(`[tide-run-backlog] ${change}: 计划里已有一张 ${mergeSpec.taskId}——merge 占位卡与 plan 卡 id 冲突，不派发`);
