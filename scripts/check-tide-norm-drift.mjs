@@ -65,6 +65,22 @@ export function countConstraintFiles(dir) {
   return readdirSync(dir).filter((f) => f.endsWith(".md")).length;
 }
 
+// ② 的扫描范围：只有「声明字段」里的 N 条硬约束才算常量——persona / 技能正文 /
+// promptTemplate / 岗位 description。自由文本里的「加了一条可判的 UI 硬约束」是叙述不是
+// 常量声明；真实 pack 的 `.notes` 就有一句，被扫就会造出假红（旧实现实测报
+// `.notes says 1 条硬约束`，而 pack 与 constraints 都没漂）。假红比漏判更坏：闸一旦喊过
+// 狼来了，真漂移也读不动。
+const COUNT_SCOPE_FIELD = /(?:^|\.)(persona|promptTemplate|content|description)$/;
+const COUNT_SCOPE_EXCLUDED = /(?:^|\.)notes(?:\.|$)/;
+
+export function isCountScopePath(p) {
+  return COUNT_SCOPE_FIELD.test(p) && !COUNT_SCOPE_EXCLUDED.test(p);
+}
+
+export function scopedCountStrings(strings) {
+  return strings.filter((s) => isCountScopePath(s.path));
+}
+
 export function checkNormCounts(strings, expected) {
   const findings = [];
   for (const { file, path: where, text } of strings) {
@@ -91,7 +107,15 @@ export function checkCarrierRoles(roles) {
 }
 
 // ── ④ 词汇正名集 ───────────────────────────────────────────────────────────
-const NAME_RE = /^\*\*([^*]+)\*\*\s*:?\s*$/;
+// spec 要求「每对一行」，而 ≤2_500 字符的预算是硬的（D3）：忠实副本迟早要压成
+// `**正名 (Name)** — _Avoid_: 甲、乙` 这种一行一对的形状。只认「粗体独占一行 + 下一行
+// `_Avoid_:`」的解析器对这种形状一个都读不出来——副本一字不差也会被判「全部缺失」，
+// 即判据在真实数据上恒红。这里按行解析：粗体起头 + 余下为空/仅标点 → 正名条目；
+// 余下含 `_Avoid_` 子句 → 正名条目并就地取反名；余下是散文（技术节的指针行，如
+// `**AGENTS.md::验证真实性** —— 动作前先证前提`）→ 不是词汇条目，且不承接后续 `_Avoid_`。
+const TERM_LINE_RE = /^\*\*([^*]+)\*\*\s*[:：]?\s*(.*)$/;
+const AVOID_LINE_RE = /`?_Avoid_`?\s*[:：]\s*(.+)$/;
+const ONLY_PUNCT_RE = /^[：:、,，—–\-\s]*$/;
 
 /** `## Language` 节正文：到下一个 H2 为止（源文件后面还有别的 H2，不截会多收）。 */
 export function languageSection(text) {
@@ -109,18 +133,105 @@ export function languageSection(text) {
 }
 
 export function parseLanguageNames(sectionText) {
-  const names = new Set();
-  for (const line of String(sectionText).split("\n")) {
-    const m = NAME_RE.exec(line);
-    if (m) names.add(m[1].trim());
-  }
-  return names;
+  return new Set(parseTermEntries(sectionText).keys());
 }
 
 export function checkVocabulary(carrierNames, sourceNames) {
   const missing = [...sourceNames].filter((n) => !carrierNames.has(n));
   const extra = [...carrierNames].filter((n) => !sourceNames.has(n));
   return { missing, extra, ok: !missing.length && !extra.length };
+}
+
+// ── ④b `_Avoid_` 反名对拍 ──────────────────────────────────────────────────
+// 正名集合相同、反名改了一个字，是这条闸最容易漏的漂移：proposal 明写
+// 「把一个 `_Avoid_` 改一个字 → 必红」，但只比正名时它恒绿——副本被悄悄改写而闸不响，
+// 等于把词表交给运气。这里按「carrier 覆盖了哪个正名，该正名的反名表就得逐项等于源」判：
+// 只内联部分正名是设计允许的（design D1「高风险条目内联」），但内联了就必须抄对。
+
+const splitAliases = (raw) =>
+  String(raw)
+    .split(/[、，,；;]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+/**
+ * 逐行扫词汇节 → Map<正名, 反名[]>。正名与反名同源一次解析：两个函数各扫一遍时，
+ * 「名字认得、反名认不得」这类不一致正是漏判的温床。
+ * 一行两种合法形状（源文件是前者，≤2_500 字符的 carrier 只能是后者）：
+ *   `**正名 (Name)**:` + 后随定义行 + `_Avoid_: 甲、乙`
+ *   `**正名 (Name)** — _Avoid_: 甲、乙`
+ */
+export function parseTermEntries(sectionText) {
+  const entries = new Map();
+  let current = null;
+  for (const raw of String(sectionText).split("\n")) {
+    const line = raw.trim();
+    const term = TERM_LINE_RE.exec(line);
+    if (term) {
+      const name = term[1].trim();
+      const rest = term[2].trim();
+      const inline = AVOID_LINE_RE.exec(rest);
+      if (inline) {
+        current = name;
+        if (!entries.has(name)) entries.set(name, []);
+        entries.get(name).push(...splitAliases(inline[1]));
+        continue;
+      }
+      if (rest === "" || ONLY_PUNCT_RE.test(rest)) {
+        current = name;
+        if (!entries.has(name)) entries.set(name, []);
+        continue;
+      }
+      // 粗体起头但余下是散文：技术节的指针行不是词汇条目，也不承接下一行的 `_Avoid_`
+      current = null;
+      continue;
+    }
+    const avoid = AVOID_LINE_RE.exec(line);
+    if (avoid && current) entries.get(current).push(...splitAliases(avoid[1]));
+  }
+  return entries;
+}
+
+export function parseAvoidAliases(sectionText) {
+  return parseTermEntries(sectionText);
+}
+
+// ── ④c carrier 的词汇节 ────────────────────────────────────────────────────
+// carrier 正文有两节：词汇节（内联正名/反名）与技术节（指针 + 判据命令）。整篇当词汇扫，
+// 技术节里的粗体指针（`**AGENTS.md::验证真实性** —— …`）会被当成「源里没有的正名」而造假红。
+// 所以先切出词汇节再判；切不出来（没有该标题）时退回全文，并靠 checkVocabulary 的
+// 「全缺失」把它判红，而不是静默绿。
+const VOCAB_HEADING_RE = /^(#{1,6})\s+.*(?:词汇|词表|术语|Language)/i;
+
+export function carrierVocabularySection(text) {
+  const lines = String(text).split("\n");
+  const start = lines.findIndex((l) => VOCAB_HEADING_RE.test(l.trim()));
+  if (start < 0) return String(text);
+  const level = VOCAB_HEADING_RE.exec(lines[start].trim())[1].length;
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i += 1) {
+    const h = /^(#{1,6})\s/.exec(lines[i].trim());
+    if (h && h[1].length <= level) {
+      end = i;
+      break;
+    }
+  }
+  return lines.slice(start + 1, end).join("\n");
+}
+
+export function checkAvoidAliases(carrierAliases, sourceAliases) {
+  const drift = [];
+  let covered = 0;
+  for (const [name, terms] of carrierAliases) {
+    if (!terms.length) continue;
+    covered += 1;
+    const source = new Set(sourceAliases.get(name) ?? []);
+    const mine = new Set(terms);
+    const missing = [...source].filter((t) => !mine.has(t));
+    const extra = [...mine].filter((t) => !source.has(t));
+    if (missing.length || extra.length) drift.push({ name, missing, extra, source: [...source] });
+  }
+  return { covered, drift, ok: covered > 0 && drift.length === 0 };
 }
 
 // ── manifest 字符串遍历（persona/技能正文/promptTemplate 全在里面） ─────────
@@ -169,6 +280,25 @@ export function selfTest() {
     }
   }
 
+  // ② 的范围：声明字段算常量，变更记录里的叙述不算（真实 pack 的 .notes 有一句
+  // 「加了一条可判的 UI 硬约束」，按全字段扫会误判成 1 条硬约束）。
+  assert.equal(isCountScopePath(".notes"), false);
+  assert.equal(isCountScopePath(".agents[3].persona"), true);
+  assert.equal(isCountScopePath(".skills[9].content"), true);
+  assert.equal(isCountScopePath(".fleet.members[3].cadence.promptTemplate"), true);
+  assert.equal(isCountScopePath(".description"), true);
+  {
+    const strings = walkStrings(
+      { notes: "加了一条可判的 UI 硬约束", agents: [{ persona: "工作区七条硬约束" }] },
+      "m.json",
+    );
+    const out = scopedCountStrings(strings);
+    assert.deepEqual(out.map((s) => s.path), [".agents[0].persona"]);
+    assert.deepEqual(checkNormCounts(out, 7), []);
+    // 同一份文本全字段扫会红（假红），证这条范围判定真的改变了结论。
+    assert.equal(checkNormCounts(strings, 7).length, 1);
+  }
+
   // ③
   assert.deepEqual(checkCarrierRoles(new Set(NORM_CARRIER_ROLES)), { missing: [], extra: [], ok: true });
   assert.deepEqual(checkCarrierRoles(new Set(["tide-implementer"])).missing, NORM_CARRIER_ROLES.slice(1));
@@ -185,6 +315,64 @@ export function selfTest() {
   assert.equal(checkVocabulary(new Set(["A", "C"]), new Set(["A", "B"])).ok, false);
   const lang = "## Language\n**正名甲（A）**:\n说明\n_Avoid_: 乙\n\n## 别的\n**不该计入**:\n";
   assert.deepEqual([...parseLanguageNames(languageSection(lang))], ["正名甲（A）"]);
+
+  // ④b 反名：正名一字不动、只改一个 `_Avoid_` 字，必须红。
+  const carrierSection = "**集群主人 (Owner)**\n_Avoid_: 用户、管理员、操作员\n**访客 (Visitor)**\n_Avoid_: 用户（泛指）\n";
+  const sourceSection = "**集群主人 (Owner)**:\n说明\n_Avoid_: 用户、管理员、操作员\n**访客 (Visitor)**:\n说明\n_Avoid_: 用户（泛指）\n";
+  const ok4b = checkAvoidAliases(parseAvoidAliases(carrierSection), parseAvoidAliases(sourceSection));
+  assert.equal(ok4b.ok, true);
+  assert.equal(ok4b.covered, 2);
+  const drifted = checkAvoidAliases(
+    parseAvoidAliases(carrierSection.replace("管理员", "管理员员")),
+    parseAvoidAliases(sourceSection),
+  );
+  assert.equal(drifted.ok, false);
+  assert.deepEqual(drifted.drift[0].extra, ["管理员员"]);
+  assert.deepEqual(drifted.drift[0].missing, ["管理员"]);
+  // 自造一个源里没有的反名同样红
+  assert.equal(
+    checkAvoidAliases(parseAvoidAliases("**访客 (Visitor)**\n_Avoid_: 侧边栏用户\n"), parseAvoidAliases(sourceSection)).ok,
+    false,
+  );
+  // 一条反名都不内联 = 空转绿，不许算通过
+  assert.equal(checkAvoidAliases(parseAvoidAliases("**访客 (Visitor)**\n"), parseAvoidAliases(sourceSection)).ok, false);
+
+  // ④d 压缩形状（spec「每对一行」+ ≤2_500 字符预算下的唯一可能形状）：
+  // 正名与反名同一行，解析器必须与分行的源形状读出同一个结论。
+  const compact = "**集群主人 (Owner)** — _Avoid_: 用户、管理员、操作员\n**访客 (Visitor)**: _Avoid_: 用户（泛指）\n";
+  const compactEntries = parseTermEntries(compact);
+  assert.deepEqual([...compactEntries.keys()], ["集群主人 (Owner)", "访客 (Visitor)"]);
+  assert.deepEqual([...compactEntries.get("集群主人 (Owner)")], ["用户", "管理员", "操作员"]);
+  const compactVsSource = checkAvoidAliases(compactEntries, parseAvoidAliases(sourceSection));
+  assert.equal(compactVsSource.covered, 2);
+  assert.equal(compactVsSource.ok, true);
+  // 压缩形状里改一个字同样是漂移（不能因为「解析不到」而恒红或恒绿）
+  assert.equal(
+    checkAvoidAliases(parseTermEntries(compact.replace("管理员", "管理员员")), parseAvoidAliases(sourceSection)).ok,
+    false,
+  );
+
+  // ④e 技术节的指针行不是词表：粗体起头但余下是散文 → 不收正名，也不承接下一行 `_Avoid_`
+  const withPointers = [
+    "## 词汇",
+    "**集群主人 (Owner)**",
+    "_Avoid_: 用户、管理员、操作员",
+    "## 技术规范",
+    "**AGENTS.md::验证真实性** —— 动作前先证前提",
+    "_Avoid_: 凭印象说「已验证」",
+  ].join("\n");
+  const vocabOnly = carrierVocabularySection(withPointers);
+  assert.deepEqual([...parseTermEntries(vocabOnly).keys()], ["集群主人 (Owner)"]);
+  assert.deepEqual([...parseTermEntries(vocabOnly).get("集群主人 (Owner)")], ["用户", "管理员", "操作员"]);
+  // 整篇当词汇读时，指针行也不会被当成正名，也不会把 `_Avoid_` 挂到别人名下
+  const wholeDoc = parseTermEntries(withPointers);
+  assert.deepEqual([...wholeDoc.keys()], ["集群主人 (Owner)"]);
+  assert.deepEqual([...wholeDoc.get("集群主人 (Owner)")], ["用户", "管理员", "操作员"]);
+  // 没有词汇节标题时退回全文（不静默返回空）
+  assert.match(carrierVocabularySection("**甲**\n_Avoid_: 乙\n"), /甲/);
+  // 词汇节到下一个同级/更高级标题为止，子标题不截断
+  const nested = "## 词汇\n### 品牌\n**甲**\n## 技术\n**乙**\n";
+  assert.deepEqual([...parseTermEntries(carrierVocabularySection(nested)).keys()], ["甲"]);
 }
 
 // ── 真 pack 四组 ────────────────────────────────────────────────────────────
@@ -250,7 +438,16 @@ async function runFull(dir) {
 
   const expected = countConstraintFiles(constraintsDir);
   const strings = [...walkStrings(roles, label(loc.roles)), ...walkStrings(fleet, label(loc.fleet))];
-  for (const f of checkNormCounts(strings, expected)) {
+  const scoped = scopedCountStrings(strings);
+  const declared = scoped.flatMap((s) => extractNormCounts(s.text));
+  if (!declared.length) {
+    // 一条常量都找不到时，「四组全绿」是空转绿：persona 里的「N 条硬约束」整句被删掉，
+    // 漂移恰恰最大，而逐条比对没有对象。所以零命中本身就是红。
+    findings.push(
+      "group 2 no 「N 条硬约束」constant found in persona/skill/promptTemplate/description fields — the declared count vanished (vacuous green)",
+    );
+  }
+  for (const f of checkNormCounts(scoped, expected)) {
     findings.push(
       `group 2 ${f.file} ${f.path} says ${f.actual} 条硬约束, constraints/*.md has ${f.expected} file(s)`,
     );
@@ -265,14 +462,35 @@ async function runFull(dir) {
   if (!carrier) {
     findings.push(`group 4 carrier skill '${CARRIER_NAME}' absent from pack skills[]`);
   } else {
+    // 只判词汇节：技术节的指针行不是词表（见 carrierVocabularySection）。
+    const carrierVocab = carrierVocabularySection(carrier);
     const sourceNames = new Set([
       ...parseLanguageNames(languageSection(readFileSync(rootContext, "utf8"))),
       ...parseLanguageNames(languageSection(readFileSync(paasContext, "utf8"))),
     ]);
-    const g4 = checkVocabulary(parseLanguageNames(carrier), sourceNames);
+    const g4 = checkVocabulary(parseLanguageNames(carrierVocab), sourceNames);
     if (!g4.ok) {
       findings.push(
         `group 4 vocabulary drift: missing from carrier ${brief(g4.missing)}; extra in carrier ${brief(g4.extra)}`,
+      );
+    }
+
+    // ④b 反名对拍：正名一致但 `_Avoid_` 被改写，旧实现恒绿。
+    const sourceAliases = new Map();
+    for (const f of [rootContext, paasContext]) {
+      for (const [name, terms] of parseAvoidAliases(languageSection(readFileSync(f, "utf8")))) {
+        sourceAliases.set(name, [...new Set([...(sourceAliases.get(name) ?? []), ...terms])]);
+      }
+    }
+    const g4b = checkAvoidAliases(parseAvoidAliases(carrierVocab), sourceAliases);
+    if (!g4b.covered) {
+      findings.push(
+        `group 4 carrier inlines no \`_Avoid_\` alias at all — the high-risk alias copy is gone (vacuous green)`,
+      );
+    }
+    for (const d of g4b.drift) {
+      findings.push(
+        `group 4 \`_Avoid_\` drift for 「${d.name}」: missing from carrier ${brief(d.missing)}; not in source ${brief(d.extra)} (source: ${brief(d.source)})`,
       );
     }
   }

@@ -11,15 +11,21 @@ import {
   NORM_CARRIER_ROLES,
   agentIdsFromPack,
   carrierRolesFromPack,
+  carrierVocabularySection,
+  checkAvoidAliases,
   checkCarrierRoles,
   checkNormCounts,
   checkRoleSet,
   checkVocabulary,
   countConstraintFiles,
   extractNormCounts,
+  isCountScopePath,
   languageSection,
   locatePack,
+  parseAvoidAliases,
   parseLanguageNames,
+  parseTermEntries,
+  scopedCountStrings,
   walkStrings,
 } from "./check-tide-norm-drift.mjs";
 
@@ -28,7 +34,7 @@ const REPO_ROOT = path.resolve(path.dirname(GATE), "..");
 const PAAS_CONTEXT = path.join(REPO_ROOT, "CONTEXT.md");
 
 const healthy = (n) => `${n} 条硬约束`;
-const nameLines = (names) => [...names].map((n) => `**${n}**:\n说明\n_Avoid_: 别写\n`).join("\n");
+const PAAS_LANGUAGE = languageSection(readFileSync(PAAS_CONTEXT, "utf8"));
 
 function runGate(args, env = {}) {
   try {
@@ -122,8 +128,170 @@ test("group 4: vocabulary compares carrier names against the source union", () =
   assert.deepEqual(checkVocabulary(new Set(["甲", "丙"]), source).extra, ["丙"]);
 });
 
-test("group 4: Language section stops at the next H2 (later headings must not leak in)", () => {
-  const text = [
+test("group 2: scope is declaration fields only — changelog prose is not a constant", () => {
+  assert.equal(isCountScopePath(".notes"), false);
+  assert.equal(isCountScopePath(".agents[3].persona"), true);
+  assert.equal(isCountScopePath(".skills[9].content"), true);
+  assert.equal(isCountScopePath(".fleet.members[3].cadence.promptTemplate"), true);
+  assert.equal(isCountScopePath(".description"), true);
+  assert.equal(isCountScopePath(".skills[2].whenToUse"), false);
+
+  const strings = walkStrings(
+    { notes: "加了一条可判的 UI 硬约束", agents: [{ persona: "工作区七条硬约束" }] },
+    "manifest.json",
+  );
+  const scoped = scopedCountStrings(strings);
+  assert.deepEqual(
+    scoped.map((s) => s.path),
+    [".agents[0].persona"],
+  );
+  assert.deepEqual(checkNormCounts(scoped, 7), []);
+  // 同一份文本全字段扫会红——证明范围判定真的改变了结论，而不是一段死代码。
+  assert.equal(checkNormCounts(strings, 7).length, 1);
+});
+
+test("group 4b: `_Avoid_` aliases are judged, not just the canonical names", () => {
+  const source = parseAvoidAliases("**集群主人 (Owner)**:\n说明\n_Avoid_: 用户、管理员、操作员\n");
+  assert.deepEqual([...source.get("集群主人 (Owner)")], ["用户", "管理员", "操作员"]);
+
+  const faithful = checkAvoidAliases(
+    parseAvoidAliases("**集群主人 (Owner)**\n_Avoid_: 用户、管理员、操作员\n"),
+    source,
+  );
+  assert.deepEqual(faithful, { covered: 1, drift: [], ok: true });
+
+  // 正名一字不动、反名改一个字 = 漂移（proposal 点名的负向对照）
+  const changed = checkAvoidAliases(
+    parseAvoidAliases("**集群主人 (Owner)**\n_Avoid_: 用戸、管理员、操作员\n"),
+    source,
+  );
+  assert.equal(changed.ok, false);
+  assert.deepEqual(changed.drift[0].extra, ["用戸"]);
+  assert.deepEqual(changed.drift[0].missing, ["用户"]);
+
+  // 自造一个源里没有的反名
+  assert.equal(
+    checkAvoidAliases(parseAvoidAliases("**集群主人 (Owner)**\n_Avoid_: 侧边栏用户\n"), source).ok,
+    false,
+  );
+
+  // 一条反名都不内联 = 空转绿，不许算通过
+  assert.equal(checkAvoidAliases(parseAvoidAliases("**集群主人 (Owner)**\n说明\n"), source).ok, false);
+});
+
+test("group 4: a compressed one-line carrier (每对一行) is read, not silently all-missing", () => {
+  // spec R2 要求「每对一行」，而 D3 的 ≤2_500 字符预算让分行定义写不下——真实 carrier
+  // 必然是「正名 + 反名」同一行。旧解析器（粗体必须独占一行、`_Avoid_` 必须在行首）
+  // 对这份忠实副本读出 0 个正名 0 条反名，即判据在真实数据上恒红。
+  const source =
+    "**集群主人 (Owner)**:\n说明\n_Avoid_: 用户、管理员、操作员\n\n**访客 (Visitor)**:\n说明\n_Avoid_: 用户（泛指）\n";
+  const compact =
+    "**集群主人 (Owner)** — _Avoid_: 用户、管理员、操作员\n**访客 (Visitor)**: _Avoid_: 用户（泛指）\n";
+
+  const names = parseLanguageNames(compact);
+  assert.deepEqual([...names], ["集群主人 (Owner)", "访客 (Visitor)"]);
+  assert.deepEqual(checkVocabulary(names, parseLanguageNames(source)), { missing: [], extra: [], ok: true });
+  assert.deepEqual(checkAvoidAliases(parseAvoidAliases(compact), parseAvoidAliases(source)), {
+    covered: 2,
+    drift: [],
+    ok: true,
+  });
+
+  // 压缩形状同样要有区分力：改一个字必须红（否则等于「解析不到就别判」）
+  const drifted = parseAvoidAliases(compact.replace("管理员", "管理员员"));
+  assert.equal(checkAvoidAliases(drifted, parseAvoidAliases(source)).ok, false);
+
+  // 去掉一个正名 → 必红（缺失要能点名，不是静默）
+  const dropped = checkVocabulary(parseLanguageNames(compact.split("\n")[0]), parseLanguageNames(source));
+  assert.deepEqual(dropped.missing, ["访客 (Visitor)"]);
+  assert.equal(dropped.ok, false);
+});
+
+test("group 4: the technical section's pointer lines are not vocabulary entries", () => {
+  // 技术节是「粗体指针 + 散文」形状（`**AGENTS.md::验证真实性** —— 动作前先证前提`）。
+  // 整篇当词汇扫会把它当「源里没有的正名」→ 假红；扫描范围必须先切词汇节。
+  const carrier = [
+    "---",
+    `name: ${CARRIER_NAME}`,
+    "---",
+    "",
+    "## 词汇规范",
+    "**集群主人 (Owner)**",
+    "_Avoid_: 用户、管理员、操作员",
+    "",
+    "## 技术规范",
+    "**AGENTS.md::验证真实性** —— 动作前先证前提",
+    "**constraints/criterion-must-fire-on-real-data.md**",
+    "_Avoid_: 凭印象说「已验证」",
+  ].join("\n");
+
+  const vocab = carrierVocabularySection(carrier);
+  assert.deepEqual([...parseLanguageNames(vocab)], ["集群主人 (Owner)"]);
+  assert.deepEqual([...parseAvoidAliases(vocab).get("集群主人 (Owner)")], ["用户", "管理员", "操作员"]);
+  // 散文指针行（`**X** —— 说明`）在整篇扫时也已排除——粗体后面跟着散文就不是词条
+  assert.deepEqual([...parseTermEntries("**AGENTS.md::验证真实性** —— 动作前先证前提").keys()], []);
+  // 但技术节里「只有粗体」的路径指针（`**constraints/x.md**`）整篇扫会被当成正名 →
+  // 假红；切节后消失。证明切节真的改变了结论，而不是一段死代码。
+  assert.deepEqual([...parseLanguageNames(carrier)], ["集群主人 (Owner)", "constraints/criterion-must-fire-on-real-data.md"]);
+
+  // 没有词汇节标题时退回全文，不静默返回空（否则 group 4 会「全缺失」误判成漂移）
+  assert.match(carrierVocabularySection("**甲**\n_Avoid_: 乙\n"), /甲/);
+  // 子标题不截断词汇节，同级标题才截断
+  assert.deepEqual([...parseLanguageNames(carrierVocabularySection("## 词汇\n### 品牌\n**甲**\n## 技术\n**乙**\n"))], ["甲"]);
+});
+
+test("e2e: a carrier compressed to the budget-forced one-line form stays green", async () => {
+  const roleAgents = await roleAgentsValue();
+  const fx = makeFixture({ roleAgents });
+  try {
+    // 把忠实的分行副本压成一行一对（1.2 为满足 ≤2_500 字符必然这么写），内容不变。
+    const oneLine = (section) =>
+      [...parseTermEntries(section)]
+        .map(([name, aliases]) => (aliases.length ? `**${name}** — _Avoid_: ${aliases.join("、")}` : `**${name}**`))
+        .join("\n");
+    const roles = JSON.parse(readFileSync(fx.rolesPath, "utf8"));
+    const compressed = [
+      "---",
+      `name: ${CARRIER_NAME}`,
+      `description: ${healthy(5)}`,
+      "---",
+      "",
+      "## 词汇规范",
+      oneLine(languageSection(readFileSync(path.join(fx.tmp, "CONTEXT.md"), "utf8"))),
+      oneLine(PAAS_LANGUAGE),
+      "",
+      "## 技术规范",
+      "**AGENTS.md::验证真实性** —— 动作前先证前提",
+    ].join("\n");
+    writeFileSync(
+      fx.rolesPath,
+      JSON.stringify({ ...roles, skills: [{ ...roles.skills[0], content: compressed }] }, null, 2),
+    );
+
+    const green = runGate(["--pack", fx.packs], { FIND_DATA_ROOT: fx.tmp });
+    assert.equal(green.rc, 0, green.stderr);
+
+    // 压缩形状下改一个反名字 → 必须红，且点名到那个正名
+    writeFileSync(
+      fx.rolesPath,
+      JSON.stringify(
+        {
+          ...roles,
+          skills: [{ ...roles.skills[0], content: compressed.replace("根反名甲", "根反名丙") }],
+        },
+        null,
+        2,
+      ),
+    );
+    const red = runGate(["--pack", fx.packs], { FIND_DATA_ROOT: fx.tmp });
+    assert.equal(red.rc, 1, red.stderr);
+    assert.match(red.stderr, /group 4 `_Avoid_` drift for 「根正名甲」/);
+  } finally {
+    rmSync(fx.tmp, { recursive: true, force: true });
+  }
+});
+
+test("group 4: Language section stops at the next H2 (later headings must not leak in)", () => {  const text = [
     "## Language",
     "",
     "**正名甲**:",
@@ -174,6 +342,10 @@ test("locatePack accepts both a fleet-packs root and a tide-coding-roles dir", (
 // The carrier is generated from the real sources (paas CONTEXT + a fixture root
 // CONTEXT), so it is consistent by construction and does not rot when the
 // sources evolve. Each test then breaks exactly one group.
+//
+// The vocabulary section copies the source blocks verbatim, including their
+// `_Avoid_:` lines: an honest carrier transcribes aliases, and inventing one
+// (`_Avoid_: 别写`) is exactly what group ④b now catches.
 function makeFixture({ roleAgents, constraintCount = 5 } = {}) {
   const tmp = mkdtempSync(path.join(os.tmpdir(), "tide-norm-e2e-"));
   const rootContext = path.join(tmp, "CONTEXT.md");
@@ -185,18 +357,35 @@ function makeFixture({ roleAgents, constraintCount = 5 } = {}) {
   mkdirSync(rolesDir, { recursive: true });
   mkdirSync(fleetDir, { recursive: true });
 
-  const rootNames = ["根正名甲", "根正名乙"];
-  writeFileSync(
-    rootContext,
-    ["## Language", "", ...rootNames.map((n) => `**${n}**:\n说明\n`), "## 别的节", "", "**不该进并集**:\n"].join("\n"),
-  );
+  const rootLanguage = [
+    "**根正名甲**:",
+    "说明甲",
+    "_Avoid_: 根反名甲、根反名乙",
+    "",
+    "**根正名乙**:",
+    "说明乙",
+    "",
+  ].join("\n");
+  writeFileSync(rootContext, ["## Language", "", rootLanguage, "## 别的节", "", "**不该进并集**:\n"].join("\n"));
   for (let i = 0; i < constraintCount; i += 1) writeFileSync(path.join(constraints, `c${i}.md`), "# c\n");
 
   const sourceNames = new Set([
-    ...rootNames,
-    ...parseLanguageNames(languageSection(readFileSync(PAAS_CONTEXT, "utf8"))),
+    ...parseLanguageNames(languageSection(readFileSync(rootContext, "utf8"))),
+    ...parseLanguageNames(PAAS_LANGUAGE),
   ]);
-  const carrier = `---\nname: ${CARRIER_NAME}\ndescription: 五条硬约束\n---\n\n## 词汇规范\n\n${nameLines(sourceNames)}\n`;
+  // 词汇节 = 两份源的块逐行照抄（正名 + `_Avoid_` 都抄），构造上即一致。
+  const carrier = [
+    "---",
+    `name: ${CARRIER_NAME}`,
+    `description: ${healthy(constraintCount)}`,
+    "---",
+    "",
+    "## 词汇规范",
+    "",
+    rootLanguage,
+    PAAS_LANGUAGE,
+    "",
+  ].join("\n");
 
   const agents = roleAgents.map((id) => ({
     id,
@@ -207,6 +396,8 @@ function makeFixture({ roleAgents, constraintCount = 5 } = {}) {
     name: "tide-coding-roles",
     agents,
     skills: [{ name: CARRIER_NAME, description: `五条硬约束 ${CARRIER_NAME}`, content: carrier }],
+    // 真实 pack 的 notes 里就有一句「加了一条可判的 UI 硬约束」；它必须不参与常量判定。
+    notes: "实施岗 persona 加了一条可判的 UI 硬约束（手搓 table/card 视为未完成）",
   };
   const fleet = {
     name: "tide-coding-fleet",
@@ -217,7 +408,13 @@ function makeFixture({ roleAgents, constraintCount = 5 } = {}) {
   };
   writeFileSync(path.join(rolesDir, "manifest.json"), JSON.stringify(roles, null, 2));
   writeFileSync(path.join(fleetDir, "manifest.json"), JSON.stringify(fleet, null, 2));
-  return { tmp, packs, rolesPath: path.join(rolesDir, "manifest.json"), fleetPath: path.join(fleetDir, "manifest.json") };
+  return {
+    tmp,
+    packs,
+    rolesPath: path.join(rolesDir, "manifest.json"),
+    fleetPath: path.join(fleetDir, "manifest.json"),
+    sourceNames,
+  };
 }
 
 async function roleAgentsValue() {
@@ -231,6 +428,9 @@ test("e2e: a consistent fixture is green; breaking each group turns rc=1 with a 
   try {
     const green = runGate(["--pack", fx.packs], { FIND_DATA_ROOT: fx.tmp });
     assert.equal(green.rc, 0, green.stderr);
+    // 夹具的 .notes 里带着「加了一条可判的 UI 硬约束」——绿就证明范围判定真的排除了它，
+    // 也保证这条回归不会被悄悄删掉。
+    assert.match(JSON.parse(readFileSync(fx.rolesPath, "utf8")).notes, /加了一条可判的 UI 硬约束/);
 
     // group 1: drop a role's agent from the pack
     const roles = JSON.parse(readFileSync(fx.rolesPath, "utf8"));
@@ -271,6 +471,42 @@ test("e2e: a consistent fixture is green; breaking each group turns rc=1 with a 
     const g4 = runGate(["--pack", fx.packs], { FIND_DATA_ROOT: fx.tmp });
     assert.equal(g4.rc, 1, g4.stderr);
     assert.match(g4.stderr, /group 4 .*missing.*根正名甲/);
+    writeFileSync(fx.rolesPath, JSON.stringify(roles, null, 2));
+
+    // group 4b: canonical names untouched, one character changed inside an `_Avoid_` list
+    const aliasDrift = {
+      ...roles,
+      skills: [{ ...roles.skills[0], content: roles.skills[0].content.replace("根反名甲", "根反名丙") }],
+    };
+    writeFileSync(fx.rolesPath, JSON.stringify(aliasDrift, null, 2));
+    const g4b = runGate(["--pack", fx.packs], { FIND_DATA_ROOT: fx.tmp });
+    assert.equal(g4b.rc, 1, g4b.stderr);
+    assert.match(g4b.stderr, /group 4 `_Avoid_` drift for 「根正名甲」/);
+    assert.match(g4b.stderr, /not in source \[根反名丙\]/);
+    writeFileSync(fx.rolesPath, JSON.stringify(roles, null, 2));
+  } finally {
+    rmSync(fx.tmp, { recursive: true, force: true });
+  }
+});
+
+test("e2e: deleting every 「N 条硬约束」 sentence is red, not vacuously green", async () => {
+  const roleAgents = await roleAgentsValue();
+  const fx = makeFixture({ roleAgents });
+  const strip = (o) => {
+    if (typeof o === "string") return o.replace(/[一二三四五六七八九十\d]+\s*条[^，。；、\n]{0,8}?硬约束/g, "—");
+    if (Array.isArray(o)) return o.map(strip);
+    if (o && typeof o === "object") {
+      return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, strip(v)]));
+    }
+    return o;
+  };
+  try {
+    for (const p of [fx.rolesPath, fx.fleetPath]) {
+      writeFileSync(p, JSON.stringify(strip(JSON.parse(readFileSync(p, "utf8"))), null, 2));
+    }
+    const out = runGate(["--pack", fx.packs], { FIND_DATA_ROOT: fx.tmp });
+    assert.equal(out.rc, 1, out.stderr);
+    assert.match(out.stderr, /group 2 no 「N 条硬约束」constant found/);
   } finally {
     rmSync(fx.tmp, { recursive: true, force: true });
   }
