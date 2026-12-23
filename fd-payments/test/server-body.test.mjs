@@ -55,7 +55,7 @@ test("超限请求先判 payload-too-large，之后 close 不改判", async () =
 
 test("真实 socket 中途断开：进程仍存活，下一笔请求照常成交", { timeout: 10000 }, async (t) => {
   const { service } = createTestService({});
-  const server = createServer({ service, maxBodyBytes: 1024 });
+    const server = createServer({ service, allowUnauthenticated: true, maxBodyBytes: 1024 });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const port = server.address().port;
   t.after(() => server.close());

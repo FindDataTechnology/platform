@@ -2,6 +2,11 @@
 // 所有业务判断都在 http-api.js（纯函数）；这里只做「读请求 → 喂路由 → 写响应」。
 // 本 change 不启动它（部署/独立仓在本 change 范围外），但保留一个可直接跑的壳，
 // 让上线时「把 facade 挂上端口」是最后一步而不是又发明一套路由。
+//
+// 鉴权：钱端点**拒绝以无鉴权方式启动**。令牌来自 `serviceToken` 或同一个
+// `PAYMENTS_SERVICE_TOKEN`（模块侧 `ledger-client.js` 发的就是它），两侧同一个
+// 变量、同一份口令；空令牌 + 未显式声明 `allowUnauthenticated` ⇒ 构造期抛错。
+// 唯一合法的「无鉴权」是本机 loopback 测试/探针，且必须逐点显式写出来（可 grep）。
 import { createServer as createHttpServer } from "node:http";
 import { createHttpApi } from "./http-api.js";
 import { PaymentsError } from "./errors.js";
@@ -55,10 +60,25 @@ export const readBody = (req, limit) =>
     });
   });
 
-export function createServer({ service, maxBodyBytes = 1_000_000 } = {}) {
-  const api = createHttpApi({ service });
+export function createServer({
+  service,
+  serviceToken = undefined,
+  allowUnauthenticated = false,
+  maxBodyBytes = 1_000_000,
+} = {}) {
+  const resolvedToken = serviceToken ?? process.env.PAYMENTS_SERVICE_TOKEN ?? "";
+  if (typeof resolvedToken !== "string") {
+    throw new Error("PAYMENTS_SERVICE_TOKEN 必须是字符串");
+  }
+  if (resolvedToken.trim() === "" && allowUnauthenticated !== true) {
+    throw new Error(
+      "fd-payments 拒绝以无鉴权方式启动：配 PAYMENTS_SERVICE_TOKEN（模块侧 ledger-client 发的同一个变量），" +
+        "或在本机 loopback 测试里显式传 allowUnauthenticated: true",
+    );
+  }
+  const api = createHttpApi({ service, serviceToken: resolvedToken.trim() === "" ? null : resolvedToken });
 
-  return createHttpServer(async (req, res) => {
+  const server = createHttpServer(async (req, res) => {
     try {
       // 请求目标也来自网络：`new URL` 对畸形 target（如 `//[`）会抛 TypeError。
       // 它必须在 try 里——放在外面时一个未认证的畸形请求就能把整个账本进程打死
@@ -77,6 +97,7 @@ export function createServer({ service, maxBodyBytes = 1_000_000 } = {}) {
         pathname: url.pathname,
         body,
         query: Object.fromEntries(url.searchParams),
+        headers: req.headers,
       });
       const contentType = result.text ? "text/plain; charset=utf-8" : "application/json; charset=utf-8";
       res.writeHead(result.status, { "content-type": contentType });
@@ -90,4 +111,7 @@ export function createServer({ service, maxBodyBytes = 1_000_000 } = {}) {
       res.end(JSON.stringify(payload));
     }
   });
+  // 运维读面：这个端口到底有没有强制鉴权（不许靠猜）。
+  server.paymentsAuth = { enforced: resolvedToken.trim() !== "", allowUnauthenticated: allowUnauthenticated === true };
+  return server;
 }

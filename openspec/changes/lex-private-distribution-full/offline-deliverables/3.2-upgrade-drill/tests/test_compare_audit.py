@@ -90,9 +90,21 @@ class TestCompare(unittest.TestCase):
         current[0]["content_checksum"] = "zzz"
         with self.assertRaises(ca.AuditInputError) as ctx:
             ca.compare_lists(BASE, current, ignore_fields=["row_count", "content_checksum"])
-        self.assertIn("不能同时排除", str(ctx.exception))
+        self.assertIn("ignore 不能排除校验和", str(ctx.exception))
         with self.assertRaises(ca.AuditInputError):
             ca.compare_lists(BASE, current, ignore_fields=["row_count", "config_hash"])
+
+    def test_no_comparable_fields_is_input_error_not_pass(self) -> None:
+        """记录只剩 key 时 `compared_fields` 为空，旧口径判 PASS——什么都没比。
+
+        实测（HEAD 旧件）：baseline/current 都是 `[{"table_name":"law_chunks"}]`，
+        `compare_lists` → verdict PASS、exit 0。没有可对账字段是「没有证据」，
+        按输入错误 exit 2，不冒充「0 行一致」。
+        """
+        only_key = [{"table_name": "law_chunks"}]
+        with self.assertRaises(ca.AuditInputError) as ctx:
+            ca.verdict_of(ca.compare_lists(only_key, json.loads(json.dumps(only_key))))
+        self.assertIn("没有可对账字段", str(ctx.exception))
 
     def test_missing_key_field_is_input_error_not_crash(self) -> None:
         with self.assertRaises(ca.AuditInputError) as ctx:
