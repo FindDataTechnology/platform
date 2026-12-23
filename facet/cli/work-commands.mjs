@@ -1,0 +1,442 @@
+// ── facet work: local task execution command family ─────────────────────────
+//
+// openspec: facet-work-runtime 1.2. `facet work <declare|list|show|ledger|
+// pause|resume|run-now|cancel|tick|up>` is the user-facing surface of the
+// kernel work route (`packages/facet-kernel/src/work.js`):
+//
+//   · ONE book: createWorkStore under `<FACET_ROOT || ~/.facet>/work`, same
+//     space default (`local`) as the kernel driver — never a second store.
+//   · ONE engine: createWorkEngine; every command builds it, runs once, closes
+//     the store and exits (except `up`, the single resident timer).
+//   · harness executor = createSessionHarnessExecutor + openWorkHarnessSession
+//     (real ACP stdio agent through createSession + AcpHarnessAdapter). Absent
+//     any resolvable ACP agent, no harness executor is registered, so the
+//     engine settles `not_executed/no_executor` — never a fabricated commit.
+//   · ALL errors are structured JSON on stderr: `{ok:false,error:{code,message}}`;
+//     unknown subcommand / missing argument exits 2, other failures exit 1.
+//
+// Output is one JSON object per line for every command (machine-readable by
+// default; `--json` is accepted explicitly).
+
+import fs from "node:fs";
+import path from "node:path";
+import { createWorkEngine, createSessionHarnessExecutor, workError } from "../../packages/facet-kernel/src/work.js";
+import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
+import {
+  detectWorkHarnessAvailability,
+  openWorkHarnessSession,
+  resolveWorkRoot,
+  resolveWorkSpace,
+} from "./work-session.mjs";
+
+export const WORK_USAGE = [
+  "usage: facet work <declare|list|show|ledger|pause|resume|run-now|cancel|tick|up> [options]",
+  "",
+  "  declare --card <path|json> [--now <iso|ms>]",
+  "  list",
+  "  show <id>",
+  "  ledger [--task <id>]",
+  "  pause <id>",
+  "  resume <id> [--now <iso|ms>]",
+  "  cancel <id> [--now <iso|ms>]",
+  "  run-now <id> [--now <iso|ms>]",
+  "  tick --once [--now <iso|ms>]",
+  "  up [--interval-ms N]",
+  "",
+  "common options: --root <dir> --space <name> --holder <id> --harness <name>",
+  "                --cwd <abs dir> --json",
+].join("\n");
+
+const BOOLEAN_FLAGS = new Set(["json", "once", "help"]);
+
+function parseWorkArgs(argv) {
+  const flags = {};
+  const positional = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i];
+    if (token === "--") {
+      positional.push(...argv.slice(i + 1));
+      break;
+    }
+    if (typeof token === "string" && token.startsWith("--")) {
+      const eq = token.indexOf("=");
+      if (eq >= 0) {
+        flags[token.slice(2, eq)] = token.slice(eq + 1);
+        continue;
+      }
+      const name = token.slice(2);
+      if (BOOLEAN_FLAGS.has(name)) {
+        flags[name] = true;
+        continue;
+      }
+      const next = argv[i + 1];
+      if (next === undefined || (typeof next === "string" && next.startsWith("--"))) {
+        flags[name] = true;
+      } else {
+        flags[name] = next;
+        i += 1;
+      }
+      continue;
+    }
+    positional.push(token);
+  }
+  return { flags, positional };
+}
+
+function usageError(message) {
+  return Object.assign(new Error(message), { code: "USAGE", exitCode: 2 });
+}
+
+function positiveMs(value, fallback) {
+  if (value === undefined || value === null || value === true || value === "") return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return NaN;
+  return Math.floor(n);
+}
+
+function parseNowFlag(value) {
+  if (typeof value === "boolean") throw Object.assign(new Error("--now needs an ISO instant or epoch milliseconds"), { code: "INVALID_TIME" });
+  const text = String(value ?? "").trim();
+  if (!text) throw Object.assign(new Error("--now needs an ISO instant or epoch milliseconds"), { code: "INVALID_TIME" });
+  if (/^\d+$/.test(text)) return Number(text);
+  const ms = Date.parse(text);
+  if (!Number.isFinite(ms)) throw Object.assign(new Error(`--now is not a valid instant: ${text}`), { code: "INVALID_TIME" });
+  return ms;
+}
+
+function resolveNow(flags, deps = {}) {
+  if (flags.now !== undefined) return parseNowFlag(flags.now);
+  if (typeof deps.now === "function") return deps.now();
+  if (typeof deps.now === "number" && Number.isFinite(deps.now)) return deps.now;
+  return Date.now();
+}
+
+function out(deps) {
+  return deps.log ?? ((line) => console.log(line));
+}
+
+function errOut(deps) {
+  return deps.logError ?? deps.log ?? ((line) => console.error(line));
+}
+
+function emit(deps, payload) {
+  out(deps)(JSON.stringify(payload));
+  return payload;
+}
+
+function strFlag(flags, name) {
+  const value = flags[name];
+  return typeof value === "string" && value ? value : null;
+}
+
+function readCardArg(raw) {
+  if (typeof raw !== "string" || !raw.trim()) throw usageError("declare needs --card <path|json>");
+  const text = fs.existsSync(raw) ? fs.readFileSync(raw, "utf8") : raw;
+  try {
+    return JSON.parse(text);
+  } catch (err) {
+    throw Object.assign(new Error(`card is not valid JSON: ${err?.message || err}`), { code: "INVALID_CARD" });
+  }
+}
+
+async function buildContext({ flags, deps = {} } = {}) {
+  const env = deps.env ?? process.env;
+  const root = resolveWorkRoot({ root: strFlag(flags, "root"), env, home: deps.home });
+  const space = resolveWorkSpace({ space: strFlag(flags, "space"), env });
+  const holder = strFlag(flags, "holder") ?? `work-cli:${process.pid}`;
+  const backend = typeof env.FACET_WORK_STORE_BACKEND === "string" && env.FACET_WORK_STORE_BACKEND
+    ? env.FACET_WORK_STORE_BACKEND
+    : "auto";
+  const store = createWorkStore({ dir: path.join(root, "work"), backend });
+  // `--cwd` is a CLI convenience (relative allowed); resolve once at the
+  // boundary so the ACP session (which requires an absolute cwd) sees an
+  // absolute path. Card input.cwd is NOT resolved here — a relative card cwd
+  // is an explicit contract error surfaced by openWorkHarnessSession.
+  const rawCliCwd = strFlag(flags, "cwd");
+  const cliCwd = rawCliCwd ? path.resolve(rawCliCwd) : null;
+  const cwd = cliCwd ?? (deps.cwd ?? process.cwd());
+
+  const executors = Array.isArray(deps.executors) ? [...deps.executors] : [];
+  let availability = deps.harnessAvailability ?? null;
+  if (!Array.isArray(deps.executors)) {
+    if (!availability) {
+      availability = await detectWorkHarnessAvailability({
+        env,
+        cwd,
+        harness: strFlag(flags, "harness"),
+        config: deps.harnessConfig ?? null,
+      });
+    }
+    if (availability?.available) {
+      const openSession = deps.openSession ?? ((task) => openWorkHarnessSession(task, {
+        env,
+        cliHarness: strFlag(flags, "harness"),
+        cliCwd,
+        cwd,
+        config: deps.harnessConfig ?? null,
+        acp: deps.acp ?? null,
+      }));
+      executors.push(createSessionHarnessExecutor({ name: "harness", capabilities: [], openSession }));
+    }
+  }
+
+  const tickTtlMs = positiveMs(flags["tick-ttl-ms"] ?? env.FACET_WORK_TICK_TTL_MS, 60_000);
+  const taskTtlMs = positiveMs(flags["task-ttl-ms"] ?? env.FACET_WORK_TASK_TTL_MS, 300_000);
+  if (!Number.isFinite(tickTtlMs)) throw usageError("--tick-ttl-ms must be a positive number");
+  if (!Number.isFinite(taskTtlMs)) throw usageError("--task-ttl-ms must be a positive number");
+
+  const engine = createWorkEngine({ store, space, holder, executors, tickTtlMs, taskTtlMs });
+  return { engine, store, root, space, holder, cwd, env, backend: store.backend ?? null, availability };
+}
+
+async function cmdDeclare({ flags, deps = {} }) {
+  const card = readCardArg(typeof flags.card === "string" ? flags.card : null);
+  const now = resolveNow(flags, deps);
+  const ctx = await buildContext({ flags, deps });
+  try {
+    const task = ctx.engine.declare(card, { now });
+    emit(deps, { ok: true, root: ctx.root, space: ctx.space, backend: ctx.backend, task });
+    return 0;
+  } finally {
+    ctx.store.close();
+  }
+}
+
+async function cmdList({ flags, deps = {} }) {
+  const ctx = await buildContext({ flags, deps });
+  try {
+    const tasks = ctx.engine.list();
+    emit(deps, { ok: true, root: ctx.root, space: ctx.space, backend: ctx.backend, count: tasks.length, tasks });
+    return 0;
+  } finally {
+    ctx.store.close();
+  }
+}
+
+async function cmdShow({ flags, positional = [], deps = {} }) {
+  const id = positional[1];
+  if (!id) throw usageError("show requires a task id");
+  const now = resolveNow(flags, deps);
+  const ctx = await buildContext({ flags, deps });
+  try {
+    const task = ctx.engine.get(id, { now });
+    if (!task) throw workError("NO_TASK", `no work task '${id}'`);
+    emit(deps, { ok: true, root: ctx.root, space: ctx.space, backend: ctx.backend, task, nextRun: task.nextRun ?? task.nextAt });
+    return 0;
+  } finally {
+    ctx.store.close();
+  }
+}
+
+async function cmdLedger({ flags, positional = [], deps = {} }) {
+  const taskId = strFlag(flags, "task") ?? positional[1] ?? null;
+  const ctx = await buildContext({ flags, deps });
+  try {
+    const rows = ctx.store.listRecords("ledger", { taskId });
+    emit(deps, { ok: true, root: ctx.root, space: ctx.space, backend: ctx.backend, task: taskId, count: rows.length, ledger: rows });
+    return 0;
+  } finally {
+    ctx.store.close();
+  }
+}
+
+function requireId(positional, sub) {
+  const id = positional[1];
+  if (!id) throw usageError(`${sub} requires a task id`);
+  return id;
+}
+
+async function cmdPause({ flags, positional = [], deps = {} }) {
+  const id = requireId(positional, "pause");
+  const ctx = await buildContext({ flags, deps });
+  try {
+    const task = ctx.engine.pause(id);
+    if (!task) throw workError("NO_TASK", `no work task '${id}'`);
+    emit(deps, { ok: true, root: ctx.root, space: ctx.space, backend: ctx.backend, task });
+    return 0;
+  } finally {
+    ctx.store.close();
+  }
+}
+
+async function cmdResume({ flags, positional = [], deps = {} }) {
+  const id = requireId(positional, "resume");
+  const now = resolveNow(flags, deps);
+  const ctx = await buildContext({ flags, deps });
+  try {
+    const task = ctx.engine.resume(id, { now });
+    if (!task) throw workError("NO_TASK", `no work task '${id}'`);
+    emit(deps, { ok: true, root: ctx.root, space: ctx.space, backend: ctx.backend, task });
+    return 0;
+  } finally {
+    ctx.store.close();
+  }
+}
+
+async function cmdCancel({ flags, positional = [], deps = {} }) {
+  const id = requireId(positional, "cancel");
+  const now = resolveNow(flags, deps);
+  const ctx = await buildContext({ flags, deps });
+  try {
+    const task = ctx.engine.cancel(id, { now });
+    if (!task) throw workError("NO_TASK", `no work task '${id}'`);
+    emit(deps, { ok: true, root: ctx.root, space: ctx.space, backend: ctx.backend, task });
+    return 0;
+  } finally {
+    ctx.store.close();
+  }
+}
+
+async function cmdRunNow({ flags, positional = [], deps = {} }) {
+  const id = requireId(positional, "run-now");
+  const now = resolveNow(flags, deps);
+  const ctx = await buildContext({ flags, deps });
+  try {
+    const result = await ctx.engine.runNow(id, { now });
+    const task = ctx.engine.get(id, { now });
+    emit(deps, { ok: true, root: ctx.root, space: ctx.space, backend: ctx.backend, ...result, task });
+    return 0;
+  } finally {
+    ctx.store.close();
+  }
+}
+
+async function cmdTick({ flags, deps = {} }) {
+  const now = resolveNow(flags, deps);
+  const ctx = await buildContext({ flags, deps });
+  try {
+    const result = await ctx.engine.tick(now);
+    // BUSY is a normal structured outcome of the tick CAS lease (another driver
+    // holds it), not an exception: `ok:false, code:"BUSY"` in the payload, exit 0.
+    emit(deps, { ...result, ok: result.ok === true, root: ctx.root, space: ctx.space, backend: ctx.backend });
+    return 0;
+  } finally {
+    ctx.store.close();
+  }
+}
+
+async function cmdUp({ flags, deps = {} }) {
+  const env = deps.env ?? process.env;
+  const intervalMs = positiveMs(flags["interval-ms"] ?? env.FACET_WORK_TICK_MS, 30_000);
+  if (!Number.isFinite(intervalMs)) throw usageError("--interval-ms must be a positive number");
+  const ctx = await buildContext({ flags, deps });
+  // A resident process exits right after `stopped`: write synchronously so the
+  // event cannot be truncated by process.exit() while stdout is a pipe.
+  const log = deps.log ?? ((line) => {
+    try {
+      fs.writeSync(1, `${line}\n`);
+    } catch {
+      console.log(line);
+    }
+  });
+  let stopped = false;
+  let timer = null;
+  let inflight = null;
+
+  const tickOnce = (trigger) => {
+    if (stopped || inflight) return Promise.resolve();
+    const run = (async () => {
+      try {
+        const now = Date.now();
+        const result = await ctx.engine.tick(now);
+        log(JSON.stringify({
+          event: "tick",
+          trigger,
+          at: new Date(now).toISOString(),
+          root: ctx.root,
+          space: ctx.space,
+          backend: ctx.backend,
+          ...result,
+        }));
+      } catch (err) {
+        log(JSON.stringify({
+          event: "tick",
+          trigger,
+          ok: false,
+          error: { code: err?.code || "TICK_ERROR", message: err?.message || String(err) },
+        }));
+      }
+    })();
+    inflight = run;
+    return run.finally(() => {
+      if (inflight === run) inflight = null;
+    });
+  };
+
+  log(JSON.stringify({ event: "up", root: ctx.root, space: ctx.space, backend: ctx.backend, intervalMs, pid: process.pid }));
+  timer = setInterval(() => { void tickOnce("interval"); }, intervalMs);
+  void tickOnce("boot");
+
+  let resolveStop;
+  const stopRequested = new Promise((resolve) => { resolveStop = resolve; });
+  let stopping = false;
+  const stop = async (signal) => {
+    if (stopping) return;
+    stopping = true;
+    stopped = true; // block any further interval tick from starting
+    if (timer) clearInterval(timer);
+    timer = null;
+    const current = inflight;
+    if (current) {
+      // Wait for the tick already in flight: it still owns the store and its
+      // settlement must land before `stopped` is announced.
+      log(JSON.stringify({ event: "stopping", signal, waitingForTick: true, pid: process.pid }));
+      try { await current; } catch { /* tickOnce logs its own error */ }
+    }
+    try { ctx.store.close(); } catch { /* already closed */ }
+    log(JSON.stringify({ event: "stopped", signal, pid: process.pid }));
+    resolveStop();
+  };
+  process.once("SIGTERM", () => { void stop("SIGTERM"); });
+  process.once("SIGINT", () => { void stop("SIGINT"); });
+  await stopRequested;
+  return 0;
+}
+
+function errorPayload(err) {
+  const code = typeof err?.code === "string" && err.code ? err.code : "WORK_CLI_ERROR";
+  return {
+    ok: false,
+    error: {
+      code,
+      message: err?.message || String(err),
+      ...(err?.details && typeof err.details === "object" ? { details: err.details } : {}),
+    },
+  };
+}
+
+/**
+ * Entry point for `facet work ...`. Returns the process exit code.
+ * `deps` is injectable for tests: env / now / cwd / log / logError /
+ * openSession / harnessAvailability / harnessConfig / executors.
+ */
+export async function workMain(argv = [], deps = {}) {
+  const { flags, positional } = parseWorkArgs(Array.isArray(argv) ? argv : []);
+  const sub = positional[0] ?? "help";
+  try {
+    if (sub === "help" || flags.help === true) {
+      out(deps)(WORK_USAGE);
+      return 0;
+    }
+    switch (sub) {
+      case "declare": return await cmdDeclare({ flags, positional, deps });
+      case "list": return await cmdList({ flags, positional, deps });
+      case "show": return await cmdShow({ flags, positional, deps });
+      case "ledger": return await cmdLedger({ flags, positional, deps });
+      case "pause": return await cmdPause({ flags, positional, deps });
+      case "resume": return await cmdResume({ flags, positional, deps });
+      case "cancel": return await cmdCancel({ flags, positional, deps });
+      case "run-now": return await cmdRunNow({ flags, positional, deps });
+      case "tick": return await cmdTick({ flags, positional, deps });
+      case "up": return await cmdUp({ flags, positional, deps });
+      default:
+        throw Object.assign(new Error(`unknown work subcommand '${sub}'`), { code: "UNKNOWN_COMMAND", exitCode: 2 });
+    }
+  } catch (err) {
+    const payload = errorPayload(err);
+    errOut(deps)(JSON.stringify(payload));
+    if (Number.isInteger(err?.exitCode)) return err.exitCode;
+    if (payload.error.code === "USAGE" || payload.error.code === "UNKNOWN_COMMAND") return 2;
+    return 1;
+  }
+}
