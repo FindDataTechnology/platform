@@ -19,7 +19,7 @@ import { createDshAdapterFactory, materializeDshProfile } from "./dsh.js";
 export * as harness from "./harness.js";
 export * as capability from "./capability.js";
 export * as work from "./work.js";
-export { createWorkEngine, createWorkStore, createExecutorRegistry, createToolExecutor, createHarnessExecutor, dispatch, evaluateEvidence, parseCadence, nextOccurrence, cadencePeriodMs, occurrencesBetween, WORK_STATES, NOT_EXECUTED_REASONS, EVIDENCE_KINDS, CARD_FIELDS, CARD_FORBIDDEN_FIELDS, WORK_LEDGER_FIELDS, attributeUsage, chooseBackend, WORK_BOOK_FILES } from "./work.js";
+export { createWorkEngine, createWorkStore, createExecutorRegistry, createToolExecutor, createHarnessExecutor, createSessionHarnessExecutor, dispatch, evaluateEvidence, parseCadence, nextOccurrence, cadencePeriodMs, occurrencesBetween, WORK_STATES, NOT_EXECUTED_REASONS, EVIDENCE_KINDS, CARD_FIELDS, CARD_FORBIDDEN_FIELDS, WORK_LEDGER_FIELDS, attributeUsage, chooseBackend, WORK_BOOK_FILES } from "./work.js";
 export { createMemoryRoute, createHttpMemoryRoute } from "./memory.js";
 export { createEconomicRoute } from "./economic.js";
 export { createSession, createSessionFromAdapters, resolveProviderEnv, providerEnv } from "./session.js";
@@ -56,7 +56,7 @@ const ROUTE_MINIMA = {
   capability: { fns: ["validatePackManifest", "resolvePackId"], other: [] },
   memory: { fns: ["createMemoryRoute", "createHttpMemoryRoute"], other: [] },
   economic: { fns: ["createEconomicRoute"], other: [] },
-  work: { fns: ["createWorkEngine", "createWorkStore", "parseCadence", "dispatch", "evaluateEvidence"], other: ["WORK_STATES", "NOT_EXECUTED_REASONS"] },
+  work: { fns: ["createWorkEngine", "createWorkStore", "parseCadence", "dispatch", "evaluateEvidence", "createSessionHarnessExecutor"], other: ["WORK_STATES", "NOT_EXECUTED_REASONS"] },
   session: { fns: ["createSession", "createSessionFromAdapters", "createDshAdapterFactory", "materializeDshProfile"], other: [] },
 };
 
@@ -110,7 +110,7 @@ export function kernelCapabilities() {
     capability: { ok: _ok(capabilityRoutes.validatePackManifest) && _ok(capabilityRoutes.resolvePackId) },
     memory: { ok: _ok(createMemoryRoute) && _ok(createHttpMemoryRoute) },
     economic: { ok: _ok(createEconomicRoute) },
-    work: { ok: _ok(workRoutes.createWorkEngine) && _ok(workRoutes.parseCadence) && _ok(workRoutes.dispatch) && _ok(workRoutes.evaluateEvidence) && _ok(createWorkStore) && Array.isArray(workRoutes.WORK_STATES) },
+    work: { ok: _ok(workRoutes.createWorkEngine) && _ok(workRoutes.parseCadence) && _ok(workRoutes.dispatch) && _ok(workRoutes.evaluateEvidence) && _ok(workRoutes.createSessionHarnessExecutor) && _ok(createWorkStore) && Array.isArray(workRoutes.WORK_STATES) },
     session: { ok: _ok(createSession) && _ok(createSessionFromAdapters), harnesses: ["dsh"] },
   };
   for (const [route, required] of Object.entries(ROUTE_MINIMA)) {
