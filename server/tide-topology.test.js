@@ -4,12 +4,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  TIDE_BLUEPRINT_LEAF,
+  TIDE_BLUEPRINT_SERVER,
+  TIDE_MEMORY_SERVER,
+  TIDE_OPERATOR_PLAYBOOK,
+  TIDE_OPERATOR_ROLE,
   TIDE_PACK_DIRS,
   TIDE_PERMISSION_ROLES,
   TIDE_PROPOSER_FORBIDDEN_PREFIXES,
   TIDE_PROPOSER_SEARCH_FAMILIES,
   TIDE_ROLE_TOOLS,
   TIDE_RUNTIME_PRESETS,
+  TIDE_SKILL,
   proposerForbiddenServer,
   proposerForbiddenTool,
   proposerForbiddenSearchServer,
@@ -22,8 +28,19 @@ import {
 import { TOOL_FACE_NAMES, toolFaceRules } from "../agent-runner/harness/acp-config-dir.js";
 import { effectiveMcpTools } from "../lib/pack-manifest.js";
 
-// workspace-only: reads the sibling ../fleet-packs tree, which exists only in
-// the workspace checkout, not in the public CI tree — skipped there, run here.
+// NOT workspace-only (2026-12-24, round 74). This file used to carry a
+// `// workspace-only:` marker, so `scripts/unit-shard.mjs` dropped the WHOLE
+// file from the public CI shard: the live-pack half cannot resolve there (the
+// sibling `../fleet-packs` tree does not exist in a single-repo checkout) and
+// the marker was the only switch available at file granularity. The measured
+// cost was that the blueprint judgement this change exists for had ZERO CI
+// reader — 55 tests, none executed in CI (round 73 note, residual R4).
+//
+// The file now splits by TEST, not by file: the live-pack tests carry
+// `{ skip: PACK_SKIP }` (named, never silent — the skip reason says which
+// directory is missing), and the pure + synthetic-fixture tests run everywhere,
+// CI included. `syntheticTidePack()` below builds a complete pack in memory, so
+// the validator's blueprint/memory judgement runs with no sibling tree at all.
 // FP_PACKS_ROOT points at a fleet-packs root when several worktrees coexist
 // (`~/finddata/fleet-packs` is shared; a tide branch may live in another clone).
 const REPO = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -41,7 +58,15 @@ function load() {
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const codes = (r) => r.errors.map((e) => e.code);
 
-test("real tide packs validate: 7 roles, 3 runtime presets, supervisor, 0 handoffs", () => {
+// What `load()` depends on: without the sibling fleet-packs tree the live-pack
+// tests can only throw, and a red that names a missing directory claims nothing
+// about the gate. Every test that reads the live pack says so with this skip —
+// the reason is printed on every run, so "fewer tests ran" is never silent.
+// Hoisted above the first live-pack test in round 74 when the whole file joined
+// the CI lane (see the header).
+const PACK_SKIP = fs.existsSync(ROLES) ? false : `fleet-packs checkout not found at ${PACKS_ROOT}`;
+
+test("real tide packs validate: 7 roles, 3 runtime presets, supervisor, 0 handoffs", { skip: PACK_SKIP }, () => {
   const { rolesManifest, fleetManifest } = load();
   const res = validateTideTopology({ rolesManifest, fleetManifest });
   assert.equal(res.ok, true, JSON.stringify(res.errors));
@@ -79,7 +104,7 @@ test("real tide packs validate: 7 roles, 3 runtime presets, supervisor, 0 handof
   });
 });
 
-test("red: re-adding one handoff edge is rejected", () => {
+test("red: re-adding one handoff edge is rejected", { skip: PACK_SKIP }, () => {
   const { rolesManifest, fleetManifest } = load();
   const f = clone(fleetManifest);
   f.fleet.orchestration.edges = [{ from: "tide-dispatch", to: "tide-proposer", kind: "handoff" }];
@@ -88,7 +113,7 @@ test("red: re-adding one handoff edge is rejected", () => {
   assert.ok(codes(res).includes("TIDE_FLEET_HANDOFF_FORBIDDEN"), JSON.stringify(res.errors));
 });
 
-test("red: dropping the workflow skill from a role is rejected", () => {
+test("red: dropping the workflow skill from a role is rejected", { skip: PACK_SKIP }, () => {
   const { rolesManifest, fleetManifest } = load();
   const r = clone(rolesManifest);
   r.agents.find((a) => a.id === "tide-reviewer").resources.skills = [];
@@ -97,7 +122,7 @@ test("red: dropping the workflow skill from a role is rejected", () => {
   assert.ok(codes(res).includes("TIDE_ROLE_SKILL_MISSING"));
 });
 
-test("red: widening a tool outside the pack allowlist is rejected", () => {
+test("red: widening a tool outside the pack allowlist is rejected", { skip: PACK_SKIP }, () => {
   const { rolesManifest, fleetManifest } = load();
   const r = clone(rolesManifest);
   r.agents.find((a) => a.id === "tide-verifier").resources.mcpTools["fd-memory"].push("memory_handoff_begin");
@@ -106,7 +131,7 @@ test("red: widening a tool outside the pack allowlist is rejected", () => {
   assert.ok(codes(res).includes("TIDE_ROLE_MCP_TOOLS_WIDEN"));
 });
 
-test("red: dropping a duty tool is rejected — the other direction of the same gate", () => {
+test("red: dropping a duty tool is rejected — the other direction of the same gate", { skip: PACK_SKIP }, () => {
   const { rolesManifest, fleetManifest } = load();
   const r = clone(rolesManifest);
   // The measurable case: the reviewer's persona promises a verdict page, the
@@ -131,10 +156,10 @@ test("red: dropping a duty tool is rejected — the other direction of the same 
 // duty tool` — so asserting the wording keeps this case pointed at the
 // narrowing instead of the floor, which would red either way.
 //
-// PACK_SKIP says what `load()` depends on: without the sibling pack this test
-// can only throw, and a red that names a missing directory claims nothing
-// about the narrowing. The guard is the same one the `pack:` group uses.
-const PACK_SKIP = fs.existsSync(ROLES) ? false : `fleet-packs checkout not found at ${PACKS_ROOT}`;
+// PACK_SKIP (hoisted to the top in round 74) says what `load()` depends on:
+// without the sibling pack this test can only throw, and a red that names a
+// missing directory claims nothing about the narrowing. The guard is the same
+// one the `pack:` group uses.
 
 test("red: the memory server dropping a required memory tool is booked REQUIRED by the server-scoped duty", { skip: PACK_SKIP }, () => {
   const { rolesManifest, fleetManifest } = load();
@@ -265,7 +290,7 @@ test("pack: the memory duty is pinned to fd-memory — the blueprint server is n
 // before the topology and a topology that grants before the pack are both red,
 // and the write faces never appear on either side.
 
-test("red: a pack widened into blueprint_drafts_list before the topology grants it is a widen", () => {
+test("red: a pack widened into blueprint_drafts_list before the topology grants it is a widen", { skip: PACK_SKIP }, () => {
   const { rolesManifest, fleetManifest } = load();
   const oldFace = {
     ...TIDE_ROLE_TOOLS,
@@ -279,7 +304,7 @@ test("red: a pack widened into blueprint_drafts_list before the topology grants 
   );
 });
 
-test("red: the topology granting blueprint_drafts_list without a pack declaration is a dead channel", () => {
+test("red: the topology granting blueprint_drafts_list without a pack declaration is a dead channel", { skip: PACK_SKIP }, () => {
   const { rolesManifest, fleetManifest } = load();
   const r = clone(rolesManifest);
   const proposer = r.agents.find((a) => a.id === "tide-proposer");
@@ -1708,7 +1733,7 @@ test("red: an unpinned blueprint-author entry (fullSurface or no allowTools) is 
   assert.deepEqual(homeOf(rolesManifest).allowTools, ["blueprint_drafts_list"]);
 });
 
-test("red: pipeline mode and undeclared harness are rejected", () => {
+test("red: pipeline mode and undeclared harness are rejected", { skip: PACK_SKIP }, () => {
   const { rolesManifest, fleetManifest } = load();
   const f = clone(fleetManifest);
   f.fleet.orchestration.mode = "pipeline";
@@ -1720,7 +1745,7 @@ test("red: pipeline mode and undeclared harness are rejected", () => {
   assert.ok(codes(res).includes("TIDE_HARNESS_NOT_DECLARED"));
 });
 
-test("flotilla harness shapes are accepted at the DECLARATION gate; execute gate stays honest", () => {
+test("flotilla harness shapes are accepted at the DECLARATION gate; execute gate stays honest", { skip: PACK_SKIP }, () => {
   const { rolesManifest, fleetManifest } = load();
   for (const shape of ["flotilla", "flotilla:doubao", "flotilla:deepseek-harness", "flotilla:claude-code"]) {
     const r = clone(rolesManifest);
@@ -1736,7 +1761,7 @@ test("flotilla harness shapes are accepted at the DECLARATION gate; execute gate
   }
 });
 
-test("red: an undeclared flotilla profile is rejected", () => {
+test("red: an undeclared flotilla profile is rejected", { skip: PACK_SKIP }, () => {
   const { rolesManifest, fleetManifest } = load();
   const r = clone(rolesManifest);
   r.agents.find((a) => a.id === "tide-implementer").serving.harness = "flotilla:nonexistent-profile";
@@ -1745,7 +1770,7 @@ test("red: an undeclared flotilla profile is rejected", () => {
   assert.ok(codes(res).includes("TIDE_HARNESS_NOT_DECLARED"), JSON.stringify(res.errors));
 });
 
-test("red: a role mapped into two runtime presets breaks the collapse", () => {
+test("red: a role mapped into two runtime presets breaks the collapse", { skip: PACK_SKIP }, () => {
   const { rolesManifest, fleetManifest } = load();
   const presets = clone(TIDE_RUNTIME_PRESETS);
   presets.gate.push("tide-implementer");
@@ -1785,7 +1810,7 @@ test("readTidePackInputs: explicit paths win, reading is injected (no disk)", ()
   assert.throws(() => readTidePackInputs({ rolesPath: "/only/roles.json" }), /both rolesPath and fleetPath/);
 });
 
-test("readTidePackInputs: the repo packs it reads are the ones the validator judges", () => {
+test("readTidePackInputs: the repo packs it reads are the ones the validator judges", { skip: PACK_SKIP }, () => {
   const res = readTidePackInputs({ packsRoot: PACKS_ROOT });
   assert.deepEqual(res.paths, { roles: ROLES, fleet: FLEET });
   assert.deepEqual(res.rolesManifest, JSON.parse(fs.readFileSync(ROLES, "utf8")));
@@ -2241,7 +2266,7 @@ test("cli verbs: the duty table names real tide commands, never MCP leaves", () 
   assert.deepEqual(TIDE_ROLE_CLI_VERBS["tide-steward"], ["admit"]);
 });
 
-test("cli verbs: pack declares dispatcher/proposer — undeclared lanes stay pending", () => {
+test("cli verbs: pack declares dispatcher/proposer — undeclared lanes stay pending", { skip: PACK_SKIP }, () => {
   // 2026-12-13 (789b1f3, another lane): the dispatcher/proposer roles gained
   // their cliVerbs double-book, so "the pack declares none" stopped being true.
   // The invariant this test exists for is still the same: a lane whose pack
@@ -2258,7 +2283,7 @@ test("cli verbs: pack declares dispatcher/proposer — undeclared lanes stay pen
   assert.deepEqual([...packCliVerbsOf(rolesManifest).keys()].sort(), ["tide-dispatch", "tide-operator", "tide-proposer"], "真 pack 已声明的 cliVerbs 恰好是这三岗");
 });
 
-test("cli verbs GREEN the day the pack declares the same set (both sides agree)", () => {
+test("cli verbs GREEN the day the pack declares the same set (both sides agree)", { skip: PACK_SKIP }, () => {
   const { rolesManifest, fleetManifest } = load();
   const r = withCliVerbs(rolesManifest, {
     "tide-reviewer": TIDE_ROLE_CLI_VERBS["tide-reviewer"],
@@ -2270,7 +2295,7 @@ test("cli verbs GREEN the day the pack declares the same set (both sides agree)"
   assert.equal(packCliVerbsOf(r).get("tide-steward").length, 1);
 });
 
-test("red: a pack declaring a verb the topology never grants is a widen", () => {
+test("red: a pack declaring a verb the topology never grants is a widen", { skip: PACK_SKIP }, () => {
   const { rolesManifest, fleetManifest } = load();
   const r = withCliVerbs(rolesManifest, {
     "tide-implementer": ["admit"],
@@ -2285,7 +2310,7 @@ test("red: a pack declaring a verb the topology never grants is a widen", () => 
   );
 });
 
-test("red: a pack that drops one granted verb is booked short (unbooked)", () => {
+test("red: a pack that drops one granted verb is booked short (unbooked)", { skip: PACK_SKIP }, () => {
   const { rolesManifest, fleetManifest } = load();
   const r = withCliVerbs(rolesManifest, {
     "tide-reviewer": TIDE_ROLE_CLI_VERBS["tide-reviewer"],
@@ -2326,3 +2351,162 @@ test("cli verbs: without an injected command table the judgement says so instead
   assert.equal(res.checkedCommands, false, "没给命令表 → 命令存在性这一半没判，必须自报");
   assert.equal(res.ok, true, "结构面仍然判过（MCP 叶 / 共享动词）");
 });
+
+// ── synthetic pack: the blueprint judgement with no sibling tree (CI reader) ──
+//
+// 为什么要有这一段（2026-12-24，第七十四轮）：本文件的活 pack 用例全部要读
+// `../fleet-packs`，在本机的工作区里能跑、在公开 CI 的单仓检出里跑不了。第七十三
+// 轮之前整文件带 `// workspace-only:` 标记 ⇒ CI 一条都不跑；去掉标记后活 pack 那半
+// 会转红。于是「本变更的判词有没有读者」在 CI 侧答案是零。
+//
+// 这一段把同一份契约在一个**内存里搭出来的完整 pack** 上判：7 个编制岗、两个 server
+// （`fd-memory` 三件记忆工具 + `blueprint-author` 恰一条只读叶）、两个 skill（含运维
+// playbook）、fleet 模板 supervisor 零 handoff。它不读磁盘、不读兄弟仓，所以在 CI 与
+// 本机都是同一份判据。`synthetic pack: the fixture is clean…` 是负对照：夹具一旦漂
+// 移成非绿，下面的红判据就不再是「怎么都会红」，而会先在这里断掉。
+const SYNTH_MEMORY_TOOLS = ["memory_query", "memory_read_page", "memory_write_page"];
+const synthSkill = (name) => ({ name, content: `---\nname: ${name}\ndescription: synthetic tide pack fixture\ntraits: []\n---\nbody\n` });
+
+function syntheticTidePack() {
+  return {
+    skills: [synthSkill(TIDE_SKILL), synthSkill(TIDE_OPERATOR_PLAYBOOK)],
+    mcpServers: [
+      { registryName: TIDE_MEMORY_SERVER, allowTools: [...SYNTH_MEMORY_TOOLS] },
+      { registryName: TIDE_BLUEPRINT_SERVER, allowTools: [TIDE_BLUEPRINT_LEAF] },
+    ],
+    agents: TIDE_PERMISSION_ROLES.map((id) => ({
+      id,
+      resources: {
+        skills: id === TIDE_OPERATOR_ROLE ? [TIDE_SKILL, TIDE_OPERATOR_PLAYBOOK] : [TIDE_SKILL],
+        mcpServers: id === "tide-proposer" ? [TIDE_MEMORY_SERVER, TIDE_BLUEPRINT_SERVER] : [TIDE_MEMORY_SERVER],
+        mcpTools:
+          id === "tide-proposer"
+            ? { [TIDE_MEMORY_SERVER]: [...SYNTH_MEMORY_TOOLS], [TIDE_BLUEPRINT_SERVER]: [TIDE_BLUEPRINT_LEAF] }
+            : { [TIDE_MEMORY_SERVER]: [...SYNTH_MEMORY_TOOLS] },
+      },
+      ...(id === "tide-implementer" ? { serving: { protocol: "a2a", harness: "claude-code" } } : {}),
+    })),
+  };
+}
+
+function syntheticFleet() {
+  return {
+    fleet: {
+      members: TIDE_PERMISSION_ROLES.map((role) => ({ ref: role })),
+      orchestration: { mode: "supervisor", edges: [] },
+    },
+  };
+}
+
+const synthAgent = (pack, id) => pack.agents.find((a) => a.id === id);
+
+test("synthetic pack: the fixture is clean, and the blueprint leaf really materializes from it", () => {
+  const pack = syntheticTidePack();
+  const res = validateTideTopology({ rolesManifest: pack, fleetManifest: syntheticFleet() });
+  // The negative control. Without it every red arm below could be green-by-accident
+  // (a fixture that always reds would satisfy any "must be red" assertion).
+  assert.equal(res.ok, true, `synthetic fixture drifted: ${JSON.stringify(res.errors)}`);
+  // …and the clean arm must not be vacuous: the one read-only leaf has to arrive
+  // through the delivery fold, which is the face R1 S2 says the ban lives on.
+  const delivered = effectiveMcpTools(pack, synthAgent(pack, "tide-proposer"));
+  assert.deepEqual(delivered[TIDE_BLUEPRINT_SERVER], [TIDE_BLUEPRINT_LEAF], JSON.stringify(delivered));
+  assert.deepEqual(delivered[TIDE_MEMORY_SERVER], SYNTH_MEMORY_TOOLS, JSON.stringify(delivered));
+  const reviewerFace = JSON.stringify(effectiveMcpTools(pack, synthAgent(pack, "tide-reviewer")));
+  for (const banned of ["blueprint_save", "blueprint_validate", TIDE_BLUEPRINT_LEAF]) {
+    assert.ok(!reviewerFace.includes(banned), `reviewer face must carry no '${banned}': ${reviewerFace}`);
+  }
+});
+
+test("red: on a synthetic pack the blueprint and memory contracts fire without the sibling tree", () => {
+  const judge = (mutate) => {
+    const pack = syntheticTidePack();
+    mutate(pack);
+    return validateTideTopology({ rolesManifest: pack, fleetManifest: syntheticFleet() });
+  };
+
+  // ① 非提案岗收窄到只读叶 → 独占性判红，且运行时真的下发（判据不凭空）
+  const reviewerPack = syntheticTidePack();
+  const reviewer = synthAgent(reviewerPack, "tide-reviewer");
+  reviewer.resources.mcpServers.push(TIDE_BLUEPRINT_SERVER);
+  reviewer.resources.mcpTools[TIDE_BLUEPRINT_SERVER] = [TIDE_BLUEPRINT_LEAF];
+  assert.deepEqual(
+    effectiveMcpTools(reviewerPack, reviewer)[TIDE_BLUEPRINT_SERVER],
+    [TIDE_BLUEPRINT_LEAF],
+    "the fixture must really deliver the leaf to the reviewer before judging the ban",
+  );
+  const ownerItself = validateTideTopology({ rolesManifest: reviewerPack, fleetManifest: syntheticFleet() });
+  // 这一行由 `else if (role !== "tide-proposer")` 分支发出：它按 server 与「read leaf」
+  // 措辞点名，不带叶名本身（叶名在 server 层与 WRONG_SERVER 行里），所以断言点角色 +
+  // server，不是点叶名 —— 点错词会让判据恒假。
+  assert.ok(
+    ownerItself.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /tide-reviewer/.test(e.error) && e.error.includes(TIDE_BLUEPRINT_SERVER),
+    ),
+    JSON.stringify(ownerItself.errors),
+  );
+
+  // ② 只读叶搬到 `fd-memory`（同宽 allowlist）→ WRONG_SERVER，且真的物化在那台 server 上
+  const movedPack = syntheticTidePack();
+  movedPack.mcpServers.find((m) => m.registryName === TIDE_MEMORY_SERVER).allowTools.push(TIDE_BLUEPRINT_LEAF);
+  const movedProposer = synthAgent(movedPack, "tide-proposer");
+  movedProposer.resources.mcpTools = { [TIDE_MEMORY_SERVER]: [...SYNTH_MEMORY_TOOLS, TIDE_BLUEPRINT_LEAF] };
+  movedProposer.resources.mcpServers = [TIDE_MEMORY_SERVER];
+  assert.deepEqual(
+    effectiveMcpTools(movedPack, movedProposer)[TIDE_MEMORY_SERVER],
+    [...SYNTH_MEMORY_TOOLS, TIDE_BLUEPRINT_LEAF],
+    "the moved leaf must materialize on fd-memory, else this shape is a dead declaration",
+  );
+  const moved = judge((pack) => {
+    pack.mcpServers.find((m) => m.registryName === TIDE_MEMORY_SERVER).allowTools.push(TIDE_BLUEPRINT_LEAF);
+    const proposer = synthAgent(pack, "tide-proposer");
+    proposer.resources.mcpTools = { [TIDE_MEMORY_SERVER]: [...SYNTH_MEMORY_TOOLS, TIDE_BLUEPRINT_LEAF] };
+    proposer.resources.mcpServers = [TIDE_MEMORY_SERVER];
+  });
+  assert.ok(
+    moved.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER" && e.error.includes(TIDE_BLUEPRINT_LEAF)),
+    JSON.stringify(moved.errors),
+  );
+  // 两面各自可达（否则一个分支静默后另一半替它答话，判据就只盯着其中一个面）：
+  // server 层点名的是 `fd-memory` 的 allowlist，角色层点名的是「谁在哪台 server 上
+  // 声明了这个叶」。第七十四轮实测：只断言「有一条 WRONG_SERVER」时，把角色层分支
+  // 改恒假仍绿——server 层的同一行顶替了它。
+  assert.ok(
+    moved.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER" &&
+        /server 'fd-memory' allowlist carries blueprint leaf/.test(e.error),
+    ),
+    `server-layer row missing: ${JSON.stringify(moved.errors)}`,
+  );
+  assert.ok(
+    moved.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER" &&
+        /role 'tide-proposer' declares blueprint leaf/.test(e.error) &&
+        e.error.includes(TIDE_MEMORY_SERVER),
+    ),
+    `role-layer row missing: ${JSON.stringify(moved.errors)}`,
+  );
+
+  // ③ home server 的 allowlist 混进写面 → FORBIDDEN（server 层，不靠任何角色声明）
+  const widened = judge((pack) => {
+    pack.mcpServers.find((m) => m.registryName === TIDE_BLUEPRINT_SERVER).allowTools.push("blueprint_save");
+  });
+  assert.ok(
+    widened.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /blueprint_save/.test(e.error)),
+    JSON.stringify(widened.errors),
+  );
+
+  // ④ 记忆义务只钉 `fd-memory`：第二 server 的叶不被要记忆工具（R3 S1 收窄的反向）
+  const pinned = judge((pack) => {
+    const proposer = synthAgent(pack, "tide-proposer");
+    proposer.resources.mcpTools[TIDE_MEMORY_SERVER] = [...SYNTH_MEMORY_TOOLS];
+    proposer.resources.mcpTools[TIDE_BLUEPRINT_SERVER] = [TIDE_BLUEPRINT_LEAF];
+  });
+  assert.deepEqual(
+    pinned.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED"),
+    [],
+    `the second server must not be asked for memory tools: ${JSON.stringify(pinned.errors)}`,
+  );
+});
+

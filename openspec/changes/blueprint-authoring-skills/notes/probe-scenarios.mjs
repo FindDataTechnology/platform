@@ -53,7 +53,34 @@ const has = (res, code, ...needles) =>
   res.errors.some((e) => e.code === code && needles.every((n) => String(e.error).includes(n)));
 
 const results = [];
-function scenario(id, title, fn) {
+const PACK_PRESENT = fs.existsSync(ROLES) && fs.existsSync(FLEET);
+
+// Two shapes, one probe (2026-12-24, round 75).
+//
+// Before this: every block called `load()`, so with no fleet-packs checkout
+// (a single-repo CI job) the probe was 21 FAIL / 0 pass — a reader that ran
+// it would have had to be red, so nobody wired one. Measured both shapes
+// before the change: packs present `21/21 pass, rc=0`; `FP_PACKS_ROOT=/tmp/
+// definitely-no-packs` `0/21, rc=1`.
+//
+// Now a block that cannot judge here says so BY NAME and the run reports
+// `not judged`, which is a different fact from `judged and red`. The default
+// is `needsPack: true` (fail-closed): a block that does not explicitly claim
+// `{ needsPack: false }` is treated as pack-dependent, so a future
+// pack-free-miracle block cannot silently skip — it must say so.
+function scenario(id, title, optsOrFn, maybeFn) {
+  const fn = typeof optsOrFn === "function" ? optsOrFn : maybeFn;
+  const opts = typeof optsOrFn === "function" ? {} : (optsOrFn ?? {});
+  const needsPack = opts.needsPack !== false;
+  if (needsPack && !PACK_PRESENT) {
+    results.push({
+      id,
+      title,
+      status: "skip",
+      detail: `needs a fleet-packs checkout; looked for ${path.relative(REPO, ROLES)} and ${path.relative(REPO, FLEET)} (FP_PACKS_ROOT=${PACKS_ROOT})`,
+    });
+    return;
+  }
   try {
     const detail = fn();
     results.push({ id, title, status: "pass", detail });
@@ -1502,10 +1529,17 @@ scenario("RECON2", "蓝图只读叶是唯一授权，写面仍关闭", () => {
 });
 
 console.log("");
-const failed = results.filter((r) => r.status !== "pass");
-for (const r of results) console.log(`${r.status === "pass" ? "PASS" : "FAIL"}  ${r.id}  ${r.title}`);
+const skipped = results.filter((r) => r.status === "skip");
+const ran = results.filter((r) => r.status !== "skip");
+const failed = ran.filter((r) => r.status !== "pass");
+const passed = results.filter((r) => r.status === "pass");
+for (const r of results) {
+  const tag = r.status === "pass" ? "PASS" : r.status === "skip" ? "SKIP" : "FAIL";
+  console.log(`${tag}  ${r.id}  ${r.title}`);
+  if (r.status !== "pass") console.log(`      ${r.detail}`);
+}
 console.log("");
-console.log(`scenarios=${results.length} pass=${results.length - failed.length} fail=${failed.length}`);
+console.log(`scenarios=${results.length} pass=${passed.length} fail=${failed.length} skip=${skipped.length}`);
 
 // Coverage is judged separately from the scenarios themselves: a missing block
 // is not a red Scenario, it is an absent one, and `fail=0` would read as green.
@@ -1552,12 +1586,24 @@ const specScenarioTitles = (file) => {
     .map((line) => line.slice("#### Scenario:".length).trim());
 };
 
-const ranIds = results.map((r) => r.id);
-const ranSet = new Set(ranIds);
-const coverageProblems = [];
+// "claimed" is judged over blocks that EXECUTED (pass or fail): a skipped
+// block's COVERS entry is static metadata, not a claim this run made — the
+// shape it would have judged never materialized. `allIds` is used only to
+// catch a COVERS id that names no block at all, which is anchor drift.
+const allIds = results.map((r) => r.id);
+const allSet = new Set(allIds);
+const ranIds = ran.map((r) => r.id);
+// Two classifications, kept apart on purpose (round 75):
+//   anchor = the probe cannot tie its own claim set to the deltas it reads.
+//            Shape-independent: judgeable with or without a fleet-packs checkout.
+//   gap    = a delta Scenario / COVERS id has no counterpart among the blocks
+//            that RAN. Only judgeable when nothing was skipped — with skips
+//            every delta Scenario looks gapful, which is not a defect.
+const anchorProblems = [];
+const gapProblems = [];
 const summary = [];
 const unclaimedIds = ranIds.filter((id) => !ALL_COVERS[id]);
-if (unclaimedIds.length) coverageProblems.push(`unclaimed=[${unclaimedIds.join(", ")}] — a block ran without claiming any Scenario`);
+if (unclaimedIds.length) anchorProblems.push(`unclaimed=[${unclaimedIds.join(", ")}] — a block ran without claiming any Scenario`);
 for (const [delta, coversById] of Object.entries(COVERS)) {
   const specTitles = specScenarioTitles(SPEC_DELTAS[delta]);
   const specTitleList = specTitles ?? [];
@@ -1570,18 +1616,42 @@ for (const [delta, coversById] of Object.entries(COVERS)) {
     }
   }
   const missingTitles = specTitleList.filter((title) => !claimedTitles.has(title));
-  const unlinkedIds = Object.keys(coversById).filter((id) => !ranSet.has(id));
+  const unlinkedIds = Object.keys(coversById).filter((id) => !allSet.has(id));
   const covered = specTitleList.filter((title) => claimedTitles.has(title)).length;
-  if (specTitles === null) coverageProblems.push(`${delta}: spec delta unreadable (${SPEC_DELTAS[delta]}) — nothing anchors the Scenario set`);
-  else if (specTitleList.length === 0) coverageProblems.push(`${delta}: spec delta names no Scenario — coverage would be vacuous`);
-  if (missingTitles.length) coverageProblems.push(`${delta}: missing=[${missingTitles.join(", ")}]`);
-  if (orphanClaims.length) coverageProblems.push(`${delta}: orphan=[${orphanClaims.join(", ")}]`);
-  if (unlinkedIds.length) coverageProblems.push(`${delta}: unlinked=[${unlinkedIds.join(", ")}]`);
+  if (specTitles === null) anchorProblems.push(`${delta}: spec delta unreadable (${SPEC_DELTAS[delta]}) — nothing anchors the Scenario set`);
+  else if (specTitleList.length === 0) anchorProblems.push(`${delta}: spec delta names no Scenario — coverage would be vacuous`);
+  if (orphanClaims.length) anchorProblems.push(`${delta}: orphan=[${orphanClaims.join(", ")}]`);
+  if (unlinkedIds.length) anchorProblems.push(`${delta}: unlinked=[${unlinkedIds.join(", ")}] — COVERS names an id no block declares`);
+  if (!skipped.length) {
+    if (missingTitles.length) gapProblems.push(`${delta}: missing=[${missingTitles.join(", ")}]`);
+    if (unlinkedIds.length) gapProblems.push(`${delta}: unlinked=[${unlinkedIds.join(", ")}]`);
+  }
   summary.push(`${delta}=${covered}/${specTitleList.length} covered`);
 }
-const coverageOk = coverageProblems.length === 0;
+
+// Four states, so a reader can tell "judged and red" from "not judged here":
+//   0 = judged, every Scenario passed, deltas fully anchored
+//   1 = a block ran and judged something red
+//   2 = nothing judged (no fleet-packs checkout); skips are named above
+//   3 = the probe cannot anchor its own claims (delta unreadable/gap/orphan)
+const STATE = Object.freeze({ GREEN: 0, RED: 1, NOT_JUDGED: 2, ANCHOR_BROKEN: 3 });
+let state = STATE.GREEN;
+if (failed.length) state = STATE.RED;
+else if (anchorProblems.length || gapProblems.length) state = STATE.ANCHOR_BROKEN;
+else if (skipped.length) state = STATE.NOT_JUDGED;
+
 console.log(`spec deltas: ${summary.join(", ")}`);
-console.log(coverageOk
-  ? "coverage=OK — every Scenario in both spec deltas is judged by a block that ran"
-  : `coverage=FAIL ${coverageProblems.join(" ")}`);
-process.exit(failed.length || !coverageOk ? 1 : 0);
+if (state === STATE.GREEN) {
+  console.log("coverage=OK — every Scenario in both spec deltas is judged by a block that ran and passed");
+} else if (state === STATE.NOT_JUDGED) {
+  console.log(
+    `coverage=NOT-JUDGED — ${skipped.length}/${results.length} blocks need a fleet-packs checkout, so ${summary.join(", ")} is not a claim made here`,
+  );
+} else if (state === STATE.ANCHOR_BROKEN) {
+  console.log(`state=ANCHOR-BROKEN ${[...anchorProblems, ...gapProblems].join(" ")}`);
+} else {
+  console.log(`state=RED failed=[${failed.map((r) => r.id).join(", ")}]`);
+}
+const STATE_NAME = ["GREEN", "RED", "NOT_JUDGED", "ANCHOR_BROKEN"][state];
+console.log(`probe-exit=${state} (${STATE_NAME})`);
+process.exit(state);
