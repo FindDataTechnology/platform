@@ -10,7 +10,7 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 7
+version: 8
 updated: 2026-12-23
 
 vision: >-
@@ -265,13 +265,20 @@ user_stories:
       - id: A1
         given: 一份 open 交接超过 TTL（默认 72h）无人认领
         when: memory_handoff_list / memory_overview 查询
-        then: 该条带「stale」标记与滞留时长；总览给出 open/stale/accepted 三数
+        then: 该条带「stale」标记与滞留时长（age_hours）；总览给出 open/stale/claimed/cancelled 四数
       - id: A2
         given: 交接被 accept 或 cancel
         when: 再查总览
-        then: open 计数下降、accepted/cancelled 上升——计数随状态迁移走，不是静态快照
+        then: open 计数下降、claimed/cancelled 上升——计数随状态迁移走，不是静态快照
 
 history:
+  - version: 8
+    date: '2026-12-23'
+    note: >-
+      文本↔真面漂移修正：us-ym-handoff-closure.A1/A2 声称总览报 open/stale/accepted 三数，
+      而 memory_overview 实际报 open/stale/claimed/cancelled 四数（fd-memory 钉版真令牌
+      实测：accept 后 status=claimed、handoffs={open,stale,claimed,cancelled}）。故事文本改注
+      真字段名，探针 A1/A2 增补文本↔真面一致性断言（字段逐个对齐，改名即红）。
   - version: 7
     date: '2026-12-23'
     note: >-
