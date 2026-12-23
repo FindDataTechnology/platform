@@ -1,0 +1,12 @@
+# us-tide-change-db-first 的两条验收场景：A1→changes 表单一真源、openspec 由行渲染、立案免 commit；A2→pull-plan 从 PG 派生、无 change-level mode。
+scenarios:
+  - story: us-tide-change-db-first
+    scenario: A1
+    kind: command-succeeds
+    command: node --test scripts/test-tide-change-db-first.mjs
+    expect: "pass"
+  - story: us-tide-change-db-first
+    scenario: A2
+    kind: command-succeeds
+    command: node --test scripts/test-tide-change-db-first.mjs
+    expect: "pass"

@@ -1,0 +1,65 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-intra-change-parallel
+    harness: doubao
+    files:
+      - scripts/tide-run-backlog.mjs
+      - lib/wave-ledger.js
+      - lib/tide-policy.js
+      - scripts/test-tide-intra-change-parallel.mjs
+    acceptance:
+      - id: intra-change-parallel-claim
+        kind: command-succeeds
+        command: node --test scripts/test-tide-intra-change-parallel.mjs
+        note: |
+          现状：槽位选卡见 change 有 running 卡即整 change 跳过，同 change 并发恒为 1.00、
+          parallel_share 0.1%（P0 7d 基线）。改为按卡判断：needs 满足 ∧ 与同 change 在跑卡
+          file_whitelist 不相交 ∧ 同 change 并发 < batch.maxConcurrentCardsPerChange（默认 3），
+          冲突按 batch.conflictPolicy=serialize 串行；策略从 lib/tide-policy.js 真读。
+          测试：正例并行（并发>1）、负例白名单相交不并行、上限例；旧写法下正例必须红。
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-intra-change-parallel
+    needs: ["1.1"]
+    harness: doubao
+    files:
+      - lib/delivery-land.js
+      - scripts/tide-run-backlog.mjs
+      - lib/wave-ledger.js
+      - scripts/test-tide-intra-change-parallel.mjs
+    acceptance:
+      - id: small-step-drive-branch
+        kind: command-succeeds
+        command: node --test scripts/test-tide-intra-change-parallel.mjs
+        note: |
+          同 change 首张卡 done 即把交付小步 rebase/merge 进 drive/<change> 集成分支并写
+          task.delivery_integrated（或等价事件）；冲突时卡标 blocked 并具名留痕，不等全卡 done。
+          测试：正例 done 即合入 + 冲突例标 blocked。
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-intra-change-parallel
+    needs: ["1.2"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate tide-intra-change-parallel --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-intra-change-parallel
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: verified
+        kind: command-succeeds
+        command: node --test scripts/test-tide-intra-change-parallel.mjs
+    cls: codeable
