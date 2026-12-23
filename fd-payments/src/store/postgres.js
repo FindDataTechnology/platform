@@ -29,7 +29,14 @@
 import { randomUUID } from "node:crypto";
 import { paymentsError } from "../errors.js";
 import { LEDGER_FIELDS, ORDER_FIELDS, PENDING_QUOTA_FIELDS } from "../schema.js";
-import { normalizeLedgerEntry, ORDER_STATUSES, requireString, samePosting } from "./posting.js";
+import {
+  normalizeGatewayUserId,
+  normalizeLedgerEntry,
+  ORDER_STATUSES,
+  requireString,
+  samePosting,
+  sameQuotaIntent,
+} from "./posting.js";
 
 // ── 列与类型 ─────────────────────────────────────────────────────────────────
 
@@ -353,6 +360,7 @@ export function createPostgresStore({
       throw paymentsError("invalid-amount", `订单金额必须是正整数「分」（收到 ${JSON.stringify(raw.amount)}）`);
     }
     const channel = requireString(raw.channel, "order.channel");
+    const gatewayUserId = normalizeGatewayUserId(raw.gateway_user_id, "order.gateway_user_id");
     const status = raw.status ?? "pending";
     if (!ORDER_STATUSES.has(status)) throw paymentsError("invalid-argument", `订单状态非法：${status}`);
 
@@ -364,7 +372,7 @@ export function createPostgresStore({
       channel,
       status,
       intent_key: raw.intent_key ?? null,
-      gateway_user_id: raw.gateway_user_id ?? null,
+      gateway_user_id: gatewayUserId,
       pay_type: raw.pay_type ?? null,
       name: raw.name ?? null,
       trade_no: null,
@@ -440,10 +448,11 @@ export function createPostgresStore({
       throw paymentsError("invalid-argument", `额度桥 operation 必须是 add|subtract（收到 ${raw.operation}）`);
     }
     const ledgerKey = requireString(raw.ledger_key, "pending.ledger_key");
+    const gatewayUserId = normalizeGatewayUserId(raw.gateway_user_id, "pending.gateway_user_id");
     const row = {
       id: idFactory("pq"),
       owner,
-      gateway_user_id: raw.gateway_user_id ?? null,
+      gateway_user_id: gatewayUserId,
       amount: raw.amount,
       operation: raw.operation,
       ledger_key: ledgerKey,
@@ -462,7 +471,15 @@ export function createPostgresStore({
       if (!existing) {
         throw paymentsError("idempotency-conflict", `挂账键 ${key} 冲突但读不到旧行`, { idempotency_key: key });
       }
-      if (existing.owner !== owner || existing.amount !== raw.amount || existing.operation !== raw.operation || existing.ledger_key !== ledgerKey) {
+      if (
+        !sameQuotaIntent(existing, {
+          owner,
+          amount: raw.amount,
+          operation: raw.operation,
+          ledger_key: ledgerKey,
+          gateway_user_id: gatewayUserId,
+        })
+      ) {
         throw paymentsError("idempotency-conflict", `挂账键 ${key} 已用于另一笔额度同步`, { idempotency_key: key });
       }
       return { row: existing, created: false };

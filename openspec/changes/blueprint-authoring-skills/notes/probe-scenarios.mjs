@@ -15,7 +15,20 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { TIDE_ROLE_TOOLS, TIDE_MEMORY_SERVER, validateTideTopology } from "../../../../server/tide-topology.js";
+import {
+  TIDE_BLUEPRINT_SERVER,
+  TIDE_MEMORY_SERVER,
+  TIDE_PERMISSION_ROLES,
+  TIDE_PROPOSER_FORBIDDEN_PREFIXES,
+  TIDE_PROPOSER_SEARCH_FAMILIES,
+  TIDE_ROLE_TOOLS,
+  proposerForbiddenServer,
+  proposerForbiddenSearchServer,
+  proposerForbiddenSearchTool,
+  proposerForbiddenTool,
+  validateTideTopology,
+} from "../../../../server/tide-topology.js";
+import { toolFaceRules } from "../../../../agent-runner/harness/acp-config-dir.js";
 import { effectiveMcpTools } from "../../../../lib/pack-manifest.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -72,7 +85,62 @@ scenario("R1S1", "只读叶在案、写面零命中", () => {
   expect(face.includes("blueprint_drafts_list"), "duty face is missing blueprint_drafts_list");
   expect(!face.includes("blueprint_save"), "duty face carries blueprint_save");
   expect(!face.includes("blueprint_validate"), "duty face carries blueprint_validate");
+  // Spec R1: "该岗的蓝图面 MUST 恰为这一条工具" — the blueprint SUBSET of the
+  // duty face is pinned to exactly one leaf, so a third blueprint tool (e.g.
+  // blueprint_export) reds here by name instead of hiding behind includes().
+  const dutyBlueprint = face.filter((t) => t.startsWith("blueprint_"));
+  expect(
+    JSON.stringify(dutyBlueprint) === JSON.stringify(["blueprint_drafts_list"]),
+    `duty-face blueprint subset must be exactly ["blueprint_drafts_list"] (got ${JSON.stringify(dutyBlueprint)})`,
+  );
   expect(banned.length === 0, `serialized effective face carries write tools: ${banned}`);
+  // Spec R1: "该岗的蓝图面 MUST 恰为这一条工具" — the HOME server's allowlist
+  // and the proposer's mcpTools are the two declaration faces that can widen the
+  // blueprint face together. Measured 2026-12-22 before the gate judged this:
+  // both faces agreeing on `blueprint_save` returned `ok=true errors=[]`, and
+  // the write face materialized. A third read leaf is the same violation.
+  for (const extra of ["blueprint_save", "blueprint_export"]) {
+    const widened = clone(rolesManifest);
+    widened.mcpServers.find((s) => s.registryName === TIDE_BLUEPRINT_SERVER).allowTools.push(extra);
+    const homeProposer = widened.agents.find((a) => a.id === "tide-proposer");
+    homeProposer.resources.mcpTools[TIDE_BLUEPRINT_SERVER].push(extra);
+    const widenedSerialized = JSON.stringify(effectiveMcpTools(widened, homeProposer));
+    const widenedRes = validateTideTopology({
+      rolesManifest: widened,
+      fleetManifest: load().fleetManifest,
+      roleTools: { ...TIDE_ROLE_TOOLS, "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], extra] },
+    });
+    console.log(
+      `[R1S1] home widened ${extra}: materialized=${widenedSerialized.includes(extra)} ok=${widenedRes.ok} codes=${JSON.stringify(codes(widenedRes))} (want materialized=true, ok=false)`,
+    );
+    expect(widenedSerialized.includes(extra), `${extra} did not materialize — the gate assertion below would pin nothing`);
+    expect(widenedRes.ok === false, `the blueprint face accepted a widened home server with ${extra}`);
+    expect(
+      has(widenedRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", extra),
+      `no FORBIDDEN naming tide-proposer + ${extra} on the widened home server`,
+    );
+  }
+  // Server-layer half on its own: widen ONLY the home allowlist. No role
+  // narrows it, so no role row exists — the only face that can see this shape
+  // is the allowlist scan itself. Without an assertion that pins THAT row, the
+  // role branch above can satisfy every check while the server branch is dead
+  // (measured: mutating the server scan to `for (const tool of [])` left the
+  // probe 13/13 until this assertion was added).
+  const homeOnly = clone(rolesManifest);
+  homeOnly.mcpServers.find((s) => s.registryName === TIDE_BLUEPRINT_SERVER).allowTools.push("blueprint_validate");
+  const homeOnlyRes = validateTideTopology({ rolesManifest: homeOnly, fleetManifest: load().fleetManifest });
+  console.log(
+    `[R1S1] home allowlist-only widen blueprint_validate: ok=${homeOnlyRes.ok} codes=${JSON.stringify(codes(homeOnlyRes))} (want ok=false)`,
+  );
+  expect(homeOnlyRes.ok === false, "a home allowlist widened alone was accepted");
+  expect(
+    has(homeOnlyRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "server 'blueprint-author' allowlist", "blueprint_validate"),
+    "no server-layer FORBIDDEN row naming the home allowlist",
+  );
+  expect(
+    !homeOnlyRes.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /role '/.test(e.error)),
+    "a server-only widen must not invent a role row",
+  );
   // detector self-check, two readings:
   // (a) widen ONLY the role declaration — the server allowTools still filters it
   //     out, so the effective face stays clean. This is a second lock, not the scan.
@@ -97,26 +165,291 @@ scenario("R1S1", "只读叶在案、写面零命中", () => {
 });
 
 // ── R1 S2: 蓝图面只开给提案岗 ──────────────────────────────────────────────
+// The spec's THEN is "every non-proposer role" — so this loop sweeps EVERY pack
+// agent, not just the roster. 2026-12-22 measured gap: filtering by
+// TIDE_PERMISSION_ROLES skipped a pack role outside the roster; renaming
+// `tide-verifier` to an unknown id and giving it `blueprint-author:
+// ["blueprint_drafts_list"]` really materializes the leaf, and the only red was
+// `TIDE_ROLE_MISSING` (about the missing verifier) — the exclusivity judgement
+// never saw the shape though the coverage gate counted this block as judging it
+// (verification-chain-must-reach-the-judge).
 scenario("R1S2", "蓝图面只开给提案岗", () => {
-  const { rolesManifest } = load();
-  const others = rolesManifest.agents.filter((a) => a.id !== "tide-proposer");
   const memoryThree = ["memory_query", "memory_read_page", "memory_write_page"];
-  const seen = [];
-  for (const agent of others) {
+  const carriesBlueprint = (effective) => JSON.stringify(effective).includes("blueprint_");
+  const judgeRole = (roles, agent) => {
     const face = [...(TIDE_ROLE_TOOLS[agent.id] ?? [])].sort();
-    const effective = effectiveMcpTools(rolesManifest, agent);
-    seen.push({ id: agent.id, dutyFace: face, effective });
-    console.log(`[R1S2] ${agent.id} dutyFace=${JSON.stringify(face)} effective=${JSON.stringify(effective)}`);
-    expect(JSON.stringify(face) === JSON.stringify(memoryThree), `${agent.id} duty face is not the memory three`);
-    expect(JSON.stringify(Object.keys(effective)) === JSON.stringify(["fd-memory"]), `${agent.id} carries a non-memory server`);
+    const effective = effectiveMcpTools(roles, agent);
+    const roster = TIDE_PERMISSION_ROLES.includes(agent.id);
+    if (roster) {
+      expect(JSON.stringify(face) === JSON.stringify(memoryThree), `${agent.id} duty face is not the memory three`);
+      expect(JSON.stringify(Object.keys(effective)) === JSON.stringify(["fd-memory"]), `${agent.id} carries a non-memory server`);
+      expect(
+        JSON.stringify([...effective["fd-memory"]].sort()) === JSON.stringify(memoryThree),
+        `${agent.id} fd-memory face is not the memory three`,
+      );
+    }
+    // Roster or not: a non-proposer role must never materialize a blueprint leaf.
     expect(
-      JSON.stringify([...effective["fd-memory"]].sort()) === JSON.stringify(memoryThree),
-      `${agent.id} fd-memory face is not the memory three`,
+      !carriesBlueprint(effective),
+      `${agent.id}${roster ? "" : " (outside TIDE_PERMISSION_ROLES)"} carries a blueprint leaf — the exclusivity judge must not skip it`,
     );
-    expect(!JSON.stringify(effective).includes("blueprint_"), `${agent.id} carries a blueprint leaf`);
+    return { id: agent.id, roster, dutyFace: face, effective };
+  };
+
+  const { rolesManifest } = load();
+  const seen = [];
+  for (const agent of rolesManifest.agents.filter((a) => a.id !== "tide-proposer")) {
+    const row = judgeRole(rolesManifest, agent);
+    seen.push(row);
+    console.log(`[R1S2] ${agent.id}${row.roster ? "" : " (non-roster)"} dutyFace=${JSON.stringify(row.dutyFace)} effective=${JSON.stringify(row.effective)}`);
   }
-  expect(others.length === 5, `expected 5 other roles, got ${others.length}`);
+  const rosterOthers = seen.filter((r) => r.roster);
+  expect(
+    rosterOthers.length === TIDE_PERMISSION_ROLES.length - 1,
+    `expected ${TIDE_PERMISSION_ROLES.length - 1} non-proposer permission roles, got ${rosterOthers.length}`,
+  );
+
+  // Red-once control for the non-roster branch: swap `tide-verifier`'s id for an
+  // unknown one inside the roster size (so the count stays 7) and give it the
+  // leaf. The same judgeRole() must red it; the roster sweep above alone would
+  // have walked straight past this shape.
+  const swapped = clone(rolesManifest);
+  const ghost = swapped.agents.find((a) => a.id === "tide-verifier");
+  ghost.id = "tide-ghost";
+  ghost.resources.mcpServers = ["fd-memory", "blueprint-author"];
+  ghost.resources.mcpTools = {
+    "fd-memory": ["memory_query", "memory_read_page", "memory_write_page"],
+    "blueprint-author": ["blueprint_drafts_list"],
+  };
+  let ghostReds = 0;
+  try {
+    judgeRole(swapped, ghost);
+  } catch {
+    ghostReds = 1;
+  }
+  console.log(
+    `[R1S2] planted non-roster '${ghost.id}': materialized=${carriesBlueprint(effectiveMcpTools(swapped, ghost))} judge reds=${ghostReds} (want 1)`,
+  );
+  expect(ghostReds === 1, `judge stayed green on a non-roster role carrying the blueprint leaf`);
+  // The local scan above is the probe's own judge. The SHIPPED validator is
+  // the one that matters at delivery; before 2026-12-23 it skipped every role
+  // outside TIDE_PERMISSION_ROLES before the blueprint checks, so this shape
+  // returned only TIDE_ROLE_MISSING and no FORBIDDEN row.
+  const ghostRes = validateTideTopology({ rolesManifest: swapped, fleetManifest: load().fleetManifest });
+  console.log(
+    `[R1S2] planted non-roster '${ghost.id}': validator ok=${ghostRes.ok} codes=${JSON.stringify(codes(ghostRes))} (want ok=false with FORBIDDEN)`,
+  );
+  expect(
+    has(ghostRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", ghost.id, "blueprint_drafts_list"),
+    "the validator skipped a non-roster role carrying the blueprint leaf",
+  );
+
+  // Second red-once control: a ROSTER non-proposer (reviewer) narrowed onto the
+  // home server's read leaf, with the pack declaration agreeing. This is the
+  // shape the validator-level branch judges by name; judgeRole() only scans
+  // effectiveMcpTools, so calling the validator here is what proves the gate —
+  // not merely the probe's local scan — sees the leaf on the roster as well.
+  const reviewerPlanted = clone(rolesManifest);
+  const reviewer = reviewerPlanted.agents.find((a) => a.id === "tide-reviewer");
+  reviewer.resources.mcpServers = [...reviewer.resources.mcpServers, TIDE_BLUEPRINT_SERVER];
+  reviewer.resources.mcpTools[TIDE_BLUEPRINT_SERVER] = ["blueprint_drafts_list"];
+  const reviewerRoleTools = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-reviewer": [...TIDE_ROLE_TOOLS["tide-reviewer"], "blueprint_drafts_list"],
+  };
+  expect(
+    carriesBlueprint(effectiveMcpTools(reviewerPlanted, reviewer)),
+    "planted reviewer did not materialize the blueprint leaf — the gate assertion below would pin nothing",
+  );
+  const reviewerRes = validateTideTopology({
+    rolesManifest: reviewerPlanted,
+    fleetManifest: load().fleetManifest,
+    roleTools: reviewerRoleTools,
+  });
+  console.log(
+    `[R1S2] planted roster '${reviewer.id}' narrowed onto the read leaf: materialized=true validator ok=${reviewerRes.ok} codes=${JSON.stringify(codes(reviewerRes))} (want ok=false)`,
+  );
+  expect(reviewerRes.ok === false, "the validator stayed green on a roster non-proposer carrying the blueprint read leaf");
+  expect(
+    has(reviewerRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-reviewer", "only 'tide-proposer' holds it"),
+    "no FORBIDDEN naming the reviewer and the single-owner rule",
+  );
+
+  // Malformed-narrowing half: a non-array `mcpTools['blueprint-author']` is
+  // read by effectiveMcpTools as "no narrowing", so the whole server allowlist
+  // arrives. The validator used to book only the REQUIRED row about the shape.
+  const malformed = clone(rolesManifest);
+  const malformedReviewer = malformed.agents.find((a) => a.id === "tide-reviewer");
+  malformedReviewer.resources.mcpServers = ["fd-memory", TIDE_BLUEPRINT_SERVER];
+  malformedReviewer.resources.mcpTools[TIDE_BLUEPRINT_SERVER] = "blueprint_drafts_list";
+  console.log(
+    `[R1S2] malformed narrowing: reviewer effective=${JSON.stringify(effectiveMcpTools(malformed, malformedReviewer))}`,
+  );
+  expect(
+    carriesBlueprint(effectiveMcpTools(malformed, malformedReviewer)),
+    "the malformed-narrowing reviewer did not materialize the blueprint leaf — the gate assertion below would pin nothing",
+  );
+  const malformedRes = validateTideTopology({ rolesManifest: malformed, fleetManifest: load().fleetManifest });
+  console.log(
+    `[R1S2] malformed narrowing: validator ok=${malformedRes.ok} codes=${JSON.stringify(codes(malformedRes))} (want REQUIRED + FORBIDDEN)`,
+  );
+  expect(
+    has(malformedRes, "TIDE_ROLE_MCP_TOOLS_REQUIRED", "tide-reviewer", "non-empty array"),
+    "the malformed-shape row was dropped",
+  );
+  expect(
+    has(malformedRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-reviewer", "malformed mcpTools", "blueprint_drafts_list"),
+    "the delivered blueprint leaf was not booked FORBIDDEN on a malformed narrowing",
+  );
+
+  // Third red-once control: the proposer itself renamed. The roster misses a
+  // proposer (TIDE_ROLE_MISSING), but the renamed role still receives the leaf;
+  // the exclusivity rule keys on the role id and must red there too.
+  const renamed = clone(rolesManifest);
+  renamed.agents.find((a) => a.id === "tide-proposer").id = "tide-ghost";
+  const renamedRes = validateTideTopology({ rolesManifest: renamed, fleetManifest: load().fleetManifest });
+  console.log(
+    `[R1S2] renamed proposer: validator ok=${renamedRes.ok} codes=${JSON.stringify(codes(renamedRes))} (want FORBIDDEN on 'tide-ghost')`,
+  );
+  expect(
+    has(renamedRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-ghost", "blueprint_drafts_list"),
+    "the validator did not book a renamed proposer still receiving the leaf",
+  );
+
+  // Fourth red-once control: a roster non-proposer that omits BOTH resource
+  // lists. `effectiveMcpTools` then hands it the whole pack (the blueprint
+  // leaf included), while the validator used to stop at
+  // TIDE_ROLE_MCP_TOOLS_REQUIRED about the absent declaration. R1 S2 puts the
+  // ban on the delivered face, so the validator must also book FORBIDDEN.
+  const bare = clone(rolesManifest);
+  const bareReviewer = bare.agents.find((a) => a.id === "tide-reviewer");
+  delete bareReviewer.resources.mcpTools;
+  delete bareReviewer.resources.mcpServers;
+  console.log(
+    `[R1S2] no mcpTools narrowing: reviewer effective=${JSON.stringify(effectiveMcpTools(bare, bareReviewer))}`,
+  );
+  expect(
+    carriesBlueprint(effectiveMcpTools(bare, bareReviewer)),
+    "the both-lists-omitted reviewer did not materialize the blueprint leaf — the gate assertion below would pin nothing",
+  );
+  const bareRes = validateTideTopology({ rolesManifest: bare, fleetManifest: load().fleetManifest });
+  console.log(
+    `[R1S2] no mcpTools narrowing: validator ok=${bareRes.ok} codes=${JSON.stringify(codes(bareRes))} (want REQUIRED + FORBIDDEN)`,
+  );
+  expect(
+    has(bareRes, "TIDE_ROLE_MCP_TOOLS_REQUIRED", "tide-reviewer", "must declare resources.mcpTools"),
+    "the missing-declaration row was dropped",
+  );
+  expect(
+    has(bareRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-reviewer", "blueprint_drafts_list"),
+    "the delivered blueprint leaf was not booked FORBIDDEN when the narrowing is absent",
+  );
   return seen;
+});
+
+// ── R1 S3b: 省略 mcpTools 收窄同样按生效面判红 ────────────────────────────
+scenario("R1S3b", "省略 mcpTools 收窄同样按生效面判红", () => {
+  const { rolesManifest, fleetManifest } = load();
+
+  // (a) BOTH lists omitted — the whole pack materializes.
+  const bothOmitted = clone(rolesManifest);
+  const bothReviewer = bothOmitted.agents.find((a) => a.id === "tide-reviewer");
+  delete bothReviewer.resources.mcpTools;
+  delete bothReviewer.resources.mcpServers;
+  const bothEffective = effectiveMcpTools(bothOmitted, bothReviewer);
+  console.log(`[R1S3b] both lists omitted: reviewer effective=${JSON.stringify(bothEffective)}`);
+  expect(
+    JSON.stringify(bothEffective["blueprint-author"] ?? null) === JSON.stringify(["blueprint_drafts_list"]),
+    "runtime check: the leaf did not materialize when both lists are omitted",
+  );
+  const bothRes = validateTideTopology({ rolesManifest: bothOmitted, fleetManifest });
+  console.log(`[R1S3b] both lists omitted: ok=${bothRes.ok} codes=${JSON.stringify(codes(bothRes))}`);
+  expect(
+    has(bothRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-reviewer", "blueprint_drafts_list"),
+    "no FORBIDDEN for the delivered leaf when both lists are omitted",
+  );
+  expect(
+    has(bothRes, "TIDE_ROLE_MCP_TOOLS_REQUIRED", "tide-reviewer", "must declare resources.mcpTools"),
+    "the REQUIRED row for the absent narrowing must stay booked",
+  );
+
+  // (b) narrowing omitted, keep-set retains the home server — one server's
+  //     whole allowlist materializes.
+  const keyOnly = clone(rolesManifest);
+  const keyReviewer = keyOnly.agents.find((a) => a.id === "tide-reviewer");
+  delete keyReviewer.resources.mcpTools;
+  keyReviewer.resources.mcpServers = ["fd-memory", TIDE_BLUEPRINT_SERVER];
+  const keyEffective = effectiveMcpTools(keyOnly, keyReviewer);
+  console.log(`[R1S3b] keep-set kept, narrowing omitted: reviewer effective=${JSON.stringify(keyEffective)}`);
+  expect(
+    JSON.stringify(keyEffective[TIDE_BLUEPRINT_SERVER] ?? null) === JSON.stringify(["blueprint_drafts_list"]),
+    "runtime check: the leaf did not materialize when only the narrowing is omitted",
+  );
+  const keyRes = validateTideTopology({ rolesManifest: keyOnly, fleetManifest });
+  console.log(`[R1S3b] keep-set kept, narrowing omitted: ok=${keyRes.ok} codes=${JSON.stringify(codes(keyRes))}`);
+  expect(
+    has(keyRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-reviewer", "blueprint_drafts_list"),
+    "no FORBIDDEN for the delivered leaf when only the narrowing is omitted",
+  );
+
+  // Green half: no role on the live pack reaches this shape.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  expect(live.ok === true, `the live pack reds on the omitted-narrowing judge: ${JSON.stringify(live.errors)}`);
+  return { live: Object.keys(bothEffective) };
+});
+
+// ── R1 S4b: 省略 mcpTools 对象里单个 server 键同样按生效面判红 ───────────────
+scenario("R1S4", "mcpTools 对象里缺单个 server 键同样按生效面判红", () => {
+  const { rolesManifest, fleetManifest } = load();
+
+  // (a) the role keeps blueprint-author, but the mcpTools object misses that key.
+  const kept = clone(rolesManifest);
+  const keptReviewer = kept.agents.find((a) => a.id === "tide-reviewer");
+  keptReviewer.resources.mcpServers = ["fd-memory", TIDE_BLUEPRINT_SERVER];
+  delete keptReviewer.resources.mcpTools[TIDE_BLUEPRINT_SERVER];
+  const keptEffective = effectiveMcpTools(kept, keptReviewer);
+  console.log(`[R1S4a] kept server, key absent: reviewer effective=${JSON.stringify(keptEffective)}`);
+  expect(
+    JSON.stringify(keptEffective[TIDE_BLUEPRINT_SERVER] ?? null) === JSON.stringify(["blueprint_drafts_list"]),
+    "runtime check: the leaf did not materialize when the server key is absent from mcpTools",
+  );
+  const keptRes = validateTideTopology({ rolesManifest: kept, fleetManifest });
+  console.log(`[R1S4a] kept server, key absent: ok=${keptRes.ok} codes=${JSON.stringify(codes(keptRes))}`);
+  expect(
+    has(keptRes, "TIDE_ROLE_MCP_TOOLS_WIDEN", "tide-reviewer", TIDE_BLUEPRINT_SERVER),
+    "no WIDEN for the kept server without an mcpTools narrowing",
+  );
+  expect(
+    has(keptRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-reviewer", "blueprint_drafts_list", "without an mcpTools narrowing"),
+    "no FORBIDDEN for the delivered leaf when the server key is absent from mcpTools",
+  );
+
+  // (b) mcpServers omitted and mcpTools is an empty object — same delivery.
+  const empty = clone(rolesManifest);
+  const emptyReviewer = empty.agents.find((a) => a.id === "tide-reviewer");
+  delete emptyReviewer.resources.mcpServers;
+  emptyReviewer.resources.mcpTools = {};
+  const emptyEffective = effectiveMcpTools(empty, emptyReviewer);
+  console.log(`[R1S4b] empty mcpTools, no keep-set: reviewer effective=${JSON.stringify(emptyEffective)}`);
+  expect(
+    JSON.stringify(emptyEffective[TIDE_BLUEPRINT_SERVER] ?? null) === JSON.stringify(["blueprint_drafts_list"]),
+    "runtime check: the leaf did not materialize when mcpTools is an empty object and mcpServers is omitted",
+  );
+  const emptyRes = validateTideTopology({ rolesManifest: empty, fleetManifest });
+  console.log(`[R1S4b] empty mcpTools, no keep-set: ok=${emptyRes.ok} codes=${JSON.stringify(codes(emptyRes))}`);
+  expect(
+    has(emptyRes, "TIDE_ROLE_MCP_TOOLS_WIDEN", "tide-reviewer", TIDE_BLUEPRINT_SERVER),
+    "the declaration gap must stay booked as WIDEN when mcpServers is omitted",
+  );
+  expect(
+    has(emptyRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-reviewer", "blueprint_drafts_list", "without an mcpTools narrowing"),
+    "no FORBIDDEN for the delivered leaf when mcpTools is an empty object",
+  );
+
+  // Green half: the live pack narrows every server each role keeps.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  expect(live.ok === true, `the live pack reds on the per-key omission judge: ${JSON.stringify(live.errors)}`);
+  return { live: Object.keys(keptEffective) };
 });
 
 // ── R2 S1: pack 先扩、topology 未跟上 → WIDEN ──────────────────────────────
@@ -240,6 +573,191 @@ scenario("R3S1", "第二 server 的叶不被记忆义务误判", () => {
   return { ok: res.ok, errors: res.errors.length, misfired: misfired.length, outOfScope: other.length };
 });
 
+// ── R1 S3: 省略 server 清单不得按整包默认放行 ──────────────────────────────
+scenario("R1S3", "省略 server 清单不得按整包默认放行", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const r = clone(rolesManifest);
+  for (const a of r.agents) delete a.resources.mcpServers;
+  const reviewer = r.agents.find((a) => a.id === "tide-reviewer");
+  const effective = effectiveMcpTools(r, reviewer);
+  console.log(`[R1S3] reviewer effective(with list omitted) = ${JSON.stringify(effective)}`);
+  // Runtime half: on this shape the leaf really arrives (that is why the
+  // omission is a widen, not a harmless default).
+  expect(
+    JSON.stringify(effective["blueprint-author"]) === JSON.stringify(["blueprint_drafts_list"]),
+    "effectiveMcpTools no longer hands the whole pack on an omitted list — probe expectation out of date",
+  );
+  const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+  console.log(`[R1S3] ok=${res.ok} codes=${JSON.stringify(codes(res))}`);
+  for (const e of res.errors) console.log(`[R1S3]   ${e.code} | ${e.error}`);
+  expect(res.ok === false, "validator stayed green with every role's server list omitted");
+  expect(
+    has(res, "TIDE_ROLE_MCP_TOOLS_WIDEN", "tide-reviewer", "blueprint-author"),
+    "no WIDEN naming tide-reviewer + blueprint-author on the omitted list",
+  );
+  // Control: the same omitted list where every server IS narrowed in mcpTools
+  // is not a widen — effectiveMcpTools intersects with the role's mcpTools, so
+  // a narrowed server keeps its narrowing (measured 2026-12-22; a first draft
+  // that booked every pack server here was wrong).
+  const narrowed = clone(rolesManifest);
+  for (const a of narrowed.agents) {
+    delete a.resources.mcpServers;
+    for (const s of narrowed.mcpServers) {
+      if (!(s.registryName in a.resources.mcpTools)) a.resources.mcpTools[s.registryName] = [];
+    }
+  }
+  const p = narrowed.agents.find((a) => a.id === "tide-proposer");
+  console.log(`[R1S3] control (all narrowed) proposer fd-memory = ${JSON.stringify(effectiveMcpTools(narrowed, p)["fd-memory"])}`);
+  expect(
+    JSON.stringify(effectiveMcpTools(narrowed, p)["fd-memory"]) === JSON.stringify(p.resources.mcpTools["fd-memory"]),
+    "runtime check: an omitted list widened a server the role narrows in mcpTools",
+  );
+  const controlRes = validateTideTopology({ rolesManifest: narrowed, fleetManifest });
+  expect(
+    !controlRes.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_WIDEN" && /omits resources\.mcpServers/.test(e.error)),
+    `a fully narrowed omitted list must not be booked as a widen: ${JSON.stringify(controlRes.errors)}`,
+  );
+  return res.errors.map((e) => `${e.code} | ${e.error}`);
+});
+
+// ── RECON S1 (cont.): the search clause of "工具面不超范围" ─────────────────
+// The suite's `registry-search` case pins the same shapes; this block is the
+// verifier's independent reading through the public validator only.
+scenario("RECON1b", "搜索族四账一致判红且四面各自可达", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const out = [];
+
+  // (a) table-only: nothing materializes, every subset check is satisfied.
+  const tableOnly = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "tavily_search"],
+  };
+  const tableRes = validateTideTopology({ rolesManifest, fleetManifest, roleTools: tableOnly });
+  console.log(`[RECON1b] table-only ok=${tableRes.ok} codes=${JSON.stringify(codes(tableRes))} (want false)`);
+  expect(tableRes.ok === false, "validator stayed green with a table-only search tool");
+  expect(
+    has(tableRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", "tavily_search"),
+    "no FORBIDDEN naming tide-proposer + tavily_search on the table-only shape",
+  );
+  out.push(...tableRes.errors.map((e) => `a: ${e.code} | ${e.error}`));
+
+  // (b) every surface agrees; the leaf name is neutral, so only the SERVER
+  //     family can identify it — and the runtime really hands it over.
+  const widened = clone(rolesManifest);
+  widened.mcpServers.push({ registryName: "brave-search", allowTools: ["web_search"] });
+  const proposer = widened.agents.find((a) => a.id === "tide-proposer");
+  proposer.resources.mcpServers = [...proposer.resources.mcpServers, "brave-search"];
+  proposer.resources.mcpTools["brave-search"] = ["web_search"];
+  const roleTools = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "web_search"],
+  };
+  expect(
+    JSON.stringify(effectiveMcpTools(widened, proposer)["brave-search"]) === JSON.stringify(["web_search"]),
+    "effectiveMcpTools no longer delivers the planted search server — probe expectation out of date",
+  );
+  const res = validateTideTopology({ rolesManifest: widened, fleetManifest, roleTools });
+  console.log(`[RECON1b] four surfaces agree ok=${res.ok} codes=${JSON.stringify(codes(res))} (want false)`);
+  for (const e of res.errors) console.log(`[RECON1b]   ${e.code} | ${e.error}`);
+  expect(res.ok === false, "validator stayed green with all four surfaces agreeing on a search server");
+  expect(
+    has(res, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", "brave-search", "(brave)"),
+    "no FORBIDDEN naming tide-proposer + brave-search + family brave",
+  );
+  out.push(...res.errors.map((e) => `b: ${e.code} | ${e.error}`));
+
+  // (b2) each remaining face reachable ALONE, with its own label pinned — the
+  //      labels are what a deleted branch would take away.
+  const proposerWith = (manifest) => manifest.agents.find((a) => a.id === "tide-proposer");
+  const forb = (r, label) =>
+    r.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /registry-search/.test(e.error) && label.test(e.error));
+
+  const declaredServer = clone(rolesManifest);
+  declaredServer.mcpServers.push({ registryName: "serper-mcp", allowTools: ["search"] });
+  proposerWith(declaredServer).resources.mcpTools["serper-mcp"] = ["search"];
+  const declaredServerRes = validateTideTopology({
+    rolesManifest: declaredServer,
+    fleetManifest,
+    roleTools: { ...TIDE_ROLE_TOOLS, "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "search"] },
+  });
+  console.log(`[RECON1b] declared-server-only rows = ${forb(declaredServerRes, /pack declaration server/).length} (want >=1)`);
+  expect(
+    forb(declaredServerRes, /pack declaration server/).some((e) => /serper-mcp/.test(e.error) && /\(serper\)/.test(e.error)),
+    `declaration-server face is not reachable alone: ${JSON.stringify(declaredServerRes.errors)}`,
+  );
+
+  const declaredLeaf = clone(rolesManifest);
+  declaredLeaf.mcpServers.push({ registryName: "search-gateway", allowTools: ["tavily_search"] });
+  proposerWith(declaredLeaf).resources.mcpTools["search-gateway"] = ["tavily_search"];
+  const declaredLeafRes = validateTideTopology({
+    rolesManifest: declaredLeaf,
+    fleetManifest,
+    roleTools: { ...TIDE_ROLE_TOOLS, "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "tavily_search"] },
+  });
+  console.log(`[RECON1b] declared-leaf-only rows = ${forb(declaredLeafRes, /pack declaration tool/).length} (want >=1)`);
+  expect(
+    forb(declaredLeafRes, /pack declaration tool/).some((e) => /tavily_search/.test(e.error)),
+    `declaration-leaf face is not reachable alone: ${JSON.stringify(declaredLeafRes.errors)}`,
+  );
+
+  const deliveredServer = clone(rolesManifest);
+  deliveredServer.mcpServers.push({ registryName: "serper-mcp", allowTools: ["search"] });
+  proposerWith(deliveredServer).resources.mcpServers = [...proposerWith(deliveredServer).resources.mcpServers, "serper-mcp"];
+  const deliveredServerRes = validateTideTopology({
+    rolesManifest: deliveredServer,
+    fleetManifest,
+    roleTools: { ...TIDE_ROLE_TOOLS, "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "search"] },
+  });
+  console.log(`[RECON1b] delivered-server-only rows = ${forb(deliveredServerRes, /delivered face server/).length} (want >=1)`);
+  expect(
+    forb(deliveredServerRes, /delivered face server/).some((e) => /serper-mcp/.test(e.error)),
+    `delivered-server face is not reachable alone: ${JSON.stringify(deliveredServerRes.errors)}`,
+  );
+
+  const deliveredLeaf = clone(rolesManifest);
+  deliveredLeaf.mcpServers.push({ registryName: "search-gateway", allowTools: ["tavily_search"] });
+  proposerWith(deliveredLeaf).resources.mcpServers = [...proposerWith(deliveredLeaf).resources.mcpServers, "search-gateway"];
+  const deliveredLeafRes = validateTideTopology({
+    rolesManifest: deliveredLeaf,
+    fleetManifest,
+    roleTools: { ...TIDE_ROLE_TOOLS, "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "tavily_search"] },
+  });
+  console.log(`[RECON1b] delivered-leaf-only rows = ${forb(deliveredLeafRes, /delivered face tool/).length} (want >=1)`);
+  expect(
+    forb(deliveredLeafRes, /delivered face tool/).some((e) => /tavily_search/.test(e.error)),
+    `delivered-leaf face is not reachable alone: ${JSON.stringify(deliveredLeafRes.errors)}`,
+  );
+
+  // (c) Anti-false-positive: the bundled platform `websearch` server (neutral
+  //     `web_search` leaf) is NOT a registry-search family. Same four-book
+  //     shape, and the ban must stay silent.
+  const bundled = clone(rolesManifest);
+  bundled.mcpServers.push({ registryName: "websearch", allowTools: ["web_search", "web_read"] });
+  const bundledProposer = bundled.agents.find((a) => a.id === "tide-proposer");
+  bundledProposer.resources.mcpServers = [...bundledProposer.resources.mcpServers, "websearch"];
+  bundledProposer.resources.mcpTools["websearch"] = ["web_search"];
+  const bundledRes = validateTideTopology({
+    rolesManifest: bundled,
+    fleetManifest,
+    roleTools: { ...TIDE_ROLE_TOOLS, "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "web_search"] },
+  });
+  const bundledHits = bundledRes.errors.filter(
+    (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /registry-search/.test(e.error),
+  );
+  console.log(`[RECON1b] bundled websearch booked as registry-search = ${bundledHits.length} (want 0)`);
+  for (const e of bundledHits) console.log(`[RECON1b]   ${e.code} | ${e.error}`);
+  expect(bundledHits.length === 0, `the bundled websearch server was booked as registry-search: ${JSON.stringify(bundledHits)}`);
+
+  // (d) Green half on real data, same signature as the suite.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  const liveHits = live.errors.filter(
+    (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /registry-search/.test(e.error),
+  );
+  console.log(`[RECON1b] live pack registry-search rows = ${liveHits.length} (want 0)`);
+  expect(liveHits.length === 0, `the search ban fires on the untouched live pack: ${JSON.stringify(liveHits)}`);
+  return out;
+});
+
 // ── R3 S2: 记忆 server 掉工具仍判红 ────────────────────────────────────────
 scenario("R3S2", "记忆 server 掉工具仍判红", () => {
   const { rolesManifest, fleetManifest } = load();
@@ -264,8 +782,550 @@ scenario("R3S2", "记忆 server 掉工具仍判红", () => {
       `duty-face floor did not fire for ${dropped}`,
     );
     out.push({ dropped, errors: res.errors.map((e) => `${e.code} | ${e.error}`) });
+    // Third face of the same Scenario: a SHADOWED fd-memory entry (declared
+    // before the clean one, so `effectiveMcpTools` folds it away) that drops a
+    // duty tool used to read green, because the server-layer scan read the
+    // last-wins `mcpByName` Map. Measured 2026-12-23 on a live-pack clone.
+    const shadowed = clone(rolesManifest);
+    const clean = shadowed.mcpServers.find((m) => m.registryName === TIDE_MEMORY_SERVER);
+    const shadow = clone(clean);
+    shadow.allowTools = shadow.allowTools.filter((t) => t !== dropped);
+    shadowed.mcpServers = [shadow, ...shadowed.mcpServers];
+    const shadowProposer = shadowed.agents.find((a) => a.id === "tide-proposer");
+    const shadowDelivered = effectiveMcpTools(shadowed, shadowProposer)["fd-memory"] ?? [];
+    console.log(`[R3S2] shadow drop ${dropped}: runtime still delivers = ${shadowDelivered.includes(dropped)} (want true)`);
+    expect(shadowDelivered.includes(dropped), `${dropped}: the shadowed entry must lose the runtime fold`);
+    const shadowRes = validateTideTopology({ rolesManifest: shadowed, fleetManifest });
+    console.log(`[R3S2] shadow drop ${dropped}: ok=${shadowRes.ok} codes=${JSON.stringify(codes(shadowRes))}`);
+    for (const e of shadowRes.errors) console.log(`[R3S2]   ${e.code} | ${e.error}`);
+    expect(shadowRes.ok === false, `validator stayed green with a SHADOWED fd-memory entry missing ${dropped}`);
+    expect(
+      has(shadowRes, "TIDE_ROLE_MCP_TOOLS_REQUIRED", `server '${TIDE_MEMORY_SERVER}' allowlist must keep`, `'${dropped}'`),
+      `shadowed fd-memory drop of ${dropped} was not booked at the server layer`,
+    );
   }
   return out;
+});
+
+// ── R2 S4: 缺整张 server 清单按整包放行 ────────────────────────────────────
+scenario("R2S4", "缺整张清单按整包放行同样判红", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const out = [];
+
+  // A non-proposer omits the WHOLE resources.mcpServers key and does not
+  // narrow blueprint-author in mcpTools: the keep-set is null, so the pack
+  // allowlist applies unfiltered and the role really receives the leaf.
+  const bare = clone(rolesManifest);
+  const reviewer = bare.agents.find((a) => a.id === "tide-reviewer");
+  delete reviewer.resources.mcpServers;
+  const delivered = effectiveMcpTools(bare, reviewer);
+  console.log(`[R2S4a] reviewer effective(with list omitted) = ${JSON.stringify(delivered)}`);
+  expect(
+    JSON.stringify(delivered["blueprint-author"]) === JSON.stringify(["blueprint_drafts_list"]),
+    "effectiveMcpTools no longer hands the leaf on an omitted list — probe expectation out of date",
+  );
+  const res = validateTideTopology({ rolesManifest: bare, fleetManifest });
+  console.log(`[R2S4a] ok=${res.ok} codes=${JSON.stringify(codes(res))}`);
+  for (const e of res.errors) console.log(`[R2S4a]   ${e.code} | ${e.error}`);
+  expect(res.ok === false, "validator stayed green with the omitted list");
+  expect(
+    has(res, "TIDE_ROLE_MCP_TOOLS_WIDEN", "tide-reviewer", "blueprint-author"),
+    "no WIDEN naming tide-reviewer + blueprint-author on the omitted list",
+  );
+  out.push(...res.errors.map((e) => `a: ${e.code} | ${e.error}`));
+
+  // Reverse control: the SAME omitted list, but every server narrowed in
+  // mcpTools. `effectiveMcpTools` intersects with the role's narrowing, so a
+  // narrowed server keeps its narrowing and this must NOT be booked as a widen.
+  const narrowed = clone(rolesManifest);
+  for (const agent of narrowed.agents) {
+    delete agent.resources.mcpServers;
+    for (const server of narrowed.mcpServers) {
+      if (!(server.registryName in agent.resources.mcpTools)) agent.resources.mcpTools[server.registryName] = [];
+    }
+  }
+  const control = validateTideTopology({ rolesManifest: narrowed, fleetManifest });
+  const controlWidens = control.errors.filter(
+    (e) => e.code === "TIDE_ROLE_MCP_TOOLS_WIDEN" && /omits resources\.mcpServers/.test(e.error),
+  );
+  console.log(`[R2S4b] control (all narrowed) omitted-list widen rows = ${controlWidens.length} (want 0)`);
+  expect(controlWidens.length === 0, `a fully narrowed omitted list was booked as a widen: ${JSON.stringify(controlWidens)}`);
+  return out;
+});
+
+// ── R2 S5: 蓝图叶挂错 server ───────────────────────────────────────────────
+scenario("R2S5", "蓝图叶挂错 server 判红（含重复声明与 allowlist 停放）", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const out = [];
+
+  // (a) MOVE the leaf to fd-memory and widen that server's allowlist, so the
+  //     runtime really hands it over. Declaration checks all read green on
+  //     this shape — only the one-server rule can red it.
+  const moved = clone(rolesManifest);
+  const fd = moved.mcpServers.find((m) => m.registryName === TIDE_MEMORY_SERVER);
+  fd.allowTools = [...fd.allowTools, "blueprint_drafts_list"];
+  const movedProposer = moved.agents.find((a) => a.id === "tide-proposer");
+  movedProposer.resources.mcpServers = movedProposer.resources.mcpServers.filter((s) => s !== TIDE_BLUEPRINT_SERVER);
+  movedProposer.resources.mcpTools[TIDE_MEMORY_SERVER] = [
+    ...movedProposer.resources.mcpTools[TIDE_MEMORY_SERVER],
+    "blueprint_drafts_list",
+  ];
+  delete movedProposer.resources.mcpTools[TIDE_BLUEPRINT_SERVER];
+  const delivered = effectiveMcpTools(moved, movedProposer);
+  console.log(`[R2S5a] moved effective = ${JSON.stringify(delivered)}`);
+  expect(
+    (delivered[TIDE_MEMORY_SERVER] ?? []).includes("blueprint_drafts_list"),
+    "effectiveMcpTools no longer delivers the moved leaf — probe expectation out of date",
+  );
+  const rm = validateTideTopology({ rolesManifest: moved, fleetManifest });
+  console.log(`[R2S5a] ok=${rm.ok} codes=${JSON.stringify(codes(rm))}`);
+  for (const e of rm.errors) console.log(`[R2S5a]   ${e.code} | ${e.error}`);
+  expect(rm.ok === false, "validator stayed green with the leaf moved off blueprint-author");
+  expect(
+    has(rm, "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER", "tide-proposer", TIDE_MEMORY_SERVER, "blueprint_drafts_list"),
+    "no WRONG_SERVER naming tide-proposer + fd-memory + blueprint_drafts_list",
+  );
+  out.push(...rm.errors.map((e) => `a: ${e.code} | ${e.error}`));
+
+  // (b) DUPLICATE the leaf: the primary channel is intact, so nothing else
+  //     reds — the wrong-server rule must still fire.
+  const dup = clone(rolesManifest);
+  const fd2 = dup.mcpServers.find((m) => m.registryName === TIDE_MEMORY_SERVER);
+  fd2.allowTools = [...fd2.allowTools, "blueprint_drafts_list"];
+  const dupProposer = dup.agents.find((a) => a.id === "tide-proposer");
+  dupProposer.resources.mcpTools[TIDE_MEMORY_SERVER] = [
+    ...dupProposer.resources.mcpTools[TIDE_MEMORY_SERVER],
+    "blueprint_drafts_list",
+  ];
+  expect(
+    JSON.stringify(effectiveMcpTools(dup, dupProposer)[TIDE_BLUEPRINT_SERVER]) === JSON.stringify(["blueprint_drafts_list"]),
+    "the primary blueprint channel is no longer intact in the duplicated shape",
+  );
+  const rd = validateTideTopology({ rolesManifest: dup, fleetManifest });
+  console.log(`[R2S5b] ok=${rd.ok} codes=${JSON.stringify(codes(rd))}`);
+  for (const e of rd.errors) console.log(`[R2S5b]   ${e.code} | ${e.error}`);
+  expect(rd.ok === false, "validator stayed green with the leaf duplicated across servers");
+  expect(
+    has(rd, "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER", "tide-proposer", TIDE_MEMORY_SERVER),
+    "no WRONG_SERVER naming tide-proposer + fd-memory on the duplicated shape",
+  );
+  out.push(...rd.errors.map((e) => `b: ${e.code} | ${e.error}`));
+
+  // (c) ALLOWLIST-ONLY: park the leaf in fd-memory's allowTools and let no role
+  //     name it. Nothing is delivered (the role narrowing stays clean), so this
+  //     is a declaration-layer shape — and before the server-layer half of the
+  //     rule existed it read ok=true on a real pack copy. R2 says a blueprint
+  //     leaf appearing on another server is a wrong home; the allowlist is
+  //     where it appears, so the judgment must name the server and the leaf.
+  const parked = clone(rolesManifest);
+  const fd3 = parked.mcpServers.find((m) => m.registryName === TIDE_MEMORY_SERVER);
+  fd3.allowTools = [...fd3.allowTools, "blueprint_drafts_list"];
+  const parkProposer = parked.agents.find((a) => a.id === "tide-proposer");
+  console.log(`[R2S5c] parked proposer effective = ${JSON.stringify(effectiveMcpTools(parked, parkProposer))}`);
+  expect(
+    !(effectiveMcpTools(parked, parkProposer)[TIDE_MEMORY_SERVER] ?? []).includes("blueprint_drafts_list"),
+    "the parked allowlist leaf reached the proposer at runtime — the shape is no longer declaration-only",
+  );
+  const rp = validateTideTopology({ rolesManifest: parked, fleetManifest });
+  console.log(`[R2S5c] ok=${rp.ok} codes=${JSON.stringify(codes(rp))}`);
+  for (const e of rp.errors) console.log(`[R2S5c]   ${e.code} | ${e.error}`);
+  expect(rp.ok === false, "validator stayed green with the leaf parked on another server's allowlist");
+  expect(
+    rp.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER" &&
+        /server 'fd-memory' allowlist/.test(e.error) &&
+        /blueprint_drafts_list/.test(e.error),
+    ),
+    "no WRONG_SERVER naming the fd-memory allowlist and blueprint_drafts_list",
+  );
+  out.push(...rp.errors.map((e) => `c: ${e.code} | ${e.error}`));
+
+  // (d) SHADOWED DUPLICATE ENTRY: declare a bad entry BEFORE the clean one. The
+  //     last-wins Map keeps the clean entry, so nothing is delivered — but the
+  //     pack still declares the bad allowlist, and R2 judges the server list
+  //     itself. Before the mcpEntries half existed this shape read ok=true.
+  const shadowed = clone(rolesManifest);
+  shadowed.mcpServers = [
+    { registryName: TIDE_MEMORY_SERVER, allowTools: ["memory_query", "memory_read_page", "memory_write_page", "blueprint_drafts_list"] },
+    ...shadowed.mcpServers,
+  ];
+  const shadowProposer = shadowed.agents.find((a) => a.id === "tide-proposer");
+  console.log(`[R2S5d] shadowed proposer effective = ${JSON.stringify(effectiveMcpTools(shadowed, shadowProposer))}`);
+  expect(
+    !(effectiveMcpTools(shadowed, shadowProposer)[TIDE_MEMORY_SERVER] ?? []).includes("blueprint_drafts_list"),
+    "the shadowed allowlist entry reached the proposer at runtime — the shape is no longer declaration-only",
+  );
+  const rs = validateTideTopology({ rolesManifest: shadowed, fleetManifest });
+  console.log(`[R2S5d] ok=${rs.ok} codes=${JSON.stringify(codes(rs))}`);
+  for (const e of rs.errors) console.log(`[R2S5d]   ${e.code} | ${e.error}`);
+  expect(rs.ok === false, "validator stayed green with a shadowed server entry carrying the blueprint leaf");
+  expect(
+    rs.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER" &&
+        /server 'fd-memory' allowlist/.test(e.error) &&
+        /blueprint_drafts_list/.test(e.error),
+    ),
+    "no WRONG_SERVER naming the shadowed fd-memory allowlist and blueprint_drafts_list",
+  );
+  out.push(...rs.errors.map((e) => `d: ${e.code} | ${e.error}`));
+
+  // Green half: the live pack rides blueprint-author only.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  expect(
+    live.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER").length === 0,
+    "the wrong-server rule fires on the untouched live pack",
+  );
+  return out;
+});
+
+// ── R2 S6: home server 未 pin（整面声明） ──────────────────────────────────
+scenario("R2S6", "home server 未 pin（整面声明）同样判红", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const out = [];
+  const homeOf = (m) => m.mcpServers.find((s) => s.registryName === TIDE_BLUEPRINT_SERVER);
+  const unpinnedShapes = [
+    [
+      "fullSurface",
+      (entry) => {
+        delete entry.allowTools;
+        entry.fullSurface = true;
+        entry.fullSurfaceReason = "the server serves the one leaf";
+      },
+    ],
+    [
+      "no allowTools key",
+      (entry) => {
+        delete entry.allowTools;
+      },
+    ],
+  ];
+
+  for (const [label, mutate] of unpinnedShapes) {
+    // (a) No role keeps the home server. Nothing materializes, so this is a
+    //     declaration-layer shape — the server entry itself must still be booked.
+    const declared = clone(rolesManifest);
+    mutate(homeOf(declared));
+    const declaredProposer = declared.agents.find((a) => a.id === "tide-proposer");
+    declaredProposer.resources.mcpServers = declaredProposer.resources.mcpServers.filter((s) => s !== TIDE_BLUEPRINT_SERVER);
+    delete declaredProposer.resources.mcpTools[TIDE_BLUEPRINT_SERVER];
+    console.log(`[R2S6a:${label}] proposer effective = ${JSON.stringify(effectiveMcpTools(declared, declaredProposer))}`);
+    expect(
+      !JSON.stringify(effectiveMcpTools(declared, declaredProposer)).includes("blueprint_"),
+      `${label}: the unpinned entry must not materialize any blueprint leaf when no role keeps it`,
+    );
+    const rd = validateTideTopology({ rolesManifest: declared, fleetManifest });
+    console.log(`[R2S6a:${label}] ok=${rd.ok} codes=${JSON.stringify(codes(rd))}`);
+    for (const e of rd.errors) console.log(`[R2S6a:${label}]   ${e.code} | ${e.error}`);
+    expect(rd.ok === false, `${label}: an unpinned home entry passed with no role keeping it`);
+    expect(
+      has(rd, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "blueprint-author", "unpinned"),
+      `${label}: no server-layer FORBIDDEN naming the unpinned home entry`,
+    );
+    out.push(...rd.errors.map((e) => `a:${label}: ${e.code} | ${e.error}`));
+
+    // (b) The same unpinned entry with a widened narrowing: the write face and
+    //     a neutral memory leaf really materialize. Each non-unique leaf is its
+    //     own violation — a `blueprint_`-prefix-only scan would miss memory_query.
+    const widened = clone(rolesManifest);
+    mutate(homeOf(widened));
+    const widenedProposer = widened.agents.find((a) => a.id === "tide-proposer");
+    widenedProposer.resources.mcpTools[TIDE_BLUEPRINT_SERVER] = [
+      "blueprint_drafts_list",
+      "blueprint_save",
+      "memory_query",
+    ];
+    const delivered = effectiveMcpTools(widened, widenedProposer);
+    console.log(`[R2S6b:${label}] proposer effective = ${JSON.stringify(delivered[TIDE_BLUEPRINT_SERVER])}`);
+    expect(
+      JSON.stringify(delivered[TIDE_BLUEPRINT_SERVER]) === JSON.stringify(["blueprint_drafts_list", "blueprint_save", "memory_query"]),
+      `${label}: runtime check — the unpinned entry must really hand over every narrowed leaf`,
+    );
+    const rw = validateTideTopology({ rolesManifest: widened, fleetManifest });
+    console.log(`[R2S6b:${label}] ok=${rw.ok} codes=${JSON.stringify(codes(rw))}`);
+    for (const e of rw.errors) console.log(`[R2S6b:${label}]   ${e.code} | ${e.error}`);
+    expect(rw.ok === false, `${label}: a widened narrowing on an unpinned home entry passed`);
+    expect(
+      has(rw, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", "blueprint_save"),
+      `${label}: the write leaf was not booked FORBIDDEN`,
+    );
+    // Self-check that the write leaf is really reachable through THIS face:
+    // remove the unpinned-entry row and the write leaf is still booked by the
+    // role-layer comparison. The neutral leaf is what the role layer used to
+    // miss when it scanned only `blueprint_`; if that branch is dead, this
+    // assertion is the one that reds.
+    const roleOnly = clone(widened);
+    const roleProposer = roleOnly.agents.find((a) => a.id === "tide-proposer");
+    roleProposer.resources.mcpTools[TIDE_BLUEPRINT_SERVER] = ["blueprint_drafts_list", "memory_query"];
+    const rr = validateTideTopology({ rolesManifest: roleOnly, fleetManifest });
+    expect(
+      has(rr, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", "memory_query"),
+      `${label}: the neutral leaf is not judged at the role layer on an unpinned entry — the 'exactly one leaf' rule reads prefix-only`,
+    );
+    expect(
+      has(rw, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", "memory_query"),
+      `${label}: the neutral leaf was not booked FORBIDDEN`,
+    );
+    out.push(...rw.errors.map((e) => `b:${label}: ${e.code} | ${e.error}`));
+
+    // (c) SHADOWED unpinned entry: the clean entry wins the runtime fold, so
+    //     nothing materializes — but the pack still declares the whole face,
+    //     and R2 judges the server list itself.
+    const shadowed = clone(rolesManifest);
+    shadowed.mcpServers = [{ ...homeOf(shadowed) }, ...shadowed.mcpServers];
+    mutate(shadowed.mcpServers[0]);
+    const shadowProposer = shadowed.agents.find((a) => a.id === "tide-proposer");
+    console.log(`[R2S6c:${label}] proposer effective = ${JSON.stringify(effectiveMcpTools(shadowed, shadowProposer)[TIDE_BLUEPRINT_SERVER])}`);
+    expect(
+      JSON.stringify(effectiveMcpTools(shadowed, shadowProposer)[TIDE_BLUEPRINT_SERVER]) === JSON.stringify(["blueprint_drafts_list"]),
+      `${label}: the shadowed unpinned entry must not win the runtime fold`,
+    );
+    const rs = validateTideTopology({ rolesManifest: shadowed, fleetManifest });
+    console.log(`[R2S6c:${label}] ok=${rs.ok} codes=${JSON.stringify(codes(rs))}`);
+    for (const e of rs.errors) console.log(`[R2S6c:${label}]   ${e.code} | ${e.error}`);
+    expect(rs.ok === false, `${label}: a shadowed unpinned home entry passed`);
+    expect(
+      has(rs, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "blueprint-author", "unpinned"),
+      `${label}: no server-layer FORBIDDEN naming the shadowed unpinned entry`,
+    );
+    out.push(...rs.errors.map((e) => `c:${label}: ${e.code} | ${e.error}`));
+  }
+
+  // Green half: the live home entry names exactly the one leaf.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  expect(
+    live.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /unpinned/.test(e.error)).length === 0,
+    "the unpinned-home rule fires on the untouched live pack",
+  );
+  return out;
+});
+
+// ── RECON S1: 工具面不超范围（内置 + mcp） ────────────────────────────────
+// The starter-registry clause is its own block: it is a distinct Scenario in
+// the delta, so deleting this block must red coverage rather than let RECON1
+// keep claiming it. Reads the tracked `market-starters.json` inside this repo.
+scenario("RECON1d", "平台 starter 注册表里的 Browser 类 server 一律命中", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const starters = JSON.parse(fs.readFileSync(path.join(REPO, "market-starters.json"), "utf8"));
+  const browserStarters = (starters?.mcpServers ?? []).filter((m) => m?.category === "Browser");
+  expect(browserStarters.length > 0, "market-starters.json names no Browser-category server — the registry anchor is vacuous");
+  const unmatched = browserStarters.filter((m) => !proposerForbiddenServer(m.name) && !proposerForbiddenTool(m.name));
+  console.log(
+    `[RECON1d] registry Browser starters = ${JSON.stringify(browserStarters.map((m) => m.name))}, unmatched = ${JSON.stringify(unmatched.map((m) => m.name))} (want [])`,
+  );
+  expect(unmatched.length === 0, `registry Browser starter(s) not booked by the browser ban: ${JSON.stringify(unmatched.map((m) => m.name))}`);
+
+  // Red-once control on the registry-named family itself: a proposer that
+  // agrees on every surface still reds, and the tool really materializes.
+  const registryName = browserStarters[0].name;
+  const registryPlanted = clone(rolesManifest);
+  registryPlanted.mcpServers.push({ registryName, allowTools: ["snapshot"] });
+  const registryProposer = registryPlanted.agents.find((a) => a.id === "tide-proposer");
+  registryProposer.resources.mcpServers = [...registryProposer.resources.mcpServers, registryName];
+  registryProposer.resources.mcpTools[registryName] = ["snapshot"];
+  const registryTools = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "snapshot"],
+  };
+  const registryRes = validateTideTopology({ rolesManifest: registryPlanted, fleetManifest, roleTools: registryTools });
+  console.log(
+    `[RECON1d] registry starter '${registryName}' four-book: effective=${JSON.stringify(effectiveMcpTools(registryPlanted, registryProposer)[registryName])} ok=${registryRes.ok} codes=${JSON.stringify(codes(registryRes))} (want false)`,
+  );
+  expect(
+    JSON.stringify(effectiveMcpTools(registryPlanted, registryProposer)[registryName]) === JSON.stringify(["snapshot"]),
+    "the registry-named browser starter did not materialize — the judge below would pin nothing",
+  );
+  expect(
+    has(registryRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", registryName),
+    `the browser ban did not fire on the registry Browser starter '${registryName}'`,
+  );
+});
+
+scenario("RECON1", "工具面不超范围", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const proposer = rolesManifest.agents.find((a) => a.id === "tide-proposer");
+  expect(proposer, "pack declares no tide-proposer — the face has no holder");
+  const effective = effectiveMcpTools(rolesManifest, proposer);
+  const packDeclared = Object.values(proposer.resources.mcpTools).flat();
+  const delivered = Object.values(effective).flat();
+  const builtin = toolFaceRules(proposer.resources.toolFace);
+  const faces = [
+    ["duty face", TIDE_ROLE_TOOLS["tide-proposer"]],
+    ["pack declaration", packDeclared],
+    ["delivered face", delivered],
+    ["built-in allow rules", builtin.allow],
+  ];
+  for (const [face, tools] of faces) {
+    const hits = tools.filter((tool) => proposerForbiddenTool(tool));
+    console.log(`[RECON1] ${face}: browser-class hits = ${JSON.stringify(hits)} (want [])`);
+    expect(hits.length === 0, `${face} carries a browser-class tool: ${JSON.stringify(hits)}`);
+  }
+  // A browser-family SERVER with a neutral leaf is the same post-level ban.
+  // Judge the two faces that can name a server; a leaf-prefix-only scan would
+  // read green on `playwright-mcp` / `snapshot`.
+  for (const [face, servers] of [
+    ["pack declaration server", Object.keys(proposer.resources.mcpTools)],
+    ["delivered face server", Object.keys(effective)],
+  ]) {
+    const hits = servers.filter((server) => proposerForbiddenServer(server));
+    console.log(`[RECON1] ${face}: browser-class hits = ${JSON.stringify(hits)} (want [])`);
+    expect(hits.length === 0, `${face} carries a browser-class server: ${JSON.stringify(hits)}`);
+  }
+  console.log(`[RECON1] proposer toolFace = ${JSON.stringify(proposer.resources.toolFace)} (built-in allow=${JSON.stringify(builtin.allow)})`);
+  console.log(`[RECON1] forbidden prefixes = ${JSON.stringify(TIDE_PROPOSER_FORBIDDEN_PREFIXES)}`);
+
+  // Self-check (a): a browser tool in the injected duty table only. Nothing
+  // materializes, so every pre-existing check was satisfied — this half used
+  // to be unjudged and is the one the post-level ban must catch.
+  const tableOnly = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "playwright_navigate"],
+  };
+  const tableRes = validateTideTopology({ rolesManifest, fleetManifest, roleTools: tableOnly });
+  console.log(`[RECON1] self-check (a) table-only browser tool: ok=${tableRes.ok} codes=${JSON.stringify(codes(tableRes))} (want false)`);
+  expect(
+    has(tableRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", "playwright_navigate"),
+    "the browser ban did not fire on a table-only browser tool",
+  );
+
+  // Self-check (b): pack server + allowlist + role mcpTools + injected table
+  // all agree on a browser tool — still red.
+  const planted = clone(rolesManifest);
+  planted.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["browser_snapshot"] });
+  const plantedProposer = planted.agents.find((a) => a.id === "tide-proposer");
+  plantedProposer.resources.mcpServers = [...plantedProposer.resources.mcpServers, "playwright-mcp"];
+  plantedProposer.resources.mcpTools["playwright-mcp"] = ["browser_snapshot"];
+  const bothBooks = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "browser_snapshot"],
+  };
+  const plantedRes = validateTideTopology({ rolesManifest: planted, fleetManifest, roleTools: bothBooks });
+  console.log(`[RECON1] self-check (b) four surfaces agree: ok=${plantedRes.ok} codes=${JSON.stringify(codes(plantedRes))} (want false)`);
+  expect(plantedRes.ok === false, "a proposer browser tool passed with all surfaces agreeing");
+  expect(
+    has(plantedRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", "browser_snapshot"),
+    "the browser ban did not fire on the delivered face",
+  );
+  expect(
+    JSON.stringify(effectiveMcpTools(planted, plantedProposer)["playwright-mcp"]) === JSON.stringify(["browser_snapshot"]),
+    "effectiveMcpTools no longer delivers the planted browser tool — probe expectation out of date",
+  );
+
+  // Green half on real data: nothing on the live proposer face is browser-class
+  // and the ban does not fire on the untouched pack.
+  const liveRes = validateTideTopology({ rolesManifest, fleetManifest });
+  expect(
+    liveRes.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN").length === 0,
+    "the browser ban fires on the untouched live pack",
+  );
+  expect(
+    Object.keys(proposer.resources.mcpTools).filter((s) => proposerForbiddenServer(s)).length === 0,
+    "a browser-family server is on the live proposer face",
+  );
+  return {
+    duty: TIDE_ROLE_TOOLS["tide-proposer"].filter((t) => proposerForbiddenTool(t)),
+    pack: packDeclared.filter((t) => proposerForbiddenTool(t)),
+    delivered: delivered.filter((t) => proposerForbiddenTool(t)),
+    servers: Object.keys(effective).filter((s) => proposerForbiddenServer(s)),
+  };
+});
+
+// ── RECON S1b: 浏览器族 server 配中性叶 ────────────────────────────────────
+scenario("RECON1c", "浏览器族 server + 中性叶", () => {
+  const { rolesManifest, fleetManifest } = load();
+  // The server name is the only detectable signal: `snapshot` carries no
+  // browser prefix, so a leaf-prefix-only judge reads green here.
+  const neutral = clone(rolesManifest);
+  neutral.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["snapshot"] });
+  const neutralProposer = neutral.agents.find((a) => a.id === "tide-proposer");
+  neutralProposer.resources.mcpServers = [...neutralProposer.resources.mcpServers, "playwright-mcp"];
+  neutralProposer.resources.mcpTools["playwright-mcp"] = ["snapshot"];
+  const neutralBooks = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "snapshot"],
+  };
+  const neutralRes = validateTideTopology({ rolesManifest: neutral, fleetManifest, roleTools: neutralBooks });
+  console.log(`[RECON1c] browser server + neutral leaf: ok=${neutralRes.ok} codes=${JSON.stringify(codes(neutralRes))} (want false)`);
+  expect(neutralRes.ok === false, "a browser-family server with a neutral leaf passed");
+  expect(
+    has(neutralRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", "playwright-mcp", "(playwright)"),
+    "the browser ban did not fire on the server name",
+  );
+  expect(
+    JSON.stringify(effectiveMcpTools(neutral, neutralProposer)["playwright-mcp"]) === JSON.stringify(["snapshot"]),
+    "effectiveMcpTools no longer delivers the neutral-leaf browser tool — probe expectation out of date",
+  );
+  // Delivered-face-only shape: omit the whole `resources.mcpServers` list, so
+  // no `mcpTools` key names the browser server. The pack default materializes
+  // it whole; only the delivered-face scan can name the server there.
+  const inherited = clone(rolesManifest);
+  inherited.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["snapshot"] });
+  delete inherited.agents.find((a) => a.id === "tide-proposer").resources.mcpServers;
+  const inheritedProposer = inherited.agents.find((a) => a.id === "tide-proposer");
+  const inheritedRes = validateTideTopology({ rolesManifest: inherited, fleetManifest });
+  console.log(`[RECON1c] omitted list, inherited browser server: ok=${inheritedRes.ok} codes=${JSON.stringify(codes(inheritedRes))} (want false)`);
+  expect(
+    JSON.stringify(effectiveMcpTools(inherited, inheritedProposer)["playwright-mcp"]) === JSON.stringify(["snapshot"]),
+    "effectiveMcpTools no longer inherits the browser server — probe expectation out of date",
+  );
+  expect(
+    has(inheritedRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", "delivered face server", "playwright-mcp"),
+    "the delivered-face half of the browser server ban did not fire",
+  );
+  // Omitted-narrowing shape: the keep-set still names the browser server, the
+  // pack carries it, and only `resources.mcpTools` is gone. The post-level ban
+  // sat behind the missing-declaration `continue` and booked REQUIRED only —
+  // while `effectiveMcpTools` really delivered the neutral leaf. The scenario
+  // must judge the delivered capability, not the declaration branch.
+  const omitted = clone(rolesManifest);
+  omitted.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["snapshot"] });
+  const omittedProposer = omitted.agents.find((a) => a.id === "tide-proposer");
+  omittedProposer.resources.mcpServers = [...omittedProposer.resources.mcpServers, "playwright-mcp"];
+  delete omittedProposer.resources.mcpTools;
+  const omittedTools = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "snapshot"],
+  };
+  const omittedRes = validateTideTopology({ rolesManifest: omitted, fleetManifest, roleTools: omittedTools });
+  console.log(`[RECON1c] omitted narrowing, kept browser server: ok=${omittedRes.ok} codes=${JSON.stringify(codes(omittedRes))} (want false)`);
+  expect(
+    JSON.stringify(effectiveMcpTools(omitted, omittedProposer)["playwright-mcp"]) === JSON.stringify(["snapshot"]),
+    "effectiveMcpTools no longer delivers the browser server with an omitted narrowing — probe expectation out of date",
+  );
+  expect(
+    has(omittedRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", "playwright-mcp", "(playwright)"),
+    "the browser server ban did not fire when mcpTools was omitted",
+  );
+  // Green half: no browser-family server on the live proposer face.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  expect(
+    live.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN").length === 0,
+    "the browser server ban fires on the untouched live pack",
+  );
+  return { live: Object.keys(neutralProposer.resources.mcpTools).filter((s) => proposerForbiddenServer(s)) };
+});
+
+// ── RECON S2: 蓝图只读叶是唯一授权，写面仍关闭 ────────────────────────────
+scenario("RECON2", "蓝图只读叶是唯一授权，写面仍关闭", () => {
+  const { rolesManifest } = load();
+  const proposer = rolesManifest.agents.find((a) => a.id === "tide-proposer");
+  const dutyBlueprint = TIDE_ROLE_TOOLS["tide-proposer"].filter((t) => String(t).startsWith("blueprint_"));
+  const packBlueprint = proposer.resources.mcpTools[TIDE_BLUEPRINT_SERVER];
+  console.log(`[RECON2] duty blueprint = ${JSON.stringify(dutyBlueprint)} pack blueprint = ${JSON.stringify(packBlueprint)}`);
+  expect(
+    JSON.stringify(dutyBlueprint) === JSON.stringify(["blueprint_drafts_list"]),
+    `duty face blueprint set is not exactly the read leaf: ${JSON.stringify(dutyBlueprint)}`,
+  );
+  expect(
+    JSON.stringify(packBlueprint) === JSON.stringify(["blueprint_drafts_list"]),
+    `pack mcpTools['${TIDE_BLUEPRINT_SERVER}'] is not exactly the read leaf: ${JSON.stringify(packBlueprint)}`,
+  );
+  const serialized = JSON.stringify(effectiveMcpTools(rolesManifest, proposer));
+  for (const banned of ["blueprint_save", "blueprint_validate"]) {
+    expect(!serialized.includes(banned), `serialized effective face carries ${banned}: ${serialized}`);
+  }
+  return { dutyBlueprint, packBlueprint };
 });
 
 console.log("");
@@ -273,4 +1333,79 @@ const failed = results.filter((r) => r.status !== "pass");
 for (const r of results) console.log(`${r.status === "pass" ? "PASS" : "FAIL"}  ${r.id}  ${r.title}`);
 console.log("");
 console.log(`scenarios=${results.length} pass=${results.length - failed.length} fail=${failed.length}`);
-process.exit(failed.length ? 1 : 0);
+
+// Coverage is judged separately from the scenarios themselves: a missing block
+// is not a red Scenario, it is an absent one, and `fail=0` would read as green.
+// Expected titles are parsed from the spec deltas at run time (never a
+// hand-copied id list), so a Scenario added to a delta without a judge reds.
+const SPEC_DELTAS = Object.freeze({
+  "blueprint-authoring-skills": path.join(HERE, "..", "specs", "blueprint-authoring-skills", "spec.md"),
+  "tide-proposer-recon": path.join(HERE, "..", "specs", "tide-proposer-recon", "spec.md"),
+});
+const COVERS = Object.freeze({
+  "blueprint-authoring-skills": Object.freeze({
+    R1S1: ["只读叶在案、写面零命中"],
+    R1S2: ["蓝图面只开给提案岗"],
+    R1S3: ["省略 server 清单不得按整包默认放行"],
+    R1S3b: ["省略 mcpTools 收窄同样按生效面判红"],
+    R1S4: ["mcpTools 对象里缺单个 server 键同样按生效面判红"],
+    R2S1: ["pack 先扩、topology 未跟上判红"],
+    R2S2: ["topology 先授、pack 未声明判红"],
+    R2S3: ["server 清单与 mcpTools 同面，两个单边各自判红"],
+    R2S4: ["缺整张清单按整包放行同样判红"],
+    R2S5: ["蓝图叶挂错 server 判红（含重复声明与 allowlist 停放）"],
+    R2S6: ["home server 未 pin（整面声明）同样判红"],
+    R3S1: ["第二 server 的叶不被记忆义务误判"],
+    R3S2: ["记忆 server 掉工具仍判红"],
+  }),
+  "tide-proposer-recon": Object.freeze({
+    RECON1: ["工具面不超范围"],
+    RECON1d: ["平台 starter 注册表里的 Browser 类 server 一律命中"],
+    RECON1b: ["搜索族四账一致判红且四面各自可达"],
+    RECON1c: ["浏览器族 server + 中性叶"],
+    RECON2: ["蓝图只读叶是唯一授权，写面仍关闭"],
+  }),
+});
+const ALL_COVERS = Object.freeze(Object.assign({}, ...Object.values(COVERS)));
+const specScenarioTitles = (file) => {
+  if (!fs.existsSync(file)) return null;
+  return fs
+    .readFileSync(file, "utf8")
+    .split("\n")
+    .filter((line) => line.startsWith("#### Scenario:"))
+    .map((line) => line.slice("#### Scenario:".length).trim());
+};
+
+const ranIds = results.map((r) => r.id);
+const ranSet = new Set(ranIds);
+const coverageProblems = [];
+const summary = [];
+const unclaimedIds = ranIds.filter((id) => !ALL_COVERS[id]);
+if (unclaimedIds.length) coverageProblems.push(`unclaimed=[${unclaimedIds.join(", ")}] — a block ran without claiming any Scenario`);
+for (const [delta, coversById] of Object.entries(COVERS)) {
+  const specTitles = specScenarioTitles(SPEC_DELTAS[delta]);
+  const specTitleList = specTitles ?? [];
+  const claimedTitles = new Set();
+  const orphanClaims = [];
+  for (const id of ranIds) {
+    for (const title of coversById[id] ?? []) {
+      claimedTitles.add(title);
+      if (!specTitleList.includes(title)) orphanClaims.push(`${id}→${title}`);
+    }
+  }
+  const missingTitles = specTitleList.filter((title) => !claimedTitles.has(title));
+  const unlinkedIds = Object.keys(coversById).filter((id) => !ranSet.has(id));
+  const covered = specTitleList.filter((title) => claimedTitles.has(title)).length;
+  if (specTitles === null) coverageProblems.push(`${delta}: spec delta unreadable (${SPEC_DELTAS[delta]}) — nothing anchors the Scenario set`);
+  else if (specTitleList.length === 0) coverageProblems.push(`${delta}: spec delta names no Scenario — coverage would be vacuous`);
+  if (missingTitles.length) coverageProblems.push(`${delta}: missing=[${missingTitles.join(", ")}]`);
+  if (orphanClaims.length) coverageProblems.push(`${delta}: orphan=[${orphanClaims.join(", ")}]`);
+  if (unlinkedIds.length) coverageProblems.push(`${delta}: unlinked=[${unlinkedIds.join(", ")}]`);
+  summary.push(`${delta}=${covered}/${specTitleList.length} covered`);
+}
+const coverageOk = coverageProblems.length === 0;
+console.log(`spec deltas: ${summary.join(", ")}`);
+console.log(coverageOk
+  ? "coverage=OK — every Scenario in both spec deltas is judged by a block that ran"
+  : `coverage=FAIL ${coverageProblems.join(" ")}`);
+process.exit(failed.length || !coverageOk ? 1 : 0);

@@ -102,15 +102,17 @@ export function createLedgerClient(config = null, { env = process.env } = {}) {
       call("POST", "/debit", { owner, amount, dimension, ref, idempotencyKey }),
 
     /**
-     * 市场成交（金额全为整数「分」）。creditUsed = 买家动用供应商应收的部分；
-     * 全部腿在同一事务、同一成交记（settleId）下落地。
+     * 市场成交（金额全为整数「分」）。creditUsed = 买家动用**收益池**的部分，
+     * `creditSupplier` 是那个池子的属主（缺省 = 本单 `supplier`；跨供应商抵扣时
+     * 二者不同，抵扣腿按 `creditSupplier` 记）；全部腿在同一事务、同一成交记
+     * （settleId）下落地。
      */
-    settleMarket: ({ settleId, buyer, price, shareRate, supplier = null, creditUsed = 0 }) =>
-      call("POST", "/market/settle", { settleId, buyer, price, shareRate, supplier, creditUsed }),
+    settleMarket: ({ settleId, buyer, price, shareRate, supplier = null, creditUsed = 0, creditSupplier = null }) =>
+      call("POST", "/market/settle", { settleId, buyer, price, shareRate, supplier, creditUsed, creditSupplier }),
 
-    /** 市场成交的拒付/裁定退款（settle 的反向腿，同成交记）。 */
-    refundMarket: ({ settleId, buyer, price, shareRate, supplier = null, creditUsed = 0 }) =>
-      call("POST", "/market/refund", { settleId, buyer, price, shareRate, supplier, creditUsed }),
+    /** 市场成交的拒付/裁定退款（settle 的反向腿，同成交记，抵扣腿同样按 `creditSupplier`）。 */
+    refundMarket: ({ settleId, buyer, price, shareRate, supplier = null, creditUsed = 0, creditSupplier = null }) =>
+      call("POST", "/market/refund", { settleId, buyer, price, shareRate, supplier, creditUsed, creditSupplier }),
 
     /** 供应商应收兑现（pending → 余额）。 */
     deliverSupplierShare: ({ settleId }) => call("POST", "/market/deliver", { settleId }),

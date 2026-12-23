@@ -10,6 +10,7 @@ import contextlib
 import io
 import json
 import math
+import os
 import sys
 import tempfile
 import unittest
@@ -22,6 +23,7 @@ sys.path.insert(0, str(DELIVERABLE_DIR / "fd_legal_search_mcp" / "embedding"))
 sys.path.insert(0, str(DELIVERABLE_DIR / "scripts"))
 
 import local_adapter as adapter_mod  # noqa: E402
+import verify_consistency_qdrant as qdrant  # noqa: E402
 import verify_embedding_consistency as consistency  # noqa: E402
 from local_adapter import (  # noqa: E402
     ConfigError,
@@ -255,18 +257,18 @@ class TestCompare(unittest.TestCase):
         b = [math.cos(angle), math.sin(angle)]
         sim = consistency.cosine(a, b)
         self.assertTrue(
-            consistency.compare([{"id": "x", "vector": a}], {"x": b}, sim, 2)["summary"]["ok"]
+            consistency.compare([{"id": "x", "text": "t", "vector": a}], {"x": b}, sim, 2)["summary"]["ok"]
         )
         self.assertFalse(
             consistency.compare(
-                [{"id": "x", "vector": a}], {"x": b}, sim + 1e-9, 2
+                [{"id": "x", "text": "t", "vector": a}], {"x": b}, sim + 1e-9, 2
             )["summary"]["ok"]
         )
 
     def test_dim_mismatch_fails_even_if_cosine_computable(self) -> None:
         # 3 维 vs 3 维（余弦可算），但 expected_dim=4 → 不算通过
         report = consistency.compare(
-            [{"id": "x", "vector": [1.0, 0.0, 0.0]}],
+            [{"id": "x", "text": "t", "vector": [1.0, 0.0, 0.0]}],
             {"x": [1.0, 0.0, 0.0]},
             threshold=0.9,
             expected_dim=4,
@@ -276,7 +278,7 @@ class TestCompare(unittest.TestCase):
 
     def test_missing_candidate_is_named(self) -> None:
         report = consistency.compare(
-            [{"id": "chunk-7", "vector": [1.0, 0.0]}], {}, threshold=0.9, expected_dim=2
+            [{"id": "chunk-7", "text": "t", "vector": [1.0, 0.0]}], {}, threshold=0.9, expected_dim=2
         )
         self.assertEqual(report["details"][0]["status"], "MISSING_CANDIDATE")
         self.assertEqual(report["summary"]["failed_ids"], ["chunk-7"])
@@ -289,9 +291,9 @@ class TestCompare(unittest.TestCase):
 
     def test_summary_stats_exact(self) -> None:
         samples = [
-            {"id": "a", "vector": [1.0, 0.0]},
-            {"id": "b", "vector": [1.0, 0.0]},
-            {"id": "c", "vector": [1.0, 0.0]},
+            {"id": "a", "text": "t-a", "vector": [1.0, 0.0]},
+            {"id": "b", "text": "t-b", "vector": [1.0, 0.0]},
+            {"id": "c", "text": "t-c", "vector": [1.0, 0.0]},
         ]
         candidates = {"a": [1.0, 0.0], "b": [1.0, 0.0], "c": [-1.0, 0.0]}
         summary = consistency.compare(samples, candidates, 0.99, 2)["summary"]
@@ -394,6 +396,82 @@ class TestCli(unittest.TestCase):
             )
         self.assertEqual(code, 0)
 
+    def test_threshold_zero_is_rejected(self) -> None:
+        # --threshold 0 让正交向量（cosine=0）全部「通过」（实测 exit 0）：
+        # 判据在真实数据上不可能红，等于把一致性验收关掉。
+        self.candidates.write_text(
+            json.dumps({1: [0.0, 1.0], 2: [1.0, 0.0]}), encoding="utf-8"
+        )
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            code = consistency.main(
+                [
+                    "--samples", str(self.samples),
+                    "--candidates", str(self.candidates),
+                    "--dim", "2",
+                    "--threshold", "0",
+                ]
+            )
+        self.assertEqual(code, 2)
+        self.assertIn("threshold", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
+
+    def test_negative_threshold_is_rejected(self) -> None:
+        # -1：方向相反的向量（cosine=-1）也会通过（实测 exit 0）
+        self.candidates.write_text(
+            json.dumps({1: [-1.0, 0.0], 2: [0.0, -1.0]}), encoding="utf-8"
+        )
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            code = consistency.main(
+                [
+                    "--samples", str(self.samples),
+                    "--candidates", str(self.candidates),
+                    "--dim", "2",
+                    "--threshold", "-1",
+                ]
+            )
+        self.assertEqual(code, 2)
+        self.assertIn("threshold", err.getvalue())
+
+    def test_nan_threshold_is_rejected(self) -> None:
+        # NaN 与任何 cosine 比较都为 False：全部样本静默记 FAIL 且 exit 2 之外的
+        # 路径不可判；阈值必须先验形状。
+        self.candidates.write_text(
+            json.dumps({1: [1.0, 0.0], 2: [0.0, 1.0]}), encoding="utf-8"
+        )
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            code = consistency.main(
+                [
+                    "--samples", str(self.samples),
+                    "--candidates", str(self.candidates),
+                    "--dim", "2",
+                    "--threshold", "nan",
+                ]
+            )
+        self.assertEqual(code, 2)
+        self.assertIn("threshold", err.getvalue())
+
+    def test_allow_partial_does_not_green_total_failure(self) -> None:
+        # 2 条样本全部不通过（0/2）不是「部分不通过」：旧口径 --allow-partial
+        # 判 exit 0（实测），整份证据全红却盖绿章。
+        self.candidates.write_text(
+            json.dumps({1: [0.0, 1.0], 2: [1.0, 0.0]}), encoding="utf-8"
+        )
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            code = consistency.main(
+                [
+                    "--samples", str(self.samples),
+                    "--candidates", str(self.candidates),
+                    "--dim", "2",
+                    "--allow-partial",
+                ]
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("全部样本不通过", err.getvalue())
+
     def test_allow_partial_does_not_green_empty_samples(self) -> None:
         # --allow-partial 允许部分样本不过，不允许零证据（旧口径 exit 0）
         empty = self.tmp / "empty.json"
@@ -404,6 +482,70 @@ class TestCli(unittest.TestCase):
                 ["--samples", str(empty), "--candidates", str(self.candidates), "--allow-partial"]
             )
         self.assertEqual(code, 1)
+
+    def test_non_positive_dim_is_rejected_before_reading_inputs(self) -> None:
+        """--dim 是判据本身：0 / 负数让 `len(...) == expected_dim` 恒假。
+
+        旧口径把坏参数当「全部维度不符」的质量结论（exit 1）或直接判红；
+        参数错误必须具名 exit 2，且不把结果说成向量不一致。
+        """
+        self.candidates.write_text(json.dumps({1: [1.0, 0.0], 2: [0.0, 1.0]}), encoding="utf-8")
+        for dim in ("0", "-1"):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                code = consistency.main(
+                    [
+                        "--samples", str(self.samples),
+                        "--candidates", str(self.candidates),
+                        "--dim", dim,
+                    ]
+                )
+            self.assertEqual(code, 2, dim)
+            self.assertIn("--dim 必须是正整数", err.getvalue())
+
+    def test_empty_chunk_text_is_not_evidence(self) -> None:
+        """空 chunk_text 无法重嵌入，不能拿既有向量跟自己对上就判一致。
+
+        真实形态：Qdrant payload 的 chunk_text 被清空 / 上游抓取漏列时，
+        `--candidates` 通道（离线比对）仍可能拿到同一 id 的既有向量。
+        旧口径对空 text 不做判定 → 1/1 passed exit 0（实测），是「没证据」盖成「一致」。
+        """
+        samples = self.tmp / "empty-text.json"
+        samples.write_text(
+            json.dumps([{"id": "a", "text": "", "existing_vector": [1.0, 0.0]}]),
+            encoding="utf-8",
+        )
+        self.candidates.write_text(json.dumps({"a": [1.0, 0.0]}), encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            code = consistency.main(
+                ["--samples", str(samples), "--candidates", str(self.candidates), "--dim", "2"]
+            )
+        self.assertEqual(code, 1, err.getvalue())
+        self.assertIn("空 chunk_text", err.getvalue())
+        self.assertIn("无重嵌入证据", err.getvalue())
+
+    def test_empty_chunk_text_report_records_no_evidence(self) -> None:
+        """--report-out 必须把「空正文=无证据」写进报告，不能只靠 stderr 判词。"""
+        samples = self.tmp / "empty-text.json"
+        samples.write_text(
+            json.dumps([{"id": "a", "text": "", "existing_vector": [1.0, 0.0]}]),
+            encoding="utf-8",
+        )
+        self.candidates.write_text(json.dumps({"a": [1.0, 0.0]}), encoding="utf-8")
+        report_path = self.tmp / "report.json"
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            code = consistency.main(
+                [
+                    "--samples", str(samples), "--candidates", str(self.candidates),
+                    "--dim", "2", "--report-out", str(report_path),
+                ]
+            )
+        self.assertEqual(code, 1)
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertFalse(report["summary"]["ok"])
+        self.assertEqual(report["summary"]["no_evidence"], [{"id": "a", "reason": "chunk_text 为空，无法重嵌入"}])
+        self.assertEqual(report["details"][0]["status"], "NO_EVIDENCE")
 
     def test_bad_samples_input_exit_2(self) -> None:
         self.candidates.write_text(json.dumps({"1": [1.0, 0.0]}), encoding="utf-8")
@@ -417,9 +559,218 @@ class TestCli(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("缺 id", err.getvalue())
 
+    def test_falsy_text_is_not_replaced_by_chunk_text(self) -> None:
+        """`text: 0` 或 `text: false` 是坏数据，不得被 `or` 回退成同记录里的 chunk_text。"""
+        samples = consistency.normalize_samples(
+            [{"id": "x", "text": 0, "chunk_text": "正文", "existing_vector": [1.0, 0.0]}]
+        )
+        self.assertEqual(samples[0]["text"], "0", "坏 text 不得回退成 chunk_text")
+
     def test_openai_style_normalizer_rejects_missing_vector(self) -> None:
         with self.assertRaises(ValueError):
             consistency.normalize_samples([{"id": "x"}])
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self._payload = payload
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self._payload
+
+
+class FakeQdrant:
+    """按页返回的假 Qdrant：只用 post()，够 scroll_sample 用。"""
+
+    def __init__(self, pages):
+        self.pages = list(pages)
+        self.calls = 0
+
+    def post(self, path, json=None):
+        page = self.pages[self.calls] if self.calls < len(self.pages) else {"points": []}
+        self.calls += 1
+        return FakeResponse(page)
+
+
+class TestQdrantConsistency(unittest.TestCase):
+    """verify_consistency_qdrant.py 的纯函数与 --fetch-only 判定（无网络）。"""
+
+    def test_vector_len_shapes(self):
+        self.assertEqual(qdrant.vector_len([1.0, 2.0]), 2)
+        self.assertEqual(qdrant.vector_len({"default": [1.0] * 1024}), 1024)
+        # 旧口径对空 dict 抛 StopIteration、对多字段静默取任意一个
+        self.assertEqual(qdrant.vector_len({}), -1)
+        self.assertEqual(qdrant.vector_len({"a": [1.0], "b": [2.0]}), -1)
+        self.assertEqual(qdrant.vector_len({"default": "not-a-list"}), -1)
+        self.assertEqual(qdrant.vector_len("nope"), -1)
+
+    def test_cosine_scales_to_avoid_overflow(self):
+        huge = [1e200, 1e200]
+        self.assertAlmostEqual(qdrant.cosine(huge, huge), 1.0, places=12)
+        self.assertIsNone(qdrant.cosine([0.0, 0.0], [1.0, 0.0]))
+        self.assertIsNone(qdrant.cosine([1.0], [1.0, 2.0]))
+        self.assertIsNone(qdrant.cosine([float("inf")], [1.0]))
+        self.assertIsNone(qdrant.cosine(["x"], [1.0]))
+
+    def test_fetch_only_rejects_empty_sample(self):
+        self.assertTrue(qdrant.assess_fetch([], 1024))
+        self.assertIn("抽样为空", qdrant.assess_fetch([], 1024)[0])
+
+    def test_fetch_only_rejects_wrong_dim_and_empty_text(self):
+        rows = [
+            {"point_id": 1, "existing_vector_dim": 768, "text": "正文"},
+            {"point_id": 2, "existing_vector_dim": 1024, "text": ""},
+        ]
+        problems = qdrant.assess_fetch(rows, 1024)
+        self.assertEqual(len(problems), 2)
+        self.assertIn("768", problems[0])
+        self.assertIn("2", problems[1])
+
+    def test_fetch_only_accepts_real_shape(self):
+        rows = [{"point_id": i, "existing_vector_dim": 1024, "text": "法条正文"} for i in range(10)]
+        self.assertEqual(qdrant.assess_fetch(rows, 1024), [])
+
+    def test_summary_empty_is_not_ok(self):
+        summary = qdrant.summarize([], 0.99)
+        self.assertFalse(summary["ok"])
+        self.assertIsNone(summary["avg_cosine"])
+
+    def test_summary_requires_all_pass(self):
+        rows = [
+            {"dimension_match": True, "cosine_similarity": 0.999, "pass": True},
+            {"dimension_match": True, "cosine_similarity": 0.5, "pass": False},
+        ]
+        summary = qdrant.summarize(rows, 0.99)
+        self.assertFalse(summary["ok"])
+        self.assertEqual(summary["passed"], 1)
+        self.assertAlmostEqual(summary["min_cosine"], 0.5)
+
+    def test_scroll_sample_pages_and_truncates(self):
+        pages = [
+            {"result": {"points": [{"id": 1}, {"id": 2}], "next_page_offset": "p2"}},
+            {"result": {"points": [{"id": 3}, {"id": 4}], "next_page_offset": None}},
+        ]
+        client = FakeQdrant(pages)
+        sample = qdrant.scroll_sample(client, "law_chunks_v2", 3)
+        self.assertEqual([p["id"] for p in sample], [1, 2, 3])
+        self.assertEqual(client.calls, 2)
+
+    def test_scroll_sample_stops_on_empty_page(self):
+        client = FakeQdrant([{"result": {"points": [], "next_page_offset": None}}])
+        self.assertEqual(qdrant.scroll_sample(client, "c", 5), [])
+
+    def test_rows_keep_named_vector_shape(self):
+        points = [{
+            "id": "p1",
+            "payload": {"law_id": "L1", "chunk_no": 2, "chunk_text": "正文"},
+            "vector": {"default": [1.0] * 8},
+        }]
+        rows = qdrant._rows(points, keep_vectors=True)
+        self.assertEqual(rows[0]["existing_vector_dim"], 8)
+        self.assertEqual(rows[0]["law_id"], "L1")
+        fetched = qdrant._rows(points, keep_vectors=False)
+        self.assertIsNone(fetched[0]["existing_vector"])
+
+    def _run_main(self, argv, env):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, env, clear=False), \
+             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = qdrant.main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_cli_missing_qdrant_url_is_blocked(self):
+        without = {k: v for k, v in os.environ.items() if k != "FDLEX_QDRANT_URL"}
+        with mock.patch.dict(os.environ, without, clear=True):
+            code, _, err = self._run_main(["--fetch-only"], {})
+        self.assertEqual(code, 2)
+        self.assertIn("FDLEX_QDRANT_URL", err)
+
+    def test_cli_rejects_bad_sample_size_and_threshold(self):
+        self.assertEqual(self._run_main(["--fetch-only", "--sample-size", "0"], {})[0], 2)
+        self.assertEqual(self._run_main(["--fetch-only", "--threshold", "0"], {})[0], 2)
+        self.assertEqual(self._run_main(["--fetch-only", "--threshold", "1.5"], {})[0], 2)
+
+    def test_cli_fetch_only_reds_on_wrong_dim(self):
+        client = FakeQdrant([{"result": {"points": [
+            {"id": 1, "payload": {"chunk_text": "正文"}, "vector": [0.1] * 768},
+        ], "next_page_offset": None}}])
+        with mock.patch.object(qdrant, "qclient", return_value=client):
+            code, out, err = self._run_main(["--fetch-only", "--sample-size", "1"], {"FDLEX_QDRANT_URL": "http://x"})
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("768", err)
+
+    def test_cli_fetch_only_reds_on_empty_sample(self):
+        client = FakeQdrant([{"result": {"points": [], "next_page_offset": None}}])
+        with mock.patch.object(qdrant, "qclient", return_value=client):
+            code, _, err = self._run_main(["--fetch-only"], {"FDLEX_QDRANT_URL": "http://x"})
+        self.assertEqual(code, 1)
+        self.assertIn("抽样为空", err)
+
+    def test_cli_fetch_only_greens_on_real_shape(self):
+        points = [{"id": i, "payload": {"chunk_text": "正文"}, "vector": [0.5] * 1024} for i in range(10)]
+        client = FakeQdrant([{"result": {"points": points, "next_page_offset": None}}])
+        with mock.patch.object(qdrant, "qclient", return_value=client):
+            code, out, _ = self._run_main(["--fetch-only"], {"FDLEX_QDRANT_URL": "http://x"})
+        self.assertEqual(code, 0, out)
+        self.assertIn("sampled=10", out)
+
+    def test_fetch_only_rejects_short_sample(self):
+        # 默认要 10 条；只抽到 1 条旧口径判绿——验收要「≥10 条抽样」，
+        # 抽样不足等于没有证据，不能被当成「口径一致」。
+        rows = [{"point_id": 1, "existing_vector_dim": 1024, "text": "正文"}]
+        problems = qdrant.assess_fetch(rows, 1024, requested=10)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("抽样不足", problems[0])
+        self.assertIn("1", problems[0])
+        self.assertIn("10", problems[0])
+        # 达到请求数不报问题；不传 requested 时保持旧调用面（只判形状）。
+        ten = [{"point_id": i, "existing_vector_dim": 1024, "text": "正文"} for i in range(10)]
+        self.assertEqual(qdrant.assess_fetch(ten, 1024, requested=10), [])
+        self.assertEqual(qdrant.assess_fetch(ten, 1024), [])
+
+    def test_cli_fetch_only_reds_on_short_sample(self):
+        points = [{"id": 0, "payload": {"chunk_text": "正文"}, "vector": [0.5] * 1024}]
+        client = FakeQdrant([{"result": {"points": points, "next_page_offset": None}}])
+        with mock.patch.object(qdrant, "qclient", return_value=client):
+            code, _, err = self._run_main(["--fetch-only", "--sample-size", "10"], {"FDLEX_QDRANT_URL": "http://x"})
+        self.assertEqual(code, 1, err)
+        self.assertIn("抽样不足", err)
+
+    def test_cli_fetch_only_writes_report(self):
+        # --fetch-only 接受 --report-out 却从不落盘：请求证据的人拿到 exit 0 + 空目录，
+        # 事后无法复核「库侧抽了哪几条」。fetch-only 也必须写出报告。
+        points = [{"id": i, "payload": {"chunk_text": "正文"}, "vector": [0.5] * 1024} for i in range(10)]
+        client = FakeQdrant([{"result": {"points": points, "next_page_offset": None}}])
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "fetch-report.json"
+            with mock.patch.object(qdrant, "qclient", return_value=client):
+                code, out, err = self._run_main(
+                    ["--fetch-only", "--report-out", str(report)],
+                    {"FDLEX_QDRANT_URL": "http://x"},
+                )
+            self.assertEqual(code, 0, out + err)
+            self.assertTrue(report.is_file(), "fetch-only 未写出 --report-out 报告")
+            payload = json.loads(report.read_text(encoding="utf-8"))
+        self.assertEqual(payload["mode"], "fetch-only")
+        self.assertEqual(payload["collection"], "law_chunks_v2")
+        self.assertEqual(payload["summary"]["total_samples"], 10)
+        self.assertTrue(payload["summary"]["ok"])
+        self.assertEqual(len(payload["details"]), 10)
+
+    def test_cli_fetch_only_report_write_failure_is_blocked(self):
+        points = [{"id": i, "payload": {"chunk_text": "正文"}, "vector": [0.5] * 1024} for i in range(10)]
+        client = FakeQdrant([{"result": {"points": points, "next_page_offset": None}}])
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(qdrant, "qclient", return_value=client):
+                code, _, err = self._run_main(
+                    ["--fetch-only", "--report-out", tmp],  # 目录不能当文件写
+                    {"FDLEX_QDRANT_URL": "http://x"},
+                )
+        self.assertEqual(code, 2, err)
+        self.assertIn("报告写入失败", err)
 
 
 if __name__ == "__main__":
