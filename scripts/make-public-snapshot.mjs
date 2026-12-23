@@ -1188,6 +1188,10 @@ function main() {
           // 导入分类器测试：随私有 pg/import 工具链一并排除（EXCLUDE_PATHS 已列）；
           // 旧基座残留副本不得经 additive restore 带回，否则 unit 阶段孤儿 import 复现。
           "scripts/test-platform-import-model.mjs",
+          // 快照器本体的单测：随 make-public-snapshot.mjs 一并排除（EXCLUDE_PATHS 已列）。
+          // 2026-12-23 实测：只进 EXCLUDE_PATHS 不够——旧快照 3608e3de 里已有一份，
+          // additive restore 把它原样带回来，shard6 ERR_MODULE_NOT_FOUND + shard4 孤儿 import 照红。
+          "scripts/test-tide-merge-queue-preview-ci.mjs",
         ]);
         const restore = dels.filter((d) => !DROP_FROM_BASE.has(d));
         const dropped = dels.filter((d) => DROP_FROM_BASE.has(d));

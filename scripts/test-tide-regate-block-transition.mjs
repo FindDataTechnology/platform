@@ -288,6 +288,16 @@ test("tide-regate wires the settle after the gate event and evidence refresh, ne
   assert.ok(evidence > 0 && evidence < call, "admit's evidence snapshot is refreshed before the state moves");
 });
 
+// ── ⑧b 验证笔记不得复活幽灵 change 目录 ────────────────────────────────────
+// 2026-12-23 CI shard3：tide-regate 在公开快照树（无 openspec/changes）跑 verifier
+// 时回落到 openspec/changes/<id>/notes 造出幽灵目录，排在后面的 test-zhiyu-site
+// in-flight 闸因此判 CHANGE_DIRS_PRESENT>0 而红。
+test("verifier note never resurrects active/ for a change that is neither active nor archived", () => {
+  const src = readFileSync(SCRIPT, "utf8");
+  assert.ok(!/:\s*path\.join\(active, "notes"\)/.test(src), "无归档命中时不得回落到 active/notes");
+  assert.match(src, /note write skipped: change .* neither active nor archived/);
+});
+
 // ── ⑨ 真 CLI：整条路走一遍 ────────────────────────────────────────────────
 
 test("real tide-regate run: a failing ready card comes back blocked", () => {
