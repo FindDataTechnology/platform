@@ -19,6 +19,8 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      "@ds/atoms": path.resolve(import.meta.dirname, "../../.ds-tooling/ds/atoms"),
+      "@ds/recipes": path.resolve(import.meta.dirname, "src/components/ui/recipes.ts"),
       "@": path.resolve(import.meta.dirname, "src"),
       // The package's exports point at dist (npm-consumer form). Until the
       // bootstrap publish lands, this tree has no dist — resolve to source.

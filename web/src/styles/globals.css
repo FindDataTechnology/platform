@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* 原子件实现在项目根之外，不声明这一条 Tailwind 提取不到它的类：构建照样成功，样式静默丢失 */
+@source "../../../../.ds-tooling/ds/atoms";
+
 /*
  * Tailwind v4 theme tokens.
  *
