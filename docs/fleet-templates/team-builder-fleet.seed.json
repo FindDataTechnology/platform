@@ -1,7 +1,7 @@
 {
   "name": "Builder 建队队",
   "version": "1.0.0",
-  "description": "官方 Builder 建队队：把「造东西」的四条造物通道 + 一个分诊入口编成一支可实化的五岗队——团队架构师（造常驻团队）、蓝图构造师（造可上架模板）、智能体作者（造会话专家）、分身工坊（造对外分身）。它自己也是 starter 序列的一员，但不是领域成品：装上不会替你干活，你叫它才动。五岗都用 existing-persona 指向各 Builder pack 发布的 catalog agent —— 该包未安装时该岗如实报「本部署缺少对应的智能体包」，其余三岗照常工作，不整体失败。只产草稿：批准、铸造、发布、试跑都在主人侧完成（builder-team-templates 的窄面纪律）。",
+  "description": "官方 Builder 建队队：把「造东西」的四条造物通道 + 一个分诊入口编成一支可实化的五岗队——团队架构师（造常驻团队）、蓝图构造师（造可上架模板）、智能体作者（造会话专家）、分身工坊（造对外分身）。它自己也是 starter 序列的一员，但不是领域成品：装上不会替你干活，你叫它才动。五岗都用 existing-persona 指向各 Builder pack 发布的 catalog agent —— 该包未安装时该岗如实报「本部署缺少对应的智能体包」，其余三岗照常工作，不整体失败。只产草稿：批准、铸造、发布、试跑都在主人侧完成（builder-team-templates 的窄面纪律）。 造带知验台的团队时，团队架构师与蓝图构造师按 docs/bench-ontology-guide.md 要求 bench 声明块带 ontology 事件层（event_types 闭集、write_gate、actor_of/affects）。",
   "agents": [
     {
       "id": "tb-triage",
@@ -52,7 +52,8 @@
             "key": "awaiting_approval",
             "label": "待你批准数"
           }
-        ]
+        ],
+        "note": "带知验台时按 docs/bench-ontology-guide.md：bench.ontology 须写事件层（event_types / write_gate / actor_of+affects），缺事件层被建队校验拒"
       },
       {
         "ref": "blueprint-architect",
@@ -71,7 +72,8 @@
             "key": "validation_failures",
             "label": "校验未过项数"
           }
-        ]
+        ],
+        "note": "带知验台时按 docs/bench-ontology-guide.md：bench.ontology 须写事件层（event_types / write_gate / actor_of+affects），缺事件层被建队校验拒"
       },
       {
         "ref": "pack-author",
@@ -367,7 +369,7 @@
   "i18n": {
     "en": {
       "name": "Builder Crew",
-      "description": "The official Builder crew: a triage post plus four roles covering the four ways to build something — a standing team (Team Architect), a publishable template (Blueprint Architect), a reusable in-chat expert (Pack Author), and a customer-facing facade (Facade Builder). It is on the starter sequence but is not a domain team: installing it does not start any work — it wakes when you call it. Each role targets a Builder pack's published catalog agent; a role whose pack is not installed reports that plainly while the other three keep working. Drafts only: approval, casting, publishing and trials are the owner's.",
+      "description": "The official Builder crew: a triage post plus four roles covering the four ways to build something — a standing team (Team Architect), a publishable template (Blueprint Architect), a reusable in-chat expert (Pack Author), and a customer-facing facade (Facade Builder). It is on the starter sequence but is not a domain team: installing it does not start any work — it wakes when you call it. Each role targets a Builder pack's published catalog agent; a role whose pack is not installed reports that plainly while the other three keep working. Drafts only: approval, casting, publishing and trials are the owner's. When building a team with a bench, the Team Architect and Blueprint Architect require the bench block to carry the ontology event layer (docs/bench-ontology-guide.md: event_types closed set, write_gate, actor_of/affects).",
       "agents": {
         "tb-triage": {
           "name": "Triage"
