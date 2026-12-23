@@ -222,7 +222,9 @@ test("drive 发现循环接线：satelliteRoots 解析、冲突 skip 汇入输�
   assert.match(src, /satelliteChangeInventory\(\{ roots: resolved\.roots/, "发现循环调用卫星 inventory 纯函数");
   assert.match(src, /changeRepoOf\.get\(changeId\) \?\? REPO/, "卫星 change 带所属 repo，其余回落 paas-tide REPO");
   assert.match(src, /\.\.\.ignitionSkips, \.\.\.satelliteSkips/, "卫星仓具名 skip 汇入 JSON skipped");
-  assert.match(src, /planBuildableOf\(p\.changeId, \{ repo: p\.repo \?\? REPO \}\)/, "planBuildable 按 change 所属仓解析");
+  // 2026-12-23：调用点多了 allowArchived（steward 轮要看见已归档但 merge 未收口的 change，
+  // fda72527c5）；钉死「repo 仍取 change 所属仓」这一条，不钉死整行字面量。
+  assert.match(src, /planBuildableOf\(p\.changeId, \{ repo: p\.repo \?\? REPO[,}]/, "planBuildable 按 change 所属仓解析");
 });
 
 // ── CLI dry-run discovery proof (real tmp repos + sqlite ledger) ───────────

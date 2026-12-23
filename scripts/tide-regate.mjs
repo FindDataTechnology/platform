@@ -899,12 +899,20 @@ async function main() {
           });
           hit = real ?? null;
         }
-        root = hit ? path.join(archiveDir, hit, "notes") : path.join(active, "notes");
+        root = hit ? path.join(archiveDir, hit, "notes") : null;
       }
-      fs.mkdirSync(root, { recursive: true });
-      notePath = path.join(root, `verify-${Date.now()}.md`);
-      const checks = (gate.checks ?? []).map((c) => `- ${c.id}: ${c.status}${c.reason ? ` — ${c.reason}` : ""}`).join("\n");
-      fs.writeFileSync(notePath, `# Verifier evidence — ${taskId}\n\n- verdict: **${gate.verdict}**\n- byRole: verifier (deterministic tide-regate --role verifier)\n- at: ${new Date().toISOString()}\n\n## checks\n${checks}\n\n## reproduce\n\`node scripts/tide-regate.mjs ${taskId} --role verifier\`\n`);
+      if (!root) {
+        // 既不在活跃目录也不在归档（公开快照没有 openspec/changes；或卫星仓的 change
+        // 根本不在本仓）：不许回落到 active/notes 去凭空造一个幽灵 change 目录——
+        // 2026-12-23 CI shard3 实测就是这条回落路径把 openspec/changes 造出来，
+        // 让排在后面的 test-zhiyu-site in-flight 闸判 CHANGE_DIRS_PRESENT>0 而红。
+        console.error(`[tide-regate] note write skipped: change ${task.changeId} neither active nor archived in this tree`);
+      } else {
+        fs.mkdirSync(root, { recursive: true });
+        notePath = path.join(root, `verify-${Date.now()}.md`);
+        const checks = (gate.checks ?? []).map((c) => `- ${c.id}: ${c.status}${c.reason ? ` — ${c.reason}` : ""}`).join("\n");
+        fs.writeFileSync(notePath, `# Verifier evidence — ${taskId}\n\n- verdict: **${gate.verdict}**\n- byRole: verifier (deterministic tide-regate --role verifier)\n- at: ${new Date().toISOString()}\n\n## checks\n${checks}\n\n## reproduce\n\`node scripts/tide-regate.mjs ${taskId} --role verifier\`\n`);
+      }
     } catch (e) { notePath = null; console.error(`[tide-regate] note write skipped: ${e?.message ?? e}`); }
   }
 
