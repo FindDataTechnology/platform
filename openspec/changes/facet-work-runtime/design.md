@@ -105,7 +105,7 @@ settleWithEvidence → evaluateEvidence → committed | predicate_failed
 - 不得在 kernel 内引入 `setInterval`/`setTimeout` 或读取 `Date.now()` 默认时钟；`tick(now)` 保持显式注入。
 - 不得另建第二套任务状态/账本（例如自己写 `~/.facet/work/tasks.json` 绕过 `createWorkStore`，或用 Tide 台账存 FACET 任务）。
 - 不得把 `unknown` 判成 `committed`；`stopReason:"cancelled"`、执行器异常、过期租约都必须是失败结算。
-- 不得直接修改共享主树 `/Users/chengsishi/finddata/paas-tide`；所有实现只在 Tide 派发的隔离 worktree 内。
+- 不得直接修改共享主树（仓库根 paas-tide）；所有实现只在 Tide 派发的隔离 worktree 内。
 - 不得依赖豆包客户端或 Tide 的 launcher/slot-worker 才能跑 `facet work`。
 
 ## 回滚 / 迁移路径
