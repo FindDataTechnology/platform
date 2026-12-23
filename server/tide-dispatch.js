@@ -542,6 +542,8 @@ export async function dispatchTask({
   convergenceRounds = convergenceRoundsFromEnv(),
   byRole = "implementer",
   evalCtx = null,
+  claimMode = null,
+  policySha = null,
   probe = probeDeliverable,
   gateWire = null,
   gateProbes = {},
@@ -577,6 +579,8 @@ export async function dispatchTask({
     turnRef,
     now,
     ...(claimRole ? { role: claimRole } : {}),
+    ...(claimMode ? { mode: claimMode } : {}),
+    ...(policySha ? { policySha } : {}),
   });
   if (!claimed.ok) return { ok: false, stage: "claim", ...claimed };
   const attempt = claimed.claim.attempt;
@@ -594,7 +598,16 @@ export async function dispatchTask({
   // 覆盖 evidence_ref，usage/evalCtx 会被洗掉），cohort 按它把 done 卡归到版本组。
   if (evalCtx && typeof evalCtx === "object") {
     try {
-      recordTaskEvent(taskId, "task.eval_ctx", { attempt, detail: { ...evalCtx, byRole }, now: Date.now() });
+      recordTaskEvent(taskId, "task.eval_ctx", {
+        attempt,
+        detail: {
+          ...evalCtx,
+          byRole,
+          ...(claimMode ? { mode: String(claimMode) } : {}),
+          ...(policySha ? { policySha: String(policySha) } : {}),
+        },
+        now: Date.now(),
+      });
     } catch { /* 归因事件失败不阻塞派发 */ }
   }
   const prompt = buildTidePrompt(task.card);

@@ -473,6 +473,9 @@ async function runLane(entry, chosenHarness = null) {
   const args = [path.join(REPO, "scripts", "tide-run-backlog.mjs"), "--changes", entry.changeId];
   // rework 用普通 lane 重跑（force-redo 列表带上）；steward 是唯一需要 --role 的轮。
   if (entry.mode === "steward") args.push("--role", "steward");
+  // 观测归因：把这条 lane 的 plan 模式（steward/first_dispatch/rework/pool）带进去，
+  // run-backlog 记进 task.claimed / task.eval_ctx 的 detail.mode（tide-policy/v1）。
+  if (entry.mode) args.push("--plan-mode", String(entry.mode));
   for (const tid of entry.redo ?? []) args.push("--force-redo", tid);
   args.push("--harness", chosenHarness || await harnessForSpawn(),
     "--fleet", `pull-${entry.mode}-${laneWorktreeHelpers.laneSlug(entry.changeId)}-${Date.now().toString(36).slice(-5)}`,
