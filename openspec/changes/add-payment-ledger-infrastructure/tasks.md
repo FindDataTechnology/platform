@@ -1191,3 +1191,65 @@ M1 / M3 判绿不是「闸写错了」，是**两道闸的次序**决定的：
 6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、8.1 真 Postgres、
 8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，
 解除条件见各条目原文。本轮不改账务语义、不勾任何环境门。
+
+---
+
+## 34. 本轮复核记录（2026-12-23 第七轮，基线 `81f1bfa953`，macOS / node v26.13.0）
+
+**修 `server.js` 的请求体悬挂：客户端在 body 发完前断开时，处理 promise 永不复位。**
+账务语义零改动；环境门一条未勾。
+
+### 34.1 根因（真 TCP 复现前先看清代码路径）
+
+`fd-payments/src/server.js:14` 的 `readBody` 只监听 `data` / `end` / `error` 三件事。
+客户端在上传中途关页 / 断网时，Node 只发 `close`（`end` 永远不会来）——promise
+既不 resolve 也不 reject，闭包里的 `chunks` 常驻。每个中断的上传泄漏一份，
+未认证的请求就能把账本进程的堆慢慢吃满。这与 2026-12-23 已修的「畸形
+request-target 打死进程」是同一类事故（未认证输入 → 进程级后果），只是那一次
+炸在 URL 解析、这次漏在 body 读取。
+
+### 34.2 改动（path:line）
+
+- `fd-payments/src/server.js:14` `readBody` 改成 `export`（判定体可单测，不再只能起真 socket）。
+- `fd-payments/src/server.js:47` 补 `req.on("close")`：只在**还没收到 `end`**
+  （`req.complete !== true`）时 `settle(reject, invalid-argument)`；正常读完 body
+  后 Node 也会发 `close`，靠 `req.complete` 区分，不把成功结果改判失败。
+- `fd-payments/test/server-body.test.mjs`（新，4 例，进 `fd-payments/test/` 车道）：
+  ① 中途断开 ⇒ 立即拒绝且错误码可读；② 正常读完再 close ⇒ 仍返回已解析对象；
+  ③ 超限先判 `payload-too-large`、之后的 close 不改判；④ 真 `node:http` socket
+  发一半就 destroy ⇒ 服务进程仍活、下一笔 `GET /health` 照常 200。
+
+### 34.3 红绿对照（副本 `tmp/tide-implement-repro/redctl/`，工作树未动）
+
+把副本里的 `server.js` 换回 `HEAD` 版本、只加一行 `export`（否则测试连 import
+都跑不起来，红在「模块形状」而不是「行为」）：
+
+- 旧实现：`node --test tmp/tide-implement-repro/redctl/fd-payments/test/server-body.test.mjs`
+  → `pass 3 / cancelled 1`，`✖ 客户端在请求体发送完成前断开 ⇒ readBody 立即拒绝，不悬挂
+  (test timed out after 2000ms)`——悬挂是真的（2000ms 是被测行为触发的超时，不是慢）。
+- 交付代码（工作树）：同 4 例 → `pass 4 / fail 0`。
+
+### 34.4 复跑（本机真实输出）
+
+| 命令 | 结果 |
+|---|---|
+| `node --test fd-payments/test/server-body.test.mjs` | `tests 4 / pass 4 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/` | `tests 270 / pass 270 / fail 0`（本批前 266） |
+| `node --test --test-concurrency=1 --test-timeout=120000 tmp/tide-verify-repro/e2e-real-process.mjs` | `pass 1 / fail 0`（真进程 + 真 TCP，16 步，evidence 已刷新） |
+| `node scripts/test-unit-shard-coverage.mjs` | `tests 8 / pass 8 / fail 0`（新测试文件按目录规则自动入车道，未改 `scripts/unit-shard.mjs`） |
+| `./node_modules/.bin/biome check fd-payments/src/server.js fd-payments/test/server-body.test.mjs` | `Checked 2 files in 53ms. No fixes applied.` |
+| `openspec validate add-payment-ledger-infrastructure --strict` | `Change 'add-payment-ledger-infrastructure' is valid` |
+
+### 34.5 未勾（环境门，判据一条未被替代）
+
+6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、8.1 真 Postgres、
+8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，
+解除条件见各条目原文。本轮不改账务语义、不勾任何环境门。
+
+### 34.6 残余（如实记，不假装）
+
+- `close` 分支只处理「请求体尚未读完」的断开。响应侧写失败（客户端在 `writeHead`
+  之后断开）仍由 `res.end()` 自身的 error 事件吞掉，不起服务退出——那一半没有
+  用户可见后果（钱已经记完），本轮不为它加测试。
+- 单机测试证的仍是「处理函数会复位」，不代表网关侧有连接级超时守卫；生产
+  反向代理的 `client_body_timeout` 归 §8.4 部署配置，不在本 change。
