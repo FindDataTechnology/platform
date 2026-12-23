@@ -265,6 +265,8 @@ async function verify() {
       r.visual = 'pass';
     } catch (e) {
       r.visual = `fail: exit ${e.code}`;
+      const out = String(e.stdout || '') + String(e.stderr || '');
+      if (out.trim()) log('    visual 输出尾：\n' + out.trim().split('\n').slice(-8).map((l) => '      ' + l).join('\n'));
     }
   } else r.visual = 'skip(no baseline)';
   return r;
