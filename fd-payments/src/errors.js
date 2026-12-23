@@ -8,6 +8,8 @@ export const ERROR_STATUS = {
   // 账本
   "invalid-argument": 400,
   "invalid-amount": 400,
+  // 请求体超过服务配置的上限：明确要求调用方改小请求，不与「参数写错」混为一谈。
+  "payload-too-large": 413,
   "insufficient-balance": 409,
   "idempotency-conflict": 409,
   "duplicate-idempotency-key": 409,

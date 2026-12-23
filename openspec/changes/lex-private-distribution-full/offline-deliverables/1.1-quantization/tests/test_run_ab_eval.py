@@ -128,6 +128,29 @@ class TestJudge(unittest.TestCase):
         self.assertEqual(ab.judge("recall@1", 1.0, None)["verdict"], "NOT_MEASURED")
 
 
+class TestProvenanceProblem(unittest.TestCase):
+    def test_placeholder_values_are_not_evidence(self) -> None:
+        prov = {key: "NOT_MEASURED" for key in ab.PROVENANCE_FIELDS}
+        prov["measured_at"] = "2026-12-22T10:00:00Z"
+        problem = ab.provenance_problem(prov)
+        self.assertIsNotNone(problem)
+        self.assertIn("占位", problem)
+        for key in ab.PROVENANCE_FIELDS:
+            if key != "measured_at":
+                self.assertIn(key, problem)
+
+    def test_real_values_stay_clean(self) -> None:
+        prov = {
+            "gpu_spec": "NVIDIA RTX6000D 86GB",
+            "cuda_version": "12.1",
+            "dataset_version": "lex-ab-2026-12",
+            "baseline_model": "lex-drafter-a-fp16",
+            "candidate_model": "lex-drafter-a-awq4",
+            "measured_at": "2026-12-22T10:00:00Z",
+        }
+        self.assertIsNone(ab.provenance_problem(prov))
+
+
 class TestSummarize(unittest.TestCase):
     def test_all_measured_and_passing(self) -> None:
         summary = ab.summarize_scores(all_pass_scores(), iterations=200)
@@ -200,6 +223,8 @@ class TestSummarize(unittest.TestCase):
 
 class TestCliInputHardening(unittest.TestCase):
     def test_non_finite_scores_cannot_reach_pass(self) -> None:
+        # 非有限分数是**坏输入**（json 的 1e999 解析成 inf），不是「没测到」：
+        # 形状闸在算均值前拒绝，CLI 具名 exit 2。旧口径给 NOT_MEASURED(3) 甚至 PASS(0)。
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "inf.json"
             metrics = [
@@ -211,9 +236,43 @@ class TestCliInputHardening(unittest.TestCase):
                 json.dumps({m: {"baseline": [1e999], "candidate": [1e999]} for m in metrics}),
                 encoding="utf-8",
             )
-            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
                 code = ab.main(["--scores", str(path)])
-        self.assertEqual(code, 3)  # not_measured，不是 0
+        self.assertEqual(code, 2)
+        self.assertIn("有限值", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
+
+    def test_boolean_scores_are_rejected_not_read_as_one(self) -> None:
+        """`[true, true]` 被旧口径读成均值 1.0：11 个指标全 PASS、配 provenance 后整体 pass。
+
+        布尔是 int 子类，`float(True)==1.0`；测量值不能是布尔。
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bool.json"
+            path.write_text(
+                json.dumps({m: {"baseline": [True], "candidate": [True]} for m in ab.METRIC_RULES}),
+                encoding="utf-8",
+            )
+            err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                code = ab.main(["--scores", str(path)])
+        self.assertEqual(code, 2)
+        self.assertIn("布尔", err.getvalue())
+
+    def test_string_scores_are_rejected(self) -> None:
+        """字符串分数 `"1.0"` 旧口径 float() 成功并当真测量（测得 pass）。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "str.json"
+            path.write_text(
+                json.dumps({m: {"baseline": ["1.0"], "candidate": ["1.0"]} for m in ab.METRIC_RULES}),
+                encoding="utf-8",
+            )
+            err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                code = ab.main(["--scores", str(path)])
+        self.assertEqual(code, 2)
+        self.assertIn("字符串", err.getvalue())
 
     def test_malformed_scores_exit_2_not_traceback(self) -> None:
         for payload in ('[]', '{"recall@1": {"baseline": 1.0, "candidate": 1.0}}'):
@@ -271,6 +330,15 @@ class TestRender(unittest.TestCase):
         block = ab.gate_block("not_measured")
         self.assertIn("gate-verdict", block)
         self.assertIn("not_measured", block)
+        self.assertNotIn("reviewed_at", block)
+
+    def test_gate_block_only_records_measured_time(self) -> None:
+        block = ab.gate_block(
+            "pass", "2026-12-22T10:00:00Z",
+            {"path": "scores.json", "sha256": "a" * 64, "measured_at": "2026-12-22T10:00:00Z"},
+        )
+        self.assertIn('"reviewed_at": "2026-12-22T10:00:00Z"', block)
+        self.assertIn('"evidence_ref"', block)
 
 
 class TestCli(unittest.TestCase):
@@ -281,41 +349,72 @@ class TestCli(unittest.TestCase):
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
-    def _run(self, scores: dict) -> tuple:
+    def _run(self, scores: dict, provenance: dict | None = None) -> tuple:
         scores_path = self.tmp / "scores.json"
         scores_path.write_text(json.dumps(scores), encoding="utf-8")
         report_path = self.tmp / "report.md"
         summary_path = self.tmp / "summary.json"
+        argv = [
+            "--scores",
+            str(scores_path),
+            "--template",
+            str(TEMPLATE),
+            "--output",
+            str(report_path),
+            "--summary-out",
+            str(summary_path),
+            "--iterations",
+            "100",
+        ]
+        if provenance is not None:
+            prov_path = self.tmp / "provenance.json"
+            prov_path.write_text(json.dumps(provenance), encoding="utf-8")
+            argv += ["--provenance", str(prov_path)]
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = ab.main(
-                [
-                    "--scores",
-                    str(scores_path),
-                    "--template",
-                    str(TEMPLATE),
-                    "--output",
-                    str(report_path),
-                    "--summary-out",
-                    str(summary_path),
-                    "--iterations",
-                    "100",
-                ]
-            )
+            code = ab.main(argv)
         return code, report_path, summary_path, out.getvalue(), err.getvalue()
 
-    def test_pass_exit_zero_and_gate_block(self) -> None:
-        code, report, summary_path, out, _ = self._run(all_pass_scores())
+    def _provenance(self) -> dict:
+        return {
+            "gpu_spec": "NVIDIA RTX6000D 86GB",
+            "cuda_version": "12.1",
+            "dataset_version": "lex-ab-2026-12",
+            "baseline_model": "lex-drafter-a-fp16",
+            "candidate_model": "lex-drafter-a-awq4",
+            "measured_at": "2026-12-22T10:00:00Z",
+        }
+
+    def test_metrics_without_provenance_cannot_be_pass(self) -> None:
+        """只有自报分数、没有 GPU/数据集/测量时间：判定必须降到 not_measured。"""
+        code, report, summary_path, _, _ = self._run(all_pass_scores())
+        self.assertEqual(code, 3)
+        text = report.read_text(encoding="utf-8")
+        self.assertIn('"ab_eval_verdict": "not_measured"', text)
+        self.assertNotIn('"ab_eval_verdict": "pass"', text)
+        # 没证据时不得写「今天」当审计时间
+        self.assertNotIn("reviewed_at", text)
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        self.assertEqual(summary["metric_verdict"], "pass")
+        self.assertEqual(summary["overall_verdict"], "not_measured")
+
+    def test_measured_pass_carries_evidence_ref(self) -> None:
+        code, report, summary_path, out, _ = self._run(all_pass_scores(), self._provenance())
         self.assertEqual(code, 0, out)
         text = report.read_text(encoding="utf-8")
         self.assertIn('"ab_eval_verdict": "pass"', text)
+        self.assertIn('"reviewed_at": "2026-12-22T10:00:00Z"', text)
+        self.assertIn('"evidence_ref"', text)
         summary = json.loads(summary_path.read_text(encoding="utf-8"))
         self.assertEqual(summary["overall_verdict"], "pass")
+        self.assertEqual(summary["input_kind"], "scores")
+        self.assertEqual(summary["evidence_ref"]["measured_at"], "2026-12-22T10:00:00Z")
+        self.assertRegex(summary["evidence_ref"]["sha256"], r"^[0-9a-f]{64}$")
 
     def test_not_measured_exit_three(self) -> None:
         scores = all_pass_scores()
         del scores["hallucination_rate"]
-        code, report, _, _, err = self._run(scores)
+        code, report, _, _, err = self._run(scores, self._provenance())
         self.assertEqual(code, 3)
         self.assertIn("NOT_MEASURED", report.read_text(encoding="utf-8"))
         self.assertIn("WARN", err)
@@ -323,9 +422,52 @@ class TestCli(unittest.TestCase):
     def test_fail_exit_one(self) -> None:
         scores = all_pass_scores()
         scores["citation_accuracy"] = {"baseline": [0.9, 0.9], "candidate": [0.5, 0.5]}
-        code, report, _, _, _ = self._run(scores)
+        code, report, _, _, _ = self._run(scores, self._provenance())
         self.assertEqual(code, 1)
         self.assertIn('"ab_eval_verdict": "fail"', report.read_text(encoding="utf-8"))
+
+    def test_incomplete_provenance_cannot_be_pass(self) -> None:
+        """provenance 缺 GPU 或 measured_at：不完整元数据不能当测量证据。"""
+        prov = self._provenance()
+        prov["gpu_spec"] = "  "
+        code, report, _, _, _ = self._run(all_pass_scores(), prov)
+        self.assertEqual(code, 3)
+        self.assertIn('"ab_eval_verdict": "not_measured"', report.read_text(encoding="utf-8"))
+
+    def test_unparsable_measured_at_cannot_be_pass(self) -> None:
+        prov = self._provenance()
+        prov["measured_at"] = "not-a-date"
+        code, report, _, _, _ = self._run(all_pass_scores(), prov)
+        self.assertEqual(code, 3)
+        self.assertIn('"ab_eval_verdict": "not_measured"', report.read_text(encoding="utf-8"))
+
+    def test_placeholder_provenance_cannot_be_pass(self) -> None:
+        """六个字段全填 NOT_MEASURED 的 provenance 是占位不是证据：旧口径给 pass + exit 0。
+
+        实测：`gpu_spec/cuda_version/dataset_version/baseline_model/candidate_model` 全写
+        `NOT_MEASURED`、`measured_at` 写一个合法时间，12 指标全 pass → overall=pass、
+        gate-verdict `ab_eval_verdict: pass`、exit 0，构建闸会接收这份「没测过」的报告。
+        """
+        prov = {key: "NOT_MEASURED" for key in ab.PROVENANCE_FIELDS}
+        prov["measured_at"] = "2026-12-22T10:00:00Z"
+        code, report, summary_path, _, _ = self._run(all_pass_scores(), prov)
+        self.assertEqual(code, 3)
+        text = report.read_text(encoding="utf-8")
+        self.assertIn('"ab_eval_verdict": "not_measured"', text)
+        self.assertNotIn('"ab_eval_verdict": "pass"', text)
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        self.assertEqual(summary["overall_verdict"], "not_measured")
+        self.assertIn("占位", " ".join(summary["verdict_reasons"]))
+
+    def test_lowercase_and_spaced_placeholder_provenance_cannot_be_pass(self) -> None:
+        """占位值大小写/空格变体也要判出来：`not_measured` / ` NOT MEASURED ` 都是占位。"""
+        prov = self._provenance()
+        prov["gpu_spec"] = "not_measured"
+        prov["cuda_version"] = " NOT MEASURED "
+        problem = ab.provenance_problem(prov)
+        self.assertIsNotNone(problem)
+        self.assertIn("gpu_spec", problem)
+        self.assertIn("cuda_version", problem)
 
     def test_check_artifacts_reports_blocked(self) -> None:
         out, err = io.StringIO(), io.StringIO()

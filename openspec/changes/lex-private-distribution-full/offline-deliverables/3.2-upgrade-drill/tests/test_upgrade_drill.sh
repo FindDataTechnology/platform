@@ -66,9 +66,41 @@ check "run_step continues when exit 1 is a declared verdict" $?
 check "run_step still aborts on undeclared exit 2" $?
 
 # 3) 真实接线：六处 compare-audit 调用都声明了 0,1
-n="$(grep -c 'compare-audit\.py .*"0,1"' "${DRILL}")"
+n="$(grep -c 'compare-audit\.py.*"0,1"' "${DRILL}")"
 [[ "${n}" -eq 6 ]]
 check "all six compare-audit steps allow exit 1 (got ${n})" $?
+
+# 4) 对账脚本里的数据库 URL 不得是字面占位：旧口径写 `FD_OPEN_DATA_MCP_DATABASE_URL=…`，
+#    U+2026 会被原样传给 psql（演练在真机上第一个对账步骤就报连接失败）。
+if grep -q '…' "${DRILL}"; then
+    check "no literal U+2026 placeholder in drill script" 1
+else
+    check "no literal U+2026 placeholder in drill script" 0
+fi
+
+# 5) 前置检查必须点名缺失的 migrations 脚本与 DB URL：旧口径两者都不查，
+#    真机演练跑到第 8 步才「步骤失败(exit 127)」，看不出缺的是包装还是脚本。
+STUB="${TMP}/stubbin"
+mkdir -p "${STUB}"
+for util in bash sed awk grep cat date mktemp mkdir rm dirname basename printf env sh find sort head tail tr wc cp mv chmod ln readlink python3; do
+    p="$(command -v "${util}" 2>/dev/null)" && ln -sf "${p}" "${STUB}/${util}"
+done
+for fake in docker psql jq tar gzip; do
+    printf '#!/bin/bash\nexit 0\n' > "${STUB}/${fake}"; chmod +x "${STUB}/${fake}"
+done
+out="$(PATH="${STUB}" bash "${DRILL}" "${TMP}/n" "${TMP}/n1" 2>&1)"; rc=$?
+[[ ${rc} -eq 2 ]] && grep -q 'run-migrations\.sh' <<<"${out}" && grep -q 'FD_OPEN_DATA_MCP_DATABASE_URL' <<<"${out}"
+check "precheck names missing migrations script and DB URL" $?
+
+# 6) 给齐前置后仍要能识别「migrations 脚本缺失」而不是跑半截（不真起 docker：
+#    仅验证前置放行后脚本会先拒绝缺件）
+mkdir -p "${TMP}/n/scripts" "${TMP}/n1/scripts"
+printf 'services: {}\n' > "${TMP}/n/docker-compose.yaml"
+printf 'services: {}\n' > "${TMP}/n1/docker-compose.yaml"
+printf 'PG_PASSWORD=x\n' > "${TMP}/n/.env"
+out="$(PATH="${STUB}" FD_OPEN_DATA_MCP_DATABASE_URL=postgres://stub bash "${DRILL}" "${TMP}/n" "${TMP}/n1" 2>&1)"; rc=$?
+[[ ${rc} -ne 0 ]] && ! grep -q '\[STEP\] 运行 DB 迁移' <<<"${out}"
+check "drill refuses to run migrations that do not exist" $?
 
 echo "----"
 echo "shell_assertions=$((pass + fail)) failed=${fail}"

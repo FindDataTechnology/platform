@@ -111,3 +111,124 @@ B=生产 pod 重建数据集（生产库只读 + LLM 预算 + 86GB 级 GPU，dra
 - 环境门任务（0.2/0.3/1.1/1.2/2.1/3.1/3.2/4.1/5.1/5.2）全部保持未勾，如实报
   BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动权重/实例/推理路径。
   CI 判据仍结构性 no-run（分支未推公开仓）。
+
+## 本轮收口（2026-12-22，波次 backlog-1797948751006-pi09r4，基线 0f1bf8752）
+
+**代码侧本轮（第 21 轮，四处 fail-open / 装不上路径收口，非复跑）**：
+
+- **3.1 一键安装链**：`prepare-secrets.sh` 引号口令被 `#` 截断（实测 `"quoted pass # phrase"` → `quoted pass `，exit 0）改为先按引号截取；`install.sh` 坏 tarball 被 `|| true` 吞成「已安装」改为具名 exit 1，缺 `docker-compose.yaml` 同样红；新增运行时模板 `env.install.template`（旧口径拷从未随包的 `.env.bundle.template`，首次安装生不出 `.env`），`build-bundle.sh` 静态资产清单改打包它。
+- **5.1 冒烟退出码**：设计文档写「有失败返回 1」，实脚本恒 exit 0（实测 4 条 FAIL 仍 0）改为 FAIL→1 / 仅 BLOCKED→2 / 全 PASS→0；外网探针可 `OFFLINE_PROBE_URL` 覆盖；SMK-09 的 `000`+空 body 按「不可达」记 BLOCKED（与脚本自身口径一致）。
+- **3.2 演练前置**：删对账步骤的字面 `FD_OPEN_DATA_MCP_DATABASE_URL=…`（U+2026 会传给 psql）；前置点名缺 `FD_OPEN_DATA_MCP_DATABASE_URL` 与 `${N1_BUNDLE}/scripts/run-migrations.sh`；所有 `scripts/...` 调用改 `${SCRIPT_DIR}`。
+- **2.1 Qdrant 一致性探针**：`--fetch-only` 对零抽样、768 维旧口径恒 exit 0（对 HEAD 实测），现空样本/维度不符/正文为空 → exit 1，缺 URL/连不上/报告写不出 → exit 2；拆纯函数、去 numpy 依赖、依赖惰性导入；空 dict 向量不再抛 `StopIteration`。
+- 读数：单测 `suites=10 failed=0 tests=284`（上轮 269）；shell `shell_suites=6 failed=0 assertions=66`（上轮 53）；`openspec validate lex-private-distribution-full --strict` EXIT=0（INFO skip_specs）。新增钉测对 HEAD 旧件真红（3.1 5F、3.2 2F、5.1 3F、2.1 零抽样/768 维实测 exit 0）。见 `notes/21.0-install-chain-and-smoke-exit-fail-closed.md`。
+- 环境门任务（0.2/0.3/1.1/1.2/2.1 权重与断网实测/3.1 隔离环境一键安装/3.2 真机 N→N+1/4.1 wire 会签/5.1 整机冒烟/5.2 主 spec 注记）全部保持未勾，如实报 BLOCKED(needs-environment)，阻塞项与解除条件不变。CI 判据仍结构性 no-run（分支未推公开仓）。
+
+## 本轮收口（2026-12-23，波次 backlog-1797958411525-zs206h，基线 ab32bcee0）
+
+**代码侧本轮（第 22 轮，三类 fail-open / 落盘失败码收口，非复跑；5.1 两处只报不修）**：
+
+- **2.1 一致性判据的阈值其本身没被判定**：`verify_embedding_consistency.py` 实测 `--threshold 0` 让正交向量 2/2 通过 **exit 0**、`--threshold -1` 让反向向量通过、NaN 不可判；`--allow-partial` 对「0 条通过」仍 exit 0（上轮只修了空样本）。修：纯函数 `threshold_problem()` 限 `0 < t <= 1` 且有限（读输入前 exit 2）；`passed == 0` 恒 exit 1。新增 4 测（旧码 4F 真红）。
+- **4.1 抽样下限可被参数关掉**：`--min-samples 0` / 负数让 `unique < min_samples` 恒假（实测 1 条样本 ok=true exit 0）。修：`check_provenance` 对非正下限抛 `ValueError`（纯函数面同挡），CLI 具名 exit 2；`--out`/`--markdown` 落盘失败从裸栈改为具名 exit 2。新增 4 测（旧码 4F）。
+- **2.1 / 3.2 落盘失败裸栈落成判定码**：`--manifest-out` 是目录（2.1）、报告输出是目录/父路径是文件（3.2）旧口径 exit 1——分别与「权重不完整」「任一项 FAIL」同码。修：具名「写入失败」exit 2。新增 4 测（旧码 4E）。
+- **只报不修（越出白名单，按硬约束报回调度岗）**：`offline-deliverables/5.1-offline-smoke/` 不在本卡允许改的文件清单内，两处实测缺口不落地——① `run-offline-smoke.sh` 汇总六处依赖 `awk`，最小 PATH 无 awk 时计数全空 → 报告空判定 + **exit 0**（BLOCKED/FAIL 被当全绿）；② `apply-offline-incremental.sh` 缺 awk 把**好包**判 exit 1，冒烟器 SMK-12 因此对好包记「坏包拒绝 PASS」。两处均已在临时树验证过修法与钉测（2F / 1F 真红 → 全绿）后整体还原。解除：下一卡白名单纳入 `5.1-offline-smoke/`。证据与复现命令见 `notes/22.0-md-verdict-and-consistency-threshold-fail-closed.md` §2。
+- 读数：单测 `suites=10 failed=0 tests=299`（上轮 287）；shell `shell_suites=6 failed=0 assertions=69`（与上轮持平）；跑批器钉测 `shell_assertions=4 failed=0`；`openspec validate lex-private-distribution-full --strict` EXIT=0（INFO skip_specs）。见 `notes/22.0-md-verdict-and-consistency-threshold-fail-closed.md`。
+- 环境门任务（0.2/0.3/1.1/1.2/2.1 权重与断网实测/3.1 隔离环境一键安装/3.2 真机 N→N+1/4.1 wire 会签/5.1 整机冒烟/5.2 主 spec 注记）全部保持未勾，如实报 BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动权重/实例/推理路径。CI 判据仍结构性 no-run（分支未推公开仓）。
+
+## 本轮收口（2026-12-23，波次 backlog-1797968976381-x1bteb，基线 ffe3b3e155）
+
+**代码侧本轮（第 23 轮，`--require-artifacts` 产物完整性 fail-open 收口）**：
+
+- **1.1 量化闸**：旧口径 `--require-artifacts` 只判 `path.exists()`，`quantization.<fmt>.sha256`
+  只校验格式、从不与实物比对。实测「空 awq 目录 + 内容任意 gguf + 两个错摘要」仍
+  `passed: true`、exit 0（3 条钉测对旧闸真红）。修：产物须非空（0 B 文件 / 无文件目录报
+  `QUANT_ARTIFACT_EMPTY`）；声明了 `sha256` 就与实物比对（文件整文件 sha256，目录按
+  `sha256  relpath\n` 排序聚合，与 2.1 权重 manifest 同口径；不一致报
+  `QUANT_ARTIFACT_DIGEST_MISMATCH`）；读取失败稳定 code `QUANT_ARTIFACT_UNREADABLE`。
+  未声明 `sha256` 不因此判红，但实物仍须非空（新增正向钉测 1 条）。
+- 单文件红绿对照：`python3 -m unittest tests.test_quantization_gate -v` 旧闸 3F；
+  新闸 `Ran 45 tests ... OK`。全 kit 复跑：单测 `suites=10 failed=0 tests=313`；
+  shell `shell_suites=6 failed=0 assertions=77`。
+- 环境门任务（0.2/0.3/1.1/1.2/2.1 权重与断网实测/3.1 隔离环境一键安装/3.2 真机 N→N+1/
+  4.1 wire 会签/5.1 整机冒烟/5.2 主 spec 注记）全部保持未勾，如实报
+  BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动权重/实例/推理路径。
+  CI 判据仍结构性 no-run（分支未推公开仓）。
+
+## 本轮收口（2026-12-23，波次 backlog-1797970855071-c4mne8，基线 6f05f5ebf）
+
+**代码侧本轮（第 24 轮，清单类型/规模、digest 锁定、小写密钥、缺表 0 五类 fail-open 收口）**：
+
+- **3.1 `validate-manifest.py` 只查字段存在、不查 schema 类型/闭集/格式**：实测
+  `build_timestamp=""`/`"not a timestamp"`、组件 `name`/`image` 空串、`[123]` 能力名、
+  `host_deltas.cloud: "managed"`、`source_repos: [123]`、空 `build_command`、
+  `reference.included=true` 配空 `components` 全部 `ok: true`。现按 design §2 schema
+  逐项判：ISO 8601 时间、非空 name/image、能力项非空字符串、`host_deltas.*` 为字符串
+  array、`source_repos` 每项 `{name,url,commit}` 非空、reference 组件闭集且不空。
+  钉测 10 条对 HEAD 旧件 **10F** 真红，新件 32 测全绿。
+- **3.1 `ci-guards.sh` 的「已锁 digest」只认出现过 `@sha256:`**：`@sha256:zzz` 让业务镜像
+  判 PASS（实测），基础镜像则落 WARN 且默认运行 exit 0。现锁 = `@sha256:`+64hex；
+  带 `@sha256:` 但值非法 → FAIL（基础/业务同判）。
+- **3.1 / 5.1 明文密钥扫描大小写敏感**：design SMK-20 的 grep 是 `(password|secret|key)`，
+  旧口径只认大写，`password: hunter2` 在守卫与 SMK-20 都判 PASS（实测）。现 `-i` 同口径。
+- **5.1 SMK-21 只数 `@sha256:` 出现次数**：12 个 `@sha256:zzz` 旧口径判「12 个 digest PASS」
+  （实测）。现只计合法 `sha256:64hex`，非法 digest 具名 FAIL。
+- **3.2 `render-report.py` 指定表缺行被当 0**：`row_count(rows, "contracts")` 旧口径
+  `return 0`，生成物 contracts 47→缺席渲染成「47 → 0 PASS」、整体 exit 0（实测）。
+  现缺目标表返回 None → BLOCKED（与 `no_evidence` 同口径），钉测对 HEAD **1F** 真红。
+- **2.1 `download_embedding_weights.py` 清单自述规模不验**：篡改 manifest 的
+  `file_count`/`total_bytes` 仍 `[verify] OK` exit 0（实测）。现与磁盘实数比对，不符报
+  「清单规模不符」exit 1；钉测对 HEAD **2F** 真红。
+- 单文件红绿对照（旧件 → 新件）：validate-manifest 10F→OK、ci-guards 3F→10/10、
+  smoke 2F→26/26、render-report 1F→OK、download-weights 2F→OK。
+  全 kit 复跑：单测 `suites=10 failed=0 tests=326`（上轮 313）；shell
+  `shell_suites=6 failed=0 assertions=82`（上轮 77；含新增 2 条守卫断言 + 2 条冒烟断言，
+  计数为 10/22/10/26/4/10 六套合计）；`openspec validate
+  lex-private-distribution-full --strict` EXIT=0（INFO skip_specs）。见
+  `notes/24.0-manifest-schema-and-digest-fail-closed.md`。
+- 环境门任务（0.2/0.3/1.1/1.2/2.1 权重与断网实测/3.1 隔离环境一键安装/3.2 真机 N→N+1/
+  4.1 wire 会签/5.1 整机冒烟/5.2 主 spec 注记）全部保持未勾，如实报
+  BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动权重/实例/推理路径。
+  CI 判据仍结构性 no-run（分支未推公开仓）。
+
+## 本轮收口（2026-12-23，波次 backlog-1797975541932-988ar6，基线 adb922ae4f）
+
+**代码侧本轮（第 25 轮，2.1 离线一致性通道空 chunk_text 假绿收口）**：
+
+- **2.1 `verify_embedding_consistency.py`**：`--candidates` 离线通道对空 `chunk_text`
+  旧口径不做判定——实测 `samples=[{"id":"a","text":"","existing_vector":[1,0]}]` +
+  `candidates={"a":[1,0]}` + `--dim 2` 输出 `total=1 passed=1 failed=0 …` 且 **exit 0**，
+  把「没有可重嵌入正文」盖成「向量口径一致」。现：`compare()` 记
+  `status=NO_EVIDENCE` + `summary.no_evidence`、`ok=False`，CLI 具名点名并 exit 1
+  （坏输入仍 exit 2；`--report-out` 报告同带 `no_evidence`）；正文取值改为「`text`
+  键在就用它，只有键缺失才取 `chunk_text`」——旧口径 `or` 串联让 `text: 0` 被同记录
+  `chunk_text` 顶替（实测旧件 normalize 后 text='正文'）。新增 3 条钉测，
+  单文件 61 测全绿；旧件对同一探针 rc=0（真红对照）。
+- 全 kit 复跑：单测 `suites=10 failed=0 tests=329`（上轮 326）；shell
+  `shell_suites=6 failed=0 assertions=82`（与上轮持平）；`openspec validate
+  lex-private-distribution-full --strict` EXIT=0（INFO skip_specs）。
+  见 `notes/25.0-empty-chunk-text-no-evidence.md`。
+- 环境门任务（0.2/0.3/1.1/1.2/2.1 权重与断网实测/3.1 隔离环境一键安装/3.2 真机 N→N+1/
+  4.1 wire 会签/5.1 整机冒烟/5.2 主 spec 注记）全部保持未勾，如实报
+  BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动权重/实例/推理路径。
+  CI 判据仍结构性 no-run（分支未推公开仓）。
+
+## 本轮收口（2026-12-23，波次 backlog-1797978184169-muu7lf，基线 900b222d2）
+
+**代码侧本轮（第 26 轮，3.1 manifest 必填 null + 5.1 digest inventory 两类 fail-open 收口）**：
+
+- **3.1 `validate-manifest.py`**：必填 string 字段为 `null` 时静默跳过——实测
+  `build_timestamp: null` + `builder_version: null` 的清单仍 `[manifest] OK`、exit 0
+  （schema 要求 string）。现两字段显式判 `null` 为红；钉测 1 条覆盖 2 个字段，
+  旧件实跑 `FAILED (failures=1)` 真红，新件 33 测全绿。
+- **5.1 `run-offline-smoke.sh` SMK-21**：旧口径只数合法 `@sha256:64hex` 的**个数**，
+  10 个已锁镜像 + 1 个 `:latest` 判 `PASS | 10 个 digest`（实测 exit 2 只因其它项
+  BLOCKED，digest 判据本身看不懂浮动 tag）。现按 inventory 口径：每条 `image:` 行都
+  必须带合法 `@sha256:64hex`，否则 FAIL 并指名未锁镜像；钉测 1 条（旧件 1F 真红，
+  新件 27/27 绿）。
+- 读数：单测 `suites=10 failed=0 tests=330`（上轮 329）；shell
+  `shell_suites=6 failed=0 assertions=83`（上轮 82）；跑批器钉测
+  `shell_assertions=4 failed=0`；`openspec validate lex-private-distribution-full --strict`
+  为 valid（`[INFO] skip_specs`）。见 `notes/26.0-manifest-null-and-digest-inventory-fail-closed.md`。
+- 环境门任务（0.2/0.3/1.1/1.2/2.1 权重与断网实测/3.1 隔离环境一键安装/3.2 真机 N→N+1/
+  4.1 wire 会签/5.1 整机冒烟/5.2 主 spec 注记）全部保持未勾，如实报
+  BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动权重/实例/推理路径。
+  CI 判据仍结构性 no-run（分支未推公开仓）。

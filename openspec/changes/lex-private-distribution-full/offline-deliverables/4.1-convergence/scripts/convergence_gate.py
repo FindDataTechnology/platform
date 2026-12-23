@@ -41,6 +41,9 @@ STEPS = (
 ACCEPTANCE = ("V1", "V2", "V3", "V4")
 EXPECTED_SOURCE = "lex-legal"
 MIN_MIGRATION_RATE = 0.9
+# checklist「S2.2 启动双轨等价抽样（≥100 查询）」与 provenance 节的 `--min-samples 100`：
+# 全量闸只接受达到这条下限的抽样报告。
+PROVENANCE_MIN_SAMPLES = 100
 
 
 def _as_list(payload) -> list[dict]:
@@ -102,7 +105,13 @@ def check_provenance(
     min_samples: int = 100,
     now: datetime | None = None,
 ) -> dict:
-    """核对抽样返回的 source / stable_id / as_of。空样本不是 PASS。"""
+    """核对抽样返回的 source / stable_id / as_of。空样本不是 PASS。
+
+    `min_samples` 必须 ≥ 1：0 / 负数会让「unique query_id < min_samples」恒假，
+    抽样下限判据整条失效（实测 1 条样本 + --min-samples 0 判 ok=True exit 0）。
+    """
+    if not isinstance(min_samples, int) or isinstance(min_samples, bool) or min_samples < 1:
+        raise ValueError(f"min_samples 必须是 ≥1 的整数（收到 {min_samples!r}）")
     now = now or datetime.now(timezone.utc)
     errors: list[dict] = []
     namespaces: set[str] = set()
@@ -166,6 +175,24 @@ def check_provenance(
     }
 
 
+def sample_scale(provenance: dict) -> int:
+    """抽样规模按「查询」算：有 unique_queries 就用它，否则退回 sample_count。
+
+    check_provenance 一次抽样可能一个查询返回多行（row > query），只数 row 会把
+    5 个查询 × 30 行读成「150 ≥ 100」。两个字段缺哪个都退到另一个，形状不对时
+    由调用方的 shape 检查先挡（这里只被 ok=true 的报告调用）。
+    """
+    unique = provenance.get("unique_queries")
+    if isinstance(unique, int) and not isinstance(unique, bool):
+        return unique
+    return provenance["sample_count"]
+
+
+def sample_scale_label(provenance: dict) -> str:
+    unique = provenance.get("unique_queries")
+    return "unique_queries" if isinstance(unique, int) and not isinstance(unique, bool) else "sample_count"
+
+
 def _confirmed(item) -> bool:
     """只认 JSON 的 true；"true" / 1 / 缺字段都不算确认。"""
     return isinstance(item, dict) and item.get("confirmed") is True
@@ -174,6 +201,65 @@ def _confirmed(item) -> bool:
 def _evidence(item) -> str | None:
     value = item.get("evidence") if isinstance(item, dict) else None
     return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def provenance_report_problem(provenance) -> str | None:
+    """provenance 报告形状问题；None 表示形状可用（不判 ok 值本身）。
+
+    只认 `check_provenance()` 的产物形状。手写对象（如三键
+    `{"ok": true, "sample_count": 100, "errors": []}`）缺少真实产物必带的
+    `expected_source` / `unique_queries` / `namespaces`，回答不了「抽样来自哪个供给面、
+    覆盖多少查询、命名空间是否一致」；旧口径只看 ok 标志就 GO（实测 exit 0）。
+
+    `errors` 无论 ok 真假都必须是 list：`{"ok": false, "errors": 5}` 旧口径走
+    `len(provenance.get("errors") or [])` 抛 TypeError 崩栈，闸落成非约定退出码。
+    """
+    if not isinstance(provenance, dict):
+        return f"报告必须是 object（收到 {type(provenance).__name__}）"
+    errors = provenance.get("errors")
+    if not isinstance(errors, list):
+        return f"errors 必须是 array（收到 {type(errors).__name__}）"
+    ok = provenance.get("ok")
+    if not isinstance(ok, bool):
+        return f"ok 必须是 JSON 布尔（收到 {ok!r}）"
+    if not ok:
+        # 失败报告不要求抽样规模字段：check_provenance 在 0 样本时也产 sample_count=0。
+        if not isinstance(provenance.get("sample_count"), int) or isinstance(
+            provenance.get("sample_count"), bool
+        ):
+            return f"sample_count 必须是整数（收到 {provenance.get('sample_count')!r}）"
+        return None
+
+    sample_count = provenance.get("sample_count")
+    if not isinstance(sample_count, int) or isinstance(sample_count, bool) or sample_count <= 0:
+        return f"ok=true 时 sample_count 须为正整数（收到 {sample_count!r}）"
+    if errors:
+        return "ok=true 但 errors 非空（自相矛盾，不可能出自 check_provenance）"
+    unique_queries = provenance.get("unique_queries")
+    if not isinstance(unique_queries, int) or isinstance(unique_queries, bool) or unique_queries < 0:
+        return f"unique_queries 必须是非负整数（收到 {unique_queries!r}）"
+    if unique_queries > sample_count:
+        # 一个查询至少要有一行结果：unique_queries > sample_count 只可能是手写/错配。
+        # 旧口径会读 1000 个「unique 查询」配 1 行样本，把抽样规模判据整条绕过。
+        return f"unique_queries {unique_queries} > sample_count {sample_count}（形状不可能）"
+    expected_source = provenance.get("expected_source")
+    if not isinstance(expected_source, str) or not expected_source.strip():
+        return f"expected_source 必须是非空字符串（收到 {expected_source!r}）"
+    namespaces = provenance.get("namespaces")
+    if not isinstance(namespaces, list) or any(
+        not isinstance(item, str) or not item.strip() for item in namespaces
+    ):
+        return f"namespaces 必须是字符串数组（收到 {namespaces!r}）"
+    if "min_samples" in provenance:
+        min_samples = provenance["min_samples"]
+        if (
+            not isinstance(min_samples, int)
+            or isinstance(min_samples, bool)
+            or min_samples < 1
+        ):
+            # 字符串 "1" 旧口径不参与比较，`min_samples < 100` 永假 → WEAK 判据失效。
+            return f"min_samples 须为 ≥1 的整数（收到 {min_samples!r}）"
+    return None
 
 
 def evaluate_gate(record: dict, provenance: dict | None, now: datetime | None = None) -> dict:
@@ -220,28 +306,60 @@ def evaluate_gate(record: dict, provenance: dict | None, now: datetime | None = 
     # V3 不能只凭记录自称：必须有 provenance 报告且 ok=true。
     # 报告自称 ok 时形状也要真判：`{"ok": true}` 这种缺 sample_count/errors 的单键对象，
     # 不是 check_provenance 的产物，不能当证据（实测旧口径直接 GO）。
+    problem = None if provenance is None else provenance_report_problem(provenance)
     if provenance is None:
         blockers.append({"id": "V3", "code": "PROVENANCE_REPORT_MISSING", "detail": "未提供 --provenance 报告"})
-    elif not isinstance(provenance, dict):
-        blockers.append({"id": "V3", "code": "PROVENANCE_REPORT_INVALID", "detail": type(provenance).__name__})
+    elif problem is not None:
+        blockers.append({"id": "V3", "code": "PROVENANCE_REPORT_INVALID", "detail": problem})
     elif provenance.get("ok") is not True:
         blockers.append({
             "id": "V3",
             "code": "PROVENANCE_MISMATCH",
             "detail": f"{len(provenance.get('errors') or [])} 条抽样错误",
         })
-    elif (
-        not isinstance(provenance.get("sample_count"), int)
-        or isinstance(provenance["sample_count"], bool)
-        or provenance["sample_count"] <= 0
-        or not isinstance(provenance.get("errors"), list)
-        or bool(provenance["errors"])
-    ):
+    elif sample_scale(provenance) < PROVENANCE_MIN_SAMPLES:
+        # 形状对不等于证据够：`--min-samples 1` 跑出来的 1 条样本同样是「ok=true」，
+        # 旧口径直接给 GO（实测 sample_count=1 + 全绿记录 → verdict GO、exit 0），
+        # 与 checklist 的「≥100 查询」相悖。
         blockers.append({
             "id": "V3",
-            "code": "PROVENANCE_REPORT_INVALID",
-            "detail": "报告不是 check_provenance 产物（sample_count 须为正整数，ok=true 时 errors 须为空）",
+            "code": "PROVENANCE_SAMPLE_TOO_SMALL",
+            "detail": f"{sample_scale_label(provenance)} {sample_scale(provenance)} "
+            f"< {PROVENANCE_MIN_SAMPLES}（checklist S2.2 要求 ≥100 查询）",
         })
+    elif isinstance(provenance.get("min_samples"), int) and not isinstance(
+        provenance.get("min_samples"), bool
+    ) and provenance["min_samples"] < PROVENANCE_MIN_SAMPLES:
+        # check_provenance 会把调用时的 --min-samples 写进报告；报告自己承认抽样下限
+        # 低于 100，说明它是放宽口径跑的，不能冒充 checklist 的抽样证据。
+        blockers.append({
+            "id": "V3",
+            "code": "PROVENANCE_MIN_SAMPLES_WEAK",
+            "detail": f"报告 min_samples={provenance['min_samples']} < {PROVENANCE_MIN_SAMPLES}",
+        })
+    # 报告自称的抽样来源/命名空间也要真判：checklist 写「source 非 lex-legal、
+    # stable_id 命名空间混用 → FAIL」，而这两条只在 check_provenance 内部执行。
+    # 一份手写/放宽口径跑出的 ok=true 报告（expected_source=business-mcp）旧口径直接 GO
+    # （实测 120 条 business-mcp 样本 → verdict GO、exit 0），等于 V3 的「双轨比对证据」
+    # 换成对侧工具自己的抽样也成立。
+    # provenance 可能为 None（缺 --provenance）或非 dict（报告形状坏）：上面的分支已记
+    # PROVENANCE_REPORT_MISSING/INVALID，这里不能再裸解引用——旧口径在缺报告时抛
+    # AttributeError，闸不是判 NO-GO 而是崩栈，CLI 落成非约定退出码。
+    if isinstance(provenance, dict) and provenance.get("ok") is True and isinstance(provenance.get("expected_source"), str):
+        if provenance["expected_source"] != EXPECTED_SOURCE:
+            blockers.append({
+                "id": "V3",
+                "code": "PROVENANCE_SOURCE_MISMATCH",
+                "detail": f"报告 expected_source={provenance['expected_source']!r}，"
+                f"checklist 要求 {EXPECTED_SOURCE!r}",
+            })
+    if isinstance(provenance, dict) and provenance.get("ok") is True and isinstance(provenance.get("namespaces"), list):
+        if len(provenance["namespaces"]) > 1:
+            blockers.append({
+                "id": "V3",
+                "code": "PROVENANCE_NAMESPACE_MIXED",
+                "detail": f"stable_id 命名空间混用: {sorted(map(str, provenance['namespaces']))}",
+            })
 
     # V4 迁移率按数值判定，不认字符串；只在 V4 自称通过时才查率
     v4 = acceptance.get("V4") if isinstance(acceptance, dict) else None
@@ -281,6 +399,18 @@ def render_markdown(result: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+class OutputWriteError(OSError):
+    """--out / --markdown 落盘失败（写不出证据 ≠ 判定为 NO-GO）。"""
+
+
+def _write_output(path: Path, text: str) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    except OSError as exc:
+        raise OutputWriteError(f"{path}: {type(exc).__name__}: {exc}") from exc
+
+
 def _load_json(path: str) -> dict:
     return json.loads(Path(path).read_text())
 
@@ -302,6 +432,14 @@ def main(argv: list[str] | None = None) -> int:
     prov.add_argument("--out", help="核对报告 JSON 输出路径")
 
     args = parser.parse_args(argv)
+    # CLI 面先挡：0 / 负数在 check_provenance 里会抛 ValueError，落进「输入不可读」的
+    # 泛化报错；这里给具名原因，让调用方知道是参数错而不是文件错。
+    if args.command == "provenance" and args.min_samples < 1:
+        print(
+            f"[convergence-gate][ERROR] --min-samples 必须是 ≥1 的整数（收到 {args.min_samples}）",
+            file=sys.stderr,
+        )
+        return 2
     try:
         if args.command == "provenance":
             report = check_provenance(
@@ -312,7 +450,7 @@ def main(argv: list[str] | None = None) -> int:
             text = json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True)
             print(text)
             if args.out:
-                Path(args.out).write_text(text + "\n")
+                _write_output(Path(args.out), text + "\n")
             return 0 if report["ok"] else 1
 
         record = _load_json(args.record)
@@ -323,10 +461,14 @@ def main(argv: list[str] | None = None) -> int:
         text = json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True)
         print(text)
         if args.out:
-            Path(args.out).write_text(text + "\n")
+            _write_output(Path(args.out), text + "\n")
         if args.markdown:
-            Path(args.markdown).write_text(render_markdown(result))
+            _write_output(Path(args.markdown), render_markdown(result))
         return 0 if result["verdict"] == "GO" else 1
+    except OutputWriteError as exc:
+        # 判定已算出但落不了盘：具名 exit 2，不把「写不出证据」冒充成 NO-GO(1)
+        print(f"[convergence-gate][ERROR] 判定写入失败: {exc}", file=sys.stderr)
+        return 2
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"[convergence-gate][ERROR] 输入不可读: {exc}", file=sys.stderr)
         return 2

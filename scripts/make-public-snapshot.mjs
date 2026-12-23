@@ -44,6 +44,7 @@ import {
   readdirSync,
   rmdirSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -922,8 +923,17 @@ function* walk(dir) {
 
 function isTextFile(path) {
   if (BINARY_EXT.has(path.slice(path.lastIndexOf(".")))) return false;
-  const buf = readFileSync(path);
-  return !buf.subarray(0, 8000).includes(0);
+  // A symlink to a directory (e.g. tmp/tide-verify-repro/red-control/lib,
+  // committed 2026-12-23) passes walk() because Dirent.isDirectory() is false
+  // for symlinks; readFileSync then throws EISDIR and the whole snapshot is
+  // refused, silently stalling the CI mirror. Only regular files are text.
+  try {
+    if (!statSync(path).isFile()) return false;
+    const buf = readFileSync(path);
+    return !buf.subarray(0, 8000).includes(0);
+  } catch {
+    return false;
+  }
 }
 
 function fail(msg) {

@@ -23,6 +23,8 @@ if ! command -v jq >/dev/null 2>&1; then
     exit 2
 fi
 
+# 外网可达性探针的目标可覆盖：默认百度，验收/回归可指向不可达地址以稳定拿到「离线」分支。
+OFFLINE_PROBE_URL="${OFFLINE_PROBE_URL:-https://www.baidu.com}"
 MCP_URL="${MCP_URL:-http://localhost:8080}"
 API_URL="${API_URL:-http://localhost:8081}"
 SUP_URL="${SUP_URL:-http://localhost:8083}"
@@ -59,7 +61,7 @@ echo "=== 隔离环境整机冒烟 ==="
 echo "Bundle: ${BUNDLE_DIR:-<未给>}  时间: $(date -u)"
 
 # 离线前置检查：外网可达则告警（不冒充离线）
-if curl -s --max-time 5 https://www.baidu.com >/dev/null 2>&1; then
+if curl -s --max-time 5 "${OFFLINE_PROBE_URL}" >/dev/null 2>&1; then
     echo "[WARN] 外网可达，当前环境并非离线；以下结果不得记为离线通过。"
     add "SMK-19" "无外网依赖" "FAIL" "探测到外网可达，环境非隔离"
 else
@@ -98,7 +100,10 @@ rub_raw="$(curl -s -X POST "${SUP_URL}/tools/rubric_manage" -H 'Content-Type: ap
     -d '{"action":"list"}' --max-time 5 -w '\n%{http_code}' 2>/dev/null)"
 rub_code="${rub_raw##*$'\n'}"
 rub="${rub_raw%$'\n'*}"
-if [[ -z "${rub_raw}" ]]; then
+# curl -w 在连接失败时仍会写出 "000"，raw 非空不等于端点可达。判「不可达」的充分条件
+# 是状态码 000 **且没有 body**（连接直接失败）；有 body 说明拿到了响应，仍需按
+# 2xx+JSON object 判 PASS/FAIL——file:// 错误页正是 000 + 非空 body。
+if [[ -z "${rub_raw}" ]] || { [[ "${rub_code}" == "000" ]] && [[ -z "${rub}" ]]; }; then
     add "SMK-09" "LawBench 私有面工具" "BLOCKED" "supervisor 不可达"
 elif [[ "${rub_code}" =~ ^2 ]] && printf '%s' "${rub}" | jq -e 'type == "object"' >/dev/null 2>&1; then
     add "SMK-09" "LawBench 私有面工具" "PASS" "HTTP ${rub_code}"
@@ -158,15 +163,37 @@ if [[ -f "${COMPOSE_FILE}" ]]; then
     # .env 里的明文密钥漏判（实测）。
     # 只取正则命中的片段（-o），不要 grep -v 整行：同一行既有明文密钥又有
     # OTHER_PASSWORD_FILE 引用时，旧口径整行被豁免过滤掉，真密钥盖绿（实测）。
-    secret_hits="$(grep -hoE "(PASSWORD|SECRET|API_KEY|TOKEN)[=:][[:space:]]*['\"]?[A-Za-z0-9/._+-]{8,}" \
+    # 值只要求「冒号后有非空白、非占位、非注释的字面量」：旧口径只认 8 个以上 ASCII
+    # 字符，`POSTGRES_PASSWORD: 你好Pass123`（首字符非 ASCII）整条漏判为「无明文密钥」
+    # （实测）。与 ci-guards.sh 同口径，首字符排除 $ { 防模板占位误报。
+    # 不区分大小写：design §安全与隔离（SMK-20）的 grep 本就是 `(password|secret|key)`，
+    # 旧口径只认大写——`password: hunter2` / `secret: x` 在 compose 与 .env 里都漏判（实测 PASS）。
+    secret_hits="$(grep -hoiE "(PASSWORD|SECRET|API_KEY|TOKEN)[=:][[:space:]]*['\"]?[^[:space:]'\"#\$]" \
         "${COMPOSE_FILE}" "${BUNDLE_DIR}/.env" "${BUNDLE_DIR}/compose/.env" 2>/dev/null \
-        | grep -vE "_FILE|secretKeyRef|valueFrom" || true)"
+        | grep -viE "_FILE|secretKeyRef|valueFrom|[=:][[:space:]]*['\"]?\\{" || true)"
     if [[ -n "${secret_hits}" ]]; then
         add "SMK-20" "密钥不硬编码" "FAIL" "compose/.env 存在明文密钥: $(echo "${secret_hits}" | head -3 | tr '\n' ';')"
     else add "SMK-20" "密钥不硬编码" "PASS" "compose/.env 无明文密钥"; fi
-    N_DIGEST="$(grep -c '@sha256:' "${COMPOSE_FILE}")"
-    [[ "${N_DIGEST}" -ge 10 ]] && add "SMK-21" "镜像 digest 锁定" "PASS" "${N_DIGEST} 个 digest" \
-        || add "SMK-21" "镜像 digest 锁定" "FAIL" "digest 数量 ${N_DIGEST} < 10"
+    # 只数 `@sha256:` 出现次数会把 `@sha256:zzz` 也当已锁（实测 12 个垃圾 digest 判 PASS）。
+    # 锁定 = 合法 sha256:64hex；非法 digest 单列出来指名。
+    N_DIGEST="$(grep -oE '@sha256:[0-9a-f]{64}' "${COMPOSE_FILE}" 2>/dev/null | wc -l | tr -d ' ')"
+    # 只数「合法 digest 的个数」会把浮动 tag 混过去：10 个已锁镜像 + 1 个 `:latest`
+    # 旧口径判 `PASS | 10 个 digest`（实测），未锁的那个从未被看。inventory 口径：
+    # 每条 image: 行都必须带合法 `@sha256:64hex` 才算锁定。
+    UNLOCKED_IMAGES="$(grep -E '^[[:space:]]*image:' "${COMPOSE_FILE}" 2>/dev/null \
+        | sed -E 's/^[[:space:]]*image:[[:space:]]*//; s/[[:space:]]*#.*$//; s/^"//; s/"$//; s/^'"'"'//; s/'"'"'$//' \
+        | grep -vE '^[^[:space:]]+@sha256:[0-9a-f]{64}$' | head -3 | tr '\n' ' ' || true)"
+    BAD_DIGEST="$(grep -oE "@sha256:[^[:space:]\"']*" "${COMPOSE_FILE}" 2>/dev/null \
+        | grep -vE '^@sha256:[0-9a-f]{64}$' | head -3 | tr '\n' ' ' || true)"
+    if [[ -n "${BAD_DIGEST}" ]]; then
+        add "SMK-21" "镜像 digest 锁定" "FAIL" "非法 digest: ${BAD_DIGEST}"
+    elif [[ -n "${UNLOCKED_IMAGES}" ]]; then
+        add "SMK-21" "镜像 digest 锁定" "FAIL" "未锁 digest 的镜像: ${UNLOCKED_IMAGES}"
+    elif [[ "${N_DIGEST}" -ge 10 ]]; then
+        add "SMK-21" "镜像 digest 锁定" "PASS" "${N_DIGEST} 个 digest"
+    else
+        add "SMK-21" "镜像 digest 锁定" "FAIL" "digest 数量 ${N_DIGEST} < 10"
+    fi
 else
     add "SMK-20" "密钥不硬编码" "BLOCKED" "无 compose 文件；守卫脚本已覆盖该规则"
     add "SMK-21" "镜像 digest 锁定" "BLOCKED" "无 compose 文件；占位镜像待构建期解析"
@@ -174,13 +201,43 @@ fi
 add "SMK-22" "provenance 三件套抽样" "BLOCKED" "依赖核心工具可达后抽样 10 次"
 
 # ---- 汇总 ----
-count() { local re="$1" c=0; for r in "${RESULTS[@]}"; do [[ "$r" =~ $re ]] && [[ "$r" == *"|$2|" ]] && c=$((c+1)); done; echo "$c"; }
-CORE_PASS=$(printf '%s\n' "${RESULTS[@]}" | awk -F'|' '$1 ~ /^SMK-0[1-9]$/ && $3=="PASS"{c++} END{print c+0}')
-CHAN_PASS=$(printf '%s\n' "${RESULTS[@]}" | awk -F'|' '$1 ~ /^SMK-1[0-2]$/ && $3=="PASS"{c++} END{print c+0}')
-INFRA_PASS=$(printf '%s\n' "${RESULTS[@]}" | awk -F'|' '$1 ~ /^SMK-1[3-8]$/ && $3=="PASS"{c++} END{print c+0}')
-SEC_PASS=$(printf '%s\n' "${RESULTS[@]}" | awk -F'|' '$1 ~ /^SMK-(19|20|21|22)$/ && $3=="PASS"{c++} END{print c+0}')
+# 纯 bash 计数，不用 awk：旧口径六处 `awk -F'|'` 在最小 PATH（无 awk）下全部返回空串，
+# 四个计数分支全不命中，报告写 `core= chan= infra= sec=`、`FAIL= BLOCKED=`（空串），
+# 判定落 exit 0——BLOCKED/FAIL 被当成全绿（实测，见 notes/23.0-*）。
+# 口径同 0.3 的 count_status：逐行按 `|` 切出 id|status，再做 id 前缀匹配。
+# 计数结果必须是十进制数字；拿不到就 BLOCKED_ENV exit 2，绝不让空串流进 -gt 判成假。
+count_status() { # $1=id 正则 $2=status
+    local c=0 line id rest status
+    for line in "${RESULTS[@]+"${RESULTS[@]}"}"; do
+        [[ -z "${line}" ]] && continue
+        id="${line%%|*}"
+        rest="${line#*|}"          # 去掉 id：name|status|note
+        rest="${rest#*|}"          # 去掉 name：status|note
+        status="${rest%%|*}"
+        [[ "${id}" =~ $1 && "${status}" == "$2" ]] && c=$((c + 1))
+    done
+    echo "${c}"
+}
+is_count() { [[ "${1}" =~ ^[0-9]+$ ]]; }
+CORE_PASS="$(count_status '^SMK-0[1-9]$' PASS)"
+CHAN_PASS="$(count_status '^SMK-1[0-2]$' PASS)"
+INFRA_PASS="$(count_status '^SMK-1[3-8]$' PASS)"
+SEC_PASS="$(count_status '^SMK-(19|20|21|22)$' PASS)"
+FAIL_COUNT="$(count_status '.' FAIL)"
+BLOCKED_COUNT="$(count_status '.' BLOCKED)"
+PASS_COUNT=$((CORE_PASS + CHAN_PASS + INFRA_PASS + SEC_PASS))
+for _n in "${CORE_PASS}" "${CHAN_PASS}" "${INFRA_PASS}" "${SEC_PASS}" \
+          "${FAIL_COUNT}" "${BLOCKED_COUNT}" "${PASS_COUNT}"; do
+    if ! is_count "${_n}"; then
+        echo "[smoke][BLOCKED_ENV] 汇总计数不可用（结果集未生成计数: '${_n}'），不能把空判定当成全绿。" >&2
+        echo "[smoke] 解除条件: 修好 RESULTS 收集后重跑；本次不写报告、不退出 0。" >&2
+        exit 2
+    fi
+done
 
-mkdir -p "$(dirname "${REPORT_OUT}")"
+# mkdir 只做 best-effort：dirname 不可用时不该先硬失败（最小 PATH 下实测），
+# 写不写得进去由下面的重定向结果判定，那才是真正的判事点。
+mkdir -p "$(dirname "${REPORT_OUT}")" 2>/dev/null || true
 {
   echo "# 隔离环境整机冒烟报告"
   echo ""
@@ -195,6 +252,28 @@ mkdir -p "$(dirname "${REPORT_OUT}")"
   echo "| 编号 | 功能 | 状态 | 备注 |"
   echo "|---|---|---|---|"
   for r in "${RESULTS[@]}"; do IFS='|' read -r id name status note <<<"$r"; echo "| ${id} | ${name} | ${status} | ${note} |"; done
-} > "${REPORT_OUT}"
+} > "${REPORT_OUT}" 2>/dev/null || {
+    # 写不出报告不得再打「[DONE] 报告: …」成功行：旧口径只打印一行 bash IO 错误，
+    # 仍照打报告与判定，写失败被读成判定完成（实测）。
+    echo "[smoke][BLOCKED_ENV] 报告写入失败：${REPORT_OUT}" >&2
+    echo "[smoke] 解除条件: 提供可写的 --report-out 路径后重跑；本次判定不作数。" >&2
+    exit 2
+}
+if [[ ! -s "${REPORT_OUT}" ]]; then
+    echo "[smoke][BLOCKED_ENV] 报告写入失败：${REPORT_OUT} 为空（不冒充判定完成）" >&2
+    exit 2
+fi
 
 echo "[DONE] 报告: ${REPORT_OUT} (core=${CORE_PASS} chan=${CHAN_PASS} infra=${INFRA_PASS} sec=${SEC_PASS})"
+
+# 退出码（设计文档「有失败返回 1」；旧口径恒 exit 0，报告里的 FAIL 在 CI 里判不红）：
+#   1 = 报告有 FAIL（产品/配置真缺陷）  2 = 无 FAIL 但有 BLOCKED（未实测，不是通过）
+#   0 = 全 PASS
+echo "[DONE] 判定: PASS=${PASS_COUNT} FAIL=${FAIL_COUNT} BLOCKED=${BLOCKED_COUNT}"
+if [[ ${FAIL_COUNT} -gt 0 ]]; then
+    exit 1
+fi
+if [[ ${BLOCKED_COUNT} -gt 0 ]]; then
+    exit 2
+fi
+exit 0
