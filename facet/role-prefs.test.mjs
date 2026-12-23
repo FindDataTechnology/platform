@@ -33,7 +33,8 @@ test("refuses an unknown harness and an unknown role", () => {
 });
 
 test("model omitted → the harness's smart tier is generated; explicit model kept", () => {
-  assert.deepEqual(validateRolePrefUpdate({ role: "planner", harness: "codex" }).pref, { harness: "codex", model: "smart" });
+  // 2026-12-23 上游 smart/deepseek-flash 别名 502/503，codex smart 档改回可用实名档（d8ddde01df / harness-models.mjs）
+  assert.deepEqual(validateRolePrefUpdate({ role: "planner", harness: "codex" }).pref, { harness: "codex", model: "deepseek-v4.1-flash" });
   assert.deepEqual(validateRolePrefUpdate({ role: "steward", harness: "claude", model: "opus" }).pref, { harness: "claude-code", model: "opus" }, "friendly name canonicalizes to the catalog id");
 });
 
@@ -69,6 +70,6 @@ test("read face: unavailable harness is surfaced, not hidden", () => {
     const planner = face.roles.find((r) => r.role === "planner");
     assert.equal(planner.harness, "codex");
     assert.equal(planner.available, false, "saved-but-not-installed must read yellow, not green");
-    assert.ok(planner.harnesses.some((h) => h.id === "codex" && h.smart === "smart"), "dropdown carries codex + its smart tier");
+    assert.ok(planner.harnesses.some((h) => h.id === "codex" && h.smart === "deepseek-v4.1-flash"), "dropdown carries codex + its smart tier");
   });
 });
