@@ -660,6 +660,43 @@ describe("HTTP 路由（纯函数层）", () => {
     assert.equal(mixed.body.recorded, 1);
   });
 
+  it("POST /usage/backfill 全账户在网关查不到（快照全 null）→ 502：与探针同一口径", async () => {
+    // 旧实现只判 failed，探针却把 no-usage-snapshot 判红：同一条事实得到两种
+    // 口径（探针红、脚本 200）。账户在网关侧被删/重建时每轮 recorded=0、
+    // failed=0，只判状态码的调用方会一直记「成功」。
+    const { service } = wiredService({
+      reader: readerOf({}), // 任何 userId 都返回 null
+      accounts: [{ owner: "alice", gatewayUserId: 42 }],
+    });
+    const api = createHttpApi({ service });
+    const response = await api.handle({ method: "POST", pathname: "/usage/backfill", body: {} });
+    assert.equal(response.status, 502);
+    assert.equal(response.body.attempted, 1);
+    assert.equal(response.body.failed, 0);
+    assert.equal(response.body.noSnapshot, 1, "body 仍如实给出原因计数");
+    assert.equal(response.body.results[0].reason, "no-usage-snapshot");
+
+    // 部分账户查不到仍是 200：只有「全量停摆」才红。
+    const mixed = createTestService({
+      usage: {
+        readUsage: readerOf({ 42: snapshot(0.25) }),
+        accounts: [
+          { owner: "alice", gatewayUserId: 42 },
+          { owner: "bob", gatewayUserId: 43 },
+        ],
+      },
+    });
+    await fund(mixed.service, "alice", 1000);
+    const partial = await createHttpApi({ service: mixed.service }).handle({
+      method: "POST",
+      pathname: "/usage/backfill",
+      body: {},
+    });
+    assert.equal(partial.status, 200);
+    assert.equal(partial.body.recorded, 1);
+    assert.equal(partial.body.noSnapshot, 1);
+  });
+
   it("GET /usage/:owner 的网关读失败映射 503（生产读端 degraded，不是 200 空报告）", async () => {
     // 走**生产读端**：admin 端口 degraded ⇒ createGatewayUsageReader 抛
     // gateway-misconfigured（PaymentsError），HTTP 层查表映射 503。

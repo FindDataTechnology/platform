@@ -12,7 +12,7 @@ import { createChannels } from "./channels/index.js";
 import { createTopupService } from "./topup.js";
 import { createSplitService } from "./split.js";
 import { createReconciler } from "./reconcile.js";
-import { createUsageFeed, utcDay } from "./usage.js";
+import { backfillHealth, createUsageFeed, utcDay } from "./usage.js";
 import { assertMinor } from "./money.js";
 import { paymentsError } from "./errors.js";
 import { normalizeGatewayUserId } from "./store/posting.js";
@@ -412,12 +412,12 @@ export function createPaymentsService({
     const last = stats.lastResult;
     const attempted = last?.attempted ?? 0;
     const lastFailed = last?.failed ?? 0;
-    const allAccountsFailed = attempted > 0 && lastFailed >= attempted;
-    // 全部账户在网关侧都「不存在」（返回 null）= 一次账户漂移就让回填静默停摆：
-    // 每轮 recorded=0、failed=0，只看 failed/attempted 的探针会永远绿，而网关侧
-    // 照扣、账本永远少记（审核 round 3 的 should-fix 2）。
+    // 账户级健康度只认 usage.js#backfillHealth：「全账户失败」与「全账户在网关
+    // 侧都查不到」都由同一份判定给出，HTTP 回填与探针不再各写一套（否则一条
+    // 事实会得到两种口径：探针红、脚本 200）。
+    const health = backfillHealth(last);
+    // 网关侧查不到账户的次数（null 快照）：不是异常，但全量出现就是回填停摆。
     const lastNoSnapshot = last?.noSnapshot ?? 0;
-    const allNoSnapshot = attempted > 0 && lastFailed === 0 && lastNoSnapshot >= attempted;
     // 顺序 = 从「更具体/更严重」到「更一般」：循环级失败 → 没跑过 → 没账户 →
     // 全账户失败 → 全账户无快照 → 手工驱动 → 停滞。手工 tick 且全账户失败时报
     // all-accounts-failed（那才是要先修的），而不是被 manual-drive 盖住。
@@ -428,11 +428,9 @@ export function createPaymentsService({
           ? "not-yet-ticked"
           : attempted === 0
             ? "no-accounts"
-            : allAccountsFailed
-              ? "all-accounts-failed"
-              : allNoSnapshot
-                ? "no-usage-snapshot"
-                : !scheduled
+            : health.reason != null
+              ? health.reason
+              : !scheduled
                   ? "manual-drive"
                   : fresh
                     ? null

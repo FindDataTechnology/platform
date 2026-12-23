@@ -27,6 +27,7 @@
 //   GET  /orders/:id            订单读面
 //   GET  /health                存活 + 渠道概览
 import { ERROR_STATUS, PaymentsError } from "./errors.js";
+import { backfillHealth } from "./usage.js";
 
 const fail = (code, reason, extra = {}) => ({
   status: ERROR_STATUS[code] ?? 400,
@@ -166,12 +167,12 @@ export function createHttpApi({ service } = {}) {
     }
     if (segments.length === 2 && segments[0] === "usage" && segments[1] === "backfill") {
       const result = await service.runUsageBackfill(body ?? {});
-      // 全账户失败不是「成功」：body 如实列出每条原因，但状态码不能让只判
-      // `curl -f` 的脚本把「一个都没回填」记成绿（审核 round 3 nice-to-have 3）。
-      if (result.attempted > 0 && result.failed >= result.attempted) {
-        return { status: 502, body: result };
-      }
-      return { status: 200, body: result };
+      // 账户级健康度与 `GET /usage/drain` 共用 `backfillHealth` 一份判定：
+      // 全账户失败、或全账户在网关侧都查不到（null 快照）都不是「成功」。
+      // body 如实保留每条原因，状态码只做适配——只判 `curl -f` 的脚本不能
+      // 把「一个都没回填」记成绿（审核 round 3 nice-to-have 3 + should-fix 2）。
+      const health = backfillHealth(result);
+      return { status: health.ok ? 200 : 502, body: result };
     }
     if (segments.length === 2 && segments[0] === "market" && segments[1] === "settle") {
       return { status: 200, body: await service.settleMarket(body) };

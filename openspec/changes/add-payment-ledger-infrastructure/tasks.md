@@ -15,7 +15,7 @@
 - [x] 2.1 入账后调 `createSub2apiClient.adjustBalance({operation:"add"})`；退款/冲正 `subtract`。（桥以注入契约实现（`gateway-contract.js`：`{adjustBalance({userId, amountUsd, operation, idempotencyKey})}`），add/subtract 双向；真实 sub2api 接线为 follow-up §8.2。退款路径 `service.refund()` 已带 subtract 负例测试。）
 - [x] 2.2 "待补额度"挂账表 + 重试；读面显示"额度未同步"。（`quota-bridge.js` 的 outbox：挂账行与入账**同事务**落库，提交后才推网关；`retryPending` 排水；`getWallet().quota` 暴露 pending + last_error。测试：桥失败挂账 → 重试补齐 → 账面余额不变。）
 - [x] 2.3 先写钱包再推网关（保证"网关成功而钱包失败"不可能）；桥失败不丢、不假绿。（代码顺序 + spy 证明：网关被调用时账本行与挂账行已落库；账本写失败时网关调用次数为 0。见 `test/quota-bridge.test.mjs`。）
-- [x] 2.4 消费流水：从 sub2api usage 事件回填（迁 `sub2api-usage.js` 的读面到 fd-payments 聚合）。（**账本内核与接线均已落地**（接线为 2026-12-11 第三轮，证据见 §13）。内核：`fd-payments/src/usage.js#createUsageBackfill` —— 读端形状取本仓唯一存在的 usage 读端 `lib/sub2api-admin.js#readUserUsageToday`（`{todayActualCost, totalActualCost}`，USD 当日累计）：累计快照 → **只入账差额** → `consume` 流水；幂等键 `usage:<owner>:<day>:<累计分>`（同快照重放不双记）；`needs_push:false`（usage 已在网关侧扣过，再推 subtract 就是双扣）；累计回退如实报 `cumulative-regressed` 不猜账；批量 `run()` 单账户失败（含 `insufficient-balance`）只记录不拖累其他账户。接线：`createGatewayUsageReader(admin)`（生产读端只经 fd-payments 的 admin 端口 `readUserUsageToday`，凭据不在读端）、`createUsageFeed({store, ledger, admin, accounts, dayOf})`（账户表 + 读端 + 账本收口，`run()` 批量回填；`dayOf` 给出与网关 today 同口径的桶标签）、`report({owner, day, snapshot})`（聚合读面：同账同维 `usage:<day>` 的 `appliedMinor` / `cumulativeMinor` / `pendingMinor`，四态 `matched|backfill-pending|cumulative-regressed|uncompared`，只读不写）；`server/sub2api-usage.js` 的 admin 门改走端口 `readUsageRows`（模块不再自贴 `x-api-key`，也不再读 admin 键的值；`meteringMode` 仍只做「能不能看见计费面」的存在性判断）。测试：`fd-payments/test/usage.test.mjs` 20 例 + `gateway-admin.test.mjs` 的 `readUsageRows` parity 与 loopback 真 socket 各 1 例，见 §13。**服务门面已接通（2026-12-12 第五轮，见 §15）**：`service.js` 的 `runUsageBackfill` / `usageReport` / `startUsageDrain` / `usageDrainStatus` 与 HTTP 的 `POST /usage/backfill`、`GET /usage/:owner`、`GET /usage/drain`；未接线即 `usage-not-wired`(503)，不返回空报告。**仍未验（环境门，归 §8.2）**：真实 sub2api 的一轮「用量涨 → consume 差额入账 → reconcile 仍平」需真网关与真用量事件，本机无网关、无事件；定时进程启动与告警读者随 §8.4 独立部署（本批只交付循环 + 探针面，不宣布闭环）。）
+- [x] 2.4 消费流水：从 sub2api usage 事件回填（迁 `sub2api-usage.js` 的读面到 fd-payments 聚合）。（**账本内核与接线均已落地**（接线为 2026-12-11 第三轮，证据见 §13）。内核：`fd-payments/src/usage.js#createUsageBackfill` —— 读端形状取本仓唯一存在的 usage 读端 `lib/sub2api-admin.js#readUserUsageToday`（`{todayActualCost, totalActualCost}`，USD 当日累计）：累计快照 → **只入账差额** → `consume` 流水；幂等键 `usage:<owner>:<day>:<累计分>`（同快照重放不双记）；`needs_push:false`（usage 已在网关侧扣过，再推 subtract 就是双扣）；累计回退如实报 `cumulative-regressed` 不猜账；批量 `run()` 单账户失败（含 `insufficient-balance`）只记录不拖累其他账户。接线：`createGatewayUsageReader(admin)`（生产读端只经 fd-payments 的 admin 端口 `readUserUsageToday`，凭据不在读端）、`createUsageFeed({store, ledger, admin, accounts, dayOf})`（账户表 + 读端 + 账本收口，`run()` 批量回填；`dayOf` 给出与网关 today 同口径的桶标签）、`report({owner, day, snapshot})`（聚合读面：同账同维 `usage:<day>` 的 `appliedMinor` / `cumulativeMinor` / `pendingMinor`，四态 `matched|backfill-pending|cumulative-regressed|uncompared`，只读不写）；`server/sub2api-usage.js` 的 admin 门改走端口 `readUsageRows`（模块不再自贴 `x-api-key`，也不再读 admin 键的值；`meteringMode` 仍只做「能不能看见计费面」的存在性判断）。测试：`fd-payments/test/usage.test.mjs` 20 例 + `gateway-admin.test.mjs` 的 `readUsageRows` parity 与 loopback 真 socket 各 1 例，见 §13。**服务门面已接通（2026-12-12 第五轮，见 §15）**：`service.js` 的 `runUsageBackfill` / `usageReport` / `startUsageDrain` / `usageDrainStatus` 与 HTTP 的 `POST /usage/backfill`、`GET /usage/:owner`、`GET /usage/drain`；未接线即 `usage-not-wired`(503)，不返回空报告。**仍未验（环境门，归 §8.2）**：真实 sub2api 的一轮「用量涨 → consume 差额入账 → reconcile 仍平」需真网关与真用量事件，本机无网关、无事件；定时进程启动与告警读者随 §8.4 独立部署（本批只交付循环 + 探针面，不宣布闭环）。**2026-12-23 第六轮补**：`POST /usage/backfill` 与 `GET /usage/drain` 的健康判定收成同一份 `usage.js#backfillHealth`——「全账户在网关查不到」两处都判红（此前探针 502-口径不一致，见 §33）。）
 
 ## 3. 收单（渠道 adapter，复用开源）
 
@@ -1124,6 +1124,69 @@ M1 / M3 判绿不是「闸写错了」，是**两道闸的次序**决定的：
 | `./node_modules/.bin/biome check fd-payments packages/facet-market/src/market.js scripts/test-market-revenue-share.mjs` | `Checked 43 files ... No fixes applied.` |
 
 ### 32.5 未勾（环境门，判据一条未被替代）
+
+6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、8.1 真 Postgres、
+8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，
+解除条件见各条目原文。本轮不改账务语义、不勾任何环境门。
+
+---
+
+## 33. 本轮复核记录（2026-12-23 第六轮，基线 `6f6df490ba`，macOS / node v26.13.0）
+
+**修「同一条回填事实，探针判红、HTTP 判绿」的口径分叉。** 账务语义零改动；
+环境门一条未勾。
+
+### 33.1 根因
+
+`POST /usage/backfill` 只看 `attempted > 0 && failed >= attempted`；而
+`GET /usage/drain` 的 `usageDrainStatus()` 还把「全账户在网关侧都查不到
+（`noSnapshot >= attempted`）」判红（`reason=no-usage-snapshot`）。同一份
+`run()` 结果因此有两种口径：账户在网关侧被删/重建后，每轮 `recorded=0`、
+`failed=0`，探针红着，而只判状态码的脚本读到 200 并记「回填成功」——网关
+照扣、账本永远少记，没有任何告警。这正是审核 round 3 should-fix 2 的另一半。
+
+### 33.2 改动（path:line）
+
+- `fd-payments/src/usage.js:51` `backfillHealth(result)` —— **唯一**账户级
+  判定口：`all-accounts-failed` / `no-usage-snapshot` / 健康三态；零账户与
+  缺字段不猜红（循环形态与坏入参分别由别处判）。
+- `fd-payments/src/service.js:412` 探针改引同一函数（删掉本地两份布尔式）。
+- `fd-payments/src/http-api.js:171` 回填状态码改引同一函数：不健康 → 502，
+  body 原样保留逐条原因。
+- `fd-payments/src/index.js:8` 导出 `backfillHealth`（对外只有一份判定）。
+- 测试：
+  - `fd-payments/test/usage.test.mjs` +1 例：纯函数五组输入（全失败 / 全无
+    快照 / 部分无快照 / 全正常 / 空结果）。
+  - `fd-payments/test/usage-facade.test.mjs` +1 例：真 HTTP 语义——全 null
+    快照 → 502 且 `noSnapshot` 计数在 body；一正一空 → 200（只有全量停摆才红）。
+
+### 33.3 红绿对照
+
+把 `http-api.js` 的回填判定换回基线单条件、其余不动（副本 `/tmp/fdctl33`，
+工作树未动）：
+
+- `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/usage-facade.test.mjs`
+  → `tests 32 / pass 31 / fail 1`，恰红
+  `POST /usage/backfill 全账户在网关查不到（快照全 null）→ 502：与探针同一口径`。
+
+工作树（修复后）同命令 → `tests 32 / pass 32 / fail 0`。
+
+### 33.4 复跑（本机真实输出）
+
+| 命令 | 结果 |
+|---|---|
+| `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/usage.test.mjs fd-payments/test/usage-facade.test.mjs` | `tests 58 / pass 58 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/` | `tests 266 / pass 266 / fail 0` |
+| `node --test fd-payments/test/scenario-probes.test.mjs` | `tests 15 / pass 15 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 scripts/test-market-revenue-share.mjs scripts/test-platform-billing.mjs` | `tests 28 / pass 28 / fail 0` |
+| `node --test --test-concurrency=1 scripts/test-turn-pricing.mjs` | `tests 7 / pass 7 / fail 0` |
+| `node --test --test-concurrency=1 scripts/test-sub2api-usage.mjs` | `tests 11 / pass 11 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 tmp/tide-verify-repro/e2e-real-process.mjs` | `pass 1 / fail 0`（真进程 + 真 TCP，16 步；evidence 产物跑后已还原） |
+| `node scripts/test-unit-shard-coverage.mjs` | `tests 8 / pass 8 / fail 0` |
+| `./node_modules/.bin/biome check fd-payments/src fd-payments/test` | `Checked 40 files ... No fixes applied.` |
+| `openspec validate add-payment-ledger-infrastructure --strict` | `Change 'add-payment-ledger-infrastructure' is valid` |
+
+### 33.5 未勾（环境门，判据一条未被替代）
 
 6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、8.1 真 Postgres、
 8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，
