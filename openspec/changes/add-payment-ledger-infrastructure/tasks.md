@@ -1412,3 +1412,65 @@ true !== false
 - 真库上「主键冲突 + 幂等键冲突同时发生」的语句级行为仍需要在 §8.1 的取消条件里跑；
   本轮证的是两个适配器对同一输入的契约一致（内存 → conflict，Postgres → conflict），
   不是数据库层的并发语义。
+
+---
+
+## 37. 本轮复核记录（2026-12-23 第十轮，基线 `0f312cdaec`，macOS / node v26.13.0）
+
+**补上「服务令牌闸」的判据与台账。** 交付提交 `2216a28ae3` 把鉴权写进了
+`fd-payments/src/http-api.js` / `server.js` / `errors.js`（注释原文「见 tasks §37」），
+但本文件没有 §37，`fd-payments/test/` 里也没有一条用例会让它红——代码在、判据不在，
+下一次重构可以把它整段删掉而全绿。本轮只补证据，**生产代码零改动**；环境门一条未勾。
+
+### 37.1 根因（为什么这是缺口，不是洁癖）
+
+`ledger-client.js` 一直在发 `Authorization: Bearer PAYMENTS_SERVICE_TOKEN`，而服务端
+此前一个字都不读：令牌是单向装饰。任何能连到 `fd-payments` 端口的人都可以
+`POST /credit` 给任意 owner 铸钱、`POST /market/refund` 抽走平台的余额。
+鉴权闸补上之后，它自己又成了没有判据的新面：闸写错（比如把 `/health` 的豁免写成
+前缀匹配、或在 service 调用之后才拒）不会有任何测试失败。
+
+### 37.2 断言（`fd-payments/test/http-auth.test.mjs`，新文件，4 例，已按目录规则自动入车道）
+
+| 例 | 判的是什么 | 真实判点 |
+|---|---|---|
+| 1 | 钱端点缺令牌/错令牌 = 401，且拒绝在 service 调用之前 | 把 service 包成 Proxy 记调用名：7 条钱端点 ×（缺/错）共 14 次拒绝后 `touched === []`；正确令牌才出现 `getWallet` |
+| 2 | `/health` 与 `* /channels/:name/notify` 免服务令牌 | 回调不得先吃 401（否则真实渠道通知永远进不来），而是进到渠道验签（空参数 = `merchant-mismatch`） |
+| 3 | 构造期：空令牌且未显式 `allowUnauthenticated` ⇒ 拒绝启动 | `createServer()` / 空白令牌都抛「拒绝以无鉴权方式启动」；`paymentsAuth` 如实暴露 `enforced` |
+| 4 | 真 `node:http` + 真 socket：无令牌 `POST /credit` 不铸钱 | 缺令牌/错令牌两次后 `store.getWallet("mallory") === null`（连钱包都没建）；带令牌才入账 500 分 |
+
+### 37.3 红绿对照（副本 `/private/tmp/fd-redctl-auth`：`fd-payments/` 全拷 +
+
+`lib` 软链，只把 `http-api.js` / `server.js` / `errors.js` 换回 `2216a28ae3^`；工作树未动）
+
+- 旧实现（无鉴权闸）：`node --test /private/tmp/fd-redctl-auth/fd-payments/test/http-auth.test.mjs`
+  → `tests 4 / pass 1 / fail 3`（例 1「GET /wallet/alice 缺令牌必须 401（实际 200）」、
+  例 3「缺预期异常」、例 4「actual 200 / expected 401」各恰红一次；例 2 本就与鉴权无关，保持绿）。
+- 交付代码（工作树）：同命令 → `tests 4 / pass 4 / fail 0`。
+
+### 37.4 复跑（本机真实输出）
+
+| 命令 | 结果 |
+|---|---|
+| `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/http-auth.test.mjs` | `tests 4 / pass 4 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/` | `tests 277 / pass 277 / fail 0`（本批前 273；新增 4） |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/scenario-probes.test.mjs` | `tests 15 / pass 15 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/ledger-client.test.mjs` | `tests 5 / pass 5 / fail 0`（客户端那半仍是「发 Bearer」，本轮未动） |
+| `node scripts/test-unit-shard-coverage.mjs` | `tests 8 / pass 8 / fail 0`（新测试文件按目录规则入车道，未改 `scripts/unit-shard.mjs`） |
+| `./node_modules/.bin/biome check fd-payments/test/http-auth.test.mjs` | `Checked 1 file ... No fixes applied.` |
+| `openspec validate add-payment-ledger-infrastructure --strict` | `Change 'add-payment-ledger-infrastructure' is valid` |
+
+### 37.5 未勾（环境门，判据一条未被替代）
+
+6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、8.1 真 Postgres、
+8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，
+解除条件见各条目原文。本轮不改账务语义、不勾任何环境门。
+
+### 37.6 残余（如实记，不假装）
+
+- 本轮证的是**本进程内**的鉴权闸。令牌与模块同机部署时，`PAYMENTS_SERVICE_TOKEN`
+  仍要在网关进程（`ledger-client.js`）与支付服务两处都配；「凭据只在支付服务进程」
+  那一条仍是 6.3 / §8.4 的独立部署问题，没有被这条闸替代。
+- 闸只管「谁可以调用钱端点」。调用方拿到令牌后的越权（例如替别人 owner 记账）不在
+  本轮范围：模块与支付服务之间目前是单租户信任边界，按 actor 授权要等 §8.4 的独立
+  部署与调用者身份一起设计。
