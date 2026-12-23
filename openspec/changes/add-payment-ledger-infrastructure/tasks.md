@@ -7,7 +7,7 @@
 ## 1. 钱包账本（唯一事实源）
 
 - [x] 1.1 钱包 DB schema：`wallets`(owner, balance) + `ledger`(id, owner, kind∈{recharge,consume,split}, amount, dimension, ref, idempotency_key, created_at)。（DDL 与行字段钉在 `fd-payments/src/schema.js`；存储契约为 `fd-payments/src/store/contract.js`；内存实现 `store/memory.js` 带幂等键唯一约束、CAS、事务回滚。生产 Postgres 适配器已在 §8.1 落成代码（`store/postgres.js`），真库判据仍 BLOCKED。`metadata` 列已补齐到 DDL 与 `LEDGER_FIELDS`，并由 `test/ledger.test.mjs` 钉住——见 §10。）
-- [x] 1.2 入账/扣减/分账 API 全部幂等（idempotency_key 唯一约束）。（`ledger.js`；重放返回同一 entry + 同一 `balance_after`；键复用但载荷不同 → `idempotency-conflict`。负例见 `test/ledger.test.mjs`。2026-12-23 补抵扣腿旁路：`split.js#drawFromReceivables` 原先命中幂等键就直接返回旧行、不经 `samePosting`，同一成交记换 `creditSupplier` 重放会「响应说新属主、账本行记旧属主」；现按与两个 store 实现同一份身份比对拒绝，负例见 `test/split-conservation.test.mjs`「成交重放换抵扣属主」，见 §29。同日再补额度桥挂账行的同源旁路：键复用只比 owner/amount/operation/ledger_key，换 `gatewayUserId` 重放会把额度静默推给旧账号；现由 `store/posting.js#sameQuotaIntent` 两个 store 共用，负例见 `test/quota-bridge.test.mjs`「deposit 重放换 gatewayUserId」，见 §31。）
+- [x] 1.2 入账/扣减/分账 API 全部幂等（idempotency_key 唯一约束）。（`ledger.js`；重放返回同一 entry + 同一 `balance_after`；键复用但载荷不同 → `idempotency-conflict`。负例见 `test/ledger.test.mjs`。2026-12-23 补抵扣腿旁路：`split.js#drawFromReceivables` 原先命中幂等键就直接返回旧行、不经 `samePosting`，同一成交记换 `creditSupplier` 重放会「响应说新属主、账本行记旧属主」；现按与两个 store 实现同一份身份比对拒绝，负例见 `test/split-conservation.test.mjs`「成交重放换抵扣属主」，见 §29。同日再补额度桥挂账行的同源旁路：键复用只比 owner/amount/operation/ledger_key，换 `gatewayUserId` 重放会把额度静默推给旧账号；现由 `store/posting.js#sameQuotaIntent` 两个 store 共用，负例见 `test/quota-bridge.test.mjs`「deposit 重放换 gatewayUserId」，见 §31。2026-12-23 第九轮补主键覆盖旁路：内存 `store/memory.js#appendLedger` 原先对 `state.ledger.set(draft.id, draft)` 无主键检查，换幂等键重用同一 id 会静默覆盖首笔（旧键映射指向被覆盖行），与 Postgres 适配器的主键冲突拒绝分叉；现两实现同报 `idempotency-conflict`，负例见 `test/ledger.test.mjs`「同一 id 换了幂等键」，见 §36。）
 - [x] 1.3 对账端点 `GET /reconcile/:owner`：核 `Σrecharge − Σconsume − Σsplit = balance + 挂账`。（`reconcile.js` + `http-api.js`；不平时抛 `reconcile-mismatch` / HTTP 409；另有 `negative-available`（花掉网关还没收到的额度——恒等式仍成立但必须亮红）、`push-missing`、`push-orphan` 三条检查。负例见 `test/reconcile.test.mjs`。）
 
 ## 2. 额度桥（钱包→网关，派生+最终一致）
@@ -1191,3 +1191,428 @@ M1 / M3 判绿不是「闸写错了」，是**两道闸的次序**决定的：
 6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、8.1 真 Postgres、
 8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，
 解除条件见各条目原文。本轮不改账务语义、不勾任何环境门。
+
+---
+
+## 34. 本轮复核记录（2026-12-23 第七轮，基线 `81f1bfa953`，macOS / node v26.13.0）
+
+**修 `server.js` 的请求体悬挂：客户端在 body 发完前断开时，处理 promise 永不复位。**
+账务语义零改动；环境门一条未勾。
+
+### 34.1 根因（真 TCP 复现前先看清代码路径）
+
+`fd-payments/src/server.js:14` 的 `readBody` 只监听 `data` / `end` / `error` 三件事。
+客户端在上传中途关页 / 断网时，Node 只发 `close`（`end` 永远不会来）——promise
+既不 resolve 也不 reject，闭包里的 `chunks` 常驻。每个中断的上传泄漏一份，
+未认证的请求就能把账本进程的堆慢慢吃满。这与 2026-12-23 已修的「畸形
+request-target 打死进程」是同一类事故（未认证输入 → 进程级后果），只是那一次
+炸在 URL 解析、这次漏在 body 读取。
+
+### 34.2 改动（path:line）
+
+- `fd-payments/src/server.js:14` `readBody` 改成 `export`（判定体可单测，不再只能起真 socket）。
+- `fd-payments/src/server.js:47` 补 `req.on("close")`：只在**还没收到 `end`**
+  （`req.complete !== true`）时 `settle(reject, invalid-argument)`；正常读完 body
+  后 Node 也会发 `close`，靠 `req.complete` 区分，不把成功结果改判失败。
+- `fd-payments/test/server-body.test.mjs`（新，4 例，进 `fd-payments/test/` 车道）：
+  ① 中途断开 ⇒ 立即拒绝且错误码可读；② 正常读完再 close ⇒ 仍返回已解析对象；
+  ③ 超限先判 `payload-too-large`、之后的 close 不改判；④ 真 `node:http` socket
+  发一半就 destroy ⇒ 服务进程仍活、下一笔 `GET /health` 照常 200。
+
+### 34.3 红绿对照（副本 `tmp/tide-implement-repro/redctl/`，工作树未动）
+
+把副本里的 `server.js` 换回 `HEAD` 版本、只加一行 `export`（否则测试连 import
+都跑不起来，红在「模块形状」而不是「行为」）：
+
+- 旧实现：`node --test tmp/tide-implement-repro/redctl/fd-payments/test/server-body.test.mjs`
+  → `pass 3 / cancelled 1`，`✖ 客户端在请求体发送完成前断开 ⇒ readBody 立即拒绝，不悬挂
+  (test timed out after 2000ms)`——悬挂是真的（2000ms 是被测行为触发的超时，不是慢）。
+- 交付代码（工作树）：同 4 例 → `pass 4 / fail 0`。
+
+### 34.4 复跑（本机真实输出）
+
+| 命令 | 结果 |
+|---|---|
+| `node --test fd-payments/test/server-body.test.mjs` | `tests 4 / pass 4 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/` | `tests 270 / pass 270 / fail 0`（本批前 266） |
+| `node --test --test-concurrency=1 --test-timeout=120000 tmp/tide-verify-repro/e2e-real-process.mjs` | `pass 1 / fail 0`（真进程 + 真 TCP，16 步，evidence 已刷新） |
+| `node scripts/test-unit-shard-coverage.mjs` | `tests 8 / pass 8 / fail 0`（新测试文件按目录规则自动入车道，未改 `scripts/unit-shard.mjs`） |
+| `./node_modules/.bin/biome check fd-payments/src/server.js fd-payments/test/server-body.test.mjs` | `Checked 2 files in 53ms. No fixes applied.` |
+| `openspec validate add-payment-ledger-infrastructure --strict` | `Change 'add-payment-ledger-infrastructure' is valid` |
+
+### 34.5 未勾（环境门，判据一条未被替代）
+
+6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、8.1 真 Postgres、
+8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，
+解除条件见各条目原文。本轮不改账务语义、不勾任何环境门。
+
+### 34.6 残余（如实记，不假装）
+
+- `close` 分支只处理「请求体尚未读完」的断开。响应侧写失败（客户端在 `writeHead`
+  之后断开）仍由 `res.end()` 自身的 error 事件吞掉，不起服务退出——那一半没有
+  用户可见后果（钱已经记完），本轮不为它加测试。
+- 单机测试证的仍是「处理函数会复位」，不代表网关侧有连接级超时守卫；生产
+  反向代理的 `client_body_timeout` 归 §8.4 部署配置，不在本 change。
+
+---
+
+## 35. 本轮复核记录（2026-12-23 第八轮，基线 `6999144fb627f12ab947fbb7d4298e0d086108ad`，macOS / node v26.13.0）
+
+**修「一半账户读失败、一半账户在网关侧消失」时回填健康度假绿。** 账务语义零改动；
+环境门一条未勾。
+
+### 35.1 根因（唯一判定口里的一处前置条件错误）
+
+`usage.js#backfillHealth` 是排水探针（`service.usageDrainStatus`）与
+`POST /usage/backfill` 共用的**唯一**判定口。旧实现两条判红条件：
+
+- `failed >= attempted` → `all-accounts-failed`
+- `failed === 0 && noSnapshot >= attempted` → `no-usage-snapshot`
+
+第二条要求 `failed === 0`。于是「N 个账户里 a 个读端抛错、b 个网关侧查不到、
+a+b = N」（例如 1 失败 + 1 缺席 / attempted 2）既不满足第一条（`failed < attempted`），
+也不满足第二条（`failed !== 0`）→ `ok:true, reason:null`。事实是**没有一个账户
+产出可用快照**，每轮 `recorded=0`，网关照扣、账本永远少记，而探针和只判状态码的
+脚本一起显示健康。
+
+### 35.2 复现（本轮开工时，工作树 = 基线未改，`node --test /tmp/tide-ledger-repro/mixed-stall.test.mjs`）
+
+```
+health: {"ok":true,"reason":null}
+true !== false
+  ✖ mixed stall: one read failure + one gateway-missing account must be red
+```
+
+即 `{attempted:2, recorded:0, skipped:2, failed:1, noNewUsage:0, noSnapshot:1}` 被判绿。
+
+### 35.3 修复（path:line，只有一个函数）
+
+- `fd-payments/src/usage.js:65` `backfillHealth` —— 判红口径改成「没有一个账户
+  产出可用快照」：`attempted > 0 && failed + noSnapshot >= attempted`。
+  - 两类结果的捕获取态互斥（一条结果要么带 `code`（读端/账本抛错），要么
+    `reason:"no-usage-snapshot"`，不会同时出现），所以 `failed + noSnapshot`
+    就是「没产出快照的账户数」，不会重复计数。
+  - 保持向后兼容的两个旧 reason：`failed === 0` 时仍报 `no-usage-snapshot`；
+    `failed >= attempted` 时仍先命中 `all-accounts-failed`（该分支保留在前，语义不变）。
+  - 混合停摆单独给 `reason:"all-accounts-stalled"`：告警读者能区分「全挂」「全漂移」
+    与「两类混合、一个都没成」，而不是被折叠成其中一个。
+  - 部分停摆仍绿：`failed + noSnapshot < attempted`（至少一个账户真产出快照）→
+    `ok:true`——与「部分账户失败/查不到不阻断」的既有语义一致。
+- 文档：`fd-payments/src/service.js:392` 探针注释补上 `all-accounts-stalled`；
+  `fd-payments/src/usage.js:59` 判定口注释写明「口径是没产出快照，不是全被同一类原因命中」。
+
+### 35.4 测试（新增 3 例，全部进既有车道文件，未动 `scripts/unit-shard.mjs`）
+
+- `fd-payments/test/usage.test.mjs:43` 纯函数：新增混合停摆 `{failed:1,noSnapshot:1}`
+  → `all-accounts-stalled`；新增 `{failed:1,noSnapshot:0}`（部分失败）仍绿。
+- `fd-payments/test/usage-facade.test.mjs:416` 探针：真 `startUsageDrain({autostart:false})`
+  + 真 `tick()`，账户 A 读端抛错、账户 B 网关返回 null ⇒ `recorded 0`、`failed 1`、
+  `noSnapshot 1`、`status.ok false`、`reason all-accounts-stalled`。
+- `fd-payments/test/usage-facade.test.mjs:729` HTTP：同一夹具走 `createHttpApi`
+  的 `POST /usage/backfill` ⇒ `502`（此前 200），body 的 `recorded/failed/noSnapshot` 原样。
+
+### 35.5 红绿对照（`/tmp/ledger-redctl`：`git archive HEAD` 的 `fd-payments/` + `lib/`，
+只把 `usage.js` 的 `backfillHealth` 换回基线实现，新测试原样拷入；工作树未动）
+
+- `node --test /tmp/ledger-redctl/fd-payments/test/usage.test.mjs`
+  → `tests 26 / pass 25 / fail 1`，恰红新增纯函数用例（`all-accounts-stalled` 断言）。
+- `node --test /tmp/ledger-redctl/fd-payments/test/usage-facade.test.mjs`
+  → `tests 34 / pass 32 / fail 2`，恰红新增的探针用例与 HTTP 502 用例。
+- 工作树（修复后）同两条命令 → `26/26`、`34/34` 全绿。
+
+### 35.6 复跑（本机真实输出）
+
+| 命令 | 结果 |
+|---|---|
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/` | `tests 272 / pass 272 / fail 0`（本批前 269；新增 3 例） |
+| `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/usage.test.mjs` | `tests 26 / pass 26 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/usage-facade.test.mjs` | `tests 34 / pass 34 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/scenario-probes.test.mjs` | `tests 15 / pass 15 / fail 0` |
+| `node scripts/test-unit-shard-coverage.mjs` | `tests 8 / pass 8 / fail 0`（未新增文件，车道零改动） |
+| `./node_modules/.bin/biome check fd-payments/src/usage.js fd-payments/src/service.js fd-payments/test/usage.test.mjs fd-payments/test/usage-facade.test.mjs` | `Checked 4 files in 58ms. No fixes applied.` |
+| `openspec validate add-payment-ledger-infrastructure --strict` | `Change 'add-payment-ledger-infrastructure' is valid` |
+
+### 35.7 未勾（环境门，判据一条未被替代）
+
+6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、8.1 真 Postgres、
+8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，
+解除条件见各条目原文。本轮不改账务语义、不勾任何环境门。
+
+### 35.8 残余（如实记，不假装）
+
+- 本轮判的仍是「账户级结果里没有可用快照」，不是「网关侧这些账户真的还有效」：
+  `noSnapshot` 的语义是读端返回 null（账户在网关不存在/被删），真正的 owner→userId
+  解析与重建流程归 §8.2，本机无网关。
+- 混合态只在 `failed + noSnapshot` 覆盖全部账户时判红；如果 N 个账户里有一个
+  「读到了快照但累计回退（`cumulative-regressed`）」，这不算停摆（读端工作正常，
+  是数据口径变化），仍按既有语义绿——回退本身由聚合读面的四态与人工判断承接。
+
+---
+
+## 36. 本轮复核记录（2026-12-23 第九轮，基线 `9d2cc134a0`，macOS / node v26.13.0）
+
+**修内存 store 的主键覆盖旁路：换幂等键重用同一 `id` 会静默改写首笔。**
+账务语义零改动（只把「内存收、生产退」的分叉收回同一契约）；环境门一条未勾。
+
+### 36.1 根因
+
+生产 DDL 里 `ledger.id` 是 PRIMARY KEY、`idempotency_key` 是另一条唯一约束。
+`store/postgres.js` 走 `INSERT ... ON CONFLICT DO NOTHING RETURNING`，撞主键返回空行、
+按幂等键读不到 → `idempotency-conflict`（已由 `test/postgres-store.test.mjs`
+「唯一冲突却按幂等键读不到（疑似主键撞车）」钉住）。
+
+内存实现 `store/memory.js#appendLedger` 没有主键检查：`state.ledger.set(draft.id, draft)`
+直接覆盖旧行，而 `ledgerByIdem` 里旧键仍指向同一个 id。于是
+`appendLedger({id:"led_same", idempotency_key:"k1", amount:1000})` 后
+`appendLedger({id:"led_same", idempotency_key:"k2", amount:2000})`：
+钱包余额变成 3000 分、账本只剩一行 2000 分/k2，再用 k1 重放会返回 2000 分——
+两笔钱合成一笔，幂等的「同一个结果」不再成立。这是测试替身与生产适配器
+对同一条 DDL 约束的分叉，属于 8.1 代码面（真库判据仍 BLOCKED）。
+
+### 36.2 修复（path:line）
+
+- `fd-payments/src/store/memory.js:129` `appendLedger` —— 在分配 id 后、动钱包前检查
+  `state.ledger.has(draft.id)`，命中即抛 `idempotency-conflict`（detail 带 id 与幂等键）。
+  检查先于 `applyPosting`，被拒的那笔一分不动；同一 id + 同一幂等键仍走上面的
+  幂等键分支返回 `created:false`，不误伤正常重放。
+- 测试：`fd-payments/test/ledger.test.mjs:142`「同一 id 换了幂等键 ⇒ idempotency-conflict，
+  不得静默覆盖旧行」——断言被拒、k1 行原样（amount 1000 分 / 键 k1）、k2 无映射、
+  余额 1000 分、同键重放仍 `created:false` 且账本只有一行。
+
+### 36.3 红绿对照（`/private/tmp/fd-redctl-memory`：工作树 fd-payments 全拷，仅把
+`store/memory.js` 换回基线 `HEAD`；工作树功能代码未动）
+
+- 旧实现：`node --test --test-concurrency=1 --test-timeout=60000 /private/tmp/fd-redctl-memory/fd-payments/test/ledger.test.mjs`
+  → `tests 15 / pass 14 / fail 1`，恰红新用例（`Missing expected rejection`）。
+- 交付代码（工作树）：同命令 → `tests 15 / pass 15 / fail 0`。
+
+### 36.4 复跑（本机真实输出）
+
+| 命令 | 结果 |
+|---|---|
+| `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/ledger.test.mjs fd-payments/test/postgres-store.test.mjs` | `tests 43 / pass 43 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/` | `tests 273 / pass 273 / fail 0`（本批前 272；新增 1 例） |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/scenario-probes.test.mjs` | `tests 15 / pass 15 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 scripts/test-market-revenue-share.mjs scripts/test-platform-billing.mjs` | `tests 28 / pass 28 / fail 0` |
+| `node --test --test-concurrency=1 scripts/test-unit-shard-coverage.mjs` | `tests 8 / pass 8 / fail 0` |
+| `./node_modules/.bin/biome check fd-payments/src/store/memory.js fd-payments/test/ledger.test.mjs` | `Checked 2 files ... No fixes applied.` |
+| `git diff --check` | rc=0（无空白/冲突标记） |
+
+### 36.5 未勾（环境门，判据一条未被替代）
+
+6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、8.1 真 Postgres、
+8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，
+解除条件见各条目原文。本轮不改账务语义、不勾任何环境门。
+
+### 36.6 残余（如实记，不假装）
+
+- 这条闸只保证「同一 id 不会被不同幂等键覆盖」。内存实现的订单与挂账行不在这条
+  闸的覆盖里：`createOrder` 自己已有 `state.orders.has(id)` 检查，挂账行 id 由
+  `nextId("pq")` 内部生成、调用方拿不到；它们要各自的主键用例时另立卡，不并进本条。
+- 真库上「主键冲突 + 幂等键冲突同时发生」的语句级行为仍需要在 §8.1 的取消条件里跑；
+  本轮证的是两个适配器对同一输入的契约一致（内存 → conflict，Postgres → conflict），
+  不是数据库层的并发语义。
+
+---
+
+## 37. 本轮复核记录（2026-12-23 第十轮，基线 `0f312cdaec`，macOS / node v26.13.0）
+
+**补上「服务令牌闸」的判据与台账。** 交付提交 `2216a28ae3` 把鉴权写进了
+`fd-payments/src/http-api.js` / `server.js` / `errors.js`（注释原文「见 tasks §37」），
+但本文件没有 §37，`fd-payments/test/` 里也没有一条用例会让它红——代码在、判据不在，
+下一次重构可以把它整段删掉而全绿。本轮只补证据，**生产代码零改动**；环境门一条未勾。
+
+### 37.1 根因（为什么这是缺口，不是洁癖）
+
+`ledger-client.js` 一直在发 `Authorization: Bearer PAYMENTS_SERVICE_TOKEN`，而服务端
+此前一个字都不读：令牌是单向装饰。任何能连到 `fd-payments` 端口的人都可以
+`POST /credit` 给任意 owner 铸钱、`POST /market/refund` 抽走平台的余额。
+鉴权闸补上之后，它自己又成了没有判据的新面：闸写错（比如把 `/health` 的豁免写成
+前缀匹配、或在 service 调用之后才拒）不会有任何测试失败。
+
+### 37.2 断言（`fd-payments/test/http-auth.test.mjs`，新文件，4 例，已按目录规则自动入车道）
+
+| 例 | 判的是什么 | 真实判点 |
+|---|---|---|
+| 1 | 钱端点缺令牌/错令牌 = 401，且拒绝在 service 调用之前 | 把 service 包成 Proxy 记调用名：7 条钱端点 ×（缺/错）共 14 次拒绝后 `touched === []`；正确令牌才出现 `getWallet` |
+| 2 | `/health` 与 `* /channels/:name/notify` 免服务令牌 | 回调不得先吃 401（否则真实渠道通知永远进不来），而是进到渠道验签（空参数 = `merchant-mismatch`） |
+| 3 | 构造期：空令牌且未显式 `allowUnauthenticated` ⇒ 拒绝启动 | `createServer()` / 空白令牌都抛「拒绝以无鉴权方式启动」；`paymentsAuth` 如实暴露 `enforced` |
+| 4 | 真 `node:http` + 真 socket：无令牌 `POST /credit` 不铸钱 | 缺令牌/错令牌两次后 `store.getWallet("mallory") === null`（连钱包都没建）；带令牌才入账 500 分 |
+
+### 37.3 红绿对照（副本 `/private/tmp/fd-redctl-auth`：`fd-payments/` 全拷 +
+
+`lib` 软链，只把 `http-api.js` / `server.js` / `errors.js` 换回 `2216a28ae3^`；工作树未动）
+
+- 旧实现（无鉴权闸）：`node --test /private/tmp/fd-redctl-auth/fd-payments/test/http-auth.test.mjs`
+  → `tests 4 / pass 1 / fail 3`（例 1「GET /wallet/alice 缺令牌必须 401（实际 200）」、
+  例 3「缺预期异常」、例 4「actual 200 / expected 401」各恰红一次；例 2 本就与鉴权无关，保持绿）。
+- 交付代码（工作树）：同命令 → `tests 4 / pass 4 / fail 0`。
+
+### 37.4 复跑（本机真实输出）
+
+| 命令 | 结果 |
+|---|---|
+| `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/http-auth.test.mjs` | `tests 4 / pass 4 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/` | `tests 277 / pass 277 / fail 0`（本批前 273；新增 4） |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/scenario-probes.test.mjs` | `tests 15 / pass 15 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/ledger-client.test.mjs` | `tests 5 / pass 5 / fail 0`（客户端那半仍是「发 Bearer」，本轮未动） |
+| `node scripts/test-unit-shard-coverage.mjs` | `tests 8 / pass 8 / fail 0`（新测试文件按目录规则入车道，未改 `scripts/unit-shard.mjs`） |
+| `./node_modules/.bin/biome check fd-payments/test/http-auth.test.mjs` | `Checked 1 file ... No fixes applied.` |
+| `openspec validate add-payment-ledger-infrastructure --strict` | `Change 'add-payment-ledger-infrastructure' is valid` |
+
+### 37.5 未勾（环境门，判据一条未被替代）
+
+6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、8.1 真 Postgres、
+8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，
+解除条件见各条目原文。本轮不改账务语义、不勾任何环境门。
+
+### 37.6 残余（如实记，不假装）
+
+- 本轮证的是**本进程内**的鉴权闸。令牌与模块同机部署时，`PAYMENTS_SERVICE_TOKEN`
+  仍要在网关进程（`ledger-client.js`）与支付服务两处都配；「凭据只在支付服务进程」
+  那一条仍是 6.3 / §8.4 的独立部署问题，没有被这条闸替代。
+- 闸只管「谁可以调用钱端点」。调用方拿到令牌后的越权（例如替别人 owner 记账）不在
+  本轮范围：模块与支付服务之间目前是单租户信任边界，按 actor 授权要等 §8.4 的独立
+  部署与调用者身份一起设计。
+
+---
+
+## 38. 本轮复核记录（2026-12-23 第十一轮，基线 `68bb5ee044`，macOS / node v26.13.0）
+
+**修「坏请求形状被谎报成账本库故障」。** 账务语义零改动；环境门一条未勾。
+
+### 38.1 根因（真 TCP 复现）
+
+`POST` 的请求体是 JSON `null`（`curl -d null`、某些 SDK 的「无参数」序列化）时：
+
+- `service.debit` / `redeem` / `manualCredit` / `refund` 用解构读字段，`null` 在
+  门面里抛 `TypeError: Cannot destructure property 'owner' ... as it is null`；
+- `fd-payments/src/server.js` 的兜底把非 `PaymentsError` 一律归成
+  **500 `store-unavailable`**。调用方发错请求，运维却会按「账本库挂了」去查库。
+- 数组 / 标量 / 字符串体走别的分支时同样会得到不相干的错误码（`/split` 报
+  「idempotencyKey 必填」，`/credit` 报「amount 必须是正整数」），根因都是
+  「请求体不是对象」被拆成了四条不一致的次生错误。
+
+同一文件里 HTTP 路由对**坏 URL** 早就补了同类闸（`http-api.js:117` 的注释：
+「把『调用方发了坏 URL』谎报成『账本库挂了』」），但 `body` 这一半从未判形。
+
+### 38.2 改动（path:line）
+
+- `fd-payments/src/http-api.js` 新增 `isPlainBody`（普通对象判定），并在
+  `verb === "POST"` 分支、任何 `service.*` 调用之前统一判形：`null` / 数组 /
+  标量一律 `400 invalid-argument`，不进入门面。`/usage/backfill` 显式豁免：
+  它的 body 本来就是可选（空 = 用配置里的账户表），`body ?? {}` 的旧语义保留。
+  判形只对**已知写路由**生效（`KNOWN_POST_ROUTES` 与 dispatch 分支一一对应）：
+  未知 POST 路径仍是 404「没有这个端点」，不被一个坏 body 抢成 400——否则
+  拼错 URL 的调用方会去查请求体，真正的问题（路由不存在）被掩掉。
+- 测试两处，一纯函数一真跑（AGENTS.md 的协议适配类改动要求真跑路径）：
+  - `fd-payments/test/http-api.test.mjs` 新增用例：**10 条钱相关写端点** × 4 种坏体
+    （`null` / `[]` / 字符串 / 数字）全部 `400 invalid-argument`；用 Proxy 记账
+    断言 `touched === []`（拒绝发生在**任何** service 调用之前，被拒请求不留半笔），
+    钱包余额不动；另断言未知 POST 路径 + `null` 体仍是 `404`（不是 400）。
+  - `fd-payments/test/end-to-end.test.mjs` 新增用例：真 `node:http` + 真 socket
+    发 `body: "null"`，4 条写端点都得到 `400`（不是 `500`），且钱包未创建、流水为空。
+
+### 38.3 红绿对照（无需副本：先加用例、再改实现，红是真红）
+
+改实现之前，同一断言（`/tmp/null-body.test.mjs`，与新增用例同形）在基线代码上：
+
+```
+✖ POST body null must be 400 invalid-argument, not a throw
+  TypeError [Error]: Cannot destructure property 'owner' of ... as it is null.
+    at Object.debit (fd-payments/src/service.js:161:26)
+    at dispatch (fd-payments/src/http-api.js:209:49)
+```
+
+改实现之后同一断言 `pass 1 / fail 0`；真 socket 上 `body: "null"` 的四个端点
+从 `500 store-unavailable` 变为 `400 invalid-argument`（手测输出见本节末）。
+
+### 38.4 复跑（本机真实输出）
+
+| 命令 | 结果 |
+|---|---|
+| `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/http-api.test.mjs` | `tests 11 / pass 11 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/end-to-end.test.mjs` | `tests 7 / pass 7 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/` | `tests 279 / pass 279 / fail 0`（本批前 277） |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/scenario-probes.test.mjs` | `tests 15 / pass 15 / fail 0` |
+| `./node_modules/.bin/biome check fd-payments/src/http-api.js fd-payments/test/http-api.test.mjs fd-payments/test/end-to-end.test.mjs` | `Checked 3 files ... No fixes applied.` |
+| `openspec validate add-payment-ledger-infrastructure --strict` | `Change 'add-payment-ledger-infrastructure' is valid` |
+
+真 socket 修后手测（`node /tmp/probe-null-body.mjs`）：
+
+```
+/debit 400 {"ok":false,"code":"invalid-argument","reason":"请求体必须是 JSON 对象（不能是 null / 数组 / 标量）"}
+/redeem 400 ...
+/manual-credit 400 ...
+/refund 400 ...
+```
+
+### 38.5 未勾（环境门，判据一条未被替代）
+
+6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、8.1 真 Postgres、
+8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，
+解除条件见各条目原文。本轮不改账务语义、不勾任何环境门。
+
+### 38.6 残余（如实记，不假装）
+
+- 这条闸只判「请求体是不是对象」。对象内部字段的缺失/类型错仍由各门面自己的
+  `invalid-argument` / `invalid-amount` 报（形状是 `400`，根因可读），不在这里
+  抄第二份字段校验——那会与门面漂移。
+- `GET` 路由的 query 形状（例如 `/wallet/:owner` 之外的新读面）不在本轮范围；
+  现有 GET 读面都不读请求体。
+- 真 socket 用例的「钱包未创建」只在本进程的 memory store 上可判；Postgres 上
+  「坏请求不建钱包」同一结论由「不进入门面」保证，不另起真库用例（§8.1 环境门）。
+### 38.3 红绿对照（`/tmp/fd-redctl38`：只把 `http-api.js` 换回基线 `HEAD`）
+
+新用例（纯函数那条，含 Proxy「拒绝在 service 之前」与 10 条写路由）在基线代码上：
+
+```
+✖ POST 体不是 JSON 对象（null / 数组 / 标量）→ 400 invalid-argument，拒绝在 service 调用之前
+  TypeError [Error]: Cannot destructure property 'owner' of ... as it is null.
+    at Object.debit (fd-payments/src/service.js:161:26)
+    at dispatch (fd-payments/src/http-api.js:209:49)
+```
+
+同文件 `tests 11 / pass 10 / fail 1`（只红这一条）；交付代码 `tests 11 / pass 11 / fail 0`。
+
+真 socket 上（同一副本只换 `http-api.js`）`body: "null"` 的四条写端点从
+`500 store-unavailable` 变为 `400 invalid-argument`（手测输出见本节末）。
+
+### 38.4 复跑（本机真实输出）
+
+| 命令 | 结果 |
+|---|---|
+| `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/http-api.test.mjs` | `tests 11 / pass 11 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/end-to-end.test.mjs` | `tests 7 / pass 7 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/` | `tests 279 / pass 279 / fail 0`（本批前 277） |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/scenario-probes.test.mjs` | `tests 15 / pass 15 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 scripts/test-market-revenue-share.mjs scripts/test-platform-billing.mjs` | `tests 28 / pass 28 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 tmp/tide-verify-repro/e2e-real-process.mjs` | `tests 1 / pass 1 / fail 0`（真进程 + 真 TCP；跑后已把 evidence 产物还原） |
+| `node scripts/test-unit-shard-coverage.mjs` | `tests 8 / pass 8 / fail 0` |
+| `./node_modules/.bin/biome check fd-payments/src/http-api.js fd-payments/test/http-api.test.mjs fd-payments/test/end-to-end.test.mjs` | `Checked 3 files ... No fixes applied.` |
+| `openspec validate add-payment-ledger-infrastructure --strict` | `Change 'add-payment-ledger-infrastructure' is valid` |
+
+真 socket 修后手测（`node /tmp/probe-null-body.mjs`）：
+
+```
+/debit 400 {"ok":false,"code":"invalid-argument","reason":"请求体必须是 JSON 对象（不能是 null / 数组 / 标量）"}
+/redeem 400 ...
+/manual-credit 400 ...
+/refund 400 ...
+```
+
+### 38.5 未勾（环境门，判据一条未被替代）
+
+6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、8.1 真 Postgres、
+8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，
+解除条件见各条目原文。本轮不改账务语义、不勾任何环境门。
+
+### 38.6 残余（如实记，不假装）
+
+- 这条闸只判「请求体是不是对象」。对象内部字段的缺失/类型错仍由各门面自己的
+  `invalid-argument` / `invalid-amount` 报（形状是 `400`，根因可读），不在这里
+  抄第二份字段校验——那会与门面漂移。
+- `GET` 路由的 query 形状（例如 `/wallet/:owner` 之外的新读面）不在本轮范围；
+  现有 GET 读面都不读请求体。
+- 真 socket 用例的「钱包未创建」只在本进程的 memory store 上可判；Postgres 上
+  「坏请求不建钱包」同一结论由「不进入门面」保证，不另起真库用例（§8.1 环境门）。

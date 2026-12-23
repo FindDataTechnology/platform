@@ -168,31 +168,59 @@ if [[ -f "${COMPOSE_FILE}" ]]; then
     # （实测）。与 ci-guards.sh 同口径，首字符排除 $ { 防模板占位误报。
     # 不区分大小写：design §安全与隔离（SMK-20）的 grep 本就是 `(password|secret|key)`，
     # 旧口径只认大写——`password: hunter2` / `secret: x` 在 compose 与 .env 里都漏判（实测 PASS）。
-    secret_hits="$(grep -hoiE "(PASSWORD|SECRET|API_KEY|TOKEN)[=:][[:space:]]*['\"]?[^[:space:]'\"#\$]" \
-        "${COMPOSE_FILE}" "${BUNDLE_DIR}/.env" "${BUNDLE_DIR}/compose/.env" 2>/dev/null \
+    # 键名按 design 的 `(password|secret|key)` 语义补全：旧口径只有 API_KEY / TOKEN 两种
+    # 具体写法，`SECRET_KEY: abc` / `PRIVATE_KEY: abc` / `apikey: abc` 全部漏判（实测 PASS）。
+    # 值首字符排除空格/引号/#/$/{：`POSTGRES_PASSWORD: "quoted pass 2026"` 的引号由
+    # `["']?` 吃掉后再判首字面量，仍能命中；`${VAR}` / `{{VAR}}` 占位不会误报。
+    # CRLF 文件先去 `\r`：否则 `PASSWORD: l\r` 的片段带上回车、判定被带偏。
+    secret_hits="$(for f in "${COMPOSE_FILE}" "${BUNDLE_DIR}/.env" "${BUNDLE_DIR}/compose/.env"; do
+            [[ -f "${f}" ]] && tr -d '\r' < "${f}"
+        done 2>/dev/null \
+        | grep -hoiE "([A-Za-z0-9_]*PASSWORD|[A-Za-z0-9_]*SECRET|[A-Za-z0-9_]*TOKEN|[A-Za-z0-9_]*KEY)[=:][[:space:]]*['\"]?[^[:space:]'\"#\$\\{]" \
         | grep -viE "_FILE|secretKeyRef|valueFrom|[=:][[:space:]]*['\"]?\\{" || true)"
     if [[ -n "${secret_hits}" ]]; then
         add "SMK-20" "密钥不硬编码" "FAIL" "compose/.env 存在明文密钥: $(echo "${secret_hits}" | head -3 | tr '\n' ';')"
     else add "SMK-20" "密钥不硬编码" "PASS" "compose/.env 无明文密钥"; fi
     # 只数 `@sha256:` 出现次数会把 `@sha256:zzz` 也当已锁（实测 12 个垃圾 digest 判 PASS）。
     # 锁定 = 合法 sha256:64hex；非法 digest 单列出来指名。
-    N_DIGEST="$(grep -oE '@sha256:[0-9a-f]{64}' "${COMPOSE_FILE}" 2>/dev/null | wc -l | tr -d ' ')"
+    # 只数 image: 行上的 digest：旧口径 `grep -oE '@sha256:64hex' 全文` 把注释里的
+    # 12 个示例 digest 也算成「已锁」，一份 `services: {}` + 12 行注释的 compose
+    # 判 `PASS | 12 个 digest`（实测）。判据要落在真正会拉起的镜像上。
+    # 镜像清单按 compose 文本抽，而不是 `grep '^\s*image:'`：flow 风格
+    # （`db: {image: "svc:latest"}`）的 image 不在行首，旧口径一条都看不到——
+    # 11 个已锁镜像 + 1 个 flow 风格 `:latest` 实测判 `PASS | 11 个 digest`。
+    # `tr '{},'` 把 flow 分隔符展开成行，剥掉行尾注释（注释里的示例镜像不算）。
+    # `{{VAR}}` 占位先换哨兵再展开 flow：否则 `"{{IMAGE}}@{{DIGEST}}"` 被拆成空 token
+    # 而丢失，SMK-21 会对未渲染模板误判「未锁」或漏掉整条镜像。
+    IMAGE_LINES="$(tr -d '\r' < "${COMPOSE_FILE}" 2>/dev/null \
+        | sed -E 's/[[:space:]]+#.*$//; s/\{\{/__LBRACE2__/g; s/\}\}/__RBRACE2__/g' \
+        | tr '{},' '\n\n\n' \
+        | grep -oE '(^|[[:space:]])image:[[:space:]]*[^[:space:]]+' \
+        | sed -E 's/^[[:space:]]*image:[[:space:]]*//; s/^"//; s/"$//; s/^'"'"'//; s/'"'"'$//; s/__LBRACE2__/{{/g; s/__RBRACE2__/}}/g' \
+        | grep -v '^$' || true)"
+    N_DIGEST="$(printf '%s\n' "${IMAGE_LINES}" | grep -oE '@sha256:[0-9a-f]{64}' | wc -l | tr -d ' ')"
     # 只数「合法 digest 的个数」会把浮动 tag 混过去：10 个已锁镜像 + 1 个 `:latest`
     # 旧口径判 `PASS | 10 个 digest`（实测），未锁的那个从未被看。inventory 口径：
     # 每条 image: 行都必须带合法 `@sha256:64hex` 才算锁定。
-    UNLOCKED_IMAGES="$(grep -E '^[[:space:]]*image:' "${COMPOSE_FILE}" 2>/dev/null \
-        | sed -E 's/^[[:space:]]*image:[[:space:]]*//; s/[[:space:]]*#.*$//; s/^"//; s/"$//; s/^'"'"'//; s/'"'"'$//' \
+    UNLOCKED_IMAGES="$(printf '%s\n' "${IMAGE_LINES}" \
         | grep -vE '^[^[:space:]]+@sha256:[0-9a-f]{64}$' | head -3 | tr '\n' ' ' || true)"
-    BAD_DIGEST="$(grep -oE "@sha256:[^[:space:]\"']*" "${COMPOSE_FILE}" 2>/dev/null \
+    BAD_DIGEST="$(printf '%s\n' "${IMAGE_LINES}" 2>/dev/null \
+        | grep -oE "@sha256:[^[:space:]\"']*" 2>/dev/null \
         | grep -vE '^@sha256:[0-9a-f]{64}$' | head -3 | tr '\n' ' ' || true)"
     if [[ -n "${BAD_DIGEST}" ]]; then
         add "SMK-21" "镜像 digest 锁定" "FAIL" "非法 digest: ${BAD_DIGEST}"
     elif [[ -n "${UNLOCKED_IMAGES}" ]]; then
         add "SMK-21" "镜像 digest 锁定" "FAIL" "未锁 digest 的镜像: ${UNLOCKED_IMAGES}"
-    elif [[ "${N_DIGEST}" -ge 10 ]]; then
-        add "SMK-21" "镜像 digest 锁定" "PASS" "${N_DIGEST} 个 digest"
+    elif [[ "${N_DIGEST}" -eq 0 ]]; then
+        # 一条 image 都没抽到 ≠ 12 个镜像都已锁：空 inventory 是「没有证据」。
+        # 旧口径 `0 -ge 10` 为假 → FAIL `digest 数量 0 < 10`，措辞把「没读到
+        # compose 结构」说成「镜像没锁」；单独判 FAIL 并指名空清单。
+        add "SMK-21" "镜像 digest 锁定" "FAIL" "未从 compose 抽到任何 image，无法证明镜像已锁"
     else
-        add "SMK-21" "镜像 digest 锁定" "FAIL" "digest 数量 ${N_DIGEST} < 10"
+        # 不再要求 ≥10：拓扑可能有 12 个组件，但验收判据是「每条镜像都锁」，
+        # 固定下限会把 1 个真正已锁的服务判红（实测 1 条合法 digest 判 FAIL
+        # `digest 数量 1 < 10`），是判据在真实数据上触发错方向。
+        add "SMK-21" "镜像 digest 锁定" "PASS" "${N_DIGEST} 个镜像均锁 digest"
     fi
 else
     add "SMK-20" "密钥不硬编码" "BLOCKED" "无 compose 文件；守卫脚本已覆盖该规则"

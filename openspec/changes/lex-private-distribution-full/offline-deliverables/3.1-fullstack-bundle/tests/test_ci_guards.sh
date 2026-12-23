@@ -79,7 +79,7 @@ probe "plain.yaml" 'POSTGRES_PASSWORD: anotherSecret456'
 expect_red "plain literal secret reds" "plain.yaml"
 
 # 5. 只 _FILE 引用应 PASS（引证不得误杀）
-probe "only-file.yaml" 'POSTGRES_PASSWORD_FILE: /run/secrets/pg'
+probe "only-file.yaml" 'POSTGRES_PASSWORD_FILE: /run/secrets/pg_password'
 expect_green "_FILE ref alone passes" "only-file.yaml"
 
 # 6. 模板占位（${VAR}/{{VAR}}）应 PASS——片段口径不误报占位值
@@ -102,7 +102,7 @@ services:
   db:
     image: registry.local/fd-lex/db@sha256:zzz
     environment:
-      POSTGRES_PASSWORD_FILE: /run/secrets/pg
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_password
 secrets:
   pg_password: {file: ./x}
   minio_user: {file: ./x}
@@ -119,7 +119,7 @@ services:
   db:
     image: postgres@sha256:zzz
     environment:
-      POSTGRES_PASSWORD_FILE: /run/secrets/pg
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_password
 secrets:
   pg_password: {file: ./x}
   minio_user: {file: ./x}
@@ -163,6 +163,106 @@ if [[ ${rc} -eq 0 ]] && ! grep -q '不在私有仓库' <<<"${out}"; then
 else
     check "bare public infra image with valid digest passes" 1
 fi
+
+# 13. 引用但未声明的 secret：`secrets:` 列表与 `*_FILE: /run/secrets/<name>` 两种引用
+#     形态都要查。旧口径只查三个必需项是否定义，悬空引用（compose up 会直接报
+#     undefined secret）仍 PASSED exit 0（实测）。
+cat > "${TMP}/dangling-secret.yaml" <<'YAML'
+services:
+  logto:
+    image: registry.local/fd-lex/logto@sha256:0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9
+    environment:
+      LOGTO_APP_SECRET_FILE: /run/secrets/logto_secret
+    secrets:
+      - logto_secret
+secrets:
+  pg_password: {file: ./x}
+  minio_user: {file: ./x}
+  minio_password: {file: ./x}
+YAML
+out="$(bash "${SCRIPT}" "${TMP}/dangling-secret.yaml" 2>&1)"; rc=$?
+[[ ${rc} -eq 1 ]] && grep -q 'logto_secret' <<<"${out}"
+check "dangling secret reference reds" $?
+
+# 14. 已声明的可选 secret（logto_secret / grafana_password）不得误报。
+cat > "${TMP}/declared-secrets.yaml" <<'YAML'
+services:
+  logto:
+    image: registry.local/fd-lex/logto@sha256:0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9
+    environment:
+      LOGTO_APP_SECRET_FILE: /run/secrets/logto_secret
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_password
+    secrets:
+      - logto_secret
+      - grafana_password
+secrets:
+  pg_password: {file: ./x}
+  minio_user: {file: ./x}
+  minio_password: {file: ./x}
+  logto_secret: {file: ./x}
+  grafana_password: {file: ./x}
+YAML
+out="$(bash "${SCRIPT}" "${TMP}/declared-secrets.yaml" 2>&1)"; rc=$?
+[[ ${rc} -eq 0 ]] && ! grep -q '未在顶层 secrets 声明' <<<"${out}"
+check "declared optional secrets pass the dangling check" $?
+
+# 15. flow 风格 compose：`db: {image: "evil.example.com/biz:latest"}` 的 image 不在行首，
+#     旧口径 `grep '^\s*image:'` 一条都看不到，业务镜像不锁 digest / 不在私有仓库
+#     整份 compose 仍 PASSED exit 0（实测）。镜像 inventory 必须按文本抽，不按行首。
+cat > "${TMP}/flow-image.yaml" <<'YAML'
+services: {db: {image: "evil.example.com/biz:latest"}}
+secrets:
+  pg_password: {file: ./x}
+  minio_user: {file: ./x}
+  minio_password: {file: ./x}
+YAML
+out="$(bash "${SCRIPT}" "${TMP}/flow-image.yaml" 2>&1)"; rc=$?
+[[ ${rc} -eq 1 ]] && grep -q '坏业务镜像\|业务镜像未锁' <<<"${out}" \
+    && grep -q 'evil.example.com/biz:latest' <<<"${out}"
+check "flow-style business image is inspected and reds" $?
+
+# 16. `SECRET_KEY` / `PRIVATE_KEY` / `apikey` 字面量：design SMK-20 的键名语义是
+#     `(password|secret|key)`，旧口径只认 PASSWORD/SECRET/API_KEY/TOKEN 四种具体写法，
+#     这三类全部漏判 PASS（实测）。复合键名以 KEY 结尾都要抓。
+for probe_key in 'SECRET_KEY: abc12345' 'PRIVATE_KEY: abc12345' 'apikey: abc12345'; do
+    probe "key-shape.yaml" "${probe_key}"
+    expect_red "literal '${probe_key%%:*}' reds" "key-shape.yaml"
+done
+
+# 17. 必需 secret 被服务级 environment 同名键顶替：`environment: {pg_password: ${PG_PASSWORD}}`
+#     且顶层无 secrets 段，旧口径 `grep '^\s*pg_password:'` 判「已定义」→ PASSED exit 0
+#     （实测），但 compose 的 secret 注入源只有顶层 secrets 段，up 时根本没有该 secret。
+cat > "${TMP}/svc-env-secret.yaml" <<'YAML'
+services:
+  db:
+    image: postgres@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    environment:
+      pg_password: ${PG_PASSWORD}
+      minio_user: ${MINIO_USER}
+      minio_password: ${MINIO_PASSWORD}
+YAML
+out="$(bash "${SCRIPT}" "${TMP}/svc-env-secret.yaml" 2>&1)"; rc=$?
+[[ ${rc} -eq 1 ]] && grep -q '未在顶层 secrets 段声明' <<<"${out}"
+check "service-level env key does not satisfy required secret" $?
+
+# 18. CRLF 的编排文件：`@sha256:<64hex>\r` 旧口径不算合法 digest（实测判「基础镜像
+#     digest 非法」），干净的 compose 在 Windows 检出后必红。剥 \r 后应与 LF 同判。
+printf 'services:\r\n  db:\r\n    image: postgres@sha256:%s\r\n    environment:\r\n      POSTGRES_PASSWORD_FILE: /run/secrets/pg_password\r\nsecrets:\r\n  pg_password: {file: ./x}\r\n  minio_user: {file: ./x}\r\n  minio_password: {file: ./x}\r\n' \
+    "$(printf 'a%.0s' {1..64})" > "${TMP}/crlf.yaml"
+out="$(bash "${SCRIPT}" "${TMP}/crlf.yaml" 2>&1)"; rc=$?
+if [[ ${rc} -eq 0 ]] && ! grep -q 'digest 非法' <<<"${out}"; then
+    check "CRLF compose with a valid digest passes" 0
+else
+    check "CRLF compose with a valid digest passes" 1
+fi
+
+# 19. 模板占位不能被 flow 展开吞掉：`"{{IMAGE}}@{{DIGEST}}"` 里的花括号若被当 flow
+#     分隔符拆散，image 会变成空 token、整条丢失——12 个占位一条不剩，守卫却打
+#     PASSED 且 0 WARN（实测中间的坏版本）。模板必须报满 12 条「未解析 digest」WARN。
+out="$(bash "${SCRIPT}" "${BUNDLE_DIR}/docker-compose.lex-full.yaml.template" 2>&1)"; rc=$?
+placeholder_warns="$(grep -c '镜像仍为构建期占位' <<<"${out}")"
+[[ ${rc} -eq 0 && "${placeholder_warns}" -eq 12 ]]
+check "template keeps all 12 placeholder images visible to the guard" $?
 
 echo "----"
 echo "shell_assertions=$((pass + fail)) failed=${fail}"

@@ -313,6 +313,27 @@ class TestSchemaTypeHoles(unittest.TestCase):
             "reference.included 必须为 true",
         )
 
+    def test_whitespace_only_required_strings_are_red(self) -> None:
+        # 空白串不是「有值」：旧口径 included=true 只查 `not manifest_path`（空串），
+        # 纯空白 `"   "` 判绿；builder_sha 只查 `not sha`，同样放过空白（实测 exit 0）。
+        # 构建机若被 shell 变量误写成空白，bundle 的复核锚点（清单路径 / 构建提交）就空了。
+        self.assert_red(
+            lambda m: m["provenance"].update(builder_sha="   "),
+            "builder_sha 必须是非空字符串",
+        )
+        self.assert_red(
+            lambda m: m["data_packages"]["reference"].update(sha256_manifest="   "),
+            "sha256_manifest 不得为空",
+        )
+        self.assert_red(
+            lambda m: m["data_packages"]["wenshu"].update(
+                included=True,
+                legal_review_record="   ",
+                sha256_manifest="data/corpus/sha256-manifest.json",
+            ),
+            "legal_review_record 不得为空",
+        )
+
     def test_sha256_manifest_must_be_string(self) -> None:
         # 未随包时 schema 允许空串，但 null / 数字不是字符串。
         self.assert_red(

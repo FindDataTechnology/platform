@@ -112,6 +112,13 @@ def check_provenance(
     """
     if not isinstance(min_samples, int) or isinstance(min_samples, bool) or min_samples < 1:
         raise ValueError(f"min_samples 必须是 ≥1 的整数（收到 {min_samples!r}）")
+    # expected_source 是这条判据本身：空/空白让 `source != expected_source` 对
+    # 全空样本恒假，双轨来源比对被整条关掉（实测 `--expected-source ''` 判 ok exit 0）。
+    if not isinstance(expected_source, str) or not expected_source.strip():
+        raise ValueError(
+            f"expected_source 必须是非空字符串（收到 {expected_source!r}）；"
+            "空值会让来源比对恒通过"
+        )
     now = now or datetime.now(timezone.utc)
     errors: list[dict] = []
     namespaces: set[str] = set()
@@ -369,6 +376,10 @@ def evaluate_gate(record: dict, provenance: dict | None, now: datetime | None = 
             blockers.append({"id": "V4", "code": "MIGRATION_RATE_MISSING", "detail": rate})
         elif rate < MIN_MIGRATION_RATE:
             blockers.append({"id": "V4", "code": "MIGRATION_RATE_LOW", "detail": rate})
+        elif rate > 1.0:
+            # 迁移率是比例：>100% 不是「比门槛高」，是自报数据不可能为真
+            # （实测 `migration_rate: 2.0` / 1e308 旧口径直接 GO）。
+            blockers.append({"id": "V4", "code": "MIGRATION_RATE_INVALID", "detail": rate})
 
     return {
         "verdict": "GO" if not blockers else "NO-GO",
@@ -437,6 +448,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "provenance" and args.min_samples < 1:
         print(
             f"[convergence-gate][ERROR] --min-samples 必须是 ≥1 的整数（收到 {args.min_samples}）",
+            file=sys.stderr,
+        )
+        return 2
+    if args.command == "provenance" and (
+        not isinstance(args.expected_source, str) or not args.expected_source.strip()
+    ):
+        print(
+            f"[convergence-gate][ERROR] --expected-source 必须是非空字符串"
+            f"（收到 {args.expected_source!r}）；空值会让来源比对恒通过",
             file=sys.stderr,
         )
         return 2
