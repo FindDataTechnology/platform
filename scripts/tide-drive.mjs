@@ -2535,9 +2535,16 @@ export async function main() {
   // query stays narrower than rework's (no `done`: done rows are not work and
   // would inflate the pending-count tiebreak).
   const inlineRework = !reworkMode && !stewardMode && !firstDispatchMode;
+  // `failed` must be in the discovery filter too: the card query below already
+  // reads failed rows (2026-12-22), but a change whose ONLY non-done row is a
+  // failed merge card (e.g. steward_zero_output: tide-landing-truthful,
+  // fix-ci-ci-20261219, ops-external-probe-operator-cards,
+  // tide-dashboard-story-evidence-batch1) was invisible to EVERY round — main
+  // never computes admitOk, and steward only sees changes discovered here, so
+  // the failed merge card parked the change forever (2026-12-23 13:47 patrol).
   const statusFilter = reworkMode
     ? "'blocked','done','ready'"
-    : "'ready','queued','offered','blocked'";
+    : "'ready','queued','offered','blocked','failed'";
   const ignitionSkips = [];
   // ── Satellite repo inventory (openspec: satellite-repo-dispatch 1.2) ──────
   // Satellite roots resolve once per round; their candidates join the same
