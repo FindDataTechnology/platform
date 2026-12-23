@@ -243,6 +243,38 @@ test("gate: env_gated_pending still admits on satisfied checks + named device ta
   assert.equal(admission.ok, true, JSON.stringify(admission));
 });
 
+test("gate: env-gated-only acceptance with every item verified pass -> pass, not unknown", async () => {
+  const task = { ...TASK, taskClass: { codeableTaskIds: [], envGatedTaskIds: ["t-tail"] } };
+  const gate = await runTideGate({
+    task,
+    evidence: { changedFiles: CHANGED },
+    probes: {
+      ci: ciOf("pass"),
+      acceptance: async () => [{ id: "t-tail", status: "pass" }],
+      openspecValidate: PASS_PROBES.openspecValidate,
+    },
+  });
+  assert.equal(gate.verdict, "pass", JSON.stringify(gate.checks));
+  assert.deepEqual(gate.missing, []);
+  assert.equal(gate.checks.find((c) => c.id === "acceptance").status, "pass");
+});
+
+test("gate: env-gated-only acceptance with a pending tail -> env_gated_pending with the tail named", async () => {
+  const task = { ...TASK, taskClass: { codeableTaskIds: [], envGatedTaskIds: ["t-tail"] } };
+  const gate = await runTideGate({
+    task,
+    evidence: { changedFiles: CHANGED },
+    probes: {
+      ci: ciOf("pass"),
+      acceptance: async () => [{ id: "t-tail", status: "unknown" }],
+      openspecValidate: PASS_PROBES.openspecValidate,
+    },
+  });
+  assert.equal(gate.verdict, ENV_GATED_PENDING, JSON.stringify(gate.checks));
+  assert.deepEqual(gate.missing, []);
+  assert.deepEqual(gate.envGatedPending.taskIds, ["t-tail"]);
+});
+
 test("gateEvidenceComplete: unknown never satisfies; a duplicated id conflicts", () => {
   const ok = (ci) => ({
     verdict: "pass",

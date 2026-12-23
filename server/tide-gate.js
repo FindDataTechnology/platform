@@ -519,6 +519,7 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
   // 3) Acceptance — every CODEABLE criterion must be pass; no probe = unknown.
   // Env-gated criteria are excluded from this round's judgement (D2), so a
   // device-tail item cannot fail a card that was never asked to run it.
+  let envGatedOnlyPending = false;
   if (typeof probes.acceptance !== "function") {
     checks.push(check("acceptance", "unknown", "acceptance probe not wired"));
   } else {
@@ -526,9 +527,23 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
     const split = splitAcceptanceByClass(Array.isArray(items) ? items : [], envGatedIds);
     if (!Array.isArray(items) || items.length === 0) {
       checks.push(check("acceptance", "unknown", "acceptance probe returned no verdicts"));
+    } else if (split.codeable.length === 0 && envGatedIds.length > 0 && split.pending.length === 0) {
+      // 2026-12-24: every declared criterion is environment-gated AND every
+      // one of them came back `pass` from the probe (verified elsewhere) —
+      // nothing is owed, so acceptance is genuinely met. Before this, the
+      // branch below ran unconditionally and returned `unknown` forever:
+      // platform-single-node-unpin--1.1 / platform-data-migration-cheap5--1.1
+      // sat blocked with all items pass and pending=[] (no tail to env-round).
+      checks.push(check("acceptance", "pass",
+        "all criteria are environment-gated and verified", { items, pending: [], envGatedOnly: true }));
     } else if (split.codeable.length === 0 && envGatedIds.length > 0) {
-      // Only device-tail verdicts: nothing this round can judge is a pass, and
-      // pretending "all codeable criteria passed" would be an empty green.
+      // Only device-tail verdicts, at least one still pending: nothing this
+      // round can judge is a pass, and pretending "all codeable criteria
+      // passed" would be an empty green. The aggregate below turns this exact
+      // shape into `env_gated_pending` (never `unknown`): unknown means
+      // "could not judge", but here every judgeable check passed and a named
+      // device tail is owed — which is what `tide env-round` requires.
+      envGatedOnlyPending = true;
       checks.push(check("acceptance", "unknown",
         "acceptance carries only environment-gated criteria — nothing codeable to judge this round", { items, pending: split.pending }));
     } else {
@@ -595,6 +610,15 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
   // not_applicable is judged-and-not-blocking: it neither fails nor muddies the
   // aggregate (only `unknown` does — "could not judge").
   let verdict = anyFail ? "block" : anyUnknown ? "unknown" : "pass";
+  // Env-gated-only cards (2026-12-24): the ONLY non-pass check is acceptance
+  // and every criterion is a device tail. When other checks are all satisfied
+  // that is the fourth verdict, not `unknown` — otherwise env-round refuses
+  // ("只有 gate=env_gated_pending 的任务才有环境门尾巴可补") and the card can
+  // never leave blocked.
+  if (envGatedOnlyPending && verdict === "unknown"
+    && !checks.some((c) => c.id !== "acceptance" && c.status === "unknown")) {
+    verdict = ENV_GATED_PENDING;
+  }
 
   // D2: everything judgeable passed, but a device tail is still unverified.
   // The check results are untouched (all pass); the verdict is downgraded from
@@ -625,7 +649,10 @@ export async function runTideGate({ task, evidence = {}, probes = {} } = {}) {
     // is named again in `inapplicable` instead of disappearing: "ci passed"
     // and "this repo has no ci to pass" are different facts, and a consumer
     // that needs the second one must not have to infer it from a shorter list.
-    missing: checks.filter((c) => !gateCheckSatisfied(c)).map((c) => c.id),
+    missing: checks.filter((c) => !gateCheckSatisfied(c)
+      // Env-gated-only pending: acceptance is not an unmet debt but the tail
+      // itself (envGatedPending names it); same shape as a pass + pending tail.
+      && !(envGatedOnlyPending && verdict === ENV_GATED_PENDING && c.id === "acceptance")).map((c) => c.id),
     inapplicable: checks.filter((c) => c.status === "not_applicable").map((c) => c.id),
     envGatedPending,
     // What the codeable half earned this round (the exact thing a consumer may

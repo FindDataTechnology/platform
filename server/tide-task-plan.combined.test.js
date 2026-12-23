@@ -113,6 +113,33 @@ test("1.1 mergeGateFor accepts the combined card's verifier-grade gate", () => {
   assert.equal(result.evidence.verify[0].byRole, "verifier");
 });
 
+test("combined judge card supersedes stale separate review/verify rows (add-domain shape)", () => {
+  const staleReview = reviewTask({ combined: false, taskId: "bl-demo--2.1", status: "queued" });
+  const staleVerify = reviewTask({ combined: false, kind: "verify", taskId: "bl-demo--3.1", status: "queued" });
+  const result = mergeGateFor({
+    changeId: "demo",
+    tasks: [impl(), staleReview, staleVerify, reviewTask()],
+    reviews: [reviewRow()],
+    gateDetailOf: () => verdictGate(),
+  });
+  assert.equal(result.ok, true, JSON.stringify(result.missing));
+  assert.equal(result.verifySource, "combined-judge-card");
+});
+
+test("combined judge card still owes its own review verdict and verify gate", () => {
+  const staleReview = reviewTask({ combined: false, taskId: "bl-demo--2.1", status: "queued" });
+  const staleVerify = reviewTask({ combined: false, kind: "verify", taskId: "bl-demo--3.1", status: "queued" });
+  const result = mergeGateFor({
+    changeId: "demo",
+    tasks: [impl(), staleReview, staleVerify, reviewTask()],
+    reviews: [],
+    gateDetailOf: () => null,
+  });
+  assert.equal(result.ok, false);
+  assert.ok(result.missing.includes("bl-demo--review-verify:review"), JSON.stringify(result.missing));
+  assert.ok(result.missing.includes("verify"), JSON.stringify(result.missing));
+});
+
 test("1.1 plain review row without a verifier gate still misses verify", () => {
   const result = mergeGateFor({
     changeId: "demo",
