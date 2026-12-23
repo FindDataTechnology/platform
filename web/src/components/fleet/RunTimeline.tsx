@@ -29,6 +29,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { StatusPill } from "@/components/ui/status-pill";
 import { useFleetStore } from "@/store/fleet-store";
 import { Select } from "@/components/ui/select";
+import { Range } from "@/components/ui/range";
 
 const PAGE = 20;
 const LANE_H = 34;
@@ -496,8 +497,7 @@ export function RunTimeline({ fleetId, memberTitles }: { fleetId: string; member
 
             <div className="flex items-center gap-2 text-xs">
               <span className="text-muted-foreground">{t("fleets.runs.replay")}</span>
-              <input
-                type="range"
+              <Range unstyled
                 min={0}
                 max={100}
                 step={0.1}

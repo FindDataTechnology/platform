@@ -40,6 +40,7 @@ import { fileUrl, type FileRef } from "@/lib/file-preview";
 import { mentionTriggerAt } from "@platform/core";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
+import { FileInput } from "@/components/ui/file-input";
 
 // One attached document chip. `key` is the local chip identity — the server
 // document id doesn't exist until the upload resolves.
@@ -793,9 +794,8 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
           />
         }
       >
-        <input
+        <FileInput unstyled
           ref={fileInputRef}
-          type="file"
           multiple
           data-testid="composer-file-input"
           className="hidden"
@@ -806,9 +806,8 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
         />
         {/* Voice file entry (voice-lane): its own input so audio never enters
             the document upload path above. Triggered from the `+` menu. */}
-        <input
+        <FileInput unstyled
           ref={audioInputRef}
-          type="file"
           accept="audio/*"
           data-testid="composer-audio-input"
           className="hidden"

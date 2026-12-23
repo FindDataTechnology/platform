@@ -23,6 +23,7 @@ import { showToast } from "@/components/ui/toast";
 import { usePreviewStore, type PreviewTarget } from "@/hooks/usePreviewStore";
 import { baseName, kindOf } from "@/lib/file-preview";
 import { Button } from "@/components/ui/button";
+import { Table } from "@/components/ui/table";
 
 const DOCX_STYLE =
   "body{font-family:system-ui,sans-serif;line-height:1.6;color:#111;background:#fff;margin:0;padding:24px}" +
@@ -289,7 +290,7 @@ function CsvPreview({ target }: { target: PreviewTarget }) {
   const [head, ...body] = rows;
   return (
     <div className="overflow-auto p-4" data-testid="preview-csv">
-      <table className="min-w-full border-collapse text-xs">
+      <Table unstyled className="min-w-full border-collapse text-xs">
         {head && (
           <thead>
             <tr>
@@ -315,7 +316,7 @@ function CsvPreview({ target }: { target: PreviewTarget }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </div>
   );
 }

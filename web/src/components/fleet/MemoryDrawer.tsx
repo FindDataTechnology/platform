@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getPackDeclaration, getPackPolicy, listDeployerMemoryEntries, type MemoryEntry, type PackDeclaration, type PackPolicy } from "@/api/memory";
 import { Button } from "@/components/ui/button";
+import { Table } from "@/components/ui/table";
 
 const LAYERS = ["L0", "L1", "L2"] as const;
 
@@ -142,7 +143,7 @@ export function MemoryDrawer({
                   <div className="text-[11px] text-muted-foreground">{t("memory.loading")}</div>
                 ) : (
                   <div className="space-y-1">
-                    <table className="w-full table-fixed text-[11px]" data-testid="fleet-memory-declaration-table">
+                    <Table unstyled className="w-full table-fixed text-[11px]" data-testid="fleet-memory-declaration-table">
                       <thead>
                         <tr className="text-muted-foreground">
                           <th className="w-[26%] truncate text-left font-normal">{t("memory.policy.col.key")}</th>
@@ -170,7 +171,7 @@ export function MemoryDrawer({
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </Table>
                     {declaration.not_executed?.length ? (
                       <div className="text-[10px] text-muted-foreground" data-testid="fleet-memory-declaration-summary">
                         {t("memory.declaration.unexecutedList", { keys: declaration.not_executed.join(", ") })}
@@ -188,7 +189,7 @@ export function MemoryDrawer({
                 {/* One table, four columns. Rendered with fixed text sizes and
                     `truncate` so a 390px drawer cannot push a column out of the
                     card — the narrow-screen case a wide flex row would break. */}
-                <table className="w-full table-fixed text-[11px]" data-testid="fleet-memory-policy-table">
+                <Table unstyled className="w-full table-fixed text-[11px]" data-testid="fleet-memory-policy-table">
                   <thead>
                     <tr className="text-muted-foreground">
                       <th className="w-[26%] truncate text-left font-normal">{t("memory.policy.col.key")}</th>
@@ -232,7 +233,7 @@ export function MemoryDrawer({
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </Table>
                 {policy.stored_invalid?.length ? (
                   <div className="space-y-0.5 text-[10px] text-destructive" data-testid="fleet-memory-policy-stored-invalid">
                     {policy.stored_invalid.map((e) => (

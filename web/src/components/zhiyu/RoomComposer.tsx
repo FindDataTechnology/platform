@@ -33,6 +33,7 @@ import {
   type AttachmentDraft,
   type ZhiyuAttachment,
 } from "@platform/core";
+import { FileInput } from "@/components/ui/file-input";
 
 export interface RoomComposerProps {
   placeholder: string;
@@ -343,9 +344,8 @@ export function RoomComposer({
         </Button>
       }
     >
-      <input
+      <FileInput unstyled
         ref={fileInputRef}
-        type="file"
         multiple
         className="hidden"
         data-testid="zhiyu-file-input"
@@ -355,9 +355,8 @@ export function RoomComposer({
         }}
       />
       {voiceAvailable && (
-        <input
+        <FileInput unstyled
           ref={audioInputRef}
-          type="file"
           accept="audio/*"
           className="hidden"
           data-testid="zhiyu-audio-input"

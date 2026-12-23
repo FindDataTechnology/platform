@@ -54,6 +54,7 @@ import { cn } from "@/lib/utils";
 import { summarizeBulkReport } from "@/lib/knowledge-bulk";
 import { insertMarkdownLink, markdownLinkFor, matchLinkTarget } from "@/lib/knowledge-link";
 import { Select } from "@/components/ui/select";
+import { FileInput } from "@/components/ui/file-input";
 
 const KnowledgeGraphView = lazy(() => import("./KnowledgeGraphView"));
 
@@ -548,8 +549,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
           <Button size="sm" variant="outline" onClick={doExport}>导出</Button>
           <label className="inline-flex h-9 cursor-pointer items-center rounded-md border border-input bg-background px-3 text-sm hover:bg-accent">
             导入
-            <input
-              type="file"
+            <FileInput unstyled
               accept=".gz,application/gzip"
               className="hidden"
               onChange={(e) => { const f = e.target.files?.[0]; if (f) void doImport(f); e.target.value = ""; }}

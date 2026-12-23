@@ -18,6 +18,7 @@ import { useChartCaptured } from "@/hooks/useResourceStatus";
 import { usePreviewStore } from "@/hooks/usePreviewStore";
 import { baseName, fileLinkRef, fileUrl } from "@/lib/file-preview";
 import { Button } from "@/components/ui/button";
+import { Table } from "@/components/ui/table";
 
 const LANGS = [
   "typescript",
@@ -107,7 +108,7 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
           pre: ({ children }) => <>{children}</>, // pre is emitted by CodeRenderer instead
           table: (props) => (
             <div className="my-2 overflow-x-auto">
-              <table className="min-w-full border-collapse text-xs" {...props} />
+              <Table unstyled className="min-w-full border-collapse text-xs" {...props} />
             </div>
           ),
           th: (props) => (

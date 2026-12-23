@@ -18,6 +18,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { STATE_STYLES } from "@/components/fleet/stateStyles";
 import { objectUrl, decisionSummaryText } from "@/lib/object-links";
 import { Select } from "@/components/ui/select";
+import { Table } from "@/components/ui/table";
 
 export interface ManageFleet {
   id: string;
@@ -303,7 +304,7 @@ export function TeamsManagementView({
       ) : null}
 
       <div className="overflow-x-auto rounded-md border border-border">
-        <table className="w-full text-sm" data-testid="teams-manage-table">
+        <Table unstyled className="w-full text-sm" data-testid="teams-manage-table">
           <thead>
             <tr className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
               <th className="w-8 px-3 py-2" />
@@ -339,7 +340,7 @@ export function TeamsManagementView({
               {archivedOpen ? archivedFleets.map(renderRow) : null}
             </tbody>
           ) : null}
-        </table>
+        </Table>
       </div>
       <p className="text-xs text-muted-foreground">{t("agentTeams.manage.scopeNote")}</p>
       <ConfirmDialog

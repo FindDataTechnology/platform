@@ -33,6 +33,7 @@ import { buildChecklist, rowsFromRefusal } from "@/lib/publishChecklist";
 import { trialTarget, trialHandoffHref, recordTrial } from "@/lib/trialHandoff";
 import { draftRelation } from "@/lib/draftRelation";
 import { Select } from "@/components/ui/select";
+import { FileInput } from "@/components/ui/file-input";
 
 const emptyEntries = { skills: [], mcpServers: [], agents: [] };
 
@@ -781,8 +782,7 @@ function PackDraftEditor({
             {exporting ? t("packs.editor.exporting") : t("packs.editor.export")}
           </Button>
           <label className="cursor-pointer">
-            <input
-              type="file"
+            <FileInput unstyled
               accept=".yizpack,application/zip"
               className="hidden"
               data-testid="pack-draft-import-input"
@@ -1582,8 +1582,7 @@ function SkillPackageSeedButton({ onSeed }: { onSeed: (seed: PackManifestSkill) 
       >
         <Upload className="h-4 w-4" />
         {busy ? t("common.loading") : t("packs.editor.uploadSkillPackage")}
-        <input
-          type="file"
+        <FileInput unstyled
           accept=".zip"
           className="hidden"
           onChange={(e) => {

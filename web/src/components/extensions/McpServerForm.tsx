@@ -28,6 +28,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { Radio } from "@/components/ui/radio";
 
 // Same placeholder rule as extension-store.js isPlaceholderArg.
 // Duplicated client-side so the setup form needs no extra round-trip; the rule
@@ -479,8 +480,7 @@ export function McpServerForm({ open, onOpenChange, server, initialConfig, setup
                 <Label>{t("extensions.mcp.fields.type")}</Label>
                 <div className="flex gap-4">
                   <label className="flex items-center gap-2">
-                    <input
-                      type="radio"
+                    <Radio unstyled
                       checked={type === "stdio"}
                       onChange={() => setType("stdio")}
                       disabled={isEdit}
@@ -488,8 +488,7 @@ export function McpServerForm({ open, onOpenChange, server, initialConfig, setup
                     <span className="text-sm">stdio</span>
                   </label>
                   <label className="flex items-center gap-2">
-                    <input
-                      type="radio"
+                    <Radio unstyled
                       checked={type === "http"}
                       onChange={() => setType("http")}
                       disabled={isEdit}

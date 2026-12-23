@@ -38,6 +38,7 @@ import type { ClientMessage } from "@platform/core";
 import { Select } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
+import { FileInput } from "@/components/ui/file-input";
 
 const STATUS_COLORS: Record<string, string> = {
   ready: "bg-success/15 text-success",
@@ -593,7 +594,7 @@ function IngestSection({ onAdded }: { onAdded: () => void }) {
         <Icon name="cloud-upload" size={28} className="text-muted-foreground" />
         <label className="cursor-pointer rounded-md border border-border bg-background px-3 py-1.5 text-xs hover:bg-muted" data-testid="file-upload-label">
           {t("documents.ingest.uploadFile")}
-          <input type="file" className="hidden" onChange={onFileInput}
+          <FileInput unstyled className="hidden" onChange={onFileInput}
             accept=".pdf,.md,.markdown,.docx,.csv,.html,.htm,.json,.txt,application/pdf,text/markdown" />
         </label>
         {busy && <span className="text-xs text-muted-foreground">{t("documents.ingest.working")}</span>}

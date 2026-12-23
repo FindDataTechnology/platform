@@ -11,6 +11,7 @@ import { SkeletonList, EmptyState, ErrorState } from "@/components/ui/states-kit
 import { reasonOf, reasonLine } from "@/lib/trace-reason";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Table } from "@/components/ui/table";
 
 function fmtTime(ts: number): string {
   return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -81,7 +82,7 @@ function TurnList() {
         )}
         {turns.length > 0 && (
           <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <Table unstyled className="w-full text-sm">
             <thead>
               <tr className="text-left text-muted-foreground border-b border-border">
                 <th className="py-2 pr-4 font-medium">{t("trace.col.time")}</th>
@@ -131,7 +132,7 @@ function TurnList() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
           </div>
         )}
         {offset > 0 && (

@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Eye } from "lucide-react";
 import { usePreviewStore } from "@/hooks/usePreviewStore";
 import { Button } from "@/components/ui/button";
+import { FileInput } from "@/components/ui/file-input";
 
 export function LocalFileButton({ className }: { className?: string }) {
   const { t } = useTranslation();
@@ -18,9 +19,8 @@ export function LocalFileButton({ className }: { className?: string }) {
 
   return (
     <>
-      <input
+      <FileInput unstyled
         ref={inputRef}
-        type="file"
         className="hidden"
         data-testid="preview-local-input"
         onChange={(e) => {

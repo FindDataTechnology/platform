@@ -15,6 +15,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IS_DESKTOP } from "@/lib/environment";
 import { Button } from "@/components/ui/button";
+import { Table } from "@/components/ui/table";
 
 interface LiveAgent {
   key: string;
@@ -251,7 +252,7 @@ export function FleetPage() {
                   </div>
                 ) : (
                   <div className="overflow-hidden rounded-md border border-border" data-testid="fleet-agents-table">
-                    <table className="w-full text-sm">
+                    <Table unstyled className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
                           <th className="px-3 py-2 font-medium">{t("fleet.live.agent")}</th>
@@ -274,7 +275,7 @@ export function FleetPage() {
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </Table>
                   </div>
                 )}
               </>
