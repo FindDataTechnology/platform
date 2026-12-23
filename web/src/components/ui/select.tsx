@@ -8,6 +8,7 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 import { RECIPE, type FieldRecipe } from "./recipes"
+import { emit } from "./observe"
 
 // Select — the themed wrapper over the NATIVE select (design D2: no combobox).
 // Native gives focus, typing, IME and screen-reader semantics for free, so the
@@ -22,7 +23,12 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
 }
 
 const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
-  ({ className, children, unstyled, recipe, ...props }, ref) => {
+  ({ className, children, unstyled, recipe, onChange, ...props }, ref) => {
+    // 「选了一次」是结构事实；选了哪一项是用户数据，不发
+    const pick = (e: React.ChangeEvent<HTMLSelectElement>) => {
+      emit({ comp: "Select", evt: "pick", recipe })
+      onChange?.(e)
+    }
     if (unstyled && recipe) {
       throw new Error('Select: recipe 与 unstyled 互斥（unstyled 是待还债务，recipe 是已归一）')
     }
@@ -40,6 +46,7 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
                 )
         }
         {...props}
+        onChange={pick}
       >
         {children}
       </select>

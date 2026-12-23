@@ -8,6 +8,7 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 import { RECIPE, STATE, type FieldRecipe } from "./recipes"
+import { emit, propsKeys } from "./observe"
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   /** 零视觉：不叠加原子件底色/边框/内距，只输出调用方 className（存量替换用，新增代码不要用） */
@@ -21,7 +22,14 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
 }
 
 const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ className, type, unstyled, recipe, mono, invalid, ...props }, ref) => {
+  ({ className, type, unstyled, recipe, mono, invalid, onChange, onFocus, onBlur, ...props }, ref) => {
+    // 只记「发生了哪一类交互」，永不记输入了什么
+    const note = (evt: string) => (e: React.SyntheticEvent<HTMLInputElement>) => {
+      emit({ comp: "Input", evt, recipe, state: invalid ? "invalid" : mono ? "mono" : undefined, propsKeys: propsKeys(props) })
+      if (evt === "change") onChange?.(e as React.ChangeEvent<HTMLInputElement>)
+      else if (evt === "focus") onFocus?.(e as React.FocusEvent<HTMLInputElement>)
+      else onBlur?.(e as React.FocusEvent<HTMLInputElement>)
+    }
     if (unstyled && recipe) {
       throw new Error('Input: recipe 与 unstyled 互斥（unstyled 是待还债务，recipe 是已归一）')
     }
@@ -40,6 +48,9 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
         }
         ref={ref}
         {...props}
+        onChange={note("change")}
+        onFocus={note("focus")}
+        onBlur={note("blur")}
       />
     )
   }

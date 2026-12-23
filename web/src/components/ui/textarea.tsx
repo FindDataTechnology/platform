@@ -8,6 +8,7 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 import { RECIPE, type FieldRecipe } from "./recipes"
+import { emit, propsKeys } from "./observe"
 
 export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
   /** 零视觉：不叠加原子件样式（存量替换用，新增代码不要用） */
@@ -17,7 +18,13 @@ export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextArea
 }
 
 const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
-  ({ className, unstyled, recipe, ...props }, ref) => {
+  ({ className, unstyled, recipe, onChange, onFocus, onBlur, ...props }, ref) => {
+    const note = (evt: string) => (e: React.SyntheticEvent<HTMLTextAreaElement>) => {
+      emit({ comp: "Textarea", evt, recipe, propsKeys: propsKeys(props) })
+      if (evt === "change") onChange?.(e as React.ChangeEvent<HTMLTextAreaElement>)
+      else if (evt === "focus") onFocus?.(e as React.FocusEvent<HTMLTextAreaElement>)
+      else onBlur?.(e as React.FocusEvent<HTMLTextAreaElement>)
+    }
     if (unstyled && recipe) {
       throw new Error('Textarea: recipe 与 unstyled 互斥（unstyled 是待还债务，recipe 是已归一）')
     }
@@ -35,6 +42,9 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
         }
         ref={ref}
         {...props}
+        onChange={note("change")}
+        onFocus={note("focus")}
+        onBlur={note("blur")}
       />
     )
   }

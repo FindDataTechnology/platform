@@ -8,6 +8,7 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 import { RECIPE, STATE, type Recipe, type StateName } from "./recipes"
+import { emit } from "./observe"
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   /**
@@ -34,16 +35,30 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = "default", size = "default", recipe, state, ...props }, ref) => {
+  ({ className, variant = "default", size = "default", recipe, state, onClick, ...props }, ref) => {
+    // 按下即记一笔：outcome=blocked 说明「看着能点其实是禁用的」，是真实的摩擦信号
+    const press = (e: React.MouseEvent<HTMLButtonElement>) => {
+      emit({
+        comp: "Button",
+        evt: "press",
+        outcome: props.disabled ? "blocked" : "ok",
+        recipe,
+        state,
+        variant,
+        size,
+        propsKeys: Object.keys(props).sort(),
+      })
+      onClick?.(e)
+    }
     // bare 必须完全短路：连 size 一起跳过，否则 h-10/px-4 会盖掉调用方自己的尺寸类
     if (variant === "bare") {
       if (recipe) {
         throw new Error('Button: recipe 与 variant="bare" 互斥（bare 是待还债务，recipe 是已归一）')
       }
-      return <button className={className} ref={ref} {...props} />
+      return <button className={className} ref={ref} {...props} onClick={press} />
     }
     if (recipe) {
-      return <button className={cn(RECIPE[recipe], state && STATE[state], className)} ref={ref} {...props} />
+      return <button className={cn(RECIPE[recipe], state && STATE[state], className)} ref={ref} {...props} onClick={press} />
     }
     return (
       <button
@@ -64,6 +79,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         )}
         ref={ref}
         {...props}
+        onClick={press}
       />
     )
   }
