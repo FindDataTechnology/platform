@@ -1,0 +1,60 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-change-db-pull-plan
+    harness: doubao
+    files:
+      - scripts/tide-drive.mjs
+      - scripts/tide-run-backlog.mjs
+      - scripts/lib/pull-plan.mjs
+      - lib/tide-change-store.js
+      - scripts/tide-change-render.mjs
+      - scripts/test-tide-change-db-first.mjs
+    acceptance:
+      - id: pg-derived-pull-plan-no-mode
+        kind: command-succeeds
+        command: node --test scripts/test-tide-change-db-first.mjs
+        note: |
+          tide-change-db-first 1.1/1.2 与渲染兜底已在 main（commit 22741e6f3e），但 1.3 只做了
+          「缺文件从 PG 渲染」前半：tide-drive / tide-run-backlog 的 change 发现、phase、卡面、pull-plan
+          仍以 openspec 文件与 change-level mode 为准，没有直接 query PG `changes` 列表派生；
+          仅 PG 立案行必须靠渲染兜底才可见，归档/landed 后 changes.phase 未回写 archived。
+          本卡完成 1.3 全量：
+          1) tide-drive / tide-run-backlog 的候选 change 清单 / phase / 卡面 / pull-plan 从 PG changes 行派生
+             （phase 非 archived 且非终态的行即候选，不再仅靠 readdir openspec/changes）；
+          2) 仅 PG 行（无 openspec 目录）无需手工渲染兜底即可被 first_dispatch 发现并产出 pull-plan 条目；
+             旧文件缺失不再等于 change 不存在（目录缺失/只剩 notes 残骸仍可调度）；
+          3) 去掉 change-level mode 特判：pull-plan 条目 mode 由 PG phase + 卡面状态派生
+             （不再以单独的 change-level rework/mode 标志决定整条计划）；
+          4) landed/archive 状态推进写回 changes.phase（及 landed_sha）；
+          5) 测试走真实 planner 入口（导出 planRound / pull-plan builder / 调度 tick 等，不直调 store）：
+             仅 PG 行可被 first_dispatch 发现、旧文件缺失仍可调度、pull-plan 无 change-level mode 判定；
+             恢复旧实现（纯扫 openspec 目录 / mode 特判）时正例必须红。
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-change-db-pull-plan
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate tide-change-db-pull-plan --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-change-db-pull-plan
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: verified
+        kind: command-succeeds
+        command: node --test scripts/test-tide-change-db-first.mjs
+        note: |
+          另在真台账复核：insert 一条只有 PG 行的 planned change，调用真实 first_dispatch 规划入口
+          可在下一拍产出 pull-plan 条目，无 change dir missing 空转；完成后 changes.phase 归档回写正确。
+    cls: codeable

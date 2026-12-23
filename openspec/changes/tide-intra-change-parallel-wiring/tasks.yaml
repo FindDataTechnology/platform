@@ -1,0 +1,58 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-intra-change-parallel-wiring
+    harness: doubao
+    files:
+      - scripts/tide-drive.mjs
+      - scripts/tide-slot-worker.mjs
+      - scripts/tide-run-backlog.mjs
+      - scripts/lib/pull-plan.mjs
+      - scripts/test-tide-intra-change-parallel.mjs
+      - scripts/test-tide-drive.mjs
+    acceptance:
+      - id: intra-change-parallel-live-wiring
+        kind: command-succeeds
+        command: node --test scripts/test-tide-intra-change-parallel.mjs scripts/test-tide-drive.mjs
+        note: |
+          上一轮 tide-intra-change-parallel 已归档但真实调度链仍是 change 级互斥：
+          scripts/tide-drive.mjs 的 runningChanges → inFlight(changeId) → heldBack；
+          scripts/tide-slot-worker.mjs 的 inFlight(changeId) = pgrep tide-run-backlog --changes <id>，
+          经 scripts/lib/pull-plan.mjs::claimableEntry 在 lane 存活期间跳过整个 change；
+          scripts/tide-run-backlog.mjs 的 for (const task of toDispatch) { await dispatchTask(...) } 串行派卡。
+          必须把真实调度入口接通（可择一：同 change 多槽 / 选卡按卡判断 / 同 lane 并发派卡），
+          保持 batch.maxConcurrentCardsPerChange 默认 3、conflictPolicy=serialize、白名单相交不并行。
+          测试走真实入口（非只直调 claimTask/planIntraChangeAdmission）：
+          1) 槽位选卡入口对同 change 多张不相交可领卡不再见在跑 lane 即整 change 跳过；
+          2) run-backlog 派发入口同 change 两张不相交卡真的重叠执行（用可注入 dispatchTask 或等价导出入口证明，不是顺序 await）；
+          3) 相交串行、达上限 3 拒绝；
+          4) 恢复旧 change 级守卫时正例必须红（对照）。
+          更新 scripts/test-tide-drive.mjs 中仍断言 runningChanges.has(changeId) 旧守卫的用例。
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-intra-change-parallel-wiring
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate tide-intra-change-parallel-wiring --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-intra-change-parallel-wiring
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: verified
+        kind: command-succeeds
+        command: node --test scripts/test-tide-intra-change-parallel.mjs scripts/test-tide-drive.mjs
+        note: |
+          另在真台账复核：合并后调度一轮让同 change 多张不相交卡被并行领取，
+          /api/tide/eval 的 intra_change_concurrency > 1、intra_change_parallel_share > 0。
+    cls: codeable
