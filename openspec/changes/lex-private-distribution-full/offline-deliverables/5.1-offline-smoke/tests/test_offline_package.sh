@@ -269,6 +269,23 @@ bash "${SMOKE}" "${TMP}/float-bundle" --report-out "${TMP}/r16.md" >/dev/null 2>
 grep -q "| SMK-21 | 镜像 digest 锁定 | FAIL |" "${TMP}/r16.md"
 check "a floating tag beside ten locked images is FAIL" $?
 
+# 21g) 注释里的示例 digest 不算「已锁镜像」：旧口径 `grep -oE '@sha256:64hex' 全文`
+#      把注释里 12 个 digest 数进 N_DIGEST，`services: {}` 的空 compose 判
+#      `PASS | 12 个 digest`（实测）。digest 判据必须落在 image: 行上。
+mkdir -p "${TMP}/comment-digest-bundle"
+{
+    echo '# 示例（不是镜像）: registry.local/x@sha256:'"$(printf 'a%.0s' {1..64})"
+    for i in $(seq 1 11); do
+        echo "# ref ${i}: registry.local/y@sha256:$(printf 'b%.0s' {1..64})"
+    done
+    echo 'services: {}'
+} > "${TMP}/comment-digest-bundle/docker-compose.yaml"
+MCP_URL=http://127.0.0.1:1 API_URL=http://127.0.0.1:1 SUP_URL=http://127.0.0.1:1 \
+    OFFLINE_PROBE_URL=http://127.0.0.1:1 \
+    bash "${SMOKE}" "${TMP}/comment-digest-bundle" --report-out "${TMP}/r17.md" >/dev/null 2>&1
+grep -q "| SMK-21 | 镜像 digest 锁定 | FAIL |" "${TMP}/r17.md"
+check "digests only in comments do not count as locked images" $?
+
 echo "----"
 echo "shell_assertions=$((pass + fail)) failed=${fail}"
 [[ ${fail} -eq 0 ]]

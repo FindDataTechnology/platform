@@ -78,13 +78,58 @@ cp -R "${ROOT_DIR}/init-sql" "${OUT_DIR}/init-sql" || exit 1
 mkdir -p "${OUT_DIR}/scripts"
 cp "${SCRIPT_DIR}/prepare-secrets.sh" "${OUT_DIR}/scripts/prepare-secrets.sh" || exit 1
 
+# 6b. 数据包：reference 是离线供给的地基（schema `included: const true`）。
+#     旧口径把它写成 included=false/components=[]，自家 validate-manifest.py 必然判红
+#     ——构建到一个「生成即不可校验」的 manifest。现在三种情况明确分流：
+#       缺 reference 清单 / 没有任何已知数据组件 -> BLOCKED_ENV(2)，不产出半成品；
+#       corpus / wenshu 按实有文件声明 included，清单路径指向随包真实文件。
+DATA_SRC="${BUNDLE_DATA_DIR:-${ROOT_DIR}/data}"
+REF_DIR="${DATA_SRC}/reference"
+if [[ ! -f "${REF_DIR}/sha256-manifest.json" ]]; then
+    echo "[build][BLOCKED_ENV] 缺引用数据包清单: ${REF_DIR}/sha256-manifest.json" >&2
+    echo "[build] 解除条件: 把离线引用数据包（law_db / law_catalog / guide_cases）与文件级 sha256 清单放到 ${DATA_SRC}/reference/ 后重跑。" >&2
+    exit 2
+fi
+REF_COMPONENTS=""
+for component in law_db law_catalog guide_cases; do
+    if [[ -d "${REF_DIR}/${component}" ]]; then
+        REF_COMPONENTS="${REF_COMPONENTS}${component},"
+    fi
+done
+REF_COMPONENTS="${REF_COMPONENTS%,}"
+if [[ -z "${REF_COMPONENTS}" ]]; then
+    echo "[build][BLOCKED_ENV] 引用数据包没有任何已知组件（law_db / law_catalog / guide_cases）: ${REF_DIR}" >&2
+    echo "[build] 解除条件: 按设计 §2 的数据组件布局放置至少一个组件目录后重跑。" >&2
+    exit 2
+fi
+CORPUS_MANIFEST=""
+if [[ -f "${DATA_SRC}/corpus/sha256-manifest.json" ]]; then
+    CORPUS_MANIFEST="data/corpus/sha256-manifest.json"
+fi
+WENSHU_MANIFEST=""
+WENSHU_RECORD=""
+if [[ -f "${DATA_SRC}/wenshu/sha256-manifest.json" ]]; then
+    if [[ ! -f "${DATA_SRC}/wenshu/legal-review.md" ]]; then
+        echo "[build][BLOCKED_ENV] wenshu 数据包随包但缺法务审核记录: ${DATA_SRC}/wenshu/legal-review.md" >&2
+        echo "[build] 解除条件: 补齐法务审核记录后重跑（included=true 必须有审核记录）。" >&2
+        exit 2
+    fi
+    WENSHU_MANIFEST="data/wenshu/sha256-manifest.json"
+    WENSHU_RECORD="data/wenshu/legal-review.md"
+fi
+# 清单里声明的路径必须真实随包：只写路径不拷文件，验机读到的就是悬空引用。
+mkdir -p "${OUT_DIR}/data"
+cp -R "${REF_DIR}" "${OUT_DIR}/data/reference" || exit 1
+[[ -n "${CORPUS_MANIFEST}" ]] && { cp -R "${DATA_SRC}/corpus" "${OUT_DIR}/data/corpus" || exit 1; }
+[[ -n "${WENSHU_MANIFEST}" ]] && { cp -R "${DATA_SRC}/wenshu" "${OUT_DIR}/data/wenshu" || exit 1; }
+
 # 7. 生成并校验 manifest（由构建期数据填充 components/digest；旧口径校验的是
 #    从未生成过的 bundle-manifest.json，validate 永远红、且掩盖「没生成」这个事实）
 echo "[build] Generating manifest..."
-python3 - "${BUILD_ENV}" "${OUT_DIR}/bundle-manifest.json" "${BUNDLE_VERSION}" "${BUILD_TIMESTAMP}" "${BUILDER_SHA}" <<'PYEOF' || exit 1
+python3 - "${BUILD_ENV}" "${OUT_DIR}/bundle-manifest.json" "${BUNDLE_VERSION}" "${BUILD_TIMESTAMP}" "${BUILDER_SHA}" "${REF_COMPONENTS}" "${CORPUS_MANIFEST}" "${WENSHU_MANIFEST}" "${WENSHU_RECORD}" <<'PYEOF' || exit 1
 import json, re, sys
 
-env_path, out_path, version, ts, sha = sys.argv[1:6]
+env_path, out_path, version, ts, sha, ref_components, corpus_manifest, wenshu_manifest, wenshu_record = sys.argv[1:10]
 env = {}
 for line in open(env_path, encoding="utf-8"):
     line = line.strip()
@@ -117,9 +162,20 @@ manifest = {
     "builder_version": f"fd-lex-bundle-builder@{sha}",
     "components": components,
     "data_packages": {
-        "reference": {"included": False, "components": [], "sha256_manifest": ""},
-        "corpus": {"included": False, "sha256_manifest": ""},
-        "wenshu": {"included": False, "legal_review_record": "", "sha256_manifest": ""},
+        "reference": {
+            "included": True,
+            "components": [item for item in ref_components.split(",") if item],
+            "sha256_manifest": "data/reference/sha256-manifest.json",
+        },
+        "corpus": {
+            "included": bool(corpus_manifest),
+            "sha256_manifest": corpus_manifest,
+        },
+        "wenshu": {
+            "included": bool(wenshu_manifest),
+            "legal_review_record": wenshu_record,
+            "sha256_manifest": wenshu_manifest,
+        },
     },
     "capabilities": {"public": [], "private": [], "host_deltas": {}},
     "host_deltas": {"cloud": [], "onprem": []},
