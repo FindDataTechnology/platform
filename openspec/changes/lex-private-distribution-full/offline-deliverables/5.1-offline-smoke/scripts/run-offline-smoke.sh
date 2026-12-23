@@ -176,7 +176,11 @@ if [[ -f "${COMPOSE_FILE}" ]]; then
     else add "SMK-20" "密钥不硬编码" "PASS" "compose/.env 无明文密钥"; fi
     # 只数 `@sha256:` 出现次数会把 `@sha256:zzz` 也当已锁（实测 12 个垃圾 digest 判 PASS）。
     # 锁定 = 合法 sha256:64hex；非法 digest 单列出来指名。
-    N_DIGEST="$(grep -oE '@sha256:[0-9a-f]{64}' "${COMPOSE_FILE}" 2>/dev/null | wc -l | tr -d ' ')"
+    # 只数 image: 行上的 digest：旧口径 `grep -oE '@sha256:64hex' 全文` 把注释里的
+    # 12 个示例 digest 也算成「已锁」，一份 `services: {}` + 12 行注释的 compose
+    # 判 `PASS | 12 个 digest`（实测）。判据要落在真正会拉起的镜像上。
+    N_DIGEST="$(grep -E '^[[:space:]]*image:' "${COMPOSE_FILE}" 2>/dev/null \
+        | grep -oE '@sha256:[0-9a-f]{64}' | wc -l | tr -d ' ')"
     # 只数「合法 digest 的个数」会把浮动 tag 混过去：10 个已锁镜像 + 1 个 `:latest`
     # 旧口径判 `PASS | 10 个 digest`（实测），未锁的那个从未被看。inventory 口径：
     # 每条 image: 行都必须带合法 `@sha256:64hex` 才算锁定。

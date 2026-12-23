@@ -127,6 +127,43 @@ for sec in "${REQUIRED_SECRETS[@]}"; do
     fi
 done
 
+# 4b. 引用但未声明的 secret：compose 在 up 前置校验就报 "undefined secret"，
+#     容器根本起不来；旧口径只查三个必需项是否定义，`_FILE: /run/secrets/logto_secret`
+#     配一份没有 `logto_secret:` 的 secrets 段仍判 PASSED（实测）。
+#     覆盖两种引用形态：服务的 `secrets:` 列表项与 `*_FILE: /run/secrets/<name>`。
+DECLARED_SECRETS="$(awk '
+    /^secrets:[[:space:]]*$/ { in_top = 1; next }
+    in_top && /^[^[:space:]]/ { in_top = 0 }
+    in_top && /^[[:space:]]+[A-Za-z0-9_.-]+:/ {
+        line = $0
+        sub(/:.*/, "", line)
+        gsub(/^[[:space:]]+/, "", line)
+        print line
+    }
+' "${COMPOSE_FILE}" | sort -u)"
+USED_SECRETS="$( {
+    grep -oE '/run/secrets/[A-Za-z0-9_.-]+' "${COMPOSE_FILE}" 2>/dev/null | sed 's#.*/##'
+    awk '
+        /^[[:space:]]+secrets:[[:space:]]*$/ { in_svc = 1; next }
+        in_svc && /^[[:space:]]*[^[:space:]-]/ { in_svc = 0 }
+        in_svc && /^[[:space:]]*-[[:space:]]*[A-Za-z0-9_.-]+[[:space:]]*$/ {
+            line = $0
+            sub(/^[[:space:]]*-[[:space:]]*/, "", line)
+            gsub(/[[:space:]]+$/, "", line)
+            print line
+        }
+    ' "${COMPOSE_FILE}"
+} | sort -u )"
+MISSING_SECRETS=""
+for sec in ${USED_SECRETS}; do
+    printf '%s\n' "${DECLARED_SECRETS}" | grep -qxF "${sec}" || MISSING_SECRETS="${MISSING_SECRETS} ${sec}"
+done
+if [[ -n "${MISSING_SECRETS}" ]]; then
+    echo "[guard][FAIL] 引用了未在顶层 secrets 声明的 secret:${MISSING_SECRETS}" >&2
+    echo "[guard]       compose up 会直接报 undefined secret；请补齐 secrets: 段或删掉引用。" >&2
+    FAILURES=$((FAILURES+1))
+fi
+
 # 5. 明文密钥硬编码检查（值不得是字面量口令，须走 _FILE / secret；兼容 = 与 YAML : 写法）
 # 旧口径要求 8 个连续无空格字符，`"my secret pass 2026"` 这类含空格口令被放行；现只判
 # 「冒号后有非空字面量」。只取正则命中的片段（-o）再按片段过滤豁免：同一行既有明文
