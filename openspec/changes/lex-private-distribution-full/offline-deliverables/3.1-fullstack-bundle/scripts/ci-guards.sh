@@ -43,11 +43,18 @@ for ep in "${CLOUD_ENDPOINTS[@]}"; do
 done
 
 # 2. 云厂商卷驱动
-if grep -nE "driver:[[:space:]]*(aws|gcp|azure|cloud|efs|ebs|pd)" "${COMPOSE_FILE}" >/dev/null 2>&1; then
-    echo "[guard][FAIL] 发现云厂商专属卷驱动:" >&2
-    grep -nE "driver:[[:space:]]*(aws|gcp|azure|cloud|efs|ebs|pd)" "${COMPOSE_FILE}" | sed 's/^/      /' >&2
-    FAILURES=$((FAILURES+1))
-fi
+#    旧口径只认无引号的 `driver: aws`：`driver: "aws"` / `driver: 'efs'` /
+#    `driver: {name: aws}`（flow 写法）全部漏过，实测三份带云卷驱动的 compose 判
+#    PASSED exit 0。引号与 flow 包裹都要剥掉再看驱动名。
+DRIVER_RE='driver:[[:space:]]*["'"'"']?(aws|gcp|azure|cloud|efs|ebs|pd)["'"'"']?([[:space:]]|,|}|$)'
+DRIVER_FLOW_RE='driver:[[:space:]]*\{[^}]*name:[[:space:]]*["'"'"']?(aws|gcp|azure|cloud|efs|ebs|pd)["'"'"']?'
+for driver_re in "${DRIVER_RE}" "${DRIVER_FLOW_RE}"; do
+    if grep -nE "${driver_re}" "${COMPOSE_FILE}" >/dev/null 2>&1; then
+        echo "[guard][FAIL] 发现云厂商专属卷驱动:" >&2
+        grep -nE "${driver_re}" "${COMPOSE_FILE}" | sed 's/^/      /' >&2
+        FAILURES=$((FAILURES+1))
+    fi
+done
 
 # 3. 镜像 digest 锁定检查
 #    基础设施基础镜像(允许来自公共仓库)；业务/应用镜像必须来自私有 CCR 且 @sha256 锁定。
@@ -192,7 +199,11 @@ fi
 # 键名按 design 的 `(password|secret|key)` 语义补全：旧口径只有 API_KEY / TOKEN 两种
 # 具体写法，`SECRET_KEY: abc` / `PRIVATE_KEY: abc` / `apikey: abc` 全部漏判（实测 PASS）。
 # 只认 `KEY` 结尾的复合名，避免 `keyword` / `monkey` 之类普通词误报。
-SECRET_RE='([A-Za-z0-9_]*PASSWORD|[A-Za-z0-9_]*SECRET|[A-Za-z0-9_]*TOKEN|[A-Za-z0-9_]*KEY)[=:][[:space:]]*["'"'"']?[^[:space:]"'"'"'#$\{]'
+# 带引号键名与 `KEY = value` 间距同样要判：YAML `"POSTGRES_PASSWORD": "hunter2"`
+# / `'API_KEY': abc` / `KEY = value` 旧口径键名首字符必须是字母、冒号必须紧跟，全部
+# 漏判 PASS（实测）。
+SECRET_RE='["'"'"']?([A-Za-z0-9_]*PASSWORD|[A-Za-z0-9_]*SECRET|[A-Za-z0-9_]*TOKEN|[A-Za-z0-9_]*KEY)["'"'"']?[[:space:]]*[=:][[:space:]]*["'"'"']?[^[:space:]"'"'"'#$\{]'
+
 SECRET_SKIP='_FILE|secretKeyRef|valueFrom'
 # 不区分大小写：design §安全与隔离（SMK-20）的 grep 本就是 `(password|secret|key)`；
 # 旧口径只认大写，`password: hunter2` / `secret: x` 整条漏判（实测 PASS）。

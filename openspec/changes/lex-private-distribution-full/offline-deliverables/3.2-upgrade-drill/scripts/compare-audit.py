@@ -168,6 +168,31 @@ def verdict_of(
             "没有可对账字段（记录只含 key/时间戳或被 --ignore 排空）："
             "design §5 要求行数与校验和可比，未比过不能判 PASS"
         )
+    # 只有 row_count 没有校验和：字段名进了 compared_fields，但 design §5 的另一半
+    # （「校验和一致」）从未判过。两侧都缺校验和时签名相同、判 PASS exit 0（实测
+    # `[{"table_name":"law_chunks","row_count":10}]` 两份对账 → PASS）。记录里存在
+    # 校验和字段却全为空串/garbage 时，`_evidence_problem` 会给更具体的指名。
+    present_checksums = {
+        field
+        for field in ("content_checksum", "config_hash")
+        if field in summary["compared_fields"]
+    }
+    if not present_checksums:
+        raise AuditInputError(
+            "没有任何校验和字段（content_checksum/config_hash 均缺席）："
+            "只有行数回答不了「内容有没有变」，design §5 的校验和一致判据未比过"
+        )
+    for label, records in (("baseline", baseline), ("current", current)):
+        if not isinstance(records, list) or not records:
+            continue
+        for position, record in enumerate(records):
+            if not isinstance(record, dict):
+                continue
+            if not any(field in record for field in present_checksums):
+                raise AuditInputError(
+                    f"{label}[{position}] 缺校验和字段"
+                    f"（{sorted(present_checksums)} 均缺席）：行数相同不能证明内容未变"
+                )
     for label, records in (("baseline", baseline), ("current", current)):
         if records is None:
             continue
