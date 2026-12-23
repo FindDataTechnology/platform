@@ -1018,6 +1018,12 @@ export function createWorkEngine({
   }
 
   function settleWithEvidence(task, evidence, { nowMs, executor, catchUp = false, missed = 0, manual = false, startedAt = nowMs, windowStart = null } = {}) {
+    // Settlement ends the task lease: clear the persisted holder/expiry here so
+    // the read face never shows a settled row still owned by a worker. The
+    // deferred path keeps them on purpose until `complete()` settles it, and
+    // stale recovery clears them right before calling this same path.
+    task.leaseHolder = null;
+    task.leaseExpiresAt = null;
     const verdict = evaluateEvidence(task.acceptance, evidence, { judge });
     store.append("evidence", {
       taskId: task.id,

@@ -11,6 +11,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createWorkStore } from "../packages/facet-kernel/src/work-store.js";
 import { createWorkEngine, createSessionHarnessExecutor } from "../packages/facet-kernel/src/work.js";
+import { kernelCapabilities, createSessionHarnessExecutor as kernelSessionExecutor } from "../packages/facet-kernel/src/index.js";
 
 const T0 = Date.parse("2026-12-23T00:00:00.000Z");
 const MIN = 60_000;
@@ -312,4 +313,63 @@ test("tick recovers an expired working one-shot to predicate_failed (nextAt null
   const stillWorking = engine.get("legacy-working");
   assert.equal(stillWorking.state, "working", "working row without leaseExpiresAt is not auto-recovered");
   assert.equal(store.listRecords("evidence", { taskId: "legacy-working" }).length, 0);
+});
+
+test("settlement clears persisted lease metadata (no stale holder/expiry on committed or completed rows)", async () => {
+  const calls = { turns: [], stops: 0 };
+  const store = createWorkStore({ backend: "memory" });
+  const executor = createSessionHarnessExecutor({
+    openSession: async () => makeSession({ text: "ok", stopReason: "end_turn", calls }),
+  });
+  const engine = createWorkEngine({ store, holder: "A", executors: [executor] });
+  engine.declare(harnessCard("lease-cleared"), { now: T0 });
+
+  const result = await engine.tick(T0 + MIN);
+  assert.equal(result.settled[0].state, "committed");
+  const settled = engine.get("lease-cleared");
+  assert.equal(settled.leaseHolder, null, "settled row must not keep its lease holder");
+  assert.equal(settled.leaseExpiresAt, null, "settled row must not keep a stale lease expiry");
+  assert.equal(store.getTask("lease-cleared").leaseHolder, null, "clearing is persisted, not just in memory");
+  assert.equal(store.getTask("lease-cleared").leaseExpiresAt, null);
+
+  // A later tick sees a settled one-shot, not a phantom stale-working row.
+  const later = await engine.tick(T0 + 5 * MIN);
+  assert.equal(later.recovered.length, 0);
+  assert.equal(later.triggers.length, 0);
+  assert.equal(engine.get("lease-cleared").state, "committed");
+
+  // Deferred executions keep lease metadata while working (so recovery can
+  // find them) and clear it when complete() settles the host evidence.
+  const deferredStore = createWorkStore({ backend: "memory" });
+  const deferredExecutor = {
+    name: "deferred-harness",
+    kind: "harness",
+    capabilities: [],
+    async execute() { return { deferred: true, output: "" }; },
+  };
+  const deferredEngine = createWorkEngine({ store: deferredStore, holder: "D", executors: [deferredExecutor] });
+  deferredEngine.declare(recurringHarnessCard("deferred-lease"), { now: T0 });
+  const working = await deferredEngine.tick(T0 + MIN);
+  assert.equal(working.settled[0].state, "working");
+  const inFlight = deferredEngine.get("deferred-lease");
+  assert.equal(inFlight.leaseHolder, "D");
+  assert.ok(Number.isFinite(inFlight.leaseExpiresAt), "working row keeps its lease expiry for recovery");
+
+  const completed = await deferredEngine.complete("deferred-lease", {
+    evidence: { success: true, output: "ok" },
+    now: T0 + 2 * MIN,
+  });
+  assert.equal(completed.state, "committed");
+  const done = deferredEngine.get("deferred-lease");
+  assert.equal(done.leaseHolder, null);
+  assert.equal(done.leaseExpiresAt, null);
+  assert.equal(deferredStore.getTask("deferred-lease").leaseHolder, null);
+});
+
+test("kernel index exports the session harness executor and reports the work route healthy", () => {
+  assert.equal(typeof kernelSessionExecutor, "function");
+  assert.equal(kernelSessionExecutor, createSessionHarnessExecutor);
+  const caps = kernelCapabilities();
+  assert.equal(caps.work.ok, true);
+  assert.equal(caps.work.degraded ?? false, false);
 });
