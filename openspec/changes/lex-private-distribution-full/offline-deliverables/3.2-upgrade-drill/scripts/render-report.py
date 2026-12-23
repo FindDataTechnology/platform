@@ -9,7 +9,7 @@
     <kind>_rollback_diff.json N vs 回退后对比
 
 缺文件时如实写 BLOCKED，不填伪数；判定只认 PASS / FAIL，其余字符串记 INVALID。
-退出码：0=升级与回退均 PASS；1=任一项 FAIL；2=BLOCKED（缺数据）；
+退出码：0=升级与回退均 PASS；1=任一项 FAIL；2=BLOCKED（缺数据）或报告写不出（输入/IO）；
         3=INVALID（对账文件形状不对）。
 """
 from __future__ import annotations
@@ -73,8 +73,36 @@ def row_count(rows, table=None) -> int | None:
         for item in rows:
             if item.get("table_name") == table:
                 return item.get("row_count", 0)
-        return 0
+        # 指定表的行缺席不是「0 行」，是没抓到该项对账：旧口径 return 0 让
+        # 「生成物 contracts 47 → 缺席」渲染成「47 → 0 PASS」（实测）。
+        return None
     return sum(item.get("row_count", 0) for item in rows)
+
+
+def audit_signature(rows, table=None) -> dict | None:
+    """对账数据签名：{table_name: (row_count, 校验和)}；形状不认识返回 None。
+
+    用途是**交叉核对 diff 文件**：`<kind>_diff.json` 是被对比脚本写出来的自述判定，
+    渲染器旧口径照抄它（`verdict=PASS` 即 PASS）。实测把「10 行 → 4 行、校验和变了」
+    的一对审计配上一份 `{"verdict": "PASS"}` 的 diff（换了文件 / 手工写 / 产物错配），
+    报告照样渲染「10 → 4 PASS」并 exit 0。design §5 判定标准写的是「行数不变、
+    校验和一致」，所以行数/校验和对不上时 diff 的 PASS 不成立。
+
+    校验和缺失/空串同样返回 None：只有行数的对账回答不了「内容有没有变」。
+    旧口径把缺席的 `content_checksum` 记成 (row_count, None)，两份都缺时签名相等，
+    纯行数对照会被渲染成「校验和一致」PASS（实测 exit 0）。
+    """
+    if row_count(rows, table) is None:
+        return None
+    selected = [item for item in rows if table is None or item.get("table_name") == table]
+    signature = {}
+    for item in selected:
+        name = item.get("table_name")
+        checksum = item.get("content_checksum", item.get("config_hash"))
+        if not isinstance(checksum, str) or not checksum.strip():
+            return None
+        signature[str(name)] = (item.get("row_count"), checksum)
+    return signature
 
 
 def combine(verdicts: list[str]) -> str:
@@ -109,6 +137,7 @@ def render(docs: dict, rdir_label: str) -> tuple[list[str], dict]:
     upgrade_verdicts: list[str] = []
     rollback_verdicts: list[str] = []
     missing: list[str] = []
+    contradictions: list[str] = []
     core_missing = False
     table_lines: list[str] = []
     rollback_lines: list[str] = []
@@ -130,9 +159,11 @@ def render(docs: dict, rdir_label: str) -> tuple[list[str], dict]:
         # 形状不是 list 的对账（把 diff 对象塞进对账槽）同样不是证据。
         def no_evidence(doc) -> bool:
             # 行形状不对（错误字符串 / 缺 row_count）也是没有证据，不是 0 行 PASS
+            # 缺校验和（content_checksum/config_hash 缺席或空串）同样没有可比的摘要：
+            # design §5 要的是「行数不变、校验和一致」两半，少一半就不是证据。
             return (
                 doc is None or doc == [] or not isinstance(doc, list)
-                or row_count(doc, table) is None
+                or audit_signature(doc, table) is None
             )
 
         if no_evidence(post):
@@ -147,6 +178,15 @@ def render(docs: dict, rdir_label: str) -> tuple[list[str], dict]:
             missing.append(diff_name)
         if no_evidence(base) or no_evidence(post):
             upgrade_verdict = "BLOCKED"
+        base_sig = audit_signature(base, table)
+        post_sig = audit_signature(post, table)
+        if base_sig is not None and post_sig is not None and base_sig != post_sig:
+            # 对账数据本身说「变了」，与 diff 自述的 PASS 矛盾：以数据为准判 FAIL。
+            contradictions.append(
+                "{}: 对账数据存在行数/校验和差异，但 {} 自称 PASS".format(kind, diff_name)
+            )
+            if upgrade_verdict in ("PASS", "BLOCKED"):
+                upgrade_verdict = "FAIL"
         upgrade_verdicts.append(upgrade_verdict)
 
         base_n = row_count(base, table)
@@ -167,6 +207,15 @@ def render(docs: dict, rdir_label: str) -> tuple[list[str], dict]:
             missing.append(rb_diff_name)
         if no_evidence(base) or no_evidence(rb):
             rollback_verdict = "BLOCKED"
+        rb_sig = audit_signature(rb, table)
+        if base_sig is not None and rb_sig is not None and base_sig != rb_sig:
+            contradictions.append(
+                "{}: 回退后对账与 N 基线存在行数/校验和差异，但 {} 自称 PASS".format(
+                    kind, rb_diff_name
+                )
+            )
+            if rollback_verdict in ("PASS", "BLOCKED"):
+                rollback_verdict = "FAIL"
         rollback_verdicts.append(rollback_verdict)
 
         rb_n = row_count(rb, table)
@@ -213,12 +262,16 @@ def render(docs: dict, rdir_label: str) -> tuple[list[str], dict]:
     if missing:
         lines += ["", "缺输入（按 BLOCKED 计，不以 0 代替）:"]
         lines += [f"- `{name}`" for name in sorted(set(missing))]
+    if contradictions:
+        lines += ["", "对账数据与 diff 自述矛盾（按数据判 FAIL）:"]
+        lines += [f"- {item}" for item in contradictions]
 
     verdict_block = {
         "audit": "3.2-upgrade-drill",
         "upgrade_integrity": upgrade.lower(),
         "rollback_viability": rollback.lower(),
         "missing": sorted(set(missing)),
+        "contradictions": contradictions,
     }
     lines += ["", "<!-- gate-verdict: {} -->".format(json.dumps(verdict_block, ensure_ascii=False, sort_keys=True))]
     return lines, verdict_block
@@ -243,8 +296,21 @@ def main(argv: list[str] | None = None) -> int:
     out = Path(args[1])
     docs = collect(rdir)
     lines, verdict_block = render(docs, str(rdir))
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("\n".join(lines) + "\n")
+    # 报告写不出是输入/IO 错误（exit 2），不是「任一项 FAIL」（exit 1）：旧口径
+    # 裸栈落成 exit 1，写不出报告的机器被读成升级数据有差异（实测 IsADirectoryError）。
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text("\n".join(lines) + "\n")
+    except OSError as exc:
+        print(
+            f"[render-report][FAIL] 报告写入失败: {type(exc).__name__}: {exc}",
+            file=sys.stderr,
+        )
+        print(
+            "[render-report] 解除: 输出路径须指向可写普通文件（不能是目录，父路径不能是文件）。",
+            file=sys.stderr,
+        )
+        return 2
     print(f"Report rendered: {out}")
     print("upgrade_integrity={} rollback_viability={} missing={}".format(
         verdict_block["upgrade_integrity"],

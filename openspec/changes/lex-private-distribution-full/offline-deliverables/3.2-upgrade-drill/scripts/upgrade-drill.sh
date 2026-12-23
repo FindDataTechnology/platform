@@ -19,6 +19,11 @@ add_blocked() { BLOCKED="${BLOCKED}$1
 command -v docker >/dev/null 2>&1 || add_blocked "docker daemon"
 command -v psql >/dev/null 2>&1 || add_blocked "psql(数据库对账)"
 command -v jq >/dev/null 2>&1 || add_blocked "jq"
+[[ -z "${FD_OPEN_DATA_MCP_DATABASE_URL:-}" ]] && add_blocked "FD_OPEN_DATA_MCP_DATABASE_URL(三类对账都依赖它)"
+MIGRATIONS="${N1_BUNDLE:-<N+1 未给>}/scripts/run-migrations.sh"
+if [[ -n "${N1_BUNDLE}" && -d "${N1_BUNDLE}" && ! -f "${MIGRATIONS}" ]]; then
+    add_blocked "N+1 bundle 缺迁移脚本: ${MIGRATIONS}"
+fi
 
 if [[ -n "${BLOCKED}" ]]; then
     echo "[upgrade-drill][BLOCKED_ENV] 缺少演练前置:" >&2
@@ -29,6 +34,7 @@ if [[ -n "${BLOCKED}" ]]; then
     exit 2
 fi
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TIMESTAMP="$(date -u +%Y%m%d-%H%M%S)"
 REPORT_DIR="reports/upgrade-drill-${TIMESTAMP}"
 mkdir -p "${REPORT_DIR}"
@@ -53,34 +59,34 @@ run_step() {
 # 1. N 版基线
 run_step "加载 N 版环境" "[[ -f '${N_BUNDLE}/.env' ]]"
 run_step "启动 N 版服务" "docker compose -f '${N_BUNDLE}/docker-compose.yaml' up -d"
-run_step "语料基线对账"  "FD_OPEN_DATA_MCP_DATABASE_URL=… bash scripts/audit-corpus.sh > ${REPORT_DIR}/corpus_N_baseline.json"
-run_step "生成物基线对账" "bash scripts/audit-generated.sh > ${REPORT_DIR}/generated_N_baseline.json"
-run_step "配置基线对账"   "bash scripts/audit-config.sh > ${REPORT_DIR}/config_N_baseline.json"
+run_step "语料基线对账"  "bash '${SCRIPT_DIR}/audit-corpus.sh' > ${REPORT_DIR}/corpus_N_baseline.json"
+run_step "生成物基线对账" "bash '${SCRIPT_DIR}/audit-generated.sh' > ${REPORT_DIR}/generated_N_baseline.json"
+run_step "配置基线对账"   "bash '${SCRIPT_DIR}/audit-config.sh' > ${REPORT_DIR}/config_N_baseline.json"
 
 # 2. 备份并升级到 N+1
 run_step "备份 N 版数据卷与配置" "cp '${N_BUNDLE}/.env' ${REPORT_DIR}/.env.N; cp '${N_BUNDLE}/docker-compose.yaml' ${REPORT_DIR}/docker-compose.N.yaml"
 run_step "停止 N 版(保留数据卷)" "docker compose -f '${N_BUNDLE}/docker-compose.yaml' down --remove-orphans"
 run_step "启动 N+1 版(复用数据卷)" "docker compose -f '${N1_BUNDLE}/docker-compose.yaml' up -d"
-run_step "运行 DB 迁移" "scripts/run-migrations.sh"
+run_step "运行 DB 迁移" "bash '${MIGRATIONS}'"
 
 # 3. 升级后对账 + 对比
-run_step "语料升级后对账"  "bash scripts/audit-corpus.sh > ${REPORT_DIR}/corpus_N1_post.json"
-run_step "生成物升级后对账" "bash scripts/audit-generated.sh > ${REPORT_DIR}/generated_N1_post.json"
-run_step "配置升级后对账"   "bash scripts/audit-config.sh > ${REPORT_DIR}/config_N1_post.json"
-run_step "语料对比"  "python3 scripts/compare-audit.py corpus ${REPORT_DIR}/corpus_N_baseline.json ${REPORT_DIR}/corpus_N1_post.json > ${REPORT_DIR}/corpus_diff.json" "0,1"
-run_step "生成物对比" "python3 scripts/compare-audit.py generated ${REPORT_DIR}/generated_N_baseline.json ${REPORT_DIR}/generated_N1_post.json > ${REPORT_DIR}/generated_diff.json" "0,1"
-run_step "配置对比"  "python3 scripts/compare-audit.py config ${REPORT_DIR}/config_N_baseline.json ${REPORT_DIR}/config_N1_post.json > ${REPORT_DIR}/config_diff.json" "0,1"
+run_step "语料升级后对账"  "bash '${SCRIPT_DIR}/audit-corpus.sh' > ${REPORT_DIR}/corpus_N1_post.json"
+run_step "生成物升级后对账" "bash '${SCRIPT_DIR}/audit-generated.sh' > ${REPORT_DIR}/generated_N1_post.json"
+run_step "配置升级后对账"   "bash '${SCRIPT_DIR}/audit-config.sh' > ${REPORT_DIR}/config_N1_post.json"
+run_step "语料对比"  "python3 '${SCRIPT_DIR}/compare-audit.py' corpus ${REPORT_DIR}/corpus_N_baseline.json ${REPORT_DIR}/corpus_N1_post.json > ${REPORT_DIR}/corpus_diff.json" "0,1"
+run_step "生成物对比" "python3 '${SCRIPT_DIR}/compare-audit.py' generated ${REPORT_DIR}/generated_N_baseline.json ${REPORT_DIR}/generated_N1_post.json > ${REPORT_DIR}/generated_diff.json" "0,1"
+run_step "配置对比"  "python3 '${SCRIPT_DIR}/compare-audit.py' config ${REPORT_DIR}/config_N_baseline.json ${REPORT_DIR}/config_N1_post.json > ${REPORT_DIR}/config_diff.json" "0,1"
 
 # 4. 回退验证 N+1 → N
 run_step "停止 N+1" "docker compose -f '${N1_BUNDLE}/docker-compose.yaml' down --remove-orphans"
 run_step "恢复 N 版配置并启动" "cp ${REPORT_DIR}/docker-compose.N.yaml '${N_BUNDLE}/docker-compose.yaml'; docker compose -f '${N_BUNDLE}/docker-compose.yaml' up -d"
-run_step "回退后语料对账"  "bash scripts/audit-corpus.sh > ${REPORT_DIR}/corpus_rollback.json"
-run_step "回退后生成物对账" "bash scripts/audit-generated.sh > ${REPORT_DIR}/generated_rollback.json"
-run_step "回退后配置对账"   "bash scripts/audit-config.sh > ${REPORT_DIR}/config_rollback.json"
+run_step "回退后语料对账"  "bash '${SCRIPT_DIR}/audit-corpus.sh' > ${REPORT_DIR}/corpus_rollback.json"
+run_step "回退后生成物对账" "bash '${SCRIPT_DIR}/audit-generated.sh' > ${REPORT_DIR}/generated_rollback.json"
+run_step "回退后配置对账"   "bash '${SCRIPT_DIR}/audit-config.sh' > ${REPORT_DIR}/config_rollback.json"
 
 # 5. 回退后对比（回退可用性的判据：与 N 基线逐字段一致）
-run_step "回退语料对比"  "python3 scripts/compare-audit.py corpus ${REPORT_DIR}/corpus_N_baseline.json ${REPORT_DIR}/corpus_rollback.json > ${REPORT_DIR}/corpus_rollback_diff.json" "0,1"
-run_step "回退生成物对比" "python3 scripts/compare-audit.py generated ${REPORT_DIR}/generated_N_baseline.json ${REPORT_DIR}/generated_rollback.json > ${REPORT_DIR}/generated_rollback_diff.json" "0,1"
-run_step "回退配置对比"   "python3 scripts/compare-audit.py config ${REPORT_DIR}/config_N_baseline.json ${REPORT_DIR}/config_rollback.json > ${REPORT_DIR}/config_rollback_diff.json" "0,1"
+run_step "回退语料对比"  "python3 '${SCRIPT_DIR}/compare-audit.py' corpus ${REPORT_DIR}/corpus_N_baseline.json ${REPORT_DIR}/corpus_rollback.json > ${REPORT_DIR}/corpus_rollback_diff.json" "0,1"
+run_step "回退生成物对比" "python3 '${SCRIPT_DIR}/compare-audit.py' generated ${REPORT_DIR}/generated_N_baseline.json ${REPORT_DIR}/generated_rollback.json > ${REPORT_DIR}/generated_rollback_diff.json" "0,1"
+run_step "回退配置对比"   "python3 '${SCRIPT_DIR}/compare-audit.py' config ${REPORT_DIR}/config_N_baseline.json ${REPORT_DIR}/config_rollback.json > ${REPORT_DIR}/config_rollback_diff.json" "0,1"
 
-echo "[upgrade-drill] 完成；渲染报告: python3 scripts/render-report.py ${REPORT_DIR} reports/3.2-upgrade-drill.md"
+echo "[upgrade-drill] 完成；渲染报告: python3 ${SCRIPT_DIR}/render-report.py ${REPORT_DIR} reports/3.2-upgrade-drill.md"

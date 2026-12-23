@@ -64,6 +64,16 @@ def compare_lists(
     base_map = _index(baseline, key_field, "baseline")
     curr_map = _index(current, key_field, "current")
     ignored = (set(VOLATILE_FIELDS) | set(ignore_fields) | {key_field})
+    # 3.2 design §5 的判定是「行数不变、校验和一致」。`--ignore row_count` /
+    # `--ignore content_checksum`（或 config_hash）会把这条判据的两半一起关掉：
+    # 实测 10 行 → 4 行 + 校验和全变，两个都 ignore 后判 PASS exit 0。
+    # 校验和别名算同一个概念：忽略任一个都不算还有校验和判据。
+    checksum_fields = {"content_checksum", "config_hash"}
+    if "row_count" in ignored and ignored & checksum_fields:
+        raise AuditInputError(
+            "ignore 不能同时排除 row_count 与校验和（content_checksum/config_hash）："
+            "design §5 要求「行数不变、校验和一致」，两半都关掉等于没判"
+        )
 
     all_keys = set(base_map) | set(curr_map)
     added = sorted(k for k in all_keys if k in curr_map and k not in base_map)

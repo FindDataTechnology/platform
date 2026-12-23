@@ -247,6 +247,44 @@ class TestRed(FixtureCase):
         self.assertIn("不是目录", err.getvalue())
 
 
+class TestManifestOutputPath(FixtureCase):
+    """--manifest-out 写不出来时必须具名退出，而不是裸栈冒充「校验失败」。"""
+
+    def test_manifest_out_is_directory_is_named_exit_1(self) -> None:
+        # 实测旧口径 IsADirectoryError 栈 + exit 1：退出码与「权重不完整」同码，
+        # 构建机分不清「目录坏」还是「包坏」。
+        out_dir = self.tmp / "out-dir"
+        out_dir.mkdir()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = weights.main(
+                [
+                    "--write-manifest", str(self.weights_dir),
+                    "--manifest-out", str(out_dir),
+                    "--ignore-size-check",
+                ]
+            )
+        self.assertEqual(code, 2)
+        self.assertIn("manifest 写入失败", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
+
+    def test_manifest_out_parent_is_file_is_named_exit_2(self) -> None:
+        blocker = self.tmp / "not-a-dir"
+        blocker.write_text("plain file", encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = weights.main(
+                [
+                    "--write-manifest", str(self.weights_dir),
+                    "--manifest-out", str(blocker / "m.json"),
+                    "--ignore-size-check",
+                ]
+            )
+        self.assertEqual(code, 2)
+        self.assertIn("manifest 写入失败", err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
+
+
 class TestManifestMustBeJudged(FixtureCase):
     """传了 manifest 就必须能真比对：空/缺键 manifest 不得静默放行（fail-open 回归）。"""
 
@@ -325,6 +363,104 @@ class TestManifestMustBeJudged(FixtureCase):
             code = weights.main(["--verify-only", str(self.weights_dir), "--ignore-size-check"])
         self.assertEqual(code, 1)
         self.assertIn("维度不符", err.getvalue())
+
+    def test_manifest_self_declared_totals_must_match_disk(self) -> None:
+        """清单自述 file_count/total_bytes 被改成谎报值：旧口径仍 [verify] OK exit 0（实测）。"""
+        manifest = weights.build_manifest(weights.scan_dir(self.weights_dir))
+        manifest["file_count"] = 3
+        manifest["total_bytes"] = 1
+        report = weights.verify(
+            weights.scan_dir(self.weights_dir),
+            expected_sizes={},
+            expected_manifest=manifest,
+        )
+        self.assertFalse(report["ok"])
+        self.assertEqual(
+            {item["field"] for item in report["manifest_count_mismatch"]},
+            {"file_count", "total_bytes"},
+        )
+
+    def test_manifest_dimensions_and_chunk_format_must_match_library(self) -> None:
+        """清单自述的向量口径（1024 维 / plain_text）就是 task 2.1 的对齐判据。
+
+        旧口径不查这两个字段：dimensions 改成 768、chunk_format 改成 "json" 仍
+        [verify] OK（实测）——把「与现役库向量口径对齐」换成任意声明也绿。
+        """
+        for key, value in (("dimensions", 768), ("chunk_format", "json")):
+            manifest = weights.build_manifest(weights.scan_dir(self.weights_dir))
+            manifest[key] = value
+            report = weights.verify(
+                weights.scan_dir(self.weights_dir),
+                expected_sizes={},
+                expected_manifest=manifest,
+            )
+            self.assertFalse(report["ok"], report)
+            self.assertTrue(
+                any(key in item for item in report["manifest_invalid"]),
+                report["manifest_invalid"],
+            )
+
+    def test_manifest_numeric_fields_must_be_integers(self) -> None:
+        """file_count: "10" / true、total_bytes: "..."：旧口径拿非数字去比 int。
+
+        与磁盘数不等时落 count_mismatch（判词是「规模谎报」而不是「清单形状坏」），
+        相等时直接放行；类型从未校验。
+        """
+        for key, value in (("file_count", "10"), ("file_count", True), ("total_bytes", "100")):
+            manifest = weights.build_manifest(weights.scan_dir(self.weights_dir))
+            manifest[key] = value
+            report = weights.verify(
+                weights.scan_dir(self.weights_dir),
+                expected_sizes={},
+                expected_manifest=manifest,
+            )
+            self.assertFalse(report["ok"], report)
+            self.assertTrue(
+                any("必须是整数" in item for item in report["manifest_invalid"]),
+                report["manifest_invalid"],
+            )
+
+    def test_manifest_file_sha_must_be_hex_digest(self) -> None:
+        """manifest.files[*].sha256 是任意短串：旧口径只查 string，把坏清单说成坏权重。"""
+        manifest = weights.build_manifest(weights.scan_dir(self.weights_dir))
+        manifest["files"]["config.json"]["sha256"] = "deadbeef"
+        report = weights.verify(
+            weights.scan_dir(self.weights_dir),
+            expected_sizes={},
+            expected_manifest=manifest,
+        )
+        self.assertFalse(report["ok"], report)
+        self.assertTrue(
+            any("64 位小写 hex" in item for item in report["manifest_invalid"]),
+            report["manifest_invalid"],
+        )
+
+    def test_cli_flags_manifest_total_mismatch(self) -> None:
+        path = self.tmp / "m.json"
+        self.assertEqual(
+            weights.main(
+                [
+                    "--write-manifest", str(self.weights_dir),
+                    "--manifest-out", str(path),
+                    "--ignore-size-check",
+                ]
+            ),
+            0,
+        )
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["file_count"] = 2
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = weights.main(
+                [
+                    "--verify-only", str(self.weights_dir),
+                    "--manifest", str(path),
+                    "--ignore-size-check",
+                ]
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("清单规模不符: file_count", err.getvalue())
 
 
 class TestDigestIdentity(unittest.TestCase):
