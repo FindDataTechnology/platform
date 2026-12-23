@@ -136,6 +136,16 @@ fs.mkdirSync(workDir, { recursive: true });
 const outDir = path.resolve(arg("out-dir", path.join(os.homedir(), ".facet", "data", "steward-duty", "reports")));
 
 const facetBin = process.env.FACET_BIN || "facet";
+// 2026-12-24 用户决定「全部走 doubao-cdp」：doubao 系 harness 一律注入桌面 CDP 桥
+// （与 tide-run-backlog 同一接缝 FACET_ACP_BIN=scripts/acp-cdp-bridge.mjs）——
+// 原生 `doubao acp serve` 在高负载下 spawnSync ETIMEDOUT（04:56 值守首跑 rc=1）。
+// 关闸沿用 TIDE_DOUBAO_CDP_BRIDGE=0；非 doubao harness 不动。
+const chatEnv = { ...process.env };
+if (["doubao", "doubao-cdp", "doubao-acp"].includes(String(harness ?? "").trim().toLowerCase())) {
+  const rawBridge = process.env.TIDE_DOUBAO_CDP_BRIDGE;
+  const bridgePath = rawBridge === "0" ? "" : (rawBridge || path.join(ROOT, "scripts", "acp-cdp-bridge.mjs"));
+  if (bridgePath && fs.existsSync(bridgePath)) chatEnv.FACET_ACP_BIN = bridgePath;
+}
 const res = spawnSync(
   facetBin,
   [
@@ -147,7 +157,7 @@ const res = spawnSync(
     "--prompt", plan.prompt,
     "--json",
   ],
-  { encoding: "utf8", timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, env: process.env },
+  { encoding: "utf8", timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, env: chatEnv },
 );
 
 const stdout = String(res.stdout ?? "");

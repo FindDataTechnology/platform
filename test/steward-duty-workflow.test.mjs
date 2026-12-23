@@ -61,6 +61,8 @@ function fakeFacetBin(dir) {
   const bin = path.join(dir, "fake-facet.mjs");
   fs.writeFileSync(bin, [
     "#!/usr/bin/env node",
+    "import fs from 'node:fs';",
+    "if (process.env.FAKE_CAPTURE_ENV) fs.writeFileSync(process.env.FAKE_CAPTURE_ENV, JSON.stringify({ facetAcpBin: process.env.FACET_ACP_BIN || null, argv: process.argv.slice(2) }));",
     "const exit = Number(process.env.FAKE_CHAT_EXIT || 0);",
     "if (exit !== 0) { process.stderr.write('fake facet failure\\n'); process.exit(exit); }",
     "process.stdout.write(String(process.env.FAKE_CHAT_REPLY || '{}') + '\\n');",
@@ -297,6 +299,35 @@ test("runner with fake facet: exit codes distinguish healthy(0) / issue(3) / unk
   const rF = runRunner(base, { FACET_BIN: bin, FAKE_CHAT_EXIT: "9", FAKE_CHAT_REPLY: healthyReply });
   assert.equal(rF.status, 1);
   assert.equal(lastJson(rF.stdout).chatOk, false);
+
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("runner routes doubao harness through the CDP bridge (FACET_ACP_BIN), unless killed by TIDE_DOUBAO_CDP_BRIDGE=0", () => {
+  const dir = tmpDir();
+  const fixture = writeFixture(dir, { heartbeatAgeMs: 120, diskFreeGb: 14, diskUsedPercent: 94 });
+  const bin = fakeFacetBin(dir);
+  const reply = JSON.stringify({ ok: true, text: JSON.stringify(HEALTHY), elapsedMs: 42, stopReason: "end_turn", harness: "fake" });
+  const base = ["--duty", "tide-watch", "--fixture", fixture, "--out-dir", path.join(dir, "reports"), "--work-dir", path.join(dir, "work")];
+  const capture = path.join(dir, "captured-env.json");
+  const bridge = path.join(ROOT, "scripts", "acp-cdp-bridge.mjs");
+
+  // default --harness doubao → CDP bridge injected into the facet child env
+  const r1 = runRunner(base, { FACET_BIN: bin, FAKE_CHAT_REPLY: reply, FAKE_CAPTURE_ENV: capture, TIDE_DOUBAO_CDP_BRIDGE: "" });
+  assert.equal(r1.status, 0, r1.stderr + r1.stdout);
+  const c1 = JSON.parse(fs.readFileSync(capture, "utf8"));
+  assert.equal(c1.facetAcpBin, bridge, "doubao harness must ride the desktop CDP bridge");
+  assert.equal(c1.argv[c1.argv.indexOf("--harness") + 1], "doubao");
+
+  // kill switch: TIDE_DOUBAO_CDP_BRIDGE=0 leaves FACET_ACP_BIN unset (native ACP CLI path)
+  const r2 = runRunner(base, { FACET_BIN: bin, FAKE_CHAT_REPLY: reply, FAKE_CAPTURE_ENV: capture, TIDE_DOUBAO_CDP_BRIDGE: "0" });
+  assert.equal(r2.status, 0, r2.stderr + r2.stdout);
+  assert.equal(JSON.parse(fs.readFileSync(capture, "utf8")).facetAcpBin, null);
+
+  // non-doubao harness untouched
+  const r3 = runRunner([...base, "--harness", "claude-acp"], { FACET_BIN: bin, FAKE_CHAT_REPLY: reply, FAKE_CAPTURE_ENV: capture, TIDE_DOUBAO_CDP_BRIDGE: "" });
+  assert.equal(r3.status, 0, r3.stderr + r3.stdout);
+  assert.equal(JSON.parse(fs.readFileSync(capture, "utf8")).facetAcpBin, null);
 
   fs.rmSync(dir, { recursive: true, force: true });
 });
