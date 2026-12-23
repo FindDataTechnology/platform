@@ -114,6 +114,42 @@ export function normalizeFleetWorkspace(value) {
   return { root, members };
 }
 
+// The same declaration arrives a SECOND time when a cast is replayed: the
+// provisioner's dedup anchor answers `deduped: true` with the existing row and
+// never looks at the body again (server/fleet-provisioner.js), so a body-carried
+// `workspace` used to stop dead at the run-domain door — the supply domain said
+// "/srv/new" (or cleared the disk), the run domain kept "/srv/old", and the
+// members' turns kept writing the disk the owner had moved away from. The
+// declaration MUST NOT stop in one host's store (openspec:shared-agent-workspace
+// 「舰队级共享盘声明在运行域同形可读」): a supplied override converges the existing
+// row; an ABSENT one (undefined) leaves it untouched so a re-install stays
+// byte-identical to the pre-change path (no re-declaration on replay).
+// Pure on purpose: the route applies the returned write, so the decision has one
+// testable home (`castWorkspaceUpdate`).
+export function castWorkspaceUpdate(existingWorkspace, override) {
+  if (override === undefined) return { write: false };
+  const next = normalizeFleetWorkspace(override);
+  // The write faces gate on `undefined` before they get here; if a caller feeds a
+  // malformed shape anyway, refuse to write rather than clear someone's disk.
+  if (next === undefined) return { write: false, malformed: true };
+  const current = normalizeFleetWorkspace(existingWorkspace ?? null);
+  // A stored value the normalizer cannot read (a hand-written row, a half
+  // migrated one) has no "same shape" to compare against: converge it.
+  if (current === undefined) return { write: true, workspace: next };
+  return sameDeclaredWorkspace(current, next) ? { write: false } : { write: true, workspace: next };
+}
+
+// Equality of two normalized declarations. `root` is the disk's identity, so it
+// compares verbatim; `members` is an allow-LIST, so its order is not part of the
+// declaration ({"m1","m2"} and {"m2","m1"} name the same team).
+function sameDeclaredWorkspace(a, b) {
+  if (a === null || b === null) return a === b;
+  if (a.root !== b.root) return false;
+  const left = [...a.members].sort();
+  const right = [...b.members].sort();
+  return left.length === right.length && left.every((m, i) => m === right[i]);
+}
+
 // ── Per-member runtime config (enrich-fleet-template-member-config) ──────────
 // The six fields a template member may declare that land on the member row's
 // runtime columns. Listed here so the parser accepts them, the provisioner

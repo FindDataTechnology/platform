@@ -17,7 +17,7 @@ import express from "express";
 import Database from "better-sqlite3";
 import { createFleetDatabase, setFleetDatabase, parseWorkspaceColumn } from "../server/routes/fleets-db.js";
 import { createFleetRoutes } from "../server/routes/fleets.js";
-import { parseFleetTemplate, normalizeFleetWorkspace, workspaceError } from "../server/fleet-template.js";
+import { parseFleetTemplate, normalizeFleetWorkspace, workspaceError, castWorkspaceUpdate } from "../server/fleet-template.js";
 import { provisionFleetFromTemplate } from "../server/fleet-provisioner.js";
 import { composeDescriptor, normalizeWorkspaceTenant, deriveSharedWorkspaceUnit } from "../lib/agent-serving.js";
 import { materializeAgentHome, materializePackHome, podKeyFor, sharedClaimPlan, claimUnitFromDescriptor, workspaceChildEnv } from "../agent-runner/compose.js";
@@ -222,6 +222,85 @@ test("from-template handler wires req.body.workspace into provisionFleetFromTemp
   const block = src.slice(start, next > 0 ? next : src.length);
   assert.match(block, /normalizeFleetWorkspace\(req\.body\.workspace\)/, "读请求体 workspace 并归一化");
   assert.match(block, /workspace:\s*workspaceOverride/, "把归一化结果传给装台器");
+});
+
+// 重铸（re-cast）收敛：装台器的 dedup anchor 只回既有行，不再看请求体
+// （server/fleet-provisioner.js：`if (existing) return { ok: true, fleet: existing,
+// deduped: true }`）。于是「供给域把盘挪了/清了 → 再铸一次」在运行域拿到 200，
+// 行里还是旧盘，成员的 turn 继续往主人已经搬走的那块盘写——声明停在了供给域
+// 库里，正是 delta 第一条要求禁的那件事。本条判据两半：
+//   ① 真装台器 + 真库上证明 dedup 确实吞掉覆盖（缺陷本体，不是设想）；
+//   ② `castWorkspaceUpdate` 的决定 + 落库后读回，证明重新铸队能收敛。
+// 接线（路由真的用它）由本项目既有的源码断言方式钉住（end-to-end HTTP 交 CI）。
+test("重铸带 workspace：dedup 不再吞掉声明，既有行收敛到新盘（含显式清空）", async () => {
+  const db = dbAt("recast");
+  // ① 真装台器在既有舰队上返回 deduped，请求体的 workspace 被吞掉。
+  const manifest = {
+    fleet: {
+      name: "T",
+      workspace: { root: "/srv/tpl" },
+      members: [{ ref: "a", title: "A", target: { kind: "existing-persona", id: "p1" } }],
+    },
+  };
+  const deps = {
+    db,
+    resolveExisting: () => true,
+    catalogAgentIds: () => new Set(),
+    reconcile: async () => {},
+    syncMemoryPolicy: async () => ({ ok: true }),
+  };
+  const first = await provisionFleetFromTemplate({ packId: "pack_recast", version: 1, manifest, ownerEmail: "o@x", workspace: { root: "/srv/old" }, deps });
+  assert.equal(first.ok, true);
+  const again = await provisionFleetFromTemplate({ packId: "pack_recast", version: 1, manifest, ownerEmail: "o@x", workspace: { root: "/srv/new" }, deps });
+  assert.equal(again.deduped, true, "前提：同 pack 同 owner 走 dedup");
+  assert.equal(
+    db.getFleet(again.fleet.id).workspace.root,
+    "/srv/old",
+    "前提：装台器的 dedup 通道不看请求体——这一半必须由路由补上，否则声明留在旧盘",
+  );
+
+  // ② 路由用的决定函数：把供给域的新声明收敛到既有行。
+  const plan = castWorkspaceUpdate(db.getFleet(again.fleet.id).workspace, { root: "/srv/new" });
+  assert.equal(plan.write, true, "盘根变了必须写");
+  assert.deepEqual(plan.workspace, { root: "/srv/new", members: [] });
+  db.updateFleet(again.fleet.id, { workspace: plan.workspace });
+  assert.equal(db.getFleet(again.fleet.id).workspace.root, "/srv/new", "收敛后运行域读回新盘");
+
+  // 未携带（undefined）= 不动既有行：重装不能变成重新声明（逐字节老行为）。
+  assert.deepEqual(castWorkspaceUpdate(db.getFleet(again.fleet.id).workspace, undefined), { write: false });
+  assert.equal(db.getFleet(again.fleet.id).workspace.root, "/srv/new");
+
+  // 同一份声明再来一次（members 顺序不算声明的一部分）→ 不写。
+  assert.deepEqual(castWorkspaceUpdate({ root: "/srv/new", members: ["m1", "m2"] }, { root: "/srv/new", members: ["m2", "m1"] }), { write: false });
+  // members 变了 = 允许清单变了，必须写（少写一个就把受限盘还给全队）。
+  assert.deepEqual(castWorkspaceUpdate({ root: "/srv/new", members: ["m1"] }, { root: "/srv/new", members: ["m1", "m2"] }), {
+    write: true,
+    workspace: { root: "/srv/new", members: ["m1", "m2"] },
+  });
+
+  // 显式 null（供给域清空共享盘）必须清到运行域，而不是留着旧盘继续被写。
+  const cleared = castWorkspaceUpdate(db.getFleet(again.fleet.id).workspace, null);
+  assert.equal(cleared.write, true);
+  assert.equal(cleared.workspace, null);
+  db.updateFleet(again.fleet.id, { workspace: cleared.workspace });
+  assert.equal(db.getFleet(again.fleet.id).workspace, null, "清空后读回 null（不是 {}）");
+  // 本来就没声明 + 再次 null：无写的必要。
+  assert.deepEqual(castWorkspaceUpdate(null, null), { write: false });
+
+  // 库里的形状读不懂（手改行）→ 以供给域声明为准收敛，不把它当成「已一致」。
+  assert.deepEqual(castWorkspaceUpdate({ root: "   " }, { root: "/srv/fixed" }), { write: true, workspace: { root: "/srv/fixed", members: [] } });
+  // 坏的下发（写面已 400，这里兜底）→ 不写，绝不清掉别人的盘。
+  assert.deepEqual(castWorkspaceUpdate({ root: "/srv/keep", members: [] }, { root: "   " }), { write: false, malformed: true });
+
+  // 接线：from-template 在 deduped 分支上用 castWorkspaceUpdate 并回报结果。
+  const src = fs.readFileSync(new URL("../server/routes/fleets.js", import.meta.url), "utf8");
+  const start = src.indexOf('router.post("/from-template"');
+  const nextRoute = src.indexOf("router.", start + 10);
+  const block = src.slice(start, nextRoute > 0 ? nextRoute : src.length);
+  assert.match(block, /out\.deduped && workspaceOverride !== undefined/, "只在 deduped 且显式携带时收敛");
+  assert.match(block, /castWorkspaceUpdate\(out\.fleet\?\.workspace \?\? null, workspaceOverride\)/s, "用同一决定函数");
+  assert.match(block, /updateFleet\(out\.fleet\.id, \{ workspace: plan\.workspace \}/, "把结果写回既有行");
+  assert.match(block, /out\.workspaceSynced = true/, "回报真的写了，不静默");
 });
 
 // ── 租约键：tenant 是组合期派生，不是声明的一部分 ───────────────────────────

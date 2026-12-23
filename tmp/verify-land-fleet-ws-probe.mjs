@@ -26,7 +26,7 @@ const { createFleetDatabase, setFleetDatabase } = await import(path.join(REPO, "
 const { createFleetRoutes } = await import(path.join(REPO, "server/routes/fleets.js"));
 const express = (await import("express")).default;
 const { provisionFleetFromTemplate } = await import(path.join(REPO, "server/fleet-provisioner.js"));
-const { parseFleetTemplate, normalizeFleetWorkspace, workspaceError } = await import(path.join(REPO, "server/fleet-template.js"));
+const { parseFleetTemplate, normalizeFleetWorkspace, workspaceError, castWorkspaceUpdate } = await import(path.join(REPO, "server/fleet-template.js"));
 const { composeDescriptor, deriveSharedWorkspaceUnit } = await import(path.join(REPO, "lib/agent-serving.js"));
 const { materializeAgentHome, materializePackHome, sharedClaimPlan, claimUnitFromDescriptor, SHARED_CLAIM_MODE, workspaceChildEnv } = await import(path.join(REPO, "agent-runner/compose.js"));
 const { resolveTurnFleetWorkspace } = await import(path.join(REPO, "server/fleet-shared-workspace.js"));
@@ -1035,6 +1035,39 @@ await judgeAsync("S22 坏 workspace JSON 行读回 null，列表/详情不 500�
   } finally {
     await new Promise((r) => server.close(r));
   }
+});
+
+await judgeAsync("S23 重铸带 workspace：装台器 dedup 吞掉的覆盖必须由既有行收敛（含显式清空）", async () => {
+  // 真装台器 + 真库：dedup anchor 只回既有行、不看请求体，于是「供给域挪盘后
+  // 再铸一次」拿到 200 却还写旧盘。路由用 castWorkspaceUpdate 收敛既有行——
+  // 这里把那一半判定原样跑一遍，证明收敛后运行域读面看到的是新盘。
+  const db = createFleetDatabase({ file: path.join(ROOT, "s23-recast.db") });
+  const manifest = {
+    fleet: {
+      name: "T",
+      workspace: { root: "/srv/tpl" },
+      members: [{ ref: "a", title: "A", target: { kind: "existing-persona", id: "p1" } }],
+    },
+  };
+  const deps = { db, resolveExisting: () => true, catalogAgentIds: () => new Set(), reconcile: async () => {}, syncMemoryPolicy: async () => ({ ok: true }) };
+  const first = await provisionFleetFromTemplate({ packId: "pack_recast", version: 1, manifest, ownerEmail: "o@x", workspace: { root: "/srv/old" }, deps });
+  assert.equal(first.ok, true);
+  const again = await provisionFleetFromTemplate({ packId: "pack_recast", version: 1, manifest, ownerEmail: "o@x", workspace: { root: "/srv/new" }, deps });
+  assert.equal(again.deduped, true, "前提：同 pack 同 owner 的重铸走 dedup");
+  assert.equal(db.getFleet(again.fleet.id).workspace.root, "/srv/old", "前提：装台器 dedup 通道不看请求体（缺陷本体）");
+
+  const plan = castWorkspaceUpdate(db.getFleet(again.fleet.id).workspace, { root: "/srv/new" });
+  assert.equal(plan.write, true, "盘根变了必须写");
+  db.updateFleet(again.fleet.id, { workspace: plan.workspace });
+  assert.equal(db.getFleet(again.fleet.id).workspace.root, "/srv/new", "收敛后运行域读回新盘");
+
+  const clear = castWorkspaceUpdate(db.getFleet(again.fleet.id).workspace, null);
+  assert.equal(clear.write, true, "显式 null 必须清到运行域（否则成员继续写主人已清掉的盘）");
+  db.updateFleet(again.fleet.id, { workspace: clear.workspace });
+  assert.equal(db.getFleet(again.fleet.id).workspace, null);
+  assert.deepEqual(castWorkspaceUpdate(null, undefined), { write: false }, "未携带 = 不动既有行（重装不重新声明）");
+  db.close();
+  return { firstRoot: "/srv/old", convergedRoot: "/srv/new", cleared: null };
 });
 
 const failed = results.filter((r) => r.status !== "PASS");

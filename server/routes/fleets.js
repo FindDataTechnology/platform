@@ -179,7 +179,7 @@ import { compareVersions } from "../pack-projection.js";
 import { resolveReadPolicy, applyReadPolicy } from "../../lib/pack-memory.js";
 import { memoryRefClientFor, memoryRefSlug } from "../memory-refs.js";
 import * as engine from "../../task-engine.js";
-import { exportFleetToTemplate, buildPromotionContent, normalizeFleetWorkspace } from "../fleet-template.js";
+import { exportFleetToTemplate, buildPromotionContent, normalizeFleetWorkspace, castWorkspaceUpdate } from "../fleet-template.js";
 import { createConfigChangeProposal, runIterationCast, retryIterationCast } from "../fleet-iteration.js";
 import { provisionFleetFromTemplate, upgradeFleetFromTemplate } from "../fleet-provisioner.js";
 import { fleetBindingHealth } from "../../lib/fleet-binding-health.js";
@@ -2976,6 +2976,26 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
           return res.status(422).json({ error: out.error, code: "params-invalid", errors: out.errors ?? [] });
         }
         return res.status(400).json({ error: out.error });
+      }
+      // Re-cast convergence (land-fleet-workspace-shared-agent-declaration): the
+      // provisioner's dedup anchor answers `deduped: true` with the existing row
+      // and never reads the body again, so a body-carried `workspace` used to
+      // stop at this door — the supply domain said "/srv/new" (or cleared the
+      // disk) and the run domain answered 200 with the OLD root, still being
+      // written by the members' turns. The declaration MUST NOT stay in one
+      // host's store (openspec:shared-agent-workspace「舰队级共享盘声明在运行域
+      // 同形可读」), so a SUPPLIED override converges the existing row here. An
+      // absent one (undefined) writes nothing: a re-install stays byte-identical
+      // to the pre-change path. `workspaceSynced` reports what actually happened,
+      // so a client can never read "unchanged" as "applied".
+      if (out.deduped && workspaceOverride !== undefined) {
+        const plan = castWorkspaceUpdate(out.fleet?.workspace ?? null, workspaceOverride);
+        if (plan.write && out.fleet?.id) {
+          out.fleet = db.updateFleet(out.fleet.id, { workspace: plan.workspace }, auditMeta(req, "POST /api/fleets/from-template workspace sync"));
+          out.workspaceSynced = true;
+        } else {
+          out.workspaceSynced = false;
+        }
       }
       // Team plugins land with the team (2.1): recomputed from every live
       // declaration, so a re-provision of an existing team is also a repair.
