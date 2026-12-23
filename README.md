@@ -198,3 +198,22 @@ Divider / Stack / Text 这类纯静态的留在 CSS 层，不包装。
 **但优先级不在这一行。** 加组件的边际价值已经接近零（每个 13 行、antd 都有）；真正卡价值的是两件：
 ① 真实存量项目的技术栈与页面量级（工具已就绪，缺真实数据）；② 多 agent 并发写同一批页面时的 ACL 与审计。
 迁移流水线这条已经通了（`packs/ds-migrate`，在 `legacy-demo` 上头到尾验过），下一步是拿真实项目跑第一轮。
+
+## 使用画像：`npm run usage`（0.10.0 起）
+
+组件库不只知道"契约长什么样"，还得知道"业务到底怎么用它"。`scripts/usage-report.mjs` 把
+传感面事件与业务仓源码两维合起来，出一份 `data/telemetry/summary.json`（机器）＋一段人读摘要。
+
+```bash
+cd <业务仓> && node <ds 路径>/scripts/usage-report.mjs          # 默认读 ./src 与 ./data/telemetry
+node scripts/usage-report.mjs --since 2026-12-01 --check        # 巡检：退出码说话
+node scripts/usage-report.mjs --json | jq '.neverAdopted'       # 给 agent/自动化
+```
+
+它回答的三个问题，都是"改契约"之前必须先看的：
+
+1. **过度设计**：`unusedProps` —— 契约声明的字段业务从没传过（`children/key/ref` 这类结构位已排除）。
+2. **白设计**：`neverAdopted` —— 契约有、代码里一次没写。
+3. **盲区**：`adoptedIdle` —— 代码里写了、运行时一次没跑到（差异就是没测到的分支）。
+
+运行时事件只证明"跑到的那些"，所以静态一维不能省；只靠运行时会把未打开的分支误判成"组件没人用"。
