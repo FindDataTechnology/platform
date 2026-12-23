@@ -45,6 +45,8 @@
 //   node scripts/check-snapshot-base-lineage.mjs --deployed-sha 8897e9b --candidate-mirror
 //   node scripts/check-snapshot-base-lineage.mjs --deployed-from-pod platform --candidate <sha>
 //     （pod 读不到时自动按 ② 快照提交注释 → ③ ArgoCD 回落；--argocd-app 默认 all-services-prod）
+//   node scripts/check-snapshot-base-lineage.mjs --json --deployed-from-pod platform --candidate <sha>
+//     （--json：stdout 只吐一行 {code, why, losses, source}，人读信息走 stderr；paas_ci_mirror_sync.sh 靠它读三态）
 //   node scripts/check-snapshot-base-lineage.mjs --self-test
 //
 // --candidate-mirror  从 mirror 仓的现 HEAD 读 BUILD-INFO.json 的 baseCommit
@@ -378,6 +380,13 @@ function main() {
     const i = args.indexOf(n);
     return i >= 0 && args[i + 1] && !args[i + 1].startsWith("--") ? args[i + 1] : d;
   };
+  // --json：stdout 只吐一行 {code, why, losses, source}，人读的进度/诊断一律走 stderr。
+  // 调用方（paas_ci_mirror_sync.sh）用 JSON.parse 读三态；本脚本此前没有实现这个开关，
+  // stdout 是人读行 → 解析永远失败 → 谱系被当成 unreadable，连续 N 拍后降级跳过闸（连真断也跳过）。
+  const jsonMode = flag("--json");
+  const emitJson = (code, why) => {
+    if (jsonMode) process.stdout.write(`${JSON.stringify({ code, why: String(why ?? ""), losses: [], source: null })}\n`);
+  };
 
   if (flag("--self-test")) {
     process.exit(selfTest());
@@ -396,7 +405,9 @@ function main() {
   } else {
     const podName = val("--deployed-from-pod");
     if (flag("--deployed-from-pod") && !podName) {
-      console.error("judge   ⊘ --deployed-from-pod 缺值（要 deploy 名，例：platform）。判不出不是通过。");
+      const why = "--deployed-from-pod 缺值（要 deploy 名，例：platform）。判不出不是通过。";
+      console.error(`judge   ⊘ ${why}`);
+      emitJson(2, why);
       process.exit(2);
     }
     const attempts = [];
@@ -424,10 +435,11 @@ function main() {
         `           kubectl -n argocd get application ${val("--argocd-app", "all-services-prod")} -o json\n` +
         "         或显式给出基线：--deployed <sha> / --deployed-sha <tag>。",
       );
+      emitJson(2, `在役基线三源都取不到（${res.failures.map((f) => f.source).join(" / ")}）`);
       process.exit(2);
     }
     deployedInfo = res;
-    console.log(
+    (jsonMode ? console.error : console.log)(
       `  在役基线 ${String(deployedInfo.base).slice(0, 9)}   ← source=${deployedInfo.source}（${deployedInfo.detail}）`,
     );
   }
@@ -443,8 +455,9 @@ function main() {
 
   const r = check(deployed, candidate);
   const src = `  [source=${deployedInfo.source}]`;
+  const human = jsonMode ? console.error : console.log;
   if (r.code === 0) {
-    console.log(`lineage  ✓ ${r.why}${src}`);
+    human(`lineage  ✓ ${r.why}${src}`);
   } else if (r.code === 1) {
     console.error(`✗ ${r.why}${src}\n`);
     if (r.losses?.length) {
@@ -458,6 +471,9 @@ function main() {
     );
   } else {
     console.error(`judge   ⊘ 判不出：${r.why}（判不出不是通过）`);
+  }
+  if (jsonMode) {
+    process.stdout.write(`${JSON.stringify({ code: r.code, why: r.why, losses: r.losses ?? [], source: deployedInfo.source })}\n`);
   }
   process.exit(r.code);
 }
