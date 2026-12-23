@@ -3,6 +3,7 @@
 //
 // Run: node --test fd-payments/test/payment-callback.test.mjs
 import { describe, it } from "node:test";
+import net from "node:net";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { epaySign, epaySignBase } from "../src/channels/epay.js";
@@ -462,5 +463,76 @@ describe("真跑：回调经真实 socket 进服务", () => {
     assert.equal(body.ok, false);
     assert.equal(body.acknowledge, false, "不回 success，让渠道继续重试");
     assert.equal(await store.getWallet("alice"), null, "一分钱都没入账");
+  });
+});
+
+// 服务壳的输入边界（spec「对外一个稳定接口」的可用性一侧）：请求目标是网络来的
+// 任意字节，解析失败必须落成 4xx，而不是把整个账本进程打死。2026-12-23 真 TCP
+// 实测：`GET //[` 让 `new URL` 在 try 外抛 TypeError → 进程 exit，所有在途结算
+// 一起丢；坏百分号编码则被误报成 500 store-unavailable（「库挂了」的谎）。
+describe("真跑：畸形请求目标不许打死进程 / 谎报库故障", () => {
+  const sendRaw = (port, raw) =>
+    new Promise((resolve) => {
+      const socket = net.connect(port, "127.0.0.1", () => socket.write(raw));
+      let data = "";
+      socket.on("data", (chunk) => {
+        data += chunk.toString("utf8");
+      });
+      socket.on("close", () => resolve(data));
+      socket.on("error", () => resolve(data));
+      setTimeout(() => {
+        socket.destroy();
+        resolve(data);
+      }, 3000);
+    });
+
+  it("非法 request-target ⇒ 400 且进程仍活着（下一笔正常请求照样成交）", async (t) => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const created = await intent(service);
+    const server = createServer({ service });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    t.after(async () => {
+      server.closeAllConnections?.();
+      await new Promise((resolve) => server.close(resolve));
+    });
+    const port = server.address().port;
+
+    const hostile = await sendRaw(port, "GET //[ HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+    assert.match(hostile, /^HTTP\/1\.1 400 /, "畸形 target 是 400，不是进程消失");
+    assert.match(hostile, /invalid-argument/);
+
+    const base = `http://127.0.0.1:${port}`;
+    const health = await fetch(`${base}/health`, { headers: { connection: "close" } });
+    assert.equal(health.status, 200, "进程还活着：同一个 server 仍能响应");
+
+    const notify = epayNotify({ outTradeNo: created.order.id, money: "1.00" });
+    const credited = await fetch(`${base}/channels/epay/notify?${new URLSearchParams(notify)}`, {
+      headers: { connection: "close" },
+    });
+    assert.equal(credited.status, 200);
+    assert.equal((await store.getWallet("alice")).balance, 1_00, "畸形请求之后资金链路仍正常");
+  });
+
+  it("坏百分号编码 ⇒ 400 invalid-argument（不是 500 store-unavailable）", async (t) => {
+    const { service } = createTestService({ idFactory: counterIds() });
+    const server = createServer({ service });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    t.after(async () => {
+      server.closeAllConnections?.();
+      await new Promise((resolve) => server.close(resolve));
+    });
+    const base = `http://127.0.0.1:${server.address().port}`;
+
+    const bad = await sendRaw(
+      server.address().port,
+      "GET /wallet/%E0%A4%A HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n",
+    );
+    assert.match(bad, /^HTTP\/1\.1 400 /);
+    assert.match(bad, /invalid-argument/);
+    assert.equal(/store-unavailable/.test(bad), false, "调用方的坏 URL 不是账本库故障");
+
+    const encoded = await fetch(`${base}/wallet/a%20b`, { headers: { connection: "close" } });
+    assert.equal(encoded.status, 200, "合法编码不受影响");
+    assert.equal((await encoded.json()).owner, "a b");
   });
 });

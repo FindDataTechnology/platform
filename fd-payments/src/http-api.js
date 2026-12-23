@@ -52,11 +52,20 @@ export function createHttpApi({ service } = {}) {
 
   async function dispatch({ method = "GET", pathname = "/", body = {}, query = {} } = {}) {
     const verb = String(method).toUpperCase();
-    const segments = String(pathname)
-      .split("?")[0]
-      .split("/")
-      .filter(Boolean)
-      .map((segment) => decodeURIComponent(segment));
+    // 路径段来自网络：坏百分号编码（`%E0%A4%A`）会让 decodeURIComponent 抛
+    // URIError。不接住的话它穿过 handle() 的 PaymentsError 分支，在 HTTP 层被
+    // 当成 500 store-unavailable —— 把「调用方发了坏 URL」谎报成「账本库挂了」，
+    // 直接调用 api.handle 的调用方还会拿到裸异常。
+    let segments;
+    try {
+      segments = String(pathname)
+        .split("?")[0]
+        .split("/")
+        .filter(Boolean)
+        .map((segment) => decodeURIComponent(segment));
+    } catch {
+      return fail("invalid-argument", "路径含非法百分号编码");
+    }
 
     // GET /wallet/:owner
     if (verb === "GET" && segments.length === 2 && segments[0] === "wallet") {

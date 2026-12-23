@@ -35,8 +35,18 @@ export function createServer({ service, maxBodyBytes = 1_000_000 } = {}) {
   const api = createHttpApi({ service });
 
   return createHttpServer(async (req, res) => {
-    const url = new URL(req.url, "http://fd-payments.local");
     try {
+      // 请求目标也来自网络：`new URL` 对畸形 target（如 `//[`）会抛 TypeError。
+      // 它必须在 try 里——放在外面时一个未认证的畸形请求就能把整个账本进程打死
+      // （2026-12-23 真 TCP 实测：进程 exit，所有在途结算一起丢）。
+      let url;
+      try {
+        url = new URL(req.url ?? "/", "http://fd-payments.local");
+      } catch {
+        res.writeHead(400, { "content-type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ ok: false, code: "invalid-argument", reason: "请求目标不是合法 URL" }));
+        return;
+      }
       const body = req.method === "POST" ? await readBody(req, maxBodyBytes) : {};
       const result = await api.handle({
         method: req.method,
