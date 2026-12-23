@@ -161,6 +161,23 @@ const auditValues = (row) => AUDIT_FIELDS.map((field) => row[field] ?? null);
 const ledgerValues = (entry) =>
   LEDGER_FIELDS.map((field) => (JSON_COLUMNS.has(field) ? JSON.stringify(entry[field] ?? {}) : (entry[field] ?? null)));
 
+const uniqueViolation = (error) => error?.code === "23505";
+
+/**
+ * `INSERT ... ON CONFLICT (idempotency_key) DO NOTHING` **只仲裁那一条唯一约束**：
+ * 撞同一张表的 PRIMARY KEY 不受它保护，Postgres 会抛 23505 并中止整个事务
+ * （此后同一事务里任何查询都报 `current transaction is aborted`）。所以这类
+ * 冲突不能像「幂等键冲突」那样回头再读旧行，只能在抛出点翻成契约错误。
+ * 内存实现（store/memory.js）对同一输入也报 idempotency-conflict——两侧同口径。
+ */
+function primaryKeyConflict(error, { table, id, idempotencyKey }) {
+  return paymentsError(
+    "idempotency-conflict",
+    `${table} 主键 ${id} 已存在（幂等键 ${idempotencyKey}）——疑似主键撞车，不得覆盖旧行（${error?.constraint ?? "unique violation"}）`,
+    { id, idempotency_key: idempotencyKey, constraint: error?.constraint ?? null },
+  );
+}
+
 /** 唯一约束冲突（23505）→ duplicate-order；其他错误原样抛（不把库错误伪装成业务错误）。 */
 function asDuplicateOrder(error) {
   if (error?.code !== "23505") return error;
@@ -268,7 +285,15 @@ export function createPostgresStore({
     await exec.query(SQL.walletInsert, [draft.owner, at]);
 
     // 2) 先抢幂等键。返回空行 = 这个键已经有人写过 → 只读旧行，余额一个字节都不动。
-    const inserted = await exec.query(SQL.ledgerInsert, ledgerValues(draft));
+    let inserted;
+    try {
+      inserted = await exec.query(SQL.ledgerInsert, ledgerValues(draft));
+    } catch (error) {
+      // ON CONFLICT 只覆盖 idempotency_key；撞 ledger.id 的 23505 会中止事务，
+      // 不能再查旧行。翻成与内存实现相同的契约错误（见 primaryKeyConflict 注释）。
+      if (!uniqueViolation(error)) throw error;
+      throw primaryKeyConflict(error, { table: "ledger", id: draft.id, idempotencyKey: draft.idempotency_key });
+    }
     if (affected(inserted) === 0) {
       const existing = await findLedgerByIdempotencyKey(exec, draft.idempotency_key);
       if (!existing) {
@@ -465,7 +490,13 @@ export function createPostgresStore({
       delivered_at: null,
     };
 
-    const inserted = await exec.query(SQL.pendingInsert, pendingValues(row));
+    let inserted;
+    try {
+      inserted = await exec.query(SQL.pendingInsert, pendingValues(row));
+    } catch (error) {
+      if (!uniqueViolation(error)) throw error;
+      throw primaryKeyConflict(error, { table: "pending_quota", id: row.id, idempotencyKey: key });
+    }
     if (affected(inserted) === 0 || !inserted.rows[0]) {
       const existing = await findPendingQuotaByKey(exec, key);
       if (!existing) {
