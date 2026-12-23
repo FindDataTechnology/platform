@@ -221,6 +221,26 @@ out="$(bash "${SCRIPT}" "${TMP}/flow-image.yaml" 2>&1)"; rc=$?
     && grep -q 'evil.example.com/biz:latest' <<<"${out}"
 check "flow-style business image is inspected and reds" $?
 
+# 15b. YAML 键名带引号或空格：`"image": "svc:latest"` / `image : "svc:latest"` 都是
+#      合法 YAML，旧口径只认紧贴的裸 `image:`，两条都抽不到——未锁 digest、非私有仓库
+#      的业务镜像整份 compose 判 PASSED exit 0（实测）。镜像 inventory 必须认这两种写法。
+cat > "${TMP}/quoted-image-key.yaml" <<'YAML'
+services:
+  a:
+    "image": "evil.example.com/acme/quoted:latest"
+  b:
+    image : "evil.example.com/acme/spaced:latest"
+secrets:
+  pg_password: {file: ./x}
+  minio_user: {file: ./x}
+  minio_password: {file: ./x}
+YAML
+out="$(bash "${SCRIPT}" "${TMP}/quoted-image-key.yaml" 2>&1)"; rc=$?
+[[ ${rc} -eq 1 ]] \
+    && grep -q 'evil.example.com/acme/quoted:latest' <<<"${out}" \
+    && grep -q 'evil.example.com/acme/spaced:latest' <<<"${out}"
+check "quoted/space image keys are inventoried and red" $?
+
 # 16. `SECRET_KEY` / `PRIVATE_KEY` / `apikey` 字面量：design SMK-20 的键名语义是
 #     `(password|secret|key)`，旧口径只认 PASSWORD/SECRET/API_KEY/TOKEN 四种具体写法，
 #     这三类全部漏判 PASS（实测）。复合键名以 KEY 结尾都要抓。

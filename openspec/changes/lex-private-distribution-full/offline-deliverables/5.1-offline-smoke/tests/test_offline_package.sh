@@ -343,6 +343,39 @@ grep -q "| SMK-21 | 镜像 digest 锁定 | FAIL |" "${TMP}/rt.md" \
     && grep -q '{{POSTGRES_IMAGE}}' "${TMP}/rt.md"
 check "SMK-21 keeps template placeholders in the image inventory" $?
 
+# 26) YAML 键名带引号或空格：`"image": "...:latest"` / `image : "...:latest"` 是合法
+#     YAML，旧口径只认紧贴的裸 `image:`，两条未锁镜像都抽不到，SMK-21 打
+#     `PASS | 1 个镜像均锁 digest`（实测）。inventory 必须认这两种写法。
+mkdir -p "${TMP}/quoted-image-bundle"
+cat > "${TMP}/quoted-image-bundle/docker-compose.yaml" <<'YAML'
+services:
+  a:
+    image: "ccr.ccs.tencentyun.com/fd-lex/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  b:
+    "image": "evil.example.com/acme/quoted:latest"
+  c:
+    image : "evil.example.com/acme/spaced:latest"
+YAML
+MCP_URL=http://127.0.0.1:1 API_URL=http://127.0.0.1:1 SUP_URL=http://127.0.0.1:1 \
+    OFFLINE_PROBE_URL=http://127.0.0.1:1 \
+    bash "${SMOKE}" "${TMP}/quoted-image-bundle" --report-out "${TMP}/rq.md" >/dev/null 2>&1
+grep -q "| SMK-21 | 镜像 digest 锁定 | FAIL |" "${TMP}/rq.md" \
+    && grep -q 'evil.example.com/acme/quoted:latest' "${TMP}/rq.md" \
+    && grep -q 'evil.example.com/acme/spaced:latest' "${TMP}/rq.md"
+check "SMK-21 inventories quoted/space image keys" $?
+
+# 27) 冒号后带空格的引号键名口令：`"POSTGRES_PASSWORD": "hunter2"` 是合法 YAML，
+#     旧口径键名首字符必须是字母、冒号必须紧跟，整条漏判 SMK-20 打 PASS（实测）。
+#     守卫侧（3.1）早已认这种写法，冒烟器口径必须对齐。
+mkdir -p "${TMP}/quoted-secret-bundle"
+printf 'services:\n  db:\n    image: postgres@sha256:%s\n    environment:\n      "POSTGRES_PASSWORD": "hunter2"\n' \
+    "$(printf 'a%.0s' {1..64})" > "${TMP}/quoted-secret-bundle/docker-compose.yaml"
+MCP_URL=http://127.0.0.1:1 API_URL=http://127.0.0.1:1 SUP_URL=http://127.0.0.1:1 \
+    OFFLINE_PROBE_URL=http://127.0.0.1:1 \
+    bash "${SMOKE}" "${TMP}/quoted-secret-bundle" --report-out "${TMP}/rqs.md" >/dev/null 2>&1
+grep -q "| SMK-20 | 密钥不硬编码 | FAIL |" "${TMP}/rqs.md"
+check "SMK-20 catches a quoted literal secret key" $?
+
 echo "----"
 echo "shell_assertions=$((pass + fail)) failed=${fail}"
 [[ ${fail} -eq 0 ]]
