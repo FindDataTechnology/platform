@@ -236,7 +236,8 @@ def validate(manifest: Any) -> Dict[str, Any]:
                     )
             if included is True:
                 manifest_path = block.get("sha256_manifest")
-                if not isinstance(manifest_path, str) or not manifest_path:
+                # 纯空白不是路径：旧口径只查 `not manifest_path`（空串），`"   "` 判绿（实测）。
+                if not _nonempty_str(manifest_path):
                     errors.append(
                         f"data_packages.{name}.included=true 时 sha256_manifest 不得为空"
                     )
@@ -263,7 +264,8 @@ def validate(manifest: Any) -> Dict[str, Any]:
                             )
                 if name == "wenshu":
                     record = block.get("legal_review_record")
-                    if not isinstance(record, str) or not record:
+                    # 空白审核记录不是「有法务审核」：旧口径只查空串（实测 `"   "` 判绿）。
+                    if not _nonempty_str(record):
                         errors.append(
                             "data_packages.wenshu.included=true 时 legal_review_record 不得为空"
                         )
@@ -358,9 +360,8 @@ def validate(manifest: Any) -> Dict[str, Any]:
             if "build_command" in provenance and not _nonempty_str(command):
                 errors.append(f"provenance.build_command 必须是非空字符串: {command!r}")
             sha = provenance.get("builder_sha")
-            if "builder_sha" in provenance and (
-                not isinstance(sha, str) or not sha
-            ):
+            # 空白提交号无法复核「这份 bundle 由谁构建」：旧口径只查空串（实测 `"   "` 判绿）。
+            if "builder_sha" in provenance and not _nonempty_str(sha):
                 errors.append(f"provenance.builder_sha 必须是非空字符串: {sha!r}")
 
     return {

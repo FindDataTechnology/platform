@@ -127,6 +127,47 @@ for sec in "${REQUIRED_SECRETS[@]}"; do
     fi
 done
 
+# 4b. 引用但未声明的 secret：compose 在 up 前置校验就报 "undefined secret"，
+#     容器根本起不来；旧口径只查三个必需项是否定义，`_FILE: /run/secrets/logto_secret`
+#     配一份没有 `logto_secret:` 的 secrets 段仍判 PASSED（实测）。
+#     覆盖两种引用形态：服务的 `secrets:` 列表项与 `*_FILE: /run/secrets/<name>`。
+# 解析 secrets 段一律用纯 bash + 正则：旧口径这两处走 awk，最小 PATH（无 awk）下
+# 两段都返回空串——DECLARED_SECRETS 与 USED_SECRETS 同时为空，悬空引用循环不执行，
+# `logto_secret` 未声明也判 PASSED、exit 0（实测）。缺工具不得改变判定。
+DECLARED_SECRETS=""
+in_top=0
+while IFS= read -r line; do
+    if [[ "${line}" =~ ^secrets:[[:space:]]*$ ]]; then in_top=1; continue; fi
+    if [[ ${in_top} -eq 1 && ! "${line}" =~ ^[[:space:]] ]]; then in_top=0; continue; fi
+    if [[ ${in_top} -eq 1 && "${line}" =~ ^[[:space:]]+([A-Za-z0-9_.-]+): ]]; then
+        DECLARED_SECRETS="${DECLARED_SECRETS}${BASH_REMATCH[1]}"$'\n'
+    fi
+done < "${COMPOSE_FILE}"
+DECLARED_SECRETS="$(printf '%s' "${DECLARED_SECRETS}" | sort -u)"
+
+USED_ENTRIES=""
+in_svc=0
+while IFS= read -r line; do
+    if [[ "${line}" =~ ^[[:space:]]+secrets:[[:space:]]*$ ]]; then in_svc=1; continue; fi
+    if [[ ${in_svc} -eq 1 && "${line}" =~ ^[[:space:]]*[^[:space:]-] ]]; then in_svc=0; fi
+    if [[ ${in_svc} -eq 1 && "${line}" =~ ^[[:space:]]*-[[:space:]]*([A-Za-z0-9_.-]+)[[:space:]]*$ ]]; then
+        USED_ENTRIES="${USED_ENTRIES}${BASH_REMATCH[1]}"$'\n'
+    fi
+done < "${COMPOSE_FILE}"
+USED_SECRETS="$( {
+    grep -oE '/run/secrets/[A-Za-z0-9_.-]+' "${COMPOSE_FILE}" 2>/dev/null | sed 's#.*/##'
+    printf '%s' "${USED_ENTRIES}"
+} | sort -u )"
+MISSING_SECRETS=""
+for sec in ${USED_SECRETS}; do
+    printf '%s\n' "${DECLARED_SECRETS}" | grep -qxF "${sec}" || MISSING_SECRETS="${MISSING_SECRETS} ${sec}"
+done
+if [[ -n "${MISSING_SECRETS}" ]]; then
+    echo "[guard][FAIL] 引用了未在顶层 secrets 声明的 secret:${MISSING_SECRETS}" >&2
+    echo "[guard]       compose up 会直接报 undefined secret；请补齐 secrets: 段或删掉引用。" >&2
+    FAILURES=$((FAILURES+1))
+fi
+
 # 5. 明文密钥硬编码检查（值不得是字面量口令，须走 _FILE / secret；兼容 = 与 YAML : 写法）
 # 旧口径要求 8 个连续无空格字符，`"my secret pass 2026"` 这类含空格口令被放行；现只判
 # 「冒号后有非空字面量」。只取正则命中的片段（-o）再按片段过滤豁免：同一行既有明文
