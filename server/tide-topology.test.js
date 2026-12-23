@@ -2056,6 +2056,108 @@ test("red: an unresolvable built-in tool face is booked, never thrown out of the
   }
 });
 
+// The sibling case above closes the STRING half: a face name the rules table
+// cannot resolve used to throw (or, before the resolver, kill the verdict). The
+// TYPE half was still open: the guard read `typeof toolFace === "string"`, so a
+// non-string declaration was indistinguishable from "no face declared" and the
+// verdict came back clean. Measured 2026-12-24 on the clean export of the live
+// pack (`git archive HEAD`, manifest sha256 `90065df2b165`): `resources.toolFace
+// = 42` on the proposer returned `ok=true codes=[]`. The publish gate books the
+// shape (`lib/pack-manifest.js:2724`), but this validator is handed staged
+// copies and raw manifests, and its own Scenario bans every value outside the six
+// faces — not only the string ones.
+test("red: a declared built-in tool face that is not a string is booked, never read as absent", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const proposerOf = (m) => m.agents.find((a) => a.id === "tide-proposer");
+
+  // Green half on real data: the live face is a resolvable string, so the rows
+  // below cannot be firing by accident.
+  assert.equal(typeof proposerOf(rolesManifest).resources.toolFace, "string");
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(live.ok, true, JSON.stringify(live.errors));
+
+  // Negative control: NOT declaring a face is a different axis and must stay
+  // clean — otherwise this guard would red every role that simply has none.
+  const absent = clone(rolesManifest);
+  delete proposerOf(absent).resources.toolFace;
+  const absentRes = validateTideTopology({ rolesManifest: absent, fleetManifest });
+  assert.ok(
+    !absentRes.errors.some((e) => e.code === "TIDE_ROLE_TOOL_FACE_UNKNOWN"),
+    `an absent built-in face must not be booked: ${JSON.stringify(absentRes.errors)}`,
+  );
+
+  for (const [label, face] of [
+    ["42", 42],
+    ["{ name: 'docs' }", { name: "docs" }],
+    ["['docs']", ["docs"]],
+    ["''", ""],
+  ]) {
+    const m = clone(rolesManifest);
+    proposerOf(m).resources.toolFace = face;
+    let res = null;
+    assert.doesNotThrow(() => {
+      res = validateTideTopology({ rolesManifest: m, fleetManifest });
+    }, `${label}: the validator must return a verdict, not throw`);
+    assert.equal(res.ok, false, `${label}: an unreadable built-in face must not read green`);
+    const row = res.errors.find((e) => e.code === "TIDE_ROLE_TOOL_FACE_UNKNOWN");
+    assert.ok(row, `${label}: no TIDE_ROLE_TOOL_FACE_UNKNOWN row: ${JSON.stringify(res.errors)}`);
+    assert.match(row.error, /tide-proposer/, `${label}: the row must name the role`);
+    assert.match(row.error, /not one of (code|docs|merge|orchestrate|review|verify)/, `${label}: the row must name the legal faces`);
+    // The MCP half of the same verdict must survive the malformed face.
+    assert.ok(
+      !res.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN"),
+      `${label}: the untouched MCP face must not be dragged red: ${JSON.stringify(res.errors)}`,
+    );
+  }
+});
+
+// The Scenario's third clause — "同一次判词里的其余行（MCP 面）不得被异常或该行吞掉" —
+// had no judge. Measured 2026-12-24: replacing the `else` branch in
+// `proposerFaceViolations` with `{ rows.push(...); return rows; }` (swallowing
+// the browser / search scans that follow) left this suite 54/54 green, because
+// every unreadable-face case declares no browser or search server and every
+// browser case declares a resolvable face — the two halves were only ever judged
+// in SEPARATE verdicts. A single verdict carrying both shapes is the only thing
+// that can notice the swallow.
+test("red: an unreadable built-in face must not swallow the rest of the same verdict", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const m = clone(rolesManifest);
+  // Shape A — the unreadable built-in face (the row that must not eat the rest).
+  m.agents.find((a) => a.id === "tide-proposer").resources.toolFace = 42;
+  // Shape B — a browser-class server on the DECLARATION face, the channel only
+  // the post-level ban can see (nothing is delivered for it).
+  m.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["snapshot"] });
+  m.agents.find((a) => a.id === "tide-proposer").resources.mcpTools["playwright-mcp"] = ["snapshot"];
+
+  const res = validateTideTopology({ rolesManifest: m, fleetManifest });
+  const codesSeen = res.errors.map((e) => e.code);
+  assert.equal(res.ok, false, JSON.stringify(res.errors));
+  assert.ok(
+    res.errors.some((e) => e.code === "TIDE_ROLE_TOOL_FACE_UNKNOWN" && /tide-proposer/.test(e.error) && e.error.includes("42")),
+    `the unreadable face lost its own row: ${JSON.stringify(codesSeen)}`,
+  );
+  assert.ok(
+    res.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /pack declaration server/.test(e.error) && /playwright-mcp/.test(e.error),
+    ),
+    `the unreadable face swallowed the browser row from the same verdict: ${JSON.stringify(codesSeen)}`,
+  );
+
+  // Green half: the same browser shape WITHOUT the malformed face still books
+  // its row — this case must be firing on the swallow, not on the browser half.
+  const clean = clone(m);
+  delete clean.agents.find((a) => a.id === "tide-proposer").resources.toolFace;
+  const cleanRes = validateTideTopology({ rolesManifest: clean, fleetManifest });
+  assert.ok(
+    !cleanRes.errors.some((e) => e.code === "TIDE_ROLE_TOOL_FACE_UNKNOWN"),
+    `an absent face must stay clean: ${JSON.stringify(cleanRes.errors)}`,
+  );
+  assert.ok(
+    cleanRes.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /playwright-mcp/.test(e.error)),
+    `the browser row must survive on its own: ${JSON.stringify(cleanRes.errors)}`,
+  );
+});
+
 // The browser ban has three declaration faces and the delivered face. The
 // delivered half and the declaration-plus-delivery half each have a case; the
 // DECLARATION-ONLY half (the proposer's `mcpTools` names a browser server it

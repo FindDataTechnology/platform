@@ -247,8 +247,19 @@ export function proposerFaceViolations({ roleTools, agent, delivered }) {
     faces.push([`delivered face from '${server}'`, Array.isArray(leaves) ? leaves : []]);
   }
   const toolFace = agent?.resources?.toolFace;
-  if (typeof toolFace === "string" && toolFace.length > 0) {
-    const rules = resolveToolFace(toolFace);
+  // A DECLARED built-in face must resolve to one of the six. The guard used to be
+  // `typeof toolFace === "string" && toolFace.length > 0`, so a staged copy
+  // declaring a non-string face was read as "no face declared at all": measured
+  // 2026-12-24 on the clean export of the live pack, `resources.toolFace = 42`
+  // returned `ok=true codes=[]`. The publish gate (`lib/pack-manifest.js:2724`)
+  // does book the shape, but this validator is handed staged copies and raw
+  // manifests too, and its own Scenario says "不在六面枚举" without restricting
+  // that to strings — a value it cannot resolve is an unjudgeable face, not a
+  // clean one. Absent (`undefined` / `null`) stays clean: not declaring a face is
+  // a different axis. Book it; never throw (that class is the row below).
+  if (toolFace !== undefined && toolFace !== null) {
+    const shown = typeof toolFace === "string" ? `'${toolFace}'` : JSON.stringify(toolFace) ?? String(toolFace);
+    const rules = typeof toolFace === "string" && toolFace.length > 0 ? resolveToolFace(toolFace) : null;
     if (rules) faces.push(["built-in allow rules", rules.allow]);
     // An unresolvable built-in face is not a clean face. Before this branch the
     // call to `toolFaceRules` THREW out of `validateTideTopology`, so the whole
@@ -260,7 +271,7 @@ export function proposerFaceViolations({ roleTools, agent, delivered }) {
         kind: "toolFace",
         code: "TIDE_ROLE_TOOL_FACE_UNKNOWN",
         face: toolFace,
-        error: `role 'tide-proposer' declares built-in tool face '${toolFace}' which is not one of ${TOOL_FACE_NAMES.join("|")} — an unresolvable built-in face cannot be judged clean`,
+        error: `role 'tide-proposer' declares built-in tool face ${shown} which is not one of ${TOOL_FACE_NAMES.join("|")} — an unresolvable built-in face cannot be judged clean`,
       });
   }
   const booked = new Set();

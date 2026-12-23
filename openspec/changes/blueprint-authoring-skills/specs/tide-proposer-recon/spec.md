@@ -19,8 +19,8 @@
 
 #### Scenario: 内置工具面不可解析时判红，不得抛异常
 
-- **WHEN** 提案岗的 `resources.toolFace` 不在六面枚举（`orchestrate` / `docs` / `code` / `review` / `verify` / `merge`）内——例如 `web-browser` / `playwright`；staged 副本或尚未过发布闸的原始 manifest 就是这种输入
-- **THEN** `validateTideTopology` MUST NOT 抛异常，SHALL 返回 `ok=false` 并至少一条 `TIDE_ROLE_TOOL_FACE_UNKNOWN`，错误文本点名 `tide-proposer`、该面名与合法枚举；同一次判词里的其余行（MCP 面）不得被异常吞掉。判官读内置面时 MUST 把「解析不到」读成红，而不是直接调材质化器 `toolFaceRules`（后者对未知名字仍须抛错——那是发布闸的语义，不是校验器的）；活 pack 上该判据零命中
+- **WHEN** 提案岗的 `resources.toolFace` 不在六面枚举（`orchestrate` / `docs` / `code` / `review` / `verify` / `merge`）内——例如 `web-browser` / `playwright`；**或该字段被声明成非字符串**（`42` / `{ name: "docs" }` / `["docs"]` / 空串），staged 副本或尚未过发布闸的原始 manifest 就是这两种输入
+- **THEN** `validateTideTopology` MUST NOT 抛异常，SHALL 返回 `ok=false` 并至少一条 `TIDE_ROLE_TOOL_FACE_UNKNOWN`，错误文本点名 `tide-proposer`、该值（原样，非字符串按 JSON 形状）与合法枚举；同一次判词里的其余行（MCP 面）不得被异常或该行吞掉。判官读内置面时 MUST 把「解析不到」读成红，而不是直接调材质化器 `toolFaceRules`（后者对未知名字仍须抛错——那是发布闸的语义，不是校验器的）。**非字符串那半边**：声明成非字符串与「未声明」MUST 分开判——前者是本条的红，后者（`undefined` / `null`）不声明内置面，属另一条轴，MUST NOT 被本判据连坐；pack schema（`lib/pack-manifest.js` 的 `resources.toolFace` 枚举）虽同样判该形状，但校验器拿到的常是 staged/原始 manifest，不得因「别处会挡」而把不可解析的面读绿。活 pack 上该判据零命中
 
 #### Scenario: 浏览器族 server + 中性叶
 

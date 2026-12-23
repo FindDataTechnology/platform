@@ -1251,7 +1251,67 @@ scenario("RECON1e", "内置工具面不可解析时判红，不得抛异常", ()
     );
     out.push({ face, ok: res.ok, codes: codes(res) });
   }
+  // The TYPE half: a declared face that is not a string used to be read as "no
+  // face declared", so the whole verdict came back clean — measured 2026-12-24 on
+  // the clean pack export, `resources.toolFace = 42` → `ok=true codes=[]`. The
+  // Scenario bans every value outside the six faces, not only the string ones.
+  for (const [face, token] of [
+    [42, "42"],
+    [{ name: "docs" }, '{"name":"docs"}'],
+    [["docs"], '["docs"]'],
+    ["", "''"],
+  ]) {
+    const m = clone(rolesManifest);
+    m.agents.find((a) => a.id === "tide-proposer").resources.toolFace = face;
+    let res = null;
+    let threw = null;
+    try {
+      res = validateTideTopology({ rolesManifest: m, fleetManifest });
+    } catch (err) {
+      threw = err;
+    }
+    expect(threw === null, `validator threw on non-string toolFace ${JSON.stringify(face)}: ${threw?.message}`);
+    expect(res.ok === false, `non-string toolFace ${JSON.stringify(face)} read green`);
+    expect(
+      has(res, "TIDE_ROLE_TOOL_FACE_UNKNOWN", "tide-proposer", token),
+      `no TIDE_ROLE_TOOL_FACE_UNKNOWN naming ${token}: ${JSON.stringify(codes(res))}`,
+    );
+    out.push({ face: JSON.stringify(face), ok: res.ok, codes: codes(res) });
+  }
+  // Negative control: NOT declaring a face is a different axis, so it must stay
+  // clean — otherwise the guard reds every role that simply has none.
+  const absent = clone(rolesManifest);
+  delete absent.agents.find((a) => a.id === "tide-proposer").resources.toolFace;
+  const absentRes = validateTideTopology({ rolesManifest: absent, fleetManifest });
+  expect(
+    !absentRes.errors.some((e) => e.code === "TIDE_ROLE_TOOL_FACE_UNKNOWN"),
+    `an absent built-in face must not be booked: ${JSON.stringify(codes(absentRes))}`,
+  );
+  // The Scenario's third clause — the unreadable face must not swallow the rest
+  // of the SAME verdict. Measured 2026-12-24: a `return rows` right after that
+  // row left every judge green, because no case carried both shapes in one
+  // verdict. This shape does: unreadable face + declaration-only browser server.
+  const combined = clone(rolesManifest);
+  combined.agents.find((a) => a.id === "tide-proposer").resources.toolFace = 42;
+  combined.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["snapshot"] });
+  combined.agents.find((a) => a.id === "tide-proposer").resources.mcpTools["playwright-mcp"] = ["snapshot"];
+  const combinedRes = validateTideTopology({ rolesManifest: combined, fleetManifest });
+  expect(
+    has(combinedRes, "TIDE_ROLE_TOOL_FACE_UNKNOWN", "tide-proposer", "42"),
+    `combined verdict lost the unreadable-face row: ${JSON.stringify(codes(combinedRes))}`,
+  );
+  expect(
+    combinedRes.ok === false &&
+      combinedRes.errors.some(
+        (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /pack declaration server/.test(e.error) && /playwright-mcp/.test(e.error),
+      ),
+    `the unreadable face swallowed the browser row from the same verdict: ${JSON.stringify(codes(combinedRes))}`,
+  );
+  console.log(
+    `[RECON1e] combined unreadable face + declaration-only browser server: ok=${combinedRes.ok} codes=${JSON.stringify(codes(combinedRes))} (want both rows)`,
+  );
   console.log(`[RECON1e] ${JSON.stringify(out)} (want ok=false each)`);
+  console.log(`[RECON1e] absent face stays clean: ok=${absentRes.ok} codes=${JSON.stringify(codes(absentRes))}`);
   return out;
 });
 
