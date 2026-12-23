@@ -337,8 +337,20 @@ function changeApprovalOf(changeId, { repo = REPO } = {}) {
 // tick — 1,643 crash attempts in a day (the root cause is fixed in
 // tide-task-plan.js; this preflight is the second line, so ANY future
 // build-time refusal costs one skip line instead of a crash loop).
-export function planBuildableOf(changeId, { repo = REPO } = {}) {
-  const changeDir = path.join(repo, "openspec", "changes", changeId);
+export function planBuildableOf(changeId, { repo = REPO, allowArchived = false } = {}) {
+  let changeDir = path.join(repo, "openspec", "changes", changeId);
+  // 已归档 change（2026-12-23 实测）：steward 回合对 archive 里的 change 仍要能
+  // buildable（plan 从 archive/*-<id>/tasks.yaml 读回来，见 run-backlog 的
+  // resolvePlanPathFor）。其他轮 allowArchived=false，archived 的照旧 heldBack。
+  const hasPlanFile = (dir) => existsSync(path.join(dir, "tasks.yaml")) || existsSync(path.join(dir, "tasks.md"));
+  // 两个形态都要回退：changes/<id>/ 不存在；或只剩 ghost notes/（无 tasks.yaml/tasks.md）。
+  if (allowArchived && !hasPlanFile(changeDir)) {
+    const archiveRoot = path.join(repo, "openspec", "changes", "archive");
+    try {
+      const hit = readdirSync(archiveRoot).find((d) => d === changeId || d.endsWith(`-${changeId}`)) || null;
+      if (hit) changeDir = path.join(archiveRoot, hit);
+    } catch { /* unreadable archive = unbuildable as before */ }
+  }
   // 2026-12-20: test fixtures (and orphaned ledger rows) used to pass because a
   // missing tasks.yaml returned ok:true; the pump then dispatched phantom
   // changes created by tests against production PG. A change is only buildable
@@ -2684,6 +2696,25 @@ export async function main() {
   } catch { /* probe failure = pre-guard behaviour */ }
   const _archivedPre = new Set();
   for (const id of changeIds) if (archivedOf(id)) _archivedPre.add(id);
+  // archived change 的未收口 merge 卡（2026-12-23 实测）：archive 已被 steward step3 合进
+  // main 后 change 目录从 changes/ 消失 → _archivedPre 把整条 change 剔出本轮（归档的
+  // 不该被派发/返修）。但 merge 占位卡 bl-<id>--merge 可能还没 done（ready/failed/blocked）：
+  // 归档只证明交付在 main，不证明卡收口；剔掉后 steward 的「确定性 regate 收口」永远跑不到
+  // 它（P1 tide-landing-truthful / P3 tide-merge-queue-preview-ci 实测：归档后从 steward 候选
+  // 消失，drive --steward 只列 tide-change-db-first）。steward 轮把这类 change 当正常候选
+  // （archived 置空）：admit → 确定性 regate → 判不过才派 LLM 回合（run-backlog 会从 archive
+  // 找回 plan）。其他轮不受影响：archivedMergeOpen 只在 stewardMode 填充。
+  const archivedMergeOpen = new Set();
+  if (stewardMode) {
+    try {
+      for (const line of sql(
+        `SELECT change_id FROM task_ledger WHERE task_id LIKE '%-merge' AND change_id IS NOT NULL AND status IN ('ready','offered','blocked','failed')`,
+      )) {
+        const id = String(line).split("|")[0].trim();
+        if (id && _archivedPre.has(id)) archivedMergeOpen.add(id);
+      }
+    } catch { /* probe failure = pre-guard behaviour */ }
+  }
   // Pool control reader (tide-pool-control-has-reader 1.1): read the pause/drain
   // tables once per round. Missing table / unreadable DB fails OPEN (= stock
   // behaviour, no control state) — the control face must never crash the pump.
@@ -2697,7 +2728,7 @@ export async function main() {
     if (!m) { m = readWorktreeBranchMap(repoPath); worktreeMaps.set(repoPath, m); }
     return m;
   };
-  const changes = changeIds.filter((id) => !_archivedPre.has(id)).map((changeId) => {
+  const changes = changeIds.filter((id) => !_archivedPre.has(id) || archivedMergeOpen.has(id)).map((changeId) => {
     const repo = repoOf(changeId);
     // rework inventories blocked+done+ready: a filed block verdict leaves the
     // judgement card ready (the verdict row is the trigger, the card is where
@@ -2863,7 +2894,7 @@ export async function main() {
         envGatedOnly = tasks.length > 0 && tasks.every((t) => t?.cls === "env-gated");
       }
     } catch { envGatedOnly = false; }
-    return { changeId, repo, cards, implementIds, doneImplementIds, envGatedPendingJudgement: cards.some((t) => t.status !== "done" && (t.kind === "review" || t.kind === "verify") && !t.taskId.endsWith("--merge") && t.gateVerdict === "env_gated_pending"), planGaps, orphanOnly, judgeUnreachable, priority, neverRegistered: firstDispatchMode, archived: archivedOf(changeId, { repo }), approval: changeApprovalOf(changeId, { repo }), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock, envGatedOnly, ...(poolControlState.pausedChanges.has(changeId) ? { poolPaused: true } : {}), ...(poolControlState.drainedChanges.has(changeId) ? { poolDrained: true } : {}) };
+    return { changeId, repo, cards, implementIds, doneImplementIds, envGatedPendingJudgement: cards.some((t) => t.status !== "done" && (t.kind === "review" || t.kind === "verify") && !t.taskId.endsWith("--merge") && t.gateVerdict === "env_gated_pending"), planGaps, orphanOnly, judgeUnreachable, priority, neverRegistered: firstDispatchMode, archived: archivedMergeOpen.has(changeId) ? null : archivedOf(changeId, { repo }), approval: changeApprovalOf(changeId, { repo }), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock, envGatedOnly, ...(poolControlState.pausedChanges.has(changeId) ? { poolPaused: true } : {}), ...(poolControlState.drainedChanges.has(changeId) ? { poolDrained: true } : {}) };
   });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
   // set so the POOL planner sees the honest shape. Steward mode must NOT drop
@@ -3132,7 +3163,7 @@ export async function main() {
     else {
       // Build-time preflight (see planBuildableOf): a refused plan is this
       // round's skip, never a lane that dies after createWave.
-      const buildable = planBuildableOf(p.changeId, { repo: p.repo ?? REPO });
+      const buildable = planBuildableOf(p.changeId, { repo: p.repo ?? REPO, allowArchived: stewardMode });
       if (!buildable.ok) heldBack.push({ changeId: p.changeId, reason: `unbuildable: ${buildable.reason}` });
       else filtered.push(p);
     }
