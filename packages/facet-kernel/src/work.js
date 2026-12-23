@@ -1201,11 +1201,13 @@ export function createWorkEngine({
     const stale = store
       .listTasks(space)
       .filter((task) => task.state === "working" && task.leaseExpiresAt !== undefined && task.leaseExpiresAt !== null)
-      .filter((task) => {
-        const expiresAt = typeof task.leaseExpiresAt === "number" ? task.leaseExpiresAt : Date.parse(task.leaseExpiresAt);
-        return Number.isFinite(expiresAt) && expiresAt <= nowMs;
-      })
-      .sort((a, b) => Number(a.leaseExpiresAt) - Number(b.leaseExpiresAt) || a.id.localeCompare(b.id));
+      .map((task) => ({
+        task,
+        expiresAt: typeof task.leaseExpiresAt === "number" ? task.leaseExpiresAt : Date.parse(task.leaseExpiresAt),
+      }))
+      .filter(({ expiresAt }) => Number.isFinite(expiresAt) && expiresAt <= nowMs)
+      .sort((a, b) => a.expiresAt - b.expiresAt || a.task.id.localeCompare(b.task.id))
+      .map(({ task }) => task);
     for (const task of stale) {
       const deferred = isObject(task.deferred) ? task.deferred : {};
       const executor = {
