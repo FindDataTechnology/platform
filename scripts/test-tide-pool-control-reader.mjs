@@ -217,6 +217,7 @@ function driveFixture() {
   const changes = path.join(work, "openspec", "changes");
   for (const id of ["paused-demo", "drained-demo", "stock-demo"]) {
     fs.mkdirSync(path.join(changes, id), { recursive: true });
+    fs.writeFileSync(path.join(changes, id, "tasks.md"), "# Tasks\n\n- [ ] 1.1 fixture\n");
   }
   const db = path.join(root, "tide.db");
   const q = (s) => execFileSync("sqlite3", [db, s], { encoding: "utf8" });

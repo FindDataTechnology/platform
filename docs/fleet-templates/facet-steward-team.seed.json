@@ -528,6 +528,11 @@
         "scribe": {
           "name": "Scribe"
         }
+      },
+      "skills": {
+        "steward-duty": {
+          "description": "Steward team duty runbook: read-only observation, structured reporting, incident diagnosis, escalation boundaries, and output shape."
+        }
       }
     },
     "ja": {

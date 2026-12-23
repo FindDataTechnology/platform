@@ -338,6 +338,9 @@ test("task.session event records facetSessionId, flotillaSessionId, acpSessionId
     facetSessionId: "facet-abc123",
     flotillaSessionId: "flotilla-def456",
     acpSessionId: "acp-ghi789",
+    model: null,
+    usage: { totalTokens: 1 },
+    cost: null,
   });
 });
 
