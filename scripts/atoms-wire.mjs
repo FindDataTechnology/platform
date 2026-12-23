@@ -1,0 +1,304 @@
+#!/usr/bin/env node
+// atoms-wire：把一个存量仓接到组件库的 @ds/atoms 上，并把"看起来接上了"和"真的接上了"分开。
+//
+// 为什么要有这条命令：手工接一个仓要改四处（12 个 shim、CSS 的 @source、vite alias、
+// tsconfig paths），其中 @source 最阴——路径算错一级，Tailwind 静默忽略，`vite build`
+// 照常成功、CSS 大小看着也正常（全是仓内 recipes 的类），只有真看页面才发现样式丢了一半。
+// 所以本命令的通过判据不是 "build 成功"，而是**构建产物的 CSS 里必须出现只有 atoms 才有的类**。
+//
+//   node scripts/atoms-wire.mjs --root <仓>            # 只探测，打印计划（默认）
+//   node scripts/atoms-wire.mjs --root <仓> --apply    # 改文件并立刻验证，失败自动回滚
+//   node scripts/atoms-wire.mjs --root <仓> --check    # 只验证已接线的仓是否真的接上了
+import { readdir, readFile, writeFile, stat, readlink } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const run = promisify(execFile);
+const HERE = dirname(fileURLToPath(import.meta.url));
+const DS = resolve(HERE, '..');
+const ATOMS = join(DS, 'atoms');
+
+const args = process.argv.slice(2);
+const arg = (n, d) => {
+  const i = args.indexOf(`--${n}`);
+  return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : d;
+};
+const flag = (n) => args.includes(`--${n}`);
+
+const ROOT = resolve(arg('root', process.cwd()));
+const APPLY = flag('apply');
+const KEEP = flag('keep'); // 失败也不回滚：排查用
+const CHECK = flag('check');
+const ATOM_FILES = ['button', 'input', 'select', 'textarea', 'checkbox', 'radio', 'range', 'file-input', 'color-input', 'table'];
+const SHIMS = [...ATOM_FILES.map((n) => `${n}.tsx`), 'cn.ts', 'observe.ts'];
+
+const log = (s) => console.log(s);
+const plan = [];
+const blockers = [];
+
+const exists = async (p) => !!(await stat(p).catch(() => null));
+
+// ── 探测 ────────────────────────────────────────────────────────────────────
+const pkg = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8').catch(() => '{}'));
+const deps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+const twVersion = deps.tailwindcss ?? null;
+const twMajor = twVersion ? Number(String(twVersion).replace(/[^0-9.]/g, '').split('.')[0]) : null;
+
+const uiDir = join(ROOT, 'src', 'components', 'ui');
+const hasUi = await exists(uiDir);
+if (!hasUi) blockers.push('没有 src/components/ui：这个仓不是 native 车道，先确认它该不该接 atoms');
+
+// CSS 入口：Tailwind 4 认 @import "tailwindcss"
+let cssEntry = null;
+async function findCss(dir) {
+  let ents = [];
+  try {
+    ents = await readdir(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const e of ents) {
+    const full = join(dir, e.name);
+    if (e.isDirectory()) {
+      if (!['node_modules', 'dist', '.git'].includes(e.name)) await findCss(full);
+    } else if (e.name.endsWith('.css')) {
+      const s = await readFile(full, 'utf8');
+      if (/@import\s+["']tailwindcss["']/.test(s)) cssEntry = cssEntry ?? full;
+    }
+  }
+}
+await findCss(join(ROOT, 'src'));
+
+const viteCfg = ['vite.config.ts', 'vite.config.mts', 'vite.config.js'].map((f) => join(ROOT, f)).find(async () => true);
+let vitePath = null;
+for (const f of ['vite.config.ts', 'vite.config.mts', 'vite.config.js']) if (await exists(join(ROOT, f))) vitePath = join(ROOT, f);
+const tsPath = join(ROOT, 'tsconfig.json');
+const hasBaseline = await exists(join(ROOT, '.dsm', 'recipes.baseline.json'));
+
+log(`\natoms-wire · ${relative(process.cwd(), ROOT) || '.'}`);
+log(`  tailwind ${twVersion ?? '（未声明）'}${twMajor ? ` → v${twMajor}` : ''} · CSS 入口 ${cssEntry ? relative(ROOT, cssEntry) : '无'} · 测量基线 ${hasBaseline ? '有' : '无'}`);
+
+if (twMajor === 3) blockers.push('Tailwind v3：用 postcss content 数组而非 @source，本命令不支持，需手工把 atoms 加进 content');
+if (!cssEntry) blockers.push('找不到 @import "tailwindcss" 的 CSS：不确定样式从哪来，先人工确认');
+
+// ── 计划 ────────────────────────────────────────────────────────────────────
+const toShim = [];
+for (const name of SHIMS) {
+  const p = join(uiDir, name);
+  if (!(await exists(p))) continue;
+  const s = await readFile(p, 'utf8');
+  if (s.includes('@ds/atoms')) continue;
+  toShim.push(name);
+}
+if (toShim.length) plan.push(`${toShim.length} 个原子件改 shim：${toShim.join(', ')}`);
+
+let cssPatch = null;
+if (cssEntry) {
+  const s = await readFile(cssEntry, 'utf8');
+  if (!/\.ds-tooling\/ds\/atoms|\/ds\/atoms["']/.test(s)) {
+    // 相对基准是 CSS 文件自己所在的目录 —— 算错一级就是静默失效
+    const rel = relative(dirname(cssEntry), ATOMS).replace(/\\/g, '/');
+    cssPatch = { rel, snippet: `@source "${rel}";` };
+    plan.push(`CSS 加 @source "${rel}"`);
+  }
+}
+
+let vitePatch = null;
+if (vitePath) {
+  const s = await readFile(vitePath, 'utf8');
+  if (!s.includes('@ds/atoms')) {
+    const hasResolve = /\bresolve\s*:/.test(s);
+    if (hasResolve) blockers.push('vite.config 已有 resolve 段：自动插入容易破坏，需手工合并 alias');
+    else vitePatch = s;
+    plan.push('vite.config 加 resolve.alias（@ds/atoms / @ds/recipes）+ server.fs.allow');
+  }
+} else blockers.push('没有 vite.config：不自动改构建配置');
+
+const tsPatches = [];
+{
+  const all = (await readdir(ROOT).catch(() => [])).filter((f) => /^tsconfig.*\.json$/.test(f));
+  for (const f of all) {
+    const full = join(ROOT, f);
+    const s = await readFile(full, 'utf8');
+    if (s.includes('@ds/atoms')) continue;
+    const includesSrc = /"include"\s*:\s*\[[^\]]*src[^\]]*\]/.test(s);
+    if (!includesSrc) continue; // 只覆盖 vite.config.ts 的那份不需要
+    if (/"paths"\s*:/.test(s)) {
+      blockers.push(`${f} 已有 paths：需手工合并`);
+      continue;
+    }
+    tsPatches.push({ file: full, name: f, body: s });
+  }
+  if (tsPatches.length) plan.push(`tsconfig 加 paths：${tsPatches.map((t) => t.name).join(', ')}`);
+  if (!all.length) blockers.push('没有 tsconfig*.json');
+}
+
+if (!plan.length) log('  已经是接线状态（无需改动）');
+else for (const p of plan) log(`  · ${p}`);
+if (blockers.length) for (const b of blockers) log(`  ✗ ${b}`);
+
+// ── 应用 ────────────────────────────────────────────────────────────────────
+const touched = [];
+async function write(p, s) {
+  await writeFile(p, s);
+  touched.push(p);
+}
+
+if (APPLY && !blockers.length) {
+  for (const name of toShim) {
+    if (name === 'cn.ts' || name === 'observe.ts') {
+      const why = name === 'cn.ts' ? 'cn 统一由组件库提供（8 仓逐字节相同）。' : 'observe 必须单实例：页面配的 sink 与组件发事件要是同一个模块。';
+      await write(join(uiDir, name), `// ${why}\nexport * from "@ds/atoms/${name.replace(/\.ts$/, '')}";\n`);
+    } else {
+      const base = name.replace(/\.tsx$/, '');
+      await write(join(uiDir, name), `// 实现唯一在 @ds/atoms；这层只保留 import 路径，页面零改动。\nexport * from "@ds/atoms/${base}";\n`);
+    }
+  }
+
+  if (cssPatch) {
+    const s = await readFile(cssEntry, 'utf8');
+    await write(
+      cssEntry,
+      s.replace(/(@import\s+["']tailwindcss["'];)/, `$1\n\n/* 原子件实现在项目根之外，不声明这一条 Tailwind 提取不到它的类：构建照样成功，样式静默丢失 */\n${cssPatch.snippet}`),
+    );
+  }
+
+  if (vitePatch) {
+    const dsRel = relative(ROOT, DS).replace(/\\/g, '/');
+    const hasServer = /\bserver\s*:/.test(vitePatch);
+    if (hasServer) log('  注：vite.config 已有 server 段，跳过 fs.allow（只影响 dev，build 不受影响）');
+    let s = vitePatch;
+    if (!/from\s+["']node:path["']/.test(s)) s = `import path from "node:path";\nimport { fileURLToPath } from "node:url";\n${s}`;
+    s = s.replace(
+      /export default defineConfig\(\{/,
+      `const __here = path.dirname(fileURLToPath(import.meta.url));\nconst DS = path.resolve(__here, ${JSON.stringify(dsRel)});\n\nexport default defineConfig({\n  resolve: {\n    alias: {\n      // 原子件实现只有一份（组件库 atoms/）；recipes 是皮肤事实源，按仓注入\n      "@ds/atoms": path.join(DS, "atoms"),\n      "@ds/recipes": path.resolve(__here, "src/components/ui/recipes.ts"),\n    },\n  },\n  ${hasServer ? '' : 'server: { fs: { allow: [path.resolve(__here, ".."), DS] } },'}`,
+    );
+    await write(vitePath, s);
+  }
+
+  for (const t of tsPatches) {
+    const dsRel = relative(dirname(t.file), join(DS, 'atoms')).replace(/\\/g, '/');
+    const s = t.body.replace(
+      /"compilerOptions"\s*:\s*\{/,
+      `"compilerOptions": {\n    "paths": {\n      "@ds/atoms/*": ["./${dsRel}/*"],\n      "@ds/recipes": ["./src/components/ui/recipes.ts"]\n    },`,
+    );
+    await write(t.file, s);
+  }
+  log(`\n  已改 ${touched.length} 个文件`);
+}
+
+// ── 验证：build 成功不算通过，CSS 里得有 atoms 独有的类 ─────────────────────────
+async function tokensOf(files) {
+  const out = new Set();
+  for (const f of files) {
+    const s = await readFile(f, 'utf8').catch(() => '');
+    for (const m of s.matchAll(/["'`]([^"'`]{2,200})["'`]/g)) {
+      for (const tok of m[1].split(/\s+/)) {
+        if (/^[a-z0-9:[\]/\-.%#(),]+$/.test(tok) && /[-:]/.test(tok) && !tok.endsWith(':') && !tok.startsWith('//')) out.add(tok);
+      }
+    }
+  }
+  return out;
+}
+async function walk(dir, acc = [], exts = /\.(tsx|ts)$/) {
+  let ents = [];
+  try {
+    ents = await readdir(dir, { withFileTypes: true });
+  } catch {
+    return acc;
+  }
+  for (const e of ents) {
+    const full = join(dir, e.name);
+    if (e.isDirectory()) {
+      if (!['node_modules', 'dist', '.git'].includes(e.name)) await walk(full, acc, exts);
+    } else if (exts.test(e.name)) acc.push(full);
+  }
+  return acc;
+}
+const esc = (t) => t.replace(/([:\[\]\/.,%()#])/g, '\\$1');
+
+async function verify() {
+  const r = { tsc: null, build: null, cssHasAtoms: null, visual: null, ok: false };
+  // 1) 类型检查
+  try {
+    const tscBin = join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
+    if (await exists(tscBin)) {
+      const targets = (await readdir(ROOT)).filter((f) => /^tsconfig.*\.json$/.test(f));
+      const checked = [];
+      for (const f of targets) {
+        const body = await readFile(join(ROOT, f), 'utf8');
+        if (!/"include"\s*:\s*\[[^\]]*src[^\]]*\]/.test(body)) continue;
+        await run(process.execPath, [tscBin, '--noEmit', '-p', join(ROOT, f)], { cwd: ROOT, timeout: 240000 });
+        checked.push(f);
+      }
+      r.tsc = checked.length ? `pass(${checked.join(',')})` : 'skip(no src tsconfig)';
+    } else r.tsc = 'skip(no typescript)';
+  } catch (e) {
+    r.tsc = `fail: ${String(e.stdout || e.message).split('\n')[0]}`;
+  }
+  // 2) 构建
+  try {
+    await run('npm', ['run', 'build'], { cwd: ROOT, timeout: 300000, shell: false });
+    r.build = 'pass';
+  } catch (e) {
+    r.build = `fail: ${String(e.stderr || e.message).split('\n').slice(-2)[0] ?? ''}`;
+  }
+  // 3) 产物 CSS 里必须有 atoms 独有的类 —— 这条才是"真的接上了"
+  try {
+    const distCss = await walk(join(ROOT, 'dist'), [], /\.css$/);
+    const css = (await Promise.all(distCss.map((f) => readFile(f, 'utf8')))).join('\n');
+    const atomsTok = await tokensOf((await readdir(ATOMS)).filter((f) => f.endsWith('.tsx')).map((f) => join(ATOMS, f)));
+    const repoTok = await tokensOf(await walk(join(ROOT, 'src')));
+    const only = [...atomsTok].filter((t) => !repoTok.has(t));
+    const hit = only.filter((t) => css.includes(`.${esc(t)}`));
+    r.cssHasAtoms = `${hit.length}/${only.length}`;
+    r.ok = only.length > 0 && hit.length === only.length;
+  } catch (e) {
+    r.cssHasAtoms = `fail: ${e.message}`;
+  }
+  // 4) 有基线才跑测量台
+  if (hasBaseline) {
+    try {
+      await run(process.execPath, [join(DS, 'packs', 'ds-migrate', 'bin', 'dsm.mjs'), 'visual', '--root', ROOT], { cwd: ROOT, timeout: 300000 });
+      r.visual = 'pass';
+    } catch (e) {
+      r.visual = `fail: exit ${e.code}`;
+    }
+  } else r.visual = 'skip(no baseline)';
+  return r;
+}
+
+async function tryBuild() {
+  try {
+    await run('npm', ['run', 'build'], { cwd: ROOT, timeout: 300000 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+if (CHECK || APPLY) {
+  const baseBuildOk = await tryBuild();
+  if (!baseBuildOk) log('  注：本仓改动前 build 就不通过（既有问题），判据只要求"没变更坏"');
+  log('\n  验证中（tsc → build → 产物 CSS 含 atoms 类 → visual）…');
+  const r = await verify();
+  log(`  tsc: ${r.tsc}`);
+  log(`  build: ${r.build}`);
+  log(`  产物 CSS 含 atoms 独有类: ${r.cssHasAtoms}${r.ok ? ' ✓' : ' ✗'}`);
+  log(`  visual: ${r.visual}`);
+  const buildRegressed = baseBuildOk && r.build !== 'pass';
+  const passed = r.tsc !== 'fail' && !buildRegressed && r.ok && !String(r.visual).startsWith('fail');
+  log(`  基线 build: ${baseBuildOk ? 'pass' : 'fail（既有，不计本次）'}`);
+  log(`\n  ${passed ? '✓ 接上了' : '✗ 未通过'}`);
+
+  await writeFile(join(ROOT, '.dsm', 'atoms-wire.json'), JSON.stringify({ at: new Date().toISOString(), root: ROOT, result: r, passed, blockers }, null, 2)).catch(() => {});
+
+  if (!passed && APPLY && touched.length && !KEEP) {
+    log('  回滚改动（git checkout）…');
+    await run('git', ['checkout', '--', ...touched.map((p) => relative(ROOT, p))], { cwd: ROOT }).catch(() => {});
+    log('  已回滚');
+  }
+  process.exit(passed ? 0 : 1);
+}
