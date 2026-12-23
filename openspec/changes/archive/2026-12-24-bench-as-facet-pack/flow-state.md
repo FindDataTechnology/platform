@@ -3,9 +3,9 @@ step1_clarify: done
 step2_explore: done
 step3_blueprint: done
 step4_propose: done
-step5_dispatch: running（真派成功 wave=backlog-1797630844945-q9yq5l（覆盖旧空波 backlog-1797630362043-x909kk）· fleet=drive-first-bench-as-facet-pack-manual3 · 用 repo `node scripts/tide.mjs dispatch` + launcher 环境（TIDE_SESSION_MAX_LIVE=24）· 5 卡入账；1.1 已起 implement#1 worker（harness=claude declared），1.2/2.1/3.1/--merge 排队）
-step6_accept: pending
-step7_archive: pending
+step5_dispatch: done（真派成功 wave=backlog-1797630844945-q9yq5l（覆盖旧空波 backlog-1797630362043-x909kk）· fleet=drive-first-bench-as-facet-pack-manual3 · 用 repo `node scripts/tide.mjs dispatch` + launcher 环境（TIDE_SESSION_MAX_LIVE=24）· 5 卡入账；1.1 已起 implement#1 worker（harness=claude declared），1.2/2.1/3.1/--merge 排队）
+step6_accept: done（2026-12-24 特殊处置 fix 车道：review 2.1 pass / verify 3.1 pass；merge 卡被 pre-existing dirt 挡后由 fix 车道在隔离 worktree 直接落地 origin/main）
+step7_archive: done（openspec archive → 2026-12-24-bench-as-facet-pack；specs/bench-facet-pack 已入主规格）
 
 # 人拍板记录（写具体结论，不写「已确认」）
 decision1_boundary: 用户 2026-12-19 拍板：① 蓝图归属=新建 product-blueprints/team-builder.yaml（私有 key team-builder；uses.domains=[yizuo-platform, facet, bench]，uses.capabilities=[yizuo-cluster, yongyi-memory, zhiyu-communication]）；② 本轮范围=落蓝图 + 先立 1 个 change（知验台 pack 化 bench-as-facet-pack），其余 5 条排后续；③ RBAC 只引用 agent-rbac 的统一裁决模型，未落地前未知权限项 fail-closed 拒；④ 自迭代放权=只出带证据的建议单、人批后生效，未批零变化。
