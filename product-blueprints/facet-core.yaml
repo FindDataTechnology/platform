@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 35
-updated: 2026-12-23
+version: 36
+updated: 2026-12-24
 vision: 任何人用自己的机器、一条命令起 facet-core，拿到的能力面与线上是同一份核心代码； 本地与线上只差一份插件清单，重要凭据与台账始终留在用户自己的存储里。
 problem: 本地与线上长期是两套实现：facet/index.js 在核心路径上直接 import registry-bridge， 本地 MCP 目录在运行期远程读我们的 registry；能力目录同样有两份实现（本地 market-catalog.json 静态文件 / 线上 registry 的 Python + MongoDB）；安装链路也分叉。 想自管的客户因此必须自建 fd-mcp-registry
   九件套（mongodb / openbao / keycloak / postgres / otel-collector / prometheus / grafana / registry / auth-server）—— 这恰好就是用户明确要求拆掉的中心化。
@@ -468,6 +468,7 @@ user_stories:
   links:
     changes:
     - facet-work-runtime
+    - facet-work-duty-executor
   acceptance:
   - id: ac-fwr-1
     given: 临时 FACET_ROOT 与一个 ACP stdio agent（测试用 fake-acp-agent，或本机已登录的 doubao/codex/claude）
@@ -774,3 +775,6 @@ history:
 - version: 35
   date: '2026-12-23'
   note: 新增 us-facet-work-runtime——用户拍板循环任务归 FACET 执行底座、Tide 改用 FACET 任务机制；本故事把 facet work 命令族与 ACP harness 真执行、过期租约恢复立为可判红验收，挂 change facet-work-runtime。
+- version: 36
+  date: '2026-12-24'
+  note: us-facet-work-runtime 挂 change facet-work-duty-executor——facet work 内建主理人团队 pack+role 值守执行器（input.duty → planDutyRun → pack ACP 会话 → 契约校验与报告落盘）。

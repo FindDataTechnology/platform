@@ -2432,6 +2432,20 @@ export async function main() {
     return 0;
   }
   if (!isPgBackend() && !existsSync(DB)) { console.error(`tide drive: ledger missing at ${DB}`); return 2; }
+  // ── tide-change-db-first 1.3：PG 行 → openspec 渲染（立案免 commit）───────
+  // changes 表是 change 状态的单一真源：PG 里活跃 phase 的行若 openspec 目录
+  // 缺文件（仅 PG 立案 / 旧文件缺失 / 只剩 notes 残骸）→ 本拍先按行补齐渲染，
+  // 后面的发现（plan-gap sweep）、planBuildableOf 与 first_dispatch 照常看见它。
+  // 只补缺文件、不覆盖盘上已有内容；表没建 / 查询失败静默跳过（旧路径不受影响）。
+  if (!dryRun && isPgBackend()) {
+    try {
+      const { materializeMissingChangesFromPg } = await import("./tide-change-render.mjs");
+      const mat = await materializeMissingChangesFromPg({ root: REPO });
+      if (mat.materialized?.length) {
+        console.log(`tide drive: 从 PG changes 行渲染 ${mat.materialized.length} 个 change：${mat.materialized.map((m) => `${m.changeId}(${m.written.join("/")})`).join(", ")}`);
+      }
+    } catch { /* changes 表未建 / PG 查询失败：保持旧路径 */ }
+  }
   const orphans = dryRun ? [] : reclaimOrphans({});
   if (orphans.length) console.log(`tide drive: 回收 ${orphans.length} 张孤儿 running 卡（runner 已死、会话槽已泄漏）：${orphans.join(", ")}`);
   if (!dryRun) {
