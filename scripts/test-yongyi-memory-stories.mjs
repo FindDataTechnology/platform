@@ -18,6 +18,8 @@
 //   --story us-ym-cross-session --scenario Z9        → rc=2 `unknown scenario`（不存在的场景不会静默绿）
 //   --check-decl --decl <删掉 handoff-closure.A2 的副本> → rc=1 `探针有实现但未声明（gate 永不执行）`
 //   声明侧 validateAcceptanceDecl：scenario→A9 → ACCEPTANCE_SCENARIO_UNKNOWN；story→us-ym-ghost → ACCEPTANCE_STORY_UNKNOWN
+// 负例对照（文本↔真面，2026-12-23 本机实测）：YM_BLUEPRINT=<把 handoff-closure.A1 的 claimed 改成 accepted 的副本>
+//   → rc=1 `蓝图点名 [accepted,...]，memory_overview 实报 [cancelled,claimed,...]`；A2 同理点名 accepted 即红。
 // 复跑：见 openspec/changes/yongyi-memory-story-evidence-batch1/tasks.md 1.1 验证行。
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -25,6 +27,7 @@ import { createRequire } from "node:module";
 import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { load as loadYaml } from "js-yaml";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const FD_ROOT = path.resolve(process.env.FD_MEMORY_DIR || path.join(ROOT, "..", "fd-memory"));
@@ -61,6 +64,33 @@ const codeHas = (text, needle, label) => {
   });
   if (!hit) fail(`${label} 缺代码锚「${needle}」——能力声明/实现已不在`);
 };
+
+/**
+ * 蓝图某故事某场景的 then 原文。文本↔真面判据的「文本侧」：
+ * 故事宣称总览报哪几个字段，就只认那几个名字——真面改名（claimed→accepted）
+ * 而文本不跟着改时，集合对不上即红；反过来文本写了真面没有的名字也红。
+ * YM_BLUEPRINT 可指向临时副本，用于负例对照，不碰被跟踪的蓝图。
+ */
+function blueprintThen(storyId, scenarioId) {
+  const p = process.env.YM_BLUEPRINT
+    ? path.resolve(process.env.YM_BLUEPRINT)
+    : path.join(ROOT, "product-blueprints/yongyi-memory.yaml");
+  let doc;
+  try { doc = loadYaml(readFileSync(p, "utf8")); }
+  catch (e) { fail(`蓝图不可读/不可解析 ${p}: ${e?.code ?? e?.message ?? e}`); }
+  const story = (doc?.user_stories ?? []).find((s) => s?.id === storyId);
+  if (!story) fail(`蓝图缺故事 ${storyId}（${p}）`);
+  const scene = (story.acceptance ?? []).find((a) => a?.id === scenarioId);
+  if (!scene) fail(`蓝图故事 ${storyId} 缺场景 ${scenarioId}（${p}）`);
+  const then = String(scene.then ?? "");
+  if (!then.trim()) fail(`蓝图 ${storyId}.${scenarioId} 的 then 为空（${p}）`);
+  return then;
+}
+
+/** then 文本里点名的字段（只认给定命名集，不把散文当字段）。 */
+function fieldsNamedIn(text, universe) {
+  return universe.filter((f) => new RegExp(`(^|[^A-Za-z0-9_])${f}([^A-Za-z0-9_]|$)`).test(text)).sort();
+}
 
 /**
  * PG 前置：显式 FD_MEMORY_PG_URL 必须真连得上（连不上 → unknown，不换库）；
@@ -760,7 +790,8 @@ const CHECKS = {
     });
     return `poison 注入使时效正确率严格下降并点名 + fd-memory 真跑（${t}）`;
   },
-  // 19. 交接滞留：fd-memory handoff-lifecycle 真测（TTL 72h + stale/age_hours + overview 按状态计数）。
+  // 19. 交接滞留：fd-memory handoff-lifecycle 真测（TTL 72h + stale/age_hours + overview 按状态计数）
+  //     + 蓝图 then 点名的字段集 == memory_overview 真面键集（文本↔真面，改名即红）。
   "us-ym-handoff-closure.A1": async () => {
     const t = await fdTest("handoff-lifecycle.test.js", {
       pattern: "handoff_list: old open row|overview handoffs: counts follow state transitions",
@@ -771,9 +802,22 @@ const CHECKS = {
       minPass: 2,
       why: "超 TTL 标 stale + age_hours + overview 按状态计数真测",
     });
-    return `TTL 72h + stale/age_hours + overview 四数真跑（${t}）`;
+    const then = blueprintThen("us-ym-handoff-closure", "A1");
+    const named = fieldsNamedIn(then, ["accepted", "cancelled", "claimed", "open", "stale"]);
+    expect(named.length > 0, `蓝图 us-ym-handoff-closure.A1 then 未点名任何状态字段，文本判不出：${then}`);
+    const rt = await withRuntimePack("tide-coding-roles", "蓝图 then 字段集 ↔ memory_overview 真面", async ({ member }) => {
+      const a = member("agentA");
+      a.call("memory_handoff_begin", { summary: "一份待查交接" });
+      const o = a.call("memory_overview", {});
+      expect(o.isError === false && o.body.handoffs, `memory_overview 应返回 handoffs 计数，实测 ${JSON.stringify(o.body)}`);
+      const live = Object.keys(o.body.handoffs).sort();
+      expect(JSON.stringify(live) === JSON.stringify(named), `蓝图 us-ym-handoff-closure.A1 then 点名 [${named.join(",")}]，memory_overview 实报 [${live.join(",")}]——文本与真面已漂移`);
+      return `蓝图点名 [${named.join(",")}] == 真面键集`;
+    });
+    return `TTL 72h + stale/age_hours + overview 四数 + 文本↔真面真跑（${t}；${rt}）`;
   },
-  // 20. 计数随状态迁移：fd-memory handoff-lifecycle 真测（accept 后 open-1/claimed+1/stale 归零）+ 落库状态迁移。
+  // 20. 计数随状态迁移：fd-memory handoff-lifecycle 真测（accept 后 open-1/claimed+1/stale 归零）+ 落库状态迁移
+  //     + 蓝图 A2 then 点名的字段逐个随 accept 迁移（不是静态快照）。
   "us-ym-handoff-closure.A2": async () => {
     const store = await fdFile("src/store.ts", "accept 状态迁移");
     codeHas(store, "UPDATE handoffs SET state='claimed'", "accept 落库状态迁移");
@@ -782,7 +826,26 @@ const CHECKS = {
       expectName: "overview handoffs: counts follow state transitions, not a snapshot",
       why: "计数随 accept 迁移真测",
     });
-    return `accept 前后计数迁移 + 落库状态迁移真跑（${t}）`;
+    const then = blueprintThen("us-ym-handoff-closure", "A2");
+    const named = fieldsNamedIn(then, ["accepted", "cancelled", "claimed", "open", "stale"]);
+    expect(named.includes("open") && named.some((f) => f === "claimed" || f === "cancelled"), `蓝图 us-ym-handoff-closure.A2 then 应点名 open 与 claimed/cancelled，实测 [${named.join(",")}]`);
+    const rt = await withRuntimePack("tide-coding-roles", "蓝图 A2 点名字段随 accept 迁移", async ({ member }) => {
+      const a = member("agentA");
+      const begin = a.call("memory_handoff_begin", { summary: "待认领交接" });
+      expect(begin.isError === false, `handoff_begin 应成功，实测 ${JSON.stringify(begin.body)}`);
+      const before = a.call("memory_overview", {}).body.handoffs;
+      const acc = a.call("memory_handoff_accept", { handoff_id: begin.body.handoff_id, agent: "successor" });
+      expect(acc.body?.status === "claimed", `handoff_accept 应认领，实测 ${JSON.stringify(acc.body)}`);
+      const after = a.call("memory_overview", {}).body.handoffs;
+      for (const field of named) {
+        expect(Object.prototype.hasOwnProperty.call(after, field), `蓝图 A2 点名「${field}」但 memory_overview 真面没有该键（实报 ${JSON.stringify(after)}）`);
+      }
+      expect(after.open === before.open - 1, `蓝图 A2 说 open 下降，实测 ${before.open}→${after.open}`);
+      const rose = named.filter((f) => f === "claimed" || f === "cancelled").some((f) => after[f] > before[f]);
+      expect(rose, `蓝图 A2 说 claimed/cancelled 上升，实测 ${JSON.stringify(before)}→${JSON.stringify(after)}`);
+      return `点名字段 [${named.join(",")}] 随 accept 迁移（${JSON.stringify(before)}→${JSON.stringify(after)}）`;
+    });
+    return `accept 前后计数迁移 + 落库状态迁移 + 文本↔真面真跑（${t}；${rt}）`;
   },
 };
 
