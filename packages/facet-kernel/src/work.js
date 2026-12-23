@@ -1177,6 +1177,23 @@ export function createWorkEngine({
       // recurring window so the driver does not re-fire it, releases the lease,
       // and waits for `complete(id,{evidence})` — no premature commit.
       if (draftObj.deferred === true) {
+        // The persisted row is the source of truth: while an executor awaited
+        // its draft, another caller may have cancelled the task (`abandoned`)
+        // or otherwise transitioned it. An in-flight cancellation wins — the
+        // deferred patch MUST NOT resurrect an abandoned row back into
+        // `working` (lease-less `deferred` rows would stick forever waiting
+        // for a `complete()` that no host will ever send).
+        const current = store.getTask(task.id);
+        if (current) task = current;
+        if (task.state !== "working") {
+          if (task.leaseHolder != null || task.leaseExpiresAt != null) {
+            task.leaseHolder = null;
+            task.leaseExpiresAt = null;
+            task.updatedAt = nowMs;
+            store.putTask(task);
+          }
+          return { taskId: task.id, state: task.state, skipped: true, reason: `task is ${task.state}` };
+        }
         const windowStart = task.pendingWindow ?? task.nextAt ?? null;
         task.pendingWindow = windowStart;
         const nextAt = task.cadence && task.cadence.kind !== "at" ? iso(nextOccurrence(task.cadence, nowMs) ?? nowMs) : null;

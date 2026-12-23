@@ -416,6 +416,52 @@ test("cancel while a session turn is in flight stays abandoned — settlement ne
   assert.equal(engine.get("cancel-race").state, "abandoned");
 });
 
+test("cancel while a deferred executor awaits its draft never resurrects the abandoned row into working", async () => {
+  const store = createWorkStore({ backend: "memory" });
+  let releaseDraft;
+  let markStarted;
+  const started = new Promise((resolve) => { markStarted = resolve; });
+  const gate = new Promise((resolve) => { releaseDraft = resolve; });
+  const deferredExecutor = {
+    name: "deferred-harness",
+    kind: "harness",
+    capabilities: [],
+    async execute() {
+      markStarted();
+      await gate;
+      return { deferred: true, output: "" };
+    },
+  };
+  const engine = createWorkEngine({ store, holder: "D", executors: [deferredExecutor] });
+  engine.declare(recurringHarnessCard("deferred-cancel-race"), { now: T0 });
+
+  const running = engine.runNow("deferred-cancel-race", { now: T0 + MIN });
+  await started;
+  const cancelled = engine.cancel("deferred-cancel-race", { now: T0 + MIN + 500 });
+  assert.equal(cancelled.state, "abandoned");
+
+  releaseDraft();
+  const result = await running;
+  assert.equal(result.state, "abandoned", "the deferred return must not flip an in-flight cancel back to working");
+  assert.equal(result.skipped, true);
+  assert.notEqual(result.state, "working");
+
+  const task = engine.get("deferred-cancel-race");
+  assert.equal(task.state, "abandoned");
+  assert.equal(task.nextAt, null);
+  assert.equal(task.deferred, undefined, "no dangling deferred marker on an abandoned row");
+  assert.equal(task.leaseHolder, null);
+  assert.equal(task.leaseExpiresAt, null);
+  assert.equal(store.listRecords("evidence", { taskId: "deferred-cancel-race" }).length, 0);
+  assert.equal(store.listRecords("run", { taskId: "deferred-cancel-race" }).length, 0);
+  assert.equal(store.listRecords("ledger", { taskId: "deferred-cancel-race" }).length, 0);
+
+  const laterTick = await engine.tick(T0 + 5 * MIN);
+  assert.equal(laterTick.recovered.length, 0, "an abandoned row is not a stale working lease");
+  assert.equal(laterTick.triggers.length, 0);
+  assert.equal(engine.get("deferred-cancel-race").state, "abandoned");
+});
+
 test("cancelled task is not revived by run-now or resume; deferred complete after cancel is a no-op", async () => {
   const store = createWorkStore({ backend: "memory" });
   let turns = 0;
