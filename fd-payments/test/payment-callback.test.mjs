@@ -388,7 +388,7 @@ it("配置里的商户密钥真的参与验签（换 key 即失效）", async ()
 // 它此前一条用例都没有——路由前缀、query 解析、content-type、状态码透传都可能
 // 在「函数都对」的前提下整体错位。这里用 127.0.0.1 + 临时端口真跑一遍。
 const withServer = async (service, t) => {
-  const server = createServer({ service });
+  const server = createServer({ service, allowUnauthenticated: true });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(async () => {
     server.closeAllConnections?.();
@@ -489,7 +489,7 @@ describe("真跑：畸形请求目标不许打死进程 / 谎报库故障", () =
   it("非法 request-target ⇒ 400 且进程仍活着（下一笔正常请求照样成交）", async (t) => {
     const { service, store } = createTestService({ idFactory: counterIds() });
     const created = await intent(service);
-    const server = createServer({ service });
+    const server = createServer({ service, allowUnauthenticated: true });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     t.after(async () => {
       server.closeAllConnections?.();
@@ -515,7 +515,7 @@ describe("真跑：畸形请求目标不许打死进程 / 谎报库故障", () =
 
   it("坏百分号编码 ⇒ 400 invalid-argument（不是 500 store-unavailable）", async (t) => {
     const { service } = createTestService({ idFactory: counterIds() });
-    const server = createServer({ service });
+    const server = createServer({ service, allowUnauthenticated: true });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     t.after(async () => {
       server.closeAllConnections?.();
