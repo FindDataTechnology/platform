@@ -14,6 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import express from "express";
+import Database from "better-sqlite3";
 import { createFleetDatabase, setFleetDatabase } from "../server/routes/fleets-db.js";
 import { createFleetRoutes } from "../server/routes/fleets.js";
 import { parseFleetTemplate, normalizeFleetWorkspace, workspaceError } from "../server/fleet-template.js";
@@ -1017,4 +1018,56 @@ test("租约键（unit）：旧条目手写 unit 不得把 runner 与 turn 拆�
   assert.equal(childEnv.FD_WORKSPACE_TENANT, plan.tenant, "child tenant 与认领同一命名空间");
   assert.equal(childEnv.FD_WORKSPACE_UNIT, "hand-written-unit", "child env 既有契约不变（unit 原样透传）");
   assert.equal(sharedClaimPlan(spec.sharedWorkspace, env).unit, "hand-written-unit", "共享 plan 契约不变");
+});
+
+// ── 读面同形的韧性：坏 JSON 行不得让整个读面 500 ────────────────────────────
+// `workspace` 列是 JSON 文本，读写由本模块自己配对；但这一列也能被上一代代码、
+// 手工 sqlite UPDATE 或一次崩溃写到半截。facet 侧同名读面用 `json(row.workspace,
+// null)` 容忍坏行（`facet/fleets-db.js:254`），运行域却直接 `JSON.parse`——一行
+// 坏值让 `getFleet`/`listFleets` 抛错，列表/详情/概览/修复路径（都先过
+// `requireOwnedFleet → getFleet`）整面 500：声明过盘的所有其它舰队一起消失。
+// delta 第一条场景说的是「读回的 workspace 与声明同形」；坏行没有同形可读，
+// 只能读成 `null`（= 没有可用声明），绝不能让读面消失。
+test("读面韧性：坏 workspace JSON 行读回 null，不拖垮列表/详情读面", async () => {
+  const file = path.join(ROOT, "corrupt-workspace.db");
+  const db = createFleetDatabase({ file });
+  db.createFleet({ id: "f_ok", name: "Declared", ownerEmail: "owner@local", workspace: { root: "/srv/disk", members: ["m1"] } });
+  db.createFleet({ id: "f_bad", name: "Corrupt", ownerEmail: "owner@local" });
+  // 真实形状：手工 UPDATE/上一代代码把半截字符串写进同一列（不是构造一个坏对象）。
+  const raw = new Database(file);
+  raw.prepare("UPDATE fleets SET workspace = ? WHERE id = ?").run('{"root":"/srv/half', "f_bad");
+  raw.close();
+
+  assert.equal(db.getFleet("f_bad").workspace, null, "坏行必须读回 null，不得让 getFleet 抛错");
+  assert.deepEqual(db.getFleet("f_ok").workspace, { root: "/srv/disk", members: ["m1"] }, "同库里合法声明照旧读回同形");
+
+  setFleetDatabase(db);
+  const app = express();
+  app.use(express.json());
+  createFleetRoutes(app, { cellUserEmail: "owner@local" });
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const base = `http://127.0.0.1:${server.address().port}/api/fleets`;
+    const list = await fetch(base);
+    assert.equal(list.status, 200, "一行坏 JSON 不得让列表读面 500");
+    const byId = Object.fromEntries((await list.json()).fleets.map((f) => [f.id, f]));
+    assert.equal(byId.f_bad.workspace, null, "列表读面的坏行必须是 null");
+    assert.deepEqual(byId.f_ok.workspace, { root: "/srv/disk", members: ["m1"] }, "列表读面的合法声明照旧同形");
+
+    const detail = await fetch(`${base}/f_bad`);
+    assert.equal(detail.status, 200, "详情读面不得因同一行坏 JSON 500（否则连修复入口都打不开）");
+    assert.equal((await detail.json()).fleet.workspace, null);
+
+    // 修复路径可达：PATCH 一份合法声明把这行写回同形（读得到才修得回）。
+    const patch = await fetch(`${base}/f_bad`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ workspace: { root: "/srv/repaired", members: ["m2"] } }),
+    });
+    assert.equal(patch.status, 200, "坏行必须能被 PATCH 修复");
+    assert.deepEqual(db.getFleet("f_bad").workspace, { root: "/srv/repaired", members: ["m2"] });
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
 });
