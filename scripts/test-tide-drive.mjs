@@ -845,3 +845,26 @@ test("env-gated ready judge card is not re-dispatched as pool work (env-round ow
   assert.equal(launch.length, 0);
   assert.match(skip[0].reason, /env-gated pending/);
 });
+
+test("planBuildableOf allowArchived: steward 回合对已归档 change 放行（ghost 目录也回退 archive），其他轮仍拒", async () => {
+  const { planBuildableOf } = await import("./tide-drive.mjs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "tide-drive-archived-"));
+  try {
+    fs.mkdirSync(path.join(repo, "openspec", "changes", "archive", "2026-12-23-arch-demo"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "openspec", "changes", "archive", "2026-12-23-arch-demo", "tasks.md"), "- [x] done\n");
+    // 非 steward 轮：已归档 change 照旧 unbuildable（archived 不该被派发）
+    const plain = planBuildableOf("arch-demo", { repo });
+    assert.equal(plain.ok, false);
+    // steward 轮：从 archive/<date>-<id> 找回计划 → buildable
+    assert.equal(planBuildableOf("arch-demo", { repo, allowArchived: true }).ok, true);
+    // 活跃面只剩 ghost notes/（无 tasks.yaml/tasks.md）也回退 archive
+    fs.mkdirSync(path.join(repo, "openspec", "changes", "arch-demo", "notes"), { recursive: true });
+    assert.equal(planBuildableOf("arch-demo", { repo, allowArchived: true }).ok, true);
+    // 红对照：没有 archive 的 change，allowArchived 也不放行
+    assert.equal(planBuildableOf("ghost-demo", { repo, allowArchived: true }).ok, false);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
