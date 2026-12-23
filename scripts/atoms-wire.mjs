@@ -306,6 +306,9 @@ async function verify() {
       const hit = only.filter((t) => css.includes(`.${esc(t)}`));
       r.cssHasAtoms = `${hit.length}/${only.length}`;
       r.ok = only.length > 0 && hit.length === only.length;
+      // 缺了要说清缺什么，否则只看到一个 N/M 没法查（判据本身不该是个黑盒）
+      const miss = only.filter((t) => !css.includes(`.${esc(t)}`));
+      if (miss.length) r.cssMissing = miss.slice(0, 6);
     }
   } catch (e) {
     r.cssHasAtoms = `fail: ${e.message}`;
@@ -341,6 +344,7 @@ if (CHECK || APPLY) {
   log(`  tsc: ${r.tsc}`);
   log(`  build: ${r.build}`);
   log(`  产物 CSS 含 atoms 独有类: ${r.cssHasAtoms}${r.ok ? ' ✓' : ' ✗'}`);
+  if (r.cssMissing) log(`  缺的类：${r.cssMissing.join('  ')}`);
   log(`  visual: ${r.visual}`);
   const buildRegressed = baseBuildOk && r.build !== 'pass';
   const passed = !String(r.tsc).startsWith('fail') && !buildRegressed && r.ok && !String(r.visual).startsWith('fail');
