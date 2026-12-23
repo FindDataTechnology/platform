@@ -569,6 +569,22 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
   // membership by equality, not by prefix.
   for (const entry of mcpEntries) {
     if (entry.registryName !== TIDE_BLUEPRINT_SERVER) continue;
+    // An unpinned home entry (`fullSurface: true` or no `allowTools`) declares
+    // the server's WHOLE surface, and that surface includes the write face.
+    // `effectiveMcpTools` then lets a role narrowing through unfiltered, so
+    // the one-leaf rule has to judge the entry itself even when no role keeps
+    // the server. Measured 2026-12-23 on a clean export of the live pack:
+    // `blueprint-author` unpinned (with the proposer's declaration removed)
+    // returned only the role's missing-duty row — the pack had declared the
+    // whole face and the server layer read green.
+    if (!Array.isArray(entry.allowTools)) {
+      fail(
+        errors,
+        "TIDE_ROLE_MCP_TOOLS_FORBIDDEN",
+        `server '${TIDE_BLUEPRINT_SERVER}' entry is unpinned (fullSurface / no allowTools) — the blueprint face is exactly '${TIDE_BLUEPRINT_LEAF}', so the reference must name that one leaf`,
+      );
+      continue;
+    }
     for (const tool of Array.isArray(entry.allowTools) ? entry.allowTools : []) {
       if (tool === TIDE_BLUEPRINT_LEAF) continue;
       const isBlueprint = String(tool ?? "").startsWith("blueprint_");
@@ -746,6 +762,19 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
               errors,
               "TIDE_ROLE_MCP_TOOLS_FORBIDDEN",
               `role '${role}' declares blueprint tool '${extra}' on server '${TIDE_BLUEPRINT_SERVER}' — the blueprint face is exactly '${TIDE_BLUEPRINT_LEAF}'`,
+            );
+          } else if (tool !== TIDE_BLUEPRINT_LEAF) {
+            // A neutral leaf (e.g. memory_query) narrowed onto the home server
+            // is part of the same face. On a pinned entry the server-layer scan
+            // above catches it; on an unpinned entry the role narrowing is the
+            // only place it appears, and that is exactly the shape measured
+            // 2026-12-23: the write leaf and a neutral leaf both materialized
+            // while only the write leaf was booked. Judge membership by
+            // equality, not by the `blueprint_` prefix.
+            fail(
+              errors,
+              "TIDE_ROLE_MCP_TOOLS_FORBIDDEN",
+              `role '${role}' declares non-blueprint tool '${tool}' on server '${TIDE_BLUEPRINT_SERVER}' — the blueprint face is exactly '${TIDE_BLUEPRINT_LEAF}', so every other leaf on it is part of that face`,
             );
           } else if (role !== "tide-proposer") {
             // The read leaf has exactly one owner. A non-proposer whose pack

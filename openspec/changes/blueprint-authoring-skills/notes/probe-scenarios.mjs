@@ -926,6 +926,127 @@ scenario("R2S5", "蓝图叶挂错 server 判红（含重复声明与 allowlist �
   return out;
 });
 
+// ── R2 S6: home server 未 pin（整面声明） ──────────────────────────────────
+scenario("R2S6", "home server 未 pin（整面声明）同样判红", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const out = [];
+  const homeOf = (m) => m.mcpServers.find((s) => s.registryName === TIDE_BLUEPRINT_SERVER);
+  const unpinnedShapes = [
+    [
+      "fullSurface",
+      (entry) => {
+        delete entry.allowTools;
+        entry.fullSurface = true;
+        entry.fullSurfaceReason = "the server serves the one leaf";
+      },
+    ],
+    [
+      "no allowTools key",
+      (entry) => {
+        delete entry.allowTools;
+      },
+    ],
+  ];
+
+  for (const [label, mutate] of unpinnedShapes) {
+    // (a) No role keeps the home server. Nothing materializes, so this is a
+    //     declaration-layer shape — the server entry itself must still be booked.
+    const declared = clone(rolesManifest);
+    mutate(homeOf(declared));
+    const declaredProposer = declared.agents.find((a) => a.id === "tide-proposer");
+    declaredProposer.resources.mcpServers = declaredProposer.resources.mcpServers.filter((s) => s !== TIDE_BLUEPRINT_SERVER);
+    delete declaredProposer.resources.mcpTools[TIDE_BLUEPRINT_SERVER];
+    console.log(`[R2S6a:${label}] proposer effective = ${JSON.stringify(effectiveMcpTools(declared, declaredProposer))}`);
+    expect(
+      !JSON.stringify(effectiveMcpTools(declared, declaredProposer)).includes("blueprint_"),
+      `${label}: the unpinned entry must not materialize any blueprint leaf when no role keeps it`,
+    );
+    const rd = validateTideTopology({ rolesManifest: declared, fleetManifest });
+    console.log(`[R2S6a:${label}] ok=${rd.ok} codes=${JSON.stringify(codes(rd))}`);
+    for (const e of rd.errors) console.log(`[R2S6a:${label}]   ${e.code} | ${e.error}`);
+    expect(rd.ok === false, `${label}: an unpinned home entry passed with no role keeping it`);
+    expect(
+      has(rd, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "blueprint-author", "unpinned"),
+      `${label}: no server-layer FORBIDDEN naming the unpinned home entry`,
+    );
+    out.push(...rd.errors.map((e) => `a:${label}: ${e.code} | ${e.error}`));
+
+    // (b) The same unpinned entry with a widened narrowing: the write face and
+    //     a neutral memory leaf really materialize. Each non-unique leaf is its
+    //     own violation — a `blueprint_`-prefix-only scan would miss memory_query.
+    const widened = clone(rolesManifest);
+    mutate(homeOf(widened));
+    const widenedProposer = widened.agents.find((a) => a.id === "tide-proposer");
+    widenedProposer.resources.mcpTools[TIDE_BLUEPRINT_SERVER] = [
+      "blueprint_drafts_list",
+      "blueprint_save",
+      "memory_query",
+    ];
+    const delivered = effectiveMcpTools(widened, widenedProposer);
+    console.log(`[R2S6b:${label}] proposer effective = ${JSON.stringify(delivered[TIDE_BLUEPRINT_SERVER])}`);
+    expect(
+      JSON.stringify(delivered[TIDE_BLUEPRINT_SERVER]) === JSON.stringify(["blueprint_drafts_list", "blueprint_save", "memory_query"]),
+      `${label}: runtime check — the unpinned entry must really hand over every narrowed leaf`,
+    );
+    const rw = validateTideTopology({ rolesManifest: widened, fleetManifest });
+    console.log(`[R2S6b:${label}] ok=${rw.ok} codes=${JSON.stringify(codes(rw))}`);
+    for (const e of rw.errors) console.log(`[R2S6b:${label}]   ${e.code} | ${e.error}`);
+    expect(rw.ok === false, `${label}: a widened narrowing on an unpinned home entry passed`);
+    expect(
+      has(rw, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", "blueprint_save"),
+      `${label}: the write leaf was not booked FORBIDDEN`,
+    );
+    // Self-check that the write leaf is really reachable through THIS face:
+    // remove the unpinned-entry row and the write leaf is still booked by the
+    // role-layer comparison. The neutral leaf is what the role layer used to
+    // miss when it scanned only `blueprint_`; if that branch is dead, this
+    // assertion is the one that reds.
+    const roleOnly = clone(widened);
+    const roleProposer = roleOnly.agents.find((a) => a.id === "tide-proposer");
+    roleProposer.resources.mcpTools[TIDE_BLUEPRINT_SERVER] = ["blueprint_drafts_list", "memory_query"];
+    const rr = validateTideTopology({ rolesManifest: roleOnly, fleetManifest });
+    expect(
+      has(rr, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", "memory_query"),
+      `${label}: the neutral leaf is not judged at the role layer on an unpinned entry — the 'exactly one leaf' rule reads prefix-only`,
+    );
+    expect(
+      has(rw, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-proposer", "memory_query"),
+      `${label}: the neutral leaf was not booked FORBIDDEN`,
+    );
+    out.push(...rw.errors.map((e) => `b:${label}: ${e.code} | ${e.error}`));
+
+    // (c) SHADOWED unpinned entry: the clean entry wins the runtime fold, so
+    //     nothing materializes — but the pack still declares the whole face,
+    //     and R2 judges the server list itself.
+    const shadowed = clone(rolesManifest);
+    shadowed.mcpServers = [{ ...homeOf(shadowed) }, ...shadowed.mcpServers];
+    mutate(shadowed.mcpServers[0]);
+    const shadowProposer = shadowed.agents.find((a) => a.id === "tide-proposer");
+    console.log(`[R2S6c:${label}] proposer effective = ${JSON.stringify(effectiveMcpTools(shadowed, shadowProposer)[TIDE_BLUEPRINT_SERVER])}`);
+    expect(
+      JSON.stringify(effectiveMcpTools(shadowed, shadowProposer)[TIDE_BLUEPRINT_SERVER]) === JSON.stringify(["blueprint_drafts_list"]),
+      `${label}: the shadowed unpinned entry must not win the runtime fold`,
+    );
+    const rs = validateTideTopology({ rolesManifest: shadowed, fleetManifest });
+    console.log(`[R2S6c:${label}] ok=${rs.ok} codes=${JSON.stringify(codes(rs))}`);
+    for (const e of rs.errors) console.log(`[R2S6c:${label}]   ${e.code} | ${e.error}`);
+    expect(rs.ok === false, `${label}: a shadowed unpinned home entry passed`);
+    expect(
+      has(rs, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "blueprint-author", "unpinned"),
+      `${label}: no server-layer FORBIDDEN naming the shadowed unpinned entry`,
+    );
+    out.push(...rs.errors.map((e) => `c:${label}: ${e.code} | ${e.error}`));
+  }
+
+  // Green half: the live home entry names exactly the one leaf.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  expect(
+    live.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /unpinned/.test(e.error)).length === 0,
+    "the unpinned-home rule fires on the untouched live pack",
+  );
+  return out;
+});
+
 // ── RECON S1: 工具面不超范围（内置 + mcp） ────────────────────────────────
 scenario("RECON1", "工具面不超范围", () => {
   const { rolesManifest, fleetManifest } = load();
@@ -1138,6 +1259,7 @@ const COVERS = Object.freeze({
     R2S3: ["server 清单与 mcpTools 同面，两个单边各自判红"],
     R2S4: ["缺整张清单按整包放行同样判红"],
     R2S5: ["蓝图叶挂错 server 判红（含重复声明与 allowlist 停放）"],
+    R2S6: ["home server 未 pin（整面声明）同样判红"],
     R3S1: ["第二 server 的叶不被记忆义务误判"],
     R3S2: ["记忆 server 掉工具仍判红"],
   }),

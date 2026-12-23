@@ -61,6 +61,11 @@
 - **WHEN** 把 `blueprint_drafts_list` 从 `blueprint-author` 移到 `fd-memory`（同宽的那个 server allowlist 也放宽），或同时在两个 server 上各声明一份，或只把该叶加进 `fd-memory` 的 `allowTools` 而没有任何角色声明它，或把该条坏 allowlist 放在同名干净条目前的**被覆盖位置**（后写覆盖前写，物化面不投放它）
 - **THEN** `TIDE_ROLE_MCP_TOOLS_WRONG_SERVER` 点名角色（存在角色声明时）、错误的 server 名与叶名；前两种形状另须由 `effectiveMcpTools` 的物化结果证明该叶真的会下发（判据不得凭空），第三种与第四种形状须证明物化面**不投放**该叶（这是清单层的半成品，不是活通道，判据仍须点名它）；活 pack 上该判据零命中
 
+#### Scenario: home server 未 pin（整面声明）同样判红
+
+- **WHEN** pack 把 `blueprint-author` 自身声明成「整面」——`fullSurface: true`（或无 `allowTools` 键），且即使没有任何角色保留该 server、物化面不投放任何叶；或该未 pin 条目被同名的干净条目**覆盖**（后写中标，物化面同样不投放）
+- **THEN** `TIDE_ROLE_MCP_TOOLS_FORBIDDEN` 点名 `blueprint-author` 与 `unpinned`，说明该面必须被收窄到唯一读叶；未 pin 是 server 清单的最强形式，不得因为「没有角色引用」或「被覆盖」而读绿。**另一半边**：同一未 pin 条目下，提案岗把收窄放宽到 `blueprint_save` 或中性叶（如 `memory_query`）时，`effectiveMcpTools` 真的下发这些叶，`validateTideTopology` 对每个非唯一叶各判一条 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN`（写面与中性叶各自可达，不许只按 `blueprint_` 前缀判）
+
 ### Requirement: 记忆义务按 server 施加
 
 `memory_query` / `memory_read_page` 的必备义务 SHALL 只对 `TIDE_MEMORY_SERVER`（`fd-memory`）施加。一个角色引用的其它 server（如 `blueprint-author`）MUST 只按 duty face 收窄判定，MUST NOT 被要求携带记忆工具；同时，记忆 server 自身缺少 `memory_query` / `memory_read_page` 时仍 SHALL 判 `TIDE_ROLE_MCP_TOOLS_REQUIRED`（收窄不得削弱原义务）。
