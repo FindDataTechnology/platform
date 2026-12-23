@@ -668,3 +668,123 @@ test("A3 护栏：drive 分支正被一棵脏工作树检出 → 不合、不改
     fx.cleanup();
   }
 });
+
+// ── 1.2 补：失败路径不许静默（ref CAS 连抢不上）────────────────────────────
+//
+// 合入器的每条失败路径都必须落具名事件：`ref_race_exhausted` 曾经只返回
+// `action:"failed"` 而不写台账——读者看到「分支没动」，却没有任何一条事件说明
+// 为什么。这里用注入 exec 真走一遍「每拍 update-ref 都被别人抢先」的有界重试，
+// 断言：①重试有界（3 次就停，不无限重试）；②事件真的记了，且具名 reason。
+test("A3 护栏：ref CAS 连续被抢 → 有界重试后 ref_race_exhausted 具名落痕（不静默）", () => {
+  let updateRefCalls = 0;
+  const exec = (_bin, args = []) => {
+    // gexec 的形状是 ["-C", cwd, <sub>, ...]；丢掉前导定位参数再按子命令模拟。
+    const joined = args.slice(2).join(" ");
+    if (joined === "branch --show-current") return "lane-work\n";
+    if (/^rev-parse --verify --quiet refs\/heads\/drive\//.test(joined)) return "tipship\n";
+    if (joined === "rev-parse HEAD") return "newtip\n";
+    if (/^rev-parse \S+\^$/.test(joined)) return "baseship\n";
+    if (/^merge-base --is-ancestor /.test(joined)) throw new Error("not an ancestor");
+    if (/^show /.test(joined)) throw new Error("no patch-id source"); // → 不是重放
+    if (/^worktree add /.test(joined)) return "";
+    if (joined === "worktree list --porcelain") return ""; // 没有持有者
+    if (/^worktree remove /.test(joined)) return "";
+    if (/cherry-pick /.test(joined)) return ""; // 内容不相交，合得进去
+    if (/^update-ref /.test(joined)) {
+      updateRefCalls += 1;
+      const err = new Error("cannot lock ref");
+      // 真 git 的文案：别人先把分支推进了，CAS 的旧值对不上。
+      err.stderr = "error: cannot lock ref 'refs/heads/drive/intra-race': is at 1111111 but expected 2222222";
+      throw err;
+    }
+    throw new Error(`unexpected git call in mock: ${joined}`);
+  };
+
+  const events = [];
+  const res = integrateDelivery({
+    taskId: "intra-race--1.1",
+    changeId: "intra-race",
+    delivery: { committed: true, sha: "deliverysha" },
+    cwd: "/nonexistent-mock-tree",
+    exec,
+    recordEvent: (id, kind, opts) => events.push({ id, kind, detail: opts?.detail }),
+  });
+
+  assert.equal(res.action, "failed", JSON.stringify(res));
+  assert.equal(res.reason, "ref_race_exhausted", JSON.stringify(res));
+  assert.equal(updateRefCalls, 3, "有界重试：MAX_INTEGRATE_ATTEMPTS=3，不许无限重试");
+  assert.equal(events.length, 1, `失败必须且只落一条事件（实测 ${JSON.stringify(events)}）`);
+  assert.equal(events[0].id, "intra-race--1.1");
+  assert.equal(events[0].kind, "task.delivery_integrated_failed");
+  assert.equal(events[0].detail.reason, "ref_race_exhausted", "事件必须具名到这一条失败路径");
+  assert.equal(events[0].detail.branch, "drive/intra-race");
+  assert.equal(events[0].detail.laneSha, "deliverysha");
+});
+
+// ── 1.2 补：tasks.yaml `policy:` 必须真到得了 claim 闸 ───────────────────────
+//
+// 读面（intraChangePolicyOf / intraPolicyFor）只认卡面 `source.tide.intraChangePolicy`。
+// 建卡时若没人把 tasks.yaml 的 `policy:` 搬上卡面，这份 change 级覆盖就是死声明：
+// 声明上限 1，claim 闸却按默认 3 放行。本用例正反两向：
+//   正例：声明上限 1 → 卡面带戳 → 第二张被 change_concurrency_cap 拒，上限读作 1；
+//   对照：同一形状未声明 → 无戳 → 第二张照常并行（默认 3），证明差异来自声明，
+//         不是分支/change 名的巧合。
+test("策略真读：tasks.yaml 卡上 `policy:` 经建卡落到 card.source.tide.intraChangePolicy，claim 闸按它判", async () => {
+  const { intraChangePolicyStampOf, intraChangePolicyForPlan, planTaskEntryOf } = await import("./tide-run-backlog.mjs");
+  const plan = {
+    tasks: [
+      { id: "1.1", kind: "implement", files: ["lib/a.js"], policy: { batch: { maxConcurrentCardsPerChange: 1 } } },
+      { id: "1.2", kind: "implement", files: ["lib/b.js"] },
+      { id: "1.3", kind: "implement", files: ["lib/c.js"], policy: "not-an-object" },
+      { id: "1.4", kind: "implement", files: ["lib/d.js"], policy: { batch: { maxConcurrentCardsPerChange: "two" } } },
+    ],
+  };
+
+  const stamp = intraChangePolicyStampOf(planTaskEntryOf(plan, "1.1"));
+  assert.deepEqual(stamp, { batch: { maxConcurrentCardsPerChange: 1 } });
+  assert.equal(intraChangePolicyStampOf(planTaskEntryOf(plan, "1.2")), null, "未声明不许凭空造覆盖");
+  assert.equal(intraChangePolicyStampOf(planTaskEntryOf(plan, "1.3")), null, "形状不认（字符串）不搬");
+  assert.equal(intraChangePolicyStampOf(planTaskEntryOf(plan, "1.4")), null, "上限不是正数不搬（交下层默认）");
+  assert.equal(intraChangePolicyStampOf(planTaskEntryOf(plan, "9.9")), null, "找不到条目 = 无声明");
+  // change 级摊平：声明在任一卡上 → 整个 change 生效；上限取最严的一份。
+  assert.deepEqual(intraChangePolicyForPlan(plan), { batch: { maxConcurrentCardsPerChange: 1 } });
+  assert.deepEqual(
+    intraChangePolicyForPlan({ tasks: [{ id: "1", policy: { maxConcurrentCardsPerChange: 3 } }, { id: "2", policy: { maxConcurrentCardsPerChange: 2 } }] }),
+    { batch: { maxConcurrentCardsPerChange: 2 } },
+    "多份声明取最严，不许被宽的一份抬回去",
+  );
+  assert.equal(intraChangePolicyForPlan({ tasks: [{ id: "1" }, { id: "2" }] }), null, "整个 change 无声明 → 不写戳");
+  assert.equal(intraChangePolicyForPlan(null), null);
+
+  // 正例：声明在 1.1、摊平后两张卡都带戳 → 第二张按上限 1 被拒。
+  const declaredChange = "intra-policy-declared";
+  const waveId = freshWave();
+  const planStamp = intraChangePolicyForPlan({ tasks: [
+    { id: "1.1", policy: { batch: { maxConcurrentCardsPerChange: 1 } } },
+    { id: "1.2" },
+  ] });
+  card({ waveId, taskId: "intra-pd--1.1", changeId: declaredChange, files: ["lib/a.js"], cardFields: { intraChangePolicy: planStamp } });
+  card({ waveId, taskId: "intra-pd--1.2", changeId: declaredChange, files: ["lib/b.js"], cardFields: { intraChangePolicy: planStamp } });
+  claimAndRun("intra-pd--1.1", "pd-1");
+  const blockedClaim = claimTask("intra-pd--1.2", { agent: "pd-2" });
+  assert.equal(blockedClaim.ok, false, "声明上限 1，第二张必须被拒");
+  assert.equal(blockedClaim.code, "change_concurrency_cap");
+  assert.equal(blockedClaim.maxConcurrentCardsPerChange, 1, "生效上限必须来自卡面声明，不是硬编码 3");
+
+  // 旧写法（只给声明了的那张卡打戳、其余不写）在真实 claim 上放行——这正是
+  // 「声明等于没写」的现场，留作对照，证明上一个断言判的是摊平这件事。
+  const halfStamped = "intra-policy-half";
+  card({ waveId, taskId: "intra-ph--1.1", changeId: halfStamped, files: ["lib/a.js"], cardFields: { intraChangePolicy: planStamp } });
+  card({ waveId, taskId: "intra-ph--1.2", changeId: halfStamped, files: ["lib/b.js"] });
+  claimAndRun("intra-ph--1.1", "ph-1");
+  const leaked = claimTask("intra-ph--1.2", { agent: "ph-2" });
+  assert.equal(leaked.ok, true, "只戳一张卡时，第二张按默认 3 照领（= 声明泄漏，摊平修的就是它）");
+
+  // 对照：同一形状但整个 change 未声明 → 默认上限 3，第二张照常领到。
+  const undeclaredChange = "intra-policy-undeclared";
+  card({ waveId, taskId: "intra-pu--1.1", changeId: undeclaredChange, files: ["lib/a.js"] });
+  card({ waveId, taskId: "intra-pu--1.2", changeId: undeclaredChange, files: ["lib/b.js"] });
+  claimAndRun("intra-pu--1.1", "pu-1");
+  const parallelClaim = claimTask("intra-pu--1.2", { agent: "pu-2" });
+  assert.equal(parallelClaim.ok, true, `未声明的同形状必须照默认并行（${parallelClaim.code ?? ""}）`);
+});

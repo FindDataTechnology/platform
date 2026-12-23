@@ -2042,6 +2042,58 @@ export function prioritizeOffersForBudget({ offers = [], admittedThisRun = [], l
 }
 
 /**
+ * tasks.yaml 卡上的 `policy:` / `batch:` 是 change 级批内并发覆盖的**声明面**，
+ * 但 claim 闸与选卡预演只读卡面 `source.tide.intraChangePolicy`
+ * （lib/wave-ledger.js::intraChangePolicyOf / 本文件的 intraPolicyFor）。
+ * 建卡时若不把声明搬上卡面，这份覆盖就是死声明：tasks.yaml 写上限 1，claim 闸
+ * 仍按默认 3 放行（审核 round 3 实测：读面存在、写面从来没人写）。
+ *
+ * 只搬白名单字段 `batch.maxConcurrentCardsPerChange`；`conflictPolicy` 由
+ * resolveChangeBatchPolicy 具名拒绝，这里不替它开第二条路。返回 null = 未声明
+ * 或形状不认（宁可不写，也不凭空造一个覆盖）。
+ */
+export function intraChangePolicyStampOf(taskEntry) {
+  const entry = taskEntry && typeof taskEntry === "object" ? taskEntry : null;
+  if (!entry) return null;
+  const decl = entry.policy ?? entry.batch ?? null;
+  if (!decl || typeof decl !== "object" || Array.isArray(decl)) return null;
+  const batch = decl.batch && typeof decl.batch === "object" && !Array.isArray(decl.batch) ? decl.batch : decl;
+  const cap = Number(batch.maxConcurrentCardsPerChange);
+  if (!Number.isFinite(cap) || cap < 1) return null;
+  return { batch: { maxConcurrentCardsPerChange: Math.floor(cap) } };
+}
+
+/** 计划里某张卡的原始 tasks.yaml 条目（按 task id）；merge 占位卡/找不到 → null。 */
+export function planTaskEntryOf(plan, id) {
+  const tasks = Array.isArray(plan?.tasks) ? plan.tasks : [];
+  const want = String(id ?? "");
+  return tasks.find((t) => String(t?.id ?? "") === want) ?? null;
+}
+
+/**
+ * 一个 change 生效的批内并发覆盖：把**本 change 所有卡**上声明的 `policy:` 收成
+ * 一个值，取最严（最小）上限，再打到每一张卡的卡面上。
+ *
+ * 为什么要摊平到整个 change：`maxConcurrentCardsPerChange` 是 change 级旋钮，
+ * 而 claim 闸读的是「正在被领的那张卡」自己的 `source.tide.intraChangePolicy`
+ * （lib/wave-ledger.js::intraChangePolicyOf）。只给声明了的那一张卡打戳，别的卡
+ * 照默认 3 领——声明等于没写（本用例修的就是这个）。全 change 摊平后，
+ * 声明在任一卡上即可约束整个 change，且读面/写面都不新增格式。
+ *
+ * 返回 null = 这个 change 没有任何声明（宁可不写，也不凭空造覆盖）。
+ */
+export function intraChangePolicyForPlan(plan) {
+  const tasks = Array.isArray(plan?.tasks) ? plan.tasks : [];
+  const caps = tasks
+    .map((t) => intraChangePolicyStampOf(t))
+    .filter(Boolean)
+    .map((s) => s.batch.maxConcurrentCardsPerChange)
+    .filter((n) => Number.isFinite(n) && n >= 1);
+  if (caps.length === 0) return null;
+  return { batch: { maxConcurrentCardsPerChange: Math.min(...caps) } };
+}
+
+/**
  * 同 change 的批内并发选卡（tide-intra-change-parallel 1.1，纯函数）。
  *
  * 输入是「本 round 已排好序的 offered 卡」，输出本次真正可派发的子集：
@@ -4850,6 +4902,8 @@ for (const change of changeList) {
       const codeable = ids.filter((id) => !envGatedIdsOfPlan.has(id));
       return envGated.length > 0 ? { codeable, envGated } : { codeable };
     };
+    // change 级批内并发覆盖读一次，摊平到本 change 的每张卡（见 intraChangePolicyForPlan）。
+    const intraPolicyStampForChange = intraChangePolicyForPlan(taskPlan);
     for (const spec of cardSpecs) {
       const taskId = spec.taskId;
       // The gate's whitelist is the plan's `files`; a task that declares none
@@ -4902,6 +4956,11 @@ for (const change of changeList) {
       // plan loader) rides the card so the ledger row is born expedited.
       if (Number.isFinite(Number(spec.priority))) card.source.tide.priority = Number(spec.priority);
       card.source.tide.files = Array.isArray(spec.files) ? spec.files : [];
+      // tasks.yaml 的 change 级批内并发覆盖（`policy:` / `batch:`）必须落到卡面：
+      // 读面（intraChangePolicyOf / intraPolicyFor）只认 `source.tide.intraChangePolicy`，
+      // planCardSpecs 不搬这个字段——不在这里补，声明就是死线（审核 round 3）。
+      // 覆盖是 change 级旋钮：声明在任一卡上，摊平后打到本 change 的每张卡上。
+      if (intraPolicyStampForChange) card.source.tide.intraChangePolicy = intraPolicyStampForChange;
       if (process.env.TIDE_PLAN_DUMP) {
         console.log(`TIDE_PLAN ${JSON.stringify({
           change, taskId, id: spec.id, kind: spec.kind, role: spec.role,
