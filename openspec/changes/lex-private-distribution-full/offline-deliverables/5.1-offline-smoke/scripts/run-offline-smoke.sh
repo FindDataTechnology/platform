@@ -176,7 +176,7 @@ if [[ -f "${COMPOSE_FILE}" ]]; then
     secret_hits="$(for f in "${COMPOSE_FILE}" "${BUNDLE_DIR}/.env" "${BUNDLE_DIR}/compose/.env"; do
             [[ -f "${f}" ]] && tr -d '\r' < "${f}"
         done 2>/dev/null \
-        | grep -hoiE "([A-Za-z0-9_]*PASSWORD|[A-Za-z0-9_]*SECRET|[A-Za-z0-9_]*TOKEN|[A-Za-z0-9_]*KEY)[=:][[:space:]]*['\"]?[^[:space:]'\"#\$\\{]" \
+        | grep -hoiE "['\"]?([A-Za-z0-9_]*PASSWORD|[A-Za-z0-9_]*SECRET|[A-Za-z0-9_]*TOKEN|[A-Za-z0-9_]*KEY)['\"]?[[:space:]]*[=:][[:space:]]*['\"]?[^[:space:]'\"#\$\\{]" \
         | grep -viE "_FILE|secretKeyRef|valueFrom|[=:][[:space:]]*['\"]?\\{" || true)"
     if [[ -n "${secret_hits}" ]]; then
         add "SMK-20" "密钥不硬编码" "FAIL" "compose/.env 存在明文密钥: $(echo "${secret_hits}" | head -3 | tr '\n' ';')"
@@ -192,11 +192,15 @@ if [[ -f "${COMPOSE_FILE}" ]]; then
     # `tr '{},'` 把 flow 分隔符展开成行，剥掉行尾注释（注释里的示例镜像不算）。
     # `{{VAR}}` 占位先换哨兵再展开 flow：否则 `"{{IMAGE}}@{{DIGEST}}"` 被拆成空 token
     # 而丢失，SMK-21 会对未渲染模板误判「未锁」或漏掉整条镜像。
+    # 键名带引号/空格（`"image": ...` / `image : ...`）同样是合法 YAML；旧口径只认
+    # 紧贴的裸 `image:`，这两条实测抽不到，SMK-21 对未锁镜像报 PASS（与 3.1 守卫同洞）。
+    IMAGE_KEY_SED='s/^[[:space:]]*["'"'"']?image["'"'"']?[[:space:]]*:/__IMAGE_KEY__/; s/([{,[:space:]])["'"'"']?image["'"'"']?[[:space:]]*:/\1__IMAGE_KEY__/g'
     IMAGE_LINES="$(tr -d '\r' < "${COMPOSE_FILE}" 2>/dev/null \
         | sed -E 's/[[:space:]]+#.*$//; s/\{\{/__LBRACE2__/g; s/\}\}/__RBRACE2__/g' \
+        | sed -E "${IMAGE_KEY_SED}" \
         | tr '{},' '\n\n\n' \
-        | grep -oE '(^|[[:space:]])image:[[:space:]]*[^[:space:]]+' \
-        | sed -E 's/^[[:space:]]*image:[[:space:]]*//; s/^"//; s/"$//; s/^'"'"'//; s/'"'"'$//; s/__LBRACE2__/{{/g; s/__RBRACE2__/}}/g' \
+        | grep -oE '(^|[[:space:]])__IMAGE_KEY__[[:space:]]*[^[:space:]]+' \
+        | sed -E 's/^[[:space:]]*__IMAGE_KEY__[[:space:]]*//; s/^"//; s/"$//; s/^'"'"'//; s/'"'"'$//; s/__LBRACE2__/{{/g; s/__RBRACE2__/}}/g' \
         | grep -v '^$' || true)"
     N_DIGEST="$(printf '%s\n' "${IMAGE_LINES}" | grep -oE '@sha256:[0-9a-f]{64}' | wc -l | tr -d ' ')"
     # 只数「合法 digest 的个数」会把浮动 tag 混过去：10 个已锁镜像 + 1 个 `:latest`

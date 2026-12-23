@@ -66,11 +66,16 @@ done
 INFRA_RE='^(postgres|redis|qdrant|minio|prometheus|grafana|alpine|node|postgres:|pgvector|nginx|busybox)$'
 # `{{VAR}}` 是构建期占位，不能被 flow 展开拆散：先换成哨兵，抽完再还原，
 # 否则 `"{{IMAGE}}@{{DIGEST}}"` 会被拆成空 token 而整条丢失（占位 WARN 也消失）。
+# 键名本身也可能带引号/空格：`"image": "svc:latest"` 与 `image : "svc:latest"` 都是
+# 合法 YAML，旧口径只认紧贴的裸 `image:`，这两条实测一条都抽不到（业务镜像不锁 digest
+# 仍 PASSED exit 0）。先把键名归一成哨兵再展开 flow，抽完还原。
+IMAGE_KEY_SED='s/^[[:space:]]*["'"'"']?image["'"'"']?[[:space:]]*:/__IMAGE_KEY__/; s/([{,[:space:]])["'"'"']?image["'"'"']?[[:space:]]*:/\1__IMAGE_KEY__/g'
 IMAGE_LINES="$(tr -d '\r' < "${COMPOSE_FILE}" \
     | sed -E '/^[[:space:]]*#/d; s/[[:space:]]+#.*$//; s/\{\{/__LBRACE2__/g; s/\}\}/__RBRACE2__/g' \
+    | sed -E "${IMAGE_KEY_SED}" \
     | tr '{},' '\n\n\n' \
-    | grep -oE '(^|[[:space:]])image:[[:space:]]*[^[:space:]]+' \
-    | sed -E 's/^[[:space:]]*image:[[:space:]]*//; s/^"//; s/"$//; s/^'"'"'//; s/'"'"'$//; s/__LBRACE2__/{{/g; s/__RBRACE2__/}}/g' \
+    | grep -oE '(^|[[:space:]])__IMAGE_KEY__[[:space:]]*[^[:space:]]+' \
+    | sed -E 's/^[[:space:]]*__IMAGE_KEY__[[:space:]]*//; s/^"//; s/"$//; s/^'"'"'//; s/'"'"'$//; s/__LBRACE2__/{{/g; s/__RBRACE2__/}}/g' \
     | grep -v '^$' || true)"
 # 基础镜像只允许来自公认公共仓库（或不带仓库的 Docker Hub 官方名）。没有这层限定，
 # 一个叫 `node` / `prometheus` 的业务镜像放在任意外部仓库里就会落进「基础镜像」分支：
