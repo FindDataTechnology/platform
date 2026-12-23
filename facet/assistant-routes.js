@@ -102,6 +102,14 @@ export function buildAssistantContext({ slots = null, metrics = null, retro = nu
   lines.push("== 工位墙（/api/tide/slots，18 槽位实时） ==");
   if (slots?.ok) {
     lines.push(`workers=${fmtNum(slots.workers)}/${fmtNum(slots.target)} claims=${fmtNum(slots.claims)} queue=${fmtNum(slots.queue)} supervisors=${fmtNum(slots.supervisors)}`);
+    if (slots.liveSessions && Number.isFinite(Number(slots.liveSessions.total))) {
+      const byH = Object.entries(slots.liveSessions.byHarness ?? {}).map(([k, v]) => `${k}=${v}`).join(" ") || "无";
+      lines.push(`真实在跑会话 live=${fmtNum(slots.liveSessions.total)}（${byH}）；working=${fmtNum(slots.working)} 只是槽位 claim 占用（预算拒绝时空转）`);
+    }
+    if (slots.budgetRefusals && Number(slots.budgetRefusals.total) > 0) {
+      const rs = Object.entries(slots.budgetRefusals.byReason ?? {}).map(([k, v]) => `${k}×${v}`).join(" ");
+      lines.push(`预算拒绝近 ${fmtNum(slots.budgetRefusals.windowMinutes)} 分钟 ${fmtNum(slots.budgetRefusals.total)} 次：${rs}`);
+    }
     const active = (Array.isArray(slots.slots) ? slots.slots : []).filter((s) => s && s.status !== "idle");
     const working = active.filter((s) => s.status === "working");
     const troubled = active.filter((s) => s.status === "stale" || s.status === "dead");
