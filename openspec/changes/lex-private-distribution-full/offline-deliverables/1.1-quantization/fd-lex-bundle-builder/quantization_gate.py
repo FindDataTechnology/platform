@@ -54,6 +54,7 @@ A/B 评测（`ab_eval_verdict=pass`）额外要求 `evidence_ref`：
 from __future__ import annotations
 
 import argparse
+import datetime as _dt
 import hashlib
 import json
 import re
@@ -224,6 +225,11 @@ def _check_verdict(
                 f"（{reviewed_at!r}），审计时间不可追踪",
             )
         ], verdict
+    reviewed_problem = _future_date_problem(reviewed_at)
+    if reviewed_problem:
+        return [
+            item(f"{code_prefix}_REVIEWED_AT_INVALID", f"{rel_path}: {reviewed_problem}")
+        ], verdict
     return [], verdict
 
 
@@ -261,6 +267,31 @@ def _resolve_evidence(change_root: Path, value: Any) -> Path:
     return raw if raw.is_absolute() else change_root / raw
 
 
+def _parse_iso_date(value: Any) -> Optional[_dt.date]:
+    """台账 `reviewed_at` 解析：接受 `YYYY-MM-DD` 或完整 ISO 8601 时间戳。
+
+    旧口径只查「非空字符串」：`reviewed_at: "not a date"` 也放行 pass 块，审计时间在
+    构建日志里不可复核。返回 None = 无法解析。
+    """
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip().replace("Z", "+00:00")
+    try:
+        return _dt.datetime.fromisoformat(text).date()
+    except ValueError:
+        return None
+
+
+def _future_date_problem(reviewed_at: Any) -> Optional[str]:
+    """审计日期晚于今天 = 口径时间造假/时区错，pass 不成立（不设宽限）。"""
+    parsed = _parse_iso_date(reviewed_at)
+    if parsed is None:
+        return f"reviewed_at={reviewed_at!r} 不是可解析的 ISO 8601 日期/时间"
+    if parsed > _dt.datetime.now(_dt.timezone.utc).date():
+        return f"reviewed_at={reviewed_at!r} 晚于当前日期，审计时间不可信"
+    return None
+
+
 def _check_ab_evidence(
     change_root: Path, verdict: Dict[str, Any], rel_path: str
 ) -> List[GateItem]:
@@ -285,6 +316,14 @@ def _check_ab_evidence(
     reviewed_at = verdict.get("reviewed_at")
     if not isinstance(measured_at, str) or not measured_at.strip():
         problems.append(item("AB_EVAL_EVIDENCE_INVALID", f"evidence_ref.measured_at 非空字符串: {measured_at!r}"))
+    elif _parse_iso_date(measured_at) is None:
+        problems.append(
+            item("AB_EVAL_EVIDENCE_INVALID", f"evidence_ref.measured_at 不是 ISO 8601: {measured_at!r}")
+        )
+    elif _future_date_problem(measured_at):
+        problems.append(
+            item("AB_EVAL_EVIDENCE_INVALID", f"evidence_ref.measured_at 晚于当前日期: {measured_at!r}")
+        )
     elif isinstance(reviewed_at, str) and measured_at != reviewed_at:
         problems.append(
             item(

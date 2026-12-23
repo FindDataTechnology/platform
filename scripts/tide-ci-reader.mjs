@@ -17,6 +17,17 @@
 //      Red: write a `task.ci_red` event per blocked task (visible on the board)
 //      and print a readable summary.
 //
+// tide-merge-queue-preview-ci (2026-12-23) split the red face in two:
+//   - MAIN snapshot red is a fix-forward incident (`task.main_ci_incident` +
+//     `fix-ci-*`), never a per-change verdict. Merge placeholders (`--merge`)
+//     are excluded from every CI-shaped write: their done is the merge queue's
+//     landed event, so a red main can no longer freeze every change on
+//     `skip_ci_pending` (the measured 358.1h + 117.4h collateral wait).
+//   - `snapshot: paas preview/<changeId> <sha>` commits are judged per change
+//     (`task.preview_ci_red`): a red preview holds only that batch.
+// With `mergeQueue.pinGreenBaseline` on, the judge baseline is the newest GREEN
+// snapshot; a newer red is reported as an incident without taking the baseline.
+//
 // Exit codes: 0 = nothing to do / processed fine, 1 = red carried but written,
 // 2 = could not judge (no snapshot, gh failure) — never a silent green.
 
@@ -29,6 +40,8 @@ import { fileURLToPath } from "node:url";
 import { decideRerun, filterSnapshotRuns, rerunArgsFor } from "./lib/ci-rerun.mjs";
 import { cardVerdict, classifySnapshot } from "../lib/ci-tiering.mjs";
 import { failingFilesFromLog, planJudgeFixes, renderJudgeFixFiles } from "./lib/judge-fix.mjs";
+import { loadMergeQueuePolicy, mergeQueuePolicyOf } from "./tide-merge-queue.mjs";
+import { DEFAULT_POLICY } from "../lib/tide-policy.js";
 import { configureWaveLedgerDb, getTask, listTaskEvents, recordTaskEvent } from "../lib/wave-ledger.js";
 import { isPgBackend, pgSyncDb } from "../lib/tide-sync-db.js";
 
@@ -171,13 +184,243 @@ export function mergeCardRow(row, task) {
  * out, and the cards whose relevance could not be determined are counted
  * (`relevance_unknown`) instead of silently passing.
  */
-export function ciRedDetailOf(snapshot, checks, tier, verdicts = []) {
+export function ciRedDetailOf(snapshot, checks, tier, verdicts = [], { scope = null, mergeWait = null } = {}) {
   return {
     snapshot: snapshot.sha,
     failed: (checks.failed ?? []).map((f) => `${f.name}:${f.conclusion}`),
     gateTier: tier.gateTier,
     productTier: tier.productTier,
     relevance_unknown: verdicts.filter((v) => v.relevanceUnknown).length,
+    ...(scope ? { scope } : {}),
+    ...(mergeWait === null ? {} : { mergeWait }),
+  };
+}
+
+export const MAIN_CI_INCIDENT_EVENT = "task.main_ci_incident";
+
+/**
+ * Classify a snapshot commit subject. Main snapshots judge the repository's
+ * baseline; preview snapshots (`snapshot: paas preview/<changeId> <sha>`) judge
+ * one change's rebase candidate and MUST NOT be used as a peer's baseline.
+ */
+export function snapshotScopeOf(message) {
+  const subject = String(message ?? "").replace(/\r\n?/g, "\n").split("\n", 1)[0].trim();
+  const preview = /^snapshot:\s*paas\s+preview\/([A-Za-z0-9._-]+)\s+([0-9a-f]{7,40})\b/i.exec(subject);
+  if (preview) return { kind: "preview", changeId: preview[1], baseSha: preview[2].toLowerCase() };
+  const main = /^snapshot:\s*paas\s+gitee\/main\s+([0-9a-f]{7,40})\b/i.exec(subject)
+    ?? /^snapshot:\s*paas\s+([0-9a-f]{7,40})\b/i.exec(subject)
+    ?? /\(snapshot of gitee\/main ([0-9a-f]{7,40})\)/i.exec(subject);
+  if (main) return { kind: "main", changeId: null, baseSha: main[1].toLowerCase() };
+  return null;
+}
+
+/**
+ * Split a red-main-snapshot round into the two faces that must stay separate:
+ *
+ *   - `ciRedIds` ordinary cards: the raw red stays visible on them (never as a
+ *                per-change verdict);
+ *   - `mergeCards` merge placeholders: they are NOT put into a CI wait. Their
+ *                done is driven by the merge queue's landed event; a main red
+ *                is fix-forwarded (`fix-ci-*`), not propagated as
+ *                `skip_ci_pending` across every change.
+ *
+ * `mergeWait` is the explicit contract: it is always empty. A future caller
+ * that re-introduces "main red freezes every merge card" has to violate this
+ * named field, not silently re-use the old `recordCiRed(ready, …)` shape.
+ */
+export function mainRedSplit(tasks, { mergeQueue = null } = {}) {
+  const policy = mergeQueuePolicyOf(mergeQueue ?? DEFAULT_POLICY.mergeQueue);
+  const idOf = (task) => String(task?.task_id ?? task?.taskId ?? "").trim();
+  const ids = (tasks ?? []).map(idOf).filter(Boolean);
+  const isMerge = (id) => id.endsWith("--merge");
+  // The queue's landed event is the ONLY thing allowed to close a merge card.
+  // While a main red is being fixed forward, a merge card's `--merge` state is
+  // orthogonal: it is not waiting for CI, it is waiting for the queue. Naming
+  // that here keeps any future caller from fusing the two again.
+  const mergeDrivenBy = "merge-queue.landed";
+  return {
+    incident: MAIN_CI_INCIDENT_EVENT,
+    mainIncident: true,
+    fixForward: true,
+    reason: "main_snapshot_red_incident",
+    policyMode: policy.mode,
+    mergeDrivenBy,
+    ciRedIds: ids.filter((id) => !isMerge(id)),
+    mergeCards: ids.filter(isMerge),
+    mergeWait: [],
+  };
+}
+
+/**
+ * The verdict for one per-change preview snapshot. A preview is scoped to the
+ * change in its ref (`preview/<changeId>`): a red preview blocks only that
+ * batch, and it can never speak about main or a peer change.
+ */
+export function previewVerdictOf(snapshot, checks = null) {
+  const scope = snapshot?.scope ?? snapshotScopeOf(snapshot?.message ?? snapshot?.subject ?? "");
+  if (!scope || scope.kind !== "preview") return null;
+  const c = checks ?? snapshot?.checks ?? null;
+  // Nothing registered yet is not a red: the reader reports a verdict, it does
+  // not accuse a preview of failing while its CI has not started.
+  if (!c || c.notReady === true) return null;
+  const failed = Array.isArray(c?.failed) ? c.failed : [];
+  const pending = Array.isArray(c?.pending) ? c.pending : [];
+  const tier = c?.tier ?? (c && Array.isArray(c.runs) ? snapshotTierOf(c) : null);
+  const status = c.green === true ? "green"
+    : failed.length > 0 || tier?.gateTier === "red" ? "red"
+    : pending.length > 0 || tier?.gateTier === "pending" ? "pending"
+    : c.green === false ? "red"
+    : "unknown";
+  return {
+    scope: "change",
+    changeId: scope.changeId,
+    baseSha: scope.baseSha ?? null,
+    status,
+    blocksBatches: status === "green" ? [] : [scope.changeId],
+    blocksMain: false,
+  };
+}
+
+/** Judge every preview snapshot in a commit list; main snapshots are ignored. */
+export function previewVerdictsOf(commits, { probe = checkRunsOf } = {}) {
+  return (commits ?? [])
+    .map((commit) => {
+      const scope = commit?.scope ?? snapshotScopeOf(commit?.message ?? commit?.subject ?? "");
+      if (!scope || scope.kind !== "preview") return null;
+      let checks = commit?.checks ?? null;
+      // A probe that cannot answer is "unknown", NOT "nothing registered yet":
+      // previewVerdictOf reads null checks as notReady and returns null, which
+      // would make a transient gh failure look like green-ish silence. Return
+      // an explicit unknown instead: the writer records reds only, so this
+      // holds nothing, writes nothing, and is re-probed next round.
+      let probeFailed = false;
+      if (!checks && typeof probe === "function") {
+        try { checks = probe(commit.sha); } catch { checks = null; probeFailed = true; }
+      }
+      if (probeFailed) {
+        return {
+          snapshot: commit.sha,
+          scope: "change",
+          changeId: scope.changeId,
+          baseSha: scope.baseSha ?? null,
+          status: "unknown",
+          blocksBatches: [scope.changeId],
+          blocksMain: false,
+          probeFailed: true,
+        };
+      }
+      const verdict = previewVerdictOf({ ...commit, scope }, checks);
+      return verdict ? { snapshot: commit.sha, ...verdict } : null;
+    })
+    .filter(Boolean);
+}
+
+/**
+ * The change a card belongs to. `change_id` is nullable in the ledger schema
+ * (legacy rows predate the column), so a bare row falls back to the card id
+ * convention `bl-<change>--<segment>` — the same reader tide-gate and
+ * tide-run-backlog use. An id that does not carry the convention answers null:
+ * never guess a change from an arbitrary task id.
+ */
+export function changeOfCard(task) {
+  const explicit = task?.change_id ?? task?.changeId ?? null;
+  if (typeof explicit === "string" && explicit.trim()) return explicit.trim();
+  const id = String(task?.task_id ?? task?.taskId ?? "").trim();
+  // Greedy up to the LAST `--`: plan segments can carry hyphens of their own
+  // (`bl-x--review-verify`), so "a segment has no dash" would silently stop
+  // matching real cards.
+  const m = /^bl-(.+)--.+$/.exec(id);
+  return m ? m[1] : null;
+}
+
+/**
+ * Map non-green preview verdicts onto the cards of THAT change only. A peer
+ * change (or main) is never in the result: the whole point of per-change
+ * previews is that one red batch cannot freeze another.
+ */
+export function previewHoldsOf(tasks, verdicts) {
+  const rank = { red: 3, pending: 2, unknown: 1, green: 0 };
+  const worst = new Map();
+  for (const verdict of verdicts ?? []) {
+    if (!verdict?.changeId || verdict.status === "green") continue;
+    const prev = worst.get(verdict.changeId);
+    if (!prev || (rank[verdict.status] ?? 0) > (rank[prev.status] ?? 0)) worst.set(verdict.changeId, verdict);
+  }
+  const groups = [];
+  for (const [changeId, verdict] of worst) {
+    const taskIds = (tasks ?? [])
+      .filter((task) => changeOfCard(task) === changeId)
+      .map((task) => String(task?.task_id ?? task?.taskId ?? "").trim())
+      // The merge placeholder is driven by the queue's landed event, never by
+      // a CI-shaped event. A preview red holds the batch's work cards; the
+      // queue's own blocked state names the merge face.
+      .filter((id) => id && !id.endsWith("--merge"));
+    if (taskIds.length) groups.push({ changeId, taskIds, verdict });
+  }
+  return groups;
+}
+
+/** Write the preview-red red face per batch (visibility on that change only). */
+export function recordPreviewHolds(tasks, verdicts, {
+  writeCiRed = null,
+  record = null,
+} = {}) {
+  const groups = previewHoldsOf(tasks, verdicts);
+  const byId = new Map((tasks ?? []).map((task) => [String(task?.task_id ?? task?.taskId ?? "").trim(), task]));
+  for (const group of groups) {
+    const detail = {
+      scope: "preview",
+      changeId: group.changeId,
+      snapshot: group.verdict.snapshot ?? null,
+      status: group.verdict.status,
+      baseSha: group.verdict.baseSha ?? null,
+      blocksBatches: group.verdict.blocksBatches ?? [group.changeId],
+      blocksMain: false,
+      mergeWait: [],
+    };
+    if (typeof writeCiRed === "function") writeCiRed(group.taskIds.map((id) => byId.get(id)).filter(Boolean), detail);
+    if (typeof record === "function") {
+      for (const id of group.taskIds) record(id, "task.preview_ci_red", { detail, now: Date.now() });
+    }
+  }
+  return groups;
+}
+
+/**
+ * Pick the judge baseline under `mergeQueue.pinGreenBaseline`.
+ *
+ * On: the newest snapshot in the recent window that is fully green (or, when
+ * none is fully green, the graded gate-green snapshot tiering already uses).
+ * Off: the newest snapshot, even when it is red/pending (the operator asked for
+ * the moving head). `pinned: false` is the honest "no green baseline" answer:
+ * callers may handle the red, but they must not pretend it is a green pin.
+ *
+ * One caveat the caller must honour: with pinning ON and no green anywhere,
+ * `snap` is still the newest snapshot (chooseJudgeSnapshot's last-resort
+ * shape) while `pinned` is false — so the pinned-green claim never rests on a
+ * red. `reason === "no_green_snapshot"` names that state.
+ */
+export function judgeBaselineOf(snaps, { probe = checkRunsOf, pinGreenBaseline = DEFAULT_POLICY.mergeQueue.pinGreenBaseline } = {}) {
+  const list = Array.isArray(snaps) ? snaps : [];
+  if (!pinGreenBaseline) {
+    const first = list[0] ? { ...list[0], checks: probe(list[0].sha) } : null;
+    return {
+      snap: first,
+      greenIdx: first?.checks?.green ? 0 : -1,
+      probed: first ? [first] : [],
+      partial: false,
+      pinned: false,
+      pinGreenBaseline: false,
+      reason: "newest_snapshot",
+    };
+  }
+  const picked = chooseJudgeSnapshot(list, { probe });
+  const fullyGreen = picked.greenIdx >= 0 && !picked.partial;
+  return {
+    ...picked,
+    pinned: fullyGreen || Boolean(picked.partial),
+    pinGreenBaseline: true,
+    reason: !picked.snap ? "no_snapshot" : fullyGreen ? "newest_green_snapshot" : picked.partial ? "graded_gate_green_snapshot" : "no_green_snapshot",
   };
 }
 
@@ -457,21 +700,39 @@ function gh(args, timeout = 60_000) {
   return execFileSync("gh", args, { encoding: "utf8", timeout, maxBuffer: 32 << 20 }).trim();
 }
 
-/** The snapshots, newest first, that this reader may judge with (cap 6). */
-function recentSnapshots(max = 6) {
-  const out = gh(["api", `repos/${REPO_SLUG}/commits?per_page=20`, "--jq", '.[] | "\\(.sha)\\t\\(.commit.message | split("\\n")[0])"']);
-  const snaps = [];
-  for (const line of out.split("\n")) {
+/**
+ * Snapshot commits on the public mirror, newest first, split by scope.
+ *
+ * `main` snapshots are the only judge baselines every card shares. A
+ * `preview/<changeId>` snapshot judges exactly that change's rebase candidate;
+ * letting one into `main` would let a peer's preview cover unrelated cards —
+ * the same cross-surface leak tiering exists to stop, one layer up.
+ */
+export function recentSnapshots(max = 6, { commits = null } = {}) {
+  // 50 (not 20): preview snapshots stack on the same history, and a busy
+  // preview day must not push every main baseline out of the judge window.
+  const out = commits ?? gh(["api", `repos/${REPO_SLUG}/commits?per_page=50`, "--jq", '.[] | "\\(.sha)\\t\\(.commit.message | split("\\n")[0])"']);
+  const main = [];
+  const previews = [];
+  const seenChanges = new Set();
+  const previewCap = Math.min(max, 3);
+  for (const line of String(out ?? "").split("\n")) {
     const [sha, msg] = line.split("\t");
     if (!sha) continue;
-    const m = /^snapshot: paas gitee\/main ([0-9a-f]{7,40})/.exec(msg ?? "")
-      ?? /\(snapshot of gitee\/main ([0-9a-f]{7,40})\)/.exec(msg ?? "");
-    if (/^snapshot: paas gitee\/main /.test(msg ?? "") || m) {
-      snaps.push({ sha, giteeBase: m?.[1] ?? null, message: msg });
-      if (snaps.length >= max) break;
+    const scope = snapshotScopeOf(msg ?? "");
+    if (!scope) continue;
+    const entry = { sha, giteeBase: scope.baseSha, message: msg, scope };
+    if (scope.kind === "preview") {
+      // Newest preview per change only: an old red preview must not outlive the
+      // newer run of the same batch (it would hold a change that already passed).
+      if (!seenChanges.has(scope.changeId) && previews.length < previewCap) {
+        seenChanges.add(scope.changeId);
+        previews.push(entry);
+      }
     }
+    else if (main.length < max) main.push(entry);
   }
-  return snaps;
+  return { main, previews };
 }
 
 /**
@@ -699,6 +960,152 @@ function recordCiRed(tasks, detail) {
   } finally { if (!pg) db.close(); }
 }
 
+/**
+ * Write the MAIN incident once and keep it off the merge placeholders.
+ *
+ * A red main snapshot is a `task.main_ci_incident` event (the object a fix-ci
+ * change repairs), plus the raw `task.ci_red` visibility tiering already
+ * promises for ordinary cards. Merge cards are deliberately absent: under the
+ * merge queue their `ci` is the landed event, and a main red must never reach
+ * them as a wait. Returns the ids written so a caller can assert the split.
+ */
+export function recordMainIncident(tasks, detail, {
+  record = null,
+  writeCiRed = recordCiRed,
+  mergeQueue = null,
+  mergeQueuePolicy = null,
+} = {}) {
+  const split = mainRedSplit(tasks, { mergeQueue: mergeQueuePolicy ?? mergeQueue });
+  const byId = new Map((tasks ?? []).map((task) => [String(task?.task_id ?? task?.taskId ?? "").trim(), task]));
+  const ciRedRows = split.ciRedIds.map((id) => byId.get(id)).filter(Boolean);
+  const incident = {
+    ...detail,
+    scope: "main",
+    mergeWait: split.mergeWait,
+    mergeCards: split.mergeCards,
+    fixForward: split.fixForward,
+  };
+  // Ordinary cards keep the raw red the older snapshot-red contract promises
+  // (`task.ci_red` visibility). Merge cards are excluded even here: their done
+  // is the queue's landed event, so no CI-shaped event may land on them.
+  if (typeof writeCiRed === "function" && ciRedRows.length) writeCiRed(ciRedRows, incident);
+  if (typeof record === "function") {
+    // The incident event names the merge cards it did NOT touch, so an audit
+    // reader sees the split without any CI-shaped event on the merge cards.
+    for (const id of split.ciRedIds) record(id, MAIN_CI_INCIDENT_EVENT, { detail: incident, now: Date.now() });
+  }
+  return { ...split, detail: incident };
+}
+
+/**
+ * Report a red main snapshot that is NOT the judge baseline (an older green
+ * baseline is judging the cards). This is the decoupled face:
+ *
+ *   - the red is visible as a main incident;
+ *   - fix-ci changes are filed (fix-forward);
+ *   - no card — merge or ordinary — receives a CI WAIT from it.
+ *
+ * Returns the rerun decision when the flake guard took the red (the caller
+ * must not claim an incident in that round).
+ */
+export function reportDetachedMainRed(snap, checks, {
+  state = { processed: [] },
+  tasks = [],
+  dryRun = false,
+  asJson = false,
+  policy = DEFAULT_POLICY.mergeQueue,
+  rerun = null,
+  performRerun = null,
+  fileFixes = fileJudgeFixes,
+  record = recordTaskEvent,
+  writeCiRed = recordCiRed,
+  writeState = null,
+  say = console,
+} = {}) {
+  const keyBase = `red:${snap.sha}`;
+  if (state.processed.includes(keyBase)) return { incident: true, already: true, rerun: null };
+  const rerunDecision = rerun ?? decideRerun({ runs: checks.runs, seen: state.processed });
+  if (rerunDecision.rerun.length > 0) {
+    // A rerun request is a real side effect. Without a runner we must not
+    // record the markers: the next round would believe the rerun happened and
+    // judge the red as final.
+    if (typeof performRerun !== "function") return { incident: false, already: false, rerun: rerunDecision, deferred: true };
+    if (!dryRun) {
+      for (const runId of rerunDecision.rerun) {
+        performRerun(runId, rerunDecision);
+        state.processed.push(`rerun:${runId}`);
+      }
+      state.processed = state.processed.slice(-100);
+      state.lastProcessed = { sha: snap.sha, at: Date.now(), conclusion: "rerun-triggered", rerun: rerunDecision.rerun };
+      if (typeof writeState === "function") writeState(state);
+    }
+    return { incident: false, already: false, rerun: rerunDecision };
+  }
+  const tier = checks.tier ?? snapshotTierOf(checks);
+  if (checks.green) return { incident: false, already: false, rerun: null };
+  const filed = typeof fileFixes === "function" ? fileFixes(checks, snap) : [];
+  if (!asJson) {
+    const kind = tier.gateTier === "red" ? "gate" : "product";
+    say.error?.(`✗ main snapshot ${snap.sha.slice(0, 9)} is ${kind} red — MAIN incident; fix-forward ${filed.length ? `filed ${filed.map((f) => f.changeId).join(", ")}` : "already filed"}; cards are judged on the pinned green baseline`);
+  }
+  if (!dryRun) {
+    const split = mainRedSplit(tasks, { mergeQueue: policy });
+    const detail = ciRedDetailOf(snap, checks, tier, [], { scope: "main", mergeWait: split.mergeWait });
+    recordMainIncident(tasks, detail, {
+      record,
+      writeCiRed,
+      mergeQueuePolicy: policy,
+    });
+    state.processed.push(keyBase);
+    state.processed = state.processed.slice(-100);
+    state.lastProcessed = {
+      sha: snap.sha,
+      at: Date.now(),
+      conclusion: "red-reported",
+      scope: "main",
+      fixForward: true,
+      mergeCardsHeld: split.mergeCards.length,
+      mergeWait: split.mergeWait,
+    };
+    if (typeof writeState === "function") writeState(state);
+  }
+  return { incident: true, already: false, rerun: null, filed };
+}
+
+/**
+ * Record preview-red verdicts once per preview snapshot; green previews are
+ * silent. A red preview lands on the change's cards only — never on main and
+ * never on a peer batch.
+ */
+export function recordPreviewVerdicts(tasks, verdicts, {
+  state = { processed: [] },
+  dryRun = false,
+  writeState = null,
+  writeCiRed = null,
+  record = recordTaskEvent,
+} = {}) {
+  const written = [];
+  for (const verdict of verdicts ?? []) {
+    if (!verdict?.snapshot || verdict.status !== "red") continue;
+    const key = `preview:${verdict.snapshot}`;
+    if (state.processed.includes(key)) continue;
+    if (!dryRun) {
+      const groups = recordPreviewHolds(tasks, [verdict], { writeCiRed, record });
+      written.push(...groups);
+      state.processed.push(key);
+    } else {
+      // dry-run mirrors the write path exactly: the loop above already keeps
+      // only RED previews, so pending/unknown never print as held.
+      written.push(...previewHoldsOf(tasks, [verdict]));
+    }
+  }
+  if (!dryRun && written.length) {
+    state.processed = state.processed.slice(-100);
+    if (typeof writeState === "function") writeState(state);
+  }
+  return written;
+}
+
 // The judge must not be an orphan work item (user 2026-12-13: 「CI/CD 可见，所以
 // 一直卡住也没人管… 有些情况最好是 ai 自动处理的」). When the newest snapshot is
 // red AND its first rerun budget is spent, file one `fix-ci-<workflow>-<date>`
@@ -806,14 +1213,90 @@ function fileJudgeFixes(checks, snap) {
 }
 
 function main() {
-  const snaps = recentSnapshots();
-  if (!snaps.length) {
+  const recent = recentSnapshots();
+  if (!recent.main.length && !recent.previews.length) {
     console.error("tide-ci-reader: no snapshot commit found on the public mirror — cannot judge");
     return 2;
   }
-  const picked = chooseJudgeSnapshot(snaps);
+  // This reader is its own ledger host: incident/preview events go through
+  // recordTaskEvent, which throws until the backend is configured. The old
+  // recordCiRed opened sqlite directly, so a red main written via the new
+  // incident path would have died before recording anything.
+  configureWaveLedgerDb(DB);
+  // `pinGreenBaseline` is a policy knob, not a reader preference: it decides
+  // which snapshot is allowed to be the pinned judge baseline. Off = newest
+  // (old behaviour), on = newest fully-green (or graded gate-green) baseline.
+  const mergeQueuePolicy = loadMergeQueuePolicy({ repoDir: REPO }).policy;
+  // ONE probe per snapshot per round: the newest main is asked about twice
+  // (detached-red check, then baseline pick). Two answers for the same sha in
+  // one round is the drift this reader exists to remove, and each call costs
+  // several gh round-trips.
+  const probed = new Map();
+  const probeMain = (sha) => {
+    if (!probed.has(sha)) probed.set(sha, checkRunsOf(sha));
+    return probed.get(sha);
+  };
+  // Pick the judge baseline FIRST, then decide whether the NEWEST snapshot is
+  // a detached incident. The order matters: when the newest snapshot IS the
+  // picked baseline (no green exists, or it is the graded gate-green fallback),
+  // the normal judged path below already reports it WITH per-card relevance.
+  // Pre-reporting the same sha here would write task.ci_red/main_ci_incident
+  // twice in one round — the incident would read as two reds.
+  const picked = judgeBaselineOf(recent.main, { probe: probeMain, pinGreenBaseline: mergeQueuePolicy.pinGreenBaseline });
+  if (!picked.snap) {
+    console.error("tide-ci-reader: no main snapshot is available to judge against");
+    return 2;
+  }
+  // A newer, terminal-red main snapshot that is NOT the judge baseline is a
+  // MAIN incident (fix-forward): report it and file fix-ci-*, judge the cards
+  // on the pinned green baseline, and never freeze a merge card on it.
+  const newestMain = recent.main[0];
+  const detachedRed = Boolean(newestMain) && newestMain.sha !== picked.snap.sha && (() => {
+    try { return probeMain(newestMain.sha); } catch { return null; }
+  })();
+  let detachedRerun = null;
+  if (detachedRed && !detachedRed.green && !detachedRed.notReady && detachedRed.pending.length === 0) {
+    const state = readState();
+    const detached = reportDetachedMainRed({ ...newestMain, scope: newestMain.scope ?? { kind: "main" } }, detachedRed, {
+      state,
+      tasks: filterKnownChanges(readyTasks()),
+      dryRun,
+      asJson,
+      policy: mergeQueuePolicy,
+      performRerun: (runId, decision) => gh(rerunArgsFor(decision, runId, REPO_SLUG)),
+      writeState,
+    });
+    detachedRerun = detached.rerun;
+  }
+  // Same contract as the old rerun guard: a triggered rerun means the red is
+  // not final this round. Judging cards on a green baseline could continue,
+  // but the all-red case must not write the incident while the rerun is in
+  // flight, and one rule for both shapes is simpler to keep honest.
+  if (detachedRerun?.rerun?.length) return 0;
   const snap = picked.snap;
   const checks = picked.snap.checks;
+  // Preview snapshots judge their OWN change. A red preview must land on that
+  // batch (and nowhere else); a green preview never becomes main's baseline.
+  // The reader reports these verdicts even when main is green — that is the
+  // independent CI face the merge queue relies on.
+  const previewVerdicts = recent.previews.length ? previewVerdictsOf(recent.previews, { probe: probeMain }) : [];
+  if (previewVerdicts.length) {
+    const state = readState();
+    const written = recordPreviewVerdicts(filterKnownChanges(readyTasks()), previewVerdicts, {
+      state,
+      dryRun,
+      writeState,
+      // The preview red is a per-change face, not main's: it must NOT reuse
+      // recordCiRed's `task.ci_red` write (that is the main-snapshot event the
+      // pool reads as a CI wait). recordPreviewHolds writes the named
+      // `task.preview_ci_red` event and no ci_red, so a peer batch can never
+      // inherit a red main's wait through this path.
+      writeCiRed: null,
+    });
+    for (const group of written) {
+      if (!asJson) console.log(`preview ${group.changeId}: ${group.verdict.status} — held batch ${group.changeId} only (${group.taskIds.length} card(s))`);
+    }
+  }
   if (picked.greenIdx > 0) {
     // Visible on purpose: judging an older green snapshot while newer ones are
     // red/pending is the acceleration — the green one still covers every
@@ -867,16 +1350,22 @@ function main() {
     }
 
     const tier = checks.tier ?? snapshotTierOf(checks);
-    // Gate tier red: the common floor. Every card waits, unchanged.
+    // Gate tier red: the common floor for VISIBILITY, not a per-change verdict.
+    //
+    // The old shape wrote `task.ci_red` on every ready card and the pool then
+    // answered `skip_ci_pending` — the 358.1h + 117.4h CI-collateral freeze this
+    // change exists to remove. Now the main snapshot red is its own incident
+    // (fix-forward files `fix-ci-*`), and the merge placeholders never see it
+    // as a CI wait: their done is the merge queue's landed event.
     if (tier.gateTier === "red") {
       if (state.processed.includes(`red:${snap.sha}`)) {
         if (!has("json")) console.log("✗ snapshot red (already reported) — not writing again");
         return 1;
       }
       if (!has("json")) {
-        console.error(`✗ snapshot red — gate tier red (${checks.failed.length} failing check-run(s)):`);
+        console.error(`✗ snapshot red — gate tier red (${checks.failed.length} failing check-run(s)); this is a MAIN incident (fix-forward), not a per-change verdict:`);
         for (const f of checks.failed) console.error(`  · ${f.name}: ${f.conclusion}`);
-        console.error("  (recorded as task.ci_red on every ready card; the next green snapshot will re-judge them)");
+        console.error("  (ordinary cards carry task.main_ci_incident; merge cards wait for the queue's landed event, never for a red main snapshot)");
       }
       // The judge's own repair is a work item (12-13): rerun budget is spent and
       // the snapshot still stands red → file fix-ci-<workflow>-<date> changes.
@@ -887,10 +1376,24 @@ function main() {
       if (!dryRun) {
         // failed lives on CHECKS, not the snapshot object (12-13: passing `snap`
         // made every red tick die here before writing any ci_red — 0 events ever).
-        recordCiRed(ready, ciRedDetailOf(snap, checks, tier, []));
+        const split = mainRedSplit(ready, { mergeQueue: mergeQueuePolicy });
+        const detail = ciRedDetailOf(snap, checks, tier, [], { scope: "main", mergeWait: split.mergeWait });
+        // Ordinary cards keep the raw `task.ci_red` visibility (the archived
+        // snapshot-red contract) plus the incident event. Merge cards get
+        // NOTHING CI-shaped: writing `ci_red` there is exactly how the
+        // `skip_ci_pending` freeze used to propagate across every change.
+        recordMainIncident(ready, detail, { record: recordTaskEvent, mergeQueuePolicy });
         state.processed.push(`red:${snap.sha}`);
         state.processed = state.processed.slice(-100);
-        state.lastProcessed = { sha: snap.sha, at: Date.now(), conclusion: "red-reported" };
+        state.lastProcessed = {
+          sha: snap.sha,
+          at: Date.now(),
+          conclusion: "red-reported",
+          scope: "main",
+          fixForward: true,
+          mergeCardsHeld: split.mergeCards.length,
+          mergeWait: split.mergeWait,
+        };
         writeState(state);
       }
       return 1;
@@ -903,6 +1406,7 @@ function main() {
     if (!has("json")) {
       console.error(`✗ snapshot red on the product tier — ${checks.failed.length} failing check-run(s); only cards delivering into those surfaces are held:`);
       for (const f of checks.failed) console.error(`  · ${f.name}: ${f.conclusion}`);
+      console.error("  (a MAIN incident still routes to ordinary cards only; merge cards keep waiting for the queue's landed event)");
     }
     const filedFixes = fileJudgeFixes(checks, snap);
     if (filedFixes.length && !has("json")) {
@@ -1026,7 +1530,12 @@ function main() {
   };
   if (productRed && !state.processed.includes(`productred:${snap.sha}`)) {
     const verdicts = round.map((t) => cardTierOf(rowOf(t)));
-    recordCiRed(ready, ciRedDetailOf(snap, checks, checks.tier ?? snapshotTierOf(checks), verdicts));
+    // Product-tier red is also a MAIN incident with a narrow per-change face:
+    // it goes to ordinary cards only (the merge card carries the queue's landed
+    // event), and its detail names the merge wait as empty.
+    const split = mainRedSplit(ready, { mergeQueue: mergeQueuePolicy });
+    const detail = ciRedDetailOf(snap, checks, checks.tier ?? snapshotTierOf(checks), verdicts, { scope: "main", mergeWait: split.mergeWait });
+    recordMainIncident(ready, detail, { record: recordTaskEvent, mergeQueuePolicy });
     state.processed.push(`productred:${snap.sha}`);
     state.processed = state.processed.slice(-100);
   }

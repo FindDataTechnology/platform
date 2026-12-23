@@ -58,7 +58,7 @@ import { buildCiProbe, buildGithubCiProbe, githubWorkflowNamesOf } from "../serv
 import { resolveBrowserBaseUrl } from "../server/browser-steps-probe.js";
 import { snapshotRelation, parseSnapshotBaseFromMessage, ciVerdictForRelation, makeGitIsAncestor } from "../server/tide-snapshot-pin.js";
 import { runTideGate } from "../server/tide-gate.js";
-import { configureWaveLedgerDb, getTask, getWaveDb, listReviews, recordReview, recordTaskEvent, refreshEvidenceGate, completeTask, settleGateBlock, taskTransitionById } from "../lib/wave-ledger.js";
+import { configureWaveLedgerDb, getTask, getWaveDb, listReviews, recordReview, recordTaskEvent, refreshEvidenceGate, completeTask, settleGateBlock, taskTransitionById, listTaskEvents, listTaskLedgerByChange } from "../lib/wave-ledger.js";
 import { runCwdOf } from "../server/tide-task-card.js";
 
 function arg(flags, name) {
@@ -849,8 +849,14 @@ async function main() {
   // lane was supposed to file — the judgement is the gate's own four checks,
   // not a fabricated verdict. A block/unknown gate files nothing (the lane's
   // real review may still be owed).
+  //
+  // tide-landing-truthful 1.2：merge 占位卡（bl-<change>--merge）不落审核行。
+  // 它的 `:review` 段不是一张审核卡的判词——mergeGateFor 恰恰把 merge 卡排除在
+  // review 段之外（自指会被拒），而 steward 回合自己的 `review-state` 才是这张
+  // 卡该落的判词。机械 regate 在这里代填会制造一条「谁都没审」的 pass 行。
+  const mergePlaceholderCard = typeof taskId === "string" && taskId.endsWith("--merge");
   let review = null;
-  if (!dryRun && (task.kind === "verify" || (task.kind === "review" && gate.verdict === "pass")) && task.changeId && gate.verdict !== "env_gated_pending") {
+  if (!dryRun && !mergePlaceholderCard && (task.kind === "verify" || (task.kind === "review" && gate.verdict === "pass")) && task.changeId && gate.verdict !== "env_gated_pending") {
     try {
       review = fileVerifyReviewRow(task, gate, { byRole, overrideReason });
     } catch (e) {
@@ -908,18 +914,47 @@ async function main() {
   // card is done regardless of that intermediate status (completeTask moves
   // offered → done through the legal cache edges).
   const settledStatuses = new Set(["ready", "offered", "queued"]);
+  // tide-landing-truthful 1.2：merge（steward）卡的 done 必须有硬证据——该
+  // change 的交付提交是 main/gitee main 的祖先。admit 绿只证「别的卡全 done」，
+  // 从不证交付到了 main；12-22 实测因此把 `bl-…--merge` 假 done 过一次。
+  // 判不了/不在 main → 卡保持 ready，交 steward/CI reader 继续等；绝不落 done。
+  const isMergeCard = typeof taskId === "string" && taskId.endsWith("--merge");
+  let landingProof = null;
+  if (!dryRun && gate.verdict === "pass" && isMergeCard) {
+    // Lazy: importing the pump module statically added ~80ms to EVERY regate
+    // (measured 12-23: 0.08 → 0.15s for an unknown task), and the pump pulls a
+    // large dependency graph. The judge is needed only on this branch.
+    const { deliveryLandedOnMain, deliveryShaOfTask } = await import("./tide-run-backlog.mjs");
+    const evidenceTree = mergedSha
+      ? execFileSync("git", ["-C", path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."), "rev-parse", "--show-toplevel"], { encoding: "utf8", timeout: 10_000 }).trim()
+      : evidence.workspace;
+    const gitAncestor = (sha, ref) => {
+      execFileSync("git", ["-C", evidenceTree, "merge-base", "--is-ancestor", sha, ref], {
+        stdio: ["ignore", "pipe", "pipe"],
+        timeout: 10_000,
+      });
+      return true;
+    };
+    landingProof = deliveryLandedOnMain({
+      changeId: task.changeId ?? "",
+      tasks: listTaskLedgerByChange(task.changeId ?? ""),
+      readEvents: (id) => listTaskEvents(id, { kinds: ["task.delivery_landed", "task.prechecked_done"] }),
+      resolveSha: (id) => deliveryShaOfTask({ repo: evidenceTree, taskId: id }),
+      isAncestor: gitAncestor,
+    });
+  }
   if (!dryRun && gate.verdict === "pass" && (task.status === "offered" || task.status === "queued")) {
     // completeTask requires ready; offered→ready and queued→ready are legal
     // edges. queued included (b7 00:12): a needs-chain card regated early gets
     // its pass honored instead of burning another dispatch to re-judge.
     taskTransitionById(taskId, "ready", { reason: "pre_dispatch_regate" });
   }
-  if (!dryRun && gate.verdict === "pass" && settledStatuses.has(task.status)) {
+  if (!dryRun && gate.verdict === "pass" && settledStatuses.has(task.status) && (!isMergeCard || landingProof?.landed === true)) {
     settled = completeTask(taskId, { gate });
   }
 
   if (asJson) {
-    process.stdout.write(JSON.stringify({ taskId, status: task.status, gate, review, settled, blocked, dryRun }, null, 2) + "\n");
+    process.stdout.write(JSON.stringify({ taskId, status: task.status, gate, review, settled, blocked, dryRun, landingProof }, null, 2) + "\n");
   } else {
     console.log(`${taskId} [${task.status}] → verdict ${gate.verdict}${gate.missing?.length ? ` (missing: ${gate.missing.join(",")})` : ""}`);
     for (const c of gate.checks) console.log(`  ${c.id}: ${c.status}${c.reason ? ` — ${c.reason}` : ""}`);
@@ -927,6 +962,9 @@ async function main() {
     else if (review?.row) console.log(`  review row: already ${review.row.verdict} (round ${review.row.round}) — no duplicate filed`);
     if (blocked?.transitioned) console.log(`  blocked: ${blocked.from} → ${blocked.to} (task.gate_settled verdict=fail) — the rework round can collect it`);
     else if (blocked) console.log(`  blocked transition skipped: ${blocked.code}`);
+    if (isMergeCard && gate.verdict === "pass" && landingProof && landingProof.landed !== true) {
+      console.log(`  merge settle refused: 交付不在 main（${landingProof.reason}）——卡保持 ${task.status}，交 steward/CI reader`);
+    }
     if (settled) console.log(settled.ok ? "  settled → done" : `  settle refused: ${settled.code}`);
     if (dryRun) console.log("  (dry-run: nothing written)");
   }

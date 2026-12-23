@@ -43,15 +43,40 @@ for ep in "${CLOUD_ENDPOINTS[@]}"; do
 done
 
 # 2. 云厂商卷驱动
-if grep -nE "driver:[[:space:]]*(aws|gcp|azure|cloud|efs|ebs|pd)" "${COMPOSE_FILE}" >/dev/null 2>&1; then
-    echo "[guard][FAIL] 发现云厂商专属卷驱动:" >&2
-    grep -nE "driver:[[:space:]]*(aws|gcp|azure|cloud|efs|ebs|pd)" "${COMPOSE_FILE}" | sed 's/^/      /' >&2
-    FAILURES=$((FAILURES+1))
-fi
+#    旧口径只认无引号的 `driver: aws`：`driver: "aws"` / `driver: 'efs'` /
+#    `driver: {name: aws}`（flow 写法）全部漏过，实测三份带云卷驱动的 compose 判
+#    PASSED exit 0。引号与 flow 包裹都要剥掉再看驱动名。
+DRIVER_RE='driver:[[:space:]]*["'"'"']?(aws|gcp|azure|cloud|efs|ebs|pd)["'"'"']?([[:space:]]|,|}|$)'
+DRIVER_FLOW_RE='driver:[[:space:]]*\{[^}]*name:[[:space:]]*["'"'"']?(aws|gcp|azure|cloud|efs|ebs|pd)["'"'"']?'
+for driver_re in "${DRIVER_RE}" "${DRIVER_FLOW_RE}"; do
+    if grep -nE "${driver_re}" "${COMPOSE_FILE}" >/dev/null 2>&1; then
+        echo "[guard][FAIL] 发现云厂商专属卷驱动:" >&2
+        grep -nE "${driver_re}" "${COMPOSE_FILE}" | sed 's/^/      /' >&2
+        FAILURES=$((FAILURES+1))
+    fi
+done
 
 # 3. 镜像 digest 锁定检查
 #    基础设施基础镜像(允许来自公共仓库)；业务/应用镜像必须来自私有 CCR 且 @sha256 锁定。
+#
+# 镜像清单取自 compose 文本，而不是 `grep '^\s*image:'`：flow 风格
+# （`db: {image: "evil:latest"}`）与 `services: {db: {image: ...}}` 的 image 不在行首、
+# 旧口径一条都看不到，整份 compose 判 PASSED exit 0（实测）。这里两种风格都抽出来，
+# 并剥掉 `#` 之后的行尾注释（注释里的示例镜像不得算进 inventory）。
 INFRA_RE='^(postgres|redis|qdrant|minio|prometheus|grafana|alpine|node|postgres:|pgvector|nginx|busybox)$'
+# `{{VAR}}` 是构建期占位，不能被 flow 展开拆散：先换成哨兵，抽完再还原，
+# 否则 `"{{IMAGE}}@{{DIGEST}}"` 会被拆成空 token 而整条丢失（占位 WARN 也消失）。
+# 键名本身也可能带引号/空格：`"image": "svc:latest"` 与 `image : "svc:latest"` 都是
+# 合法 YAML，旧口径只认紧贴的裸 `image:`，这两条实测一条都抽不到（业务镜像不锁 digest
+# 仍 PASSED exit 0）。先把键名归一成哨兵再展开 flow，抽完还原。
+IMAGE_KEY_SED='s/^[[:space:]]*["'"'"']?image["'"'"']?[[:space:]]*:/__IMAGE_KEY__/; s/([{,[:space:]])["'"'"']?image["'"'"']?[[:space:]]*:/\1__IMAGE_KEY__/g'
+IMAGE_LINES="$(tr -d '\r' < "${COMPOSE_FILE}" \
+    | sed -E '/^[[:space:]]*#/d; s/[[:space:]]+#.*$//; s/\{\{/__LBRACE2__/g; s/\}\}/__RBRACE2__/g' \
+    | sed -E "${IMAGE_KEY_SED}" \
+    | tr '{},' '\n\n\n' \
+    | grep -oE '(^|[[:space:]])__IMAGE_KEY__[[:space:]]*[^[:space:]]+' \
+    | sed -E 's/^[[:space:]]*__IMAGE_KEY__[[:space:]]*//; s/^"//; s/"$//; s/^'"'"'//; s/'"'"'$//; s/__LBRACE2__/{{/g; s/__RBRACE2__/}}/g' \
+    | grep -v '^$' || true)"
 # 基础镜像只允许来自公认公共仓库（或不带仓库的 Docker Hub 官方名）。没有这层限定，
 # 一个叫 `node` / `prometheus` 的业务镜像放在任意外部仓库里就会落进「基础镜像」分支：
 # 未锁 digest 只 WARN、私有仓库检查也不跑，默认运行 exit 0（实测
@@ -59,10 +84,7 @@ INFRA_RE='^(postgres|redis|qdrant|minio|prometheus|grafana|alpine|node|postgres:
 PUBLIC_REGISTRY_RE='^(docker\.io|index\.docker\.io|registry-1\.docker\.io|quay\.io|ghcr\.io|gcr\.io|k8s\.gcr\.io|registry\.k8s\.io|mcr\.microsoft\.com|public\.ecr\.aws|ccr\.ccs\.tencentyun\.com|registry\.local)$'
 while IFS= read -r imgline; do
     [[ -z "${imgline}" ]] && continue
-    # 先剥掉 `grep -n` 的 `N:` 行号前缀：留着会让 base 变成 `3:    postgres`，
-    # 基础镜像判不进 INFRA_RE——最干净的样本（`postgres@sha256:<valid>`，无仓库前缀）
-    # 也会被当业务镜像判「不在私有仓库」（实测 FAIL）。
-    img="$(printf '%s' "${imgline}" | sed -E 's/^[[:space:]]*[0-9]+://; s/^[[:space:]]*image:[[:space:]]*//; s/[[:space:]]*#.*$//; s/^"//; s/"$//; s/^'"'"'//; s/'"'"'$//')"
+    img="$(printf '%s' "${imgline}" | sed -E 's/[[:space:]]*#.*$//; s/^"//; s/"$//; s/^'"'"'//; s/'"'"'$//')"
     # 占位模板({{...}})在构建期才渲染，守卫只 WARN 提示未解析
     if [[ "${img}" == *"{{"* ]]; then
         echo "[guard][WARN] 镜像仍为构建期占位(未解析 digest): ${img}" >&2
@@ -116,13 +138,18 @@ while IFS= read -r imgline; do
         echo "[guard][FAIL] 业务镜像不在私有仓库(CCR/registry.local): ${img}" >&2
         FAILURES=$((FAILURES+1))
     fi
-done < <(grep -nE "^[[:space:]]*image:" "${COMPOSE_FILE}")
+done < <(printf '%s\n' "${IMAGE_LINES}")
 
 # 4. 必需 secret 定义
+#    口径是「顶层 secrets 段声明」（compose 的 secret 只有在这里才算注入源）。旧口径
+#    `grep '^\s*pg_password:'` 把服务 environment 下的同名键也算作「已定义」：
+#    `environment: {pg_password: ${PG_PASSWORD}}` + 无顶层 secrets 段实测 PASSED exit 0，
+#    docker compose up 时会以环境变量值顶替 secret 文件注入。这里只认缩进 2 格的
+#    顶层条目（`  pg_password:` 后不接服务级内容）。
 REQUIRED_SECRETS=("pg_password" "minio_user" "minio_password")
 for sec in "${REQUIRED_SECRETS[@]}"; do
-    if ! grep -qE "^[[:space:]]*${sec}:" "${COMPOSE_FILE}"; then
-        echo "[guard][FAIL] 必需 secret '${sec}' 未定义" >&2
+    if ! tr -d '\r' < "${COMPOSE_FILE}" | grep -qE "^  ${sec}:"; then
+        echo "[guard][FAIL] 必需 secret '${sec}' 未在顶层 secrets 段声明" >&2
         FAILURES=$((FAILURES+1))
     fi
 done
@@ -131,28 +158,32 @@ done
 #     容器根本起不来；旧口径只查三个必需项是否定义，`_FILE: /run/secrets/logto_secret`
 #     配一份没有 `logto_secret:` 的 secrets 段仍判 PASSED（实测）。
 #     覆盖两种引用形态：服务的 `secrets:` 列表项与 `*_FILE: /run/secrets/<name>`。
-DECLARED_SECRETS="$(awk '
-    /^secrets:[[:space:]]*$/ { in_top = 1; next }
-    in_top && /^[^[:space:]]/ { in_top = 0 }
-    in_top && /^[[:space:]]+[A-Za-z0-9_.-]+:/ {
-        line = $0
-        sub(/:.*/, "", line)
-        gsub(/^[[:space:]]+/, "", line)
-        print line
-    }
-' "${COMPOSE_FILE}" | sort -u)"
+# 解析 secrets 段一律用纯 bash + 正则：旧口径这两处走 awk，最小 PATH（无 awk）下
+# 两段都返回空串——DECLARED_SECRETS 与 USED_SECRETS 同时为空，悬空引用循环不执行，
+# `logto_secret` 未声明也判 PASSED、exit 0（实测）。缺工具不得改变判定。
+DECLARED_SECRETS=""
+in_top=0
+while IFS= read -r line; do
+    if [[ "${line}" =~ ^secrets:[[:space:]]*$ ]]; then in_top=1; continue; fi
+    if [[ ${in_top} -eq 1 && ! "${line}" =~ ^[[:space:]] ]]; then in_top=0; continue; fi
+    if [[ ${in_top} -eq 1 && "${line}" =~ ^[[:space:]]+([A-Za-z0-9_.-]+): ]]; then
+        DECLARED_SECRETS="${DECLARED_SECRETS}${BASH_REMATCH[1]}"$'\n'
+    fi
+done < "${COMPOSE_FILE}"
+DECLARED_SECRETS="$(printf '%s' "${DECLARED_SECRETS}" | sort -u)"
+
+USED_ENTRIES=""
+in_svc=0
+while IFS= read -r line; do
+    if [[ "${line}" =~ ^[[:space:]]+secrets:[[:space:]]*$ ]]; then in_svc=1; continue; fi
+    if [[ ${in_svc} -eq 1 && "${line}" =~ ^[[:space:]]*[^[:space:]-] ]]; then in_svc=0; fi
+    if [[ ${in_svc} -eq 1 && "${line}" =~ ^[[:space:]]*-[[:space:]]*([A-Za-z0-9_.-]+)[[:space:]]*$ ]]; then
+        USED_ENTRIES="${USED_ENTRIES}${BASH_REMATCH[1]}"$'\n'
+    fi
+done < "${COMPOSE_FILE}"
 USED_SECRETS="$( {
     grep -oE '/run/secrets/[A-Za-z0-9_.-]+' "${COMPOSE_FILE}" 2>/dev/null | sed 's#.*/##'
-    awk '
-        /^[[:space:]]+secrets:[[:space:]]*$/ { in_svc = 1; next }
-        in_svc && /^[[:space:]]*[^[:space:]-]/ { in_svc = 0 }
-        in_svc && /^[[:space:]]*-[[:space:]]*[A-Za-z0-9_.-]+[[:space:]]*$/ {
-            line = $0
-            sub(/^[[:space:]]*-[[:space:]]*/, "", line)
-            gsub(/[[:space:]]+$/, "", line)
-            print line
-        }
-    ' "${COMPOSE_FILE}"
+    printf '%s' "${USED_ENTRIES}"
 } | sort -u )"
 MISSING_SECRETS=""
 for sec in ${USED_SECRETS}; do
@@ -170,11 +201,21 @@ fi
 # 密钥又有 OTHER_PASSWORD_FILE 引用时，旧口径整行被豁免、真密钥盖绿（实测，must-fix；
 # 同 run-offline-smoke.sh SMK-20 已修，此处漏修）。
 # 值首字符排除 $ { —— 模板占位（${VAR}/{{VAR}}）与注释不误报。
-SECRET_RE='(PASSWORD|SECRET|API_KEY|TOKEN)[=:][[:space:]]*["'"'"']?[^[:space:]"'"'"'#$\{]'
+# 键名按 design 的 `(password|secret|key)` 语义补全：旧口径只有 API_KEY / TOKEN 两种
+# 具体写法，`SECRET_KEY: abc` / `PRIVATE_KEY: abc` / `apikey: abc` 全部漏判（实测 PASS）。
+# 只认 `KEY` 结尾的复合名，避免 `keyword` / `monkey` 之类普通词误报。
+# 带引号键名与 `KEY = value` 间距同样要判：YAML `"POSTGRES_PASSWORD": "hunter2"`
+# / `'API_KEY': abc` / `KEY = value` 旧口径键名首字符必须是字母、冒号必须紧跟，全部
+# 漏判 PASS（实测）。
+SECRET_RE='["'"'"']?([A-Za-z0-9_]*PASSWORD|[A-Za-z0-9_]*SECRET|[A-Za-z0-9_]*TOKEN|[A-Za-z0-9_]*KEY)["'"'"']?[[:space:]]*[=:][[:space:]]*["'"'"']?[^[:space:]"'"'"'#$\{]'
+
 SECRET_SKIP='_FILE|secretKeyRef|valueFrom'
 # 不区分大小写：design §安全与隔离（SMK-20）的 grep 本就是 `(password|secret|key)`；
 # 旧口径只认大写，`password: hunter2` / `secret: x` 整条漏判（实测 PASS）。
-secret_hits="$(grep -hoiE "${SECRET_RE}" "${COMPOSE_FILE}" 2>/dev/null \
+# CRLF 文件先去 `\r`：否则 `@sha256:64hex\r` 不算合法 digest、`PASSWORD: l` 的片段
+# 也可能把判定带偏。
+secret_hits="$(tr -d '\r' < "${COMPOSE_FILE}" 2>/dev/null \
+    | grep -hoiE "${SECRET_RE}" \
     | grep -viE "${SECRET_SKIP}" || true)"
 if [[ -n "${secret_hits}" ]]; then
     echo "[guard][FAIL] 发现疑似明文密钥硬编码:" >&2

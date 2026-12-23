@@ -318,6 +318,23 @@ CREATE TABLE IF NOT EXISTS tide_metric_snapshots (
     payload        TEXT NOT NULL
 );
 
+-- 23. changes (tide-change-db-first 1.1)
+-- change 状态的单一真源（I4）：openspec/changes/<id>/* 只是该行的渲染产物。
+-- DDL 与 lib/tide-change-store.js 的 CHANGES_TABLE_DDL / CHANGES_INDEX_DDL 逐字一致（单测钉住）。
+CREATE TABLE IF NOT EXISTS changes (
+    change_id       VARCHAR(128) PRIMARY KEY,
+    phase           VARCHAR(32) NOT NULL DEFAULT 'draft'
+                    CHECK (phase IN ('draft', 'planned', 'executing', 'verifying', 'landing', 'landed', 'archived', 'cancelled')),
+    blueprint_id    VARCHAR(128),
+    intent          TEXT NOT NULL DEFAULT '',
+    acceptance      JSONB NOT NULL DEFAULT '[]',
+    files_union     JSONB NOT NULL DEFAULT '[]',
+    created_at      BIGINT NOT NULL,
+    updated_at      BIGINT NOT NULL,
+    landed_sha      VARCHAR(64)
+);
+CREATE INDEX IF NOT EXISTS idx_changes_phase ON changes(phase);
+
 -- SQLite 兼容视图：存量代码用 `SELECT name FROM sqlite_master WHERE type='table'`
 CREATE OR REPLACE VIEW sqlite_master AS
   SELECT table_name AS name, 'table'::text AS type, 'main'::text AS tbl_name

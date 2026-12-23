@@ -10,13 +10,23 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { accessSync, constants, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { landTaskDelivery } from "./tide-run-backlog.mjs";
+import { deliveryLandedOnMain, deliveryShaOfTask, landTaskDelivery, mergeAutoRegateDecision } from "./tide-run-backlog.mjs";
 import { DELIVERY_LAND_EVENT, gitEnv } from "../lib/delivery-land.js";
+import {
+  completeTask,
+  configureWaveLedgerDb,
+  createTask,
+  createWave,
+  getTask,
+  listTaskEvents,
+  recordTaskEvent,
+  taskTransitionById,
+} from "../lib/wave-ledger.js";
 
 // 验收命令在这些 shell 里跑时 PATH 可能不含 git（如 doubao sandbox 的
 // connector/override PATH：node 在、/opt/homebrew/bin 不在）。git 必须显式
@@ -284,5 +294,410 @@ test("landing 开跑失败：写具名事件 task.delivery_land_failed，不空�
     assert.equal(git(["--git-dir", fx.remote, "rev-parse", "refs/heads/main"]), fx.remoteMainBefore);
   } finally {
     fx.cleanup();
+  }
+});
+
+// ============================================================================
+// 1.2：merge 卡收口的硬判据（交付必须在 main）
+//   A2 负例：交付不在 main → merge 卡（含自动 regate / steward 确定性收口）
+//           不得落 done，保持 ready/blocked。
+//   A2 正例：交付是 main 祖先且 gate 全过 → merge 卡可 done。
+// 夹具全是真 git 仓（交付提交真进/真未进 main 的两态）+ 真台账（wave-ledger）。
+// ============================================================================
+
+function startChangeFixture({ subject = "delivery" } = {}) {
+  const root = mkdtempSync(path.join(os.tmpdir(), "landing-merge-"));
+  const repo = path.join(root, "repo");
+  mkdirSync(repo);
+  git(["init", "-q", "-b", "main"], repo);
+  git(["config", "user.name", "tide-test"], repo);
+  git(["config", "user.email", "tide-test@example.invalid"], repo);
+  writeFileSync(path.join(repo, "base.txt"), "base\n");
+  git(["add", "base.txt"], repo);
+  git(["commit", "-q", "-m", "base"], repo);
+  const deliverySha = (() => {
+    git(["checkout", "-q", "-b", "drive/lane-1.1"], repo);
+    writeFileSync(path.join(repo, "delivery.txt"), "delivery\n");
+    git(["add", "delivery.txt"], repo);
+    git(["commit", "-q", "-m", subject], repo);
+    return git(["rev-parse", "HEAD"], repo);
+  })();
+  git(["checkout", "-q", "main"], repo);
+  return { root, repo, deliverySha };
+}
+
+function gitAncestorIn(repo) {
+  return (sha, ref) => {
+    execFileSync(GIT_BIN, ["-C", repo, "merge-base", "--is-ancestor", sha, ref], {
+      stdio: ["ignore", "pipe", "pipe"],
+      env: ENV,
+      timeout: 10_000,
+    });
+    return true;
+  };
+}
+
+function fullGate() {
+  return {
+    verdict: "pass",
+    checks: [
+      { id: "file-whitelist", status: "pass" },
+      { id: "ci", status: "pass" },
+      { id: "acceptance", status: "pass" },
+      { id: "openspec", status: "pass" },
+    ],
+  };
+}
+
+function freshMergeLedger({ taskId, changeId, deliverySha, landDelivery = false, repo = null }) {
+  const dbFile = path.join(os.tmpdir(), `landing-merge-ledger-${Date.now()}-${Math.random().toString(16).slice(2)}.db`);
+  configureWaveLedgerDb(dbFile, { explicit: true });
+  const wave = createWave({ capacity: 2 });
+  const task = createTask({
+    taskId,
+    waveId: wave.waveId,
+    changeId,
+    repo: repo ?? "/tmp/landing-merge-fixture",
+    baseSha: "HEAD",
+    branch: "drive/lane-1.1",
+    fileWhitelist: ["delivery.txt"],
+    acceptance: [{ id: "a1", kind: "command-succeeds", command: "true" }],
+    kind: "implement",
+  });
+  taskTransitionById(task.taskId, "ready", { reason: "fixture" });
+  if (landDelivery) {
+    recordTaskEvent(task.taskId, DELIVERY_LAND_EVENT.landed, { detail: { laneSha: deliverySha, mainSha: deliverySha, via: "ff" } });
+  }
+  return { dbFile, wave, taskId };
+}
+
+test("A2 负例：交付不在 main（无 delivery_landed 事件 / 提交不在谱系）→ 判不了，merge 不放行", () => {
+  const fx = startChangeFixture();
+  try {
+    const changeId = "landing-merge-neg";
+    const mergeTaskId = `bl-${changeId}--merge`;
+    const ledger = freshMergeLedger({ taskId: `bl-${changeId}--1.1`, changeId, deliverySha: fx.deliverySha, landDelivery: false, repo: fx.repo });
+
+    // ① 没有 delivery_landed：交付从未被记录为落地
+    const noEvent = deliveryLandedOnMain({
+      changeId,
+      tasks: [getTask(`bl-${changeId}--1.1`)],
+      readEvents: (id) => listTaskEvents(id, { kinds: [DELIVERY_LAND_EVENT.landed] }),
+      isAncestor: gitAncestorIn(fx.repo),
+    });
+    assert.equal(noEvent.landed, false);
+    assert.match(noEvent.reason, /delivery_not_recorded/);
+
+    // ② 有事件但提交只在 lane 分支（不是 main 祖先）
+    recordTaskEvent(`bl-${changeId}--1.1`, DELIVERY_LAND_EVENT.landed, { detail: { laneSha: fx.deliverySha, mainSha: fx.deliverySha, via: "ff" } });
+    const notLanded = deliveryLandedOnMain({
+      changeId,
+      tasks: [getTask(`bl-${changeId}--1.1`)],
+      readEvents: (id) => listTaskEvents(id, { kinds: [DELIVERY_LAND_EVENT.landed] }),
+      isAncestor: gitAncestorIn(fx.repo),
+    });
+    assert.equal(notLanded.landed, false, "交付只在 lane 分支、不在 main 时不得判 landed");
+    assert.match(notLanded.reason, /delivery_not_in_main/);
+
+    // ③ merge 卡自身：gate pass 也不能在没有落地证据时被记为 done
+    const mergeTask = createTask({
+      taskId: mergeTaskId,
+      waveId: ledger.wave.waveId,
+      changeId,
+      repo: fx.repo,
+      baseSha: "HEAD",
+      branch: "drive/lane-1.1",
+      fileWhitelist: ["delivery.txt"],
+      acceptance: [{ id: "admit", kind: "command-succeeds", command: "true" }],
+      kind: "review",
+    });
+    taskTransitionById(mergeTask.taskId, "ready", { reason: "fixture" });
+    const proof = deliveryLandedOnMain({
+      changeId,
+      tasks: [getTask(`bl-${changeId}--1.1`), mergeTask],
+      readEvents: (id) => listTaskEvents(id, { kinds: [DELIVERY_LAND_EVENT.landed] }),
+      isAncestor: gitAncestorIn(fx.repo),
+    });
+    assert.equal(proof.landed, false);
+    const settle = proof.landed === true ? completeTask(mergeTask.taskId, { gate: fullGate() }) : null;
+    assert.equal(settle, null, "交付不在 main 时 merge 卡不得 settle");
+    assert.equal(getTask(mergeTask.taskId).status, "ready", "merge 卡保持 ready 等 steward");
+
+    const events = listTaskEvents(mergeTask.taskId, { kinds: ["task.transition"] });
+    assert.equal(events.filter((e) => e.detail?.to === "done").length, 0, "merge 卡不得出现 done 迁移");
+    rmSync(ledger.dbFile, { force: true });
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test("A2 正例：交付已是 main 祖先且 gate 全过 → merge 卡可 done", () => {
+  const fx = startChangeFixture();
+  try {
+    // 交付真的落进 main（fast-forward）
+    git(["merge", "--ff-only", "drive/lane-1.1"], fx.repo);
+    git(["merge-base", "--is-ancestor", fx.deliverySha, "main"], fx.repo);
+
+    const changeId = "landing-merge-pos";
+    const ledger = freshMergeLedger({ taskId: `bl-${changeId}--1.1`, changeId, deliverySha: fx.deliverySha, landDelivery: true, repo: fx.repo });
+    const mergeTask = createTask({
+      taskId: `bl-${changeId}--merge`,
+      waveId: ledger.wave.waveId,
+      changeId,
+      repo: fx.repo,
+      baseSha: "HEAD",
+      branch: "drive/lane-1.1",
+      fileWhitelist: ["delivery.txt"],
+      acceptance: [{ id: "admit", kind: "command-succeeds", command: "true" }],
+      kind: "review",
+    });
+    taskTransitionById(mergeTask.taskId, "ready", { reason: "fixture" });
+
+    const proof = deliveryLandedOnMain({
+      changeId,
+      tasks: [getTask(`bl-${changeId}--1.1`), mergeTask],
+      readEvents: (id) => listTaskEvents(id, { kinds: [DELIVERY_LAND_EVENT.landed] }),
+      isAncestor: gitAncestorIn(fx.repo),
+    });
+    assert.equal(proof.landed, true, JSON.stringify(proof));
+    const settle = completeTask(mergeTask.taskId, { gate: fullGate() });
+    assert.equal(settle.ok, true, JSON.stringify(settle));
+    assert.equal(getTask(mergeTask.taskId).status, "done");
+
+    rmSync(ledger.dbFile, { force: true });
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test("A2 正例（老交付形态）：无 delivery_landed 事件时，提交主题 `tide(<taskId>): … 交付` 在 main 上也算落地", () => {
+  const taskId = "bl-landing-merge-subject--1.1";
+  const fx = startChangeFixture({ subject: `tide(${taskId}): landing-merge-subject 交付` });
+  try {
+    git(["merge", "--ff-only", "drive/lane-1.1"], fx.repo);
+    const sha = deliveryShaOfTask({ repo: fx.repo, taskId });
+    assert.equal(sha, fx.deliverySha, "deliveryShaOfTask must read the collector subject");
+    const proof = deliveryLandedOnMain({
+      changeId: "landing-merge-subject",
+      tasks: [{ taskId, kind: "implement", status: "done" }],
+      readEvents: () => [],
+      resolveSha: (id) => deliveryShaOfTask({ repo: fx.repo, taskId: id }),
+      isAncestor: gitAncestorIn(fx.repo),
+    });
+    assert.equal(proof.landed, true, JSON.stringify(proof));
+
+    // 负例：主题出现但提交只在 lane 分支 → 候选 sha 不算落地
+    const fx2 = startChangeFixture({ subject: `tide(${taskId}): landing-merge-subject 交付` });
+    try {
+      const unlanded = deliveryLandedOnMain({
+        changeId: "landing-merge-subject",
+        tasks: [{ taskId, kind: "implement", status: "done" }],
+        readEvents: () => [],
+        resolveSha: (id) => deliveryShaOfTask({ repo: fx2.repo, taskId: id }),
+        isAncestor: gitAncestorIn(fx2.repo),
+      });
+      assert.equal(unlanded.landed, false, "a lane-only subject hit must not count as landed");
+      // 主题只查 main 谱系：lane 分支里的同名主题根本不该被读成候选，
+      // 因此负例的具名原因是 delivery_not_recorded（无候选）而非 not_in_main。
+      assert.match(unlanded.reason, /delivery_not_recorded|delivery_not_in_main/);
+    } finally {
+      rmSync(fx2.root, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(fx.root, { recursive: true, force: true });
+  }
+});
+
+test("mergeAutoRegateDecision: 非 merge 照旧；merge 卡无落地证据即拒跑 regate", () => {
+  assert.deepEqual(mergeAutoRegateDecision({ steward: false, landing: null }), { run: true, reason: "not_merge_card" });
+  assert.equal(mergeAutoRegateDecision({ steward: true, landing: { landed: true } }).run, true);
+  const refused = mergeAutoRegateDecision({ steward: true, landing: { landed: false, reason: "delivery_not_recorded:x" } });
+  assert.equal(refused.run, false);
+  assert.equal(refused.reason, "merge_delivery_not_in_main");
+  assert.equal(refused.detail, "delivery_not_recorded:x");
+  assert.equal(mergeAutoRegateDecision({ steward: true, landing: null }).detail, "no_landing_proof");
+});
+
+test("deliveryLandedOnMain: Q&A 卡（deliverable: none）与 verify-only 计划没有提交可落地，不算欠落地", () => {
+  const qa = deliveryLandedOnMain({
+    changeId: "qa-change",
+    tasks: [{ taskId: "bl-qa-change--1.1", kind: "implement", status: "done", deliverable: "none" }],
+    readEvents: () => [],
+    isAncestor: () => true,
+  });
+  assert.equal(qa.landed, true);
+  assert.equal(qa.reason, "no_required_delivery");
+
+  // A plan implement row + a Q&A row: only the delivery-bearing one is demanded.
+  const mixed = deliveryLandedOnMain({
+    changeId: "qa-mixed",
+    tasks: [
+      { taskId: "bl-qa-mixed--1.1", kind: "implement", status: "done", deliverable: "none" },
+      { taskId: "bl-qa-mixed--1.2", kind: "implement", status: "done", deliverable: "required" },
+    ],
+    readEvents: (id) => (id.endsWith("1.2")
+      ? [{ kind: DELIVERY_LAND_EVENT.landed, detail: { laneSha: "a".repeat(40) } }]
+      : []),
+    isAncestor: (sha, ref) => sha === "a".repeat(40) && ref === "gitee/main",
+  });
+  assert.equal(mixed.landed, true, JSON.stringify(mixed));
+  assert.deepEqual(mixed.delivered.map((d) => d.taskId), ["bl-qa-mixed--1.2"]);
+
+  const none = deliveryLandedOnMain({ changeId: "qa-none", tasks: [], readEvents: () => [], isAncestor: () => true });
+  assert.equal(none.landed, true, "verify-only plan: no implement row means nothing owes a commit");
+  assert.equal(none.reason, "no_implement_card");
+});
+
+test("deliveryLandedOnMain: attempt=0 + prechecked_done（pre-dispatch regate 判 done，从未跑过）的 implement 卡不欠交付", () => {
+  // 2026-12-23 实测：P4 1.2/1.3、P3 1.3 attempt=0 且 done（从没被领取，台账里
+  // 不可能有它们的交付提交）→ 旧判据 delivery_not_recorded 把 merge 卡永久锁死。
+  const pre = deliveryLandedOnMain({
+    changeId: "pre-done",
+    tasks: [
+      { taskId: "bl-pre-done--1.1", kind: "implement", status: "done", deliverable: "required", attempt: 1 },
+      { taskId: "bl-pre-done--1.2", kind: "implement", status: "done", deliverable: "required", attempt: 0 },
+    ],
+    readEvents: (id) => (id.endsWith("1.1")
+      ? [{ kind: DELIVERY_LAND_EVENT.landed, detail: { laneSha: "b".repeat(40) } }]
+      : [{ kind: "task.prechecked_done", detail: { via: "pre-dispatch regate" } }]),
+    isAncestor: (sha, ref) => sha === "b".repeat(40) && ref === "gitee/main",
+  });
+  assert.equal(pre.landed, true, JSON.stringify(pre));
+  assert.deepEqual(pre.delivered.map((d) => d.taskId), ["bl-pre-done--1.1"]);
+
+  // 红对照 ①：真跑过（attempt≥1）的卡没交付仍必须红——不能把这道闸放成永真。
+  const ranNoDelivery = deliveryLandedOnMain({
+    changeId: "ran-missing",
+    tasks: [{ taskId: "bl-ran-missing--1.1", kind: "implement", status: "done", deliverable: "required", attempt: 1 }],
+    readEvents: () => [],
+    isAncestor: () => true,
+  });
+  assert.equal(ranNoDelivery.landed, false);
+  assert.match(ranNoDelivery.reason, /delivery_not_recorded/);
+
+  // 红对照 ②：attempt≥1 即使有 prechecked_done 也照旧要交付（两个条件缺一不可）。
+  const ranButPrechecked = deliveryLandedOnMain({
+    changeId: "ran-pre",
+    tasks: [{ taskId: "bl-ran-pre--1.1", kind: "implement", status: "done", deliverable: "required", attempt: 2 }],
+    readEvents: () => [{ kind: "task.prechecked_done", detail: {} }],
+    isAncestor: () => true,
+  });
+  assert.equal(ranButPrechecked.landed, false);
+  assert.match(ranButPrechecked.reason, /delivery_not_recorded/);
+});
+
+test("wiring: merge 卡 settle 门在 tide-regate / tide-drive / auto-regate 三处都问同一判据", () => {
+  const regate = readFileSync(new URL("./tide-regate.mjs", import.meta.url), "utf8");
+  // The judge is imported lazily (static import cost ~70ms on EVERY regate run,
+  // measured 12-23), so the wiring assertion reads the dynamic destructure too.
+  assert.ok(
+    regate.includes("deliveryLandedOnMain(") && /await import\("\.\/tide-run-backlog\.mjs"\)/.test(regate),
+    "tide-regate 的 settle 必须走 deliveryLandedOnMain",
+  );
+  assert.ok(regate.includes("(!isMergeCard || landingProof?.landed === true)"), "tide-regate 的 merge 卡 done 必须有落地证据");
+
+  const drive = readFileSync(new URL("./tide-drive.mjs", import.meta.url), "utf8");
+  assert.ok(drive.includes("deliveryLandedOnMain("), "drive 的确定性 merge 收口必须走同一判据");
+  assert.ok(drive.includes("if (landing.landed !== true)"), "drive 在交付不在 main 时必须跳过 regate 收口");
+
+  const pump = readFileSync(new URL("./tide-run-backlog.mjs", import.meta.url), "utf8");
+  assert.ok(pump.includes("export function deliveryLandedOnMain("), "判据本体在 pump 里，供三处复用");
+  assert.ok(pump.includes("merge_delivery_not_in_main"), "auto-regate 对未落地的 merge 卡必须具名跳过");
+});
+
+// ============================================================================
+// 端到端（真进程）：`node scripts/tide-regate.mjs <merge>` 对真台账真跑。
+// 本仓的 change 目录与 openspec CLI 都是真的；台账是临时文件；CI 由
+// TIDE_CI_VERDICT_FILE 提供 pass。两态只差「交付事件是否存在」。
+// ============================================================================
+
+const REPO_ROOT = new URL("..", import.meta.url).pathname;
+
+function makeE2eLedger({ implementSuffix = "1.1" } = {}) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "landing-e2e-"));
+  const dbFile = path.join(dir, "tide.db");
+  const verdictFile = path.join(dir, "ci.json");
+  writeFileSync(verdictFile, JSON.stringify({ status: "pass", runId: 1, url: null, reason: "fixture: CI success" }));
+  configureWaveLedgerDb(dbFile, { explicit: true });
+  const wave = createWave({ capacity: 2 });
+  const changeId = "tide-landing-truthful";
+  const baseSha = git(["rev-parse", "HEAD"], REPO_ROOT);
+  const implementTaskId = `bl-${changeId}--${implementSuffix}`;
+  const mergeTaskId = `bl-${changeId}--merge`;
+  const mk = (taskId, kind) => createTask({
+    taskId,
+    waveId: wave.waveId,
+    changeId,
+    repo: REPO_ROOT,
+    baseSha,
+    branch: "drive/landing-truthful",
+    fileWhitelist: ["scripts/", "lib/"],
+    acceptance: [{ id: "fixture", kind: "command-succeeds", command: "true" }],
+    kind,
+    card: { source: { tide: { runCwd: REPO_ROOT } } },
+  });
+  mk(implementTaskId, "implement");
+  mk(mergeTaskId, "review");
+  taskTransitionById(implementTaskId, "ready", { reason: "fixture" });
+  completeTask(implementTaskId, { gate: fullGate() });
+  taskTransitionById(mergeTaskId, "ready", { reason: "fixture" });
+  // 夹具必须自带一个未跟踪的改动文件：gate 的 file-whitelist/lint 依赖
+  // changedFiles（git diff baseSha + untracked）。干净树上 changedFiles=null，
+  // 这两项判 unknown → 整闸 unknown，e2e 永远走不到 merge settle 判词。
+  // （旧写法靠作者当时脏工作树偶然供电，CI/干净克隆上必红。）
+  const fixtureFile = path.join(REPO_ROOT, `tide-landing-e2e-fixture-${process.pid}.md`);
+  writeFileSync(fixtureFile, "# e2e fixture (untracked; removed in finally)\n");
+  return { dir, dbFile, verdictFile, changeId, implementTaskId, mergeTaskId, fixtureFile };
+}
+
+function runE2eRegate(fx, taskId) {
+  const res = spawnSync(process.execPath, [
+    new URL("./tide-regate.mjs", import.meta.url).pathname,
+    taskId,
+    "--role", "coordinator", "--override-reason", "fixture: e2e merge landing gate",
+    "--db", fx.dbFile,
+  ], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+    timeout: 120_000,
+    env: {
+      ...process.env,
+      TIDE_DB: fx.dbFile,
+      TIDE_CI_VERDICT_FILE: fx.verdictFile,
+      TIDE_WAIVE_EVAL: "1",
+    },
+  });
+  return { code: res.status, out: `${res.stdout ?? ""}${res.stderr ?? ""}` };
+}
+
+test("end-to-end 负例：真进程 regate 对 merge 卡，gate pass 但交付无落地证据 → 卡不 done", () => {
+  // 用一个没有交付历史的 task id：本仓真实的 1.1 交付已经在 gitee/main 上，
+  // 拿它当负例会被主题读法正确识别为已落地（那是真阳性，不是假收口）。
+  const fx = makeE2eLedger({ implementSuffix: "e2e-no-such-delivery" });
+  try {
+    const r = runE2eRegate(fx, fx.mergeTaskId);
+    assert.equal(r.code, 0, `gate must pass; got ${r.code}:\n${r.out}`);
+    assert.match(r.out, /merge settle refused/, r.out);
+    assert.equal(getTask(fx.mergeTaskId).status, "ready", "merge 卡保持 ready");
+  } finally {
+    rmSync(fx.fixtureFile, { force: true });
+    rmSync(fx.dir, { recursive: true, force: true });
+  }
+});
+
+test("end-to-end 正例：真进程 regate 对 merge 卡，交付 laneSha 是 gitee/main 祖先 → done", () => {
+  const fx = makeE2eLedger();
+  try {
+    const mainSha = git(["rev-parse", "gitee/main"], REPO_ROOT);
+    recordTaskEvent(fx.implementTaskId, DELIVERY_LAND_EVENT.landed, {
+      detail: { laneSha: mainSha, mainSha, via: "ff" },
+    });
+    const r = runE2eRegate(fx, fx.mergeTaskId);
+    assert.equal(r.code, 0, `gate must pass; got ${r.code}:\n${r.out}`);
+    assert.match(r.out, /settled → done/, r.out);
+    assert.equal(getTask(fx.mergeTaskId).status, "done");
+  } finally {
+    rmSync(fx.fixtureFile, { force: true });
+    rmSync(fx.dir, { recursive: true, force: true });
   }
 });

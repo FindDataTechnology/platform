@@ -147,7 +147,10 @@ function createFakePg() {
     if (sql.startsWith("INSERT INTO ledger ")) {
       const [id, owner, kind, direction, amount, dimension, ref, key, createdAt, status, needsPush, metadata, balanceAfter, settledAt] = params;
       if (tables.ledgerByKey.has(key)) return EMPTY; // ON CONFLICT (idempotency_key) DO NOTHING
-      if (tables.ledger.some((entry) => entry.id === id)) return EMPTY; // 主键冲突同样不返回行
+      // 真库的 ON CONFLICT 只仲裁它点名的那条唯一约束（idempotency_key）；撞
+      // ledger.id 的 PRIMARY KEY 不受它保护，Postgres 会抛 23505 并中止事务。
+      // 旧假驱动把主键冲突也模拟成「空行」，掩盖了适配器没接这个错误的分叉。
+      if (tables.ledger.some((entry) => entry.id === id)) throw uniqueViolation("ledger_pkey");
       const entry = {
         id,
         owner,
@@ -254,7 +257,8 @@ function createFakePg() {
     if (sql.startsWith("INSERT INTO pending_quota ")) {
       const [id, owner, gatewayUserId, amount, operation, ledgerKey, ref, key, status, attempts, lastError, createdAt, deliveredAt] = params;
       if (tables.pendingByKey.has(key)) return EMPTY;
-      if (tables.pending.some((row) => row.id === id)) return EMPTY;
+      // 同上：pending_quota.id 是 PRIMARY KEY，不在 ON CONFLICT (idempotency_key) 的仲裁面里。
+      if (tables.pending.some((row) => row.id === id)) throw uniqueViolation("pending_quota_pkey");
       const row = {
         id,
         owner,
@@ -803,7 +807,11 @@ test("结果行回正：int8 字符串、jsonb 字符串、bool、坏值拒绝",
   });
 });
 
-test("唯一冲突却按幂等键读不到（疑似主键撞车）→ 宁可报 conflict，也不当成重放", async () => {
+// 真库的 `ON CONFLICT (idempotency_key)` 不仲裁 ledger.id 的 PRIMARY KEY：撞主键时
+// Postgres 抛 23505 并中止事务，适配器**不能**再回头读旧行（会撞
+// `current transaction is aborted`）。本用例钉两条：错误码与内存实现同为
+// idempotency-conflict，且不得退化成「读不到旧行」的猜测路径。
+test("ledger 主键撞车（23505 中止事务）→ idempotency-conflict，不回头查旧行、不覆盖", async () => {
   const fake = createFakePg();
   const store = createPostgresStore({ client: fake, clock: () => 1, idFactory: () => "led_fixed" });
   await store.appendLedger({ owner: "alice", kind: "recharge", direction: "credit", amount: 100, idempotency_key: "k-old" });
@@ -832,13 +840,13 @@ test("订单/挂账的入参校验与空 patch 读透（不静默吞掉）", asy
   assert.deepEqual(await store.updatePendingQuota(row.id, {}), row);
 });
 
-test("挂账表主键撞车（按幂等键读不到）同样报 conflict，不当成重放", async () => {
+test("pending_quota 主键撞车（23505 中止事务）同样报 conflict，不当成重放", async () => {
   const fake = createFakePg();
   const store = createPostgresStore({ client: fake, clock: () => 1, idFactory: () => "pq_fixed" });
   await store.createPendingQuota({ owner: "a", amount: 1, operation: "add", ledger_key: "k1", idempotency_key: "push:k1" });
   await assert.rejects(
     store.createPendingQuota({ owner: "a", amount: 1, operation: "add", ledger_key: "k2", idempotency_key: "push:k2" }),
-    (error) => error.code === "idempotency-conflict" && /读不到旧行/.test(error.message),
+    (error) => error.code === "idempotency-conflict" && /主键/.test(error.message) && !/读不到旧行/.test(error.message),
   );
   assert.equal(fake.tables.pending.length, 1);
 });

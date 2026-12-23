@@ -50,226 +50,9 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isEntrypoint } from "./lib/entrypoint.mjs";
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), "..", "..");
-
-// ─── Args ─────────────────────────────────────────────────────────────────────
-
-const args = process.argv.slice(2);
-function argValue(name, fallback) {
-  const i = args.indexOf(name);
-  return i !== -1 && args[i + 1] ? args[i + 1] : fallback;
-}
-const REF = argValue("--ref", "HEAD");
-const OUT = resolve(REPO_ROOT, argValue("--out", "dist-opensource/platform"));
-const SKIP_GITLEAKS = args.includes("--skip-gitleaks");
-// The exact commit the tree is cut from, resolved once — every later message
-// (commit body, BUILD-INFO.json) quotes this same sha.
-// Keep the remote prefix: `gitee/release/x` is a remote-tracking ref, and
-// stripping it to `release/x` resolves to nothing on a machine that has no such
-// local branch.
-const REF_SHA = execFileSync("git", ["rev-parse", `${REF}^{commit}`], { cwd: REPO_ROOT, encoding: "utf8" }).trim();
-
-// Self-visibility guard: the script runs from whatever branch the operator
-// happened to check out. A stale shared-worktree copy silently lacks newer
-// EXCLUDE_PATHS entries (the 2026-12-05 leak) while still cutting a tree. Print
-// both so the operator sees WHICH script is executing, not just which ref.
-const scriptBranch = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
-  cwd: REPO_ROOT,
-  encoding: "utf8",
-}).trim();
-const excludeBlock = readFileSync(fileURLToPath(import.meta.url), "utf8").match(/const EXCLUDE_PATHS = new Set\(\[([\s\S]*?)\]\);/);
-const excludeCount = excludeBlock
-  ? excludeBlock[1].split("\n").filter((l) => l.trim().startsWith('"')).length
-  : -1;
-console.error(
-  `[snapshot] script from branch '${scriptBranch}' (--ref ${REF}); this script declares ${excludeCount} EXCLUDE_PATHS entries`,
-);
-const DO_INIT = args.includes("--init");
-// --stack <repo>: commit ON TOP of that repo's main instead of creating a new
-// root. A routine re-publish wants this — it pushes as a fast-forward, so no
-// `--force` is needed and the published history stays traceable.
-const DO_STACK = argValue("--stack", null);
-// Refuse the two together: one produces a new root, the other deliberately
-// builds on an existing one; silently letting --init win would surprise the
-// caller at push time (exactly the "why do I always need --force" trap).
-if (DO_STACK && DO_INIT) {
-  console.error("--stack and --init are mutually exclusive (--stack already creates the repo).");
-  process.exit(2);
-}
-
-if (!/^[A-Za-z0-9._/-]+$/.test(REF)) {
-  console.error(`invalid --ref: ${REF}`);
-  process.exit(2);
-}
-
-// ─── HEAD-from-a-branch gate (2026-11-20, twice in 20 minutes) ──────────────
-//
-// `--ref HEAD` cuts whatever the operator happens to have checked out. Twice
-// that was a feature branch, and both snapshots carried files main does not
-// have into the PUBLIC repo (e2e/chat-cold-open.spec.js + three test files from
-// `ci-chat-fixes`, published under `snapshot: paas HEAD <sha>`). One of those
-// publishes also replaced a release that had already shipped a fix.
-//
-// The publish contract is "the public tree is main's tree". A branch ref must
-// therefore be named explicitly (`--ref <branch>`), which is a deliberate act;
-// inheriting it from the checkout is not. Escape hatch for a real one-off: set
-// SNAPSHOT_ALLOW_BRANCH_HEAD=1 and accept the consequence.
-if (REF === "HEAD" && !process.env.SNAPSHOT_ALLOW_BRANCH_HEAD) {
-  const branch = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
-    cwd: REPO_ROOT,
-    encoding: "utf8",
-  }).trim();
-  if (branch !== "main" && branch !== "master" && branch !== "HEAD") {
-    console.error(
-      `refusing to cut a public snapshot from branch '${branch}' via --ref HEAD.\n` +
-        "The public tree must be main's tree; a branch tree carries work that is not merged\n" +
-        "and would land in the public repo (this happened twice on 2026-11-20).\n" +
-        "  fix: --ref origin/main   (or gitee/main)\n" +
-        "  or : SNAPSHOT_ALLOW_BRANCH_HEAD=1 <same command>, if the branch IS the intent.",
-    );
-    process.exit(2);
-  }
-}
-
-// ─── Base completeness (release lines) ───────────────────────────────────────
-// Skipped when the caller exports an arbitrary ref (a docs snapshot from an old
-// tag has no business failing on today's line state).
-if (!process.env.SNAPSHOT_SKIP_LINE_CHECK && REF === "HEAD") {
-  const guard = spawnSync(process.execPath, [join(REPO_ROOT, "scripts", "check-release-lines.mjs")], {
-    stdio: "inherit",
-  });
-  if (guard.status !== 0) {
-    console.error(
-      "\nBase is not whole: fix the release lines first (see docs/opensource-release.md §2 step 0)," +
-        " or export a specific ref with --ref and accept that base.",
-    );
-    process.exit(guard.status ?? 1);
-  }
-}
-// ─── Branch freshness (the two 2026-11-12 outages) ───────────────────────────
-// Both production incidents that night shared one cause: the image was cut from
-// a FEATURE BRANCH that was behind main, so the snapshot silently carried
-// pre-main code. One shipped a manager.js importing a symbol compose.js no
-// longer lacked (crash-loop on both runners); the other shipped acp.js WITHOUT
-// main's session/request_permission answer (every ACP tool call hung).
-//
-// Cutting an image is a claim about what production will run, and it can only be
-// true if the branch already contains main's server-side code. So: refuse when
-// main has commits touching the shipped code trees that HEAD does not.
-//   • docs/openspec are exempt — they ship as documentation, not behaviour.
-//   • --allow-behind-main exists for the deliberate case (building an old ref to
-//     reproduce something); it prints the same list and proceeds.
-//   • No origin/main in this checkout → skip with a note (offline clones).
-const SHIPPED_TREES = ["agent-runner", "lib", "server", "gateway", "web/src", "miniapp", "facet", "db.js", "server.js", "task-engine", "cron", "pack-store", "dsh-bridge"];
-if (!process.env.SNAPSHOT_SKIP_FRESHNESS_CHECK && !args.includes("--allow-behind-main")) {
-  const hasMain = spawnSync("git", ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"], { cwd: REPO_ROOT });
-  if (hasMain.status !== 0) {
-    console.log("freshness  ⊘ no origin/main in this checkout — skipped (offline clone?)");
-  } else {
-    const behind = execFileSync("git", ["rev-list", "--count", `${REF_SHA}..origin/main`, "--", ...SHIPPED_TREES], {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-    }).trim();
-    if (behind === "0") {
-      console.log("freshness  ✓ HEAD contains main's shipped code (agent-runner/lib/server/gateway/web/miniapp…)");
-    } else {
-      const list = execFileSync("git", ["log", "--oneline", `${REF_SHA}..origin/main`, "--", ...SHIPPED_TREES], {
-        cwd: REPO_ROOT,
-        encoding: "utf8",
-      })
-        .trim()
-        .split("\n")
-        .slice(0, 10)
-        .join("\n  ");
-      console.error(
-        `\n✗ this branch is ${behind} commit(s) BEHIND origin/main in the shipped code trees:\n  ${list}\n\n` +
-          "  Cutting an image from here would ship pre-main code — exactly how both runners crash-looped\n" +
-          "  on 2026-11-12 and how the ACP permission gate went missing from a release.\n" +
-          "  Fix: `git merge origin/main` (or rebase), re-run; then re-run the suites that cover the merge.\n" +
-          "  Deliberate exception: --allow-behind-main (e.g. reproducing an old ref).",
-      );
-      process.exit(1);
-    }
-  }
-}
-
-// ─── Deployed-baseline lineage ────────────────────────────────────────────────
-// The image tag names a commit in the SNAPSHOT repo, and this checkout is the
-// paas repo — `git show sha-xxxxxxx:BUILD-INFO.json` therefore fails for every
-// tag that was ever published, so asking by tag alone used to print "判不出" on
-// every cut and the guard was decorative. The one 口径 that cannot go stale is
-// the running pod's own /app/BUILD-INFO.json: the gate reads it with
-// --deployed-from-pod, so default to that instead of giving up.
-function baseCommitOfTag(tag) {
-  const sha = String(tag).replace(/^sha-/, "");
-  const shown = spawnSync("git", ["show", `${sha}:BUILD-INFO.json`], { cwd: REPO_ROOT, encoding: "utf8" });
-  if (shown.status !== 0) return null;
-  try {
-    return JSON.parse(shown.stdout)?.baseCommit ?? null;
-  } catch {
-    return null;
-  }
-}
-
-const LINEAGE_SKIP_SWITCH = process.env.SNAPSHOT_SKIP_LINEAGE_CHECK
-  ? "SNAPSHOT_SKIP_LINEAGE_CHECK"
-  : args.includes("--allow-lineage-regression")
-    ? "--allow-lineage-regression"
-    : null;
-if (LINEAGE_SKIP_SWITCH) {
-  // A skipped guard must not read like a passing one. Two facts, on purpose: which
-  // switch did it, and what therefore was NOT compared — `freshness ⊘ …` above is the
-  // same shape. (2026-11-15: ci.yml set SNAPSHOT_SKIP_LINE_CHECK, a name this block does
-  // not read, so the guard ran on a runner with no cluster, exited 2, and killed the job
-  // at 55 s on every run — see openspec/changes/bind-snapshot-skip-knobs.)
-  console.log(
-    `lineage   ⊘ 跳过：${LINEAGE_SKIP_SWITCH}=1 —— 不比对「线上在跑什么」\n` +
-      `            （调用方声明本切片不推送/不具判定条件；真出片请不带开关跑，或走 check-deploy-lineage）`,
-  );
-}
-if (!LINEAGE_SKIP_SWITCH) {
-  // --deployed <sha> was promised by the error text but never parsed (12-13:
-  // platform pod Pending on a dead node → pod read impossible; the escape
-  // hatch for "I know the base sha" must work without a snapshot-repo object).
-  const explicitBase = argValue("--deployed", null);
-  const tag = argValue("--deployed-tag", null);
-  const base = explicitBase ?? (tag ? baseCommitOfTag(tag) : null);
-  const gate = join(REPO_ROOT, "scripts", "check-snapshot-base-lineage.mjs");
-  const gateArgs = base
-    ? ["--deployed", base, "--candidate", REF_SHA]
-    : ["--deployed-from-pod", process.env.FD_DEPLOY_NAME ?? "platform", "--candidate", REF_SHA];
-  const guard = spawnSync(process.execPath, [gate, ...gateArgs], { stdio: "inherit" });
-  const status = guard.status ?? 2;
-  if (status === 0) {
-    // 闸自己已经打了一行 ✓（在役基线 X ⊆ 候选 Y），这里不重复。
-  } else if (status === 1) {
-    console.error(
-      "\n✗ 切片被拒：本快照不包含线上正在运行的那部分代码（上面点名了会被抹掉的工作）。\n" +
-        "  处置：让本 ref 包含在役基线（merge，而不是重切），或确认那些工作确实该退。\n" +
-        "  有意为之的例外：--allow-lineage-regression（并在提交信息里写明为什么）。",
-    );
-    process.exit(1);
-  } else {
-    // 判不出 = 拒。切片要 force-push 到镜像仓，不可逆；「不知道线上在跑什么」
-    // 这一档如果放过去，11-14 那次就从「有人看见」退回「没人看得见」。
-    // 两条出口都要求写理由，不能无声跳过。
-    console.error(
-      "\n✗ 谱系判不出，切片被拒（判不出不是通过）。\n" +
-        `  核一次：node scripts/check-snapshot-base-lineage.mjs --deployed-from-pod platform --candidate ${REF_SHA}\n` +
-        "  显式给出基线：--deployed-tag sha-xxxxxxx（手上要有快照仓对象）或用 --deployed-tag <snapshot-repo-sha>。\n" +
-        "  确知要跳过：SNAPSHOT_SKIP_LINEAGE_CHECK=1 或 --allow-lineage-regression，并在提交信息里写明为什么。",
-    );
-    process.exit(2);
-  }
-}
-
-const outRel = relative(REPO_ROOT, OUT);
-if (outRel.startsWith("..") || !outRel.startsWith("dist-opensource")) {
-  // rm -rf safety: this script only ever replaces paths under dist-opensource/.
-  console.error(`--out must live under dist-opensource/ (got ${outRel})`);
-  process.exit(2);
-}
 
 // ─── Tables ───────────────────────────────────────────────────────────────────
 
@@ -366,6 +149,10 @@ const EXCLUDE_PATHS = new Set([
   "docs/wire-lex-credential-ref-and-consent-asset-requirements.md",
   // this tool itself
   "scripts/make-public-snapshot.mjs",
+  // 快照器本体的单测：夹具要 cpSync 快照器本身并 import isSnapshotExcluded/snapshotCutsOf，
+  // 快照器不进公开面 → 这份测试在公开快照里既 import 不到也跑不了（2026-12-23 CI shard 5 实测
+  // ERR_MODULE_NOT_FOUND + shard 4 孤儿 import 扫描红），与快照器同进退。
+  "scripts/test-tide-merge-queue-preview-ci.mjs",
   // 2026-11-29: release.yml now SHIPS. Its lane-push step (tailnet RustFS +
   // registry relay + edge sync worker) was removed — the lane is published by an
   // operator machine after the release assets exist, and CI never holds edge
@@ -805,7 +592,7 @@ const ALLOWED = [
     ],
     why: "2026-12-18: 部署仓的兄弟目录法是这几处的机制本身——spec 说「清单真源是部署仓」，pull-plan 测试用部署仓路径做夹具，tide-gate 的 CI 判定要按该仓的 remote 形状分叉（它的 workflows 是镜像到 gitee 的，没有可跑的 CI）。抹掉名字这些判据会静默失效；公开快照里既没有那个仓也没有那份清单，名字本身不泄漏凭据或地址。同 lib/batch-affinity.mjs 与 scripts/tide-drive.mjs 那两条的先例。2026-12-22: morning-brief-fleet 的 Requirement 点名 chain-probes.json 作为登记真源（chain-probes-gate 每日机检的就是它），抹掉名字这条 requirement 就不可执行。",
   },
-];
+  ];
 
 // Any match in any snapshot text file fails the build. Patterns are
 // deliberately specific: public surfaces (www./craw./demo./mcp.
@@ -936,300 +723,535 @@ function isTextFile(path) {
   }
 }
 
+let CURRENT_OUT = null;
 function fail(msg) {
   console.error(`\n✗ ${msg}`);
-  rmSync(OUT, { recursive: true, force: true });
+  if (CURRENT_OUT) rmSync(CURRENT_OUT, { recursive: true, force: true });
   process.exit(1);
 }
 
-// ─── 1. Export the committed tree ─────────────────────────────────────────────
+// ─── Library seam (tide-merge-queue previews) ────────────────────────────────
+//
+// The queue must not grow a second exclude/scrub table: a preview that ships a
+// different tree than the release cutter is worse than no preview. These are the
+// SAME tables and helpers the CLI above uses; they are exported so the queue can
+// cut the candidate tree by calling this script, not by duplicating its rules.
+export const SNAPSHOT_TABLES = Object.freeze({
+  OVERLAY_FILES,
+  EXCLUDE_PATHS,
+  EXCLUDE_PREFIXES,
+  EXCLUDE_PREFIXES_EXTRA,
+  EXCLUDE_GLOBS,
+  SCRUBS,
+});
 
-const commit = sh(`git rev-parse --short ${REF}`);
-const dirty = sh("git status --porcelain");
-if (dirty) {
-  console.log(
-    `note: working tree is dirty — only OVERLAY_FILES come from the worktree; everything else is ${REF} (${commit}).`,
-  );
+export function snapshotCutsOf() {
+  return {
+    overlayFiles: [...OVERLAY_FILES],
+    excludePaths: [...EXCLUDE_PATHS],
+    excludePrefixes: [...EXCLUDE_PREFIXES],
+    excludePrefixesExtra: [...EXCLUDE_PREFIXES_EXTRA],
+    excludeGlobs: [...EXCLUDE_GLOBS],
+    scrubs: SCRUBS.map(([file, find, replace, expect]) => ({ file, find, replace, expect })),
+  };
 }
 
-const tmp = mkdtempSync(join(tmpdir(), "paas-oss-"));
-try {
-  execFileSync("bash", [
-    "-c",
-    `git -C ${JSON.stringify(REPO_ROOT)} archive --format=tar ${REF} | tar -x -C ${JSON.stringify(tmp)}`,
-  ]);
-  console.log(`exported ${REF} (${commit})`);
+export function isSnapshotExcluded(relPath) {
+  return isExcluded(String(relPath ?? ""));
+}
 
-  // ─── 2. Overlay public docs from the working tree ───────────────────────────
-
-  for (const f of OVERLAY_FILES) {
-    const src = join(REPO_ROOT, f);
-    if (!existsSync(src)) fail(`overlay file missing in working tree: ${f}`);
-    copyFileSync(src, join(tmp, f));
-    console.log(`overlay  ${f}`);
+// ─── CLI ─────────────────────────────────────────────────────────────────────
+//
+// The exports above are inert; the cutter only runs when this file is the
+// entrypoint. (Importing it from a test used to trip the branch-HEAD guard and
+// look like a failed real cut.)
+function main() {
+  const args = process.argv.slice(2);
+  function argValue(name, fallback) {
+    const i = args.indexOf(name);
+    return i !== -1 && args[i + 1] ? args[i + 1] : fallback;
   }
-
-  // ─── 3. Exclusions ──────────────────────────────────────────────────────────
-
-  let excluded = 0;
-  for (const full of [...walk(tmp)]) {
-    if (isExcluded(relative(tmp, full))) {
-      rmSync(full);
-      excluded++;
+  const REF = argValue("--ref", "HEAD");
+  const OUT = resolve(REPO_ROOT, argValue("--out", "dist-opensource/platform"));
+  CURRENT_OUT = OUT;
+  const SKIP_GITLEAKS = args.includes("--skip-gitleaks");
+  // Validate before any git call: an invalid ref must be a named rc=2 refusal,
+  // not a git stack trace (the CLI's old contract).
+  if (!/^[A-Za-z0-9._/-]+$/.test(REF)) {
+    console.error(`invalid --ref: ${REF}`);
+    process.exit(2);
+  }
+  const REF_SHA = execFileSync("git", ["rev-parse", `${REF}^{commit}`], { cwd: REPO_ROOT, encoding: "utf8" }).trim();
+  const scriptBranch = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: REPO_ROOT, encoding: "utf8" }).trim();
+  const excludeBlock = readFileSync(fileURLToPath(import.meta.url), "utf8").match(/const EXCLUDE_PATHS = new Set\(\[([\s\S]*?)\]\);/);
+  const excludeCount = excludeBlock ? excludeBlock[1].split("\n").filter((l) => l.trim().startsWith('"')).length : -1;
+  console.error(`[snapshot] script from branch '${scriptBranch}' (--ref ${REF}); this script declares ${excludeCount} EXCLUDE_PATHS entries`);
+  const DO_INIT = args.includes("--init");
+  const DO_STACK = argValue("--stack", null);
+  if (DO_STACK && DO_INIT) {
+    console.error("--stack and --init are mutually exclusive (--stack already creates the repo).");
+    process.exit(2);
+  }
+  // ─── HEAD-from-a-branch gate (2026-11-20, twice in 20 minutes) ──────────────
+  //
+  // `--ref HEAD` cuts whatever the operator happens to have checked out. Twice
+  // that was a feature branch, and both snapshots carried files main does not
+  // have into the PUBLIC repo (e2e/chat-cold-open.spec.js + three test files from
+  // `ci-chat-fixes`, published under `snapshot: paas HEAD <sha>`). One of those
+  // publishes also replaced a release that had already shipped a fix.
+  //
+  // The publish contract is "the public tree is main's tree". A branch ref must
+  // therefore be named explicitly (`--ref <branch>`), which is a deliberate act;
+  // inheriting it from the checkout is not. Escape hatch for a real one-off: set
+  // SNAPSHOT_ALLOW_BRANCH_HEAD=1 and accept the consequence.
+  if (REF === "HEAD" && !process.env.SNAPSHOT_ALLOW_BRANCH_HEAD) {
+    const branch = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+    }).trim();
+    if (branch !== "main" && branch !== "master" && branch !== "HEAD") {
+      console.error(
+        `refusing to cut a public snapshot from branch '${branch}' via --ref HEAD.\n` +
+          "The public tree must be main's tree; a branch tree carries work that is not merged\n" +
+          "and would land in the public repo (this happened twice on 2026-11-20).\n" +
+          "  fix: --ref origin/main   (or gitee/main)\n" +
+          "  or : SNAPSHOT_ALLOW_BRANCH_HEAD=1 <same command>, if the branch IS the intent.",
+      );
+      process.exit(2);
     }
   }
-  // Prune directories left empty by the exclusions (git archive materializes
-  // them; structural asserts require the dirs themselves to be gone).
-  const pruneEmpty = (dir) => {
-    let empty = true;
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (!pruneEmpty(full)) empty = false;
+
+  // ─── Base completeness (release lines) ───────────────────────────────────────
+  // Skipped when the caller exports an arbitrary ref (a docs snapshot from an old
+  // tag has no business failing on today's line state).
+  if (!process.env.SNAPSHOT_SKIP_LINE_CHECK && REF === "HEAD") {
+    const guard = spawnSync(process.execPath, [join(REPO_ROOT, "scripts", "check-release-lines.mjs")], {
+      stdio: "inherit",
+    });
+    if (guard.status !== 0) {
+      console.error(
+        "\nBase is not whole: fix the release lines first (see docs/opensource-release.md §2 step 0)," +
+          " or export a specific ref with --ref and accept that base.",
+      );
+      process.exit(guard.status ?? 1);
+    }
+  }
+  // ─── Branch freshness (the two 2026-11-12 outages) ───────────────────────────
+  // Both production incidents that night shared one cause: the image was cut from
+  // a FEATURE BRANCH that was behind main, so the snapshot silently carried
+  // pre-main code. One shipped a manager.js importing a symbol compose.js no
+  // longer lacked (crash-loop on both runners); the other shipped acp.js WITHOUT
+  // main's session/request_permission answer (every ACP tool call hung).
+  //
+  // Cutting an image is a claim about what production will run, and it can only be
+  // true if the branch already contains main's server-side code. So: refuse when
+  // main has commits touching the shipped code trees that HEAD does not.
+  //   • docs/openspec are exempt — they ship as documentation, not behaviour.
+  //   • --allow-behind-main exists for the deliberate case (building an old ref to
+  //     reproduce something); it prints the same list and proceeds.
+  //   • No origin/main in this checkout → skip with a note (offline clones).
+  const SHIPPED_TREES = ["agent-runner", "lib", "server", "gateway", "web/src", "miniapp", "facet", "db.js", "server.js", "task-engine", "cron", "pack-store", "dsh-bridge"];
+  if (!process.env.SNAPSHOT_SKIP_FRESHNESS_CHECK && !args.includes("--allow-behind-main")) {
+    const hasMain = spawnSync("git", ["rev-parse", "--verify", "--quiet", "origin/main^{commit}"], { cwd: REPO_ROOT });
+    if (hasMain.status !== 0) {
+      console.log("freshness  ⊘ no origin/main in this checkout — skipped (offline clone?)");
+    } else {
+      const behind = execFileSync("git", ["rev-list", "--count", `${REF_SHA}..origin/main`, "--", ...SHIPPED_TREES], {
+        cwd: REPO_ROOT,
+        encoding: "utf8",
+      }).trim();
+      if (behind === "0") {
+        console.log("freshness  ✓ HEAD contains main's shipped code (agent-runner/lib/server/gateway/web/miniapp…)");
       } else {
-        empty = false;
+        const list = execFileSync("git", ["log", "--oneline", `${REF_SHA}..origin/main`, "--", ...SHIPPED_TREES], {
+          cwd: REPO_ROOT,
+          encoding: "utf8",
+        })
+          .trim()
+          .split("\n")
+          .slice(0, 10)
+          .join("\n  ");
+        console.error(
+          `\n✗ this branch is ${behind} commit(s) BEHIND origin/main in the shipped code trees:\n  ${list}\n\n` +
+            "  Cutting an image from here would ship pre-main code — exactly how both runners crash-looped\n" +
+            "  on 2026-11-12 and how the ACP permission gate went missing from a release.\n" +
+            "  Fix: `git merge origin/main` (or rebase), re-run; then re-run the suites that cover the merge.\n" +
+            "  Deliberate exception: --allow-behind-main (e.g. reproducing an old ref).",
+        );
+        process.exit(1);
       }
     }
-    if (empty && dir !== tmp) rmdirSync(dir);
-    return empty;
-  };
-  pruneEmpty(tmp);
-  console.log(`excluded ${excluded} internal file(s)`);
+  }
 
-  // ─── 4. Scrubs ──────────────────────────────────────────────────────────────
-
-  let scrubbed = 0;
-  for (const [file, find, replace, expect] of SCRUBS) {
-    const full = join(tmp, file);
-    if (!existsSync(full)) continue; // excluded upstream; asserts below guard structure
-    const before = readFileSync(full, "utf8");
-    const re = new RegExp(find, "g");
-    const count = (before.match(re) || []).length;
-    if (count !== expect) {
-      fail(`scrub rot in ${file}: pattern matched ${count}×, expected ${expect}× — update the SCRUBS table: ${find}`);
+  // ─── Deployed-baseline lineage ────────────────────────────────────────────────
+  // The image tag names a commit in the SNAPSHOT repo, and this checkout is the
+  // paas repo — `git show sha-xxxxxxx:BUILD-INFO.json` therefore fails for every
+  // tag that was ever published, so asking by tag alone used to print "判不出" on
+  // every cut and the guard was decorative. The one 口径 that cannot go stale is
+  // the running pod's own /app/BUILD-INFO.json: the gate reads it with
+  // --deployed-from-pod, so default to that instead of giving up.
+  function baseCommitOfTag(tag) {
+    const sha = String(tag).replace(/^sha-/, "");
+    const shown = spawnSync("git", ["show", `${sha}:BUILD-INFO.json`], { cwd: REPO_ROOT, encoding: "utf8" });
+    if (shown.status !== 0) return null;
+    try {
+      return JSON.parse(shown.stdout)?.baseCommit ?? null;
+    } catch {
+      return null;
     }
-    writeFileSync(full, before.replace(re, replace));
-    scrubbed++;
-  }
-  console.log(`scrubbed ${scrubbed}/${SCRUBS.length} file(s)`);
-
-  // ─── 5. Move into place, then verify ────────────────────────────────────────
-
-  mkdirSync(join(OUT, ".."), { recursive: true });
-  rmSync(OUT, { recursive: true, force: true });
-  cpSync(tmp, OUT, { recursive: true });
-  rmSync(tmp, { recursive: true, force: true });
-  // Build provenance, inside the image: the tag alone cannot say WHICH base a
-  // published image was cut from (2026-11-08: an image claimed paas 53be7fbbe in
-  // the manifest comment while its tree carried neither the v100 migration guard
-  // nor the uninstall ledger deprecation). This file is the only in-image answer,
-  // so a rollout can be verified against the claim instead of trusted.
-  writeFileSync(
-    join(OUT, "BUILD-INFO.json"),
-    `${JSON.stringify(
-      {
-        baseRef: REF,
-        baseCommit: REF_SHA,
-        snapshotCommit: "filled in by the publish repo's own commit",
-        builtAt: new Date().toISOString(),
-      },
-      null,
-      2,
-    )}\n`,
-  );
-  console.log(`placed   ${relative(REPO_ROOT, OUT)}/  (BUILD-INFO.json: ${REF} ${REF_SHA.slice(0, 9)})`);
-
-  const structural = [
-    [existsSync(join(OUT, "README.md")), "README.md present"],
-    [existsSync(join(OUT, "README.zh-CN.md")), "README.zh-CN.md present"],
-    [existsSync(join(OUT, "LICENSE")), "LICENSE present"],
-    [!existsSync(join(OUT, "DEPLOY.md")), "DEPLOY.md absent"],
-    [!existsSync(join(OUT, "openspec/changes")), "openspec/changes/ absent"],
-    [!existsSync(join(OUT, "Jenkinsfile")), "Jenkinsfile absent"],
-    [!existsSync(join(OUT, "k8s")), "k8s/ absent"],
-    [
-      readFileSync(join(OUT, "README.md"), "utf8").includes("/products/base") &&
-        readFileSync(join(OUT, "README.md"), "utf8").includes("README.zh-CN.md"),
-      "README.md: base-line banner + zh interlink",
-    ],
-    [
-      readFileSync(join(OUT, "README.zh-CN.md"), "utf8").includes("/products/base") &&
-        readFileSync(join(OUT, "README.zh-CN.md"), "utf8").includes("](README.md)"),
-      "README.zh-CN.md: base-line banner + en interlink",
-    ],
-  ];
-  for (const [ok, label] of structural) {
-    if (!ok) fail(`structural check failed: ${label}`);
-    console.log(`assert   ✓ ${label}`);
   }
 
-  // Every probe whose test shipped must have shipped itself (the pairing the
-  // derivation above enforces on the way IN — re-asserted on the way OUT,
-  // because the class recurred seven times through different bypasses:
-  // one-off exceptions, glob precedence, prefix-list shadowing). Checked on
-  // the render, not the repo: that is exactly what CI will see.
-  {
-    const shipped = new Set(readdirSync(join(OUT, "scripts")).filter((f) => f.endsWith(".mjs")));
-    const orphans = [...shipped].filter((f) => {
-      const m = /^test-(probe-.+\.mjs)$/.exec(f);
-      return m && !shipped.has(m[1]);
-    });
-    if (orphans.length) fail(`test shipped without its probe subject: ${orphans.join(", ")}`);
-    console.log(`assert   ✓ probe/test pairing: ${[...shipped].filter((f) => f.startsWith("probe-")).length} probe(s), 0 orphan test(s)`);
+  const LINEAGE_SKIP_SWITCH = process.env.SNAPSHOT_SKIP_LINEAGE_CHECK
+    ? "SNAPSHOT_SKIP_LINEAGE_CHECK"
+    : args.includes("--allow-lineage-regression")
+      ? "--allow-lineage-regression"
+      : null;
+  if (LINEAGE_SKIP_SWITCH) {
+    // A skipped guard must not read like a passing one. Two facts, on purpose: which
+    // switch did it, and what therefore was NOT compared — `freshness ⊘ …` above is the
+    // same shape. (2026-11-15: ci.yml set SNAPSHOT_SKIP_LINE_CHECK, a name this block does
+    // not read, so the guard ran on a runner with no cluster, exited 2, and killed the job
+    // at 55 s on every run — see openspec/changes/bind-snapshot-skip-knobs.)
+    console.log(
+      `lineage   ⊘ 跳过：${LINEAGE_SKIP_SWITCH}=1 —— 不比对「线上在跑什么」\n` +
+        `            （调用方声明本切片不推送/不具判定条件；真出片请不带开关跑，或走 check-deploy-lineage）`,
+    );
+  }
+  if (!LINEAGE_SKIP_SWITCH) {
+    // --deployed <sha> was promised by the error text but never parsed (12-13:
+    // platform pod Pending on a dead node → pod read impossible; the escape
+    // hatch for "I know the base sha" must work without a snapshot-repo object).
+    const explicitBase = argValue("--deployed", null);
+    const tag = argValue("--deployed-tag", null);
+    const base = explicitBase ?? (tag ? baseCommitOfTag(tag) : null);
+    const gate = join(REPO_ROOT, "scripts", "check-snapshot-base-lineage.mjs");
+    const gateArgs = base
+      ? ["--deployed", base, "--candidate", REF_SHA]
+      : ["--deployed-from-pod", process.env.FD_DEPLOY_NAME ?? "platform", "--candidate", REF_SHA];
+    const guard = spawnSync(process.execPath, [gate, ...gateArgs], { stdio: "inherit" });
+    const status = guard.status ?? 2;
+    if (status === 0) {
+      // 闸自己已经打了一行 ✓（在役基线 X ⊆ 候选 Y），这里不重复。
+    } else if (status === 1) {
+      console.error(
+        "\n✗ 切片被拒：本快照不包含线上正在运行的那部分代码（上面点名了会被抹掉的工作）。\n" +
+          "  处置：让本 ref 包含在役基线（merge，而不是重切），或确认那些工作确实该退。\n" +
+          "  有意为之的例外：--allow-lineage-regression（并在提交信息里写明为什么）。",
+      );
+      process.exit(1);
+    } else {
+      // 判不出 = 拒。切片要 force-push 到镜像仓，不可逆；「不知道线上在跑什么」
+      // 这一档如果放过去，11-14 那次就从「有人看见」退回「没人看得见」。
+      // 两条出口都要求写理由，不能无声跳过。
+      console.error(
+        "\n✗ 谱系判不出，切片被拒（判不出不是通过）。\n" +
+          `  核一次：node scripts/check-snapshot-base-lineage.mjs --deployed-from-pod platform --candidate ${REF_SHA}\n` +
+          "  显式给出基线：--deployed-tag sha-xxxxxxx（手上要有快照仓对象）或用 --deployed-tag <snapshot-repo-sha>。\n" +
+          "  确知要跳过：SNAPSHOT_SKIP_LINEAGE_CHECK=1 或 --allow-lineage-regression，并在提交信息里写明为什么。",
+      );
+      process.exit(2);
+    }
   }
 
-  const hits = [];
-  let textFiles = 0;
-  for (const full of walk(OUT)) {
-    if (!isTextFile(full)) continue;
-    textFiles++;
-    const rel = relative(OUT, full);
-    const lines = readFileSync(full, "utf8").split("\n");
-    lines.forEach((line, i) => {
-      for (const [re, label] of FORBIDDEN) {
-        if (!re.test(line)) continue;
-        // A CIDR block definition is not a leaked host address (see MESH_BLOCK_LINE).
-        if (label === "tailnet IP" && isMeshBlockLine(line)) continue;
-        const allow = ALLOWED.find((a) => a.label === label && a.paths.some((p) => rel === p || rel.startsWith(p)));
-        if (allow) continue;
-        hits.push(`${rel}:${i + 1} [${label}] ${line.trim().slice(0, 100)}`);
+  const outRel = relative(REPO_ROOT, OUT);
+  if (outRel.startsWith("..") || !outRel.startsWith("dist-opensource")) {
+    // rm -rf safety: this script only ever replaces paths under dist-opensource/.
+    console.error(`--out must live under dist-opensource/ (got ${outRel})`);
+    process.exit(2);
+  }
+
+
+  // ─── 1. Export the committed tree ─────────────────────────────────────────────
+
+  const commit = sh(`git rev-parse --short ${REF}`);
+  const dirty = sh("git status --porcelain");
+  if (dirty) {
+    console.log(
+      `note: working tree is dirty — only OVERLAY_FILES come from the worktree; everything else is ${REF} (${commit}).`,
+    );
+  }
+
+  const tmp = mkdtempSync(join(tmpdir(), "paas-oss-"));
+  try {
+    execFileSync("bash", [
+      "-c",
+      `git -C ${JSON.stringify(REPO_ROOT)} archive --format=tar ${REF} | tar -x -C ${JSON.stringify(tmp)}`,
+    ]);
+    console.log(`exported ${REF} (${commit})`);
+
+    // ─── 2. Overlay public docs from the working tree ───────────────────────────
+
+    for (const f of OVERLAY_FILES) {
+      const src = join(REPO_ROOT, f);
+      if (!existsSync(src)) fail(`overlay file missing in working tree: ${f}`);
+      copyFileSync(src, join(tmp, f));
+      console.log(`overlay  ${f}`);
+    }
+
+    // ─── 3. Exclusions ──────────────────────────────────────────────────────────
+
+    let excluded = 0;
+    for (const full of [...walk(tmp)]) {
+      if (isExcluded(relative(tmp, full))) {
+        rmSync(full);
+        excluded++;
       }
-    });
-  }
-  if (hits.length) {
-    console.error(`\n✗ forbidden patterns found (${hits.length}):`);
-    for (const h of hits) console.error(`  ${h}`);
-    fail("scrub or exclude the files above, then re-run");
-  }
-  console.log(`scan     ✓ no forbidden patterns across ${textFiles} text files`);
+    }
+    // Prune directories left empty by the exclusions (git archive materializes
+    // them; structural asserts require the dirs themselves to be gone).
+    const pruneEmpty = (dir) => {
+      let empty = true;
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (!pruneEmpty(full)) empty = false;
+        } else {
+          empty = false;
+        }
+      }
+      if (empty && dir !== tmp) rmdirSync(dir);
+      return empty;
+    };
+    pruneEmpty(tmp);
+    console.log(`excluded ${excluded} internal file(s)`);
 
-  if (!SKIP_GITLEAKS) {
-    const cfg = ["--config", join(OUT, ".gitleaks.toml")];
-    let res = spawnSync("gitleaks", ["dir", OUT, ...cfg, "--no-banner", "--redact"], { encoding: "utf8" });
-    if (/unknown command/i.test(res.stderr || "")) {
-      res = spawnSync(
-        "gitleaks",
-        ["detect", "--no-git", "--source", OUT, ...cfg, "--no-banner", "--redact"],
-        { encoding: "utf8" },
+    // ─── 4. Scrubs ──────────────────────────────────────────────────────────────
+
+    let scrubbed = 0;
+    for (const [file, find, replace, expect] of SCRUBS) {
+      const full = join(tmp, file);
+      if (!existsSync(full)) continue; // excluded upstream; asserts below guard structure
+      const before = readFileSync(full, "utf8");
+      const re = new RegExp(find, "g");
+      const count = (before.match(re) || []).length;
+      if (count !== expect) {
+        fail(`scrub rot in ${file}: pattern matched ${count}×, expected ${expect}× — update the SCRUBS table: ${find}`);
+      }
+      writeFileSync(full, before.replace(re, replace));
+      scrubbed++;
+    }
+    console.log(`scrubbed ${scrubbed}/${SCRUBS.length} file(s)`);
+
+    // ─── 5. Move into place, then verify ────────────────────────────────────────
+
+    mkdirSync(join(OUT, ".."), { recursive: true });
+    rmSync(OUT, { recursive: true, force: true });
+    cpSync(tmp, OUT, { recursive: true });
+    rmSync(tmp, { recursive: true, force: true });
+    // Build provenance, inside the image: the tag alone cannot say WHICH base a
+    // published image was cut from (2026-11-08: an image claimed paas 53be7fbbe in
+    // the manifest comment while its tree carried neither the v100 migration guard
+    // nor the uninstall ledger deprecation). This file is the only in-image answer,
+    // so a rollout can be verified against the claim instead of trusted.
+    writeFileSync(
+      join(OUT, "BUILD-INFO.json"),
+      `${JSON.stringify(
+        {
+          baseRef: REF,
+          baseCommit: REF_SHA,
+          snapshotCommit: "filled in by the publish repo's own commit",
+          builtAt: new Date().toISOString(),
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    console.log(`placed   ${relative(REPO_ROOT, OUT)}/  (BUILD-INFO.json: ${REF} ${REF_SHA.slice(0, 9)})`);
+
+    const structural = [
+      [existsSync(join(OUT, "README.md")), "README.md present"],
+      [existsSync(join(OUT, "README.zh-CN.md")), "README.zh-CN.md present"],
+      [existsSync(join(OUT, "LICENSE")), "LICENSE present"],
+      [!existsSync(join(OUT, "DEPLOY.md")), "DEPLOY.md absent"],
+      [!existsSync(join(OUT, "openspec/changes")), "openspec/changes/ absent"],
+      [!existsSync(join(OUT, "Jenkinsfile")), "Jenkinsfile absent"],
+      [!existsSync(join(OUT, "k8s")), "k8s/ absent"],
+      [
+        readFileSync(join(OUT, "README.md"), "utf8").includes("/products/base") &&
+          readFileSync(join(OUT, "README.md"), "utf8").includes("README.zh-CN.md"),
+        "README.md: base-line banner + zh interlink",
+      ],
+      [
+        readFileSync(join(OUT, "README.zh-CN.md"), "utf8").includes("/products/base") &&
+          readFileSync(join(OUT, "README.zh-CN.md"), "utf8").includes("](README.md)"),
+        "README.zh-CN.md: base-line banner + en interlink",
+      ],
+    ];
+    for (const [ok, label] of structural) {
+      if (!ok) fail(`structural check failed: ${label}`);
+      console.log(`assert   ✓ ${label}`);
+    }
+
+    // Every probe whose test shipped must have shipped itself (the pairing the
+    // derivation above enforces on the way IN — re-asserted on the way OUT,
+    // because the class recurred seven times through different bypasses:
+    // one-off exceptions, glob precedence, prefix-list shadowing). Checked on
+    // the render, not the repo: that is exactly what CI will see.
+    {
+      const shipped = new Set(readdirSync(join(OUT, "scripts")).filter((f) => f.endsWith(".mjs")));
+      const orphans = [...shipped].filter((f) => {
+        const m = /^test-(probe-.+\.mjs)$/.exec(f);
+        return m && !shipped.has(m[1]);
+      });
+      if (orphans.length) fail(`test shipped without its probe subject: ${orphans.join(", ")}`);
+      console.log(`assert   ✓ probe/test pairing: ${[...shipped].filter((f) => f.startsWith("probe-")).length} probe(s), 0 orphan test(s)`);
+    }
+
+    const hits = [];
+    let textFiles = 0;
+    for (const full of walk(OUT)) {
+      if (!isTextFile(full)) continue;
+      textFiles++;
+      const rel = relative(OUT, full);
+      const lines = readFileSync(full, "utf8").split("\n");
+      lines.forEach((line, i) => {
+        for (const [re, label] of FORBIDDEN) {
+          if (!re.test(line)) continue;
+          // A CIDR block definition is not a leaked host address (see MESH_BLOCK_LINE).
+          if (label === "tailnet IP" && isMeshBlockLine(line)) continue;
+          const allow = ALLOWED.find((a) => a.label === label && a.paths.some((p) => rel === p || rel.startsWith(p)));
+          if (allow) continue;
+          hits.push(`${rel}:${i + 1} [${label}] ${line.trim().slice(0, 100)}`);
+        }
+      });
+    }
+    if (hits.length) {
+      console.error(`\n✗ forbidden patterns found (${hits.length}):`);
+      for (const h of hits) console.error(`  ${h}`);
+      fail("scrub or exclude the files above, then re-run");
+    }
+    console.log(`scan     ✓ no forbidden patterns across ${textFiles} text files`);
+
+    if (!SKIP_GITLEAKS) {
+      const cfg = ["--config", join(OUT, ".gitleaks.toml")];
+      let res = spawnSync("gitleaks", ["dir", OUT, ...cfg, "--no-banner", "--redact"], { encoding: "utf8" });
+      if (/unknown command/i.test(res.stderr || "")) {
+        res = spawnSync(
+          "gitleaks",
+          ["detect", "--no-git", "--source", OUT, ...cfg, "--no-banner", "--redact"],
+          { encoding: "utf8" },
+        );
+      }
+      if (res.error) {
+        fail(`gitleaks unavailable (${res.error.code}) — brew install gitleaks, or pass --skip-gitleaks`);
+      }
+      if (res.status !== 0) {
+        console.error(res.stdout || res.stderr);
+        fail("gitleaks reported findings in the snapshot");
+      }
+      console.log("gitleaks  ✓ clean");
+    }
+
+    // ─── 6. Optional: make it a push-ready git repo ─────────────────────────────
+    //
+    // Two shapes, and picking the wrong one is what forces a `git push --force`:
+    //
+    //   --init            a NEW root commit (no parent). Right for a first
+    //                     open-sourcing or a deliberate history rewrite; wrong
+    //                     for a routine re-publish, because the published repo
+    //                     already has history and Git sees two unrelated roots.
+    //   --stack <base>    one commit ON TOP of an existing ref (default branch of
+    //                     the publish repo). A routine re-publish wants THIS: the
+    //                     push is a fast-forward, history stays traceable, and
+    //                     no force is ever needed.
+    //
+    // Both refuse to run when the working tree has deletions relative to the
+    // base — a snapshot that silently drops files is how a release loses code.
+
+    if (DO_STACK) {
+      execFileSync("git", ["init", "-q", "-b", "main"], { cwd: OUT });
+      execFileSync("git", ["fetch", "--depth", "1", DO_STACK, "main"], { cwd: OUT, stdio: "inherit" });
+      execFileSync("git", ["reset", "--soft", "FETCH_HEAD"], { cwd: OUT });
+      execFileSync("git", ["add", "-A", "-f"], { cwd: OUT }); // -f: an entry gitignored in OUT but tracked on the base must survive (gitignored ≠ deleted)
+
+
+      const dels = execFileSync("git", ["diff", "--cached", "--diff-filter=D", "--name-only"], {
+        cwd: OUT,
+        encoding: "utf8",
+      })
+        .split("\n")
+        .filter(Boolean);
+      if (dels.length > 0) {
+        // A routine re-publish is ADDITIVE: the public repo also carries files the
+        // internal tree does not (public-only gui screenshots kept by convention,
+        // release docs written on the public side). Dropping them silently is how
+        // a release loses code, so restore every base-only path from the fetched
+        // base instead of refusing — "additive" then holds by construction, and a
+        // genuine internal deletion still shows up as a diff hunk, never as a drop.
+        //
+        // 例外：以下路径是有意从公开面撤下的内部运维工具（内网 tailnet IP、
+        // ClusterIP、集群节点名），即便旧基座里留有副本也不得恢复，否则会把
+        // 泄漏重新带回公开仓。其余基座独有文件按惯例保留。
+        const DROP_FROM_BASE = new Set([
+          "scripts/launchd/cloud.finddata.fd-shared-pg-pf.plist",
+          "scripts/tide-pg-cutover.sh",
+          // 导入分类器测试：随私有 pg/import 工具链一并排除（EXCLUDE_PATHS 已列）；
+          // 旧基座残留副本不得经 additive restore 带回，否则 unit 阶段孤儿 import 复现。
+          "scripts/test-platform-import-model.mjs",
+        ]);
+        const restore = dels.filter((d) => !DROP_FROM_BASE.has(d));
+        const dropped = dels.filter((d) => DROP_FROM_BASE.has(d));
+        if (restore.length > 0) {
+          execFileSync("git", ["checkout", "FETCH_HEAD", "--", ...restore], { cwd: OUT });
+        }
+        if (dropped.length > 0) {
+          console.log(`dropped ${dropped.length} now-internal-only file(s): ${dropped.join(", ")}`);
+        }
+        console.log(`kept ${restore.length} base-only file(s) (additive re-publish): ${restore.slice(0, 5).join(", ")}${restore.length > 5 ? ", …" : ""}`);
+      }
+
+      execFileSync(
+        "git",
+        [
+          "-c",
+          "user.name=Platform Release",
+          "-c",
+          "user.email=release@localhost",
+          "commit",
+          "-q",
+          "-m",
+          `snapshot: paas ${REF} ${commit}`,
+        ],
+        { cwd: OUT },
+      );
+      const base = execFileSync("git", ["rev-parse", "--short", "HEAD^"], { cwd: OUT, encoding: "utf8" }).trim();
+      console.log(`git      ✓ stacked on ${base} — push without --force`);
+    }
+
+    if (DO_INIT) {
+      execFileSync("git", ["init", "-q", "-b", "main"], { cwd: OUT });
+      execFileSync("git", ["add", "-A", "-f"], { cwd: OUT }); // -f: an entry gitignored in OUT but tracked on the base must survive (gitignored ≠ deleted)
+
+      execFileSync(
+        "git",
+        [
+          "-c",
+          "user.name=Platform Release",
+          "-c",
+          "user.email=release@localhost",
+          "commit",
+          "-q",
+          "-m",
+          `Platform v1.3.0 — initial open-source release (snapshot of ${REF} ${commit})`,
+        ],
+        { cwd: OUT },
+      );
+      console.log(
+        "git      ✓ initialized, single release commit" +
+          "\n           ⚠ this is a NEW root commit: pushing it to a repo with existing history needs --force." +
+          "\n             For a routine re-publish use --stack <repo-url-or-path> instead.",
       );
     }
-    if (res.error) {
-      fail(`gitleaks unavailable (${res.error.code}) — brew install gitleaks, or pass --skip-gitleaks`);
-    }
-    if (res.status !== 0) {
-      console.error(res.stdout || res.stderr);
-      fail("gitleaks reported findings in the snapshot");
-    }
-    console.log("gitleaks  ✓ clean");
-  }
 
-  // ─── 6. Optional: make it a push-ready git repo ─────────────────────────────
-  //
-  // Two shapes, and picking the wrong one is what forces a `git push --force`:
-  //
-  //   --init            a NEW root commit (no parent). Right for a first
-  //                     open-sourcing or a deliberate history rewrite; wrong
-  //                     for a routine re-publish, because the published repo
-  //                     already has history and Git sees two unrelated roots.
-  //   --stack <base>    one commit ON TOP of an existing ref (default branch of
-  //                     the publish repo). A routine re-publish wants THIS: the
-  //                     push is a fast-forward, history stays traceable, and
-  //                     no force is ever needed.
-  //
-  // Both refuse to run when the working tree has deletions relative to the
-  // base — a snapshot that silently drops files is how a release loses code.
-
-  if (DO_STACK) {
-    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: OUT });
-    execFileSync("git", ["fetch", "--depth", "1", DO_STACK, "main"], { cwd: OUT, stdio: "inherit" });
-    execFileSync("git", ["reset", "--soft", "FETCH_HEAD"], { cwd: OUT });
-    execFileSync("git", ["add", "-A", "-f"], { cwd: OUT }); // -f: an entry gitignored in OUT but tracked on the base must survive (gitignored ≠ deleted)
-
-
-    const dels = execFileSync("git", ["diff", "--cached", "--diff-filter=D", "--name-only"], {
-      cwd: OUT,
-      encoding: "utf8",
-    })
-      .split("\n")
-      .filter(Boolean);
-    if (dels.length > 0) {
-      // A routine re-publish is ADDITIVE: the public repo also carries files the
-      // internal tree does not (public-only gui screenshots kept by convention,
-      // release docs written on the public side). Dropping them silently is how
-      // a release loses code, so restore every base-only path from the fetched
-      // base instead of refusing — "additive" then holds by construction, and a
-      // genuine internal deletion still shows up as a diff hunk, never as a drop.
-      //
-      // 例外：以下路径是有意从公开面撤下的内部运维工具（内网 tailnet IP、
-      // ClusterIP、集群节点名），即便旧基座里留有副本也不得恢复，否则会把
-      // 泄漏重新带回公开仓。其余基座独有文件按惯例保留。
-      const DROP_FROM_BASE = new Set([
-        "scripts/launchd/cloud.finddata.fd-shared-pg-pf.plist",
-        "scripts/tide-pg-cutover.sh",
-        // 导入分类器测试：随私有 pg/import 工具链一并排除（EXCLUDE_PATHS 已列）；
-        // 旧基座残留副本不得经 additive restore 带回，否则 unit 阶段孤儿 import 复现。
-        "scripts/test-platform-import-model.mjs",
-      ]);
-      const restore = dels.filter((d) => !DROP_FROM_BASE.has(d));
-      const dropped = dels.filter((d) => DROP_FROM_BASE.has(d));
-      if (restore.length > 0) {
-        execFileSync("git", ["checkout", "FETCH_HEAD", "--", ...restore], { cwd: OUT });
-      }
-      if (dropped.length > 0) {
-        console.log(`dropped ${dropped.length} now-internal-only file(s): ${dropped.join(", ")}`);
-      }
-      console.log(`kept ${restore.length} base-only file(s) (additive re-publish): ${restore.slice(0, 5).join(", ")}${restore.length > 5 ? ", …" : ""}`);
-    }
-
-    execFileSync(
-      "git",
-      [
-        "-c",
-        "user.name=Platform Release",
-        "-c",
-        "user.email=release@localhost",
-        "commit",
-        "-q",
-        "-m",
-        `snapshot: paas ${REF} ${commit}`,
-      ],
-      { cwd: OUT },
-    );
-    const base = execFileSync("git", ["rev-parse", "--short", "HEAD^"], { cwd: OUT, encoding: "utf8" }).trim();
-    console.log(`git      ✓ stacked on ${base} — push without --force`);
-  }
-
-  if (DO_INIT) {
-    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: OUT });
-    execFileSync("git", ["add", "-A", "-f"], { cwd: OUT }); // -f: an entry gitignored in OUT but tracked on the base must survive (gitignored ≠ deleted)
-
-    execFileSync(
-      "git",
-      [
-        "-c",
-        "user.name=Platform Release",
-        "-c",
-        "user.email=release@localhost",
-        "commit",
-        "-q",
-        "-m",
-        `Platform v1.3.0 — initial open-source release (snapshot of ${REF} ${commit})`,
-      ],
-      { cwd: OUT },
-    );
     console.log(
-      "git      ✓ initialized, single release commit" +
-        "\n           ⚠ this is a NEW root commit: pushing it to a repo with existing history needs --force." +
-        "\n             For a routine re-publish use --stack <repo-url-or-path> instead.",
+      `\n✓ snapshot ready: ${OUT}\n  next: follow docs/opensource-release.md §发布.`,
     );
+  } catch (err) {
+    rmSync(tmp, { recursive: true, force: true });
+    rmSync(OUT, { recursive: true, force: true });
+    console.error(`\n✗ ${err.message}`);
+    process.exit(1);
   }
-
-  console.log(
-    `\n✓ snapshot ready: ${OUT}\n  next: follow docs/opensource-release.md §发布.`,
-  );
-} catch (err) {
-  rmSync(tmp, { recursive: true, force: true });
-  rmSync(OUT, { recursive: true, force: true });
-  console.error(`\n✗ ${err.message}`);
-  process.exit(1);
 }
+
+if (isEntrypoint(import.meta.url)) main();

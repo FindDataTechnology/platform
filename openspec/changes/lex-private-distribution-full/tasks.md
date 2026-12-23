@@ -232,3 +232,36 @@ B=生产 pod 重建数据集（生产库只读 + LLM 预算 + 86GB 级 GPU，dra
   4.1 wire 会签/5.1 整机冒烟/5.2 主 spec 注记）全部保持未勾，如实报
   BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动权重/实例/推理路径。
   CI 判据仍结构性 no-run（分支未推公开仓）。
+
+## 本轮收口（2026-12-23，波次 backlog-1798016334323-hxxvro，基线 1f9de5433b）
+
+**代码侧本轮（第 27 轮，flow 镜像清单 / 密钥键名族 / 顶层 secret / 空校验和 四类 fail-open 收口）**：
+
+- **3.1 `ci-guards.sh`**：①镜像清单旧口径只读行首 `image:`，flow 风格
+  `db: {image: "evil:latest"}` 一条都抽不到，业务镜像不锁 digest / 不在私有仓库仍
+  `PASSED` exit 0（实测）；现按 compose 文本抽（`tr '{},'` 展开 flow + 去注释），
+  `{{VAR}}` 占位先换哨兵再展开、抽完还原（中间坏版本实测 12 条占位全部丢失、守卫
+  仍 PASSED 且 0 WARN，已加钉测）。②密钥扫描键名族按 design `(password|secret|key)`
+  补全：`SECRET_KEY` / `PRIVATE_KEY` / `apikey` 旧口径判 PASS，现抓。③必需 secret
+  只认顶层 `secrets:` 段（`^  <name>:`）：`environment: {pg_password: ...}` 顶替
+  实测 PASSED，现红。④CRLF 编排文件 `@sha256:64hex\r` 旧口径判「digest 非法」，
+  干净文件在 Windows 检出必红；现抽行前 `tr -d '\r'`。
+- **3.2 `compare-audit.py`**：`content_checksum: ""` 与 `row_count: true` 旧口径
+  对账判 `PASS` exit 0（字段名进了 `compared_fields`，内容从未可比）。现 `verdict_of`
+  在给 PASS 前做两侧记录形状判定：校验和须非空字符串、行数须非布尔整数，否则按
+  输入错误 exit 2（design §5 的「校验和一致」是必判项）。
+- **5.1 `run-offline-smoke.sh`**：SMK-20 同上补键名族与 CRLF；SMK-21 旧口径只读
+  行首 `image:`（flow 镜像漏看：11 锁 + 1 flow `:latest` 判 `PASS | 11 个 digest`）
+  且固定要求 `N_DIGEST >= 10`（单镜像全锁判 `FAIL 1 < 10`）。现 inventory 按文本抽、
+  判据改为「每条 image 都锁」、空 inventory 单独判 FAIL。
+- 红绿对照（旧件实跑）：`test_ci_guards.sh` 旧守卫 **6F**（21 条中）→ 新 21/21；
+  `test_compare_audit.py` 旧件 **1F+2E** → 新 23/23；`test_offline_package.sh`
+  旧冒烟 **5F**（34 条中）→ 新 34/34。读数：单测 `suites=10 failed=0 tests=375`（上轮 372）；
+  shell `shell_suites=7 failed=0 assertions=108`（上轮 95）；跑批器钉测 4 绿；
+  仓根 `docker-compose.lex-full.yaml` 守卫 `Failures: 0, Warnings: 12` PASSED；
+  `openspec validate lex-private-distribution-full --strict` 为 valid（`[INFO] skip_specs`）。
+  见 `notes/27.0-flow-image-secret-shape-and-empty-checksum-fail-closed.md`。
+- 环境门任务（0.2/0.3/1.1/1.2/2.1 权重与断网实测/3.1 隔离环境一键安装/3.2 真机 N→N+1/
+  4.1 wire 会签/5.1 整机冒烟/5.2 主 spec 注记）全部保持未勾，如实报
+  BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动权重/实例/推理路径。
+  CI 判据仍结构性 no-run（分支未推公开仓）。

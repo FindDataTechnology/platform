@@ -1,6 +1,9 @@
-# tide-landing-truthful
+# tide-landing-truthful Specification
 
-## ADDED Requirements
+## Purpose
+P0 指标已能读出现状（/api/tide/eval?days=7 的 batch_metrics）：merge_backlog_hours 462.9h / 47 张、landing_wait_p90_min 1725.4min。先修「落地 / 合并」链路上两个让数据不可信的 bug， 否则 P2–P4 的准出指标全建在假读数上。
+
+## Requirements
 
 ### Requirement: 交付前滚不因部署树占用 main 分支而失败
 
