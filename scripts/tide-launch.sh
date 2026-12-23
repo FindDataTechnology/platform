@@ -202,7 +202,12 @@ while true; do
   # 本机磁盘闸 + 车道工作树 GC（2026-12-16，用户「磁盘满的时候会自动处理吗」）：
   # 水位 ≥85% 才动手，只回收「已归档/已消失 + 无活 lane + 产物全在 main」的
   # worktree —— 宁可留着，不可删未收集产物。低于阈值只报告。
-  maint_run worktreegc "cd /Users/chengsishi/finddata/paas-tide && node scripts/tide-worktree-gc.mjs --apply >> /tmp/tide-worktree-gc.log 2>&1" 3600  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
+  # 2026-12-23 16:48 事故：旧写法 `cd 部署树 && node scripts/tide-worktree-gc.mjs`——部署树
+  # 可能落后 main 多时（实测缺 7 个活跃 change），GC 的 openspec/changes 看的是部署树工作
+  # 目录 → facet-observability-metrics 的 lane 树被当「change gone」删掉，正在跑的 steward
+  # 回合 spawn facet chat cwd 不存在 → ENOENT。改从泵树（$REPO，12 分钟内同步 gitee/main）跑，
+  # 且脚本自身已改为以 gitee/main 的树判定活跃/归档。
+  maint_run worktreegc "cd \"\$REPO\" && node scripts/tide-worktree-gc.mjs --apply >> /tmp/tide-worktree-gc.log 2>&1" 3600
   # quarantine 坏树回收（2026-12-22 巡检实测 25 个 /tmp/zombie-wt-* 堆到 3.5G，从未有 janitor）。
   # 只删命名匹配、≥30 分钟、且没有任何活进程 cwd 在里面的目录；每 10 分钟一次。
   maint_run zombiegc "cd \"\$REPO\" && node scripts/tide-worktree-gc.mjs --zombie-only --apply >> /tmp/tide-zombie-gc.log 2>&1" 600

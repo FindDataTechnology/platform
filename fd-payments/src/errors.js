@@ -34,6 +34,9 @@ export const ERROR_STATUS = {
   // usage 回填（tasks 2.4）
   "usage-not-wired": 503,
   "store-unavailable": 500,
+  // 服务令牌（tasks §37）：钱端点未带/带错服务令牌。401 而不是 403——没证明
+  // 自己是谁，就不该知道自己能不能做这件事。
+  unauthorized: 401,
 };
 
 export class PaymentsError extends Error {

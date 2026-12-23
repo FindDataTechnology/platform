@@ -92,6 +92,30 @@ export function parseLiveChangesFromPs(psOutput) {
   return live;
 }
 
+/** 活/归档 change 名集：gitee/main 的树（git ls-tree）∪ 工作目录 readdir，两源并集。
+ *  2026-12-23 16:48 实测事故：tide-launch.sh 的 worktreegc 维护段在**部署树**（落后 main
+ *  多时，openspec/changes 缺 7 个活跃 change）里跑 → REPO 指向部署树 → readdir 判活漏掉
+ *  facet-observability-metrics 等 → 它的 lane 树被判「change gone」删掉，正在跑的 steward
+ *  回合 spawn facet chat 时 cwd 不存在 → ENOENT、卡 failed。readdir 结果随「从哪棵树跑」
+ *  漂移，git 树不漂：活跃/归档判定以 gitee/main 的树为准，并与工作目录取并集（任一源说
+ *  「还活着」就保护——GC 错杀不可逆，宁可少回收）。 */
+export function changeSetsFromRef(ref, { repo = REPO, sh: shFn = sh, readdir = readdirSync, exists = existsSync } = {}) {
+  const lsTree = (p) => {
+    const out = shFn("git", ["-C", repo, "ls-tree", "-d", "--name-only", `${ref}:${p}`]);
+    if (out === null) return [];
+    return out.split("\n").map((s) => s.trim()).filter(Boolean);
+  };
+  const changesDir = path.join(repo, "openspec", "changes");
+  const archiveDir = path.join(changesDir, "archive");
+  const dirList = (d) => (exists(d) ? readdir(d) : []);
+  const activeList = [...new Set([...lsTree("openspec/changes"), ...dirList(changesDir)])].filter((d) => d !== "archive");
+  const archivedList = [...new Set([...lsTree("openspec/changes/archive"), ...dirList(archiveDir)])];
+  return {
+    activeChanges: new Set(activeList),
+    archivedChanges: new Set(archivedList.map((a) => String(a).replace(/^\d{4}-\d{2}-\d{2}-/, ""))),
+  };
+}
+
 /** 回收判据（纯函数）：已归档或 change 目录不存在 + 无活 lane。脏文件在 apply
  *  时先存档到 wip 分支再删（产物不丢、worktree 可重建——drive 用分支复用重建）。 */
 export function reclaimDecision({ branch, archivedChanges = new Set(), activeChanges = new Set(), liveChanges = new Set(), dirtyPaths = [], inMain = () => false }) {
@@ -192,14 +216,7 @@ function main() {
   // facet-work-runtime lane）。用 ps -eo args= 拿完整命令行，跨平台稳定。
   const ps = sh("ps", ["-eo", "args="]) ?? "";
   const liveChanges = parseLiveChangesFromPs(ps);
-  const archiveDir = path.join(REPO, "openspec", "changes", "archive");
-  const archivedChanges = new Set(
-    (existsSync(archiveDir) ? readdirSync(archiveDir) : []).map((a) => a.replace(/^\d{4}-\d{2}-\d{2}-/, "")),
-  );
-  const activeChanges = new Set(
-    (existsSync(path.join(REPO, "openspec", "changes")) ? readdirSync(path.join(REPO, "openspec", "changes")) : [])
-      .filter((d) => d !== "archive"),
-  );
+  const { activeChanges, archivedChanges } = changeSetsFromRef("gitee/main", { repo: REPO });
   const inMain = (p) => spawnSync("git", ["-C", REPO, "cat-file", "-e", `gitee/main:${p}`], { stdio: "ignore" }).status === 0;
 
   const plan = [];

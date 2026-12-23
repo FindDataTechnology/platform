@@ -25,7 +25,7 @@ await service.deposit({ owner: "alice", amount: 10000, dimension: "topup:epay", 
 await service.debit({ owner: "alice", amount: 2000, dimension: "pack:p1", idempotencyKey: "seed:debit:1" });
 await service.settleMarket({ settleId: "SEED-M1", buyer: "alice", price: 3000, shareRate: 0.3, supplier: "acme" });
 
-const server = createServer({ service });
+const server = createServer({ service, allowUnauthenticated: true });
 server.listen(port, "127.0.0.1", () => {
   console.log(`seeded listening ${port}`);
 });

@@ -1,0 +1,8 @@
+$ gh run list --repo FindDataTechnology/platform --commit 6999144fb627f12ab947fbb7d4298e0d086108ad --limit 5 --json headSha,conclusion,status,databaseId
+[]
+
+$ gh run list --repo FindDataTechnology/platform --commit 9d2cc134a0afc27fc1742e7f6258204e6671fa8b --limit 5 --json headSha,conclusion,status,databaseId
+[]
+
+$ gh run list --repo FindDataTechnology/platform --limit 4 --json databaseId,name,headSha,status,conclusion,createdAt
+[{"conclusion":"success","createdAt":"2026-12-23T06:12:01Z","databaseId":51263396450,"headSha":"25d54b9028cd46377695ff62f6605409109a53e9","name":"facet-image","status":"completed"},{"conclusion":"success","createdAt":"2026-12-23T06:12:01Z","databaseId":51263396442,"headSha":"25d54b9028cd46377695ff62f6605409109a53e9","name":"image-build-check","status":"completed"},{"conclusion":"","createdAt":"2026-12-23T06:12:01Z","databaseId":51263396430,"headSha":"25d54b9028cd46377695ff62f6605409109a53e9","name":"CI","status":"in_progress"},{"conclusion":"success","createdAt":"2026-12-23T06:12:01Z","databaseId":51263396365,"headSha":"25d54b9028cd46377695ff62f6605409109a53e9","name":"image","status":"completed"}]

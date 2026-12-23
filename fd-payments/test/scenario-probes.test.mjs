@@ -14,7 +14,7 @@ import { createTestService, createGateway, epayNotify, fund } from "./support.mj
 const root = new URL("../..", import.meta.url).pathname;
 
 const openServer = async (service, t) => {
-  const server = createServer({ service });
+  const server = createServer({ service, allowUnauthenticated: true });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(async () => {
     server.closeAllConnections?.();

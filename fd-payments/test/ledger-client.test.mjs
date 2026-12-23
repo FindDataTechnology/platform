@@ -13,7 +13,7 @@ import { createServer } from "../src/server.js";
 import { createTestService, fund } from "./support.mjs";
 
 const openServer = async (service, t) => {
-  const server = createServer({ service });
+  const server = createServer({ service, allowUnauthenticated: true });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(async () => {
     server.closeAllConnections?.();

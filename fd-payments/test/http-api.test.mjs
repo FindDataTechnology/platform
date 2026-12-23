@@ -140,6 +140,55 @@ describe("对账与读面", () => {
 });
 
 describe("业务扣减/入账端点", () => {
+  // 坏请求形状必须在路由边界就拒绝：POST 的 JSON `null`（`curl -d null` /
+  // 某些 SDK 的「无参数」序列化）会在门面解构时抛 TypeError，若放任它穿过，
+  // server.js 的兜底会把它归成 500 `store-unavailable`——把「调用方发错请求」
+  // 谎报成「账本库挂了」。数组/标量同理，统一 400 `invalid-argument`。
+  it("POST 体不是 JSON 对象（null / 数组 / 标量）→ 400 invalid-argument，拒绝在 service 调用之前", async () => {
+    const { service, store } = createTestService({});
+    await fund(service, "alice", 10_00);
+    // 包一层记账：钱端点的坏体必须在任何 service 方法被碰到之前就拒掉。
+    const touched = [];
+    const spy = new Proxy(service, {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver);
+        if (typeof value !== "function") return value;
+        return (...args) => {
+          touched.push(String(prop));
+          return value.apply(target, args);
+        };
+      },
+    });
+    const api = createHttpApi({ service: spy });
+    // 与 http-api.js 的 KNOWN_POST_ROUTES 一一对应（/usage/backfill 有意豁免：
+    // 它的 body 本来可选，`null` 等价于「用配置里的账户表」）。
+    const writeRoutes = [
+      "/debit",
+      "/credit",
+      "/redeem",
+      "/manual-credit",
+      "/refund",
+      "/split",
+      "/market/settle",
+      "/market/refund",
+      "/market/deliver",
+      "/topup/intent",
+    ];
+    for (const body of [null, [], '{"owner":"alice"}', 42]) {
+      for (const pathname of writeRoutes) {
+        const res = await api.handle({ method: "POST", pathname, body });
+        assert.equal(res.status, 400, `${pathname} body=${JSON.stringify(body)} 必须是 400（实得 ${res.status} ${JSON.stringify(res.body)}）`);
+        assert.equal(res.body.code, "invalid-argument", `${pathname} body=${JSON.stringify(body)}`);
+      }
+    }
+    assert.deepEqual(touched, [], `被拒的坏请求不得碰到 service，实际调用：${touched.join(", ")}`);
+    // 未知路径必须仍然是「没有这个端点」：坏 body 不得把 404 抢成 400，
+    // 否则拼错 URL 的调用方会去查请求体，真正的问题（路由不存在）被掩掉。
+    const unknown = await api.handle({ method: "POST", pathname: "/nope", body: null });
+    assert.equal(unknown.status, 404, "未知 POST 路径仍是 404，不被坏 body 抢答");
+    assert.equal((await store.getWallet("alice")).balance, 10_00, "坏请求不得动钱包");
+  });
+
   it("POST /debit 余额不足 → 409（状态码如实）", async () => {
     const { service } = createTestService({});
     const api = apiOf(service);

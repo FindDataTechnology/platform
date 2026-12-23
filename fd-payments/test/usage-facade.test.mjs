@@ -799,7 +799,7 @@ describe("真跑：usage 路由经真实 socket", () => {
     const { service, store } = wiredService({ reader: readerOf({ 42: snapshot(0.25) }) });
     await fund(service, "alice", 1000);
 
-    const server = createServer({ service });
+    const server = createServer({ service, allowUnauthenticated: true });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     t.after(async () => {
       server.closeAllConnections?.();
