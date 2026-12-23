@@ -1,28 +1,32 @@
 # us-zc-agent-comm-center / us-zc-comm-ledger-first 的场景证据声明
-# 命令由 tasks.yaml 的实现卡创建；gate 探针按 kind 求值。
+# 5 条场景共用本 change 的整套测试文件：gate 在每张卡的交付树上都会对它们求值，
+# 而 node --test 只跑已落盘的参数（未生成的文件被忽略，至少命中一个即正常求值）——
+# 1.1 落地后 agent-message-center / agent-messages / notify-mcp-tool 先跑；
+# 2.1 落地后 notify-ledger-bridge 自动加入；2.2 落地后 agent-message-promote 自动加入。
+# 到合并门禁时 5 个文件全部在盘、全量 enforced。
 scenarios:
   - story: us-zc-agent-comm-center
     scenario: A1
     kind: command-succeeds
-    target: node --test server/routes/agent-messages.test.mjs
+    target: node --test lib/agent-message-center.test.mjs server/routes/agent-messages.test.mjs lib/agent-message-promote.test.mjs lib/notify-ledger-bridge.test.mjs lib/notify-mcp-tool.test.js
     expect: "pass"
   - story: us-zc-agent-comm-center
     scenario: A2
     kind: command-succeeds
-    target: node --test server/routes/agent-messages.test.mjs
+    target: node --test lib/agent-message-center.test.mjs server/routes/agent-messages.test.mjs lib/agent-message-promote.test.mjs lib/notify-ledger-bridge.test.mjs lib/notify-mcp-tool.test.js
     expect: "pass"
   - story: us-zc-agent-comm-center
     scenario: A3
     kind: command-succeeds
-    target: node --test lib/agent-message-promote.test.mjs
+    target: node --test lib/agent-message-center.test.mjs server/routes/agent-messages.test.mjs lib/agent-message-promote.test.mjs lib/notify-ledger-bridge.test.mjs lib/notify-mcp-tool.test.js
     expect: "pass"
   - story: us-zc-comm-ledger-first
     scenario: A1
     kind: command-succeeds
-    target: node --test lib/notify-ledger-bridge.test.mjs lib/notify-mcp-tool.test.js
+    target: node --test lib/agent-message-center.test.mjs server/routes/agent-messages.test.mjs lib/agent-message-promote.test.mjs lib/notify-ledger-bridge.test.mjs lib/notify-mcp-tool.test.js
     expect: "pass"
   - story: us-zc-comm-ledger-first
     scenario: A2
     kind: command-succeeds
-    target: node --test lib/notify-ledger-bridge.test.mjs lib/notify-mcp-tool.test.js
+    target: node --test lib/agent-message-center.test.mjs server/routes/agent-messages.test.mjs lib/agent-message-promote.test.mjs lib/notify-ledger-bridge.test.mjs lib/notify-mcp-tool.test.js
     expect: "pass"
