@@ -1,18 +1,70 @@
 verdict: fail
 
-# Verify: facet-work-runtime (wave backlog-1797999188711-vsp709)
+# Verify: facet-work-runtime (wave backlog-1798011359802-fbygmo)
 
-- Verdict: **fail (block)** — verifier gate cannot pass while review is blocked and the branch head has no CI.
-- Commands and real output (run in `/Users/chengsishi/finddata/paas-tide-pump-wt-drive-facet-work-runtime-wt` at `d626a952c1`):
-  - `openspec validate facet-work-runtime --strict` → `Change 'facet-work-runtime' is valid`, rc=0.
-  - `node scripts/check-product-blueprint.mjs --strict product-blueprints/facet-core.yaml` → `product-blueprints/facet-core.yaml: OK — 17 story(ies), version 35`, rc=0.
-  - `node --test test/facet-work-session-executor.test.mjs facet/cli/work-commands.test.mjs test/facet-work-engine.test.mjs` → tests 36, pass 36, fail 0, rc=0.
-  - fake-ACP e2e (`FACET_ROOT=$(mktemp -d) FACET_WORK_ACP_SPEC=...fake-acp-agent...` declare→run-now→ledger) → rc=0; `{"state":"committed","verdict":"pass","executor":"harness"}`; ledger `[{"task":"verify-dogfood","executor":"harness","outcome":"pass","output":"fake acp ok"}]`.
-  - `node scripts/tide-regate.mjs bl-facet-work-runtime--review-verify --role verifier --db /Users/chengsishi/.facet/tide.db` → **rc=2**, `verdict unknown (missing: acceptance)`; `acceptance: unknown — 2 acceptance item(s) not pass: review-verdict-pass, verify-verdict-pass`; `ci: pass` only for branch point `fecb71ec1` (run 51241844262 head `7877baa`), not for `d626a952c1`.
-- CI truth: `gh api repos/FindDataTechnology/platform/commits/d626a952c1/check-runs` → 422 `No commit found for SHA`; the branch is not on the public repo, so no CI ever judged these two commits.
-- Blocking defects (reproduced): see `notes/review.md` #1-#4 (cancel→committed, cancel→run-now/resume revive, `allowed_harnesses` ignored, `up` loses `stopped` on in-flight SIGTERM).
-- Unblock conditions: fix #1-#4 with negative-control tests; push branch head to a repo CI can judge for the exact sha; rerun regate with verifier role and get a pass.
+- Branch: `drive/facet-work-runtime` @ `232071f54f`, baseline `a324d67c42`
+- Verdict: **fail (block)** — review is blocked (a live defect on the cancel/pause path) and the head sha has no CI object.
+- Same session, both faces: reviewer face filed `wave_reviews` round 1 (`verdict=block`); verifier face re-ran the gate below.
 
-## Final regate (after review-state fail)
+## Commands and real output
 
-`node scripts/tide-regate.mjs bl-facet-work-runtime--review-verify --role verifier --db /Users/chengsishi/.facet/tide.db` → **rc=1 (block)**, `verdict block (missing: acceptance)`; `acceptance: fail — 2 acceptance item(s) not pass: review-verdict-pass, verify-verdict-pass`; file-whitelist/ci/openspec/lint pass; `blocked transition skipped: not_ready`. Both ledger writes succeeded: `wave_reviews` (round 1, verdict block, reviewer tide-reviewer) and the `task.gate` event with `byRole=verifier`.
+```
+$ node --test test/facet-work-session-executor.test.mjs facet/cli/work-commands.test.mjs test/facet-work-engine.test.mjs
+ℹ tests 44  ℹ pass 44  ℹ fail 0   # rc=0, 7888ms
+
+$ openspec validate facet-work-runtime --strict
+Change 'facet-work-runtime' is valid        # rc=0
+
+$ node scripts/check-product-blueprint.mjs --strict product-blueprints/facet-core.yaml
+product-blueprints/facet-core.yaml: OK — 17 story(ies), version 35   # rc=0
+```
+
+Acceptance #5 (`e2e-fake-acp-verification`, the exact shell from tasks.yaml), output trimmed to the judged fields:
+
+```
+$ bash -c 't=$(mktemp -d); spec=$(node -e "...fake-acp-agent.mjs --mode=normal"); ... declare -> run-now -> ledger ...'
+--- run-now ---
+{"ok":true,"backend":"sqlite","taskId":"verify-dogfood","state":"committed","verdict":"pass","executor":"harness","skipped":false, ... "lastRunState":"committed","leaseExpiresAt":null ...}
+--- ledger ---
+{"ok":true,"task":"verify-dogfood","count":1,"ledger":[{"outcome":"pass","executor":"harness","output":"fake acp ok","task":"verify-dogfood"}]}
+--- rc=0 ---
+```
+
+## Gate (verifier role)
+
+```
+$ node scripts/tide-regate.mjs bl-facet-work-runtime--review-verify --role verifier --db /Users/chengsishi/.facet/tide.db
+ci branch point: recorded base 1f9de5433 drifted past the lane fork (not an ancestor of a324d67c4); judging the true branch point ed5c5f2e8
+bl-facet-work-runtime--review-verify [running] → verdict block (missing: acceptance)
+  file-whitelist: pass — 1 path(s) outside derived scope — recorded, not blocking
+  ci: pass
+  acceptance: fail — 2 acceptance item(s) not pass: review-verdict-pass, verify-verdict-pass
+  openspec: pass
+  lint: pass
+  blocked transition skipped: not_ready
+REGATE_RC=1
+```
+
+`rc=1` is the verifier's honest block: `review-verdict-pass` / `verify-verdict-pass` are `fail` because `notes/review.md` and this file say `verdict: fail`, and the `ci: pass` line is a **branch-point** pass over `a324d67c42`, not over `232071f54f`.
+
+## CI truth
+
+```
+$ gh api repos/FindDataTechnology/platform/commits/232071f54ff953ffc3237ade0b036fc0b30d5ca5/check-runs
+{"message":"No commit found for SHA: 232071f54ff953ffc3237ade0b036fc0b30d5ca5", ... "status":"422"}
+$ git ls-remote github refs/heads/drive/facet-work-runtime     # (no output)
+$ git merge-base --is-ancestor 232071f54f github/main          # rc=1
+```
+
+No CI ever judged these commits. The branch must be pushed to a repo whose Actions run (public snapshot or pool branch) before a `ci: pass` can be claimed.
+
+## Blocking defects
+
+- must-fix 1: a task queued in a tick's due snapshot is not re-checked when the tick reaches it, so `cancel`/`pause` from another process is overridden — the cancelled task commits, `show` returns `pending` with `lastRunState=committed` and `nextAt` re-armed, and the ledger records `outcome=pass` with `output="fake acp ok"` (reproduced through the real CLI with the fake ACP child; kernel-only and no-executor variants reproduce too). See `notes/review.md` #1 with file:line.
+- must-fix 2: CI does not judge the reviewed sha (above).
+
+## Unblock conditions
+
+1. Fix must-fix #1 (re-read the persisted row in `executeDue` before the paused gate and before `leased`/`working`; guard `settleNotExecuted` too) and add the sibling-mid-tick negative control.
+2. Push `232071f54f` (and its fix commit) to a repo whose CI judges the exact sha; attach the run.
+3. Then rerun `node scripts/tide-regate.mjs bl-facet-work-runtime--review-verify --role verifier` and this round's `tide review-state`.

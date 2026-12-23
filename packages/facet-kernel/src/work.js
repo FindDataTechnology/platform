@@ -996,6 +996,28 @@ export function createWorkEngine({
     if (!NOT_EXECUTED_REASONS.includes(reason)) {
       fail("INVALID_NOT_EXECUTED_REASON", `not_executed reason '${reason}' is outside the closed set`, { legal: NOT_EXECUTED_REASONS });
     }
+    // The persisted row is the source of truth: between the tick's due
+    // snapshot and this miss settlement another caller may have cancelled
+    // (`abandoned`), paused, or otherwise transitioned the task. Re-check
+    // first so an honest miss cannot resurrect a cancelled task or flip a
+    // paused one back into the queue.
+    const persisted = store.getTask(task.id);
+    if (!persisted) {
+      return { taskId: task.id, state: task.state ?? null, skipped: true, reason: "task is gone" };
+    }
+    task = persisted;
+    // `abandoned` is ambiguous by design: a cancel sets nextAt=null and must
+    // never run again, while a host restart ("interrupted") keeps the future
+    // window armed and the rhythm continues. Gate on the window, not the word.
+    if (task.state === "abandoned" && task.nextAt == null) {
+      return { taskId: task.id, state: task.state, skipped: true, reason: `task is ${task.state}` };
+    }
+    if (task.state === "not_executed") {
+      return { taskId: task.id, state: task.state, skipped: true, reason: `task is ${task.state}` };
+    }
+    if (task.paused === true) {
+      return { taskId: task.id, state: task.state, paused: true, skipped: true, reason: "task is paused" };
+    }
     task.lastRunAt = iso(nowMs);
     task.lastRunState = "not_executed";
     task.stateReason = reason;
@@ -1015,6 +1037,36 @@ export function createWorkEngine({
     }
     store.append("settlement", { taskId: task.id, at: nowMs, state: "not_executed", reason });
     return { taskId: task.id, state: "not_executed", reason };
+  }
+
+  /**
+   * Merge a skipped-window count into the CURRENT persisted row. A due
+   * snapshot is stale by the time a later task is reached; re-reading here
+   * keeps a cancel/pause issued mid-tick from being overwritten by the count.
+   * Returns the fresh row (or null when the row is gone/terminal/paused).
+   */
+  function recordMissed(taskId, lostWindows, nowMs, { catchUp = false, windowStart = null, capped = false } = {}) {
+    const fresh = store.getTask(taskId);
+    if (!fresh) return null;
+    if ((fresh.state === "abandoned" && fresh.nextAt == null) || fresh.state === "not_executed" || fresh.paused === true) return null;
+    fresh.missedTotal = (fresh.missedTotal ?? 0) + lostWindows;
+    store.putTask(fresh);
+    if (!catchUp) {
+      // The gap is owed whether or not a make-up stands in for it: one round
+      // replaces N periods, so N-1 beats are still lost. The `missed` record
+      // stays for skipped windows only; a catch-up's own run row carries
+      // `missed`, but the counter must not stay at 0 — the read face derives
+      // downtime from it.
+      store.append("missed", {
+        taskId,
+        at: nowMs,
+        missed: lostWindows,
+        capped,
+        windowStart,
+        policy: "skip",
+      });
+    }
+    return fresh;
   }
 
   function settleWithEvidence(task, evidence, { nowMs, executor, catchUp = false, missed = 0, manual = false, startedAt = nowMs, windowStart = null } = {}) {
@@ -1137,6 +1189,29 @@ export function createWorkEngine({
   }
 
   async function executeDue(task, { nowMs, catchUp = false, missed = 0, manual = false } = {}) {
+    // The tick iterates a due snapshot taken before earlier executors ran; by
+    // the time it reaches this task, another process may have cancelled or
+    // paused it. Re-read the persisted row before any mutation so the stale
+    // snapshot cannot commit a cancelled sibling or flip `paused` back to
+    // false (review 2026-12-23, must-fix #1).
+    const persisted = store.getTask(task.id);
+    if (!persisted) {
+      return { taskId: task.id, state: task?.state ?? null, skipped: true, reason: "task is gone" };
+    }
+    task = persisted;
+    // Same distinction as settleNotExecuted: a cancelled row has no window;
+    // an interrupted recurring row keeps its future window and continues.
+    if (task.state === "abandoned" && task.nextAt == null) {
+      return { taskId: task.id, state: task.state, skipped: true, reason: `task is ${task.state}` };
+    }
+    if (task.state === "not_executed") {
+      return { taskId: task.id, state: task.state, skipped: true, reason: `task is ${task.state}` };
+    }
+    // run-now bypasses cadence, never an active lease: a row already
+    // working/leased in another process must not be executed twice.
+    if (task.state === "working" || task.state === "leased") {
+      return { taskId: task.id, state: task.state, skipped: true, reason: `task is ${task.state}` };
+    }
     // Paused rows never enter a lease/working state (2026-12-12): the host
     // enqueue below refuses paused tasks, but that refusal came AFTER the row
     // was patched to `working` — so a fire-on-paused left the row working
@@ -1159,6 +1234,17 @@ export function createWorkEngine({
     if (!lease.ok) {
       return { taskId: task.id, state: task.state, busy: true, holder: lease.lease?.holder ?? null };
     }
+    // Last re-read before the row leaves `pending`: a cancel/pause that landed
+    // while the lease was being taken wins. The lease is released here, not in
+    // the finally below, because the row must not be touched at all.
+    const afterLease = store.getTask(task.id);
+    if (!afterLease || (afterLease.state === "abandoned" && afterLease.nextAt == null)
+      || afterLease.state === "not_executed" || afterLease.paused === true) {
+      store.releaseLease({ kind: "task", key: leaseKey, holder });
+      const state = afterLease?.state ?? null;
+      return { taskId: task.id, state, paused: afterLease?.paused === true, skipped: true, reason: state ? `task is ${state}` : "task is gone" };
+    }
+    task = afterLease;
     try {
       task.leaseHolder = holder;
       task.leaseExpiresAt = lease.lease.expiresAt;
@@ -1361,6 +1447,11 @@ export function createWorkEngine({
           fail("INVALID_NOT_EXECUTED_REASON", `not_executed needs one reason from ${NOT_EXECUTED_REASONS.join(", ")}`, { legal: NOT_EXECUTED_REASONS });
         }
         if (task.state === "not_executed") fail("TERMINAL_STATE", `task '${id}' is already not_executed and cannot transition`);
+        // `abandoned` cannot move to `not_executed` (TRANSITIONS); the miss
+        // path's own guard would otherwise swallow the illegal move silently.
+        if (task.state === "abandoned") {
+          fail("ILLEGAL_TRANSITION", `task '${id}' cannot move abandoned → not_executed`, { from: task.state, allowed: TRANSITIONS.abandoned });
+        }
         return settleNotExecuted(task, reason, nowMs, evidence ? { evidence } : {});
       }
       if (task.state === "not_executed") {
@@ -1479,36 +1570,42 @@ export function createWorkEngine({
             && task.state !== "working" && task.state !== "leased")
           .sort((a, b) => Date.parse(a.nextAt) - Date.parse(b.nextAt) || a.id.localeCompare(b.id));
         for (const task of due) {
-          if (task.cadence?.maxRuns != null && (task.runs ?? 0) >= task.cadence.maxRuns) {
-            patch(task, task.lastRunState === "committed" ? "committed" : task.state, { nextAt: null, updatedAt: nowMs });
+          // Earlier executors in this tick awaited; re-read before computing
+          // this task's window so a cancel/pause issued meanwhile is honoured.
+          const current = store.getTask(task.id);
+          if (!current || current.paused === true || (current.state === "abandoned" && current.nextAt == null)
+            || current.state === "not_executed" || current.state === "working" || current.state === "leased") {
+            if (current && (current.paused === true || (current.state === "abandoned" && current.nextAt == null) || current.state === "not_executed")) {
+              skipped.push({ taskId: task.id, reason: current.paused === true ? "paused" : current.state });
+            } else if (current) {
+              skipped.push({ taskId: task.id, reason: "busy" });
+            }
             continue;
           }
-          const dueAt = Date.parse(task.nextAt);
-          const missed = occurrencesBetween(task.cadence, dueAt, nowMs);
-          const catchUp = task.cadence?.missPolicy === "catchUpOnce"
-            && task.cadence.toleranceMs != null
-            && nowMs - dueAt <= task.cadence.toleranceMs;
+          if (current.nextAt == null || Date.parse(current.nextAt) > nowMs) {
+            // Another caller already advanced this row (resume, update or a
+            // settlement); the stale snapshot's window is no longer due.
+            continue;
+          }
+          if (current.cadence?.maxRuns != null && (current.runs ?? 0) >= current.cadence.maxRuns) {
+            patch(current, current.lastRunState === "committed" ? "committed" : current.state, { nextAt: null, updatedAt: nowMs });
+            continue;
+          }
+          const dueAt = Date.parse(current.nextAt);
+          const missed = occurrencesBetween(current.cadence, dueAt, nowMs);
+          const catchUp = current.cadence?.missPolicy === "catchUpOnce"
+            && current.cadence.toleranceMs != null
+            && nowMs - dueAt <= current.cadence.toleranceMs;
           if (missed.count > 1) {
-            // The gap is owed whether or not a make-up stands in for it: one
-            // round replaces N periods, so N-1 beats are still lost. The `missed`
-            // LEDGER row stays for skipped windows only (a catch-up's own run row
-            // already carries `missed`), but the counter must not stay at 0 —
-            // the read face and the fleet status derive downtime from it.
-            task.missedTotal = (task.missedTotal ?? 0) + (missed.count - 1);
-            if (!catchUp) {
-              store.append("missed", {
-                taskId: task.id,
-                at: nowMs,
-                missed: missed.count - 1,
-                capped: missed.capped,
-                windowStart: task.nextAt,
-                policy: "skip",
-              });
+            const fresh = recordMissed(current.id, missed.count - 1, nowMs, { catchUp, windowStart: current.nextAt, capped: missed.capped });
+            if (!fresh) {
+              skipped.push({ taskId: current.id, reason: "cancelled_or_paused" });
+              continue;
             }
           }
-          triggers.push({ taskId: task.id, at: task.nextAt, catchUp, missed: missed.count });
-          const result = await executeDue(task, { nowMs, catchUp, missed: missed.count });
-          if (result.busy) skipped.push({ taskId: task.id, reason: "busy", holder: result.holder });
+          triggers.push({ taskId: current.id, at: current.nextAt, catchUp, missed: missed.count });
+          const result = await executeDue(current, { nowMs, catchUp, missed: missed.count });
+          if (result.busy) skipped.push({ taskId: current.id, reason: "busy", holder: result.holder });
           else settled.push(result);
         }
         return { ok: true, space, holder, now: iso(nowMs), recovered, triggers, settled, skipped };

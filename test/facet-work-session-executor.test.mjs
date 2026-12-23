@@ -416,6 +416,92 @@ test("cancel while a session turn is in flight stays abandoned — settlement ne
   assert.equal(engine.get("cancel-race").state, "abandoned");
 });
 
+test("cancel/pause of a sibling already in the tick's due snapshot is honoured (no commit, no re-arm)", async () => {
+  for (const control of ["cancel", "pause"]) {
+    const store = createWorkStore({ backend: "memory" });
+    let releaseFirst;
+    let markStarted;
+    const started = new Promise((resolve) => { markStarted = resolve; });
+    const gate = new Promise((resolve) => { releaseFirst = resolve; });
+    const turns = [];
+    const executor = createSessionHarnessExecutor({
+      openSession: async (task) => ({
+        async turn() {
+          turns.push(task.id);
+          if (task.id === "a") { markStarted(); await gate; }
+          return { text: "ok", stopReason: "end_turn" };
+        },
+        async stop() {},
+      }),
+    });
+    const engine = createWorkEngine({ store, holder: "A", executors: [executor] });
+    engine.declare(recurringHarnessCard("a"), { now: T0 });
+    engine.declare(recurringHarnessCard("b"), { now: T0 });
+
+    // Both a and b are due in the SAME snapshot; a's turn is gated so b can be
+    // cancelled/paused while the tick is still in flight.
+    const running = engine.tick(T0 + MIN);
+    await started;
+    if (control === "cancel") engine.cancel("b", { now: T0 + MIN + 1_000 });
+    else engine.pause("b");
+    releaseFirst();
+    const result = await running;
+
+    assert.ok(!turns.includes("b"), `${control}: the sibling must not be executed after control`);
+    assert.ok(!result.settled.some((item) => item.taskId === "b" && item.state === "committed"),
+      `${control}: the sibling must not settle as committed`);
+    const rowB = store.getTask("b");
+    assert.equal(store.listRecords("ledger", { taskId: "b" }).length, 0, `${control}: no ledger row for the sibling`);
+    assert.equal(store.listRecords("evidence", { taskId: "b" }).length, 0, `${control}: no evidence for the sibling`);
+    if (control === "cancel") {
+      assert.equal(rowB.state, "abandoned", "cancelled sibling stays abandoned after the tick");
+      assert.equal(rowB.nextAt, null, "cancelled sibling is not re-armed");
+      const later = await engine.tick(T0 + 5 * MIN);
+      assert.ok(!later.triggers.some((item) => item.taskId === "b"), "a later tick does not re-trigger the cancelled sibling");
+    } else {
+      assert.equal(rowB.paused, true, "paused sibling stays paused after the tick");
+      assert.notEqual(rowB.state, "committed", "paused sibling must not commit");
+    }
+  }
+});
+
+test("cancel of a sibling that would land not_executed/no_executor is not revived", async () => {
+  const store = createWorkStore({ backend: "memory" });
+  let releaseFirst;
+  let markStarted;
+  const started = new Promise((resolve) => { markStarted = resolve; });
+  const gate = new Promise((resolve) => { releaseFirst = resolve; });
+  // The executor only serves capabilities for task a; task b needs a different
+  // tool executor that is absent — so without the fix b would be settled as
+  // not_executed and re-armed pending after the cancel.
+  const harnessOnlyA = createSessionHarnessExecutor({
+    name: "harness-a",
+    capabilities: ["only-a"],
+    openSession: async () => ({
+      async turn() {
+        markStarted();
+        await gate;
+        return { text: "ok", stopReason: "end_turn" };
+      },
+      async stop() {},
+    }),
+  });
+  const engine = createWorkEngine({ store, holder: "A", executors: [harnessOnlyA] });
+  engine.declare(recurringHarnessCard("a", { requires: { kinds: ["harness"], capabilities: ["only-a"] } }), { now: T0 });
+  engine.declare(recurringHarnessCard("b", { requires: { kinds: ["harness"], capabilities: ["missing-cap"] } }), { now: T0 });
+
+  const running = engine.tick(T0 + MIN);
+  await started;
+  engine.cancel("b", { now: T0 + MIN + 1_000 });
+  releaseFirst();
+  await running;
+
+  const rowB = store.getTask("b");
+  assert.equal(rowB.state, "abandoned", "a cancelled sibling is not revived by a no_executor miss");
+  assert.equal(rowB.nextAt, null);
+  assert.equal(store.listRecords("settlement", { taskId: "b" }).length, 0, "no not_executed settlement for the cancelled sibling");
+});
+
 test("cancel while a deferred executor awaits its draft never resurrects the abandoned row into working", async () => {
   const store = createWorkStore({ backend: "memory" });
   let releaseDraft;

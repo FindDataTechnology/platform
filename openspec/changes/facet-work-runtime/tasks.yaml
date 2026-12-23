@@ -29,6 +29,16 @@ tasks:
         kind: command-succeeds
         command: node -e "import('./packages/facet-kernel/src/work.js').then(m=>{if(typeof m.createSessionHarnessExecutor!=='function')throw new Error('createSessionHarnessExecutor not exported');console.log('ok')})"
         note: "内核导出新会话执行器；旧 createHarnessExecutor 仍可用。"
+      - id: cancel-during-tick-acceptance
+        kind: command-succeeds
+        command: node openspec/changes/facet-work-runtime/acceptance/cancel-during-tick.mjs
+        note: |
+          评审 must-fix #1 回归（修复前必红，修复后必绿）：
+          同一 tick 的 due 快照里 a、b 两张周期卡同时到期，a 的执行器挂起期间
+          取消（cancel）或暂停（pause）b —— b 不得被提交/复活：
+          cancel 后 b 保持 abandoned、nextAt=null、无 ledger/evidence，后续 tick 不再触发；
+          pause 后 b 保持 paused=true 且绝不 committed、无 ledger。
+          修复要点：executeDue 顶部与 patch 前从 store 重读持久化行（abandoned 直接跳过、paused 不变异），settleNotExecuted 同样加 state 守卫。
     cls: codeable
 
   - id: "1.2"
