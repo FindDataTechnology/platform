@@ -10,3 +10,4 @@ eval delta:
 done_cards_aligned: 29（近 7 天合计；done_cards 115）
 gate_pass_code: 95.9%（近 7 天 141/147）
 slot_hours_per_card: 7.84 h/卡（近 7 天均值）
+- post-merge admit: exit 0 (origin/main c07fba32ce)
