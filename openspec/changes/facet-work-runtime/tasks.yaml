@@ -110,4 +110,12 @@ tasks:
         target: openspec/changes/facet-work-runtime/notes/verify.md
         expect: "verdict: pass"
         note: "验证岗在 notes/verify.md 记录以上命令真实输出与结论。"
+      - id: us-facet-work-runtime.ac-fwr-1
+        kind: command-succeeds
+        command: node --test facet/cli/work-commands.test.mjs
+        note: "故事场景 ac-fwr-1 的证据只在 1.2 CLI 落地后的验证卡上产生：facet work declare/run-now 经真实 ACP harness 执行并诚实降级。"
+      - id: us-facet-work-runtime.ac-fwr-2
+        kind: command-succeeds
+        command: node --test test/facet-work-session-executor.test.mjs facet/cli/work-commands.test.mjs
+        note: "故事场景 ac-fwr-2：tick 单时钟互斥与过期 working 租约恢复不粘死、不伪造成功。"
     cls: codeable

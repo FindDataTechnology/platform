@@ -4,13 +4,13 @@
 
 ## 1. 实现
 
-- [ ] **1.1 内核会话执行器与过期租约恢复**（tide-implementer，doubao，priority 200）
+- [x] **1.1 内核会话执行器与过期租约恢复**（tide-implementer，doubao，priority 200）
   - 修改：`packages/facet-kernel/src/work.js`、`packages/facet-kernel/src/index.js`
   - 新增：`test/facet-work-session-executor.test.mjs`
   - 内容：导出 `createSessionHarnessExecutor({ openSession })`，经 `session.turn(prompt,{taskId})` 执行并收集 `text/stopReason/usage`、`finally` 调 `session.stop()`；`cancelled`/抛错/无执行器均诚实失败或降级；`tick(now)` 恢复 `state=working` 且 `leaseExpiresAt <= now` 的行（周期任务重新挂未来窗口，一次性落 `predicate_failed`），未过期不误回收。
   - 验收：
-    - `node --test test/facet-work-session-executor.test.mjs test/facet-work-engine.test.mjs`
-    - `node -e "import('./packages/facet-kernel/src/work.js').then(m=>{if(typeof m.createSessionHarnessExecutor!=='function')throw new Error('createSessionHarnessExecutor not exported');console.log('ok')})"`
+    - `node --test test/facet-work-session-executor.test.mjs test/facet-work-engine.test.mjs` — 验证：25 tests / 25 pass / 0 fail（session-executor 8 条 + engine 17 条）。
+    - `node -e "import('./packages/facet-kernel/src/work.js').then(m=>{if(typeof m.createSessionHarnessExecutor!=='function')throw new Error('createSessionHarnessExecutor not exported');console.log('ok')})"` — 验证：输出 `ok`。
 
 - [ ] **1.2 `facet work` 命令族与 ACP 会话接线**（tide-implementer，doubao，needs 1.1，priority 200）
   - 新增：`facet/cli/work-commands.mjs`、`facet/cli/work-commands.test.mjs`、可选 `facet/cli/work-session.mjs`
@@ -27,4 +27,4 @@
   - 验收：`node --test test/facet-work-session-executor.test.mjs facet/cli/work-commands.test.mjs test/facet-work-engine.test.mjs`；`notes/review.md` 含 `verdict: pass`。
 
 - [ ] **2.2 验证**（tide-verifier，doubao，needs 2.1）——`openspec validate facet-work-runtime --strict`；蓝图 strict；临时 `FACET_ROOT` + `FACET_WORK_ACP_SPEC` 指向 `fake-acp-agent.mjs` 做 `declare → run-now → ledger` 独立进程端到端；写 `notes/verify.md` 含 `verdict: pass`。
-  - 验收见 `tasks.yaml` 的 `openspec-strict-zero`、`blueprint-strict-green`、`e2e-fake-acp-verification`、`verify-verdict-pass`。
+  - 验收见 `tasks.yaml` 的 `openspec-strict-zero`、`blueprint-strict-green`、`e2e-fake-acp-verification`、`verify-verdict-pass`、`us-facet-work-runtime.ac-fwr-1`、`us-facet-work-runtime.ac-fwr-2`（故事场景证据只在 1.2 CLI 落地后的验证卡上产生，避免 1.1 提前被判红）。
