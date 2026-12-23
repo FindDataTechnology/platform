@@ -64,6 +64,8 @@
   --color-primary: light-dark(oklch(0.48 0.16 250), oklch(0.64 0.16 250));
   --color-primary-foreground: light-dark(oklch(0.99 0 0), oklch(0.99 0 0));
   --color-primary-deep: light-dark(oklch(0.53 0.16 250), oklch(0.53 0.16 250));
+  /* 开关选中态的填充：本仓用 primary-deep（白字下的填充层），组件库默认退回 --color-primary */
+  --switch-on: var(--color-primary-deep);
 
   --color-secondary: light-dark(oklch(0.96 0 0), oklch(0.24 0 0));
   --color-secondary-foreground: light-dark(oklch(0.22 0 0), oklch(0.96 0 0));
