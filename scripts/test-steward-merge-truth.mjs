@@ -161,3 +161,27 @@ test("④ step3 真把 $BR 合进 origin/main（不再自合并 no-op）；step7
   const parsed = spawnSync("bash", ["-n"], { input: script, encoding: "utf8" });
   assert.equal(parsed.status, 0, parsed.stderr);
 });
+test("⑤ 已归档再入幂等：$CHDIR 不存在时跳过 validate/notes/archive，不再 STOP(strict_failed)", () => {
+  const script = stewardOneShotScript({
+    change: "tide-demo",
+    repo: "/tmp/r",
+    worktree: "/tmp/w",
+    branch: "drive/tide-demo",
+    mergeTaskId: "bl-tide-demo--merge",
+  });
+  // 2026-12-23 19:14 实证：交付提交已把 change 移进 archive/ 后，再跑 4/8
+  // `openspec validate tide-demo --strict` 必然失败 → exit 6，只差 push/admit 的
+  // merge 卡永远收不了口。validate/archive 必须包在 `if [ -d "$CHDIR" ]` 里。
+  const guardAt = script.indexOf('if [ -d "$CHDIR" ]; then');
+  const ensureAt = script.indexOf("openspec-ensure-purpose.mjs");
+  const archiveAt = script.indexOf("openspec archive");
+  const elseAt = script.indexOf("已归档：$CHDIR 不存在");
+  const fiAt = script.indexOf("\nfi\n", elseAt);
+  assert.ok(guardAt > 0, "必须有 [ -d \"$CHDIR\" ] 守卫");
+  assert.ok(guardAt < ensureAt && ensureAt < archiveAt, "ensure-purpose / validate / archive 都在守卫内");
+  assert.ok(elseAt > archiveAt, "已归档分支在 archive 之后");
+  assert.ok(fiAt > elseAt, "if 块要闭合");
+  assert.ok(script.indexOf("7/8 push") > fiAt, "7/8 push 在 if 块之后，两态都跑");
+  const parsed = spawnSync("bash", ["-n"], { input: script, encoding: "utf8" });
+  assert.equal(parsed.status, 0, parsed.stderr);
+});

@@ -938,7 +938,7 @@ async function main() {
     landingProof = deliveryLandedOnMain({
       changeId: task.changeId ?? "",
       tasks: listTaskLedgerByChange(task.changeId ?? ""),
-      readEvents: (id) => listTaskEvents(id, { kinds: ["task.delivery_landed"] }),
+      readEvents: (id) => listTaskEvents(id, { kinds: ["task.delivery_landed", "task.prechecked_done"] }),
       resolveSha: (id) => deliveryShaOfTask({ repo: evidenceTree, taskId: id }),
       isAncestor: gitAncestor,
     });
