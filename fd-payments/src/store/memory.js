@@ -121,6 +121,18 @@ export function createMemoryStore({ clock = () => Date.now() } = {}) {
     const at = clock();
     draft.id = draft.id ?? nextId("led");
     draft.created_at = draft.created_at ?? at;
+    // 主键也唯一：DDL 里 ledger.id 是 PRIMARY KEY，idempotency_key 是另一条
+    // 唯一约束。旧实现直接 `state.ledger.set(draft.id, draft)`，第二笔换成另一个
+    // 幂等键但撞同一个 id 时会静默覆盖第一笔，而 ledgerByIdem 里旧键仍指向被
+    // 覆盖后的行——两笔钱合成一笔，重放旧键返回新金额。与 Postgres 适配器
+    // （INSERT 撞主键 → 返回空行 → 按幂等键读不到 → idempotency-conflict）同一纪律。
+    if (state.ledger.has(draft.id)) {
+      throw paymentsError(
+        "idempotency-conflict",
+        `账本行 id ${draft.id} 已存在（幂等键 ${draft.idempotency_key}）——疑似主键冲突，不得覆盖旧行`,
+        { id: draft.id, idempotency_key: draft.idempotency_key },
+      );
+    }
     // 行与钱包同一事务落地：生产 DDL 里 ledger.owner 有外键，挂账行也必须有主。
     ensureWalletInternal(draft.owner, at);
     if (draft.status === "delivered") applyPosting(draft, at);
