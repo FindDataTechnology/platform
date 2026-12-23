@@ -3850,6 +3850,162 @@ export function precheckMaySettle({ steward = false } = {}) {
   return !steward;
 }
 
+/**
+ * 判「这张 change 的交付真的在 main 上吗」——merge 卡 done 的硬证据。
+ *
+ * 判据（tide-landing-truthful 1.2，spec「steward/merge 占位卡不得假收口」）：
+ *   - 该 change 的每张 implement 卡 MUST 有一条 `task.delivery_landed` 事件；
+ *     事件 detail.laneSha 就是那一刀的交付提交（landDelivery 在落地成功时写）；
+ *   - laneSha MUST 是 main（或 gitee/main）的祖先（`git merge-base --is-ancestor`）。
+ *
+ * 任一读法失败时返回 landed:false + 具名 reason（缺事件 / 不在谱系 / 无
+ * implement 行 / main ref 读不到）。**判不了 = 不落地**：admit 绿只说明「别的卡
+ * 全 done」，它从不检查交付是否真进了 main（12-22 实测把 merge 卡假 done 一次）。
+ *
+ * IO 全部注入（readEvents / isAncestor），所以测试能在真 git fixture 上真跑
+ * 一次红/绿两态；生产读的是同一台账 + 真 git。
+ */
+export function deliveryLandedOnMain({
+  changeId = "",
+  tasks = [],
+  readEvents = null,
+  isAncestor = null,
+  resolveSha = null,
+  mainRefs = ["gitee/main", "main"],
+} = {}) {
+  const id = String(changeId ?? "").trim();
+  if (!id) return { landed: false, reason: "change_required", delivered: [] };
+  const legacyId = `bl-${id}`;
+  const implementAll = (Array.isArray(tasks) ? tasks : []).filter(
+    (t) => (t?.kind ?? "implement") === "implement"
+      && t?.status !== "cancelled"
+      && typeof t?.taskId === "string" && t.taskId.trim(),
+  );
+  // A Q&A card (`deliverable: none`) hands over an answer, not a commit — it is
+  // filtered out below, never demanded as a landing.
+  const needDelivery = implementAll.filter((t) => (t?.deliverable ?? "required") !== "none");
+  // Same supersede rule the admission read face uses (server/tide-task-plan.js
+  // collectAcrossWaves): once per-task plan rows exist, the legacy whole-change
+  // card is stale bookkeeping, not a delivery to demand proof for. Without this
+  // a plan change carrying that old row could never settle its merge card.
+  const planImplement = needDelivery.filter((t) => t.taskId !== legacyId);
+  const implement = planImplement.length > 0 ? planImplement : needDelivery;
+  if (implement.length === 0) {
+    // Nothing owes a commit: every implement card is a Q&A card, or the plan is
+    // verify-only (no implement row at all — a merge card can only reach gate
+    // pass there because `tide admit` accepted the verify-only shape). Either
+    // way there is no delivery to look for on main, so the landing judge is
+    // satisfied by construction; demanding a commit here would deadlock those
+    // merge cards forever.
+    return implementAll.length > 0
+      ? { landed: true, reason: "no_required_delivery", delivered: [] }
+      : { landed: true, reason: "no_implement_card", delivered: [] };
+  }
+  if (typeof readEvents !== "function") return { landed: false, reason: "event_reader_missing", delivered: [] };
+  const refs = (Array.isArray(mainRefs) ? mainRefs : [mainRefs]).map((r) => String(r ?? "").trim()).filter(Boolean);
+  if (typeof isAncestor !== "function") return { landed: false, reason: "ancestor_oracle_missing", delivered: [] };
+  const delivered = [];
+  const missing = [];
+  for (const t of implement) {
+    let events = [];
+    try {
+      events = readEvents(t.taskId) ?? [];
+    } catch {
+      return { landed: false, reason: `event_read_failed:${t.taskId}`, delivered };
+    }
+    const landedEvent = [...events].reverse().find((e) => e?.kind === "task.delivery_landed");
+    // 两种交付形状的候选 sha（都要过 isAncestor 才算数）：
+    //   · ff 落地：event.detail.laneSha 本身就是 main 的祖先；
+    //   · cherry-pick 落地：main 上是**新**提交，laneSha 永远不会是 main 祖先；
+    //     能证明的是「main 历史里有一个提交，其主题点名了这张卡的交付」
+    //     （collector 主题固定 `tide(<taskId>): … 交付`，cherry-pick 不改主题）。
+    // 老交付（前滚链路建于 12-14 之前）没有事件，只有主题这一条。
+    const candidates = [];
+    const laneSha = String(landedEvent?.detail?.laneSha ?? "").trim();
+    if (laneSha) candidates.push({ sha: laneSha, via: "delivery_landed.laneSha" });
+    if (typeof resolveSha === "function") {
+      try {
+        const found = resolveSha(t.taskId);
+        const list = Array.isArray(found) ? found : found == null ? [] : [found];
+        for (const sha of list) {
+          const clean = String(sha ?? "").trim();
+          if (clean) candidates.push({ sha: clean, via: "commit-subject" });
+        }
+      } catch { /* 读不到 = 这一条路没有证据 */ }
+    }
+    let ok = false;
+    let lastError = null;
+    let hit = null;
+    for (const candidate of candidates) {
+      for (const ref of refs) {
+        try {
+          if (isAncestor(candidate.sha, ref)) {
+            ok = true;
+            hit = { taskId: t.taskId, sha: candidate.sha, via: candidate.via, ref };
+            break;
+          }
+        } catch (err) {
+          lastError = err;
+        }
+      }
+      if (ok) break;
+    }
+    if (!ok) {
+      if (candidates.length === 0) {
+        missing.push(t.taskId);
+        continue;
+      }
+      return {
+        landed: false,
+        reason: `delivery_not_in_main:${t.taskId}@${candidates[0].sha.slice(0, 9)}`,
+        delivered,
+        ...(lastError ? { error: String(lastError?.message ?? lastError) } : {}),
+      };
+    }
+    delivered.push(hit);
+  }
+  if (missing.length > 0) {
+    return { landed: false, reason: `delivery_not_recorded:${missing.join(",")}`, delivered };
+  }
+  return { landed: true, reason: "delivery_in_main", delivered };
+}
+
+/**
+ * auto-regate 对 merge 卡的收口闸（tide-landing-truthful 1.2）：
+ * 普通卡照旧；merge 卡只有落地证据为真才允许跑 regate 收口。
+ */
+export function mergeAutoRegateDecision({ steward = false, landing = null } = {}) {
+  if (!steward) return { run: true, reason: "not_merge_card" };
+  if (landing?.landed === true) return { run: true, reason: "delivery_in_main" };
+  return { run: false, reason: "merge_delivery_not_in_main", detail: landing?.reason ?? "no_landing_proof" };
+}
+
+/**
+ * 交付提交的第二个真源：collector 的提交主题固定为 `tide(<taskId>): … 交付`
+ * （deliverySubject），cherry-pick 到 main 后主题不变。只回候选 sha，**不等于
+ * 落地证据**——调用方仍必须用 merge-base 校验它在 main 谱系上。
+ */
+export function deliveryShaOfTask({ repo = ".", taskId = "", mainRefs = ["gitee/main", "main"], exec = execFileSync } = {}) {
+  const id = String(taskId ?? "").trim();
+  if (!id || !repo) return null;
+  const refs = (Array.isArray(mainRefs) ? mainRefs : [mainRefs]).map((r) => String(r ?? "").trim()).filter(Boolean);
+  // Subject shape is `tide(<taskId>): <changeId> 交付` (deliverySubject). CSS
+  // regex is enough: the id is [a-z0-9-] and the delimiter is a literal `):`.
+  const pattern = `^tide\\(${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\):`;
+  for (const ref of refs) {
+    try {
+      const out = exec("git", ["-C", repo, "log", ref, "--format=%H", "--extended-regexp", "--grep", pattern, "-1"], {
+        encoding: "utf8",
+        timeout: 10_000,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      const sha = String(out ?? "").trim().split("\n")[0] ?? "";
+      if (/^[0-9a-f]{40}$/.test(sha)) return sha;
+    } catch { /* ref missing here → try the next main ref */ }
+  }
+  return null;
+}
+
 export async function main(argv = process.argv.slice(2)) {
 function arg(name, fallback = null) {
   const i = argv.indexOf(`--${name}`);
@@ -4085,7 +4241,7 @@ try { mkdirSync(path.dirname(dbPath), { recursive: true }); } catch {}
 
 const {
   configureWaveLedgerDb, createWave, closeWave, deleteTask, offerTask, getTask, listTaskLedger,
-  listTaskOffers, listTaskEvents, listTaskEventsSince, listWaves, admitSession, closeSession, ensureBudgetRowOn, sessionBudgetStatus, sessionBudgetHarnessSnapshot, sessionBudgetLimits, budgetCeilingFor, settleTask, recordTaskEvent, recordWaveEvent, getWaveDb, refreshTaskCard, taskTransitionById,
+  listTaskLedgerByChange, listTaskOffers, listTaskEvents, listTaskEventsSince, listWaves, admitSession, closeSession, ensureBudgetRowOn, sessionBudgetStatus, sessionBudgetHarnessSnapshot, sessionBudgetLimits, budgetCeilingFor, settleTask, recordTaskEvent, recordWaveEvent, getWaveDb, refreshTaskCard, taskTransitionById,
   reapStaleTasks,
   // 岗位产物探针（tide-role-product-probe 1.1）：审核行的任务级读面 + 改判写面。
   listReviews, refuseTaskForMissingRoleProduct, ROLE_PRODUCT_MISSING,
@@ -6573,10 +6729,35 @@ for (const task of toDispatch) {
           const regateRole = autoRegateRoleOf({ taskRole: taskRoleOf(getTask(task.taskId) ?? task), laneRole: ROLE_AGENTS[ROLE] ?? null });
           // --db 先钉成绝对路径：子进程在 runCwd 里跑，相对的 --db 会在那里解析成
           // 另一个文件（"no such task" 的假失败），而父进程读的是 cwd 相对的那一个。
-          const regate = runAutoRegate({ taskId: task.taskId, role: regateRole, dbPath: path.resolve(dbPath), cwd: runCwd });
+          //
+          // tide-landing-truthful 1.2：merge 卡的自动 regate 只有在「该 change
+          // 的交付真在 main」时才允许收口。判据与 tide-regate 的 settle 闸同源
+          // （deliveryLandedOnMain）；不在 main → 不跑收口，卡留 ready 交 steward。
+          const settledTask = getTask(task.taskId) ?? task;
+          const stewardCard = isStewardTask(settledTask);
+          const landing = stewardCard
+            ? deliveryLandedOnMain({
+              changeId: settledTask?.changeId ?? task.changeId ?? "",
+              tasks: listTaskLedgerByChange(settledTask?.changeId ?? task.changeId ?? ""),
+              readEvents: (id) => listTaskEvents(id, { kinds: ["task.delivery_landed"] }),
+              resolveSha: (id) => deliveryShaOfTask({ repo: runCwd, taskId: id }),
+              isAncestor: (sha, ref) => {
+                execFileSync("git", ["-C", runCwd, "merge-base", "--is-ancestor", sha, ref], { stdio: ["ignore", "pipe", "pipe"], timeout: 10_000 });
+                return true;
+              },
+            })
+            : null;
+          const gateDecision = mergeAutoRegateDecision({ steward: stewardCard, landing });
+          const regate = gateDecision.run
+            ? runAutoRegate({ taskId: task.taskId, role: regateRole, dbPath: path.resolve(dbPath), cwd: runCwd })
+            : { ran: false, code: null, output: "", reason: gateDecision.reason };
           if (!regate.ran) {
-            // ran=false 只可能是开关关掉；别的「没跑」不进这条分支（见 runAutoRegate）。
-            console.log(`[tide-run-backlog] ${task.taskId}: 自动 regate 关闭（TIDE_AUTO_REGATE=off）`);
+            // ran=false 只可能是开关关掉或本卡的 merge 前置未满足；别的「没跑」不进这条分支（见 runAutoRegate）。
+            if (regate.reason === "merge_delivery_not_in_main") {
+              console.log(`[tide-run-backlog] ${task.taskId}: merge 卡自动 regate 跳过——交付不在 main（${gateDecision.detail}），卡保持 ready 交 steward`);
+            } else {
+              console.log(`[tide-run-backlog] ${task.taskId}: 自动 regate 关闭（TIDE_AUTO_REGATE=off）`);
+            }
           } else if (regate.code === 0) {
             console.log(`[tide-run-backlog] ${task.taskId}: ↻ 自动 regate pass（role=${regateRole ?? "default"}）`);
           } else {
