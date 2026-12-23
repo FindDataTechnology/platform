@@ -38,7 +38,7 @@ import { platformCredentialKeysIn } from "./lib/platform-credential-keys.js";
 import { publishReportContracts } from "./server/report-contract.js";
 import { deriveFullModeToolScope, customPresetToolScope, capByOperatorFace } from "./lib/full-mode-tool-scope.js";
 import { OPERATOR_TOOL_FACES } from "./lib/operator-tool-face.js";
-import { trimServersToFace, serversFromFace, allowedServersWithBaseline, describeTrim, dedupeServerEntries } from "./lib/mcp-post-trim.js";
+import { trimServersToFace, allowedServersWithBaseline, describeTrim, dedupeServerEntries } from "./lib/mcp-post-trim.js";
 import { describeInjectionSurface } from "./lib/injection-surface.js";
 // Runtime profile tier table (runtime-profile-tier): the single source for the
 // declared tiers and their four reduction knobs.
