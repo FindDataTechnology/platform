@@ -109,9 +109,9 @@ let vitePatch = null;
 if (vitePath) {
   const s = await readFile(vitePath, 'utf8');
   if (!s.includes('@ds/atoms')) {
-    const hasResolve = /\bresolve\s*:/.test(s);
-    if (hasResolve) blockers.push('vite.config 已有 resolve 段：自动插入容易破坏，需手工合并 alias');
-    else vitePatch = s;
+    // 已有 resolve/alias 也照样改：apply 阶段按「有 alias 表 / 只有 resolve / 都没有」三种情形分别插入，
+    // 不新建第二个同名键（那会 TS1117）。早先这里硬拦，等于把所有用过 alias 的仓挡在门外。
+    vitePatch = s;
     plan.push('vite.config 加 resolve.alias（@ds/atoms / @ds/recipes）+ server.fs.allow');
   }
 } else blockers.push('没有 vite.config：不自动改构建配置');
@@ -126,7 +126,7 @@ const tsPatches = [];
     const includesSrc = /"include"\s*:\s*\[[^\]]*src[^\]]*\]/.test(s);
     if (!includesSrc) continue; // 只覆盖 vite.config.ts 的那份不需要
     if (/"paths"\s*:/.test(s)) {
-      blockers.push(`${f} 已有 paths：需手工合并`);
+      tsPatches.push({ file: join(ROOT, f), name: f, body: s, merge: true });
       continue;
     }
     tsPatches.push({ file: full, name: f, body: s });
@@ -176,13 +176,32 @@ if (APPLY && !blockers.length) {
   if (vitePatch) {
     const dsRel = relative(ROOT, DS).replace(/\\/g, '/');
     const hasServer = /\bserver\s*:/.test(vitePatch);
+    const hasAlias = /\balias\s*:\s*\{/.test(vitePatch);
+    const hasResolve = /\bresolve\s*:\s*\{/.test(vitePatch);
     if (hasServer) log('  注：vite.config 已有 server 段，跳过 fs.allow（只影响 dev，build 不受影响）');
     let s = vitePatch;
-    if (!/from\s+["']node:path["']/.test(s)) s = `import path from "node:path";\nimport { fileURLToPath } from "node:url";\n${s}`;
-    s = s.replace(
-      /export default defineConfig\(\{/,
-      `const __here = path.dirname(fileURLToPath(import.meta.url));\nconst DS = path.resolve(__here, ${JSON.stringify(dsRel)});\n\nexport default defineConfig({\n  resolve: {\n    alias: {\n      // 原子件实现只有一份（组件库 atoms/）；recipes 是皮肤事实源，按仓注入\n      "@ds/atoms": path.join(DS, "atoms"),\n      "@ds/recipes": path.resolve(__here, "src/components/ui/recipes.ts"),\n    },\n  },\n  ${hasServer ? '' : 'server: { fs: { allow: [path.resolve(__here, ".."), DS] } },'}`,
-    );
+    if (hasAlias) {
+      // 已有 alias 表：只往表里插两项，不新建 resolve 段（再建一个就是重复属性，TS1117）
+      log('  注：vite.config 已有 resolve.alias，往表里插入两项');
+      s = s.replace(
+        /(\balias\s*:\s*\{)/,
+        `$1\n      "@ds/atoms": path.resolve(import.meta.dirname, ${JSON.stringify(dsRel + '/atoms')}),\n      "@ds/recipes": path.resolve(import.meta.dirname, "src/components/ui/recipes.ts"),`,
+      );
+      if (!/from\s+["']node:path["']/.test(s)) s = `import path from "node:path";\n${s}`;
+    } else if (hasResolve) {
+      log('  注：vite.config 已有 resolve 段但没有 alias，补一个 alias 表');
+      s = s.replace(
+        /(\bresolve\s*:\s*\{)/,
+        `$1\n    alias: {\n      "@ds/atoms": path.resolve(import.meta.dirname, ${JSON.stringify(dsRel + '/atoms')}),\n      "@ds/recipes": path.resolve(import.meta.dirname, "src/components/ui/recipes.ts"),\n    },`,
+      );
+      if (!/from\s+["']node:path["']/.test(s)) s = `import path from "node:path";\n${s}`;
+    } else {
+      if (!/from\s+["']node:path["']/.test(s)) s = `import path from "node:path";\nimport { fileURLToPath } from "node:url";\n${s}`;
+      s = s.replace(
+        /export default defineConfig\(\{/,
+        `const __here = path.dirname(fileURLToPath(import.meta.url));\nconst DS = path.resolve(__here, ${JSON.stringify(dsRel)});\n\nexport default defineConfig({\n  resolve: {\n    alias: {\n      // 原子件实现只有一份（组件库 atoms/）；recipes 是皮肤事实源，按仓注入\n      "@ds/atoms": path.join(DS, "atoms"),\n      "@ds/recipes": path.resolve(__here, "src/components/ui/recipes.ts"),\n    },\n  },\n  ${hasServer ? '' : 'server: { fs: { allow: [path.resolve(__here, ".."), DS] } },'}`,
+      );
+    }
     await write(vitePath, s);
   }
 
@@ -193,6 +212,12 @@ if (APPLY && !blockers.length) {
       s = s.replace(/"types"\s*:\s*\[/, '"types": [\n      "node",');
     }
     const s0 = s;
+    if (t.merge) {
+      const ins = `"@ds/atoms/*": ["./${dsRel}/*"],\n      "@ds/recipes": ["./src/components/ui/recipes.ts"],\n      "react": ["./node_modules/@types/react"],\n      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime"],\n      "react-dom": ["./node_modules/@types/react-dom"],\n      "csstype": ["./node_modules/csstype"],\n      `;
+      const merged = s0.replace(/"paths"\s*:\s*\{/, (m) => m + '\n      ' + ins);
+      await write(t.file, merged);
+      continue;
+    }
     s = s0.replace(
       /"compilerOptions"\s*:\s*\{/,
       `"compilerOptions": {\n    "paths": {\n      "@ds/atoms/*": ["./${dsRel}/*"],\n      "@ds/recipes": ["./src/components/ui/recipes.ts"],\n      "react": ["./node_modules/@types/react"],\n      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime"],\n      "react-dom": ["./node_modules/@types/react-dom"],\n      "csstype": ["./node_modules/csstype"]\n    },`,
@@ -252,6 +277,7 @@ async function verify() {
     r.tsc = `fail: ${String(e.stdout || e.message).split('\n')[0]}`;
   }
   // 2) 构建
+  const t0 = Date.now();
   try {
     await run('npm', ['run', 'build'], { cwd: ROOT, timeout: 300000, shell: false });
     r.build = 'pass';
@@ -261,13 +287,26 @@ async function verify() {
   // 3) 产物 CSS 里必须有 atoms 独有的类 —— 这条才是"真的接上了"
   try {
     const distCss = await walk(join(ROOT, 'dist'), [], /\.css$/);
-    const css = (await Promise.all(distCss.map((f) => readFile(f, 'utf8')))).join('\n');
+    // 只认这一轮构建写出来的 CSS。上一次构建的产物里同样有 atoms 的类，拿它判定等于用旧证据
+    // 证明新改动 —— build 没跑起来时尤其危险（paas-tide 就是：vite 没装，dist 是 5 小时前的，判据照样 7/7）。
+    const fresh = [];
+    for (const f of distCss) {
+      try {
+        if ((await stat(f)).mtimeMs >= t0) fresh.push(f);
+      } catch {}
+    }
     const atomsTok = await tokensOf((await readdir(ATOMS)).filter((f) => f.endsWith('.tsx')).map((f) => join(ATOMS, f)));
     const repoTok = await tokensOf(await walk(join(ROOT, 'src')));
     const only = [...atomsTok].filter((t) => !repoTok.has(t));
-    const hit = only.filter((t) => css.includes(`.${esc(t)}`));
-    r.cssHasAtoms = `${hit.length}/${only.length}`;
-    r.ok = only.length > 0 && hit.length === only.length;
+    if (!fresh.length) {
+      r.cssHasAtoms = `skip(本轮没有产出新 CSS，旧产物不采信；build=${r.build})`;
+      r.ok = false;
+    } else {
+      const css = (await Promise.all(fresh.map((f) => readFile(f, 'utf8')))).join('\n');
+      const hit = only.filter((t) => css.includes(`.${esc(t)}`));
+      r.cssHasAtoms = `${hit.length}/${only.length}`;
+      r.ok = only.length > 0 && hit.length === only.length;
+    }
   } catch (e) {
     r.cssHasAtoms = `fail: ${e.message}`;
   }
