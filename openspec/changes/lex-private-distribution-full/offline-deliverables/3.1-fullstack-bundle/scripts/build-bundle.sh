@@ -5,7 +5,8 @@
 # 用法: ./build-bundle.sh [BUNDLE_VERSION]
 #
 # 渲染: compose 模板里的 {{VAR}} 全部由 scripts/render-compose.py 注入；
-#       构建环境（镜像名/digest/宿主机路径）写在 bundle-build.env，缺一个占位即 exit 2。
+#       构建环境（镜像名/digest/版本/网络）写在 bundle-build.env（种子=env.bundle.template），
+#       缺一个占位即 exit 2。安装机相关的宿主机路径不在构建期渲染（见 env.bundle.template）。
 #       原实现用 envsubst 渲染 {{VAR}}，一个都替换不了却仍写「成功」的半成品，已废弃。
 set -uo pipefail
 
@@ -37,17 +38,20 @@ fi
 # 1. 解析组件 digest（占位：构建机上用 crane digest <image:tag> 填充 bundle-build.env）
 echo "[build] Resolving image digests..."
 
-# 2. 构建环境：镜像名/digest/宿主机路径必须齐，缺项在渲染前就失败
+# 2. 构建环境：镜像名/digest 必须齐，缺项在渲染前就失败
 if [[ ! -f "${BUILD_ENV}" ]]; then
     echo "[build][BLOCKED_ENV] 缺构建环境文件: ${BUILD_ENV}" >&2
-    echo "[build] 解除条件: 由构建机解析镜像 digest 后生成 ${BUILD_ENV}（键见模板与 README 的 *_IMAGE / *_DIGEST / *_HOST_PATH 段）。" >&2
+    echo "[build] 解除条件: cp env.bundle.template bundle-build.env，由构建机解析镜像 digest 后填入 *_DIGEST。" >&2
     exit 2
 fi
 python3 "${SCRIPT_DIR}/render-compose.py" "${TEMPLATE}" --check --allow-empty LOGTO_ENDPOINT --env-file "${BUILD_ENV}" || exit $?
-set -a
-# shellcheck disable=SC1090
-. "${BUILD_ENV}"
-set +a
+# 不 source 构建环境：env 文件里的值不执行命令替换，也不允许覆盖命令行给的
+# BUNDLE_VERSION（旧口径 `. ${BUILD_ENV}` 后 env 里的 BUNDLE_VERSION 赢过 CLI 参数，
+# 打的包名与调用者要求的不一致）。只把 *_IMAGE 对导出给后续 ci-guards 的镜像解析。
+while IFS='=' read -r env_key env_value; do
+    [[ "${env_key}" =~ ^[A-Z][A-Z0-9_]*_IMAGE$ ]] || continue
+    export "${env_key}=${env_value//\"/}"
+done < "${BUILD_ENV}"
 export BUNDLE_VERSION
 
 # 3. CI 守卫（模板级：云端专属依赖 / secret 规则先红）
@@ -64,21 +68,68 @@ python3 "${SCRIPT_DIR}/render-compose.py" "${TEMPLATE}" "${OUT_DIR}/docker-compo
 echo "[build] Running CI guards (rendered)..."
 bash "${SCRIPT_DIR}/ci-guards.sh" "${OUT_DIR}/docker-compose.yaml" || exit 1
 
-# 6. 静态资产：安装器 / secret 准备 / Prometheus 抓取配置 / 环境模板
-for asset in prometheus.yml install.sh env.bundle.template; do
+# 6. 静态资产：安装器 / secret 准备 / Prometheus 抓取配置 / 运行时环境模板
+#    （运行时模板是 env.install.template；env.bundle.template 是构建期 *_IMAGE/*_DIGEST，
+#     打进去会让 install.sh 生成的 .env 一个口令键都没有。）
+for asset in prometheus.yml install.sh env.install.template; do
     cp "${ROOT_DIR}/${asset}" "${OUT_DIR}/${asset}" || exit 1
 done
 cp -R "${ROOT_DIR}/init-sql" "${OUT_DIR}/init-sql" || exit 1
 mkdir -p "${OUT_DIR}/scripts"
 cp "${SCRIPT_DIR}/prepare-secrets.sh" "${OUT_DIR}/scripts/prepare-secrets.sh" || exit 1
 
+# 6b. 数据包：reference 是离线供给的地基（schema `included: const true`）。
+#     旧口径把它写成 included=false/components=[]，自家 validate-manifest.py 必然判红
+#     ——构建到一个「生成即不可校验」的 manifest。现在三种情况明确分流：
+#       缺 reference 清单 / 没有任何已知数据组件 -> BLOCKED_ENV(2)，不产出半成品；
+#       corpus / wenshu 按实有文件声明 included，清单路径指向随包真实文件。
+DATA_SRC="${BUNDLE_DATA_DIR:-${ROOT_DIR}/data}"
+REF_DIR="${DATA_SRC}/reference"
+if [[ ! -f "${REF_DIR}/sha256-manifest.json" ]]; then
+    echo "[build][BLOCKED_ENV] 缺引用数据包清单: ${REF_DIR}/sha256-manifest.json" >&2
+    echo "[build] 解除条件: 把离线引用数据包（law_db / law_catalog / guide_cases）与文件级 sha256 清单放到 ${DATA_SRC}/reference/ 后重跑。" >&2
+    exit 2
+fi
+REF_COMPONENTS=""
+for component in law_db law_catalog guide_cases; do
+    if [[ -d "${REF_DIR}/${component}" ]]; then
+        REF_COMPONENTS="${REF_COMPONENTS}${component},"
+    fi
+done
+REF_COMPONENTS="${REF_COMPONENTS%,}"
+if [[ -z "${REF_COMPONENTS}" ]]; then
+    echo "[build][BLOCKED_ENV] 引用数据包没有任何已知组件（law_db / law_catalog / guide_cases）: ${REF_DIR}" >&2
+    echo "[build] 解除条件: 按设计 §2 的数据组件布局放置至少一个组件目录后重跑。" >&2
+    exit 2
+fi
+CORPUS_MANIFEST=""
+if [[ -f "${DATA_SRC}/corpus/sha256-manifest.json" ]]; then
+    CORPUS_MANIFEST="data/corpus/sha256-manifest.json"
+fi
+WENSHU_MANIFEST=""
+WENSHU_RECORD=""
+if [[ -f "${DATA_SRC}/wenshu/sha256-manifest.json" ]]; then
+    if [[ ! -f "${DATA_SRC}/wenshu/legal-review.md" ]]; then
+        echo "[build][BLOCKED_ENV] wenshu 数据包随包但缺法务审核记录: ${DATA_SRC}/wenshu/legal-review.md" >&2
+        echo "[build] 解除条件: 补齐法务审核记录后重跑（included=true 必须有审核记录）。" >&2
+        exit 2
+    fi
+    WENSHU_MANIFEST="data/wenshu/sha256-manifest.json"
+    WENSHU_RECORD="data/wenshu/legal-review.md"
+fi
+# 清单里声明的路径必须真实随包：只写路径不拷文件，验机读到的就是悬空引用。
+mkdir -p "${OUT_DIR}/data"
+cp -R "${REF_DIR}" "${OUT_DIR}/data/reference" || exit 1
+[[ -n "${CORPUS_MANIFEST}" ]] && { cp -R "${DATA_SRC}/corpus" "${OUT_DIR}/data/corpus" || exit 1; }
+[[ -n "${WENSHU_MANIFEST}" ]] && { cp -R "${DATA_SRC}/wenshu" "${OUT_DIR}/data/wenshu" || exit 1; }
+
 # 7. 生成并校验 manifest（由构建期数据填充 components/digest；旧口径校验的是
 #    从未生成过的 bundle-manifest.json，validate 永远红、且掩盖「没生成」这个事实）
 echo "[build] Generating manifest..."
-python3 - "${BUILD_ENV}" "${OUT_DIR}/bundle-manifest.json" "${BUNDLE_VERSION}" "${BUILD_TIMESTAMP}" "${BUILDER_SHA}" <<'PYEOF' || exit 1
+python3 - "${BUILD_ENV}" "${OUT_DIR}/bundle-manifest.json" "${BUNDLE_VERSION}" "${BUILD_TIMESTAMP}" "${BUILDER_SHA}" "${REF_COMPONENTS}" "${CORPUS_MANIFEST}" "${WENSHU_MANIFEST}" "${WENSHU_RECORD}" <<'PYEOF' || exit 1
 import json, re, sys
 
-env_path, out_path, version, ts, sha = sys.argv[1:6]
+env_path, out_path, version, ts, sha, ref_components, corpus_manifest, wenshu_manifest, wenshu_record = sys.argv[1:10]
 env = {}
 for line in open(env_path, encoding="utf-8"):
     line = line.strip()
@@ -111,9 +162,20 @@ manifest = {
     "builder_version": f"fd-lex-bundle-builder@{sha}",
     "components": components,
     "data_packages": {
-        "reference": {"included": False, "components": [], "sha256_manifest": ""},
-        "corpus": {"included": False, "sha256_manifest": ""},
-        "wenshu": {"included": False, "legal_review_record": "", "sha256_manifest": ""},
+        "reference": {
+            "included": True,
+            "components": [item for item in ref_components.split(",") if item],
+            "sha256_manifest": "data/reference/sha256-manifest.json",
+        },
+        "corpus": {
+            "included": bool(corpus_manifest),
+            "sha256_manifest": corpus_manifest,
+        },
+        "wenshu": {
+            "included": bool(wenshu_manifest),
+            "legal_review_record": wenshu_record,
+            "sha256_manifest": wenshu_manifest,
+        },
     },
     "capabilities": {"public": [], "private": [], "host_deltas": {}},
     "host_deltas": {"cloud": [], "onprem": []},
@@ -132,6 +194,21 @@ echo "[build] Validating manifest..."
 python3 "${SCRIPT_DIR}/validate-manifest.py" "${OUT_DIR}/bundle-manifest.json" || exit 1
 
 # 8. 打包 + provenance
-tar -czf "${OUT_DIR}.tar.gz" -C "${OUT_DIR}" .
-sha256sum "${OUT_DIR}.tar.gz" | cut -d' ' -f1 > "${OUT_DIR}/bundle.sha256"
+# 打包/哈希失败必须停：旧口径不查 `tar` 退出码，失败后照样打印 Done；`sha256sum`
+# 在 stock macOS 不存在（只有 shasum -a 256），输出空文件也 exit 0。
+if ! tar -czf "${OUT_DIR}.tar.gz" -C "${OUT_DIR}" .; then
+    echo "[build][FAIL] 打包失败: ${OUT_DIR}.tar.gz 未产出或损坏" >&2
+    exit 1
+fi
+if command -v sha256sum >/dev/null 2>&1; then
+    bundle_sha="$(sha256sum "${OUT_DIR}.tar.gz" | cut -d' ' -f1)"
+else
+    bundle_sha="$(shasum -a 256 "${OUT_DIR}.tar.gz" | cut -d' ' -f1)"
+fi
+if [[ ! "${bundle_sha}" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "[build][FAIL] 无法计算 bundle sha256（得到 ${bundle_sha:-<空>}）" >&2
+    exit 1
+fi
+printf '%s\n' "${bundle_sha}" > "${OUT_DIR}/bundle.sha256"
+[[ -f "${OUT_DIR}.tar.gz" ]] || { echo "[build][FAIL] 打包产物缺失" >&2; exit 1; }
 echo "[build] Done: ${OUT_DIR}.tar.gz (built ${BUILD_TIMESTAMP} by ${BUILDER_SHA})"

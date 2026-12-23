@@ -31,6 +31,12 @@
 7. `pass` 判定必须附非空 `reviewed_at`，且审计时间随 gate 结果回传
    （`lineage_reviewed_at` / `ab_eval_reviewed_at`）：否则「按哪天的口径放行」不可追踪。
    缺 reviewed_at 报 `*_REVIEWED_AT_MISSING`，不默认今天。
+8. **A/B pass 必须指向证据文件**：块内 `evidence_ref` 须带 path + sha256 + measured_at，
+   文件可读且 sha256 一致、measured_at 与 reviewed_at 相符；否则报
+   `AB_EVAL_EVIDENCE_*`。旧口径不查证据：只含自报分数、GPU/数据集全是 NOT_MEASURED 的
+   报告也能产 pass 块被接受（实测）。lineage pass 不要求（其证据是审计台账本身）。
+9. manifest 读取的非 `FileNotFoundError` IO 错误（目录 / 权限 / 非 UTF-8）折叠为
+   `QUANT_MANIFEST_UNPARSEABLE`，不把 Python 栈抛给构建器——每个失败项都要有稳定 code。
 8. manifest 读取的非 `FileNotFoundError` IO 错误（目录 / 权限 / 非 UTF-8）折叠为
    `QUANT_MANIFEST_UNPARSEABLE`，不把 Python 栈抛给构建器——每个失败项都要有稳定 code。
 
@@ -40,10 +46,16 @@ gate-verdict 块格式（台账/报告内任一位置，多次出现取**最后*
                         "reviewed_at": "2026-12-06", "scope": "judge_c,drafter_a"} -->
 
 `lineage_verdict` / `ab_eval_verdict` 取值仅 `pass` / `fail` / `not_measured`。
+
+A/B 评测（`ab_eval_verdict=pass`）额外要求 `evidence_ref`：
+
+    "evidence_ref": {"path": "scores.json", "sha256": "<64 hex>", "measured_at": "<ISO8601>"}
 """
 from __future__ import annotations
 
 import argparse
+import datetime as _dt
+import hashlib
 import json
 import re
 import sys
@@ -213,7 +225,135 @@ def _check_verdict(
                 f"（{reviewed_at!r}），审计时间不可追踪",
             )
         ], verdict
+    reviewed_problem = _future_date_problem(reviewed_at)
+    if reviewed_problem:
+        return [
+            item(f"{code_prefix}_REVIEWED_AT_INVALID", f"{rel_path}: {reviewed_problem}")
+        ], verdict
     return [], verdict
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _sha256_directory(root: Path) -> str:
+    """目录摘要：sorted `sha256  relpath\\n` 聚合，与 2.1 权重 manifest 同口径。"""
+    digest = hashlib.sha256()
+    for path in sorted(root.rglob("*")):
+        if path.is_file():
+            rel = path.relative_to(root).as_posix()
+            digest.update(f"{_sha256_file(path)}  {rel}\n".encode("utf-8"))
+    return digest.hexdigest()
+
+
+def _artifact_digest(path: Path) -> str:
+    return _sha256_directory(path) if path.is_dir() else _sha256_file(path)
+
+
+def _artifact_is_empty(path: Path) -> bool:
+    if path.is_file():
+        return path.stat().st_size == 0
+    return not any(child.is_file() for child in path.rglob("*"))
+
+
+def _resolve_evidence(change_root: Path, value: Any) -> Path:
+    """evidence_ref.path 解析：相对路径按 change_root 解析，绝对路径直接用。"""
+    raw = Path(str(value))
+    return raw if raw.is_absolute() else change_root / raw
+
+
+def _parse_iso_date(value: Any) -> Optional[_dt.date]:
+    """台账 `reviewed_at` 解析：接受 `YYYY-MM-DD` 或完整 ISO 8601 时间戳。
+
+    旧口径只查「非空字符串」：`reviewed_at: "not a date"` 也放行 pass 块，审计时间在
+    构建日志里不可复核。返回 None = 无法解析。
+    """
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip().replace("Z", "+00:00")
+    try:
+        return _dt.datetime.fromisoformat(text).date()
+    except ValueError:
+        return None
+
+
+def _future_date_problem(reviewed_at: Any) -> Optional[str]:
+    """审计日期晚于今天 = 口径时间造假/时区错，pass 不成立（不设宽限）。"""
+    parsed = _parse_iso_date(reviewed_at)
+    if parsed is None:
+        return f"reviewed_at={reviewed_at!r} 不是可解析的 ISO 8601 日期/时间"
+    if parsed > _dt.datetime.now(_dt.timezone.utc).date():
+        return f"reviewed_at={reviewed_at!r} 晚于当前日期，审计时间不可信"
+    return None
+
+
+def _check_ab_evidence(
+    change_root: Path, verdict: Dict[str, Any], rel_path: str
+) -> List[GateItem]:
+    """A/B pass 必须指向可复核的测量证据：path + sha256 + measured_at。"""
+    ref = verdict.get("evidence_ref")
+    if not isinstance(ref, dict):
+        return [
+            item(
+                "AB_EVAL_EVIDENCE_MISSING",
+                f"{rel_path}: ab_eval_verdict=pass 但缺 evidence_ref（path+sha256+measured_at），"
+                "无法证明评测真跑过",
+            )
+        ]
+    problems: List[GateItem] = []
+    raw_path = ref.get("path")
+    if not isinstance(raw_path, str) or not raw_path.strip():
+        problems.append(item("AB_EVAL_EVIDENCE_INVALID", f"evidence_ref.path 非空字符串: {raw_path!r}"))
+    sha = ref.get("sha256")
+    if not isinstance(sha, str) or not re.fullmatch(r"[a-f0-9]{64}", sha):
+        problems.append(item("AB_EVAL_EVIDENCE_INVALID", f"evidence_ref.sha256 须 64 位小写 hex: {sha!r}"))
+    measured_at = ref.get("measured_at")
+    reviewed_at = verdict.get("reviewed_at")
+    if not isinstance(measured_at, str) or not measured_at.strip():
+        problems.append(item("AB_EVAL_EVIDENCE_INVALID", f"evidence_ref.measured_at 非空字符串: {measured_at!r}"))
+    elif _parse_iso_date(measured_at) is None:
+        problems.append(
+            item("AB_EVAL_EVIDENCE_INVALID", f"evidence_ref.measured_at 不是 ISO 8601: {measured_at!r}")
+        )
+    elif _future_date_problem(measured_at):
+        problems.append(
+            item("AB_EVAL_EVIDENCE_INVALID", f"evidence_ref.measured_at 晚于当前日期: {measured_at!r}")
+        )
+    elif isinstance(reviewed_at, str) and measured_at != reviewed_at:
+        problems.append(
+            item(
+                "AB_EVAL_EVIDENCE_INVALID",
+                f"evidence_ref.measured_at={measured_at!r} 与 reviewed_at={reviewed_at!r} 不一致",
+            )
+        )
+    if problems:
+        return problems
+
+    evidence_path = _resolve_evidence(change_root, raw_path)
+    if not evidence_path.is_file():
+        return [item("AB_EVAL_EVIDENCE_MISSING", f"证据文件不存在: {evidence_path}")]
+    try:
+        actual = _sha256_file(evidence_path)
+    except OSError as exc:
+        return [
+            item(
+                "AB_EVAL_EVIDENCE_UNREADABLE",
+                f"{evidence_path}: {type(exc).__name__}: {exc}",
+            )
+        ]
+    if actual != sha:
+        return [
+            item(
+                "AB_EVAL_EVIDENCE_MISMATCH",
+                f"{evidence_path}: sha256 期望 {sha} 实际 {actual}（报告引用的不是这份输入）",
+            )
+        ]
+    return []
 
 
 def check_lineage(change_root: Path) -> Tuple[List[GateItem], Optional[Dict[str, Any]]]:
@@ -221,7 +361,12 @@ def check_lineage(change_root: Path) -> Tuple[List[GateItem], Optional[Dict[str,
 
 
 def check_ab_eval(change_root: Path) -> Tuple[List[GateItem], Optional[Dict[str, Any]]]:
-    return _check_verdict(change_root, AB_EVAL_SOURCES, "ab_eval_verdict", "AB_EVAL")
+    items, verdict = _check_verdict(change_root, AB_EVAL_SOURCES, "ab_eval_verdict", "AB_EVAL")
+    if not items and verdict and verdict.get("ab_eval_verdict") == "pass":
+        path = _first_existing(change_root, AB_EVAL_SOURCES)
+        rel_path = path.relative_to(change_root).as_posix() if path else "<unknown>"
+        items = items + _check_ab_evidence(change_root, verdict, rel_path)
+    return items, verdict
 
 
 def check_quantization_manifest(
@@ -285,6 +430,34 @@ def check_quantization_manifest(
                     artifact_path = change_root / artifact_path
                 if not artifact_path.exists():
                     failures.append(item("QUANT_ARTIFACT_MISSING", str(artifact_path)))
+                    continue
+                try:
+                    if _artifact_is_empty(artifact_path):
+                        failures.append(
+                            item(
+                                "QUANT_ARTIFACT_EMPTY",
+                                f"quantization.{fmt}.path={artifact_path} 无产物内容"
+                                "（0 B 文件或空目录）",
+                            )
+                        )
+                        continue
+                    if isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest):
+                        actual = _artifact_digest(artifact_path)
+                        if actual != digest:
+                            failures.append(
+                                item(
+                                    "QUANT_ARTIFACT_DIGEST_MISMATCH",
+                                    f"quantization.{fmt}.sha256 期望 {digest} 实际 {actual}"
+                                    f"（{artifact_path}）",
+                                )
+                            )
+                except OSError as exc:
+                    failures.append(
+                        item(
+                            "QUANT_ARTIFACT_UNREADABLE",
+                            f"{artifact_path}: {type(exc).__name__}: {exc}",
+                        )
+                    )
     return failures
 
 

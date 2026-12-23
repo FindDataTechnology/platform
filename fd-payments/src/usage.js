@@ -49,6 +49,39 @@ export function utcDay(at = Date.now()) {
 }
 
 /**
+ * 一次批量回填结果「算不算健康」——**唯一**判定口。
+ *
+ * 两个读者共用这一份：排水探针（`service.usageDrainStatus`）与 HTTP
+ * `POST /usage/backfill`。分开写会让同一条事实出现两种口径：账户在网关侧全被
+ * 删掉时，探针报红（`no-usage-snapshot`），而只判状态码的脚本把 200 记成
+ * 「回填成功」——回填静默停摆，网关照扣、账本永远少记。
+ *
+ * 判红的口径是「没有一个账户产出可用快照」，不是「全被同一类原因命中」：
+ * 一半读端抛错、一半网关查不到（reason=all-accounts-stalled）同样是整体停摆，
+ * 旧实现只在 failed===0 时看 noSnapshot，这种混合态会被判绿。
+ *
+ * 只判账户级结果；「没配账户」「还没跑过」「停滞」是循环形态，不在这里判。
+ */
+export function backfillHealth(result = {}) {
+  const attempted = Number(result?.attempted ?? 0);
+  const failed = Number(result?.failed ?? 0);
+  const noSnapshot = Number(result?.noSnapshot ?? 0);
+  if (attempted > 0 && failed >= attempted) return { ok: false, reason: "all-accounts-failed" };
+  // 「一个账户都没产出可用快照」就是停摆，不论原因是读端抛错还是网关侧查不到。
+  // 旧判定要求 failed === 0 才看 noSnapshot：一半账户读失败、一半账户在网关侧
+  // 消失时（failed 1 + noSnapshot 1 / attempted 2），每一轮 recorded=0 却被判绿，
+  // 探针与只判状态码的脚本一起假绿——网关照扣、账本永远少记。
+  // 两类结果的捕获取态互斥（code 与 no-usage-snapshot 不会同时出现在一条结果上），
+  // 所以 failed + noSnapshot <= attempted，相加即「没产出快照的账户数」。
+  if (attempted > 0 && failed + noSnapshot >= attempted) {
+    return failed === 0
+      ? { ok: false, reason: "no-usage-snapshot" }
+      : { ok: false, reason: "all-accounts-stalled" };
+  }
+  return { ok: true, reason: null };
+}
+
+/**
  * 上游 `todayActualCost` 是必填项：缺失（字段改名 / 降级返回 `{}` / null）时**抛**，
  * 不兑现成 0。「读不到」与「网关说今天花了 0」必须可区分——把前者当后者，
  * 一整天的消费会静默消失在对账表里（审核 round 2 的 should-fix 2）。

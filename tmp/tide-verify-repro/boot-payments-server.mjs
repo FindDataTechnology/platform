@@ -33,7 +33,7 @@ const service = createPaymentsService({
   },
 });
 
-const server = createServer({ service });
+const server = createServer({ service, allowUnauthenticated: true });
 server.listen(port, "127.0.0.1", () => {
   console.log(`listening ${port}`);
 });

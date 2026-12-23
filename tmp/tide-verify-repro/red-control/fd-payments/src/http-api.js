@@ -1,0 +1,195 @@
+// ── HTTP 形态（D6 端点表）────────────────────────────────────────────────────
+//
+// 纯函数式路由：`handle({method, pathname, body}) → {status, body, text?}`，
+// 不绑端口、不读全局。`server.js` 只负责把 node:http 的请求喂进来、把结果写回去。
+// 这样「渠道未配置 = 503 + 原因」「对账不平 = 409」可以在单测里直接断言，
+// 不需要起服务、也不需要真数据库。
+//
+// 端点（与 design D6 对齐，多了几个本 change 已交付的读面）：
+//   GET  /wallet/:owner         余额 + 流水 + 额度同步状态
+//   POST /debit                 业务扣减（consume）
+//   POST /credit                业务入账（recharge，无额度桥）
+//   POST /redeem                兑换码入账（兜底）
+//   POST /manual-credit         手工入账
+//   POST /refund                退款/冲正（consume + subtract）
+//   POST /split                 分账出账
+//   POST /market/settle         市场成交（买方扣/平台抽/供应商挂）
+//   POST /market/refund         市场成交拒付/退款（settle 的反向腿）
+//   POST /market/deliver        供应商应收兑现
+//   POST /topup/intent          下单意图 → 渠道
+//   POST /channels/:name/notify 渠道异步回调（验签+金额+幂等）
+//   GET  /reconcile/:owner      对账（不平 → 409）
+//   POST /quota/retry/:owner    额度桥重试排水
+//   POST /usage/backfill        消费流水回填（sub2api usage 快照 → consume 差额）
+//   GET  /usage/drain           回填排水的探针面（未启动也如实答）
+//   GET  /usage/:owner          聚合约当天 usage（applied / cumulative / pending 四态）
+//   GET  /channels              渠道可用性（如实）
+//   GET  /orders/:id            订单读面
+//   GET  /health                存活 + 渠道概览
+import { ERROR_STATUS, PaymentsError } from "./errors.js";
+
+const fail = (code, reason, extra = {}) => ({
+  status: ERROR_STATUS[code] ?? 400,
+  body: { ok: false, code, reason, ...extra },
+});
+
+const callbackResponse = (result) => {
+  if (result.ok) {
+    return { status: 200, body: result, text: "success" };
+  }
+  if (result.acknowledge) {
+    // 验签通过但我们选择不入账（如非成功状态）：回 success 让渠道停止重试，
+    // body 里仍如实写 ok:false + code ——「收到」不等于「入账」。
+    return { status: 200, body: result, text: "success" };
+  }
+  return fail(result.code, result.reason, { acknowledge: false });
+};
+
+export function createHttpApi({ service } = {}) {
+  if (!service || typeof service.getWallet !== "function") {
+    throw new Error("createHttpApi 需要 payments service");
+  }
+
+  async function dispatch({ method = "GET", pathname = "/", body = {}, query = {} } = {}) {
+    const verb = String(method).toUpperCase();
+    const segments = String(pathname)
+      .split("?")[0]
+      .split("/")
+      .filter(Boolean)
+      .map((segment) => decodeURIComponent(segment));
+
+    // GET /wallet/:owner
+    if (verb === "GET" && segments.length === 2 && segments[0] === "wallet") {
+      return { status: 200, body: await service.getWallet(segments[1]) };
+    }
+
+    // GET /reconcile/:owner —— 不平不是 500，是 409 + problems
+    if (verb === "GET" && segments.length === 2 && segments[0] === "reconcile") {
+      const report = await service.checkReconcile(segments[1]);
+      if (!report.ok) {
+        return { status: 409, body: { ok: false, code: "reconcile-mismatch", report } };
+      }
+      return { status: 200, body: report };
+    }
+
+    // POST /quota/retry/:owner
+    if (verb === "POST" && segments.length === 3 && segments[0] === "quota" && segments[1] === "retry") {
+      return { status: 200, body: await service.retryQuotaPushes(segments[2]) };
+    }
+
+    // GET /usage/drain —— 排水探针：定时读者读这里；没启动/没接线就说没启动（不假绿）。
+    // `ok` 由服务派生（没接线 = false），不是端点无条件盖章。
+    if (verb === "GET" && segments.length === 2 && segments[0] === "usage" && segments[1] === "drain") {
+      return { status: 200, body: service.usageDrainStatus() };
+    }
+
+    // GET /usage/:owner —— 聚合约当天 usage，只读不写；给了 gatewayUserId 才取网关快照。
+    if (verb === "GET" && segments.length === 2 && segments[0] === "usage") {
+      return {
+        status: 200,
+        body: await service.usageReport({
+          owner: segments[1],
+          day: query?.day ?? null,
+          gatewayUserId: query?.gatewayUserId ?? null,
+        }),
+      };
+    }
+
+    // GET /channels —— 未配置渠道也要列出来并说明原因
+    if (verb === "GET" && segments.length === 1 && segments[0] === "channels") {
+      return { status: 200, body: { ok: true, channels: service.listChannels() } };
+    }
+
+    // GET /health
+    if (verb === "GET" && segments.length === 1 && segments[0] === "health") {
+      return { status: 200, body: { ok: true, channels: service.listChannels() } };
+    }
+
+    // GET /orders/:id
+    if (verb === "GET" && segments.length === 2 && segments[0] === "orders") {
+      const order = await service.getOrder(segments[1]);
+      if (!order) return { status: 404, body: { ok: false, code: "unknown-order", reason: `订单不存在：${segments[1]}` } };
+      return { status: 200, body: { ok: true, order } };
+    }
+
+    // 渠道回调：易支付的异步通知是 GET query，Stripe 是 POST body —— 两种都收。
+    // 参数合并顺序 body 覆盖 query（同名时以显式 body 为准）。
+    if ((verb === "GET" || verb === "POST") && segments.length === 3 && segments[0] === "channels" && segments[2] === "notify") {
+      return callbackResponse(
+        await service.handlePaymentCallback({
+          channel: segments[1],
+          params: { ...(query ?? {}), ...(body ?? {}) },
+        }),
+      );
+    }
+
+    if (verb !== "POST") {
+      return { status: 404, body: { ok: false, code: "invalid-argument", reason: `没有这个端点：${verb} ${pathname}` } };
+    }
+
+    if (segments.length === 1 && segments[0] === "debit") {
+      return { status: 200, body: await service.debit(body) };
+    }
+    if (segments.length === 1 && segments[0] === "credit") {
+      // 业务入账默认不推额度：只有「充值类」的钱需要落到网关（design D3）。
+      return {
+        status: 200,
+        body: await service.deposit({ ...body, dimension: body?.dimension ?? "business", needsPush: body?.needsPush === true }),
+      };
+    }
+    if (segments.length === 1 && segments[0] === "redeem") {
+      return { status: 200, body: await service.redeem(body) };
+    }
+    if (segments.length === 1 && segments[0] === "manual-credit") {
+      return { status: 200, body: await service.manualCredit(body) };
+    }
+    if (segments.length === 1 && segments[0] === "refund") {
+      return { status: 200, body: await service.refund(body) };
+    }
+    if (segments.length === 1 && segments[0] === "split") {
+      return { status: 200, body: await service.split(body) };
+    }
+    if (segments.length === 2 && segments[0] === "usage" && segments[1] === "backfill") {
+      const result = await service.runUsageBackfill(body ?? {});
+      // 全账户失败不是「成功」：body 如实列出每条原因，但状态码不能让只判
+      // `curl -f` 的脚本把「一个都没回填」记成绿（审核 round 3 nice-to-have 3）。
+      if (result.attempted > 0 && result.failed >= result.attempted) {
+        return { status: 502, body: result };
+      }
+      return { status: 200, body: result };
+    }
+    if (segments.length === 2 && segments[0] === "market" && segments[1] === "settle") {
+      return { status: 200, body: await service.settleMarket(body) };
+    }
+    // 拒付/裁定退款：settleMarket 的反向腿（同一成交记、同一本账）。
+    if (segments.length === 2 && segments[0] === "market" && segments[1] === "refund") {
+      return { status: 200, body: await service.refundMarket(body) };
+    }
+    if (segments.length === 2 && segments[0] === "market" && segments[1] === "deliver") {
+      return { status: 200, body: await service.deliverSupplierShare(body) };
+    }
+    if (segments.length === 2 && segments[0] === "topup" && segments[1] === "intent") {
+      const result = await service.createTopupIntent(body);
+      if (!result.ok) return fail(result.code, result.reason, { available: false, channel: result.channel });
+      return { status: 201, body: result };
+    }
+
+    return { status: 404, body: { ok: false, code: "unknown-order", reason: `没有这个端点：${verb} ${pathname}` } };
+  }
+
+  return {
+    async handle(args) {
+      try {
+        return await dispatch(args ?? {});
+      } catch (error) {
+        if (error instanceof PaymentsError) {
+          return {
+            status: error.status,
+            body: { ok: false, code: error.code, reason: error.message, detail: error.detail },
+          };
+        }
+        throw error;
+      }
+    },
+  };
+}

@@ -26,20 +26,38 @@ if [[ ! -f "${ENV_FILE}" ]]; then
 fi
 
 # 取 KEY=VALUE 的最后一次出现（后者覆盖前者），支持 export 前缀与引号包裹。
-# 去掉值两侧空白：`PG_PASSWORD=changeme `（尾随空格）旧口径原样留下，占位值绕过
-# `case changeme` 检查被写成真密码（实测）。
+# 引号内的 `#` 是值的一部分，不是注释：旧口径先去引号再按 `#` 截断，把
+# `PG_PASSWORD="quoted pass # phrase"` 写成 `quoted pass `（密码错、exit 0，实测）。
+# 现在的顺序：先按引号截取（引号内原样保留），未加引号时才剥离 ` #` 行尾注释。
 get_env() {
-    local key="$1"
-    sed -n -E "s/^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*=[[:space:]]*//p" "${ENV_FILE}" \
-        | tail -n 1 \
-        | sed -E 's/^"(.*)"$/\1/; s/^'"'"'(.*)'"'"'$/\1/; s/[[:space:]]+$//; s/[[:space:]]+#.*$//'
+    local key="$1" raw value
+    raw="$(sed -n -E "s/^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*=[[:space:]]*//p" "${ENV_FILE}" | tail -n 1)"
+    case "${raw}" in
+        \"*)
+            value="${raw#\"}"
+            value="${value%%\"*}"
+            ;;
+        \'*)
+            value="${raw#\'}"
+            value="${value%%\'*}"
+            ;;
+        *)
+            value="${raw%%[[:space:]]#*}"
+            value="${value%"${value##*[![:space:]]}"}"
+            ;;
+    esac
+    printf '%s\n' "${value}"
 }
 
 random_hex() {
     if command -v openssl >/dev/null 2>&1; then
         openssl rand -hex 16
-    else
+    elif command -v od >/dev/null 2>&1; then
         dd if=/dev/urandom bs=32 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n'
+    else
+        # 两个生成器都没有时旧口径静默写出 0 字节 logto_secret.txt 并 exit 0
+        # （实测）：compose 会把空口令挂进容器，而安装报告说「5 个 secret 已写入」。
+        return 1
     fi
 }
 
@@ -47,19 +65,32 @@ REQUIRED="PG_PASSWORD MINIO_USER MINIO_PASSWORD GRAFANA_PASSWORD"
 bad=""
 for key in ${REQUIRED}; do
     value="$(get_env "${key}")"
-    case "${value}" in
+    trimmed="${value%"${value##*[![:space:]]}"}"
+    case "${trimmed}" in
         "" | changeme) bad="${bad} ${key}" ;;
     esac
 done
 if [[ -n "${bad}" ]]; then
     echo "[prepare-secrets][FAIL] 以下必填项缺失或仍为占位(changeme):${bad}" >&2
-    echo "[prepare-secrets] 先把 .env.bundle.template 复制为 .env 并填真实值，再重跑安装。" >&2
+    echo "[prepare-secrets] 先把 env.install.template 复制为 .env 并填真实值，再重跑安装。" >&2
     exit 1
 fi
 
 LOGTO_SECRET="$(get_env LOGTO_APP_SECRET)"
-case "${LOGTO_SECRET}" in
-    "" | changeme) LOGTO_SECRET="$(random_hex)" ;;
+LOGTO_TRIMMED="${LOGTO_SECRET%"${LOGTO_SECRET##*[![:space:]]}"}"
+case "${LOGTO_TRIMMED}" in
+    "" | changeme)
+        # 生成失败（无 openssl 且无 od）必须具名 BLOCKED_ENV(2)，不能写空 secret 后 exit 0。
+        if ! LOGTO_SECRET="$(random_hex)"; then
+            echo "[prepare-secrets][BLOCKED_ENV] 缺 openssl 与 od，无法生成 logto_secret。" >&2
+            echo "[prepare-secrets] 解除条件: 安装 openssl（或 coreutils 的 od），或在 .env 显式给 LOGTO_APP_SECRET。" >&2
+            exit 2
+        fi
+        if [[ ! "${LOGTO_SECRET}" =~ ^[0-9a-f]{32}$ ]]; then
+            echo "[prepare-secrets][BLOCKED_ENV] 生成的 logto_secret 不是 32 位 hex（得到 '${LOGTO_SECRET}'），拒绝落盘。" >&2
+            exit 2
+        fi
+        ;;
 esac
 
 umask 077

@@ -207,6 +207,7 @@ test("购买：钱包余额闸 → 成交行落库 → settleMarket（settleId=�
     shareRate: 0.3,
     supplier: "vendor:acme",
     creditUsed: 0,
+    creditSupplier: null,
   });
   assert.equal(port.wallets.get("buyer@x"), 8000, "现金 20.00 已从钱包扣走");
   assert.equal(market.rows.size, 1);
@@ -271,7 +272,7 @@ test("拒付：admin 反向走 refundMarket（同 settleId）；非 admin 403；
   assert.equal(result.body.refund.direction, "refund");
   assert.equal(result.body.refund.chargeUsd, 20);
   assert.deepEqual(port.refunds, [
-    { settleId: purchaseId, buyer: "buyer@x", price: 2000, shareRate: 0.3, supplier: "vendor:acme", creditUsed: 0 },
+    { settleId: purchaseId, buyer: "buyer@x", price: 2000, shareRate: 0.3, supplier: "vendor:acme", creditUsed: 0, creditSupplier: null },
   ]);
   assert.equal(port.wallets.get("buyer@x"), 10_000, "现金已回补钱包");
 
@@ -298,5 +299,6 @@ test("抵扣覆盖全价：creditUsed 随行入账本，charge=0 时连余额闸
   assert.equal(result.body.purchase.status, "settled");
   assert.equal(port.walletCalls, 0, "charge=0 不查余额");
   assert.equal(port.settles[0].creditUsed, 2000, "抵扣额以分随成交记入账本");
+  assert.equal(port.settles[0].creditSupplier, "vendor:acme", "抵扣腿的属主 = 收益池所属 vendor");
   assert.equal(port.refunds.length, 0);
 });

@@ -6,8 +6,14 @@ import { fileURLToPath } from "node:url";
 import {
   TIDE_PACK_DIRS,
   TIDE_PERMISSION_ROLES,
+  TIDE_PROPOSER_FORBIDDEN_PREFIXES,
+  TIDE_PROPOSER_SEARCH_FAMILIES,
   TIDE_ROLE_TOOLS,
   TIDE_RUNTIME_PRESETS,
+  proposerForbiddenServer,
+  proposerForbiddenTool,
+  proposerForbiddenSearchServer,
+  proposerForbiddenSearchTool,
   readTidePackInputs,
   tidePackPaths,
   validateTideTopology,
@@ -49,9 +55,22 @@ test("real tide packs validate: 7 roles, 3 runtime presets, supervisor, 0 handof
   }
   // The reviewer is the one role that carries the code-quality skills: its
   // verdict is only as good as the review discipline shipped with it.
+  // 判据写成「下限 + 独占」，不写整条相等：tide-review-role spec 只规定 reviewer
+  // MUST 携带 ponytail-review / ocr-code-review-delegate，并未规定 skills 全集；
+  // fleet-packs 侧把 tide-norm-carrier 注入多个岗位后，整条相等会在真实数据上恒红
+  // 却证明不了任何新东西（fleet-packs 65fae67 起 reviewer 有 4 条）。独占性才是
+  // 「唯一携带代码质量技能」的本意，且它判的是原断言看不见的另一半。
+  const reviewerSkills = rolesManifest.agents.find((a) => a.id === "tide-reviewer").resources.skills;
+  for (const skill of ["tide-openspec-workflow", "ponytail-review", "ocr-code-review-delegate"]) {
+    assert.ok(reviewerSkills.includes(skill), `审核岗必须携带 ${skill}`);
+  }
+  const codeQuality = ["ponytail-review", "ocr-code-review-delegate"];
   assert.deepEqual(
-    rolesManifest.agents.find((a) => a.id === "tide-reviewer").resources.skills,
-    ["tide-openspec-workflow", "ponytail-review", "ocr-code-review-delegate"],
+    rolesManifest.agents
+      .filter((a) => codeQuality.some((s) => a.resources.skills.includes(s)))
+      .map((a) => a.id),
+    ["tide-reviewer"],
+    "审核岗是唯一携带代码质量技能的岗位",
   );
   assert.deepEqual(rolesManifest.agents.find((a) => a.id === "tide-implementer").serving, {
     protocol: "a2a",
@@ -134,6 +153,73 @@ test("red: the memory server dropping a required memory tool is booked REQUIRED 
       `${dropped}: ${JSON.stringify(res.errors)}`,
     );
   }
+});
+
+// R3 S2 has a SECOND face the role loop cannot see: the memory SERVER's own
+// allowlist. Dropping a memory tool there leaves every role's mcpTools correct,
+// so the server-scoped branch stays silent and the pack is booked only WIDEN —
+// while `effectiveMcpTools` really stops delivering the leaf to all seven
+// roles. Measured 2026-12-22 before the server-layer branch: zero REQUIRED
+// rows. The runtime assertion first proves the drop is real (otherwise the
+// gate assertion would pin nothing), then the gate must name the server.
+test("red: the memory server's own allowlist dropping a duty tool is booked REQUIRED", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  for (const dropped of ["memory_query", "memory_read_page"]) {
+    const r = clone(rolesManifest);
+    const memory = r.mcpServers.find((m) => m.registryName === "fd-memory");
+    memory.allowTools = memory.allowTools.filter((t) => t !== dropped);
+    const delivered = r.agents.map((a) => effectiveMcpTools(r, a)["fd-memory"] ?? []);
+    assert.ok(
+      delivered.every((leaves) => !leaves.includes(dropped)),
+      `${dropped} is still delivered after the allowlist drop — this shape would prove nothing`,
+    );
+    const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+    assert.equal(res.ok, false, dropped);
+    assert.ok(
+      res.errors.some(
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" &&
+          /server 'fd-memory' allowlist must keep/.test(e.error) &&
+          new RegExp(`must keep '${dropped}'`).test(e.error),
+      ),
+      `${dropped}: ${JSON.stringify(res.errors)}`,
+    );
+  }
+});
+
+// R3 S2's THIRD face: the server-layer scan used to read the last-wins
+// `mcpByName` Map while the blueprint scan read every declared entry. A
+// shadowed `fd-memory` entry (declared BEFORE the clean one, so `effectiveMcpTools`
+// folds it away) that drops a memory tool therefore read `ok=true codes=[]`.
+// Measured 2026-12-23 on a live-pack clone. A shadowed entry is not a live
+// channel, but it is still the pack's `fd-memory` declaration, and R3 S2 bans
+// the missing tool from that declaration — not from the surviving duplicate.
+test("red: a SHADOWED fd-memory entry dropping a duty tool is still booked REQUIRED", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  for (const dropped of ["memory_query", "memory_read_page"]) {
+    const r = clone(rolesManifest);
+    const clean = r.mcpServers.find((m) => m.registryName === "fd-memory");
+    const shadow = clone(clean);
+    shadow.allowTools = shadow.allowTools.filter((t) => t !== dropped);
+    r.mcpServers = [shadow, ...r.mcpServers];
+    const proposer = r.agents.find((a) => a.id === "tide-proposer");
+    assert.ok(
+      (effectiveMcpTools(r, proposer)["fd-memory"] ?? []).includes(dropped),
+      `${dropped}: the shadowed entry must lose the runtime fold — otherwise this shape is the live-drop case above`,
+    );
+    const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+    assert.equal(res.ok, false, `${dropped}: a shadowed fd-memory drop must not pass`);
+    assert.ok(
+      res.errors.some(
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" &&
+          /server 'fd-memory' allowlist must keep/.test(e.error) &&
+          new RegExp(`must keep '${dropped}'`).test(e.error),
+      ),
+      `${dropped}: ${JSON.stringify(res.errors)}`,
+    );
+  }
+  assert.equal(validateTideTopology({ rolesManifest, fleetManifest }).ok, true);
 });
 
 // ── the memory duty is pinned to fd-memory (openspec: blueprint-authoring-skills
@@ -249,6 +335,1319 @@ test("red: the role's server list and mcpTools must name the same servers — ei
   );
   // ...and the runtime shows why it is a widen: the pack allowlist arrives whole
   assert.deepEqual(effectiveMcpTools(kept, reviewer)["blueprint-author"], ["blueprint_drafts_list"]);
+});
+
+// An ABSENT list is not neutral. `effectiveMcpTools` (lib/pack-manifest.js:885)
+// reads a missing `resources.mcpServers` as "keep the whole pack"; with the
+// pack carrying a second server, that default hands the proposer's blueprint
+// leaf to every role. Measured 2026-12-22 on a clone of the live pack with the
+// list deleted: validator `ok=true errors=[]` while `effectiveMcpTools`
+// returned `{ "blueprint-author": ["blueprint_drafts_list"] }` for all seven
+// roles. The two one-sided edits above are judged; omitting the list was the
+// same grant by default one field higher and had no judge.
+test("red: an absent resources.mcpServers list must not inherit the whole pack", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const r = clone(rolesManifest);
+  for (const agent of r.agents) delete agent.resources.mcpServers;
+  const reviewer = r.agents.find((a) => a.id === "tide-reviewer");
+  // Runtime half first: prove the leaf really is delivered on this shape,
+  // otherwise the gate assertion below would be pinning nothing.
+  assert.deepEqual(
+    effectiveMcpTools(r, reviewer)["blueprint-author"],
+    ["blueprint_drafts_list"],
+    "runtime check: the blueprint leaf must really arrive on the omitted list",
+  );
+  const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+  assert.equal(res.ok, false, "an absent server list must not pass — the whole pack would materialize");
+  assert.ok(
+    res.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_WIDEN" && /tide-reviewer/.test(e.error) && /blueprint-author/.test(e.error),
+    ),
+    JSON.stringify(res.errors),
+  );
+  // Control: the SAME omitted list with every server narrowed in mcpTools is
+  // NOT a widen — `effectiveMcpTools` intersects with the role's mcpTools, so
+  // a narrowed server keeps its narrowing. The branch must judge the missing
+  // KEY, not merely the missing list; measured 2026-12-22 (a first draft that
+  // booked every pack server here was wrong and was reverted).
+  const narrowed = clone(rolesManifest);
+  for (const agent of narrowed.agents) {
+    delete agent.resources.mcpServers;
+    for (const server of narrowed.mcpServers) {
+      if (!(server.registryName in agent.resources.mcpTools)) agent.resources.mcpTools[server.registryName] = [];
+    }
+  }
+  const proposer = narrowed.agents.find((a) => a.id === "tide-proposer");
+  assert.deepEqual(
+    effectiveMcpTools(narrowed, proposer)["fd-memory"],
+    proposer.resources.mcpTools["fd-memory"],
+    "runtime check: an omitted list must NOT widen a server the role narrows in mcpTools",
+  );
+  const narrowedRes = validateTideTopology({ rolesManifest: narrowed, fleetManifest });
+  assert.ok(
+    !narrowedRes.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_WIDEN" && /omits resources\.mcpServers/.test(e.error)),
+    `a fully narrowed omitted list must not be booked as a widen: ${JSON.stringify(narrowedRes.errors)}`,
+  );
+});
+
+// ── a missing mcpTools narrowing is not neutral either (openspec:
+// blueprint-authoring-skills R1 S2) ─────────────────────────────────────────
+//
+// The absent-`resources.mcpServers` case above judges the KEEP-SET half. The
+// other half is `resources.mcpTools`: omitting it makes `effectiveMcpTools`
+// hand the role the pack allowlist unfiltered, and with BOTH lists omitted a
+// non-proposer really receives `blueprint_drafts_list` — measured 2026-12-23
+// on a clone of the live pack: `effectiveMcpTools` returned
+// `{fd-memory: […5 leaves], blueprint-author: ["blueprint_drafts_list"]}` for
+// `tide-reviewer`, while `validateTideTopology` stopped at
+// `TIDE_ROLE_MCP_TOOLS_REQUIRED` (about the missing declaration) and booked no
+// `TIDE_ROLE_MCP_TOOLS_FORBIDDEN`. R1 S2 puts the ban on the DELIVERED face, so
+// the row about the absent declaration must not be the only reader.
+test("red: a role with no mcpTools narrowing is judged on what it actually receives, not only on the missing declaration", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+
+  // Shape A: both lists omitted. The runtime hands over the whole pack.
+  const bare = clone(rolesManifest);
+  const bareReviewer = bare.agents.find((a) => a.id === "tide-reviewer");
+  delete bareReviewer.resources.mcpTools;
+  delete bareReviewer.resources.mcpServers;
+  assert.deepEqual(
+    effectiveMcpTools(bare, bareReviewer)["blueprint-author"],
+    ["blueprint_drafts_list"],
+    "runtime check: the leaf must really arrive when both resource lists are omitted",
+  );
+  const bareRes = validateTideTopology({ rolesManifest: bare, fleetManifest });
+  assert.equal(bareRes.ok, false, "a role with no narrowing must not pass");
+  assert.ok(
+    bareRes.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" && /tide-reviewer/.test(e.error) && /must declare resources\.mcpTools/.test(e.error),
+    ),
+    `the missing-declaration row must stay booked: ${JSON.stringify(bareRes.errors)}`,
+  );
+  assert.ok(
+    bareRes.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /tide-reviewer/.test(e.error) && /blueprint_drafts_list/.test(e.error),
+    ),
+    `the delivered blueprint leaf must be booked FORBIDDEN, not only REQUIRED: ${JSON.stringify(bareRes.errors)}`,
+  );
+
+  // Shape B: the narrowing key is gone but the keep-set stays — same delivery.
+  const keyOnly = clone(rolesManifest);
+  const keyReviewer = keyOnly.agents.find((a) => a.id === "tide-reviewer");
+  delete keyReviewer.resources.mcpTools;
+  keyReviewer.resources.mcpServers = ["fd-memory", "blueprint-author"];
+  assert.deepEqual(
+    effectiveMcpTools(keyOnly, keyReviewer)["blueprint-author"],
+    ["blueprint_drafts_list"],
+    "runtime check: the leaf must really arrive when only the narrowing is omitted",
+  );
+  const keyRes = validateTideTopology({ rolesManifest: keyOnly, fleetManifest });
+  assert.equal(keyRes.ok, false, "a kept server with no narrowing must not pass");
+  assert.ok(
+    keyRes.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /tide-reviewer/.test(e.error) && /blueprint_drafts_list/.test(e.error),
+    ),
+    `a kept server with no narrowing delivers the leaf and must be named: ${JSON.stringify(keyRes.errors)}`,
+  );
+
+  // Green half: the exclusivity ban names non-proposer roles; the live pack
+  // keeps the reviewer on the memory server alone and stays clean.
+  assert.equal(validateTideTopology({ rolesManifest, fleetManifest }).ok, true);
+  const liveReviewer = rolesManifest.agents.find((a) => a.id === "tide-reviewer");
+  assert.deepEqual(
+    Object.keys(effectiveMcpTools(rolesManifest, liveReviewer)),
+    ["fd-memory"],
+    "the live reviewer keeps the memory server alone",
+  );
+});
+
+// A malformed `mcpTools[server]` is the same omission wearing a declaration.
+// `effectiveMcpTools` (lib/pack-manifest.js:890) reads a non-array entry as
+// "no narrowing", so the server's whole allowlist applies. Measured 2026-12-23
+// on a clone of the live pack: `tide-reviewer` with
+// `mcpTools['blueprint-author']` set to a string / object / null / [] really
+// received `blueprint_drafts_list`, while the validator booked only
+// `TIDE_ROLE_MCP_TOOLS_REQUIRED` about the shape — R1 S2's delivered-face ban
+// had no reader on this shape. The row below is that reader.
+test("red: a malformed mcpTools narrowing is judged on the blueprint leaf it actually delivers", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const malformed = [
+    ["string", "blueprint_drafts_list"],
+    ["object", { leaves: ["blueprint_drafts_list"] }],
+    ["null", null],
+  ];
+  for (const [label, value] of malformed) {
+    const r = clone(rolesManifest);
+    const reviewer = r.agents.find((a) => a.id === "tide-reviewer");
+    reviewer.resources.mcpServers = ["fd-memory", "blueprint-author"];
+    reviewer.resources.mcpTools["blueprint-author"] = value;
+    assert.deepEqual(
+      effectiveMcpTools(r, reviewer)["blueprint-author"],
+      ["blueprint_drafts_list"],
+      `runtime check (${label}): the pack allowlist must really arrive when the narrowing is malformed`,
+    );
+    const res = validateTideTopology({ rolesManifest: r, fleetManifest });
+    assert.equal(res.ok, false, `a malformed narrowing (${label}) must not pass`);
+    assert.ok(
+      res.errors.some(
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" &&
+          /tide-reviewer/.test(e.error) &&
+          /non-empty array/.test(e.error),
+      ),
+      `the malformed-shape row must stay booked (${label}): ${JSON.stringify(res.errors)}`,
+    );
+    assert.ok(
+      res.errors.some(
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+          /tide-reviewer/.test(e.error) &&
+          /malformed mcpTools/.test(e.error) &&
+          /blueprint_drafts_list/.test(e.error),
+      ),
+      `the delivered blueprint leaf must be booked FORBIDDEN on a malformed narrowing (${label}): ${JSON.stringify(res.errors)}`,
+    );
+  }
+
+  // Green half: the live reviewer has a well-formed narrowing to fd-memory only,
+  // so neither row may fire on the untouched pack.
+  const liveRes = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(liveRes.ok, true, JSON.stringify(liveRes.errors));
+  assert.equal(
+    liveRes.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /malformed mcpTools/.test(e.error)).length,
+    0,
+    "the malformed-narrowing ban fires on the untouched live pack",
+  );
+});
+
+// An `mcpTools` OBJECT that simply lacks the key for a server the role does not
+// narrow is the same omission one level narrower than the cases above: the
+// whole object exists, so the missing-declaration branch never runs, while
+// `effectiveMcpTools` reads the absent key as "no narrowing" and hands the role
+// that server's whole allowlist. Measured 2026-12-23 on a live-pack clone: a
+// reviewer keeping `blueprint-author` with the `blueprint-author` key absent
+// from `mcpTools` received `blueprint_drafts_list` while the validator booked
+// only `TIDE_ROLE_MCP_TOOLS_WIDEN` — the delivered-face ban had no row for this
+// shape. The rows below are that reader.
+test("red: an mcpTools object missing one server key is judged on the blueprint leaf it actually delivers", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+
+  // Shape A: the role keeps blueprint-author, the mcpTools object exists but
+  // omits the blueprint-author key.
+  const kept = clone(rolesManifest);
+  const keptReviewer = kept.agents.find((a) => a.id === "tide-reviewer");
+  keptReviewer.resources.mcpServers = ["fd-memory", "blueprint-author"];
+  delete keptReviewer.resources.mcpTools["blueprint-author"];
+  assert.deepEqual(
+    effectiveMcpTools(kept, keptReviewer)["blueprint-author"],
+    ["blueprint_drafts_list"],
+    "runtime check: the leaf must really arrive when the server key is absent from mcpTools",
+  );
+  const keptRes = validateTideTopology({ rolesManifest: kept, fleetManifest });
+  assert.equal(keptRes.ok, false, "a kept server whose mcpTools key is absent must not pass");
+  assert.ok(
+    keptRes.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_WIDEN" && /tide-reviewer/.test(e.error) && /blueprint-author/.test(e.error),
+    ),
+    `the un-narrowed declaration row must stay booked: ${JSON.stringify(keptRes.errors)}`,
+  );
+  assert.ok(
+    keptRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-reviewer/.test(e.error) &&
+        /blueprint_drafts_list/.test(e.error) &&
+        /without an mcpTools narrowing/.test(e.error),
+    ),
+    `the delivered blueprint leaf must be booked FORBIDDEN, not only WIDEN: ${JSON.stringify(keptRes.errors)}`,
+  );
+
+  // Shape B: mcpServers omitted too, mcpTools is an empty object — every
+  // server is kept by default and none is narrowed.
+  const empty = clone(rolesManifest);
+  const emptyReviewer = empty.agents.find((a) => a.id === "tide-reviewer");
+  delete emptyReviewer.resources.mcpServers;
+  emptyReviewer.resources.mcpTools = {};
+  assert.deepEqual(
+    effectiveMcpTools(empty, emptyReviewer)["blueprint-author"],
+    ["blueprint_drafts_list"],
+    "runtime check: the leaf must really arrive when mcpServers is omitted and mcpTools is empty",
+  );
+  const emptyRes = validateTideTopology({ rolesManifest: empty, fleetManifest });
+  assert.equal(emptyRes.ok, false, "an empty mcpTools object with no keep-set must not pass");
+  assert.ok(
+    emptyRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-reviewer/.test(e.error) &&
+        /blueprint_drafts_list/.test(e.error) &&
+        /without an mcpTools narrowing/.test(e.error),
+    ),
+    `the omitted-keep-set sibling must book the delivered leaf FORBIDDEN too: ${JSON.stringify(emptyRes.errors)}`,
+  );
+
+  // Green half: the live pack narrows every server each role keeps, so neither
+  // row fires on the untouched pack.
+  const liveRes = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(liveRes.ok, true, JSON.stringify(liveRes.errors));
+  assert.equal(
+    liveRes.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /without an mcpTools narrowing and receives/.test(e.error)).length,
+    0,
+    "the per-key omission ban fires on the untouched live pack",
+  );
+});
+
+// ── the blueprint read face rides ONE server (openspec:
+// blueprint-authoring-skills R1/R2) ─────────────────────────────────────────
+//
+// TIDE_BLUEPRINT_SERVER is not decoration: a `blueprint_*` leaf is only served
+// by `blueprint-author`. Moving it onto another server still materializes
+// (that server's allowlist can be widened to match), so every declaration
+// check read green — measured 2026-12-22 on two real pack clones: the leaf
+// moved to `fd-memory` and the leaf duplicated on both servers both returned
+// `ok=true errors=[]`. That is exactly the dead channel the constant's comment
+// promises to catch, and it was the one hole no case judged.
+test("red: a blueprint leaf on any server but blueprint-author is a dead channel", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+
+  // Part 1: move the leaf to fd-memory (the server that does not serve it) and
+  // widen that server's allowlist so the runtime really hands it over.
+  const moved = clone(rolesManifest);
+  const fd = moved.mcpServers.find((m) => m.registryName === "fd-memory");
+  fd.allowTools = [...fd.allowTools, "blueprint_drafts_list"];
+  const movedProposer = moved.agents.find((a) => a.id === "tide-proposer");
+  movedProposer.resources.mcpServers = movedProposer.resources.mcpServers.filter((s) => s !== "blueprint-author");
+  movedProposer.resources.mcpTools["fd-memory"] = [
+    ...movedProposer.resources.mcpTools["fd-memory"],
+    "blueprint_drafts_list",
+  ];
+  delete movedProposer.resources.mcpTools["blueprint-author"];
+  // Runtime half first: prove the leaf really is delivered on this shape,
+  // otherwise the gate assertion below would be pinning nothing.
+  assert.deepEqual(
+    effectiveMcpTools(moved, movedProposer)["fd-memory"],
+    ["memory_query", "memory_read_page", "memory_write_page", "blueprint_drafts_list"],
+    "runtime check: the moved leaf must really arrive on fd-memory",
+  );
+  const movedRes = validateTideTopology({ rolesManifest: moved, fleetManifest });
+  assert.equal(movedRes.ok, false, "a blueprint leaf on fd-memory must not pass");
+  assert.ok(
+    movedRes.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER" && /tide-proposer/.test(e.error) && /fd-memory/.test(e.error) && /blueprint_drafts_list/.test(e.error),
+    ),
+    JSON.stringify(movedRes.errors),
+  );
+
+  // Part 2: duplicate the leaf on both servers. The primary source stays
+  // intact, so nothing else reds — only the wrong-server judgment can.
+  const duplicated = clone(rolesManifest);
+  const fd2 = duplicated.mcpServers.find((m) => m.registryName === "fd-memory");
+  fd2.allowTools = [...fd2.allowTools, "blueprint_drafts_list"];
+  const dupProposer = duplicated.agents.find((a) => a.id === "tide-proposer");
+  dupProposer.resources.mcpTools["fd-memory"] = [
+    ...dupProposer.resources.mcpTools["fd-memory"],
+    "blueprint_drafts_list",
+  ];
+  assert.deepEqual(
+    effectiveMcpTools(duplicated, dupProposer)["blueprint-author"],
+    ["blueprint_drafts_list"],
+    "runtime check: the primary channel is still intact in the duplicated shape",
+  );
+  const dupRes = validateTideTopology({ rolesManifest: duplicated, fleetManifest });
+  assert.equal(dupRes.ok, false, "a duplicated blueprint leaf must not pass");
+  assert.ok(
+    dupRes.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER" && /tide-proposer/.test(e.error) && /fd-memory/.test(e.error),
+    ),
+    JSON.stringify(dupRes.errors),
+  );
+
+  // Part 3: park the leaf in fd-memory's ALLOWLIST and let NO role name it.
+  // Before this half, the one-server rule only read role `mcpTools`, so this
+  // shape read `ok=true errors=[]` on a real pack copy while the pack had
+  // declared the leaf a home the server does not serve — R2 says "any
+  // blueprint_* leaf appearing on another server" is WRONG_SERVER, and the
+  // allowlist is where a leaf appears on a server. Runtime half first: nothing
+  // is delivered here (no role narrows the server to that leaf), which is why
+  // this shape is a declaration-layer defect and not a live channel — the
+  // judgment must still name it, or the sentence overclaims what it judges.
+  const parked = clone(rolesManifest);
+  const fd3 = parked.mcpServers.find((m) => m.registryName === "fd-memory");
+  fd3.allowTools = [...fd3.allowTools, "blueprint_drafts_list"];
+  for (const agent of parked.agents) {
+    assert.ok(
+      !JSON.stringify(effectiveMcpTools(parked, agent)).includes("blueprint_drafts_list") ||
+        agent.id === "tide-proposer",
+      "runtime check: the parked leaf must not be delivered to a non-proposer role",
+    );
+  }
+  const parkProposer = parked.agents.find((a) => a.id === "tide-proposer");
+  assert.deepEqual(
+    Object.keys(effectiveMcpTools(parked, parkProposer)).sort(),
+    ["blueprint-author", "fd-memory"],
+    "runtime check: the proposer's channel set is unchanged by the parked allowlist leaf",
+  );
+  assert.ok(
+    !(effectiveMcpTools(parked, parkProposer)["fd-memory"] ?? []).includes("blueprint_drafts_list"),
+    "runtime check: the parked leaf must not reach the proposer through fd-memory",
+  );
+  const parkRes = validateTideTopology({ rolesManifest: parked, fleetManifest });
+  assert.equal(parkRes.ok, false, "a blueprint leaf parked on another server's allowlist must not pass");
+  assert.ok(
+    parkRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER" && /server 'fd-memory' allowlist/.test(e.error) && /blueprint_drafts_list/.test(e.error),
+    ),
+    JSON.stringify(parkRes.errors),
+  );
+
+  // Green half: the live pack puts the leaf on blueprint-author only.
+  assert.equal(
+    validateTideTopology({ rolesManifest, fleetManifest }).errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER").length,
+    0,
+    "the wrong-server judgment fires on the untouched live pack",
+  );
+});
+
+// ── the blueprint face is EXACTLY one read-only leaf (openspec:
+// blueprint-authoring-skills R1 / tide-proposer-recon RECON2) ───────────────
+//
+// The two cases above pin "only the proposer" and "only the home server", but a
+// widening on the HOME server was exempt from both: the server-layer scan
+// skipped `blueprint-author`, and the role check only asked for a home server
+// match. Measured 2026-12-22 on real pack clones: widening the home allowlist
+// and the proposer's mcpTools to `blueprint_save` together returned
+// `ok=true errors=[]`, and the write face really materialized. The spec says
+// the blueprint face is exactly `blueprint_drafts_list`; a third read leaf
+// (blueprint_export) is the same hole. Each shape must red on both faces that
+// carry it, and the live pack must stay green.
+test("red: a SHADOWED duplicate server entry is still the pack's declaration — R2 judges the whole server list, not the surviving Map entry", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+
+  // Both `validateTideTopology` and `effectiveMcpTools` fold `mcpServers` into
+  // a last-wins Map. A bad entry placed BEFORE the clean one therefore has no
+  // runtime effect — but it is still declared by the pack, and R2 bans the leaf
+  // from every other server's list, not just the one that wins. Measured
+  // 2026-12-23 before this case: both shapes below returned `ok=true codes=[]`.
+
+  // Shape A: a shadowed fd-memory entry carries the blueprint leaf.
+  const shadowedOther = clone(rolesManifest);
+  shadowedOther.mcpServers = [
+    {
+      registryName: "fd-memory",
+      allowTools: ["memory_query", "memory_read_page", "memory_write_page", "blueprint_drafts_list"],
+    },
+    ...shadowedOther.mcpServers,
+  ];
+  const otherProposer = shadowedOther.agents.find((a) => a.id === "tide-proposer");
+  assert.ok(
+    !(effectiveMcpTools(shadowedOther, otherProposer)["fd-memory"] ?? []).includes("blueprint_drafts_list"),
+    "runtime check: the shadowed entry must not be the one that materializes",
+  );
+  const otherRes = validateTideTopology({ rolesManifest: shadowedOther, fleetManifest });
+  assert.equal(otherRes.ok, false, "a shadowed fd-memory entry carrying the leaf must not pass");
+  assert.ok(
+    otherRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_WRONG_SERVER" &&
+        /server 'fd-memory' allowlist/.test(e.error) &&
+        /blueprint_drafts_list/.test(e.error),
+    ),
+    JSON.stringify(otherRes.errors),
+  );
+
+  // Shape B: a shadowed home-server entry carries a write leaf.
+  const shadowedHome = clone(rolesManifest);
+  shadowedHome.mcpServers = [
+    { registryName: "blueprint-author", allowTools: ["blueprint_drafts_list", "blueprint_save"] },
+    ...shadowedHome.mcpServers,
+  ];
+  const homeProposer = shadowedHome.agents.find((a) => a.id === "tide-proposer");
+  assert.deepEqual(
+    effectiveMcpTools(shadowedHome, homeProposer)["blueprint-author"],
+    ["blueprint_drafts_list"],
+    "runtime check: the shadowed write leaf must not materialize",
+  );
+  const homeRes = validateTideTopology({ rolesManifest: shadowedHome, fleetManifest });
+  assert.equal(homeRes.ok, false, "a shadowed home entry carrying a write leaf must not pass");
+  assert.ok(
+    homeRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /server 'blueprint-author' allowlist/.test(e.error) &&
+        /blueprint_save/.test(e.error),
+    ),
+    JSON.stringify(homeRes.errors),
+  );
+
+  // Green half: the live pack declares each server once and stays clean.
+  assert.equal(validateTideTopology({ rolesManifest, fleetManifest }).ok, true);
+});
+
+test("red: the blueprint face is exactly one read-only leaf — a write face or a third leaf reds on the home server too", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const banned = ["blueprint_save", "blueprint_export"];
+  for (const extra of banned) {
+    // Shape A: the allowlist is widened ALONE. No role narrows it, so no role
+    // row may be booked — the server layer is the only face that sees it.
+    const allowlistOnly = clone(rolesManifest);
+    allowlistOnly.mcpServers.find((m) => m.registryName === "blueprint-author").allowTools.push(extra);
+    const allowlistRes = validateTideTopology({ rolesManifest: allowlistOnly, fleetManifest });
+    assert.equal(allowlistRes.ok, false, `${extra}: a widened home allowlist must not pass`);
+    assert.ok(
+      allowlistRes.errors.some(
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+          /server 'blueprint-author' allowlist/.test(e.error) &&
+          new RegExp(extra).test(e.error),
+      ),
+      `${extra}: ${JSON.stringify(allowlistRes.errors)}`,
+    );
+    assert.ok(
+      !allowlistRes.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /role '/.test(e.error)),
+      `${extra}: a server-only widening must not invent a role row: ${JSON.stringify(allowlistRes.errors)}`,
+    );
+
+    // Shape B: every book agrees — home allowlist, proposer mcpTools, injected
+    // duty table. The runtime really hands it over (otherwise the gate
+    // assertion below would pin nothing), and both faces are named.
+    const widened = clone(rolesManifest);
+    widened.mcpServers.find((m) => m.registryName === "blueprint-author").allowTools.push(extra);
+    const proposer = widened.agents.find((a) => a.id === "tide-proposer");
+    proposer.resources.mcpTools["blueprint-author"].push(extra);
+    assert.deepEqual(
+      effectiveMcpTools(widened, proposer)["blueprint-author"],
+      ["blueprint_drafts_list", extra],
+      `${extra}: runtime check — the widened leaf must really materialize`,
+    );
+    const roleTools = {
+      ...TIDE_ROLE_TOOLS,
+      "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], extra],
+    };
+    const widenedRes = validateTideTopology({ rolesManifest: widened, fleetManifest, roleTools });
+    assert.equal(widenedRes.ok, false, `${extra}: all books agreeing must not pass`);
+    assert.ok(
+      widenedRes.errors.some(
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+          /role 'tide-proposer' declares blueprint tool/.test(e.error) &&
+          new RegExp(extra).test(e.error),
+      ),
+      `${extra}: ${JSON.stringify(widenedRes.errors)}`,
+    );
+  }
+
+  // Shape C: a non-proposer gains the home read leaf with all its books
+  // agreeing. "Only the proposer" must hold on the delivery face, not only on
+  // the duty table — this shape is otherwise the clean half of the reviewer
+  // widening case above (server kept AND narrowed to the right leaf).
+  const reviewerWidened = clone(rolesManifest);
+  const reviewer = reviewerWidened.agents.find((a) => a.id === "tide-reviewer");
+  reviewer.resources.mcpServers = [...reviewer.resources.mcpServers, "blueprint-author"];
+  reviewer.resources.mcpTools["blueprint-author"] = ["blueprint_drafts_list"];
+  const reviewerRoleTools = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-reviewer": [...TIDE_ROLE_TOOLS["tide-reviewer"], "blueprint_drafts_list"],
+  };
+  assert.deepEqual(
+    effectiveMcpTools(reviewerWidened, reviewer)["blueprint-author"],
+    ["blueprint_drafts_list"],
+    "runtime check: the reviewer really receives the blueprint leaf on this shape",
+  );
+  const reviewerRes = validateTideTopology({ rolesManifest: reviewerWidened, fleetManifest, roleTools: reviewerRoleTools });
+  assert.equal(reviewerRes.ok, false, "a non-proposer receiving the read leaf must not pass even when every book agrees");
+  assert.ok(
+    reviewerRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-reviewer/.test(e.error) &&
+        /blueprint read leaf/.test(e.error) &&
+        /only 'tide-proposer' holds it/.test(e.error),
+    ),
+    JSON.stringify(reviewerRes.errors),
+  );
+
+  // Green half: the live pack carries exactly the one read leaf on each face.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(live.ok, true, JSON.stringify(live.errors));
+  assert.deepEqual(rolesManifest.mcpServers.find((m) => m.registryName === "blueprint-author").allowTools, ["blueprint_drafts_list"]);
+});
+
+// ── the proposer's face never gains browser automation (openspec:
+// blueprint-authoring-skills / tide-proposer-recon "工具面不超范围") ─────────
+//
+// The contract says the proposer carries no browser-class tool. Before this
+// case that sentence had no judge in this repo: a browser tool added ONLY to
+// the injected duty table read green (nothing materializes, so every
+// declaration check was satisfied), and so did a browser server whose allowlist,
+// role declaration and duty table were all widened together. The invariant is
+// judged on every face, and it is not inherited from the injected table.
+test("red: the proposer's face carries no browser-class tool, even when the pack, the allowlist and the table agree", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+
+  // Detector first, including the neutral server name. A browser-family
+  // server may ship a leaf that does not start with a browser prefix; judging
+  // only leaf names would let `playwright-mcp` / `snapshot` read green.
+  assert.equal(proposerForbiddenServer("playwright-mcp"), "playwright");
+  assert.equal(proposerForbiddenServer("ego-browser"), "ego");
+  assert.equal(proposerForbiddenServer("fd-memory"), null);
+  assert.equal(proposerForbiddenServer("websearch"), null);
+
+  const tableOnly = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "playwright_navigate"],
+  };
+  const tableRes = validateTideTopology({ rolesManifest, fleetManifest, roleTools: tableOnly });
+  assert.equal(tableRes.ok, false, "a table-only browser tool must not pass");
+  assert.ok(
+    tableRes.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /tide-proposer/.test(e.error) && /playwright_navigate/.test(e.error),
+    ),
+    JSON.stringify(tableRes.errors),
+  );
+
+  // The three edit surfaces agree on a browser tool: the pack declares a
+  // browser server whose allowlist carries the tool, the proposer keeps and
+  // narrows to it, and the injected duty table grants it. Every subset check
+  // is satisfied — only the post-level ban can judge this shape.
+  const widened = clone(rolesManifest);
+  widened.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["browser_snapshot"] });
+  const proposer = widened.agents.find((a) => a.id === "tide-proposer");
+  proposer.resources.mcpServers = [...proposer.resources.mcpServers, "playwright-mcp"];
+  proposer.resources.mcpTools["playwright-mcp"] = ["browser_snapshot"];
+  const roleTools = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "browser_snapshot"],
+  };
+  const res = validateTideTopology({ rolesManifest: widened, fleetManifest, roleTools });
+  assert.equal(res.ok, false, "a proposer browser tool must not pass even with all three books agreeing");
+  assert.ok(
+    res.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-proposer/.test(e.error) &&
+        /browser_snapshot/.test(e.error) &&
+        /browser/.test(e.error),
+    ),
+    JSON.stringify(res.errors),
+  );
+  // The materialized face is the reason: the runtime would really be handed
+  // this tool, so this is a delivered capability, not a declarative accident.
+  assert.deepEqual(effectiveMcpTools(widened, proposer)["playwright-mcp"], ["browser_snapshot"]);
+
+  // Neutral-leaf shape: the same browser server carries a leaf with no
+  // browser prefix. Every leaf-prefix check is satisfied; only the server-name
+  // judgment can see it. Measured 2026-12-22 before the server branch: this
+  // exact shape returned `ok=true errors=[]` while the tool materialized.
+  const neutral = clone(rolesManifest);
+  neutral.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["snapshot"] });
+  const neutralProposer = neutral.agents.find((a) => a.id === "tide-proposer");
+  neutralProposer.resources.mcpServers = [...neutralProposer.resources.mcpServers, "playwright-mcp"];
+  neutralProposer.resources.mcpTools["playwright-mcp"] = ["snapshot"];
+  const neutralTools = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "snapshot"],
+  };
+  assert.deepEqual(effectiveMcpTools(neutral, neutralProposer)["playwright-mcp"], ["snapshot"]);
+  const neutralRes = validateTideTopology({ rolesManifest: neutral, fleetManifest, roleTools: neutralTools });
+  assert.equal(neutralRes.ok, false, "a browser server with a neutral leaf must not pass");
+  assert.ok(
+    neutralRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-proposer/.test(e.error) &&
+        /playwright-mcp/.test(e.error) &&
+        /\(playwright\)/.test(e.error),
+    ),
+    JSON.stringify(neutralRes.errors),
+  );
+
+  // Delivered-face-only shape: the proposer omits `resources.mcpServers`, so
+  // no `mcpTools` key names the browser server; the pack default materializes
+  // it whole. The declaration-face scan cannot see it, the delivered-face scan
+  // must — otherwise that half of the branch is dead and only the WIDEN row
+  // (about the omitted list) would remain.
+  const inherited = clone(rolesManifest);
+  inherited.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["snapshot"] });
+  delete inherited.agents.find((a) => a.id === "tide-proposer").resources.mcpServers;
+  const inheritedProposer = inherited.agents.find((a) => a.id === "tide-proposer");
+  assert.deepEqual(effectiveMcpTools(inherited, inheritedProposer)["playwright-mcp"], ["snapshot"]);
+  const inheritedRes = validateTideTopology({ rolesManifest: inherited, fleetManifest });
+  assert.equal(inheritedRes.ok, false, "an inherited browser server must not pass");
+  assert.ok(
+    inheritedRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-proposer/.test(e.error) &&
+        /delivered face server/.test(e.error) &&
+        /playwright-mcp/.test(e.error),
+    ),
+    JSON.stringify(inheritedRes.errors),
+  );
+
+  // Green half on real data: the live proposer face has no browser-class tool
+  // and the ban does not fire on the untouched pack.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(
+    live.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN").length,
+    0,
+    "the browser ban fires on the untouched live pack",
+  );
+  assert.deepEqual(
+    [...TIDE_ROLE_TOOLS["tide-proposer"], ...Object.values(rolesManifest.agents.find((a) => a.id === "tide-proposer").resources.mcpTools).flat()]
+      .filter((t) => proposerForbiddenTool(t)),
+    [],
+  );
+  assert.deepEqual(
+    Object.keys(rolesManifest.agents.find((a) => a.id === "tide-proposer").resources.mcpTools).filter((s) => proposerForbiddenServer(s)),
+    [],
+  );
+});
+
+// The two post-level bans above both sat AFTER the missing-`mcpTools`
+// `continue` in the role loop. A proposer whose `resources.mcpTools` was
+// omitted therefore read `TIDE_ROLE_MCP_TOOLS_REQUIRED` only - while
+// `effectiveMcpTools` really materialized the browser / search server from the
+// pack and the role's keep-set. The omission is not a declaration branch to
+// skip: it is one of the faces the capability can arrive on.
+test("red: the proposer's post-level bans survive an omitted mcpTools narrowing", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const proposerOf = (manifest) => manifest.agents.find((a) => a.id === "tide-proposer");
+
+  // Browser half: the pack carries the server, the proposer keeps it, and the
+  // duty table grants the neutral leaf. Only `mcpTools` is missing.
+  const browser = clone(rolesManifest);
+  browser.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["snapshot"] });
+  const browserProposer = proposerOf(browser);
+  browserProposer.resources.mcpServers = [...browserProposer.resources.mcpServers, "playwright-mcp"];
+  delete browserProposer.resources.mcpTools;
+  const browserTools = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "snapshot"],
+  };
+  assert.deepEqual(
+    effectiveMcpTools(browser, browserProposer)["playwright-mcp"],
+    ["snapshot"],
+    "runtime check: the browser server must really materialize when the narrowing is omitted",
+  );
+  const browserRes = validateTideTopology({ rolesManifest: browser, fleetManifest, roleTools: browserTools });
+  assert.equal(browserRes.ok, false, "an omitted narrowing must not hide a live browser channel");
+  assert.ok(
+    browserRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-proposer/.test(e.error) &&
+        /playwright-mcp/.test(e.error) &&
+        /\(playwright\)/.test(e.error),
+    ),
+    `a browser server delivered through an omitted narrowing must be booked FORBIDDEN: ${JSON.stringify(browserRes.errors)}`,
+  );
+
+  // Search half: same omission, a registry-search server whose leaf name is
+  // neutral (`web_search`). Only the server family can identify it.
+  const search = clone(rolesManifest);
+  search.mcpServers.push({ registryName: "brave-search", allowTools: ["web_search"] });
+  const searchProposer = proposerOf(search);
+  searchProposer.resources.mcpServers = [...searchProposer.resources.mcpServers, "brave-search"];
+  delete searchProposer.resources.mcpTools;
+  const searchTools = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "web_search"],
+  };
+  assert.deepEqual(
+    effectiveMcpTools(search, searchProposer)["brave-search"],
+    ["web_search"],
+    "runtime check: the search server must really materialize when the narrowing is omitted",
+  );
+  const searchRes = validateTideTopology({ rolesManifest: search, fleetManifest, roleTools: searchTools });
+  assert.equal(searchRes.ok, false, "an omitted narrowing must not hide a live registry-search channel");
+  assert.ok(
+    searchRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-proposer/.test(e.error) &&
+        /brave-search/.test(e.error) &&
+        /\(brave\)/.test(e.error),
+    ),
+    `a search server delivered through an omitted narrowing must be booked FORBIDDEN: ${JSON.stringify(searchRes.errors)}`,
+  );
+
+  // Green half: the untouched live pack still has no post-level ban.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(live.ok, true, JSON.stringify(live.errors));
+});
+
+// The contract's second clause — "需 registry 新注册的搜索 API（Tavily/Brave 等）"
+// — had no judge either. A registry-search server added ONLY to the injected
+// duty table read green (nothing materializes), and a server whose allowlist,
+// role declaration and injected table all agreed read green too. The guard has
+// to key on BOTH the server family and the family-prefixed leaf, never on the
+// neutral `web_search` leaf: the platform's own bundled `websearch` MCP ships
+// `web_search` / `web_read` and is not "newly registered", so a leaf-prefix-only
+// scan would either miss a renamed search server or red a bundled capability.
+test("red: the proposer's face carries no registry-search API, even when the pack, the allowlist and the table agree", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const proposerOf = (manifest) => manifest.agents.find((a) => a.id === "tide-proposer");
+
+  // Detector first, including the two shapes that must stay clean.
+  assert.deepEqual([...TIDE_PROPOSER_SEARCH_FAMILIES].sort(), ["brave", "exa", "perplexity", "serpapi", "serper", "tavily"]);
+  assert.equal(proposerForbiddenSearchServer("tavily-mcp"), "tavily");
+  assert.equal(proposerForbiddenSearchServer("brave-search"), "brave");
+  assert.equal(proposerForbiddenSearchServer("websearch"), null, "the bundled platform search server is not a registry-search family");
+  assert.equal(proposerForbiddenSearchServer("exa-mcp"), "exa");
+  assert.equal(proposerForbiddenSearchServer("exa-search-mcp"), "exa");
+  assert.equal(proposerForbiddenSearchServer("example-mcp"), null, "a bare `exa` prefix must not swallow `example`");
+  assert.equal(proposerForbiddenSearchTool("tavily_search"), "tavily");
+  assert.equal(proposerForbiddenSearchTool("web_search"), null, "the bundled websearch leaf is not a registry-search leaf");
+
+  // Shape (a): a search tool in the injected duty table only. Nothing
+  // materializes, so every subset check is satisfied.
+  const tableOnly = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "tavily_search"],
+  };
+  const tableRes = validateTideTopology({ rolesManifest, fleetManifest, roleTools: tableOnly });
+  assert.equal(tableRes.ok, false, "a table-only search tool must not pass");
+  assert.ok(
+    tableRes.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /tide-proposer/.test(e.error) && /tavily_search/.test(e.error),
+    ),
+    JSON.stringify(tableRes.errors),
+  );
+
+  // Shape (b): every edit surface agrees — pack server + allowlist + role
+  // mcpServers/mcpTools + injected duty table. The leaf name is deliberately
+  // neutral (`web_search`), so only the SERVER family can catch it.
+  const widened = clone(rolesManifest);
+  widened.mcpServers.push({ registryName: "brave-search", allowTools: ["web_search"] });
+  const proposer = proposerOf(widened);
+  proposer.resources.mcpServers = [...proposer.resources.mcpServers, "brave-search"];
+  proposer.resources.mcpTools["brave-search"] = ["web_search"];
+  const roleTools = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "web_search"],
+  };
+  const res = validateTideTopology({ rolesManifest: widened, fleetManifest, roleTools });
+  assert.equal(res.ok, false, "a proposer registry-search server must not pass even with all four books agreeing");
+  assert.ok(
+    res.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /tide-proposer/.test(e.error) && /brave-search/.test(e.error) && /\(brave\)/.test(e.error),
+    ),
+    JSON.stringify(res.errors),
+  );
+  // The materialized face is the reason: the runtime would really be handed it.
+  assert.deepEqual(effectiveMcpTools(widened, proposer)["brave-search"], ["web_search"]);
+  // Shapes (c)-(f): each of the four search faces is reachable on its own, so
+  // a deleted branch cannot hide behind another branch producing the same row.
+  // Every assertion pins the LABEL, which is emitted only by that face.
+  const proposerWith = (manifest) => manifest.agents.find((a) => a.id === "tide-proposer");
+  const forbiddenRows = (res, needle) =>
+    res.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /registry-search/.test(e.error) && needle.test(e.error));
+  // Each shape asserts the face label AND that the sibling faces stayed
+  // silent — otherwise one over-broad branch could satisfy every shape.
+  const assertOnly = (res, label, file) => {
+    const rows = forbiddenRows(res, /registry-search/);
+    assert.ok(rows.length > 0, `${label} shape produced no search row at all: ${file}`);
+    assert.deepEqual(
+      [...new Set(rows.map((e) => e.error.replace(/^role '[^']+' /, "").split(" carries ")[0]))],
+      [label],
+      `${label} shape was booked by the wrong face(s): ${file}`,
+    );
+  };
+
+  // (c) declaration SERVER only: declared in mcpTools, not kept in
+  //     mcpServers → nothing is delivered, so only the declaration face sees it.
+  const declaredServer = clone(rolesManifest);
+  declaredServer.mcpServers.push({ registryName: "serper-mcp", allowTools: ["search"] });
+  const declaredServerProposer = proposerWith(declaredServer);
+  declaredServerProposer.resources.mcpTools["serper-mcp"] = ["search"];
+  const declaredServerRes = validateTideTopology({
+    rolesManifest: declaredServer,
+    fleetManifest,
+    roleTools: { ...TIDE_ROLE_TOOLS, "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "search"] },
+  });
+  assert.equal(declaredServerRes.ok, false, "a search server declared but not delivered must red");
+  assert.ok(
+    forbiddenRows(declaredServerRes, /pack declaration server/).some((e) => /serper-mcp/.test(e.error) && /\(serper\)/.test(e.error)),
+    JSON.stringify(declaredServerRes.errors),
+  );
+  assertOnly(declaredServerRes, "pack declaration server", JSON.stringify(declaredServerRes.errors));
+
+  // (d) declaration LEAF only: a clean-named gateway serving a family-prefixed
+  //     leaf, declared but not kept → again nothing is delivered.
+  const declaredLeaf = clone(rolesManifest);
+  declaredLeaf.mcpServers.push({ registryName: "search-gateway", allowTools: ["tavily_search"] });
+  const declaredLeafProposer = proposerWith(declaredLeaf);
+  declaredLeafProposer.resources.mcpTools["search-gateway"] = ["tavily_search"];
+  // The duty face is left untouched on purpose: adding `tavily_search` there
+  // would also fire the duty-face face, and this shape must isolate the
+  // declaration-leaf one.
+  const declaredLeafRes = validateTideTopology({ rolesManifest: declaredLeaf, fleetManifest });
+  assert.equal(declaredLeafRes.ok, false, "a family-prefixed leaf declared but not delivered must red");
+  assert.ok(
+    forbiddenRows(declaredLeafRes, /pack declaration tool/).some((e) => /tavily_search/.test(e.error) && /\(tavily\)/.test(e.error)),
+    JSON.stringify(declaredLeafRes.errors),
+  );
+  assertOnly(declaredLeafRes, "pack declaration tool", JSON.stringify(declaredLeafRes.errors));
+
+  // (e) delivered SERVER only: the role keeps a family-named server with no
+  //     mcpTools narrowing, so the pack allowlist applies whole. The pack
+  //     declaration (`mcpTools`) never names the server — only delivery does.
+  const deliveredServer = clone(rolesManifest);
+  deliveredServer.mcpServers.push({ registryName: "serper-mcp", allowTools: ["search"] });
+  proposerWith(deliveredServer).resources.mcpServers = [...proposerWith(deliveredServer).resources.mcpServers, "serper-mcp"];
+  const deliveredServerRes = validateTideTopology({
+    rolesManifest: deliveredServer,
+    fleetManifest,
+    roleTools: { ...TIDE_ROLE_TOOLS, "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "search"] },
+  });
+  assert.equal(deliveredServerRes.ok, false, "a kept search server with no narrowing must red");
+  assert.ok(
+    forbiddenRows(deliveredServerRes, /delivered face server/).some((e) => /serper-mcp/.test(e.error)),
+    JSON.stringify(deliveredServerRes.errors),
+  );
+  assertOnly(deliveredServerRes, "delivered face server", JSON.stringify(deliveredServerRes.errors));
+
+  // (f) delivered LEAF only: the kept gateway's whole allowlist materializes a
+  //     family-prefixed leaf that the role's mcpTools never names.
+  const deliveredLeaf = clone(rolesManifest);
+  deliveredLeaf.mcpServers.push({ registryName: "search-gateway", allowTools: ["tavily_search"] });
+  proposerWith(deliveredLeaf).resources.mcpServers = [...proposerWith(deliveredLeaf).resources.mcpServers, "search-gateway"];
+  // Duty face untouched again: the leaf arrives through materialization (the
+  // kept gateway's whole allowlist), which is exactly the face under test.
+  const deliveredLeafRes = validateTideTopology({ rolesManifest: deliveredLeaf, fleetManifest });
+  assert.equal(deliveredLeafRes.ok, false, "a materialized family-prefixed leaf must red");
+  assert.ok(
+    forbiddenRows(deliveredLeafRes, /delivered face tool/).some((e) => /tavily_search/.test(e.error)),
+    JSON.stringify(deliveredLeafRes.errors),
+  );
+  assertOnly(deliveredLeafRes, "delivered face tool", JSON.stringify(deliveredLeafRes.errors));
+
+  // Anti-false-positive on the same data: the bundled `websearch` leaf is not
+  // judged, so the ban is about NEW registry entries, not about search in
+  // general. The other three declaration checks still apply to it — this case
+  // only asserts the search ban stays silent.
+  const bundled = clone(rolesManifest);
+  bundled.mcpServers.push({ registryName: "websearch", allowTools: ["web_search", "web_read"] });
+  const bundledProposer = proposerOf(bundled);
+  bundledProposer.resources.mcpServers = [...bundledProposer.resources.mcpServers, "websearch"];
+  bundledProposer.resources.mcpTools["websearch"] = ["web_search"];
+  const bundledRes = validateTideTopology({
+    rolesManifest: bundled,
+    fleetManifest,
+    roleTools: { ...TIDE_ROLE_TOOLS, "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "web_search"] },
+  });
+  assert.equal(
+    bundledRes.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /registry-search/.test(e.error)).length,
+    0,
+    `the bundled websearch server must not be booked as a registry-search family: ${JSON.stringify(bundledRes.errors)}`,
+  );
+
+  // Green half on real data: the live proposer face has no registry-search
+  // capability and the ban does not fire on the untouched pack.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(
+    live.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /registry-search/.test(e.error)).length,
+    0,
+    "the registry-search ban fires on the untouched live pack",
+  );
+  const liveProposer = proposerOf(rolesManifest);
+  assert.deepEqual(
+    [
+      ...TIDE_ROLE_TOOLS["tide-proposer"],
+      ...Object.keys(liveProposer.resources.mcpTools),
+      ...Object.keys(effectiveMcpTools(rolesManifest, liveProposer)),
+    ].filter((name) => proposerForbiddenSearchServer(name) || proposerForbiddenSearchTool(name)),
+    [],
+  );
+});
+
+// The ban names SIX families (`TIDE_PROPOSER_SEARCH_FAMILIES`), but the cases
+// above only ever exercised tavily (duty face + a derived leaf), brave (server
+// + neutral leaf), serper (declaration server / delivered server) and exa
+// (detector). Measured 2026-12-23 with a one-rule-at-a-time mutation: blanking
+// the TOOL rule for brave / serper / serpapi / perplexity / exa, or the SERVER
+// rule for serpapi / perplexity, left the suite 41/41 and the probe 15/15 —
+// five of six families were contract text with no judge behind them. A family
+// table that is only judged for its first row is one rename away from
+// silently accepting a capability the contract forbids. This case is
+// table-driven over the WHOLE family list, so a new family cannot be added to
+// the constant without a matching claim here.
+test("red: every declared registry-search family is reachable by BOTH detectors (server name and family-prefixed leaf)", () => {
+  // Each family's registry spellings. `exa` is the narrow one: a bare prefix
+  // would swallow `example`, so its exact shapes are pinned instead.
+  const spellings = {
+    tavily: { servers: ["tavily-mcp", "tavily"], leaves: ["tavily_search"] },
+    brave: { servers: ["brave-search", "brave"], leaves: ["brave_search"] },
+    serper: { servers: ["serper-mcp", "serper"], leaves: ["serper_search"] },
+    serpapi: { servers: ["serpapi-mcp", "serpapi"], leaves: ["serpapi_search"] },
+    perplexity: { servers: ["perplexity-mcp", "perplexity"], leaves: ["perplexity_search"] },
+    exa: { servers: ["exa-mcp", "exa-search-mcp", "exa-api"], leaves: ["exa_search", "exa_answer"] },
+  };
+  // Every family the contract declares must be covered here, so adding a
+  // family to the constant reds until this table (and therefore a judge) grows.
+  assert.deepEqual(
+    Object.keys(spellings).sort(),
+    [...TIDE_PROPOSER_SEARCH_FAMILIES].sort(),
+    "the family table and this judge's spelling table must name the same families",
+  );
+  for (const family of TIDE_PROPOSER_SEARCH_FAMILIES) {
+    const { servers, leaves } = spellings[family];
+    for (const server of servers) {
+      assert.equal(proposerForbiddenSearchServer(server), family, `server spelling '${server}' must resolve to family '${family}'`);
+    }
+    for (const leaf of leaves) {
+      assert.equal(proposerForbiddenSearchTool(leaf), family, `leaf spelling '${leaf}' must resolve to family '${family}'`);
+    }
+  }
+  // Anti-false-positive on the same table: near-misses must stay clean, or the
+  // judge above could be satisfied by an over-broad prefix instead of by the
+  // family it names.
+  // Prefix spelling is intentional (`tavilyx` still resolves to tavily), so the
+  // clean list names only shapes whose FAMILY is genuinely different.
+  for (const clean of ["websearch", "example-mcp", "brasserie-mcp", "exactly-not-a-search"]) {
+    assert.equal(proposerForbiddenSearchServer(clean), null, `'${clean}' must not be booked as a registry-search server`);
+  }
+  for (const clean of ["web_search", "web_read", "example_search", "search_tavily"]) {
+    assert.equal(proposerForbiddenSearchTool(clean), null, `'${clean}' must not be booked as a registry-search leaf`);
+  }
+});
+
+// The browser ban's families must stay reachable one at a time. Measured
+// 2026-12-23: blanking the `ego` entry left the suite green, so the table got
+// this driven case. Same measurement one round later on the family LIST: the
+// platform's own starter registry (`market-starters.json`) files `puppeteer`
+// under `category: "Browser"`, and the original three-prefix table did not
+// match it — with the pack allowlist, the role `mcpServers` / `mcpTools`, and
+// the injected duty table all agreeing, the validator returned
+// `ok=true codes=[]` while `effectiveMcpTools` really delivered
+// `{"puppeteer": ["snapshot"]}`. Keeping the spelling table equal to the
+// constant is what makes a new family judge-able: adding a prefix reds here
+// until its spellings and the clean list are re-argued.
+test("red: every browser-class prefix is reachable, including the ego lane", () => {
+  const spellings = {
+    playwright: ["playwright", "playwright-mcp", "Playwright_MCP"],
+    puppeteer: ["puppeteer", "puppeteer-mcp", "Puppeteer_MCP"],
+    selenium: ["selenium", "selenium-mcp", "Selenium_Grid"],
+    webdriver: ["webdriver", "webdriver-mcp", "webdriver_io"],
+    chromium: ["chromium", "chromium-mcp"],
+    chrome: ["chrome", "chrome-devtools", "Chrome_MCP"],
+    browser: ["browser", "browser-use", "browser_snapshot"],
+    ego: ["ego", "ego-browser", "ego_lite"],
+  };
+  assert.deepEqual(
+    Object.keys(spellings).sort(),
+    [...TIDE_PROPOSER_FORBIDDEN_PREFIXES].sort(),
+    "the browser prefix table and this judge's spelling table must name the same families",
+  );
+  for (const family of TIDE_PROPOSER_FORBIDDEN_PREFIXES) {
+    for (const name of spellings[family]) {
+      assert.equal(proposerForbiddenTool(name), family, `'${name}' must resolve to browser family '${family}'`);
+      assert.equal(proposerForbiddenServer(name), family, `server '${name}' must resolve to browser family '${family}'`);
+    }
+  }
+  // `browserless-docs` is deliberately absent: it starts with the `browser`
+  // prefix, and the contract books by PREFIX, so it is a hit by design. Same
+  // for `chrome-tools` / `headless-chrome`: the ban is post-level, so a
+  // chrome-shaped name is a hit whether or not the tool is "only" a devtools
+  // helper — the clean list must not quietly excuse a family it now names.
+  for (const clean of ["fd-memory", "websearch", "headless-docs", "example-mcp"]) {
+    assert.equal(proposerForbiddenServer(clean), null, `'${clean}' must not be booked as a browser server`);
+  }
+});
+
+// The browser family list is a hand-kept table, so nothing in the suite above
+// would notice a browser product the platform ALREADY ships. Measured
+// 2026-12-23: `market-starters.json` (tracked in this repo) files `puppeteer`
+// under `category: "Browser"`, the original three-prefix table did not match
+// it, and a four-book-consistent proposer face returned `ok=true codes=[]`
+// while `effectiveMcpTools` really delivered `{"puppeteer": ["snapshot"]}`.
+// This case anchors the family list to that registry: every Browser-category
+// starter must be booked, and the registry-named one must red on a face where
+// every book agrees.
+test("red: every Browser-category starter in the platform registry is booked by the browser ban", () => {
+  const starters = JSON.parse(fs.readFileSync(path.join(REPO, "market-starters.json"), "utf8"));
+  const browserStarters = (starters?.mcpServers ?? []).filter((m) => m?.category === "Browser");
+  assert.ok(
+    browserStarters.length > 0,
+    "market-starters.json names no Browser-category server — the registry anchor would be vacuous",
+  );
+  const unmatched = browserStarters.filter((m) => !proposerForbiddenServer(m.name) && !proposerForbiddenTool(m.name));
+  assert.deepEqual(
+    unmatched.map((m) => m.name),
+    [],
+    "every Browser-category starter must resolve to a browser family",
+  );
+});
+
+// The registry anchor above is a table check; this half proves the ban reaches
+// the validator on the registry-named family, with every book agreeing.
+test("red: a registry-named browser starter still reds when all four books agree", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const starters = JSON.parse(fs.readFileSync(path.join(REPO, "market-starters.json"), "utf8"));
+  const registryName = (starters?.mcpServers ?? []).find((m) => m?.category === "Browser")?.name;
+  assert.equal(typeof registryName, "string", "the starter registry names no Browser-category server");
+
+  const planted = clone(rolesManifest);
+  planted.mcpServers.push({ registryName, allowTools: ["snapshot"] });
+  const proposer = planted.agents.find((a) => a.id === "tide-proposer");
+  proposer.resources.mcpServers = [...proposer.resources.mcpServers, registryName];
+  proposer.resources.mcpTools[registryName] = ["snapshot"];
+  // Runtime half first: the leaf REALLY arrives, so the red below is about a
+  // delivered capability, not a declaration the validator happens to see.
+  assert.deepEqual(
+    effectiveMcpTools(planted, proposer)[registryName],
+    ["snapshot"],
+    "runtime check: the registry-named browser starter must materialize",
+  );
+  const books = {
+    ...TIDE_ROLE_TOOLS,
+    "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "snapshot"],
+  };
+  const res = validateTideTopology({ rolesManifest: planted, fleetManifest, roleTools: books });
+  assert.equal(res.ok, false, `a four-book-consistent '${registryName}' face must not pass`);
+  assert.ok(
+    res.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-proposer/.test(e.error) &&
+        new RegExp(registryName).test(e.error),
+    ),
+    `no FORBIDDEN naming the registry browser starter '${registryName}': ${JSON.stringify(res.errors)}`,
+  );
+
+  // Green half: the live pack carries no registry-named browser starter.
+  assert.equal(validateTideTopology({ rolesManifest, fleetManifest }).ok, true);
+});
+
+// The browser ban has one face no case could see: a browser leaf DECLARED in
+// `resources.mcpTools` on a clean-named server, where the role does not keep
+// that server. Nothing materializes (so the delivered-face scan is silent) and
+// the server name is neutral (so the declaration-SERVER scan is silent), but
+// the pack has still promised the proposer a browser capability. Measured
+// 2026-12-23: deleting the `["pack declaration", ...]` entry from the faces
+// list left the suite 41/41 and the probe 15/15 green.
+test("red: a browser leaf declared on a clean-named server is still the proposer's promise", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const declared = clone(rolesManifest);
+  declared.mcpServers.push({ registryName: "acme-gateway", allowTools: ["browser_snapshot"] });
+  const proposer = declared.agents.find((a) => a.id === "tide-proposer");
+  proposer.resources.mcpTools["acme-gateway"] = ["browser_snapshot"];
+  // Runtime half: nothing is delivered on this shape, so the delivered face
+  // cannot be the judge — the declaration is the whole promise.
+  assert.equal(
+    effectiveMcpTools(declared, proposer)["acme-gateway"],
+    undefined,
+    "runtime check: this shape must NOT materialize, otherwise it would be judging the delivered face",
+  );
+  const res = validateTideTopology({ rolesManifest: declared, fleetManifest });
+  assert.equal(res.ok, false, "a declared browser leaf on a clean server must not pass");
+  assert.ok(
+    res.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-proposer/.test(e.error) &&
+        /pack declaration/.test(e.error) &&
+        /browser_snapshot/.test(e.error) &&
+        /\(browser\)/.test(e.error),
+    ),
+    `no declaration-face FORBIDDEN for the browser leaf: ${JSON.stringify(res.errors)}`,
+  );
+
+  // Search half: same shape, one family-prefixed leaf on a clean server.
+  const searchDeclared = clone(rolesManifest);
+  searchDeclared.mcpServers.push({ registryName: "acme-gateway", allowTools: ["perplexity_search"] });
+  const searchProposer = searchDeclared.agents.find((a) => a.id === "tide-proposer");
+  searchProposer.resources.mcpTools["acme-gateway"] = ["perplexity_search"];
+  assert.equal(effectiveMcpTools(searchDeclared, searchProposer)["acme-gateway"], undefined);
+  const searchRes = validateTideTopology({ rolesManifest: searchDeclared, fleetManifest });
+  assert.equal(searchRes.ok, false, "a declared registry-search leaf on a clean server must not pass");
+  assert.ok(
+    searchRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-proposer/.test(e.error) &&
+        /pack declaration/.test(e.error) &&
+        /perplexity_search/.test(e.error) &&
+        /\(perplexity\)/.test(e.error),
+    ),
+    `no declaration-face FORBIDDEN for the search leaf: ${JSON.stringify(searchRes.errors)}`,
+  );
+
+  // Green half: the live pack declares neither.
+  assert.equal(validateTideTopology({ rolesManifest, fleetManifest }).ok, true);
+});
+
+// The home server's allowlist is where a leaf first appears. The `blueprint_*`
+// half of that scan is judged by "the blueprint face is exactly one read-only
+// leaf", but the NEUTRAL half — a non-blueprint leaf (e.g. `memory_query`)
+// riding the blueprint face — had no judge: measured 2026-12-23, deleting the
+// non-blueprint branch left the suite 41/41 and the probe 15/15.
+test("red: a non-blueprint leaf on the blueprint face is part of that face", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const homeOf = (m) => m.mcpServers.find((s) => s.registryName === "blueprint-author");
+
+  // Shape A: allowlist only. No role narrows it, so the server layer is the
+  // only face that can see it.
+  const allowlistOnly = clone(rolesManifest);
+  homeOf(allowlistOnly).allowTools.push("memory_query");
+  const allowlistRes = validateTideTopology({ rolesManifest: allowlistOnly, fleetManifest });
+  assert.equal(allowlistRes.ok, false, "a neutral leaf on the home allowlist must not pass");
+  assert.ok(
+    allowlistRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /server 'blueprint-author' allowlist/.test(e.error) &&
+        /non-blueprint tool 'memory_query'/.test(e.error),
+    ),
+    JSON.stringify(allowlistRes.errors),
+  );
+  assert.ok(
+    !allowlistRes.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /role '/.test(e.error)),
+    `a server-only widening must not invent a role row: ${JSON.stringify(allowlistRes.errors)}`,
+  );
+
+  // Shape B: every book agrees — home allowlist, proposer narrowing, injected
+  // duty table. The runtime really hands the neutral leaf over (otherwise the
+  // judgment below would pin nothing).
+  const widened = clone(rolesManifest);
+  homeOf(widened).allowTools.push("memory_write_page");
+  const proposer = widened.agents.find((a) => a.id === "tide-proposer");
+  proposer.resources.mcpTools["blueprint-author"] = ["blueprint_drafts_list", "memory_write_page"];
+  assert.deepEqual(
+    effectiveMcpTools(widened, proposer)["blueprint-author"],
+    ["blueprint_drafts_list", "memory_write_page"],
+    "runtime check: the neutral leaf must really materialize on the blueprint face",
+  );
+  const widenedRes = validateTideTopology({ rolesManifest: widened, fleetManifest });
+  assert.equal(widenedRes.ok, false, "a neutral leaf materialized on the blueprint face must not pass");
+  assert.ok(
+    widenedRes.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /non-blueprint tool 'memory_write_page'/.test(e.error),
+    ),
+    JSON.stringify(widenedRes.errors),
+  );
+
+  // Green half: the live home allowlist carries exactly the one leaf.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(live.ok, true, JSON.stringify(live.errors));
+  assert.deepEqual(homeOf(rolesManifest).allowTools, ["blueprint_drafts_list"]);
+});
+
+// The home server's allowlist is a NAME LIST only while it exists. A pack may
+// declare `fullSurface: true` (schema-valid, requires a reason) or simply omit
+// `allowTools`, and `effectiveMcpTools` then treats the server as unpinned —
+// the role's narrowing decides. Measured 2026-12-23 on a clean export of the
+// live pack: with `blueprint-author` unpinned and the proposer narrowing onto
+// `["blueprint_drafts_list", "memory_query"]`, both leaves really materialized
+// while the validator booked no server-layer row and no row for the neutral
+// leaf — the "blueprint face is exactly one leaf" rule had no judge on the
+// shape that removes the allowlist entirely. R2 bans the extra leaf from
+// "pack 的 server 清单本身"; an unpinned entry is that list's strongest form.
+test("red: an unpinned blueprint-author entry (fullSurface or no allowTools) is the same face", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+  const homeOf = (m) => m.mcpServers.find((s) => s.registryName === "blueprint-author");
+  const unpinned = [
+    [
+      "fullSurface",
+      (entry) => {
+        delete entry.allowTools;
+        entry.fullSurface = true;
+        entry.fullSurfaceReason = "the server serves the one leaf";
+      },
+    ],
+    [
+      "no allowTools key",
+      (entry) => {
+        delete entry.allowTools;
+      },
+    ],
+  ];
+  for (const [label, mutate] of unpinned) {
+    // Shape A: the entry is unpinned but NO role keeps it. Nothing materializes,
+    // so this is a declaration-layer defect: the judgment must still name it.
+    const declared = clone(rolesManifest);
+    mutate(homeOf(declared));
+    const proposer = declared.agents.find((a) => a.id === "tide-proposer");
+    proposer.resources.mcpServers = proposer.resources.mcpServers.filter((s) => s !== "blueprint-author");
+    delete proposer.resources.mcpTools["blueprint-author"];
+    for (const agent of declared.agents) {
+      assert.ok(
+        !JSON.stringify(effectiveMcpTools(declared, agent)).includes("blueprint_save"),
+        `runtime check (${label}): no write face may materialize when nobody keeps the home server`,
+      );
+    }
+    const declaredRes = validateTideTopology({ rolesManifest: declared, fleetManifest });
+    assert.equal(declaredRes.ok, false, `${label}: an unpinned home entry must not pass even when undeclared by roles`);
+    assert.ok(
+      declaredRes.errors.some(
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+          /blueprint-author/.test(e.error) &&
+          /unpinned/i.test(e.error),
+      ),
+      `${label}: no server-layer FORBIDDEN naming the unpinned home entry: ${JSON.stringify(declaredRes.errors)}`,
+    );
+
+    // Shape B: the same entry with the proposer's narrowing widened. The write
+    // face and the neutral memory leaf really arrive; both must be booked.
+    const widened = clone(rolesManifest);
+    mutate(homeOf(widened));
+    const widenedProposer = widened.agents.find((a) => a.id === "tide-proposer");
+    widenedProposer.resources.mcpTools["blueprint-author"] = [
+      "blueprint_drafts_list",
+      "blueprint_save",
+      "memory_query",
+    ];
+    assert.deepEqual(
+      effectiveMcpTools(widened, widenedProposer)["blueprint-author"],
+      ["blueprint_drafts_list", "blueprint_save", "memory_query"],
+      `${label}: runtime check — the unpinned entry must really hand over every narrowed leaf`,
+    );
+    const widenedRes = validateTideTopology({ rolesManifest: widened, fleetManifest });
+    assert.equal(widenedRes.ok, false, `${label}: an unpinned home entry widened by role must not pass`);
+    assert.ok(
+      widenedRes.errors.some(
+        (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /blueprint_save/.test(e.error),
+      ),
+      `${label}: the write leaf was not booked FORBIDDEN: ${JSON.stringify(widenedRes.errors)}`,
+    );
+    assert.ok(
+      widenedRes.errors.some(
+        (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /memory_query/.test(e.error),
+      ),
+      `${label}: the neutral leaf was not booked FORBIDDEN: ${JSON.stringify(widenedRes.errors)}`,
+    );
+
+    // Shape C: a SHADOWED unpinned entry (declared before the clean one). The
+    // runtime keeps the clean entry, so nothing materializes — but R2 judges
+    // the pack's server list itself, and a shadowed unpinned entry promises
+    // the whole face. The copy must be shallow-cloned, or mutating it would
+    // also unpin the surviving entry.
+    const shadowed = clone(rolesManifest);
+    shadowed.mcpServers = [{ ...homeOf(shadowed) }, ...shadowed.mcpServers];
+    mutate(shadowed.mcpServers[0]);
+    const shadowProposer = shadowed.agents.find((a) => a.id === "tide-proposer");
+    assert.deepEqual(
+      effectiveMcpTools(shadowed, shadowProposer)["blueprint-author"],
+      ["blueprint_drafts_list"],
+      `${label}: runtime check — the shadowed entry must not be the one that wins`,
+    );
+    const shadowRes = validateTideTopology({ rolesManifest: shadowed, fleetManifest });
+    assert.equal(shadowRes.ok, false, `${label}: a shadowed unpinned entry must not pass`);
+    assert.ok(
+      shadowRes.errors.some(
+        (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /blueprint-author/.test(e.error) && /unpinned/i.test(e.error),
+      ),
+      `${label}: no server-layer FORBIDDEN naming the shadowed unpinned entry: ${JSON.stringify(shadowRes.errors)}`,
+    );
+  }
+
+  // Green half: the live home entry keeps the one-leaf allowlist, so the new
+  // branch does not fire on the untouched pack.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(live.ok, true, JSON.stringify(live.errors));
+  assert.deepEqual(homeOf(rolesManifest).allowTools, ["blueprint_drafts_list"]);
 });
 
 test("red: pipeline mode and undeclared harness are rejected", () => {
@@ -402,6 +1801,16 @@ test("pack: the proposer's blueprint face is one read-only leaf, and only the pr
   assert.deepEqual(effective["blueprint-author"], ["blueprint_drafts_list"]);
   const proposerFace = TIDE_ROLE_TOOLS["tide-proposer"];
   assert.ok(proposerFace.includes("blueprint_drafts_list"));
+  // 契约原文是「该岗的蓝图面 MUST 恰为这一条工具」——只断言 includes + 两个
+  // 写面工具名会漏掉第三种 blueprint 叶（如 blueprint_export）：两书同时加它
+  // 时 effective 那条会红，但判词只指 pack 面；只加 duty face 时更是只有粗判
+  // `real tide packs validate` 的 TIDE_ROLE_MCP_TOOLS_REQUIRED 会红。把蓝图
+  // 子集本身钉死成一条，判红能直接点名「多出来的那一条」。
+  assert.deepEqual(
+    proposerFace.filter((t) => t.startsWith("blueprint_")),
+    ["blueprint_drafts_list"],
+    "proposer duty face blueprint subset must be exactly the one read-only leaf",
+  );
   // The duty face is the SECOND of the three faces this Requirement covers
   // (duty face / pack declaration / serialized grant). The serialized scan
   // below only sees the pack's materialized set, so a write leaf added to the
@@ -416,19 +1825,93 @@ test("pack: the proposer's blueprint face is one read-only leaf, and only the pr
   for (const banned of ["blueprint_save", "blueprint_validate"]) {
     assert.ok(!serialized.includes(banned), `proposer must not get the write face ${banned}`);
   }
-  // Blueprint access is a proposer-only read face: every other role stays on
-  // the memory server alone (their duty faces never name blueprint tools).
-  // Both halves are asserted — the duty face itself, not only the pack's
-  // materialized declaration: a grant added to TIDE_ROLE_TOOLS for another
-  // role must red here even before any pack declares it.
+  // Blueprint access is a proposer-only read face: EVERY other role — roster or
+  // not — stays on the memory server alone (their duty faces never name
+  // blueprint tools). Both halves are asserted — the duty face itself, not only
+  // the pack's materialized declaration: a grant added to TIDE_ROLE_TOOLS for
+  // another role must red here even before any pack declares it. A role outside
+  // TIDE_PERMISSION_ROLES has no duty face to compare (the roster is red
+  // elsewhere as TIDE_ROLE_MISSING), but it must still not be handed the leaf,
+  // so that shape gets its own named assertion instead of a TypeError on an
+  // undefined table entry.
   for (const agent of roles.agents.filter((a) => a.id !== "tide-proposer")) {
-    assert.deepEqual(Object.keys(effectiveMcpTools(roles, agent)), ["fd-memory"], agent.id);
-    assert.deepEqual(
-      [...TIDE_ROLE_TOOLS[agent.id]].sort(),
-      ["memory_query", "memory_read_page", "memory_write_page"],
-      `${agent.id} duty face gained a non-memory leaf`,
+    const agentEffective = effectiveMcpTools(roles, agent);
+    const roster = TIDE_PERMISSION_ROLES.includes(agent.id);
+    if (roster) {
+      assert.deepEqual(Object.keys(agentEffective), ["fd-memory"], agent.id);
+      assert.deepEqual(
+        [...TIDE_ROLE_TOOLS[agent.id]].sort(),
+        ["memory_query", "memory_read_page", "memory_write_page"],
+        `${agent.id} duty face gained a non-memory leaf`,
+      );
+    }
+    assert.ok(
+      !JSON.stringify(agentEffective).includes("blueprint_"),
+      `${agent.id}${roster ? "" : " (outside TIDE_PERMISSION_ROLES)"} carries a blueprint leaf`,
     );
   }
+});
+
+// R1 S2's "every role, roster or not" half has a second face the role loop
+// used to skip: any pack agent outside TIDE_PERMISSION_ROLES hit `continue`
+// before the blueprint checks ran, so it was never judged for the leaf even
+// when it really received it. Measured 2026-12-23 on the live pack: renaming
+// `tide-verifier` to `tide-ghost` and narrowing it onto
+// `blueprint-author: ["blueprint_drafts_list"]` delivered the leaf, and the
+// validator returned only `TIDE_ROLE_MISSING` — a row about the absent
+// verifier, not about who received the capability. Renaming the proposer
+// itself behaves the same way. The spec says that half MUST NOT be skipped
+// just because the role is outside the roster.
+test("red: a non-roster role carrying a blueprint leaf is booked, not skipped", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+
+  // Shape A: an unknown role takes the leaf on the live pack's home server.
+  const planted = clone(rolesManifest);
+  const ghost = planted.agents.find((a) => a.id === "tide-verifier");
+  ghost.id = "tide-ghost";
+  ghost.resources.mcpServers = ["fd-memory", "blueprint-author"];
+  ghost.resources.mcpTools = {
+    "fd-memory": ["memory_query", "memory_read_page", "memory_write_page"],
+    "blueprint-author": ["blueprint_drafts_list"],
+  };
+  assert.deepEqual(
+    effectiveMcpTools(planted, ghost)["blueprint-author"],
+    ["blueprint_drafts_list"],
+    "runtime check: the non-roster role really receives the leaf",
+  );
+  const plantedRes = validateTideTopology({ rolesManifest: planted, fleetManifest });
+  assert.equal(plantedRes.ok, false, "a non-roster role carrying the leaf must not pass");
+  assert.ok(
+    plantedRes.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /tide-ghost/.test(e.error) && /blueprint_drafts_list/.test(e.error),
+    ),
+    JSON.stringify(plantedRes.errors),
+  );
+
+  // Shape B: the proposer itself renamed. The roster then lacks a proposer
+  // (TIDE_ROLE_MISSING), and the renamed role is the only holder of the leaf.
+  // The exclusivity rule keys on the role id, so this shape must red on the
+  // leaf too — the missing-role row alone says nothing about the delivery.
+  const renamed = clone(rolesManifest);
+  renamed.agents.find((a) => a.id === "tide-proposer").id = "tide-ghost";
+  const ghostProposer = renamed.agents.find((a) => a.id === "tide-ghost");
+  assert.deepEqual(
+    effectiveMcpTools(renamed, ghostProposer)["blueprint-author"],
+    ["blueprint_drafts_list"],
+    "runtime check: the renamed proposer still receives the leaf",
+  );
+  const renamedRes = validateTideTopology({ rolesManifest: renamed, fleetManifest });
+  assert.equal(renamedRes.ok, false, "a renamed proposer must still be judged by role id");
+  assert.ok(
+    renamedRes.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /tide-ghost/.test(e.error) && /blueprint_drafts_list/.test(e.error),
+    ),
+    JSON.stringify(renamedRes.errors),
+  );
+
+  // Green half: the untouched live pack has no non-roster role at all.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(live.ok, true, JSON.stringify(live.errors));
 });
 
 test("pack: the declared face materializes the documented deny set per lane", { skip: PACK_SKIP }, () => {

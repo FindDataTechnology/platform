@@ -79,6 +79,33 @@ class TestCompare(unittest.TestCase):
             "PASS",
         )
 
+    def test_ignoring_count_and_checksum_together_is_input_error(self) -> None:
+        """design §5 的两个判据（行数不变、校验和一致）不能同时被 --ignore 关掉。
+
+        实测旧口径：10 行 → 4 行、校验和全变，`--ignore row_count --ignore content_checksum`
+        判 PASS exit 0——关闭判据本身比判据变红更容易。
+        """
+        current = json.loads(json.dumps(BASE))
+        current[0]["row_count"] = 4
+        current[0]["content_checksum"] = "zzz"
+        with self.assertRaises(ca.AuditInputError) as ctx:
+            ca.compare_lists(BASE, current, ignore_fields=["row_count", "content_checksum"])
+        self.assertIn("ignore 不能排除校验和", str(ctx.exception))
+        with self.assertRaises(ca.AuditInputError):
+            ca.compare_lists(BASE, current, ignore_fields=["row_count", "config_hash"])
+
+    def test_no_comparable_fields_is_input_error_not_pass(self) -> None:
+        """记录只剩 key 时 `compared_fields` 为空，旧口径判 PASS——什么都没比。
+
+        实测（HEAD 旧件）：baseline/current 都是 `[{"table_name":"law_chunks"}]`，
+        `compare_lists` → verdict PASS、exit 0。没有可对账字段是「没有证据」，
+        按输入错误 exit 2，不冒充「0 行一致」。
+        """
+        only_key = [{"table_name": "law_chunks"}]
+        with self.assertRaises(ca.AuditInputError) as ctx:
+            ca.verdict_of(ca.compare_lists(only_key, json.loads(json.dumps(only_key))))
+        self.assertIn("没有可对账字段", str(ctx.exception))
+
     def test_missing_key_field_is_input_error_not_crash(self) -> None:
         with self.assertRaises(ca.AuditInputError) as ctx:
             ca.compare_lists([{"row_count": 1}], BASE)
@@ -89,6 +116,24 @@ class TestCompare(unittest.TestCase):
         with self.assertRaises(ca.AuditInputError) as ctx:
             ca.compare_lists(duplicate, BASE)
         self.assertIn("重复", str(ctx.exception))
+
+    def test_empty_checksum_is_not_evidence(self) -> None:
+        """校验和字段在场但值是空串：字段名进 compared_fields，内容从未被比。
+
+        实测旧口径：`[{"table_name":"contracts","row_count":47,"content_checksum":""}]`
+        两份对账判 PASS exit 0——design §5 的「校验和一致」那一半名存实亡。
+        """
+        rows = [{"table_name": "contracts", "row_count": 47, "content_checksum": ""}]
+        with self.assertRaises(ca.AuditInputError) as ctx:
+            ca.verdict_of(ca.compare_lists(rows, json.loads(json.dumps(rows))), rows, rows)
+        self.assertIn("content_checksum", str(ctx.exception))
+
+    def test_non_integer_row_count_is_not_evidence(self) -> None:
+        """`row_count: true`：Python 里 True == 1，布尔计数与真实 1 行对账判 PASS（实测）。"""
+        rows = [{"table_name": "contracts", "row_count": True, "content_checksum": "md5:x"}]
+        with self.assertRaises(ca.AuditInputError) as ctx:
+            ca.verdict_of(ca.compare_lists(rows, json.loads(json.dumps(rows))), rows, rows)
+        self.assertIn("row_count", str(ctx.exception))
 
     def test_custom_key_field(self) -> None:
         baseline = [{"fleet_id": "f1", "contracts": 3}]
@@ -174,6 +219,13 @@ class TestCli(unittest.TestCase):
         )
         self.assertEqual(code, 2)
         self.assertIn("对账输入为空", err)
+
+    def test_cli_rejects_empty_checksum_with_exit_two(self) -> None:
+        rows = [{"table_name": "contracts", "row_count": 47, "content_checksum": ""}]
+        payload = self._write("empty-checksum.json", rows)
+        code, _, err = self._run("generated", payload, payload)
+        self.assertEqual(code, 2, err)
+        self.assertIn("content_checksum", err)
 
     def test_real_samples_consistent(self) -> None:
         """仓库内合成样本：同版本对账必须 PASS，变更样本必须 FAIL 并指名字段。"""

@@ -641,8 +641,20 @@ test("createPendingQuota：幂等键唯一；键复用但载荷不同 → idempo
     store.createPendingQuota({ ...draft, amount: 2000 }),
     (error) => error.code === "idempotency-conflict",
   );
-  assert.equal(fake.tables.pending.length, 1);
+  // 去向也是这笔额度的一部分：同一挂账键换网关账号不得静默沿用旧行。
+  await assert.rejects(
+    store.createPendingQuota({ ...draft, gateway_user_id: 8 }),
+    (error) => error.code === "idempotency-conflict",
+  );
+  const unresolved = await store.createPendingQuota({ owner: "bob", amount: 500, operation: "add", ledger_key: "k2", idempotency_key: "push:k2" });
+  assert.equal(unresolved.row.gateway_user_id, null);
+  await assert.rejects(
+    store.createPendingQuota({ owner: "bob", gateway_user_id: 9, amount: 500, operation: "add", ledger_key: "k2", idempotency_key: "push:k2" }),
+    (error) => error.code === "idempotency-conflict",
+  );
+  assert.equal(fake.tables.pending.length, 2, "冲突不新增行：k1 / k2 各一行");
   assert.equal((await store.findPendingQuotaByKey("push:k1")).amount, 1000);
+  assert.equal((await store.findPendingQuotaByKey("push:k2")).gateway_user_id, null);
 });
 
 test("updatePendingQuota：写回 attempts/last_error；置 delivered 时补 delivered_at", async () => {

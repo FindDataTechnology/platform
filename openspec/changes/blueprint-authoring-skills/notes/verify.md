@@ -1,101 +1,92 @@
-# Verify — blueprint-authoring-skills（平台侧 delta）· gate evidence 槽
+# Verify — blueprint-authoring-skills（gate evidence 槽）
 
-- task: `bl-blueprint-authoring-skills--verify`（当前 wave `backlog-1797082935811-ksuhk7`；本轮期间调度两次重建 wave，卡 id 未变）
-- role: tide-verifier（只产证据：未改功能代码、未勾实现任务、未改验收标准、未提交）
-- branch: `drive/blueprint-auth` @ `d4f902a2672cd228e5df68dd0a174426a7f81693`（收尾时任务行基线；本轮开始于 `cf8ea6a27`，中途经 `3f290ed6b`）
-- at: 2026-12-12 22:05 CST
-- verdict: **block**
+- task: `bl-blueprint-authoring-skills--verify`
+- role: tide-verifier（只产证据：未改功能代码、未勾实现任务、未改验收标准、未提交、未合并）
+- tree: `/Users/chengsishi/finddata/paas-tide-pump-wt-drive-blueprint-authoring-skills-wt`
+- tree HEAD: `bde58b8b82149b4660b2d379c8456a92ebcf0be8`（`tide(bl-blueprint-authoring-skills): blueprint-authoring-skills 交付`）
+- 任务卡基线: `020865d9a17549fbf20d83b5cb5fd57a795102e4`（祖先；`base..HEAD` 仅 `server/tide-topology.test.js` +116）
+- 活 pack: `/Users/chengsishi/finddata/fleet-packs` HEAD `f7d0b81`；干净导出 manifest sha256 `90065df2b165`（工作树有另会话未提交改动 sha `cad2a9c8b2e6`，未触碰）
+- at: 2026-12-23 10:05 CST（2026-12-23T02:05Z）
+- verdict: block —— CI no-run（不是绿）；交付提交新增的一条测试在 HEAD 上真实失败（`tests 47 / pass 46 / fail 1`）；探针 15/15 与 strict 通过，但完成判据不成立
 
-**本文件不写通过行。** 8 条 Scenario 已在真实判官上通过（probe 6/6、判据用例 5/5、strict rc=0，在 `cf8ea6a27` / `3f290ed6b` / `d4f902a26` 三个基线上复跑均绿）；但当前任务基线的公开 CI 是 **failure**，按完成判据「CI 绿 + acceptance 打到真实判点」两者同时成立才算完成，本 change 保持未过。
+本文件不写通过行。逐条命令与真实输出见同目录 `verify-20261223-100526.md`。
 
-本轮完整逐 Scenario / 逐任务裁决与复跑清单：`notes/verify-20261212-212323.md`。
+## 摘要
 
-## 1. CI（公开仓真实 run）
+| 面 | 结果 | 证据 |
+|---|---|---|
+| CI（卡面指定） | **no-run** | `gh run list --repo FindDataTechnology/platform --commit 020865d9a17549fbf20d83b5cb5fd57a795102e4 --limit 5 --json headSha,conclusion,status,databaseId` → `[]`（rc 0）；同 sha `gh api .../commits/<sha>` → 422 |
+| CI（HEAD/分支） | **no-run** | `--commit bde58b8b82…` → `[]`；`--branch drive/blueprint-authoring-skills` → `[]`；`gh pr list` → `[]`；`git ls-remote github 'refs/heads/drive/*'` 空；`.github/workflows/ci.yml:9-11` 只触发 PR / push main |
+| openspec | **pass** | `openspec validate blueprint-authoring-skills --strict` → `Change 'blueprint-authoring-skills' is valid` / `STRICT_RC=0` |
+| acceptance（Scenario 探针） | **pass 15/15** | `FP_PACKS_ROOT=/tmp/fp-clean-verify-20261223 node openspec/changes/blueprint-authoring-skills/notes/probe-scenarios.mjs` → `scenarios=15 pass=15 fail=0`、`11/11 + 4/4 covered`、`coverage=OK` / `PROBE_CLEAN_RC=0`（活 worktree pack 同 15/15） |
+| 负对照（探针会红） | 成立 | `/tmp/fp-neg-verify-20261223-r2` 给 `tide-reviewer` 塞 `blueprint-author: ["blueprint_drafts_list"]` → `scenarios=15 pass=6 fail=9` / `NEG_RC=1` |
+| **套件（HEAD 真实）** | **FAIL 1/47** | `node --test server/tide-topology.test.js` → `tests 47 / pass 46 / fail 1 / skipped 0` / `TEST_RC=1`；红 = `red: an unpinned blueprint-author entry (fullSurface or no allowTools) is the same face`，断言 `server/tide-topology.test.js:1425`（`fullSurface: no server-layer FORBIDDEN naming the unpinned home entry`）；`git show HEAD:server/tide-topology.js \| grep -cE "unpinned\|fullSurface"` → `0`；干净 pack 导出同 46/1 |
+| 车道闸 | pass | `node --test scripts/test-unit-shard-coverage.mjs` → `tests 8 / pass 8 / fail 0` / `GATE_RC=0` |
+| 无 pack 形状 | 记录 | `FP_PACKS_ROOT=/tmp/definitely-no-packs node --test server/tide-topology.test.js` → `tests 47 / pass 9 / fail 16 / skipped 22`（红数 16，与旧记录同） |
+| 核心流程（ego-browser） | N/A | 无 UI/HTTP 面；`grep` 零生产 importer；未出截图/录屏 |
 
-任务卡指定命令（原签出 `cf8ea6a27`）：
+## 逐任务判定
+
+| tasks.md | 判定 | 证据 |
+|---|---|---|
+| 1.1 / 1.3 / 3.1 | PASS | strict valid / rc 0 |
+| 1.2 | PASS（记账） | fleet-packs `f7d0b81` 干净 manifest 含 `blueprint_drafts_list` ×5 |
+| 2.1–2.37 | PASS（探针 15/15 + 套件 46/47） | 详版 §3.1；套件除新增解包测试外 46 条绿 |
+| 交付提交新增测试 `red: an unpinned blueprint-author entry…` | **FAIL（红）** | `server/tide-topology.test.js:1390` 用例、`:1425` 断言失败；HEAD `server/tide-topology.js` 无 `unpinned`/`fullSurface` 判官（grep 计数 0）；tasks.md 无对应条目 |
+| 3.2 端到端真机演练五步 | BLOCKED(needs-environment) | 需活舰队运行时（`fleet_draft` / `fleet_turns_read` / `propose_action` + owner 批准面）；本机无在跑舰队会话；未勾、未伪造 |
+| 3.3 归档 | 未做（归主理人） | 走 `openspec archive` 通道 |
+
+## 为什么停在 block（解除条件）
+
+1. **CI**：卡面基线 `020865d9a1` 与 HEAD `bde58b8b82` 均不在公开仓（422），分支未推 github、无 PR。
+   - 解除 A：推分支并开 PR（或合入 main）让 CI 对本树出 completed/success 真 run，回填 run id + 结论。
+2. **套件 1 红（交付树自身）**：HEAD 只在测试文件里加了 unpinned 判据的断言，`server/tide-topology.js` 无对应实现。
+   - 解除 B：补实现（或由提案/审核岗裁决该测试与 delta 的关系），使 `node --test server/tide-topology.test.js` 回 47/47。
+3. **判官不在公开 CI 车道**：`server/tide-topology.test.js` 声明 `workspace-only`，`scripts/unit-shard.mjs` 在无兄弟 `../fleet-packs` 时整文件摘除 ⇒ 公开 CI 对这套判据零执行。
+
+## 复跑清单
 
 ```bash
-$ gh run list --repo FindDataTechnology/platform \
-    --commit cf8ea6a2776353a9301952910128049212cb1cb8 \
-    --limit 5 --json headSha,conclusion,status,databaseId
-[]
-RC=0
+cd /Users/chengsishi/finddata/paas-tide-pump-wt-drive-blueprint-authoring-skills-wt
+
+# 1) CI
+gh run list --repo FindDataTechnology/platform --commit 020865d9a17549fbf20d83b5cb5fd57a795102e4 --limit 5 --json headSha,conclusion,status,databaseId   # → []
+gh api repos/FindDataTechnology/platform/commits/020865d9a17549fbf20d83b5cb5fd57a795102e4                                                               # → 422
+gh run list --repo FindDataTechnology/platform --branch drive/blueprint-authoring-skills --limit 10 --json headSha,conclusion,status,databaseId            # → []
+
+# 2) openspec
+openspec validate blueprint-authoring-skills --strict                     # → valid / rc 0
+
+# 3) acceptance（干净 pack 导出 + 探针）
+rm -rf /tmp/fp-clean-verify-20261223 && mkdir -p /tmp/fp-clean-verify-20261223
+git -C /Users/chengsishi/finddata/fleet-packs archive f7d0b81 | tar -x -C /tmp/fp-clean-verify-20261223
+FP_PACKS_ROOT=/tmp/fp-clean-verify-20261223 node openspec/changes/blueprint-authoring-skills/notes/probe-scenarios.mjs   # → 15/15, coverage=OK, rc 0
+
+# 4) 套件（HEAD 真实：1 红）
+node --test server/tide-topology.test.js                                  # → tests 47 / pass 46 / fail 1 / rc 1
+node --test --test-name-pattern="unpinned blueprint-author" server/tide-topology.test.js   # → tests 1 / pass 0 / fail 1
+git show HEAD:server/tide-topology.js | grep -cE "unpinned|fullSurface"   # → 0
+node --test scripts/test-unit-shard-coverage.mjs                          # → 8/8 / rc 0
+
+# 5) 台账
+node scripts/tide-regate.mjs bl-blueprint-authoring-skills--verify --role verifier --db /Users/chengsishi/.facet/tide.db
 ```
 
-- 精确 commit `cf8ea6a27` 是 gitee 侧提交，公开镜像不存在（`gh api .../commits/cf8ea6a27…` → HTTP 422）→ no-run；它只经快照被 CI 覆盖。
-- **当前判点**：任务行 baseSha 前移到 `d4f902a26`（新 wave），`giteeBaseOf` 同为 `d4f902a26`；`mapThroughSnapshot` 映射到快照 **`49b52e78599cd8b8b0ceff0f954db66027643983`**（`snapshot: paas gitee/main d4f902a26`）：
-  - `CI`：completed/**failure**，run **`48981398333`**
-  - `image`：completed/success，run `48981398343`
-  - `image-build-check`：completed/success，run `48981398234`
-- **三红明细（全部属 `add-human-tide` lane，与本 change 无交集）**：
-  - `lint → contracts → typecheck → locales → build`：2 errors —— `facet/tide-intervention-routes.js:42:7 lint/correctness/noUnusedVariables`（`IMPLEMENTER_CHECKS` 未使用）＋ `facet/tide-intervention-routes.test.mjs:43:86 lint/suspicious/noAssignInExpressions`。
-  - `unit (shard 1/8)`：`test/facet-plugin-host.test.mjs:613` `✖ ac-oct-2 判据：作用域内没有新增命中，每一处存量命中都被蓝图逐行分类` —— `AssertionError: 新增的 hosted/isCloud/PAAS_MODE 命中必须先在蓝图里分类（ac-oct-2）`。
-  - `unit (shard 4/8)`：`scripts/test-facet-image-files.mjs:119` `✖ Dockerfile facet COPY 清单 = facet/index.js 的可达闭包` —— `缺 COPY：facet/tide-human-board.js` / `facet/tide-intervention-routes.js` 被 `facet/index.js` 可达但未在 Dockerfile facet COPY 清单里。
-- 中途基线 `3f290ed6b` 的快照 `594e68942`（CI `48979032209`）曾是 success（ci 判点短暂为 pass 的窗口）；调度在同轮把 wave 基线前移到 `d4f902a26` 后判点变红。
-
-**为什么公开 CI 不执行本 change 的判官**：`server/tide-topology.test.js:18` 声明 `workspace-only`；公开树形状复现 `workspacePresent=false / declaresWorkspaceOnly=true / skippedIncludes=true`，`scripts/unit-shard.mjs` 整文件摘除 → 5 条判官只在 workspace 车道执行（tasks 残余 R3/R4，审核岗已记录）。
-
-## 2. openspec
-
-```bash
-$ openspec validate blueprint-authoring-skills --strict
-Change 'blueprint-authoring-skills' is valid
-STRICT_RC=0
-```
-
-## 3. Acceptance（真实判官，摘要；`d4f902a26` 上复跑）
-
-```bash
-$ node openspec/changes/blueprint-authoring-skills/notes/probe-scenarios.mjs
-pack sha256 = 87cda3344e2f        # fleet-packs @ eb22904，活 pack
-PASS  R1S1 / R1S2 / R2S1 / R2S2 / R3S1 / R3S2
-scenarios=6 pass=6 fail=0
-PROBE_RC=0
-# R3S1：proposer mcpServers=["fd-memory","blueprint-author"]，ok=true errors=0
-# R3S2：drop memory_query / memory_read_page → must keep '<tool>' 两条红
-
-$ node --test --test-name-pattern="proposer's blueprint face|blueprint_drafts_list|server-scoped duty|memory duty is pinned" server/tide-topology.test.js
-ℹ tests 5 / pass 5 / fail 0        RC=0
-
-$ node --test server/tide-topology.test.js
-ℹ tests 29 / pass 28 / fail 1      RC=1
-# 唯一红 = :459 cli verbs（merge-steward-lane pending 判据，别簇、workspace-only），非本 change
-
-$ FP_PACKS_ROOT=/tmp/definitely-no-packs node --test server/tide-topology.test.js
-ℹ tests 29 / pass 7 / fail 16 / skipped 6   # 基线 27/7/16/4 + 2 skips，红数不增
-
-$ node --test scripts/test-unit-shard-coverage.mjs
-ℹ tests 8 / pass 8 / fail 0        RC=0
-```
-
-逐 Scenario 映射（完整表见 `notes/verify-20261212-212323.md` §3）：R1S1/R1S2 → `server/tide-topology.test.js:350` 用例 + probe；R2S1 → `:181`；R2S2 → `:195`；R3S1 → `:157` + probe（活 pack `ok=true errors=0`）；R3S2 → `:119`（`must keep` 判别词）；`tide-proposer-recon` MODIFIED S1/S2 → 同 R1S1 判官。**全部 PASS。**
-
-## 4. 核心流程
-
-本 change 无 HTTP/UI 面：`grep` 无生产 importer（只有 `lib/pack-manifest.js:2698` 一句注释），`validateTideTopology` 只被测试/探针调用 → ego-browser **N/A**，不伪造截图。tasks 3.2 五步真机链维持 **BLOCKED(needs-environment)**（需活舰队运行时）。
-
-## 5. gate 结算
+## 台账结算（FINAL STEP，原样输出）
 
 ```bash
 $ node scripts/tide-regate.mjs bl-blueprint-authoring-skills--verify --role verifier --db /Users/chengsishi/.facet/tide.db
-（末次真实输出见本轮交卷回执）
+[tide-regate] browser base URL: http://127.0.0.1:19223 (cluster-steel)
+  ci branch point: recorded base a4e25f567 drifted past the lane fork (not an ancestor of 844160764); judging the true branch point db56623b7
+bl-blueprint-authoring-skills--verify [blocked] → verdict block (missing: ci,acceptance)
+  file-whitelist: pass — 292 path(s) outside derived scope — recorded, not blocking
+  ci: fail — CI: failure [base recomputed: a4e25f567 → db56623b7]
+  acceptance: fail — 1 acceptance item(s) not pass: verify-verdict
+  openspec: pass
+  lint: pass
+  review row: already block (round 1) — no duplicate filed
+  blocked transition skipped: already_blocked
+REGATE_RC=1
 ```
 
-## 6. 残余与解除条件
-
-- 三条 CI 红全部属 `add-human-tide` lane 的新合入代码（`facet/tide-human-board.js`、`facet/tide-intervention-routes.js` 及 ac-oct-2 分类），与本 change 无交集；修掉它们、快照 CI 转绿后重跑本卡 gate 即可。
-- `server/tide-topology.test.js:459` 文件级唯一红属 `merge-steward-lane` pending 判据；本 change 的 5 条判官全绿。
-- tasks 3.2 真机演练 BLOCKED(needs-environment)；归档属主理人。
-
-## 7. 复跑
-
-```bash
-cd /Users/chengsishi/finddata/paas-tide-drive-blueprint-auth-wt
-gh run list --repo FindDataTechnology/platform --commit cf8ea6a2776353a9301952910128049212cb1cb8 --limit 5 --json headSha,conclusion,status,databaseId
-gh run list --repo FindDataTechnology/platform --commit 49b52e78599cd8b8b0ceff0f954db66027643983 --limit 5 --json name,status,conclusion,databaseId
-gh run view 48981398333 --repo FindDataTechnology/platform --json jobs
-openspec validate blueprint-authoring-skills --strict
-node openspec/changes/blueprint-authoring-skills/notes/probe-scenarios.mjs
-node --test --test-name-pattern="proposer's blueprint face|blueprint_drafts_list|server-scoped duty|memory duty is pinned" server/tide-topology.test.js
-node scripts/tide-regate.mjs bl-blueprint-authoring-skills--verify --role verifier --db /Users/chengsishi/.facet/tide.db
-```
+`1 = block（fail）`。regate 落盘 `notes/verify-1797991585331.md`（verdict block / byRole verifier / 2026-12-23T02:06:25.331Z）；台账 `task_ledger` 行 `status=blocked`、新 `task.gate` 事件 id 447757；`wave_reviews` 已有 block 行（id 2715，reviewer `tide-verifier`）未重复落行。本文件不写通过行（任务卡 acceptance `verify-verdict` 未满足 → 卡片停在未过）。
