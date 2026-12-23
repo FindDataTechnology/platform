@@ -339,7 +339,9 @@ test("backfillChangesFromDisk：真实 openspec/changes（含 archive）回填�
   // 本 change 自身：phase/文件面/契约字段完整
   const row = first.rows.find((r) => r.change_id === "tide-change-db-first");
   assert.ok(row, "回填缺 tide-change-db-first 行");
-  assert.equal(row.phase, "planned");
+  // 归档前 phase=planned；merge 轮 openspec archive 之后，同一 change 的合法 phase 是 archived。
+  const liveDir = fs.existsSync(path.join(REPO, "openspec/changes/tide-change-db-first"));
+  assert.equal(row.phase, liveDir ? "planned" : "archived");
   assert.equal(row.blueprint_id, "us-tide-change-db-first");
   assert.match(row.intent, /# Proposal: tide-change-db-first/);
   assert.ok(row.files_union.includes("lib/tide-change-store.js"), "files_union 缺 lib/tide-change-store.js");
