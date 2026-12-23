@@ -1,0 +1,17 @@
+# us-tide-merge-queue-preview-ci 的三条验收场景：A1→预览绿原子落 main、红只退该批；A2→main 红只 fix-forward 不连坐；A3→mergeQueue 策略生效。
+scenarios:
+  - story: us-tide-merge-queue-preview-ci
+    scenario: A1
+    kind: command-succeeds
+    command: node --test scripts/test-tide-merge-queue-preview-ci.mjs
+    expect: "pass"
+  - story: us-tide-merge-queue-preview-ci
+    scenario: A2
+    kind: command-succeeds
+    command: node --test scripts/test-tide-merge-queue-preview-ci.mjs
+    expect: "pass"
+  - story: us-tide-merge-queue-preview-ci
+    scenario: A3
+    kind: command-succeeds
+    command: node --test scripts/test-tide-merge-queue-preview-ci.mjs
+    expect: "pass"
