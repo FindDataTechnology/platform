@@ -2,6 +2,12 @@
 
 > 机器可读计划见 `tasks.yaml`（派发器唯一读取）；本文件是人读投影。
 
+> ⚠ **REWORK（2026-12-23）**：上一轮 review-verify 判 **fail/blocked**。本轮必须逐条修复
+> `openspec/changes/facet-work-runtime/notes/review.md` 的 must-fix #1–#4（含负向对照测试）：
+> (1) working 中 cancel 不得再翻成 committed；(2) canceled 任务不得被 run-now/resume 复活；
+> (3) `allowed_harnesses` 必须在 `facet work` 执行路径生效；(4) `facet work up` 在 tick 在飞时收到
+> SIGTERM 必须等待并写出 `stopped` 事件。修完复跑相关 `node --test` 全绿。
+
 ## 1. 实现
 
 - [x] **1.1 内核会话执行器与过期租约恢复**（tide-implementer，doubao，priority 200）

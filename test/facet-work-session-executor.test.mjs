@@ -366,6 +366,114 @@ test("settlement clears persisted lease metadata (no stale holder/expiry on comm
   assert.equal(deferredStore.getTask("deferred-lease").leaseHolder, null);
 });
 
+test("cancel while a session turn is in flight stays abandoned — settlement never flips it to committed", async () => {
+  const store = createWorkStore({ backend: "memory" });
+  let releaseTurn;
+  let markStarted;
+  const started = new Promise((resolve) => { markStarted = resolve; });
+  const gate = new Promise((resolve) => { releaseTurn = resolve; });
+  let stops = 0;
+  const executor = createSessionHarnessExecutor({
+    openSession: async () => ({
+      async turn() {
+        markStarted();
+        await gate;
+        return { text: "ok", stopReason: "end_turn" };
+      },
+      async stop() { stops += 1; },
+    }),
+  });
+  const engine = createWorkEngine({ store, holder: "A", executors: [executor] });
+  engine.declare(recurringHarnessCard("cancel-race"), { now: T0 });
+
+  const running = engine.runNow("cancel-race", { now: T0 });
+  await started;
+  const cancelled = engine.cancel("cancel-race", { now: T0 + 1_000 });
+  assert.equal(cancelled.state, "abandoned", "cancel takes effect while the turn is in flight");
+  assert.equal(cancelled.nextAt, null);
+
+  releaseTurn();
+  const result = await running;
+  assert.equal(result.state, "abandoned", "an in-flight settlement must not become committed");
+  assert.notEqual(result.state, "committed");
+  assert.equal(stops, 1, "the executor still stops its session exactly once");
+
+  const task = engine.get("cancel-race");
+  assert.equal(task.state, "abandoned");
+  assert.equal(task.nextAt, null);
+  assert.equal(task.leaseHolder, null);
+  assert.equal(task.leaseExpiresAt, null);
+  assert.equal(store.listRecords("ledger", { taskId: "cancel-race" }).length, 0, "no pass ledger row is fabricated for a cancelled run");
+  assert.equal(store.listRecords("evidence", { taskId: "cancel-race" }).length, 0);
+  assert.equal(store.listRecords("run", { taskId: "cancel-race" }).length, 0);
+
+  const laterTick = await engine.tick(T0 + 5 * MIN);
+  assert.equal(laterTick.triggers.length, 0);
+  assert.equal(engine.get("cancel-race").state, "abandoned");
+});
+
+test("cancelled task is not revived by run-now or resume; deferred complete after cancel is a no-op", async () => {
+  const store = createWorkStore({ backend: "memory" });
+  let turns = 0;
+  const executor = createSessionHarnessExecutor({
+    openSession: async () => ({
+      async turn() {
+        turns += 1;
+        return { text: "ok", stopReason: "end_turn" };
+      },
+      async stop() {},
+    }),
+  });
+  const engine = createWorkEngine({ store, holder: "A", executors: [executor] });
+  engine.declare(recurringHarnessCard("cancel-stays"), { now: T0 });
+  const cancelled = engine.cancel("cancel-stays", { now: T0 + 1_000 });
+  assert.equal(cancelled.state, "abandoned");
+  assert.equal(cancelled.nextAt, null);
+
+  await assert.rejects(
+    () => engine.runNow("cancel-stays", { now: T0 + MIN }),
+    (err) => err.code === "TERMINAL_STATE",
+    "run-now must refuse an abandoned task",
+  );
+  assert.throws(
+    () => engine.resume("cancel-stays", { now: T0 + MIN }),
+    (err) => err.code === "TERMINAL_STATE",
+    "resume must refuse an abandoned task",
+  );
+  const afterRefusals = engine.get("cancel-stays");
+  assert.equal(afterRefusals.state, "abandoned");
+  assert.equal(afterRefusals.nextAt, null);
+  assert.equal(turns, 0);
+  assert.equal(store.listRecords("ledger", { taskId: "cancel-stays" }).length, 0);
+
+  const tick = await engine.tick(T0 + 5 * MIN);
+  assert.equal(tick.triggers.length, 0);
+  assert.equal(engine.get("cancel-stays").state, "abandoned");
+
+  // A deferred worker finishing after cancel must not settle the abandoned row.
+  const deferredStore = createWorkStore({ backend: "memory" });
+  const deferredExecutor = {
+    name: "deferred-harness",
+    kind: "harness",
+    capabilities: [],
+    async execute() { return { deferred: true, output: "" }; },
+  };
+  const deferredEngine = createWorkEngine({ store: deferredStore, holder: "D", executors: [deferredExecutor] });
+  deferredEngine.declare(recurringHarnessCard("cancel-deferred"), { now: T0 });
+  await deferredEngine.tick(T0 + MIN);
+  assert.equal(deferredEngine.get("cancel-deferred").state, "working");
+  deferredEngine.cancel("cancel-deferred", { now: T0 + MIN + 1_000 });
+  const completed = await deferredEngine.complete("cancel-deferred", {
+    evidence: { success: true, output: "ok" },
+    now: T0 + 2 * MIN,
+  });
+  assert.equal(completed.settled, false);
+  const stillCancelled = deferredEngine.get("cancel-deferred");
+  assert.equal(stillCancelled.state, "abandoned");
+  assert.equal(stillCancelled.nextAt, null);
+  assert.equal(deferredStore.listRecords("ledger", { taskId: "cancel-deferred" }).length, 0);
+});
+
 test("kernel index exports the session harness executor and reports the work route healthy", () => {
   assert.equal(typeof kernelSessionExecutor, "function");
   assert.equal(kernelSessionExecutor, createSessionHarnessExecutor);

@@ -1018,6 +1018,22 @@ export function createWorkEngine({
   }
 
   function settleWithEvidence(task, evidence, { nowMs, executor, catchUp = false, missed = 0, manual = false, startedAt = nowMs, windowStart = null } = {}) {
+    // The persisted row is the source of truth: while an executor awaited its
+    // turn, another caller may have cancelled the task (`abandoned`). An
+    // in-flight cancellation wins — settlement MUST NOT flip an abandoned row
+    // back to `produced`/`committed`; it only drops the stale lease metadata
+    // and reports the skipped settlement.
+    const persisted = store.getTask(task.id);
+    if (persisted) task = persisted;
+    if (task.state === "abandoned") {
+      task.leaseHolder = null;
+      task.leaseExpiresAt = null;
+      delete task.deferred;
+      delete task.pendingWindow;
+      task.updatedAt = nowMs;
+      store.putTask(task);
+      return { taskId: task.id, state: "abandoned", skipped: true, reason: "task is abandoned" };
+    }
     // Settlement ends the task lease: clear the persisted holder/expiry here so
     // the read face never shows a settled row still owned by a worker. The
     // deferred path keeps them on purpose until `complete()` settles it, and
@@ -1351,6 +1367,11 @@ export function createWorkEngine({
       const nowMs = toMs(now);
       const task = store.getTask(id);
       if (!task) return null;
+      // Terminal rows are not revived by resume: a cancelled (`abandoned`) or
+      // already-not-executed task stays exactly where it is.
+      if (task.state === "abandoned" || task.state === "not_executed") {
+        fail("TERMINAL_STATE", `task '${id}' is ${task.state}; resume does not revive a terminal task`, { state: task.state });
+      }
       task.paused = false;
       task.pausedAt = null;
       // Resume continues from the next FUTURE window; paused windows are not
@@ -1364,7 +1385,14 @@ export function createWorkEngine({
       const task = store.getTask(id);
       if (!task) return null;
       if (task.state === "not_executed") fail("TERMINAL_STATE", `task '${id}' is already not_executed`);
-      return patch(task, "abandoned", { updatedAt: toMs(now), nextAt: null });
+      delete task.deferred;
+      delete task.pendingWindow;
+      return patch(task, "abandoned", {
+        updatedAt: toMs(now),
+        nextAt: null,
+        leaseHolder: null,
+        leaseExpiresAt: null,
+      });
     },
     delete(id) {
       return store.deleteTask(id);
@@ -1375,6 +1403,7 @@ export function createWorkEngine({
       const task = store.getTask(id);
       if (!task) fail("NO_TASK", `no work task '${id}'`);
       if (task.state === "not_executed") fail("TERMINAL_STATE", `task '${id}' is already not_executed`);
+      if (task.state === "abandoned") fail("TERMINAL_STATE", `task '${id}' is abandoned (cancelled) and cannot run again`, { state: "abandoned" });
       // A paused row does not run — manual fire included. Before this guard a
       // fire on a paused task entered `working`, the host refused the turn
       // ("task is paused") and the row stayed working forever; the later
