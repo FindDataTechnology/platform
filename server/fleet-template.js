@@ -16,6 +16,7 @@ import cronParser from "cron-parser";
 import { validateOrchestration, CARRIERS } from "./fleet-orchestration.js";
 import { unknownPromptPlaceholders } from "./prompt-placeholders.js";
 import { validateOrgans } from "../lib/agent-role.js";
+import { validateBench } from "../lib/pack-bench.js";
 
 // Minimal cron check (the engine's own parser, applied standalone): this
 // module is also imported by the GATEWAY process (pack pre-validation), so it
@@ -444,6 +445,15 @@ export function parseFleetTemplate(manifest) {
   if (!manifest || typeof manifest !== "object") return { ok: false, error: "manifest must be an object" };
   const section = manifest.fleet;
   if (section === undefined || section === null) return { ok: false, error: "no fleet section", code: "fleet_missing" };
+  // 知验台声明块（openspec: add-bench-ontology-event-awareness）：团队规格里带
+  // `bench` 块时，复用 lib/pack-bench.js 的同一 validateBench——缺事件层
+  // （ontology）或形状错就拒收并指名字段，绝不另造第二套校验器。
+  if (manifest.bench !== undefined && manifest.bench !== null) {
+    const benchErrors = validateBench(manifest.bench, "bench");
+    if (benchErrors.length) {
+      return { ok: false, error: benchErrors[0].error, code: benchErrors[0].code, errors: benchErrors };
+    }
+  }
   if (typeof section !== "object" || Array.isArray(section)) {
     return { ok: false, error: "fleet section must be an object" };
   }
