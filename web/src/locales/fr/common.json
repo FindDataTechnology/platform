@@ -293,6 +293,13 @@
       "sectionSkills": "Compétences",
       "noMatches": "Aucune commande correspondante"
     },
+    "roleMention": {
+      "sectionPresets": "Préréglages",
+      "sectionMembers": "Membres d'équipe",
+      "noMatches": "Aucun rôle correspondant",
+      "fromFleet": "depuis {{fleet}}",
+      "current": "actuel"
+    },
     "cmd": {
       "model": "changer ou afficher le modèle actif",
       "new": "démarrer une nouvelle session de discussion",

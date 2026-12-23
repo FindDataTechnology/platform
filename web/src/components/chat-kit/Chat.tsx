@@ -4,6 +4,12 @@
 // user prompt from the LAST assistant turn. Also owns the outline rail
 // (add-chat-outline): a floating user-turn index over the transcript's right
 // edge whose entries jump to a turn via jumpToTurn.
+//
+// Fan-out (conversation-multi-agent-ux D5/D6): a single user turn may have
+// multiple assistant responses (one per @-mentioned role). Each assistant turn
+// carries a `roleTurnId`; turns with the same `roleTurnId` are the same role's
+// streaming continuation. Different `roleTurnId`s for the same user turn are
+// separate role cards — rendered independently, not merged.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Clock } from "lucide-react";
@@ -13,7 +19,7 @@ import { UserTurn } from "./UserTurn";
 import { AssistantTurn } from "./AssistantTurn";
 import { AssistantTurnKit } from "./AssistantTurnKit";
 import { chatKitComponentsEnabled } from "@/lib/chat-kit-flag";
-import type { ClientMessage } from "@platform/core";
+import type { ClientMessage, ChatTurn } from "@platform/core";
 
 interface Props {
   send: (m: ClientMessage) => void;
@@ -35,6 +41,29 @@ const WINDOW_STEP = 50;
 // Render-component switch (unify-outward §1.2). Read once at module scope so
 // one build has one shape; OFF keeps the store-bound AssistantTurn.
 const KIT_COMPONENTS = chatKitComponentsEnabled();
+
+/** Group turns into "conversation rounds": each user turn + its following assistant turns. */
+function groupTurnsIntoRounds(turns: ChatTurn[]): Array<{ user: ChatTurn; assistants: ChatTurn[] }> {
+  const rounds: Array<{ user: ChatTurn; assistants: ChatTurn[] }> = [];
+  let currentUser: ChatTurn | null = null;
+  let currentAssistants: ChatTurn[] = [];
+
+  for (const t of turns) {
+    if (t.role === "user") {
+      if (currentUser) {
+        rounds.push({ user: currentUser, assistants: currentAssistants });
+      }
+      currentUser = t;
+      currentAssistants = [];
+    } else if (t.role === "assistant" && currentUser) {
+      currentAssistants.push(t);
+    }
+  }
+  if (currentUser) {
+    rounds.push({ user: currentUser, assistants: currentAssistants });
+  }
+  return rounds;
+}
 
 export function Chat({ send, onPrefill }: Props) {
   const { t } = useTranslation();
@@ -132,6 +161,9 @@ export function Chat({ send, onPrefill }: Props) {
   const visibleCount = Math.min(windowSize, turns.length);
   const remaining = Math.max(hiddenCount, Math.max(0, transcriptTotal - visibleCount));
   const showLoadEarlier = transcriptHasMore || remaining > 0;
+
+  // Group visible turns into rounds for rendering (fan-out support).
+  const visibleRounds = useMemo(() => groupTurnsIntoRounds(visible), [visible]);
 
   // Last-of-role flags over the COMPLETE list (edit/regenerate target the
   // actual last turns even when earlier ones are windowed out) — one O(n)
@@ -274,35 +306,42 @@ export function Chat({ send, onPrefill }: Props) {
                 {t("chat.loadEarlier", { count: remaining })}
               </button>
             )}
-            {visible.map((t, vi) => {
-              // Absolute index into the complete list — the last-of-role flags
-              // must keep targeting the true tail, not the window's edge.
-              const i = hiddenCount + vi;
-              const isLastUser = t.role === "user" && i === lastUserIndex;
-              const isLastAssistant = t.role === "assistant" && i === lastAssistantIndex;
+            {visibleRounds.map((round) => {
+              const userTurn = round.user;
+              const userAbsoluteIdx = turns.findIndex((t) => t.id === userTurn.id);
+              const isLastUser = userAbsoluteIdx === lastUserIndex;
               return (
-                <div key={t.id} id={`turn-${t.id}`}>
-                  {t.role === "user" ? (
+                <div key={userTurn.id} className="flex flex-col gap-3">
+                  <div id={`turn-${userTurn.id}`}>
                     <UserTurn
-                      text={t.text}
-                      taskSummary={t.taskSummary}
-                      onEdit={isLastUser && !t.taskSummary ? () => onPrefill(t.text) : undefined}
+                      text={userTurn.text}
+                      taskSummary={userTurn.taskSummary}
+                      onEdit={isLastUser && !userTurn.taskSummary ? () => onPrefill(userTurn.text) : undefined}
                     />
-                  ) : KIT_COMPONENTS ? (
-                    <AssistantTurnKit turn={t} />
-                  ) : (
-                    <AssistantTurn
-                      turn={t}
-                      onRegenerate={
-                        isLastAssistant && lastUserText
-                          ? () => {
-                              useChatStore.getState().submitPrompt(lastUserText, true);
-                              send({ type: "prompt", text: lastUserText });
+                  </div>
+                  {round.assistants.map((assistantTurn) => {
+                    const absoluteIdx = turns.findIndex((t) => t.id === assistantTurn.id);
+                    const isLastAssistant = absoluteIdx === lastAssistantIndex;
+                    return (
+                      <div key={assistantTurn.id} id={`turn-${assistantTurn.id}`}>
+                        {KIT_COMPONENTS ? (
+                          <AssistantTurnKit turn={assistantTurn} />
+                        ) : (
+                          <AssistantTurn
+                            turn={assistantTurn}
+                            onRegenerate={
+                              isLastAssistant && lastUserText
+                                ? () => {
+                                    useChatStore.getState().submitPrompt(lastUserText, true);
+                                    send({ type: "prompt", text: lastUserText });
+                                  }
+                                : undefined
                             }
-                          : undefined
-                      }
-                    />
-                  )}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               );
             })}

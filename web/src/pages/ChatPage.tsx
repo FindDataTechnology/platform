@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Menu } from "lucide-react";
+import { Menu, BarChart2 } from "lucide-react";
 import { useChatStore } from "@platform/core";
-import { Chat, ChatHeader, ChatHeaderKit, ChatWelcome, Composer, ConversationShell, PendingLane, PlanPanel, WakeStrip } from "@/components/chat-kit";
+import { Chat, ChatHeader, ChatHeaderKit, ChatWelcome, Composer, ConversationShell, ConversationUsageDetails, PendingLane, PlanPanel, WakeStrip } from "@/components/chat-kit";
 import { chatKitComponentsEnabled, chatKitEnabled } from "@/lib/chat-kit-flag";
 import { useBranding } from "@/hooks/useAppConfig";
 import { parseDomainEntry } from "@/lib/domainEntry";
@@ -295,6 +295,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
 
   const [draft, setDraft] = useState("");
   const [focusTick, setFocusTick] = useState(0);
+  const [usageDetailsOpen, setUsageDetailsOpen] = useState(false);
   const prefillComposer = (text: string) => {
     setDraft(text);
     setFocusTick((n) => n + 1);
@@ -581,6 +582,19 @@ export function ChatPage({ send, onToggleNav }: Props) {
           ) : (
             <>
               {kitComponents ? <ChatHeaderKit send={sendWithContext} /> : <ChatHeader send={sendWithContext} />}
+              {/* Usage details button (conversation-multi-agent-ux D3) */}
+              <div className="flex items-center justify-end px-4 py-2 border-b border-border">
+                <button
+                  type="button"
+                  onClick={() => setUsageDetailsOpen(true)}
+                  aria-label={t("chat.usageDetails.title")}
+                  className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                  data-testid="usage-details-button"
+                >
+                  <BarChart2 className="h-4 w-4" />
+                  <span>{t("chat.usageDetails.button")}</span>
+                </button>
+              </div>
               {clusterTerminatedNotice && (
                 <div
                   data-testid="cluster-terminated-banner"
@@ -787,6 +801,13 @@ export function ChatPage({ send, onToggleNav }: Props) {
       ) : (
         conversationPane
       )}
+
+      {/* Conversation usage details drawer (conversation-multi-agent-ux D3) */}
+      <ConversationUsageDetails
+        open={usageDetailsOpen}
+        onClose={() => setUsageDetailsOpen(false)}
+        priceTable={[]} // TODO: wire up price table from server when available
+      />
 
     </main>
   );

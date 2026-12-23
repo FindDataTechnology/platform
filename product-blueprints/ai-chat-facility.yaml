@@ -22,8 +22,8 @@
 #
 # 注册状态：能力面蓝图（与 facet-core / wanxing-runtime 同层），不进 domains.json。
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-17
+version: 3
+updated: 2026-12-19
 
 vision: >-
   聊天不再是「一问一答的输入框」，而是把 agent 的工作过程直接摊开给人看：
@@ -49,6 +49,10 @@ outcomes:
     text: 任何网站一行脚本嵌入，身份/配额/主题由宿主声明，组件不猜
   - id: oc-chat-no-external-image
     text: 部署面零外部镜像依赖（chatwoot 的死因）
+  - id: oc-chat-multi-agent-visible
+    text: 多角色 / 多 harness 的回答在对话流里逐卡署名（角色 · 模型 · harness），同轮并列、互不串味
+  - id: oc-chat-usage-accountable
+    text: 每一次对话的 token 消耗可查、可按角色/模型/harness/轮次分布、历史回载不丢（opencode 式对话详情）
 
 roles:
   - id: r-product
@@ -60,6 +64,9 @@ roles:
   - id: r-visitor
     name: 终端用户（访客）
     wants: 看得懂 agent 在做什么，能回到上一版答案
+  - id: r-team-lead
+    name: 智能体团队管理者
+    wants: 知道智能体团队里每个角色、模型、harness 各花了多少 token，据此迭代和管理团队
 
 user_stories:
   - id: us-chat-ai-native-turns
@@ -142,10 +149,137 @@ user_stories:
     links:
       changes:
         - ai-chat-facility-story-evidence
+  - id: us-chat-multi-agent-harness-turns
+    title: 多 agent / 多 harness 回答署名与并列展示
+    as_a: 终端用户
+    i_want: 在对话流里一眼看出每条回答是哪个角色、哪个模型、哪个 harness 给的；多个角色并行作答时同屏并列、各自成卡
+    so_that: 不用猜是谁在答，能对照不同角色与 harness 的输出
+    status: ready
+    roles: [r-visitor]
+    acceptance:
+      - id: A1
+        given: "任一 assistant 回合（来自某对话 preset 或团队成员，走任一 harness）"
+        when: "渲染该回合"
+        then: "回合头部显示「角色名 · 模型 · harness」三个身份字段，值来自服务端随回合下发的元数据；负例：未上报 harness/model 的旧回合显示缺失占位或省略该字段，不伪造也不张冠李戴"
+      - id: A2
+        given: "同一轮用户消息被多个角色回答（@ 多角色 fan-out 或团队多成员）"
+        when: "渲染该轮"
+        then: "每个角色渲染为独立署名的回答卡（各自的工具轨迹、状态、token 脚注），互不并入同一条正文；负例：单角色回合只渲染一张卡，不出现空壳角色卡"
+      - id: A3
+        given: "角色甲在回合中调用了工具/子代理，角色乙未调用"
+        when: "展开该轮"
+        then: "工具轨迹只出现在甲卡内（含名称/参数摘要/状态/耗时），乙卡不出现空轨迹块"
+
+    links:
+      changes: [conversation-multi-agent-ux]
+  - id: us-chat-role-mentions
+    title: 输入框 @ 一个或多个角色直接回答
+    as_a: 终端用户
+    i_want: 在对话框里 @ 一个或多个角色（对话预设 / 智能体团队成员），让他们直接回答
+    so_that: 不用切换会话或把问题转述一遍
+    status: ready
+    roles: [r-visitor]
+    acceptance:
+      - id: A1
+        given: "输入框键入 @"
+        when: "弹出角色候选"
+        then: "候选 = 当前 cell 已装 pack 声明的对话 preset + 用户自建 preset + 当前所属智能体团队中 persona-backed 成员（按团队成员标题寻址）；非 persona 成员（cluster/tool/a2a）不出现在可选项；负例：手输 @ 一个不存在/已删角色并发送时，提示未知角色并拒绝发送（不静默丢掉 @）"
+      - id: A2
+        given: "用户发送「@角色A 问题」"
+        when: "回合结束"
+        then: "由角色 A 作为回答者回复，回合署名 = A（preset 名或团队标题）；不 @ 时与现状逐一致（单 active agent 回答，服务端不额外起角色）"
+      - id: A3
+        given: "用户 @ 了 N≥2 个角色并发送同一问题"
+        when: "服务端收到"
+        then: "对每个角色各起一个独立回合并行 fan-out：各自产出独立署名回答卡、各自 usage 与状态；单角色失败只把该卡标 error 不拖垮其他卡；重复 @ 同一角色去重只答一次；任一角色可被单独停止；负例：N=1 不产生第二张空卡"
+      - id: A4
+        given: "多个角色被同轮 @"
+        when: "角色甲生成回答"
+        then: "甲的上下文只含用户原问题（与共享会话历史），不含同轮其他角色的回答内容（不串味）；每个角色回合记录带 mention_target 归属可在日志/详情查证"
+
+    links:
+      changes: [conversation-multi-agent-ux]
+  - id: us-chat-composer-turn-details
+    title: 对话框与对话细节——@ 选择器、角色 chip 与回合元信息
+    as_a: 终端用户
+    i_want: 在输入框里顺手 @ 人、看清已选角色；回看时每回合的署名/时间/状态/token 都清楚
+    so_that: 输入与回看都可靠，不混乱
+    status: ready
+    roles: [r-visitor]
+    acceptance:
+      - id: A1
+        given: "输入框为空或有草稿"
+        when: "输入 @ 打开角色选择器"
+        then: "支持 ↑↓ 选择、Enter 选中、Esc 关闭且不清空草稿、输入字符过滤；@ 选择器与既有 / 斜杠命令选择器互斥（输入 / 只弹命令，词首 @ 才弹角色）；负例：邮件式 a@b 的中间态不弹选择器"
+      - id: A2
+        given: "已从选择器选中 1..N 个角色"
+        when: "在输入框编辑或发送"
+        then: "每个被 @ 的角色显示为原子 chip，退格一次删一个 chip；发送载荷带结构化 mentions: [{kind, id, title}] 而不是裸文本 @xxx"
+      - id: A3
+        given: "任一回合（用户/助手/多角色 fan-out）"
+        when: "查看回合头部"
+        then: "显示署名（角色/模型/harness）、时间、状态（streaming/done/error/interrupted）与 token 脚注；历史回载与实时回合用同一组件同构渲染"
+
+    links:
+      changes: [conversation-multi-agent-ux]
+  - id: us-chat-token-usage-breakdown
+    title: 对话详情页——token 消耗与分布（opencode 式）
+    as_a: 智能体团队管理者
+    i_want: 在对话详情页看到本次与历史对话的 token 总消耗与分布（按角色/模型/harness/轮次，含缓存与推理细分），知道钱花在哪
+    so_that: 迭代和管理智能体团队有数据依据
+    status: ready
+    roles: [r-team-lead, r-visitor]
+    acceptance:
+      - id: A1
+        given: "任一回合完成（含 @ 多角色 fan-out 的每个角色回合，以及该回合内的子代理消耗）"
+        when: "写入会话历史"
+        then: "该回合记录带 usage 字段（inputTokens/outputTokens/cacheReadTokens/cacheWriteTokens/reasoningTokens 与子代理用量，运行时没报的字段留空），重新加载会话后仍能看到逐轮 token 脚注；负例：运行时未报 usage 的回合显示「未上报」而不是 0"
+      - id: A2
+        given: "一个含 N 轮的会话"
+        when: "打开该会话的对话详情页/侧栏"
+        then: "显示会话总计输入/输出/合计 token 与轮数，且总计 = 各轮之和（可由 fixture 验算）；有价目时显示成本估算并标价目版本戳与「估算非账单」；负例：无价目时显示未定价，不显示 0 元"
+      - id: A3
+        given: "会话里有多角色/多模型/harness"
+        when: "查看分布区"
+        then: "分别给出 按角色、按模型、按 harness 的 token 分布（占比 + 数值），可下钻到对应轮次；负例：未报 usage 的回合统一进「未上报」桶且不混入占比分母（分母 = Σ 已上报）"
+      - id: A4
+        given: "一轮 @ 了角色 A 和 B，各自 usage 不同"
+        when: "打开对话详情"
+        then: "A、B 的 token 分别归到各自角色名下（不合并为一条会话总账），各角色卡脚注数值与分布区数值一致"
+
+    links:
+      changes: [conversation-multi-agent-ux]
+  - id: us-chat-shared-surface-facet-yizuo
+    title: facet 与壹座共用一套对话交互（单一真源）
+    as_a: 产品面开发者
+    i_want: facet 的对话入口与壹座的 /chat 用同一套 chat-kit 组件与交互规则，我只维护一处
+    so_that: facet 有完整对话面，两个宿主行为不漂移
+    status: ready
+    roles: [r-product]
+    acceptance:
+      - id: A1
+        given: "facet/web 与 web 两个宿主构建"
+        when: "检查对话组件的 import 来源"
+        then: "对话转录/对话框/角色 @/token 详情全部来自同一个 chat-kit 源（不出现两份同名组件副本各自演化）；负例：任一侧自写 fork 的 AssistantTurn/Composer 即红"
+      - id: A2
+        given: "打开 facet web"
+        when: "进入对话（新会话或历史会话）"
+        then: "具备与壹座同规则的对话能力：发消息、流式回答、角色 @、多角色 fan-out 卡、token 详情页；负例：facet 未登录或无 provider 时给出与壹座同口径的失败态，不白屏"
+      - id: A3
+        given: "同一份对话快照"
+        when: "在 facet 与壹座分别渲染"
+        then: "轮次卡结构、可访问名、角色 badge、usage 脚注逐字段一致（主题 token 除外）"
+
+    links:
+      changes: [conversation-multi-agent-ux]
 non_goals:
   - 不做客服工单系统——没有工单分配、SLA、坐席排班；那些是 service-desk 域的事
   - 不做模型网关——模型选择由 host 的 controller 决定，kit 不管
   - 不做 IM 桥（企微/飞书/Telegram）——那是 zhiyu-communication 的桥接面
+  - 不做计费/账单/发票——成本只作为带价目版本戳的估算展示，不是账单
+  - 不改 dsh「会话固定 preset、已有回合的 session 不重组」契约——@ 多角色 fan-out 走独立角色会话，不重组既有会话
+  - 不把 tide 七岗位（planner/proposer/implementer/reviewer/verifier/steward/dispatcher）纳入 @ 角色候选
+  - 不新增第三套 chat-kit——以既有 chat-kit（packages/chat-kit + web/src/components/chat-kit 收敛后的单一真源）为准
 
 out_of_scope:
   - 团队协作的成员管理/权限（归 facet-core）
@@ -154,6 +288,13 @@ out_of_scope:
 uses:
   domains: []
 history:
+  - version: 3
+    date: '2026-12-19'
+    note: >-
+      用户 2026-12-19 拍板定稿：优化 facet 与壹座对话交互体验。新增 5 条 story：
+      多 agent/多 harness 署名与并列展示、@ 单/多角色直接回答（preset + 团队成员，
+      并行 fan-out）、对话框与回合细节、opencode 式 token 消耗与分布详情页、
+      facet 与壹座共用一套对话交互（单一真源）。挂 change conversation-multi-agent-ux。
   - version: 2
     date: '2026-12-17'
     note: 四条故事挂 ai-chat-facility-story-evidence；8 场景全部可证（工具轨迹含耗时/分支/版本、controller 接缝、嵌入契约、零外部镜像+三形态同源）。

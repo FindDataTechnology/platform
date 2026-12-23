@@ -293,6 +293,13 @@
       "sectionSkills": "スキル",
       "noMatches": "一致するコマンドがありません"
     },
+    "roleMention": {
+      "sectionPresets": "プリセット",
+      "sectionMembers": "チームメンバー",
+      "noMatches": "一致するロールがありません",
+      "fromFleet": "{{fleet}} から",
+      "current": "現在"
+    },
     "cmd": {
       "model": "アクティブなモデルを切り替えまたは表示",
       "new": "新しいチャットセッションを開始",

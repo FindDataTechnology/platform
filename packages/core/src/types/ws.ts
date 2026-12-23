@@ -41,21 +41,31 @@ export type ConnectPointer = { panel: string };
 
 export type ServerMessage =
   | { type: "user"; text: string; budgetLeft?: number; taskSummary?: boolean; sessionId?: string }
-  | ({ type: "agent_start" } & { sessionId?: string })
-  | ({ type: "text"; delta: string } & { sessionId?: string })
-  | ({ type: "thinking"; delta: string } & { sessionId?: string })
-  | ({ type: "tool_start"; toolCallId: string; name: string; args: unknown } & { sessionId?: string })
-  | ({ type: "tool_update"; toolCallId: string; name: string; partialResult: unknown } & { sessionId?: string })
-  | ({ type: "tool_end"; toolCallId: string; name?: string; result: unknown; isError?: boolean; connect?: ConnectPointer } & { sessionId?: string })
-  | ({ type: "skill_use"; name: string; args?: string } & { sessionId?: string })
-  | ({ type: "command_use"; name: string; args?: string; message?: string } & { sessionId?: string })
+  // A fan-out role turn opens (conversation-multi-agent-ux D6): one assistant
+  // card per mentioned role, keyed by `roleTurnId`; subsequent turn events
+  // carrying that id route to this card.
+  | ({ type: "role_turn_start"; roleTurnId: string; speaker: TurnSpeaker } & { sessionId?: string })
+  | ({ type: "agent_start" } & { sessionId?: string; roleTurnId?: string })
+  | ({ type: "text"; delta: string } & { sessionId?: string; roleTurnId?: string })
+  | ({ type: "thinking"; delta: string } & { sessionId?: string; roleTurnId?: string })
+  | ({ type: "tool_start"; toolCallId: string; name: string; args: unknown } & { sessionId?: string; roleTurnId?: string })
+  | ({ type: "tool_update"; toolCallId: string; name: string; partialResult: unknown } & { sessionId?: string; roleTurnId?: string })
+  | ({ type: "tool_end"; toolCallId: string; name?: string; result: unknown; isError?: boolean; connect?: ConnectPointer } & { sessionId?: string; roleTurnId?: string })
+  | ({ type: "skill_use"; name: string; args?: string } & { sessionId?: string; roleTurnId?: string })
+  | ({ type: "command_use"; name: string; args?: string; message?: string } & { sessionId?: string; roleTurnId?: string })
   | ({ type: "done" } & {
       sessionId?: string;
+      roleTurnId?: string;
       // Turn token usage (chat-usage-display): the LAST step's numbers (dsh
       // attaches TokenUsage to assistant/message, one per model request) —
       // input is the session's live context size. Absent when the runtime
       // reported none (older servers / usage-less turns).
       usage?: { inputTokens: number; outputTokens: number };
+      // Whole-turn attribution + accumulated usage (conversation-multi-agent-ux
+      // D2/D3). Additive: absent on older servers. Consumers must not
+      // fabricate values for their absence.
+      speaker?: TurnSpeaker;
+      usageDetail?: TurnUsageDetail;
     })
   // Bounded model-request retry progress (add-llm-retry-resilience): a
   // transient failure was scheduled for retry (normal mode carries the finite
@@ -529,6 +539,71 @@ export interface ChatMessage {
   // Row position within the session (polish-web-surfaces): the paging cursor for
   // "load earlier". Absent on older servers and on live (unmirrored) messages.
   seq?: number;
+  // Per-turn extras persisted in chat_messages.meta (conversation-multi-agent-ux
+  // D3): speaker attribution and usage detail survive reload. Absent on rows
+  // written before the meta column existed — clients show a placeholder, never
+  // a fabricated value.
+  speaker?: TurnSpeaker;
+  usage?: TurnUsage;
+  usageDetail?: TurnUsageDetail;
+  mentionTarget?: MentionRef;
+}
+
+// ── Multi-role conversation (conversation-multi-agent-ux) ───────────────────
+
+/**
+ * One structured @ mention (D4): the client sends these instead of parsing
+ * bare text. `kind` mirrors the candidate source — a dialog preset or an
+ * agent-fleet persona member.
+ */
+export interface MentionRef {
+  kind: "preset" | "member";
+  id: string;
+  /** Display title at selection time (preset name / member title). */
+  title: string;
+}
+
+/** One selectable mention target (GET /api/chat/mention-candidates). */
+export interface MentionCandidate extends MentionRef {
+  /** For `kind: "member"`: the preset the member's turn runs under. */
+  presetId?: string;
+  /** Disambiguator when two members share a title (the fleet name). */
+  fleetTitle?: string;
+}
+
+/**
+ * Who answered a turn (D2). Values come from the server; the client never
+ * guesses them from the current UI selection. `name` falls back to `id` when
+ * the roster lookup misses — never invented.
+ */
+export interface TurnSpeaker {
+  kind: "preset" | "member" | "agent";
+  id: string;
+  name: string;
+  model?: string | null;
+  harness?: string | null;
+}
+
+/** Turn token usage as broadcast on `done` (chat-usage-display): last step. */
+export interface TurnUsage {
+  inputTokens: number;
+  outputTokens: number;
+}
+
+/**
+ * Whole-turn usage detail (D3): accumulated across the turn's model steps —
+ * the consumption figure, unlike `TurnUsage` (last step = live context size).
+ * Fields the runtime did not report are `null`, never 0.
+ */
+export interface TurnUsageDetail {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number | null;
+  cacheWriteTokens: number | null;
+  reasoningTokens: number | null;
+  /** Sub-agent usage recorded inside the turn (subagentUsageByParent sum). */
+  subagentTokens: number | null;
+  steps: number;
 }
 
 // ── Client → server ─────────────────────────────────────────────────────────
@@ -557,7 +632,7 @@ export type ClientMessage =
   // it was before this field existed. The server renders it into a marked
   // "non-instruction" prefix (lib/copilot-context.js); a deployment switch
   // decides whether it is honoured.
-  | { type: "prompt"; text: string; context?: CopilotHostContext }
+  | { type: "prompt"; text: string; context?: CopilotHostContext; mentions?: MentionRef[] }
   | { type: "list_bindings" }
   | { type: "list_models" }
   | { type: "set_model"; id: string }
