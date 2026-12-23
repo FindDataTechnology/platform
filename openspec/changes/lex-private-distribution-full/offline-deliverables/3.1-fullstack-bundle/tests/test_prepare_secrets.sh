@@ -88,6 +88,19 @@ generated="$(cat "${TMP}/sec5/logto_secret.txt")"
 [[ ${#generated} -eq 32 ]] && echo "${generated}" | grep -qE '^[0-9a-f]{32}$'
 check "absent logto secret is generated as 32 hex chars" $?
 
+# 5b) 缺 LOGTO_APP_SECRET 且**两个生成器都缺**（无 openssl、无 od）：旧口径写 0 字节
+#     logto_secret.txt 并 exit 0（实测），安装报告说「5 个 secret 已写入」而容器拿到空口令。
+#     现口径：具名 BLOCKED_ENV exit 2，且不落任何 secret 文件。
+NOGEN="${TMP}/nogen-bin"
+mkdir -p "${NOGEN}"
+for tool in bash sed tail tr mkdir chmod printf cat grep; do
+    p="$(command -v "${tool}" 2>/dev/null)" && ln -sf "${p}" "${NOGEN}/${tool}"
+done
+grep -v '^LOGTO_APP_SECRET=' "${TMP}/good.env" > "${TMP}/nogen.env"
+out="$(PATH="${NOGEN}" bash "${SCRIPT}" "${TMP}/nogen.env" "${TMP}/sec5b" 2>&1)"; rc=$?
+[[ ${rc} -eq 2 ]] && grep -q "缺 openssl 与 od" <<<"${out}" && [[ ! -e "${TMP}/sec5b/logto_secret.txt" ]]
+check "missing openssl and od is BLOCKED_ENV exit 2, not an empty secret" $?
+
 # 6) 无参数 → exit 2；env 文件不存在 → exit 2
 bash "${SCRIPT}" >/dev/null 2>&1; rc1=$?
 bash "${SCRIPT}" "${TMP}/nope.env" "${TMP}/sec6" >/dev/null 2>&1; rc2=$?
