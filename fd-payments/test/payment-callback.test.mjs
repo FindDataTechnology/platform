@@ -3,6 +3,7 @@
 //
 // Run: node --test fd-payments/test/payment-callback.test.mjs
 import { describe, it } from "node:test";
+import net from "node:net";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { epaySign, epaySignBase } from "../src/channels/epay.js";
@@ -237,6 +238,43 @@ describe("下单意图", () => {
     );
   });
 
+  // 额度去向（gatewayUserId）与支付方式（payType）同样是「同一个意图」的一部分：
+  // 静默沿用旧单会让调用方以为钱会加到新网关账号（额度推给错误的账户），
+  // 或以为换了支付方式（拿到一个不是本次请求的支付入口）。2026-12-23 实测：
+  // 旧实现这两条都 replayed:true 并原样返回旧单，删掉新增比较后整套仍全绿——
+  // 必须显式钉住，否则下次重构会把这两列从身份里再漏掉。
+  it("intentKey 复用但 gatewayUserId / payType 不同 ⇒ idempotency-conflict，不把额度推给旧账户", async () => {
+    const { service } = createTestService({ idFactory: counterIds() });
+    await service.createTopupIntent({ owner: "alice", amount: 1_00, channel: "epay", intentKey: "dest", gatewayUserId: 42, payType: "alipay" });
+    await assert.rejects(
+      () => service.createTopupIntent({ owner: "alice", amount: 1_00, channel: "epay", intentKey: "dest", gatewayUserId: 99, payType: "alipay" }),
+      (error) => error.code === "idempotency-conflict",
+    );
+    await assert.rejects(
+      () => service.createTopupIntent({ owner: "alice", amount: 1_00, channel: "epay", intentKey: "dest", gatewayUserId: 42, payType: "wxpay" }),
+      (error) => error.code === "idempotency-conflict",
+    );
+    // 同一意图的真重放仍然幂等（同 owner/同额度去向/同支付方式）
+    const replay = await service.createTopupIntent({ owner: "alice", amount: 1_00, channel: "epay", intentKey: "dest", gatewayUserId: 42, payType: "alipay" });
+    assert.equal(replay.replayed, true);
+  });
+
+  // 并发同键的输家也不能靠「先读单」那条路取回赢家的订单：这里让输家带着
+  // 不同的额度去向，证明 catch 分支上的身份闸独立成立（删掉它，输家会拿到
+  // 赢家的订单与支付入口——付款进别人钱包）。
+  it("同键并发、不同 gatewayUserId 抢同一 intentKey ⇒ 输家 idempotency-conflict", async () => {
+    const { service } = createTestService({ idFactory: counterIds() });
+    const results = await Promise.allSettled([
+      service.createTopupIntent({ owner: "alice", amount: 1_00, channel: "epay", intentKey: "race-dest", gatewayUserId: 42 }),
+      service.createTopupIntent({ owner: "alice", amount: 1_00, channel: "epay", intentKey: "race-dest", gatewayUserId: 99 }),
+    ]);
+    const fulfilled = results.filter((result) => result.status === "fulfilled");
+    const rejected = results.filter((result) => result.status === "rejected");
+    assert.equal(fulfilled.length, 1, "只有赢家拿单");
+    assert.equal(rejected.length, 1, "输家必须响亮失败，不能静默拿到赢家的订单");
+    assert.equal(rejected[0].reason?.code, "idempotency-conflict");
+  });
+
   // 并发同键：两个 request 都过了「按键查单」那一读（都读到 null），第二个在
   // createOrder 的唯一约束上撞 duplicate-order，走进 topup.js 的 catch 分支取回
   // 赢家。这条分支上的 assertIntentMatches 是独立于顺序重放那次调用的第二道口：
@@ -425,5 +463,76 @@ describe("真跑：回调经真实 socket 进服务", () => {
     assert.equal(body.ok, false);
     assert.equal(body.acknowledge, false, "不回 success，让渠道继续重试");
     assert.equal(await store.getWallet("alice"), null, "一分钱都没入账");
+  });
+});
+
+// 服务壳的输入边界（spec「对外一个稳定接口」的可用性一侧）：请求目标是网络来的
+// 任意字节，解析失败必须落成 4xx，而不是把整个账本进程打死。2026-12-23 真 TCP
+// 实测：`GET //[` 让 `new URL` 在 try 外抛 TypeError → 进程 exit，所有在途结算
+// 一起丢；坏百分号编码则被误报成 500 store-unavailable（「库挂了」的谎）。
+describe("真跑：畸形请求目标不许打死进程 / 谎报库故障", () => {
+  const sendRaw = (port, raw) =>
+    new Promise((resolve) => {
+      const socket = net.connect(port, "127.0.0.1", () => socket.write(raw));
+      let data = "";
+      socket.on("data", (chunk) => {
+        data += chunk.toString("utf8");
+      });
+      socket.on("close", () => resolve(data));
+      socket.on("error", () => resolve(data));
+      setTimeout(() => {
+        socket.destroy();
+        resolve(data);
+      }, 3000);
+    });
+
+  it("非法 request-target ⇒ 400 且进程仍活着（下一笔正常请求照样成交）", async (t) => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const created = await intent(service);
+    const server = createServer({ service });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    t.after(async () => {
+      server.closeAllConnections?.();
+      await new Promise((resolve) => server.close(resolve));
+    });
+    const port = server.address().port;
+
+    const hostile = await sendRaw(port, "GET //[ HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+    assert.match(hostile, /^HTTP\/1\.1 400 /, "畸形 target 是 400，不是进程消失");
+    assert.match(hostile, /invalid-argument/);
+
+    const base = `http://127.0.0.1:${port}`;
+    const health = await fetch(`${base}/health`, { headers: { connection: "close" } });
+    assert.equal(health.status, 200, "进程还活着：同一个 server 仍能响应");
+
+    const notify = epayNotify({ outTradeNo: created.order.id, money: "1.00" });
+    const credited = await fetch(`${base}/channels/epay/notify?${new URLSearchParams(notify)}`, {
+      headers: { connection: "close" },
+    });
+    assert.equal(credited.status, 200);
+    assert.equal((await store.getWallet("alice")).balance, 1_00, "畸形请求之后资金链路仍正常");
+  });
+
+  it("坏百分号编码 ⇒ 400 invalid-argument（不是 500 store-unavailable）", async (t) => {
+    const { service } = createTestService({ idFactory: counterIds() });
+    const server = createServer({ service });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    t.after(async () => {
+      server.closeAllConnections?.();
+      await new Promise((resolve) => server.close(resolve));
+    });
+    const base = `http://127.0.0.1:${server.address().port}`;
+
+    const bad = await sendRaw(
+      server.address().port,
+      "GET /wallet/%E0%A4%A HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n",
+    );
+    assert.match(bad, /^HTTP\/1\.1 400 /);
+    assert.match(bad, /invalid-argument/);
+    assert.equal(/store-unavailable/.test(bad), false, "调用方的坏 URL 不是账本库故障");
+
+    const encoded = await fetch(`${base}/wallet/a%20b`, { headers: { connection: "close" } });
+    assert.equal(encoded.status, 200, "合法编码不受影响");
+    assert.equal((await encoded.json()).owner, "a b");
   });
 });

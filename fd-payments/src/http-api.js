@@ -27,6 +27,7 @@
 //   GET  /orders/:id            订单读面
 //   GET  /health                存活 + 渠道概览
 import { ERROR_STATUS, PaymentsError } from "./errors.js";
+import { backfillHealth } from "./usage.js";
 
 const fail = (code, reason, extra = {}) => ({
   status: ERROR_STATUS[code] ?? 400,
@@ -52,11 +53,20 @@ export function createHttpApi({ service } = {}) {
 
   async function dispatch({ method = "GET", pathname = "/", body = {}, query = {} } = {}) {
     const verb = String(method).toUpperCase();
-    const segments = String(pathname)
-      .split("?")[0]
-      .split("/")
-      .filter(Boolean)
-      .map((segment) => decodeURIComponent(segment));
+    // 路径段来自网络：坏百分号编码（`%E0%A4%A`）会让 decodeURIComponent 抛
+    // URIError。不接住的话它穿过 handle() 的 PaymentsError 分支，在 HTTP 层被
+    // 当成 500 store-unavailable —— 把「调用方发了坏 URL」谎报成「账本库挂了」，
+    // 直接调用 api.handle 的调用方还会拿到裸异常。
+    let segments;
+    try {
+      segments = String(pathname)
+        .split("?")[0]
+        .split("/")
+        .filter(Boolean)
+        .map((segment) => decodeURIComponent(segment));
+    } catch {
+      return fail("invalid-argument", "路径含非法百分号编码");
+    }
 
     // GET /wallet/:owner
     if (verb === "GET" && segments.length === 2 && segments[0] === "wallet") {
@@ -90,7 +100,13 @@ export function createHttpApi({ service } = {}) {
         body: await service.usageReport({
           owner: segments[1],
           day: query?.day ?? null,
-          gatewayUserId: query?.gatewayUserId ?? null,
+          // 查询串里 `gatewayUserId=`（空值）与「没给」不是一回事：`??` 会把空串
+          // 原样放进读端，端口再 Number("") → 0，读成 0 号账号的用量。服务门面
+          // 现在会拒绝非法值；这里把空串/纯空白显式当成「没给」，其余交给门面校验。
+          gatewayUserId:
+            typeof query?.gatewayUserId === "string" && query.gatewayUserId.trim() === ""
+              ? null
+              : (query?.gatewayUserId ?? null),
         }),
       };
     }
@@ -151,12 +167,12 @@ export function createHttpApi({ service } = {}) {
     }
     if (segments.length === 2 && segments[0] === "usage" && segments[1] === "backfill") {
       const result = await service.runUsageBackfill(body ?? {});
-      // 全账户失败不是「成功」：body 如实列出每条原因，但状态码不能让只判
-      // `curl -f` 的脚本把「一个都没回填」记成绿（审核 round 3 nice-to-have 3）。
-      if (result.attempted > 0 && result.failed >= result.attempted) {
-        return { status: 502, body: result };
-      }
-      return { status: 200, body: result };
+      // 账户级健康度与 `GET /usage/drain` 共用 `backfillHealth` 一份判定：
+      // 全账户失败、或全账户在网关侧都查不到（null 快照）都不是「成功」。
+      // body 如实保留每条原因，状态码只做适配——只判 `curl -f` 的脚本不能
+      // 把「一个都没回填」记成绿（审核 round 3 nice-to-have 3 + should-fix 2）。
+      const health = backfillHealth(result);
+      return { status: health.ok ? 200 : 502, body: result };
     }
     if (segments.length === 2 && segments[0] === "market" && segments[1] === "settle") {
       return { status: 200, body: await service.settleMarket(body) };

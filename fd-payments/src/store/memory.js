@@ -11,7 +11,14 @@
 // 输入校验与幂等身份比对从 ./posting.js 引——Postgres 适配器引的是同一份，
 // 两个实现对「什么算合法、什么算同一笔」只有一个答案。
 import { paymentsError } from "../errors.js";
-import { ORDER_STATUSES, normalizeLedgerEntry, requireString, samePosting } from "./posting.js";
+import {
+  ORDER_STATUSES,
+  normalizeGatewayUserId,
+  normalizeLedgerEntry,
+  requireString,
+  samePosting,
+  sameQuotaIntent,
+} from "./posting.js";
 
 const clone = (value) => structuredClone(value);
 
@@ -162,6 +169,7 @@ export function createMemoryStore({ clock = () => Date.now() } = {}) {
       throw paymentsError("invalid-amount", `订单金额必须是正整数「分」（收到 ${JSON.stringify(raw.amount)}）`);
     }
     const channel = requireString(raw.channel, "order.channel");
+    const gatewayUserId = normalizeGatewayUserId(raw.gateway_user_id, "order.gateway_user_id");
     const status = raw.status ?? "pending";
     if (!ORDER_STATUSES.has(status)) throw paymentsError("invalid-argument", `订单状态非法：${status}`);
     if (state.orders.has(id)) throw paymentsError("duplicate-order", `订单已存在：${id}`);
@@ -179,7 +187,7 @@ export function createMemoryStore({ clock = () => Date.now() } = {}) {
       channel,
       status,
       intent_key: intentKey,
-      gateway_user_id: raw.gateway_user_id ?? null,
+      gateway_user_id: gatewayUserId,
       pay_type: raw.pay_type ?? null,
       name: raw.name ?? null,
       trade_no: null,
@@ -233,11 +241,20 @@ export function createMemoryStore({ clock = () => Date.now() } = {}) {
     if (raw.operation !== "add" && raw.operation !== "subtract") {
       throw paymentsError("invalid-argument", `额度桥 operation 必须是 add|subtract（收到 ${raw.operation}）`);
     }
+    const gatewayUserId = normalizeGatewayUserId(raw.gateway_user_id, "pending.gateway_user_id");
 
     const existingId = state.pendingByIdem.get(key);
     if (existingId) {
       const existing = state.pending.get(existingId);
-      if (existing.owner !== owner || existing.amount !== raw.amount || existing.operation !== raw.operation || existing.ledger_key !== raw.ledger_key) {
+      if (
+        !sameQuotaIntent(existing, {
+          owner,
+          amount: raw.amount,
+          operation: raw.operation,
+          ledger_key: raw.ledger_key,
+          gateway_user_id: gatewayUserId,
+        })
+      ) {
         throw paymentsError("idempotency-conflict", `挂账键 ${key} 已用于另一笔额度同步`, { idempotency_key: key });
       }
       return { row: clone(existing), created: false };
@@ -247,7 +264,7 @@ export function createMemoryStore({ clock = () => Date.now() } = {}) {
     const row = {
       id: nextId("pq"),
       owner,
-      gateway_user_id: raw.gateway_user_id ?? null,
+      gateway_user_id: gatewayUserId,
       amount: raw.amount,
       operation: raw.operation,
       ledger_key: requireString(raw.ledger_key, "pending.ledger_key"),

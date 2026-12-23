@@ -65,6 +65,28 @@ describe("门面：没接线就拒绝（不假装没花钱）", () => {
     await assert.rejects(() => service.usageReport({ owner: "", gatewayUserId: 42 }), (e) => e.code === "invalid-argument");
     assert.equal(reads, 0);
   });
+
+  it("usageReport 的 gatewayUserId 必须是合法账号：空串 / 非数字 / 0 都不许读网关", async () => {
+    const reads = [];
+    const { service } = wiredService({
+      reader: async (gatewayUserId) => {
+        reads.push(gatewayUserId);
+        return snapshot(0.1);
+      },
+    });
+    for (const bad of ["", "  ", "alice", "1.5", 0, -1, {}, []]) {
+      await assert.rejects(
+        () => service.usageReport({ owner: "alice", gatewayUserId: bad }),
+        (error) => error.code === "invalid-argument",
+        `gatewayUserId=${JSON.stringify(bad)} 必须被拒`,
+      );
+    }
+    assert.deepEqual(reads, [], "非法账号一律不打扰网关（空串更不能读成 0 号）");
+
+    const ok = await service.usageReport({ owner: "alice", gatewayUserId: "42" });
+    assert.equal(ok.state, "backfill-pending");
+    assert.deepEqual(reads, [42], "合法数字串归一成整数再读");
+  });
 });
 
 describe("回填落同一本账", () => {
@@ -638,6 +660,43 @@ describe("HTTP 路由（纯函数层）", () => {
     assert.equal(mixed.body.recorded, 1);
   });
 
+  it("POST /usage/backfill 全账户在网关查不到（快照全 null）→ 502：与探针同一口径", async () => {
+    // 旧实现只判 failed，探针却把 no-usage-snapshot 判红：同一条事实得到两种
+    // 口径（探针红、脚本 200）。账户在网关侧被删/重建时每轮 recorded=0、
+    // failed=0，只判状态码的调用方会一直记「成功」。
+    const { service } = wiredService({
+      reader: readerOf({}), // 任何 userId 都返回 null
+      accounts: [{ owner: "alice", gatewayUserId: 42 }],
+    });
+    const api = createHttpApi({ service });
+    const response = await api.handle({ method: "POST", pathname: "/usage/backfill", body: {} });
+    assert.equal(response.status, 502);
+    assert.equal(response.body.attempted, 1);
+    assert.equal(response.body.failed, 0);
+    assert.equal(response.body.noSnapshot, 1, "body 仍如实给出原因计数");
+    assert.equal(response.body.results[0].reason, "no-usage-snapshot");
+
+    // 部分账户查不到仍是 200：只有「全量停摆」才红。
+    const mixed = createTestService({
+      usage: {
+        readUsage: readerOf({ 42: snapshot(0.25) }),
+        accounts: [
+          { owner: "alice", gatewayUserId: 42 },
+          { owner: "bob", gatewayUserId: 43 },
+        ],
+      },
+    });
+    await fund(mixed.service, "alice", 1000);
+    const partial = await createHttpApi({ service: mixed.service }).handle({
+      method: "POST",
+      pathname: "/usage/backfill",
+      body: {},
+    });
+    assert.equal(partial.status, 200);
+    assert.equal(partial.body.recorded, 1);
+    assert.equal(partial.body.noSnapshot, 1);
+  });
+
   it("GET /usage/:owner 的网关读失败映射 503（生产读端 degraded，不是 200 空报告）", async () => {
     // 走**生产读端**：admin 端口 degraded ⇒ createGatewayUsageReader 抛
     // gateway-misconfigured（PaymentsError），HTTP 层查表映射 503。
@@ -655,6 +714,30 @@ describe("HTTP 路由（纯函数层）", () => {
     });
     assert.equal(response.status, 503);
     assert.equal(response.body.code, "gateway-misconfigured");
+  });
+
+  it("GET /usage/:owner?gatewayUserId= 空值不当 0 号账号：不读网关，报告 uncompared", async () => {
+    const reads = [];
+    const { service } = wiredService({
+      reader: async (gatewayUserId) => {
+        reads.push(gatewayUserId);
+        return snapshot(0.25);
+      },
+    });
+    const api = createHttpApi({ service });
+    const response = await api.handle({
+      method: "GET",
+      pathname: "/usage/alice",
+      query: { day: DAY, gatewayUserId: "" },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.state, "uncompared", "空值 = 没给账号，读面不猜");
+    assert.equal(reads.length, 0, "空串不许让读端 Number('') → 0 去读别人的用量");
+
+    const bad = await api.handle({ method: "GET", pathname: "/usage/alice", query: { gatewayUserId: "oops" } });
+    assert.equal(bad.status, 400);
+    assert.equal(bad.body.code, "invalid-argument");
+    assert.equal(reads.length, 0);
   });
 });
 

@@ -403,3 +403,92 @@ test("装前闸：未成交 402 如实拒，已成交放行到既有 manifest �
   assert.ok(allowedBody.code !== "market-purchase-required");
   srv2.closeAllConnections?.(); srv2.close(); srv3.closeAllConnections?.(); srv3.close();
 });
+
+// 跨供应商抵扣（tasks §27 事实 1/2）：买家是 alpha 的成员、拿 alpha 的收益池去买
+// beta 的包。抵扣腿必须记在**池子属主** alpha 头上。不传 creditSupplier 时账本按
+// 本单供应商 beta 扣：beta 没应收 ⇒ 402；beta 恰有应收 ⇒ 静默扣错厂家，账本与
+// 投影各说一套而各 owner 恒等式全平（实测于 2026-12-19）。
+test("跨供应商抵扣：现金 0 成交、抵扣记在池主头上，两家的账本头寸与投影同源", async () => {
+  const betaOwner = "owner@beta.test";
+  const crossBuyer = "cross@test.dev";
+  assert.equal(
+    (await post("/api/vendors", betaOwner, { slug: "beta", displayName: "Beta 供应", contact: "ops@beta.test" })).status,
+    201,
+  );
+  assert.equal((await post(`/api/vendors/${vendor}/members`, vendorOwner, { email: crossBuyer, role: "member" })).status, 200);
+  await seedAccount(crossBuyer, 1005, 50);
+
+  // 先给 alpha 攒一笔应收（现金单，不用抵扣），确保池子够付下面那单
+  const topup = await post("/api/packs", vendorOwner, { manifest: manifest("alpha-topup"), vendor, pricing: { priceUsd: 20, kind: "once" } });
+  const topupId = (await topup.json()).id;
+  assert.equal((await post(`/api/packs/${topupId}/purchase`, crossBuyer, { useCredit: false })).status, 201);
+
+  const pos = async (owner) => {
+    const w = await walletOf(owner);
+    return (w?.balance ?? 0) + (w?.pendingReceivables ?? 0);
+  };
+  const alphaBefore = await pos("vendor:acme");
+  const betaBefore = await pos("vendor:beta");
+  const alphaPoolBefore = (await (await get("/api/vendors/acme/earnings", vendorOwner)).json()).earnings.availableCreditUsd;
+
+  const betaPack = await post("/api/packs", betaOwner, { manifest: manifest("beta-toolkit"), vendor: "beta", pricing: { priceUsd: 10, kind: "once" } });
+  const betaPackId = (await betaPack.json()).id;
+  const r = await post(`/api/packs/${betaPackId}/purchase`, crossBuyer, {});
+  const body = await r.json();
+  assert.equal(r.status, 201, `跨供应商抵扣应可成交，实际 ${r.status} ${body.code ?? ""} ${body.purchase?.note ?? ""}`);
+  const row = body.purchase;
+  assert.equal(row.vendorSlug, "beta");
+  assert.equal(row.creditVendorSlug, "acme");
+  assert.equal(row.creditUsd, 10);
+  assert.equal(row.chargeUsd, 0, "池子覆盖全价 ⇒ 现金 0");
+  assert.equal((await walletOf(crossBuyer)).balance, 50_00 - 20_00, "抵扣单不动买家现金");
+
+  // 账本：alpha 的应收被扣 10.00；beta 只记自己 7.00 分成，没被抵扣腿动过
+  assert.equal((await pos("vendor:acme")) - alphaBefore, -10_00, "抵扣从池主 alpha 的应收里出");
+  assert.equal((await pos("vendor:beta")) - betaBefore, 7_00, "beta 只记分成");
+  const betaLedger = await walletOf("vendor:beta");
+  assert.ok(
+    betaLedger.entries.some((entry) => entry.idempotency_key === `mkt:${row.id}:supplier`),
+    "beta 拿到的只有分成腿",
+  );
+
+  // 投影：alpha 的池同步 −10，beta 的池 = 7；账本头寸 == 投影池（两本书同源）
+  const alphaPoolAfter = (await (await get("/api/vendors/acme/earnings", vendorOwner)).json()).earnings.availableCreditUsd;
+  const betaPool = (await (await get("/api/vendors/beta/earnings", betaOwner)).json()).earnings.availableCreditUsd;
+  assert.ok(Math.abs(alphaPoolBefore - alphaPoolAfter - 10) < 0.001, `alpha 池应 −10，实际 ${alphaPoolBefore} → ${alphaPoolAfter}`);
+  assert.ok(Math.abs(betaPool - 7) < 0.001, `beta 池应为分成 7，实际 ${betaPool}`);
+  assert.equal(await pos("vendor:acme"), Math.round(alphaPoolAfter * 100), "alpha：账本头寸 == 投影池");
+  assert.equal(await pos("vendor:beta"), Math.round(betaPool * 100), "beta：账本头寸 == 投影池");
+
+  // 拒付同一条腿：按池主 alpha 反向，beta 的分成被冲掉
+  const refund = await post(`/api/ops/market-purchases/${row.id}/refund`, ADMIN_EMAIL, { note: "cross-vendor refund" }, ADMIN);
+  assert.equal(refund.status, 201);
+  assert.equal((await pos("vendor:acme")), alphaBefore, "alpha 头寸回到成交前");
+  assert.equal((await pos("vendor:beta")), betaBefore, "beta 头寸回到成交前（含挂账）");
+});
+
+// 半分边界（tasks §32）：成交记里的抽成/分成与账本腿必须同源于**一份按分的计算**。
+// 13.45 元 × 30% = 4.035 元，恰好落在半分上：浮点 round2 给 4.03，账本整数分
+// Math.round(1345×0.3) 给 4.04 —— 两边各写各的，供应商挂账就比投影多/少一分，
+// 买家用抵扣池时还会按不存在的额度扣钱。判据取账本自己的口径（整数分）。
+test("半分边界：成交记的分成与账本腿同源（13.45 × 30% = 404/941 分）", async () => {
+  const owner = "owner@halfcent.test";
+  const buyer = "half@test.dev";
+  assert.equal((await post("/api/vendors", owner, { slug: "halfcent", displayName: "Half Cent", contact: "h@h.test" })).status, 201);
+  await seedAccount(buyer, 1007, 20);
+  const pr = await post("/api/packs", owner, { manifest: manifest("halfcent-pack"), vendor: "halfcent", pricing: { priceUsd: 13.45 } });
+  const pid = (await pr.json()).id;
+  const r = await post(`/api/packs/${pid}/purchase`, buyer, {});
+  assert.equal(r.status, 201);
+  const row = (await r.json()).purchase;
+  const platformMinor = Math.round(1345 * 0.3);
+  assert.equal(platformMinor, 404, "账本侧的口径：整数分乘比率再四舍五入");
+  assert.equal(Math.round(row.platformEarnedUsd * 100), platformMinor, "成交记抽成必须等于账本抽成腿");
+  assert.equal(Math.round(row.vendorEarnedUsd * 100), 1345 - platformMinor, "成交记分成必须等于账本供应商腿");
+  const platformLeg = (await walletOf("platform")).entries.find((entry) => entry.idempotency_key === `mkt:${row.id}:platform`);
+  assert.equal(platformLeg.amount, platformMinor);
+  const supplierLeg = (await walletOf("vendor:halfcent")).entries.find((entry) => entry.idempotency_key === `mkt:${row.id}:supplier`);
+  assert.equal(supplierLeg.amount, 1345 - platformMinor);
+  const earnings = await (await get("/api/vendors/halfcent/earnings", owner)).json();
+  assert.equal(Math.round(earnings.earnings.settledUsd * 100), 1345 - platformMinor, "收益投影 == 账本供应商腿");
+});

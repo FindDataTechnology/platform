@@ -16,6 +16,7 @@
 // 在那之前，「模块侧零 admin 凭据」的含义是：模块代码不持有、不解析、不传递它。
 import { paymentsError } from "./errors.js";
 import { createSub2apiClient } from "../../lib/sub2api-admin.js";
+import { normalizeGatewayUserId } from "./store/posting.js";
 
 const DEFAULT_BASE = "http://127.0.0.1:32080";
 
@@ -65,12 +66,12 @@ export function createGatewayAdmin(config = null, { env = process.env } = {}) {
     findUserByKey: (key) => client.findUserByKey(key),
     probeKeyLiveness: (key) => client.probeKeyLiveness(key),
     listKeyModels: (key) => client.listKeyModels(key),
-    readUser: (userId) => client.readUser(userId),
+    readUser: (userId) => client.readUser(normalizeGatewayUserId(userId, "userId")),
     readModelPricing: (model) => client.readModelPricing(model),
     listGroups: () => client.listGroups(),
-    readUserUsageToday: (userId) => client.readUserUsageToday(userId),
+    readUserUsageToday: (userId) => client.readUserUsageToday(normalizeGatewayUserId(userId, "userId")),
     readUsageRows: (args) => client.readUsageRows(args),
-    adjustBalance: (args) => client.adjustBalance(args),
+    adjustBalance: (args) => client.adjustBalance({ ...args, userId: normalizeGatewayUserId(args?.userId, "userId") }),
     createUserApiKey: (args) => mint.createUserApiKey(args),
     deleteUserApiKey: (id) => mint.deleteUserApiKey(id),
   };

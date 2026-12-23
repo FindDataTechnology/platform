@@ -95,7 +95,7 @@ services:
     image: "{{FD_LEGAL_SEARCH_MCP_IMAGE}}@{{FD_LEGAL_SEARCH_MCP_DIGEST}}"
     container_name: lex-legal-search-mcp
     environment:
-      FD_OPEN_DATA_MCP_DATABASE_URL: "postgresql://fd:{{PG_PASSWORD}}@postgres:5432/fd_open_data"
+      FD_OPEN_DATA_MCP_DATABASE_URL: "postgresql://fd:${PG_PASSWORD}@postgres:5432/fd_open_data"
       QDRANT_URL: http://qdrant:6333
       MINIO_ENDPOINT: minio:9000
       MINIO_ACCESS_KEY_FILE: /run/secrets/minio_user
@@ -140,7 +140,7 @@ services:
     image: "{{LAWBENCH_API_IMAGE}}@{{LAWBENCH_API_DIGEST}}"
     container_name: lex-lawbench-api
     environment:
-      DATABASE_URL: "postgresql://fd:{{PG_PASSWORD}}@postgres:5432/lawbench"
+      DATABASE_URL: "postgresql://fd:${PG_PASSWORD}@postgres:5432/lawbench"
       FD_LEGAL_SEARCH_MCP_URL: http://fd-legal-search-mcp:8080
       # 离线单租户默认留空=关闭 Logto；需要接入时由构建方注入本地实例地址（不得指向云端）
       LOGTO_ENDPOINT: "{{LOGTO_ENDPOINT}}"
@@ -174,7 +174,7 @@ services:
     image: "{{LAWBENCH_WORKER_IMAGE}}@{{LAWBENCH_WORKER_DIGEST}}"
     container_name: lex-lawbench-worker
     environment:
-      DATABASE_URL: "postgresql://fd:{{PG_PASSWORD}}@postgres:5432/lawbench"
+      DATABASE_URL: "postgresql://fd:${PG_PASSWORD}@postgres:5432/lawbench"
       FD_LEGAL_SEARCH_MCP_URL: http://fd-legal-search-mcp:8080
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/1
@@ -216,7 +216,7 @@ services:
     image: "{{FD_LEX_FLEET_SUPERVISOR_IMAGE}}@{{FD_LEX_FLEET_SUPERVISOR_DIGEST}}"
     container_name: lex-fleet-supervisor
     environment:
-      FLEET_DB_URL: "postgresql://fd:{{PG_PASSWORD}}@postgres:5432/fleet"
+      FLEET_DB_URL: "postgresql://fd:${PG_PASSWORD}@postgres:5432/fleet"
       LAWBENCH_API_URL: http://lawbench-api:8081
       FD_LEGAL_SEARCH_MCP_URL: http://fd-legal-search-mcp:8080
       MCP_GATEWAY_URL: http://mcp-gateway:8082
@@ -271,7 +271,7 @@ services:
     image: "{{REGISTRY_IMAGE}}@{{REGISTRY_DIGEST}}"
     container_name: lex-registry
     environment:
-      DATABASE_URL: "postgresql://fd:{{PG_PASSWORD}}@postgres:5432/registry"
+      DATABASE_URL: "postgresql://fd:${PG_PASSWORD}@postgres:5432/registry"
     secrets:
       - pg_password
     volumes:
@@ -348,18 +348,14 @@ volumes:
   lex-registry-data:
   lex-prometheus-data:
   lex-grafana-data:
+  # 绑定卷由 install.sh 在安装机创建（docker volume create --opt device=...）：
+  # 构建机不知道安装机的宿主机路径，把路径烘进 bundle 会让 up 在别的机器上炸。
   lex-model-weights:
-    driver: local
-    driver_opts:
-      type: none
-      o: bind
-      device: "{{MODEL_WEIGHTS_HOST_PATH}}"
+    external: true
+    name: lex-model-weights
   lex-data-packages:
-    driver: local
-    driver_opts:
-      type: none
-      o: bind
-      device: "{{DATA_PACKAGES_HOST_PATH}}"
+    external: true
+    name: lex-data-packages
 
 secrets:
   pg_password:

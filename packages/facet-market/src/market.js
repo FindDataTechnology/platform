@@ -277,14 +277,29 @@ export function registerMarketRoutes(app, {
     return best;
   };
 
+  // 分成一律在**整数分**上算，再回写成 USD 字段：成交记（投影）与账本腿
+  // （split.js 的 shareOf = Math.round(minor × rate)）必须是同一份计算。
+  // 先按 USD 浮点 round2 再乘回分，会在半分边界差一分（13.45 × 30%：浮点给
+  // 4.03、账本给 4.04）——供应商挂账与收益投影对不上，买家还会按不存在的额度
+  // 抵扣（tasks §32 的真 loopback 回归）。价目发布侧已把价格规整到分（parsePricing）。
+  const minor = (usd) => Math.round(Number(usd) * 100);
+  const usdOf = (minorUnits) => minorUnits / 100;
   const splitFor = (price, vendorSlug) => {
     if (!vendorSlug) return { vendorEarned: 0, platformEarned: price };
-    const platform = round2(price * shareRate);
-    return { vendorEarned: round2(price - platform), platformEarned: platform };
+    const priceMinor = minor(price);
+    const platformMinor = Math.round(priceMinor * shareRate);
+    return {
+      vendorEarned: usdOf(priceMinor - platformMinor),
+      platformEarned: usdOf(platformMinor),
+    };
   };
 
   // 结算执行（pending/failed → settled）：同一成交记（settleId=成交行 id）
   // 三条腿落同一本账；重试沿用同一 settleId，账本按派生键幂等吸收。
+  // 抵扣腿的属主是**收益池所属的 vendor**（`creditVendorSlug`），不是本单的
+  // 供应商：买家是 alpha 成员、拿 alpha 的应收买 beta 的包时，钱从 alpha 的应收里
+  // 扣，beta 只记分成（tasks §27 事实 1/2）。
+  const creditOwnerOf = (row) => (row?.creditVendorSlug ? `vendor:${row.creditVendorSlug}` : null);
   const attemptSettle = async (row) => {
     try {
       await payments().settleMarket({
@@ -294,6 +309,7 @@ export function registerMarketRoutes(app, {
         shareRate: row.shareRate,
         supplier: row.vendorSlug ? `vendor:${row.vendorSlug}` : null,
         creditUsed: toMinor(row.creditUsd),
+        creditSupplier: creditOwnerOf(row),
       });
       return { settled: market.markSettled(row.id) };
     } catch (err) {
@@ -459,6 +475,7 @@ export function registerMarketRoutes(app, {
         shareRate: original.shareRate,
         supplier: original.vendorSlug ? `vendor:${original.vendorSlug}` : null,
         creditUsed: toMinor(original.creditUsd),
+        creditSupplier: creditOwnerOf(original),
       });
     } catch (err) {
       const code = err?.code ?? "settlement-failed";

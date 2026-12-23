@@ -81,6 +81,17 @@ export function slugMatches(change, slug, { reverse = false } = {}) {
   return change === slug || change.startsWith(slug) || (reverse && slug.startsWith(change));
 }
 
+/** 从 `ps -eo args=` 输出解析活 worker 的 --changes。macOS 的 `pgrep -af`
+ *  只输出 PID，不能用；必须按完整命令行解析才能拿到 change 名。 */
+export function parseLiveChangesFromPs(psOutput) {
+  const live = new Set();
+  for (const line of String(psOutput ?? "").split("\n")) {
+    if (!line.includes("tide-run-backlog.mjs")) continue;
+    for (const m of line.matchAll(/--changes ([\w,-]+)/g)) for (const c of m[1].split(",")) live.add(c);
+  }
+  return live;
+}
+
 /** 回收判据（纯函数）：已归档或 change 目录不存在 + 无活 lane。脏文件在 apply
  *  时先存档到 wip 分支再删（产物不丢、worktree 可重建——drive 用分支复用重建）。 */
 export function reclaimDecision({ branch, archivedChanges = new Set(), activeChanges = new Set(), liveChanges = new Set(), dirtyPaths = [], inMain = () => false }) {
@@ -175,11 +186,12 @@ function main() {
   }
   const wts = parseWorktrees(porcelain).filter((e) => (e.branch ?? "").startsWith("drive/"));
 
-  const liveChanges = new Set();
-  const ps = sh("pgrep", ["-af", "tide-run-backlog.mjs"]) ?? "";
-  for (const line of ps.split("\n")) {
-    for (const m of line.matchAll(/--changes ([\w,-]+)/g)) for (const c of m[1].split(",")) liveChanges.add(c);
-  }
+  // macOS 的 pgrep -af 只输出 PID（-a 是 ancestors，不是 full args），
+  // 旧实现解析不到 --changes → liveChanges 恒空 → 磁盘超阈值时把正在跑的
+  // 车道 worktree 当「change gone」强删（2026-12-23 11:45/12:45 两次腰斩
+  // facet-work-runtime lane）。用 ps -eo args= 拿完整命令行，跨平台稳定。
+  const ps = sh("ps", ["-eo", "args="]) ?? "";
+  const liveChanges = parseLiveChangesFromPs(ps);
   const archiveDir = path.join(REPO, "openspec", "changes", "archive");
   const archivedChanges = new Set(
     (existsSync(archiveDir) ? readdirSync(archiveDir) : []).map((a) => a.replace(/^\d{4}-\d{2}-\d{2}-/, "")),

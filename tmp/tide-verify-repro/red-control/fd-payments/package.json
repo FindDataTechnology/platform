@@ -1,0 +1,13 @@
+{
+  "name": "@paas/fd-payments",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Platform payment/ledger service core (openspec: add-payment-ledger-infrastructure)",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  }
+}

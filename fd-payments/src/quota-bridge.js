@@ -14,6 +14,7 @@ import { assertMinor, formatMinor } from "./money.js";
 import { paymentsError } from "./errors.js";
 import { assertStoreShape } from "./store/contract.js";
 import { assertGatewayShape } from "./gateway-contract.js";
+import { normalizeGatewayUserId } from "./store/posting.js";
 
 const redact = (error) =>
   String(error?.message ?? error ?? "unknown error")
@@ -39,9 +40,10 @@ export function createQuotaBridge({ store, gateway, formatAmount = formatMinor }
     if (operation !== "add" && operation !== "subtract") {
       throw paymentsError("invalid-argument", `额度桥 operation 必须是 add|subtract（收到 ${operation}）`);
     }
+    const target = normalizeGatewayUserId(gatewayUserId);
     const draft = {
       owner,
-      gateway_user_id: gatewayUserId,
+      gateway_user_id: target,
       amount,
       operation,
       ledger_key: ledgerKey,

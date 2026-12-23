@@ -12,9 +12,10 @@ import { createChannels } from "./channels/index.js";
 import { createTopupService } from "./topup.js";
 import { createSplitService } from "./split.js";
 import { createReconciler } from "./reconcile.js";
-import { createUsageFeed, utcDay } from "./usage.js";
+import { backfillHealth, createUsageFeed, utcDay } from "./usage.js";
 import { assertMinor } from "./money.js";
 import { paymentsError } from "./errors.js";
+import { normalizeGatewayUserId } from "./store/posting.js";
 
 const requireKey = (value, label) => {
   if (typeof value !== "string" || value.trim() === "") {
@@ -115,14 +116,20 @@ export function createPaymentsService({
   /**
    * 充值类入账（渠道回调之外的来源：兑换码 / 手工）。钱包入账 + 额度同步意图
    * 同事务落库，提交后才推网关——与回调路径同一秩序。
+   *
+   * 「要不要推网关」以**账本行落库的 needs_push** 为准，不以本次调用参数为准：
+   * 同一幂等键重放时 payload 里的 needsPush 可能被改（false → true），若照本次
+   * 参数下发意图，账本判定为重放、余额不变，网关却被加了一次额度——正是 design
+   * D2 说「不可能」的「网关成功而钱包失败」。重放只能沿用第一次落库的意图。
    */
   async function deposit({ owner, gatewayUserId = null, amount, dimension = "manual", ref = "", idempotencyKey, needsPush = true } = {}) {
     assertMinor(amount);
     requireKey(idempotencyKey, "idempotencyKey");
+    const target = normalizeGatewayUserId(gatewayUserId);
     const outcome = await store.transaction(async (tx) => {
       const credited = await ledger.credit({ owner, amount, dimension, ref, idempotencyKey, needsPush }, tx);
-      const push = needsPush
-        ? await bridge.intend({ owner, gatewayUserId, amount, operation: "add", ledgerKey: idempotencyKey, ref }, tx)
+      const push = credited.entry.needs_push === true
+        ? await bridge.intend({ owner, gatewayUserId: target, amount, operation: "add", ledgerKey: idempotencyKey, ref }, tx)
         : null;
       return { credited, push };
     });
@@ -163,13 +170,18 @@ export function createPaymentsService({
   async function refund({ owner, amount, ref = "", gatewayUserId = null, idempotencyKey } = {}) {
     assertMinor(amount);
     requireKey(idempotencyKey, "idempotencyKey");
+    const target = normalizeGatewayUserId(gatewayUserId);
     const ledgerKey = `refund:${idempotencyKey}`;
     const outcome = await store.transaction(async (tx) => {
       const debited = await ledger.debit(
         { owner, amount, dimension: `refund:${ref}`, ref, idempotencyKey: ledgerKey, needsPush: true },
         tx,
       );
-      const push = await bridge.intend({ owner, gatewayUserId, amount, operation: "subtract", ledgerKey, ref }, tx);
+      // 同 deposit：意图以落库行为准。refund 自己建的账本行恒为 needs_push=true；
+      // 若同键行是别的调用方以 needsPush:false 建的，就以那条行的事实为准，不二次翻案。
+      const push = debited.entry.needs_push === true
+        ? await bridge.intend({ owner, gatewayUserId: target, amount, operation: "subtract", ledgerKey, ref }, tx)
+        : null;
       return { debited, push };
     });
     return {
@@ -177,7 +189,7 @@ export function createPaymentsService({
       debited: !outcome.debited.replayed,
       entry: outcome.debited.entry,
       balance: outcome.debited.balance,
-      quota: quotaOf(await bridge.attempt(outcome.push.row)),
+      quota: outcome.push ? quotaOf(await bridge.attempt(outcome.push.row)) : { status: "not-applicable" },
     };
   }
 
@@ -253,7 +265,11 @@ export function createPaymentsService({
     if (typeof owner !== "string" || owner.trim() === "") {
       throw paymentsError("invalid-argument", "owner 必须是非空字符串");
     }
-    const snapshot = gatewayUserId == null ? null : await feed.read(gatewayUserId);
+    // 空串 / "undefined" / 对象不是「没给账号」：`gatewayUserId=` 会让 String 化后的
+    // 查询参数变成空串，旧实现把它直接喂给读端（端口再 Number("") → 0），于是
+    // 读的是 0 号账号的用量并可能落成别人的 consume。没给就是 null；给了就必须合法。
+    const target = normalizeGatewayUserId(gatewayUserId);
+    const snapshot = target == null ? null : await feed.read(target);
     return feed.report({ owner, day, snapshot });
   }
 
@@ -396,12 +412,12 @@ export function createPaymentsService({
     const last = stats.lastResult;
     const attempted = last?.attempted ?? 0;
     const lastFailed = last?.failed ?? 0;
-    const allAccountsFailed = attempted > 0 && lastFailed >= attempted;
-    // 全部账户在网关侧都「不存在」（返回 null）= 一次账户漂移就让回填静默停摆：
-    // 每轮 recorded=0、failed=0，只看 failed/attempted 的探针会永远绿，而网关侧
-    // 照扣、账本永远少记（审核 round 3 的 should-fix 2）。
+    // 账户级健康度只认 usage.js#backfillHealth：「全账户失败」与「全账户在网关
+    // 侧都查不到」都由同一份判定给出，HTTP 回填与探针不再各写一套（否则一条
+    // 事实会得到两种口径：探针红、脚本 200）。
+    const health = backfillHealth(last);
+    // 网关侧查不到账户的次数（null 快照）：不是异常，但全量出现就是回填停摆。
     const lastNoSnapshot = last?.noSnapshot ?? 0;
-    const allNoSnapshot = attempted > 0 && lastFailed === 0 && lastNoSnapshot >= attempted;
     // 顺序 = 从「更具体/更严重」到「更一般」：循环级失败 → 没跑过 → 没账户 →
     // 全账户失败 → 全账户无快照 → 手工驱动 → 停滞。手工 tick 且全账户失败时报
     // all-accounts-failed（那才是要先修的），而不是被 manual-drive 盖住。
@@ -412,11 +428,9 @@ export function createPaymentsService({
           ? "not-yet-ticked"
           : attempted === 0
             ? "no-accounts"
-            : allAccountsFailed
-              ? "all-accounts-failed"
-              : allNoSnapshot
-                ? "no-usage-snapshot"
-                : !scheduled
+            : health.reason != null
+              ? health.reason
+              : !scheduled
                   ? "manual-drive"
                   : fresh
                     ? null

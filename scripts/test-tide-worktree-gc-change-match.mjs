@@ -19,6 +19,7 @@ import {
   slugMatches,
   parseWorktrees,
   diskUsedPercent,
+  parseLiveChangesFromPs,
 } from "./tide-worktree-gc.mjs";
 
 const SLUG = "pull-plan-priority-fidelity";
@@ -186,4 +187,16 @@ test("parseWorktrees 保持原语义", () => {
 test("diskUsedPercent 解析 df -P 输出；读不出返回 null", () => {
   assert.equal(diskUsedPercent({ dfOut: "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/disk3s1 478724992 382837360 37621832 92% /System/Volumes/Data" }), 92);
   assert.equal(diskUsedPercent({ dfOut: "garbage" }), null);
+});
+
+test("parseLiveChangesFromPs：只认真命令行含 tide-run-backlog.mjs 的 --changes（macOS pgrep -af 只回 PID 的回归）", () => {
+  const live = parseLiveChangesFromPs([
+    "node /x/scripts/tide-run-backlog.mjs --changes facet-work-runtime --plan-mode pool --fleet f1",
+    "node /x/scripts/tide-run-backlog.mjs --changes a,b --plan-mode rework",
+    "node /x/scripts/other.mjs --changes should-not-count",
+    "18055",
+  ].join("\n"));
+  assert.deepEqual([...live].sort(), ["a", "b", "facet-work-runtime"]);
+  // 旧输入（只有 PID、没有命令行）必须解析为空 —— 证明这次修复是承重的
+  assert.equal(parseLiveChangesFromPs("77075\n57995").size, 0);
 });
