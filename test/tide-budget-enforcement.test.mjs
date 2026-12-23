@@ -80,6 +80,7 @@ function runBacklog(fx, { changes, limit, env = {} }) {
       FACET_HOME: fx.home,
       // The fixture judges dispatch/budget, not the CI gate.
       GATE_WIRE_DISABLED: "1",
+      TIDE_HARNESS_HEALTH_GATE: "0",
       TIDE_CONVERGENCE_ROUNDS: "1",
       TIDE_SESSION_MAX_LIVE: "99",
       TIDE_SESSION_MAX_PER_HOUR: "999",

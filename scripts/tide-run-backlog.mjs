@@ -4006,7 +4006,7 @@ const healthHarnessOrder = [...new Set([
   ...(Array.isArray(harnessConfig?.priority) ? harnessConfig.priority.map(canonicalHarnessName) : []),
   canonicalHarnessName(resolvedHarnessName),
 ].filter(Boolean))];
-if (!dryRun && healthHarnessOrder.length) {
+if (!dryRun && process.env.TIDE_HARNESS_HEALTH_GATE !== "0" && healthHarnessOrder.length) {
   const sleepHealth = (ms) => new Promise((r) => setTimeout(r, ms));
   const anyUsableHarness = async (forceProbe) => {
     await refreshDoubaoCDPHealth({ file: HARNESS_429_FILE, force: forceProbe });
