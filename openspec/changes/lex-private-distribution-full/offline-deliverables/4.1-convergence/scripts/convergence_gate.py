@@ -112,6 +112,13 @@ def check_provenance(
     """
     if not isinstance(min_samples, int) or isinstance(min_samples, bool) or min_samples < 1:
         raise ValueError(f"min_samples 必须是 ≥1 的整数（收到 {min_samples!r}）")
+    # expected_source 是这条判据本身：空/空白让 `source != expected_source` 对
+    # 全空样本恒假，双轨来源比对被整条关掉（实测 `--expected-source ''` 判 ok exit 0）。
+    if not isinstance(expected_source, str) or not expected_source.strip():
+        raise ValueError(
+            f"expected_source 必须是非空字符串（收到 {expected_source!r}）；"
+            "空值会让来源比对恒通过"
+        )
     now = now or datetime.now(timezone.utc)
     errors: list[dict] = []
     namespaces: set[str] = set()
@@ -437,6 +444,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "provenance" and args.min_samples < 1:
         print(
             f"[convergence-gate][ERROR] --min-samples 必须是 ≥1 的整数（收到 {args.min_samples}）",
+            file=sys.stderr,
+        )
+        return 2
+    if args.command == "provenance" and (
+        not isinstance(args.expected_source, str) or not args.expected_source.strip()
+    ):
+        print(
+            f"[convergence-gate][ERROR] --expected-source 必须是非空字符串"
+            f"（收到 {args.expected_source!r}）；空值会让来源比对恒通过",
             file=sys.stderr,
         )
         return 2

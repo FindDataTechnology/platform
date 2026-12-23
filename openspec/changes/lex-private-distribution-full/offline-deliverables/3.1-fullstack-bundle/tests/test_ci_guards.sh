@@ -79,7 +79,7 @@ probe "plain.yaml" 'POSTGRES_PASSWORD: anotherSecret456'
 expect_red "plain literal secret reds" "plain.yaml"
 
 # 5. 只 _FILE 引用应 PASS（引证不得误杀）
-probe "only-file.yaml" 'POSTGRES_PASSWORD_FILE: /run/secrets/pg'
+probe "only-file.yaml" 'POSTGRES_PASSWORD_FILE: /run/secrets/pg_password'
 expect_green "_FILE ref alone passes" "only-file.yaml"
 
 # 6. 模板占位（${VAR}/{{VAR}}）应 PASS——片段口径不误报占位值
@@ -102,7 +102,7 @@ services:
   db:
     image: registry.local/fd-lex/db@sha256:zzz
     environment:
-      POSTGRES_PASSWORD_FILE: /run/secrets/pg
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_password
 secrets:
   pg_password: {file: ./x}
   minio_user: {file: ./x}
@@ -119,7 +119,7 @@ services:
   db:
     image: postgres@sha256:zzz
     environment:
-      POSTGRES_PASSWORD_FILE: /run/secrets/pg
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_password
 secrets:
   pg_password: {file: ./x}
   minio_user: {file: ./x}
@@ -163,6 +163,48 @@ if [[ ${rc} -eq 0 ]] && ! grep -q '不在私有仓库' <<<"${out}"; then
 else
     check "bare public infra image with valid digest passes" 1
 fi
+
+# 13. 引用但未声明的 secret：`secrets:` 列表与 `*_FILE: /run/secrets/<name>` 两种引用
+#     形态都要查。旧口径只查三个必需项是否定义，悬空引用（compose up 会直接报
+#     undefined secret）仍 PASSED exit 0（实测）。
+cat > "${TMP}/dangling-secret.yaml" <<'YAML'
+services:
+  logto:
+    image: registry.local/fd-lex/logto@sha256:0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9
+    environment:
+      LOGTO_APP_SECRET_FILE: /run/secrets/logto_secret
+    secrets:
+      - logto_secret
+secrets:
+  pg_password: {file: ./x}
+  minio_user: {file: ./x}
+  minio_password: {file: ./x}
+YAML
+out="$(bash "${SCRIPT}" "${TMP}/dangling-secret.yaml" 2>&1)"; rc=$?
+[[ ${rc} -eq 1 ]] && grep -q 'logto_secret' <<<"${out}"
+check "dangling secret reference reds" $?
+
+# 14. 已声明的可选 secret（logto_secret / grafana_password）不得误报。
+cat > "${TMP}/declared-secrets.yaml" <<'YAML'
+services:
+  logto:
+    image: registry.local/fd-lex/logto@sha256:0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9
+    environment:
+      LOGTO_APP_SECRET_FILE: /run/secrets/logto_secret
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_password
+    secrets:
+      - logto_secret
+      - grafana_password
+secrets:
+  pg_password: {file: ./x}
+  minio_user: {file: ./x}
+  minio_password: {file: ./x}
+  logto_secret: {file: ./x}
+  grafana_password: {file: ./x}
+YAML
+out="$(bash "${SCRIPT}" "${TMP}/declared-secrets.yaml" 2>&1)"; rc=$?
+[[ ${rc} -eq 0 ]] && ! grep -q '未在顶层 secrets 声明' <<<"${out}"
+check "declared optional secrets pass the dangling check" $?
 
 echo "----"
 echo "shell_assertions=$((pass + fail)) failed=${fail}"
