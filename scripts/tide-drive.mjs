@@ -1208,10 +1208,14 @@ export function planRound({ changes, rework = false, inlineRework = false, first
     // `tide-run-backlog --role steward`, which immediately skips it (ci pending)
     // and exits in ~10s → 10min cooldown loop (measured tide-ghost-change-dispatch-guard
     // at 02:47). Skip it here until CI reader or snapshot moves the gate.
+    // EXCEPT when the delivery never reached main (deliveryNotLanded：前滚 main 失败，
+    // 如 worktree_add 超时 → 2026-12-23 tide-change-db-first 实历): CI 永远看不到没进
+    // main 的交付，gate 只缺 ci 是假等待——继续 skip 会把卡锁死在 ready。交 steward 回合重试前滚。
     const mergeWaitCi = Boolean(mergeCard)
       && (mergeCard.status === "ready" || mergeCard.status === "blocked")
       && typeof ciOnlyOf === "function"
-      && ciOnlyOf(mergeCard.taskId);
+      && ciOnlyOf(mergeCard.taskId)
+      && c.deliveryNotLanded !== true;
     if (mergeWaitCi) {
       skip.push({ changeId: c.changeId, reason: "merge card waiting CI (gate missing only ci)" });
       continue;
@@ -2987,6 +2991,9 @@ export async function main() {
               // 交付不在 main：本拍不跑确定性收口。planRound 仍会派 steward 回合
               // （admitOk && mergeDue），由它把 lane 合进 main；下一拍的落地判据
               // 再看一遍。卡绝不在这里被记为 done。
+              // deliveryNotLanded：告知 planRound 不要把它当「等 CI」跳过——CI 永远看不到
+              // 没进 main 的交付（2026-12-23 change-db-first 前滚失败后卡在 gate 只缺 ci）。
+              c.deliveryNotLanded = true;
               console.log(`tide drive (steward): ${mergeCard.taskId} 不落 done —— 交付不在 main（${landing.reason}），交 steward 回合`);
             } else {
               const snap = readableSnapshotSha();
