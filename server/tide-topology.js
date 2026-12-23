@@ -809,6 +809,26 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
     //   · the role keeps a server with no mcpTools narrowing → the pack-level
     //     allowlist applies unfiltered (the role gains leaves by omission).
     const keptServers = Array.isArray(agent?.resources?.mcpServers) ? agent.resources.mcpServers : null;
+    // An `mcpTools` object that simply lacks the key for an unfiltered server is
+    // read by `effectiveMcpTools` (lib/pack-manifest.js:890) the same way as a
+    // missing whole object or a malformed entry — "no narrowing", so that
+    // server's allowlist applies whole. The WIDEN row above names the
+    // declaration gap; R1 S2 puts the exclusivity ban on the DELIVERED face, so
+    // a non-proposer that really receives a blueprint leaf on that path must be
+    // booked FORBIDDEN too (measured 2026-12-23 on a live-pack clone: reviewer
+    // keeping `blueprint-author` with the `blueprint-author` key absent from
+    // `mcpTools` materialized the leaf while only WIDEN was booked).
+    const bookDeliveredBlueprint = (server, keptLabel) => {
+      if (role === "tide-proposer") return;
+      for (const [deliveredServer, tool] of deliveredBlueprintRows(rolesManifest, agent)) {
+        if (deliveredServer !== server) continue;
+        fail(
+          errors,
+          "TIDE_ROLE_MCP_TOOLS_FORBIDDEN",
+          `role '${role}' ${keptLabel} without an mcpTools narrowing and receives blueprint tool '${tool}' from server '${deliveredServer}' — only 'tide-proposer' holds the blueprint read face`,
+        );
+      }
+    };
     if (keptServers === null) {
       // An ABSENT list is not neutral: effectiveMcpTools (lib/pack-manifest.js)
       // treats a missing resources.mcpServers as "keep the whole pack". With a
@@ -821,6 +841,7 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
             "TIDE_ROLE_MCP_TOOLS_WIDEN",
             `role '${role}' omits resources.mcpServers, so it keeps '${server}' by default without an mcpTools narrowing — the pack allowlist would apply unfiltered`,
           );
+          bookDeliveredBlueprint(server, `omits resources.mcpServers, so it keeps '${server}' by default`);
         }
       }
     } else {
@@ -842,6 +863,7 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
             "TIDE_ROLE_MCP_TOOLS_WIDEN",
             `role '${role}' keeps '${server}' in resources.mcpServers without an mcpTools narrowing — the pack allowlist would apply unfiltered`,
           );
+          bookDeliveredBlueprint(server, `keeps '${server}' in resources.mcpServers`);
         }
       }
     }

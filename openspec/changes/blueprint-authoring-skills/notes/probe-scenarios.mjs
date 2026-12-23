@@ -398,6 +398,60 @@ scenario("R1S3b", "省略 mcpTools 收窄同样按生效面判红", () => {
   return { live: Object.keys(bothEffective) };
 });
 
+// ── R1 S4b: 省略 mcpTools 对象里单个 server 键同样按生效面判红 ───────────────
+scenario("R1S4", "mcpTools 对象里缺单个 server 键同样按生效面判红", () => {
+  const { rolesManifest, fleetManifest } = load();
+
+  // (a) the role keeps blueprint-author, but the mcpTools object misses that key.
+  const kept = clone(rolesManifest);
+  const keptReviewer = kept.agents.find((a) => a.id === "tide-reviewer");
+  keptReviewer.resources.mcpServers = ["fd-memory", TIDE_BLUEPRINT_SERVER];
+  delete keptReviewer.resources.mcpTools[TIDE_BLUEPRINT_SERVER];
+  const keptEffective = effectiveMcpTools(kept, keptReviewer);
+  console.log(`[R1S4a] kept server, key absent: reviewer effective=${JSON.stringify(keptEffective)}`);
+  expect(
+    JSON.stringify(keptEffective[TIDE_BLUEPRINT_SERVER] ?? null) === JSON.stringify(["blueprint_drafts_list"]),
+    "runtime check: the leaf did not materialize when the server key is absent from mcpTools",
+  );
+  const keptRes = validateTideTopology({ rolesManifest: kept, fleetManifest });
+  console.log(`[R1S4a] kept server, key absent: ok=${keptRes.ok} codes=${JSON.stringify(codes(keptRes))}`);
+  expect(
+    has(keptRes, "TIDE_ROLE_MCP_TOOLS_WIDEN", "tide-reviewer", TIDE_BLUEPRINT_SERVER),
+    "no WIDEN for the kept server without an mcpTools narrowing",
+  );
+  expect(
+    has(keptRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-reviewer", "blueprint_drafts_list", "without an mcpTools narrowing"),
+    "no FORBIDDEN for the delivered leaf when the server key is absent from mcpTools",
+  );
+
+  // (b) mcpServers omitted and mcpTools is an empty object — same delivery.
+  const empty = clone(rolesManifest);
+  const emptyReviewer = empty.agents.find((a) => a.id === "tide-reviewer");
+  delete emptyReviewer.resources.mcpServers;
+  emptyReviewer.resources.mcpTools = {};
+  const emptyEffective = effectiveMcpTools(empty, emptyReviewer);
+  console.log(`[R1S4b] empty mcpTools, no keep-set: reviewer effective=${JSON.stringify(emptyEffective)}`);
+  expect(
+    JSON.stringify(emptyEffective[TIDE_BLUEPRINT_SERVER] ?? null) === JSON.stringify(["blueprint_drafts_list"]),
+    "runtime check: the leaf did not materialize when mcpTools is an empty object and mcpServers is omitted",
+  );
+  const emptyRes = validateTideTopology({ rolesManifest: empty, fleetManifest });
+  console.log(`[R1S4b] empty mcpTools, no keep-set: ok=${emptyRes.ok} codes=${JSON.stringify(codes(emptyRes))}`);
+  expect(
+    has(emptyRes, "TIDE_ROLE_MCP_TOOLS_WIDEN", "tide-reviewer", TIDE_BLUEPRINT_SERVER),
+    "the declaration gap must stay booked as WIDEN when mcpServers is omitted",
+  );
+  expect(
+    has(emptyRes, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "tide-reviewer", "blueprint_drafts_list", "without an mcpTools narrowing"),
+    "no FORBIDDEN for the delivered leaf when mcpTools is an empty object",
+  );
+
+  // Green half: the live pack narrows every server each role keeps.
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  expect(live.ok === true, `the live pack reds on the per-key omission judge: ${JSON.stringify(live.errors)}`);
+  return { live: Object.keys(keptEffective) };
+});
+
 // ── R2 S1: pack 先扩、topology 未跟上 → WIDEN ──────────────────────────────
 scenario("R2S1", "pack 先扩、topology 未跟上判红", () => {
   const { rolesManifest, fleetManifest } = load();
@@ -1254,6 +1308,7 @@ const COVERS = Object.freeze({
     R1S2: ["蓝图面只开给提案岗"],
     R1S3: ["省略 server 清单不得按整包默认放行"],
     R1S3b: ["省略 mcpTools 收窄同样按生效面判红"],
+    R1S4: ["mcpTools 对象里缺单个 server 键同样按生效面判红"],
     R2S1: ["pack 先扩、topology 未跟上判红"],
     R2S2: ["topology 先授、pack 未声明判红"],
     R2S3: ["server 清单与 mcpTools 同面，两个单边各自判红"],

@@ -520,6 +520,83 @@ test("red: a malformed mcpTools narrowing is judged on the blueprint leaf it act
   );
 });
 
+// An `mcpTools` OBJECT that simply lacks the key for a server the role does not
+// narrow is the same omission one level narrower than the cases above: the
+// whole object exists, so the missing-declaration branch never runs, while
+// `effectiveMcpTools` reads the absent key as "no narrowing" and hands the role
+// that server's whole allowlist. Measured 2026-12-23 on a live-pack clone: a
+// reviewer keeping `blueprint-author` with the `blueprint-author` key absent
+// from `mcpTools` received `blueprint_drafts_list` while the validator booked
+// only `TIDE_ROLE_MCP_TOOLS_WIDEN` — the delivered-face ban had no row for this
+// shape. The rows below are that reader.
+test("red: an mcpTools object missing one server key is judged on the blueprint leaf it actually delivers", { skip: PACK_SKIP }, () => {
+  const { rolesManifest, fleetManifest } = load();
+
+  // Shape A: the role keeps blueprint-author, the mcpTools object exists but
+  // omits the blueprint-author key.
+  const kept = clone(rolesManifest);
+  const keptReviewer = kept.agents.find((a) => a.id === "tide-reviewer");
+  keptReviewer.resources.mcpServers = ["fd-memory", "blueprint-author"];
+  delete keptReviewer.resources.mcpTools["blueprint-author"];
+  assert.deepEqual(
+    effectiveMcpTools(kept, keptReviewer)["blueprint-author"],
+    ["blueprint_drafts_list"],
+    "runtime check: the leaf must really arrive when the server key is absent from mcpTools",
+  );
+  const keptRes = validateTideTopology({ rolesManifest: kept, fleetManifest });
+  assert.equal(keptRes.ok, false, "a kept server whose mcpTools key is absent must not pass");
+  assert.ok(
+    keptRes.errors.some(
+      (e) => e.code === "TIDE_ROLE_MCP_TOOLS_WIDEN" && /tide-reviewer/.test(e.error) && /blueprint-author/.test(e.error),
+    ),
+    `the un-narrowed declaration row must stay booked: ${JSON.stringify(keptRes.errors)}`,
+  );
+  assert.ok(
+    keptRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-reviewer/.test(e.error) &&
+        /blueprint_drafts_list/.test(e.error) &&
+        /without an mcpTools narrowing/.test(e.error),
+    ),
+    `the delivered blueprint leaf must be booked FORBIDDEN, not only WIDEN: ${JSON.stringify(keptRes.errors)}`,
+  );
+
+  // Shape B: mcpServers omitted too, mcpTools is an empty object — every
+  // server is kept by default and none is narrowed.
+  const empty = clone(rolesManifest);
+  const emptyReviewer = empty.agents.find((a) => a.id === "tide-reviewer");
+  delete emptyReviewer.resources.mcpServers;
+  emptyReviewer.resources.mcpTools = {};
+  assert.deepEqual(
+    effectiveMcpTools(empty, emptyReviewer)["blueprint-author"],
+    ["blueprint_drafts_list"],
+    "runtime check: the leaf must really arrive when mcpServers is omitted and mcpTools is empty",
+  );
+  const emptyRes = validateTideTopology({ rolesManifest: empty, fleetManifest });
+  assert.equal(emptyRes.ok, false, "an empty mcpTools object with no keep-set must not pass");
+  assert.ok(
+    emptyRes.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /tide-reviewer/.test(e.error) &&
+        /blueprint_drafts_list/.test(e.error) &&
+        /without an mcpTools narrowing/.test(e.error),
+    ),
+    `the omitted-keep-set sibling must book the delivered leaf FORBIDDEN too: ${JSON.stringify(emptyRes.errors)}`,
+  );
+
+  // Green half: the live pack narrows every server each role keeps, so neither
+  // row fires on the untouched pack.
+  const liveRes = validateTideTopology({ rolesManifest, fleetManifest });
+  assert.equal(liveRes.ok, true, JSON.stringify(liveRes.errors));
+  assert.equal(
+    liveRes.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /without an mcpTools narrowing and receives/.test(e.error)).length,
+    0,
+    "the per-key omission ban fires on the untouched live pack",
+  );
+});
+
 // ── the blueprint read face rides ONE server (openspec:
 // blueprint-authoring-skills R1/R2) ─────────────────────────────────────────
 //
