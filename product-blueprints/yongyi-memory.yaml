@@ -10,8 +10,8 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 6
-updated: 2026-12-19
+version: 8
+updated: 2026-12-23
 
 vision: >-
   会话结束不是记忆结束：任务跨会话接得上，成员共享同一份事实，交接有据可查。
@@ -65,7 +65,7 @@ user_stories:
       - id: A1
         given: 上次会话写下一页结论（带来源）
         when: 新会话提出相关问题
-        then: 该结论可被召回，并注明其来源会话/时间
+        then: 该结论可被召回，结果逐条注明来源分区（own/shared）与页路径
       - id: A2
         given: 结论已被更新的页更正
         when: 召回
@@ -111,7 +111,7 @@ user_stories:
       - id: A2
         given: 岗位令牌未配置（回落共享身份）
         when: lane 启动
-        then: prompt 明示「共享身份：本岗位写入对其他岗位可见」，不静默降级
+        then: prompt 明示「共享身份：本岗位未配置独立记忆令牌，写入对其他岗位可见」，不静默降级
 
   - id: us-ym-pack-shared
     title: 团队层共享记忆——按 grant 读、按 grant 写
@@ -127,13 +127,13 @@ user_stories:
         - yongyi-memory-story-evidence-batch1
     acceptance:
       - id: A1
-        given: 岗位在 memory-scopes.json 的 sharedGrants 为 [{kind:pack, mode:r}]
-        when: 岗位读取共享区
-        then: 能读到 pack 共享页；写共享区被拒（或按 runner 规则不写）
+        given: "岗位在 memory-scopes.json 的 sharedGrants 为 [{kind: pack, mode: r}]（如 tide-proposer；tide-dispatch 为 rw）"
+        when: 解析岗位记忆范围，并撤销其 pack 授予后读取共享区
+        then: scopeForRole 解析出 pack r（与 rw 区分）；撤销授予后共享读面立即收窄（per-call grant）
       - id: A2
-        given: sharedGrants 为空
-        when: 岗位结算（settle）
-        then: 只写 own 区，不写共享区
+        given: sharedGrants 为空（未知岗位回落或空声明）
+        when: 解析岗位记忆范围并结算写目标
+        then: sharedGrants 解析为 []；无 pack rw 的令牌写共享区被拒（forbidden_partition），写 own 区放行
 
   - id: us-ym-temp-share
     title: 临时开放一段记忆——到期自动失效
@@ -265,13 +265,28 @@ user_stories:
       - id: A1
         given: 一份 open 交接超过 TTL（默认 72h）无人认领
         when: memory_handoff_list / memory_overview 查询
-        then: 该条带「stale」标记与滞留时长；总览给出 open/stale/accepted 三数
+        then: 该条带「stale」标记与滞留时长（age_hours）；总览给出 open/stale/claimed/cancelled 四数
       - id: A2
         given: 交接被 accept 或 cancel
         when: 再查总览
-        then: open 计数下降、accepted/cancelled 上升——计数随状态迁移走，不是静态快照
+        then: open 计数下降、claimed/cancelled 上升——计数随状态迁移走，不是静态快照
 
 history:
+  - version: 8
+    date: '2026-12-23'
+    note: >-
+      文本↔真面漂移修正：us-ym-handoff-closure.A1/A2 声称总览报 open/stale/accepted 三数，
+      而 memory_overview 实际报 open/stale/claimed/cancelled 四数（fd-memory 钉版真令牌
+      实测：accept 后 status=claimed、handoffs={open,stale,claimed,cancelled}）。故事文本改注
+      真字段名，探针 A1/A2 增补文本↔真面一致性断言（字段逐个对齐，改名即红）。
+  - version: 7
+    date: '2026-12-23'
+    note: >-
+      场景文本与证据对齐：20 条探针恢复为「真跑 fd-memory 钉版 8b85d857f 编译产物 + 真 PG」
+      版本（缺检出/版本漂移/dist 落后 → rc=2 unknown，不伪造 pass）；us-ym-cross-session.A1
+      来源改注分区（own/shared）+ 页路径（fd-memory 召回体无会话 id/时间列）；
+      us-ym-agent-private.A2 对齐实际共享身份文案；us-ym-pack-shared.A1/A2 按 scopeForRole
+      解析与真令牌写闸（forbidden_partition）改写，不再声称 sharedGrants 由 token mint 消费。
   - version: 6
     date: '2026-12-21'
     note: >-

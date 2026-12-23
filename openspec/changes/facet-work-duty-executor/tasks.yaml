@@ -1,0 +1,43 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-work-duty-executor
+    harness: doubao
+    files:
+      - lib/steward-duty-workflow.js
+      - scripts/steward-duty-run.mjs
+      - facet/cli/work-session.mjs
+      - test/steward-duty-workflow.test.mjs
+      - facet/cli/work-session.test.mjs
+    acceptance:
+      - id: duty-round-shared-and-pack-session
+        kind: command-succeeds
+        command: node --test test/steward-duty-workflow.test.mjs facet/cli/work-session.test.mjs
+        note: |
+          (A1) `lib/steward-duty-workflow.js` 导出 `runStewardDutyRound(...)`，统一负责 fixture/真实采集、`planDutyRun` 选岗、duty prompt、ACP 回合（openSession 可注入）、契约校验与报告落盘；`scripts/steward-duty-run.mjs` 改为薄调用方，退出码 0/3/4/1/2 语义与既有测试全部保持。
+          (A2) 新增负例：`openSession` 抛错/返回无 turn 的句柄 → validated:false 且退出 1；`status=unknown` → 退出 4，不写 healthy；报告写失败 → 运行失败不当成功。
+          (A3) `openWorkHarnessSession` 支持可选 `opts.pack` + `opts.agent`：解析 pack manifest 后把该岗位 persona 写入 `_meta.systemPrompt.append`、把 pack `mcpServers` + 平台义务 MCP 行送入 `session/new`（用假 ACP agent 断言收到的参数）；不传 pack 时 session/new 参数与既有行为字节一致。
+          (A4) 测试不连真网络/真模型：全部用注入 fixture、假 openSession 或假 ACP stdio agent；`node --test test/steward-duty-workflow.test.mjs facet/cli/work-session.test.mjs` 全绿。
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-work-duty-executor
+    needs: ["1.1"]
+    harness: doubao
+    files:
+      - facet/cli/work-duty-executor.mjs
+      - facet/cli/work-commands.mjs
+      - facet/cli/facet.js
+      - test/facet-work-duty-executor.test.mjs
+      - facet/cli/work-commands.test.mjs
+    acceptance:
+      - id: work-duty-executor-cli
+        kind: command-succeeds
+        command: node --test test/facet-work-duty-executor.test.mjs facet/cli/work-commands.test.mjs
+        note: |
+          (A1) 新增 `facet/cli/work-duty-executor.mjs`：`createStewardDutyExecutor` 为 kind="harness"、capabilities=["steward-duty"]；`work-commands.mjs` 的内建执行器列表注册它（仍复用同一个 openWorkHarnessSession 工厂，不新造 ACP 客户端）。
+          (A2) 值守卡（`requires.kinds=["harness"], requires.capabilities=["steward-duty"], input.duty="tide-watch"`）经 `facet work declare` + `run-now`：healthy 与 issue 都 success，证据含 validated:true/assignee.id/verdict.status/reportPath；unknown/非 JSON/契约缺字段/会话错误一律失败（success:false），不把 unknown 当 pass。
+          (A3) 非法/缺失 input.duty、`NO_ELIGIBLE_ROLE` 在打开会话前失败：测试注入的 openSession 断言 0 次调用；普通 `input.prompt` harness 卡仍走原执行器、不传 pack。
+          (A4) 同一 fixture 下 work 执行器与 `scripts/steward-duty-run.mjs` 产出的报告在 schema/planned.assignee.id/status/summary/evidence 契约一致；测试用假 ACP agent 断言 session/new 收到 pack persona + mcpServers。

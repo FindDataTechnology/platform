@@ -8,6 +8,8 @@
 //                                            --model/--agent/--prompt（任务卡 id、阶段、验收判据、白名单）
 //   · product-blueprints/*.yaml           → change → 蓝图 / 用户故事
 //   · PG 5432 task_ledger                 → 蓝图卡进度与近 12h 速率 → 预计完成时间（不含 blocked 卡）
+//   · PG 5432 session_budget / refusals   → liveSessions 真实在跑会话 / budgetRefusals 预算拒绝
+//                                           （slot.status=working 只是槽位 claim 占用，不等于有会话）
 //   · /tmp/pull-slots.log tail            → 每席最近事件与完成聚合
 // 所有 IO 可注入，纯函数导出供 node --test 直接测。
 
@@ -383,6 +385,47 @@ function defaultLedgerQuery(sql, env = process.env) {
 
 const LEDGER_SQL = `SELECT change_id, status, count(*), COALESCE(SUM(CASE WHEN status='done' AND updated_at > (extract(epoch from now())*1000 - ${LEDGER_ETA_WINDOW_MS}) THEN 1 ELSE 0 END),0) FROM task_ledger WHERE change_id IS NOT NULL GROUP BY 1,2`;
 const POOL_CONTROL_SQL = "SELECT change_id FROM pool_paused_changes UNION ALL SELECT change_id FROM pool_drained_changes";
+// 真实在跑的 agent 会话（PG session_budget closed_at IS NULL）——`status: working`
+// 只说明槽位有 claim + worker 进程活着；预算（小时窗/并发帽/池帽）拒绝时 worker
+// 领卡后几秒就退出重领，槽位照样显示 working 却一个会话都没起。两者必须分开报。
+const LIVE_SESSIONS_SQL = "SELECT COALESCE(agent,'?'), COALESCE(task_id,''), count(*) FROM session_budget WHERE closed_at IS NULL GROUP BY 1,2";
+const BUDGET_REFUSALS_SQL = "SELECT reason, count(*) FROM session_budget_refusals WHERE at > (extract(epoch from now())*1000 - 900000) GROUP BY 1";
+const BUDGET_REFUSALS_WINDOW_MIN = 15;
+
+/** PG 行 `agent\ttaskId\tcount` → 真实 live 会话（总数/按通道/在跑卡 id）。导出纯函数供单测。 */
+export function parseLiveSessions(text) {
+  const byHarness = {};
+  const taskIds = new Set();
+  let total = 0;
+  for (const line of String(text ?? "").split("\n")) {
+    if (!line.trim()) continue;
+    const [agentRaw, taskIdRaw, countRaw] = line.split("\t");
+    const n = Number(countRaw);
+    if (!Number.isFinite(n) || n <= 0) continue;
+    const agent = String(agentRaw ?? "").trim() || "?";
+    const taskId = String(taskIdRaw ?? "").trim();
+    byHarness[agent] = (byHarness[agent] ?? 0) + n;
+    total += n;
+    if (taskId) taskIds.add(taskId);
+  }
+  return { total, byHarness, taskIds };
+}
+
+/** PG 行 `reason\tcount` → 近 15 分钟预算拒绝（槽位空转的直接证据）。导出纯函数。 */
+export function parseBudgetRefusals(text) {
+  const byReason = {};
+  let total = 0;
+  for (const line of String(text ?? "").split("\n")) {
+    if (!line.trim()) continue;
+    const [reasonRaw, countRaw] = line.split("\t");
+    const n = Number(countRaw);
+    if (!Number.isFinite(n) || n <= 0) continue;
+    const reason = String(reasonRaw ?? "").trim() || "unknown";
+    byReason[reason] = (byReason[reason] ?? 0) + n;
+    total += n;
+  }
+  return { windowMinutes: BUDGET_REFUSALS_WINDOW_MIN, total, byReason };
+}
 
 /** PG 行 `changeId\tstatus\tcount\tdone12h` → Map<changeId, stats>。导出的纯函数。 */
 export function parseLedgerStats(text) {
@@ -574,14 +617,18 @@ export function readSlotsSnapshot({
   const effectiveBySlot = new Map(claimBySlot);
   for (const [slot, c] of inferredBySlot) if (!effectiveBySlot.has(slot)) effectiveBySlot.set(slot, c);
 
-  // 台账统计 + 暂停/排空
+  // 台账统计 + 暂停/排空 + 真实会话（session_budget）
   let ledgerStats = new Map();
   let poolControl = new Set();
+  let live = { total: 0, byHarness: {}, taskIds: new Set() };
+  let budgetRefusals = { windowMinutes: BUDGET_REFUSALS_WINDOW_MIN, total: 0, byReason: {} };
   try {
     const ledgerText = typeof ledgerQuery === "function" ? ledgerQuery(LEDGER_SQL) : "";
     ledgerStats = parseLedgerStats(ledgerText);
     const pcText = typeof ledgerQuery === "function" ? ledgerQuery(POOL_CONTROL_SQL) : "";
     poolControl = new Set(String(pcText ?? "").split("\n").map((x) => x.trim()).filter(Boolean));
+    live = parseLiveSessions(typeof ledgerQuery === "function" ? ledgerQuery(LIVE_SESSIONS_SQL) : "");
+    budgetRefusals = parseBudgetRefusals(typeof ledgerQuery === "function" ? ledgerQuery(BUDGET_REFUSALS_SQL) : "");
   } catch { /* 台账不可读 → 蓝图进度仅按在跑槽位 */ }
 
   const bpIndex = blueprintIndex ?? loadBlueprintIndex({ dir: blueprintDir, now });
@@ -716,6 +763,7 @@ export function readSlotsSnapshot({
       model: info.model,
       agent: info.agent,
       taskId: info.taskId,
+      live: Boolean(info.taskId && live.taskIds.has(info.taskId)),
       taskPid: info.taskPid,
       stage: info.stage,
       stageLabel: info.stageLabel,
@@ -778,6 +826,11 @@ export function readSlotsSnapshot({
     claimFiles: claimBySlot.size,
     queue: planEntries.length,
     claimable: claimableCount,
+    // working 是「槽位 claim + worker 进程活着」；liveSessions 才是真在跑的 agent 会话
+    // （PG session_budget closed_at IS NULL）。两者差得大 = 槽位在预算拒绝上空转
+    // （budgetRefusals 是近 15 分钟的拒绝计数）。
+    liveSessions: { total: live.total, byHarness: live.byHarness, slotsLive: slots.filter((s) => s.live).length },
+    budgetRefusals,
     planStats: { entries: planEntries.length, distinctChanges: planDistinctChanges, claimed: planClaimed, inFlight: planInFlight, paused: planPaused, claimable: claimableCount },
     idleNote,
     planUpdatedAt: plan.updatedAt ?? null,

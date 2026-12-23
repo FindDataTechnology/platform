@@ -11,6 +11,8 @@ import {
   describeSlotProcess,
   parseChatPrompt,
   parseLedgerStats,
+  parseLiveSessions,
+  parseBudgetRefusals,
   buildBlueprintProgress,
   normalizeArchiveSlug,
   loadArchivedChanges,
@@ -522,5 +524,46 @@ test("readSlotsSnapshot: 历史重复席位 worker 不折叠成假空闲，顺�
     assert.equal(snap.slots[1].change, "beta-change");
     assert.equal(snap.slots[2].slot, "slot-p1-3");
     assert.equal(snap.slots[3].slot, "slot-p1-4");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("parseLiveSessions/parseBudgetRefusals: PG 行 → 真实会话与预算拒绝", () => {
+  const live = parseLiveSessions("codex-acp\tbl-a--1.1\t2\ndoubao-acp\t\t1\ndoubao-cdp\tbl-b\t0\n");
+  assert.equal(live.total, 3);
+  assert.deepEqual(live.byHarness, { "codex-acp": 2, "doubao-acp": 1 });
+  assert.deepEqual([...live.taskIds], ["bl-a--1.1"]);
+  assert.deepEqual(parseLiveSessions(""), { total: 0, byHarness: {}, taskIds: new Set() });
+  const ref = parseBudgetRefusals("max-new-per-hour-for-harness\t35\nmax-live-sessions\t2\n");
+  assert.equal(ref.windowMinutes, 15);
+  assert.equal(ref.total, 37);
+  assert.deepEqual(ref.byReason, { "max-new-per-hour-for-harness": 35, "max-live-sessions": 2 });
+  assert.equal(parseBudgetRefusals("").total, 0);
+});
+
+test("readSlotsSnapshot: working 槽位与真实 live 会话分开报（预算拒绝空转可见）", () => {
+  const dir = fixture();
+  try {
+    const prompt = ["任务: bl-alpha--1.2", "波次: w-1", "分支: drive/alpha", "THIS CARD (kind=implement)", "只允许改这些文件:", "- src/a.js", "验收判据:", "1. node --test src/a.test.mjs"].join("\\012");
+    const psRows = parsePsTable([
+      " 501 111 node /y/tide-run-backlog.mjs --changes alpha-change --harness doubao-acp --fleet pull-rework-alpha --repo /work/wt --cwd /work/wt",
+      " 502 501 node /opt/homebrew/bin/facet chat --harness doubao --work /work/wt --model DeepSeek V4.1 Flash --agent tide-implementer --prompt " + prompt,
+    ].join("\n"));
+    const snap = readSlotsSnapshot({
+      dispatchDir: dir, target: 4, now: NOW, aliveFn: () => true, readTail: () => "",
+      workers: [{ pid: 111, slot: "slot-p1-3" }, { pid: 222, slot: "slot-p1-4" }, { pid: 333, slot: "slot-p1-5" }],
+      psRows, blueprintIndex: EMPTY_BLUEPRINTS,
+      ledgerQuery: (sql) => {
+        if (sql.includes("session_budget_refusals")) return "max-new-per-hour-for-harness\t35\n";
+        if (sql.includes("session_budget")) return "codex-acp\tbl-alpha--1.2\t2\ndoubao-acp\t\t1\n";
+        return "";
+      },
+    });
+    assert.equal(snap.working, 2); // alpha + gamma；beta 的 claim 过期(>10min)算 stale
+    assert.equal(snap.liveSessions.total, 3);
+    assert.deepEqual(snap.liveSessions.byHarness, { "codex-acp": 2, "doubao-acp": 1 });
+    assert.equal(snap.liveSessions.slotsLive, 1);
+    assert.equal(snap.slots.find((s) => s.slot === "slot-p1-3").live, true);
+    assert.equal(snap.slots.find((s) => s.slot === "slot-p1-4").live, false);
+    assert.deepEqual(snap.budgetRefusals, { windowMinutes: 15, total: 35, byReason: { "max-new-per-hour-for-harness": 35 } });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

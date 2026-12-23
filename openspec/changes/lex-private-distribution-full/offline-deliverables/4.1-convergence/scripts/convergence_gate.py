@@ -376,6 +376,10 @@ def evaluate_gate(record: dict, provenance: dict | None, now: datetime | None = 
             blockers.append({"id": "V4", "code": "MIGRATION_RATE_MISSING", "detail": rate})
         elif rate < MIN_MIGRATION_RATE:
             blockers.append({"id": "V4", "code": "MIGRATION_RATE_LOW", "detail": rate})
+        elif rate > 1.0:
+            # 迁移率是比例：>100% 不是「比门槛高」，是自报数据不可能为真
+            # （实测 `migration_rate: 2.0` / 1e308 旧口径直接 GO）。
+            blockers.append({"id": "V4", "code": "MIGRATION_RATE_INVALID", "detail": rate})
 
     return {
         "verdict": "GO" if not blockers else "NO-GO",

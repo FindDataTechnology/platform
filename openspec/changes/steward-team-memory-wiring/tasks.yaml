@@ -1,0 +1,43 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: steward-team-memory-wiring
+    harness: doubao
+    files:
+      - packs/facet-steward-team/manifest.json
+      - docs/fleet-templates/facet-steward-team.seed.json
+      - scripts/test-facet-steward-team.mjs
+      - test/steward-team-memory-wiring.test.mjs
+    acceptance:
+      - id: steward-pack-memory-declaration
+        kind: command-succeeds
+        command: node scripts/test-facet-steward-team.mjs && node --test test/steward-team-memory-wiring.test.mjs
+        note: |
+          (A1) manifest 与 seed 顶层新增合法 memory 五轴（store.home="fleet"、read.scope="own+shared"、read.budget=1200、write.authority="private"、process.distill/promote_after/cold_after_days），通过 lib/pack-memory.js 的 validateMemoryBlock 零错误。
+          (A2) manifest 与 seed 顶层新增 mcpServers 声明 fd-memory（allowTools 含 query/recent/read_page/overview/handoff_list/write_page/handoff_begin）与 fd-knowledge（search/get/list）；五岗 resources.mcpServers 只引用这两个 registryName：steward/planner/strategist/scribe 挂两个、scout 挂知库。
+          (A3) 五岗数量、全被动无 cadence、能力矩阵与既有测试不变；manifest 与 seed 的 memory/mcpServers/agents mcp 引用逐项一致（测试断言）。
+          (A4) 负例：临时改坏的 memory 声明（如 store.home 写路径或 schema.key_by 非法值）能被测试检出失败，证明判据有区分力；不连真网络。
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: steward-team-memory-wiring
+    needs: ["1.1"]
+    harness: doubao
+    files:
+      - lib/steward-memory-bridge.js
+      - lib/steward-duty-workflow.js
+      - scripts/steward-duty-run.mjs
+      - docs/facet-steward-team.md
+      - test/steward-team-memory-wiring.test.mjs
+      - test/steward-duty-workflow.test.mjs
+    acceptance:
+      - id: steward-duty-memory-bridge
+        kind: command-succeeds
+        command: node --test test/steward-team-memory-wiring.test.mjs test/steward-duty-workflow.test.mjs
+        note: |
+          (A1) 新增 `lib/steward-memory-bridge.js`：resolveStewardRoleToken（env→role-tokens.json，缺则 null）、recallDutyContext（fd-memory query/recent + 知库检索，全经注入 fetch/client）、formatMemoryContext（有界，空内容返空串）、recordDutyReport（仅 validated 且 healthy|issue 才写；unknown/失败不写）；所有外部失败降级为 skipped 不抛。
+          (A2) `runStewardDutyRound` 与 `scripts/steward-duty-run.mjs` 接线：有令牌时把 `YONGYI_TOKEN_<HARNESS_UPPER>`/`FACET_MEMORY_TOKEN` 注入 openSession env 并断言 acp-obligations 可挂 fd-memory+library；recall 内容有界拼入 duty prompt；报告新增可选 `memory` 元数据；`--no-memory` 关闭并记 reason="disabled-by-flag"。
+          (A3) 负例自证：无令牌→wired:false + reason no-role-token 且 round 不改判；fetch 抛错→skipped 且 prompt 无伪造记忆；unknown/契约失败不调用 record；report 写失败不改 status/退出码。
+          (A4) 测试全离线（注入 fetch/openSession），`node --test test/steward-team-memory-wiring.test.mjs test/steward-duty-workflow.test.mjs` 全绿；`docs/facet-steward-team.md` 记录声明、令牌铸造与 `--no-memory` 用法。

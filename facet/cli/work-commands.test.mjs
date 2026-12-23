@@ -1,0 +1,904 @@
+// facet work command family (openspec: facet-work-runtime 1.2).
+//
+// Exercises the real surface in temp FACET_ROOTs:
+//   (1) facet work declare/list/show/ledger/pause/resume/cancel/run-now/tick/up
+//   (2) real ACP stdio child (scripts/lib/dsh-contracts/fake-acp-agent.mjs via
+//       FACET_WORK_ACP_SPEC) driven by `facet work run-now` → committed,
+//       ledger executor=harness + output contains "fake acp ok"
+//   (3) no ACP agent available → not_executed/no_executor, never a fake commit
+//   (4) same root/space concurrent tick: one wins, one BUSY; same window runs once
+//   (5) pause blocks ticks; resume re-arms the next future window; cancel →
+//       abandoned; run-now leaves a recurring task's cadence nextAt unchanged
+//   (+) early interception in facet.js does not disturb parseArgs; `up` stops
+//       cleanly on SIGTERM; explicit harness selection never silently falls back.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { workMain } from "./work-commands.mjs";
+import { detectWorkHarnessAvailability, parseWorkAcpSpec, resolveWorkAcpAgent } from "./work-session.mjs";
+import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(HERE, "../..");
+const CLI = path.join(REPO_ROOT, "facet/cli/facet.js");
+const FAKE_AGENT = path.join(REPO_ROOT, "scripts/lib/dsh-contracts/fake-acp-agent.mjs");
+
+const T0 = Date.parse("2026-12-23T00:00:00.000Z");
+const MIN = 60_000;
+const T0_ISO = new Date(T0).toISOString();
+const iso = (ms) => new Date(ms).toISOString();
+
+function tempRoot(prefix = "facet-work-cli-") {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+function cleanEnv(extra = {}) {
+  const env = { ...process.env };
+  for (const key of [
+    "FACET_WORK_ACP_SPEC",
+    "FACET_ACP_BIN",
+    "FACET_WORK_SPACE",
+    "FACET_HARNESS_CONFIG",
+    "FACET_WORK_TICK_MS",
+  ]) delete env[key];
+  return { ...env, ...extra };
+}
+
+function runCli(args, { env = {}, cwd = REPO_ROOT } = {}) {
+  const res = spawnSync(process.execPath, [CLI, ...args], {
+    cwd,
+    env: cleanEnv(env),
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  return { code: res.status, stdout: res.stdout ?? "", stderr: res.stderr ?? "", signal: res.signal, error: res.error ?? null };
+}
+
+function lastJson(text) {
+  const lines = String(text).split("\n").map((l) => l.trim()).filter(Boolean);
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    if (!lines[i].startsWith("{")) continue;
+    try {
+      return JSON.parse(lines[i]);
+    } catch { /* keep scanning */ }
+  }
+  throw new Error(`expected a JSON line in output, got:\n${text}`);
+}
+
+function card(id, { cadence = null, input = {}, acceptance = [{ id: "ran", kind: "command-succeeds" }] } = {}) {
+  return {
+    schema: "run-card/1",
+    id,
+    input: { prompt: "say ok", ...input },
+    requires: { kinds: ["harness"], capabilities: [] },
+    acceptance,
+    budget: {},
+    deadline: { seconds_max: 60 },
+    allowed_harnesses: [],
+    ...(cadence ? { cadence } : {}),
+  };
+}
+
+function recurringCadence() {
+  return { every: { number: 1, unit: "minute" }, anchor: T0_ISO };
+}
+
+function fakeSession({ text = "ok", stopReason = "end_turn", delayMs = 0, calls = null } = {}) {
+  return {
+    async turn(prompt, options) {
+      if (calls) calls.turns.push({ prompt, options });
+      if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
+      return { text, stopReason };
+    },
+    async stop() {
+      if (calls) calls.stops += 1;
+    },
+  };
+}
+
+function makeDeps(extra = {}) {
+  const logs = [];
+  const errors = [];
+  return {
+    logs,
+    errors,
+    deps: {
+      env: {},
+      log: (line) => logs.push(String(line)),
+      logError: (line) => errors.push(String(line)),
+      ...extra,
+    },
+  };
+}
+
+function payloadOf(logs) {
+  return lastJson(logs.join("\n"));
+}
+
+// ── work-session resolution (pure / no spawn) ───────────────────────────────
+
+test("work-session: FACET_WORK_ACP_SPEC parsing and explicit harness selection (no silent fallback)", async () => {
+  const specDoc = {
+    command: process.execPath,
+    args: [FAKE_AGENT, "--mode=normal"],
+    env: { FAKE_ACP_REPLY: "spec reply" },
+    harness: "fake",
+  };
+  const rawSpec = JSON.stringify(specDoc);
+
+  const parsed = parseWorkAcpSpec(rawSpec);
+  assert.equal(parsed.command, process.execPath);
+  assert.deepEqual(parsed.args, [FAKE_AGENT, "--mode=normal"]);
+  assert.deepEqual(parsed.env, { FAKE_ACP_REPLY: "spec reply" });
+  assert.equal(parsed.harness, "fake");
+  assert.equal(parsed.origin, "FACET_WORK_ACP_SPEC");
+
+  assert.throws(() => parseWorkAcpSpec("{not json"), (err) => err.code === "INVALID_ACP_SPEC");
+  assert.throws(() => parseWorkAcpSpec(JSON.stringify({ args: [] })), (err) => err.code === "INVALID_ACP_SPEC");
+
+  // explicit harness matching the spec resolves to that spec, never reads credentials
+  const agent = await resolveWorkAcpAgent({ cwd: REPO_ROOT, explicitHarness: "fake", env: { FACET_WORK_ACP_SPEC: rawSpec }, config: {} });
+  assert.equal(agent.harness, "fake");
+  assert.equal(agent.source, "spec");
+  assert.equal(agent.credentialKind, "neutral");
+  assert.equal(agent.command, process.execPath);
+  assert.deepEqual(agent.args, [FAKE_AGENT, "--mode=normal"]);
+
+  // explicit harness that contradicts the spec is an error, not a fallback
+  await assert.rejects(
+    () => resolveWorkAcpAgent({ cwd: REPO_ROOT, explicitHarness: "some-other-harness", env: { FACET_WORK_ACP_SPEC: rawSpec }, config: {} }),
+    (err) => err.code === "UNKNOWN_HARNESS" && /some-other-harness/.test(err.message),
+  );
+
+  // unknown harness with no spec/catalog overlap is an error, not a fallback
+  await assert.rejects(
+    () => resolveWorkAcpAgent({ cwd: REPO_ROOT, explicitHarness: "definitely-not-a-harness-xyz", env: {}, config: {} }),
+    (err) => err.code === "UNKNOWN_HARNESS",
+  );
+
+  const availability = await detectWorkHarnessAvailability({ env: { FACET_WORK_ACP_SPEC: rawSpec }, cwd: REPO_ROOT });
+  assert.equal(availability.available, true);
+  assert.equal(availability.source, "FACET_WORK_ACP_SPEC");
+});
+
+// ── facet.js early interception ─────────────────────────────────────────────
+
+test("facet.js intercepts `facet work` early: list exits 0 in empty FACET_ROOT, parseArgs untouched", () => {
+  const root = tempRoot();
+  try {
+    const home = path.join(root, "home");
+    const env = { FACET_ROOT: root, HOME: home, FACET_HOME: home, PLATFORM_DATA_DIR: path.join(root, "platform") };
+
+    const list = runCli(["work", "list", "--json"], { env });
+    assert.equal(list.code, 0, `list failed: ${list.stderr}`);
+    const payload = lastJson(list.stdout);
+    assert.equal(payload.ok, true);
+    assert.equal(payload.space, "local");
+    assert.deepEqual(payload.tasks, []);
+    assert.ok(["sqlite", "jsonl"].includes(payload.backend));
+
+    // existing facet CLI parseArgs still works beside the work interception
+    const version = runCli(["--version"], { env });
+    assert.equal(version.code, 0, version.stderr);
+    assert.match(version.stdout.trim(), /^\d+\.\d+\.\d+/);
+
+    // unknown subcommand → structured error, exit 2
+    const unknown = runCli(["work", "not-a-subcommand"], { env });
+    assert.equal(unknown.code, 2);
+    const err = lastJson(unknown.stderr);
+    assert.equal(err.ok, false);
+    assert.equal(err.error.code, "UNKNOWN_COMMAND");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ── full command family (module path, temp FACET_ROOT) ──────────────────────
+
+test("facet work lifecycle: declare/list/show/run-now/ledger/pause/tick/resume/cancel on one root", async () => {
+  const root = tempRoot();
+  try {
+    const calls = { turns: [], stops: 0 };
+    const base = {
+      harnessAvailability: { available: true, source: "test" },
+      openSession: async () => fakeSession({ text: "cycle ok", calls }),
+    };
+    const setup = makeDeps(base);
+    const rootFlag = ["--root", root];
+
+    // declare
+    let rc = await workMain(["declare", "--card", JSON.stringify(card("life", { cadence: recurringCadence() })), "--now", T0_ISO, ...rootFlag], setup.deps);
+    assert.equal(rc, 0);
+    let payload = payloadOf(setup.logs);
+    assert.equal(payload.ok, true);
+    assert.equal(payload.task.id, "life");
+    assert.equal(payload.task.state, "pending");
+    assert.equal(payload.task.nextAt, iso(T0 + MIN));
+
+    // list (fresh process-equivalent: new workMain call, same root)
+    const l = makeDeps();
+    rc = await workMain(["list", ...rootFlag], l.deps);
+    assert.equal(rc, 0);
+    const listed = payloadOf(l.logs);
+    assert.equal(listed.ok, true);
+    assert.equal(listed.tasks.length, 1);
+    assert.equal(listed.tasks[0].id, "life");
+    assert.equal(listed.tasks[0].nextRun, iso(T0 + MIN));
+
+    // show
+    const s = makeDeps();
+    rc = await workMain(["show", "life", ...rootFlag], s.deps);
+    assert.equal(rc, 0);
+    const shown = payloadOf(s.logs);
+    assert.equal(shown.task.card.input.prompt, "say ok");
+    assert.equal(shown.nextRun, iso(T0 + MIN));
+
+    // run-now before the due window: commits, recurring nextAt stays the same future window
+    const r = makeDeps(base);
+    rc = await workMain(["run-now", "life", "--now", iso(T0 + 30_000), ...rootFlag], r.deps);
+    assert.equal(rc, 0);
+    const ran = payloadOf(r.logs);
+    assert.equal(ran.ok, true);
+    assert.equal(ran.state, "committed");
+    assert.equal(ran.verdict, "pass");
+    assert.equal(ran.executor, "harness");
+    assert.equal(ran.task.lastRunState, "committed");
+    assert.equal(ran.task.nextAt, iso(T0 + MIN), "run-now keeps the cadence's next future window");
+    assert.equal(ran.task.runs, 1);
+    assert.equal(calls.turns.length, 1);
+    assert.equal(calls.turns[0].prompt, "say ok");
+    assert.deepEqual(calls.turns[0].options, { taskId: "life" });
+    assert.equal(calls.stops, 1);
+
+    // ledger --task <id>
+    const led = makeDeps();
+    rc = await workMain(["ledger", "--task", "life", ...rootFlag], led.deps);
+    assert.equal(rc, 0);
+    const ledger = payloadOf(led.logs);
+    assert.equal(ledger.count, 1);
+    assert.equal(ledger.ledger[0].task, "life");
+    assert.equal(ledger.ledger[0].executor, "harness");
+    assert.equal(ledger.ledger[0].kind, "harness");
+    assert.equal(ledger.ledger[0].outcome, "pass");
+    assert.equal(ledger.ledger[0].output, "cycle ok");
+
+    // pause blocks ticks
+    const p = makeDeps(base);
+    rc = await workMain(["pause", "life", ...rootFlag], p.deps);
+    assert.equal(rc, 0);
+    assert.equal(payloadOf(p.logs).task.paused, true);
+
+    const tickPaused = makeDeps(base);
+    rc = await workMain(["tick", "--once", "--now", iso(T0 + 2 * MIN), ...rootFlag], tickPaused.deps);
+    assert.equal(rc, 0);
+    const pausedTick = payloadOf(tickPaused.logs);
+    assert.equal(pausedTick.ok, true);
+    assert.equal(pausedTick.triggers.length, 0);
+    assert.equal(pausedTick.settled.length, 0);
+
+    const afterPause = makeDeps();
+    rc = await workMain(["show", "life", ...rootFlag], afterPause.deps);
+    assert.equal(payloadOf(afterPause.logs).task.runs, 1, "paused tick did not run the task");
+
+    // resume continues from the next FUTURE window (no replay of paused windows)
+    const res = makeDeps(base);
+    rc = await workMain(["resume", "life", "--now", iso(T0 + 2 * MIN), ...rootFlag], res.deps);
+    assert.equal(rc, 0);
+    const resumed = payloadOf(res.logs);
+    assert.equal(resumed.task.paused, false);
+    assert.equal(resumed.task.nextAt, iso(T0 + 3 * MIN));
+
+    const tickStillEarly = makeDeps(base);
+    rc = await workMain(["tick", "--once", "--now", iso(T0 + 2 * MIN), ...rootFlag], tickStillEarly.deps);
+    assert.equal(payloadOf(tickStillEarly.logs).triggers.length, 0);
+
+    const tickDue = makeDeps(base);
+    rc = await workMain(["tick", "--once", "--now", iso(T0 + 3 * MIN), ...rootFlag], tickDue.deps);
+    assert.equal(rc, 0);
+    const dueTick = payloadOf(tickDue.logs);
+    assert.equal(dueTick.ok, true);
+    assert.equal(dueTick.triggers.length, 1);
+    assert.equal(dueTick.settled[0].state, "committed");
+
+    const led2 = makeDeps();
+    rc = await workMain(["ledger", "--task", "life", ...rootFlag], led2.deps);
+    assert.equal(payloadOf(led2.logs).count, 2);
+
+    // cancel → abandoned, nextAt null, later tick does not fire
+    const c = makeDeps(base);
+    rc = await workMain(["cancel", "life", "--now", iso(T0 + 3 * MIN + 5_000), ...rootFlag], c.deps);
+    assert.equal(rc, 0);
+    const cancelled = payloadOf(c.logs);
+    assert.equal(cancelled.task.state, "abandoned");
+    assert.equal(cancelled.task.nextAt, null);
+
+    const afterCancel = makeDeps();
+    rc = await workMain(["show", "life", ...rootFlag], afterCancel.deps);
+    const shownCancelled = payloadOf(afterCancel.logs);
+    assert.equal(shownCancelled.task.state, "abandoned");
+    assert.equal(shownCancelled.task.nextAt, null);
+
+    const tickCancelled = makeDeps(base);
+    rc = await workMain(["tick", "--once", "--now", iso(T0 + 4 * MIN), ...rootFlag], tickCancelled.deps);
+    assert.equal(payloadOf(tickCancelled.logs).triggers.length, 0);
+
+    // structured error for unknown task; usage error exit 2
+    const missing = makeDeps();
+    rc = await workMain(["show", "no-such-task", ...rootFlag], missing.deps);
+    assert.equal(rc, 1);
+    const missingErr = lastJson(missing.errors.join("\n"));
+    assert.equal(missingErr.ok, false);
+    assert.equal(missingErr.error.code, "NO_TASK");
+
+    const usage = makeDeps();
+    rc = await workMain(["declare", ...rootFlag], usage.deps);
+    assert.equal(rc, 2);
+    assert.equal(lastJson(usage.errors.join("\n")).error.code, "USAGE");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ── single-clock concurrency ────────────────────────────────────────────────
+
+test("concurrent tick on same root/space: one wins, one BUSY; same window never double-runs", async () => {
+  const root = tempRoot();
+  try {
+    const rootFlag = ["--root", root];
+    const declare = makeDeps({ harnessAvailability: { available: true }, openSession: async () => fakeSession({ text: "conc ok" }) });
+    const rcDecl = await workMain(["declare", "--card", JSON.stringify(card("conc", { cadence: recurringCadence() })), "--now", T0_ISO, ...rootFlag], declare.deps);
+    assert.equal(rcDecl, 0);
+
+    const slowDeps = (logs, errors) => ({
+      env: {},
+      harnessAvailability: { available: true },
+      openSession: async () => fakeSession({ text: "conc ok", delayMs: 150 }),
+      log: (line) => logs.push(String(line)),
+      logError: (line) => errors.push(String(line)),
+    });
+    const logsA = [];
+    const logsB = [];
+    const errA = [];
+    const errB = [];
+    const [rcA, rcB] = await Promise.all([
+      workMain(["tick", "--once", "--now", iso(T0 + MIN), ...rootFlag], slowDeps(logsA, errA)),
+      workMain(["tick", "--once", "--now", iso(T0 + MIN), ...rootFlag], slowDeps(logsB, errB)),
+    ]);
+    assert.equal(rcA, 0, errA.join("\n"));
+    assert.equal(rcB, 0, errB.join("\n"));
+
+    const payloads = [payloadOf(logsA), payloadOf(logsB)];
+    const winners = payloads.filter((p) => p.ok === true);
+    const losers = payloads.filter((p) => p.ok === false);
+    assert.equal(winners.length, 1, `expected exactly one winning tick, got ${JSON.stringify(payloads)}`);
+    assert.equal(losers.length, 1);
+    assert.equal(losers[0].code, "BUSY");
+    assert.ok(losers[0].holder, "BUSY names the current tick holder");
+    assert.equal(winners[0].triggers.length, 1);
+    assert.equal(winners[0].settled[0].state, "committed");
+
+    // Exactly one run/ledger/evidence record for that task window.
+    const store = createWorkStore({ dir: path.join(root, "work") });
+    try {
+      assert.equal(store.listRecords("run", { taskId: "conc" }).length, 1);
+      assert.equal(store.listRecords("ledger", { taskId: "conc" }).length, 1);
+      assert.equal(store.listRecords("evidence", { taskId: "conc" }).length, 1);
+    } finally {
+      store.close();
+    }
+
+    // Replaying tick at the same instant/window triggers nothing new.
+    const replay = makeDeps({ harnessAvailability: { available: true }, openSession: async () => fakeSession({ text: "conc ok" }) });
+    const rcReplay = await workMain(["tick", "--once", "--now", iso(T0 + MIN), ...rootFlag], replay.deps);
+    assert.equal(rcReplay, 0);
+    const replayPayload = payloadOf(replay.logs);
+    assert.equal(replayPayload.ok, true);
+    assert.equal(replayPayload.triggers.length, 0);
+
+    const store2 = createWorkStore({ dir: path.join(root, "work") });
+    try {
+      assert.equal(store2.listRecords("run", { taskId: "conc" }).length, 1, "same window must not produce a second run");
+    } finally {
+      store2.close();
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ── real ACP stdio child end-to-end through the CLI ─────────────────────────
+
+test("facet work CLI e2e: FACET_WORK_ACP_SPEC fake ACP agent commits and ledger records output", () => {
+  const root = tempRoot();
+  try {
+    const home = path.join(root, "home");
+    const workdir = path.join(root, "cwd");
+    fs.mkdirSync(home, { recursive: true });
+    fs.mkdirSync(workdir, { recursive: true });
+
+    const spec = JSON.stringify({ command: process.execPath, args: [FAKE_AGENT, "--mode=normal"] });
+    const env = {
+      FACET_ROOT: root,
+      HOME: home,
+      FACET_HOME: home,
+      FACET_WORK_ACP_SPEC: spec,
+      PLATFORM_DATA_DIR: path.join(root, "platform"),
+    };
+    const cardPath = path.join(root, "card.json");
+    fs.writeFileSync(cardPath, JSON.stringify(card("fake-e2e", {
+      input: { prompt: "say ok", cwd: workdir },
+      acceptance: [
+        { id: "ran", kind: "command-succeeds" },
+        { id: "out", kind: "output-contains", expect: "fake acp ok" },
+      ],
+      cadence: { at: "2027-01-01T00:00:00.000Z" },
+    })));
+
+    const decl = runCli(["work", "declare", "--card", cardPath, "--now", T0_ISO], { env });
+    assert.equal(decl.code, 0, decl.stderr);
+    assert.equal(lastJson(decl.stdout).ok, true);
+
+    const run = runCli(["work", "run-now", "fake-e2e", "--json", "--now", iso(T0 + MIN)], { env });
+    assert.equal(run.code, 0, run.stderr);
+    assert.ok(run.stdout.includes("committed"), "run-now output mentions committed");
+    const ran = lastJson(run.stdout);
+    assert.equal(ran.ok, true);
+    assert.equal(ran.state, "committed");
+    assert.equal(ran.verdict, "pass");
+    assert.equal(ran.executor, "harness");
+    assert.equal(ran.task.lastRunState, "committed");
+
+    const led = runCli(["work", "ledger", "--task", "fake-e2e", "--json"], { env });
+    assert.equal(led.code, 0, led.stderr);
+    const ledgerPayload = lastJson(led.stdout);
+    assert.equal(ledgerPayload.ok, true);
+    assert.equal(ledgerPayload.count, 1);
+    const row = ledgerPayload.ledger[0];
+    assert.equal(row.executor, "harness");
+    assert.equal(row.kind, "harness");
+    assert.equal(row.outcome, "pass");
+    assert.match(row.output ?? "", /fake acp ok/);
+    assert.doesNotMatch(led.stdout, /sk-[A-Za-z0-9]{8,}|Bearer\s+\S+/);
+
+    const show = runCli(["work", "show", "fake-e2e", "--json"], { env });
+    assert.equal(show.code, 0, show.stderr);
+    const shown = lastJson(show.stdout);
+    assert.equal(shown.ok, true);
+    assert.equal(shown.task.state, "committed");
+    assert.equal(shown.task.lastRunState, "committed");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("facet work CLI e2e: relative --cwd resolves to absolute at the boundary", () => {
+  const root = tempRoot();
+  try {
+    const home = path.join(root, "home");
+    fs.mkdirSync(home, { recursive: true });
+    const spec = JSON.stringify({ command: process.execPath, args: [FAKE_AGENT, "--mode=normal"] });
+    const env = {
+      FACET_ROOT: root,
+      HOME: home,
+      FACET_HOME: home,
+      FACET_WORK_ACP_SPEC: spec,
+      PLATFORM_DATA_DIR: path.join(root, "platform"),
+    };
+    const cardPath = path.join(root, "card-rel-cwd.json");
+    fs.writeFileSync(cardPath, JSON.stringify(card("rel-cwd", { input: { prompt: "say ok" } })));
+    const decl = runCli(["work", "declare", "--card", cardPath, "--now", T0_ISO], { env });
+    assert.equal(decl.code, 0, decl.stderr);
+    // `--cwd .` is relative: accepted at the CLI boundary, must not trip the
+    // ACP session's absolute-cwd contract.
+    const run = runCli(["work", "run-now", "rel-cwd", "--json", "--cwd", "."], { env, cwd: REPO_ROOT });
+    assert.equal(run.code, 0, run.stderr);
+    const ran = lastJson(run.stdout);
+    assert.equal(ran.state, "committed");
+    assert.equal(ran.executor, "harness");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ── honest degradation: no ACP agent available ──────────────────────────────
+
+test("facet work CLI without any ACP agent: harness task is not_executed/no_executor, no committed ledger", () => {
+  const root = tempRoot();
+  try {
+    const home = path.join(root, "home");
+    const emptyBin = path.join(root, "empty-bin");
+    fs.mkdirSync(home, { recursive: true });
+    fs.mkdirSync(emptyBin, { recursive: true });
+    const env = {
+      // isolate the whole host: no catalog binaries on PATH, no HOME installs,
+      // no FACET_WORK_ACP_SPEC / FACET_ACP_BIN (cleanEnv strips them)
+      PATH: emptyBin,
+      HOME: home,
+      FACET_HOME: home,
+      FACET_ROOT: root,
+      PLATFORM_DATA_DIR: path.join(root, "platform"),
+    };
+    const cardPath = path.join(root, "noagent.json");
+    fs.writeFileSync(cardPath, JSON.stringify(card("no-agent", {
+      input: { prompt: "say ok", cwd: root },
+      cadence: { at: iso(T0 + MIN) },
+    })));
+
+    const decl = runCli(["work", "declare", "--card", cardPath, "--now", T0_ISO], { env });
+    assert.equal(decl.code, 0, decl.stderr);
+    assert.equal(lastJson(decl.stdout).ok, true);
+
+    const tick = runCli(["work", "tick", "--once", "--now", iso(T0 + MIN)], { env });
+    assert.equal(tick.code, 0, tick.stderr);
+    const ticked = lastJson(tick.stdout);
+    assert.equal(ticked.ok, true);
+    assert.equal(ticked.triggers.length, 1);
+    assert.equal(ticked.settled[0].state, "not_executed");
+    assert.equal(ticked.settled[0].reason, "no_executor");
+
+    const show = runCli(["work", "show", "no-agent", "--json"], { env });
+    assert.equal(show.code, 0, show.stderr);
+    const shown = lastJson(show.stdout);
+    assert.equal(shown.task.state, "not_executed");
+    assert.equal(shown.task.stateReason, "no_executor");
+    assert.equal(shown.task.lastRunState, "not_executed");
+
+    const led = runCli(["work", "ledger", "--task", "no-agent", "--json"], { env });
+    assert.equal(led.code, 0, led.stderr);
+    assert.equal(lastJson(led.stdout).count, 0, "no committed ledger row may be fabricated");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ── allowed_harnesses is binding on the `facet work` execution path ─────────
+
+test("work-session: allowed_harnesses restricts harness resolution (no out-of-list fallback)", async () => {
+  const rawSpec = JSON.stringify({ command: process.execPath, args: [FAKE_AGENT, "--mode=normal"], harness: "fake" });
+  const allowed = await resolveWorkAcpAgent({
+    cwd: REPO_ROOT,
+    explicitHarness: null,
+    env: { FACET_WORK_ACP_SPEC: rawSpec },
+    config: {},
+    allowedHarnesses: ["fake"],
+  });
+  assert.equal(allowed.harness, "fake");
+
+  await assert.rejects(
+    () => resolveWorkAcpAgent({
+      cwd: REPO_ROOT,
+      explicitHarness: null,
+      env: { FACET_WORK_ACP_SPEC: rawSpec },
+      config: {},
+      allowedHarnesses: ["claude"],
+    }),
+    (err) => err.code === "HARNESS_NOT_ALLOWED" && /HARNESS_NOT_ALLOWED/.test(err.message) && /claude/.test(err.message),
+  );
+  await assert.rejects(
+    () => resolveWorkAcpAgent({
+      cwd: REPO_ROOT,
+      explicitHarness: "fake",
+      env: { FACET_WORK_ACP_SPEC: rawSpec },
+      config: {},
+      allowedHarnesses: ["claude"],
+    }),
+    (err) => err.code === "HARNESS_NOT_ALLOWED",
+  );
+});
+
+test("facet work CLI e2e: allowed_harnesses out-of-list harness fails honestly; in-list commits", () => {
+  const root = tempRoot();
+  try {
+    const home = path.join(root, "home");
+    const workdir = path.join(root, "cwd");
+    fs.mkdirSync(home, { recursive: true });
+    fs.mkdirSync(workdir, { recursive: true });
+    const spec = JSON.stringify({ command: process.execPath, args: [FAKE_AGENT, "--mode=normal"], harness: "fake" });
+    const env = {
+      FACET_ROOT: root,
+      HOME: home,
+      FACET_HOME: home,
+      FACET_WORK_ACP_SPEC: spec,
+      PLATFORM_DATA_DIR: path.join(root, "platform"),
+    };
+
+    // Card only allows "claude"; the configured spec resolves harness "fake" →
+    // must NOT commit with an out-of-list harness.
+    const deniedCard = card("allowed-deny", {
+      input: { prompt: "say ok", cwd: workdir },
+      cadence: { at: iso(T0 + MIN) },
+    });
+    deniedCard.allowed_harnesses = ["claude"];
+    const deniedPath = path.join(root, "denied.json");
+    fs.writeFileSync(deniedPath, JSON.stringify(deniedCard));
+    const declDenied = runCli(["work", "declare", "--card", deniedPath, "--now", T0_ISO], { env });
+    assert.equal(declDenied.code, 0, declDenied.stderr);
+
+    const runDenied = runCli(["work", "run-now", "allowed-deny", "--json", "--now", iso(T0 + MIN)], { env });
+    assert.equal(runDenied.code, 0, runDenied.stderr);
+    const denied = lastJson(runDenied.stdout);
+    assert.notEqual(denied.state, "committed");
+    assert.equal(denied.state, "predicate_failed");
+    assert.equal(denied.task.lastRunState, "predicate_failed");
+
+    const deniedLedger = lastJson(runCli(["work", "ledger", "--task", "allowed-deny", "--json"], { env }).stdout);
+    assert.equal(deniedLedger.count, 1);
+    assert.equal(deniedLedger.ledger[0].outcome, "fail");
+    assert.doesNotMatch(String(deniedLedger.ledger[0].output ?? ""), /fake acp ok/);
+
+    const store = createWorkStore({ dir: path.join(root, "work") });
+    try {
+      const ev = store.listRecords("evidence", { taskId: "allowed-deny" });
+      assert.equal(ev.length, 1);
+      assert.equal(ev[0].evidence.success, false);
+      assert.match(String(ev[0].evidence.error), /HARNESS_NOT_ALLOWED/);
+    } finally {
+      store.close();
+    }
+
+    // Card allows "fake" and the spec harness is "fake" → commits normally.
+    const allowedCard = card("allowed-ok", {
+      input: { prompt: "say ok", cwd: workdir },
+      cadence: { at: iso(T0 + MIN) },
+    });
+    allowedCard.allowed_harnesses = ["fake"];
+    const allowedPath = path.join(root, "allowed.json");
+    fs.writeFileSync(allowedPath, JSON.stringify(allowedCard));
+    const declAllowed = runCli(["work", "declare", "--card", allowedPath, "--now", T0_ISO], { env });
+    assert.equal(declAllowed.code, 0, declAllowed.stderr);
+
+    const runAllowed = runCli(["work", "run-now", "allowed-ok", "--json", "--now", iso(T0 + MIN)], { env });
+    assert.equal(runAllowed.code, 0, runAllowed.stderr);
+    const okRun = lastJson(runAllowed.stdout);
+    assert.equal(okRun.state, "committed");
+    assert.equal(okRun.executor, "harness");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ── cancel negative controls (in-flight cancel, no revival) ─────────────────
+
+test("facet work cancel semantics: in-flight cancel never commits; canceled task not revived by run-now/resume", async () => {
+  const root = tempRoot();
+  try {
+    const env = { FACET_WORK_STORE_BACKEND: "sqlite" };
+    const rootFlag = ["--root", root];
+    const declare = makeDeps({ env });
+    const rcDecl = await workMain(
+      ["declare", "--card", JSON.stringify(card("race", { cadence: recurringCadence() })), "--now", T0_ISO, ...rootFlag],
+      declare.deps,
+    );
+    assert.equal(rcDecl, 0);
+
+    let releaseTurn;
+    let markStarted;
+    const started = new Promise((resolve) => { markStarted = resolve; });
+    const gate = new Promise((resolve) => { releaseTurn = resolve; });
+    let stops = 0;
+    const runDeps = makeDeps({
+      env,
+      harnessAvailability: { available: true },
+      openSession: async () => ({
+        async turn() {
+          markStarted();
+          await gate;
+          return { text: "late ok", stopReason: "end_turn" };
+        },
+        async stop() { stops += 1; },
+      }),
+    });
+    const running = workMain(["run-now", "race", "--now", iso(T0), ...rootFlag], runDeps.deps);
+    await started;
+
+    const cancelDeps = makeDeps({ env });
+    const rcCancel = await workMain(["cancel", "race", "--now", iso(T0 + 1_000), ...rootFlag], cancelDeps.deps);
+    assert.equal(rcCancel, 0, cancelDeps.errors.join("\n"));
+    assert.equal(payloadOf(cancelDeps.logs).task.state, "abandoned");
+
+    releaseTurn();
+    const rcRun = await running;
+    assert.equal(rcRun, 0, runDeps.errors.join("\n"));
+    const ran = payloadOf(runDeps.logs);
+    assert.notEqual(ran.state, "committed", `in-flight cancel must never settle committed: ${JSON.stringify(ran)}`);
+    assert.equal(ran.state, "abandoned");
+    assert.equal(ran.task.state, "abandoned");
+    assert.equal(ran.task.nextAt, null);
+    assert.equal(stops, 1, "the executor still stops its session exactly once");
+
+    const ledgerDeps = makeDeps({ env });
+    const rcLedger = await workMain(["ledger", "--task", "race", ...rootFlag], ledgerDeps.deps);
+    assert.equal(rcLedger, 0);
+    assert.equal(payloadOf(ledgerDeps.logs).count, 0, "no pass ledger row fabricated for a cancelled in-flight run");
+
+    // cancel → run-now: terminal, not revived
+    const reviveRun = makeDeps({
+      env,
+      harnessAvailability: { available: true },
+      openSession: async () => fakeSession({ text: "ok" }),
+    });
+    const rcReviveRun = await workMain(["run-now", "race", "--now", iso(T0 + 2 * MIN), ...rootFlag], reviveRun.deps);
+    assert.equal(rcReviveRun, 1);
+    assert.equal(lastJson(reviveRun.errors.join("\n")).error.code, "TERMINAL_STATE");
+
+    // cancel → resume: terminal, not revived
+    const reviveResume = makeDeps({ env });
+    const rcReviveResume = await workMain(["resume", "race", "--now", iso(T0 + 2 * MIN), ...rootFlag], reviveResume.deps);
+    assert.equal(rcReviveResume, 1);
+    assert.equal(lastJson(reviveResume.errors.join("\n")).error.code, "TERMINAL_STATE");
+
+    const showAfter = makeDeps({ env });
+    const rcShow = await workMain(["show", "race", ...rootFlag], showAfter.deps);
+    assert.equal(rcShow, 0);
+    const shown = payloadOf(showAfter.logs);
+    assert.equal(shown.task.state, "abandoned");
+    assert.equal(shown.task.nextAt, null);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ── explicit harness that does not match the config → honest failure ────────
+
+test("facet work unknown harness with mismatched spec: predicate_failed, never committed", async () => {
+  const root = tempRoot();
+  try {
+    const spec = JSON.stringify({ command: process.execPath, args: [FAKE_AGENT, "--mode=normal"], harness: "fake" });
+    const base = { env: { FACET_WORK_ACP_SPEC: spec }, harnessAvailability: { available: true, source: "FACET_WORK_ACP_SPEC" } };
+    const declare = makeDeps(base);
+    let rc = await workMain(["declare", "--card", JSON.stringify(card("wrong-harness", {
+      input: { prompt: "say ok", cwd: root, harness: "other-harness" },
+      cadence: { at: iso(T0 + MIN) },
+    })), "--now", T0_ISO, "--root", root], declare.deps);
+    assert.equal(rc, 0);
+
+    const run = makeDeps(base);
+    rc = await workMain(["run-now", "wrong-harness", "--now", iso(T0 + MIN), "--root", root], run.deps);
+    assert.equal(rc, 0);
+    const ran = payloadOf(run.logs);
+    assert.equal(ran.state, "predicate_failed");
+    assert.notEqual(ran.state, "committed");
+    assert.equal(ran.task.lastRunState, "predicate_failed");
+
+    const store = createWorkStore({ dir: path.join(root, "work") });
+    try {
+      const evidence = store.listRecords("evidence", { taskId: "wrong-harness" });
+      assert.equal(evidence.length, 1);
+      assert.equal(evidence[0].evidence.success, false);
+      assert.match(String(evidence[0].evidence.error), /UNKNOWN_HARNESS|unknown/i);
+      const ledger = store.listRecords("ledger", { taskId: "wrong-harness" });
+      assert.equal(ledger.length, 1);
+      assert.equal(ledger[0].outcome, "fail");
+    } finally {
+      store.close();
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ── resident driver `up` ────────────────────────────────────────────────────
+
+test("facet work up: periodic ticks and clean SIGTERM stop with stopped event", async () => {
+  const root = tempRoot();
+  try {
+    const home = path.join(root, "home");
+    const emptyBin = path.join(root, "empty-bin");
+    fs.mkdirSync(home, { recursive: true });
+    fs.mkdirSync(emptyBin, { recursive: true });
+    const env = cleanEnv({
+      PATH: emptyBin,
+      HOME: home,
+      FACET_HOME: home,
+      FACET_ROOT: root,
+      PLATFORM_DATA_DIR: path.join(root, "platform"),
+    });
+
+    const child = spawn(process.execPath, [CLI, "work", "up", "--interval-ms", "100"], { cwd: REPO_ROOT, env });
+    let stdout = "";
+    let stderr = "";
+    let sent = false;
+    child.stdout.on("data", (chunk) => {
+      stdout += String(chunk);
+      if (!sent && stdout.includes('"event":"up"') && stdout.includes('"event":"tick"')) {
+        sent = true;
+        child.kill("SIGTERM");
+      }
+    });
+    child.stderr.on("data", (chunk) => { stderr += String(chunk); });
+
+    const result = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        try { child.kill("SIGKILL"); } catch { /* gone */ }
+        reject(new Error(`up did not exit after SIGTERM; stdout=${stdout}\nstderr=${stderr}`));
+      }, 10_000);
+      child.on("error", (err) => { clearTimeout(timer); reject(err); });
+      child.on("exit", (code, signal) => { clearTimeout(timer); resolve({ code, signal }); });
+    });
+
+    assert.equal(result.code, 0, `up must exit 0 on SIGTERM (got code=${result.code} signal=${result.signal}); stderr=${stderr}`);
+    assert.ok(stdout.includes('"event":"up"'), "up event emitted");
+    assert.ok(stdout.includes('"event":"stopped"'), "stopped event emitted");
+    assert.ok(stdout.includes('"signal":"SIGTERM"'), "stopped event names the signal");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("facet work up: SIGTERM while a tick is in flight waits for the tick and still emits stopped", async () => {
+  const root = tempRoot();
+  try {
+    const home = path.join(root, "home");
+    const workdir = path.join(root, "cwd");
+    fs.mkdirSync(home, { recursive: true });
+    fs.mkdirSync(workdir, { recursive: true });
+    const spec = JSON.stringify({ command: process.execPath, args: [FAKE_AGENT, "--mode=normal"], harness: "fake" });
+    const agentLog = path.join(root, "agent.log");
+    const env = cleanEnv({
+      HOME: home,
+      FACET_HOME: home,
+      FACET_ROOT: root,
+      FACET_WORK_ACP_SPEC: spec,
+      FAKE_ACP_LOG: agentLog,
+      FAKE_ACP_PARK_MS: "1200",
+      PLATFORM_DATA_DIR: path.join(root, "platform"),
+    });
+    const nowMs = Date.now();
+    const cardPath = path.join(root, "due-now.json");
+    fs.writeFileSync(cardPath, JSON.stringify(card("due-now", {
+      input: { prompt: "say ok", cwd: workdir },
+      cadence: { at: iso(nowMs - 120_000) },
+    })));
+    // Declare "in the past" so the task's due instant is already reached when
+    // `up` boots: the boot tick fires the real ACP agent immediately.
+    const decl = runCli(["work", "declare", "--card", cardPath, "--now", iso(nowMs - 180_000)], { env });
+    assert.equal(decl.code, 0, decl.stderr);
+
+    const child = spawn(process.execPath, [CLI, "work", "up", "--interval-ms", "100"], { cwd: REPO_ROOT, env });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => { stdout += String(chunk); });
+    child.stderr.on("data", (chunk) => { stderr += String(chunk); });
+
+    // Wait until the ACP agent has received the prompt — the tick is in flight.
+    const deadline = Date.now() + 8_000;
+    let inFlight = false;
+    while (Date.now() < deadline) {
+      if (fs.existsSync(agentLog) && fs.readFileSync(agentLog, "utf8").includes('"event":"session/prompt"')) {
+        inFlight = true;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.ok(inFlight, `tick never reached the ACP agent; stdout=${stdout}\nstderr=${stderr}`);
+    // Send SIGTERM while the agent is still parked mid-turn.
+    child.kill("SIGTERM");
+
+    const result = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        try { child.kill("SIGKILL"); } catch { /* gone */ }
+        reject(new Error(`up did not exit after SIGTERM during in-flight tick; stdout=${stdout}\nstderr=${stderr}`));
+      }, 10_000);
+      child.on("error", (err) => { clearTimeout(timer); reject(err); });
+      child.on("exit", (code, signal) => { clearTimeout(timer); resolve({ code, signal }); });
+    });
+
+    assert.equal(result.code, 0, `up must exit 0 after in-flight tick + SIGTERM; stderr=${stderr}`);
+    assert.ok(stdout.includes('"event":"up"'), "up event emitted");
+    assert.ok(stdout.includes('"event":"tick"'), "in-flight tick still logged its settlement");
+    assert.ok(stdout.includes('"event":"stopped"'), "stopped event emitted even while a tick was in flight");
+    assert.ok(stdout.includes('"signal":"SIGTERM"'), "stopped event names the signal");
+    assert.ok(
+      stdout.indexOf('"event":"stopped"') > stdout.indexOf('"event":"tick"'),
+      `stopped must come after the in-flight tick settled; stdout=${stdout}`,
+    );
+    assert.ok(stdout.includes('"taskId":"due-now"'), `the in-flight tick recorded its settlement; stdout=${stdout}\nstderr=${stderr}`);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
