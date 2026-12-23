@@ -11,7 +11,7 @@
 // 输入校验与幂等身份比对从 ./posting.js 引——Postgres 适配器引的是同一份，
 // 两个实现对「什么算合法、什么算同一笔」只有一个答案。
 import { paymentsError } from "../errors.js";
-import { ORDER_STATUSES, normalizeLedgerEntry, requireString, samePosting } from "./posting.js";
+import { ORDER_STATUSES, normalizeLedgerEntry, requireString, samePosting, sameQuotaIntent } from "./posting.js";
 
 const clone = (value) => structuredClone(value);
 
@@ -237,7 +237,15 @@ export function createMemoryStore({ clock = () => Date.now() } = {}) {
     const existingId = state.pendingByIdem.get(key);
     if (existingId) {
       const existing = state.pending.get(existingId);
-      if (existing.owner !== owner || existing.amount !== raw.amount || existing.operation !== raw.operation || existing.ledger_key !== raw.ledger_key) {
+      if (
+        !sameQuotaIntent(existing, {
+          owner,
+          amount: raw.amount,
+          operation: raw.operation,
+          ledger_key: raw.ledger_key,
+          gateway_user_id: raw.gateway_user_id,
+        })
+      ) {
         throw paymentsError("idempotency-conflict", `挂账键 ${key} 已用于另一笔额度同步`, { idempotency_key: key });
       }
       return { row: clone(existing), created: false };

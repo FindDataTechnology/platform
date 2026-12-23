@@ -6,7 +6,7 @@
     "response": {
       "ok": true,
       "order": {
-        "id": "ord_mxz6891d_6bae100d02",
+        "id": "ord_mxzf7rei_03a1ec87b1",
         "owner": "alice",
         "amount": 10000,
         "channel": "epay",
@@ -17,13 +17,13 @@
         "name": null,
         "trade_no": null,
         "push_key": null,
-        "created_at": 1797972206018,
-        "updated_at": 1797972206018,
+        "created_at": 1797987299707,
+        "updated_at": 1797987299707,
         "paid_at": null,
         "credited_at": null,
         "last_error": null
       },
-      "payUrl": "https://pay.test/submit.php?pid=1001&type=alipay&out_trade_no=ord_mxz6891d_6bae100d02&name=%E8%B4%A6%E6%88%B7%E5%85%85%E5%80%BC&money=100.00&sign_type=MD5&notify_url=http%3A%2F%2F127.0.0.1%3A18737%2Fchannels%2Fepay%2Fnotify&sign=12945D9E11D7EA7D0F1690041D3C7677",
+      "payUrl": "https://pay.test/submit.php?pid=1001&type=alipay&out_trade_no=ord_mxzf7rei_03a1ec87b1&name=%E8%B4%A6%E6%88%B7%E5%85%85%E5%80%BC&money=100.00&sign_type=MD5&notify_url=http%3A%2F%2F127.0.0.1%3A18737%2Fchannels%2Fepay%2Fnotify&sign=ADB2A75535B6CCB03CEDACBC561E0DEA",
       "replayed": false,
       "available": true,
       "reason": null
@@ -54,14 +54,14 @@
             "gateway_user_id": 42,
             "amount": 10000,
             "operation": "add",
-            "ledger_key": "topup:ord_mxz6891d_6bae100d02",
-            "ref": "ord_mxz6891d_6bae100d02",
-            "idempotency_key": "push:topup:ord_mxz6891d_6bae100d02",
+            "ledger_key": "topup:ord_mxzf7rei_03a1ec87b1",
+            "ref": "ord_mxzf7rei_03a1ec87b1",
+            "idempotency_key": "push:topup:ord_mxzf7rei_03a1ec87b1",
             "status": "delivered",
             "attempts": 1,
             "last_error": null,
-            "created_at": 1797972206025,
-            "delivered_at": 1797972206026
+            "created_at": 1797987299715,
+            "delivered_at": 1797987299715
           }
         ]
       },
@@ -73,12 +73,12 @@
           "direction": "credit",
           "amount": 10000,
           "dimension": "topup:epay",
-          "ref": "ord_mxz6891d_6bae100d02",
-          "idempotency_key": "topup:ord_mxz6891d_6bae100d02",
+          "ref": "ord_mxzf7rei_03a1ec87b1",
+          "idempotency_key": "topup:ord_mxzf7rei_03a1ec87b1",
           "status": "delivered",
           "needs_push": true,
           "metadata": {},
-          "created_at": 1797972206025,
+          "created_at": 1797987299715,
           "balance_after": 10000,
           "settled_at": null
         }
@@ -103,7 +103,7 @@
         "status": "delivered",
         "needs_push": false,
         "metadata": {},
-        "created_at": 1797972206031,
+        "created_at": 1797987299722,
         "balance_after": 8000,
         "settled_at": null
       },
@@ -141,7 +141,7 @@
           "status": "delivered",
           "needs_push": false,
           "metadata": {},
-          "created_at": 1797972206036,
+          "created_at": 1797987299725,
           "balance_after": 5000,
           "settled_at": null
         },
@@ -161,7 +161,7 @@
           "status": "delivered",
           "needs_push": false,
           "metadata": {},
-          "created_at": 1797972206036,
+          "created_at": 1797987299725,
           "balance_after": 900,
           "settled_at": null
         },
@@ -181,7 +181,7 @@
           "status": "pending",
           "needs_push": false,
           "metadata": {},
-          "created_at": 1797972206036,
+          "created_at": 1797987299725,
           "balance_after": null,
           "settled_at": null
         },
@@ -202,7 +202,7 @@
     "response": {
       "owner": "alice",
       "ok": true,
-      "checkedAt": 1797972206038,
+      "checkedAt": 1797987299727,
       "formula": {
         "quote": "Σrecharge − Σconsume − Σsplit = 可用余额 + 挂账",
         "lhs": 5000,
@@ -232,7 +232,7 @@
     "response": {
       "owner": "acme",
       "ok": true,
-      "checkedAt": 1797972206041,
+      "checkedAt": 1797987299730,
       "formula": {
         "quote": "Σrecharge − Σconsume − Σsplit = 可用余额 + 挂账",
         "lhs": 0,
@@ -262,7 +262,7 @@
     "response": {
       "owner": "platform",
       "ok": true,
-      "checkedAt": 1797972206042,
+      "checkedAt": 1797987299732,
       "formula": {
         "quote": "Σrecharge − Σconsume − Σsplit = 可用余额 + 挂账",
         "lhs": 900,
@@ -304,7 +304,7 @@
         "status": "delivered",
         "needs_push": true,
         "metadata": {},
-        "created_at": 1797972206046,
+        "created_at": 1797987299733,
         "balance_after": 4500,
         "settled_at": null
       },
@@ -353,13 +353,13 @@
             "gateway_user_id": 43,
             "amount": 2000,
             "operation": "add",
-            "ledger_key": "topup:ord_mxz6892m_0e118eb35e",
-            "ref": "ord_mxz6892m_0e118eb35e",
-            "idempotency_key": "push:topup:ord_mxz6892m_0e118eb35e",
+            "ledger_key": "topup:ord_mxzf7rfq_185a18808a",
+            "ref": "ord_mxzf7rfq_185a18808a",
+            "idempotency_key": "push:topup:ord_mxzf7rfq_185a18808a",
             "status": "pending",
             "attempts": 1,
             "last_error": "gateway down (E2E fault injection)",
-            "created_at": 1797972206063,
+            "created_at": 1797987299752,
             "delivered_at": null
           }
         ]
@@ -372,12 +372,12 @@
           "direction": "credit",
           "amount": 2000,
           "dimension": "topup:epay",
-          "ref": "ord_mxz6892m_0e118eb35e",
-          "idempotency_key": "topup:ord_mxz6892m_0e118eb35e",
+          "ref": "ord_mxzf7rfq_185a18808a",
+          "idempotency_key": "topup:ord_mxzf7rfq_185a18808a",
           "status": "delivered",
           "needs_push": true,
           "metadata": {},
-          "created_at": 1797972206063,
+          "created_at": 1797987299752,
           "balance_after": 2000,
           "settled_at": null
         }
@@ -392,7 +392,7 @@
     "response": {
       "owner": "carol",
       "ok": true,
-      "checkedAt": 1797972206066,
+      "checkedAt": 1797987299754,
       "formula": {
         "quote": "Σrecharge − Σconsume − Σsplit = 可用余额 + 挂账",
         "lhs": 2000,
@@ -432,14 +432,14 @@
             "gateway_user_id": 43,
             "amount": 2000,
             "operation": "add",
-            "ledger_key": "topup:ord_mxz6892m_0e118eb35e",
-            "ref": "ord_mxz6892m_0e118eb35e",
-            "idempotency_key": "push:topup:ord_mxz6892m_0e118eb35e",
+            "ledger_key": "topup:ord_mxzf7rfq_185a18808a",
+            "ref": "ord_mxzf7rfq_185a18808a",
+            "idempotency_key": "push:topup:ord_mxzf7rfq_185a18808a",
             "status": "delivered",
             "attempts": 2,
             "last_error": null,
-            "created_at": 1797972206063,
-            "delivered_at": 1797972206067
+            "created_at": 1797987299752,
+            "delivered_at": 1797987299756
           }
         }
       ]
@@ -462,14 +462,14 @@
             "gateway_user_id": 43,
             "amount": 2000,
             "operation": "add",
-            "ledger_key": "topup:ord_mxz6892m_0e118eb35e",
-            "ref": "ord_mxz6892m_0e118eb35e",
-            "idempotency_key": "push:topup:ord_mxz6892m_0e118eb35e",
+            "ledger_key": "topup:ord_mxzf7rfq_185a18808a",
+            "ref": "ord_mxzf7rfq_185a18808a",
+            "idempotency_key": "push:topup:ord_mxzf7rfq_185a18808a",
             "status": "delivered",
             "attempts": 2,
             "last_error": null,
-            "created_at": 1797972206063,
-            "delivered_at": 1797972206067
+            "created_at": 1797987299752,
+            "delivered_at": 1797987299756
           }
         ]
       },
@@ -481,12 +481,12 @@
           "direction": "credit",
           "amount": 2000,
           "dimension": "topup:epay",
-          "ref": "ord_mxz6892m_0e118eb35e",
-          "idempotency_key": "topup:ord_mxz6892m_0e118eb35e",
+          "ref": "ord_mxzf7rfq_185a18808a",
+          "idempotency_key": "topup:ord_mxzf7rfq_185a18808a",
           "status": "delivered",
           "needs_push": true,
           "metadata": {},
-          "created_at": 1797972206063,
+          "created_at": 1797987299752,
           "balance_after": 2000,
           "settled_at": null
         }

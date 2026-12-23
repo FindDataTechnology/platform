@@ -223,4 +223,53 @@ describe("退款/冲正：反向 subtract 也走同一套挂账", () => {
     assert.equal(after.available, 70_00, "重试后网关与钱包对齐");
     assert.deepEqual(gateway.calls.at(-1).operation, "subtract");
   });
+
+  // 同一幂等键 = 同一笔钱。额度去向（gatewayUserId）是这笔钱的一部分：
+  // 首推失败挂账后，重放改成另一个网关账号，若只沿用旧挂账行，响应说「重放」、
+  // 额度却静默推给旧账号——调用方以为钱到了 43，实际 42 拿了额度。
+  // 与账本 idempotency-conflict 同一纪律：键复用而去向不同 ⇒ 拒绝，不改推。
+  it("deposit 重放换 gatewayUserId ⇒ idempotency-conflict，不静默推给旧账号", async () => {
+    const gateway = createGateway();
+    const { service, store } = createTestService({ gateway });
+    gateway.failWith(new Error("gateway down"));
+    const first = await service.deposit({ owner: "alice", gatewayUserId: 42, amount: 10_00, idempotencyKey: "topup:drift" });
+    assert.equal(first.quota.status, "pending");
+    assert.deepEqual(gateway.calls.map((call) => call.userId), [42]);
+
+    gateway.recover();
+    await assert.rejects(
+      service.deposit({ owner: "alice", gatewayUserId: 43, amount: 10_00, idempotencyKey: "topup:drift" }),
+      (error) => error.code === "idempotency-conflict",
+    );
+    assert.deepEqual(gateway.calls.map((call) => call.userId), [42], "冲突不得触发第二次推送");
+    assert.equal((await store.getWallet("alice")).balance, 10_00, "账本不因冲突多记");
+    assert.equal((await store.listPendingQuota({ owner: "alice" })).length, 1, "不得留下第二行挂账");
+
+    // 已交付的挂账行同一条纪律：重放换去向照样拒绝，而不是报「已同步」。
+    const fresh = createTestService({ gateway: createGateway() });
+    const pushed = await fresh.service.deposit({ owner: "bob", gatewayUserId: 7, amount: 5_00, idempotencyKey: "topup:done" });
+    assert.equal(pushed.quota.status, "synced");
+    await assert.rejects(
+      fresh.service.deposit({ owner: "bob", gatewayUserId: 8, amount: 5_00, idempotencyKey: "topup:done" }),
+      (error) => error.code === "idempotency-conflict",
+    );
+    assert.deepEqual(fresh.gateway.calls.map((call) => call.userId), [7]);
+  });
+
+  it("refund 重放换 gatewayUserId ⇒ idempotency-conflict（反向腿同一纪律）", async () => {
+    const gateway = createGateway();
+    const { service } = createTestService({ gateway });
+    await fund(service, "alice", 100_00);
+    gateway.failWith(new Error("gateway down"));
+    const first = await service.refund({ owner: "alice", amount: 30_00, ref: "ord_9", gatewayUserId: 42, idempotencyKey: "rf_drift" });
+    assert.equal(first.quota.status, "pending");
+
+    gateway.recover();
+    await assert.rejects(
+      service.refund({ owner: "alice", amount: 30_00, ref: "ord_9", gatewayUserId: 43, idempotencyKey: "rf_drift" }),
+      (error) => error.code === "idempotency-conflict",
+    );
+    assert.deepEqual(gateway.calls.map((call) => call.userId), [42]);
+    assert.equal((await service.getWallet("alice")).balance, 70_00);
+  });
 });

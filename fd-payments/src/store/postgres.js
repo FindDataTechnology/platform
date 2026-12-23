@@ -29,7 +29,7 @@
 import { randomUUID } from "node:crypto";
 import { paymentsError } from "../errors.js";
 import { LEDGER_FIELDS, ORDER_FIELDS, PENDING_QUOTA_FIELDS } from "../schema.js";
-import { normalizeLedgerEntry, ORDER_STATUSES, requireString, samePosting } from "./posting.js";
+import { normalizeLedgerEntry, ORDER_STATUSES, requireString, samePosting, sameQuotaIntent } from "./posting.js";
 
 // ── 列与类型 ─────────────────────────────────────────────────────────────────
 
@@ -462,7 +462,15 @@ export function createPostgresStore({
       if (!existing) {
         throw paymentsError("idempotency-conflict", `挂账键 ${key} 冲突但读不到旧行`, { idempotency_key: key });
       }
-      if (existing.owner !== owner || existing.amount !== raw.amount || existing.operation !== raw.operation || existing.ledger_key !== ledgerKey) {
+      if (
+        !sameQuotaIntent(existing, {
+          owner,
+          amount: raw.amount,
+          operation: raw.operation,
+          ledger_key: ledgerKey,
+          gateway_user_id: raw.gateway_user_id,
+        })
+      ) {
         throw paymentsError("idempotency-conflict", `挂账键 ${key} 已用于另一笔额度同步`, { idempotency_key: key });
       }
       return { row: existing, created: false };

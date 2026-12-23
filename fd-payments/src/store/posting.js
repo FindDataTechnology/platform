@@ -77,3 +77,17 @@ export const samePosting = (a, b) =>
   a.amount === b.amount &&
   a.dimension === b.dimension &&
   a.ref === b.ref;
+
+/**
+ * 额度同步（挂账行）的幂等身份：同一个挂账键只认这笔**额度**本身。
+ * 比账本行多一列 `gateway_user_id` —— 额度去向就是这笔钱的归属之一，
+ * 同一笔钱的额度落到哪个网关账号不能被重放静默改写（与 `samePosting` 同一纪律）。
+ * `null`（账号未解析）与具体 userId 视为不同身份：补解析时要走新键选路，
+ * 不能把已经推给某账号的额度改推给另一个。
+ */
+export const sameQuotaIntent = (a, b) =>
+  a.owner === b.owner &&
+  a.amount === b.amount &&
+  a.operation === b.operation &&
+  a.ledger_key === b.ledger_key &&
+  (a.gateway_user_id ?? null) === (b.gateway_user_id ?? null);

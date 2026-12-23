@@ -7,7 +7,7 @@
 ## 1. 钱包账本（唯一事实源）
 
 - [x] 1.1 钱包 DB schema：`wallets`(owner, balance) + `ledger`(id, owner, kind∈{recharge,consume,split}, amount, dimension, ref, idempotency_key, created_at)。（DDL 与行字段钉在 `fd-payments/src/schema.js`；存储契约为 `fd-payments/src/store/contract.js`；内存实现 `store/memory.js` 带幂等键唯一约束、CAS、事务回滚。生产 Postgres 适配器已在 §8.1 落成代码（`store/postgres.js`），真库判据仍 BLOCKED。`metadata` 列已补齐到 DDL 与 `LEDGER_FIELDS`，并由 `test/ledger.test.mjs` 钉住——见 §10。）
-- [x] 1.2 入账/扣减/分账 API 全部幂等（idempotency_key 唯一约束）。（`ledger.js`；重放返回同一 entry + 同一 `balance_after`；键复用但载荷不同 → `idempotency-conflict`。负例见 `test/ledger.test.mjs`。2026-12-23 补抵扣腿旁路：`split.js#drawFromReceivables` 原先命中幂等键就直接返回旧行、不经 `samePosting`，同一成交记换 `creditSupplier` 重放会「响应说新属主、账本行记旧属主」；现按与两个 store 实现同一份身份比对拒绝，负例见 `test/split-conservation.test.mjs`「成交重放换抵扣属主」，见 §29。）
+- [x] 1.2 入账/扣减/分账 API 全部幂等（idempotency_key 唯一约束）。（`ledger.js`；重放返回同一 entry + 同一 `balance_after`；键复用但载荷不同 → `idempotency-conflict`。负例见 `test/ledger.test.mjs`。2026-12-23 补抵扣腿旁路：`split.js#drawFromReceivables` 原先命中幂等键就直接返回旧行、不经 `samePosting`，同一成交记换 `creditSupplier` 重放会「响应说新属主、账本行记旧属主」；现按与两个 store 实现同一份身份比对拒绝，负例见 `test/split-conservation.test.mjs`「成交重放换抵扣属主」，见 §29。同日再补额度桥挂账行的同源旁路：键复用只比 owner/amount/operation/ledger_key，换 `gatewayUserId` 重放会把额度静默推给旧账号；现由 `store/posting.js#sameQuotaIntent` 两个 store 共用，负例见 `test/quota-bridge.test.mjs`「deposit 重放换 gatewayUserId」，见 §31。）
 - [x] 1.3 对账端点 `GET /reconcile/:owner`：核 `Σrecharge − Σconsume − Σsplit = balance + 挂账`。（`reconcile.js` + `http-api.js`；不平时抛 `reconcile-mismatch` / HTTP 409；另有 `negative-available`（花掉网关还没收到的额度——恒等式仍成立但必须亮红）、`push-missing`、`push-orphan` 三条检查。负例见 `test/reconcile.test.mjs`。）
 
 ## 2. 额度桥（钱包→网关，派生+最终一致）
@@ -1021,3 +1021,49 @@ M1 / M3 判绿不是「闸写错了」，是**两道闸的次序**决定的：
   只由人工/验证岗跑；要进 CI 需单独登记一条 e2e 车道（车道表改动跨本簇白名单，不自作主张）。
 - `topup.js:153-156` 的 `order-channel-mismatch` 依旧不可达（只注册了 epay 一个渠道），
   归 §8.2 新渠道接入时补。
+
+---
+
+## 31. 本轮复核记录（2026-12-23 第四轮，基线 `feaae5b84`，macOS / node v26.13.0）
+
+**真缺口：额度桥挂账行的幂等身份不含「额度去向」，重放换 `gatewayUserId` 会静默推给旧账号。**
+§29 修的是成交记「重放换形状」；这条是同一纪律在额度桥上的残留：`createPendingQuota`
+的键复用判定只比 `owner / amount / operation / ledger_key`，`gateway_user_id` 不在身份里。
+于是「首推失败 → 改账号重放」返回 `replayed:true`、响应里是本次参数，额度却照旧推到
+第一次落库的账号：调用方以为钱到了新账号，旧账号拿了额度，账本与网关去向分叉，而
+每个 owner 的恒等式全平，没有一处会报警。
+
+- **复现（`tmp/tide-review-repro/gw-user-drift.test.mjs`，基线 HEAD 上真红）**：
+  `deposit(gatewayUserId:42)` 桥失败挂账 → 重放 `gatewayUserId:43` →
+  `pushed users: [42, 42]`，第二次推送仍指向 42，响应 `replayed:true`。
+- **改动（path:line）**
+  - `fd-payments/src/store/posting.js:76` `sameQuotaIntent` —— 挂账行幂等身份：owner / amount /
+    operation / ledger_key / `gateway_user_id`（`null` 与具体 userId 视为不同身份）。
+  - `fd-payments/src/store/memory.js:240`、`fd-payments/src/store/postgres.js:465` 两处冲突判定
+    改引同一份 `sameQuotaIntent`——「什么叫同一笔额度」只有一个答案，与 `samePosting` 同一纪律。
+  - 测试：`fd-payments/test/quota-bridge.test.mjs` +2 例（deposit 挂账后换账号 / 已交付后换账号都
+    必须 `idempotency-conflict`，网关零二次推送，账本不多记、不多挂；refund 反向腿同一纪律）；
+    `fd-payments/test/postgres-store.test.mjs` 的挂账幂等用例补「换 gateway_user_id ⇒ 冲突」与
+    「null → 具体账号 ⇒ 冲突」两条。
+- **红绿对照（`/tmp/fd-redctl` 副本，只把三个 store 文件换回基线 `HEAD`，工作树未动）**
+  - `node --test fd-payments/test/quota-bridge.test.mjs` → `tests 11 / pass 9 / fail 2`
+    （恰红两条新用例：`deposit 重放换 gatewayUserId`、`refund 重放换 gatewayUserId`）。
+  - `node --test fd-payments/test/postgres-store.test.mjs` → `tests 28 / pass 27 / fail 1`
+    （恰红 `createPendingQuota` 幂等用例）。还原后两个文件 11/11、28/28 全绿。
+- **复跑（本机真实输出，修复后）**
+  - `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/quota-bridge.test.mjs` → `tests 11 / pass 11 / fail 0`。
+  - `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/postgres-store.test.mjs` → `tests 28 / pass 28 / fail 0`。
+  - `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/` → `tests 260 / pass 260 / fail 0`（本批前 258）。
+  - `node --test fd-payments/test/scenario-probes.test.mjs` → `tests 15 / pass 15 / fail 0`。
+  - `node --test scripts/test-market-revenue-share.mjs scripts/test-platform-billing.mjs` → `tests 27 / pass 27 / fail 0`。
+  - `node --test --test-concurrency=1 --test-timeout=120000 tmp/tide-verify-repro/e2e-real-process.mjs` → `pass 1 / fail 0`（真进程 + 真 TCP，16 步）。
+  - `node scripts/test-unit-shard-coverage.mjs` → `tests 8 / pass 8 / fail 0`。
+  - `./node_modules/.bin/biome check`（5 个改动文件）→ `Checked 5 files in 239ms. No fixes applied.`
+  - `openspec validate add-payment-ledger-infrastructure --strict` → `Change 'add-payment-ledger-infrastructure' is valid`。
+- **残余（如实记）**：`gatewayUserId=null` 的挂账行后续若补解析出账号，必须用新挂账键或先
+  显式改行——本仓目前没有任何自动「补解析」路径（`updatePendingQuota` 可改 `gateway_user_id`，
+  但改完再重放同键会与已改行一致而通过）。这条闸只保证「同一键不会把额度改推给另一账号」；
+  「null 行何时补账号」仍属 §8.2 的 owner→userId 解析接线。
+- **未勾（环境门，判据一条未被替代）**：6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、
+  8.1 真 Postgres、8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，
+  解除条件见各条目原文。本轮不改账务语义、不勾任何环境门。
