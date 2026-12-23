@@ -1474,3 +1474,145 @@ true !== false
 - 闸只管「谁可以调用钱端点」。调用方拿到令牌后的越权（例如替别人 owner 记账）不在
   本轮范围：模块与支付服务之间目前是单租户信任边界，按 actor 授权要等 §8.4 的独立
   部署与调用者身份一起设计。
+
+---
+
+## 38. 本轮复核记录（2026-12-23 第十一轮，基线 `68bb5ee044`，macOS / node v26.13.0）
+
+**修「坏请求形状被谎报成账本库故障」。** 账务语义零改动；环境门一条未勾。
+
+### 38.1 根因（真 TCP 复现）
+
+`POST` 的请求体是 JSON `null`（`curl -d null`、某些 SDK 的「无参数」序列化）时：
+
+- `service.debit` / `redeem` / `manualCredit` / `refund` 用解构读字段，`null` 在
+  门面里抛 `TypeError: Cannot destructure property 'owner' ... as it is null`；
+- `fd-payments/src/server.js` 的兜底把非 `PaymentsError` 一律归成
+  **500 `store-unavailable`**。调用方发错请求，运维却会按「账本库挂了」去查库。
+- 数组 / 标量 / 字符串体走别的分支时同样会得到不相干的错误码（`/split` 报
+  「idempotencyKey 必填」，`/credit` 报「amount 必须是正整数」），根因都是
+  「请求体不是对象」被拆成了四条不一致的次生错误。
+
+同一文件里 HTTP 路由对**坏 URL** 早就补了同类闸（`http-api.js:117` 的注释：
+「把『调用方发了坏 URL』谎报成『账本库挂了』」），但 `body` 这一半从未判形。
+
+### 38.2 改动（path:line）
+
+- `fd-payments/src/http-api.js` 新增 `isPlainBody`（普通对象判定），并在
+  `verb === "POST"` 分支、任何 `service.*` 调用之前统一判形：`null` / 数组 /
+  标量一律 `400 invalid-argument`，不进入门面。`/usage/backfill` 显式豁免：
+  它的 body 本来就是可选（空 = 用配置里的账户表），`body ?? {}` 的旧语义保留。
+  判形只对**已知写路由**生效（`KNOWN_POST_ROUTES` 与 dispatch 分支一一对应）：
+  未知 POST 路径仍是 404「没有这个端点」，不被一个坏 body 抢成 400——否则
+  拼错 URL 的调用方会去查请求体，真正的问题（路由不存在）被掩掉。
+- 测试两处，一纯函数一真跑（AGENTS.md 的协议适配类改动要求真跑路径）：
+  - `fd-payments/test/http-api.test.mjs` 新增用例：**10 条钱相关写端点** × 4 种坏体
+    （`null` / `[]` / 字符串 / 数字）全部 `400 invalid-argument`；用 Proxy 记账
+    断言 `touched === []`（拒绝发生在**任何** service 调用之前，被拒请求不留半笔），
+    钱包余额不动；另断言未知 POST 路径 + `null` 体仍是 `404`（不是 400）。
+  - `fd-payments/test/end-to-end.test.mjs` 新增用例：真 `node:http` + 真 socket
+    发 `body: "null"`，4 条写端点都得到 `400`（不是 `500`），且钱包未创建、流水为空。
+
+### 38.3 红绿对照（无需副本：先加用例、再改实现，红是真红）
+
+改实现之前，同一断言（`/tmp/null-body.test.mjs`，与新增用例同形）在基线代码上：
+
+```
+✖ POST body null must be 400 invalid-argument, not a throw
+  TypeError [Error]: Cannot destructure property 'owner' of ... as it is null.
+    at Object.debit (fd-payments/src/service.js:161:26)
+    at dispatch (fd-payments/src/http-api.js:209:49)
+```
+
+改实现之后同一断言 `pass 1 / fail 0`；真 socket 上 `body: "null"` 的四个端点
+从 `500 store-unavailable` 变为 `400 invalid-argument`（手测输出见本节末）。
+
+### 38.4 复跑（本机真实输出）
+
+| 命令 | 结果 |
+|---|---|
+| `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/http-api.test.mjs` | `tests 11 / pass 11 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/end-to-end.test.mjs` | `tests 7 / pass 7 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/` | `tests 279 / pass 279 / fail 0`（本批前 277） |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/scenario-probes.test.mjs` | `tests 15 / pass 15 / fail 0` |
+| `./node_modules/.bin/biome check fd-payments/src/http-api.js fd-payments/test/http-api.test.mjs fd-payments/test/end-to-end.test.mjs` | `Checked 3 files ... No fixes applied.` |
+| `openspec validate add-payment-ledger-infrastructure --strict` | `Change 'add-payment-ledger-infrastructure' is valid` |
+
+真 socket 修后手测（`node /tmp/probe-null-body.mjs`）：
+
+```
+/debit 400 {"ok":false,"code":"invalid-argument","reason":"请求体必须是 JSON 对象（不能是 null / 数组 / 标量）"}
+/redeem 400 ...
+/manual-credit 400 ...
+/refund 400 ...
+```
+
+### 38.5 未勾（环境门，判据一条未被替代）
+
+6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、8.1 真 Postgres、
+8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，
+解除条件见各条目原文。本轮不改账务语义、不勾任何环境门。
+
+### 38.6 残余（如实记，不假装）
+
+- 这条闸只判「请求体是不是对象」。对象内部字段的缺失/类型错仍由各门面自己的
+  `invalid-argument` / `invalid-amount` 报（形状是 `400`，根因可读），不在这里
+  抄第二份字段校验——那会与门面漂移。
+- `GET` 路由的 query 形状（例如 `/wallet/:owner` 之外的新读面）不在本轮范围；
+  现有 GET 读面都不读请求体。
+- 真 socket 用例的「钱包未创建」只在本进程的 memory store 上可判；Postgres 上
+  「坏请求不建钱包」同一结论由「不进入门面」保证，不另起真库用例（§8.1 环境门）。
+### 38.3 红绿对照（`/tmp/fd-redctl38`：只把 `http-api.js` 换回基线 `HEAD`）
+
+新用例（纯函数那条，含 Proxy「拒绝在 service 之前」与 10 条写路由）在基线代码上：
+
+```
+✖ POST 体不是 JSON 对象（null / 数组 / 标量）→ 400 invalid-argument，拒绝在 service 调用之前
+  TypeError [Error]: Cannot destructure property 'owner' of ... as it is null.
+    at Object.debit (fd-payments/src/service.js:161:26)
+    at dispatch (fd-payments/src/http-api.js:209:49)
+```
+
+同文件 `tests 11 / pass 10 / fail 1`（只红这一条）；交付代码 `tests 11 / pass 11 / fail 0`。
+
+真 socket 上（同一副本只换 `http-api.js`）`body: "null"` 的四条写端点从
+`500 store-unavailable` 变为 `400 invalid-argument`（手测输出见本节末）。
+
+### 38.4 复跑（本机真实输出）
+
+| 命令 | 结果 |
+|---|---|
+| `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/http-api.test.mjs` | `tests 11 / pass 11 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=60000 fd-payments/test/end-to-end.test.mjs` | `tests 7 / pass 7 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/` | `tests 279 / pass 279 / fail 0`（本批前 277） |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/scenario-probes.test.mjs` | `tests 15 / pass 15 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 scripts/test-market-revenue-share.mjs scripts/test-platform-billing.mjs` | `tests 28 / pass 28 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 tmp/tide-verify-repro/e2e-real-process.mjs` | `tests 1 / pass 1 / fail 0`（真进程 + 真 TCP；跑后已把 evidence 产物还原） |
+| `node scripts/test-unit-shard-coverage.mjs` | `tests 8 / pass 8 / fail 0` |
+| `./node_modules/.bin/biome check fd-payments/src/http-api.js fd-payments/test/http-api.test.mjs fd-payments/test/end-to-end.test.mjs` | `Checked 3 files ... No fixes applied.` |
+| `openspec validate add-payment-ledger-infrastructure --strict` | `Change 'add-payment-ledger-infrastructure' is valid` |
+
+真 socket 修后手测（`node /tmp/probe-null-body.mjs`）：
+
+```
+/debit 400 {"ok":false,"code":"invalid-argument","reason":"请求体必须是 JSON 对象（不能是 null / 数组 / 标量）"}
+/redeem 400 ...
+/manual-credit 400 ...
+/refund 400 ...
+```
+
+### 38.5 未勾（环境门，判据一条未被替代）
+
+6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、8.1 真 Postgres、
+8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，
+解除条件见各条目原文。本轮不改账务语义、不勾任何环境门。
+
+### 38.6 残余（如实记，不假装）
+
+- 这条闸只判「请求体是不是对象」。对象内部字段的缺失/类型错仍由各门面自己的
+  `invalid-argument` / `invalid-amount` 报（形状是 `400`，根因可读），不在这里
+  抄第二份字段校验——那会与门面漂移。
+- `GET` 路由的 query 形状（例如 `/wallet/:owner` 之外的新读面）不在本轮范围；
+  现有 GET 读面都不读请求体。
+- 真 socket 用例的「钱包未创建」只在本进程的 memory store 上可判；Postgres 上
+  「坏请求不建钱包」同一结论由「不进入门面」保证，不另起真库用例（§8.1 环境门）。

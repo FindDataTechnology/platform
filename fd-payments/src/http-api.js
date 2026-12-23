@@ -60,6 +60,35 @@ const callbackResponse = (result) => {
   return fail(result.code, result.reason, { acknowledge: false });
 };
 
+// 钱端点的请求体形状：只接受「普通对象」。
+//
+// 一条真实的坏输入：POST 一个 JSON `null`（`curl -d null` / 某些 SDK 的
+// 「无参数」序列化）。`service.debit(body)` 等门面用解构读字段，`null` 会在
+// 门面里抛 TypeError；`server.js` 的兜底把它归成 500 `store-unavailable`——
+// 把「调用方发错请求」谎报成「账本库挂了」，运维按 500 去查库，实际请求根本
+// 不是对象。数组、字符串、数字同理：`['a']` 会静默丢掉 `owner` 变成别的错。
+// 所以在任何 service 调用之前统一判形，坏体一律 400 `invalid-argument`。
+const isPlainBody = (value) =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+// 已知的写路由（与下面 dispatch 的分支一一对应）。只对它们判 body 形状：
+// 未知路径必须仍然是 404「没有这个端点」，不能被一个坏 body 抢成 400——
+// 否则调用方拼错 URL 时会拿去查请求体，而真正的问题是路由不存在。
+const KNOWN_POST_ROUTES = new Set([
+  "debit",
+  "credit",
+  "redeem",
+  "manual-credit",
+  "refund",
+  "split",
+  "usage/backfill",
+  "market/settle",
+  "market/refund",
+  "market/deliver",
+  "topup/intent",
+]);
+const isKnownPostRoute = (segments) => KNOWN_POST_ROUTES.has(segments.join("/"));
+
 /** `Authorization: Bearer <token>` → token；没有/别的 scheme → null。 */
 const bearerOf = (headers) => {
   const raw = headers?.authorization ?? headers?.Authorization ?? "";
@@ -203,6 +232,16 @@ export function createHttpApi({ service, serviceToken = null } = {}) {
 
     if (verb !== "POST") {
       return { status: 404, body: { ok: false, code: "invalid-argument", reason: `没有这个端点：${verb} ${pathname}` } };
+    }
+
+    // 写钱端点的请求体先判形（见 isPlainBody 的注释）：`null` / 数组 / 标量
+    // 在门面里会解构成 TypeError，被 server.js 兜底成 500 store-unavailable。
+    // 统一在 service 之前拒绝，坏请求就不能伪装成「账本库故障」。
+    // `/usage/backfill` 例外：它的 body 本来就是可选的（空 = 用配置里的账户表），
+    // 下游自己按 `body ?? {}` 处理，老调用方的 `null` 语义保持不变。
+    const backfillRoute = segments.length === 2 && segments[0] === "usage" && segments[1] === "backfill";
+    if (isKnownPostRoute(segments) && !backfillRoute && !isPlainBody(body)) {
+      return fail("invalid-argument", "请求体必须是 JSON 对象（不能是 null / 数组 / 标量）");
     }
 
     if (segments.length === 1 && segments[0] === "debit") {
