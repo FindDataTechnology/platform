@@ -1,0 +1,510 @@
+[
+  {
+    "id": "E1 下单意图",
+    "request": "POST /topup/intent",
+    "status": 201,
+    "response": {
+      "ok": true,
+      "order": {
+        "id": "ord_mxzra68x_8bbf00e944",
+        "owner": "alice",
+        "amount": 10000,
+        "channel": "epay",
+        "status": "pending",
+        "intent_key": "e2e-topup-1",
+        "gateway_user_id": 42,
+        "pay_type": null,
+        "name": null,
+        "trade_no": null,
+        "push_key": null,
+        "created_at": 1798007567650,
+        "updated_at": 1798007567650,
+        "paid_at": null,
+        "credited_at": null,
+        "last_error": null
+      },
+      "payUrl": "https://pay.test/submit.php?pid=1001&type=alipay&out_trade_no=ord_mxzra68x_8bbf00e944&name=%E8%B4%A6%E6%88%B7%E5%85%85%E5%80%BC&money=100.00&sign_type=MD5&notify_url=http%3A%2F%2F127.0.0.1%3A18737%2Fchannels%2Fepay%2Fnotify&sign=10237407CB52D212F528F4F8FC0CA395",
+      "replayed": false,
+      "available": true,
+      "reason": null
+    }
+  },
+  {
+    "id": "E2 渠道回调（真 MD5 签名）",
+    "request": "POST /channels/epay/notify",
+    "status": 200,
+    "response": "success"
+  },
+  {
+    "id": "E3 钱包余额 + 额度桥已同步",
+    "request": "GET /wallet/alice",
+    "status": 200,
+    "response": {
+      "owner": "alice",
+      "balance": 10000,
+      "available": 10000,
+      "parked": 0,
+      "pendingReceivables": 0,
+      "quota": {
+        "pending": 0,
+        "rows": [
+          {
+            "id": "pq_000002",
+            "owner": "alice",
+            "gateway_user_id": 42,
+            "amount": 10000,
+            "operation": "add",
+            "ledger_key": "topup:ord_mxzra68x_8bbf00e944",
+            "ref": "ord_mxzra68x_8bbf00e944",
+            "idempotency_key": "push:topup:ord_mxzra68x_8bbf00e944",
+            "status": "delivered",
+            "attempts": 1,
+            "last_error": null,
+            "created_at": 1798007567660,
+            "delivered_at": 1798007567661
+          }
+        ]
+      },
+      "entries": [
+        {
+          "id": "led_000001",
+          "owner": "alice",
+          "kind": "recharge",
+          "direction": "credit",
+          "amount": 10000,
+          "dimension": "topup:epay",
+          "ref": "ord_mxzra68x_8bbf00e944",
+          "idempotency_key": "topup:ord_mxzra68x_8bbf00e944",
+          "status": "delivered",
+          "needs_push": true,
+          "metadata": {},
+          "created_at": 1798007567659,
+          "balance_after": 10000,
+          "settled_at": null
+        }
+      ],
+      "entryCount": 1
+    }
+  },
+  {
+    "id": "E5 业务扣减 /debit",
+    "request": "POST /debit",
+    "status": 200,
+    "response": {
+      "entry": {
+        "id": "led_000004",
+        "owner": "alice",
+        "kind": "consume",
+        "direction": "debit",
+        "amount": 2000,
+        "dimension": "pack:p1",
+        "ref": "",
+        "idempotency_key": "e2e-debit-1",
+        "status": "delivered",
+        "needs_push": false,
+        "metadata": {},
+        "created_at": 1798007567672,
+        "balance_after": 8000,
+        "settled_at": null
+      },
+      "balance": 8000,
+      "replayed": false
+    }
+  },
+  {
+    "id": "E6 市场成交 /market/settle（买家扣/平台抽/供应商挂）",
+    "request": "POST /market/settle",
+    "status": 200,
+    "response": {
+      "settleId": "E2E-M1",
+      "buyer": "alice",
+      "supplier": "acme",
+      "creditSupplier": null,
+      "price": 3000,
+      "rate": 0.3,
+      "creditUsed": 0,
+      "cash": 3000,
+      "platformCut": 900,
+      "supplierShare": 2100,
+      "conserved": true,
+      "dimension": "market:E2E-M1",
+      "buyerLeg": {
+        "entry": {
+          "id": "led_000005",
+          "owner": "alice",
+          "kind": "split",
+          "direction": "debit",
+          "amount": 3000,
+          "dimension": "market:E2E-M1",
+          "ref": "E2E-M1",
+          "idempotency_key": "mkt:E2E-M1:charge",
+          "status": "delivered",
+          "needs_push": false,
+          "metadata": {},
+          "created_at": 1798007567675,
+          "balance_after": 5000,
+          "settled_at": null
+        },
+        "balance": 5000,
+        "replayed": false
+      },
+      "platformLeg": {
+        "entry": {
+          "id": "led_000006",
+          "owner": "platform",
+          "kind": "split",
+          "direction": "credit",
+          "amount": 900,
+          "dimension": "market:E2E-M1:platform",
+          "ref": "E2E-M1",
+          "idempotency_key": "mkt:E2E-M1:platform",
+          "status": "delivered",
+          "needs_push": false,
+          "metadata": {},
+          "created_at": 1798007567675,
+          "balance_after": 900,
+          "settled_at": null
+        },
+        "balance": 900,
+        "replayed": false
+      },
+      "supplierLeg": {
+        "entry": {
+          "id": "led_000007",
+          "owner": "acme",
+          "kind": "split",
+          "direction": "credit",
+          "amount": 2100,
+          "dimension": "market:E2E-M1:supplier",
+          "ref": "E2E-M1",
+          "idempotency_key": "mkt:E2E-M1:supplier",
+          "status": "pending",
+          "needs_push": false,
+          "metadata": {},
+          "created_at": 1798007567675,
+          "balance_after": null,
+          "settled_at": null
+        },
+        "balance": null,
+        "replayed": false
+      },
+      "creditLeg": {
+        "entry": null,
+        "balance": null,
+        "replayed": false
+      }
+    }
+  },
+  {
+    "id": "E7 三个 owner 对账核平",
+    "request": "GET /reconcile/alice",
+    "status": 200,
+    "response": {
+      "owner": "alice",
+      "ok": true,
+      "checkedAt": 1798007567677,
+      "formula": {
+        "quote": "Σrecharge − Σconsume − Σsplit = 可用余额 + 挂账",
+        "lhs": 5000,
+        "rhs": 5000,
+        "holds": true
+      },
+      "flows": {
+        "recharge": 10000,
+        "consume": 2000,
+        "split": 3000,
+        "splitOut": 3000,
+        "splitIn": 0
+      },
+      "ledgerBalance": 5000,
+      "walletBalance": 5000,
+      "parked": 0,
+      "available": 5000,
+      "pendingReceivables": 0,
+      "delta": 0,
+      "problems": []
+    }
+  },
+  {
+    "id": "E7 reconcile acme",
+    "request": "GET /reconcile/acme",
+    "status": 200,
+    "response": {
+      "owner": "acme",
+      "ok": true,
+      "checkedAt": 1798007567682,
+      "formula": {
+        "quote": "Σrecharge − Σconsume − Σsplit = 可用余额 + 挂账",
+        "lhs": 0,
+        "rhs": 0,
+        "holds": true
+      },
+      "flows": {
+        "recharge": 0,
+        "consume": 0,
+        "split": 0,
+        "splitOut": 0,
+        "splitIn": 0
+      },
+      "ledgerBalance": 0,
+      "walletBalance": 0,
+      "parked": 0,
+      "available": 0,
+      "pendingReceivables": 2100,
+      "delta": 0,
+      "problems": []
+    }
+  },
+  {
+    "id": "E7 reconcile platform",
+    "request": "GET /reconcile/platform",
+    "status": 200,
+    "response": {
+      "owner": "platform",
+      "ok": true,
+      "checkedAt": 1798007567684,
+      "formula": {
+        "quote": "Σrecharge − Σconsume − Σsplit = 可用余额 + 挂账",
+        "lhs": 900,
+        "rhs": 900,
+        "holds": true
+      },
+      "flows": {
+        "recharge": 0,
+        "consume": 0,
+        "split": -900,
+        "splitOut": 0,
+        "splitIn": 900
+      },
+      "ledgerBalance": 900,
+      "walletBalance": 900,
+      "parked": 0,
+      "available": 900,
+      "pendingReceivables": 0,
+      "delta": 0,
+      "problems": []
+    }
+  },
+  {
+    "id": "E8 退款反向冲减 /refund（网关 subtract）",
+    "request": "POST /refund",
+    "status": 200,
+    "response": {
+      "ok": true,
+      "debited": true,
+      "entry": {
+        "id": "led_000008",
+        "owner": "alice",
+        "kind": "consume",
+        "direction": "debit",
+        "amount": 500,
+        "dimension": "refund:",
+        "ref": "",
+        "idempotency_key": "refund:e2e-refund-1",
+        "status": "delivered",
+        "needs_push": true,
+        "metadata": {},
+        "created_at": 1798007567687,
+        "balance_after": 4500,
+        "settled_at": null
+      },
+      "balance": 4500,
+      "quota": {
+        "status": "synced"
+      }
+    }
+  },
+  {
+    "id": "E9 回调重放",
+    "status": [
+      200,
+      200
+    ],
+    "balance": [
+      4500,
+      4500
+    ]
+  },
+  {
+    "id": "E10 金额不符",
+    "status": 409,
+    "body": {
+      "ok": false,
+      "code": "amount-mismatch",
+      "reason": "回调金额 999 分与下单意图 1000 分不符",
+      "acknowledge": false
+    },
+    "bobBalance": 0
+  },
+  {
+    "id": "E11 桥失败挂账",
+    "wallet": {
+      "owner": "carol",
+      "balance": 2000,
+      "available": 0,
+      "parked": 2000,
+      "pendingReceivables": 0,
+      "quota": {
+        "pending": 1,
+        "rows": [
+          {
+            "id": "pq_000014",
+            "owner": "carol",
+            "gateway_user_id": 43,
+            "amount": 2000,
+            "operation": "add",
+            "ledger_key": "topup:ord_mxzra6ai_4e659e85be",
+            "ref": "ord_mxzra6ai_4e659e85be",
+            "idempotency_key": "push:topup:ord_mxzra6ai_4e659e85be",
+            "status": "pending",
+            "attempts": 1,
+            "last_error": "gateway down (E2E fault injection)",
+            "created_at": 1798007567707,
+            "delivered_at": null
+          }
+        ]
+      },
+      "entries": [
+        {
+          "id": "led_000013",
+          "owner": "carol",
+          "kind": "recharge",
+          "direction": "credit",
+          "amount": 2000,
+          "dimension": "topup:epay",
+          "ref": "ord_mxzra6ai_4e659e85be",
+          "idempotency_key": "topup:ord_mxzra6ai_4e659e85be",
+          "status": "delivered",
+          "needs_push": true,
+          "metadata": {},
+          "created_at": 1798007567707,
+          "balance_after": 2000,
+          "settled_at": null
+        }
+      ],
+      "entryCount": 1
+    }
+  },
+  {
+    "id": "E12 对账在挂账下仍核平",
+    "request": "GET /reconcile/carol",
+    "status": 200,
+    "response": {
+      "owner": "carol",
+      "ok": true,
+      "checkedAt": 1798007567708,
+      "formula": {
+        "quote": "Σrecharge − Σconsume − Σsplit = 可用余额 + 挂账",
+        "lhs": 2000,
+        "rhs": 2000,
+        "holds": true
+      },
+      "flows": {
+        "recharge": 2000,
+        "consume": 0,
+        "split": 0,
+        "splitOut": 0,
+        "splitIn": 0
+      },
+      "ledgerBalance": 2000,
+      "walletBalance": 2000,
+      "parked": 2000,
+      "available": 0,
+      "pendingReceivables": 0,
+      "delta": 0,
+      "problems": []
+    }
+  },
+  {
+    "id": "E13 重试补齐 /quota/retry/carol",
+    "request": "POST /quota/retry/carol",
+    "status": 200,
+    "response": {
+      "attempted": 1,
+      "synced": 1,
+      "stillPending": 0,
+      "results": [
+        {
+          "status": "synced",
+          "row": {
+            "id": "pq_000014",
+            "owner": "carol",
+            "gateway_user_id": 43,
+            "amount": 2000,
+            "operation": "add",
+            "ledger_key": "topup:ord_mxzra6ai_4e659e85be",
+            "ref": "ord_mxzra6ai_4e659e85be",
+            "idempotency_key": "push:topup:ord_mxzra6ai_4e659e85be",
+            "status": "delivered",
+            "attempts": 2,
+            "last_error": null,
+            "created_at": 1798007567707,
+            "delivered_at": 1798007567709
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "E13 重试后钱包",
+    "wallet": {
+      "owner": "carol",
+      "balance": 2000,
+      "available": 2000,
+      "parked": 0,
+      "pendingReceivables": 0,
+      "quota": {
+        "pending": 0,
+        "rows": [
+          {
+            "id": "pq_000014",
+            "owner": "carol",
+            "gateway_user_id": 43,
+            "amount": 2000,
+            "operation": "add",
+            "ledger_key": "topup:ord_mxzra6ai_4e659e85be",
+            "ref": "ord_mxzra6ai_4e659e85be",
+            "idempotency_key": "push:topup:ord_mxzra6ai_4e659e85be",
+            "status": "delivered",
+            "attempts": 2,
+            "last_error": null,
+            "created_at": 1798007567707,
+            "delivered_at": 1798007567709
+          }
+        ]
+      },
+      "entries": [
+        {
+          "id": "led_000013",
+          "owner": "carol",
+          "kind": "recharge",
+          "direction": "credit",
+          "amount": 2000,
+          "dimension": "topup:epay",
+          "ref": "ord_mxzra6ai_4e659e85be",
+          "idempotency_key": "topup:ord_mxzra6ai_4e659e85be",
+          "status": "delivered",
+          "needs_push": true,
+          "metadata": {},
+          "created_at": 1798007567707,
+          "balance_after": 2000,
+          "settled_at": null
+        }
+      ],
+      "entryCount": 1
+    }
+  },
+  {
+    "id": "E14 usage 排水探针如实（未接线不假绿）",
+    "request": "GET /usage/drain",
+    "status": 200,
+    "response": {
+      "ok": false,
+      "wired": false,
+      "running": false,
+      "manual": false,
+      "fresh": false,
+      "reason": "usage-not-wired"
+    }
+  }
+]

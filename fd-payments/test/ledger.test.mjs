@@ -139,6 +139,57 @@ describe("分账挂账：供应商应收兑现才进余额", () => {
 });
 
 describe("行形状 = 生产 DDL（内存多一列 / 生产少一列都是账务事故）", () => {
+  it("同一 id 换了幂等键 ⇒ idempotency-conflict，不得静默覆盖旧行", async () => {
+    // 生产 DDL 里 id 是主键、idempotency_key 是另一条唯一约束：两者撞车都必须拒。
+    // 旧内存实现直接 `state.ledger.set(draft.id, draft)`，第二笔用同一 id 会覆盖
+    // 第一笔，且 `ledgerByIdem` 里 k1 仍指向那行被覆盖后的内容——两笔钱合成一笔，
+    // 重放 k1 会返回 k2 的金额。Postgres 适配器已按主键冲突报
+    // idempotency-conflict（test/postgres-store.test.mjs 有对应用例），这里钉住
+    // 内存实现的同一条契约。
+    const { store, ledger } = ledgerOf();
+    const first = await store.appendLedger({
+      id: "led_same",
+      owner: "alice",
+      kind: "recharge",
+      direction: "credit",
+      amount: 10_00,
+      idempotency_key: "k1",
+    });
+    assert.equal(first.created, true);
+    await expectCode(
+      store.appendLedger({
+        id: "led_same",
+        owner: "alice",
+        kind: "recharge",
+        direction: "credit",
+        amount: 20_00,
+        idempotency_key: "k2",
+      }),
+      "idempotency-conflict",
+    );
+
+    // 第一笔必须原样还在：不是被第二笔覆盖成 20.00。
+    const byKey = await store.findLedgerByIdempotencyKey("k1");
+    assert.equal(byKey.id, "led_same");
+    assert.equal(byKey.amount, 10_00);
+    assert.equal(byKey.idempotency_key, "k1");
+    assert.equal(await store.findLedgerByIdempotencyKey("k2"), null, "被拒的键不得留下映射");
+    assert.equal((await store.getWallet("alice")).balance, 10_00, "被拒的那笔不得改余额");
+
+    // 同一 id 同一幂等键仍是普通重放（不是冲突）。
+    const replay = await store.appendLedger({
+      id: "led_same",
+      owner: "alice",
+      kind: "recharge",
+      direction: "credit",
+      amount: 10_00,
+      idempotency_key: "k1",
+    });
+    assert.equal(replay.created, false);
+    assert.equal(replay.entry.amount, 10_00);
+    assert.equal((await ledger.read("alice")).entries.length, 1);
+  });
+
   it("metadata 随流水落库并原样回读", async () => {
     const { store, ledger } = ledgerOf();
     await ledger.credit({
