@@ -1,0 +1,315 @@
+// facet-work-runtime 1.1 — session-backed harness executor + stale `working`
+// lease recovery (facet-work-route delta: 「harness 执行器必须复用会话运行时」
+// and 「过期 working 租约必须在后续 tick 恢复」).
+//
+// Negative controls are first-class: cancelled/error/unknown terminal states
+// and openSession throws must never become `committed`; an expired lease
+// settles as failure evidence (never a fabricated success) while an unexpired
+// lease is left untouched.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createWorkStore } from "../packages/facet-kernel/src/work-store.js";
+import { createWorkEngine, createSessionHarnessExecutor } from "../packages/facet-kernel/src/work.js";
+
+const T0 = Date.parse("2026-12-23T00:00:00.000Z");
+const MIN = 60_000;
+
+function harnessCard(id, extra = {}) {
+  return {
+    schema: "run-card/1",
+    id,
+    input: { prompt: "do the thing" },
+    requires: { kinds: ["harness"], capabilities: [] },
+    acceptance: [
+      { id: "ran", kind: "command-succeeds" },
+      { id: "out", kind: "output-contains", expect: "ok" },
+    ],
+    budget: {},
+    deadline: { seconds_max: 60 },
+    allowed_harnesses: [],
+    cadence: { at: new Date(T0 + MIN).toISOString() },
+    ...extra,
+  };
+}
+
+function recurringHarnessCard(id, extra = {}) {
+  return harnessCard(id, {
+    cadence: { every: { number: 1, unit: "minute" }, anchor: new Date(T0).toISOString() },
+    ...extra,
+  });
+}
+
+function makeSession({ text = "ok", stopReason = "end_turn", usage = null, turnThrows = null, stopThrows = false, calls }) {
+  return {
+    async turn(prompt, options) {
+      calls?.turns.push({ prompt, options });
+      if (turnThrows) throw turnThrows;
+      const result = { text };
+      if (stopReason !== undefined) result.stopReason = stopReason;
+      if (usage) result.usage = usage;
+      return result;
+    },
+    async stop() {
+      if (calls) calls.stops += 1;
+      if (stopThrows) throw new Error("stop exploded");
+    },
+  };
+}
+
+test("session harness executor: end_turn commits the task, ledger/evidence carry output, stop() called once", async () => {
+  const calls = { turns: [], stops: 0 };
+  const store = createWorkStore({ backend: "memory" });
+  const executor = createSessionHarnessExecutor({
+    openSession: async () => makeSession({
+      text: "ok",
+      stopReason: "end_turn",
+      usage: { provider: "fake", model: "fake-1", tokensIn: 2, tokensOut: 3, costUsd: 0.01 },
+      calls,
+    }),
+  });
+  const engine = createWorkEngine({ store, holder: "A", executors: [executor] });
+  engine.declare(harnessCard("session-ok"), { now: T0 });
+
+  const result = await engine.tick(T0 + MIN);
+  assert.equal(result.triggers.length, 1);
+  assert.equal(result.settled[0].state, "committed");
+
+  const task = engine.get("session-ok");
+  assert.equal(task.state, "committed");
+  assert.equal(task.lastRunState, "committed");
+  assert.equal(task.stateReason, null);
+
+  // The executor drove the SESSION API, not a bare adapter.turn(prompt).
+  assert.equal(calls.turns.length, 1);
+  assert.equal(calls.turns[0].prompt, "do the thing");
+  assert.deepEqual(calls.turns[0].options, { taskId: "session-ok" });
+  assert.equal(calls.stops, 1, "session.stop() is called exactly once");
+
+  const [ev] = store.listRecords("evidence", { taskId: "session-ok" });
+  assert.ok(ev, "one evidence record per execution");
+  assert.equal(ev.evidence.success, true);
+  assert.equal(ev.evidence.output, "ok");
+  assert.equal(ev.evidence.evidence.stopReason, "end_turn");
+  assert.equal(ev.evidence.facts.harness, "harness");
+  assert.equal(ev.verdict.outcome, "pass");
+  assert.deepEqual(ev.evidence.usage, { provider: "fake", model: "fake-1", tokensIn: 2, tokensOut: 3, costUsd: 0.01 });
+
+  const [ledgerRow] = store.listRecords("ledger", { taskId: "session-ok" });
+  assert.ok(ledgerRow, "one ledger row per execution");
+  assert.equal(ledgerRow.executor, "harness");
+  assert.equal(ledgerRow.kind, "harness");
+  assert.equal(ledgerRow.outcome, "pass");
+  assert.equal(ledgerRow.output, "ok");
+  assert.deepEqual(ledgerRow.tokens, { in: 2, out: 3 });
+  assert.equal(ledgerRow.costUsd, 0.01);
+});
+
+test("session harness executor: openSession may return { session, harness } and stop failures never rewrite the verdict", async () => {
+  const calls = { turns: [], stops: 0 };
+  const store = createWorkStore({ backend: "memory" });
+  const executor = createSessionHarnessExecutor({
+    openSession: async () => ({
+      harness: "fake-acp",
+      session: makeSession({ text: "ok", stopReason: "end_turn", stopThrows: true, calls }),
+    }),
+  });
+  const engine = createWorkEngine({ store, holder: "A", executors: [executor] });
+  engine.declare(harnessCard("stop-throws"), { now: T0 });
+
+  const result = await engine.tick(T0 + MIN);
+  assert.equal(result.settled[0].state, "committed");
+  assert.equal(calls.stops, 1);
+  const [ev] = store.listRecords("evidence", { taskId: "stop-throws" });
+  assert.equal(ev.evidence.facts.harness, "fake-acp");
+  assert.equal(ev.evidence.output, "ok");
+});
+
+test("session harness executor: stopReason cancelled fails (predicate_failed, never committed) and stops the session", async () => {
+  const calls = { turns: [], stops: 0 };
+  const store = createWorkStore({ backend: "memory" });
+  const executor = createSessionHarnessExecutor({
+    openSession: async () => makeSession({ text: "ok", stopReason: "cancelled", calls }),
+  });
+  const engine = createWorkEngine({ store, holder: "A", executors: [executor] });
+  engine.declare(harnessCard("cancelled"), { now: T0 });
+
+  const result = await engine.tick(T0 + MIN);
+  assert.equal(result.settled[0].state, "predicate_failed");
+  assert.notEqual(result.settled[0].state, "committed");
+  const task = engine.get("cancelled");
+  assert.equal(task.state, "predicate_failed");
+  assert.equal(task.lastRunState, "predicate_failed");
+  assert.equal(calls.stops, 1);
+
+  const [ev] = store.listRecords("evidence", { taskId: "cancelled" });
+  assert.equal(ev.evidence.success, false);
+  assert.equal(ev.evidence.evidence.stopReason, "cancelled");
+  assert.equal(ev.verdict.outcome, "fail");
+  const [ledgerRow] = store.listRecords("ledger", { taskId: "cancelled" });
+  assert.equal(ledgerRow.outcome, "fail");
+  assert.equal(store.listRecords("run", { taskId: "cancelled" })[0].state, "predicate_failed");
+});
+
+test("session harness executor: openSession throwing fails (predicate_failed, never committed)", async () => {
+  const store = createWorkStore({ backend: "memory" });
+  const executor = createSessionHarnessExecutor({
+    openSession: async () => { throw new Error("no acp agent"); },
+  });
+  const engine = createWorkEngine({ store, holder: "A", executors: [executor] });
+  engine.declare(harnessCard("open-throws"), { now: T0 });
+
+  const result = await engine.tick(T0 + MIN);
+  assert.equal(result.settled[0].state, "predicate_failed");
+  const task = engine.get("open-throws");
+  assert.equal(task.state, "predicate_failed");
+  assert.equal(task.lastRunState, "predicate_failed");
+
+  const [ev] = store.listRecords("evidence", { taskId: "open-throws" });
+  assert.equal(ev.evidence.success, false);
+  assert.equal(ev.evidence.error, "no acp agent");
+  assert.equal(ev.verdict.outcome, "fail");
+  assert.equal(store.listRecords("ledger", { taskId: "open-throws" })[0].outcome, "fail");
+});
+
+test("session harness executor: unknown stopReason and thrown turn fail closed", async () => {
+  const store = createWorkStore({ backend: "memory" });
+  let mode = "unknown";
+  const executor = createSessionHarnessExecutor({
+    openSession: async () => {
+      if (mode === "unknown") return makeSession({ text: "ok", stopReason: "max_tokens" });
+      return makeSession({ turnThrows: new Error("protocol broke") });
+    },
+  });
+  const engine = createWorkEngine({ store, holder: "A", executors: [executor] });
+  engine.declare(harnessCard("unknown-stop"), { now: T0 });
+  const first = await engine.tick(T0 + MIN);
+  assert.equal(first.settled[0].state, "predicate_failed", "unknown stopReason is not a pass");
+  assert.equal(engine.get("unknown-stop").state, "predicate_failed");
+
+  mode = "throw";
+  engine.declare(harnessCard("turn-throws", { cadence: { at: new Date(T0 + 2 * MIN).toISOString() } }), { now: T0 });
+  const second = await engine.tick(T0 + 2 * MIN);
+  assert.equal(second.settled[0].state, "predicate_failed", "a thrown turn is a failure, not a pass");
+  const [ev] = store.listRecords("evidence", { taskId: "turn-throws" });
+  assert.equal(ev.evidence.error, "protocol broke");
+});
+
+test("no harness executor: harness task is not_executed/no_executor, no evidence or ledger fabricated", async () => {
+  const store = createWorkStore({ backend: "memory" });
+  const engine = createWorkEngine({ store, holder: "A", executors: [] });
+  engine.declare(harnessCard("no-exec"), { now: T0 });
+
+  const result = await engine.tick(T0 + MIN);
+  assert.equal(result.settled[0].state, "not_executed");
+  assert.equal(result.settled[0].reason, "no_executor");
+  const task = engine.get("no-exec");
+  assert.equal(task.state, "not_executed");
+  assert.equal(task.stateReason, "no_executor");
+  assert.equal(store.listRecords("evidence", { taskId: "no-exec" }).length, 0);
+  assert.equal(store.listRecords("ledger", { taskId: "no-exec" }).length, 0);
+  assert.equal(store.listRecords("run", { taskId: "no-exec" }).length, 0);
+});
+
+test("tick recovers an expired working lease: recurring task re-arms a future window with failure evidence, unexpired row stays", async () => {
+  const store = createWorkStore({ backend: "memory" });
+  const engine = createWorkEngine({ store, holder: "A", executors: [] });
+  engine.declare(recurringHarnessCard("stale-recurring"), { now: T0 });
+  engine.declare(recurringHarnessCard("fresh-working"), { now: T0 });
+
+  const stale = store.getTask("stale-recurring");
+  stale.state = "working";
+  stale.leaseHolder = "dead-worker";
+  stale.leaseExpiresAt = T0 + 1_000; // expired well before now
+  stale.deferred = {
+    executor: "harness",
+    executorKind: "harness",
+    startedAt: new Date(T0 + 30_000).toISOString(),
+    catchUp: false,
+    missed: 0,
+    manual: false,
+    windowStart: new Date(T0 + MIN).toISOString(),
+  };
+  store.putTask(stale);
+
+  const fresh = store.getTask("fresh-working");
+  fresh.state = "working";
+  fresh.leaseHolder = "live-worker";
+  fresh.leaseExpiresAt = T0 + 10 * MIN; // still valid at now
+  store.putTask(fresh);
+
+  const now = T0 + 2 * MIN;
+  const result = await engine.tick(now);
+  assert.equal(result.ok, true);
+  assert.equal(result.recovered.length, 1);
+  assert.equal(result.recovered[0].taskId, "stale-recurring");
+  assert.equal(result.recovered[0].reason, "worker_lost");
+
+  const recovered = engine.get("stale-recurring");
+  assert.notEqual(recovered.state, "working", "expired working row must not stay stuck");
+  assert.equal(recovered.state, "pending", "recurring task is re-armed, not committed");
+  assert.equal(recovered.lastRunState, "predicate_failed");
+  assert.equal(recovered.stateReason, "predicate_failed");
+  assert.ok(Date.parse(recovered.nextAt) > now, `nextAt ${recovered.nextAt} must be a future window`);
+  assert.equal(Date.parse(recovered.nextAt), T0 + 3 * MIN);
+  assert.equal(recovered.leaseExpiresAt, null);
+  assert.equal(recovered.runs, 1);
+
+  const evidenceRecords = store.listRecords("evidence", { taskId: "stale-recurring" });
+  assert.equal(evidenceRecords.length, 1);
+  assert.equal(evidenceRecords[0].evidence.success, false);
+  assert.match(evidenceRecords[0].evidence.error, /worker_lost/);
+  assert.equal(evidenceRecords[0].verdict.outcome, "fail");
+  assert.equal(evidenceRecords[0].kind, "harness");
+
+  const runRecords = store.listRecords("run", { taskId: "stale-recurring" });
+  assert.equal(runRecords.length, 1);
+  assert.equal(runRecords[0].state, "predicate_failed");
+
+  const [ledgerRow] = store.listRecords("ledger", { taskId: "stale-recurring" });
+  assert.ok(ledgerRow, "recovery lands one ledger row");
+  assert.notEqual(ledgerRow.outcome, "pass", "recovery must not fabricate a pass");
+  assert.equal(ledgerRow.outcome, "fail");
+  assert.equal(ledgerRow.executor, "harness");
+
+  // The unexpired working row is untouched: no recovery, no settlement, no trigger.
+  const untouched = engine.get("fresh-working");
+  assert.equal(untouched.state, "working");
+  assert.equal(untouched.leaseHolder, "live-worker");
+  assert.equal(store.listRecords("evidence", { taskId: "fresh-working" }).length, 0);
+  assert.equal(store.listRecords("run", { taskId: "fresh-working" }).length, 0);
+  assert.equal(store.listRecords("ledger", { taskId: "fresh-working" }).length, 0);
+});
+
+test("tick recovers an expired working one-shot to predicate_failed (nextAt null), legacy row without lease stays", async () => {
+  const store = createWorkStore({ backend: "memory" });
+  const engine = createWorkEngine({ store, holder: "A", executors: [] });
+  engine.declare(harnessCard("stale-one-shot"), { now: T0 });
+  engine.declare(recurringHarnessCard("legacy-working"), { now: T0 });
+
+  const oneShot = store.getTask("stale-one-shot");
+  oneShot.state = "working";
+  oneShot.leaseHolder = "dead-worker";
+  oneShot.leaseExpiresAt = T0 + MIN; // == now boundary: expires at now
+  store.putTask(oneShot);
+
+  const legacy = store.getTask("legacy-working");
+  legacy.state = "working";
+  legacy.leaseHolder = "legacy-worker";
+  // no leaseExpiresAt at all — must not be mistaken for a dead worker
+  store.putTask(legacy);
+
+  const result = await engine.tick(T0 + MIN);
+  assert.equal(result.recovered.length, 1);
+  assert.equal(result.recovered[0].taskId, "stale-one-shot");
+  const task = engine.get("stale-one-shot");
+  assert.equal(task.state, "predicate_failed");
+  assert.equal(task.nextAt, null);
+  assert.equal(task.lastRunState, "predicate_failed");
+  assert.equal(store.listRecords("evidence", { taskId: "stale-one-shot" }).length, 1);
+  assert.equal(store.listRecords("ledger", { taskId: "stale-one-shot" })[0].outcome, "fail");
+
+  const stillWorking = engine.get("legacy-working");
+  assert.equal(stillWorking.state, "working", "working row without leaseExpiresAt is not auto-recovered");
+  assert.equal(store.listRecords("evidence", { taskId: "legacy-working" }).length, 0);
+});

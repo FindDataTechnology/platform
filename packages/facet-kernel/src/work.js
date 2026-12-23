@@ -764,6 +764,72 @@ export function createHarnessExecutor({ name = "harness", capabilities = [], har
   });
 }
 
+/**
+ * Session-backed harness executor: the host injects `openSession(task)` which
+ * returns a `createSession`-style session handle (or `{ session, harness }`)
+ * exposing `turn(text, options)` and `stop()`. The executor owns the lifecycle
+ * (always `session.stop()` in `finally`) and normalizes the turn result into an
+ * evidence draft. `cancelled`/`error`/unknown terminal states are failures —
+ * `unknown` never becomes a pass. A session whose `stop()` throws never
+ * rewrites the verdict.
+ */
+export function createSessionHarnessExecutor({ openSession, name = "harness", capabilities = [] } = {}) {
+  if (typeof openSession !== "function") {
+    fail("INVALID_EXECUTOR", `session harness executor '${name}' needs an openSession(task) function`);
+  }
+  return assertExecutor({
+    name,
+    kind: "harness",
+    capabilities,
+    async execute(task) {
+      const prompt = typeof task?.card?.input?.prompt === "string" ? task.card.input.prompt : "";
+      let session = null;
+      let harnessName = name;
+      try {
+        const opened = await openSession(task);
+        if (isObject(opened) && opened.session) {
+          session = opened.session;
+          if (typeof opened.harness === "string" && opened.harness) harnessName = opened.harness;
+        } else {
+          session = opened;
+        }
+        if (!session || typeof session.turn !== "function" || typeof session.stop !== "function") {
+          return { success: false, output: "", facts: { harness: harnessName }, error: "openSession returned no session with turn/stop" };
+        }
+        const raw = await session.turn(prompt, { taskId: task?.id ?? null });
+        const result = isObject(raw) ? raw : { text: raw };
+        const stopReason = result.stopReason ?? null;
+        const text = typeof result.text === "string" ? result.text : result.text == null ? "" : String(result.text);
+        const hasError = result.error !== undefined && result.error !== null && result.error !== false;
+        // Success only on an explicit normal end (or a legacy handle that
+        // reports no stopReason at all) with no error. `cancelled`, `error` and
+        // any unknown terminal state fail closed.
+        const normalEnd = stopReason === null || stopReason === undefined || stopReason === "end_turn";
+        const success = normalEnd && !hasError;
+        const draft = {
+          success,
+          output: text,
+          facts: { harness: harnessName, ...(stopReason === null ? {} : { stopReason }) },
+          evidence: { stopReason },
+        };
+        if (isObject(result.usage)) draft.usage = result.usage;
+        if (!success) {
+          draft.error = hasError
+            ? (typeof result.error === "string" ? result.error : result.error?.message || String(result.error))
+            : `stopReason '${stopReason}' is not a successful end`;
+        }
+        return draft;
+      } catch (err) {
+        return { success: false, output: "", facts: { harness: harnessName }, error: err?.message || String(err) };
+      } finally {
+        if (session && typeof session.stop === "function") {
+          try { await session.stop(); } catch { /* stop failures do not rewrite the verdict */ }
+        }
+      }
+    },
+  });
+}
+
 // ── Ledger (D9) ─────────────────────────────────────────────────────────────
 
 export function createLocalLedger(store) {
@@ -992,6 +1058,8 @@ export function createWorkEngine({
       task: task.id,
       windowStart,
       executor: executor.name,
+      // output text for the read face (the full evidence bundle stays in `evidence` records)
+      output: typeof evidence.output === "string" ? evidence.output : null,
       // legacy/read-surface fields kept for existing readers
       id: `${task.id}:${task.runs + 1}`,
       taskId: task.id,
@@ -1118,6 +1186,54 @@ export function createWorkEngine({
       delete task.leaseHolder;
       delete task.leaseExpiresAt;
     }
+  }
+
+  /**
+   * Recover rows stuck in `working` whose persisted lease has expired (the
+   * worker process died). Settled through the unified evidence path with a
+   * failure draft — never silently re-committed: recurring tasks re-arm the
+   * next future window, one-shots land `predicate_failed`. Rows without a
+   * `leaseExpiresAt` (legacy) are left alone so a starting executor is not
+   * mistaken for a dead one.
+   */
+  function recoverStaleWorking(nowMs) {
+    const recovered = [];
+    const stale = store
+      .listTasks(space)
+      .filter((task) => task.state === "working" && task.leaseExpiresAt !== undefined && task.leaseExpiresAt !== null)
+      .filter((task) => {
+        const expiresAt = typeof task.leaseExpiresAt === "number" ? task.leaseExpiresAt : Date.parse(task.leaseExpiresAt);
+        return Number.isFinite(expiresAt) && expiresAt <= nowMs;
+      })
+      .sort((a, b) => Number(a.leaseExpiresAt) - Number(b.leaseExpiresAt) || a.id.localeCompare(b.id));
+    for (const task of stale) {
+      const deferred = isObject(task.deferred) ? task.deferred : {};
+      const executor = {
+        name: deferred.executor ?? "harness",
+        kind: deferred.executorKind ?? "harness",
+      };
+      const evidence = { success: false, output: "", facts: { workerLost: true }, error: "worker_lost: lease expired" };
+      const windowStart = deferred.windowStart ?? task.nextAt ?? null;
+      const startedAt = Date.parse(deferred.startedAt) || nowMs;
+      if (task.leaseHolder) {
+        try {
+          store.releaseLease({ kind: "task", key: task.card?.workbench ?? task.id, holder: task.leaseHolder });
+        } catch { /* a competing holder keeps its own lease */ }
+      }
+      task.leaseHolder = null;
+      task.leaseExpiresAt = null;
+      const result = settleWithEvidence(task, evidence, {
+        nowMs,
+        executor,
+        catchUp: deferred.catchUp === true,
+        missed: deferred.missed ?? 0,
+        manual: deferred.manual === true,
+        startedAt,
+        windowStart,
+      });
+      recovered.push({ ...result, reason: "worker_lost" });
+    }
+    return recovered;
   }
 
   const engine = {
@@ -1296,12 +1412,13 @@ export function createWorkEngine({
       const nowMs = toMs(now);
       const tickLease = store.acquireLease({ kind: "tick", key: space, holder, ttlMs: tickTtlMs, now: nowMs });
       if (!tickLease.ok) {
-        return { ok: false, code: "BUSY", space, holder: tickLease.lease?.holder ?? null, expiresAt: tickLease.lease?.expiresAt ?? null, triggers: [], settled: [], skipped: [] };
+        return { ok: false, code: "BUSY", space, holder: tickLease.lease?.holder ?? null, expiresAt: tickLease.lease?.expiresAt ?? null, recovered: [], triggers: [], settled: [], skipped: [] };
       }
       const triggers = [];
       const settled = [];
       const skipped = [];
       try {
+        const recovered = recoverStaleWorking(nowMs);
         const due = store
           .listTasks(space)
           .filter((task) => !task.paused && task.nextAt && Date.parse(task.nextAt) <= nowMs
@@ -1340,7 +1457,7 @@ export function createWorkEngine({
           if (result.busy) skipped.push({ taskId: task.id, reason: "busy", holder: result.holder });
           else settled.push(result);
         }
-        return { ok: true, space, holder, now: iso(nowMs), triggers, settled, skipped };
+        return { ok: true, space, holder, now: iso(nowMs), recovered, triggers, settled, skipped };
       } finally {
         store.releaseLease({ kind: "tick", key: space, holder });
       }

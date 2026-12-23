@@ -19,7 +19,7 @@ import { createDshAdapterFactory, materializeDshProfile } from "./dsh.js";
 export * as harness from "./harness.js";
 export * as capability from "./capability.js";
 export * as work from "./work.js";
-export { createWorkEngine, createWorkStore, createExecutorRegistry, createToolExecutor, createHarnessExecutor, dispatch, evaluateEvidence, parseCadence, nextOccurrence, cadencePeriodMs, occurrencesBetween, WORK_STATES, NOT_EXECUTED_REASONS, EVIDENCE_KINDS, CARD_FIELDS, CARD_FORBIDDEN_FIELDS, WORK_LEDGER_FIELDS, attributeUsage, chooseBackend, WORK_BOOK_FILES } from "./work.js";
+export { createWorkEngine, createWorkStore, createExecutorRegistry, createToolExecutor, createHarnessExecutor, createSessionHarnessExecutor, dispatch, evaluateEvidence, parseCadence, nextOccurrence, cadencePeriodMs, occurrencesBetween, WORK_STATES, NOT_EXECUTED_REASONS, EVIDENCE_KINDS, CARD_FIELDS, CARD_FORBIDDEN_FIELDS, WORK_LEDGER_FIELDS, attributeUsage, chooseBackend, WORK_BOOK_FILES } from "./work.js";
 export { createMemoryRoute, createHttpMemoryRoute } from "./memory.js";
 export { createEconomicRoute } from "./economic.js";
 export { createSession, createSessionFromAdapters, resolveProviderEnv, providerEnv } from "./session.js";
