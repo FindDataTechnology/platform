@@ -128,6 +128,26 @@ function isClaudeFamily(harness) {
   return harness === "claude" || harness === "claude-code" || harness === "acp";
 }
 
+/** Normalize a card's `allowed_harnesses` (empty array = no restriction). */
+export function normalizeAllowedHarnesses(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const item of list) {
+    const name = typeof item === "string" ? item.trim() : "";
+    if (name && !out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
+function harnessNotAllowed(harness, allowed, details = {}) {
+  const name = harness ?? "(unnamed)";
+  return workError(
+    "HARNESS_NOT_ALLOWED",
+    `HARNESS_NOT_ALLOWED: harness '${name}' is not in allowed_harnesses [${allowed.join(", ")}]`,
+    { harness: name, allowed, ...details },
+  );
+}
+
 function defaultHarnessCandidates(config) {
   const list = [];
   const add = (name) => {
@@ -151,8 +171,10 @@ function defaultHarnessCandidates(config) {
  * named harness that cannot be resolved throws UNKNOWN_HARNESS — never a
  * silent fallback to a different harness.
  */
-export async function resolveWorkAcpAgent({ cwd, explicitHarness = null, model = null, env = process.env, config = null } = {}) {
+export async function resolveWorkAcpAgent({ cwd, explicitHarness = null, model = null, env = process.env, config = null, allowedHarnesses = null } = {}) {
   const requested = typeof explicitHarness === "string" && explicitHarness.trim() ? explicitHarness.trim() : null;
+  const allowed = normalizeAllowedHarnesses(allowedHarnesses);
+  const isAllowed = (harness) => allowed.length === 0 || (typeof harness === "string" && allowed.includes(harness));
 
   const rawSpec = env?.[WORK_ACP_SPEC_ENV];
   if (typeof rawSpec === "string" && rawSpec.trim()) {
@@ -164,9 +186,11 @@ export async function resolveWorkAcpAgent({ cwd, explicitHarness = null, model =
         { requested, configured: spec.harness },
       );
     }
+    const resolvedHarness = requested ?? spec.harness ?? "acp";
+    if (!isAllowed(resolvedHarness)) throw harnessNotAllowed(resolvedHarness, allowed, { source: "spec" });
     return {
       ...spec,
-      harness: requested ?? spec.harness ?? "acp",
+      harness: resolvedHarness,
       source: "spec",
       credentialKind: "neutral",
     };
@@ -178,6 +202,7 @@ export async function resolveWorkAcpAgent({ cwd, explicitHarness = null, model =
       throw workError("ACP_BIN_MISSING", `${WORK_ACP_BIN_ENV} points at a missing file: ${bin}`);
     }
     const harness = requested ?? "acp";
+    if (!isAllowed(harness)) throw harnessNotAllowed(harness, allowed, { source: "env-bin" });
     return {
       command: bin,
       args: [],
@@ -191,6 +216,7 @@ export async function resolveWorkAcpAgent({ cwd, explicitHarness = null, model =
 
   const cfg = config ?? loadHarnessConfig();
   if (requested) {
+    if (!isAllowed(requested)) throw harnessNotAllowed(requested, allowed, { source: "catalog" });
     if (Array.isArray(cfg?.disabledHarnesses) && cfg.disabledHarnesses.includes(requested)) {
       throw workError("UNKNOWN_HARNESS", `harness '${requested}' is disabled in harness config`, { requested });
     }
@@ -198,20 +224,25 @@ export async function resolveWorkAcpAgent({ cwd, explicitHarness = null, model =
     if (!agent) {
       throw workError("UNKNOWN_HARNESS", `harness '${requested}' is unknown or not installed (no ACP spawn spec)`, { requested });
     }
+    const resolvedHarness = agent.harness ?? requested;
+    if (!isAllowed(resolvedHarness)) throw harnessNotAllowed(resolvedHarness, allowed, { source: agent.origin ?? "catalog" });
     return {
       ...agent,
-      harness: agent.harness ?? requested,
-      credentialKind: isClaudeFamily(agent.harness ?? requested) ? "claude" : "neutral",
+      harness: resolvedHarness,
+      credentialKind: isClaudeFamily(resolvedHarness) ? "claude" : "neutral",
     };
   }
 
   for (const name of defaultHarnessCandidates(cfg)) {
+    if (!isAllowed(name)) continue;
     const agent = await localAgentFor(name, { cwd, model });
     if (agent) {
+      const resolvedHarness = agent.harness ?? name;
+      if (!isAllowed(resolvedHarness)) throw harnessNotAllowed(resolvedHarness, allowed, { source: agent.origin ?? "catalog" });
       return {
         ...agent,
-        harness: agent.harness ?? name,
-        credentialKind: isClaudeFamily(agent.harness ?? name) ? "claude" : "neutral",
+        harness: resolvedHarness,
+        credentialKind: isClaudeFamily(resolvedHarness) ? "claude" : "neutral",
       };
     }
   }
@@ -224,7 +255,7 @@ export async function resolveWorkAcpAgent({ cwd, explicitHarness = null, model =
  * them surface honestly at execution time as a failed settlement); otherwise
  * the local catalog decides.
  */
-export async function detectWorkHarnessAvailability({ env = process.env, cwd = process.cwd(), harness = null, config = null } = {}) {
+export async function detectWorkHarnessAvailability({ env = process.env, cwd = process.cwd(), harness = null, config = null, allowedHarnesses = null } = {}) {
   const requested = typeof harness === "string" && harness.trim() ? harness.trim() : null;
   try {
     if (typeof env?.[WORK_ACP_SPEC_ENV] === "string" && env[WORK_ACP_SPEC_ENV].trim()) {
@@ -233,7 +264,7 @@ export async function detectWorkHarnessAvailability({ env = process.env, cwd = p
     if (typeof env?.[WORK_ACP_BIN_ENV] === "string" && env[WORK_ACP_BIN_ENV].trim()) {
       return { available: true, source: WORK_ACP_BIN_ENV, harness: requested };
     }
-    const agent = await resolveWorkAcpAgent({ cwd, explicitHarness: requested, env, config });
+    const agent = await resolveWorkAcpAgent({ cwd, explicitHarness: requested, env, config, allowedHarnesses });
     if (agent) return { available: true, source: agent.origin ?? agent.source, harness: agent.harness };
     return { available: false, reason: "no ACP agent available (no FACET_WORK_ACP_SPEC / FACET_ACP_BIN / local catalog harness)" };
   } catch (err) {
@@ -310,10 +341,17 @@ export async function openWorkHarnessSession(task, opts = {}) {
   const cliHarness = typeof opts.cliHarness === "string" && opts.cliHarness.trim() ? opts.cliHarness.trim() : null;
   const requested = cardHarness ?? cliHarness ?? null;
   const model = typeof cardInput.model === "string" && cardInput.model.trim() ? cardInput.model.trim() : null;
+  // The card's `allowed_harnesses` is binding: an empty list means "any
+  // resolvable harness"; a non-empty list means ONLY harnesses named there may
+  // execute this card. Never fall back to an arbitrary default outside it.
+  const allowedHarnesses = normalizeAllowedHarnesses(task?.card?.allowed_harnesses);
 
-  const agent = await resolveWorkAcpAgent({ cwd, explicitHarness: requested, model, env, config: opts.config });
+  const agent = await resolveWorkAcpAgent({ cwd, explicitHarness: requested, model, env, config: opts.config, allowedHarnesses });
   if (!agent) {
     throw workError("NO_EXECUTOR", `no ACP agent available for work task '${task?.id ?? "?"}'`);
+  }
+  if (allowedHarnesses.length > 0 && !allowedHarnesses.includes(agent.harness)) {
+    throw harnessNotAllowed(agent.harness, allowedHarnesses, { source: agent.origin ?? agent.source ?? "resolved" });
   }
   const credential = await workCredentialFor(agent, { env, acp: opts.acp ?? null });
   const sessionId = `facet-work-${task?.id ?? "task"}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;

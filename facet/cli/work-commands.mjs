@@ -320,54 +320,76 @@ async function cmdUp({ flags, deps = {} }) {
   const intervalMs = positiveMs(flags["interval-ms"] ?? env.FACET_WORK_TICK_MS, 30_000);
   if (!Number.isFinite(intervalMs)) throw usageError("--interval-ms must be a positive number");
   const ctx = await buildContext({ flags, deps });
-  const log = out(deps);
+  // A resident process exits right after `stopped`: write synchronously so the
+  // event cannot be truncated by process.exit() while stdout is a pipe.
+  const log = deps.log ?? ((line) => {
+    try {
+      fs.writeSync(1, `${line}\n`);
+    } catch {
+      console.log(line);
+    }
+  });
   let stopped = false;
   let timer = null;
-  let running = false;
+  let inflight = null;
 
-  const tickOnce = async (trigger) => {
-    if (stopped || running) return;
-    running = true;
-    try {
-      const now = Date.now();
-      const result = await ctx.engine.tick(now);
-      log(JSON.stringify({
-        event: "tick",
-        trigger,
-        at: new Date(now).toISOString(),
-        root: ctx.root,
-        space: ctx.space,
-        backend: ctx.backend,
-        ...result,
-      }));
-    } catch (err) {
-      log(JSON.stringify({
-        event: "tick",
-        trigger,
-        ok: false,
-        error: { code: err?.code || "TICK_ERROR", message: err?.message || String(err) },
-      }));
-    } finally {
-      running = false;
-    }
+  const tickOnce = (trigger) => {
+    if (stopped || inflight) return Promise.resolve();
+    const run = (async () => {
+      try {
+        const now = Date.now();
+        const result = await ctx.engine.tick(now);
+        log(JSON.stringify({
+          event: "tick",
+          trigger,
+          at: new Date(now).toISOString(),
+          root: ctx.root,
+          space: ctx.space,
+          backend: ctx.backend,
+          ...result,
+        }));
+      } catch (err) {
+        log(JSON.stringify({
+          event: "tick",
+          trigger,
+          ok: false,
+          error: { code: err?.code || "TICK_ERROR", message: err?.message || String(err) },
+        }));
+      }
+    })();
+    inflight = run;
+    return run.finally(() => {
+      if (inflight === run) inflight = null;
+    });
   };
 
   log(JSON.stringify({ event: "up", root: ctx.root, space: ctx.space, backend: ctx.backend, intervalMs, pid: process.pid }));
   timer = setInterval(() => { void tickOnce("interval"); }, intervalMs);
   void tickOnce("boot");
 
-  const stop = (signal) => {
-    if (stopped) return;
-    stopped = true;
+  let resolveStop;
+  const stopRequested = new Promise((resolve) => { resolveStop = resolve; });
+  let stopping = false;
+  const stop = async (signal) => {
+    if (stopping) return;
+    stopping = true;
+    stopped = true; // block any further interval tick from starting
     if (timer) clearInterval(timer);
     timer = null;
+    const current = inflight;
+    if (current) {
+      // Wait for the tick already in flight: it still owns the store and its
+      // settlement must land before `stopped` is announced.
+      log(JSON.stringify({ event: "stopping", signal, waitingForTick: true, pid: process.pid }));
+      try { await current; } catch { /* tickOnce logs its own error */ }
+    }
     try { ctx.store.close(); } catch { /* already closed */ }
     log(JSON.stringify({ event: "stopped", signal, pid: process.pid }));
-    process.exit(0);
+    resolveStop();
   };
-  process.once("SIGTERM", () => stop("SIGTERM"));
-  process.once("SIGINT", () => stop("SIGINT"));
-  await new Promise(() => {});
+  process.once("SIGTERM", () => { void stop("SIGTERM"); });
+  process.once("SIGINT", () => { void stop("SIGINT"); });
+  await stopRequested;
   return 0;
 }
 

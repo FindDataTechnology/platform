@@ -556,6 +556,193 @@ test("facet work CLI without any ACP agent: harness task is not_executed/no_exec
   }
 });
 
+// ── allowed_harnesses is binding on the `facet work` execution path ─────────
+
+test("work-session: allowed_harnesses restricts harness resolution (no out-of-list fallback)", async () => {
+  const rawSpec = JSON.stringify({ command: process.execPath, args: [FAKE_AGENT, "--mode=normal"], harness: "fake" });
+  const allowed = await resolveWorkAcpAgent({
+    cwd: REPO_ROOT,
+    explicitHarness: null,
+    env: { FACET_WORK_ACP_SPEC: rawSpec },
+    config: {},
+    allowedHarnesses: ["fake"],
+  });
+  assert.equal(allowed.harness, "fake");
+
+  await assert.rejects(
+    () => resolveWorkAcpAgent({
+      cwd: REPO_ROOT,
+      explicitHarness: null,
+      env: { FACET_WORK_ACP_SPEC: rawSpec },
+      config: {},
+      allowedHarnesses: ["claude"],
+    }),
+    (err) => err.code === "HARNESS_NOT_ALLOWED" && /HARNESS_NOT_ALLOWED/.test(err.message) && /claude/.test(err.message),
+  );
+  await assert.rejects(
+    () => resolveWorkAcpAgent({
+      cwd: REPO_ROOT,
+      explicitHarness: "fake",
+      env: { FACET_WORK_ACP_SPEC: rawSpec },
+      config: {},
+      allowedHarnesses: ["claude"],
+    }),
+    (err) => err.code === "HARNESS_NOT_ALLOWED",
+  );
+});
+
+test("facet work CLI e2e: allowed_harnesses out-of-list harness fails honestly; in-list commits", () => {
+  const root = tempRoot();
+  try {
+    const home = path.join(root, "home");
+    const workdir = path.join(root, "cwd");
+    fs.mkdirSync(home, { recursive: true });
+    fs.mkdirSync(workdir, { recursive: true });
+    const spec = JSON.stringify({ command: process.execPath, args: [FAKE_AGENT, "--mode=normal"], harness: "fake" });
+    const env = {
+      FACET_ROOT: root,
+      HOME: home,
+      FACET_HOME: home,
+      FACET_WORK_ACP_SPEC: spec,
+      PLATFORM_DATA_DIR: path.join(root, "platform"),
+    };
+
+    // Card only allows "claude"; the configured spec resolves harness "fake" →
+    // must NOT commit with an out-of-list harness.
+    const deniedCard = card("allowed-deny", {
+      input: { prompt: "say ok", cwd: workdir },
+      cadence: { at: iso(T0 + MIN) },
+    });
+    deniedCard.allowed_harnesses = ["claude"];
+    const deniedPath = path.join(root, "denied.json");
+    fs.writeFileSync(deniedPath, JSON.stringify(deniedCard));
+    const declDenied = runCli(["work", "declare", "--card", deniedPath, "--now", T0_ISO], { env });
+    assert.equal(declDenied.code, 0, declDenied.stderr);
+
+    const runDenied = runCli(["work", "run-now", "allowed-deny", "--json", "--now", iso(T0 + MIN)], { env });
+    assert.equal(runDenied.code, 0, runDenied.stderr);
+    const denied = lastJson(runDenied.stdout);
+    assert.notEqual(denied.state, "committed");
+    assert.equal(denied.state, "predicate_failed");
+    assert.equal(denied.task.lastRunState, "predicate_failed");
+
+    const deniedLedger = lastJson(runCli(["work", "ledger", "--task", "allowed-deny", "--json"], { env }).stdout);
+    assert.equal(deniedLedger.count, 1);
+    assert.equal(deniedLedger.ledger[0].outcome, "fail");
+    assert.doesNotMatch(String(deniedLedger.ledger[0].output ?? ""), /fake acp ok/);
+
+    const store = createWorkStore({ dir: path.join(root, "work") });
+    try {
+      const ev = store.listRecords("evidence", { taskId: "allowed-deny" });
+      assert.equal(ev.length, 1);
+      assert.equal(ev[0].evidence.success, false);
+      assert.match(String(ev[0].evidence.error), /HARNESS_NOT_ALLOWED/);
+    } finally {
+      store.close();
+    }
+
+    // Card allows "fake" and the spec harness is "fake" → commits normally.
+    const allowedCard = card("allowed-ok", {
+      input: { prompt: "say ok", cwd: workdir },
+      cadence: { at: iso(T0 + MIN) },
+    });
+    allowedCard.allowed_harnesses = ["fake"];
+    const allowedPath = path.join(root, "allowed.json");
+    fs.writeFileSync(allowedPath, JSON.stringify(allowedCard));
+    const declAllowed = runCli(["work", "declare", "--card", allowedPath, "--now", T0_ISO], { env });
+    assert.equal(declAllowed.code, 0, declAllowed.stderr);
+
+    const runAllowed = runCli(["work", "run-now", "allowed-ok", "--json", "--now", iso(T0 + MIN)], { env });
+    assert.equal(runAllowed.code, 0, runAllowed.stderr);
+    const okRun = lastJson(runAllowed.stdout);
+    assert.equal(okRun.state, "committed");
+    assert.equal(okRun.executor, "harness");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ── cancel negative controls (in-flight cancel, no revival) ─────────────────
+
+test("facet work cancel semantics: in-flight cancel never commits; canceled task not revived by run-now/resume", async () => {
+  const root = tempRoot();
+  try {
+    const env = { FACET_WORK_STORE_BACKEND: "sqlite" };
+    const rootFlag = ["--root", root];
+    const declare = makeDeps({ env });
+    const rcDecl = await workMain(
+      ["declare", "--card", JSON.stringify(card("race", { cadence: recurringCadence() })), "--now", T0_ISO, ...rootFlag],
+      declare.deps,
+    );
+    assert.equal(rcDecl, 0);
+
+    let releaseTurn;
+    let markStarted;
+    const started = new Promise((resolve) => { markStarted = resolve; });
+    const gate = new Promise((resolve) => { releaseTurn = resolve; });
+    let stops = 0;
+    const runDeps = makeDeps({
+      env,
+      harnessAvailability: { available: true },
+      openSession: async () => ({
+        async turn() {
+          markStarted();
+          await gate;
+          return { text: "late ok", stopReason: "end_turn" };
+        },
+        async stop() { stops += 1; },
+      }),
+    });
+    const running = workMain(["run-now", "race", "--now", iso(T0), ...rootFlag], runDeps.deps);
+    await started;
+
+    const cancelDeps = makeDeps({ env });
+    const rcCancel = await workMain(["cancel", "race", "--now", iso(T0 + 1_000), ...rootFlag], cancelDeps.deps);
+    assert.equal(rcCancel, 0, cancelDeps.errors.join("\n"));
+    assert.equal(payloadOf(cancelDeps.logs).task.state, "abandoned");
+
+    releaseTurn();
+    const rcRun = await running;
+    assert.equal(rcRun, 0, runDeps.errors.join("\n"));
+    const ran = payloadOf(runDeps.logs);
+    assert.notEqual(ran.state, "committed", `in-flight cancel must never settle committed: ${JSON.stringify(ran)}`);
+    assert.equal(ran.state, "abandoned");
+    assert.equal(ran.task.state, "abandoned");
+    assert.equal(ran.task.nextAt, null);
+    assert.equal(stops, 1, "the executor still stops its session exactly once");
+
+    const ledgerDeps = makeDeps({ env });
+    const rcLedger = await workMain(["ledger", "--task", "race", ...rootFlag], ledgerDeps.deps);
+    assert.equal(rcLedger, 0);
+    assert.equal(payloadOf(ledgerDeps.logs).count, 0, "no pass ledger row fabricated for a cancelled in-flight run");
+
+    // cancel → run-now: terminal, not revived
+    const reviveRun = makeDeps({
+      env,
+      harnessAvailability: { available: true },
+      openSession: async () => fakeSession({ text: "ok" }),
+    });
+    const rcReviveRun = await workMain(["run-now", "race", "--now", iso(T0 + 2 * MIN), ...rootFlag], reviveRun.deps);
+    assert.equal(rcReviveRun, 1);
+    assert.equal(lastJson(reviveRun.errors.join("\n")).error.code, "TERMINAL_STATE");
+
+    // cancel → resume: terminal, not revived
+    const reviveResume = makeDeps({ env });
+    const rcReviveResume = await workMain(["resume", "race", "--now", iso(T0 + 2 * MIN), ...rootFlag], reviveResume.deps);
+    assert.equal(rcReviveResume, 1);
+    assert.equal(lastJson(reviveResume.errors.join("\n")).error.code, "TERMINAL_STATE");
+
+    const showAfter = makeDeps({ env });
+    const rcShow = await workMain(["show", "race", ...rootFlag], showAfter.deps);
+    assert.equal(rcShow, 0);
+    const shown = payloadOf(showAfter.logs);
+    assert.equal(shown.task.state, "abandoned");
+    assert.equal(shown.task.nextAt, null);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 // ── explicit harness that does not match the config → honest failure ────────
 
 test("facet work unknown harness with mismatched spec: predicate_failed, never committed", async () => {
@@ -638,6 +825,79 @@ test("facet work up: periodic ticks and clean SIGTERM stop with stopped event", 
     assert.ok(stdout.includes('"event":"up"'), "up event emitted");
     assert.ok(stdout.includes('"event":"stopped"'), "stopped event emitted");
     assert.ok(stdout.includes('"signal":"SIGTERM"'), "stopped event names the signal");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("facet work up: SIGTERM while a tick is in flight waits for the tick and still emits stopped", async () => {
+  const root = tempRoot();
+  try {
+    const home = path.join(root, "home");
+    const workdir = path.join(root, "cwd");
+    fs.mkdirSync(home, { recursive: true });
+    fs.mkdirSync(workdir, { recursive: true });
+    const spec = JSON.stringify({ command: process.execPath, args: [FAKE_AGENT, "--mode=normal"], harness: "fake" });
+    const agentLog = path.join(root, "agent.log");
+    const env = cleanEnv({
+      HOME: home,
+      FACET_HOME: home,
+      FACET_ROOT: root,
+      FACET_WORK_ACP_SPEC: spec,
+      FAKE_ACP_LOG: agentLog,
+      FAKE_ACP_PARK_MS: "1200",
+      PLATFORM_DATA_DIR: path.join(root, "platform"),
+    });
+    const nowMs = Date.now();
+    const cardPath = path.join(root, "due-now.json");
+    fs.writeFileSync(cardPath, JSON.stringify(card("due-now", {
+      input: { prompt: "say ok", cwd: workdir },
+      cadence: { at: iso(nowMs - 120_000) },
+    })));
+    // Declare "in the past" so the task's due instant is already reached when
+    // `up` boots: the boot tick fires the real ACP agent immediately.
+    const decl = runCli(["work", "declare", "--card", cardPath, "--now", iso(nowMs - 180_000)], { env });
+    assert.equal(decl.code, 0, decl.stderr);
+
+    const child = spawn(process.execPath, [CLI, "work", "up", "--interval-ms", "100"], { cwd: REPO_ROOT, env });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => { stdout += String(chunk); });
+    child.stderr.on("data", (chunk) => { stderr += String(chunk); });
+
+    // Wait until the ACP agent has received the prompt — the tick is in flight.
+    const deadline = Date.now() + 8_000;
+    let inFlight = false;
+    while (Date.now() < deadline) {
+      if (fs.existsSync(agentLog) && fs.readFileSync(agentLog, "utf8").includes('"event":"session/prompt"')) {
+        inFlight = true;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.ok(inFlight, `tick never reached the ACP agent; stdout=${stdout}\nstderr=${stderr}`);
+    // Send SIGTERM while the agent is still parked mid-turn.
+    child.kill("SIGTERM");
+
+    const result = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        try { child.kill("SIGKILL"); } catch { /* gone */ }
+        reject(new Error(`up did not exit after SIGTERM during in-flight tick; stdout=${stdout}\nstderr=${stderr}`));
+      }, 10_000);
+      child.on("error", (err) => { clearTimeout(timer); reject(err); });
+      child.on("exit", (code, signal) => { clearTimeout(timer); resolve({ code, signal }); });
+    });
+
+    assert.equal(result.code, 0, `up must exit 0 after in-flight tick + SIGTERM; stderr=${stderr}`);
+    assert.ok(stdout.includes('"event":"up"'), "up event emitted");
+    assert.ok(stdout.includes('"event":"tick"'), "in-flight tick still logged its settlement");
+    assert.ok(stdout.includes('"event":"stopped"'), "stopped event emitted even while a tick was in flight");
+    assert.ok(stdout.includes('"signal":"SIGTERM"'), "stopped event names the signal");
+    assert.ok(
+      stdout.indexOf('"event":"stopped"') > stdout.indexOf('"event":"tick"'),
+      `stopped must come after the in-flight tick settled; stdout=${stdout}`,
+    );
+    assert.ok(stdout.includes('"taskId":"due-now"'), `the in-flight tick recorded its settlement; stdout=${stdout}\nstderr=${stderr}`);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
