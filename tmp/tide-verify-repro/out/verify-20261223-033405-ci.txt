@@ -1,0 +1,16 @@
+# CI evidence — 20261223-033405
+$ gh run list --repo FindDataTechnology/platform --commit 7c0d4e8a3891e036bc727632886ddd45ebdfe507 --limit 5 --json headSha,conclusion,status,databaseId
+[]
+$ gh run list --repo FindDataTechnology/platform --commit 2a19479e1e4218aba79a42c20c5d60fc83d00eb3 --limit 5 --json headSha,conclusion,status,databaseId
+[]
+$ gh run list --repo FindDataTechnology/platform --commit 37b47a5ce4e09466580cc103c2410fbe1f12ccd7 --limit 5 --json headSha,conclusion,status,databaseId   # gitee drive tip
+[]
+$ gh api repos/FindDataTechnology/platform/commits/7c0d4e8a3891e036bc727632886ddd45ebdfe507
+{"message":"No commit found for SHA: 7c0d4e8a3891e036bc727632886ddd45ebdfe507","documentation_url":"https://docs.github.com/rest/commits/commits#get-a-commit","status":"422"}gh: No commit found for SHA: 7c0d4e8a3891e036bc727632886ddd45ebdfe507 (HTTP 422)
+$ gh run list --repo FindDataTechnology/platform --commit 22c6fbfc2b387fc5bc629bccea7d9e134f219f9a --limit 5 --json databaseId,workflowName,conclusion,status
+[{"conclusion":"success","databaseId":51143712524,"status":"completed","workflowName":"facet-image"},{"conclusion":"success","databaseId":51143712166,"status":"completed","workflowName":"image"},{"conclusion":"success","databaseId":51143712151,"status":"completed","workflowName":"image-build-check"},{"conclusion":"success","databaseId":51143712201,"status":"completed","workflowName":"CI"}]
+$ git diff --shortstat f0879f9ab1 HEAD
+ 11 files changed, 864 insertions(+), 71 deletions(-)
+$ git rev-parse f0879f9ab1:fd-payments/src/split.js ; git rev-parse HEAD:fd-payments/src/split.js
+8aed874487142a99af11ec533bd9cfdcc62a6f96
+f3f94d0d27fc2b7400ed2dfba897e6b9b4a4f409
