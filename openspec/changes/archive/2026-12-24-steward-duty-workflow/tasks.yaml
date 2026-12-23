@@ -1,0 +1,39 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: steward-duty-workflow
+    files:
+      - lib/steward-duty-workflow.js
+      - scripts/steward-duty-run.mjs
+      - test/steward-duty-workflow.test.mjs
+      - docs/facet-steward-team.md
+      - openspec/changes/steward-duty-workflow/proposal.md
+      - openspec/changes/steward-duty-workflow/design.md
+      - openspec/changes/steward-duty-workflow/specs/facet-steward-team/spec.md
+      - openspec/changes/steward-duty-workflow/tasks.yaml
+    acceptance:
+      - id: steward-duty-workflow-tests
+        kind: command-succeeds
+        command: node --test test/steward-duty-workflow.test.mjs
+        note: "契约解析/校验负例、采集失败诚实、选岗降级、healthy/issue/unknown/失败退出码"
+      - id: steward-duty-regression
+        kind: command-succeeds
+        command: node --test test/steward-team-duty.test.mjs
+        note: "能力解析契约不被破坏"
+      - id: openspec-valid
+        kind: command-succeeds
+        command: npx openspec validate steward-duty-workflow --strict
+    cls: codeable
+  - id: "1.2"
+    kind: verify
+    role: tide-verifier
+    change: steward-duty-workflow
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: combined-verify
+        kind: command-succeeds
+        command: node --test test/steward-duty-workflow.test.mjs
+    cls: codeable
