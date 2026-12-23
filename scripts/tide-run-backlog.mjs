@@ -110,6 +110,7 @@ import {
 } from "../server/tide-task-plan.js";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
 import { terminalImplementIds } from "../lib/plan-terminal.js";
+import { loadEffectivePolicy } from "../lib/tide-policy.js";
 import { trailingBlockedVerdictEvents, BLOCKED_VERDICT_EVENT } from "../lib/blocked-verdict.js";
 import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
 import { cardTierInputOf, tieredHarnessBySize, isBigCardTask, choose429FallbackHarness, applyBigCardCapacityFallback, applyDisabledHarnessRemap, isDoubaoPrimaryHarness, BIG_CARD_FALLBACK_POOL_ID, BIG_CARD_FALLBACK_POOL_DEFAULT } from "./lib/harness-tiering.mjs";
@@ -3836,6 +3837,24 @@ if (changeList.length === 0) {
 }
 const repoRoot = path.resolve(arg("repo", REPO_ROOT));
 const runCwd = path.resolve(arg("cwd", repoRoot));
+// ── 调度策略（tide-policy/v1）：只用于观测归因这一轮生效的 policySha ──────────
+// 解析 fail-open：配置坏/缺失时返回内置默认，不影响派发本身。
+const PLAN_MODE = (() => {
+  const v = arg("plan-mode", process.env.TIDE_PLAN_MODE || null);
+  if (v && String(v).trim()) return String(v).trim();
+  // 兜底：长驻 slot worker 重启前不会传 --plan-mode，但 --fleet 里已带模式前缀
+  // （pull-<mode>-<slug>-<stamp>），从中反推，保证归因立刻生效。
+  const fleet = String(arg("fleet", "") || "");
+  const m = /^pull-(steward|first_dispatch|rework|pool)-/.exec(fleet);
+  return m ? m[1] : null;
+})();
+const POLICY_SHA = (() => {
+  try {
+    return loadEffectivePolicy({ repoDir: repoRoot }).policySha ?? null;
+  } catch {
+    return null;
+  }
+})();
 // ── 故事豁免派发闸（tide-story-exemption-gate 1.2）───────────────────────────
 // 在 wave/台账被打开（createWave / reclaimAndRegister）之前判：拒绝即 exit 2，
 // 不建 wave、不碰台账任何已有行（已有在途卡不打断）。TIDE_STORY_GATE=0 整段跳过
@@ -6285,6 +6304,9 @@ for (const task of toDispatch) {
                     : ROLE === "steward" ? "steward" : "implementer",
           // 评测归因（tide-eval/v2 cohort）：哪个 sysSha / harness 跑出了这张卡。
           evalCtx: { sysSha: SYS_SHA, harness: cardHarness ?? null, model: null },
+          // 策略归因（tide-policy/v1）：这张卡从哪种 plan 模式领起 + 当时生效策略 sha。
+          claimMode: PLAN_MODE,
+          policySha: POLICY_SHA,
         });
         // 只有**真进过 harness 回合**的短命才算秒死（2026-12-16 03:25 根因）：
         // dispatchTask 在 stage=claim/start 的失败是台账层失败——与 harness
