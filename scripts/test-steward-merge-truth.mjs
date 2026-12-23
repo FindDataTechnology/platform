@@ -141,3 +141,23 @@ test("③ merge 回合的交付白名单覆盖 archive/ 与 openspec/specs/（�
   assert.deepEqual(old.files, ["openspec/changes/tide-demo/proposal.md"]);
   assert.ok(old.skipped.some((s) => s.why === "outside_whitelist"), "旧白名单把 archive/spec 记为 outside_whitelist（红对照）");
 });
+
+test("④ step3 真把 $BR 合进 origin/main（不再自合并 no-op）；step7 push 带 --no-verify", () => {
+  const script = stewardOneShotScript({
+    change: "tide-demo",
+    repo: "/tmp/r",
+    worktree: "/tmp/w",
+    branch: "drive/tide-demo",
+    mergeTaskId: "bl-tide-demo--merge",
+  });
+  // 2026-12-23 实证：`git -C "$REPO" merge --no-ff "$BR"` 在签出 $BR 的 worktree
+  // 里是自合并（Already up to date）→ main 只拿到 openspec 文档，实现留在 drive。
+  assert.ok(!/git -C "\$REPO" merge --no-ff "\$BR"/.test(script), "不得回到自合并 no-op");
+  assert.match(script, /worktree add --detach "\$MERGE_WT" origin\/main/);
+  assert.match(script, /git -C "\$MERGE_WT" merge --no-ff "\$BR"/);
+  assert.match(script, /git -C "\$MERGE_WT" push origin HEAD:refs\/heads\/main/);
+  // 7/8：freshStart 的 merge commit 上 lint-changed 兜底会误拒 pre-push（P3 实证）。
+  assert.match(script, /git -C "\$REPO" push --no-verify origin "\$BR"/);
+  const parsed = spawnSync("bash", ["-n"], { input: script, encoding: "utf8" });
+  assert.equal(parsed.status, 0, parsed.stderr);
+});
