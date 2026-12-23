@@ -84,7 +84,7 @@ function tokensOf(usage) {
   if (Number.isFinite(input) && Number.isFinite(output)) return input + output;
   return null;
 }
-import { agentKeyFor, materializeAgentHome, materializePackHome, mcpEntry, connectorBindingEntries, packPodEligibility, podKeyFor, applyBillingKey, applyDeploymentSecrets, billingKeyFromHome, workspaceChildEnv, sharedClaimPlan, SHARED_CLAIM_MODE } from "./compose.js";
+import { agentKeyFor, materializeAgentHome, materializePackHome, mcpEntry, connectorBindingEntries, packPodEligibility, podKeyFor, applyBillingKey, applyDeploymentSecrets, billingKeyFromHome, workspaceChildEnv, claimUnitFromDescriptor, SHARED_CLAIM_MODE } from "./compose.js";
 import { deliverDeferredMcp } from "./mcp-deferred.js";
 import { claimUnit, renewUnit, releaseUnit, CLAIM_HEARTBEAT_MS } from "./shared-workspace-claim.js";
 import { materializeAcpWorkspace, acpMcpServers, acpCredentialEnv, acpSecretsRefusal, inputRequestOwnerOf } from "./compose-acp.js";
@@ -116,7 +116,14 @@ export function hostedWorkspaceDisks(entries, feedOwner = "") {
     const ws = entry?.metadata?.workspace;
     const shared = ws?.shared;
     if (ws?.enabled !== true || !shared || typeof shared !== "object") continue;
-    const root = typeof shared.root === "string" ? shared.root : "";
+    // The root NAMES the disk: whitespace around it is not part of the name.
+    // Every other face of this declaration trims before deciding —
+    // `agent-runner/compose.js` materializes `root.trim()`, `lib/agent-serving.js`
+    // composes the trimmed root, `normalizeFleetWorkspace` stores a trimmed root.
+    // Reading the raw string here split one disk three ways: `" /srv/ws"` is not
+    // absolute ⇒ the hosted disk compose DID mount went unbilled, while
+    // `"/srv/ws "` is absolute but a different dedup key ⇒ billed twice.
+    const root = typeof shared.root === "string" ? shared.root.trim() : "";
     if (!root || !path.isAbsolute(root)) continue;
     if (byRoot.has(root) && byRoot.get(root)) continue; // already have a deployer
     const deployer = String(entry?.metadata?.deployer_email || feedOwner || "").toLowerCase();
@@ -1044,8 +1051,13 @@ export class ChildManager {
       if (ws?.enabled !== true || !Number.isInteger(quotaMb) || quotaMb <= 0) continue;
       // Shared workspaces live at a common root (multiple members on one dir),
       // so a per-key `<home>/<key>/data` path would measure the wrong thing.
-      const dataDir = ws?.shared?.root
-        ? String(ws.shared.root)
+      // Same trim contract as `hostedWorkspaceDisks` and `compose.js`: the root
+      // names the disk, and a padded string is not a path `du` can open — it
+      // failed, the guard `continue`d, and an over-quota shared disk stayed
+      // silent forever. Blank ⇒ no disk (compose falls back to `<home>/data`).
+      const sharedRoot = typeof ws?.shared?.root === "string" ? ws.shared.root.trim() : "";
+      const dataDir = sharedRoot
+        ? sharedRoot
         : path.join(this.config.homeRoot, key, "data");
       let usageMb = null;
       try {
@@ -2210,8 +2222,9 @@ export class ChildManager {
     // the member's behalf and keep it warm. A claim we cannot acquire means the
     // unit is held by another member — record it on the child so gated writes
     // refuse rather than proceed, and the stop path releases only what we own.
-    // The claim/refuse/off decision is `sharedClaimPlan`'s (compose.js), the
-    // same plan the child env dispatch reads.
+    // The claim/refuse/off decision is `claimUnitFromDescriptor`'s (compose.js)
+    // — the tenant rule is shared with the child env dispatch, and the lease
+    // key is derived from the disk here.
     if (spec.sharedWorkspace) {
       await this.#acquireSharedClaim(key, child, spec.sharedWorkspace);
     }
@@ -2223,11 +2236,18 @@ export class ChildManager {
   // acquire is recorded (child.sharedClaim = {ok:false,...}) — the member's
   // gated writes must check it, never assume.
   //
-  // The decision itself is NOT made here: `sharedClaimPlan` (compose.js) is the
-  // single rule, shared with the child-env dispatch, so the runner can never
-  // claim under one tenant while the child is told another (or none).
+  // The decision itself is NOT made here: `claimUnitFromDescriptor` (compose.js)
+  // is the single rule, so the runner can never claim under one tenant while
+  // the child is told another (or none); its unit is the disk's, not a label
+  // typed into an older registry entry.
   async #acquireSharedClaim(key, child, shared) {
-    const plan = sharedClaimPlan(shared, this.env);
+    // The descriptor can be an older registry entry / a hand-written one whose
+    // `unit` was typed by a deployer; the cell turn path derives the lease key
+    // from the disk root. Claiming the hand-written label would put two locks
+    // on one directory (each writer thinking it holds the only one). Recompute
+    // from the same root here — the only place that actually calls claimUnit —
+    // while leaving the child env / sharedClaimPlan contract untouched.
+    const plan = claimUnitFromDescriptor(shared, this.env);
     if (!plan || plan.mode === SHARED_CLAIM_MODE.OFF) {
       // No declaration, or claiming is disabled for this whole deployment
       // (private-home legacy path): nothing held, nothing to release.
