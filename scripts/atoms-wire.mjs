@@ -31,8 +31,18 @@ const ROOT = resolve(arg('root', process.cwd()));
 const APPLY = flag('apply');
 const KEEP = flag('keep'); // 失败也不回滚：排查用
 const CHECK = flag('check');
-const ATOM_FILES = ['button', 'input', 'select', 'textarea', 'checkbox', 'radio', 'range', 'file-input', 'color-input', 'table'];
-const SHIMS = [...ATOM_FILES.map((n) => `${n}.tsx`), 'cn.ts', 'observe.ts'];
+const BLOCKS = join(DS, 'blocks');
+// 目录即清单。这里曾经写死 10 件，atoms 扩到 16 件后脚本还在按旧的算——
+// 于是「新件已在库里有实现」这件事脚本自己不知道，接线能力悄悄落后于库。
+const listTsx = async (d) =>
+  (await readdir(d).catch(() => [])).filter((f) => f.endsWith('.tsx') && !['icons.tsx', 'README.md'].includes(f));
+const ATOM_FILES = [...(await listTsx(ATOMS)).map((f) => f.replace(/\.tsx$/, '')), 'cn', 'observe'];
+const BLOCK_FILES = (await listTsx(BLOCKS)).map((f) => f.replace(/\.tsx$/, ''));
+// blocks 里只有一个非组件模块（toast 的纯 reducer），它落在宿主的 src/lib 而不是 src/components/ui
+const BLOCK_LIB = ['toast-core'];
+const ATOM_SHIMS = [...ATOM_FILES.map((n) => `${n}.tsx`), 'cn.ts', 'observe.ts'];
+const BLOCK_SHIMS = [...BLOCK_FILES.map((n) => `${n}.tsx`), ...BLOCK_LIB.map((n) => `${n}.ts`)];
+const SHIMS = [...ATOM_SHIMS, ...BLOCK_SHIMS];
 
 const log = (s) => console.log(s);
 const plan = [];
@@ -86,33 +96,49 @@ if (!cssEntry) blockers.push('找不到 @import "tailwindcss" 的 CSS：不确�
 // ── 计划 ────────────────────────────────────────────────────────────────────
 const toShim = [];
 for (const name of SHIMS) {
-  const p = join(uiDir, name);
-  if (!(await exists(p))) continue;
-  const s = await readFile(p, 'utf8');
-  if (s.includes('@ds/atoms')) continue;
-  toShim.push(name);
+  // toast-core 这类模块落在宿主的 src/lib，不在 src/components/ui
+  const cand = [join(uiDir, name), join(ROOT, 'src', 'lib', name)];
+  let target = null;
+  for (const c of cand) if (await exists(c)) { target = c; break; }
+  if (!target) continue;
+  const s = await readFile(target, 'utf8');
+  if (s.includes('@ds/atoms') || s.includes('@ds/blocks')) continue;
+  toShim.push({ name, path: target, layer: ATOM_SHIMS.includes(name) ? 'atoms' : 'blocks' });
 }
-if (toShim.length) plan.push(`${toShim.length} 个原子件改 shim：${toShim.join(', ')}`);
+for (const layer of ['atoms', 'blocks']) {
+  const g = toShim.filter((x) => x.layer === layer);
+  if (g.length) plan.push(`${g.length} 个${layer === 'atoms' ? '原子件' : '组合件'}改 shim：${g.map((x) => x.name).join(', ')}`);
+}
 
-let cssPatch = null;
+const cssPatches = [];
 if (cssEntry) {
   const s = await readFile(cssEntry, 'utf8');
-  if (!/\.ds-tooling\/ds\/atoms|\/ds\/atoms["']/.test(s)) {
+  for (const [key, dir] of [['atoms', ATOMS], ['blocks', BLOCKS]]) {
+    if (new RegExp(`ds/${key}["']`).test(s)) continue;
     // 相对基准是 CSS 文件自己所在的目录 —— 算错一级就是静默失效
-    const rel = relative(dirname(cssEntry), ATOMS).replace(/\\/g, '/');
-    cssPatch = { rel, snippet: `@source "${rel}";` };
+    const rel = relative(dirname(cssEntry), dir).replace(/\\/g, '/');
+    cssPatches.push({ key, rel, snippet: `@source "${rel}";` });
     plan.push(`CSS 加 @source "${rel}"`);
   }
 }
 
 let vitePatch = null;
+const missVite = { atoms: false, blocks: false, recipes: false };
 if (vitePath) {
   const s = await readFile(vitePath, 'utf8');
-  if (!s.includes('@ds/atoms')) {
+  missVite.atoms = !s.includes('"@ds/atoms"');
+  missVite.blocks = !s.includes('"@ds/blocks"');
+  missVite.recipes = !s.includes('"@ds/recipes"');
+  if (missVite.atoms || missVite.blocks || missVite.recipes) {
     // 已有 resolve/alias 也照样改：apply 阶段按「有 alias 表 / 只有 resolve / 都没有」三种情形分别插入，
     // 不新建第二个同名键（那会 TS1117）。早先这里硬拦，等于把所有用过 alias 的仓挡在门外。
     vitePatch = s;
-    plan.push('vite.config 加 resolve.alias（@ds/atoms / @ds/recipes）+ server.fs.allow');
+    const want = [
+      missVite.atoms && '@ds/atoms',
+      missVite.blocks && '@ds/blocks',
+      missVite.recipes && '@ds/recipes',
+    ].filter(Boolean).join(' / ');
+    plan.push(`vite.config 补 alias：${want}`);
   }
 } else blockers.push('没有 vite.config：不自动改构建配置');
 
@@ -122,14 +148,19 @@ const tsPatches = [];
   for (const f of all) {
     const full = join(ROOT, f);
     const s = await readFile(full, 'utf8');
-    if (s.includes('@ds/atoms')) continue;
+    const miss = {
+      atoms: !s.includes('"@ds/atoms/*"'),
+      blocks: !s.includes('"@ds/blocks/*"'),
+      recipes: !s.includes('"@ds/recipes"'),
+    };
+    if (!miss.atoms && !miss.blocks && !miss.recipes) continue;
     const includesSrc = /"include"\s*:\s*\[[^\]]*src[^\]]*\]/.test(s);
     if (!includesSrc) continue; // 只覆盖 vite.config.ts 的那份不需要
     if (/"paths"\s*:/.test(s)) {
-      tsPatches.push({ file: join(ROOT, f), name: f, body: s, merge: true });
+      tsPatches.push({ file: join(ROOT, f), name: f, body: s, merge: true, miss });
       continue;
     }
-    tsPatches.push({ file: full, name: f, body: s });
+    tsPatches.push({ file: full, name: f, body: s, miss });
   }
   // React 版本：atoms 按 React 19 的类型写。18 的 @types/react 下会报 TS2786（'Button' cannot be used
   // as a JSX component），报错点看起来在调用方，根因是版本。升级属于改动，所以只拦不自作主张。
@@ -139,7 +170,12 @@ const tsPatches = [];
     if (rv && !/19/.test(rv)) blockers.push(`React ${rv}：atoms 需要 React 19（否则报 TS2786），先升级`);
   } catch {}
 
-  if (tsPatches.length) plan.push(`tsconfig 加 paths：${tsPatches.map((t) => t.name).join(', ')}`);
+  if (tsPatches.length)
+    plan.push(
+      `tsconfig 补 paths：${tsPatches
+        .map((t) => `${t.name}（${[t.miss.atoms && '@ds/atoms/*', t.miss.blocks && '@ds/blocks/*', t.miss.recipes && '@ds/recipes'].filter(Boolean).join(' ') || '类型单源'}）`)
+        .join('、')}`,
+    );
   if (!all.length) blockers.push('没有 tsconfig*.json');
 }
 
@@ -155,22 +191,28 @@ async function write(p, s) {
 }
 
 if (APPLY && !blockers.length) {
-  for (const name of toShim) {
-    if (name === 'cn.ts' || name === 'observe.ts') {
-      const why = name === 'cn.ts' ? 'cn 统一由组件库提供（8 仓逐字节相同）。' : 'observe 必须单实例：页面配的 sink 与组件发事件要是同一个模块。';
-      await write(join(uiDir, name), `// ${why}\nexport * from "@ds/atoms/${name.replace(/\.ts$/, '')}";\n`);
-    } else {
-      const base = name.replace(/\.tsx$/, '');
-      await write(join(uiDir, name), `// 实现唯一在 @ds/atoms；这层只保留 import 路径，页面零改动。\nexport * from "@ds/atoms/${base}";\n`);
-    }
+  for (const item of toShim) {
+    const base = item.name.replace(/\.(tsx|ts)$/, '');
+    const pkg = item.layer === 'atoms' ? '@ds/atoms' : '@ds/blocks';
+    const why =
+      base === 'cn' ? 'cn 统一由组件库提供（各仓逐字节相同）。'
+      : base === 'observe' ? 'observe 必须单实例：页面配的 sink 与组件发事件要是同一个模块。'
+      : `实现只有一份：${pkg}（ds/${item.layer}/${base}）。本文件只做转发，不要再写实现。`;
+    await write(item.path, `// ${why}\nexport * from "${pkg}/${base}";\n`);
   }
 
-  if (cssPatch) {
-    const s = await readFile(cssEntry, 'utf8');
-    await write(
-      cssEntry,
-      s.replace(/(@import\s+["']tailwindcss["'];)/, `$1\n\n/* 原子件实现在项目根之外，不声明这一条 Tailwind 提取不到它的类：构建照样成功，样式静默丢失 */\n${cssPatch.snippet}`),
-    );
+  if (cssPatches.length) {
+    let s = await readFile(cssEntry, 'utf8');
+    for (const cp of cssPatches) {
+      // 已有的 @source 行之后追加，没有就挂在 tailwind 导入后面
+      const note = `/* ${cp.key} 的实现在项目根之外：不声明这一条，Tailwind 提取不到它的类——构建照样成功，样式静默丢失 */`;
+      if (/@source\s+["'][^"']+["'];/.test(s)) {
+        s = s.replace(/(@source\s+["'][^"']+["'];)/, `$1\n${cp.snippet}`);
+      } else {
+        s = s.replace(/(@import\s+["']tailwindcss["'];)/, `$1\n\n${note}\n${cp.snippet}`);
+      }
+    }
+    await write(cssEntry, s);
   }
 
   if (vitePatch) {
@@ -179,27 +221,26 @@ if (APPLY && !blockers.length) {
     const hasAlias = /\balias\s*:\s*\{/.test(vitePatch);
     const hasResolve = /\bresolve\s*:\s*\{/.test(vitePatch);
     if (hasServer) log('  注：vite.config 已有 server 段，跳过 fs.allow（只影响 dev，build 不受影响）');
+    // 只补缺的那几项：已经接了 atoms 的仓不该被再写一遍 atoms（重复键 = TS1117）
+    const need = [
+      missVite.atoms && `"@ds/atoms": path.resolve(import.meta.dirname, ${JSON.stringify(dsRel + '/atoms')}),`,
+      missVite.blocks && `"@ds/blocks": path.resolve(import.meta.dirname, ${JSON.stringify(dsRel + '/blocks')}),`,
+      missVite.recipes && `"@ds/recipes": path.resolve(import.meta.dirname, "src/components/ui/recipes.ts"),`,
+    ].filter(Boolean);
     let s = vitePatch;
     if (hasAlias) {
-      // 已有 alias 表：只往表里插两项，不新建 resolve 段（再建一个就是重复属性，TS1117）
-      log('  注：vite.config 已有 resolve.alias，往表里插入两项');
-      s = s.replace(
-        /(\balias\s*:\s*\{)/,
-        `$1\n      "@ds/atoms": path.resolve(import.meta.dirname, ${JSON.stringify(dsRel + '/atoms')}),\n      "@ds/recipes": path.resolve(import.meta.dirname, "src/components/ui/recipes.ts"),`,
-      );
+      log(`  注：vite.config 已有 resolve.alias，补 ${need.length} 项`);
+      s = s.replace(/(\balias\s*:\s*\{)/, `$1\n      ${need.join('\n      ')}`);
       if (!/from\s+["']node:path["']/.test(s)) s = `import path from "node:path";\n${s}`;
     } else if (hasResolve) {
       log('  注：vite.config 已有 resolve 段但没有 alias，补一个 alias 表');
-      s = s.replace(
-        /(\bresolve\s*:\s*\{)/,
-        `$1\n    alias: {\n      "@ds/atoms": path.resolve(import.meta.dirname, ${JSON.stringify(dsRel + '/atoms')}),\n      "@ds/recipes": path.resolve(import.meta.dirname, "src/components/ui/recipes.ts"),\n    },`,
-      );
+      s = s.replace(/(\bresolve\s*:\s*\{)/, `$1\n    alias: {\n      ${need.join('\n      ')}\n    },`);
       if (!/from\s+["']node:path["']/.test(s)) s = `import path from "node:path";\n${s}`;
     } else {
       if (!/from\s+["']node:path["']/.test(s)) s = `import path from "node:path";\nimport { fileURLToPath } from "node:url";\n${s}`;
       s = s.replace(
         /export default defineConfig\(\{/,
-        `const __here = path.dirname(fileURLToPath(import.meta.url));\nconst DS = path.resolve(__here, ${JSON.stringify(dsRel)});\n\nexport default defineConfig({\n  resolve: {\n    alias: {\n      // 原子件实现只有一份（组件库 atoms/）；recipes 是皮肤事实源，按仓注入\n      "@ds/atoms": path.join(DS, "atoms"),\n      "@ds/recipes": path.resolve(__here, "src/components/ui/recipes.ts"),\n    },\n  },\n  ${hasServer ? '' : 'server: { fs: { allow: [path.resolve(__here, ".."), DS] } },'}`,
+        `const __here = path.dirname(fileURLToPath(import.meta.url));\nconst DS = path.resolve(__here, ${JSON.stringify(dsRel)});\n\nexport default defineConfig({\n  resolve: {\n    alias: {\n      // 组件库实现只有一份；recipes 是皮肤事实源，按仓注入\n      "@ds/atoms": path.join(DS, "atoms"),\n      "@ds/blocks": path.join(DS, "blocks"),\n      "@ds/recipes": path.resolve(__here, "src/components/ui/recipes.ts"),\n    },\n  },\n  ${hasServer ? '' : 'server: { fs: { allow: [path.resolve(__here, ".."), DS] } },'}`,
       );
     }
     await write(vitePath, s);
@@ -207,20 +248,29 @@ if (APPLY && !blockers.length) {
 
   for (const t of tsPatches) {
     const dsRel = relative(dirname(t.file), join(DS, 'atoms')).replace(/\\/g, '/');
+    const dsRelBlocks = dsRel.replace(/atoms$/, 'blocks');
     let s = t.body;
     if (/"types"\s*:\s*\[/.test(s) && !/"node"/.test(s)) {
       s = s.replace(/"types"\s*:\s*\[/, '"types": [\n      "node",');
     }
     const s0 = s;
     if (t.merge) {
-      const ins = `"@ds/atoms/*": ["./${dsRel}/*"],\n      "@ds/recipes": ["./src/components/ui/recipes.ts"],\n      "react": ["./node_modules/@types/react"],\n      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime"],\n      "react-dom": ["./node_modules/@types/react-dom"],\n      "csstype": ["./node_modules/csstype"],\n      `;
+      const ins = [
+        t.miss.atoms && `"@ds/atoms/*": ["./${dsRel}/*"],`,
+        t.miss.blocks && `"@ds/blocks/*": ["./${dsRelBlocks}/*"],`,
+        t.miss.recipes && `"@ds/recipes": ["./src/components/ui/recipes.ts"],`,
+        !/"react": \[/.test(s0) && `"react": ["./node_modules/@types/react"],`,
+        !/"react\/jsx-runtime": \[/.test(s0) && `"react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime"],`,
+        !/"react-dom": \[/.test(s0) && `"react-dom": ["./node_modules/@types/react-dom"],`,
+        !/"csstype": \[/.test(s0) && `"csstype": ["./node_modules/csstype"],`,
+      ].filter(Boolean).join('\n      ') + '\n      ';
       const merged = s0.replace(/"paths"\s*:\s*\{/, (m) => m + '\n      ' + ins);
       await write(t.file, merged);
       continue;
     }
     s = s0.replace(
       /"compilerOptions"\s*:\s*\{/,
-      `"compilerOptions": {\n    "paths": {\n      "@ds/atoms/*": ["./${dsRel}/*"],\n      "@ds/recipes": ["./src/components/ui/recipes.ts"],\n      "react": ["./node_modules/@types/react"],\n      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime"],\n      "react-dom": ["./node_modules/@types/react-dom"],\n      "csstype": ["./node_modules/csstype"]\n    },`,
+      `"compilerOptions": {\n    "paths": {\n      "@ds/atoms/*": ["./${dsRel}/*"],\n      "@ds/blocks/*": ["./${dsRelBlocks}/*"],\n      "@ds/recipes": ["./src/components/ui/recipes.ts"],\n      "react": ["./node_modules/@types/react"],\n      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime"],\n      "react-dom": ["./node_modules/@types/react-dom"],\n      "csstype": ["./node_modules/csstype"]\n    },`,
     );
     await write(t.file, s);
   }

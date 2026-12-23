@@ -78,9 +78,16 @@ node .ds-tooling/ds/scripts/atoms-wire.mjs --root <仓>/web --check  # 只验已
 所以现在：只采信**这一轮 build 之后写出**的 CSS；tsc 用前缀判断；命中不足时打印缺哪几个类。
 有测量基线的仓还会跑 `dsm visual`（真 Chrome）逐字段比对配方几何，未声明差异必须为 0。
 
-## 组合层（还没建）
+## 组合层：`@ds/blocks`（已建，见 `../blocks/README.md`）
 
-paas-tide 另有 9 件不在这里，也不该在这里：`states-kit`（空/错/不可用态 + Skeleton）、
-`page-shell`、`route-skeleton`、`status-pill`、`site-mark`、`confirm-dialog`、`prompt-dialog`、
-`toast`、`icon`。它们带业务语义（状态枚举、页面骨架）、或需要第三方（lucide-react），
-属于 `@ds/blocks` 这一层：依赖 atoms、允许业务语义、但同样只有一份。
+对照上一节的分界——**换掉业务还成立，才往上走**：
+
+| paas-tide 那 9 件 | 去哪 | 为什么 |
+| --- | --- | --- |
+| `states-kit` `page-shell` `route-skeleton` `status-pill` `confirm-dialog` `prompt-dialog` `toast` | **进 blocks** | 空/错/不可用态、标题层级、懒加载骨架、六态标签、安全侧确认、队列提示——都是通识，换个产品照样成立 |
+| `icon` | **留宿主** | 它是宿主对 `lucide-react` 的适配出口，属于"这家选哪套图标" |
+| `site-mark` | **留宿主** | `#A6402F` 是这家的封泥色，品牌资产换产品就不成立 |
+
+blocks 的依赖闭包被压到 **react + react-dom + @ds/atoms + 本目录相对路径**，
+为此 `icons.tsx` 内联了三个描边图标（lucide v0.469.0，ISC）、`prompt-dialog` 去掉了
+`react-i18next`（labels 必填，i18n 留宿主 adapter）。接 blocks 的仓不需要多装任何包。
