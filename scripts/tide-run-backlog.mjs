@@ -131,6 +131,7 @@ import {
 } from "./lib/harness-health.mjs";
 import { dynamicDeadlineMsFor } from "./lib/dynamic-deadline.mjs";
 import { rolePreferenceFor, ROLE_PACK_REF } from "./lib/role-preference.mjs";
+import { renderRoleInboxPrompt } from "../lib/agent-message-store.js";
 // agent（pack 岗位）级 harness 层（add-agent-harness-layer D1）：纯决策，IO 由本
 // 脚本注入（agentDeclForTask 读 pack manifest 的 agent.harness/model_family）。
 import { resolveAgentHarness } from "./lib/agent-harness-layer.mjs";
@@ -5018,7 +5019,17 @@ for (const change of changeList) {
       if (primed.missing) {
         console.error(`[tide-run-backlog] ${change}: context_primer_library_missing — 事实树/文档库不可用，跳过先验注入（不阻断派发）`);
       }
-      return appendRoleIdentity(buildPrimedPrompt(primed, appendPreviousRoundConclusion(prompt, readPrevious(spec.taskId))), roleIdentity);
+      const basePrompt = appendRoleIdentity(buildPrimedPrompt(primed, appendPreviousRoundConclusion(prompt, readPrevious(spec.taskId))), roleIdentity);
+      // 回合边界收件箱（openspec: facet-agent-comm 2.2）：把发给该岗位的 Facet 未结
+      // 消息（role:tide-* 收件箱）附在 prompt 末尾。无未读 / 无 PG 目标 / TIDE_AGENT_INBOX=0
+      // → 返回 ""，prompt 与旧版字节等价。
+      let inboxBlock = "";
+      try {
+        inboxBlock = renderRoleInboxPrompt(spec.role ?? ROLE_AGENTS[ROLE]);
+      } catch {
+        inboxBlock = "";
+      }
+      return inboxBlock ? `${basePrompt}\n\n${inboxBlock}` : basePrompt;
     };
     // cls → the gate's taskClass. An env-gated task is the device tail: its
     // acceptance still gets judged, and the verdict is downgraded to

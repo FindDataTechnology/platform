@@ -38,6 +38,7 @@ import {
   parseDutyJsonFromText,
   validateDutyOutput,
 } from "../lib/steward-duty-workflow.js";
+import { collectStewardInbox, agentMessagePgUrl } from "../lib/agent-message-store.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -81,6 +82,27 @@ try {
   } else if (dutyId === "tide-watch") {
     input = collectTideWatchInput({ now: Date.now(), home: os.homedir(), repoRoot: ROOT, env: process.env });
     inputSource = { kind: "collected", collector: "steward-duty-workflow.collectTideWatchInput" };
+    // openspec: facet-agent-comm 2.2 — 值守即闭环：每轮 tide-watch 先扫一遍 Tide 收尾
+    // 发言里的卡点（tide-blocker-scan，同 fp 合并 occurrences），再读 role:tide-steward
+    // 未结收件箱随值守输入进 prompt；无 PG 目标 / 读失败不阻断值守。
+    try {
+      if (String(process.env.TIDE_BLOCKER_SCAN ?? "1") !== "0" && agentMessagePgUrl(process.env)) {
+        const { scanMain } = await import("./tide-blocker-scan.mjs");
+        let scanOut = "";
+        const sink = { write: (chunk) => { scanOut += String(chunk); } };
+        const rc = await scanMain(["--since", process.env.TIDE_BLOCKER_SINCE || "2h"], { stdout: sink, stderr: sink, env: process.env });
+        let summary = null;
+        try { summary = JSON.parse(scanOut.trim().split("\n").pop() || "null"); } catch { summary = null; }
+        input.blockerScan = summary ? { rc, ...summary } : { rc };
+      }
+    } catch (err) {
+      input.blockerScan = { ok: false, error: String(err?.message ?? err).slice(0, 200) };
+    }
+    try {
+      input.agentInbox = collectStewardInbox({ env: process.env, now: Date.now() });
+    } catch (err) {
+      input.agentInbox = { ok: false, error: String(err?.message ?? err).slice(0, 200) };
+    }
   } else {
     input = {};
     inputSource = { kind: "empty", note: "tide-diagnose expects caller-provided context via --fixture" };

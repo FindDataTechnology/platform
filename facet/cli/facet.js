@@ -1080,6 +1080,41 @@ export const COMMANDS = [
       "与内核 work 路由（packages/facet-kernel/src/work.js）共用同一本账（~/.facet/work）和同一引擎；harness 执行走 createSessionHarnessExecutor + ACP 会话，无可解析 ACP agent 时如实落 not_executed/no_executor。",
     ],
   },
+  {
+    name: "msg",
+    summary: "FACET agent 通讯面：一份信封多种形式（notice/topic/alert/request/ask/handoff/delegate）的收发、认领、回复、结案与卡点扫描",
+    usage: "  facet msg <send|inbox|list|ack|reply|resolve|scan> [options]",
+    usageLines: [
+      "  facet msg <send|inbox|list|ack|reply|resolve|scan> [options]",
+      "                          # 收件箱/发件/认领/回复/结案/卡点扫描；输出单行 JSON",
+    ],
+    flags: [
+      { flag: "--store <path>", desc: "SQLite 夹具路径（缺省走 PG facet 库，回落 ~/.facet/agent-messages.db）" },
+      { flag: "--now <ms>", desc: "注入当前时间（epoch ms，测试/回放用）" },
+      { flag: "--json", desc: "结构化输出（默认也是单行 JSON）" },
+    ],
+    subcommands: [
+      { name: "send", summary: "发一条消息（--from --to --form --title [--body] [--refs] [--priority] [--due-at] [--dedupe-key]）" },
+      { name: "inbox", summary: "看某地址的未结收件箱（--to <kind:id> [--limit N]）" },
+      { name: "list", summary: "列消息（--state / --to / --overdue / --limit）" },
+      { name: "ack", summary: "认领一条消息（ack <id> [--by <addr>]）" },
+      { name: "reply", summary: "回复一条消息（reply <id> --from <addr> [--body] [--title]）" },
+      { name: "resolve", summary: "结案（resolve <id> [--by <addr>] [--note <text>]）" },
+      { name: "scan", summary: "从 Tide 收尾发言抽取卡点并投进 role:tide-steward 收件箱" },
+    ],
+    exitCodes: {"0":"成功","1":"执行失败（不存在 / 非法状态迁移等；结构化错误 JSON 落 stderr）","2":"未知子命令 / 非法地址 / 参数缺失"},
+    examples: [
+      "facet msg inbox --to role:tide-steward",
+      "facet msg send --from role:tide-worker --to role:tide-steward --form request --title \"旧 sqlite 影子台账 vs PG 真台账\"",
+      "facet msg resolve amsg_xxx --by role:tide-steward --note \"fixed in b533d62c96\"",
+      "facet msg scan --dry-run",
+    ],
+    details: [
+      "信封 schema=facet-agent-message/v0；地址 <kind>:<id>（user/agent/role/team/topic），会话/任务 id 进 refs 不进地址。",
+      "形式决定义务：notice/topic 无义务；alert/request/handoff 需 ack；ask 需 reply；delegate 需 result。状态机 open→acked→resolved、open→answered→resolved、resolved/expired→open（reopen）。",
+      "存储 PG-first：同一台 5432 的 facet 库（表 agent_messages）；未配置 PG 目标时回落到 ~/.facet/agent-messages.db。同 dedupeKey 未结消息合并为 occurrences+1。",
+    ],
+  },
 ];
 
 /** One catalog entry by command name (exact match). */
@@ -8604,6 +8639,13 @@ if (isMain) {
     if (rawArgs[0] === "metrics") {
       const { metricsMain } = await import("./metrics-commands.mjs");
       process.exit(await metricsMain(rawArgs.slice(1)));
+    }
+    // `facet msg <send|inbox|list|ack|reply|resolve|scan>` — Facet agent
+    // communication surface（openspec: facet-agent-comm 1.3）。早期拦截，
+    // 与 tide/metrics 同一条；实现在 scripts/agent-msg.mjs。
+    if (rawArgs[0] === "msg") {
+      const { msgMain } = await import("../../scripts/agent-msg.mjs");
+      process.exit((await msgMain(rawArgs.slice(1))) || 0);
     }
     const opts = parseArgs(rawArgs);
     if (opts.command === "help" || opts.command === null) {
