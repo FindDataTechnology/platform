@@ -7,17 +7,19 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-// Import the modules under test
-import * as db from "../db.js";
-import * as chatHistory from "../chat-history.js";
-
 // Test utilities
 let testDir;
 let originalDbPath;
+let db;
+let chatHistory;
 
-function setupTestDb() {
-  // Set a temporary DB path for testing
+async function setupTestDb() {
+  // Set a temporary DB path BEFORE importing db.js: db.js binds
+  // DEFAULT_DB_PATH from process.env at module evaluation time.
   process.env.DB_PATH = join(testDir, "test-app.db");
+  // Import the modules under test after DB_PATH is in place.
+  db = await import("../db.js");
+  chatHistory = await import("../chat-history.js");
   // Re-init the database
   db.initDb();
   // Wait a bit for initialization
@@ -35,7 +37,7 @@ describe("chat-usage-persist: chat_messages.meta column migration", () => {
   before(async () => {
     testDir = await mkdtemp(join(tmpdir(), "chat-persist-test-"));
     originalDbPath = process.env.DB_PATH;
-    setupTestDb();
+    await setupTestDb();
     // Wait for DB to be ready
     await new Promise((r) => setTimeout(r, 100));
   });
