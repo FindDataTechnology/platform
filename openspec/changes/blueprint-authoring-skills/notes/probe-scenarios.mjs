@@ -16,6 +16,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import {
+  TIDE_BLUEPRINT_LEAF,
   TIDE_BLUEPRINT_SERVER,
   TIDE_MEMORY_SERVER,
   TIDE_PERMISSION_ROLES,
@@ -52,7 +53,34 @@ const has = (res, code, ...needles) =>
   res.errors.some((e) => e.code === code && needles.every((n) => String(e.error).includes(n)));
 
 const results = [];
-function scenario(id, title, fn) {
+const PACK_PRESENT = fs.existsSync(ROLES) && fs.existsSync(FLEET);
+
+// Two shapes, one probe (2026-12-24, round 75).
+//
+// Before this: every block called `load()`, so with no fleet-packs checkout
+// (a single-repo CI job) the probe was 21 FAIL / 0 pass — a reader that ran
+// it would have had to be red, so nobody wired one. Measured both shapes
+// before the change: packs present `21/21 pass, rc=0`; `FP_PACKS_ROOT=/tmp/
+// definitely-no-packs` `0/21, rc=1`.
+//
+// Now a block that cannot judge here says so BY NAME and the run reports
+// `not judged`, which is a different fact from `judged and red`. The default
+// is `needsPack: true` (fail-closed): a block that does not explicitly claim
+// `{ needsPack: false }` is treated as pack-dependent, so a future
+// pack-free-miracle block cannot silently skip — it must say so.
+function scenario(id, title, optsOrFn, maybeFn) {
+  const fn = typeof optsOrFn === "function" ? optsOrFn : maybeFn;
+  const opts = typeof optsOrFn === "function" ? {} : (optsOrFn ?? {});
+  const needsPack = opts.needsPack !== false;
+  if (needsPack && !PACK_PRESENT) {
+    results.push({
+      id,
+      title,
+      status: "skip",
+      detail: `needs a fleet-packs checkout; looked for ${path.relative(REPO, ROLES)} and ${path.relative(REPO, FLEET)} (FP_PACKS_ROOT=${PACKS_ROOT})`,
+    });
+    return;
+  }
   try {
     const detail = fn();
     results.push({ id, title, status: "pass", detail });
@@ -450,6 +478,44 @@ scenario("R1S4", "mcpTools 对象里缺单个 server 键同样按生效面判红
   const live = validateTideTopology({ rolesManifest, fleetManifest });
   expect(live.ok === true, `the live pack reds on the per-key omission judge: ${JSON.stringify(live.errors)}`);
   return { live: Object.keys(keptEffective) };
+});
+
+// ── R1 S5: 收窄里出现非工具名 ──────────────────────────────────────────────
+// A well-formed array whose ENTRIES are not tool names used to take the whole
+// verdict down: `tool.startsWith` threw a TypeError out of the validator, so
+// every row (blueprint and memory alike) disappeared. The runtime half is why
+// this is a shape row and not a delivered-leaf ban — `effectiveMcpTools` drops
+// non-string leaves.
+scenario("R1S5", "收窄数组里出现非工具名时按形状判红，不得抛出", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const shapes = [
+    ["proposer-null", "tide-proposer", null],
+    ["reviewer-number", "tide-reviewer", 42],
+    ["proposer-object", "tide-proposer", { name: TIDE_BLUEPRINT_LEAF }],
+  ];
+  for (const [label, role, value] of shapes) {
+    const m = clone(rolesManifest);
+    const agent = m.agents.find((a) => a.id === role);
+    agent.resources.mcpServers = [TIDE_MEMORY_SERVER, TIDE_BLUEPRINT_SERVER];
+    agent.resources.mcpTools[TIDE_BLUEPRINT_SERVER] = [value];
+    const delivered = effectiveMcpTools(m, agent)[TIDE_BLUEPRINT_SERVER] ?? [];
+    console.log(`[R1S5:${label}] delivered = ${JSON.stringify(delivered)}`);
+    expect(JSON.stringify(delivered) === "[]", `runtime check: a non-string leaf must not be delivered (${label})`);
+    let res;
+    try {
+      res = validateTideTopology({ rolesManifest: m, fleetManifest });
+    } catch (err) {
+      throw new Error(`the validator threw on ${label}: ${err?.name}: ${err?.message}`);
+    }
+    console.log(`[R1S5:${label}] ok=${res.ok} codes=${JSON.stringify(codes(res))}`);
+    expect(
+      has(res, "TIDE_ROLE_MCP_TOOLS_REQUIRED", `role '${role}' mcpTools['${TIDE_BLUEPRINT_SERVER}']`, "not a tool name"),
+      `no shape row naming the role and the server key (${label})`,
+    );
+  }
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  expect(live.ok === true, `the live pack reds on the non-string judge: ${JSON.stringify(live.errors)}`);
+  return { shapes: shapes.length };
 });
 
 // ── R2 S1: pack 先扩、topology 未跟上 → WIDEN ──────────────────────────────
@@ -1142,6 +1208,140 @@ scenario("RECON1d", "平台 starter 注册表里的 Browser 类 server 一律命
   );
 });
 
+// ── RECON S1: 声明面单独命中的浏览器族 server（死通道也要点名） ─────────────
+// Its own block on purpose: the "工具面不超范围" Scenario now says the
+// DECLARATION face is judged on its own, so deleting this judge must red the
+// coverage gate rather than let RECON1 (which judges the delivered face) keep
+// claiming the clause.
+scenario("RECON1f", "工具面不超范围", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const declared = clone(rolesManifest);
+  declared.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["snapshot"] });
+  const proposer = declared.agents.find((a) => a.id === "tide-proposer");
+  // Named in the narrowing, NOT kept in resources.mcpServers.
+  proposer.resources.mcpTools["playwright-mcp"] = ["snapshot"];
+  const delivered = effectiveMcpTools(declared, proposer)["playwright-mcp"] ?? null;
+  console.log(`[RECON1f] declaration-only browser server: delivered=${JSON.stringify(delivered)} (want null)`);
+  expect(delivered === null, "the declaration-only shape delivered a tool — this is not the face under test");
+  const res = validateTideTopology({ rolesManifest: declared, fleetManifest });
+  console.log(`[RECON1f] ok=${res.ok} codes=${JSON.stringify(codes(res))} (want false)`);
+  expect(res.ok === false, "a browser server named only by the declaration read green");
+  expect(
+    has(res, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", "pack declaration server", "playwright-mcp", "(playwright)"),
+    `the declaration face did not book the browser server: ${JSON.stringify(res.errors)}`,
+  );
+  expect(
+    !res.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /delivered face server/.test(e.error)),
+    "nothing is delivered, so no delivered-face row may be invented",
+  );
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  expect(
+    live.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN").length === 0,
+    "the declaration-face browser ban fires on the untouched live pack",
+  );
+  return { delivered, codes: codes(res) };
+});
+
+// ── RECON S1: 内置工具面不可解析 ────────────────────────────────────────────
+// The built-in half of the face is read through a MATERIALIZER (`toolFaceRules`),
+// which throws on an unknown name by design. A validator must return a verdict:
+// a thrown error books nothing, and callers that catch per pack record "could
+// not judge" instead of red.
+scenario("RECON1e", "内置工具面不可解析时判红，不得抛异常", () => {
+  const { rolesManifest, fleetManifest } = load();
+  const live = validateTideTopology({ rolesManifest, fleetManifest });
+  expect(live.ok === true, `live pack must stay green: ${JSON.stringify(codes(live))}`);
+  expect(
+    !live.errors.some((e) => e.code === "TIDE_ROLE_TOOL_FACE_UNKNOWN"),
+    "the unreadable-built-in-face row fires on the untouched live pack",
+  );
+  const out = [];
+  for (const face of ["web-browser", "playwright"]) {
+    const m = clone(rolesManifest);
+    m.agents.find((a) => a.id === "tide-proposer").resources.toolFace = face;
+    let res = null;
+    let threw = null;
+    try {
+      res = validateTideTopology({ rolesManifest: m, fleetManifest });
+    } catch (err) {
+      threw = err;
+    }
+    expect(threw === null, `validator threw on toolFace '${face}': ${threw?.code ?? threw?.message}`);
+    expect(res.ok === false, `toolFace '${face}' read green`);
+    expect(
+      has(res, "TIDE_ROLE_TOOL_FACE_UNKNOWN", "tide-proposer", `'${face}'`),
+      `no TIDE_ROLE_TOOL_FACE_UNKNOWN naming '${face}': ${JSON.stringify(codes(res))}`,
+    );
+    expect(
+      !res.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN"),
+      `toolFace '${face}' dragged the untouched MCP face red: ${JSON.stringify(res.errors)}`,
+    );
+    out.push({ face, ok: res.ok, codes: codes(res) });
+  }
+  // The TYPE half: a declared face that is not a string used to be read as "no
+  // face declared", so the whole verdict came back clean — measured 2026-12-24 on
+  // the clean pack export, `resources.toolFace = 42` → `ok=true codes=[]`. The
+  // Scenario bans every value outside the six faces, not only the string ones.
+  for (const [face, token] of [
+    [42, "42"],
+    [{ name: "docs" }, '{"name":"docs"}'],
+    [["docs"], '["docs"]'],
+    ["", "''"],
+  ]) {
+    const m = clone(rolesManifest);
+    m.agents.find((a) => a.id === "tide-proposer").resources.toolFace = face;
+    let res = null;
+    let threw = null;
+    try {
+      res = validateTideTopology({ rolesManifest: m, fleetManifest });
+    } catch (err) {
+      threw = err;
+    }
+    expect(threw === null, `validator threw on non-string toolFace ${JSON.stringify(face)}: ${threw?.message}`);
+    expect(res.ok === false, `non-string toolFace ${JSON.stringify(face)} read green`);
+    expect(
+      has(res, "TIDE_ROLE_TOOL_FACE_UNKNOWN", "tide-proposer", token),
+      `no TIDE_ROLE_TOOL_FACE_UNKNOWN naming ${token}: ${JSON.stringify(codes(res))}`,
+    );
+    out.push({ face: JSON.stringify(face), ok: res.ok, codes: codes(res) });
+  }
+  // Negative control: NOT declaring a face is a different axis, so it must stay
+  // clean — otherwise the guard reds every role that simply has none.
+  const absent = clone(rolesManifest);
+  delete absent.agents.find((a) => a.id === "tide-proposer").resources.toolFace;
+  const absentRes = validateTideTopology({ rolesManifest: absent, fleetManifest });
+  expect(
+    !absentRes.errors.some((e) => e.code === "TIDE_ROLE_TOOL_FACE_UNKNOWN"),
+    `an absent built-in face must not be booked: ${JSON.stringify(codes(absentRes))}`,
+  );
+  // The Scenario's third clause — the unreadable face must not swallow the rest
+  // of the SAME verdict. Measured 2026-12-24: a `return rows` right after that
+  // row left every judge green, because no case carried both shapes in one
+  // verdict. This shape does: unreadable face + declaration-only browser server.
+  const combined = clone(rolesManifest);
+  combined.agents.find((a) => a.id === "tide-proposer").resources.toolFace = 42;
+  combined.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["snapshot"] });
+  combined.agents.find((a) => a.id === "tide-proposer").resources.mcpTools["playwright-mcp"] = ["snapshot"];
+  const combinedRes = validateTideTopology({ rolesManifest: combined, fleetManifest });
+  expect(
+    has(combinedRes, "TIDE_ROLE_TOOL_FACE_UNKNOWN", "tide-proposer", "42"),
+    `combined verdict lost the unreadable-face row: ${JSON.stringify(codes(combinedRes))}`,
+  );
+  expect(
+    combinedRes.ok === false &&
+      combinedRes.errors.some(
+        (e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /pack declaration server/.test(e.error) && /playwright-mcp/.test(e.error),
+      ),
+    `the unreadable face swallowed the browser row from the same verdict: ${JSON.stringify(codes(combinedRes))}`,
+  );
+  console.log(
+    `[RECON1e] combined unreadable face + declaration-only browser server: ok=${combinedRes.ok} codes=${JSON.stringify(codes(combinedRes))} (want both rows)`,
+  );
+  console.log(`[RECON1e] ${JSON.stringify(out)} (want ok=false each)`);
+  console.log(`[RECON1e] absent face stays clean: ok=${absentRes.ok} codes=${JSON.stringify(codes(absentRes))}`);
+  return out;
+});
+
 scenario("RECON1", "工具面不超范围", () => {
   const { rolesManifest, fleetManifest } = load();
   const proposer = rolesManifest.agents.find((a) => a.id === "tide-proposer");
@@ -1329,10 +1529,17 @@ scenario("RECON2", "蓝图只读叶是唯一授权，写面仍关闭", () => {
 });
 
 console.log("");
-const failed = results.filter((r) => r.status !== "pass");
-for (const r of results) console.log(`${r.status === "pass" ? "PASS" : "FAIL"}  ${r.id}  ${r.title}`);
+const skipped = results.filter((r) => r.status === "skip");
+const ran = results.filter((r) => r.status !== "skip");
+const failed = ran.filter((r) => r.status !== "pass");
+const passed = results.filter((r) => r.status === "pass");
+for (const r of results) {
+  const tag = r.status === "pass" ? "PASS" : r.status === "skip" ? "SKIP" : "FAIL";
+  console.log(`${tag}  ${r.id}  ${r.title}`);
+  if (r.status !== "pass") console.log(`      ${r.detail}`);
+}
 console.log("");
-console.log(`scenarios=${results.length} pass=${results.length - failed.length} fail=${failed.length}`);
+console.log(`scenarios=${results.length} pass=${passed.length} fail=${failed.length} skip=${skipped.length}`);
 
 // Coverage is judged separately from the scenarios themselves: a missing block
 // is not a red Scenario, it is an absent one, and `fail=0` would read as green.
@@ -1349,6 +1556,7 @@ const COVERS = Object.freeze({
     R1S3: ["省略 server 清单不得按整包默认放行"],
     R1S3b: ["省略 mcpTools 收窄同样按生效面判红"],
     R1S4: ["mcpTools 对象里缺单个 server 键同样按生效面判红"],
+    R1S5: ["收窄数组里出现非工具名时按形状判红，不得抛出"],
     R2S1: ["pack 先扩、topology 未跟上判红"],
     R2S2: ["topology 先授、pack 未声明判红"],
     R2S3: ["server 清单与 mcpTools 同面，两个单边各自判红"],
@@ -1363,6 +1571,8 @@ const COVERS = Object.freeze({
     RECON1d: ["平台 starter 注册表里的 Browser 类 server 一律命中"],
     RECON1b: ["搜索族四账一致判红且四面各自可达"],
     RECON1c: ["浏览器族 server + 中性叶"],
+    RECON1e: ["内置工具面不可解析时判红，不得抛异常"],
+    RECON1f: ["工具面不超范围"],
     RECON2: ["蓝图只读叶是唯一授权，写面仍关闭"],
   }),
 });
@@ -1376,12 +1586,24 @@ const specScenarioTitles = (file) => {
     .map((line) => line.slice("#### Scenario:".length).trim());
 };
 
-const ranIds = results.map((r) => r.id);
-const ranSet = new Set(ranIds);
-const coverageProblems = [];
+// "claimed" is judged over blocks that EXECUTED (pass or fail): a skipped
+// block's COVERS entry is static metadata, not a claim this run made — the
+// shape it would have judged never materialized. `allIds` is used only to
+// catch a COVERS id that names no block at all, which is anchor drift.
+const allIds = results.map((r) => r.id);
+const allSet = new Set(allIds);
+const ranIds = ran.map((r) => r.id);
+// Two classifications, kept apart on purpose (round 75):
+//   anchor = the probe cannot tie its own claim set to the deltas it reads.
+//            Shape-independent: judgeable with or without a fleet-packs checkout.
+//   gap    = a delta Scenario / COVERS id has no counterpart among the blocks
+//            that RAN. Only judgeable when nothing was skipped — with skips
+//            every delta Scenario looks gapful, which is not a defect.
+const anchorProblems = [];
+const gapProblems = [];
 const summary = [];
 const unclaimedIds = ranIds.filter((id) => !ALL_COVERS[id]);
-if (unclaimedIds.length) coverageProblems.push(`unclaimed=[${unclaimedIds.join(", ")}] — a block ran without claiming any Scenario`);
+if (unclaimedIds.length) anchorProblems.push(`unclaimed=[${unclaimedIds.join(", ")}] — a block ran without claiming any Scenario`);
 for (const [delta, coversById] of Object.entries(COVERS)) {
   const specTitles = specScenarioTitles(SPEC_DELTAS[delta]);
   const specTitleList = specTitles ?? [];
@@ -1394,18 +1616,42 @@ for (const [delta, coversById] of Object.entries(COVERS)) {
     }
   }
   const missingTitles = specTitleList.filter((title) => !claimedTitles.has(title));
-  const unlinkedIds = Object.keys(coversById).filter((id) => !ranSet.has(id));
+  const unlinkedIds = Object.keys(coversById).filter((id) => !allSet.has(id));
   const covered = specTitleList.filter((title) => claimedTitles.has(title)).length;
-  if (specTitles === null) coverageProblems.push(`${delta}: spec delta unreadable (${SPEC_DELTAS[delta]}) — nothing anchors the Scenario set`);
-  else if (specTitleList.length === 0) coverageProblems.push(`${delta}: spec delta names no Scenario — coverage would be vacuous`);
-  if (missingTitles.length) coverageProblems.push(`${delta}: missing=[${missingTitles.join(", ")}]`);
-  if (orphanClaims.length) coverageProblems.push(`${delta}: orphan=[${orphanClaims.join(", ")}]`);
-  if (unlinkedIds.length) coverageProblems.push(`${delta}: unlinked=[${unlinkedIds.join(", ")}]`);
+  if (specTitles === null) anchorProblems.push(`${delta}: spec delta unreadable (${SPEC_DELTAS[delta]}) — nothing anchors the Scenario set`);
+  else if (specTitleList.length === 0) anchorProblems.push(`${delta}: spec delta names no Scenario — coverage would be vacuous`);
+  if (orphanClaims.length) anchorProblems.push(`${delta}: orphan=[${orphanClaims.join(", ")}]`);
+  if (unlinkedIds.length) anchorProblems.push(`${delta}: unlinked=[${unlinkedIds.join(", ")}] — COVERS names an id no block declares`);
+  if (!skipped.length) {
+    if (missingTitles.length) gapProblems.push(`${delta}: missing=[${missingTitles.join(", ")}]`);
+    if (unlinkedIds.length) gapProblems.push(`${delta}: unlinked=[${unlinkedIds.join(", ")}]`);
+  }
   summary.push(`${delta}=${covered}/${specTitleList.length} covered`);
 }
-const coverageOk = coverageProblems.length === 0;
+
+// Four states, so a reader can tell "judged and red" from "not judged here":
+//   0 = judged, every Scenario passed, deltas fully anchored
+//   1 = a block ran and judged something red
+//   2 = nothing judged (no fleet-packs checkout); skips are named above
+//   3 = the probe cannot anchor its own claims (delta unreadable/gap/orphan)
+const STATE = Object.freeze({ GREEN: 0, RED: 1, NOT_JUDGED: 2, ANCHOR_BROKEN: 3 });
+let state = STATE.GREEN;
+if (failed.length) state = STATE.RED;
+else if (anchorProblems.length || gapProblems.length) state = STATE.ANCHOR_BROKEN;
+else if (skipped.length) state = STATE.NOT_JUDGED;
+
 console.log(`spec deltas: ${summary.join(", ")}`);
-console.log(coverageOk
-  ? "coverage=OK — every Scenario in both spec deltas is judged by a block that ran"
-  : `coverage=FAIL ${coverageProblems.join(" ")}`);
-process.exit(failed.length || !coverageOk ? 1 : 0);
+if (state === STATE.GREEN) {
+  console.log("coverage=OK — every Scenario in both spec deltas is judged by a block that ran and passed");
+} else if (state === STATE.NOT_JUDGED) {
+  console.log(
+    `coverage=NOT-JUDGED — ${skipped.length}/${results.length} blocks need a fleet-packs checkout, so ${summary.join(", ")} is not a claim made here`,
+  );
+} else if (state === STATE.ANCHOR_BROKEN) {
+  console.log(`state=ANCHOR-BROKEN ${[...anchorProblems, ...gapProblems].join(" ")}`);
+} else {
+  console.log(`state=RED failed=[${failed.map((r) => r.id).join(", ")}]`);
+}
+const STATE_NAME = ["GREEN", "RED", "NOT_JUDGED", "ANCHOR_BROKEN"][state];
+console.log(`probe-exit=${state} (${STATE_NAME})`);
+process.exit(state);

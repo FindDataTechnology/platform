@@ -8,7 +8,7 @@
 - 该提交信息自引 `blueprint-authoring-skills 5.1`，即根 openspec 的同一 change；本仓从未登记过该 change 的 proposal/spec delta。
 - pack 侧在另一个仓：`fleet-packs` main `1cc4847`（Merge `tide/blueprint-authoring`），`tide/tide-coding-roles/manifest.json:152,160-161,278-281` 声明 `blueprint-author` 与 `blueprint_drafts_list`。
 - 本仓测试读共享 `../fleet-packs`（`server/tide-topology.test.js:23`，`FP_PACKS_ROOT` 可覆盖），所以「双书一致」在本仓可被判：manifest 与 topology 缺一处必红。
-- 本机 8GB 约束：不跑全量，只跑受影响单文件（`node --test server/tide-topology.test.js`，2026-12-23 实测 40 条 / 1.6s；首轮登记时是 27 条，后续各轮补判官使条数增长）。
+- 本机 8GB 约束：不跑全量，只跑受影响单文件（`node --test server/tide-topology.test.js`，2026-12-24 第七十八轮实测 60 条 / 约 2.5s；2026-12-23 是 40 条、首轮登记时是 27 条，后续各轮补判官使条数增长）。**单仓 CI 形状**（`FP_PACKS_ROOT` 指向不存在的目录）同文件读数为 `tests 60 / pass 15 / fail 0 / skipped 45`（跳过的每一条都点名缺 `fleet-packs checkout`）。第七十七轮把这块读数从「只有两条合成夹具用例真跑」推到覆盖表：对 `server/tide-topology.js` 的 17 条蓝图 / 记忆 / 提案岗分支逐个静默化，补齐前 10 条在单仓 CI 形状下恒绿，补齐后 **17/17 全杀**（判据见 `server/tide-topology.test.js` 的合成夹具用例）。第七十八轮对同一文件做第二轮 30 条分支扫表：上一轮 17 条仍全杀，新表在单仓 CI 形状下补齐前 **10 条恒绿**（浏览器族工具名、浏览器 server 声明/物化两面、搜索族四面、`toolFace` 不可解析、名册外蓝图叶、省略 `mcpTools` 的 post-level、`mcpTools` 单边声明的死通道），补齐后 **29/30 杀**；唯一活口是 `role keeps undeclared MCP server`（不属两份 delta 的任何 Scenario，登记不补），读数与变异表见 `notes/implement-20261224-round78.md`。
 
 ## Goals / Non-Goals
 

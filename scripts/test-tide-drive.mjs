@@ -715,6 +715,181 @@ test("sliceRound: 无空槽时 capacityDeferred 保留 rework 的 mode/redo/prio
   assert.match(byId["rw-a"].reason, /no free slot this round/);
 });
 
+// ── fix-slice-operator-band 1.1（2026-12-20 `tide drive --dry-run --json` 实测）──
+// rankDispatchable 已把操作者显式 priority 做成第一键（band-0 越过 mode 层），
+// 但 sliceRound 随后按类别重排（rescues → rework → others），band 只在 others
+// 内部生效：priority=200 的卡在 free=33 时仍排第 6（前 4 个 plan-gap rescue +
+// 2 个 rework）。本组钉住"分名额时不许把 band 丢掉"，顺序 rescue → band-0 →
+// rework → 其余。
+const OPERATOR_BAND_REASON = /operator_band_out_of_slots/;
+
+test("operator band 名额：priority=200 的 pool 卡排在 rework 之前（越过类别重排）", async () => {
+  const { sliceRound } = await import("./tide-drive.mjs");
+  const ranked = [
+    { changeId: "op-urgent", mode: "pool", priority: 200 }, // band-0，ranked 首位
+    { changeId: "rw-a", mode: "rework", priority: 0 },
+    { changeId: "rw-b", mode: "rework", priority: 0 },
+    { changeId: "pl-c", mode: "pool", priority: 0 },
+  ];
+  const { planned, capacityDeferred } = sliceRound({ ranked, limit: 3, free: 99 });
+  const opIdx = planned.findIndex((p) => p.changeId === "op-urgent");
+  const firstRework = planned.findIndex((p) => p.mode === "rework");
+  assert.ok(opIdx >= 0, `band-0 卡必须在 slice 里（got ${JSON.stringify(planned.map((p) => `${p.changeId}|${p.mode}`))}）`);
+  assert.ok(firstRework >= 0, "rework 至少保留 1 个名额（不许被 band-0 饿死）");
+  assert.ok(opIdx < firstRework, `band-0 必须排在 rework 之前（op@${opIdx} vs rework@${firstRework}）`);
+  assert.equal(planned.length, 3, "limit 3 就是 3 条 launch");
+  // 名额守恒：planned + deferred 覆盖全部候选，不静默丢
+  assert.equal(planned.length + capacityDeferred.length, ranked.length);
+});
+
+test("operator band 名额负例：band-0 为空时分配与改动前逐项一致", async () => {
+  const { sliceRound } = await import("./tide-drive.mjs");
+  const ranked = [
+    { changeId: "rw-a", mode: "rework", priority: 10 },
+    { changeId: "rw-b", mode: "rework", priority: 10 },
+    { changeId: "rw-c", mode: "rework", priority: 10 },
+    { changeId: "pl-d", mode: "pool", priority: 5 },
+    { changeId: "pl-e", mode: "pool", priority: 5 },
+  ];
+  // 改动前的公式（cap 直接分给 rework/others）：limit 3、share 0.5 →
+  // cap=3、poolFloor=floor(3*0.5)=1、reworkCap=min(3, 3-1, 3)=2
+  // → planned [rw-a, rw-b, pl-d]、deferred [rw-c, pl-e]。
+  const { planned, capacityDeferred } = sliceRound({ ranked, limit: 3, free: 99 });
+  assert.deepEqual(planned.map((p) => `${p.changeId}|${p.mode}`), ["rw-a|rework", "rw-b|rework", "pl-d|pool"]);
+  assert.deepEqual(capacityDeferred.map((p) => p.changeId), ["rw-c", "pl-e"]);
+  for (const d of capacityDeferred) assert.match(d.reason, /no free slot this round/);
+});
+
+test("operator band 名额：band-0 吃满名额时给 rework 让 1 个，溢出项具名 operator_band_out_of_slots", async () => {
+  const { sliceRound } = await import("./tide-drive.mjs");
+  const ranked = [
+    { changeId: "op-a", mode: "pool", priority: 200 },
+    { changeId: "op-b", mode: "pool", priority: 150 },
+    { changeId: "rw-c", mode: "rework", priority: 0, redo: ["bl-rw-c--1.1"] },
+  ];
+  const { planned, capacityDeferred } = sliceRound({ ranked, limit: 2, free: 99 });
+  assert.deepEqual(planned.map((p) => `${p.changeId}|${p.mode}`), ["op-a|pool", "rw-c|rework"], "band-0 吃满 cap 时让出 1 个给 rework，不许把 rework 归零");
+  assert.deepEqual(capacityDeferred.map((p) => p.changeId), ["op-b"]);
+  assert.match(capacityDeferred[0].reason, OPERATOR_BAND_REASON, `被挤掉的 band-0 必须具名（got ${capacityDeferred[0].reason}）`);
+  // deferred 保留 launch 形状（mode/priority），不静默降级成 pool
+  assert.equal(capacityDeferred[0].mode, "pool");
+  assert.equal(capacityDeferred[0].priority, 150);
+});
+
+test("operator band 名额：plan-gap 救援仍压过 band-0（顺序 rescue → band-0 → rework）", async () => {
+  const { sliceRound } = await import("./tide-drive.mjs");
+  const ranked = [
+    { changeId: "op-urgent", mode: "pool", priority: 200 },
+    { changeId: "gap-x", mode: "first_dispatch", priority: 0, planGaps: ["bl-gap-x--1.1"] },
+    { changeId: "rw-y", mode: "rework", priority: 0 },
+  ];
+  const { planned } = sliceRound({ ranked, limit: 3, free: 99 });
+  assert.deepEqual(planned.map((p) => p.changeId), ["gap-x", "op-urgent", "rw-y"], "救火仍是最优先，band-0 只能插在它之后");
+});
+
+test("operator band 名额：band-0 里已含 rework 时不再额外让名额（不重复让两次）", async () => {
+  const { sliceRound } = await import("./tide-drive.mjs");
+  const ranked = [
+    { changeId: "op-pool", mode: "pool", priority: 200 },
+    { changeId: "op-rw", mode: "rework", priority: 150, redo: ["bl-op-rw--1.1"] },
+    { changeId: "rw-normal", mode: "rework", priority: 0 },
+  ];
+  const { planned, capacityDeferred } = sliceRound({ ranked, limit: 2, free: 99 });
+  // band-0 两条（op-pool + op-rw）吃满 cap=2；因为其中 op-rw 本身就是一个 rework
+  // 名额，「给 rework 让 1 个」不该再触发——否则等于让两次，把操作者点名的卡挤掉。
+  assert.deepEqual(planned.map((p) => `${p.changeId}|${p.mode}`), ["op-pool|pool", "op-rw|rework"]);
+  assert.ok(planned.some((p) => p.mode === "rework"), "rework 没被饿死（band-0 内的 rework 就占了名额）");
+  assert.deepEqual(capacityDeferred.map((p) => p.changeId), ["rw-normal"]);
+  // 这条是被名额挤掉的普通 rework，不是 band-0 溢出 → 文案不该变成 operator_band_out_of_slots
+  assert.match(capacityDeferred[0].reason, /no free slot this round/);
+  assert.doesNotMatch(capacityDeferred[0].reason, OPERATOR_BAND_REASON);
+});
+
+test("operator band 名额：share=0 时 band-0 非空仍给 rework 保底 1 个", async () => {
+  const { sliceRound } = await import("./tide-drive.mjs");
+  const ranked = [
+    { changeId: "op-urgent", mode: "pool", priority: 200 },
+    { changeId: "rw-a", mode: "rework", priority: 0, redo: ["bl-rw-a--1.1"] },
+  ];
+  // reworkShare=0 时原公式 poolFloor=tail → reworkCap=0；band-0 非空必须把
+  // rework 下限抬回 1（两个方向都不许饿死），顺序仍是 band-0 → rework。
+  const { planned, capacityDeferred } = sliceRound({ ranked, limit: 2, free: 99, reworkShare: 0, operatorFloor: 100 });
+  assert.deepEqual(planned.map((p) => `${p.changeId}|${p.mode}`), ["op-urgent|pool", "rw-a|rework"]);
+  assert.equal(capacityDeferred.length, 0);
+});
+
+test("operator band 名额：band-0 小于 cap 时余下名额照旧按 reworkShare 下限保护分配", async () => {
+  const { sliceRound } = await import("./tide-drive.mjs");
+  const ranked = [
+    { changeId: "op-urgent", mode: "pool", priority: 200 },
+    { changeId: "rw-a", mode: "rework", priority: 0 },
+    { changeId: "rw-b", mode: "rework", priority: 0 },
+    { changeId: "pl-c", mode: "pool", priority: 0 },
+  ];
+  // cap=4、band-0 只占 1 → tail=3；share=0.5 → poolFloor=floor(3*0.5)=1、
+  // reworkCap=min(2, 3-1)=2、others 再补 1 → 与改动前的份额公式同形。
+  const { planned, capacityDeferred } = sliceRound({ ranked, limit: 4, free: 99, reworkShare: 0.5, operatorFloor: 100 });
+  assert.deepEqual(planned.map((p) => `${p.changeId}|${p.mode}`), ["op-urgent|pool", "rw-a|rework", "rw-b|rework", "pl-c|pool"]);
+  assert.equal(capacityDeferred.length, 0);
+});
+
+test("operator band 名额：band-0 溢出且无 rework 时吃满 cap，溢出项具名且普通 deferred 文案不变", async () => {
+  const { sliceRound } = await import("./tide-drive.mjs");
+  const ranked = [
+    { changeId: "op-a", mode: "pool", priority: 200 },
+    { changeId: "op-b", mode: "pool", priority: 150 },
+    { changeId: "op-c", mode: "pool", priority: 120 },
+    { changeId: "op-d", mode: "pool", priority: 110 },
+    { changeId: "pl-x", mode: "pool", priority: 5 },
+    { changeId: "pl-y", mode: "pool", priority: 5 },
+  ];
+  const { planned, capacityDeferred } = sliceRound({ ranked, limit: 3, free: 99, reworkShare: 0.5, operatorFloor: 100 });
+  assert.deepEqual(planned.map((p) => p.changeId), ["op-a", "op-b", "op-c"], "无 rework 时 band-0 直接吃满 cap，不额外让位");
+  const byId = Object.fromEntries(capacityDeferred.map((d) => [d.changeId, d]));
+  assert.deepEqual(capacityDeferred.map((p) => p.changeId), ["op-d", "pl-x", "pl-y"]);
+  assert.match(byId["op-d"].reason, OPERATOR_BAND_REASON, "被挤掉的 band-0 必须具名 operator_band_out_of_slots");
+  assert.equal(byId["op-d"].mode, "pool");
+  assert.equal(byId["op-d"].priority, 110);
+  assert.match(byId["pl-x"].reason, /no free slot this round/);
+  assert.doesNotMatch(byId["pl-x"].reason, OPERATOR_BAND_REASON, "非 band-0 的普通 deferred 不该被打上 band 原因");
+  assert.equal(planned.length + capacityDeferred.length, ranked.length, "名额守恒：不静默丢");
+});
+
+test("operator band 名额：只剩 1 个名额时 rework 保底优先占它，band-0 具名让出（不饿死 rework）", async () => {
+  const { sliceRound } = await import("./tide-drive.mjs");
+  const ranked = [
+    { changeId: "op-only", mode: "pool", priority: 200 },
+    { changeId: "rw-only", mode: "rework", priority: 0, redo: ["bl-rw-only--1.1"] },
+  ];
+  const { planned, capacityDeferred } = sliceRound({ ranked, limit: 1, free: 99, reworkShare: 0.5, operatorFloor: 100 });
+  // cap=1：band-0 与 rework 下限保护冲突时后者优先（「两个方向都不许饿死」里
+  // rework 有保底，band-0 下一拍 aging 仍排前面且本轮具名可见）。
+  assert.deepEqual(planned.map((p) => `${p.changeId}|${p.mode}`), ["rw-only|rework"]);
+  assert.deepEqual(capacityDeferred.map((p) => p.changeId), ["op-only"]);
+  assert.match(capacityDeferred[0].reason, OPERATOR_BAND_REASON, "被名额挤掉的 band-0 必须具名 operator_band_out_of_slots");
+  assert.equal(capacityDeferred[0].mode, "pool");
+  assert.equal(capacityDeferred[0].priority, 200);
+  assert.equal(planned.length + capacityDeferred.length, ranked.length, "名额守恒：不静默丢");
+});
+
+test("operator band 名额：低于 floor 的 priority 不进 band-0（floor 边界不被越过）", async () => {
+  const { sliceRound } = await import("./tide-drive.mjs");
+  const ranked = [
+    { changeId: "near-floor", mode: "pool", priority: 99 }, // floor=100：差 1 仍属普通 pool
+    { changeId: "rw-a", mode: "rework", priority: 0 },
+    { changeId: "rw-b", mode: "rework", priority: 0 },
+    { changeId: "pl-c", mode: "pool", priority: 0 },
+  ];
+  const { planned, capacityDeferred } = sliceRound({ ranked, limit: 3, free: 99, reworkShare: 0.5, operatorFloor: 100 });
+  // band-0 为空 → 逐项回到原分配：rework 先吃 2 个、pool 拿 1 个（near-floor 是
+  // ranked 首位但 below-floor 不跨层，所以在 others 内部按原顺序拿到 pool 名额，
+  // pl-c 与任意 band 具名无关地被普通 deferred）。
+  assert.deepEqual(planned.map((p) => `${p.changeId}|${p.mode}`), ["rw-a|rework", "rw-b|rework", "near-floor|pool"]);
+  assert.deepEqual(capacityDeferred.map((p) => p.changeId), ["pl-c"]);
+  assert.match(capacityDeferred[0].reason, /no free slot this round/);
+  assert.doesNotMatch(capacityDeferred[0].reason, OPERATOR_BAND_REASON, "below-floor 落选不打 band 原因");
+});
+
 test("planBuildableOf: 没有 openspec/changes/<id> 目录的幽灵 change 被具名拒绝（测试夹具不得派发）", async () => {
   const { planBuildableOf } = await import("./tide-drive.mjs");
   const fs = await import("node:fs");

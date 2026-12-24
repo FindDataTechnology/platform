@@ -420,6 +420,42 @@ jobs:
       - name: Spec ↔ code constants
         run: node scripts/check-spec-constants.mjs
 
+      # blueprint-authoring-skills' probe, read from CI (round 75).
+      #
+      # Until this step existed the probe at
+      # openspec/changes/blueprint-authoring-skills/notes/probe-scenarios.mjs
+      # judged 21 Scenarios against the real validator and the real fleet-packs
+      # tree — and NO lane ran it, so a broken import, a syntax error or a delta
+      # that gained a Scenario nobody judges was invisible to CI (closed-loop-
+      # must-have-probe-and-reader: the probe half was wired, the reader half
+      # was zero).
+      #
+      # The probe now exits in four states, and each one means a different
+      # thing: 0 judged and green · 2 not judged here (no fleet-packs checkout;
+      # every skip is printed by name) · 3 the probe can no longer anchor its
+      # own claims to the deltas it reads · anything else a judged failure.
+      # 0 and 2 pass; 3 and every other code fail. That is load-bearing: the
+      # delta↔probe Scenario bijection IS judged here, without any pack, so a
+      # Scenario added to a delta with no judging block reds this job.
+      - name: Blueprint authoring probe (four-state exit code)
+        run: |
+          probe=openspec/changes/blueprint-authoring-skills/notes/probe-scenarios.mjs
+          if [ ! -f "$probe" ]; then
+            echo "::notice::probe 不在树里（change 已归档或这份快照不含 openspec/changes）——本轮不判；该 change 的持久读者是 server/tide-topology.test.js（unit 车道）"
+            exit 0
+          fi
+          set +e
+          node "$probe"
+          rc=$?
+          set -e
+          case "$rc" in
+            0) echo "::notice::probe state 0 (GREEN)：21 个 Scenario 全部实判通过，两份 delta 的 Scenario 全覆盖";;
+            2) echo "::notice::probe state 2 (NOT_JUDGED)：本环没有 fleet-packs 检出，Scenario 未判（上面逐条点名）；delta↔块的锚定仍已判";;
+            3) echo "::error::probe state 3 (ANCHOR_BROKEN)：探针的判词与它读的 delta 对不上——见上面 state=ANCHOR-BROKEN 行";; 
+            *) echo "::error::probe state $rc：实判了 Scenario 且判红——见上面 FAIL 行";;
+          esac
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then exit 1; fi
+
       # Catches "caller kept the import, export went away" — the 2026-11-24
       # failure where every image failed to boot while the files looked fine.
       # Runs here (first, fast) instead of waiting for the shard that loads it.
