@@ -522,6 +522,10 @@ function requireBetterSqlite() {
   return createRequire(import.meta.url)("better-sqlite3");
 }
 
+// 夹具波判据只留一份：样本与反馈两个读者共用，改一处不会漏掉另一处。
+// 只排除前缀 wave-（真实波形如 backlog-…）；wave 只作为子串出现的真实波仍算样本。
+const DEADLINE_FIXTURE_WAVE_SQL = "(l.wave_id IS NULL OR l.wave_id NOT LIKE 'wave-%')";
+
 export function deadlineSamplesOf(task = null, { db = null, limit = 40 } = {}) {
   try {
     const conn = _deadlineDb(db);
@@ -541,7 +545,7 @@ export function deadlineSamplesOf(task = null, { db = null, limit = 40 } = {}) {
       -- 最近 40 张 done implement 卡 → p75 塌到 329303ms，全部 implement 卡被 5.5min
       -- 死线砍死（11:42-11:43 九张 turn_timeout）。夹具波（wave-*/wave-probe-*）不当样本。
       WHERE l.status='done' AND l.kind=?
-        AND (l.wave_id IS NULL OR l.wave_id NOT LIKE 'wave-%')
+        AND ${DEADLINE_FIXTURE_WAVE_SQL}
       ORDER BY l.updated_at DESC LIMIT ?
     `).all(kind, limit) ?? [];
     const samples = [];
@@ -565,7 +569,7 @@ export function deadlineFeedbackOf(task = null, { db = null, limit = 20 } = {}) 
              (SELECT COUNT(*) FROM task_events e WHERE e.task_id=l.task_id AND e.kind='task.turn_continued') AS cont,
              (SELECT COUNT(*) FROM task_events e WHERE e.task_id=l.task_id AND e.kind='task.transition'
                 AND ${toExpr} IN ('done','blocked','failed')) AS ended
-      FROM task_ledger l WHERE l.kind=? AND (l.wave_id IS NULL OR l.wave_id NOT LIKE 'wave-%')
+      FROM task_ledger l WHERE l.kind=? AND ${DEADLINE_FIXTURE_WAVE_SQL}
       ORDER BY l.updated_at DESC LIMIT ?
     `).all(kind, limit) ?? [];
     let timeouts = 0; let smooth = 0;
@@ -575,6 +579,32 @@ export function deadlineFeedbackOf(task = null, { db = null, limit = 20 } = {}) 
     }
     return { timeouts, smooth };
   } catch { return { timeouts: 0, smooth: 0 }; }
+}
+
+/**
+ * 卡片回合死线的实际装配：派发点与回归测试共用这一条链。
+ *
+ * 两个读者只回答「样本/反馈是多少」；这里才把它们喂给 dynamicDeadlineMsFor。
+ * 巡检 #30 的真正判事环是卡片死线塌到 329303ms——只测读者无法发现派发点改走
+ * 别的取数，因此把装配提出来，让测试锁住「污染台账 → 过滤后的读者 → 卡片死线」。
+ */
+export function turnDeadlineMsForTask(task = null, {
+  card = null,
+  harness = null,
+  hardOverrideMs = null,
+  db = null,
+  env = process.env,
+} = {}) {
+  const feedback = deadlineFeedbackOf(task, { db });
+  return dynamicDeadlineMsFor({
+    card: card ?? cardTierInputOf(task),
+    harness,
+    hardOverrideMs,
+    samples: deadlineSamplesOf(task, { db }),
+    consecutiveTimeouts: feedback.timeouts,
+    smoothRuns: feedback.smooth,
+    env,
+  });
 }
 
 export function readWriteFaceSnapshot(cwd, exec = execFileSync) {
@@ -6827,14 +6857,9 @@ for (const task of toDispatch) {
           // 决定 harness；喂给 sizeOf 的卡形状必须走 cardTierInputOf——计划卡
           // 的 files 落在 card.source.tide.files（不在 card.files），否则
           // files≥4 的大卡会被误判成小卡拿 20min 短钟。
-          turnDeadlineMs: dynamicDeadlineMsFor({
-            card: cardTierInputOf(task),
+          turnDeadlineMs: turnDeadlineMsForTask(task, {
             harness: cardExec.harness,
             hardOverrideMs: arg("turn-deadline-ms", null),
-            // 历史样本与反馈计数来自台账（同类卡的 done 墙钟 / 连续超时）。
-            samples: deadlineSamplesOf(task),
-            consecutiveTimeouts: deadlineFeedbackOf(task).timeouts,
-            smoothRuns: deadlineFeedbackOf(task).smooth,
           }),
           openspecRoot: path.join(repoRoot, openspecRoot),
           probe: scopedProbe,
