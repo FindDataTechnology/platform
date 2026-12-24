@@ -367,3 +367,27 @@ BEGIN
     );
   END LOOP;
 END $$;
+
+-- 24. direction_residue_events (tide-direction-residue)
+-- 方向变化后残留代码/worktree 的可追溯处置台账（append-only）。
+-- 每次 freeze/archive-remove/failed/skipped 动作落一行，关联快照 manifest sha256
+-- 与 refs/tide-residue/<changeId>/<ts> 存档 ref。DDL 与 lib/direction-residue-store.js 保持一致。
+CREATE TABLE IF NOT EXISTS direction_residue_events (
+    id              BIGSERIAL PRIMARY KEY,
+    change_id       VARCHAR(128) NOT NULL,
+    action          VARCHAR(32) NOT NULL CHECK (action IN ('preserve', 'freeze', 'archive-remove', 'skip')),
+    status          VARCHAR(32) NOT NULL,
+    worktree_path   TEXT NOT NULL,
+    branch          TEXT,
+    head_sha        VARCHAR(64),
+    dirty           BOOLEAN NOT NULL DEFAULT FALSE,
+    dirty_files     INTEGER NOT NULL DEFAULT 0,
+    archive_ref     TEXT,
+    snapshot_path   TEXT,
+    snapshot_sha256 VARCHAR(64),
+    plan_file       TEXT,
+    reason          TEXT,
+    detail          JSONB NOT NULL DEFAULT '{}',
+    created_at      BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_direction_residue_change ON direction_residue_events(change_id, created_at DESC);

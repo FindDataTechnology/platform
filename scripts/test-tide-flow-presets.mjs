@@ -107,8 +107,9 @@ test("tide flow CLI renders list/show JSON without touching PG", async () => {
   assert.equal(await flowMain(["list", "--json"], { log: (s) => listLogs.push(s) }), 0);
   const listPayload = JSON.parse(listLogs.join("\n"));
   assert.equal(listPayload.ok, true);
-  assert.equal(listPayload.templates.length, 5);
+  assert.equal(listPayload.templates.length, 6);
   assert.equal(listPayload.templates[0].id, "tide-standard");
+  assert.ok(listPayload.templates.some((t) => t.id === "tide-direction" && t.kind === "governance"));
 
   const showLogs = [];
   assert.equal(await flowMain(["show", "tide-simple", "--json"], { log: (s) => showLogs.push(s) }), 0);

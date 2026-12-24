@@ -310,6 +310,8 @@ export function usageText() {
     "                                 漂移 exit 1，--strict 把未 pin 的 legacy 行也判失败）",
     "  direction plan|apply|status    方向演进处置：plan 产出 keep/quarantine/superseded/cancelled 表，",
     "           [--from <a.json>]      apply 按审阅后的计划批量落 PG 并归档终态 change 目录；",
+    "           residue list|plan|    residue 盘点残留 worktree：quarantine 冻结、终态 change 先快照+",
+    "           apply|history         ref 留档再移除，全部动作记 PG direction_residue_events；",
     "                                 支持 --json / --dry-run / --root <repo>",
     "  role list [--json]             岗位表：角色 / 当前 harness+model（rolePrefs）/ 工具面",
     "  role open <role> [--change <id>] [--harness h] [--model m] [--pack dir] [--cwd dir] [--json]",

@@ -413,7 +413,7 @@ test("stewardPreExistingDirt: filters runtime noise, keeps real dirt", () => {
   ]);
 });
 
-test("tide-direction: explicit-only governance template with plan/apply/verify chain", () => {
+test("tide-direction: explicit-only governance template with plan/apply/residue/verify chain", () => {
   const tpl = flowTemplateById("tide-direction");
   assert.ok(tpl);
   assert.equal(tpl.kind, "governance");
@@ -421,9 +421,14 @@ test("tide-direction: explicit-only governance template with plan/apply/verify c
   assert.equal(selectTideFlowTemplate({ traits: { landed: true } }).template.id, "tide-closeout");
   assert.equal(selectTideFlowTemplate({ traits: {}, explicitId: "tide-direction" }).template.id, "tide-direction");
   assert.equal(selectTideFlowTemplate({ traits: {}, explicitId: "direction" }).template.id, "tide-direction");
-  assert.deepEqual(tpl.nodes.map((n) => n.id), ["direction-plan", "direction-apply", "direction-verify"]);
+  assert.deepEqual(tpl.nodes.map((n) => n.id), ["direction-plan", "direction-apply", "direction-residue", "direction-verify"]);
   assert.equal(tpl.nodes[0].runtime.usesLlm, false);
   assert.equal(tpl.nodes[1].runtime.usesLlm, true);
   assert.equal(tpl.nodes[2].runtime.usesLlm, false);
+  assert.equal(tpl.nodes[3].runtime.usesLlm, false);
+  assert.deepEqual(tpl.nodes[2].gates, ["direction-residue-clean"]);
+  assert.deepEqual(tpl.nodes[2].docs, ["residue-audit-record"]);
+  assert.ok(TIDE_FLOW_GATES["direction-residue-clean"]);
   assert.deepEqual(TIDE_FLOW_DOCS_CONTRACT["tide-direction"].apply ?? TIDE_FLOW_DOCS_CONTRACT["tide-direction"]["direction-apply"], ["direction-apply-record"]);
+  assert.deepEqual(TIDE_FLOW_DOCS_CONTRACT["tide-direction"]["direction-residue"], ["residue-audit-record"]);
 });

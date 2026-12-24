@@ -20,9 +20,29 @@ tide flow resolve <changeId> # 按 PG change 行算出它会选哪个流程及�
 | 环境依赖流程 | `tide-env` 或 `tide-env-gated` | `tide-env-gated`（`tide-env`、`env-gated`） | implement → env-round → verify → merge → closeout | 验收依赖真机、集群、线上或外部环境证据；tasks 全部 `cls: env-gated` 时自动命中 |
 | 快速修复流程 | `tide-hotfix` | `tide-quick`（`tide-hotfix`、`hotfix`、`quick`） | quick-implement → closeout | 极小范围快速修复（`tier: quick` 薄路径，单 implement 卡、无 merge 卡）；不要用于调度/合并/判据面 |
 | 确定性收口 | 不选作开发流程 | `tide-closeout`（`closeout`） | closeout | 已 landed 的 change 由 `tide closeout --apply` 确定性归档，不开 LLM 会话 |
-| 方向演进治理 | 不自动匹配，仅显式 `tide-direction` | `tide-direction`（`tide-direction-evolution`、`direction`，`kind: governance`） | direction-plan → direction-apply → direction-verify | 蓝图 story 退役/替代导致存量 change 批量失配：`tide align`、`tide direction plan/apply` 批量处置（keep/quarantine/superseded/cancelled） |
+| 方向演进治理 | 不自动匹配，仅显式 `tide-direction` | `tide-direction`（`tide-direction-evolution`、`direction`，`kind: governance`） | direction-plan → direction-apply → direction-residue → direction-verify | 蓝图 story 退役/替代导致存量 change 批量失配：`tide align`、`tide direction plan/apply` 批量处置（keep/quarantine/superseded/cancelled），随后用 `tide direction residue list/plan/apply/history` 对残留 worktree 冻结或留档清理 |
 
 > 快修（fix 车道）仍按 `docs/development-lanes.md` 处理：不立 change、直接修 + 定向测试 + 提交。`tide-hotfix` 是给已经立了 `tier: quick` change 的薄路径，不是快修车道的替代品。
+
+## 方向残留清收（direction-residue）
+
+方向处置（`tide direction apply`）回答「change 还做不做」；残留清收回答「已经冻结/废弃 change 的 worktree 和未提交代码怎么办」。两者分开，保证冻结不误删、清理可追溯：
+
+```bash
+tide direction residue list --json [--root <repo>]   # 只读盘点 drive/lane worktree（disposition × liveness × dirty）
+tide direction residue plan --out <plan.json>        # 产出 tide-direction-residue-plan/v1
+tide direction residue apply --from <plan.json> --dry-run
+tide direction residue apply --from <plan.json>      # freeze 记事件；archive-remove 先快照+ref 再删 worktree
+tide direction residue history [--change <id>] --json
+```
+
+裁决规则（`lib/direction-residue.js` 纯内核，确定性）：
+
+- 只处理 Tide drive/lane 路径（`paas-tide(?:-pump)?-wt-drive-*-wt`、`paas-tide-drive-*-wt`、`~/.facet/worktrees/paas-tide/*`）；主树、临时 merge 树和未知路径一律 skip。
+- 优先级：out_of_scope → worktree_locked → live_lane（PG active/running task claim 或 `ps`/`lsof` 活进程）→ inspect_failed → unknown_change → `keep`=preserve → `quarantine`=freeze → `superseded`/`cancelled` 或 phase `archived`/`cancelled`/`landed`=`archive-remove` → 其余 active change 保留。
+- `freeze` 只记台账，不移动/不删除文件；`archive-remove` 在 apply 时重新计算 fresh 库存并 fail-closed 校验，随后依次落盘快照（`tracked.patch` + `untracked/` + `status.txt` + `manifest.json`/`manifest.sha256`，默认 `~/.facet/data/direction-residue/`）、在 `refs/tide-residue/<changeId>/<ts>` 钉住 HEAD（分支不删）、再 `git worktree remove --force`。
+- 所有 freeze/removed/skipped/failed 结果追加 PG `direction_residue_events`（`tide direction residue history` 可查），与 `direction-plan` 节点产物一起作为 `direction-residue-clean` 门禁证据。
+- 计划过期、worktree 被锁定、出现活 lane、disposition 不再是终态时，apply 跳过并记录 skipped 事件，不静默删除。
 
 ## 怎么选（确定性优先级）
 
