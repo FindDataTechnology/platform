@@ -4945,6 +4945,10 @@ const { localAcpSpawnSpec } = await import("../server/acp-local-harnesses.js");
 // One argv builder for tide→facet (also exports FACET_BIN resolution), so the
 // backlog runner and `tide ask` cannot disagree about the call shape.
 const { facetChatArgs, latestGateEvent } = await import("./tide.mjs");
+// lane worktree 缺 openspec/changes/<change>/（新立项只在主树、未跟踪）时，
+// 从派发源树（planRootRepo）补齐计划面文件——否则 hasSpec=false、whitelistFor
+// 派生范围为空、worker 提示词指向不存在的文件（tide-lane-seed-change-dir 1.1）。
+const { seedLaneChangeDir } = await import("../lib/lane-change-dir.js");
 
 // Where the change documents live inside the dispatched repo. Named once here
 // because the plan preflight (below) needs it before any wave row exists.
@@ -5453,6 +5457,18 @@ const built = [];
 const groups = [];
 for (const change of changeList) {
   const changeDir = path.join(repoRoot, openspecRoot, "changes", change);
+  // Seed the lane worktree's change dir from the dispatch source tree BEFORE
+  // computing hasSpec: a freshly proposed change lives only in the main tree
+  // (untracked), so the isolated lane worktree used to see (⚠ change dir missing)
+  // for every card. Existing dirs are never overwritten; missing in both stays missing.
+  // A dir that only holds gate-written notes/verify-*.md is seeded too (reason
+  // exists_planless) — "dir exists" alone would set hasSpec=true while proposal/
+  // tasks/specs are still absent, and the worker prompt would point at nothing.
+  const seed = seedLaneChangeDir({ repoRoot, planRootRepo, openspecRoot, change });
+  if (seed.seeded) {
+    const into = seed.reason === "exists_planless" ? "，补进已有 notes 目录" : "";
+    console.log(`[tide-run-backlog] ${change}: change dir 从派发源树补齐（${seed.files.length} 个文件${into}）`);
+  }
   const hasSpec = existsSync(changeDir);
   const derivedScope = hasSpec ? whitelistFor(changeDir) : []; // reference only (logged)
   // Test/audit seam: dump the derived paths without dispatching anything.
