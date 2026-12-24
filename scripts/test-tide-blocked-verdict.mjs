@@ -11,6 +11,7 @@ const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 const {
   blockedVerdictOf,
+  blockedVerdictCodeOf,
   conclusionSummaryOf,
   isBlockedVerdict,
   repeatedBlockedVerdict,
@@ -23,6 +24,7 @@ const {
   previousRoundConclusionLines,
   previousRoundConclusionOf,
   reclaimAndRegister,
+  stewardAdmitAllowsRound,
 } = await import("./tide-run-backlog.mjs");
 const {
   claimTask,
@@ -82,6 +84,37 @@ test("blocked 判据：真实 BLOCKED/STOP 形态判真，普通汇报判假", (
   });
   assert.equal(conclusionSummaryOf("a  b\n c"), "a b c");
   assert.equal(conclusionSummaryOf("x".repeat(500)).length, 200);
+});
+
+test("steward 前置 admit 闸：被拒就不派发，只有 merge 卡自己的 :review 缺项例外", () => {
+  const refused = {
+    code: 4,
+    output: `[paths] warning\n{"ok":false,"changeId":"x","missing":["bl-x:gate","bl-x--verify:verify"],"nextActions":[]}`,
+  };
+  assert.equal(stewardAdmitAllowsRound(refused, "bl-x--merge"), false);
+  assert.equal(stewardAdmitAllowsRound(refused, null), false);
+  assert.equal(stewardAdmitAllowsRound({ code: 0, output: "— 可合" }, null), true);
+  const ownRowOnly = {
+    code: 1,
+    output: `{"ok":false,"missing":["bl-x--merge:review"]}`,
+  };
+  assert.equal(stewardAdmitAllowsRound(ownRowOnly, "bl-x--merge"), true);
+  assert.equal(stewardAdmitAllowsRound(ownRowOnly, "bl-other--merge"), false);
+  assert.equal(stewardAdmitAllowsRound(ownRowOnly, null), false);
+  assert.equal(stewardAdmitAllowsRound({ code: 4, output: "not json" }, "bl-x--merge"), false);
+});
+
+test("blocked 原因标签稳定：换措辞的同一 no-admit 也判重复", () => {
+  assert.equal(blockedVerdictCodeOf("**BLOCKED(no-admit)** — 尚未执行合并"), "blocked:no-admit");
+  assert.equal(blockedVerdictCodeOf("正文\nSTOP(conflict): 冲突"), "stop:conflict");
+  assert.equal(blockedVerdictCodeOf("报告里提到 STOP(no-admit) 但不在行首"), null);
+  const a = { kind: BLOCKED_VERDICT_EVENT, detail: { conclusion: "**BLOCKED(no-admit)** — 第一次：缺 implement gate", code: "blocked:no-admit" } };
+  const b = { kind: BLOCKED_VERDICT_EVENT, detail: { conclusion: "**BLOCKED(no-admit)** — 第二次：verify block，exit 4", code: "blocked:no-admit" } };
+  assert.equal(repeatedBlockedVerdict([a, b], b.detail.conclusion, "blocked:no-admit"), true);
+  assert.equal(repeatedBlockedVerdict([a], b.detail.conclusion, "blocked:no-admit"), false);
+  const carried = trailingBlockedVerdictEvents([a, b]);
+  assert.equal(carried.length, 2);
+  assert.equal(carried[0].code, "blocked:no-admit");
 });
 
 test("同结论连续两次判真；中间普通结论打断 streak", () => {

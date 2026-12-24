@@ -2956,6 +2956,10 @@ export async function main() {
     // 1.3：PG 行 phase 是候选真源——draft/终态行不进调度清单。
     const pgRow = pgRowById.get(id);
     if (pgRow && (pgRow.phase === "draft" || isTerminalChangePhase(pgRow.phase))) return false;
+    // landed 的交付已经在 main：除 steward 收口轮外，不能再让残留的
+    // implement/verify/merge 卡把它拉回 pool/rework/first_dispatch 重跑
+    // （2026-12-25 实测 fix-judge 等 7 个 landed change 仍在反复烧回合）。
+    if (pgRow && pgRow.phase === "landed" && !stewardMode) return false;
     return true;
   }).map((changeId) => {
     const repo = repoOf(changeId);

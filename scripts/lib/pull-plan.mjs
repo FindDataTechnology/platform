@@ -106,10 +106,12 @@ function redoTargetsOfCards(cards = []) {
  * 规则（顺序即优先级）：
  *   1. 终态（archived/cancelled）或未知/draft phase → null
  *   2. envGatedOnly → null（只剩环境门尾巴，不在派发面）
+ *   2.5 phase=landed → 只有 admit 通过的 steward 收口可领；否则 null（交付已在
+ *       main，不能用残留的 implement/verify/merge 卡再烧返修/合并回合）
  *   3. planGaps 非空 → first_dispatch（PG 声明了任务但台账缺卡）
  *   4. 零卡 → first_dispatch（从未立案的 PG 行，点火）
  *   5. 有阻塞卡且有未完成 implement 卡 → rework；有阻塞但无 implement 可返修 → pool
- *   6. phase 在 landing/landed 或 admitOk 且 merge 卡待办 → steward
+ *   6. phase=landing 或 admitOk 且 merge 卡待办 → steward
  *   7. 还有 live 卡 → pool
  *   8. 否则 null
  */
@@ -124,6 +126,10 @@ export function derivePlanModeOfChange({
   if (TERMINAL_PLAN_PHASES.has(phase)) return null;
   if (phase === "draft") return null;
   if (envGatedOnly) return null;
+  // A landed change's code is already in main. Its stale open implement/review/
+  // verify rows must NOT re-enter pool/rework; only an admission-passing
+  // steward closeout (archive/merge card bookkeeping) may still claim it.
+  if (phase === "landed") return admitOk ? "steward" : null;
   const list = Array.isArray(cards) ? cards.filter(Boolean) : [];
   const gaps = Array.isArray(planGaps) ? planGaps.filter(Boolean) : [];
   if (gaps.length > 0) return "first_dispatch";
@@ -140,7 +146,7 @@ export function derivePlanModeOfChange({
   if (blockedAny && redo.length > 0) return "rework";
   if (blockedAny) return "pool";
   const mergeDue = Boolean(mergeCard) && LIVE_CARD_STATUSES.has(mergeCard.status);
-  if ((mergeDue && admitOk) || phase === "landing" || phase === "landed") return "steward";
+  if ((mergeDue && admitOk) || phase === "landing") return "steward";
   const live = nonMerge.some((c) => LIVE_CARD_STATUSES.has(c.status));
   if (live) return "pool";
   return null;
