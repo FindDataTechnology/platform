@@ -83,6 +83,7 @@ test("fleet: requires.project routes only to a node that hosts the project", asy
   assert.equal(seen.a ?? 0, 0);
   assert.equal(store.getTask("wire-task").leaseHolder, null, "lease released after commit");
   assert.equal(store.listRecords("run", { taskId: "wire-task" })[0].executor, "tool-b", "claimed and run by the node that hosts the project");
+  assert.equal(store.getTask("wire-task").lastHolder, "node-b", "settled task keeps the machine that executed it (leaseHolder cleared, lastHolder kept)");
 });
 
 test("fleet: requires.node pins one node id even when both nodes host the same project", async () => {

@@ -68,7 +68,7 @@ function viewTask(task) {
     lastRunAt: task.lastRunAt ?? null,
     lastRunState: task.lastRunState ?? null,
     nextAt: task.nextAt ?? null,
-    node: task.leaseHolder ?? null,
+    node: task.leaseHolder ?? task.lastHolder ?? null,
     acceptance: task.acceptance ?? [],
     verdict: task.verdict ?? null,
     evidence: task.evidence ?? null,

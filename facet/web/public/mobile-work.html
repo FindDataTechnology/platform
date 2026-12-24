@@ -19,8 +19,8 @@
   button.primary { background: #1f4fd8; border-color: #2f62f0; color: #fff; font-weight: 600; }
   button.danger { color: #ffb3b3; border-color: #5a2b33; background: #2a161a; }
   button:disabled { opacity: .45; cursor: default; }
-  main { padding: 4px 12px calc(28px + env(safe-area-inset-bottom)); display: grid; gap: 14px; }
-  section { background: var(--panel); border: 1px solid #202a38; border-radius: 14px; padding: 12px 12px; }
+  main { padding: 4px 12px calc(28px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  section { min-width: 0; background: var(--panel); border: 1px solid #202a38; border-radius: 14px; padding: 12px 12px; }
   section h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
   section h2 .count { color: var(--muted); font-weight: 400; font-size: 12px; }
   .empty { color: var(--muted); font-size: 13px; padding: 6px 0; }
@@ -361,7 +361,7 @@
     const body = $("detail-body");
     body.textContent = "";
     const verdictItems = (t.verdict && t.verdict.items) || [];
-    body.append(
+    const rows = [
       el("div", { class: "line" },
         el("span", { class: "k" }, "状态"), el("span", { class: "v" }, statePill(t.state), t.stateReason ? ` ${t.stateReason}` : "")),
       detailLine("项目", t.project),
@@ -372,7 +372,8 @@
       detailLine("验收", verdictItems.length ? verdictItems.map((i) => `${i.id}:${i.outcome}`).join(" · ") : null),
       detailLine("报错", t.error),
       el("div", { class: "line" }, el("span", { class: "k" }, "指令"), el("span", { class: "v" }, t.prompt || "")),
-    );
+    ].filter(Boolean);
+    body.append(...rows);
     if (doc.output) body.append(el("pre", { text: doc.output }));
     const cancelBtn = $("detail-cancel");
     cancelBtn.hidden = TERMINAL.has(t.state);

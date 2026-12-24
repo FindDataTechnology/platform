@@ -1,7 +1,7 @@
 # 产品蓝图：multi-machine-dev-fleet（多机共同开发 · 执行面开放）
 schema: product-blueprint/v1
-version: 1
-updated: 2026-12-18
+version: 2
+updated: 2026-12-25
 
 vision: >-
   本地代码通过知库变成可按仓库与提交定位的上下文，Windows 执行机通过 facet/tide
@@ -24,6 +24,8 @@ outcomes:
     text: 实施可在 Windows，完成判据仍由 GitHub CI + tide reader 统一裁决
   - id: O5
     text: 节点掉线后租约超时回收，在线卡不被误判
+  - id: O6
+    text: 一个用户在多台机器登录后，可在手机按项目把任务派到承载该项目的机器执行并看到结果
 
 roles:
   - id: r-operator
@@ -170,7 +172,34 @@ user_stories:
         when: 回收器扫描
         then: 卡保持 running，负例=按固定时间误杀长跑验证卡
 
+  - id: us-mm-project-routing-mobile
+    title: 项目维度多机路由与手机控制面
+    as_a: 操作者
+    i_want: 在手机上看到每台机器承载哪些项目、按项目派任务，并在任务详情里看到是哪台机器执行的与模型输出
+    so_that: 一个用户在多台机器分别登录豆包 / Marvis 后，可以在手机上按项目控制不同机器上的不同项目
+    status: ready
+    roles: [r-operator]
+    links:
+      changes:
+        - facet-work-projects-mobile
+    acceptance:
+      - id: ac-mm-pm-1
+        given: 三台 WinServer 的 `facet work up` 心跳声明了各自 projects 与 harness（win-xinru2 → facet / doubao-cdp，win-chengsi → fd-wire / marvis-cdp，win-xinru3 未声明项目）
+        when: 手机页面或 GET /api/facet/mobile/machines 读取机器与项目列表
+        then: 列出三台在线机器及各自 capabilities / projects / harness，项目列表给出每个项目的承载机器与 harness；未声明项目的节点不抢项目卡（跳过 capability_mismatch）
+      - id: ac-mm-pm-2
+        given: 共享 work 账本里有 requires.project 的任务
+        when: 经 POST /api/facet/mobile/work 给 project=facet 或 fd-wire 派任务
+        then: 任务只由声明该项目的节点领取，并在其 project 映射的工作目录起 harness 会话、结算 committed；无节点承载的项目返回 409 project_unhosted，不静默改派本机
+      - id: ac-mm-pm-3
+        given: 390×844 手机视口打开 /mobile-work.html，后端为已接入共享账本与三台真机的 facet host
+        when: 在页面上选项目「发任务」并等待详情轮询
+        then: 任务详情到终态「已完成」，显示实际执行机器名与含令牌的模型输出，终态隐藏取消按钮，关闭后最近任务列表出现该单；页面无横向溢出、无脚本错误（真 Chrome 脚本 scripts/browser-check-mobile-work.mjs 两台机器各跑通一次）
+
 history:
+  - version: 2
+    date: 2026-12-25
+    note: 新增 us-mm-project-routing-mobile 与 O6——用户要的是「一个用户在手机上按项目控制不同机器上的不同项目」：facet 层 pack 无关的 project 维度路由（requires.project/node、节点声明 projects/harness、按项目 cwd）+ 手机控制面 API 与 /mobile-work.html 页面；真机三台 + 真 Chrome 视口验收通过，挂 change facet-work-projects-mobile（特殊处置 fix 车道交付）。
   - version: 1
     date: 2026-12-18
     note: 用户提出三台 Tencent WinServer + windows-admin 作为多机执行面，代码经知库开放，facet/tide 共同开发；先立蓝图，不改实现

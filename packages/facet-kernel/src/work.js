@@ -1422,6 +1422,10 @@ export function createWorkEngine({
     const fence = { key: leaseKey, generation: lease.lease.generation };
     try {
       task.leaseHolder = holder;
+      // The settling pass clears `leaseHolder`; keep who last ran the card so
+      // the read face (e.g. the phone's task detail) can still say which
+      // machine executed it after it reaches a terminal state.
+      task.lastHolder = holder;
       task.leaseExpiresAt = lease.lease.expiresAt;
       patch(task, "leased", { updatedAt: nowMs });
       patch(task, "working", { updatedAt: nowMs });

@@ -231,3 +231,13 @@ PORT=3399 HOST=127.0.0.1 DATA_ROOT=/tmp/facet-mobile-data FACET_WEB_DIST=<含 mo
    - win-xinru3 tick 22:49:30.599Z：`triggers:[]`、`skipped:[两张均 capability_mismatch]`（未声明 projects → 一张也不抢）。
 4. 手机 API 读回：`GET /api/facet/mobile/work/m-my25lrk0-7lz4` → `state=committed, verdict=pass, output="MOBILE-FACET-TWO"`；`m-my25lrm6-zoxq` → `state=committed, verdict=pass, output="MOBILE-FDWIRE-TWO"`。两台机器在同一 ~5 秒窗口各自 committed（doubao-cdp 与 marvis-cdp 真并发），`/api/facet/mobile/machines` 同步显示 win-xinru2=online/facet、win-chengsi=online/fd-wire、win-xinru3=online/[]。
 5. 单元/集成：`node --test test/facet-work-engine.test.mjs test/facet-work-dispatch-evidence.test.mjs test/facet-work-projects.test.mjs facet/cli/work-commands.test.mjs` → 49/48 pass/0 fail；`node --test scripts/test-facet-mobile-work.mjs scripts/test-facet-mobile-dispatch.test.mjs` 及 `scripts/test-facet-mobile-dispatch.mjs` 31/31 绿；dist bundle 本地 fake ACP 复跑 `session/new cwd=<项目目录>` 通过；`/mobile-work.html` 由 facet host 返回 200（19,343 B）。
+
+### 11.5 真浏览器验收与终态机器名（2026-12-25 07:00–07:10 CST）
+
+- **页面修复**：390×844 手机视口下 `main{display:grid}` 的隐式 auto 列被 `#tasks` 里 nowrap 长标题撑到 589px（`innerWidth=589`）。改为 `main { grid-template-columns: minmax(0,1fr) }` + `section { min-width:0 }` 后 `innerWidth=390 / scrollWidth=390`。
+- **终态可读执行机器**：结算会清 `leaseHolder`，之前详情只能显示「等待机器领取」。内核在领取时同时写 `task.lastHolder = holder`（`packages/facet-kernel/src/work.js` 领取段），`facet/mobile-work-routes.js` 的 `viewTask` 输出 `node = leaseHolder ?? lastHolder`；详情页空字段不再渲染成 `null`（`detailLine` 返回 null 被 `body.append` 当文本）。三台 WinServer 因此再升级一次 bundle（4,638,805 B，`C:\facet\cache\facet.js` → dist，备份 `.bak-prelastholder`，重启 `FacetWorkNode`）。
+- **验收脚本**：`scripts/browser-check-mobile-work.mjs`（真 Chrome `channel:"chrome"`，390×844 isMobile hasTouch dpr2；真派单→详情轮询到 committed→输出含令牌→显示实际机器名→终态隐藏取消→关闭→最近任务列表→后端复核→pageerror=0）。
+  - `FACET_BASE=http://127.0.0.1:3399 node scripts/browser-check-mobile-work.mjs` → `MOBILE_WORK_BROWSER_OK token=PAGE-FACET-MY26AQAV task=m-my26as52-mwdv`（facet → win-xinru2 / doubao-cdp，20 条 PASS）
+  - `FACET_BASE=http://127.0.0.1:3399 MOBILE_WORK_PROJECT=fd-wire node scripts/browser-check-mobile-work.mjs` → `MOBILE_WORK_BROWSER_OK token=PAGE-FDWIRE-MY269UL9 task=m-my269wfr-6yvd`（fd-wire → win-chengsi / marvis-cdp）
+  - 截图：`/tmp/mobile-work-browser.png`、`/tmp/mobile-work-browser-fdw.png`（总览 `*-overview.png`）
+- **Tide 登记**：`product-blueprints/multi-machine-dev-fleet.yaml` 升 v2（O6 + `us-mm-project-routing-mobile`），change `facet-work-projects-mobile`（proposal/tasks/tasks.yaml/spec delta），`node scripts/check-product-blueprint.mjs --strict …` 与 `openspec validate facet-work-projects-mobile --strict` 通过。
