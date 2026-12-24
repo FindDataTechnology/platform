@@ -34,6 +34,7 @@ import { promoteRoomConclusionToDecision, RoomDecisionError } from "../../room-t
 import { newWidgetToken, newSiteSecret, verifyWidgetToken, hostAllowed, signGuestPass, verifyGuestPass, verifyIdentify, guestRefFor } from "./guest-auth.js";
 import { mintDeeplink, redeemDeeplink, verifyDeeplink, isDeeplinkPurpose, DEEPLINK_PURPOSES } from "./deeplink.js";
 import { registerZhiyuImBridge } from "./im-bridge.js";
+import { registerZhiyuCommAdapter } from "./comm-adapter.js";
 import { registerZhiyuCaptureIngest } from "./capture-ingest.js";
 import { registerMeetingAgentRoutes } from "./meeting-agent-routes.js";
 import { mintLivekitToken } from "./livekit-token.js";
@@ -2859,6 +2860,17 @@ export function registerZhiyuRoutes(app, {
     seeder: accountRoomSeeder,
     // Bind every machine caller to the cell owner the token proves, so a room
     // can only be read/written by the tenant that owns it.
+    cellOwnerOf,
+  });
+
+  // ── Comm adapter machine lane (add-zhiyu-agent-comm-adapter) ───────────────
+  // One-way projection of the platform agent_messages ledger onto the room
+  // timeline: per-cell credential + owner check, idempotent on messageId,
+  // and deliberately NOT wired to humanMessageHook/callAgent (a projection
+  // must never start an agent turn).
+  registerZhiyuCommAdapter(app, {
+    store,
+    secret: guestSecret || secret,
     cellOwnerOf,
   });
 
