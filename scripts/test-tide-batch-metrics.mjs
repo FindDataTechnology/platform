@@ -31,6 +31,7 @@ test("batch metrics：批内并行度 / 落地等待 / CI 冻结 / rework 占比
     CREATE TABLE task_events (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT, kind TEXT, detail TEXT, at INTEGER);
     CREATE TABLE task_ledger (task_id TEXT PRIMARY KEY, change_id TEXT, status TEXT, created_at INTEGER, updated_at INTEGER, waiting_since INTEGER);
     CREATE TABLE task_claims (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT, started_at INTEGER, closed_at INTEGER);
+    CREATE TABLE session_budget (session_id TEXT PRIMARY KEY, task_id TEXT, opened_at INTEGER, closed_at INTEGER, close_reason TEXT);
   `;
   execFileSync("sqlite3", [file, ddl], { encoding: "utf8" });
   const q = (s) => JSON.stringify(s).replace(/'/g, "''");
@@ -54,6 +55,9 @@ test("batch metrics：批内并行度 / 落地等待 / CI 冻结 / rework 占比
       ('b--1.1', 'task.skip_ci_pending', '${q({ reason: "gate_missing_ci_only" })}', ${now - 4 * H}),
       ('b--1.1', 'task.transition', '${q({ to: "running" })}', ${now - 2 * H}),
       ('b--1.1', 'task.skip_ci_pending', '${q({ reason: "gate_missing_ci_only" })}', ${now - 1.5 * H}),
+      -- 强制关波遗留：同一张卡两条事件（事件数≠卡数）
+      ('b--1.1', 'task.wave_forced_closed', '{}', ${now - 1.2 * H}),
+      ('b--1.1', 'task.wave_forced_closed', '{}', ${now - 1.1 * H}),
       -- rework：1 forced_redo / 4 settled
       ('a--1.1', 'task.forced_redo', '{}', ${now - 2 * H}),
       ('a--1.1', 'task.settled', '{}', ${now - 2 * H}),
@@ -65,6 +69,9 @@ test("batch metrics：批内并行度 / 落地等待 / CI 冻结 / rework 占比
       ('a--2.1', 'task.claimed', '${q({ mode: "rework" })}', ${now - 2.5 * H}),
       ('b--1.1', 'task.claimed', '${q({ mode: "rework" })}', ${now - 4 * H}),
       ('b--1.1', 'task.claimed', '${q({ mode: "pool" })}', ${now - 1 * H});
+    INSERT INTO session_budget (session_id, task_id, opened_at, closed_at, close_reason) VALUES
+      ('s1', 'a--1.1', ${now - 3 * H}, ${now - 2 * H}, 'settle'),
+      ('s2', 'b--1.1', ${now - 2 * H}, ${now - 1 * H}, 'stale_reap');
   `;
   execFileSync("sqlite3", [file, sql], { encoding: "utf8" });
   try {
@@ -86,15 +93,23 @@ test("batch metrics：批内并行度 / 落地等待 / CI 冻结 / rework 占比
     assert.equal(m.merge_backlog_cards, 1);
     approx(m.merge_backlog_hours, 2, 0.05, "merge 存量等待");
 
-    // 3) CI 连带冻结：已结束 2h + 进行中 1.5h，1 张卡
+    // 3) CI 连带冻结：已结束 2h + 进行中 1.5h，1 张卡；skip 事件 2 条但按卡去重也是 1 张
     approx(m.ci_collateral_wait_hours, 2, 0.05, "CI 冻结已结束");
     approx(m.ci_wait_ongoing_hours, 1.5, 0.05, "CI 冻结进行中");
     assert.equal(m.ci_wait_cards, 1);
+    assert.equal(m.ci_skip_events, 2, "skip_ci_pending 事件条数（暴露事件洪水）");
+    assert.equal(m.ci_skip_cards, 1, "skip_ci_pending 按卡去重");
 
     // 4) rework：1/4=25%；claimed.mode=rework 3/4=75%；slot share 透传
     approx(m.rework_settled_ratio, 25, 0.1, "rework settled 占比");
     approx(m.rework_claim_share, 75, 0.1, "rework claim 占比");
     assert.equal(m.rework_slot_share, 79.2);
+
+    // 5) 干扰源：强制关波 2 事件/1 卡；stale_reap 1h / 总会话 2h = 50%
+    assert.equal(m.forced_closed_events, 2);
+    assert.equal(m.forced_closed_cards, 1);
+    assert.equal(m.stale_reap_slot_hours, 1);
+    approx(m.stale_reap_slot_share, 50, 0.1, "stale_reap 槽时占比");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -116,6 +131,11 @@ test("batch metrics：空台账返回结构完整、不抛错", () => {
     assert.equal(m.intra_change_concurrency, null);
     assert.equal(m.landing_wait_share_p50, null);
     assert.equal(m.ci_collateral_wait_hours, 0);
+    assert.equal(m.ci_skip_events, 0);
+    assert.equal(m.ci_skip_cards, 0);
+    assert.equal(m.forced_closed_cards, 0);
+    assert.equal(m.stale_reap_slot_hours, 0);
+    assert.equal(m.stale_reap_slot_share, null);
     assert.equal(m.rework_settled_ratio, null);
     assert.equal(m.rework_slot_share, null);
   } finally {

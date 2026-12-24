@@ -415,6 +415,9 @@ const BATCH_SERIES = [
   { key: "intra_change_concurrency", label: "批内并行度", unit: "×", digits: 2 },
   { key: "landing_wait_share_p50", label: "落地等待占比 p50", unit: "%", digits: 1 },
   { key: "ci_collateral_wait_hours", label: "CI 连带冻结", unit: "h", digits: 1 },
+  { key: "ci_skip_events", label: "CI 冻结事件（暴露重复刷事件）", unit: "条", digits: 0 },
+  { key: "forced_closed_cards", label: "强制关波遗留卡", unit: "张", digits: 0 },
+  { key: "stale_reap_slot_share", label: "stale 回收槽时占比", unit: "%", digits: 1 },
   { key: "rework_slot_share", label: "rework 槽时占比", unit: "%", digits: 1 },
 ];
 const batchNum = (v, digits) => (v == null ? "—" : Number(v).toFixed(digits));
@@ -441,6 +444,10 @@ function renderBatchMetrics(rows, latest) {
     card("落地等待 p90", batchNum(b.landing_wait_p90_min, 0), "min"),
     card("CI 连带冻结", batchNum(b.ci_collateral_wait_hours, 1), "h", (b.ci_collateral_wait_hours ?? 0) > 0 ? "warn" : "good"),
     card("CI 在等", batchNum(b.ci_wait_ongoing_hours, 1), "h", (b.ci_wait_ongoing_hours ?? 0) > 0 ? "warn" : ""),
+    card("CI 等待卡", batchNum(b.ci_wait_cards, 0), "张"),
+    card("CI 冻结事件/卡", batchNum(b.ci_skip_events, 0) + " / " + batchNum(b.ci_skip_cards, 0), "", (b.ci_skip_events ?? 0) > (b.ci_skip_cards ?? 0) * 2 ? "warn" : ""),
+    card("强制关波遗留", batchNum(b.forced_closed_cards, 0), "张", (b.forced_closed_cards ?? 0) > 0 ? "warn" : "good"),
+    card("stale 回收槽时", batchNum(b.stale_reap_slot_hours, 1), "h", (b.stale_reap_slot_hours ?? 0) > 0 ? "warn" : ""),
     card("merge 积压", batchNum(b.merge_backlog_hours, 1), "h"),
     card("rework 槽时占比", batchNum(b.rework_slot_share, 1), "%", (b.rework_slot_share ?? 0) > 50 ? "warn" : ""),
     card("rework 卡级占比", batchNum(b.rework_settled_ratio, 1), "%"),
@@ -470,8 +477,13 @@ async function refreshEval() {
       card("执行中位", t(x.exec_p50), "min"),
       card("判据等待", t(x.gate_wait_p50), "min"),
       card("代码级 gate 通过", x.gate_pass_code == null ? "—" : x.gate_pass_code + "%", "", x.gate_pass_code != null && x.gate_pass_code < 85 ? "bad" : "good"),
-      card("CI 基础设施红", t(x.gate_infra_red), "次", (x.gate_infra_red ?? 0) > 0 ? "warn" : ""),
-      card("槽时/卡", t(x.slot_hours_per_card), "槽时"),
+      card("CI 基础设施红", t(x.gate_infra_red) + (x.gate_infra_red_share == null ? "" : "（" + t(x.gate_infra_red_share) + "%）"), "次", (x.gate_infra_red ?? 0) > 0 ? "warn" : ""),
+      card("流式槽时/卡", t(x.slot_hours_per_card), "槽时", (x.slot_hours_per_card ?? 0) > 10 ? "warn" : ""),
+      card("单卡归因槽时", t(x.slot_hours_per_card_attributed), "槽时", "剔同日 done 腰斩失真"),
+      card("归因剔 stale 回收", t(x.slot_hours_per_card_attributed_effective), "槽时"),
+      card("stale 回收槽时", x.stale_reap_minutes_pct == null ? "—" : x.stale_reap_minutes_pct + "%", "", (x.stale_reap_minutes_pct ?? 0) > 30 ? "warn" : ""),
+      card("CI 冻结卡", t(x.ci_pending_cards), "张", (x.ci_pending_cards ?? 0) > 0 ? "warn" : ""),
+      card("强制关波遗留", t(x.forced_closed_cards), "张", (x.forced_closed_cards ?? 0) > 0 ? "warn" : ""),
       card("槽位有效占用", x.slot_util_pct == null ? "—" : x.slot_util_pct + "%", "", (x.slot_util_pct ?? 0) < 50 ? "warn" : "good"),
       card("会话数", t(x.sessions), "个"),
       card("stale_reap", x.stale_reap_pct == null ? "—" : x.stale_reap_pct + "%", "", (x.stale_reap_pct ?? 0) > 25 ? "warn" : ""),
@@ -480,8 +492,8 @@ async function refreshEval() {
     $("ev-code").textContent = x.gate_pass_code == null ? "—" : x.gate_pass_code + "%";
     $("ev-util").textContent = x.slot_util_pct == null ? "—" : x.slot_util_pct + "%";
     $("ev-at").textContent = r.generatedAt ? new Date(r.generatedAt).toLocaleTimeString() : "—";
-    const tr = rows.map((d) => `<tr><td>${d.bucket}${d.partial_day ? "（部分）" : ""}</td><td>${t(d.done_cards)}</td><td>${t(d.done_cards_aligned)}</td><td>${t(d.queue_wait_p50)}</td><td>${t(d.exec_p50)}</td><td>${t(d.gate_wait_p50)}</td><td>${t(d.cycle_p50)}</td><td>${t(d.gate_pass_raw)}%</td><td>${t(d.gate_infra_red)}</td><td><b>${t(d.gate_pass_code)}%</b></td><td>${t(d.sessions)}</td><td>${t(d.stale_reap_pct)}%</td><td>${t(d.slot_hours_per_card)}</td><td>${t(d.noop_pct)}%</td><td>${t(d.refusals)}</td></tr>`).join("");
-    $("evalTable").innerHTML = `<table><thead><tr><th>日期</th><th>完成</th><th>同刻</th><th>排队</th><th>执行</th><th>判据等</th><th>周期</th><th>gate原始%</th><th>溶CI</th><th>代码过%</th><th>会话</th><th>stale%</th><th>槽时/卡</th><th>noop%</th><th>拒绝</th></tr></thead><tbody>${tr}</tbody></table>`;
+    const tr = rows.map((d) => `<tr><td>${d.bucket}${d.partial_day ? "（部分）" : ""}</td><td>${t(d.done_cards)}</td><td>${t(d.done_cards_aligned)}</td><td>${t(d.queue_wait_p50)}</td><td>${t(d.exec_p50)}</td><td>${t(d.gate_wait_p50)}</td><td>${t(d.cycle_p50)}</td><td>${t(d.gate_pass_raw)}%</td><td>${t(d.gate_infra_red)}${d.gate_infra_red_share == null ? "" : "（" + t(d.gate_infra_red_share) + "%）"}</td><td><b>${t(d.gate_pass_code)}%</b></td><td>${t(d.sessions)}</td><td>${t(d.stale_reap_pct)}%</td><td>${t(d.slot_hours_per_card)}</td><td>${t(d.slot_hours_per_card_attributed)}</td><td>${t(d.slot_hours_per_card_attributed_effective)}</td><td>${t(d.ci_pending_cards)}</td><td>${t(d.forced_closed_cards)}</td><td>${t(d.noop_pct)}%</td><td>${t(d.refusals)}</td></tr>`).join("");
+    $("evalTable").innerHTML = `<table><thead><tr><th>日期</th><th>完成</th><th>同刻</th><th>排队</th><th>执行</th><th>判据等</th><th>周期</th><th>gate原始%</th><th>溶CI</th><th>代码过%</th><th>会话</th><th>stale%</th><th>流式槽时/卡</th><th>归因槽时/卡</th><th>归因剔stale</th><th>CI冻卡</th><th>强关卡</th><th>noop%</th><th>拒绝</th></tr></thead><tbody>${tr}</tbody></table>`;
     renderBatchMetrics(rows, x);
     $("evalerr").textContent = "";
   } catch (e) { $("evalerr").textContent = "读取 /api/tide/eval 失败：" + (e && e.message ? e.message : e); }
