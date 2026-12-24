@@ -78,9 +78,11 @@ test("Chat defaults to the store-bound turn and only switches when on", () => {
   const chat = read("components/chat-kit/Chat.tsx");
   assert.match(chat, /import \{ AssistantTurnKit \} from "\.\/AssistantTurnKit"/);
   assert.match(chat, /const KIT_COMPONENTS = chatKitComponentsEnabled\(\)/);
-  assert.match(chat, /KIT_COMPONENTS \? \(\s*<AssistantTurnKit turn=\{assistantTurn\} \/>\s*\) : \(\s*<AssistantTurn/);
+  // conversation-multi-agent-ux 合并后按 role 卡片渲染（assistantTurn），
+  // 标志开着走 kit，默认分支仍是 store-bound 的 AssistantTurn。
+  assert.match(chat, /KIT_COMPONENTS \? \(\s*<AssistantTurnKit turn=\{assistantTurn\} \/>/);
   // The default branch is the untouched store-bound component.
-  assert.match(chat, /<AssistantTurn\s+turn=\{assistantTurn\}/);
+  assert.match(chat, /\) : \(\s*<AssistantTurn\s+turn=\{assistantTurn\}/);
 });
 
 test("flag ON renders the published kit component through the adapter", () => {

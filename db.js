@@ -2132,6 +2132,9 @@ const MIGRATIONS = [
     // conversation-multi-agent-ux 1.4: persist turn-level metadata (speaker, usage, usageDetail, mentionTarget)
     // on chat_messages. Additive and nullable — pre-existing rows read NULL and surface as
     // "unreported" rather than fabricated zeros. JSON text mirrors the `blocks` column pattern.
+    // A legacy cell ledger predates chat_messages (same shape as v151): without
+    // this guard the ADD COLUMN throws "no such table" and takes the whole DB
+    // down (CI test-role-gated-extensions, 2026-12-24).
     apply: (db) => {
       if (!migrationTableExists(db, "chat_messages")) return;
       const cols = new Set(db.prepare("PRAGMA table_info(chat_messages)").all().map((c) => c.name));

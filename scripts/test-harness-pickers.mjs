@@ -36,7 +36,10 @@ test("2.4 install targets are bounded to manifest.harnesses ∩ catalog install 
   const sheet = read("web/src/components/packs/AgentSpecSheet.tsx");
   assert.match(sheet, /installTargets/);
   assert.match(sheet, /installTargets\.map/);
-  assert.match(sheet, /<Select\b/);
+  // DS 组件化（ui-land-20261224）：原生 <select> 换成 @ds/atoms 的 Select 转发层，
+  // 仍是带 <option> 的原生选择控件（安装目标枚举来自 installTargets.map）。
+  assert.match(sheet, /<Select\b[\s\S]*?\{installTargets\.map\(/);
+  assert.match(sheet, /<option\b/);
   const page = read("web/src/components/packs/PackDetailPage.tsx");
   assert.match(page, /installTargets=\{installTargetsFor\(m as PackManifest\)\}/);
 });
@@ -52,6 +55,8 @@ test("2.4 execution picker is bounded to the agent's serving.harness(es), no fre
   const panel = read("web/src/components/packs/PackDeployPanel.tsx");
   assert.match(panel, /executeHarnessesFor\(a\.serving\)/);
   assert.match(panel, /pack-deploy-harness-\$\{a\.id\}/);
-  assert.match(panel, /<Select\b/);
+  // DS 组件化（ui-land-20261224）：同上，Select 转发层 + 原生 <option>。
+  assert.match(panel, /<Select\b[\s\S]*?executeHarnessesFor\(a\.serving\)\.map\(/);
+  assert.match(panel, /<option\b/);
   assert.equal(/任意 harness/i.test(panel), false, "free-text harness field absent");
 });
