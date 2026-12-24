@@ -68,4 +68,4 @@
 - 定向测试：`node --test scripts/test-tide-retro.mjs lib/facet-metric-ontology.test.mjs facet/cli/metrics-commands.test.mjs facet/assistant.test.mjs` → 20/20 通过；`biome check` 8 个 JS 文件 0 错。
 - 真实 PG 对拍：见 §1 表；`tide-eval-report.mjs --days 3 --json` 与 retro 新口径逐日一致。
 - 运行面同步：`paas-tide-arch-sweep-wt`（launchd `cloud.finddata.tide-retro` / `cloud.finddata.facet-metrics` 指向的运行树）与 `paas-tide-local-wt`（facet 3155 运行树）按文件同步；重启/触发 `tide-retro` 与 `facet metrics snapshot` 后核对 `~/.facet/tide-retro-report.md` 与 `~/.facet/metrics/snapshots.json` 含新字段与 coverage。
-- 未做（后续）：§3 止血第 1–4 项的代码/运维落地；`facet-metrics-ontology` / `tide-runtime-snapshot` change 归档；L3 `retro.*` collector 注册；L4 `blueprint_progress`；承诺链并入 ontology/landing 闭环。
+- 后续进展（2026-12-25）：`facet-metrics-ontology` / `tide-runtime-snapshot` change 已归档；L3 `retro.*` 12 项与 L4 `blueprint_progress` 6 项已注册为 facet collector（`lib/facet-retro-collector.js` / `lib/facet-blueprint-collector.js`，`facet metrics snapshot` 实测 coverage 51/51 ok）。仍未做：§3 止血第 1–4 项的代码/运维落地；承诺链并入 ontology/landing 闭环。
