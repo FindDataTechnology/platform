@@ -187,11 +187,37 @@ test('quota cannot retire its management API while the inline execution face is 
 
 test('base teardown is refused while any face is still open', { skip: !LEDGER_PRESENT && 'prose face absent from public snapshot' }, () => {
   const model = ledgerModel();
+  // v2 收口后六面都是 decommissioned（closed）；要试「还有 open 面」得先把一面拉回 pending。
+  model.faces.find((face) => face.id === 'catalog_read').status = 'pending';
   model.base_teardown = {
     decision: 'allowed',
     evidence: { mongo_export: 'dump.gz', mongo_sha256: 'abc', restore_drill: '2026-12-11' },
   };
   assert.ok(codesFor(model).includes('E_BASE_TEARDOWN'));
+});
+
+test('v2: a decommissioned face with an unwaived false gate is red', { skip: !LEDGER_PRESENT && 'prose face absent from public snapshot' }, () => {
+  const model = ledgerModel();
+  const catalog = model.faces.find((face) => face.id === 'catalog_read');
+  catalog.gates_waived = []; // seven_day_zero=false 还在，但没给理由
+  const codes = codesFor(model);
+  assert.ok(codes.includes('E_DECOMMISSION_UNWAIVED'), `E_DECOMMISSION_UNWAIVED expected, got ${codes.join(',')}`);
+});
+
+test('v2: a decommissioned face cannot waive the four evidence gates', { skip: !LEDGER_PRESENT && 'prose face absent from public snapshot' }, () => {
+  const model = ledgerModel();
+  const gateway = model.faces.find((face) => face.id === 'mcp_gateway');
+  gateway.gates.capability_probe = false;
+  gateway.gates_waived = [...(gateway.gates_waived ?? []), { gate: 'capability_probe', reason: '想省事' }];
+  const codes = codesFor(model);
+  assert.ok(codes.includes('E_GATE_MISSING'), `E_GATE_MISSING expected, got ${codes.join(',')}`);
+});
+
+test('v2: decommissioned faces without a completed decommission block are red', { skip: !LEDGER_PRESENT && 'prose face absent from public snapshot' }, () => {
+  const model = ledgerModel();
+  delete model.decommission;
+  const codes = codesFor(model);
+  assert.ok(codes.includes('E_DECOMMISSION'), `E_DECOMMISSION expected, got ${codes.join(',')}`);
 });
 
 test('base teardown is refused without export evidence even when all faces are closed', () => {

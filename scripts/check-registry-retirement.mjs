@@ -29,9 +29,28 @@ import { fileURLToPath } from 'node:url';
 import { isEntrypoint } from './lib/entrypoint.mjs';
 
 export const LEDGER_PATH = 'docs/registry-retirement-ledger.md';
-export const SCHEMA = 'registry-retirement-ledger/v1';
+export const SCHEMA = 'registry-retirement-ledger/v2';
 export const FRESHNESS_DAYS = 7;
 export const MIN_ROUTES = 30;
+
+// v2 (2026-12-24): the user decided a whole-stack decommission instead of the
+// face-by-face D6 walk (no 7-day observation window). These gates still must be
+// true for a `decommissioned` face; the rest may be false only with a written
+// waiver in face.gates_waived.
+export const DECOMMISSION_REQUIRED_GATES = [
+  'consumers_cleared',
+  'data_export',
+  'rollback',
+  'capability_probe',
+];
+export const DECOMMISSION_EVIDENCE_KEYS = [
+  'cutover_probe',
+  'consumers_scan',
+  'mongo_export',
+  'mongo_sha256',
+  'restore_drill',
+  'rollback_anchor',
+];
 
 // The six faces of design D2. audit_ledger is rank 0 = pilot, not "face 1".
 export const REQUIRED_FACES = [
@@ -69,9 +88,10 @@ export const STATUSES = new Set([
   'blocked',
   'zero_use_removal',
   'retired',
+  'decommissioned', // v2: 随宿主整栈下线（decommission 块必须 completed；假闸门要 gates_waived 理由）
 ]);
 
-const CLOSED = new Set(['retired', 'zero_use_removal']);
+const CLOSED = new Set(['retired', 'zero_use_removal', 'decommissioned']);
 
 // ── parsing ────────────────────────────────────────────────────────────────
 
@@ -243,7 +263,36 @@ export function validateLedger(model, { now = new Date() } = {}) {
         fail('E_GATE_MISSING', `face ${id}: gate "${key}" not recorded`, { face: id, field: key });
       }
     }
-    if (CLOSED.has(face?.status)) {
+    if (face?.status === 'decommissioned') {
+      // v2: whole-stack decommission. The top-level block must be completed, the
+      // four non-waivable gates must be true, and every false gate needs a reason.
+      const declared = model.decommission ?? {};
+      if (declared.status !== 'completed') {
+        fail(
+          'E_DECOMMISSION',
+          `face ${id} is decommissioned but top-level decommission.status is "${declared.status ?? '(missing)'}" (must be "completed")`,
+          { face: id },
+        );
+      }
+      const waivers = Array.isArray(face.gates_waived) ? face.gates_waived : [];
+      const waived = new Map(waivers.map((w) => [w?.gate, w?.reason]));
+      for (const key of GATE_KEYS) {
+        if (gates[key] === true) continue;
+        if (DECOMMISSION_REQUIRED_GATES.includes(key)) {
+          fail(
+            'E_GATE_MISSING',
+            `face ${id} is decommissioned but required gate "${key}" (${GATE_LABELS[key]}) is not true`,
+            { face: id, field: key },
+          );
+        } else if (!isFilled(waived.get(key))) {
+          fail(
+            'E_DECOMMISSION_UNWAIVED',
+            `face ${id} gate "${key}" is false and has no gates_waived reason`,
+            { face: id, field: key },
+          );
+        }
+      }
+    } else if (CLOSED.has(face?.status)) {
       const missing = GATE_KEYS.filter((key) => gates[key] !== true);
       if (missing.length) {
         fail(
@@ -275,11 +324,18 @@ export function validateLedger(model, { now = new Date() } = {}) {
       const exec = face.execution_face;
       const carried = exec.migrated === true || exec.zero_use_proven === true;
       if (!carried) {
-        fail(
-          'E_INLINE_EXECUTION',
-          `face ${id} is ${face.status} but its inline execution face (${exec.name ?? 'unnamed'}) is neither migrated nor proven zero-use`,
-          { face: id },
-        );
+        // v2: a whole-stack decommission may drop the execution face, but only
+        // if the gap is written down explicitly (gap_recorded) — never silently.
+        const gapAllowed = face.status === 'decommissioned' && exec.gap_recorded === true;
+        if (!gapAllowed) {
+          fail(
+            'E_INLINE_EXECUTION',
+            `face ${id} is ${face.status} but its inline execution face (${exec.name ?? 'unnamed'}) is neither migrated nor proven zero-use${
+              face.status === 'decommissioned' ? ' (set execution_face.gap_recorded=true if the gap is recorded)' : ''
+            }`,
+            { face: id },
+          );
+        }
       }
     }
   }
@@ -374,10 +430,45 @@ export function validateLedger(model, { now = new Date() } = {}) {
     if (count > 1) fail('E_ROUTE_DUPLICATE', `route module ${module} listed ${count} times`, { module });
   }
 
+  // 5.5 decommission block (v2): a completed whole-stack decommission must carry
+  // evidence — probes, consumer scan, export + sha256, restore drill, rollback anchor.
+  const decommission = model.decommission;
+  if (decommission !== undefined) {
+    if (!decommission || typeof decommission !== 'object') {
+      fail('E_DECOMMISSION', 'decommission block is not an object');
+    } else {
+      if (!['none', 'in_progress', 'completed'].includes(decommission.status)) {
+        fail('E_DECOMMISSION', `decommission.status must be none|in_progress|completed, got "${decommission.status}"`);
+      }
+      if (decommission.status === 'completed') {
+        for (const key of ['decided_at', 'summary', 'successor']) {
+          if (!isFilled(decommission[key])) {
+            fail('E_DECOMMISSION', `decommission.completed has no ${key}`);
+          }
+        }
+        if (!parseDate(decommission.decided_at) && isFilled(decommission.decided_at)) {
+          fail('E_DECOMMISSION', `decommission.decided_at "${decommission.decided_at}" is not a date`);
+        }
+        const evidence = decommission.evidence ?? {};
+        for (const key of DECOMMISSION_EVIDENCE_KEYS) {
+          if (!isFilled(evidence[key])) {
+            fail('E_DECOMMISSION_EVIDENCE', `decommission.evidence has no ${key}`);
+          }
+        }
+      }
+    }
+  }
+
   // 6. base teardown: no face left behind, and the data must be recoverable first.
   const teardown = model.base_teardown ?? {};
   const openFaces = faces.filter((face) => !CLOSED.has(face?.status)).map((face) => face.id);
   if (teardown.decision === 'allowed') {
+    if (model.decommission?.status !== 'completed') {
+      fail(
+        'E_BASE_TEARDOWN',
+        `base teardown allowed without a completed decommission block (got "${model.decommission?.status ?? '(missing)'}")`,
+      );
+    }
     if (openFaces.length) {
       fail(
         'E_BASE_TEARDOWN',
