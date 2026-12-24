@@ -18,8 +18,10 @@ export default defineConfig({
     "import.meta.env.VITE_E2E_SEAM": JSON.stringify(process.env.VITE_E2E_SEAM ?? "0"),
   },
   resolve: {
+    dedupe: ["react", "react-dom"],
     alias: {
-      "@ds/atoms": path.resolve(import.meta.dirname, "../../.ds-tooling/ds/atoms"),
+      "@ds/atoms": path.resolve(import.meta.dirname, "src/ds/atoms"),
+      "@ds/blocks": path.resolve(import.meta.dirname, "src/ds/blocks"),
       "@ds/recipes": path.resolve(import.meta.dirname, "src/components/ui/recipes.ts"),
       "@": path.resolve(import.meta.dirname, "src"),
       // The package's exports point at dist (npm-consumer form). Until the

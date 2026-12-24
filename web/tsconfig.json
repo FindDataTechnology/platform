@@ -27,7 +27,8 @@
     ],
     "baseUrl": ".",
     "paths": {
-      "@ds/atoms/*": ["./../../.ds-tooling/ds/atoms/*"],
+      "@ds/atoms/*": ["./src/ds/atoms/*"],
+      "@ds/blocks/*": ["./src/ds/blocks/*"],
       "@ds/recipes": ["./src/components/ui/recipes.ts"],
       "react": ["./node_modules/@types/react"],
       "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime"],

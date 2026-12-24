@@ -43,11 +43,16 @@ const WINDOW_STEP = 50;
 // one build has one shape; OFF keeps the store-bound AssistantTurn.
 const KIT_COMPONENTS = chatKitComponentsEnabled();
 
+type ChatUserTurn = Extract<ChatTurn, { role: "user" }>;
+type ChatAssistantTurn = Extract<ChatTurn, { role: "assistant" }>;
+
 /** Group turns into "conversation rounds": each user turn + its following assistant turns. */
-function groupTurnsIntoRounds(turns: ChatTurn[]): Array<{ user: ChatTurn; assistants: ChatTurn[] }> {
-  const rounds: Array<{ user: ChatTurn; assistants: ChatTurn[] }> = [];
-  let currentUser: ChatTurn | null = null;
-  let currentAssistants: ChatTurn[] = [];
+function groupTurnsIntoRounds(
+  turns: ChatTurn[],
+): Array<{ user: ChatUserTurn; assistants: ChatAssistantTurn[] }> {
+  const rounds: Array<{ user: ChatUserTurn; assistants: ChatAssistantTurn[] }> = [];
+  let currentUser: ChatUserTurn | null = null;
+  let currentAssistants: ChatAssistantTurn[] = [];
 
   for (const t of turns) {
     if (t.role === "user") {

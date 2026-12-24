@@ -47,7 +47,8 @@ import { applyTurnEvent } from "../conversation/turn-stream";
 // Local role-turn extension (conversation-multi-agent-ux D6): speaker attribution,
 // accumulated usage detail, roleTurnId for fan-out routing, and optional
 // mentionTarget for the @ that triggered this card.
-export interface ChatTurn extends Turn {
+// NOTE: kit 的 Turn 是联合类型（user | assistant），不能用 interface 继承；用交叉类型。
+export type ChatTurn = Turn & {
   speaker?: TurnSpeaker;
   usageDetail?: TurnUsageDetail;
   roleTurnId?: string;
@@ -328,10 +329,11 @@ function currentAssistant(turns: TurnWithSendAt[]): AssistantTurnWithSendAt {
 // should have sent role_turn_start first, but we don't drop deltas on race).
 function roleAssistant(turns: TurnWithSendAt[], roleTurnId: string): AssistantTurnWithSendAt {
   const idx = turns.findIndex((t) => t.role === "assistant" && t.roleTurnId === roleTurnId);
-  if (idx >= 0) {
-    const existing = turns[idx];
+  // findIndex 已按 role==="assistant" 过滤；断言给 TS（noUncheckedIndexedAccess）看。
+  const existing = idx >= 0 ? (turns[idx] as AssistantTurnWithSendAt | undefined) : undefined;
+  if (existing) {
     if (existing.streaming) {
-      const clone = { ...existing, blocks: existing.blocks.slice() };
+      const clone: AssistantTurnWithSendAt = { ...existing, blocks: existing.blocks.slice() };
       if (clone.connectionLost) clone.connectionLost = undefined;
       turns[idx] = clone;
       return clone;
@@ -341,7 +343,7 @@ function roleAssistant(turns: TurnWithSendAt[], roleTurnId: string): AssistantTu
     return { ...existing, blocks: existing.blocks.slice() };
   }
   // Not found — create a new role turn (defensive fallback).
-  const fresh: TurnWithSendAt = { id: nextId(), role: "assistant", blocks: [], streaming: true, roleTurnId };
+  const fresh: AssistantTurnWithSendAt = { id: nextId(), role: "assistant", blocks: [], streaming: true, roleTurnId };
   turns.push(fresh);
   return fresh;
 }
@@ -955,9 +957,11 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
     // Exception: an error that arrives while a session switch is pending is
     // the switch's own refusal, never the dismissed run's — it must reach
     // the restore path (perf-session-open).
-    // Exception: role_turn_start and agent_start begin NEW turns, they are
-    // not continuation of a dismissed run and must not be suppressed.
-    const isTurnStart = m.type === "role_turn_start" || m.type === "agent_start";
+    // Exception: role_turn_start opens a NEW role card (multi-agent fan-out),
+    // not a continuation of a dismissed run — it must not be suppressed.
+    // (agent_start stays suppressed: the replay of a dismissed run's
+    // `session_loaded` turnEvents must never resurrect its turn.)
+    const isTurnStart = m.type === "role_turn_start";
     if (
       useChatStore.getState().suppressed &&
       RUN_EVENT_TYPES.has(m.type) &&
@@ -1216,8 +1220,8 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
             // Finalize the specific role turn
             const idx = turns.findIndex((t) => t.role === "assistant" && t.roleTurnId === roleTurnId);
             if (idx >= 0) {
-              const tail = turns[idx];
-              if (tail.streaming) {
+              const tail = turns[idx] as AssistantTurnWithSendAt | undefined;
+              if (tail && tail.streaming) {
                 markActivityEnd(tail);
                 turns[idx] = {
                   ...tail,
@@ -1313,17 +1317,19 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
           if (roleTurnId) {
             const idx = turns.findIndex((t) => t.role === "assistant" && t.roleTurnId === roleTurnId);
             if (idx >= 0) {
-              const target = turns[idx];
-              turns[idx] = {
-                ...target,
-                streaming: false,
-                retry: undefined,
-                connectionLost: undefined,
-                blocks: [
-                  ...target.blocks,
-                  { kind: "error", message: m.message, ...(m.connect ? { connect: m.connect } : {}) },
-                ],
-              };
+              const target = turns[idx] as AssistantTurnWithSendAt | undefined;
+              if (target) {
+                turns[idx] = {
+                  ...target,
+                  streaming: false,
+                  retry: undefined,
+                  connectionLost: undefined,
+                  blocks: [
+                    ...target.blocks,
+                    { kind: "error", message: m.message, ...(m.connect ? { connect: m.connect } : {}) },
+                  ],
+                };
+              }
             }
             const anyStreaming = turns.some((t) => t.role === "assistant" && t.streaming);
             return { turns, isStreaming: anyStreaming };
@@ -1763,8 +1769,8 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
     set((state) => {
       const idx = state.turns.findIndex((t) => t.role === "assistant" && t.roleTurnId === roleTurnId);
       if (idx < 0) return {};
-      const target = state.turns[idx];
-      if (!target.streaming) return {}; // already finalized
+      const target = state.turns[idx] as AssistantTurnWithSendAt | undefined;
+      if (!target || !target.streaming) return {}; // already finalized
       const now = Date.now();
       const turns = state.turns.slice();
       turns[idx] = {

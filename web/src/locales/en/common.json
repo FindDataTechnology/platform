@@ -296,9 +296,9 @@
     "roleMention": {
       "sectionPresets": "Presets",
       "sectionMembers": "Team members",
-      "noMatches": "No roles match",
       "fromFleet": "from {{fleet}}",
-      "current": "current"
+      "current": "current",
+      "noMatches": "No matching roles"
     },
     "cmd": {
       "model": "switch or show the active model",
@@ -368,13 +368,6 @@
       "permissionDenied": "Microphone permission denied",
       "failed": "Transcription failed",
       "dismiss": "Dismiss"
-    },
-    "roleMention": {
-      "sectionPresets": "Presets",
-      "sectionMembers": "Team members",
-      "fromFleet": "from {{fleet}}",
-      "current": "current",
-      "noMatches": "No matching roles"
     }
   },
   "chat": {

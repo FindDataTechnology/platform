@@ -283,7 +283,9 @@ describe("AssistantTurn source: TurnAttribution + usageDetail", () => {
     assert.match(assistantTurnSource, /\? "streaming"/);
     assert.match(assistantTurnSource, /: turn\.interrupted/);
     assert.match(assistantTurnSource, /\? "interrupted"/);
-    assert.match(assistantTurnSource, /: turn\.error/);
+    // conversation kit 的 Turn 没有 error 字段：错误态从 kind:"error" 块推导
+    assert.match(assistantTurnSource, /const hasError = turn\.blocks\.some\(\(b\) => b\.kind === "error"\)/);
+    assert.match(assistantTurnSource, /: hasError/);
     assert.match(assistantTurnSource, /\? "error"/);
     assert.match(assistantTurnSource, /: "done"/);
   });

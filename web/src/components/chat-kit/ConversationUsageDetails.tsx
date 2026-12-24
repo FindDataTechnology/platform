@@ -54,9 +54,9 @@ export function ConversationUsageDetails({ open, onClose, priceTable = [] }: Pro
             type="button"
             onClick={onClose}
             aria-label={t("common.close")}
-            className="p-1 rounded-md hover:bg-muted text-muted-foreground"
+            className="grid h-7 w-7 place-items-center rounded-md hover:bg-muted text-muted-foreground"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
@@ -76,19 +76,19 @@ export function ConversationUsageDetails({ open, onClose, priceTable = [] }: Pro
                   label={t("chat.usageDetails.totalTokens")}
                   value={formatNumber(totalTokens)}
                   icon={<Zap className="h-5 w-5" />}
-                  iconColor="text-yellow-500"
+                  iconColor="text-warning"
                 />
                 <UsageSummaryCard
                   label={t("chat.usageDetails.inputTokens")}
                   value={formatNumber(agg.total.inputTokens)}
                   icon={<Cpu className="h-5 w-5" />}
-                  iconColor="text-blue-500"
+                  iconColor="text-primary"
                 />
                 <UsageSummaryCard
                   label={t("chat.usageDetails.outputTokens")}
                   value={formatNumber(agg.total.outputTokens)}
                   icon={<Cpu className="h-5 w-5" />}
-                  iconColor="text-green-500"
+                  iconColor="text-success"
                 />
                 <UsageSummaryCard
                   label={t("chat.usageDetails.reportedTurns")}

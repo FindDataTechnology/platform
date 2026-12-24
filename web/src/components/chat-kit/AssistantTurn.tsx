@@ -8,7 +8,7 @@ import { memo, useState, useSyncExternalStore } from "react";
 // lucide throughout — no emoji as an icon system (DESIGN.md).
 import { useTranslation } from "react-i18next";
 import { Check, Copy, Loader2, RefreshCw, Square, Terminal, TriangleAlert, Volume2 } from "lucide-react";
-import { groupTurnBlocks, useChatStore, type Turn, fmtTokens, fmtUsageDetail } from "@platform/core";
+import { groupTurnBlocks, useChatStore, type AssistantTurnWithSendAt, fmtTokens, fmtUsageDetail } from "@platform/core";
 import { useBranding } from "@/hooks/useAppConfig";
 import { useVoice } from "@/hooks/useVoice";
 import { speechPlayer, synthesizeSpeech, VoiceError } from "@/lib/voice";
@@ -22,12 +22,13 @@ import { ConnectCta } from "@/components/ConnectCta";
 import { SkillBlock } from "./SkillBlock";
 import { TurnArtifactStrip } from "./TurnArtifactStrip";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 function AssistantTurnBase({
   turn,
   onRegenerate,
 }: {
-  turn: Extract<Turn, { role: "assistant" }>;
+  turn: AssistantTurnWithSendAt;
   // Re-send the last user prompt. Only the LAST assistant turn gets it, and
   // only when that turn is finished (Chat owns the wiring).
   onRegenerate?: () => void;
@@ -42,11 +43,13 @@ function AssistantTurnBase({
   const [copied, setCopied] = useState(false);
 
   // Determine turn status for attribution
+  // 错误态以块为准（kit 的 Turn 没有 error 字段，store 把 error 事件写成 kind:"error" 块）。
+  const hasError = turn.blocks.some((b) => b.kind === "error");
   const turnStatus: TurnStatus = turn.streaming
     ? "streaming"
     : turn.interrupted
       ? "interrupted"
-      : turn.error
+      : hasError
         ? "error"
         : "done";
 

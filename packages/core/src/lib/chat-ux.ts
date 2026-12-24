@@ -13,7 +13,7 @@ export function mentionTriggerAt(text: string, caret: number): boolean {
   if (text[caret - 1] !== "@") return false;
   // Check preceding character: start of string or whitespace
   if (caret === 1) return true;
-  const prev = text[caret - 2];
+  const prev = text[caret - 2] ?? "";
   return /\s/.test(prev);
 }
 
@@ -245,7 +245,7 @@ export function estimateCost(
 
   // Use the latest version as the reference
   const sorted = [...priceTable].sort((a, b) => b.version.localeCompare(a.version));
-  const priceVersion = sorted[0].version;
+  const priceVersion = sorted[0]?.version ?? "";
 
   let input = 0;
   let output = 0;

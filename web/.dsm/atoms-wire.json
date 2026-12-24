@@ -1,10 +1,10 @@
 {
-  "at": "2026-12-23T17:28:40.401Z",
+  "at": "2026-12-23T18:38:37.546Z",
   "root": "/Users/chengsishi/finddata/paas-tide/web",
   "result": {
     "tsc": "pass(tsconfig.json)",
     "build": "pass",
-    "cssHasAtoms": "39/39",
+    "cssHasAtoms": "41/41",
     "visual": "pass",
     "ok": true
   },
