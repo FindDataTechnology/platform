@@ -51,7 +51,7 @@ test("正例：真源 + 真消费包（baseline 棘轮内）exit 0，报 coverag
   const { status, out } = run(fixture());
   assert.equal(status, 0, out);
   assert.match(out, /共享源 35 色对\/4 标量\/51 别名自洽/);
-  assert.match(out, /coverage 100%（164\/164）、100%（107\/107）/);
+  assert.match(out, /coverage 100%（164\/164）、100%（175\/175）/);
   assert.match(out, /62\/62 对过 AA/);
 });
 

@@ -138,10 +138,19 @@ test("invalid address â†’ exit 2 JSON error; missing PG target without fixture â
   assert.equal(bad.err.ok, false);
   assert.equal(bad.err.error.code, "invalid_address_kind");
 
+  // Hermetic child env: without TIDE_PG_ENV_FILE the real-process fallback
+  // reads ~/.facet/tide-pg.env and finds the live PG on any machine that runs
+  // Tide, turning this "no target" case into exit 0 and failing the assertion
+  // (2026-12-24 review blocked facet-agent-comm on exactly this).
   const noPg = spawnSync(process.execPath, [SCAN, "--store", path.join(TMP, "y.db")], {
     encoding: "utf8",
     timeout: 30_000,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, FACET_LANG: "zh-CN" },
+    env: {
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
+      FACET_LANG: "zh-CN",
+      TIDE_PG_ENV_FILE: path.join(TMP, "no-such-tide-pg.env"),
+    },
   });
   assert.equal(noPg.status, 1, noPg.stderr);
   const doc = JSON.parse((noPg.stderr || "").trim().split("\n").pop());

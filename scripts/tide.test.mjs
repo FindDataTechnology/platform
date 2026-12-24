@@ -404,6 +404,8 @@ const LIMITS = {
   "tide-goal": 100,
   "tide-flow": 160,
   "tide-explore": 110,
+  // 2026-12-25 rbac-onboarding 模式 skill（77 行，无 references/，按 checklist 豁免）。
+  "rbac-onboarding": 90,
 };
 const BLACKLIST = ["assertMergeAllowed", "MERGE_REQUIRES_CONDUCTOR", "env_gated_pending", "TIDE_SESSION_MAX", "pairId", "queueHealth"];
 
@@ -413,7 +415,7 @@ const BLACKLIST = ["assertMergeAllowed", "MERGE_REQUIRES_CONDUCTOR", "env_gated_
  * LIMITS to sit in exactly one of REFERENCES / NO_REFERENCES, so this is an
  * explicit exemption — never a silent omission.
  */
-const NO_REFERENCES = new Set(["tide-onboard", "tide-role", "tide-flow", "tide-explore", "tide-goal"]);
+const NO_REFERENCES = new Set(["tide-onboard", "tide-role", "tide-flow", "tide-explore", "tide-goal", "rbac-onboarding"]);
 
 /**
  * Which references file holds each skill's agent-facing detail. Kept as a table
@@ -597,6 +599,10 @@ test("--role steward dispatches the steward lane and task_claims.role=tide-stewa
   const work = path.join(root, "repo");
   mkdirSync(path.join(work, "openspec", "changes", "steward-demo"), { recursive: true });
   writeFileSync(path.join(work, "openspec", "changes", "steward-demo", "tasks.md"), "# Tasks\n\n- [ ] 1.1 merge it\n");
+  // 2026-12-25 478a3a0965：steward 派发前置 admit 闸（scripts/tide.mjs admit --change <id>），
+  // 本夹具判的是 lane/claim 绑定而不是 admit 证据，放一个空门桩让前置 admit 通过。
+  mkdirSync(path.join(work, "scripts"), { recursive: true });
+  writeFileSync(path.join(work, "scripts", "tide.mjs"), 'console.log(JSON.stringify({ missing: [] }));\n');
   execFileSync("git", ["init", "-q"], { cwd: work });
   execFileSync("git", ["-C", work, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "base"], { cwd: work });
   const pack = path.join(root, "pack");

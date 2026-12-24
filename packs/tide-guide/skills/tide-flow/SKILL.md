@@ -37,7 +37,6 @@ tide status            # 只读探测：当前波次与 change 在途状态
 - **If flow-state.md 已存在**：从第一个 `pending`/`running` 步续跑；命中拍板节点且 decision 为空 → 先补拍板。
 
 ## 内置开发流程模板（deep change 的执行拓扑）
-
 查看：`tide flow list`（`--dev` 只看开发流程）；`tide flow show <id|alias>`（节点/角色/门禁）；`tide flow resolve <changeId>`（某个 change 实际选中的模板、原因、traits）；`tide flow summary`（活跃 change 流程分布，与 `/api/tide/runtime` 同口径）。
 
 | 流程 | 写法 `flow_template` | 节点链 | 何时用 |
@@ -46,12 +45,8 @@ tide status            # 只读探测：当前波次与 change 在途状态
 | 简易开发流程 | `tide-simple`（模板 id `tide-fast-fix`；或 `review_verify: combined` 自动命中） | implement → review-verify → merge → closeout | 中小改动、单点修复：审核+验证合成一个 judge 节点，仍保留 merge 与 closeout |
 | 环境依赖流程 | `tide-env-gated` / `tide-env`（tasks 全 `cls: env-gated` 自动命中） | implement → env-round → verify → merge → closeout | 验收依赖真机/集群/线上/外部环境证据 |
 | 快速修复流程 | `tide-hotfix`（模板 id `tide-quick`，或 `tier: quick`） | quick-implement → closeout | 极小改动薄路径（单 implement 卡、无 merge 卡）；调度/合并/判据面禁用 |
-| 确定性收口 | 不选作开发流程（`tide-closeout`） | closeout | 已 landed change 由 `tide closeout --apply` 确定性归档，不开 LLM 会话 |
 
-选择规则是确定性的（AI 不参与）：显式 `flow_template`（proposal frontmatter 或 `tasks.yaml` 顶层，后者优先；支持 id/别名/`id@version`）> landed > `tier: quick` > `review_verify: combined` > 全 env-gated > 默认完整流程。未知显式模板 fail-closed（不派发、不静默回退），用 `tide flow resolve <changeId>` 核对。详见 `docs/development-flows.md`。
-
-立 change 时按体量选定：默认完整；中小改在 proposal frontmatter 写 `flow_template: tide-simple`（或 tasks 顶层 `review_verify: combined`）；环境依赖写 `tide-env-gated` 或把 tasks 全标 `env-gated`。
-
+选择规则是确定性的（AI 不参与）：显式 `flow_template`（proposal frontmatter 或 `tasks.yaml` 顶层，后者优先；支持 id/别名/`id@version`）> landed > `tier: quick` > `review_verify: combined` > 全 env-gated > 默认完整流程。未知显式模板 fail-closed（不派发、不静默回退），用 `tide flow resolve <changeId>` 核对；详见 `docs/development-flows.md`。立 change 时默认完整，中小改写 `flow_template: tide-simple`（或 `review_verify: combined`），环境依赖写 `tide-env-gated` 或 tasks 全标 `env-gated`；已 landed change 由 `tide closeout --apply` 确定性收口。
 ## flow state（deep 专用，中断可续）
 
 唯一状态文件 `openspec/changes/<change-id>/flow-state.md`；每步变化立刻写：

@@ -50,7 +50,8 @@ test("4.2 the platform exit is an explicit control, not an automatic one", () =>
 test("4.3 App.tsx registers a signed-in fleets view and nav entry", () => {
   const src = read("facet/web/src/App.tsx");
   assert.match(src, /"fleets"/, "view id exists");
-  assert.match(src, /user \? \["studio", "fleets"\]/, "fleets is a signed-in tab");
+  // 其他已批的登录后页签（dashboards / rbac / comm）会排进同一个数组，断言 fleets 在其中即可。
+  assert.match(src, /user \? \[[^\]]*"fleets"/, "fleets is a signed-in tab");
   assert.match(src, /<FleetsView\b/, "the view mounts");
 });
 

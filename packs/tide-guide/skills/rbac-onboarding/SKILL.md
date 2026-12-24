@@ -9,6 +9,7 @@ metadata:
 ---
 
 # 业务系统接入 / 维护 RBAC（rbac-onboarding）
+> **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试；档位与降级见 `tide-onboard`。
 
 统一口径：主体 × 动作 × 资源 × 条件 → allow/deny，只接 Facet 这一个裁决点。内部系统按清单构建、漏写路由就红；外部系统不改代码走接入代理。
 
