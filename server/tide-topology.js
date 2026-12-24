@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { getHarness } from "../lib/harness-catalog.js";
 import { effectiveMcpTools } from "../lib/pack-manifest.js";
 import { validateOrchestration } from "./fleet-orchestration.js";
-import { toolFaceRules } from "../agent-runner/harness/acp-config-dir.js";
+import { TOOL_FACE_NAMES, toolFaceRules } from "../agent-runner/harness/acp-config-dir.js";
 
 export const TIDE_PERMISSION_ROLES = Object.freeze([
   "tide-dispatch",
@@ -199,6 +199,28 @@ export function proposerForbiddenSearchTool(tool) {
 }
 
 /**
+ * Resolve a declared built-in tool face, or `null` when the rules table cannot
+ * name it.
+ *
+ * `toolFaceRules` deliberately THROWS on an unknown name — it is the
+ * materializer, and silently applying an empty face would be worse. A VALIDATOR
+ * must not inherit that: it has to return a verdict, because a thrown error
+ * books no row and a gate that dies on its input reads as "no finding" to every
+ * caller that catches. Measured 2026-12-23: a proposer declaring
+ * `resources.toolFace: "web-browser"` (or `"playwright"`) made
+ * `validateTideTopology` throw `TOOL_FACE_UNKNOWN` instead of judging the face.
+ * The publish-time enum is a different gate on a different input; the validator
+ * is handed staged copies and raw manifests, so it must judge what it is given.
+ */
+export function resolveToolFace(toolFace) {
+  try {
+    return toolFaceRules(String(toolFace));
+  } catch {
+    return null;
+  }
+}
+
+/**
  * POST-LEVEL probe ban for the proposer, across every face a tool can arrive on.
  *
  * The proposer is a RECON post: no browser automation, no registry-search API
@@ -225,8 +247,32 @@ export function proposerFaceViolations({ roleTools, agent, delivered }) {
     faces.push([`delivered face from '${server}'`, Array.isArray(leaves) ? leaves : []]);
   }
   const toolFace = agent?.resources?.toolFace;
-  if (typeof toolFace === "string" && toolFace.length > 0) {
-    faces.push(["built-in allow rules", toolFaceRules(toolFace).allow]);
+  // A DECLARED built-in face must resolve to one of the six. The guard used to be
+  // `typeof toolFace === "string" && toolFace.length > 0`, so a staged copy
+  // declaring a non-string face was read as "no face declared at all": measured
+  // 2026-12-24 on the clean export of the live pack, `resources.toolFace = 42`
+  // returned `ok=true codes=[]`. The publish gate (`lib/pack-manifest.js:2724`)
+  // does book the shape, but this validator is handed staged copies and raw
+  // manifests too, and its own Scenario says "不在六面枚举" without restricting
+  // that to strings — a value it cannot resolve is an unjudgeable face, not a
+  // clean one. Absent (`undefined` / `null`) stays clean: not declaring a face is
+  // a different axis. Book it; never throw (that class is the row below).
+  if (toolFace !== undefined && toolFace !== null) {
+    const shown = typeof toolFace === "string" ? `'${toolFace}'` : JSON.stringify(toolFace) ?? String(toolFace);
+    const rules = typeof toolFace === "string" && toolFace.length > 0 ? resolveToolFace(toolFace) : null;
+    if (rules) faces.push(["built-in allow rules", rules.allow]);
+    // An unresolvable built-in face is not a clean face. Before this branch the
+    // call to `toolFaceRules` THREW out of `validateTideTopology`, so the whole
+    // verdict — every MCP row included — was replaced by an exception; a caller
+    // that catches per pack records "could not judge", not "red". Book it as a
+    // row with its own code so the verdict survives.
+    else
+      rows.push({
+        kind: "toolFace",
+        code: "TIDE_ROLE_TOOL_FACE_UNKNOWN",
+        face: toolFace,
+        error: `role 'tide-proposer' declares built-in tool face ${shown} which is not one of ${TOOL_FACE_NAMES.join("|")} — an unresolvable built-in face cannot be judged clean`,
+      });
   }
   const booked = new Set();
   for (const [face, faceTools] of faces) {
@@ -693,7 +739,7 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
       if (role === "tide-proposer") {
         const delivered = effectiveMcpTools(rolesManifest, agent);
         for (const row of proposerFaceViolations({ roleTools: roleTools[role], agent, delivered })) {
-          fail(errors, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", row.error);
+          fail(errors, row.code ?? "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", row.error);
         }
       }
       // …but a missing narrowing is NOT neutral: `effectiveMcpTools` then lets
@@ -748,6 +794,28 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
         continue;
       }
       for (const tool of list) {
+        // A narrowing is a list of TOOL NAMES. A non-string entry is a shape
+        // defect, and before this guard it took the WHOLE verdict down:
+        // `tool.startsWith` below threw a TypeError out of
+        // `validateTideTopology`. Measured 2026-12-24 on a clean export of the
+        // live pack (`git archive HEAD`, manifest sha256 `90065df2b165`) —
+        // `mcpTools['blueprint-author'] = [null]` (proposer), `[42]`
+        // (reviewer) and `[{ name: … }]` (proposer) each returned
+        // `THREW TypeError` instead of rows, so every blueprint AND memory
+        // finding disappeared at once and a caller that catches per pack
+        // records "could not judge" rather than red. Same class as the
+        // unresolvable `toolFace` above: the validator must judge the input it
+        // is handed, never die on it. Book the shape and skip the entry —
+        // `effectiveMcpTools` drops non-string leaves, so nothing is delivered
+        // and this is a declaration defect, not a granted capability.
+        if (typeof tool !== "string") {
+          fail(
+            errors,
+            "TIDE_ROLE_MCP_TOOLS_REQUIRED",
+            `role '${role}' mcpTools['${server}'] entry ${JSON.stringify(tool)} is not a tool name — a narrowing must be a list of tool-name strings`,
+          );
+          continue;
+        }
         declared.add(tool);
         if (!packList.includes(tool)) {
           fail(errors, "TIDE_ROLE_MCP_TOOLS_WIDEN", `role '${role}' tool '${tool}' is outside the pack allowlist for '${server}'`);
@@ -911,7 +979,7 @@ export function validateTideTopology({ rolesManifest, fleetManifest, runtimePres
       // missing-declaration `continue` and never ran — only REQUIRED was
       // booked. Probe the delivered face here, before any declaration branch.
       for (const row of proposerFaceViolations({ roleTools: roleTools[role], agent, delivered })) {
-        fail(errors, "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", row.error);
+        fail(errors, row.code ?? "TIDE_ROLE_MCP_TOOLS_FORBIDDEN", row.error);
       }
     }
   }
