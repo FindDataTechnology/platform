@@ -7,40 +7,48 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
+  Check,
   ChevronDown,
   ChevronRight,
   CircleAlert,
   File,
+  FilePlus,
   FileText,
   Folder,
   FolderOpen,
+  FolderPlus,
   GitBranch,
   Loader2,
   Minus,
-  Play,
+  Pencil,
   Plus,
   RefreshCw,
   Save,
-  Square,
   Terminal,
+  Trash2,
   X,
 } from "lucide-react";
 import {
-  cancelAcpExec,
+  checkoutAcpGitBranch,
   commitAcpGit,
+  createAcpWorkspaceEntry,
+  deleteAcpWorkspaceEntry,
   getAcpGitDiff,
   getAcpGitStatus,
   getAcpWorkspaceTree,
+  listAcpGitBranches,
   readAcpWorkspaceFile,
+  renameAcpWorkspaceEntry,
   saveAcpWorkspaceFile,
   stageAcpGitPaths,
-  streamAcpExec,
+  type AcpGitBranch,
   type AcpGitDiffResponse,
   type AcpGitFile,
   type AcpGitStatus,
   type AcpWorkspaceFileInfo,
   type AcpWorkspaceTreeEntry,
 } from "./lib/acp-chat-client";
+import { WorkspaceTerminal } from "./WorkspaceTerminal";
 
 export interface WorkspacePanelProps {
   cwd: string;
@@ -49,19 +57,9 @@ export interface WorkspacePanelProps {
 
 type WorkspaceTab = "files" | "git" | "terminal";
 
-interface TerminalLine {
-  id: number;
-  stream: "cmd" | "stdout" | "stderr";
-  text: string;
-}
-
-interface TerminalRun {
-  id: string;
-  command: string;
-  lines: TerminalLine[];
-  status: "running" | "done" | "error" | "cancelled";
-  exitCode?: number | null;
-  durationMs?: number;
+interface NewEntryDraft {
+  kind: "file" | "dir";
+  parent: string;
 }
 
 function errorText(err: unknown): string {
@@ -82,6 +80,11 @@ function formatBytes(size: number): string {
   if (size < 1024) return `${size} B`;
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
   return `${(size / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function workspaceParentPath(rel: string): string {
+  const idx = rel.lastIndexOf("/");
+  return idx >= 0 ? rel.slice(0, idx) : "";
 }
 
 const GIT_STATUS_LABEL: Record<string, string> = {
@@ -154,6 +157,13 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [treeLoading, setTreeLoading] = useState(false);
   const [treeError, setTreeError] = useState<string | null>(null);
+  const [selectedDir, setSelectedDir] = useState("");
+  const [newEntry, setNewEntry] = useState<NewEntryDraft | null>(null);
+  const [newEntryName, setNewEntryName] = useState("");
+  const [entryBusy, setEntryBusy] = useState(false);
+  const [renamingPath, setRenamingPath] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [deletingPath, setDeletingPath] = useState<string | null>(null);
   const [openFile, setOpenFile] = useState<AcpWorkspaceFileInfo | null>(null);
   const [fileCwd, setFileCwd] = useState(cwd);
   const [editorText, setEditorText] = useState("");
@@ -168,27 +178,26 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
   const [gitDiff, setGitDiff] = useState<{ path: string; data: AcpGitDiffResponse } | null>(null);
   const [diffLoading, setDiffLoading] = useState<string | null>(null);
   const [commitMessage, setCommitMessage] = useState("");
+  const [branchMenuOpen, setBranchMenuOpen] = useState(false);
+  const [branches, setBranches] = useState<AcpGitBranch[]>([]);
+  const [branchesLoading, setBranchesLoading] = useState(false);
+  const [newBranchName, setNewBranchName] = useState("");
+  const [branchBusy, setBranchBusy] = useState(false);
 
   // ── Terminal state ──────────────────────────────────────────────────────
-  const [terminalRuns, setTerminalRuns] = useState<TerminalRun[]>([]);
-  const [terminalCommand, setTerminalCommand] = useState("");
-  const [activeRunId, setActiveRunId] = useState<string | null>(null);
-  const [activeServerRunId, setActiveServerRunId] = useState<string | null>(null);
-  const terminalAbortRef = useRef<AbortController | null>(null);
-  const terminalOutputRef = useRef<HTMLDivElement | null>(null);
-  const terminalHistoryRef = useRef<string[]>([]);
-  const terminalHistoryIndexRef = useRef(-1);
-  const stopRequestedRef = useRef(false);
-  const lineSeqRef = useRef(0);
-  const runSeqRef = useRef(0);
+  const [terminalVisited, setTerminalVisited] = useState(false);
 
   // ── Load file tree for the current cwd ──────────────────────────────────
+  const currentCwdRef = useRef(cwd);
+  currentCwdRef.current = cwd;
   const loadTree = useCallback(
     async (dirPath: string) => {
       if (!cwd.trim()) return;
+      const originCwd = cwd;
       if (!dirPath) setTreeLoading(true);
       try {
-        const result = await getAcpWorkspaceTree(cwd, dirPath);
+        const result = await getAcpWorkspaceTree(originCwd, dirPath);
+        if (currentCwdRef.current !== originCwd) return;
         if (dirPath === "") {
           setRootEntries(result.entries);
           setTreeError(null);
@@ -196,42 +205,57 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
           setChildren((prev) => ({ ...prev, [dirPath]: result.entries }));
         }
       } catch (err) {
+        if (currentCwdRef.current !== originCwd) return;
         if (dirPath === "") setTreeError(errorText(err));
         else setNotice(errorText(err));
       } finally {
-        if (!dirPath) setTreeLoading(false);
+        if (!dirPath && currentCwdRef.current === originCwd) setTreeLoading(false);
       }
     },
     [cwd],
   );
 
+  const refreshTreeDirs = useCallback(
+    async (dirs: string[]) => {
+      const unique = [...new Set(dirs)];
+      await Promise.all(unique.map((dir) => loadTree(dir)));
+    },
+    [loadTree],
+  );
+
   // Reset everything when the workspace directory changes.
   useEffect(() => {
-    terminalAbortRef.current?.abort();
-    terminalAbortRef.current = null;
     setOpenFile(null);
+    setRootEntries([]);
+    setTreeError(null);
     setFileCwd(cwd);
     setEditorText("");
     setFileConflict(false);
     setChildren({});
     setExpanded(new Set());
+    setSelectedDir("");
+    setNewEntry(null);
+    setNewEntryName("");
+    setRenamingPath(null);
+    setRenameValue("");
+    setDeletingPath(null);
     setGit(null);
     setGitDiff(null);
     setDiffLoading(null);
     setCommitMessage("");
-    setTerminalRuns([]);
-    setTerminalCommand("");
-    setActiveRunId(null);
-    setActiveServerRunId(null);
+    setBranchMenuOpen(false);
+    setBranches([]);
+    setBranchesLoading(false);
+    setNewBranchName("");
+    setBranchBusy(false);
+    setTerminalVisited(false);
     setNotice(null);
     void loadTree("");
   }, [cwd, loadTree]);
 
   useEffect(() => {
-    return () => {
-      terminalAbortRef.current?.abort();
-    };
-  }, []);
+    if (tab === "terminal") setTerminalVisited(true);
+  }, [tab]);
 
   // ── Tree interactions ───────────────────────────────────────────────────
   const handleToggleDir = (dirPath: string) => {
@@ -256,6 +280,7 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
       setOpenFile(info);
       setFileCwd(originCwd);
       setEditorText(info.kind === "text" ? (info.text ?? "") : "");
+      if (originCwd === cwd) setSelectedDir(workspaceParentPath(filePath));
     } catch (err) {
       setNotice(errorText(err));
     } finally {
@@ -285,19 +310,161 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
     }
   };
 
+  // ── File tree mutations: create file/dir, rename, delete ─────────────────
+  const handleStartCreate = (kind: "file" | "dir") => {
+    setNewEntry({ kind, parent: selectedDir });
+    setNewEntryName("");
+    setRenamingPath(null);
+    setDeletingPath(null);
+    setNotice(null);
+  };
+
+  const handleSubmitCreate = async () => {
+    if (!newEntry || entryBusy) return;
+    const draft = newEntry;
+    const name = newEntryName.trim().replace(/^\/+|\/+$/g, "");
+    if (!name) {
+      setNotice("请输入文件或目录名称");
+      return;
+    }
+    if (name.split("/").some((segment) => !segment || segment === "." || segment === "..")) {
+      setNotice("名称无效");
+      return;
+    }
+    const rel = draft.parent ? `${draft.parent}/${name}` : name;
+    setEntryBusy(true);
+    setNotice(null);
+    try {
+      const created = await createAcpWorkspaceEntry(cwd, rel, draft.kind);
+      const createdPath = created.path || rel;
+      setNewEntry(null);
+      setNewEntryName("");
+      const refreshDirs = draft.parent ? ["", draft.parent] : [""];
+      await refreshTreeDirs(refreshDirs);
+      if (draft.kind === "dir") {
+        setSelectedDir(createdPath);
+        setExpanded((prev) => new Set(prev).add(createdPath));
+        void loadTree(createdPath);
+      } else {
+        setSelectedDir(draft.parent);
+        await handleOpenFile(createdPath);
+      }
+    } catch (err) {
+      setNotice(errorText(err));
+    } finally {
+      setEntryBusy(false);
+    }
+  };
+
+  const handleBeginRename = (entry: AcpWorkspaceTreeEntry) => {
+    setRenamingPath(entry.path);
+    setRenameValue(entry.name);
+    setDeletingPath(null);
+    setNewEntry(null);
+    setNotice(null);
+  };
+
+  const handleSubmitRename = async (entry: AcpWorkspaceTreeEntry) => {
+    if (entryBusy) return;
+    const value = renameValue.trim();
+    if (!value) {
+      setNotice("请输入新名称");
+      return;
+    }
+    if (value === "." || value === ".." || value.includes("/")) {
+      setNotice("名称不能包含 /");
+      return;
+    }
+    if (value === entry.name) {
+      setRenamingPath(null);
+      return;
+    }
+    const parent = workspaceParentPath(entry.path);
+    const target = parent ? `${parent}/${value}` : value;
+    setEntryBusy(true);
+    setNotice(null);
+    try {
+      const renamed = await renameAcpWorkspaceEntry(cwd, entry.path, target);
+      const newPath = renamed.to || target;
+      setRenamingPath(null);
+      setRenameValue("");
+      const prefix = `${entry.path}/`;
+      if (entry.kind === "dir") {
+        setExpanded((prev) => new Set([...prev].filter((p) => p !== entry.path && !p.startsWith(prefix))));
+        setChildren((prev) =>
+          Object.fromEntries(Object.entries(prev).filter(([key]) => key !== entry.path && !key.startsWith(prefix))),
+        );
+        if (selectedDir === entry.path || selectedDir.startsWith(prefix)) {
+          setSelectedDir(`${newPath}${selectedDir.slice(entry.path.length)}`);
+        }
+      } else if (selectedDir === entry.path) {
+        setSelectedDir(parent);
+      }
+      if (openFile && (openFile.path === entry.path || openFile.path.startsWith(prefix))) {
+        if (entry.kind === "file") {
+          await handleOpenFile(newPath, fileCwd);
+        } else {
+          setOpenFile(null);
+        }
+      }
+      await refreshTreeDirs(["", parent]);
+    } catch (err) {
+      setNotice(errorText(err));
+    } finally {
+      setEntryBusy(false);
+    }
+  };
+
+  const handleDeleteEntry = async (entry: AcpWorkspaceTreeEntry) => {
+    if (entryBusy) return;
+    setEntryBusy(true);
+    setNotice(null);
+    try {
+      await deleteAcpWorkspaceEntry(cwd, entry.path);
+      const prefix = `${entry.path}/`;
+      setDeletingPath(null);
+      setExpanded((prev) => new Set([...prev].filter((p) => p !== entry.path && !p.startsWith(prefix))));
+      setChildren((prev) =>
+        Object.fromEntries(Object.entries(prev).filter(([key]) => key !== entry.path && !key.startsWith(prefix))),
+      );
+      if (openFile && (openFile.path === entry.path || openFile.path.startsWith(prefix))) setOpenFile(null);
+      const parent = workspaceParentPath(entry.path);
+      if (selectedDir === entry.path || selectedDir.startsWith(prefix)) setSelectedDir(parent);
+      await refreshTreeDirs(["", parent]);
+    } catch (err) {
+      setNotice(errorText(err));
+    } finally {
+      setEntryBusy(false);
+    }
+  };
+
   // ── Git interactions ────────────────────────────────────────────────────
+  const loadBranches = useCallback(async () => {
+    if (!cwd.trim()) return;
+    setBranchesLoading(true);
+    try {
+      const result = await listAcpGitBranches(cwd);
+      setBranches(Array.isArray(result.branches) ? result.branches : []);
+    } catch (err) {
+      setNotice(errorText(err));
+    } finally {
+      setBranchesLoading(false);
+    }
+  }, [cwd]);
+
   const loadGit = useCallback(async () => {
     if (!cwd.trim()) return;
     setGitLoading(true);
     try {
       const status = await getAcpGitStatus(cwd);
       setGit(status);
+      if (status.isRepo) void loadBranches();
     } catch (err) {
       setNotice(errorText(err));
     } finally {
       setGitLoading(false);
     }
-  }, [cwd]);
+  }, [cwd, loadBranches]);
 
   useEffect(() => {
     if (tab === "git" && !git && !gitLoading) void loadGit();
@@ -374,6 +541,7 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
       setGit(result.status);
       setCommitMessage("");
       setGitDiff(null);
+      void loadBranches();
       setNotice(`已提交 ${result.commit.hash} · ${result.commit.subject}`);
     } catch (err) {
       setNotice(errorText(err));
@@ -382,137 +550,200 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
     }
   };
 
-  // ── Terminal interactions ───────────────────────────────────────────────
-  useEffect(() => {
-    if (tab !== "terminal" || terminalRuns.length === 0) return;
-    const el = terminalOutputRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [tab, terminalRuns]);
-
-  const handleRunCommand = async () => {
-    const command = terminalCommand.trim();
-    if (!command || activeRunId) return;
-    runSeqRef.current += 1;
-    const localId = `run-${runSeqRef.current}`;
-    lineSeqRef.current += 1;
-    const cmdLine: TerminalLine = { id: lineSeqRef.current, stream: "cmd", text: `$ ${command}` };
-    setTerminalRuns((prev) => [...prev, { id: localId, command, lines: [cmdLine], status: "running" }]);
-    setTerminalCommand("");
-    terminalHistoryRef.current = [command, ...terminalHistoryRef.current].slice(0, 60);
-    terminalHistoryIndexRef.current = -1;
-    setActiveRunId(localId);
-    setActiveServerRunId(null);
-    stopRequestedRef.current = false;
-    const controller = new AbortController();
-    terminalAbortRef.current = controller;
-
-    const appendChunk = (stream: "stdout" | "stderr", text: string) => {
-      lineSeqRef.current += 1;
-      const line: TerminalLine = { id: lineSeqRef.current, stream, text };
-      setTerminalRuns((prev) =>
-        prev.map((run) => (run.id === localId ? { ...run, lines: [...run.lines, line] } : run)),
-      );
-    };
-
-    try {
-      for await (const ev of streamAcpExec(cwd, command, controller.signal)) {
-        if (ev.event === "start") {
-          const serverId = typeof ev.data.runId === "string" ? ev.data.runId : null;
-          setActiveServerRunId(serverId);
-        } else if (ev.event === "stdout" || ev.event === "stderr") {
-          appendChunk(ev.event, String(ev.data.text ?? ""));
-        } else if (ev.event === "error") {
-          appendChunk("stderr", `${String(ev.data.message ?? "执行失败")}\n`);
-        } else if (ev.event === "exit") {
-          const exitCode = typeof ev.data.exitCode === "number" ? ev.data.exitCode : null;
-          const durationMs = typeof ev.data.durationMs === "number" ? ev.data.durationMs : undefined;
-          const cancelled = stopRequestedRef.current || controller.signal.aborted;
-          setTerminalRuns((prev) =>
-            prev.map((run) =>
-              run.id === localId
-                ? {
-                    ...run,
-                    status: cancelled ? "cancelled" : exitCode === 0 ? "done" : "error",
-                    exitCode,
-                    durationMs,
-                  }
-                : run,
-            ),
-          );
-        }
-      }
-    } catch (err) {
-      if (controller.signal.aborted) {
-        setTerminalRuns((prev) =>
-          prev.map((run) => (run.id === localId && run.status === "running" ? { ...run, status: "cancelled" } : run)),
-        );
-      } else {
-        appendChunk("stderr", `${errorText(err)}\n`);
-        setTerminalRuns((prev) =>
-          prev.map((run) => (run.id === localId ? { ...run, status: "error" } : run)),
-        );
-      }
-    } finally {
-      if (terminalAbortRef.current === controller) terminalAbortRef.current = null;
-      stopRequestedRef.current = false;
-      setActiveRunId(null);
-      setActiveServerRunId(null);
-    }
+  const handleToggleBranchMenu = async () => {
+    const next = !branchMenuOpen;
+    setBranchMenuOpen(next);
+    if (next && branches.length === 0) void loadBranches();
   };
 
-  const handleStopCommand = async () => {
-    stopRequestedRef.current = true;
-    const serverId = activeServerRunId;
-    if (serverId) {
-      try {
-        await cancelAcpExec(serverId);
-      } catch {
-        /* closing the stream below also stops the child */
-      }
+  const handleCheckoutBranch = async (branch: string, create = false) => {
+    if (!branch.trim() || branchBusy) return;
+    setBranchBusy(true);
+    setNotice(null);
+    try {
+      const result = await checkoutAcpGitBranch(cwd, branch.trim(), create);
+      setGit(result.status);
+      setBranchMenuOpen(false);
+      setNewBranchName("");
+      setGitDiff(null);
+      setCommitMessage("");
+      setOpenFile(null);
+      setSelectedDir("");
+      setChildren({});
+      setExpanded(new Set());
+      void loadTree("");
+      void loadBranches();
+      setNotice(create ? `已创建并切换到分支 ${result.branch}` : `已切换到分支 ${result.branch}`);
+    } catch (err) {
+      setNotice(errorText(err));
+    } finally {
+      setBranchBusy(false);
     }
-    terminalAbortRef.current?.abort();
   };
 
   const renderTreeEntries = (entries: AcpWorkspaceTreeEntry[], depth: number) =>
     entries.map((entry) => {
       const isDir = entry.kind === "dir";
       const isExpanded = expanded.has(entry.path);
+      const rowPadding = { paddingLeft: `${6 + depth * 12}px` };
+      const icon = isDir ? (
+        isExpanded ? (
+          <FolderOpen className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden />
+        ) : (
+          <Folder className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden />
+        )
+      ) : (
+        <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      );
       return (
         <div key={entry.path} data-testid="acp-workspace-tree-node" data-path={entry.path}>
-          <button
-            type="button"
-            onClick={() => (isDir ? handleToggleDir(entry.path) : void handleOpenFile(entry.path))}
-            className="flex w-full items-center gap-1 rounded px-1 py-0.5 text-left text-xs text-foreground transition-colors hover:bg-muted"
-            style={{ paddingLeft: `${6 + depth * 12}px` }}
-            data-testid="acp-workspace-entry"
-            data-path={entry.path}
-            data-kind={entry.kind}
-            data-expanded={isDir ? (isExpanded ? "true" : "false") : undefined}
-            title={entry.path}
-          >
-            {isDir ? (
-              isExpanded ? (
-                <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden />
-              ) : (
-                <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden />
-              )
-            ) : (
-              <span className="h-3 w-3 shrink-0" aria-hidden />
-            )}
-            {isDir ? (
-              isExpanded ? (
-                <FolderOpen className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden />
-              ) : (
-                <Folder className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden />
-              )
-            ) : (
-              <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
-            )}
-            <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-            {!isDir && entry.size !== null ? (
-              <span className="shrink-0 text-[10px] text-muted-foreground">{formatBytes(entry.size)}</span>
-            ) : null}
-          </button>
+          {renamingPath === entry.path ? (
+            <div className="flex items-center gap-1 rounded bg-muted/50 py-0.5 pr-1" style={rowPadding}>
+              {icon}
+              <input
+                autoFocus
+                value={renameValue}
+                onChange={(e) => setRenameValue(e.target.value)}
+                onFocus={(e) => e.currentTarget.select()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void handleSubmitRename(entry);
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    setRenamingPath(null);
+                    setRenameValue("");
+                  }
+                }}
+                disabled={entryBusy}
+                className="min-w-0 flex-1 rounded border border-border bg-background px-1 py-0.5 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
+                data-testid="acp-entry-rename-input"
+                aria-label={`重命名 ${entry.path}`}
+              />
+              <button
+                type="button"
+                onClick={() => void handleSubmitRename(entry)}
+                disabled={entryBusy}
+                className="rounded p-0.5 text-emerald-600 hover:bg-background disabled:opacity-40"
+                title="确认重命名"
+                aria-label="确认重命名"
+                data-testid="acp-entry-rename-confirm"
+              >
+                {entryBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRenamingPath(null);
+                  setRenameValue("");
+                }}
+                disabled={entryBusy}
+                className="rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-40"
+                title="取消重命名"
+                aria-label="取消重命名"
+                data-testid="acp-entry-rename-cancel"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          ) : deletingPath === entry.path ? (
+            <div
+              className="flex items-center justify-between gap-1 rounded bg-destructive/10 py-0.5 pr-1 text-[11px]"
+              style={rowPadding}
+              data-testid="acp-entry-delete-confirm"
+            >
+              <span className="min-w-0 truncate text-destructive" title={entry.path}>
+                删除 {entry.name}？{isDir ? "（含目录内容）" : ""}
+              </span>
+              <span className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteEntry(entry)}
+                  disabled={entryBusy}
+                  className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-medium text-destructive-foreground hover:opacity-90 disabled:opacity-40"
+                  data-testid="acp-entry-delete-confirm-btn"
+                >
+                  {entryBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : "删除"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeletingPath(null)}
+                  disabled={entryBusy}
+                  className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-background disabled:opacity-40"
+                  data-testid="acp-entry-delete-cancel"
+                >
+                  取消
+                </button>
+              </span>
+            </div>
+          ) : (
+            <div
+              className={`group flex items-center rounded transition-colors hover:bg-muted ${
+                isDir && selectedDir === entry.path ? "bg-muted/70" : ""
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  if (isDir) {
+                    setSelectedDir(entry.path);
+                    handleToggleDir(entry.path);
+                  } else {
+                    void handleOpenFile(entry.path);
+                  }
+                }}
+                className="flex min-w-0 flex-1 items-center gap-1 px-1 py-0.5 text-left text-xs text-foreground"
+                style={rowPadding}
+                data-testid="acp-workspace-entry"
+                data-path={entry.path}
+                data-kind={entry.kind}
+                data-expanded={isDir ? (isExpanded ? "true" : "false") : undefined}
+                title={entry.path}
+              >
+                {isDir ? (
+                  isExpanded ? (
+                    <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden />
+                  ) : (
+                    <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden />
+                  )
+                ) : (
+                  <span className="h-3 w-3 shrink-0" aria-hidden />
+                )}
+                {icon}
+                <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+                {!isDir && entry.size !== null ? (
+                  <span className="shrink-0 text-[10px] text-muted-foreground">{formatBytes(entry.size)}</span>
+                ) : null}
+              </button>
+              <span className="flex shrink-0 items-center gap-0.5 pr-1 opacity-40 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+                <button
+                  type="button"
+                  onClick={() => handleBeginRename(entry)}
+                  className="rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground"
+                  title="重命名"
+                  aria-label={`重命名 ${entry.path}`}
+                  data-testid="acp-entry-rename"
+                >
+                  <Pencil className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeletingPath(entry.path);
+                    setRenamingPath(null);
+                    setNewEntry(null);
+                    setNotice(null);
+                  }}
+                  className="rounded p-0.5 text-muted-foreground hover:bg-background hover:text-destructive"
+                  title="删除"
+                  aria-label={`删除 ${entry.path}`}
+                  data-testid="acp-entry-delete"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </span>
+            </div>
+          )}
           {isDir && isExpanded ? (
             <div>
               {children[entry.path] ? (
@@ -642,20 +873,97 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
     return (
       <div className="flex h-full min-h-0 flex-col">
         <div className="flex items-center justify-between gap-2 border-b border-border/70 px-2 py-1.5">
-          <span className="truncate text-[11px] text-muted-foreground" title={cwd}>
+          <span className="min-w-0 truncate text-[11px] text-muted-foreground" title={cwd}>
             文件 · {cwd}
           </span>
-          <button
-            type="button"
-            onClick={() => void loadTree("")}
-            className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            title="刷新文件树"
-            aria-label="刷新文件树"
-            data-testid="acp-workspace-refresh"
-          >
-            <RefreshCw className={`h-3 w-3 ${treeLoading ? "animate-spin" : ""}`} />
-          </button>
+          <div className="flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => handleStartCreate("file")}
+              className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              title={`新建文件${selectedDir ? `（在 ${selectedDir}/）` : "（工作区根目录）"}`}
+              aria-label="新建文件"
+              data-testid="acp-workspace-new-file"
+            >
+              <FilePlus className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleStartCreate("dir")}
+              className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              title={`新建目录${selectedDir ? `（在 ${selectedDir}/）` : "（工作区根目录）"}`}
+              aria-label="新建目录"
+              data-testid="acp-workspace-new-dir"
+            >
+              <FolderPlus className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void loadTree("")}
+              className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              title="刷新文件树"
+              aria-label="刷新文件树"
+              data-testid="acp-workspace-refresh"
+            >
+              <RefreshCw className={`h-3 w-3 ${treeLoading ? "animate-spin" : ""}`} />
+            </button>
+          </div>
         </div>
+        {newEntry ? (
+          <div className="space-y-1 border-b border-border/70 bg-muted/20 px-2 py-1.5" data-testid="acp-new-entry-form">
+            <div className="truncate text-[10px] text-muted-foreground" title={newEntry.parent || cwd}>
+              新建{newEntry.kind === "file" ? "文件" : "目录"} ·{" "}
+              {newEntry.parent ? `在 ${newEntry.parent}/` : "工作区根目录"}
+            </div>
+            <div className="flex items-center gap-1">
+              <input
+                autoFocus
+                value={newEntryName}
+                onChange={(e) => setNewEntryName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void handleSubmitCreate();
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    setNewEntry(null);
+                    setNewEntryName("");
+                  }
+                }}
+                disabled={entryBusy}
+                placeholder={newEntry.kind === "file" ? "例如 notes.md" : "例如 components"}
+                className="h-7 min-w-0 flex-1 rounded border border-border bg-background px-1.5 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground focus:ring-1 focus:ring-ring"
+                data-testid="acp-new-entry-input"
+                aria-label={`新建${newEntry.kind === "file" ? "文件" : "目录"}名称`}
+              />
+              <button
+                type="button"
+                onClick={() => void handleSubmitCreate()}
+                disabled={entryBusy || !newEntryName.trim()}
+                className="rounded bg-primary p-1 text-primary-foreground hover:opacity-90 disabled:opacity-40"
+                title="创建"
+                aria-label="创建"
+                data-testid="acp-new-entry-confirm"
+              >
+                {entryBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNewEntry(null);
+                  setNewEntryName("");
+                }}
+                disabled={entryBusy}
+                className="rounded border border-border p-1 text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-40"
+                title="取消"
+                aria-label="取消新建"
+                data-testid="acp-new-entry-cancel"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          </div>
+        ) : null}
         <div className="min-h-0 flex-1 overflow-auto p-1.5" data-testid="acp-workspace-tree">
           {treeError ? (
             <div className="p-3 text-xs text-destructive" data-testid="acp-workspace-tree-error">
@@ -714,10 +1022,95 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
       <div className="flex h-full min-h-0 flex-col">
         <div className="space-y-1.5 border-b border-border/70 px-2 py-2">
           <div className="flex items-center gap-1.5">
-            <GitBranch className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
-            <span className="truncate text-xs font-medium" data-testid="acp-git-branch">
-              {git.detached ? "detached HEAD" : (git.branch || "未知分支")}
-            </span>
+            <div className="relative min-w-0">
+              <button
+                type="button"
+                onClick={() => void handleToggleBranchMenu()}
+                className="inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                title="切换或新建分支"
+                data-testid="acp-git-branch"
+                aria-haspopup="menu"
+                aria-expanded={branchMenuOpen}
+              >
+                <GitBranch className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="truncate">{git.detached ? "detached HEAD" : (git.branch || "未知分支")}</span>
+                {branchBusy ? (
+                  <Loader2 className="h-3 w-3 shrink-0 animate-spin text-muted-foreground" />
+                ) : (
+                  <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden />
+                )}
+              </button>
+              {branchMenuOpen ? (
+                <div
+                  className="absolute left-0 top-full z-30 mt-1 w-56 rounded-md border border-border bg-card p-1 shadow-lg"
+                  data-testid="acp-git-branch-menu"
+                  role="menu"
+                >
+                  <div className="max-h-44 overflow-auto">
+                    {branchesLoading && branches.length === 0 ? (
+                      <div className="flex items-center gap-1.5 px-2 py-1.5 text-[11px] text-muted-foreground">
+                        <Loader2 className="h-3 w-3 animate-spin" /> 加载分支…
+                      </div>
+                    ) : branches.length === 0 ? (
+                      <div className="px-2 py-1.5 text-[11px] text-muted-foreground">暂无本地分支</div>
+                    ) : (
+                      branches.map((branch) => (
+                        <button
+                          key={branch.name}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => void handleCheckoutBranch(branch.name)}
+                          disabled={branchBusy}
+                          className={`flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-[11px] transition-colors hover:bg-muted disabled:opacity-40 ${
+                            branch.current ? "font-medium text-primary" : "text-foreground"
+                          }`}
+                          title={branch.subject || branch.name}
+                          data-testid="acp-git-branch-option"
+                          data-branch={branch.name}
+                          data-current={branch.current ? "true" : "false"}
+                        >
+                          <span className="flex h-3 w-3 shrink-0 items-center justify-center">
+                            {branch.current ? <Check className="h-3 w-3" /> : null}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate">{branch.name}</span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                  <div className="mt-1 flex items-center gap-1 border-t border-border pt-1">
+                    <input
+                      value={newBranchName}
+                      onChange={(e) => setNewBranchName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void handleCheckoutBranch(newBranchName, true);
+                        } else if (e.key === "Escape") {
+                          e.preventDefault();
+                          setBranchMenuOpen(false);
+                        }
+                      }}
+                      disabled={branchBusy}
+                      placeholder="新建分支名…"
+                      className="h-6 min-w-0 flex-1 rounded border border-border bg-background px-1.5 font-mono text-[11px] text-foreground outline-none placeholder:text-muted-foreground focus:ring-1 focus:ring-ring disabled:opacity-50"
+                      data-testid="acp-git-new-branch-input"
+                      aria-label="新建分支名"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleCheckoutBranch(newBranchName, true)}
+                      disabled={branchBusy || !newBranchName.trim()}
+                      className="rounded border border-border p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                      title="新建并切换分支"
+                      aria-label="新建并切换分支"
+                      data-testid="acp-git-new-branch-create"
+                    >
+                      <Plus className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
             {(git.ahead ?? 0) > 0 ? (
               <span className="rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">↑{git.ahead}</span>
             ) : null}
@@ -894,128 +1287,6 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
     );
   };
 
-  const renderTerminalTab = () => {
-    return (
-      <div className="flex h-full min-h-0 flex-col" data-testid="acp-terminal">
-        <div className="flex items-center justify-between gap-2 border-b border-border/70 px-2 py-1.5">
-          <span className="truncate font-mono text-[10px] text-muted-foreground" title={cwd}>
-            终端 · {cwd}
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              if (activeRunId) return;
-              setTerminalRuns([]);
-            }}
-            disabled={Boolean(activeRunId)}
-            className="shrink-0 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
-            data-testid="acp-terminal-clear"
-          >
-            清空
-          </button>
-        </div>
-        <div
-          ref={terminalOutputRef}
-          className="min-h-0 flex-1 overflow-auto bg-[#0f1117] p-2 font-mono text-[11px] leading-relaxed text-slate-200"
-          data-testid="acp-terminal-output"
-        >
-          {terminalRuns.length === 0 ? (
-            <div className="text-slate-400">
-              输入命令并回车执行；每条命令从当前工作目录启动，支持流式输出、历史命令与停止。
-            </div>
-          ) : (
-            terminalRuns.map((run) => (
-              <div key={run.id} className="mb-2" data-testid="acp-terminal-entry" data-status={run.status}>
-                {run.lines.map((line) => (
-                  <span
-                    key={line.id}
-                    className={
-                      line.stream === "cmd"
-                        ? "block whitespace-pre-wrap break-words text-sky-300"
-                        : line.stream === "stderr"
-                          ? "whitespace-pre-wrap break-words text-rose-300"
-                          : "whitespace-pre-wrap break-words text-slate-200"
-                    }
-                  >
-                    {line.text}
-                  </span>
-                ))}
-                {run.status !== "running" ? (
-                  <div
-                    className={`mt-1 text-[10px] ${
-                      run.status === "done" ? "text-slate-400" : "text-rose-300"
-                    }`}
-                    data-testid="acp-terminal-status"
-                  >
-                    {run.status === "done"
-                      ? `进程已退出 · exit 0${run.durationMs !== undefined ? ` · ${(run.durationMs / 1000).toFixed(2)}s` : ""}`
-                      : run.status === "cancelled"
-                        ? "已停止"
-                        : `进程已退出 · exit ${run.exitCode ?? "?"}${run.durationMs !== undefined ? ` · ${(run.durationMs / 1000).toFixed(2)}s` : ""}`}
-                  </div>
-                ) : null}
-              </div>
-            ))
-          )}
-        </div>
-        <div className="flex items-center gap-1.5 border-t border-border p-2">
-          <span className="shrink-0 font-mono text-xs text-muted-foreground">$</span>
-          <input
-            value={terminalCommand}
-            onChange={(e) => setTerminalCommand(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                void handleRunCommand();
-              } else if (e.key === "ArrowUp") {
-                if (terminalHistoryRef.current.length === 0) return;
-                e.preventDefault();
-                const next = Math.min(terminalHistoryRef.current.length - 1, terminalHistoryIndexRef.current + 1);
-                terminalHistoryIndexRef.current = next;
-                setTerminalCommand(terminalHistoryRef.current[next] ?? "");
-              } else if (e.key === "ArrowDown") {
-                if (terminalHistoryIndexRef.current < 0) return;
-                e.preventDefault();
-                const next = terminalHistoryIndexRef.current - 1;
-                terminalHistoryIndexRef.current = next;
-                setTerminalCommand(next >= 0 ? (terminalHistoryRef.current[next] ?? "") : "");
-              }
-            }}
-            placeholder={activeRunId ? "命令执行中…" : "输入命令，Enter 执行"}
-            disabled={Boolean(activeRunId)}
-            className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring disabled:opacity-60"
-            data-testid="acp-terminal-input"
-            aria-label="终端命令"
-          />
-          {activeRunId ? (
-            <button
-              type="button"
-              onClick={() => void handleStopCommand()}
-              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-destructive/50 px-2 text-xs font-medium text-destructive hover:bg-destructive/10"
-              data-testid="acp-terminal-stop"
-              title="停止当前命令"
-            >
-              <Square className="h-3 w-3" />
-              停止
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void handleRunCommand()}
-              disabled={!terminalCommand.trim()}
-              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40"
-              data-testid="acp-terminal-run"
-              title="执行命令（Enter）"
-            >
-              <Play className="h-3 w-3" />
-              执行
-            </button>
-          )}
-        </div>
-      </div>
-    );
-  };
-
   const tabClass = (active: boolean) =>
     `inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs transition-colors ${
       active ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -1074,7 +1345,10 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
           type="button"
           role="tab"
           aria-selected={tab === "terminal"}
-          onClick={() => setTab("terminal")}
+          onClick={() => {
+            setTab("terminal");
+            setTerminalVisited(true);
+          }}
           className={tabClass(tab === "terminal")}
           data-testid="acp-workspace-tab-terminal"
         >
@@ -1100,7 +1374,13 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
         </div>
       ) : null}
       <div className="min-h-0 flex-1 overflow-hidden">
-        {tab === "files" ? renderFilesTab() : tab === "git" ? renderGitTab() : renderTerminalTab()}
+        <div className={tab === "files" ? "h-full" : "hidden"}>{renderFilesTab()}</div>
+        <div className={tab === "git" ? "h-full" : "hidden"}>{renderGitTab()}</div>
+        {terminalVisited ? (
+          <div className={tab === "terminal" ? "h-full" : "hidden"}>
+            <WorkspaceTerminal key={cwd} cwd={cwd} active={tab === "terminal"} />
+          </div>
+        ) : null}
       </div>
     </aside>
   );

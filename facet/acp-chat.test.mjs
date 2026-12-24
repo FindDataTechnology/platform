@@ -925,6 +925,7 @@ test("workspace routes: tree, file read/write conflict, raw image, git status/di
     // Git: initialise a repo inside a separate folder to test status/diff/stage/commit.
     const repo = path.join(root, "repo");
     fs.mkdirSync(repo, { recursive: true });
+    fs.mkdirSync(path.join(repo, "src"), { recursive: true });
     const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
     git("init", "-q");
     git("config", "user.email", "test@local");
@@ -1059,6 +1060,203 @@ test("workspace routes: tree, file read/write conflict, raw image, git status/di
     assert.ok(!prefix.includes("never"), "cancelled command must not run trailing echo");
     const cancelAgain = await fetch(`${base}/api/acp-chat/workspace/exec/${runId}/cancel`, { method: "POST", headers, body: "{}" });
     assert.equal((await cancelAgain.json()).cancelled, false);
+
+    // ── Workspace entry mutations: create file/dir, rename, delete ───────────
+    const entryPost = async (route, body) => {
+      const res = await fetch(`${base}/api/acp-chat/workspace/entry${route}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ cwd: workspace, ...body }),
+      });
+      return { status: res.status, body: await res.json() };
+    };
+    assert.equal((await entryPost("", { path: "missing/child.txt", kind: "file" })).body.code, "PARENT_NOT_FOUND");
+    const mkDir = await entryPost("", { path: "notes", kind: "dir" });
+    assert.equal(mkDir.status, 201);
+    assert.equal(mkDir.body.kind, "dir");
+    const mkFile = await entryPost("", { path: "notes/todo.md", kind: "file", content: "first line\n" });
+    assert.equal(mkFile.status, 201);
+    assert.equal(fs.readFileSync(path.join(workspace, "notes", "todo.md"), "utf8"), "first line\n");
+    const dupFile = await entryPost("", { path: "notes/todo.md", kind: "file" });
+    assert.equal(dupFile.status, 409);
+    assert.equal(dupFile.body.code, "ENTRY_EXISTS");
+    const gitProtected = await entryPost("", { path: ".git/hook.sh", kind: "file" });
+    assert.equal(gitProtected.status, 403);
+    assert.equal(gitProtected.body.code, "PROTECTED_PATH");
+    const outsideDir = path.join(root, "outside-dir");
+    fs.mkdirSync(outsideDir, { recursive: true });
+    fs.symlinkSync(outsideDir, path.join(workspace, "escape-dir"));
+    const escapeCreate = await entryPost("", { path: "escape-dir/pwn.txt", kind: "file" });
+    assert.equal(escapeCreate.status, 403);
+    assert.equal(escapeCreate.body.code, "PATH_OUTSIDE_WORKSPACE");
+    assert.ok(!fs.existsSync(path.join(outsideDir, "pwn.txt")));
+
+    const renameOk = await entryPost("/rename", { from: "notes/todo.md", to: "notes/done.md" });
+    assert.equal(renameOk.status, 200);
+    assert.equal(renameOk.body.to, "notes/done.md");
+    assert.ok(fs.existsSync(path.join(workspace, "notes", "done.md")));
+    assert.ok(!fs.existsSync(path.join(workspace, "notes", "todo.md")));
+    const renameExists = await entryPost("/rename", { from: "notes/done.md", to: "README.md" });
+    assert.equal(renameExists.status, 409);
+    const renameInto = await entryPost("/rename", { from: "notes", to: "notes/sub" });
+    assert.equal(renameInto.status, 400);
+    assert.equal(renameInto.body.code, "MOVE_INTO_SELF");
+    const renameGit = await entryPost("/rename", { from: "README.md", to: ".git/README.md" });
+    assert.equal(renameGit.status, 403);
+    const renameMissing = await entryPost("/rename", { from: "nope.txt", to: "nope2.txt" });
+    assert.equal(renameMissing.status, 404);
+
+    const deleteLink = await entryPost("/delete", { path: "escape.txt" });
+    assert.equal(deleteLink.status, 200);
+    assert.ok(!fs.existsSync(path.join(workspace, "escape.txt")), "deleting a symlink removes the link itself");
+    assert.equal(fs.readFileSync(outside, "utf8"), "secret", "symlink target outside workspace stays untouched");
+    const deleteFile = await entryPost("/delete", { path: "notes/done.md" });
+    assert.equal(deleteFile.status, 200);
+    assert.ok(!fs.existsSync(path.join(workspace, "notes", "done.md")));
+    const deleteAgain = await entryPost("/delete", { path: "notes/done.md" });
+    assert.equal(deleteAgain.status, 404);
+    fs.writeFileSync(path.join(workspace, "notes", "nested.txt"), "nested\n");
+    const deleteDir = await entryPost("/delete", { path: "notes" });
+    assert.equal(deleteDir.status, 200);
+    assert.ok(!fs.existsSync(path.join(workspace, "notes")));
+    const deleteGit = await entryPost("/delete", { path: ".git" });
+    assert.equal(deleteGit.status, 403);
+
+    // ── Git branches: list, create, checkout, validation ────────────────────
+    const branchList = await (await fetch(`${base}/api/acp-chat/workspace/git/branches?${qs({ cwd: repo })}`, { headers })).json();
+    assert.equal(branchList.isRepo, true);
+    assert.equal(branchList.current, branchList.branches.find((b) => b.current)?.name);
+    assert.ok(branchList.branches.some((b) => b.current));
+    const checkoutPost = async (branch, create = false) => {
+      const res = await fetch(`${base}/api/acp-chat/workspace/git/checkout`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ cwd: repo, branch, create }),
+      });
+      return { status: res.status, body: await res.json() };
+    };
+    const createBranch = await checkoutPost("feature/ui", true);
+    assert.equal(createBranch.status, 200);
+    assert.equal(createBranch.body.branch, "feature/ui");
+    assert.equal(createBranch.body.status.branch, "feature/ui");
+    assert.equal((await checkoutPost("feature/ui", true)).status, 409);
+    assert.equal((await checkoutPost("bad..name", false)).body.code, "BRANCH_INVALID");
+    assert.equal((await checkoutPost("-evilthen", false)).body.code, "BRANCH_INVALID");
+    assert.equal((await checkoutPost("no-such-branch", false)).status, 404);
+    const backToMain = await checkoutPost(branchList.current, false);
+    assert.equal(backToMain.status, 200);
+    assert.equal(backToMain.body.status.branch, branchList.current);
+    const branchesAfter = await (await fetch(`${base}/api/acp-chat/workspace/git/branches?${qs({ cwd: repo })}`, { headers })).json();
+    assert.ok(branchesAfter.branches.some((b) => b.name === "feature/ui" && !b.current));
+
+    // ── Real PTY terminal: input, cd persistence, resize, Ctrl-C, cancel ────
+    // Keep the user's shell for the app; tests pin /bin/sh so startup rc files
+    // don't add several seconds of nondeterministic latency.
+    const previousShell = process.env.SHELL;
+    process.env.SHELL = "/bin/sh";
+    assert.equal(
+      (await fetch(`${base}/api/acp-chat/workspace/pty`, { method: "POST", body: JSON.stringify({ cwd: repo }) })).status,
+      401,
+    );
+    const ptyRes = await fetch(`${base}/api/acp-chat/workspace/pty`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ cwd: repo, cols: 100, rows: 30 }),
+    });
+    assert.equal(ptyRes.status, 200);
+    assert.match(ptyRes.headers.get("content-type") ?? "", /text\/event-stream/);
+    const ptyReader = ptyRes.body.getReader();
+    const ptyDecoder = new TextDecoder();
+    let ptyBuffer = "";
+    let ptyText = "";
+    let ptyRunId = null;
+    let ptyExit = null;
+    const ptyEvents = [];
+    let ptyDone = false;
+    const ptyPump = (async () => {
+      try {
+        for (;;) {
+          const { done, value } = await ptyReader.read();
+          if (done) break;
+          ptyBuffer += ptyDecoder.decode(value, { stream: true });
+          let idx = ptyBuffer.indexOf("\n\n");
+          while (idx >= 0) {
+            const frame = ptyBuffer.slice(0, idx);
+            ptyBuffer = ptyBuffer.slice(idx + 2);
+            let event = "message";
+            let data = "";
+            for (const line of frame.split("\n")) {
+              if (line.startsWith("event:")) event = line.slice(6).trim();
+              else if (line.startsWith("data:")) data += line.slice(5).trim();
+            }
+            if (data) {
+              const parsed = { event, data: JSON.parse(data) };
+              ptyEvents.push(parsed);
+              if (event === "start") ptyRunId = parsed.data.runId;
+              else if (event === "data") ptyText += String(parsed.data.data ?? "");
+              else if (event === "exit") ptyExit = parsed.data;
+            }
+            idx = ptyBuffer.indexOf("\n\n");
+          }
+        }
+      } finally {
+        ptyDone = true;
+      }
+    })();
+    const waitPty = async (predicate, label, timeoutMs = 8000) => {
+      const started = Date.now();
+      while (!predicate()) {
+        if (Date.now() - started > timeoutMs) throw new Error(`PTY wait timeout: ${label}\n${ptyText.slice(-800)}`);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    };
+    const ptyPost = async (suffix, body) => {
+      const res = await fetch(`${base}/api/acp-chat/workspace/pty/${ptyRunId}${suffix}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      });
+      return { status: res.status, body: await res.json() };
+    };
+    await waitPty(() => Boolean(ptyRunId), "start event");
+    assert.equal(ptyEvents[0].event, "start");
+    assert.equal(ptyEvents[0].data.cwd, fs.realpathSync(repo));
+    assert.equal((await ptyPost("/input", { data: "printf 'MARK_A:%s\\n' \"$PWD\"\n" })).status, 200);
+    await waitPty(() => ptyText.includes(`MARK_A:${fs.realpathSync(repo)}`), "MARK_A with cwd");
+    await ptyPost("/input", { data: "cd src\n" });
+    await ptyPost("/input", { data: "printf 'MARK_B:%s\\n' \"$PWD\"\n" });
+    await waitPty(() => /MARK_B:.*\/src/.test(ptyText), "cd persisted across inputs");
+    await ptyPost("/input", { data: "stty size\n" });
+    await waitPty(() => ptyText.includes("30 100"), "initial pty size");
+    const resizeRes = await ptyPost("/resize", { cols: 120, rows: 40 });
+    assert.equal(resizeRes.status, 200);
+    assert.equal(resizeRes.body.cols, 120);
+    const beforeResizeCheck = ptyText.length;
+    await ptyPost("/input", { data: "stty size\n" });
+    await waitPty(() => ptyText.slice(beforeResizeCheck).includes("40 120"), "resized pty dimensions");
+    // Ctrl-C must interrupt a foreground sleep and return to the same shell.
+    const beforeInterrupt = ptyText.length;
+    await ptyPost("/input", { data: "sleep 15\n" });
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await ptyPost("/input", { data: "\x03" });
+    await ptyPost("/input", { data: "printf 'AFTER_%s\\n' 'INT'\n" });
+    await waitPty(() => ptyText.slice(beforeInterrupt).includes("AFTER_INT"), "Ctrl-C returns shell prompt", 4000);
+    assert.equal((await ptyPost("/input", { data: 123 })).body.code, "DATA_REQUIRED");
+    const cancelPty = await ptyPost("/cancel", {});
+    assert.equal(cancelPty.status, 200);
+    assert.equal(cancelPty.body.cancelled, true);
+    await Promise.race([ptyPump, new Promise((_, reject) => setTimeout(() => reject(new Error("pty stream did not close")), 6000))]);
+    assert.ok(ptyDone);
+    assert.equal(ptyExit?.runId, ptyRunId);
+    const cancelPtyAgain = await ptyPost("/cancel", {});
+    assert.equal(cancelPtyAgain.body.cancelled, false);
+    const missingPty = await fetch(`${base}/api/acp-chat/workspace/pty/pty-missing/input`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ data: "x" }),
+    });
+    assert.equal(missingPty.status, 404);
+    process.env.SHELL = previousShell;
   } finally {
     await handle.stopAll();
     await new Promise((resolve) => server.close(resolve));

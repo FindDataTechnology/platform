@@ -524,6 +524,134 @@ export function cancelAcpExec(runId: string): Promise<{ runId: string; cancelled
   );
 }
 
+export interface AcpWorkspaceEntryResult {
+  ok: boolean;
+  path?: string;
+  from?: string;
+  to?: string;
+  kind?: "file" | "dir";
+}
+
+export function createAcpWorkspaceEntry(
+  cwd: string,
+  entryPath: string,
+  kind: "file" | "dir",
+  content = "",
+): Promise<AcpWorkspaceEntryResult> {
+  return requestJson<AcpWorkspaceEntryResult>("/api/acp-chat/workspace/entry", {
+    method: "POST",
+    body: JSON.stringify({ cwd, path: entryPath, kind, content }),
+  });
+}
+
+export function renameAcpWorkspaceEntry(cwd: string, from: string, to: string): Promise<AcpWorkspaceEntryResult> {
+  return requestJson<AcpWorkspaceEntryResult>("/api/acp-chat/workspace/entry/rename", {
+    method: "POST",
+    body: JSON.stringify({ cwd, from, to }),
+  });
+}
+
+export function deleteAcpWorkspaceEntry(cwd: string, entryPath: string): Promise<AcpWorkspaceEntryResult> {
+  return requestJson<AcpWorkspaceEntryResult>("/api/acp-chat/workspace/entry/delete", {
+    method: "POST",
+    body: JSON.stringify({ cwd, path: entryPath }),
+  });
+}
+
+export interface AcpGitBranch {
+  name: string;
+  current: boolean;
+  upstream: string | null;
+  subject: string;
+}
+
+export interface AcpGitBranchesResponse {
+  isRepo: boolean;
+  repoRoot?: string;
+  current?: string | null;
+  detached?: boolean;
+  branches?: AcpGitBranch[];
+}
+
+export interface AcpGitCheckoutResult {
+  ok: boolean;
+  branch: string;
+  created: boolean;
+  status: AcpGitStatus;
+}
+
+export function listAcpGitBranches(cwd: string, signal?: AbortSignal): Promise<AcpGitBranchesResponse> {
+  const params = new URLSearchParams({ cwd });
+  return requestJson<AcpGitBranchesResponse>(`/api/acp-chat/workspace/git/branches?${params.toString()}`, { signal });
+}
+
+export function checkoutAcpGitBranch(cwd: string, branch: string, create = false): Promise<AcpGitCheckoutResult> {
+  return requestJson<AcpGitCheckoutResult>("/api/acp-chat/workspace/git/checkout", {
+    method: "POST",
+    body: JSON.stringify({ cwd, branch, create }),
+  });
+}
+
+export async function* streamAcpPty(
+  cwd: string,
+  cols: number,
+  rows: number,
+  signal?: AbortSignal,
+): AsyncGenerator<AcpStreamEvent, void, void> {
+  const res = await fetch("/api/acp-chat/workspace/pty", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ cwd, cols, rows }),
+    signal,
+  });
+  if (!res.ok) throw await readError(res);
+  if (!res.body) throw new Error("终端流式响应不可用");
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const { events, rest } = parseSseBuffer(buffer);
+      buffer = rest;
+      for (const ev of events) yield ev;
+    }
+    buffer += decoder.decode();
+    const tail = parseSseBuffer(buffer, true);
+    for (const ev of tail.events) yield ev;
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      /* already released */
+    }
+  }
+}
+
+export function sendAcpPtyInput(runId: string, data: string): Promise<{ ok: boolean; runId: string }> {
+  return requestJson<{ ok: boolean; runId: string }>(
+    `/api/acp-chat/workspace/pty/${encodeURIComponent(runId)}/input`,
+    { method: "POST", body: JSON.stringify({ data }) },
+  );
+}
+
+export function resizeAcpPty(runId: string, cols: number, rows: number): Promise<{ ok: boolean; cols: number; rows: number }> {
+  return requestJson<{ ok: boolean; cols: number; rows: number }>(
+    `/api/acp-chat/workspace/pty/${encodeURIComponent(runId)}/resize`,
+    { method: "POST", body: JSON.stringify({ cols, rows }) },
+  );
+}
+
+export function cancelAcpPty(runId: string): Promise<{ runId: string; cancelled: boolean }> {
+  return requestJson<{ runId: string; cancelled: boolean }>(
+    `/api/acp-chat/workspace/pty/${encodeURIComponent(runId)}/cancel`,
+    { method: "POST", body: "{}" },
+  );
+}
+
 export async function* streamAcpTurn(
   sessionId: string,
   input: string | AcpTurnInput,
