@@ -26,10 +26,11 @@
 - [x] 1.6 蓝图补 `us-rbac-api-projection`（version 1→2，七故事变八故事）+ 校验通过。
   > 验证：`node scripts/check-product-blueprint.mjs product-blueprints/agent-rbac.yaml` → `OK — 8 story(ies), version 2`。
 
-## 2. 待验（需要环境，不在本轮）
+## 2. 可见面真浏览器实测（2026-12-24 第三轮，运行中 3155 + 系统 Chrome headless）
 
-- [ ] 2.1 页面在真浏览器里点通（本机 8GB 只做构建，不做浏览器验收）。
-  > 解除条件：CI 或真机环境打开 `http://127.0.0.1:3155/#/rbac`，签入态可见 tab，建/撤策略后端到端一次。
+- [x] 2.1 页面在真浏览器里点通（运行中 facet 3155，local posture `owner@local` 免登录；单页 headless Chrome，不做全量浏览器套件）。
+  > 取证脚本：`openspec/changes/agent-rbac-decision-point/notes/browser-check-rbac.mjs`（Playwright 起系统 Chrome，不 mock；自造数据并撤销，跑完活策略 0 条）。
+  > 验证：`node openspec/changes/agent-rbac-decision-point/notes/browser-check-rbac.mjs` → `BROWSER_CHECK_OK`（17 条 PASS）：`#/rbac` 深链渲染 h1「权限与决策」、顶部 tab「权限与决策」可见且 `aria-current=page`、顶部常显「当前默认档：放行」、表单建 enforce deny `/api/mypacks` 后策略表出现新行且后端 `GET /api/rbac/policies` 确认落库、档位按钮 enforce↔shadow 切换生效、投影面板（3.6）渲染 Agent/人类双视图与 `MCP 工具数：0`、决策记录按主体过滤输入在位、点「撤销」后活策略行消失且 `?includeRevoked=1` 可见 `revokedAt`（软删）、`pageerror=0`；截图 `/tmp/rbac-browser-check.png`。
 
 ## 3. 后续切片（2026-12-24 第二轮，全部落地并实测）
 
