@@ -521,6 +521,47 @@ test("runStewardDutyRound: openSession throw / handle without turn / turn throw 
   }
 });
 
+test("runStewardDutyRound: bare session handle accepted; an unprepared work dir fails structurally (no session opened)", async () => {
+  const dir = tmpDir();
+  const calls = { ctxs: [], turns: [] };
+  const blocker = path.join(dir, "workdir-is-a-file");
+  fs.writeFileSync(blocker, "not a directory");
+  try {
+    // The seam contract: openSession may return a bare session (no {session} wrapper).
+    const bare = await runStewardDutyRound({
+      manifest: stewardManifest(), fixture: roundFixture(), harness: "fake",
+      openSession: async (ctx) => {
+        calls.ctxs.push(ctx);
+        return {
+          async turn(prompt, options) {
+            calls.turns.push({ prompt, options });
+            return { text: JSON.stringify(HEALTHY), stopReason: "end_turn" };
+          },
+        };
+      },
+      workDir: path.join(dir, "w-bare"), outDir: path.join(dir, "reports"),
+    });
+    assert.equal(bare.exitCode, 0, JSON.stringify(bare.errors));
+    assert.equal(bare.ok, true);
+    assert.equal(bare.status, "healthy");
+    assert.equal(bare.validated, true);
+    assert.equal(calls.turns.length, 1);
+
+    const noDir = await runStewardDutyRound({
+      manifest: stewardManifest(), fixture: roundFixture(), harness: "fake",
+      openSession: fakeOpener({ calls }),
+      workDir: blocker, outDir: path.join(dir, "reports"),
+    });
+    assert.equal(noDir.exitCode, 1, "an unusable work dir is a failed round, not a thrown exception");
+    assert.equal(noDir.ok, false);
+    assert.equal(noDir.stage, "session");
+    assert.equal(noDir.error.code, "WORKDIR_FAILED");
+    assert.equal(calls.ctxs.length, 1, "no ACP session is opened when the work dir cannot be prepared");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("runStewardDutyRound: a report that cannot be written is a FAILED run (no auditable artifact)", async () => {
   const dir = tmpDir();
   // out-dir points at a FILE → mkdirSync cannot create it.
