@@ -97,3 +97,43 @@ test("pgUrl: node --test 子进程默认不连生产 PG（除非显式 TIDE_ALLO
   assert.equal(pgUrl(env), null);
   assert.match(pgUrl({ ...env, TIDE_ALLOW_PG_IN_TESTS: "1" }), /^postgresql:\/\/127\.0\.0\.1:1\/tide$/);
 });
+
+// 2026-12-24 读面统一：泵 plist 有 TIDE_PG_*、交互 shell 没有 → 默认 `tide status`
+// 静默读 ~/.facet/tide.db 冻结快照，读成「tide 没在派新任务」。真实进程在没有 PG env
+// 时回退读 ~/.facet/tide-pg.env（TIDE_PG_ENV_FILE 可覆盖）；测试夹具/临时台账仍走 sqlite。
+test("pgUrl: 真实进程无 TIDE_PG_* 时回退读 TIDE_PG_ENV_FILE 指向的配置文件；临时台账与显式 env 不受影响", () => {
+  const { dir, file, cleanup } = mkdtempLedger();
+  try {
+    const envFile = path.join(dir, "tide-pg.env");
+    fs.writeFileSync(envFile, "# shared ledger pg\nTIDE_PG_HOST=127.0.0.1\nTIDE_PG_PORT=1\nTIDE_PG_USER=u\nTIDE_PG_DATABASE=tide\n");
+    const pgUrlModule = pathToFileURL(path.join(REPO, "lib", "tide-pg-url.js")).href;
+    const code = `import { pgUrl, isPgBackend } from ${JSON.stringify(pgUrlModule)};
+console.log(JSON.stringify({ url: pgUrl(), pg: isPgBackend() }));`;
+    const base = { ...process.env };
+    for (const k of Object.keys(base)) {
+      if (/^(TIDE_PG_|NODE_TEST_|TIDE_DB$|TIDE_LEDGER_BACKEND$|TIDE_ALLOW_PG_IN_TESTS$|PLATFORM_DATA_DIR$)/.test(k)) delete base[k];
+    }
+    const run = (extra) => {
+      const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], {
+        cwd: REPO, encoding: "utf8", timeout: 30_000, env: { ...base, TIDE_PG_ENV_FILE: envFile, ...extra },
+      });
+      assert.equal(r.status, 0, `status=${r.status}\nstdout=${r.stdout}\nstderr=${r.stderr}`);
+      return JSON.parse(r.stdout.trim().split("\n").pop());
+    };
+    // 1) 真实进程、无 PG env、台账是生产默认位置 → 读文件，和泵同一本活台账。
+    const fallback = run({});
+    assert.equal(fallback.url, "postgresql://u@127.0.0.1:1/tide");
+    assert.equal(fallback.pg, true);
+    // 2) 临时台账（TIDE_DB=<tmp>）永远 sqlite：文件不许把它拉回 PG。
+    const tempLedger = run({ TIDE_DB: file });
+    assert.equal(tempLedger.url, null);
+    assert.equal(tempLedger.pg, false);
+    // 3) env 显式值压过文件。
+    const override = run({ TIDE_PG_DATABASE: "other" });
+    assert.equal(override.url, "postgresql://u@127.0.0.1:1/other");
+    // 4) 进程内传 env 对象（非 process.env）不读文件：测试夹具口径不变。
+    assert.equal(pgUrl({ TIDE_PG_ENV_FILE: envFile }), null);
+  } finally {
+    cleanup();
+  }
+});
