@@ -41,6 +41,7 @@ import { HARNESSES } from "../lib/harness-catalog.js";
 import { availableLocalHarnesses, localAcpSpawnSpec } from "../server/acp-local-harnesses.js";
 import { loadHarnessConfig } from "./cli/harness-config.mjs";
 import { registerChildProcess } from "../lib/temp-registry.mjs";
+import { permissionSurfaceStatus } from "../lib/rbac-directory.js";
 
 const HARNESS_LABELS = Object.freeze({
   doubao: "豆包 ACP",
@@ -845,8 +846,10 @@ function writeRecord(dir, record) {
 
 /** Streamable session record + ACP child process. One session = one agent child. */
 export class AcpChatSession {
-  constructor({ record, storeDir, log = console, spawnSpecFor = localAcpSpawnSpec }) {
+  constructor({ record, storeDir, log = console, spawnSpecFor = localAcpSpawnSpec, rbac = null }) {
     this.storeDir = storeDir;
+    this.rbac = rbac;
+    this.permissionRequests = 0;
     this.log = log;
     this.spawnSpecFor = spawnSpecFor;
     this.record = record;
@@ -913,6 +916,17 @@ export class AcpChatSession {
       availableCommands: Array.isArray(this.record.availableCommands) ? this.record.availableCommands : [],
       capabilities: this.record.capabilities ?? null,
       turns: this.record.turns.map(publicTurn),
+      // 权限面生效状态（us-rbac-local-directory A3）：读面如实说有没有裁决落点，
+      // 没收到过 ACP 权限请求就写「未生效（无权限请求面）」，不装作已生效。
+      ...(this.rbac
+        ? {
+            rbac: permissionSurfaceStatus({
+              harness: this.record.harness,
+              sawPermissionRequest: this.permissionRequests > 0 ? true : this.record.turns.length > 0 ? false : null,
+              dirGated: typeof this.rbac.authorize === "function",
+            }),
+          }
+        : {}),
     };
   }
 
@@ -1098,10 +1112,44 @@ export class AcpChatSession {
     }
   }
 
-  #handleAgentRequest(msg) {
+  async #fsGate(action, rawPath) {
+    if (!this.rbac || typeof this.rbac.authorize !== "function") return { allowed: true, gated: false };
+    const principal = typeof this.rbac.principal === "function" ? this.rbac.principal(this) : this.rbac.principal ?? null;
+    if (!principal) return { allowed: false, gated: true, reason: "没有主体，目录访问默认拒绝" };
+    const filePath = resolveWorkspacePath(rawPath, { base: this.record.cwd });
+    try {
+      const out = await this.rbac.authorize({
+        principal,
+        action,
+        resource: `fs:${filePath}`,
+        channel: "acp-fs",
+        defaultEffect: "deny",
+      });
+      return { allowed: out?.decision === true, gated: true, reason: out?.reason ?? null, policyId: out?.policyId ?? null };
+    } catch (err) {
+      return { allowed: false, gated: true, reason: `RBAC 裁决失败：${err?.message || err}` };
+    }
+  }
+
+  async #handleAgentRequest(msg) {
     const method = msg.method;
     const params = msg.params ?? {};
     if (method === "session/request_permission") {
+      // 这是唯一的工具权限裁决落点：收到过才说明工具有机会被闸住（A3 的读面依据）。
+      this.permissionRequests += 1;
+      if (typeof this.rbac?.decidePermission === "function") {
+        try {
+          const principal = typeof this.rbac.principal === "function" ? this.rbac.principal(this) : this.rbac.principal ?? null;
+          const out = await this.rbac.decidePermission({ principal, params });
+          if (out && out.decision === false) {
+            this.#reply(msg.id, { outcome: { outcome: "cancelled" } });
+            return;
+          }
+        } catch {
+          this.#reply(msg.id, { outcome: { outcome: "cancelled" } });
+          return;
+        }
+      }
       const options = Array.isArray(params.options) ? params.options : [];
       const pick =
         options.find((o) => String(o?.kind || "").startsWith("allow")) ??
@@ -1117,6 +1165,11 @@ export class AcpChatSession {
     if (method === "fs/read_text_file") {
       try {
         const filePath = resolveWorkspacePath(params.path, { base: this.record.cwd });
+        const gate = await this.#fsGate("read", filePath);
+        if (!gate.allowed) {
+          this.#reply(msg.id, undefined, { code: -32001, message: `RBAC denied: ${gate.reason ?? "read denied"}` });
+          return;
+        }
         const stat = fs.statSync(filePath);
         if (!stat.isFile()) throw new Error("not a regular file");
         let content = fs.readFileSync(filePath, "utf8");
@@ -1136,6 +1189,11 @@ export class AcpChatSession {
     if (method === "fs/write_text_file") {
       try {
         const filePath = resolveWorkspacePath(params.path, { base: this.record.cwd });
+        const gate = await this.#fsGate("update", filePath);
+        if (!gate.allowed) {
+          this.#reply(msg.id, undefined, { code: -32001, message: `RBAC denied: ${gate.reason ?? "write denied"}` });
+          return;
+        }
         fs.mkdirSync(path.dirname(filePath), { recursive: true });
         fs.writeFileSync(filePath, String(params.content ?? ""));
         this.#reply(msg.id, null);
@@ -1601,6 +1659,7 @@ export function registerAcpChatRoutes(
     availableHarnesses = availableLocalHarnesses,
     defaultCwd = process.cwd(),
     log = console,
+    rbac = null,
   } = {},
 ) {
   if (typeof resolveUser !== "function") throw new TypeError("registerAcpChatRoutes requires resolveUser(req)");
@@ -1631,7 +1690,7 @@ export function registerAcpChatRoutes(
   function getLiveSession(record) {
     let session = live.get(record.id);
     if (!session) {
-      session = new AcpChatSession({ record, storeDir, log, spawnSpecFor });
+      session = new AcpChatSession({ record, storeDir, log, spawnSpecFor, rbac });
       live.set(record.id, session);
     }
     return session;
