@@ -5,6 +5,8 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { packLabels, cardEvidenceState, packHref, domainTrialPrompt, readVerdict, verdictView, employerAnchorKind, capabilityUsesRows, employerReadingStale, type Domain, type DomainCapability, type Surface } from "@/lib/domainsRender";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 const DEMO = "https://demo.finddatatech.cloud";
 const SHOT_VERSION = "20261130";
@@ -134,14 +136,14 @@ function EmployerAttestationBlock({ zh, employer }: { zh: boolean; employer?: No
         <div>
           <span className="mb-1.5 block font-mono text-[0.66rem] uppercase tracking-[0.1em] text-muted-foreground">{zh ? "主体锚：统一社会信用代码或企业法律全称" : "Anchor: unified social credit code or legal entity name"}</span>
           <div className="flex flex-wrap gap-2">
-            <input
+            <Input unstyled
               data-testid="employer-anchor"
               value={anchor}
               onChange={(e) => setAnchor(e.target.value)}
               placeholder={zh ? "例如 91440300708461136T 或 华为技术有限公司" : "e.g. 91440300708461136T or a full legal name"}
               className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-[0.86rem]"
             />
-            <button type="button" className="rounded-lg border border-border px-4 py-2 text-[0.86rem] hover:border-primary/60">{zh ? "核验" : "Verify"}</button>
+            <Button variant="bare" type="button" className="rounded-lg border border-border px-4 py-2 text-[0.86rem] hover:border-primary/60">{zh ? "核验" : "Verify"}</Button>
           </div>
           {rejected ? (
             <p data-testid="employer-anchor-rejected" className="mt-1.5 text-[0.82rem] text-destructive">{zh ? "不接受品牌名：请改用统一社会信用代码或企业法律全称" : "Brand names are not accepted: use a credit code or a full legal name"}</p>
@@ -241,13 +243,13 @@ function DemoBand({ d, zh, surface = "facet", trialHref }: { d: Domain; zh: bool
           <p className="mb-2 font-mono text-[0.66rem] uppercase tracking-[0.12em] text-muted-foreground">{t("domainsPage.detail.demo.request")}</p>
           <div className="flex items-stretch overflow-hidden rounded-lg border border-border bg-background">
             <code className="min-w-0 flex-1 p-3.5 font-mono text-[0.82rem] leading-6">{prompt}</code>
-            <button
+            <Button variant="bare"
               type="button"
               onClick={() => navigator.clipboard?.writeText(prompt).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => {})}
               className="border-l border-border bg-muted/30 px-3.5 font-mono text-[0.72rem] hover:text-primary"
             >
               {copied ? t("domainsPage.detail.demo.copied") : t("domainsPage.detail.demo.copy")}
-            </button>
+            </Button>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
             {trialHref && demo.prompt ? (
@@ -429,7 +431,7 @@ export function DomainSolutionView({
     <article className="mx-auto max-w-6xl pb-16" data-testid="domain-solution-view" data-domain={d.id}>
       <p className="mb-6 font-mono text-[0.78rem] text-muted-foreground">
         {onBack ? (
-          <button type="button" onClick={onBack} className="text-primary no-underline">{t("facetDomains.backAll")}</button>
+          <Button variant="bare" type="button" onClick={onBack} className="text-primary no-underline">{t("facetDomains.backAll")}</Button>
         ) : null}
         {" · "}{pick(d.lineLabel, d.lineLabel_en)}
       </p>
@@ -445,7 +447,7 @@ export function DomainSolutionView({
           </div>
           <div className="mt-6 flex flex-wrap gap-2.5">
             {canLink ? <a href={d.entry.url} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg bg-primary px-5 py-2.5 text-[0.92rem] font-semibold text-primary-foreground no-underline">{t("domainsPage.detail.open")} ↗</a> : null}
-            {d.demo ? <button type="button" onClick={scrollDemo} className="inline-flex rounded-lg border border-border px-4 py-2.5 text-[0.9rem] hover:border-primary/60">{t("domainsPage.detail.tryIt")} ↓</button> : null}
+            {d.demo ? <Button variant="bare" type="button" onClick={scrollDemo} className="inline-flex rounded-lg border border-border px-4 py-2.5 text-[0.9rem] hover:border-primary/60">{t("domainsPage.detail.tryIt")} ↓</Button> : null}
             {workspaceFaceUrl(d.faces) ? (
               <a href={workspaceFaceUrl(d.faces)} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg border border-border px-4 py-2.5 text-[0.9rem] hover:border-primary/60">{t("domainsPage.detail.tryInYizuo")} ↗</a>
             ) : null}
@@ -474,7 +476,7 @@ export function DomainSolutionView({
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 font-mono text-[0.66rem] text-muted-foreground">
             <span className="max-w-[78%] truncate">{heroSource}</span>
-            {d.demo ? <button type="button" onClick={scrollDemo} className="text-primary">{t("domainsPage.detail.seeWalkthrough")} →</button> : null}
+            {d.demo ? <Button variant="bare" type="button" onClick={scrollDemo} className="text-primary">{t("domainsPage.detail.seeWalkthrough")} →</Button> : null}
           </div>
         </aside>
       </section>

@@ -22,6 +22,10 @@ import {
   type InputRequestView,
 } from "@platform/core";
 import { memo, useMemo, useState } from "react";
+import { Textarea } from "@/components/ui/textarea"
+import { Input } from "@/components/ui/input";;
+import { Checkbox } from "@/components/ui/checkbox";
+import { Button } from "@/components/ui/button";
 
 type ToolBlockModel = Extract<Block, { kind: "tool" }>;
 
@@ -84,9 +88,8 @@ export function FieldControl({
   if (field.kind === "boolean") {
     return (
       <label className="flex items-center gap-2 text-xs text-foreground" htmlFor={id}>
-        <input
+        <Checkbox unstyled
           id={id}
-          type="checkbox"
           checked={value === true}
           onChange={(e) => onChange(e.target.checked)}
           data-testid="input-request-boolean"
@@ -102,7 +105,7 @@ export function FieldControl({
         {(field.options ?? []).map((o) => {
           const active = String(value ?? "") === o.value;
           return (
-            <button
+            <Button variant="bare"
               key={o.value}
               type="button"
               onClick={() => onChange(o.value)}
@@ -116,7 +119,7 @@ export function FieldControl({
               )}
             >
               {o.label}
-            </button>
+            </Button>
           );
         })}
       </div>
@@ -125,7 +128,7 @@ export function FieldControl({
   if (field.kind === "file") {
     return (
       <div className="flex items-center gap-2">
-        <input
+        <Input unstyled
           id={id}
           type="text"
           value={typeof value === "string" ? value : ""}
@@ -140,7 +143,7 @@ export function FieldControl({
   }
   if (field.kind === "multiline") {
     return (
-      <textarea
+      <Textarea unstyled
         id={id}
         rows={3}
         value={typeof value === "string" ? value : ""}
@@ -153,7 +156,7 @@ export function FieldControl({
   }
   return (
     <div className="flex items-center gap-2">
-      <input
+      <Input unstyled
         id={id}
         type={field.kind === "number" ? "number" : field.kind === "date" ? "date" : "text"}
         value={typeof value === "number" || typeof value === "string" ? String(value) : ""}
@@ -352,7 +355,7 @@ function InputRequestCardBase({ block }: Props) {
           </div>
         )}
         <div className="flex items-center justify-end gap-2 pt-1">
-          <button
+          <Button variant="bare"
             type="button"
             onClick={cancel}
             data-testid="input-request-cancel"
@@ -360,8 +363,8 @@ function InputRequestCardBase({ block }: Props) {
           >
             <X className="h-3 w-3" aria-hidden="true" />
             {t("inputRequest.cancel")}
-          </button>
-          <button
+          </Button>
+          <Button variant="bare"
             type="button"
             onClick={submit}
             disabled={submitting}
@@ -374,7 +377,7 @@ function InputRequestCardBase({ block }: Props) {
               <Send className="h-3 w-3" aria-hidden="true" />
             )}
             {t("inputRequest.submit")}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

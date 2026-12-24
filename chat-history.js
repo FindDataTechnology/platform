@@ -164,7 +164,7 @@ export function createSession(sessionId, owner = null, forkedFrom = null) {
   }
 }
 
-export function recordMessage(sessionId, role, content, blocks, ownerUser = null, forkedFrom = null) {
+export function recordMessage(sessionId, role, content, blocks, ownerUser = null, forkedFrom = null, meta = null) {
   if (!sessionId || deletingSessions.has(sessionId) || !db.isDbReady()) return;
   const now = new Date().toISOString();
   const path = sm?.getSessionFile?.() ?? null;
@@ -207,7 +207,18 @@ export function recordMessage(sessionId, role, content, blocks, ownerUser = null
     const workspaceRoot = dshBridge?.getCwd?.() || null;
     if (workspaceRoot) mirrored = normalizeFunctionalRefs(mirrored, workspaceRoot);
   }
-  const inserted = db.appendMessage(sessionId, role, mirrored, now, blocks?.length ? JSON.stringify(blocks) : undefined);
+  // meta: optional turn-level metadata {speaker, usage, usageDetail, mentionTarget}.
+  // Write is best-effort: a failure here must not block the mirror funnel.
+  let metaJson = null;
+  if (meta) {
+    try {
+      metaJson = JSON.stringify(meta);
+    } catch {
+      // Swallow serialization errors — mirror must not fail.
+      metaJson = null;
+    }
+  }
+  const inserted = db.appendMessage(sessionId, role, mirrored, now, blocks?.length ? JSON.stringify(blocks) : undefined, metaJson);
   // Charts ride the mirror funnel (openspec: add-resource-library): every
   // assistant turn that reaches SQLite — web, mini program, scheduled task — is
   // examined once, here. A parse failure is a skipped chart, never a failed

@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useCronStore, type Block, type CronJob } from "@platform/core";
 import { wsSend } from "@/hooks/useWebSocket";
+import { Button } from "@/components/ui/button";
 
 const TASK_ID_FROM_RESULT = /- id:\s*(\S+)/;
 
@@ -93,7 +94,7 @@ export function TaskCard({ block }: { block: Extract<Block, { kind: "tool" }> })
           ) : null}
           <div className="mt-1.5 flex items-center gap-3 text-[11px] text-muted-foreground">
             {task?.sessionId ? (
-              <button
+              <Button variant="bare"
                 className="rounded-md border border-border px-1.5 py-0.5 hover:bg-muted"
                 onClick={() => {
                   wsSend({ type: "switch_session", id: task.sessionId! });
@@ -102,7 +103,7 @@ export function TaskCard({ block }: { block: Extract<Block, { kind: "tool" }> })
                 data-testid="task-card-open"
               >
                 {t("tasks.actions.output")}
-              </button>
+              </Button>
             ) : null}
             {tokens ? <span data-testid="task-card-tokens">{t("tasks.card.tokens", { count: tokens })}</span> : null}
           </div>

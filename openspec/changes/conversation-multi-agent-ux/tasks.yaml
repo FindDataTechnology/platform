@@ -1,0 +1,213 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: conversation-multi-agent-ux
+    harness: claude
+    files:
+      - packages/core/src/types/ws.ts
+      - packages/core/src/lib/chat-ux.ts
+      - test/chat-ux-lib.test.mjs
+    acceptance:
+      - id: chat-ux-lib-tests
+        kind: command-succeeds
+        command: "node --test test/chat-ux-lib.test.mjs"
+        note: "mentionTriggerAt（词首 @ 触发、a@b 不触发、/ 后不触发）、filterMentionCandidates、dedupeMentions、aggregateConversationUsage（总计=Σ已上报、byRole/byModel/byHarness、unreported 不进分母）、estimateCost（四分量带价目版本戳、无价目返回 priced:false）"
+      - id: chat-store-baseline
+        kind: command-succeeds
+        command: "node --test test/session-state-rollback.test.mjs"
+        note: "既有 chat-store 基线单测不回归"
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: conversation-multi-agent-ux
+    harness: claude
+    needs: ["1.1"]
+    files:
+      - server/chat-mentions.js
+      - server/routes/chat-mentions.js
+      - server.js
+      - server/chat-mentions.test.mjs
+    acceptance:
+      - id: chat-mentions-tests
+        kind: command-succeeds
+        command: "node --test server/chat-mentions.test.mjs"
+        note: "候选=已装 preset 名录（沿用隐藏规则）+ fleet 未归档 persona 成员按标题；非 persona 成员不入候选；resolveMentionTargets 按 kind:id 去重、未知角色返回 ok:false code:unknown_mention 并点名；GET /api/chat/mention-candidates 路由注册返回 {candidates}"
+    cls: codeable
+
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: conversation-multi-agent-ux
+    harness: claude
+    needs: ["1.1"]
+    files:
+      - server/dsh-events.js
+      - server/dsh-events-usage.test.mjs
+    acceptance:
+      - id: dsh-events-usage-tests
+        kind: command-succeeds
+        command: "node --test server/dsh-events-usage.test.mjs"
+        note: "多 step 回合 usageDetail 按 step 累加（input/output/cacheRead/cacheWrite/reasoning/steps，运行时未报记 null 不补 0）、T.usage 仍为最后一步；subagentUsageByParent 汇总挂 subagentTokens；speaker 由 preset roster/fleet 成员标题与本回合模型与 harness(dsh) 组成，查无名称退回 id；done 载荷 additive 带 speaker 与 usageDetail"
+    cls: codeable
+
+  - id: "1.4"
+    kind: implement
+    role: tide-implementer
+    change: conversation-multi-agent-ux
+    harness: claude
+    needs: ["1.3"]
+    files:
+      - db.js
+      - chat-history.js
+      - server/routes/chat-history.js
+      - server/chat-usage-persist.test.mjs
+    acceptance:
+      - id: chat-usage-persist-tests
+        kind: command-succeeds
+        command: "node --test server/chat-usage-persist.test.mjs"
+        note: "chat_messages.meta 列幂等迁移（旧库/二次启动不炸）；recordMessage 写 meta{speaker,usage,mentionTarget} 且旁路失败不阻断；历史读取把 meta 映射回回合的 usage/usageDetail/speaker/mentionTarget，旧行（meta NULL）省略不伪造"
+    cls: codeable
+
+  - id: "1.5"
+    kind: implement
+    role: tide-implementer
+    change: conversation-multi-agent-ux
+    harness: claude
+    needs: ["1.2", "1.3"]
+    files:
+      - server/chat-fanout.js
+      - server/ws.js
+      - server/chat-fanout.test.mjs
+    acceptance:
+      - id: chat-fanout-tests
+        kind: command-succeeds
+        command: "node --test server/chat-fanout.test.mjs"
+        note: "mentions 缺省走原单 agent 路径零改动；未知角色报错不产生回合；@1 角色路由到该角色预设并署名；@N≥2 每角色独立 roleTurnId/独立会话槽/上下文隔离（不含他角回答）/失败隔离/单独 cancel_role_turn；无执行器 fail loud 不静默退化"
+    cls: codeable
+
+  - id: "1.6"
+    kind: implement
+    role: tide-implementer
+    change: conversation-multi-agent-ux
+    harness: claude
+    needs: ["1.1"]
+    files:
+      - packages/core/src/store/chat-store.ts
+      - test/chat-store-role-turns.test.mjs
+    acceptance:
+      - id: chat-store-role-turns-tests
+        kind: command-succeeds
+        command: "node --test test/chat-store-role-turns.test.mjs"
+        note: "role_turn_start 追加带 speaker/roleTurnId 的 assistant 回合；带 roleTurnId 的 delta/done/error 路由到对应角色卡互不串；done 落 usageDetail；无 roleTurnId 的旧路径不变；按角色卡发 cancel_role_turn"
+      - id: chat-store-baseline-2
+        kind: command-succeeds
+        command: "node --test test/session-state-rollback.test.mjs"
+        note: "既有 chat-store 基线不回归"
+    cls: codeable
+
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: conversation-multi-agent-ux
+    harness: claude
+    needs: ["1.1"]
+    files:
+      - web/src/components/chat-kit/RoleMentionPicker.tsx
+      - web/src/components/chat-kit/Composer.tsx
+      - web/src/components/chat-kit/role-mention.test.mjs
+    acceptance:
+      - id: role-mention-tests
+        kind: command-succeeds
+        command: "node --test web/src/components/chat-kit/role-mention.test.mjs"
+        note: "Composer 词首 @ 打开 RoleMentionPicker、a@b 不触发、/ 斜杠命令优先互斥、键盘选择/回车插入原子 chip、退格整块删除、发送载荷带 mentions:[{kind,id,title}]；不触发 @ 时 Composer 行为与既有源码面不变（源码断言）"
+    cls: codeable
+
+  - id: "2.2"
+    kind: implement
+    role: tide-implementer
+    change: conversation-multi-agent-ux
+    harness: claude
+    needs: ["1.1"]
+    files:
+      - web/src/components/chat-kit/AssistantTurn.tsx
+      - web/src/components/chat-kit/TurnAttribution.tsx
+      - web/src/components/chat-kit/Chat.tsx
+      - web/src/components/chat-kit/ConversationUsageDetails.tsx
+      - web/src/pages/ChatPage.tsx
+      - web/src/components/chat-kit/chat-ux.test.mjs
+    acceptance:
+      - id: chat-ux-kit-tests
+        kind: command-succeeds
+        command: "node --test web/src/components/chat-kit/chat-ux.test.mjs"
+        note: "AssistantTurn 署名行（角色/模型/harness·时间·状态）与 usage 脚注（输入/输出/缓存/子代理）；Chat 同轮多角色各一张独立卡不合并；ConversationUsageDetails 用 aggregateConversationUsage 驱动：总计=Σ各轮（fixture 验算）、按角色/模型/harness 分布、未上报单列桶、成本估算带版本戳与估算非账单字样；旧回合缺 speaker/usage 显示占位不伪造；ChatPage 有详情入口"
+    cls: codeable
+
+  - id: "2.3"
+    kind: implement
+    role: tide-implementer
+    change: conversation-multi-agent-ux
+    harness: claude
+    needs: ["1.1"]
+    files:
+      - scripts/check-chat-kit-single-source.mjs
+      - test/chat-kit-single-source.test.mjs
+      - web/src/components/chat-kit/index.ts
+      - facet/web/src/ConversationTranscript.tsx
+      - facet/web/src/conversation-model.ts
+      - facet/web/src/lib/conversation-client.ts
+      - facet/web/src/conversation-model.test.mjs
+    acceptance:
+      - id: single-source-gate
+        kind: command-succeeds
+        command: "node scripts/check-chat-kit-single-source.mjs"
+        note: "静态闸转绿：facet/web/src 无 @finddatatechnology/chat-kit 直引、无同名对话组件副本、web/src/components/chat-kit/index.ts 导出约定组件集（含 RoleMentionPicker、ConversationUsageDetails、ForkableTurn、VersionToggle）"
+      - id: single-source-tests
+        kind: command-succeeds
+        command: "node --test test/chat-kit-single-source.test.mjs facet/web/src/conversation-model.test.mjs"
+        note: "闸能对注入的违规样本变红（自测）；facet conversation-model 不再丢弃 usage 事件、映射 usage/usageDetail/speaker 到回合"
+    cls: codeable
+
+  - id: "2.4"
+    kind: implement
+    role: tide-implementer
+    change: conversation-multi-agent-ux
+    harness: claude
+    needs: ["2.2", "2.3"]
+    files:
+      - facet/web/src/ChatEntryView.tsx
+      - facet/web/src/App.tsx
+      - facet/web/src/chat-entry.test.mjs
+    acceptance:
+      - id: facet-chat-entry-tests
+        kind: command-succeeds
+        command: "node --test facet/web/src/chat-entry.test.mjs"
+        note: "facet 有 #/chat 路由与入口；ChatEntryView 经 @ alias 挂载 @/pages/ChatPage（无本地对话副本）；未登录/无 provider 走与壹座同口径失败态；App 路由表/go 覆盖 #/chat"
+    cls: codeable
+
+  - id: "3.1"
+    kind: review
+    role: tide-reviewer
+    change: conversation-multi-agent-ux
+    needs: ["1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "2.1", "2.2", "2.3", "2.4"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: "npx openspec validate conversation-multi-agent-ux --strict"
+    cls: codeable
+
+  - id: "3.2"
+    kind: verify
+    role: tide-verifier
+    change: conversation-multi-agent-ux
+    needs: ["3.1"]
+    files: []
+    acceptance:
+      - id: conv-ux-all-green
+        kind: command-succeeds
+        command: "node scripts/check-chat-kit-single-source.mjs && node --test test/chat-ux-lib.test.mjs test/chat-store-role-turns.test.mjs test/chat-kit-single-source.test.mjs server/chat-mentions.test.mjs server/dsh-events-usage.test.mjs server/chat-usage-persist.test.mjs server/chat-fanout.test.mjs web/src/components/chat-kit/role-mention.test.mjs web/src/components/chat-kit/chat-ux.test.mjs facet/web/src/conversation-model.test.mjs facet/web/src/chat-entry.test.mjs"
+        note: "单一真源闸 + 11 个新增单测全绿（对应 5 条 story 的验收判据）"
+    cls: codeable

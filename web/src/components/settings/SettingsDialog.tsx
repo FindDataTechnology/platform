@@ -23,6 +23,8 @@ import { cn } from "@/lib/utils";
 // ui/dialog (the trap itself stays bespoke: it yields to nested dialogs and
 // focuses the active section, neither of which ui/dialog does).
 import { FOCUSABLE_SELECTOR as FOCUSABLE } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 export function SettingsDialog({ backgroundPath }: { backgroundPath: string }) {
   const { t } = useTranslation();
@@ -196,14 +198,13 @@ export function SettingsDialog({ backgroundPath }: { backgroundPath: string }) {
                 already-resolved list (never re-reveals a hidden section), and an
                 empty result states so instead of rendering a blank rail. */}
             <div className="px-1 pb-1">
-              <input
+              <Input recipe="field.xs"
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t("settings.searchPlaceholder")}
                 aria-label={t("settings.searchPlaceholder")}
                 data-testid="settings-search"
-                className="w-full rounded-md border border-border bg-background px-2 py-1 text-xs outline-none focus:border-primary"
               />
             </div>
             {visibleSections.length === 0 ? (
@@ -223,7 +224,7 @@ export function SettingsDialog({ backgroundPath }: { backgroundPath: string }) {
                   const Icon = s.icon;
                   const isActive = sectionMatchesSlug(s, slug);
                   return (
-                    <button
+                    <Button variant="bare"
                       key={s.slug}
                       type="button"
                       data-testid={s.testId}
@@ -238,7 +239,7 @@ export function SettingsDialog({ backgroundPath }: { backgroundPath: string }) {
                     >
                       <Icon className="h-4 w-4 shrink-0" />
                       {t(s.labelKey)}
-                    </button>
+                    </Button>
                   );
                 })}
               </div>
@@ -247,15 +248,14 @@ export function SettingsDialog({ backgroundPath }: { backgroundPath: string }) {
 
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex shrink-0 justify-end border-b border-border p-2">
-              <button
+              <Button recipe="icon.sm"
                 type="button"
                 onClick={close}
                 data-testid="settings-close"
                 aria-label={t("common.close")}
-                className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
               >
                 <X className="h-4 w-4" />
-              </button>
+              </Button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto" data-testid="settings-content">
               <Suspense

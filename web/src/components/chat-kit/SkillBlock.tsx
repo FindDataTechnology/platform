@@ -2,6 +2,7 @@ import { ChevronRight, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 
 interface Props {
   name: string;
@@ -56,7 +57,7 @@ export function SkillBlock({ name, args, open, onToggle }: Props) {
   // share this neutral container; stateful work gets the colored edge.
   return (
     <div className="overflow-hidden rounded-md border border-border bg-muted/40">
-      <button
+      <Button variant="bare"
         onClick={onToggle}
         aria-expanded={open}
         aria-controls={bodyId}
@@ -73,7 +74,7 @@ export function SkillBlock({ name, args, open, onToggle }: Props) {
           <span className="font-mono font-semibold text-foreground">/skill:{name}</span>
         )}
         {args && <span className="truncate font-mono text-muted-foreground">{args}</span>}
-      </button>
+      </Button>
       {open && args && (
         <pre id={bodyId} className="whitespace-pre-wrap break-words border-t border-border bg-background px-3 py-2 font-mono text-[11px]">
           {args}

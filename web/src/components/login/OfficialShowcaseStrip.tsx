@@ -9,6 +9,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ShieldCheck } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 interface ShowcasePack {
   id: string;
@@ -62,7 +63,7 @@ export function OfficialShowcaseStrip({ testId = "login-official" }: { testId?: 
       </p>
       <div className="mt-2 grid gap-2">
         {cards.map((c) => (
-          <button
+          <Button variant="bare"
             key={`${c.kind}-${c.id}`}
             type="button"
             data-testid={`${testId}-card-${c.id}`}
@@ -76,7 +77,7 @@ export function OfficialShowcaseStrip({ testId = "login-official" }: { testId?: 
               </span>
             </span>
             <span className="mt-0.5 line-clamp-1 block text-xs text-muted-foreground">{c.description}</span>
-          </button>
+          </Button>
         ))}
       </div>
       {hintFor ? (

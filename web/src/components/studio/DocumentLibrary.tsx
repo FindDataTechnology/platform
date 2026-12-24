@@ -95,7 +95,7 @@ export function DocumentLibrary({
       </div>
       <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-2">
         {shown.map((d) => (
-          <button
+          <Button variant="bare"
             key={d.id}
             type="button"
             data-testid={`ws-library-item-${d.id}`}
@@ -114,7 +114,7 @@ export function DocumentLibrary({
               </span>
               <span className="text-[10px] text-muted-foreground">{new Date(d.updatedAt).toLocaleDateString(i18n.language)}</span>
             </div>
-          </button>
+          </Button>
         ))}
         {shown.length === 0 && (
           <div className="space-y-2 px-1 py-3 text-xs text-muted-foreground" data-testid="ws-library-empty">
@@ -140,7 +140,7 @@ export function DocumentLibrary({
                 <ul className="space-y-1" data-testid="ws-library-starters">
                   {starters.map((s) => (
                     <li key={s.id}>
-                      <button
+                      <Button variant="bare"
                         type="button"
                         className="w-full rounded-md px-2 py-1 text-left hover:bg-muted/60"
                         disabled={starterBusy !== null}
@@ -149,7 +149,7 @@ export function DocumentLibrary({
                       >
                         <span className="block truncate font-medium">{starterBusy === s.id ? "…" : s.name}</span>
                         {s.description ? <span className="block truncate text-[10px]">{s.description}</span> : null}
-                      </button>
+                      </Button>
                     </li>
                   ))}
                 </ul>

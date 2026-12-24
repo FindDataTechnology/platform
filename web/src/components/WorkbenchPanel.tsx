@@ -13,6 +13,7 @@ import { ArrowDown, ArrowUp, Loader2, RotateCcw } from "lucide-react";
 import { registryFor, type SurfaceContainer } from "@platform/core";
 import { useAppConfig, loadAppConfig } from "@/hooks/useAppConfig";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 interface Props {
   onClose: () => void;
@@ -113,14 +114,14 @@ export function WorkbenchPanel({ onClose }: Props) {
     <div className="space-y-4 p-4" data-testid="workbench-panel">
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-semibold text-foreground">{t("settings.layout.workbenchTitle")}</h3>
-        <button
+        <Button variant="bare"
           type="button"
           onClick={onClose}
           className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
           data-testid="workbench-close"
         >
           {t("common.close", { defaultValue: "Close" })}
-        </button>
+        </Button>
       </div>
       <p className="text-xs text-muted-foreground">{t("settings.layout.workbenchHint")}</p>
       {error ? (
@@ -151,7 +152,7 @@ export function WorkbenchPanel({ onClose }: Props) {
                     data-testid={`workbench-row-${slug}`}
                   >
                     <span className="flex-1 text-sm text-foreground">{t(labelKeyFor(container, slug, entry.i18nKey), { defaultValue: slug })}</span>
-                    <button
+                    <Button variant="bare"
                       type="button"
                       disabled={saving || index === 0}
                       aria-label={t("settings.layout.moveUp")}
@@ -160,8 +161,8 @@ export function WorkbenchPanel({ onClose }: Props) {
                       data-testid={`workbench-up-${slug}`}
                     >
                       <ArrowUp className="h-3.5 w-3.5" />
-                    </button>
-                    <button
+                    </Button>
+                    <Button variant="bare"
                       type="button"
                       disabled={saving || index === list.length - 1}
                       aria-label={t("settings.layout.moveDown")}
@@ -170,8 +171,8 @@ export function WorkbenchPanel({ onClose }: Props) {
                       data-testid={`workbench-down-${slug}`}
                     >
                       <ArrowDown className="h-3.5 w-3.5" />
-                    </button>
-                    <button
+                    </Button>
+                    <Button variant="bare"
                       type="button"
                       disabled={saving}
                       aria-pressed={false}
@@ -184,7 +185,7 @@ export function WorkbenchPanel({ onClose }: Props) {
                       data-testid={`workbench-hide-${slug}`}
                     >
                       {t("settings.layout.hide")}
-                    </button>
+                    </Button>
                   </div>
                 );
               })}
@@ -193,7 +194,7 @@ export function WorkbenchPanel({ onClose }: Props) {
         );
       })}
 
-      <button
+      <Button variant="bare"
         type="button"
         onClick={() => void restore()}
         disabled={saving}
@@ -202,7 +203,7 @@ export function WorkbenchPanel({ onClose }: Props) {
       >
         <RotateCcw className="h-3.5 w-3.5" />
         {t("settings.layout.restore")}
-      </button>
+      </Button>
       {/* Only surfaces the layers above left visible are offered — that is the
           terminality contract made visible, per layout-configuration. */}
     </div>

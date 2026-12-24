@@ -293,6 +293,13 @@
       "sectionSkills": "Compétences",
       "noMatches": "Aucune commande correspondante"
     },
+    "roleMention": {
+      "sectionPresets": "Préréglages",
+      "sectionMembers": "Membres de l'équipe",
+      "fromFleet": "de {{fleet}}",
+      "current": "actuel",
+      "noMatches": "Aucun rôle correspondant"
+    },
     "cmd": {
       "model": "changer ou afficher le modèle actif",
       "new": "démarrer une nouvelle session de discussion",
@@ -361,13 +368,6 @@
       "permissionDenied": "Accès au microphone refusé",
       "failed": "Échec de la transcription",
       "dismiss": "Fermer"
-    },
-    "roleMention": {
-      "sectionPresets": "Préréglages",
-      "sectionMembers": "Membres de l'équipe",
-      "fromFleet": "de {{fleet}}",
-      "current": "actuel",
-      "noMatches": "Aucun rôle correspondant"
     }
   },
   "chat": {
@@ -561,7 +561,37 @@
     "trialContext": "(fr) From",
     "trialContextLine": "(fr) Trial source",
     "trialToBuild": "(fr) Keep building from this",
-    "trialClearContext": "(fr) Clear"
+    "trialClearContext": "(fr) Clear",
+    "usageDetails": {
+      "title": "Utilisation des tokens",
+      "button": "Détails de l'utilisation",
+      "totalTokens": "Tokens totaux",
+      "inputTokens": "Tokens d'entrée",
+      "outputTokens": "Tokens de sortie",
+      "reportedTurns": "Tours signalés",
+      "byRole": "Par rôle",
+      "byModel": "Par modèle",
+      "byHarness": "Par harness",
+      "preset": "Préréglage",
+      "member": "Membre",
+      "turns": "tours",
+      "inShort": "ent",
+      "outShort": "sort",
+      "total": "Total : ent {{in}} · sort {{out}}",
+      "costEstimate": "Estimation du coût",
+      "priceVersion": "Version tarifaire : {{version}}",
+      "currency": "USD",
+      "estimateDisclaimer": "Estimation uniquement — pas une facture.",
+      "noPricing": "Aucune donnée tarifaire pour les modèles utilisés.",
+      "noData": "Pas encore de données d'utilisation.",
+      "noDataHint": "L'utilisation s'affiche après le premier tour terminé.",
+      "unreported": "{{count}} tour(s) n'ont pas signalé d'utilisation.",
+      "inputCost": "Entrée",
+      "outputCost": "Sortie",
+      "cacheReadCost": "Lecture cache",
+      "cacheWriteCost": "Écriture cache",
+      "reasoningCost": "Raisonnement"
+    }
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -613,7 +643,16 @@
       "documents": "Documents joints"
     },
     "activityDoneWait": "Attente de {{wait}}s · Réflexion de {{seconds}}s",
-    "activityDoneWaitTimed": "Attente de {{wait}}s · Réflexion de {{seconds}}s · {{count}} étapes"
+    "activityDoneWaitTimed": "Attente de {{wait}}s · Réflexion de {{seconds}}s · {{count}} étapes",
+    "usageDetail": {
+      "in": "ent {{v}}",
+      "out": "sort {{v}}",
+      "cacheRead": "cacheL {{v}}",
+      "cacheWrite": "cacheÉ {{v}}",
+      "reasoning": "raisonnement {{v}}",
+      "subagent": "sous-agent {{v}}",
+      "steps": "{{v}} étapes"
+    }
   },
   "markdown": {
     "copy": "Copier",

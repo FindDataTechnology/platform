@@ -7,6 +7,7 @@ import { OfficialShowcaseStrip } from "@/components/login/OfficialShowcaseStrip"
 import { resolveLoginHero } from "@/lib/login-hero";
 import { useLanguage } from "@/i18n/useLanguage";
 import type { Locale } from "@/i18n/config";
+import { Select } from "@/components/ui/select";
 
 // Anonymous language switcher: the same useLanguage mechanism Settings →
 // General uses (localStorage `platform.locale` + i18n.changeLanguage), so the
@@ -16,7 +17,7 @@ function LocalePicker() {
   return (
     <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
       <Globe className="h-3.5 w-3.5" aria-hidden="true" />
-      <select
+      <Select unstyled
         value={locale}
         onChange={(e) => {
           // The pre-login picker is the first place a new visitor meets a
@@ -33,7 +34,7 @@ function LocalePicker() {
             {l.label}
           </option>
         ))}
-      </select>
+      </Select>
     </label>
   );
 }

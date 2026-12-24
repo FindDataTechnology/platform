@@ -33,6 +33,8 @@ import {
   type InboxItem,
   type InboxPayload,
 } from "@platform/core";
+import { Select } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 
 type Segment = "waiting" | "inflight";
 
@@ -242,8 +244,7 @@ export function InboxPage() {
       <li key={`${it.laneId}:${it.itemRef}`} className="rounded-md border border-border bg-card p-3" data-testid={`inbox-item-${it.itemRef}`}>
         <div className="flex flex-wrap items-center gap-2">
           {selectable ? (
-            <input
-              type="checkbox"
+            <Checkbox unstyled
               checked={selected.has(it.itemRef)}
               onChange={() => toggle(it.itemRef)}
               aria-label={it.title}
@@ -285,8 +286,7 @@ export function InboxPage() {
 
         <div className="mt-2 flex flex-wrap items-center gap-2">
           {segment === "waiting" && it.options && it.options.length > 0 && (approve || it.actions.some((a) => a.op === "amend")) ? (
-            <select
-              className="rounded-md border border-border bg-background px-2 py-1 text-xs"
+            <Select recipe="field.sm"
               value={choiceByItem[it.itemRef] ?? it.recommendation ?? it.options[0]?.value ?? ""}
               onChange={(e) => setChoiceByItem((m) => ({ ...m, [it.itemRef]: e.target.value }))}
               data-testid={`inbox-choice-${it.itemRef}`}
@@ -294,7 +294,7 @@ export function InboxPage() {
               {it.options.map((o) => (
                 <option key={o.value} value={o.value}>{o.label}</option>
               ))}
-            </select>
+            </Select>
           ) : null}
           {approve ? (
             <Button
@@ -362,7 +362,7 @@ export function InboxPage() {
       filters={
         <div className="flex flex-wrap items-center gap-2" data-testid="inbox-segments">
           {(["waiting", "inflight"] as const).map((s) => (
-            <button
+            <Button variant="bare"
               key={s}
               type="button"
               onClick={() => setSegment(s)}
@@ -373,7 +373,7 @@ export function InboxPage() {
             >
               {t(`inbox.segment.${s}`)} · {s === "waiting" ? counts.waiting : counts.inflight}
               {s === "waiting" && staleWaiting.length > 0 ? t("inbox.segment.staleSuffix", { count: staleWaiting.length }) : ""}
-            </button>
+            </Button>
           ))}
           {segment === "waiting" && staleWaiting.length > 0 ? (
             <Button
@@ -408,7 +408,7 @@ export function InboxPage() {
         ) : (
           <>
             <div className="mb-4 grid grid-cols-3 gap-2" data-testid="inbox-now">
-              <button
+              <Button variant="bare"
                 type="button"
                 onClick={() => setSegment("inflight")}
                 className="flex flex-col items-start rounded-md border border-border bg-card px-3 py-2 text-left hover:bg-muted/60"
@@ -416,8 +416,8 @@ export function InboxPage() {
               >
                 <span className="text-lg font-semibold tabular-nums text-foreground">{nowRunning}</span>
                 <span className="text-xs text-muted-foreground">{t("inbox.now.running")}</span>
-              </button>
-              <button
+              </Button>
+              <Button variant="bare"
                 type="button"
                 onClick={() => {
                   const href =
@@ -433,8 +433,8 @@ export function InboxPage() {
               >
                 <span className="text-lg font-semibold tabular-nums text-foreground">{nowWaiting}</span>
                 <span className="text-xs text-muted-foreground">{t("inbox.now.waiting")}</span>
-              </button>
-              <button
+              </Button>
+              <Button variant="bare"
                 type="button"
                 onClick={() => navigate("/fleets")}
                 className={`flex flex-col items-start rounded-md border bg-card px-3 py-2 text-left hover:bg-muted/60 ${nowBlocked > 0 ? "border-status-failed/40" : "border-border"}`}
@@ -442,7 +442,7 @@ export function InboxPage() {
               >
                 <span className={`text-lg font-semibold tabular-nums ${nowBlocked > 0 ? "text-status-failed" : "text-foreground"}`}>{nowBlocked}</span>
                 <span className="text-xs text-muted-foreground">{t("inbox.now.blocked")}</span>
-              </button>
+              </Button>
               <span className="col-span-3 text-[11px] text-muted-foreground/60" data-testid="inbox-now-asof">
                 {t("inbox.now.asOf", { time: nowAsOf })}
               </span>

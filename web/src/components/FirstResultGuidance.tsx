@@ -16,6 +16,7 @@ import { Check, Loader2, Users, X } from "lucide-react";
 import { STARTER_TEAMS } from "@/lib/packGuides";
 import { IS_DESKTOP } from "@/lib/environment";
 import { installPack, subscribePack } from "@/lib/packs-api";
+import { Button } from "@/components/ui/button";
 
 const PREFERRED = STARTER_TEAMS.find((t) => t.role === "preferred") ?? STARTER_TEAMS[0];
 
@@ -134,7 +135,7 @@ export function FirstResultGuidance({ mode, onDone }: Props) {
           <Users className="h-4 w-4 text-primary" />
           <h2 className="text-sm font-semibold text-foreground">{t("onboarding.guidance.title")}</h2>
         </div>
-        <button
+        <Button variant="bare"
           type="button"
           onClick={onDone}
           aria-label={t("onboarding.skip")}
@@ -143,7 +144,7 @@ export function FirstResultGuidance({ mode, onDone }: Props) {
           className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <X className="h-3.5 w-3.5" />
-        </button>
+        </Button>
       </div>
 
       <p className="mt-1 text-sm text-muted-foreground">
@@ -178,7 +179,7 @@ export function FirstResultGuidance({ mode, onDone }: Props) {
         <div className="mt-3 border-t border-border pt-3">
           <p className="text-sm font-medium text-foreground">{t("onboarding.guidance.fleetTitle")}</p>
           <p className="text-xs text-muted-foreground">{t("onboarding.guidance.fleetBody")}</p>
-          <button
+          <Button variant="bare"
             type="button"
             disabled={fleetState === "working"}
             onClick={() => void installFleet()}
@@ -190,12 +191,12 @@ export function FirstResultGuidance({ mode, onDone }: Props) {
               : fleetState === "done"
                 ? t("onboarding.guidance.fleetInstalled")
                 : t("onboarding.guidance.fleetInstall")}
-          </button>
+          </Button>
         </div>
       ) : null}
 
       <div className="mt-3 flex items-center gap-3">
-        <button
+        <Button variant="bare"
           type="button"
           disabled={state === "working"}
           onClick={onPrimary}
@@ -203,16 +204,16 @@ export function FirstResultGuidance({ mode, onDone }: Props) {
           className="rounded-md bg-primary-deep px-4 py-2 text-sm text-primary-foreground disabled:opacity-50"
         >
           {state === "working" ? <Loader2 className="h-4 w-4 animate-spin" /> : primaryLabel}
-        </button>
+        </Button>
         {state !== "done" ? (
-          <button
+          <Button variant="bare"
             type="button"
             onClick={onDone}
             data-testid="guidance-dismiss"
             className="text-sm text-muted-foreground hover:text-foreground"
           >
             {t("onboarding.skip")}
-          </button>
+          </Button>
         ) : null}
       </div>
     </section>

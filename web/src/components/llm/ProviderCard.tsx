@@ -14,6 +14,7 @@ import { SyncModelsButton } from "./SyncModelsButton";
 import { ModelList, relativeTime } from "./ModelList";
 import { ModelListEditor } from "./ModelListEditor";
 import { updateProvider, clearOverride, type LlmProvider } from "@platform/core";
+import { Input } from "@/components/ui/input";
 
 // 探测年龄摘要（ciyuan-roster-refresh：探测年龄 MUST 可见）。
 // 用**最新**的 probedAt 当「上次探测」：它一旦早于 7 天，说明整批判定都已经过期
@@ -202,7 +203,7 @@ export function ProviderCard({ provider, isAdmin, onEdit, onDelete, onModelsChan
       {reserved && isAdmin && (
         <div className="flex flex-col gap-1" data-testid="llm-override-bar">
           <div className="flex flex-wrap items-center gap-2">
-            <input
+            <Input unstyled
               className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs"
               placeholder={t("modelsPage.overrideBaseUrlPlaceholder")}
               aria-label={t("modelsPage.overrideBaseUrlPlaceholder")}

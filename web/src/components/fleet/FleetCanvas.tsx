@@ -45,6 +45,7 @@ import {
 } from "@/lib/fleet-layout";
 import type { LiveTurn, TurnResultEntry } from "@/store/fleet-store";
 import { STATUS_TOKENS, cssVar, type StatusKind } from "@/lib/statusTokens";
+import { Button } from "@/components/ui/button";
 
 // ── input shapes (MemberView projections; kept local so the page owns less) ──
 
@@ -684,14 +685,14 @@ export function FleetCanvas({
           </span>
         ))}
         {Object.keys(overrides).length > 0 ? (
-          <button
+          <Button variant="bare"
             type="button"
             className="ml-auto rounded-md border border-border px-2 py-px hover:bg-muted"
             onClick={resetLayout}
             data-testid="canvas-reset-layout"
           >
             {t("fleets.canvas.reset")}
-          </button>
+          </Button>
         ) : null}
       </div>
       <div className="h-[380px] overflow-hidden rounded-md border border-border">

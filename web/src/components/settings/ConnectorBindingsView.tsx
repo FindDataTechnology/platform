@@ -57,6 +57,7 @@ import { useExtensionsStore } from "@/hooks/useExtensionsStore";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { groupBindingsByPack, needsRoleMapping, visibleBindings } from "./bindings-view";
+import { Select } from "@/components/ui/select";
 
 export interface BindingRow {
   packId: string;
@@ -250,7 +251,7 @@ function RoleChooser({
   const currentOffered = current !== null && mapping.candidates.some((candidate) => candidate.provider === current);
   return (
     <span className="flex items-center gap-1">
-      <select
+      <Select unstyled
         data-testid="connector-binding-choose"
         data-role={row.role ?? ""}
         aria-label={t("settings.connections.bindings.action.chooseSystem")}
@@ -270,7 +271,7 @@ function RoleChooser({
             {candidate.connectionName ? `${candidate.provider} · ${candidate.connectionName}` : candidate.provider}
           </option>
         ))}
-      </select>
+      </Select>
       <Button
         size="sm"
         disabled={busy || !value}

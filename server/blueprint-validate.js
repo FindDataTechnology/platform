@@ -337,6 +337,10 @@ export function assembleManifest(content, { name } = {}) {
     }
   }
   if (content?.mcpServers !== undefined) manifest.mcpServers = content.mcpServers;
+  // 知验台声明块（openspec: add-bench-ontology-event-awareness）：蓝图草稿的
+  // `bench` 原样进清单预览，事件层（ontology）缺失由 validatePackManifest →
+  // validateBench 同一校验器判红并指名（bench_ontology_event_layer_missing）。
+  if (content?.bench !== undefined) manifest.bench = content.bench;
   // 4.3: skills 进蓝图 content——清单段照搬（validatePackManifest 技能段同
   // 函数），铸造/发射产物不再静默丢技能桶（批 1 的假绿缺口就此闭合）。
   if (Array.isArray(content?.skills)) manifest.skills = content.skills;

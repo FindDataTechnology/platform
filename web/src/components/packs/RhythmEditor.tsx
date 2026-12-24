@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { Select } from "@/components/ui/select";
 
 export interface RhythmEntry {
   every?: string;
@@ -66,7 +67,7 @@ export function RhythmEditor({
             data-testid={`${testIdPrefix}-entry-${i}`}
           >
             <div className="flex items-center gap-1.5">
-              <select
+              <Select unstyled
                 value={e.daily !== undefined ? "daily" : "every"}
                 onChange={(ev) =>
                   setEntry(i, ev.target.value === "daily" ? { daily: "", every: undefined } : { every: "", daily: undefined })
@@ -76,7 +77,7 @@ export function RhythmEditor({
               >
                 <option value="every">{t("packs.rhythm.every")}</option>
                 <option value="daily">{t("packs.rhythm.daily")}</option>
-              </select>
+              </Select>
               <Input
                 value={(e.daily !== undefined ? e.daily : e.every) ?? ""}
                 onChange={(ev) => setEntry(i, e.daily !== undefined ? { daily: ev.target.value } : { every: ev.target.value })}

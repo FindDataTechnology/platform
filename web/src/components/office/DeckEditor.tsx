@@ -12,6 +12,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { DeckElement, DeckModel } from "./DeckReadonly";
+import { Input } from "@/components/ui/input";
 
 const SLIDE_W = 10;
 const SLIDE_H = 5.625;
@@ -199,14 +200,14 @@ export function DeckEditor({
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <span>第 {si + 1} 页</span>
               {onChange && slides.length > 1 && (
-                <button
+                <Button variant="bare"
                   type="button"
                   className="underline hover:text-foreground"
                   onClick={() => removeSlide(si)}
                   data-testid={`deck-remove-slide-${si}`}
                 >
                   删这页
-                </button>
+                </Button>
               )}
             </div>
             <div
@@ -244,7 +245,7 @@ export function DeckEditor({
                       {...handlers}
                     >
                       {onChange && isSel ? (
-                        <input
+                        <Input unstyled
                           className="h-full w-full bg-transparent text-sm outline-none"
                           value={el.text ?? ""}
                           onChange={(e) => patchElement(si, ei, { text: e.target.value })}

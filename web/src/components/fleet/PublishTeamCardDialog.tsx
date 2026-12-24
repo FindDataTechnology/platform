@@ -29,6 +29,7 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { StatusKind } from "@/lib/statusTokens";
+import { Radio } from "@/components/ui/radio";
 
 type Visibility = "private" | "listed" | "open";
 
@@ -302,8 +303,7 @@ export function PublishTeamCardDialog({ open, onOpenChange, fleetId, fleetName, 
                       }`}
                       data-testid={`publish-visibility-${value}`}
                     >
-                      <input
-                        type="radio"
+                      <Radio unstyled
                         name="tc-visibility"
                         className="sr-only"
                         checked={visibility === value}
