@@ -39,6 +39,7 @@ import {
   validateDutyOutput,
 } from "../lib/steward-duty-workflow.js";
 import { collectStewardInbox, agentMessagePgUrl } from "../lib/agent-message-store.js";
+import { consumeStewardInbox } from "../lib/steward-inbox-consume.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -56,6 +57,7 @@ const timeoutMs = Number(arg("timeout-ms", "240000"));
 const unavailable = String(arg("unavailable", "")).split(",").map((s) => s.trim()).filter(Boolean);
 const planOnly = flag("plan-only");
 const noWrite = flag("no-write");
+const noConsumeInbox = flag("no-consume-inbox");
 
 function emit(obj, code) {
   process.stdout.write(`${JSON.stringify(obj, null, 2)}\n`);
@@ -179,6 +181,25 @@ const chat = res.error ? null : lastJsonLine(stdout);
 const runAt = Date.now();
 
 const finish = ({ exitCode, status, validated, errors, output }) => {
+  // facet-agent-comm 值守闭环（2026-12-25）：真机 tide-watch 轮次用 Tide 台账事实消费
+  // 一批 role:tide-steward 收件箱（archived/done → resolve；仍 in-flight → ack 认领）。
+  // fixture / --no-consume-inbox / STEWARD_INBOX_CONSUME=0 跳过，一条都不写。
+  let inboxConsume = null;
+  if (
+    !fixturePath &&
+    plan.duty.id === "tide-watch" &&
+    inputSource?.kind === "collected" &&
+    !noConsumeInbox &&
+    String(process.env.STEWARD_INBOX_CONSUME ?? "1") !== "0" &&
+    agentMessagePgUrl(process.env)
+  ) {
+    try {
+      const lim = Number(process.env.STEWARD_INBOX_CONSUME_LIMIT ?? "") || 40;
+      inboxConsume = consumeStewardInbox({ env: process.env, limit: lim, apply: true, now: runAt });
+    } catch (err) {
+      inboxConsume = { ok: false, error: String(err?.message ?? err).slice(0, 200) };
+    }
+  }
   const report = {
     schema: DUTY_REPORT_SCHEMA,
     duty: plan.duty.id,
@@ -198,6 +219,7 @@ const finish = ({ exitCode, status, validated, errors, output }) => {
     },
     verdict: { status, validated, errors, output },
     workDir,
+    ...(inboxConsume ? { inboxConsume } : {}),
   };
   let saved = null;
   if (!noWrite && validated) {
@@ -225,6 +247,7 @@ const finish = ({ exitCode, status, validated, errors, output }) => {
     output,
     report: saved,
     workDir,
+    ...(inboxConsume ? { inboxConsume } : {}),
   }, exitCode);
 };
 
