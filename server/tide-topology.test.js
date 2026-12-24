@@ -2508,5 +2508,643 @@ test("red: on a synthetic pack the blueprint and memory contracts fire without t
     [],
     `the second server must not be asked for memory tools: ${JSON.stringify(pinned.errors)}`,
   );
+
+  // ⑤ home server 的写面 / 第三枚叶：**角色层**那一行各自可达（2026-12-24，第七十六轮）
+  //
+  // ③ 只断言「有一条点名 blueprint_save 的 FORBIDDEN 行」——那是 server 层
+  // （`server/tide-topology.js` 的 `mcpEntries` 循环，按 `blueprint_` 前缀判）。角色层
+  // 那一行来自 `blueprintFaceViolation()`（同文件唯一调用点即角色层分支），而把该函数
+  // 改恒 `null` 时，紧邻的 `else if (tool !== TIDE_BLUEPRINT_LEAF)` 分支会用
+  // 「non-blueprint tool」的措辞替它答话——③ 因为点的是叶名而不是分支措辞，仍绿。
+  // 实测（单仓 CI 形状 `/tmp/ci-sim-r76/repo`，`git archive HEAD` 解出）：在
+  // `blueprintFaceViolation` 首行插 `return null;`，`node --test
+  // server/tide-topology.test.js` 仍是 `tests 57 / pass 12 / fail 0 / skipped 45`，
+  // 而活 pack 形状同变异红 1 条——即 R1 S1 的「server 面与角色面各自可达」在 CI 侧
+  // 只有 server 面有读者（`verification-chain-must-reach-the-judge`）。合成夹具不读
+  // 兄弟仓，补在这里两半都能在 CI 判。
+  const writeFacePack = syntheticTidePack();
+  writeFacePack.mcpServers.find((m) => m.registryName === TIDE_BLUEPRINT_SERVER).allowTools.push("blueprint_save");
+  const writeProposer = synthAgent(writeFacePack, "tide-proposer");
+  writeProposer.resources.mcpTools[TIDE_BLUEPRINT_SERVER] = [TIDE_BLUEPRINT_LEAF, "blueprint_save"];
+  assert.deepEqual(
+    effectiveMcpTools(writeFacePack, writeProposer)[TIDE_BLUEPRINT_SERVER],
+    [TIDE_BLUEPRINT_LEAF, "blueprint_save"],
+    "the write leaf must materialize onto the proposer first, else these rows are about a dead declaration",
+  );
+  const writeFace = validateTideTopology({ rolesManifest: writeFacePack, fleetManifest: syntheticFleet() });
+  assert.ok(
+    writeFace.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /server 'blueprint-author' allowlist carries blueprint tool 'blueprint_save'/.test(e.error),
+    ),
+    `server-layer write-face row missing: ${JSON.stringify(writeFace.errors)}`,
+  );
+  // 这一行必须点 `blueprintFaceViolation()` 分支自己的措辞：同码的邻分支（non-blueprint
+  // tool）在函数被静默后仍会写一条 FORBIDDEN，只断言 code 会让判据在变异下恒绿。
+  assert.ok(
+    writeFace.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /role 'tide-proposer' declares blueprint tool 'blueprint_save' on server 'blueprint-author'/.test(e.error),
+    ),
+    `role-layer write-face row missing: ${JSON.stringify(writeFace.errors)}`,
+  );
+
+  // 第三枚蓝图叶（既不是唯一读叶、也不在写面枚举的名单里）走同一条角色层分支：
+  // 判的是 `blueprint_` 前缀而不是写面名单，换一个未来真会出现的叶名同样得判。
+  const thirdLeaf = judge((pack) => {
+    pack.mcpServers.find((m) => m.registryName === TIDE_BLUEPRINT_SERVER).allowTools.push("blueprint_export");
+    synthAgent(pack, "tide-proposer").resources.mcpTools[TIDE_BLUEPRINT_SERVER] = [TIDE_BLUEPRINT_LEAF, "blueprint_export"];
+  });
+  assert.ok(
+    thirdLeaf.errors.some(
+      (e) =>
+        e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+        /role 'tide-proposer' declares blueprint tool 'blueprint_export' on server 'blueprint-author'/.test(e.error),
+    ),
+    `role-layer third-leaf row missing: ${JSON.stringify(thirdLeaf.errors)}`,
+  );
+});
+
+// 2026-12-24, 第七十七轮 —— 单仓 CI 形状里剩下五个没有读者的分支。
+//
+// 同轮的 `red: on a synthetic pack the declaration-layer branches fire…`（下面）补掉了
+// 声明层七个分支（未 pin / 中性叶 / 缺清单 / 畸形收窄 / 非工具名 / 记忆 server 掉工具 /
+// 角色记忆收窄过短）；本块只补它没有覆盖的那一半：**下发面记账 + duty 下限 + post-level 面**。
+//
+// 本轮对 `server/tide-topology.js` 的 17 条蓝图 / 记忆 / 提案岗分支逐个静默化，在单仓 CI
+// 形状（`/tmp/ci-sim-r77/repo` = `git archive HEAD` + 本轮两个文件，没有 `fleet-packs`
+// 检出）上跑同一份文件。补齐前 **10 条活下来**（`tests 57 / pass 12 / fail 0 / skipped 45`）：
+//
+//   D home 未 pin              F 角色层中性叶        I 非工具名守卫
+//   J 记忆 server allowlist    L 缺 mcpTools 下发面  M 畸形收窄下发面
+//   N bookDeliveredBlueprint  O 缺 mcpServers 记账   P duty face 下限   Q post-level 面
+//
+// 两块补完后同一份变异表 **17/17 全杀**（每块都点分支自己的措辞，不用只认 code 的写法：
+// 同码的邻行——WIDEN、缺声明——在目标分支被静默后仍会写一条，只认 code 会让判据恒绿，
+// 第七十四、七十六轮各踩过一次）。需要「真的下发」才成立的形状，先证 `effectiveMcpTools`
+// 的下发结果，再判红。CI 没有兄弟仓检出，`gates` 的探针只落 `NOT_JUDGED`，所以这些分支
+// 在 CI 侧被静默就等于「判词消失而无人察觉」（`verification-chain-must-reach-the-judge`）。
+test("red: the delivered-face, duty-floor and post-level branches answer on their own in the CI shape", () => {
+  const ARMS = [
+    {
+      // 收窄对象里缺单个 server 键：WIDEN 点名声明缺口，下发面另判 FORBIDDEN（两条来自
+      // 同一处记账，任意一边被静默都要红）。
+      label: "a kept server with no mcpTools key is booked on the DELIVERED face too (bookDeliveredBlueprint)",
+      mutate: (pack) => {
+        const reviewer = synthAgent(pack, "tide-reviewer");
+        reviewer.resources.mcpServers = [TIDE_MEMORY_SERVER, TIDE_BLUEPRINT_SERVER];
+      },
+      materialize: (pack) => {
+        assert.deepEqual(
+          effectiveMcpTools(pack, synthAgent(pack, "tide-reviewer"))[TIDE_BLUEPRINT_SERVER],
+          [TIDE_BLUEPRINT_LEAF],
+          "keeping the server without a key must really deliver the leaf",
+        );
+      },
+      expects: [
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_WIDEN" &&
+          /role 'tide-reviewer' keeps 'blueprint-author' in resources.mcpServers without an mcpTools narrowing/.test(e.error),
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+          /role 'tide-reviewer' keeps 'blueprint-author' in resources.mcpServers without an mcpTools narrowing and receives blueprint tool/.test(
+            e.error,
+          ),
+      ],
+    },
+    {
+      // 整张 mcpServers 缺省 = 保留整包（而 mcpTools 仍在，所以不走「缺收窄」分支）：
+      // 每个未收窄的 server 各记一条 widen，并且下发面同样要判。
+      label: "an absent resources.mcpServers list is booked as a widen AND on the delivered face",
+      mutate: (pack) => {
+        delete synthAgent(pack, "tide-reviewer").resources.mcpServers;
+      },
+      materialize: (pack) => {
+        assert.deepEqual(
+          effectiveMcpTools(pack, synthAgent(pack, "tide-reviewer"))[TIDE_BLUEPRINT_SERVER],
+          [TIDE_BLUEPRINT_LEAF],
+          "an absent keep-set must really keep the whole pack before either row is asserted",
+        );
+      },
+      expects: [
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_WIDEN" &&
+          /role 'tide-reviewer' omits resources.mcpServers, so it keeps 'blueprint-author' by default/.test(e.error),
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+          /role 'tide-reviewer' omits resources.mcpServers, so it keeps 'blueprint-author' by default without an mcpTools narrowing and receives blueprint tool/.test(
+            e.error,
+          ),
+      ],
+    },
+    {
+      // duty face 是下限：提案岗停止声明读叶 = 岗位做不了本职（R1 S1 的「恰为一条」隐含
+      // 「有一条」）。这里刻意只删收窄对象里的 home 键、保留 `mcpServers`，让这一条成为
+      // 唯一能判它的分支（缺清单分支会用另一条措辞答话）。
+      label: "the duty face is a floor: the proposer dropping the read leaf is booked",
+      mutate: (pack) => {
+        delete synthAgent(pack, "tide-proposer").resources.mcpTools[TIDE_BLUEPRINT_SERVER];
+      },
+      expects: [
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" &&
+          /role 'tide-proposer' must declare duty tool 'blueprint_drafts_list'/.test(e.error),
+      ],
+    },
+    {
+      // post-level 面：server 族命中，叶名中性也不算干净。把提案岗
+      // 的 post-level 扫描块静默后，这个形状只剩 WIDEN（duty face）
+      // 一行——post-level 行消失而无人察觉，所以要按族措辞断言。
+      label: "the proposer's post-level face bans a browser-class server with a neutral leaf (CI shape)",
+      mutate: (pack) => {
+        pack.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["snapshot"] });
+        const proposer = synthAgent(pack, "tide-proposer");
+        proposer.resources.mcpServers.push("playwright-mcp");
+        proposer.resources.mcpTools["playwright-mcp"] = ["snapshot"];
+      },
+      materialize: (pack) => {
+        assert.deepEqual(
+          effectiveMcpTools(pack, synthAgent(pack, "tide-proposer"))["playwright-mcp"],
+          ["snapshot"],
+          "the browser capability must really be delivered before the ban is asserted",
+        );
+      },
+      expects: [
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+          /carries browser-class server 'playwright-mcp' \(playwright\)/.test(e.error),
+      ],
+    },
+    {
+      // 同一 post-level 面的搜索族半边：`web_search` 叶名中性，只有 server 族能识别。
+      label: "the proposer's post-level face bans a registry-search server with a neutral leaf (CI shape)",
+      mutate: (pack) => {
+        pack.mcpServers.push({ registryName: "brave-search", allowTools: ["web_search"] });
+        const proposer = synthAgent(pack, "tide-proposer");
+        proposer.resources.mcpServers.push("brave-search");
+        proposer.resources.mcpTools["brave-search"] = ["web_search"];
+      },
+      materialize: (pack) => {
+        assert.deepEqual(
+          effectiveMcpTools(pack, synthAgent(pack, "tide-proposer"))["brave-search"],
+          ["web_search"],
+          "the search capability must really be delivered before the ban is asserted",
+        );
+      },
+      expects: [
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+          /carries registry-search capability 'brave-search' \(brave\)/.test(e.error),
+      ],
+    },
+  ];
+
+  for (const { label, mutate, materialize, expects } of ARMS) {
+    const pack = syntheticTidePack();
+    mutate(pack);
+    if (materialize) materialize(pack);
+    // 变异只动这一个形状：校验器不得死在输入上（第七十一 / 七十二轮的同一类沿）。
+    const res = validateTideTopology({ rolesManifest: pack, fleetManifest: syntheticFleet() });
+    for (const expect of expects) {
+      assert.ok(res.errors.some(expect), `${label}: its own row is missing. errors=${JSON.stringify(res.errors)}`);
+    }
+  }
+});
+
+// 声明层：七个分支在**没有兄弟仓**的 CI 形状里此前一个读者都没有
+// （2026-12-24，第七十七轮）。
+//
+// 第七十六轮把「home 写面 / 第三枚叶的角色层行」逐条补进来时是一条一条找的。本轮改成
+// 一次扫描，判据是「静默该分支后，四种读者面里是不是**全都**绿」：
+//
+//   套件(packs) · 套件(单仓 CI) · 探针(packs) · 探针(单仓 CI)
+//
+// 十二个变异里没有一个能同时骗过四种读者，但**七个分支在单仓 CI 形状下全绿**：套件里
+// 对应的红判据都带 `{ skip: PACK_SKIP }`（要读活 pack），而探针在无 fleet-packs 检出时
+// 退出 state 2（NOT_JUDGED，逐条点名跳过的块，不判）。于是这些契约在 CI 里既没跑也没红
+// ——`verification-chain-must-reach-the-judge`：判据存在，但判事的那一环不在 CI 里。
+//
+// 七条都能在一个内存夹具上判（`syntheticTidePack()` 不读磁盘、不读兄弟仓），所以补在
+// 这里，CI 与本机同判。每条断言点**该分支自己的措辞**：同码的邻行（WIDEN / 缺声明）在
+// 分支被静默后仍会写一条同类行，只断言 code 会让判据在变异下恒绿（第七十四、七十六轮
+// 各踩过一次）。每条也先证运行时真的下发/不下发，判据不凭空。
+test("red: on a synthetic pack the declaration-layer branches fire without the sibling tree", () => {
+  const homeEntry = (pack) => pack.mcpServers.find((m) => m.registryName === TIDE_BLUEPRINT_SERVER);
+  const memoryEntry = (pack) => pack.mcpServers.find((m) => m.registryName === TIDE_MEMORY_SERVER);
+  const forbids = (res, needle) =>
+    res.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && needle.test(e.error));
+  const requires = (res, needle) =>
+    res.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" && needle.test(e.error));
+
+  // ① 未 pin 的 home 条目（`fullSurface` / 无 `allowTools`）：**没有任何角色引用它**时
+  // 也必须点名。这是声明层最强形式，R2 S6 明写「不得因为『没有角色引用』读绿」。
+  // 分支：`server/tide-topology.js` 的 `if (!Array.isArray(entry.allowTools))`。
+  {
+    const pack = syntheticTidePack();
+    delete homeEntry(pack).allowTools;
+    const proposer = synthAgent(pack, "tide-proposer");
+    proposer.resources.mcpServers = [TIDE_MEMORY_SERVER];
+    delete proposer.resources.mcpTools[TIDE_BLUEPRINT_SERVER];
+    const res = validateTideTopology({ rolesManifest: pack, fleetManifest: syntheticFleet() });
+    // 运行时面：没人保留该 server，物化面一个 blueprint 叶都不投放（判据不凭空）。
+    assert.ok(
+      !JSON.stringify(effectiveMcpTools(pack, proposer)).includes("blueprint_"),
+      JSON.stringify(effectiveMcpTools(pack, proposer)),
+    );
+    assert.ok(
+      forbids(res, /^server 'blueprint-author' entry is unpinned/),
+      `unpinned home entry not booked: ${JSON.stringify(res.errors)}`,
+    );
+  }
+
+  // ② 中性叶收窄到 home server（R2 S6 的「另一半边」）：未 pin 条目让 server 层扫描
+  // 提前 `continue`，所以**角色层是唯一能判它的地方**——判的是「面恰为一个叶」而不是
+  // `blueprint_` 前缀。分支：角色层的 `} else if (tool !== TIDE_BLUEPRINT_LEAF) {`。
+  {
+    const pack = syntheticTidePack();
+    delete homeEntry(pack).allowTools;
+    synthAgent(pack, "tide-proposer").resources.mcpTools[TIDE_BLUEPRINT_SERVER] = [TIDE_BLUEPRINT_LEAF, "memory_query"];
+    const proposer = synthAgent(pack, "tide-proposer");
+    assert.deepEqual(
+      effectiveMcpTools(pack, proposer)[TIDE_BLUEPRINT_SERVER],
+      [TIDE_BLUEPRINT_LEAF, "memory_query"],
+      "the neutral leaf must really arrive on the blueprint face before it is judged",
+    );
+    const res = validateTideTopology({ rolesManifest: pack, fleetManifest: syntheticFleet() });
+    assert.ok(
+      forbids(res, /^role 'tide-proposer' declares non-blueprint tool 'memory_query' on server 'blueprint-author'/),
+      `neutral-leaf row missing (the WIDEN rows must not answer for it): ${JSON.stringify(res.errors)}`,
+    );
+  }
+
+  // ③ 非提案岗**两张清单都省去**：`effectiveMcpTools` 让整包 allowlist 贯穿，叶真的
+  // 下发。R1 S2 把禁令落在生效面上，所以判的是下发结果。分支：缺 `mcpTools` 分支里的
+  // `if (role !== "tide-proposer")` 循环。
+  {
+    const pack = syntheticTidePack();
+    const reviewer = synthAgent(pack, "tide-reviewer");
+    delete reviewer.resources.mcpTools;
+    delete reviewer.resources.mcpServers;
+    assert.deepEqual(
+      effectiveMcpTools(pack, reviewer)[TIDE_BLUEPRINT_SERVER],
+      [TIDE_BLUEPRINT_LEAF],
+      "the reviewer must really receive the leaf before the delivered-face ban is judged",
+    );
+    const res = validateTideTopology({ rolesManifest: pack, fleetManifest: syntheticFleet() });
+    assert.ok(
+      forbids(res, /^role 'tide-reviewer' has no mcpTools narrowing and receives blueprint tool 'blueprint_drafts_list'/),
+      `delivered-face row missing for an omitted narrowing: ${JSON.stringify(res.errors)}`,
+    );
+  }
+
+  // ④ 非提案岗把 home server 的收窄写成**非数组**（合法 builder 之外的形状）：
+  // `effectiveMcpTools` 把非数组读成「未收窄」，叶照样下发，必须按生效面判。
+  // 分支：`if (!Array.isArray(list) || list.length === 0)` 里的第二个循环。
+  {
+    const pack = syntheticTidePack();
+    const reviewer = synthAgent(pack, "tide-reviewer");
+    reviewer.resources.mcpServers.push(TIDE_BLUEPRINT_SERVER);
+    reviewer.resources.mcpTools[TIDE_BLUEPRINT_SERVER] = TIDE_BLUEPRINT_LEAF;
+    assert.deepEqual(
+      effectiveMcpTools(pack, reviewer)[TIDE_BLUEPRINT_SERVER],
+      [TIDE_BLUEPRINT_LEAF],
+      "a non-array narrowing must still deliver the leaf for the ban to have a subject",
+    );
+    const res = validateTideTopology({ rolesManifest: pack, fleetManifest: syntheticFleet() });
+    assert.ok(
+      forbids(res, /^role 'tide-reviewer' has a malformed mcpTools\['blueprint-author'\] narrowing and receives blueprint tool 'blueprint_drafts_list'/),
+      `delivered-face row missing for a malformed narrowing: ${JSON.stringify(res.errors)}`,
+    );
+  }
+
+  // ⑤ 收窄数组里出现非字符串条目（R1 S5）：判形状、**不得抛异常**，且非字符串不是
+  // 工具（物化面不投放它）。分支：`if (typeof tool !== "string")`。把该守卫改恒假会让
+  // `tool.startsWith` 抛 TypeError，整份判词消失——本断言正是拦这个的。
+  {
+    const pack = syntheticTidePack();
+    synthAgent(pack, "tide-proposer").resources.mcpTools[TIDE_BLUEPRINT_SERVER] = [TIDE_BLUEPRINT_LEAF, null];
+    assert.deepEqual(
+      effectiveMcpTools(pack, synthAgent(pack, "tide-proposer"))[TIDE_BLUEPRINT_SERVER],
+      [TIDE_BLUEPRINT_LEAF],
+      "a non-string entry must not become a delivered tool",
+    );
+    const res = validateTideTopology({ rolesManifest: pack, fleetManifest: syntheticFleet() });
+    assert.ok(
+      requires(res, /mcpTools\['blueprint-author'\] entry null is not a tool name/),
+      `non-string entry not booked as a shape defect: ${JSON.stringify(res.errors)}`,
+    );
+  }
+
+  // ⑥ 记忆 server 自己的 allowlist 掉 `memory_query`（R3 S2 的 server 层半边）：角色
+  // 的收窄仍写着三件，所以角色层读绿，只有 server 层能判。分支：`mcpEntries.filter(
+  // registryName === fd-memory)` 的那个循环。
+  {
+    const pack = syntheticTidePack();
+    memoryEntry(pack).allowTools = ["memory_read_page", "memory_write_page"];
+    assert.ok(
+      !JSON.stringify(effectiveMcpTools(pack, synthAgent(pack, "tide-proposer"))).includes('"memory_query"'),
+      "the dropped duty tool must really be missing from the delivered face",
+    );
+    const res = validateTideTopology({ rolesManifest: pack, fleetManifest: syntheticFleet() });
+    assert.ok(
+      requires(res, /^server 'fd-memory' allowlist must keep 'memory_query'/),
+      `memory server shortfall not booked at the server layer: ${JSON.stringify(res.errors)}`,
+    );
+  }
+
+  // ⑦ 角色把记忆收窄写短一件（R3 S2 的角色层半边）：server 层 allowlist 完整，角色层
+  // 才是唯一能判的地方。分支：`if (server === TIDE_MEMORY_SERVER)` 里的
+  // `if (!list.includes(required))`。
+  {
+    const pack = syntheticTidePack();
+    synthAgent(pack, "tide-reviewer").resources.mcpTools[TIDE_MEMORY_SERVER] = ["memory_query", "memory_write_page"];
+    assert.ok(
+      !JSON.stringify(effectiveMcpTools(pack, synthAgent(pack, "tide-reviewer"))).includes("memory_read_page"),
+      "the role-level shortfall must be real on the delivered face, not only in the declaration",
+    );
+    const res = validateTideTopology({ rolesManifest: pack, fleetManifest: syntheticFleet() });
+    assert.ok(
+      requires(res, /^role 'tide-reviewer' must keep 'memory_read_page'/),
+      `role-level memory shortfall not booked: ${JSON.stringify(res.errors)}`,
+    );
+  }
+});
+
+// 2026-12-24, 第七十八轮 —— 单仓 CI 形状里第二轮扫表：30 条分支 10 条没有读者。
+//
+// 同一张表在两种形状上各跑一遍（`server/tide-topology.js` 逐条静默化 → 每次 `cmp`
+// 还原 → RESTORED_IDENTICAL）：
+//   · 单仓 CI 形状（`/tmp/ci-sim-r78/repo` = `git archive HEAD` + 本文件，`FP_PACKS_ROOT`
+//     指向不存在的目录）：29 杀的上一轮 17 条之后，新表 30 条里 **10 条活**；
+//   · 活 pack 形状（`FP_PACKS_ROOT=/tmp/fp-clean-r76`，`fleet-packs` f7d0b81，manifest
+//     sha256 前 12 位 `90065df2b165`）：同表 29/30 杀，唯一活口 M26
+//     （`role keeps undeclared MCP server`）不属两份 delta 的任何 Scenario，登记不补。
+//
+// 10 条活口全对应 delta 已有 Scenario，且都在 CI 侧 `{ skip: PACK_SKIP }` 之外没有判据：
+//
+//   M02 浏览器族 **工具名**（`proposerFaceViolations` 的 tool 循环；此前只有 server 名有判）
+//   M04 浏览器族 server 「声明面」行（`pack declaration server`）
+//   M05 浏览器族 server 「物化面」行（`delivered face server`）
+//   M07/M08/M09 搜索族四面（duty face tool / 声明 server+tool / 物化 server+tool）
+//   M10 内置 `toolFace` 不可解析（字符串 `web-browser` 与非字符串 `42`）
+//   M14 名册外角色收到蓝图叶（`outside TIDE_PERMISSION_ROLES`）
+//   M15 省略 `mcpTools` 的提案岗仍须判 post-level 面
+//   M25 `mcpTools` 声明了 server 但 `mcpServers` 不保留 → REQUIRED（死通道）
+//
+// 每条断言都钉**该分支自己的措辞**（`pack declaration server` / `delivered face server` /
+// `duty face tool` 等标签只由对应面发出，同码邻行替不了它），需要「真的下发/不下发」才
+// 成立的形状先证 `effectiveMcpTools` 的结果再判红（第七十四、七十六、七十七轮的同一纪律）。
+test("red: the remaining face-layer branches answer on their own in the CI shape", () => {
+  const judge = (pack, extra = {}) => validateTideTopology({ rolesManifest: pack, fleetManifest: syntheticFleet(), ...extra });
+  const proposerOf = (pack) => synthAgent(pack, "tide-proposer");
+  const forbids = (res, needle) => res.errors.filter((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && needle.test(e.error));
+
+  // M02 —— 浏览器族 **工具名**：server 名中性（`sandbox-mcp`），只有叶名带族前缀。
+  // 分支：`proposerFaceViolations` 的 `if (!family || booked.has(tool)) continue;`。
+  {
+    const pack = syntheticTidePack();
+    pack.mcpServers.push({ registryName: "sandbox-mcp", allowTools: ["playwright_snapshot"] });
+    const proposer = proposerOf(pack);
+    proposer.resources.mcpServers.push("sandbox-mcp");
+    proposer.resources.mcpTools["sandbox-mcp"] = ["playwright_snapshot"];
+    assert.deepEqual(
+      effectiveMcpTools(pack, proposer)["sandbox-mcp"],
+      ["playwright_snapshot"],
+      "the browser-class TOOL must really materialize before its row is asserted",
+    );
+    const res = judge(pack);
+    assert.ok(
+      forbids(res, /^role 'tide-proposer' pack declaration carries browser-class tool 'playwright_snapshot' \(playwright\)/).length > 0,
+      `browser-class tool row missing (the server-name scans cannot answer for it): ${JSON.stringify(res.errors)}`,
+    );
+  }
+
+  // M04 —— 浏览器族 server 的**声明面**单独可达：`mcpTools` 点名它但 `mcpServers`
+  // 不保留 ⇒ 物化面不投放（死通道），只有声明面能判（RECON「工具面不超范围」：
+  // 声明面单独算命中，不得由物化面或 WIDEN 行代判）。
+  {
+    const pack = syntheticTidePack();
+    pack.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["snapshot"] });
+    const proposer = proposerOf(pack);
+    proposer.resources.mcpTools["playwright-mcp"] = ["snapshot"];
+    assert.equal(
+      effectiveMcpTools(pack, proposer)["playwright-mcp"],
+      undefined,
+      "a server not kept in resources.mcpServers must not materialize — this shape has only the declaration face",
+    );
+    const res = judge(pack);
+    const rows = forbids(res, /browser-class server 'playwright-mcp'/);
+    assert.ok(
+      rows.some((e) => /^role 'tide-proposer' pack declaration server carries browser-class server 'playwright-mcp' \(playwright\)/.test(e.error)),
+      `declaration-face server row missing: ${JSON.stringify(res.errors)}`,
+    );
+    assert.ok(
+      !rows.some((e) => /delivered face server/.test(e.error)),
+      `nothing is delivered in this shape, so no delivered-face row: ${JSON.stringify(res.errors)}`,
+    );
+  }
+
+  // M05 + M15 —— 省略 `mcpTools` 的提案岗仍须在**物化面**上判 post-level 面：
+  // `resources.mcpServers` 保留浏览器族 server，`mcpTools` 整张缺省 ⇒ 整份 allowlist
+  // 下发，声明面没有任何键可点名它。分支：缺 `mcpTools` 分支里的
+  // `if (role === "tide-proposer") { … proposerFaceViolations … }`（continue 之前那次）
+  // 与 `proposerFaceViolations` 的 `bookServer("delivered face server", …)`。
+  {
+    const pack = syntheticTidePack();
+    pack.mcpServers.push({ registryName: "playwright-mcp", allowTools: ["snapshot"] });
+    const proposer = proposerOf(pack);
+    proposer.resources.mcpServers.push("playwright-mcp");
+    delete proposer.resources.mcpTools;
+    assert.deepEqual(
+      effectiveMcpTools(pack, proposer)["playwright-mcp"],
+      ["snapshot"],
+      "an omitted mcpTools narrowing must really deliver the kept browser server",
+    );
+    const res = judge(pack);
+    assert.ok(
+      forbids(res, /^role 'tide-proposer' delivered face server carries browser-class server 'playwright-mcp' \(playwright\)/).length > 0,
+      `delivered-face server row missing for an omitted mcpTools narrowing: ${JSON.stringify(res.errors)}`,
+    );
+    assert.ok(
+      !forbids(res, /pack declaration server/).some((e) => /playwright-mcp/.test(e.error)),
+      `there is no mcpTools declaration left to name: ${JSON.stringify(res.errors)}`,
+    );
+    assert.ok(
+      res.errors.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" && /role 'tide-proposer' must declare resources\.mcpTools/.test(e.error)),
+      `the missing-declaration row must still be booked: ${JSON.stringify(res.errors)}`,
+    );
+  }
+
+  // M25 —— `mcpTools` 声明了 home server 但 `mcpServers` 不保留：声明永远不到达
+  // （死通道），必须判 `TIDE_ROLE_MCP_TOOLS_REQUIRED` 并点名角色与 server。
+  // 分支：`if (!keptServers.includes(server)) {`。
+  // 双书一致 Scenario「server 清单与 mcpTools 同面，两个单边各自判红」①。
+  {
+    const pack = syntheticTidePack();
+    const reviewer = synthAgent(pack, "tide-reviewer");
+    reviewer.resources.mcpTools[TIDE_BLUEPRINT_SERVER] = [TIDE_BLUEPRINT_LEAF];
+    assert.equal(
+      effectiveMcpTools(pack, reviewer)[TIDE_BLUEPRINT_SERVER],
+      undefined,
+      "a server the role does not keep must not deliver its leaves — the declaration is a dead channel",
+    );
+    const res = judge(pack);
+    assert.ok(
+      res.errors.some(
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_REQUIRED" &&
+          /^role 'tide-reviewer' declares mcpTools\['blueprint-author'\] but does not keep 'blueprint-author' in resources\.mcpServers/.test(e.error),
+      ),
+      `one-sided mcpTools declaration not booked REQUIRED: ${JSON.stringify(res.errors)}`,
+    );
+  }
+
+  // M14 —— 名册外角色收到蓝图叶：R1「蓝图面只开给提案岗」MUST 自己判，不得因它不在
+  // 名册而被跳过（判在生效面上）。分支：非名册分支里的
+  // `for (const [server, tool] of deliveredBlueprintRows(…)`。
+  {
+    const pack = syntheticTidePack();
+    const ghost = synthAgent(pack, "tide-verifier");
+    ghost.id = "tide-ghost";
+    ghost.resources.mcpServers.push(TIDE_BLUEPRINT_SERVER);
+    ghost.resources.mcpTools[TIDE_BLUEPRINT_SERVER] = [TIDE_BLUEPRINT_LEAF];
+    assert.deepEqual(
+      effectiveMcpTools(pack, ghost)[TIDE_BLUEPRINT_SERVER],
+      [TIDE_BLUEPRINT_LEAF],
+      "the non-roster role must really receive the leaf before the ban is judged",
+    );
+    const res = judge(pack);
+    assert.ok(
+      res.errors.some(
+        (e) =>
+          e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" &&
+          /^role 'tide-ghost' outside TIDE_PERMISSION_ROLES receives blueprint tool 'blueprint_drafts_list' from server 'blueprint-author'/.test(e.error),
+      ),
+      `non-roster blueprint leaf not booked: ${JSON.stringify(res.errors)}`,
+    );
+    assert.ok(
+      res.errors.some((e) => e.code === "TIDE_ROLE_MISSING" && /tide-verifier/.test(e.error)),
+      "the roster row is separate; this arm is about the blueprint ban not being skipped",
+    );
+  }
+
+  // M10 —— 内置 `toolFace` 不可解析（字符串与非字符串两种半边）：判红不得抛异常，
+  // 且与「未声明」（`undefined`/`null`，基线夹具已是干净负对照）分开判。
+  // 分支：`if (toolFace !== undefined && toolFace !== null) {` 与其中的 `else rows.push(…)`。
+  // RECON Scenario「内置工具面不可解析时判红，不得抛异常」。
+  {
+    for (const [value, shown] of [
+      ["web-browser", "'web-browser'"],
+      [42, "42"],
+    ]) {
+      const pack = syntheticTidePack();
+      proposerOf(pack).resources.toolFace = value;
+      let res = null;
+      assert.doesNotThrow(() => {
+        res = judge(pack);
+      }, `an unreadable built-in face (${shown}) must be judged, never thrown out of the validator`);
+      assert.equal(res.ok, false, `an unreadable built-in face (${shown}) must not read green`);
+      assert.ok(
+        res.errors.some(
+          (e) =>
+            e.code === "TIDE_ROLE_TOOL_FACE_UNKNOWN" &&
+            /^role 'tide-proposer' declares built-in tool face /.test(e.error) &&
+            e.error.includes(shown) &&
+            e.error.includes(TOOL_FACE_NAMES.join("|")),
+        ),
+        `TIDE_ROLE_TOOL_FACE_UNKNOWN row missing for ${shown}: ${JSON.stringify(res.errors)}`,
+      );
+    }
+  }
+
+  // M07 —— 搜索族「注入 duty face」单面可达（叶名带族前缀，`tavily_search`）。
+  // 分支：`proposerFaceViolations` 的 `bookSearch("duty face tool", …)` 循环。
+  {
+    const pack = syntheticTidePack();
+    const tableOnly = { ...TIDE_ROLE_TOOLS, "tide-proposer": [...TIDE_ROLE_TOOLS["tide-proposer"], "tavily_search"] };
+    const res = judge(pack, { roleTools: tableOnly });
+    assert.ok(
+      forbids(res, /^role 'tide-proposer' duty face tool carries registry-search capability 'tavily_search' \(tavily\)/).length > 0,
+      `duty-face search row missing: ${JSON.stringify(res.errors)}`,
+    );
+  }
+
+  // M08a —— 搜索族「声明 server」单面可达：`serper-mcp` 写进 `mcpTools` 但不在
+  // `mcpServers` ⇒ 不投放，只有声明面点名它。分支：`bookSearch("pack declaration server", …)`。
+  {
+    const pack = syntheticTidePack();
+    pack.mcpServers.push({ registryName: "serper-mcp", allowTools: ["search"] });
+    proposerOf(pack).resources.mcpTools["serper-mcp"] = ["search"];
+    assert.equal(effectiveMcpTools(pack, proposerOf(pack))["serper-mcp"], undefined, "declared but not kept: nothing is delivered");
+    const res = judge(pack);
+    const rows = res.errors.filter((e) => /registry-search/.test(e.error));
+    assert.ok(
+      rows.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /^role 'tide-proposer' pack declaration server carries registry-search capability 'serper-mcp' \(serper\)/.test(e.error)),
+      `declaration-server search row missing: ${JSON.stringify(res.errors)}`,
+    );
+    assert.ok(rows.every((e) => /pack declaration server/.test(e.error)), `only the declaration-server face should speak here: ${JSON.stringify(res.errors)}`);
+  }
+
+  // M08b —— 搜索族「声明叶」单面可达：中性名 gateway 上挂族前缀叶 `tavily_search`，
+  // 声明但不保留 ⇒ 不投放。分支：`bookSearch("pack declaration tool", …)`。
+  {
+    const pack = syntheticTidePack();
+    pack.mcpServers.push({ registryName: "search-gateway", allowTools: ["tavily_search"] });
+    proposerOf(pack).resources.mcpTools["search-gateway"] = ["tavily_search"];
+    assert.equal(effectiveMcpTools(pack, proposerOf(pack))["search-gateway"], undefined, "declared but not kept: nothing is delivered");
+    const res = judge(pack);
+    const rows = res.errors.filter((e) => /registry-search/.test(e.error));
+    assert.ok(
+      rows.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /^role 'tide-proposer' pack declaration tool carries registry-search capability 'tavily_search' \(tavily\)/.test(e.error)),
+      `declaration-tool search row missing: ${JSON.stringify(res.errors)}`,
+    );
+    assert.ok(rows.every((e) => /pack declaration tool/.test(e.error)), `only the declaration-tool face should speak here: ${JSON.stringify(res.errors)}`);
+  }
+
+  // M09a —— 搜索族「物化 server」单面可达：保留 `serper-mcp` 但 `mcpTools` 无该键 ⇒
+  // 整份 allowlist 生效，只有物化面点名它。分支：`bookSearch("delivered face server", …)`。
+  {
+    const pack = syntheticTidePack();
+    pack.mcpServers.push({ registryName: "serper-mcp", allowTools: ["search"] });
+    proposerOf(pack).resources.mcpServers.push("serper-mcp");
+    assert.deepEqual(
+      effectiveMcpTools(pack, proposerOf(pack))["serper-mcp"],
+      ["search"],
+      "kept with no mcpTools key: the whole allowlist materializes",
+    );
+    const res = judge(pack);
+    const rows = res.errors.filter((e) => /registry-search/.test(e.error));
+    assert.ok(
+      rows.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /^role 'tide-proposer' delivered face server carries registry-search capability 'serper-mcp' \(serper\)/.test(e.error)),
+      `delivered-server search row missing: ${JSON.stringify(res.errors)}`,
+    );
+    assert.ok(rows.every((e) => /delivered face server/.test(e.error)), `only the delivered-server face should speak here: ${JSON.stringify(res.errors)}`);
+  }
+
+  // M09b —— 搜索族「物化叶」单面可达：保留中性名 gateway（无 `mcpTools` 键）⇒ 整份
+  // allowlist 的 `tavily_search` 真的下发，声明的 `mcpTools` 从未点它的名。
+  // 分支：`bookSearch("delivered face tool", …)`。
+  {
+    const pack = syntheticTidePack();
+    pack.mcpServers.push({ registryName: "search-gateway", allowTools: ["tavily_search"] });
+    proposerOf(pack).resources.mcpServers.push("search-gateway");
+    assert.deepEqual(
+      effectiveMcpTools(pack, proposerOf(pack))["search-gateway"],
+      ["tavily_search"],
+      "the family-prefixed leaf must really arrive through materialization",
+    );
+    const res = judge(pack);
+    const rows = res.errors.filter((e) => /registry-search/.test(e.error));
+    assert.ok(
+      rows.some((e) => e.code === "TIDE_ROLE_MCP_TOOLS_FORBIDDEN" && /^role 'tide-proposer' delivered face tool carries registry-search capability 'tavily_search' \(tavily\)/.test(e.error)),
+      `delivered-tool search row missing: ${JSON.stringify(res.errors)}`,
+    );
+    assert.ok(rows.every((e) => /delivered face tool/.test(e.error)), `only the delivered-tool face should speak here: ${JSON.stringify(res.errors)}`);
+  }
+
+  // 负对照：未加任何变异的夹具仍然全绿（否则上面的「转红」都可能是夹具自己红）。
+  assert.equal(judge(syntheticTidePack()).ok, true, JSON.stringify(judge(syntheticTidePack()).errors));
 });
 
