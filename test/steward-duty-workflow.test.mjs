@@ -17,6 +17,7 @@ import {
   dutyReportFileName,
   parseDutyJsonFromText,
   runStewardDutyRound,
+  uniqueReportPath,
   validateDutyOutput,
 } from "../lib/steward-duty-workflow.js";
 
@@ -613,4 +614,43 @@ test("runner and runStewardDutyRound produce the same report for the same fixtur
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// The report is the round's only auditable artifact (design: 报告落盘失败 = 失败).
+// The stamp is second-resolution, so a retry inside the same second maps to the
+// SAME file name — it must not erase the round it retries.
+test("runStewardDutyRound: same-second rounds keep their own audit reports (no silent overwrite)", async () => {
+  const dir = tmpDir();
+  const out = path.join(dir, "reports");
+  const now = 1766400000000; // one fixed second: both rounds land on the same stamp
+  try {
+    const first = await runStewardDutyRound({
+      manifest: stewardManifest(), fixture: roundFixture(), harness: "fake",
+      openSession: fakeOpener({ text: JSON.stringify({ ...HEALTHY, summary: "第一轮：泵心跳新鲜" }) }),
+      workDir: path.join(dir, "w1"), outDir: out, now,
+    });
+    const retry = await runStewardDutyRound({
+      manifest: stewardManifest(), fixture: roundFixture(), harness: "fake",
+      openSession: fakeOpener({ text: JSON.stringify({ ...HEALTHY, summary: "第二轮重试：仍健康" }) }),
+      workDir: path.join(dir, "w2"), outDir: out, now,
+    });
+    assert.equal(first.exitCode, 0);
+    assert.equal(retry.exitCode, 0);
+    assert.ok(first.report && retry.report, "both rounds persisted a report");
+    assert.notEqual(first.report, retry.report, "a same-second retry must not reuse the first round's file");
+    assert.ok(fs.existsSync(first.report), "the earlier round's artifact survives the retry");
+    assert.equal(JSON.parse(fs.readFileSync(first.report, "utf8")).verdict.output.summary, "第一轮：泵心跳新鲜");
+    const files = fs.readdirSync(out).filter((f) => f.endsWith(".json"));
+    assert.equal(files.length, 2, `two rounds ⇒ two report files (got ${files.join(", ")})`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("uniqueReportPath: a taken name gets -2/-3 …, a free name is untouched", () => {
+  const taken = new Set(["/r/x-tide-watch-healthy.json", "/r/x-tide-watch-healthy-2.json"]);
+  const exists = (p) => taken.has(p);
+  assert.equal(uniqueReportPath("/r/free-tide-watch-healthy.json", { exists }), "/r/free-tide-watch-healthy.json");
+  assert.equal(uniqueReportPath("/r/x-tide-watch-healthy.json", { exists }), "/r/x-tide-watch-healthy-3.json",
+    "the next free sibling, never an overwrite");
 });

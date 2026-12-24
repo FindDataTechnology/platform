@@ -70,6 +70,30 @@ async function packHelpers(injected = null, { allowImport = true } = {}) {
 }
 
 /**
+ * Resolve a pack ref against the SESSION cwd before handing it to facet.js.
+ *
+ * A duty card names its pack relative to its own `cwd` — the documented card
+ * shape is `{cwd: "/abs/repo", pack: "packs/facet-steward-team/manifest.json"}`
+ * (design: 「相对 cwd 或绝对路径」). `resolvePack` resolves a local path with
+ * `path.resolve(ref)` — i.e. against the PROCESS cwd (wherever `facet work`
+ * happened to be launched). Left alone, a card launched from any other
+ * directory would miss its own manifest and ask the market for a path-shaped
+ * id. Only refs that actually name a local path are rewritten: a bare market /
+ * installed pack id keeps going to the registry untouched.
+ */
+export function resolveSessionPackRef(packRef, cwd) {
+  const value = nonEmptyString(packRef);
+  if (!value) return null;
+  if (path.isAbsolute(value)) return value;
+  if (/^(?:https?|file):\/\//i.test(value)) return value;
+  const looksLikeLocalPath = /[\\/]/.test(value) || /\.json$/i.test(value);
+  if (!looksLikeLocalPath) return value;
+  const base = nonEmptyString(cwd);
+  if (!base || !path.isAbsolute(base)) return value;
+  return path.resolve(base, value);
+}
+
+/**
  * Build the pack+role half of one work/duty session: persona system prompt,
  * materialized skills, and the single MCP plan whose rows go to `session/new`.
  * Pure w.r.t. the session — nothing is opened here, so a caller can refuse a
@@ -86,11 +110,12 @@ export async function buildPackSessionContext({
   mcpKey,
   env = process.env,
 } = {}) {
-  if (typeof packRef !== "string" || !packRef.trim()) return null;
+  const resolvedRef = resolveSessionPackRef(packRef, cwd);
+  if (!resolvedRef) return null;
   const facet = await packHelpers(tools, { allowImport });
   const pack = base
-    ? await facet.resolvePack(packRef, { base })
-    : await facet.resolvePack(packRef);
+    ? await facet.resolvePack(resolvedRef, { base })
+    : await facet.resolvePack(resolvedRef);
   // The MCP bearer key is facet chat's stored wgk- key, never the pack's own.
   // `mcpKey: undefined` means "resolve it"; an explicit null (tests) sends rows
   // without an Authorization header instead of reaching for the real store.
@@ -117,7 +142,7 @@ export async function buildPackSessionContext({
       : {}),
   });
   const capability = await facet.preparePackTurn({
-    packRef,
+    packRef: resolvedRef,
     pack,
     agentId,
     work: cwd,

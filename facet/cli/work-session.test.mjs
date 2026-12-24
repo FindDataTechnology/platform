@@ -242,3 +242,76 @@ test("work-session: an unknown role refuses before any session is opened (no spa
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// The documented duty card names its pack RELATIVE to the card's own cwd
+// (design: `pack` 默认 `packs/facet-steward-team/manifest.json`，相对 cwd 或绝对
+// 路径). facet.js resolves a local ref with `path.resolve(ref)` — the PROCESS
+// cwd — so a session opened from any other directory must resolve the ref
+// against the SESSION cwd instead, or the card loses its own pack.
+test("work-session: a card's relative pack resolves against the card's cwd, not the process cwd", async () => {
+  const dir = tmpDir();
+  const capture = path.join(dir, "session-new.json");
+  const relPack = path.join("packs", "duty", "manifest.json");
+  const absPack = path.join(dir, relPack);
+  try {
+    fs.mkdirSync(path.dirname(absPack), { recursive: true });
+    fs.writeFileSync(absPack, JSON.stringify({
+      id: "cwd-pack",
+      name: "值守包",
+      version: "1.0.0",
+      agents: [{ id: "planner", name: "值守规划", persona: "你是值守规划岗：只读巡检。" }],
+      skills: [],
+      mcpServers: [{ registryName: "legal", resolvedEndpoint: "https://mcp.example.test/legal" }],
+    }, null, 2));
+
+    // Record exactly the ref that reaches facet.js's resolver, and FAIL CLOSED on
+    // a non-absolute ref: the real resolver would go to the market over the
+    // network (and could hand back a pack, turning a broken ref into a green
+    // run). A regression must be a local, deterministic red — never a fetch.
+    const seen = [];
+    const facet = await import("./facet.js");
+    const packTools = {
+      resolvePack: (ref, opts) => {
+        seen.push(ref);
+        if (!path.isAbsolute(String(ref))) {
+          throw new Error(`non-absolute pack ref reached the resolver: ${JSON.stringify(ref)} (would hit the market)`);
+        }
+        return facet.resolvePack(ref, opts);
+      },
+      preparePackTurn: facet.preparePackTurn,
+      packMcpPlan: facet.packMcpPlan,
+    };
+
+    const fake = writeFakeAgent(dir, capture);
+    const env = cleanEnv({ FACET_WORK_ACP_SPEC: JSON.stringify({ command: process.execPath, args: [fake], harness: "acp" }) });
+    // pack only in the CARD (not opts.pack): the card shape is what the executor reads.
+    const task = { id: "duty-card-rel", card: { input: { cwd: dir, pack: relPack, harness: "acp" }, allowed_harnesses: [] } };
+    const opened = await openWorkHarnessSession(task, { env, cwd: dir, agent: "planner", mcpKey: null, packTools });
+    try {
+      assert.deepEqual(seen, [absPack], "the ref handed to resolvePack is absolute and under the card cwd");
+      assert.equal(opened.pack.id, "cwd-pack");
+      assert.equal(opened.pack.agent.id, "planner");
+      const turn = await opened.session.turn("值守回合", { taskId: "duty-card-rel" });
+      assert.equal(turn.stopReason, "end_turn");
+    } finally {
+      await opened.session.stop();
+    }
+    const params = JSON.parse(fs.readFileSync(capture, "utf8"));
+    assert.match(params._meta?.systemPrompt?.append ?? "", /只读巡检/, "the role persona reached session/new");
+    assert.ok(params.mcpServers.some((r) => r.name === "legal"), "the pack MCP row reached session/new");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("resolveSessionPackRef: paths resolve against the session cwd; market ids stay untouched", async () => {
+  const { resolveSessionPackRef } = await import("./work-session.mjs");
+  const cwd = path.join(os.tmpdir(), "some-card-cwd");
+  assert.equal(resolveSessionPackRef("packs/duty/manifest.json", cwd), path.join(cwd, "packs", "duty", "manifest.json"));
+  assert.equal(resolveSessionPackRef("duty.json", cwd), path.join(cwd, "duty.json"));
+  assert.equal(resolveSessionPackRef("/abs/pack/manifest.json", cwd), "/abs/pack/manifest.json");
+  assert.equal(resolveSessionPackRef("O30LA92kq1D5uuNIBGKsZQ", cwd), "O30LA92kq1D5uuNIBGKsZQ",
+    "a bare market/installed id is not a path — it keeps going to the registry");
+  assert.equal(resolveSessionPackRef(null, cwd), null);
+  assert.equal(resolveSessionPackRef("  ", cwd), null);
+});
