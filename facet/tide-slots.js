@@ -391,6 +391,10 @@ const POOL_CONTROL_SQL = "SELECT change_id FROM pool_paused_changes UNION ALL SE
 const LIVE_SESSIONS_SQL = "SELECT COALESCE(agent,'?'), COALESCE(task_id,''), count(*) FROM session_budget WHERE closed_at IS NULL GROUP BY 1,2";
 const BUDGET_REFUSALS_SQL = "SELECT reason, count(*) FROM session_budget_refusals WHERE at > (extract(epoch from now())*1000 - 900000) GROUP BY 1";
 const BUDGET_REFUSALS_WINDOW_MIN = 15;
+// 真实 running 卡（台账事实）。working 不能只看 claim / 进程在不在：worker 领到条目后
+// 还要同步工作树、过卡级闸，期间没有 facet chat 回合；把它叫 working 会让看板显示满格
+// 在跑而实际一个会话都没有。working 只认活跃 agent 回合或台账 running 卡。
+const RUNNING_TASKS_SQL = "SELECT task_id, change_id, COALESCE(lease_owner,''), COALESCE(heartbeat_at,0), COALESCE(updated_at,0) FROM task_ledger WHERE status='running' ORDER BY updated_at DESC LIMIT 100";
 
 /** PG 行 `agent\ttaskId\tcount` → 真实 live 会话（总数/按通道/在跑卡 id）。导出纯函数供单测。 */
 export function parseLiveSessions(text) {
@@ -425,6 +429,26 @@ export function parseBudgetRefusals(text) {
     total += n;
   }
   return { windowMinutes: BUDGET_REFUSALS_WINDOW_MIN, total, byReason };
+}
+
+/** PG 行 `task_id\tchange_id\tlease_owner\theartbeat_at\tupdated_at` → running 卡列表。导出供单测。 */
+export function parseRunningTasks(text) {
+  const rows = [];
+  for (const line of String(text ?? "").split("\n")) {
+    if (!line.trim()) continue;
+    const [taskId, changeId, leaseOwner, heartbeatAtRaw, updatedAtRaw] = line.split("\t");
+    if (!taskId) continue;
+    const heartbeatAt = Number(heartbeatAtRaw) || null;
+    const updatedAt = Number(updatedAtRaw) || null;
+    rows.push({
+      taskId,
+      changeId: changeId || null,
+      leaseOwner: leaseOwner || null,
+      heartbeatAt,
+      updatedAt,
+    });
+  }
+  return rows;
 }
 
 /** PG 行 `changeId\tstatus\tcount\tdone12h` → Map<changeId, stats>。导出的纯函数。 */
@@ -622,6 +646,7 @@ export function readSlotsSnapshot({
   let poolControl = new Set();
   let live = { total: 0, byHarness: {}, taskIds: new Set() };
   let budgetRefusals = { windowMinutes: BUDGET_REFUSALS_WINDOW_MIN, total: 0, byReason: {} };
+  let runningTasks = [];
   try {
     const ledgerText = typeof ledgerQuery === "function" ? ledgerQuery(LEDGER_SQL) : "";
     ledgerStats = parseLedgerStats(ledgerText);
@@ -629,7 +654,9 @@ export function readSlotsSnapshot({
     poolControl = new Set(String(pcText ?? "").split("\n").map((x) => x.trim()).filter(Boolean));
     live = parseLiveSessions(typeof ledgerQuery === "function" ? ledgerQuery(LIVE_SESSIONS_SQL) : "");
     budgetRefusals = parseBudgetRefusals(typeof ledgerQuery === "function" ? ledgerQuery(BUDGET_REFUSALS_SQL) : "");
+    runningTasks = parseRunningTasks(typeof ledgerQuery === "function" ? ledgerQuery(RUNNING_TASKS_SQL) : "");
   } catch { /* 台账不可读 → 蓝图进度仅按在跑槽位 */ }
+  const runningTaskIds = new Set(runningTasks.map((r) => r.taskId).filter(Boolean));
 
   const bpIndex = blueprintIndex ?? loadBlueprintIndex({ dir: blueprintDir, now });
   const archivedSet = archivedChanges ?? loadArchivedChanges({
@@ -719,13 +746,27 @@ export function readSlotsSnapshot({
       ? (workerProcInfoBySlot.get(slotId) ?? describeSlotProcess(worker.pid, rows))
       : (claim.info ?? describeSlotProcess(claim.pid, rows));
     const hasLane = Boolean(info.laneChange);
-    // claim 心跳过期但 worker 子进程确实在跑 lane：仍按 working 计；只有活着却没 lane 才算疑似卡住。
-    const status = claim.inferred ? "working" : !claim.alive ? "dead" : (claim.stale && !hasLane) ? "stale" : "working";
+    // 统计口径（2026-12-25 用户纠偏）：working 只认「真实在跑的 agent 回合/会话」：
+    //   · 进程树里已有 facet chat（info.phase === "running" / taskPid 存在）
+    //   · 或 PG session_budget 有该 taskId 的未关闭会话
+    //   · 或 PG task_ledger 中该 taskId 为 running
+    // 仅领到 claim、worker/tide-run-backlog 还在同步工作树（preparing/claimed）不算 working；
+    // 过期且无活跃 lane 算 stale；claim 的 pid 死了且无 worker 算 dead。
+    const hasActiveTurn = info.phase === "running" || Boolean(info.taskPid)
+      || Boolean(info.taskId && (live.taskIds.has(info.taskId) || runningTaskIds.has(info.taskId)));
+    const hasLiveWorker = Boolean(worker) || Boolean(claim.inferred) || claim.alive;
+    let status;
+    if (hasActiveTurn) status = "working";
+    else if (worker && (hasLane || !claim.stale)) status = "preparing";
+    else if (!hasLiveWorker) status = "dead";
+    else if (claim.stale) status = "stale";
+    else if (hasLane || info.phase === "preparing" || info.phase === "claimed" || claim.alive) status = "preparing";
+    else status = "stale";
     const workerPid = worker?.pid ?? claim.pid;
     const planEntry = planEntries.find((e) => e.changeId === claim.change && (e.mode ?? "pool") === claim.mode);
     const stories = bpIndex?.changeToStories?.get(claim.change) ?? [];
     const story = stories[0] ?? null;
-    if (status === "working" || status === "stale") {
+    if (status === "working") {
       const bpNames = [...new Set(stories.map((x) => x.blueprint).filter(Boolean))];
       if (bpNames.length === 0) {
         const u = unassignedActiveByChange.get(claim.change) ?? { changeId: claim.change, slots: 0 };
@@ -797,10 +838,12 @@ export function readSlotsSnapshot({
   }
 
   const working = slots.filter((s) => s.status === "working").length;
+  const preparing = slots.filter((s) => s.status === "preparing").length;
   const stale = slots.filter((s) => s.status === "stale").length;
   const dead = slots.filter((s) => s.status === "dead").length;
   const idle = slots.filter((s) => s.status === "idle").length;
-  const activeSeatCount = working + stale;
+  // 只有真实在跑的席位算 active（preparing 不冒充在跑）。
+  const activeSeatCount = working;
   const unassignedActiveSlots = [...unassignedActiveByChange.values()].reduce((n, x) => n + x.slots, 0);
   const blueprintActive = {
     totalActiveSlots: activeSeatCount,
@@ -817,7 +860,9 @@ export function readSlotsSnapshot({
     ttlMs,
     workers: workerList.length,
     working,
-    occupied: working + stale,
+    preparing,
+    // occupied = 仍占着席位的槽位（真在跑 + 启动中 + 过期未见活跃 lane）；dead 不算占用。
+    occupied: working + preparing + stale,
     stale,
     dead,
     idle,
@@ -826,10 +871,10 @@ export function readSlotsSnapshot({
     claimFiles: claimBySlot.size,
     queue: planEntries.length,
     claimable: claimableCount,
-    // working 是「槽位 claim + worker 进程活着」；liveSessions 才是真在跑的 agent 会话
-    // （PG session_budget closed_at IS NULL）。两者差得大 = 槽位在预算拒绝上空转
-    // （budgetRefusals 是近 15 分钟的拒绝计数）。
+    // working 只认真实 agent 回合/会话/台账 running；preparing 是已领 claim 但尚未起回合。
+    // liveSessions 是 PG session_budget 的真实未关闭会话，两者应能互相对账。
     liveSessions: { total: live.total, byHarness: live.byHarness, slotsLive: slots.filter((s) => s.live).length },
+    runningTasks,
     budgetRefusals,
     planStats: { entries: planEntries.length, distinctChanges: planDistinctChanges, claimed: planClaimed, inFlight: planInFlight, paused: planPaused, claimable: claimableCount },
     idleNote,

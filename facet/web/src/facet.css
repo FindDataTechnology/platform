@@ -5,3 +5,65 @@
    exact "no styles" failure the first deploy showed. */
 @import "@/styles/globals.css";
 @source "../../../web/src";
+
+/* Workspace code editor: Prism token palette (light surface). */
+.ws-code-highlight .token.comment,
+.ws-code-highlight .token.prolog,
+.ws-code-highlight .token.doctype,
+.ws-code-highlight .token.cdata {
+  color: #6b7280;
+  font-style: italic;
+}
+.ws-code-highlight .token.punctuation {
+  color: #64748b;
+}
+.ws-code-highlight .token.namespace {
+  opacity: 0.7;
+}
+.ws-code-highlight .token.property,
+.ws-code-highlight .token.tag,
+.ws-code-highlight .token.constant,
+.ws-code-highlight .token.symbol,
+.ws-code-highlight .token.deleted {
+  color: #be123c;
+}
+.ws-code-highlight .token.boolean,
+.ws-code-highlight .token.number {
+  color: #b45309;
+}
+.ws-code-highlight .token.selector,
+.ws-code-highlight .token.attr-name,
+.ws-code-highlight .token.string,
+.ws-code-highlight .token.char,
+.ws-code-highlight .token.builtin,
+.ws-code-highlight .token.inserted {
+  color: #047857;
+}
+.ws-code-highlight .token.operator,
+.ws-code-highlight .token.entity,
+.ws-code-highlight .token.url,
+.ws-code-highlight .language-css .token.string,
+.ws-code-highlight .style .token.string {
+  color: #475569;
+}
+.ws-code-highlight .token.atrule,
+.ws-code-highlight .token.attr-value,
+.ws-code-highlight .token.keyword {
+  color: #7c3aed;
+}
+.ws-code-highlight .token.function,
+.ws-code-highlight .token.class-name {
+  color: #1d4ed8;
+}
+.ws-code-highlight .token.regex,
+.ws-code-highlight .token.important,
+.ws-code-highlight .token.variable {
+  color: #9a3412;
+}
+.ws-code-highlight .token.important,
+.ws-code-highlight .token.bold {
+  font-weight: 600;
+}
+.ws-code-highlight .token.italic {
+  font-style: italic;
+}

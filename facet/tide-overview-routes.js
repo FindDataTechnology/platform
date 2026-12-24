@@ -29,6 +29,15 @@ import { readRolePrefs, applyRolePrefUpdate } from "./role-prefs.js";
 import { readPoolPolicy, applyPoolPolicyUpdate } from "../lib/task-pool.mjs";
 import { reportRetro } from "../scripts/tide-retro.mjs";
 import { readEvalV2Report } from "../lib/tide-eval-v2.js";
+import {
+  compactRuntimeResponse,
+  createRuntimeCache,
+  createWorkerCollector,
+  freshRuntimeResponse,
+  RUNTIME_SCHEMA,
+  RUNTIME_STALE_MS,
+  RUNTIME_TTL_MS,
+} from "./tide-runtime.js";
 
 const require = createRequire(import.meta.url);
 
@@ -248,10 +257,20 @@ export function registerTideOverviewRoutes(app, {
   adminGroups = [],
   fleetDbFile = null,
   listFleetsFn = null,
+  // Test seam only: inject a fake runtime snapshot cache; production builds
+  // the worker-backed cache below.
+  runtimeCache = null,
 } = {}) {
   if (typeof resolveUser !== "function") throw new TypeError("registerTideOverviewRoutes requires resolveUser(req)");
   const file = dbFile || tideDbPath();
   const storiesCache = createStoriesCache({ ttlMs: storiesTtlMs });
+  // 一个只读聚合快照（GET /api/tide/runtime）服务看板、助手与巡检；采集在
+  // worker_threads 里跑 ps/psql/tail，主事件循环只读缓存，不再同步阻塞。
+  const sharedRuntimeCache = runtimeCache ?? createRuntimeCache({
+    collect: createWorkerCollector(),
+    ttlMs: Number(process.env.TIDE_RUNTIME_TTL_MS || RUNTIME_TTL_MS) || RUNTIME_TTL_MS,
+    staleMs: Number(process.env.TIDE_RUNTIME_STALE_MS || RUNTIME_STALE_MS) || RUNTIME_STALE_MS,
+  });
 
   // Cross-origin read (tide-board-runtime-config): the dashboard may load from
   // a different origin than the broker. These routes are read-only and
@@ -264,7 +283,7 @@ export function registerTideOverviewRoutes(app, {
   };
   app.options("/api/tide/tasks", (_req, res) => { corsRead(res); res.sendStatus(204); });
   app.options("/api/tide/overview", (_req, res) => { corsRead(res); res.sendStatus(204); });
-  for (const route of ["/api/tide/attention", "/api/tide/stories", "/api/tide/activity"]) {
+  for (const route of ["/api/tide/attention", "/api/tide/stories", "/api/tide/activity", "/api/tide/runtime"]) {
     app.options(route, (_req, res) => { corsRead(res); res.sendStatus(204); });
   }
 
@@ -633,18 +652,51 @@ export function registerTideOverviewRoutes(app, {
     }
   });
 
-  // GET /api/tide/slots → 数字工位（固定 18 席位；进程树 + 蓝图 + 验证入口 + ETA）
-  let slotsCache = { at: 0, data: null };
+  // GET /api/tide/runtime → 一站式只读运行快照（slots / dispatch / tasks / changes /
+  // blueprints / services / resources / ci / errors）。默认返回全量；?view=summary
+  // 只返回 summary + sections 状态，供巡检 agent 省 token。只读，不夹带任何操作。
+  app.get("/api/tide/runtime", async (req, res) => {
+    corsRead(res);
+    if (!authFail(req, res)) return;
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const envelope = await sharedRuntimeCache.get({ waitMs: 20_000 });
+      const view = String(req.query?.view ?? "").toLowerCase();
+      if (view === "summary" || view === "compact") {
+        res.json(compactRuntimeResponse(envelope));
+        return;
+      }
+      res.json(freshRuntimeResponse(envelope));
+    } catch (err) {
+      res.status(503).json({
+        ok: false,
+        schema: RUNTIME_SCHEMA,
+        error: "runtime_unreadable",
+        detail: String(err?.message ?? err).slice(0, 200),
+      });
+    }
+  });
+
+  // GET /api/tide/slots → 兼容旧看板/调用方；数据来自同一个 runtime 快照，
+  // 不再在 HTTP 请求里同步跑 ps/psql。
   app.options("/api/tide/slots", (_req, res) => { corsRead(res); res.sendStatus(204); });
   app.get("/api/tide/slots", async (req, res) => {
     if (!authFail(req, res)) return;
     res.setHeader("Cache-Control", "no-store");
     try {
-      if (!slotsCache.data || Date.now() - slotsCache.at > 3000) {
-        const { readSlotsSnapshot } = await import("./tide-slots.js");
-        slotsCache = { at: Date.now(), data: readSlotsSnapshot({ target: Number(process.env.TIDE_SLOT_TARGET || 18) || 18 }) };
+      const envelope = await sharedRuntimeCache.get({ waitMs: 20_000 });
+      const slots = envelope.snapshot?.slots;
+      if (!slots) {
+        const detail = envelope.snapshot?.sectionErrors?.find((x) => x.section === "slots")?.error || "slots_missing";
+        throw new Error(detail);
       }
-      res.json(slotsCache.data);
+      res.json({
+        ...slots,
+        observedAt: envelope.snapshot.observedAt,
+        ageMs: envelope.ageMs,
+        stale: envelope.stale,
+        schema: RUNTIME_SCHEMA,
+      });
     } catch (err) {
       res.json({ ok: false, error: "slots_unreadable", detail: String(err?.message ?? err).slice(0, 200), slots: [], blueprints: [] });
     }

@@ -104,6 +104,7 @@
   .desk { min-height: 168px; gap: 4px; cursor: pointer; }
   .desk .timer { font-size: 14px; font-weight: 600; color: #b9c3d3 !important; }
   .desk.working .timer { color: #e9f7ee !important; }
+  .desk.preparing .timer { color: #9ec1ff !important; }
   .desk.stale .timer { color: var(--yellow) !important; }
   .desk.dead .timer { color: var(--red) !important; }
   .desk .badge { font-size: 10px; padding: 1px 5px; border-radius: 5px; background: #16243c; color: #9ec1ff; white-space: nowrap; }
@@ -139,19 +140,21 @@
 </header>
 <main>
   <section>
-    <h2>数字工位墙（固定席位） <span class="pill">在岗 <b id="s-workers">—</b> / <b id="s-target">—</b></span>
+    <h2>数字工位墙（固定席位） <span class="pill">真实在跑 <b id="s-working">—</b> / <b id="s-target">—</b></span>
+      <span class="pill">启动中 <b id="s-preparing">—</b></span>
+      <span class="pill">异常 <b id="s-troubled">—</b></span>
       <span class="pill">worker 进程 <b id="s-worker-procs">—</b></span>
       <span class="pill">认领 <b id="s-claims">—</b></span><span class="pill">可领 <b id="s-claimable">—</b></span>
       <span class="pill">计划 <b id="s-queue">—</b></span>
       <span class="pill">supervisor <b id="s-sup">—</b></span></h2>
-    <div class="sub">来源 <code>GET /api/tide/slots</code>：固定席位 1..18（槽位号来自 worker 的 TIDE_SLOT_ID），任务绑定席位不重排；进程树给出 harness/模型/任务卡/阶段，蓝图来自 product-blueprints；每 5 秒刷新，耗时每秒跳动，点卡片看详情与验证入口</div>
+    <div class="sub">来源 <code>GET /api/tide/runtime</code>：只读聚合快照（<b>真实在跑</b>只认活跃 agent 回合/会话/台账 running；<b>启动中</b>=已领 claim 但还没起会话，不算在跑）；固定席位 1..18，进程树给出 harness/模型/任务卡/阶段，蓝图来自 product-blueprints；每 5 秒刷新，点卡片看详情与验证入口</div>
     <div class="wall" id="wall"></div>
     <div class="idle-note" id="idleNote"></div>
     <div class="err" id="sloterr"></div>
   </section>
   <section>
     <h2>蓝图进度与预计完成时间</h2>
-    <div class="sub">来源：<code>product-blueprints/*.yaml</code>（故事↔change）+ PG 5432 <code>task_ledger</code>（卡 done/total、近 12h 完成）+ <code>openspec/changes/archive</code>（已归档 change 记完成，避免旧 change 被算成未完成）。未建卡 change 单列不计入 ETA；ETA 只按「可推进卡（queued/ready/running/offered）÷ 近 12h 实际完成卡数」线性外推，blocked 单列不计入，样本少时波动大。<b>在跑席位</b>按 worker 进程树归属到蓝图；未挂蓝图的 change 在表尾单列，跨蓝图共享的席位会在各蓝图重复计入</div>
+    <div class="sub">来源：<code>product-blueprints/*.yaml</code>（故事↔change）+ PG 5432 <code>task_ledger</code>（卡 done/total、近 12h 完成）+ <code>openspec/changes/archive</code>（已归档 change 记完成，避免旧 change 被算成未完成）。未建卡 change 单列不计入 ETA；ETA 只按「可推进卡（queued/ready/running/offered）÷ 近 12h 实际完成卡数」线性外推，blocked 单列不计入，样本少时波动大。<b>在跑席位</b>只计真实 working 席位（有 facet chat/会话/台账 running），按进程树归属到蓝图，仅领 claim 的启动中席位不计入；未挂蓝图的 change 在表尾单列，跨蓝图共享的席位会在各蓝图重复计入</div>
     <div id="bpGrid"></div>
   </section>
   <section>
@@ -208,7 +211,7 @@ function bars(list) {
   return `<div class="bars">` + list.map((x) => `<div class="bar"><div>${x.key}</div><div class="track"><div class="fill" style="width:${Math.max(2, (x.count / max) * 100)}%"></div></div><div>${x.count}</div></div>`).join("") + `</div>`;
 }
 let SLOTS = [];
-const STATUS_TEXT = { working: "在岗运行", stale: "疑似卡住", dead: "失联", idle: "空闲" };
+const STATUS_TEXT = { working: "在跑", preparing: "启动中（无会话）", stale: "疑似卡住", dead: "失联", idle: "空闲" };
 const PHASE_TEXT = { running: "", preparing: "准备中（同步工作树）", claimed: "启动中" };
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const seatNo = (s) => "#" + String(s.seat ?? "").padStart(2, "0");
@@ -238,9 +241,13 @@ function renderBlueprints(list, active) {
 }
 function renderWall(d) {
   SLOTS = d.slots || [];
-  const occupied = d.occupied ?? SLOTS.filter((s) => s.status === "working" || s.status === "stale").length;
-  $("s-workers").textContent = occupied;
+  const working = d.working ?? SLOTS.filter((s) => s.status === "working").length;
+  const preparing = d.preparing ?? SLOTS.filter((s) => s.status === "preparing").length;
+  const troubled = (d.stale ?? 0) + (d.dead ?? 0);
+  $("s-working").textContent = working;
   $("s-target").textContent = d.target ?? "—";
+  $("s-preparing").textContent = preparing;
+  $("s-troubled").textContent = troubled;
   if ($("s-worker-procs")) $("s-worker-procs").textContent = d.workers ?? "—";
   $("s-claims").textContent = d.claims ?? "—";
   $("s-queue").textContent = d.queue ?? "—";
@@ -349,10 +356,16 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawe
 
 async function refreshSlots() {
   try {
-    const d = await fetch("api/tide/slots", { cache: "no-store" }).then((r) => r.json());
-    if (!d.ok) throw new Error(d.error + " " + (d.detail || ""));
+    const runtime = await fetch("api/tide/runtime", { cache: "no-store" }).then((r) => r.json());
+    if (!runtime.ok || !runtime.slots) throw new Error(runtime.error || "slots_missing");
+    const d = runtime.slots;
+    if (d.ok === false) throw new Error(d.error + " " + (d.detail || ""));
     renderWall(d);
-  } catch (e) { $("sloterr").style.color = "#ff9b9b"; $("sloterr").textContent = "读取 /api/tide/slots 失败：" + e; }
+    if (runtime.stale) {
+      $("sloterr").style.color = "#ffc857";
+      $("sloterr").textContent = `快照已 ${Math.round((runtime.ageMs || 0) / 1000)}s 未刷新（可能正在后台重采集）`;
+    }
+  } catch (e) { $("sloterr").style.color = "#ff9b9b"; $("sloterr").textContent = "读取 /api/tide/runtime 失败：" + e; }
 }
 async function refreshL1() {
   try {

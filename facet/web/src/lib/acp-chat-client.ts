@@ -479,6 +479,50 @@ export function commitAcpGit(cwd: string, message: string): Promise<AcpGitCommit
   });
 }
 
+export interface AcpGitCommit {
+  hash: string;
+  shortHash: string;
+  author: string;
+  date: string;
+  refs: string;
+  subject: string;
+}
+
+export interface AcpGitLogResponse {
+  isRepo: boolean;
+  repoRoot?: string;
+  commits?: AcpGitCommit[];
+}
+
+export interface AcpGitCommitFile {
+  status: string;
+  path: string;
+  oldPath?: string | null;
+}
+
+export interface AcpGitCommitDetail extends AcpGitCommit {
+  body: string;
+}
+
+export interface AcpGitShowResponse {
+  isRepo?: boolean;
+  repoRoot?: string;
+  commit: AcpGitCommitDetail;
+  files: AcpGitCommitFile[];
+  diff: string;
+  truncated?: boolean;
+}
+
+export function listAcpGitCommits(cwd: string, limit = 30, signal?: AbortSignal): Promise<AcpGitLogResponse> {
+  const params = new URLSearchParams({ cwd, limit: String(limit) });
+  return requestJson<AcpGitLogResponse>(`/api/acp-chat/workspace/git/log?${params.toString()}`, { signal });
+}
+
+export function getAcpGitCommit(cwd: string, hash: string, signal?: AbortSignal): Promise<AcpGitShowResponse> {
+  const params = new URLSearchParams({ cwd, hash });
+  return requestJson<AcpGitShowResponse>(`/api/acp-chat/workspace/git/show?${params.toString()}`, { signal });
+}
+
 export async function* streamAcpExec(
   cwd: string,
   command: string,

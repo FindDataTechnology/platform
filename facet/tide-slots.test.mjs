@@ -156,7 +156,7 @@ test("parseLedgerStats + buildBlueprintProgress: done/total, 12h rate, ETA, zero
   assert.equal(list[0].name, "bp-a"); // active slots sort first
 });
 
-test("readSlotsSnapshot: 固定 18 席位不重排；状态 working/stale/dead/idle；计划条目状态与空闲原因", () => {
+test("readSlotsSnapshot: 固定 18 席位不重排；状态 preparing/stale/dead/idle；claimed 不冒充 working", () => {
   const dir = fixture();
   try {
     const log = [
@@ -174,21 +174,25 @@ test("readSlotsSnapshot: 固定 18 席位不重排；状态 working/stale/dead/i
       workers: [
         { pid: 111, slot: "slot-p1-3" },
         { pid: 222, slot: "slot-p1-4" },
-        { pid: 333, slot: "slot-p1-5" },
       ],
       psRows: [],
       blueprintIndex: EMPTY_BLUEPRINTS,
       ledgerQuery: () => "",
     });
     assert.equal(snap.ok, true);
-    assert.equal(snap.workers, 3);
+    assert.equal(snap.workers, 2);
     assert.equal(snap.claims, 3);
     assert.equal(snap.queue, 2);
     assert.equal(snap.claimable, 1); // delta-change 可领；alpha 已被领
     assert.equal(snap.slots.length, 18);
     assert.deepEqual(snap.slots.map((s) => s.seat), Array.from({ length: 18 }, (_, i) => i + 1));
     assert.equal(snap.slots[2].slot, "slot-p1-3");
-    assert.equal(snap.slots[2].status, "working");
+    assert.equal(snap.slots[2].status, "preparing"); // 只有 claim、没有 facet chat / live 会话
+    assert.equal(snap.working, 0);
+    assert.equal(snap.preparing, 1);
+    assert.equal(snap.stale, 1);
+    assert.equal(snap.dead, 1);
+    assert.equal(snap.occupied, 2); // preparing + stale，dead 不算占用
     const active = snap.slots.filter((s) => s.status !== "idle");
     assert.equal(active.length, 3);
     const by = Object.fromEntries(active.map((s) => [s.slot, s]));
@@ -199,7 +203,7 @@ test("readSlotsSnapshot: 固定 18 席位不重排；状态 working/stale/dead/i
     assert.equal(by["slot-p1-3"].avgSecs, 110);
     assert.equal(by["slot-p1-3"].ageMs, 30_000);
     assert.equal(by["slot-p1-4"].status, "stale"); // alive but age > TTL 10min
-    assert.equal(by["slot-p1-5"].status, "dead"); // pid not alive
+    assert.equal(by["slot-p1-5"].status, "dead"); // pid not alive and no worker
     assert.equal(snap.slots.filter((s) => s.status === "idle").length, 15);
     assert.match(snap.idleNote, /可领的活只有 1 个 change/);
     assert.equal(snap.planPreview.find((e) => e.changeId === "alpha-change").status, "claimed");
@@ -299,7 +303,7 @@ test("readSlotsSnapshot: claim 文件过期/缺失但 worker 子进程仍在跑 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("readSlotsSnapshot: claim 心跳过期但 worker 有活跃 lane → 判 working 而不是 stale", () => {
+test("readSlotsSnapshot: claim 心跳过期但 worker 有存活 lane（无 facet chat）→ preparing，不算 working", () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "slots-stale-lane-"));
   try {
     const claims = path.join(dir, "pull-claims");
@@ -315,9 +319,11 @@ test("readSlotsSnapshot: claim 心跳过期但 worker 有活跃 lane → 判 wor
       workers: [{ pid: 111, slot: "slot-p1-3" }], psRows, blueprintIndex: EMPTY_BLUEPRINTS, ledgerQuery: () => "",
     });
     const slot = snap.slots.find((s) => s.slot === "slot-p1-3");
-    assert.equal(slot.status, "working");
+    assert.equal(slot.status, "preparing");
     assert.equal(slot.stale, true);
     assert.equal(slot.claimMissing, false);
+    assert.equal(snap.working, 0);
+    assert.equal(snap.preparing, 1);
     assert.equal(snap.occupied, 1);
     assert.equal(snap.stale, 0);
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -405,9 +411,17 @@ test("readSlotsSnapshot: 在跑席位归属全部蓝图 + 未归属单列，加�
         ["bp-b", { name: "bp-b", file: "product-blueprints/bp-b.yaml", storyCount: 1, changes: new Set(["alpha"]) }],
       ]),
     };
+    const psRows = parsePsTable([
+      " 111 1 node /y/scripts/tide-slot-worker.mjs",
+      " 121 111 node /y/scripts/tide-run-backlog.mjs --changes alpha --harness doubao-acp --repo /w1 --cwd /w1",
+      " 122 121 node /opt/homebrew/bin/facet chat --harness doubao --work /w1 --prompt 任务: bl-alpha--1.1",
+      " 211 1 node /y/scripts/tide-slot-worker.mjs",
+      " 221 211 node /y/scripts/tide-run-backlog.mjs --changes beta --harness doubao-acp --repo /w2 --cwd /w2",
+      " 222 221 node /opt/homebrew/bin/facet chat --harness doubao --work /w2 --prompt 任务: bl-beta--1.1",
+    ].join("\n"));
     const snap = readSlotsSnapshot({
       dispatchDir: dir, target: 2, now: NOW, aliveFn: () => true, readTail: () => "",
-      workers: [{ pid: 111, slot: "slot-p1-1" }, { pid: 222, slot: "slot-p1-2" }], psRows: [],
+      workers: [{ pid: 111, slot: "slot-p1-1" }, { pid: 211, slot: "slot-p1-2" }], psRows,
       blueprintIndex: index, archivedChanges: new Set(["old-archived"]),
       ledgerQuery: () => "",
     });
@@ -497,6 +511,20 @@ test("readSlotsSnapshot: 历史重复席位 worker 不折叠成假空闲，顺�
         { changeId: "delta-change", mode: "pool", priority: 0 },
       ],
     }));
+    const psRows = parsePsTable([
+      " 101 1 node /y/scripts/tide-slot-worker.mjs",
+      " 201 101 node /y/tide-run-backlog.mjs --changes alpha-change --fleet pull-rework-alpha-change --repo /w1 --cwd /w1",
+      " 202 201 node /opt/homebrew/bin/facet chat --harness doubao --work /w1 --prompt 任务: bl-alpha-change--1.1",
+      " 102 1 node /y/scripts/tide-slot-worker.mjs",
+      " 203 102 node /y/tide-run-backlog.mjs --changes beta-change --fleet pull-pool-beta-change --repo /w2 --cwd /w2",
+      " 204 203 node /opt/homebrew/bin/facet chat --harness doubao --work /w2 --prompt 任务: bl-beta-change--1.1",
+      " 103 1 node /y/scripts/tide-slot-worker.mjs",
+      " 205 103 node /y/tide-run-backlog.mjs --changes gamma-change --fleet pull-pool-gamma-change --repo /w3 --cwd /w3",
+      " 206 205 node /opt/homebrew/bin/facet chat --harness doubao --work /w3 --prompt 任务: bl-gamma-change--1.1",
+      " 104 1 node /y/scripts/tide-slot-worker.mjs",
+      " 207 104 node /y/tide-run-backlog.mjs --changes delta-change --fleet pull-pool-delta-change --repo /w4 --cwd /w4",
+      " 208 207 node /opt/homebrew/bin/facet chat --harness doubao --work /w4 --prompt 任务: bl-delta-change--1.1",
+    ].join("\n"));
     const snap = readSlotsSnapshot({
       dispatchDir: dir,
       target: 4,
@@ -509,12 +537,13 @@ test("readSlotsSnapshot: 历史重复席位 worker 不折叠成假空闲，顺�
         { pid: 103, slot: "slot-p1-3" },
         { pid: 104, slot: "slot-p1-4" },
       ],
-      psRows: [],
+      psRows,
       blueprintIndex: EMPTY_BLUEPRINTS,
       ledgerQuery: () => "",
     });
     assert.equal(snap.workers, 4);
     assert.equal(snap.working, 4);
+    assert.equal(snap.preparing, 0);
     assert.equal(snap.idle, 0);
     assert.equal(snap.claims, 4);
     assert.deepEqual(snap.slots.map((s) => s.seat), [1, 2, 3, 4]);
@@ -540,7 +569,7 @@ test("parseLiveSessions/parseBudgetRefusals: PG 行 → 真实会话与预算拒
   assert.equal(parseBudgetRefusals("").total, 0);
 });
 
-test("readSlotsSnapshot: working 槽位与真实 live 会话分开报（预算拒绝空转可见）", () => {
+test("readSlotsSnapshot: 真实 working 与 preparing/live 会话分开报（claim 占用不算在跑）", () => {
   const dir = fixture();
   try {
     const prompt = ["任务: bl-alpha--1.2", "波次: w-1", "分支: drive/alpha", "THIS CARD (kind=implement)", "只允许改这些文件:", "- src/a.js", "验收判据:", "1. node --test src/a.test.mjs"].join("\\012");
@@ -558,7 +587,10 @@ test("readSlotsSnapshot: working 槽位与真实 live 会话分开报（预算�
         return "";
       },
     });
-    assert.equal(snap.working, 2); // alpha + gamma；beta 的 claim 过期(>10min)算 stale
+    assert.equal(snap.working, 1); // alpha 有 facet chat；beta 的 claim 过期算 stale；gamma 只有 claim 算 preparing
+    assert.equal(snap.preparing, 1);
+    assert.equal(snap.stale, 1);
+    assert.equal(snap.occupied, 3); // working + preparing + stale
     assert.equal(snap.liveSessions.total, 3);
     assert.deepEqual(snap.liveSessions.byHarness, { "codex-acp": 2, "doubao-acp": 1 });
     assert.equal(snap.liveSessions.slotsLive, 1);

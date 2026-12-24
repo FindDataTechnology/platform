@@ -104,7 +104,7 @@ export function buildAssistantContext({ slots = null, metrics = null, retro = nu
     lines.push(`workers=${fmtNum(slots.workers)}/${fmtNum(slots.target)} claims=${fmtNum(slots.claims)} queue=${fmtNum(slots.queue)} supervisors=${fmtNum(slots.supervisors)}`);
     if (slots.liveSessions && Number.isFinite(Number(slots.liveSessions.total))) {
       const byH = Object.entries(slots.liveSessions.byHarness ?? {}).map(([k, v]) => `${k}=${v}`).join(" ") || "无";
-      lines.push(`真实在跑会话 live=${fmtNum(slots.liveSessions.total)}（${byH}）；working=${fmtNum(slots.working)} 只是槽位 claim 占用（预算拒绝时空转）`);
+      lines.push(`真实在跑会话 live=${fmtNum(slots.liveSessions.total)}（${byH}）；working=${fmtNum(slots.working)}（只认真实 agent 回合/台账 running 卡），preparing=${fmtNum(slots.preparing)}（已领 claim 但未起会话）`);
     }
     if (slots.budgetRefusals && Number(slots.budgetRefusals.total) > 0) {
       const rs = Object.entries(slots.budgetRefusals.byReason ?? {}).map(([k, v]) => `${k}×${v}`).join(" ");
