@@ -23,6 +23,7 @@ import { useNavigate } from "react-router-dom";
 import { Users, Bot, ArrowRight } from "lucide-react";
 import { useChatStore } from "@platform/core";
 import type { ClientMessage } from "@platform/core";
+import { Button } from "@/components/ui/button";
 
 interface Observation {
   observations: string[];
@@ -120,14 +121,14 @@ export function FirstRunCard({
       {state === "error" && (
         <div className="mt-2 flex items-center gap-2">
           <p className="text-xs text-muted-foreground">{t("chat.welcome.firstRun.failed")}</p>
-          <button
+          <Button variant="bare"
             type="button"
             onClick={load}
             className="text-xs text-primary hover:underline"
             data-testid="firstrun-retry"
           >
             {t("chat.welcome.firstRun.retry")}
-          </button>
+          </Button>
         </div>
       )}
 
@@ -149,7 +150,7 @@ export function FirstRunCard({
                 {data.gap.text}
               </p>
               {gapAction ? (
-                <button
+                <Button variant="bare"
                   type="button"
                   onClick={gapAction.run}
                   data-testid="firstrun-gap-action"
@@ -157,7 +158,7 @@ export function FirstRunCard({
                 >
                   {gapAction.label}
                   <ArrowRight className="h-3 w-3" />
-                </button>
+                </Button>
               ) : null}
             </div>
           ) : null}
@@ -168,30 +169,30 @@ export function FirstRunCard({
           failure must not remove the only "start here" entry the welcome state
           has (spec first-run-steward: degrade honestly, keep the door). */}
       <div className="mt-2 flex flex-wrap gap-2">
-        <button
+        <Button variant="bare"
           type="button"
           data-testid="firstrun-start-team"
           onClick={() => switchTo(TEAM_EXPERT_ID, t("chat.welcome.door.prefill.team"))}
           className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted"
         >
           <Users className="h-3.5 w-3.5" /> {t("chat.welcome.firstRun.startTeam")}
-        </button>
-        <button
+        </Button>
+        <Button variant="bare"
           type="button"
           data-testid="firstrun-start-expert"
           onClick={() => switchTo(EXPERT_EXPERT_ID, t("chat.welcome.door.prefill.expert"))}
           className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted"
         >
           <Bot className="h-3.5 w-3.5" /> {t("chat.welcome.firstRun.startExpert")}
-        </button>
-        <button
+        </Button>
+        <Button variant="bare"
           type="button"
           data-testid="firstrun-just-chat"
           onClick={() => setDismissed(true)}
           className="inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
         >
           {t("chat.welcome.firstRun.justChat")} <ArrowRight className="h-3.5 w-3.5" />
-        </button>
+        </Button>
       </div>
 
       {missing && (
@@ -204,14 +205,14 @@ export function FirstRunCard({
                   : t("chat.welcome.door.expert.expertName"),
             })}
           </span>
-          <button
+          <Button variant="bare"
             type="button"
             data-testid="firstrun-missing-market"
             onClick={() => navigate("/agents")}
             className="text-primary hover:underline"
           >
             {t("chat.welcome.door.gotoMarket")}
-          </button>
+          </Button>
         </div>
       )}
     </section>

@@ -24,6 +24,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cadenceToDraft, emptyCadenceDraft, resolveCadence, type CadenceDraft } from "@/lib/cadence-draft";
 import type { DocMember } from "@/lib/member-agents-projection";
+import { Select } from "@/components/ui/select";
 
 export interface PostDrawerValue {
   title: string;
@@ -107,7 +108,7 @@ export function PostDrawer({
     <div className="rounded-md border border-border p-3" data-testid="ws-post-drawer">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h4 className="text-xs font-medium text-muted-foreground">{t("studio.post.title")}</h4>
-        <button
+        <Button variant="bare"
           type="button"
           aria-label={t("common.close")}
           className="rounded p-1 text-muted-foreground hover:bg-muted"
@@ -115,7 +116,7 @@ export function PostDrawer({
           data-testid="ws-post-close"
         >
           ×
-        </button>
+        </Button>
       </div>
 
       <div className="space-y-2">
@@ -131,9 +132,9 @@ export function PostDrawer({
 
         <div>
           <Label htmlFor="post-parent">{t("studio.post.parent")}</Label>
-          <select
+          <Select recipe="field.md"
             id="post-parent"
-            className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+            className="w-full"
             value={value.parentRef}
             onChange={(e) => setValue((v) => ({ ...v, parentRef: e.target.value }))}
             data-testid="ws-post-parent"
@@ -146,14 +147,14 @@ export function PostDrawer({
                   {s.title || s.ref}
                 </option>
               ))}
-          </select>
+          </Select>
         </div>
 
         <div className="rounded-md border border-border p-2" data-testid="ws-post-cadence">
           <Label>{t("studio.post.cadence")}</Label>
           <div className="mt-1 grid grid-cols-2 gap-2">
-            <select
-              className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+            <Select recipe="field.md"
+              className="w-full"
               value={value.cadence.mode}
               onChange={(e) => setValue((v) => ({ ...v, cadence: { ...v.cadence, mode: e.target.value as CadenceDraft["mode"] } }))}
               data-testid="ws-post-cadence-mode"
@@ -162,7 +163,7 @@ export function PostDrawer({
               <option value="hourly">{t("studio.post.cadenceHourly")}</option>
               <option value="daily">{t("studio.post.cadenceDaily")}</option>
               <option value="custom">{t("studio.post.cadenceCustom")}</option>
-            </select>
+            </Select>
             {value.cadence.mode === "daily" ? (
               <Input
                 type="time"

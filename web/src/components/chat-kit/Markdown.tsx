@@ -17,6 +17,8 @@ import { canonicalChartHash, parseChartOption, safeHref, useChatStore } from "@p
 import { useChartCaptured } from "@/hooks/useResourceStatus";
 import { usePreviewStore } from "@/hooks/usePreviewStore";
 import { baseName, fileLinkRef, fileUrl } from "@/lib/file-preview";
+import { Button } from "@/components/ui/button";
+import { Table } from "@/components/ui/table";
 
 const LANGS = [
   "typescript",
@@ -106,7 +108,7 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
           pre: ({ children }) => <>{children}</>, // pre is emitted by CodeRenderer instead
           table: (props) => (
             <div className="my-2 overflow-x-auto">
-              <table className="min-w-full border-collapse text-xs" {...props} />
+              <Table unstyled className="min-w-full border-collapse text-xs" {...props} />
             </div>
           ),
           th: (props) => (
@@ -210,7 +212,7 @@ function ChartBlock({ code }: { code: string }) {
     <div className="relative">
       <EChart option={option} />
       {captured && (
-        <button
+        <Button variant="bare"
           type="button"
           data-testid="chart-library-badge"
           onClick={() => navigate("/resources")}
@@ -219,7 +221,7 @@ function ChartBlock({ code }: { code: string }) {
         >
           <Library className="h-3 w-3" />
           {t("chat.chart.inLibrary")}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -275,13 +277,13 @@ function HighlightedCode({ code, lang }: { code: string; lang: string }) {
     <div className="group relative my-3 overflow-hidden rounded-md border border-border bg-[#22272e]">
       <div className="micro-label flex items-center justify-between border-b border-border px-3 py-1 text-muted-foreground">
         <span>{effectiveLang ?? (lang || "text")}</span>
-        <button
+        <Button variant="bare"
           onClick={copy}
           className="flex items-center gap-1 rounded px-1 py-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
         >
           {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
           {copied ? t("markdown.copied") : t("markdown.copy")}
-        </button>
+        </Button>
       </div>
       {html ? (
         <div

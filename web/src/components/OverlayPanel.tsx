@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { useOverlayStore } from "@/hooks/useOverlayStore";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 const EMPTY: FocusOverlay = { addMcp: [], removeMcp: [], addSkills: [], removeSkills: [] };
 
@@ -47,7 +48,7 @@ function MemberChip({
 }) {
   const { t } = useTranslation();
   return (
-    <button
+    <Button variant="bare"
       type="button"
       data-testid={`overlay-item-${name}`}
       data-removed={removed ? "true" : undefined}
@@ -64,7 +65,7 @@ function MemberChip({
       {added && !removed && <span className="text-primary">+</span>}
       {name}
       <span className="text-muted-foreground">{removed ? "○" : "✕"}</span>
-    </button>
+    </Button>
   );
 }
 
@@ -72,7 +73,7 @@ function MemberChip({
 function AddChip({ name, on, onToggle }: { name: string; on: boolean; onToggle: () => void }) {
   const { t } = useTranslation();
   return (
-    <button
+    <Button variant="bare"
       type="button"
       data-testid={`overlay-add-${name}`}
       data-on={on ? "true" : undefined}
@@ -86,7 +87,7 @@ function AddChip({ name, on, onToggle }: { name: string; on: boolean; onToggle: 
       )}
     >
       {on ? "✓" : "+"} {name}
-    </button>
+    </Button>
   );
 }
 
@@ -350,7 +351,7 @@ export function OverlayPanel({ role, open, onOpenChange }: Props) {
             )}
             {!applied && !applyError && <span className="text-muted-foreground">{t("overlay.deploymentNote")}</span>}
           </div>
-          <button
+          <Button variant="bare"
             type="button"
             onClick={() => void apply()}
             disabled={applying || !doc}
@@ -358,7 +359,7 @@ export function OverlayPanel({ role, open, onOpenChange }: Props) {
             className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {applying ? t("overlay.applying") : t("overlay.apply")}
-          </button>
+          </Button>
         </div>
       </DialogContent>
     </Dialog>

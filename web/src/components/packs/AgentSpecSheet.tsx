@@ -29,6 +29,7 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { cn } from "@/lib/utils";
 import type { PackManifest, PackDeeds, SpecPillars, SpecTeam } from "@/lib/packs-api";
 import { DeedsSection, DeedsList } from "./DeedsSection";
+import { Select } from "@/components/ui/select";
 // 重新导出：PackPillarsEditor 一直从这里取这两个类型（它们原本就定义在本文件里）。
 export type { SpecPillars, SpecTeam };
 
@@ -737,7 +738,7 @@ export function AgentSpecSheet({
           <span className="text-muted-foreground">
             {t("packs.specSheet.installTargets", { defaultValue: "安装目标" })}
           </span>
-          <select
+          <Select unstyled
             className="rounded-md border border-border bg-transparent px-2 py-0.5 font-mono text-xs"
             defaultValue={installTargets[0]}
             data-testid={`${testIdPrefix}-install-target`}
@@ -747,7 +748,7 @@ export function AgentSpecSheet({
                 {id}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       )}
 

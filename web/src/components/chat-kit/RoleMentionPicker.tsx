@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { useChatStore } from "@platform/core";
 import { cn } from "@/lib/utils";
 import type { MentionCandidate, MentionRef } from "@platform/core";
+import { Button } from "@/components/ui/button";
 
 export interface RoleMentionPickerProps {
   // The current composer text (raw). The picker derives the filter from the
@@ -162,7 +163,7 @@ export function RoleMentionPicker({
           idx += 1;
           const i = idx;
           return (
-            <button
+            <Button variant="bare"
               key={`${c.kind}:${c.id}`}
               type="button"
               role="option"
@@ -187,7 +188,7 @@ export function RoleMentionPicker({
               {c.kind === "preset" && c.id === currentPreset && (
                 <span className="text-[10px] text-primary">{t("composer.roleMention.current")}</span>
               )}
-            </button>
+            </Button>
           );
         })}
       </>

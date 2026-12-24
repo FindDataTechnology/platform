@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { PackManifestAgent, PackManifestMcp, PackManifestSkill } from "@/lib/packs-api";
 import { cn } from "@/lib/utils";
+import { Select } from "@/components/ui/select";
 
 export interface BucketsValue {
   agents: PackManifestAgent[];
@@ -96,7 +97,7 @@ export function AgentBucketsEditor({
           <div className="space-y-2">
             <div className="flex flex-wrap gap-1">
               {agents.map((a) => (
-                <button
+                <Button variant="bare"
                   key={a.id}
                   type="button"
                   data-testid={`${testIdPrefix}-agent-chip-${a.id}`}
@@ -107,9 +108,9 @@ export function AgentBucketsEditor({
                   )}
                 >
                   {a.name || a.id}
-                </button>
+                </Button>
               ))}
-              <button
+              <Button variant="bare"
                 type="button"
                 data-testid={`${testIdPrefix}-agent-add`}
                 onClick={() => {
@@ -120,7 +121,7 @@ export function AgentBucketsEditor({
                 className="rounded-full border border-dashed border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted"
               >
                 + {t("studio.roster.new")}
-              </button>
+              </Button>
             </div>
             {selected && (
               <div className="space-y-2" data-anchor={`agents[${agents.findIndex((a) => a.id === selected.id)}]`}>
@@ -160,7 +161,7 @@ export function AgentBucketsEditor({
             )}
           </div>
         ) : (
-          <button
+          <Button variant="bare"
             type="button"
             data-testid={`${testIdPrefix}-agent-add`}
             onClick={() => {
@@ -171,7 +172,7 @@ export function AgentBucketsEditor({
             className="text-xs text-muted-foreground hover:text-foreground"
           >
             + {t("studio.roster.new")}
-          </button>
+          </Button>
         )}
       </SectionCard>
 
@@ -208,8 +209,7 @@ export function AgentBucketsEditor({
               </div>
             ))}
             <div className="flex flex-wrap items-center gap-2">
-              <select
-                className="rounded-md border border-border bg-background px-2 py-1 text-xs"
+              <Select recipe="field.sm"
                 value=""
                 onChange={(e) => {
                   const name = e.target.value;
@@ -225,7 +225,7 @@ export function AgentBucketsEditor({
                     {s.name}
                   </option>
                 ))}
-              </select>
+              </Select>
               <Button
                 size="sm"
                 variant="outline"
@@ -258,7 +258,7 @@ export function AgentBucketsEditor({
                     {tools.map((tool: string) => {
                       const on = m.allowTools?.includes(tool) ?? false;
                       return (
-                        <button
+                        <Button variant="bare"
                           key={tool}
                           type="button"
                           data-testid={`${testIdPrefix}-mcp-tool-${m.registryName}-${tool}`}
@@ -273,7 +273,7 @@ export function AgentBucketsEditor({
                         >
                           {on ? "✓ " : "+ "}
                           {tool}
-                        </button>
+                        </Button>
                       );
                     })}
                   </div>
@@ -281,8 +281,7 @@ export function AgentBucketsEditor({
               })()}
             </div>
           ))}
-          <select
-            className="rounded-md border border-border bg-background px-2 py-1 text-xs"
+          <Select recipe="field.sm"
             value=""
             onChange={(e) => {
               const name = e.target.value;
@@ -296,7 +295,7 @@ export function AgentBucketsEditor({
                 {s.name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </SectionCard>
     </div>

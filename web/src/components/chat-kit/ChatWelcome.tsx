@@ -28,6 +28,7 @@ import { LocalFileButton } from "@/components/preview/LocalFileButton";
 import { useOnboardingStage } from "@/hooks/useOnboardingStage";
 import { promptsFor } from "@/lib/packGuides";
 import type { ClientMessage } from "@platform/core";
+import { Button } from "@/components/ui/button";
 
 // Default set — stable identity: key → i18n key pair + icon. The prompt text
 // lives in the locale bundles so zh-CN lands first and the other four locales
@@ -175,24 +176,24 @@ export function ChatWelcome({ onPrefill, send, domainId }: Props) {
               is where "just show me this file" most often lands. */}
           <LocalFileButton className="flex items-center gap-1.5 rounded-md px-2 py-1 hover:bg-muted hover:text-foreground" />
           {currentModel && (
-            <button
+            <Button variant="bare"
               type="button"
               data-testid="welcome-model-footer"
               onClick={() => navigate("/models")}
               className="rounded-md px-2 py-1 hover:bg-muted hover:text-foreground"
             >
               {t("chat.welcome.modelFooter", { model: currentModel })}
-            </button>
+            </Button>
           )}
           {agentName && (
-            <button
+            <Button variant="bare"
               type="button"
               data-testid="welcome-agent-footer"
               onClick={() => navigate("/agents")}
               className="rounded-md px-2 py-1 hover:bg-muted hover:text-foreground"
             >
               {t("chat.welcome.agentFooter", { agent: agentName })}
-            </button>
+            </Button>
           )}
         </footer>
       }

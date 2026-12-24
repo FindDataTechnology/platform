@@ -25,6 +25,7 @@ import { useNavigate } from "react-router-dom";
 import { useChatStore } from "@platform/core";
 import type { ClientMessage } from "@platform/core";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 // The pack agent ids the official Builder packs publish. A deployment without
 // those packs has no such roster entry, and the door must say that rather than
@@ -109,24 +110,24 @@ export function TeamBuildingDoor({ onPrefill, send }: Props) {
           <p className="text-xs text-muted-foreground">{t("chat.welcome.door.body")}</p>
         </div>
         {!open ? (
-          <button
+          <Button variant="bare"
             type="button"
             onClick={() => setOpen(true)}
             data-testid="chat-welcome-door-open"
             className="ml-auto shrink-0 rounded-md border border-border px-3 py-1.5 text-xs text-foreground hover:bg-muted"
           >
             {t("chat.welcome.door.open")}
-          </button>
+          </Button>
         ) : (
-          <button
+          <Button recipe="icon.sm"
             type="button"
             onClick={cancel}
             data-testid="chat-welcome-door-cancel"
             aria-label={t("chat.welcome.door.cancel")}
-            className="ml-auto shrink-0 inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="ml-auto"
           >
             <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+          </Button>
         )}
       </div>
 
@@ -192,7 +193,7 @@ export function TeamBuildingDoor({ onPrefill, send }: Props) {
               name: t(expertNameKey(missing)),
             })}
           </p>
-          <button
+          <Button variant="bare"
             type="button"
             onClick={() => navigate("/agents")}
             className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
@@ -200,7 +201,7 @@ export function TeamBuildingDoor({ onPrefill, send }: Props) {
           >
             {t("chat.welcome.door.gotoMarket")}
             <ExternalLink className="h-3 w-3" aria-hidden="true" />
-          </button>
+          </Button>
         </div>
       )}
     </section>
@@ -221,7 +222,7 @@ function ChoiceButton({
   testId: string;
 }) {
   return (
-    <button
+    <Button variant="bare"
       type="button"
       onClick={onClick}
       data-testid={testId}
@@ -235,6 +236,6 @@ function ChoiceButton({
         <span className="text-xs font-medium text-foreground">{title}</span>
         <span className="text-[11px] text-muted-foreground">{body}</span>
       </span>
-    </button>
+    </Button>
   );
 }

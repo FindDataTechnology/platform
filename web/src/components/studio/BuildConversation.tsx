@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { MessageBubble } from "@/components/chat-kit/MessageBubble";
 import { UserTurn } from "@/components/chat-kit/UserTurn";
 import { AdoptPanel, draftFields, type DraftField } from "./AdoptPanel";
+import { Textarea } from "@/components/ui/textarea";
 
 export interface BuildTurn {
   prompt: string;
@@ -58,7 +59,7 @@ export function BuildConversation({
     >
       <div className="flex items-center justify-between border-b border-border px-3 py-2">
         <h3 className="text-sm font-medium">{title ?? t("studio.aiDraft.title")}</h3>
-        <button
+        <Button variant="bare"
           type="button"
           aria-label={t("studio.workspace.draft.close")}
           data-testid={`${idPrefix}-close`}
@@ -66,7 +67,7 @@ export function BuildConversation({
           onClick={onClose}
         >
           <X className="h-4 w-4" />
-        </button>
+        </Button>
       </div>
       <div className="flex-1 space-y-2 overflow-y-auto p-3" data-testid={`${idPrefix}-transcript`}>
         {target && <div data-testid={`${idPrefix}-target`}>{target}</div>}
@@ -95,7 +96,7 @@ export function BuildConversation({
         )}
       </div>
       <div className="space-y-2 border-t border-border p-3">
-        <textarea
+        <Textarea unstyled
           data-testid={`${idPrefix}-prompt`}
           className="w-full rounded-md border border-border bg-background p-2 text-sm"
           rows={3}

@@ -12,6 +12,8 @@ import os from "node:os";
 import path from "node:path";
 
 import { DEFAULT_POLICY } from "../lib/tide-policy.js";
+import { configureWaveLedgerDb, createTask, createWave, getWaveDb, listTaskEvents } from "../lib/wave-ledger.js";
+import { acceptanceOfChange, createAcceptanceJudge, landingReadyChangesOf, mergeCardDoneGateOf, mergeCardLandedOf } from "./tide-merge-queue.mjs";
 import { isSnapshotExcluded, snapshotCutsOf } from "./make-public-snapshot.mjs";
 import {
   MERGE_QUEUE_EVENT,
@@ -779,3 +781,271 @@ test("real upstream: the cutter's own preview snapshot subject parses as a per-c
     fx.cleanup();
   }
 });
+
+// ── the dispatch entry (tide-merge-queue-wiring 1.1) ────────────────────────
+//
+// The engine above shipped with NO caller: measured 2026-12-24, `grep` found
+// comments only, PG `task_events` had 0 `merge_queue.%` rows, and
+// merge_backlog_hours only grew. These tests drive the REAL entry —
+// `tide merge-queue`, byte-for-byte the command tide-launch.sh now runs —
+// against a real git repo and a real ledger. Only the CI verdict is injected
+// (the labelled `--preview-verdict` seam), so a pass here means the scheduler
+// can land, not that a mock said ok.
+
+const LEDGER_ENV = (root) => ({
+  ...ENV,
+  PLATFORM_DATA_DIR: path.join(root, "plat"),
+  TIDE_DB: path.join(root, "ledger.db"),
+});
+
+function runTideMergeQueue(args, { cwd = REPO, env = {} } = {}) {
+  return spawnSync(process.execPath, [path.join(REPO, "scripts", "tide.mjs"), "merge-queue", ...args], {
+    cwd,
+    encoding: "utf8",
+    timeout: 180_000,
+    env: { ...ENV, ...env },
+  });
+}
+
+function jsonOf(result) {
+  const start = String(result.stdout ?? "").indexOf("{");
+  assert.ok(start >= 0, `no JSON on stdout: ${result.stdout}\n${result.stderr}`);
+  return JSON.parse(result.stdout.slice(start));
+}
+
+/**
+ * Seed the REAL ledger (same schema, same API) with one landing-ready change:
+ * every non-merge card done, the merge placeholder still open.
+ */
+function seedLedger(dbPath, fx, changes) {
+  configureWaveLedgerDb(dbPath, { explicit: true });
+  const wave = createWave({ capacity: 3 });
+  const db = getWaveDb();
+  for (const change of changes) {
+    const workId = `bl-${change}--1.1`;
+    createTask({
+      taskId: workId,
+      waveId: wave.waveId,
+      changeId: change,
+      repo: fx.repo,
+      baseSha: fx.main,
+      branch: `drive/${change}`,
+      kind: "implement",
+      acceptance: [{ id: "a", kind: "command-succeeds", target: "true" }],
+    });
+    db.prepare("UPDATE task_ledger SET status='done' WHERE task_id=?").run(workId);
+    const mergeId = `bl-${change}--merge`;
+    createTask({
+      taskId: mergeId,
+      waveId: wave.waveId,
+      changeId: change,
+      repo: fx.repo,
+      baseSha: fx.main,
+      branch: `drive/${change}`,
+      kind: "merge",
+      acceptance: [{ id: "m", kind: "artifact-exists", target: "merge" }],
+    });
+    db.prepare("UPDATE task_ledger SET status='ready' WHERE task_id=?").run(mergeId);
+  }
+  return { waveId: wave.waveId };
+}
+
+function ledgerEvents(dbPath, taskId) {
+  configureWaveLedgerDb(dbPath, { explicit: true });
+  return listTaskEvents(taskId);
+}
+
+function kindsOf(events) {
+  return (events ?? []).map((event) => String(event.kind ?? ""));
+}
+
+test("discovery: landing-ready = all non-merge cards done + merge card still open (skips are named)", () => {
+  const { candidates, skips } = landingReadyChangesOf([
+    { task_id: "bl-a--1.1", change_id: "a", kind: "implement", status: "done" },
+    { task_id: "bl-a--merge", change_id: "a", kind: "merge", status: "ready" },
+    { task_id: "bl-b--1.1", change_id: "b", kind: "implement", status: "blocked" },
+    { task_id: "bl-b--merge", change_id: "b", kind: "merge", status: "ready" },
+    { task_id: "bl-c--1.1", change_id: "c", kind: "implement", status: "done" },
+    { task_id: "bl-d--1.1", change_id: "d", kind: "implement", status: "done" },
+    { task_id: "bl-d--merge", change_id: "d", kind: "merge", status: "done" },
+  ]);
+  assert.deepEqual(candidates.map((item) => item.changeId), ["a"]);
+  assert.equal(candidates[0].deliveryRef, "drive/a");
+  assert.equal(candidates[0].mergeCardId, "bl-a--merge");
+  assert.deepEqual(
+    skips.map((item) => [item.changeId, item.reason]),
+    [["b", "pending_cards"], ["c", "no_merge_card"], ["d", "merge_card_done"]],
+    "every skip is named — a silently dropped change is how a 47-card backlog hides",
+  );
+  assert.deepEqual(skips[0].pending.map((card) => card.taskId), ["bl-b--1.1"]);
+});
+
+test("entry: `tide merge-queue --run` discovers from the ledger and lands both green previews with changeId + readable merge_queue.*", async () => {
+  const fx = makeFixture();
+  const db = path.join(fx.root, "ledger.db");
+  try {
+    seedLedger(db, fx, ["a", "b"]);
+    const result = runTideMergeQueue([
+      "--run", "--json",
+      "--repo", fx.repo, "--main-worktree", fx.repo, "--main-ref", "main",
+      "--db", db, "--preview-verdict", "a:green,b:green", "--no-push",
+    ], { env: LEDGER_ENV(fx.root) });
+    assert.equal(result.status, 0, `exit ${result.status}\n${result.stderr}`);
+    const out = jsonOf(result);
+    assert.deepEqual(out.discovery.candidates.map((item) => item.changeId), ["a", "b"], "discovery read the real ledger rows");
+    assert.deepEqual(out.landed.map((item) => item.changeId), ["a", "b"]);
+    assert.deepEqual(out.blocked, []);
+
+    for (const item of out.landed) {
+      assert.ok(item.commitSha, `${item.changeId} must have a real main commit`);
+      const message = git(["show", "-s", "--format=%B", item.commitSha], { cwd: fx.repo });
+      assert.match(message, new RegExp(`changeId: ${item.changeId}`), "the landing commit carries changeId");
+      // Events are written onto the merge card — the operator's read face.
+      const events = ledgerEvents(db, `bl-${item.changeId}--merge`);
+      const kinds = kindsOf(events);
+      assert.ok(kinds.includes(MERGE_QUEUE_EVENT.attempt), `attempt missing: ${JSON.stringify(kinds)}`);
+      assert.ok(kinds.includes(MERGE_QUEUE_EVENT.green), `green missing: ${JSON.stringify(kinds)}`);
+      assert.ok(kinds.includes(MERGE_QUEUE_EVENT.landed), `landed missing: ${JSON.stringify(kinds)}`);
+      const gate = mergeCardDoneGateOf({ events, deliveryOnMain: true });
+      assert.equal(gate.allowed, true, "landed event + delivery in main ⇒ the merge card may close");
+    }
+    assert.ok(existsSync(path.join(fx.repo, "a.txt")) && existsSync(path.join(fx.repo, "b.txt")));
+    assert.equal(git(["rev-parse", "HEAD"], { cwd: fx.repo }).trim(), out.landed.at(-1).commitSha);
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test("entry: one red preview blocks ONLY that batch — the peer batch still lands and neither card leaks into the other", async () => {
+  const fx = makeFixture();
+  const db = path.join(fx.root, "ledger.db");
+  try {
+    seedLedger(db, fx, ["a", "b"]);
+    const result = runTideMergeQueue([
+      "--run", "--json",
+      "--repo", fx.repo, "--main-worktree", fx.repo, "--main-ref", "main",
+      "--db", db, "--preview-verdict", "a:green,b:red", "--no-push",
+    ], { env: LEDGER_ENV(fx.root) });
+    assert.equal(result.status, 1, `a blocked batch is exit 1\n${result.stderr}`);
+    const out = jsonOf(result);
+    assert.deepEqual(out.landed.map((item) => item.changeId), ["a"]);
+    assert.deepEqual(out.blocked.map((item) => item.changeId), ["b"]);
+    assert.equal(out.blocked[0].reason, "preview_injected_red");
+    assert.equal(out.blocked[0].attempts, 2, "red retries to maxAttemptsBeforeBlocked, then blocks");
+    assert.ok(existsSync(path.join(fx.repo, "a.txt")), "green batch landed");
+    assert.ok(!existsSync(path.join(fx.repo, "b.txt")), "red batch must NOT land");
+
+    // A2 at the ledger level: the red batch's verdicts never reach the peer card,
+    // and no merge card is turned into a CI wait (`skip_ci_pending`).
+    const redEvents = ledgerEvents(db, "bl-b--merge");
+    const redKinds = kindsOf(redEvents);
+    assert.ok(redKinds.includes(MERGE_QUEUE_EVENT.red), `red missing: ${JSON.stringify(redKinds)}`);
+    assert.ok(redKinds.includes(MERGE_QUEUE_EVENT.blocked), `blocked missing: ${JSON.stringify(redKinds)}`);
+    assert.ok(!redKinds.includes(MERGE_QUEUE_EVENT.landed), "a blocked batch must not claim a land");
+    assert.deepEqual(ledgerEvents(db, "bl-a--merge").filter((event) => String(event.kind).includes("blocked")), [], "peer card is untouched");
+
+    // merge card done gate: not landed ⇒ not done, even though P1's delivery is
+    // in main for `a` only.
+    assert.deepEqual(mergeCardDoneGateOf({ events: redEvents, deliveryOnMain: false }).reason, "delivery_not_on_main");
+    assert.equal(mergeCardDoneGateOf({ events: redEvents, deliveryOnMain: true }).allowed, false, "P1 alone is not enough without a landed event");
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test("entry: a delivery already in main gets its landed evidence (already_ancestor) instead of stalling forever", async () => {
+  const fx = makeFixture();
+  const db = path.join(fx.root, "ledger.db");
+  try {
+    git(["merge", "--ff-only", "drive/a"], { cwd: fx.repo });
+    const mainBefore = git(["rev-parse", "HEAD"], { cwd: fx.repo }).trim();
+    seedLedger(db, fx, ["a"]);
+    const result = runTideMergeQueue([
+      "--run", "--json",
+      "--repo", fx.repo, "--main-worktree", fx.repo, "--main-ref", "main",
+      "--db", db, "--preview-verdict", "a:green", "--no-push",
+    ], { env: LEDGER_ENV(fx.root) });
+    assert.equal(result.status, 0, result.stderr);
+    const out = jsonOf(result);
+    assert.deepEqual(out.landed, [{ changeId: "a", deliverySha: out.landed[0].deliverySha, reason: "already_ancestor" }]);
+    assert.equal(git(["rev-parse", "HEAD"], { cwd: fx.repo }).trim(), mainBefore, "already-landed work is not re-committed");
+    const events = ledgerEvents(db, "bl-a--merge");
+    const landed = mergeCardLandedOf({ events });
+    assert.equal(landed?.reason, "already_ancestor", "the branch may be gone; the ledger still supplies the evidence");
+    assert.deepEqual(mergeCardDoneGateOf({ events, deliveryOnMain: true }).reason, "already_ancestor");
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test("entry: --run refuses without a judge (judge_unconfigured, exit 2) and writes nothing", async () => {
+  const fx = makeFixture();
+  const db = path.join(fx.root, "ledger.db");
+  try {
+    seedLedger(db, fx, ["a"]);
+    const result = runTideMergeQueue([
+      "--run", "--json", "--repo", fx.repo, "--main-worktree", fx.repo,
+      "--db", db, "--no-push",
+    ], { env: { ...LEDGER_ENV(fx.root), TIDE_PREVIEW_JUDGE: "none" } });
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /judge_unconfigured/, "the refusal is named, never a silent red");
+    const kinds = kindsOf(ledgerEvents(db, "bl-a--merge"));
+    assert.deepEqual(kinds.filter((kind) => kind.startsWith("merge_queue.")), [], "an unjudged round writes no verdict events");
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test("judge: the acceptance judge runs the change's own declared commands in the previewed tree (green AND red)", async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "tide-merge-judge-"));
+  const worktree = path.join(root, "wt");
+  mkdirSync(path.join(worktree, "openspec", "changes", "probe"), { recursive: true });
+  const planFile = path.join(worktree, "openspec", "changes", "probe", "tasks.yaml");
+  const writePlan = (command) => writeFileSync(planFile, [
+    "review_verify: combined",
+    "tasks:",
+    '  - id: "1.1"',
+    "    kind: implement",
+    "    role: tide-implementer",
+    "    change: probe",
+    "    files:",
+    "      - a.txt",
+    "    acceptance:",
+    "      - id: green",
+    "        kind: command-succeeds",
+    `        command: "${command}"`,
+    "        cls: codeable",
+    "",
+  ].join("\n"));
+  try {
+    writePlan("true");
+    const decl = acceptanceOfChange({ treeRoot: worktree, changeId: "probe" });
+    assert.equal(decl.found, true);
+    assert.equal(decl.acceptance.length, 1, "the change's declared acceptance is what gets run");
+    const judge = createAcceptanceJudge();
+    const green = await judge({ changeId: "probe", worktree });
+    assert.equal(green.status, "green", JSON.stringify(green));
+    // The same declaration, now failing: the judge must be able to go red —
+    // otherwise "green" would mean "the criterion never ran".
+    writePlan("false");
+    const red = await judge({ changeId: "probe", worktree });
+    assert.equal(red.status, "red");
+    assert.equal(red.reason, "acceptance_red");
+    const noTree = await judge({ changeId: "probe", worktree: path.join(root, "absent") });
+    assert.equal(noTree.reason, "acceptance_no_preview_tree", "a missing tree is unknown-as-red, never green");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("wiring: the dispatch plane invokes the queue — launcher round + tide verb (removing either turns this red)", () => {
+  const launcher = readFileSync(path.join(REPO, "scripts", "tide-launch.sh"), "utf8");
+  const tideCli = readFileSync(path.join(REPO, "scripts", "tide.mjs"), "utf8");
+  // This is the negative control for the whole card: with the old code (engine,
+  // no call site) every match below is absent — a 617h backlog and 0 events.
+  const round = /maint_run mergequeue [^\n]*merge-queue --run[^\n]*--max/.exec(launcher);
+  assert.ok(round, "tide-launch.sh must run a `tide merge-queue --run` round (the 队列轮)");
+  assert.match(tideCli, /"merge-queue"/, "tide must expose the merge-queue verb");
+  assert.match(tideCli, /tide-merge-queue\.mjs/, "the verb must dispatch to the engine module");
+});
+

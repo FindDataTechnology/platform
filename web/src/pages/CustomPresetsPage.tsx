@@ -57,7 +57,7 @@ function RefChip({
     );
   }
   return (
-    <button
+    <Button variant="bare"
       type="button"
       onClick={onToggle}
       data-testid={`preset-ref-chip-${name}`}
@@ -71,7 +71,7 @@ function RefChip({
     >
       {on ? "✓ " : "+ "}
       {name}
-    </button>
+    </Button>
   );
 }
 
@@ -306,7 +306,7 @@ function PresetEditor({
                       {toolList.map((tool) => {
                         const on = selected.includes(tool);
                         return (
-                          <button
+                          <Button variant="bare"
                             key={tool}
                             type="button"
                             onClick={() =>
@@ -321,7 +321,7 @@ function PresetEditor({
                             data-testid={`preset-mcp-tool-${server}-${tool}`}
                           >
                             {tool}
-                          </button>
+                          </Button>
                         );
                       })}
                     </div>

@@ -428,7 +428,7 @@ export function PackDetailPage({
       {/* 左：章节导航（sticky，可关闭） */}
       <nav className={`${outline.collapsed ? "hidden" : "hidden w-44 shrink-0 lg:block"}`} aria-label={t("packPage.outline")}>
         <div className="sticky top-4 space-y-1" data-testid="pack-page-outline">
-          <button
+          <Button variant="bare"
             type="button"
             onClick={outline.toggle}
             aria-expanded={true}
@@ -437,9 +437,9 @@ export function PackDetailPage({
             className="mb-1 inline-flex h-7 items-center rounded-md border border-border px-2 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             {t("packPage.hideOutline")}
-          </button>
+          </Button>
           {sections.map((s) => (
-            <button
+            <Button variant="bare"
               key={s.id}
               type="button"
               onClick={() => jump(s.id)}
@@ -452,13 +452,13 @@ export function PackDetailPage({
               }`}
             >
               {t(s.labelKey)}
-            </button>
+            </Button>
           ))}
         </div>
       </nav>
       {/* Closed outline: one small way back, sitting where the column was. */}
       {outline.collapsed && (
-        <button
+        <Button variant="bare"
           type="button"
           onClick={outline.toggle}
           aria-expanded={false}
@@ -467,7 +467,7 @@ export function PackDetailPage({
           className="hidden h-7 shrink-0 items-center self-start rounded-md border border-border px-2 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground lg:inline-flex"
         >
           {t("packPage.showOutline")}
-        </button>
+        </Button>
       )}
 
       {/* 中：内容 */}
@@ -475,9 +475,9 @@ export function PackDetailPage({
           约 110 字符每行 —— 眼睛换行时会串行。按字符数限宽而不是按容器百分比，
           因为「舒适行宽」是阅读属性、与屏幕宽度无关。代码块自己横向滚动。 */}
       <div className="min-w-0 flex-1 max-w-[64ch]" ref={contentRef} data-testid="pack-page-content">
-        <button type="button" onClick={onBack} className="mb-4 text-sm text-primary hover:underline" data-testid="pack-page-back">
+        <Button variant="bare" type="button" onClick={onBack} className="mb-4 text-sm text-primary hover:underline" data-testid="pack-page-back">
           ← {t("packPage.back")}
-        </button>
+        </Button>
 
         <header data-section="overview" className="space-y-2">
           {/* 结构徽章与来源徽章由下面的 AgentSpecSheet 统一渲染
@@ -627,7 +627,7 @@ export function PackDetailPage({
             全落到「角色」上。 */}
         <div className="mt-8">
           <div className="mb-2 flex justify-end">
-            <button
+            <Button variant="bare"
               type="button"
               onClick={() => setSpecOpen((v) => !v)}
               aria-expanded={specOpen}
@@ -635,7 +635,7 @@ export function PackDetailPage({
               className="rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground hover:border-primary/50"
             >
               {specOpen ? (zh ? "收起构成" : "Collapse build") : (zh ? "展开构成" : "Expand build")}
-            </button>
+            </Button>
           </div>
           <div hidden={!specOpen} data-testid="pack-spec-body">
           <AgentSpecSheet
@@ -892,7 +892,7 @@ function OutcomesGuideExamples({ pack, onUsePrompt }: { pack: PackDetail; onUseP
           <ul className="mt-1 space-y-0.5">
             {examples.slice(0, 4).map((ex, i) => (
               <li key={ex.title}>
-                <button
+                <Button variant="bare"
                   type="button"
                   data-testid={`pack-guide-example-${i}`}
                   className="text-left text-xs leading-5 text-primary hover:underline"
@@ -907,7 +907,7 @@ function OutcomesGuideExamples({ pack, onUsePrompt }: { pack: PackDetail; onUseP
                   }}
                 >
                   · {ex.title}
-                </button>
+                </Button>
                 {copied === i && (
                   <span className="ml-1.5 text-[10px] text-warning" data-testid="pack-guide-example-copied">
                     {t("packs.guide.copied")}
@@ -1182,7 +1182,7 @@ function NextStepsFooter({
       <span className="text-xs text-muted-foreground">
         {t(clusterMode ? "packs.report.nextHintCluster" : "packs.report.nextHint")}
       </span>
-      <button
+      <Button variant="bare"
         type="button"
         className="shrink-0 rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
         onClick={() => {
@@ -1193,7 +1193,7 @@ function NextStepsFooter({
         data-testid="pack-install-open-chat"
       >
         {t(clusterMode ? "packs.report.openChatCluster" : "packs.report.openChat")}
-      </button>
+      </Button>
     </div>
   );
 }

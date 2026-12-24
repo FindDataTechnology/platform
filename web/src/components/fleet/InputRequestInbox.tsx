@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { Inbox, RefreshCw } from "lucide-react";
 import type { InputRequestView } from "@platform/core";
 import { InputRequestInboxCard } from "@/components/InputRequestInboxCard";
+import { Button } from "@/components/ui/button";
 
 export function InputRequestInbox() {
   const { t } = useTranslation();
@@ -53,14 +54,14 @@ export function InputRequestInbox() {
         <span className="text-sm text-muted-foreground" data-testid="input-request-inbox-count">
           {t("inputInbox.count", { count: requests.length })}
         </span>
-        <button
+        <Button variant="bare"
           type="button"
           onClick={() => void load()}
           className="ml-auto flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
           aria-label={t("inputInbox.refresh")}
         >
           <RefreshCw className={loading ? "h-3 w-3 animate-spin" : "h-3 w-3"} aria-hidden="true" />
-        </button>
+        </Button>
       </div>
 
       {error && (

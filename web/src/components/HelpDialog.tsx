@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs } from "@/components/ui/tabs";
 import { PACK_GUIDES, STARTER_TEAMS } from "@/lib/packGuides";
+import { Button } from "@/components/ui/button";
 
 const CMDS = [
   { label: "/model", descKey: "composer.cmd.model" },
@@ -111,14 +112,14 @@ export function HelpDialog({ open, onOpenChange }: Props) {
                   </li>
                 ))}
               </ol>
-              <button
+              <Button variant="bare"
                 type="button"
                 onClick={replay}
                 data-testid="help-replay-tour"
                 className="self-start rounded-md border border-border px-2.5 py-1 text-xs text-foreground hover:bg-muted"
               >
                 {t("help.start.replay")}
-              </button>
+              </Button>
             </section>
 
             {/* Official starter teams (add-official-starter-teams): the
@@ -181,7 +182,7 @@ export function HelpDialog({ open, onOpenChange }: Props) {
               const open = openGuide === packId;
               return (
                 <div key={packId} className="rounded-md border border-border" data-testid="help-guide-item">
-                  <button
+                  <Button variant="bare"
                     type="button"
                     onClick={() => setOpenGuide(open ? null : packId)}
                     aria-expanded={open}
@@ -190,7 +191,7 @@ export function HelpDialog({ open, onOpenChange }: Props) {
                   >
                     <span className="truncate font-medium text-foreground">{guide.name}</span>
                     <span className="shrink-0 text-xs text-muted-foreground">{open ? "▾" : "▸"}</span>
-                  </button>
+                  </Button>
                   {open && (
                     <ol className="flex flex-col gap-2 border-t border-border px-3 py-2">
                       {guide.steps.map((s, i) => (
