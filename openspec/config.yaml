@@ -22,6 +22,7 @@ rules:
     - "frontmatter 必写 lane: deep 与 stories: [<story-id>...]；正文有 ## Stories 段且与 frontmatter 同集（不得用 story: none 豁免）。"
     - "Why 写明：推进哪条目标契约/世界级判据（benchmark）、对应战役的哪个 milestone、为什么现在，以及非目标清单。"
     - "一个 proposal 只对应一块能力切片：能让至少一条故事 Scenario 在真实数据上由红转绿；互不相关的切片拆开或回战役重排。"
+    - "按体量选内置开发流程（docs/development-flows.md）：默认不写=完整流程 tide-standard；中小改动/单点修复在 frontmatter 写 flow_template: tide-simple；环境依赖写 flow_template: tide-env-gated 或把 tasks 全标 cls: env-gated；调度/合并/判据面不用 tide-hotfix。"
     - "小于门槛（1-2 文件、一行修复、纯文档/测试/链接/台账）：不要 proposal——走 fix 车道或并入已有 change。"
   specs:
     - "Requirement / Scenario 直接来自用户故事的 Given/When/Then；Scenario 必须是真实数据上可判红的行为（不是『文件存在』『能跑通』『有链接』）。"

@@ -63,7 +63,7 @@ import { DISPATCH_MODE_CATALOG, dispatchModeAdvice, modesForChange } from "../li
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "findings", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "closeout", "blueprint", "role", "drive", "merge-queue", "inspect", "pool", "prioritize", "change", "digest", "dispatch-modes", "metrics", "retro"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "findings", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "closeout", "flow", "blueprint", "role", "drive", "merge-queue", "inspect", "pool", "prioritize", "change", "digest", "dispatch-modes", "metrics", "retro"];
 
 /**
  * The exec-type worker scripts this wrapper delegates to. They live in
@@ -300,6 +300,9 @@ export function usageText() {
     "  closeout [--apply] [--change <id>] [--json]",
     "                                 已落地 change 的确定性收口（无 LLM）：openspec 归档 + phase=archived + merge 卡 done；",
     "                                 默认 dry-run，--apply 才提交/推送/写库",
+    "  flow list [--json] [--dev]     内置开发流程模板及适用场景（完整 tide-full / 简易 tide-simple / 环境 tide-env-gated / 快修 tide-hotfix）",
+    "  flow show <id|alias> [--json]  单个模板的节点、角色、模式与门禁",
+    "  flow resolve <changeId> [--json] 按 PG change 行计算它选中的流程模板与原因",
     "  blueprint list|show <story>|board|audit [--product <id>] [--gates <file>] [--out <file>]",
     "                                 读产品蓝图 + 台账算故事级 verdict（同一纯函数的另一种渲染；",
     "                                 不需要台账也能跑，缺台账时按「未判」如实标注）",
@@ -2287,6 +2290,11 @@ async function main(rawArgv) {
     // archive + phase + merge-card closure without an LLM session.
     const { closeoutMain } = await import("./tide-closeout.mjs");
     return await closeoutMain(argv.slice(1));
+  }
+
+  if (cmd === "flow") {
+    const { flowMain } = await import("./tide-flow.mjs");
+    return await flowMain(argv.slice(1));
   }
 
   if (cmd === "inspect") {
