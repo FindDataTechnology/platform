@@ -4,7 +4,7 @@
 // call carries the active cwd; the backend resolves paths inside that root and
 // streams terminal output over the same SSE framing as ACP turns.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   Check,
@@ -18,6 +18,7 @@ import {
   FolderOpen,
   FolderPlus,
   GitBranch,
+  History,
   Loader2,
   Minus,
   Pencil,
@@ -33,21 +34,26 @@ import {
   commitAcpGit,
   createAcpWorkspaceEntry,
   deleteAcpWorkspaceEntry,
+  getAcpGitCommit,
   getAcpGitDiff,
   getAcpGitStatus,
   getAcpWorkspaceTree,
   listAcpGitBranches,
+  listAcpGitCommits,
   readAcpWorkspaceFile,
   renameAcpWorkspaceEntry,
   saveAcpWorkspaceFile,
   stageAcpGitPaths,
   type AcpGitBranch,
+  type AcpGitCommit,
   type AcpGitDiffResponse,
   type AcpGitFile,
+  type AcpGitShowResponse,
   type AcpGitStatus,
   type AcpWorkspaceFileInfo,
   type AcpWorkspaceTreeEntry,
 } from "./lib/acp-chat-client";
+import { WorkspaceCodeEditor, editorLanguageForPath } from "./WorkspaceCodeEditor";
 import { WorkspaceTerminal } from "./WorkspaceTerminal";
 
 export interface WorkspacePanelProps {
@@ -85,6 +91,46 @@ function formatBytes(size: number): string {
 function workspaceParentPath(rel: string): string {
   const idx = rel.lastIndexOf("/");
   return idx >= 0 ? rel.slice(0, idx) : "";
+}
+
+const WORKSPACE_WIDTH_STORAGE_KEY = "facet.acpChat.workspaceWidth";
+const WORKSPACE_WIDTH_MIN = 320;
+const WORKSPACE_WIDTH_MAX = 720;
+const WORKSPACE_WIDTH_DEFAULT = 380;
+
+type PendingLeave =
+  | { action: "back" }
+  | { action: "close" }
+  | { action: "open"; filePath: string; originCwd: string };
+
+function readStoredWorkspaceWidth(): number {
+  try {
+    const raw = localStorage.getItem(WORKSPACE_WIDTH_STORAGE_KEY);
+    const value = raw === null ? Number.NaN : Number(raw);
+    if (Number.isFinite(value)) return Math.min(WORKSPACE_WIDTH_MAX, Math.max(WORKSPACE_WIDTH_MIN, Math.round(value)));
+  } catch {
+    /* localStorage unavailable */
+  }
+  return WORKSPACE_WIDTH_DEFAULT;
+}
+
+function clampWorkspaceWidth(value: number): number {
+  return Math.min(WORKSPACE_WIDTH_MAX, Math.max(WORKSPACE_WIDTH_MIN, Math.round(value)));
+}
+
+function formatCommitDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function formatCommitRefs(refs: string): string[] {
+  return String(refs ?? "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .slice(0, 4);
 }
 
 const GIT_STATUS_LABEL: Record<string, string> = {
@@ -150,6 +196,7 @@ function DiffLines({ text }: { text: string }) {
 export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
   const [tab, setTab] = useState<WorkspaceTab>("files");
   const [notice, setNotice] = useState<string | null>(null);
+  const [panelWidth, setPanelWidth] = useState(readStoredWorkspaceWidth);
 
   // ── Files state ─────────────────────────────────────────────────────────
   const [rootEntries, setRootEntries] = useState<AcpWorkspaceTreeEntry[]>([]);
@@ -170,6 +217,7 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
   const [fileLoading, setFileLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [fileConflict, setFileConflict] = useState(false);
+  const [pendingLeave, setPendingLeave] = useState<PendingLeave | null>(null);
 
   // ── Git state ───────────────────────────────────────────────────────────
   const [git, setGit] = useState<AcpGitStatus | null>(null);
@@ -183,6 +231,13 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
   const [branchesLoading, setBranchesLoading] = useState(false);
   const [newBranchName, setNewBranchName] = useState("");
   const [branchBusy, setBranchBusy] = useState(false);
+  const [gitView, setGitView] = useState<"changes" | "history">("changes");
+  const [commits, setCommits] = useState<AcpGitCommit[]>([]);
+  const [commitsLoading, setCommitsLoading] = useState(false);
+  const [commitError, setCommitError] = useState<string | null>(null);
+  const [selectedCommitHash, setSelectedCommitHash] = useState<string | null>(null);
+  const [commitDetail, setCommitDetail] = useState<AcpGitShowResponse | null>(null);
+  const [commitDetailLoading, setCommitDetailLoading] = useState(false);
 
   // ── Terminal state ──────────────────────────────────────────────────────
   const [terminalVisited, setTerminalVisited] = useState(false);
@@ -190,6 +245,26 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
   // ── Load file tree for the current cwd ──────────────────────────────────
   const currentCwdRef = useRef(cwd);
   currentCwdRef.current = cwd;
+  const openFileRef = useRef<AcpWorkspaceFileInfo | null>(null);
+  openFileRef.current = openFile;
+  const editorTextRef = useRef("");
+  editorTextRef.current = editorText;
+  const resizeCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(WORKSPACE_WIDTH_STORAGE_KEY, String(panelWidth));
+    } catch {
+      /* localStorage unavailable */
+    }
+  }, [panelWidth]);
+
+  useEffect(() => {
+    return () => {
+      resizeCleanupRef.current?.();
+      resizeCleanupRef.current = null;
+    };
+  }, []);
   const loadTree = useCallback(
     async (dirPath: string) => {
       if (!cwd.trim()) return;
@@ -243,11 +318,19 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
     setGitDiff(null);
     setDiffLoading(null);
     setCommitMessage("");
+    setPendingLeave(null);
     setBranchMenuOpen(false);
     setBranches([]);
     setBranchesLoading(false);
     setNewBranchName("");
     setBranchBusy(false);
+    setGitView("changes");
+    setCommits([]);
+    setCommitsLoading(false);
+    setCommitError(null);
+    setSelectedCommitHash(null);
+    setCommitDetail(null);
+    setCommitDetailLoading(false);
     setTerminalVisited(false);
     setNotice(null);
     void loadTree("");
@@ -271,7 +354,16 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
     });
   };
 
-  const handleOpenFile = async (filePath: string, originCwd = cwd) => {
+  const isEditorDirty = () => {
+    const current = openFileRef.current;
+    return current?.kind === "text" && editorTextRef.current !== (current.text ?? "");
+  };
+
+  const handleOpenFile = async (filePath: string, originCwd = cwd, force = false) => {
+    if (!force && isEditorDirty() && openFileRef.current?.path !== filePath) {
+      setPendingLeave({ action: "open", filePath, originCwd });
+      return;
+    }
     setFileLoading(true);
     setNotice(null);
     setFileConflict(false);
@@ -288,9 +380,50 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
     }
   };
 
+  const leaveEditor = () => {
+    setOpenFile(null);
+    setNotice(null);
+    setFileConflict(false);
+  };
+
+  const handleEditorBack = () => {
+    if (isEditorDirty()) {
+      setPendingLeave({ action: "back" });
+      return;
+    }
+    leaveEditor();
+  };
+
+  const handleRequestClose = () => {
+    if (isEditorDirty()) {
+      setPendingLeave({ action: "close" });
+      return;
+    }
+    onClose();
+  };
+
+  const cancelPendingLeave = () => {
+    setPendingLeave(null);
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLTextAreaElement>('[data-testid="acp-file-editor"]')?.focus();
+    });
+  };
+
+  const confirmPendingLeave = () => {
+    const pending = pendingLeave;
+    setPendingLeave(null);
+    if (!pending) return;
+    if (pending.action === "open") {
+      void handleOpenFile(pending.filePath, pending.originCwd, true);
+      return;
+    }
+    leaveEditor();
+    if (pending.action === "close") onClose();
+  };
+
   const handleReloadFile = async () => {
     if (!openFile) return;
-    await handleOpenFile(openFile.path, fileCwd);
+    await handleOpenFile(openFile.path, fileCwd, true);
   };
 
   const handleSaveFile = async () => {
@@ -470,6 +603,93 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
     if (tab === "git" && !git && !gitLoading) void loadGit();
   }, [tab, git, gitLoading, loadGit]);
 
+  const loadCommits = useCallback(async () => {
+    if (!cwd.trim()) return;
+    const originCwd = cwd;
+    setCommitsLoading(true);
+    setCommitError(null);
+    try {
+      const result = await listAcpGitCommits(originCwd, 30);
+      if (currentCwdRef.current !== originCwd) return;
+      setCommits(Array.isArray(result.commits) ? result.commits : []);
+    } catch (err) {
+      if (currentCwdRef.current !== originCwd) return;
+      setCommitError(errorText(err));
+    } finally {
+      if (currentCwdRef.current === originCwd) setCommitsLoading(false);
+    }
+  }, [cwd]);
+
+  useEffect(() => {
+    if (tab === "git" && gitView === "history" && git?.isRepo) void loadCommits();
+  }, [tab, gitView, git?.isRepo, loadCommits]);
+
+  const handleOpenCommit = async (hash: string) => {
+    if (selectedCommitHash === hash) {
+      setSelectedCommitHash(null);
+      setCommitDetail(null);
+      return;
+    }
+    setSelectedCommitHash(hash);
+    setCommitDetail(null);
+    setCommitDetailLoading(true);
+    setCommitError(null);
+    const originCwd = cwd;
+    try {
+      const detail = await getAcpGitCommit(originCwd, hash);
+      if (currentCwdRef.current !== originCwd) return;
+      setCommitDetail(detail);
+    } catch (err) {
+      if (currentCwdRef.current !== originCwd) return;
+      setCommitError(errorText(err));
+    } finally {
+      if (currentCwdRef.current === originCwd) setCommitDetailLoading(false);
+    }
+  };
+
+  const handleRefreshGit = () => {
+    void loadGit();
+    if (gitView === "history") void loadCommits();
+  };
+
+  const handleResizePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    resizeCleanupRef.current?.();
+    const startX = event.clientX;
+    const startWidth = panelWidth;
+    const onMove = (ev: PointerEvent) => {
+      setPanelWidth(clampWorkspaceWidth(startWidth + startX - ev.clientX));
+    };
+    const cleanup = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", cleanup);
+      window.removeEventListener("pointercancel", cleanup);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      if (resizeCleanupRef.current === cleanup) resizeCleanupRef.current = null;
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", cleanup);
+    window.addEventListener("pointercancel", cleanup);
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    resizeCleanupRef.current = cleanup;
+  };
+
+  const handleResizeKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      setPanelWidth((width) => clampWorkspaceWidth(width + 16));
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      setPanelWidth((width) => clampWorkspaceWidth(width - 16));
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      setPanelWidth(WORKSPACE_WIDTH_DEFAULT);
+    }
+  };
+
   const handleOpenGitDiff = async (file: AcpGitFile) => {
     if (gitDiff?.path === file.path) {
       setGitDiff(null);
@@ -542,6 +762,9 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
       setCommitMessage("");
       setGitDiff(null);
       void loadBranches();
+      void loadCommits();
+      setSelectedCommitHash(null);
+      setCommitDetail(null);
       setNotice(`已提交 ${result.commit.hash} · ${result.commit.subject}`);
     } catch (err) {
       setNotice(errorText(err));
@@ -558,6 +781,10 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
 
   const handleCheckoutBranch = async (branch: string, create = false) => {
     if (!branch.trim() || branchBusy) return;
+    if (isEditorDirty()) {
+      setNotice("当前文件有未保存修改，请先保存或返回放弃后再切换分支");
+      return;
+    }
     setBranchBusy(true);
     setNotice(null);
     try {
@@ -573,6 +800,9 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
       setExpanded(new Set());
       void loadTree("");
       void loadBranches();
+      void loadCommits();
+      setSelectedCommitHash(null);
+      setCommitDetail(null);
       setNotice(create ? `已创建并切换到分支 ${result.branch}` : `已切换到分支 ${result.branch}`);
     } catch (err) {
       setNotice(errorText(err));
@@ -778,11 +1008,7 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
           <div className="flex items-center gap-1.5 border-b border-border px-2 py-1.5">
             <button
               type="button"
-              onClick={() => {
-                setOpenFile(null);
-                setNotice(null);
-                setFileConflict(false);
-              }}
+              onClick={handleEditorBack}
               className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               title="返回文件树"
               aria-label="返回文件树"
@@ -799,7 +1025,15 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
                 {openFile.language ? ` · ${openFile.language}` : ""}
               </div>
             </div>
-            {dirty ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" title="未保存" /> : null}
+            {dirty ? (
+              <span
+                className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700"
+                title="未保存"
+                data-testid="acp-file-dirty"
+              >
+                未保存
+              </span>
+            ) : null}
             {isText ? (
               <button
                 type="button"
@@ -831,19 +1065,14 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
             </div>
           ) : null}
           {isText ? (
-            <textarea
-              className="min-h-0 flex-1 resize-none bg-background p-2.5 font-mono text-xs leading-relaxed text-foreground outline-none"
+            <WorkspaceCodeEditor
+              key={openFile.path}
               value={editorText}
-              onChange={(e) => setEditorText(e.target.value)}
-              onKeyDown={(e) => {
-                if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
-                  e.preventDefault();
-                  void handleSaveFile();
-                }
-              }}
-              spellCheck={false}
-              data-testid="acp-file-editor"
-              aria-label={`编辑 ${openFile.path}`}
+              onChange={setEditorText}
+              onSave={() => void handleSaveFile()}
+              language={editorLanguageForPath(openFile.path, openFile.language)}
+              testId="acp-file-editor"
+              ariaLabel={`编辑 ${openFile.path}`}
             />
           ) : openFile.kind === "image" && openFile.rawUrl ? (
             <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-muted/20 p-3">
@@ -1122,13 +1351,13 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
             ) : null}
             <button
               type="button"
-              onClick={() => void loadGit()}
+              onClick={handleRefreshGit}
               className="ml-auto shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               title="刷新 Git 状态"
               aria-label="刷新 Git 状态"
               data-testid="acp-git-refresh"
             >
-              <RefreshCw className={`h-3 w-3 ${gitLoading ? "animate-spin" : ""}`} />
+              <RefreshCw className={`h-3 w-3 ${gitLoading || commitsLoading ? "animate-spin" : ""}`} />
             </button>
           </div>
           {git.head ? (
@@ -1154,7 +1383,41 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-auto p-1.5" data-testid="acp-git-files">
+        <div className="flex items-center gap-1 border-b border-border/70 px-2 py-1" role="tablist" aria-label="Git 视图">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={gitView === "changes"}
+            onClick={() => setGitView("changes")}
+            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] transition-colors ${
+              gitView === "changes" ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+            }`}
+            data-testid="acp-git-view-changes"
+          >
+            变更
+            {files.length > 0 ? (
+              <span className="rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">{files.length}</span>
+            ) : null}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={gitView === "history"}
+            onClick={() => setGitView("history")}
+            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] transition-colors ${
+              gitView === "history" ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+            }`}
+            data-testid="acp-git-view-history"
+          >
+            <History className="h-3 w-3" />
+            历史
+          </button>
+        </div>
+
+        <div
+          className={`min-h-0 flex-1 overflow-auto p-1.5 ${gitView === "changes" ? "" : "hidden"}`}
+          data-testid="acp-git-files"
+        >
           {files.length === 0 ? (
             <div className="p-3 text-xs text-muted-foreground">没有未提交的更改。</div>
           ) : (
@@ -1243,8 +1506,6 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
                           onClick={() => {
                             const repoCwd = gitDiff.data.repoRoot || cwd;
                             setTab("files");
-                            setOpenFile(null);
-                            setFileCwd(repoCwd);
                             void handleOpenFile(file.path, repoCwd);
                           }}
                           className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground hover:bg-muted"
@@ -1261,7 +1522,7 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
           )}
         </div>
 
-        <div className="space-y-1.5 border-t border-border p-2">
+        <div className={`space-y-1.5 border-t border-border p-2 ${gitView === "changes" ? "" : "hidden"}`}>
           <textarea
             value={commitMessage}
             onChange={(e) => setCommitMessage(e.target.value)}
@@ -1283,6 +1544,140 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
             提交已暂存
           </button>
         </div>
+
+        {gitView === "history" ? (
+          <div className="min-h-0 flex-1 overflow-auto p-1.5" data-testid="acp-git-history">
+            {commitsLoading && commits.length === 0 ? (
+              <div className="flex items-center justify-center gap-2 p-3 text-xs text-muted-foreground">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> 加载提交历史…
+              </div>
+            ) : commitError && commits.length === 0 ? (
+              <div className="p-3 text-xs text-muted-foreground">
+                {commitError}
+                <button
+                  type="button"
+                  onClick={() => void loadCommits()}
+                  className="ml-2 rounded border border-border px-2 py-0.5 hover:bg-muted"
+                  data-testid="acp-git-history-retry"
+                >
+                  重试
+                </button>
+              </div>
+            ) : commits.length === 0 ? (
+              <div className="p-3 text-xs text-muted-foreground">还没有提交记录。</div>
+            ) : (
+              <div className="space-y-1">
+                {commits.map((commit) => {
+                  const expanded = selectedCommitHash === commit.hash;
+                  const refs = formatCommitRefs(commit.refs);
+                  const detailBody = commitDetail?.commit.body.split("\n").slice(1).join("\n").trim() ?? "";
+                  return (
+                    <div
+                      key={commit.hash}
+                      className={`rounded-md border ${
+                        expanded ? "border-primary/30 bg-primary/[0.03]" : "border-transparent"
+                      }`}
+                      data-testid="acp-git-commit-row"
+                      data-hash={commit.shortHash}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => void handleOpenCommit(commit.hash)}
+                        className="flex w-full flex-col gap-0.5 rounded-md px-1.5 py-1.5 text-left transition-colors hover:bg-muted/60"
+                        data-testid="acp-git-commit-item"
+                        data-hash={commit.shortHash}
+                        title={commit.subject}
+                      >
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span className="shrink-0 font-mono text-[10px] font-semibold text-primary">{commit.shortHash}</span>
+                          {refs.map((ref) => (
+                            <span
+                              key={ref}
+                              className={`max-w-[110px] shrink-0 truncate rounded px-1 py-0 text-[9px] ${
+                                ref.startsWith("HEAD") ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"
+                              }`}
+                            >
+                              {ref.replace(/^HEAD -> /, "")}
+                            </span>
+                          ))}
+                          <span className="min-w-0 flex-1 truncate text-xs text-foreground">{commit.subject}</span>
+                        </span>
+                        <span className="truncate pl-0.5 text-[10px] text-muted-foreground">
+                          {commit.author} · {formatCommitDate(commit.date)}
+                        </span>
+                      </button>
+                      {expanded ? (
+                        <div className="space-y-2 border-t border-border/60 px-1.5 py-2" data-testid="acp-git-commit-detail">
+                          {commitDetailLoading ? (
+                            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                              <Loader2 className="h-3 w-3 animate-spin" /> 加载提交详情…
+                            </div>
+                          ) : commitDetail && commitDetail.commit.hash === commit.hash ? (
+                            <>
+                              <div className="font-mono text-[10px] text-muted-foreground" data-testid="acp-git-commit-meta">
+                                {commitDetail.commit.shortHash} · {commitDetail.commit.author} ·{" "}
+                                {formatCommitDate(commitDetail.commit.date)}
+                              </div>
+                              {detailBody ? (
+                                <pre className="whitespace-pre-wrap break-words rounded bg-muted/40 p-1.5 font-mono text-[10px] text-foreground">
+                                  {detailBody}
+                                </pre>
+                              ) : null}
+                              {commitDetail.files.length > 0 ? (
+                                <div className="flex flex-wrap gap-1" data-testid="acp-git-commit-files">
+                                  {commitDetail.files.map((file) => (
+                                    <span
+                                      key={`${file.status}-${file.oldPath ?? ""}-${file.path}`}
+                                      className="max-w-full truncate rounded border border-border/70 px-1 py-0 font-mono text-[10px] text-muted-foreground"
+                                      data-testid="acp-git-commit-file"
+                                      data-status={file.status}
+                                      data-path={file.path}
+                                      title={file.path}
+                                    >
+                                      <span
+                                        className={
+                                          file.status === "A"
+                                            ? "text-emerald-600"
+                                            : file.status === "D"
+                                              ? "text-destructive"
+                                              : file.status === "M"
+                                                ? "text-amber-600"
+                                                : "text-sky-600"
+                                        }
+                                      >
+                                        {file.status}
+                                      </span>{" "}
+                                      {file.oldPath ? `${file.oldPath} → ` : ""}
+                                      {file.path}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : null}
+                              {commitDetail.diff ? (
+                                <DiffLines text={commitDetail.diff} />
+                              ) : (
+                                <div className="text-[11px] text-muted-foreground">
+                                  该提交没有文本差异（可能是空提交或二进制文件）。
+                                </div>
+                              )}
+                              {commitDetail.truncated ? (
+                                <div className="text-[10px] text-amber-700">diff 过大，已截断显示。</div>
+                              ) : null}
+                            </>
+                          ) : (
+                            <div className="text-[11px] text-destructive" data-testid="acp-git-commit-error">
+                              {commitError || "无法加载提交详情"}
+                            </div>
+                          )}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : null}
       </div>
     );
   };
@@ -1294,9 +1689,27 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
 
   return (
     <aside
-      className="flex w-[360px] shrink-0 flex-col rounded-xl border border-border bg-card xl:w-[400px]"
+      className="relative flex max-w-[80vw] shrink-0 flex-col rounded-xl border border-border bg-card"
+      style={{ width: panelWidth }}
       data-testid="acp-workspace-panel"
     >
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="调整工作区宽度"
+        aria-valuemin={WORKSPACE_WIDTH_MIN}
+        aria-valuemax={WORKSPACE_WIDTH_MAX}
+        aria-valuenow={panelWidth}
+        tabIndex={0}
+        onPointerDown={handleResizePointerDown}
+        onKeyDown={handleResizeKeyDown}
+        onDoubleClick={() => setPanelWidth(WORKSPACE_WIDTH_DEFAULT)}
+        className="group absolute inset-y-0 left-0 z-30 w-2 -translate-x-1/2 cursor-col-resize touch-none focus:outline-none"
+        title="拖动调整宽度，双击恢复默认"
+        data-testid="acp-workspace-resize"
+      >
+        <div className="mx-auto h-full w-px bg-transparent transition-colors group-hover:bg-primary/50 group-focus-visible:bg-primary" />
+      </div>
       <div className="flex items-start justify-between gap-2 border-b border-border p-2.5">
         <div className="min-w-0">
           <div className="text-sm font-semibold">工作区</div>
@@ -1306,7 +1719,7 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
         </div>
         <button
           type="button"
-          onClick={onClose}
+          onClick={handleRequestClose}
           className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           title="收起工作区"
           aria-label="收起工作区"
@@ -1382,6 +1795,44 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
           </div>
         ) : null}
       </div>
+      {pendingLeave ? (
+        <div
+          className="absolute inset-0 z-40 flex items-center justify-center rounded-xl bg-background/90 p-4 backdrop-blur-sm"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="未保存的修改"
+          data-testid="acp-discard-overlay"
+        >
+          <div className="w-full max-w-[260px] rounded-lg border border-border bg-card p-3 shadow-lg">
+            <div className="text-xs font-semibold text-foreground">有未保存的修改</div>
+            <p className="mt-1 break-words text-[11px] leading-relaxed text-muted-foreground">
+              {pendingLeave.action === "open"
+                ? `打开 ${pendingLeave.filePath} 将丢弃当前文件未保存的修改。`
+                : pendingLeave.action === "back"
+                  ? "返回文件树将丢弃当前文件未保存的修改。"
+                  : "收起工作区将丢弃当前文件未保存的修改。"}
+            </p>
+            <div className="mt-3 flex items-center justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={cancelPendingLeave}
+                className="rounded-md border border-border px-2.5 py-1 text-[11px] text-foreground hover:bg-muted"
+                data-testid="acp-discard-cancel"
+              >
+                继续编辑
+              </button>
+              <button
+                type="button"
+                onClick={confirmPendingLeave}
+                className="rounded-md bg-destructive px-2.5 py-1 text-[11px] font-medium text-destructive-foreground hover:opacity-90"
+                data-testid="acp-discard-confirm"
+              >
+                放弃修改
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </aside>
   );
 }

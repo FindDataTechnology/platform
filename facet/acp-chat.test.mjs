@@ -994,6 +994,36 @@ test("workspace routes: tree, file read/write conflict, raw image, git status/di
     assert.match(commit.commit.hash, /^[0-9a-f]{7,}/);
     assert.equal(commit.status.files.length, 0);
 
+    // Git history log + commit detail (show).
+    const gitLogRes = await fetch(`${base}/api/acp-chat/workspace/git/log?${qs({ cwd: repo, limit: 5 })}`, { headers });
+    assert.equal(gitLogRes.status, 200);
+    const gitLog = await gitLogRes.json();
+    assert.equal(gitLog.isRepo, true);
+    assert.ok(gitLog.commits.length >= 2);
+    assert.equal(gitLog.commits[0].shortHash, commit.commit.hash);
+    assert.equal(gitLog.commits[0].subject, "workspace commit test");
+    assert.match(gitLog.commits[0].date, /^\d{4}-\d{2}-\d{2}T/);
+    assert.equal(gitLog.commits[1].subject, "initial");
+    const gitShowRes = await fetch(`${base}/api/acp-chat/workspace/git/show?${qs({ cwd: repo, hash: commit.commit.hash })}`, { headers });
+    assert.equal(gitShowRes.status, 200);
+    const gitShow = await gitShowRes.json();
+    assert.equal(gitShow.commit.hash, gitLog.commits[0].hash);
+    assert.equal(gitShow.commit.subject, "workspace commit test");
+    assert.equal(gitShow.commit.author, "Test User");
+    assert.ok(gitShow.files.some((file) => file.path === "tracked.txt" && file.status === "M"));
+    assert.ok(gitShow.files.some((file) => file.path === "new-file.txt" && file.status === "A"));
+    assert.match(gitShow.diff, /\+changed/);
+    assert.match(gitShow.diff, /\+brand new/);
+    assert.equal(gitShow.truncated, false);
+    const gitShowBad = await fetch(`${base}/api/acp-chat/workspace/git/show?${qs({ cwd: repo, hash: "HEAD;rm" })}`, { headers });
+    assert.equal(gitShowBad.status, 400);
+    assert.equal((await gitShowBad.json()).code, "COMMIT_INVALID");
+    const gitShowMissing = await fetch(`${base}/api/acp-chat/workspace/git/show?${qs({ cwd: repo, hash: "deadbeef" })}`, { headers });
+    assert.equal(gitShowMissing.status, 404);
+    assert.equal((await gitShowMissing.json()).code, "COMMIT_NOT_FOUND");
+    const notRepoLog = await (await fetch(`${base}/api/acp-chat/workspace/git/log?${qs({ cwd: workspace })}`, { headers })).json();
+    assert.equal(notRepoLog.isRepo, false);
+
     // Exec SSE: stdout/stderr/exit, non-zero exit, cancel, validation.
     const execOk = await fetch(`${base}/api/acp-chat/workspace/exec`, {
       method: "POST",

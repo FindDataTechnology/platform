@@ -1010,6 +1010,92 @@ async function gitDiffFor(cwd, rawPath) {
   };
 }
 
+function normalizeGitCommitHash(raw) {
+  const value = typeof raw === "string" ? raw.trim() : "";
+  if (!/^[0-9a-fA-F]{4,40}$/.test(value)) return null;
+  return value.toLowerCase();
+}
+
+function parseGitNameStatus(stdout) {
+  const files = [];
+  for (const line of String(stdout ?? "").split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const parts = line.split("\t");
+    if (parts.length < 2) continue;
+    const code = parts[0].trim();
+    const status = code[0] || "?";
+    if ((status === "R" || status === "C") && parts.length >= 3) {
+      files.push({ status, oldPath: parts[1], path: parts[2] });
+    } else {
+      files.push({ status, path: parts[1] });
+    }
+  }
+  return files;
+}
+
+async function gitLogFor(cwd, rawLimit = 30) {
+  const resolved = await gitRepoRoot(cwd);
+  if (resolved.error) return resolved;
+  if (resolved.notRepo) return { isRepo: false };
+  const { repoRoot } = resolved;
+  const parsedLimit = Number.isFinite(Number(rawLimit)) ? Math.trunc(Number(rawLimit)) : 30;
+  const limit = Math.min(100, Math.max(1, parsedLimit));
+  const format = "%H%x00%h%x00%an%x00%aI%x00%D%x00%s";
+  const result = await runGit(repoRoot, ["log", `-n${limit}`, `--format=${format}`, "HEAD", "--"]);
+  if (result.code !== 0) {
+    const stderr = result.stderr.trim();
+    if (/does not have any commits yet|unknown revision|bad default revision|ambiguous argument 'HEAD'|Needed a single revision/i.test(stderr)) {
+      return { isRepo: true, repoRoot, commits: [] };
+    }
+    return { error: workspaceError(stderr || "git log 失败", "GIT_FAILED") };
+  }
+  const commits = [];
+  for (const line of result.stdout.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const fields = line.split("\x00");
+    if (fields.length < 6) continue;
+    const [hash, shortHash, author, date, refs, subject] = fields;
+    if (!/^[0-9a-fA-F]{7,40}$/.test(hash)) continue;
+    commits.push({ hash, shortHash, author, date, refs, subject });
+  }
+  return { isRepo: true, repoRoot, commits };
+}
+
+async function gitShowFor(cwd, rawHash) {
+  const resolved = await gitRepoRoot(cwd);
+  if (resolved.error) return resolved;
+  if (resolved.notRepo) return { error: workspaceError("当前目录不是 Git 仓库", "NOT_GIT_REPO", 400) };
+  const hash = normalizeGitCommitHash(rawHash);
+  if (!hash) return { error: workspaceError("无效的提交哈希", "COMMIT_INVALID", 400) };
+  const { repoRoot } = resolved;
+  const [metaRes, filesRes, patchRes] = await Promise.all([
+    runGit(repoRoot, ["show", "-s", "--format=%H%x00%h%x00%an%x00%aI%x00%D%x00%s%x00%B", hash]),
+    runGit(repoRoot, ["show", "--no-color", "--format=", "--name-status", "--find-renames", hash]),
+    runGit(repoRoot, ["show", "--no-color", "--format=", "--patch", "--unified=3", hash]),
+  ]);
+  if (metaRes.code !== 0) {
+    const stderr = metaRes.stderr.trim();
+    const notFound = /bad object|unknown revision|does not exist|invalid object name|bad revision/i.test(stderr);
+    return { error: workspaceError(notFound ? "提交不存在" : stderr || "git show 失败", notFound ? "COMMIT_NOT_FOUND" : "GIT_FAILED", notFound ? 404 : 400) };
+  }
+  if (patchRes.code !== 0 && !patchRes.stdout) {
+    return { error: workspaceError(patchRes.stderr.trim() || "git show 失败", "GIT_FAILED") };
+  }
+  const fields = metaRes.stdout.split("\x00");
+  if (fields.length < 6) return { error: workspaceError("无法解析提交信息", "GIT_FAILED") };
+  const [fullHash, shortHash, author, date, refs, subject] = fields;
+  const body = fields.slice(6).join("\x00").trim();
+  const cut = truncateDiff(patchRes.stdout);
+  return {
+    isRepo: true,
+    repoRoot,
+    commit: { hash: fullHash, shortHash, author, date, refs, subject, body },
+    files: filesRes.code === 0 ? parseGitNameStatus(filesRes.stdout) : [],
+    diff: cut.text,
+    truncated: cut.truncated,
+  };
+}
+
 function normalizeGitRelPaths(rawPaths) {
   if (!Array.isArray(rawPaths) || rawPaths.length === 0 || rawPaths.length > 200) return null;
   const out = [];
@@ -2969,6 +3055,28 @@ export function registerAcpChatRoutes(
         return res.status(checkout.error.status).json({ error: checkout.error.error, code: checkout.error.code });
       }
       res.json(checkout);
+    }),
+  );
+
+  router.get(
+    "/workspace/git/log",
+    asyncHandler(async (req, res) => {
+      const ws = resolveWorkspaceForCwd(req.query?.cwd, defaultCwd);
+      if (ws.error) return res.status(ws.error.status).json({ error: ws.error.error, code: ws.error.code });
+      const log = await gitLogFor(ws.cwd, req.query?.limit);
+      if (log.error) return res.status(log.error.status).json({ error: log.error.error, code: log.error.code });
+      res.json({ cwd: ws.cwd, ...log });
+    }),
+  );
+
+  router.get(
+    "/workspace/git/show",
+    asyncHandler(async (req, res) => {
+      const ws = resolveWorkspaceForCwd(req.query?.cwd, defaultCwd);
+      if (ws.error) return res.status(ws.error.status).json({ error: ws.error.error, code: ws.error.code });
+      const detail = await gitShowFor(ws.cwd, req.query?.hash);
+      if (detail.error) return res.status(detail.error.status).json({ error: detail.error.error, code: detail.error.code });
+      res.json({ cwd: ws.cwd, ...detail });
     }),
   );
 

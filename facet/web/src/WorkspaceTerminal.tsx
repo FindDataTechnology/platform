@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal as XTerm } from "@xterm/xterm";
-import { Loader2, RefreshCw, Square } from "lucide-react";
+import { Eraser, Loader2, RefreshCw, Square } from "lucide-react";
 import "@xterm/xterm/css/xterm.css";
 import { cancelAcpPty, resizeAcpPty, sendAcpPtyInput, streamAcpPty } from "./lib/acp-chat-client";
 
@@ -239,6 +239,13 @@ export function WorkspaceTerminal({ cwd, active }: WorkspaceTerminalProps) {
     }
   };
 
+  const handleClear = () => {
+    const term = termRef.current;
+    if (!term) return;
+    term.clear();
+    term.focus();
+  };
+
   const statusLabel =
     status === "connecting"
       ? "连接中…"
@@ -264,6 +271,16 @@ export function WorkspaceTerminal({ cwd, active }: WorkspaceTerminalProps) {
           <span className={`max-w-[170px] truncate text-[10px] ${statusClass}`} data-testid="acp-terminal-status" title={statusLabel}>
             {statusLabel}
           </span>
+          <button
+            type="button"
+            onClick={handleClear}
+            className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-muted hover:text-foreground"
+            data-testid="acp-terminal-clear"
+            title="清屏"
+          >
+            <Eraser className="h-2.5 w-2.5" />
+            清屏
+          </button>
           {status === "ready" ? (
             <button
               type="button"
