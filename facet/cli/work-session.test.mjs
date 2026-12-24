@@ -23,13 +23,16 @@ function tmpDir(prefix = "facet-work-session-") {
 }
 
 // A minimal ACP agent: initialize / session/new / session/prompt, recording the
-// session/new params so the test can assert what actually crossed the wire.
+// session/new params (and the prompt text of every session/prompt) so the test
+// can assert what actually crossed the wire.
 function writeFakeAgent(dir, capturePath) {
   const file = path.join(dir, "fake-agent.mjs");
+  const promptCapture = `${capturePath}.prompt`;
   fs.writeFileSync(file, `#!${process.execPath}
 import { createInterface } from "node:readline";
 import { writeFileSync } from "node:fs";
 const CAP = ${JSON.stringify(capturePath)};
+const PROMPT_CAP = ${JSON.stringify(promptCapture)};
 const out = (msg) => process.stdout.write(JSON.stringify(msg) + "\\n");
 const rl = createInterface({ input: process.stdin });
 rl.on("line", (line) => {
@@ -41,6 +44,7 @@ rl.on("line", (line) => {
     return out({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "fake-duty-session" } });
   }
   if (msg.method === "session/prompt") {
+    writeFileSync(PROMPT_CAP, JSON.stringify(msg.params || {}));
     out({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "fake-duty-session", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "OK" } } } });
     return out({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } });
   }
@@ -82,13 +86,13 @@ function cleanEnv(extra = {}) {
   return { ...env, ...extra };
 }
 
-async function openWithPack({ dir, capture, packRef, agentId, mcpKey = null, extraEnv = {} }) {
+async function openWithPack({ dir, capture, packRef, agentId, mcpKey = null, extraEnv = {}, harness = "acp" }) {
   const fake = writeFakeAgent(dir, capture);
   const env = cleanEnv({
-    FACET_WORK_ACP_SPEC: JSON.stringify({ command: process.execPath, args: [fake], harness: "acp" }),
+    FACET_WORK_ACP_SPEC: JSON.stringify({ command: process.execPath, args: [fake], harness }),
     ...extraEnv,
   });
-  const task = { id: "duty-card-1", card: { input: { cwd: dir, harness: "acp" }, allowed_harnesses: [] } };
+  const task = { id: "duty-card-1", card: { input: { cwd: dir, harness }, allowed_harnesses: [] } };
   const opened = await openWorkHarnessSession(task, {
     env,
     cwd: dir,
@@ -97,6 +101,13 @@ async function openWithPack({ dir, capture, packRef, agentId, mcpKey = null, ext
     mcpKey,
   });
   return { opened, env };
+}
+
+// Text blocks of one `session/prompt` params as the agent saw them.
+function promptTextOf(params) {
+  return (Array.isArray(params?.prompt) ? params.prompt : [])
+    .map((block) => (typeof block?.text === "string" ? block.text : ""))
+    .join("");
 }
 
 // The ACP adapter is lazy: the handshake (initialize + session/new) happens on
@@ -160,6 +171,90 @@ test("work-session: pack + role → session/new carries the role persona (_meta.
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// `session/new._meta.systemPrompt.append` is honored by claude/acp ONLY: doubao's
+// ACP ignores it (measured 2026-12-10, facet.js's `promptForHarness`). A duty
+// session on the design's default `doubao` harness must therefore carry the role
+// persona on the same fallback channel `facet chat` uses — the prompt TEXT — or
+// the persona silently vanishes even though session/new looked right.
+test("work-session: on a harness that ignores _meta.systemPrompt.append (doubao) the persona rides the prompt text", async () => {
+  const dir = tmpDir();
+  const capture = path.join(dir, "session-new.json");
+  const persona = "你是值守规划岗：只读巡检，只输出 JSON 判词。";
+  const packDir = writePack(dir, {
+    agents: [{ id: "planner", name: "值守规划岗", persona }],
+    mcpServers: [],
+  });
+  try {
+    const open = await openAndTurn({ dir, capture, packRef: packDir, agentId: "planner", harness: "doubao" });
+    try {
+      assert.equal(open.opened.harness, "doubao");
+      assert.equal(open.turn.stopReason, "end_turn");
+    } finally {
+      await open.opened.session.stop();
+    }
+    const sent = promptTextOf(JSON.parse(fs.readFileSync(`${capture}.prompt`, "utf8")));
+    assert.ok(sent.startsWith(`${persona}\n\n`), "the role persona leads the prompt text");
+    assert.ok(sent.includes("# 岗位包：值守包（duty-pack）· 角色 值守规划岗（planner）"), "the pack banner rides the same system prompt");
+    assert.ok(sent.endsWith("\n\n---\n\n值守回合"), "the duty prompt itself stays intact at the end");
+    const params = JSON.parse(fs.readFileSync(capture, "utf8"));
+    assert.match(params._meta?.systemPrompt?.append ?? "", /只读巡检/, "session/new still carries the persona for harnesses that read it");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("work-session: on an honoring harness (acp) the prompt text is untouched — persona only via _meta", async () => {
+  const dir = tmpDir();
+  const capture = path.join(dir, "session-new.json");
+  const packDir = writePack(dir, {
+    agents: [{ id: "planner", name: "值守规划岗", persona: "你是值守规划岗：只读巡检，只输出 JSON 判词。" }],
+    mcpServers: [],
+  });
+  try {
+    const open = await openAndTurn({ dir, capture, packRef: packDir, agentId: "planner" });
+    try {
+      assert.equal(open.opened.harness, "acp");
+      assert.equal(open.turn.stopReason, "end_turn");
+    } finally {
+      await open.opened.session.stop();
+    }
+    const sent = promptTextOf(JSON.parse(fs.readFileSync(`${capture}.prompt`, "utf8")));
+    assert.equal(sent, "值守回合", "acp honors _meta.systemPrompt.append → the prompt is not doubled");
+    assert.match(JSON.parse(fs.readFileSync(capture, "utf8"))._meta?.systemPrompt?.append ?? "", /只读巡检/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("work-session: no pack → prompt text untouched, no persona prepended", async () => {
+  const dir = tmpDir();
+  const capture = path.join(dir, "session-new.json");
+  try {
+    const open = await openAndTurn({ dir, capture, packRef: null, agentId: null, harness: "doubao" });
+    try {
+      assert.equal(open.turn.stopReason, "end_turn");
+    } finally {
+      await open.opened.session.stop();
+    }
+    const sent = promptTextOf(JSON.parse(fs.readFileSync(`${capture}.prompt`, "utf8")));
+    assert.equal(sent, "值守回合", "no pack = no persona injected anywhere");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("promptWithPackPersona: same rule as facet chat's promptForHarness", async () => {
+  const { promptWithPackPersona } = await import("./work-session.mjs");
+  const persona = "你是值守规划岗。";
+  assert.equal(promptWithPackPersona("巡检", persona, "doubao"), `${persona}\n\n---\n\n巡检`);
+  assert.equal(promptWithPackPersona("巡检", persona, undefined), `${persona}\n\n---\n\n巡检`);
+  assert.equal(promptWithPackPersona("巡检", persona, "claude"), "巡检", "claude reads _meta → no prefix");
+  assert.equal(promptWithPackPersona("巡检", persona, "acp"), "巡检", "acp reads _meta → no prefix");
+  assert.equal(promptWithPackPersona("巡检", "", "doubao"), "巡检", "no persona system prompt → untouched");
+  assert.equal(promptWithPackPersona("巡检", null, "doubao"), "巡检");
+  assert.equal(promptWithPackPersona(null, persona, "doubao"), `${persona}\n\n---\n\n`);
 });
 
 test("work-session: the MCP bearer key rides only in the Authorization header when one is supplied", async () => {

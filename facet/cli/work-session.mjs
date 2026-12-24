@@ -69,6 +69,36 @@ async function packHelpers(injected = null, { allowImport = true } = {}) {
   return import("./facet.js");
 }
 
+// ── persona delivery channel (parity with `facet chat`) ────────────────────
+// `session/new._meta.systemPrompt.append` is honored by claude/acp only;
+// doubao's ACP ignores it (measured 2026-12-10, see facet.js:6856-6864). That
+// is why `facet chat` prepends the pack system prompt to the prompt TEXT for
+// every other harness (`promptForHarness`). A duty session must deliver the
+// role persona on the same fallback channel, or the persona vanishes on the
+// design's default `doubao` harness even though session/new looked correct.
+const ACP_HONORS_META_SYSTEM_PROMPT = new Set(["claude", "acp"]);
+
+/** Same rule as facet.js's `promptForHarness` (kept private there). */
+export function promptWithPackPersona(prompt, systemPrompt, harness) {
+  const text = String(prompt ?? "");
+  if (typeof systemPrompt !== "string" || !systemPrompt.trim()) return text;
+  if (ACP_HONORS_META_SYSTEM_PROMPT.has(harness)) return text;
+  return `${systemPrompt}\n\n---\n\n${text}`;
+}
+
+// Wrap the opened session so the persona rides the prompt text on harnesses
+// that ignore `_meta.systemPrompt.append`; honoring harnesses get the session
+// untouched (their persona already went to session/new).
+function deliverPackPersona(session, { systemPrompt = null, harness = null } = {}) {
+  if (!session || typeof session.turn !== "function") return session;
+  if (typeof systemPrompt !== "string" || !systemPrompt.trim()) return session;
+  if (ACP_HONORS_META_SYSTEM_PROMPT.has(harness)) return session;
+  return {
+    ...session,
+    turn: (prompt, options) => session.turn(promptWithPackPersona(prompt, systemPrompt, harness), options),
+  };
+}
+
 /**
  * Resolve a pack ref against the SESSION cwd before handing it to facet.js.
  *
@@ -537,7 +567,10 @@ export async function openWorkHarnessSession(task, opts = {}) {
     throw workError("NO_EXECUTOR", `no ACP agent available for harness '${agent.harness}'`);
   }
   return {
-    session: opened.session,
+    session: deliverPackPersona(opened.session, {
+      systemPrompt: packContext?.systemPrompt ?? null,
+      harness: agent.harness,
+    }),
     harness: agent.harness,
     agent: opened.agent,
     sessionId: opened.sessionId,
