@@ -123,6 +123,7 @@ test("collectTideWatchInput: parses real-shaped probe outputs and flags red line
     if (file === "df") return { ok: true, code: 0, stdout: "Filesystem 1024-blocks Used Available Capacity iused ifree %iused Mounted on\n/dev/disk3s3s1 239000000 190000000 5242880 97% 1 2 3% /\n" };
     if (file === "sysctl") return { ok: true, code: 0, stdout: "total = 3072.00M  used = 2709.00M  free = 363.00M  (encrypted)\n" };
     if (file === "facet") return { ok: true, code: 0, stdout: JSON.stringify({ ok: true, root: "/x", space: "local", backend: "sqlite", count: 2, tasks: [] }) };
+    if (file === "curl") return { ok: true, code: 0, stdout: JSON.stringify({ ok: true, schema: "tide-runtime/v1", observedAt: now, ageMs: 2000, stale: false, degraded: false, summary: { working: 2, preparing: 1, liveSessions: 2 } }) };
     if (file.endsWith("node") || file.includes("node")) return {
       ok: true, code: 0,
       stdout: "warning line\n" + JSON.stringify({ db: "/x", waves: [
@@ -163,8 +164,13 @@ test("collectTideWatchInput: parses real-shaped probe outputs and flags red line
   assert.equal(input.tide.waves, 2);
   assert.equal(input.tide.openWaves, 1);
   assert.equal(input.tide.open[0].changes[0], "c1");
+  assert.equal(input.runtime.ok, true);
+  assert.equal(input.runtime.schema, "tide-runtime/v1");
+  assert.equal(input.runtime.summary.working, 2);
+  assert.equal(input.runtime.summary.preparing, 1);
   assert.deepEqual(input.flags, []);
   assert.ok(execLog.some((c) => c.startsWith("facet work list --json")));
+  assert.ok(execLog.some((c) => c.startsWith("curl -sS -m 10 http://127.0.0.1:3155/api/tide/runtime?view=summary")));
 });
 
 test("collectTideWatchInput: stale heartbeat + low disk + failing probes yield honest flags, never a healthy reading", () => {
