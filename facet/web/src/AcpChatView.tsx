@@ -12,6 +12,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowDown,
   ChevronDown,
   Folder,
   Loader2,
@@ -33,13 +34,16 @@ import {
   createAcpSession,
   deleteAcpSession,
   getAcpSession,
+  listAcpDraftFiles,
   listAcpFiles,
   listAcpHarnesses,
   listAcpSessions,
   streamAcpTurn,
   uploadAcpAttachment,
+  warmAcpSession,
   type AcpAvailableCommand,
   type AcpBlock,
+  type AcpFileSuggestion,
   type AcpHarnessInfo,
   type AcpSessionSummary,
   type AcpThinkingBlock,
@@ -279,6 +283,7 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
   const [bootError, setBootError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [streaming, setStreaming] = useState<Record<string, boolean>>({});
+  const [showJumpToBottom, setShowJumpToBottom] = useState(false);
   const [voiceAvailable, setVoiceAvailable] = useState(false);
   const [voiceState, setVoiceState] = useState<ComposerVoiceState>({ phase: "idle", error: null, available: false, supported: false });
   const [audioRecordingState, setAudioRecordingState] = useState<ComposerVoiceState>({ phase: "idle", error: null });
@@ -287,9 +292,18 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const bootedRef = useRef(false);
   const activeIdRef = useRef<string | null>(null);
+  const openSeqRef = useRef(0);
   activeIdRef.current = activeId;
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  const sessionsRef = useRef(sessions);
+  sessionsRef.current = sessions;
+  const draftsByKeyRef = useRef<Record<string, string>>({});
+  const commandsBySessionRef = useRef(commandsBySession);
+  commandsBySessionRef.current = commandsBySession;
+  const commandsReadyRef = useRef<Set<string>>(new Set());
+  const warmCommandsPromiseRef = useRef<Map<string, Promise<AcpAvailableCommand[]>>>(new Map());
+  const stickToBottomRef = useRef(true);
   const configRef = useRef({ harness, cwd, defaultCwd, model, harnesses });
   configRef.current = { harness, cwd, defaultCwd, model, harnesses };
   const ensureSessionRef = useRef<() => Promise<string>>(async () => {
@@ -330,6 +344,61 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
     }
   }, []);
   refreshVoiceStatusRef.current = refreshVoiceStatus;
+
+  // `/` commands are advertised by the ACP agent only after `session/new`.
+  // Warm a fresh draft session (or an existing one whose command list was
+  // never persisted) the first time the user opens the slash menu.
+  const loadCommandsForSlash = useCallback(async (): Promise<AcpAvailableCommand[]> => {
+    let sid: string;
+    try {
+      sid = activeIdRef.current ?? (await ensureSessionRef.current());
+    } catch {
+      return [];
+    }
+    const cached = commandsBySessionRef.current[sid];
+    if (cached && cached.length > 0) return cached;
+    if (commandsReadyRef.current.has(sid)) return cached ?? [];
+    let pending = warmCommandsPromiseRef.current.get(sid);
+    if (!pending) {
+      pending = (async () => {
+        try {
+          const res = await warmAcpSession(sid);
+          const commands = Array.isArray(res.availableCommands) ? res.availableCommands : [];
+          commandsReadyRef.current.add(sid);
+          commandsBySessionRef.current = { ...commandsBySessionRef.current, [sid]: commands };
+          setCommandsBySession((prev) => ({ ...prev, [sid]: commands }));
+          return commands;
+        } catch (err) {
+          setNotice(`加载 / 命令失败：${errorMessage(err)}`);
+          return [];
+        } finally {
+          warmCommandsPromiseRef.current.delete(sid);
+        }
+      })();
+      warmCommandsPromiseRef.current.set(sid, pending);
+    }
+    return await pending;
+  }, []);
+
+  const focusComposer = () => {
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
+
+  const scrollTranscriptToBottom = () => {
+    stickToBottomRef.current = true;
+    setShowJumpToBottom(false);
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  };
+
+  const handleTranscriptScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const nearBottom = distance < 80;
+    stickToBottomRef.current = nearBottom;
+    setShowJumpToBottom(!nearBottom && activeTurns.length > 0);
+  };
 
   // Attachments are uploaded to a concrete facet session; if the user stages a
   // file before the first turn, ensureSessionRef lazily creates that session.
@@ -490,12 +559,17 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
           try {
             const detail = await getAcpSession(lastId);
             if (!alive) return;
+            const commands = detail.availableCommands ?? [];
+            if (commands.length > 0) commandsReadyRef.current.add(detail.id);
             setTurnsBySession((prev) => ({ ...prev, [detail.id]: detail.turns }));
-            setCommandsBySession((prev) => ({ ...prev, [detail.id]: detail.availableCommands ?? [] }));
+            setCommandsBySession((prev) => ({ ...prev, [detail.id]: commands }));
+            activeIdRef.current = detail.id;
             setActiveId(detail.id);
             setHarness(detail.harness);
             setModel(detail.model || "");
             setCwd(detail.cwd);
+            stickToBottomRef.current = true;
+            if (detail.running) setStreaming((prev) => ({ ...prev, [detail.id]: true }));
           } catch {
             writeLs(LS.session, "");
           }
@@ -524,38 +598,95 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || !scrollKey) return;
+    if (!stickToBottomRef.current) return;
     el.scrollTop = el.scrollHeight;
+    setShowJumpToBottom(false);
   }, [scrollKey]);
 
-  const clearToDraft = useCallback(() => {
+  // After a reload (or opening a session that was already running in another
+  // tab) there is no local SSE reader. Follow the server snapshot and keep the
+  // stop button usable until the turn settles.
+  useEffect(() => {
+    const sid = activeId;
+    if (!sid || (!activeSession?.running && !activeStreaming) || controllersRef.current[sid]) return;
+    let cancelled = false;
+    let timer: number | null = null;
+    setStreaming((prev) => (prev[sid] ? prev : { ...prev, [sid]: true }));
+    const poll = async () => {
+      try {
+        const detail = await getAcpSession(sid);
+        if (cancelled) return;
+        setTurnsBySession((prev) => ({ ...prev, [sid]: detail.turns }));
+        const commands = detail.availableCommands ?? [];
+        if (commands.length > 0) commandsReadyRef.current.add(sid);
+        setCommandsBySession((prev) => ({ ...prev, [sid]: commands }));
+        if (detail.running) {
+          timer = window.setTimeout(() => void poll(), 1_500);
+        } else {
+          setStreaming((prev) => {
+            if (!prev[sid]) return prev;
+            const next = { ...prev };
+            delete next[sid];
+            return next;
+          });
+          void refreshSessions();
+        }
+      } catch {
+        if (cancelled) return;
+        timer = window.setTimeout(() => void poll(), 3_000);
+      }
+    };
+    void poll();
+    return () => {
+      cancelled = true;
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [activeId, activeSession?.running, activeStreaming, refreshSessions]);
+
+  const swapDraftFor = (targetKey: string) => {
+    const currentKey = activeIdRef.current ?? "__new__";
+    if (currentKey !== targetKey) draftsByKeyRef.current[currentKey] = draftRef.current;
+    const next = draftsByKeyRef.current[targetKey] ?? "";
+    draftRef.current = next;
+    setDraft(next);
+  };
+
+  const clearToDraft = () => {
+    openSeqRef.current += 1;
+    swapDraftFor("__new__");
+    activeIdRef.current = null;
     setActiveId(null);
     setNotice(null);
     writeLs(LS.session, "");
     attachments.clear();
-  }, [attachments]);
+    stickToBottomRef.current = true;
+    setShowJumpToBottom(false);
+  };
 
   const handleHarnessChange = (id: string) => {
     setHarness(id);
     writeLs(LS.harness, id);
     const info = harnesses.find((h) => h.id === id);
     setModel(readLs(LS.model(id)) || info?.defaultModel || "");
-    if (activeId) clearToDraft();
+    if (activeIdRef.current) clearToDraft();
   };
 
   const handleModelChange = (value: string) => {
     setModel(value);
     writeLs(LS.model(harness), value);
-    if (activeId) clearToDraft();
+    if (activeIdRef.current) clearToDraft();
   };
 
   const handleCwdChange = (value: string) => {
     setCwd(value);
     writeLs(LS.cwd, value);
+    if (activeIdRef.current) clearToDraft();
   };
 
   const handleNewConversation = () => {
     writeLs(LS.cwd, cwd);
     clearToDraft();
+    focusComposer();
   };
 
   const ensureSession = async (): Promise<string> => {
@@ -577,15 +708,37 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
         setNotice(message);
         throw new Error(message);
       }
-      const created = await createAcpSession({
-        harness: cfg.harness,
-        cwd: targetCwd,
-        model: cfg.model.trim() || null,
-      });
+      const targetModel = cfg.model.trim() || null;
+      // Reuse an empty session created by an earlier warm/upload for the same
+      // config instead of accumulating hidden 0-turn sessions in the data dir.
+      const reusable = sessionsRef.current.find(
+        (s) =>
+          s.turnCount === 0 &&
+          !s.running &&
+          s.harness === cfg.harness &&
+          s.cwd === targetCwd &&
+          (s.model ?? null) === targetModel,
+      );
+      const created =
+        reusable ??
+        (await createAcpSession({
+          harness: cfg.harness,
+          cwd: targetCwd,
+          model: targetModel,
+        }));
+      // The unsent new-conversation draft now belongs to this lazily created
+      // session; a future "新建对话" should start from a blank draft.
+      draftsByKeyRef.current[created.id] = draftRef.current;
+      draftsByKeyRef.current.__new__ = "";
       activeIdRef.current = created.id;
-      setSessions((prev) => [created, ...prev.filter((s) => s.id !== created.id)]);
-      setTurnsBySession((prev) => ({ ...prev, [created.id]: [] }));
-      setCommandsBySession((prev) => ({ ...prev, [created.id]: [] }));
+      if (!reusable) {
+        setSessions((prev) => [created, ...prev.filter((s) => s.id !== created.id)]);
+        setTurnsBySession((prev) => ({ ...prev, [created.id]: [] }));
+        commandsBySessionRef.current = { ...commandsBySessionRef.current, [created.id]: [] };
+        setCommandsBySession((prev) => ({ ...prev, [created.id]: [] }));
+      } else if (!turnsBySession[created.id]) {
+        setTurnsBySession((prev) => ({ ...prev, [created.id]: [] }));
+      }
       setActiveId(created.id);
       writeLs(LS.session, created.id);
       writeLs(LS.harness, created.harness);
@@ -602,28 +755,46 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
   ensureSessionRef.current = ensureSession;
 
   const openSession = async (id: string) => {
-    if (id === activeId) return;
+    if (id === activeIdRef.current) {
+      openSeqRef.current += 1;
+      return;
+    }
+    const seq = ++openSeqRef.current;
     setNotice(null);
     try {
       const detail = await getAcpSession(id);
+      if (seq !== openSeqRef.current) return;
+      swapDraftFor(id);
+      const commands = detail.availableCommands ?? [];
+      if (commands.length > 0) commandsReadyRef.current.add(id);
       setTurnsBySession((prev) => ({ ...prev, [detail.id]: detail.turns }));
-      setCommandsBySession((prev) => ({ ...prev, [detail.id]: detail.availableCommands ?? [] }));
+      setCommandsBySession((prev) => ({ ...prev, [detail.id]: commands }));
       attachments.clear();
+      activeIdRef.current = detail.id;
       setActiveId(detail.id);
+      if (detail.running) setStreaming((prev) => ({ ...prev, [detail.id]: true }));
       setHarness(detail.harness);
       setModel(detail.model || "");
       setCwd(detail.cwd);
+      stickToBottomRef.current = true;
+      setShowJumpToBottom(false);
       writeLs(LS.session, detail.id);
       writeLs(LS.harness, detail.harness);
       writeLs(LS.cwd, detail.cwd);
+      focusComposer();
     } catch (err) {
-      setNotice(errorMessage(err));
+      if (seq === openSeqRef.current) setNotice(errorMessage(err));
     }
   };
 
   const handleDelete = async (id: string) => {
     try {
       await deleteAcpSession(id);
+      openSeqRef.current += 1;
+      controllersRef.current[id]?.abort();
+      delete controllersRef.current[id];
+      commandsReadyRef.current.delete(id);
+      delete draftsByKeyRef.current[id];
       setSessions((prev) => prev.filter((s) => s.id !== id));
       setTurnsBySession((prev) => {
         const next = { ...prev };
@@ -640,7 +811,10 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
         delete next[id];
         return next;
       });
-      if (activeId === id) clearToDraft();
+      if (activeIdRef.current === id) {
+        activeIdRef.current = null;
+        clearToDraft();
+      }
     } catch (err) {
       setNotice(errorMessage(err));
     }
@@ -688,7 +862,12 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
         blocks: [],
         status: "running",
       };
+      stickToBottomRef.current = true;
+      setShowJumpToBottom(false);
       setTurnsBySession((prev) => ({ ...prev, [sid]: [...(prev[sid] ?? []), exchange] }));
+      draftRef.current = "";
+      draftsByKeyRef.current[sid] = "";
+      draftsByKeyRef.current.__new__ = "";
       setDraft("");
       attachments.clear();
       setStreaming((prev) => ({ ...prev, [sid]: true }));
@@ -712,6 +891,8 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
           if (event === "ping") continue;
           if (event === "commands") {
             const commands = Array.isArray(data.commands) ? (data.commands as AcpAvailableCommand[]) : [];
+            commandsReadyRef.current.add(sid);
+            commandsBySessionRef.current = { ...commandsBySessionRef.current, [sid]: commands };
             setCommandsBySession((prev) => ({ ...prev, [sid]: commands }));
             continue;
           }
@@ -778,7 +959,14 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
     }
   };
 
-  const grouped = useMemo(() => groupByWorkspace(sessions), [sessions]);
+  const visibleSessions = useMemo(
+    () =>
+      sessions.filter(
+        (s) => s.turnCount > 0 || Boolean(streaming[s.id]) || (turnsBySession[s.id]?.length ?? 0) > 0,
+      ),
+    [sessions, streaming, turnsBySession],
+  );
+  const grouped = useMemo(() => groupByWorkspace(visibleSessions), [visibleSessions]);
   const headerHarnessId = selectedHarnessId || harness;
   const headerHarness = harnesses.find((h) => h.id === headerHarnessId) ?? currentHarness;
   const modelOptions = (() => {
@@ -788,10 +976,8 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
   })();
 
   const triggerSources = useMemo<ComposerMenuSource[]>(() => {
-    const slash: ComposerMenuSource = {
-      trigger: "/",
-      maxPerSection: 20,
-      items: activeCommands.map((command) => ({
+    const commandItems = (commands: readonly AcpAvailableCommand[]) =>
+      commands.map((command) => ({
         id: `cmd-${command.name}`,
         trigger: "/",
         title: `/${command.name}`,
@@ -800,15 +986,41 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
         hint: command.input?.hint ? ` ${command.input.hint}` : undefined,
         section: "ACP 命令",
         keywords: [command.name, command.description || ""],
-      })),
-    };
+      }));
+    const slash: ComposerMenuSource =
+      activeCommands.length > 0
+        ? {
+            trigger: "/",
+            maxPerSection: 20,
+            items: commandItems(activeCommands),
+          }
+        : {
+            trigger: "/",
+            maxPerSection: 20,
+            // A fresh session has no commands yet: warm the ACP child on first
+            // slash trigger instead of showing an empty menu forever.
+            items: async (_query, { signal }) => {
+              if (signal.aborted) return [];
+              const commands = await loadCommandsForSlash();
+              if (signal.aborted) return [];
+              return commandItems(commands);
+            },
+          };
     const mention: ComposerMenuSource = {
       trigger: "@",
       maxPerSection: 40,
       items: async (query, { signal }) => {
         try {
-          const sid = activeIdRef.current ?? (await ensureSessionRef.current());
-          const files = await listAcpFiles(sid, query, signal);
+          const sid = activeIdRef.current;
+          let files: AcpFileSuggestion[];
+          if (sid) {
+            files = await listAcpFiles(sid, query, signal);
+          } else {
+            const cfg = configRef.current;
+            const targetCwd = cfg.cwd.trim() || cfg.defaultCwd;
+            if (!targetCwd) return [];
+            files = await listAcpDraftFiles(targetCwd, query, signal);
+          }
           return files
             .filter((file) => file.kind === "file")
             .map((file) => ({
@@ -820,13 +1032,14 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
               section: "工作区文件",
               keywords: [file.name],
             }));
-        } catch {
+        } catch (err) {
+          if (!signal.aborted) setNotice(errorMessage(err));
           return [];
         }
       },
     };
     return [slash, mention];
-  }, [activeCommands]);
+  }, [activeCommands, loadCommandsForSlash]);
 
   return (
     <div
@@ -894,12 +1107,13 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
                     tabIndex={0}
                     onClick={() => void openSession(s.id)}
                     onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
                         void openSession(s.id);
                       }
                     }}
-                    className={`group flex cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 text-left transition-colors ${
+                    className={`group flex cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${
                       isActive ? "bg-primary/10 text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
                     }`}
                     data-testid={`acp-session-item-${s.id}`}
@@ -908,7 +1122,7 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
                     <MessageSquarePlus className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        <span className="truncate text-xs font-medium">{s.title || "新对话"}</span>
+                        <span className="truncate text-xs font-medium" title={s.title || "新对话"}>{s.title || "新对话"}</span>
                         {isRunning && (
                           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] text-primary">
                             <Loader2 className="h-2.5 w-2.5 animate-spin" /> 运行
@@ -931,9 +1145,11 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
+                        if (isRunning && !window.confirm(`会话「${s.title || "新对话"}」正在生成，删除会立即停止本轮生成。确定删除？`)) return;
+                        if (!isRunning && !window.confirm(`确定删除会话「${s.title || "新对话"}」？消息和附件会一并删除，且不可恢复。`)) return;
                         void handleDelete(s.id);
                       }}
-                      className="rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
+                      className="shrink-0 rounded p-1 text-muted-foreground opacity-50 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100"
                       title="删除会话"
                       aria-label="删除会话"
                     >
@@ -1035,19 +1251,21 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
               新会话
             </button>
           </div>
-          {activeSession && cwd !== activeSession.cwd && (
-            <div className="text-[11px] text-muted-foreground">
-              当前会话固定使用 {activeSession.cwd}；修改目录后点击“新会话”生效。
+          {activeSession && activeTurns.length > 0 && (
+            <div className="text-[11px] text-muted-foreground" data-testid="acp-session-config-hint">
+              正在查看历史会话；修改 Harness、模型或工作目录会自动开始新对话，原会话保留在左侧。
             </div>
           )}
         </header>
 
-        <div
-          ref={scrollRef}
-          className="flex-1 overflow-auto px-4 py-4"
-          data-testid="acp-transcript"
-        >
-          {loading ? (
+        <div className="relative flex min-h-0 flex-1">
+          <div
+            ref={scrollRef}
+            onScroll={handleTranscriptScroll}
+            className="min-h-0 flex-1 overflow-auto px-4 py-4"
+            data-testid="acp-transcript"
+          >
+            {loading ? (
             <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" /> 正在连接 Facet ACP 对话…
             </div>
@@ -1120,6 +1338,19 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
               ))}
             </div>
           )}
+          </div>
+          {showJumpToBottom && (
+            <button
+              type="button"
+              onClick={scrollTranscriptToBottom}
+              className="absolute bottom-3 right-4 z-10 inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-[11px] text-foreground shadow-md transition-colors hover:bg-muted"
+              data-testid="acp-jump-to-bottom"
+              title="回到底部"
+            >
+              <ArrowDown className="h-3 w-3" aria-hidden />
+              回到底部
+            </button>
+          )}
         </div>
 
         {notice && (
@@ -1134,7 +1365,10 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
         <footer className="border-t border-border p-3">
           <ChatComposer
             value={draft}
-            onChange={setDraft}
+            onChange={(next) => {
+              draftRef.current = next;
+              setDraft(next);
+            }}
             onSend={() => void handleSend()}
             onStop={() => void handleCancel()}
             sending={activeStreaming}
