@@ -36,8 +36,116 @@ async function facetHelpers(provided = null) {
   return import("./facet.js");
 }
 
+// ── pack + role context (openspec: facet-work-duty-executor 1.1) ────────────
+// A duty session must speak the SAME context `facet chat --pack --agent` speaks:
+// the role's persona on `_meta.systemPrompt.append`, the pack's skills, and the
+// pack + platform-obligation `mcpServers` rows on `session/new`. That assembly
+// already exists in facet.js (resolvePack / preparePackTurn / packMcpPlan) — a
+// second copy here would be a second source of truth, so it is reused as-is.
+//
+// facet.js is mid-evaluation when `facet work` is reached through its main
+// interception (top-level await on the dynamic import), so awaiting an
+// `import("./facet.js")` from THAT path would deadlock. The caller therefore
+// injects these helpers — either as `opts.packTools` or on the same
+// `opts.acp` object it already passes for `openAcpSession`. Only when nothing
+// is injected (direct import in tests / non-CLI callers) do we import.
+const PACK_TOOL_NAMES = ["resolvePack", "preparePackTurn", "packMcpPlan"];
+
+function hasPackTools(candidate) {
+  return Boolean(candidate) && PACK_TOOL_NAMES.every((name) => typeof candidate[name] === "function");
+}
+
+async function packHelpers(injected = null, { allowImport = true } = {}) {
+  if (hasPackTools(injected)) return injected;
+  if (!allowImport) {
+    // Called from inside facet.js's own main interception with only the ACP
+    // helpers injected: importing "./facet.js" back would wait on a module that
+    // is waiting on us. Fail loudly instead of deadlocking.
+    throw workError(
+      "PACK_CONTEXT_UNAVAILABLE",
+      "pack context needs facet.js pack helpers (resolvePack / preparePackTurn / packMcpPlan): pass them via opts.packTools (or on opts.acp) — importing facet.js from its own command dispatch would deadlock",
+    );
+  }
+  return import("./facet.js");
+}
+
+/**
+ * Build the pack+role half of one work/duty session: persona system prompt,
+ * materialized skills, and the single MCP plan whose rows go to `session/new`.
+ * Pure w.r.t. the session — nothing is opened here, so a caller can refuse a
+ * broken pack (unknown role, dead MCP plan) BEFORE spawning an agent.
+ */
+export async function buildPackSessionContext({
+  packRef,
+  agentId = null,
+  harness,
+  cwd,
+  base = null,
+  tools = null,
+  allowImport = true,
+  mcpKey,
+  env = process.env,
+} = {}) {
+  if (typeof packRef !== "string" || !packRef.trim()) return null;
+  const facet = await packHelpers(tools, { allowImport });
+  const pack = base
+    ? await facet.resolvePack(packRef, { base })
+    : await facet.resolvePack(packRef);
+  // The MCP bearer key is facet chat's stored wgk- key, never the pack's own.
+  // `mcpKey: undefined` means "resolve it"; an explicit null (tests) sends rows
+  // without an Authorization header instead of reaching for the real store.
+  let key = mcpKey;
+  if (key === undefined) {
+    key = null;
+    if (typeof facet.loadCredentials === "function") {
+      try { key = (await facet.loadCredentials())?.key ?? null; } catch { key = null; }
+    }
+  }
+  // Same rule as facet chat: the CDP bridge (scripts/acp-cdp-bridge.mjs) drops
+  // `session/new.mcpServers` on the floor, so obligation rows are not sent —
+  // an honest "not mounted" instead of rows that vanish.
+  const bridgeBin = typeof env?.FACET_ACP_BIN === "string" ? env.FACET_ACP_BIN : "";
+  const cdpBridge = /acp-cdp-bridge/i.test(path.basename(bridgeBin || ""));
+  const mcpPlan = facet.packMcpPlan({
+    harness,
+    mcpServers: Array.isArray(pack?.manifest?.mcpServers) ? pack.manifest.mcpServers : [],
+    key,
+    env,
+    cwd,
+    ...(cdpBridge
+      ? { obligations: { httpRows: [], stdioRows: [], wired: [], skipped: [{ name: "obligations", reason: "cdp-bridge-no-mcp" }] } }
+      : {}),
+  });
+  const capability = await facet.preparePackTurn({
+    packRef,
+    pack,
+    agentId,
+    work: cwd,
+    flag: "--agent",
+    mcpPlan,
+    ...(base ? { base } : {}),
+  });
+  return {
+    pack: {
+      id: pack.id,
+      name: pack.name,
+      version: pack.version,
+      agent: { id: capability.agent.id, name: capability.agent.name ?? capability.agent.id },
+      persona: capability.persona,
+      source: pack.source?.kind ?? null,
+    },
+    systemPrompt: capability.systemPrompt,
+    capability,
+    mcpPlan,
+  };
+}
+
 const WORK_ACP_SPEC_ENV = "FACET_WORK_ACP_SPEC";
 const WORK_ACP_BIN_ENV = "FACET_ACP_BIN";
+
+function nonEmptyString(value) {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
 
 /** Root for the facet work book: --root > FACET_ROOT > ~/.facet. */
 export function resolveWorkRoot({ root = null, env = process.env, home = os.homedir() } = {}) {
@@ -354,6 +462,38 @@ export async function openWorkHarnessSession(task, opts = {}) {
     throw harnessNotAllowed(agent.harness, allowedHarnesses, { source: agent.origin ?? agent.source ?? "resolved" });
   }
   const credential = await workCredentialFor(agent, { env, acp: opts.acp ?? null });
+
+  // pack + role context is OPTIONAL: a plain harness card must send exactly the
+  // session/new it sent before this change (no `_meta.systemPrompt.append`, no
+  // MCP rows beyond what the agent itself brings). A duty card names a pack and
+  // the resolved role rides that pack's persona — same assembly as `facet chat`.
+  const packRef = nonEmptyString(opts.pack) ?? nonEmptyString(cardInput.pack);
+  const roleId = nonEmptyString(opts.agent) ?? nonEmptyString(opts.role);
+  const packContext = packRef
+    ? await buildPackSessionContext({
+      packRef,
+      agentId: roleId,
+      harness: agent.harness,
+      cwd,
+      base: opts.base ?? null,
+      tools: opts.packTools ?? opts.acp ?? null,
+      // The CLI path injects ACP helpers ⇒ facet.js is mid-evaluation ⇒ never
+      // import it back (see packHelpers). Direct callers get the import.
+      allowImport: !opts.acp,
+      mcpKey: Object.prototype.hasOwnProperty.call(opts, "mcpKey") ? opts.mcpKey : undefined,
+      env,
+    })
+    : null;
+  if (packContext?.mcpPlan?.mode === "unavailable") {
+    // Declared MCP that cannot be carried must be refused BEFORE session/new —
+    // never a silent "no MCP" session the prompt described as connected (the
+    // same contract facet chat enforces).
+    throw workError(
+      "ACP_MCP_UNAVAILABLE",
+      `ACP_MCP_UNAVAILABLE: harness=${agent.harness} declared=${packContext.mcpPlan.declared ?? 0} reason=${packContext.mcpPlan.reason ?? "unavailable"} — session not opened`,
+    );
+  }
+
   const sessionId = `facet-work-${task?.id ?? "task"}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const { openAcpSession } = await facetHelpers(opts.acp ?? null);
   const opened = await openAcpSession({
@@ -363,9 +503,31 @@ export async function openWorkHarnessSession(task, opts = {}) {
     sessionId,
     harness: agent.harness,
     agent,
+    ...(packContext?.systemPrompt ? { systemPrompt: packContext.systemPrompt } : {}),
+    ...(Array.isArray(packContext?.mcpPlan?.rows) && packContext.mcpPlan.rows.length > 0
+      ? { mcpServers: packContext.mcpPlan.rows }
+      : {}),
   });
   if (!opened) {
     throw workError("NO_EXECUTOR", `no ACP agent available for harness '${agent.harness}'`);
   }
-  return { session: opened.session, harness: agent.harness, agent: opened.agent, sessionId: opened.sessionId };
+  return {
+    session: opened.session,
+    harness: agent.harness,
+    agent: opened.agent,
+    sessionId: opened.sessionId,
+    ...(packContext
+      ? {
+        pack: packContext.pack,
+        systemPrompt: packContext.systemPrompt,
+        mcp: {
+          mode: packContext.mcpPlan?.mode ?? null,
+          declared: packContext.mcpPlan?.declared ?? 0,
+          unresolved: packContext.mcpPlan?.unresolved ?? 0,
+          rows: (packContext.mcpPlan?.rows ?? []).map((row) => row?.name ?? null).filter(Boolean),
+          obligations: packContext.mcpPlan?.obligations ?? { wired: [], skipped: [] },
+        },
+      }
+      : {}),
+  };
 }
