@@ -41,8 +41,8 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-18
+version: 3
+updated: 2026-12-24
 
 vision: >-
   每个 agent 与 agent 团队都带着一份可判、可收窄、可撤销、可审计的授权运行：
@@ -266,3 +266,6 @@ history:
   - version: 2
     date: 2026-12-24
     note: 用户强调「权限管理与 API 分层」后补 us-rbac-api-projection（同一策略双视图投影），七故事变八故事。同日起按 Tide 特殊处置（fix 车道）落地地基：统一裁决点 lib/rbac-decision.js、策略/决策 PG 面 facet/rbac-routes.js、/api 写方法闸、#/rbac 可见面，并在运行中的 facet(3155) 现场实测 501→403→撤销→501。
+  - version: 3
+    date: 2026-12-24
+    note: 剩余六切片全部落地并推 origin/main（a4a6bbbc77，快照 1dafaf72）：岗位继承收窄 lib/rbac-roles.js、packs∩四层闸 lib/rbac-toolface.js、目录读写强制 facet/acp-chat.js #fsGate、业务 API 动作级 lib/rbac-business-api.js、CRUD 生成内嵌 lib/rbac-crud-gen.js、双视图投影 lib/rbac-resource-catalog.js + lib/rbac-projection.js；证据：单测 29/29 + acp-chat 6/6、本地 3155 E2E 16/16、真浏览器 BROWSER_CHECK_OK 17 条。change agent-rbac-decision-point 已归档并写 next.md；本域未走 Tide 台账，board 判词仍按台账（不手改 status: verified）。
