@@ -159,7 +159,7 @@ export function buildAssistantContext({ slots = null, metrics = null, retro = nu
     if (retro.bucket) {
       lines.push(`最新日桶=${retro.bucket}`);
       lines.push(
-        `收尾ok率=${fmtPct(m.settle_ok_rate)} 一次通过率=${fmtPct(m.first_pass_rate)} 返工率=${fmtPct(m.rework_rate)} gate通过率=${fmtPct(m.gate_pass_rate)} 收尾总数=${fmtNum(m.settled_total)} 收尾ok=${fmtNum(m.settled_ok)} 返工卡=${fmtNum(m.rework_cards)} 一次通过卡=${fmtNum(m.first_pass_cards)} gate判定/通过=${fmtNum(m.gate_total)}/${fmtNum(m.gate_pass)} 超时事件=${fmtNum(m.timeout_events)}`,
+        `收尾ok率=${fmtPct(m.settle_ok_rate)} 一次通过率=${fmtPct(m.first_pass_rate)} 返工率=${fmtPct(m.rework_rate)} 代码级gate通过率=${fmtPct(m.gate_pass_code)} 审核通过率=${fmtPct(m.review_pass_rate)} 收尾总数=${fmtNum(m.settled_total)} 收尾ok=${fmtNum(m.settled_ok)} 返工卡=${fmtNum(m.rework_cards)} 一次通过卡=${fmtNum(m.first_pass_cards)} gate判定/通过=${fmtNum(m.gate_total)}/${fmtNum(m.gate_pass)} CI噪声gate=${fmtNum(m.gate_infra_red)} 超时事件=${fmtNum(m.timeout_events)}`,
       );
       const blocks = Array.isArray(retro.top_block_reasons) ? retro.top_block_reasons.slice(0, 6) : [];
       if (blocks.length) lines.push(`主阻塞原因：${blocks.map((b) => `${b.key ?? b.reason ?? "?"}(${b.count ?? "?"})`).join("、")}`);

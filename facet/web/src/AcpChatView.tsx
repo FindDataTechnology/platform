@@ -948,6 +948,14 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
     focusComposer();
   };
 
+  const handleContinueOutcome = (prompt: string) => {
+    writeLs(LS.cwd, cwd);
+    if (activeIdRef.current) clearToDraft();
+    const existing = draftRef.current.trim();
+    applyDraft(existing ? `${existing}\n\n${prompt}` : prompt);
+    focusComposer();
+  };
+
   const ensureSession = async (): Promise<string> => {
     if (activeIdRef.current) return activeIdRef.current;
     // Multiple files staged in parallel (or a file picked while a first turn
@@ -1980,6 +1988,7 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
           onClose={closeWorkspace}
           sessionId={activeId}
           refreshKey={`${activeId ?? ""}:${activeTurns.length}:${activeStreaming ? "streaming" : "idle"}`}
+          onContinueOutcome={handleContinueOutcome}
         />
       ) : null}
     </div>

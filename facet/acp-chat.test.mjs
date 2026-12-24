@@ -1596,7 +1596,9 @@ test("outcomes routes: session projection, workspace aggregation, errors and aut
       ["acp-out-b", "acp-out-a"],
     );
     assert.equal(wsDoc.title, "方案 B");
-    assert.ok(workspaceBody.outcomes.some((o) => o.kind === "memory" && o.status === "recorded"));
+    const workspaceMemory = workspaceBody.outcomes.find((o) => o.kind === "memory" && o.status === "recorded");
+    assert.ok(workspaceMemory);
+    assert.equal(workspaceMemory.memoryContent, "偏好：产出物优先");
     assert.equal(workspaceBody.resource.sessionCount, 2);
     assert.equal(workspaceBody.resource.turnCount, 2);
     assert.equal(workspaceBody.resource.durationMs, 900);
