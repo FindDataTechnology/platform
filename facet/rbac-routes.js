@@ -23,6 +23,11 @@ import {
   evaluate,
   validatePolicy,
 } from "../lib/rbac-decision.js";
+import { parseRolePrincipalId, roleScopeReport, validateRoleDeclaration } from "../lib/rbac-roles.js";
+import { effectiveToolFace, evaluateToolCall, patternMatchesTool } from "../lib/rbac-toolface.js";
+import { evaluateDirAccess } from "../lib/rbac-directory.js";
+import { mcpToolsForPrincipal, projectViews } from "../lib/rbac-projection.js";
+import { RESOURCE_CATALOG } from "../lib/rbac-resource-catalog.js";
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const METHOD_ACTION = {
@@ -237,12 +242,34 @@ export function principalFromRequest(req, resolveUser) {
       kind: "agent",
       id: agentId,
       teamId: req.get("x-facet-team-id") || null,
+      roleId: req.get("x-facet-role-id") || null,
       ownerId: req.get("x-facet-agent-owner") || null,
     };
   }
   const user = typeof resolveUser === "function" ? resolveUser(req) : null;
   if (user?.email) return { kind: "user", id: user.email };
   return null;
+}
+
+/** 读面查询里的主体写法：`agent:legal-1` / `user:owner@local`，缺省回退到请求主体。 */
+function principalFromQuery(req, resolveUser) {
+  const raw = typeof req.query?.principal === "string" ? req.query.principal.trim() : "";
+  if (raw) {
+    const i = raw.indexOf(":");
+    if (i > 0) {
+      const kind = raw.slice(0, i);
+      const id = raw.slice(i + 1);
+      return {
+        kind,
+        id,
+        teamId: req.query?.teamId || null,
+        roleId: req.query?.roleId || null,
+        ownerId: req.query?.ownerId || null,
+      };
+    }
+    return { kind: "agent", id: raw, teamId: req.query?.teamId || null, roleId: req.query?.roleId || null };
+  }
+  return principalFromRequest(req, resolveUser);
 }
 
 /**
@@ -365,6 +392,25 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null } =
     const policy = { mode: "shadow", ...body };
     if (!policy.id) policy.id = randomUUID();
     try {
+      // 岗位声明规范化 + 保存期对拍（us-rbac-role-inheritance A2）：
+      // 岗位声明只能是团队授权的子集，超出条目逐条点名拒收，不静默截断。
+      if (policy.principal?.kind === "role") {
+        const parsed = parseRolePrincipalId(policy.principal.id);
+        const teamId = body.teamId || parsed.teamId;
+        if (teamId && !parsed.teamId) policy.principal = { ...policy.principal, id: `${teamId}:${parsed.roleId}` };
+        if (teamId) {
+          const policies = await store.livePolicies();
+          const check = validateRoleDeclaration({ policies, teamId, declaration: policy });
+          if (!check.ok) {
+            return res.status(400).json({
+              ok: false,
+              code: "ROLE_OUT_OF_TEAM_SCOPE",
+              error: `岗位声明超出团队 ${teamId} 的授权范围：${check.violations.map((v) => `${v.action} ${v.resource}`).join("、")}`,
+              violations: check.violations,
+            });
+          }
+        }
+      }
       const saved = await store.upsertPolicy(policy, { actor: actor(req) });
       res.status(201).json({ ok: true, policy: saved });
     } catch (e) {
@@ -415,5 +461,145 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null } =
     } catch (e) {
       res.status(500).json({ ok: false, error: e.message });
     }
+  });
+
+  // 单一裁决入口（跨系统用）：业务 API（ERP 账簿等）不再自己判权限，调这里拿裁决，
+  // 同时把决策落进统一日志 —— 403 也能按 principal 查到（us-rbac-business-api A2）。
+  // 这里默认 fail-closed（defaultEffect='deny'）：业务动作必须被明确授权。
+  app.post("/api/rbac/authorize", async (req, res) => {
+    if (!requireUser(req, res)) return;
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    try {
+      const principal = body.principal ?? principalFromRequest(req, resolveUser);
+      const policies = await store.livePolicies();
+      const result = evaluate({
+        principal,
+        action: body.action,
+        resource: body.resource,
+        policies,
+        defaultEffect: body.defaultEffect === "allow" ? "allow" : "deny",
+      });
+      const record = decisionRecord(result, {
+        channel: body.channel || "business-api",
+        requestId: req.get?.("x-request-id") || null,
+      });
+      await store.recordDecision(record).catch(() => {});
+      res.json({
+        ok: true,
+        recorded: true,
+        decision: result.decision === true,
+        verdict: result.verdict,
+        enforced: result.enforced === true,
+        policyId: result.policyId ?? null,
+        reason: result.reason,
+        mode: result.mode ?? null,
+        principal,
+        action: result.action,
+        resource: result.resource,
+      });
+    } catch (e) {
+      res.status(500).json({ ok: false, error: e.message });
+    }
+  });
+
+  // 双视图投影（us-rbac-api-projection）：同一策略，人类视图 vs Agent 视图。
+  app.get("/api/rbac/views", async (req, res) => {
+    if (!requireUser(req, res)) return;
+    try {
+      const principal = principalFromQuery(req, resolveUser);
+      const policies = await store.livePolicies();
+      const views = projectViews({ principal, policies });
+      if (req.query?.view === "human") return res.json({ ok: true, principal, view: views.human });
+      if (req.query?.view === "agent") return res.json({ ok: true, principal, view: views.agent });
+      res.json({ ok: true, ...views });
+    } catch (e) {
+      res.status(500).json({ ok: false, error: e.message });
+    }
+  });
+
+  // MCP 工具清单由 Agent 能力视图派生（入参 schema 来自资源动作定义，不由 server 自定）。
+  app.get("/api/rbac/mcp-tools", async (req, res) => {
+    if (!requireUser(req, res)) return;
+    try {
+      const principal = principalFromQuery(req, resolveUser);
+      const policies = await store.livePolicies();
+      const tools = mcpToolsForPrincipal({
+        principal,
+        policies,
+        serverName: typeof req.query?.server === "string" && req.query.server ? req.query.server : "facet",
+      });
+      res.json({ ok: true, principal, server: req.query?.server || "facet", tools, count: tools.length });
+    } catch (e) {
+      res.status(500).json({ ok: false, error: e.message });
+    }
+  });
+
+  // 岗位范围报告：声明是否全部落在团队授权内（越界条目点名）。
+  app.get("/api/rbac/role-scope", async (req, res) => {
+    if (!requireUser(req, res)) return;
+    try {
+      const policies = await store.livePolicies();
+      const report = roleScopeReport({ policies, teamId: req.query?.teamId, roleId: req.query?.roleId });
+      res.json({ ok: true, ...report });
+    } catch (e) {
+      res.status(500).json({ ok: false, error: e.message });
+    }
+  });
+
+  // 目录访问裁决（读/写分开、默认拒绝）；acp-chat 的 fs 请求走同一个 evaluateDirAccess。
+  app.post("/api/rbac/dir-check", async (req, res) => {
+    if (!requireUser(req, res)) return;
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    try {
+      const principal = body.principal ?? principalFromRequest(req, resolveUser);
+      const policies = await store.livePolicies();
+      const out = evaluateDirAccess({ principal, action: body.action, path: body.path, policies });
+      res.json({ ok: true, ...out });
+    } catch (e) {
+      res.status(500).json({ ok: false, error: e.message });
+    }
+  });
+
+  // 生效工具面：pack ∩ persona ∩ 策略（团队/岗位）取交集，附带一次可选调用裁决。
+  app.post("/api/rbac/toolface", async (req, res) => {
+    if (!requireUser(req, res)) return;
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    try {
+      const principal = body.principal ?? principalFromRequest(req, resolveUser);
+      const policies = await store.livePolicies();
+      const face = effectiveToolFace({
+        packAllowTools: body.packAllowTools,
+        personaTools: body.personaTools,
+        policies,
+        principal,
+        extraLayers: body.extraLayers,
+      });
+      const out = { ok: true, principal, face };
+      if (typeof body.tool === "string" && body.tool) {
+        const compiled = evaluateToolCall({
+          principal,
+          tool: body.tool,
+          policies,
+          pack: { allowTools: body.packAllowTools, requiredGroups: body.requiredGroups },
+          accountGroups: body.accountGroups,
+          persona: { tools: body.personaTools },
+          extraLayers: body.extraLayers,
+        });
+        out.call = {
+          allowed: compiled.allowed,
+          stage: compiled.stage ?? null,
+          reason: compiled.reason ?? null,
+          inFace: face.tools === null ? true : face.tools.some((p) => patternMatchesTool(p, body.tool)),
+        };
+      }
+      res.json(out);
+    } catch (e) {
+      res.status(500).json({ ok: false, error: e.message });
+    }
+  });
+
+  app.get("/api/rbac/catalog", (req, res) => {
+    if (!requireUser(req, res)) return;
+    res.json({ ok: true, catalog: RESOURCE_CATALOG });
   });
 }
