@@ -2133,6 +2133,7 @@ const MIGRATIONS = [
     // on chat_messages. Additive and nullable — pre-existing rows read NULL and surface as
     // "unreported" rather than fabricated zeros. JSON text mirrors the `blocks` column pattern.
     apply: (db) => {
+      if (!migrationTableExists(db, "chat_messages")) return;
       const cols = new Set(db.prepare("PRAGMA table_info(chat_messages)").all().map((c) => c.name));
       if (!cols.has("meta")) db.exec(`ALTER TABLE chat_messages ADD COLUMN meta TEXT`);
     },

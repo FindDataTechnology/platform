@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { tabFocusStep } from "../web/src/lib/tabsCore.ts";
-import { toastReduce, TOAST_TTL, TOAST_MAX_VISIBLE } from "../web/src/lib/toastCore.ts";
+import { toastReduce, TOAST_TTL, TOAST_MAX_VISIBLE } from "../web/src/ds/blocks/toast-core.ts";
 
 const read = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), "utf8");
 
@@ -63,7 +63,7 @@ test("error outdwells success and info (spec floor)", () => {
 
 // ── confirm dialog: the safe-side focus default is a DOM-order property ─────
 test("ConfirmDialog wires cancel before confirm in DOM order", () => {
-  const src = read("../web/src/components/ui/confirm-dialog.tsx");
+  const src = read("../web/src/ds/blocks/confirm-dialog.tsx");
   const cancel = src.indexOf("{cancelLabel}");
   const confirm = src.indexOf("{confirmLabel}");
   assert.ok(cancel > 0 && confirm > 0, "both labels render");
@@ -71,7 +71,7 @@ test("ConfirmDialog wires cancel before confirm in DOM order", () => {
 });
 
 test("Toast v2 host exists with close affordance and no hard-coded copy", () => {
-  const src = read("../web/src/components/ui/toast.tsx");
+  const src = read("../web/src/ds/blocks/toast.tsx");
   assert.match(src, /closeLabel/);
   assert.doesNotMatch(src, /"[^"\n]*[一-鿿][^"\n]*"/, "no zh literals in the primitive");
 });
