@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 52
-updated: 2026-12-23
+version: 53
+updated: 2026-12-24
 vision: tide 是「人给意图、机器给证据」的开发舰队：目标写成产品蓝图与用户故事，故事拆成 change 与卡，卡在隔离树里并行实施，完成由确定性 gate 判，合并只在 implement/review/verify 三行证据齐备时放行；任何时刻的进度与证据都能从台账读出。
 problem: 直到今天，tide 的机制全部长在代码与台账里，没有故事级的承诺载体：派发、实施、验证、 合并准入、预算各自有命令，却没有任何一处回答「tide 向使用者承诺了什么、哪条已验证、 缺口在哪」。后果是所有自修只有机制面登记，蓝图看板永远不覆盖 tide 自身；机制退化 （例如 gate 长期 0 次 pass、unknown 被折算成 pass）也没有故事级判据能红。
 outcomes:
@@ -1149,7 +1149,35 @@ user_stories:
     given: 既有 change 从 openspec 文件回填迁入 changes 表
     when: 回填两次并派生调度计划（pull-plan）
     then: 回填幂等、行为等价；pull-plan 从 PG 派生且不再有 change-level mode 判定；旧实现下该例变红
+- id: us-tide-read-surface-truth
+  title: 读面说真话：默认 CLI 与泵读同一本活台账，gate 批量读不被大 detail 打穿
+  as_a: 操作者
+  i_want: 交互 shell 里不带任何 env 的 tide status/list 也读泵正在写的活台账（并首屏标出数据源），gate 批量读只搬 verdict+checks 不被 64MB pg-sync 帧打穿
+  so_that: 调查进度时不会把冻结 sqlite 快照当成现状（误判「tide 没在派新任务」），blueprint board / admit 的 gateSource 不会因历史大 detail 变成 unavailable
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  links:
+    changes:
+    - tide-read-surface-unification
+  acceptance:
+  - id: A1
+    given: 终端没导出 TIDE_PG_*，本机存在 ~/.facet/tide-pg.env 指向 tide 库
+    when: 运行 tide status
+    then: "首屏 data: 行显示 postgres <user>@<host>:<port>/<db>（不是 sqlite 快照），且当日波次（含 add-facet-comm-center）可见；删掉文件后同一命令 data: 行改显 sqlite 快照并带提示"
+  - id: A2
+    given: 真实子进程带 TIDE_DB=<tmp>/tide.db，或测试进程内以 env 对象调 pgUrl()
+    when: 解析 PG 连接串
+    then: pgUrl() 返回 null（仍走 sqlite），临时台账不被配置文件拉回 PG
+  - id: A3
+    given: 台账里 task.gate* 事件 detail 合计 133MB（file-whitelist.evidence.outside 一项 120.6MB）
+    when: 运行 gatesFromLedger（tide blueprint board / admit 的 gateSource 读面）
+    then: "返回 ok:true 且 changes/storyEvidence 可读（修复前 pg-sync response too large: 136002979 → gateSource unavailable）；不传 slimGateDetail 的默认读面 detail 原样不裁剪"
 history:
+- version: 53
+  date: '2026-12-24'
+  note: "新增 us-tide-read-surface-truth（读面统一：CLI 默认回退读 ~/.facet/tide-pg.env、tide status 首屏 data 行；gate 批量读 slimGateDetail 投影修 136MB pg-sync 帧）并登记 tide-read-surface-unification（用户授权紧急先做后补，修复已在 gitee/main）。"
 - version: 52
   date: '2026-12-23'
   note: 新增 us-tide-intra-change-parallel / us-tide-merge-queue-preview-ci / us-tide-change-db-first（change 事务化 P2–P4）并登记三个对应 change 骨架；三者均待泵 first_dispatch 排队消化（P1 在跑）。

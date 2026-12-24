@@ -328,6 +328,8 @@ const EXCLUDE_PREFIXES = [
   // 走不通（C2 的前提），而它要挡的东西只有这两个文件。
   "site-plaza/generated/snapshot.json",
   "site-plaza/deploy/",
+  "tmp/", // 临时验证产物/复现脚本（tide-verify-repro 等交付带进 git）：内含私有仓名与内网路径，非运行时代码，不进公开快照
+  "fd-infra-deploy/", // 嵌套部署仓副本（lane 误交付反复带进主树，见 27c8902a75 / 3ca8472e0f）：私有运维文件与本仓无关，不进公开快照
   "k8s/",
   "argocd/",
   "openspec/changes/", // change archives carry live-ops notes (IPs, builds)
@@ -1192,6 +1194,10 @@ function main() {
           // 2026-12-23 实测：只进 EXCLUDE_PATHS 不够——旧快照 3608e3de 里已有一份，
           // additive restore 把它原样带回来，shard6 ERR_MODULE_NOT_FOUND + shard4 孤儿 import 照红。
           "scripts/test-tide-merge-queue-preview-ci.mjs",
+          // retire-mattermost-native-delivery 已在私有主干删除这两个文件；旧公开
+          // 基座里仍有副本，additive restore 会把它们带回来，A3「模块已删除」立刻红。
+          "lib/mattermost-notify.js",
+          "lib/mattermost-notify.test.js",
         ]);
         const restore = dels.filter((d) => !DROP_FROM_BASE.has(d));
         const dropped = dels.filter((d) => DROP_FROM_BASE.has(d));
