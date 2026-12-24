@@ -37,6 +37,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { load as loadYaml } from "js-yaml";
+import { isScriptEntry } from "./lib/entrypoint.mjs";
 
 import * as declMod from "../lib/story-evidence-decl.js";
 import {
@@ -633,7 +634,7 @@ export function main(argv = process.argv.slice(2)) {
   return 1;
 }
 
-const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+const invokedDirectly = isScriptEntry("check-product-blueprint.mjs", import.meta.url);
 if (invokedDirectly) {
   process.exitCode = main();
 }

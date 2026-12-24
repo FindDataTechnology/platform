@@ -35,6 +35,7 @@ import {
   getChange,
   isChangePhase,
   listChanges,
+  setChangeDirection,
   setChangePhase,
 } from "../lib/tide-change-store.js";
 import {
@@ -155,7 +156,7 @@ scenarios:
 `;
 
 // ── 1. 迁移 SQL / 表结构 ─────────────────────────────────────────────────────
-test("tide-pg-migrate.sql：changes 表 9 列齐备，DDL 与 store ensure 一致，真 SQLite 可建表", () => {
+test("tide-pg-migrate.sql：changes 表 14 列齐备，DDL 与 store ensure 一致，真 SQLite 可建表", () => {
   const sqlText = fs.readFileSync(path.join(REPO, "scripts", "tide-pg-migrate.sql"), "utf8");
   const tableMatch = sqlText.match(/CREATE TABLE IF NOT EXISTS changes \([\s\S]*?\n\);/);
   assert.ok(tableMatch, "scripts/tide-pg-migrate.sql 未定义 changes 表");
@@ -180,6 +181,11 @@ test("tide-pg-migrate.sql：changes 表 9 列齐备，DDL 与 store ensure 一�
     "created_at",
     "updated_at",
     "landed_sha",
+    "disposition",
+    "disposition_reason",
+    "superseded_by",
+    "target_story_hash",
+    "disposition_at",
   ]);
   const idx = db
     .prepare("PRAGMA index_list(changes)")
@@ -1015,6 +1021,72 @@ test("1.3 landed/archive 状态推进写回 changes.phase 与 landed_sha（幂�
     const a2 = await writebackChangeOutcome("pg-landed-only", "archived", { db, now: () => 8100 });
     assert.equal(a2.phase, "archived");
     assert.equal(a2.landed_sha, "deadbeef");
+  } finally {
+    db.close();
+  }
+});
+
+test("setChangeDirection：keep pin hash、quarantine 不改 phase、cancelled 转终态、superseded 需后继、archived 只读", async () => {
+  const db = makeSqliteDb();
+  try {
+    await ensureChangesTable({ db });
+    await createChange({ changeId: "dir-keep", phase: "planned" }, { db, now: () => 1000 });
+    await createChange({ changeId: "dir-q", phase: "planned" }, { db, now: () => 1000 });
+    await createChange({ changeId: "dir-cancel", phase: "planned" }, { db, now: () => 1000 });
+    await createChange({ changeId: "dir-super", phase: "planned" }, { db, now: () => 1000 });
+
+    const kept = await setChangeDirection("dir-keep", {
+      disposition: "keep",
+      reason: "aligned",
+      targetStoryHash: "abc123",
+    }, { db, now: () => 2000 });
+    assert.equal(kept.disposition, "keep");
+    assert.equal(kept.target_story_hash, "abc123");
+    assert.equal(kept.phase, "planned");
+    assert.equal(kept.disposition_reason, "aligned");
+    assert.equal(kept.disposition_at, 2000);
+
+    const q = await setChangeDirection("dir-q", { disposition: "quarantine", reason: "unlinked" }, { db, now: () => 2000 });
+    assert.equal(q.disposition, "quarantine");
+    assert.equal(q.phase, "planned");
+
+    const c = await setChangeDirection("dir-cancel", { disposition: "cancelled", reason: "direction_changed" }, { db, now: () => 2000 });
+    assert.equal(c.disposition, "cancelled");
+    assert.equal(c.phase, "cancelled");
+
+    await assert.rejects(
+      () => setChangeDirection("dir-super", { disposition: "superseded" }, { db, now: () => 2000 }),
+      (err) => err instanceof ChangeStoreError && err.code === "change_superseded_by_required",
+    );
+    const s = await setChangeDirection("dir-super", { disposition: "superseded", supersededBy: "new-change" }, { db, now: () => 2000 });
+    assert.equal(s.superseded_by, "new-change");
+    assert.equal(s.phase, "cancelled");
+
+    await assert.rejects(
+      () => setChangeDirection("dir-cancel", { disposition: "keep" }, { db, now: () => 3000 }),
+      (err) => err instanceof ChangeStoreError && err.code === "change_terminal_readonly",
+    );
+    // 幂等：同处置重复 apply 不报错
+    const cAgain = await setChangeDirection("dir-cancel", { disposition: "cancelled", reason: "direction_changed" }, { db, now: () => 3001 });
+    assert.equal(cAgain.phase, "cancelled");
+
+    await createChange({ changeId: "dir-archived", phase: "draft" }, { db, now: () => 1000 });
+    await db.query("UPDATE changes SET phase = 'archived' WHERE change_id = $1", ["dir-archived"]);
+    await assert.rejects(
+      () => setChangeDirection("dir-archived", { disposition: "keep" }, { db, now: () => 3000 }),
+      (err) => err instanceof ChangeStoreError && err.code === "change_archived_readonly",
+    );
+
+    await createChange({ changeId: "dir-landed", phase: "draft" }, { db, now: () => 1000 });
+    await setChangePhase("dir-landed", "planned", { db, now: () => 1100 });
+    await setChangePhase("dir-landed", "executing", { db, now: () => 1200 });
+    await setChangePhase("dir-landed", "verifying", { db, now: () => 1300 });
+    await setChangePhase("dir-landed", "landing", { db, now: () => 1400 });
+    await setChangePhase("dir-landed", "landed", { db, now: () => 1500 });
+    await assert.rejects(
+      () => setChangeDirection("dir-landed", { disposition: "cancelled" }, { db, now: () => 1600 }),
+      (err) => err instanceof ChangeStoreError && err.code === "change_landed_direction_locked",
+    );
   } finally {
     db.close();
   }

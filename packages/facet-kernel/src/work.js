@@ -11,6 +11,13 @@
 //     supplies the instant.
 //   · one tick source per space — a CAS tick lease; a second driver gets a
 //     structured BUSY naming the current holder.
+//   · fleet mode (`node` + `capabilities`): the same ledger, many machines.
+//     Each node ticks under its own tick lease, heartbeats into the shared
+//     `nodes` registry, claims due tasks with `holder = node` (lease
+//     generation fences late writes: an owner whose lease was taken over gets
+//     `stale_owner` instead of settling), and only claims tasks whose
+//     `requires` its capabilities satisfy (reuses `dispatch()`). No branch
+//     here names a pack: work cards, duty work and timers all take this path.
 //   · cadence is narrow and fail-closed: 5-field cron + explicit IANA tz,
 //     one absolute instant, or every N (1–200) minute/hour/day/week with an
 //     anchor. 6-field, seconds, macros and relative delays are rejected with
@@ -25,6 +32,7 @@
 //     the local store's `ledger` records.
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 // ── Closed vocabularies ─────────────────────────────────────────────────────
@@ -507,13 +515,28 @@ function normalizeRequires(requires) {
   if (requires === undefined || requires === null) return { capabilities: [], kinds: [] };
   if (typeof requires === "string") return { capabilities: [requires], kinds: [] };
   if (Array.isArray(requires)) return { capabilities: requires.map(String), kinds: [] };
-  if (!isObject(requires)) fail("INVALID_CARD", "requires must be an array or {capabilities,kinds}");
+  if (!isObject(requires)) fail("INVALID_CARD", "requires must be an array or {capabilities,kinds,project,node}");
   const capabilities = Array.isArray(requires.capabilities) ? requires.capabilities.map(String) : [];
   const kinds = Array.isArray(requires.kinds) ? requires.kinds.map(String) : [];
   for (const kind of kinds) {
     if (!EXECUTOR_KINDS.includes(kind)) fail("INVALID_CARD", `requires.kinds '${kind}' is not a known executor kind (tool|harness)`);
   }
-  return { capabilities, kinds };
+  // `project` / `node` are optional routing constraints: a project id the
+  // claiming node must host (its heartbeat advertises `projects`), and an
+  // explicit node pin. Absent keys stay absent so existing card shapes and
+  // deep-equal assertions are unchanged.
+  const out = { capabilities, kinds };
+  if (requires.project !== undefined && requires.project !== null) {
+    const project = typeof requires.project === "string" ? requires.project.trim() : "";
+    if (!project) fail("INVALID_CARD", "requires.project must be a non-empty string");
+    out.project = project;
+  }
+  if (requires.node !== undefined && requires.node !== null) {
+    const node = typeof requires.node === "string" ? requires.node.trim() : "";
+    if (!node) fail("INVALID_CARD", "requires.node must be a non-empty string");
+    out.node = node;
+  }
+  return out;
 }
 
 function normalizeListings(listings) {
@@ -537,6 +560,11 @@ export function dispatch(requires, listingsSnapshot, allowedHarnesses = null) {
     if (listing.verified !== "present") continue;
     const caps = Array.isArray(listing.capabilities) ? listing.capabilities : [];
     if (!req.capabilities.every((cap) => caps.includes(cap))) continue;
+    if (req.project) {
+      const projects = Array.isArray(listing.projects) ? listing.projects : [];
+      if (!projects.includes(req.project)) continue;
+    }
+    if (req.node && listing.id !== req.node) continue;
     if (allowed.length > 0) {
       const harness = listing.harness ?? listing.harnessName ?? null;
       if (!harness || !allowed.includes(harness)) continue;
@@ -954,6 +982,19 @@ export function validateRunCard(card) {
   };
 }
 
+function normalizeProjects(projects) {
+  if (projects === undefined || projects === null) return {};
+  if (!isObject(projects)) fail("INVALID_PROJECTS", "projects must be an object of project id → workspace path");
+  const out = {};
+  for (const [rawId, rawPath] of Object.entries(projects)) {
+    const id = String(rawId ?? "").trim();
+    if (!id) fail("INVALID_PROJECTS", "project id must be a non-empty string");
+    if (typeof rawPath !== "string" || !rawPath.trim()) fail("INVALID_PROJECTS", `project '${id}' needs a workspace path string`);
+    out[id] = rawPath.trim();
+  }
+  return out;
+}
+
 // ── Engine (D2) ────────────────────────────────────────────────────────────
 
 function _resetForCycle(task, nowMs) {
@@ -965,21 +1006,122 @@ function _resetForCycle(task, nowMs) {
 /**
  * Create the work engine. Pure state machine: the only clock is the `now`
  * passed to tick/declare/runNow. No timers, no background loop.
+ *
+ * Fleet mode: pass `node` (the node id) and optionally `capabilities` to make
+ * this engine one executor in a shared work ledger. `holder` defaults to the
+ * node id, the tick lease becomes per-node (every node gets one tick per
+ * interval instead of one driver per space), `tick()` heartbeats the node,
+ * and only tasks whose `requires` match this node's capabilities are claimed.
+ *
+ * Projects: a node may declare `projects` (project id → workspace directory on
+ * THIS machine). The heartbeat advertises the project ids; a card with
+ * `requires.project` is only claimable by a node that declared that project,
+ * and `requires.node` pins a task to one node id. `capabilities`, `projects`
+ * and `node` are all additive constraints on the same `dispatch()` filter —
+ * none of them is pack-specific.
  */
 export function createWorkEngine({
   store,
   space = "default",
-  holder = `kernel-${typeof process !== "undefined" ? process.pid : "x"}`,
+  node = null,
+  capabilities = [],
+  projects = null,
+  harness = null,
+  holder = node ?? `kernel-${typeof process !== "undefined" ? process.pid : "x"}`,
   executors = [],
   ledger = null,
   judge = null,
   tickTtlMs = 60_000,
   taskTtlMs = 300_000,
+  nodeStaleMs = null,
 } = {}) {
   if (!store || typeof store.putTask !== "function") fail("INVALID_STORE", "work engine needs a work store");
   const registry = executors && typeof executors.match === "function" ? executors : createExecutorRegistry({ executors });
   const localLedger = createLocalLedger(store);
   const ledgerSink = ledger && typeof ledger.append === "function" ? ledger : localLedger;
+
+  const nodeId = typeof node === "string" && node.trim() ? node.trim() : null;
+  const nodeCaps = Object.freeze([...new Set((Array.isArray(capabilities) ? capabilities : []).map(String))].sort());
+  // project id → workspace path ON THIS NODE. Only the ids travel in the
+  // heartbeat/registry; the paths stay local and are consumed by the caller
+  // (the CLI uses them as the harness session cwd for that project).
+  const nodeProjects = Object.freeze(normalizeProjects(projects));
+  const nodeProjectIds = Object.freeze(Object.keys(nodeProjects).sort());
+  // Harness name this node runs (e.g. "doubao-cdp"); rides the heartbeat so the
+  // control plane can fill a card's input.harness without knowing node envs.
+  const nodeHarness = nodeId && typeof harness === "string" && harness.trim() ? harness.trim() : null;
+  // A node that has not heartbeated for 3 tick periods is stale: it may be
+  // alive with a hung event loop, but nothing should count it as a worker.
+  const staleAfterMs = Number.isFinite(nodeStaleMs) && nodeStaleMs > 0 ? Math.floor(nodeStaleMs) : 3 * tickTtlMs;
+  // Fleet mode keys the tick lease per node; local mode keeps one driver per
+  // space (unchanged: a second local driver gets BUSY naming the holder).
+  const tickLeaseKey = nodeId ? `node:${nodeId}:${space}` : space;
+
+  /** Heartbeat this node into the shared registry (no-op in local mode). */
+  function heartbeat(now = Date.now()) {
+    if (!nodeId) return null;
+    const nowMs = toMs(now);
+    const previous = typeof store.getNode === "function" ? store.getNode(nodeId) : null;
+    const record = {
+      nodeId,
+      hostname: os.hostname(),
+      os: process.platform,
+      arch: process.arch,
+      pid: typeof process !== "undefined" ? process.pid : null,
+      runtime: typeof process !== "undefined" ? process.version : null,
+      capabilities: [...nodeCaps],
+      projects: [...nodeProjectIds],
+      harness: nodeHarness,
+      heartbeatAt: nowMs,
+      firstSeenAt: previous?.firstSeenAt ?? nowMs,
+      staleAfterMs,
+    };
+    if (typeof store.putNode === "function") store.putNode(record);
+    return record;
+  }
+
+  /** The node registry with each node's status derived against `now`. */
+  function nodes({ now = Date.now() } = {}) {
+    const nowMs = toMs(now);
+    const list = typeof store.listNodes === "function" ? store.listNodes() : [];
+    return list.map((entry) => {
+      const ttl = Number.isFinite(entry.staleAfterMs) ? Number(entry.staleAfterMs) : staleAfterMs;
+      const last = Number(entry.heartbeatAt ?? 0);
+      return {
+        ...entry,
+        capabilities: Array.isArray(entry.capabilities) ? entry.capabilities : [],
+        projects: Array.isArray(entry.projects) ? entry.projects : [],
+        harness: typeof entry.harness === "string" && entry.harness ? entry.harness : null,
+        status: last + ttl >= nowMs ? "online" : "stale",
+      };
+    });
+  }
+
+  /**
+   * Can this node claim the task? Reuses the same pure `dispatch()` that
+   * picks executors for a listing snapshot, so capability semantics are one
+   * function. Local engines (no node) have no fleet restriction.
+   */
+  function nodeCanRun(task) {
+    if (!nodeId) return true;
+    const snapshot = [{ id: nodeId, verified: "present", capabilities: [...nodeCaps], projects: [...nodeProjectIds], score: 1 }];
+    try {
+      return dispatch(task?.card?.requires ?? {}, snapshot).length > 0;
+    } catch {
+      return false; // a malformed requirement never widens eligibility
+    }
+  }
+
+  /**
+   * Lease fencing: is the task lease this execution holds still the live one
+   * (same holder, same generation, not expired)? A resumed node whose lease
+   * was recovered/stolen by another node must not settle the row.
+   */
+  function ownsTaskLease(fence, nowMs) {
+    const lease = store.getLease("task", fence.key);
+    if (!lease || lease.holder !== holder || Number(lease.generation) !== Number(fence.generation)) return false;
+    return !(Number.isFinite(lease.expiresAt) && lease.expiresAt <= nowMs);
+  }
 
   function patch(task, state, extra = {}) {
     if (!WORK_STATES.includes(state)) {
@@ -1069,7 +1211,15 @@ export function createWorkEngine({
     return fresh;
   }
 
-  function settleWithEvidence(task, evidence, { nowMs, executor, catchUp = false, missed = 0, manual = false, startedAt = nowMs, windowStart = null } = {}) {
+  function settleWithEvidence(task, evidence, { nowMs, executor, catchUp = false, missed = 0, manual = false, startedAt = nowMs, windowStart = null, fence = null } = {}) {
+    // Fence first: if the task lease this execution held was taken over (or
+    // expired and released) while the executor was still running, the late
+    // draft is rejected as stale — the row belongs to whoever holds the
+    // current generation now. Never overwrite a newer owner's settlement.
+    if (fence && !ownsTaskLease(fence, nowMs)) {
+      const current = store.getTask(task.id);
+      return { taskId: task.id, state: current?.state ?? null, skipped: true, reason: "stale_owner" };
+    }
     // The persisted row is the source of truth: while an executor awaited its
     // turn, another caller may have cancelled the task (`abandoned`). An
     // in-flight cancellation wins — settlement MUST NOT flip an abandoned row
@@ -1235,6 +1385,12 @@ export function createWorkEngine({
     if (task.paused === true) {
       return { taskId: task.id, state: task.state, paused: true, skipped: true, reason: "task is paused" };
     }
+    // Fleet gate: a node must not claim (nor settle `no_executor` for) a task
+    // whose `requires` it cannot satisfy — that task belongs to another node.
+    // Local engines (no `node`) keep the old single-host behaviour.
+    if (!nodeCanRun(task)) {
+      return { taskId: task.id, state: task.state, skipped: true, reason: "capability_mismatch" };
+    }
     const startedAt = nowMs;
     const capabilityNeeds = task.card.requires.capabilities ?? [];
     const kindNeeds = task.card.requires.kinds ?? [];
@@ -1260,8 +1416,16 @@ export function createWorkEngine({
       return { taskId: task.id, state, paused: afterLease?.paused === true, skipped: true, reason: state ? `task is ${state}` : "task is gone" };
     }
     task = afterLease;
+    // The generation this execution holds the lease with: every settlement
+    // below is fenced on it, so a node that lost the lease to a takeover (or
+    // whose lease expired while it was paused) cannot write a late verdict.
+    const fence = { key: leaseKey, generation: lease.lease.generation };
     try {
       task.leaseHolder = holder;
+      // The settling pass clears `leaseHolder`; keep who last ran the card so
+      // the read face (e.g. the phone's task detail) can still say which
+      // machine executed it after it reaches a terminal state.
+      task.lastHolder = holder;
       task.leaseExpiresAt = lease.lease.expiresAt;
       patch(task, "leased", { updatedAt: nowMs });
       patch(task, "working", { updatedAt: nowMs });
@@ -1278,6 +1442,9 @@ export function createWorkEngine({
       // recurring window so the driver does not re-fire it, releases the lease,
       // and waits for `complete(id,{evidence})` — no premature commit.
       if (draftObj.deferred === true) {
+        if (!ownsTaskLease(fence, nowMs)) {
+          return { taskId: task.id, state: task.state, skipped: true, reason: "stale_owner" };
+        }
         // The persisted row is the source of truth: while an executor awaited
         // its draft, another caller may have cancelled the task (`abandoned`)
         // or otherwise transitioned it. An in-flight cancellation wins — the
@@ -1334,7 +1501,7 @@ export function createWorkEngine({
         return { taskId: task.id, state: "working", deferred: true, executor: executor.name };
       }
       return settleWithEvidence(task, draftObj, {
-        nowMs, executor, catchUp, missed, manual, startedAt, windowStart: task.nextAt ?? null,
+        nowMs, executor, catchUp, missed, manual, startedAt, windowStart: task.nextAt ?? null, fence,
       });
     } finally {
       store.releaseLease({ kind: "task", key: leaseKey, holder });
@@ -1372,11 +1539,11 @@ export function createWorkEngine({
       const evidence = { success: false, output: "", facts: { workerLost: true }, error: "worker_lost: lease expired" };
       const windowStart = deferred.windowStart ?? task.nextAt ?? null;
       const startedAt = Date.parse(deferred.startedAt) || nowMs;
-      if (task.leaseHolder) {
-        try {
-          store.releaseLease({ kind: "task", key: task.card?.workbench ?? task.id, holder: task.leaseHolder });
-        } catch { /* a competing holder keeps its own lease */ }
-      }
+      // The dead holder's task lease is deliberately NOT deleted here. It is
+      // expired, so the next claimer takes it over with generation + 1 — that
+      // bump is the fence: whatever the old holder writes after coming back
+      // (ownsTaskLease sees a different generation, or an expired lease) is
+      // rejected as stale_owner instead of settling a round it no longer owns.
       task.leaseHolder = null;
       task.leaseExpiresAt = null;
       const result = settleWithEvidence(task, evidence, {
@@ -1398,9 +1565,26 @@ export function createWorkEngine({
   const engine = {
     space,
     holder,
+    node: nodeId,
+    capabilities: nodeId ? [...nodeCaps] : null,
+    projects: nodeId ? [...nodeProjectIds] : null,
+    harness: nodeHarness,
+    /** Absolute workspace path this node declared for `project`, or null. */
+    projectPath(project) {
+      const key = typeof project === "string" ? project.trim() : "";
+      return key && Object.prototype.hasOwnProperty.call(nodeProjects, key) ? nodeProjects[key] : null;
+    },
     store,
     executors: registry,
     ledger: ledgerSink,
+    /** Register/refresh this node's heartbeat (no-op for a local engine). */
+    heartbeat(now = Date.now()) {
+      return heartbeat(now);
+    },
+    /** Node registry with derived online/stale status at `now`. */
+    nodes(options = {}) {
+      return nodes(options);
+    },
     /** Declare a task envelope. Idempotent by card id. */
     declare(card, { now = Date.now(), id = null } = {}) {
       const nowMs = toMs(now);
@@ -1599,7 +1783,10 @@ export function createWorkEngine({
      */
     async tick(now = Date.now()) {
       const nowMs = toMs(now);
-      const tickLease = store.acquireLease({ kind: "tick", key: space, holder, ttlMs: tickTtlMs, now: nowMs });
+      // Fleet mode: every tick refreshes this node's heartbeat so the registry
+      // can tell live nodes from stale ones. Local engines have no node row.
+      if (nodeId) heartbeat(nowMs);
+      const tickLease = store.acquireLease({ kind: "tick", key: tickLeaseKey, holder, ttlMs: tickTtlMs, now: nowMs });
       if (!tickLease.ok) {
         return { ok: false, code: "BUSY", space, holder: tickLease.lease?.holder ?? null, expiresAt: tickLease.lease?.expiresAt ?? null, recovered: [], triggers: [], settled: [], skipped: [] };
       }
@@ -1624,6 +1811,12 @@ export function createWorkEngine({
             } else if (current) {
               skipped.push({ taskId: task.id, reason: "busy" });
             }
+            continue;
+          }
+          if (!nodeCanRun(current)) {
+            // Another node's task: skip it whole — no missed-window count, no
+            // trigger, and above all no `no_executor` settlement on this node.
+            skipped.push({ taskId: current.id, reason: "capability_mismatch" });
             continue;
           }
           if (current.nextAt == null || Date.parse(current.nextAt) > nowMs) {
@@ -1652,9 +1845,9 @@ export function createWorkEngine({
           if (result.busy) skipped.push({ taskId: current.id, reason: "busy", holder: result.holder });
           else settled.push(result);
         }
-        return { ok: true, space, holder, now: iso(nowMs), recovered, triggers, settled, skipped };
+        return { ok: true, space, holder, node: nodeId, now: iso(nowMs), recovered, triggers, settled, skipped };
       } finally {
-        store.releaseLease({ kind: "tick", key: space, holder });
+        store.releaseLease({ kind: "tick", key: tickLeaseKey, holder });
       }
     },
     summary() {
@@ -1662,6 +1855,8 @@ export function createWorkEngine({
       return {
         space,
         holder,
+        node: nodeId,
+        capabilities: nodeId ? [...nodeCaps] : null,
         backend: store.backend ?? null,
         tasks: tasks.length,
         states: Object.fromEntries(WORK_STATES.map((state) => [state, tasks.filter((task) => task.state === state).length])),

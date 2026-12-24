@@ -1944,6 +1944,13 @@ export class AcpChatSession {
         resource: `fs:${filePath}`,
         channel: "acp-fs",
         defaultEffect: "deny",
+        context: {
+          args: { action, rawPath },
+          resource: { id: `fs:${filePath}`, path: filePath },
+          principal,
+          env: {},
+          meta: { channel: "acp-fs", sessionId: this.record?.id ?? null },
+        },
       });
       return { allowed: out?.decision === true, gated: true, reason: out?.reason ?? null, policyId: out?.policyId ?? null };
     } catch (err) {

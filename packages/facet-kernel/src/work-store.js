@@ -1,33 +1,43 @@
 // ── Work store (facet-work-route D4) ────────────────────────────────────────
 //
 // Narrow persistence seam for the work route: tasks, task leases, the tick
-// lease, run/evidence/settlement records and the local ledger. Three backends:
+// lease, run/evidence/settlement records, the local ledger and (fleet mode)
+// the node registry. Four backends:
 //
-//   sqlite  node:sqlite (Node >= 22.5, still experimental) — transactions and
-//           cross-process CAS. The default when available.
-//   jsonl   append-only event log + in-memory replay — zero experimental APIs.
-//           Single-writer by contract; a second process must not open the same
-//           file (documented in WORK_STORE_BACKENDS.singleWriter).
-//   memory  process-local, used by the side-effect-free capability probe and
-//           by tests that do not need durability.
+//   sqlite    node:sqlite (Node >= 22.5, still experimental) — transactions and
+//             cross-process CAS. The default when available.
+//   postgres  shared ledger for multi-node fleets (`--store` or
+//             FACET_WORK_STORE_URL). Same tables as sqlite, prefixed work_*;
+//             lease timing is decided by the DATABASE clock (now()), never by
+//             the calling node's clock. Sync API over a worker thread + raw v3
+//             protocol (pg-wire.js) — still zero third-party imports.
+//   jsonl     append-only event log + in-memory replay — zero experimental APIs.
+//             Single-writer by contract; a second process must not open the same
+//             file (documented in WORK_STORE_BACKENDS.singleWriter).
+//   memory    process-local, used by the side-effect-free capability probe and
+//             by tests that do not need durability.
 //
 // The kernel never imports a third-party package. `node:sqlite` is a builtin;
 // environments without it fall back to JSONL (D4).
 //
 // CAS shape (D5): `acquireLease` is one atomic step. sqlite uses BEGIN
 // IMMEDIATE so two processes racing the same key produce exactly one winner and
-// one structured BUSY carrying the current holder. Renewal is monotonic:
-// renewed_at never moves backwards and expires_at never shrinks.
+// one structured BUSY carrying the current holder. postgres does it in one
+// statement (`INSERT … ON CONFLICT DO UPDATE … WHERE expires_at <= now() …
+// RETURNING`). Renewal is monotonic: renewed_at never moves backwards and
+// expires_at never shrinks.
 
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { createSyncPgClient, parsePgUrl, redactPgUrl } from "./pg-wire.js";
 
 const require = createRequire(import.meta.url);
 
 export const WORK_STORE_BACKENDS = Object.freeze({
   sqlite: { durable: true, crossProcess: true, singleWriter: false, experimental: true },
+  postgres: { durable: true, crossProcess: true, singleWriter: false, experimental: true },
   jsonl: { durable: true, crossProcess: false, singleWriter: true, experimental: false },
   memory: { durable: false, crossProcess: false, singleWriter: false, experimental: false },
 });
@@ -112,6 +122,11 @@ function openSqlite(filePath) {
       json TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS records_kind_task ON records(kind, task_id, seq);
+    CREATE TABLE IF NOT EXISTS nodes (
+      node_id TEXT PRIMARY KEY,
+      heartbeat_at INTEGER NOT NULL,
+      json TEXT NOT NULL
+    );
   `;
   let pragmaError = null;
   for (let attempt = 0; attempt < 50; attempt += 1) {
@@ -152,6 +167,10 @@ function openSqlite(filePath) {
     releaseLease: db.prepare(`DELETE FROM leases WHERE kind = ? AND key = ? AND holder = ?`),
     append: db.prepare(`INSERT INTO records (kind, task_id, at, json) VALUES (?, ?, ?, ?)`),
     listRecords: db.prepare(`SELECT seq, json FROM records WHERE kind = ? AND (? IS NULL OR task_id = ?) ORDER BY seq`),
+    putNode: db.prepare(`INSERT INTO nodes (node_id, heartbeat_at, json) VALUES (?, ?, ?)
+      ON CONFLICT(node_id) DO UPDATE SET heartbeat_at = excluded.heartbeat_at, json = excluded.json`),
+    getNode: db.prepare(`SELECT json FROM nodes WHERE node_id = ?`),
+    listNodes: db.prepare(`SELECT json FROM nodes ORDER BY node_id`),
   };
 
   return {
@@ -216,6 +235,16 @@ function openSqlite(filePath) {
       assertRecordKind(kind);
       return stmt.listRecords.all(kind, taskId, taskId).map((row) => ({ seq: Number(row.seq), ...JSON.parse(row.json) }));
     },
+    putNode(node) {
+      stmt.putNode.run(node.nodeId, Number(node.heartbeatAt ?? Date.now()), JSON.stringify(node));
+    },
+    getNode(nodeId) {
+      const row = stmt.getNode.get(nodeId);
+      return row ? JSON.parse(row.json) : null;
+    },
+    listNodes() {
+      return stmt.listNodes.all().map((row) => JSON.parse(row.json));
+    },
     close() {
       db.close();
     },
@@ -239,6 +268,7 @@ function openJsonl(filePath) {
   const tasks = new Map();
   const leases = new Map(); // `${kind}\u0000${key}` -> lease
   const records = []; // {seq, kind, taskId, at, row}
+  const nodes = new Map(); // nodeId -> node
   let seq = 0;
 
   const leaseKey = (kind, key) => `${kind}\u0000${key}`;
@@ -264,6 +294,9 @@ function openJsonl(filePath) {
       case "record.append":
         records.push({ seq: event.seq, kind: event.kind, taskId: event.taskId ?? null, at: event.at, row: event.row });
         if (event.seq > seq) seq = event.seq;
+        break;
+      case "node.put":
+        nodes.set(event.node.nodeId, event.node);
         break;
       default:
         // Unknown op from a newer writer: fail loud rather than mis-read state.
@@ -367,6 +400,18 @@ function openJsonl(filePath) {
         .filter((record) => record.kind === kind && (taskId === null || record.taskId === taskId))
         .map((record) => ({ seq: record.seq, ...JSON.parse(JSON.stringify(record.row)) }));
     },
+    putNode(node) {
+      write({ op: "node.put", at: Number(node.heartbeatAt ?? Date.now()), node: JSON.parse(JSON.stringify(node)) });
+    },
+    getNode(nodeId) {
+      const node = nodes.get(nodeId);
+      return node ? JSON.parse(JSON.stringify(node)) : null;
+    },
+    listNodes() {
+      return [...nodes.values()]
+        .map((node) => JSON.parse(JSON.stringify(node)))
+        .sort((a, b) => String(a.nodeId).localeCompare(String(b.nodeId)));
+    },
     close() {},
   };
 }
@@ -377,6 +422,7 @@ function openMemory() {
   const tasks = new Map();
   const leases = new Map();
   const records = [];
+  const nodes = new Map();
   let seq = 0;
   const leaseKey = (kind, key) => `${kind}\u0000${key}`;
   return {
@@ -423,7 +469,212 @@ function openMemory() {
       assertRecordKind(kind);
       return records.filter((r) => r.kind === kind && (taskId === null || r.taskId === taskId)).map((r) => ({ seq: r.seq, ...JSON.parse(JSON.stringify(r.row)) }));
     },
+    putNode(node) { nodes.set(node.nodeId, JSON.parse(JSON.stringify(node))); },
+    getNode(nodeId) { const n = nodes.get(nodeId); return n ? JSON.parse(JSON.stringify(n)) : null; },
+    listNodes() {
+      return [...nodes.values()].map((n) => JSON.parse(JSON.stringify(n))).sort((a, b) => String(a.nodeId).localeCompare(String(b.nodeId)));
+    },
     close() {},
+  };
+}
+
+// ── postgres backend (shared ledger for multi-node fleets) ──────────────────
+//
+// One book, many nodes: the same tables as sqlite (work_tasks / work_leases /
+// work_records) plus the node registry (work_nodes) in a PG database that every
+// node can reach. Table names are prefixed `work_` so the ledger can live in a
+// database shared with other products (their tables sit beside it, untouched).
+//
+// Time: lease acquisition, renewal and expiry are decided by the DATABASE
+// clock (`now()`), never by the caller's `now` argument. A node whose local
+// clock is five minutes fast or slow wins and loses exactly the same races.
+// `ledgerNow()` exposes that clock for drivers that want to tick on it.
+
+const PG_NOW = "(EXTRACT(EPOCH FROM now()) * 1000)::bigint";
+
+const PG_SCHEMA_STATEMENTS = [
+  `CREATE TABLE IF NOT EXISTS work_tasks (
+    id TEXT PRIMARY KEY,
+    space TEXT NOT NULL,
+    state TEXT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    json TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS work_tasks_space_state ON work_tasks(space, state)`,
+  `CREATE TABLE IF NOT EXISTS work_leases (
+    kind TEXT NOT NULL,
+    key TEXT NOT NULL,
+    holder TEXT NOT NULL,
+    acquired_at BIGINT NOT NULL,
+    renewed_at BIGINT NOT NULL,
+    expires_at BIGINT NOT NULL,
+    generation BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (kind, key)
+  )`,
+  `CREATE TABLE IF NOT EXISTS work_records (
+    seq BIGSERIAL PRIMARY KEY,
+    kind TEXT NOT NULL,
+    task_id TEXT,
+    at BIGINT NOT NULL,
+    json TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS work_records_kind_task ON work_records(kind, task_id, seq)`,
+  `CREATE TABLE IF NOT EXISTS work_nodes (
+    node_id TEXT PRIMARY KEY,
+    heartbeat_at BIGINT NOT NULL,
+    json TEXT NOT NULL
+  )`,
+];
+
+function openPostgres(url) {
+  if (!url) {
+    throw workStoreError("PG_URL_REQUIRED", "postgres work store needs a connection URL (--store <url> or FACET_WORK_STORE_URL)");
+  }
+  let config;
+  try {
+    config = parsePgUrl(url);
+  } catch (err) {
+    throw workStoreError("PG_URL_INVALID", err?.message || String(err));
+  }
+  let client;
+  try {
+    client = createSyncPgClient(url);
+  } catch (err) {
+    throw workStoreError(err?.code || "PG_UNAVAILABLE", `cannot open postgres work store (${redactPgUrl(url)}): ${err?.message || err}`);
+  }
+  const query = (sql, params = []) => client.query(sql, params);
+  try {
+    if (config.schema) {
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(config.schema)) {
+        throw workStoreError("PG_URL_INVALID", `schema name '${config.schema}' must be a plain identifier`);
+      }
+      client.exec(`CREATE SCHEMA IF NOT EXISTS ${config.schema}`);
+      client.exec(`SET search_path TO ${config.schema}`);
+    }
+    for (const statement of PG_SCHEMA_STATEMENTS) client.exec(statement);
+  } catch (err) {
+    try { client.close(); } catch { /* keep the original error */ }
+    if (err?.code && String(err.code).length === 5) throw err; // SQLSTATE from the server
+    throw workStoreError("PG_SCHEMA_FAILED", `postgres work store schema setup failed: ${err?.message || err}`);
+  }
+
+  function readLease(kind, key) {
+    const res = query(
+      `SELECT kind, key, holder, acquired_at, renewed_at, expires_at, generation FROM work_leases WHERE kind = $1 AND key = $2`,
+      [kind, key],
+    );
+    return normalizeLease(res.rows[0] ?? null);
+  }
+
+  return {
+    backend: "postgres",
+    path: redactPgUrl(url),
+    /** The database clock in epoch ms — the only clock lease decisions trust. */
+    ledgerNow() {
+      const res = query(`SELECT ${PG_NOW} AS now`);
+      return Number(res.rows[0]?.now ?? Date.now());
+    },
+    putTask(task) {
+      query(
+        `INSERT INTO work_tasks (id, space, state, updated_at, json) VALUES ($1, $2, $3, $4::bigint, $5)
+         ON CONFLICT (id) DO UPDATE SET space = EXCLUDED.space, state = EXCLUDED.state, updated_at = EXCLUDED.updated_at, json = EXCLUDED.json`,
+        [task.id, task.space, task.state, Number(task.updatedAt ?? Date.now()), JSON.stringify(task)],
+      );
+    },
+    getTask(id) {
+      const res = query(`SELECT json FROM work_tasks WHERE id = $1`, [id]);
+      return res.rows[0] ? JSON.parse(res.rows[0].json) : null;
+    },
+    listTasks(space) {
+      const res = query(`SELECT json FROM work_tasks WHERE space = $1 ORDER BY updated_at, id`, [space]);
+      return res.rows.map((row) => JSON.parse(row.json));
+    },
+    deleteTask(id) {
+      const res = query(`DELETE FROM work_tasks WHERE id = $1 RETURNING id`, [id]);
+      return res.rows.length > 0;
+    },
+    getLease(kind, key) {
+      assertLeaseKind(kind);
+      return readLease(kind, key);
+    },
+    /**
+     * One statement, one winner. `now` is accepted for interface parity and
+     * IGNORED: expiry is judged by the database clock (`now()`), so a node
+     * with a skewed clock cannot steal a live lease or hold an expired one.
+     */
+    acquireLease({ kind, key, holder, ttlMs }) {
+      assertLeaseKind(kind);
+      if (!Number.isFinite(ttlMs) || ttlMs <= 0) throw workStoreError("INVALID_TTL", "lease ttlMs must be a positive number");
+      const res = query(
+        `INSERT INTO work_leases AS l (kind, key, holder, acquired_at, renewed_at, expires_at, generation)
+         VALUES ($1, $2, $3, ${PG_NOW}, ${PG_NOW}, ${PG_NOW} + $4::bigint, 0)
+         ON CONFLICT (kind, key) DO UPDATE SET
+           holder = EXCLUDED.holder,
+           acquired_at = EXCLUDED.acquired_at,
+           renewed_at = EXCLUDED.renewed_at,
+           expires_at = EXCLUDED.expires_at,
+           generation = l.generation + 1
+         WHERE l.expires_at <= ${PG_NOW}
+         RETURNING l.*`,
+        [kind, key, holder, Math.floor(ttlMs)],
+      );
+      if (res.rows.length === 1) return { ok: true, lease: normalizeLease(res.rows[0]) };
+      const current = readLease(kind, key);
+      return { ok: false, code: "BUSY", lease: current };
+    },
+    renewLease({ kind, key, holder, ttlMs }) {
+      assertLeaseKind(kind);
+      if (!Number.isFinite(ttlMs) || ttlMs <= 0) throw workStoreError("INVALID_TTL", "lease ttlMs must be a positive number");
+      const res = query(
+        `UPDATE work_leases AS l
+         SET renewed_at = GREATEST(l.renewed_at, ${PG_NOW}),
+             expires_at = GREATEST(l.expires_at, ${PG_NOW} + $3::bigint)
+         WHERE l.kind = $1 AND l.key = $2 AND l.holder = $4
+         RETURNING l.*`,
+        [kind, key, Math.floor(ttlMs), holder],
+      );
+      if (res.rows.length === 1) return { ok: true, lease: normalizeLease(res.rows[0]) };
+      return { ok: false, code: "LOST", lease: readLease(kind, key) };
+    },
+    releaseLease({ kind, key, holder }) {
+      assertLeaseKind(kind);
+      const res = query(`DELETE FROM work_leases WHERE kind = $1 AND key = $2 AND holder = $3 RETURNING kind`, [kind, key, holder]);
+      return res.rows.length > 0;
+    },
+    append(kind, row) {
+      assertRecordKind(kind);
+      const res = query(
+        `INSERT INTO work_records (kind, task_id, at, json) VALUES ($1, $2::text, $3::bigint, $4) RETURNING seq`,
+        [kind, row.taskId ?? null, Number(row.at ?? Date.now()), JSON.stringify(row)],
+      );
+      return Number(res.rows[0]?.seq);
+    },
+    listRecords(kind, { taskId = null } = {}) {
+      assertRecordKind(kind);
+      const res = query(
+        `SELECT seq, json FROM work_records WHERE kind = $1 AND ($2::text IS NULL OR task_id = $2::text) ORDER BY seq`,
+        [kind, taskId],
+      );
+      return res.rows.map((row) => ({ seq: Number(row.seq), ...JSON.parse(row.json) }));
+    },
+    putNode(node) {
+      query(
+        `INSERT INTO work_nodes (node_id, heartbeat_at, json) VALUES ($1, $2::bigint, $3)
+         ON CONFLICT (node_id) DO UPDATE SET heartbeat_at = EXCLUDED.heartbeat_at, json = EXCLUDED.json`,
+        [node.nodeId, Number(node.heartbeatAt ?? Date.now()), JSON.stringify(node)],
+      );
+    },
+    getNode(nodeId) {
+      const res = query(`SELECT json FROM work_nodes WHERE node_id = $1`, [nodeId]);
+      return res.rows[0] ? JSON.parse(res.rows[0].json) : null;
+    },
+    listNodes() {
+      const res = query(`SELECT json FROM work_nodes ORDER BY node_id`);
+      return res.rows.map((row) => JSON.parse(row.json));
+    },
+    close() {
+      client.close();
+    },
   };
 }
 
@@ -474,8 +725,13 @@ export function chooseBackend({ root = null, backend = "auto", hasSqlite = sqlit
  *   createWorkStore({ backend: "jsonl", dir }) → explicit
  *   createWorkStore({ backend: "memory" })     → ephemeral (probe/tests)
  *   createWorkStore({ file })                  → explicit path (backend inferred from the extension)
+ *   createWorkStore({ url })                   → shared postgres ledger (or backend:"postgres" +
+ *                                                FACET_WORK_STORE_URL)
  */
-export function createWorkStore({ dir = null, file = null, backend = "auto" } = {}) {
+export function createWorkStore({ dir = null, file = null, backend = "auto", url = null } = {}) {
+  const envUrl = typeof process !== "undefined" && process.env ? (process.env.FACET_WORK_STORE_URL ?? null) : null;
+  const pgUrl = url ?? (backend === "postgres" ? envUrl : null);
+  if (backend === "postgres" || (backend === "auto" && url)) return openPostgres(pgUrl);
   if (!dir && !file && backend !== "memory") {
     dir = path.join(os.homedir(), ".facet", "work");
   }

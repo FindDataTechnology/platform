@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 54
+version: 57
 updated: 2026-12-25
 vision: tide 是「人给意图、机器给证据」的开发舰队：目标写成产品蓝图与用户故事，故事拆成 change 与卡，卡在隔离树里并行实施，完成由确定性 gate 判，合并只在 implement/review/verify 三行证据齐备时放行；任何时刻的进度与证据都能从台账读出。
 problem: 直到今天，tide 的机制全部长在代码与台账里，没有故事级的承诺载体：派发、实施、验证、 合并准入、预算各自有命令，却没有任何一处回答「tide 向使用者承诺了什么、哪条已验证、 缺口在哪」。后果是所有自修只有机制面登记，蓝图看板永远不覆盖 tide 自身；机制退化 （例如 gate 长期 0 次 pass、unknown 被折算成 pass）也没有故事级判据能红。
@@ -375,6 +375,9 @@ user_stories:
   i_want: change 的流程重量按风险面分档：小改（可逆 ∧ ≤3 文件 ∧ 非模式变更）走 quick 卡（implement + gate 一判即 settle，无 review/verify/merge 三段），大改（调度/吞吐/可靠性/判据行为）走全流程；分档判据机器可读（proposal 头部 tier 声明 + 白名单/文件数/模式面校验），quick 卡照旧落台账留审计
   so_that: 修 typo、调判据锚点、改配置值这类改动不再占用 4 次 lane 派发与数小时等待（实测 12-15：直接提交的 3 个修复若走全流程各需 2-4h）；同时 quick 路径仍保留薄闸——今晚 facet-core.yaml 手改插错位（无闸）正是轻路径也需要最小验证的实证
   status: ready
+  lifecycle: superseded
+  superseded_by: us-tide-flow-templates
+  lifecycle_reason: 流程模板架构（任务状态/流程/岗位解耦 + 内置开发流程）取代按重量分档的旧描述；旧 story 保留用于历史证据，不再作为新 change 的契约依据
   roles:
   - r-operator
   links:
@@ -1198,7 +1201,95 @@ user_stories:
     given: 采集一次 ps/psql/tail 需要约 2 秒
     when: 请求 GET /api/tide/runtime 与 GET /api/tide/runtime?view=summary
     then: 响应来自后台 worker 缓存并带 observedAt/ageMs/stale/degraded/refreshing；summary 版 ≤4KB 且含 slots/dispatch/tasks/blueprints/services/resources/ci/errors 摘要；采集在 worker 线程，facet 主事件循环不被阻塞
+- id: us-tide-flow-templates
+  title: 流程模板与岗位解耦——任务状态 × 流程节点 × 角色执行模式可配置
+  as_a: 产品拥有者 / 开发者
+  i_want: 把任务状态、执行流程与岗位解绑：内置可版本化的开发流程模板（完整/简易/环境/快修/收口/方向治理），按 change 事实确定性选择，节点声明角色能力、执行模式、门禁与文档契约，不同任务可用不同模板而保持稳定开发节奏与文档管理
+  so_that: 岗位随模板可替换、任务状态不被某个岗位的私有流程绑死，避免有状态任务在 review/verify/merge 间因流程与状态不一致反复空转，也让新流程无需改任务状态机
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  links:
+    changes:
+    - tide-direction-evolution
+  acceptance:
+  - id: A1
+    given: 内置流程目录（tide-standard / tide-fast-fix / tide-env-gated / tide-quick / tide-closeout / tide-direction）与一组 change 事实
+    when: 调用 selectTideFlowTemplate / flowSelectionFromChangeRow 与 tide flow list/show/resolve
+    then: 选择确定性（显式 > landed > quick > combined > env-gated > default），未知显式值 fail-closed；每个模板节点声明 capability/defaultRole/mode/gates/docs，文档契约随模板版本化
+  - id: A2
+    given: 一个 change 的台账卡片处于终态、或流程节点已 done 但出口 gate 未过、或 merge 未 admit
+    when: 运行 planRoundPreflight 或 deriveTideFlowDecision
+    then: 返回明确的确定性决策（deterministic closeout / 不放 LLM 会话 / 等 gate 或 admit），不凭空派发会话；负例：未知显式模板与 blocking disposition 均拒绝
+  - id: A3
+    given: 需要处理蓝图方向变化导致的存量 change 失配
+    when: 显式选择 tide-direction 模板
+    then: 得到 governance 链 direction-plan（确定性）→ direction-apply（主理人审阅执行）→ direction-verify（对齐校验），且该模板不会被普通开发 selection 自动匹配
+- id: us-tide-direction-evolution
+  title: BDD 方向演进——蓝图 story 生命周期、change 处置与批量对齐
+  as_a: 产品拥有者 / 主理人
+  i_want: 蓝图 story 有 lifecycle（active/superseded/retired）、superseded_by 与契约 hash；change 有 disposition（keep/quarantine/superseded/cancelled）与 target_story_hash；提供 tide align、tide direction plan/apply、派发与 claim 闸门、runtime 方向漂移读数，把方向变更造成的失配批量列出并审阅后一次性处置
+  so_that: 产品方向与蓝图在 BDD 下变化频繁时，旧 change 不会继续按过期承诺执行或复活，也不会逐条问人或静默丢弃；处置由确定性规则而不是 LLM 临时裁决，且可审计可回放
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  links:
+    changes:
+    - tide-direction-evolution
+  acceptance:
+  - id: A1
+    given: 一个活跃 change 指向的 story 变为 retired/superseded，或其 story 契约 hash 与 target_story_hash 不一致
+    when: 运行 tide align（--json）并通过 pull-plan / planRoundPreflight 尝试派发该 change
+    then: align 以 exit 1 报出 STORY_RETIRED / STORY_SUPERSEDED / STORY_CONTRACT_CHANGED；该 change 被拦截且不占槽位、不创建 LLM 会话；disposition=quarantine 同样拦截
+  - id: A2
+    given: 存量的活跃 change 与 openspec/changes 目录
+    when: 运行 tide direction plan --out <file>，审阅后运行 tide direction apply --from <file>（先 --dry-run 再落库）
+    then: plan 产出 tide-direction-plan/v1 的确定性处置表；apply 落 PG 的 disposition/target_story_hash/superseded_by，superseded 缺后继或 keep 引用的 story 非 active 时整批不写；cancelled/superseded 置 phase=cancelled 并把活跃目录移入 archive/，不删除文件
+  - id: A3
+    given: 方向处置落库后
+    when: 读取 GET /api/tide/runtime?view=summary 与 tide flow list --json
+    then: 摘要含 direction 的 alignment/disposition 计数，存在 stale 时给出 direction_stale:<n>；tide flow list/show 含 tide-direction（kind=governance，不自动匹配普通开发任务）
+- id: us-tide-direction-residue
+  title: 方向变化后的残留代码与 worktree 可追溯清收
+  as_a: 产品拥有者 / 主理人
+  i_want: 当 change 被 quarantine/superseded/cancelled 或归档后，能按 change disposition × worktree 活性/脏状态盘点残留 worktree 与未提交代码；quarantine 只冻结，终态 change 先写快照与存档 ref 再移除 worktree，并把每次动作追加到 PG 追溯台账
+  so_that: 需求做到一半方向变了也不会留下无法追溯的孤儿 worktree 或不安全清理；清收动作可复跑、可审计、可从快照恢复
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  links:
+    changes:
+    - tide-direction-residue
+  acceptance:
+  - id: A1
+    given: 一组 Tide drive/lane worktree、PG change disposition/phase 与当前活 lane 进程
+    when: 运行 tide direction residue list --json 或 residue plan --out <file>
+    then: 只识别 Tide drive/lane 路径；按 out_of_scope → locked → live_lane → inspect_failed → unknown_change（默认 skip；仅带 --include-orphan-merged 且 HEAD 已并入主干的孤儿树为 archive-remove/orphan_merged）→ keep/preserve → quarantine/freeze → superseded|cancelled|archived|landed/archive-remove → active/preserve 的确定性优先级给出 action/reason；计划 schema 为 tide-direction-residue-plan/v1
+  - id: A2
+    given: 一张含 quarantine 与终态 change 残留 worktree 的 residue plan
+    when: 运行 tide direction residue apply --from <plan.json>（先 --dry-run 再执行）
+    then: quarantine 只记录 freeze 事件且不移动/不删文件；终态且非 live/locked 的树先生成 tracked.patch + untracked/ + manifest.json/manifest.sha256 快照与 refs/tide-residue/<changeId>/<ts> 存档 ref（分支保留），再工作树移除；计划过期、live、locked 或 disposition 不再终态时 fail-closed 跳过并写 skipped 事件
+  - id: A3
+    given: 一次 residue apply 完成之后
+    when: 运行 tide direction residue history --json 与 tide flow show tide-direction
+    then: 可从 PG direction_residue_events 查到 changeId/action/status/worktree_path/snapshot_sha256/archive_ref；流程模板含 direction-residue 节点与 direction-residue-clean 门禁，docs/development-flows.md 记录操作与安全边界
+  - id: A4
+    given: 一个无对应 change 行的 Tide drive/lane worktree，其 HEAD 已在主子树祖先链上（mergedIntoMain），且非 live/locked
+    when: 运行 tide direction residue plan --include-orphan-merged 与 tide direction residue apply --include-orphan-merged
+    then: 只有显式带该选项时该树 action=archive-remove、reason=orphan_merged，快照/存档 ref/事件台账使用合成 changeId orphan:<slug>；不带选项仍为 skip/unknown_change；live/locked 优先 skip；apply 时若 fresh 不再 merged 或缺少显式选项则 fail-closed 跳过
 history:
+- version: 57
+  date: '2026-12-25'
+  note: "残留清收扩展 merged-orphan 选择性清理：--include-orphan-merged 允许把 HEAD 已并入主干的未知 drive/lane worktree 留档清理（reason=orphan_merged，台账/快照记 orphan:<slug>），默认仍 skip/unknown_change；同步更新 us-tide-direction-residue A1/A4。"
+- version: 56
+  date: '2026-12-25'
+  note: "新增 us-tide-direction-residue 与 openspec/changes/tide-direction-residue：方向变化后的残留 worktree/代码可追溯清收（lib/direction-residue.js 纯内核 + ops 快照/归档 ref/worktree remove + PG direction_residue_events + tide direction residue list/plan/apply/history + tide-direction 流程 direction-residue 节点与 direction-residue-clean 门禁）。"
+- version: 55
+  date: '2026-12-25'
+  note: "BDD 方向演进（用户拍板）：新增 us-tide-direction-evolution 与 us-tide-flow-templates；旧 us-tide-flow-weight-tiers 标 superseded→us-tide-flow-templates；新建 tide-direction-evolution change，落地 story 生命周期/契约 hash、change disposition、tide align、tide direction plan/apply、派发与 claim 闸门、tide-direction 治理流程模板与 runtime 方向读数。"
 - version: 54
   date: '2026-12-25'
   note: "新增 us-tide-runtime-snapshot（用户裁定运行监控要一个只读聚合接口，且 working 统计必须以真实会话/台账 running 为准）并挂 change tide-runtime-snapshot。"

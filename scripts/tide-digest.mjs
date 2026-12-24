@@ -26,6 +26,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isScriptEntry } from "./lib/entrypoint.mjs";
 import { buildBoard } from "./tide-blueprint.mjs";
 import { isPgBackend } from "../lib/tide-sync-db.js";
 import { openMetricsDb, showReport } from "./tide-metrics.mjs";
@@ -281,8 +282,7 @@ export async function digestMain(argv = [], {
   return productSource === "buildBoard" ? 0 : 1;
 }
 
-const invokedDirectly = process.argv[1]
-  && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+const invokedDirectly = isScriptEntry("tide-digest.mjs", import.meta.url);
 if (invokedDirectly) {
   process.exitCode = await digestMain(process.argv.slice(2));
 }

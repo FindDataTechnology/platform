@@ -25,17 +25,19 @@ import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
 import {
   detectWorkHarnessAvailability,
   openWorkHarnessSession,
+  parseWorkAcpSpec,
   resolveWorkRoot,
   resolveWorkSpace,
 } from "./work-session.mjs";
 
 export const WORK_USAGE = [
-  "usage: facet work <declare|list|show|ledger|pause|resume|run-now|cancel|tick|up> [options]",
+  "usage: facet work <declare|list|show|ledger|nodes|pause|resume|run-now|cancel|tick|up> [options]",
   "",
   "  declare --card <path|json> [--now <iso|ms>]",
   "  list",
   "  show <id>",
   "  ledger [--task <id>]",
+  "  nodes [--now <iso|ms>]",
   "  pause <id>",
   "  resume <id> [--now <iso|ms>]",
   "  cancel <id> [--now <iso|ms>]",
@@ -45,6 +47,10 @@ export const WORK_USAGE = [
   "",
   "common options: --root <dir> --space <name> --holder <id> --harness <name>",
   "                --cwd <abs dir> --json",
+  "fleet options:  --store <postgres://user@host:5432/db>   shared work ledger",
+  "                --node <node-id>                         run as this fleet node",
+  "                --capabilities <a,b>                     what this node offers",
+  "                --projects '<json id→path>'              projects hosted here (env FACET_WORK_PROJECTS)",
 ].join("\n");
 
 const BOOLEAN_FLAGS = new Set(["json", "once", "help"]);
@@ -139,15 +145,66 @@ function readCardArg(raw) {
   }
 }
 
+function parseCapabilityList(raw) {
+  if (raw === undefined || raw === null || raw === true || raw === "") return [];
+  const text = Array.isArray(raw) ? raw.join(",") : String(raw);
+  return [...new Set(text.split(",").map((item) => item.trim()).filter(Boolean))].sort();
+}
+
+// Projects this node hosts: a JSON object `{"<project id>": "<workspace path>"}`
+// (flag --projects or env FACET_WORK_PROJECTS). Ids are advertised in the
+// heartbeat; the path is the harness session cwd when a card requires that
+// project. Fail closed: malformed input is a usage error, never a silent {}.
+function parseProjectMap(raw) {
+  if (raw === undefined || raw === null || raw === true || raw === "") return {};
+  const text = String(raw).trim();
+  if (!text) return {};
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    throw usageError(`--projects / FACET_WORK_PROJECTS must be a JSON object of project id → workspace path: ${err?.message || err}`);
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw usageError("--projects / FACET_WORK_PROJECTS must be a JSON object of project id → workspace path");
+  }
+  const out = {};
+  for (const [rawId, rawDir] of Object.entries(parsed)) {
+    const id = String(rawId ?? "").trim();
+    if (!id || typeof rawDir !== "string" || !rawDir.trim()) throw usageError(`project '${rawId}' needs a non-empty workspace path string`);
+    out[id] = rawDir.trim();
+  }
+  return out;
+}
+
 async function buildContext({ flags, deps = {} } = {}) {
   const env = deps.env ?? process.env;
   const root = resolveWorkRoot({ root: strFlag(flags, "root"), env, home: deps.home });
   const space = resolveWorkSpace({ space: strFlag(flags, "space"), env });
-  const holder = strFlag(flags, "holder") ?? `work-cli:${process.pid}`;
+  // Fleet mode: --node turns this process into a named work node (holder = node
+  // id, per-node tick lease, heartbeat, capability-filtered claims). Without
+  // it behaviour is exactly the local single-host engine.
+  const node = strFlag(flags, "node") ?? (typeof env.FACET_WORK_NODE === "string" && env.FACET_WORK_NODE ? env.FACET_WORK_NODE : null);
+  const capabilities = parseCapabilityList(flags.capabilities ?? env.FACET_WORK_CAPABILITIES);
+  const projects = parseProjectMap(flags.projects ?? env.FACET_WORK_PROJECTS);
+  // Harness name advertised on this node's heartbeat: FACET_WORK_ACP_SPEC's
+  // `harness` is the concrete runner name (`doubao-cdp`, `marvis-cdp` …); the
+  // --harness flag is the fallback when no ACP spec is set. A malformed spec
+  // is reported by detectWorkHarnessAvailability below, not here.
+  let specHarness = null;
+  try {
+    specHarness = parseWorkAcpSpec(env.FACET_WORK_ACP_SPEC)?.harness ?? null;
+  } catch {
+    specHarness = null;
+  }
+  const harness = specHarness ?? strFlag(flags, "harness");
+  const holder = strFlag(flags, "holder") ?? node ?? `work-cli:${process.pid}`;
+  const storeUrl = strFlag(flags, "store")
+    ?? (typeof env.FACET_WORK_STORE_URL === "string" && env.FACET_WORK_STORE_URL ? env.FACET_WORK_STORE_URL : null);
   const backend = typeof env.FACET_WORK_STORE_BACKEND === "string" && env.FACET_WORK_STORE_BACKEND
     ? env.FACET_WORK_STORE_BACKEND
-    : "auto";
-  const store = createWorkStore({ dir: path.join(root, "work"), backend });
+    : storeUrl ? "postgres" : "auto";
+  const store = createWorkStore({ dir: path.join(root, "work"), backend, url: storeUrl });
   // `--cwd` is a CLI convenience (relative allowed); resolve once at the
   // boundary so the ACP session (which requires an absolute cwd) sees an
   // absolute path. Card input.cwd is NOT resolved here — a relative card cwd
@@ -168,15 +225,25 @@ async function buildContext({ flags, deps = {} } = {}) {
       });
     }
     if (availability?.available) {
-      const openSession = deps.openSession ?? ((task) => openWorkHarnessSession(task, {
-        env,
-        cliHarness: strFlag(flags, "harness"),
-        cliCwd,
-        cwd,
-        config: deps.harnessConfig ?? null,
-        acp: deps.acp ?? null,
-      }));
-      executors.push(createSessionHarnessExecutor({ name: "harness", capabilities: [], openSession }));
+      const openSession = deps.openSession ?? ((task) => {
+        // A task that requires a project runs in THAT project's workspace on
+        // this node; card input.cwd (explicit, absolute) still wins inside
+        // openWorkHarnessSession, and a card with no project keeps --cwd.
+        const project = typeof task?.card?.requires?.project === "string" ? task.card.requires.project : null;
+        const projectCwd = project && Object.prototype.hasOwnProperty.call(projects, project) ? projects[project] : null;
+        return openWorkHarnessSession(task, {
+          env,
+          cliHarness: strFlag(flags, "harness"),
+          cliCwd: projectCwd ?? cliCwd,
+          cwd,
+          config: deps.harnessConfig ?? null,
+          acp: deps.acp ?? null,
+        });
+      });
+      // In fleet mode the harness executor advertises the node's capabilities:
+      // a task requiring `windows` must find an executor on this node, or the
+      // capability gate would have already sent it elsewhere.
+      executors.push(createSessionHarnessExecutor({ name: "harness", capabilities, openSession }));
     }
   }
 
@@ -184,9 +251,24 @@ async function buildContext({ flags, deps = {} } = {}) {
   const taskTtlMs = positiveMs(flags["task-ttl-ms"] ?? env.FACET_WORK_TASK_TTL_MS, 300_000);
   if (!Number.isFinite(tickTtlMs)) throw usageError("--tick-ttl-ms must be a positive number");
   if (!Number.isFinite(taskTtlMs)) throw usageError("--task-ttl-ms must be a positive number");
+  const nodeStaleMs = flags["node-stale-ms"] === undefined ? null : positiveMs(flags["node-stale-ms"], null);
+  if (flags["node-stale-ms"] !== undefined && (!Number.isFinite(nodeStaleMs) || nodeStaleMs == null)) {
+    throw usageError("--node-stale-ms must be a positive number");
+  }
 
-  const engine = createWorkEngine({ store, space, holder, executors, tickTtlMs, taskTtlMs });
-  return { engine, store, root, space, holder, cwd, env, backend: store.backend ?? null, availability };
+  const engine = createWorkEngine({ store, space, holder, node, capabilities, projects, harness, executors, tickTtlMs, taskTtlMs, nodeStaleMs });
+  return { engine, store, root, space, holder, node, capabilities, projects, cwd, env, backend: store.backend ?? null, storeUrl, availability };
+}
+
+/**
+ * The instant a tick runs on: an explicit `--now` wins; otherwise a shared
+ * ledger's own clock (`store.ledgerNow()` = DB now()) is authoritative, so a
+ * node with a skewed local clock still sees the same due windows as everyone.
+ */
+function resolveTickNow(flags, deps, ctx) {
+  if (flags.now !== undefined) return parseNowFlag(flags.now);
+  if (typeof ctx.store?.ledgerNow === "function") return ctx.store.ledgerNow();
+  return resolveNow(flags, deps);
 }
 
 async function cmdDeclare({ flags, deps = {} }) {
@@ -234,6 +316,17 @@ async function cmdLedger({ flags, positional = [], deps = {} }) {
   try {
     const rows = ctx.store.listRecords("ledger", { taskId });
     emit(deps, { ok: true, root: ctx.root, space: ctx.space, backend: ctx.backend, task: taskId, count: rows.length, ledger: rows });
+    return 0;
+  } finally {
+    ctx.store.close();
+  }
+}
+
+async function cmdNodes({ flags, deps = {} }) {
+  const ctx = await buildContext({ flags, deps });
+  try {
+    const nodes = ctx.engine.nodes({ now: resolveNow(flags, deps) });
+    emit(deps, { ok: true, root: ctx.root, space: ctx.space, backend: ctx.backend, self: ctx.node, count: nodes.length, nodes });
     return 0;
   } finally {
     ctx.store.close();
@@ -302,9 +395,9 @@ async function cmdRunNow({ flags, positional = [], deps = {} }) {
 }
 
 async function cmdTick({ flags, deps = {} }) {
-  const now = resolveNow(flags, deps);
   const ctx = await buildContext({ flags, deps });
   try {
+    const now = resolveTickNow(flags, deps, ctx);
     const result = await ctx.engine.tick(now);
     // BUSY is a normal structured outcome of the tick CAS lease (another driver
     // holds it), not an exception: `ok:false, code:"BUSY"` in the payload, exit 0.
@@ -337,7 +430,7 @@ async function cmdUp({ flags, deps = {} }) {
     if (stopped || inflight) return Promise.resolve();
     const run = (async () => {
       try {
-        const now = Date.now();
+        const now = resolveTickNow(flags, deps, ctx);
         const result = await ctx.engine.tick(now);
         log(JSON.stringify({
           event: "tick",
@@ -363,7 +456,7 @@ async function cmdUp({ flags, deps = {} }) {
     });
   };
 
-  log(JSON.stringify({ event: "up", root: ctx.root, space: ctx.space, backend: ctx.backend, intervalMs, pid: process.pid }));
+  log(JSON.stringify({ event: "up", root: ctx.root, space: ctx.space, backend: ctx.backend, holder: ctx.holder, node: ctx.node, capabilities: ctx.capabilities, intervalMs, pid: process.pid }));
   timer = setInterval(() => { void tickOnce("interval"); }, intervalMs);
   void tickOnce("boot");
 
@@ -423,6 +516,7 @@ export async function workMain(argv = [], deps = {}) {
       case "list": return await cmdList({ flags, positional, deps });
       case "show": return await cmdShow({ flags, positional, deps });
       case "ledger": return await cmdLedger({ flags, positional, deps });
+      case "nodes": return await cmdNodes({ flags, positional, deps });
       case "pause": return await cmdPause({ flags, positional, deps });
       case "resume": return await cmdResume({ flags, positional, deps });
       case "cancel": return await cmdCancel({ flags, positional, deps });

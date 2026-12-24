@@ -68,7 +68,7 @@ test("A4 归档目录名剥日期前缀；无日期原名保持", () => {
 });
 
 test("A5 树不可读（sh 返回 null）时回落 readdir，不抛", () => {
-  const changesDir = path.join(REPO, "openspec", "changes");
+  const changesDir = [REPO, "openspec", "changes"].join("/");
   const sets = changeSetsFromRef("gitee/main", {
     repo: REPO,
     sh: () => null,
@@ -80,7 +80,7 @@ test("A5 树不可读（sh 返回 null）时回落 readdir，不抛", () => {
 });
 
 test("A6 reset 残留的 notes 目录（无 .openspec.yaml）不算活跃，不阻塞已归档树回收", () => {
-  const changesDir = path.join(REPO, "openspec", "changes");
+  const changesDir = [REPO, "openspec", "changes"].join("/");
   const sets = changeSetsFromRef("gitee/main", {
     repo: REPO,
     sh: fakeSh({

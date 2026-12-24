@@ -29,6 +29,7 @@ import { mcpToolsForPrincipal, projectViews } from "../lib/rbac-projection.js";
 import { RESOURCE_CATALOG } from "../lib/rbac-resource-catalog.js";
 import { businessRouteCatalog, matchBusinessRoute } from "../lib/rbac-wire.js";
 import { aggregateSurface } from "../lib/rbac-surface-alarm.js";
+import { identityConfigFromEnv, verifyIdentityHeaders } from "../lib/rbac-identity.js";
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const METHOD_ACTION = {
@@ -50,6 +51,7 @@ const SCHEMA_SQL = [
      actions text[] NOT NULL,
      effect text NOT NULL,
      mode text NOT NULL DEFAULT 'enforce',
+     conditions jsonb,
      note text,
      created_by text,
      created_at timestamptz NOT NULL DEFAULT now(),
@@ -90,6 +92,8 @@ const SCHEMA_SQL = [
    )`,
   // 既有库上新建策略的默认档从 shadow 收紧为 enforce（老策略行不动）。
   `ALTER TABLE rbac_policies ALTER COLUMN mode SET DEFAULT 'enforce'`,
+  // 统一权限内核 v1：策略可选条件表达式（jsonb；结构与求值见 lib/rbac-conditions.js）。
+  `ALTER TABLE rbac_policies ADD COLUMN IF NOT EXISTS conditions jsonb`,
 ];
 
 /** 一行 DB row → 策略对象（读面与裁决共用同形）。 */
@@ -102,6 +106,7 @@ function rowToPolicy(row) {
     actions: Array.isArray(row.actions) ? row.actions : [],
     effect: row.effect,
     mode: row.mode ?? "enforce",
+    ...(row.conditions !== undefined && row.conditions !== null ? { conditions: row.conditions } : {}),
     note: row.note ?? null,
     createdBy: row.created_by ?? null,
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
@@ -166,8 +171,8 @@ export function createRbacStore({ query, defaultEffect = "allow" } = {}) {
     const id = policy.id.trim();
     const r = await query(
       `INSERT INTO rbac_policies
-         (id, principal_kind, principal_id, resource, actions, effect, mode, note, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         (id, principal_kind, principal_id, resource, actions, effect, mode, conditions, note, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
        ON CONFLICT (id) DO UPDATE SET
          principal_kind = EXCLUDED.principal_kind,
          principal_id   = EXCLUDED.principal_id,
@@ -175,6 +180,7 @@ export function createRbacStore({ query, defaultEffect = "allow" } = {}) {
          actions        = EXCLUDED.actions,
          effect         = EXCLUDED.effect,
          mode           = EXCLUDED.mode,
+         conditions     = EXCLUDED.conditions,
          note           = EXCLUDED.note,
          revoked_at     = NULL,
          revoked_by     = NULL
@@ -187,6 +193,9 @@ export function createRbacStore({ query, defaultEffect = "allow" } = {}) {
         policy.actions,
         policy.effect,
         policy.mode ?? "enforce",
+        policy.conditions === undefined || policy.conditions === null
+          ? null
+          : JSON.stringify(policy.conditions),
         policy.note ?? null,
         actor ?? null,
       ],
@@ -339,6 +348,33 @@ export function createRbacStore({ query, defaultEffect = "allow" } = {}) {
  * x-facet-team-id），这是 us-rbac-role-inheritance 里 team 继承的入口。
  */
 export function principalFromRequest(req, resolveUser) {
+  // 可信身份凭证优先：验签通过的主体覆盖裸 header；凭证存在但验签失败/过期则
+  // fail-closed（标记 rbacIdentityError，由中间件/requireUser 回 401），绝不悄悄
+  // 回退到未签名的 x-facet-agent-id。无凭证时的旧 header 仍按显式开关收口：
+  // RBAC_IDENTITY_REQUIRE=1 时一律要求凭证（滚动上线期间默认 0 兼容旧客户端）。
+  const headerSource =
+    req.headers && typeof req.headers === "object"
+      ? req.headers
+      : {
+          "x-rbac-identity": req.get?.("x-rbac-identity"),
+          authorization: req.get?.("authorization"),
+        };
+  const verified = verifyIdentityHeaders(headerSource, identityConfigFromEnv());
+  if (!verified.ok) {
+    if (req && typeof req === "object") req.rbacIdentityError = { code: verified.code, error: verified.error };
+    return null;
+  }
+  if (verified.principal) {
+    const p = { ...verified.principal };
+    if (p.kind === "user" && typeof resolveUser === "function") {
+      const user = resolveUser(req);
+      if (!user?.email || String(user.email).toLowerCase() !== String(p.id).toLowerCase()) {
+        req.rbacIdentityError = { code: "RBAC_IDENTITY_MISMATCH", error: "身份凭证与登录会话不一致" };
+        return null;
+      }
+    }
+    return p;
+  }
   const agentId = req.get?.("x-facet-agent-id");
   if (agentId) {
     return {
@@ -410,6 +446,12 @@ export function rbacMiddleware({
     try {
       if (!shouldCheck(req)) return next();
       const principal = principalFromRequest(req, resolveUser);
+      // 身份凭证存在但非法/过期/缺失（严格模式）→ 401，不能当成匿名放过；
+      // 没有携带任何身份坐标的匿名请求仍交给各路由自己的登录/令牌鉴权处理。
+      if (req.rbacIdentityError) {
+        proceed = false;
+        return res.status(401).json({ error: "invalid identity credential", code: "RBAC_IDENTITY_INVALID", reasonCode: req.rbacIdentityError.code, reason: req.rbacIdentityError.error });
+      }
       // 没有可识别主体（匿名 / 服务间无会话调用）不在这里判死：各路由自己的
       // 登录/令牌鉴权负责 401，RBAC 只对认得出的主体裁决，避免把内部调用全误杀。
       if (!principal) return next();
@@ -418,6 +460,21 @@ export function rbacMiddleware({
       const wire = matchBusinessRoute(req.method, req.path);
       const action = wire?.rbacAction ?? METHOD_ACTION[req.method] ?? "call";
       const resource = wire?.resource ?? req.path;
+      const context = {
+        args: req.body && typeof req.body === "object" ? req.body : {},
+        resource: {
+          id: resource,
+          path: req.path,
+          method: req.method,
+          ...(wire ? { service: wire.service, wireAction: wire.name } : {}),
+        },
+        principal,
+        env: {},
+        meta: {
+          channel,
+          requestId: req.get?.("x-request-id") || null,
+        },
+      };
       let policies = [];
       let degraded = null;
       if (Date.now() < degradedUntil) {
@@ -457,7 +514,7 @@ export function rbacMiddleware({
           }
         }
       }
-      let result = evaluate({ principal, action, resource, policies, defaultEffect });
+      let result = evaluate({ principal, action, resource, policies, defaultEffect, context });
       if (degraded) result = { ...result, reason: `${result.reason}（策略读面降级：${degraded}）` };
       const record = decisionRecord(result, {
         channel,
@@ -494,6 +551,27 @@ function rejectAnonymous(res) {
   return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
 }
 
+/** 给 /check 与 /authorize 组装统一裁决上下文；调用方可用 body.context 覆盖/补充。 */
+function decisionContextFromBody(body, { principal = null, resource = null, channel = null } = {}) {
+  const extra = body?.context && typeof body.context === "object" && !Array.isArray(body.context) ? body.context : {};
+  const args =
+    extra.args !== undefined
+      ? extra.args
+      : body?.args && typeof body.args === "object" && !Array.isArray(body.args)
+        ? body.args
+        : {};
+  return {
+    args,
+    resource:
+      extra.resource !== undefined
+        ? extra.resource
+        : { id: resource ?? body?.resource ?? null },
+    principal: extra.principal ?? principal ?? body?.principal ?? null,
+    env: extra.env && typeof extra.env === "object" ? extra.env : {},
+    meta: { channel, ...(extra.meta && typeof extra.meta === "object" ? extra.meta : {}) },
+  };
+}
+
 /** HTTP 面：策略与决策的读写。Anonymous 401（与 overview/role-prefs 同规）。 */
 export function registerRbacRoutes(app, { resolveUser, store, actorOf = null, getSessionSnapshots = null } = {}) {
   if (!store) throw new TypeError("registerRbacRoutes requires a store");
@@ -504,8 +582,12 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null, ge
   };
   const requireUser = (req, res) => {
     const user = typeof resolveUser === "function" ? resolveUser(req) : null;
-    const agent = req.get?.("x-facet-agent-id");
-    if (!user?.email && !agent) {
+    const principal = principalFromRequest(req, resolveUser);
+    if (req.rbacIdentityError) {
+      res.status(401).json({ error: "invalid identity credential", code: "RBAC_IDENTITY_INVALID", reasonCode: req.rbacIdentityError.code, reason: req.rbacIdentityError.error });
+      return null;
+    }
+    if (!user?.email && !principal) {
       rejectAnonymous(res);
       return null;
     }
@@ -583,16 +665,38 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null, ge
   });
 
   // 预演：给前端「这条策略会怎么判」用，不落库、不改变任何状态。
+  // 裁决/预演面允许「已验证主体」调用（业务 API、代理、Runner 用签名服务/Agent 凭证），
+  // 但非人类会话的主体一律取自身凭证，忽略 body.principal，防止借服务身份伪造他人。
+  const requireAuthority = (req, res) => {
+    const user = typeof resolveUser === "function" ? resolveUser(req) : null;
+    const principal = principalFromRequest(req, resolveUser);
+    if (req.rbacIdentityError) {
+      res.status(401).json({ error: "invalid identity credential", code: "RBAC_IDENTITY_INVALID", reasonCode: req.rbacIdentityError.code, reason: req.rbacIdentityError.error });
+      return null;
+    }
+    if (!user?.email && !principal) {
+      rejectAnonymous(res);
+      return null;
+    }
+    // 只看「是否以人类会话身份调用」：本地登录关闭时 resolveUser 仍会返回 owner，
+    // 但请求带了 service/agent 凭证时必须按凭证主体，不能把人类兜底身份当成可代填权。
+    const isHuman = principal?.kind === "user" && Boolean(user?.email);
+    return { user, principal, isHuman };
+  };
+
   app.post("/api/rbac/check", async (req, res) => {
-    if (!requireUser(req, res)) return;
+    const authority = requireAuthority(req, res);
+    if (!authority) return;
     const body = req.body && typeof req.body === "object" ? req.body : {};
     try {
       const policies = await store.livePolicies();
+      const principal = authority.isHuman ? (body.principal ?? authority.principal) : authority.principal;
       const result = evaluate({
-        principal: body.principal ?? principalFromRequest(req, resolveUser),
+        principal,
         action: body.action,
         resource: body.resource,
         policies,
+        context: decisionContextFromBody(body, { principal, resource: body.resource, channel: "rbac-check" }),
       });
       res.json({ ok: true, result, action: body.action, resource: body.resource, actions: ACTIONS });
     } catch (e) {
@@ -604,10 +708,12 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null, ge
   // 同时把决策落进统一日志 —— 403 也能按 principal 查到（us-rbac-business-api A2）。
   // 这里默认 fail-closed（defaultEffect='deny'）：业务动作必须被明确授权。
   app.post("/api/rbac/authorize", async (req, res) => {
-    if (!requireUser(req, res)) return;
+    const authority = requireAuthority(req, res);
+    if (!authority) return;
     const body = req.body && typeof req.body === "object" ? req.body : {};
     try {
-      const principal = body.principal ?? principalFromRequest(req, resolveUser);
+      // 人类会话可代预览任意 principal；服务/Agent 凭证只能裁决自己的主体。
+      const principal = authority.isHuman ? (body.principal ?? authority.principal) : authority.principal;
       const policies = await store.livePolicies();
       const result = evaluate({
         principal,
@@ -615,6 +721,11 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null, ge
         resource: body.resource,
         policies,
         defaultEffect: body.defaultEffect === "allow" ? "allow" : "deny",
+        context: decisionContextFromBody(body, {
+          principal,
+          resource: body.resource,
+          channel: body.channel || "business-api",
+        }),
       });
       const record = decisionRecord(result, {
         channel: body.channel || "business-api",

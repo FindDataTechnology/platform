@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*), Bash(node:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.12.0"
+  version: "1.13.0"
 ---
 
 > **入口梯度**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide`（逐级降级，语义等价）；档位与自检见 `tide-onboard`。
@@ -32,7 +32,7 @@ tide blueprint list      # 只读探测：该领域有没有既有蓝图
 - **If 是缺陷、CI 红、小修（≤2 文件且不改公共接口）**：走 fix 车道——直接修+定向测试+提交，不立 change，不写目标契约。
 - **If 目标没说清（要解决什么/给谁/怎样算成）**：进入第 1 步目标对齐（grilling 轮次），每轮 2–4 问、每问给出你的推荐答案；能自己查代码/数据的不问人。
 - **If 用户已选 demo**：定时间盒（≤1 天）与一个问题；产物是 `docs/demos/<slug>.md` + 可运行原型；结束做去/留决策。
-- **If 用户已选 deep**：写目标契约 → 蓝图故事 → 战役（milestones）→ 交 `tide-flow` 推进。
+- **If 用户已选 deep**：写目标契约 → 蓝图故事 → 战役（milestones）→ 交 `tide-flow` 推进；立 change 时按体量选内置开发流程（`tide flow list`：默认完整 `tide-full`；中小改 `tide-simple`；环境依赖 `tide-env-gated`；调度/合并/判据面不用 `tide-hotfix`）。
 
 ## 第 1 步：目标对齐（deep 必做，grilling 式）
 

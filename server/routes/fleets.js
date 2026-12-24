@@ -15,6 +15,7 @@ import { fetchLexUsageFor, fetchWireUsageFor } from "../../lib/board-adapters.js
 // Authorization policy is configuration, not constants (add-personal-staff-fleet
 // 3b.2 / 3c.1): see lib/agent-authorization.js for the keys and defaults.
 import { auditorMayReadDeputyQueue } from "../../lib/agent-authorization.js";
+import { evaluateTeamMemberCall, revokeTeamPermission } from "../../lib/team-rbac.js";
 import { groupFailures, fallbackGap, diagnoseFailure } from "../../lib/failure-diagnosis.js";
 import { repairDraft } from "../../lib/fleet-ops-manager.js";
 import * as cron from "../../cron.js";
@@ -5309,6 +5310,141 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   });
 
   // ── Members ────────────────────────────────────────────────────────────────
+
+  // ── Team RBAC（team-builder us-tb-rbac-by-preference）──────────────────────
+  // 建队期按四层交集编译的每岗权限：查看、裁决（落决策记录）、撤销（下一
+  // 次调用即时生效，不登出/不换令牌）、决策记录读面。
+
+  router.get("/:id/members/:mid/rbac", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const member = db.getMember(req.params.mid);
+      if (!member || member.fleetId !== owned.fleet.id) {
+        return res.status(404).json({ error: "Member not found" });
+      }
+      res.json({ ok: true, rbac: member.rbac ?? null });
+    } catch (err) {
+      console.error("[fleets] member rbac read error:", err.message);
+      res.status(500).json(publicError(err));
+    }
+  });
+
+  router.post("/:id/members/:mid/rbac/authorize", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const member = db.getMember(req.params.mid);
+      if (!member || member.fleetId !== owned.fleet.id) {
+        return res.status(404).json({ error: "Member not found" });
+      }
+      const action = typeof req.body?.action === "string" ? req.body.action.trim() : "";
+      const resource = typeof req.body?.resource === "string" ? req.body.resource.trim() : "";
+      if (!action || !resource) {
+        return res.status(400).json({ error: "action and resource are required" });
+      }
+      const principal = {
+        kind: "agent",
+        id: member.id,
+        teamId: owned.fleet.id,
+        roleId: member.ref ?? member.id,
+        ownerId: owned.fleet.ownerEmail,
+      };
+      const extraCtx =
+        req.body?.context && typeof req.body.context === "object" && !Array.isArray(req.body.context)
+          ? req.body.context
+          : {};
+      const context = {
+        args:
+          extraCtx.args !== undefined
+            ? extraCtx.args
+            : req.body?.args && typeof req.body.args === "object"
+              ? req.body.args
+              : {},
+        resource: extraCtx.resource !== undefined ? extraCtx.resource : { id: resource },
+        principal: extraCtx.principal ?? principal,
+        env: extraCtx.env && typeof extraCtx.env === "object" ? extraCtx.env : {},
+        meta: {
+          channel: typeof req.body?.channel === "string" ? req.body.channel : "team-rbac-api",
+          ...(extraCtx.meta && typeof extraCtx.meta === "object" ? extraCtx.meta : {}),
+        },
+      };
+      const out = evaluateTeamMemberCall({
+        principal,
+        memberRbac: member.rbac ?? null,
+        action,
+        resource,
+        channel: typeof req.body?.channel === "string" ? req.body.channel : "team-rbac-api",
+        requestId: typeof req.body?.requestId === "string" ? req.body.requestId : null,
+        context,
+      });
+      const record = db.appendRbacDecision({ fleetId: owned.fleet.id, memberId: member.id, record: out.record });
+      if (!out.allowed) {
+        return res.status(403).json({
+          ok: false,
+          error: "RBAC_DENIED",
+          allowed: false,
+          verdict: out.verdict,
+          reason: out.reason,
+          record,
+        });
+      }
+      return res.json({
+        ok: true,
+        allowed: true,
+        verdict: out.verdict,
+        reason: out.reason,
+        record,
+      });
+    } catch (err) {
+      console.error("[fleets] member rbac authorize error:", err.message);
+      res.status(500).json(publicError(err));
+    }
+  });
+
+  router.delete("/:id/members/:mid/rbac", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const member = db.getMember(req.params.mid);
+      if (!member || member.fleetId !== owned.fleet.id) {
+        return res.status(404).json({ error: "Member not found" });
+      }
+      const action = typeof req.body?.action === "string" ? req.body.action.trim() : "";
+      const resource = typeof req.body?.resource === "string" ? req.body.resource.trim() : "";
+      if (!action || !resource) {
+        return res.status(400).json({ error: "action and resource are required" });
+      }
+      if (!member.rbac) return res.status(404).json({ error: "该岗位没有 RBAC 声明" });
+      const revoked = revokeTeamPermission(member.rbac, { action, resource });
+      if (!revoked.ok) return res.status(404).json({ error: revoked.error });
+      const updated = db.updateMember(member.id, { rbac: revoked.rbac });
+      return res.json({ ok: true, removed: revoked.removed, rbac: updated?.rbac ?? revoked.rbac });
+    } catch (err) {
+      console.error("[fleets] member rbac revoke error:", err.message);
+      res.status(500).json(publicError(err));
+    }
+  });
+
+  router.get("/:id/members/:mid/rbac/decisions", (req, res) => {
+    try {
+      const owned = requireOwnedFleet(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const member = db.getMember(req.params.mid);
+      if (!member || member.fleetId !== owned.fleet.id) {
+        return res.status(404).json({ error: "Member not found" });
+      }
+      const decisions = db.listRbacDecisions(owned.fleet.id, member.id, { limit: req.query?.limit });
+      res.json({ ok: true, decisions });
+    } catch (err) {
+      console.error("[fleets] member rbac decisions error:", err.message);
+      res.status(500).json(publicError(err));
+    }
+  });
 
   router.post("/:id/members", async (req, res) => {
     try {

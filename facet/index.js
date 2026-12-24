@@ -48,6 +48,7 @@ import { configureWaveLedgerDb, getTask as ledgerGetTask, listTaskEvents as ledg
 import { createFleetDatabase } from "./fleets-db.js";
 import { registerFleetRoutes } from "./fleets-routes.js";
 import { registerMobileDispatchRoutes } from "./mobile-dispatch-routes.js";
+import { registerMobileWorkRoutes } from "./mobile-work-routes.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
 import { registerSessionRoutes } from "./session-routes.js";
 import { registerAcpChatRoutes } from "./acp-chat.js";
@@ -60,6 +61,8 @@ import { registerTideTaskRoutes } from "./tide-task-routes.js";
 import { tideReadTarget } from "./tide-read-db.js";
 import { registerTaskThreadRoutes } from "./task-thread-routes.js";
 import { registerTidePlanRoutes } from "./tide-plan-routes.js";
+// 交流中心读面 + 动作（add-facet-comm-center 1.1）：与 platform 同一份路由模块。
+import { registerAgentMessageRoutes } from "../server/routes/agent-messages.js";
 // Dispatch-policy read/write face (tide-card-harness-routing 1.3): GET/PUT
 // /api/tide/dispatch-policy — the card routing rule table, same posture.
 import { registerDispatchPolicyRoutes } from "./dispatch-policy-routes.js";
@@ -284,10 +287,10 @@ const acpChatRbac = {
     teamId: process.env.FACET_ACP_TEAM_ID || null,
     roleId: process.env.FACET_ACP_ROLE_ID || null,
   }),
-  authorize: async ({ principal, action, resource, defaultEffect = "deny" }) => {
+  authorize: async ({ principal, action, resource, defaultEffect = "deny", context = null, channel = "acp-chat" }) => {
     const policies = await rbacStore.livePolicies().catch(() => []);
-    const result = rbacEvaluate({ principal, action, resource, policies, defaultEffect });
-    rbacStore.recordDecision(rbacDecisionRecord(result, { channel: "acp-chat" })).catch(() => {});
+    const result = rbacEvaluate({ principal, action, resource, policies, defaultEffect, context });
+    rbacStore.recordDecision(rbacDecisionRecord(result, { channel })).catch(() => {});
     return { decision: result.decision === true, verdict: result.verdict, reason: result.reason, policyId: result.policyId ?? null };
   },
 };
@@ -573,6 +576,19 @@ registerTaskThreadRoutes(app, {
 registerTidePlanRoutes(app, { resolveUser });
 registerDispatchPolicyRoutes(app, { resolveUser });
 
+// 交流中心读面 + 动作（add-facet-comm-center 1.1；2026-12-25 接入 facet 可见面）：
+// 与 platform 同一份 server/routes/agent-messages.js，状态机/表都不复制。
+// DB 口径取 FACET_PG_URI（facet 库）——facet 角色对 tide 库无权限，
+// 而 TIDE_PG_URI 会被 lib/tide-pg-url 的 pgUrl 优先选中，所以显式钉死。
+registerAgentMessageRoutes(app, {
+  resolveUser,
+  // authEnabled: true 让「resolveUser 判不出人 = 401」而不是回落到 cell 主人。
+  authEnabled: true,
+  env: process.env.FACET_PG_URI
+    ? { ...process.env, FACET_AGENT_MSG_DATABASE_URL: process.env.FACET_PG_URI }
+    : process.env,
+});
+
 // Same-origin discovery for the SPA (tide-portable-onboarding 3.3): GET
 // /api/config answers { tideBoardUrl } with THIS service's base, so a local
 // `facet dashboard` shows its own ledger with zero configuration instead of
@@ -600,6 +616,11 @@ registerPackDashboardRoutes(app, { getInstalledPack: (packId) => db.getInstalled
 // AG-UI stream proxy, owner-only inbox and answer lane. Same app-token identity
 // as the rest of the facet; no cell is ever reachable from the phone directly.
 registerMobileDispatchRoutes(app, { resolveUser, fleetDb, runClient, registry, adminGroups });
+
+// Mobile multi-machine work control plane: machines / projects / work over the
+// shared facet work book (same store the `facet work up --node` machines pull
+// from). Pack-agnostic: a project is a project, whatever pack consumes it.
+registerMobileWorkRoutes(app, { resolveUser });
 
 // Solution projection API (read-only domain details + install state + evidence placeholder).
 registerSolutionRoutes(app, {

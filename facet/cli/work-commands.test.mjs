@@ -902,3 +902,88 @@ test("facet work up: SIGTERM while a tick is in flight waits for the tick and st
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+// ── Fleet mode through the CLI: --node / --capabilities / nodes ─────────────
+
+test("facet work --node: two nodes tick the same root — per-node tick leases, the task runs once; `nodes` lists both", async () => {
+  const root = tempRoot();
+  try {
+    const rootFlag = ["--root", root];
+    const decl = makeDeps({ harnessAvailability: { available: true }, openSession: async () => fakeSession({ text: "fleet ok" }) });
+    const rcDecl = await workMain(["declare", "--card", JSON.stringify(card("fleet-one", { cadence: recurringCadence() })), "--now", T0_ISO, ...rootFlag], decl.deps);
+    assert.equal(rcDecl, 0, decl.errors.join("\n"));
+
+    const slowDeps = (logs, errors) => ({
+      env: {},
+      harnessAvailability: { available: true },
+      openSession: async () => fakeSession({ text: "fleet ok", delayMs: 100 }),
+      log: (line) => logs.push(String(line)),
+      logError: (line) => errors.push(String(line)),
+    });
+    const logsA = []; const logsB = []; const errA = []; const errB = [];
+    const [rcA, rcB] = await Promise.all([
+      workMain(["tick", "--once", "--now", iso(T0 + MIN), "--node", "win-a", "--capabilities", "windows,git", ...rootFlag], slowDeps(logsA, errA)),
+      workMain(["tick", "--once", "--now", iso(T0 + MIN), "--node", "win-b", "--capabilities", "windows", ...rootFlag], slowDeps(logsB, errB)),
+    ]);
+    assert.equal(rcA, 0, errA.join("\n"));
+    assert.equal(rcB, 0, errB.join("\n"));
+    const payloads = [payloadOf(logsA), payloadOf(logsB)];
+    assert.ok(payloads.every((p) => p.ok === true), `each node has its own tick lease (no cross-node BUSY): ${JSON.stringify(payloads)}`);
+    assert.equal(payloads[0].node, "win-a");
+    assert.equal(payloads[1].node, "win-b");
+    const settled = payloads.flatMap((p) => p.settled).filter((item) => !item.skipped);
+    assert.equal(settled.length, 1, "exactly one node settled the task");
+    assert.equal(settled[0].state, "committed");
+    assert.equal(payloads.flatMap((p) => p.triggers).length, 1);
+
+    const store = createWorkStore({ dir: path.join(root, "work") });
+    try {
+      assert.equal(store.listRecords("run", { taskId: "fleet-one" }).length, 1);
+      assert.equal(store.listRecords("ledger", { taskId: "fleet-one" }).length, 1);
+    } finally {
+      store.close();
+    }
+
+    const nodesOut = makeDeps({ env: {} });
+    const rcNodes = await workMain(["nodes", "--json", "--now", iso(T0 + MIN + 1000), ...rootFlag], nodesOut.deps);
+    assert.equal(rcNodes, 0, nodesOut.errors.join("\n"));
+    const nodesPayload = payloadOf(nodesOut.logs);
+    assert.equal(nodesPayload.count, 2);
+    const a = nodesPayload.nodes.find((n) => n.nodeId === "win-a");
+    assert.deepEqual(a.capabilities, ["git", "windows"]);
+    assert.equal(a.status, "online");
+    assert.equal(a.heartbeatAt, T0 + MIN);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("facet work --store: a shared PG ledger carries declare → node tick → ledger read across CLI calls", { skip: process.env.FACET_WORK_STORE_TEST_URL ? false : "FACET_WORK_STORE_TEST_URL not set — postgres not exercised" }, async () => {
+  const url = process.env.FACET_WORK_STORE_TEST_URL;
+  const space = `fleet-cli-${process.pid}-${Date.now().toString(36)}`;
+  const taskId = `fleet-pg-${process.pid}-${Date.now().toString(36)}`;
+  const flags = ["--store", url, "--space", space];
+  const deps = makeDeps({ harnessAvailability: { available: true }, openSession: async () => fakeSession({ text: "pg ok" }) });
+  const rcDecl = await workMain(["declare", "--card", JSON.stringify(card(taskId, { cadence: { at: iso(T0 + MIN) } })), "--now", T0_ISO, ...flags], deps.deps);
+  assert.equal(rcDecl, 0, deps.errors.join("\n"));
+  assert.equal(payloadOf(deps.logs).backend, "postgres");
+
+  const tickDeps = makeDeps({ harnessAvailability: { available: true }, openSession: async () => fakeSession({ text: "pg ok" }) });
+  const rcTick = await workMain(["tick", "--once", "--now", iso(T0 + MIN), "--node", "win-xinru2", "--capabilities", "windows,harness", ...flags], tickDeps.deps);
+  assert.equal(rcTick, 0, tickDeps.errors.join("\n"));
+  const tick = payloadOf(tickDeps.logs);
+  assert.equal(tick.ok, true);
+  assert.equal(tick.backend, "postgres");
+  assert.deepEqual(tick.settled.map((item) => [item.taskId, item.state]), [[taskId, "committed"]]);
+
+  // A second connection (another machine's view) reads the same ledger.
+  const store = createWorkStore({ url });
+  try {
+    assert.equal(store.getTask(taskId).state, "committed");
+    const run = store.listRecords("run", { taskId });
+    assert.equal(run.length, 1);
+    const node = store.getNode("win-xinru2");
+    assert.ok(node && node.capabilities.includes("windows"));
+  } finally {
+    store.close();
+  }
+});

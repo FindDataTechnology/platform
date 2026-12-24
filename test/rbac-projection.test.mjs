@@ -68,3 +68,124 @@ test("A3 MCP 工具入参 schema 来自资源动作定义，换 server 不改能
   assert.deepEqual(toolsA[0].inputSchema, balanceEntry.actions.call.schema);
   assert.equal(toolsA[0]["x-rbac-resource"], "tool:fd-erp-ledger-mcp.query_balance");
 });
+test("A4 条件策略投影：条件 allow 不消失，标 conditional 并把条件带进视图与 MCP 工具", () => {
+  const cond = { field: "args.amount", op: "lte", value: 1000 };
+  const policies = [
+    {
+      id: "team-post-small-invoice",
+      principal: { kind: "team", id: "legal" },
+      resource: "tool:fd-erp-ledger-mcp.post_event",
+      actions: ["call"],
+      effect: "allow",
+      mode: "enforce",
+      conditions: cond,
+    },
+    {
+      id: "team-balance",
+      principal: { kind: "team", id: "legal" },
+      resource: "tool:fd-erp-ledger-mcp.query_balance",
+      actions: ["call"],
+      effect: "allow",
+      mode: "enforce",
+    },
+  ];
+  const views = projectViews({ principal: agent, policies });
+  const postAgent = views.agent.resources.find((r) => r.resource === "tool:fd-erp-ledger-mcp.post_event");
+  assert.ok(postAgent, "条件 allow 不能从 Agent 能力视图消失");
+  assert.equal(postAgent.actions[0].verdict, "conditional-allow");
+  assert.equal(postAgent.actions[0].conditional, true);
+  assert.deepEqual(postAgent.actions[0].conditions, [cond]);
+  assert.deepEqual(postAgent.conditionalActions, ["call"]);
+  // 无条件 allow 的动作不带 conditional。
+  const balanceAgent = views.agent.resources.find((r) => r.resource === "tool:fd-erp-ledger-mcp.query_balance");
+  assert.equal(balanceAgent.actions[0].conditional, undefined);
+
+  const postHuman = views.human.resources.find((r) => r.resource === "tool:fd-erp-ledger-mcp.post_event");
+  assert.equal(postHuman.actions[0].allowed, true);
+  assert.equal(postHuman.actions[0].conditional, true);
+  assert.deepEqual(postHuman.actions[0].conditions, [cond]);
+
+  const tools = mcpToolsForPrincipal({ principal: agent, policies });
+  const postTool = tools.find((t) => t["x-rbac-resource"] === "tool:fd-erp-ledger-mcp.post_event");
+  assert.equal(postTool["x-rbac-conditional"], true);
+  assert.deepEqual(postTool["x-rbac-conditions"], [cond]);
+  assert.match(postTool.description, /带条件约束/);
+});
+
+test("A5 条件投影不越过无条件 deny 与岗位收窄；条件 deny 标在放行动作上", () => {
+  const cond = { field: "args.amount", op: "lte", value: 1000 };
+  const denied = [
+    {
+      id: "team-post",
+      principal: { kind: "team", id: "legal" },
+      resource: "tool:fd-erp-ledger-mcp.*",
+      actions: ["call"],
+      effect: "allow",
+      mode: "enforce",
+    },
+    {
+      id: "hard-deny-post",
+      principal: { kind: "agent", id: "legal-bot" },
+      resource: "tool:fd-erp-ledger-mcp.post_event",
+      actions: ["call"],
+      effect: "deny",
+      mode: "enforce",
+    },
+  ];
+  const view = projectAgent({ principal: agent, policies: denied });
+  assert.equal(view.resources.some((r) => r.resource === "tool:fd-erp-ledger-mcp.post_event"), false);
+  assert.equal(view.resources.some((r) => r.resource === "tool:fd-erp-ledger-mcp.query_balance"), true);
+
+  const restricted = [
+    {
+      id: "team-post",
+      principal: { kind: "team", id: "legal" },
+      resource: "tool:fd-erp-ledger-mcp.*",
+      actions: ["call"],
+      effect: "allow",
+      mode: "enforce",
+    },
+    {
+      id: "cond-deny-large",
+      principal: { kind: "agent", id: "legal-bot" },
+      resource: "tool:fd-erp-ledger-mcp.post_event",
+      actions: ["call"],
+      effect: "deny",
+      mode: "enforce",
+      conditions: { field: "args.amount", op: "gt", value: 5000 },
+    },
+  ];
+  const post = projectAgent({ principal: agent, policies: restricted }).resources.find(
+    (r) => r.resource === "tool:fd-erp-ledger-mcp.post_event",
+  );
+  assert.equal(post.actions[0].conditional, true);
+  assert.equal(post.actions[0].verdict, "allow");
+  assert.deepEqual(post.actions[0].denyConditions, [{ field: "args.amount", op: "gt", value: 5000 }]);
+
+  // 岗位声明带条件：团队层无条件 allow 仍被岗位条件收窄成 conditional-allow。
+  const roleNarrowed = [
+    {
+      id: "team-all",
+      principal: { kind: "team", id: "legal" },
+      resource: "tool:fd-erp-ledger-mcp.*",
+      actions: ["call"],
+      effect: "allow",
+      mode: "enforce",
+    },
+    {
+      id: "role-clerk-small",
+      principal: { kind: "role", id: "legal:clerk" },
+      resource: "tool:fd-erp-ledger-mcp.*",
+      actions: ["call"],
+      effect: "allow",
+      mode: "enforce",
+      conditions: cond,
+    },
+  ];
+  const narrowed = projectAgent({ principal: agent, policies: roleNarrowed }).resources.find(
+    (r) => r.resource === "tool:fd-erp-ledger-mcp.post_event",
+  );
+  assert.equal(narrowed.actions[0].conditional, true);
+  assert.equal(narrowed.actions[0].verdict, "conditional-allow");
+  assert.deepEqual(narrowed.actions[0].conditions, [cond]);
+});

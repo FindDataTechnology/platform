@@ -205,3 +205,6 @@ tag 挂在用户身上、与用户绑定，不是「一个功能一个 tag」。
 补法（fix 车道）：团队包随镜像出厂 + 启动经 `installPack` 同一条链安装 + 一条闸（清单合法 / 岗位覆盖 / 种子与包不许两份各写）。
 
 教训一句话：**AC 全绿不等于能用；判据必须有一条钉在用户可见面上。**
+## 内置开发流程模板
+
+三车道决定目标怎么走；已立 change 的执行拓扑由版本化流程模板决定（完整 `tide-full` / 简易 `tide-simple` / 环境依赖 `tide-env-gated` / 快修 `tide-hotfix` / 确定性收口 `tide-closeout`），选择规则见 `docs/development-flows.md`。查看命令：`tide flow list`、`tide flow show <id|alias>`、`tide flow resolve <changeId>`。

@@ -32,7 +32,7 @@ import * as catalog from "./catalog.js";
 import { initRegistryBridge, stopRegistryBridge, getMarketEntries, refreshRegistry } from "./registry-bridge.js";
 import { resolveBundleSafe } from "./bundle-manifest.js";
 import { createAppContext } from "./server/context.js";
-import { registerAuth, normalizeAuthPath, FLEET_BRIDGE_PATHS, internalBridgeEmail } from "./server/auth.js";
+import { registerAuth, normalizeAuthPath, FLEET_BRIDGE_PATHS, RUNNER_FLEET_EMAIL, internalBridgeEmail } from "./server/auth.js";
 import { createLogtoAuth, healthIdentity } from "./server/logto-auth.js";
 import { resolveSessionSecret } from "./server/session.js";
 import { createMpAuth } from "./gateway/mp-auth.js";
@@ -567,6 +567,41 @@ const runnerFleetVerbs = (req, res, next) => {
   return next();
 };
 createFleetRoutes(app, ctx, { mount: "/api/runner-fleet/fleets", guard: runnerFleetVerbs });
+// Runner-hosted fleet MCP host 的统一 RBAC 裁决面（统一权限内核 v1.1）：
+// 身份只认服务端在飞回合表里的 turn_token（或 ACP 行上可信岗位头），策略取
+// fleet_members.rbac 编译结果，默认 deny；裁决落 fleet_rbac_decisions。
+app.post("/api/runner-fleet/rbac/authorize", async (req, res) => {
+  try {
+    if (req.user?.email !== RUNNER_FLEET_EMAIL) return res.status(403).json({ error: "runner only" });
+    const { authorizeRunnerToolCall } = await import("./lib/rbac-runner-bridge.js");
+    const db = getFleetDatabase();
+    const out = authorizeRunnerToolCall({
+      body: req.body ?? {},
+      turnByToken: (token) => ctx.fleetTurnLedger?.lookupByToken?.(token) ?? null,
+      getMember: (id) => db.getMember(id),
+      getFleet: (id) => db.getFleet(id),
+    });
+    if (out.status >= 400) return res.status(out.status).json({ error: out.error });
+    if (out.record && out.member) {
+      try {
+        db.appendRbacDecision({ fleetId: out.member.fleetId, memberId: out.member.id, record: out.record });
+      } catch (err) {
+        console.warn(`[runner-fleet-rbac] decision append failed: ${err?.message || err}`);
+      }
+    }
+    return res.json({
+      ok: true,
+      allowed: out.allowed,
+      verdict: out.verdict,
+      reason: out.reason,
+      policyId: out.policyId ?? null,
+      projectionOnly: out.projectionOnly === true,
+    });
+  } catch (err) {
+    console.error("[runner-fleet-rbac] authorize error:", err?.message || err);
+    return res.status(500).json({ error: "runner rbac authorize failed" });
+  }
+});
 // 微信客服通道（add-wecom-kf-ingest）：只读查询面 —— 会话、消息、检索、待回复队列、
 // 附件完成率。**只有 GET**：拉取会打外部接口、回复会真发给客户，两者都必须显式
 // （CLI 的 sync / reply --confirm），不能挂在这条读路径上。库是独立的 data/kf.db。
@@ -1470,11 +1505,75 @@ async function initDshAgent() {
   // that is both the byte-identical path and the rollback face.
   try {
     const { ensureSatelliteHost } = await import("./server/mcp-satellite-wiring.js");
+    // MCP 只做能力投递：主 cell 的共享 satellite host 在 tools/call 前把调用
+    // 映射成 tool:<server>.<leaf> 交给统一 RBAC 内核；成员按建队编译的 RBAC
+    // 裁决并落 fleet_rbac_decisions，人类账号沿用既有默认放行，未识别主体
+    // 或读不到策略一律 fail-closed。MCP_SATELLITE_RBAC=0 可回滚到旧行为。
+    let mcpRbac = null;
+    if (String(process.env.MCP_SATELLITE_RBAC ?? "1") !== "0") {
+      try {
+        const [{ createMcpRbacAdapter, principalFromFleetHeaders }, { policiesFromMemberRbac }, { identityConfigFromEnv, verifyIdentityHeaders }] = await Promise.all([
+          import("./lib/rbac-mcp-adapter.js"),
+          import("./lib/team-rbac.js"),
+          import("./lib/rbac-identity.js"),
+        ]);
+        const fleetDbForRbac = getFleetDatabase();
+        const humanId = String(process.env.CELL_USER_EMAIL || ctx.runtimeOwnerEmail || "owner@local")
+          .trim()
+          .toLowerCase();
+        mcpRbac = createMcpRbacAdapter({
+          resolvePrincipal: (headers) => {
+            // 带了身份凭证但验签失败/过期：不能回退成人类账号，直接 fail-closed。
+            const verified = verifyIdentityHeaders(headers ?? {}, identityConfigFromEnv());
+            if (!verified.ok) return null;
+            if (verified.principal) return verified.principal;
+            return principalFromFleetHeaders(headers) ?? (humanId ? { kind: "user", id: humanId } : null);
+          },
+          resolvePolicies: ({ principal }) => {
+            if (principal.kind === "user") {
+              return [
+                {
+                  id: "human-account-default-allow",
+                  principal,
+                  resource: "tool:*",
+                  actions: ["call"],
+                  effect: "allow",
+                  mode: "enforce",
+                  note: "人类账号沿用平台既有登录/管理员鉴权（默认放行）",
+                },
+              ];
+            }
+            if (principal.kind === "agent") {
+              const member = fleetDbForRbac.getMember(principal.id);
+              if (!member || member.fleetId !== principal.teamId || !member.rbac) return [];
+              return policiesFromMemberRbac({ principal, memberRbac: member.rbac });
+            }
+            return [];
+          },
+          defaultEffect: "deny",
+          onDecision: ({ principal, record }) => {
+            if (principal?.kind !== "agent" || !principal.teamId || !principal.id) return;
+            fleetDbForRbac.appendRbacDecision({
+              fleetId: principal.teamId,
+              memberId: principal.id,
+              record,
+            });
+          },
+        });
+      } catch (err) {
+        console.warn(`[satellite-host] RBAC adapter unavailable, MCP enforcement fails closed: ${err?.message || err}`);
+        mcpRbac = {
+          resolvePrincipal: () => null,
+          decide: () => ({ allowed: false, verdict: "default-deny", reason: "RBAC adapter 初始化失败（fail-closed）" }),
+        };
+      }
+    }
     const started = await timed("satellite-host", () => ensureSatelliteHost({ ctx, awaitSatellites: false,
       entries: mcpEntries,
       sharedNames: dryMcp.shared,
       poolSize: process.env.TASK_WORKER_MAX,
       cellEmail: process.env.CELL_USER_EMAIL || ctx.runtimeOwnerEmail || null,
+      rbac: mcpRbac,
     }));
     if (started.host && started.url) {
       process.env.MCP_SATELLITE_HOST_URL = started.url;

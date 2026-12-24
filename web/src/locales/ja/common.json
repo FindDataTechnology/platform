@@ -2274,7 +2274,8 @@
       "domains": "領域",
       "recruitment": "求人",
       "mypacks": "マイチャート",
-      "rbac": "権限と判断"
+      "rbac": "権限と判断",
+      "comm": "交流センター"
     },
     "account": {
       "menuLabel": "アカウント",

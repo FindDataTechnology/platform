@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 37
-updated: 2026-12-24
+version: 38
+updated: 2026-12-25
 vision: 任何人用自己的机器、一条命令起 facet-core，拿到的能力面与线上是同一份核心代码； 本地与线上只差一份插件清单，重要凭据与台账始终留在用户自己的存储里。
 problem: 本地与线上长期是两套实现：facet/index.js 在核心路径上直接 import registry-bridge， 本地 MCP 目录在运行期远程读我们的 registry；能力目录同样有两份实现（本地 market-catalog.json 静态文件 / 线上 registry 的 Python + MongoDB）；安装链路也分叉。 想自管的客户因此必须自建 fd-mcp-registry
   九件套（mongodb / openbao / keycloak / postgres / otel-collector / prometheus / grafana / registry / auth-server）—— 这恰好就是用户明确要求拆掉的中心化。
@@ -26,7 +26,7 @@ roles:
   name: AI agent
   wants: 只经插件面（MCP 工具）消费能力，不关心宿主形态，两处工具语义一致
 out_of_scope:
-- 不做多机调度与弹性伸缩（萬星收费面负责）
+- 不做服务部署态的多机编排与弹性伸缩（萬星 / deploy-substrate 负责）；facet work 的执行节点扩展属本蓝图（us-facet-work-multi-node），但不含服务发布编排
 - 不重写 dsh 运行时（复用）
 - 不在本期做插件市场的付费与计量（清单可声明，计费另立）
 - 不迁移本工作区以外的第三方 registry 数据
@@ -478,6 +478,32 @@ user_stories:
     given: 同 root/space 的任务，一条 state=working 且 leaseExpiresAt 已过期的周期任务，以及一次并发 tick
     when: 另一进程执行 facet work tick --once（或两个 facet work up 同时启动）
     then: 并发 tick 只有一个拿到 tick lease、另一个返回 BUSY 且同窗口不重复执行；过期 working 行被结算为失败证据并把 nextAt 推到下一未来窗口，不永久粘在 working、也不静默改判成功
+- id: us-facet-work-multi-node
+  title: FACET 多节点任务执行面——一本工作账，多台机器按租约领取、各自执行
+  as_a: 团队管理员
+  i_want: 把 facet work 的工作账（work store）放到共享后端（PG），给每台机器一个节点身份并上报能力与心跳；任意节点的常驻 `facet work up` 从同一本账按租约领取到期任务、经本机 ACP harness 执行，节点掉线后任务租约到期被别的节点接手
+  so_that: 多机不是 Tide 的私有协议——Tide 的卡、主理人值守、定时任务与任何 pack 的 work 都走同一套节点领取/租约/回收，哪台机器有空、有账号、能跑什么由节点能力声明决定
+  status: ready
+  roles:
+  - r-team
+  domains:
+  - facet
+  links:
+    changes:
+    - facet-work-multi-node
+  acceptance:
+  - id: ac-fwmn-1
+    given: 一份共享 work store（PG）与两个节点 A/B 各自运行 `facet work up --node <id>`，账上有一条到期任务
+    when: 两节点并发 tick 领取
+    then: 只有 A 或 B 一方拿到 task lease 并执行（另一方 BUSY 或空），ledger 只有一条 run；租约裁决取 store 的 DB 时间，节点本地时钟偏移 ±5 分钟不改变结果
+  - id: ac-fwmn-2
+    given: 节点 A 领到一条任务租约（TTL 已设）后进程被 kill -9、心跳停止
+    when: 租约过期后节点 B 的 `facet work up` 下一拍
+    then: 该任务被 B 接管（lease generation 递增），A 恢复后晚到的写入被判 stale 拒绝；任务不永久粘在 working，也不静默改判成功
+  - id: ac-fwmn-3
+    given: '一条任务的 requires 声明 `capabilities: ["windows"]`，节点 A 无该能力、节点 B 有'
+    when: 调度在共享账本上挑选领取者
+    then: 任务只落到 B；非 Tide 的 pack work（如值守 duty）与 Tide 卡走同一套声明→领取→执行路径，领取代码没有按 pack 名或 tide 名写的分支
 - id: us-unified-capability-gateway
   title: 自有统一能力平台管 MCP、skills 与契约——本地与云端同码，旧 registry 退役
   as_a: 团队管理员
@@ -809,3 +835,6 @@ history:
 - version: 37
   date: '2026-12-24'
   note: 新增 us-unified-capability-gateway——用户拍板「要有自己的统一平台管 MCP、skills 与契约，必须兼容 Logto 鉴权」：fd-mcp-gateway 单进程 + 单 PG 库取代旧 registry，本地云端同码；挂 change facet-gateway-catalog 与 registry-retirement-closeout。
+- version: 38
+  date: '2026-12-25'
+  note: 新增 us-facet-work-multi-node——用户 2026-12-25 拍板「多机协议必须在 facet 层，不能在 Tide 私有协议里（否则其他 packs 用不上）」：facet work 共享账本（PG）+ 节点身份/心跳/能力 + 跨节点租约领取与回收，挂 change facet-work-multi-node；out_of_scope 的「不做多机调度」收窄为服务部署态编排（萬星 / deploy-substrate）。

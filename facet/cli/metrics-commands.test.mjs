@@ -85,7 +85,22 @@ test("baseline: minSamples=3, median of prior days, worse/better for up/down", (
 
 test("CLI: snapshot/show/history json roundtrip and NO_SNAPSHOT exit", async () => {
   const store = tmpStore();
-  const registry = builtinRegistry({ statfs: () => ({ bsize: 4096, blocks: 1000, bavail: 500 }) });
+  const tideIds = ["done_cards","sessions","sessions_per_done_card","median_claim_to_settle_min","stale_reap","timeout_events","forced_redo","refusals","refusals_max_live","queued_cards","ready_cards","blocked_cards","live_sessions"];
+  const retroKeys = ["settled_total","settled_ok","settle_ok_rate","rework_cards","rework_rate","first_pass_cards","first_pass_rate","gate_total","gate_pass","gate_pass_code","closings_total","timeout_events"];
+  const registry = builtinRegistry({
+    statfs: () => ({ bsize: 4096, blocks: 1000, bavail: 500 }),
+    tide: { run: () => JSON.stringify({ ok: true, metrics: Object.fromEntries(tideIds.map((id) => [id, 1])) }) },
+    retro: { run: () => JSON.stringify({ report: { metrics: Object.fromEntries(retroKeys.map((k) => [k, k === "gate_pass_code" ? null : 1])) } }) },
+    blueprint: { buildBoard: async () => ({ gateSource: "ledger", boards: [{ kpis: { total: 10, verified: 2, blocked: 1, ready: 5, draft: 2 } }] }) },
+    platform: {
+      probe: async (url) => (url.endsWith("/api/health")
+        ? { status: 200, json: { ok: true }, latencyMs: 3 }
+        : { status: 200, json: { ok: true, requests1m: 2, qps1m: 0.03, errorRate5m: 0, latencyP50Ms: 5, latencyP95Ms: 9, rssBytes: 1000, uptimeSec: 100 }, latencyMs: 2 }),
+      lookupPid: () => 123,
+      readProc: () => ({ rssBytes: 1000, uptimeSec: 100 }),
+      readLog: () => "[facet] listening\nError: boom\n",
+    },
+  });
   const logs = [];
   const orig = console.log;
   console.log = (...a) => logs.push(a.join(" "));
@@ -94,7 +109,8 @@ test("CLI: snapshot/show/history json roundtrip and NO_SNAPSHOT exit", async () 
     const snap = JSON.parse(logs.at(-1));
     assert.equal(snap.ok, true);
     assert.equal(snap.bucket, "2026-12-21");
-    assert.equal(snap.coverage?.declared, 45, "snapshot 带运行时本体覆盖率校验");
+    assert.equal(snap.coverage?.declared, 51, "snapshot 带运行时本体覆盖率校验");
+    assert.equal(snap.coverage?.ok, true, "内置 collector 覆盖全部已接线指标");
     assert.equal(typeof snap.coverage?.ok, "boolean");
     assert.equal(await metricsSnapshot({ json: true, storePath: store, registry, now: Date.UTC(2026, 11, 21, 5) }), 0);
     assert.equal(JSON.parse(logs.at(-1)).total, 1); // same Shanghai day => upsert

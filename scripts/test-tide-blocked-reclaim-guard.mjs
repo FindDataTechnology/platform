@@ -69,9 +69,9 @@ test("treeChangedSinceBlock fail-open：无 block 事件或无提交信息 → �
 });
 
 // ── reclaimAndRegister：对台账的真实写面 ────────────────────────────────────
-function makeDeps({ existingStatus = "blocked", treeChanged = false, forced = new Set() } = {}) {
+function makeDeps({ existingStatus = "blocked", treeChanged = false, forced = new Set(), existingEvents = [] } = {}) {
   const tasks = new Map([[IMPL, { taskId: IMPL, status: existingStatus }]]);
-  const events = [];
+  const events = [...existingEvents];
   const deleted = [];
   const registered = [];
   const offered = [];
@@ -81,6 +81,7 @@ function makeDeps({ existingStatus = "blocked", treeChanged = false, forced = ne
     registerTideCard: (card) => { const id = card?.taskId ?? card; registered.push(id); tasks.set(id, { taskId: id, status: "ready" }); },
     offerTask: (id) => { offered.push(id); return { ok: true }; },
     recordEvent: (id, kind, opts) => events.push({ id, kind, detail: opts?.detail }),
+    listTaskEvents: (id) => events.filter((e) => e.id === id),
     needsSatisfied: () => true,
     forceRedo: forced,
     treeChangedSinceOf: () => treeChanged,
@@ -100,6 +101,15 @@ test("skip_blocked：行保留、事件记跳过原因、无重注册", () => {
   const ev = events.find((e) => e.kind === "task.skip_blocked");
   assert.ok(ev, "必须有 task.skip_blocked 事件");
   assert.equal(ev.detail.reason, "tree_unchanged_since_block");
+});
+
+test("skip_blocked：同一原因连续多拍只记一次事件（不再 280 次/天刷 skip）", () => {
+  const { deps, built, events } = makeDeps({ existingStatus: "blocked", treeChanged: false });
+  reclaimAndRegister(built, deps);
+  reclaimAndRegister(built, deps);
+  reclaimAndRegister(built, deps);
+  const skips = events.filter((e) => e.kind === "task.skip_blocked");
+  assert.equal(skips.length, 1, "连续 skip 只保留一条 task.skip_blocked");
 });
 
 test("负例：树变了 → reclaim 照旧（删行重注册）", () => {

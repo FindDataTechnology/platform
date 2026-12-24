@@ -340,3 +340,73 @@ test("depth：真板（buildBoard 产物）上非空——board 必须携带 blu
   assert.ok(rows.length > 0, "depth rows must be non-empty on the real board set");
   assert.ok(rows.every((r) => typeof r.depthGap === "number"));
 });
+
+test("repoIdForPath：已删除的 lane worktree 仍归一到仓库 id，无法归一的未知路径保持原样", async () => {
+  const { repoIdForPath } = await import("./tide-blueprint.mjs");
+  const stash = path.join(os.tmpdir(), "no-such-finddata-20261225");
+  const repos = new Map([["fd-memory", path.join(stash, "fd-memory")]]);
+  const gone = (p) => assert.ok(!fs.existsSync(p), `fixture path should not exist: ${p}`);
+  const lane = path.join(stash, "paas-tide-drive-yongyi-memory-story-evidence-batch1-wt");
+  gone(lane);
+  assert.equal(repoIdForPath(lane, { self: "paas-tide" }), "paas-tide");
+  // ledger rows sometimes carry a trailing slash
+  assert.equal(repoIdForPath(`${lane}/`, { self: "paas-tide" }), "paas-tide");
+  // facet worktree layout under .facet/worktrees/<repo>/<name>
+  const facetWt = path.join(os.homedir(), ".facet", "worktrees", "paas-tide", "does-not-exist-20261225-wt");
+  gone(facetWt);
+  assert.equal(repoIdForPath(facetWt, { self: "paas-tide" }), "paas-tide");
+  // a path not matching Tide's worktree naming stays verbatim (it cannot be mapped to a repo id)
+  const pump = path.join(stash, "paas-tide-pump-wt-drive-merge-queue-preview-ci-wt");
+  assert.equal(repoIdForPath(pump, { self: "paas-tide" }), pump);
+  assert.equal(repoIdForPath(pump, { self: "paas-tide", repos }), pump);
+  // declared repo's deleted lane worktree maps to that repo id
+  const fdLane = path.join(stash, "fd-memory-drive-memory-bitemporal-links-wt");
+  assert.equal(repoIdForPath(fdLane, { self: "paas-tide", repos }), "fd-memory");
+});
+
+test("gatesFromLedger：cancelled 卡不作判词来源，不压住真跑波 pass", async () => {
+  const { gatesFromLedger } = await import("./tide-blueprint.mjs");
+  const ledger = await import("../lib/wave-ledger.js");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tide-blueprint-cancelled-"));
+  dirs.push(dir);
+  const dbPath = path.join(dir, "tide.db");
+  ledger.configureWaveLedgerDb(dbPath, { explicit: true });
+  try {
+    const db = ledger.getWaveDb();
+    const now = Date.UTC(2026, 11, 25);
+    const insWave = db.prepare(
+      "INSERT INTO wave_ledger (wave_id, started_at, capacity, wip_limit, created_at, updated_at) VALUES (?,?,?,?,?,?)",
+    );
+    insWave.run("w-real", now, 3, 2, now, now);
+    insWave.run("w-ghost", now, 3, 2, now, now);
+    const insTask = db.prepare(
+      "INSERT INTO task_ledger (task_id, wave_id, change_id, repo, base_sha, branch, status, created_at, updated_at, card) VALUES (?,?,?,?,?,?,?,?,?,?)",
+    );
+    insTask.run("t-real", "w-real", "memory-recall-bench", "/no-such-finddata/fd-memory", "abc", "b", "done", now, now, "{}");
+    insTask.run("t-ghost", "w-ghost", "memory-recall-bench", "/no-such-finddata/paas-tide", "abc", "b", "cancelled", now, now, "{}");
+    const insEvent = db.prepare(
+      "INSERT INTO task_events (task_id, attempt, kind, detail, at) VALUES (?,?,?,?,?)",
+    );
+    insEvent.run("t-real", 1, "task.gate.done", JSON.stringify({ verdict: "pass", checks: [] }), now);
+    insEvent.run("t-ghost", 1, "task.gate.done", JSON.stringify({ verdict: "fail", checks: [{ id: "acceptance", status: "fail" }] }), now + 1000);
+    db.prepare(
+      "INSERT INTO wave_reviews (wave_id, change_id, reviewer, verdict, reasons, round, at) VALUES (?,?,?,?,?,?,?)",
+    ).run("w-real", "memory-recall-bench", "r", "pass", "[]", 1, now);
+    const repos = new Map([
+      ["fd-memory", "/no-such-finddata/fd-memory"],
+      ["paas-tide", "/no-such-finddata/paas-tide"],
+    ]);
+    const result = await gatesFromLedger({ dbPath, repos, self: "paas-tide", root: path.join(dir, "root") });
+    assert.equal(result.ok, true, result.reason);
+    assert.ok(result.changes.has("fd-memory::memory-recall-bench"));
+    assert.ok(!result.changes.has("paas-tide::memory-recall-bench"), "cancelled ghost card must not emit a paas-tide verdict row");
+    const row = result.changes.get("fd-memory::memory-recall-bench");
+    assert.equal(row.gateVerdict, "pass");
+    assert.equal(row.reviewVerdict, "pass");
+    assert.equal(row.verdict, "pass");
+    // the change id belongs to one repo only → the bare key resolves
+    assert.equal(result.changes.get("memory-recall-bench")?.verdict, "pass");
+  } finally {
+    ledger.closeWaveDb();
+  }
+});

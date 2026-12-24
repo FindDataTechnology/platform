@@ -79,6 +79,26 @@ export function createFleetDatabase({ file } = {}) {
     updated_at INTEGER NOT NULL
   )`);
 
+  // Team RBAC 决策记录（team-builder us-tb-rbac-by-preference A1/A2）：每次
+  // 岗位权限裁决追加一行，撤销前后的相反判定都能按岗位查到。
+  db.exec(`CREATE TABLE IF NOT EXISTS fleet_rbac_decisions (
+    id TEXT PRIMARY KEY,
+    fleet_id TEXT NOT NULL,
+    member_id TEXT NOT NULL,
+    action TEXT,
+    resource TEXT,
+    verdict TEXT,
+    decision INTEGER,
+    reason TEXT,
+    policy_id TEXT,
+    principal_kind TEXT,
+    principal_id TEXT,
+    channel TEXT,
+    record TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_fleet_rbac_decisions_member ON fleet_rbac_decisions(fleet_id, member_id, created_at)`);
+
   // Report lane (agent-fleet-report-lane): append-only status reports. One row
   // per report_status call (source=self) or per finished a2a turn (source=
   // derived — the execution summary). latest/timeline are query-time
@@ -422,6 +442,9 @@ export function createFleetDatabase({ file } = {}) {
     // nullable = no declaration; values resolve through the harness catalog's
     // execute facet. Placement stays in `carrier`; this is which runtime runs it.
     "ALTER TABLE fleet_members ADD COLUMN harness TEXT",
+    // 建队期编译的每岗 RBAC（team-builder us-tb-rbac-by-preference）：JSON，
+    // null = 模板未声明 RBAC；读面原样透传给 /rbac 路由与裁决入口。
+    "ALTER TABLE fleet_members ADD COLUMN rbac TEXT",
   ]) {
     try {
       db.exec(col);
@@ -965,8 +988,8 @@ export function createFleetDatabase({ file } = {}) {
   function createMember(member) {
     const now = Date.now();
     db.prepare(`
-      INSERT INTO fleet_members (id, fleet_id, title, parent_id, target_kind, target_id, kpi_slots, cadence, model, fallback_model, effort, context_budget, carrier, harness, input_policy, voice, concurrency, workbench, pack_id, ref, sort_key, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO fleet_members (id, fleet_id, title, parent_id, target_kind, target_id, kpi_slots, cadence, model, fallback_model, effort, context_budget, carrier, harness, input_policy, voice, concurrency, workbench, pack_id, ref, rbac, sort_key, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       member.id,
       member.fleetId,
@@ -997,6 +1020,7 @@ export function createFleetDatabase({ file } = {}) {
       // 模板 ref（merge-member-status-into-linked-console 5.2）：模板实例化与
       // 单独建岗共用这条 INSERT，未带 ref 的建岗写 null。
       member.ref ?? null,
+      member.rbac ? JSON.stringify(member.rbac) : null,
       Number.isFinite(member.sortKey) ? member.sortKey : now,
       now,
       now,
@@ -1030,7 +1054,7 @@ export function createFleetDatabase({ file } = {}) {
   }
 
   function updateMember(id, updates) {
-    const JSON_COLUMNS = { kpiSlots: "kpi_slots", cadence: "cadence", inputPolicy: "input_policy", voice: "voice" };
+    const JSON_COLUMNS = { kpiSlots: "kpi_slots", cadence: "cadence", inputPolicy: "input_policy", voice: "voice", rbac: "rbac" };
     const PLAIN_COLUMNS = {
       title: "title",
       parentId: "parent_id",
@@ -1077,6 +1101,50 @@ export function createFleetDatabase({ file } = {}) {
   function deleteMember(id) {
     const result = db.prepare("DELETE FROM fleet_members WHERE id = ?").run(id);
     return result.changes > 0;
+  }
+
+  // ── team RBAC decisions (team-builder us-tb-rbac-by-preference) ───────────
+
+  function appendRbacDecision({ fleetId, memberId, record }) {
+    const now = Date.now();
+    const id = `rbacd_${now}_${Math.random().toString(36).slice(2, 8)}`;
+    db.prepare(`
+      INSERT INTO fleet_rbac_decisions
+        (id, fleet_id, member_id, action, resource, verdict, decision, reason, policy_id, principal_kind, principal_id, channel, record, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id,
+      fleetId,
+      memberId,
+      record.action ?? null,
+      record.resource ?? null,
+      record.verdict ?? null,
+      record.decision ? 1 : 0,
+      record.reason ?? null,
+      record.policyId ?? null,
+      record.principalKind ?? null,
+      record.principalId ?? null,
+      record.channel ?? null,
+      JSON.stringify(record),
+      now,
+    );
+    return { id, ...record, at: new Date(now).toISOString() };
+  }
+
+  function listRbacDecisions(fleetId, memberId, { limit = 50 } = {}) {
+    const n = Math.max(1, Math.min(Number(limit) || 50, 200));
+    return db
+      .prepare(
+        "SELECT * FROM fleet_rbac_decisions WHERE fleet_id = ? AND member_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
+      )
+      .all(fleetId, memberId, n)
+      .map((row) => ({
+        id: row.id,
+        ...JSON.parse(row.record || "{}"),
+        fleetId: row.fleet_id,
+        memberId: row.member_id,
+        createdAt: row.created_at,
+      }));
   }
 
   // ── member reports (append-only) ──────────────────────────────────────────
@@ -3332,6 +3400,8 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     updateMember,
     deleteMember,
     findPostByTarget,
+    appendRbacDecision,
+    listRbacDecisions,
     appendReport,
     getReport,
     latestReports,
@@ -3880,6 +3950,8 @@ function deserializeMember(row) {
     inputPolicy: row.input_policy ? JSON.parse(row.input_policy) : null,
     // 播报音色（add-room-voice-and-catalog）：`{model, voice}` 或 null（未声明）。
     voice: row.voice ? JSON.parse(row.voice) : null,
+    // 建队期编译的每岗 RBAC；null = 模板未声明 RBAC（旧行保持 null）。
+    rbac: row.rbac ? JSON.parse(row.rbac) : null,
     // 并行份数与工作台（fleet-run-concurrency）：未声明即 null —— 读面必须能区分
     // 「没写」与「写成了默认值」，所以这里不回填 1 / "off"。
     concurrency: row.concurrency ?? null,

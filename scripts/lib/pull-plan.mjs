@@ -11,6 +11,9 @@
 // 本模块只有两个纯函数：计划的合并（新压旧、TTL 过期）与领取选择（首个未被占用、
 // 且该 change 没有在跑 lane 的条目）。没有 IO——读写在 drive / slot-worker 里。
 
+import { deriveTideFlowDecision, flowSelectionFromChangeRow } from "../../lib/tide-flow-templates.js";
+import { isBlockingDisposition, normalizeDisposition } from "../../lib/direction-evolution.js";
+
 /** 一条可领的活。key = mode + changeId，同键新条目压旧条目。 */
 export function planKey(entry) {
   return `${entry.mode ?? "pool"}|${entry.changeId ?? ""}`;
@@ -86,6 +89,12 @@ function isMergeCardOf(card) {
   return String(card?.taskId ?? "").endsWith("--merge");
 }
 
+function isBlockedJudgementCard(card) {
+  const kind = taskKindOf(card);
+  return (kind === "review" || kind === "verify")
+    && (card.status === "blocked" || card.gateVerdict === "block");
+}
+
 function taskKindOf(card) {
   return card?.kind ?? card?.source?.tide?.kind ?? "implement";
 }
@@ -137,14 +146,21 @@ export function derivePlanModeOfChange({
   const nonMerge = list.filter((c) => !isMergeCardOf(c));
   const mergeCard = list.find((c) => isMergeCardOf(c)) ?? null;
   const redo = redoTargetsOfCards(nonMerge);
-  const blockedJudgement = nonMerge.some((c) => {
-    const kind = taskKindOf(c);
-    return (kind === "review" || kind === "verify")
-      && (c.status === "blocked" || c.gateVerdict === "block");
-  });
-  const blockedAny = list.some((c) => c.status === "blocked") || blockedJudgement;
+  const blockedJudgements = nonMerge.filter((c) => isBlockedJudgementCard(c));
+  const blockedJudgementIds = new Set(blockedJudgements.map((c) => c.taskId));
+  const blockedAny = list.some((c) => c.status === "blocked") || blockedJudgements.length > 0;
   if (blockedAny && redo.length > 0) return "rework";
-  if (blockedAny) return "pool";
+  if (blockedAny) {
+    // Only park a change when no other live card can be worked. A blocked
+    // merge placeholder (or a blocked verify whose implement work is already
+    // done) has no agent round to run: putting it in `pool` made every tick
+    // claim/skip it and write task.skip_blocked forever.
+    const actionableLive = nonMerge.some((c) =>
+      LIVE_CARD_STATUSES.has(c.status)
+      && c.status !== "blocked"
+      && !blockedJudgementIds.has(c.taskId));
+    return actionableLive ? "pool" : null;
+  }
   const mergeDue = Boolean(mergeCard) && LIVE_CARD_STATUSES.has(mergeCard.status);
   if ((mergeDue && admitOk) || phase === "landing") return "steward";
   const live = nonMerge.some((c) => LIVE_CARD_STATUSES.has(c.status));
@@ -166,11 +182,22 @@ export function planEntryForPgChange({
   envGatedOnly = false,
   repo = null,
   priority = 0,
+  tier = null,
   now = Date.now(),
 } = {}) {
   const id = String(changeId ?? row?.change_id ?? row?.changeId ?? "").trim();
   if (!id) return null;
+  // Direction disposition: quarantined / superseded / cancelled changes are
+  // never schedulable, even while their phase is still planned/executing.
+  if (row && isBlockingDisposition(row.disposition)) return null;
   const rowPhase = phase ?? row?.phase ?? null;
+  const selection = flowSelectionFromChangeRow(
+    row ? { ...row, phase: rowPhase } : { change_id: id, phase: rowPhase, acceptance: {} },
+    { envGatedOnly, tier },
+  );
+  // Explicit flow_template naming an unknown template fails closed: never
+  // silently run a task under the wrong flow.
+  if (selection.explicitId && !selection.template) return null;
   const mode = derivePlanModeOfChange({
     phase: rowPhase,
     cards,
@@ -187,6 +214,22 @@ export function planEntryForPgChange({
     at: Number.isFinite(Number(now)) ? Number(now) : Date.now(),
   };
   if (repo) entry.repo = repo;
+  if (selection.template) {
+    entry.flowId = selection.template.id;
+    entry.flowVersion = selection.template.version;
+    entry.flowSelection = selection.reason;
+    const flowDecision = deriveTideFlowDecision({
+      template: selection.template,
+      phase: rowPhase,
+      cards,
+      planGaps,
+      admitOk,
+      admitMissing: [],
+    });
+    if (flowDecision.nodeId) entry.flowNode = flowDecision.nodeId;
+    if (flowDecision.role) entry.ownerRole = flowDecision.role;
+    if (flowDecision.releaseCondition) entry.releaseCondition = flowDecision.releaseCondition;
+  }
   if (mode === "rework") {
     const redo = redoTargetsOfCards(cards);
     if (redo.length > 0) entry.redo = redo;
@@ -208,6 +251,8 @@ export function buildPullPlanFromPg({
   admitOkOf = () => false,
   planGapsOf = () => [],
   envGatedOnlyOf = () => false,
+  tierOf = () => null,
+  storyGateOf = null,
   now = Date.now(),
 } = {}) {
   const cardsFor = (id) => {
@@ -221,6 +266,22 @@ export function buildPullPlanFromPg({
     const id = String(row?.change_id ?? row?.changeId ?? "").trim();
     if (!id) continue;
     const cards = cardsFor(id);
+    const disposition = normalizeDisposition(row?.disposition);
+    if (isBlockingDisposition(disposition)) {
+      skipped.push({ changeId: id, phase: row?.phase ?? null, reason: `disposition_${disposition}` });
+      continue;
+    }
+    if (typeof storyGateOf === "function") {
+      const gate = storyGateOf(id, row);
+      if (gate && gate.ok === false) {
+        skipped.push({
+          changeId: id,
+          phase: row?.phase ?? null,
+          reason: `direction_stale${Array.isArray(gate.codes) && gate.codes.length ? `:${gate.codes.join(",")}` : ""}`,
+        });
+        continue;
+      }
+    }
     // PG 行没声明任务、卡面又为零：不是可派发候选（例如只写了 proposal 的空行）。
     const declared = Array.isArray(row?.acceptance?.tasks) ? row.acceptance.tasks.length : null;
     if (declared === 0 && cards.length === 0) {
@@ -237,6 +298,7 @@ export function buildPullPlanFromPg({
       envGatedOnly: envGatedOnlyOf(id, row) === true,
       repo: repoOf(id, row),
       priority: priorityOf(id, row),
+      tier: tierOf(id, row),
       now,
     });
     if (entry) entries.push(entry);

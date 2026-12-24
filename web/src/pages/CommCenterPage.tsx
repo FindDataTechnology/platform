@@ -324,6 +324,9 @@ function Badge({ text: label, className }: { text: string; className: string }) 
   );
 }
 
+/** 链接落点映射（facet 的 hash 路由把 /tide?... 改写成 #/tide?...；平台不传=原样）。 */
+export type RefHref = (href: string) => string;
+
 export function buildColumns(now: number): DataTableColumn<AgentMessageRow>[] {
   return [
     {
@@ -449,7 +452,16 @@ const FILTER_DEFS: FilterDef[] = [
   },
 ];
 
-function ThreadPane({ message, onChanged }: { message: AgentMessageRow; onChanged: () => void }) {
+function ThreadPane({
+  message,
+  onChanged,
+  refHref,
+}: {
+  message: AgentMessageRow;
+  onChanged: () => void;
+  refHref?: RefHref;
+}) {
+  const hrefOf = refHref ?? ((href: string) => href);
   const [thread, setThread] = useState<AgentMessageRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -547,7 +559,7 @@ function ThreadPane({ message, onChanged }: { message: AgentMessageRow; onChange
                 ref.href ? (
                   <a
                     key={`${ref.kind}:${ref.id}`}
-                    href={ref.href}
+                    href={hrefOf(ref.href)}
                     className="inline-flex min-h-7 items-center rounded border border-border px-2 font-mono text-xs text-primary"
                   >
                     {ref.label}
@@ -644,7 +656,7 @@ function ThreadPane({ message, onChanged }: { message: AgentMessageRow; onChange
   );
 }
 
-export function CommCenterPage() {
+export function CommCenterPage({ refHref }: { refHref?: RefHref } = {}) {
   const [values, setValues] = useState<FilterValues>(DEFAULT_FILTER_VALUES);
   const [messages, setMessages] = useState<AgentMessageRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -730,7 +742,7 @@ export function CommCenterPage() {
         listConfig={listConfig}
         rowKey={(row) => row.id}
         detailTitle={(row) => (row ? `${formLabel(row.form)} · ${text(row.title) || row.id}` : "线程")}
-        detailContent={(row) => (row ? <ThreadPane message={row} onChanged={bumpRefresh} /> : null)}
+        detailContent={(row) => (row ? <ThreadPane message={row} onChanged={bumpRefresh} refHref={refHref} /> : null)}
         emptyDetail={<EmptyState title="选一条消息看线程" description="右侧是整条线程、refs 与 ack / reply / resolve。" size="sm" />}
         breakpoint={1100}
         shortcuts={false}

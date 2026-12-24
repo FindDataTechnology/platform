@@ -4,7 +4,7 @@
 // 证据源：fd-memory MCP 的真实鉴权门（本地/云端均实测 401 可用）+ 在册工具面。
 // 无凭据时诚实 unknown（退出 2）——不伪造 pass。
 // 退出码：0=pass｜1=fail（具名）｜2=unknown/用法（判不出，不冒充）
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -51,8 +51,10 @@ const CHECKS = {
     const blob = JSON.stringify(mem);
     if (!/supersede|更正|correction/i.test(blob)) {
       // 目录条目未必写这个词——检查本地 fd-memory 源码的 supersedes 契约
+      const readme = path.join(ROOT, "../fd-memory/README.md");
+      if (!existsSync(readme)) unknown("fd-memory README 不可读——判不出更正语义是否存在");
       try {
-        const src = readFileSync(path.join(ROOT, "../fd-memory/README.md"), "utf8");
+        const src = readFileSync(readme, "utf8");
         if (!/supersede|更正|correction/i.test(src)) fail("永忆契约里找不到更正/supersedes 语义");
       } catch { unknown("fd-memory README 不可读——判不出更正语义是否存在"); }
     }
@@ -65,8 +67,10 @@ const CHECKS = {
   },
   "us-ym-handoff.A2": async () => {
     // 交接四字段：摘要/未决问题/下一步/动过文件 —— 由 handoff_begin 的 schema 承载
+    const readme = path.join(ROOT, "../fd-memory/README.md");
+    if (!existsSync(readme)) unknown("fd-memory README 不可读——判不出交接 schema");
     try {
-      const src = readFileSync(path.join(ROOT, "../fd-memory/README.md"), "utf8");
+      const src = readFileSync(readme, "utf8");
       const fields = ["summary", "open_questions|questions", "next_steps|next", "files_touched|files"];
       for (const f of fields) if (!new RegExp(f.split("|")[0], "i").test(src) && !new RegExp(f, "i").test(src)) {
         unknown(`README 未见字段 ${f} 的明确契约——判不出（不冒充）`);

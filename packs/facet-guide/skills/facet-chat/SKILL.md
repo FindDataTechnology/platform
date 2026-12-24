@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # 跑一轮本地会话（facet-chat）
@@ -62,6 +62,18 @@ facet harness unset --default        # 还原成内建 dsh
 | `tide dispatch --harness doubao\|claude` | **agent 名** | 派出去的 worker 用哪个 ACP agent |
 
 本机跑一轮写运行线；派 tide 波次写 agent 名。同名不同义，照抄会错。
+
+## Tide 流程模板（facet tide 同源入口）
+
+Tide 内置开发流程走同一 CLI，`facet tide` 与独立 `tide` 等价：
+
+```bash
+facet tide flow list          # 内置开发流程模板（完整/简易/环境/快修/收口）
+facet tide flow summary       # 活跃 change 的流程分布（与 /api/tide/runtime summary.flows 同口径）
+facet tide flow resolve <changeId>
+```
+
+facet 只负责把命令转到同一入口，不在 facet 通用技能里重定义 Tide 流程语义；细节见 `tide-guide` 的 `tide-flow`。
 
 ## 前置
 

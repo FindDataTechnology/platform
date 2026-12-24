@@ -940,9 +940,30 @@ CREATE TABLE IF NOT EXISTS fleets.fleet_members (
   workbench TEXT,
   bound_task_id TEXT,
   harness TEXT,
+  rbac TEXT,
   source_removed BIGINT DEFAULT 0,
   origin TEXT DEFAULT 'source'
 );
+-- 建队期编译的每岗 RBAC（team-builder us-tb-rbac-by-preference）。
+ALTER TABLE fleets.fleet_members ADD COLUMN IF NOT EXISTS rbac TEXT;
+CREATE TABLE IF NOT EXISTS fleets.fleet_rbac_decisions (
+  id TEXT PRIMARY KEY,
+  fleet_id TEXT NOT NULL,
+  member_id TEXT NOT NULL,
+  action TEXT,
+  resource TEXT,
+  verdict TEXT,
+  decision BIGINT,
+  reason TEXT,
+  policy_id TEXT,
+  principal_kind TEXT,
+  principal_id TEXT,
+  channel TEXT,
+  record TEXT NOT NULL,
+  created_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_fleet_rbac_decisions_member
+  ON fleets.fleet_rbac_decisions(fleet_id, member_id, created_at);
 CREATE TABLE IF NOT EXISTS fleets.fleet_row_audit (
   id BIGSERIAL PRIMARY KEY,
   ts BIGINT NOT NULL,

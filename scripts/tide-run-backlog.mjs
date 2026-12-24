@@ -124,6 +124,10 @@ import { terminalImplementIds } from "../lib/plan-terminal.js";
 import { loadEffectivePolicy } from "../lib/tide-policy.js";
 import { resolveChangeBatchPolicy } from "../lib/tide-policy.js";
 import { trailingBlockedVerdictEvents, BLOCKED_VERDICT_EVENT } from "../lib/blocked-verdict.js";
+import { admitMissingOwners } from "../lib/task-state.js";
+import { planRoundPreflight, stewardPreExistingDirt } from "../lib/tide-flow-templates.js";
+import { directionStoryGate, isBlockingDisposition, storyMapOfBlueprints } from "../lib/direction-evolution.js";
+import { loadBlueprints } from "./check-product-blueprint.mjs";
 import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
 import { cardTierInputOf, tieredHarnessBySize, isBigCardTask, choose429FallbackHarness, applyBigCardCapacityFallback, applyDisabledHarnessRemap, isDoubaoPrimaryHarness, BIG_CARD_FALLBACK_POOL_ID, BIG_CARD_FALLBACK_POOL_DEFAULT } from "./lib/harness-tiering.mjs";
 import { canonicalHarnessName, facetHarnessName } from "../lib/harness-alias.js";
@@ -2368,7 +2372,18 @@ export function reclaimAndRegister(
       // change dir, or an explicit --force-redo.
       out.skipBlocked.push(b.taskId);
       log(`${b.change}: ${b.taskId} blocked 且 change 树未变——跳过同因重试（重跑：改树后重派，或显式 --force-redo ${b.taskId}）`);
-      recordEvent?.(b.taskId, "task.skip_blocked", { detail: { change: b.change, reason: "tree_unchanged_since_block" } });
+      // 2026-12-25: the same skip was being recorded on every beat (280/day on
+      // 5 changes) while the row stayed blocked. One event per contiguous skip
+      // streak is enough; a different event (new block, settle) breaks the trail
+      // and re-arms the record.
+      const priorEvents = typeof listTaskEvents === "function" ? (listTaskEvents(b.taskId) ?? []) : [];
+      const lastEvent = priorEvents[priorEvents.length - 1] ?? null;
+      const sameSkipRecorded = lastEvent?.kind === "task.skip_blocked"
+        && lastEvent?.detail?.reason === "tree_unchanged_since_block"
+        && (lastEvent?.detail?.change ?? null) === b.change;
+      if (!sameSkipRecorded) {
+        recordEvent?.(b.taskId, "task.skip_blocked", { detail: { change: b.change, reason: "tree_unchanged_since_block" } });
+      }
       continue;
     }
     if (existing) {
@@ -4178,16 +4193,27 @@ export function runMergeAdmit({
  * another identical user-visible summary. The only allowed non-zero case is
  * the merge placeholder's own still-unfiled review row.
  */
+export function stewardAdmitMissingOf(admit) {
+  const output = String(admit?.output ?? "");
+  const start = output.indexOf("{");
+  const end = output.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  let parsed = null;
+  try { parsed = JSON.parse(output.slice(start, end + 1)); } catch { return null; }
+  return Array.isArray(parsed?.missing) ? parsed.missing.map(String) : null;
+}
+
+function stewardAdmitMissingSummary(missing) {
+  const owners = admitMissingOwners(missing ?? []);
+  return owners.length > 0
+    ? owners.map((o) => `${o.segment}→${o.ownerRole}/${o.mode}`).join(", ")
+    : "reconciler";
+}
+
 export function stewardAdmitAllowsRound(admit, ownRowId = null) {
   if (!admit || typeof admit !== "object") return false;
   if (admit.code === 0) return true;
-  const output = String(admit.output ?? "");
-  const start = output.indexOf("{");
-  const end = output.lastIndexOf("}");
-  if (start < 0 || end <= start) return false;
-  let parsed = null;
-  try { parsed = JSON.parse(output.slice(start, end + 1)); } catch { return false; }
-  const missing = Array.isArray(parsed?.missing) ? parsed.missing.map(String) : null;
+  const missing = stewardAdmitMissingOf(admit);
   if (!missing || missing.length !== 1 || !ownRowId) return false;
   return missing[0] === `${ownRowId}:review`;
 }
@@ -5663,12 +5689,79 @@ for (const change of changeList) {
       process.exit(2);
     }
     const isMergeRound = ROLE === "steward";
+    let directionRow = null;
+    let directionStoryGateResult = null;
+    if (!dryRun) {
+      try { directionRow = await getChange(change); } catch { directionRow = null; }
+      if (directionRow) {
+        try {
+          directionStoryGateResult = directionStoryGate(directionRow, storyMapOfBlueprints(loadBlueprints(REPO_ROOT)));
+        } catch { directionStoryGateResult = null; }
+        if (isBlockingDisposition(directionRow.disposition)) {
+          console.log(`[tide-run-backlog] ${change}: direction 处置=${directionRow.disposition}（${directionRow.disposition_reason ?? "-"}）——隔离/取消/取代不派发任何会话（含 merge）`);
+          continue;
+        }
+        if (directionStoryGateResult && directionStoryGateResult.ok === false) {
+          console.log(`[tide-run-backlog] ${change}: direction story 契约失效（${directionStoryGateResult.codes.join(",")}）——不派发任何会话（含 merge）`);
+          continue;
+        }
+      }
+    }
     if (isMergeRound && !dryRun) {
-      const admit = stewardAdmitByChange.get(change) ?? null;
-      if (!stewardAdmitAllowsRound(admit, mergeSpec.taskId)) {
-        console.log(`[tide-run-backlog] ${change}: steward 前置 admit 未过（exit ${admit?.code ?? "?"}）——不派发 merge 占位卡，等缺失证据补齐/对账`);
+      // Merge worktree dirty preflight (moved out of the steward one-shot 2/8):
+      // refuse BEFORE any LLM session is opened. The filter matches the script
+      // guard exactly, so runtime noise is not mistaken for someone else's WIP.
+      let porcelain = "";
+      try { porcelain = String(git(["status", "--porcelain"], runCwd) ?? ""); } catch { porcelain = ""; }
+      const preExistingDirt = stewardPreExistingDirt(porcelain, { change, openspecRoot });
+      if (preExistingDirt.length > 0) {
+        console.log(`[tide-run-backlog] ${change}: steward worktree 预检 STOP(pre_existing_dirt)（${preExistingDirt.length} 项未提交改动）——不派 merge 会话：${preExistingDirt.slice(0, 3).join(" | ")}`);
         continue;
       }
+      const admit = stewardAdmitByChange.get(change) ?? null;
+      if (!stewardAdmitAllowsRound(admit, mergeSpec.taskId)) {
+        const missing = stewardAdmitMissingOf(admit) ?? [];
+        console.log(`[tide-run-backlog] ${change}: steward 前置 admit 未过（exit ${admit?.code ?? "?"}；缺失 ${missing.join(", ") || "?"}；责任角色 ${stewardAdmitMissingSummary(missing)}）——不派发 merge 占位卡，等缺失证据补齐/对账`);
+        continue;
+      }
+    }
+    if (!isMergeRound && !dryRun) {
+      // Claim-time flow preflight: the same template decision the pull-plan
+      // surface exposes now gates session creation. No LLM session is opened
+      // for a node the flow says is not actionable (running / waiting_external
+      // / invalid_state / terminal / deterministic closeout).
+      let changeRow = directionRow;
+      if (!changeRow) {
+        try { changeRow = await getChange(change); } catch { changeRow = null; }
+      }
+      let ledgerTasks = [];
+      try { ledgerTasks = listTaskLedgerByChange(change) ?? []; } catch { ledgerTasks = []; }
+      const storyGate = directionStoryGateResult;
+      const pf = planRoundPreflight({
+        changeRow,
+        taskPlan,
+        specs,
+        mergeSpec,
+        ledgerTasks,
+        admit: null,
+        admitMissing: [],
+        isMergeRound: false,
+        storyGate,
+      });
+      if (!pf.ok) {
+        console.log(`[tide-run-backlog] ${change}: flow/direction preflight 拒派发（${pf.reason}）— fail-closed，不创建会话`);
+        continue;
+      }
+      const d = pf.decision;
+      if (d?.deterministic) {
+        console.log(`[tide-run-backlog] ${change}: flow preflight 不放 LLM 会话（${pf.flowId}@v${pf.flowVersion} node=${d.nodeId ?? "?"} deterministic reason=${d.reason ?? "?"}）——确定性收口由 tide-closeout 执行`);
+        continue;
+      }
+      if (!d?.eligible) {
+        console.log(`[tide-run-backlog] ${change}: flow preflight 不发会话（${pf.flowId}@v${pf.flowVersion} node=${d?.nodeId ?? "?"} reason=${d?.reason ?? "?"} owner=${d?.role ?? "-"}/${d?.mode ?? "-"} release=${d?.releaseCondition ?? "-"}）${d?.terminal ? " — flow 已终态" : ""}`);
+        continue;
+      }
+      console.log(`[tide-run-backlog] ${change}: flow preflight 放行（${pf.flowId}@v${pf.flowVersion} node=${d.nodeId} owner=${d.role}/${d.mode} reason=${d.reason}）`);
     }
     const cardSpecs = isMergeRound ? [mergeSpec] : [...specs, mergeSpec];
     const terminalIds = new Set(terminalImplementIds(specs));
@@ -5922,7 +6015,8 @@ for (const change of changeList) {
       ?? runMergeAdmit({ changeId: change, repo: repoRoot, dbPath });
     stewardAdmitByChange.set(change, admit);
     if (!stewardAdmitAllowsRound(admit, null)) {
-      console.log(`[tide-run-backlog] ${change}: legacy steward 前置 admit 未过（exit ${admit?.code ?? "?"}）——不派发合并回合`);
+      const missing = stewardAdmitMissingOf(admit) ?? [];
+      console.log(`[tide-run-backlog] ${change}: legacy steward 前置 admit 未过（exit ${admit?.code ?? "?"}；缺失 ${missing.join(", ") || "?"}；责任角色 ${stewardAdmitMissingSummary(missing)}）——不派发合并回合`);
       continue;
     }
   }

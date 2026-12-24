@@ -46,6 +46,7 @@ import { existsSync, readdirSync, openSync, readFileSync, writeFileSync, mkdirSy
 import os from "node:os";
 import path from "node:path";
 const require = createRequire(import.meta.url);
+import { isScriptEntry } from "./lib/entrypoint.mjs";
 import { tierHarnessForCard } from "./lib/harness-tiering.mjs";
 import { batchPlanOf } from "../lib/batch-plan.js";
 import { primaryHarness, DEFAULT_LADDER, pickHarnessForWindow } from "../lib/harness-ladder.js";
@@ -73,6 +74,8 @@ import {
   writebackChangePhase,
 } from "../lib/tide-change-store.js";
 import { buildPullPlanFromPg } from "./lib/pull-plan.mjs";
+import { directionStoryGate, isBlockingDisposition, storyMapOfBlueprints } from "../lib/direction-evolution.js";
+import { loadBlueprints } from "./check-product-blueprint.mjs";
 import { MODE_RANK } from "../lib/tide-pool.js";
 import { affinityOf } from "../lib/batch-affinity.mjs";
 import { planRevives } from "./lib/revive-failed.mjs";
@@ -370,6 +373,7 @@ export function planRoundFromPg({
   admitOkOf = () => false,
   planGapsOf = () => [],
   envGatedOnlyOf = () => false,
+  tierOf = () => null,
   now = Date.now(),
 } = {}) {
   const { entries, skipped } = buildPullPlanFromPg({
@@ -380,6 +384,7 @@ export function planRoundFromPg({
     admitOkOf,
     planGapsOf,
     envGatedOnlyOf,
+    tierOf,
     now,
   });
   return { launch: entries, skip: skipped };
@@ -3539,6 +3544,8 @@ export async function main() {
       // 1.3：pull-plan 条目 mode 由 PG phase + 卡面状态派生，不再由单一的
       // change-level mode 开关决定整条计划（stewardMode/firstDispatchMode/
       // reworkMode 只保留为旧回滚面，不参与 mode 判定）。
+      let driveStoriesById = new Map();
+      try { driveStoriesById = storyMapOfBlueprints(loadBlueprints(REPO)); } catch { /* direction gate best-effort; disposition still enforced */ }
       const pgDerived = pgChangeRows.length > 0
         ? buildPullPlanFromPg({
           changes: pgChangeRows,
@@ -3548,11 +3555,18 @@ export async function main() {
           admitOkOf: (id) => changes.find((c) => c.changeId === id)?.admitOk === true,
           planGapsOf: (id) => changes.find((c) => c.changeId === id)?.planGaps ?? [],
           envGatedOnlyOf: (id) => changes.find((c) => c.changeId === id)?.envGatedOnly === true,
+          storyGateOf: (_id, row) => directionStoryGate(row, driveStoriesById),
           now: nowMs,
         })
         : { entries: [], skipped: [] };
       const derivedById = new Map(pgDerived.entries.map((e) => [e.changeId, e]));
-      const next = baseNext.map((e) => {
+      const directionAllowed = (changeId) => {
+        const row = pgRowById.get(changeId);
+        if (!row) return true;
+        if (isBlockingDisposition(row.disposition)) return false;
+        return directionStoryGate(row, driveStoriesById).ok;
+      };
+      const next = baseNext.filter((e) => directionAllowed(e.changeId)).map((e) => {
         const d = derivedById.get(e.changeId);
         if (!d) return e;
         return {
@@ -3560,6 +3574,14 @@ export async function main() {
           mode: d.mode,
           ...(d.redo ? { redo: d.redo } : {}),
           ...(d.planGaps ? { planGaps: d.planGaps } : {}),
+          ...(d.flowId ? {
+            flowId: d.flowId,
+            flowVersion: d.flowVersion,
+            flowSelection: d.flowSelection,
+            ...(d.flowNode ? { flowNode: d.flowNode } : {}),
+            ...(d.ownerRole ? { ownerRole: d.ownerRole } : {}),
+            ...(d.releaseCondition ? { releaseCondition: d.releaseCondition } : {}),
+          } : {}),
         };
       });
       const inRound = new Set(changes.map((c) => c.changeId));
@@ -3990,5 +4012,5 @@ export function flowAdmit({ demand = {}, permits = DEFAULT_SEGMENT_PERMITS, used
 }
 
 // Exported for tests; run only when invoked as CLI.
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+const isMain = isScriptEntry("tide-drive.mjs", import.meta.url);
 if (isMain) main().then((code) => process.exit(code ?? 0)).catch((e) => { console.error(e); process.exit(1); });

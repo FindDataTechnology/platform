@@ -180,3 +180,106 @@ test("opening a jsonl book creates the on-disk marker even before the first writ
   assert.equal(fs.existsSync(book), true, "an empty book file is the marker that this root's book is jsonl");
   s.close();
 });
+
+// ── postgres backend (facet-work-fleet 1.1): the shared ledger ───────────────
+//
+// Needs a scratch PG database: FACET_WORK_STORE_TEST_URL. Without it every
+// case SKIPS (reported as skipped — never silently green).
+
+const PG_URL = process.env.FACET_WORK_STORE_TEST_URL || "";
+const PG_SKIP = PG_URL ? false : "FACET_WORK_STORE_TEST_URL not set — postgres backend not exercised";
+const uid = (tag) => `${tag}-${process.pid}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+test("postgres: task CRUD, records and nodes survive a close/reopen", { skip: PG_SKIP }, () => {
+  const space = uid("pg-space");
+  const nodeId = uid("pg-node");
+  const idA = uid("pg-a");
+  const idB = uid("pg-b");
+  const s = createWorkStore({ url: PG_URL });
+  assert.equal(s.backend, "postgres");
+  s.putTask(task(idA, { space }));
+  s.putTask(task(idB, { space, updatedAt: 2000 }));
+  assert.deepEqual(s.listTasks(space).map((t) => t.id), [idA, idB]);
+  const seq = s.append("run", { taskId: idB, at: 1000, state: "committed" });
+  assert.ok(seq > 0);
+  s.putNode({ nodeId, capabilities: ["windows"], heartbeatAt: 5000, staleAfterMs: 1000 });
+  s.close();
+
+  const reopened = createWorkStore({ url: PG_URL });
+  assert.deepEqual(reopened.listTasks(space).map((t) => t.id), [idA, idB]);
+  assert.deepEqual(reopened.listRecords("run", { taskId: idB }).map((row) => row.state), ["committed"]);
+  assert.deepEqual(reopened.getNode(nodeId).capabilities, ["windows"]);
+  assert.ok(reopened.listNodes().some((node) => node.nodeId === nodeId));
+  assert.equal(reopened.deleteTask(idA), true);
+  assert.equal(reopened.getTask(idA), null);
+  reopened.close();
+});
+
+test("postgres: lease CAS is decided by the database clock, not the caller's now", { skip: PG_SKIP }, async () => {
+  const s = createWorkStore({ url: PG_URL });
+  const key = uid("pg-lease");
+  const skew = (ms) => Date.now() + ms;
+  const first = s.acquireLease({ kind: "task", key, holder: "A", ttlMs: 400, now: skew(5 * 60_000) });
+  assert.equal(first.ok, true);
+  assert.equal(first.lease.generation, 0);
+  // B's clock is five minutes slow — it still must see A's live lease as BUSY.
+  const busy = s.acquireLease({ kind: "task", key, holder: "B", ttlMs: 400, now: skew(-5 * 60_000) });
+  assert.equal(busy.ok, false);
+  assert.equal(busy.code, "BUSY");
+  assert.equal(busy.lease.holder, "A");
+  const renewed = s.renewLease({ kind: "task", key, holder: "A", ttlMs: 400, now: skew(-5 * 60_000) });
+  assert.equal(renewed.ok, true);
+  assert.ok(renewed.lease.renewedAt >= first.lease.renewedAt, "renewal is monotonic even with a slow caller clock");
+  assert.equal(s.renewLease({ kind: "task", key, holder: "B", ttlMs: 400, now: skew(5 * 60_000) }).code, "LOST");
+
+  await new Promise((resolve) => setTimeout(resolve, 550));
+  // Expiry is judged by DB now(): a node whose clock is five minutes slow still takes over.
+  const takeover = s.acquireLease({ kind: "task", key, holder: "B", ttlMs: 400, now: skew(-5 * 60_000) });
+  assert.equal(takeover.ok, true);
+  assert.equal(takeover.lease.holder, "B");
+  assert.equal(takeover.lease.generation, 1);
+  assert.equal(s.releaseLease({ kind: "task", key, holder: "A" }), false);
+  assert.equal(s.releaseLease({ kind: "task", key, holder: "B" }), true);
+  assert.ok(Math.abs(s.ledgerNow() - Date.now()) < 5_000, "ledgerNow() is the DB clock in epoch ms");
+  s.close();
+});
+
+test("postgres: two processes racing one lease produce exactly one winner", { skip: PG_SKIP }, async () => {
+  const dir = tmpDir("facet-pg-race-");
+  const helper = path.join(dir, "race.mjs");
+  fs.writeFileSync(helper, `
+import { createWorkStore } from ${JSON.stringify(STORE_MODULE)};
+const [url, key, holder] = process.argv.slice(2);
+const s = createWorkStore({ url });
+console.log(JSON.stringify(s.acquireLease({ kind: "task", key, holder, ttlMs: 60_000, now: 1 })));
+s.close();
+`);
+  const runOne = (holder, key) => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [helper, PG_URL, key, holder], { stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    let errOut = "";
+    child.stdout.on("data", (chunk) => { out += chunk; });
+    child.stderr.on("data", (chunk) => { errOut += chunk; });
+    child.on("error", reject);
+    child.on("exit", (code) => {
+      if (code !== 0) reject(new Error(`child ${holder} exited ${code}: ${out}\n${errOut}`));
+      else resolve(JSON.parse(out.trim().split("\n").pop()));
+    });
+  });
+  const key = uid("pg-race");
+  const [a, b] = await Promise.all([runOne("A", key), runOne("B", key)]);
+  const oks = [a, b].filter((r) => r.ok === true);
+  assert.equal(oks.length, 1, `exactly one winner, got ${JSON.stringify([a, b])}`);
+  const busy = [a, b].find((r) => r.ok === false);
+  assert.equal(busy.code, "BUSY");
+  assert.ok(["A", "B"].includes(busy.lease.holder));
+});
+
+test("postgres: a bad URL / unreachable server is a structured PG error, never a silent local fallback", () => {
+  assert.throws(() => createWorkStore({ backend: "postgres" }), (err) => err.code === "PG_URL_REQUIRED");
+  assert.throws(() => createWorkStore({ url: "http://x/y" }), (err) => err.code === "PG_URL_INVALID");
+  assert.throws(
+    () => createWorkStore({ url: "postgres://nobody@127.0.0.1:1/none?application_name=probe" }),
+    (err) => err.code === "PG_UNAVAILABLE" || err.code === "PG_CONNECTION",
+  );
+});

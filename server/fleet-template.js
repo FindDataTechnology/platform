@@ -17,6 +17,7 @@ import { validateOrchestration, CARRIERS } from "./fleet-orchestration.js";
 import { unknownPromptPlaceholders } from "./prompt-placeholders.js";
 import { validateOrgans } from "../lib/agent-role.js";
 import { validateBench } from "../lib/pack-bench.js";
+import { normalizePermissionLayer, TEAM_RBAC_PENDING } from "../lib/team-rbac.js";
 
 // Minimal cron check (the engine's own parser, applied standalone): this
 // module is also imported by the GATEWAY process (pack pre-validation), so it
@@ -193,6 +194,10 @@ const MEMBER_KNOWN_FIELDS = new Set([
   // ——那个清单的语义是「能对上 createMember 的 INSERT 列」，混进一个没有列的
   // 名字会让闭包测试变成假绿。
   "memory",
+  // 逐岗 RBAC 声明（team-builder us-tb-rbac-by-preference）：岗位声明的权限
+  // 项清单，建队实化时与用户偏好/团队授权/pack allowTools 取交集；未知项
+  // fail-closed 并指明「待 agent-rbac 裁决」。
+  "rbac",
   ...MEMBER_RUNTIME_FIELDS,
 ]);
 
@@ -508,6 +513,12 @@ export function parseFleetTemplate(manifest) {
       const err = validateMemberMemory(m.memory, ref);
       if (err) return { ok: false, error: err, code: "fleet_member_memory_invalid" };
     }
+    // 逐岗 RBAC 声明（team-builder us-tb-rbac-by-preference）：未知权限项
+    // fail-closed，报错指明「待 agent-rbac 裁决」。
+    if (m.rbac !== undefined) {
+      const checked = normalizePermissionLayer(m.rbac, `member '${ref}' rbac`);
+      if (!checked.ok) return { ok: false, error: checked.error, code: "team_rbac_unknown_permission" };
+    }
     // 交叉闸（fleet-run-concurrency 2.2）：判**生效值**，不判声明值。岗位可以不写
     // workbench，只要模板舰队层写了 `constraints.workbench: "auto"`，`concurrency>1`
     // 就是合法的——所以这里要先按「岗位 → 模板舰队层 → 部署默认」解析一遍，再判。
@@ -784,6 +795,30 @@ export function parseFleetTemplate(manifest) {
     }
   }
 
+  // 团队级 RBAC 声明（team-builder us-tb-rbac-by-preference）：只认
+  // userPreferences / teamGrants 两个声明段；未知段 fail-closed 并指明
+  // 「待 agent-rbac 裁决」，不默认放行。
+  let teamRbac = null;
+  if (section.rbac !== undefined && section.rbac !== null) {
+    if (!isPlainObject(section.rbac)) {
+      return { ok: false, error: `fleet.rbac 必须是对象（${TEAM_RBAC_PENDING}）`, code: "team_rbac_unknown_permission" };
+    }
+    for (const key of Object.keys(section.rbac)) {
+      if (key !== "userPreferences" && key !== "teamGrants") {
+        return {
+          ok: false,
+          error: `fleet.rbac 未知字段 '${key}'（只支持 userPreferences / teamGrants，${TEAM_RBAC_PENDING}）`,
+          code: "team_rbac_unknown_permission",
+        };
+      }
+    }
+    const user = normalizePermissionLayer(section.rbac.userPreferences, "fleet.rbac.userPreferences");
+    if (!user.ok) return { ok: false, error: user.error, code: "team_rbac_unknown_permission" };
+    const team = normalizePermissionLayer(section.rbac.teamGrants, "fleet.rbac.teamGrants");
+    if (!team.ok) return { ok: false, error: team.error, code: "team_rbac_unknown_permission" };
+    teamRbac = { userPreferences: user.items, teamGrants: team.items };
+  }
+
   return {
     ok: true,
     template: {
@@ -813,6 +848,8 @@ export function parseFleetTemplate(manifest) {
         // 逐岗章程：原样带过（未声明 = null，不填默认）。装台器把它写进该岗
         // agent 文档的 memory.guidance，读面与 persona 从那里取同一份。
         memory: m.memory ?? null,
+        // 逐岗 RBAC 声明：只在模板真的声明时出现在输出里（旧模板形状不变）。
+        ...(m.rbac !== undefined ? { rbac: m.rbac } : {}),
         // Execution harness (carry-member-harness-in-templates): conditional so
         // absent = byte-identical to pre-change parse output.
         ...(m.harness ? { harness: m.harness } : {}),
@@ -826,6 +863,7 @@ export function parseFleetTemplate(manifest) {
       ...(section.senses !== undefined ? { senses: section.senses } : {}),
       ...(section.orchestration !== undefined ? { orchestration: section.orchestration } : {}),
       ...(workspace ? { workspace } : {}),
+      ...(teamRbac ? { rbac: teamRbac } : {}),
     },
   };
 }

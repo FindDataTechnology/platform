@@ -320,6 +320,10 @@ export function loadConfig(env = process.env) {
     // exactly as before, which is also the rollback face.
     fleetBridgeUrl: (env.AGENT_RUNNER_FLEET_BRIDGE_URL || "").replace(/\/+$/, ""),
     fleetBridgeToken: String(env.AGENT_RUNNER_FLEET_BRIDGE_TOKEN || "").trim(),
+    // Runner-hosted fleet MCP satellite RBAC (统一权限内核 v1.1): tools/call 的
+    // server/tool/args + turn_token 送回平台 `/api/runner-fleet/rbac/authorize`
+    // 裁决；默认开，RUNNER_FLEET_RBAC=0 可回滚到旧行为（无 RBAC 钩子）。
+    fleetBridgeRbac: String(env.RUNNER_FLEET_RBAC ?? "1") !== "0",
     fleetRunnerId: env.AGENT_RUNNER_FLEET_ID || "runner-1",
     fleetSampleSecs: num(env.AGENT_RUNNER_FLEET_SAMPLE_SECS, 30),
     // Seat mailbox cadence (add-desktop-fleet-runner ④).

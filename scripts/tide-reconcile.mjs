@@ -14,6 +14,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "n
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isScriptEntry } from "./lib/entrypoint.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_REPO_ROOT = path.resolve(__dirname, "..");
@@ -394,8 +395,7 @@ export async function reconcileMain(argv, ledger = null) {
 export { DEFAULT_REPO_ROOT as REPO_ROOT };
 
 // 独立执行：node scripts/tide-reconcile.mjs [--apply] [--json] [--db path]
-const selfEntry = fileURLToPath(import.meta.url);
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === selfEntry;
+const isMain = isScriptEntry("tide-reconcile.mjs", import.meta.url);
 if (isMain) {
   const code = await reconcileMain(process.argv.slice(2));
   if (code) process.exit(code);

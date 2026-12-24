@@ -17,8 +17,13 @@ import {
 import { openAgentMessageDb, createAgentMessageStore } from "../../lib/agent-message-store.js";
 
 export function registerAgentMessageRoutes(app, ctx = {}) {
+  // 身份来源（2026-12-25 接入 facet）：平台应用由 auth 中间件写 req.user；
+  // facet 应用没有 req.user，而是每个路由模块自己调 resolveUser(req)。
+  // ctx.resolveUser 存在时优先用它，其余口径（authEnabled 关=cell 主人）不变。
   const resolveUser = (req) =>
-    req.user ?? (ctx?.authEnabled ? null : { email: ctx?.cellUserEmail || "owner@local", groups: [] });
+    req.user ??
+    (typeof ctx.resolveUser === "function" ? ctx.resolveUser(req) : null) ??
+    (ctx?.authEnabled ? null : { email: ctx?.cellUserEmail || "owner@local", groups: [] });
 
   function getStore() {
     if (ctx.store) return ctx.store;

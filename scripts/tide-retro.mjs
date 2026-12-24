@@ -20,7 +20,7 @@
 // 退出：0 成功；1 台账读不了；2 用法错误。
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { isScriptEntry } from "./lib/entrypoint.mjs";
 import { pgUrl } from "../lib/tide-pg-url.js";
 import {
   defaultMetricsDbPath,
@@ -290,5 +290,5 @@ export function retroMain(argv = [], { env = process.env, now = Date.now(), stdo
   }
 }
 
-const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+const invokedDirectly = isScriptEntry("tide-retro.mjs", import.meta.url);
 if (invokedDirectly) process.exitCode = retroMain(process.argv.slice(2));

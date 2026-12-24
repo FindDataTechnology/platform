@@ -2274,7 +2274,8 @@
       "domains": "Domaines",
       "recruitment": "Recrutement",
       "mypacks": "Mes graphiques",
-      "rbac": "Permissions"
+      "rbac": "Permissions",
+      "comm": "Centre d'échanges"
     },
     "account": {
       "menuLabel": "Compte",

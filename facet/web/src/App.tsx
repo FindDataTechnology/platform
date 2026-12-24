@@ -21,6 +21,9 @@ import { DomainsView } from "./DomainsView";
 import { DomainDetailView } from "./DomainDetailView";
 import { FleetsView } from "./FleetsView";
 import { RbacView } from "./RbacView";
+// 交流中心（add-facet-comm-center 1.2）：账本人面复用 platform 同一页（@ 指进 web/src），
+// facet 不复制页面；只把 refs 链接从平台路径 /tide?... 改写成 hash 路由 #/tide?...。
+import { CommCenterPage } from "@/pages/CommCenterPage";
 import { DashboardHubView } from "./DashboardHubView";
 import { HumanBoardView } from "./HumanBoardView";
 import type { FleetView as HumanFleetView } from "./HumanBoardView";
@@ -56,7 +59,7 @@ import { ChatEntryView } from "./ChatEntryView";
 // the view level — anonymous viewers get login guidance per pane, so the
 // provider pane (browser-local) stays viewable and #/settings never bounces
 // to the intro landing.
-type View = "intro" | "chat" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "settings" | "rbac";
+type View = "intro" | "chat" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "settings" | "rbac" | "comm";
 
 /** Identity probe result, in THREE states, and the difference matters:
  *    undefined — the probe has not answered yet (paint nothing identity-gated)
@@ -92,6 +95,8 @@ const VIEW_HASH: Record<View, string> = {
   settings: "#/settings",
   // 权限与决策（agent-rbac 可见面）：只读策略与裁决记录的中枢一页。
   rbac: "#/rbac",
+  // 交流中心（add-facet-comm-center）：agent_messages 唯一账本的人面。
+  comm: "#/comm",
 };
 
 /** Hash → view, gated by identity; unknown/empty/unauthorized fall back to intro.
@@ -180,6 +185,8 @@ function viewFromHash(hash: string, user: WhoamiUser): View {
   if (path === "#/dashboards") return user ? "dashboards" : "intro";
   // 权限与决策（agent-rbac）：签入即可读自己的裁决面；匿名深链退回 intro。
   if (path === "#/rbac") return user ? "rbac" : "intro";
+  // 交流中心：签入即可读账本投影；匿名深链退回 intro（API 本身也 401）。
+  if (path === "#/comm") return user ? "comm" : "intro";
   if (path === "#/curate") return user?.admin ? "curate" : "intro";
   return "intro";
 }
@@ -558,7 +565,7 @@ export function App() {
     // The creation face is the one signed-in entry that earns a tab: it is
     // where a creator spends their session (add-supply-studio-migration 1.6).
     // 我的团队 (facet-owns-its-fleets 4.3) is the same kind of signed-in entry.
-    ...((user ? ["studio", "dashboards", "fleets", "rbac"] : []) as View[]),
+    ...((user ? ["studio", "dashboards", "fleets", "rbac", "comm"] : []) as View[]),
   ];
 
   // Author-only and admin-only surfaces live behind the account control
@@ -834,6 +841,11 @@ export function App() {
             </Container>
           )}
           {view === "rbac" && <RbacView />}
+          {view === "comm" && (
+            <Container>
+              <CommCenterPage refHref={(href) => (href.startsWith("/") ? `#${href}` : href)} />
+            </Container>
+          )}
           {view === "settings" && (
             <SettingsView pane={settingsPane} user={user} loginEnabled={loginEnabled} />
           )}

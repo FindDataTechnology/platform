@@ -5,13 +5,15 @@ allowed-tools: Bash(tide:*), Bash(facet:*), Bash(git:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.12.0"
+  version: "1.13.0"
 ---
 
 # gate pass 之后：收尾合并（tide-merge）
 > **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试；档位与降级见 `tide-onboard`。
 
 gate pass 只在台账里，分支还在 worker 的 worktree——不合等于没交付。
+
+流程模板核对：`tide flow resolve <changeId>` 必须落在含 `merge` 节点的流程（`tide-standard` / `tide-fast-fix` / `tide-env-gated`）；`tide-quick`（`tide-hotfix`）没有 merge 节点，不能走 steward 合并。已 landed 的 change 用 `tide closeout --apply` 确定性收口（默认 dry-run，反复幂等）。
 
 ## 0. admit 定生死
 ```bash
@@ -32,7 +34,7 @@ steward 在 worktree 里 cherry-pick → validate+archive → 回推基线分支
 - `deliverable=required` 而产物缺失 = 没交付：回 tide-ask，别用合并掩盖。
 
 ## 2. 收尾
-`openspec validate <id> --strict && openspec archive <id>`（归档前备份 specs）；多仓派发每仓都要推。
+`openspec validate <id> --strict && openspec archive <id>`（归档前备份 specs）；多仓派发每仓都要推。已 landed 的 change 优先走 `tide closeout --apply`：校验祖先链后在临时 worktree 归档、写回 `phase=archived` 并关闭 merge 卡；失败不 force push。
 
 ## Input
 `--change` 缺省从上下文推断最近 changed 的 change id；`--wave` 缺省取最近活跃波次。多 change 同时待合→让用户点名，不要猜。

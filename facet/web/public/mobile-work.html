@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0e1116" />
+<title>Facet 多机开发</title>
+<style>
+  :root { color-scheme: dark; --bg:#0e1116; --panel:#131923; --card:#0f141d; --line:#1f2a3a; --muted:#8b95a5; --text:#e6e9ef;
+    --green:#48d17b; --yellow:#ffc857; --red:#ff6b6b; --blue:#4c8dff; --purple:#b07cff; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.45; }
+  header { padding: 14px 16px 8px; display: flex; align-items: baseline; gap: 10px; position: sticky; top: 0; z-index: 5; background: rgba(14,17,22,.94); backdrop-filter: blur(8px); }
+  header h1 { font-size: 18px; margin: 0; font-weight: 650; }
+  header .meta { color: var(--muted); font-size: 12px; margin-left: auto; }
+  button { background: #1c2430; color: #dfe6f1; border: 1px solid #2c3a4d; border-radius: 10px; padding: 8px 12px; cursor: pointer; font-size: 13px; font-family: inherit; }
+  button:active { background: #243040; }
+  button.primary { background: #1f4fd8; border-color: #2f62f0; color: #fff; font-weight: 600; }
+  button.danger { color: #ffb3b3; border-color: #5a2b33; background: #2a161a; }
+  button:disabled { opacity: .45; cursor: default; }
+  main { padding: 4px 12px calc(28px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  section { min-width: 0; background: var(--panel); border: 1px solid #202a38; border-radius: 14px; padding: 12px 12px; }
+  section h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  section h2 .count { color: var(--muted); font-weight: 400; font-size: 12px; }
+  .empty { color: var(--muted); font-size: 13px; padding: 6px 0; }
+  .err { color: #ff9b9b; font-size: 13px; padding: 8px 12px; }
+  .pill { display: inline-flex; align-items: center; gap: 4px; background: #0f141d; border: 1px solid var(--line); border-radius: 99px; padding: 1px 8px; font-size: 11px; color: #b9c3d3; white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #4a5568; display: inline-block; }
+  .dot.online { background: var(--green); }
+  .dot.stale { background: var(--yellow); }
+  .dot.busy { background: var(--blue); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(76,141,255,.55); } 70% { box-shadow: 0 0 0 6px rgba(76,141,255,0); } 100% { box-shadow: 0 0 0 0 rgba(76,141,255,0); } }
+  /* machines */
+  .machine { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 11px; display: grid; gap: 6px; margin-bottom: 8px; }
+  .machine:last-child { margin-bottom: 0; }
+  .machine .top { display: flex; align-items: center; gap: 7px; }
+  .machine .name { font-weight: 650; font-size: 14px; }
+  .machine .status { margin-left: auto; font-size: 11px; color: var(--muted); }
+  .machine .row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .machine .cur { font-size: 12px; color: #9ec1ff; }
+  /* projects */
+  .project { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 11px; display: grid; gap: 7px; margin-bottom: 8px; }
+  .project:last-child { margin-bottom: 0; }
+  .project .top { display: flex; align-items: center; gap: 7px; }
+  .project .name { font-weight: 650; font-size: 15px; }
+  .project .last { margin-left: auto; font-size: 11px; color: var(--muted); }
+  .project .row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .project .go { margin-left: auto; padding: 6px 14px; border-radius: 99px; background: #1f4fd8; border-color: #2f62f0; color: #fff; font-size: 13px; font-weight: 600; }
+  /* tasks */
+  .task { display: flex; align-items: center; gap: 8px; padding: 9px 4px; border-bottom: 1px solid #1b2432; cursor: pointer; }
+  .task:last-child { border-bottom: 0; }
+  .task .ttl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+  .task .sub { color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .state { font-size: 11px; border-radius: 6px; padding: 1px 7px; white-space: nowrap; border: 1px solid var(--line); }
+  .state.committed { color: var(--green); border-color: #1f5136; background: #10241a; }
+  .state.working, .state.leased, .state.produced { color: var(--blue); border-color: #1e3a66; background: #101b2d; }
+  .state.pending { color: #b9c3d3; }
+  .state.predicate_failed, .state.not_executed, .state.abandoned { color: var(--red); border-color: #5a2b33; background: #2a161a; }
+  /* compose sheet */
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: #121822; border-top: 1px solid #263447; border-radius: 18px 18px 0 0; padding: 14px 14px calc(16px + env(safe-area-inset-bottom)); display: none; box-shadow: 0 -12px 40px rgba(0,0,0,.5); }
+  .sheet.open { display: block; }
+  .sheet h3 { margin: 0 0 10px; font-size: 15px; font-weight: 650; }
+  .sheet textarea { width: 100%; min-height: 110px; resize: vertical; background: #0d121a; color: var(--text); border: 1px solid #263447; border-radius: 10px; padding: 10px; font-size: 15px; font-family: inherit; }
+  .sheet .opts { display: flex; gap: 8px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
+  .sheet select { background: #0d121a; color: var(--text); border: 1px solid #263447; border-radius: 10px; padding: 7px 8px; font-size: 13px; font-family: inherit; }
+  .sheet .actions { display: flex; gap: 8px; margin-top: 12px; }
+  .sheet .actions button { flex: 1; padding: 11px; font-size: 15px; border-radius: 12px; }
+  #backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 25; display: none; }
+  #backdrop.open { display: block; }
+  /* detail sheet */
+  #detail .line { display: flex; gap: 8px; font-size: 13px; padding: 3px 0; }
+  #detail .line .k { color: var(--muted); width: 62px; flex: none; }
+  #detail .line .v { flex: 1; word-break: break-word; }
+  #detail pre { margin: 8px 0 0; background: #0d121a; border: 1px solid #263447; border-radius: 10px; padding: 10px; font-size: 12px; white-space: pre-wrap; word-break: break-word; max-height: 34vh; overflow: auto; }
+  #detail .actions { display: flex; gap: 8px; margin-top: 12px; }
+  #detail .actions button { flex: 1; padding: 10px; border-radius: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>多机开发</h1>
+  <span class="meta" id="stamp">加载中…</span>
+  <button id="refresh" aria-label="刷新">刷新</button>
+</header>
+<div class="err" id="err" hidden></div>
+<main>
+  <section>
+    <h2>机器 <span class="count" id="machines-count"></span></h2>
+    <div id="machines"><div class="empty">加载中…</div></div>
+  </section>
+  <section>
+    <h2>项目 <span class="count" id="projects-count"></span></h2>
+    <div id="projects"><div class="empty">加载中…</div></div>
+  </section>
+  <section>
+    <h2>最近任务</h2>
+    <div id="tasks"><div class="empty">加载中…</div></div>
+  </section>
+</main>
+
+<div id="backdrop"></div>
+
+<div class="sheet" id="compose" role="dialog" aria-modal="true">
+  <h3 id="compose-title">派发任务</h3>
+  <textarea id="prompt" placeholder="要这台机器在这个项目里做什么？"></textarea>
+  <div class="opts">
+    <label>机器 <select id="node-select"></select></label>
+  </div>
+  <div class="actions">
+    <button id="compose-cancel">取消</button>
+    <button class="primary" id="compose-send">派发</button>
+  </div>
+</div>
+
+<div class="sheet" id="detail" role="dialog" aria-modal="true">
+  <h3>任务详情</h3>
+  <div id="detail-body"></div>
+  <div class="actions">
+    <button id="detail-close">关闭</button>
+    <button class="danger" id="detail-cancel" hidden>取消任务</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const STATE_LABEL = {
+    pending: "排队中", leased: "已领取", working: "执行中", produced: "已产出",
+    committed: "已完成", predicate_failed: "验收未通过", abandoned: "已取消", not_executed: "未执行",
+  };
+  const TERMINAL = new Set(["committed", "predicate_failed", "abandoned", "not_executed"]);
+  const state = { machines: [], projects: [], tasks: [], composeProject: null, detailId: null, detailTimer: null };
+
+  function el(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === "class") node.className = v;
+      else if (k === "text") node.textContent = v;
+      else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v === true ? "" : String(v));
+    }
+    for (const child of children.flat()) {
+      if (child === null || child === undefined || child === false) continue;
+      node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+    }
+    return node;
+  }
+
+  async function api(path, opts = {}) {
+    const res = await fetch(path, {
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      ...opts,
+      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+    });
+    let json = null;
+    try { json = await res.json(); } catch { /* not json */ }
+    if (res.status === 401) {
+      const err = new Error("未登录或登录已过期");
+      err.code = "unauthorized";
+      throw err;
+    }
+    if (!res.ok || (json && json.ok === false)) {
+      const err = new Error((json && json.error) || `HTTP ${res.status}`);
+      err.code = json && json.code;
+      err.status = res.status;
+      err.body = json;
+      throw err;
+    }
+    return json;
+  }
+
+  function showErr(e) {
+    $("err").hidden = false;
+    $("err").textContent = typeof e === "string" ? e : e && e.message ? e.message : String(e);
+  }
+  function clearErr() { $("err").hidden = true; $("err").textContent = ""; }
+
+  function statePill(s) {
+    return el("span", { class: `state ${s}` }, STATE_LABEL[s] || s || "未知");
+  }
+
+  function fmtTime(iso) {
+    if (!iso) return "";
+    const t = typeof iso === "number" ? iso : Date.parse(iso);
+    if (!Number.isFinite(t)) return "";
+    const d = new Date(t);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function renderMachines() {
+    const box = $("machines");
+    box.textContent = "";
+    $("machines-count").textContent = `${state.machines.length} 台`;
+    if (state.machines.length === 0) {
+      box.append(el("div", { class: "empty" }, "还没有机器上报心跳（在机器上运行 facet work up --node <id> 即可加入）"));
+      return;
+    }
+    for (const m of state.machines) {
+      const busy = m.currentTask && m.currentTask.id;
+      const rows = [
+        el("div", { class: "top" },
+          el("span", { class: `dot ${busy ? "busy" : m.status}` }),
+          el("span", { class: "name" }, m.node),
+          el("span", { class: "status" }, `${m.status === "online" ? "在线" : "离线"}${m.heartbeatAt ? " · " + fmtTime(m.heartbeatAt) : ""}`),
+        ),
+      ];
+      const r1 = [];
+      if (m.harness) r1.push(el("span", { class: "pill" }, "harness ", el("b", { text: m.harness })));
+      for (const p of m.projects || []) r1.push(el("span", { class: "pill" }, p));
+      if (r1.length === 0) r1.push(el("span", { class: "pill" }, "未声明项目"));
+      rows.push(el("div", { class: "row" }, r1));
+      if (busy) rows.push(el("div", { class: "cur" }, `正在执行：${m.currentTask.project || ""} · ${m.currentTask.id}`));
+      box.append(el("div", { class: "machine" }, rows));
+    }
+  }
+
+  function renderProjects() {
+    const box = $("projects");
+    box.textContent = "";
+    $("projects-count").textContent = `${state.projects.length} 个`;
+    if (state.projects.length === 0) {
+      box.append(el("div", { class: "empty" }, "还没有项目：机器用 FACET_WORK_PROJECTS 声明自己承载的项目后出现在这里"));
+      return;
+    }
+    for (const p of state.projects) {
+      const dotCls = p.online ? "online" : p.hosted ? "stale" : "";
+      const chips = [];
+      for (const m of p.machines || []) {
+        chips.push(el("span", { class: "pill" }, el("span", { class: `dot ${m.status}` }), m.node, m.harness ? ` · ${m.harness}` : ""));
+      }
+      if (chips.length === 0) chips.push(el("span", { class: "pill" }, "无机器承载"));
+      const latest = p.recent && p.recent[0];
+      box.append(el("div", { class: "project" },
+        el("div", { class: "top" },
+          el("span", { class: `dot ${dotCls}` }),
+          el("span", { class: "name" }, p.project),
+          latest ? statePill(latest.state) : null,
+          el("span", { class: "last" }, p.recent && p.recent.length ? `${p.recent.length} 条最近` : ""),
+        ),
+        el("div", { class: "row" },
+          chips,
+          el("button", { class: "go", onclick: () => openCompose(p.project), disabled: !p.online, title: p.online ? "" : "项目所在机器离线" }, "发任务"),
+        ),
+      ));
+    }
+  }
+
+  function renderTasks() {
+    const box = $("tasks");
+    box.textContent = "";
+    if (state.tasks.length === 0) {
+      box.append(el("div", { class: "empty" }, "还没有任务"));
+      return;
+    }
+    for (const t of state.tasks) {
+      box.append(el("div", { class: "task", role: "button", onclick: () => openDetail(t.id) },
+        statePill(t.state),
+        el("div", { class: "ttl" }, t.title || t.id),
+        el("div", { class: "sub" }, `${t.project || "?"}${t.node ? " · " + t.node : ""}`),
+      ));
+    }
+  }
+
+  async function refresh() {
+    try {
+      const [machines, projects, work] = await Promise.all([
+        api("/api/facet/mobile/machines"),
+        api("/api/facet/mobile/projects"),
+        api("/api/facet/mobile/work?limit=30"),
+      ]);
+      state.machines = machines.machines || [];
+      state.projects = projects.projects || [];
+      state.tasks = work.tasks || [];
+      $("stamp").textContent = `空间 ${machines.space || "-"} · ${fmtTime(new Date().toISOString())}`;
+      clearErr();
+      renderMachines();
+      renderProjects();
+      renderTasks();
+    } catch (e) {
+      showErr(e);
+    }
+  }
+
+  function hideSheets() {
+    $("compose").classList.remove("open");
+    $("detail").classList.remove("open");
+    $("backdrop").classList.remove("open");
+    if (state.detailTimer) { clearTimeout(state.detailTimer); state.detailTimer = null; }
+  }
+
+  function openCompose(project) {
+    state.composeProject = project;
+    $("compose-title").textContent = `派发任务 → ${project}`;
+    $("prompt").value = "";
+    const sel = $("node-select");
+    sel.textContent = "";
+    const proj = state.projects.find((p) => p.project === project);
+    const online = proj ? proj.machines.filter((m) => m.status === "online") : [];
+    sel.append(el("option", { value: "" }, online.length > 1 ? "自动选择" : online.length === 1 ? `${online[0].node}（唯一在线）` : "无在线机器"));
+    for (const m of online) sel.append(el("option", { value: m.node }, `${m.node}${m.harness ? " · " + m.harness : ""}`));
+    sel.disabled = online.length <= 1;
+    $("compose-send").disabled = online.length === 0;
+    $("compose").classList.add("open");
+    $("backdrop").classList.add("open");
+    setTimeout(() => $("prompt").focus(), 50);
+  }
+
+  async function submitCompose() {
+    const prompt = $("prompt").value.trim();
+    if (!prompt) { $("prompt").focus(); return; }
+    const btn = $("compose-send");
+    btn.disabled = true;
+    btn.textContent = "派发中…";
+    try {
+      const node = $("node-select").value;
+      const created = await api("/api/facet/mobile/work", {
+        method: "POST",
+        body: { project: state.composeProject, prompt, ...(node ? { node } : {}) },
+      });
+      hideSheets();
+      await refresh();
+      openDetail(created.taskId);
+    } catch (e) {
+      showErr(e);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "派发";
+    }
+  }
+
+  function detailLine(k, v) {
+    if (v === null || v === undefined || v === "") return null;
+    return el("div", { class: "line" }, el("span", { class: "k" }, k), el("span", { class: "v" }, v));
+  }
+
+  async function openDetail(taskId) {
+    state.detailId = taskId;
+    if (state.detailTimer) { clearTimeout(state.detailTimer); state.detailTimer = null; }
+    $("compose").classList.remove("open");
+    $("detail").classList.add("open");
+    $("backdrop").classList.add("open");
+    await loadDetail();
+  }
+
+  async function loadDetail() {
+    const taskId = state.detailId;
+    if (!taskId) return;
+    let doc;
+    try {
+      doc = await api(`/api/facet/mobile/work/${encodeURIComponent(taskId)}`);
+    } catch (e) {
+      showErr(e);
+      return;
+    }
+    if (state.detailId !== taskId) return;
+    const t = doc.task || {};
+    const body = $("detail-body");
+    body.textContent = "";
+    const verdictItems = (t.verdict && t.verdict.items) || [];
+    const rows = [
+      el("div", { class: "line" },
+        el("span", { class: "k" }, "状态"), el("span", { class: "v" }, statePill(t.state), t.stateReason ? ` ${t.stateReason}` : "")),
+      detailLine("项目", t.project),
+      detailLine("机器", t.node || "等待机器领取"),
+      detailLine("harness", t.harness),
+      detailLine("开始", fmtTime(t.lastRunAt)),
+      detailLine("更新", fmtTime(t.updatedAt)),
+      detailLine("验收", verdictItems.length ? verdictItems.map((i) => `${i.id}:${i.outcome}`).join(" · ") : null),
+      detailLine("报错", t.error),
+      el("div", { class: "line" }, el("span", { class: "k" }, "指令"), el("span", { class: "v" }, t.prompt || "")),
+    ].filter(Boolean);
+    body.append(...rows);
+    if (doc.output) body.append(el("pre", { text: doc.output }));
+    const cancelBtn = $("detail-cancel");
+    cancelBtn.hidden = TERMINAL.has(t.state);
+    if (t.state && !TERMINAL.has(t.state)) {
+      state.detailTimer = setTimeout(loadDetail, 2500);
+    } else if (TERMINAL.has(t.state)) {
+      refresh();
+    }
+  }
+
+  async function cancelTask() {
+    if (!state.detailId) return;
+    const btn = $("detail-cancel");
+    btn.disabled = true;
+    try {
+      await api(`/api/facet/mobile/work/${encodeURIComponent(state.detailId)}/cancel`, { method: "POST", body: {} });
+      await loadDetail();
+      refresh();
+    } catch (e) {
+      showErr(e);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  $("refresh").addEventListener("click", refresh);
+  $("backdrop").addEventListener("click", hideSheets);
+  $("compose-cancel").addEventListener("click", hideSheets);
+  $("compose-send").addEventListener("click", submitCompose);
+  $("detail-close").addEventListener("click", hideSheets);
+  $("detail-cancel").addEventListener("click", cancelTask);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+
+  refresh();
+  setInterval(() => { if (!document.hidden && !$("compose").classList.contains("open") && !$("detail").classList.contains("open")) refresh(); }, 15000);
+})();
+</script>
+</body>
+</html>

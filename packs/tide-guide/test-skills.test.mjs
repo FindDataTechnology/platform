@@ -14,7 +14,7 @@ const PACK_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".")
 const MANIFEST = JSON.parse(fs.readFileSync(path.join(PACK_DIR, "manifest.json"), "utf8"));
 
 // 本 change 新增的两个 skill（1.2 交付面），其余为既有 skill。
-const NEW_SKILLS = new Set(["tide-role", "tide-explore"]);
+const NEW_SKILLS = new Set(["tide-role", "tide-explore", "rbac-onboarding"]);
 
 /** 从 SKILL.md 提取 frontmatter YAML（---…--- 之间的内容）。 */
 function parseFrontmatter(content) {

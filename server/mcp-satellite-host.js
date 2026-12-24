@@ -60,7 +60,14 @@ function readJsonBody(req) {
 
 // `satellites`: [{ name, command, args, env, cwd }] — the same shape the
 // composed mcp patch carries, so the host never re-derives composition.
-export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", port = 0, logger = console, authToken = null } = {}) {
+export function createMcpSatelliteHost({
+  satellites = [],
+  host = "127.0.0.1",
+  port = 0,
+  logger = console,
+  authToken = null,
+  rbac = null,
+} = {}) {
   const clients = new Map(); // name -> Client
   const specs = new Map(); // name -> spec
   const startedAt = Date.now();
@@ -69,6 +76,11 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
   let stopping = false;
   let satellitesSettled = Promise.resolve();
   let calls = 0;
+  let rbacDenied = 0;
+  const rbacEnabled = Boolean(rbac);
+  if (rbacEnabled && typeof (rbac.decide ?? rbac.authorize) !== "function") {
+    logger.warn("[satellite-host] rbac adapter has no decide(); all tool calls will fail closed");
+  }
 
   // "Loopback" is not an identity: any process in this container can POST here.
   // Callers prove they are the cell (not a prompt-injected tool) with the
@@ -163,20 +175,60 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
     };
   }
 
-  function buildEndpoint(name, fleetIdentity = null, fleetBridge = null) {
+  // 统一 RBAC adapter：tools/list 做工具面投影，tools/call 在转发前裁决；
+  // adapter 抛错或返回格式非法时 fail-closed。未注入 rbac 时保持旧行为。
+  async function decideTool({ name, tool, args, headers, principal, phase }) {
+    if (!rbacEnabled) return { allowed: true };
+    const decide = rbac.decide ?? rbac.authorize;
+    if (typeof decide !== "function") {
+      return { allowed: false, verdict: "default-deny", reason: "RBAC adapter 未提供 decide（fail-closed）" };
+    }
+    try {
+      const out = await decide({ principal, server: name, tool, args: args ?? {}, headers, phase });
+      if (!out || typeof out.allowed !== "boolean") {
+        return { allowed: false, verdict: "default-deny", reason: "RBAC adapter 返回格式非法（fail-closed）" };
+      }
+      return out;
+    } catch (err) {
+      return { allowed: false, verdict: "default-deny", reason: `RBAC 裁决异常（fail-closed）：${err?.message || err}` };
+    }
+  }
+
+  function rbacDenialMessage(auth) {
+    const detail = auth.reason || auth.verdict || "permission denied";
+    const policy = auth.policyId ? ` [${auth.policyId}]` : "";
+    return `RBAC_DENIED: ${detail}${policy}`;
+  }
+
+  function buildEndpoint(name, fleetIdentity = null, fleetBridge = null, requestHeaders = {}, principal = null) {
     const server = new Server({ name, version: SERVICE_VERSION }, { capabilities: { tools: {} } });
     server.setRequestHandler(ListToolsRequestSchema, async () => {
       const client = clients.get(name);
       if (!client) throw new McpError(ErrorCode.InternalError, `satellite "${name}" is not running`);
       // listTools has no caller signal; race it against the same bound so a
       // hung child cannot stall tools/list forever.
-      return await new Promise((resolve, reject) => {
+      const listed = await new Promise((resolve, reject) => {
         const t = setTimeout(() => reject(new McpError(ErrorCode.InternalError, `satellite "${name}" listTools timed out`)), REQUEST_TIMEOUT_MS);
         client.listTools().then(
           (r) => { clearTimeout(t); resolve(r); },
           (e) => { clearTimeout(t); reject(e); },
         );
       });
+      if (!rbacEnabled) return listed;
+      const tools = Array.isArray(listed?.tools) ? listed.tools : [];
+      const kept = [];
+      for (const tool of tools) {
+        const auth = await decideTool({
+          name,
+          tool: tool?.name,
+          args: {},
+          headers: requestHeaders,
+          principal,
+          phase: "list",
+        });
+        if (auth.allowed) kept.push(tool);
+      }
+      return { ...listed, tools: kept };
     });
     server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
       const client = clients.get(name);
@@ -188,6 +240,20 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
         [FLEET_BRIDGE_ARG]: _forgedBridge,
         ...args
       } = request.params.arguments ?? {};
+      if (rbacEnabled) {
+        const auth = await decideTool({
+          name,
+          tool: request.params.name,
+          args,
+          headers: requestHeaders,
+          principal,
+          phase: "call",
+        });
+        if (!auth.allowed) {
+          rbacDenied += 1;
+          throw new McpError(ErrorCode.InvalidRequest, rbacDenialMessage(auth));
+        }
+      }
       const forwarded = {
         ...args,
         ...(fleetIdentity ? { [FLEET_IDENTITY_ARG]: fleetIdentity } : {}),
@@ -216,6 +282,7 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
           ok: [...clients.keys()].length === [...specs.keys()].length && specs.size > 0,
           uptimeMs: Date.now() - startedAt,
           calls,
+          rbac: rbacEnabled ? { enabled: true, denied: rbacDenied } : { enabled: false, denied: 0 },
           satellites: [...specs.keys()].map((n) => ({ name: n, up: clients.has(n) })),
         }),
       );
@@ -258,7 +325,22 @@ export function createMcpSatelliteHost({ satellites = [], host = "127.0.0.1", po
         return;
       }
     }
-    const server = buildEndpoint(name, fleetIdentityFromHeaders(req.headers), fleetBridgeFromHeaders(req.headers));
+    const requestHeaders = req.headers ?? {};
+    let principal = null;
+    if (rbacEnabled && typeof rbac.resolvePrincipal === "function") {
+      try {
+        principal = rbac.resolvePrincipal(requestHeaders);
+      } catch {
+        principal = null;
+      }
+    }
+    const server = buildEndpoint(
+      name,
+      fleetIdentityFromHeaders(requestHeaders),
+      fleetBridgeFromHeaders(requestHeaders),
+      requestHeaders,
+      principal,
+    );
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     const reqT0 = Date.now();
     // A hung satellite must not hold the request open forever: a GET SSE stream
