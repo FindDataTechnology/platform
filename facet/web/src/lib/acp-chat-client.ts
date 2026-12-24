@@ -575,6 +575,8 @@ export interface AcpOutcomeOccurrence {
   outputTruncated?: boolean;
   resultSummary?: string;
   review?: AcpOutcomeReview;
+  memoryContent?: string;
+  memoryContentTruncated?: boolean;
 }
 
 export interface AcpOutcome {
@@ -585,6 +587,8 @@ export interface AcpOutcome {
   path?: string;
   diff?: AcpOutcomeDiff;
   review?: AcpOutcomeReview;
+  memoryContent?: string;
+  memoryContentTruncated?: boolean;
   summary: string;
   status: AcpOutcomeStatus;
   latestAt: string;
@@ -874,4 +878,156 @@ export async function* streamAcpTurn(
       /* already released */
     }
   }
+}
+// ── Outcome reuse helpers (pure string builders shared by UI and node --test) ─
+
+const OUTCOME_KIND_LABELS: Record<AcpOutcomeKind, string> = {
+  document: "文档",
+  dashboard: "看板",
+  rule: "规则",
+  rule_change: "规则变更",
+  verification: "验证",
+  memory: "记忆",
+  code: "代码",
+  asset: "资产",
+};
+
+const OUTCOME_STATUS_LABELS: Record<AcpOutcomeStatus, string> = {
+  produced: "已产出",
+  verified: "已验证",
+  failed: "验证失败",
+  recorded: "已记录",
+  pending_confirmation: "待确认",
+  confirmed: "已确认",
+  rejected: "已驳回",
+};
+
+function outcomeDigestTime(iso: string): string {
+  if (!iso) return "未记录时间";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function outcomeDigestDuration(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "未记录";
+  if (value < 1000) return `${Math.max(0, Math.round(value))} ms`;
+  const seconds = value / 1000;
+  if (seconds < 60) return `${seconds.toFixed(seconds < 10 ? 1 : 0)} 秒`;
+  const minutes = Math.floor(seconds / 60);
+  const rest = Math.round(seconds % 60);
+  if (minutes < 60) return `${minutes} 分 ${rest} 秒`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours} 小时 ${minutes % 60} 分`;
+}
+
+function outcomeDigestTokens(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "未记录";
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 10_000) return `${(value / 1000).toFixed(1)}k`;
+  return value.toLocaleString("zh-CN");
+}
+
+function outcomeDigestCost(cost: { amount: number; currency: string } | null): string {
+  if (!cost) return "未记录";
+  const fixed = cost.amount >= 1 ? cost.amount.toFixed(2) : cost.amount.toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
+  const symbol = cost.currency.toUpperCase() === "USD" ? "$" : "";
+  return `${symbol}${fixed}${cost.currency.toUpperCase() === "USD" ? "" : ` ${cost.currency.toUpperCase()}`}`;
+}
+
+function clampExcerpt(text: string, max: number): string {
+  const value = text.replace(/\s+/g, " ").trim();
+  return value.length > max ? `${value.slice(0, max)}…` : value;
+}
+
+/** Build the editable prompt prefilled into a new conversation draft. */
+export function buildOutcomeContinuePrompt(outcome: AcpOutcome): string {
+  const latest = outcome.occurrences[0];
+  const isRule = outcome.kind === "rule" || outcome.kind === "rule_change";
+  const lines = ["请基于下面这个已有产出继续工作：", ""];
+  lines.push(`- 类型：${OUTCOME_KIND_LABELS[outcome.kind]}`);
+  lines.push(`- 标题：${outcome.title}`);
+  if (outcome.path) lines.push(`- 路径：${outcome.path}`);
+  lines.push(`- 当前状态：${OUTCOME_STATUS_LABELS[outcome.status]}`);
+  lines.push(`- 最近变更：${clampExcerpt(outcome.summary || latest?.changeSummary || "未记录", 240)}`);
+  if (outcome.kind === "verification") {
+    if (latest?.command) lines.push(`- 验证命令：${latest.command}`);
+    if (latest?.resultSummary) lines.push(`- 上次结果：${clampExcerpt(latest.resultSummary, 200)}`);
+  }
+  if (outcome.kind === "memory" && outcome.memoryContent) {
+    const suffix = outcome.memoryContentTruncated ? "（已截断）" : "";
+    lines.push(`- 记忆内容摘录：${clampExcerpt(outcome.memoryContent, 300)}${suffix}`);
+  }
+  lines.push(
+    `- 来源：${latest?.sessionTitle || "未知会话"}${latest?.turnId ? `（${latest.turnId}）` : ""}`,
+  );
+  lines.push("");
+  if (isRule) {
+    lines.push("规则变更需人工确认后才能生效，不要假设已经生效或直接改写规则文件。");
+  }
+  lines.push("请先读取相关文件或内容，按我的下一步要求继续。");
+  lines.push("");
+  lines.push("我要继续做的下一步：");
+  return lines.join("\n");
+}
+
+/** Build a Markdown digest of the current outcomes scope for handoff/reporting. */
+export function buildOutcomesDigest(data: AcpOutcomesResponse): string {
+  const scopeLabel = data.scope === "workspace" ? "持续工作" : "本次对话";
+  const resource = data.resource;
+  const lines = [
+    `# 对话产出简报（${scopeLabel}）`,
+    `生成时间：${outcomeDigestTime(data.generatedAt)}`,
+    `工作目录：${data.cwd || "未记录"}`,
+    "",
+    `资源：${resource.sessionCount} 会话 · ${resource.turnCount} 回合 · ${resource.toolCallCount} 次工具调用 · 耗时 ${outcomeDigestDuration(resource.durationMs)} · Token ${outcomeDigestTokens(resource.tokens.total)} · 成本 ${outcomeDigestCost(resource.cost)}`,
+    "",
+  ];
+  const primaryKinds: AcpOutcomeKind[] = ["document", "dashboard", "rule", "rule_change", "verification", "memory"];
+  const detailKinds: AcpOutcomeKind[] = ["code", "asset"];
+  const primary = data.outcomes.filter((outcome) => primaryKinds.includes(outcome.kind));
+  const details = data.outcomes.filter((outcome) => detailKinds.includes(outcome.kind));
+  lines.push(`## 高价值产出（${primary.length}）`);
+  if (primary.length === 0) {
+    lines.push("（暂无高价值产出）");
+  }
+  for (const kind of primaryKinds) {
+    const items = primary.filter((outcome) => outcome.kind === kind);
+    if (items.length === 0) continue;
+    lines.push(`### ${OUTCOME_KIND_LABELS[kind]}（${items.length}）`);
+    if (kind === "rule" || kind === "rule_change") {
+      lines.push("> 规则确认仅记录人工审阅，不代替规则发布与生效流程；以下状态不代表已生效。");
+    }
+    for (const outcome of items) {
+      const latest = outcome.occurrences[0];
+      lines.push(
+        `- [${OUTCOME_STATUS_LABELS[outcome.status]}] ${outcome.title}${outcome.path ? ` · ${outcome.path}` : ""}`,
+      );
+      lines.push(`  最近：${clampExcerpt(outcome.summary || "未记录", 240)}`);
+      if (outcome.kind === "verification" && latest?.command) {
+        lines.push(`  命令：${latest.command}`);
+      }
+      if (outcome.kind === "memory" && outcome.memoryContent) {
+        lines.push(
+          `  内容：${clampExcerpt(outcome.memoryContent, 200)}${outcome.memoryContentTruncated ? "（已截断）" : ""}`,
+        );
+      }
+      lines.push(
+        `  来源：${latest?.sessionTitle || "未知会话"}${latest?.turnId ? `（${latest.turnId}）` : ""} · ${outcomeDigestTime(outcome.latestAt)} · ${outcome.occurrences.length} 次出现`,
+      );
+    }
+  }
+  lines.push("");
+  lines.push(`## 实现细节（${details.length}）`);
+  if (details.length === 0) {
+    lines.push("- 无");
+  } else {
+    const counts = detailKinds
+      .map((kind) => ({ kind, count: details.filter((outcome) => outcome.kind === kind).length }))
+      .filter((entry) => entry.count > 0)
+      .map((entry) => `${OUTCOME_KIND_LABELS[entry.kind]} ${entry.count} 项`);
+    lines.push(`- ${counts.join("、")}（默认折叠，在产出视图展开查看）`);
+  }
+  return lines.join("\n");
 }

@@ -7,6 +7,7 @@
 import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
+  ArrowUpRight,
   Brain,
   Check,
   CheckCircle2,
@@ -17,6 +18,7 @@ import {
   ClipboardCheck,
   Clock3,
   Code2,
+  Copy,
   Eye,
   File,
   FilePlus,
@@ -36,6 +38,7 @@ import {
   Plus,
   RefreshCw,
   Save,
+  Search,
   ShieldCheck,
   Sparkles,
   Terminal,
@@ -44,6 +47,8 @@ import {
   XCircle,
 } from "lucide-react";
 import {
+  buildOutcomeContinuePrompt,
+  buildOutcomesDigest,
   cancelAcpExec,
   checkoutAcpGitBranch,
   commitAcpGit,
@@ -85,6 +90,7 @@ export interface WorkspacePanelProps {
   onClose: () => void;
   sessionId: string | null;
   refreshKey?: string | number;
+  onContinueOutcome?: (prompt: string) => void;
 }
 
 type WorkspaceTab = "outcomes" | "files" | "git" | "terminal";
@@ -103,7 +109,7 @@ const OUTCOME_KIND_ORDER: AcpOutcomeKind[] = [
 
 const OUTCOME_DETAIL_KINDS: AcpOutcomeKind[] = ["code", "asset"];
 
-type OutcomeViewerKind = "document" | "dashboard" | "rule";
+type OutcomeViewerKind = "document" | "dashboard" | "rule" | "memory";
 
 interface OutcomeViewerState {
   kind: OutcomeViewerKind;
@@ -332,7 +338,7 @@ function DiffLines({ text }: { text: string }) {
   );
 }
 
-export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: WorkspacePanelProps) {
+export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey, onContinueOutcome }: WorkspacePanelProps) {
   const [tab, setTab] = useState<WorkspaceTab>("outcomes");
   const [notice, setNotice] = useState<string | null>(null);
   const [panelWidth, setPanelWidth] = useState(readStoredWorkspaceWidth);
@@ -345,6 +351,9 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
   const [outcomesRefreshTick, setOutcomesRefreshTick] = useState(0);
   const [outcomeExpanded, setOutcomeExpanded] = useState<Set<string>>(() => new Set());
   const [outcomeKindFilter, setOutcomeKindFilter] = useState<AcpOutcomeKind | "all">("all");
+  const [outcomeSearch, setOutcomeSearch] = useState("");
+  const [digestState, setDigestState] = useState<"idle" | "copied" | "failed">("idle");
+  const digestTimerRef = useRef<number | null>(null);
   const [detailsExpanded, setDetailsExpanded] = useState(false);
   const [outcomeViewer, setOutcomeViewer] = useState<OutcomeViewerState | null>(null);
   const [outcomeRunner, setOutcomeRunner] = useState<OutcomeRunnerState | null>(null);
@@ -427,6 +436,7 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
     return () => {
       resizeCleanupRef.current?.();
       resizeCleanupRef.current = null;
+      if (digestTimerRef.current !== null) window.clearTimeout(digestTimerRef.current);
     };
   }, []);
   const loadTree = useCallback(
@@ -502,6 +512,8 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
     setOutcomesLoading(false);
     setOutcomeExpanded(new Set());
     setOutcomeKindFilter("all");
+    setOutcomeSearch("");
+    setDigestState("idle");
     setDetailsExpanded(false);
     setOutcomeViewer(null);
     setOutcomeRunner(null);
@@ -519,6 +531,8 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
     setOutcomesError(null);
     setOutcomeExpanded(new Set());
     setOutcomeKindFilter("all");
+    setOutcomeSearch("");
+    setDigestState("idle");
     setDetailsExpanded(false);
     setOutcomeViewer(null);
     setOutcomeRunner(null);
@@ -1905,6 +1919,7 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
     setOutcomesData(null);
     setOutcomesError(null);
     setOutcomeKindFilter("all");
+    setOutcomeSearch("");
     setOutcomeExpanded(new Set());
     setDetailsExpanded(false);
     setRuleReviewError(null);
@@ -1953,6 +1968,26 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
   };
 
   const openOutcomeViewer = (kind: OutcomeViewerKind, outcome: AcpOutcome) => {
+    if (kind === "memory") {
+      if (outcome.path) {
+        void loadOutcomeFileIntoViewer(kind, outcome, outcome.path);
+        return;
+      }
+      viewerRequestRef.current += 1;
+      if (outcome.memoryContent) {
+        setOutcomeViewer({ kind, outcome, loading: false, loaded: true, error: null, text: outcome.memoryContent });
+      } else {
+        setOutcomeViewer({
+          kind,
+          outcome,
+          loading: false,
+          loaded: true,
+          error: "没有可显示的记忆内容",
+          text: "",
+        });
+      }
+      return;
+    }
     if (kind === "rule" && outcome.occurrences[0]?.diff) {
       viewerRequestRef.current += 1;
       setOutcomeViewer({ kind, outcome, loading: false, loaded: true, error: null, text: "" });
@@ -1986,6 +2021,41 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
     } finally {
       setRuleReviewBusy((prev) => (prev === latest.id ? null : prev));
     }
+  };
+
+  const copyOutcomesDigest = async () => {
+    if (!outcomesData) return;
+    const text = buildOutcomesDigest(outcomesData);
+    let ok = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok) {
+      try {
+        const textarea = document.createElement("textarea");
+        textarea.value = text;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        ok = document.execCommand("copy");
+        document.body.removeChild(textarea);
+      } catch {
+        ok = false;
+      }
+    }
+    setDigestState(ok ? "copied" : "failed");
+    if (digestTimerRef.current !== null) window.clearTimeout(digestTimerRef.current);
+    digestTimerRef.current = window.setTimeout(() => {
+      digestTimerRef.current = null;
+      setDigestState("idle");
+    }, 1800);
   };
 
   const closeOutcomeRunner = () => {
@@ -2217,6 +2287,7 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
             : null;
     const expanded = outcomeExpanded.has(outcome.id);
     const latest = outcome.occurrences[0];
+    const sessionCount = new Set(outcome.occurrences.map((occ) => occ.sessionId)).size;
     const isRule = outcome.kind === "rule" || outcome.kind === "rule_change";
     return (
       <div
@@ -2305,6 +2376,18 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
                 </button>
               </div>
             ) : null}
+            {outcome.kind === "memory" ? (
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => openOutcomeViewer("memory", outcome)}
+                  className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground transition-colors hover:bg-muted"
+                  data-testid="acp-outcome-preview-memory"
+                >
+                  <Brain className="h-3 w-3" /> 查看记忆
+                </button>
+              </div>
+            ) : null}
           </div>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-border/50 pt-1.5 text-[10px] text-muted-foreground">
@@ -2315,16 +2398,35 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
           <span className="whitespace-nowrap">{formatOutcomeTime(outcome.latestAt)}</span>
           <span aria-hidden>·</span>
           <span className="whitespace-nowrap">{outcome.occurrences.length} 次出现</span>
+          {sessionCount > 1 ? (
+            <>
+              <span aria-hidden>·</span>
+              <span className="whitespace-nowrap" data-testid="acp-outcome-session-count">
+                {sessionCount} 个会话
+              </span>
+            </>
+          ) : null}
           {outcome.cost.toolCalls > 0 ? (
             <>
               <span aria-hidden>·</span>
               <span className="whitespace-nowrap">{outcome.cost.toolCalls} 次调用</span>
             </>
           ) : null}
+          {onContinueOutcome ? (
+            <button
+              type="button"
+              onClick={() => onContinueOutcome(buildOutcomeContinuePrompt(outcome))}
+              className="ml-auto inline-flex shrink-0 items-center gap-0.5 rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground transition-colors hover:bg-muted"
+              title="新建对话草稿并带入这个产出的上下文"
+              data-testid="acp-outcome-continue"
+            >
+              <ArrowUpRight className="h-3 w-3" /> 继续工作
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => toggleOutcomeExpanded(outcome.id)}
-            className="ml-auto inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className={`${onContinueOutcome ? "" : "ml-auto "}inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground`}
             aria-expanded={expanded}
             data-testid="acp-outcome-occurrences-toggle"
           >
@@ -2394,18 +2496,40 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
     const data = outcomesData;
     const resource = data?.resource ?? null;
     const allOutcomes = data?.outcomes ?? [];
+    const rawQuery = outcomeSearch.trim();
+    const query = rawQuery.toLowerCase();
+    const matchesQuery = (outcome: AcpOutcome) => {
+      if (!query) return true;
+      const haystack = [
+        outcome.title,
+        outcome.path ?? "",
+        outcome.summary,
+        OUTCOME_KIND_META[outcome.kind].label,
+        ...outcome.occurrences.flatMap((occ) => [
+          occ.sessionTitle,
+          occ.userText,
+          occ.changeSummary,
+          occ.evidence,
+          occ.command ?? "",
+        ]),
+      ]
+        .join("\n")
+        .toLowerCase();
+      return haystack.includes(query);
+    };
+    const searchedOutcomes = query ? allOutcomes.filter(matchesQuery) : allOutcomes;
     const kindCounts = new Map<AcpOutcomeKind, number>();
-    for (const outcome of allOutcomes) {
+    for (const outcome of searchedOutcomes) {
       kindCounts.set(outcome.kind, (kindCounts.get(outcome.kind) ?? 0) + 1);
     }
-    const primaryOutcomes = allOutcomes.filter((outcome) => !OUTCOME_DETAIL_KINDS.includes(outcome.kind));
-    const detailOutcomes = allOutcomes.filter((outcome) => OUTCOME_DETAIL_KINDS.includes(outcome.kind));
+    const primaryOutcomes = searchedOutcomes.filter((outcome) => !OUTCOME_DETAIL_KINDS.includes(outcome.kind));
+    const detailOutcomes = searchedOutcomes.filter((outcome) => OUTCOME_DETAIL_KINDS.includes(outcome.kind));
     const effectiveFilter: AcpOutcomeKind | "all" =
       outcomeKindFilter !== "all" && kindCounts.has(outcomeKindFilter) ? outcomeKindFilter : "all";
     const filtered =
       effectiveFilter === "all"
         ? primaryOutcomes
-        : allOutcomes.filter((outcome) => outcome.kind === effectiveFilter);
+        : searchedOutcomes.filter((outcome) => outcome.kind === effectiveFilter);
     const groups = OUTCOME_KIND_ORDER.map((kind) => ({
       kind,
       items: filtered.filter((outcome) => outcome.kind === kind),
@@ -2414,7 +2538,7 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
       kind,
       items: detailOutcomes.filter((outcome) => outcome.kind === kind),
     })).filter((group) => group.items.length > 0);
-    const onlyDetails = allOutcomes.length > 0 && primaryOutcomes.length === 0 && detailOutcomes.length > 0;
+    const onlyDetails = searchedOutcomes.length > 0 && primaryOutcomes.length === 0 && detailOutcomes.length > 0;
     const generatedLabel = data?.generatedAt ? `更新于 ${formatOutcomeTime(data.generatedAt)}` : null;
     const sessionUnavailable = !sessionId;
 
@@ -2486,6 +2610,18 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
             data-testid="acp-outcomes-refresh"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${outcomesLoading ? "animate-spin" : ""}`} />
+          </button>
+          <button
+            type="button"
+            onClick={() => void copyOutcomesDigest()}
+            disabled={!data}
+            className="inline-flex shrink-0 items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+            title="复制当前范围的产出简报（Markdown）"
+            data-testid="acp-outcomes-copy-digest"
+            data-copy-state={digestState}
+          >
+            {digestState === "copied" ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+            {digestState === "copied" ? "已复制" : digestState === "failed" ? "复制失败" : "复制简报"}
           </button>
           <span className="ml-auto min-w-0 truncate text-[10px] text-muted-foreground" title={cwd}>
             {outcomeScope === "session" ? "当前对话" : `${data?.resource.sessionCount ?? 0} 个会话`}
@@ -2565,6 +2701,46 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
               </div>
             ) : (
               <>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    value={outcomeSearch}
+                    onChange={(event) => setOutcomeSearch(event.target.value)}
+                    placeholder="搜索产出、路径、来源会话或命令"
+                    className="w-full rounded-md border border-border bg-background py-1 pl-6 pr-6 text-[11px] text-foreground placeholder:text-muted-foreground/70 focus:border-primary/40 focus:outline-none"
+                    aria-label="搜索产出"
+                    data-testid="acp-outcomes-search"
+                  />
+                  {outcomeSearch ? (
+                    <button
+                      type="button"
+                      onClick={() => setOutcomeSearch("")}
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                      title="清除搜索"
+                      aria-label="清除搜索"
+                      data-testid="acp-outcomes-search-clear"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  ) : null}
+                </div>
+                {searchedOutcomes.length === 0 ? (
+                  <div
+                    className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border px-3 py-5 text-center"
+                    data-testid="acp-outcomes-search-empty"
+                  >
+                    <div className="text-xs text-muted-foreground">没有匹配「{rawQuery}」的产出物</div>
+                    <button
+                      type="button"
+                      onClick={() => setOutcomeSearch("")}
+                      className="rounded-md border border-border px-2 py-1 text-[10px] text-foreground hover:bg-muted"
+                      data-testid="acp-outcomes-search-empty-clear"
+                    >
+                      清除搜索
+                    </button>
+                  </div>
+                ) : (
+                  <>
                 <div className="flex flex-wrap items-center gap-1" data-testid="acp-outcomes-filters">
                   <button
                     type="button"
@@ -2654,6 +2830,8 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
                 {generatedLabel ? (
                   <div className="pt-0.5 text-center text-[10px] text-muted-foreground/80">{generatedLabel}</div>
                 ) : null}
+                  </>
+                )}
               </>
             )
           ) : null}
@@ -2668,10 +2846,18 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
 
   const renderOutcomeViewer = () => {
     if (!outcomeViewer || !currentViewerOutcome) return null;
-    const viewerPath = currentViewerOutcome.path || currentViewerOutcome.artifactKey || "";
+    const viewerPath =
+      currentViewerOutcome.path ||
+      (outcomeViewer.kind === "memory" ? "工具写入记录" : currentViewerOutcome.artifactKey || "");
     const viewerDiff = currentViewerOutcome.diff ?? currentViewerOutcome.occurrences[0]?.diff;
     const viewerTitle =
-      outcomeViewer.kind === "document" ? "文档预览" : outcomeViewer.kind === "dashboard" ? "看板预览" : "规则变更";
+      outcomeViewer.kind === "document"
+        ? "文档预览"
+        : outcomeViewer.kind === "dashboard"
+          ? "看板预览"
+          : outcomeViewer.kind === "memory"
+            ? "记忆内容"
+            : "规则变更";
     const renderViewerBody = () => {
       if (outcomeViewer.loading) {
         return (
@@ -2739,6 +2925,27 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
         return (
           <div className="text-xs text-muted-foreground" data-testid="acp-outcome-rule-file">
             没有可显示的规则变更内容
+          </div>
+        );
+      }
+      if (outcomeViewer.kind === "memory") {
+        return (
+          <div className="space-y-1.5" data-testid="acp-outcome-memory-preview">
+            <div className="rounded-md border border-border/70 bg-background/80 p-2.5 text-[12px] leading-relaxed [&_h1]:text-base [&_h2]:text-sm [&_h3]:text-xs">
+              {outcomeViewer.text ? (
+                <StreamingMarkdown text={outcomeViewer.text} />
+              ) : (
+                <div className="text-xs text-muted-foreground">（空内容）</div>
+              )}
+            </div>
+            {currentViewerOutcome.memoryContentTruncated && !currentViewerOutcome.path ? (
+              <div className="text-[10px] leading-snug text-amber-700" data-testid="acp-outcome-memory-truncated">
+                记忆正文超过 4000 字符，仅显示前 4000 字符。
+              </div>
+            ) : null}
+            {!currentViewerOutcome.path ? (
+              <div className="text-[10px] leading-snug text-muted-foreground">来自工具写入记录，无对应文件路径。</div>
+            ) : null}
           </div>
         );
       }
