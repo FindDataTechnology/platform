@@ -78,3 +78,21 @@ test("A5 树不可读（sh 返回 null）时回落 readdir，不抛", () => {
   assert.deepEqual([...sets.activeChanges], ["tide-landing-truthful"]);
   assert.deepEqual([...sets.archivedChanges], []);
 });
+
+test("A6 reset 残留的 notes 目录（无 .openspec.yaml）不算活跃，不阻塞已归档树回收", () => {
+  const changesDir = path.join(REPO, "openspec", "changes");
+  const sets = changeSetsFromRef("gitee/main", {
+    repo: REPO,
+    sh: fakeSh({
+      "openspec/changes": "archive\nfacet-web",
+      "openspec/changes/archive": "2026-12-24-facet-residue",
+    }),
+    readdir: () => ["archive", "facet-web", "facet-residue"],
+    exists: (p) => p === changesDir || p === path.join(changesDir, "facet-web", ".openspec.yaml"),
+  });
+  assert.ok(sets.activeChanges.has("facet-web"));
+  assert.ok(!sets.activeChanges.has("facet-residue"), "残留目录被误判为活跃 change");
+  assert.ok(sets.archivedChanges.has("facet-residue"));
+  const d = reclaimDecision({ branch: "drive/facet-residue", activeChanges: sets.activeChanges, archivedChanges: sets.archivedChanges });
+  assert.equal(d.ok, true, `已归档树被残留目录保护：${JSON.stringify(d)}`);
+});

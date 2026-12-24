@@ -98,18 +98,30 @@ export function parseLiveChangesFromPs(psOutput) {
  *  facet-observability-metrics 等 → 它的 lane 树被判「change gone」删掉，正在跑的 steward
  *  回合 spawn facet chat 时 cwd 不存在 → ENOENT、卡 failed。readdir 结果随「从哪棵树跑」
  *  漂移，git 树不漂：活跃/归档判定以 gitee/main 的树为准，并与工作目录取并集（任一源说
- *  「还活着」就保护——GC 错杀不可逆，宁可少回收）。 */
+ *  「还活着」就保护——GC 错杀不可逆，宁可少回收）。
+ *
+ *  2026-12-24 补丁：泵树 `git reset --hard` 后，已归档/删除 change 的未跟踪 notes 目录会
+ *  残留（只剩 notes/，没有 .openspec.yaml）。旧 union 把这些残渣当「本地仍活跃」，导致
+ *  GC 候选恒为 0。树可读时，本地独有目录必须看起来像真 change（有 .openspec.yaml）才
+ *  计入活跃；树不可读（sh 返回 null）时仍按旧行为裸回落 readdir（不丢保护）。 */
 export function changeSetsFromRef(ref, { repo = REPO, sh: shFn = sh, readdir = readdirSync, exists = existsSync } = {}) {
   const lsTree = (p) => {
     const out = shFn("git", ["-C", repo, "ls-tree", "-d", "--name-only", `${ref}:${p}`]);
-    if (out === null) return [];
+    if (out === null) return null;
     return out.split("\n").map((s) => s.trim()).filter(Boolean);
   };
   const changesDir = path.join(repo, "openspec", "changes");
   const archiveDir = path.join(changesDir, "archive");
   const dirList = (d) => (exists(d) ? readdir(d) : []);
-  const activeList = [...new Set([...lsTree("openspec/changes"), ...dirList(changesDir)])].filter((d) => d !== "archive");
-  const archivedList = [...new Set([...lsTree("openspec/changes/archive"), ...dirList(archiveDir)])];
+  const treeActive = lsTree("openspec/changes");
+  const treeArchived = lsTree("openspec/changes/archive");
+  const localActive = dirList(changesDir).filter((d) => {
+    if (d === "archive") return false;
+    if (treeActive === null) return true; // 树不可读：保守回落 readdir
+    return exists(path.join(changesDir, d, ".openspec.yaml"));
+  });
+  const activeList = [...new Set([...(treeActive ?? []), ...localActive])].filter((d) => d !== "archive");
+  const archivedList = [...new Set([...(treeArchived ?? []), ...dirList(archiveDir)])];
   return {
     activeChanges: new Set(activeList),
     archivedChanges: new Set(archivedList.map((a) => String(a).replace(/^\d{4}-\d{2}-\d{2}-/, ""))),
