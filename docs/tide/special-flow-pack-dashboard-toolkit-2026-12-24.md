@@ -132,14 +132,28 @@ cd facet/web && npm run build
 # → ✓ built in 16.72s
 ```
 
-## 发布与线上验证
+## 发布与线上验证（2026-12-24 晚已完成）
 
-按 paas-release 特殊流程：fix 车道提交 → gitee/main → 公开镜像仓 `FindDataTechnology/platform` 快照 → ccr 回灌实证 → `fd-infra-deploy` 双清单 bump → ArgoCD sync → in-pod 实证。线上验证命令（发布后执行）：
+按 paas-release 特殊流程完成：
 
-```bash
-kubectl --context cheap -n fd-prod rollout status deploy/platform
-kubectl --context cheap -n fd-prod exec deploy/platform -- sh -lc \
-  'curl -s http://127.0.0.1:3100/api/dashboards | head -c 400; echo; curl -s http://127.0.0.1:3100/api/toolkits | head -c 400'
+- 平台源 `gitee/main e0dcdc5d73`（feature `ce2f679ae8` + docs `d1d23433e5` + Dockerfile 修复 `e0dcdc5d73`）；公开快照仓 `FindDataTechnology/platform` commit `4be1577`。
+- `image` / `facet-image` / `image-build-check` GHA 全绿；ccr 实证：
+  - `platform:sha-4be1577` digest `sha256:85b42f5147961ee16ed4eb93088d8fe7338db71bec3326147622b1920056c6a4`
+  - `facet:facet-4be1577` digest `sha256:6186098a57f59a52aef95b46cb84352ecc727f74f938f75819c14c04dd41b021`
+- `fd-infra-deploy` commit `18c9f6b8`（`platform.yaml` / `platform-demo.yaml` / `agent-runner-c.yaml` / `agent-runner-serving.yaml` + `facet.yaml`），已推 GitHub 并镜像到 gitee；ArgoCD `all-services-prod` hard refresh 对齐到 `18c9f6b8`，sync 成功。
+
+线上实证（`kubectl --context cheap -n fd-prod`）：
+
+```text
+facet                  facet:facet-4be1577         READY 1/1  (pod facet-656bb7c546-q4zfl)
+agent-runner-serving   platform:sha-4be1577        READY 1/1  (pod agent-runner-serving-58b84bf966-hfsfj)
 ```
+
+- facet pod 内 `/app/facet/dashboard-routes.js`、`/app/facet/toolkit-routes.js`、`/app/facet/rbac-routes.js` 在位；
+  `GET /tide` → `302 /#/tide`；模块探针返回内置看板「Facet 观测看板」「Tide 人工看板」；
+  资产已包含 `DashboardHubView` / `/api/dashboards`。
+- 公网验证：`https://facet.finddatatech.cloud/tide` → `302 /#/tide`；`/dashboards` → `302 /#/dashboards`。
+- agent-runner-serving pod 内同样可见 `dashboard-routes.js` / `toolkit-routes.js` / `rbac-routes.js`。
+- 遗留（发布前已存在，不是本次引入）：`platform` 与 `agent-runner-c` 旧 pod 因 `cheap-7 NotReady` 卡在 Terminating，deployment spec 已指向 `sha-4be1577`，新 pod 待节点恢复/旧 pod 清理后才创建；`platform-demo` 副本数原本为 0。
 
 注：本次只改 Facet 平台机制与 pack 清单，不改 Tide 常规流程定义；Tide 值守/派发仍沿用既有约束（18 槽位并发等）。
