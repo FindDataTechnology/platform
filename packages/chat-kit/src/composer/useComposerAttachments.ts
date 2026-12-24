@@ -15,6 +15,7 @@ export interface UseComposerAttachmentsResult {
   remove: (key: string) => void;
   retry: (key: string) => void;
   clear: () => void;
+  restore: (items: readonly ComposerAttachmentItem[]) => void;
   uploading: boolean;
   attached: ComposerAttachmentItem[];
 }
@@ -139,8 +140,22 @@ export function useComposerAttachments(options: UseComposerAttachmentsOptions): 
     setItems([]);
   }, []);
 
+  // Restore already-uploaded attachments when a host swaps between per-session
+  // drafts. Anything still uploading or failed is dropped (the caller's
+  // snapshot only persists attached items); in-flight uploads are aborted.
+  const restore = useCallback((next: readonly ComposerAttachmentItem[]) => {
+    for (const controller of controllersRef.current.values()) controller.abort();
+    controllersRef.current.clear();
+    filesRef.current.clear();
+    const attachedOnly = next
+      .filter((item) => item.status === "attached")
+      .map((item) => ({ ...item, status: "attached" as const, progress: 1, error: undefined }));
+    itemsRef.current = attachedOnly;
+    setItems(attachedOnly);
+  }, []);
+
   const uploading = items.some((item) => item.status === "uploading");
   const attached = items.filter((item) => item.status === "attached");
 
-  return { items, addFiles, remove, retry, clear, uploading, attached };
+  return { items, addFiles, remove, retry, clear, restore, uploading, attached };
 }

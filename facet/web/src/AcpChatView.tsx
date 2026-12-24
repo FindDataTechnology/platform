@@ -25,7 +25,11 @@ import { StreamingMarkdown } from "./StreamingMarkdown";
 import { ToolTrail } from "./ToolTrail";
 import type { ToolTrailBlock } from "./conversation-model";
 import { ChatComposer, useComposerAttachments } from "@finddatatechnology/chat-kit";
-import type { ComposerMenuSource, ComposerVoiceState } from "@finddatatechnology/chat-kit";
+import type {
+  ComposerAttachmentItem,
+  ComposerMenuSource,
+  ComposerVoiceState,
+} from "@finddatatechnology/chat-kit";
 import { VoiceRecorder, composeTranscript } from "@platform/core";
 import { fetchVoiceStatus, recordingSupported, transcribeAudio } from "@/lib/voice";
 import { createBrowserRecorderAdapter, type BlobLike } from "@/lib/voice-adapter";
@@ -61,6 +65,8 @@ const LS = {
   model: (id: string) => `facet.acpChat.model.${id}`,
   cwd: "facet.acpChat.cwd",
   session: "facet.acpChat.lastSessionId",
+  drafts: "facet.acpChat.drafts.v1",
+  attachmentDrafts: "facet.acpChat.attachmentDrafts.v1",
 };
 
 // Matches the facet upload route ceiling; a 16 kHz mono PCM WAV is ~32 KB/s,
@@ -83,6 +89,77 @@ function writeLs(key: string, value: string): void {
   } catch {
     /* storage disabled: preferences fall back to defaults */
   }
+}
+
+function readDraftMap(): Record<string, string> {
+  try {
+    const raw = window.localStorage.getItem(LS.drafts);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof value === "string" && value) out[key] = value;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeDraftMap(map: Record<string, string>): void {
+  const compact = Object.fromEntries(Object.entries(map).filter(([, value]) => Boolean(value)));
+  writeLs(LS.drafts, Object.keys(compact).length > 0 ? JSON.stringify(compact) : "");
+}
+
+function snapshotAttached(items: readonly ComposerAttachmentItem[]): ComposerAttachmentItem[] {
+  return items
+    .filter((item) => item.status === "attached")
+    .map((item) => ({
+      key: item.key,
+      name: item.name,
+      ...(item.size !== undefined ? { size: item.size } : {}),
+      ...(item.mimeType !== undefined ? { mimeType: item.mimeType } : {}),
+      ...(item.kind !== undefined ? { kind: item.kind } : {}),
+      ...(item.meta !== undefined ? { meta: item.meta } : {}),
+      status: "attached" as const,
+      progress: 1,
+    }));
+}
+
+function readAttachmentDraftMap(): Record<string, ComposerAttachmentItem[]> {
+  try {
+    const raw = window.localStorage.getItem(LS.attachmentDrafts);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, ComposerAttachmentItem[]> = {};
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!Array.isArray(value)) continue;
+      const items = value.filter(
+        (item): item is ComposerAttachmentItem =>
+          Boolean(item) &&
+          typeof item === "object" &&
+          typeof (item as { key?: unknown }).key === "string" &&
+          typeof (item as { name?: unknown }).name === "string" &&
+          (item as { status?: unknown }).status === "attached" &&
+          typeof (item as { meta?: { id?: unknown } }).meta?.id === "string",
+      );
+      if (items.length > 0) out[key] = snapshotAttached(items);
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeAttachmentDraftMap(map: Record<string, ComposerAttachmentItem[]>): void {
+  const compact: Record<string, ComposerAttachmentItem[]> = {};
+  for (const [key, items] of Object.entries(map)) {
+    const attached = snapshotAttached(items);
+    if (attached.length > 0) compact[key] = attached;
+  }
+  writeLs(LS.attachmentDrafts, Object.keys(compact).length > 0 ? JSON.stringify(compact) : "");
 }
 
 function errorMessage(err: unknown): string {
@@ -299,6 +376,18 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
   const sessionsRef = useRef(sessions);
   sessionsRef.current = sessions;
   const draftsByKeyRef = useRef<Record<string, string>>({});
+  const draftsLoadedRef = useRef(false);
+  if (!draftsLoadedRef.current) {
+    draftsLoadedRef.current = true;
+    draftsByKeyRef.current = readDraftMap();
+  }
+  const attachmentDraftsRef = useRef<Record<string, ComposerAttachmentItem[]>>({});
+  const attachmentsLoadedRef = useRef(false);
+  if (!attachmentsLoadedRef.current) {
+    attachmentsLoadedRef.current = true;
+    attachmentDraftsRef.current = readAttachmentDraftMap();
+  }
+  const attachmentsHydratedRef = useRef(false);
   const commandsBySessionRef = useRef(commandsBySession);
   commandsBySessionRef.current = commandsBySession;
   const commandsReadyRef = useRef<Set<string>>(new Set());
@@ -416,11 +505,33 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
     },
   });
   attachmentsRef.current = attachments;
+  const attachmentItems = attachments.items;
+  const restoreAttachments = attachments.restore;
+
+  useEffect(() => {
+    if (!attachmentsHydratedRef.current) return;
+    const key = activeId ?? "__new__";
+    const next = snapshotAttached(attachmentItems);
+    const prev = attachmentDraftsRef.current[key] ?? [];
+    if (JSON.stringify(prev) === JSON.stringify(next)) return;
+    if (next.length > 0) attachmentDraftsRef.current[key] = next;
+    else delete attachmentDraftsRef.current[key];
+    writeAttachmentDraftMap(attachmentDraftsRef.current);
+  }, [activeId, attachmentItems]);
+
+  const applyDraft = (text: string) => {
+    const key = activeIdRef.current ?? "__new__";
+    draftRef.current = text;
+    if (text) draftsByKeyRef.current[key] = text;
+    else delete draftsByKeyRef.current[key];
+    writeDraftMap(draftsByKeyRef.current);
+    setDraft(text);
+  };
 
   insertTranscriptRef.current = (text) => {
     const next = composeTranscript(draftRef.current, text);
     if (next === null) return;
-    setDraft(next);
+    applyDraft(next);
     requestAnimationFrame(() => textareaRef.current?.focus());
   };
 
@@ -555,6 +666,7 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
         setCwd(readLs(LS.cwd) || h.defaultCwd || "");
 
         const lastId = readLs(LS.session);
+        let restoredKey = "__new__";
         if (lastId && s.some((x) => x.id === lastId)) {
           try {
             const detail = await getAcpSession(lastId);
@@ -565,6 +677,7 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
             setCommandsBySession((prev) => ({ ...prev, [detail.id]: commands }));
             activeIdRef.current = detail.id;
             setActiveId(detail.id);
+            restoredKey = detail.id;
             setHarness(detail.harness);
             setModel(detail.model || "");
             setCwd(detail.cwd);
@@ -574,6 +687,12 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
             writeLs(LS.session, "");
           }
         }
+        if (!alive) return;
+        const restoredDraft = draftsByKeyRef.current[restoredKey] ?? "";
+        draftRef.current = restoredDraft;
+        setDraft(restoredDraft);
+        restoreAttachments(attachmentDraftsRef.current[restoredKey] ?? []);
+        attachmentsHydratedRef.current = true;
       } catch (err) {
         if (alive) setBootError(errorMessage(err));
       } finally {
@@ -583,7 +702,7 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [restoreAttachments]);
 
   const scrollKey = useMemo(() => {
     const last = activeTurns.at(-1);
@@ -645,10 +764,16 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
 
   const swapDraftFor = (targetKey: string) => {
     const currentKey = activeIdRef.current ?? "__new__";
-    if (currentKey !== targetKey) draftsByKeyRef.current[currentKey] = draftRef.current;
+    if (currentKey !== targetKey) {
+      draftsByKeyRef.current[currentKey] = draftRef.current;
+      attachmentDraftsRef.current[currentKey] = snapshotAttached(attachments.items);
+      writeDraftMap(draftsByKeyRef.current);
+      writeAttachmentDraftMap(attachmentDraftsRef.current);
+    }
     const next = draftsByKeyRef.current[targetKey] ?? "";
     draftRef.current = next;
     setDraft(next);
+    if (currentKey !== targetKey) attachments.restore(attachmentDraftsRef.current[targetKey] ?? []);
   };
 
   const clearToDraft = () => {
@@ -658,7 +783,6 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
     setActiveId(null);
     setNotice(null);
     writeLs(LS.session, "");
-    attachments.clear();
     stickToBottomRef.current = true;
     setShowJumpToBottom(false);
   };
@@ -730,6 +854,11 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
       // session; a future "新建对话" should start from a blank draft.
       draftsByKeyRef.current[created.id] = draftRef.current;
       draftsByKeyRef.current.__new__ = "";
+      writeDraftMap(draftsByKeyRef.current);
+      const carriedAttachments = attachmentDraftsRef.current.__new__ ?? [];
+      if (carriedAttachments.length > 0) attachmentDraftsRef.current[created.id] = carriedAttachments;
+      delete attachmentDraftsRef.current.__new__;
+      writeAttachmentDraftMap(attachmentDraftsRef.current);
       activeIdRef.current = created.id;
       if (!reusable) {
         setSessions((prev) => [created, ...prev.filter((s) => s.id !== created.id)]);
@@ -769,7 +898,6 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
       if (commands.length > 0) commandsReadyRef.current.add(id);
       setTurnsBySession((prev) => ({ ...prev, [detail.id]: detail.turns }));
       setCommandsBySession((prev) => ({ ...prev, [detail.id]: commands }));
-      attachments.clear();
       activeIdRef.current = detail.id;
       setActiveId(detail.id);
       if (detail.running) setStreaming((prev) => ({ ...prev, [detail.id]: true }));
@@ -795,6 +923,9 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
       delete controllersRef.current[id];
       commandsReadyRef.current.delete(id);
       delete draftsByKeyRef.current[id];
+      writeDraftMap(draftsByKeyRef.current);
+      delete attachmentDraftsRef.current[id];
+      writeAttachmentDraftMap(attachmentDraftsRef.current);
       setSessions((prev) => prev.filter((s) => s.id !== id));
       setTurnsBySession((prev) => {
         const next = { ...prev };
@@ -814,6 +945,7 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
       if (activeIdRef.current === id) {
         activeIdRef.current = null;
         clearToDraft();
+        restoreAttachments(attachmentDraftsRef.current.__new__ ?? []);
       }
     } catch (err) {
       setNotice(errorMessage(err));
@@ -868,6 +1000,10 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
       draftRef.current = "";
       draftsByKeyRef.current[sid] = "";
       draftsByKeyRef.current.__new__ = "";
+      writeDraftMap(draftsByKeyRef.current);
+      delete attachmentDraftsRef.current[sid];
+      delete attachmentDraftsRef.current.__new__;
+      writeAttachmentDraftMap(attachmentDraftsRef.current);
       setDraft("");
       attachments.clear();
       setStreaming((prev) => ({ ...prev, [sid]: true }));
@@ -1365,10 +1501,7 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
         <footer className="border-t border-border p-3">
           <ChatComposer
             value={draft}
-            onChange={(next) => {
-              draftRef.current = next;
-              setDraft(next);
-            }}
+            onChange={applyDraft}
             onSend={() => void handleSend()}
             onStop={() => void handleCancel()}
             sending={activeStreaming}
