@@ -22,6 +22,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createWorkEngine, createSessionHarnessExecutor, workError } from "../../packages/facet-kernel/src/work.js";
 import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
+import { createStewardDutyExecutor } from "./work-duty-executor.mjs";
 import {
   detectWorkHarnessAvailability,
   openWorkHarnessSession,
@@ -177,6 +178,20 @@ async function buildContext({ flags, deps = {} } = {}) {
         acp: deps.acp ?? null,
       }));
       executors.push(createSessionHarnessExecutor({ name: "harness", capabilities: [], openSession }));
+      // The duty executor sits BESIDE the plain one and ships by default:
+      // a card requiring capabilities=["steward-duty"] only matches this one,
+      // while a plain card (no capability requirement) matches both and keeps
+      // landing on "harness" (registry order is name-ascending). It reuses the
+      // same openWorkHarnessSession factory — no second ACP client.
+      executors.push(createStewardDutyExecutor({
+        openSession: deps.dutyOpenSession ?? null,
+        env,
+        cwd,
+        packTools: deps.acp ?? null,
+        acp: deps.acp ?? null,
+        config: deps.harnessConfig ?? null,
+        home: deps.home ?? null,
+      }));
     }
   }
 
