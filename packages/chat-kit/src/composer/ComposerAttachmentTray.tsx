@@ -1,5 +1,7 @@
 // Attachment chips for the generic composer: upload progress, retry, remove.
 
+import { useState } from "react";
+import { ImageLightbox, type ImageLightboxImage } from "../ImageLightbox.js";
 import type { ComposerAttachmentItem } from "./types.js";
 
 export interface ComposerAttachmentTrayProps {
@@ -11,6 +13,8 @@ export interface ComposerAttachmentTrayProps {
     uploadError?: string;
     removeAttachment?: string;
     retryAttachment?: string;
+    previewImage?: string;
+    closePreview?: string;
   };
 }
 
@@ -23,12 +27,16 @@ function formatBytes(size: number | undefined): string {
 
 export function ComposerAttachmentTray(props: ComposerAttachmentTrayProps) {
   const { items, onRemove, onRetry, labels } = props;
+  const [preview, setPreview] = useState<ImageLightboxImage | null>(null);
   if (items.length === 0) return null;
   return (
     <div className="fd-chat-composer-attachments" data-testid="composer-attachments">
       {items.map((item) => {
         const uploading = item.status === "uploading";
         const error = item.status === "error";
+        const metaUrl = typeof item.meta?.url === "string" ? item.meta.url : "";
+        const previewSrc = item.previewUrl || metaUrl;
+        const isImage = item.kind === "image" || String(item.mimeType ?? "").startsWith("image/");
         const meta = uploading
           ? `${labels?.uploading ?? "上传中"} ${Math.round((item.progress ?? 0) * 100)}%`
           : error
@@ -37,11 +45,23 @@ export function ComposerAttachmentTray(props: ComposerAttachmentTrayProps) {
         return (
           <div
             key={item.key}
-            className={`fd-chat-composer-attachment is-${item.status}`}
+            className={`fd-chat-composer-attachment is-${item.status}${isImage ? " is-image" : ""}`}
             data-testid="composer-attachment"
             data-status={item.status}
+            data-kind={isImage ? "image" : item.kind}
             title={item.name}
           >
+            {isImage && previewSrc ? (
+              <button
+                type="button"
+                className="fd-chat-composer-attachment-thumb"
+                aria-label={`${labels?.previewImage ?? "查看大图"} ${item.name}`}
+                onClick={() => setPreview({ src: previewSrc, alt: item.name })}
+                data-testid="composer-attachment-preview"
+              >
+                <img src={previewSrc} alt={item.name} />
+              </button>
+            ) : null}
             <span className="fd-chat-composer-attachment-name">{item.name}</span>
             {meta ? <span className="fd-chat-composer-attachment-meta">{meta}</span> : null}
             {error && onRetry ? (
@@ -65,6 +85,7 @@ export function ComposerAttachmentTray(props: ComposerAttachmentTrayProps) {
           </div>
         );
       })}
+      <ImageLightbox image={preview} onClose={() => setPreview(null)} closeLabel={labels?.closePreview} />
     </div>
   );
 }

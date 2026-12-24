@@ -20,6 +20,10 @@ export interface UseComposerAttachmentsResult {
   attached: ComposerAttachmentItem[];
 }
 
+function revokePreview(item: ComposerAttachmentItem | undefined): void {
+  if (item?.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(item.previewUrl);
+}
+
 function uploadErrorText(error: unknown): string {
   if (error && typeof error === "object" && "message" in error) {
     const message = (error as { message?: unknown }).message;
@@ -44,6 +48,8 @@ export function useComposerAttachments(options: UseComposerAttachmentsOptions): 
       mountedRef.current = false;
       for (const controller of controllersRef.current.values()) controller.abort();
       controllersRef.current.clear();
+      for (const item of itemsRef.current) revokePreview(item);
+      itemsRef.current = [];
     };
   }, []);
 
@@ -107,6 +113,7 @@ export function useComposerAttachments(options: UseComposerAttachmentsOptions): 
             mimeType: file.type,
             status: "uploading" as const,
             progress: 0,
+            ...(file.type.startsWith("image/") ? { previewUrl: URL.createObjectURL(file) } : {}),
           },
         };
       });
@@ -120,6 +127,8 @@ export function useComposerAttachments(options: UseComposerAttachmentsOptions): 
     controllersRef.current.get(key)?.abort();
     controllersRef.current.delete(key);
     filesRef.current.delete(key);
+    const existing = itemsRef.current.find((item) => item.key === key);
+    revokePreview(existing);
     setItems((prev) => prev.filter((item) => item.key !== key));
   }, []);
 
@@ -137,6 +146,7 @@ export function useComposerAttachments(options: UseComposerAttachmentsOptions): 
     for (const controller of controllersRef.current.values()) controller.abort();
     controllersRef.current.clear();
     filesRef.current.clear();
+    for (const item of itemsRef.current) revokePreview(item);
     setItems([]);
   }, []);
 
@@ -147,9 +157,16 @@ export function useComposerAttachments(options: UseComposerAttachmentsOptions): 
     for (const controller of controllersRef.current.values()) controller.abort();
     controllersRef.current.clear();
     filesRef.current.clear();
+    for (const item of itemsRef.current) revokePreview(item);
     const attachedOnly = next
       .filter((item) => item.status === "attached")
-      .map((item) => ({ ...item, status: "attached" as const, progress: 1, error: undefined }));
+      .map((item) => ({
+        ...item,
+        previewUrl: typeof item.meta?.url === "string" ? item.meta.url : item.previewUrl,
+        status: "attached" as const,
+        progress: 1,
+        error: undefined,
+      }));
     itemsRef.current = attachedOnly;
     setItems(attachedOnly);
   }, []);

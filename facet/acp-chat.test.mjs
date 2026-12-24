@@ -26,10 +26,19 @@ const FAKE_AGENT_SOURCE = String.raw`
 import { createInterface } from "node:readline";
 const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
 let pending = null;
+let permissionPending = null;
 const rl = createInterface({ input: process.stdin });
 rl.on("line", (line) => {
   let msg;
   try { msg = JSON.parse(line); } catch { return; }
+  if (msg.id === 800 && permissionPending) {
+    const outcome = msg.result?.outcome?.outcome ?? "cancelled";
+    const optionId = msg.result?.outcome?.optionId ?? "";
+    send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: permissionPending.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "permission:" + outcome + (optionId ? ":" + optionId : "") } } } });
+    send({ jsonrpc: "2.0", id: permissionPending.id, result: { stopReason: "end_turn" } });
+    permissionPending = null;
+    return;
+  }
   if (msg.method === "initialize") {
     return send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1, agentInfo: { name: "fake-acp", version: "1.0.0" }, agentCapabilities: {} } });
   }
@@ -56,6 +65,21 @@ rl.on("line", (line) => {
     if (text.includes("CANCEL")) {
       pending = { id: msg.id, sessionId };
       return;
+    }
+    if (text.includes("PERMISSION")) {
+      pending = { id: msg.id, sessionId };
+      permissionPending = pending;
+      chunk("agent_message_chunk", "准备执行命令");
+      send({ jsonrpc: "2.0", id: 800, method: "session/request_permission", params: { sessionId, toolCall: { toolCallId: "call-perm", title: "执行命令 rm -rf tmp", kind: "execute", rawInput: { command: "rm -rf tmp" } }, options: [{ optionId: "allow-once", name: "允许一次", kind: "allow_once" }, { optionId: "allow-always", name: "始终允许", kind: "allow_always" }, { optionId: "reject-once", name: "拒绝", kind: "reject_once" }] } });
+      return;
+    }
+    if (text.includes("PLANUSAGE")) {
+      send({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update: { sessionUpdate: "plan", entries: [{ content: "检查代码", priority: "high", status: "completed" }, { content: "补充测试", priority: "medium", status: "in_progress" }] } } });
+      send({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update: { sessionUpdate: "usage_update", used: 1200, size: 8000, cost: { amount: 0.012, currency: "USD" } } } });
+      send({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update: { sessionUpdate: "tool_call", toolCallId: "call-diff", title: "修改文件", kind: "edit", rawInput: { file_path: "src/app.ts", oldText: "a", newText: "b" }, status: "in_progress" } } });
+      send({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update: { sessionUpdate: "tool_call_update", toolCallId: "call-diff", status: "completed", content: [{ type: "diff", path: "src/app.ts", oldText: "line1\nline2\n", newText: "line1\nline2-changed\nline3\n" }] } } });
+      chunk("agent_message_chunk", "计划完成");
+      return send({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn", usage: { inputTokens: 10, outputTokens: 20 } } });
     }
     if (text.includes("COMMANDS")) {
       send({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update: { sessionUpdate: "available_commands_update", availableCommands: [{ name: "review", description: "Review code", input: { hint: "url" } }, { name: "/compact", description: "Compact" }] } } });
@@ -637,6 +661,146 @@ test("routes: warm loads `/` commands without a turn, draft files work without a
     assert.match(staleDetail.turns[0].error, /服务重启时中断/);
     const listed = await (await fetch(`${base}/api/acp-chat/sessions`, { headers })).json();
     assert.equal(listed.sessions.find((s) => s.id === "acp-stale").lastStatus, "error");
+  } finally {
+    await handle.stopAll();
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("routes: interactive permission approval, plan/usage persistence, rich tool diff, rename, upload content", async () => {
+  const { root, workspace, agent } = makeTempRoot();
+  const app = express();
+  app.use(express.json());
+  const dataRoot = path.join(root, "data");
+  const handle = registerAcpChatRoutes(app, {
+    resolveUser: (req) => {
+      const email = req.headers["x-test-user"];
+      return typeof email === "string" && email ? { email } : null;
+    },
+    dataRoot,
+    defaultCwd: workspace,
+    availableHarnesses: () => ["doubao", "claude-code"],
+    spawnSpecFor: spawnSpecFor(agent),
+    log: SILENT,
+  });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const headers = { "content-type": "application/json", "x-test-user": "u@local" };
+  try {
+    const created = await (
+      await fetch(`${base}/api/acp-chat/sessions`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ harness: "claude-code", cwd: workspace }),
+      })
+    ).json();
+
+    // Interactive permission: turn stays open until the UI resolves the request.
+    const pendingTurn = fetch(`${base}/api/acp-chat/sessions/${created.id}/turn`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ text: "PERMISSION please" }),
+    });
+    let pendingPermission = null;
+    for (let i = 0; i < 40; i += 1) {
+      const detail = await (await fetch(`${base}/api/acp-chat/sessions/${created.id}`, { headers })).json();
+      if (detail.pendingPermissions?.length > 0) {
+        pendingPermission = detail.pendingPermissions[0];
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.ok(pendingPermission, "permission request should surface in session snapshot");
+    assert.equal(pendingPermission.title, "执行命令 rm -rf tmp");
+    assert.equal(pendingPermission.kind, "execute");
+    assert.match(pendingPermission.rawInputText, /rm -rf tmp/);
+    assert.deepEqual(pendingPermission.options.map((o) => o.optionId), ["allow-once", "allow-always", "reject-once"]);
+
+    const badOption = await fetch(
+      `${base}/api/acp-chat/sessions/${created.id}/permissions/${pendingPermission.id}`,
+      { method: "POST", headers, body: JSON.stringify({ optionId: "does-not-exist" }) },
+    );
+    assert.equal(badOption.status, 400);
+    assert.equal((await badOption.json()).code, "BAD_OPTION");
+
+    const allowRes = await fetch(
+      `${base}/api/acp-chat/sessions/${created.id}/permissions/${pendingPermission.id}`,
+      { method: "POST", headers, body: JSON.stringify({ optionId: "allow-once" }) },
+    );
+    assert.equal(allowRes.status, 200);
+    assert.deepEqual(await allowRes.json(), { id: pendingPermission.id, outcome: "selected", optionId: "allow-once" });
+    const permEvents = await readSse(await pendingTurn);
+    const permNames = permEvents.map((e) => e.event);
+    assert.ok(permNames.includes("permission_request"));
+    assert.ok(permNames.includes("permission_resolved"));
+    const permText = permEvents.filter((e) => e.event === "delta").map((e) => e.data.text).join("");
+    assert.match(permText, /permission:selected:allow-once/);
+    assert.equal(permEvents.at(-1).event, "done");
+    const afterResolve = await (await fetch(`${base}/api/acp-chat/sessions/${created.id}`, { headers })).json();
+    assert.equal(afterResolve.pendingPermissions.length, 0);
+
+    // Plan + usage + rich tool diff.
+    const planTurn = await fetch(`${base}/api/acp-chat/sessions/${created.id}/turn`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ text: "PLANUSAGE" }),
+    });
+    const planEvents = await readSse(planTurn);
+    const planNames = planEvents.map((e) => e.event);
+    assert.ok(planNames.includes("plan"));
+    assert.ok(planNames.includes("usage"));
+    assert.equal(planEvents.at(-1).event, "done");
+    const planDetail = await (await fetch(`${base}/api/acp-chat/sessions/${created.id}`, { headers })).json();
+    const planTurnData = planDetail.turns.at(-1);
+    assert.deepEqual(planTurnData.plan.map((entry) => entry.status), ["completed", "in_progress"]);
+    assert.equal(planTurnData.usage.inputTokens, 10);
+    assert.equal(planDetail.contextUsage.used, 1200);
+    assert.equal(planDetail.contextUsage.size, 8000);
+    assert.deepEqual(planDetail.contextUsage.cost, { amount: 0.012, currency: "USD" });
+    const diffBlock = planTurnData.blocks.find((b) => b.kind === "toolTrail");
+    assert.match(diffBlock.rawInputText, /src\/app\.ts/);
+    assert.equal(diffBlock.diffs.length, 1);
+    assert.equal(diffBlock.diffs[0].path, "src/app.ts");
+    assert.match(diffBlock.diffs[0].newText, /line2-changed/);
+    assert.ok(!diffBlock.resultFull, "diff-only content should not duplicate into resultFull");
+
+    // Rename persists on the live session.
+    const renamed = await fetch(`${base}/api/acp-chat/sessions/${created.id}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ title: "权限与计划实测" }),
+    });
+    assert.equal(renamed.status, 200);
+    assert.equal((await renamed.json()).title, "权限与计划实测");
+    const listed = await (await fetch(`${base}/api/acp-chat/sessions`, { headers })).json();
+    assert.equal(listed.sessions[0].title, "权限与计划实测");
+    const emptyTitle = await fetch(`${base}/api/acp-chat/sessions/${created.id}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ title: "   " }),
+    });
+    assert.equal(emptyTitle.status, 400);
+
+    // Uploaded image preview content is served back with its mime type.
+    const form = new FormData();
+    const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    form.append("file", new Blob([png], { type: "image/png" }), "pixel.png");
+    const uploadRes = await fetch(`${base}/api/acp-chat/sessions/${created.id}/uploads`, {
+      method: "POST",
+      headers: { "x-test-user": "u@local" },
+      body: form,
+    });
+    assert.equal(uploadRes.status, 201);
+    const upload = await uploadRes.json();
+    assert.equal(upload.kind, "image");
+    assert.equal(upload.url, `/api/acp-chat/sessions/${created.id}/uploads/${upload.id}/content`);
+    const contentRes = await fetch(`${base}${upload.url}`, { headers });
+    assert.equal(contentRes.status, 200);
+    assert.match(contentRes.headers.get("content-type") ?? "", /image\/png/);
+    assert.deepEqual(Buffer.from(await contentRes.arrayBuffer()), png);
   } finally {
     await handle.stopAll();
     await new Promise((resolve) => server.close(resolve));

@@ -61,6 +61,8 @@ export interface ComposerAttachmentItem {
   progress?: number;
   error?: string;
   kind?: string;
+  /** Local object URL for an image being uploaded (not persisted). */
+  previewUrl?: string;
   meta?: Record<string, unknown>;
 }
 
@@ -107,6 +109,8 @@ export interface ChatComposerLabels {
   audioUploading?: string;
   removeAttachment?: string;
   retryAttachment?: string;
+  previewImage?: string;
+  closePreview?: string;
   uploading?: string;
   uploadError?: string;
   menuEmpty?: string;

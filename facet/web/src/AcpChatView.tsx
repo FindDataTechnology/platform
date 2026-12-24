@@ -13,22 +13,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
+  CheckCircle2,
   ChevronDown,
+  Circle,
   Folder,
+  ListTodo,
   Loader2,
   MessageSquarePlus,
+  Pencil,
   Plus,
   RefreshCw,
+  Search,
+  ShieldAlert,
   Trash2,
+  X,
 } from "lucide-react";
 import { StreamingMarkdown } from "./StreamingMarkdown";
 import { ToolTrail } from "./ToolTrail";
 import type { ToolTrailBlock } from "./conversation-model";
-import { ChatComposer, useComposerAttachments } from "@finddatatechnology/chat-kit";
+import { ChatComposer, ImageLightbox, useComposerAttachments } from "@finddatatechnology/chat-kit";
 import type {
   ComposerAttachmentItem,
   ComposerMenuSource,
   ComposerVoiceState,
+  ImageLightboxImage,
 } from "@finddatatechnology/chat-kit";
 import { VoiceRecorder, composeTranscript } from "@platform/core";
 import { fetchVoiceStatus, recordingSupported, transcribeAudio } from "@/lib/voice";
@@ -42,13 +50,18 @@ import {
   listAcpFiles,
   listAcpHarnesses,
   listAcpSessions,
+  renameAcpSession,
+  resolveAcpPermission,
   streamAcpTurn,
   uploadAcpAttachment,
   warmAcpSession,
   type AcpAvailableCommand,
   type AcpBlock,
+  type AcpContextUsage,
   type AcpFileSuggestion,
   type AcpHarnessInfo,
+  type AcpPermissionRequest,
+  type AcpPlanEntry,
   type AcpSessionSummary,
   type AcpThinkingBlock,
   type AcpToolTrailBlock,
@@ -187,6 +200,75 @@ function formatUpdated(iso: string): string {
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+function formatTokens(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(value >= 10_000_000 ? 0 : 1)}M`;
+  if (value >= 1_000) return `${(value / 1_000).toFixed(value >= 100_000 ? 0 : 1)}k`;
+  return String(Math.round(value));
+}
+
+function formatCost(cost: unknown): string {
+  if (typeof cost === "number" && Number.isFinite(cost)) return cost === 0 ? "" : ` · $${cost.toFixed(4).replace(/0+$/, "").replace(/\.$/, "")}`;
+  if (cost && typeof cost === "object") {
+    const c = cost as { amount?: unknown; currency?: unknown };
+    if (typeof c.amount === "number" && Number.isFinite(c.amount)) {
+      const cur = typeof c.currency === "string" ? c.currency : "USD";
+      return ` · ${cur === "USD" ? "$" : `${cur} `}${c.amount.toFixed(4).replace(/0+$/, "").replace(/\.$/, "")}`;
+    }
+  }
+  return "";
+}
+
+function turnUsageLabel(usage: unknown): string | null {
+  if (!usage || typeof usage !== "object") return null;
+  const u = usage as { inputTokens?: unknown; outputTokens?: unknown; totalTokens?: unknown };
+  const input = typeof u.inputTokens === "number" ? u.inputTokens : null;
+  const output = typeof u.outputTokens === "number" ? u.outputTokens : null;
+  const total = typeof u.totalTokens === "number" ? u.totalTokens : null;
+  const parts: string[] = [];
+  if (input !== null) parts.push(`输入 ${formatTokens(input)}`);
+  if (output !== null) parts.push(`输出 ${formatTokens(output)}`);
+  if (total !== null) parts.push(`合计 ${formatTokens(total)}`);
+  return parts.length > 0 ? `本轮 ${parts.join(" · ")} tokens` : null;
+}
+
+function PlanPanel({ entries }: { entries: AcpPlanEntry[] }) {
+  const done = entries.filter((entry) => entry.status === "completed").length;
+  return (
+    <div className="rounded-xl border border-border bg-muted/20 p-2.5" data-testid="acp-plan-panel">
+      <div className="flex items-center gap-1.5 text-xs font-medium">
+        <ListTodo className="h-3.5 w-3.5 text-primary" aria-hidden />
+        <span>执行计划</span>
+        <span className="ml-auto rounded-full bg-muted px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground">
+          {done}/{entries.length}
+        </span>
+      </div>
+      <ul className="mt-1.5 space-y-1">
+        {entries.map((entry) => {
+          const status = entry.status === "completed" ? "completed" : entry.status === "in_progress" ? "in_progress" : "pending";
+          return (
+            <li
+              key={`${entry.content}:${entry.status ?? "pending"}`}
+              className="flex items-start gap-1.5 text-xs leading-relaxed"
+              data-testid="acp-plan-item"
+              data-status={status}
+            >
+              {status === "completed" ? (
+                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden />
+              ) : status === "in_progress" ? (
+                <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-primary" aria-hidden />
+              ) : (
+                <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground/60" aria-hidden />
+              )}
+              <span className={status === "completed" ? "text-muted-foreground line-through" : "text-foreground"}>{entry.content}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function appendTextBlock(turn: AcpTurn, kind: "text" | "thinking", blockId: string, piece: string): AcpTurn {
   if (!piece) return turn;
   const blocks = [...turn.blocks];
@@ -219,6 +301,9 @@ function toTrailBlock(block: AcpToolTrailBlock): ToolTrailBlock {
     status: block.status,
     ...(block.durationMs !== undefined ? { durationMs: block.durationMs } : {}),
     ...(block.resultSummary !== undefined ? { resultSummary: block.resultSummary } : {}),
+    ...(block.rawInputText ? { rawInputText: block.rawInputText } : {}),
+    ...(block.resultFull ? { resultFull: block.resultFull } : {}),
+    ...(block.diffs && block.diffs.length > 0 ? { diffs: block.diffs } : {}),
   };
 }
 
@@ -246,7 +331,9 @@ function TurnView({
   harnessLabel: string;
   streaming: boolean;
 }) {
+  const [preview, setPreview] = useState<ImageLightboxImage | null>(null);
   const hasText = turn.blocks.some((b) => b.kind === "text" && b.text.trim() !== "");
+  const usageLabel = turnUsageLabel(turn.usage);
   return (
     <div className="space-y-2" data-testid="acp-turn" data-status={turn.status}>
       <div className="flex flex-col items-end gap-1">
@@ -259,17 +346,34 @@ function TurnView({
           </div>
         ) : null}
         {turn.attachments && turn.attachments.length > 0 ? (
-          <div className="flex flex-wrap justify-end gap-1" data-testid="acp-user-attachments">
-            {turn.attachments.map((attachment) => (
-              <span
-                key={attachment.id}
-                className="inline-flex max-w-[240px] items-center rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] text-muted-foreground"
-                title={attachment.name}
-                data-testid="acp-user-attachment"
-              >
-                <span className="truncate">附件 · {attachment.name}</span>
-              </span>
-            ))}
+          <div className="flex flex-wrap items-end justify-end gap-1.5" data-testid="acp-user-attachments">
+            {turn.attachments.map((attachment) => {
+              const isImage = attachment.kind === "image" || String(attachment.mimeType ?? "").startsWith("image/");
+              if (isImage && attachment.url) {
+                return (
+                  <button
+                    key={attachment.id}
+                    type="button"
+                    className="overflow-hidden rounded-xl border border-border bg-muted transition-opacity hover:opacity-90"
+                    title={`${attachment.name}（点击查看大图）`}
+                    onClick={() => setPreview({ src: attachment.url as string, alt: attachment.name })}
+                    data-testid="acp-user-image"
+                  >
+                    <img src={attachment.url} alt={attachment.name} className="h-28 w-auto max-w-[240px] object-cover" />
+                  </button>
+                );
+              }
+              return (
+                <span
+                  key={attachment.id}
+                  className="inline-flex max-w-[240px] items-center rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] text-muted-foreground"
+                  title={attachment.name}
+                  data-testid="acp-user-attachment"
+                >
+                  <span className="truncate">附件 · {attachment.name}</span>
+                </span>
+              );
+            })}
           </div>
         ) : null}
       </div>
@@ -313,6 +417,8 @@ function TurnView({
           );
         })}
 
+        {turn.plan && turn.plan.length > 0 ? <PlanPanel entries={turn.plan} /> : null}
+
         {turn.status === "running" && (
           <div className="flex items-center gap-2 px-0.5 py-1 text-xs text-muted-foreground" data-testid="acp-running">
             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
@@ -337,7 +443,14 @@ function TurnView({
             已停止本轮生成
           </div>
         )}
+
+        {usageLabel ? (
+          <div className="px-0.5 text-[11px] tabular-nums text-muted-foreground" data-testid="acp-turn-usage">
+            {usageLabel}
+          </div>
+        ) : null}
       </div>
+      <ImageLightbox image={preview} onClose={() => setPreview(null)} />
     </div>
   );
 }
@@ -351,6 +464,13 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
   const [sessions, setSessions] = useState<AcpSessionSummary[]>([]);
   const [turnsBySession, setTurnsBySession] = useState<Record<string, AcpTurn[]>>({});
   const [commandsBySession, setCommandsBySession] = useState<Record<string, AcpAvailableCommand[]>>({});
+  const [pendingPermissionsBySession, setPendingPermissionsBySession] = useState<Record<string, AcpPermissionRequest[]>>({});
+  const [contextUsageBySession, setContextUsageBySession] = useState<Record<string, AcpContextUsage | null>>({});
+  const [permissionBusyId, setPermissionBusyId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const skipRenameBlurRef = useRef(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [harness, setHarness] = useState("");
   const [model, setModel] = useState("");
@@ -500,7 +620,7 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
         size: uploaded.size,
         mimeType: uploaded.mimeType,
         kind: uploaded.kind,
-        meta: { id: uploaded.id },
+        meta: { id: uploaded.id, ...(uploaded.url ? { url: uploaded.url } : {}) },
       };
     },
   });
@@ -675,6 +795,8 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
             if (commands.length > 0) commandsReadyRef.current.add(detail.id);
             setTurnsBySession((prev) => ({ ...prev, [detail.id]: detail.turns }));
             setCommandsBySession((prev) => ({ ...prev, [detail.id]: commands }));
+            setPendingPermissionsBySession((prev) => ({ ...prev, [detail.id]: detail.pendingPermissions ?? [] }));
+            setContextUsageBySession((prev) => ({ ...prev, [detail.id]: detail.contextUsage ?? null }));
             activeIdRef.current = detail.id;
             setActiveId(detail.id);
             restoredKey = detail.id;
@@ -739,6 +861,8 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
         const commands = detail.availableCommands ?? [];
         if (commands.length > 0) commandsReadyRef.current.add(sid);
         setCommandsBySession((prev) => ({ ...prev, [sid]: commands }));
+        setPendingPermissionsBySession((prev) => ({ ...prev, [sid]: detail.pendingPermissions ?? [] }));
+        setContextUsageBySession((prev) => ({ ...prev, [sid]: detail.contextUsage ?? prev[sid] ?? null }));
         if (detail.running) {
           timer = window.setTimeout(() => void poll(), 1_500);
         } else {
@@ -898,6 +1022,8 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
       if (commands.length > 0) commandsReadyRef.current.add(id);
       setTurnsBySession((prev) => ({ ...prev, [detail.id]: detail.turns }));
       setCommandsBySession((prev) => ({ ...prev, [detail.id]: commands }));
+      setPendingPermissionsBySession((prev) => ({ ...prev, [detail.id]: detail.pendingPermissions ?? [] }));
+      setContextUsageBySession((prev) => ({ ...prev, [detail.id]: detail.contextUsage ?? null }));
       activeIdRef.current = detail.id;
       setActiveId(detail.id);
       if (detail.running) setStreaming((prev) => ({ ...prev, [detail.id]: true }));
@@ -942,6 +1068,20 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
         delete next[id];
         return next;
       });
+      setPendingPermissionsBySession((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      setContextUsageBySession((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      if (editingSessionId === id) {
+        setEditingSessionId(null);
+        setEditTitle("");
+      }
       if (activeIdRef.current === id) {
         activeIdRef.current = null;
         clearToDraft();
@@ -961,6 +1101,46 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
     }
   };
 
+  const handleResolvePermission = async (permissionId: string, optionId: string | null) => {
+    const sid = activeIdRef.current;
+    if (!sid) return;
+    setPermissionBusyId(permissionId);
+    try {
+      await resolveAcpPermission(sid, permissionId, optionId ? { optionId } : { cancel: true });
+      setPendingPermissionsBySession((prev) => ({
+        ...prev,
+        [sid]: (prev[sid] ?? []).filter((item) => item.id !== permissionId),
+      }));
+    } catch (err) {
+      setNotice(errorMessage(err));
+    } finally {
+      setPermissionBusyId(null);
+    }
+  };
+
+  const handleRenameSession = async (id: string, rawTitle: string) => {
+    const title = rawTitle.trim();
+    if (!title) {
+      setEditingSessionId(null);
+      setEditTitle("");
+      return;
+    }
+    try {
+      const updated = await renameAcpSession(id, title);
+      setSessions((prev) =>
+        prev.map((item) =>
+          item.id === id
+            ? { ...item, title: updated.title || title, updatedAt: updated.updatedAt || item.updatedAt }
+            : item,
+        ),
+      );
+      setEditingSessionId(null);
+      setEditTitle("");
+    } catch (err) {
+      setNotice(errorMessage(err));
+    }
+  };
+
   const handleSend = async () => {
     const text = draft.trim();
     const readyAttachments = attachments.attached
@@ -973,6 +1153,7 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
               mimeType: item.mimeType ?? null,
               size: item.size ?? null,
               kind: item.kind ?? null,
+              ...(typeof item.meta?.url === "string" ? { url: item.meta.url } : {}),
             }
           : null;
       })
@@ -1047,6 +1228,30 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
               else blocks.push(block);
               return { ...turn, blocks };
             });
+          } else if (event === "permission_request") {
+            const permission = data.permission as AcpPermissionRequest | undefined;
+            if (!permission || typeof permission.id !== "string") continue;
+            setPendingPermissionsBySession((prev) => ({
+              ...prev,
+              [sid]: [...(prev[sid] ?? []).filter((item) => item.id !== permission.id), permission],
+            }));
+          } else if (event === "permission_resolved") {
+            const permissionId = typeof data.id === "string" ? data.id : "";
+            if (!permissionId) continue;
+            setPendingPermissionsBySession((prev) => ({
+              ...prev,
+              [sid]: (prev[sid] ?? []).filter((item) => item.id !== permissionId),
+            }));
+          } else if (event === "plan") {
+            const entries = Array.isArray(data.entries) ? (data.entries as AcpPlanEntry[]) : [];
+            updateExchange((turn) => ({ ...turn, plan: entries }));
+          } else if (event === "usage") {
+            const nextUsage: AcpContextUsage = {
+              used: typeof data.used === "number" ? data.used : null,
+              size: typeof data.size === "number" ? data.size : null,
+              cost: data.cost ?? null,
+            };
+            setContextUsageBySession((prev) => ({ ...prev, [sid]: nextUsage }));
           } else if (event === "error") {
             const message = typeof data.message === "string" ? data.message : "本轮对话失败";
             updateExchange((turn) => ({ ...turn, error: message }));
@@ -1064,7 +1269,11 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
               error: typeof data.error === "string" ? data.error : turn.error,
               stopReason: typeof data.stopReason === "string" ? data.stopReason : turn.stopReason,
               durationMs: typeof data.durationMs === "number" ? data.durationMs : turn.durationMs,
+              ...(data.usage !== undefined ? { usage: data.usage } : {}),
             }));
+            if (data.contextUsage && typeof data.contextUsage === "object") {
+              setContextUsageBySession((prev) => ({ ...prev, [sid]: data.contextUsage as AcpContextUsage }));
+            }
           }
         }
         if (!sawDone) {
@@ -1102,7 +1311,17 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
       ),
     [sessions, streaming, turnsBySession],
   );
-  const grouped = useMemo(() => groupByWorkspace(visibleSessions), [visibleSessions]);
+  const filteredSessions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return visibleSessions;
+    return visibleSessions.filter((s) => {
+      const harnessLabel = harnesses.find((h) => h.id === s.harness)?.label ?? s.harness;
+      return [s.title, s.cwd, s.harness, harnessLabel].some((value) => String(value ?? "").toLowerCase().includes(q));
+    });
+  }, [visibleSessions, searchQuery, harnesses]);
+  const grouped = useMemo(() => groupByWorkspace(filteredSessions), [filteredSessions]);
+  const activePermissions = activeId ? pendingPermissionsBySession[activeId] ?? [] : [];
+  const activeContextUsage = activeId ? contextUsageBySession[activeId] ?? null : null;
   const headerHarnessId = selectedHarnessId || harness;
   const headerHarness = harnesses.find((h) => h.id === headerHarnessId) ?? currentHarness;
   const modelOptions = (() => {
@@ -1210,6 +1429,28 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
             <Plus className="h-3.5 w-3.5" />
             新建对话
           </button>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="搜索会话、工作目录…"
+              className="h-8 w-full rounded-md border border-border bg-background pl-7 pr-7 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
+              data-testid="acp-session-search"
+              aria-label="搜索会话"
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                aria-label="清空搜索"
+                data-testid="acp-session-search-clear"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            ) : null}
+          </div>
         </div>
 
         <div className="flex-1 space-y-3 overflow-auto p-2" data-testid="acp-session-list">
@@ -1219,8 +1460,8 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
             </div>
           )}
           {!loading && grouped.length === 0 && (
-            <div className="px-2 py-3 text-xs leading-relaxed text-muted-foreground">
-              还没有会话。选择右侧的 Harness 与工作目录，发送第一条消息即可开始。
+            <div className="px-2 py-3 text-xs leading-relaxed text-muted-foreground" data-testid="acp-session-empty">
+              {searchQuery.trim() ? "没有匹配的会话。" : "还没有会话。选择右侧的 Harness 与工作目录，发送第一条消息即可开始。"}
             </div>
           )}
           {grouped.map((group) => (
@@ -1257,14 +1498,47 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
                   >
                     <MessageSquarePlus className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate text-xs font-medium" title={s.title || "新对话"}>{s.title || "新对话"}</span>
-                        {isRunning && (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] text-primary">
-                            <Loader2 className="h-2.5 w-2.5 animate-spin" /> 运行
-                          </span>
-                        )}
-                      </div>
+                      {editingSessionId === s.id ? (
+                        <input
+                          value={editTitle}
+                          onChange={(e) => setEditTitle(e.target.value)}
+                          onClick={(e) => e.stopPropagation()}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              skipRenameBlurRef.current = true;
+                              void handleRenameSession(s.id, editTitle);
+                            } else if (e.key === "Escape") {
+                              e.preventDefault();
+                              skipRenameBlurRef.current = true;
+                              setEditingSessionId(null);
+                              setEditTitle("");
+                            }
+                          }}
+                          onBlur={() => {
+                            // Enter/Escape already settled the edit; avoid a duplicate or cancelled save.
+                            if (skipRenameBlurRef.current) {
+                              skipRenameBlurRef.current = false;
+                              return;
+                            }
+                            // Save on blur only when there is a pending title edit.
+                            if (editingSessionId === s.id) void handleRenameSession(s.id, editTitle);
+                          }}
+                          className="h-6 w-full rounded border border-border bg-background px-1.5 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+                          data-testid="acp-rename-input"
+                          aria-label="会话标题"
+                          autoFocus
+                        />
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate text-xs font-medium" title={s.title || "新对话"}>{s.title || "新对话"}</span>
+                          {isRunning && (
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] text-primary">
+                              <Loader2 className="h-2.5 w-2.5 animate-spin" /> 运行
+                            </span>
+                          )}
+                        </div>
+                      )}
                       <div className="mt-0.5 flex items-center gap-1.5 text-[10px] opacity-75">
                         <span className="truncate">{hLabel}</span>
                         <span>·</span>
@@ -1277,6 +1551,20 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
                         )}
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingSessionId(s.id);
+                        setEditTitle(s.title || "");
+                      }}
+                      className="shrink-0 rounded p-1 text-muted-foreground opacity-50 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100"
+                      title="重命名会话"
+                      aria-label="重命名会话"
+                      data-testid={`acp-rename-session-${s.id}`}
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </button>
                     <button
                       type="button"
                       onClick={(e) => {
@@ -1363,6 +1651,16 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
                   ? `${harnesses.find((h) => h.id === activeSession.harness)?.label ?? activeSession.harness} · 已连接`
                   : "新对话"}
             </span>
+            {activeContextUsage && (activeContextUsage.used !== null || activeContextUsage.size !== null) ? (
+              <span
+                className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] tabular-nums text-muted-foreground"
+                data-testid="acp-context-usage"
+                title="当前会话上下文窗口用量"
+              >
+                上下文 {formatTokens(activeContextUsage.used)} / {formatTokens(activeContextUsage.size)}
+                {formatCost(activeContextUsage.cost)}
+              </span>
+            ) : null}
           </div>
 
           <div className="flex items-center gap-2">
@@ -1489,6 +1787,76 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
           )}
         </div>
 
+        {activePermissions.length > 0 && (
+          <div className="mx-3 mb-2 space-y-2" data-testid="acp-permission-stack">
+            {activePermissions.map((permission) => (
+              <div
+                key={permission.id}
+                className="rounded-xl border border-amber-500/50 bg-amber-500/5 p-3 shadow-sm"
+                data-testid="acp-permission-card"
+                role="alertdialog"
+                aria-label={`工具权限请求：${permission.title}`}
+              >
+                <div className="flex items-start gap-2">
+                  <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-semibold text-foreground">需要你的确认</span>
+                      {permission.kind ? (
+                        <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                          {permission.kind}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="mt-0.5 break-words text-sm font-medium text-foreground" data-testid="acp-permission-title">
+                      {permission.title}
+                    </div>
+                    {permission.rawInputText ? (
+                      <pre className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border/70 bg-background/80 px-2 py-1.5 font-mono text-[11px] text-muted-foreground">
+                        {permission.rawInputText}
+                      </pre>
+                    ) : null}
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      {permission.options.map((option) => {
+                        const isAllow = String(option.kind ?? "").startsWith("allow");
+                        const isReject = String(option.kind ?? "").startsWith("reject") || String(option.kind ?? "").startsWith("deny");
+                        const busy = permissionBusyId === permission.id;
+                        return (
+                          <button
+                            key={option.optionId}
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleResolvePermission(permission.id, option.optionId)}
+                            className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${
+                              isAllow
+                                ? "bg-primary text-primary-foreground hover:opacity-90"
+                                : isReject
+                                  ? "border border-destructive/50 text-destructive hover:bg-destructive/10"
+                                  : "border border-border text-foreground hover:bg-muted"
+                            }`}
+                            data-testid={`acp-permission-option-${option.optionId}`}
+                          >
+                            {option.name || option.optionId}
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        disabled={permissionBusyId === permission.id}
+                        onClick={() => void handleResolvePermission(permission.id, null)}
+                        className="ml-auto rounded-md px-2 py-1 text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
+                        data-testid="acp-permission-cancel"
+                      >
+                        取消本轮
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
         {notice && (
           <div className="mx-3 mb-2 flex items-start justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-2.5 py-1.5 text-xs text-destructive" role="alert" data-testid="acp-notice">
             <span className="min-w-0 break-words">{notice}</span>
@@ -1557,6 +1925,8 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
               uploadError: "上传失败",
               removeAttachment: "移除附件",
               retryAttachment: "重试",
+              previewImage: "查看大图",
+              closePreview: "关闭图片预览",
               menuEmpty: "无匹配项",
               menuLoading: "搜索中…",
               shortcutHint: "↑↓ 选择 · Enter/Tab 插入 · Esc 关闭",
