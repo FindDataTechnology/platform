@@ -95,7 +95,8 @@ function cmdCheck(flags) {
     row.actions = normalized.actions.length;
     row.roles = normalized.roles.length;
     if (normalized.scan) {
-      const repoPath = path.resolve(reposRoot, normalized.scan.repo);
+      // scan.repo="self"：扫描当前仓库自身（内部系统与本仓同仓时）；其余按 reposRoot/<repo> 解析。
+      const repoPath = normalized.scan.repo === "self" ? ROOT : path.resolve(reposRoot, normalized.scan.repo);
       if (!fs.existsSync(repoPath)) {
         const msg = `扫描仓库不存在，跳过扫描：${repoPath}`;
         row.warnings.push(msg);

@@ -144,3 +144,13 @@
 7. **验证**：新增 `test/rbac-service-manifest.test.mjs`(7)、`test/rbac-manifest-gate.test.mjs`(4)、`test/rbac-business-proxy.test.mjs`(6，含真实 HTTP 桩端到端)、`test/rbac-authorize-identity.test.mjs`(4)、`test/rbac-onboarding.test.mjs`(4)；RBAC+Runner+MCP 合跑 101/101；`rbac-onboarding check` → `RBAC_ONBOARDING_CHECK OK services=3 actions=44 errors=0 warnings=0`；蓝图 v8 check 通过；`packs/tide-guide/test-skills.test.mjs` 62/62。
 8. **真实 E2E（本地 facet 3167 + rbac-proxy 3191/3192 + 桩上游 8099）**：发现并修两处真问题——① `plan` 的 `policyTemplates` 原为按角色分组 `grants`，不能直接 POST `/api/rbac/policies`（保存面要求 `resource`+`actions`），已改为每条策略一个 resource 的扁平结构（erp 61 条模板全部过 `validatePolicy`）；② 本地登录关闭时 `resolveUser` 兜底 owner 让 service 凭证被当人类、采纳 `body.principal` 伪造，`requireAuthority` 改为仅在 `principal.kind==="user"` 时允许代填。修复后实测：service 凭证 default-deny（principal=service:erp，忽略 spoof）→ 建 allow→allow→写动作 deny→撤销回 deny；代理 shadow 转发带 `x-rbac-mode=shadow`/`verdict=default-deny`、上游收不到 Authorization；allow 转发 verdict=allow；enforce 未授权写 403 `RBAC_DENIED`、未映射写 403 `RBAC_ROUTE_UNMAPPED`，上游请求数保持 2；坏凭证经代理 401 `RBAC_IDENTITY_INVALID`。
 9. **仍待**：三领域先以 shadow 起步，观察 `rbac_decisions`（`channel=business-api:<service>`）后按 steward 门切 enforce；真实本地 facet 3166 上的代理端到端实测；research 清单路径与真实上游核对；生产发布（cheap-7 10:00 恢复后按 paas-release + fix）。
+
+## 2026-12-25 第九轮：内部系统本体改造收口（Coding 工作区全量路由 × 清单 × 运行时 wire 表）
+
+用户追问「内部系统的改造做好了吗」。核对真实仓后发现第八轮只给内部 Coding 工作区建了 12 条动作的清单且 `scan=off`，`facet/acp-chat.js` 实际有 40 条路由（24 写 + 16 读），其中 12 条写路由未在清单/wire 表；其余 12 条写路由虽被全局 `rbacMiddleware` 兜底，但资源落到 raw path 或 action 与清单不一致。补做：
+
+1. **内部系统清单补全**：`rbac/services/acp-chat.json` 从 12 动作扩到 40（24 写 + 16 读），配置 `scan.repo=self`、`files=["facet/acp-chat.js"]`、`prefix="/api/acp-chat"`；角色重划：viewer=16 读 + session-create，coder=除 rule-publish/rule-revoke 外全部，admin=*。
+2. **扫描器补 Express 前缀**：`lib/rbac-route-scan.js` 对 Express 挂在 router 上的相对路径按 `scan.prefix` 补齐后再匹配（FastAPI 保持原路径语义，根探针按相对路径命中 exclude）；`scripts/rbac-onboarding.mjs` 支持 `scan.repo="self"` 扫当前仓。
+3. **运行时表对齐**：`lib/rbac-wire.js` 的 acp-chat 写路由从 12 补到 24，并显式 `rbacAction` 与清单 kind 同口径（turn/cancel/workspace-entry-rename/git-checkout/git-stage/git-commit/rule-publish/rule-revoke 等 POST 动作=update，exec/pty-open=call，workspace-entry-delete=delete），不再「POST 一律 create」与清单分叉；`matchBusinessRoute` 优先用显式 `rbacAction`。
+4. **验证**：`rbac-onboarding check` → `RBAC_ONBOARDING_CHECK OK services=3 actions=72 errors=0 warnings=0`（acp-chat 40/40、erp 23/23、research scan=off）；新增回归测试逐条断言 40 条扫描路由 = 清单动作，且 24 条写路由在 wire 表中的 resource/rbacAction 与清单一致；RBAC+Runner+MCP 合跑 102/102；蓝图升 v9（13 故事，加 A4）校验通过；Biome 0 错。
+5. **仍未做**：内部 Coding 工作区仍 shadow，未切 enforce、未生产发布；ERP 采用外部代理接入（清单+扫描 23/23，未改 ERP 仓代码）；投研清单无真实仓扫描，路径待与真实上游核对。

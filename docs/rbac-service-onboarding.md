@@ -47,7 +47,7 @@
 - **mode**：`shadow`（裁决照常记录但不拦）→ `enforce`（拒绝返回 403 且业务 handler / 上游不执行）；`rollout.stage` 必须与 `mode` 一致。
 - **identity**：最终态 `require: true` + `audience`；滚动期可先 `false`，切签票后再收紧。
 - **guard.unmatched**：`deny` 时清单外的写请求直接 403 `RBAC_ROUTE_UNMAPPED`，不静默裸奔。
-- **scan**：内部系统必配；声明仓内哪些源码文件需要巡检写路由覆盖。
+- **scan**：内部系统必配；`scan.repo` 为 `self` 时扫描当前仓库自身（如 `facet/acp-chat.js`），Express 挂载在 router 上的相对路径会按 `scan.prefix` 补齐后再匹配；声明仓内哪些源码文件需要巡检写路由覆盖。
 
 ## 2. 内部系统：构建与维护期保障
 
@@ -171,9 +171,9 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 | --- | --- | --- | --- | --- | --- | --- |
 | `erp` | erp | external | shadow | 23（ERP 供应链垂直 API 全量路由） | viewer / operator / admin | `fd-erp-vertical-api/fd_erp_vertical_api/app.py` 23/23 覆盖；入口 `rbac-proxy` |
 | `research` | investment-research | external | shadow | 9（系列/取数/告警/看板） | viewer / analyst / admin | 入口 `rbac-proxy`（上游 `RESEARCH_API_URL`） |
-| `acp-chat` | coding-workspace | internal | shadow | 12（会话/回合/文件/exec/git/规则） | coder / admin | 入口 `createManifestBusinessGate` / 现有 `rbacMiddleware` |
+| `acp-chat` | coding-workspace | internal | shadow | 40（24 写 + 16 读：会话/回合/上传/文件条目/exec/PTY/git/规则） | viewer（16 读 + 开会话）/ coder（除规则发布撤销）/ admin | `facet/acp-chat.js` 40/40 覆盖（`scan.repo=self`）；运行时全局 `rbacMiddleware` + wire 表 24 写路由与清单逐条同口径 |
 
-> 三个领域都处于 `shadow` 起步：先记录裁决不拦截，跑一轮观察后再按 §4 切 `enforce`。ERP 23 个动作已与仓内真实路由逐条对上。
+> 三个领域都处于 `shadow` 起步：先记录裁决不拦截，跑一轮观察后再按 §4 切 `enforce`。ERP 23 个动作、Coding 工作区 40 条路由均已与仓内真实路由逐条对上；投研尚无真实仓可扫描。
 
 ## 7. 复跑命令
 

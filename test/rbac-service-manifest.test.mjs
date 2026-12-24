@@ -13,6 +13,7 @@ import {
 } from "../lib/rbac-service-manifest.js";
 import { checkManifestCoverage, scanExpressSource, scanFastapiSource, scanRepoRoutes } from "../lib/rbac-route-scan.js";
 import { evaluate } from "../lib/rbac-decision.js";
+import { matchBusinessRoute } from "../lib/rbac-wire.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SERVICES_DIR = path.join(ROOT, "rbac/services");
@@ -197,4 +198,27 @@ test("ERP 仓真实路由扫描：23 个动作全覆盖（仓缺失时跳过扫�
   assert.deepEqual(cov.uncoveredWrites, []);
   assert.deepEqual(cov.staleActions, []);
   assert.equal(cov.covered, 23);
+});
+
+test("acp-chat 内部系统：清单 40 动作与 Express 扫描 40 路由一致，24 写路由与运行时 wire 表同资源同动作", () => {
+  const m = normalizeServiceManifest(load("acp-chat"));
+  const scanned = scanRepoRoutes(ROOT, m.scan);
+  assert.equal(scanned.missingFiles.length, 0);
+  assert.equal(scanned.routes.length, 40);
+  const cov = checkManifestCoverage(m, scanned.routes);
+  assert.equal(cov.ok, true, cov.errors.join("；"));
+  assert.deepEqual(cov.uncoveredWrites, []);
+  assert.equal(cov.staleActions.length, 0);
+  let writeRoutes = 0;
+  for (const r of scanned.routes) {
+    const declared = matchManifestRoute(m, r.method, r.path);
+    assert.ok(declared, `清单未声明 ${r.method} ${r.path}`);
+    const wire = matchBusinessRoute(r.method, r.path);
+    if (!["POST", "PUT", "PATCH", "DELETE"].includes(r.method)) continue;
+    writeRoutes += 1;
+    assert.ok(wire, `wire 表缺写路由 ${r.method} ${r.path}`);
+    assert.equal(wire.resource, declared.resource);
+    assert.equal(wire.rbacAction, declared.rbacAction, `${r.method} ${r.path} 动作须与清单一致`);
+  }
+  assert.equal(writeRoutes, 24);
 });

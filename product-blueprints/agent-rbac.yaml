@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: 2026-12-25
 
 vision: >-
@@ -338,6 +338,10 @@ user_stories:
         given: ERP 垂直 API 仓 `fd-erp-vertical-api/fd_erp_vertical_api/app.py` 与 `rbac/services/erp.json`
         when: "扫描 FastAPI 路由并对照清单"
         then: "23/23 路由全覆盖，uncoveredWrites=[]，staleActions=[]"
+      - id: A4
+        given: 内部系统 Coding 工作区 `facet/acp-chat.js` 与 `rbac/services/acp-chat.json`（`scan.repo=self`，Express 挂载 `/api/acp-chat`）
+        when: "扫描 Express 路由并对照清单、运行时 `lib/rbac-wire.js` 路由表"
+        then: "40/40 路由全覆盖（24 写 + 16 读），uncoveredWrites=[]，staleActions=[]；24 条写路由在 wire 表中的 resource 与 rbacAction 逐条等于清单映射（如 turn=update、pty-open=call、workspace-entry-delete=delete），由回归测试锁住"
 
   - id: us-rbac-external-proxy
     title: 外部系统不改代码经接入代理纳入统一裁决
@@ -385,7 +389,7 @@ user_stories:
       - id: A3
         given: 首批三份清单 erp / research / acp-chat
         when: "跑 `rbac-onboarding list` 与 `check`"
-        then: "全部合法且 shadow 起步；check 0 errors，ERP 扫描 23/23，research 9 动作、acp-chat 12 动作各 3 角色"
+        then: "全部合法且 shadow 起步；check 0 errors，ERP 扫描 23/23，acp-chat 扫描 40/40（24 写 + 16 读），research 9 动作 scan=off；三服务均 3 角色"
 
 history:
   - version: 1
@@ -412,3 +416,6 @@ history:
   - version: 8
     date: 2026-12-25
     note: 服务接入与合规机制（内部系统按规则建设维护 + 外部系统接入）：①统一服务清单 rbac/services/<service>.json（lib/rbac-service-manifest.js 校验/路由匹配/角色策略模板/API 命名 api:<service>/<action>），首批 erp（23 动作，ERP 垂直 API 真实路由全量对照，scan 23/23）、research（投研 9 动作）、acp-chat（Coding 工作区 12 动作）均 shadow 起步；②构建期闸 lib/rbac-route-scan.js + scripts/rbac-onboarding.mjs check（FastAPI/Express 写路由未声明即 exit 1，CLI list/check/plan/scaffold），运行时清单闸 createManifestBusinessGate（签名凭证、条件 args、shadow/enforce、未映射写 403、拒绝不进 handler）；③外部接入代理 scripts/rbac-proxy.mjs + lib/rbac-business-proxy.js（不改上游、裁决前先验签、放行才转发且剥离入口凭证、Facet 不可达 503 fail-closed、shadow 带标志）；④修复 /api/rbac/authorize 与 /check 仅人类会话可调且信任 body.principal 的问题：签名 service/agent 凭证可调、非人类会话强制用凭证主体忽略 body.principal；⑤智能体模式 packs/tide-guide/skills/rbac-onboarding/SKILL.md + Tide 七岗职责与 DoD 写进 docs/rbac-service-onboarding.md，docs/rbac-rule-layer.md 升 v1.3。真实本地 facet 3167 + rbac-proxy（erp 清单）+ 桩上游 E2E：签名 service 凭证 default-deny（忽略 body.principal）→ 建 allow 策略→ allow → 写动作 default-deny → 撤销后回 deny；代理 shadow 转发带 x-rbac-mode=shadow/verdict=default-deny 且剥离 Authorization；allow 转发 verdict=allow；enforce 未授权写 403 RBAC_DENIED、未映射写 403 RBAC_ROUTE_UNMAPPED，上游请求数保持 2；坏凭证经代理 401 RBAC_IDENTITY_INVALID。验证：新增 5 个测试文件（manifest 7 / gate 4 / proxy 6 / authorize-identity 4 / onboarding 4），RBAC+Runner+MCP 合跑 101/101；rbac-onboarding check services=3 actions=44 errors=0（erp 23/23）；packs/tide-guide 62/62。
+  - version: 9
+    date: 2026-12-25
+    note: 内部系统（Coding 工作区 / acp-chat）本体改造收口：清单从 12 动作补到全量 40 路由（24 写 + 16 读），配置 `scan.repo=self` 指向本仓 `facet/acp-chat.js` Express 挂载 `/api/acp-chat`；修复 `lib/rbac-route-scan.js` 对「挂载在 router 上的相对路径 + 前缀」不补前缀导致 Express 内部系统扫不到的缺口（FastAPI 根探针仍保留相对 exclude 匹配）；`lib/rbac-wire.js` 写路由表补齐 24 条 acp-chat 写路由并显式 `rbacAction`（与清单 kind 同口径：turn/cancel/git-stage/git-commit/rule-publish 等 POST 动作为 update，pty-open/exec 为 call，workspace-entry-delete 为 delete），不再按 HTTP 方法一律 POST→create 与清单分叉；角色重划：viewer=16 读+session-create、coder=除规则发布/撤销外全部、admin=*。验证：check → `RBAC_ONBOARDING_CHECK OK services=3 actions=72 errors=0 warnings=0`（acp-chat 40/40、erp 23/23、research scan=off）；新增回归测试锁死「acp-chat 40 路由扫描 × 清单 × wire 表 resource/rbacAction 逐条一致」，RBAC+Runner+MCP 合跑 102/102。内部系统仍为 shadow，切 enforce 与生产发布待做；ERP 仍是外部代理接入方式（扫描通过但未改 ERP 代码），research 无真实仓未扫描。

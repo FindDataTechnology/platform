@@ -56,6 +56,8 @@ test("wire: 业务写路由映射到稳定的 api:<service>/<action>", () => {
   assert.equal(matchBusinessRoute("POST", "/api/packs/p1/versions/v2/deploy").resource, "api:packs/deploy");
   assert.equal(matchBusinessRoute("POST", "/api/acp-chat/sessions").resource, "api:acp-chat/session-create");
   assert.equal(matchBusinessRoute("POST", "/api/acp-chat/sessions/s1/turn").resource, "api:acp-chat/turn");
+  assert.equal(matchBusinessRoute("POST", "/api/acp-chat/sessions/s1/turn").rbacAction, "update");
+  assert.equal(matchBusinessRoute("POST", "/api/acp-chat/workspace/entry/delete").rbacAction, "delete");
   assert.equal(matchBusinessRoute("POST", "/api/acp-chat/workspace/exec").resource, "api:acp-chat/exec");
   assert.equal(matchBusinessRoute("DELETE", "/api/acp-chat/sessions/s1").resource, "api:acp-chat/session-delete");
   assert.equal(matchBusinessRoute("GET", "/api/packs"), null);
