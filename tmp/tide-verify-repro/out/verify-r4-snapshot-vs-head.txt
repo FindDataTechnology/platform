@@ -1,0 +1,68 @@
+=== CI run view 51497128058 ===
+8f23ec1f08357e1ae5c4313ad4f5b8505fb18e68
+failure
+completed
+dsh contracts (matrix scratch tree)	success
+lint → contracts → typecheck → locales → build	success
+ci tier plan (ci-path-tiered-gates)	success
+e2e (shard 2/4)	success
+e2e (shard 4/4)	success
+e2e (shard 1/4)	success
+e2e (shard 3/4)	success
+unit (shard 7/8)	failure
+unit (shard 5/8)	success
+unit (shard 6/8)	failure
+unit (shard 3/8)	success
+unit (shard 1/8)	failure
+unit (shard 2/8)	success
+unit (shard 8/8)	success
+unit (shard 4/8)	success
+unit (shards cover the whole suite)	success
+e2e (all shards — flake budget + lane coverage)	success
+
+=== snapshot vs HEAD (2026-12-24 16:48 CST) ===
+HEAD = 400bad1190fb6f55c8a0ed5b25c11e1e158e6732 (drive/add-payment-ledger-infrastructure)
+snapshot = 8f23ec1f08357e1ae5c4313ad4f5b8505fb18e68 ("snapshot: paas gitee/main 938524f7fb")
+git merge-base --is-ancestor 938524f7fb HEAD -> rc=0 (snapshot base is an ancestor of HEAD;
+  snapshot tree predates HEAD, so it does NOT cover HEAD's later commits)
+
+payment tree hashes:
+  fd-payments   local HEAD a98565d99ab7e8cd15a9972b313057d7f32500c4 == snapshot a98565d99ab7e8cd15a9972b313057d7f32500c4
+  gateway       local HEAD afcadec16398dc6cd206ef1e13d5c8ec874658e4 == snapshot afcadec16398dc6cd206ef1e13d5c8ec874658e4
+
+payment file blob parity (local HEAD vs snapshot 8f23ec1f):
+  fd-payments/src/service.js      fba6460710766a3a6f1eafbcf50d848fe26d58ee == fba6460710766a3a6f1eafbcf50d848fe26d58ee
+  fd-payments/src/usage.js        115aa43c875755d1120e8d68bc5cad69423578e0 == 115aa43c875755d1120e8d68bc5cad69423578e0
+  fd-payments/src/ledger.js       2f7dc63e390e15a725f695d8d98895d554311e89 == 2f7dc63e390e15a725f695d8d98895d554311e89
+  fd-payments/src/split.js        f3f94d0d27fc2b7400ed2dfba897e6b9b4a4f409 == f3f94d0d27fc2b7400ed2dfba897e6b9b4a4f409
+  fd-payments/src/reconcile.js    8bb234dbf242cb3c576746adc678c827eec1c9eb == 8bb234dbf242cb3c576746adc678c827eec1c9eb
+  fd-payments/src/http-api.js     56bb436a5cc8696a13fc6765357e09041d3f8811 == 56bb436a5cc8696a13fc6765357e09041d3f8811
+  fd-payments/src/server.js       c7aa7d12ebef168934210673b472b876822a6273 == c7aa7d12ebef168934210673b472b876822a6273
+  gateway/market.js               b18d66da774b34b750d662040bbca8f42a03adfd == b18d66da774b34b750d662040bbca8f42a03adfd
+  lib/sub2api-admin.js            94a498fdcb75aa8fde6120f6d519244042ecc04a == 94a498fdcb75aa8fde6120f6d519244042ecc04a
+  packages/facet-market/src/market.js 448f1addf9d9c6f8906f98cf50a8891811ee9969 == 448f1addf9d9c6f8906f98cf50a8891811ee9969
+  server/turn-pricing.js          5ba8fcb13a47dd8c327db52aad1843cfbe88d564 == 5ba8fcb13a47dd8c327db52aad1843cfbe88d564
+  gateway/packs.js                00b544bdff7fc16bf8237c07d785317e7281a445 == 00b544bdff7fc16bf8237c07d785317e7281a445
+  gateway/packs-internal-routes.js d40d0e29999defe27e0e369d352a182726113ed7 == d40d0e29999defe27e0e369d352a182726113ed7
+  lib/wave-ledger.js              8567b84c05cb0adae9113d36b9e0bdaca112f48d == 8567b84c05cb0adae9113d36b9e0bdaca112f48d
+
+files that differ snapshot vs HEAD (non-payment; diffed):
+  agent-runner/manager.js — comment-only change (snapshot "observed in production" -> HEAD "accumulated evidence on cheap-1")
+  packages/facet-market/src/packs.js — only defaults changed ("default-runner"->"cheap-1", panel URL default); no payment-ledger logic
+
+=== CI failure log excerpts (run 51497128058) ===
+unit (shard 1/8): test at lib/native-delivery-retirement.test.js:43:1
+  ✖ A3: mattermost module is deleted and active sources carry no mattermost text/import
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal: true !== false (at lib/native-delivery-retirement.test.js:44:10)
+unit (shard 7/8): same A3 failure + lib/drive-plan-visible.test.js:248 failure
+unit (shard 6/8): test at lib/drive-plan-visible.test.js:248:1
+  ✖ main()'s planned slice still carries the ceiling computeDeferred mirrors
+  AssertionError [ERR_ASSERTION]: main() 的 planned 算式改了… (at lib/drive-plan-visible.test.js:254:10)
+
+=== local HEAD reproduction (16:42 CST) ===
+$ node --test --test-concurrency=1 --test-timeout=120000 lib/native-delivery-retirement.test.js lib/drive-plan-visible.test.js
+ℹ tests 38 / ℹ pass 37 / ℹ fail 1   (rc=1)
+A3 mattermost now passes locally at HEAD (later main commits fixed it), but drive-plan-visible:254 still fails:
+  test at lib/drive-plan-visible.test.js:248:1
+  ✖ main()'s planned slice still carries the ceiling computeDeferred mirrors
+  expected: /const planned = \[\.\.\.rescues, \.\.\.chosenRework, \.\.\.chosenOther\];/
