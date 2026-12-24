@@ -125,6 +125,7 @@ import { loadEffectivePolicy } from "../lib/tide-policy.js";
 import { resolveChangeBatchPolicy } from "../lib/tide-policy.js";
 import { trailingBlockedVerdictEvents, BLOCKED_VERDICT_EVENT } from "../lib/blocked-verdict.js";
 import { admitMissingOwners } from "../lib/task-state.js";
+import { planRoundPreflight, stewardPreExistingDirt } from "../lib/tide-flow-templates.js";
 import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
 import { cardTierInputOf, tieredHarnessBySize, isBigCardTask, choose429FallbackHarness, applyBigCardCapacityFallback, applyDisabledHarnessRemap, isDoubaoPrimaryHarness, BIG_CARD_FALLBACK_POOL_ID, BIG_CARD_FALLBACK_POOL_DEFAULT } from "./lib/harness-tiering.mjs";
 import { canonicalHarnessName, facetHarnessName } from "../lib/harness-alias.js";
@@ -5687,12 +5688,56 @@ for (const change of changeList) {
     }
     const isMergeRound = ROLE === "steward";
     if (isMergeRound && !dryRun) {
+      // Merge worktree dirty preflight (moved out of the steward one-shot 2/8):
+      // refuse BEFORE any LLM session is opened. The filter matches the script
+      // guard exactly, so runtime noise is not mistaken for someone else's WIP.
+      let porcelain = "";
+      try { porcelain = String(git(["status", "--porcelain"], runCwd) ?? ""); } catch { porcelain = ""; }
+      const preExistingDirt = stewardPreExistingDirt(porcelain, { change, openspecRoot });
+      if (preExistingDirt.length > 0) {
+        console.log(`[tide-run-backlog] ${change}: steward worktree 预检 STOP(pre_existing_dirt)（${preExistingDirt.length} 项未提交改动）——不派 merge 会话：${preExistingDirt.slice(0, 3).join(" | ")}`);
+        continue;
+      }
       const admit = stewardAdmitByChange.get(change) ?? null;
       if (!stewardAdmitAllowsRound(admit, mergeSpec.taskId)) {
         const missing = stewardAdmitMissingOf(admit) ?? [];
         console.log(`[tide-run-backlog] ${change}: steward 前置 admit 未过（exit ${admit?.code ?? "?"}；缺失 ${missing.join(", ") || "?"}；责任角色 ${stewardAdmitMissingSummary(missing)}）——不派发 merge 占位卡，等缺失证据补齐/对账`);
         continue;
       }
+    }
+    if (!isMergeRound && !dryRun) {
+      // Claim-time flow preflight: the same template decision the pull-plan
+      // surface exposes now gates session creation. No LLM session is opened
+      // for a node the flow says is not actionable (running / waiting_external
+      // / invalid_state / terminal / deterministic closeout).
+      let changeRow = null;
+      try { changeRow = await getChange(change); } catch { changeRow = null; }
+      let ledgerTasks = [];
+      try { ledgerTasks = listTaskLedgerByChange(change) ?? []; } catch { ledgerTasks = []; }
+      const pf = planRoundPreflight({
+        changeRow,
+        taskPlan,
+        specs,
+        mergeSpec,
+        ledgerTasks,
+        admit: null,
+        admitMissing: [],
+        isMergeRound: false,
+      });
+      if (!pf.ok) {
+        console.log(`[tide-run-backlog] ${change}: flow preflight 拒派发（显式模板未知/选择失败: ${pf.reason}）— fail-closed，不创建会话`);
+        continue;
+      }
+      const d = pf.decision;
+      if (d?.deterministic) {
+        console.log(`[tide-run-backlog] ${change}: flow preflight 不放 LLM 会话（${pf.flowId}@v${pf.flowVersion} node=${d.nodeId ?? "?"} deterministic reason=${d.reason ?? "?"}）——确定性收口由 tide-closeout 执行`);
+        continue;
+      }
+      if (!d?.eligible) {
+        console.log(`[tide-run-backlog] ${change}: flow preflight 不发会话（${pf.flowId}@v${pf.flowVersion} node=${d?.nodeId ?? "?"} reason=${d?.reason ?? "?"} owner=${d?.role ?? "-"}/${d?.mode ?? "-"} release=${d?.releaseCondition ?? "-"}）${d?.terminal ? " — flow 已终态" : ""}`);
+        continue;
+      }
+      console.log(`[tide-run-backlog] ${change}: flow preflight 放行（${pf.flowId}@v${pf.flowVersion} node=${d.nodeId} owner=${d.role}/${d.mode} reason=${d.reason}）`);
     }
     const cardSpecs = isMergeRound ? [mergeSpec] : [...specs, mergeSpec];
     const terminalIds = new Set(terminalImplementIds(specs));

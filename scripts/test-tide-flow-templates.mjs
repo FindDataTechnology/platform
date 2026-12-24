@@ -10,7 +10,9 @@ import {
   deriveTideFlowDecision,
   flowSelectionFromChangeRow,
   flowTemplateById,
+  planRoundPreflight,
   selectTideFlowTemplate,
+  stewardPreExistingDirt,
   tideFlowEvidenceOf,
   tideTraitsFromChangeRow,
 } from "../lib/tide-flow-templates.js";
@@ -309,4 +311,84 @@ test("tideFlowEvidenceOf does not claim done when a card is still open", () => {
   assert.equal(ev.gates["implement-gate"], true);
   assert.equal(ev.nodes.review.status, "ready");
   assert.equal(ev.gates["review-pass"], undefined);
+});
+
+test("planRoundPreflight: fresh plan allows implement, terminal merge without admit blocks", () => {
+  const taskPlan = { tasks: [{ id: "1.1", cls: "codeable" }] };
+  const specs = [{ taskId: "bl-x--1.1", kind: "implement", cls: "codeable" }];
+  const mergeSpec = { taskId: "bl-x--merge", kind: "review" };
+  const fresh = planRoundPreflight({
+    changeRow: { change_id: "x", phase: "planned", acceptance: { tasks: taskPlan.tasks } },
+    taskPlan,
+    specs,
+    mergeSpec,
+    ledgerTasks: [],
+  });
+  assert.equal(fresh.ok, true);
+  assert.equal(fresh.flowId, "tide-standard");
+  assert.equal(fresh.decision.nodeId, "implement");
+  assert.equal(fresh.decision.role, "tide-implementer");
+  assert.equal(fresh.decision.mode, "pool");
+  assert.equal(fresh.decision.eligible, true);
+
+  const fullSpecs = [
+    { taskId: "bl-x--1.1", kind: "implement", cls: "codeable" },
+    { taskId: "bl-x--review", kind: "review", cls: "codeable" },
+    { taskId: "bl-x--verify", kind: "verify", cls: "codeable" },
+  ];
+  const done = planRoundPreflight({
+    changeRow: { change_id: "x", phase: "executing", acceptance: { tasks: taskPlan.tasks } },
+    taskPlan,
+    specs: fullSpecs,
+    mergeSpec,
+    ledgerTasks: fullSpecs.map((s) => ({ taskId: s.taskId, status: "done", evidenceRef: { gateVerdict: "pass" } })),
+  });
+  assert.equal(done.ok, true);
+  assert.equal(done.decision.nodeId, "merge");
+  assert.equal(done.decision.eligible, false);
+  assert.equal(done.decision.blockedKind, "invalid_state");
+  assert.equal(done.decision.reason, "admit-required");
+});
+
+test("planRoundPreflight: landed change is deterministic closeout, unknown explicit template fails closed", () => {
+  const landed = planRoundPreflight({
+    changeRow: { change_id: "x", phase: "landed", acceptance: { tasks: [] } },
+    taskPlan: { tasks: [] },
+    specs: [],
+    mergeSpec: { taskId: "bl-x--merge", kind: "review" },
+    ledgerTasks: [],
+  });
+  assert.equal(landed.ok, true);
+  assert.equal(landed.flowId, "tide-closeout");
+  assert.equal(landed.decision.nodeId, "closeout");
+  assert.equal(landed.decision.deterministic, true);
+  assert.equal(landed.decision.eligible, true);
+
+  const unknown = planRoundPreflight({
+    changeRow: { change_id: "x", phase: "planned", flow_template: "not-a-template", acceptance: { meta: { flow_template: "not-a-template" }, tasks: [] } },
+    taskPlan: { tasks: [] },
+    specs: [],
+    mergeSpec: null,
+    ledgerTasks: [],
+  });
+  assert.equal(unknown.ok, false);
+  assert.equal(unknown.reason, "explicit-unknown");
+});
+
+test("stewardPreExistingDirt: filters runtime noise, keeps real dirt", () => {
+  const porcelain = [
+    "?? .facet-acp-sessions.json",
+    "?? openspec/changes/other-change/notes/verify.md",
+    "?? openspec/changes/x/notes/steward-merge.md",
+    " M openspec/changes/x/tasks.md",
+    "?? src/new-file.js",
+    " M scripts/tide-run-backlog.mjs",
+    "R  old.js -> new.js",
+  ].join("\n");
+  const dirt = stewardPreExistingDirt(porcelain, { change: "x" });
+  assert.deepEqual(dirt, [
+    "?? src/new-file.js",
+    " M scripts/tide-run-backlog.mjs",
+    "R  old.js -> new.js",
+  ]);
 });
