@@ -96,7 +96,10 @@ python3 -I tools/edge_caddy_boot_probe.py --lint-git-ref \
 # ↑ 0=真会等地址 / 1=装上等于没装 / 2=判不出；不带值时 = gitee/main:<同一路径>
 #   2026-12-24 实测：gitee/main tip 20eea9b2 上仍载 0481cca5 那份 → rc=1，RED 六条
 #   （尾斜杠 / exit 0 / After= / Wants= / TimeoutStartSec /「只调用 ip 0 次」），
-#   说明见下一节。真源变绿之前装它，等于没装。
+#   说明见下一节。2026-12-25 复测 gitee/main tip d1d8b5ee（+origin/main 同一 sha）仍是
+#   0481cca5 那份 → 同样六条 RED：本仓工作树里的加固版**尚未落到真源**。真源不变绿之前
+#   装它等于没装；「文件里有 ExecStartPre 字样」这条判据对 0481cca5 是绿的（它只 grep
+#   字样，看不出内层脚本被 systemd 解析链切碎），判真源请认 `--lint-git-ref` 的退出码。
 
 # 1) 装机前跑本地这份
 python3 -I tools/edge_caddy_boot_probe.py --lint-dropin \
@@ -128,7 +131,9 @@ ssh cheap1 'systemctl show caddy -p TimeoutStartUSec -p RestartUSec -p StartLimi
 
 python3 -I tools/edge_caddy_boot_probe.py --selftest    # 5 判据 + 6 传输 + 6 退出码 + 6 解析 + 3 实跑
                                                        # + 4 实跑判据 + 2 超时放行 + 7 ref 解析 + 2 lint 入口
-                                                       # + 4 默认路径解析，无需 ssh
+                                                       # + 4 默认路径解析 + 6 lint-git-ref 端到端（真 git 仓：
+                                                       #   坏夹具 rc=1 / 好夹具 rc=0 / 缺 ref·缺文件·坏 spec·
+                                                       #   选项注入 rc=2），无需 ssh
 python3 tools/edge_caddy_boot_probe.py --host cheap1    # 0=绿 1=红 2=判不出
 ```
 
@@ -176,7 +181,8 @@ active、监听没起来）。ssh 传输失败或远端命令缺失（含探针�
 判 drop-in 本身也走同一条判据，不用 checkout 就能判真源：`--lint-dropin <本地文件>`
 判工作树里那份，`--lint-git-ref <ref>:<path>` 直接从仓里取 ref 上那份内容，两者都
 进同一个 `lint_text`（静态取值 + 桩 `ip` 实跑），不会出现「判本地一套逻辑、判真源
-另一套」。
+另一套」；`lint_from_git` 这一跳（真 git 仓取内容）也在 `--selftest` 里有端到端夹具
+（坏夹具 rc=1 / 好夹具 rc=0 / 取不到判不出 rc=2），免得判真源的链自己断了还全绿。
 
 探针目前只有手跑入口，尚未登记进 `tools/chain-probes.json` 的定时读者（
 `state: probe_only` 口径）：只按「探针 + 夹具自证」引用，不按定时巡检闭环宣称；

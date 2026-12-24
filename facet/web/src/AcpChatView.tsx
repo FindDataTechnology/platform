@@ -1717,11 +1717,11 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
                   ? "border-primary/40 bg-primary/10 text-primary"
                   : "border-border text-foreground hover:bg-muted"
               }`}
-              title={workspaceOpen ? "收起工作区面板" : "打开工作区：文件 / Git / 终端"}
+              title={workspaceOpen ? "收起产出面板" : "打开产出面板：文档 / 看板 / 规则 / 验证 / 记忆（文件 / Git / 终端在底层）"}
               data-testid="acp-workspace-toggle"
             >
               {workspaceOpen ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
-              工作区
+              产出
             </button>
           </div>
           {activeSession && activeTurns.length > 0 && (
@@ -1974,7 +1974,14 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
         </footer>
       </section>
 
-      {workspaceOpen && workspaceCwd ? <WorkspacePanel cwd={workspaceCwd} onClose={closeWorkspace} /> : null}
+      {workspaceOpen && workspaceCwd ? (
+        <WorkspacePanel
+          cwd={workspaceCwd}
+          onClose={closeWorkspace}
+          sessionId={activeId}
+          refreshKey={`${activeId ?? ""}:${activeTurns.length}:${activeStreaming ? "streaming" : "idle"}`}
+        />
+      ) : null}
     </div>
   );
 }

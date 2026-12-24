@@ -22,10 +22,21 @@ function storePath() {
 }
 
 function run(args, { bin = CLI, env = {} } = {}) {
+  // 环境隔离：永忆配置必须由用例显式给，绝不从跑测试的 shell 漏进来——
+  // 否则「无配置 → skipped=no_memory_config」这条判据会被真实 shell 悄悄改口径。
+  const merged = { ...process.env, FACET_LANG: "zh-CN" };
+  for (const k of Object.keys(merged)) {
+    // 晋升相关的三个开关（永忆配置 / 回滚闸 / 超时预算）都只能由用例给：
+    // shell 里漏进来的任何一个都会把「降级开放」的判据改口径。
+    if (k.startsWith("CELL_MEMORY_") || k === "FACET_MSG_PROMOTE" || k === "FACET_MSG_PROMOTE_TIMEOUT_MS") {
+      delete merged[k];
+    }
+  }
+  Object.assign(merged, env);
   const r = spawnSync(process.execPath, [bin, ...args], {
     encoding: "utf8",
     timeout: 30_000,
-    env: { ...process.env, FACET_LANG: "zh-CN", ...env },
+    env: merged,
   });
   let json = null;
   try {
@@ -225,4 +236,90 @@ test("facet msg send via facet CLI writes through the same store", () => {
   assert.equal(doc.created, true);
   assert.equal(doc.message.title, "via facet");
   assert.equal(doc.message.dueAt, T0 + 24 * 3600_000);
+});
+// ── resolved → 永忆晋升的 CLI 面（openspec: add-facet-comm-center 2.2）─────────
+// 用临时 sqlite 夹具 + 无 CELL_MEMORY_* 环境：晋升走 degrade-open 分支，
+// 只验「resolve 成功、输出带 promotion、消息仍是 resolved」与 promote 的重试/幂等口径。
+
+test("resolve --note 输出 promotion（无永忆配置 → skipped=no_memory_config），消息仍 resolved", () => {
+  const store = storePath();
+  const sent = run(["send", "--store", store, "--now", String(T0), "--from", "role:tide-worker", "--to", "role:tide-steward", "--form", "request", "--title", "卡点X"]);
+  const id = sent.json.message.id;
+
+  const done = run(["resolve", id, "--store", store, "--now", String(T0 + 60_000), "--by", "role:tide-steward", "--note", "已修：走 PG 台账"]);
+  assert.equal(done.code, 0, done.stderr);
+  assert.equal(done.json.message.state, "resolved");
+  assert.equal(done.json.message.resolution, "已修：走 PG 台账");
+  assert.ok(done.json.promotion, "resolve output must carry the promotion verdict");
+  assert.equal(done.json.promotion.ok, false);
+  assert.equal(done.json.promotion.skipped, "no_memory_config");
+
+  // 负例对照：结案没写结论（resolution 空）时不是候选——说明上面那条不是恒定的 skip 文案。
+  const sent2 = run(["send", "--store", store, "--now", String(T0 + 1), "--from", "role:tide-worker", "--to", "role:tide-steward", "--form", "request", "--title", "卡点Y"]);
+  const done2 = run(["resolve", sent2.json.message.id, "--store", store, "--now", String(T0 + 60_000), "--by", "role:tide-steward"]);
+  assert.equal(done2.code, 0, done2.stderr);
+  assert.equal(done2.json.promotion.skipped, "not_eligible", "no resolution → not a candidate");
+
+  // notice 结案也不是候选（即使有 note）
+  const notice = run(["send", "--store", store, "--now", String(T0 + 2), "--from", "role:tide-worker", "--to", "role:tide-steward", "--form", "notice", "--title", "通报Z"]);
+  const done3 = run(["resolve", notice.json.message.id, "--store", store, "--now", String(T0 + 60_000), "--note", "只是通报"]);
+  assert.equal(done3.code, 0, done3.stderr);
+  assert.equal(done3.json.promotion.skipped, "not_eligible");
+});
+
+test("promote <id> 可重试：未配永忆时两次都 skipped=no_memory_config，消息状态不变、行数不增", () => {
+  const store = storePath();
+  const sent = run(["send", "--store", store, "--now", String(T0), "--from", "role:tide-worker", "--to", "role:tide-steward", "--form", "ask", "--title", "该走哪个库？"]);
+  const id = sent.json.message.id;
+  run(["resolve", id, "--store", store, "--now", String(T0 + 60_000), "--note", "走 PG 台账"]);
+
+  const p1 = run(["promote", id, "--store", store, "--now", String(T0 + 120_000)]);
+  assert.equal(p1.code, 0, p1.stderr);
+  assert.equal(p1.json.ok, true);
+  assert.equal(p1.json.state, "resolved");
+  assert.equal(p1.json.promotion.skipped, "no_memory_config");
+
+  const p2 = run(["promote", id, "--store", store, "--now", String(T0 + 180_000)]);
+  assert.equal(p2.code, 0, p2.stderr);
+  assert.equal(p2.json.promotion.skipped, "no_memory_config", "retry is safe and says the same thing");
+
+  const all = run(["list", "--store", store]);
+  assert.equal(all.json.count, 1, "promote must not append rows to the ledger");
+  assert.equal(all.json.messages[0].state, "resolved", "promote must not change the state machine");
+
+  const bad = run(["promote", "amsg_nope", "--store", store]);
+  assert.equal(bad.code, 1);
+  assert.equal(bad.err.error.code, "not_found");
+});
+
+test("promote 的 no_memory_config 是配置判据不是恒定文案：给一份连不上的永忆配置 → promotion.error", () => {
+  const store = storePath();
+  const sent = run(["send", "--store", store, "--now", String(T0), "--from", "role:tide-worker", "--to", "role:tide-steward", "--form", "request", "--title", "卡点W"]);
+  const id = sent.json.message.id;
+  run(["resolve", id, "--store", store, "--now", String(T0 + 60_000), "--note", "已修：W"]);
+
+  const res = run(["promote", id, "--store", store], {
+    env: {
+      CELL_MEMORY_ENABLED: "1",
+      CELL_MEMORY_URL: "http://127.0.0.1:1",
+      CELL_MEMORY_PLATFORM_TOKEN: "test-platform-token",
+      CELL_MEMORY_DATA: path.join(TMP, "cell-memory"),
+    },
+  });
+  assert.equal(res.code, 0, res.stderr, "promotion failure must not turn a retryable command into an error");
+  assert.equal(res.json.promotion.ok, false);
+  assert.notEqual(res.json.promotion.skipped, "no_memory_config", "a configured cell must not report no_memory_config");
+  assert.ok(String(res.json.promotion.error ?? "").length > 0, JSON.stringify(res.json.promotion));
+});
+
+test("facet msg promote dispatches through the facet CLI to the same store", () => {
+  const store = storePath();
+  const sent = run(["send", "--store", store, "--now", String(T0), "--from", "role:tide-worker", "--to", "role:tide-steward", "--form", "handoff", "--title", "交棒给值守"]);
+  const id = sent.json.message.id;
+  run(["resolve", id, "--store", store, "--now", String(T0 + 60_000), "--note", "已交棒"]);
+
+  const viaFacet = run(["msg", "promote", id, "--store", store], { bin: FACET });
+  assert.equal(viaFacet.code, 0, viaFacet.stderr);
+  assert.equal(viaFacet.json.ok, true);
+  assert.equal(viaFacet.json.promotion.skipped, "no_memory_config");
 });

@@ -513,6 +513,100 @@ export interface AcpGitShowResponse {
   truncated?: boolean;
 }
 
+export type AcpOutcomeKind =
+  | "document"
+  | "dashboard"
+  | "rule"
+  | "rule_change"
+  | "verification"
+  | "memory"
+  | "code"
+  | "asset";
+
+export type AcpOutcomeStatus = "produced" | "verified" | "failed" | "recorded" | "pending_confirmation";
+
+export interface AcpOutcomeOccurrence {
+  id: string;
+  sessionId: string;
+  sessionTitle: string;
+  turnId: string;
+  turnAt: string;
+  userText: string;
+  toolId: string;
+  toolName: string;
+  toolKind: string;
+  title: string;
+  at: string;
+  order: number;
+  turnIndex: number;
+  kind: AcpOutcomeKind;
+  status: AcpOutcomeStatus;
+  changeSummary: string;
+  evidence: string;
+  path?: string;
+  command?: string;
+  linesAdded?: number;
+  linesRemoved?: number;
+  durationMs?: number | null;
+}
+
+export interface AcpOutcome {
+  id: string;
+  kind: AcpOutcomeKind;
+  artifactKey: string;
+  title: string;
+  path?: string;
+  summary: string;
+  status: AcpOutcomeStatus;
+  latestAt: string;
+  firstAt: string;
+  occurrences: AcpOutcomeOccurrence[];
+  cost: {
+    durationMs: number | null;
+    toolCalls: number;
+  };
+}
+
+export interface AcpOutcomeResource {
+  turnCount: number;
+  toolCallCount: number;
+  durationMs: number | null;
+  tokens: {
+    input: number | null;
+    output: number | null;
+    total: number | null;
+  };
+  cost: {
+    amount: number;
+    currency: string;
+  } | null;
+  sessionCount: number;
+}
+
+export interface AcpOutcomesResponse {
+  scope: "session" | "workspace";
+  sessionId: string | null;
+  cwd: string | null;
+  sessionIds?: string[];
+  outcomes: AcpOutcome[];
+  resource: AcpOutcomeResource;
+  generatedAt: string;
+}
+
+export function getAcpOutcomes(
+  params: { sessionId?: string | null; cwd?: string; limit?: number },
+  signal?: AbortSignal,
+): Promise<AcpOutcomesResponse> {
+  const search = new URLSearchParams();
+  if (params.sessionId) {
+    search.set("sessionId", params.sessionId);
+  } else {
+    if (params.cwd) search.set("cwd", params.cwd);
+    if (params.limit) search.set("limit", String(params.limit));
+  }
+  return requestJson<AcpOutcomesResponse>(`/api/acp-chat/outcomes?${search.toString()}`, { signal });
+}
+
 export function listAcpGitCommits(cwd: string, limit = 30, signal?: AbortSignal): Promise<AcpGitLogResponse> {
   const params = new URLSearchParams({ cwd, limit: String(limit) });
   return requestJson<AcpGitLogResponse>(`/api/acp-chat/workspace/git/log?${params.toString()}`, { signal });

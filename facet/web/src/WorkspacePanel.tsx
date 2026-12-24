@@ -7,27 +7,39 @@
 import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
+  Brain,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   CircleAlert,
+  CircleDollarSign,
+  ClipboardCheck,
+  Clock3,
+  Code2,
   File,
   FilePlus,
   FileText,
   Folder,
   FolderOpen,
   FolderPlus,
+  Gauge,
   GitBranch,
   History,
+  ImageIcon,
+  LayoutDashboard,
   Loader2,
   Minus,
   Pencil,
   Plus,
   RefreshCw,
   Save,
+  ShieldCheck,
+  Sparkles,
   Terminal,
   Trash2,
   X,
+  XCircle,
 } from "lucide-react";
 import {
   checkoutAcpGitBranch,
@@ -44,12 +56,17 @@ import {
   renameAcpWorkspaceEntry,
   saveAcpWorkspaceFile,
   stageAcpGitPaths,
+  getAcpOutcomes,
   type AcpGitBranch,
   type AcpGitCommit,
   type AcpGitDiffResponse,
   type AcpGitFile,
   type AcpGitShowResponse,
   type AcpGitStatus,
+  type AcpOutcome,
+  type AcpOutcomeKind,
+  type AcpOutcomesResponse,
+  type AcpOutcomeStatus,
   type AcpWorkspaceFileInfo,
   type AcpWorkspaceTreeEntry,
 } from "./lib/acp-chat-client";
@@ -59,9 +76,92 @@ import { WorkspaceTerminal } from "./WorkspaceTerminal";
 export interface WorkspacePanelProps {
   cwd: string;
   onClose: () => void;
+  sessionId: string | null;
+  refreshKey?: string | number;
 }
 
-type WorkspaceTab = "files" | "git" | "terminal";
+type WorkspaceTab = "outcomes" | "files" | "git" | "terminal";
+type OutcomesScope = "session" | "workspace";
+
+const OUTCOME_KIND_ORDER: AcpOutcomeKind[] = [
+  "document",
+  "dashboard",
+  "rule",
+  "rule_change",
+  "verification",
+  "memory",
+  "code",
+  "asset",
+];
+
+const OUTCOME_KIND_META: Record<
+  AcpOutcomeKind,
+  { label: string; icon: typeof FileText; iconWrap: string; chip: string }
+> = {
+  document: { label: "文档", icon: FileText, iconWrap: "bg-sky-500/10 text-sky-700", chip: "border-sky-500/25 bg-sky-500/5" },
+  dashboard: {
+    label: "看板",
+    icon: LayoutDashboard,
+    iconWrap: "bg-violet-500/10 text-violet-700",
+    chip: "border-violet-500/25 bg-violet-500/5",
+  },
+  rule: { label: "规则", icon: ShieldCheck, iconWrap: "bg-amber-500/10 text-amber-700", chip: "border-amber-500/25 bg-amber-500/5" },
+  rule_change: {
+    label: "规则变更",
+    icon: ShieldCheck,
+    iconWrap: "bg-amber-500/10 text-amber-700",
+    chip: "border-amber-500/25 bg-amber-500/5",
+  },
+  verification: {
+    label: "验证",
+    icon: ClipboardCheck,
+    iconWrap: "bg-emerald-500/10 text-emerald-700",
+    chip: "border-emerald-500/25 bg-emerald-500/5",
+  },
+  memory: { label: "记忆", icon: Brain, iconWrap: "bg-cyan-500/10 text-cyan-700", chip: "border-cyan-500/25 bg-cyan-500/5" },
+  code: { label: "代码", icon: Code2, iconWrap: "bg-slate-500/10 text-slate-700", chip: "border-slate-500/25 bg-slate-500/5" },
+  asset: { label: "资产", icon: ImageIcon, iconWrap: "bg-pink-500/10 text-pink-700", chip: "border-pink-500/25 bg-pink-500/5" },
+};
+
+const OUTCOME_STATUS_META: Record<AcpOutcomeStatus, { label: string; className: string }> = {
+  produced: { label: "已产出", className: "bg-emerald-500/10 text-emerald-700" },
+  verified: { label: "已验证", className: "bg-emerald-500/10 text-emerald-700" },
+  failed: { label: "验证失败", className: "bg-destructive/10 text-destructive" },
+  recorded: { label: "已记录", className: "bg-sky-500/10 text-sky-700" },
+  pending_confirmation: { label: "待确认", className: "bg-amber-500/12 text-amber-700" },
+};
+
+function formatDurationMs(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "未记录";
+  if (value < 1000) return `${Math.max(0, Math.round(value))} ms`;
+  const seconds = value / 1000;
+  if (seconds < 60) return `${seconds.toFixed(seconds < 10 ? 1 : 0)} 秒`;
+  const minutes = Math.floor(seconds / 60);
+  const rest = Math.round(seconds % 60);
+  if (minutes < 60) return `${minutes} 分 ${rest} 秒`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours} 小时 ${minutes % 60} 分`;
+}
+
+function formatTokenCount(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "未记录";
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 10_000) return `${(value / 1000).toFixed(1)}k`;
+  return value.toLocaleString("zh-CN");
+}
+
+function formatCostValue(amount: number, currency: string): string {
+  const fixed = amount >= 1 ? amount.toFixed(2) : amount.toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
+  const symbol = currency.toUpperCase() === "USD" ? "$" : "";
+  return `${symbol}${fixed}${currency.toUpperCase() === "USD" ? "" : ` ${currency.toUpperCase()}`}`;
+}
+
+function formatOutcomeTime(iso: string): string {
+  if (!iso) return "未记录时间";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return formatCommitDate(iso);
+}
 
 interface NewEntryDraft {
   kind: "file" | "dir";
@@ -193,10 +293,19 @@ function DiffLines({ text }: { text: string }) {
   );
 }
 
-export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
-  const [tab, setTab] = useState<WorkspaceTab>("files");
+export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: WorkspacePanelProps) {
+  const [tab, setTab] = useState<WorkspaceTab>("outcomes");
   const [notice, setNotice] = useState<string | null>(null);
   const [panelWidth, setPanelWidth] = useState(readStoredWorkspaceWidth);
+
+  // ── Outcomes state ──────────────────────────────────────────────────────
+  const [outcomeScope, setOutcomeScope] = useState<OutcomesScope>(() => (sessionId ? "session" : "workspace"));
+  const [outcomesData, setOutcomesData] = useState<AcpOutcomesResponse | null>(null);
+  const [outcomesLoading, setOutcomesLoading] = useState(false);
+  const [outcomesError, setOutcomesError] = useState<string | null>(null);
+  const [outcomesRefreshTick, setOutcomesRefreshTick] = useState(0);
+  const [outcomeExpanded, setOutcomeExpanded] = useState<Set<string>>(() => new Set());
+  const [outcomeKindFilter, setOutcomeKindFilter] = useState<AcpOutcomeKind | "all">("all");
 
   // ── Files state ─────────────────────────────────────────────────────────
   const [rootEntries, setRootEntries] = useState<AcpWorkspaceTreeEntry[]>([]);
@@ -333,8 +442,49 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
     setCommitDetailLoading(false);
     setTerminalVisited(false);
     setNotice(null);
+    setOutcomesData(null);
+    setOutcomesError(null);
+    setOutcomesLoading(false);
+    setOutcomeExpanded(new Set());
+    setOutcomeKindFilter("all");
     void loadTree("");
   }, [cwd, loadTree]);
+
+  // Switching sessions defaults back to "this conversation"; the user can
+  // still opt into the continuous workspace scope afterwards.
+  useEffect(() => {
+    setOutcomeScope(sessionId ? "session" : "workspace");
+    setOutcomesData(null);
+    setOutcomesError(null);
+    setOutcomeExpanded(new Set());
+    setOutcomeKindFilter("all");
+  }, [sessionId]);
+
+  const outcomesRequestKey = `${cwd}\u0000${sessionId ?? ""}\u0000${outcomeScope}\u0000${refreshKey ?? ""}\u0000${outcomesRefreshTick}`;
+  useEffect(() => {
+    if (tab !== "outcomes" || !cwd.trim()) return;
+    const alive = { current: true };
+    const controller = new AbortController();
+    setOutcomesLoading(true);
+    setOutcomesError(null);
+    const request = outcomeScope === "session" && sessionId ? { sessionId } : { cwd };
+    void outcomesRequestKey;
+    getAcpOutcomes(request, controller.signal)
+      .then((data) => {
+        if (alive.current) setOutcomesData(data);
+      })
+      .catch((err) => {
+        if (!alive.current || controller.signal.aborted) return;
+        setOutcomesError(errorText(err));
+      })
+      .finally(() => {
+        if (alive.current) setOutcomesLoading(false);
+      });
+    return () => {
+      alive.current = false;
+      controller.abort();
+    };
+  }, [tab, cwd, sessionId, outcomeScope, outcomesRequestKey]);
 
   useEffect(() => {
     if (tab === "terminal") setTerminalVisited(true);
@@ -1682,8 +1832,450 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
     );
   };
 
+  const changeOutcomeScope = (next: OutcomesScope) => {
+    if (next === "session" && !sessionId) return;
+    setOutcomeScope(next);
+    setOutcomesData(null);
+    setOutcomesError(null);
+    setOutcomeKindFilter("all");
+    setOutcomeExpanded(new Set());
+  };
+
+  const toggleOutcomeExpanded = (id: string) => {
+    setOutcomeExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const renderOutcomeResource = (resource: AcpOutcomesResponse["resource"]) => {
+    const durationMissing = resource.durationMs === null;
+    const tokenMissing = resource.tokens.total === null;
+    const costMissing = resource.cost === null;
+    const tokenTitle = `输入 ${resource.tokens.input ?? "未记录"} · 输出 ${resource.tokens.output ?? "未记录"}`;
+    const cellClass = (missing: boolean) =>
+      `rounded-md border px-2 py-1.5 ${
+        missing ? "border-dashed border-border/80 bg-muted/10" : "border-border/70 bg-muted/25"
+      }`;
+    const valueClass = (missing: boolean) =>
+      `mt-0.5 truncate text-[11px] font-semibold ${missing ? "text-muted-foreground/80" : "text-foreground"}`;
+    return (
+      <div className="space-y-1.5" data-testid="acp-outcomes-resource">
+        <div className="flex items-center justify-between gap-2 rounded-md border border-border/70 bg-muted/25 px-2 py-1.5">
+          <div className="flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground">
+            <Sparkles className="h-3 w-3 shrink-0" />
+            对话消耗
+          </div>
+          <div
+            className="truncate text-[11px] font-semibold text-foreground"
+            data-testid="acp-outcome-resource-turns"
+            data-missing="0"
+            title={`${resource.sessionCount} 个会话 · ${resource.turnCount} 个回合`}
+          >
+            {resource.sessionCount} 会话 · {resource.turnCount} 回合
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          <div className={cellClass(false)} data-testid="acp-outcome-resource-tools" data-missing="0">
+            <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
+              <Code2 className="h-3 w-3 shrink-0" />
+              工具调用
+            </div>
+            <div className={valueClass(false)}>{resource.toolCallCount} 次</div>
+          </div>
+          <div
+            className={cellClass(durationMissing)}
+            data-testid="acp-outcome-resource-duration"
+            data-missing={durationMissing ? "1" : "0"}
+          >
+            <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
+              <Clock3 className="h-3 w-3 shrink-0" />
+              耗时
+            </div>
+            <div className={valueClass(durationMissing)}>{formatDurationMs(resource.durationMs)}</div>
+          </div>
+          <div
+            className={cellClass(tokenMissing)}
+            data-testid="acp-outcome-resource-tokens"
+            data-missing={tokenMissing ? "1" : "0"}
+            title={tokenMissing ? "该会话未上报 Token 用量" : tokenTitle}
+          >
+            <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
+              <Gauge className="h-3 w-3 shrink-0" />
+              Token
+            </div>
+            <div className={valueClass(tokenMissing)}>{formatTokenCount(resource.tokens.total)}</div>
+          </div>
+          <div
+            className={cellClass(costMissing)}
+            data-testid="acp-outcome-resource-cost"
+            data-missing={costMissing ? "1" : "0"}
+            title={costMissing ? "该会话未上报成本" : undefined}
+          >
+            <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
+              <CircleDollarSign className="h-3 w-3 shrink-0" />
+              成本
+            </div>
+            <div className={valueClass(costMissing)}>
+              {resource.cost ? formatCostValue(resource.cost.amount, resource.cost.currency) : "未记录"}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderOutcomeCard = (outcome: AcpOutcome) => {
+    const meta = OUTCOME_KIND_META[outcome.kind];
+    const Icon = meta.icon;
+    const statusMeta = OUTCOME_STATUS_META[outcome.status];
+    const StatusIcon =
+      outcome.status === "verified"
+        ? CheckCircle2
+        : outcome.status === "failed"
+          ? XCircle
+          : outcome.status === "pending_confirmation"
+            ? Clock3
+            : null;
+    const expanded = outcomeExpanded.has(outcome.id);
+    const latest = outcome.occurrences[0];
+    return (
+      <div
+        key={outcome.id}
+        className="rounded-lg border border-border bg-background/80 p-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+        data-testid="acp-outcome-card"
+        data-kind={outcome.kind}
+        data-status={outcome.status}
+        data-artifact-key={outcome.artifactKey}
+      >
+        <div className="flex items-start gap-2">
+          <span
+            className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${meta.iconWrap}`}
+            aria-hidden
+          >
+            <Icon className="h-3.5 w-3.5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-1.5">
+              <div className="min-w-0 break-words text-xs font-semibold leading-snug text-foreground">
+                {outcome.title}
+              </div>
+              <span
+                className={`inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none ${statusMeta.className}`}
+                data-testid="acp-outcome-status"
+              >
+                {StatusIcon ? <StatusIcon className="h-3 w-3" /> : null}
+                {statusMeta.label}
+              </span>
+            </div>
+            {outcome.path ? (
+              <div className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground" title={outcome.path}>
+                {outcome.path}
+              </div>
+            ) : null}
+            <div className="mt-1 break-words text-[11px] leading-relaxed text-muted-foreground">{outcome.summary}</div>
+            {outcome.status === "pending_confirmation" ? (
+              <div
+                className="mt-1 rounded border border-amber-500/25 bg-amber-500/5 px-1.5 py-1 text-[10px] leading-snug text-amber-800"
+                data-testid="acp-outcome-rule-note"
+              >
+                规则变更需人工确认，不会自动生效。
+              </div>
+            ) : null}
+          </div>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-border/50 pt-1.5 text-[10px] text-muted-foreground">
+          <span className="max-w-[120px] truncate" title={latest?.sessionTitle}>
+            {latest?.sessionTitle || "未知会话"}
+          </span>
+          <span aria-hidden>·</span>
+          <span className="whitespace-nowrap">{formatOutcomeTime(outcome.latestAt)}</span>
+          <span aria-hidden>·</span>
+          <span className="whitespace-nowrap">{outcome.occurrences.length} 次出现</span>
+          {outcome.cost.toolCalls > 0 ? (
+            <>
+              <span aria-hidden>·</span>
+              <span className="whitespace-nowrap">{outcome.cost.toolCalls} 次调用</span>
+            </>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => toggleOutcomeExpanded(outcome.id)}
+            className="ml-auto inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            aria-expanded={expanded}
+            data-testid="acp-outcome-occurrences-toggle"
+          >
+            {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+            {expanded ? "收起轨迹" : "查看轨迹"}
+          </button>
+        </div>
+        {expanded ? (
+          <div className="mt-2 space-y-1.5" data-testid="acp-outcome-timeline">
+            {outcome.occurrences.map((occ) => (
+              <div
+                key={occ.id}
+                className="rounded-md border border-border/60 bg-muted/20 px-2 py-1.5"
+                data-testid="acp-outcome-occurrence"
+                data-session-id={occ.sessionId}
+                data-turn-id={occ.turnId}
+              >
+                <div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+                  <span className="min-w-0 truncate" title={`${occ.sessionTitle} · ${occ.turnId}`}>
+                    {occ.sessionTitle} · {occ.turnId}
+                  </span>
+                  <span className="shrink-0 whitespace-nowrap" title={occ.at}>
+                    {formatOutcomeTime(occ.at)}
+                  </span>
+                </div>
+                {occ.userText ? (
+                  <div className="mt-0.5 truncate text-[10px] text-foreground/70" title={occ.userText}>
+                    “{occ.userText}”
+                  </div>
+                ) : null}
+                <div className="mt-0.5 break-words text-[11px] leading-snug text-foreground">{occ.changeSummary}</div>
+                {occ.evidence ? (
+                  <div
+                    className="mt-0.5 break-words font-mono text-[10px] leading-relaxed text-muted-foreground"
+                    data-testid="acp-outcome-evidence"
+                  >
+                    {occ.evidence}
+                  </div>
+                ) : null}
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground">
+                  <span>{occ.toolName}</span>
+                  {occ.durationMs !== null && occ.durationMs !== undefined ? (
+                    <span>耗时 {formatDurationMs(occ.durationMs)}</span>
+                  ) : null}
+                  {occ.linesAdded !== undefined ? (
+                    <span>
+                      +{occ.linesAdded} -{occ.linesRemoved ?? 0} 行
+                    </span>
+                  ) : null}
+                  {occ.toolKind ? <span className="rounded bg-muted px-1">{occ.toolKind}</span> : null}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    );
+  };
+
+  const renderOutcomesTab = () => {
+    const data = outcomesData;
+    const resource = data?.resource ?? null;
+    const allOutcomes = data?.outcomes ?? [];
+    const kindCounts = new Map<AcpOutcomeKind, number>();
+    for (const outcome of allOutcomes) {
+      kindCounts.set(outcome.kind, (kindCounts.get(outcome.kind) ?? 0) + 1);
+    }
+    const effectiveFilter: AcpOutcomeKind | "all" =
+      outcomeKindFilter !== "all" && kindCounts.has(outcomeKindFilter) ? outcomeKindFilter : "all";
+    const filtered =
+      effectiveFilter === "all" ? allOutcomes : allOutcomes.filter((outcome) => outcome.kind === effectiveFilter);
+    const groups = OUTCOME_KIND_ORDER.map((kind) => ({
+      kind,
+      items: filtered.filter((outcome) => outcome.kind === kind),
+    })).filter((group) => group.items.length > 0);
+    const generatedLabel = data?.generatedAt ? `更新于 ${formatOutcomeTime(data.generatedAt)}` : null;
+    const sessionUnavailable = !sessionId;
+
+    return (
+      <div className="flex h-full min-h-0 flex-col" data-testid="acp-outcomes-view">
+        <div className="flex items-center gap-1 border-b border-border/60 px-2.5 py-2">
+          <div
+            className="inline-flex shrink-0 rounded-md border border-border bg-muted/30 p-0.5"
+            role="tablist"
+            aria-label="产出范围"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={outcomeScope === "session"}
+              disabled={sessionUnavailable}
+              onClick={() => changeOutcomeScope("session")}
+              className={`rounded px-2 py-0.5 text-[11px] transition-colors ${
+                outcomeScope === "session"
+                  ? "bg-background font-medium text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              } disabled:cursor-not-allowed disabled:opacity-40`}
+              title={sessionUnavailable ? "发送第一条消息后可查看当前对话产出" : "只看当前对话的产出"}
+              data-testid="acp-outcomes-scope-session"
+            >
+              本次对话
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={outcomeScope === "workspace"}
+              onClick={() => changeOutcomeScope("workspace")}
+              className={`rounded px-2 py-0.5 text-[11px] transition-colors ${
+                outcomeScope === "workspace"
+                  ? "bg-background font-medium text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+              title="查看该目录最近会话持续累积的产出"
+              data-testid="acp-outcomes-scope-workspace"
+            >
+              持续工作
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setOutcomesRefreshTick((value) => value + 1)}
+            disabled={outcomesLoading}
+            className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+            title="刷新产出"
+            aria-label="刷新产出"
+            data-testid="acp-outcomes-refresh"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${outcomesLoading ? "animate-spin" : ""}`} />
+          </button>
+          <span className="ml-auto min-w-0 truncate text-[10px] text-muted-foreground" title={cwd}>
+            {outcomeScope === "session" ? "当前对话" : `${data?.resource.sessionCount ?? 0} 个会话`}
+          </span>
+        </div>
+        <div className="min-h-0 flex-1 space-y-3 overflow-auto p-2.5" data-testid="acp-outcomes-scroll">
+          {resource ? renderOutcomeResource(resource) : null}
+          {outcomesError ? (
+            <div
+              className="rounded-md border border-destructive/40 bg-destructive/5 p-2 text-[11px] text-destructive"
+              role="alert"
+              data-testid="acp-outcomes-error"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <span className="min-w-0 break-words">{outcomesError}</span>
+                <button
+                  type="button"
+                  onClick={() => setOutcomesRefreshTick((value) => value + 1)}
+                  className="shrink-0 rounded border border-destructive/30 px-1.5 py-0.5 text-[10px] hover:bg-destructive/10"
+                  data-testid="acp-outcomes-retry"
+                >
+                  重试
+                </button>
+              </div>
+            </div>
+          ) : null}
+          {outcomesLoading && !data ? (
+            <div className="flex flex-col gap-2" data-testid="acp-outcomes-loading">
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> 正在整理对话产出…
+              </div>
+              <div className="h-14 animate-pulse rounded-lg bg-muted/50" />
+              <div className="h-20 animate-pulse rounded-lg bg-muted/40" />
+            </div>
+          ) : data ? (
+            allOutcomes.length === 0 ? (
+              <div
+                className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border px-3 py-6 text-center"
+                data-testid="acp-outcomes-empty"
+              >
+                <div className="rounded-full bg-muted p-2 text-muted-foreground">
+                  <Sparkles className="h-4 w-4" />
+                </div>
+                <div className="text-xs font-medium text-foreground">还没有结构化产出</div>
+                <p className="max-w-[240px] text-[11px] leading-relaxed text-muted-foreground">
+                  继续对话后，文档、看板、规则变更、验证与记忆会沉淀在这里。
+                </p>
+                <div className="mt-1 flex flex-wrap items-center justify-center gap-1.5">
+                  {outcomeScope === "session" && sessionId ? (
+                    <button
+                      type="button"
+                      onClick={() => changeOutcomeScope("workspace")}
+                      className="rounded-md border border-border px-2 py-1 text-[10px] text-foreground hover:bg-muted"
+                      data-testid="acp-outcomes-empty-workspace"
+                    >
+                      查看持续工作
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setTab("files")}
+                    className="rounded-md border border-border px-2 py-1 text-[10px] text-foreground hover:bg-muted"
+                    data-testid="acp-outcomes-open-files"
+                  >
+                    打开底层文件
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-1" data-testid="acp-outcomes-filters">
+                  <button
+                    type="button"
+                    onClick={() => setOutcomeKindFilter("all")}
+                    className={`rounded-full border px-2 py-0.5 text-[10px] transition-colors ${
+                      effectiveFilter === "all"
+                        ? "border-primary/40 bg-primary/10 font-medium text-primary"
+                        : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+                    }`}
+                    data-testid="acp-outcome-filter-all"
+                  >
+                    全部 {allOutcomes.length}
+                  </button>
+                  {OUTCOME_KIND_ORDER.filter((kind) => (kindCounts.get(kind) ?? 0) > 0).map((kind) => {
+                    const meta = OUTCOME_KIND_META[kind];
+                    const KindIcon = meta.icon;
+                    const active = effectiveFilter === kind;
+                    return (
+                      <button
+                        key={kind}
+                        type="button"
+                        onClick={() => setOutcomeKindFilter(kind)}
+                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] transition-colors ${
+                          active
+                            ? `${meta.chip} font-medium text-foreground`
+                            : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+                        }`}
+                        data-testid={`acp-outcome-filter-${kind}`}
+                      >
+                        <KindIcon className="h-3 w-3" /> {meta.label} {kindCounts.get(kind) ?? 0}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="space-y-3" data-testid="acp-outcomes-list">
+                  {groups.map((group) => {
+                    const meta = OUTCOME_KIND_META[group.kind];
+                    const GroupIcon = meta.icon;
+                    return (
+                      <div
+                        key={group.kind}
+                        className="space-y-1.5"
+                        data-testid={`acp-outcome-group-${group.kind}`}
+                      >
+                        <div className="flex items-center gap-1.5 px-0.5 text-[11px] font-medium text-foreground/80">
+                          <GroupIcon className="h-3.5 w-3.5" />
+                          {meta.label}
+                          <span className="rounded-full bg-muted px-1.5 text-[10px] font-normal text-muted-foreground">
+                            {group.items.length}
+                          </span>
+                        </div>
+                        <div className="space-y-1.5">{group.items.map((outcome) => renderOutcomeCard(outcome))}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+                {outcomesLoading ? (
+                  <div className="flex items-center justify-center gap-1.5 pt-1 text-[10px] text-muted-foreground">
+                    <Loader2 className="h-3 w-3 animate-spin" /> 正在刷新…
+                  </div>
+                ) : null}
+                {generatedLabel ? (
+                  <div className="pt-0.5 text-center text-[10px] text-muted-foreground/80">{generatedLabel}</div>
+                ) : null}
+              </>
+            )
+          ) : null}
+        </div>
+      </div>
+    );
+  };
+
   const tabClass = (active: boolean) =>
-    `inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs transition-colors ${
+    `inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1 text-xs transition-colors ${
       active ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
     }`;
 
@@ -1712,7 +2304,7 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
       </div>
       <div className="flex items-start justify-between gap-2 border-b border-border p-2.5">
         <div className="min-w-0">
-          <div className="text-sm font-semibold">工作区</div>
+          <div className="text-sm font-semibold">{tab === "outcomes" ? "对话产出" : "工作区"}</div>
           <div className="truncate font-mono text-[10px] text-muted-foreground" title={cwd}>
             {cwd}
           </div>
@@ -1728,7 +2320,27 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
-      <div className="flex items-center gap-1 border-b border-border px-2 py-1.5" role="tablist">
+      <div className="flex items-center gap-0.5 overflow-x-auto border-b border-border px-1.5 py-1.5" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "outcomes"}
+          onClick={() => setTab("outcomes")}
+          className={tabClass(tab === "outcomes")}
+          data-testid="acp-workspace-tab-outcomes"
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          产出
+          {outcomesData && outcomesData.outcomes.length > 0 ? (
+            <span className="rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">
+              {outcomesData.outcomes.length}
+            </span>
+          ) : null}
+        </button>
+        <span className="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden />
+        <span className="shrink-0 px-0.5 text-[10px] text-muted-foreground/70" aria-hidden>
+          底层
+        </span>
         <button
           type="button"
           role="tab"
@@ -1787,6 +2399,7 @@ export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
         </div>
       ) : null}
       <div className="min-h-0 flex-1 overflow-hidden">
+        <div className={tab === "outcomes" ? "h-full" : "hidden"}>{renderOutcomesTab()}</div>
         <div className={tab === "files" ? "h-full" : "hidden"}>{renderFilesTab()}</div>
         <div className={tab === "git" ? "h-full" : "hidden"}>{renderGitTab()}</div>
         {terminalVisited ? (
