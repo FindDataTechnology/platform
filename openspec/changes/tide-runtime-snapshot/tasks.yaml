@@ -1,0 +1,37 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-runtime-snapshot
+    harness: doubao
+    status: done
+    note: "2026-12-25 用户授权特殊处置（fix 车道）：先落代码并实测，本 change 补登记。working 只认真实 agent 回合/会话/台账 running；新增 /api/tide/runtime 只读聚合快照（worker 线程采集 + 缓存）。"
+    files:
+      - facet/tide-slots.js
+      - facet/tide-slots.test.mjs
+      - facet/tide-runtime.js
+      - facet/tide-runtime-worker.mjs
+      - facet/tide-runtime.test.mjs
+      - facet/tide-runtime-route.test.mjs
+      - facet/tide-overview-routes.js
+      - facet/assistant-routes.js
+      - facet/assistant.test.mjs
+      - facet/web/public/observability.html
+      - lib/steward-duty-workflow.js
+      - test/steward-duty-workflow.test.mjs
+      - product-blueprints/tide.yaml
+      - openspec/changes/tide-runtime-snapshot
+    acceptance:
+      - id: runtime-and-slots-tests
+        kind: command-succeeds
+        command: node --test facet/tide-slots.test.mjs facet/tide-runtime.test.mjs facet/tide-runtime-route.test.mjs facet/assistant.test.mjs facet/tide-overview-routes.test.mjs test/steward-duty-workflow.test.mjs
+        note: "槽位口径/聚合快照/缓存/路由/助手/值守采集单测全绿。"
+      - id: product-blueprint-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs
+        note: "tide.yaml v54 新故事 us-tide-runtime-snapshot 与 change 链接通过 strict 校验。"
+      - id: local-http-probe
+        kind: command-succeeds
+        command: bash -c 'curl -sS -m 15 http://127.0.0.1:3155/api/tide/runtime?view=summary | node -e "let s=\"\";process.stdin.on(\"data\",d=>s+=d).on(\"end\",()=>{const j=JSON.parse(s);if(!j.ok||j.schema!==\"tide-runtime/v1\"||typeof j.summary?.working!==\"number\")process.exit(1);console.log(JSON.stringify({working:j.summary.working,preparing:j.summary.preparing,live:j.summary.liveSessions,ageMs:j.ageMs,stale:j.stale}))})"'
+        note: "本机 3155 实测：一个接口返回真实 working/preparing/live 与新鲜度。"
