@@ -1,0 +1,16 @@
+✔ the shard source of truth is the union of every directory that holds unit tests (28.343375ms)
+✔ a new test file in a listed directory joins the suite with no list edit (2.192833ms)
+✔ a *.test.* file outside the lane and outside another lane's directory is a defect (1007.853667ms)
+✔ every shard count 1..8 partitions the files exactly once (6.045375ms)
+✔ a shard index outside 1..count is refused, not silently empty (2.781667ms)
+✔ the CI wiring keeps one manifest per shard (unique filenames) (5.2325ms)
+✔ only files that DECLARE workspace-only are ever dropped (519.502334ms)
+✔ the manifest check catches a dropped shard, a duplicate, and an unclaimed file (23.762458ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1600.006

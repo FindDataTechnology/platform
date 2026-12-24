@@ -1,0 +1,7 @@
+bl-add-payment-ledger-infrastructure--verify [running] → verdict block (missing: file-whitelist,ci,acceptance,lint)
+  file-whitelist: unknown — changedFiles not supplied — cannot judge the whitelist
+  ci: unknown — no CI run for commit 1f55909f1 yet (nor for its pushed base aa507f8e7)
+  acceptance: fail — 1 acceptance item(s) not pass: verify-verdict
+  openspec: pass
+  lint: unknown — changedFiles not supplied — cannot judge lint
+  (dry-run: nothing written)
