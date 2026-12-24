@@ -161,6 +161,88 @@ describe("负例：这些回调一分钱都不许入账", () => {
     assert.equal(await store.getWallet("alice"), null);
   });
 
+  // 验签之前/之后的边界闸各补一条负例（2026-12-25 覆盖率实测这些分支未命中）：
+  // 别的商户的回调、非 MD5 签名类型、验签过但缺 out_trade_no、验签过但金额为 0、
+  // 以及旧渠道订单被别的渠道回调冒领——每一条都必须「不入账 + 留痕」。
+  it("商户号不符（别的商户的 pid）⇒ merchant-mismatch，不入账也不回 success", async () => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const created = await intent(service);
+    // 即便用同一把 key 签也不行：pid 是第一道闸，别的商户的回调不是我们的收入
+    const result = await service.handlePaymentCallback({
+      channel: "epay",
+      params: epayNotify({ outTradeNo: created.order.id, pid: "9999" }),
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "merchant-mismatch");
+    assert.equal(result.acknowledge, false, "商户号不符不回应 success（不让渠道把冒领当已送达）");
+    assert.equal(await store.getWallet("alice"), null);
+    assert.equal((await service.getOrder(created.order.id)).status, "pending");
+  });
+
+  it("签名类型不是 MD5（sign_type=RSA）⇒ unsupported-sign-type，即便 MD5 sign 碰巧对", async () => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const created = await intent(service);
+    const params = epayNotify({ outTradeNo: created.order.id });
+    params.sign_type = "RSA"; // sign_type 不参与签名，MD5 sign 仍然算得对——仍必须被类型闸拒绝
+    const result = await service.handlePaymentCallback({ channel: "epay", params });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "unsupported-sign-type");
+    assert.equal(await store.getWallet("alice"), null);
+    assert.equal((await store.listLedger("alice")).length, 0);
+  });
+
+  it("验签通过但缺 out_trade_no ⇒ invalid-argument（回 success 不再重试）", async () => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const params = epayNotify({ outTradeNo: "" });
+    const result = await service.handlePaymentCallback({ channel: "epay", params });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "invalid-argument");
+    assert.equal(result.acknowledge, true);
+    assert.equal(await store.getWallet("alice"), null);
+  });
+
+  it("验签通过但金额为 0 ⇒ invalid-amount（回 success 不再重试）", async () => {
+    const { service, store } = createTestService({ idFactory: counterIds() });
+    const created = await intent(service);
+    const result = await service.handlePaymentCallback({
+      channel: "epay",
+      params: epayNotify({ outTradeNo: created.order.id, money: "0.00" }),
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "invalid-amount");
+    assert.equal(result.acknowledge, true);
+    assert.equal(await store.getWallet("alice"), null);
+    assert.equal((await service.getOrder(created.order.id)).status, "pending");
+  });
+
+  it("订单渠道与回调渠道不符 ⇒ order-channel-mismatch，不入账并留痕", async () => {
+    const { service, store } = createTestService({});
+    // 一笔旧渠道（已下线的 stripe）留下的 pending 单，被 epay 回调冒领：
+    // 签名/金额都对得上 epay，但订单不是 epay 收的，不能替它入账。
+    await store.createOrder({
+      id: "ord_legacy_stripe",
+      owner: "alice",
+      amount: 1_00,
+      channel: "stripe",
+      status: "pending",
+      intent_key: "legacy:1",
+      gateway_user_id: 42,
+    });
+    const result = await service.handlePaymentCallback({
+      channel: "epay",
+      params: epayNotify({ outTradeNo: "ord_legacy_stripe", money: "1.00" }),
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "order-channel-mismatch");
+    assert.equal(await store.getWallet("alice"), null);
+    assert.equal((await service.getOrder("ord_legacy_stripe")).status, "pending");
+    const audits = await store.listAudit({ limit: 10 });
+    assert.ok(
+      audits.some((row) => row.type === "callback-rejected" && row.code === "order-channel-mismatch" && row.ref === "ord_legacy_stripe"),
+      "渠道不符的冒领必须留痕",
+    );
+  });
+
   it("未知订单 ⇒ unknown-order，不入账", async () => {
     const { service, store } = createTestService({ idFactory: counterIds() });
     const result = await service.handlePaymentCallback({
