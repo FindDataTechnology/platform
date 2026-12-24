@@ -119,7 +119,7 @@ test("HTTP 形态：POST /v1/chat/completions 的 choices[0].message.content 成
 });
 
 test("HTTP 502 → JSON-RPC error -32000，带状态码与响应片段", async () => {
-  await withFakeGateway((req, res) => {
+  await withFakeGateway((_req, res) => {
     res.writeHead(502, { "content-type": "application/json" });
     res.end(JSON.stringify({ error: { message: "gateway down" } }));
   }, async (url) => {
