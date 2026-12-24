@@ -164,5 +164,6 @@ describe("attachChatGatewayWs", () => {
     }
     assert.equal(warnings.length, 0);
     assert.ok(CHAT_GATEWAY_REST_PREFIXES.includes("/api/chat-history"));
+    assert.ok(CHAT_GATEWAY_REST_PREFIXES.includes("/api/ready"), "runtime readiness must relay so prompts leave the queue");
   });
 });

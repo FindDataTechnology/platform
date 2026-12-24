@@ -64,7 +64,7 @@ export const SOURCE_REGISTRY = "registry";
 
 // 物种形状构造器：**唯一**允许的字段全集出口。所有投影都从这里过，
 // 于是「字段集相同」不靠各投影各自自觉，而靠一处定义（第二真源的教训见 design D1）。
-function speciesEntry({
+export function speciesEntry({
   name,
   displayName = null,
   description = "",
@@ -321,7 +321,8 @@ export function composeCatalogSources({ local, remote = null } = {}) {
     entries,
     sources: {
       ...(local?.sources ?? {}),
-      registry: { ...remoteState },
+      // 远程层的键跟随来源 id：registry（默认）或 gateway（fd-mcp-gateway）。
+      [remoteState?.id || SOURCE_REGISTRY]: { ...remoteState },
       shadowed,
     },
   };
@@ -393,6 +394,8 @@ export function createLocalMcpCatalogSource({
   operatorServersFn = () => ({}),
   registryUrl = "",
   remoteEntriesFn = null,
+  // 远程层的来源 id（默认 registry；接 fd-mcp-gateway 时说 "gateway"）。
+  remoteSourceId = SOURCE_REGISTRY,
 } = {}) {
   const snapshotAt = () => {
     for (const p of snapshotPaths) {
@@ -427,10 +430,10 @@ export function createLocalMcpCatalogSource({
     if (!registryUrl) {
       return composeCatalogSources({
         local,
-        remote: { entries: [], state: { id: SOURCE_REGISTRY, state: "skipped", count: 0, reason: "REGISTRY_URL not configured" } },
+        remote: { entries: [], state: { id: remoteSourceId, state: "skipped", count: 0, reason: "REGISTRY_URL not configured" } },
       });
     }
-    let remote = { entries: [], state: { id: SOURCE_REGISTRY, state: "unavailable", count: 0, reason: "remote reader not wired" } };
+    let remote = { entries: [], state: { id: remoteSourceId, state: "unavailable", count: 0, reason: "remote reader not wired" } };
     if (typeof remoteEntriesFn === "function") {
       try {
         const got = remoteEntriesFn() ?? {};
@@ -438,7 +441,7 @@ export function createLocalMcpCatalogSource({
         remote = {
           entries,
           state: {
-            id: SOURCE_REGISTRY,
+            id: remoteSourceId,
             // 远程可达但一条都没有 = unavailable（空目录不该被当成成功——last-good 纪律）。
             state: entries.length > 0 ? "ok" : "unavailable",
             count: entries.length,
@@ -449,7 +452,7 @@ export function createLocalMcpCatalogSource({
         // 远程失败降级：本地照常供目录，远程标 unavailable（spec「远程失败不拖垮本地」）。
         remote = {
           entries: [],
-          state: { id: SOURCE_REGISTRY, state: "unavailable", count: 0, reason: String(err?.message ?? err) },
+          state: { id: remoteSourceId, state: "unavailable", count: 0, reason: String(err?.message ?? err) },
         };
       }
     }

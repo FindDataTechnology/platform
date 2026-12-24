@@ -885,7 +885,21 @@ export function collectAcrossWaves(ledger, changeId) {
  * provenance is not part of the judgment.
  */
 export function canonicalAdmissionJson(value) {
-  if (Array.isArray(value)) return `[${value.map(canonicalAdmissionJson).join(",")}]`;
+  // 不变式：本函数的输出 MUST 等于「JSON.stringify 落库 → PG jsonb 按规范序读回」
+  // 之后再按同一套规则序列化的结果。只有满足这条，去重才真的不会每拍漏判。
+  // 两个 `undefined` 语义就是照 JSON.stringify 抄的，不是自选：
+  //   · 对象键值为 undefined → 该键被丢弃（JSON.stringify 也丢），读回也没有这个键；
+  //   · 数组元素为 undefined（或稀疏数组的空洞）→ 落成 `null`（JSON.stringify
+  //     就写 `[null]`），读回是 `[null]`。所以这里也必须给 `null`；早先「丢弃」
+  //     会把 `[1, undefined]` 规范成 `[1]`，与读回的 `[1,null]` 永不等 → 每拍
+  //     重写，正是本 change 要根治的病。必须用 `Array.from` 而不是 `.map`：
+  //     `.map` 会跳过稀疏数组的空洞，`join` 把空洞拼成空串（`[,1]`），与
+  //     `JSON.stringify([,1]) === "[null,1]"` 的读回结果不等。
+  // 数组元素顺序仍然敏感（join 保序）。
+  // 顶层 undefined 兜成 "null" 只为守住「返回字符串」这一条（调用侧
+  // sameAdmissionDetail 已先挡掉空 detail，不会走到这里）。
+  if (value === undefined) return "null";
+  if (Array.isArray(value)) return `[${Array.from(value, canonicalAdmissionJson).join(",")}]`;
   if (value && typeof value === "object") {
     const keys = Object.keys(value).filter((k) => value[k] !== undefined).sort();
     return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalAdmissionJson(value[k])}`).join(",")}}`;
@@ -898,6 +912,41 @@ export function sameAdmissionDetail(prev, detail) {
   const { waveId: _prevWave, ...p } = prev;
   const { waveId: _nextWave, ...d } = detail;
   return canonicalAdmissionJson(p) === canonicalAdmissionJson(d);
+}
+
+/**
+ * Write-on-change 折叠的判定（纯函数，scope 写死在这里）：
+ * 只有 `task.merge_admission` 且与最新一条 detail 键序无关地相等时才折叠
+ * （返回 true = 不写）。其它 kind 的写入行为不变——永远写（返回 false），
+ * 这是 proposal「其它 kind 的写入行为不变」的判据。
+ */
+export function shouldFoldTaskEvent(kind, prevDetail, detail) {
+  if (kind !== "task.merge_admission") return false;
+  return sameAdmissionDetail(prevDetail, detail);
+}
+
+/**
+ * The NEWEST `task.merge_admission` detail in an already-fetched event list
+ * (`listTaskEvents` order = ascending `id`), or `null` when there is none.
+ *
+ * Pure on purpose. The guard's correctness rests on "newest, not oldest": a
+ * target keeps a sparse history of DISTINCT verdicts (ok → blocked → ok …), so
+ * comparing against the first row would re-open the per-tick rewrite this
+ * change closes the moment a second distinct verdict lands — a property that
+ * used to be observable only by running the CLI twice and counting rows. Here
+ * it is a plain unit test over rows.
+ *
+ * A row whose detail is absent reads as `null`, which `sameAdmissionDetail`
+ * turns into "write": a trail we cannot compare is re-recorded, never assumed
+ * unchanged. Rows of other kinds are skipped (callers may hand over a full
+ * trail, not only the pre-filtered one).
+ */
+export function newestMergeAdmissionDetail(rows = []) {
+  if (!Array.isArray(rows)) return null;
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    if (rows[i]?.kind === "task.merge_admission") return rows[i].detail ?? null;
+  }
+  return null;
 }
 
 /**
@@ -1670,19 +1719,16 @@ async function main(rawArgv) {
         // 只读 task.merge_admission（下方只找这一类，见循环）。同上：全读的代价是
         // 把整条轨迹（最多 31MB）搬进内存只为看最后几行。
         const rows = ledger.listTaskEvents(taskId, { kinds: ["task.merge_admission"] }) ?? [];
-        for (let i = rows.length - 1; i >= 0; i -= 1) {
-          if (rows[i]?.kind === "task.merge_admission") return rows[i].detail ?? null;
-        }
+        return newestMergeAdmissionDetail(rows);
       } catch { /* unreadable trail → write (fail-open toward the audit) */ }
       return null;
     };
     const recordEvent = (taskId, kind, payload = {}) => {
       try {
         const detail = { ...(payload?.detail ?? {}), waveId: found.waveId };
-        if (kind === "task.merge_admission") {
-          const prev = newestAdmission(taskId);
-          if (sameAdmissionDetail(prev, detail)) return;
-        }
+        // 只对 merge_admission 读上一条；其它 kind 不读也不算（写入行为不变）。
+        const prev = kind === "task.merge_admission" ? newestAdmission(taskId) : null;
+        if (shouldFoldTaskEvent(kind, prev, detail)) return;
         ledger.recordTaskEvent(taskId, kind, { ...payload, detail });
       } catch (err) {
         eventError = err;

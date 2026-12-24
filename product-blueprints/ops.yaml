@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 13
-updated: 2026-12-20
+version: 15
+updated: 2026-12-24
 vision: 平台的关键服务不因单点、盘满或通道故障静默消失：任何告警最终触达人，任何关键服务 能调度到第二个节点，入口有多个活跃上游，备份恢复被真演练过而不是只写在 runbook 里。
 problem: 2026-12-12 的事故链——节点 DiskPressure（30G 盘 84%）→ platform 因 nodeSelector 单节点钉死被 taint 驱逐、永久 Pending → edge Caddy 上游仍指向旧 IP → 公网 502 → 通知通道 502 落 dead_letter，告警与故障同命运——暴露出运维承诺没有任何 承载处：`product-blueprints/`
   下六份蓝图都写「产品做成什么样」，没有一份写 「平台故障时向谁承诺什么、什么算恢复」。运维知识散落在 `docs/runbooks/`、 `openspec/changes/platform-single-node-unpin/` 与事故记忆里，没有故事级判据能红。
@@ -128,6 +128,8 @@ user_stories:
   links:
     changes:
     - equip-operator-kubectl-surface
+    - ops-cluster-hygiene-reclaim-20261224
+    - ops-cronjob-history-limit-20261224
   acceptance:
   - id: A1
     given: fd-prod namespace
@@ -135,8 +137,8 @@ user_stories:
     then: Error + Completed + Unknown 类 pod 数量低于 Running 的 20%；超线即判红（曾实测 206 pod 中 70+ 尸）
   - id: A2
     given: 所有 CronJob
-    when: 读 historyLimit 与现存 Job 计数
-    then: 每个 CronJob 显式设 historyLimit ≤ 3；无 historyLimit 的 CronJob 为红
+    when: 读 spec.successfulJobsHistoryLimit / spec.failedJobsHistoryLimit 与现存 Job 计数
+    then: 每个 CronJob 显式设 successfulJobsHistoryLimit ≤ 3 且 failedJobsHistoryLimit ≤ 3（k8s batch/v1 CronJob 无 historyLimit 字段，2026-12-24 修正判据措辞）；任一未设或 >3 为红
   - id: A3
     given: 节点调度分布
     when: '`kubectl --context cheap top nodes`'
@@ -335,6 +337,27 @@ user_stories:
     given: 巡检发现异常
     when: 属于运维岗权限（补点火 / 写 notes / 开 operate 卡）
     then: 当场处置并留痕；超出权限（主检出脏/分叉重置、带外动作、重启）写入 escalated 并点名升级对象 owner，不擅自动；report_status 的 incidents_seen / actions_taken / evidence_paths / escalated 四槽位齐
+- id: us-shared-pg-space-reclaim
+  title: 共享 PostgreSQL 陈数据按「备份→演练→删」回收
+  as_a: 平台拥有者
+  i_want: 共享实例里停写的历史大表与测试/恢复库，在 pg_dump（sha256 留档）+ restore 演练通过后再删，并把 WAL 上限压到与盘容量相称
+  so_that: 单实例的 30G 盘不被陈数据吃满，备份链与活服务不受影响
+  status: ready
+  roles:
+  - r-owner
+  - r-oncall
+  links:
+    changes:
+    - ops-cluster-hygiene-reclaim-20261224
+  acceptance:
+  - id: A1
+    given: 待删对象（platform.main.trace_events 与 12 个测试/恢复库）
+    when: 删除前 pg_dump -Fc 并记 sha256，在新库 restore 行数对拍，演练后 DROP 演练库
+    then: 演练与源一致（trace_events 1,558,154 行、0 failed；12 库逐库 0 failed），备份与 sha256 留档
+  - id: A2
+    given: 清理后的共享 PostgreSQL
+    when: 汇总各库大小并断言
+    then: 44 库 7100 MB → 32 库 6263 MB；platform.main.trace_events 不存在；max_wal_size=256MB；活库与探针用库（appdb）未受影响
 history:
 - version: 13
   date: '2026-12-20'
@@ -375,3 +398,9 @@ history:
 - version: 8
   date: 2026-12-14
   note: A3 判据去集群节点名（公开快照 scrub 规则：内部部署细节不随公开快照外发），判据语义不变
+- version: 14
+  date: '2026-12-24'
+  note: 新增 us-shared-pg-space-reclaim（共享 PostgreSQL 陈数据备份→演练→删；44 库 7100 MB→32 库 6263 MB）并给 us-cluster-object-hygiene 挂 ops-cluster-hygiene-reclaim-20261224（集群卫生清理：尸体 pod/Job 史/孤儿卷校正）。
+- version: 15
+  date: '2026-12-24'
+  note: A2 判据改 k8s 真字段 successfulJobsHistoryLimit/failedJobsHistoryLimit ≤ 3（batch/v1 CronJob 无 historyLimit 字段）；157 个 CronJob 显式收紧并同步生效（bad=0），us-cluster-object-hygiene 挂 ops-cronjob-history-limit-20261224；A1 仍红（节点失联 + 失败作业，另案）。

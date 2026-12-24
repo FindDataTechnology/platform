@@ -22,6 +22,10 @@ import { request as httpRequest } from "node:http";
 import { connect } from "node:net";
 
 export const CHAT_GATEWAY_REST_PREFIXES = [
+  // Runtime readiness gate polled by 壹座 ChatPage (`useRuntimeReady`): without
+  // it `#/chat` never flips to ready and every prompt stays queued forever
+  // ("Waking the workspace…") because facet's own server has no /api/ready.
+  "/api/ready",
   "/api/chat-history",
   "/api/chat",
   "/api/clusters",
