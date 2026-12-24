@@ -90,3 +90,14 @@
 - GitOps：`fd-infra-deploy` `d1d8b5ee`（origin/main，仅 `all-services/prod/facet.yaml`；facets 独立清单不触平台四份联动钩子）→ gitee 镜像 `d1d8b5ee` → ArgoCD hard refresh → `deploy/facet` 1/1 Running `facet:facet-ec0d083`（轮询约 6m40s 拉镜像）。
 - in-pod（`facet-794c4f4b54-b5cj5`）：`/app/lib/rbac-wire.js`、`/app/lib/rbac-surface-alarm.js`、`/app/facet/rbac-routes.js` 在位（rbac-routes 11 处新标记、acp-chat 11 处报警标记）；前端 `index-CpuXqqHE.js` 含「全局默认档」「收紧为默认拒绝」；`PORT=3200`：`/api/health` 200、`/api/rbac/settings` 401、`/api/rbac/surface` 401、`/api/rbac/policies` 401、未知 `/api/rbac/nope` 404（路由已挂、登录门在前）；pod 内 import `aggregateSurface` 得 `ok=false unenforced=1 RBAC_SURFACE_UNENFORCED`、`matchBusinessRoute("POST","/api/acp-chat/sessions/abc/turn")` 得 `api:acp-chat/turn`。
 - 未滚：平台核心四份（platform/platform-demo/agent-runner-c/agent-runner-serving）仍留 `sha-4be1577` —— `cheap-7` NotReady、`platform`/`agent-runner-c` 旧 pod 卡 Terminating，bump 只会让 `agent-runner-serving` 走 Recreate 重新拉整片约 19 分钟停服；待节点恢复后再滚 `sha-ec0d083`。
+
+## 2026-12-25 第四轮：建队按偏好授予权限（team-builder us-tb-rbac-by-preference，本地迭代）
+
+用户「现在本地继续迭代吧，cheap7 流量没有了，今天 10 点会恢复」；按特殊处置 fix 车道在本地推进，不依赖 cheap-7，也不发新波次：
+
+1. **建队期 RBAC 编译**：新增 `lib/team-rbac.js`（纯函数）——模板 `fleet.rbac.{userPreferences,teamGrants}` + 岗位 `member.rbac` + pack `mcpServers[].allowTools` 四层取交集（`*`/`prefix*`/精确模式相交；工具面额外受 pack allowTools 约束）；未声明层不约束、空数组真实收窄到空。未知 action/字段/资源模式/未知声明段全部 fail-closed，报错带「待 agent-rbac 裁决」。
+2. **模板校验与实化**：`server/fleet-template.js` 接受并校验 `fleet.rbac` 与 `member.rbac`（未知项 code `team_rbac_unknown_permission`）；`server/fleet-provisioner.js` 在 `provisionFleetFromTemplate` 编译并随 `createMember` 落库 `fleet_members.rbac`（旧模板字节不变）。
+3. **运行期裁决与撤销**：`server/routes/fleets.js` 新增 `GET .../members/:mid/rbac`、`POST .../rbac/authorize`、`DELETE .../rbac`、`GET .../rbac/decisions`；裁决复用 `lib/rbac-decision.js` 的 `evaluate()`（默认拒绝）并落 `fleet_rbac_decisions`（principal/action/resource/verdict/reason 齐全）；撤销只改持久化生效权限，下一调用即时 `default-deny`，不登出/不换令牌；会话前后 allow/deny 记录可按岗位查。
+4. **存储**：`server/routes/fleets-db.js` 增 `fleet_members.rbac` 列 + `fleet_rbac_decisions` 表 + `appendRbacDecision/listRbacDecisions`；`scripts/platform-pg-migrate.sql` 同步列/表。
+
+验证（本地）：`node --test test/team-rbac-build.test.mjs test/team-rbac-routes.test.mjs` 全绿（A3 未知项拒收含「待 agent-rbac 裁决」；A1 四层交集只收窄；A1/A2 路由 E2E：from-template 编译落库 → authorize allow → 越界 403 → DELETE 撤销 → 下一调用 403 default-deny → decisions 含 allow 与 default-deny 相反判定）。
