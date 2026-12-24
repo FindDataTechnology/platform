@@ -12,7 +12,13 @@ import express from "express";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { AcpChatSession, registerAcpChatRoutes } from "./acp-chat.js";
+import {
+  AcpChatSession,
+  buildPromptBlocks,
+  extractMentionPaths,
+  registerAcpChatRoutes,
+  resolveWorkspaceMentions,
+} from "./acp-chat.js";
 
 const SILENT = { info() {}, warn() {}, error() {} };
 
@@ -44,6 +50,11 @@ rl.on("line", (line) => {
     if (text.includes("CANCEL")) {
       pending = { id: msg.id, sessionId };
       return;
+    }
+    if (text.includes("COMMANDS")) {
+      send({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update: { sessionUpdate: "available_commands_update", availableCommands: [{ name: "review", description: "Review code", input: { hint: "url" } }, { name: "/compact", description: "Compact" }] } } });
+      chunk("agent_message_chunk", "commands-ok");
+      return send({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } });
     }
     if (text.includes("READFILE")) {
       pending = { id: msg.id, sessionId, mode: "readfile" };
@@ -238,6 +249,39 @@ test("cancel() marks the in-flight turn cancelled and releases the session", asy
   }
 });
 
+test("buildPromptBlocks falls back to resource_link and embeds text/images only when supported", () => {
+  const { root, workspace } = makeTempRoot();
+  try {
+    const notePath = path.join(workspace, "note.txt");
+    const imagePath = path.join(workspace, "pixel.png");
+    fs.writeFileSync(notePath, "hello-block");
+    fs.writeFileSync(imagePath, Buffer.from([137, 80, 78, 71]));
+    const attachments = [
+      { name: "note.txt", path: notePath, mimeType: "text/plain", size: 11, kind: "text" },
+      { name: "pixel.png", path: imagePath, mimeType: "image/png", size: 4, kind: "image" },
+    ];
+    const links = buildPromptBlocks({ text: "看附件", attachments, capabilities: { promptCapabilities: {} } });
+    assert.deepEqual(links.map((b) => b.type), ["text", "resource_link", "resource_link"]);
+    assert.ok(links[1].uri.startsWith("file://"));
+    assert.equal(links[1].name, "note.txt");
+
+    const embedded = buildPromptBlocks({
+      text: "看附件",
+      attachments,
+      capabilities: { promptCapabilities: { image: true, embeddedContext: true } },
+    });
+    assert.deepEqual(embedded.map((b) => b.type), ["text", "resource", "image"]);
+    assert.equal(embedded[1].resource.text, "hello-block");
+    assert.equal(embedded[2].data, Buffer.from([137, 80, 78, 71]).toString("base64"));
+
+    assert.deepEqual(extractMentionPaths("看看 @note.txt 和 @sub/file.md。"), ["note.txt", "sub/file.md"]);
+    const mentions = resolveWorkspaceMentions("看看 @note.txt 和 @../outside.txt", workspace);
+    assert.deepEqual(mentions.map((m) => m.name), ["note.txt"]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("routes: auth, harness discovery, session CRUD, SSE turn, delete", async () => {
   const { root, workspace, agent } = makeTempRoot();
   const app = express();
@@ -297,6 +341,41 @@ test("routes: auth, harness discovery, session CRUD, SSE turn, delete", async ()
     assert.equal(created.harness, "claude-code");
     assert.equal(created.model, "claude-sonnet-4-5");
 
+    fs.writeFileSync(path.join(workspace, "note.txt"), "hello-upload");
+    const filesRes = await fetch(`${base}/api/acp-chat/sessions/${created.id}/files?q=note`, { headers });
+    assert.equal(filesRes.status, 200);
+    const filesBody = await filesRes.json();
+    assert.deepEqual(filesBody.files.map((file) => file.path), ["note.txt"]);
+
+    const form = new FormData();
+    form.append("file", new Blob(["hello upload\n"], { type: "text/plain" }), "hello.txt");
+    const uploadRes = await fetch(`${base}/api/acp-chat/sessions/${created.id}/uploads`, {
+      method: "POST",
+      headers: { "x-test-user": "u@local" },
+      body: form,
+    });
+    assert.equal(uploadRes.status, 201);
+    const upload = await uploadRes.json();
+    assert.equal(upload.name, "hello.txt");
+    assert.equal(upload.kind, "text");
+    const staged = path.join(workspace, ".facet", "uploads", created.id, upload.id, "hello.txt");
+    assert.equal(fs.readFileSync(staged, "utf8"), "hello upload\n");
+
+    const commandsRes = await fetch(`${base}/api/acp-chat/sessions/${created.id}/turn`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ text: "COMMANDS with file", attachments: [upload.id] }),
+    });
+    assert.equal(commandsRes.status, 200);
+    const commandEvents = await readSse(commandsRes);
+    assert.deepEqual(commandEvents.map((e) => e.event), ["commands", "delta", "done"]);
+    assert.deepEqual(commandEvents[0].data.commands.map((c) => c.name), ["review", "compact"]);
+    assert.equal(commandEvents[0].data.commands[0].input.hint, "url");
+    assert.equal(commandEvents[1].data.text, "commands-ok");
+    const commandsDetail = await (await fetch(`${base}/api/acp-chat/sessions/${created.id}`, { headers })).json();
+    assert.deepEqual(commandsDetail.availableCommands.map((c) => c.name), ["review", "compact"]);
+    assert.equal(commandsDetail.turns[0].attachments[0].name, "hello.txt");
+
     const turnRes = await fetch(`${base}/api/acp-chat/sessions/${created.id}/turn`, {
       method: "POST",
       headers,
@@ -310,15 +389,17 @@ test("routes: auth, harness discovery, session CRUD, SSE turn, delete", async ()
 
     const list = await (await fetch(`${base}/api/acp-chat/sessions`, { headers })).json();
     assert.equal(list.sessions.length, 1);
-    assert.equal(list.sessions[0].turnCount, 1);
+    assert.equal(list.sessions[0].turnCount, 2);
     assert.equal(list.sessions[0].running, false);
     assert.equal(list.sessions[0].lastStatus, "done");
 
     const detail = await (await fetch(`${base}/api/acp-chat/sessions/${created.id}`, { headers })).json();
-    assert.equal(detail.turns.length, 1);
-    assert.deepEqual(detail.turns[0].blocks.map((b) => b.kind), ["thinking", "toolTrail", "text"]);
-    assert.equal(detail.turns[0].blocks[1].status, "ok");
-    assert.equal(detail.turns[0].blocks[2].text, "工具完成");
+    assert.equal(detail.turns.length, 2);
+    assert.equal(detail.turns[0].attachments[0].name, "hello.txt");
+    assert.deepEqual(detail.turns[1].blocks.map((b) => b.kind), ["thinking", "toolTrail", "text"]);
+    assert.equal(detail.turns[1].blocks[1].status, "ok");
+    assert.equal(detail.turns[1].blocks[2].text, "工具完成");
+    assert.deepEqual(detail.turns[1].attachments, []);
 
     const gone = await fetch(`${base}/api/acp-chat/sessions/nope`, {
       method: "POST",
@@ -330,6 +411,7 @@ test("routes: auth, harness discovery, session CRUD, SSE turn, delete", async ()
     const del = await fetch(`${base}/api/acp-chat/sessions/${created.id}`, { method: "DELETE", headers });
     assert.equal(del.status, 200);
     assert.equal((await del.json()).deleted, true);
+    assert.equal(fs.existsSync(path.join(workspace, ".facet", "uploads", created.id)), false);
     assert.equal((await fetch(`${base}/api/acp-chat/sessions/${created.id}`, { headers })).status, 404);
     assert.equal(handle.size(), 0);
   } finally {
