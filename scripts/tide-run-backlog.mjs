@@ -84,7 +84,7 @@
 // Exit 4 means "codeable done, environment-gated tails pending" (env_gated_pending):
 // not a failure, and emphatically not "all done" either.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import os, { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -1640,6 +1640,68 @@ export function planDeliveryCommit({
 }
 
 /**
+ * planDeliveryCommit 的 skip 里，哪几条是「这一轮的修复被丢了」——不是「这轮
+ * 之前就脏」。只这两种越界原因进卡片 note：`pre_existing_dirt` 是别人的在途
+ * 改动，写进本卡 note 只会把证据淹进噪音。
+ */
+export function outsideWhitelistSkips(skipped = []) {
+  return (Array.isArray(skipped) ? skipped : []).filter((s) => {
+    const why = String(s?.why ?? "");
+    return why === "outside_whitelist" || why === "rename_from_outside_whitelist";
+  });
+}
+
+/**
+ * 纯文本：交付 skip 的卡片 note 正文（2.1）。
+ *
+ * 12-15 run 49508400227：实施岗正确修了 `fd-payments/test/credential-boundary.test.mjs`，
+ * collector 判 outside_whitelist 后**静默**丢掉——修复丢失，只在 pump 的 stderr
+ * 里留过一行，日志一滚就没了。把文件补进 commit 更坏（那是把越界改变化成合法
+ * 交付），所以留痕：卡片 note 是可 grep 的证词。
+ */
+export function deliverySkipNoteBody({ taskId = "", changeId = "", skipped = [], at = null } = {}) {
+  const when = at ?? new Date().toISOString();
+  const rows = (Array.isArray(skipped) ? skipped : [])
+    .filter((s) => s && typeof s.file === "string" && s.file)
+    .map((s) => `| \`${s.file}\` | ${String(s.why ?? "unknown")} |`);
+  return [
+    `## ${when} · ${taskId || "(task)"}${changeId ? ` · ${changeId}` : ""}`,
+    "",
+    "交付提交没带上这些文件（越界/改名越界）。补进去才是错——这里只留痕。",
+    "",
+    "| 文件 | 原因 |",
+    "| --- | --- |",
+    ...rows,
+    "",
+  ].join("\n");
+}
+
+/**
+ * 真写：把 skip 落到 `openspec/changes/<change>/notes/delivery-skipped.md`。
+ *
+ * 目标目录在卡自己的范围内（changeFace 永远进交付范围），下一轮该卡提交时会
+ * 把它带上——同 verify note 的处理方式。写不了就返回具名理由，不抛。
+ */
+export function writeDeliverySkipNote({ cwd, taskId = "", changeId = "", skipped = [], at = null } = {}) {
+  const files = (Array.isArray(skipped) ? skipped : []).filter((s) => s && typeof s.file === "string" && s.file);
+  if (files.length === 0) return { written: false, reason: "no_skipped" };
+  const change = String(changeId ?? "").trim();
+  if (!change || !/^[\w.-]+$/.test(change)) return { written: false, reason: "no_change" };
+  if (typeof cwd !== "string" || !cwd) return { written: false, reason: "no_cwd" };
+  const dir = path.join(cwd, "openspec", "changes", change, "notes");
+  const file = path.join(dir, "delivery-skipped.md");
+  try {
+    mkdirSync(dir, { recursive: true });
+    const fresh = !existsSync(file);
+    if (fresh) appendFileSync(file, "# 交付时未纳入提交的文件（collector 自动记，2.1）\n\n");
+    appendFileSync(file, deliverySkipNoteBody({ taskId, changeId: change, skipped: files, at }));
+    return { written: true, path: path.relative(cwd, file), count: files.length };
+  } catch (err) {
+    return { written: false, reason: "write_failed", error: String(err?.message ?? err) };
+  }
+}
+
+/**
  * 真跑：读 worktree → 过滤 → `git add -A -- <白名单路径>` → `git commit -- <同一批>`。
  * 返回结构化结果而不是抛：一个卡提交失败不该炸掉整条 wave，但必须大声报出来。
  */
@@ -1682,6 +1744,33 @@ export function commitDelivery({
   const plan = planDeliveryCommit({ dirty, baseline, whitelist, changeId, taskId });
   const base = { skipped: plan.skipped, subject: plan.subject, gateVerdict };
   if (plan.files.length === 0) return { committed: false, reason: "nothing_whitelisted", ...base };
+  // 2.1：越界丢掉的文件要在**本次交付提交里**留痕，不是提交完再写工作树。
+  // 旧行为（caller 在 commit 之后调 writeDeliverySkipNote）等「下一轮该卡提交时
+  // 带上」——可丢修复的卡往往当轮就终态（verify blocked / settle），根本没有下一轮；
+  // lane worktree 一删，note 连同证据一起消失，grep 不到（12-15 run 49508400227：
+  // `fd-payments/test/credential-boundary.test.mjs` 被 outside_whitelist 丢掉）。
+  // note 落在 `openspec/changes/<id>/notes/`，那正是 planDeliveryCommit 无条件追加
+  // 的 changeFace（永远在范围内），所以它和真交付走同一次 add/commit；越界文件本身
+  // 照旧不补进提交（补进去才是错）。
+  const lostSkips = outsideWhitelistSkips(plan.skipped);
+  let skipNote = null;
+  let skipNoteReason = null;
+  if (lostSkips.length > 0) {
+    const note = writeDeliverySkipNote({ cwd, taskId, changeId, skipped: lostSkips });
+    if (note.written) {
+      skipNote = note.path;
+      // 重试时 note 是上一轮已落盘、尚未提交的未跟踪文件：planDeliveryCommit 已把
+      // 它收进 files，再无脑 push 一次同一路径会出现两份（res.files 重复、commit
+      // body 的 files 数虚高）。
+      if (!plan.files.includes(note.path)) {
+        plan.files.push(note.path);
+        plan.pathspec.push(note.path);
+      }
+    } else {
+      skipNoteReason = note.reason ?? null;
+    }
+  }
+  Object.assign(base, { skipNote, skipNoteReason });
   try {
     // A worktree left mid-merge (spawn-time merge stopped on a conflict) makes
     // every pathspec commit illegal: "fatal: cannot do a partial commit during
@@ -1773,7 +1862,7 @@ export function commitDelivery({
       "commit", "-q", "--no-verify", "-m", plan.subject, "-m", body, "--", ...plan.pathspec,
     ], { encoding: "utf8" });
     const sha = String(gexec("git", ["-C", cwd, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }) ?? "").trim();
-    return { committed: true, sha, files: plan.files, skipped: plan.skipped, subject: plan.subject, gateVerdict };
+    return { committed: true, sha, files: plan.files, skipped: plan.skipped, subject: plan.subject, gateVerdict, skipNote, skipNoteCommitted: skipNote != null, skipNoteReason };
   } catch (err) {
     return { committed: false, reason: "git_failed", error: String(err?.message ?? err), ...base };
   }
@@ -7656,6 +7745,41 @@ const dispatchOneCard = async (task) => {
           // 越界/基线文件「没有」进 commit 这件事必须显式记下来：它是证据，
           // 不是静默丢弃——把越界文件补进 commit 才更坏。
           console.error(`[tide-run-backlog] ${task.taskId}: 未纳入交付提交 ${delivery.skipped.length} 个: ${delivery.skipped.map((s) => `${s.file}(${s.why})`).join(", ")}`);
+          // 2.1：stderr 会随 run 日志滚掉，卡片 note 才是能被 grep 到的痕迹。
+          // 只记「这一轮的修复被丢了」那两种原因；开跑前就脏的文件不进 note。
+          const lost = outsideWhitelistSkips(delivery.skipped);
+          if (lost.length > 0) {
+            try {
+              // note 已被 commitDelivery 落盘（`skipNote` = 盘上路径）：不再写第二遍，
+              // 否则同一轮出现两条一模一样的时间戳块。是否真进了提交只看
+              // `skipNoteCommitted`——落盘≠进 git，失败路径不冒充「已随提交」。
+              const writtenNote = typeof delivery.skipNote === "string" && delivery.skipNote ? delivery.skipNote : null;
+              const note = writtenNote
+                ? { written: true, path: writtenNote, count: lost.length, committed: delivery.skipNoteCommitted === true }
+                : writeDeliverySkipNote({
+                    cwd: taskCwd,
+                    taskId: task.taskId,
+                    changeId: writeFaceChange ?? task[TASK_FIELDS.changeId] ?? "",
+                    skipped: lost,
+                  });
+              if (note.written) {
+                console.error(`[tide-run-backlog] ${task.taskId}: skip 已记卡片 note ${note.path}（${note.count} 条越界文件）${note.committed ? "，随本次交付提交" : ""}`);
+              } else {
+                console.error(`[tide-run-backlog] ${task.taskId}: ⚠ skip note 未落（${note.reason}${note.error ? `: ${note.error}` : ""}）`);
+              }
+              recordTaskEvent(task.taskId, "task.delivery_skipped", {
+                detail: {
+                  change: writeFaceChange ?? task[TASK_FIELDS.changeId] ?? null,
+                  note: note.written ? note.path : null,
+                  noteReason: note.written ? null : note.reason,
+                  noteCommitted: note.committed === true,
+                  skipped: lost.slice(0, 50),
+                },
+              });
+            } catch (err) {
+              console.error(`[tide-run-backlog] ${task.taskId}: ⚠ skip note 步骤异常（不阻断）：${err?.message ?? err}`);
+            }
+          }
         }
         if (!delivery.committed && (delivery.reason === "git_failed" || delivery.reason === "status_failed")) {
           console.error(`[tide-run-backlog] ${task.taskId}: ✗ 交付提交失败（${delivery.reason}）—— worktree 变更仍未进分支: ${delivery.error}`);

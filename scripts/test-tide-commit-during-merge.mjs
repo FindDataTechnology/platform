@@ -115,6 +115,71 @@ test("merge 中（冲突未解）→ merge_conflicts_unresolved，不提交", ()
   assert.equal(git(work, ["log", "-1", "--pretty=%s"]), "lane change", "HEAD 不得前进");
 });
 
+test("交付丢掉的越界文件 → 卡片 note 进同一次交付提交（2.1 非静默）", () => {
+  // 12-15 run 49508400227：实施岗正确改了 fd-payments/test/credential-boundary.test.mjs，
+  // collector 判 outside_whitelist 丢掉——stderr 一滚就没了。note 只写工作树等于没留痕：
+  // lane worktree 会被删，丢修复的卡当轮就终态，没有「下一轮提交」会把它带上。
+  const work = mkRepo();
+  fs.mkdirSync(path.join(work, "doc"), { recursive: true });
+  fs.writeFileSync(path.join(work, "doc/notes.md"), "# card note\n");
+  fs.mkdirSync(path.join(work, "fd-payments/test"), { recursive: true });
+  fs.writeFileSync(path.join(work, "fd-payments/test/lost.test.mjs"), "// 这一轮的修复被丢掉\n");
+
+  const res = commitDelivery({
+    cwd: work,
+    taskId: "bl-demo",
+    changeId: "demo",
+    whitelist: ["doc/"],
+    baseline: [],
+    gate: { verdict: "pass" },
+  });
+
+  assert.equal(res.committed, true, JSON.stringify(res));
+  assert.equal(res.skipNote, "openspec/changes/demo/notes/delivery-skipped.md");
+  assert.equal(res.skipNoteCommitted, true, "落盘 ≠ 进提交：这个标记只在交付真成功时为 true");
+  const committed = git(work, ["show", "--name-only", "--pretty=format:", "HEAD"]).split("\n").filter(Boolean).sort();
+  assert.deepEqual(committed, ["doc/notes.md", "openspec/changes/demo/notes/delivery-skipped.md"]);
+  const note = fs.readFileSync(path.join(work, res.skipNote), "utf8");
+  assert.match(note, /fd-payments\/test\/lost\.test\.mjs/, "note 必须点名丢掉的那个文件");
+  assert.match(note, /outside_whitelist/, "note 必须写清丢掉的原因");
+  // 越界文件绝不进提交（补进去才是错），且仍在工作树里等人看（-uall 才列到文件级）
+  assert.ok(!committed.includes("fd-payments/test/lost.test.mjs"));
+  assert.ok(fs.existsSync(path.join(work, "fd-payments/test/lost.test.mjs")));
+  assert.match(git(work, ["status", "--porcelain", "-uall", "-z"]), /fd-payments\/test\/lost\.test\.mjs/);
+});
+
+test("重试交付：上一轮已落盘的 note 不重复记入 files（同一路径只出现一次）", () => {
+  // 上一轮 commitDelivery 落了 note 但提交被拒（repo gate / git 失败）：note 作为
+  // 未跟踪文件留在工作树，下一轮 dirty 已含它、planDeliveryCommit 按 changeFace
+  // 也会把它收进 files；再无条件 push 一次同一路径会让 res.files 出现两份
+  // （commit body 的 files 数虚高）。
+  const work = mkRepo();
+  fs.mkdirSync(path.join(work, "doc"), { recursive: true });
+  fs.writeFileSync(path.join(work, "doc/notes.md"), "# card note\n");
+  fs.mkdirSync(path.join(work, "fd-payments/test"), { recursive: true });
+  fs.writeFileSync(path.join(work, "fd-payments/test/lost.test.mjs"), "// 这一轮的修复被丢掉\n");
+  const notePath = "openspec/changes/demo/notes/delivery-skipped.md";
+  fs.mkdirSync(path.join(work, "openspec/changes/demo/notes"), { recursive: true });
+  fs.writeFileSync(path.join(work, notePath), "# 交付时未纳入提交的文件（collector 自动记，2.1）\n\n## prior attempt\n");
+
+  const res = commitDelivery({
+    cwd: work,
+    taskId: "bl-demo",
+    changeId: "demo",
+    whitelist: ["doc/"],
+    baseline: [],
+    gate: { verdict: "pass" },
+  });
+
+  assert.equal(res.committed, true, JSON.stringify(res));
+  assert.equal(res.skipNote, notePath);
+  assert.equal(res.skipNoteCommitted, true);
+  assert.equal(res.files.filter((f) => f === notePath).length, 1, "同一路径不得在 files 里记两遍");
+  const committed = git(work, ["show", "--name-only", "--pretty=format:", "HEAD"]).split("\n").filter(Boolean).sort();
+  assert.deepEqual(committed, ["doc/notes.md", notePath]);
+  assert.match(fs.readFileSync(path.join(work, notePath), "utf8"), /fd-payments\/test\/lost\.test\.mjs/);
+});
+
 test("merge 收尾时暂存区有白名单外文件 → merge_stage_outside_whitelist，不提交", () => {
   // 2026-12-17 事故形状：lane 对 stale main 的 merge 把 620 个外部文件带进暂存区，
   // 直接 `commit --no-edit` 会把整棵旧树倒灌进交付。收尾前必须按白名单拒收。

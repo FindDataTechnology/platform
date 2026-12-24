@@ -39,7 +39,19 @@ type Decision = {
 };
 
 const ACTIONS = ["read", "create", "update", "delete", "call"] as const;
-const KINDS = ["user", "agent", "team", "service"] as const;
+const KINDS = ["user", "agent", "team", "role", "service"] as const;
+
+type ViewResource = {
+  resource: string;
+  title: string;
+  kind: string;
+  actions: { action: string; label: string; allowed?: boolean; schema?: unknown }[];
+  allowedActions?: string[];
+};
+type Views = {
+  human?: { resources: ViewResource[] };
+  agent?: { resources: ViewResource[] };
+};
 
 const verdictTone: Record<string, string> = {
   allow: "text-emerald-600",
@@ -66,9 +78,14 @@ export function RbacView() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const [viewQuery, setViewQuery] = useState({ principal: "agent:", teamId: "", roleId: "" });
+  const [projection, setProjection] = useState<{ host: Views; self: Views } | null>(null);
+  const [mcpCount, setMcpCount] = useState<number | null>(null);
+
   const [form, setForm] = useState({
     kind: "user" as (typeof KINDS)[number],
     principalId: "*",
+    teamId: "",
     resource: "/api/*",
     actions: ["create", "update", "delete"] as string[],
     effect: "deny" as "allow" | "deny",
@@ -94,6 +111,28 @@ export function RbacView() {
     void load();
   }, [load]);
 
+  const loadProjection = async () => {
+    setBusy(true);
+    try {
+      const qs = new URLSearchParams({
+        principal: viewQuery.principal,
+        ...(viewQuery.teamId ? { teamId: viewQuery.teamId } : {}),
+        ...(viewQuery.roleId ? { roleId: viewQuery.roleId } : {}),
+      });
+      const [v, t] = await Promise.all([
+        jfetch(`/api/rbac/views?${qs.toString()}`),
+        jfetch(`/api/rbac/mcp-tools?${qs.toString()}`),
+      ]);
+      setProjection({ host: v?.human, self: v?.agent });
+      setMcpCount((t?.tools ?? []).length);
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const live = useMemo(() => policies.filter((p) => !p.revokedAt), [policies]);
   const enforced = useMemo(() => live.filter((p) => p.mode === "enforce"), [live]);
 
@@ -104,6 +143,7 @@ export function RbacView() {
         method: "POST",
         body: JSON.stringify({
           principal: { kind: form.kind, id: form.principalId || "*" },
+          ...(form.kind === "role" && form.teamId ? { teamId: form.teamId } : {}),
           resource: form.resource,
           actions: form.actions,
           effect: form.effect,
@@ -186,6 +226,17 @@ export function RbacView() {
               placeholder="email / agent id / team id"
             />
           </label>
+          {form.kind === "role" && (
+            <label className="text-sm space-y-1">
+              <span className="block text-muted-foreground">团队 id（岗位声明只能是团队授权子集）</span>
+              <input
+                className="w-full rounded border px-2 py-1.5 bg-transparent"
+                value={form.teamId}
+                onChange={(e) => setForm({ ...form, teamId: e.target.value })}
+                placeholder="legal"
+              />
+            </label>
+          )}
           <label className="text-sm space-y-1">
             <span className="block text-muted-foreground">资源（* / 前缀:* / 精确）</span>
             <input
@@ -250,6 +301,90 @@ export function RbacView() {
             保存
           </button>
         </div>
+      </section>
+
+      <section className="rounded-lg border p-4 space-y-3">
+        <div className="space-y-1">
+          <h2 className="font-medium">视图投影（同一策略：人类视图 vs Agent 视图）</h2>
+          <p className="text-xs text-muted-foreground">
+            人类视图列出全部资源并标 allowed；Agent 视图只返回被允许的「资源 × 动作」，每条入参 schema 来自资源动作定义。
+          </p>
+        </div>
+        <div className="flex flex-wrap items-end gap-3 text-sm">
+          <label className="space-y-1">
+            <span className="block text-muted-foreground">主体（kind:id）</span>
+            <input
+              className="w-56 rounded border px-2 py-1.5 bg-transparent"
+              value={viewQuery.principal}
+              onChange={(e) => setViewQuery({ ...viewQuery, principal: e.target.value })}
+              placeholder="agent:legal-bot"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="block text-muted-foreground">团队 id（可选）</span>
+            <input
+              className="w-32 rounded border px-2 py-1.5 bg-transparent"
+              value={viewQuery.teamId}
+              onChange={(e) => setViewQuery({ ...viewQuery, teamId: e.target.value })}
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="block text-muted-foreground">岗位 id（可选）</span>
+            <input
+              className="w-32 rounded border px-2 py-1.5 bg-transparent"
+              value={viewQuery.roleId}
+              onChange={(e) => setViewQuery({ ...viewQuery, roleId: e.target.value })}
+            />
+          </label>
+          <button className="rounded border px-3 py-1.5" disabled={busy || !viewQuery.principal.includes(":")} onClick={() => void loadProjection()}>
+            看投影
+          </button>
+          {mcpCount !== null && <span className="text-muted-foreground">MCP 工具数：{mcpCount}</span>}
+        </div>
+        {projection ? (
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-2">
+              <h3 className="text-sm font-medium">Agent 能力视图（只有 R × A）</h3>
+              {(projection.self?.resources ?? []).length === 0 && (
+                <p className="text-sm text-muted-foreground">该主体当前没有被允许的资源动作。</p>
+              )}
+              {(projection.self?.resources ?? []).map((r) => (
+                <div key={r.resource} className="rounded border p-2 text-sm">
+                  <div className="font-mono text-xs">{r.resource}</div>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {r.actions.map((a) => (
+                      <span key={a.action} className="rounded bg-muted px-1.5 py-0.5 text-xs" title={a.schema ? JSON.stringify(a.schema) : ""}>
+                        {a.action} · {a.label}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="space-y-2">
+              <h3 className="text-sm font-medium">人类视图（资源与动作位全在，标 allowed）</h3>
+              {(projection.host?.resources ?? []).map((r) => (
+                <div key={r.resource} className="rounded border p-2 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-xs">{r.resource}</span>
+                    <span className="text-xs text-muted-foreground">
+                      可 {r.actions.filter((a) => a.allowed).map((a) => a.action).join(",") || "—"}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {r.actions.map((a) => (
+                      <span key={a.action} className={`rounded px-1.5 py-0.5 text-xs ${a.allowed ? "bg-emerald-100 text-emerald-700" : "bg-muted text-muted-foreground"}`}>
+                        {a.action}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">填一个主体后点「看投影」，这里按当前生效策略现算两份视图。</p>
+        )}
       </section>
 
       <section className="rounded-lg border">
