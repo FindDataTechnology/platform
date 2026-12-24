@@ -59,6 +59,11 @@ const LS = {
   session: "facet.acpChat.lastSessionId",
 };
 
+// Matches the facet upload route ceiling; a 16 kHz mono PCM WAV is ~32 KB/s,
+// so the 10-minute auto-stop stays comfortably below it.
+const MAX_RECORDING_BYTES = 20 * 1024 * 1024;
+const MAX_RECORDING_MS = 10 * 60 * 1000;
+
 function readLs(key: string): string {
   try {
     return window.localStorage.getItem(key) ?? "";
@@ -276,6 +281,7 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
   const [streaming, setStreaming] = useState<Record<string, boolean>>({});
   const [voiceAvailable, setVoiceAvailable] = useState(false);
   const [voiceState, setVoiceState] = useState<ComposerVoiceState>({ phase: "idle", error: null, available: false, supported: false });
+  const [audioRecordingState, setAudioRecordingState] = useState<ComposerVoiceState>({ phase: "idle", error: null });
   const controllersRef = useRef<Record<string, AbortController>>({});
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -289,9 +295,12 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
   const ensureSessionRef = useRef<() => Promise<string>>(async () => {
     throw new Error("ACP 对话尚未初始化");
   });
+  const ensureSessionPromiseRef = useRef<Promise<string> | null>(null);
   const refreshVoiceStatusRef = useRef<() => Promise<void>>(async () => {});
   const insertTranscriptRef = useRef<(text: string) => void>(() => {});
   const recorderRef = useRef<VoiceRecorder<BlobLike> | null>(null);
+  const audioRecorderRef = useRef<VoiceRecorder<BlobLike> | null>(null);
+  const attachmentsRef = useRef<{ addFiles: (files: readonly File[]) => void } | null>(null);
 
   const activeSession = useMemo(
     () => (activeId ? sessions.find((s) => s.id === activeId) ?? null : null),
@@ -337,6 +346,7 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
       };
     },
   });
+  attachmentsRef.current = attachments;
 
   insertTranscriptRef.current = (text) => {
     const next = composeTranscript(draftRef.current, text);
@@ -372,10 +382,60 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
   }
   const recorder = recorderRef.current;
 
+  // Recordings are staged through the same attachment pipeline as picked files:
+  // the recorded WAV becomes an audio attachment (never silently discarded),
+  // so the agent receives the actual recording rather than only a transcript.
+  if (audioRecorderRef.current === null) {
+    audioRecorderRef.current = new VoiceRecorder<BlobLike>({
+      adapter: createBrowserRecorderAdapter(),
+      autoStopMs: MAX_RECORDING_MS,
+      preflight: (take) =>
+        take.artifact.size > MAX_RECORDING_BYTES
+          ? { ok: false, reason: "录音过大（最大 20MB）" }
+          : { ok: true },
+      upload: async (take) => {
+        const blob = take.artifact as unknown as Blob;
+        const name = take.fileName || "recording.wav";
+        const file = new File([blob], name, { type: blob.type || "audio/wav" });
+        attachmentsRef.current?.addFiles([file]);
+        return { text: "" };
+      },
+      insert: () => {},
+      onPhase: (phase, failure) => {
+        if (phase === "error") {
+          const message =
+            failure?.code === "permission_denied"
+              ? "没有麦克风权限，请在浏览器中允许后重试"
+              : failure?.message || "录音失败";
+          setAudioRecordingState((prev) => ({ ...prev, phase: "error", error: message }));
+          return;
+        }
+        setAudioRecordingState((prev) => ({
+          ...prev,
+          phase: phase === "recording" ? "recording" : phase === "transcribing" ? "transcribing" : "idle",
+          error: null,
+        }));
+      },
+    });
+  }
+  const audioRecorder = audioRecorderRef.current;
+
   const toggleVoice = () => {
     if (!recorder) return;
     if (recorder.phase() === "recording") void recorder.stop();
-    else if (recorder.phase() !== "transcribing") void recorder.start();
+    else if (recorder.phase() !== "transcribing") {
+      if (audioRecorder && audioRecorder.phase() !== "idle" && audioRecorder.phase() !== "error") return;
+      void recorder.start();
+    }
+  };
+
+  const toggleAudioRecording = () => {
+    if (!audioRecorder) return;
+    if (audioRecorder.phase() === "recording") void audioRecorder.stop();
+    else if (audioRecorder.phase() !== "transcribing") {
+      if (recorder.phase() !== "idle" && recorder.phase() !== "error") return;
+      void audioRecorder.start();
+    }
   };
 
   useEffect(() => {
@@ -385,6 +445,7 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
   useEffect(() => {
     return () => {
       void recorderRef.current?.cancel();
+      void audioRecorderRef.current?.cancel();
     };
   }, []);
 
@@ -499,33 +560,44 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
 
   const ensureSession = async (): Promise<string> => {
     if (activeIdRef.current) return activeIdRef.current;
-    const cfg = configRef.current;
-    const chosen = cfg.harnesses.find((h) => h.id === cfg.harness);
-    if (!chosen?.installed) {
-      const message = "请先选择本机已安装的 ACP harness";
-      setNotice(message);
-      throw new Error(message);
+    // Multiple files staged in parallel (or a file picked while a first turn
+    // is being sent) must all land in ONE lazily created session.
+    if (ensureSessionPromiseRef.current) return ensureSessionPromiseRef.current;
+    const task = (async () => {
+      const cfg = configRef.current;
+      const chosen = cfg.harnesses.find((h) => h.id === cfg.harness);
+      if (!chosen?.installed) {
+        const message = "请先选择本机已安装的 ACP harness";
+        setNotice(message);
+        throw new Error(message);
+      }
+      const targetCwd = cfg.cwd.trim() || cfg.defaultCwd;
+      if (!targetCwd) {
+        const message = "请填写工作目录";
+        setNotice(message);
+        throw new Error(message);
+      }
+      const created = await createAcpSession({
+        harness: cfg.harness,
+        cwd: targetCwd,
+        model: cfg.model.trim() || null,
+      });
+      activeIdRef.current = created.id;
+      setSessions((prev) => [created, ...prev.filter((s) => s.id !== created.id)]);
+      setTurnsBySession((prev) => ({ ...prev, [created.id]: [] }));
+      setCommandsBySession((prev) => ({ ...prev, [created.id]: [] }));
+      setActiveId(created.id);
+      writeLs(LS.session, created.id);
+      writeLs(LS.harness, created.harness);
+      writeLs(LS.cwd, created.cwd);
+      return created.id;
+    })();
+    ensureSessionPromiseRef.current = task;
+    try {
+      return await task;
+    } finally {
+      if (ensureSessionPromiseRef.current === task) ensureSessionPromiseRef.current = null;
     }
-    const targetCwd = cfg.cwd.trim() || cfg.defaultCwd;
-    if (!targetCwd) {
-      const message = "请填写工作目录";
-      setNotice(message);
-      throw new Error(message);
-    }
-    const created = await createAcpSession({
-      harness: cfg.harness,
-      cwd: targetCwd,
-      model: cfg.model.trim() || null,
-    });
-    activeIdRef.current = created.id;
-    setSessions((prev) => [created, ...prev.filter((s) => s.id !== created.id)]);
-    setTurnsBySession((prev) => ({ ...prev, [created.id]: [] }));
-    setCommandsBySession((prev) => ({ ...prev, [created.id]: [] }));
-    setActiveId(created.id);
-    writeLs(LS.session, created.id);
-    writeLs(LS.harness, created.harness);
-    writeLs(LS.cwd, created.cwd);
-    return created.id;
   };
   ensureSessionRef.current = ensureSession;
 
@@ -1078,13 +1150,19 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
               onAddFiles: attachments.addFiles,
               onRemove: attachments.remove,
               onRetry: attachments.retry,
-              accept: "image/*,.txt,.md,.json,.csv,.pdf,.ts,.tsx,.js,.jsx,.py,.go,.rs,.yaml,.yml,.log,text/*",
             }}
             voice={{
               ...voiceState,
               available: voiceAvailable && voiceState.available !== false,
               onToggle: toggleVoice,
               onDismissError: () => setVoiceState((prev) => ({ ...prev, phase: "idle", error: null })),
+            }}
+            audioRecording={{
+              ...audioRecordingState,
+              available: recordingSupported(),
+              supported: recordingSupported(),
+              onToggle: toggleAudioRecording,
+              onDismissError: () => setAudioRecordingState((prev) => ({ ...prev, phase: "idle", error: null })),
             }}
             textareaRef={textareaRef}
             textareaTestId="acp-input"
@@ -1104,6 +1182,10 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
               voiceStop: "停止录音",
               voiceRequesting: "正在请求麦克风…",
               voiceTranscribing: "正在转写…",
+              audioRecord: "录音（作为附件发送）",
+              audioStop: "停止录音并上传",
+              audioRequesting: "正在请求麦克风…",
+              audioUploading: "正在上传录音…",
               uploading: "上传中",
               uploadError: "上传失败",
               removeAttachment: "移除附件",

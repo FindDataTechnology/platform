@@ -249,34 +249,138 @@ test("cancel() marks the in-flight turn cancelled and releases the session", asy
   }
 });
 
-test("buildPromptBlocks falls back to resource_link and embeds text/images only when supported", () => {
+function makeStoredZip(entries) {
+  const chunks = [];
+  const central = [];
+  let offset = 0;
+  for (const { name, data } of entries) {
+    const nameBuf = Buffer.from(name, "utf8");
+    const dataBuf = Buffer.from(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x800, 6);
+    local.writeUInt16LE(0, 8);
+    local.writeUInt32LE(dataBuf.length, 18);
+    local.writeUInt32LE(dataBuf.length, 22);
+    local.writeUInt16LE(nameBuf.length, 26);
+    local.writeUInt16LE(0, 28);
+    chunks.push(local, nameBuf, dataBuf);
+    const cd = Buffer.alloc(46);
+    cd.writeUInt32LE(0x02014b50, 0);
+    cd.writeUInt16LE(20, 4);
+    cd.writeUInt16LE(20, 6);
+    cd.writeUInt16LE(0x800, 8);
+    cd.writeUInt16LE(0, 10);
+    cd.writeUInt32LE(dataBuf.length, 20);
+    cd.writeUInt32LE(dataBuf.length, 24);
+    cd.writeUInt16LE(nameBuf.length, 28);
+    cd.writeUInt32LE(offset, 42);
+    central.push(cd, nameBuf);
+    offset += local.length + nameBuf.length + dataBuf.length;
+  }
+  const cdBuf = Buffer.concat(central);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(cdBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  return Buffer.concat([...chunks, cdBuf, eocd]);
+}
+
+test("buildPromptBlocks inlines text/docs/transcripts for text-only ACP agents and embeds only declared capabilities", () => {
   const { root, workspace } = makeTempRoot();
   try {
     const notePath = path.join(workspace, "note.txt");
     const imagePath = path.join(workspace, "pixel.png");
+    const audioPath = path.join(workspace, "clip.wav");
+    const docxPath = path.join(workspace, "report.docx");
+    const zipPath = path.join(workspace, "project.zip");
     fs.writeFileSync(notePath, "hello-block");
     fs.writeFileSync(imagePath, Buffer.from([137, 80, 78, 71]));
+    fs.writeFileSync(audioPath, Buffer.from("RIFF-audio-bytes"));
+    fs.writeFileSync(
+      docxPath,
+      makeStoredZip([
+        {
+          name: "word/document.xml",
+          data: '<w:document><w:body><w:p><w:r><w:t>Facet upload test document</w:t></w:r></w:p></w:body></w:document>',
+        },
+      ]),
+    );
+    fs.writeFileSync(zipPath, makeStoredZip([{ name: "note.txt", data: "archive note" }]));
     const attachments = [
       { name: "note.txt", path: notePath, mimeType: "text/plain", size: 11, kind: "text" },
       { name: "pixel.png", path: imagePath, mimeType: "image/png", size: 4, kind: "image" },
+      {
+        name: "clip.wav",
+        path: audioPath,
+        mimeType: "audio/wav",
+        size: 16,
+        kind: "audio",
+        transcript: "这是录音转写",
+      },
+      {
+        name: "report.docx",
+        path: docxPath,
+        mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        size: fs.statSync(docxPath).size,
+        kind: "binary",
+      },
+      { name: "project.zip", path: zipPath, mimeType: "application/zip", size: fs.statSync(zipPath).size, kind: "binary" },
     ];
-    const links = buildPromptBlocks({ text: "看附件", attachments, capabilities: { promptCapabilities: {} } });
-    assert.deepEqual(links.map((b) => b.type), ["text", "resource_link", "resource_link"]);
-    assert.ok(links[1].uri.startsWith("file://"));
-    assert.equal(links[1].name, "note.txt");
+
+    const fallback = buildPromptBlocks({
+      text: "看附件",
+      attachments,
+      capabilities: { promptCapabilities: {} },
+      cwd: workspace,
+    });
+    assert.deepEqual(fallback.map((b) => b.type), ["text", "text", "text", "text", "text", "text"]);
+    assert.match(fallback[1].text, /hello-block/);
+    assert.match(fallback[1].text, /工作区路径：note\.txt/);
+    assert.match(fallback[2].text, /pixel\.png/);
+    assert.match(fallback[3].text, /这是录音转写/);
+    assert.match(fallback[4].text, /Facet upload test document/);
+    assert.match(fallback[5].text, /note\.txt/);
+    assert.match(fallback[5].text, /archive note/);
 
     const embedded = buildPromptBlocks({
       text: "看附件",
       attachments,
       capabilities: { promptCapabilities: { image: true, embeddedContext: true } },
     });
-    assert.deepEqual(embedded.map((b) => b.type), ["text", "resource", "image"]);
+    assert.deepEqual(embedded.map((b) => b.type), ["text", "resource", "image", "text", "text", "text"]);
     assert.equal(embedded[1].resource.text, "hello-block");
     assert.equal(embedded[2].data, Buffer.from([137, 80, 78, 71]).toString("base64"));
+
+    const withAudio = buildPromptBlocks({
+      text: "听录音",
+      attachments,
+      capabilities: { promptCapabilities: { audio: true } },
+    });
+    assert.deepEqual(withAudio.map((b) => b.type), ["text", "text", "text", "audio", "text", "text"]);
+    assert.equal(withAudio[3].mimeType, "audio/wav");
+    assert.equal(withAudio[3].data, Buffer.from("RIFF-audio-bytes").toString("base64"));
+
+    const limited = buildPromptBlocks({
+      text: "",
+      attachments: [
+        { name: "note.txt", path: notePath, mimeType: "text/plain", size: 11, kind: "text" },
+        { name: "clip.wav", path: audioPath, mimeType: "audio/wav", size: 16, kind: "audio", transcript: "第二段转写" },
+      ],
+      capabilities: { promptCapabilities: {} },
+      maxAttachmentTextBytes: 40,
+    });
+    assert.equal(limited.length, 2);
+    assert.ok(Buffer.byteLength(`${limited[0].text}${limited[1].text}`, "utf8") < 400);
 
     assert.deepEqual(extractMentionPaths("看看 @note.txt 和 @sub/file.md。"), ["note.txt", "sub/file.md"]);
     const mentions = resolveWorkspaceMentions("看看 @note.txt 和 @../outside.txt", workspace);
     assert.deepEqual(mentions.map((m) => m.name), ["note.txt"]);
+    const mentionBlocks = buildPromptBlocks({ text: "看看 @note.txt", mentions, capabilities: { promptCapabilities: {} }, cwd: workspace });
+    assert.match(mentionBlocks[1].text, /hello-block/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -360,6 +464,31 @@ test("routes: auth, harness discovery, session CRUD, SSE turn, delete", async ()
     assert.equal(upload.kind, "text");
     const staged = path.join(workspace, ".facet", "uploads", created.id, upload.id, "hello.txt");
     assert.equal(fs.readFileSync(staged, "utf8"), "hello upload\n");
+
+    const docxForm = new FormData();
+    docxForm.append("file", new Blob(["PK-docx"], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }), "report.docx");
+    const docxRes = await fetch(`${base}/api/acp-chat/sessions/${created.id}/uploads`, {
+      method: "POST",
+      headers: { "x-test-user": "u@local" },
+      body: docxForm,
+    });
+    assert.equal(docxRes.status, 201);
+    const docx = await docxRes.json();
+    assert.equal(docx.kind, "binary");
+    assert.match(docx.mimeType, /wordprocessingml/);
+
+    const audioForm = new FormData();
+    audioForm.append("file", new Blob(["RIFF-audio"], { type: "audio/wav" }), "recording.wav");
+    const audioRes = await fetch(`${base}/api/acp-chat/sessions/${created.id}/uploads`, {
+      method: "POST",
+      headers: { "x-test-user": "u@local" },
+      body: audioForm,
+    });
+    assert.equal(audioRes.status, 201);
+    const audio = await audioRes.json();
+    assert.equal(audio.kind, "audio");
+    assert.equal(audio.mimeType, "audio/wav");
+    assert.ok(fs.existsSync(path.join(workspace, ".facet", "uploads", created.id, audio.id, "recording.wav")));
 
     const commandsRes = await fetch(`${base}/api/acp-chat/sessions/${created.id}/turn`, {
       method: "POST",

@@ -12,6 +12,9 @@ export interface ComposerVoiceButtonProps {
     voiceRequesting?: string;
     voiceTranscribing?: string;
   };
+  /** Distinguishes the voice-input and audio-recording controls in tests. */
+  testId?: string;
+  icon?: "microphone" | "audio";
 }
 
 function MicIcon() {
@@ -20,6 +23,18 @@ function MicIcon() {
       <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
       <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
       <path d="M12 19v3" />
+    </svg>
+  );
+}
+
+function AudioIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 10v4" />
+      <path d="M8 6v12" />
+      <path d="M12 3v18" />
+      <path d="M16 7v10" />
+      <path d="M20 10v4" />
     </svg>
   );
 }
@@ -33,7 +48,7 @@ function StopIcon() {
 }
 
 export function ComposerVoiceButton(props: ComposerVoiceButtonProps) {
-  const { voice, labels } = props;
+  const { voice, labels, testId, icon = "microphone" } = props;
   if (voice.available === false || voice.supported === false) return null;
   const { phase } = voice;
   const busy = phase === "requesting" || phase === "transcribing";
@@ -53,11 +68,19 @@ export function ComposerVoiceButton(props: ComposerVoiceButtonProps) {
       title={voice.error || label}
       aria-pressed={recording}
       disabled={busy}
-      data-testid="composer-voice-button"
+      data-testid={testId ?? "composer-voice-button"}
       data-phase={phase}
       onClick={voice.onToggle}
     >
-      {busy ? <span className="fd-chat-composer-spinner" aria-hidden="true" /> : recording ? <StopIcon /> : <MicIcon />}
+      {busy ? (
+        <span className="fd-chat-composer-spinner" aria-hidden="true" />
+      ) : recording ? (
+        <StopIcon />
+      ) : icon === "audio" ? (
+        <AudioIcon />
+      ) : (
+        <MicIcon />
+      )}
     </button>
   );
 }
