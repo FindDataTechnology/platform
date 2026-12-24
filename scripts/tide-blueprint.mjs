@@ -454,6 +454,16 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
           }
           continue;
         }
+        // A cancelled card is not a verdict source: the ledger records cancel
+        // as `countsAsFailure: false` (task.transition event) — it is an
+        // abandoned attempt, not a judgement. Measured 2026-12-25:
+        // memory-recall-bench's ghost card in paas-tide (`bl-memory-recall-bench`,
+        // cancelled) blocked on "change directory incomplete" (a notes-only
+        // half-tree) and shadowed fd-memory's real pass/pass row, leaving
+        // us-ym-recall-quality blocked. Skipping cancelled cards drops the
+        // ghost row (no gate, no repo/review attribution) so the change id is
+        // claimed only by the wave that actually ran it.
+        if (String(task?.status ?? "").toLowerCase() === "cancelled") continue;
         const changeId = String(task?.changeId ?? "").trim();
         if (!changeId) continue;
         const repoId = repoIdForPath(task?.repo, { repos, self, root }) ?? self;
