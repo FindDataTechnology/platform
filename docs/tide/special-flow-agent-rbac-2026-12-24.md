@@ -208,3 +208,10 @@
 2. **策略与 shadow**：`plan` 写 10 条策略（viewer 2 / operator 4 / admin 4）；viewer 读 200 allow；viewer 写带有效业务令牌仍转发且 `x-rbac-verdict=deny, x-rbac-mode=shadow`（真实登记 `shadow-blocked`）；operator 写 200 allow（登记 `shadow-allowed`）。
 3. **切 enforce + 三项实证**：清单 `mode/rollout.stage=enforce`、`identity.require=true`；viewer GET 200 allow（2 条）；viewer POST 403 `RBAC_DENIED` 且再读仍 2 条（无 `enforce-blocked`）；operator POST 200 `created` 且再读 3 条（出现 `enforce-allowed`）；撤销 `shop-directory-viewer-get-directory-shops` 下一 GET 403、恢复同 ID 下一 GET 200 allow。
 4. **覆盖与验证**：`RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0`，enforce 5 个：`erp / agriculture / restaurant / hotel / shop-directory`；`node --test test/rbac-*.test.mjs` 85/85。
+
+## 2026-12-25 第十四轮：Node/Express 独立仓 fd-knowledge 完成 shadow → enforce
+
+1. **真实上游**：`fd-knowledge` 以零依赖 SQLite 模式跑在 8104（数据 `/tmp/knowledge-rbac-pilot`，空知识包起步）；`rbac-proxy` 3195。
+2. **策略与 shadow**：`plan` 写 121 条策略（viewer 23 / operator 47 / admin 51）；viewer 读 200 allow；viewer POST pages 转发且 201 + `x-rbac-verdict=deny, x-rbac-mode=shadow`（影子建 `shadow-blocked-know`）；operator POST 201 allow（`shadow-allowed-know`）。
+3. **切 enforce + 三项实证**：viewer GET health 200 allow（conceptCount=2）；viewer POST 403 `RBAC_DENIED` 且 pages 仍 2 条（无 `enforce-blocked-know`）；operator POST 201（`enforce-allowed-know`）且 pages 3 条；撤销 `knowledge-viewer-get-api-knowledge-health` 下一 GET 403、恢复同 ID 下一 GET 200 allow。
+4. **覆盖与验证**：`RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0`，enforce 6 个；`node --test test/rbac-*.test.mjs` 85/85。

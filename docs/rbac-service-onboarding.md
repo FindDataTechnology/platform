@@ -188,7 +188,7 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 | `zhesi` | gov-politics | external | shadow | 20（立场卡/综合/循环/契约） | `fd-zhesi` 20/20 |
 | `juchuang` | video-creation / video-generation | external | shadow | 77（剧本/流水线/账本/质量/内核） | `fd-juchuang` 77/77 |
 | `wanxing` | wanxing / wanxing-runtime | external | shadow | 86（对话/控制台/部署/任务/A2A/设备/邮箱） | `fd-wanxing` 86/86 |
-| `knowledge` | document-processing | external | shadow | 51（知识页/检索/审核/发布） | `fd-knowledge` 51/51（Express 正则参数规范化） |
+| `knowledge` | document-processing | external | **enforce**（2026-12-25） | 51（知识页/检索/审核/发布） | `fd-knowledge` 51/51（Express 正则参数规范化）；`identity.require=true` |
 | `open-data-control` | crawl-platform | external | shadow | 9（scope / edge 控制面） | `fd-open-data-mcp` 9/9 |
 | `wire` | data-intelligence | external | shadow | 285（数据集/实体/数据面/市场/管线/质量/溯源） | `fd-wire` 285/285 |
 | `edu-lti` | education | external | shadow | 3（LTI 登录/launch/深链） | `fd-industry-data` 3/3 |
@@ -245,6 +245,20 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
   - operator `POST` → 200 `created`；再读 3 条、出现 `enforce-allowed`；
   - 撤销 `shop-directory-viewer-get-directory-shops` → 下一 GET 立即 403；重新 POST 同 ID → 下一 GET 恢复 200 allow。
 - 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory` 共 5/20。
+
+### 6.5 跨仓库 enforce 试点：知识库 fd-knowledge（2026-12-25）
+
+`fd-knowledge` 是 Node/Express、零依赖 SQLite 模式的独立仓库，用来验证代理机制在 Node 服务上同样成立：
+
+- 真实上游：`node src/cli.js serve --port 8104 --data-dir /tmp/knowledge-rbac-pilot`（空知识包起步）；`rbac-proxy` 3195。
+- 策略落库：`plan --service knowledge --json` 写入 121 条角色策略（viewer 23 / operator 47 / admin 51）。
+- shadow 观察：viewer `GET /api/knowledge/health` 200 allow；viewer `POST /api/knowledge/pages` 转发上游且 201 + `x-rbac-verdict=deny, x-rbac-mode=shadow`（影子建了 `shadow-blocked-know`）；operator 写 201 allow（`shadow-allowed-know`）。
+- 切 enforce 后：
+  - viewer `GET /api/knowledge/health` 200 allow（`conceptCount=2`）；
+  - viewer `POST /api/knowledge/pages` → 403 `RBAC_DENIED`；再查 `pages` 仍只有两条影子页、无 `enforce-blocked-know`；
+  - operator `POST /api/knowledge/pages` → 201（`enforce-allowed-know`）；再查共 3 页；
+  - 撤销 `knowledge-viewer-get-api-knowledge-health` → 下一 GET 立即 403；重新 POST 同 ID → 下一 GET 恢复 200 allow。
+- 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory`、`knowledge` 共 6/20。
 
 ## 7. 复跑命令
 
