@@ -32,6 +32,7 @@ import { MineView } from "./MineView";
 import { MyPacksPanel } from "./MyPacksPanel";
 import { packsViewOf, MYPACKS_VIEW_HASH, PACKS_MARKET_VIEW_HASH, type PacksView } from "./my-packs-model";
 import { StudioView } from "./StudioView";
+import { useAuthStore } from "@/hooks/useAuth";
 import { SettingsView, type SettingsPane } from "./SettingsView";
 import { TeamConsoleView, slugFromPath } from "./TeamConsoleView";
 import { FilingFooter, PageFooter } from "./PageFooter";
@@ -419,6 +420,13 @@ export function App() {
   // happened and wonders why the header still says "登录". Surface it once,
   // then scrub the param so a refresh does not re-raise it.
   const [authError, setAuthError] = useState<string | null>(null);
+  // #/chat mounts 壹座's ChatPage through ChatEntryView, whose shell gates on the
+  // shared platform auth store (`useAuthStore`). 壹座's own App runs refresh() at
+  // mount; the facet host never did, so #/chat sat on "Loading…" forever (its
+  // initial loading:true was never resolved). Probe facet's own /api/auth/me once.
+  useEffect(() => {
+    if (useAuthStore.getState().loading) void useAuthStore.getState().refresh();
+  }, []);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const kind = params.get("auth_error");
