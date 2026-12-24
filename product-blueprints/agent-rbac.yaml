@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 9
+version: 10
 updated: 2026-12-25
 
 vision: >-
@@ -337,7 +337,7 @@ user_stories:
       - id: A3
         given: ERP 垂直 API 仓 `fd-erp-vertical-api/fd_erp_vertical_api/app.py` 与 `rbac/services/erp.json`
         when: "扫描 FastAPI 路由并对照清单"
-        then: "23/23 路由全覆盖，uncoveredWrites=[]，staleActions=[]"
+        then: "供应链 app.py+faces.py+trade.py 共 154/154 路由全覆盖（另有 agriculture/restaurant/hotel/ecommerce 独立清单），uncoveredWrites=[]，staleActions=[]"
       - id: A4
         given: 内部系统 Coding 工作区 `facet/acp-chat.js` 与 `rbac/services/acp-chat.json`（`scan.repo=self`，Express 挂载 `/api/acp-chat`）
         when: "扫描 Express 路由并对照清单、运行时 `lib/rbac-wire.js` 路由表"
@@ -389,7 +389,33 @@ user_stories:
       - id: A3
         given: 首批三份清单 erp / research / acp-chat
         when: "跑 `rbac-onboarding list` 与 `check`"
-        then: "全部合法且 shadow 起步；check 0 errors，ERP 扫描 23/23，acp-chat 扫描 40/40（24 写 + 16 读），research 9 动作 scan=off；三服务均 3 角色"
+        then: "全部合法且 shadow 起步；check 0 errors；全领域 20 份清单、1016 动作、0 告警；ERP 供应链扫描 154/154，acp-chat 扫描 40/40（24 写 + 16 读），research 9 动作 scan=off"
+
+  - id: us-rbac-all-domains
+    title: 全领域解决方案统一接入 RBAC 清单与全量路由覆盖
+    as_a: r-owner
+    i_want: 16 个产品域 + 13 个能力域逐一登记处理方式，有独立 HTTP API 的领域全部生成服务清单并扫到真实路由，非 HTTP 领域说明 MCP/宿主/无 API 归宿
+    so_that: 领域基础设施改造成套规则可审计、可复跑，不靠记忆，也不会漏掉某个领域的写路由
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [erp, facet]
+    acceptance:
+      - id: A1
+        given: "`rbac/domains.json` 与 `web/public/domains.json`、`site-plaza/capability-domains.json`"
+        when: "跑 `node scripts/rbac-onboarding.mjs domains`"
+        then: "29/29 领域全部登记，http-api 域绑定存在的服务清单，非 http-api 域写明 surfaces/理由，0 errors"
+      - id: A2
+        given: "`rbac/onboarding-sources.json` 与本地 fd-* 业务仓"
+        when: "跑 `node scripts/rbac-domain-sweep.mjs`"
+        then: "生成/合并 lex、shilun、zhengxin、zhesi、juchuang、wanxing、paper-trading、knowledge、erp、agriculture、restaurant、hotel、ecommerce、shop-directory、open-data-control、edu-lti、file-service、wire 等清单；保留已有动作语义，只补路由"
+      - id: A3
+        given: "全部 20 份清单与对应源码"
+        when: "跑 `node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata`"
+        then: "`RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0`；每个可扫描服务 covered=routes，无 uncoveredWrites / staleActions"
+      - id: A4
+        given: "携带 APIRouter(prefix=...) 的 FastAPI 仓（Lex/正心/哲思/剧创/模拟交易等）与带正则参数 :id(*) 的 Express 仓（知库）"
+        when: "扫描路由"
+        then: "APIRouter 前缀自动补全到动作路径；Express 带正则参数规范为 {id} 而非非法通配路径；原有 :id 路径保持兼容"
 
 history:
   - version: 1
@@ -419,3 +445,6 @@ history:
   - version: 9
     date: 2026-12-25
     note: 内部系统（Coding 工作区 / acp-chat）本体改造收口：清单从 12 动作补到全量 40 路由（24 写 + 16 读），配置 `scan.repo=self` 指向本仓 `facet/acp-chat.js` Express 挂载 `/api/acp-chat`；修复 `lib/rbac-route-scan.js` 对「挂载在 router 上的相对路径 + 前缀」不补前缀导致 Express 内部系统扫不到的缺口（FastAPI 根探针仍保留相对 exclude 匹配）；`lib/rbac-wire.js` 写路由表补齐 24 条 acp-chat 写路由并显式 `rbacAction`（与清单 kind 同口径：turn/cancel/git-stage/git-commit/rule-publish 等 POST 动作为 update，pty-open/exec 为 call，workspace-entry-delete 为 delete），不再按 HTTP 方法一律 POST→create 与清单分叉；角色重划：viewer=16 读+session-create、coder=除规则发布/撤销外全部、admin=*。验证：check → `RBAC_ONBOARDING_CHECK OK services=3 actions=72 errors=0 warnings=0`（acp-chat 40/40、erp 23/23、research scan=off）；新增回归测试锁死「acp-chat 40 路由扫描 × 清单 × wire 表 resource/rbacAction 逐条一致」，RBAC+Runner+MCP 合跑 102/102。内部系统仍为 shadow，切 enforce 与生产发布待做；ERP 仍是外部代理接入方式（扫描通过但未改 ERP 代码），research 无真实仓未扫描。
+  - version: 10
+    date: 2026-12-25
+    note: 全领域解决方案接入（16 产品域 + 13 能力域）：新增 `rbac/domains.json` 覆盖注册表与 `scripts/rbac-onboarding.mjs domains` 审计命令（29/29 领域逐一登记 http-api/mcp-surface/platform-host/no-api 及入口或理由）；新增 `rbac/onboarding-sources.json` 与 `scripts/rbac-domain-sweep.mjs`，从本地 fd-* 仓真实路由生成/合并 17 份新清单并扩写 ERP 供应链（app+faces+trade 154 动作）；清单总数 20、动作 1016、全部 shadow 起步，`rbac-onboarding check` OK services=20 actions=1016 errors=0 warnings=0，`domains` OK 29/29；`lib/rbac-route-scan.js` 增 APIRouter(prefix=...) 解析与 Express 正则参数规范化；`scripts/rbac-proxy.mjs` 增 `--fleet` 每清单一端口编排（缺 upstream env 显式 SKIP）；新增全领域注册表测试并更新 ERP/onboarding 断言，RBAC+Runner+MCP 合跑 104/104。

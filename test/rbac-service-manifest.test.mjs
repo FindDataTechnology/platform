@@ -142,7 +142,7 @@ test("角色模板：展开 *、生成可裁决策略；viewer 读放行写拒�
   assert.equal(evaluate({ principal: opBot, action: "delete", resource: "api:demo/item-delete", policies, defaultEffect: "deny" }).decision, false);
 });
 
-test("FastAPI / Express 路由扫描：识别写方法并忽略 app.use", () => {
+test("FastAPI / Express 路由扫描：识别写方法、APIRouter 前缀并忽略 app.use", () => {
   const py = `
 @app.get("/erp/a")
 def a(): pass
@@ -157,6 +157,16 @@ def c(): pass
     { method: "POST", path: "/erp/c" },
     { method: "DELETE", path: "/erp/c" },
   ]);
+  const prefixed = `
+cards_router = APIRouter(
+    prefix="/api/v1/cards",
+    tags=["cards"],
+    dependencies=[Depends(require_user)],
+)
+@cards_router.get("/{card_id}")
+def read_card(card_id): pass
+`;
+  assert.deepEqual(scanFastapiSource(prefixed), [{ method: "GET", path: "/api/v1/cards/{card_id}" }]);
   const js = `
 app.get("/api/x", h);
 router.post("/api/y/:id", h);
@@ -186,18 +196,38 @@ test("覆盖检查：清单外写路由报错；清单动作在源码找不到�
   assert.equal(cov.covered, 2);
 });
 
-test("ERP 仓真实路由扫描：23 个动作全覆盖（仓缺失时跳过扫描）", () => {
+test("ERP 仓真实路由扫描：app+faces+trade 供应链 154 个动作全覆盖", () => {
   const repo = path.resolve(ROOT, "..", "fd-erp-vertical-api");
   if (!fs.existsSync(repo)) return;
   const m = normalizeServiceManifest(load("erp"));
   const scanned = scanRepoRoutes(repo, m.scan);
   assert.equal(scanned.missingFiles.length, 0);
-  assert.equal(scanned.routes.length, 23);
+  assert.equal(scanned.routes.length, 154);
   const cov = checkManifestCoverage(m, scanned.routes);
   assert.equal(cov.ok, true, cov.errors.join("；"));
   assert.deepEqual(cov.uncoveredWrites, []);
   assert.deepEqual(cov.staleActions, []);
-  assert.equal(cov.covered, 23);
+  assert.equal(cov.covered, 154);
+});
+
+test("全领域注册表：29 个领域全部登记，http-api 域都必须绑定存在的服务清单", () => {
+  const registry = JSON.parse(fs.readFileSync(path.join(ROOT, "rbac/domains.json"), "utf8"));
+  const sourceIds = new Set();
+  for (const rel of ["web/public/domains.json", "site-plaza/capability-domains.json"]) {
+    const data = JSON.parse(fs.readFileSync(path.join(ROOT, rel), "utf8"));
+    for (const d of data.domains ?? []) sourceIds.add(d.id ?? d.slug);
+  }
+  const ids = new Set(registry.domains.map((d) => d.id));
+  for (const id of sourceIds) assert.ok(ids.has(id), `领域未登记：${id}`);
+  for (const d of registry.domains) {
+    if ((d.services ?? []).length > 0) {
+      assert.equal(d.status, "http-api", `${d.id} 有服务清单却不是 http-api`);
+      for (const s of d.services) assert.ok(fs.existsSync(path.join(SERVICES_DIR, `${s}.json`)), `清单不存在：${s}`);
+    } else {
+      assert.notEqual(d.status, "http-api", `${d.id} 无服务清单却标 http-api`);
+      assert.ok((d.surfaces ?? []).length > 0, `${d.id} 未写明入口/理由`);
+    }
+  }
 });
 
 test("acp-chat 内部系统：清单 40 动作与 Express 扫描 40 路由一致，24 写路由与运行时 wire 表同资源同动作", () => {

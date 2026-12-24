@@ -154,3 +154,17 @@
 3. **运行时表对齐**：`lib/rbac-wire.js` 的 acp-chat 写路由从 12 补到 24，并显式 `rbacAction` 与清单 kind 同口径（turn/cancel/workspace-entry-rename/git-checkout/git-stage/git-commit/rule-publish/rule-revoke 等 POST 动作=update，exec/pty-open=call，workspace-entry-delete=delete），不再「POST 一律 create」与清单分叉；`matchBusinessRoute` 优先用显式 `rbacAction`。
 4. **验证**：`rbac-onboarding check` → `RBAC_ONBOARDING_CHECK OK services=3 actions=72 errors=0 warnings=0`（acp-chat 40/40、erp 23/23、research scan=off）；新增回归测试逐条断言 40 条扫描路由 = 清单动作，且 24 条写路由在 wire 表中的 resource/rbacAction 与清单一致；RBAC+Runner+MCP 合跑 102/102；蓝图升 v9（13 故事，加 A4）校验通过；Biome 0 错。
 5. **仍未做**：内部 Coding 工作区仍 shadow，未切 enforce、未生产发布；ERP 采用外部代理接入（清单+扫描 23/23，未改 ERP 仓代码）；投研清单无真实仓扫描，路径待与真实上游核对。
+
+## 2026-12-25 第十轮：全领域解决方案接入（16 产品域 + 13 能力域 × 真实路由清单）
+
+用户「我们有很多个领域的解决方案，我希望你都改造好」。按 fix 车道（不建 change、不派波次、不反复请示）把服务接入机制从 3 个服务扩到全部领域：
+
+1. **领域覆盖注册表**：新增 `rbac/domains.json`，对 `web/public/domains.json` 16 个产品域与 `site-plaza/capability-domains.json` 13 个能力域逐一登记（29/29）：17 个 `http-api` 绑定服务清单，4 个 `mcp-surface`（data-ontology / bench / marketing / yongyi-memory）说明工具面走 MCP RBAC，6 个 `platform-host`（serious-social / facet / yizuo-platform / zhiyu-communication / yizuo-cluster / tide-orchestration）说明宿主/统一内核归宿，2 个 `no-api`（commitment-market / service-desk）说明本地无独立 HTTP 仓、起 API 前必须先补清单。新增 `scripts/rbac-onboarding.mjs domains` 强制校验：来源领域未登记、http-api 未绑清单、无清单未写理由、manifest.domain 不在注册表都报错。
+2. **全领域扫描源与清单同步**：新增 `rbac/onboarding-sources.json` + `scripts/rbac-domain-sweep.mjs`（支持 `--service`/`--dry-run`/`--repos-root`，`roots` 可自动发现路由文件）。按真实仓路由生成/合并 17 份新清单，并扩写 ERP 供应链：`lex` 68、`shilun` 16、`zhengxin` 20、`zhesi` 20、`juchuang` 77、`wanxing` 86、`paper-trading` 43、`knowledge` 51、`erp` 154（app.py+faces.py+trade.py）、`agriculture` 18、`restaurant` 24、`hotel` 5、`ecommerce` 74、`shop-directory` 4、`open-data-control` 9、`edu-lti` 3、`file-service` 10、`wire` 285。既有 `research` 9（无真实仓 scan=off）与 `acp-chat` 40 保留，共 **20 份清单 / 1016 动作**，全部 shadow 起步；同 `METHOD+path` 保留原 name/title/kind，新动作按 viewer=读、operator=非删除写、admin=* 入角色。
+3. **扫描器补齐**：`lib/rbac-route-scan.js` 解析 FastAPI `APIRouter(prefix=...)`（支持多行/嵌套括号/router 别名，前缀自动补到相对装饰器路径）；新增 `scan.prefixMode="all"`（模拟交易 routes 相对路径补 `/api/v1`）；Express 带正则通配参数 `:id(*)` 规范为 `{id}`，普通 `:id` 保持兼容，避免清单非法通配路径。
+4. **运行时入口**：`scripts/rbac-proxy.mjs` 增 `--fleet --base-port/--ports`，每个清单一套监听端口（避免 `/api/v1` 等重叠路由互相抢占）；只启动配置了 `upstream.baseUrlEnv` 或 `--upstream service=url` 的服务，缺环境/内建服务显式 `RBAC_PROXY_FLEET_SKIP`，不假 ready；`--fleet` 一个都起不来直接失败退出。
+5. **验证**：`node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata` → `RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0`（所有可扫描服务 covered=routes）。`domains` → `RBAC_DOMAINS OK domains=29/29 services=20 byStatus={"http-api":17,"mcp-surface":4,"platform-host":6,"no-api":2} errors=0`。新增全领域注册表测试/APIRouter 前缀测试/Express 正则参数测试并更新 ERP/onboarding 断言；RBAC+Runner+MCP 合跑 **104/104**；蓝图升 v10（14 故事，新增 `us-rbac-all-domains`）校验通过。`--fleet` 冒烟：只设 `LEX_API_URL` → 仅 lex 监听 3311 且 `/health` 返回 lex 68 动作，其余服务逐条显式 SKIP。Biome 检查待跑（下方补记）。
+6. **边界如实说**：本轮机房改造是清单/扫描/代理入口层，20 份清单全部 shadow，未切 enforce、未逐服务启动真实上游代理、未改 ERP/投研等外部仓代码；域名宿主（facet/platform 自身）尚未逐路由入 `rbac/services/`，下一阶段按同一契约补。`commitment-market` / `service-desk` 无独立 HTTP 仓，保持 no-api。
+
+补记：Biome 检查新增/改动 JS/MJS 文件 0 错；提交并推送 origin/gitee 见 fix-log。
+

@@ -19,12 +19,19 @@ import { decideProxyRequest, executeProxyRequest } from "../lib/rbac-business-pr
 import { normalizeServiceManifest } from "../lib/rbac-service-manifest.js";
 
 function parseArgs(argv) {
-  const out = { manifests: [], upstreams: {}, port: 3190, host: "127.0.0.1", facet: process.env.FACET_URL || "http://127.0.0.1:3155", mode: null, unmatched: null, maxBody: 2 * 1024 * 1024 };
+  const out = { manifests: [], upstreams: {}, port: 3190, basePort: 3190, ports: {}, host: "127.0.0.1", facet: process.env.FACET_URL || "http://127.0.0.1:3155", mode: null, unmatched: null, maxBody: 2 * 1024 * 1024, fleet: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => argv[++i];
     if (a === "--manifest") out.manifests.push(next());
-    else if (a === "--upstream") {
+    else if (a === "--fleet") out.fleet = true;
+    else if (a === "--base-port") out.basePort = Number(next());
+    else if (a === "--ports") {
+      for (const pair of String(next()).split(",")) {
+        const idx = pair.indexOf("=");
+        if (idx > 0) out.ports[pair.slice(0, idx).trim()] = Number(pair.slice(idx + 1));
+      }
+    } else if (a === "--upstream") {
       const v = next();
       if (v.includes("=")) {
         const idx = v.indexOf("=");
@@ -145,15 +152,67 @@ export async function startProxy(opts, { cwd = process.cwd() } = {}) {
   return { server, manifests, address: server.address() };
 }
 
+/** 多领域代理舰队：每个服务清单一套监听端口，避免 /api/v1 等重叠路由互相抢占。 */
+export async function startProxyFleet(opts, { cwd = process.cwd() } = {}) {
+  const files = [];
+  for (const p of opts._manifestFiles ?? opts.manifests) {
+    const abs = path.resolve(cwd, p);
+    if (!fs.existsSync(abs)) throw new Error(`清单不存在：${abs}`);
+    if (fs.statSync(abs).isDirectory()) {
+      for (const f of fs.readdirSync(abs).sort()) if (f.endsWith(".json")) files.push(path.join(abs, f));
+    } else files.push(abs);
+  }
+  if (files.length === 0) throw new Error("fleet 需要 --manifest <file|dir>");
+  let nextPort = opts.basePort ?? opts.port ?? 3190;
+  const started = [];
+  for (const file of files) {
+    const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+    const service = raw.service;
+    if (raw.kind === "internal") {
+      console.log(`RBAC_PROXY_FLEET_SKIP service=${service} reason=internal-host-gate`);
+      continue;
+    }
+    const envName = raw.upstream?.baseUrlEnv;
+    const hasUpstream = Boolean(opts.upstreams?.[service] || opts.upstreamDefault || (envName && process.env[envName]));
+    if (!hasUpstream) {
+      console.log(`RBAC_PROXY_FLEET_SKIP service=${service} reason=missing_upstream:${envName ?? "unset"}`);
+      continue;
+    }
+    const port = Number(opts.ports?.[service] ?? nextPort);
+    nextPort = Math.max(nextPort + 1, port + 1);
+    const { server, manifests, address } = await startProxy(
+      { ...opts, manifests: [file], port },
+      { cwd },
+    );
+    started.push({ service, port: address.port, server });
+    console.log(`RBAC_PROXY_READY service=${service} http://${address.address}:${address.port} mode=${manifests[0]?.mode}`);
+  }
+  return { started };
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
-    console.log("usage: node scripts/rbac-proxy.mjs --manifest <file|dir> [--upstream <url|service=url>] [--facet <url>] [--port 3190] [--mode shadow|enforce]");
+    console.log("usage: node scripts/rbac-proxy.mjs --manifest <file|dir> [--fleet] [--upstream <url|service=url>] [--facet <url>] [--port 3190] [--base-port 3190] [--ports svc=port,...] [--mode shadow|enforce]");
     process.exit(0);
   }
-  startProxy(opts, { cwd: process.cwd() })
-    .then(({ address, manifests }) => {
-      console.log(`RBAC_PROXY_READY http://${address.address}:${address.port} manifests=${manifests.map((m) => `${m.service}:${m.mode}`).join(",")}`);
+  const runner = opts.fleet ? startProxyFleet : startProxy;
+  runner(opts, { cwd: process.cwd() })
+    .then((res) => {
+      if (opts.fleet) {
+        if (res.started.length === 0) {
+          console.error("RBAC_PROXY_FAILED fleet 未启动任何服务：所有清单都缺少 upstream（检查 *_API_URL 或 --upstream service=url）");
+          process.exit(1);
+        }
+        const shutdown = () => {
+          for (const s of res.started) s.server.close();
+          process.exit(0);
+        };
+        process.on("SIGTERM", shutdown);
+        process.on("SIGINT", shutdown);
+        return;
+      }
+      console.log(`RBAC_PROXY_READY http://${res.address.address}:${res.address.port} manifests=${res.manifests.map((m) => `${m.service}:${m.mode}`).join(",")}`);
     })
     .catch((err) => {
       console.error(`RBAC_PROXY_FAILED ${err.message}`);

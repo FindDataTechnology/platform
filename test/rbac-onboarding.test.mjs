@@ -16,16 +16,16 @@ function run(args, opts = {}) {
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
-test("check：库内清单全绿，ERP 扫描 23/23 路由全覆盖", () => {
+test("check：库内清单全绿，ERP 供应链 154/154 路由全覆盖", () => {
   const r = run(["check", "--json", "--repos-root", path.resolve(ROOT, "..")]);
   assert.equal(r.status, 0, r.stderr || r.stdout);
   const out = JSON.parse(r.stdout);
   assert.equal(out.ok, true);
-  assert.ok(out.services >= 3);
+  assert.ok(out.services >= 20, `services=${out.services}`);
   const erp = out.rows.find((x) => x.service === "erp");
   assert.ok(erp);
-  assert.equal(erp.scan.covered, 23);
-  assert.equal(erp.scan.routes, 23);
+  assert.equal(erp.scan.covered, 154);
+  assert.equal(erp.scan.routes, 154);
   assert.deepEqual(erp.scan.uncoveredWrites, []);
   assert.deepEqual(erp.scan.staleActions, []);
 });
@@ -81,15 +81,29 @@ test("plan：输出角色策略骨架与 shadow→enforce 切换步骤（不落�
   const r = run(["plan", "--service", "erp", "--json"]);
   assert.equal(r.status, 0, r.stderr);
   const plan = JSON.parse(r.stdout);
+  const erp = JSON.parse(fs.readFileSync(path.join(ROOT, "rbac/services/erp.json"), "utf8"));
   assert.equal(plan.service, "erp");
   assert.equal(plan.currentMode, "shadow");
-  assert.equal(plan.policyTemplates.length, 61);
+  assert.equal(plan.actions.length, erp.actions.length);
+  assert.ok(plan.policyTemplates.length > erp.actions.length);
+  assert.equal(new Set(plan.policyTemplates.map((t) => t.id)).size, plan.policyTemplates.length);
   const admin = plan.policyTemplates.filter((t) => t.role === "admin");
-  assert.equal(admin.length, 23);
+  assert.equal(admin.length, erp.actions.length);
   assert.ok(admin.every((t) => typeof t.resource === "string" && Array.isArray(t.actions) && t.actions.length > 0));
   for (const t of plan.policyTemplates) assert.equal(validatePolicy(t).ok, true, `${t.id} 必须可直接 POST /api/rbac/policies`);
   assert.ok(plan.rollout.some((s) => s.includes("mode=shadow")));
   assert.ok(plan.rollout.some((s) => s.includes("enforce")));
+});
+
+test("domains：29 个领域全部登记，服务清单与领域状态一致", () => {
+  const r = run(["domains", "--json"]);
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.ok, true);
+  assert.equal(out.domains, 29);
+  assert.equal(out.coveredSources, out.sourceDomains);
+  assert.ok(out.byStatus["http-api"] >= 10);
+  assert.ok(out.errors.length === 0, out.errors.join("\n"));
 });
 
 test("scaffold：创建 shadow 清单骨架，已存在不覆盖", () => {

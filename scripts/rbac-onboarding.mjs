@@ -6,6 +6,7 @@
 //   node scripts/rbac-onboarding.mjs check [--service erp] [--json] [--repos-root /path/to/repos]
 //   node scripts/rbac-onboarding.mjs plan --service erp [--json]
 //   node scripts/rbac-onboarding.mjs scaffold --service foo --domain foo --kind external --owner team-x
+//   node scripts/rbac-onboarding.mjs domains [--json]
 //
 // 规则：
 //   · check 校验 rbac/services/*.json + 扫仓内真实写路由，任何未声明写路由 → exit 1；
@@ -267,13 +268,98 @@ function cmdScaffold(flags) {
   console.log(`已创建清单骨架：${outFile}（mode=shadow；先补全 actions/roles 再跑 check）`);
 }
 
+function cmdDomains(flags) {
+  const registryPath = path.join(ROOT, "rbac/domains.json");
+  const errors = [];
+  if (!fs.existsSync(registryPath)) {
+    console.error(`领域注册表不存在：${registryPath}`);
+    process.exitCode = 1;
+    return;
+  }
+  const registry = JSON.parse(fs.readFileSync(registryPath, "utf8"));
+  const domains = Array.isArray(registry.domains) ? registry.domains : [];
+  const sourceIds = new Set();
+  for (const rel of ["web/public/domains.json", "site-plaza/capability-domains.json"]) {
+    const file = path.join(ROOT, rel);
+    if (!fs.existsSync(file)) {
+      errors.push(`领域来源文件不存在：${rel}`);
+      continue;
+    }
+    const data = JSON.parse(fs.readFileSync(file, "utf8"));
+    for (const d of data.domains ?? []) {
+      const id = d.id ?? d.slug;
+      if (id) sourceIds.add(id);
+    }
+  }
+  const dir = resolveServicesDir(flags);
+  const { manifests } = loadManifests(dir);
+  const manifestServices = new Map(manifests.map((m) => [m.raw.service, m.raw]));
+  const registryIds = new Set();
+  const rows = [];
+  for (const d of domains) {
+    const row = { id: d.id, title: d.title, status: d.status, services: d.services ?? [], surfaces: d.surfaces ?? [], errors: [] };
+    if (!d.id || typeof d.id !== "string") row.errors.push("缺少 id");
+    else if (registryIds.has(d.id)) row.errors.push(`领域重复登记：${d.id}`);
+    else registryIds.add(d.id);
+    if (!["http-api", "mcp-surface", "platform-host", "no-api"].includes(d.status)) {
+      row.errors.push(`status 不合法：${d.status}`);
+    }
+    if ((d.services ?? []).length > 0) {
+      if (d.status !== "http-api") row.errors.push("有服务清单的领域 status 必须是 http-api");
+      for (const s of d.services) {
+        if (!manifestServices.has(s)) row.errors.push(`引用了不存在的服务清单：${s}`);
+      }
+    } else {
+      if (d.status === "http-api") row.errors.push("http-api 领域必须至少绑定一个服务清单");
+      if ((d.surfaces ?? []).length === 0) row.errors.push("无服务清单的领域必须写明入口/理由（surfaces）");
+    }
+    rows.push(row);
+    for (const e of row.errors) errors.push(`${d.id}: ${e}`);
+  }
+  for (const id of sourceIds) {
+    if (!registryIds.has(id)) errors.push(`领域未登记：${id}（来源 domains.json / capability-domains.json）`);
+  }
+  for (const [name, m] of manifestServices) {
+    if (m.domain && !registryIds.has(m.domain)) errors.push(`服务清单 ${name} 的 domain=${m.domain} 不在领域注册表中`);
+  }
+
+  const summary = {
+    ok: errors.length === 0,
+    domains: rows.length,
+    coveredSources: [...sourceIds].filter((id) => registryIds.has(id)).length,
+    sourceDomains: sourceIds.size,
+    byStatus: rows.reduce((acc, r) => {
+      acc[r.status] = (acc[r.status] ?? 0) + 1;
+      return acc;
+    }, {}),
+    services: manifestServices.size,
+    errors,
+    rows,
+  };
+  if (flags.json) {
+    console.log(JSON.stringify(summary, null, 2));
+  } else {
+    console.log(
+      `RBAC_DOMAINS ${summary.ok ? "OK" : "FAILED"} domains=${summary.domains}/${summary.sourceDomains} services=${summary.services} byStatus=${JSON.stringify(summary.byStatus)} errors=${errors.length}`,
+    );
+    for (const r of rows) {
+      const svc = r.services.length > 0 ? ` services=${r.services.join(",")}` : "";
+      const surf = r.services.length === 0 ? ` surfaces=${r.surfaces.map((s) => s.name).join(",")}` : "";
+      console.log(`  ${r.errors.length === 0 ? "✓" : "✗"} ${r.id} [${r.status}]${svc}${surf}`);
+    }
+    for (const e of errors) console.log(`  ERROR ${e}`);
+  }
+  process.exitCode = summary.ok ? 0 : 1;
+}
+
 const args = parseArgs(process.argv.slice(2));
 const cmd = args._[0] ?? "check";
 if (cmd === "check") cmdCheck(args.flags);
 else if (cmd === "list") cmdList(args.flags);
 else if (cmd === "plan") cmdPlan(args.flags);
 else if (cmd === "scaffold") cmdScaffold(args.flags);
+else if (cmd === "domains") cmdDomains(args.flags);
 else {
-  console.error("usage: rbac-onboarding.mjs <list|check|plan|scaffold> [options]");
+  console.error("usage: rbac-onboarding.mjs <list|check|plan|scaffold|domains> [options]");
   process.exitCode = 2;
 }

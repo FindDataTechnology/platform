@@ -116,6 +116,9 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
   node scripts/rbac-proxy.mjs --manifest rbac/services/erp.json \
     --facet http://127.0.0.1:3155 --port 3190
 # 多服务：--manifest rbac/services（目录，上游按各清单 upstream.baseUrlEnv 取）
+# 全领域一服务一端口（推荐，避免 /api/v1 等重叠路由互相抢占）：
+#   RBAC_IDENTITY_SECRET=… node scripts/rbac-proxy.mjs --manifest rbac/services --fleet --base-port 3190
+#   （只启动设置了 upstream.baseUrlEnv 的服务，缺环境的打印 RBAC_PROXY_FLEET_SKIP，不会假装 ready）
 # 不改清单临时切 enforce：--mode enforce
 ```
 
@@ -165,22 +168,51 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 - 实证留档：授权读 200、未授权写 403（业务数据/上游未被触碰）、非法凭证 401、裁决点故障 503；
 - 蓝图 story 状态与 fix-log / 台账记录同步；生产切 enforce 另行按发布流程走。
 
-## 6. 当前清单现状（2026-12-25）
+## 6. 全领域清单现状（2026-12-25）
 
-| 服务 | 领域 | 类型 | 档位 | 动作 | 角色 | 扫描/入口 |
-| --- | --- | --- | --- | --- | --- | --- |
-| `erp` | erp | external | shadow | 23（ERP 供应链垂直 API 全量路由） | viewer / operator / admin | `fd-erp-vertical-api/fd_erp_vertical_api/app.py` 23/23 覆盖；入口 `rbac-proxy` |
-| `research` | investment-research | external | shadow | 9（系列/取数/告警/看板） | viewer / analyst / admin | 入口 `rbac-proxy`（上游 `RESEARCH_API_URL`） |
-| `acp-chat` | coding-workspace | internal | shadow | 40（24 写 + 16 读：会话/回合/上传/文件条目/exec/PTY/git/规则） | viewer（16 读 + 开会话）/ coder（除规则发布撤销）/ admin | `facet/acp-chat.js` 40/40 覆盖（`scan.repo=self`）；运行时全局 `rbacMiddleware` + wire 表 24 写路由与清单逐条同口径 |
+`rbac/domains.json` 覆盖 16 个产品域 + 13 个能力域：**17 个 http-api、4 个 mcp-surface、6 个 platform-host、2 个 no-api**，`node scripts/rbac-onboarding.mjs domains` 校验 29/29 登记齐备。当前 20 份服务清单、1016 个动作，全部 `shadow` 起步：
 
-> 三个领域都处于 `shadow` 起步：先记录裁决不拦截，跑一轮观察后再按 §4 切 `enforce`。ERP 23 个动作、Coding 工作区 40 条路由均已与仓内真实路由逐条对上；投研尚无真实仓可扫描。
+| 服务 | 领域 | 类型 | 档位 | 动作 | 扫描/入口 |
+| --- | --- | --- | --- | --- | --- |
+| `erp` | erp | external | shadow | 154（app.py + faces.py + trade.py 供应链全量） | `fd-erp-vertical-api` 154/154；入口 `rbac-proxy` |
+| `agriculture` | erp | external | shadow | 18（农业垂直） | `agriculture_face.py` 18/18；入口 `rbac-proxy` |
+| `restaurant` | erp | external | shadow | 24（餐饮垂直） | `restaurant_face.py` 24/24；入口 `rbac-proxy` |
+| `hotel` | erp | external | shadow | 5（酒店垂直） | `hotel_face.py` 5/5；入口 `rbac-proxy` |
+| `ecommerce` | ecommerce | external | shadow | 74（storefront + trade） | `storefront.py`/`trade.py` 74/74；入口 `rbac-proxy` |
+| `shop-directory` | ecommerce | external | shadow | 4（商城目录） | `fd_shop_directory/app.py` 4/4；入口 `rbac-proxy` |
+| `research` | investment-research | external | shadow | 9（系列/取数/告警/看板） | 无真实仓，scan=off；入口 `rbac-proxy` |
+| `paper-trading` | securities-trading | external | shadow | 43（账户/订单/策略/分组/行情） | `fd-paper-trading` 43/43（`prefixMode=all` 补 `/api/v1`） |
+| `lex` | serious-text / legal-text | external | shadow | 68（控制台/后台/计量/分发/案件/电子签） | `fd-lex` 68/68（APIRouter 前缀自动补全） |
+| `shilun` | serious-text / legal-text | external | shadow | 16（公文/核验/校对/检索） | `fd-shilun` 16/16 |
+| `zhengxin` | gov-politics | external | shadow | 20（理解卡/闭环/态势/判断） | `fd-zhengxin` 20/20 |
+| `zhesi` | gov-politics | external | shadow | 20（立场卡/综合/循环/契约） | `fd-zhesi` 20/20 |
+| `juchuang` | video-creation / video-generation | external | shadow | 77（剧本/流水线/账本/质量/内核） | `fd-juchuang` 77/77 |
+| `wanxing` | wanxing / wanxing-runtime | external | shadow | 86（对话/控制台/部署/任务/A2A/设备/邮箱） | `fd-wanxing` 86/86 |
+| `knowledge` | document-processing | external | shadow | 51（知识页/检索/审核/发布） | `fd-knowledge` 51/51（Express 正则参数规范化） |
+| `open-data-control` | crawl-platform | external | shadow | 9（scope / edge 控制面） | `fd-open-data-mcp` 9/9 |
+| `wire` | data-intelligence | external | shadow | 285（数据集/实体/数据面/市场/管线/质量/溯源） | `fd-wire` 285/285 |
+| `edu-lti` | education | external | shadow | 3（LTI 登录/launch/深链） | `fd-industry-data` 3/3 |
+| `file-service` | artifact-studio | external | shadow | 10（上传/确认/下载/回收站/配额） | `fd-file-service` 10/10 |
+| `acp-chat` | coding-workspace | internal | shadow | 40（24 写 + 16 读） | `facet/acp-chat.js` 40/40；运行时 `rbacMiddleware` + wire 表 |
+
+> 非 HTTP 领域不是「漏了」，而是已在 `rbac/domains.json` 写明归宿：`data-ontology` / `bench` / `marketing` / `yongyi-memory` 走 MCP 工具面（MCP RBAC 统一裁决）；`serious-social` / `facet` / `yizuo-platform` / `zhiyu-communication` / `yizuo-cluster` / `tide-orchestration` 属平台宿主面（`rbacMiddleware` / 统一交流内核 / 基础设施）；`commitment-market` / `service-desk` 本地尚无独立 HTTP 业务仓，未来起 API 前必须先补服务清单。宿主内仍可能有未入清单的独立路由，下一阶段按同一 `rbac/services/` 契约逐服务补齐。
+
+### 6.1 全领域扩展怎么复跑
+
+- **领域注册表**：`rbac/domains.json` 每个领域写 `status`（`http-api | mcp-surface | platform-host | no-api`）、绑定的服务清单、或 `surfaces`（入口 + 理由）；新增领域/服务必须同步登记，不能静默。
+- **源配置**：`rbac/onboarding-sources.json` 记录每个服务对应哪个 fd-* 仓、哪些路由文件（或 `roots` 自动发现）、FastAPI/Express、挂载前缀、`prefixMode`、排除项与 `upstream.baseUrlEnv`。
+- **清单同步**：`node scripts/rbac-domain-sweep.mjs --repos-root /Users/chengsishi/finddata` 扫真实路由生成/合并清单：同 `METHOD + path` 保留人工 name/title/kind，只补新路由；新动作按 `viewer=读 / operator=非删除写 / admin=*` 入角色；写面不合规直接失败。
+- **运行时启动**：`node scripts/rbac-proxy.mjs --manifest rbac/services --fleet --base-port 3190 --facet http://127.0.0.1:3155` 每个清单一端口；缺 `*_API_URL` 的服务显式 `RBAC_PROXY_FLEET_SKIP`，不会假 ready。内建服务（`acp-chat`）不走代理，由宿主中间件兜底。
 
 ## 7. 复跑命令
 
 ```bash
 node scripts/rbac-onboarding.mjs list
+node scripts/rbac-onboarding.mjs domains
 node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata
+node scripts/rbac-domain-sweep.mjs --repos-root /Users/chengsishi/finddata --dry-run
 node scripts/rbac-onboarding.mjs plan --service erp --json
+RBAC_IDENTITY_SECRET=… node scripts/rbac-proxy.mjs --manifest rbac/services --fleet --base-port 3190 --facet http://127.0.0.1:3155
 node --test test/rbac-service-manifest.test.mjs test/rbac-manifest-gate.test.mjs \
   test/rbac-business-proxy.test.mjs test/rbac-authorize-identity.test.mjs \
   test/rbac-onboarding.test.mjs
