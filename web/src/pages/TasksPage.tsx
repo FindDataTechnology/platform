@@ -21,6 +21,9 @@ import { classifyJob, type TaskSource } from "@/lib/tasks-classify";
 import { useProjectsStore } from "@/hooks/useProjectsStore";
 import { useListCache } from "@/hooks/useListCache";
 import { IS_DESKTOP } from "@/lib/environment";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 
 export interface TasksPageProps {
   send: (msg: ClientMessage) => void;
@@ -122,14 +125,14 @@ function TaskCard({
               {describeJobSchedule(t, job, locale)}
             </span>
             {(job.sourceTag?.fleetId ?? job.origin?.fleet?.fleetId) ? (
-              <button
+              <Button variant="bare"
                 type="button"
                 onClick={() => onOpenFleet((job.sourceTag?.fleetId ?? job.origin?.fleet?.fleetId)!)}
                 className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground hover:border-primary/40 hover:text-foreground"
                 data-testid="cron-job-fleet-link"
               >
                 {t("tasks.openFleet")}
-              </button>
+              </Button>
             ) : null}
           </div>
           <p
@@ -159,7 +162,7 @@ function TaskCard({
             {job.clusterId && job.sessionId && (job.targetAgents?.length ?? 0) > 0 && (
               <span className="inline-flex flex-wrap items-center gap-1" data-testid="cron-job-cluster-members">
                 {(job.targetAgents ?? []).map((agentId) => (
-                  <button
+                  <Button variant="bare"
                     key={agentId}
                     type="button"
                     onClick={() =>
@@ -171,7 +174,7 @@ function TaskCard({
                     title={`${job.sessionId}--${agentId}`}
                   >
                     {agentId}
-                  </button>
+                  </Button>
                 ))}
               </span>
             )}
@@ -264,7 +267,7 @@ function TaskCard({
           most recent run stays inline above; this is the full trail. */}
       {job.history.length > 0 ? (
         <div className="mt-3 border-t border-border pt-2">
-          <button
+          <Button variant="bare"
             type="button"
             onClick={() => setHistoryOpen((v) => !v)}
             className="inline-action text-xs text-muted-foreground hover:text-foreground"
@@ -273,7 +276,7 @@ function TaskCard({
             {historyOpen ? "▾ " : "▸ "}
             {t("tasks.history.title", { count: job.history.length })}
             {job.maxRuns != null ? ` · ${t("tasks.history.progress", { runs: job.runs ?? 0, cap: job.maxRuns })}` : ""}
-          </button>
+          </Button>
           {historyOpen ? (
             <ul className="mt-2 space-y-1" data-testid="cron-job-history">
               {[...job.history].reverse().map((h) => {
@@ -631,7 +634,7 @@ export function TasksPage({ send }: TasksPageProps) {
       actions={
         <div className="flex items-center gap-2">
               {!IS_DESKTOP ? (
-                <select
+                <Select unstyled
                   value={projectFilter}
                   onChange={(e) => setProjectFilter(e.target.value)}
                   className="inline-flex h-7 items-center rounded-md border border-input bg-background px-2 text-xs"
@@ -645,7 +648,7 @@ export function TasksPage({ send }: TasksPageProps) {
                       {p.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               ) : null}
               <Button
                 onClick={() => {
@@ -666,7 +669,7 @@ export function TasksPage({ send }: TasksPageProps) {
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <span className="text-xs text-muted-foreground">{t("tasks.templates.label")}</span>
               {TEMPLATES.map((tpl) => (
-                <button
+                <Button variant="bare"
                   key={tpl.key}
                   type="button"
                   onClick={() => applyTemplate(tpl)}
@@ -674,13 +677,13 @@ export function TasksPage({ send }: TasksPageProps) {
                   className="inline-flex h-7 items-center rounded-full border border-border px-2.5 text-xs text-muted-foreground hover:border-primary/40 hover:text-foreground"
                 >
                   {t(`tasks.templates.${tpl.key}.name`)}
-                </button>
+                </Button>
               ))}
             </div>
             {/* Natural-language schedule: parse → preview → apply; a miss
                 leaves every field untouched (spec: scheduled-tasks-ui). */}
             <div className="mb-3">
-              <input
+              <Input unstyled
                 type="text"
                 value={nlText}
                 onChange={(e) => setNlText(e.target.value)}
@@ -694,14 +697,14 @@ export function TasksPage({ send }: TasksPageProps) {
                   <span className="text-xs text-muted-foreground">
                     {t("tasks.nl.preview", { summary: nlParsed.summary, cron: nlParsed.cron })}
                   </span>
-                  <button
+                  <Button variant="bare"
                     type="button"
                     onClick={() => applyParsed(nlParsed)}
                     data-testid="cron-nl-apply"
                     className="rounded-md border border-primary/40 px-2 py-0.5 text-xs text-primary hover:bg-primary/10"
                   >
                     {t("tasks.nl.apply")}
-                  </button>
+                  </Button>
                 </div>
               ) : (
                 <p className="mt-1.5 text-xs text-muted-foreground" data-testid="cron-nl-fallback">
@@ -711,14 +714,14 @@ export function TasksPage({ send }: TasksPageProps) {
             </div>
             <div className="flex gap-2">
               {(["recurring", "once"] as Mode[]).map((m) => (
-                <button
+                <Button variant="bare"
                   key={m}
                   className={`inline-flex h-7 items-center rounded-md px-3 text-sm ${mode === m ? "bg-primary/15 text-primary" : "text-muted-foreground hover:bg-muted"}`}
                   onClick={() => setMode(m)}
                   data-testid={`cron-mode-${m}`}
                 >
                   {t(`tasks.form.mode.${m === "recurring" ? "recurring" : "once"}`)}
-                </button>
+                </Button>
               ))}
             </div>
 
@@ -726,20 +729,20 @@ export function TasksPage({ send }: TasksPageProps) {
               <div className="mt-3 space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
                   {(["daily", "weekly", "custom", "interval"] as Freq[]).map((f) => (
-                    <button
+                    <Button variant="bare"
                       key={f}
                       className={`inline-flex h-7 items-center rounded-md px-3 text-sm ${freq === f ? "bg-primary/15 text-primary" : "text-muted-foreground hover:bg-muted"}`}
                       onClick={() => setFreq(f)}
                       data-testid={`cron-freq-${f}`}
                     >
                       {t(`tasks.form.freq.${f}`)}
-                    </button>
+                    </Button>
                   ))}
                 </div>
                 {freq === "weekly" && (
                   <div className="flex gap-1">
                     {[0, 1, 2, 3, 4, 5, 6].map((d) => (
-                      <button
+                      <Button variant="bare"
                         key={d}
                         className={`rounded-md border px-2 py-1 text-xs ${
                           weekdays.includes(d) ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground"
@@ -749,14 +752,14 @@ export function TasksPage({ send }: TasksPageProps) {
                         }
                       >
                         {weekdayLabel(d, locale)}
-                      </button>
+                      </Button>
                     ))}
                   </div>
                 )}
                 {freq === "interval" ? (
                   <div className="flex flex-wrap items-center gap-2" data-testid="cron-interval-builder">
                     <span className="text-xs text-muted-foreground">{t("tasks.form.every")}</span>
-                    <input
+                    <Input unstyled
                       type="number"
                       min={1}
                       max={200}
@@ -765,8 +768,7 @@ export function TasksPage({ send }: TasksPageProps) {
                       onChange={(e) => setIntervalNumber(e.target.value)}
                       data-testid="cron-interval-number"
                     />
-                    <select
-                      className="rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+                    <Select recipe="field.md"
                       value={intervalUnit}
                       onChange={(e) => setIntervalUnit(e.target.value as IntervalUnit)}
                       data-testid="cron-interval-unit"
@@ -776,10 +778,10 @@ export function TasksPage({ send }: TasksPageProps) {
                           {t(`tasks.form.unit.${u}`)}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
                 ) : freq === "custom" ? (
-                  <input
+                  <Input unstyled
                     className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
                     placeholder={t("tasks.form.cronPlaceholder")}
                     value={cronExpr}
@@ -787,7 +789,7 @@ export function TasksPage({ send }: TasksPageProps) {
                     data-testid="cron-expr"
                   />
                 ) : (
-                  <input
+                  <Input unstyled
                     type="time"
                     className="rounded-md border border-border bg-background px-3 py-2 text-sm"
                     value={time}
@@ -800,7 +802,7 @@ export function TasksPage({ send }: TasksPageProps) {
                   <label htmlFor="cron-max-runs" className="text-xs text-muted-foreground">
                     {t("tasks.form.maxRuns")}
                   </label>
-                  <input
+                  <Input unstyled
                     id="cron-max-runs"
                     type="number"
                     min={1}
@@ -819,7 +821,7 @@ export function TasksPage({ send }: TasksPageProps) {
                     { key: false, label: t("tasks.form.onceAbsolute") },
                     { key: true, label: t("tasks.form.onceRelative") },
                   ].map((opt) => (
-                    <button
+                    <Button variant="bare"
                       key={String(opt.key)}
                       type="button"
                       className={`rounded-md px-3 py-1 text-sm ${onceRelative === opt.key ? "bg-primary/15 text-primary" : "text-muted-foreground hover:bg-muted"}`}
@@ -827,16 +829,16 @@ export function TasksPage({ send }: TasksPageProps) {
                       data-testid={`cron-once-${opt.key ? "relative" : "absolute"}`}
                     >
                       {opt.label}
-                    </button>
+                    </Button>
                   ))}
                 </div>
                 {onceRelative ? (
                   <div className="flex flex-wrap items-center gap-2">
                     {/* Submits the DELAY; the server anchors it. Never a wall time. */}
-                    <input
+                    <Input recipe="field.md"
                       type="number"
                       min={1}
-                      className="w-24 rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+                      className="w-24"
                       value={delayMinutes}
                       onChange={(e) => setDelayMinutes(e.target.value)}
                       data-testid="cron-delay-minutes"
@@ -844,7 +846,7 @@ export function TasksPage({ send }: TasksPageProps) {
                     <span className="text-xs text-muted-foreground">{t("tasks.form.minutesAfterNow")}</span>
                   </div>
                 ) : (
-                  <input
+                  <Input unstyled
                     type="datetime-local"
                     className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
                     value={when}
@@ -856,14 +858,14 @@ export function TasksPage({ send }: TasksPageProps) {
             )}
 
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <input
+              <Input unstyled
                 className="rounded-md border border-border bg-background px-3 py-2 text-sm"
                 placeholder={t("tasks.form.namePlaceholder")}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 data-testid="cron-name"
               />
-              <select
+              <Select unstyled
                 className="rounded-md border border-border bg-background px-3 py-2 text-sm"
                 value={effectiveAgent}
                 onChange={(e) => setAgent(e.target.value)}
@@ -874,9 +876,9 @@ export function TasksPage({ send }: TasksPageProps) {
                     {p.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
-            <textarea
+            <Textarea unstyled
               className="mt-3 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
               rows={3}
               placeholder={t("tasks.form.promptPlaceholder")}
@@ -886,9 +888,8 @@ export function TasksPage({ send }: TasksPageProps) {
             />
             <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
               <label htmlFor="cron-tz">{t("tasks.form.tz")}</label>
-              <input
+              <Input recipe="field.sm"
                 id="cron-tz"
-                className="rounded-md border border-border bg-background px-2 py-1 text-xs"
                 value={tz}
                 onChange={(e) => setTz(e.target.value)}
                 data-testid="cron-tz"
@@ -915,7 +916,7 @@ export function TasksPage({ send }: TasksPageProps) {
         <div className="flex flex-wrap items-center gap-2" data-testid="cron-facets">
           <span className="flex overflow-hidden rounded-md border border-border">
             {(["mine", "fleet", "all"] as (TaskSource | "all")[]).map((s) => (
-              <button
+              <Button variant="bare"
                 key={s}
                 type="button"
                 onClick={() => setSourceFilter(s)}
@@ -925,10 +926,10 @@ export function TasksPage({ send }: TasksPageProps) {
                 }`}
               >
                 {t(`tasks.facet.${s}`)} {sourceCounts[s]}
-              </button>
+              </Button>
             ))}
           </span>
-          <input
+          <Input unstyled
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}

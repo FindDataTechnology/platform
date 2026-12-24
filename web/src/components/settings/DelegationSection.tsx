@@ -25,6 +25,10 @@ import {
   toggleUnlocked,
   type DelegationPolicy as Policy,
 } from "./delegation-view";
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input";;
+import { Checkbox } from "@/components/ui/checkbox";
+import { Select } from "@/components/ui/select";
 
 export function DelegationSection() {
   const { t } = useTranslation();
@@ -96,8 +100,7 @@ export function DelegationSection() {
       {error ? <p className="text-sm text-destructive" data-testid="delegation-write-error">{error}</p> : null}
 
       <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
+        <Checkbox unstyled
           checked={policy.enabled}
           data-testid="delegation-enabled"
           onChange={(e) => patch({ enabled: e.target.checked })}
@@ -123,8 +126,7 @@ export function DelegationSection() {
               <span className="flex items-center gap-2">
                 {lockedByDefault ? (
                   <label className="flex items-center gap-1 text-xs text-muted-foreground">
-                    <input
-                      type="checkbox"
+                    <Checkbox unstyled
                       checked={unlocked}
                       disabled={busy}
                       data-testid={`delegation-unlock-${cat}`}
@@ -133,7 +135,7 @@ export function DelegationSection() {
                     {t("settings.delegation.unlock")}
                   </label>
                 ) : null}
-                <select
+                <Select unstyled
                   disabled={!selectable || busy}
                   data-testid={`delegation-route-${cat}`}
                   className="rounded-md border border-border bg-background px-2 py-1 text-sm"
@@ -143,7 +145,7 @@ export function DelegationSection() {
                   <option value="owner">{t("settings.delegation.routeOwner")}</option>
                   {selectable ? <option value="deputy">{t("settings.delegation.routeDeputy")}</option> : null}
                   {cat === "infra-ticket" ? <option value="deputy-triage">{t("settings.delegation.routeTriage")}</option> : null}
-                </select>
+                </Select>
               </span>
             </label>
           );
@@ -156,7 +158,7 @@ export function DelegationSection() {
             {t("settings.delegation.revokeWindow")}
             <span className="ml-1 text-xs text-muted-foreground">{t("settings.delegation.revokeWindowHint")}</span>
           </span>
-          <input
+          <Input unstyled
             type="number"
             min={MIN_REVOKE_WINDOW}
             max={MAX_REVOKE_WINDOW}
@@ -171,24 +173,22 @@ export function DelegationSection() {
       <div className="grid grid-cols-2 gap-3">
         <label className="flex flex-col gap-1 text-sm">
           <span>{t("settings.delegation.maxSeverity")}</span>
-          <select
+          <Select recipe="field.md"
             data-testid="delegation-max-severity"
-            className="rounded-md border border-border bg-background px-2 py-1.5 text-sm"
             value={policy.maxSeverity}
             onChange={(e) => patch({ maxSeverity: e.target.value as Policy["maxSeverity"] })}
           >
             <option value="low">{t("fleets.decisions.severity.low")}</option>
             <option value="normal">{t("fleets.decisions.severity.normal")}</option>
             <option value="high">{t("fleets.decisions.severity.high")}</option>
-          </select>
+          </Select>
         </label>
         <label className="flex flex-col gap-1 text-sm">
           <span>{t("settings.delegation.dailyBudget")}</span>
-          <input
+          <Input recipe="field.md"
             type="number"
             min={1}
             data-testid="delegation-daily-budget"
-            className="rounded-md border border-border bg-background px-2 py-1.5 text-sm"
             value={policy.dailyBudget}
             onChange={(e) => patch({ dailyBudget: clampDailyBudget(Number(e.target.value)) })}
           />
@@ -198,24 +198,22 @@ export function DelegationSection() {
       <div className="grid grid-cols-2 gap-3">
         <label className="flex flex-col gap-1 text-sm">
           <span>{t("settings.delegation.digest")}</span>
-          <select
+          <Select recipe="field.md"
             data-testid="delegation-digest"
-            className="rounded-md border border-border bg-background px-2 py-1.5 text-sm"
             value={policy.digest}
             onChange={(e) => patch({ digest: e.target.value as Policy["digest"] })}
           >
             <option value="daily">{t("settings.delegation.digestDaily")}</option>
             <option value="weekly">{t("settings.delegation.digestWeekly")}</option>
             <option value="off">{t("settings.delegation.digestOff")}</option>
-          </select>
+          </Select>
         </label>
         <label className="flex flex-col gap-1 text-sm">
           <span>{t("settings.delegation.model")}</span>
-          <input
+          <Input recipe="field.md"
             type="text"
             data-testid="delegation-model"
             placeholder={t("settings.delegation.modelInherit")}
-            className="rounded-md border border-border bg-background px-2 py-1.5 text-sm"
             value={policy.model ?? ""}
             onChange={(e) => patch({ model: modelValue(e.target.value) })}
           />
@@ -224,7 +222,7 @@ export function DelegationSection() {
       <p className="text-xs text-muted-foreground">{t("settings.delegation.modelHint")}</p>
 
       <div className="flex items-center gap-3">
-        <button
+        <Button variant="bare"
           type="button"
           data-testid="delegation-save"
           disabled={busy}
@@ -232,7 +230,7 @@ export function DelegationSection() {
           onClick={() => void save(policy)}
         >
           {t("settings.delegation.save")}
-        </button>
+        </Button>
         {saved ? (
           <span className="text-sm text-muted-foreground" data-testid="delegation-saved">
             {t("settings.delegation.saved")}

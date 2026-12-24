@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Select } from "@/components/ui/select";
 
 export interface WidgetStatus {
   enabled: boolean;
@@ -138,7 +139,7 @@ export function ControlDeck({
           </div>
           <div className="space-y-1.5">
             <Label>{t("zhiyu.settings.billingMode")}</Label>
-            <select
+            <Select unstyled
               className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               value={billingModeForm}
               onChange={(e) => setBillingModeForm(e.target.value as "billed" | "showcase")}
@@ -146,13 +147,13 @@ export function ControlDeck({
             >
               <option value="billed">{t("zhiyu.settings.billingModeBilled")}</option>
               <option value="showcase">{t("zhiyu.settings.billingModeShowcase")}</option>
-            </select>
+            </Select>
             <p className="text-xs text-muted-foreground">{t("zhiyu.settings.billingModeHint")}</p>
           </div>
           {/* Who shares the agent's memory (zhiyu-room-session-scope). */}
           <div className="space-y-1.5">
             <Label>{t("zhiyu.settings.sessionScope")}</Label>
-            <select
+            <Select unstyled
               className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               value={sessionScopeForm}
               onChange={(e) => setSessionScopeForm(e.target.value as "shared" | "per-sender")}
@@ -160,7 +161,7 @@ export function ControlDeck({
             >
               <option value="shared">{t("zhiyu.settings.sessionScopeShared")}</option>
               <option value="per-sender">{t("zhiyu.settings.sessionScopePerSender")}</option>
-            </select>
+            </Select>
             <p className="text-xs text-muted-foreground">{t("zhiyu.settings.sessionScopeHint")}</p>
           </div>
           <div className="flex gap-2">
@@ -266,9 +267,9 @@ export function ControlDeck({
                   {t("zhiyu.widget.makeLink")}
                 </Button>
                 {shareUrl && (
-                  <button type="button" className="truncate text-xs text-primary hover:underline" onClick={() => void copyText(shareUrl, "链接已复制")}>
+                  <Button variant="bare" type="button" className="truncate text-xs text-primary hover:underline" onClick={() => void copyText(shareUrl, "链接已复制")}>
                     {shareUrl}
-                  </button>
+                  </Button>
                 )}
               </div>
               <p className="text-xs text-muted-foreground">{t("zhiyu.widget.linkSecretHint")}</p>
@@ -289,7 +290,7 @@ export function ControlDeck({
                 {(fleetSubs ?? []).map((s) => (
                   <li key={s.id} className="flex items-center justify-between gap-2 rounded-md border px-2 py-1 text-xs">
                     <span className="min-w-0 truncate">{s.fleetName}</span>
-                    <button
+                    <Button variant="bare"
                       type="button"
                       className="inline-action shrink-0 text-destructive"
                       onClick={async () => {
@@ -299,13 +300,13 @@ export function ControlDeck({
                       data-testid={`zy-fleet-unsub-${s.id}`}
                     >
                       {t("zhiyu.fleet.unsubscribe")}
-                    </button>
+                    </Button>
                   </li>
                 ))}
                 {(fleetSubs ?? []).length === 0 && <li className="text-xs text-muted-foreground">{t("zhiyu.fleet.none")}</li>}
               </ul>
               <div className="mt-2">
-                <input
+                <Input unstyled
                   className="h-7 w-full rounded-md border border-border bg-background px-2 text-xs"
                   placeholder={t("zhiyu.fleet.fleetIdPlaceholder")}
                   value={fleetIdDraft}
@@ -370,7 +371,7 @@ export function ControlDeck({
           {/* Room memory (add-memory-visible-ux). Owner-gated zero-render. */}
           {isOwner && (
             <div className="mt-4 border-t pt-3" data-testid="zy-room-memory">
-              <button
+              <Button variant="bare"
                 type="button"
                 className="flex w-full items-center justify-between text-left text-xs font-medium"
                 onClick={() => setMemOpen((v) => !v)}
@@ -378,7 +379,7 @@ export function ControlDeck({
               >
                 {t("zhiyu.room.memory.title")}
                 <span className="text-muted-foreground">{memOpen ? "−" : "+"}</span>
-              </button>
+              </Button>
               {memOpen && (
                 <div className="mt-1.5" data-testid="zy-room-memory-body">
                   {memLoading && <p className="text-xs text-muted-foreground">…</p>}

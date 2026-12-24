@@ -135,6 +135,9 @@ const SESSION_GROUP_KEY = "sidebar.sessionGroup";
 // The native folder picker exists only inside the Electron shell (exposed via
 // the preload bridge); in a plain browser the path input is the only entry.
 import { IS_DESKTOP } from "@/lib/environment";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { STATE } from "@/components/ui/recipes";
 const CAN_PICK_NATIVE = IS_DESKTOP;
 
 export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide }: Props) {
@@ -785,7 +788,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
     return (
       <nav className="flex h-screen flex-col border-r border-border bg-card" data-testid="sidebar" data-collapsed="true">
         <div className="flex flex-col items-center gap-0.5 border-b border-border p-1.5">
-          <button
+          <Button recipe="icon.md"
             type="button"
             onClick={() => {
               navigate("/chat");
@@ -795,30 +798,27 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
             aria-label={t("sidebar.new")}
             title={t("sidebar.new")}
             data-testid="nav-rail-new"
-            className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <button
+          </Button>
+          <Button recipe="icon.md"
             type="button"
             onClick={onPin}
             aria-label={t("sidebar.expand")}
             title={t("sidebar.expand")}
             data-testid="nav-rail-pin"
-            className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <button
+          </Button>
+          <Button recipe="icon.md"
             type="button"
             onClick={onHide}
             aria-label={t("sidebar.hide")}
             title={t("sidebar.hide")}
             data-testid="nav-hide"
-            className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <PanelLeftDashed className="h-4 w-4" aria-hidden="true" />
-          </button>
+          </Button>
         </div>
         <div className="flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-y-auto p-1.5" data-testid="nav-rail">
           {visibleNav.map((n) => {
@@ -864,17 +864,16 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
         </div>
         <div className="flex flex-col items-center gap-1 border-t border-border p-2">
           <StatusRow status={status} compact />
-          <button
+          <Button recipe="icon.md"
             type="button"
             onClick={() => setWorkbenchOpen(true)}
             aria-label={t("settings.layout.workbenchTitle")}
             title={t("settings.layout.workbenchTitle")}
             data-testid="workbench-btn"
-            className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <SlidersHorizontal className="h-4 w-4" />
-          </button>
-          <button
+          </Button>
+          <Button recipe="icon.md"
             type="button"
             onClick={() => {
               navigate(settingsPath("general"), { state: { backgroundLocation: location } });
@@ -883,10 +882,9 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
             aria-label={t("settings.title")}
             title={t("settings.title")}
             data-testid="settings-btn"
-            className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <Settings className="h-4 w-4" />
-          </button>
+          </Button>
         </div>
       </nav>
     );
@@ -944,57 +942,53 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
             top-level entries are visible at once, and one click brings them
             back. Default stays EXPANDED — a collapsed default would hide
             surfaces, which is the problem this change exists to fix. */}
-        <button
+        <Button recipe="icon.sm"
           type="button"
           onClick={toggleAllFamilies}
           aria-label={allFamiliesCollapsed ? t("sidebar.expandAllFamilies") : t("sidebar.collapseAllFamilies")}
           title={allFamiliesCollapsed ? t("sidebar.expandAllFamilies") : t("sidebar.collapseAllFamilies")}
           data-testid="nav-families-toggle-all"
           data-collapsed={allFamiliesCollapsed ? "true" : "false"}
-          className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           {allFamiliesCollapsed ? (
             <ChevronsUpDown className="h-4 w-4" aria-hidden="true" />
           ) : (
             <ChevronsDownUp className="h-4 w-4" aria-hidden="true" />
           )}
-        </button>
+        </Button>
         {onPin && (
-          <button
+          <Button recipe="icon.sm"
             type="button"
             onClick={onPin}
             aria-label={t("sidebar.expand")}
             title={t("sidebar.expand")}
             data-testid="nav-pin"
-            className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
-          </button>
+          </Button>
         )}
         {onCollapse && (
-          <button
+          <Button recipe="icon.sm"
             type="button"
             onClick={onCollapse}
             aria-label={t("sidebar.collapse")}
             title={t("sidebar.collapse")}
             aria-expanded="true"
             data-testid="nav-collapse"
-            className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-          </button>
+          </Button>
         )}
         {onHide && (
-          <button
+          <Button recipe="icon.sm"
             type="button"
             onClick={onHide}
             aria-label={t("sidebar.hide")}
             title={t("sidebar.hide")}
             data-testid="nav-hide"
-            className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <PanelLeftDashed className="h-4 w-4" aria-hidden="true" />
-          </button>
+          </Button>
         )}
         </div>
       </div>
@@ -1084,12 +1078,11 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
           const collapsed = collapsedFamilies.has(entry.id);
           return (
             <div key={`fam-${entry.id}`} data-testid={`nav-family-${entry.id}`}>
-              <button
+              <Button recipe="row.section"
                 type="button"
                 onClick={() => toggleFamily(entry.id)}
                 data-testid={`nav-family-toggle-${entry.id}`}
                 aria-expanded={!collapsed}
-                className="micro-label flex w-full items-center gap-1 rounded-md px-2 py-1.5 text-left font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
               >
                 {collapsed ? (
                   <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -1105,7 +1098,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                     className="ml-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
                   />
                 ) : null}
-              </button>
+              </Button>
               {collapsed ? null : (
                 <div className="flex flex-col gap-0.5">
                   {entry.items.map((n) => navLink(n, true))}
@@ -1136,7 +1129,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
         >
           {searchOpen ? (
             <div className="flex w-full items-center gap-1">
-              <input
+              <Input recipe="field.xs"
                 autoFocus
                 type="text"
                 value={query}
@@ -1150,9 +1143,8 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                 placeholder={t("sidebar.searchChats")}
                 aria-label={t("sidebar.searchChats")}
                 data-testid="workspace-search-input"
-                className="w-full rounded-md border border-border bg-background px-2 py-1 text-xs outline-none focus:border-primary"
               />
-              <button
+              <Button recipe="icon.sm"
                 type="button"
                 onClick={() => {
                   setQuery("");
@@ -1161,10 +1153,9 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                 aria-label={t("sidebar.closeSearch")}
                 title={t("sidebar.closeSearch")}
                 data-testid="workspace-search-close"
-                className="shrink-0 inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
+              </Button>
             </div>
           ) : (
             <>
@@ -1181,20 +1172,19 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                 </div>
               ) : (
                 <div className="relative flex min-w-0 flex-1 items-center" data-testid="project-switcher">
-                  <button
+                  <Button recipe="row.head"
                     type="button"
                     data-testid="project-switcher-current"
                     data-project={currentProjectId ?? DEFAULT_PROJECT}
                     aria-haspopup="menu"
                     aria-expanded={projectMenuOpen}
                     onClick={() => setProjectMenuOpen((v) => !v)}
-                    className="micro-label flex min-h-7 min-w-0 flex-1 items-center gap-1 font-semibold text-foreground hover:text-foreground/80"
                   >
                     <span className="truncate" data-testid="project-switcher-label">
                       {currentProjectName}
                     </span>
                     <ChevronDown className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  </button>
+                  </Button>
                   {projectMenuOpen ? (
                     <div
                       role="menu"
@@ -1205,7 +1195,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                         { id: DEFAULT_PROJECT, name: t("sidebar.defaultProject"), path: null as string | null },
                         ...projects.map((p) => ({ id: p.id, name: p.name, path: p.backingPath })),
                       ].map((option) => (
-                        <button
+                        <Button recipe="row.nav"
                           key={option.id}
                           type="button"
                           role="menuitemradio"
@@ -1217,22 +1207,17 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                             if (option.path === currentWorkspace) return;
                             submitWorkspacePath(option.path, () => undefined);
                           }}
-                          className={cn(
-                            "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-muted",
-                            option.id === (currentProjectId ?? DEFAULT_PROJECT)
-                              ? "font-medium text-foreground"
-                              : "text-muted-foreground",
-                          )}
+                          state={option.id === (currentProjectId ?? DEFAULT_PROJECT) ? "current" : undefined}
                         >
                           <span className="truncate">{option.name}</span>
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   ) : null}
                 </div>
               )}
               <span className="flex shrink-0 items-center gap-1">
-                <button
+                <Button recipe="icon.sm"
                   type="button"
                   onClick={() => {
                     setWsPopoverOpen(false);
@@ -1241,11 +1226,10 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                   aria-label={t("sidebar.searchChats")}
                   title={t("sidebar.searchChats")}
                   data-testid="workspace-search-toggle"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
                   <Search className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-                <button
+                </Button>
+                <Button recipe="icon.sm"
                   type="button"
                   onClick={() => setWsPopoverOpen((o) => !o)}
                   aria-label={t("sidebar.newWorkspace")}
@@ -1253,11 +1237,10 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                   aria-haspopup="menu"
                   aria-expanded={wsPopoverOpen}
                   data-testid="workspace-new"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
                   <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-                <button
+                </Button>
+                <Button recipe="btn.outline.xs"
                   onClick={() => {
                     setWsPopoverOpen(false);
                     navigate("/chat");
@@ -1265,10 +1248,9 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                     onNavigate?.();
                   }}
                   data-testid="new-chat-btn"
-                  className="inline-flex h-7 items-center rounded-md border border-border px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
                   {t("sidebar.new")}
-                </button>
+                </Button>
               </span>
               {/* Anchored to the header row (not the trigger button) and spanning
                   its width — a button-anchored, wider-than-the-rail popover gets
@@ -1281,7 +1263,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                 >
                   {wsMode === "name" ? (
                     <>
-                      <input
+                      <Input recipe="field.xs"
                         autoFocus
                         type="text"
                         value={wsDraft}
@@ -1301,10 +1283,6 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                         placeholder={t("sidebar.projectNamePlaceholder")}
                         aria-label={t("sidebar.newWorkspace")}
                         data-testid="workspace-new-input"
-                        className={cn(
-                          "w-full rounded-md border bg-background px-2 py-1 text-xs outline-none",
-                          wsError ? "border-destructive" : "border-border focus:border-primary",
-                        )}
                       />
                       {wsError && (
                         <p data-testid="workspace-new-error" className="mt-1 text-[10px] text-destructive">
@@ -1312,18 +1290,17 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                         </p>
                       )}
                       <div className="mt-1.5 flex items-center justify-between gap-1">
-                        <button
+                        <Button recipe="btn.text.2xs"
                           type="button"
                           onClick={() => {
                             setWsMode("path");
                             setWsError(null);
                           }}
                           data-testid="workspace-new-advanced"
-                          className="text-left text-[10px] text-muted-foreground hover:text-foreground"
                         >
                           {t("sidebar.useExistingFolder")}
-                        </button>
-                        <button
+                        </Button>
+                        <Button recipe="btn.primary.2xs"
                           type="button"
                           onClick={() => void submitProjectName(() => {
                             setWsPopoverOpen(false);
@@ -1331,15 +1308,16 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                           })}
                           disabled={wsBusy || !wsDraft.trim()}
                           data-testid="workspace-new-create"
-                          className="rounded-md bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                         >
                           {t("sidebar.createProject")}
-                        </button>
+                        </Button>
                       </div>
                     </>
                   ) : (
                     <>
-                      <input
+                      <Input recipe="field.xs"
+                        mono
+                        invalid={Boolean(wsError)}
                         autoFocus
                         type="text"
                         value={wsDraft}
@@ -1359,10 +1337,6 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                         placeholder={t("composer.strip.workspacePlaceholder")}
                         aria-label={t("sidebar.newWorkspace")}
                         data-testid="workspace-new-input"
-                        className={cn(
-                          "w-full rounded-md border bg-background px-2 py-1 font-mono text-xs outline-none",
-                          wsError ? "border-destructive" : "border-border focus:border-primary",
-                        )}
                       />
                       {wsError && (
                         <p data-testid="workspace-new-error" className="mt-1 text-[10px] text-destructive">
@@ -1370,30 +1344,30 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                         </p>
                       )}
                       {CAN_PICK_NATIVE && (
-                        <button
+                        <Button recipe="row.nav"
                           type="button"
                           onClick={() => void browseWorkspace(() => {
                             setWsPopoverOpen(false);
                             setWsMode("name");
                           })}
                           data-testid="workspace-new-browse"
-                          className="mt-1 flex w-full items-center gap-1.5 rounded-md px-1 py-1 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                          className="mt-1"
                         >
                           <FolderOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           {t("composer.strip.workspaceBrowse")}
-                        </button>
+                        </Button>
                       )}
-                      <button
+                      <Button recipe="btn.text.2xs"
                         type="button"
                         onClick={() => {
                           setWsMode("name");
                           setWsError(null);
                         }}
                         data-testid="workspace-new-back-to-name"
-                        className="mt-1 text-left text-[10px] text-muted-foreground hover:text-foreground"
+                        className="mt-1"
                       >
                         {t("sidebar.backToNewProject")}
-                      </button>
+                      </Button>
                     </>
                   )}
                 </div>
@@ -1406,34 +1380,26 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
               project switcher keeps its width in the crowded header. The
               choice persists per browser. */}
           <div className="flex shrink-0 items-center rounded-md border border-border p-0.5" role="group" aria-label={t("sidebar.groupBy")} data-testid="session-group-switch">
-            <button
+            <Button recipe="seg.item"
               type="button"
               onClick={() => switchSessionGroup("recent")}
               aria-pressed={sessionGroup === "recent"}
               data-testid="session-group-recent"
-              className={cn(
-                "flex-1 rounded px-1.5 py-0.5 text-[11px]",
-                sessionGroup === "recent"
-                  ? "bg-muted font-medium text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
+              state={sessionGroup === "recent" ? "active" : undefined}
+              className={sessionGroup === "recent" ? undefined : STATE.segOff}
             >
               {t("sidebar.recentShort")}
-            </button>
-            <button
+            </Button>
+            <Button recipe="seg.item"
               type="button"
               onClick={() => switchSessionGroup("project")}
               aria-pressed={sessionGroup === "project"}
               data-testid="session-group-project"
-              className={cn(
-                "flex-1 rounded px-1.5 py-0.5 text-[11px]",
-                sessionGroup === "project"
-                  ? "bg-muted font-medium text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
+              state={sessionGroup === "project" ? "active" : undefined}
+              className={sessionGroup === "project" ? undefined : STATE.segOff}
             >
               {t("sidebar.projectShort")}
-            </button>
+            </Button>
           </div>
           {sessionGroup === "recent" ? (
             <>
@@ -1442,12 +1408,11 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
               )}
               {pinnedSessions.length > 0 && (
                 <div data-testid="session-pinned-group">
-                  <button
+                  <Button recipe="row.tight"
                     type="button"
                     onClick={() => setPinnedCollapsed((v) => !v)}
                     aria-expanded={pinnedOpen}
                     data-testid="session-pinned-toggle"
-                    className="flex w-full items-center gap-1 rounded-md px-1 py-1 text-left text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
                   >
                     {pinnedOpen ? (
                       <ChevronDown className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -1456,7 +1421,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                     )}
                     <Pin className="h-3 w-3 shrink-0" aria-hidden="true" />
                     <span className="truncate">{t("sidebar.pinnedGroup", { count: pinnedSessions.length })}</span>
-                  </button>
+                  </Button>
                   {pinnedOpen ? (
                     <div className="mt-1 flex flex-col gap-0.5">{pinnedSessions.map(sessionRowEl)}</div>
                   ) : null}
@@ -1465,16 +1430,15 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
               <div data-testid="session-recent-group">
                 <div className="flex flex-col gap-0.5">{recentPreview.map(sessionRowEl)}</div>
                 {!q && recentSessions.length > RECENT_PREVIEW && (
-                  <button
+                  <Button recipe="row.dense"
                     type="button"
                     onClick={() => setRecentShowAll((v) => !v)}
                     data-testid="session-recent-show-more"
-                    className="min-h-7 rounded-md px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
                   >
                     {recentShowAll
                       ? t("sidebar.showLess")
                       : t("sidebar.showMore", { count: recentSessions.length - RECENT_PREVIEW })}
-                  </button>
+                  </Button>
                 )}
               </div>
             </>
@@ -1498,13 +1462,12 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                     「键盘与 aria 底线」): the rows below are conditional on
                     `expanded`, so a screen reader must be told the state — the
                     nav-family disclosure above already carries it. */}
-                <button
+                <Button recipe="row.tight"
                   type="button"
                   onClick={() => toggleGroup(g.key)}
                   data-testid="workspace-group-toggle"
                   aria-expanded={expanded}
                   title={groupTitle(g.key)}
-                  className="flex min-h-7 w-full items-center gap-1 rounded-md px-1 py-1 text-left text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
                   {expanded ? (
                     <ChevronDown className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -1514,29 +1477,27 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                   <Folder className="h-3 w-3 shrink-0" aria-hidden="true" />
                   <span className="truncate">{groupLabel(g.key)}</span>
                   <span className="ml-auto shrink-0 tabular-nums opacity-60">{g.items.length}</span>
-                </button>
+                </Button>
                 {expanded && (
                   <div className="flex flex-col gap-0.5 pl-3">
                     {preview.map(sessionRowEl)}
                     {hiddenCount > 0 && (
-                      <button
+                      <Button recipe="row.dense"
                         type="button"
                         onClick={() => toggleShowAll(g.key)}
                         data-testid="workspace-show-more"
-                        className="rounded-md px-2 py-1 min-h-7 text-left text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
                       >
                         {t("sidebar.showMore", { count: hiddenCount })}
-                      </button>
+                      </Button>
                     )}
                     {showAll && g.items.length > GROUP_PREVIEW && (
-                      <button
+                      <Button recipe="row.dense"
                         type="button"
                         onClick={() => toggleShowAll(g.key)}
                         data-testid="workspace-show-less"
-                        className="rounded-md px-2 py-1 min-h-7 text-left text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
                       >
                         {t("sidebar.showLess")}
-                      </button>
+                      </Button>
                     )}
                   </div>
                 )}
@@ -1568,17 +1529,16 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
       >
         <StatusRow status={status} />
         <div className="flex shrink-0 items-center gap-1">
-          <button
+          <Button recipe="icon.sm"
             type="button"
             onClick={() => setWorkbenchOpen(true)}
             aria-label={t("settings.layout.workbenchTitle")}
             title={t("settings.layout.workbenchTitle")}
             data-testid="workbench-btn"
-            className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <SlidersHorizontal className="h-4 w-4" />
-          </button>
-          <button
+          </Button>
+          <Button recipe="icon.sm"
             type="button"
             onClick={() => {
               navigate(settingsPath("general"), { state: { backgroundLocation: location } });
@@ -1587,10 +1547,9 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
             aria-label={t("settings.title")}
             title={t("settings.title")}
             data-testid="settings-btn"
-            className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <Settings className="h-4 w-4" />
-          </button>
+          </Button>
         </div>
       </div>
       <ConfirmDialog
@@ -1642,7 +1601,7 @@ function SessionRow({
   // `turnStatus` rather than the viewed session's own isStreaming.
   const turnStatus = s.turnStatus ?? null;
   return (
-    <button
+    <Button recipe="row.tile"
       ref={registerRef}
       data-testid="session-row"
       data-session-id={s.id}
@@ -1660,10 +1619,7 @@ function SessionRow({
           onContextMenu(e.currentTarget);
         }
       }}
-      className={cn(
-        "flex flex-col gap-0.5 rounded-md px-2 py-1.5 text-left text-xs hover:bg-muted",
-        isCurrent && "bg-muted",
-      )}
+      state={isCurrent ? "selected" : undefined}
     >
       <span className="flex items-center gap-1.5">
         {unseen && (
@@ -1694,7 +1650,7 @@ function SessionRow({
           {new Date(s.updatedAt).toLocaleString(i18n.language)}
         </span>
       )}
-    </button>
+    </Button>
   );
 }
 

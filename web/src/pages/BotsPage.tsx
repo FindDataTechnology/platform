@@ -44,6 +44,7 @@ import {
   type BotDispositionSummary,
   type BotApiError,
 } from "@platform/core";
+import { Select } from "@/components/ui/select";
 
 type FormState =
   | { mode: "closed" }
@@ -150,7 +151,7 @@ export function BotsPage() {
         <section className="flex flex-col gap-2" data-testid="bot-platform-grid">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
             {types.map((x) => (
-              <button
+              <Button variant="bare"
                 key={x.type}
                 type="button"
                 onClick={() => setForm({ mode: "add", fixedType: x.type })}
@@ -160,7 +161,7 @@ export function BotsPage() {
               >
                 <BotPlatformIcon type={x.type} className="size-5 shrink-0" />
                 <span className="min-w-0 truncate text-sm font-medium">{t(`botsPage.types.${x.type}`, x.type)}</span>
-              </button>
+              </Button>
             ))}
           </div>
           <p className="text-xs text-muted-foreground">{t("botsPage.gridHint")}</p>
@@ -398,7 +399,7 @@ function BotForm({
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="bot-type">{t("botsPage.type")}</Label>
-            <select
+            <Select unstyled
               id="bot-type"
               value={type}
               disabled={Boolean(savedBot) || Boolean(fixedType)}
@@ -414,7 +415,7 @@ function BotForm({
                   {t(`botsPage.types.${x.type}`, x.type)}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -425,7 +426,7 @@ function BotForm({
           {savedBot && effortUnion.length ? (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="bot-effort">{t("botsPage.effort")}</Label>
-              <select
+              <Select unstyled
                 id="bot-effort"
                 value={effort}
                 onChange={(e) => setEffort(e.target.value)}
@@ -438,7 +439,7 @@ function BotForm({
                     {l}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           ) : null}
           {savedBot ? (
@@ -693,7 +694,7 @@ function RoomBindingSection({
               moved" — it stops being fatal. Only bots with a real outbound path
               are offered; the server refuses anything else anyway. */}
           <div className="flex items-center gap-2" data-testid="bot-room-outbound-leg">
-            <select
+            <Select unstyled
               className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-xs"
               value={outboundLeg}
               onChange={(e) => setOutboundLeg(e.target.value)}
@@ -707,7 +708,7 @@ function RoomBindingSection({
                     {c.name}（{c.type}）
                   </option>
                 ))}
-            </select>
+            </Select>
             <Button
               size="sm"
               variant="outline"

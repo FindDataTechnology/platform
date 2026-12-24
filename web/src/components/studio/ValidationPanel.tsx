@@ -12,6 +12,7 @@ import type { ValidationVerdict } from "@/lib/blueprint-api";
 import { codeSummaryKey } from "@/lib/error-codes";
 import { recordStudioMetric } from "@/lib/studio-metrics";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 // Entry-less manifest errors whose field is unambiguous on this surface:
 // the assembled manifest's name/description come from boundary.name/oneLine.
@@ -98,7 +99,7 @@ export function ValidationPanel({ verdict, verifying, docId }: { verdict: Valida
                   </span>
                 </span>
                 {canJump && (
-                  <button
+                  <Button variant="bare"
                     type="button"
                     aria-label={t("studio.workspace.validation.jump")}
                     title={t("studio.workspace.validation.jump")}
@@ -113,9 +114,9 @@ export function ValidationPanel({ verdict, verifying, docId }: { verdict: Valida
                     }}
                   >
                     <MapPin className="h-3.5 w-3.5" />
-                  </button>
+                  </Button>
                 )}
-                <button
+                <Button variant="bare"
                   type="button"
                   aria-label={t("studio.workspace.validation.copy")}
                   title={t("studio.workspace.validation.copy")}
@@ -123,7 +124,7 @@ export function ValidationPanel({ verdict, verifying, docId }: { verdict: Valida
                   onClick={() => void copy(e.error)}
                 >
                   <Copy className="h-3.5 w-3.5" />
-                </button>
+                </Button>
               </li>
             );
           })}

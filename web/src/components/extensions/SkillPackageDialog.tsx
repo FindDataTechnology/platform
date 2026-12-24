@@ -14,8 +14,9 @@ import {
   previewSkillPackage,
   type SkillPackagePreview,
 } from "@platform/core";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input";;
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import {
   Dialog,
@@ -25,6 +26,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
+import { FileInput } from "@/components/ui/file-input";
 
 function fmtBytes(n: number) {
   if (n < 1024) return `${n} B`;
@@ -132,15 +134,14 @@ export function SkillPackageDialog({
         </DialogHeader>
 
         <div className="space-y-4 py-4 text-sm">
-          <input
+          <FileInput unstyled
             ref={fileInput}
-            type="file"
             accept=".zip"
             className="hidden"
             onChange={(e) => handlePick(e.target.files?.[0] ?? null)}
             data-testid="skill-package-file-input"
           />
-          <button
+          <Button variant="bare"
             type="button"
             onClick={() => fileInput.current?.click()}
             className="flex w-full flex-col items-center gap-1 rounded-md border border-dashed border-input px-4 py-6 text-muted-foreground hover:border-primary/50 hover:text-foreground"
@@ -149,7 +150,7 @@ export function SkillPackageDialog({
             <Icon name="upload" size={18} />
             <span>{file ? file.name : t("extensions.skills.package.pick")}</span>
             {file && <span className="text-xs">{fmtBytes(file.size)}</span>}
-          </button>
+          </Button>
 
           {loading && (
             <p className="text-sm text-muted-foreground" data-testid="skill-package-loading">
@@ -230,8 +231,7 @@ export function SkillPackageDialog({
 
               {needsAck && (
                 <label className="flex items-start gap-2 rounded-md bg-warning/10 p-2 text-xs text-warning">
-                  <input
-                    type="checkbox"
+                  <Checkbox unstyled
                     checked={acknowledged}
                     onChange={(e) => setAcknowledged(e.target.checked)}
                     className="mt-0.5"

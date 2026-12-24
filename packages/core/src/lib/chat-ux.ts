@@ -13,7 +13,7 @@ export function mentionTriggerAt(text: string, caret: number): boolean {
   if (text[caret - 1] !== "@") return false;
   // Check preceding character: start of string or whitespace
   if (caret === 1) return true;
-  const prev = text[caret - 2];
+  const prev = text[caret - 2] ?? "";
   return /\s/.test(prev);
 }
 
@@ -50,6 +50,27 @@ export function dedupeMentions(mentions: MentionRef[]): {
     }
   }
   return { unique, duplicates };
+}
+
+/** Compact token abbreviation: 1234 → 1.2k, 1234567 → 1.2M; plain under 1000. */
+export function fmtTokens(n: number | null | undefined): string {
+  if (n === null || n === undefined || !Number.isFinite(n)) return "—";
+  if (n < 1000) return String(Math.round(n));
+  if (n < 1_000_000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+  return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+}
+
+/** Format detailed usage for display: in/out/cacheR/cacheW/reasoning/subagent/steps. */
+export function fmtUsageDetail(t: (key: string, opts?: Record<string, string | number>) => string, u: TurnUsageDetail): string {
+  const parts = [];
+  parts.push(t("turn.usageDetail.in", { v: fmtTokens(u.inputTokens) }));
+  parts.push(t("turn.usageDetail.out", { v: fmtTokens(u.outputTokens) }));
+  if (u.cacheReadTokens !== null) parts.push(t("turn.usageDetail.cacheRead", { v: fmtTokens(u.cacheReadTokens) }));
+  if (u.cacheWriteTokens !== null) parts.push(t("turn.usageDetail.cacheWrite", { v: fmtTokens(u.cacheWriteTokens) }));
+  if (u.reasoningTokens !== null) parts.push(t("turn.usageDetail.reasoning", { v: fmtTokens(u.reasoningTokens) }));
+  if (u.subagentTokens !== null) parts.push(t("turn.usageDetail.subagent", { v: fmtTokens(u.subagentTokens) }));
+  if (u.steps > 1) parts.push(t("turn.usageDetail.steps", { v: String(u.steps) }));
+  return parts.join(" · ");
 }
 
 /** Aggregated conversation usage (D3). */
@@ -224,7 +245,7 @@ export function estimateCost(
 
   // Use the latest version as the reference
   const sorted = [...priceTable].sort((a, b) => b.version.localeCompare(a.version));
-  const priceVersion = sorted[0].version;
+  const priceVersion = sorted[0]?.version ?? "";
 
   let input = 0;
   let output = 0;

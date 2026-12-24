@@ -9,6 +9,7 @@
 
 import { useState, type ComponentType, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 export interface WelcomeSuggestion {
   key: string;
@@ -85,7 +86,7 @@ export function WelcomeSuggestions({
         {items.map(({ key, icon: Icon, title, text }) => {
           return (
             <li key={key}>
-              <button
+              <Button variant="bare"
                 type="button"
                 data-testid="welcome-prompt-card"
                 data-prompt-key={key}
@@ -106,7 +107,7 @@ export function WelcomeSuggestions({
                   </span>
                 </span>
                 <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground/0 transition-colors group-hover:text-muted-foreground" />
-              </button>
+              </Button>
             </li>
           );
         })}
@@ -145,20 +146,20 @@ export function WelcomeRecents({
           </h2>
         ) : null}
         {items.length > preview && viewAllLabel && viewLessLabel && (
-          <button
+          <Button variant="bare"
             type="button"
             data-testid="welcome-view-all"
             onClick={() => setShowAll((v) => !v)}
             className="text-xs text-muted-foreground hover:text-foreground"
           >
             {showAll ? viewLessLabel : viewAllLabel}
-          </button>
+          </Button>
         )}
       </div>
       <ul className="flex flex-col gap-1">
         {recent.map((s) => (
           <li key={s.id}>
-            <button
+            <Button variant="bare"
               type="button"
               data-testid="welcome-recent-row"
               data-session-id={s.id}
@@ -171,7 +172,7 @@ export function WelcomeRecents({
                   {new Date(s.updatedAt).toLocaleString()}
                 </span>
               )}
-            </button>
+            </Button>
           </li>
         ))}
       </ul>

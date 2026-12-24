@@ -293,6 +293,13 @@
       "sectionSkills": "Habilidades",
       "noMatches": "Ningún comando coincide"
     },
+    "roleMention": {
+      "sectionPresets": "Preajustes",
+      "sectionMembers": "Miembros del equipo",
+      "fromFleet": "de {{fleet}}",
+      "current": "actual",
+      "noMatches": "No hay roles que coincidan"
+    },
     "cmd": {
       "model": "cambiar o mostrar el modelo activo",
       "new": "iniciar una nueva sesión de chat",
@@ -361,13 +368,6 @@
       "permissionDenied": "Permiso de micrófono denegado",
       "failed": "La transcripción falló",
       "dismiss": "Cerrar"
-    },
-    "roleMention": {
-      "sectionPresets": "Preajustes",
-      "sectionMembers": "Miembros del equipo",
-      "fromFleet": "de {{fleet}}",
-      "current": "actual",
-      "noMatches": "No hay roles que coincidan"
     }
   },
   "chat": {
@@ -561,7 +561,37 @@
     "trialContext": "(es) From",
     "trialContextLine": "(es) Trial source",
     "trialToBuild": "(es) Keep building from this",
-    "trialClearContext": "(es) Clear"
+    "trialClearContext": "(es) Clear",
+    "usageDetails": {
+      "title": "Uso de tokens",
+      "button": "Detalles de uso",
+      "totalTokens": "Tokens totales",
+      "inputTokens": "Tokens de entrada",
+      "outputTokens": "Tokens de salida",
+      "reportedTurns": "Turnos informados",
+      "byRole": "Por rol",
+      "byModel": "Por modelo",
+      "byHarness": "Por harness",
+      "preset": "Preajuste",
+      "member": "Miembro",
+      "turns": "turnos",
+      "inShort": "ent",
+      "outShort": "sal",
+      "total": "Total: ent {{in}} · sal {{out}}",
+      "costEstimate": "Estimación de coste",
+      "priceVersion": "Versión de precios: {{version}}",
+      "currency": "USD",
+      "estimateDisclaimer": "Solo estimación, no es una factura.",
+      "noPricing": "No hay datos de precios para los modelos usados.",
+      "noData": "Aún no hay datos de uso.",
+      "noDataHint": "El uso aparece tras el primer turno completado.",
+      "unreported": "{{count}} turno(s) no informaron uso.",
+      "inputCost": "Entrada",
+      "outputCost": "Salida",
+      "cacheReadCost": "Lectura de caché",
+      "cacheWriteCost": "Escritura de caché",
+      "reasoningCost": "Razonamiento"
+    }
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -613,7 +643,16 @@
       "documents": "Documentos adjuntos"
     },
     "activityDoneWait": "Espera de {{wait}}s · Pensó {{seconds}}s",
-    "activityDoneWaitTimed": "Espera de {{wait}}s · Pensó {{seconds}}s · {{count}} pasos"
+    "activityDoneWaitTimed": "Espera de {{wait}}s · Pensó {{seconds}}s · {{count}} pasos",
+    "usageDetail": {
+      "in": "ent {{v}}",
+      "out": "sal {{v}}",
+      "cacheRead": "cacheL {{v}}",
+      "cacheWrite": "cacheE {{v}}",
+      "reasoning": "razonamiento {{v}}",
+      "subagent": "subagente {{v}}",
+      "steps": "{{v}} pasos"
+    }
   },
   "markdown": {
     "copy": "Copiar",

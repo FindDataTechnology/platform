@@ -1,0 +1,39 @@
+/* 组件库依赖的语义色 token —— 默认值在这里，皮肤由宿主决定。
+ *
+ * 为什么要这么一份：atoms 的 Card / Input / Tooltip 等件会写 `bg-card`、`bg-input`、
+ * `ring-ring`、`border-border`。Tailwind v4 对**未定义的 token 不生成 utility**：
+ * 类写了、构建成功、样式静默不存在。实测过——6 个接入了 atoms 的仓里，这些类一个都没生成：
+ * Card 没有背景色，Input 没有底色和焦点环，`border border-border` 的边框退回 currentColor。
+ * 判据之所以一直绿，是因为候选集只覆盖了当时那 10 件原子件的类，扩到 16 件后依赖才露出来。
+ *
+ * 用法（两步，顺序有意义）：
+ *   1. 在宿主 CSS 里 `@import` 这一份，位置在 `@import "tailwindcss";` 之后、宿主的 `@theme` **之前**；
+ *   2. 想换皮肤就在自己的 `@theme` 里重写同名变量——后出现的胜出，宿主的值覆盖这里的默认值。
+ *
+ * 默认值取 Tailwind v4 的 neutral 阶（与 shadcn 的语义变量同源），只保证「有正确的层次关系」，
+ * 不主张任何品牌色。品牌色由宿主在自己的 @theme 里给。
+ *
+ * 不要在这份文件里放品牌色、状态色（--color-status-*）或具体页面的取巧值：
+ * 宿主没定义状态色时组件应当可见地降级（颜色退回继承），而不是被组件库偷偷补成一个假的状态色。
+ */
+@theme {
+  /* 页面底色与正文 */
+  --color-background: oklch(1 0 0);
+  --color-foreground: oklch(0.145 0 0);
+
+  /* 卡片 / 弹层表面 */
+  --color-card: oklch(1 0 0);
+  --color-card-foreground: oklch(0.145 0 0);
+  --color-popover: oklch(1 0 0);
+  --color-popover-foreground: oklch(0.145 0 0);
+
+  /* 分隔线与控件描边：border-border / bg-input 都指向这两个 */
+  --color-border: oklch(0.922 0 0);
+  --color-input: oklch(0.922 0 0);
+
+  /* 焦点环 */
+  --color-ring: oklch(0.708 0 0);
+
+  /* 次级文字（组件大量用作 hint / description 的颜色） */
+  --color-muted-foreground: oklch(0.556 0 0);
+}

@@ -18,6 +18,10 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, CheckCircle, XCircle, Clock, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input";;
+import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
 
 export interface UserFilledArg {
   key: string;
@@ -269,7 +273,7 @@ function ProposalCard({ proposal, onResolved }: { proposal: ActionProposal; onRe
               )}
 
               <div className="mt-3 flex items-center gap-2">
-                <button
+                <Button variant="bare"
                   type="button"
                   data-testid="action-confirm"
                   onClick={approve}
@@ -279,8 +283,8 @@ function ProposalCard({ proposal, onResolved }: { proposal: ActionProposal; onRe
                 >
                   {busy === "approve" && <Loader2 className="h-3 w-3 animate-spin" />}
                   {busy === "approve" ? t("action.confirming") : t("action.confirm")}
-                </button>
-                <button
+                </Button>
+                <Button variant="bare"
                   type="button"
                   data-testid="action-cancel"
                   onClick={reject}
@@ -288,7 +292,7 @@ function ProposalCard({ proposal, onResolved }: { proposal: ActionProposal; onRe
                   className="rounded-md border border-border bg-background px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
                 >
                   {t("action.cancel")}
-                </button>
+                </Button>
                 {!ready && schema.length > 0 && (
                   <span className="text-[11px] text-muted-foreground">{t("action.fillRequired")}</span>
                 )}
@@ -318,14 +322,14 @@ function ProposalCard({ proposal, onResolved }: { proposal: ActionProposal; onRe
                 </ul>
               )}
               {connectPath && (
-                <button
+                <Button variant="bare"
                   type="button"
                   data-testid="action-card-reconnect"
                   onClick={() => navigate(connectPath)}
                   className="text-primary hover:underline"
                 >
                   {t("action.reconnect")}
-                </button>
+                </Button>
               )}
               {!summary && !error && <span className="text-muted-foreground">{t("action.result")}</span>}
             </div>
@@ -343,9 +347,8 @@ function UserField({ field, value, onChange }: { field: UserFilledArg; value: Us
   if (field.kind === "boolean") {
     return (
       <label htmlFor={id} className="flex items-start gap-2 text-xs">
-        <input
+        <Checkbox unstyled
           id={id}
-          type="checkbox"
           data-testid={`action-field-${field.key}`}
           checked={value === true}
           onChange={(e) => onChange(e.target.checked)}
@@ -366,7 +369,7 @@ function UserField({ field, value, onChange }: { field: UserFilledArg; value: Us
           {label}
           {field.required && <span className="text-destructive"> *</span>}
         </span>
-        <textarea
+        <Textarea unstyled
           id={id}
           data-testid={`action-field-${field.key}`}
           rows={2}
@@ -384,7 +387,7 @@ function UserField({ field, value, onChange }: { field: UserFilledArg; value: Us
         {label}
         {field.required && <span className="text-destructive"> *</span>}
       </span>
-      <input
+      <Input unstyled
         id={id}
         type="text"
         data-testid={`action-field-${field.key}`}

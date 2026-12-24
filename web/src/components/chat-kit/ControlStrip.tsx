@@ -53,8 +53,11 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input";;
 import { cn } from "@/lib/utils";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Button } from "@/components/ui/button";
 
 export interface ControlStripModel {
   id: string;
@@ -155,7 +158,7 @@ function StripMenu({
 
   return (
     <div ref={ref} className={cn("relative", className)}>
-      <button
+      <Button variant="bare"
         type="button"
         onClick={() => setOpen((o) => !o)}
         disabled={disabled}
@@ -175,7 +178,7 @@ function StripMenu({
         {pending ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : icon}
         {value !== undefined && <span className="truncate">{value}</span>}
         {value !== undefined && <ChevronDown className="h-3 w-3 shrink-0 opacity-60" aria-hidden="true" />}
-      </button>
+      </Button>
       {open && (
         <div
           role="menu"
@@ -210,7 +213,7 @@ function MenuItem({
   testId?: string;
 }) {
   return (
-    <button
+    <Button variant="bare"
       type="button"
       role="menuitemradio"
       aria-checked={!!active}
@@ -228,7 +231,7 @@ function MenuItem({
         {badge}
       </span>
       {secondary && <span className="w-full truncate text-[10px] text-muted-foreground">{secondary}</span>}
-    </button>
+    </Button>
   );
 }
 
@@ -296,8 +299,7 @@ function FullAccessDialog({
           <DialogDescription>{t("composer.strip.permissionFull.confirmBody")}</DialogDescription>
         </DialogHeader>
         <label className="mt-4 flex items-start gap-2 text-xs text-foreground">
-          <input
-            type="checkbox"
+          <Checkbox unstyled
             checked={ack}
             onChange={(e) => setAck(e.target.checked)}
             data-testid="full-access-ack"
@@ -306,15 +308,15 @@ function FullAccessDialog({
           <span>{t("composer.strip.permissionFull.acknowledge")}</span>
         </label>
         <div className="mt-5 flex justify-end gap-2">
-          <button
+          <Button variant="bare"
             type="button"
             onClick={() => onOpenChange(false)}
             data-testid="full-access-cancel"
             className="rounded-md border border-border px-3 py-1.5 text-xs text-foreground hover:bg-muted"
           >
             {t("common.cancel")}
-          </button>
-          <button
+          </Button>
+          <Button variant="bare"
             type="button"
             disabled={!ack}
             onClick={onConfirm}
@@ -325,7 +327,7 @@ function FullAccessDialog({
             )}
           >
             {t("composer.strip.permissionFull.confirm")}
-          </button>
+          </Button>
         </div>
       </DialogContent>
     </Dialog>
@@ -548,7 +550,7 @@ export function ControlStrip({ controller, send, onOpenCommands, onAttach, onVoi
             cannot honor is worse than none. Not disabled while streaming: the
             gate applies to the next tool call by design. */}
         {liveControl.toolGate && (
-          <button
+          <Button variant="bare"
             type="button"
             onClick={() => send({ type: "set_tool_gate", server: "websearch", enabled: !websearchEnabled })}
             aria-pressed={websearchEnabled}
@@ -568,7 +570,7 @@ export function ControlStrip({ controller, send, onOpenCommands, onAttach, onVoi
           >
             <Globe className={cn("h-3.5 w-3.5 shrink-0", websearchEnabled && "text-primary")} />
             {t("composer.strip.websearch")}
-          </button>
+          </Button>
         )}
 
         {/* Context meter (chat-usage-display): passive readout of the session's
@@ -604,14 +606,14 @@ export function ControlStrip({ controller, send, onOpenCommands, onAttach, onVoi
               {userBindings
                 ? currentModel && (
                     <div className="border-b border-border px-3 py-2">
-                      <button
+                      <Button variant="bare"
                         type="button"
                         data-testid="strip-save-model"
                         onClick={saveAsMyModel}
                         className="text-xs font-medium text-primary hover:underline"
                       >
                         {t("bindings.saveAsMyModel")}
-                      </button>
+                      </Button>
                       {userBindings.model && (
                         <div className="mt-1 text-[10px] text-muted-foreground" data-testid="strip-model-source">
                           {userBindings.model.source === "personal"
@@ -747,7 +749,7 @@ export function ControlStrip({ controller, send, onOpenCommands, onAttach, onVoi
                       the recents list above pays it back. Inside the Electron
                       shell the browse button opens the native picker instead. */}
                   <div className="p-2">
-                    <input
+                    <Input unstyled
                       type="text"
                       value={pathDraft}
                       onChange={(e) => {
@@ -774,15 +776,15 @@ export function ControlStrip({ controller, send, onOpenCommands, onAttach, onVoi
                       </p>
                     )}
                     {CAN_PICK_NATIVE && (
-                      <button
+                      <Button recipe="row.nav"
                         type="button"
                         onClick={() => void browseWorkspace(close)}
                         data-testid="strip-workspace-browse"
-                        className="mt-1 flex w-full items-center gap-1.5 rounded-md px-1 py-1 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                        className="mt-1"
                       >
                         <FolderOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         {t("composer.strip.workspaceBrowse")}
-                      </button>
+                      </Button>
                     )}
                   </div>
                   </details>

@@ -1,0 +1,17 @@
+{
+  "alias": {
+    "@": "src"
+  },
+  "gates": {
+    "typecheck": "node node_modules/typescript/bin/tsc -p tsconfig.json --noEmit",
+    "lint": "../node_modules/.bin/biome lint",
+    "cssBuild": "node .dsm/measure/build.mjs"
+  },
+  "baseline": {
+    "typecheck": [],
+    "at": "2026-12-23T09:15:56.937Z",
+    "count": 0
+  },
+  "css": ".dsm/.cache/measure.css",
+  "recipesFile": "src/components/ui/recipes.ts"
+}

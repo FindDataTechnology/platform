@@ -34,6 +34,8 @@ import {
 
 import { cn } from "@/lib/utils";
 import { hideable, toggleHidden, withRoleValue } from "./layout-view";
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 
 interface LayoutConfig {
   defaultPreset: string | null;
@@ -149,7 +151,7 @@ export function LayoutSection() {
       key: "preset",
       header: t("settings.layout.rolePresets"),
       render: (row) => (
-        <select
+        <Select unstyled
           className={cn(selectCls, "w-full")}
           data-testid={`layout-role-preset-${row.role}`}
           value={config.rolePresets?.[row.role] ?? ""}
@@ -162,7 +164,7 @@ export function LayoutSection() {
               {t(`settings.layout.presets.${slug}`)}
             </option>
           ))}
-        </select>
+        </Select>
       ),
     },
   ];
@@ -178,7 +180,7 @@ export function LayoutSection() {
       key: "landing",
       header: t("settings.layout.roleLandings"),
       render: (row) => (
-        <select
+        <Select unstyled
           className={cn(selectCls, "w-full")}
           data-testid={`layout-role-landing-${row.role}`}
           value={config.roleLandings?.[row.role] ?? ""}
@@ -196,7 +198,7 @@ export function LayoutSection() {
               {t("settings.layout.landingBoard", { line: BOARD_LABELS[line] ?? line })}
             </option>
           ))}
-        </select>
+        </Select>
       ),
     },
   ];
@@ -215,7 +217,7 @@ export function LayoutSection() {
         <label className="text-sm font-medium text-foreground" htmlFor="layout-default-preset">
           {t("settings.layout.defaultPreset")}
         </label>
-        <select
+        <Select unstyled
           id="layout-default-preset"
           className={selectCls}
           data-testid="layout-default-preset"
@@ -228,7 +230,7 @@ export function LayoutSection() {
               {t(`settings.layout.presets.${slug}`)}
             </option>
           ))}
-        </select>
+        </Select>
         <p className="text-xs text-muted-foreground">{t("settings.layout.defaultPresetHint")}</p>
       </div>
 
@@ -250,7 +252,7 @@ export function LayoutSection() {
         <label className="text-sm font-medium text-foreground" htmlFor="layout-default-landing">
           {t("settings.layout.defaultLanding")}
         </label>
-        <select
+        <Select unstyled
           id="layout-default-landing"
           className={selectCls}
           data-testid="layout-default-landing"
@@ -269,7 +271,7 @@ export function LayoutSection() {
               {t("settings.layout.landingBoard", { line: BOARD_LABELS[line] ?? line })}
             </option>
           ))}
-        </select>
+        </Select>
         <p className="text-xs text-muted-foreground">{t("settings.layout.defaultLandingHint")}</p>
       </div>
 
@@ -311,7 +313,7 @@ export function LayoutSection() {
                         ? t(`settings.sections.${s.slug}`)
                         : t(`roles.slug.${s.slug}`, { defaultValue: s.slug });
                     return (
-                      <button
+                      <Button variant="bare"
                         key={s.slug}
                         type="button"
                         aria-pressed={isHidden}
@@ -326,7 +328,7 @@ export function LayoutSection() {
                         )}
                       >
                         {label}
-                      </button>
+                      </Button>
                     );
                   })}
               </div>

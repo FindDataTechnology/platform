@@ -13,6 +13,7 @@ import { isZhiyuProposalTool } from "@/lib/zhiyu-proposal";
 import { ConnectCta } from "@/components/ConnectCta";
 import { baseName, fileUrl, producedFilePaths, resolveRef } from "@/lib/file-preview";
 import { memo, useEffect, useId, useState } from "react";
+import { Button } from "@/components/ui/button";
 
 // ── Supply annotation index (add-mcp-annotation-overlay D5) ─────────────────
 // One fetch per locale, module-cached: the light {servers, tools} index from
@@ -178,7 +179,7 @@ function ToolBlockBase({ block, onToggle }: Props) {
       data-tool-state={state}
       data-open={open ? "true" : "false"}
     >
-      <button
+      <Button variant="bare"
         onClick={onToggle}
         aria-expanded={open}
         aria-controls={bodyId}
@@ -219,11 +220,11 @@ function ToolBlockBase({ block, onToggle }: Props) {
           {state === "running" && <Loader2 className="h-3 w-3 animate-spin" />}
           {t(statusKey)}
         </span>
-      </button>
+      </Button>
       {open && (
         <div id={bodyId} className="max-h-72 space-y-2 overflow-y-auto border-t border-border px-3 py-2 text-[11px]">
           {fileRef && (
-            <button
+            <Button variant="bare"
               type="button"
               data-testid="tool-preview"
               onClick={() =>
@@ -233,7 +234,7 @@ function ToolBlockBase({ block, onToggle }: Props) {
             >
               <Eye className="h-3 w-3" aria-hidden="true" />
               {t("preview.openInDrawer")}
-            </button>
+            </Button>
           )}
           {args !== undefined && args !== null && (
             <Section label={t("turn.input")} body={stringify(args)} />

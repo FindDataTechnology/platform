@@ -19,6 +19,8 @@ import type { ClientMessage } from "@platform/core";
 import { ChatSessionMenu } from "@/components/ChatSessionMenu";
 import { LocalFileButton } from "@/components/preview/LocalFileButton";
 import { AssistantPicker, presetDisplayName } from "@/components/AssistantPicker";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 interface Props {
   // Widened for the header's assistant picker (simplify-chat-and-agents-ia):
@@ -159,7 +161,7 @@ export function ChatHeader({ send }: Props) {
       <div className="flex min-w-0 items-center gap-2">
         {editing ? (
           <>
-            <input
+            <Input unstyled
               ref={inputRef}
               type="text"
               value={draft}
@@ -175,7 +177,7 @@ export function ChatHeader({ send }: Props) {
               placeholder={t("chat.header.titlePlaceholder")}
               className="min-w-0 max-w-md flex-1 rounded-md border border-primary/60 bg-background px-2 py-1 text-sm text-foreground outline-none"
             />
-            <button
+            <Button recipe="icon.sm"
               type="button"
               onMouseDown={(e) => e.preventDefault() /* keep input focused */}
               onClick={() => {
@@ -184,11 +186,10 @@ export function ChatHeader({ send }: Props) {
               }}
               data-testid="chat-header-title-confirm"
               aria-label={t("chat.header.rename")}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <Check className="h-3.5 w-3.5" />
-            </button>
-            <button
+            </Button>
+            <Button recipe="icon.sm"
               type="button"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
@@ -198,13 +199,12 @@ export function ChatHeader({ send }: Props) {
               }}
               data-testid="chat-header-title-cancel"
               aria-label={t("common.cancel")}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <X className="h-3.5 w-3.5" />
-            </button>
+            </Button>
           </>
         ) : (
-          <button
+          <Button variant="bare"
             type="button"
             data-testid="chat-header-title"
             onClick={() => setEditing(true)}
@@ -213,7 +213,7 @@ export function ChatHeader({ send }: Props) {
           >
             <span className="truncate">{session.title}</span>
             <Pencil className="h-3 w-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
-          </button>
+          </Button>
         )}
       </div>
 
@@ -248,17 +248,16 @@ export function ChatHeader({ send }: Props) {
         </span>
         <AssistantPicker send={send} variant="header" />
         <LocalFileButton className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground" />
-        <button
+        <Button recipe="icon.sm"
           type="button"
           ref={overflowRef}
           onClick={() => setMenuOpen(true)}
           data-testid="chat-header-overflow"
           aria-label={t("chat.header.sessionActions")}
           aria-haspopup="menu"
-          className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <MoreHorizontal className="h-4 w-4" />
-        </button>
+        </Button>
       </div>
 
       {menuOpen && overflowRef.current && (

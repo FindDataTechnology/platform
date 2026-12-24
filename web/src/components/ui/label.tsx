@@ -4,22 +4,8 @@
  * destination is listed in docs/component-library-migration.md. Existing
  * imports only shrink — design-lint’s `frozen-old-primitive` rule refuses a new
  * `@/components/ui/*` import and names the offending file.
+ *
+ * 注：实现唯一在 @ds/atoms / @ds/blocks；本文件只保留 import 路径的转发层。
  */
-import * as React from "react"
-import { cn } from "@/lib/utils"
-
-const Label = React.forwardRef<HTMLLabelElement, React.LabelHTMLAttributes<HTMLLabelElement>>(
-  ({ className, ...props }, ref) => (
-    <label
-      ref={ref}
-      className={cn(
-        "text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70",
-        className
-      )}
-      {...props}
-    />
-  )
-)
-Label.displayName = "Label"
-
-export { Label }
+// 实现只有一份：@ds/atoms（ds/atoms/label.tsx）。本文件只做转发，不要再写实现。
+export * from "@ds/atoms/label";

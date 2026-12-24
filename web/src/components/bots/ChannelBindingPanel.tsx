@@ -18,6 +18,7 @@ import {
   type Bot,
   type NotificationChannel,
 } from "@platform/core";
+import { Select } from "@/components/ui/select";
 
 export function ChannelBindingPanel({ bots }: { bots: Bot[] }) {
   const { t } = useTranslation();
@@ -107,7 +108,7 @@ export function ChannelBindingPanel({ bots }: { bots: Bot[] }) {
         </div>
         <div className="flex flex-col gap-1">
           <Label>{t("botsPage.channels.bot")}</Label>
-          <select
+          <Select unstyled
             className="h-9 rounded-md border border-input bg-background px-2 text-sm"
             value={botId}
             onChange={(e) => setBotId(e.target.value)}
@@ -119,7 +120,7 @@ export function ChannelBindingPanel({ bots }: { bots: Bot[] }) {
                 {b.name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         <div className="flex flex-col gap-1">
           <Label>{t("botsPage.channels.chatKey")}</Label>

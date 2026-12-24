@@ -15,6 +15,7 @@ import * as api from "@/lib/packs-api";
 import type { MarketPurchase } from "@/lib/packs-api";
 import { objectUrl } from "@/lib/object-links";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 
@@ -272,7 +273,7 @@ export function OwnerBoardStrip({ onSelect }: { onSelect: (fleetId: string) => v
             const digest = digestFor(f.id);
             const its = iterationsBy[f.id] ?? [];
             return (
-              <button
+              <Button variant="bare"
                 key={f.id}
                 type="button"
                 onClick={() => onSelect(f.id)}
@@ -372,7 +373,7 @@ export function OwnerBoardStrip({ onSelect }: { onSelect: (fleetId: string) => v
                 </div>
                 {proposalFor === f.id && (
                   <div className="mt-2 space-y-1.5" data-testid={`fleet-propose-form-${f.id}`} onClick={(e) => e.stopPropagation()}>
-                    <textarea
+                    <Textarea unstyled
                       className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs"
                       rows={2}
                       placeholder={t("fleets.board.proposalPlaceholder")}
@@ -407,7 +408,7 @@ export function OwnerBoardStrip({ onSelect }: { onSelect: (fleetId: string) => v
                     ))}
                   </ul>
                 )}
-              </button>
+              </Button>
             );
           })}
         </div>

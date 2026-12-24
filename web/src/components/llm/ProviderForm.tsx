@@ -137,7 +137,7 @@ export function ProviderForm({ open, provider, saving, error, onClose, onSubmit 
                 {t("modelsPage.localPresets")}
               </span>
               {LOCAL_PRESETS.map((p) => (
-                <button
+                <Button variant="bare"
                   key={p.id}
                   type="button"
                   onClick={() => applyPreset(p.id)}
@@ -145,10 +145,10 @@ export function ProviderForm({ open, provider, saving, error, onClose, onSubmit 
                   className="rounded-full border border-border px-3 py-1 text-xs hover:bg-muted"
                 >
                   {p.label}
-                </button>
+                </Button>
               ))}
               {upstreams.map((p) => (
-                <button
+                <Button variant="bare"
                   key={p.id}
                   type="button"
                   onClick={() => applyPreset(p.id)}
@@ -156,7 +156,7 @@ export function ProviderForm({ open, provider, saving, error, onClose, onSubmit 
                   className="rounded-full border border-border px-3 py-1 text-xs hover:bg-muted"
                 >
                   {p.label}
-                </button>
+                </Button>
               ))}
               {auth === "none" && (
                 <span className="text-xs text-muted-foreground">{t("modelsPage.localAuthHint")}</span>

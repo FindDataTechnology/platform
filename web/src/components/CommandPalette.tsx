@@ -16,6 +16,8 @@ import { NAV_SURFACES, NAV_FAMILIES, SETTINGS_SURFACES, registryFor, useChatStor
 import { settingsPath } from "@/components/settings/sections";
 import { useAppConfig } from "@/hooks/useAppConfig";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 interface PaletteItem {
   id: string;
@@ -411,7 +413,7 @@ export function CommandPalette() {
       >
         <div className="flex items-center gap-2 border-b border-border px-3">
           <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <input
+          <Input unstyled
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -443,7 +445,7 @@ export function CommandPalette() {
                   {heading ? (
                     <div className="micro-label px-2 pb-1 pt-2 font-medium text-muted-foreground/70">{heading}</div>
                   ) : null}
-                  <button
+                  <Button variant="bare"
                     type="button"
                     role="option"
                     id={`cmd-opt-${it.id}`}
@@ -458,7 +460,7 @@ export function CommandPalette() {
                   >
                     <span className="min-w-0 truncate">{it.label}</span>
                     {it.hint ? <span className="shrink-0 text-[11px] text-muted-foreground">{it.hint}</span> : null}
-                  </button>
+                  </Button>
                 </div>
               );
             })

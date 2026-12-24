@@ -9,6 +9,7 @@ import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { ListChecks, Pencil } from "lucide-react";
 import { MessageBubble } from "./MessageBubble";
+import { Button } from "@/components/ui/button";
 
 function UserTurnBase({ text, onEdit, taskSummary }: { text: string; onEdit?: () => void; taskSummary?: boolean }) {
   const { t } = useTranslation();
@@ -29,7 +30,7 @@ function UserTurnBase({ text, onEdit, taskSummary }: { text: string; onEdit?: ()
   return (
     <div className="group flex items-end justify-end gap-1" data-testid="turn-user">
       {onEdit && (
-        <button
+        <Button variant="bare"
           type="button"
           onClick={onEdit}
           aria-label={t("turn.editResend")}
@@ -37,7 +38,7 @@ function UserTurnBase({ text, onEdit, taskSummary }: { text: string; onEdit?: ()
           className="mb-0.5 grid h-6 w-6 place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
         >
           <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
+        </Button>
       )}
       <MessageBubble role="user">{text}</MessageBubble>
     </div>

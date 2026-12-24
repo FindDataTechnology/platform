@@ -22,6 +22,8 @@ import { showToast } from "@/components/ui/toast";
 // 读 /api/voice/status，车道不可用时整颗按钮不渲染（不留不可用的门）。
 import { VoiceCaptureEntry } from "@/components/voice/CaptureSession";
 import { AttributionSection } from "@/components/voice/AttributionPanel";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 const LAYERS = ["L0", "L1", "L2"] as const;
 const TIERS = ["draft", "stable", "canonical"] as const;
@@ -271,7 +273,7 @@ export function MemoryPage() {
       actions={
         <div className="flex items-center gap-2">
               <VoiceCaptureEntry />
-              <input
+              <Input unstyled
                 className="w-40 rounded-md border border-border bg-background px-3 py-1.5 text-sm"
                 placeholder={t("memory.scopePlaceholder")}
                 value={scope}
@@ -289,36 +291,36 @@ export function MemoryPage() {
           <div className="mt-3 flex flex-wrap items-center gap-2" data-testid="memory-filters">
             <span className="text-xs text-muted-foreground">{t("memory.layerLabel")}</span>
             {([null, ...LAYERS] as const).map((l) => (
-              <button
+              <Button variant="bare"
                 key={`layer-${l ?? "all"}`}
                 className={`inline-flex h-7 items-center rounded-md px-2.5 text-xs ${layer === l ? "bg-primary/15 text-primary" : "text-muted-foreground hover:bg-muted"}`}
                 onClick={() => setLayer(l)}
                 data-testid={`memory-layer-${l ?? "all"}`}
               >
                 {l === null ? t("memory.all") : `${l}·${LAYER_LABEL[l]}`}
-              </button>
+              </Button>
             ))}
             <span className="ml-2 text-xs text-muted-foreground">{t("memory.tierLabel")}</span>
             {([null, ...TIERS] as const).map((tr) => (
-              <button
+              <Button variant="bare"
                 key={`tier-${tr ?? "all"}`}
                 className={`inline-flex h-7 items-center rounded-md px-2.5 text-xs ${tier === tr ? "bg-primary/15 text-primary" : "text-muted-foreground hover:bg-muted"}`}
                 onClick={() => setTier(tr)}
                 data-testid={`memory-tier-${tr ?? "all"}`}
               >
                 {tr === null ? t("memory.all") : t(`resources.memory.tier.${tr}`)}
-              </button>
+              </Button>
             ))}
             {/* 本周窗激活提示（节奏条点入的落点可视回执），点击解除时间窗。 */}
             {since ? (
-              <button
+              <Button variant="bare"
                 type="button"
                 className="ml-2 inline-flex h-7 items-center rounded-full bg-primary/15 px-2.5 text-xs text-primary hover:opacity-80"
                 onClick={() => setSince(null)}
                 data-testid="memory-filter-week"
               >
                 {t("memoryWeekly.week")} ×
-              </button>
+              </Button>
             ) : null}
           </div>
         </>
@@ -349,7 +351,7 @@ export function MemoryPage() {
                 // Widening bars read as a funnel; colour tracks depth.
                 const tone = i === 0 ? "bg-muted-foreground/30" : i === 1 ? "bg-primary/40" : "bg-primary";
                 return (
-                  <button
+                  <Button variant="bare"
                     key={l}
                     type="button"
                     onClick={() => setLayer(l)}
@@ -364,7 +366,7 @@ export function MemoryPage() {
                         {l}·{LAYER_LABEL[l]} · {pct}%
                       </span>
                     </div>
-                  </button>
+                  </Button>
                 );
               })}
             </div>
@@ -391,7 +393,7 @@ export function MemoryPage() {
                 { key: "note", n: weekly.note, land: "L1" as const },
                 { key: "correction", n: weekly.correction, land: null },
               ]).map(({ key, n, land }) => (
-                <button
+                <Button variant="bare"
                   key={key}
                   type="button"
                   onClick={() => landOnWeek(land)}
@@ -403,7 +405,7 @@ export function MemoryPage() {
                 >
                   <div className="text-sm font-semibold tabular-nums">{n}</div>
                   <div className="text-[11px] text-muted-foreground">{t(`memoryWeekly.${key}`)}</div>
-                </button>
+                </Button>
               ))}
               <div
                 className="rounded-md border border-border bg-background px-3 py-2"
@@ -435,7 +437,7 @@ export function MemoryPage() {
                   </div>
                   {p.reason ? <div className="mt-1 text-xs text-muted-foreground">{p.reason}</div> : null}
                   <div className="mt-2 flex items-center gap-2">
-                    <button
+                    <Button variant="bare"
                       type="button"
                       className="rounded-md bg-primary px-3 py-1 text-xs text-primary-foreground disabled:opacity-50"
                       onClick={() => void runPromotionGesture("accept", p.path)}
@@ -443,8 +445,8 @@ export function MemoryPage() {
                       data-testid="memory-promotion-accept"
                     >
                       {t("memory.promotions.accept")}
-                    </button>
-                    <button
+                    </Button>
+                    <Button variant="bare"
                       type="button"
                       className="rounded-md border border-border px-3 py-1 text-xs text-muted-foreground hover:bg-muted disabled:opacity-50"
                       onClick={() => void runPromotionGesture("ignore", p.path)}
@@ -452,7 +454,7 @@ export function MemoryPage() {
                       data-testid="memory-promotion-ignore"
                     >
                       {t("memory.promotions.ignore")}
-                    </button>
+                    </Button>
                     <span className="text-xs text-muted-foreground">{String(p.proposed_at ?? "").slice(0, 10)}</span>
                   </div>
                 </div>
@@ -532,14 +534,14 @@ export function MemoryPage() {
                     <span className="min-w-0 flex-1 truncate text-sm" data-testid="memory-timeline-title">{it.title}</span>
                     <span className="shrink-0 text-xs text-muted-foreground">{String(it.ts ?? "").slice(0, 10)}</span>
                   {it.layer !== "L0" && (
-                    <button
+                    <Button variant="bare"
                       type="button"
                       className="inline-flex h-7 shrink-0 items-center rounded-md border border-border px-2 text-xs hover:bg-muted"
                       onClick={() => promote(it.path)}
                       data-testid="memory-promote"
                     >
                       晋升为知识页
-                    </button>
+                    </Button>
                   )}
                   </div>
                 </div>
@@ -576,14 +578,14 @@ export function MemoryPage() {
                   })()}
                   <span className="shrink-0 text-xs text-muted-foreground">{String(it.ts ?? "").slice(0, 10)}</span>
                   {it.layer !== "L0" && (
-                    <button
+                    <Button variant="bare"
                       type="button"
                       className="inline-flex h-7 shrink-0 items-center rounded-md border border-border px-2 text-xs hover:bg-muted"
                       onClick={() => promote(it.path)}
                       data-testid="memory-promote"
                     >
                       晋升为知识页
-                    </button>
+                    </Button>
                   )}
                 </div>
                 {(it.tags?.length ?? 0) > 0 || it.source_ref ? (
@@ -592,14 +594,14 @@ export function MemoryPage() {
                       <span key={tag} className="rounded-full bg-muted/60 px-2 py-0.5">{tag}</span>
                     ))}
                     {it.source_ref?.startsWith("resource:") ? (
-                      <button
+                      <Button variant="bare"
                         type="button"
                         className="rounded-md border border-border px-2 py-0.5 hover:bg-muted"
                         onClick={() => navigate("/resources")}
                         data-testid="memory-jump-source"
                       >
                         {t("memory.openInLibrary")}
-                      </button>
+                      </Button>
                     ) : null}
                   </div>
                 ) : null}
@@ -611,9 +613,9 @@ export function MemoryPage() {
           <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span>{t("memory.projects")}</span>
             {projects.map((p) => (
-              <button key={p} className="rounded-md border border-border px-2 py-0.5 hover:bg-muted" onClick={() => setScope(p)}>
+              <Button variant="bare" key={p} className="rounded-md border border-border px-2 py-0.5 hover:bg-muted" onClick={() => setScope(p)}>
                 {p}
-              </button>
+              </Button>
             ))}
           </div>
         ) : null}

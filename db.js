@@ -2127,6 +2127,16 @@ const MIGRATIONS = [
           FROM installed_packs`);
     },
   },
+  {
+    version: 157,
+    // conversation-multi-agent-ux 1.4: persist turn-level metadata (speaker, usage, usageDetail, mentionTarget)
+    // on chat_messages. Additive and nullable — pre-existing rows read NULL and surface as
+    // "unreported" rather than fabricated zeros. JSON text mirrors the `blocks` column pattern.
+    apply: (db) => {
+      const cols = new Set(db.prepare("PRAGMA table_info(chat_messages)").all().map((c) => c.name));
+      if (!cols.has("meta")) db.exec(`ALTER TABLE chat_messages ADD COLUMN meta TEXT`);
+    },
+  },
 
 ];
 
@@ -2586,16 +2596,17 @@ export function setTitle(id, title, updatedAt) {
 // Append a message with the next per-session seq. Returns { seq, id } — the
 // per-session sequence and the row id (the resource library keeps the row id
 // as a soft message reference) — or null when the DB is unavailable.
-export function appendMessage(sessionId, role, content, createdAt, blocksJson) {
+// metaJson (optional): JSON text for turn-level metadata {speaker, usage, usageDetail, mentionTarget}.
+export function appendMessage(sessionId, role, content, createdAt, blocksJson, metaJson) {
   if (!dbReady) return null;
   const row = db
     .prepare("SELECT COALESCE(MAX(seq), 0) AS max_seq FROM chat_messages WHERE session_id = ?")
     .get(sessionId);
   const seq = (row?.max_seq ?? 0) + 1;
   const info = stmt(
-    `INSERT INTO chat_messages (session_id, role, content, seq, created_at, blocks)
-     VALUES (?, ?, ?, ?, ?, ?)`
-  ).run(sessionId, role, content, seq, createdAt, blocksJson ?? null);
+    `INSERT INTO chat_messages (session_id, role, content, seq, created_at, blocks, meta)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).run(sessionId, role, content, seq, createdAt, blocksJson ?? null, metaJson ?? null);
   return { seq, id: Number(info.lastInsertRowid) };
 }
 
@@ -2679,7 +2690,7 @@ export function getChatMessages(sessionId) {
   if (!dbReady) return [];
   return db
     .prepare(
-      "SELECT role, content, blocks FROM chat_messages WHERE session_id = ? ORDER BY seq ASC"
+      "SELECT role, content, blocks, meta FROM chat_messages WHERE session_id = ? ORDER BY seq ASC"
     )
     .all(sessionId)
     .map((row) => ({
@@ -2687,6 +2698,8 @@ export function getChatMessages(sessionId) {
       content: row.content,
       // Block structure (nullable JSON; absent on pre-migration rows).
       ...(row.blocks ? { blocks: JSON.parse(row.blocks) } : {}),
+      // Turn-level metadata (speaker, usage, usageDetail, mentionTarget) — nullable JSON.
+      ...(row.meta ? { meta: JSON.parse(row.meta) } : {}),
     }));
 }
 
@@ -2700,6 +2713,7 @@ function mapChatMessageRow(row) {
     role: row.role,
     content: row.content,
     ...(row.blocks ? { blocks: JSON.parse(row.blocks) } : {}),
+    ...(row.meta ? { meta: JSON.parse(row.meta) } : {}),
     seq: row.seq,
   };
 }
@@ -2723,7 +2737,7 @@ export function getChatMessagesTail(sessionId, limit) {
   if (!dbReady) return [];
   return db
     .prepare(
-      "SELECT role, content, blocks, seq FROM chat_messages WHERE session_id = ? ORDER BY seq DESC LIMIT ?"
+      "SELECT role, content, blocks, meta, seq FROM chat_messages WHERE session_id = ? ORDER BY seq DESC LIMIT ?"
     )
     .all(sessionId, limit)
     .reverse()
@@ -2735,7 +2749,7 @@ export function getChatMessagesBefore(sessionId, beforeSeq, limit) {
   if (!dbReady) return [];
   return db
     .prepare(
-      "SELECT role, content, blocks, seq FROM chat_messages WHERE session_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?"
+      "SELECT role, content, blocks, meta, seq FROM chat_messages WHERE session_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?"
     )
     .all(sessionId, beforeSeq, limit)
     .reverse()

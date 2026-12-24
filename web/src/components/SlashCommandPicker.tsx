@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useChatStore } from "@platform/core";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 export interface SlashCommand {
   label: string; // e.g. "/model" or "/skill:foo"
@@ -108,7 +109,7 @@ export function SlashCommandPicker({ text, open, highlight, onHighlight, onPick,
             idx += 1;
             const i = idx;
             return (
-              <button
+              <Button variant="bare"
                 key={c.label}
                 type="button"
                 role="option"
@@ -128,7 +129,7 @@ export function SlashCommandPicker({ text, open, highlight, onHighlight, onPick,
                 {c.description && (
                   <span className="truncate text-muted-foreground">{c.description}</span>
                 )}
-              </button>
+              </Button>
             );
           })}
         </>
@@ -142,7 +143,7 @@ export function SlashCommandPicker({ text, open, highlight, onHighlight, onPick,
             idx += 1;
             const i = idx;
             return (
-              <button
+              <Button variant="bare"
                 key={c.label}
                 type="button"
                 role="option"
@@ -162,7 +163,7 @@ export function SlashCommandPicker({ text, open, highlight, onHighlight, onPick,
                 {c.description && (
                   <span className="truncate text-muted-foreground">{c.description}</span>
                 )}
-              </button>
+              </Button>
             );
           })}
         </>

@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import * as api from "@/lib/packs-api";
 import type { PackVersionRow } from "@/lib/packs-api";
+import { Button } from "@/components/ui/button";
 
 interface Props {
   packId: string;
@@ -58,7 +59,7 @@ export function PackVersionList({ packId, testId = "pack-version-list" }: Props)
 
   return (
     <section className="rounded-md border border-border p-3" data-testid={testId}>
-      <button
+      <Button variant="bare"
         type="button"
         onClick={() => setOpen((o) => !o)}
         data-testid={`${testId}-toggle`}
@@ -67,7 +68,7 @@ export function PackVersionList({ packId, testId = "pack-version-list" }: Props)
       >
         <span>{t("packs.versions.title")}</span>
         <span className="text-xs text-muted-foreground">{open ? "▾" : "▸"}</span>
-      </button>
+      </Button>
 
       {open && (
         <div className="mt-2" data-testid={`${testId}-body`}>
@@ -106,7 +107,7 @@ export function PackVersionList({ packId, testId = "pack-version-list" }: Props)
                     >
                       {t("packs.detail.manifestJson")}
                     </a>
-                    <button
+                    <Button variant="bare"
                       type="button"
                       onClick={() => void toggleRow(v.version)}
                       className="text-primary hover:underline disabled:opacity-40"
@@ -114,7 +115,7 @@ export function PackVersionList({ packId, testId = "pack-version-list" }: Props)
                       data-testid={`${testId}-skills-${v.version}`}
                     >
                       {t("packs.versions.skillsToggle")}
-                    </button>
+                    </Button>
                   </div>
                   {v.notes && (
                     <p className="mt-0.5 leading-5 text-muted-foreground" data-testid={`${testId}-notes-${v.version}`}>

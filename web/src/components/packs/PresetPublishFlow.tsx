@@ -26,12 +26,14 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
-} from "@/components/ui/dialog";
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input";;
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "./Badge";
+import { Select } from "@/components/ui/select";
 
 type FlowStep = "compose" | "publish" | "deploy";
 
@@ -255,9 +257,8 @@ export function PresetPublishFlow({
             </p>
             <section className="border border-border rounded-md p-3 space-y-2" data-testid="preset-publish-facade">
               <div className="flex items-start gap-2">
-                <input
+                <Checkbox unstyled
                   id="preset-publish-facade-toggle"
-                  type="checkbox"
                   className="mt-0.5"
                   checked={asFacade && canFacade}
                   disabled={!canFacade || busy !== null}
@@ -285,7 +286,7 @@ export function PresetPublishFlow({
                   <Label htmlFor="preset-publish-facade-reception" className="text-xs text-muted-foreground">
                     {t("presetPublish.facadeReception")}
                   </Label>
-                  <select
+                  <Select unstyled
                     id="preset-publish-facade-reception"
                     className="mt-1 w-full rounded-md border border-border bg-transparent px-2 py-1 text-xs"
                     value={reception}
@@ -297,7 +298,7 @@ export function PresetPublishFlow({
                         {a.name || a.id}（{a.id}）
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
               )}
             </section>
@@ -371,7 +372,7 @@ export function PresetPublishFlow({
                           <p className="text-xs text-muted-foreground">{t("packs.detail.keyPasteLabel", { id: a.id })}</p>
                           {bindings?.[a.id] && <Badge>{t("packs.detail.keyBoundBadge")}</Badge>}
                         </div>
-                        <input
+                        <Input unstyled
                           type="text"
                           className="mt-1 w-full rounded-md border border-border bg-transparent px-2 py-1 font-mono text-xs"
                           placeholder={t("packs.detail.keyPastePlaceholder")}

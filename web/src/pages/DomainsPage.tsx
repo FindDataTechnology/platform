@@ -8,6 +8,7 @@ import { SkeletonList } from "@/components/ui/states-kit";
 import { Input } from "@/components/ui/input";
 import { groupDomains, cardEvidenceState, filterDomains, coverageStats, type DomainPayload } from "@/lib/domainsRender";
 import { CARD_FIELDS } from "@/lib/cardFields";
+import { Button } from "@/components/ui/button";
 
 // domain-card-field-parity: 字段面声明已搬到纯常量 `@/lib/cardFields`，让闸能用
 // Node 直接 import 三份 `.ts`（不必解析 `.tsx`）。这里 re-export 保持既有引用
@@ -85,10 +86,10 @@ export function DomainsPage() {
             </section>
           ) : null}
           <div className="flex flex-wrap items-center gap-2" data-testid="domain-filter">
-            <button type="button" onClick={() => choose("all")} aria-pressed={active("all")} className={chipCls(active("all"))}>{t("domainsPage.filter.all")}</button>
-            <button type="button" onClick={() => choose("available")} aria-pressed={active("available")} className={chipCls(active("available"))}>{t("domainsPage.filter.available")}</button>
-            <button type="button" onClick={() => choose("login")} aria-pressed={active("login")} className={chipCls(active("login"))}>{t("domainsPage.filter.login")}</button>
-            <button type="button" onClick={() => choose("internal")} aria-pressed={active("internal")} className={chipCls(active("internal"))}>{t("domainsPage.filter.internal")}</button>
+            <Button variant="bare" type="button" onClick={() => choose("all")} aria-pressed={active("all")} className={chipCls(active("all"))}>{t("domainsPage.filter.all")}</Button>
+            <Button variant="bare" type="button" onClick={() => choose("available")} aria-pressed={active("available")} className={chipCls(active("available"))}>{t("domainsPage.filter.available")}</Button>
+            <Button variant="bare" type="button" onClick={() => choose("login")} aria-pressed={active("login")} className={chipCls(active("login"))}>{t("domainsPage.filter.login")}</Button>
+            <Button variant="bare" type="button" onClick={() => choose("internal")} aria-pressed={active("internal")} className={chipCls(active("internal"))}>{t("domainsPage.filter.internal")}</Button>
             <Input
               value={query}
               onChange={(e) => { setQuery(e.target.value); writeFilter(status, e.target.value); }}

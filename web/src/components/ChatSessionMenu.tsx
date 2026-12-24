@@ -16,6 +16,7 @@ import { createShare, listShares, revokeShare, type ShareInfo } from "@platform/
 import { useChatStore } from "@platform/core";
 import { SessionToPresetDialog } from "@/components/SessionToPresetDialog";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 interface Props {
   sessionId: string;
@@ -224,7 +225,7 @@ export function ChatSessionMenu({ sessionId, isCurrent, onDelete, triggerRef, on
         style={{ left: pos.x, top: pos.y }}
         className="fixed z-50 min-w-[160px] overflow-hidden rounded-md border border-border bg-card shadow-lg"
       >
-        <button
+        <Button variant="bare"
           type="button"
           role="menuitem"
           data-testid="session-menu-clear"
@@ -243,8 +244,8 @@ export function ChatSessionMenu({ sessionId, isCurrent, onDelete, triggerRef, on
           )}
         >
           {t("sessionMenu.clear")}
-        </button>
-        <button
+        </Button>
+        <Button variant="bare"
           type="button"
           role="menuitem"
           data-testid="session-menu-pin"
@@ -256,13 +257,13 @@ export function ChatSessionMenu({ sessionId, isCurrent, onDelete, triggerRef, on
           )}
         >
           {pinned ? t("sessionMenu.unpin") : t("sessionMenu.pin")}
-        </button>
+        </Button>
         {pinError ? (
           <p className="px-3 py-1 text-[10px] text-destructive" data-testid="session-menu-pin-error">
             {t("sessionMenu.pinFailed", { error: pinError })}
           </p>
         ) : null}
-        <button
+        <Button variant="bare"
           type="button"
           role="menuitem"
           data-testid="session-menu-delete"
@@ -277,9 +278,9 @@ export function ChatSessionMenu({ sessionId, isCurrent, onDelete, triggerRef, on
           )}
         >
           {t("sessionMenu.delete")}
-        </button>
+        </Button>
         <div className="border-t border-border" />
-        <button
+        <Button variant="bare"
           type="button"
           role="menuitem"
           data-testid="session-save-solution"
@@ -287,8 +288,8 @@ export function ChatSessionMenu({ sessionId, isCurrent, onDelete, triggerRef, on
           className="block w-full px-3 py-1.5 text-left text-xs text-foreground hover:bg-muted"
         >
           {t("sessionSolution.menuItem")}
-        </button>
-        <button
+        </Button>
+        <Button variant="bare"
           type="button"
           role="menuitem"
           data-testid="session-menu-hatch"
@@ -296,8 +297,8 @@ export function ChatSessionMenu({ sessionId, isCurrent, onDelete, triggerRef, on
           className="block w-full px-3 py-1.5 text-left text-xs text-foreground hover:bg-muted"
         >
           {t("zhiyu.hatch.menuItem")}
-        </button>
-        <button
+        </Button>
+        <Button variant="bare"
           type="button"
           role="menuitem"
           data-testid="session-menu-share"
@@ -305,13 +306,13 @@ export function ChatSessionMenu({ sessionId, isCurrent, onDelete, triggerRef, on
           className="block w-full px-3 py-1.5 text-left text-xs text-foreground hover:bg-muted"
         >
           {t("share.menuItem")}
-        </button>
+        </Button>
         {shareNote ? (
           <div data-testid="session-menu-share-note" className="px-3 py-1.5 text-xs text-muted-foreground">
             {shareNote}
           </div>
         ) : null}
-        <button
+        <Button variant="bare"
           type="button"
           role="menuitem"
           data-testid="session-menu-manage-shares"
@@ -321,7 +322,7 @@ export function ChatSessionMenu({ sessionId, isCurrent, onDelete, triggerRef, on
           className="block w-full px-3 py-1.5 text-left text-xs text-foreground hover:bg-muted"
         >
           {t("share.manage")}
-        </button>
+        </Button>
       </div>
       )}
 
@@ -342,14 +343,14 @@ export function ChatSessionMenu({ sessionId, isCurrent, onDelete, triggerRef, on
                   <span className="min-w-0 flex-1 truncate text-foreground" title={s.title}>
                     {s.title || s.sessionId}
                   </span>
-                  <button
+                  <Button variant="bare"
                     type="button"
                     data-testid="share-revoke-btn"
                     onClick={() => void handleRevoke(s.token)}
                     className="shrink-0 rounded border border-border px-2 py-0.5 text-xs text-destructive hover:bg-muted"
                   >
                     {t("share.revoke")}
-                  </button>
+                  </Button>
                 </div>
               ))
             )}
@@ -369,16 +370,15 @@ export function ChatSessionMenu({ sessionId, isCurrent, onDelete, triggerRef, on
             </p>
           )}
           <DialogFooter className="mt-4">
-            <button
+            <Button recipe="btn.outline.sm"
               type="button"
               onClick={() => { setConfirmOpen(false); setError(null); }}
               disabled={deleting}
               data-testid="session-delete-cancel"
-              className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
             >
               {t("common.cancel")}
-            </button>
-            <button
+            </Button>
+            <Button variant="bare"
               type="button"
               onClick={handleConfirm}
               disabled={deleting}
@@ -386,7 +386,7 @@ export function ChatSessionMenu({ sessionId, isCurrent, onDelete, triggerRef, on
               className="rounded-md bg-destructive-deep px-3 py-1.5 text-xs text-destructive-foreground hover:bg-destructive-deep/90 disabled:opacity-50"
             >
               {t("common.delete")}
-            </button>
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -416,33 +416,30 @@ export function ChatSessionMenu({ sessionId, isCurrent, onDelete, triggerRef, on
           </DialogHeader>
           {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
           <DialogFooter className="mt-4 flex flex-wrap gap-2">
-            <button
+            <Button recipe="btn.outline.sm"
               type="button"
               disabled={hatchBusy}
               data-testid="session-hatch-none"
               onClick={() => void handleHatch("none")}
-              className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
             >
               {t("zhiyu.hatch.none")}
-            </button>
-            <button
+            </Button>
+            <Button recipe="btn.outline.sm"
               type="button"
               disabled={hatchBusy}
               data-testid="session-hatch-last20"
               onClick={() => void handleHatch("last:20")}
-              className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
             >
               {t("zhiyu.hatch.last20")}
-            </button>
-            <button
+            </Button>
+            <Button recipe="btn.outline.sm"
               type="button"
               disabled={hatchBusy}
               data-testid="session-hatch-all"
               onClick={() => void handleHatch("all")}
-              className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
             >
               {t("zhiyu.hatch.all")}
-            </button>
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

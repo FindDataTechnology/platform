@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Loader2, Send, X } from "lucide-react";
 import type { InputRequestView } from "@platform/core";
 import { FieldControl } from "@/components/chat-kit";
+import { Button } from "@/components/ui/button";
 
 export function InputRequestInboxCard({
   request,
@@ -103,15 +104,15 @@ export function InputRequestInboxCard({
         </div>
       )}
       <div className="mt-2 flex items-center justify-end gap-2">
-        <button
+        <Button variant="bare"
           type="button"
           onClick={() => void cancel()}
           className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <X className="h-3 w-3" aria-hidden="true" />
           {t("inputRequest.cancel")}
-        </button>
-        <button
+        </Button>
+        <Button variant="bare"
           type="button"
           onClick={() => void submit()}
           disabled={busy}
@@ -119,7 +120,7 @@ export function InputRequestInboxCard({
         >
           {busy ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> : <Send className="h-3 w-3" aria-hidden="true" />}
           {t("inputRequest.submit")}
-        </button>
+        </Button>
       </div>
     </div>
   );

@@ -14,6 +14,7 @@ import {
 } from "@platform/core";
 import type { ReactNode } from "react";
 import { memo, useId } from "react";
+import { Button } from "@/components/ui/button";
 
 interface Props {
   turn: AssistantTurnWithSendAt;
@@ -99,7 +100,7 @@ function ActivityGroupBase({ turn, group, renderBlock }: Props) {
       data-errored={errored ? "true" : "false"}
       data-open={open ? "true" : "false"}
     >
-      <button
+      <Button variant="bare"
         onClick={() => toggleGroup(turn.id, group.startIndex)}
         aria-expanded={open}
         aria-controls={bodyId}
@@ -123,7 +124,7 @@ function ActivityGroupBase({ turn, group, renderBlock }: Props) {
         >
           {t(info.key, params)}
         </span>
-      </button>
+      </Button>
       {open && (
         <div id={bodyId} className="flex flex-col gap-2 border-t border-border px-3 py-2">
           {group.blocks.map((b, i) => renderBlock(b, group.startIndex + i))}

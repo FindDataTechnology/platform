@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Menu } from "lucide-react";
+import { Menu, BarChart2 } from "lucide-react";
 import { useChatStore } from "@platform/core";
-import { Chat, ChatHeader, ChatHeaderKit, ChatWelcome, Composer, ConversationShell, PendingLane, PlanPanel, WakeStrip } from "@/components/chat-kit";
+import { Chat, ChatHeader, ChatHeaderKit, ChatWelcome, Composer, ConversationShell, ConversationUsageDetails, PendingLane, PlanPanel, WakeStrip } from "@/components/chat-kit";
 import { chatKitComponentsEnabled, chatKitEnabled } from "@/lib/chat-kit-flag";
 import { useBranding } from "@/hooks/useAppConfig";
 import { parseDomainEntry } from "@/lib/domainEntry";
@@ -11,6 +11,7 @@ import { studioHref } from "@/lib/studio-origin";
 import { useRuntimeReady } from "@/lib/runtime-ready";
 import { MemoryRecallCard } from "@/components/MemoryRecallCard";
 import type { ClientMessage } from "@platform/core";
+import { Button } from "@/components/ui/button";
 
 // Chat page: the empty state (ChatWelcome) and the in-session state
 // (ChatHeader + Chat + Composer) are mutually exclusive — they never render
@@ -295,6 +296,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
 
   const [draft, setDraft] = useState("");
   const [focusTick, setFocusTick] = useState(0);
+  const [usageDetailsOpen, setUsageDetailsOpen] = useState(false);
   const prefillComposer = (text: string) => {
     setDraft(text);
     setFocusTick((n) => n + 1);
@@ -483,14 +485,14 @@ export function ChatPage({ send, onToggleNav }: Props) {
           ) : focusRejected ? (
             <span data-testid="copilot-focus" data-state="rejected" className="inline-flex items-center gap-1">
               {t("copilot.focusRejected", { defaultValue: "主对话正在回答，暂未聚焦" })}
-              <button
+              <Button variant="bare"
                 type="button"
                 data-testid="copilot-focus-retry"
                 onClick={() => setFocusAttempt((n) => n + 1)}
                 className="rounded border border-border min-h-7 px-1.5 hover:bg-background hover:text-foreground"
               >
                 {t("copilot.focusRetry", { defaultValue: "重试" })}
-              </button>
+              </Button>
             </span>
           ) : (
             <span data-testid="copilot-focus" data-state="pending">
@@ -499,7 +501,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
           )
         ) : null}
         {boardLine && (
-          <button
+          <Button variant="bare"
             type="button"
             data-testid="copilot-clear-context"
             onClick={() => {
@@ -520,7 +522,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
             className="ml-auto rounded min-h-7 px-2 hover:bg-background hover:text-foreground"
           >
             {t("copilot.clearContext", { defaultValue: "清除" })}
-          </button>
+          </Button>
         )}
       </div>
     ) : null;
@@ -534,7 +536,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
         >
           <span>{t("chat.trialContext", { defaultValue: "来自" })}: {entryCtx}</span>
           {!isEmpty && (
-            <button
+            <Button variant="bare"
               type="button"
               data-testid="trial-to-build"
               onClick={() => {
@@ -544,9 +546,9 @@ export function ChatPage({ send, onToggleNav }: Props) {
               className="rounded px-2 py-1 hover:bg-background hover:text-foreground"
             >
               {t("chat.trialToBuild", { defaultValue: "基于这个继续构建" })}
-            </button>
+            </Button>
           )}
-          <button
+          <Button variant="bare"
             type="button"
             data-testid="trial-clear-context"
             onClick={() => {
@@ -558,7 +560,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
             className="ml-auto rounded min-h-7 px-2 hover:bg-background hover:text-foreground"
           >
             {t("chat.trialClearContext", { defaultValue: "清除" })}
-          </button>
+          </Button>
         </div>
       ) : null;
   const conversationPane = (
@@ -581,6 +583,19 @@ export function ChatPage({ send, onToggleNav }: Props) {
           ) : (
             <>
               {kitComponents ? <ChatHeaderKit send={sendWithContext} /> : <ChatHeader send={sendWithContext} />}
+              {/* Usage details button (conversation-multi-agent-ux D3) */}
+              <div className="flex items-center justify-end px-4 py-2 border-b border-border">
+                <button
+                  type="button"
+                  onClick={() => setUsageDetailsOpen(true)}
+                  aria-label={t("chat.usageDetails.title")}
+                  className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                  data-testid="usage-details-button"
+                >
+                  <BarChart2 className="h-4 w-4" />
+                  <span>{t("chat.usageDetails.button")}</span>
+                </button>
+              </div>
               {clusterTerminatedNotice && (
                 <div
                   data-testid="cluster-terminated-banner"
@@ -589,14 +604,14 @@ export function ChatPage({ send, onToggleNav }: Props) {
                   <span className="truncate">
                     {t("chat.cluster.terminatedNotice", { name: clusterTerminatedNotice })}
                   </span>
-                  <button
+                  <Button variant="bare"
                     type="button"
                     onClick={() => clearClusterTerminatedNotice()}
                     aria-label={t("common.dismiss")}
                     className="shrink-0 rounded p-1 hover:bg-muted hover:text-foreground"
                   >
                     ×
-                  </button>
+                  </Button>
                 </div>
               )}
               {/* Opener memory card (add-memory-visible-ux D2): top of the
@@ -623,7 +638,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
           own close affordance and the page is a conversation panel. */}
       {!embedMode && onToggleNav && (
         <div className="flex items-center border-b border-border bg-card px-3 py-1.5 md:hidden">
-          <button
+          <Button variant="bare"
             type="button"
             onClick={onToggleNav}
             aria-label={t("nav.openMenu")}
@@ -631,7 +646,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
             className="grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <Menu className="h-4 w-4" aria-hidden="true" />
-          </button>
+          </Button>
           <span className="ml-1 truncate text-xs text-muted-foreground">
             {t("sidebar.brand", { brand })}
           </span>
@@ -653,14 +668,14 @@ export function ChatPage({ send, onToggleNav }: Props) {
           ) : focusRejected ? (
             <>
               <span>{t("chat.presetLink.rejected")}</span>
-              <button
+              <Button variant="bare"
                 type="button"
                 data-testid="chat-preset-link-retry"
                 onClick={() => setFocusAttempt((n) => n + 1)}
                 className="rounded border border-border min-h-7 px-1.5 hover:bg-background hover:text-foreground"
               >
                 {t("chat.presetLink.retry")}
-              </button>
+              </Button>
             </>
           ) : (
             <span>{t("chat.presetLink.pending", { name: focusedName })}</span>
@@ -678,7 +693,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
           className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-muted px-3 py-1.5 text-xs text-muted-foreground"
         >
           <span>{t("copilot.specialistAvailable")}: {specialistName}</span>
-          <button
+          <Button variant="bare"
             type="button"
             data-testid="copilot-specialist-switch"
             onClick={() => {
@@ -688,7 +703,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
             className="rounded border border-border px-2 py-1 hover:bg-background hover:text-foreground"
           >
             {t("copilot.specialistSwitch")}
-          </button>
+          </Button>
         </div>
       )}
       {embedMode && (boardLine || presetAgent || packCtx) && (
@@ -714,14 +729,14 @@ export function ChatPage({ send, onToggleNav }: Props) {
             ) : focusRejected ? (
               <span data-testid="copilot-focus" data-state="rejected" className="inline-flex items-center gap-1">
                 {t("copilot.focusRejected", { defaultValue: "主对话正在回答，暂未聚焦" })}
-                <button
+                <Button variant="bare"
                   type="button"
                   data-testid="copilot-focus-retry"
                   onClick={() => setFocusAttempt((n) => n + 1)}
                   className="rounded border border-border min-h-7 px-1.5 hover:bg-background hover:text-foreground"
                 >
                   {t("copilot.focusRetry", { defaultValue: "重试" })}
-                </button>
+                </Button>
               </span>
             ) : (
               <span data-testid="copilot-focus" data-state="pending">
@@ -730,7 +745,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
             )
           ) : null}
           {boardLine && (
-            <button
+            <Button variant="bare"
               type="button"
               data-testid="copilot-clear-context"
               onClick={() => {
@@ -748,7 +763,7 @@ export function ChatPage({ send, onToggleNav }: Props) {
               className="ml-auto rounded min-h-7 px-2 hover:bg-background hover:text-foreground"
             >
               {t("copilot.clearContext", { defaultValue: "清除" })}
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -763,14 +778,14 @@ export function ChatPage({ send, onToggleNav }: Props) {
         >
           <span className="h-2 w-2 shrink-0 rounded-full bg-destructive" />
           {t("chat.connectionLost")}
-          <button
+          <Button variant="bare"
             type="button"
             data-testid="connection-retry"
             onClick={() => window.dispatchEvent(new Event("platform:reconnect"))}
             className="ml-1 rounded-md border border-border px-2 py-1 text-xs text-foreground hover:bg-muted"
           >
             {t("chat.retry")}
-          </button>
+          </Button>
         </div>
       )}
       {/* Two columns: the chat column (header + log + composer) and, on wide
@@ -787,6 +802,13 @@ export function ChatPage({ send, onToggleNav }: Props) {
       ) : (
         conversationPane
       )}
+
+      {/* Conversation usage details drawer (conversation-multi-agent-ux D3) */}
+      <ConversationUsageDetails
+        open={usageDetailsOpen}
+        onClose={() => setUsageDetailsOpen(false)}
+        priceTable={[]} // TODO: wire up price table from server when available
+      />
 
     </main>
   );

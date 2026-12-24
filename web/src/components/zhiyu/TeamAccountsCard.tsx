@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/states-kit";
 import { StatusPill } from "@/components/ui/status-pill";
+import { Select } from "@/components/ui/select";
 
 interface Door {
   id: string;
@@ -210,7 +211,7 @@ export function TeamAccountsCard() {
       {fleets.length > 0 && (
         <div className="space-y-2 border-t border-border pt-3">
           <Label htmlFor="acc-fleet">{t("zhiyu.teamAccounts.fleetLabel")}</Label>
-          <select
+          <Select unstyled
             id="acc-fleet"
             className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
             value={fleetId}
@@ -222,7 +223,7 @@ export function TeamAccountsCard() {
                 {f.name}
               </option>
             ))}
-          </select>
+          </Select>
           <Button size="sm" disabled={busy || !fleetId} onClick={() => void create()} data-testid="zhiyu-team-account-create">
             {t("zhiyu.teamAccounts.create")}
           </Button>

@@ -16,6 +16,8 @@ import {
 } from "@platform/core";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 
 const LicenseChip = ({ state }: { state: ExternalInstallPreview["licenseState"] }) => {
   const { t } = useTranslation();
@@ -113,13 +115,13 @@ export function ExternalInstallDialog({
             <div className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" data-testid="install-load-error">
               {loadError}
             </div>
-            <button
+            <Button variant="bare"
               onClick={() => void load()}
               className="h-8 rounded-md border border-input px-3 text-sm"
               data-testid="install-retry"
             >
               {t("extensions.external.install.retry")}
-            </button>
+            </Button>
           </div>
         )}
 
@@ -180,8 +182,7 @@ export function ExternalInstallDialog({
 
             {needsAck && (
               <label className="flex items-start gap-2 rounded-md bg-warning/10 p-2 text-xs text-warning">
-                <input
-                  type="checkbox"
+                <Checkbox unstyled
                   checked={acknowledged}
                   onChange={(e) => setAcknowledged(e.target.checked)}
                   className="mt-0.5"
@@ -191,14 +192,14 @@ export function ExternalInstallDialog({
               </label>
             )}
 
-            <button
+            <Button variant="bare"
               onClick={() => void handleInstall()}
               disabled={!canInstall}
               className="h-9 w-full rounded-md bg-primary text-sm text-primary-foreground disabled:opacity-50"
               data-testid="install-confirm"
             >
               {installing ? t("extensions.external.install.installing") : t("extensions.external.install.confirm")}
-            </button>
+            </Button>
           </div>
         )}
 
@@ -214,13 +215,13 @@ export function ExternalInstallDialog({
               <p className="text-xs text-muted-foreground">{t("extensions.external.install.findInInstalled")}</p>
             )}
             {!result.ok && (
-              <button
+              <Button variant="bare"
                 onClick={() => void load()}
                 className="h-8 rounded-md border border-input px-3 text-sm"
                 data-testid="install-retry"
               >
                 {t("extensions.external.install.retry")}
-              </button>
+              </Button>
             )}
           </div>
         )}

@@ -293,6 +293,13 @@
       "sectionSkills": "技能",
       "noMatches": "没有匹配的命令"
     },
+    "roleMention": {
+      "sectionPresets": "预设",
+      "sectionMembers": "团队成员",
+      "fromFleet": "来自 {{fleet}}",
+      "current": "当前",
+      "noMatches": "没有匹配的角色"
+    },
     "cmd": {
       "model": "切换或显示当前模型",
       "new": "开始新对话",
@@ -361,13 +368,6 @@
       "permissionDenied": "麦克风权限被拒绝",
       "failed": "转写失败",
       "dismiss": "关闭"
-    },
-    "roleMention": {
-      "sectionPresets": "预设",
-      "sectionMembers": "团队成员",
-      "fromFleet": "来自 {{fleet}}",
-      "current": "当前",
-      "noMatches": "没有匹配的角色"
     }
   },
   "chat": {
@@ -561,7 +561,37 @@
     "trialContext": "来自",
     "trialContextLine": "试用来源",
     "trialToBuild": "基于这个继续构建",
-    "trialClearContext": "清除"
+    "trialClearContext": "清除",
+    "usageDetails": {
+      "title": "Token 用量",
+      "button": "用量详情",
+      "totalTokens": "总 Token 数",
+      "inputTokens": "输入 Token",
+      "outputTokens": "输出 Token",
+      "reportedTurns": "上报轮次",
+      "byRole": "按角色",
+      "byModel": "按模型",
+      "byHarness": "按 Harness",
+      "preset": "预设",
+      "member": "成员",
+      "turns": "轮",
+      "inShort": "入",
+      "outShort": "出",
+      "total": "总计：入 {{in}} · 出 {{out}}",
+      "costEstimate": "成本估算",
+      "priceVersion": "价目版本：{{version}}",
+      "currency": "USD",
+      "estimateDisclaimer": "仅为估算，非账单。",
+      "noPricing": "所用模型暂无价目数据。",
+      "noData": "暂无用量数据。",
+      "noDataHint": "首轮完成后将显示用量。",
+      "unreported": "{{count}} 轮未上报用量。",
+      "inputCost": "输入",
+      "outputCost": "输出",
+      "cacheReadCost": "缓存读",
+      "cacheWriteCost": "缓存写",
+      "reasoningCost": "推理"
+    }
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -613,7 +643,16 @@
       "documents": "附件文档"
     },
     "activityDoneWait": "已等待 {{wait}} 秒 · 思考 {{seconds}} 秒",
-    "activityDoneWaitTimed": "已等待 {{wait}} 秒 · 思考 {{seconds}} 秒 · 执行了 {{count}} 步"
+    "activityDoneWaitTimed": "已等待 {{wait}} 秒 · 思考 {{seconds}} 秒 · 执行了 {{count}} 步",
+    "usageDetail": {
+      "in": "入 {{v}}",
+      "out": "出 {{v}}",
+      "cacheRead": "缓存读 {{v}}",
+      "cacheWrite": "缓存写 {{v}}",
+      "reasoning": "推理 {{v}}",
+      "subagent": "子代理 {{v}}",
+      "steps": "{{v}} 步"
+    }
   },
   "markdown": {
     "copy": "复制",

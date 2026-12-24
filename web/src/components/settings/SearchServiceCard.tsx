@@ -41,6 +41,8 @@ import {
   type WebsearchPoolStatus,
 } from "@/lib/websearch-api";
 import { sharedServiceSaveBody, userKeySaveBody } from "./search-service-view";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 const inputCls =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none";
@@ -161,7 +163,7 @@ function UserKeyZone() {
             </span>
           )}
         </span>
-        <input
+        <Input unstyled
           data-testid="websearch-userkey"
           type="password"
           value={key}
@@ -177,32 +179,32 @@ function UserKeyZone() {
       </label>
 
       <div className="flex items-center gap-2">
-        <button
+        <Button variant="bare"
           data-testid="websearch-userkey-save"
           onClick={() => save(false)}
           disabled={busy}
           className="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-50"
         >
           {busy ? t("settings.websearch.saving") : t("settings.websearch.save")}
-        </button>
+        </Button>
         {loaded?.hasKey && (
-          <button
+          <Button variant="bare"
             data-testid="websearch-userkey-clear"
             onClick={() => save(true)}
             disabled={busy}
             className="rounded-md border border-input px-3 py-1.5 text-sm text-foreground disabled:opacity-50"
           >
             {t("settings.websearch.byok.clear")}
-          </button>
+          </Button>
         )}
-        <button
+        <Button variant="bare"
           data-testid="websearch-userkey-test"
           onClick={runTest}
           disabled={busy}
           className="rounded-md border border-input px-3 py-1.5 text-sm text-foreground disabled:opacity-50"
         >
           {busy ? t("settings.websearch.testing") : t("settings.websearch.test")}
-        </button>
+        </Button>
         {status === "saved" && (
           <span data-testid="websearch-userkey-saved" className="text-xs text-success">
             {t("settings.websearch.saved")}
@@ -310,7 +312,7 @@ function SharedServiceZone() {
           {t("settings.websearch.urlLabel")}
           <SourceBadge source={loaded?.source.url ?? null} />
         </span>
-        <input
+        <Input unstyled
           data-testid="websearch-url"
           value={url}
           placeholder={t("settings.websearch.urlPlaceholder")}
@@ -328,7 +330,7 @@ function SharedServiceZone() {
           {t("settings.websearch.tokenLabel")}
           <SourceBadge source={loaded?.source.token ?? null} />
         </span>
-        <input
+        <Input unstyled
           data-testid="websearch-token"
           type="password"
           value={token}
@@ -344,30 +346,30 @@ function SharedServiceZone() {
       </label>
 
       <div className="flex items-center gap-2">
-        <button
+        <Button variant="bare"
           data-testid="websearch-save"
           onClick={() => save(null)}
           disabled={status === "saving"}
           className="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-50"
         >
           {status === "saving" ? t("settings.websearch.saving") : t("settings.websearch.save")}
-        </button>
-        <button
+        </Button>
+        <Button variant="bare"
           data-testid="websearch-test"
           onClick={runTest}
           disabled={testing}
           className="rounded-md border border-input px-3 py-1.5 text-sm text-foreground disabled:opacity-50"
         >
           {testing ? t("settings.websearch.testing") : t("settings.websearch.test")}
-        </button>
+        </Button>
         {loaded?.hasToken && (
-          <button
+          <Button variant="bare"
             data-testid="websearch-token-clear"
             onClick={() => save("token")}
             className="text-xs text-muted-foreground underline hover:text-foreground"
           >
             {t("settings.websearch.clearToken")}
-          </button>
+          </Button>
         )}
         {status === "saved" && (
           <span data-testid="websearch-saved" className="text-xs text-success">

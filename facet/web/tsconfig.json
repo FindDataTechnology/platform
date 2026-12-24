@@ -12,7 +12,10 @@
     "resolveJsonModule": true,
     "types": ["vite/client"],
     "paths": {
-      "@/*": ["../../web/src/*"]
+      "@/*": ["../../web/src/*"],
+      "@ds/atoms/*": ["../../web/src/ds/atoms/*"],
+      "@ds/blocks/*": ["../../web/src/ds/blocks/*"],
+      "@ds/recipes": ["../../web/src/components/ui/recipes.ts"]
     }
   },
   "include": ["src", "../../web/src/types", "../../web/src/components/packs", "../../web/src/components/ui", "../../web/src/lib/packs-api.ts", "../../web/src/locales"]

@@ -13,6 +13,8 @@ import type { DeployBindingReport, PackDeployment, PackDetail } from "@/lib/pack
 import { Button } from "@/components/ui/button";
 import { RhythmEditor, rhythmEntryValid, type RhythmEntry } from "./RhythmEditor";
 import { executeHarnessesFor } from "@/lib/harness-catalog";
+import { Select } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
 
 // The 万星 console deep link (agent-service-config): the deployment's slug and
 // the console origin. The slug rule mirrors the serving side's slugFor
@@ -287,7 +289,7 @@ export function PackDeployPanel({ pack }: { pack: PackDetail }) {
                   </span>
                 )}
               </div>
-              <input
+              <Input unstyled
                 type="text"
                 className="mt-1 w-full rounded-md border border-border bg-transparent px-2 py-1 font-mono text-xs"
                 placeholder={t("packs.detail.keyPastePlaceholder")}
@@ -307,7 +309,7 @@ export function PackDeployPanel({ pack }: { pack: PackDetail }) {
       {servingAgents.map((a) => (
         <div key={a.id} className="mb-2" data-testid={`pack-deploy-override-${a.id}`}>
           <p className="text-xs text-muted-foreground">{t("packs.detail.harnessOverride", { id: a.id, defaultValue: "执行 harness" })}</p>
-          <select
+          <Select unstyled
             className="mt-1 w-full rounded-md border border-border bg-transparent px-2 py-1 font-mono text-xs"
             value={harnessDrafts[a.id] ?? ""}
             onChange={(e) => setHarnessDrafts((d) => ({ ...d, [a.id]: e.target.value }))}
@@ -322,7 +324,7 @@ export function PackDeployPanel({ pack }: { pack: PackDetail }) {
                 {id}
               </option>
             ))}
-          </select>
+          </Select>
           <p className="text-xs text-muted-foreground">{t("packs.detail.rhythmOverride", { id: a.id })}</p>
           <RhythmEditor
             value={overrides[a.id] ?? []}
@@ -330,7 +332,7 @@ export function PackDeployPanel({ pack }: { pack: PackDetail }) {
             testIdPrefix={`pack-deploy-override-editor-${a.id}`}
           />
           <p className="text-xs text-muted-foreground mt-1.5">{t("packs.detail.modelOverride", { id: a.id })}</p>
-          <input
+          <Input unstyled
             type="text"
             className="mt-1 w-full rounded-md border border-border bg-transparent px-2 py-1 font-mono text-xs"
             placeholder={a.serving?.model || t("packs.detail.modelPlaceholder")}
@@ -358,7 +360,7 @@ export function PackDeployPanel({ pack }: { pack: PackDetail }) {
             </p>
           )}
           <p className="text-xs text-muted-foreground mt-1.5">{t("packs.detail.budgetOverride", { id: a.id })}</p>
-          <input
+          <Input unstyled
             type="text"
             inputMode="numeric"
             className="mt-1 w-full rounded-md border border-border bg-transparent px-2 py-1 font-mono text-xs"

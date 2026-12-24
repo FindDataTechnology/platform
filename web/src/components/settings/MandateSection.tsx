@@ -45,6 +45,7 @@ import {
   type MandateLike,
   type Mode,
 } from "./mandate-view";
+import { Input } from "@/components/ui/input";
 
 type Mandate = MandateLike;
 
@@ -241,7 +242,7 @@ export function MandateSection() {
 
                 <label className="flex flex-col gap-1 text-xs">
                   <span className="text-muted-foreground">{t("settings.mandate.quota")}</span>
-                  <input
+                  <Input unstyled
                     type="number"
                     min={0}
                     data-testid={`mandate-quota-${domain}`}
@@ -258,7 +259,7 @@ export function MandateSection() {
 
                 <label className="flex flex-col gap-1 text-xs">
                   <span className="text-muted-foreground">{t("settings.mandate.expiry")}</span>
-                  <input
+                  <Input unstyled
                     type="date"
                     data-testid={`mandate-expiry-${domain}`}
                     className="h-9 rounded-md border border-border bg-background px-2 text-sm"
@@ -269,7 +270,7 @@ export function MandateSection() {
 
                 <label className="flex flex-col gap-1 text-xs">
                   <span className="text-muted-foreground">{t("settings.mandate.revokeWindow")}</span>
-                  <input
+                  <Input unstyled
                     type="number"
                     min={0}
                     data-testid={`mandate-revoke-${domain}`}
@@ -292,7 +293,7 @@ export function MandateSection() {
                     {LEVELS.map((level) => {
                       const on = block[field].includes(level);
                       return (
-                        <button
+                        <Button variant="bare"
                           key={level}
                           type="button"
                           aria-pressed={on}
@@ -305,7 +306,7 @@ export function MandateSection() {
                           }
                         >
                           {t(`settings.mandate.level.${level}`)}
-                        </button>
+                        </Button>
                       );
                     })}
                   </fieldset>

@@ -52,6 +52,7 @@ import { showToast } from "@/components/ui/toast";
 import { useDocSoftLock } from "@/lib/workspace-soft-lock";
 import { recordStudioMetric } from "@/lib/studio-metrics";
 import { cn } from "@/lib/utils";
+import { Select } from "@/components/ui/select";
 
 // 6.1: the writable team graph rides the SHARED FleetCanvas — lazy-loaded so
 // the @xyflow chunk never enters the workspace's first paint (same seam the
@@ -831,23 +832,23 @@ export function AgentStudioPage({
             landing; 壹座 keeps the original link to the builder tab. Same
             anchor either way, so no test and no muscle memory moves. */}
         {onExit ? (
-          <button
+          <Button variant="bare"
             type="button"
             onClick={onExit}
             className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
             data-testid="ws-back"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> {t("studio.workspace.back")}
-          </button>
+          </Button>
         ) : (
           <Link to="/agents?tab=build" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" data-testid="ws-back">
             <ArrowLeft className="h-3.5 w-3.5" /> {t("studio.workspace.back")}
           </Link>
         )}
         <h2 className="text-sm font-medium">{t("studio.workspace.title")}</h2>
-        <button type="button" className="rounded p-1 text-muted-foreground hover:bg-muted lg:hidden" aria-label={t("studio.workspace.toggleLibrary")} data-testid="ws-toggle-library" onClick={() => setShowLibrary((v) => !v)}>
+        <Button variant="bare" type="button" className="rounded p-1 text-muted-foreground hover:bg-muted lg:hidden" aria-label={t("studio.workspace.toggleLibrary")} data-testid="ws-toggle-library" onClick={() => setShowLibrary((v) => !v)}>
           <PanelLeft className="h-4 w-4" />
-        </button>
+        </Button>
         {doc && (
           <>
             <div className="mx-2 flex min-w-0 flex-1 items-center gap-2">
@@ -884,14 +885,14 @@ export function AgentStudioPage({
                   ) : deployedFleets.length === 0 ? (
                     <span className="text-muted-foreground">尚未部署</span>
                   ) : (
-                    <button
+                    <Button variant="bare"
                       type="button"
                       className="text-primary underline-offset-4 hover:underline"
                       onClick={() => { const f = deployedFleets[0]; if (f) go(`/fleets/${encodeURIComponent(f.id)}`); }}
                       data-testid="ws-deployed-fleets-link"
                     >
                       已部署到 {deployedFleets.length} 支舰队 →
-                    </button>
+                    </Button>
                   )}
                 </span>
               ) : null}
@@ -909,9 +910,9 @@ export function AgentStudioPage({
         <Button size="sm" variant="outline" onClick={() => setAiOpen((v) => !v)} data-testid="ws-ai-toggle">
           <Sparkles className="h-3.5 w-3.5" /> {t("studio.aiDraft.title")}
         </Button>
-        <button type="button" className="rounded p-1 text-muted-foreground hover:bg-muted xl:hidden" aria-label={t("studio.workspace.toggleInspector")} data-testid="ws-toggle-inspector" onClick={() => setShowInspector((v) => !v)}>
+        <Button variant="bare" type="button" className="rounded p-1 text-muted-foreground hover:bg-muted xl:hidden" aria-label={t("studio.workspace.toggleInspector")} data-testid="ws-toggle-inspector" onClick={() => setShowInspector((v) => !v)}>
           <PanelRight className="h-4 w-4" />
-        </button>
+        </Button>
       </div>
 
       {/* ── Multi-tab notice (8.3): another window has this doc open. Notice
@@ -919,9 +920,9 @@ export function AgentStudioPage({
       {softLock.otherOpen && doc && (
         <div className="flex items-center justify-between gap-2 border-b border-warning/40 bg-warning/10 px-3 py-2 text-xs" data-testid="ws-soft-lock-banner">
           <span className="min-w-0 flex-1">{t("studio.workspace.softLock")}</span>
-          <button type="button" className="rounded px-2 py-0.5 text-muted-foreground hover:bg-muted" onClick={softLock.dismiss} data-testid="ws-soft-lock-dismiss">
+          <Button variant="bare" type="button" className="rounded px-2 py-0.5 text-muted-foreground hover:bg-muted" onClick={softLock.dismiss} data-testid="ws-soft-lock-dismiss">
             {t("studio.workspace.softLockDismiss")}
-          </button>
+          </Button>
         </div>
       )}
       {/* ── Conflict banner (409): the user decides, nothing silent ── */}
@@ -977,7 +978,7 @@ export function AgentStudioPage({
               {/* form | json dual track — both land through the same PUT+chain */}
               <div className="flex gap-2 text-xs">
                 {(["form", "json"] as const).map((k) => (
-                  <button
+                  <Button variant="bare"
                     key={k}
                     type="button"
                     onClick={() => {
@@ -988,7 +989,7 @@ export function AgentStudioPage({
                     data-testid={`ws-track-${k}`}
                   >
                     {t(`studio.blueprint.track.${k}`)}
-                  </button>
+                  </Button>
                 ))}
               </div>
 
@@ -1145,8 +1146,8 @@ export function AgentStudioPage({
                       </SectionCard>
 
                       <SectionCard title={t("studio.blueprint.judge")} testid="ws-judge" anchor="judgeModel">
-                        <select
-                          className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+                        <Select recipe="field.md"
+                          className="w-full"
                           value={content.judgeModel ?? ""}
                           onChange={(e) => patchContent({ judgeModel: e.target.value || undefined })}
                           data-testid="ws-field-judge"
@@ -1161,7 +1162,7 @@ export function AgentStudioPage({
                               {m.name || m.id}
                             </option>
                           ))}
-                        </select>
+                        </Select>
                       </SectionCard>
                     </>
                   )}
@@ -1183,7 +1184,7 @@ export function AgentStudioPage({
                       {(content.dataSources ?? []).map((s, i) => (
                         /* biome-ignore lint/suspicious/noArrayIndexKey: positional rows of an ordered ref list */
                         <div key={i} className="flex items-center gap-2">
-                          <select
+                          <Select unstyled
                             className="max-w-44 rounded-md border border-border bg-background px-2 py-1 text-xs"
                             value={s.ref.startsWith("library:") ? s.ref : ""}
                             onChange={(e) => {
@@ -1200,7 +1201,7 @@ export function AgentStudioPage({
                                 {c.name}
                               </option>
                             ))}
-                          </select>
+                          </Select>
                           <Button
                             size="icon"
                             variant="ghost"
@@ -1211,8 +1212,7 @@ export function AgentStudioPage({
                           </Button>
                         </div>
                       ))}
-                      <select
-                        className="rounded-md border border-border bg-background px-2 py-1 text-xs"
+                      <Select recipe="field.sm"
                         value=""
                         onChange={(e) => {
                           if (!e.target.value) return;
@@ -1226,7 +1226,7 @@ export function AgentStudioPage({
                             {c.name}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </div>
                     </SectionCard>
                   )}

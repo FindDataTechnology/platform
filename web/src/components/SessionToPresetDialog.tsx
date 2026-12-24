@@ -28,11 +28,13 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
-} from "@/components/ui/dialog";
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input";;
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 
 const MAX_EXAMPLES = 3;
 const MAX_EXAMPLE_CHARS = 200;
@@ -223,15 +225,15 @@ export function SessionToPresetDialog({ sessionId, agentPreset, onOpenChange }: 
             {/* Mode switch (add-solution-iterate): mint a new solution from
                 this session, or write the tuning back into an existing one. */}
             <div className="flex gap-2" data-testid="session-solution-mode">
-              <button
+              <Button variant="bare"
                 type="button"
                 data-testid="session-solution-mode-create"
                 onClick={() => setMode("create")}
                 className={`rounded-md border px-3 py-1 text-xs ${mode === "create" ? "border-primary bg-primary-deep text-primary-foreground" : "border-border text-muted-foreground hover:bg-muted"}`}
               >
                 {t("sessionSolution.modeCreate")}
-              </button>
-              <button
+              </Button>
+              <Button variant="bare"
                 type="button"
                 data-testid="session-solution-mode-update"
                 onClick={() => setMode("update")}
@@ -240,13 +242,13 @@ export function SessionToPresetDialog({ sessionId, agentPreset, onOpenChange }: 
                 className={`rounded-md border px-3 py-1 text-xs ${mode === "update" ? "border-primary bg-primary-deep text-primary-foreground" : "border-border text-muted-foreground hover:bg-muted"} disabled:opacity-50`}
               >
                 {t("sessionSolution.modeUpdate")}
-              </button>
+              </Button>
             </div>
 
             {mode === "update" ? (
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="ss-target">{t("sessionSolution.targetLabel")}</Label>
-                <select
+                <Select unstyled
                   id="ss-target"
                   value={targetId}
                   onChange={(e) => setTargetId(e.target.value)}
@@ -259,7 +261,7 @@ export function SessionToPresetDialog({ sessionId, agentPreset, onOpenChange }: 
                       {p.name}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <p className="text-xs text-muted-foreground" data-testid="session-solution-boundary">
                   {t("sessionSolution.boundary")}
                 </p>
@@ -288,8 +290,7 @@ export function SessionToPresetDialog({ sessionId, agentPreset, onOpenChange }: 
                   {userMsgs.map((m, i) => (
                     // biome-ignore lint/suspicious/noArrayIndexKey: the message list is an immutable snapshot fetched for this dialog
                     <label key={i} className="flex items-start gap-2 rounded px-1 py-1 text-sm hover:bg-muted">
-                      <input
-                        type="checkbox"
+                      <Checkbox unstyled
                         checked={picked.includes(i)}
                         onChange={() => toggle(i)}
                         disabled={!picked.includes(i) && picked.length >= MAX_EXAMPLES}

@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Card } from "@/components/ui/card";
+import { Table } from "@/components/ui/table";
 
 type RoleRow = {
   memberId: string;
@@ -38,7 +39,7 @@ export function FleetRoleTrail({ fleetId }: { fleetId: string }) {
   return (
     <Card className="p-3 space-y-2" data-testid="role-trail">
       <div className="font-medium text-sm">{t("fleets.roleTrail.title")}</div>
-      <table className="w-full text-sm">
+      <Table unstyled className="w-full text-sm">
         <thead className="text-xs text-muted-foreground">
           <tr>
             <th className="text-left">{t("fleets.roleTrail.post")}</th>
@@ -61,7 +62,7 @@ export function FleetRoleTrail({ fleetId }: { fleetId: string }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </Card>
   );
 }

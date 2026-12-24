@@ -6,6 +6,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getPackDeclaration, getPackPolicy, listDeployerMemoryEntries, type MemoryEntry, type PackDeclaration, type PackPolicy } from "@/api/memory";
+import { Button } from "@/components/ui/button";
+import { Table } from "@/components/ui/table";
 
 const LAYERS = ["L0", "L1", "L2"] as const;
 
@@ -84,20 +86,20 @@ export function MemoryDrawer({
     <div className="flex h-full flex-col" data-testid="fleet-memory-drawer">
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <div className="text-sm font-semibold">{t("memory.deployer.title")}</div>
-        <button className="text-xs text-muted-foreground hover:text-foreground" onClick={onClose} data-testid="fleet-memory-close">
+        <Button variant="bare" className="text-xs text-muted-foreground hover:text-foreground" onClick={onClose} data-testid="fleet-memory-close">
           {t("memory.deployer.close")}
-        </button>
+        </Button>
       </div>
       <div className="flex flex-wrap items-center gap-1 border-b border-border px-4 py-2">
         {([null, ...LAYERS] as const).map((l) => (
-          <button
+          <Button variant="bare"
             key={String(l)}
             className={`rounded-md px-2 py-0.5 text-xs ${layer === l ? "bg-primary/15 text-primary" : "text-muted-foreground hover:bg-muted"}`}
             onClick={() => setLayer(l)}
             data-testid={`fleet-memory-layer-${l ?? "all"}`}
           >
             {l ?? t("memory.all")}
-          </button>
+          </Button>
         ))}
         <span className="ml-auto text-xs text-muted-foreground">{fleetRootKey ?? "—"}{scope ? ` / ${scope}` : ""}</span>
       </div>
@@ -108,14 +110,14 @@ export function MemoryDrawer({
           PACK, so the same document governs every team landed from it. */}
       {rootKey ? (
         <div className="border-b border-border px-4 py-2" data-testid="fleet-memory-policy">
-          <button
+          <Button variant="bare"
             className="flex w-full items-center justify-between text-xs text-muted-foreground hover:text-foreground"
             onClick={() => setPolicyOpen((v) => !v)}
             data-testid="fleet-memory-policy-toggle"
           >
             <span>{t("memory.policy.title")}</span>
             <span className="font-mono">{policyOpen ? "−" : "+"}</span>
-          </button>
+          </Button>
 
           {policyOpen ? (
             policyDegraded ? (
@@ -141,7 +143,7 @@ export function MemoryDrawer({
                   <div className="text-[11px] text-muted-foreground">{t("memory.loading")}</div>
                 ) : (
                   <div className="space-y-1">
-                    <table className="w-full table-fixed text-[11px]" data-testid="fleet-memory-declaration-table">
+                    <Table unstyled className="w-full table-fixed text-[11px]" data-testid="fleet-memory-declaration-table">
                       <thead>
                         <tr className="text-muted-foreground">
                           <th className="w-[26%] truncate text-left font-normal">{t("memory.policy.col.key")}</th>
@@ -169,7 +171,7 @@ export function MemoryDrawer({
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </Table>
                     {declaration.not_executed?.length ? (
                       <div className="text-[10px] text-muted-foreground" data-testid="fleet-memory-declaration-summary">
                         {t("memory.declaration.unexecutedList", { keys: declaration.not_executed.join(", ") })}
@@ -187,7 +189,7 @@ export function MemoryDrawer({
                 {/* One table, four columns. Rendered with fixed text sizes and
                     `truncate` so a 390px drawer cannot push a column out of the
                     card — the narrow-screen case a wide flex row would break. */}
-                <table className="w-full table-fixed text-[11px]" data-testid="fleet-memory-policy-table">
+                <Table unstyled className="w-full table-fixed text-[11px]" data-testid="fleet-memory-policy-table">
                   <thead>
                     <tr className="text-muted-foreground">
                       <th className="w-[26%] truncate text-left font-normal">{t("memory.policy.col.key")}</th>
@@ -231,7 +233,7 @@ export function MemoryDrawer({
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </Table>
                 {policy.stored_invalid?.length ? (
                   <div className="space-y-0.5 text-[10px] text-destructive" data-testid="fleet-memory-policy-stored-invalid">
                     {policy.stored_invalid.map((e) => (

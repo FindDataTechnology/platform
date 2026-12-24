@@ -57,7 +57,7 @@ export function AdoptPanel({
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium">{t(f.labelKey)}</span>
             {f.enabled ? (
-              <button
+              <Button variant="bare"
                 type="button"
                 data-testid={`${idPrefix}-pick-${f.key}`}
                 onClick={() => toggle(f.key)}
@@ -68,7 +68,7 @@ export function AdoptPanel({
                 )}
               >
                 {picked.has(f.key) ? t("studio.workspace.draft.adopt") : t("studio.workspace.draft.skip")}
-              </button>
+              </Button>
             ) : (
               <Tooltip content={t(f.disabledReasonKey ?? "")}>
                 <span className="rounded-full border border-border px-2 py-1 text-xs text-muted-foreground">{t("studio.workspace.draft.inert")}</span>

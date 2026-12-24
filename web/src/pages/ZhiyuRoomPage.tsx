@@ -12,9 +12,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Skeleton } from "@/components/ui/states-kit";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input";;
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { PollDriver, ZhiyuRoomClient } from "@platform/core";
 import { MeetingPanel } from "@/components/zhiyu/MeetingPanel";
@@ -28,6 +29,7 @@ import { RoomRoster, type MemberRow } from "@/components/zhiyu/RoomRoster";
 import { ControlDeck, type FleetSub, type SummonPlan, type RoomMemoryEntry } from "@/components/zhiyu/ControlDeck";
 import { clockOf, isAbnormalReport, readReportData, RunRow } from "@/components/zhiyu/RoomRun";
 import { MessageBubble } from "@/components/chat-kit/MessageBubble";
+import { Select } from "@/components/ui/select";
 
 interface RoomDetail {
   id: string;
@@ -897,7 +899,7 @@ export function ZhiyuRoomPage() {
                         >
                           {t("zhiyu.event.route_action.cancel")}
                         </Button>
-                        <select
+                        <Select unstyled
                           className="rounded-md border border-border bg-background px-2 py-1"
                           data-testid={`zy-route-target-${row.seq}`}
                           value={reassignTo}
@@ -911,7 +913,7 @@ export function ZhiyuRoomPage() {
                                 {m.display || m.ref}
                               </option>
                             ))}
-                        </select>
+                        </Select>
                         <Button
                           size="sm"
                           variant="outline"
@@ -966,7 +968,7 @@ export function ZhiyuRoomPage() {
                     <span aria-hidden="true" className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-muted-foreground/40" />
                     {isReceipt ? <span aria-hidden="true" className="shrink-0 opacity-60">·</span> : null}
                     {isLong && !expanded ? (
-                      <button
+                      <Button variant="bare"
                         type="button"
                         className="min-w-0 truncate text-left hover:underline"
                         title={body}
@@ -974,18 +976,18 @@ export function ZhiyuRoomPage() {
                         data-testid={`zy-event-expand-${row.seq}`}
                       >
                         {body}
-                      </button>
+                      </Button>
                     ) : (
                       <span className="min-w-0 whitespace-pre-wrap break-words">{body}</span>
                     )}
                     {isLong && expanded ? (
-                      <button
+                      <Button variant="bare"
                         type="button"
                         className="shrink-0 whitespace-nowrap opacity-60 hover:opacity-100"
                         onClick={() => setExpandedEvents((s) => { const n = new Set(s); n.delete(row.seq); return n; })}
                       >
                         {t("zhiyu.room.collapseEvent")}
-                      </button>
+                      </Button>
                     ) : null}
                   </div>
                 </div>
@@ -1027,7 +1029,7 @@ export function ZhiyuRoomPage() {
                   ) : null}
                   {row.kind === "agent" && String(row.content ?? "").trim() ? (
                     <div className="mt-1 flex flex-wrap items-center justify-start gap-3">
-                      <button
+                      <Button variant="bare"
                         type="button"
                         data-testid={`zy-speak-${row.seq}`}
                         data-state={speakBusy === row.seq ? "loading" : "idle"}
@@ -1036,13 +1038,13 @@ export function ZhiyuRoomPage() {
                         className="text-xs text-muted-foreground underline-offset-2 hover:underline disabled:opacity-50"
                       >
                         {speakBusy === row.seq ? t("zhiyu.room.speaking") : t("zhiyu.room.speak")}
-                      </button>
+                      </Button>
                       {promoted[row.seq] ? (
                         <span className="text-xs text-success" data-testid={`zy-decision-submitted-${row.seq}`}>
                           {t("zhiyu.room.decisionSubmitted", { id: promoted[row.seq] })}
                         </span>
                       ) : room?.fleetId && isOwner ? (
-                        <button
+                        <Button variant="bare"
                           type="button"
                           data-testid={`zy-to-decision-${row.seq}`}
                           data-state={decisionBusy === row.seq ? "loading" : "idle"}
@@ -1051,7 +1053,7 @@ export function ZhiyuRoomPage() {
                           className="text-xs text-muted-foreground underline-offset-2 hover:underline disabled:opacity-50"
                         >
                           {decisionBusy === row.seq ? t("zhiyu.room.decisionSubmitting") : t("zhiyu.room.toDecision")}
-                        </button>
+                        </Button>
                       ) : null}
                     </div>
                   ) : null}
@@ -1101,23 +1103,23 @@ export function ZhiyuRoomPage() {
             </Button>
             {menuOpen && (
               <>
-                <button type="button" className="fixed inset-0 z-40 cursor-default" aria-hidden="true" tabIndex={-1} onClick={() => setMenuOpen(false)} />
+                <Button variant="bare" type="button" className="fixed inset-0 z-40 cursor-default" aria-hidden="true" tabIndex={-1} onClick={() => setMenuOpen(false)} />
                 <div className="absolute right-0 top-full z-50 mt-1 w-48 rounded-md border bg-popover p-1 text-popover-foreground shadow-md" role="menu" data-testid="zhiyu-room-menu-panel">
-                  <button type="button" role="menuitem" className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-testid="zhiyu-voice-toggle" data-state={voiceOn ? "on" : "off"} onClick={() => { toggleVoiceOn(); setMenuOpen(false); }}>
+                  <Button variant="bare" type="button" role="menuitem" className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-testid="zhiyu-voice-toggle" data-state={voiceOn ? "on" : "off"} onClick={() => { toggleVoiceOn(); setMenuOpen(false); }}>
                     {voiceOn ? t("zhiyu.room.voiceOn") : t("zhiyu.room.voiceOff")}
-                  </button>
-                  <button type="button" role="menuitem" className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-testid="zhiyu-private-toggle" onClick={() => { setPrivateOpen((v) => !v); setMenuOpen(false); }}>
+                  </Button>
+                  <Button variant="bare" type="button" role="menuitem" className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-testid="zhiyu-private-toggle" onClick={() => { setPrivateOpen((v) => !v); setMenuOpen(false); }}>
                     {t("zhiyu.room.privateWindow")}{privateRows.length ? ` (${privateRows.length})` : ""}
-                  </button>
+                  </Button>
                   {active && (
-                    <button type="button" role="menuitem" className="w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-testid="zhiyu-invite-open" onClick={() => { setInviteOpen(true); setMenuOpen(false); }}>
+                    <Button variant="bare" type="button" role="menuitem" className="w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-testid="zhiyu-invite-open" onClick={() => { setInviteOpen(true); setMenuOpen(false); }}>
                       {t("zhiyu.room.invite")}
-                    </button>
+                    </Button>
                   )}
                   {isOwner && (
-                    <button type="button" role="menuitem" className="w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-testid="zhiyu-settings-open" onClick={() => { setSettingsOpen(true); setMenuOpen(false); }}>
+                    <Button variant="bare" type="button" role="menuitem" className="w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-testid="zhiyu-settings-open" onClick={() => { setSettingsOpen(true); setMenuOpen(false); }}>
                       {t("zhiyu.room.settings")}
-                    </button>
+                    </Button>
                   )}
                 </div>
               </>
@@ -1155,7 +1157,7 @@ export function ZhiyuRoomPage() {
         <div className="flex items-center gap-1 px-4 pt-2 text-xs" data-testid="zhiyu-stream-filter">
           {isOwner
             ? (runAvailable ? (["talk", "run"] as const) : (["talk"] as const)).map((k) => (
-                <button
+                <Button variant="bare"
                   key={k}
                   type="button"
                   onClick={() => chooseView(k)}
@@ -1166,12 +1168,12 @@ export function ZhiyuRoomPage() {
                   }`}
                 >
                   {t(`zhiyu.room.view.${k}`)}
-                </button>
+                </Button>
               ))
             : null}
           {runView ? (
             <label className="ml-1 flex cursor-pointer items-center gap-1 text-muted-foreground" data-testid="zhiyu-filter-abnormal-only">
-              <input type="checkbox" className="h-3 w-3" checked={abnormalOnly} onChange={(e) => setAbnormalOnly(e.target.checked)} />
+              <Checkbox unstyled className="h-3 w-3" checked={abnormalOnly} onChange={(e) => setAbnormalOnly(e.target.checked)} />
               {t("zhiyu.room.filter.abnormalOnly")}
             </label>
           ) : null}
@@ -1321,9 +1323,9 @@ export function ZhiyuRoomPage() {
             {mentionCandidates.length > 0 && (
               <div className="absolute bottom-full left-3 mb-1 w-64 rounded-md border bg-popover p-1 shadow-md" data-testid="zy-mentions">
                 {mentionCandidates.map((m) => (
-                  <button key={m.id} type="button" className="block w-full rounded-md px-2 py-1 text-left text-sm hover:bg-muted" onClick={() => completeMention(m.display)}>
+                  <Button variant="bare" key={m.id} type="button" className="block w-full rounded-md px-2 py-1 text-left text-sm hover:bg-muted" onClick={() => completeMention(m.display)}>
                     @{m.display} <span className="text-xs text-muted-foreground">{m.kind === "facade" ? `(${m.onBehalfOf})` : m.ref}</span>
-                  </button>
+                  </Button>
                 ))}
               </div>
             )}

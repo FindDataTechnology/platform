@@ -196,7 +196,7 @@ export function OfficeDocsPage() {
         <aside className="space-y-1">
           {docs.length === 0 && <p className="text-sm text-muted-foreground">还没有文档</p>}
           {docs.map((d) => (
-            <button
+            <Button variant="bare"
               key={d.id}
               type="button"
               onClick={() => void openDoc(d.id)}
@@ -205,7 +205,7 @@ export function OfficeDocsPage() {
             >
               <div className="truncate">{d.title}</div>
               <div className="text-xs text-muted-foreground">{d.kind} · rev {d.rev}</div>
-            </button>
+            </Button>
           ))}
         </aside>
 

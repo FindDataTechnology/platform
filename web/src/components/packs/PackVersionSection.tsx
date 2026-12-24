@@ -14,6 +14,8 @@ import { useTranslation } from "react-i18next";
 import * as api from "@/lib/packs-api";
 import type { PackManifest, PackVersionRow } from "@/lib/packs-api";
 import { shapeOf, diffShape, changedOnly, type ShapeDiffRow } from "./version-diff";
+import { Button } from "@/components/ui/button";
+import { Table } from "@/components/ui/table";
 
 export function PackVersionSection({
   packId,
@@ -120,14 +122,14 @@ export function PackVersionSection({
                   {t("packPage.versions.manifestJson")}
                 </a>
                 {!isCurrent && (
-                  <button
+                  <Button variant="bare"
                     type="button"
                     className="ml-auto text-xs text-primary hover:underline"
                     onClick={() => setSelected(r.version === selected ? null : r.version)}
                     data-testid={`pack-version-compare-${r.version}`}
                   >
                     {selected === r.version ? t("packPage.versions.hideCompare") : t("packPage.versions.compare")}
-                  </button>
+                  </Button>
                 )}
               </li>
             );
@@ -163,7 +165,7 @@ export function PackVersionSection({
               {t("packPage.versions.noDiff", { version: selected ?? "" })}
             </p>
           ) : (
-            <table className="w-full text-xs" data-testid="pack-version-diff">
+            <Table unstyled className="w-full text-xs" data-testid="pack-version-diff">
               <thead>
                 <tr className="text-left text-muted-foreground">
                   <th className="py-1 pr-3 font-normal">{t("packPage.versions.field")}</th>
@@ -180,7 +182,7 @@ export function PackVersionSection({
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           )}
         </div>
       )}

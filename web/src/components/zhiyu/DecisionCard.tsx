@@ -10,6 +10,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 
 export type DecisionSchema =
   | { kind: "approve"; approve: string[] }
@@ -105,7 +106,7 @@ export function DecisionCard({ schema, prompt, answer, busy, error, onAnswer, se
             const on = picked.includes(o.value);
             const disabled = busy || (atMax && !on);
             return (
-              <button
+              <Button variant="bare"
                 key={o.value}
                 type="button"
                 role={shape.multiple ? "checkbox" : "radio"}
@@ -117,7 +118,7 @@ export function DecisionCard({ schema, prompt, answer, busy, error, onAnswer, se
               >
                 <span aria-hidden="true">{on ? "◉" : "○"}</span>
                 <span>{o.label}</span>
-              </button>
+              </Button>
             );
           })}
         </div>
@@ -142,7 +143,7 @@ export function DecisionCard({ schema, prompt, answer, busy, error, onAnswer, se
   return (
     <div className="my-2 rounded-md border border-border/70 bg-muted/30 px-3 py-2 text-xs" data-testid={`zy-decision-${seq}`}>
       {head}
-      <textarea
+      <Textarea unstyled
         className="mt-1.5 w-full rounded border border-border/60 bg-background px-2 py-1 text-xs"
         rows={2}
         value={text}

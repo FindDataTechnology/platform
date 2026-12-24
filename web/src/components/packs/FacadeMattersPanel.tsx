@@ -14,6 +14,7 @@ import * as packsApi from "@/lib/packs-api";
 import type { FacadeMatter } from "@/lib/packs-api";
 import { Button } from "@/components/ui/button";
 import { Badge } from "./Badge";
+import { Textarea } from "@/components/ui/textarea";
 
 const statusKey = (s: FacadeMatter["status"]) =>
   s === "open" ? "open" : s === "responded" ? "responded" : "closed";
@@ -85,7 +86,7 @@ export function FacadeMattersPanel({ packId }: { packId: string }) {
             </div>
             {m.status !== "closed" && (
               <div className="space-y-1">
-                <textarea
+                <Textarea unstyled
                   className="w-full rounded-md border border-border bg-transparent px-2 py-1 text-xs"
                   rows={2}
                   maxLength={2000}

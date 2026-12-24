@@ -16,7 +16,8 @@ import { KnowledgeWorkspace } from "@/components/knowledge/KnowledgeWorkspace";
 import { KnowledgePortal } from "@/components/knowledge/KnowledgePortal";
 import { tabFromQuery } from "@/lib/knowledge-portal";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { showToast } from "@/components/ui/toast";
+import { showToast } from "@/components/ui/toast"
+import { Input } from "@/components/ui/input";;
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -34,6 +35,10 @@ import { Switch } from "@/components/ui/switch";
 import { SkeletonList } from "@/components/ui/states-kit";
 import { cn } from "@/lib/utils";
 import type { ClientMessage } from "@platform/core";
+import { Select } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/textarea";
+import { FileInput } from "@/components/ui/file-input";
 
 const STATUS_COLORS: Record<string, string> = {
   ready: "bg-success/15 text-success",
@@ -206,9 +211,9 @@ export function DocumentsPage({ send }: { send: (m: ClientMessage) => void }) {
               {t("documents.list.count", { count: documents.length })}
             </h2>
             <div className="flex items-center gap-2">
-              <button onClick={() => refreshDocs()} className="inline-flex h-7 items-center rounded-md border border-border px-2 text-xs hover:bg-muted" data-testid="docs-refresh">
+              <Button variant="bare" onClick={() => refreshDocs()} className="inline-flex h-7 items-center rounded-md border border-border px-2 text-xs hover:bg-muted" data-testid="docs-refresh">
                 {t("documents.list.refresh")}
-              </button>
+              </Button>
             </div>
           </div>
           {loading ? (
@@ -383,9 +388,9 @@ function RetrievalSection() {
         <div className="rounded-lg border border-border bg-card p-4">
           <h2 className="text-sm font-semibold">{t("documents.retrieval.title")}</h2>
           <p className="mt-2 text-sm text-muted-foreground">{t("documents.retrieval.loadFailed")}</p>
-          <button onClick={load} className="mt-3 inline-flex h-7 items-center rounded-md border border-border px-2 text-xs hover:bg-muted">
+          <Button variant="bare" onClick={load} className="mt-3 inline-flex h-7 items-center rounded-md border border-border px-2 text-xs hover:bg-muted">
             {t("documents.retrieval.retry")}
-          </button>
+          </Button>
         </div>
       </section>
     );
@@ -477,8 +482,7 @@ function RetrievalSection() {
             <div className="mt-4 rounded-md border border-border bg-muted/30 p-3" data-testid="retrieval-disclosure">
               <p className="text-sm leading-relaxed">{state.disclosure}</p>
               <label className="mt-3 flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
+                <Checkbox unstyled
                   className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--primary)]"
                   checked={ack}
                   onChange={(e) => setAck(e.target.checked)}
@@ -590,27 +594,27 @@ function IngestSection({ onAdded }: { onAdded: () => void }) {
         <Icon name="cloud-upload" size={28} className="text-muted-foreground" />
         <label className="cursor-pointer rounded-md border border-border bg-background px-3 py-1.5 text-xs hover:bg-muted" data-testid="file-upload-label">
           {t("documents.ingest.uploadFile")}
-          <input type="file" className="hidden" onChange={onFileInput}
+          <FileInput unstyled className="hidden" onChange={onFileInput}
             accept=".pdf,.md,.markdown,.docx,.csv,.html,.htm,.json,.txt,application/pdf,text/markdown" />
         </label>
         {busy && <span className="text-xs text-muted-foreground">{t("documents.ingest.working")}</span>}
       </div>
 
       <div className="mt-3 flex gap-2">
-        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2}
+        <Textarea unstyled value={text} onChange={(e) => setText(e.target.value)} rows={2}
           placeholder={t("documents.ingest.textPlaceholder")}
           className="flex-1 rounded-md border border-input bg-background px-2 py-1.5 text-xs" data-testid="text-input" />
-        <button onClick={handleText} disabled={busy} className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50" data-testid="add-text-btn">
+        <Button recipe="btn.outline.sm" onClick={handleText} disabled={busy} data-testid="add-text-btn">
           {t("documents.ingest.addNote")}
-        </button>
+        </Button>
       </div>
       <div className="mt-2 flex gap-2">
-        <input type="url" value={url} onChange={(e) => setUrl(e.target.value)}
+        <Input unstyled type="url" value={url} onChange={(e) => setUrl(e.target.value)}
           placeholder="https://example.com/page"
           className="flex-1 rounded-md border border-input bg-background px-2 py-1.5 text-xs" data-testid="url-input" />
-        <button onClick={handleUrl} disabled={busy} className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50" data-testid="add-url-btn">
+        <Button recipe="btn.outline.sm" onClick={handleUrl} disabled={busy} data-testid="add-url-btn">
           {t("documents.ingest.addUrl")}
-        </button>
+        </Button>
       </div>
       {err && (
         <div className="mt-2 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive" data-testid="ingest-error" role="alert">
@@ -634,7 +638,7 @@ function DocRow({ doc, selected, onSelect, onDelete, onConverse }: {
       "flex items-center gap-2 rounded-md border px-3 py-2 text-sm transition-colors",
       selected ? "border-primary bg-primary/5" : "border-border",
     )} data-testid="doc-row" data-doc-id={doc.id}>
-      <button onClick={onSelect} className="flex min-h-7 min-w-0 flex-1 items-center gap-2 text-left">
+      <Button variant="bare" onClick={onSelect} className="flex min-h-7 min-w-0 flex-1 items-center gap-2 text-left">
         <Icon name="file-text" size={14} className="shrink-0 text-muted-foreground" />
         <span className="truncate font-medium">{doc.name}</span>
         <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium", STATUS_COLORS[doc.status] ?? "bg-muted text-muted-foreground")} data-testid="doc-status">
@@ -646,14 +650,14 @@ function DocRow({ doc, selected, onSelect, onDelete, onConverse }: {
           </span>
         )}
         {doc.error && <span className="truncate text-xs text-destructive" title={doc.error}>{doc.error}</span>}
-      </button>
-      <button onClick={onConverse} disabled={doc.status !== "ready"} title={t("documents.startConversation")}
+      </Button>
+      <Button variant="bare" onClick={onConverse} disabled={doc.status !== "ready"} title={t("documents.startConversation")}
         className="inline-flex h-7 shrink-0 items-center rounded-md border border-border px-2 text-xs hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40" data-testid="doc-converse">
         {t("documents.startConversation")}
-      </button>
-      <button onClick={onDelete} aria-label={t("documents.remove")} className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive" data-testid="doc-delete" title={t("documents.remove")}>
+      </Button>
+      <Button variant="bare" onClick={onDelete} aria-label={t("documents.remove")} className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive" data-testid="doc-delete" title={t("documents.remove")}>
         <Icon name="trash-2" size={14} />
-      </button>
+      </Button>
     </li>
   );
 }
@@ -716,7 +720,7 @@ function CollectionsSection({ onConverse }: { onConverse: (token: string) => voi
           <Icon name="folder" size={16} />
           {t("documents.collection.title")}
           {!IS_DESKTOP ? (
-            <select
+            <Select unstyled
               value={projectFilter}
               onChange={(e) => setProjectFilter(e.target.value)}
               className="ml-auto rounded-md border border-input bg-background px-2 py-1 text-xs font-normal"
@@ -730,15 +734,15 @@ function CollectionsSection({ onConverse }: { onConverse: (token: string) => voi
                   {p.name}
                 </option>
               ))}
-            </select>
+            </Select>
           ) : null}
         </h2>
         <div className="mt-3 flex gap-2">
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("documents.collection.namePlaceholder")}
+          <Input unstyled value={name} onChange={(e) => setName(e.target.value)} placeholder={t("documents.collection.namePlaceholder")}
             className="flex-1 rounded-md border border-input bg-background px-2 py-1.5 text-xs" data-testid="col-name-input" />
-          <button onClick={create} className="rounded-md bg-primary px-3 py-1.5 text-xs text-primary-foreground hover:bg-primary/90" data-testid="col-create-btn">
+          <Button variant="bare" onClick={create} className="rounded-md bg-primary px-3 py-1.5 text-xs text-primary-foreground hover:bg-primary/90" data-testid="col-create-btn">
             {t("documents.collection.create")}
-          </button>
+          </Button>
         </div>
         {visibleCollections.length === 0 ? (
           <p className="mt-3 text-sm text-muted-foreground">
@@ -750,26 +754,26 @@ function CollectionsSection({ onConverse }: { onConverse: (token: string) => voi
               <li key={c.id} className="rounded-md border border-border" data-testid="col-item">
                 <div className="flex items-center gap-2 px-3 py-2">
                   <Icon name="folder" size={14} className="text-muted-foreground" />
-                  <button onClick={() => open(c)} className="flex-1 text-left font-medium" data-testid="col-row">{c.name}</button>
+                  <Button variant="bare" onClick={() => open(c)} className="flex-1 text-left font-medium" data-testid="col-row">{c.name}</Button>
                   <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">{t("documents.collection.docsCount", { count: c.documentCount ?? 0 })}</span>
-                  <button onClick={() => onConverse(`@collection:${c.id}`)} title={t("documents.startConversation")}
+                  <Button variant="bare" onClick={() => onConverse(`@collection:${c.id}`)} title={t("documents.startConversation")}
                     className="inline-flex h-7 shrink-0 items-center rounded-md border border-border px-2 text-xs hover:bg-muted" data-testid="col-converse">
                     {t("documents.startConversation")}
-                  </button>
+                  </Button>
                   {/* Seed a blueprint draft pinning this collection (spec:
                       document-collections「用它造 agent」). A deep link, not a
                       mint — nothing is created until the owner approves. */}
-                  <button
+                  <Button variant="bare"
                     onClick={() => navigate(`/blueprints?fromCollection=${encodeURIComponent(c.id)}`)}
                     title={t("documents.collection.makeAgentHint")}
                     className="shrink-0 rounded-md border border-primary/40 px-2 py-1 text-xs text-primary hover:bg-primary/10"
                     data-testid="col-make-agent"
                   >
                     {t("documents.collection.makeAgent")}
-                  </button>
-                  <button onClick={() => setDeleteOpenId(c.id)} className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive" data-testid="col-delete" title={t("documents.collection.delete")}>
+                  </Button>
+                  <Button variant="bare" onClick={() => setDeleteOpenId(c.id)} className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive" data-testid="col-delete" title={t("documents.collection.delete")}>
                     <Icon name="trash-2" size={14} />
-                  </button>
+                  </Button>
                 </div>
                 {openId === c.id && (
                   <div className="border-t border-border bg-muted/20 p-3" data-testid="col-detail">
@@ -786,11 +790,11 @@ function CollectionsSection({ onConverse }: { onConverse: (token: string) => voi
                           ))}
                         </ul>
                         <div className="mt-3 flex gap-2">
-                          <select value={addDocId} onChange={(e) => setAddDocId(e.target.value)} className="flex-1 rounded-md border border-input bg-background px-2 py-1 text-xs" data-testid="col-add-select">
+                          <Select unstyled value={addDocId} onChange={(e) => setAddDocId(e.target.value)} className="flex-1 rounded-md border border-input bg-background px-2 py-1 text-xs" data-testid="col-add-select">
                             <option value="">{t("documents.collection.addDocPlaceholder")}</option>
                             {documents.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                          </select>
-                          <button onClick={addDoc} className="inline-flex h-7 items-center rounded-md border border-border px-2 text-xs hover:bg-muted" data-testid="col-add-btn">{t("documents.collection.add")}</button>
+                          </Select>
+                          <Button variant="bare" onClick={addDoc} className="inline-flex h-7 items-center rounded-md border border-border px-2 text-xs hover:bg-muted" data-testid="col-add-btn">{t("documents.collection.add")}</Button>
                         </div>
                       </>
                     )}

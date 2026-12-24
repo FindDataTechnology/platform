@@ -12,10 +12,13 @@ import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input";;
+import { Checkbox } from "@/components/ui/checkbox";
 import { STATE_STYLES } from "@/components/fleet/stateStyles";
 import { objectUrl, decisionSummaryText } from "@/lib/object-links";
+import { Select } from "@/components/ui/select";
+import { Table } from "@/components/ui/table";
 
 export interface ManageFleet {
   id: string;
@@ -121,8 +124,7 @@ export function TeamsManagementView({
   const renderRow = (f: ManageFleet) => (
     <tr key={f.id} className="border-b border-border/60 last:border-b-0" data-testid={`teams-row-${f.id}`}>
       <td className="px-3 py-2">
-        <input
-          type="checkbox"
+        <Checkbox unstyled
           checked={selected.has(f.id)}
           onChange={() => toggle(f.id)}
           aria-label={t("agentTeams.manage.selectRow", { name: f.name })}
@@ -144,7 +146,7 @@ export function TeamsManagementView({
             data-testid={`teams-row-name-input-${f.id}`}
           />
         ) : (
-          <button
+          <Button variant="bare"
             type="button"
             className="truncate text-left font-medium hover:underline"
             onClick={() => {
@@ -155,7 +157,7 @@ export function TeamsManagementView({
             data-testid={`teams-row-name-${f.id}`}
           >
             {f.name}
-          </button>
+          </Button>
         )}
         {rowErrors[f.id] ? (
           <p className="mt-0.5 text-xs text-destructive" data-testid={`teams-row-error-${f.id}`}>
@@ -181,7 +183,7 @@ export function TeamsManagementView({
         ) : null}
       </td>
       <td className="px-3 py-2">
-        <select
+        <Select unstyled
           className="h-7 rounded-md border border-border bg-background px-1 text-xs"
           value={f.defaultModel ?? ""}
           onChange={(e) => void patchModel(f, e.target.value)}
@@ -193,7 +195,7 @@ export function TeamsManagementView({
               {m.id}
             </option>
           ))}
-        </select>
+        </Select>
       </td>
       <td className="px-3 py-2 text-muted-foreground">{f.memberCount ?? 0}</td>
       <td className="px-3 py-2 text-muted-foreground" data-testid={`teams-row-decisions-${f.id}`}>
@@ -302,7 +304,7 @@ export function TeamsManagementView({
       ) : null}
 
       <div className="overflow-x-auto rounded-md border border-border">
-        <table className="w-full text-sm" data-testid="teams-manage-table">
+        <Table unstyled className="w-full text-sm" data-testid="teams-manage-table">
           <thead>
             <tr className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
               <th className="w-8 px-3 py-2" />
@@ -319,7 +321,7 @@ export function TeamsManagementView({
             <tbody data-testid="teams-archived-group">
               <tr className="border-b border-border/60">
                 <td colSpan={7} className="px-3 py-2">
-                  <button
+                  <Button variant="bare"
                     type="button"
                     onClick={() => setArchivedOpen((v) => !v)}
                     aria-expanded={archivedOpen}
@@ -332,13 +334,13 @@ export function TeamsManagementView({
                       <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
                     )}
                     {t("fleets.archivedGroup", { count: archivedFleets.length })}
-                  </button>
+                  </Button>
                 </td>
               </tr>
               {archivedOpen ? archivedFleets.map(renderRow) : null}
             </tbody>
           ) : null}
-        </table>
+        </Table>
       </div>
       <p className="text-xs text-muted-foreground">{t("agentTeams.manage.scopeNote")}</p>
       <ConfirmDialog

@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AdoptPanel, draftFields, type DraftField } from "./AdoptPanel";
+import { Textarea } from "@/components/ui/textarea";
 
 export type { DraftField };
 
@@ -49,9 +50,9 @@ export function AiDraftOverlay({
     >
       <div className="flex items-center justify-between border-b border-border px-3 py-2">
         <h3 className="text-sm font-medium">{t("studio.aiDraft.title")}</h3>
-        <button type="button" aria-label={t("studio.workspace.draft.close")} data-testid="ws-ai-draft-close" className="rounded p-1 text-muted-foreground hover:bg-muted" onClick={onClose}>
+        <Button variant="bare" type="button" aria-label={t("studio.workspace.draft.close")} data-testid="ws-ai-draft-close" className="rounded p-1 text-muted-foreground hover:bg-muted" onClick={onClose}>
           <X className="h-4 w-4" />
-        </button>
+        </Button>
       </div>
       <div className="flex-1 space-y-3 overflow-y-auto p-3">
         {history.length > 0 && (
@@ -66,7 +67,7 @@ export function AiDraftOverlay({
             </ul>
           </div>
         )}
-        <textarea
+        <Textarea unstyled
           data-testid="ws-ai-draft-prompt"
           className="w-full rounded-md border border-border bg-background p-2 text-sm"
           rows={3}

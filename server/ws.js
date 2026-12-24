@@ -12,6 +12,7 @@ import { chatPromptWithMemory, chatMemoryBlockFor } from "@finddatatechnology/yo
 import { getClusterDatabase } from "./routes/clusters-db.js";
 import { userFromHeaders, mpUserFromToken, normalizeSsoEmail, withRoles } from "./auth.js";
 import { redactDetail } from "../lib/error-redaction.js";
+import { runFanOut, buildCandidatesFromContext, parseRoleTurnId } from "./chat-fanout.js";
 
 // Identity for a WS upgrade, logto mode: the browser's session cookie first,
 // then the mini program's platform Bearer token (openspec:
@@ -308,6 +309,166 @@ const liveControl = () =>
   ctx.liveControlFlags
     ? ctx.liveControlFlags()
     : { modelSet: false, cancel: false, toolGate: false };
+
+// Handle @mentions prompt with fan-out or single-role routing (conversation-multi-agent-ux D5).
+async function handleMentionsPrompt({
+  ctx,
+  ws,
+  target,
+  text,
+  mentions,
+  hostContext,
+  entry,
+  takeBudget,
+  reserved,
+}) {
+  // Build candidates from context.
+  const candidates = await buildCandidatesFromContext(ctx);
+
+  // Resolve mentions and run fan-out.
+  const userTurnId = target; // Use the session ID as the user turn ID base.
+
+  const result = await runFanOut({
+    ctx,
+    userTurnId,
+    text,
+    mentions,
+    candidates,
+    // Executor: runs a single role turn.
+    async runRoleTurn(roleTurnId, roleTarget, sessionId, _promptText, { speaker, mentionTarget }) {
+      // Record the user message for this role turn (with mentionTarget in meta).
+      // Note: chatHistory.recordMessage will be enhanced in task 1.4 to accept meta.
+      const userPromptText = _promptText;
+      chatHistory.recordMessage(sessionId, "user", userPromptText, undefined, ctx.turnStateFor(sessionId).origin?.user ?? null, { mentionTarget });
+
+      // Set up turn state for this role turn.
+      const T = ctx.turnStateFor(sessionId);
+      T.speaker = speaker;
+      T.currentTurnId = roleTurnId;
+      T.mentionTarget = mentionTarget;
+
+      // Emit role_turn_start so the client knows a new role card is starting.
+      ctx.sendToViewers(sessionId, {
+        type: "role_turn_start",
+        roleTurnId,
+        speaker,
+        mentionTarget,
+      });
+
+      // Build the prompt for this role.
+      let turnPrompt;
+      const expandedPromptText = await skills.expandDocRefs(ctx, userPromptText);
+      if (entry) {
+        // Remote-agent fork (chat-mode catalog agent).
+        turnPrompt = withCopilotContext(expandedPromptText, hostContext);
+        // For remote agents, we stream directly.
+        await (entry.mode === "a2a"
+          ? ctx.streamA2aChat(entry, turnPrompt, sessionId)
+          : ctx.streamRemoteChat(entry, turnPrompt, sessionId));
+      } else {
+        // Local dsh session.
+        const promptWithDocs = await skills.expandDocRefs(ctx, expandedPromptText);
+        const promptOut = await chatPromptWithMemory(ws.identity?.email, promptWithDocs);
+        const teamContext = ctx.resolveFleetChatContext?.(ctx.currentPreset) ?? null;
+        const finalPrompt = teamContext ? `${teamContext}\n\n${promptOut}` : promptOut;
+        turnPrompt = withCopilotContext(finalPrompt, hostContext);
+
+        // Park the persona for this session if it's a persona preset.
+        // The roleTarget may have a presetId (for member targets).
+        const presetId = roleTarget.presetId ?? ctx.currentPreset;
+        if (presetId && presetId !== "standard") {
+          // Temporarily switch the current preset for parking.
+          const originalPreset = ctx.currentPreset;
+          ctx.currentPreset = presetId;
+          const parked = await ctx.parkChatPersona?.(sessionId);
+          if (parked?.legacy) {
+            console.warn(`[ws] chat persona park unavailable for ${presetId} (${parked.legacy}); continuing on the current composition`);
+          }
+          ctx.currentPreset = originalPreset;
+        }
+
+        // Wait for runtime readiness.
+        const ready = await waitForRuntimeReady(ctx);
+        if (!ready) {
+          failTurn(ctx, sessionId, "Agent is still initializing");
+          return;
+        }
+
+        try {
+          await ctx.session.prompt(turnPrompt, sessionId);
+        } catch (err) {
+          if (!/still initializing|runtime not ready/i.test(err?.message ?? "")) throw err;
+          await waitForRuntimeReady(ctx);
+          await ctx.session.prompt(turnPrompt, sessionId);
+        }
+      }
+    },
+    // Get isolated session for each role.
+    async getRoleSession(_roleTarget) {
+      // For preset targets: use the current session (parked to that preset).
+      // For member targets: create or get a session parked to their presetId.
+      // For now, use the same session - the parkChatPersona handles per-session parking.
+      // In the future, we may create dedicated sessions per role.
+      return target;
+    },
+    // Build speaker object.
+    buildSpeaker: (roleTarget, model, _harness) => ({
+      kind: roleTarget.kind,
+      id: roleTarget.id,
+      name: roleTarget.title,
+      model: roleTarget.kind === "preset" ? model : (roleTarget.presetId ? model : model),
+      harness: "dsh",
+    }),
+  });
+
+  if (!result.ok) {
+    if (result.code === "unknown_mention") {
+      ws.send(JSON.stringify({
+        type: "error",
+        code: "unknown_mention",
+        message: `Unknown role: ${result.mention.title}`,
+        mention: result.mention,
+      }));
+    } else if (result.code === "no_targets") {
+      ws.send(JSON.stringify({ type: "error", message: "No valid roles specified" }));
+    } else if (result.code === "role_turn_failed") {
+      // Error already sent by the executor.
+      ctx.finishTurn("error", target);
+    }
+    // Release the budget since we didn't successfully dispatch.
+    // Note: budget was already taken in onAccepted of dispatchOrRun.
+    // We don't refund here per design (submitting consumes).
+    return;
+  }
+
+  // For single role, dispatch through the normal queue.
+  if (result.mode === "single") {
+    const { roleTurnId: _roleTurnId } = result;
+    const run = async (sid) => {
+      // The executor already ran the turn, so this is a no-op.
+      // The turn was executed inline in runFanOut.
+      // We just need to ensure the turn is marked as done.
+      // Actually, runFanOut runs the turn inline, so we don't need dispatchOrRun.
+      // But we went through the dispatch path to set up streaming guard.
+      // The turn is already complete, so we just finish it.
+      ctx.finishTurn(undefined, sid);
+    };
+    const receipt = dispatchOrRun({
+      sessionId: target,
+      text,
+      run,
+      ws,
+      reserved,
+      onAccepted: () => takeBudget(ws),
+    });
+    // The receipt handling is done by the caller (we broke out of the switch).
+    // Actually we need to report refusal if any.
+    reportDispatchRefusal(receipt, target, ws);
+  }
+  // For fanout, the turns were already executed inline in runFanOut.
+  // We just need to ensure the original session's streaming guard is released.
+  // The individual role turns manage their own streaming state.
+}
 
 // The preset roster payload (list_presets). Hidden roles
 // (add-agent-roster-management) are filtered HERE — the picker drops every
@@ -709,6 +870,28 @@ ctx.wss.on("connection", (ws, req) => {
             break;
           }
           releaseSpeculativeGuard(promptHint, target);
+
+          // @mentions handling (conversation-multi-agent-ux D5): if the client
+          // sent structured mentions, run fan-out or single-role routing.
+          // No mentions = existing single-agent path (zero behavior change).
+          const mentions = Array.isArray(data.mentions) ? data.mentions : null;
+          if (mentions && mentions.length > 0) {
+            await handleMentionsPrompt({
+              ctx,
+              ws,
+              target,
+              text,
+              mentions,
+              hostContext,
+              entry,
+              budgetLeftField,
+              takeBudget,
+              reserved: Boolean(promptHint) && promptHint === target,
+            });
+            break;
+          }
+
+          // Existing single-agent path (no mentions).
           const run = async (sid) => {
             try {
               ctx.sendToViewers(sid, { type: "user", text, ...budgetLeftField(ws) });
@@ -899,6 +1082,77 @@ ctx.wss.on("connection", (ws, req) => {
         } else {
           ctx.finishTurn("aborted", stopSid);
         }
+        break;
+      }
+
+      case "cancel_role_turn": {
+        // Cancel a specific role turn from a fan-out (conversation-multi-agent-ux D5).
+        // The client sends { type: "cancel_role_turn", roleTurnId }.
+        // We parse the roleTurnId to get the userTurnId (session) and stop that turn.
+        if (!ctx.ready.dsh) {
+          ws.send(JSON.stringify({ type: "error", message: "Agent is still initializing" }));
+          break;
+        }
+        const roleTurnId = data.roleTurnId;
+        if (!roleTurnId || typeof roleTurnId !== "string") {
+          ws.send(JSON.stringify({ type: "error", message: "Missing roleTurnId" }));
+          break;
+        }
+        const parsed = parseRoleTurnId(roleTurnId);
+        if (!parsed) {
+          ws.send(JSON.stringify({ type: "error", message: "Invalid roleTurnId" }));
+          break;
+        }
+        const stopSid = parsed.userTurnId;
+        // Check access.
+        const access = chatHistory.accessSession(ws.user, stopSid, {
+          authEnabled: ctx.authEnabled,
+          isAdmin: ctx.isAdminUser?.(ws.user),
+        });
+        if (!access.ok) {
+          ws.send(
+            JSON.stringify({
+              type: "error",
+              message:
+                access.reason === "forbidden"
+                  ? "You do not have access to this session"
+                  : `session ${stopSid} not found`,
+            })
+          );
+          break;
+        }
+        // If queued, cancel it.
+        if (ctx.isQueuedFor?.(stopSid)) {
+          ctx.cancelQueued?.(stopSid);
+          ws.send(JSON.stringify({ type: "role_turn_cancelled", roleTurnId, reason: "cancelled" }));
+          break;
+        }
+        // If streaming, stop it.
+        if (ctx.isStreamingFor(stopSid)) {
+          const remoteAbort = ctx.activeRemoteTurnAbort;
+          if (remoteAbort && remoteAbort.sessionId === stopSid) {
+            remoteAbort.aborted = true;
+            if (ctx.activeRemoteTurnAbort === remoteAbort) ctx.activeRemoteTurnAbort = null;
+            ctx.turnStateFor(stopSid).promptStopped = true;
+            ctx.finishTurn("aborted", stopSid);
+            remoteAbort.abort();
+            ws.send(JSON.stringify({ type: "role_turn_cancelled", roleTurnId, reason: "aborted" }));
+            break;
+          }
+          if (ctx.dshBridge?.hasLiveMethod?.("session/cancel")) {
+            ctx.turnStateFor(stopSid).promptStopped = true;
+            ctx.dshBridge.cancelSession(stopSid).catch((e) =>
+              console.warn("[dsh] live cancel on role turn failed:", e?.message || e),
+            );
+            ws.send(JSON.stringify({ type: "role_turn_cancelled", roleTurnId, reason: "aborted" }));
+          } else {
+            ctx.finishTurn("aborted", stopSid);
+            ws.send(JSON.stringify({ type: "role_turn_cancelled", roleTurnId, reason: "aborted" }));
+          }
+          break;
+        }
+        // Not found.
+        ws.send(JSON.stringify({ type: "error", message: "Role turn not found or already finished" }));
         break;
       }
 

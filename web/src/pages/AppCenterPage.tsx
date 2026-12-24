@@ -40,6 +40,7 @@ import {
   type AppGridEntry,
   type CatalogApp,
 } from "@/lib/appCatalog";
+import { Button } from "@/components/ui/button";
 
 const BRAND_ICONS: Record<string, typeof Layers> = {
   yizuo: Layers,
@@ -153,7 +154,7 @@ function AppCard({ entry, states }: { entry: AppGridEntry; states: Record<string
       <div className="mt-auto flex items-center gap-4 pt-1">
         {isNango ? (
           <span className="flex flex-col items-start gap-1">
-            <button
+            <Button variant="bare"
               type="button"
               data-testid={`app-card-${entry.id}-nango-connect`}
               disabled={nangoBusy}
@@ -162,7 +163,7 @@ function AppCard({ entry, states }: { entry: AppGridEntry; states: Record<string
             >
               {nangoBusy ? t("appCenter.nangoConnecting") : t("appCenter.nangoConnect")}
               <Plug className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+            </Button>
             {nangoError && (
               <span data-testid={`app-card-${entry.id}-nango-error`} className="text-xs text-status-failed">
                 {nangoError}
@@ -177,7 +178,7 @@ function AppCard({ entry, states }: { entry: AppGridEntry; states: Record<string
           // external-service with embedding allowed: the in-app proxy route
           // (app-center spec「直达外链与内嵌页」; restored after it was dropped
           // alongside the board CTA in the sister change).
-          <button
+          <Button variant="bare"
             type="button"
             data-testid={`app-card-${entry.id}-open`}
             onClick={() => navigate(`/external/${entry.id}`)}
@@ -185,20 +186,20 @@ function AppCard({ entry, states }: { entry: AppGridEntry; states: Record<string
           >
             {t("appCenter.open")}
             <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+          </Button>
         ) : (
           <>
             {/* Primary action: 看板 when the board is available, else 打开 */}
             {canShowBoard ? (
               <>
-                <button
+                <Button variant="bare"
                   type="button"
                   data-testid={`app-card-${entry.id}-board`}
                   onClick={() => navigate(boardPath)}
                   className="inline-action inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
                 >
                   {t("appCenter.board")}
-                </button>
+                </Button>
                 <a
                   href={entry.url ?? "#"}
                   target="_blank"
@@ -225,7 +226,7 @@ function AppCard({ entry, states }: { entry: AppGridEntry; states: Record<string
           </>
         )}
         {state && state !== "connected" && target && (
-          <button
+          <Button variant="bare"
             type="button"
             data-testid={`app-card-${entry.id}-connect`}
             onClick={() => navigate(connectPathFor(target))}
@@ -233,7 +234,7 @@ function AppCard({ entry, states }: { entry: AppGridEntry; states: Record<string
           >
             <Plug className="h-3.5 w-3.5" aria-hidden="true" />
             {t("appCenter.connection.connect")}
-          </button>
+          </Button>
         )}
       </div>
     </Card>

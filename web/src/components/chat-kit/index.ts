@@ -33,3 +33,7 @@ export type { ActionProposal, UserFilledArg } from "./ActionCard";
 export { QuestionCard } from "./QuestionCard";
 export { InputRequestCard, StandaloneInputRequestCard, FieldControl } from "./InputRequestCard";
 export { PlanPanel, PlanDock, TodoList } from "./PlanPanel";
+// New exports for conversation-multi-agent-ux
+export { TurnAttribution, fmtTokens, fmtUsageDetail, type TurnStatus } from "./TurnAttribution";
+export { RoleMentionPicker, type RoleMentionPickerProps } from "./RoleMentionPicker";
+export { ConversationUsageDetails } from "./ConversationUsageDetails";

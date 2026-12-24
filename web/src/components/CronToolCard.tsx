@@ -14,6 +14,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useCronStore, type Block, type CronJob } from "@platform/core";
 import { describeJobSchedule } from "@/lib/cron-text";
 import { wsSend } from "@/hooks/useWebSocket";
+import { Button } from "@/components/ui/button";
 
 const JOB_ID_FROM_RESULT = /- id:\s*(\S+)/;
 
@@ -69,7 +70,7 @@ export function CronToolCard({ block }: { block: Extract<Block, { kind: "tool" }
               </span>
               {job.preset ? <span className="text-[11px] text-muted-foreground">{job.preset}</span> : null}
               <span className="ml-auto flex gap-1.5">
-                <button
+                <Button variant="bare"
                   className="rounded-md border border-border px-2 py-0.5 text-[11px] hover:bg-muted"
                   onClick={() =>
                     wsSend(job.paused ? { type: "cron_resume", jobId: job.id } : { type: "cron_pause", jobId: job.id })
@@ -77,14 +78,14 @@ export function CronToolCard({ block }: { block: Extract<Block, { kind: "tool" }
                   data-testid="cron-tool-card-toggle"
                 >
                   {job.paused ? t("tasks.actions.resume") : t("tasks.actions.pause")}
-                </button>
-                <button
+                </Button>
+                <Button variant="bare"
                   className="rounded-md border border-destructive/40 px-2 py-0.5 text-[11px] text-destructive hover:bg-destructive/10"
                   onClick={() => setDeleteOpen(true)}
                   data-testid="cron-tool-card-delete"
                 >
                   {t("tasks.actions.delete")}
-                </button>
+                </Button>
                 <ConfirmDialog
                   open={deleteOpen}
                   onOpenChange={setDeleteOpen}

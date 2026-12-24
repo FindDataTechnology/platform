@@ -40,10 +40,11 @@ import {
   type KnowledgeSearchHit,
 } from "@platform/core";
 import { usePromptDialog } from "@/components/ui/prompt-dialog";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input";;
 import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { showToast } from "@/components/ui/toast";
@@ -52,6 +53,8 @@ import { EmptyState } from "@/components/ui/states-kit";
 import { cn } from "@/lib/utils";
 import { summarizeBulkReport } from "@/lib/knowledge-bulk";
 import { insertMarkdownLink, markdownLinkFor, matchLinkTarget } from "@/lib/knowledge-link";
+import { Select } from "@/components/ui/select";
+import { FileInput } from "@/components/ui/file-input";
 
 const KnowledgeGraphView = lazy(() => import("./KnowledgeGraphView"));
 
@@ -546,8 +549,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
           <Button size="sm" variant="outline" onClick={doExport}>导出</Button>
           <label className="inline-flex h-9 cursor-pointer items-center rounded-md border border-input bg-background px-3 text-sm hover:bg-accent">
             导入
-            <input
-              type="file"
+            <FileInput unstyled
               accept=".gz,application/gzip"
               className="hidden"
               onChange={(e) => { const f = e.target.files?.[0]; if (f) void doImport(f); e.target.value = ""; }}
@@ -583,7 +585,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
           <div className="text-xs text-muted-foreground">{t("knowledge.search.results", { count: conceptHits.length })}</div>
           {conceptHits.length === 0 && <div className="text-xs text-muted-foreground">{t("knowledge.search.empty")}</div>}
           {conceptHits.map((hit) => (
-            <button
+            <Button variant="bare"
               key={hit.id}
               data-testid="knowledge-concept-hit"
               className="flex w-full flex-wrap items-center gap-2 rounded px-2 py-2 text-left text-xs hover:bg-accent"
@@ -595,13 +597,13 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
               {hit.stale && <span className="text-warning">{t("knowledge.search.stale")}</span>}
               {hit.supersededBy && <span className="text-muted-foreground">{t("knowledge.search.supersededBy")}</span>}
               {hit.scope === "team" && <span className="text-muted-foreground">{t("knowledge.search.team")}</span>}
-            </button>
+            </Button>
           ))}
         </div>
       )}
 
       <div className={listRail.collapsed ? "grid gap-4" : "grid gap-4 md:grid-cols-[240px_1fr]"}>
-        <button
+        <Button variant="bare"
           type="button"
           onClick={listRail.toggle}
           aria-expanded={!listRail.collapsed}
@@ -610,12 +612,12 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
           className="mb-1 hidden h-8 w-fit items-center rounded-md border border-border px-3 text-xs text-foreground hover:bg-muted lg:inline-flex"
         >
           {listRail.collapsed ? t("knowledge.rail.show") : t("knowledge.rail.hide")}
-        </button>
+        </Button>
         {/* list + create */}
         <div className={"space-y-3" + (listRail.collapsed ? " hidden" : "")} id="knowledge-list">
           <div className="space-y-2 rounded border border-border p-2">
             <div className="grid grid-cols-2 gap-1">
-              <select
+              <Select unstyled
                 className="h-8 rounded border border-input bg-background px-2 text-xs"
                 value={creating.type}
                 onChange={(e) => setCreating((c) => ({ ...c, type: e.target.value }))}
@@ -623,7 +625,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                 {(types.length ? types : ["Note"]).map((t) => (
                   <option key={t} value={t}>{t}</option>
                 ))}
-              </select>
+              </Select>
               <Input
                 className="h-8 text-xs"
                 placeholder="分组（可选）"
@@ -655,9 +657,9 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                       <div className="px-1 text-xs text-muted-foreground">{type}</div>
                       <div className="flex flex-wrap gap-1">
                         {items.map((p) => (
-                          <button key={p.id} className="rounded bg-muted px-2 py-1 text-xs hover:underline" onClick={() => open(p.id)}>
+                          <Button variant="bare" key={p.id} className="rounded bg-muted px-2 py-1 text-xs hover:underline" onClick={() => open(p.id)}>
                             {p.title}
-                          </button>
+                          </Button>
                         ))}
                       </div>
                     </div>
@@ -674,7 +676,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
           )}
 
           <label className="flex items-center gap-2 px-1 text-[11px] text-muted-foreground">
-            <input type="checkbox" checked={onlyReview} onChange={(e) => setOnlyReview(e.target.checked)} />
+            <Checkbox unstyled checked={onlyReview} onChange={(e) => setOnlyReview(e.target.checked)} />
             只看待审核（{pages.filter((p) => p.trust !== "human-reviewed").length}）
           </label>
 
@@ -684,23 +686,23 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-medium">{t("knowledge.bulk.selected", { count: selectedIds.size })}</span>
               <div className="flex gap-2">
-                <button
+                <Button variant="bare"
                   type="button"
                   className="rounded border border-border px-2 py-1 text-xs hover:bg-muted"
                   onClick={() => setSelectedIds(new Set(groups.flatMap(([, list]) => list.map((p) => p.id))))}
                   data-testid="knowledge-bulk-select-all"
                 >
                   {t("knowledge.bulk.selectAll")}
-                </button>
+                </Button>
                 {selectedIds.size > 0 && (
-                  <button
+                  <Button variant="bare"
                     type="button"
                     className="rounded border border-border px-2 py-1 text-xs hover:bg-muted"
                     onClick={() => setSelectedIds(new Set())}
                     data-testid="knowledge-bulk-clear"
                   >
                     {t("knowledge.bulk.clear")}
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
@@ -713,7 +715,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
               </Button>
             </div>
             <div className="flex gap-1">
-              <select
+              <Select unstyled
                 className="h-8 flex-1 rounded border border-input bg-background px-2 text-xs"
                 value={bulkStatus}
                 onChange={(e) => setBulkStatus(e.target.value)}
@@ -722,7 +724,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                 <option value="draft">draft</option>
                 <option value="stable">stable</option>
                 <option value="deprecated">deprecated</option>
-              </select>
+              </Select>
               <Button size="sm" variant="outline" disabled={!selectedIds.size || busy} onClick={() => void runBulk("status")}>
                 {t("knowledge.bulk.applyStatus")}
               </Button>
@@ -762,15 +764,14 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                 <div className="space-y-0.5">
                   {list.map((p) => (
                     <div key={p.id} className="flex items-start gap-1">
-                      <input
-                        type="checkbox"
+                      <Checkbox unstyled
                         className="mt-2 ml-1 h-4 w-4 shrink-0"
                         checked={selectedIds.has(p.id)}
                         onChange={() => toggleSelect(p.id)}
                         aria-label={p.id}
                         data-testid="knowledge-bulk-check"
                       />
-                      <button
+                      <Button variant="bare"
                         onClick={() => open(p.id)}
                         className={cn(
                           "min-w-0 flex-1 rounded px-2 py-1 text-left text-xs hover:bg-muted",
@@ -786,7 +787,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                         <div className="truncate text-xs text-muted-foreground">
                           {p.type} · {STATUS_LABEL[p.status] || p.status}{p.stale ? " · 过期" : ""}
                         </div>
-                      </button>
+                      </Button>
                     </div>
                   ))}
                 </div>
@@ -811,7 +812,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
               </div>
               <div className="mt-1 max-h-32 overflow-auto space-y-0.5">
                 {health.diagnostics.slice(0, 12).map((d) => (
-                  <button
+                  <Button variant="bare"
                     key={`${d.rel}:${d.ruleId}:${d.message}`}
                     className={cn(
                       "block w-full truncate text-left hover:underline",
@@ -820,7 +821,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                     onClick={() => open(d.rel.replace(/\.md$/, ""))}
                   >
                     {d.ruleId}: {d.rel}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
@@ -913,14 +914,14 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                           <label key={name} className="flex flex-col gap-1">
                             <span className="text-[11px] text-muted-foreground">{name} ({def.type})</span>
                             {def.type === "enum" ? (
-                              <select
+                              <Select unstyled
                                 className="h-8 rounded border border-input bg-background px-2"
                                 value={String(computeInputs[name] ?? "")}
                                 onChange={(e) => setComputeInputs((v) => ({ ...v, [name]: e.target.value }))}
                               >
                                 <option value="">选择…</option>
                                 {(def.values || []).map((v) => <option key={v} value={v}>{v}</option>)}
-                              </select>
+                              </Select>
                             ) : (
                               <Input
                                 className="h-8 w-40"
@@ -958,17 +959,17 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                 </div>
                 <div className="space-y-1">
                   <Label>类型</Label>
-                  <select
+                  <Select unstyled
                     className="h-9 w-full rounded border border-input bg-background px-2 text-sm"
                     value={draft.type ?? "Note"}
                     onChange={(e) => setDraft((d) => ({ ...d, type: e.target.value }))}
                   >
                     {(types.length ? types : ["Note"]).map((t) => <option key={t} value={t}>{t}</option>)}
-                  </select>
+                  </Select>
                 </div>
                 <div className="space-y-1">
                   <Label>状态</Label>
-                  <select
+                  <Select unstyled
                     className="h-9 w-full rounded border border-input bg-background px-2 text-sm"
                     value={draft.status ?? "draft"}
                     onChange={(e) => setDraft((d) => ({ ...d, status: e.target.value }))}
@@ -976,7 +977,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                     <option value="draft">draft</option>
                     <option value="stable">stable</option>
                     <option value="deprecated">deprecated</option>
-                  </select>
+                  </Select>
                 </div>
                 <div className="space-y-1">
                   <Label>过期时刻 (stale_after)</Label>
@@ -1048,7 +1049,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                           const id = raw.replace(/^\.?\/?/, "").replace(/\.md$/i, "");
                           if (!pages.some((p) => p.id === id)) {
                             return (
-                              <button
+                              <Button variant="bare"
                                 type="button"
                                 className="text-destructive underline decoration-dotted"
                                 title="该页尚未创建"
@@ -1059,13 +1060,13 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                                 }}
                               >
                                 {children}
-                              </button>
+                              </Button>
                             );
                           }
                           return (
-                            <button type="button" className="text-primary underline" onClick={() => open(id)}>
+                            <Button variant="bare" type="button" className="text-primary underline" onClick={() => open(id)}>
                               {children}
-                            </button>
+                            </Button>
                           );
                         },
                       }}
@@ -1078,9 +1079,9 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                 <div className="font-medium">反向链接</div>
                 <div className="flex flex-wrap gap-1">
                   {(selected.backlinks || []).map((b) => (
-                    <button key={b.fromId} className="rounded bg-muted px-2 py-1 hover:underline" onClick={() => open(b.fromId)}>
+                    <Button variant="bare" key={b.fromId} className="rounded bg-muted px-2 py-1 hover:underline" onClick={() => open(b.fromId)}>
                       {b.title || b.fromId}
-                    </button>
+                    </Button>
                   ))}
                   {!(selected.backlinks || []).length && <span className="text-muted-foreground">无</span>}
                 </div>
@@ -1108,14 +1109,14 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
       <div className="rounded border border-border p-3 text-xs" data-testid="knowledge-metrics">
         <div className="flex items-center justify-between gap-2">
           <span className="font-medium">{t("knowledge.metrics.title")}</span>
-          <button
+          <Button variant="bare"
             type="button"
             className="rounded border border-border px-2 py-1 text-xs hover:bg-muted"
             onClick={() => loadMetrics()}
             data-testid="knowledge-metrics-refresh"
           >
             {t("knowledge.metrics.refresh")}
-          </button>
+          </Button>
         </div>
         {metricsError ? (
           <p className="mt-2 text-destructive">{t("knowledge.metrics.loadFailed")}</p>

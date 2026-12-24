@@ -4,6 +4,7 @@
 // the scannable row itself. No room-closure dependencies — only `t`.
 
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 
 /** The wall clock for the timeline: fixed-width HH:MM today, MM-DD HH:MM else.
  *  Fixed hour cycle + Intl, not toLocaleTimeString, so the gutter width never
@@ -90,7 +91,7 @@ export function RunRow({
       data-testid={`zy-run-${seq}`}
       data-abnormal={abnormal ? "true" : "false"}
     >
-      <button
+      <Button variant="bare"
         type="button"
         className="flex w-full items-center gap-2 text-left"
         onClick={onToggle}
@@ -122,7 +123,7 @@ export function RunRow({
               : t("zhiyu.room.runAnomalies", { n: anomalyCount })}
           </span>
         ) : null}
-      </button>
+      </Button>
       {expanded ? (
         <div className="mt-1 space-y-1 border-t border-border/50 pt-1 text-muted-foreground">
           {dims.length ? (

@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
 import { TRIAL_ASSERTION_KINDS, JUDGE_ASSERTION_CAP as JUDGE_CAP, type AssertionKind, type AcceptanceRow } from "@/lib/assertion-kinds";
+import { Select } from "@/components/ui/select";
 
 export { TRIAL_ASSERTION_KINDS };
 export type { AssertionKind, AcceptanceRow };
@@ -69,8 +70,7 @@ export function AcceptanceEditor({
                 onChange={(e) => update(i, { id: e.target.value })}
                 data-testid={`ws-acceptance-id-${i}`}
               />
-              <select
-                className="rounded-md border border-border bg-background px-2 py-1 text-xs"
+              <Select recipe="field.sm"
                 value={row.kind}
                 onChange={(e) => update(i, { kind: e.target.value as AssertionKind })}
                 data-testid={`ws-acceptance-kind-${i}`}
@@ -80,9 +80,9 @@ export function AcceptanceEditor({
                     {k}
                   </option>
                 ))}
-              </select>
-              <select
-                className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1 text-xs"
+              </Select>
+              <Select recipe="field.sm"
+                className="min-w-0 flex-1"
                 value={row.target ?? ""}
                 onChange={(e) => update(i, { target: e.target.value || undefined })}
                 data-testid={`ws-acceptance-target-${i}`}
@@ -93,7 +93,7 @@ export function AcceptanceEditor({
                     {title}
                   </option>
                 ))}
-              </select>
+              </Select>
               <Button size="icon" variant="ghost" aria-label={t("studio.remove")} onClick={() => remove(i)}>
                 ×
               </Button>

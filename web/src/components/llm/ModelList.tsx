@@ -17,6 +17,7 @@ import { setDefault, type DiscoveryStatus } from "@platform/core";
 import { useChatStore } from "@platform/core";
 import { wsSend } from "@/hooks/useWebSocket";
 import { cn } from "@/lib/utils";
+import { Select } from "@/components/ui/select";
 
 interface Props {
   providerId: string;
@@ -117,7 +118,7 @@ export function ModelList({ providerId, models, discovery, onChanged }: Props) {
                 </span>
                 <span className="flex items-center gap-2">
                   {efforts.length > 0 && (
-                    <select
+                    <Select unstyled
                       aria-label={t("modelsPage.thinkingLevel")}
                       data-testid="llm-effort-select"
                       value={currentEffort ?? ""}
@@ -131,7 +132,7 @@ export function ModelList({ providerId, models, discovery, onChanged }: Props) {
                           {lvl}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   )}
                   <Button
                     variant="ghost"

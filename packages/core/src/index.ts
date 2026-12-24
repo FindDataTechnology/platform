@@ -13,7 +13,7 @@ export type { WsStatus, SocketFactory, SocketHandle, WsClientOptions } from "./w
 
 // Chat state machine + wiring seams (platform UI injects the sink).
 export { useChatStore, setChatErrorSink, setStoreExposer } from "./store/chat-store";
-export type { ConnStatus, Block, Turn, TurnWithSendAt, AssistantTurnWithSendAt } from "./store/chat-store";
+export type { ConnStatus, Block, Turn, TurnWithSendAt, AssistantTurnWithSendAt, ChatTurn } from "./store/chat-store";
 // Conversation contract (openspec: unify-conversation-surface): the shared
 // block/turn model, host context, transport adapters and controller seam.
 export { semanticKindOf, renderHostContext, HOST_CONTEXT_PREFIX } from "./conversation/model";
@@ -210,3 +210,7 @@ export * from "./lib/roles";
 
 // Onboarding recipes (openspec: intent-onboarding; ADR-0027).
 export * from "./lib/recipes";
+
+// Conversation UX pure helpers (conversation-multi-agent-ux): usage formatting,
+// @-mention trigger rules, conversation usage aggregation + cost estimate.
+export * from "./lib/chat-ux";

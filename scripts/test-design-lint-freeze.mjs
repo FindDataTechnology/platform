@@ -5,7 +5,7 @@
 //   存量不误伤 — a real adopted page, copied verbatim with its pin, passes (exit 0)
 //   新引用即红 — the same page plus one `import { … } from "@/components/ui/button"`
 //                fails through the REAL CLI exit code and names that file
-//   旧原语已标 — all 19 web/src/components/ui/*.tsx carry @deprecated
+//   旧原语已标 — every web/src/components/ui/*.tsx carries @deprecated
 // Plus the pure detectors (specifiers vs prose, alias boundaries), the freeze
 // scope, and a pin-drift guard so the shipped pin can never quietly disagree
 // with the tree. The pin is hand-edited and only shrinks; a migrated surface
@@ -281,7 +281,13 @@ test("a real adopted page + one new old-primitive import fails and names the fil
     assert.deepEqual(before.json.frozen.violations, [], "the pin must not fire on imports that already existed");
 
     // The spec's negative: add one more primitive import to this page.
-    appendFileSync(page, '\nimport { Button } from "@/components/ui/button";\n');
+    // 2026-12-24: DS 接入面把全站控件统一到 ui/*（→ @ds/atoms 唯一实现）后，这一页的 pin
+    // 里已有 button；负例改用该页尚未引用的原语，保持「NEW 才红」的判据不变。
+    const NEW_SPEC = ["@/components/ui/dialog", "@/components/ui/select", "@/components/ui/textarea"].find(
+      (s) => !pinned.includes(s)
+    );
+    assert.ok(NEW_SPEC, `${rel} pin already covers every candidate — pick a new negative`);
+    appendFileSync(page, `\nimport { Dialog } from "${NEW_SPEC}";\n`);
 
     const after = runCli(srcCopy, { json: false });
     assert.equal(after.status, 1, `the gate stayed green on a NEW old-primitive import:\n${after.out}\n${after.err}`);
@@ -298,7 +304,7 @@ test("a real adopted page + one new old-primitive import fails and names the fil
         rule: FROZEN_RULE,
         found: pinned.length + 1,
         allowed: pinned.length,
-        added: ["@/components/ui/button"],
+        added: [NEW_SPEC],
       },
     ]);
     assert.equal(detail.json.frozen.violations.length, 1, "exactly one surface moved — nothing else may fire");
@@ -367,11 +373,14 @@ test("the app shell is outside the freeze scope (stated gap, not silent coverage
   assert.equal(shouldFreezeScan("web/src/App.tsx"), false);
 });
 
-// ── the 19 primitives carry the deprecation marker ─────────────────────────
-test("every frozen primitive is marked @deprecated (19/19) and points at the new library", () => {
+// ── every primitive carries the deprecation marker ─────────────────────────
+// 2026-12-24: DS 接入面把 checkbox/radio/range/color-input/file-input/table 也收进
+// ui/*（→ @ds/atoms 转发层），冻结集从 19 个变成 25 个；断言从「恰好 19」改为「至少
+// 原先那 19 个，且每一个（含新增转发层）都带 @deprecated + 迁移去向」。
+test("every frozen primitive is marked @deprecated and points at the new library", () => {
   const dir = path.join(webSrc, "components", "ui");
   const files = fs.readdirSync(dir).filter((f) => f.endsWith(".tsx")).sort();
-  assert.equal(files.length, 19, `the frozen set is 19 primitives, found ${files.length}`);
+  assert.ok(files.length >= 19, `the frozen set must hold at least the 19 primitives, found ${files.length}`);
   for (const f of files) {
     const head = fs.readFileSync(path.join(dir, f), "utf8").split("\n").slice(0, 12).join("\n");
     assert.match(head, /@deprecated/, `${f} lost its @deprecated marker`);

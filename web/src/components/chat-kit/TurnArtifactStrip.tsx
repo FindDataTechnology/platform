@@ -28,6 +28,7 @@ import { showToast } from "@/components/ui/toast";
 import { usePathSaveStates } from "@/hooks/useResourceStatus";
 import { usePreviewStore } from "@/hooks/usePreviewStore";
 import { baseName, fileUrl } from "@/lib/file-preview";
+import { Button } from "@/components/ui/button";
 
 export function TurnArtifactStrip({ turn }: { turn: AssistantTurn }) {
   const { t } = useTranslation();
@@ -101,7 +102,7 @@ export function TurnArtifactStrip({ turn }: { turn: AssistantTurn }) {
             data-testid="turn-artifact-chip"
             className="flex items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5"
           >
-            <button
+            <Button variant="bare"
               type="button"
               className="max-w-48 truncate font-medium hover:underline"
               title={entry.rel}
@@ -111,8 +112,8 @@ export function TurnArtifactStrip({ turn }: { turn: AssistantTurn }) {
               }}
             >
               {entry.name}
-            </button>
-            <button
+            </Button>
+            <Button variant="bare"
               type="button"
               aria-label={t("preview.title")}
               title={t("preview.title")}
@@ -123,7 +124,7 @@ export function TurnArtifactStrip({ turn }: { turn: AssistantTurn }) {
               }}
             >
               <Eye className="h-3 w-3" aria-hidden="true" />
-            </button>
+            </Button>
             {saved ? (
               <span
                 data-testid="turn-artifact-saved"
@@ -134,7 +135,7 @@ export function TurnArtifactStrip({ turn }: { turn: AssistantTurn }) {
                 {t("chat.artifactStrip.saved")}
               </span>
             ) : (
-              <button
+              <Button variant="bare"
                 type="button"
                 data-testid="turn-artifact-save"
                 aria-label={t("resources.actions.save")}
@@ -144,7 +145,7 @@ export function TurnArtifactStrip({ turn }: { turn: AssistantTurn }) {
                 className="grid h-5 w-5 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
               >
                 <Save className="h-3 w-3" aria-hidden="true" />
-              </button>
+              </Button>
             )}
           </span>
         );

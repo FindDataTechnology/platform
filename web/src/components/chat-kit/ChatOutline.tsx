@@ -7,6 +7,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ListTree, Minus } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 export interface OutlineEntry {
   id: string;
@@ -44,7 +45,7 @@ export function ChatOutline({ entries, onJump }: Props) {
             <span className="text-xs font-medium text-muted-foreground">
               {t("chat.outlineLabel")}
             </span>
-            <button
+            <Button variant="bare"
               type="button"
               aria-label={t("chat.outlineCollapse")}
               data-testid="chat-outline-collapse"
@@ -52,12 +53,12 @@ export function ChatOutline({ entries, onJump }: Props) {
               onClick={() => setSuppressed(true)}
             >
               <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+            </Button>
           </div>
           <ol className="flex-1 overflow-y-auto py-1">
             {entries.map((e, idx) => (
               <li key={e.id}>
-                <button
+                <Button variant="bare"
                   type="button"
                   title={t("chat.outlineJump")}
                   data-testid="chat-outline-entry"
@@ -70,20 +71,20 @@ export function ChatOutline({ entries, onJump }: Props) {
                       (up to 4 lines) while the ROW is hovered — group so the
                       whole entry is the hit area, not just the text span. */}
                   <span className="line-clamp-1 group-hover:line-clamp-4">{e.text}</span>
-                </button>
+                </Button>
               </li>
             ))}
           </ol>
         </div>
       ) : (
-        <button
+        <Button variant="bare"
           type="button"
           aria-label={t("chat.outlineLabel")}
           data-testid="chat-outline-edge"
           className="pointer-events-auto m-1 flex h-8 w-5 items-center justify-center rounded-l-md border border-r-0 border-border bg-card/90 text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground"
         >
           <ListTree className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
+        </Button>
       )}
     </nav>
   );

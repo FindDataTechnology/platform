@@ -30,6 +30,9 @@ import type {
   TodoItem,
   AskQuestionItem,
   InputRequestView,
+  TurnSpeaker,
+  TurnUsageDetail,
+  MentionRef,
 } from "../types/ws";
 // The block/turn types moved to the shared conversation model
 // (openspec: unify-conversation-surface).
@@ -41,7 +44,17 @@ import { applyTurnEvent } from "../conversation/turn-stream";
 // turn it answers at agent_start, so the activity header can show the user's
 // real wait (queue + first byte) instead of activity-only duration. Optional
 // everywhere: history reloads and other consumers never carry it.
-export type TurnWithSendAt = Turn & { sentAt?: number };
+// Local role-turn extension (conversation-multi-agent-ux D6): speaker attribution,
+// accumulated usage detail, roleTurnId for fan-out routing, and optional
+// mentionTarget for the @ that triggered this card.
+// NOTE: kit 的 Turn 是联合类型（user | assistant），不能用 interface 继承；用交叉类型。
+export type ChatTurn = Turn & {
+  speaker?: TurnSpeaker;
+  usageDetail?: TurnUsageDetail;
+  roleTurnId?: string;
+  mentionTarget?: MentionRef;
+}
+export type TurnWithSendAt = ChatTurn & { sentAt?: number };
 export type AssistantTurnWithSendAt = Extract<TurnWithSendAt, { role: "assistant" }>;
 
 export interface PendingPrompt {
@@ -63,6 +76,13 @@ export type ConnStatus = "connecting" | "connected" | "disconnected";
 let chatErrorSink: (message: string) => void = (message) => console.error("[chat]", message);
 export function setChatErrorSink(fn: (message: string) => void) {
   chatErrorSink = fn;
+}
+
+// Outbound client message sink (for cancel_role_turn etc.). Default no-op.
+// The web WS hook wires this to the socket's send.
+let chatSendSink: (msg: { type: string; [k: string]: unknown }) => void = () => {};
+export function setChatSendSink(fn: (msg: { type: string; [k: string]: unknown }) => void) {
+  chatSendSink = fn;
 }
 
 // Block/Turn are imported and re-exported at the top of this file.
@@ -276,21 +296,21 @@ interface State {
   // Release an in-flight run locally: finalize the open turn, give the
   // composer back, and swallow the run's remaining events until its `done`.
   stopStreaming: () => void;
+  // Cancel a specific role turn by roleTurnId (conversation-multi-agent-ux D6):
+  // finalizes the card locally as interrupted and emits cancel_role_turn to
+  // the server via the send sink.
+  cancelRoleTurn: (roleTurnId: string) => void;
 }
 
 let uid = 0;
 const nextId = () => `t${++uid}`;
 
-// Grab-or-create the currently open assistant turn. If the tail of `turns`
-// isn't a streaming assistant, push a new one. When it IS, return a shallow
-// CLONE substituted into the array: every block mutation below then writes to
-// a fresh object, so the memoized <AssistantTurn> re-renders the tail (new
-// prop reference) while every earlier turn keeps its reference and bails —
-// O(1) per streamed delta. Mutating the tail in place would leave the memo
-// comparing identical references and the streaming turn would never update.
+// Grab-or-create the currently open assistant turn (legacy path, no roleTurnId).
+// If the tail of `turns` isn't a streaming assistant, push a new one.
+// When it IS, return a shallow CLONE substituted into the array.
 function currentAssistant(turns: TurnWithSendAt[]): AssistantTurnWithSendAt {
   const tail = turns[turns.length - 1];
-  if (tail && tail.role === "assistant" && tail.streaming) {
+  if (tail && tail.role === "assistant" && tail.streaming && !tail.roleTurnId) {
     // A live event on the tail means the view is receiving the run again —
     // drop the transient drop-marker (add-reconnect-resync).
     const clone = { ...tail, blocks: tail.blocks.slice() };
@@ -299,6 +319,31 @@ function currentAssistant(turns: TurnWithSendAt[]): AssistantTurnWithSendAt {
     return clone;
   }
   const fresh: Turn = { id: nextId(), role: "assistant", blocks: [], streaming: true };
+  turns.push(fresh);
+  return fresh;
+}
+
+// Grab-or-create a role-specific assistant turn by roleTurnId.
+// If a streaming turn with that roleTurnId exists, return a clone (for memoization).
+// Otherwise create a new assistant turn with that roleTurnId (defensive: server
+// should have sent role_turn_start first, but we don't drop deltas on race).
+function roleAssistant(turns: TurnWithSendAt[], roleTurnId: string): AssistantTurnWithSendAt {
+  const idx = turns.findIndex((t) => t.role === "assistant" && t.roleTurnId === roleTurnId);
+  // findIndex 已按 role==="assistant" 过滤；断言给 TS（noUncheckedIndexedAccess）看。
+  const existing = idx >= 0 ? (turns[idx] as AssistantTurnWithSendAt | undefined) : undefined;
+  if (existing) {
+    if (existing.streaming) {
+      const clone: AssistantTurnWithSendAt = { ...existing, blocks: existing.blocks.slice() };
+      if (clone.connectionLost) clone.connectionLost = undefined;
+      turns[idx] = clone;
+      return clone;
+    }
+    // Turn exists but not streaming (already finalized) — shouldn't receive deltas.
+    // Return a clone anyway so callers can append (it will be ignored by view).
+    return { ...existing, blocks: existing.blocks.slice() };
+  }
+  // Not found — create a new role turn (defensive fallback).
+  const fresh: AssistantTurnWithSendAt = { id: nextId(), role: "assistant", blocks: [], streaming: true, roleTurnId };
   turns.push(fresh);
   return fresh;
 }
@@ -366,14 +411,14 @@ function appendThinking(turns: Turn[], delta: string) {
 // them), and session swaps / view clears discard the buffer (those deltas
 // belong to the previous conversation).
 const DELTA_FLUSH_MS = 50;
-type PendingDelta = { kind: "text" | "thinking"; delta: string };
+type PendingDelta = { kind: "text" | "thinking"; delta: string; roleTurnId?: string };
 let pending: PendingDelta[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
-function queueDelta(kind: "text" | "thinking", delta: string) {
+function queueDelta(kind: "text" | "thinking", delta: string, roleTurnId?: string) {
   const last = pending[pending.length - 1];
-  if (last?.kind === kind) last.delta += delta;
-  else pending.push({ kind, delta });
+  if (last?.kind === kind && last.roleTurnId === roleTurnId) last.delta += delta;
+  else pending.push({ kind, delta, roleTurnId });
   if (!flushTimer) {
     flushTimer = setTimeout(() => {
       flushTimer = null;
@@ -390,8 +435,24 @@ function flushIntoTurns(state: State): { turns: TurnWithSendAt[] } | null {
   pending = [];
   const turns = state.turns.slice();
   for (const seg of p) {
-    if (seg.kind === "text") appendText(turns, seg.delta);
-    else appendThinking(turns, seg.delta);
+    if (seg.roleTurnId) {
+      // Route to the specific role turn
+      const a = roleAssistant(turns, seg.roleTurnId);
+      if (seg.kind === "text") {
+        if (a.retry?.started) a.retry = undefined;
+        const last = a.blocks[a.blocks.length - 1];
+        if (last?.kind !== "text") markActivityEnd(a);
+        a.blocks = applyTurnEvent(a, { type: "text", delta: seg.delta }).blocks;
+      } else {
+        const last = a.blocks[a.blocks.length - 1];
+        if (last?.kind !== "thinking") markActivityStart(a);
+        a.blocks = applyTurnEvent(a, { type: "thinking", delta: seg.delta }).blocks;
+      }
+    } else {
+      // Legacy path: route to current tail assistant
+      if (seg.kind === "text") appendText(turns, seg.delta);
+      else appendThinking(turns, seg.delta);
+    }
   }
   return { turns };
 }
@@ -428,6 +489,7 @@ const RUN_EVENT_TYPES = new Set([
   "retry_scheduled",
   "retry_started",
   "error",
+  "role_turn_start",
 ]);
 
 // Run-scoped messages the server stamps with the emitting session. A client
@@ -590,6 +652,10 @@ function turnsFromMessages(messages: ChatMessage[] | undefined): Turn[] {
               )
             : [{ kind: "text", text: msg.content }],
           streaming: false,
+          ...(msg.speaker ? { speaker: msg.speaker } : {}),
+          ...(msg.usage ? { usage: msg.usage } : {}),
+          ...(msg.usageDetail ? { usageDetail: msg.usageDetail } : {}),
+          ...(msg.mentionTarget ? { mentionTarget: msg.mentionTarget } : {}),
         },
   );
 }
@@ -891,9 +957,15 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
     // Exception: an error that arrives while a session switch is pending is
     // the switch's own refusal, never the dismissed run's — it must reach
     // the restore path (perf-session-open).
+    // Exception: role_turn_start opens a NEW role card (multi-agent fan-out),
+    // not a continuation of a dismissed run — it must not be suppressed.
+    // (agent_start stays suppressed: the replay of a dismissed run's
+    // `session_loaded` turnEvents must never resurrect its turn.)
+    const isTurnStart = m.type === "role_turn_start";
     if (
       useChatStore.getState().suppressed &&
       RUN_EVENT_TYPES.has(m.type) &&
+      !isTurnStart &&
       !(m.type === "error" && (useChatStore.getState().pendingSession || useChatStore.getState().pendingNewSession))
     )
       return;
@@ -905,7 +977,8 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
       if (useChatStore.getState().awaitingRuntimeSince !== null) {
         useChatStore.setState({ awaitingRuntimeSince: null });
       }
-      queueDelta(m.type, m.delta);
+      const roleTurnId = (m as { roleTurnId?: string }).roleTurnId;
+      queueDelta(m.type, m.delta, roleTurnId);
       return;
     }
     // Submit-latch release (chat-streaming): the latch belongs to one prompt's
@@ -988,9 +1061,39 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
           };
           }
 
-        case "agent_start":
-          // Fresh assistant turn only when there isn't already an open one.
-          currentAssistant(turns);
+        case "role_turn_start": {
+          // Fan-out role turn (conversation-multi-agent-ux D6): a new assistant
+          // card for the mentioned role. Creates a streaming turn with roleTurnId
+          // and speaker; subsequent events with this roleTurnId route here.
+          const roleTurnId = m.roleTurnId;
+          const speaker = m.speaker;
+          // The runtime is awake and the turn owns the floor now.
+          useChatStore.setState({ awaitingRuntimeSince: null });
+          turns.push({
+            id: nextId(),
+            role: "assistant",
+            blocks: [],
+            streaming: true,
+            roleTurnId,
+            speaker,
+          });
+          // honest-wait-timing: stamp the prompt this turn answers.
+          // The user turn's sentAt is on the latest user echo before this.
+          stampSendAt(turns);
+          const anyStreaming = turns.some((t) => t.role === "assistant" && t.streaming);
+          return { turns, isStreaming: anyStreaming, queuedTurn: null };
+        }
+
+        case "agent_start": {
+          // Fresh assistant turn only when there isn't already an open one
+          // (legacy path: no roleTurnId).
+          const roleTurnId = (m as { roleTurnId?: string }).roleTurnId;
+          if (roleTurnId) {
+            // Route to the role-specific turn created by role_turn_start.
+            roleAssistant(turns, roleTurnId);
+          } else {
+            currentAssistant(turns);
+          }
           // honest-wait-timing: the activity header reads the send time off
           // the turn object, so stamp the prompt this turn answers.
           stampSendAt(turns);
@@ -1000,7 +1103,9 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
           // that starts running is a normal turn from here on, so the pending
           // bubble yields to the stream. `dequeued` normally cleared it first —
           // this is the belt-and-braces path for a reordered/older payload.
-          return { turns, isStreaming: true, queuedTurn: null };
+          const anyStreaming = turns.some((t) => t.role === "assistant" && t.streaming);
+          return { turns, isStreaming: anyStreaming, queuedTurn: null };
+        }
 
         case "queued":
           // Accepted behind another session's turn (concurrent-chat-sessions):
@@ -1023,20 +1128,23 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
         }
 
         case "tool_start": {
-          const a = currentAssistant(turns);
+          const roleTurnId = (m as { roleTurnId?: string }).roleTurnId;
+          const a = roleTurnId ? roleAssistant(turns, roleTurnId) : currentAssistant(turns);
           markActivityStart(a);
           a.blocks = applyTurnEvent(a, m).blocks;
           return { turns };
         }
 
         case "tool_update": {
-          const a = currentAssistant(turns);
+          const roleTurnId = (m as { roleTurnId?: string }).roleTurnId;
+          const a = roleTurnId ? roleAssistant(turns, roleTurnId) : currentAssistant(turns);
           a.blocks = applyTurnEvent(a, m).blocks;
           return { turns };
         }
 
         case "tool_end": {
-          const a = currentAssistant(turns);
+          const roleTurnId = (m as { roleTurnId?: string }).roleTurnId;
+          const a = roleTurnId ? roleAssistant(turns, roleTurnId) : currentAssistant(turns);
           const idx = a.blocks.findIndex((x) => x.kind === "tool" && x.id === m.toolCallId);
           a.blocks = applyTurnEvent(a, m).blocks;
           // The enclosing activity group must not hide a failure: mark it open
@@ -1060,7 +1168,8 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
         }
 
         case "skill_use": {
-          const a = currentAssistant(turns);
+          const roleTurnId = (m as { roleTurnId?: string }).roleTurnId;
+          const a = roleTurnId ? roleAssistant(turns, roleTurnId) : currentAssistant(turns);
           markActivityStart(a);
           a.blocks = applyTurnEvent(a, m).blocks;
           return { turns };
@@ -1069,7 +1178,8 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
         case "command_use": {
           // A command echo is the user-invoked action's whole feedback — it
           // renders outside activity groups and opens no activity clock.
-          const a = currentAssistant(turns);
+          const roleTurnId = (m as { roleTurnId?: string }).roleTurnId;
+          const a = roleTurnId ? roleAssistant(turns, roleTurnId) : currentAssistant(turns);
           a.blocks = applyTurnEvent(a, m).blocks;
           return { turns };
         }
@@ -1079,7 +1189,8 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
           // (add-llm-retry-resilience): show "retrying (n/N)" on the open
           // turn. A later scheduled retry for the same chain overwrites; a
           // different chain replaces it (the prior one resolved or died).
-          const a = currentAssistant(turns);
+          const roleTurnId = (m as { roleTurnId?: string }).roleTurnId;
+          const a = roleTurnId ? roleAssistant(turns, roleTurnId) : currentAssistant(turns);
           a.retry = {
             retryId: m.retryId,
             provider: m.provider,
@@ -1093,7 +1204,8 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
         }
 
         case "retry_started": {
-          const a = currentAssistant(turns);
+          const roleTurnId = (m as { roleTurnId?: string }).roleTurnId;
+          const a = roleTurnId ? roleAssistant(turns, roleTurnId) : currentAssistant(turns);
           if (a.retry && m.retryId !== null && a.retry.retryId === m.retryId) {
             a.retry = { ...a.retry, retry: m.retry ?? a.retry.retry, started: true };
           }
@@ -1101,21 +1213,40 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
         }
 
         case "done": {
-          const tail = turns[turns.length - 1];
-          // Clone (not mutate): the finalized turn needs a new reference so
-          // the memoized <AssistantTurn> re-renders its closed state. A turn
-          // that closes had no unresolved retry; strip the chip either way.
-          // The done payload's usage (chat-usage-display) lands on the
-          // finalized turn — the footer reads it; history reloads have none.
-          if (tail && tail.role === "assistant" && tail.streaming) {
-            markActivityEnd(tail);
-            turns[turns.length - 1] = {
-              ...tail,
-              streaming: false,
-              retry: undefined,
-              connectionLost: undefined,
-              ...(m.usage ? { usage: m.usage } : {}),
-            };
+          const roleTurnId = (m as { roleTurnId?: string }).roleTurnId;
+          const speaker = (m as { speaker?: TurnSpeaker }).speaker;
+          const usageDetail = (m as { usageDetail?: TurnUsageDetail }).usageDetail;
+          if (roleTurnId) {
+            // Finalize the specific role turn
+            const idx = turns.findIndex((t) => t.role === "assistant" && t.roleTurnId === roleTurnId);
+            if (idx >= 0) {
+              const tail = turns[idx] as AssistantTurnWithSendAt | undefined;
+              if (tail && tail.streaming) {
+                markActivityEnd(tail);
+                turns[idx] = {
+                  ...tail,
+                  streaming: false,
+                  retry: undefined,
+                  connectionLost: undefined,
+                  ...(m.usage ? { usage: m.usage } : {}),
+                  ...(speaker ? { speaker } : {}),
+                  ...(usageDetail ? { usageDetail } : {}),
+                };
+              }
+            }
+          } else {
+            // Legacy path: finalize the tail streaming assistant
+            const tail = turns[turns.length - 1];
+            if (tail && tail.role === "assistant" && tail.streaming) {
+              markActivityEnd(tail);
+              turns[turns.length - 1] = {
+                ...tail,
+                streaming: false,
+                retry: undefined,
+                connectionLost: undefined,
+                ...(m.usage ? { usage: m.usage } : {}),
+              };
+            }
           }
           // The dismissed run (if any) has ended; stop swallowing events.
           // Turn events carry no session id pre-targeted-delivery, so the
@@ -1124,10 +1255,12 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
           // a later cached re-entry of S should render (perf-session-open).
           // An ask cannot outlive its turn (the tool call parks the loop), so
           // a `done` with a pending ask means it will never resolve — clear it.
+          // isStreaming: true if ANY assistant turn is still streaming
+          const anyStreaming = turns.some((t) => t.role === "assistant" && t.streaming);
           return state.currentSessionId && turns.length > 0
             ? {
                 turns,
-                isStreaming: false,
+                isStreaming: anyStreaming,
                 suppressed: false,
                 pendingQuestion: null,
                 sessionCache: cacheWrite(state.sessionCache, state.currentSessionId, turns),
@@ -1141,7 +1274,7 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
                   },
                 ),
               }
-            : { turns, isStreaming: false, suppressed: false, pendingQuestion: null };
+            : { turns, isStreaming: anyStreaming, suppressed: false, pendingQuestion: null };
         }
 
         case "error": {
@@ -1177,6 +1310,29 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
               currentSessionId: b ? b.id : state.currentSessionId,
               turns: b ? b.turns : turns,
             };
+          }
+          // Role-scoped error (conversation-multi-agent-ux D6): if the error
+          // carries roleTurnId, mark that specific role card as error.
+          const roleTurnId = (m as { roleTurnId?: string }).roleTurnId;
+          if (roleTurnId) {
+            const idx = turns.findIndex((t) => t.role === "assistant" && t.roleTurnId === roleTurnId);
+            if (idx >= 0) {
+              const target = turns[idx] as AssistantTurnWithSendAt | undefined;
+              if (target) {
+                turns[idx] = {
+                  ...target,
+                  streaming: false,
+                  retry: undefined,
+                  connectionLost: undefined,
+                  blocks: [
+                    ...target.blocks,
+                    { kind: "error", message: m.message, ...(m.connect ? { connect: m.connect } : {}) },
+                  ],
+                };
+              }
+            }
+            const anyStreaming = turns.some((t) => t.role === "assistant" && t.streaming);
+            return { turns, isStreaming: anyStreaming };
           }
           // An error with no run in flight (e.g. "Agent is still
           // initializing" broadcast during cold boot, or a rejected
@@ -1603,6 +1759,33 @@ export const useChatStore: UseBoundStore<StoreApi<State>> = create<State>((set) 
         isStreaming: false,
         suppressed: true,
       };
+    });
+  },
+
+  // Cancel a specific role turn by roleTurnId (conversation-multi-agent-ux D6):
+  // finalizes that card locally as interrupted and emits cancel_role_turn to
+  // the server via the send sink. Other role turns continue streaming.
+  cancelRoleTurn: (roleTurnId: string) => {
+    set((state) => {
+      const idx = state.turns.findIndex((t) => t.role === "assistant" && t.roleTurnId === roleTurnId);
+      if (idx < 0) return {};
+      const target = state.turns[idx] as AssistantTurnWithSendAt | undefined;
+      if (!target || !target.streaming) return {}; // already finalized
+      const now = Date.now();
+      const turns = state.turns.slice();
+      turns[idx] = {
+        ...target,
+        streaming: false,
+        interrupted: true,
+        activityEndedAt: target.activityEndedAt ?? now,
+        retry: undefined,
+        connectionLost: undefined,
+      };
+      // Emit cancel_role_turn to server
+      chatSendSink({ type: "cancel_role_turn", roleTurnId });
+      // isStreaming true if any other assistant turn is still streaming
+      const anyStreaming = turns.some((t) => t.role === "assistant" && t.streaming);
+      return { turns, isStreaming: anyStreaming };
     });
   },
 

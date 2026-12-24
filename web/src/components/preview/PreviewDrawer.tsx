@@ -22,6 +22,8 @@ import { Markdown } from "@/components/chat-kit/Markdown";
 import { showToast } from "@/components/ui/toast";
 import { usePreviewStore, type PreviewTarget } from "@/hooks/usePreviewStore";
 import { baseName, kindOf } from "@/lib/file-preview";
+import { Button } from "@/components/ui/button";
+import { Table } from "@/components/ui/table";
 
 const DOCX_STYLE =
   "body{font-family:system-ui,sans-serif;line-height:1.6;color:#111;background:#fff;margin:0;padding:24px}" +
@@ -87,7 +89,7 @@ export default function PreviewDrawer() {
           {target.name}
         </span>
         {target.ref?.root === "workspace" ? (
-          <button
+          <Button variant="bare"
             type="button"
             onClick={() => void saveToResources()}
             disabled={saving}
@@ -97,7 +99,7 @@ export default function PreviewDrawer() {
             className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
           >
             <FolderPlus className="h-4 w-4" aria-hidden="true" />
-          </button>
+          </Button>
         ) : null}
         <DownloadAction
           url={target.url}
@@ -108,16 +110,15 @@ export default function PreviewDrawer() {
         >
           <Download className="h-4 w-4" aria-hidden="true" />
         </DownloadAction>
-        <button
+        <Button recipe="icon.sm"
           type="button"
           onClick={close}
           data-testid="preview-close"
           aria-label={t("preview.close")}
           title={t("preview.close")}
-          className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <X className="h-4 w-4" aria-hidden="true" />
-        </button>
+        </Button>
       </header>
       <div className="min-h-0 flex-1 overflow-auto">
         <Renderer target={target} />
@@ -289,7 +290,7 @@ function CsvPreview({ target }: { target: PreviewTarget }) {
   const [head, ...body] = rows;
   return (
     <div className="overflow-auto p-4" data-testid="preview-csv">
-      <table className="min-w-full border-collapse text-xs">
+      <Table unstyled className="min-w-full border-collapse text-xs">
         {head && (
           <thead>
             <tr>
@@ -315,7 +316,7 @@ function CsvPreview({ target }: { target: PreviewTarget }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </div>
   );
 }

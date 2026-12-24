@@ -1,4 +1,5 @@
-// web/src/components/office/SheetReadonly.tsx
+
+import { Table } from "@/components/ui/table";// web/src/components/office/SheetReadonly.tsx
 //
 // 表格模型的只读渲染（openspec: ai-editable-office-docs 2.2 的"无库版"）。
 //
@@ -76,7 +77,7 @@ export function SheetReadonly({ model, sheetIndex = 0 }: { model: SheetModel | n
 
   return (
     <div className="overflow-auto" data-testid="office-sheet-readonly">
-      <table className="border-collapse text-xs">
+      <Table unstyled className="border-collapse text-xs">
         <thead>
           <tr>
             <th className="sticky left-0 bg-muted px-2 py-1 text-muted-foreground" />
@@ -104,7 +105,7 @@ export function SheetReadonly({ model, sheetIndex = 0 }: { model: SheetModel | n
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </div>
   );
 }

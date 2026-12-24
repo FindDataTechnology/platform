@@ -25,6 +25,7 @@ import { ChatwootConnectPanel } from "@/components/extensions/ChatwootConnectPan
 import { SearchServiceCard } from "./SearchServiceCard";
 import { ConnectorBindingsView } from "./ConnectorBindingsView";
 import { CredentialDoors } from "./CredentialDoors";
+import { Input } from "@/components/ui/input";
 
 const GLOSSARY_BRANDS = ["ciyuan", "facet", "connector", "wire", "lex"] as const;
 
@@ -116,14 +117,13 @@ export function ConnectionsSection() {
     <div className="flex flex-col gap-5 p-6" data-testid="settings-connections">
       <p className="text-sm text-muted-foreground">{t("settings.connections.subtitle")}</p>
 
-      <input
+      <Input recipe="field.xs"
         type="search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder={t("settings.connections.filterPlaceholder")}
         aria-label={t("settings.connections.filterPlaceholder")}
         data-testid="connections-filter"
-        className="w-full rounded-md border border-border bg-background px-2 py-1 text-xs outline-none focus:border-primary"
       />
 
       {/* Brand quick-reference: collapsed by default, expands in place. */}

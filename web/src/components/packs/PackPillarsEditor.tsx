@@ -29,6 +29,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import * as api from "@/lib/packs-api";
 import type { PackManifest } from "@/lib/packs-api";
+import { Select } from "@/components/ui/select";
 
 /** The six registered console blocks. Mirrors `CONSOLE_BLOCK_IDS` in
  *  paas/lib/console-blocks-spec.js — a seventh block has to be added in both
@@ -78,7 +79,7 @@ function EnumField<T extends string>({
   return (
     <div className="space-y-1">
       <Label htmlFor={testId} className="text-xs">{label}</Label>
-      <select
+      <Select unstyled
         id={testId}
         value={value ?? UNDECLARED}
         onChange={(e) => onChange((e.target.value || undefined) as T | undefined)}
@@ -89,7 +90,7 @@ function EnumField<T extends string>({
         {options.map((o) => (
           <option key={o} value={o}>{o}</option>
         ))}
-      </select>
+      </Select>
     </div>
   );
 }
@@ -252,7 +253,7 @@ export function PackPillarsEditor({
           {CONSOLE_BLOCKS.map((id) => {
             const on = blocks.some((b) => b.block === id);
             return (
-              <button
+              <Button variant="bare"
                 key={id}
                 type="button"
                 onClick={() => toggleBlock(id)}
@@ -263,7 +264,7 @@ export function PackPillarsEditor({
                 }`}
               >
                 {id}
-              </button>
+              </Button>
             );
           })}
         </div>

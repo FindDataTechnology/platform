@@ -20,7 +20,7 @@ import { createReasoningLeakFilter, stripReasoningLeak } from "./reasoning-leak.
 import * as chatHistory from "../chat-history.js";
 import * as bindingNames from "../connector-bindings.js";
 import * as trace from "./trace.js";
-import { recordPackUsage, recordSubagentUsage } from "./usage-telemetry.js";
+import { recordPackUsage, recordSubagentUsage, subagentUsageByParent } from "./usage-telemetry.js";
 import { observeTurnTap } from "./observe-tap.js";
 import { turnErrorHint, toolFailureHint } from "./connect-guidance.js";
 import {
@@ -283,6 +283,33 @@ export function markCredentialStaleOn401(ctx, toolName, resultText) {
     .catch((e) => console.warn(`[credential-refs] stale detection failed: ${e.message}`));
 }
 
+// Zero-value accumulator for a turn's consumed-token detail (D3). Fields the
+// runtime has not reported stay null — never 0, never a guess.
+function newUsageDetail() {
+  return {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: null,
+    cacheWriteTokens: null,
+    reasoningTokens: null,
+    subagentTokens: null,
+    steps: 0,
+  };
+}
+
+// Turn attribution (conversation-multi-agent-ux D2). Both `done` and the
+// history meta carry it; the client never guesses from its current selection.
+// No preset context = no attribution (null → field omitted): "unknown" is not
+// a speaker, it is a missing one, and the spec forbids fabricating a label.
+function buildSpeaker(ctx) {
+  const presetId = ctx.currentPreset;
+  if (!presetId) return null;
+  const model = ctx.runtimeModel?.id ?? ctx.session?.model?.id ?? null;
+  const preset = ctx.presetRoster?.find?.((p) => p.id === presetId) ?? null;
+  // Name comes from the roster; a miss falls back to the id (never invented).
+  return { kind: "preset", id: presetId, name: preset?.name ?? presetId, model, harness: "dsh" };
+}
+
 export function attachDshEvents(ctx) {
   // The plan message for a session: the cached snapshot, or an explicit empty
   // list when the session has none. Sending the empty form (rather than
@@ -390,13 +417,33 @@ export function attachDshEvents(ctx) {
         .map((e) => e.delta)
         .join(""),
     });
+    // Attribution + usage detail (conversation-multi-agent-ux D2/D3). A
+    // fan-out role turn stamps its own speaker on the turn state; otherwise
+    // the shared preset names the answerer (absent when no preset context).
+    const speaker = T.speaker ?? buildSpeaker(ctx);
+    // Subagent tokens summary (D3): child rows land at each child's turn/end.
+    // A turn that spawned none keeps subagentTokens null (not 0); the read is
+    // failure-isolated so the close below stays byte-identical either way.
+    if (T.usageDetail) {
+      try {
+        const children = subagentUsageByParent({ parentSessionId: sid, parentTurnId: T.currentTurnId });
+        T.usageDetail.subagentTokens = children.length
+          ? children.reduce((sum, c) => sum + (c.promptTokens ?? 0) + (c.completionTokens ?? 0), 0)
+          : null;
+      } catch (e) {
+        console.warn(`[dsh] subagent usage rollup failed (turn close unaffected): ${e?.message || e}`);
+      }
+    }
     // `done` closes the turn for exactly the clients viewing the session it
     // ran in (add-session-ownership); a foreign viewer never saw the turn and
     // must not see its close either. The payload carries the turn's token
     // usage when the runtime reported one (chat-usage-display).
+    // Additive: speaker + usageDetail (conversation-multi-agent-ux)
     ctx.sendToViewers(sid, {
       type: "done",
       ...(T.usage ? { usage: T.usage } : {}),
+      ...(speaker ? { speaker } : {}),
+      ...(T.usageDetail ? { usageDetail: T.usageDetail } : {}),
     });
     T.origin = null;
     T.usage = null;
@@ -754,6 +801,10 @@ export function attachDshEvents(ctx) {
         T.toolNames.clear();
         T.blocks = [];
         T.streamedText = false;
+        // usageDetail is created lazily on the first reported step (D3): a turn
+        // whose runtime reported no usage must NOT close with a zeroed detail
+        // — "unreported" and "0 tokens" are different facts.
+        T.usageDetail = null;
         // A fresh turn starts a fresh replay log (add-reconnect-resync) —
         // this agent_start below is the log's first event.
         ctx.resetTurnBuffer?.(sid);
@@ -780,12 +831,26 @@ export function attachDshEvents(ctx) {
         // emits a separate `usage` chunk before finish). Keep the LAST step's
         // numbers: a multi-step turn reports one per model request, and the
         // final request's input is the honest live context size.
+        // Also accumulate whole-turn usageDetail (conversation-multi-agent-ux D3):
+        // sum input/output across steps; cacheRead/cacheWrite/reasoning from the
+        // step that reports them (last non-null wins); steps increments per step.
         const stepUsage = ev.data?.usage;
         if (stepUsage && typeof stepUsage.inputTokens === "number") {
           T.usage = {
             inputTokens: stepUsage.inputTokens,
             outputTokens: typeof stepUsage.outputTokens === "number" ? stepUsage.outputTokens : 0,
           };
+          // Accumulate usageDetail (created lazily: a usage step is proof a
+          // turn ran even if turn/start was never observed on this session).
+          if (!T.usageDetail) T.usageDetail = newUsageDetail();
+          const detail = T.usageDetail;
+          detail.inputTokens += stepUsage.inputTokens;
+          detail.outputTokens += typeof stepUsage.outputTokens === "number" ? stepUsage.outputTokens : 0;
+          // Cache/reasoning: the step that reports them (last non-null wins).
+          if (typeof stepUsage.cacheReadTokens === "number") detail.cacheReadTokens = stepUsage.cacheReadTokens;
+          if (typeof stepUsage.cacheWriteTokens === "number") detail.cacheWriteTokens = stepUsage.cacheWriteTokens;
+          if (typeof stepUsage.reasoningTokens === "number") detail.reasoningTokens = stepUsage.reasoningTokens;
+          detail.steps += 1;
         }
         const persistBlocks = [
           ...T.blocks,

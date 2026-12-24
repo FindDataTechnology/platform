@@ -23,6 +23,7 @@ import {
   type FilterDef,
   type FilterValues,
 } from "@finddatatechnology/facet-components";
+import { Button } from "@/components/ui/button";
 
 interface Service {
   id: string;
@@ -193,9 +194,9 @@ export function FacetComponentsSentinel() {
       </section>
 
       <section className="mb-8 flex flex-wrap items-center gap-3" data-sentinel="states">
-        <button type="button" className="rounded-md border border-border px-3 py-1.5 text-sm" onClick={() => setFormOpen(true)}>
+        <Button variant="bare" type="button" className="rounded-md border border-border px-3 py-1.5 text-sm" onClick={() => setFormOpen(true)}>
           打开 FormDialog
-        </button>
+        </Button>
         <ActionMenu<Service>
           label="行操作"
           items={[
@@ -203,9 +204,9 @@ export function FacetComponentsSentinel() {
             { label: "删除", variant: "destructive", confirm: true, onClick: () => setConfirmOpen(true) },
           ]}
         />
-        <button type="button" className="rounded-md border border-border px-3 py-1.5 text-sm" onClick={() => setConfirmOpen(true)}>
+        <Button variant="bare" type="button" className="rounded-md border border-border px-3 py-1.5 text-sm" onClick={() => setConfirmOpen(true)}>
           打开 ConfirmDialog
-        </button>
+        </Button>
       </section>
 
       <section className="grid gap-4 md:grid-cols-2" data-sentinel="state-gallery">

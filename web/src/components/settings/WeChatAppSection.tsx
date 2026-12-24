@@ -18,6 +18,7 @@ import { RefreshCw, Smartphone, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { QrCode } from "@/components/settings/QrCode";
 import { useAuthStore, withReturnTo } from "@/hooks/useAuth";
+import { Button } from "@/components/ui/button";
 
 // "loading" and "ready" are the live path; the rest are terminal states the
 // section renders as a hint. `expired` is derived from the clock, not a state.
@@ -123,14 +124,14 @@ export function WeChatAppSection() {
             <TriangleAlert className="h-3.5 w-3.5" aria-hidden="true" />
             {t("settings.wechat-app.error")}
           </p>
-          <button
+          <Button variant="bare"
             type="button"
             onClick={() => void mint()}
             className="inline-flex items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-accent"
             data-testid="mp-binding-retry"
           >
             {t("settings.wechat-app.retry")}
-          </button>
+          </Button>
         </div>
       ) : state === "loading" ? (
         <p className="text-xs text-muted-foreground">{t("settings.wechat-app.loading")}</p>
@@ -156,7 +157,7 @@ export function WeChatAppSection() {
                 {expired ? t("settings.wechat-app.expired") : t("settings.wechat-app.expiresIn", { time: clock(secondsLeft) })}
               </span>
               <span className="text-xs leading-5 text-muted-foreground">{t("settings.wechat-app.validity")}</span>
-              <button
+              <Button variant="bare"
                 type="button"
                 onClick={() => void mint()}
                 className="inline-flex items-center gap-1 rounded-md border border-input px-2 py-1 text-xs text-muted-foreground hover:bg-accent"
@@ -164,7 +165,7 @@ export function WeChatAppSection() {
               >
                 <RefreshCw className="h-3 w-3" aria-hidden="true" />
                 {t("settings.wechat-app.refresh")}
-              </button>
+              </Button>
             </div>
           </div>
           {/* The digits ARE the fallback: a phone without a working camera, or

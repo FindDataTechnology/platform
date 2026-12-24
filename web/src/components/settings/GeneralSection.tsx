@@ -9,6 +9,8 @@ import { useLanguage } from "@/i18n/useLanguage";
 import type { Locale } from "@/i18n/config";
 import { showToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { Select } from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
 
 export function GeneralSection() {
   const { t } = useTranslation();
@@ -27,7 +29,7 @@ export function GeneralSection() {
           className="mt-1 inline-flex w-fit rounded-md border border-input p-0.5"
         >
           {themes.map((opt: Theme) => (
-            <button
+            <Button variant="bare"
               key={opt}
               type="button"
               role="radio"
@@ -43,14 +45,14 @@ export function GeneralSection() {
               )}
             >
               {t(`settings.general.themeOption.${opt}`)}
-            </button>
+            </Button>
           ))}
         </div>
       </section>
 
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold text-foreground">{t("sidebar.language")}</h2>
-        <select
+        <Select unstyled
           value={locale}
           onChange={(e) => {
             // Only the active locale rides the first paint, so switching is an
@@ -72,7 +74,7 @@ export function GeneralSection() {
               {l.label}
             </option>
           ))}
-        </select>
+        </Select>
       </section>
 
       {/* Re-open the intent questionnaire (intent-onboarding). Re-answering
@@ -80,7 +82,7 @@ export function GeneralSection() {
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold text-foreground">{t("onboarding.reopenTitle")}</h2>
         <p className="text-xs text-muted-foreground">{t("onboarding.reopenHint")}</p>
-        <button
+        <Button variant="bare"
           type="button"
           data-testid="onboarding-reopen"
           onClick={() => {
@@ -93,7 +95,7 @@ export function GeneralSection() {
           className="w-fit rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
         >
           {t("onboarding.reopen")}
-        </button>
+        </Button>
       </section>
     </div>
   );

@@ -15,8 +15,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input";;
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useFleetStore } from "@/store/fleet-store";
 import type { CanvasTraffic } from "@/components/fleet/FleetCanvas";
@@ -26,6 +27,7 @@ import { fetchVoiceCatalog, type VoiceCatalog } from "@/lib/voice";
 import { objectUrl } from "@/lib/object-links";
 import { ObjectSummary } from "@/components/fleet/ObjectSummary";
 import { EXECUTE_HARNESS_IDS } from "@/lib/harness-catalog";
+import { Select } from "@/components/ui/select";
 
 // ── shapes (mirrors of the page's MemberView slices, kept local) ────────────
 
@@ -371,13 +373,13 @@ export function MemberInspector({
           {member.target.kind === "bot" && member.bot ? <BotPlatformIcon type={member.bot.type} className="mr-1 inline-block h-3 w-3 align-[-2px]" /> : null}
           {t(`fleets.kind.${member.target.kind}`)}
         </span>
-        <button type="button" className="ml-auto rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted" onClick={onClose} data-testid="inspector-close">
+        <Button variant="bare" type="button" className="ml-auto rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted" onClick={onClose} data-testid="inspector-close">
           ✕
-        </button>
+        </Button>
       </div>
       <div className="flex gap-1 border-b border-border px-2 py-1.5 text-xs">
         {TABS.map((k) => (
-          <button
+          <Button variant="bare"
             key={k}
             type="button"
             data-testid={`inspector-tab-${k}`}
@@ -385,7 +387,7 @@ export function MemberInspector({
             onClick={() => setTab(k)}
           >
             {tabLabels[k]}
-          </button>
+          </Button>
         ))}
       </div>
       <div className="flex-1 overflow-y-auto p-3 text-xs">
@@ -509,9 +511,9 @@ export function MemberInspector({
                   </p>
                 ) : null}
                 {member.lastTurn.sessionId ? (
-                  <button type="button" className="mt-1 rounded-md border border-border px-1.5 py-px hover:bg-muted" onClick={() => navigate(`/chat/${encodeURIComponent(member.lastTurn!.sessionId!)}`)}>
+                  <Button variant="bare" type="button" className="mt-1 rounded-md border border-border px-1.5 py-px hover:bg-muted" onClick={() => navigate(`/chat/${encodeURIComponent(member.lastTurn!.sessionId!)}`)}>
                     {t("fleets.report.openSession")}
-                  </button>
+                  </Button>
                 ) : null}
               </div>
             ) : (
@@ -569,7 +571,7 @@ export function MemberInspector({
                 {effortLevels.length ? (
                   <div className="flex flex-col gap-1">
                     <Label htmlFor="ins-effort">{t("fleets.inspector.effort")}</Label>
-                    <select
+                    <Select unstyled
                       id="ins-effort"
                       value={effort}
                       onChange={(e) => setEffort(e.target.value)}
@@ -582,12 +584,12 @@ export function MemberInspector({
                           {l}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
                 ) : null}
                 <div className="flex flex-col gap-1">
                   <Label htmlFor="ins-harness">{t("fleets.inspector.harness")}</Label>
-                  <select
+                  <Select unstyled
                     id="ins-harness"
                     value={harness}
                     onChange={(e) => setHarness(e.target.value)}
@@ -600,7 +602,7 @@ export function MemberInspector({
                         {id}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                   <p
                     data-testid="inspector-harness-actual"
                     className={
@@ -645,7 +647,7 @@ export function MemberInspector({
                 />
                 <div className="flex flex-col gap-1">
                   <Label htmlFor="ins-workbench">{t("fleets.inspector.workbench")}</Label>
-                  <select
+                  <Select unstyled
                     id="ins-workbench"
                     value={workbench}
                     onChange={(e) => setWorkbench(e.target.value)}
@@ -654,7 +656,7 @@ export function MemberInspector({
                   >
                     <option value="off">{t("fleets.inspector.workbenchOff")}</option>
                     <option value="auto">{t("fleets.inspector.workbenchAuto")}</option>
-                  </select>
+                  </Select>
                 </div>
                 {member.concurrency?.effective != null ? (
                   <p className="text-muted-foreground" data-testid="inspector-concurrency-effective">
@@ -673,7 +675,7 @@ export function MemberInspector({
                 所以这一段放在 persona 块之外——每个岗都能声明自己的声音。 */}
             <div className="flex flex-col gap-1">
               <Label htmlFor="ins-voice">{t("fleets.inspector.voice")}</Label>
-              <select
+              <Select unstyled
                 id="ins-voice"
                 value={voice}
                 onChange={(e) => setVoice(e.target.value)}
@@ -686,10 +688,10 @@ export function MemberInspector({
                     {e.label} · {e.protocol}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             <label className="flex items-center gap-1.5 text-muted-foreground">
-              <input type="checkbox" checked={denseConfirmed} onChange={(e) => setDenseConfirmed(e.target.checked)} data-testid="inspector-dense" />
+              <Checkbox unstyled checked={denseConfirmed} onChange={(e) => setDenseConfirmed(e.target.checked)} data-testid="inspector-dense" />
               {t("fleets.dense.confirm")}
             </label>
             {configError ? <p className="text-destructive">{configError}</p> : null}
@@ -726,9 +728,9 @@ export function MemberInspector({
                 <span className="text-muted-foreground">{t(`fleets.runs.source.${tu.source}`)}</span>
                 <span className="ml-auto text-muted-foreground">{fmtTime(tu.endedAt, locale)}</span>
                 {tu.sessionId ? (
-                  <button type="button" className="rounded-sm border border-border px-1 hover:bg-muted" onClick={() => navigate(`/chat/${encodeURIComponent(tu.sessionId!)}`)}>
+                  <Button variant="bare" type="button" className="rounded-sm border border-border px-1 hover:bg-muted" onClick={() => navigate(`/chat/${encodeURIComponent(tu.sessionId!)}`)}>
                     ↗
-                  </button>
+                  </Button>
                 ) : null}
                 {tu.diagnosis ? (
                   <span className="w-full" data-testid={`turn-diagnosis-${tu.id}`}>
@@ -839,9 +841,9 @@ export function EdgeInspector({
         <span className="font-medium">
           {title(edge.from)} → {edge.targets?.length ? edge.targets.map(title).join(", ") : title(edge.to)}
         </span>
-        <button type="button" className="ml-auto rounded-md border border-border px-2 py-0.5 hover:bg-muted" onClick={onClose} data-testid="edge-inspector-close">
+        <Button variant="bare" type="button" className="ml-auto rounded-md border border-border px-2 py-0.5 hover:bg-muted" onClick={onClose} data-testid="edge-inspector-close">
           ✕
-        </button>
+        </Button>
       </div>
       <div className="mt-3 flex flex-col gap-2">
         {edge.cron ? <p className="text-muted-foreground">cron: {edge.cron}</p> : null}

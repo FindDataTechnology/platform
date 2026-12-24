@@ -35,6 +35,7 @@ import { useAppConfig } from "@/hooks/useAppConfig";
 import { warmWorkspace } from "@/lib/warm";
 import { subscribePackInspection, type CopilotPackContext } from "@/lib/copilot-pack-context";
 import { resolveCopilotCard, type CopilotCardPatch } from "@platform/core";
+import { Button } from "@/components/ui/button";
 
 export interface CopilotPreset {
   line: string;
@@ -151,7 +152,7 @@ export function CopilotDockTrigger({ className = "" }: { className?: string }) {
   if (!copilotEnabled || embedded) return null;
   const label = t("copilot.open");
   return (
-    <button
+    <Button variant="bare"
       type="button"
       data-testid="copilot-fab"
       data-dock-trigger=""
@@ -162,7 +163,7 @@ export function CopilotDockTrigger({ className = "" }: { className?: string }) {
     >
       <Bot className="h-4 w-4" aria-hidden="true" />
       {label}
-    </button>
+    </Button>
   );
 }
 
@@ -577,7 +578,7 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
           {currentAgentName ? ` · ${currentAgentName}` : ""}
         </span>
         <div className="flex items-center gap-1">
-          <button
+          <Button variant="bare"
             type="button"
             data-testid="copilot-maximize"
             aria-label={maximized ? t("copilot.restore") : t("copilot.maximize")}
@@ -594,8 +595,8 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
             ) : (
               <Maximize2 className="h-4 w-4" aria-hidden="true" />
             )}
-          </button>
-          <button
+          </Button>
+          <Button variant="bare"
             type="button"
             data-testid="copilot-close"
             aria-label={t("copilot.closeLabel", { defaultValue: "关闭副驾" })}
@@ -603,7 +604,7 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
             className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+          </Button>
         </div>
       </div>
       {resolved ? (

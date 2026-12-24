@@ -34,6 +34,11 @@ export default defineConfig({
     ],
     alias: {
       "@": WEB_SRC,
+      // The shared ui forwarding layer (web/src/components/ui/*) imports the
+      // vendored DS atoms/blocks by package specifier — mirror web/vite.config.
+      "@ds/atoms": path.resolve(import.meta.dirname, "../../web/src/ds/atoms"),
+      "@ds/blocks": path.resolve(import.meta.dirname, "../../web/src/ds/blocks"),
+      "@ds/recipes": path.resolve(import.meta.dirname, "../../web/src/components/ui/recipes.ts"),
       // facet/web sits one level deeper than web/: its `file:` dep resolves to
       // facet/packages/core (absent). Point the shared core at the repo root so
       // the build resolves it without changing the install-time lock shape

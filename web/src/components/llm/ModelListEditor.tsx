@@ -13,6 +13,7 @@ import { Loader2, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { showToast } from "@/components/ui/toast";
 import { updateProvider, clientModelFamilyMeta, type ModelEntryInput } from "@platform/core";
+import { Input } from "@/components/ui/input";
 
 interface Props {
   providerId: string;
@@ -104,7 +105,7 @@ export function ModelListEditor({ providerId, models, modelMeta, onSaved }: Prop
             <label className="sr-only" htmlFor={`context-window-${providerId}-${i}`}>
               {t("modelsPage.contextWindowLabel", { id: row.id })}
             </label>
-            <input
+            <Input unstyled
               id={`context-window-${providerId}-${i}`}
               type="number"
               min={1}
@@ -120,7 +121,7 @@ export function ModelListEditor({ providerId, models, modelMeta, onSaved }: Prop
             <label className="sr-only" htmlFor={`max-tokens-${providerId}-${i}`}>
               {t("modelsPage.maxTokensLabel", { id: row.id })}
             </label>
-            <input
+            <Input unstyled
               id={`max-tokens-${providerId}-${i}`}
               type="number"
               min={1}
@@ -146,7 +147,7 @@ export function ModelListEditor({ providerId, models, modelMeta, onSaved }: Prop
         ))}
       </ul>
       <div className="flex flex-wrap items-center gap-2">
-        <input
+        <Input unstyled
           className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs"
           placeholder={t("modelsPage.addModelPlaceholder")}
           aria-label={t("modelsPage.addModelPlaceholder")}
@@ -155,7 +156,7 @@ export function ModelListEditor({ providerId, models, modelMeta, onSaved }: Prop
           onKeyDown={(e) => e.key === "Enter" && add()}
           data-testid="llm-model-add-id"
         />
-        <input
+        <Input unstyled
           className="h-8 w-24 rounded-md border border-input bg-background px-2 text-xs"
           placeholder={t("modelsPage.contextWindowLabelShort")}
           aria-label={t("modelsPage.contextWindowLabelShort")}
@@ -165,7 +166,7 @@ export function ModelListEditor({ providerId, models, modelMeta, onSaved }: Prop
           onChange={(e) => setNewContextWindow(e.target.value)}
           data-testid="llm-model-add-context-window"
         />
-        <input
+        <Input unstyled
           className="h-8 w-24 rounded-md border border-input bg-background px-2 text-xs"
           placeholder={t("modelsPage.maxTokensLabelShort")}
           aria-label={t("modelsPage.maxTokensLabelShort")}

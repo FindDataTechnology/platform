@@ -16,6 +16,7 @@ import { settingsPath } from "@/components/settings/sections";
 import { PageShell } from "@/components/ui/page-shell";
 import { SkeletonList, ErrorState } from "@/components/ui/states-kit";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 interface ServerRow {
   id: string;
@@ -80,14 +81,13 @@ export function DashboardPage() {
       title={t("systemStatus.title")}
       titleTestId="system-status-title"
       actions={
-        <button
+        <Button recipe="btn.outline.sm"
           onClick={refresh}
           disabled={loading}
-          className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
           data-testid="system-status-refresh"
         >
           {loading ? t("systemStatus.refreshing") : t("systemStatus.refresh")}
-        </button>
+        </Button>
       }
       data-testid="system-status-page"
       bodyClassName="pt-4"
