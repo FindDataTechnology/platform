@@ -36,7 +36,7 @@ test("2.4 install targets are bounded to manifest.harnesses ∩ catalog install 
   const sheet = read("web/src/components/packs/AgentSpecSheet.tsx");
   assert.match(sheet, /installTargets/);
   assert.match(sheet, /installTargets\.map/);
-  assert.match(sheet, /<select/);
+  assert.match(sheet, /<Select\b/);
   const page = read("web/src/components/packs/PackDetailPage.tsx");
   assert.match(page, /installTargets=\{installTargetsFor\(m as PackManifest\)\}/);
 });
@@ -52,6 +52,6 @@ test("2.4 execution picker is bounded to the agent's serving.harness(es), no fre
   const panel = read("web/src/components/packs/PackDeployPanel.tsx");
   assert.match(panel, /executeHarnessesFor\(a\.serving\)/);
   assert.match(panel, /pack-deploy-harness-\$\{a\.id\}/);
-  assert.match(panel, /<select/);
+  assert.match(panel, /<Select\b/);
   assert.equal(/任意 harness/i.test(panel), false, "free-text harness field absent");
 });
