@@ -63,6 +63,8 @@ import { registerTidePlanRoutes } from "./tide-plan-routes.js";
 // Dispatch-policy read/write face (tide-card-harness-routing 1.3): GET/PUT
 // /api/tide/dispatch-policy — the card routing rule table, same posture.
 import { registerDispatchPolicyRoutes } from "./dispatch-policy-routes.js";
+import { createRbacStore, registerRbacRoutes, rbacMiddleware } from "./rbac-routes.js";
+import { query as pgQuery } from "../lib/tide-pg.js";
 // Human-board intervention write face (openspec: add-human-tide-board 2.1).
 // Mounted ONLY in the localPosture.localMode block below — route-not-present
 // beats in-route gate (facet-board-hardening D1): a hosted facet must answer
@@ -215,6 +217,19 @@ app.use(express.json({ limit: "24mb" }));
 // L1-platform request metrics recorder (ring buffer of /api/* responses; no external deps).
 const requestMetrics = createRequestMetrics();
 app.use(requestMetrics.middleware());
+
+// Agent RBAC（agent-rbac us-rbac-single-decision-point 地基）：策略读写面 + 决策
+// 记录面 + /api 写方法闸。默认档 allow，策略 mode=shadow 只记录不拦——现存链路
+// 不配任何策略照旧跑，配了 enforce 才真拦。DB 不可用时熔断 30s 走默认档并在
+// 决策记录里写明原因，绝不让库抖动变成静默放行/拒绝。
+const rbacStore = createRbacStore({ query: pgQuery });
+registerRbacRoutes(app, { resolveUser, store: rbacStore });
+app.use(rbacMiddleware({
+  resolveUser,
+  store: rbacStore,
+  channel: "facet-api",
+  onError: (e) => console.error("[rbac] policy read degraded:", e.message),
+}));
 
 app.get("/api/health", (_req, res) => res.json({ ok: true, service: "facet" }));
 app.get("/api/metrics", (_req, res) => res.json({ ok: true, service: "facet", ...requestMetrics.snapshot(), uptimeSec: Math.round(process.uptime()), rssBytes: process.memoryUsage().rss }));

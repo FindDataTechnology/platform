@@ -2271,7 +2271,8 @@
       "catalog": "Catalog",
       "domains": "Domains",
       "recruitment": "Recruitment",
-      "mypacks": "My charts"
+      "mypacks": "My charts",
+      "rbac": "Permissions"
     },
     "account": {
       "menuLabel": "Account",

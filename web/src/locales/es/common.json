@@ -2271,7 +2271,8 @@
       "catalog": "Catálogo",
       "domains": "Dominios",
       "recruitment": "Reclutamiento",
-      "mypacks": "Mis gráficos"
+      "mypacks": "Mis gráficos",
+      "rbac": "Permisos"
     },
     "account": {
       "menuLabel": "Cuenta",

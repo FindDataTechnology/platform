@@ -20,6 +20,7 @@ import { DocsView } from "./DocsView";
 import { DomainsView } from "./DomainsView";
 import { DomainDetailView } from "./DomainDetailView";
 import { FleetsView } from "./FleetsView";
+import { RbacView } from "./RbacView";
 import type { FleetView as HumanFleetView } from "./HumanBoardView";
 // `boards` is the pack-board hub; the other four are the human board's faces.
 // Declared here (not in HumanBoardView.tsx) so the hub stays in this change's
@@ -53,7 +54,7 @@ import { ChatEntryView } from "./ChatEntryView";
 // the view level — anonymous viewers get login guidance per pane, so the
 // provider pane (browser-local) stays viewable and #/settings never bounces
 // to the intro landing.
-type View = "intro" | "chat" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "mine" | "curate" | "studio" | "fleets" | "settings";
+type View = "intro" | "chat" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "mine" | "curate" | "studio" | "fleets" | "settings" | "rbac";
 
 /** Identity probe result, in THREE states, and the difference matters:
  *    undefined — the probe has not answered yet (paint nothing identity-gated)
@@ -85,6 +86,8 @@ const VIEW_HASH: Record<View, string> = {
   studio: "#/studio",
   fleets: "#/fleets",
   settings: "#/settings",
+  // 权限与决策（agent-rbac 可见面）：只读策略与裁决记录的中枢一页。
+  rbac: "#/rbac",
 };
 
 /** Hash → view, gated by identity; unknown/empty/unauthorized fall back to intro.
@@ -169,6 +172,8 @@ function viewFromHash(hash: string, user: WhoamiUser): View {
   if (path === "#/mine") return user ? "mine" : "intro";
   if (path === "#/studio") return user ? "studio" : "intro";
   if (path === "#/fleets") return user ? "fleets" : "intro";
+  // 权限与决策（agent-rbac）：签入即可读自己的裁决面；匿名深链退回 intro。
+  if (path === "#/rbac") return user ? "rbac" : "intro";
   if (path === "#/curate") return user?.admin ? "curate" : "intro";
   return "intro";
 }
@@ -547,7 +552,7 @@ export function App() {
     // The creation face is the one signed-in entry that earns a tab: it is
     // where a creator spends their session (add-supply-studio-migration 1.6).
     // 我的团队 (facet-owns-its-fleets 4.3) is the same kind of signed-in entry.
-    ...((user ? ["studio", "fleets"] : []) as View[]),
+    ...((user ? ["studio", "fleets", "rbac"] : []) as View[]),
   ];
 
   // Author-only and admin-only surfaces live behind the account control
@@ -811,6 +816,7 @@ export function App() {
               <FleetsView initialFleetId={pendingFleetId} view={fleetView} />
             </Container>
           )}
+          {view === "rbac" && <RbacView />}
           {view === "settings" && (
             <SettingsView pane={settingsPane} user={user} loginEnabled={loginEnabled} />
           )}

@@ -2271,7 +2271,8 @@
       "catalog": "カタログ",
       "domains": "領域",
       "recruitment": "求人",
-      "mypacks": "マイチャート"
+      "mypacks": "マイチャート",
+      "rbac": "権限と判断"
     },
     "account": {
       "menuLabel": "アカウント",

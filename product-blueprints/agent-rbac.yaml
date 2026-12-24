@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 1
+version: 2
 updated: 2026-12-18
 
 vision: >-
@@ -235,7 +235,34 @@ user_stories:
         when: 按主体 S 过滤
         then: 返回该主体的全部 allow/deny 条目（含资源、动作、时间、reason）；无记录时返回空态，不伪造条目
 
+  # 用户 2026-12-24 19:5x：「将权限管理和 API 分层，这块很重要」——原七故事只写了
+  # 「裁决统一」，没有写「同一份策略分别投影出两种视图」。缺这条，做出来是一个裁决点，
+  # 不是控制平面：Agent 拿到的仍是 MCP server 自定的工具目录，与权限策略无关。
+  - id: us-rbac-api-projection
+    as_a: r-owner
+    i_want: 同一份角色策略分别投影出「人的后台视图」与「Agent 的能力视图」——Agent 拿到的是一张贴着真实资源 × 动作的 API 清单（每条带 schema），MCP 工具只是这张清单的一层薄包装
+    so_that: 权限与 API 不是两套东西；改一次策略两边同时变，Agent 不会拿到一份和权限无关的工具目录
+    status: ready
+    roles: [r-owner]
+    domains: [yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 一个主体 S 与它在资源 R 上的动作集合 A
+        when: 请求 Agent 能力视图
+        then: 只返回 R × A 内的资源与动作，每条带 schema；未授权资源不出现（不是出现后调用才被拒）
+      - id: A2
+        given: 同一份策略
+        when: 从 A 里去掉一个动作
+        then: Agent 能力视图下一次请求即少掉该动作，人类后台视图同步收窄，不出现两份互相解释不了的清单
+      - id: A3
+        given: MCP 工具面
+        when: 由能力视图生成工具
+        then: 工具入参 schema 来自资源的动作定义，而非 MCP server 自定；换 server 不改变对外能力形状
+
 history:
   - version: 1
     date: 2026-12-18
     note: 首版：用户 goal「agent RBAC + 传统业务代码接入 + AI 团队快速生成 CRUD + packs 权限管控 + 本地目录读改权限」；七故事覆盖统一裁决点/岗位继承收窄/packs 兼容/目录权限/业务 API 接入/生成接入/即时生效与审计。开源选型（OpenFGA 首选、Amplication 模式）仅记于文件头依据，未钉实现。
+  - version: 2
+    date: 2026-12-24
+    note: 用户强调「权限管理与 API 分层」后补 us-rbac-api-projection（同一策略双视图投影），七故事变八故事。同日起按 Tide 特殊处置（fix 车道）落地地基：统一裁决点 lib/rbac-decision.js、策略/决策 PG 面 facet/rbac-routes.js、/api 写方法闸、#/rbac 可见面，并在运行中的 facet(3155) 现场实测 501→403→撤销→501。
