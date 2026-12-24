@@ -63,7 +63,7 @@ import { DISPATCH_MODE_CATALOG, dispatchModeAdvice, modesForChange } from "../li
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "findings", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "closeout", "flow", "blueprint", "role", "drive", "merge-queue", "inspect", "pool", "prioritize", "change", "digest", "dispatch-modes", "metrics", "retro"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "findings", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "closeout", "flow", "blueprint", "align", "direction", "role", "drive", "merge-queue", "inspect", "pool", "prioritize", "change", "digest", "dispatch-modes", "metrics", "retro"];
 
 /**
  * The exec-type worker scripts this wrapper delegates to. They live in
@@ -306,6 +306,11 @@ export function usageText() {
     "  blueprint list|show <story>|board|audit [--product <id>] [--gates <file>] [--out <file>]",
     "                                 读产品蓝图 + 台账算故事级 verdict（同一纯函数的另一种渲染；",
     "                                 不需要台账也能跑，缺台账时按「未判」如实标注）",
+    "  align [--strict] [--json]      蓝图 story 生命周期 × 活跃 change 的确定性对齐检查（只读；",
+    "                                 漂移 exit 1，--strict 把未 pin 的 legacy 行也判失败）",
+    "  direction plan|apply|status    方向演进处置：plan 产出 keep/quarantine/superseded/cancelled 表，",
+    "           [--from <a.json>]      apply 按审阅后的计划批量落 PG 并归档终态 change 目录；",
+    "                                 支持 --json / --dry-run / --root <repo>",
     "  role list [--json]             岗位表：角色 / 当前 harness+model（rolePrefs）/ 工具面",
     "  role open <role> [--change <id>] [--harness h] [--model m] [--pack dir] [--cwd dir] [--json]",
     "                                 开带岗位 persona 的会话（facet chat --pack --agent）；--change 时",
@@ -1273,6 +1278,16 @@ async function main(rawArgv) {
   if (cmd === "blueprint") {
     const { blueprintMain } = await import("./tide-blueprint.mjs");
     return await blueprintMain(argv.slice(1), { root: REPO });
+  }
+
+  if (cmd === "align") {
+    const { alignMain } = await import("./tide-align.mjs");
+    return await alignMain(argv.slice(1));
+  }
+
+  if (cmd === "direction") {
+    const { directionMain } = await import("./tide-direction.mjs");
+    return await directionMain(argv.slice(1));
   }
 
   // `role` opens a persona conversation. It owns its own role_sessions table in

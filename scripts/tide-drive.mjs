@@ -74,6 +74,8 @@ import {
   writebackChangePhase,
 } from "../lib/tide-change-store.js";
 import { buildPullPlanFromPg } from "./lib/pull-plan.mjs";
+import { directionStoryGate, isBlockingDisposition, storyMapOfBlueprints } from "../lib/direction-evolution.js";
+import { loadBlueprints } from "./check-product-blueprint.mjs";
 import { MODE_RANK } from "../lib/tide-pool.js";
 import { affinityOf } from "../lib/batch-affinity.mjs";
 import { planRevives } from "./lib/revive-failed.mjs";
@@ -3542,6 +3544,8 @@ export async function main() {
       // 1.3：pull-plan 条目 mode 由 PG phase + 卡面状态派生，不再由单一的
       // change-level mode 开关决定整条计划（stewardMode/firstDispatchMode/
       // reworkMode 只保留为旧回滚面，不参与 mode 判定）。
+      let driveStoriesById = new Map();
+      try { driveStoriesById = storyMapOfBlueprints(loadBlueprints(REPO)); } catch { /* direction gate best-effort; disposition still enforced */ }
       const pgDerived = pgChangeRows.length > 0
         ? buildPullPlanFromPg({
           changes: pgChangeRows,
@@ -3551,11 +3555,18 @@ export async function main() {
           admitOkOf: (id) => changes.find((c) => c.changeId === id)?.admitOk === true,
           planGapsOf: (id) => changes.find((c) => c.changeId === id)?.planGaps ?? [],
           envGatedOnlyOf: (id) => changes.find((c) => c.changeId === id)?.envGatedOnly === true,
+          storyGateOf: (_id, row) => directionStoryGate(row, driveStoriesById),
           now: nowMs,
         })
         : { entries: [], skipped: [] };
       const derivedById = new Map(pgDerived.entries.map((e) => [e.changeId, e]));
-      const next = baseNext.map((e) => {
+      const directionAllowed = (changeId) => {
+        const row = pgRowById.get(changeId);
+        if (!row) return true;
+        if (isBlockingDisposition(row.disposition)) return false;
+        return directionStoryGate(row, driveStoriesById).ok;
+      };
+      const next = baseNext.filter((e) => directionAllowed(e.changeId)).map((e) => {
         const d = derivedById.get(e.changeId);
         if (!d) return e;
         return {

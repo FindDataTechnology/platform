@@ -17,7 +17,7 @@ import {
   summarizeFlowSelections,
 } from "../lib/tide-flow-templates.js";
 
-const LIST_ORDER = ["tide-standard", "tide-fast-fix", "tide-env-gated", "tide-quick", "tide-closeout"];
+const LIST_ORDER = ["tide-standard", "tide-fast-fix", "tide-env-gated", "tide-quick", "tide-closeout", "tide-direction"];
 
 /** One template as a readable, JSON-friendly view. */
 export function flowTemplateView(template) {
@@ -63,7 +63,7 @@ export function flowTemplateRows({ devOnly = false } = {}) {
 export function formatFlowList(rows) {
   const lines = ["Tide 内置流程模板（flow_template 可写 id 或别名；未声明按事实自动选择，默认 tide-standard）："];
   for (const r of rows) {
-    const marker = r.default ? "★ 默认" : r.kind === "system" ? "系统" : "可选";
+    const marker = r.default ? "★ 默认" : r.kind === "system" ? "系统" : r.kind === "governance" ? "治理" : "可选";
     lines.push("");
     lines.push(`${marker}  ${r.id}  ${r.name}  (v${r.version})`);
     lines.push(`  节点: ${r.chain.join(" → ")}`);

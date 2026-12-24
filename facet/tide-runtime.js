@@ -15,8 +15,10 @@ import { fileURLToPath } from "node:url";
 import os from "node:os";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
+import { load as loadYaml } from "js-yaml";
 import { parsePsTable, readSlotsSnapshot } from "./tide-slots.js";
 import { summarizeFlowSelections } from "../lib/tide-flow-templates.js";
+import { buildAlignReport, storyMapOfBlueprints } from "../lib/direction-evolution.js";
 
 export const RUNTIME_SCHEMA = "tide-runtime/v1";
 export const PLAN_STALE_MS = 180_000;
@@ -113,6 +115,86 @@ export function summarizePullPlan(plan, { now = Date.now(), staleMs = PLAN_STALE
     disorderCount,
     expectedModeOrder: ["steward", "first_dispatch", "rework", "pool"],
   };
+}
+
+/**
+ * psql rows of (change_id, phase, blueprint_id, disposition, superseded_by,
+ * target_story_hash, base64(intent)) → change rows for direction alignment.
+ * Intent carries the proposal frontmatter (`stories:`) so the pure kernel can
+ * derive story ids without reading the filesystem in the worker test path.
+ */
+export function parseDirectionChangeRows(text) {
+  const raw = [];
+  for (const line of String(text ?? "").split("\n")) {
+    if (!line.trim()) continue;
+    const parts = line.split("\t");
+    if (parts.length >= 6 && parts[0]) {
+      raw.push({
+        change_id: parts[0],
+        phase: parts[1] || null,
+        blueprint_id: parts[2] || null,
+        disposition: parts[3] || null,
+        superseded_by: parts[4] || null,
+        target_story_hash: parts[5] || null,
+        b64: parts[6] ?? "",
+      });
+    } else if (raw.length) {
+      raw[raw.length - 1].b64 += line.trim();
+    }
+  }
+  return raw.map((row) => {
+    let intent = "";
+    if (row.b64) {
+      try { intent = Buffer.from(row.b64.replace(/\s+/g, ""), "base64").toString("utf8"); } catch { intent = ""; }
+    }
+    return {
+      change_id: row.change_id,
+      changeId: row.change_id,
+      phase: row.phase,
+      blueprint_id: row.blueprint_id,
+      disposition: row.disposition,
+      superseded_by: row.superseded_by,
+      target_story_hash: row.target_story_hash,
+      intent,
+    };
+  });
+}
+
+/** Read product-blueprints/*.yaml into the story map used by direction alignment. */
+export function loadStoriesForDirection(root, { readdir = readdirSync, readFile = readFileSync, exists = existsSync } = {}) {
+  const dir = path.join(String(root ?? ""), "product-blueprints");
+  if (!root || !exists(dir)) return { ok: false, error: "blueprints_dir_missing", root: dir, storiesById: new Map() };
+  const docs = [];
+  const errors = [];
+  try {
+    for (const name of readdir(dir)) {
+      if (!/\.ya?ml$/i.test(name)) continue;
+      try {
+        docs.push(loadYaml(readFile(path.join(dir, name), "utf8")));
+      } catch (err) {
+        errors.push(`${name}: ${String(err?.message ?? err).slice(0, 120)}`);
+      }
+    }
+  } catch (err) {
+    return { ok: false, error: `blueprints_unreadable:${String(err?.message ?? err).slice(0, 120)}`, root: dir, storiesById: new Map() };
+  }
+  if (errors.length) return { ok: false, error: `blueprints_parse_error:${errors[0]}`, root: dir, storiesById: new Map() };
+  return { ok: true, root: dir, storiesById: storyMapOfBlueprints(docs.filter(Boolean)) };
+}
+
+/** Locate a repo root that actually has product-blueprints/ (worker cwd/env first). */
+function resolveBlueprintsRoot(defaultRoot, exists = existsSync) {
+  const candidates = [
+    process.env.TIDE_REPO_ROOT,
+    process.env.FACET_TIDE_ROOT,
+    process.cwd(),
+    defaultRoot,
+  ].filter((x) => typeof x === "string" && x.trim());
+  for (const candidate of candidates) {
+    const root = path.resolve(candidate);
+    if (exists(path.join(root, "product-blueprints"))) return root;
+  }
+  return defaultRoot;
 }
 
 /** psql -At -F '\t' rows of (change_id, phase, base64(acceptance::text)) → change rows. */
@@ -221,6 +303,7 @@ export function buildRuntimeSnapshot({
   services = null,
   tasks = null,
   changes = null,
+  direction = null,
   resources = null,
   ci = null,
   errors = null,
@@ -235,6 +318,9 @@ export function buildRuntimeSnapshot({
   if (planSummary.stale) issues.push(`pull_plan_stale:${planSummary.ageMs == null ? "missing" : `${Math.round(planSummary.ageMs / 1000)}s`}`);
   if (planSummary.orderOk === false) issues.push(`pull_plan_mode_order_violation:${planSummary.disorderCount}`);
   if (changes?.flows?.unknown > 0) issues.push(`flow_template_unknown:${changes.flows.unknown}`);
+  if (direction?.available && Number(direction.align?.counts?.stale) > 0) {
+    issues.push(`direction_stale:${direction.align.counts.stale}`);
+  }
   if (slots) {
     if (slots.working === 0 && slots.preparing > 0) {
       issues.push(`no_real_working_while_${slots.preparing}_preparing`);
@@ -296,6 +382,18 @@ export function buildRuntimeSnapshot({
     },
     changes: changes?.phaseCounts ?? null,
     flows: changes?.flows ?? null,
+    direction: direction ? {
+      available: direction.available === true,
+      reason: direction.reason ?? null,
+      alignment: direction.align ? {
+        ok: direction.align.ok,
+        strictOk: direction.align.strictOk,
+        counts: direction.align.counts,
+        unpinned: direction.align.warnings?.filter((w) => w.code === "STORY_HASH_UNPINNED").length ?? 0,
+      } : null,
+      dispositions: direction.dispositionCounts ?? null,
+      staleRows: direction.align?.staleRows ?? [],
+    } : null,
     blueprints: slots ? {
       total: slots.blueprints?.length ?? 0,
       activeSlots: slots.blueprintActive?.totalActiveSlots ?? 0,
@@ -337,6 +435,7 @@ export function buildRuntimeSnapshot({
     services: services ? { ok: downServices.length === 0 } : { ok: false, error: "unreadable" },
     tasks: tasks ? { ok: true } : { ok: false, error: "unreadable" },
     changes: changes ? { ok: true } : { ok: false, error: "unreadable" },
+    direction: direction ? { ok: true } : { ok: false, error: "unreadable" },
     resources: resources ? { ok: true } : { ok: false, error: "unreadable" },
     ci: ci ? { ok: true } : { ok: false, error: "unreadable" },
     errors: errors ? { ok: true } : { ok: false, error: "unreadable" },
@@ -354,6 +453,7 @@ export function buildRuntimeSnapshot({
     services: services ?? null,
     tasks: tasks ?? null,
     changes: changes ?? null,
+    direction: direction ?? null,
     resources: resources ?? null,
     ci: ci ?? null,
     errors: errors ?? null,
@@ -554,6 +654,47 @@ export function collectRuntimeSnapshot({
     return { ok: true, phaseCounts, flows };
   });
 
+  const direction = safeSection("direction", sectionErrors, () => {
+    const dispositionCounts = parseCountLines(ledgerQuery(
+      "SELECT coalesce(disposition,'none'), count(*) FROM changes WHERE phase NOT IN ('archived','cancelled') GROUP BY 1 ORDER BY 1",
+    ));
+    const root = resolveBlueprintsRoot(repoRoot, exists);
+    const loaded = loadStoriesForDirection(root);
+    if (!loaded.ok) {
+      return { ok: true, available: false, reason: loaded.error, root, dispositionCounts };
+    }
+    const rawRows = ledgerQuery(
+      "SELECT change_id, phase, coalesce(blueprint_id,''), coalesce(disposition,''), coalesce(superseded_by,''), coalesce(target_story_hash,''), translate(encode(convert_to(coalesce(intent,''),'UTF8'),'base64'), E'\\n\\r', '') FROM changes WHERE phase NOT IN ('archived','cancelled') ORDER BY change_id",
+    );
+    if (!String(rawRows ?? "").trim()) {
+      return { ok: true, available: false, reason: "changes_unreadable", root, dispositionCounts };
+    }
+    const rows = parseDirectionChangeRows(rawRows);
+    const report = buildAlignReport({ changes: rows, storiesById: loaded.storiesById, now });
+    return {
+      ok: true,
+      available: true,
+      root: loaded.root,
+      dispositionCounts,
+      align: {
+        ok: report.ok,
+        strictOk: report.strictOk,
+        counts: report.counts,
+        errors: report.errors.slice(0, 30),
+        warnings: report.warnings.slice(0, 30),
+        staleRows: report.rows
+          .filter((r) => r.errors.length > 0)
+          .slice(0, 30)
+          .map((r) => ({
+            changeId: r.changeId,
+            phase: r.phase,
+            codes: [...new Set(r.errors.map((e) => e.code))],
+            recommendation: r.recommended,
+          })),
+      },
+    };
+  });
+
   const resources = safeSection("resources", sectionErrors, () => {
     const [load1, load5, load15] = os.loadavg();
     const totalmem = os.totalmem();
@@ -623,7 +764,7 @@ export function collectRuntimeSnapshot({
   });
 
   const snapshot = buildRuntimeSnapshot({
-    now, slots, slotsError, plan, pump, services, tasks, changes, resources, ci, errors,
+    now, slots, slotsError, plan, pump, services, tasks, changes, direction, resources, ci, errors,
   });
   if (sectionErrors.length) {
     snapshot.degraded = true;

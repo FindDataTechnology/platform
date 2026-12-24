@@ -19,7 +19,7 @@ import {
 
 test("built-in Tide flow catalog is valid", () => {
   assert.equal(TIDE_FLOW_CATALOG_VALIDATION.ok, true, JSON.stringify(TIDE_FLOW_CATALOG_VALIDATION.errors));
-  assert.equal(TIDE_FLOW_TEMPLATES.length, 5);
+  assert.equal(TIDE_FLOW_TEMPLATES.length, 6);
   for (const tpl of TIDE_FLOW_TEMPLATES) {
     for (const node of tpl.nodes) {
       for (const gate of node.gates) assert.ok(Object.hasOwn(TIDE_FLOW_GATES, gate), `${tpl.id}:${node.id} unregistered gate ${gate}`);
@@ -375,6 +375,26 @@ test("planRoundPreflight: landed change is deterministic closeout, unknown expli
   assert.equal(unknown.reason, "explicit-unknown");
 });
 
+test("planRoundPreflight: direction disposition/storyGate fail-closed before flow selection", () => {
+  const base = {
+    changeRow: { change_id: "x", phase: "planned", acceptance: { tasks: [{ id: "1.1", cls: "codeable" }] } },
+    taskPlan: { tasks: [{ id: "1.1", cls: "codeable" }] },
+    specs: [{ taskId: "bl-x--1.1", kind: "implement", cls: "codeable" }],
+    mergeSpec: null,
+    ledgerTasks: [],
+  };
+  for (const disposition of ["quarantine", "superseded", "cancelled"]) {
+    const res = planRoundPreflight({ ...base, changeRow: { ...base.changeRow, disposition } });
+    assert.equal(res.ok, false);
+    assert.equal(res.reason, `direction-${disposition}`);
+  }
+  const stale = planRoundPreflight({ ...base, storyGate: { ok: false, codes: ["STORY_RETIRED"] } });
+  assert.equal(stale.ok, false);
+  assert.equal(stale.reason, "direction-stale:STORY_RETIRED");
+  const fresh = planRoundPreflight({ ...base, storyGate: { ok: true, codes: [] } });
+  assert.equal(fresh.ok, true);
+});
+
 test("stewardPreExistingDirt: filters runtime noise, keeps real dirt", () => {
   const porcelain = [
     "?? .facet-acp-sessions.json",
@@ -391,4 +411,19 @@ test("stewardPreExistingDirt: filters runtime noise, keeps real dirt", () => {
     " M scripts/tide-run-backlog.mjs",
     "R  old.js -> new.js",
   ]);
+});
+
+test("tide-direction: explicit-only governance template with plan/apply/verify chain", () => {
+  const tpl = flowTemplateById("tide-direction");
+  assert.ok(tpl);
+  assert.equal(tpl.kind, "governance");
+  assert.equal(tpl.default, undefined);
+  assert.equal(selectTideFlowTemplate({ traits: { landed: true } }).template.id, "tide-closeout");
+  assert.equal(selectTideFlowTemplate({ traits: {}, explicitId: "tide-direction" }).template.id, "tide-direction");
+  assert.equal(selectTideFlowTemplate({ traits: {}, explicitId: "direction" }).template.id, "tide-direction");
+  assert.deepEqual(tpl.nodes.map((n) => n.id), ["direction-plan", "direction-apply", "direction-verify"]);
+  assert.equal(tpl.nodes[0].runtime.usesLlm, false);
+  assert.equal(tpl.nodes[1].runtime.usesLlm, true);
+  assert.equal(tpl.nodes[2].runtime.usesLlm, false);
+  assert.deepEqual(TIDE_FLOW_DOCS_CONTRACT["tide-direction"].apply ?? TIDE_FLOW_DOCS_CONTRACT["tide-direction"]["direction-apply"], ["direction-apply-record"]);
 });

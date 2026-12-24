@@ -1,7 +1,7 @@
 // 领取制计划的判据（tide-dispatch-resilience / pull 模式, 2026-12-16）。
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mergePlan, claimableEntry, planKey, derivePlanModeOfChange, planEntryForPgChange } from "./pull-plan.mjs";
+import { mergePlan, claimableEntry, planKey, derivePlanModeOfChange, planEntryForPgChange, buildPullPlanFromPg } from "./pull-plan.mjs";
 
 const NOW = 1_800_000_000_000;
 
@@ -179,4 +179,33 @@ test("计划条目携带流程模板身份；flow_template 显式未知时 fail-
     now: 1000,
   });
   assert.equal(explicitUnknown, null, "未知显式模板不得静默按默认流程派发");
+});
+
+test("方向处置闸门：quarantine/superseded/cancelled 不进 pull-plan；storyGate 失败具名 skip", () => {
+  const row = (id, overrides = {}) => ({
+    change_id: id,
+    phase: "planned",
+    acceptance: { tasks: [{ id: "1.1", kind: "implement" }] },
+    ...overrides,
+  });
+  for (const disposition of ["quarantine", "superseded", "cancelled"]) {
+    assert.equal(
+      planEntryForPgChange({ row: row("c1", { disposition }), changeId: "c1", cards: [{ taskId: "bl-c1--1.1", kind: "implement", status: "pending" }], now: NOW }),
+      null,
+      `${disposition} 不得产出派发条目`,
+    );
+  }
+  const { entries, skipped } = buildPullPlanFromPg({
+    changes: [
+      row("c-ok"),
+      row("c-q", { disposition: "quarantine" }),
+      row("c-stale"),
+    ],
+    cardsByChange: new Map(),
+    storyGateOf: (id) => (id === "c-stale" ? { ok: false, codes: ["STORY_RETIRED"] } : { ok: true }),
+    now: NOW,
+  });
+  assert.deepEqual(entries.map((e) => e.changeId), ["c-ok"]);
+  assert.equal(skipped.find((s) => s.changeId === "c-q").reason, "disposition_quarantine");
+  assert.equal(skipped.find((s) => s.changeId === "c-stale").reason, "direction_stale:STORY_RETIRED");
 });

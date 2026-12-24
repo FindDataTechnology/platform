@@ -12,6 +12,7 @@
 // 且该 change 没有在跑 lane 的条目）。没有 IO——读写在 drive / slot-worker 里。
 
 import { deriveTideFlowDecision, flowSelectionFromChangeRow } from "../../lib/tide-flow-templates.js";
+import { isBlockingDisposition, normalizeDisposition } from "../../lib/direction-evolution.js";
 
 /** 一条可领的活。key = mode + changeId，同键新条目压旧条目。 */
 export function planKey(entry) {
@@ -186,6 +187,9 @@ export function planEntryForPgChange({
 } = {}) {
   const id = String(changeId ?? row?.change_id ?? row?.changeId ?? "").trim();
   if (!id) return null;
+  // Direction disposition: quarantined / superseded / cancelled changes are
+  // never schedulable, even while their phase is still planned/executing.
+  if (row && isBlockingDisposition(row.disposition)) return null;
   const rowPhase = phase ?? row?.phase ?? null;
   const selection = flowSelectionFromChangeRow(
     row ? { ...row, phase: rowPhase } : { change_id: id, phase: rowPhase, acceptance: {} },
@@ -248,6 +252,7 @@ export function buildPullPlanFromPg({
   planGapsOf = () => [],
   envGatedOnlyOf = () => false,
   tierOf = () => null,
+  storyGateOf = null,
   now = Date.now(),
 } = {}) {
   const cardsFor = (id) => {
@@ -261,6 +266,22 @@ export function buildPullPlanFromPg({
     const id = String(row?.change_id ?? row?.changeId ?? "").trim();
     if (!id) continue;
     const cards = cardsFor(id);
+    const disposition = normalizeDisposition(row?.disposition);
+    if (isBlockingDisposition(disposition)) {
+      skipped.push({ changeId: id, phase: row?.phase ?? null, reason: `disposition_${disposition}` });
+      continue;
+    }
+    if (typeof storyGateOf === "function") {
+      const gate = storyGateOf(id, row);
+      if (gate && gate.ok === false) {
+        skipped.push({
+          changeId: id,
+          phase: row?.phase ?? null,
+          reason: `direction_stale${Array.isArray(gate.codes) && gate.codes.length ? `:${gate.codes.join(",")}` : ""}`,
+        });
+        continue;
+      }
+    }
     // PG 行没声明任务、卡面又为零：不是可派发候选（例如只写了 proposal 的空行）。
     const declared = Array.isArray(row?.acceptance?.tasks) ? row.acceptance.tasks.length : null;
     if (declared === 0 && cards.length === 0) {

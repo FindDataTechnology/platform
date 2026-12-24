@@ -126,6 +126,8 @@ import { resolveChangeBatchPolicy } from "../lib/tide-policy.js";
 import { trailingBlockedVerdictEvents, BLOCKED_VERDICT_EVENT } from "../lib/blocked-verdict.js";
 import { admitMissingOwners } from "../lib/task-state.js";
 import { planRoundPreflight, stewardPreExistingDirt } from "../lib/tide-flow-templates.js";
+import { directionStoryGate, isBlockingDisposition, storyMapOfBlueprints } from "../lib/direction-evolution.js";
+import { loadBlueprints } from "./check-product-blueprint.mjs";
 import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
 import { cardTierInputOf, tieredHarnessBySize, isBigCardTask, choose429FallbackHarness, applyBigCardCapacityFallback, applyDisabledHarnessRemap, isDoubaoPrimaryHarness, BIG_CARD_FALLBACK_POOL_ID, BIG_CARD_FALLBACK_POOL_DEFAULT } from "./lib/harness-tiering.mjs";
 import { canonicalHarnessName, facetHarnessName } from "../lib/harness-alias.js";
@@ -5687,6 +5689,24 @@ for (const change of changeList) {
       process.exit(2);
     }
     const isMergeRound = ROLE === "steward";
+    let directionRow = null;
+    let directionStoryGateResult = null;
+    if (!dryRun) {
+      try { directionRow = await getChange(change); } catch { directionRow = null; }
+      if (directionRow) {
+        try {
+          directionStoryGateResult = directionStoryGate(directionRow, storyMapOfBlueprints(loadBlueprints(REPO_ROOT)));
+        } catch { directionStoryGateResult = null; }
+        if (isBlockingDisposition(directionRow.disposition)) {
+          console.log(`[tide-run-backlog] ${change}: direction 处置=${directionRow.disposition}（${directionRow.disposition_reason ?? "-"}）——隔离/取消/取代不派发任何会话（含 merge）`);
+          continue;
+        }
+        if (directionStoryGateResult && directionStoryGateResult.ok === false) {
+          console.log(`[tide-run-backlog] ${change}: direction story 契约失效（${directionStoryGateResult.codes.join(",")}）——不派发任何会话（含 merge）`);
+          continue;
+        }
+      }
+    }
     if (isMergeRound && !dryRun) {
       // Merge worktree dirty preflight (moved out of the steward one-shot 2/8):
       // refuse BEFORE any LLM session is opened. The filter matches the script
@@ -5710,10 +5730,13 @@ for (const change of changeList) {
       // surface exposes now gates session creation. No LLM session is opened
       // for a node the flow says is not actionable (running / waiting_external
       // / invalid_state / terminal / deterministic closeout).
-      let changeRow = null;
-      try { changeRow = await getChange(change); } catch { changeRow = null; }
+      let changeRow = directionRow;
+      if (!changeRow) {
+        try { changeRow = await getChange(change); } catch { changeRow = null; }
+      }
       let ledgerTasks = [];
       try { ledgerTasks = listTaskLedgerByChange(change) ?? []; } catch { ledgerTasks = []; }
+      const storyGate = directionStoryGateResult;
       const pf = planRoundPreflight({
         changeRow,
         taskPlan,
@@ -5723,9 +5746,10 @@ for (const change of changeList) {
         admit: null,
         admitMissing: [],
         isMergeRound: false,
+        storyGate,
       });
       if (!pf.ok) {
-        console.log(`[tide-run-backlog] ${change}: flow preflight 拒派发（显式模板未知/选择失败: ${pf.reason}）— fail-closed，不创建会话`);
+        console.log(`[tide-run-backlog] ${change}: flow/direction preflight 拒派发（${pf.reason}）— fail-closed，不创建会话`);
         continue;
       }
       const d = pf.decision;

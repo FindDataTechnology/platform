@@ -331,9 +331,22 @@ CREATE TABLE IF NOT EXISTS changes (
     files_union     JSONB NOT NULL DEFAULT '[]',
     created_at      BIGINT NOT NULL,
     updated_at      BIGINT NOT NULL,
-    landed_sha      VARCHAR(64)
+    landed_sha      VARCHAR(64),
+    disposition     VARCHAR(32)
+                    CHECK (disposition IS NULL OR disposition IN ('keep', 'quarantine', 'superseded', 'cancelled')),
+    disposition_reason TEXT,
+    superseded_by   VARCHAR(128),
+    target_story_hash VARCHAR(64),
+    disposition_at  BIGINT
 );
 CREATE INDEX IF NOT EXISTS idx_changes_phase ON changes(phase);
+
+-- 23b. direction evolution columns for databases created before 2026-12-25
+ALTER TABLE changes ADD COLUMN IF NOT EXISTS disposition VARCHAR(32);
+ALTER TABLE changes ADD COLUMN IF NOT EXISTS disposition_reason TEXT;
+ALTER TABLE changes ADD COLUMN IF NOT EXISTS superseded_by VARCHAR(128);
+ALTER TABLE changes ADD COLUMN IF NOT EXISTS target_story_hash VARCHAR(64);
+ALTER TABLE changes ADD COLUMN IF NOT EXISTS disposition_at BIGINT;
 
 -- SQLite 兼容视图：存量代码用 `SELECT name FROM sqlite_master WHERE type='table'`
 CREATE OR REPLACE VIEW sqlite_master AS

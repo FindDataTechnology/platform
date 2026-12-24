@@ -11,10 +11,12 @@ import {
   parseDfLine,
   parseFailureEvents,
   parseFlowChangeRows,
+  parseDirectionChangeRows,
   parseLaunchctlList,
   RUNTIME_SCHEMA,
   summarizePullPlan,
 } from "./tide-runtime.js";
+import { storyIdsOfChange } from "../lib/direction-evolution.js";
 
 const NOW = 1_800_000_000_000;
 
@@ -208,4 +210,32 @@ test("parseFlowChangeRows decodes base64 acceptance JSON and tolerates bad lines
   assert.equal(wrappedRows[0].change_id, "c-wrapped");
   assert.equal(wrappedRows[0].acceptance.meta.review_verify, "combined");
   assert.equal(wrappedRows[1].change_id, "c-after");
+});
+
+test("parseDirectionChangeRows: base64 intent frontmatter survives wrapped lines", () => {
+  const intent = "---\nstories: [\"us-demo\"]\n---\n\n# Proposal\n";
+  const b64 = Buffer.from(intent, "utf8").toString("base64");
+  const text = `chg-a\tplanned\tus-demo\tquarantine\t\t\t${b64.slice(0, 8)}\n${b64.slice(8)}\n`;
+  const rows = parseDirectionChangeRows(text);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].change_id, "chg-a");
+  assert.equal(rows[0].disposition, "quarantine");
+  assert.equal(rows[0].intent, intent);
+  assert.deepEqual(storyIdsOfChange(rows[0]), ["us-demo"]);
+});
+
+test("buildRuntimeSnapshot: direction stale becomes issue and summary.direction", () => {
+  const snap = buildRuntimeSnapshot({
+    now: NOW,
+    direction: {
+      ok: true,
+      available: true,
+      dispositionCounts: { none: 2, quarantine: 1 },
+      align: { ok: false, strictOk: false, counts: { checked: 3, ok: 1, stale: 2, quarantined: 1, errors: 2, warnings: 0 }, warnings: [], staleRows: [] },
+    },
+  });
+  assert.ok(snap.summary.issues.includes("direction_stale:2"));
+  assert.equal(snap.summary.direction.available, true);
+  assert.equal(snap.summary.direction.alignment.counts.stale, 2);
+  assert.deepEqual(snap.summary.direction.dispositions, { none: 2, quarantine: 1 });
 });

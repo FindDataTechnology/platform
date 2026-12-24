@@ -20,6 +20,7 @@ tide flow resolve <changeId> # 按 PG change 行算出它会选哪个流程及�
 | 环境依赖流程 | `tide-env` 或 `tide-env-gated` | `tide-env-gated`（`tide-env`、`env-gated`） | implement → env-round → verify → merge → closeout | 验收依赖真机、集群、线上或外部环境证据；tasks 全部 `cls: env-gated` 时自动命中 |
 | 快速修复流程 | `tide-hotfix` | `tide-quick`（`tide-hotfix`、`hotfix`、`quick`） | quick-implement → closeout | 极小范围快速修复（`tier: quick` 薄路径，单 implement 卡、无 merge 卡）；不要用于调度/合并/判据面 |
 | 确定性收口 | 不选作开发流程 | `tide-closeout`（`closeout`） | closeout | 已 landed 的 change 由 `tide closeout --apply` 确定性归档，不开 LLM 会话 |
+| 方向演进治理 | 不自动匹配，仅显式 `tide-direction` | `tide-direction`（`tide-direction-evolution`、`direction`，`kind: governance`） | direction-plan → direction-apply → direction-verify | 蓝图 story 退役/替代导致存量 change 批量失配：`tide align`、`tide direction plan/apply` 批量处置（keep/quarantine/superseded/cancelled） |
 
 > 快修（fix 车道）仍按 `docs/development-lanes.md` 处理：不立 change、直接修 + 定向测试 + 提交。`tide-hotfix` 是给已经立了 `tier: quick` change 的薄路径，不是快修车道的替代品。
 
