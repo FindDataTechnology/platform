@@ -547,6 +547,13 @@ export interface AcpOutcomeReview {
   note?: string;
 }
 
+export interface AcpOutcomeFreshness {
+  state: "ok" | "missing" | "modified";
+  checkedAt: string;
+  reason?: string;
+  fileMtimeMs?: number;
+}
+
 export interface AcpOutcomeOccurrence {
   id: string;
   sessionId: string;
@@ -570,6 +577,12 @@ export interface AcpOutcomeOccurrence {
   linesAdded?: number;
   linesRemoved?: number;
   durationMs?: number | null;
+  turnDurationMs?: number | null;
+  turnTokens?: {
+    input: number | null;
+    output: number | null;
+    total: number | null;
+  };
   diff?: AcpOutcomeDiff;
   output?: string;
   outputTruncated?: boolean;
@@ -589,6 +602,7 @@ export interface AcpOutcome {
   review?: AcpOutcomeReview;
   memoryContent?: string;
   memoryContentTruncated?: boolean;
+  freshness?: AcpOutcomeFreshness;
   summary: string;
   status: AcpOutcomeStatus;
   latestAt: string;
@@ -597,6 +611,13 @@ export interface AcpOutcome {
   cost: {
     durationMs: number | null;
     toolCalls: number;
+    turnCount?: number;
+    turnDurationMs?: number | null;
+    tokens?: {
+      input: number | null;
+      output: number | null;
+      total: number | null;
+    };
   };
 }
 
@@ -613,6 +634,10 @@ export interface AcpOutcomeResource {
     amount: number;
     currency: string;
   } | null;
+  costs?: {
+    amount: number;
+    currency: string;
+  }[];
   sessionCount: number;
 }
 
@@ -898,7 +923,7 @@ const OUTCOME_STATUS_LABELS: Record<AcpOutcomeStatus, string> = {
   failed: "验证失败",
   recorded: "已记录",
   pending_confirmation: "待确认",
-  confirmed: "已确认",
+  confirmed: "已确认（待发布）",
   rejected: "已驳回",
 };
 
@@ -941,7 +966,7 @@ function clampExcerpt(text: string, max: number): string {
   return value.length > max ? `${value.slice(0, max)}…` : value;
 }
 
-/** Build the editable prompt prefilled into a new conversation draft. */
+/** Build the editable prompt prefilled into a conversation draft (context pack). */
 export function buildOutcomeContinuePrompt(outcome: AcpOutcome): string {
   const latest = outcome.occurrences[0];
   const isRule = outcome.kind === "rule" || outcome.kind === "rule_change";
@@ -951,13 +976,40 @@ export function buildOutcomeContinuePrompt(outcome: AcpOutcome): string {
   if (outcome.path) lines.push(`- 路径：${outcome.path}`);
   lines.push(`- 当前状态：${OUTCOME_STATUS_LABELS[outcome.status]}`);
   lines.push(`- 最近变更：${clampExcerpt(outcome.summary || latest?.changeSummary || "未记录", 240)}`);
+  const diff = outcome.diff ?? latest?.diff;
+  if (isRule && diff) {
+    const oldRaw = diff.oldText || "";
+    const newRaw = diff.newText || "";
+    const newCollapsed = newRaw.replace(/\s+/g, " ").trim();
+    const newCut = newCollapsed.length > 600;
+    lines.push("- 最新 diff 摘录：");
+    lines.push(`  - 旧：${oldRaw.trim() ? clampExcerpt(oldRaw, 160) : "（空）"}`);
+    lines.push(`  - 新：${newCut ? `${newCollapsed.slice(0, 600)}…（已截断）` : newCollapsed || "（空）"}`);
+    if (diff.truncated) lines.push("  - 注：diff 记录本身已截断");
+  }
   if (outcome.kind === "verification") {
     if (latest?.command) lines.push(`- 验证命令：${latest.command}`);
     if (latest?.resultSummary) lines.push(`- 上次结果：${clampExcerpt(latest.resultSummary, 200)}`);
+    if (latest?.output) {
+      const outputCollapsed = latest.output.replace(/\s+/g, " ").trim();
+      const outputCut = outputCollapsed.length > 500 || latest.outputTruncated;
+      lines.push(
+        `- 上次输出摘录：${outputCut ? `${outputCollapsed.slice(0, 500)}…` : outputCollapsed}${outputCut ? "（已截断）" : ""}`,
+      );
+    }
   }
   if (outcome.kind === "memory" && outcome.memoryContent) {
-    const suffix = outcome.memoryContentTruncated ? "（已截断）" : "";
-    lines.push(`- 记忆内容摘录：${clampExcerpt(outcome.memoryContent, 300)}${suffix}`);
+    const raw = outcome.memoryContent.replace(/\s+/g, " ").trim();
+    const cut = raw.length > 1200 || outcome.memoryContentTruncated;
+    lines.push(`- 记忆内容摘录：${raw.slice(0, 1200)}${raw.length > 1200 ? "…" : ""}${cut ? "（已截断）" : ""}`);
+  }
+  if (outcome.occurrences.length > 1) {
+    lines.push(`- 历史演进：共 ${outcome.occurrences.length} 次出现`);
+    for (const occ of outcome.occurrences.slice(0, 3)) {
+      lines.push(
+        `  - ${outcomeDigestTime(occ.at)} · ${occ.sessionTitle || "未知会话"}${occ.turnId ? `（${occ.turnId}）` : ""} · ${clampExcerpt(occ.changeSummary || occ.evidence || "未记录", 120)}`,
+      );
+    }
   }
   lines.push(
     `- 来源：${latest?.sessionTitle || "未知会话"}${latest?.turnId ? `（${latest.turnId}）` : ""}`,
@@ -972,6 +1024,70 @@ export function buildOutcomeContinuePrompt(outcome: AcpOutcome): string {
   return lines.join("\n");
 }
 
+/** Format all recorded costs for a workspace scope, keeping currencies separate. */
+export function formatOutcomeCosts(resource: Pick<AcpOutcomeResource, "cost" | "costs">): string {
+  const list =
+    Array.isArray(resource.costs) && resource.costs.length > 0
+      ? resource.costs
+      : resource.cost
+        ? [resource.cost]
+        : [];
+  if (list.length === 0) return "未记录";
+  return list.map((item) => outcomeDigestCost(item)).join(" + ");
+}
+
+/** Build a Markdown rule-review ledger for handoff to the existing publish flow. */
+export function buildRuleReviewLedger(
+  outcomes: AcpOutcome[],
+  meta: { scopeLabel?: string; cwd?: string | null; generatedAt?: string } = {},
+): string {
+  const scopeLabel = meta.scopeLabel || "产出范围";
+  const rules = outcomes.filter((outcome) => outcome.kind === "rule" || outcome.kind === "rule_change");
+  const groups: { key: AcpOutcomeStatus; label: string }[] = [
+    { key: "pending_confirmation", label: "待确认" },
+    { key: "confirmed", label: "已确认（待发布，未生效）" },
+    { key: "rejected", label: "已驳回" },
+  ];
+  const count = (status: AcpOutcomeStatus) => rules.filter((outcome) => outcome.status === status).length;
+  const lines = [
+    `# 规则审阅记录（${scopeLabel}）`,
+    `生成时间：${outcomeDigestTime(meta.generatedAt || new Date().toISOString())}`,
+    `工作目录：${meta.cwd || "未记录"}`,
+    "",
+    "> 仅记录人工审阅（确认/驳回/备注），不代表规则已发布或已生效；生效仍由既有规则发布流程承接。",
+    "",
+    `共 ${rules.length} 项规则产出：待确认 ${count("pending_confirmation")} · 已确认（待发布，未生效） ${count("confirmed")} · 已驳回 ${count("rejected")}`,
+    "",
+  ];
+  for (const group of groups) {
+    const items = rules.filter((outcome) => outcome.status === group.key);
+    lines.push(`## ${group.label}（${items.length}）`);
+    if (items.length === 0) {
+      lines.push("（无）");
+      lines.push("");
+      continue;
+    }
+    for (const outcome of items) {
+      const latest = outcome.occurrences[0];
+      const review = outcome.review;
+      lines.push(`- ${outcome.title}${outcome.path ? ` · ${outcome.path}` : ""}`);
+      lines.push(`  最近变更：${clampExcerpt(outcome.summary || "未记录", 240)}`);
+      if (review) {
+        lines.push(
+          `  审阅：${review.decision === "confirm" ? "已确认（待发布，未生效）" : "已驳回"} · ${review.actor || "未知审阅人"} · ${outcomeDigestTime(review.at)}${review.note ? ` · 备注：${clampExcerpt(review.note, 500)}` : ""}`,
+        );
+      } else {
+        lines.push("  审阅：待人工审阅");
+      }
+      lines.push(
+        `  来源：${latest?.sessionTitle || "未知会话"}${latest?.turnId ? `（${latest.turnId}）` : ""} · occurrence ${review?.occurrenceId || latest?.id || "未记录"}`,
+      );
+    }
+    lines.push("");
+  }
+  return lines.join("\n");
+}
+
 /** Build a Markdown digest of the current outcomes scope for handoff/reporting. */
 export function buildOutcomesDigest(data: AcpOutcomesResponse): string {
   const scopeLabel = data.scope === "workspace" ? "持续工作" : "本次对话";
@@ -981,7 +1097,7 @@ export function buildOutcomesDigest(data: AcpOutcomesResponse): string {
     `生成时间：${outcomeDigestTime(data.generatedAt)}`,
     `工作目录：${data.cwd || "未记录"}`,
     "",
-    `资源：${resource.sessionCount} 会话 · ${resource.turnCount} 回合 · ${resource.toolCallCount} 次工具调用 · 耗时 ${outcomeDigestDuration(resource.durationMs)} · Token ${outcomeDigestTokens(resource.tokens.total)} · 成本 ${outcomeDigestCost(resource.cost)}`,
+    `资源：${resource.sessionCount} 会话 · ${resource.turnCount} 回合 · ${resource.toolCallCount} 次工具调用 · 耗时 ${outcomeDigestDuration(resource.durationMs)} · Token ${outcomeDigestTokens(resource.tokens.total)} · 成本 ${formatOutcomeCosts(resource)}`,
     "",
   ];
   const primaryKinds: AcpOutcomeKind[] = ["document", "dashboard", "rule", "rule_change", "verification", "memory"];
@@ -997,7 +1113,7 @@ export function buildOutcomesDigest(data: AcpOutcomesResponse): string {
     if (items.length === 0) continue;
     lines.push(`### ${OUTCOME_KIND_LABELS[kind]}（${items.length}）`);
     if (kind === "rule" || kind === "rule_change") {
-      lines.push("> 规则确认仅记录人工审阅，不代替规则发布与生效流程；以下状态不代表已生效。");
+      lines.push("> 规则确认仅记录人工审阅，不代替规则发布与生效流程；以下状态不代表已生效（「已确认（待发布）」尚未发布或生效）。");
     }
     for (const outcome of items) {
       const latest = outcome.occurrences[0];
@@ -1012,6 +1128,19 @@ export function buildOutcomesDigest(data: AcpOutcomesResponse): string {
         lines.push(
           `  内容：${clampExcerpt(outcome.memoryContent, 200)}${outcome.memoryContentTruncated ? "（已截断）" : ""}`,
         );
+      }
+      const costParts: string[] = [];
+      if (outcome.cost.durationMs !== null) {
+        costParts.push(`工具耗时 ${outcomeDigestDuration(outcome.cost.durationMs)}`);
+      }
+      if (typeof outcome.cost.turnDurationMs === "number") {
+        costParts.push(`所在回合耗时 ${outcomeDigestDuration(outcome.cost.turnDurationMs)}`);
+      }
+      if (typeof outcome.cost.tokens?.total === "number") {
+        costParts.push(`所在回合 ${outcomeDigestTokens(outcome.cost.tokens.total)} Token`);
+      }
+      if (costParts.length > 0) {
+        lines.push(`  代价：${costParts.join(" · ")}（所在回合为分享口径，非独占分摊）`);
       }
       lines.push(
         `  来源：${latest?.sessionTitle || "未知会话"}${latest?.turnId ? `（${latest.turnId}）` : ""} · ${outcomeDigestTime(outcome.latestAt)} · ${outcome.occurrences.length} 次出现`,

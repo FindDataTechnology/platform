@@ -1,0 +1,54 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-outcomes-trust-loop
+    harness: doubao
+    files:
+      - lib/conversation-outcomes.js
+      - lib/conversation-outcomes.test.js
+      - facet/acp-chat.js
+      - facet/acp-chat.test.mjs
+    acceptance:
+      - id: outcomes-unit-tests
+        kind: command-succeeds
+        command: node --test lib/conversation-outcomes.test.js
+      - id: acp-chat-routes-tests
+        kind: command-succeeds
+        command: node --test facet/acp-chat.test.mjs
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-outcomes-trust-loop
+    harness: doubao
+    files:
+      - facet/web/src/lib/acp-chat-client.ts
+      - facet/web/src/lib/acp-chat-client.test.mjs
+      - facet/web/src/WorkspacePanel.tsx
+      - facet/web/src/AcpChatView.tsx
+    acceptance:
+      - id: web-build
+        kind: command-succeeds
+        command: npm --prefix facet/web run build
+      - id: client-unit-tests
+        kind: command-succeeds
+        command: node --test facet/web/src/lib/acp-chat-client.test.mjs
+      - id: biome-clean
+        kind: command-succeeds
+        command: ./node_modules/.bin/biome check facet/acp-chat.js lib/conversation-outcomes.js facet/acp-chat.test.mjs lib/conversation-outcomes.test.js facet/web/src/WorkspacePanel.tsx facet/web/src/AcpChatView.tsx facet/web/src/lib/acp-chat-client.ts facet/web/src/lib/acp-chat-client.test.mjs
+    cls: codeable
+
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: facet-outcomes-trust-loop
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: playwright-stage8
+        kind: command-succeeds
+        command: node /tmp/facet-local-stack/test-acp-stage8.mjs
+        note: "本地 3220 实测：新鲜度三态与重新核对、成本/时间展示与多币种合计、上下文包与双去向、待处理收件箱筛选、新变化标记、打开原回合高亮、规则审阅备注与审阅记录导出；并回归 stage5/stage6/stage7。"
+    cls: env-gated

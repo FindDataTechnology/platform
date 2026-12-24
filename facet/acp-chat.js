@@ -44,7 +44,11 @@ import { loadHarnessConfig } from "./cli/harness-config.mjs";
 import { registerChildProcess, unregisterChildProcess } from "../lib/temp-registry.mjs";
 import { permissionSurfaceStatus } from "../lib/rbac-directory.js";
 import { surfaceAlarm } from "../lib/rbac-surface-alarm.js";
-import { projectSessionOutcomes, projectWorkspaceOutcomes } from "../lib/conversation-outcomes.js";
+import {
+  annotateOutcomeFreshness,
+  projectSessionOutcomes,
+  projectWorkspaceOutcomes,
+} from "../lib/conversation-outcomes.js";
 
 const HARNESS_LABELS = Object.freeze({
   doubao: "豆包 ACP",
@@ -809,6 +813,20 @@ function workspaceFileLanguage(rel) {
   if (ext === "yml") return "yaml";
   if (ext === "md") return "markdown";
   return ext;
+}
+
+function probeOutcomeFile(cwd, rawRel) {
+  try {
+    const info = readWorkspaceFileInfo(cwd, rawRel);
+    if (!info || info.error) return { exists: false };
+    return {
+      exists: true,
+      mtimeMs: info.mtimeMs,
+      ...(info.kind === "text" && typeof info.text === "string" ? { text: info.text } : {}),
+    };
+  } catch {
+    return { exists: false };
+  }
 }
 
 function readWorkspaceFileInfo(cwd, rawRel) {
@@ -2710,7 +2728,11 @@ export function registerAcpChatRoutes(
         }
         if (!record) record = loadRecord(sessionId);
         if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
-        return res.json(projectSessionOutcomes(record, { ruleReviews: loadRuleReviews() }));
+        const projected = projectSessionOutcomes(record, { ruleReviews: loadRuleReviews() });
+        const sessionCwd = resolveWorkspacePath(record.cwd || defaultCwd, { base: defaultCwd });
+        return res.json(
+          annotateOutcomeFreshness(projected, (rel) => probeOutcomeFile(sessionCwd, rel)),
+        );
       }
       const rawCwd = typeof req.query?.cwd === "string" && req.query.cwd.trim() ? req.query.cwd : defaultCwd;
       const cwd = resolveWorkspacePath(rawCwd, { base: defaultCwd });
@@ -2734,7 +2756,8 @@ export function registerAcpChatRoutes(
           return record;
         }
       });
-      res.json(projectWorkspaceOutcomes(records, { cwd, limit, ruleReviews: loadRuleReviews() }));
+      const projected = projectWorkspaceOutcomes(records, { cwd, limit, ruleReviews: loadRuleReviews() });
+      res.json(annotateOutcomeFreshness(projected, (rel) => probeOutcomeFile(cwd, rel)));
     }),
   );
 

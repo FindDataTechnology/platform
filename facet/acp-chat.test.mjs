@@ -1321,6 +1321,7 @@ test("outcomes routes: session projection, workspace aggregation, errors and aut
     title: "产出会话 A",
     createdAt: t1,
     updatedAt: t2,
+    contextUsage: { cost: { amount: 0.1, currency: "USD" } },
     turns: [
       {
         id: "turn-a1",
@@ -1369,6 +1370,7 @@ test("outcomes routes: session projection, workspace aggregation, errors and aut
     title: "产出会话 B",
     createdAt: t2,
     updatedAt: t3,
+    contextUsage: { cost: { amount: 0.2, currency: "USD" } },
     turns: [
       {
         id: "turn-b1",
@@ -1445,6 +1447,10 @@ test("outcomes routes: session projection, workspace aggregation, errors and aut
   seed(recordB);
   seed(recordOther);
   seed(recordPlain);
+  fs.mkdirSync(path.join(realWorkspace, "docs"), { recursive: true });
+  fs.mkdirSync(path.join(realWorkspace, "constraints"), { recursive: true });
+  fs.writeFileSync(path.join(realWorkspace, "docs/plan.md"), "# 方案 B\n正文\n");
+  fs.writeFileSync(path.join(realWorkspace, "constraints/outcomes.md"), "b\n");
 
   const app = express();
   app.use(express.json());
@@ -1477,10 +1483,23 @@ test("outcomes routes: session projection, workspace aggregation, errors and aut
     assert.equal(doc.occurrences[0].sessionId, "acp-out-a");
     assert.equal(doc.occurrences[0].turnId, "turn-a1");
     assert.equal(doc.status, "produced");
+    assert.equal(doc.occurrences[0].turnDurationMs, 900);
+    assert.deepEqual(doc.occurrences[0].turnTokens, { input: 11, output: 22, total: 33 });
+    assert.deepEqual(doc.cost, {
+      durationMs: null,
+      toolCalls: 1,
+      turnCount: 1,
+      turnDurationMs: 900,
+      tokens: { input: 11, output: 22, total: 33 },
+    });
+    assert.equal(doc.freshness.state, "modified");
+    assert.ok(doc.freshness.checkedAt);
     const rule = sessionBody.outcomes.find((o) => o.kind === "rule_change");
     assert.equal(rule.status, "pending_confirmation");
+    assert.equal(rule.freshness.state, "ok");
     const verify = sessionBody.outcomes.find((o) => o.kind === "verification");
     assert.equal(verify.status, "verified");
+    assert.equal(verify.freshness, undefined);
     assert.equal(rule.diff.path, "constraints/outcomes.md");
     assert.equal(rule.diff.oldText, "a\n");
     assert.equal(rule.diff.newText, "b\n");
@@ -1603,7 +1622,25 @@ test("outcomes routes: session projection, workspace aggregation, errors and aut
     assert.equal(workspaceBody.resource.turnCount, 2);
     assert.equal(workspaceBody.resource.durationMs, 900);
     assert.deepEqual(workspaceBody.resource.tokens, { input: 11, output: 22, total: 33 });
+    assert.deepEqual(workspaceBody.resource.costs, [{ amount: 0.3, currency: "USD" }]);
+    assert.deepEqual(workspaceBody.resource.cost, { amount: 0.3, currency: "USD" });
+    assert.equal(wsDoc.freshness.state, "ok");
+    assert.equal(wsDoc.cost.turnCount, 2);
+    assert.equal(wsDoc.cost.turnDurationMs, 900);
+    assert.deepEqual(wsDoc.cost.tokens, { input: 11, output: 22, total: 33 });
+    assert.equal(workspaceBody.outcomes.find((o) => o.kind === "rule_change").freshness.state, "ok");
     assert.equal(workspaceBody.outcomes.some((o) => o.occurrences.some((occ) => occ.sessionId === "acp-out-other")), false);
+
+    fs.rmSync(path.join(realWorkspace, "constraints/outcomes.md"));
+    fs.writeFileSync(path.join(realWorkspace, "docs/plan.md"), "# 方案 B\n外部改\n");
+    const changedBody = await (
+      await fetch(`${base}/api/acp-chat/outcomes?${qs({ cwd: realWorkspace })}`, { headers })
+    ).json();
+    const changedDoc = changedBody.outcomes.find((o) => o.kind === "document");
+    assert.equal(changedDoc.freshness.state, "modified");
+    assert.equal(changedDoc.freshness.reason, "文件内容与最近记录不一致");
+    const missingRule = changedBody.outcomes.find((o) => o.kind === "rule_change");
+    assert.equal(missingRule.freshness.state, "missing");
 
     const plainRes = await fetch(`${base}/api/acp-chat/outcomes?${qs({ cwd: realPlain })}`, { headers });
     assert.equal(plainRes.status, 200);

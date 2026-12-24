@@ -330,16 +330,27 @@ function TurnView({
   turn,
   harnessLabel,
   streaming,
+  highlighted = false,
 }: {
   turn: AcpTurn;
   harnessLabel: string;
   streaming: boolean;
+  highlighted?: boolean;
 }) {
   const [preview, setPreview] = useState<ImageLightboxImage | null>(null);
   const hasText = turn.blocks.some((b) => b.kind === "text" && b.text.trim() !== "");
   const usageLabel = turnUsageLabel(turn.usage);
   return (
-    <div className="space-y-2" data-testid="acp-turn" data-status={turn.status}>
+    <div
+      id={`acp-turn-${turn.id}`}
+      className={`space-y-2 rounded-xl transition-all duration-500 ${
+        highlighted ? "bg-primary/[0.04] ring-2 ring-primary/50 ring-offset-2 ring-offset-background" : ""
+      }`}
+      data-testid="acp-turn"
+      data-turn-id={turn.id}
+      data-status={turn.status}
+      data-highlighted={highlighted ? "true" : "false"}
+    >
       <div className="flex flex-col items-end gap-1">
         {turn.userText ? (
           <div
@@ -495,6 +506,8 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
   const [voiceState, setVoiceState] = useState<ComposerVoiceState>({ phase: "idle", error: null, available: false, supported: false });
   const [audioRecordingState, setAudioRecordingState] = useState<ComposerVoiceState>({ phase: "idle", error: null });
   const controllersRef = useRef<Record<string, AbortController>>({});
+  const [highlightedTurn, setHighlightedTurn] = useState<{ sessionId: string; turnId: string } | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const bootedRef = useRef(false);
@@ -948,7 +961,13 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
     focusComposer();
   };
 
-  const handleContinueOutcome = (prompt: string) => {
+  const handleContinueOutcome = (prompt: string, target: "new" | "current" = "new") => {
+    if (target === "current" && activeIdRef.current) {
+      const existing = draftRef.current.trim();
+      applyDraft(existing ? `${existing}\n\n${prompt}` : prompt);
+      focusComposer();
+      return;
+    }
     writeLs(LS.cwd, cwd);
     if (activeIdRef.current) clearToDraft();
     const existing = draftRef.current.trim();
@@ -1059,6 +1078,38 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
       if (seq === openSeqRef.current) setNotice(errorMessage(err));
     }
   };
+
+  const handleOpenOutcomeSource = async (sourceSessionId: string, turnId: string) => {
+    if (!sourceSessionId || !turnId) return;
+    if (sourceSessionId !== activeIdRef.current) {
+      await openSession(sourceSessionId);
+    }
+    if (sourceSessionId !== activeIdRef.current) return;
+    setHighlightedTurn({ sessionId: sourceSessionId, turnId });
+  };
+
+  useEffect(() => {
+    if (!highlightedTurn || highlightedTurn.sessionId !== activeId) return;
+    const selector = `[data-turn-id="${highlightedTurn.turnId.replace(/["\\]/g, "\\$&")}"]`;
+    const element = document.querySelector(selector);
+    if (!element) return;
+    element.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (highlightTimerRef.current !== null) window.clearTimeout(highlightTimerRef.current);
+    const target = highlightedTurn;
+    highlightTimerRef.current = window.setTimeout(() => {
+      highlightTimerRef.current = null;
+      setHighlightedTurn((current) =>
+        current && current.sessionId === target.sessionId && current.turnId === target.turnId ? null : current,
+      );
+    }, 2400);
+  }, [activeId, highlightedTurn]);
+
+  useEffect(
+    () => () => {
+      if (highlightTimerRef.current !== null) window.clearTimeout(highlightTimerRef.current);
+    },
+    [],
+  );
 
   const handleDelete = async (id: string) => {
     try {
@@ -1815,6 +1866,9 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
                   turn={turn}
                   harnessLabel={currentHarness?.label ?? sampleHarnessLabel(activeSession, harnesses) ?? "ACP"}
                   streaming={Boolean(activeId && streaming[activeId])}
+                  highlighted={
+                    highlightedTurn?.sessionId === activeId && highlightedTurn?.turnId === turn.id
+                  }
                 />
               ))}
             </div>
@@ -1989,6 +2043,7 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
           sessionId={activeId}
           refreshKey={`${activeId ?? ""}:${activeTurns.length}:${activeStreaming ? "streaming" : "idle"}`}
           onContinueOutcome={handleContinueOutcome}
+          onOpenOutcomeSource={(sourceSessionId, turnId) => void handleOpenOutcomeSource(sourceSessionId, turnId)}
         />
       ) : null}
     </div>
