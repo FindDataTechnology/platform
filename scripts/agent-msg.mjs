@@ -9,7 +9,8 @@
 //   facet msg list [--state open] [--to addr] [--overdue] [--limit N]
 //   facet msg ack <id> [--by addr]
 //   facet msg reply <id> --from <addr> [--body "..."] [--title "..."]
-//   facet msg resolve <id> [--by addr] [--note "..."]
+//   facet msg resolve <id> [--by addr] [--note "..."]   → 结案并尝试晋升永忆（输出带 promotion）
+//   facet msg promote <id> [--by addr]                  → 重试晋升（幂等；非候选 skipped=not_eligible）
 //   facet msg scan [scan flags]           → scripts/tide-blocker-scan.mjs
 //
 // Common flags: --store <sqlite path> (fixture / offline), --now <epoch-ms>,
@@ -23,10 +24,11 @@ import {
   parseAddress,
   formatAddress,
   createEnvelope,
-  canTransition,
   summarizeInbox,
 } from "../lib/agent-message.js";
+import { buildReplyEnvelope } from "../lib/agent-message-center.js";
 import { openAgentMessageDb, createAgentMessageStore } from "../lib/agent-message-store.js";
+import { promoteResolvedMessage } from "../lib/agent-message-promote.js";
 
 const BOOL_FLAGS = new Set(["json", "overdue", "dry-run", "help"]);
 const USAGE_CODES = new Set([
@@ -49,7 +51,8 @@ const USAGE_TEXT = `facet msg — Facet agent messages (facet-agent-message/v0)
   list [--state <s>] [--to <addr>] [--overdue] [--limit N]
   ack <id> [--by <addr>]
   reply <id> --from <addr> [--body <b>] [--title <t>]
-  resolve <id> [--by <addr>] [--note <text>]
+  resolve <id> [--by <addr>] [--note <text>]    结案 + 尝试晋升永忆（输出 promotion）
+  promote <id>                                 重试晋升（幂等；无永忆配置 skipped=no_memory_config）
   scan [--since ms|iso] [--to role:tide-steward] [--from role:tide-worker] [--dry-run]
 common: --store <sqlite path> · --now <epoch-ms> · --json`;
 
@@ -192,10 +195,27 @@ export async function msgMain(argv, { stdout = process.stdout, stderr = process.
       if (!id) throw new AgentMessageError("missing_flag", `missing message id: msg ${sub} <id>`);
       const { store, backend } = openStore(args, env);
       const by = cleanAddress(args.by || env.FACET_AGENT_ID || "role:tide-steward", "by");
-      const message = sub === "ack"
-        ? store.transition(id, "acked", { by, now })
-        : store.transition(id, "resolved", { by, now, note: args.note ?? null });
-      write(stdout, { ok: true, backend, message });
+      if (sub === "ack") {
+        const message = store.transition(id, "acked", { by, now });
+        write(stdout, { ok: true, backend, message });
+        return 0;
+      }
+      const message = store.transition(id, "resolved", { by, now, note: args.note ?? null });
+      // 结案之后才尝试晋升：promotion 永不影响 resolve 的成功（degrade-open，见 design §3.4）。
+      const promotion = await promoteResolvedMessage(message, { env, now });
+      write(stdout, { ok: true, backend, message, promotion });
+      return 0;
+    }
+
+    if (sub === "promote") {
+      const id = args._[1];
+      if (!id) throw new AgentMessageError("missing_flag", "missing message id: msg promote <id>");
+      const { store, backend } = openStore(args, env);
+      const message = store.getById(id);
+      if (!message) throw new AgentMessageError("not_found", `no message ${id}`);
+      // 幂等：已晋升的返回 skipped=already_promoted；非候选 skipped=not_eligible。
+      const promotion = await promoteResolvedMessage(message, { env, now });
+      write(stdout, { ok: true, backend, id, state: message.state, promotion });
       return 0;
     }
 
@@ -205,31 +225,16 @@ export async function msgMain(argv, { stdout = process.stdout, stderr = process.
       const { store, backend } = openStore(args, env);
       const parent = store.getById(id);
       if (!parent) throw new AgentMessageError("not_found", `no message ${id}`);
-      if (!canTransition(parent.state, "answered")) {
-        throw new AgentMessageError("illegal_transition", `cannot reply to message in state ${parent.state} (${id})`);
-      }
       const from = cleanAddress(args.from || env.FACET_AGENT_ID || "role:tide-steward", "from");
-      const replyEnv = createEnvelope(
-        {
-          from,
-          to: formatAddress(parent.from),
-          form: "notice",
-          title: args.title || `Re: ${parent.title}`,
-          body: args.body ?? "",
-          refs: parent.refs,
-          replyTo: parent.id,
-          threadId: parent.threadId,
-          escalateTo: parent.escalateTo ? formatAddress(parent.escalateTo) : undefined,
-        },
-        { now },
-      );
-      const res = store.insert(replyEnv);
-      const updatedParent = store.transition(parent.id, "answered", { by: from, now });
-      write(stdout, { ok: true, backend, created: res.created, reply: res.message, parent: updatedParent });
+      // Same helper the HTTP route uses (one reply envelope + one atomic
+      // insert/parent-transition path, no duplicate state-machine logic).
+      const replyEnv = buildReplyEnvelope(parent, { from, body: args.body ?? "", title: args.title || null, now });
+      const res = store.reply(parent.id, replyEnv, { by: from, now });
+      write(stdout, { ok: true, backend, created: res.created, reply: res.reply, parent: res.parent });
       return 0;
     }
 
-    throw new AgentMessageError("unknown_subcommand", `unknown subcommand ${JSON.stringify(sub)}; try: send|inbox|list|ack|reply|resolve|scan`);
+    throw new AgentMessageError("unknown_subcommand", `unknown subcommand ${JSON.stringify(sub)}; try: send|inbox|list|ack|reply|resolve|promote|scan`);
   } catch (err) {
     const code = err instanceof AgentMessageError ? err.code : "internal_error";
     const exitCode = USAGE_CODES.has(code) ? 2 : 1;
