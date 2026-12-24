@@ -12,6 +12,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  DECOMMISSION_EVIDENCE_KEYS,
+  DECOMMISSION_REQUIRED_GATES,
   GATE_KEYS,
   LEDGER_PATH,
   REQUIRED_FACES,
@@ -39,6 +41,13 @@ const LEDGER_FIXTURE = [
 ].join('\n');
 
 const LEDGER_PRESENT = existsSync(LEDGER_ABS);
+// "now" for every real-ledger test is the ledger's own collection date, not a
+// hard-coded past date: v2 facts were re-measured on 2026-12-24, and pinning
+// the old 2026-12-11 date checked freshness against a date BEFORE the
+// measurement (future-dated facts have a negative age and could never trip
+// E_STALE_FACT, so a stale v2 fact would have passed the gate unnoticed).
+const LEDGER_DAY = (LEDGER_PRESENT && ledgerModel().collected_at) || '2026-12-11';
+const LEDGER_NOW = new Date(`${LEDGER_DAY}T00:00:00Z`);
 
 function readLedger() {
   return existsSync(LEDGER_ABS) ? readFileSync(LEDGER_ABS, 'utf8') : LEDGER_FIXTURE;
@@ -53,7 +62,7 @@ function ledgerModel() {
 // Deep clone so a mutation in one case cannot leak into the next.
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
-function codesFor(model, now = '2026-12-11') {
+function codesFor(model, now = LEDGER_DAY) {
   return validateLedger(model, { now: new Date(`${now}T00:00:00Z`) }).errors.map((error) => error.code);
 }
 
@@ -62,10 +71,65 @@ function runCli(args) {
 }
 
 test('the real ledger passes the gate at its collection date', { skip: !LEDGER_PRESENT && 'prose face absent from public snapshot (machine-block fixture still runs below)' }, () => {
-  const { errors, stats } = checkLedgerText(readLedger(), { now: new Date('2026-12-11T00:00:00Z') });
+  const { errors, stats } = checkLedgerText(readLedger(), { now: LEDGER_NOW });
   assert.deepEqual(errors, [], `real ledger must be clean: ${JSON.stringify(errors, null, 2)}`);
+  // Spec Scenario「真台账机检 rc=0」：6 faces, 20 routes, 9 facts。
   assert.equal(stats.faces, REQUIRED_FACES.length);
-  assert.ok(stats.routes >= 20, `attributed routes recorded: ${stats.routes}`);
+  assert.equal(stats.routes, 20, `attributed routes recorded: ${stats.routes}`);
+  assert.equal(stats.facts, 9, `facts recorded: ${stats.facts}`);
+
+  // Spec Scenario「六面随宿主 decommissioned 且机检通过」：六面状态均为 decommissioned，
+  // decommission.status=completed 且六个证据键齐备（蓝图 A3 的 then 子句）。
+  const model = ledgerModel();
+  assert.equal(model.schema, 'registry-retirement-ledger/v2');
+  for (const face of model.faces) {
+    assert.equal(face.status, 'decommissioned', `face ${face.id} must be decommissioned`);
+    for (const key of DECOMMISSION_REQUIRED_GATES) {
+      assert.equal(face.gates?.[key], true, `face ${face.id} required gate "${key}" must be true`);
+    }
+  }
+  assert.equal(model.decommission?.status, 'completed');
+  for (const key of DECOMMISSION_EVIDENCE_KEYS) {
+    const value = model.decommission.evidence?.[key];
+    assert.ok(
+      typeof value === 'string' && value.trim() !== '',
+      `decommission.evidence.${key} must be a non-empty string, got ${JSON.stringify(value)}`,
+    );
+  }
+  // A3：旧 mongo 数据有导出 + sha256 + restore 演练 0 失败；拆底座三证与 decommission 证据同源。
+  assert.equal(model.base_teardown?.decision, 'allowed');
+  for (const key of ['mongo_export', 'mongo_sha256', 'restore_drill']) {
+    assert.ok(model.base_teardown.evidence?.[key], `base_teardown.evidence.${key} must be recorded`);
+  }
+  assert.match(model.decommission.evidence.mongo_sha256, /^[0-9a-f]{64}$/);
+  assert.equal(model.base_teardown.evidence.mongo_sha256, model.decommission.evidence.mongo_sha256);
+  assert.match(model.decommission.evidence.restore_drill, /0\s*failed/i);
+
+  // tasks 1.2：每条事实的 source 必须落到证据档案里真实存在的 F<n> 小节。
+  const evidenceRel = 'docs/registry-retirement-evidence-2026-12-24.md';
+  const evidencePath = join(ROOT, evidenceRel);
+  assert.ok(existsSync(evidencePath), `evidence archive missing: ${evidenceRel}`);
+  const evidence = readFileSync(evidencePath, 'utf8');
+  const facts = ledgerModel().facts;
+  const cited = new Set();
+  for (const fact of facts) {
+    const match = /^docs\/registry-retirement-evidence-2026-12-24\.md#(f\d+)$/i.exec(fact.source ?? '');
+    assert.ok(match, `fact ${fact.id} source must point into ${evidenceRel}: ${fact.source}`);
+    const section = match[1].slice(1);
+    assert.match(evidence, new RegExp(`^##\\s+F${section}\\b`, 'mi'), `evidence archive has no section for fact ${fact.id}`);
+    cited.add(section);
+  }
+  assert.equal(cited.size, facts.length, 'each fact must cite its own evidence section');
+
+  // tasks 1.5 / D13：台账与证据档案都含节点名/tailnet IP，必须同时在公开快照排除表里
+  //（否则禁品扫描红）。快照器本体在公开快照里也被排除（缺席即在此树不可判），守卫同 snapshot parity。
+  const builderPath = join(ROOT, 'scripts/make-public-snapshot.mjs');
+  if (existsSync(builderPath)) {
+    const builderSrc = readFileSync(builderPath, 'utf8');
+    for (const rel of [LEDGER_PATH, evidenceRel]) {
+      assert.ok(builderSrc.includes(`"${rel}"`), `make-public-snapshot.mjs EXCLUDE_PATHS must list ${rel}`);
+    }
+  }
 });
 
 test('the real ledger names all six faces as table rows', { skip: !LEDGER_PRESENT && 'prose face absent from public snapshot (machine-block fixture still runs below)' }, () => {
@@ -83,7 +147,7 @@ test('the real ledger names all six faces as table rows', { skip: !LEDGER_PRESEN
 test('negative 1: a missing face is red and named', () => {
   const model = ledgerModel();
   model.faces = model.faces.filter((face) => face.id !== 'a2a_discovery');
-  const errors = validateLedger(model, { now: new Date('2026-12-11T00:00:00Z') }).errors;
+  const errors = validateLedger(model, { now: LEDGER_NOW }).errors;
   const missing = errors.find((error) => error.code === 'E_FACE_MISSING');
   assert.ok(missing, 'E_FACE_MISSING expected');
   assert.match(missing.message, /a2a_discovery/);
@@ -111,7 +175,7 @@ test('negative 3: a retired face with a gate item missing is red', () => {
 test('negative 4: a fact older than 7 days forces re-measurement', () => {
   const model = ledgerModel();
   model.facts[0].collected_at = '2026-11-01';
-  const errors = validateLedger(model, { now: new Date('2026-12-11T00:00:00Z') }).errors;
+  const errors = validateLedger(model, { now: LEDGER_NOW }).errors;
   const stale = errors.find((error) => error.code === 'E_STALE_FACT');
   assert.ok(stale, 'E_STALE_FACT expected');
   assert.match(stale.message, new RegExp(model.facts[0].id));
@@ -134,16 +198,22 @@ test('deleting one table row is red (E_TABLE_ROW_MISSING)', { skip: !LEDGER_PRES
     .split('\n')
     .filter((line) => !line.startsWith('| 5 | `mcp_gateway`'))
     .join('\n');
-  const { errors } = checkLedgerText(text, { now: new Date('2026-12-11T00:00:00Z') });
+  const { errors } = checkLedgerText(text, { now: LEDGER_NOW });
   const drift = errors.find((error) => error.code === 'E_TABLE_ROW_MISSING');
   assert.ok(drift, `E_TABLE_ROW_MISSING expected, got ${errors.map((e) => e.code).join(',')}`);
   assert.match(drift.message, /mcp_gateway/);
 });
 
-test('a table rank that disagrees with the machine block is red', { skip: !LEDGER_PRESENT && 'prose face absent from public snapshot' }, () => {
+test('a table rank or status that disagrees with the machine block is red', { skip: !LEDGER_PRESENT && 'prose face absent from public snapshot' }, () => {
   const text = readLedger().replace('| 1 | `catalog_read`', '| 4 | `catalog_read`');
-  const { errors } = checkLedgerText(text, { now: new Date('2026-12-11T00:00:00Z') });
+  const { errors } = checkLedgerText(text, { now: LEDGER_NOW });
   assert.ok(errors.some((error) => error.code === 'E_TABLE_RANK'));
+  const statusText = readLedger().replace('| decommissioned | F3,F5 |', '| pending | F3,F5 |');
+  assert.notEqual(statusText, readLedger(), 'ledger must contain the audit_ledger status cell');
+  const statusErrors = checkLedgerText(statusText, { now: LEDGER_NOW }).errors;
+  const drift = statusErrors.find((error) => error.code === 'E_TABLE_STATUS');
+  assert.ok(drift, `E_TABLE_STATUS expected, got ${statusErrors.map((e) => e.code).join(',')}`);
+  assert.match(drift.message, /audit_ledger/);
 });
 
 // ── the rest of the contract ───────────────────────────────────────────────
@@ -200,8 +270,10 @@ test('v2: a decommissioned face with an unwaived false gate is red', { skip: !LE
   const model = ledgerModel();
   const catalog = model.faces.find((face) => face.id === 'catalog_read');
   catalog.gates_waived = []; // seven_day_zero=false 还在，但没给理由
-  const codes = codesFor(model);
-  assert.ok(codes.includes('E_DECOMMISSION_UNWAIVED'), `E_DECOMMISSION_UNWAIVED expected, got ${codes.join(',')}`);
+  const errors = validateLedger(model, { now: LEDGER_NOW }).errors;
+  const unwaived = errors.find((error) => error.code === 'E_DECOMMISSION_UNWAIVED');
+  assert.ok(unwaived, `E_DECOMMISSION_UNWAIVED expected, got ${errors.map((e) => e.code).join(',')}`);
+  assert.match(unwaived.message, /catalog_read/, 'the offending face must be named');
 });
 
 test('v2: a decommissioned face cannot waive the four evidence gates', { skip: !LEDGER_PRESENT && 'prose face absent from public snapshot' }, () => {
@@ -209,8 +281,28 @@ test('v2: a decommissioned face cannot waive the four evidence gates', { skip: !
   const gateway = model.faces.find((face) => face.id === 'mcp_gateway');
   gateway.gates.capability_probe = false;
   gateway.gates_waived = [...(gateway.gates_waived ?? []), { gate: 'capability_probe', reason: '想省事' }];
-  const codes = codesFor(model);
-  assert.ok(codes.includes('E_GATE_MISSING'), `E_GATE_MISSING expected, got ${codes.join(',')}`);
+  const errors = validateLedger(model, { now: LEDGER_NOW }).errors;
+  const blocked = errors.find((error) => error.code === 'E_DECOMMISSION');
+  assert.ok(blocked, `E_DECOMMISSION expected, got ${errors.map((e) => e.code).join(',')}`);
+  assert.match(blocked.message, /mcp_gateway/);
+  assert.match(blocked.message, /capability_probe/);
+  // 同一 Scenario 的另一半：completed 的 decommission 少任一证据键 → E_DECOMMISSION_EVIDENCE（点名缺键）。
+  const missingEvidence = ledgerModel();
+  delete missingEvidence.decommission.evidence.rollback_anchor;
+  const missingErrors = validateLedger(missingEvidence, { now: LEDGER_NOW }).errors;
+  const evidenceError = missingErrors.find((error) => error.code === 'E_DECOMMISSION_EVIDENCE');
+  assert.ok(evidenceError, `E_DECOMMISSION_EVIDENCE expected, got ${missingErrors.map((e) => e.code).join(',')}`);
+  assert.match(evidenceError.message, /rollback_anchor/);
+  // Spec Scenario「缺证据键被拒」：校验器非零退出并输出 E_DECOMMISSION_EVIDENCE（走 CLI 判事环）。
+  const dir = mkdtempSync(join(tmpdir(), 'registry-retirement-'));
+  const path = join(dir, 'ledger.md');
+  const text = readLedger().replace('"rollback_anchor": "F8"', '"rollback_anchor": ""');
+  assert.notEqual(text, readLedger(), 'fixture must contain the rollback_anchor evidence line');
+  writeFileSync(path, text);
+  const cli = runCli(['--ledger', path, '--now', LEDGER_DAY]);
+  assert.equal(cli.status, 1, cli.stdout + cli.stderr);
+  assert.match(cli.stdout, /E_DECOMMISSION_EVIDENCE/);
+  assert.match(cli.stdout, /rollback_anchor/);
 });
 
 test('v2: decommissioned faces without a completed decommission block are red', { skip: !LEDGER_PRESENT && 'prose face absent from public snapshot' }, () => {
@@ -218,17 +310,129 @@ test('v2: decommissioned faces without a completed decommission block are red', 
   delete model.decommission;
   const codes = codesFor(model);
   assert.ok(codes.includes('E_DECOMMISSION'), `E_DECOMMISSION expected, got ${codes.join(',')}`);
+  // completed 块的 decided_at / summary / successor 缺一即红并点名该字段。
+  for (const key of ['decided_at', 'summary', 'successor']) {
+    const incomplete = ledgerModel();
+    delete incomplete.decommission[key];
+    const errors = validateLedger(incomplete, { now: LEDGER_NOW }).errors;
+    assert.ok(
+      errors.some((error) => error.code === 'E_DECOMMISSION' && new RegExp(key).test(error.message)),
+      `completed decommission missing ${key} must be red and named: ${errors.map((e) => e.code).join(',')}`,
+    );
+  }
+  // completed 的整栈 decommission 不允许还有未关闭面：拉一面回 pending 即红并点名该面。
+  const openFace = ledgerModel();
+  openFace.faces.find((face) => face.id === 'egress_auth').status = 'pending';
+  const openErrors = validateLedger(openFace, { now: LEDGER_NOW }).errors;
+  assert.ok(
+    openErrors.some((error) => error.code === 'E_DECOMMISSION' && /egress_auth/.test(error.message)),
+    `completed decommission with an open face must be red and named: ${openErrors.map((e) => e.code).join(',')}`,
+  );
 });
 
-test('base teardown is refused without export evidence even when all faces are closed', () => {
+test('base teardown is refused without export evidence even when all faces are closed', { skip: !LEDGER_PRESENT && 'prose face absent from public snapshot' }, () => {
+  // 正对照：真台账六面 decommissioned + completed decommission + base_teardown 三证齐备 → 无 E_BASE_TEARDOWN。
+  const clean = validateLedger(ledgerModel(), { now: LEDGER_NOW }).errors;
+  assert.equal(
+    clean.filter((error) => error.code === 'E_BASE_TEARDOWN').length,
+    0,
+    `allowed teardown must be clean: ${JSON.stringify(clean)}`,
+  );
+  // Spec Scenario「允许拆底座前须有恢复三证」：只缺 restore_drill 一证即红并点名缺失字段。
   const model = ledgerModel();
+  delete model.base_teardown.evidence.restore_drill;
+  const errors = validateLedger(model, { now: LEDGER_NOW }).errors;
+  const missing = errors.find((error) => error.code === 'E_BASE_TEARDOWN');
+  assert.ok(missing, `E_BASE_TEARDOWN expected, got ${errors.map((e) => e.code).join(',')}`);
+  assert.match(missing.message, /restore_drill/);
+  // 三证全空同样被拒（三条 E_BASE_TEARDOWN，逐证点名）。
+  const empty = ledgerModel();
+  empty.base_teardown = { decision: 'allowed', evidence: {} };
+  const emptyErrors = validateLedger(empty, { now: LEDGER_NOW }).errors.filter((error) => error.code === 'E_BASE_TEARDOWN');
+  assert.equal(emptyErrors.length, 3, `three missing evidences must each be named: ${JSON.stringify(emptyErrors)}`);
+});
+
+// v2 证据值本身也要可判：占位值（abc / 没写 0 failed）与「拆底座引用另一份 dump」必须红。
+// 不依赖真台账（真台账在公开快照里被排除），两种检出里都跑。
+function buildV2CloseoutModel() {
+  const day = '2026-12-24';
+  const sha = 'b805717abd01042fab775f572c9c7e28f5baa23de2d4efcf5c1cebf32de6d2d6';
+  const model = buildFixture();
+  model.collected_at = day;
+  for (const fact of model.facts) fact.collected_at = day;
   for (const face of model.faces) {
-    if (face.id === 'audit_ledger') continue;
-    face.status = 'retired';
-    for (const key of GATE_KEYS) face.gates[key] = true;
+    face.status = 'decommissioned';
+    face.gates = Object.fromEntries(GATE_KEYS.map((key) => [key, true]));
   }
-  model.base_teardown = { decision: 'allowed', evidence: {} };
-  assert.ok(codesFor(model).includes('E_BASE_TEARDOWN'));
+  model.faces.find((face) => face.id === 'quota_mgmt').execution_face.gap_recorded = true;
+  model.decommission = {
+    status: 'completed',
+    decided_at: day,
+    summary: 'whole-stack decommission fixture',
+    successor: 'fd-mcp-gateway',
+    evidence: {
+      cutover_probe: 'F2',
+      consumers_scan: 'F4',
+      mongo_export: 'mcp_registry-2026-12-24.archive.gz',
+      mongo_sha256: sha,
+      restore_drill: '2312451 document(s) restored successfully. 0 document(s) failed to restore.',
+      rollback_anchor: 'F8',
+    },
+  };
+  model.base_teardown = {
+    decision: 'allowed',
+    evidence: { mongo_export: 'dump.gz', mongo_sha256: sha, restore_drill: '2026-12-24: 0 failed' },
+  };
+  return model;
+}
+
+test('v2: closeout evidence must be checkable, not a placeholder', () => {
+  const now = new Date('2026-12-24T00:00:00Z');
+  assert.deepEqual(validateLedger(buildV2CloseoutModel(), { now }).errors, []);
+
+  // 占位 sha256（非 64 位小写 hex）：decommission 证据与拆底座三证各自报红并点名字段。
+  const placeholder = buildV2CloseoutModel();
+  placeholder.decommission.evidence.mongo_sha256 = 'abc';
+  placeholder.base_teardown.evidence.mongo_sha256 = 'abc';
+  const shaErrors = validateLedger(placeholder, { now }).errors;
+  assert.ok(shaErrors.some((e) => e.code === 'E_DECOMMISSION_EVIDENCE' && e.field === 'mongo_sha256'));
+  assert.ok(shaErrors.some((e) => e.code === 'E_BASE_TEARDOWN' && e.field === 'mongo_sha256'));
+
+  // restore_drill 没写 0 failed（或写了 "10 failed" 这种非零）：同样红。
+  const noDrill = buildV2CloseoutModel();
+  noDrill.decommission.evidence.restore_drill = 'F6: restored somehow';
+  noDrill.base_teardown.evidence.restore_drill = '10 failed';
+  const drillErrors = validateLedger(noDrill, { now }).errors;
+  assert.ok(drillErrors.some((e) => e.code === 'E_DECOMMISSION_EVIDENCE' && e.field === 'restore_drill'));
+  assert.ok(drillErrors.some((e) => e.code === 'E_BASE_TEARDOWN' && e.field === 'restore_drill'));
+
+  // 拆底座引用的 dump 与 decommission 记录的不是同一份（sha256 不等）：红。
+  const otherDump = buildV2CloseoutModel();
+  otherDump.base_teardown.evidence.mongo_sha256 = 'f'.repeat(64);
+  const mismatch = validateLedger(otherDump, { now }).errors;
+  assert.ok(mismatch.some((e) => e.code === 'E_BASE_TEARDOWN' && /same dump/.test(e.message)));
+
+  // 占位容器（{} / []）不是证据或摘要：同样红并点名字段。
+  const emptyContainers = buildV2CloseoutModel();
+  emptyContainers.decommission.evidence.cutover_probe = {};
+  emptyContainers.decommission.evidence.mongo_export = [];
+  emptyContainers.decommission.summary = {};
+  emptyContainers.decommission.successor = {};
+  const containerErrors = validateLedger(emptyContainers, { now }).errors;
+  assert.ok(containerErrors.some((e) => e.code === 'E_DECOMMISSION_EVIDENCE' && e.field === 'cutover_probe'));
+  assert.ok(containerErrors.some((e) => e.code === 'E_DECOMMISSION_EVIDENCE' && e.field === 'mongo_export'));
+  assert.ok(containerErrors.some((e) => e.code === 'E_DECOMMISSION' && /summary/.test(e.message)));
+  assert.ok(containerErrors.some((e) => e.code === 'E_DECOMMISSION' && /successor/.test(e.message)));
+
+  // 未来日期的「事实」不会触发 E_STALE_FACT（负年龄），必须自己红并点名事实 id；
+  // 1 天内的时区偏差不算未来（collected_at 是 date-only，now 可在任意时区）。
+  const future = buildV2CloseoutModel();
+  future.facts[0].collected_at = '2026-12-30';
+  const futureErrors = validateLedger(future, { now }).errors;
+  assert.ok(futureErrors.some((e) => e.code === 'E_FACT_FUTURE' && /F1/.test(e.message)));
+  const skew = buildV2CloseoutModel();
+  skew.facts[0].collected_at = '2026-12-25';
+  assert.equal(validateLedger(skew, { now }).errors.filter((e) => e.code === 'E_FACT_FUTURE').length, 0);
 });
 
 test('a fact without a command or collection date is untraceable', () => {
@@ -249,9 +453,10 @@ test('an empty ledger is "cannot judge", not a pass', () => {
 // ── CLI contract ───────────────────────────────────────────────────────────
 
 test('CLI: real ledger exits 0', { skip: !LEDGER_PRESENT && 'CLI is pointed at the excluded internal doc' }, () => {
-  const result = runCli(['--now', '2026-12-11']);
+  const result = runCli(['--now', LEDGER_DAY]);
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /\[scan\].*6 faces/);
+  // Spec Scenario「真台账机检 rc=0」：末行 [scan] 自报 6 faces, 20 routes, 9 facts。
+  assert.match(result.stdout, /\[scan\].*6 faces, 20 routes, 9 facts/);
 });
 
 test('CLI: deleting one ledger row exits 1', { skip: !LEDGER_PRESENT && 'CLI is pointed at the excluded internal doc' }, () => {
@@ -262,7 +467,7 @@ test('CLI: deleting one ledger row exits 1', { skip: !LEDGER_PRESENT && 'CLI is 
     .filter((line) => !line.startsWith('| 2 | `a2a_discovery`'))
     .join('\n');
   writeFileSync(path, text);
-  const result = runCli(['--ledger', path, '--now', '2026-12-11']);
+  const result = runCli(['--ledger', path, '--now', LEDGER_DAY]);
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stdout, /E_TABLE_ROW_MISSING/);
 });

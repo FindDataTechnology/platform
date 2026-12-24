@@ -56,7 +56,7 @@
 
 ## 3. 六项退役闸门（D6）—— 收口时的真实取值
 
-`decommissioned` 面的闸门要求（v2）：`consumers_cleared` / `data_export` / `rollback` / `capability_probe` 必须为真；其余为假时必须给 `gates_waived` 理由。
+`decommissioned` 面的闸门要求（v2）：`consumers_cleared` / `data_export` / `rollback` / `capability_probe` 必须为真；其余为假时必须给 `gates_waived` 理由。`decommission.status=completed` 时六面必须全部已关闭（本台账六面均为 `decommissioned`），否则机检报 `E_DECOMMISSION` 并点名未关闭面。
 
 | 面 | ① 等价物 | ② 消费方清零 | ③ 7 天零流量 | ④ 导出+恢复演练 | ⑤ 回滚锚 | ⑥ 能力面探针 |
 |---|---|---|---|---|---|---|
@@ -136,6 +136,13 @@
 - 回滚锚已记（F8）。
 - auth-server 承载的 `/validate` quota 执行面**未迁移**，随宿主下线 → 记在 §6（known gap），不假装已接住。
 
+机检复核（v2）：证据键必须有内容且可判——`mongo_sha256` 是 64 位小写 hex、`restore_drill` 写明 `0 failed`，
+且 `base_teardown.evidence.mongo_sha256` 必须等于 `decommission.evidence.mongo_sha256`（同一份 dump）；
+占位值（如 `abc`、`done`、空对象 `{}` / 空数组 `[]`）报 `E_DECOMMISSION_EVIDENCE` / `E_BASE_TEARDOWN` 并点名字段；
+`decommission` 的 `summary` / `successor` 若是空容器同样报 `E_DECOMMISSION`。
+事实的 `collected_at` 若领先当前时间超过 1 天（date-only 时区容差），负年龄永远不会触发 `E_STALE_FACT`，
+机检另报 `E_FACT_FUTURE` 并点名事实 id。
+
 拆除边界（**未做，保留回滚窗**）：namespace `mcp-registry` 的清单对象、`mcp-registry-env*` secret、`mongo-dump` PVC、cheap-6 hostPath `/opt/mcp-registry-k8s/mongo` 均保留；建议 2027-01-24 后再评估是否删 ns。
 cheap-1 compose 栈仍未动（原 F9「退役另案」）。
 
@@ -153,7 +160,7 @@ cheap-1 compose 栈仍未动（原 F9「退役另案」）。
 
 ## 7. 机器块
 
-人读表格与下面这块必须一致：删任一侧的一行，`node scripts/check-registry-retirement.mjs` 即 rc 1。
+人读表格与下面这块必须一致：删任一侧的一行，或顺位/状态漂移，`node scripts/check-registry-retirement.mjs` 即 rc 1。
 
 ```json registry-retirement-ledger
 {
