@@ -69,7 +69,7 @@ tasks:
           通知先落账本（假 bus/sink/store，不连网）：
           (A1) handleNotify 调用时，agent_messages 出现一条 form=alert、to=topic:ops.alerts 的消息：title 含 event 与 payload 摘要、refs 含 delivery:<message.id> 与 event:<eventId>、dedupeKey=入参 dedupKey（无则 notify:<message.id>）；
           (A2) 原有 deliver 通道仍收到同一条（顺序：先 insert 账本行、后 deliver；用调用序断言）；
-          (A3) 通道未配置/投递失败（如无 MATTERMOST_WEBHOOK_URL 的 im 通道）→ 不抛错且账本行仍存在；
+          (A3) 通道未配置/投递失败（如未配置 SMTP 的 email 通道；Mattermost 已退役）→ 不抛错且账本行仍存在；
           (A4) 注入 insert 抛错的 store → handleNotify 仍 deliver、不抛，返回体 ledger:{ok:false,error}；
           (A5) 同 dedupKey 两次 handleNotify → agent_messages 只有 1 行且 occurrences=2；
           (A6) import 失败/无 store 时 degrade-open（ledger:{ok:false,...}），不阻塞通知。

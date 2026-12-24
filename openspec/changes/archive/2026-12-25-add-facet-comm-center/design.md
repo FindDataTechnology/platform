@@ -11,7 +11,7 @@
 
 目标：在**不改信封/状态机/表**的前提下，让 `agent_messages` 同时是交流中心的唯一事实来源：读 API 是它的投影，`/comm` 页面是它的人面，通知先写它再 fanout，resolved 结论带锚晋升永忆。
 
-**非目标**：不做实时 IM/websocket（harness 回合制，pull inbox 是对的）；不新建第二张消息表（notification-inbox / broadcast / fleet escalate 仍可并存，后续逐个改成 adapter）；不把对话流灌进知库（知库只由 curator 写定稿页，另立 change）；不在本 change 删 Mattermost。
+**非目标**：不做实时 IM/websocket（harness 回合制，pull inbox 是对的）；不新建第二张消息表（notification-inbox / broadcast / fleet escalate 仍可并存，后续逐个改成 adapter）；不把对话流灌进知库（知库只由 curator 写定稿页，另立 change）；不在本 change 删 Mattermost（已由 `retire-mattermost-native-delivery` 在 2026-12-24 合入 main 完成）。
 
 ## 2. 与世界级基准的对比（benchmark）
 
@@ -33,7 +33,7 @@ agent / Tide 回合 ──facet msg / CLI──▶ agent_messages（唯一账本
      │                                      ▼  │
      │                              server/routes/agent-messages.js ──▶ web /comm（CommCenterPage）
      │                                      ▲
-     ├─ handleNotify ──▶ notify-ledger-bridge（先 insert form=alert to=topic:ops.alerts）──▶ deliver（Mattermost / 其他 sink）
+     ├─ handleNotify ──▶ notify-ledger-bridge（先 insert form=alert to=topic:ops.alerts）──▶ deliver（原生 inbox / email / webhook 等 sink；Mattermost 已退役）
      └─ resolve ──────▶ agent-message-promote ──MCP memory_write_page──▶ 永忆 L1 note（metadata 有 message_id 锚）
 ```
 
@@ -72,7 +72,7 @@ POST /api/agent-messages/:id/reply    {body}                      → {ok:true, 
   - `dedupeKey`: `message.dedupKey`（无则 `notify:<message.id>`，不合并）。
   - store 取 `openAgentMessageDb()` 的默认单例（与 CLI/其他调用同库），注入缝 `{store}` 供测试。
 - 返回 `{ok:true, messageId}` 或 `{ok:false, error}`；**永不 throw**。`handleNotify` 把结果放进返回体 `ledger` 字段（`{ok, messageId?|error?}`）。
-- 不在 `lib/notification-channels` 层写账本：那里是所有 transport 的 fanout（inbox/ws/sse/email/mattermost/webhook），写一次会在多个 channel 下重复；`handleNotify` 是 agent 通知的统一入口。广播 puller 的 `channels.im` 暂不动（另立 adapter），本 change 只收口 `handleNotify`。
+- 不在 `lib/notification-channels` 层写账本：那里是所有 transport 的 fanout（inbox/ws/sse/email/webhook），写一次会在多个 channel 下重复；`handleNotify` 是 agent 通知的统一入口。广播 puller 的 `channels.im` 暂不动（另立 adapter），本 change 只收口 `handleNotify`。
 
 ### 3.4 晋升永忆（`lib/agent-message-promote.js`）
 
@@ -117,4 +117,10 @@ POST /api/agent-messages/:id/reply    {body}                      → {ok:true, 
 
 - 永忆（`yongyi-memory`）：本 change 只写「带锚 L1 note」，不改永忆内核/召回；记忆注入仍走 `fleet-turn-memory` / digest。
 - 知库（`zhiku-*`）：不在此 change；后续由 curator 从交流中心已定稿的结论写 Markdown 页（带 `message_id` 锚），从 `machine-confirmed` 起。
-- 智语（`zhiyu-communication`）：面向客户/团队的人×多智能体房间，与内部交流中心共享 `zhiyu-communication` 蓝图但可见性边界分开，不共用客户房间数据。
+- 智语（`zhiyu-communication`）：面向客户/团队的人×多智能体房间，与内部交流中心共享 `agent-communication` 平台蓝图（2026-12-24 拆蓝图后）但可见性边界分开，不共用客户房间数据。
+
+## 实现后注记（2026-12-25 特殊流程直接接管落地）
+
+- 与 2026-12-24 整体方案对齐：平台蓝图已拆为 `product-blueprints/agent-communication.yaml`（本 change 关联 `us-zc-agent-comm-center` / `us-zc-comm-ledger-first`），`retire-mattermost-native-delivery` 已合 main，因此通知桥的通道口径改为当前原生通道（inbox / email / webhook 等），测试用未配置的 `email` 通道验证 `not_configured` 降级。
+- 评审返修已并入本次实现：`CommCenterPage` 的 `canReply` 与 `TRANSITIONS` 同口径（仅 `open` 可 reply，`acked`/`answered` 不再渲染会被 409 拒的表单）；列表列新增 `refs` 列满足 `spec.md` 列表区展示 refs；`store.reply()` 把「插入 reply + 父消息置 answered」放进同一事务，路由与 CLI 共用 `buildReplyEnvelope()`；`recordNotifyInLedger` 等待 `store.insert()`；Sidebar `comm` 入口按 slug 去重且位置固定在末尾；`from/to` 地址对象统一经 `formatAddr()` 渲染为 `kind:id`。
+- 用户可见面实测：本地以临时 `FACET_ROOT`/`PLATFORM_DATA_DIR` 起 `node server.js`（PORT=3197）→ `POST /api/agent-messages/:id/reply` → `resolve` → `q` 搜索 → `acked` 再 reply 返回 409，`/comm` 在 headless Chrome 中渲染出消息列表与 `role:tide-worker → role:tide-steward`（无 `[object Object]`）。
