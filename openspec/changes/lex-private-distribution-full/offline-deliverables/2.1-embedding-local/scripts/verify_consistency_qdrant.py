@@ -285,6 +285,38 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return 2
         return 1 if problems else 0
 
+    # 正式比对同样先过「样本形状」这一关：抽样不足 / 既有向量维度不符 / 正文为空
+    # 都是「没有可判定的证据」。旧口径只在 --fetch-only 调 assess_fetch，正式通道
+    # 1/10 条样本或空 chunk_text 经假编码器匹配后仍判 ok=True exit 0。
+    problems = assess_fetch(fetched, dim, requested=args.sample_size)
+    if problems:
+        for problem in problems:
+            print(f"[consistency][FAIL] {problem}", file=sys.stderr)
+        if args.report_out:
+            try:
+                _write_report(
+                    args.report_out,
+                    {
+                        "mode": "compare",
+                        "collection": collection,
+                        "summary": {
+                            "total_samples": len(fetched),
+                            "requested": args.sample_size,
+                            "expected_dim": dim,
+                            "problems": problems,
+                            "ok": False,
+                        },
+                        "details": [
+                            {k: v for k, v in row.items() if k != "existing_vector"}
+                            for row in fetched
+                        ],
+                    },
+                )
+            except BlockedError as exc:
+                print(f"[consistency][BLOCKED] {exc}", file=sys.stderr)
+                return 2
+        return 1
+
     try:
         adapter_dir = Path(__file__).resolve().parents[1] / "fd_legal_search_mcp"
         if str(adapter_dir) not in sys.path:

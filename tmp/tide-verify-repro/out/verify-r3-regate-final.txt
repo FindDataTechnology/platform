@@ -1,0 +1,10 @@
+  ci branch point: recorded base 2743ad86f drifted past the lane fork (not an ancestor of 1f55909f1); judging the true branch point 1f55909f1
+bl-add-payment-ledger-infrastructure--verify [blocked] → verdict block (missing: ci,acceptance)
+  file-whitelist: pass — 1 path(s) outside derived scope — recorded, not blocking
+  ci: unknown — no CI run for commit 1f55909f1 yet (nor for its pushed base 1f55909f1) [base recomputed: 2743ad86f → 1f55909f1]
+  acceptance: fail — 1 acceptance item(s) not pass: verify-verdict
+  openspec: pass
+  lint: pass
+  review row: already block (round 1) — no duplicate filed
+  blocked transition skipped: already_blocked
+REGATE_RC=1

@@ -13,6 +13,7 @@ import math
 import os
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -771,6 +772,62 @@ class TestQdrantConsistency(unittest.TestCase):
                 )
         self.assertEqual(code, 2, err)
         self.assertIn("报告写入失败", err)
+
+    def _run_compare(self, points, argv, report_out=None):
+        """正式比对通道（无网络）：假 Qdrant + 假本地编码器（恒返回点内向量）。"""
+        vector = list(points[0]["vector"]) if points else [1.0, 0.0]
+
+        class FakeAdapter:
+            def __init__(self, **kwargs):
+                pass
+
+            def encode_documents(self, texts):
+                return [list(vector) for _ in texts]
+
+        adapter_mod = types.ModuleType("embedding.local_adapter")
+        adapter_mod.LocalEmbeddingAdapter = FakeAdapter
+        pkg = types.ModuleType("embedding")
+        pkg.__path__ = []
+        client = FakeQdrant([{"result": {"points": points, "next_page_offset": None}}])
+        full_argv = list(argv)
+        if report_out is not None:
+            full_argv += ["--report-out", str(report_out)]
+        with mock.patch.object(qdrant, "qclient", return_value=client), \
+             mock.patch.dict(sys.modules, {"embedding": pkg, "embedding.local_adapter": adapter_mod}), \
+             mock.patch.dict(os.environ, {"FDLEX_QDRANT_URL": "http://x", "FDLEX_EMBED_DIM": "2"}, clear=False):
+            return self._run_main(full_argv, {})
+
+    def test_formal_compare_rejects_short_sample(self):
+        # 正式通道旧口径只判「抽到的都过阈值」：--sample-size 10 只抽到 1 条仍 exit 0。
+        points = [{"id": 1, "payload": {"chunk_text": "正文"}, "vector": [1.0, 0.0]}]
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "compare-report.json"
+            code, out, err = self._run_compare(points, ["--sample-size", "10"], report_out=report)
+            self.assertEqual(code, 1, out + err)
+            self.assertIn("抽样不足", err)
+            payload = json.loads(report.read_text(encoding="utf-8"))
+        self.assertEqual(payload["mode"], "compare")
+        self.assertFalse(payload["summary"]["ok"])
+
+    def test_formal_compare_rejects_empty_chunk_text(self):
+        # 空 chunk_text = 没有可重嵌入正文；旧口径照样喂编码器并判一致 exit 0。
+        points = [{"id": 2, "payload": {"chunk_text": ""}, "vector": [1.0, 0.0]}]
+        code, out, err = self._run_compare(points, ["--sample-size", "1"])
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("chunk_text 为空", err)
+
+    def test_formal_compare_greens_on_full_matching_sample(self):
+        points = [
+            {"id": i, "payload": {"chunk_text": "法条正文"}, "vector": [1.0, 0.0]}
+            for i in range(2)
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "compare-report.json"
+            code, out, err = self._run_compare(points, ["--sample-size", "2"], report_out=report)
+            self.assertEqual(code, 0, out + err)
+            payload = json.loads(report.read_text(encoding="utf-8"))
+        self.assertTrue(payload["summary"]["ok"])
+        self.assertEqual(payload["summary"]["passed"], 2)
 
 
 if __name__ == "__main__":

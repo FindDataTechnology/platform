@@ -1,0 +1,71 @@
+✔ client: email resolution, key ownership, liveness probe; degraded without key (25.616709ms)
+[facet-store:packs] backend=sqlite /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/platform-billing-AaQmM1/packs-7iury64b43o.db
+[packs] billing not linked — ignoring pasted billingKeys for this deploy
+[packs] deployment binding prune for cjFREDqtz17sypK-gOx6_A: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+✔ deploy: no sub2api config degrades to keyless; pasted keys are ignored (26.409792ms)
+[facet-store:packs] backend=sqlite /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/platform-billing-AaQmM1/packs-8yvjwx6kaej.db
+[packs] auto-mint failed for bill-agent: sub2api POST /api/v1/admin/users/101/api-keys failed (404)
+[packs] deployment binding prune for mkTebU-XKfG5SJp-gMnqww: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+[packs] llm-key fetched by runner (ref pk_67b9e331e2ce6d75509b4339, agent bill-agent)
+[packs] deployment binding prune for mkTebU-XKfG5SJp-gMnqww: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+[packs] deployment binding prune for mkTebU-XKfG5SJp-gMnqww: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+[packs] llm-key fetched by runner (ref pk_fb433eed35655110163d1cea, agent bill-agent)
+✔ deploy paste flow: no-account 402, key gate, four-layer validation, happy path, distribution (44.492125ms)
+[facet-store:packs] backend=sqlite /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/platform-billing-AaQmM1/packs-pj3xydc4y0r.db
+[packs] deployment binding prune for _n7EDTTPZAwZx1kwOMoGaA: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+[packs] deployment binding prune for _n7EDTTPZAwZx1kwOMoGaA: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+[packs] deployment binding prune for _n7EDTTPZAwZx1kwOMoGaA: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+✔ cutover regression: registry descriptor keeps billing_key_ref across repeated deploys (21.830875ms)
+[facet-store:packs] backend=sqlite /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/platform-billing-AaQmM1/packs-4ss8lfparxx.db
+[packs] deployment binding prune for uu59Hwq4rHZK16ur3qmItQ: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+✔ deploy paste flow: one key cannot bind two agents of the same pack (17.906375ms)
+[facet-store:packs] backend=sqlite /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/platform-billing-AaQmM1/packs-xan2l5lvbl.db
+[packs] deployment binding prune for agcAyu-OPSGS5icVWwIl0A: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+[packs] deployment binding prune for agcAyu-OPSGS5icVWwIl0A: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+✔ binding lifecycle: an agent that stops serving drops its stale binding (16.66225ms)
+[facet-store:packs] backend=sqlite /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/platform-billing-AaQmM1/packs-vis-u17u1j9tlqc.db
+[packs] deployment binding prune for iH4KtHiF5DmzuiHz5WN1cw: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+[packs] deployment binding prune for iH4KtHiF5DmzuiHz5WN1cw: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+✔ private pack: owner sees and deploys; strangers 404 everywhere; admin sees (17.03775ms)
+[facet-store:packs] backend=sqlite /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/platform-billing-AaQmM1/packs-belpgynrf99.db
+✔ billing board: token-or-admin auth; degraded shape without sub2api (7.825416ms)
+[facet-store:packs] backend=sqlite /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/platform-billing-AaQmM1/packs-18zos0sf5cc.db
+[packs] deployment binding prune for Wf6KRkRMMObYpfej-oSbYQ: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+[packs] host-settle wu_chat_1: 3min $0.6 on Wf6KRkRMMObYpfej-oSbYQ/bill-agent (deployer host@x)
+[packs] host-settle wu_chat_2: 1min $0.1 on Wf6KRkRMMObYpfej-oSbYQ/bill-agent (deployer host@x)
+[packs] host-settle wu_chat_3: 1min $0.1 on Wf6KRkRMMObYpfej-oSbYQ/bill-agent (deployer host@x)
+✔ host-settle: gate, shape, happy path, idempotent replay, degraded 503, unkeyed 404 (17.28175ms)
+[facet-store:packs] backend=sqlite /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/platform-billing-AaQmM1/packs-xr1a3ecer3.db
+[packs] deployment binding prune for H7M33qDWN2QQ5CXB1Lnx3Q: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+✔ host-settle: a keyless deployment answers 409 NO_BILLING_KEY, not a deduction (9.94425ms)
+[facet-store:packs] backend=sqlite /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/platform-billing-AaQmM1/packs-4oc90szwk9b.db
+✔ host-settle: an agent with no deployment row at all still answers 404 (7.145625ms)
+[facet-store:packs] backend=sqlite /var/folders/rp/2v4sddsn10vg4z9sljcz87sh0000gn/T/platform-billing-AaQmM1/packs-gx3tubx9hfk.db
+[packs] deployment binding prune for bstx7M164el83Ik7J1zKyw: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+[packs] deployment binding prune for bstx7M164el83Ik7J1zKyw: connector_not_configured revoked=0 failed=0
+[agent-serving] port-occupancy listing failed (registry GET /api/agents failed (404)) — collision detection degraded to pure hash for this deploy; a taken slot may surface as a runner-side listener bind failure
+[packs] host-settle wu_multi_1: 2min $1 on bstx7M164el83Ik7J1zKyw/bill-agent (deployer b@x)
+✔ host-settle: multiple deployers — deployed_by picks the payer, never the oldest (20.370791ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 237.728125

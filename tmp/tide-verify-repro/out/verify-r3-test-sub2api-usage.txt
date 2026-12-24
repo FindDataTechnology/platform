@@ -1,0 +1,19 @@
+✔ endpoint is derived from the LLM origin (0.476ms)
+✔ the admin key selects the admin usage door (1.219709ms)
+✔ a card window spans its history times plus the settlement grace (0.146458ms)
+✔ rows are attributed to the one card whose window contains them (0.171917ms)
+✔ an overlapping row is ambiguous and not attributed (0.082625ms)
+✔ readUsageWindow asks for newest-first so a capped crawl reaches recent rows (0.159709ms)
+✔ readUsageWindow authenticates, pages, and filters to the exact window (0.21325ms)
+✔ metering mode: explicit none wins; admin key implies sub2api (0.068667ms)
+✔ a non-200 usage read throws (caller then reports unknown) (0.284084ms)
+✔ cached reader fetches once within the TTL (0.289875ms)
+✔ concurrent reads share one in-flight fetch (0.770375ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1508.553541

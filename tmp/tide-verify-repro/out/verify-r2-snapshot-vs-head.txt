@@ -1,0 +1,41 @@
+=== gh run view 51497128058 ===
+8f23ec1f08357e1ae5c4313ad4f5b8505fb18e68
+failure
+dsh contracts (matrix scratch tree)	success
+lint → contracts → typecheck → locales → build	success
+ci tier plan (ci-path-tiered-gates)	success
+e2e (shard 2/4)	success
+e2e (shard 4/4)	success
+e2e (shard 1/4)	success
+e2e (shard 3/4)	success
+unit (shard 7/8)	failure
+unit (shard 5/8)	success
+unit (shard 6/8)	failure
+unit (shard 3/8)	success
+unit (shard 1/8)	failure
+unit (shard 2/8)	success
+unit (shard 8/8)	success
+unit (shard 4/8)	success
+unit (shards cover the whole suite)	success
+e2e (all shards — flake budget + lane coverage)	success
+=== snapshot 938524f7fb vs HEAD diff ===
+ fd-infra-deploy/docs/edge-caddyfile.md             | 230 ++++++
+ .../10-tailscale-bind-readiness.conf               |  43 ++
+ fd-infra-deploy/tools/edge_caddy_boot_probe.py     | 785 +++++++++++++++++++++
+ .../notes/verify-1798081268755.md                  |  15 +
+ .../notes/verify-20261224-105951.md                | 306 ++++++++
+ .../notes/steward-merge.md                         |  28 +-
+ .../notes/implement-20261224-round80.md            |  46 ++
+ .../changes/blueprint-authoring-skills/proposal.md |   4 +-
+ .../changes/blueprint-authoring-skills/tasks.md    |   5 +
+ openspec/changes/fix-slice-operator-band/tasks.md  |   7 +
+ .../notes/review-verify-block-round2.md            | 101 +++
+ .../notes/verify-1798082447080.md                  |  15 +
+ 12 files changed, 1582 insertions(+), 3 deletions(-)
+=== payment source diffs (expect none) ===
+(none)
+=== blob parity ===
+fd-payments/src/service.js HEAD=fba64607 snapshot=fba64607
+fd-payments/src/usage.js HEAD=115aa43c snapshot=115aa43c
+gateway/market.js HEAD=b18d66da snapshot=b18d66da
+lib/sub2api-admin.js HEAD=94a498fd snapshot=94a498fd

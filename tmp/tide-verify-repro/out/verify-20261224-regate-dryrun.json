@@ -1,0 +1,93 @@
+{
+  "taskId": "bl-add-payment-ledger-infrastructure--verify",
+  "status": "ready",
+  "gate": {
+    "ok": false,
+    "verdict": "block",
+    "checks": [
+      {
+        "id": "file-whitelist",
+        "status": "pass",
+        "reason": "1 path(s) outside derived scope — recorded, not blocking",
+        "evidence": {
+          "outside": [
+            ".facet-acp-sessions.json"
+          ],
+          "outsideTotal": 1,
+          "outsideTruncated": false
+        }
+      },
+      {
+        "id": "ci",
+        "status": "unknown",
+        "reason": "no CI run for commit 1f55909f1 yet (nor for its pushed base 1f55909f1)",
+        "evidence": {
+          "status": "unknown",
+          "reason": "no CI run for commit 1f55909f1 yet (nor for its pushed base 1f55909f1)",
+          "resolvedVia": null,
+          "judged": "1f55909f1473f5e10a8ab1b126569e44cd6917d1",
+          "snapshotPin": null
+        }
+      },
+      {
+        "id": "acceptance",
+        "status": "fail",
+        "reason": "1 acceptance item(s) not pass: verify-verdict",
+        "evidence": {
+          "items": [
+            {
+              "id": "verify-verdict",
+              "status": "fail",
+              "evidence": "file-contains openspec/changes/add-payment-ledger-infrastructure/notes/verify.md contains \"verdict: pass\" (substring not found)"
+            }
+          ],
+          "codeable": [
+            {
+              "id": "verify-verdict",
+              "status": "fail",
+              "evidence": "file-contains openspec/changes/add-payment-ledger-infrastructure/notes/verify.md contains \"verdict: pass\" (substring not found)"
+            }
+          ],
+          "pending": []
+        }
+      },
+      {
+        "id": "openspec",
+        "status": "pass",
+        "reason": null,
+        "evidence": {
+          "status": "pass",
+          "output": "valid"
+        }
+      },
+      {
+        "id": "lint",
+        "status": "pass",
+        "reason": null,
+        "evidence": {
+          "status": "pass",
+          "reason": null,
+          "evidence": {
+            "workspace": "/Users/chengsishi/finddata/paas-tide-pump-wt-drive-add-payment-ledger-infrastructure-wt",
+            "files": [],
+            "errors": [],
+            "warnings": 0
+          }
+        }
+      }
+    ],
+    "missing": [
+      "ci",
+      "acceptance"
+    ],
+    "inapplicable": [],
+    "envGatedPending": null,
+    "codeableVerified": false,
+    "taskId": "bl-add-payment-ledger-infrastructure--verify"
+  },
+  "review": null,
+  "settled": null,
+  "blocked": null,
+  "dryRun": true,
+  "landingProof": null
+}

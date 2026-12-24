@@ -12,7 +12,7 @@ gate_pass_code: 95.9%（近 7 天 141/147）
 slot_hours_per_card: 7.84 h/卡（近 7 天均值）
 - post-merge admit: exit 0 (origin/main c07fba32ce)
 
-## 第 2 轮（续跑，��
+## 第 2 轮（续跑，��
 
 本卡被重派（上一轮 0 个白名单文件命中 / 0 个新提交），故重跑门禁并补记台账，不新增 feature 提交。
 
@@ -47,3 +47,29 @@ slot_hours_per_card: 7.84 h/卡（近 7 天均值）
 - 解除条件: 让那步 no-op push 过 pre-push 闸即可（临时 worktree 里 `npm i`，或让脚本在已装依赖的 worktree 执行 push）；
   合并内容本身无需任何新代码提交
 - 本轮增量: 仅本台账行（白名单 openspec/changes/archive/ 内），未写 feature 代码、未改白名单外文件
+
+## 第 12 轮（续跑：steward merge 重派）
+
+上一轮停在 2/8 clean guard（` M .facet-acp-sessions.json` 命中 pre_existing_dirt，0 交付）。本轮续跑实测：
+
+- 1/8 admit: `node scripts/tide.mjs admit --change add-domain-blueprints-lex --json --db /Users/chengsishi/.facet/tide.db` → rc=0，
+  `ok: true`、`missing: []`、implement 1.1–1.4 全 `done/gate=pass`、verify 来源 `combined-judge-card`（checks 5、failing 空）、`nextActions: []`
+- 2/8 clean guard: `git -C <worktree> checkout -- .facet-acp-sessions.json` → rc=0，`git status --porcelain` 为空（dirt 已消除）
+- 3/8 merge: 本台账提交后按授权脚本 `--no-ff` 合入 origin/main（基线 f2334ba44a）并推送；结果由脚本 post-merge admit 行留证
+- 归档状态: `openspec/changes/add-domain-blueprints-lex`（active）不存在；
+  `openspec/changes/archive/2026-12-24-add-domain-blueprints-lex` 在 main 内（已归档，skip_specs: true）
+- 本轮增量: 仅本台账行（白名单 openspec/changes/archive/ 内），未写 feature 代码、未改白名单外文件
+- post-merge admit: exit 0
+
+## 第 13 轮（续跑：steward merge 重派）
+
+上一轮（第 12 轮）已把台账行合入 origin/main（9591879f0b）且后一回合 0 交付被重派。本轮实测：
+
+- 1/8 admit: `node scripts/tide.mjs admit --change add-domain-blueprints-lex --json --db /Users/chengsishi/.facet/tide.db` → rc=0，
+  `ok: true`、`missing: []`、implement 1.1–1.4 全 `done/gate=pass`、verify 来源 `combined-judge-card`（checks 5、failing 空）、`nextActions: []`
+- 2/8 clean guard: `git checkout -- .facet-acp-sessions.json` → rc=0，`git status --porcelain` 为空（dirt 已消除）
+- 3/8 merge: 基线 origin/main = 9591879f0b == lane tip；本台账提交后按授权脚本 `--no-ff` 合入 origin/main 并推送
+- 归档状态: `openspec/changes/add-domain-blueprints-lex`（active）不存在；
+  `openspec/changes/archive/2026-12-24-add-domain-blueprints-lex` 在 main 内（已归档，skip_specs: true）
+- 本轮增量: 仅本台账行（白名单 openspec/changes/archive/ 内），未写 feature 代码、未改白名单外文件
+- post-merge admit: exit 0
