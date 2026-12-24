@@ -93,6 +93,15 @@ import { isPgBackend, pgSyncDb } from "../lib/tide-sync-db.js";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
 import { assertRepoDispatchable } from "./tide-repo-inflight.mjs";
 import { parseChangeStoryDeclaration } from "../lib/blueprint-rules.js";
+// 1.3（tide-change-db-pull-plan）：PG changes 行是 change 状态/计划/phase 的
+// 真源——仅 PG 行、旧文件缺失也能直接从行构造计划；落地/归档写回 phase。
+import {
+  isCandidateChangePhase,
+  isTerminalChangePhase,
+  planFromChangeRow,
+  writebackChangePhase,
+  getChange,
+} from "../lib/tide-change-store.js";
 // The task plan (tasks.yaml) contract: one validator shared with the tests, plus
 // the card-spec mapping (plan task id → `bl-<change>--<id>`).
 import {
@@ -1529,6 +1538,23 @@ export function resolvePlanPathFor({ change, openspecRoot = "openspec", planRoot
     }
   }
   return null;
+}
+
+/**
+ * 1.3：直接从一行 PG changes 行构造任务计划（与 loadTaskPlanFile 返回同形）。
+ * 仅 PG 行（无 openspec 目录）、旧文件缺失 / 只剩 notes 残骸都可调度；终态与
+ * draft 行不是可派发计划（返回 null）。无需先渲染落盘（渲染只是离线兜底）。
+ */
+export function planForChangeFromRow(row, { changeId = null } = {}) {
+  if (!row || typeof row !== "object") return null;
+  const phase = row.phase ?? null;
+  if (!isCandidateChangePhase(phase) || isTerminalChangePhase(phase) || phase === "draft") return null;
+  return planFromChangeRow(row, { changeId });
+}
+
+/** 1.3：状态推进写回入口（landed / archived → changes.phase / landed_sha）。 */
+export async function writebackChangeOutcome(changeId, phase, { db, landedSha, now } = {}) {
+  return writebackChangePhase(changeId, phase, { db, landedSha, now });
 }
 
 /** commit 的 subject：`tide(<taskId>): <changeId> 交付`——收编者据此追到卡。 */
@@ -4991,7 +5017,17 @@ for (const change of changeList) {
       }
     } catch { /* changes 表未建 / PG 不可用：保持旧路径 */ }
   }
+  // tide-change-db-pull-plan 1.3：旧文件缺失（无目录 / 只剩 notes）不再等于
+  // change 不存在——PG changes 行本身就是计划源，直接从行构造 plan，不依赖
+  // 渲染落盘兜底（渲染失败 / 只读检出也照样能调度）。
+  let pgPlan = null;
   if (!planPath) {
+    try {
+      const row = await getChange(change);
+      pgPlan = planForChangeFromRow(row, { changeId: change });
+    } catch { /* changes 表未建 / PG 不可用 */ }
+  }
+  if (!planPath && !pgPlan) {
     planByChange.set(change, null);
     continue;
   }
@@ -5009,7 +5045,8 @@ for (const change of changeList) {
     // Judge weak criteria against the run's BASE sha in the run repo (not the
     // orchestrator tree's HEAD): the plan is authored in the main tree, while
     // the target files' base contents live at `baseSha` in `runCwd`.
-    planByChange.set(change, loadTaskPlanFile(planPath, { changeId: change, repoDir: runCwd, baseRef: baseSha }));
+    const plan = pgPlan ?? loadTaskPlanFile(planPath, { changeId: change, repoDir: runCwd, baseRef: baseSha });
+    planByChange.set(change, plan);
     // judge_file_undeclared etc.: visible at dispatch, never blocking (a fix
     // card one tick away must not wall the change).
     for (const w of planByChange.get(change)?.warnings ?? []) {
@@ -7582,12 +7619,22 @@ for (const task of toDispatch) {
           // 绕过集成分支直接前滚 main（那会让 conflated 的批在 main 上先落地）。
           console.error(`[tide-run-backlog] ${task.taskId}: 小步集成 blocked —— 本轮跳过 main 前滚（先解集成冲突，再走收口）`);
         } else {
-          await landTaskDelivery({
+          const changeForLanding = built.find((b) => b.taskId === task.taskId)?.change
+            ?? task[TASK_FIELDS.changeId]
+            ?? null;
+          const landed = await landTaskDelivery({
             taskId: task.taskId,
             taskCwd,
             delivery,
             recordTaskEvent: (id, kind, opts) => recordTaskEvent(id, kind, opts),
           });
+          // 1.3：交付前滚到 main（或已在 main）→ 落地状态推进写回
+          // changes.phase=landed + landed_sha（best-effort，不阻断派发）。
+          if (changeForLanding && landed && (landed.mainSha || landed.action === "ff" || landed.action === "cherry-pick" || landed.action === "already")) {
+            try {
+              await writebackChangeOutcome(changeForLanding, "landed", { landedSha: landed.mainSha ?? delivery.sha ?? null });
+            } catch { /* changes 表未建 / PG 不可用：不阻断 */ }
+          }
         }
         if ((delivery.skipped ?? []).length > 0) {
           // 越界/基线文件「没有」进 commit 这件事必须显式记下来：它是证据，
