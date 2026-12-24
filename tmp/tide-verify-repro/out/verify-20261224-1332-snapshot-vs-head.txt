@@ -1,0 +1,16 @@
+=== snapshot base 938524f7fb vs HEAD ===
+ fd-infra-deploy/docs/edge-caddyfile.md             | 230 ++++++
+ .../10-tailscale-bind-readiness.conf               |  43 ++
+ fd-infra-deploy/tools/edge_caddy_boot_probe.py     | 785 +++++++++++++++++++++
+ .../notes/verify-1798081268755.md                  |  15 +
+ .../notes/verify-20261224-105951.md                | 306 ++++++++
+ .../notes/steward-merge.md                         |  28 +-
+ .../notes/implement-20261224-round80.md            |  46 ++
+ .../changes/blueprint-authoring-skills/proposal.md |   4 +-
+ .../changes/blueprint-authoring-skills/tasks.md    |   5 +
+ openspec/changes/fix-slice-operator-band/tasks.md  |   7 +
+ .../notes/review-verify-block-round2.md            | 101 +++
+ .../notes/verify-1798082447080.md                  |  15 +
+ 12 files changed, 1582 insertions(+), 3 deletions(-)
+=== payments-scope diff (expect empty) ===
+(none)

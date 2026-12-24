@@ -1,0 +1,20 @@
+8f23ec1f08357e1ae5c4313ad4f5b8505fb18e68
+failure
+completed
+dsh contracts (matrix scratch tree)	success
+lint → contracts → typecheck → locales → build	success
+ci tier plan (ci-path-tiered-gates)	success
+e2e (shard 2/4)	success
+e2e (shard 4/4)	success
+e2e (shard 1/4)	success
+e2e (shard 3/4)	success
+unit (shard 7/8)	failure
+unit (shard 5/8)	success
+unit (shard 6/8)	failure
+unit (shard 3/8)	success
+unit (shard 1/8)	failure
+unit (shard 2/8)	success
+unit (shard 8/8)	success
+unit (shard 4/8)	success
+unit (shards cover the whole suite)	success
+e2e (all shards — flake budget + lane coverage)	success
