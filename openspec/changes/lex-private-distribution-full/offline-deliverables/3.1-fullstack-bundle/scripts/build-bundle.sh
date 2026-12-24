@@ -180,7 +180,27 @@ manifest = {
     "capabilities": {"public": [], "private": [], "host_deltas": {}},
     "host_deltas": {"cloud": [], "onprem": []},
     "provenance": {
-        "source_repos": [],
+        # 旧口径硬编码空数组：构建出的 bundle 一条来源仓都没有，却过自家校验
+        # （validate-manifest 现已拒绝空 source_repos，round 30）。按 design §2 填三条；
+        # fd-lex 用本次构建提交号，另两条仓的提交号由构建环境在 bundle-build.env 里
+        # 给 FD_LEGAL_SEARCH_MCP_SHA / LAW_BENCH_SHA（缺省 TBD，与 sample 同口径，待回填）。
+        "source_repos": [
+            {
+                "name": "fd-lex",
+                "url": "https://gitee.com/FindDataTechnology/fd-lex",
+                "commit": sha,
+            },
+            {
+                "name": "fd-legal-search-mcp",
+                "url": "https://gitee.com/FindDataTechnology/fd-legal-search-mcp",
+                "commit": env.get("FD_LEGAL_SEARCH_MCP_SHA", "") or "TBD",
+            },
+            {
+                "name": "law-bench",
+                "url": "https://github.com/FindDataTechnology/law-bench",
+                "commit": env.get("LAW_BENCH_SHA", "") or "TBD",
+            },
+        ],
         "build_command": f"./scripts/build-bundle.sh {version}",
         "builder_sha": sha,
     },

@@ -156,6 +156,19 @@ class TestCompare(unittest.TestCase):
             ca.verdict_of(ca.compare_lists(rows, json.loads(json.dumps(rows))), rows, rows)
         self.assertIn("不能为负", str(ctx.exception))
 
+    def test_missing_row_count_is_not_evidence(self) -> None:
+        """只有校验和、没有 row_count：design §5 的另一半（行数不变）从未比过。
+
+        实测旧口径：`[{"table_name":"law_chunks","content_checksum":"abc"}]` 两份对账
+        → PASS exit 0；同输入在 render-report.py 的 row_count()/audit_signature() 里
+        判 BLOCKED，比对器与渲染器两副判词。缺 row_count 按输入错误 exit 2。
+        """
+        rows = [{"table_name": "law_chunks", "content_checksum": "abc"}]
+        with self.assertRaises(ca.AuditInputError) as ctx:
+            ca.verdict_of(ca.compare_lists(rows, json.loads(json.dumps(rows))), rows, rows)
+        self.assertIn("row_count", str(ctx.exception))
+        self.assertIn("缺", str(ctx.exception))
+
 
 class TestCli(unittest.TestCase):
     def setUp(self) -> None:
@@ -241,6 +254,15 @@ class TestCli(unittest.TestCase):
         code, _, err = self._run("generated", payload, payload)
         self.assertEqual(code, 2, err)
         self.assertIn("content_checksum", err)
+
+    def test_cli_rejects_missing_row_count_with_exit_two(self) -> None:
+        """缺 row_count 的校验和-only 对账：旧口径 CLI 判 PASS exit 0（实测）。"""
+        rows = [{"table_name": "law_chunks", "content_checksum": "abc"}]
+        payload = self._write("no-row-count.json", rows)
+        code, out, err = self._run("corpus", payload, payload)
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("row_count", err)
+        self.assertNotIn('"PASS"', out)
 
     def test_real_samples_consistent(self) -> None:
         """仓库内合成样本：同版本对账必须 PASS，变更样本必须 FAIL 并指名字段。"""

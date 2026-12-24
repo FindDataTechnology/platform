@@ -169,6 +169,17 @@ out="$(PATH="${STUB}:/usr/bin:/bin:/usr/sbin:/sbin" PYTHON="${STUB}/python3" \
     && ! grep -q "^\[check-gpu-box\] 记录: " <<<"${out}"
 check "unwritable --output is named BLOCKED_ENV, not a fake record" $?
 
+# 10) 选项缺值：旧口径 `${2:-}` 后直接 `shift 2`，只剩一个参数时 shift 失败原地死循环
+#     （`timeout 2 ... --output` rc=124，实测，round 30）。缺值应立刻按用法错误 exit 2。
+missing_ok=0
+for opt in --output --box-host --box-port --box-user; do
+    out="$(bash "${SCRIPT}" "${opt}" 2>&1)"; rc=$?
+    if [[ ${rc} -ne 2 ]] || ! grep -q "Missing value for ${opt}" <<<"${out}"; then
+        missing_ok=1
+    fi
+done
+check "missing option values exit 2 as usage errors instead of hanging" ${missing_ok}
+
 echo "----"
 echo "shell_assertions=$((pass + fail)) failed=${fail}"
 [[ ${fail} -eq 0 ]]

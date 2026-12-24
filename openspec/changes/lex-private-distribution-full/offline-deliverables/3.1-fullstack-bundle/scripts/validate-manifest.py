@@ -364,6 +364,13 @@ def validate(manifest: Any) -> Dict[str, Any]:
             if "source_repos" in provenance and not isinstance(repos, list):
                 errors.append("provenance.source_repos 必须是 array")
             elif isinstance(repos, list):
+                # 空 source_repos = 构建来源一条都不可复核；design §2 的骨架与
+                # sample/bundle-manifest.sample.json 都要求三条来源仓。旧口径只查
+                # 逐项形状，`"source_repos": []` 直接判绿（实测，round 30）。
+                if not repos:
+                    errors.append(
+                        "provenance.source_repos 不得为空（至少一条来源仓，否则构建来源不可复核）"
+                    )
                 # schema 要求每项是 {name,url,commit} object；旧口径只查 list 类型，
                 # `[123]` / `[""]` 都能通过，构建来源不可复核。
                 for index, repo in enumerate(repos):

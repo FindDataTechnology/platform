@@ -56,7 +56,13 @@ def minimal_manifest() -> dict:
         "capabilities": {"public": [], "private": [], "host_deltas": {}},
         "host_deltas": {"cloud": [], "onprem": []},
         "provenance": {
-            "source_repos": [],
+            "source_repos": [
+                {
+                    "name": "fd-lex",
+                    "url": "https://gitee.com/FindDataTechnology/fd-lex",
+                    "commit": "abc1234",
+                }
+            ],
             "build_command": "./scripts/build-bundle.sh 1.0.0-lex.1",
             "builder_sha": "abc1234",
         },
@@ -218,6 +224,17 @@ class TestSchemaTypeHoles(unittest.TestCase):
 
     def test_host_deltas_sides_must_be_arrays(self) -> None:
         self.assert_red(lambda m: m["host_deltas"].update(cloud="managed"), "host_deltas.cloud 必须是 array")
+
+    def test_source_repos_empty_array_is_red(self) -> None:
+        """空 source_repos：一条来源仓都没有的 bundle 无法复核构建来源。
+
+        实测旧口径：`"source_repos": []` 判 ok=True；且 build-bundle.sh 生成的 manifest
+        硬编码空数组（round 30 前），自家校验全绿。design §2 骨架与 sample 都是三条。
+        """
+        self.assert_red(
+            lambda m: m["provenance"].update(source_repos=[]),
+            "source_repos 不得为空",
+        )
 
     def test_source_repos_items_must_be_complete_objects(self) -> None:
         self.assert_red(
