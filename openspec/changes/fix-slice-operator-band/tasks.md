@@ -2,9 +2,15 @@
 
 > 机读输入是 `tasks.yaml`；本文件是人读投影。白名单：`scripts/tide-drive.mjs`、`scripts/test-tide-drive.mjs`、本 change 目录。
 
-## 1. 实现 + 复核
+## 1. 实现
 
-- [ ] 1.1 `sliceRound` 给 operator band 留名额：`rescues` 之后、`rework` 之前，取 `priority >= operatorPriorityFloor()` 且非 rescue 的项，最多 `min(数量, cap)` 个；余下名额按原 `reworkShare` 规则分配，band-0 非空时 rework 至少保留 1 个；band-0 为空时结果与今天逐字节一致。被挤掉的 band-0 项进 `capacityDeferred`，原因 `operator_band_out_of_slots`。**verify**：`grep -q "operator band 名额" scripts/test-tide-drive.mjs && node --test scripts/test-tide-drive.mjs`（今天必红），且新增两例覆盖"越过后 rework"与"band 为空时不变"。
+- [x] 1.1 `sliceRound` 给 operator band 留名额：`rescues` 之后、`rework` 之前，取 `priority >= operatorPriorityFloor()` 且非 rescue 的项，最多 `min(数量, cap)` 个；余下名额按原 `reworkShare` 规则分配，band-0 非空时 rework 至少保留 1 个；band-0 为空时结果与今天逐字节一致。被挤掉的 band-0 项进 `capacityDeferred`，原因 `operator_band_out_of_slots`。**verify**：`grep -q "operator band 名额" scripts/test-tide-drive.mjs && node --test scripts/test-tide-drive.mjs`（今天必红），且新增两例覆盖"越过后 rework"与"band 为空时不变"。
+  - 验证（2026-12-24）：`grep -q "operator band 名额" scripts/test-tide-drive.mjs && node --test scripts/test-tide-drive.mjs` → rc=0，`ℹ tests 67 / ℹ pass 67 / ℹ fail 0`；单独 `--test-name-pattern="operator band 名额"` → 5 pass / 0 fail。新增测试已在车道内（`node --test scripts/test-unit-shard-coverage.mjs` → 8 pass，`scripts/test-*.mjs` 本就在 `UNIT_DIRS`）。
+  - 红对照（实跑，非推演）：把 `scripts/tide-drive.mjs` 临时换回基线 `git show HEAD:scripts/tide-drive.mjs`（备份 md5 0c802dfa684a2d0d4320f7b12a917749，跑完原样还原、md5 一致）后，同一组测试 **3 ✖ / 1 ✔**——`priority=200 越过 rework`、`吃满给 rework 让 1 个`、`plan-gap 仍压过 band-0` 三例红；只有「band-0 为空则逐字节不变」的负例在旧代码上也绿（这正是它该有的性质，说明判据有区分力而不是全绿噪音）。第 5 例（band-0 内已含 rework 时不再额外让名额）单独对旧代码同样红（1 ✖ / 0 ✔）。
+  - 红对照具体差异：test1 夹具（op-urgent priority=200 / rw-a / rw-b / pl-c，limit 3）旧代码给出 `rw-a, rw-b, op-urgent`（opIdx=2 > firstRework=0），新代码 `op-urgent, rw-a, pl-c`（opIdx=0 < firstRework=1）。
+  - 落点：`scripts/tide-drive.mjs:1335-1395`（band0 / tail / `coversRework` 让位 / `operator_band_out_of_slots`，band0 在 1347、具名文案在 1387）；`scripts/test-tide-drive.mjs:718-806`（5 例）。
+## 2. 复核
+
 - [ ] 2.1 复核真实排序：`tide drive --dry-run --json` 里 `priority=200` 的 pool change 排在 rescue 之后、rework 之前（用 `TIDE_SESSION_MAX_LIVE` 只读放宽复跑，不改机器配置）。**verify**：`node scripts/tide.mjs drive --dry-run --json` 的 `planned[]` 中该 change 的索引 < 任一 `mode:"rework"` 项。
 
 ## 注意
