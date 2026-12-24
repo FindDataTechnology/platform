@@ -178,6 +178,8 @@ export function reportRetro(db, { days = 7, limit = 12, now = Date.now() } = {})
   const snapshots = readRetroSnapshots(db, { now });
   const latest = snapshots[snapshots.length - 1] ?? null;
   const previous = snapshots.length >= 2 ? snapshots[snapshots.length - 2] : null;
+  // 日桶序列供看板明细表消费（observability.html 的 r.buckets）；不带 buckets 时表格永远为空。
+  const buckets = readRetroSnapshots(db, { days, now }).map((s) => ({ bucket: s.bucket, takenAt: s.takenAt, metrics: s.metrics }));
   const closings = rowsOf(
     db,
     `SELECT task_id, settled_at, change_id, kind, reason, tags, digest FROM ${CLOSINGS_TABLE} WHERE settled_at >= ? ORDER BY settled_at DESC LIMIT ?`,
@@ -200,6 +202,7 @@ export function reportRetro(db, { days = 7, limit = 12, now = Date.now() } = {})
     previous: previous?.metrics ?? null,
     compare: compareWithPrevious(metrics, previous?.metrics ?? null),
     closings,
+    buckets,
     markdown,
   };
 }

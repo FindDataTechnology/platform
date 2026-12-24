@@ -155,6 +155,8 @@ test("端到端：collect → snapshot → report（临时 SQLite）", () => {
     assert.ok(report.markdown.includes("bl-a--1.1"));
     assert.ok(report.markdown.includes("迭代建议"));
     assert.ok(report.closings.length >= 2);
+    assert.equal(report.buckets.length >= 1, true);
+    assert.equal(report.buckets.at(-1).metrics.gate_pass_code, 0.5);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

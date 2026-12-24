@@ -11,7 +11,7 @@
   - `aggregateBusiness({ reviews, gates })`：`reviews`（wave_reviews）输出 `review_total/review_pass/review_pass_rate`；`gates`（task.gate_settled）输出 `gate_total/gate_pass/gate_infra_red/gate_code_fail/gate_pass_raw/gate_pass_code`。
   - `gate_pass_code = gatePass / (gateTotal - gateInfraRed)`，保留 3 位小数取值 0..1，与 eval/v2 的 `round1(percent)` 逐位一致；分母为 0（当天只有 CI unknown/fail）时为 `null`，不再冒充 0%。
   - `compareWithPrevious` / `suggestionsFrom` / `renderRetroReport` 同步改用 `gate_pass_code` + `review_pass_rate`；CI 噪声 gate 占比 ≥20% 时给出建议。
-- `scripts/tide-retro.mjs`：`snapshotRetro` 查询 `task.gate_settled`，按 `detail.checks` 中 `id === 'ci'` 且 `status ∈ {unknown, fail}` 判定 `ciBad`，与 `lib/tide-eval-v2.js` 的 `verdictExpr` / `ciBadExpr` 同口径。
+- `scripts/tide-retro.mjs`：`snapshotRetro` 查询 `task.gate_settled`，按 `detail.checks` 中 `id === 'ci'` 且 `status ∈ {unknown, fail}` 判定 `ciBad`，与 `lib/tide-eval-v2.js` 的 `verdictExpr` / `ciBadExpr` 同口径；`reportRetro` 补 `buckets` 日桶序列（`observability.html` 明细表消费的 `r.buckets` 之前根本不存在，表格永远为空）。
 - `lib/facet-metric-ontology.js`：L3 指标 `retro.gate_pass_rate` → `retro.gate_pass_code`（派生关系同步）；总指标数保持 45。
 - 消费面：`facet/web/public/observability.html`（tide 看板卡片与日桶表拆成「代码级 gate 通过率 / 审核通过率」并显示 CI 噪声次数）；`facet/assistant-routes.js`（塔台文本摘要同步改口径）；相关测试。
 
@@ -45,6 +45,7 @@
 4. **会话被 stale 回收占比高**：`stale_reap` 会话 12-22 749 个/9661 min、12-23 561/10589、12-24 625/8194 min（≈44% 会话分钟）；同时 `rework_slot_share=71.9%`、`rework_claim_share=47.1%`、`noop_pct=26.8%`。
 5. **审核阻塞未见下降**：`wave_reviews` 12-22 block 498/pass 47、12-23 block 269/pass 37、12-24 block 294/pass 68；24h block 原因前缀以 missing 346 / ci 343 / acceptance 311 / lint 142 / file-whitelist 126 为主。
 6. 并发保持 18 不变（用户明确不得降并发）。
+7. 2026-12-25 02:00 查 GitHub Actions `FindDataTechnology/platform` 当前 main run `51637824493`（head `4b4a6e7751`，01:49 CST 起）仍 in_progress 且已 6 个 job 挂：`lint → contracts → typecheck → locales → build`（facet 镜像缺 COPY：`facet/index.js` 可达模块未在 Dockerfile facet 清单，`scripts/test-facet-image-files.mjs`），unit shard 1/2/3/5/6 分别在 `lib/delivery-land-wire.test.mjs`、`scripts/test-design-tokens.mjs`、`scripts/test-facet-cli-packaging.mjs`、`scripts/test-facet-fleets-frontend.mjs`/`test/builtin-fleet-team-pack.test.mjs`/`test/facet-plugin-host.test.mjs`、`scripts/test-facet-image-files.mjs`/`scripts/tide-drive-inflight.test.mjs`/`server/tide-dispatch.test.js` 失败。CI 红不是单点：是 12-22 20:25 起持续红 + 近期 facet 改动未同步镜像清单/测试的组合；这也是 `skip_ci_pending` 洪水与 merge 卡冻结的直接上游。止血第一步应认领当前 run 的失败清单逐项修绿（先修 6 个 job 中确定性的 `test-facet-image-files`、`test-design-tokens`、CLI packaging、delivery-land-wire 等），再观察 merge 队列恢复。
 
 止血优先级（下一批，保持 18 并发不降）：
 1. 修当前 main unit CI 红（3 个 shard，12-22 20:25 起）→ 解 `gate_missing_ci_only` 对 merge 卡的连带冻结（首要，影响 55 张等待卡 / ~175h 进行中 + ~308h 连带）。
