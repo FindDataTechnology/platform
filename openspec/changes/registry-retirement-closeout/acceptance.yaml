@@ -1,0 +1,7 @@
+# registry-retirement-closeout 覆盖 us-unified-capability-gateway.A3（旧 registry 六面 decommissioned + 机检 rc=0）。
+scenarios:
+  - story: us-unified-capability-gateway
+    scenario: A3
+    kind: command-succeeds
+    command: node --test test/registry-retirement.test.mjs
+    expect: "pass"

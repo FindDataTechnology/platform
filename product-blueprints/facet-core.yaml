@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 36
+version: 37
 updated: 2026-12-24
 vision: 任何人用自己的机器、一条命令起 facet-core，拿到的能力面与线上是同一份核心代码； 本地与线上只差一份插件清单，重要凭据与台账始终留在用户自己的存储里。
 problem: 本地与线上长期是两套实现：facet/index.js 在核心路径上直接 import registry-bridge， 本地 MCP 目录在运行期远程读我们的 registry；能力目录同样有两份实现（本地 market-catalog.json 静态文件 / 线上 registry 的 Python + MongoDB）；安装链路也分叉。 想自管的客户因此必须自建 fd-mcp-registry
@@ -478,6 +478,34 @@ user_stories:
     given: 同 root/space 的任务，一条 state=working 且 leaseExpiresAt 已过期的周期任务，以及一次并发 tick
     when: 另一进程执行 facet work tick --once（或两个 facet work up 同时启动）
     then: 并发 tick 只有一个拿到 tick lease、另一个返回 BUSY 且同窗口不重复执行；过期 working 行被结算为失败证据并把 nextAt 推到下一未来窗口，不永久粘在 working、也不静默改判成功
+- id: us-unified-capability-gateway
+  title: 自有统一能力平台管 MCP、skills 与契约——本地与云端同码，旧 registry 退役
+  as_a: 团队管理员
+  i_want: 用一套自有的网关与目录存储（单 Node 进程 + 单 PG 库）管理 mcp server、skill、contract 与 bundle，本地一条命令起、云端同一份代码，鉴权兼容 Logto（JWKS 验签 + scope），旧 fd-mcp-registry 整栈退役后消费方零中断
+  so_that: 能力目录与 MCP 调用不再依赖四 pod + MongoDB + 人类控制台的中心化栈，facet 本地与云端看到同一份能力面
+  status: ready
+  roles:
+  - r-team
+  - r-agent
+  domains:
+  - facet
+  links:
+    changes:
+    - facet-gateway-catalog
+    - registry-retirement-closeout
+  acceptance:
+  - id: A1
+    given: 设了 FD_GATEWAY_URL、未设 REGISTRY_URL 的 facet
+    when: 读 /api/mcp-catalog-sources 并等一次刷新（≤30s）
+    then: 远程层 sources.gateway 为 ok，条目 origin 为 gateway、端点为 `<gatewayUrl>/mcp/<name>`；网关目录为空时 unavailable、last-good 不抖；node --test facet/gateway-catalog.test.mjs 8 pass
+  - id: A2
+    given: fd-mcp-gateway 在本地或云端运行
+    when: GET /health，并分别带 Logto access token（JWKS 验签 + scope gateway read/call/write/admin）与静态 FD_GATEWAY_TOKEN 调一次目录读面
+    then: /health 报 servers/skills/contracts/bundles 计数（2026-12-24 实测 servers=36、skills=110、bundles=9、contracts=0）；两种凭据均通过、越权 scope 被拒；公网 6 条探针全 200
+  - id: A3
+    given: 旧 fd-mcp-registry 六面台账（docs/registry-retirement-ledger.md，schema v2）
+    when: node scripts/check-registry-retirement.mjs 与旧端点扫描
+    then: 六面均 decommissioned 且机检 rc=0（6 faces / 20 routes / 9 facts）；旧 mongo 数据有导出 + sha256 + restore 演练 0 失败；旧端点活引用 0
 allowlist:
 - file: facet/task-thread-replier.js
   text: "// Hosted fallback (openspec: task-conversation-surface D1/D2): a worker"
@@ -778,3 +806,6 @@ history:
 - version: 36
   date: '2026-12-24'
   note: us-facet-work-runtime 挂 change facet-work-duty-executor——facet work 内建主理人团队 pack+role 值守执行器（input.duty → planDutyRun → pack ACP 会话 → 契约校验与报告落盘）。
+- version: 37
+  date: '2026-12-24'
+  note: 新增 us-unified-capability-gateway——用户拍板「要有自己的统一平台管 MCP、skills 与契约，必须兼容 Logto 鉴权」：fd-mcp-gateway 单进程 + 单 PG 库取代旧 registry，本地云端同码；挂 change facet-gateway-catalog 与 registry-retirement-closeout。
