@@ -41,8 +41,8 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 4
-updated: 2026-12-24
+version: 5
+updated: 2026-12-25
 
 vision: >-
   每个 agent 与 agent 团队都带着一份可判、可收窄、可撤销、可审计的授权运行：
@@ -259,6 +259,30 @@ user_stories:
         when: 由能力视图生成工具
         then: 工具入参 schema 来自资源的动作定义，而非 MCP server 自定；换 server 不改变对外能力形状
 
+  # 用户 2026-12-25：「可以一个版本就做好吗？需求很着急，之后要用这套规则重整所有领域基础设施，希望规则层做到最好」。
+  # 规则层从三元组升级为「主体×动作×资源×条件」，并把 MCP 从自判权限降为投递通道。
+  - id: us-rbac-conditions-mcp
+    title: 条件策略与 MCP 执行面统一强制（规则层 v1）
+    as_a: r-owner
+    i_want: 同一颗裁决点支持属性/参数级条件（如金额上限、租户、路径），所有执行面（Facet HTTP、团队 API、ACP 文件闸、MCP tools/call）都带上下文走它；MCP 只投影工具面、调用前强制裁决，未识别主体或策略读面失败一律 fail-closed
+    so_that: 后续重整所有领域基础设施时，权限规则只有一套可判、可收窄、可撤销、可审计的语义，不再在 MCP server 或业务代码里各写一套权限
+    status: ready
+    roles: [r-owner, r-operator, r-agent]
+    domains: [yizuo-platform, erp]
+    acceptance:
+      - id: A1
+        given: 一条带条件的 allow 策略（如 args.amount <= 1000）
+        when: 同一主体分别用满足/不满足条件的参数调用，且另一次不传上下文
+        then: 满足时放行；不满足时按默认档拒绝；缺上下文/条件非法时 allow 不命中、deny 按命中（fail-closed），保存面直接 400 拒收非法条件
+      - id: A2
+        given: MCP 共享卫星 host 注入统一 RBAC adapter，成员携带可信身份头调用
+        when: tools/list 与 tools/call（含超条件参数、未授权工具、无身份请求、策略读面异常）
+        then: list 只投影授权工具面；call 在转发前裁决，允许才到卫星；超条件/未授权/无身份/策略异常均返回 RBAC_DENIED 或空工具面，且每次判定落决策记录（channel=mcp）
+      - id: A3
+        given: 建队模板四层权限项可带 conditions，编译后落到成员 rbac
+        when: 通过团队 RBAC authorize 端点带 args 调用，以及本地 facet 条件策略创建/授权/撤销
+        then: 条件在交集后保留并按上下文裁决；撤销后下一请求即拒；本地 platform 与 facet 实测结果一致（200 allow / 403 default-deny）
+
 history:
   - version: 1
     date: 2026-12-18
@@ -272,3 +296,6 @@ history:
   - version: 4
     date: 2026-12-25
     note: 运行时收编第三轮（推 origin/main 46e1340b3f）：全局默认档落表 rbac_settings 可查可改（/api/rbac/settings，#/rbac 可切换），Agent/服务生产默认拒绝（人类账号沿用登录鉴权默认放行、显式 deny 仍可拦），新建策略默认 mode=enforce；facet 核心业务写路由规范化为 api:<service>/<action>（lib/rbac-wire.js：packs publish/deploy/visibility/curation、acp-chat session-create/turn/exec/file-write/git-commit/permission-respond/session-delete 等）；权限面硬报警（lib/rbac-surface-alarm.js + acp-chat 回合后无 session/request_permission 记 RBAC_SURFACE_UNENFORCED + /api/rbac/surface 聚合 + #/rbac 报警区）。证据：rbac 37 用例 + acp-chat 9 用例、biome 0 错、本地 facet E2E（默认档 allow/deny 切换、Agent 未授权 403→allow 策略放行→撤销即拒、人类显式 deny 403、非法档 400）。仍待：team-builder us-tb-rbac-by-preference 未实化；platform 整片发布受单节点 NotReady 阻塞（见内部发布记录）。
+  - version: 5
+    date: 2026-12-25
+    note: 统一权限内核 v1（规则层）：新增 lib/rbac-conditions.js 条件表达式（固定 args/resource/principal/env/meta 五根、all/any/not、12 运算符、深度/节点上限、保存面拒收、运行期 allow 不命中/deny fail-closed）；rbac-decision/rbac-toolface 接入 conditions 并把 evaluateToolCall 默认档收紧为 deny；team-rbac 四层交集保留条件；facet/rbac-routes 策略表新增 conditions jsonb、中间件/check/authorize/dir 等执行面传上下文；团队 authorize 端点支持 args/context；新增 lib/rbac-mcp-adapter.js + server/mcp-satellite-host.js RBAC 钩子（tools/list 投影、tools/call 强制、审计旁路），platform server.js 注入成员策略源（MCP_SATELLITE_RBAC=0 回滚）并把成员身份头传播到共享 MCP 行；ACP fsGate 传条件上下文。证据：rubric 单测 39→47（新增 8 条件/中间件用例）、MCP RBAC 4 用例、既有 MCP host 13/13、member patch 10/10；本地 platform 4899 实测模板编译带条件权限→amount=500 allow→amount=5000 default-deny→无上下文 default-deny；本地临时 facet 3166 实测条件策略创建→authorize 500 allow→5000 deny→非法条件 400→撤销后 deny。文档 docs/rbac-rule-layer.md。仍待：公网/多租户入口的可信身份凭证（当前依赖入口鉴权剥离外部身份头）、agent-runner bridge 的 RBAC adapter 策略源、生产发布。

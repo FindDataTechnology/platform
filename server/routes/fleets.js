@@ -5352,6 +5352,25 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         roleId: member.ref ?? member.id,
         ownerId: owned.fleet.ownerEmail,
       };
+      const extraCtx =
+        req.body?.context && typeof req.body.context === "object" && !Array.isArray(req.body.context)
+          ? req.body.context
+          : {};
+      const context = {
+        args:
+          extraCtx.args !== undefined
+            ? extraCtx.args
+            : req.body?.args && typeof req.body.args === "object"
+              ? req.body.args
+              : {},
+        resource: extraCtx.resource !== undefined ? extraCtx.resource : { id: resource },
+        principal: extraCtx.principal ?? principal,
+        env: extraCtx.env && typeof extraCtx.env === "object" ? extraCtx.env : {},
+        meta: {
+          channel: typeof req.body?.channel === "string" ? req.body.channel : "team-rbac-api",
+          ...(extraCtx.meta && typeof extraCtx.meta === "object" ? extraCtx.meta : {}),
+        },
+      };
       const out = evaluateTeamMemberCall({
         principal,
         memberRbac: member.rbac ?? null,
@@ -5359,6 +5378,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         resource,
         channel: typeof req.body?.channel === "string" ? req.body.channel : "team-rbac-api",
         requestId: typeof req.body?.requestId === "string" ? req.body.requestId : null,
+        context,
       });
       const record = db.appendRbacDecision({ fleetId: owned.fleet.id, memberId: member.id, record: out.record });
       if (!out.allowed) {

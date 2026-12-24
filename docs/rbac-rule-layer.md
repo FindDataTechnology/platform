@@ -1,0 +1,130 @@
+# RBAC 统一权限内核 v1（规则层规范）
+
+> 目标：后续所有领域基础设施（Facet、Platform、业务 API、MCP/ACP 执行面）只接这一套规则与裁决点，不再各自造权限模型。MCP 只做能力投递，不是权限边界。
+
+## 1. 模型
+
+一次裁决固定回答：
+
+```
+主体 principal × 动作 action × 资源 resource × 条件 conditions → allow / deny
+```
+
+- **主体**：`user / agent / team / role / service`，可带 `teamId / roleId / ownerId`。
+- **动作**：`read / create / update / delete / call`（未知动作 fail-closed）。
+- **资源**：字符串。规范形状：`api:<service>/<action>`、`tool:<server>.<leaf>`、`fs:<path>`、`api:<system>/<action>`；模式支持 `*`、尾部 `prefix*`、精确值，不支持正则/glob。
+- **条件**：可选，见第 2 节。
+- **策略**：`{ id, principal, resource, actions, effect: allow|deny, mode: enforce|shadow, conditions? }`。
+- **判序**：主体匹配 → 动作匹配 → 资源匹配 → 条件求值 → 岗位声明收窄 → deny 优先（shadow 只记不拦）→ 默认档。
+- **默认档**：Agent / 服务 `deny`；人类账号在 Facet HTTP 沿用登录鉴权默认 `allow`（显式 deny 仍可拦）；MCP adapter 默认 `deny`（人类账号由平台显式注入 allow 策略）；`/api/rbac/authorize` 默认 `deny`。
+- **热读不缓存**：策略每次从存储读，撤销/修改下一请求即生效。
+
+## 2. 条件表达式
+
+实现：`lib/rbac-conditions.js`（纯函数，无 DB/env）。
+
+### 上下文根（固定五个）
+
+| 根 | 含义 | 示例 |
+| --- | --- | --- |
+| `args` | 调用参数（HTTP body / MCP arguments / ACP 请求参数） | `args.amount` |
+| `resource` | 资源实例对象 | `resource.path`、`resource.server` |
+| `principal` | 已识别主体 | `principal.teamId` |
+| `env` | 入口按白名单装入的部署/请求环境 | `env.tenant` |
+| `meta` | 执行面元信息 | `meta.channel`、`meta.phase` |
+
+### 表达式节点
+
+- 组合：`{ all: [...] }`、`{ any: [...] }`、`{ not: node }`
+- 叶子：`{ field: "args.amount", op: "lte", value: 1000 }`
+- `conditions` 可直接写单个节点，或节点数组（隐式 `all`）；空数组/空对象非法。
+- 限制：嵌套 ≤ 5 层、节点 ≤ 64、分支 ≤ 32；字段路径禁止 `__proto__ / prototype / constructor`；只读自有属性。
+
+### 运算符与类型
+
+| 运算符 | 值类型 | 语义 |
+| --- | --- | --- |
+| `eq` / `ne` | 原始值（string/number/boolean/null） | 严格相等 / 不等（字段缺失时 `ne` 为 true） |
+| `in` / `nin` | 原始值数组（≤ 64 项） | 集合包含 / 不包含 |
+| `gt` / `gte` / `lt` / `lte` | 有限数字 | 数值比较；非数字为 false |
+| `starts_with` / `ends_with` / `contains` | 字符串（≤ 512 字符） | 字符串操作；`contains` 也支持数组含原始值 |
+| `exists` | boolean | 字段是否存在（`true` 存在 / `false` 不存在） |
+
+### 失败语义（fail-closed）
+
+- 条件合法但求值为 `false`：仅该策略未命中，不抛错。
+- 条件非法 / 缺少上下文 / 求值异常：
+  - `allow` 策略 → 按未命中处理；
+  - `deny` 策略 → 按命中处理，reason 标注 `条件求值失败 fail-closed`。
+- 保存面（`validatePolicy` / 建队模板校验）直接 400 拒收非法条件，不写库。
+
+### 示例
+
+```json
+{
+  "id": "erp-post-small-invoice",
+  "principal": { "kind": "agent", "id": "invoice-bot" },
+  "resource": "tool:fd-erp-ledger-mcp.post_event",
+  "actions": ["call"],
+  "effect": "allow",
+  "mode": "enforce",
+  "conditions": {
+    "all": [
+      { "field": "args.amount", "op": "lte", "value": 1000 },
+      { "field": "env.tenant", "op": "eq", "value": "acme" }
+    ]
+  }
+}
+```
+
+## 3. 执行面接入
+
+| 执行面 | 入口 | 上下文来源 | 默认档 | 说明 |
+| --- | --- | --- | --- | --- |
+| Facet 业务 HTTP 写方法 | `facet/rbac-routes.js` `rbacMiddleware` | `req.body` → `args`；`req.path/method` + wire 规范资源 → `resource` | Agent deny / 人类 allow | 需可识别主体（`x-facet-agent-id` 或登录会话）；匿名请求由路由自身鉴权处理 |
+| Facet 授权/预演 API | `POST /api/rbac/authorize`、`/api/rbac/check` | `body.args` 或 `body.context` | authorize deny / check allow | 调用方可传 `context: { args, resource, env, meta }` |
+| 团队岗位 RBAC HTTP | `POST /api/fleets/:fleetId/members/:memberId/rbac/authorize` | `req.body.args` 或 `req.body.context` | deny | 决策落 `fleet_rbac_decisions` |
+| ACP 文件读写闸 | `facet/acp-chat.js` `#fsGate` → `facet/index.js` `acpChatRbac.authorize` | `{ args:{action,rawPath}, resource:{path}, meta:{channel:"acp-fs",sessionId} }` | deny | 撤销/条件不满足下一请求即拒 |
+| MCP 共享卫星 host | `server/mcp-satellite-host.js` + `lib/rbac-mcp-adapter.js` | `args` = MCP arguments；`resource = {server,tool}`；`meta.phase = list|call` | deny | `tools/list` 只投影授权工具面；`tools/call` 转发前强制裁决，拒返回 `RBAC_DENIED` |
+
+### MCP 接入细节
+
+- 工具资源规范名：`tool:<server>.<leaf>`（对应 `mcp__<server>__<leaf>`）。
+- 兼容建队模板的裸叶名：adapter 在求值前把 `tool:write_tool` / `tool:write_*` 绑定到当前 server（`tool:alpha.write_tool` / `tool:alpha.write_*`）；已带 server 前缀的保持不变；`tool:*` 全局。
+- `tools/list` 是投影不是安全边界：带条件的 allow 工具仍会列出（调用时按参数裁决）。
+- 未识别主体、策略读面失败、adapter 抛错/返回格式非法：全部 fail-closed。
+- 平台共享 host 在 `server.js` 注入策略源：成员按 `fleet_members.rbac` 编译的权限裁决并落 `fleet_rbac_decisions`；人类账号注入显式 `tool:*` allow 策略以沿用既有登录鉴权；`MCP_SATELLITE_RBAC=0` 可回滚。
+- 成员身份头由成员私有 patch 传播到所有共享 MCP 行（`dsh-profile.js` `applyMemberOverrides`），模型无法在参数里伪造保留键。
+
+### 身份信任边界（必须遵守）
+
+- 当前 `x-facet-agent-id` / `x-fleet-member-id` 只是入口注入的坐标；**只有在入口先做鉴权/剥离外部同名头后才可信**。
+- MCP host 先校验共享 host token 再读身份头；无 token 直接 401。
+- 后续接入公网或多租户入口时，必须改成入口签发的短期凭证/内部签名身份，不得直接信任客户端自带的普通 header。这是规则层落地时的部署前置条件，不是策略语言能力。
+
+## 4. 建队四层交集与条件
+
+`lib/team-rbac.js` 四层：`userPreferences ∩ teamGrants ∩ roleDeclaration ∩ pack.allowTools`。
+
+- 每层权限项可带 `conditions`；两层都带条件时取 `{ all: [a, b] }`，只有一层带时保留该层，均不带时无条件。
+- 编译后的 `member.rbac.permissions` 保留条件；`policiesFromMemberRbac()` 把条件带入统一裁决点。
+- 权限项未知字段 / 非法条件 fail-closed 并标明 `待 agent-rbac 裁决`。
+- 撤销权限仍按 `action + resource` 移除所有条件变体，下一请求生效。
+
+## 5. 测试与复跑
+
+```bash
+node --test test/rbac-conditions.test.mjs test/rbac-decision.test.mjs \
+  test/rbac-pack-layering.test.mjs test/rbac-projection.test.mjs \
+  test/rbac-runtime.test.mjs test/rbac-business-api.test.mjs \
+  test/team-rbac-build.test.mjs test/team-rbac-routes.test.mjs
+node --test scripts/test-mcp-satellite-host-rbac.mjs
+node --test scripts/test-member-mcp-patch.mjs
+```
+
+## 6. 明确不做（留给后续版本）
+
+- 不做每 MCP server 各自 RBAC / ACL；工具层隐藏不作为安全边界。
+- 不做审批 obligation 执行器（条件可表达范围，审批流编排由上层业务系统实现后回写策略）。
+- 不做策略缓存/订阅推送（当前以「热读 + 撤销即时生效」为硬约束）。
+- 不把所有能力强行 MCP 化；MCP 只是众多执行面之一。

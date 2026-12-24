@@ -284,10 +284,10 @@ const acpChatRbac = {
     teamId: process.env.FACET_ACP_TEAM_ID || null,
     roleId: process.env.FACET_ACP_ROLE_ID || null,
   }),
-  authorize: async ({ principal, action, resource, defaultEffect = "deny" }) => {
+  authorize: async ({ principal, action, resource, defaultEffect = "deny", context = null, channel = "acp-chat" }) => {
     const policies = await rbacStore.livePolicies().catch(() => []);
-    const result = rbacEvaluate({ principal, action, resource, policies, defaultEffect });
-    rbacStore.recordDecision(rbacDecisionRecord(result, { channel: "acp-chat" })).catch(() => {});
+    const result = rbacEvaluate({ principal, action, resource, policies, defaultEffect, context });
+    rbacStore.recordDecision(rbacDecisionRecord(result, { channel })).catch(() => {});
     return { decision: result.decision === true, verdict: result.verdict, reason: result.reason, policyId: result.policyId ?? null };
   },
 };

@@ -2688,6 +2688,19 @@ export function applyMemberOverrides(insert, { memoryToken = null, libraryCollec
           },
         };
       }
+      // 统一 RBAC：成员私有 patch 里的所有共享卫星调用都要带上同一组岗位身份头，
+      // 否则卫星 host 只能把调用识别成人类默认账号，MCP 权限面会漏掉非 fleet 工具。
+      // fd-memory / library 是逐成员凭据/集合直连、不经共享 host，保持不掺入。
+      const serverName = e?.config?.serverName;
+      if (hasFleetIdentity && fleetHeaders && serverName && serverName !== "fd-memory" && serverName !== "library") {
+        return {
+          ...e,
+          config: {
+            ...e.config,
+            headers: { ...(e.config.headers ?? {}), ...fleetHeaders },
+          },
+        };
+      }
       return e;
     });
   if (memoryToken && !hasMemoryRow) {

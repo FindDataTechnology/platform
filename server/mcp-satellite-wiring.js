@@ -109,7 +109,17 @@ export function satelliteSpecsFromEntries(entries, sharedNames) {
   return specs;
 }
 
-export async function startCellSatelliteHost({ patchPath = null, entries = null, sharedNames = null, poolSize, logger = console, env = process.env, cellEmail = null, awaitSatellites = true }) {
+export async function startCellSatelliteHost({
+  patchPath = null,
+  entries = null,
+  sharedNames = null,
+  poolSize,
+  logger = console,
+  env = process.env,
+  cellEmail = null,
+  awaitSatellites = true,
+  rbac = null,
+}) {
   if (!(Number(poolSize) > 0)) return { host: null, url: null, reason: "worker pool off" };
   if (String(env.MCP_SATELLITE_HOST ?? "") === "0") return { host: null, url: null, reason: "disabled by MCP_SATELLITE_HOST=0" };
   if (!satelliteHostAllowedForCell(cellEmail, env)) {
@@ -118,7 +128,7 @@ export async function startCellSatelliteHost({ patchPath = null, entries = null,
   const specs = entries ? satelliteSpecsFromEntries(entries, sharedNames) : satelliteSpecsFromPatch(patchPath);
   if (!specs.length) return { host: null, url: null, reason: "no shareable satellites in the composed patch" };
   const authToken = randomBytes(24).toString("hex");
-  const host = createMcpSatelliteHost({ satellites: specs, port: 0, logger, authToken });
+  const host = createMcpSatelliteHost({ satellites: specs, port: 0, logger, authToken, rbac });
   try {
     await host.start({ awaitSatellites });
   } catch (err) {
@@ -130,7 +140,8 @@ export async function startCellSatelliteHost({ patchPath = null, entries = null,
   logger.log(
     `[satellite-host] sharing ${specs.length} satellite(s) across this cell's dsh generations` +
       (awaitSatellites ? ": " : " (connecting in background): ") +
-      specs.map((s) => s.name).join(","),
+      specs.map((s) => s.name).join(",") +
+      (rbac ? " [rbac=enforced]" : " [rbac=off]"),
   );
   return { host, url, authToken, reason: "started" };
 }

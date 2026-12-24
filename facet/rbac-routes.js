@@ -50,6 +50,7 @@ const SCHEMA_SQL = [
      actions text[] NOT NULL,
      effect text NOT NULL,
      mode text NOT NULL DEFAULT 'enforce',
+     conditions jsonb,
      note text,
      created_by text,
      created_at timestamptz NOT NULL DEFAULT now(),
@@ -90,6 +91,8 @@ const SCHEMA_SQL = [
    )`,
   // 既有库上新建策略的默认档从 shadow 收紧为 enforce（老策略行不动）。
   `ALTER TABLE rbac_policies ALTER COLUMN mode SET DEFAULT 'enforce'`,
+  // 统一权限内核 v1：策略可选条件表达式（jsonb；结构与求值见 lib/rbac-conditions.js）。
+  `ALTER TABLE rbac_policies ADD COLUMN IF NOT EXISTS conditions jsonb`,
 ];
 
 /** 一行 DB row → 策略对象（读面与裁决共用同形）。 */
@@ -102,6 +105,7 @@ function rowToPolicy(row) {
     actions: Array.isArray(row.actions) ? row.actions : [],
     effect: row.effect,
     mode: row.mode ?? "enforce",
+    ...(row.conditions !== undefined && row.conditions !== null ? { conditions: row.conditions } : {}),
     note: row.note ?? null,
     createdBy: row.created_by ?? null,
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
@@ -166,8 +170,8 @@ export function createRbacStore({ query, defaultEffect = "allow" } = {}) {
     const id = policy.id.trim();
     const r = await query(
       `INSERT INTO rbac_policies
-         (id, principal_kind, principal_id, resource, actions, effect, mode, note, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         (id, principal_kind, principal_id, resource, actions, effect, mode, conditions, note, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
        ON CONFLICT (id) DO UPDATE SET
          principal_kind = EXCLUDED.principal_kind,
          principal_id   = EXCLUDED.principal_id,
@@ -175,6 +179,7 @@ export function createRbacStore({ query, defaultEffect = "allow" } = {}) {
          actions        = EXCLUDED.actions,
          effect         = EXCLUDED.effect,
          mode           = EXCLUDED.mode,
+         conditions     = EXCLUDED.conditions,
          note           = EXCLUDED.note,
          revoked_at     = NULL,
          revoked_by     = NULL
@@ -187,6 +192,9 @@ export function createRbacStore({ query, defaultEffect = "allow" } = {}) {
         policy.actions,
         policy.effect,
         policy.mode ?? "enforce",
+        policy.conditions === undefined || policy.conditions === null
+          ? null
+          : JSON.stringify(policy.conditions),
         policy.note ?? null,
         actor ?? null,
       ],
@@ -418,6 +426,21 @@ export function rbacMiddleware({
       const wire = matchBusinessRoute(req.method, req.path);
       const action = wire?.rbacAction ?? METHOD_ACTION[req.method] ?? "call";
       const resource = wire?.resource ?? req.path;
+      const context = {
+        args: req.body && typeof req.body === "object" ? req.body : {},
+        resource: {
+          id: resource,
+          path: req.path,
+          method: req.method,
+          ...(wire ? { service: wire.service, wireAction: wire.name } : {}),
+        },
+        principal,
+        env: {},
+        meta: {
+          channel,
+          requestId: req.get?.("x-request-id") || null,
+        },
+      };
       let policies = [];
       let degraded = null;
       if (Date.now() < degradedUntil) {
@@ -457,7 +480,7 @@ export function rbacMiddleware({
           }
         }
       }
-      let result = evaluate({ principal, action, resource, policies, defaultEffect });
+      let result = evaluate({ principal, action, resource, policies, defaultEffect, context });
       if (degraded) result = { ...result, reason: `${result.reason}（策略读面降级：${degraded}）` };
       const record = decisionRecord(result, {
         channel,
@@ -492,6 +515,27 @@ export function rbacMiddleware({
 
 function rejectAnonymous(res) {
   return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+}
+
+/** 给 /check 与 /authorize 组装统一裁决上下文；调用方可用 body.context 覆盖/补充。 */
+function decisionContextFromBody(body, { principal = null, resource = null, channel = null } = {}) {
+  const extra = body?.context && typeof body.context === "object" && !Array.isArray(body.context) ? body.context : {};
+  const args =
+    extra.args !== undefined
+      ? extra.args
+      : body?.args && typeof body.args === "object" && !Array.isArray(body.args)
+        ? body.args
+        : {};
+  return {
+    args,
+    resource:
+      extra.resource !== undefined
+        ? extra.resource
+        : { id: resource ?? body?.resource ?? null },
+    principal: extra.principal ?? principal ?? body?.principal ?? null,
+    env: extra.env && typeof extra.env === "object" ? extra.env : {},
+    meta: { channel, ...(extra.meta && typeof extra.meta === "object" ? extra.meta : {}) },
+  };
 }
 
 /** HTTP 面：策略与决策的读写。Anonymous 401（与 overview/role-prefs 同规）。 */
@@ -588,11 +632,13 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null, ge
     const body = req.body && typeof req.body === "object" ? req.body : {};
     try {
       const policies = await store.livePolicies();
+      const principal = body.principal ?? principalFromRequest(req, resolveUser);
       const result = evaluate({
-        principal: body.principal ?? principalFromRequest(req, resolveUser),
+        principal,
         action: body.action,
         resource: body.resource,
         policies,
+        context: decisionContextFromBody(body, { principal, resource: body.resource, channel: "rbac-check" }),
       });
       res.json({ ok: true, result, action: body.action, resource: body.resource, actions: ACTIONS });
     } catch (e) {
@@ -615,6 +661,11 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null, ge
         resource: body.resource,
         policies,
         defaultEffect: body.defaultEffect === "allow" ? "allow" : "deny",
+        context: decisionContextFromBody(body, {
+          principal,
+          resource: body.resource,
+          channel: body.channel || "business-api",
+        }),
       });
       const record = decisionRecord(result, {
         channel: body.channel || "business-api",

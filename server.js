@@ -1470,11 +1470,69 @@ async function initDshAgent() {
   // that is both the byte-identical path and the rollback face.
   try {
     const { ensureSatelliteHost } = await import("./server/mcp-satellite-wiring.js");
+    // MCP 只做能力投递：主 cell 的共享 satellite host 在 tools/call 前把调用
+    // 映射成 tool:<server>.<leaf> 交给统一 RBAC 内核；成员按建队编译的 RBAC
+    // 裁决并落 fleet_rbac_decisions，人类账号沿用既有默认放行，未识别主体
+    // 或读不到策略一律 fail-closed。MCP_SATELLITE_RBAC=0 可回滚到旧行为。
+    let mcpRbac = null;
+    if (String(process.env.MCP_SATELLITE_RBAC ?? "1") !== "0") {
+      try {
+        const [{ createMcpRbacAdapter, principalFromFleetHeaders }, { policiesFromMemberRbac }] = await Promise.all([
+          import("./lib/rbac-mcp-adapter.js"),
+          import("./lib/team-rbac.js"),
+        ]);
+        const fleetDbForRbac = getFleetDatabase();
+        const humanId = String(process.env.CELL_USER_EMAIL || ctx.runtimeOwnerEmail || "owner@local")
+          .trim()
+          .toLowerCase();
+        mcpRbac = createMcpRbacAdapter({
+          resolvePrincipal: (headers) =>
+            principalFromFleetHeaders(headers) ?? (humanId ? { kind: "user", id: humanId } : null),
+          resolvePolicies: ({ principal }) => {
+            if (principal.kind === "user") {
+              return [
+                {
+                  id: "human-account-default-allow",
+                  principal,
+                  resource: "tool:*",
+                  actions: ["call"],
+                  effect: "allow",
+                  mode: "enforce",
+                  note: "人类账号沿用平台既有登录/管理员鉴权（默认放行）",
+                },
+              ];
+            }
+            if (principal.kind === "agent") {
+              const member = fleetDbForRbac.getMember(principal.id);
+              if (!member || member.fleetId !== principal.teamId || !member.rbac) return [];
+              return policiesFromMemberRbac({ principal, memberRbac: member.rbac });
+            }
+            return [];
+          },
+          defaultEffect: "deny",
+          onDecision: ({ principal, record }) => {
+            if (principal?.kind !== "agent" || !principal.teamId || !principal.id) return;
+            fleetDbForRbac.appendRbacDecision({
+              fleetId: principal.teamId,
+              memberId: principal.id,
+              record,
+            });
+          },
+        });
+      } catch (err) {
+        console.warn(`[satellite-host] RBAC adapter unavailable, MCP enforcement fails closed: ${err?.message || err}`);
+        mcpRbac = {
+          resolvePrincipal: () => null,
+          decide: () => ({ allowed: false, verdict: "default-deny", reason: "RBAC adapter 初始化失败（fail-closed）" }),
+        };
+      }
+    }
     const started = await timed("satellite-host", () => ensureSatelliteHost({ ctx, awaitSatellites: false,
       entries: mcpEntries,
       sharedNames: dryMcp.shared,
       poolSize: process.env.TASK_WORKER_MAX,
       cellEmail: process.env.CELL_USER_EMAIL || ctx.runtimeOwnerEmail || null,
+      rbac: mcpRbac,
     }));
     if (started.host && started.url) {
       process.env.MCP_SATELLITE_HOST_URL = started.url;

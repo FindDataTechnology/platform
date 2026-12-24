@@ -146,6 +146,7 @@ export async function attachRunnerFleetBridge({
   log = console,
   fetchImpl = fetch,
   satellites = RUNNER_FLEET_SATELLITES,
+  rbac = null,
 } = {}) {
   const at = new Date().toISOString();
   const base = { url: url ?? null, at };
@@ -201,7 +202,7 @@ export async function attachRunnerFleetBridge({
       env,
     }));
   const hostToken = randomBytes(24).toString("hex");
-  const host = createMcpSatelliteHost({ satellites: specs, port: 0, logger: log, authToken: hostToken });
+  const host = createMcpSatelliteHost({ satellites: specs, port: 0, logger: log, authToken: hostToken, rbac });
   try {
     await host.start();
   } catch (err) {
