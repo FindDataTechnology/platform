@@ -13,12 +13,12 @@
 预期中间态）；提交态另有组④（`_Avoid_` 反名未进提交，§3.2）。
 
 - 卡：`bl-add-tide-norm-injection--1.2`（kind=implement，role=tide-implementer）
-- 波次：`backlog-1798089906362-9lzufj`（第 18 轮，2026-12-24 14:02 CST；前轮波次见 §〇）
+- 波次：`backlog-1798095314155-cb1f8j`（第 20 轮，2026-12-24 15:39 CST；前轮波次见 §〇）
 - paas worktree：`/Users/chengsishi/finddata/paas-tide-pump-wt-drive-add-tide-norm-injection-wt`
-- paas 分支 / HEAD：`drive/add-tide-norm-injection` @ `3fd43ae063562d764326bc55484c305e0b92055b`（卡基线 `1f55909f14` + 1.1 交付）
+- paas 分支 / HEAD：`drive/add-tide-norm-injection` @ `bc53173c537c7d387375034edf034fe2d946468a`（卡基线 `9e9ed40d1a` + 1.1 交付 `bc53173c53`；`3fd43ae063` 为其祖先）
 - fleet-packs sibling：`/Users/chengsishi/finddata/fleet-packs`
   `HEAD = origin/main = f7d0b817d66553983904f095488589888cd4d33d`
-- 记录时间：2026-12-24 14:17 CST（第 19 轮复核，续跑第 2 轮；第 18 轮 14:02 与更早记录保留在下方）
+- 记录时间：2026-12-24 15:39 CST（第 20 轮复核，续跑第 3 轮；第 19 轮 14:17 与更早记录保留在下方）
 - 本轮边界：**只写本文件**；未改 pack、未改 spec、未改 `tasks.md`、**未 `git commit`**（§7）
 
 复跑前置（本机 PATH 被环境写成字面量，每条命令前需引导）：
@@ -27,6 +27,61 @@
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$HOME/.local/bin"
 cd /Users/chengsishi/finddata/paas-tide-pump-wt-drive-add-tide-norm-injection-wt
 ```
+
+## 〇、第 20 轮复核（2026-12-24 15:39 CST，续跑第 3 轮，新 worktree 现场重跑）
+
+- 卡：`bl-add-tide-norm-injection--1.2`（波次 `backlog-1798095314155-cb1f8j`）
+- paas 分支 / HEAD：`drive/add-tide-norm-injection` @ `bc53173c537c7d387375034edf034fe2d946468a`
+  （卡基线 `9e9ed40d1a155ff3c3785166feed494988dd7252` + 1.1 交付 `bc53173c53`；
+  `3fd43ae063562d764326bc55484c305e0b92055b` 经 `merge-base --is-ancestor` 确认是本 HEAD 祖先）
+- fleet-packs：`/Users/chengsishi/finddata/fleet-packs` @ `HEAD = origin/main = f7d0b817d66553983904f095488589888cd4d33d`
+  （`git ls-remote origin refs/heads/main` 同 sha）；1.2 的三笔提交现场复核
+  `merge-base --is-ancestor origin/main` 全 OK：`a9038645`、`be30ec0`、
+  `689524d2a7acac9d9c1de8cac8dae3e645cf0df2`
+- 工作树：`M .facet-acp-sessions.json`、`M packs/tide-guide/README.md`、`M scripts/tide.test.mjs`、
+  两条未跟踪 notes（`add-tide-harness-usage-skill`）均非本卡产出，本卡未触碰
+- 记录时间：2026-12-24 15:39 CST
+- 本轮边界：**只写本文件**；未改 pack、未改 spec、未改 `tasks.md`、**未 `git commit`**（§7）
+
+卡面四条（原样命令 + 本轮真实输出）：
+
+```text
+ac1=0
+ac2=0
+  packDependencies: 无（自包含舰队，纪律随模板自带）
+  skill redline scan: OK（无红线命中）
+CHECK OK: manifest.json 与铸造结果逐字段一致
+  skill redline scan: OK（无红线命中）
+CHECK OK: manifest.json 与铸造结果逐字段一致
+ac3=0
+ac4=0
+```
+
+真实判事环（本轮现场）：
+
+```text
+node scripts/check-tide-norm-drift.mjs --self-test  → check-tide-norm-drift: self-test OK   (self=0)
+node scripts/check-tide-norm-drift.mjs --pack ../fleet-packs  →
+  budget tide-proposer 18040/32000 chars
+  budget tide-implementer 21133/32000 chars
+  budget tide-reviewer 24181/32000 chars
+  budget tide-verifier 7548/32000 chars
+  group 1 role set drift: in ROLE_AGENTS not in pack [tide-planner]; in pack not in ROLE_AGENTS []   (gate_live=1)
+# origin/main 干净档案（/tmp/norm-r20-clean，git archive origin/main）
+  budget tide-proposer 17919/32000 chars
+  budget tide-implementer 17021/32000 chars
+  budget tide-reviewer 24058/32000 chars
+  budget tide-verifier 7425/32000 chars
+  group 1 role set drift: in ROLE_AGENTS not in pack [tide-planner]; in pack not in ROLE_AGENTS []
+  group 4 carrier inlines no `_Avoid_` alias at all — the high-risk alias copy is gone (vacuous green)
+  (gate_clean=1)
+```
+
+- 计数复核：`四条硬约束`（roles+fleet）= 0；`七条硬约束` roles=3、fleet=2；`五条` roles=3
+  （均为序数句，§2 未变）；`constraints/*.md` 实有 7；carrier 四岗持有
+  （proposer/implementer/reviewer/verifier）；`COMMITTED carrier=true chars=3256 avoid=1`、
+  `LIVE carrier=true chars=3379 avoid=6`（§3.1 同）。
+- 结论与 §六 逐项状态同第 19 轮，无新增变化；`tasks.md` 1.2 仍未勾（白名单不含 `tasks.md`，§7）。
 
 ## 〇、第 19 轮复核（2026-12-24 14:17 CST，续跑第 2 轮，同 worktree 现场重跑）
 
