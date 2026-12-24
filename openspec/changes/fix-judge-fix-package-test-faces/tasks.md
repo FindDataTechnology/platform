@@ -28,3 +28,18 @@
     `rename_from_outside_whitelist` 两类（`pre_existing_dirt` 是别人的在途脏，不进卡片 note）；
     `writeDeliverySkipNote` 落 `openspec/changes/<change>/notes/delivery-skipped.md` 并同时记
     `task.delivery_skipped` 事件（台账 + 可 grep 的 note 双留痕）；空 skip / 无 changeId 不造 note。
+  - 补（12-24 本轮）：note 必须**随本次交付提交进 git**，不能「提交之后写、等下一轮带上」——
+    丢修复的卡当轮就终态，lane worktree 一删 note 与证据一起消失。改动：`commitDelivery` 在
+    `plan.files` 非空时把 note 加进本次 add/commit（changeFace 永远在范围内），caller 侧已随提交
+    就不再写第二遍（`task.delivery_skipped.detail.noteCommitted`）。
+    验证：`node --test scripts/test-tide-commit-during-merge.mjs` → 4 pass / 0 fail；真 git fixture
+    断言提交内容 = `doc/notes.md` + `openspec/changes/demo/notes/delivery-skipped.md`，越界文件
+    仍在工作树未提交。红对照：同用例在改动前 `res.skipNote === undefined` 而红。
+    残余边界：`plan.files` 为空（整卡无一个白名单命中文件）时无法与交付同提交，note 仍只落
+    工作树 + 事件，不升级措辞说「必进 git」。
+  - 补（12-24 第三轮）：重试交付时上一轮已落盘的 note 是未跟踪文件、`planDeliveryCommit` 按
+    changeFace 已把它收进 `plan.files`；`commitDelivery` 再无条件 push 同一路径会让 `res.files`
+    出现两份（commit body 的 `files:` 数虚高）。改成 `!plan.files.includes(note.path)` 才 push。
+    验证：`node --test scripts/test-tide-commit-during-merge.mjs` → 5 pass / 0 fail（新用例
+    「重试交付：上一轮已落盘的 note 不重复记入 files」）；红对照（改动前同一 fixture 探针）：
+    `res.files` 中 note 路径出现 2 次。

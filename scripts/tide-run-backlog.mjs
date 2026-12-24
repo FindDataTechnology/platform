@@ -1338,6 +1338,33 @@ export function commitDelivery({
   const plan = planDeliveryCommit({ dirty, baseline, whitelist, changeId, taskId });
   const base = { skipped: plan.skipped, subject: plan.subject, gateVerdict };
   if (plan.files.length === 0) return { committed: false, reason: "nothing_whitelisted", ...base };
+  // 2.1：越界丢掉的文件要在**本次交付提交里**留痕，不是提交完再写工作树。
+  // 旧行为（caller 在 commit 之后调 writeDeliverySkipNote）等「下一轮该卡提交时
+  // 带上」——可丢修复的卡往往当轮就终态（verify blocked / settle），根本没有下一轮；
+  // lane worktree 一删，note 连同证据一起消失，grep 不到（12-15 run 49508400227：
+  // `fd-payments/test/credential-boundary.test.mjs` 被 outside_whitelist 丢掉）。
+  // note 落在 `openspec/changes/<id>/notes/`，那正是 planDeliveryCommit 无条件追加
+  // 的 changeFace（永远在范围内），所以它和真交付走同一次 add/commit；越界文件本身
+  // 照旧不补进提交（补进去才是错）。
+  const lostSkips = outsideWhitelistSkips(plan.skipped);
+  let skipNote = null;
+  let skipNoteReason = null;
+  if (lostSkips.length > 0) {
+    const note = writeDeliverySkipNote({ cwd, taskId, changeId, skipped: lostSkips });
+    if (note.written) {
+      skipNote = note.path;
+      // 重试时 note 是上一轮已落盘、尚未提交的未跟踪文件：planDeliveryCommit 已把
+      // 它收进 files，再无脑 push 一次同一路径会出现两份（res.files 重复、commit
+      // body 的 files 数虚高）。
+      if (!plan.files.includes(note.path)) {
+        plan.files.push(note.path);
+        plan.pathspec.push(note.path);
+      }
+    } else {
+      skipNoteReason = note.reason ?? null;
+    }
+  }
+  Object.assign(base, { skipNote, skipNoteReason });
   try {
     // A worktree left mid-merge (spawn-time merge stopped on a conflict) makes
     // every pathspec commit illegal: "fatal: cannot do a partial commit during
@@ -1429,7 +1456,7 @@ export function commitDelivery({
       "commit", "-q", "--no-verify", "-m", plan.subject, "-m", body, "--", ...plan.pathspec,
     ], { encoding: "utf8" });
     const sha = String(gexec("git", ["-C", cwd, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }) ?? "").trim();
-    return { committed: true, sha, files: plan.files, skipped: plan.skipped, subject: plan.subject, gateVerdict };
+    return { committed: true, sha, files: plan.files, skipped: plan.skipped, subject: plan.subject, gateVerdict, skipNote, skipNoteCommitted: skipNote != null, skipNoteReason };
   } catch (err) {
     return { committed: false, reason: "git_failed", error: String(err?.message ?? err), ...base };
   }
@@ -7177,14 +7204,20 @@ for (const task of toDispatch) {
           const lost = outsideWhitelistSkips(delivery.skipped);
           if (lost.length > 0) {
             try {
-              const note = writeDeliverySkipNote({
-                cwd: taskCwd,
-                taskId: task.taskId,
-                changeId: writeFaceChange ?? task[TASK_FIELDS.changeId] ?? "",
-                skipped: lost,
-              });
+              // note 已被 commitDelivery 落盘（`skipNote` = 盘上路径）：不再写第二遍，
+              // 否则同一轮出现两条一模一样的时间戳块。是否真进了提交只看
+              // `skipNoteCommitted`——落盘≠进 git，失败路径不冒充「已随提交」。
+              const writtenNote = typeof delivery.skipNote === "string" && delivery.skipNote ? delivery.skipNote : null;
+              const note = writtenNote
+                ? { written: true, path: writtenNote, count: lost.length, committed: delivery.skipNoteCommitted === true }
+                : writeDeliverySkipNote({
+                    cwd: taskCwd,
+                    taskId: task.taskId,
+                    changeId: writeFaceChange ?? task[TASK_FIELDS.changeId] ?? "",
+                    skipped: lost,
+                  });
               if (note.written) {
-                console.error(`[tide-run-backlog] ${task.taskId}: skip 已记卡片 note ${note.path}（${note.count} 条越界文件）`);
+                console.error(`[tide-run-backlog] ${task.taskId}: skip 已记卡片 note ${note.path}（${note.count} 条越界文件）${note.committed ? "，随本次交付提交" : ""}`);
               } else {
                 console.error(`[tide-run-backlog] ${task.taskId}: ⚠ skip note 未落（${note.reason}${note.error ? `: ${note.error}` : ""}）`);
               }
@@ -7193,6 +7226,7 @@ for (const task of toDispatch) {
                   change: writeFaceChange ?? task[TASK_FIELDS.changeId] ?? null,
                   note: note.written ? note.path : null,
                   noteReason: note.written ? null : note.reason,
+                  noteCommitted: note.committed === true,
                   skipped: lost.slice(0, 50),
                 },
               });
