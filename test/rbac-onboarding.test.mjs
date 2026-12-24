@@ -83,7 +83,9 @@ test("plan：输出角色策略骨架与 shadow→enforce 切换步骤（不落�
   const plan = JSON.parse(r.stdout);
   const erp = JSON.parse(fs.readFileSync(path.join(ROOT, "rbac/services/erp.json"), "utf8"));
   assert.equal(plan.service, "erp");
-  assert.equal(plan.currentMode, "shadow");
+  // 2026-12-25 ERP 试点已切 enforce；plan 必须如实反映清单当前档位。
+  assert.equal(plan.currentMode, erp.mode);
+  assert.equal(erp.mode, "enforce");
   assert.equal(plan.actions.length, erp.actions.length);
   assert.ok(plan.policyTemplates.length > erp.actions.length);
   assert.equal(new Set(plan.policyTemplates.map((t) => t.id)).size, plan.policyTemplates.length);

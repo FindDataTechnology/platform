@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 10
+version: 11
 updated: 2026-12-25
 
 vision: >-
@@ -417,6 +417,28 @@ user_stories:
         when: "扫描路由"
         then: "APIRouter 前缀自动补全到动作路径；Express 带正则参数规范为 {id} 而非非法通配路径；原有 :id 路径保持兼容"
 
+  - id: us-rbac-erp-enforce-pilot
+    title: ERP 首个真实领域完成 shadow → enforce 闭环
+    as_a: r-owner
+    i_want: 用真实 ERP 上游和真实 Facet 裁决点跑通「角色策略落库 → shadow 观察 → 切 enforce → 三项实证 → 撤销即拒」，而不是只靠桩上游或单测
+    so_that: 智能体 RBAC 的规则与接入机制能证明在一个真实业务领域上生效，并可复制到其余 19 个服务
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [erp, facet]
+    acceptance:
+      - id: A1
+        given: 本机真实 fd-erp-vertical-api（逻辑库 erp_rbac_pilot）与最新 Facet 裁决点
+        when: "按 rbac-onboarding plan 写入 viewer/operator/admin 角色策略，清单保持 shadow 跑一轮"
+        then: "viewer 读 200 allow；viewer 写转发上游且响应带 x-rbac-verdict=deny、x-rbac-mode=shadow；operator 写 allow 并真实落库；rbac_decisions 有 channel=business-api:erp 记录"
+      - id: A2
+        given: "rbac/services/erp.json 切 mode/rollout.stage=enforce、identity.require=true 并重启 rbac-proxy"
+        when: 依次跑授权读、未授权写、撤销与恢复
+        then: "viewer 读 200 allow；viewer 未授权写 403 RBAC_DENIED 且再读业务数据不变；operator 同写 200 allow；撤销读策略下一请求 403、恢复同 ID 下一请求 200；无凭证 401、清单外写 403"
+      - id: A3
+        given: 真实代理转发与 onboarding 检查
+        when: "检查入口响应头并跑 rbac-onboarding check --service erp"
+        then: "入口保留本次 x-rbac-verdict/mode/principal/resource 且不被上游同名头覆盖；check → actions=154 errors=0 warnings=0（scan 154/154）"
+
 history:
   - version: 1
     date: 2026-12-18
@@ -448,3 +470,6 @@ history:
   - version: 10
     date: 2026-12-25
     note: 全领域解决方案接入（16 产品域 + 13 能力域）：新增 `rbac/domains.json` 覆盖注册表与 `scripts/rbac-onboarding.mjs domains` 审计命令（29/29 领域逐一登记 http-api/mcp-surface/platform-host/no-api 及入口或理由）；新增 `rbac/onboarding-sources.json` 与 `scripts/rbac-domain-sweep.mjs`，从本地 fd-* 仓真实路由生成/合并 17 份新清单并扩写 ERP 供应链（app+faces+trade 154 动作）；清单总数 20、动作 1016、全部 shadow 起步，`rbac-onboarding check` OK services=20 actions=1016 errors=0 warnings=0，`domains` OK 29/29；`lib/rbac-route-scan.js` 增 APIRouter(prefix=...) 解析与 Express 正则参数规范化；`scripts/rbac-proxy.mjs` 增 `--fleet` 每清单一端口编排（缺 upstream env 显式 SKIP）；新增全领域注册表测试并更新 ERP/onboarding 断言，RBAC+Runner+MCP 合跑 104/104。
+  - version: 11
+    date: 2026-12-25
+    note: ERP 首个真实领域完成 shadow → enforce 闭环（特殊处置 fix 车道）：本机真实 fd-erp-vertical-api（8102，PG 5432 逻辑库 erp_rbac_pilot）+ Facet 3168 + rbac-proxy 3190；写入 400 条角色策略（viewer 92/operator 154/admin 154）；shadow 观察后切 enforce（identity.require=true）；真实上游三项实证：viewer 读 200、未授权写 403 且数据不变、operator 写 200 落库、撤销策略下一请求 403、恢复即 200；修复代理入口丢失 x-rbac-* 响应头并防上游伪造。验证 RBAC 测试 85/85、onboarding check 154/154 0 错。其余 19 服务仍 shadow，ERP 通用角色待换真实业务角色，未上生产。

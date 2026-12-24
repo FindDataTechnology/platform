@@ -216,6 +216,8 @@ test("startProxy 端到端：真实 HTTP 代理 → 桩 Facet 裁决 → 桩上�
     assert.equal(okRes.status, 200);
     const okBody = await okRes.json();
     assert.equal(okBody.upstream, true);
+    assert.equal(okRes.headers.get("x-rbac-verdict"), "allow", "入口响应必须保留代理裁决头");
+    assert.equal(okRes.headers.get("x-rbac-mode"), "enforce");
     assert.equal(upstreamCalls.at(-1).verdict, "allow");
 
     const denyRes = await fetch(`${base}/erp/supply-chain/v1/ue/orders`, {

@@ -168,3 +168,19 @@
 
 补记：Biome 检查新增/改动 JS/MJS 文件 0 错；提交并推送 origin/gitee 见 fix-log。
 
+
+## 2026-12-25 第十一轮：ERP 首个真实领域完成 shadow → enforce 闭环
+
+用户确认「先拿 ERP 做 shadow → enforce 试点」后按 fix 车道直接执行（不建 change、不派波次、不反复请示）：
+
+1. **真实上游**：用 `fd-erp-vertical-api` 自带 `.venv` 启动真实 FastAPI（`127.0.0.1:8102`），租户 `pilot_tenant`；本机共享 PG 5432 上新建逻辑库 `erp_rbac_pilot`（schema `tenant_pilot_tenant`），`migrate` 应用 24 个版本并 seed 通用科目。不是桩上游。
+2. **策略落库**：`rbac-onboarding plan --service erp --json` 生成 400 条角色策略（viewer 92 / operator 154 / admin 154），由本地 `owner@local` 写入 Facet 策略库；全部 `mode=enforce`。导出审计时发现岗位收窄拒绝的 `policyId` 指向同岗位一条不相干 resource 的声明（冻结语料 `role-scope-narrows-away` 明确要求该字段=岗位声明 ID），保留语料口径不改，审计以 `reason=岗位声明收窄…` 为准。
+3. **shadow 观察**：本地 Facet 3168 + `rbac-proxy` 3190（`erp.json` shadow）→ `viewer` GET `pagesets` 200 allow；`viewer` POST `cart/lines` 转发上游且 `x-rbac-verdict=deny, x-rbac-mode=shadow`；`operator` POST `se/leads` 200 allow 且线索真实落库（`LD-S001-000001`）。决策日志 `channel=business-api:erp` 逐条可查。
+4. **实测发现并修代理头丢失**：`lib/rbac-business-proxy.js` 的 `executeProxyRequest` 只回传上游响应头，代理注入的 `x-rbac-verdict/mode/principal/resource` 到入口即丢（shadow 调用方看不到 deny 标记）。修复：过滤上游 `x-rbac-*` 防伪造，并把本次裁决头合并回入口响应；`test/rbac-business-proxy.test.mjs` 增加入口响应头断言，6/6 绿。
+5. **切 enforce**：`rbac/services/erp.json` `mode=enforce`、`rollout.stage=enforce`、`identity.require=true`；重启代理后 `/health` 报 `mode=enforce`；`rbac-onboarding check --service erp` → `services=1 actions=154 errors=0 warnings=0`（scan 154/154）。`test/rbac-onboarding.test.mjs` 同步断言 ERP 当前档位为 enforce。
+6. **三项实证（真实 ERP 上游）**：
+   - 授权读：`viewer` GET `se/leads` → 200 allow（`x-rbac-mode=enforce`），`total=1`；
+   - 未授权写：`viewer` POST `se/leads` → 403 `RBAC_DENIED`（岗位声明收窄未覆盖 create），再次读取仍 `total=1`、无被拒线索；`operator` 同写 → 200 allow，`total=2`（证明确实不是上游坏）；
+   - 撤销即拒：撤销 `erp-viewer-get-erp-supply-chain-v1-se-leads` → 下一请求 403；重新 POST 同 ID → 下一请求 200。
+   另验证：无凭证 401 `RBAC_IDENTITY_INVALID`、清单外写 403 `RBAC_ROUTE_UNMAPPED`。
+7. **验证与边界**：`node --test test/rbac-*.test.mjs` 85/85；`RBAC_REPLAY_OK` 待全量复跑；本地 8102/3168/3190 为试点进程。其余 19 份清单仍 shadow；ERP 仍是通用角色（viewer/operator/admin），下一轮换真实业务角色（销售/采购/仓管/财务）并扩展第二个领域；生产发布按 `paas-release + fix` 等 cheap-7 10:00 恢复。

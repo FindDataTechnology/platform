@@ -174,7 +174,7 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 
 | 服务 | 领域 | 类型 | 档位 | 动作 | 扫描/入口 |
 | --- | --- | --- | --- | --- | --- |
-| `erp` | erp | external | shadow | 154（app.py + faces.py + trade.py 供应链全量） | `fd-erp-vertical-api` 154/154；入口 `rbac-proxy` |
+| `erp` | erp | external | **enforce**（2026-12-25 试点） | 154（app.py + faces.py + trade.py 供应链全量） | `fd-erp-vertical-api` 154/154；入口 `rbac-proxy`；`identity.require=true` |
 | `agriculture` | erp | external | shadow | 18（农业垂直） | `agriculture_face.py` 18/18；入口 `rbac-proxy` |
 | `restaurant` | erp | external | shadow | 24（餐饮垂直） | `restaurant_face.py` 24/24；入口 `rbac-proxy` |
 | `hotel` | erp | external | shadow | 5（酒店垂直） | `hotel_face.py` 5/5；入口 `rbac-proxy` |
@@ -203,6 +203,21 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 - **源配置**：`rbac/onboarding-sources.json` 记录每个服务对应哪个 fd-* 仓、哪些路由文件（或 `roots` 自动发现）、FastAPI/Express、挂载前缀、`prefixMode`、排除项与 `upstream.baseUrlEnv`。
 - **清单同步**：`node scripts/rbac-domain-sweep.mjs --repos-root /Users/chengsishi/finddata` 扫真实路由生成/合并清单：同 `METHOD + path` 保留人工 name/title/kind，只补新路由；新动作按 `viewer=读 / operator=非删除写 / admin=*` 入角色；写面不合规直接失败。
 - **运行时启动**：`node scripts/rbac-proxy.mjs --manifest rbac/services --fleet --base-port 3190 --facet http://127.0.0.1:3155` 每个清单一端口；缺 `*_API_URL` 的服务显式 `RBAC_PROXY_FLEET_SKIP`，不会假 ready。内建服务（`acp-chat`）不走代理，由宿主中间件兜底。
+
+### 6.2 首个 enforce 试点：ERP（2026-12-25）
+
+ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用桩上游：
+
+1. **真实上游**：本机用 `fd-erp-vertical-api` 虚拟环境启动真实 FastAPI（`127.0.0.1:8102`），租户 `pilot_tenant`，内核库为本机共享 PG 5432 上独立逻辑库 `erp_rbac_pilot`（schema `tenant_pilot_tenant`，`migrate` 24/24）。
+2. **角色策略落库**：按 `rbac-onboarding plan --service erp --json` 的扁平骨架，由 `owner@local` 写入 400 条角色策略（`viewer` 92 / `operator` 154 / `admin` 154），全部 `mode=enforce`。撤销后重新 POST 同一 ID 可恢复。
+3. **shadow 观察**：`viewer` 读 `pagesets` → `200, x-rbac-verdict=allow, x-rbac-mode=shadow`；`viewer` 写 `cart/lines` → 仍转发上游且响应带 `x-rbac-verdict=deny, x-rbac-mode=shadow`；`operator` 写 `se/leads` → `allow` 且真实落库。`/api/rbac/decisions` 的 `channel=business-api:erp` 可逐条核对。
+4. **切 enforce**：`rbac/services/erp.json` 的 `mode`/`rollout.stage` 改为 `enforce`，`identity.require` 改为 `true`；重启代理后 `/health` 返回 `mode=enforce`，`rbac-onboarding check --service erp` → `services=1 actions=154 errors=0 warnings=0`（扫描 154/154）。
+5. **三项实证（真实 ERP 上游）**：
+   - **授权读 200**：`viewer` `GET /erp/supply-chain/v1/se/leads` → `200`，`x-rbac-verdict=allow`，`x-rbac-mode=enforce`，返回 `total=1`。
+   - **未授权写 403 且业务数据不变**：`viewer` `POST /erp/supply-chain/v1/se/leads` → `403 RBAC_DENIED`（`reason=岗位声明收窄…`），再读线索仍为 `total=1`、无被拒线索；`operator` 同写 → `200 allow`，线索增为 `total=2`（证明不是上游本身坏）。
+   - **撤销下一请求即拒，恢复即放行**：撤销 `erp-viewer-get-erp-supply-chain-v1-se-leads` → 下一请求立即 `403`；重新写入同 ID 策略 → 下一请求恢复 `200`。
+6. **附带上线修复**：真实代理实测发现 `executeProxyRequest` 只回传上游响应头，导致入口看不到 `x-rbac-verdict/mode/principal/resource`（文档此前承诺有）；已让代理剥离上游伪造的 `x-rbac-*` 并回填本次裁决头，补 E2E 断言。另验证无凭证 `401 RBAC_IDENTITY_INVALID`、未映射写 `403 RBAC_ROUTE_UNMAPPED`。
+7. **仍待（下一轮）**：把 `viewer/operator/admin` 通用角色换成 ERP 真实业务角色（销售、采购、仓管、财务等）并逐条业务确认；其余 19 份清单仍 shadow，按「先观察再切」逐个复制本试点；宿主 facet/platform 自身路由入清单；生产发布按 `paas-release + fix` 等 cheap-7 恢复。
 
 ## 7. 复跑命令
 
