@@ -199,3 +199,12 @@
    - 酒店：viewer GET availability(12-28) 200 `data=0`；viewer POST qty=7 403 `RBAC_DENIED` 且再读仍 `data=0`；operator POST 200 allow（再读 `data=7`）。
    - 撤销即拒：三服务各撤销 viewer 读策略 → 下一请求立即 403；重新 POST 同 ID → 下一请求恢复 200 allow。
 6. **覆盖与验证**：`RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0`，其中 enforce 4 个：`erp`、`agriculture`、`restaurant`、`hotel`；`node --test test/rbac-*.test.mjs` 85/85。仍待：其余 16 服务按同样流程逐批观察/切档；ERP 通用角色换真实业务角色；生产发布等 cheap-7 流量恢复。
+
+## 2026-12-25 第十三轮：跨仓库试点 fd-shop-directory 完成 shadow → enforce
+
+为证明接入机制不依赖 `fd-erp-vertical-api` 同仓，拿独立仓 `fd-shop-directory` 做第五个 enforce 领域：
+
+1. **真实上游**：独立进程 `127.0.0.1:8103`（数据 `/tmp/shop-directory-rbac.jsonl`，`SHOP_DIRECTORY_WRITE_TOKEN` 用其原有业务写令牌）；`rbac-proxy` 3194 只裁决，业务令牌仍由上游校验（RBAC 与业务鉴权正交、互不替代）。
+2. **策略与 shadow**：`plan` 写 10 条策略（viewer 2 / operator 4 / admin 4）；viewer 读 200 allow；viewer 写带有效业务令牌仍转发且 `x-rbac-verdict=deny, x-rbac-mode=shadow`（真实登记 `shadow-blocked`）；operator 写 200 allow（登记 `shadow-allowed`）。
+3. **切 enforce + 三项实证**：清单 `mode/rollout.stage=enforce`、`identity.require=true`；viewer GET 200 allow（2 条）；viewer POST 403 `RBAC_DENIED` 且再读仍 2 条（无 `enforce-blocked`）；operator POST 200 `created` 且再读 3 条（出现 `enforce-allowed`）；撤销 `shop-directory-viewer-get-directory-shops` 下一 GET 403、恢复同 ID 下一 GET 200 allow。
+4. **覆盖与验证**：`RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0`，enforce 5 个：`erp / agriculture / restaurant / hotel / shop-directory`；`node --test test/rbac-*.test.mjs` 85/85。

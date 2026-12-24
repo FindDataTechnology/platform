@@ -179,7 +179,7 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 | `restaurant` | erp | external | **enforce**（2026-12-25） | 24（餐饮垂直） | `restaurant_face.py` 24/24；入口 `rbac-proxy`；`identity.require=true` |
 | `hotel` | erp | external | **enforce**（2026-12-25） | 5（酒店垂直） | `hotel_face.py` 5/5；入口 `rbac-proxy`；`identity.require=true` |
 | `ecommerce` | ecommerce | external | shadow | 74（storefront + trade） | `storefront.py`/`trade.py` 74/74；入口 `rbac-proxy` |
-| `shop-directory` | ecommerce | external | shadow | 4（商城目录） | `fd_shop_directory/app.py` 4/4；入口 `rbac-proxy` |
+| `shop-directory` | ecommerce | external | **enforce**（2026-12-25） | 4（商城目录） | `fd_shop_directory/app.py` 4/4；入口 `rbac-proxy`；`identity.require=true` |
 | `research` | investment-research | external | shadow | 9（系列/取数/告警/看板） | 无真实仓，scan=off；入口 `rbac-proxy` |
 | `paper-trading` | securities-trading | external | shadow | 43（账户/订单/策略/分组/行情） | `fd-paper-trading` 43/43（`prefixMode=all` 补 `/api/v1`） |
 | `lex` | serious-text / legal-text | external | shadow | 68（控制台/后台/计量/分发/案件/电子签） | `fd-lex` 68/68（APIRouter 前缀自动补全） |
@@ -231,6 +231,20 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
   - **酒店**：viewer `GET /erp/hotel/v1/availability?...day=2026-12-28` 200，`data=0`；viewer `POST availability qty=7` 403 `RBAC_DENIED`（再读仍 `data=0`）；operator 同写 200 allow（再读 `data=7`）。
   - **撤销即时拒**：分别撤销 `agriculture-viewer-get-erp-agriculture-v1-master-kind`、`restaurant-viewer-get-erp-restaurant-v1-members`、`hotel-viewer-get-erp-hotel-v1-availability` → 下一请求均立即 403；重新 POST 同 ID → 下一请求恢复 200 allow。
 - **当前 enforce 覆盖**：`erp`、`agriculture`、`restaurant`、`hotel` 共 4/20 个服务清单；其余 16 个仍 shadow。
+
+### 6.4 跨仓库 enforce 试点：店目录 fd-shop-directory（2026-12-25）
+
+前四个 enforce 都来自 `fd-erp-vertical-api`；店目录是**独立仓库、独立进程、独立数据文件**，用来验证机制不依赖 ERP 同仓：
+
+- 真实上游：`fd-shop-directory` 跑在 `127.0.0.1:8103`（数据 `/tmp/shop-directory-rbac.jsonl`，`SHOP_DIRECTORY_WRITE_TOKEN` 为原有业务写令牌）；`rbac-proxy` 3194 只做 RBAC 裁决，业务令牌仍由上游自己校验（两层正交）。
+- 策略落库：`plan --service shop-directory --json` 写入 10 条角色策略（viewer 2 / operator 4 / admin 4）。
+- shadow 观察：viewer `GET /directory/shops` 200 allow；viewer `POST /directory/shops` 带有效业务写令牌仍转发上游且 `x-rbac-verdict=deny, x-rbac-mode=shadow`（真实登记了 `shadow-blocked`）；operator 同写 200 allow（登记 `shadow-allowed`）。
+- 切 enforce（`rbac/services/shop-directory.json` `mode/rollout.stage=enforce`、`identity.require=true`）后：
+  - viewer `GET /directory/shops` 200 allow（tenants=`shadow-blocked, shadow-allowed`）；
+  - viewer `POST /directory/shops` → 403 `RBAC_DENIED`；再读仍 2 条、无 `enforce-blocked`；
+  - operator `POST` → 200 `created`；再读 3 条、出现 `enforce-allowed`；
+  - 撤销 `shop-directory-viewer-get-directory-shops` → 下一 GET 立即 403；重新 POST 同 ID → 下一 GET 恢复 200 allow。
+- 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory` 共 5/20。
 
 ## 7. 复跑命令
 

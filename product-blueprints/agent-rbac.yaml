@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 12
+version: 13
 updated: 2026-12-25
 
 vision: >-
@@ -101,6 +101,7 @@ uses:
     - yizuo-platform
     - erp
     - facet
+    - ecommerce
   capabilities:
     - coding-workspace
 
@@ -461,6 +462,28 @@ user_stories:
         when: "跑 rbac-onboarding check --repos-root /Users/chengsishi/finddata"
         then: "RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0，其中 enforce 至少 4 个：erp/agriculture/restaurant/hotel"
 
+  - id: us-rbac-shop-directory-enforce
+    title: 独立仓库 fd-shop-directory 复用 RBAC 代理切 enforce
+    as_a: r-owner
+    i_want: 在非 ERP 同仓、有独立业务写令牌的服务上验证 RBAC 代理与业务鉴权正交共存，并完成 shadow → enforce
+    so_that: 接入机制被证明是跨仓库可复用的，而不是只对 ERP 同仓有效
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [ecommerce, facet]
+    acceptance:
+      - id: A1
+        given: 独立真实进程 fd-shop-directory（8103，原 SHOP_DIRECTORY_WRITE_TOKEN）与 rbac-proxy 3194
+        when: 写入 viewer/operator/admin 角色策略并在 shadow 下带有效业务令牌写、不带/带 RBAC 凭证读
+        then: "viewer 读 200 allow；viewer 合法业务写仍转发且 x-rbac-verdict=deny、x-rbac-mode=shadow；operator 写 200 allow 且目录真实新增"
+      - id: A2
+        given: 清单切 mode/rollout.stage=enforce、identity.require=true
+        when: 跑授权读、未授权写、授权写与撤销恢复
+        then: "viewer GET 200 allow；viewer POST 403 RBAC_DENIED 且再读目录不变；operator POST 200 且再读出现新店；撤销读策略下一 GET 403、恢复同 ID 下一 GET 200"
+      - id: A3
+        given: 全部 20 份服务清单
+        when: 跑 onboarding check
+        then: "RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0，enforce 覆盖至少 5 个：erp/agriculture/restaurant/hotel/shop-directory"
+
 history:
   - version: 1
     date: 2026-12-18
@@ -498,3 +521,6 @@ history:
   - version: 12
     date: 2026-12-25
     note: 农业/餐饮/酒店三个垂直领域复用 ERP 机制批量切 enforce（fix 车道）：真实上游 fd-erp-vertical-api（8102，补三垂直页集授权）+ rbac-proxy --fleet 四端口；写 117 条角色策略（46/59/12）；shadow 观察后切 enforce + identity.require=true；三服务均实证授权读 200、未授权写 403 且数据不变、operator 写 200 落库、撤销即拒/恢复即放行；onboarding check 20/20 服务 0 错、enforce 覆盖 4/20。其余 16 服务仍 shadow，ERP 通用角色待换真实业务角色。
+  - version: 13
+    date: 2026-12-25
+    note: 跨仓库试点 fd-shop-directory 切 enforce：独立真实进程 8103（原业务写令牌不变）+ rbac-proxy 3194；10 条角色策略；shadow 观察后切 enforce；实证授权读 200、未授权写 403 且目录不变、operator 写 200 落库、撤销即拒/恢复即放行；证明 RBAC 与业务鉴权两层正交、机制跨仓库可复用。enforce 覆盖 5/20，其余 15 服务仍 shadow。
