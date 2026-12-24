@@ -372,6 +372,26 @@
   font-size: 0.75rem; color: var(--fd-chat-fg, var(--foreground, inherit));
 }
 .fd-chat-composer-attachment.is-error { border-color: #dc2626; color: #dc2626; }
+.fd-chat-composer-attachment.is-image { padding-left: 0.1875rem; }
+.fd-chat-composer-attachment-thumb {
+  display: inline-grid; place-items: center; width: 2rem; height: 2rem; padding: 0;
+  border: 0; border-radius: 9999px; overflow: hidden; background: transparent; cursor: zoom-in; flex: none;
+}
+.fd-chat-composer-attachment-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fd-chat-image-lightbox {
+  position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center;
+  padding: 2rem; background: rgb(0 0 0 / 0.82); cursor: zoom-out;
+}
+.fd-chat-image-lightbox-image {
+  max-width: min(94vw, 1400px); max-height: 90vh; object-fit: contain; border-radius: 0.5rem;
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.5); cursor: default; background: #111;
+}
+.fd-chat-image-lightbox-close {
+  position: absolute; top: 1rem; right: 1.25rem; width: 2.25rem; height: 2.25rem; border: 0;
+  border-radius: 9999px; background: rgb(255 255 255 / 0.14); color: #fff; font-size: 1.5rem; line-height: 1;
+  cursor: pointer;
+}
+.fd-chat-image-lightbox-close:hover { background: rgb(255 255 255 / 0.28); }
 .fd-chat-composer-attachment-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fd-chat-composer-attachment-meta { font-size: 0.625rem; color: var(--fd-chat-quiet-fg, var(--muted-foreground, #64748b)); white-space: nowrap; }
 .fd-chat-composer-attachment.is-error .fd-chat-composer-attachment-meta { color: inherit; }

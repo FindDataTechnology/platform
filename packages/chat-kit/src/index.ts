@@ -99,6 +99,8 @@ export { ComposerTriggerMenu } from "./composer/ComposerTriggerMenu.js";
 export type { ComposerTriggerMenuProps } from "./composer/ComposerTriggerMenu.js";
 export { ComposerAttachmentTray } from "./composer/ComposerAttachmentTray.js";
 export type { ComposerAttachmentTrayProps } from "./composer/ComposerAttachmentTray.js";
+export { ImageLightbox } from "./ImageLightbox.js";
+export type { ImageLightboxImage, ImageLightboxProps } from "./ImageLightbox.js";
 export { ComposerVoiceButton } from "./composer/ComposerVoiceButton.js";
 export type { ComposerVoiceButtonProps } from "./composer/ComposerVoiceButton.js";
 export { useComposerTriggers } from "./composer/useComposerTriggers.js";

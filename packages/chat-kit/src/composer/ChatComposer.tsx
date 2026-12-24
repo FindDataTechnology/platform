@@ -258,6 +258,8 @@ export function ChatComposer(props: ChatComposerProps) {
               uploadError: labels?.uploadError,
               removeAttachment: labels?.removeAttachment,
               retryAttachment: labels?.retryAttachment,
+              previewImage: labels?.previewImage,
+              closePreview: labels?.closePreview,
             }}
           />
         ) : null}

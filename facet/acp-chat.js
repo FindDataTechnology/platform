@@ -76,6 +76,10 @@ const CANCEL_GRACE_MS = 4_000;
 // their own prompt response. Set 0 to disable.
 const DEFAULT_DOUBAO_IDLE_FLUSH_MS = 2_500;
 const MAX_RESULT_PREVIEW = 4_000;
+const MAX_TOOL_INPUT_TEXT = 4_000;
+const MAX_TOOL_RESULT_FULL = 12_000;
+const MAX_TOOL_DIFF_TEXT = 12_000;
+const MAX_PLAN_ENTRIES = 50;
 const MAX_FILE_BYTES = 256 * 1024;
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 const MAX_EMBED_TEXT_BYTES = 256 * 1024;
@@ -769,6 +773,48 @@ export function toolResultSummary(update) {
   return truncate(text.trim(), MAX_RESULT_PREVIEW);
 }
 
+/** Full-ish raw input for the expanded tool-call pane (bounded so records stay small). */
+export function rawInputText(raw) {
+  if (raw === undefined || raw === null) return "";
+  if (typeof raw === "string") return truncate(raw, MAX_TOOL_INPUT_TEXT);
+  try {
+    return truncate(JSON.stringify(raw, null, 2), MAX_TOOL_INPUT_TEXT);
+  } catch {
+    return truncate(String(raw), MAX_TOOL_INPUT_TEXT);
+  }
+}
+
+/** Full tool output + structured diffs for rich tool rendering. */
+export function toolContentDetails(update) {
+  const diffs = [];
+  const texts = [];
+  const items = Array.isArray(update?.content) ? update.content : [];
+  for (const item of items) {
+    if (!item) continue;
+    if (item.type === "diff") {
+      diffs.push({
+        path: String(item.path ?? ""),
+        oldText: truncate(String(item.oldText ?? ""), MAX_TOOL_DIFF_TEXT),
+        newText: truncate(String(item.newText ?? ""), MAX_TOOL_DIFF_TEXT),
+      });
+      continue;
+    }
+    const piece = contentText([item]);
+    if (piece) texts.push(piece);
+  }
+  if (texts.length === 0 && update?.rawOutput !== undefined && update?.rawOutput !== null) {
+    if (typeof update.rawOutput === "string") texts.push(update.rawOutput);
+    else {
+      try {
+        texts.push(JSON.stringify(update.rawOutput));
+      } catch {
+        texts.push(String(update.rawOutput));
+      }
+    }
+  }
+  return { resultFull: truncate(texts.join("\n").trim(), MAX_TOOL_RESULT_FULL), diffs };
+}
+
 function mapToolStatus(status) {
   const s = String(status ?? "").toLowerCase();
   if (s === "completed" || s === "success" || s === "ok") return "ok";
@@ -886,6 +932,7 @@ export class AcpChatSession {
     this.stopped = false;
     this.commandWaiters = new Set();
     this.commandsLoaded = false;
+    this.pendingPermissions = new Map();
     const envFlush = process.env.FACET_ACP_CHAT_IDLE_FLUSH_MS;
     this.idleFlushMs = envFlush !== undefined
       ? Math.max(0, Number(envFlush) || 0)
@@ -928,7 +975,9 @@ export class AcpChatSession {
       ...this.summary(),
       availableCommands: Array.isArray(this.record.availableCommands) ? this.record.availableCommands : [],
       capabilities: this.record.capabilities ?? null,
-      turns: this.record.turns.map(publicTurn),
+      contextUsage: this.record.contextUsage ?? null,
+      pendingPermissions: [...this.pendingPermissions.values()].map((entry) => entry.permission),
+      turns: this.record.turns.map((turn) => publicTurn(turn, this.record.id)),
       // 权限面生效状态（us-rbac-local-directory A3）：读面如实说有没有裁决落点，
       // 没收到过 ACP 权限请求就写「未生效（无权限请求面）」，不装作已生效。
       ...(this.rbac
@@ -1191,15 +1240,33 @@ export class AcpChatSession {
           return;
         }
       }
-      const options = Array.isArray(params.options) ? params.options : [];
-      const pick =
-        options.find((o) => String(o?.kind || "").startsWith("allow")) ??
-        options.find((o) => /allow/i.test(String(o?.optionId || ""))) ??
-        options[0];
-      if (pick) {
-        this.#reply(msg.id, { outcome: { outcome: "selected", optionId: pick.optionId } });
-      } else {
+      const rawOptions = Array.isArray(params.options) ? params.options : [];
+      const options = rawOptions
+        .map((o) => ({
+          optionId: String(o?.optionId ?? ""),
+          name: String(o?.name ?? o?.label ?? o?.optionId ?? ""),
+          ...(typeof o?.kind === "string" ? { kind: o.kind } : {}),
+        }))
+        .filter((o) => o.optionId);
+      if (options.length === 0) {
         this.#reply(msg.id, { outcome: { outcome: "cancelled" } });
+        return;
+      }
+      const toolCall = params.toolCall && typeof params.toolCall === "object" ? params.toolCall : {};
+      const permission = {
+        id: newId("perm"),
+        createdAt: nowIso(),
+        toolCallId: typeof toolCall.toolCallId === "string" ? toolCall.toolCallId : null,
+        title: String(toolCall.title || toolCall.name || params.toolCallId || "工具调用"),
+        ...(typeof toolCall.kind === "string" ? { kind: toolCall.kind } : {}),
+        rawInputText: rawInputText(toolCall.rawInput),
+        options,
+      };
+      this.pendingPermissions.set(permission.id, { permission, rpcId: msg.id });
+      try {
+        this.activeEmit?.("permission_request", { permission });
+      } catch {
+        /* observer never breaks the turn */
       }
       return;
     }
@@ -1246,6 +1313,50 @@ export class AcpChatSession {
     this.#reply(msg.id, undefined, { code: -32601, message: `Method not found: ${method}` });
   }
 
+  /** Resolve a pending ACP `session/request_permission` from the UI. */
+  resolvePermission(permissionId, { optionId, cancel = false } = {}) {
+    const entry = this.pendingPermissions.get(String(permissionId ?? ""));
+    if (!entry) return null;
+    let resolved;
+    if (cancel) {
+      resolved = { id: entry.permission.id, outcome: "cancelled", optionId: null };
+      this.pendingPermissions.delete(entry.permission.id);
+      this.#reply(entry.rpcId, { outcome: { outcome: "cancelled" } });
+    } else {
+      const chosen = entry.permission.options.find((option) => option.optionId === optionId);
+      if (!chosen) {
+        throw Object.assign(new Error("unknown permission option"), { code: "BAD_OPTION", status: 400 });
+      }
+      resolved = { id: entry.permission.id, outcome: "selected", optionId: chosen.optionId };
+      this.pendingPermissions.delete(entry.permission.id);
+      this.#reply(entry.rpcId, { outcome: { outcome: "selected", optionId: chosen.optionId } });
+    }
+    try {
+      this.activeEmit?.("permission_resolved", resolved);
+    } catch {
+      /* observer never breaks the turn */
+    }
+    return resolved;
+  }
+
+  #settlePermissions() {
+    if (this.pendingPermissions.size === 0) return;
+    const pending = [...this.pendingPermissions.values()];
+    this.pendingPermissions.clear();
+    for (const entry of pending) {
+      try {
+        this.#reply(entry.rpcId, { outcome: { outcome: "cancelled" } });
+      } catch {
+        /* child may already be gone */
+      }
+      try {
+        this.activeEmit?.("permission_resolved", { id: entry.permission.id, outcome: "cancelled", optionId: null });
+      } catch {
+        /* observer never breaks the turn */
+      }
+    }
+  }
+
   #clearIdleFlush() {
     if (this.idleFlushTimer) clearTimeout(this.idleFlushTimer);
     this.idleFlushTimer = null;
@@ -1263,6 +1374,7 @@ export class AcpChatSession {
 
   #maybeIdleFlush() {
     if (!this.busy || !this.currentTurn || this.cancelRequested || this.flushCancelRequested) return;
+    if (this.pendingPermissions.size > 0) return;
     const blocks = this.currentTurn.blocks ?? [];
     const runningTool = blocks.some((b) => b.kind === "toolTrail" && b.status === "running");
     const hasText = blocks.some((b) => b.kind === "text" && String(b.text ?? "").trim());
@@ -1366,6 +1478,12 @@ export class AcpChatSession {
       if (update.kind && !block.toolKind) block.toolKind = update.kind;
       const result = toolResultSummary(update);
       if (result) block.resultSummary = result;
+      if (update.rawInput !== undefined && update.rawInput !== null) {
+        block.rawInputText = rawInputText(update.rawInput);
+      }
+      const details = toolContentDetails(update);
+      if (details.resultFull) block.resultFull = details.resultFull;
+      if (details.diffs.length > 0) block.diffs = details.diffs;
       const startedAt = turn._toolStartedAt?.[callId];
       if (startedAt) block.durationMs = Date.now() - startedAt;
       if (kind === "tool_call_update") {
@@ -1377,16 +1495,32 @@ export class AcpChatSession {
       return;
     }
     if (kind === "plan") {
-      emit("plan", { entries: Array.isArray(update.entries) ? update.entries : [] });
+      const entries = (Array.isArray(update.entries) ? update.entries : [])
+        .slice(0, MAX_PLAN_ENTRIES)
+        .map((entry) => ({
+          content: String(entry?.content ?? ""),
+          ...(typeof entry?.priority === "string" ? { priority: entry.priority } : {}),
+          ...(typeof entry?.status === "string" ? { status: entry.status } : {}),
+        }))
+        .filter((entry) => entry.content);
+      turn.plan = entries;
+      emit("plan", { entries });
       return;
     }
     if (kind === "usage_update") {
-      emit("usage", { used: update.used ?? null, size: update.size ?? null, cost: update.cost ?? null });
+      const usage = {
+        used: Number.isFinite(update.used) ? update.used : null,
+        size: Number.isFinite(update.size) ? update.size : null,
+        cost: update.cost ?? null,
+      };
+      this.record.contextUsage = { ...usage, updatedAt: nowIso() };
+      emit("usage", usage);
     }
   }
 
   #handleExit({ code, signal, spawnError } = {}) {
     if (this.exited) return;
+    this.#settlePermissions();
     this.exited = { code: code ?? null, signal: signal ?? null };
     const reason = spawnError
       ? `无法启动 ${this.record.harness}：${spawnError.message || spawnError}`
@@ -1408,6 +1542,7 @@ export class AcpChatSession {
   #failTurn(message) {
     const turn = this.currentTurn;
     if (!turn) return;
+    this.#settlePermissions();
     this.cancelTimer && clearTimeout(this.cancelTimer);
     this.cancelTimer = null;
     this.#clearIdleFlush();
@@ -1479,6 +1614,7 @@ export class AcpChatSession {
         kind: attachment.kind ?? "binary",
       })),
       blocks: [],
+      plan: [],
       status: "running",
       stopReason: null,
       usage: null,
@@ -1536,9 +1672,11 @@ export class AcpChatSession {
         status: turn.status,
         stopReason: turn.stopReason,
         usage: turn.usage,
+        contextUsage: this.record.contextUsage ?? null,
         durationMs: turn.durationMs,
         error: turn.error ?? null,
       };
+      this.#settlePermissions();
       this.activeEmit = null;
       this.busy = false;
       this.currentTurn = null;
@@ -1546,9 +1684,9 @@ export class AcpChatSession {
       this.flushCancelRequested = false;
       if (turn.status === "error" && turn.error) emit?.("error", { message: turn.error, code: "EMPTY_TURN" });
       emit?.("done", donePayload);
-      return publicTurn(turn);
+      return publicTurn(turn, this.record.id);
     } catch (err) {
-      if (this.currentTurn !== turn) return publicTurn(turn);
+      if (this.currentTurn !== turn) return publicTurn(turn, this.record.id);
       if (this.cancelTimer) clearTimeout(this.cancelTimer);
       this.cancelTimer = null;
       this.#clearIdleFlush();
@@ -1571,9 +1709,11 @@ export class AcpChatSession {
       const donePayload = {
         status: turn.status,
         stopReason: turn.stopReason,
+        contextUsage: this.record.contextUsage ?? null,
         durationMs: turn.durationMs,
         error: turn.error ?? null,
       };
+      this.#settlePermissions();
       const emitter = this.activeEmit;
       this.activeEmit = null;
       this.busy = false;
@@ -1586,12 +1726,13 @@ export class AcpChatSession {
       } catch {
         /* client gone */
       }
-      return publicTurn(turn);
+      return publicTurn(turn, this.record.id);
     }
   }
 
   async cancel() {
     if (!this.busy) return false;
+    this.#settlePermissions();
     this.cancelRequested = true;
     this.flushCancelRequested = false;
     this.#clearIdleFlush();
@@ -1627,6 +1768,7 @@ export class AcpChatSession {
 
   async stop() {
     this.stopped = true;
+    this.#settlePermissions();
     this.#settleCommandWaiters(this.record.availableCommands);
     this.#clearIdleFlush();
     if (this.cancelTimer) clearTimeout(this.cancelTimer);
@@ -1658,19 +1800,32 @@ function publicBlock(block) {
       status: block.status,
       ...(block.durationMs !== undefined ? { durationMs: block.durationMs } : {}),
       ...(block.resultSummary !== undefined ? { resultSummary: block.resultSummary } : {}),
+      ...(block.rawInputText ? { rawInputText: block.rawInputText } : {}),
+      ...(block.resultFull ? { resultFull: block.resultFull } : {}),
+      ...(Array.isArray(block.diffs) && block.diffs.length > 0 ? { diffs: block.diffs } : {}),
       ...(block.toolKind ? { toolKind: block.toolKind } : {}),
     };
   }
   return { ...block };
 }
 
-function publicTurn(turn) {
+function publicTurn(turn, sessionId = null) {
   return {
     id: turn.id,
     at: turn.at,
     userText: turn.userText,
-    attachments: Array.isArray(turn.attachments) ? turn.attachments : [],
+    attachments: Array.isArray(turn.attachments)
+      ? turn.attachments.map((attachment) => ({
+          ...attachment,
+          ...(sessionId && attachment?.id
+            ? {
+                url: `/api/acp-chat/sessions/${encodeURIComponent(sessionId)}/uploads/${encodeURIComponent(attachment.id)}/content`,
+              }
+            : {}),
+        }))
+      : [],
     blocks: (turn.blocks ?? []).map(publicBlock),
+    plan: Array.isArray(turn.plan) ? turn.plan : [],
     status: turn.status,
     error: turn.error ?? null,
     stopReason: turn.stopReason ?? null,
@@ -1876,8 +2031,55 @@ export function registerAcpChatRoutes(
         lastStatus: last?.status ?? null,
         availableCommands: Array.isArray(record.availableCommands) ? record.availableCommands : [],
         capabilities: record.capabilities ?? null,
-        turns: record.turns.map(publicTurn),
+        contextUsage: record.contextUsage ?? null,
+        pendingPermissions: [],
+        turns: record.turns.map((turn) => publicTurn(turn, record.id)),
       });
+    }),
+  );
+
+  // ── PATCH /sessions/:id — rename ──────────────────────────────────────────
+  router.patch(
+    "/sessions/:id",
+    asyncHandler(async (req, res) => {
+      const id = req.params.id;
+      if (!/^[A-Za-z0-9._-]+$/.test(String(id ?? ""))) {
+        return res.status(400).json({ error: "invalid session id", code: "BAD_SESSION_ID" });
+      }
+      const title = typeof req.body?.title === "string" ? req.body.title.trim() : "";
+      if (!title) return res.status(400).json({ error: "title is required", code: "TITLE_REQUIRED" });
+      if (title.length > 120) return res.status(400).json({ error: "title is too long", code: "TITLE_TOO_LONG" });
+      const session = live.get(id);
+      if (session) {
+        session.record.title = title;
+        session.record.updatedAt = nowIso();
+        session.persist();
+        return res.json(session.summary());
+      }
+      const record = loadRecord(id);
+      if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
+      record.title = title;
+      record.updatedAt = nowIso();
+      writeRecord(storeDir, record);
+      res.json(summaryOf(record));
+    }),
+  );
+
+  // ── POST /sessions/:id/permissions/:permissionId — approve/deny a tool ───
+  router.post(
+    "/sessions/:id/permissions/:permissionId",
+    asyncHandler(async (req, res) => {
+      const session = live.get(req.params.id);
+      if (!session) return res.status(404).json({ error: "session not active", code: "NO_SESSION" });
+      const cancel = req.body?.cancel === true;
+      const optionId = typeof req.body?.optionId === "string" ? req.body.optionId : "";
+      try {
+        const resolved = session.resolvePermission(req.params.permissionId, { optionId, cancel });
+        if (!resolved) return res.status(404).json({ error: "permission request not found", code: "PERMISSION_NOT_FOUND" });
+        res.json(resolved);
+      } catch (err) {
+        res.status(Number(err?.status) || 400).json({ error: err?.message ?? "invalid permission option", code: err?.code ?? "BAD_OPTION" });
+      }
     }),
   );
 
@@ -1955,8 +2157,30 @@ export function registerAcpChatRoutes(
         mimeType: meta.mimeType,
         size: meta.size,
         kind: meta.kind,
+        url: `/api/acp-chat/sessions/${encodeURIComponent(record.id)}/uploads/${encodeURIComponent(meta.id)}/content`,
         transcript: meta.transcript ?? null,
       });
+    }),
+  );
+
+  // ── GET /sessions/:id/uploads/:uploadId/content — serve staged uploads ───
+  router.get(
+    "/sessions/:id/uploads/:uploadId/content",
+    asyncHandler(async (req, res) => {
+      const id = req.params.id;
+      const uploadId = req.params.uploadId;
+      if (!/^[A-Za-z0-9._-]+$/.test(String(id ?? "")) || !/^[A-Za-z0-9._-]+$/.test(String(uploadId ?? ""))) {
+        return res.status(400).json({ error: "invalid id", code: "BAD_ID" });
+      }
+      const liveSession = live.get(id);
+      const record = liveSession ? liveSession.record : loadRecord(id);
+      if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
+      const meta = (record.uploads ?? []).find((entry) => entry?.id === uploadId);
+      if (!meta?.path) return res.status(404).json({ error: "upload not found", code: "NO_UPLOAD" });
+      if (!fs.existsSync(meta.path)) return res.status(404).json({ error: "file missing", code: "FILE_MISSING" });
+      res.setHeader("Content-Type", meta.mimeType || guessMimeType(meta.name) || "application/octet-stream");
+      res.setHeader("Cache-Control", "private, max-age=3600");
+      fs.createReadStream(meta.path).on("error", () => res.end()).pipe(res);
     }),
   );
 

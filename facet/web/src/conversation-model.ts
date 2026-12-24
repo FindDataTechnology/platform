@@ -41,6 +41,11 @@ export interface ToolTrailBlock extends BlockBase {
   status: ToolStatus;
   durationMs?: number;
   resultSummary?: string;
+  /** Full raw tool input for the expanded tool-call pane (ACP rich render). */
+  rawInputText?: string;
+  /** Bounded full tool output; resultSummary stays the compact preview. */
+  resultFull?: string;
+  diffs?: Array<{ path: string; oldText?: string; newText?: string }>;
   /** Raw arguments accumulated from tool-call-delta chunks (streaming only). */
   argsRaw?: string;
 }

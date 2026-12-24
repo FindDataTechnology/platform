@@ -49,6 +49,12 @@ export interface AcpThinkingBlock {
   text: string;
 }
 
+export interface AcpToolDiff {
+  path: string;
+  oldText?: string;
+  newText?: string;
+}
+
 export interface AcpToolTrailBlock {
   kind: "toolTrail";
   id: string;
@@ -59,7 +65,39 @@ export interface AcpToolTrailBlock {
   status: AcpToolStatus;
   durationMs?: number;
   resultSummary?: string;
+  rawInputText?: string;
+  resultFull?: string;
+  diffs?: AcpToolDiff[];
   toolKind?: string;
+}
+
+export interface AcpPlanEntry {
+  content: string;
+  priority?: string;
+  status?: string;
+}
+
+export interface AcpContextUsage {
+  used: number | null;
+  size: number | null;
+  cost?: unknown;
+  updatedAt?: string;
+}
+
+export interface AcpPermissionOption {
+  optionId: string;
+  name: string;
+  kind?: string;
+}
+
+export interface AcpPermissionRequest {
+  id: string;
+  createdAt?: string;
+  toolCallId?: string | null;
+  title: string;
+  kind?: string;
+  rawInputText?: string;
+  options: AcpPermissionOption[];
 }
 
 export type AcpBlock = AcpTextBlock | AcpThinkingBlock | AcpToolTrailBlock;
@@ -76,6 +114,7 @@ export interface AcpTurnAttachment {
   mimeType?: string | null;
   size?: number | null;
   kind?: string | null;
+  url?: string;
 }
 
 export interface AcpTurnInput {
@@ -89,6 +128,7 @@ export interface AcpUploadedAttachment {
   mimeType: string;
   size: number;
   kind: string;
+  url?: string;
 }
 
 export interface AcpFileSuggestion {
@@ -103,6 +143,7 @@ export interface AcpTurn {
   userText: string;
   attachments?: AcpTurnAttachment[];
   blocks: AcpBlock[];
+  plan?: AcpPlanEntry[];
   status: "running" | "done" | "error" | "cancelled";
   error?: string | null;
   stopReason?: string | null;
@@ -114,6 +155,8 @@ export interface AcpSessionDetail extends AcpSessionSummary {
   turns: AcpTurn[];
   availableCommands?: AcpAvailableCommand[];
   capabilities?: Record<string, unknown> | null;
+  contextUsage?: AcpContextUsage | null;
+  pendingPermissions?: AcpPermissionRequest[];
 }
 
 export interface AcpStreamEvent {
@@ -209,6 +252,30 @@ export function cancelAcpTurn(id: string): Promise<{ cancelled: boolean }> {
     method: "POST",
     body: "{}",
   });
+}
+
+export function renameAcpSession(id: string, title: string): Promise<AcpSessionSummary> {
+  return requestJson<AcpSessionSummary>(`/api/acp-chat/sessions/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ title }),
+  });
+}
+
+export interface AcpResolvePermissionResponse {
+  id: string;
+  outcome: "selected" | "cancelled";
+  optionId: string | null;
+}
+
+export function resolveAcpPermission(
+  sessionId: string,
+  permissionId: string,
+  input: { optionId?: string; cancel?: boolean },
+): Promise<AcpResolvePermissionResponse> {
+  return requestJson<AcpResolvePermissionResponse>(
+    `/api/acp-chat/sessions/${encodeURIComponent(sessionId)}/permissions/${encodeURIComponent(permissionId)}`,
+    { method: "POST", body: JSON.stringify(input) },
+  );
 }
 
 export interface AcpWarmSessionResponse {
