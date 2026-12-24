@@ -46,28 +46,34 @@ const KIT_COMPONENTS = chatKitComponentsEnabled();
 type ChatUserTurn = Extract<ChatTurn, { role: "user" }>;
 type ChatAssistantTurn = Extract<ChatTurn, { role: "assistant" }>;
 
-/** Group turns into "conversation rounds": each user turn + its following assistant turns. */
+/** Group turns into "conversation rounds": each user turn + its following assistant turns.
+ *  Assistant turns with no preceding user turn (leading turns in a windowed slice,
+ *  or turns injected by streaming/tool events) form an orphan round instead of
+ *  being dropped — dropping them made live runs invisible when the user turn
+ *  was outside the loaded window. */
 function groupTurnsIntoRounds(
   turns: ChatTurn[],
-): Array<{ user: ChatUserTurn; assistants: ChatAssistantTurn[] }> {
-  const rounds: Array<{ user: ChatUserTurn; assistants: ChatAssistantTurn[] }> = [];
+): Array<{ user: ChatUserTurn | null; assistants: ChatAssistantTurn[] }> {
+  const rounds: Array<{ user: ChatUserTurn | null; assistants: ChatAssistantTurn[] }> = [];
   let currentUser: ChatUserTurn | null = null;
   let currentAssistants: ChatAssistantTurn[] = [];
+  const flush = () => {
+    if (currentUser || currentAssistants.length > 0) {
+      rounds.push({ user: currentUser, assistants: currentAssistants });
+      currentUser = null;
+      currentAssistants = [];
+    }
+  };
 
   for (const t of turns) {
     if (t.role === "user") {
-      if (currentUser) {
-        rounds.push({ user: currentUser, assistants: currentAssistants });
-      }
+      flush();
       currentUser = t;
-      currentAssistants = [];
-    } else if (t.role === "assistant" && currentUser) {
+    } else if (t.role === "assistant") {
       currentAssistants.push(t);
     }
   }
-  if (currentUser) {
-    rounds.push({ user: currentUser, assistants: currentAssistants });
-  }
+  flush();
   return rounds;
 }
 
@@ -314,17 +320,20 @@ export function Chat({ send, onPrefill }: Props) {
             )}
             {visibleRounds.map((round) => {
               const userTurn = round.user;
-              const userAbsoluteIdx = turns.findIndex((t) => t.id === userTurn.id);
-              const isLastUser = userAbsoluteIdx === lastUserIndex;
+              const userAbsoluteIdx = userTurn ? turns.findIndex((t) => t.id === userTurn.id) : -1;
+              const isLastUser = userTurn ? userAbsoluteIdx === lastUserIndex : false;
+              const roundKey = userTurn?.id ?? round.assistants[0]?.id ?? "orphan-assistant";
               return (
-                <div key={userTurn.id} className="flex flex-col gap-3">
-                  <div id={`turn-${userTurn.id}`}>
-                    <UserTurn
-                      text={userTurn.text}
-                      taskSummary={userTurn.taskSummary}
-                      onEdit={isLastUser && !userTurn.taskSummary ? () => onPrefill(userTurn.text) : undefined}
-                    />
-                  </div>
+                <div key={roundKey} className="flex flex-col gap-3">
+                  {userTurn && (
+                    <div id={`turn-${userTurn.id}`}>
+                      <UserTurn
+                        text={userTurn.text}
+                        taskSummary={userTurn.taskSummary}
+                        onEdit={isLastUser && !userTurn.taskSummary ? () => onPrefill(userTurn.text) : undefined}
+                      />
+                    </div>
+                  )}
                   {round.assistants.map((assistantTurn) => {
                     const absoluteIdx = turns.findIndex((t) => t.id === assistantTurn.id);
                     const isLastAssistant = absoluteIdx === lastAssistantIndex;

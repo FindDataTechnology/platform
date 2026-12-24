@@ -103,6 +103,7 @@
       "retry_scheduled",
       "retry_started",
       "error",
+      "role_turn_start",
       "done",
       "queued",
       "dequeued",

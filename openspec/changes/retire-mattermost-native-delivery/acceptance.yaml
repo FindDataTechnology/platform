@@ -1,0 +1,17 @@
+# us-ac-native-delivery 的场景证据声明
+scenarios:
+  - story: us-ac-native-delivery
+    scenario: A1
+    kind: command-succeeds
+    target: node --test lib/notification-router.test.js lib/native-delivery-retirement.test.js
+    expect: "pass"
+  - story: us-ac-native-delivery
+    scenario: A2
+    kind: command-succeeds
+    target: node --test lib/monitoring-adapter.test.js
+    expect: "pass"
+  - story: us-ac-native-delivery
+    scenario: A3
+    kind: command-succeeds
+    target: node --test lib/native-delivery-retirement.test.js
+    expect: "pass"

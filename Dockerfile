@@ -334,7 +334,7 @@ COPY --chown=node:node --from=builder /app/web/dist ./web/dist
 # a facet import NOT on this list crashloops the facet role only, and when it is
 # a whole DIRECTORY the copy must carry the dir (workbench-routes.js was removed
 # with its route; browser-domain/ arrives whole).
-COPY --chown=node:node --from=builder /app/facet/index.js /app/facet/identity.js /app/facet/mcp-catalog.js /app/facet/supply-catalog.js /app/facet/marketplace-json.js /app/facet/pairing.js /app/facet/publish-gate.js /app/facet/mcp-registry-json.js /app/facet/credential-pattern.js /app/facet/studio.js /app/facet/preview-sandbox.js /app/facet/machine-paths.js /app/facet/team-console-proxy.js /app/facet/fleets-db.js /app/facet/fleet-authority.js /app/facet/fleets-routes.js /app/facet/board-dispatch.js /app/facet/run-selections.js /app/facet/run-bridge-client.js /app/facet/plaza-export-schedule.js /app/facet/solution-routes.js /app/facet/session-routes.js /app/facet/mobile-dispatch-logic.js /app/facet/mobile-dispatch-routes.js /app/facet/tide-overview-routes.js /app/facet/pack-dashboard-routes.js /app/facet/mypacks-routes.js /app/facet/task-threads.js /app/facet/task-thread-routes.js /app/facet/task-thread-replier.js /app/facet/plugin-host.js /app/facet/mcp-catalog-local.js /app/facet/tide-human-board.js /app/facet/tide-intervention-routes.js /app/facet/tide-task-routes.js /app/facet/tide-read-db.js /app/facet/tide-plan-routes.js /app/facet/dispatch-policy-routes.js /app/facet/role-prefs.js /app/facet/request-metrics.js /app/facet/assistant-routes.js /app/facet/tide-slots.js ./facet/
+COPY --chown=node:node --from=builder /app/facet/index.js /app/facet/chat-gateway-proxy.js /app/facet/identity.js /app/facet/mcp-catalog.js /app/facet/supply-catalog.js /app/facet/marketplace-json.js /app/facet/pairing.js /app/facet/publish-gate.js /app/facet/mcp-registry-json.js /app/facet/credential-pattern.js /app/facet/studio.js /app/facet/preview-sandbox.js /app/facet/machine-paths.js /app/facet/team-console-proxy.js /app/facet/fleets-db.js /app/facet/fleet-authority.js /app/facet/fleets-routes.js /app/facet/board-dispatch.js /app/facet/run-selections.js /app/facet/run-bridge-client.js /app/facet/plaza-export-schedule.js /app/facet/solution-routes.js /app/facet/session-routes.js /app/facet/mobile-dispatch-logic.js /app/facet/mobile-dispatch-routes.js /app/facet/tide-overview-routes.js /app/facet/pack-dashboard-routes.js /app/facet/mypacks-routes.js /app/facet/task-threads.js /app/facet/task-thread-routes.js /app/facet/task-thread-replier.js /app/facet/plugin-host.js /app/facet/mcp-catalog-local.js /app/facet/tide-human-board.js /app/facet/tide-intervention-routes.js /app/facet/tide-task-routes.js /app/facet/tide-read-db.js /app/facet/tide-plan-routes.js /app/facet/dispatch-policy-routes.js /app/facet/role-prefs.js /app/facet/request-metrics.js /app/facet/assistant-routes.js /app/facet/tide-slots.js ./facet/
 COPY --chown=node:node --from=builder /app/facet/browser-domain ./facet/browser-domain
 # facet/board-dispatch.js imports ./cli/harness-config.mjs (the ACP preference
 # plane), so this one CLI module must keep its facet/cli path in the image.
@@ -413,6 +413,11 @@ COPY --chown=node:node --from=builder /app/scripts ./scripts
 # /app/product-blueprints/ — without this COPY the dashboard stories face
 # renders products=0 (2026-12-13: ledger read fine, blueprints absent).
 COPY --chown=node:node --from=builder /app/product-blueprints ./product-blueprints
+# Builder 建队认知面（add-bench-ontology-event-awareness 1.3）：Builder 种子与知验台
+# 本体说明被 persona 按路径引用（docs/bench-ontology-guide.md、docs/*.seed.json）。
+# 只带建队域这四份文件；不整目录 COPY docs/（registry-maintenance 等运维材料不进镜像）。
+COPY --chown=node:node --from=builder /app/docs/bench-ontology-guide.md /app/docs/fleet-architect.seed.json /app/docs/blueprint-architect.seed.json ./docs/
+COPY --chown=node:node --from=builder /app/docs/fleet-templates/team-builder-fleet.seed.json ./docs/fleet-templates/
 COPY --chown=node:node --from=builder /app/supervisor ./supervisor
 COPY --chown=node:node --from=builder /app/bootstrap ./bootstrap
 COPY --chown=node:node --from=builder /app/skills ./skills
