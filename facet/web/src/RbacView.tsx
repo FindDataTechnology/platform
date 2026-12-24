@@ -78,6 +78,8 @@ export function RbacView() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const [settings, setSettings] = useState<{ defaultEffect: "allow" | "deny"; effectiveFor?: Record<string, string> } | null>(null);
+  const [surface, setSurface] = useState<{ ok: boolean; total: number; enforced: number; unenforced: number; unobserved: number; alarms: { code: string; message: string; sessionId?: string | null; harness?: string | null }[] } | null>(null);
   const [viewQuery, setViewQuery] = useState({ principal: "agent:", teamId: "", roleId: "" });
   const [projection, setProjection] = useState<{ host: Views; self: Views } | null>(null);
   const [mcpCount, setMcpCount] = useState<number | null>(null);
@@ -89,18 +91,22 @@ export function RbacView() {
     resource: "/api/*",
     actions: ["create", "update", "delete"] as string[],
     effect: "deny" as "allow" | "deny",
-    mode: "shadow" as "shadow" | "enforce",
+    mode: "enforce" as "shadow" | "enforce",
     note: "",
   });
 
   const load = useCallback(async () => {
     try {
-      const [p, d] = await Promise.all([
+      const [p, d, st, sf] = await Promise.all([
         jfetch(`/api/rbac/policies${includeRevoked ? "?includeRevoked=1" : ""}`),
         jfetch(`/api/rbac/decisions?limit=100${principalFilter ? `&principal=${encodeURIComponent(principalFilter)}` : ""}`),
+        jfetch(`/api/rbac/settings`).catch(() => null),
+        jfetch(`/api/rbac/surface`).catch(() => null),
       ]);
       setPolicies(p?.policies ?? []);
       setDecisions(d?.decisions ?? []);
+      setSettings(st?.ok ? { defaultEffect: st.defaultEffect === "deny" ? "deny" : "allow", effectiveFor: st.effectiveFor } : null);
+      setSurface(sf?.ok !== undefined ? sf : null);
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -171,6 +177,18 @@ export function RbacView() {
     }
   };
 
+  const setDefaultEffect = async (defaultEffect: "allow" | "deny") => {
+    setBusy(true);
+    try {
+      await jfetch("/api/rbac/settings", { method: "POST", body: JSON.stringify({ defaultEffect }) });
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const toggleMode = async (p: Policy) => {
     setBusy(true);
     try {
@@ -191,8 +209,9 @@ export function RbacView() {
       <header className="space-y-2">
         <h1 className="text-2xl font-semibold">权限与决策</h1>
         <p className="text-sm text-muted-foreground">
-          主体 × 动作 × 资源在一处裁决，每笔判定留同一条记录。当前默认档：<strong>放行</strong>
-          ；策略默认影子档（只记录不拦截），改成强制档才开始真拦。
+          主体 × 动作 × 资源在一处裁决，每笔判定留同一条记录。Agent / 服务默认档：
+          <strong>{settings ? (settings.defaultEffect === "deny" ? "拒绝" : "放行") : "读取中…"}</strong>
+          ；人类账号仍按登录鉴权默认放行（显式 deny 策略可拦）；新建策略默认强制档。
         </p>
         <div className="flex flex-wrap gap-4 text-sm">
           <span>活策略 <strong>{live.length}</strong></span>
@@ -201,6 +220,53 @@ export function RbacView() {
         </div>
         {error && <p className="text-sm text-red-600">读面错误：{error}</p>}
       </header>
+
+      <section className="rounded-lg border p-4 space-y-3">
+        <h2 className="font-medium">全局默认档（Agent / 服务）</h2>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span>
+            当前：<strong>{settings ? (settings.defaultEffect === "deny" ? "拒绝（未授权即拒）" : "放行（沿用旧链路）") : "读取中…"}</strong>
+            {" "}· 人类账号：默认放行（显式 deny 策略仍可拦）
+          </span>
+          <button
+            className="rounded border px-3 py-1.5 disabled:opacity-50"
+            disabled={busy || !settings || settings.defaultEffect === "deny"}
+            onClick={() => void setDefaultEffect("deny")}
+          >
+            收紧为默认拒绝
+          </button>
+          <button
+            className="rounded border px-3 py-1.5 disabled:opacity-50"
+            disabled={busy || !settings || settings.defaultEffect === "allow"}
+            onClick={() => void setDefaultEffect("allow")}
+          >
+            退回默认放行
+          </button>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span className="text-muted-foreground">权限面（ACP 工具/目录限制是否真生效）：</span>
+          {surface ? (
+            surface.unenforced > 0 ? (
+              <span className="text-red-600">
+                报警 {surface.unenforced} 个会话未生效（总 {surface.total}，已生效 {surface.enforced}）
+              </span>
+            ) : (
+              <span className="text-green-700">
+                无报警（总 {surface.total}，已生效 {surface.enforced}，未观察 {surface.unobserved}）
+              </span>
+            )
+          ) : (
+            <span className="text-muted-foreground">读取中…</span>
+          )}
+        </div>
+        {surface && surface.alarms.length > 0 && (
+          <ul className="text-sm text-red-600 space-y-1">
+            {surface.alarms.map((a) => (
+              <li key={`${a.code}-${a.sessionId ?? "none"}`}>{a.code}：{a.message}</li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="rounded-lg border p-4 space-y-3">
         <h2 className="font-medium">新建策略</h2>
@@ -480,8 +546,8 @@ export function RbacView() {
                   </td>
                 </tr>
               )}
-              {decisions.map((d, i) => (
-                <tr key={`${d.at}-${i}`} className="border-t">
+              {decisions.map((d) => (
+                <tr key={`${d.at}-${d.principalKind}-${d.principalId}-${d.action}-${d.resource}-${d.verdict}`} className="border-t">
                   <td className="px-4 py-2 whitespace-nowrap text-muted-foreground">{d.at?.slice(11, 19)}</td>
                   <td className="px-4 py-2">{d.principalKind}:{d.principalId}</td>
                   <td className="px-4 py-2">{d.action}</td>

@@ -220,7 +220,11 @@ test("收到 session/request_permission 时计入权限面（enforced=true）", 
   let session;
   try {
     session = new AcpChatSession({ record: recordFor({ workspace }), storeDir: path.join(root, "acp-chat"), log: SILENT, spawnSpecFor: spawnSpecFor(agent), rbac });
-    const result = await session.runTurn("PERM", () => {});
+    const result = await session.runTurn("PERM", (event, payload) => {
+      if (event === "permission_request" && payload?.permission?.id) {
+        session.resolvePermission(payload.permission.id, { optionId: "allow_once" });
+      }
+    });
     assert.equal(result.blocks.at(-1).text, "perm:selected");
     const status = session.snapshot().rbac;
     assert.equal(status.sawPermissionRequest, true);

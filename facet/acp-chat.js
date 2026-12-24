@@ -43,6 +43,7 @@ import { availableLocalHarnesses, localAcpSpawnSpec } from "../server/acp-local-
 import { loadHarnessConfig } from "./cli/harness-config.mjs";
 import { registerChildProcess, unregisterChildProcess } from "../lib/temp-registry.mjs";
 import { permissionSurfaceStatus } from "../lib/rbac-directory.js";
+import { surfaceAlarm } from "../lib/rbac-surface-alarm.js";
 
 const HARNESS_LABELS = Object.freeze({
   doubao: "豆包 ACP",
@@ -1496,6 +1497,7 @@ export class AcpChatSession {
     this.storeDir = storeDir;
     this.rbac = rbac;
     this.permissionRequests = 0;
+    this.surfaceAlarmEmitted = false;
     this.log = log;
     this.spawnSpecFor = spawnSpecFor;
     this.record = record;
@@ -1570,15 +1572,35 @@ export class AcpChatSession {
       // 权限面生效状态（us-rbac-local-directory A3）：读面如实说有没有裁决落点，
       // 没收到过 ACP 权限请求就写「未生效（无权限请求面）」，不装作已生效。
       ...(this.rbac
-        ? {
-            rbac: permissionSurfaceStatus({
-              harness: this.record.harness,
-              sawPermissionRequest: this.permissionRequests > 0 ? true : this.record.turns.length > 0 ? false : null,
-              dirGated: typeof this.rbac.authorize === "function",
-            }),
-          }
+        ? (() => {
+            const surface = this.#currentSurface();
+            return { rbac: { ...surface, alarm: this.#surfaceAlarm(surface) } };
+          })()
         : {}),
     };
+  }
+
+  #currentSurface() {
+    return permissionSurfaceStatus({
+      harness: this.record.harness,
+      sawPermissionRequest: this.permissionRequests > 0 ? true : this.record.turns.length > 0 ? false : null,
+      dirGated: typeof this.rbac.authorize === "function",
+    });
+  }
+
+  /** 权限面硬报警：跑过回合却从没收到 session/request_permission → 读面报红 + 日志一次。 */
+  #surfaceAlarm(surface) {
+    const alarm = surfaceAlarm({ sessionId: this.record.id, harness: this.record.harness, status: surface });
+    if (alarm && !this.surfaceAlarmEmitted) {
+      this.surfaceAlarmEmitted = true;
+      this.log?.warn?.(`[facet-acp-chat] ${alarm.code}: ${alarm.message}`);
+      try {
+        this.activeEmit?.("rbac_surface_alarm", alarm);
+      } catch {
+        /* observer never breaks the turn */
+      }
+    }
+    return alarm;
   }
 
   persist() {
@@ -2152,6 +2174,7 @@ export class AcpChatSession {
     this.cancelRequested = false;
     this.flushCancelRequested = false;
     try {
+      if (this.rbac) this.#surfaceAlarm(this.#currentSurface());
       if (!cancelled && turn.error) emit?.("error", { message: turn.error, code: "TURN_FAILED" });
       emit?.("done", {
         status: turn.status,
@@ -2271,6 +2294,7 @@ export class AcpChatSession {
       this.currentTurn = null;
       this.cancelRequested = false;
       this.flushCancelRequested = false;
+      if (this.rbac) this.#surfaceAlarm(this.#currentSurface());
       if (turn.status === "error" && turn.error) emit?.("error", { message: turn.error, code: "EMPTY_TURN" });
       emit?.("done", donePayload);
       return publicTurn(turn, this.record.id);
@@ -2310,6 +2334,7 @@ export class AcpChatSession {
       this.cancelRequested = false;
       this.flushCancelRequested = false;
       try {
+        if (this.rbac) this.#surfaceAlarm(this.#currentSurface());
         if (!cancelled && turn.error) emitter?.("error", { message: turn.error, code: err?.code ?? "TURN_FAILED" });
         emitter?.("done", donePayload);
       } catch {
@@ -3469,6 +3494,7 @@ export function registerAcpChatRoutes(
 
   return {
     size: () => live.size,
+    snapshots: () => [...live.values()].map((session) => session.snapshot()),
     stopAll: async () => {
       for (const child of execRuns.values()) killProcessGroup(child, "SIGTERM");
       execRuns.clear();
