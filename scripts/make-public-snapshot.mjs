@@ -83,6 +83,8 @@ const EXCLUDE_PATHS = new Set([
   "docs/spider-heal-pack.md", // spider-heal pack ops manual (sub2api keys, mesh dsn)
   "facet/cli/NPM-SCOPE-FIX.md", // npm scope ops runbook: account/org internals
   "docs/facet-cutover-repair-handoff.md", // cross-session repair handoff: live host facts, paths, incident log
+  "docs/facet-work-nodes.md", // facet work 多机节点表：tailnet IP、公网 IP、PG 连接串与隧道运维细节
+  "docs/rbac-service-onboarding.md", // 内部 RBAC 接入进展：点名集群节点名（cheap-7）与生产发布状态
   "docs/spider-heal-fleet-egress-handoff.md", // spider-heal runner egress handoff: tailnet IPs, cluster names, PAT plumbing
   "docs/pack-source-lineage.md", // pack source-ownership matrix: private repo names (fd-craw-private), gitee wiring, packIds, ops accounts
   "docs/runbooks/edge-failover.md", // edge failover ops runbook: cluster node names (cheap-1/2), tailnet + public IPs; same class as registry-maintenance.md
@@ -340,6 +342,7 @@ const EXCLUDE_PREFIXES = [
   "openspec/specs/live-service-testing/", // probing our live deployment
   "openspec/specs/registry-market-deployment/", // internal market deployment
   "openspec/specs/memory-distiller/", // internal examples carry live cluster node names
+  "openspec/specs/edge-caddy-boot/", // edge Caddy spec carries live tailnet IP (100.64.0.11) in boot scenario
   "services/ops-console/", // internal operator dashboard
   "docs/vertical-packs/", // sample pack registration data (Logto org ids)
   ".claude/",
