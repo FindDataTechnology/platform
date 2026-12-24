@@ -17,6 +17,7 @@ import {
   ClipboardCheck,
   Clock3,
   Code2,
+  Eye,
   File,
   FilePlus,
   FileText,
@@ -31,6 +32,7 @@ import {
   Loader2,
   Minus,
   Pencil,
+  Play,
   Plus,
   RefreshCw,
   Save,
@@ -42,6 +44,7 @@ import {
   XCircle,
 } from "lucide-react";
 import {
+  cancelAcpExec,
   checkoutAcpGitBranch,
   commitAcpGit,
   createAcpWorkspaceEntry,
@@ -54,9 +57,11 @@ import {
   listAcpGitCommits,
   readAcpWorkspaceFile,
   renameAcpWorkspaceEntry,
+  reviewAcpRuleChange,
   saveAcpWorkspaceFile,
   stageAcpGitPaths,
   getAcpOutcomes,
+  streamAcpExec,
   type AcpGitBranch,
   type AcpGitCommit,
   type AcpGitDiffResponse,
@@ -70,6 +75,8 @@ import {
   type AcpWorkspaceFileInfo,
   type AcpWorkspaceTreeEntry,
 } from "./lib/acp-chat-client";
+import { StreamingMarkdown } from "./StreamingMarkdown";
+import { buildDiffRows } from "./ToolTrail";
 import { WorkspaceCodeEditor, editorLanguageForPath } from "./WorkspaceCodeEditor";
 import { WorkspaceTerminal } from "./WorkspaceTerminal";
 
@@ -93,6 +100,36 @@ const OUTCOME_KIND_ORDER: AcpOutcomeKind[] = [
   "code",
   "asset",
 ];
+
+const OUTCOME_DETAIL_KINDS: AcpOutcomeKind[] = ["code", "asset"];
+
+type OutcomeViewerKind = "document" | "dashboard" | "rule";
+
+interface OutcomeViewerState {
+  kind: OutcomeViewerKind;
+  outcome: AcpOutcome;
+  loading: boolean;
+  loaded: boolean;
+  error: string | null;
+  text: string;
+  mime?: string;
+  language?: string;
+}
+
+interface OutcomeRunnerState {
+  outcomeId: string;
+  title: string;
+  command: string;
+  recordedEvidence: string;
+  recordedOutput: string;
+  recordedOutputTruncated: boolean;
+  status: "running" | "done" | "failed" | "error";
+  runId: string | null;
+  output: string;
+  exitCode: number | null;
+  durationMs: number | null;
+  error: string | null;
+}
 
 const OUTCOME_KIND_META: Record<
   AcpOutcomeKind,
@@ -129,6 +166,8 @@ const OUTCOME_STATUS_META: Record<AcpOutcomeStatus, { label: string; className: 
   failed: { label: "验证失败", className: "bg-destructive/10 text-destructive" },
   recorded: { label: "已记录", className: "bg-sky-500/10 text-sky-700" },
   pending_confirmation: { label: "待确认", className: "bg-amber-500/12 text-amber-700" },
+  confirmed: { label: "已确认", className: "bg-emerald-500/10 text-emerald-700" },
+  rejected: { label: "已驳回", className: "bg-destructive/10 text-destructive" },
 };
 
 function formatDurationMs(value: number | null | undefined): string {
@@ -306,6 +345,11 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
   const [outcomesRefreshTick, setOutcomesRefreshTick] = useState(0);
   const [outcomeExpanded, setOutcomeExpanded] = useState<Set<string>>(() => new Set());
   const [outcomeKindFilter, setOutcomeKindFilter] = useState<AcpOutcomeKind | "all">("all");
+  const [detailsExpanded, setDetailsExpanded] = useState(false);
+  const [outcomeViewer, setOutcomeViewer] = useState<OutcomeViewerState | null>(null);
+  const [outcomeRunner, setOutcomeRunner] = useState<OutcomeRunnerState | null>(null);
+  const [ruleReviewBusy, setRuleReviewBusy] = useState<string | null>(null);
+  const [ruleReviewError, setRuleReviewError] = useState<string | null>(null);
 
   // ── Files state ─────────────────────────────────────────────────────────
   const [rootEntries, setRootEntries] = useState<AcpWorkspaceTreeEntry[]>([]);
@@ -359,6 +403,17 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
   const editorTextRef = useRef("");
   editorTextRef.current = editorText;
   const resizeCleanupRef = useRef<(() => void) | null>(null);
+  const viewerRequestRef = useRef(0);
+  const verificationAbortRef = useRef<AbortController | null>(null);
+  const verificationRunIdRef = useRef<string | null>(null);
+  const stopVerificationRun = useCallback(() => {
+    verificationAbortRef.current?.abort();
+    verificationAbortRef.current = null;
+    const runId = verificationRunIdRef.current;
+    verificationRunIdRef.current = null;
+    if (runId) void cancelAcpExec(runId).catch(() => {});
+  }, []);
+  useEffect(() => () => stopVerificationRun(), [stopVerificationRun]);
 
   useEffect(() => {
     try {
@@ -447,8 +502,14 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
     setOutcomesLoading(false);
     setOutcomeExpanded(new Set());
     setOutcomeKindFilter("all");
+    setDetailsExpanded(false);
+    setOutcomeViewer(null);
+    setOutcomeRunner(null);
+    setRuleReviewError(null);
+    viewerRequestRef.current += 1;
+    stopVerificationRun();
     void loadTree("");
-  }, [cwd, loadTree]);
+  }, [cwd, loadTree, stopVerificationRun]);
 
   // Switching sessions defaults back to "this conversation"; the user can
   // still opt into the continuous workspace scope afterwards.
@@ -458,7 +519,13 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
     setOutcomesError(null);
     setOutcomeExpanded(new Set());
     setOutcomeKindFilter("all");
-  }, [sessionId]);
+    setDetailsExpanded(false);
+    setOutcomeViewer(null);
+    setOutcomeRunner(null);
+    setRuleReviewError(null);
+    viewerRequestRef.current += 1;
+    stopVerificationRun();
+  }, [sessionId, stopVerificationRun]);
 
   const outcomesRequestKey = `${cwd}\u0000${sessionId ?? ""}\u0000${outcomeScope}\u0000${refreshKey ?? ""}\u0000${outcomesRefreshTick}`;
   useEffect(() => {
@@ -1839,6 +1906,8 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
     setOutcomesError(null);
     setOutcomeKindFilter("all");
     setOutcomeExpanded(new Set());
+    setDetailsExpanded(false);
+    setRuleReviewError(null);
   };
 
   const toggleOutcomeExpanded = (id: string) => {
@@ -1848,6 +1917,213 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
       else next.add(id);
       return next;
     });
+  };
+
+  const closeOutcomeViewer = () => {
+    viewerRequestRef.current += 1;
+    setOutcomeViewer(null);
+  };
+
+  const loadOutcomeFileIntoViewer = async (kind: OutcomeViewerKind, outcome: AcpOutcome, filePath: string) => {
+    const requestId = viewerRequestRef.current + 1;
+    viewerRequestRef.current = requestId;
+    setOutcomeViewer({ kind, outcome, loading: true, loaded: false, error: null, text: "" });
+    try {
+      const info = await readAcpWorkspaceFile(cwd, filePath);
+      if (viewerRequestRef.current !== requestId) return;
+      if (info.kind !== "text") {
+        const message =
+          info.kind === "too_large"
+            ? "文件过大，无法在面板内预览"
+            : info.kind === "image"
+              ? "图片文件请使用底层文件预览"
+              : "该文件不是文本，无法预览";
+        setOutcomeViewer((prev) => (prev ? { ...prev, loading: false, loaded: true, error: message } : prev));
+        return;
+      }
+      setOutcomeViewer((prev) =>
+        prev
+          ? { ...prev, loading: false, loaded: true, text: info.text ?? "", mime: info.mime, language: info.language }
+          : prev,
+      );
+    } catch (err) {
+      if (viewerRequestRef.current !== requestId) return;
+      setOutcomeViewer((prev) => (prev ? { ...prev, loading: false, loaded: true, error: errorText(err) } : prev));
+    }
+  };
+
+  const openOutcomeViewer = (kind: OutcomeViewerKind, outcome: AcpOutcome) => {
+    if (kind === "rule" && outcome.occurrences[0]?.diff) {
+      viewerRequestRef.current += 1;
+      setOutcomeViewer({ kind, outcome, loading: false, loaded: true, error: null, text: "" });
+      return;
+    }
+    if (kind === "rule" && !outcome.path) {
+      viewerRequestRef.current += 1;
+      setOutcomeViewer({ kind, outcome, loading: false, loaded: true, error: "没有可显示的规则变更内容", text: "" });
+      return;
+    }
+    const filePath = outcome.path || outcome.artifactKey;
+    if (!filePath) {
+      viewerRequestRef.current += 1;
+      setOutcomeViewer({ kind, outcome, loading: false, loaded: true, error: "缺少文件路径，无法预览", text: "" });
+      return;
+    }
+    void loadOutcomeFileIntoViewer(kind, outcome, filePath);
+  };
+
+  const submitRuleReview = async (outcome: AcpOutcome, decision: "confirm" | "reject" | "reset") => {
+    const latest = outcome.occurrences[0];
+    const targetSession = latest?.sessionId || sessionId;
+    if (!latest || !targetSession) return;
+    setRuleReviewBusy(latest.id);
+    setRuleReviewError(null);
+    try {
+      await reviewAcpRuleChange({ sessionId: targetSession, occurrenceId: latest.id, decision });
+      setOutcomesRefreshTick((value) => value + 1);
+    } catch (err) {
+      setRuleReviewError(errorText(err));
+    } finally {
+      setRuleReviewBusy((prev) => (prev === latest.id ? null : prev));
+    }
+  };
+
+  const closeOutcomeRunner = () => {
+    stopVerificationRun();
+    setOutcomeRunner(null);
+  };
+
+  const startOutcomeVerification = async (outcome: AcpOutcome) => {
+    const latest = outcome.occurrences[0];
+    const command = latest?.command?.trim();
+    if (!latest || !command) return;
+    stopVerificationRun();
+    const controller = new AbortController();
+    verificationAbortRef.current = controller;
+    setOutcomeRunner({
+      outcomeId: outcome.id,
+      title: outcome.title,
+      command,
+      recordedEvidence: latest.evidence || "",
+      recordedOutput: latest.output || "",
+      recordedOutputTruncated: latest.outputTruncated ?? false,
+      status: "running",
+      runId: null,
+      output: "",
+      exitCode: null,
+      durationMs: null,
+      error: null,
+    });
+    try {
+      for await (const event of streamAcpExec(cwd, command, controller.signal)) {
+        if (controller.signal.aborted) break;
+        if (event.event === "start") {
+          const runId = typeof event.data.runId === "string" ? event.data.runId : null;
+          if (runId) verificationRunIdRef.current = runId;
+          setOutcomeRunner((prev) => (prev ? { ...prev, runId } : prev));
+        } else if (event.event === "stdout" || event.event === "stderr") {
+          const text = typeof event.data.text === "string" ? event.data.text : "";
+          if (text) setOutcomeRunner((prev) => (prev ? { ...prev, output: prev.output + text } : prev));
+        } else if (event.event === "exit") {
+          const exitCode = typeof event.data.exitCode === "number" ? event.data.exitCode : null;
+          const durationMs = typeof event.data.durationMs === "number" ? event.data.durationMs : null;
+          const timedOut = event.data.timedOut === true;
+          verificationRunIdRef.current = null;
+          setOutcomeRunner((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  status: exitCode === 0 ? "done" : "failed",
+                  exitCode,
+                  durationMs,
+                  error: timedOut ? "执行超时，进程已终止" : null,
+                }
+              : prev,
+          );
+        } else if (event.event === "error") {
+          setOutcomeRunner((prev) =>
+            prev ? { ...prev, status: "error", error: String(event.data.message ?? "执行失败") } : prev,
+          );
+        }
+      }
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      setOutcomeRunner((prev) => (prev ? { ...prev, status: "error", error: errorText(err) } : prev));
+    } finally {
+      if (verificationAbortRef.current === controller) verificationAbortRef.current = null;
+    }
+  };
+
+  const ruleStatusText = (outcome: AcpOutcome): string => {
+    if (outcome.status === "confirmed") {
+      const review = outcome.review;
+      return review
+        ? `已记录人工确认（${review.actor || "本地用户"} · ${formatOutcomeTime(review.at)}）；规则生效与发布仍由既有流程承接。`
+        : "已记录人工确认；规则生效与发布仍由既有流程承接。";
+    }
+    if (outcome.status === "rejected") return "已驳回该规则变更；可重新打开回到待确认。";
+    return "规则变更需人工确认，不会自动生效。";
+  };
+
+  const ruleNoteClass = (status: AcpOutcomeStatus): string => {
+    if (status === "confirmed") return "border-emerald-500/25 bg-emerald-500/5 text-emerald-800";
+    if (status === "rejected") return "border-destructive/25 bg-destructive/5 text-destructive";
+    return "border-amber-500/25 bg-amber-500/5 text-amber-800";
+  };
+
+  const renderRuleActions = (outcome: AcpOutcome, scope: "card" | "viewer") => {
+    const latest = outcome.occurrences[0];
+    const busy = Boolean(latest && ruleReviewBusy === latest.id);
+    const prefix = scope === "card" ? "acp-outcome" : "acp-outcome-viewer";
+    const buttonClass =
+      "inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50";
+    return (
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        {scope === "card" && (outcome.path || outcome.diff) ? (
+          <button
+            type="button"
+            onClick={() => openOutcomeViewer("rule", outcome)}
+            className={buttonClass}
+            data-testid={`${prefix}-view-diff`}
+          >
+            <Eye className="h-3 w-3" /> 查看变更
+          </button>
+        ) : null}
+        {outcome.status === "pending_confirmation" || outcome.status === "rejected" ? (
+          <button
+            type="button"
+            onClick={() => void submitRuleReview(outcome, "confirm")}
+            disabled={busy}
+            className={buttonClass}
+            data-testid={`${prefix}-confirm`}
+          >
+            {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />} 确认
+          </button>
+        ) : null}
+        {outcome.status === "pending_confirmation" || outcome.status === "confirmed" ? (
+          <button
+            type="button"
+            onClick={() => void submitRuleReview(outcome, "reject")}
+            disabled={busy}
+            className={buttonClass}
+            data-testid={`${prefix}-reject`}
+          >
+            <X className="h-3 w-3" /> 驳回
+          </button>
+        ) : null}
+        {outcome.status === "confirmed" || outcome.status === "rejected" ? (
+          <button
+            type="button"
+            onClick={() => void submitRuleReview(outcome, "reset")}
+            disabled={busy}
+            className={buttonClass}
+            data-testid={`${prefix}-reset`}
+          >
+            <RefreshCw className="h-3 w-3" /> 重新打开
+          </button>
+        ) : null}
+      </div>
+    );
   };
 
   const renderOutcomeResource = (resource: AcpOutcomesResponse["resource"]) => {
@@ -1932,15 +2208,16 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
     const Icon = meta.icon;
     const statusMeta = OUTCOME_STATUS_META[outcome.status];
     const StatusIcon =
-      outcome.status === "verified"
+      outcome.status === "verified" || outcome.status === "confirmed"
         ? CheckCircle2
-        : outcome.status === "failed"
+        : outcome.status === "failed" || outcome.status === "rejected"
           ? XCircle
           : outcome.status === "pending_confirmation"
             ? Clock3
             : null;
     const expanded = outcomeExpanded.has(outcome.id);
     const latest = outcome.occurrences[0];
+    const isRule = outcome.kind === "rule" || outcome.kind === "rule_change";
     return (
       <div
         key={outcome.id}
@@ -1976,12 +2253,56 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
               </div>
             ) : null}
             <div className="mt-1 break-words text-[11px] leading-relaxed text-muted-foreground">{outcome.summary}</div>
-            {outcome.status === "pending_confirmation" ? (
-              <div
-                className="mt-1 rounded border border-amber-500/25 bg-amber-500/5 px-1.5 py-1 text-[10px] leading-snug text-amber-800"
-                data-testid="acp-outcome-rule-note"
-              >
-                规则变更需人工确认，不会自动生效。
+            {isRule ? (
+              <>
+                <div
+                  className={`mt-1 rounded border px-1.5 py-1 text-[10px] leading-snug ${ruleNoteClass(outcome.status)}`}
+                  data-testid="acp-outcome-rule-note"
+                  data-status={outcome.status}
+                >
+                  {ruleStatusText(outcome)}
+                </div>
+                {renderRuleActions(outcome, "card")}
+              </>
+            ) : null}
+            {outcome.kind === "verification" && latest?.command ? (
+              <>
+                <div
+                  className="mt-1 break-all rounded bg-muted/40 px-1.5 py-1 font-mono text-[10px] leading-snug text-foreground/80"
+                  data-testid="acp-outcome-command"
+                >
+                  {latest.command}
+                </div>
+                {latest.resultSummary ? (
+                  <div
+                    className="mt-0.5 text-[10px] text-muted-foreground"
+                    data-testid="acp-outcome-verification-result"
+                  >
+                    上次结果：{latest.resultSummary}
+                  </div>
+                ) : null}
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => void startOutcomeVerification(outcome)}
+                    className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground transition-colors hover:bg-muted"
+                    data-testid="acp-outcome-rerun"
+                  >
+                    <Play className="h-3 w-3" /> 重跑验证
+                  </button>
+                </div>
+              </>
+            ) : null}
+            {(outcome.kind === "document" || outcome.kind === "dashboard") && outcome.path ? (
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => openOutcomeViewer(outcome.kind === "document" ? "document" : "dashboard", outcome)}
+                  className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground transition-colors hover:bg-muted"
+                  data-testid={outcome.kind === "document" ? "acp-outcome-preview-document" : "acp-outcome-preview-dashboard"}
+                >
+                  <Eye className="h-3 w-3" /> {outcome.kind === "document" ? "预览" : "查看看板"}
+                </button>
               </div>
             ) : null}
           </div>
@@ -2043,6 +2364,12 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
                     {occ.evidence}
                   </div>
                 ) : null}
+                {occ.review ? (
+                  <div className="mt-0.5 text-[10px] text-foreground/70">
+                    人工{occ.review.decision === "confirm" ? "确认" : "驳回"} · {occ.review.actor || "本地用户"} ·{" "}
+                    {formatOutcomeTime(occ.review.at)}
+                  </div>
+                ) : null}
                 <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground">
                   <span>{occ.toolName}</span>
                   {occ.durationMs !== null && occ.durationMs !== undefined ? (
@@ -2071,16 +2398,43 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
     for (const outcome of allOutcomes) {
       kindCounts.set(outcome.kind, (kindCounts.get(outcome.kind) ?? 0) + 1);
     }
+    const primaryOutcomes = allOutcomes.filter((outcome) => !OUTCOME_DETAIL_KINDS.includes(outcome.kind));
+    const detailOutcomes = allOutcomes.filter((outcome) => OUTCOME_DETAIL_KINDS.includes(outcome.kind));
     const effectiveFilter: AcpOutcomeKind | "all" =
       outcomeKindFilter !== "all" && kindCounts.has(outcomeKindFilter) ? outcomeKindFilter : "all";
     const filtered =
-      effectiveFilter === "all" ? allOutcomes : allOutcomes.filter((outcome) => outcome.kind === effectiveFilter);
+      effectiveFilter === "all"
+        ? primaryOutcomes
+        : allOutcomes.filter((outcome) => outcome.kind === effectiveFilter);
     const groups = OUTCOME_KIND_ORDER.map((kind) => ({
       kind,
       items: filtered.filter((outcome) => outcome.kind === kind),
     })).filter((group) => group.items.length > 0);
+    const detailGroups = OUTCOME_KIND_ORDER.map((kind) => ({
+      kind,
+      items: detailOutcomes.filter((outcome) => outcome.kind === kind),
+    })).filter((group) => group.items.length > 0);
+    const onlyDetails = allOutcomes.length > 0 && primaryOutcomes.length === 0 && detailOutcomes.length > 0;
     const generatedLabel = data?.generatedAt ? `更新于 ${formatOutcomeTime(data.generatedAt)}` : null;
     const sessionUnavailable = !sessionId;
+
+    const renderGroups = (groupList: typeof groups) =>
+      groupList.map((group) => {
+        const meta = OUTCOME_KIND_META[group.kind];
+        const GroupIcon = meta.icon;
+        return (
+          <div key={group.kind} className="space-y-1.5" data-testid={`acp-outcome-group-${group.kind}`}>
+            <div className="flex items-center gap-1.5 px-0.5 text-[11px] font-medium text-foreground/80">
+              <GroupIcon className="h-3.5 w-3.5" />
+              {meta.label}
+              <span className="rounded-full bg-muted px-1.5 text-[10px] font-normal text-muted-foreground">
+                {group.items.length}
+              </span>
+            </div>
+            <div className="space-y-1.5">{group.items.map((outcome) => renderOutcomeCard(outcome))}</div>
+          </div>
+        );
+      });
 
     return (
       <div className="flex h-full min-h-0 flex-col" data-testid="acp-outcomes-view">
@@ -2158,6 +2512,15 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
               </div>
             </div>
           ) : null}
+          {ruleReviewError ? (
+            <div
+              className="rounded-md border border-destructive/40 bg-destructive/5 p-2 text-[11px] text-destructive"
+              role="alert"
+              data-testid="acp-outcome-review-error"
+            >
+              {ruleReviewError}
+            </div>
+          ) : null}
           {outcomesLoading && !data ? (
             <div className="flex flex-col gap-2" data-testid="acp-outcomes-loading">
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -2213,7 +2576,7 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
                     }`}
                     data-testid="acp-outcome-filter-all"
                   >
-                    全部 {allOutcomes.length}
+                    全部 {primaryOutcomes.length}
                   </button>
                   {OUTCOME_KIND_ORDER.filter((kind) => (kindCounts.get(kind) ?? 0) > 0).map((kind) => {
                     const meta = OUTCOME_KIND_META[kind];
@@ -2236,27 +2599,52 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
                     );
                   })}
                 </div>
+                {onlyDetails && effectiveFilter === "all" ? (
+                  <div
+                    className="rounded-md border border-dashed border-border bg-muted/20 px-2.5 py-2 text-[11px] leading-relaxed text-muted-foreground"
+                    data-testid="acp-outcomes-details-only"
+                  >
+                    本对话没有文档、规则、验证等高价值产出，只有 {detailOutcomes.length} 项实现细节（代码 / 资产）。
+                  </div>
+                ) : null}
                 <div className="space-y-3" data-testid="acp-outcomes-list">
-                  {groups.map((group) => {
-                    const meta = OUTCOME_KIND_META[group.kind];
-                    const GroupIcon = meta.icon;
-                    return (
-                      <div
-                        key={group.kind}
-                        className="space-y-1.5"
-                        data-testid={`acp-outcome-group-${group.kind}`}
-                      >
-                        <div className="flex items-center gap-1.5 px-0.5 text-[11px] font-medium text-foreground/80">
-                          <GroupIcon className="h-3.5 w-3.5" />
-                          {meta.label}
-                          <span className="rounded-full bg-muted px-1.5 text-[10px] font-normal text-muted-foreground">
-                            {group.items.length}
-                          </span>
+                  {effectiveFilter === "all" ? (
+                    <>
+                      {renderGroups(groups)}
+                      {detailOutcomes.length > 0 ? (
+                        <div
+                          className="rounded-lg border border-dashed border-border/80 bg-muted/15 p-1.5"
+                          data-testid="acp-outcome-details-section"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setDetailsExpanded((value) => !value)}
+                            className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            aria-expanded={detailsExpanded}
+                            data-testid="acp-outcome-details-toggle"
+                          >
+                            {detailsExpanded ? (
+                              <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+                            )}
+                            <Code2 className="h-3.5 w-3.5 shrink-0" />
+                            实现细节（{detailOutcomes.length}）
+                            <span className="ml-auto text-[10px] font-normal text-muted-foreground/80">
+                              代码 / 资产改动
+                            </span>
+                          </button>
+                          {detailsExpanded ? (
+                            <div className="mt-1.5 space-y-3" data-testid="acp-outcome-details">
+                              {renderGroups(detailGroups)}
+                            </div>
+                          ) : null}
                         </div>
-                        <div className="space-y-1.5">{group.items.map((outcome) => renderOutcomeCard(outcome))}</div>
-                      </div>
-                    );
-                  })}
+                      ) : null}
+                    </>
+                  ) : (
+                    renderGroups(groups)
+                  )}
                 </div>
                 {outcomesLoading ? (
                   <div className="flex items-center justify-center gap-1.5 pt-1 text-[10px] text-muted-foreground">
@@ -2269,6 +2657,306 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
               </>
             )
           ) : null}
+        </div>
+      </div>
+    );
+  };
+
+  const currentViewerOutcome = outcomeViewer
+    ? (outcomesData?.outcomes.find((item) => item.id === outcomeViewer.outcome.id) ?? outcomeViewer.outcome)
+    : null;
+
+  const renderOutcomeViewer = () => {
+    if (!outcomeViewer || !currentViewerOutcome) return null;
+    const viewerPath = currentViewerOutcome.path || currentViewerOutcome.artifactKey || "";
+    const viewerDiff = currentViewerOutcome.diff ?? currentViewerOutcome.occurrences[0]?.diff;
+    const viewerTitle =
+      outcomeViewer.kind === "document" ? "文档预览" : outcomeViewer.kind === "dashboard" ? "看板预览" : "规则变更";
+    const renderViewerBody = () => {
+      if (outcomeViewer.loading) {
+        return (
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="acp-outcome-viewer-loading">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" /> 正在读取文件…
+          </div>
+        );
+      }
+      if (outcomeViewer.error) {
+        return (
+          <div
+            className="rounded-md border border-destructive/40 bg-destructive/5 p-2 text-[11px] leading-relaxed text-destructive"
+            role="alert"
+            data-testid="acp-outcome-viewer-error"
+          >
+            {outcomeViewer.error}
+          </div>
+        );
+      }
+      if (outcomeViewer.kind === "rule") {
+        if (viewerDiff) {
+          const rows = buildDiffRows(viewerDiff.oldText, viewerDiff.newText);
+          return (
+            <div className="space-y-1.5" data-testid="acp-outcome-rule-diff">
+              {viewerDiff.truncated ? (
+                <div className="text-[10px] leading-snug text-amber-700">diff 过大，仅显示前 12000 字符。</div>
+              ) : null}
+              <div className="overflow-auto rounded-md border border-border/70 bg-background/80 font-mono text-[11px] leading-relaxed">
+                {rows.length === 0 ? (
+                  <div className="p-2 text-muted-foreground">（无内容差异）</div>
+                ) : (
+                  rows.map((row) => (
+                    <div
+                      key={row.id}
+                      data-diff-kind={row.kind}
+                      className={`whitespace-pre-wrap break-words px-2 py-0.5 ${
+                        row.kind === "add"
+                          ? "bg-emerald-500/10 text-emerald-700"
+                          : row.kind === "del"
+                            ? "bg-destructive/10 text-destructive"
+                            : "text-muted-foreground"
+                      }`}
+                    >
+                      <span className="mr-1 select-none opacity-60">
+                        {row.kind === "add" ? "+" : row.kind === "del" ? "-" : " "}
+                      </span>
+                      {row.text || " "}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          );
+        }
+        if (outcomeViewer.text) {
+          return (
+            <div data-testid="acp-outcome-rule-file">
+              <div className="mb-1 text-[10px] text-muted-foreground">无 diff 记录，以下为当前文件内容</div>
+              <pre className="overflow-auto whitespace-pre-wrap break-words rounded-md border border-border/70 bg-background/80 p-2 font-mono text-[11px] leading-relaxed">
+                {outcomeViewer.text}
+              </pre>
+            </div>
+          );
+        }
+        return (
+          <div className="text-xs text-muted-foreground" data-testid="acp-outcome-rule-file">
+            没有可显示的规则变更内容
+          </div>
+        );
+      }
+      if (outcomeViewer.kind === "document") {
+        return (
+          <div
+            className="rounded-md border border-border/70 bg-background/80 p-2.5 text-[12px] leading-relaxed [&_h1]:text-base [&_h2]:text-sm [&_h3]:text-xs"
+            data-testid="acp-outcome-document-preview"
+          >
+            {outcomeViewer.text ? (
+              <StreamingMarkdown text={outcomeViewer.text} />
+            ) : (
+              <div className="text-xs text-muted-foreground">（空文件）</div>
+            )}
+          </div>
+        );
+      }
+      const isHtml = Boolean(
+        outcomeViewer.mime?.toLowerCase().includes("text/html") ||
+          /\.html?$/i.test(viewerPath) ||
+          /^\s*(?:<!doctype html|<html[\s>])/i.test(outcomeViewer.text),
+      );
+      if (isHtml) {
+        return (
+          <div className="space-y-1.5" data-testid="acp-outcome-dashboard-preview">
+            <iframe
+              title={currentViewerOutcome.title || "看板预览"}
+              sandbox="allow-scripts"
+              srcDoc={outcomeViewer.text}
+              className="h-[440px] w-full rounded-md border border-border bg-white"
+              data-testid="acp-outcome-dashboard-frame"
+            />
+            <div className="text-[10px] leading-snug text-muted-foreground">
+              HTML 看板在 sandbox iframe 中渲染（允许脚本，不允许访问当前页面）。
+            </div>
+          </div>
+        );
+      }
+      let displayText = outcomeViewer.text;
+      if (outcomeViewer.mime?.toLowerCase().includes("json") || /\.json$/i.test(viewerPath)) {
+        try {
+          displayText = JSON.stringify(JSON.parse(outcomeViewer.text), null, 2);
+        } catch {
+          /* keep raw text */
+        }
+      }
+      return (
+        <pre
+          className="overflow-auto whitespace-pre-wrap break-words rounded-md border border-border/70 bg-background/80 p-2 font-mono text-[11px] leading-relaxed"
+          data-testid="acp-outcome-dashboard-preview"
+        >
+          {displayText || "（空文件）"}
+        </pre>
+      );
+    };
+    return (
+      <div
+        className="absolute inset-0 z-50 flex flex-col overflow-hidden rounded-xl border border-border bg-background shadow-xl"
+        data-testid="acp-outcome-viewer"
+        data-viewer-kind={outcomeViewer.kind}
+      >
+        <div className="flex items-start justify-between gap-2 border-b border-border p-2.5">
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-foreground">{viewerTitle}</div>
+            <div className="mt-0.5 truncate text-[11px] text-foreground/80" title={currentViewerOutcome.title}>
+              {currentViewerOutcome.title}
+            </div>
+            <div className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground" title={viewerPath}>
+              {viewerPath}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={closeOutcomeViewer}
+            className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            title="关闭预览"
+            aria-label="关闭预览"
+            data-testid="acp-outcome-viewer-close"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto p-3" data-testid="acp-outcome-viewer-body">
+          {renderViewerBody()}
+        </div>
+        {outcomeViewer.kind === "rule" ? (
+          <div className="space-y-1 border-t border-border p-2.5">
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none ${OUTCOME_STATUS_META[currentViewerOutcome.status].className}`}
+                data-testid="acp-outcome-viewer-rule-status"
+              >
+                {OUTCOME_STATUS_META[currentViewerOutcome.status].label}
+              </span>
+              <span className="min-w-0 flex-1 text-[10px] leading-snug text-muted-foreground">
+                {ruleStatusText(currentViewerOutcome)}
+              </span>
+            </div>
+            {renderRuleActions(currentViewerOutcome, "viewer")}
+            {ruleReviewError ? (
+              <div className="text-[10px] text-destructive" role="alert">
+                {ruleReviewError}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    );
+  };
+
+  const renderOutcomeRunner = () => {
+    if (!outcomeRunner) return null;
+    const running = outcomeRunner.status === "running";
+    const statusText =
+      running
+        ? "运行中"
+        : outcomeRunner.status === "done"
+          ? "通过"
+          : outcomeRunner.status === "failed"
+            ? "失败"
+            : "出错";
+    return (
+      <div
+        className="absolute inset-0 z-50 flex flex-col overflow-hidden rounded-xl border border-border bg-background shadow-xl"
+        data-testid="acp-outcome-runner"
+        data-status={outcomeRunner.status}
+      >
+        <div className="flex items-start justify-between gap-2 border-b border-border p-2.5">
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-foreground">重跑验证</div>
+            <div className="mt-0.5 truncate text-[11px] text-foreground/80" title={outcomeRunner.title}>
+              {outcomeRunner.title}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={closeOutcomeRunner}
+            className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            title="关闭并取消运行"
+            aria-label="关闭并取消运行"
+            data-testid="acp-outcome-runner-close"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3 text-[11px]">
+          <div>
+            <div className="mb-1 text-[10px] font-medium text-muted-foreground">命令</div>
+            <div
+              className="break-all rounded-md border border-border/70 bg-muted/30 px-2 py-1.5 font-mono text-[11px] leading-relaxed text-foreground"
+              data-testid="acp-outcome-runner-command"
+            >
+              {outcomeRunner.command}
+            </div>
+          </div>
+          {outcomeRunner.recordedEvidence ? (
+            <div
+              className="break-words rounded-md border border-border/70 bg-muted/20 px-2 py-1.5 text-[10px] leading-relaxed text-muted-foreground"
+              data-testid="acp-outcome-runner-recorded"
+            >
+              上次记录：{outcomeRunner.recordedEvidence}
+            </div>
+          ) : null}
+          {outcomeRunner.recordedOutput ? (
+            <div>
+              <div className="mb-1 text-[10px] font-medium text-muted-foreground">
+                上次记录的输出{outcomeRunner.recordedOutputTruncated ? "（已截断）" : ""}
+              </div>
+              <pre
+                className="max-h-[180px] overflow-auto whitespace-pre-wrap break-words rounded-md border border-border/70 bg-muted/20 p-2 font-mono text-[10px] leading-relaxed text-muted-foreground"
+                data-testid="acp-outcome-runner-recorded-output"
+              >
+                {outcomeRunner.recordedOutput}
+              </pre>
+            </div>
+          ) : null}
+          <div>
+            <div className="mb-1 flex items-center gap-1.5 text-[10px] font-medium text-muted-foreground">
+              本次重跑
+              <span
+                className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none ${
+                  running
+                    ? "bg-sky-500/10 text-sky-700"
+                    : outcomeRunner.status === "done"
+                      ? "bg-emerald-500/10 text-emerald-700"
+                      : "bg-destructive/10 text-destructive"
+                }`}
+                data-testid="acp-outcome-runner-status"
+              >
+                {running ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+                {statusText}
+              </span>
+            </div>
+            {outcomeRunner.error ? (
+              <div
+                className="mb-1.5 rounded-md border border-destructive/40 bg-destructive/5 p-2 text-[10px] leading-relaxed text-destructive"
+                role="alert"
+                data-testid="acp-outcome-runner-error"
+              >
+                {outcomeRunner.error}
+              </div>
+            ) : null}
+            <pre
+              className="min-h-[80px] overflow-auto whitespace-pre-wrap break-words rounded-md border border-border/70 bg-background/80 p-2 font-mono text-[11px] leading-relaxed text-foreground"
+              data-testid="acp-outcome-runner-output"
+            >
+              {outcomeRunner.output || (running ? "等待输出…" : "（无输出）")}
+            </pre>
+            {!running && outcomeRunner.status !== "error" ? (
+              <div
+                className="mt-1.5 text-[10px] text-muted-foreground"
+                data-testid="acp-outcome-runner-exit"
+              >
+                {outcomeRunner.exitCode === null ? "退出码未返回" : `退出码 ${outcomeRunner.exitCode}`}
+                {outcomeRunner.durationMs !== null ? ` · 耗时 ${formatDurationMs(outcomeRunner.durationMs)}` : ""}
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
     );
@@ -2446,6 +3134,8 @@ export function WorkspacePanel({ cwd, onClose, sessionId, refreshKey }: Workspac
           </div>
         </div>
       ) : null}
+      {renderOutcomeViewer()}
+      {renderOutcomeRunner()}
     </aside>
   );
 }

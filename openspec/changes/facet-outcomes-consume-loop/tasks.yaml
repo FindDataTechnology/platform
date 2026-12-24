@@ -1,0 +1,50 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-outcomes-consume-loop
+    harness: doubao
+    files:
+      - lib/conversation-outcomes.js
+      - lib/conversation-outcomes.test.js
+      - facet/acp-chat.js
+      - facet/acp-chat.test.mjs
+    acceptance:
+      - id: outcomes-unit-tests
+        kind: command-succeeds
+        command: node --test lib/conversation-outcomes.test.js
+      - id: acp-chat-routes-tests
+        kind: command-succeeds
+        command: node --test facet/acp-chat.test.mjs
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-outcomes-consume-loop
+    harness: doubao
+    files:
+      - facet/web/src/lib/acp-chat-client.ts
+      - facet/web/src/WorkspacePanel.tsx
+      - facet/web/src/AcpChatView.tsx
+    acceptance:
+      - id: web-build
+        kind: command-succeeds
+        command: npm --prefix facet/web run build
+      - id: biome-clean
+        kind: command-succeeds
+        command: ./node_modules/.bin/biome check facet/acp-chat.js lib/conversation-outcomes.js facet/web/src/WorkspacePanel.tsx facet/web/src/lib/acp-chat-client.ts
+    cls: codeable
+
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: facet-outcomes-consume-loop
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: playwright-stage6
+        kind: command-succeeds
+        command: node /tmp/facet-local-stack/test-acp-stage6.mjs
+        note: "本地 3220 实测：实现细节默认折叠与展开、规则 diff/确认持久化/驳回/重开、文档 Markdown 预览、看板预览、验证重跑实时输出。"
+    cls: env-gated

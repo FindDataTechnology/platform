@@ -2579,6 +2579,28 @@ export function registerAcpChatRoutes(
     return safeLoadRecord(file);
   }
 
+  function ruleReviewsFile() {
+    return path.join(storeDir, "rule-reviews.json");
+  }
+
+  function loadRuleReviews() {
+    try {
+      const raw = JSON.parse(fs.readFileSync(ruleReviewsFile(), "utf8"));
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+      return raw;
+    } catch {
+      return {};
+    }
+  }
+
+  function persistRuleReviews(reviews) {
+    fs.mkdirSync(storeDir, { recursive: true });
+    const file = ruleReviewsFile();
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(reviews, null, 2), "utf8");
+    fs.renameSync(tmp, file);
+  }
+
   function listRecords() {
     if (!fs.existsSync(storeDir)) return [];
     const out = [];
@@ -2688,7 +2710,7 @@ export function registerAcpChatRoutes(
         }
         if (!record) record = loadRecord(sessionId);
         if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
-        return res.json(projectSessionOutcomes(record));
+        return res.json(projectSessionOutcomes(record, { ruleReviews: loadRuleReviews() }));
       }
       const rawCwd = typeof req.query?.cwd === "string" && req.query.cwd.trim() ? req.query.cwd : defaultCwd;
       const cwd = resolveWorkspacePath(rawCwd, { base: defaultCwd });
@@ -2712,7 +2734,74 @@ export function registerAcpChatRoutes(
           return record;
         }
       });
-      res.json(projectWorkspaceOutcomes(records, { cwd, limit }));
+      res.json(projectWorkspaceOutcomes(records, { cwd, limit, ruleReviews: loadRuleReviews() }));
+    }),
+  );
+
+  // ── POST /outcomes/rule-review — 规则/规则变更的人工确认或驳回（仅记台账）
+  router.post(
+    "/outcomes/rule-review",
+    asyncHandler(async (req, res) => {
+      const sessionId = typeof req.body?.sessionId === "string" ? req.body.sessionId.trim() : "";
+      const occurrenceId = typeof req.body?.occurrenceId === "string" ? req.body.occurrenceId.trim() : "";
+      const decision = typeof req.body?.decision === "string" ? req.body.decision.trim() : "";
+      const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 500) : "";
+      if (!sessionId || !occurrenceId) {
+        return res.status(400).json({ error: "sessionId 和 occurrenceId 必填", code: "REVIEW_TARGET_REQUIRED" });
+      }
+      if (!["confirm", "reject", "reset"].includes(decision)) {
+        return res.status(400).json({ error: "decision 必须是 confirm / reject / reset", code: "DECISION_INVALID" });
+      }
+      const liveSession = live.get(sessionId);
+      let record = null;
+      if (liveSession) {
+        try {
+          record = liveSession.snapshot();
+        } catch {
+          record = null;
+        }
+      }
+      if (!record) record = loadRecord(sessionId);
+      if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
+
+      const reviews = loadRuleReviews();
+      const projected = projectSessionOutcomes(record, { ruleReviews: reviews });
+      let target = null;
+      for (const outcome of projected.outcomes) {
+        for (const occurrence of outcome.occurrences) {
+          if (occurrence.id === occurrenceId) {
+            target = { outcome, occurrence };
+            break;
+          }
+        }
+        if (target) break;
+      }
+      if (!target) {
+        return res.status(404).json({ error: "未找到对应的产出物记录", code: "OCCURRENCE_NOT_FOUND" });
+      }
+      if (target.occurrence.kind !== "rule" && target.occurrence.kind !== "rule_change") {
+        return res.status(400).json({ error: "只有规则/规则变更产出物可以确认或驳回", code: "NOT_RULE_OCCURRENCE" });
+      }
+      if (decision === "reset") {
+        delete reviews[occurrenceId];
+        persistRuleReviews(reviews);
+        return res.json({ occurrenceId, status: "pending_confirmation", review: null });
+      }
+      const entry = {
+        occurrenceId,
+        decision,
+        actor: String(req.acpChatUser?.email || "local"),
+        at: new Date().toISOString(),
+        ...(note ? { note } : {}),
+        sessionId,
+        turnId: target.occurrence.turnId,
+        toolId: target.occurrence.toolId,
+        artifactKey: target.outcome.artifactKey,
+        ...(target.occurrence.path ? { path: target.occurrence.path } : {}),
+      };
+      reviews[occurrenceId] = entry;
+      persistRuleReviews(reviews);
+      res.json({ occurrenceId, status: decision === "confirm" ? "confirmed" : "rejected", review: entry });
     }),
   );
 

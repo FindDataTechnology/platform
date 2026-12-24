@@ -1616,3 +1616,76 @@ true !== false
   现有 GET 读面都不读请求体。
 - 真 socket 用例的「钱包未创建」只在本进程的 memory store 上可判；Postgres 上
   「坏请求不建钱包」同一结论由「不进入门面」保证，不另起真库用例（§8.1 环境门）。
+
+## 39. 本轮复核记录（2026-12-25 第十二轮，基线 `c8733c6d19`，macOS / node v26.13.0）
+
+**基线已含 CI 修绿的 main 合并 + 补 6 条「有代码无用例」的负例。** 生产代码零改动；环境门一条未勾。
+
+### 39.1 上轮 verify 阻断项在新基线的状态（先证前提）
+
+上一轮 verify（`notes/verify.md`，base `400bad1190`）verdict=block 的唯一原因是公开仓 CI 红在两个
+**与本 change 无关**的文件：`lib/drive-plan-visible.test.js:248` 与 `lib/native-delivery-retirement.test.js:43`。
+本轮基线 `c8733c6d19` 是 `origin/main` 合并后的提交（含 main `2a6e49d9ca` / `c2ddd8f80d` 两处修绿），
+本机同一命令 38/38 全绿（见 39.4）。本 change 的支付树相对上轮 HEAD `400bad1190` 无改动
+（`git diff --stat 400bad1190 HEAD -- fd-payments gateway/market.js gateway/packs.js gateway/packs-internal-routes.js ...`
+只多出他人 change 新增的 `fd-payments/test/judge-fix-faces.test.mjs`，不在本 change 判据内）。
+
+### 39.2 改动（path:line；本轮只补测试）
+
+覆盖率实测（`node --test --experimental-test-coverage fd-payments/test/`）显示两组**有代码、无用例**的负例闸：
+
+- `fd-payments/src/split.js:123-129` `drawFromReceivables` 的「可动用应收不足」闸未命中。
+  `fd-payments/test/split-conservation.test.mjs:616-643` 新增：买家付得起差价（40−30=10 分）但
+  供应商 acme 没有在先应收 → `insufficient-balance`，`detail.owner === "acme"`、`detail.amount === 30_00`
+  且消息是「可动用应收不足」；断言整笔回滚（买家仍是 100_00、acme/platform 无钱包无流水、buyer 账本只剩 fund、对账平）。
+  只钉错误码不够：去掉这道闸后 store 的余额闸仍会抛 `insufficient-balance`，所以必须钉属主/消息/回滚才能分辨哪道闸生效。
+- `fd-payments/src/channels/epay.js:87-121` 与 `fd-payments/src/topup.js:176-179` 的 5 条回调边界闸未命中，
+  `fd-payments/test/payment-callback.test.mjs:167-244` 各补一条负例并断言「不入账」：
+  - `:167` 商户号不符（别的 pid，同 key 签名仍合法）⇒ `merchant-mismatch`，`acknowledge=false`，订单仍 pending；
+  - `:182` `sign_type=RSA`（MD5 sign 仍对）⇒ `unsupported-sign-type`；
+  - `:194` 验签过但缺 `out_trade_no` ⇒ `invalid-argument`（`acknowledge=true` 让渠道不再重试）；
+  - `:204` 验签过但 `money=0.00` ⇒ `invalid-amount`（`acknowledge=true`）；
+  - `:218` 旧渠道（stripe）pending 单被 epay 回调冒领 ⇒ `order-channel-mismatch` + `callback-rejected` 留痕。
+
+### 39.3 红绿对照（变异控制：`/tmp/fd-mut`，每个副本只改一行实现，测试文件与交付同内容）
+
+| 变异 | 结果 |
+|---|---|
+| `split.js:123` `if (balance < amount)` → `if (false && ...)` | `split-conservation.test.mjs` tests 25 / pass 24 / fail 1（只红新增那条） |
+| `epay.js:87` 商户号闸 → `if (false && ...)` | `payment-callback.test.mjs` tests 35 / pass 34 / fail 1（只红 `:167`） |
+| `epay.js:90` sign_type 闸 → `if (false && ...)` | tests 35 / pass 34 / fail 1（只红 `:182`） |
+| `epay.js:110` out_trade_no 闸 → `if (false && ...)` | tests 35 / pass 34 / fail 1（只红 `:194`） |
+| `epay.js:119` amount<=0 闸 → `if (false && ...)` | tests 35 / pass 34 / fail 1（只红 `:204`） |
+| `topup.js:176` 渠道比对闸 → `if (false && ...)` | tests 35 / pass 34 / fail 1（只红 `:218`） |
+
+交付树（未变异）：两文件合计 `tests 60 / pass 60 / fail 0`。
+
+### 39.4 复跑（本机真实输出）
+
+| 命令 | 结果 |
+|---|---|
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/` | `tests 289 / pass 289 / fail 0`（本批前 283） |
+| `node --test --test-concurrency=1 --test-timeout=120000 fd-payments/test/scenario-probes.test.mjs` | `tests 15 / pass 15 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 scripts/test-market-revenue-share.mjs scripts/test-platform-billing.mjs` | `tests 28 / pass 28 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 scripts/test-sub2api-usage.mjs scripts/test-turn-pricing.mjs scripts/test-task-cost-stamper.mjs scripts/test-agent-serving.mjs` | `tests 106 / pass 106 / fail 0` |
+| `node scripts/test-unit-shard-coverage.mjs` | `tests 8 / pass 8 / fail 0` |
+| `node --test --test-concurrency=1 --test-timeout=120000 lib/native-delivery-retirement.test.js lib/drive-plan-visible.test.js` | `tests 38 / pass 38 / fail 0`（上轮 verify 的阻断项已随基线修绿） |
+| `./node_modules/.bin/biome check fd-payments/test/split-conservation.test.mjs fd-payments/test/payment-callback.test.mjs` | `Checked 2 files ... No fixes applied.` |
+| `openspec validate add-payment-ledger-infrastructure --strict` | `Change 'add-payment-ledger-infrastructure' is valid` |
+| 覆盖率（`node --test --experimental-test-coverage fd-payments/test/`） | `split.js` 96.18%（123-129 已命中）、`epay.js` 98.48%（仅 85-86 未命中）、`topup.js` 94.80%（176-179 已命中） |
+
+### 39.5 未勾（环境门，判据一条未被替代）
+
+6.3 进程级凭据隔离、7.2 真服务+真网关端到端、7.3 GitHub CI、8.1 真 Postgres、
+8.2 网关联调、8.4 独立仓/独立部署——全部 **BLOCKED(needs-environment)**，解除条件见各条目原文。
+本轮只补测试，不勾任何环境门。
+
+### 39.6 残余（如实记，不假装）
+
+- 仍未被用例命中的分支（不补：要么运行时已被前一道闸挡住，要么需要真实并发交错）：
+  `epay.js:85-86`（verifyNotify 渠道未配置——`handleCallback` 在 `topup.js:160` 的渠道闸已先拦，
+  `payment-callback.test.mjs:396` 钉的是那条）；`topup.js:210-216`（并发 CAS 两分支——内存事务串行下
+  `Promise.all` 未稳定交错，并发正确性由 `payment-callback.test.mjs:110`「并发重放仍只入账一次」兜住）；
+  `split.js:58-59`（`shareOf` 构造保证恒 false 的守恒断言）、`split.js:337-342`（注释已记「构造不可触发」）。
+- 公开仓 CI 是否在本基线 + 本分支跑出 success 仍属 7.3（环境门）：本轮只证本机同一命令 38/38 绿，
+  CI 判词由验证岗（`bl-add-payment-ledger-infrastructure--verify`）复核。
