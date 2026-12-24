@@ -437,6 +437,20 @@ for (const dest of [distDir, path.dirname(boardOut)]) {
   }
 }
 
+// facet-work 的 postgres 后端（work-store.js → pg-wire.js）同样按 import.meta.url
+// 起 `new Worker(new URL("./pg-wire-worker.js", import.meta.url))`；bundle 后
+// HERE=dist → 把 facet-kernel 的 pg-wire-worker.js 拷到 dist/ 与 dist/board/，
+// 否则 `facet work --store postgres://…` 在装上之后每次查询都会 20s 连接超时。
+for (const dest of [distDir, path.dirname(boardOut)]) {
+  const src = path.join(repoRoot, "packages", "facet-kernel", "src", "pg-wire-worker.js");
+  if (existsSync(src)) {
+    copyFileSync(src, path.join(dest, "pg-wire-worker.js"));
+  } else {
+    console.error(`[build-facet-cli] missing ${src} — facet work postgres store will not connect from the bundle`);
+    process.exit(1);
+  }
+}
+
 // run-card's validator resolves its schemas from import.meta.url; after bundling
 // that is dist, so mirror `src/schemas/` to `dist/schemas/`.
 const schemasDir = path.join(distDir, "schemas");
