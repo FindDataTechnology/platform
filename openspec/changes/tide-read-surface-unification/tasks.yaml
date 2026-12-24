@@ -1,0 +1,39 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-read-surface-unification
+    harness: doubao
+    status: done
+    note: "2026-12-24 紧急先做后补：修复已落 gitee/main 8c52564068（fix(tide): 读面统一…）；本卡记录白名单与判据供复核。"
+    files:
+      - lib/tide-pg-url.js
+      - lib/wave-ledger.js
+      - lib/wave-ledger.test.js
+      - scripts/tide-blueprint.mjs
+      - scripts/tide.mjs
+      - test/tide-pg-temp-isolation.test.mjs
+    acceptance:
+      - id: ledger-and-pg-fallback-tests
+        kind: command-succeeds
+        command: env -u TIDE_PG_HOST -u TIDE_PG_PORT -u TIDE_PG_DATABASE -u TIDE_PG_USER bash -c 'node --test lib/wave-ledger.test.js test/tide-pg-temp-isolation.test.mjs'
+        note: |
+          slimGateDetail 投影（acceptance 留、其余 evidence 丢）+ 默认读面原样；pgUrl 回退读 TIDE_PG_ENV_FILE、
+          临时台账仍 sqlite、显式 env 覆盖。实测 39 pass / 0 fail。
+      - id: blueprint-gates-tests
+        kind: command-succeeds
+        command: env -u TIDE_PG_HOST -u TIDE_PG_PORT -u TIDE_PG_DATABASE -u TIDE_PG_USER bash -c 'node --test scripts/tide-blueprint.test.mjs'
+        note: "gatesFromLedger 改走 slimGateDetail 后 blueprint 单测全绿。"
+      - id: tide-cli-tests
+        kind: command-succeeds
+        command: env -u TIDE_PG_HOST -u TIDE_PG_PORT -u TIDE_PG_DATABASE -u TIDE_PG_USER bash -c 'node --test scripts/tide.test.mjs'
+        note: "tide status 增 data: 行后 CLI 测试全绿（实测 60s / fail 0）。"
+      - id: pg-isolation-tests
+        kind: command-succeeds
+        command: env -u TIDE_PG_HOST -u TIDE_PG_PORT -u TIDE_PG_DATABASE -u TIDE_PG_USER bash -c 'node --test scripts/test-pg-test-isolation.mjs'
+        note: "临时台账/测试隔离不回归（18 pass）。"
+      - id: biome-clean
+        kind: command-succeeds
+        command: bash -c './node_modules/.bin/biome lint lib/tide-pg-url.js lib/wave-ledger.js scripts/tide-blueprint.mjs scripts/tide.mjs'
+        note: "biome 0 错。"
