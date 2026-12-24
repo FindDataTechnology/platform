@@ -10,7 +10,7 @@
 #   记忆写入、用量只散落在会话与日志里。
 # - 落地 change：openspec/changes/facet-conversation-outcomes（P0 投影 + #/chat 产出视图）。
 schema: product-blueprint/v1
-version: 1
+version: 2
 updated: 2026-12-25
 
 vision: >-
@@ -35,6 +35,8 @@ outcomes:
     text: 文档、看板、规则/规则变更、验证、记忆、资源与时间各有恰当的状态与边界
   - id: O4
     text: 文件、Git、终端仍完整可用，但收进底层入口供 Agent 与工程师排障
+  - id: O5
+    text: 高价值产出优先展示，代码与资产改动降噪为可折叠的「实现细节」
 
 roles:
   - id: r-owner
@@ -49,7 +51,7 @@ roles:
 
 out_of_scope:
   - 不废弃文件系统或 Git；它们仍是底层存储、可复现与审计底座
-  - 不做产出物审批流或发布流（规则生效与发布由既有 RBAC / 发布面承接）
+  - 不做全局审批流或发布流；规则确认仅记录人工确认/驳回台账，不替代既有规则发布、RBAC 或生效流程，也不自动回退工作区文件
   - 不在本版做跨项目全局知识库或长期记忆存储服务本身
   - 不做计费结算与预算控制（只展示已记录的消耗）
 
@@ -139,7 +141,74 @@ user_stories:
         when: 投影产出物
         then: 产出类型为 memory、状态为 recorded，并在界面与规则类卡片分开显示
 
+  - id: us-outcomes-noise-collapse
+    title: 高价值产出优先，代码与资产降噪为实现细节
+    as_a: r-owner
+    i_want: 默认只看到文档、看板、规则与规则变更、验证、记忆这些高价值产出，代码和资产改动折叠进「实现细节」按需展开
+    so_that: 一次重构改了几十个文件时，真正需要我判断的产出不会被海量代码卡片淹没
+    status: ready
+    roles: [r-owner]
+    domains: []
+    links:
+      changes: [facet-outcomes-consume-loop]
+    acceptance:
+      - id: A1
+        given: 一条会话既有文档改动，又有很多代码与资产文件改动
+        when: 打开「产出」视图
+        then: 默认主区只显示文档/看板/规则/验证/记忆卡片，代码与资产收在默认折叠的「实现细节（N）」区，展开后能看到代码/资产分组；仍可直接筛选代码/资产类型
+      - id: A2
+        given: 一条会话只有代码或资产改动，没有任何文档/看板/规则/验证/记忆产出
+        when: 打开「产出」视图
+        then: 不显示“还没有结构化产出”的假空态，而是提示当前只有实现细节并提供可展开的代码/资产卡片
+
+  - id: us-outcomes-rule-review-loop
+    title: 规则变更可看 diff、确认或驳回，并持久记录
+    as_a: r-operator
+    i_want: 在规则/规则变更卡片上直接查看改动 diff，并确认或驳回这次改动，状态持久保存
+    so_that: 我不用翻文件树也能审阅规则变化，且不会把“写了规则文件”误当成“已生效”
+    status: ready
+    roles: [r-owner, r-operator]
+    domains: []
+    links:
+      changes: [facet-outcomes-consume-loop]
+    acceptance:
+      - id: A1
+        given: 一条会话产生了 `rule_change` 产出物且带旧/新文本 diff
+        when: 在卡片上点「查看变更」并执行确认或驳回
+        then: 弹层展示逐行 diff；确认后状态变为「已确认」并写入规则确认台账，刷新页面后仍保持；驳回后状态为「已驳回」且可重新打开回待确认
+      - id: A2
+        given: 同一规则路径在后续回合或会话又产生了新的改动 occurrence
+        when: 查看该规则产出物的最新状态
+        then: 新 occurrence 没有人工确认记录时状态回到「待确认」，不沿用旧确认；界面始终不会把确认显示为“已自动生效”
+
+  - id: us-outcomes-consumable
+    title: 文档、看板与验证产出可直接消费
+    as_a: r-owner
+    i_want: 在产出视图内直接预览文档 Markdown、看板内容，并查看验证命令/证据且能一键重跑
+    so_that: 我确认产出时不需要退回文件树、终端或外部工具
+    status: ready
+    roles: [r-owner]
+    domains: []
+    links:
+      changes: [facet-outcomes-consume-loop]
+    acceptance:
+      - id: A1
+        given: 文档产出对应的文件存在于当前工作目录
+        when: 点击文档卡片上的「预览」
+        then: 面板内打开预览层并渲染最新 Markdown 内容；文件不存在或不可读时显示明确错误，不伪造内容
+      - id: A2
+        given: 看板产出对应的文件存在于当前工作目录
+        when: 点击看板卡片上的「查看看板」
+        then: 在面板内打开看板预览；HTML 在 sandbox iframe 中渲染，JSON/文本以可读格式展示
+      - id: A3
+        given: 验证产出带有命令
+        when: 卡片展示并点击「重跑验证」
+        then: 展示上次记录的命令与证据，并在当前工作目录执行该命令，实时显示输出、退出码与耗时
+
 history:
   - version: 1
     date: 2026-12-25
     note: 首版：用户 2026-12-25 提出产出物优先工作台方向并同意按 Tide 流程落 P0（投影 + #/chat 产出视图）。
+  - version: 2
+    date: 2026-12-25
+    note: 第二轮本地迭代：新增代码/资产降噪、规则变更确认闭环、文档/看板/验证产出可消费三条 story（change facet-outcomes-consume-loop）。

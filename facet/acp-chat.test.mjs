@@ -1481,6 +1481,97 @@ test("outcomes routes: session projection, workspace aggregation, errors and aut
     assert.equal(rule.status, "pending_confirmation");
     const verify = sessionBody.outcomes.find((o) => o.kind === "verification");
     assert.equal(verify.status, "verified");
+    assert.equal(rule.diff.path, "constraints/outcomes.md");
+    assert.equal(rule.diff.oldText, "a\n");
+    assert.equal(rule.diff.newText, "b\n");
+
+    const jsonHeaders = { ...headers, "content-type": "application/json" };
+    const ruleOccurrenceId = rule.occurrences[0].id;
+    const confirmRes = await fetch(`${base}/api/acp-chat/outcomes/rule-review`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ sessionId: "acp-out-a", occurrenceId: ruleOccurrenceId, decision: "confirm", note: "LGTM" }),
+    });
+    assert.equal(confirmRes.status, 200);
+    const confirmBody = await confirmRes.json();
+    assert.equal(confirmBody.status, "confirmed");
+    assert.equal(confirmBody.review.actor, "u@local");
+    assert.equal(confirmBody.review.note, "LGTM");
+    const ledgerFile = path.join(storeDir, "rule-reviews.json");
+    assert.equal(fs.existsSync(ledgerFile), true);
+    assert.equal(JSON.parse(fs.readFileSync(ledgerFile, "utf8"))[ruleOccurrenceId].decision, "confirm");
+
+    const afterConfirm = await (
+      await fetch(`${base}/api/acp-chat/outcomes?${qs({ sessionId: "acp-out-a" })}`, { headers })
+    ).json();
+    const confirmedRule = afterConfirm.outcomes.find((o) => o.kind === "rule_change");
+    assert.equal(confirmedRule.status, "confirmed");
+    assert.equal(confirmedRule.review.decision, "confirm");
+    assert.equal(confirmedRule.review.actor, "u@local");
+
+    const workspaceConfirmed = await (
+      await fetch(`${base}/api/acp-chat/outcomes?${qs({ cwd: realWorkspace })}`, { headers })
+    ).json();
+    assert.equal(workspaceConfirmed.outcomes.find((o) => o.kind === "rule_change").status, "confirmed");
+
+    const rejectRes = await fetch(`${base}/api/acp-chat/outcomes/rule-review`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ sessionId: "acp-out-a", occurrenceId: ruleOccurrenceId, decision: "reject" }),
+    });
+    assert.equal(rejectRes.status, 200);
+    assert.equal((await rejectRes.json()).status, "rejected");
+
+    const resetRes = await fetch(`${base}/api/acp-chat/outcomes/rule-review`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ sessionId: "acp-out-a", occurrenceId: ruleOccurrenceId, decision: "reset" }),
+    });
+    assert.equal(resetRes.status, 200);
+    const resetBody = await resetRes.json();
+    assert.equal(resetBody.status, "pending_confirmation");
+    assert.equal(resetBody.review, null);
+    assert.deepEqual(JSON.parse(fs.readFileSync(ledgerFile, "utf8")), {});
+
+    const invalidDecision = await fetch(`${base}/api/acp-chat/outcomes/rule-review`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ sessionId: "acp-out-a", occurrenceId: ruleOccurrenceId, decision: "approve" }),
+    });
+    assert.equal(invalidDecision.status, 400);
+    assert.equal((await invalidDecision.json()).code, "DECISION_INVALID");
+
+    const unknownOccurrence = await fetch(`${base}/api/acp-chat/outcomes/rule-review`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ sessionId: "acp-out-a", occurrenceId: "missing-occ", decision: "confirm" }),
+    });
+    assert.equal(unknownOccurrence.status, 404);
+    assert.equal((await unknownOccurrence.json()).code, "OCCURRENCE_NOT_FOUND");
+
+    const nonRuleOccurrence = await fetch(`${base}/api/acp-chat/outcomes/rule-review`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ sessionId: "acp-out-a", occurrenceId: doc.occurrences[0].id, decision: "confirm" }),
+    });
+    assert.equal(nonRuleOccurrence.status, 400);
+    assert.equal((await nonRuleOccurrence.json()).code, "NOT_RULE_OCCURRENCE");
+
+    const missingTarget = await fetch(`${base}/api/acp-chat/outcomes/rule-review`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ occurrenceId: ruleOccurrenceId, decision: "confirm" }),
+    });
+    assert.equal(missingTarget.status, 400);
+    assert.equal((await missingTarget.json()).code, "REVIEW_TARGET_REQUIRED");
+
+    const missingRuleSession = await fetch(`${base}/api/acp-chat/outcomes/rule-review`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ sessionId: "no-such-session", occurrenceId: ruleOccurrenceId, decision: "confirm" }),
+    });
+    assert.equal(missingRuleSession.status, 404);
+    assert.equal((await missingRuleSession.json()).code, "NO_SESSION");
     assert.equal(sessionBody.resource.turnCount, 1);
     assert.equal(sessionBody.resource.toolCallCount, 3);
     assert.equal(sessionBody.resource.durationMs, 900);

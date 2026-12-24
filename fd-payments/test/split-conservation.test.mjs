@@ -606,6 +606,41 @@ describe("市场抵扣（供应商应收当钱用）与拒付反向", () => {
     assert.equal((await store.getWallet("buyer")).balance, 100_00 - 40_00, "只有那笔正常成交扣了钱");
     assert.equal(await store.getWallet("acme")?.balance ?? 0, 0, "供应商应收仍挂着，未被越界抵扣兑现");
   });
+
+  // 抵扣腿兑现的是供应商的真实应收（drawFromReceivables）。creditUsed 在
+  // [0, price] 内不代表它「有应收可抵」：应收不足时整笔成交必须回滚，不能
+  // 先扣走买家现金、留在供应商/平台腿半路（半个成交）。split.js:124-129 这条
+  // 闸有代码无用例（2026-12-25 覆盖率实测未命中）——补上。只钉错误码不够：
+  // 去掉这道闸后 store 的余额闸也会拦成 insufficient-balance，所以必须钉
+  // 「错误出自应收属主、消息是应收不足」+ 整笔回滚，才能分辨是哪道闸生效。
+  it("抵扣超过可动用应收 ⇒ insufficient-balance（应收属主），整笔成交回滚一分不动", async () => {
+    const { service, store } = createTestService({});
+    await fund(service, "buyer", 100_00);
+    // 买家付得起差价（40−30=10），但 acme 没有任何在先应收：本单刚挂上的 28.00
+    // 分成兑现后仍差 2.00 ⇒ 必须在应收腿响亮失败，整笔回滚。
+    await assert.rejects(
+      service.settleMarket({
+        settleId: "OVER",
+        buyer: "buyer",
+        price: 40_00,
+        shareRate: 0.3,
+        supplier: "acme",
+        creditUsed: 30_00,
+      }),
+      (error) =>
+        error.code === "insufficient-balance" &&
+        error.detail?.owner === "acme" &&
+        error.detail?.amount === 30_00 &&
+        /可动用应收不足/.test(error.message),
+      "应收不足必须报在应收属主上（可动用应收不足），不是笼统的余额不足",
+    );
+    assert.equal((await store.getWallet("buyer")).balance, 100_00, "买家现金腿已回滚");
+    assert.equal((await store.getWallet("acme")) ?? null, null, "供应商没被凭空记账");
+    assert.equal((await store.getWallet("platform")) ?? null, null, "平台抽成腿已回滚");
+    assert.equal((await store.listLedger("buyer")).length, 1, "账本里只剩 fund 那一笔");
+    assert.equal((await store.listLedger("acme")).length, 0, "供应商挂账分成也已回滚");
+    assert.equal((await service.checkReconcile("buyer")).ok, true);
+  });
 });
 
 describe("分账维度：同一本账，按归属各自可查", () => {

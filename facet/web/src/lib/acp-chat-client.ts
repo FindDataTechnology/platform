@@ -523,7 +523,29 @@ export type AcpOutcomeKind =
   | "code"
   | "asset";
 
-export type AcpOutcomeStatus = "produced" | "verified" | "failed" | "recorded" | "pending_confirmation";
+export type AcpOutcomeStatus =
+  | "produced"
+  | "verified"
+  | "failed"
+  | "recorded"
+  | "pending_confirmation"
+  | "confirmed"
+  | "rejected";
+
+export interface AcpOutcomeDiff {
+  path: string;
+  oldText: string;
+  newText: string;
+  truncated?: boolean;
+}
+
+export interface AcpOutcomeReview {
+  occurrenceId: string;
+  decision: "confirm" | "reject";
+  actor: string;
+  at: string;
+  note?: string;
+}
 
 export interface AcpOutcomeOccurrence {
   id: string;
@@ -548,6 +570,11 @@ export interface AcpOutcomeOccurrence {
   linesAdded?: number;
   linesRemoved?: number;
   durationMs?: number | null;
+  diff?: AcpOutcomeDiff;
+  output?: string;
+  outputTruncated?: boolean;
+  resultSummary?: string;
+  review?: AcpOutcomeReview;
 }
 
 export interface AcpOutcome {
@@ -556,6 +583,8 @@ export interface AcpOutcome {
   artifactKey: string;
   title: string;
   path?: string;
+  diff?: AcpOutcomeDiff;
+  review?: AcpOutcomeReview;
   summary: string;
   status: AcpOutcomeStatus;
   latestAt: string;
@@ -605,6 +634,24 @@ export function getAcpOutcomes(
     if (params.limit) search.set("limit", String(params.limit));
   }
   return requestJson<AcpOutcomesResponse>(`/api/acp-chat/outcomes?${search.toString()}`, { signal });
+}
+
+export interface AcpRuleReviewResult {
+  occurrenceId: string;
+  status: AcpOutcomeStatus;
+  review: AcpOutcomeReview | null;
+}
+
+export function reviewAcpRuleChange(input: {
+  sessionId: string;
+  occurrenceId: string;
+  decision: "confirm" | "reject" | "reset";
+  note?: string;
+}): Promise<AcpRuleReviewResult> {
+  return requestJson<AcpRuleReviewResult>("/api/acp-chat/outcomes/rule-review", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }
 
 export function listAcpGitCommits(cwd: string, limit = 30, signal?: AbortSignal): Promise<AcpGitLogResponse> {
