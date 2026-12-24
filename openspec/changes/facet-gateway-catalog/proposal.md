@@ -1,4 +1,13 @@
+---
+stories: [us-unified-capability-gateway]
+lane: deep
+---
+
 # Proposal: facet-gateway-catalog — facet 目录面的远程层可接自有网关 fd-mcp-gateway
+
+## Stories
+
+- us-unified-capability-gateway
 
 ## Why
 
@@ -25,3 +34,20 @@ facet 就能看见网关目录，需要一个新的远程来源。
 
 - 不改 facet 的 MCP 运行时连接（mcp.json 里仍可直接连网关的 `/mcp` 聚合端点，那是运维配置）。
 - 不传 skills/contracts/bundles 进 MCP 目录（它们是 skill/契约面，不是 mcp 物种）。
+
+## Capabilities
+
+### New Capabilities
+
+- `facet-gateway-catalog`：facet MCP 目录远程层接 fd-mcp-gateway 的投影/目录源/接线契约（18 键同形、
+  last-good、ttl、source id 跟随、registry 优先）。
+
+### Modified Capabilities
+
+（无 —— 未设 `FD_GATEWAY_URL` 时行为与现状逐字节一致。）
+
+## Impact
+
+- 代码：`facet/gateway-catalog.js`、`facet/gateway-catalog.test.mjs`（8 pass）、`facet/mcp-catalog-local.js`、
+  `facet/index.js`。
+- 交付提交：409b260a78（cherry-pick 自 `drive/facet-gateway-catalog` 829f19cc86）。

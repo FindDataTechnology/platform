@@ -1,0 +1,7 @@
+# facet-gateway-catalog 覆盖 us-unified-capability-gateway.A1（facet 目录远程层接自有网关）。
+scenarios:
+  - story: us-unified-capability-gateway
+    scenario: A1
+    kind: command-succeeds
+    command: node --test facet/gateway-catalog.test.mjs
+    expect: "pass"

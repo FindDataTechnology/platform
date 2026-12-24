@@ -1,0 +1,45 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: registry-retirement-closeout
+    files:
+      - docs/registry-retirement-ledger.md
+      - docs/registry-retirement-evidence-2026-12-24.md
+      - scripts/check-registry-retirement.mjs
+      - test/registry-retirement.test.mjs
+      - scripts/make-public-snapshot.mjs
+      - product-blueprints/facet-core.yaml
+      - openspec/changes/registry-retirement-closeout/acceptance.yaml
+    acceptance:
+      - id: registry-retirement-tests
+        kind: command-succeeds
+        command: node --test test/registry-retirement.test.mjs
+        note: |
+          台账 schema v2：六面 decommissioned + 顶层 decommission 块（completed + 6 证据键）+
+          gates_waived 豁免 + base_teardown.evidence；机检支持 decommission/gates_waived（25 pass）。
+          证据档案 docs/registry-retirement-evidence-2026-12-24.md 进公开快照排除表（同 ledger）。
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: registry-retirement-closeout
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: reviewed
+        kind: command-succeeds
+        command: npx openspec validate registry-retirement-closeout --strict
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: registry-retirement-closeout
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: verified
+        kind: command-succeeds
+        command: node --test test/registry-retirement.test.mjs
+    cls: codeable

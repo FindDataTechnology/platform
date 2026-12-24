@@ -9,6 +9,7 @@
 > 整栈由 `fd-mcp-gateway` 同 URL 接住后下线（六面随宿主一并 `decommissioned`，见 §8）。
 > 事实复测于 2026-12-24；2026-12-11 初版事实（F1–F11）移入 §9 历史快照，不参与判读。
 > 收口证据：`docs/registry-retirement-evidence-2026-12-24.md`。
+> 收口 change：`openspec/changes/registry-retirement-closeout/`（D8–D13 补整栈 decommission 语义；v2 机检 `scripts/check-registry-retirement.mjs`）。
 
 ## 0. 事实（2026-12-24 复测）
 
