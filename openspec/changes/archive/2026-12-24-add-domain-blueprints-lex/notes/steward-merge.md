@@ -72,3 +72,4 @@ slot_hours_per_card: 7.84 h/卡（近 7 天均值）
 - 归档状态: `openspec/changes/add-domain-blueprints-lex`（active）不存在；
   `openspec/changes/archive/2026-12-24-add-domain-blueprints-lex` 在 main 内（已归档，skip_specs: true）
 - 本轮增量: 仅本台账行（白名单 openspec/changes/archive/ 内），未写 feature 代码、未改白名单外文件
+- post-merge admit: exit 0
