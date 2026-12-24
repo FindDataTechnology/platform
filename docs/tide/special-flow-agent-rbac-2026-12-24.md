@@ -215,3 +215,10 @@
 2. **策略与 shadow**：`plan` 写 121 条策略（viewer 23 / operator 47 / admin 51）；viewer 读 200 allow；viewer POST pages 转发且 201 + `x-rbac-verdict=deny, x-rbac-mode=shadow`（影子建 `shadow-blocked-know`）；operator POST 201 allow（`shadow-allowed-know`）。
 3. **切 enforce + 三项实证**：viewer GET health 200 allow（conceptCount=2）；viewer POST 403 `RBAC_DENIED` 且 pages 仍 2 条（无 `enforce-blocked-know`）；operator POST 201（`enforce-allowed-know`）且 pages 3 条；撤销 `knowledge-viewer-get-api-knowledge-health` 下一 GET 403、恢复同 ID 下一 GET 200 allow。
 4. **覆盖与验证**：`RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0`，enforce 6 个；`node --test test/rbac-*.test.mjs` 85/85。
+
+## 2026-12-25 第十五轮：带业务 Bearer 鉴权的独立仓 fd-juchuang 完成 shadow → enforce
+
+1. **真实上游**：`fd-juchuang`（FastAPI）跑在 8105，`FD_JUCHUANG_DB=/tmp/juchuang-rbac-pilot/juchuang.db`、`FD_JUCHUANG_AUTH_DEV_TOKENS=token1=user_a`；`rbac-proxy` 3196。
+2. **策略与 shadow**：`plan` 写 189 条策略（viewer 39 / operator 73 / admin 77）；viewer GET projects 200 allow；viewer POST projects 转发且 201 + `x-rbac-verdict=deny, x-rbac-mode=shadow`（影子建 `shadow-blocked-jc`）；operator POST 201 allow（`shadow-allowed-jc`）。
+3. **切 enforce + 实证**：viewer GET 200 allow（2 条）；viewer POST 403 `RBAC_DENIED` 且再查仍 2 条；operator POST 201（`enforce-allowed-jc`）且再查 3 条；无 RBAC 凭证 POST 401 `RBAC_IDENTITY_REQUIRED`；撤销 `juchuang-viewer-get-api-v1-screenplay-projects` 下一 GET 403、恢复同 ID 下一 GET 200。
+4. **覆盖与验证**：onboarding check 20 服务 / 1016 动作 0 错，enforce 7/20；`node --test test/rbac-*.test.mjs` 85/85；蓝图 v15 通过 strict。

@@ -186,7 +186,7 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 | `shilun` | serious-text / legal-text | external | shadow | 16（公文/核验/校对/检索） | `fd-shilun` 16/16 |
 | `zhengxin` | gov-politics | external | shadow | 20（理解卡/闭环/态势/判断） | `fd-zhengxin` 20/20 |
 | `zhesi` | gov-politics | external | shadow | 20（立场卡/综合/循环/契约） | `fd-zhesi` 20/20 |
-| `juchuang` | video-creation / video-generation | external | shadow | 77（剧本/流水线/账本/质量/内核） | `fd-juchuang` 77/77 |
+| `juchuang` | video-creation / video-generation | external | **enforce**（2026-12-25） | 77（剧本/流水线/账本/质量/内核） | `fd-juchuang` 77/77（FastAPI）；`identity.require=true` |
 | `wanxing` | wanxing / wanxing-runtime | external | shadow | 86（对话/控制台/部署/任务/A2A/设备/邮箱） | `fd-wanxing` 86/86 |
 | `knowledge` | document-processing | external | **enforce**（2026-12-25） | 51（知识页/检索/审核/发布） | `fd-knowledge` 51/51（Express 正则参数规范化）；`identity.require=true` |
 | `open-data-control` | crawl-platform | external | shadow | 9（scope / edge 控制面） | `fd-open-data-mcp` 9/9 |
@@ -259,6 +259,21 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
   - operator `POST /api/knowledge/pages` → 201（`enforce-allowed-know`）；再查共 3 页；
   - 撤销 `knowledge-viewer-get-api-knowledge-health` → 下一 GET 立即 403；重新 POST 同 ID → 下一 GET 恢复 200 allow。
 - 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory`、`knowledge` 共 6/20。
+
+### 6.6 带业务 Bearer 鉴权的独立仓 enforce 试点：剧创 fd-juchuang（2026-12-25）
+
+`fd-juchuang` 是带 `FD_JUCHUANG_AUTH_DEV_TOKENS` 业务 Bearer 鉴权的 FastAPI 服务，用来证明 RBAC 身份层与业务鉴权层正交：
+
+- 真实上游：`uvicorn fd_juchuang_api.main:app --host 127.0.0.1 --port 8105`，`FD_JUCHUANG_DB=/tmp/juchuang-rbac-pilot/juchuang.db`，`FD_JUCHUANG_AUTH_DEV_TOKENS=token1=user_a`；`rbac-proxy` 3196。
+- 策略落库：`plan --service juchuang` 写入 189 条角色策略（viewer 39 / operator 73 / admin 77）。
+- shadow 观察：viewer `GET /api/v1/screenplay/projects` 200 allow；viewer `POST /api/v1/screenplay/projects` 转发上游且 201 + `x-rbac-verdict=deny, x-rbac-mode=shadow`（影子建了 `shadow-blocked-jc`）；operator 写 201 allow（`shadow-allowed-jc`）。
+- 切 enforce 后：
+  - viewer GET 200 allow，返回 2 个影子项目；
+  - viewer POST → 403 `RBAC_DENIED`；再查仍 2 条、无 `enforce-blocked-jc`；
+  - operator POST → 201（`enforce-allowed-jc`）；再查 3 条；
+  - 无 RBAC 凭证 POST → 401 `RBAC_IDENTITY_REQUIRED`；
+  - 撤销 `juchuang-viewer-get-api-v1-screenplay-projects` → 下一 GET 403；重新 POST 同 ID → 下一 GET 200 allow。
+- 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory`、`knowledge`、`juchuang` 共 7/20。
 
 ## 7. 复跑命令
 

@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 14
+version: 15
 updated: 2026-12-25
 
 vision: >-
@@ -506,6 +506,28 @@ user_stories:
         when: 跑 onboarding check
         then: "RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0，enforce 覆盖至少 6 个（含 knowledge）"
 
+  - id: us-rbac-juchuang-enforce
+    title: 带业务 Bearer 鉴权的剧创 fd-juchuang 复用 RBAC 代理切 enforce
+    as_a: r-owner
+    i_want: 在已有业务 Bearer 鉴权的 FastAPI 服务上完成角色策略落库、shadow 观察与 enforce 三项实证
+    so_that: 证明 RBAC 身份层与业务鉴权层正交，代理接入不改业务鉴权代码
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 真实 fd-juchuang（8105，临时 SQLite，dev token）与 rbac-proxy 3196
+        when: 落库 189 条角色策略（viewer 39/operator 73/admin 77）并保持 shadow 跑读写
+        then: "viewer GET projects 200 allow；viewer POST projects 转发且 201 + x-rbac-verdict=deny、x-rbac-mode=shadow；operator POST 201 allow 且数据真实新增"
+      - id: A2
+        given: 清单切 mode/rollout.stage=enforce、identity.require=true
+        when: 跑授权读、未授权写、授权写与撤销恢复
+        then: "viewer GET 200 allow（2 条影子项目）；viewer POST 403 RBAC_DENIED 且再查仍 2 条；operator POST 201 且再查 3 条；撤销读策略下一 GET 403、恢复同 ID 下一 GET 200；无 RBAC 凭证 POST 401 RBAC_IDENTITY_REQUIRED"
+      - id: A3
+        given: 全部 20 份服务清单
+        when: 跑 onboarding check
+        then: "RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0，enforce 覆盖至少 7 个（含 juchuang）"
+
 history:
   - version: 1
     date: 2026-12-18
@@ -549,3 +571,6 @@ history:
   - version: 14
     date: 2026-12-25
     note: 跨语言栈试点 fd-knowledge（Node/Express 零依赖 SQLite）切 enforce：真实上游 8104 + rbac-proxy 3195；121 条角色策略；shadow 观察后切 enforce；实证 viewer 读 200、viewer 写 403 且页面不新增、operator 写 201 落库、撤销即拒/恢复即放行。enforce 覆盖 6/20，其余 14 服务仍 shadow。
+  - version: 15
+    date: 2026-12-25
+    note: 带业务 Bearer 鉴权的剧创 fd-juchuang（FastAPI，临时 SQLite）切 enforce：真实上游 8105 + rbac-proxy 3196；189 条角色策略（viewer 39/operator 73/admin 77）；shadow 观察后切 enforce；实证 viewer 读 200、viewer 写 403 且项目不新增、operator 写 201 落库、无 RBAC 凭证 401、撤销即拒/恢复即放行。enforce 覆盖 7/20，其余 13 服务仍 shadow。
