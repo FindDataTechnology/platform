@@ -592,6 +592,30 @@ export interface AcpOutcomeOccurrence {
   memoryContentTruncated?: boolean;
 }
 
+export interface AcpOutcomePublicationPolicy {
+  directiveId: string;
+  policyId: string;
+  principal: { kind: string; id: string };
+  resource: string;
+  actions: string[];
+  effect: "allow" | "deny";
+  mode: "enforce" | "shadow";
+}
+
+export interface AcpOutcomePublication {
+  publicationId: string;
+  status: "active" | "revoked";
+  publishedAt: string | null;
+  publishedBy: string | null;
+  occurrenceId: string | null;
+  sameOccurrence: boolean;
+  contentHash: string | null;
+  revokedAt?: string | null;
+  revokedBy?: string | null;
+  review?: AcpOutcomeReview | null;
+  rbacPolicies: AcpOutcomePublicationPolicy[];
+}
+
 export interface AcpOutcome {
   id: string;
   kind: AcpOutcomeKind;
@@ -600,6 +624,7 @@ export interface AcpOutcome {
   path?: string;
   diff?: AcpOutcomeDiff;
   review?: AcpOutcomeReview;
+  publication?: AcpOutcomePublication | null;
   memoryContent?: string;
   memoryContentTruncated?: boolean;
   freshness?: AcpOutcomeFreshness;
@@ -681,6 +706,57 @@ export function reviewAcpRuleChange(input: {
     method: "POST",
     body: JSON.stringify(input),
   });
+}
+
+export interface AcpRulePublishResult {
+  ok: boolean;
+  publication: AcpOutcomePublication;
+  activeRuleCount: number;
+}
+
+export function publishAcpRule(input: {
+  sessionId: string;
+  occurrenceId: string;
+}): Promise<AcpRulePublishResult> {
+  return requestJson<AcpRulePublishResult>("/api/acp-chat/outcomes/rule-publish", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export interface AcpRuleRevokeResult {
+  ok: boolean;
+  publication: AcpOutcomePublication;
+  revokedPolicyIds: string[];
+  activeRuleCount: number;
+}
+
+export function revokeAcpRule(input: { sessionId: string; path: string }): Promise<AcpRuleRevokeResult> {
+  return requestJson<AcpRuleRevokeResult>("/api/acp-chat/outcomes/rule-revoke", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export interface AcpPublishedRule {
+  publicationId: string;
+  cwd: string;
+  path: string;
+  title: string;
+  status: "active";
+  publishedAt: string;
+  publishedBy: string;
+  occurrenceId: string;
+  contentPreview: string;
+  rbacPolicies: AcpOutcomePublicationPolicy[];
+}
+
+export function listAcpPublishedRules(
+  cwd: string,
+  signal?: AbortSignal,
+): Promise<{ cwd: string; rules: AcpPublishedRule[]; generatedAt: string }> {
+  const params = new URLSearchParams({ cwd });
+  return requestJson(`/api/acp-chat/rules?${params.toString()}`, { signal });
 }
 
 export function listAcpGitCommits(cwd: string, limit = 30, signal?: AbortSignal): Promise<AcpGitLogResponse> {
@@ -927,6 +1003,38 @@ const OUTCOME_STATUS_LABELS: Record<AcpOutcomeStatus, string> = {
   rejected: "已驳回",
 };
 
+export const OUTCOME_PUBLISHED_LABEL = "已发布（生效中）";
+
+export function isRuleOutcome(outcome: Pick<AcpOutcome, "kind">): boolean {
+  return outcome.kind === "rule" || outcome.kind === "rule_change";
+}
+
+/** 规则已发布（生效中）且发布对应的就是当前最新 occurrence。 */
+export function isRuleOutcomePublished(outcome: Pick<AcpOutcome, "kind" | "publication">): boolean {
+  return isRuleOutcome(outcome) && outcome.publication?.status === "active" && outcome.publication.sameOccurrence === true;
+}
+
+export type AcpOutcomeDisplayStatus = AcpOutcomeStatus | "published";
+
+export function outcomeDisplayStatus(outcome: Pick<AcpOutcome, "kind" | "status" | "publication">): AcpOutcomeDisplayStatus {
+  return isRuleOutcomePublished(outcome) ? "published" : outcome.status;
+}
+
+export function outcomeDisplayStatusLabel(outcome: Pick<AcpOutcome, "kind" | "status" | "publication">): string {
+  return isRuleOutcomePublished(outcome) ? OUTCOME_PUBLISHED_LABEL : OUTCOME_STATUS_LABELS[outcome.status];
+}
+
+function publicationSummaryLine(outcome: Pick<AcpOutcome, "publication">): string {
+  const pub = outcome.publication;
+  if (!pub) return "";
+  const policyCount = Array.isArray(pub.rbacPolicies) ? pub.rbacPolicies.length : 0;
+  const policyText = policyCount > 0 ? `${policyCount} 条 RBAC 策略` : "未声明 RBAC 策略";
+  if (pub.status === "active") {
+    return `${pub.sameOccurrence ? OUTCOME_PUBLISHED_LABEL : "上一版本生效中"} · ${pub.publishedBy || "未知发布人"} · ${outcomeDigestTime(pub.publishedAt || "")} · ${policyText}`;
+  }
+  return `已停用发布 · ${pub.revokedBy || "未知操作人"} · ${outcomeDigestTime(pub.revokedAt || "")}`;
+}
+
 function outcomeDigestTime(iso: string): string {
   if (!iso) return "未记录时间";
   const date = new Date(iso);
@@ -974,7 +1082,10 @@ export function buildOutcomeContinuePrompt(outcome: AcpOutcome): string {
   lines.push(`- 类型：${OUTCOME_KIND_LABELS[outcome.kind]}`);
   lines.push(`- 标题：${outcome.title}`);
   if (outcome.path) lines.push(`- 路径：${outcome.path}`);
-  lines.push(`- 当前状态：${OUTCOME_STATUS_LABELS[outcome.status]}`);
+  lines.push(`- 当前状态：${outcomeDisplayStatusLabel(outcome)}`);
+  if (isRule && outcome.publication) {
+    lines.push(`- 发布记录：${publicationSummaryLine(outcome)}`);
+  }
   lines.push(`- 最近变更：${clampExcerpt(outcome.summary || latest?.changeSummary || "未记录", 240)}`);
   const diff = outcome.diff ?? latest?.diff;
   if (isRule && diff) {
@@ -1016,7 +1127,11 @@ export function buildOutcomeContinuePrompt(outcome: AcpOutcome): string {
   );
   lines.push("");
   if (isRule) {
-    lines.push("规则变更需人工确认后才能生效，不要假设已经生效或直接改写规则文件。");
+    if (isRuleOutcomePublished(outcome)) {
+      lines.push("该规则已发布生效，后续同工作目录回合会自动携带；如需修改请走新的变更与发布，不要直接改写已发布规则文件。");
+    } else {
+      lines.push("规则变更需人工确认后才能生效，不要假设已经生效或直接改写规则文件。");
+    }
   }
   lines.push("请先读取相关文件或内容，按我的下一步要求继续。");
   lines.push("");
@@ -1036,53 +1151,75 @@ export function formatOutcomeCosts(resource: Pick<AcpOutcomeResource, "cost" | "
   return list.map((item) => outcomeDigestCost(item)).join(" + ");
 }
 
-/** Build a Markdown rule-review ledger for handoff to the existing publish flow. */
+/** Build a Markdown rule review + publication ledger for handoff/reporting. */
 export function buildRuleReviewLedger(
   outcomes: AcpOutcome[],
   meta: { scopeLabel?: string; cwd?: string | null; generatedAt?: string } = {},
 ): string {
   const scopeLabel = meta.scopeLabel || "产出范围";
-  const rules = outcomes.filter((outcome) => outcome.kind === "rule" || outcome.kind === "rule_change");
+  const rules = outcomes.filter((outcome) => isRuleOutcome(outcome));
+  const published = rules.filter((outcome) => isRuleOutcomePublished(outcome));
+  const rest = rules.filter((outcome) => !isRuleOutcomePublished(outcome));
   const groups: { key: AcpOutcomeStatus; label: string }[] = [
     { key: "pending_confirmation", label: "待确认" },
     { key: "confirmed", label: "已确认（待发布，未生效）" },
     { key: "rejected", label: "已驳回" },
   ];
-  const count = (status: AcpOutcomeStatus) => rules.filter((outcome) => outcome.status === status).length;
+  const count = (status: AcpOutcomeStatus) => rest.filter((outcome) => outcome.status === status).length;
   const lines = [
     `# 规则审阅记录（${scopeLabel}）`,
     `生成时间：${outcomeDigestTime(meta.generatedAt || new Date().toISOString())}`,
     `工作目录：${meta.cwd || "未记录"}`,
     "",
-    "> 仅记录人工审阅（确认/驳回/备注），不代表规则已发布或已生效；生效仍由既有规则发布流程承接。",
+    "> 已发布（生效中）表示规则已进入发布生效链（后续回合自动携带，随附 RBAC 策略已同步）；其余仅为人工审阅记录（确认/驳回/备注），不代表已发布或已生效。",
     "",
-    `共 ${rules.length} 项规则产出：待确认 ${count("pending_confirmation")} · 已确认（待发布，未生效） ${count("confirmed")} · 已驳回 ${count("rejected")}`,
+    `共 ${rules.length} 项规则产出：已发布（生效中） ${published.length} · 待确认 ${count("pending_confirmation")} · 已确认（待发布，未生效） ${count("confirmed")} · 已驳回 ${count("rejected")}`,
     "",
   ];
+  const pushItem = (outcome: AcpOutcome, publishedGroup: boolean) => {
+    const latest = outcome.occurrences[0];
+    const review = outcome.review;
+    const pub = outcome.publication;
+    lines.push(`- ${outcome.title}${outcome.path ? ` · ${outcome.path}` : ""}`);
+    lines.push(`  最近变更：${clampExcerpt(outcome.summary || "未记录", 240)}`);
+    if (pub) {
+      lines.push(`  发布：${publicationSummaryLine(outcome)}`);
+      if (pub.rbacPolicies.length > 0) {
+        lines.push(`  RBAC 策略：${pub.rbacPolicies.map((policy) => `${policy.policyId}（${policy.effect}/${policy.mode}）`).join("、")}`);
+      }
+    }
+    if (review) {
+      const reviewLabel = publishedGroup
+        ? "已确认并发布"
+        : review.decision === "confirm"
+          ? "已确认（待发布，未生效）"
+          : "已驳回";
+      lines.push(
+        `  审阅：${reviewLabel} · ${review.actor || "未知审阅人"} · ${outcomeDigestTime(review.at)}${review.note ? ` · 备注：${clampExcerpt(review.note, 500)}` : ""}`,
+      );
+    } else {
+      lines.push("  审阅：待人工审阅");
+    }
+    lines.push(
+      `  来源：${latest?.sessionTitle || "未知会话"}${latest?.turnId ? `（${latest.turnId}）` : ""} · occurrence ${review?.occurrenceId || latest?.id || "未记录"}`,
+    );
+  };
+  lines.push(`## ${OUTCOME_PUBLISHED_LABEL}（${published.length}）`);
+  if (published.length === 0) {
+    lines.push("（无）");
+  } else {
+    for (const outcome of published) pushItem(outcome, true);
+  }
+  lines.push("");
   for (const group of groups) {
-    const items = rules.filter((outcome) => outcome.status === group.key);
+    const items = rest.filter((outcome) => outcome.status === group.key);
     lines.push(`## ${group.label}（${items.length}）`);
     if (items.length === 0) {
       lines.push("（无）");
       lines.push("");
       continue;
     }
-    for (const outcome of items) {
-      const latest = outcome.occurrences[0];
-      const review = outcome.review;
-      lines.push(`- ${outcome.title}${outcome.path ? ` · ${outcome.path}` : ""}`);
-      lines.push(`  最近变更：${clampExcerpt(outcome.summary || "未记录", 240)}`);
-      if (review) {
-        lines.push(
-          `  审阅：${review.decision === "confirm" ? "已确认（待发布，未生效）" : "已驳回"} · ${review.actor || "未知审阅人"} · ${outcomeDigestTime(review.at)}${review.note ? ` · 备注：${clampExcerpt(review.note, 500)}` : ""}`,
-        );
-      } else {
-        lines.push("  审阅：待人工审阅");
-      }
-      lines.push(
-        `  来源：${latest?.sessionTitle || "未知会话"}${latest?.turnId ? `（${latest.turnId}）` : ""} · occurrence ${review?.occurrenceId || latest?.id || "未记录"}`,
-      );
-    }
+    for (const outcome of items) pushItem(outcome, false);
     lines.push("");
   }
   return lines.join("\n");
@@ -1113,14 +1250,17 @@ export function buildOutcomesDigest(data: AcpOutcomesResponse): string {
     if (items.length === 0) continue;
     lines.push(`### ${OUTCOME_KIND_LABELS[kind]}（${items.length}）`);
     if (kind === "rule" || kind === "rule_change") {
-      lines.push("> 规则确认仅记录人工审阅，不代替规则发布与生效流程；以下状态不代表已生效（「已确认（待发布）」尚未发布或生效）。");
+      lines.push("> 规则状态区分审阅与发布：仅「已发布（生效中）」表示已进入规则发布/RBAC 生效链；「已确认（待发布）」尚未发布或生效。");
     }
     for (const outcome of items) {
       const latest = outcome.occurrences[0];
       lines.push(
-        `- [${OUTCOME_STATUS_LABELS[outcome.status]}] ${outcome.title}${outcome.path ? ` · ${outcome.path}` : ""}`,
+        `- [${outcomeDisplayStatusLabel(outcome)}] ${outcome.title}${outcome.path ? ` · ${outcome.path}` : ""}`,
       );
       lines.push(`  最近：${clampExcerpt(outcome.summary || "未记录", 240)}`);
+      if (isRuleOutcome(outcome) && outcome.publication) {
+        lines.push(`  发布：${publicationSummaryLine(outcome)}`);
+      }
       if (outcome.kind === "verification" && latest?.command) {
         lines.push(`  命令：${latest.command}`);
       }

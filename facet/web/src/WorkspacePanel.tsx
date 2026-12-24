@@ -47,10 +47,13 @@ import {
   XCircle,
 } from "lucide-react";
 import {
+  type AcpOutcomeDisplayStatus,
   buildOutcomeContinuePrompt,
   buildOutcomesDigest,
   buildRuleReviewLedger,
   formatOutcomeCosts,
+  isRuleOutcomePublished,
+  outcomeDisplayStatus,
   cancelAcpExec,
   checkoutAcpGitBranch,
   commitAcpGit,
@@ -62,9 +65,11 @@ import {
   getAcpWorkspaceTree,
   listAcpGitBranches,
   listAcpGitCommits,
+  publishAcpRule,
   readAcpWorkspaceFile,
   renameAcpWorkspaceEntry,
   reviewAcpRuleChange,
+  revokeAcpRule,
   saveAcpWorkspaceFile,
   stageAcpGitPaths,
   getAcpOutcomes,
@@ -78,7 +83,6 @@ import {
   type AcpOutcome,
   type AcpOutcomeKind,
   type AcpOutcomesResponse,
-  type AcpOutcomeStatus,
   type AcpWorkspaceFileInfo,
   type AcpWorkspaceTreeEntry,
 } from "./lib/acp-chat-client";
@@ -169,7 +173,7 @@ const OUTCOME_KIND_META: Record<
   asset: { label: "资产", icon: ImageIcon, iconWrap: "bg-pink-500/10 text-pink-700", chip: "border-pink-500/25 bg-pink-500/5" },
 };
 
-const OUTCOME_STATUS_META: Record<AcpOutcomeStatus, { label: string; className: string }> = {
+const OUTCOME_STATUS_META: Record<AcpOutcomeDisplayStatus, { label: string; className: string }> = {
   produced: { label: "已产出", className: "bg-emerald-500/10 text-emerald-700" },
   verified: { label: "已验证", className: "bg-emerald-500/10 text-emerald-700" },
   failed: { label: "验证失败", className: "bg-destructive/10 text-destructive" },
@@ -177,6 +181,7 @@ const OUTCOME_STATUS_META: Record<AcpOutcomeStatus, { label: string; className: 
   pending_confirmation: { label: "待确认", className: "bg-amber-500/12 text-amber-700" },
   confirmed: { label: "已确认（待发布）", className: "bg-emerald-500/10 text-emerald-700" },
   rejected: { label: "已驳回", className: "bg-destructive/10 text-destructive" },
+  published: { label: "已发布（生效中）", className: "bg-emerald-600/15 text-emerald-900" },
 };
 
 function formatDurationMs(value: number | null | undefined): string {
@@ -480,6 +485,9 @@ export function WorkspacePanel({
   const [outcomeRunner, setOutcomeRunner] = useState<OutcomeRunnerState | null>(null);
   const [ruleReviewBusy, setRuleReviewBusy] = useState<string | null>(null);
   const [ruleReviewError, setRuleReviewError] = useState<string | null>(null);
+  const [rulePublishBusy, setRulePublishBusy] = useState<string | null>(null);
+  const [rulePublishError, setRulePublishError] = useState<string | null>(null);
+  const [rulePublishErrorTarget, setRulePublishErrorTarget] = useState<string | null>(null);
 
   // ── Files state ─────────────────────────────────────────────────────────
   const [rootEntries, setRootEntries] = useState<AcpWorkspaceTreeEntry[]>([]);
@@ -645,6 +653,9 @@ export function WorkspacePanel({
     setOutcomeViewer(null);
     setOutcomeRunner(null);
     setRuleReviewError(null);
+    setRulePublishError(null);
+    setRulePublishErrorTarget(null);
+    setRulePublishBusy(null);
     viewerRequestRef.current += 1;
     stopVerificationRun();
     void loadTree("");
@@ -669,6 +680,9 @@ export function WorkspacePanel({
     setOutcomeViewer(null);
     setOutcomeRunner(null);
     setRuleReviewError(null);
+    setRulePublishError(null);
+    setRulePublishErrorTarget(null);
+    setRulePublishBusy(null);
     viewerRequestRef.current += 1;
     stopVerificationRun();
   }, [sessionId, stopVerificationRun]);
@@ -2068,6 +2082,9 @@ export function WorkspacePanel({
     setOutcomeExpanded(new Set());
     setDetailsExpanded(false);
     setRuleReviewError(null);
+    setRulePublishError(null);
+    setRulePublishErrorTarget(null);
+    setRulePublishBusy(null);
   };
 
   const toggleOutcomeExpanded = (id: string) => {
@@ -2180,6 +2197,44 @@ export function WorkspacePanel({
     }
   };
 
+  const submitRulePublish = async (outcome: AcpOutcome) => {
+    const latest = outcome.occurrences[0];
+    const targetSession = latest?.sessionId || sessionId;
+    if (!latest || !targetSession) return;
+    setRulePublishBusy(latest.id);
+    setRulePublishError(null);
+    setRulePublishErrorTarget(null);
+    setRuleReviewError(null);
+    try {
+      await publishAcpRule({ sessionId: targetSession, occurrenceId: latest.id });
+      setOutcomesRefreshTick((value) => value + 1);
+    } catch (err) {
+      setRulePublishError(errorText(err));
+      setRulePublishErrorTarget(outcome.id);
+    } finally {
+      setRulePublishBusy((prev) => (prev === latest.id ? null : prev));
+    }
+  };
+
+  const submitRuleRevoke = async (outcome: AcpOutcome) => {
+    const latest = outcome.occurrences[0];
+    const targetSession = latest?.sessionId || sessionId;
+    if (!latest || !targetSession || !outcome.path) return;
+    setRulePublishBusy(latest.id);
+    setRulePublishError(null);
+    setRulePublishErrorTarget(null);
+    setRuleReviewError(null);
+    try {
+      await revokeAcpRule({ sessionId: targetSession, path: outcome.path });
+      setOutcomesRefreshTick((value) => value + 1);
+    } catch (err) {
+      setRulePublishError(errorText(err));
+      setRulePublishErrorTarget(outcome.id);
+    } finally {
+      setRulePublishBusy((prev) => (prev === latest.id ? null : prev));
+    }
+  };
+
   const copyOutcomesDigest = async () => {
     if (!outcomesData) return;
     const ok = await copyTextToClipboard(buildOutcomesDigest(outcomesData));
@@ -2273,22 +2328,46 @@ export function WorkspacePanel({
     }
   };
 
+  const rulePublicationPolicyText = (outcome: AcpOutcome): string => {
+    const count = outcome.publication?.rbacPolicies?.length ?? 0;
+    return count > 0 ? `${count} 条 RBAC 策略` : "未声明 RBAC 策略";
+  };
+
   const ruleStatusText = (outcome: AcpOutcome): string => {
+    const pub = outcome.publication;
+    const policyText = rulePublicationPolicyText(outcome);
+    const rbacIds = pub?.rbacPolicies?.length
+      ? `（${pub.rbacPolicies.map((policy) => policy.policyId).join("、")}）`
+      : "";
+    if (isRuleOutcomePublished(outcome) && pub) {
+      const noteSuffix = outcome.review?.note ? ` · 备注：${outcome.review.note}` : "";
+      return `已发布生效：${pub.publishedBy || "本地用户"} · ${formatOutcomeTime(pub.publishedAt || "")} · ${policyText}${rbacIds}${noteSuffix}；后续同工作目录的回合会自动携带该规则。`;
+    }
+    let base: string;
     if (outcome.status === "confirmed") {
       const review = outcome.review;
       const noteSuffix = review?.note ? ` · 备注：${review.note}` : "";
-      return review
-        ? `已记录人工确认（待发布，未生效：${review.actor || "本地用户"} · ${formatOutcomeTime(review.at)}${noteSuffix}）；规则发布与生效仍由既有流程承接。`
-        : "已记录人工确认（待发布，未生效）；规则发布与生效仍由既有流程承接。";
-    }
-    if (outcome.status === "rejected") {
+      base = review
+        ? `已记录人工确认（待发布，未生效：${review.actor || "本地用户"} · ${formatOutcomeTime(review.at)}${noteSuffix}）；点击「发布生效」后才会进入后续回合。`
+        : "已记录人工确认（待发布，未生效）；点击「发布生效」后才会进入后续回合。";
+    } else if (outcome.status === "rejected") {
       const noteSuffix = outcome.review?.note ? `（备注：${outcome.review.note}）` : "";
-      return `已驳回该规则变更${noteSuffix}；可重新打开回到待确认。`;
+      base = `已驳回该规则变更${noteSuffix}；可重新打开回到待确认。`;
+    } else {
+      base = "规则变更需人工确认，不会自动生效；确认仅记录待发布审阅，不代表已生效。";
     }
-    return "规则变更需人工确认，不会自动生效；确认仅记录待发布审阅，不代表已生效。";
+    if (pub?.status === "active") {
+      return `${base} 上一版本仍在生效（${pub.publishedBy || "本地用户"} · ${formatOutcomeTime(pub.publishedAt || "")} · ${policyText}）；本次改动确认后需重新发布。`;
+    }
+    if (pub?.status === "revoked") {
+      const policySuffix = (pub.rbacPolicies?.length ?? 0) > 0 ? "，对应 RBAC 策略已撤销" : "";
+      return `${base} 发布已停用（${pub.revokedBy || "本地用户"} · ${formatOutcomeTime(pub.revokedAt || "")}），后续回合不再携带该规则${policySuffix}。`;
+    }
+    return base;
   };
 
-  const ruleNoteClass = (status: AcpOutcomeStatus): string => {
+  const ruleNoteClass = (status: AcpOutcomeDisplayStatus): string => {
+    if (status === "published") return "border-emerald-500/40 bg-emerald-500/10 text-emerald-900";
     if (status === "confirmed") return "border-emerald-500/25 bg-emerald-500/5 text-emerald-800";
     if (status === "rejected") return "border-destructive/25 bg-destructive/5 text-destructive";
     return "border-amber-500/25 bg-amber-500/5 text-amber-800";
@@ -2296,7 +2375,12 @@ export function WorkspacePanel({
 
   const renderRuleActions = (outcome: AcpOutcome, scope: "card" | "viewer") => {
     const latest = outcome.occurrences[0];
-    const busy = Boolean(latest && ruleReviewBusy === latest.id);
+    const busy = Boolean(latest && (ruleReviewBusy === latest.id || rulePublishBusy === latest.id));
+    const publishedActive = isRuleOutcomePublished(outcome);
+    const publicationActive = outcome.publication?.status === "active";
+    const canPublish =
+      outcome.status === "confirmed" && !publishedActive && Boolean(latest && outcome.path && (latest.sessionId || sessionId));
+    const canRevoke = publicationActive && Boolean(outcome.path && latest && (latest.sessionId || sessionId));
     const prefix = scope === "card" ? "acp-outcome" : "acp-outcome-viewer";
     const buttonClass =
       "inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50";
@@ -2312,7 +2396,7 @@ export function WorkspacePanel({
             <Eye className="h-3 w-3" /> 查看变更
           </button>
         ) : null}
-        {outcome.status === "pending_confirmation" || outcome.status === "rejected" ? (
+        {!publishedActive && (outcome.status === "pending_confirmation" || outcome.status === "rejected") ? (
           <button
             type="button"
             onClick={() =>
@@ -2322,10 +2406,10 @@ export function WorkspacePanel({
             className={buttonClass}
             data-testid={`${prefix}-confirm`}
           >
-            {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />} 确认
+            {busy && ruleReviewBusy === latest?.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />} 确认
           </button>
         ) : null}
-        {outcome.status === "pending_confirmation" || outcome.status === "confirmed" ? (
+        {!publishedActive && (outcome.status === "pending_confirmation" || outcome.status === "confirmed") ? (
           <button
             type="button"
             onClick={() =>
@@ -2338,7 +2422,7 @@ export function WorkspacePanel({
             <X className="h-3 w-3" /> 驳回
           </button>
         ) : null}
-        {outcome.status === "confirmed" || outcome.status === "rejected" ? (
+        {!publishedActive && (outcome.status === "confirmed" || outcome.status === "rejected") ? (
           <button
             type="button"
             onClick={() => void submitRuleReview(outcome, "reset")}
@@ -2347,6 +2431,30 @@ export function WorkspacePanel({
             data-testid={`${prefix}-reset`}
           >
             <RefreshCw className="h-3 w-3" /> 重新打开
+          </button>
+        ) : null}
+        {canPublish ? (
+          <button
+            type="button"
+            onClick={() => void submitRulePublish(outcome)}
+            disabled={busy}
+            className="inline-flex items-center gap-1 rounded border border-emerald-600/40 bg-emerald-600/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-900 transition-colors hover:bg-emerald-600/20 disabled:cursor-not-allowed disabled:opacity-50"
+            title="把已确认且与文件一致的规则发布生效，并同步规则内的 RBAC 指令"
+            data-testid={`${prefix}-publish`}
+          >
+            {rulePublishBusy === latest?.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle2 className="h-3 w-3" />} 发布生效
+          </button>
+        ) : null}
+        {canRevoke ? (
+          <button
+            type="button"
+            onClick={() => void submitRuleRevoke(outcome)}
+            disabled={busy}
+            className="inline-flex items-center gap-1 rounded border border-destructive/35 px-1.5 py-0.5 text-[10px] text-destructive transition-colors hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50"
+            title="停用该规则的发布，后续回合不再携带，并撤销随附 RBAC 策略"
+            data-testid={`${prefix}-revoke`}
+          >
+            {rulePublishBusy === latest?.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <XCircle className="h-3 w-3" />} 停用发布
           </button>
         ) : null}
       </div>
@@ -2444,13 +2552,14 @@ export function WorkspacePanel({
   const renderOutcomeCard = (outcome: AcpOutcome) => {
     const meta = OUTCOME_KIND_META[outcome.kind];
     const Icon = meta.icon;
-    const statusMeta = OUTCOME_STATUS_META[outcome.status];
+    const displayStatus = outcomeDisplayStatus(outcome);
+    const statusMeta = OUTCOME_STATUS_META[displayStatus];
     const StatusIcon =
-      outcome.status === "verified" || outcome.status === "confirmed"
+      displayStatus === "published" || displayStatus === "verified" || displayStatus === "confirmed"
         ? CheckCircle2
-        : outcome.status === "failed" || outcome.status === "rejected"
+        : displayStatus === "failed" || displayStatus === "rejected"
           ? XCircle
-          : outcome.status === "pending_confirmation"
+          : displayStatus === "pending_confirmation"
             ? Clock3
             : null;
     const expanded = outcomeExpanded.has(outcome.id);
@@ -2469,6 +2578,9 @@ export function WorkspacePanel({
         data-testid="acp-outcome-card"
         data-kind={outcome.kind}
         data-status={outcome.status}
+        data-display-status={displayStatus}
+        data-published={isRuleOutcomePublished(outcome) ? "1" : "0"}
+        data-publication-status={outcome.publication?.status ?? ""}
         data-artifact-key={outcome.artifactKey}
         data-new={isNew ? "1" : "0"}
         data-freshness={freshness?.state ?? ""}
@@ -2539,13 +2651,47 @@ export function WorkspacePanel({
             {isRule ? (
               <>
                 <div
-                  className={`mt-1 rounded border px-1.5 py-1 text-[10px] leading-snug ${ruleNoteClass(outcome.status)}`}
+                  className={`mt-1 rounded border px-1.5 py-1 text-[10px] leading-snug ${ruleNoteClass(displayStatus)}`}
                   data-testid="acp-outcome-rule-note"
                   data-status={outcome.status}
+                  data-display-status={displayStatus}
                 >
                   {ruleStatusText(outcome)}
                 </div>
+                {outcome.publication ? (
+                  <div
+                    className="mt-1 flex flex-wrap items-center gap-1 text-[10px] leading-snug text-muted-foreground"
+                    data-testid="acp-outcome-publication"
+                    data-publication-status={outcome.publication.status}
+                    data-same-occurrence={outcome.publication.sameOccurrence ? "1" : "0"}
+                  >
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none ${
+                        outcome.publication.status === "active"
+                          ? "bg-emerald-600/15 text-emerald-900"
+                          : "bg-muted text-muted-foreground"
+                      }`}
+                      data-testid="acp-outcome-publication-badge"
+                    >
+                      {outcome.publication.status === "active"
+                        ? outcome.publication.sameOccurrence
+                          ? "已发布（生效中）"
+                          : "上一版本生效中"
+                        : "已停用发布"}
+                    </span>
+                    <span data-testid="acp-outcome-publication-meta">
+                      {outcome.publication.status === "active"
+                        ? `${outcome.publication.publishedBy || "本地用户"} · ${formatOutcomeTime(outcome.publication.publishedAt || "")} · RBAC 策略 ${outcome.publication.rbacPolicies.length} 条`
+                        : `${outcome.publication.revokedBy || "本地用户"} · ${formatOutcomeTime(outcome.publication.revokedAt || "")}`}
+                    </span>
+                  </div>
+                ) : null}
                 {renderRuleActions(outcome, "card")}
+                {rulePublishError && rulePublishErrorTarget === outcome.id ? (
+                  <div className="mt-1 text-[10px] text-destructive" role="alert" data-testid="acp-outcome-publish-error">
+                    {rulePublishError}
+                  </div>
+                ) : null}
               </>
             ) : null}
             {outcome.kind === "verification" && latest?.command ? (
@@ -3427,10 +3573,11 @@ export function WorkspacePanel({
           <div className="space-y-1 border-t border-border p-2.5">
             <div className="flex items-center gap-1.5">
               <span
-                className={`inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none ${OUTCOME_STATUS_META[currentViewerOutcome.status].className}`}
+                className={`inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none ${OUTCOME_STATUS_META[outcomeDisplayStatus(currentViewerOutcome)].className}`}
                 data-testid="acp-outcome-viewer-rule-status"
+                data-display-status={outcomeDisplayStatus(currentViewerOutcome)}
               >
-                {OUTCOME_STATUS_META[currentViewerOutcome.status].label}
+                {OUTCOME_STATUS_META[outcomeDisplayStatus(currentViewerOutcome)].label}
               </span>
               <span className="min-w-0 flex-1 text-[10px] leading-snug text-muted-foreground">
                 {ruleStatusText(currentViewerOutcome)}
@@ -3447,8 +3594,13 @@ export function WorkspacePanel({
             />
             {renderRuleActions(currentViewerOutcome, "viewer")}
             {ruleReviewError ? (
-              <div className="text-[10px] text-destructive" role="alert">
+              <div className="text-[10px] text-destructive" role="alert" data-testid="acp-outcome-viewer-review-error">
                 {ruleReviewError}
+              </div>
+            ) : null}
+            {rulePublishError && rulePublishErrorTarget === currentViewerOutcome.id ? (
+              <div className="text-[10px] text-destructive" role="alert" data-testid="acp-outcome-viewer-publish-error">
+                {rulePublishError}
               </div>
             ) : null}
           </div>

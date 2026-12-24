@@ -276,7 +276,7 @@ test("buildOutcomesDigest summarizes scope, resource, group statuses and details
   assert.match(digest, /- \[已产出\] 发布方案：产出物优先 · docs\/release-plan\.md/);
   assert.match(digest, /### 规则变更（1）/);
   assert.match(digest, /- \[待确认\] 规则变更：outcomes-first\.md/);
-  assert.match(digest, /规则确认仅记录人工审阅，不代替规则发布与生效流程；以下状态不代表已生效（「已确认（待发布）」尚未发布或生效）/);
+  assert.match(digest, /规则状态区分审阅与发布：仅「已发布（生效中）」表示已进入规则发布\/RBAC 生效链；「已确认（待发布）」尚未发布或生效/);
   assert.match(digest, /### 验证（1）/);
   assert.match(digest, /命令：node verify\.mjs/);
   assert.match(digest, /### 记忆（1）/);
@@ -408,8 +408,9 @@ test("buildRuleReviewLedger groups rules, carries notes and never claims effecti
     generatedAt: "2026-12-25T05:20:00.000Z",
   });
   assert.match(ledger, /^# 规则审阅记录（持续工作）/);
-  assert.match(ledger, /仅记录人工审阅（确认\/驳回\/备注），不代表规则已发布或已生效/);
-  assert.match(ledger, /共 3 项规则产出：待确认 1 · 已确认（待发布，未生效） 1 · 已驳回 1/);
+  assert.match(ledger, /已发布（生效中）表示规则已进入发布生效链/);
+  assert.match(ledger, /共 3 项规则产出：已发布（生效中） 0 · 待确认 1 · 已确认（待发布，未生效） 1 · 已驳回 1/);
+  assert.match(ledger, /## 已发布（生效中）（0）\n（无）/);
   assert.match(ledger, /## 待确认（1）[\s\S]*规则变更：a\.md · constraints\/a\.md/);
   assert.match(ledger, /## 已确认（待发布，未生效）（1）[\s\S]*审阅：已确认（待发布，未生效） · reviewer@local · 2026-12-25 13:00 · 备注：与发布清单一致/);
   assert.match(ledger, /## 已驳回（1）[\s\S]*审阅：已驳回 · reviewer@local/);
@@ -463,4 +464,110 @@ test("formatOutcomeCosts and digest keep currencies separate and mark confirmed 
   });
   assert.match(digest, /成本 0\.5 EUR \+ \$0\.3/);
   assert.match(digest, /- \[已确认（待发布）\] 规则变更：outcomes-first\.md/);
+});
+
+test("published rules: ledger groups them separately with publication info and digest marks them 已发布（生效中）", () => {
+  const published = sampleOutcome({
+    id: "rule:constraints/rbac.md",
+    kind: "rule",
+    artifactKey: "constraints/rbac.md",
+    title: "规则：rbac.md",
+    path: "constraints/rbac.md",
+    status: "confirmed",
+    summary: "规则 constraints/rbac.md · +8 -0 行",
+    occurrences: [
+      sampleOccurrence({
+        id: "occ-pub",
+        kind: "rule",
+        status: "confirmed",
+        path: "constraints/rbac.md",
+        diff: { path: "constraints/rbac.md", oldText: "", newText: "# 规则\n```json facet-rbac\n{}\n```\n" },
+      }),
+    ],
+    review: {
+      occurrenceId: "occ-pub",
+      decision: "confirm",
+      actor: "reviewer@local",
+      at: "2026-12-25T05:30:00.000Z",
+      note: "确认发布",
+    },
+    publication: {
+      publicationId: "rulepub-abc123def456",
+      status: "active",
+      publishedAt: "2026-12-25T05:31:00.000Z",
+      publishedBy: "owner@local",
+      occurrenceId: "occ-pub",
+      sameOccurrence: true,
+      contentHash: "hash-abc",
+      rbacPolicies: [
+        {
+          directiveId: "deny-exec",
+          policyId: "rulepub:rulepub-abc123def456:deny-exec",
+          principal: { kind: "agent", id: "acp-chat" },
+          resource: "api:acp-chat/exec",
+          actions: ["create"],
+          effect: "deny",
+          mode: "enforce",
+        },
+      ],
+    },
+  });
+  const pending = sampleOutcome({
+    id: "rule_change:constraints/pending.md",
+    kind: "rule_change",
+    artifactKey: "constraints/pending.md",
+    title: "规则变更：pending.md",
+    path: "constraints/pending.md",
+    status: "pending_confirmation",
+    occurrences: [sampleOccurrence({ id: "occ-pending", kind: "rule_change", status: "pending_confirmation", path: "constraints/pending.md" })],
+  });
+  const ledger = buildRuleReviewLedger([published, pending], {
+    scopeLabel: "持续工作",
+    cwd: "/tmp/ws",
+    generatedAt: "2026-12-25T05:40:00.000Z",
+  });
+  assert.match(ledger, /共 2 项规则产出：已发布（生效中） 1 · 待确认 1 · 已确认（待发布，未生效） 0 · 已驳回 0/);
+  assert.match(ledger, /## 已发布（生效中）（1）[\s\S]*规则：rbac\.md · constraints\/rbac\.md/);
+  assert.match(ledger, /发布：已发布（生效中） · owner@local · 2026-12-25 13:31 · 1 条 RBAC 策略/);
+  assert.match(ledger, /RBAC 策略：rulepub:rulepub-abc123def456:deny-exec（deny\/enforce）/);
+  assert.match(ledger, /审阅：已确认并发布 · reviewer@local/);
+  assert.match(ledger, /## 待确认（1）[\s\S]*规则变更：pending\.md/);
+  assert.equal(ledger.includes("已确认（待发布，未生效）（1）"), false);
+
+  const prompt = buildOutcomeContinuePrompt(published);
+  assert.match(prompt, /- 当前状态：已发布（生效中）/);
+  assert.match(prompt, /- 发布记录：已发布（生效中） · owner@local · .* · 1 条 RBAC 策略/);
+  assert.match(prompt, /该规则已发布生效，后续同工作目录回合会自动携带/);
+  assert.equal(prompt.includes("规则变更需人工确认后才能生效"), false);
+
+  const pendingPrompt = buildOutcomeContinuePrompt(pending);
+  assert.match(pendingPrompt, /- 当前状态：待确认/);
+  assert.match(pendingPrompt, /规则变更需人工确认后才能生效/);
+
+  const digest = buildOutcomesDigest({
+    scope: "workspace",
+    sessionId: null,
+    cwd: "/tmp/ws",
+    outcomes: [published],
+    resource: {
+      turnCount: 1,
+      toolCallCount: 1,
+      durationMs: 100,
+      tokens: { input: null, output: null, total: null },
+      cost: null,
+      sessionCount: 1,
+    },
+    generatedAt: "2026-12-25T05:40:00.000Z",
+  });
+  assert.match(digest, /- \[已发布（生效中）\] 规则：rbac\.md/);
+  assert.match(digest, /发布：已发布（生效中） · owner@local · .* · 1 条 RBAC 策略/);
+  assert.match(digest, /仅「已发布（生效中）」表示已进入规则发布\/RBAC 生效链/);
+  // 上一版本仍生效但最新改动待确认：账本不应把它算作已发布（生效中）。
+  const stalePub = {
+    ...pending,
+    publication: { ...published.publication, sameOccurrence: false },
+  };
+  const staleLedger = buildRuleReviewLedger([stalePub], { scopeLabel: "本次对话" });
+  assert.match(staleLedger, /共 1 项规则产出：已发布（生效中） 0 · 待确认 1/);
+  assert.match(staleLedger, /发布：上一版本生效中 · owner@local/);
 });
