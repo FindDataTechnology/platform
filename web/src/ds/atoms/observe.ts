@@ -98,7 +98,8 @@ export type DevObserverOptions = {
 export function installDevObserver(opts: DevObserverOptions = {}): () => void {
   const cap = opts.capacity ?? 200
   const g = globalThis as { __DS_EVENTS?: DsEvent[] }
-  const buf: DsEvent[] = g.__DS_EVENTS ?? (g.__DS_EVENTS = [])
+  if (!g.__DS_EVENTS) g.__DS_EVENTS = []
+  const buf: DsEvent[] = g.__DS_EVENTS
   const prev = sink
   sink = (e) => {
     buf.push({ ...e, app: opts.app ?? e.app })
