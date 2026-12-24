@@ -69,6 +69,20 @@ out="$(bash "${SCRIPT}" "${TMP}/placeholder-comment.env" "${TMP}/sec3c" 2>&1)"; 
 [[ ${rc} -eq 1 ]] && echo "${out}" | grep -q "PG_PASSWORD" && [[ ! -e "${TMP}/sec3c/pg_password.txt" ]]
 check "changeme with inline comment is rejected" $?
 
+# 3d) 引号内带前导空白的 changeme：`PG_PASSWORD=" changeme"`。旧口径只去尾部空白，
+#     判成真口令写出 `" changeme"` 并 exit 0（实测，round 30）。占位判定必须两端 trim。
+sed 's/^PG_PASSWORD=.*/PG_PASSWORD=" changeme"/' "${TMP}/good.env" > "${TMP}/placeholder-lead.env"
+out="$(bash "${SCRIPT}" "${TMP}/placeholder-lead.env" "${TMP}/sec3d" 2>&1)"; rc=$?
+[[ ${rc} -eq 1 ]] && echo "${out}" | grep -q "PG_PASSWORD" && [[ ! -e "${TMP}/sec3d/pg_password.txt" ]]
+check "leading-whitespace changeme placeholder is rejected" $?
+
+# 3e) LOGTO_APP_SECRET=" changeme" 同型：必须走自动生成而不是把占位值落盘。
+sed 's/^LOGTO_APP_SECRET=.*/LOGTO_APP_SECRET=" changeme"/' "${TMP}/good.env" > "${TMP}/logto-lead.env"
+out="$(bash "${SCRIPT}" "${TMP}/logto-lead.env" "${TMP}/sec3e" 2>&1)"; rc=$?
+logto_written="$(cat "${TMP}/sec3e/logto_secret.txt" 2>/dev/null || true)"
+[[ ${rc} -eq 0 && "${logto_written}" =~ ^[0-9a-f]{32}$ && "${logto_written}" != "changeme" ]]
+check "leading-whitespace logto placeholder is regenerated, not persisted" $?
+
 # 4) 引号包裹的值去掉引号、保留空格
 cat > "${TMP}/quoted.env" <<'EOF'
 export PG_PASSWORD="quoted pass phrase"

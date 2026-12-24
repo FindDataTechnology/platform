@@ -19,12 +19,23 @@ OUTPUT_FILE="notes/0.3-resource-and-box-check.md"
 PYTHON="${PYTHON:-python3}"
 DISK_PATH="${DISK_PATH:-/workspace}"
 
+# 选项缺值必须立刻报用法错误 exit 2：旧口径 `${2:-}` 后直接 `shift 2`，只剩一个参数时
+# shift 失败不移动位置、$1 仍是同一个选项 → 原地死循环（`timeout 2 ... --output` rc=124，
+# 实测，round 30）。缺值属于未测（BLOCKED）不是 READY/FAIL。
+need_value() { # $1=选项名 $2=$# $3=${2:-}
+    if [[ "$2" -lt 2 || -z "$3" ]]; then
+        echo "Missing value for $1" >&2
+        echo "用法: ./check-gpu-box.sh [--box-host HOST] [--box-port PORT] [--box-user USER] [--output FILE]" >&2
+        exit 2
+    fi
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --box-host) BOX_HOST="${2:-}"; shift 2 ;;
-        --box-port) BOX_PORT="${2:-}"; shift 2 ;;
-        --box-user) BOX_USER="${2:-}"; shift 2 ;;
-        --output) OUTPUT_FILE="${2:-}"; shift 2 ;;
+        --box-host) need_value "$1" $# "${2:-}"; BOX_HOST="$2"; shift 2 ;;
+        --box-port) need_value "$1" $# "${2:-}"; BOX_PORT="$2"; shift 2 ;;
+        --box-user) need_value "$1" $# "${2:-}"; BOX_USER="$2"; shift 2 ;;
+        --output) need_value "$1" $# "${2:-}"; OUTPUT_FILE="$2"; shift 2 ;;
         *) echo "Unknown option: $1" >&2; exit 1 ;;
     esac
 done

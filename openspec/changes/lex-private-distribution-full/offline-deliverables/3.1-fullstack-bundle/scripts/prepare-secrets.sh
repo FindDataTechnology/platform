@@ -61,11 +61,21 @@ random_hex() {
     fi
 }
 
+# 占位判定要剥两端空白：旧口径只去尾部空白，`PG_PASSWORD=" changeme"`（引号内前导
+# 空格）绕开占位检查被判真口令、写进 secret 文件 exit 0（实测，round 30）。实际落盘的
+# 值不裁剪（引号内空格仍是密码的一部分），只有占位判断用 trim 后的副本。
+trim_ws() {
+    local t="$1"
+    t="${t#"${t%%[![:space:]]*}"}"
+    t="${t%"${t##*[![:space:]]}"}"
+    printf '%s' "${t}"
+}
+
 REQUIRED="PG_PASSWORD MINIO_USER MINIO_PASSWORD GRAFANA_PASSWORD"
 bad=""
 for key in ${REQUIRED}; do
     value="$(get_env "${key}")"
-    trimmed="${value%"${value##*[![:space:]]}"}"
+    trimmed="$(trim_ws "${value}")"
     case "${trimmed}" in
         "" | changeme) bad="${bad} ${key}" ;;
     esac
@@ -77,7 +87,7 @@ if [[ -n "${bad}" ]]; then
 fi
 
 LOGTO_SECRET="$(get_env LOGTO_APP_SECRET)"
-LOGTO_TRIMMED="${LOGTO_SECRET%"${LOGTO_SECRET##*[![:space:]]}"}"
+LOGTO_TRIMMED="$(trim_ws "${LOGTO_SECRET}")"
 case "${LOGTO_TRIMMED}" in
     "" | changeme)
         # 生成失败（无 openssl 且无 od）必须具名 BLOCKED_ENV(2)，不能写空 secret 后 exit 0。

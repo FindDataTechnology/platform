@@ -206,6 +206,23 @@ def verdict_of(
                     f"{label}[{position}] 缺校验和字段"
                     f"（{sorted(present_checksums)} 均缺席）：行数相同不能证明内容未变"
                 )
+    # 只有校验和没有 row_count：与上面「只有行数没有校验和」对称——design §5 的
+    # 两半判据（行数不变 + 校验和一致）少了一半。实测
+    # `[{"table_name":"law_chunks","content_checksum":"abc"}]` 两份对账 → verdict PASS
+    # exit 0（旧口径），而同输入在 render-report.py 的 row_count() 里判 BLOCKED——
+    # 比对器说「一致」、渲染器说「无证据」两副判词。`--ignore row_count` 时记录本身
+    # 仍带 row_count，只是显式不比，不触发这条。
+    for label, records in (("baseline", baseline), ("current", current)):
+        if not isinstance(records, list):
+            continue
+        for position, record in enumerate(records):
+            if not isinstance(record, dict):
+                continue
+            if "row_count" not in record:
+                raise AuditInputError(
+                    f"{label}[{position}] 缺 row_count：design §5 要求行数不变 + "
+                    "校验和一致，没有行数回答不了「行数有没有变」"
+                )
     for label, records in (("baseline", baseline), ("current", current)):
         if records is None:
             continue

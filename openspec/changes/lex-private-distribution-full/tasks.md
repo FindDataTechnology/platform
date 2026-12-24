@@ -345,3 +345,40 @@ B=生产 pod 重建数据集（生产库只读 + LLM 预算 + 86GB 级 GPU，dra
 - 环境门任务（0.3/1.1 GPU/2.1 权重与断网实测/3.1 隔离环境一键安装/3.2 真机 N→N+1）
   全部保持未勾，如实报 BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动
   权重/实例/推理路径。CI 判据仍结构性 no-run（分支未推公开仓）。
+
+## 本轮收口（2026-12-25，波次 backlog-1798132845045-lj1kaz，基线 25774b3b41）
+
+**代码侧本轮（第 30 轮：compose secrets 引用漏判 / 对账缺 row_count 仍 PASS / 空 source_repos / 前导空白 changeme / 选项缺值死循环 五类 fail-open 与挂起收口）**：
+
+- **3.1 `ci-guards.sh`**：服务级 `secrets:` 引用旧口径只认块列表裸 `- name`，实测
+  `secrets: [logto_secret]`（flow 列表）、`- source: logto_secret`（long syntax）、
+  `- "logto_secret"`、`- logto_secret # note` 引用未声明 secret 均 `PASSED` exit 0。
+  现必需项与引用核对共用纯 bash 解析的 `DECLARED_SECRETS`（认块映射/顶层 flow 映射/
+  段头行尾注释/CRLF），引用侧剥行尾注释并按缩进基准结束段，覆盖 flow 列表、引号短写、
+  long syntax `- source:`、`- {source: ...}`。钉测 22–26：`test_ci_guards.sh` 29/29 绿。
+- **3.2 `compare-audit.py`**：checksum-only 记录（缺 `row_count`）旧口径判
+  `verdict=PASS` exit 0，与 `render-report.py` 判 BLOCKED 两副判词（实测）。现
+  `verdict_of` 逐记录要求 `row_count` 在场，缺则 `AuditInputError` exit 2。
+  `test_compare_audit.py` +2 条 → 27/27 绿。
+- **3.1 `validate-manifest.py` + `build-bundle.sh`**：`source_repos: []` 旧口径
+  `[manifest] OK` exit 0，且构建器生成 manifest 硬编码空数组（实测）。现校验器拒空并
+  具名；构建器按 design 填 fd-lex（本次构建提交号）/ fd-legal-search-mcp / law-bench
+  三条（后两条可用 `FD_LEGAL_SEARCH_MCP_SHA` / `LAW_BENCH_SHA` 覆盖，缺省 TBD）。
+  `test_validate_manifest.py` +1 条 → 47/47 绿；`test_build_bundle.sh` 6/6 绿。
+- **3.1 `prepare-secrets.sh`**：`PG_PASSWORD=" changeme"` 旧口径只剥尾部空白 → exit 0
+  并写出占位口令；`LOGTO_APP_SECRET=" changeme"` 同型。现 `trim_ws` 两端 trim 后判占位
+  （实际写入值不裁剪）。`test_prepare_secrets.sh` +2 条 → 25/25 绿。
+- **0.3 `check-gpu-box.sh` / 5.1 `run-offline-smoke.sh`**：选项缺值（`--output` /
+  `--box-host` / `--report-out` 等）旧口径 `shift 2` 原地死循环，实测 `timeout 2` rc=124。
+  现 `need_value()` 立即报 `Missing value for <opt>` + 用法并 exit 2。两份套件各 +1 条：
+  `test_check_gpu_box.sh` 11/11、`test_offline_package.sh` 39/39 绿。
+- 红绿对照（旧件 `git show HEAD:` 在 /tmp 实跑）：旧 `ci-guards` flow 列表 rc=0 PASSED；
+  旧 compare-audit rc=0 PASS；旧 validate rc=0 OK；旧 prepare-secrets rc=0 写出
+  `[ changeme]`；旧两份脚本缺值 rc=124。新件对应 rc=1 / 2 / 1 / 1(不落盘) / 2 / 2。
+  读数：单测 `suites=10 failed=0 tests=396`（上轮 393）；shell
+  `shell_suites=7 failed=0 assertions=124`（上轮 115）；`openspec validate
+  lex-private-distribution-full --strict` 见本轮验证记录。见
+  `notes/30.0-secret-ref-flow-long-order-row-count-empty-source-repos-leading-space-changeme-missing-arg-hang.md`。
+- 环境门任务（0.3 GPU/box、2.1 权重与断网实测、3.1 隔离环境一键安装、3.2 真机 N→N+1）
+  全部保持未勾，如实报 BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动
+  权重/实例/推理路径、未 build、未 commit、未合并 main。CI 判据仍结构性 no-run。

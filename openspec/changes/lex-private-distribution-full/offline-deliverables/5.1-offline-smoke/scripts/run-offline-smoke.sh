@@ -8,10 +8,19 @@ set -uo pipefail
 BUNDLE_DIR=""
 REPORT_OUT="reports/5.1-offline-smoke.md"
 BAD_PACKAGE=""
+# 选项缺值必须立刻报用法错误 exit 2：旧口径 `${2:-}` 后直接 `shift 2`，只剩一个参数时
+# shift 失败不移动位置 → 原地死循环（`timeout 2 ... --report-out` rc=124，实测，round 30）。
+need_value() { # $1=选项名 $2=$# $3=${2:-}
+    if [[ "$2" -lt 2 || -z "$3" ]]; then
+        echo "[smoke] Missing value for $1" >&2
+        echo "[smoke] 用法: ./run-offline-smoke.sh [bundle_dir] [--report-out FILE] [--bad-package DIR]" >&2
+        exit 2
+    fi
+}
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --report-out) REPORT_OUT="${2:-}"; shift 2 ;;
-        --bad-package) BAD_PACKAGE="${2:-}"; shift 2 ;;
+        --report-out) need_value "$1" $# "${2:-}"; REPORT_OUT="$2"; shift 2 ;;
+        --bad-package) need_value "$1" $# "${2:-}"; BAD_PACKAGE="$2"; shift 2 ;;
         -*) echo "Unknown option: $1" >&2; exit 1 ;;
         *) BUNDLE_DIR="$1"; shift ;;
     esac

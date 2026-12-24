@@ -397,6 +397,16 @@ MCP_URL=http://127.0.0.1:1 API_URL=http://127.0.0.1:1 SUP_URL=http://127.0.0.1:1
 grep -q "| SMK-21 | 镜像 digest 锁定 | FAIL | 未从 compose 抽到任何 image" "${TMP}/rni.md"
 check "SMK-21 names an empty image inventory instead of blaming unlocked images" $?
 
+# 29) 选项缺值：旧口径 `${2:-}` 后直接 `shift 2`，只剩一个参数时 shift 失败原地死循环
+#     （`timeout 2 ... --report-out` rc=124，实测，round 30）。缺值应立刻按用法错误 exit 2，
+#     不得卡住也不得写报告。
+out="$(bash "${SMOKE}" --report-out 2>&1)"; rc1=$?
+out2="$(bash "${SMOKE}" "${TMP}/bundle" --bad-package 2>&1)"; rc2=$?
+[[ ${rc1} -eq 2 && ${rc2} -eq 2 ]] \
+    && grep -q 'Missing value for --report-out' <<<"${out}" \
+    && grep -q 'Missing value for --bad-package' <<<"${out2}"
+check "missing option values exit 2 as usage errors instead of hanging" $?
+
 echo "----"
 echo "shell_assertions=$((pass + fail)) failed=${fail}"
 [[ ${fail} -eq 0 ]]

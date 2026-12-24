@@ -312,6 +312,99 @@ out="$(bash "${SCRIPT}" "${TMP}/ccr-infra-no-digest.yaml" 2>&1)"; rc=$?
 [[ ${rc} -eq 1 ]] && grep -q '业务镜像未锁 @sha256 digest' <<<"${out}"
 check "private-registry infra-named image without digest is FAIL" $?
 
+# 22. 服务级 secrets 引用写成同行 flow 列表：`secrets: [logto_secret]`。旧口径只认块列表
+#     的 `- name` 行，flow 列表整条抽不到——引用未声明 secret 的 compose 仍 PASSED exit 0
+#     （实测，compose up 会直接报 undefined secret），round 30 收口。
+cat > "${TMP}/flow-secret-ref.yaml" <<'YAML'
+services:
+  logto:
+    image: registry.local/fd-lex/logto@sha256:0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9
+    secrets: [logto_secret]
+secrets:
+  pg_password: {file: ./x}
+  minio_user: {file: ./x}
+  minio_password: {file: ./x}
+YAML
+out="$(bash "${SCRIPT}" "${TMP}/flow-secret-ref.yaml" 2>&1)"; rc=$?
+[[ ${rc} -eq 1 ]] && grep -q '未在顶层 secrets 声明' <<<"${out}" \
+    && grep -q 'logto_secret' <<<"${out}"
+check "flow-list secrets reference reds when undeclared" $?
+
+# 23. 服务级 secrets 用 long syntax（`- source: name`）：旧口径列表项正则只认裸名字、
+#     不认 `source:` 键，未声明也 PASSED exit 0（实测）。短写法的引号形态与行尾注释同型。
+cat > "${TMP}/long-secret-ref.yaml" <<'YAML'
+services:
+  logto:
+    image: registry.local/fd-lex/logto@sha256:0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9
+    secrets:
+      - source: logto_secret
+        target: logto_secret
+      - source: "other_secret"
+secrets:
+  pg_password: {file: ./x}
+  minio_user: {file: ./x}
+  minio_password: {file: ./x}
+YAML
+out="$(bash "${SCRIPT}" "${TMP}/long-secret-ref.yaml" 2>&1)"; rc=$?
+[[ ${rc} -eq 1 ]] && grep -q '未在顶层 secrets 声明' <<<"${out}" \
+    && grep -q 'logto_secret' <<<"${out}" && grep -q 'other_secret' <<<"${out}"
+check "long-syntax secrets reference reds both names" $?
+
+# 24. 短写法带引号 / 带行尾注释：`- "a"`、`- a # note`。旧口径正则要求整行只有裸名字，
+#     两种合法 YAML 都漏判 PASSED exit 0（实测）。
+cat > "${TMP}/quoted-commented-secret-ref.yaml" <<'YAML'
+services:
+  logto:
+    image: registry.local/fd-lex/logto@sha256:0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9
+    secrets:
+      - "quoted_secret"
+      - commented_secret # 行尾注释不是引用的一部分
+secrets:
+  pg_password: {file: ./x}
+  minio_user: {file: ./x}
+  minio_password: {file: ./x}
+YAML
+out="$(bash "${SCRIPT}" "${TMP}/quoted-commented-secret-ref.yaml" 2>&1)"; rc=$?
+[[ ${rc} -eq 1 ]] && grep -q 'quoted_secret' <<<"${out}" \
+    && grep -q 'commented_secret' <<<"${out}"
+check "quoted and commented short-form secrets references red" $?
+
+# 25. 顶层 secrets 写成同行 flow 映射、且行尾带注释：`secrets: {name: {file: ...}}  # ...`。
+#     解析器必须同时认出流式声明（否则已声明误报）且服务引用不得误报。
+cat > "${TMP}/flow-declared-secrets.yaml" <<'YAML'
+services:
+  logto:
+    image: registry.local/fd-lex/logto@sha256:0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9
+    secrets: [logto_secret, "grafana_password"]
+secrets: {pg_password: {file: ./x}, minio_user: {file: ./x}, minio_password: {file: ./x}, logto_secret: {file: ./x}, grafana_password: {file: ./x}}  # optional
+YAML
+out="$(bash "${SCRIPT}" "${TMP}/flow-declared-secrets.yaml" 2>&1)"; rc=$?
+if [[ ${rc} -eq 0 ]] && ! grep -q '未在顶层 secrets 声明' <<<"${out}"; then
+    check "flow-mapping secrets declarations satisfy flow-list references" 0
+else
+    check "flow-mapping secrets declarations satisfy flow-list references" 1
+fi
+
+# 26. 顶层 secrets 段行尾带注释（`secrets: # 注释`）：旧口径段头正则要求行尾只有空白，
+#     段没进入 → DECLARED 为空，干净的 compose 被误报未声明（偏严格但仍是假红）。
+cat > "${TMP}/commented-secrets-header.yaml" <<'YAML'
+services:
+  db:
+    image: postgres@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_password
+secrets:   # 顶层声明
+  pg_password: {file: ./x}
+  minio_user: {file: ./x}
+  minio_password: {file: ./x}
+YAML
+out="$(bash "${SCRIPT}" "${TMP}/commented-secrets-header.yaml" 2>&1)"; rc=$?
+if [[ ${rc} -eq 0 ]] && ! grep -q '未在顶层 secrets 声明' <<<"${out}"; then
+    check "secrets block header with trailing comment still declares" 0
+else
+    check "secrets block header with trailing comment still declares" 1
+fi
+
 echo "----"
 echo "shell_assertions=$((pass + fail)) failed=${fail}"
 [[ ${fail} -eq 0 ]]
