@@ -199,4 +199,13 @@ test("parseFlowChangeRows decodes base64 acceptance JSON and tolerates bad lines
   assert.equal(rows[0].change_id, "c-standard");
   assert.deepEqual(rows[1].acceptance.meta, { flow_template: "tide-simple" });
   assert.deepEqual(rows[3].acceptance, {});
+
+  // Real psql output: PG encode(...,'base64') wraps at 76 chars with newlines.
+  const longPayload = b64({ meta: { review_verify: "combined" }, tasks: [{ id: "1.1", command: "x".repeat(180) }] });
+  const wrapped = longPayload.match(/.{1,76}/g).join("\n");
+  const wrappedRows = parseFlowChangeRows(`c-wrapped\tplanned\t${wrapped}\nc-after\tplanned\t${b64({ meta: { flow_template: "tide-simple" } })}`);
+  assert.equal(wrappedRows.length, 2);
+  assert.equal(wrappedRows[0].change_id, "c-wrapped");
+  assert.equal(wrappedRows[0].acceptance.meta.review_verify, "combined");
+  assert.equal(wrappedRows[1].change_id, "c-after");
 });

@@ -117,11 +117,23 @@ export function summarizePullPlan(plan, { now = Date.now(), staleMs = PLAN_STALE
 
 /** psql -At -F '\t' rows of (change_id, phase, base64(acceptance::text)) → change rows. */
 export function parseFlowChangeRows(text) {
-  const rows = [];
+  // PostgreSQL's encode(..., 'base64') wraps at 76 chars with '\n'. `psql -At`
+  // emits those wrap lines verbatim, so a long acceptance payload arrives as a
+  // tabbed first line followed by tab-less continuation lines; merge them back
+  // before decoding, or every acceptance silently parses as {} (all flows then
+  // collapse to tide-standard — measured 2026-12-25).
+  const raw = [];
   for (const line of String(text ?? "").split("\n")) {
     if (!line.trim()) continue;
-    const [changeId, phase, b64] = line.split("\t");
-    if (!changeId || !phase) continue;
+    const parts = line.split("\t");
+    if (parts.length >= 2 && parts[0] && parts[1]) {
+      raw.push({ changeId: parts[0], phase: parts[1], b64: parts[2] ?? "" });
+    } else if (raw.length) {
+      raw[raw.length - 1].b64 += line.trim();
+    }
+  }
+  const rows = [];
+  for (const { changeId, phase, b64 } of raw) {
     let acceptance = {};
     if (b64) {
       try {
@@ -536,7 +548,7 @@ export function collectRuntimeSnapshot({
   const changes = safeSection("changes", sectionErrors, () => {
     const phaseCounts = parseCountLines(ledgerQuery("SELECT phase, count(*) FROM changes GROUP BY 1 ORDER BY 2 DESC"));
     const flowRows = parseFlowChangeRows(ledgerQuery(
-      "SELECT change_id, phase, encode(convert_to(coalesce(acceptance::text,'{}'),'UTF8'),'base64') FROM changes WHERE phase IN ('draft','planned','executing','landed') ORDER BY change_id",
+      "SELECT change_id, phase, translate(encode(convert_to(coalesce(acceptance::text,'{}'),'UTF8'),'base64'), E'\\n\\r', '') FROM changes WHERE phase IN ('draft','planned','executing','landed') ORDER BY change_id",
     ));
     const flows = summarizeFlowSelections(flowRows);
     return { ok: true, phaseCounts, flows };
