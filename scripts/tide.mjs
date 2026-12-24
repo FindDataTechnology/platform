@@ -63,7 +63,7 @@ import { DISPATCH_MODE_CATALOG, dispatchModeAdvice, modesForChange } from "../li
 //              and dispatched INTO the package.
 const HOME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.cwd();
-const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "findings", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "role", "drive", "inspect", "pool", "prioritize", "change", "digest", "dispatch-modes", "metrics", "retro"];
+const TIDE_COMMANDS = ["status", "budget", "list", "show", "events", "watch", "admit", "review-state", "findings", "dispatch", "ask", "cancel", "requeue", "wave", "pair-repair", "env-round", "reconcile", "blueprint", "role", "drive", "merge-queue", "inspect", "pool", "prioritize", "change", "digest", "dispatch-modes", "metrics", "retro"];
 
 /**
  * The exec-type worker scripts this wrapper delegates to. They live in
@@ -131,6 +131,9 @@ const TIDE_SCRIPT_LOADERS = {
   "tide-pair-repair.mjs": () => import("./tide-pair-repair.mjs"),
   "tide-env-round.mjs": () => import("./tide-env-round.mjs"),
   "tide-pool.mjs": () => import("./tide-pool.mjs"),
+  // The merge queue's scheduler entry (tide-merge-queue-wiring 1.1): inlined
+  // like the other exec scripts so a global install drives the same tick.
+  "tide-merge-queue.mjs": () => import("./tide-merge-queue.mjs"),
 };
 
 /**
@@ -322,6 +325,13 @@ export function usageText() {
     "  metrics snapshot|backfill|show|history [--days N] [--json] [--db <path>]",
     "                                 评估基准快照：写每日桶指标（tide_metric_snapshots），show 对前",
     "                                 7 日中位基线判 up/down（minSamples=3，样本不足如实标注）",
+    "  merge-queue --dry|--run [--max <n>] [--json] [--main-worktree <dir>] [--main-ref main]",
+    "                                 合并队列调度入口（launcher 每 10min 一拍）：--dry 只列 landing-ready",
+    "                                 的 change（全卡 done + merge 卡还开着）；--run 逐批 preview（rebase+快照+",
+    "                                 判词）→ 全绿原子落 main（提交带 changeId）；红/超时只退该批；",
+    "                                 merge_queue.* 事件写在 bl-<change>--merge 上（tide events 可读）；",
+    "                                 判官 TIDE_PREVIEW_JUDGE=acceptance（默认，跑该 change 声明的验收命令）",
+    "                                 | cmd（TIDE_PREVIEW_JUDGE_CMD）；没判官时 --run 具名拒绝，不假绿",
     "  help                           本用法",
     "",
     "读命令都支持 --json（结构化输出，供 AI/CI 消费）。",
@@ -2243,6 +2253,14 @@ async function main(rawArgv) {
     // 不靠会话里的手写循环). One round: read the pool, skip archived /
     // steward-due / ci-only-pending changes, launch lanes under the WIP gate.
     return await runTideScript("tide-drive.mjs", argv.slice(1));
+  }
+
+  if (cmd === "merge-queue") {
+    // The landing queue's scheduler entry (tide-merge-queue-wiring 1.1).
+    // `tide merge-queue --dry` = discovery only; `--run` = preview + atomic land
+    // with `merge_queue.*` written onto `bl-<change>--merge`. Without this
+    // verb the engine had no caller at all (measured 12-24: 0 events, 617h backlog).
+    return await runTideScript("tide-merge-queue.mjs", argv.slice(1));
   }
 
   console.error(`tide: 未知子命令「${cmd}」——tide help 看用法`);

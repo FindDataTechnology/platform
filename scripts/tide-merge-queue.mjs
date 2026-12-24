@@ -26,7 +26,10 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { getWaveDb, recordTaskEvent } from "../lib/wave-ledger.js";
 import { DEFAULT_POLICY, loadEffectivePolicy } from "../lib/tide-policy.js";
+import { evaluateAcceptance } from "../packages/facet-acceptance/src/acceptance.js";
+import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -531,10 +534,13 @@ export function defaultRunSnapshot({
 export function createJudgeFromEnv({ env = process.env, cwd = REPO_ROOT } = {}) {
   const command = String(env.TIDE_PREVIEW_JUDGE_CMD ?? "").trim();
   if (!command) return null;
-  return async ({ changeId, previewSha, snapshotDir, timeoutMs }) => {
+  return async ({ changeId, previewSha, snapshotDir, timeoutMs, worktree = null }) => {
+    // The judge runs IN the previewed tree when one is available: a judge that
+    // only sees the shared checkout can never judge a rebase candidate.
+    const runCwd = worktree ?? cwd;
     const result = spawnSync(command, {
       shell: true,
-      cwd,
+      cwd: runCwd,
       encoding: "utf8",
       timeout: timeoutMs,
       env: {
@@ -542,6 +548,7 @@ export function createJudgeFromEnv({ env = process.env, cwd = REPO_ROOT } = {}) 
         TIDE_PREVIEW_CHANGE: changeId ?? "",
         TIDE_PREVIEW_SHA: previewSha ?? "",
         TIDE_PREVIEW_SNAPSHOT: snapshotDir ?? "",
+        TIDE_PREVIEW_WORKTREE: worktree ?? "",
       },
     });
     const status = result.status ?? 2;
@@ -619,6 +626,7 @@ export function createPreviewForChange({
             snapshotDir,
             timeoutMs,
             repoDir,
+            worktree: prepared.worktree,
           }));
         } catch (error) {
           verdict = { status: "red", reason: "preview_judge_threw", error: errorText(error) };
@@ -741,6 +749,471 @@ export function createDefaultLand({ repoDir = REPO_ROOT, exec = execFileSync, en
   return async (input) => landChangeAtomic({ ...input, repoDir, exec, env });
 }
 
+// ── scheduler read side: who is landing-ready, and the tick that lands them ──
+//
+// `tide-merge-queue-preview-ci` shipped this ENGINE with no caller. Measured 2026-12-24:
+// `grep -rn tide-merge-queue scripts/*.mjs scripts/*.sh` found comments only,
+// PG `task_events` had 0 rows with kind `merge_queue.%`, and merge_backlog_hours
+// only grew. An engine nobody calls is not a queue. This block is the wiring:
+//
+//   ledger rows → discovery (all cards done + merge card still open)
+//               → preview (rebase + snapshot + judge) → atomic land on main
+//               → `merge_queue.*` events written onto `bl-<change>--merge`
+//
+// so the operator's read face is the ledger itself:
+//   node scripts/tide.mjs events bl-<change>--merge --json
+
+export const MERGE_CARD_SUFFIX = "--merge";
+/** Merge-card statuses that mean "this change is waiting to land". */
+export const MERGE_CARD_OPEN_STATUSES = Object.freeze(["ready", "offered", "blocked", "failed"]);
+
+export function mergeCardIdOf(changeId) {
+  const id = String(changeId ?? "").trim();
+  return id ? `bl-${id}${MERGE_CARD_SUFFIX}` : "";
+}
+
+export function rowTaskId(row) {
+  return String(row?.task_id ?? row?.taskId ?? "").trim();
+}
+
+/** Same convention tide-gate / tide-ci-reader use: explicit column, else `bl-<change>--<seg>`. */
+export function rowChangeId(row) {
+  const explicit = row?.change_id ?? row?.changeId ?? null;
+  if (typeof explicit === "string" && explicit.trim()) return explicit.trim();
+  const m = /^bl-(.+)--.+$/.exec(rowTaskId(row));
+  return m ? m[1] : null;
+}
+
+export function rowKindOf(row) {
+  return String(row?.kind ?? "implement").trim() || "implement";
+}
+
+export function rowStatusOf(row) {
+  return String(row?.status ?? "").trim();
+}
+
+export function deliveryRefFor(changeId) {
+  const id = String(changeId ?? "").trim();
+  return id ? `drive/${id}` : null;
+}
+
+/**
+ * Pure discovery over ledger card rows. A change is landing-ready when
+ *
+ *   · its merge placeholder `bl-<change>--merge` exists and is still open
+ *     (ready / offered / blocked / failed), and
+ *   · EVERY non-merge card of the change is `done`.
+ *
+ * Skipped changes are returned WITH a reason and the offending cards — a
+ * silently dropped change is how a 47-card merge backlog becomes invisible.
+ * The archived-but-merge-open case is deliberately a candidate: archive proves
+ * the change dir moved, it does not prove the merge card closed.
+ */
+export function landingReadyChangesOf(rows = []) {
+  const groups = new Map();
+  for (const row of rows ?? []) {
+    const changeId = rowChangeId(row);
+    const taskId = rowTaskId(row);
+    if (!changeId || !taskId) continue;
+    let group = groups.get(changeId);
+    if (!group) {
+      group = { changeId, cards: [], mergeCards: [] };
+      groups.set(changeId, group);
+    }
+    const card = { taskId, kind: rowKindOf(row), status: rowStatusOf(row) };
+    (taskId.endsWith(MERGE_CARD_SUFFIX) ? group.mergeCards : group.cards).push(card);
+  }
+
+  const candidates = [];
+  const skips = [];
+  for (const group of groups.values()) {
+    const mergeCard = group.mergeCards[0] ?? null;
+    if (!mergeCard) {
+      skips.push({ changeId: group.changeId, reason: "no_merge_card" });
+      continue;
+    }
+    if (!MERGE_CARD_OPEN_STATUSES.includes(mergeCard.status)) {
+      skips.push({
+        changeId: group.changeId,
+        reason: `merge_card_${mergeCard.status || "unknown"}`,
+        mergeCardId: mergeCard.taskId,
+      });
+      continue;
+    }
+    const pending = group.cards.filter((card) => card.status !== "done");
+    if (pending.length > 0) {
+      skips.push({
+        changeId: group.changeId,
+        reason: "pending_cards",
+        mergeCardId: mergeCard.taskId,
+        pending: pending.slice(0, 8),
+      });
+      continue;
+    }
+    candidates.push({
+      changeId: group.changeId,
+      mergeCardId: mergeCard.taskId,
+      mergeCardStatus: mergeCard.status,
+      deliveryRef: deliveryRefFor(group.changeId),
+      cards: group.cards.map((card) => card.taskId),
+    });
+  }
+  return { candidates, skips };
+}
+
+/** `git merge-base --is-ancestor`; an unreadable repo answers false (= not landed). */
+export function isAncestorOf({ repoDir = REPO_ROOT, sha, ref = "main", exec = execFileSync, env } = {}) {
+  if (!sha || !ref) return false;
+  try {
+    runGit(exec, ["merge-base", "--is-ancestor", sha, ref], { cwd: repoDir, env, timeoutMs: 30_000 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function eventKindOf(event) {
+  return String(event?.kind ?? event?.event ?? "").trim();
+}
+
+/** The queue's landed event for one change, or null. */
+export function mergeCardLandedOf({ events = [] } = {}) {
+  for (const event of events ?? []) {
+    if (eventKindOf(event) === MERGE_QUEUE_EVENT.landed) return event.detail ?? {};
+  }
+  return null;
+}
+
+/**
+ * The merge card's done gate. Both faces are required:
+ *
+ *   · P1 (`tide-landing-truthful`) — the delivery is an ancestor of main. admit
+ *     going green only proves the OTHER cards are done; it never proves the
+ *     delivery is in main (12-22: that closed a merge card falsely).
+ *   · the queue's `merge_queue.landed` record — the card's done is driven by the
+ *     LANDING QUEUE, never by a quiet CI. `already_ancestor` counts: the queue
+ *     writes that event when it finds a delivery already in main, so a card whose
+ *     branch is gone still gets its evidence instead of stalling forever.
+ */
+export function mergeCardDoneGateOf({ events = [], deliveryOnMain = false } = {}) {
+  if (deliveryOnMain !== true) return { allowed: false, reason: "delivery_not_on_main", evidence: null };
+  const landed = mergeCardLandedOf({ events });
+  if (!landed) return { allowed: false, reason: "merge_queue_not_landed", evidence: null };
+  return {
+    allowed: true,
+    reason: landed.reason === "already_ancestor" ? "already_ancestor" : "landed",
+    evidence: MERGE_QUEUE_EVENT.landed,
+    landed,
+  };
+}
+
+/** All card rows, read through the ledger handle the host already configured. */
+export function readLedgerCardRows({ db = null } = {}) {
+  const conn = db ?? getWaveDb();
+  if (!conn || typeof conn.prepare !== "function") return [];
+  return conn
+    .prepare("SELECT task_id, change_id, kind, status FROM task_ledger WHERE task_id LIKE 'bl-%'")
+    .all()
+    .map((row) => ({ ...row }));
+}
+
+/**
+ * The change's own declared acceptance, read from the CURRENT tree of the preview
+ * worktree (not a card snapshot frozen at dispatch time). Machine assertions only
+ * run for real: `evaluateAcceptance` executes `command-succeeds` in the workspace.
+ *
+ * The plan loader synthesizes a `review-verify` card (its acceptance is the
+ * `openspec validate … --strict` gate) when a change declares `review_verify:
+ * combined`. That gate belongs to the REVIEW card, which has already run by the
+ * time a change is landing-ready; re-running it here would judge the preview
+ * with a toolchain (`npx openspec`) that the preview tree may not carry, turning
+ * every preview into a false red. So the queue runs the workers' declared
+ * criteria and names the dropped synthesized ones in its verdict.
+ */
+export function acceptanceOfChange({ treeRoot, changeId } = {}) {
+  const SYNTHESIZED_CARDS = new Set(["review-verify"]);
+  const planFile = path.join(String(treeRoot ?? ""), "openspec", "changes", String(changeId ?? ""), "tasks.yaml");
+  if (!existsSync(planFile)) return { found: false, acceptance: [], dropped: [] };
+  try {
+    const plan = loadTaskPlanFile(planFile, { changeId });
+    const specs = planCardSpecs({ plan, changeId });
+    const acceptance = [];
+    const dropped = [];
+    for (const spec of specs) {
+      const items = spec.acceptance ?? [];
+      if (SYNTHESIZED_CARDS.has(String(spec.id))) {
+        dropped.push({ card: spec.id, ids: items.map((item) => item.id ?? "(unnamed)") });
+        continue;
+      }
+      for (const item of items) acceptance.push({ ...item, card: spec.id });
+    }
+    return { found: true, acceptance, dropped };
+  } catch {
+    return { found: false, acceptance: [], dropped: [] };
+  }
+}
+
+/**
+ * Judge a preview by running the change's declared acceptance IN the previewed
+ * tree. This is the only real CI available to a per-change preview commit: the
+ * preview ref (`refs/preview/<change>`) is local by design and never pushed, so
+ * upstream CI cannot see it — the machine acceptance commands are the judge.
+ * `unknown` (env-gated / llm-judged / not declared) is RED, never a fake green.
+ */
+export function createAcceptanceJudge({ timeoutMs = 120_000 } = {}) {
+  return async ({ changeId, worktree }) => {
+    if (!changeId) return { status: "red", reason: "acceptance_change_required" };
+    if (!worktree || !existsSync(worktree)) return { status: "red", reason: "acceptance_no_preview_tree" };
+    const decl = acceptanceOfChange({ treeRoot: worktree, changeId });
+    if (!decl.found) return { status: "red", reason: "acceptance_plan_missing" };
+    if (decl.acceptance.length === 0) return { status: "red", reason: "acceptance_not_declared" };
+    const declared = decl.acceptance.map((item) => (item.timeoutMs ? item : { ...item, timeoutMs }));
+    // `evaluateAcceptance` reads `facts.runCommand` / `facts.workspace` (see
+    // packages/facet-acceptance/src/acceptance.js::machineAssertionPasses and
+    // server/tide-acceptance-probe.js::evaluatorEvidence). Passing them at the
+    // top level silently sends every command-succeeds to the "turn flag" branch,
+    // which is false here — an all-red judge that looks configured.
+    const result = evaluateAcceptance(declared, { facts: { runCommand: true, workspace: worktree } }, { judge: null });
+    const failed = (result.failed ?? []).map((item) => item.id);
+    const unknown = (result.unknown ?? []).map((item) => item.id);
+    const machine = (result.machine ?? []).map((item) => item.id);
+    const dropped = decl.dropped ?? [];
+    if (failed.length > 0) return { status: "red", reason: "acceptance_red", failed, machine, dropped };
+    if (unknown.length > 0) return { status: "red", reason: "acceptance_unknown", unknown, machine, dropped };
+    if (machine.length === 0) return { status: "red", reason: "acceptance_not_machine", machine, dropped };
+    return { status: "green", reason: null, machine, dropped };
+  };
+}
+
+/**
+ * A labelled CI seam for tests and demos: `a:green,b:red`, or `*:green`.
+ * It never touches a real judge — `injected: true` is carried on every result
+ * and the CLI prints a warning, so an injected green can never be mistaken for
+ * a CI verdict in the ledger (`detail.preview.injected`).
+ */
+export function previewForInjectedVerdicts(spec, { fallback = "red" } = {}) {
+  const map = new Map();
+  for (const part of String(spec ?? "").split(",")) {
+    const [rawId, rawStatus] = part.split(":");
+    const id = String(rawId ?? "").trim();
+    if (!id) continue;
+    map.set(id, String(rawStatus ?? "").trim() || fallback);
+  }
+  if (map.size === 0) throw new Error("preview_verdict_spec_empty");
+  return async ({ changeId, deliverySha } = {}) => {
+    const status = map.get(changeId) ?? map.get("*") ?? fallback;
+    return {
+      status,
+      reason: status === "green" ? null : `preview_injected_${status}`,
+      previewSha: deliverySha ?? null,
+      treeSha: null,
+      injected: true,
+    };
+  };
+}
+
+/**
+ * A dedicated main worktree at `mainRef`. Landing NEVER runs in a shared checkout
+ * (P1 / tide-landing-truthful): the pump tree is detached and the shared repo has
+ * main checked out by someone else. `--force` is deliberate: the worktree is
+ * ours, and refusing because another checkout holds `main` would silently
+ * disable landing.
+ */
+export function ensureMainWorktree({
+  repoDir = REPO_ROOT,
+  mainRef = "main",
+  dir = null,
+  exec = execFileSync,
+  env,
+} = {}) {
+  const target = dir ?? path.join(repoDir, ".mq-main");
+  if (existsSync(target)) {
+    try {
+      const branch = runGit(exec, ["symbolic-ref", "--short", "HEAD"], { cwd: target, env }).trim();
+      if (branch === mainRef) return { ok: true, dir: target, created: false };
+    } catch { /* not a worktree (or gone) — fall through and (re)create */ }
+  }
+  try {
+    mkdirSync(path.dirname(target), { recursive: true });
+    runGit(exec, ["worktree", "add", "--force", target, mainRef], { cwd: repoDir, env, timeoutMs: 120_000 });
+    return { ok: true, dir: target, created: true };
+  } catch (error) {
+    return { ok: false, reason: "main_worktree_unavailable", dir: target, error: errorText(error) };
+  }
+}
+
+/**
+ * ONE dispatch tick: read the ledger, discover landing-ready changes, land them
+ * atomically, write `merge_queue.*` onto the merge card.
+ *
+ * Everything that talks to the outside world is a seam (`readRows`, `readEvents`,
+ * `resolveShaFor`, `isAncestorFor`, `previewFor`, `land`, `judge`), so the red
+ * edges are provable without a network — and the CLI path supplies the real ones.
+ */
+export async function runMergeQueueTick({
+  rows = null,
+  readRows = null,
+  readEvents = null,
+  repoDir = REPO_ROOT,
+  mainWorktree = null,
+  mainRef = "main",
+  mainSha = null,
+  policy = null,
+  maxChanges = null,
+  planOnly = false,
+  previewFor,
+  land,
+  judge,
+  recordEvent = null,
+  exec = execFileSync,
+  env = process.env,
+  now = Date.now,
+  isAncestorFor = null,
+  resolveShaFor = null,
+} = {}) {
+  const effectivePolicy = policy ? mergeQueuePolicyOf(policy) : loadMergeQueuePolicy({ repoDir, env }).policy;
+  const cardRows = Array.isArray(rows) ? rows : (typeof readRows === "function" ? readRows() : readLedgerCardRows());
+  const discovery = landingReadyChangesOf(cardRows);
+
+  const events = [];
+  const shaOf = new Map();
+  const writeEvent = typeof recordEvent === "function"
+    ? recordEvent
+    : (changeId, kind, detail) => {
+      // A ledger miss (merge card row absent) must never decide a land — it is
+      // reported in the tick's own `events` array either way.
+      try {
+        recordTaskEvent(mergeCardIdOf(changeId), kind, { detail: { ...detail, changeId }, now: now() });
+      } catch { /* see above */ }
+    };
+  const emit = (changeId, kind, detail = {}) => {
+    const enriched = { ...detail, changeId, ...(detail.deliverySha ? {} : (shaOf.get(changeId) ? { deliverySha: shaOf.get(changeId) } : {})) };
+    events.push({ taskId: mergeCardIdOf(changeId), changeId, kind, detail: enriched, at: now() });
+    try { writeEvent(changeId, kind, enriched); } catch { /* see above */ }
+  };
+
+  const eventsOf = typeof readEvents === "function" ? readEvents : null;
+  const resolveSha = resolveShaFor ?? ((change) => {
+    const branchSha = resolveDeliverySha({ repoDir, change, exec, env });
+    if (branchSha) return branchSha;
+    // The lane branch is often deleted once its delivery is in main. The ledger
+    // still records the delivery sha (`task.delivery_landed.laneSha`); without
+    // this fallback every such merge card would read "delivery_ref_unresolved"
+    // and never receive its landed evidence.
+    if (!eventsOf) return null;
+    for (const taskId of change.cards ?? []) {
+      for (const event of eventsOf(taskId) ?? []) {
+        if (eventKindOf(event) !== "task.delivery_landed") continue;
+        const sha = String(event?.detail?.laneSha ?? event?.detail?.sha ?? "").trim();
+        if (sha) return sha;
+      }
+    }
+    return null;
+  });
+  const ancestorOfMain = isAncestorFor ?? ((sha) => isAncestorOf({ repoDir, sha, ref: mainRef, exec, env }));
+
+  const cap = Number.isFinite(Number(maxChanges)) && Number(maxChanges) > 0 ? Number(maxChanges) : Infinity;
+  const skipped = [];
+  const alreadyLanded = [];
+  const planned = [];
+  const queueable = [];
+
+  for (const candidate of discovery.candidates) {
+    if (queueable.length + alreadyLanded.length + planned.length >= cap) {
+      skipped.push({ changeId: candidate.changeId, reason: "round_cap" });
+      continue;
+    }
+    const change = {
+      changeId: candidate.changeId,
+      deliveryRef: candidate.deliveryRef,
+      mergeCardId: candidate.mergeCardId,
+      cards: candidate.cards,
+      mainWorktree,
+    };
+    const deliverySha = resolveSha(change);
+    if (!deliverySha) {
+      skipped.push({ changeId: candidate.changeId, reason: "delivery_ref_unresolved", ref: candidate.deliveryRef });
+      continue;
+    }
+    shaOf.set(candidate.changeId, deliverySha);
+    if (planOnly) {
+      planned.push({
+        changeId: candidate.changeId,
+        mergeCardId: candidate.mergeCardId,
+        deliverySha,
+        alreadyInMain: ancestorOfMain(deliverySha),
+      });
+      continue;
+    }
+    if (eventsOf) {
+      // One blocked verdict per delivery sha. Without this, a still-open merge
+      // card writes the same `merge_queue.blocked` every round — measured shape
+      // of every event-flood this repo has had.
+      const prior = eventsOf(candidate.mergeCardId) ?? [];
+      const blockedSame = prior.find((event) => eventKindOf(event) === MERGE_QUEUE_EVENT.blocked
+        && (event?.detail?.deliverySha ?? null) === deliverySha);
+      if (blockedSame) {
+        skipped.push({ changeId: candidate.changeId, reason: "already_blocked_same_delivery", deliverySha });
+        continue;
+      }
+    }
+    if (ancestorOfMain(deliverySha)) {
+      // The delivery is already in main (a predecessor path landed it). Record
+      // the landed fact so the merge card's done gate has its evidence; do NOT
+      // run a preview for work that is already in main.
+      emit(candidate.changeId, MERGE_QUEUE_EVENT.landed, {
+        reason: "already_ancestor",
+        deliverySha,
+        mergeCardId: candidate.mergeCardId,
+        mainRef,
+      });
+      alreadyLanded.push({ changeId: candidate.changeId, deliverySha, reason: "already_ancestor" });
+      continue;
+    }
+    queueable.push({ ...change, deliverySha });
+  }
+
+  let queue = null;
+  if (!planOnly && queueable.length > 0) {
+    const judgeSeam = judge === undefined ? createJudgeFromEnv({ env }) : judge;
+    const resolvedPreview = previewFor
+      ?? createPreviewForChange({ repoDir, judge: judgeSeam, exec, env });
+    const resolvedLand = land ?? createDefaultLand({ repoDir, exec, env });
+    queue = await runMergeQueue({
+      changes: queueable,
+      policy: effectivePolicy,
+      repoDir,
+      mainWorktree,
+      mainRef,
+      mainSha,
+      previewFor: resolvedPreview,
+      land: resolvedLand,
+      recordEvent: (changeId, kind, detail) => emit(changeId, kind, detail),
+      exec,
+      env,
+      now,
+    });
+  }
+
+  const landed = [
+    ...alreadyLanded,
+    ...(queue ? queue.landed.map((item) => ({ changeId: item.changeId, deliverySha: item.deliverySha, commitSha: item.commitSha, reason: "landed" })) : []),
+  ];
+  const blocked = queue ? queue.blocked.map((item) => ({ changeId: item.changeId, reason: item.reason, attempts: item.attempts })) : [];
+
+  return {
+    policy: effectivePolicy,
+    discovery,
+    skipped,
+    planned,
+    alreadyLanded,
+    queue,
+    landed,
+    blocked,
+    events,
+  };
+}
+
 // ── CLI: one JSON job in, one JSON result out (cron/runner friendly) ─────────
 //
 //   node scripts/tide-merge-queue.mjs --job job.json [--json]
@@ -749,34 +1222,209 @@ export function createDefaultLand({ repoDir = REPO_ROOT, exec = execFileSync, en
 //                 repoDir?, mainWorktree?, mainRef?, mainSha? }
 // CI judgement stays an explicit command: TIDE_PREVIEW_JUDGE_CMD. Without it
 // the previews are `unknown` and nothing lands — the honest default.
-async function main() {
-  const argv = process.argv.slice(2);
+const USAGE = [
+  "usage: node scripts/tide-merge-queue.mjs --dry  [--json] [options]   # discovery only (no landing)",
+  "       node scripts/tide-merge-queue.mjs --run  [--json] [options]   # preview + atomic land",
+  "       node scripts/tide-merge-queue.mjs --job job.json [--json]     # explicit change list (legacy)",
+  "",
+  "options: --repo <dir> --main-worktree <dir> --main-ref <ref> --max <n> --db <path>",
+  "         --tasks <rows.json>          # ledger rows to discover from (tests/inspection)",
+  "         --preview-verdict <spec>     # LABELLED CI seam, e.g. 'a:green,b:red' (tests/demos)",
+  "         --push <remote> | --no-push  # push main after a land (default: push when 'gitee' exists)",
+  "",
+  "judge:  TIDE_PREVIEW_JUDGE=acceptance (default; runs the change's declared acceptance in the preview tree)",
+  "        TIDE_PREVIEW_JUDGE=cmd        (TIDE_PREVIEW_JUDGE_CMD, run inside the previewed tree)",
+  "        none                          → --run refuses with judge_unconfigured (never a fake verdict)",
+].join("\n");
+
+function flagReader(argv) {
   const value = (name, fallback = null) => {
     const index = argv.indexOf(`--${name}`);
     return index >= 0 ? argv[index + 1] ?? fallback : fallback;
   };
+  const has = (name) => argv.includes(`--${name}`);
+  return { value, has };
+}
+
+/** Resolve the judge the CLI will run. Returns null = unconfigured (refuse --run). */
+function judgeForCli({ env = process.env } = {}) {
+  const mode = String(env.TIDE_PREVIEW_JUDGE ?? "acceptance").trim().toLowerCase();
+  if (mode === "none" || mode === "off") return null;
+  if (mode === "cmd") return createJudgeFromEnv({ env });
+  if (mode === "acceptance") return createAcceptanceJudge();
+  return null;
+}
+
+/**
+ * The scheduler entry. `tide merge-queue --run` (wired into tide-launch.sh) and
+ * `node scripts/tide-merge-queue.mjs --run` are the same code path on purpose:
+ * a test that drives this entry is a test of the real dispatch round.
+ */
+export async function main(argv = process.argv.slice(2)) {
+  const { value, has } = flagReader(argv);
+  const json = has("json");
+
+  // legacy: one explicit JSON job (cron/runner friendly)
   const jobFile = value("job", null);
-  if (!jobFile) {
-    console.error("usage: node scripts/tide-merge-queue.mjs --job job.json [--json]");
+  if (jobFile) {
+    const job = JSON.parse(readFileSync(jobFile, "utf8"));
+    const result = await runMergeQueue({
+      changes: job.changes ?? [],
+      repoDir: job.repoDir ?? REPO_ROOT,
+      mainWorktree: job.mainWorktree ?? null,
+      mainRef: job.mainRef ?? "main",
+      mainSha: job.mainSha ?? null,
+      policy: job.policy ?? null,
+    });
+    if (json) console.log(JSON.stringify(result, null, 2));
+    else {
+      for (const item of result.results) {
+        const head = item.status === "landed" ? `landed ${item.commitSha}` : `blocked ${item.reason}`;
+        console.log(`${item.changeId}: ${head} (attempts ${item.attempts ?? 0})`);
+      }
+    }
+    return result.results.every((item) => item.status === "landed") ? 0 : 1;
+  }
+
+  const dry = has("dry");
+  const run = has("run");
+  if (!dry && !run) {
+    console.error(USAGE);
     return 2;
   }
-  const job = JSON.parse(readFileSync(jobFile, "utf8"));
-  const result = await runMergeQueue({
-    changes: job.changes ?? [],
-    repoDir: job.repoDir ?? REPO_ROOT,
-    mainWorktree: job.mainWorktree ?? null,
-    mainRef: job.mainRef ?? "main",
-    mainSha: job.mainSha ?? null,
-    policy: job.policy ?? null,
-  });
-  if (argv.includes("--json")) console.log(JSON.stringify(result, null, 2));
-  else {
-    for (const item of result.results) {
-      const head = item.status === "landed" ? `landed ${item.commitSha}` : `blocked ${item.reason}`;
-      console.log(`${item.changeId}: ${head} (attempts ${item.attempts ?? 0})`);
+
+  const repoDir = path.resolve(value("repo", REPO_ROOT));
+  const mainRef = value("main-ref", "main");
+  const dbPath = value("db", process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db"));
+  const tasksFile = value("tasks", null);
+  const verdictSpec = value("preview-verdict", null);
+  const maxChanges = value("max", null);
+
+  // Ledger: the tick writes `merge_queue.*` onto the merge card, so the backend
+  // must be configured exactly like every other tide verb (TIDE_DB / --db).
+  const ledger = await import("../lib/wave-ledger.js");
+  ledger.configureWaveLedgerDb(dbPath, { explicit: has("db") });
+
+  const rows = tasksFile ? JSON.parse(readFileSync(tasksFile, "utf8")) : readLedgerCardRows();
+
+  if (dry) {
+    const result = await runMergeQueueTick({
+      rows,
+      repoDir,
+      mainRef,
+      maxChanges,
+      planOnly: true, // discovery only: a dry round previews nothing and writes nothing
+      readRows: () => rows,
+      recordEvent: () => {},
+    });
+    const summary = {
+      mode: "dry",
+      policy: result.policy,
+      candidates: result.discovery.candidates,
+      planned: result.planned,
+      skipped: result.skipped,
+      skippedByReason: countBy(result.skipped.map((item) => item.reason)),
+    };
+    if (json) console.log(JSON.stringify(summary, null, 2));
+    else {
+      console.log(`tide merge-queue (dry): landing-ready ${result.discovery.candidates.length}, skipped ${result.skipped.length}`);
+      for (const candidate of result.discovery.candidates) {
+        console.log(`  · ${candidate.changeId}  merge=${candidate.mergeCardStatus}  ref=${candidate.deliveryRef}  cards=${candidate.cards.length}`);
+      }
+      for (const [reason, n] of Object.entries(summary.skippedByReason)) console.log(`  ⊘ ${reason}: ${n}`);
     }
+    return 0;
   }
-  return result.results.every((item) => item.status === "landed") ? 0 : 1;
+
+  // ── real round ────────────────────────────────────────────────────────────
+  let previewFor;
+  if (verdictSpec) {
+    console.error(`tide merge-queue: ⚠ preview verdicts INJECTED (${verdictSpec}) — this is a labelled CI seam, not a CI verdict`);
+    previewFor = previewForInjectedVerdicts(verdictSpec);
+  }
+  const judge = previewFor ? null : judgeForCli();
+  if (!previewFor && !judge) {
+    console.error("tide merge-queue: judge_unconfigured — set TIDE_PREVIEW_JUDGE=acceptance (default) "
+      + "or TIDE_PREVIEW_JUDGE_CMD; an unjudged preview MUST NOT land");
+    return 2;
+  }
+
+  // Landing never runs in a shared checkout: use --main-worktree or a dedicated
+  // worktree we own (`<repo>/.mq-main`, or TIDE_MERGE_QUEUE_MAIN_WT).
+  let mainWorktree = value("main-worktree", process.env.TIDE_MERGE_QUEUE_MAIN_WT || null);
+  if (!mainWorktree) {
+    const ensured = ensureMainWorktree({ repoDir, mainRef, dir: path.join(repoDir, ".mq-main") });
+    if (!ensured.ok) {
+      console.error(`tide merge-queue: ${ensured.reason} (${ensured.error ?? ""}) — pass --main-worktree`);
+      return 2;
+    }
+    mainWorktree = ensured.dir;
+  }
+
+  const pushTo = has("no-push") ? null : (value("push", null) ?? defaultPushRemote({ repoDir, mainRef }));
+  const land = async (input) => {
+    const before = (() => {
+      try { return runGit(execFileSync, ["rev-parse", "HEAD"], { cwd: input.mainWorktree, env: process.env }).trim(); } catch { return null; }
+    })();
+    const landed = await landChangeAtomic(input);
+    if (!landed.ok || !pushTo) return landed;
+    // An atomic land that only exists on one machine is not "in main". Push,
+    // and on failure roll the local branch back so the next round is a retry,
+    // not a duplicate land.
+    try {
+      runGit(execFileSync, ["push", pushTo, `HEAD:${input.mainRef ?? mainRef}`], {
+        cwd: input.mainWorktree,
+        env: process.env,
+        timeoutMs: 180_000,
+      });
+      return { ...landed, pushed: pushTo };
+    } catch (error) {
+      if (before) { try { runGit(execFileSync, ["reset", "--hard", before], { cwd: input.mainWorktree, env: process.env }); } catch { /* leave for inspection */ } }
+      return { ok: false, status: "blocked", reason: "push_failed", error: errorText(error), changeId: input.changeId };
+    }
+  };
+
+  const result = await runMergeQueueTick({
+    rows,
+    readRows: () => rows,
+    readEvents: (taskId) => {
+      try { return ledger.listTaskEvents(taskId); } catch { return []; }
+    },
+    repoDir,
+    mainWorktree,
+    mainRef,
+    policy: null,
+    maxChanges,
+    previewFor,
+    judge,
+    land,
+    exec: execFileSync,
+    env: process.env,
+  });
+
+  if (json) console.log(JSON.stringify({ mode: "run", mainWorktree, push: pushTo, ...result }, null, 2));
+  else {
+    console.log(`tide merge-queue: landing-ready ${result.discovery.candidates.length}, skipped ${result.skipped.length}`);
+    for (const item of result.landed) console.log(`  ✔ ${item.changeId}: landed ${item.commitSha ?? item.reason}`);
+    for (const item of result.blocked) console.log(`  ⊘ ${item.changeId}: blocked ${item.reason} (attempts ${item.attempts ?? 0})`);
+  }
+  return result.blocked.length > 0 ? 1 : 0;
+}
+
+function countBy(values) {
+  const out = {};
+  for (const v of values ?? []) out[v] = (out[v] ?? 0) + 1;
+  return out;
+}
+
+/** Push after a land when the deployment remote exists; `--no-push` overrides. */
+export function defaultPushRemote({ repoDir = REPO_ROOT, mainRef = "main", exec = execFileSync, env } = {}) {
+  try {
+    const remotes = runGit(exec, ["remote"], { cwd: repoDir, env }).split("\n").map((line) => line.trim());
+    if (remotes.includes("gitee")) return "gitee";
+    if (remotes.includes("origin")) return "origin";
+  } catch { /* no repo → no push */ }
+  return null;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {

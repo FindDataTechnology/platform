@@ -51,6 +51,10 @@ import { batchPlanOf } from "../lib/batch-plan.js";
 import { primaryHarness, DEFAULT_LADDER, pickHarnessForWindow } from "../lib/harness-ladder.js";
 import { canonicalHarnessName } from "../lib/harness-alias.js";
 import { harnessCredsMap } from "../lib/harness-availability.js";
+// tide-merge-queue-wiring 1.1: the merge card's done gate. The queue is the only
+// writer allowed to close a merge card; the gate lives beside the engine that
+// produces the landed event so there is ONE definition of "landed".
+import { mergeCardDoneGateOf } from "./tide-merge-queue.mjs";
 
 /** 历史缺省主力（roundHarnessChoice 未显式传 primary 时的回滚面）。 */
 export const DOUBAO_LEGACY_PRIMARY = "doubao";
@@ -3010,19 +3014,39 @@ export async function main() {
               c.deliveryNotLanded = true;
               console.log(`tide drive (steward): ${mergeCard.taskId} 不落 done —— 交付不在 main（${landing.reason}），交 steward 回合`);
             } else {
-              const snap = readableSnapshotSha();
-              // regate deliberately refuses symbolic refs (`refs move; a short
-              // prefix can name a different commit elsewhere`), so resolve HEAD
-              // to the full sha here. Passing "HEAD" made EVERY merge card fail
-              // the deterministic settle with a usage error (measured 2026-12-21:
-              // the same two lines repeated ~29× per drive round in tide-drive.log).
-              const headSha = execFileSync("git", ["-C", REPO, "rev-parse", "--verify", "HEAD^{commit}"], { encoding: "utf8" }).trim();
-              const args = [path.join(REPO, "scripts", "tide-regate.mjs"), mergeCard.taskId, "--merged", headSha, "--db", DB];
-              if (snap) args.push("--ci-snapshot", snap);
-              const out = execFileSync("node", args, { encoding: "utf8", timeout: 90_000 });
-              if (/settled → done/.test(out)) {
-                console.log(`tide drive (steward): ${mergeCard.taskId} settled by deterministic regate (deliverable already in tree)`);
-                c.mergeSettledByRegate = true;
+              // tide-merge-queue-wiring 1.1：merge 卡只在**队列 landed 事件**之后才 done。
+              // P1 的「交付是 main 祖先」仍是硬判据（landing.landed），这里再要第二条：
+              // 台账里 bl-<change>--merge 上有 merge_queue.landed（队列真落过，或队列读到
+              // 「already_ancestor」）。二者缺一就不落 done——没有队列背书时本拍留 ready，
+              // 下一拍（队列每 10min 一轮）会补上事件再收口；不静默、不假 done。
+              const mergeQueueEvents = sql(
+                `SELECT kind || char(9) || CAST(detail AS TEXT) FROM task_events WHERE task_id='${mergeCard.taskId.replace(/'/g, "''")}' AND kind LIKE 'merge_queue.%' ORDER BY id`,
+              ).map((line) => {
+                const tab = String(line).indexOf("\t");
+                const kind = tab >= 0 ? String(line).slice(0, tab) : String(line);
+                let detail = {};
+                try { detail = JSON.parse(tab >= 0 ? String(line).slice(tab + 1) : "{}"); } catch { detail = {}; }
+                return { kind, detail };
+              });
+              const doneGate = mergeCardDoneGateOf({ events: mergeQueueEvents, deliveryOnMain: true });
+              if (!doneGate.allowed) {
+                c.deliveryNotLanded = false;
+                console.log(`tide drive (steward): ${mergeCard.taskId} 不落 done —— ${doneGate.reason}（等合并队列 landed 事件）`);
+              } else {
+                const snap = readableSnapshotSha();
+                // regate deliberately refuses symbolic refs (`refs move; a short
+                // prefix can name a different commit elsewhere`), so resolve HEAD
+                // to the full sha here. Passing "HEAD" made EVERY merge card fail
+                // the deterministic settle with a usage error (measured 2026-12-21:
+                // the same two lines repeated ~29× per drive round in tide-drive.log).
+                const headSha = execFileSync("git", ["-C", REPO, "rev-parse", "--verify", "HEAD^{commit}"], { encoding: "utf8" }).trim();
+                const args = [path.join(REPO, "scripts", "tide-regate.mjs"), mergeCard.taskId, "--merged", headSha, "--db", DB];
+                if (snap) args.push("--ci-snapshot", snap);
+                const out = execFileSync("node", args, { encoding: "utf8", timeout: 90_000 });
+                if (/settled → done/.test(out)) {
+                  console.log(`tide drive (steward): ${mergeCard.taskId} settled by deterministic regate (deliverable already in tree)`);
+                  c.mergeSettledByRegate = true;
+                }
               }
             }
           } catch { /* regate 判不过 → 走 LLM steward 回合 */ }
