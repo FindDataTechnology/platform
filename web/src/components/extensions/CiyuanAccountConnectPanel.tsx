@@ -303,14 +303,14 @@ export function CiyuanAccountConnectPanel({ compact = false, className = "" }: C
               </Button>
             </div>
           ) : (
-            <button
+            <Button variant="bare"
               type="button"
               className="text-xs text-muted-foreground underline-offset-2 hover:underline"
               onClick={() => setShowPaste(true)}
               data-testid="ciyuan-account-paste-toggle"
             >
               {t("settings.ciyuanAccount.pasteInstead", "已有调用键？直接粘贴")}
-            </button>
+            </Button>
           ))}
       </div>
 

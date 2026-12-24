@@ -240,7 +240,7 @@ export function ZhiyuPage() {
   const endedRooms = rooms.filter((r) => r.status === "ended");
 
   const roomRow = (room: RoomRow) => (
-    <button
+    <Button variant="bare"
       type="button"
       className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       onClick={() => navigate(`/zhiyu/${room.id}`)}
@@ -260,7 +260,7 @@ export function ZhiyuPage() {
         label={t(`zhiyu.status.${room.status}`)}
         className="shrink-0"
       />
-    </button>
+    </Button>
   );
 
   return (
@@ -345,7 +345,7 @@ export function ZhiyuPage() {
               </ul>
               {endedRooms.length > 0 ? (
                 <div className="border-t border-border" data-testid="zhiyu-ended-group">
-                  <button
+                  <Button variant="bare"
                     type="button"
                     onClick={() => setEndedOpen((v) => !v)}
                     aria-expanded={endedOpen}
@@ -354,7 +354,7 @@ export function ZhiyuPage() {
                   >
                     <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${endedOpen ? "" : "-rotate-90"}`} aria-hidden="true" />
                     {t("zhiyu.rooms.ended", { count: endedRooms.length })}
-                  </button>
+                  </Button>
                   {endedOpen ? (
                     <ul className="divide-y divide-border">
                       {endedRooms.map((room) => (

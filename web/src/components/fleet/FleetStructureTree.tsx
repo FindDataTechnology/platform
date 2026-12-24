@@ -139,13 +139,13 @@ export function FleetStructureTree({
                     {member.lastTurn.errorKind ? ` · ${member.lastTurn.errorKind}` : ""}
                   </span>
                   {member.lastTurn.sessionId ? (
-                    <button
+                    <Button variant="bare"
                       type="button"
                       className="rounded-sm border border-border px-1.5 py-px text-xs hover:bg-muted"
                       onClick={() => onOpenSession(member.lastTurn!.sessionId!)}
                     >
                       {t("fleets.report.openSession")}
-                    </button>
+                    </Button>
                   ) : null}
                 </>
               ) : null}
@@ -170,7 +170,7 @@ export function FleetStructureTree({
                   {t("fleets.report.derivedBadge")}
                 </span>
               ) : null}
-              <button
+              <Button variant="bare"
                 type="button"
                 className="ml-auto rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted"
                 data-testid={`member-memory-drawer-${member.id}`}
@@ -178,15 +178,15 @@ export function FleetStructureTree({
                 title={t("memory.deployer.openHint")}
               >
                 {t("memory.deployer.open")}
-              </button>
-              <button
+              </Button>
+              <Button variant="bare"
                 type="button"
                 className="rounded-md border border-border px-2 py-0.5 text-xs hover:bg-muted"
                 data-testid={`member-report-drawer-${member.id}`}
                 onClick={() => onReport(member)}
               >
                 {t("fleets.report.drawerOpen")}
-              </button>
+              </Button>
             </div>
             {member.latestReport && member.latestReport.slots.length > 0 ? (
               <div className="mt-2 flex flex-wrap gap-2" data-testid={`member-kpi-${member.id}`}>

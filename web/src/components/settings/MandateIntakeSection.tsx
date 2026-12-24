@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 
 type Mapping = { source: string; domain: string; enabled: boolean };
 type Stats = { samples: number; agrees: number; rate: number | null };
@@ -126,7 +127,7 @@ export function MandateIntakeSection() {
               <span className="text-xs text-muted-foreground">
                 {t("settings.mandate.intake.targetDomain")}: {entry?.domain ?? "—"}
               </span>
-              <button
+              <Button variant="bare"
                 type="button"
                 role="switch"
                 aria-checked={enabled}
@@ -140,7 +141,7 @@ export function MandateIntakeSection() {
                 }
               >
                 {t("settings.mandate.intake.enable")}
-              </button>
+              </Button>
             </li>
           );
         })}

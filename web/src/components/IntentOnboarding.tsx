@@ -13,6 +13,8 @@ import { useTranslation } from "react-i18next";
 import { Check, Loader2, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { OnboardingProfile, OnboardingStage } from "@/hooks/useOnboardingStage";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 
 interface PlanPack {
   // The deployment's id when the reference resolved; null when it did not
@@ -217,7 +219,7 @@ export function IntentOnboarding({
             {readyRoles.map((role) => {
               const active = selected.includes(role);
               return (
-                <button
+                <Button variant="bare"
                   key={role}
                   type="button"
                   aria-pressed={active}
@@ -235,13 +237,13 @@ export function IntentOnboarding({
                   <div className={cn("text-xs", active ? "text-primary-foreground/80" : "text-muted-foreground")}>
                     {t(`roles.note.${role}`, { defaultValue: "" })}
                   </div>
-                </button>
+                </Button>
               );
             })}
           </div>
           <label className="flex flex-col gap-1">
             <span className="text-xs text-muted-foreground">{t("onboarding.noteLabel")}</span>
-            <input
+            <Input unstyled
               type="text"
               value={note}
               disabled={busy}
@@ -262,7 +264,7 @@ export function IntentOnboarding({
               hides this panel, and leaves the door in charge. */}
           <div className="flex flex-wrap items-center gap-2" data-testid="intent-build-path">
             <span className="text-xs text-muted-foreground">{t("onboarding.buildPathIntro")}</span>
-            <button
+            <Button variant="bare"
               type="button"
               disabled={busy}
               onClick={() => void submitAnswers({ wantsTeam: true, note })}
@@ -270,10 +272,10 @@ export function IntentOnboarding({
               className="rounded-md border border-primary/40 bg-background px-3 py-1.5 text-xs text-foreground hover:border-primary"
             >
               {t("onboarding.buildPathCta")}
-            </button>
+            </Button>
           </div>
           <div className="flex items-center gap-3">
-            <button
+            <Button variant="bare"
               type="button"
               disabled={busy || !selected.length}
               onClick={() => void submitAnswers({ roles: selected, note })}
@@ -281,8 +283,8 @@ export function IntentOnboarding({
               className="rounded-md bg-primary-deep px-4 py-2 text-sm text-primary-foreground disabled:opacity-50"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : t("onboarding.submit")}
-            </button>
-            <button
+            </Button>
+            <Button variant="bare"
               type="button"
               disabled={busy}
               onClick={() => void submitAnswers({ skipped: true })}
@@ -290,7 +292,7 @@ export function IntentOnboarding({
               className="text-sm text-muted-foreground hover:text-foreground"
             >
               {t("onboarding.skip")}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -334,7 +336,7 @@ export function IntentOnboarding({
             </p>
           ) : null}
           <div className="flex items-center gap-3">
-            <button
+            <Button variant="bare"
               type="button"
               disabled={busy}
               onClick={() => void activate()}
@@ -342,7 +344,7 @@ export function IntentOnboarding({
               className="rounded-md bg-primary-deep px-4 py-2 text-sm text-primary-foreground disabled:opacity-50"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : t("onboarding.activate")}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -380,7 +382,7 @@ export function IntentOnboarding({
               })}
             </p>
           ) : null}
-          <button
+          <Button variant="bare"
             type="button"
             onClick={() => {
               setActive(false);
@@ -390,7 +392,7 @@ export function IntentOnboarding({
             className="self-start rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
           >
             {t("onboarding.doneClose")}
-          </button>
+          </Button>
         </div>
       )}
     </section>

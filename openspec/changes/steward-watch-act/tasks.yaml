@@ -1,0 +1,45 @@
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: steward-watch-act
+    harness: doubao
+    files:
+      - lib/steward-watch-act.js
+      - packs/facet-steward-team/manifest.json
+      - docs/fleet-templates/facet-steward-team.seed.json
+      - test/steward-watch-act.test.mjs
+      - test/steward-team-duty.test.mjs
+      - scripts/test-facet-steward-team.mjs
+    acceptance:
+      - id: steward-watch-act-policy-core
+        kind: command-succeeds
+        command: node --test test/steward-watch-act.test.mjs test/steward-team-duty.test.mjs && node scripts/test-facet-steward-team.mjs
+        note: |
+          (A1) 新增 `lib/steward-watch-act.js`：loadActPolicy（缺失/坏 JSON/未知 schema→advise，含 mode/allowedActions/deniedActions/maxActionsPerRound 校验与默认值）、decideWatchAction（能力门+策略门+白名单/拒绝表+target 正则+maxActionsPerRound）、executeWatchAction（注入 exec，固定 argv、无 shell、dry-run 不执行、失败留痕不抛出）；动作目录闭集仅 tide-requeue/tide-pool-resume/tide-pool-promote。
+          (A2) 负例自证：无策略/advise→0 次 exec；allowedActions 写 psql/git-merge/tide-pool-pause/tide-cancel 仍 deny；target 含 `;`、`$()`、`../`、空白 → deny 且 exec 0 次；planner actor（无 watch.act）→ deny；超过 maxActionsPerRound → deny；dry-run → argv 记录但 exec 0 次；exec 非 0/抛错 → 审计 ok:false 且不抛。
+          (A3) manifest 与 seed 仅给 steward 追加 watch.act，其他四岗与五岗/全被动约束不变；`test/steward-team-duty.test.mjs` 断言更新为“仅 steward 持有 watch.act”，`scripts/test-facet-steward-team.mjs` 通过。
+          (A4) 单测全离线、不调用真 tide 二进制（注入 exec 断言精确 argv：["requeue",target,"--reason",reason,"--json"] 等）。
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: steward-watch-act
+    needs: ["1.1"]
+    harness: doubao
+    files:
+      - lib/steward-watch-act.js
+      - lib/steward-duty-workflow.js
+      - scripts/steward-duty-run.mjs
+      - docs/facet-steward-team.md
+      - test/steward-watch-act.test.mjs
+      - test/steward-duty-workflow.test.mjs
+    acceptance:
+      - id: steward-watch-act-duty-wiring
+        kind: command-succeeds
+        command: node --test test/steward-watch-act.test.mjs test/steward-duty-workflow.test.mjs
+        note: |
+          (A1) `validateDutyOutput` 支持可选 `escalate.suggestedAction={type,target,reason}`：形状合法通过；缺字段/非字符串 → 契约失败（运行器退出 1 且不执行动作）。
+          (A2) `runStewardDutyRound` 与 `scripts/steward-duty-run.mjs` 新增 `--act`（默认关闭）：仅当契约通过 + status=issue + suggestedAction 存在 + --act 才进入 decide/execute；报告 `steward-duty-report/1` 新增可选 `watchAct:{enabled,mode,decisions,executed}` 且不破坏既有字段与退出码（healthy 0/issue 3/unknown 4/契约失败 1）。
+          (A3) 负例自证：未传 --act 时即使策略 mode=act 也 exec 0 次；healthy/unknown/契约失败不判定不执行；act 模式白名单命中用注入 exec 断言精确 argv 与审计写入；exec 失败记录 ok:false 且原 status/退出码不变。
+          (A4) `docs/facet-steward-team.md` 记录默认只读、策略文件 schema、白名单动作、`--act` 双重开关与审计字段；`node --test test/steward-watch-act.test.mjs test/steward-duty-workflow.test.mjs` 全绿。

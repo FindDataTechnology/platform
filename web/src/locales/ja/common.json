@@ -293,6 +293,13 @@
       "sectionSkills": "スキル",
       "noMatches": "一致するコマンドがありません"
     },
+    "roleMention": {
+      "sectionPresets": "プリセット",
+      "sectionMembers": "チームメンバー",
+      "fromFleet": "{{fleet}} から",
+      "current": "現在",
+      "noMatches": "一致するロールがありません"
+    },
     "cmd": {
       "model": "アクティブなモデルを切り替えまたは表示",
       "new": "新しいチャットセッションを開始",
@@ -361,13 +368,6 @@
       "permissionDenied": "マイクの権限が拒否されました",
       "failed": "文字起こしに失敗しました",
       "dismiss": "閉じる"
-    },
-    "roleMention": {
-      "sectionPresets": "プリセット",
-      "sectionMembers": "チームメンバー",
-      "fromFleet": "{{fleet}} から",
-      "current": "現在",
-      "noMatches": "一致するロールがありません"
     }
   },
   "chat": {
@@ -561,7 +561,37 @@
     "trialContext": "(ja) From",
     "trialContextLine": "(ja) Trial source",
     "trialToBuild": "(ja) Keep building from this",
-    "trialClearContext": "(ja) Clear"
+    "trialClearContext": "(ja) Clear",
+    "usageDetails": {
+      "title": "トークン使用量",
+      "button": "使用量の詳細",
+      "totalTokens": "合計トークン",
+      "inputTokens": "入力トークン",
+      "outputTokens": "出力トークン",
+      "reportedTurns": "報告ターン",
+      "byRole": "役割別",
+      "byModel": "モデル別",
+      "byHarness": "ハーネス別",
+      "preset": "プリセット",
+      "member": "メンバー",
+      "turns": "ターン",
+      "inShort": "入",
+      "outShort": "出",
+      "total": "合計：入 {{in}} · 出 {{out}}",
+      "costEstimate": "コスト見積",
+      "priceVersion": "価格バージョン：{{version}}",
+      "currency": "USD",
+      "estimateDisclaimer": "見積のみ — 請求書ではありません。",
+      "noPricing": "使用したモデルの価格データがありません。",
+      "noData": "使用量データはまだありません。",
+      "noDataHint": "最初のターン完了後に使用量が表示されます。",
+      "unreported": "{{count}} ターンが使用量を報告しませんでした。",
+      "inputCost": "入力",
+      "outputCost": "出力",
+      "cacheReadCost": "キャッシュ読込",
+      "cacheWriteCost": "キャッシュ書込",
+      "reasoningCost": "推論"
+    }
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -613,7 +643,16 @@
       "documents": "添付ドキュメント"
     },
     "activityDoneWait": "{{wait}}秒待機 · {{seconds}}秒思考",
-    "activityDoneWaitTimed": "{{wait}}秒待機 · {{seconds}}秒思考 · {{count}}ステップ"
+    "activityDoneWaitTimed": "{{wait}}秒待機 · {{seconds}}秒思考 · {{count}}ステップ",
+    "usageDetail": {
+      "in": "入 {{v}}",
+      "out": "出 {{v}}",
+      "cacheRead": "キャッシュ読 {{v}}",
+      "cacheWrite": "キャッシュ書 {{v}}",
+      "reasoning": "推論 {{v}}",
+      "subagent": "サブエージェント {{v}}",
+      "steps": "{{v}} ステップ"
+    }
   },
   "markdown": {
     "copy": "コピー",

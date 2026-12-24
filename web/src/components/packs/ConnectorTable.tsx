@@ -12,6 +12,7 @@
 
 import { useTranslation } from "react-i18next";
 import type { SpecBinding } from "@/components/packs/AgentSpecSheet";
+import { Table } from "@/components/ui/table";
 
 /** 一个绑定的读面事实。缺就是缺——不补默认值。 */
 function fields(b: SpecBinding): {
@@ -43,7 +44,7 @@ export function ConnectorTable({ bindings, testId }: { bindings: SpecBinding[]; 
   return (
     <div data-testid={testId}>
       {/* 宽屏：真表格。关键列标了表头，读者可以逐列比较。 */}
-      <table className="hidden w-full table-fixed border-collapse text-xs sm:table" data-testid={`${testId}-table`}>
+      <Table unstyled className="hidden w-full table-fixed border-collapse text-xs sm:table" data-testid={`${testId}-table`}>
         <thead>
           <tr className="text-left text-muted-foreground">
             <th scope="col" className="w-[20%] border-b border-border py-1.5 pr-2 font-normal">
@@ -94,7 +95,7 @@ export function ConnectorTable({ bindings, testId }: { bindings: SpecBinding[]; 
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
 
       {/* 窄屏：每行一张卡。字段名在上、值在下，避免任何横向滚动。 */}
       <ul className="space-y-2 sm:hidden" data-testid={`${testId}-cards`}>

@@ -22,6 +22,7 @@
     "normalizeDelegationPolicy",
     "normalizeQuestion",
     "opsModeForEnabled",
+    "parseWorkspaceColumn",
     "preserveUnmentionedLegacy",
     "routeForItem",
     "setFleetDatabase"

@@ -8,12 +8,13 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { Link2 } from "lucide-react";
 import { settingsPath } from "@/components/settings/sections";
+import { Button } from "@/components/ui/button";
 
 export function ConnectCta({ panel, testId }: { panel: string; testId?: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   return (
-    <button
+    <Button variant="bare"
       type="button"
       data-testid={testId ?? "turn-connect-cta"}
       onClick={() => navigate(`${settingsPath("connections")}?panel=${encodeURIComponent(panel)}`)}
@@ -21,6 +22,6 @@ export function ConnectCta({ panel, testId }: { panel: string; testId?: string }
     >
       <Link2 className="h-3 w-3" aria-hidden="true" />
       {t("turn.connectAction")}
-    </button>
+    </Button>
   );
 }

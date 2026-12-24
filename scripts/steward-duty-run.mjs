@@ -38,6 +38,7 @@ import {
   parseDutyJsonFromText,
   validateDutyOutput,
 } from "../lib/steward-duty-workflow.js";
+import { collectStewardInbox, agentMessagePgUrl } from "../lib/agent-message-store.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -81,6 +82,27 @@ try {
   } else if (dutyId === "tide-watch") {
     input = collectTideWatchInput({ now: Date.now(), home: os.homedir(), repoRoot: ROOT, env: process.env });
     inputSource = { kind: "collected", collector: "steward-duty-workflow.collectTideWatchInput" };
+    // openspec: facet-agent-comm 2.2 — 值守即闭环：每轮 tide-watch 先扫一遍 Tide 收尾
+    // 发言里的卡点（tide-blocker-scan，同 fp 合并 occurrences），再读 role:tide-steward
+    // 未结收件箱随值守输入进 prompt；无 PG 目标 / 读失败不阻断值守。
+    try {
+      if (String(process.env.TIDE_BLOCKER_SCAN ?? "1") !== "0" && agentMessagePgUrl(process.env)) {
+        const { scanMain } = await import("./tide-blocker-scan.mjs");
+        let scanOut = "";
+        const sink = { write: (chunk) => { scanOut += String(chunk); } };
+        const rc = await scanMain(["--since", process.env.TIDE_BLOCKER_SINCE || "2h"], { stdout: sink, stderr: sink, env: process.env });
+        let summary = null;
+        try { summary = JSON.parse(scanOut.trim().split("\n").pop() || "null"); } catch { summary = null; }
+        input.blockerScan = summary ? { rc, ...summary } : { rc };
+      }
+    } catch (err) {
+      input.blockerScan = { ok: false, error: String(err?.message ?? err).slice(0, 200) };
+    }
+    try {
+      input.agentInbox = collectStewardInbox({ env: process.env, now: Date.now() });
+    } catch (err) {
+      input.agentInbox = { ok: false, error: String(err?.message ?? err).slice(0, 200) };
+    }
   } else {
     input = {};
     inputSource = { kind: "empty", note: "tide-diagnose expects caller-provided context via --fixture" };
@@ -114,6 +136,16 @@ fs.mkdirSync(workDir, { recursive: true });
 const outDir = path.resolve(arg("out-dir", path.join(os.homedir(), ".facet", "data", "steward-duty", "reports")));
 
 const facetBin = process.env.FACET_BIN || "facet";
+// 2026-12-24 用户决定「全部走 doubao-cdp」：doubao 系 harness 一律注入桌面 CDP 桥
+// （与 tide-run-backlog 同一接缝 FACET_ACP_BIN=scripts/acp-cdp-bridge.mjs）——
+// 原生 `doubao acp serve` 在高负载下 spawnSync ETIMEDOUT（04:56 值守首跑 rc=1）。
+// 关闸沿用 TIDE_DOUBAO_CDP_BRIDGE=0；非 doubao harness 不动。
+const chatEnv = { ...process.env };
+if (["doubao", "doubao-cdp", "doubao-acp"].includes(String(harness ?? "").trim().toLowerCase())) {
+  const rawBridge = process.env.TIDE_DOUBAO_CDP_BRIDGE;
+  const bridgePath = rawBridge === "0" ? "" : (rawBridge || path.join(ROOT, "scripts", "acp-cdp-bridge.mjs"));
+  if (bridgePath && fs.existsSync(bridgePath)) chatEnv.FACET_ACP_BIN = bridgePath;
+}
 const res = spawnSync(
   facetBin,
   [
@@ -125,7 +157,7 @@ const res = spawnSync(
     "--prompt", plan.prompt,
     "--json",
   ],
-  { encoding: "utf8", timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, env: process.env },
+  { encoding: "utf8", timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, env: chatEnv },
 );
 
 const stdout = String(res.stdout ?? "");

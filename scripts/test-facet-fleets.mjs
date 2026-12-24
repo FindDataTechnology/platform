@@ -297,6 +297,37 @@ test("4.1 fleet workspace: create carries {root,members}, update sets/clears, re
   assert.equal(db.getFleet("f-ws").workspace, null);
 });
 
+test("4.1 fleet workspace write gate: both write faces apply the run-domain normalizer", async () => {
+  const { server, db } = mount();
+  const base = await ready(server);
+  try {
+    const malformed = { root: "   ", members: ["a", 42], tenant: "Owner@Example.COM", unit: "handwritten" };
+    const post = await fetch(`${base}/api/fleets`, as("alice@x", {
+      method: "POST",
+      body: JSON.stringify({ name: "bad-post", workspace: malformed }),
+    }));
+    assert.equal(post.status, 400, "a blank root must be refused on create");
+    assert.equal(db.listFleets().length, 0, "a refused declaration must not land");
+
+    const fleet = db.createFleet({ id: "flt_ws_gate", name: "队", ownerEmail: "alice@x" });
+    const patch = await fetch(`${base}/api/fleets/${fleet.id}`, as("alice@x", {
+      method: "PATCH",
+      body: JSON.stringify({ workspace: malformed }),
+    }));
+    assert.equal(patch.status, 400, "a blank root must be refused on update");
+    assert.equal(db.getFleet(fleet.id).workspace, null, "a refused declaration must not land");
+
+    const ok = await fetch(`${base}/api/fleets/${fleet.id}`, as("alice@x", {
+      method: "PATCH",
+      body: JSON.stringify({ workspace: { root: "  /srv/team  ", members: [" a1 ", 42, ""] } }),
+    }));
+    assert.equal(ok.status, 200);
+    assert.deepEqual(db.getFleet(fleet.id).workspace, { root: "/srv/team", members: ["a1"] }, "same gate normalizes a valid declaration");
+  } finally {
+    await close(server);
+  }
+});
+
 // 4.1 (integration): a fleet's workspace disk enforces claim mutual exclusion
 // across its members — the declaration is real, not cosmetic. Uses the real
 // fd-workspace-service when importable (skips otherwise).

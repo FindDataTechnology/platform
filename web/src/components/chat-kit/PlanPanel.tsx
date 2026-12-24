@@ -21,6 +21,7 @@ import { useTranslation } from "react-i18next";
 import { useChatStore } from "@platform/core";
 import type { TodoItem } from "@platform/core";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 function StatusIcon({ status }: { status: TodoItem["status"] }) {
   if (status === "completed") {
@@ -100,7 +101,7 @@ export function PlanPanel() {
         <span data-testid="plan-count" className="text-xs tabular-nums text-muted-foreground">
           {counts.completed}/{todos.length}
         </span>
-        <button
+        <Button variant="bare"
           type="button"
           onClick={() => setCollapsed((c) => !c)}
           aria-expanded={!collapsed}
@@ -114,7 +115,7 @@ export function PlanPanel() {
           ) : (
             <ChevronsRight className="h-4 w-4" aria-hidden="true" />
           )}
-        </button>
+        </Button>
       </header>
       {!collapsed && (
         <div className="min-h-0 flex-1 overflow-y-auto p-2">
@@ -148,7 +149,7 @@ export function PlanDock() {
 
   return (
     <div data-testid="plan-dock" className="lg:hidden">
-      <button
+      <Button variant="bare"
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
@@ -165,7 +166,7 @@ export function PlanDock() {
           {counts.completed}/{todos.length}
         </span>
         <span className="min-w-0 truncate text-muted-foreground">{summary}</span>
-      </button>
+      </Button>
       {open && (
         <div className="max-h-40 overflow-y-auto px-1 pb-1">
           <TodoList todos={todos} />

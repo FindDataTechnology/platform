@@ -293,6 +293,13 @@
       "sectionSkills": "Skills",
       "noMatches": "No commands match"
     },
+    "roleMention": {
+      "sectionPresets": "Presets",
+      "sectionMembers": "Team members",
+      "fromFleet": "from {{fleet}}",
+      "current": "current",
+      "noMatches": "No matching roles"
+    },
     "cmd": {
       "model": "switch or show the active model",
       "new": "start a new chat session",
@@ -361,13 +368,6 @@
       "permissionDenied": "Microphone permission denied",
       "failed": "Transcription failed",
       "dismiss": "Dismiss"
-    },
-    "roleMention": {
-      "sectionPresets": "Presets",
-      "sectionMembers": "Team members",
-      "fromFleet": "from {{fleet}}",
-      "current": "current",
-      "noMatches": "No matching roles"
     }
   },
   "chat": {
@@ -561,7 +561,37 @@
     "trialContext": "From",
     "trialContextLine": "Trial source",
     "trialToBuild": "Keep building from this",
-    "trialClearContext": "Clear"
+    "trialClearContext": "Clear",
+    "usageDetails": {
+      "title": "Token Usage",
+      "button": "Usage Details",
+      "totalTokens": "Total Tokens",
+      "inputTokens": "Input Tokens",
+      "outputTokens": "Output Tokens",
+      "reportedTurns": "Reported Turns",
+      "byRole": "By Role",
+      "byModel": "By Model",
+      "byHarness": "By Harness",
+      "preset": "Preset",
+      "member": "Member",
+      "turns": "turns",
+      "inShort": "in",
+      "outShort": "out",
+      "total": "Total: in {{in}} · out {{out}}",
+      "costEstimate": "Cost Estimate",
+      "priceVersion": "Price version: {{version}}",
+      "currency": "USD",
+      "estimateDisclaimer": "Estimate only — not a bill.",
+      "noPricing": "No pricing data for the models used.",
+      "noData": "No usage data yet.",
+      "noDataHint": "Usage appears after the first completed turn.",
+      "unreported": "{{count}} turn(s) did not report usage.",
+      "inputCost": "Input",
+      "outputCost": "Output",
+      "cacheReadCost": "Cache Read",
+      "cacheWriteCost": "Cache Write",
+      "reasoningCost": "Reasoning"
+    }
   },
   "turn": {
     "assistantName": "{{assistant}}",
@@ -613,7 +643,16 @@
       "documents": "Attached documents"
     },
     "activityDoneWait": "Waited {{wait}}s · Thought {{seconds}}s",
-    "activityDoneWaitTimed": "Waited {{wait}}s · Thought {{seconds}}s · {{count}} steps"
+    "activityDoneWaitTimed": "Waited {{wait}}s · Thought {{seconds}}s · {{count}} steps",
+    "usageDetail": {
+      "in": "in {{v}}",
+      "out": "out {{v}}",
+      "cacheRead": "cacheR {{v}}",
+      "cacheWrite": "cacheW {{v}}",
+      "reasoning": "reasoning {{v}}",
+      "subagent": "subagent {{v}}",
+      "steps": "{{v}} steps"
+    }
   },
   "markdown": {
     "copy": "Copy",

@@ -102,6 +102,10 @@ test("staleMerge 走进程内批量：不再逐卡 spawn admit 子进程", async
   );
   assert.match(block, /mergeGateFor/, "staleMerge 应该复用进程内的 mergeGateFor 判定");
   assert.match(block, /recordEvent:\s*null/, "巡检是只读报告：mergeGateFor 不许拿到写事件的 sink");
+  // 2026-12-24：判词必须与 `tide admit` 同口径——不接 gateDetailOf 时，combined
+  // 判官卡（--review-verify）的 verify 证据读不到，mergeGateFor 永远判
+  // missing:["verify"]，admit 已可合的 queued merge 卡永远收不成 stale（实历 5 张）。
+  assert.match(block, /gateDetailOf/, "staleMerge 判 verify 段必须像 tide admit 一样接 gateDetailOf");
 });
 
 // ── inspect-reclaim-before-admit（tide-interrupted-task-resume 1.1）───────────

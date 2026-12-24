@@ -9,6 +9,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { VoiceCatalog } from "@/lib/voice";
+import { Select } from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
 
 export interface MemberRow {
   id: string;
@@ -68,23 +70,23 @@ export function RoomRoster({
       <span className="min-w-0 flex-1 truncate">{m.display}</span>
       <span className="flex shrink-0 items-center gap-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
         {m.kind === "user" && me && m.ref !== me.ref && active && (
-          <button type="button" className="text-[11px] text-primary hover:underline" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/call`, { target: m.ref })} data-testid={`zy-call-${m.ref}`}>
+          <Button variant="bare" type="button" className="text-[11px] text-primary hover:underline" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/call`, { target: m.ref })} data-testid={`zy-call-${m.ref}`}>
             {t("zhiyu.room.call")}
-          </button>
+          </Button>
         )}
         {m.kind === "facade" && me && m.onBehalfOf === me.ref && active && (
           m.presence === "on_duty" ? (
-            <button type="button" className="text-[11px] text-primary hover:underline" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/takeover`)} data-testid="zy-takeover">
+            <Button variant="bare" type="button" className="text-[11px] text-primary hover:underline" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/takeover`)} data-testid="zy-takeover">
               {t("zhiyu.room.takeOver")}
-            </button>
+            </Button>
           ) : (
-            <button type="button" className="text-[11px] text-primary hover:underline" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/handback`)} data-testid="zy-handback">
+            <Button variant="bare" type="button" className="text-[11px] text-primary hover:underline" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/handback`)} data-testid="zy-handback">
               {t("zhiyu.room.handBack")}
-            </button>
+            </Button>
           )
         )}
         {(m.kind === "agent" || m.kind === "facade") && isOwner && seatCatalog && active && (
-          <select
+          <Select unstyled
             className="h-7 max-w-[6rem] rounded border border-input bg-background px-1 text-[11px]"
             data-testid={`zy-seat-voice-${m.id}`}
             value={m.voice ? `${m.voice.model}|${m.voice.voice}` : ""}
@@ -102,12 +104,12 @@ export function RoomRoster({
                 {e.label}
               </option>
             ))}
-          </select>
+          </Select>
         )}
         {isOwner && m.id !== myMemberId && active && (
-          <button type="button" className="text-[11px] text-destructive hover:underline" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/remove`, { memberId: m.id })}>
+          <Button variant="bare" type="button" className="text-[11px] text-destructive hover:underline" onClick={() => void act(`/api/zhiyu/rooms/${roomId}/remove`, { memberId: m.id })}>
             {t("zhiyu.room.remove")}
-          </button>
+          </Button>
         )}
       </span>
     </li>
@@ -137,7 +139,7 @@ export function RoomRoster({
               {group(t("zhiyu.room.group.agents"), agents, "zy-roster-agents")}
               {guests.length ? (
                 <li key="grp-guests" className="pt-1">
-                  <button
+                  <Button variant="bare"
                     type="button"
                     className="mb-0.5 flex w-full items-center gap-1 px-1 text-[11px] text-muted-foreground/70 hover:text-foreground"
                     onClick={() => setGuestsOpen((v) => !v)}
@@ -146,7 +148,7 @@ export function RoomRoster({
                   >
                     <span aria-hidden="true">{guestsOpen ? "▾" : "▸"}</span>
                     {t("zhiyu.room.group.guests", { n: guests.length })}
-                  </button>
+                  </Button>
                   {guestsOpen ? <ul className="flex flex-col gap-0.5">{guests.map((m) => renderMember(m))}</ul> : null}
                 </li>
               ) : null}

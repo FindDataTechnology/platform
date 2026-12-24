@@ -14,6 +14,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IS_DESKTOP } from "@/lib/environment";
+import { Button } from "@/components/ui/button";
+import { Table } from "@/components/ui/table";
 
 interface LiveAgent {
   key: string;
@@ -250,7 +252,7 @@ export function FleetPage() {
                   </div>
                 ) : (
                   <div className="overflow-hidden rounded-md border border-border" data-testid="fleet-agents-table">
-                    <table className="w-full text-sm">
+                    <Table unstyled className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
                           <th className="px-3 py-2 font-medium">{t("fleet.live.agent")}</th>
@@ -273,7 +275,7 @@ export function FleetPage() {
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </Table>
                   </div>
                 )}
               </>
@@ -286,7 +288,7 @@ export function FleetPage() {
           <section data-testid="fleet-candidates">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-foreground">{t("fleet.local.candidatesTitle")}</h2>
-              <button
+              <Button variant="bare"
                 className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted"
                 onClick={() => {
                   void loadLocal();
@@ -295,7 +297,7 @@ export function FleetPage() {
                 data-testid="fleet-candidates-refresh"
               >
                 {t("fleet.catalog.refresh")}
-              </button>
+              </Button>
             </div>
 
             {actionError && (
@@ -362,7 +364,7 @@ export function FleetPage() {
                       )}
                       <div className="mt-3 flex gap-2">
                         {!c.deployed || !c.enabled ? (
-                          <button
+                          <Button variant="bare"
                             disabled={isBusy || (!c.deployed && atCapacity)}
                             title={!c.deployed && atCapacity ? t("fleet.local.capacityHint") : undefined}
                             className="flex-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
@@ -370,26 +372,26 @@ export function FleetPage() {
                             data-testid="fleet-candidate-deploy"
                           >
                             {c.deployed ? t("fleet.local.start") : t("fleet.local.deploy")}
-                          </button>
+                          </Button>
                         ) : (
-                          <button
+                          <Button variant="bare"
                             disabled={isBusy}
                             className="flex-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted disabled:opacity-60"
                             onClick={() => void act("stop", c)}
                             data-testid="fleet-candidate-stop"
                           >
                             {t("fleet.local.stop")}
-                          </button>
+                          </Button>
                         )}
                         {c.deployed && (
-                          <button
+                          <Button variant="bare"
                             disabled={isBusy}
                             className="rounded-md border border-border px-2 py-1 text-xs text-muted-foreground hover:bg-muted disabled:opacity-60"
                             onClick={() => void act("remove", c)}
                             data-testid="fleet-candidate-remove"
                           >
                             {t("fleet.local.remove")}
-                          </button>
+                          </Button>
                         )}
                       </div>
                     </div>
@@ -404,13 +406,13 @@ export function FleetPage() {
           <section data-testid="fleet-catalog">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-foreground">{t("fleet.catalog.title")}</h2>
-              <button
+              <Button variant="bare"
                 className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted"
                 onClick={() => void loadCloud()}
                 data-testid="fleet-catalog-refresh"
               >
                 {t("fleet.catalog.refresh")}
-              </button>
+              </Button>
             </div>
 
             {cloudCode ? (

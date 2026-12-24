@@ -39,6 +39,8 @@ import { SiteMark } from "./SiteMark";
 // The in-page conversation window (facet-market-conversation-surface 2.2):
 // the pack detail's chat step opens HERE, not on platform.finddatatech.cloud.
 import { ConversationWindow } from "./ConversationTranscript";
+// The #/chat entry (conversation-multi-agent-ux 2.4): mounts 壹座's ChatPage.
+import { ChatEntryView } from "./ChatEntryView";
 
 // Conditional views (add-facet-content-management): #/mine needs a signed-in
 // viewer, #/curate needs an admin — an unauthorized deep link falls back to
@@ -50,7 +52,7 @@ import { ConversationWindow } from "./ConversationTranscript";
 // the view level — anonymous viewers get login guidance per pane, so the
 // provider pane (browser-local) stays viewable and #/settings never bounces
 // to the intro landing.
-type View = "intro" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "mine" | "curate" | "studio" | "fleets" | "settings";
+type View = "intro" | "chat" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "mine" | "curate" | "studio" | "fleets" | "settings";
 
 /** Identity probe result, in THREE states, and the difference matters:
  *    undefined — the probe has not answered yet (paint nothing identity-gated)
@@ -65,6 +67,9 @@ type WhoamiUser = { email: string; groups: string[]; creator?: boolean; admin?: 
 
 const VIEW_HASH: Record<View, string> = {
   intro: "#/",
+  // conversation-multi-agent-ux 2.4: the conversation entry mounts 壹座's own
+  // ChatPage (through the `@` alias) — facet has no local copy.
+  chat: "#/chat",
   packs: "#/packs",
   // 详情页是 `<id>` 的地址，没有单一 hash；`go("packDetail")` 不该被调用
   // （两个入口都直接写 `#/packs/<id>`）。放进表里只为满足 Record 的完备性。
@@ -148,6 +153,9 @@ function viewFromHash(hash: string, user: WhoamiUser): View {
   // 否则 `#/packs/<id>` 会落到列表。
   if (path.startsWith("#/packs/") && path.length > "#/packs/".length) return "packDetail";
   if (path === "#/packs") return "packs";
+  // 对话入口（conversation-multi-agent-ux 2.4）：登录门在页内给同口径失败态
+  // （ChatEntryView 复用壹座的 loading/auth-error/login 三态），不在视图级退回 intro。
+  if (path === "#/chat") return "chat";
   // #/mcp 退役（unify-material-catalog-page 2.2）：旧地址不断，落到目录页的 MCP 页签。
   if (path === "#/mcp") return "catalog";
   if (path === "#/catalog") return "catalog";
@@ -498,7 +506,9 @@ export function App() {
       ? t("facetShell.entries.packs")
       // 领域详情与 packDetail 同理：它不是导航项，没有 entries.domainDetail 这个 key。
       // 落回「领域方案」的入口名，随后由 DomainDetailView 用领域标题覆盖。
-      : view === "domainDetail" ? t("facetShell.entries.domains") : t(`facetShell.${ns}.${view}`);
+      // chat 同理用既有 nav.chat（五语皆有），不新增 locale key。
+      : view === "domainDetail" ? t("facetShell.entries.domains")
+      : view === "chat" ? t("nav.chat") : t(`facetShell.${ns}.${view}`);
     document.title = `${label} · 谦面 Facet`;
   }, [view, packsView, t]);
 
@@ -520,6 +530,8 @@ export function App() {
   const tabs: View[] = [
     // Public entries: the browsing surfaces every visitor gets.
     "intro",
+    // 对话（conversation-multi-agent-ux 2.4）：公开入口，失败态在页内按壹座口径给。
+    "chat",
     "packs",
     "catalog",
     "domains",
@@ -578,7 +590,7 @@ export function App() {
                     : "border-transparent text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {t(`facetShell.entries.${id}`)}
+                {id === "chat" ? t("nav.chat") : t(`facetShell.entries.${id}`)}
               </button>
             ))}
           </nav>
@@ -635,6 +647,9 @@ export function App() {
           ) : (
             <>
           {view === "intro" && <EntryView signedIn={Boolean(user)} />}
+          {/* 对话面（conversation-multi-agent-ux 2.4）：同一 ChatPage，同 socket
+              会话后端；未登录/无 provider 的失败态由该页按壹座口径给。 */}
+          {view === "chat" && <ChatEntryView />}
           {view === "packs" && (
             <Container className="space-y-4">
               {/* One page-level h1 per view (the module's task name), the way

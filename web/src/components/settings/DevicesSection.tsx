@@ -16,6 +16,7 @@ import { MonitorSmartphone, RefreshCw, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { QrCode } from "@/components/settings/QrCode";
 import { useAuthStore, withReturnTo } from "@/hooks/useAuth";
+import { Button } from "@/components/ui/button";
 
 type MintState = "loading" | "ready" | "signed-out" | "unavailable" | "error";
 
@@ -158,14 +159,14 @@ export function DevicesSection() {
             <TriangleAlert className="h-3.5 w-3.5" aria-hidden="true" />
             {t("settings.devices.error")}
           </p>
-          <button
+          <Button variant="bare"
             type="button"
             onClick={() => void mint()}
             className="inline-flex items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-accent"
             data-testid="devices-mint-retry"
           >
             {t("settings.devices.retry")}
-          </button>
+          </Button>
         </div>
       ) : mintState === "loading" ? (
         <p className="text-xs text-muted-foreground">{t("settings.devices.loading")}</p>
@@ -196,7 +197,7 @@ export function DevicesSection() {
                   : t("settings.devices.expiresIn", { time: clock(secondsLeft) })}
               </span>
               <span className="text-xs leading-5 text-muted-foreground">{t("settings.devices.validity")}</span>
-              <button
+              <Button variant="bare"
                 type="button"
                 onClick={() => void mint()}
                 className="inline-flex items-center gap-1 rounded-md border border-input px-2 py-1 text-xs text-muted-foreground hover:bg-accent"
@@ -204,7 +205,7 @@ export function DevicesSection() {
               >
                 <RefreshCw className="h-3 w-3" aria-hidden="true" />
                 {t("settings.devices.refresh")}
-              </button>
+              </Button>
             </div>
           </div>
           <p className="text-xs leading-5 text-muted-foreground">{t("settings.devices.typeHint")}</p>
@@ -227,7 +228,7 @@ export function DevicesSection() {
             <p className="flex items-center gap-1.5 text-xs leading-5 text-muted-foreground">
               <TriangleAlert className="h-3.5 w-3.5" aria-hidden="true" />
               {t("settings.devices.listError")}
-              <button
+              <Button variant="bare"
                 type="button"
                 onClick={() => void loadDevices()}
                 className="ml-1 inline-flex items-center gap-1 rounded-md border border-input px-2 py-0.5 text-xs text-muted-foreground hover:bg-accent"
@@ -235,7 +236,7 @@ export function DevicesSection() {
               >
                 <RefreshCw className="h-3 w-3" aria-hidden="true" />
                 {t("settings.devices.retry")}
-              </button>
+              </Button>
             </p>
           ) : devices.filter((d) => d.kind !== "steward").length === 0 ? (
             <p className="text-xs leading-5 text-muted-foreground" data-testid="devices-empty">
@@ -264,32 +265,32 @@ export function DevicesSection() {
                 {confirmingId === d.deviceId ? (
                   <div className="flex items-center gap-2" data-testid="device-revoke-confirming">
                     <span className="text-xs text-muted-foreground">{t("settings.devices.revokeConfirm")}</span>
-                    <button
+                    <Button variant="bare"
                       type="button"
                       onClick={() => void revoke(d.deviceId)}
                       className="rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1 text-xs font-medium text-destructive hover:bg-destructive/20"
                       data-testid="device-revoke-confirm"
                     >
                       {t("settings.devices.revoke")}
-                    </button>
-                    <button
+                    </Button>
+                    <Button variant="bare"
                       type="button"
                       onClick={() => setConfirmingId(null)}
                       className="rounded-md border border-input px-2 py-1 text-xs text-muted-foreground hover:bg-accent"
                       data-testid="device-revoke-cancel"
                     >
                       {t("settings.devices.cancel")}
-                    </button>
+                    </Button>
                   </div>
                 ) : (
-                  <button
+                  <Button variant="bare"
                     type="button"
                     onClick={() => setConfirmingId(d.deviceId)}
                     className="rounded-md border border-input px-2 py-1 text-xs text-muted-foreground hover:bg-accent"
                     data-testid="device-revoke"
                   >
                     {t("settings.devices.revoke")}
-                  </button>
+                  </Button>
                 )}
               </div>
             ))

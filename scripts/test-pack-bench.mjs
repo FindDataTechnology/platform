@@ -398,3 +398,79 @@ test("a matching digest is bound", async (t) => {
   });
   assert.equal(item.status, "bound");
 });
+
+// ── bench.ontology 事件层契约（openspec: add-bench-ontology-event-awareness）──
+
+const VALID_ONTOLOGY = {
+  event_types: ["hearing", "verdict"],
+  write_gate: "validate_event",
+  participant_relation_kinds: ["actor_of", "affects"],
+};
+const WITH_ONTOLOGY = { ...VALID_USE, ontology: VALID_ONTOLOGY };
+
+test("ontology: 完整事件契约通过校验", () => {
+  assert.deepEqual(validateBench(WITH_ONTOLOGY), []);
+  assert.deepEqual(validatePackManifest({ name: "demo", description: "d", skills: [{ name: "s", description: "d", content: "# s" }], bench: WITH_ONTOLOGY }), []);
+});
+
+test("ontology: 缺 event_types 被拒并点名 path=bench.ontology.event_types", () => {
+  const { event_types, ...rest } = VALID_ONTOLOGY;
+  const errors = validateBench({ ...VALID_USE, ontology: rest });
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0].code, "bench_ontology_event_layer_missing");
+  assert.equal(errors[0].path, "bench.ontology.event_types");
+  assert.match(errors[0].error, /缺事件层/);
+});
+
+test("ontology: 缺 write_gate 被拒并点名 path=bench.ontology.write_gate", () => {
+  const { write_gate, ...rest } = VALID_ONTOLOGY;
+  const errors = validateBench({ ...VALID_USE, ontology: rest });
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0].code, "bench_ontology_event_layer_missing");
+  assert.equal(errors[0].path, "bench.ontology.write_gate");
+  assert.match(errors[0].error, /缺事件层/);
+});
+
+test("ontology: participant_relation_kinds 缺 affects 被拒并指名", () => {
+  const errors = validateBench({ ...VALID_USE, ontology: { ...VALID_ONTOLOGY, participant_relation_kinds: ["actor_of"] } });
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0].code, "bench_ontology_event_layer_missing");
+  assert.equal(errors[0].path, "bench.ontology.participant_relation_kinds");
+  assert.match(errors[0].error, /缺事件层/);
+  assert.match(errors[0].error, /affects/);
+});
+
+test("ontology: 只写实体与关系未提事件层被拒（不许后续再补）", () => {
+  const errors = validateBench({
+    ...VALID_USE,
+    ontology: { entity_types: ["company"], relation_kinds: ["belongs_to"] },
+  });
+  assert.equal(errors.length, 3);
+  assert.ok(errors.every((e) => e.code === "bench_ontology_event_layer_missing"));
+  const paths = errors.map((e) => e.path).sort();
+  assert.deepEqual(paths, ["bench.ontology.event_types", "bench.ontology.participant_relation_kinds", "bench.ontology.write_gate"]);
+  assert.ok(errors.every((e) => /缺事件层/.test(e.error)));
+});
+
+test("ontology: 既有不含 ontology 的 bench 声明逐字段不回归", () => {
+  assert.deepEqual(validateBench(VALID_USE), []);
+  assert.deepEqual(validateBench(VALID_FORK), []);
+  assert.deepEqual(validateBench(VALID_SHARE), []);
+  // 负例仍走旧码头
+  assert.equal(validateBench({ ...VALID_USE, store: { home: "postgres://db/x" } })[0].code, "bench_store_home_addressed");
+});
+
+test("ontology: 契约外的键被点名（bench_ontology_key_unknown），不静默忽略", () => {
+  const errors = validateBench({ ...VALID_USE, ontology: { ...VALID_ONTOLOGY, event_kind: "event" } });
+  assert.ok(errors.some((e) => e.code === "bench_ontology_key_unknown" && e.path === "bench.ontology.event_kind"));
+});
+
+test("ontology: manifest 级校验透传同一错误码与 path", () => {
+  const errors = validatePackManifest({
+    name: "demo", description: "d", skills: [{ name: "s", description: "d", content: "# s" }],
+    bench: { ...VALID_USE, ontology: { entity_types: ["company"] } },
+  });
+  const hit = errors.filter((e) => e.code === "bench_ontology_event_layer_missing");
+  assert.equal(hit.length, 3);
+  assert.ok(hit.some((e) => e.entry === "bench.ontology.event_types"));
+});

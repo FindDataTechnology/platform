@@ -16,6 +16,8 @@ import {
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ExternalInstallDialog } from "@/components/extensions/ExternalInstallDialog";
 import { Icon } from "@/components/ui/icon";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 const LicenseChip = ({ state, licenseText }: { state: ExternalSkillEntry["licenseState"]; licenseText: string | null }) => {
   const { t } = useTranslation();
@@ -104,7 +106,7 @@ export function ExternalSourceTab() {
           <p className="mt-1 text-xs text-muted-foreground">{t("extensions.external.subtitle")}</p>
         </div>
         <div className="flex gap-2">
-          <input
+          <Input unstyled
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -114,13 +116,13 @@ export function ExternalSourceTab() {
             className="h-8 w-64 rounded-md border border-input bg-background px-3 text-sm"
             data-testid="external-source-search"
           />
-          <button
+          <Button variant="bare"
             onClick={() => void runSearch(query)}
             disabled={loading || !query.trim()}
             className="h-8 rounded-md bg-primary px-3 text-sm text-primary-foreground disabled:opacity-50"
           >
             {loading ? t("common.loading") : t("extensions.external.searchButton")}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -150,7 +152,7 @@ export function ExternalSourceTab() {
             {group.failed && <span className="text-xs text-destructive">{t("extensions.external.sourceFailed")}</span>}
           </div>
           {group.entries.map((entry) => (
-            <button
+            <Button variant="bare"
               key={`${entry.source}:${entry.id}`}
               onClick={() => void openDetail(entry)}
               className="flex w-full flex-col items-start gap-1 rounded-lg border border-border p-3 text-left transition-colors hover:bg-accent/50"
@@ -184,7 +186,7 @@ export function ExternalSourceTab() {
                   </span>
                 ))}
               </div>
-            </button>
+            </Button>
           ))}
         </div>
       ))}
@@ -233,13 +235,13 @@ export function ExternalSourceTab() {
                   always passes through the consent panel (never installs from
                   here directly) and the server refuses an unconfirmed call
                   regardless of what the UI would have shown. */}
-              <button
+              <Button variant="bare"
                 onClick={() => setInstallTarget({ source: detail.source, slug: detail.id })}
                 className="h-9 w-full rounded-md bg-primary text-sm text-primary-foreground"
                 data-testid="external-install-button"
               >
                 {t("extensions.external.install.button")}
-              </button>
+              </Button>
             </div>
           )}
         </DialogContent>

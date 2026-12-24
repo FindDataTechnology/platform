@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Compass, Copy, Download, ExternalLink, Loader2 } from "lucide-react";
 import { packLabels, domainTrialPrompt, type DomainPayload } from "@/lib/domainsRender";
 import { installPack, listInstalledPacks, listPacks, subscribePack } from "@/lib/packs-api";
+import { Button } from "@/components/ui/button";
 
 const SANDBOX = "https://demo.finddatatech.cloud";
 
@@ -149,21 +150,21 @@ export function DomainGuide({ domainId, onPrefill, showSolutionLink = false }: {
       {prompt ? (
         <div className="mt-3 flex flex-wrap items-stretch gap-2">
           <code className="min-w-0 flex-1 rounded-md border border-border bg-background p-2 font-mono text-xs leading-5">{pick(demo?.prompt, demo?.prompt_en) || prompt}</code>
-          <button
+          <Button variant="bare"
             type="button"
             onClick={() => onPrefill(prompt)}
             className="rounded-md border border-border px-3 text-xs hover:border-primary/50"
           >
             {zh ? "填入输入框" : "Use this request"}
-          </button>
-          <button
+          </Button>
+          <Button variant="bare"
             type="button"
             aria-label={zh ? "复制请求" : "Copy request"}
             onClick={() => navigator.clipboard?.writeText(prompt).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1400); }, () => {})}
             className="rounded-md border border-border px-3 text-xs hover:border-primary/50"
           >
             <Copy className="mr-1 inline h-3 w-3" />{copied ? (zh ? "已复制" : "Copied") : (zh ? "复制" : "Copy")}
-          </button>
+          </Button>
         </div>
       ) : null}
 
@@ -198,7 +199,7 @@ export function DomainGuide({ domainId, onPrefill, showSolutionLink = false }: {
               {zh ? `已装：${pack.name}` : `Installed: ${pack.name}`}
             </span>
           ) : packState === "ready" && pack ? (
-            <button
+            <Button variant="bare"
               type="button"
               onClick={() => void installDomainPack()}
               data-testid="domain-pack-install"
@@ -206,20 +207,20 @@ export function DomainGuide({ domainId, onPrefill, showSolutionLink = false }: {
             >
               <Download className="h-3 w-3" />
               {zh ? `安装 ${pack.name}` : `Install ${pack.name}`}
-            </button>
+            </Button>
           ) : packState === "installing" || packState === "resolving" ? (
             <span className="inline-flex items-center gap-1 text-muted-foreground">
               <Loader2 className="h-3 w-3 animate-spin" />
               {zh ? "正在准备套装…" : "Preparing the bundle…"}
             </span>
           ) : packState === "confirm" && pack ? (
-            <button
+            <Button variant="bare"
               type="button"
               onClick={() => void installDomainPack(true)}
               className="rounded-md border border-primary/40 px-3 py-1 text-xs text-primary hover:bg-primary/5"
             >
               {zh ? "确认安装（含脚本文件）" : "Confirm install (includes scripts)"}
-            </button>
+            </Button>
           ) : packState === "failed" ? (
             <span className="text-muted-foreground" data-testid="domain-pack-unavailable">
               {zh

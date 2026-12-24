@@ -643,7 +643,7 @@ async function main() {
       return { taskId: line.slice(0, i), changeId: line.slice(i + 1) };
     });
     if (cards.length) {
-      const { collectAcrossWaves } = await import("./tide.mjs");
+      const { collectAcrossWaves, latestGateEvent } = await import("./tide.mjs");
       const { mergeGateFor } = await import("../server/tide-task-plan.js");
       const { loadCommitmentGate } = await import("../lib/commitment-chain-store.js");
       const ledger = await import("../lib/wave-ledger.js");
@@ -662,7 +662,18 @@ async function main() {
           // 同一把尺子：admit 的 A7 硬闸（tide-commitment-chain-gate）也在这里判，
           // 否则「admission NOW passes」会把被缺链挡住的 merge 卡误收成 stale。
           const commitment = loadCommitmentGate(changeId);
-          const result = mergeGateFor({ changeId, tasks, reviews, recordEvent: null, commitment });
+          // 与 `tide admit` 同口径的 verify 回退证据（2026-12-24）：combined 判官卡
+          // （--review-verify）的 verify 段证据只存在它的 task.gate 事件里，不传
+          // gateDetailOf 时 mergeGateFor 永远判 missing:["verify"] → 这类 change 的
+          // queued merge 卡永远不会被 inspect 收成 stale（实历 5 张 35h 卡死）。
+          const gateDetails = new Map();
+          for (const t of tasks.filter((x) => (x.kind ?? "implement") === "implement" || String(x.taskId ?? "").endsWith("--review-verify"))) {
+            gateDetails.set(t.taskId, latestGateEvent(ledger.listTaskEvents(t.taskId, { kinds: ["task.gate", "task.requeue"] })));
+          }
+          const result = mergeGateFor({
+            changeId, tasks, reviews, recordEvent: null, commitment,
+            gateDetailOf: (taskId) => gateDetails.get(taskId) ?? null,
+          });
           ok = result?.ok === true && Array.isArray(result?.missing) && result.missing.length === 0;
         } catch { /* cannot judge this change → leave the card as it is */ continue; }
         if (!ok) continue;

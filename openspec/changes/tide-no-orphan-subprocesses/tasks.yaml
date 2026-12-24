@@ -1,0 +1,104 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-no-orphan-subprocesses
+    files:
+      - packages/facet-acceptance/src/process-tree.js
+      - packages/facet-acceptance/src/process-tree.test.mjs
+    acceptance:
+      - id: process-tree-tests-green
+        kind: command-succeeds
+        command: node --test packages/facet-acceptance/src/process-tree.test.mjs
+      - id: process-tree-api-present
+        kind: command-succeeds
+        command: node -e "import('./packages/facet-acceptance/src/process-tree.js').then(m=>{if(typeof m.runProcessTreeSync!=='function')throw new Error('missing runProcessTreeSync')})"
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-no-orphan-subprocesses
+    needs: ["1.1"]
+    files:
+      - packages/facet-acceptance/src/acceptance.js
+      - facet/acceptance/acceptance.js
+      - scripts/test-acceptance-process-tree.mjs
+    acceptance:
+      - id: acceptance-orphan-regression-green
+        kind: command-succeeds
+        command: node --test --test-name-pattern="acceptance command timeout kills descendant tree" scripts/test-acceptance-process-tree.mjs
+      - id: acceptance-existing-tests-green
+        kind: command-succeeds
+        command: node --test packages/facet-acceptance/src/acceptance.test.mjs test/acceptance-command-spelling.test.mjs
+    cls: codeable
+
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: tide-no-orphan-subprocesses
+    needs: ["1.1"]
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-tide-auto-regate-orphans.mjs
+    acceptance:
+      - id: auto-regate-orphan-regression-green
+        kind: command-succeeds
+        command: node --test --test-name-pattern="auto-regate timeout kills process tree" scripts/test-tide-auto-regate-orphans.mjs
+      - id: auto-regate-existing-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-auto-regate.mjs
+    cls: codeable
+
+  - id: "1.4"
+    kind: implement
+    role: tide-implementer
+    change: tide-no-orphan-subprocesses
+    needs: ["1.3"]
+    files:
+      - scripts/tide-run-backlog.mjs
+      - lib/tide-runner-lifecycle.js
+      - scripts/test-runner-exit-child-cleanup.mjs
+    acceptance:
+      - id: runner-exit-cleanup-regression-green
+        kind: command-succeeds
+        command: node --test --test-name-pattern="runner exit kills active turn tree" scripts/test-runner-exit-child-cleanup.mjs
+      - id: steward-probe-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-steward-probe.mjs
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-no-orphan-subprocesses
+    needs: ["1.2", "1.4"]
+    files:
+      - openspec/changes/tide-no-orphan-subprocesses/notes/2026-12-22-review.md
+    acceptance:
+      - id: all-orphan-tests-green
+        kind: command-succeeds
+        command: node --test packages/facet-acceptance/src/process-tree.test.mjs scripts/test-acceptance-process-tree.mjs scripts/test-tide-auto-regate-orphans.mjs scripts/test-runner-exit-child-cleanup.mjs
+      - id: review-note
+        kind: file-contains
+        target: openspec/changes/tide-no-orphan-subprocesses/notes/2026-12-22-review.md
+        expect: 判据
+      - id: openspec-strict-review
+        kind: command-succeeds
+        command: openspec validate tide-no-orphan-subprocesses --strict
+    cls: codeable
+
+  - id: "2.2"
+    kind: verify
+    role: tide-verifier
+    change: tide-no-orphan-subprocesses
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: openspec-strict-verify
+        kind: command-succeeds
+        command: openspec validate tide-no-orphan-subprocesses --strict
+      - id: orphan-regressions-green
+        kind: command-succeeds
+        command: node --test packages/facet-acceptance/src/process-tree.test.mjs scripts/test-acceptance-process-tree.mjs scripts/test-tide-auto-regate-orphans.mjs scripts/test-runner-exit-child-cleanup.mjs
+    cls: codeable

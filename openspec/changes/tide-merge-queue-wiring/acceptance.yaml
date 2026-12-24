@@ -1,0 +1,17 @@
+# us-tide-merge-queue-preview-ci 实时接线验收：A1 预览绿原子落 main / 预览红只退该批；A2 main 红只报 main + fix-ci；A3 策略生效与事件可读。
+scenarios:
+  - story: us-tide-merge-queue-preview-ci
+    scenario: A1
+    kind: command-succeeds
+    command: node --test scripts/test-tide-merge-queue-preview-ci.mjs
+    expect: "pass"
+  - story: us-tide-merge-queue-preview-ci
+    scenario: A2
+    kind: command-succeeds
+    command: node --test scripts/test-tide-merge-queue-preview-ci.mjs
+    expect: "pass"
+  - story: us-tide-merge-queue-preview-ci
+    scenario: A3
+    kind: command-succeeds
+    command: node --test scripts/test-tide-merge-queue-preview-ci.mjs
+    expect: "pass"

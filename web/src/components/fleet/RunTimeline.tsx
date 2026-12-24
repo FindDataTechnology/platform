@@ -28,6 +28,8 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { StatusPill } from "@/components/ui/status-pill";
 import { useFleetStore } from "@/store/fleet-store";
+import { Select } from "@/components/ui/select";
+import { Range } from "@/components/ui/range";
 
 const PAGE = 20;
 const LANE_H = 34;
@@ -245,7 +247,7 @@ export function RunTimeline({ fleetId, memberTitles }: { fleetId: string; member
       <div className="mt-2 flex flex-col gap-3">
         {error ? <p className="text-xs text-destructive">{error}</p> : null}
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <select
+          <Select unstyled
             aria-label={t("fleets.runs.filterStatus")}
             className="rounded-md border border-border bg-card px-2 py-1"
             value={status}
@@ -261,8 +263,8 @@ export function RunTimeline({ fleetId, memberTitles }: { fleetId: string; member
                 {t(`fleets.runs.status.${s}`)}
               </option>
             ))}
-          </select>
-          <select
+          </Select>
+          <Select unstyled
             aria-label={t("fleets.runs.filterSource")}
             className="rounded-md border border-border bg-card px-2 py-1"
             value={source}
@@ -278,14 +280,14 @@ export function RunTimeline({ fleetId, memberTitles }: { fleetId: string; member
                 {t(`fleets.runs.source.${s}`)}
               </option>
             ))}
-          </select>
+          </Select>
           <span className="text-muted-foreground" data-testid="runs-total">
             {total}
           </span>
           {/* Post filter (client-side over the loaded page): the operator's
               most common question is "what did THIS post run?", and scans a
               page of mixed-post runs badly. */}
-          <select
+          <Select unstyled
             aria-label={t("fleets.runs.filterMember")}
             className="rounded-md border border-border bg-card px-2 py-1"
             value={memberFilter}
@@ -298,10 +300,10 @@ export function RunTimeline({ fleetId, memberTitles }: { fleetId: string; member
                 {name}
               </option>
             ))}
-          </select>
+          </Select>
           {pages > 1 ? (
             <span className="ml-auto flex items-center gap-1">
-              <button
+              <Button variant="bare"
                 type="button"
                 className="rounded-md border border-border px-2 py-0.5 disabled:opacity-40"
                 disabled={offset === 0}
@@ -309,11 +311,11 @@ export function RunTimeline({ fleetId, memberTitles }: { fleetId: string; member
                 data-testid="runs-prev"
               >
                 ‹
-              </button>
+              </Button>
               <span className="text-muted-foreground">
                 {Math.floor(offset / PAGE) + 1}/{pages}
               </span>
-              <button
+              <Button variant="bare"
                 type="button"
                 className="rounded-md border border-border px-2 py-0.5 disabled:opacity-40"
                 disabled={offset + PAGE >= total}
@@ -321,7 +323,7 @@ export function RunTimeline({ fleetId, memberTitles }: { fleetId: string; member
                 data-testid="runs-next"
               >
                 ›
-              </button>
+              </Button>
             </span>
           ) : null}
         </div>
@@ -333,7 +335,7 @@ export function RunTimeline({ fleetId, memberTitles }: { fleetId: string; member
         ) : (
           <div className="flex flex-col gap-1" data-testid="runs-list">
             {visibleRuns.map((r) => (
-              <button
+              <Button variant="bare"
                 type="button"
                 key={r.runId}
                 onClick={() => setSelected(r.runId === selected ? null : r.runId)}
@@ -362,7 +364,7 @@ export function RunTimeline({ fleetId, memberTitles }: { fleetId: string; member
                   {r.turns}
                 </span>
                 <span className="text-muted-foreground">{fmtTok(r.usage)} tok</span>
-              </button>
+              </Button>
             ))}
           </div>
         )}
@@ -495,8 +497,7 @@ export function RunTimeline({ fleetId, memberTitles }: { fleetId: string; member
 
             <div className="flex items-center gap-2 text-xs">
               <span className="text-muted-foreground">{t("fleets.runs.replay")}</span>
-              <input
-                type="range"
+              <Range unstyled
                 min={0}
                 max={100}
                 step={0.1}

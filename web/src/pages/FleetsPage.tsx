@@ -29,7 +29,8 @@ import { objectUrl, parseFocus } from "@/lib/object-links";
 import { ObjectSummary } from "@/components/fleet/ObjectSummary";
 import { PublishTeamCardDialog } from "@/components/fleet/PublishTeamCardDialog";
 import { TeamApprovalsDialog } from "@/components/fleet/TeamApprovalsDialog";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input";;
 import { Button } from "@/components/ui/button";
 import { showToast } from "@/components/ui/toast";
 import { OwnerBoardStrip } from "@/components/fleet/OwnerBoardStrip";
@@ -41,7 +42,7 @@ import { FleetCapabilityPanel } from "@/components/fleet/FleetCapabilityPanel";
 import { TeamProfileRail } from "@/components/fleet/TeamProfileRail";
 import { FleetStructureTree } from "@/components/fleet/FleetStructureTree";
 import { FleetOrchestrationPanel } from "@/components/fleet/FleetOrchestrationPanel";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -959,7 +960,7 @@ export function FleetsPage() {
   const archivedShown = archivedOpen || selected?.state === "archived";
 
   const fleetCard = (f: FleetRow) => (
-    <button
+    <Button variant="bare"
       key={f.id}
       type="button"
       data-testid={`fleet-card-${f.id}`}
@@ -977,7 +978,7 @@ export function FleetsPage() {
       <span className="text-xs text-muted-foreground">
         {t("fleets.membersCount", { count: f.memberCount ?? 0 })}
       </span>
-    </button>
+    </Button>
   );
 
   // Hub context for the copilot dock (add-teams-hub-formation-board 3.1): the
@@ -1018,7 +1019,7 @@ export function FleetsPage() {
               const active = selectedId ? sourceView : hubView;
               const isActive = entry.key === "directory" ? false : active === entry.view;
               return (
-                <button
+                <Button variant="bare"
                   key={entry.key}
                   type="button"
                   data-testid={entry.testId}
@@ -1035,7 +1036,7 @@ export function FleetsPage() {
                   }`}
                 >
                   {t(entry.label)}
-                </button>
+                </Button>
               );
             })}
           </nav>
@@ -1062,13 +1063,13 @@ export function FleetsPage() {
         >
           {fleets.length > 0 ? (
             <>
-              <input
+              <Input recipe="field.xs"
                 value={fleetQuery}
                 onChange={(e) => setFleetQuery(e.target.value)}
                 placeholder={t("fleets.searchPlaceholder")}
                 aria-label={t("fleets.searchPlaceholder")}
                 data-testid="fleet-search"
-                className="mb-2 w-full rounded-md border border-border bg-background px-2 py-1 text-xs outline-none focus:border-primary"
+                className="mb-2"
               />
               {visibleLive.map((f) => fleetCard(f))}
               {fleetQ && visibleLive.length === 0 && visibleArchived.length === 0 ? (
@@ -1076,7 +1077,7 @@ export function FleetsPage() {
               ) : null}
               {visibleArchived.length > 0 ? (
                 <div className="mt-2 border-t border-border pt-2" data-testid="fleets-archived-group">
-                  <button
+                  <Button variant="bare"
                     type="button"
                     onClick={() => setArchivedOpen((v) => !v)}
                     aria-expanded={archivedShown}
@@ -1089,7 +1090,7 @@ export function FleetsPage() {
                       <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
                     )}
                     <span className="truncate">{t("fleets.archivedGroup", { count: visibleArchived.length })}</span>
-                  </button>
+                  </Button>
                   {archivedShown ? <div className="mt-2">{visibleArchived.map((f) => fleetCard(f))}</div> : null}
                 </div>
               ) : null}
@@ -1228,24 +1229,24 @@ export function FleetsPage() {
                           {t("fleets.decisions.waitingBadge", { count: detail.openDecisions ?? detail.decisions.length })}
                         </a>
                       ) : (
-                        <button
+                        <Button variant="bare"
                           type="button"
                           data-testid="decisions-open"
                           className="rounded-md border border-destructive/40 bg-destructive/5 px-2 py-1 text-xs text-destructive"
                           onClick={() => setDecisionsOpen(true)}
                         >
                           {t("fleets.decisions.waitingBadge", { count: detail.openDecisions })}
-                        </button>
+                        </Button>
                       )
                     ) : (
-                      <button
+                      <Button variant="bare"
                         type="button"
                         data-testid="decisions-open"
                         className="rounded-md border border-border px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
                         onClick={() => setDecisionsOpen(true)}
                       >
                         {t("fleets.decisions.cleared")}
-                      </button>
+                      </Button>
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -1268,27 +1269,27 @@ export function FleetsPage() {
                             {t("fleets.more")}
                           </summary>
                           <div className="absolute right-0 z-30 mt-1 flex w-56 flex-col rounded-md border border-border bg-background p-1 shadow-lg">
-                            <button type="button" className="rounded px-2 py-1.5 text-left text-xs hover:bg-muted" data-testid="fleet-publish-card" onClick={() => setPublishOpen(true)}>
+                            <Button variant="bare" type="button" className="rounded px-2 py-1.5 text-left text-xs hover:bg-muted" data-testid="fleet-publish-card" onClick={() => setPublishOpen(true)}>
                               {t("teamCard.open")}
-                            </button>
-                            <button type="button" className="rounded px-2 py-1.5 text-left text-xs hover:bg-muted" data-testid="fleet-console-open" onClick={() => navigate(`/fleets/${encodeURIComponent(selected.id)}/console`)}>
+                            </Button>
+                            <Button variant="bare" type="button" className="rounded px-2 py-1.5 text-left text-xs hover:bg-muted" data-testid="fleet-console-open" onClick={() => navigate(`/fleets/${encodeURIComponent(selected.id)}/console`)}>
                               {t("console.title")}
-                            </button>
-                            <button type="button" className="rounded px-2 py-1.5 text-left text-xs hover:bg-muted" data-testid="fleet-call-approvals" onClick={() => setApprovalsOpen(true)}>
+                            </Button>
+                            <Button variant="bare" type="button" className="rounded px-2 py-1.5 text-left text-xs hover:bg-muted" data-testid="fleet-call-approvals" onClick={() => setApprovalsOpen(true)}>
                               {t("teamApprovals.open")}
-                            </button>
-                            <button type="button" className="rounded px-2 py-1.5 text-left text-xs hover:bg-muted" data-testid="fleet-export-template" onClick={() => void exportTemplate(selected.id)}>
+                            </Button>
+                            <Button variant="bare" type="button" className="rounded px-2 py-1.5 text-left text-xs hover:bg-muted" data-testid="fleet-export-template" onClick={() => void exportTemplate(selected.id)}>
                               {t("fleets.ops.export")}
-                            </button>
-                            <button type="button" className="rounded px-2 py-1.5 text-left text-xs hover:bg-muted" data-testid="fleet-promote-to-studio" onClick={() => setPromoteOpen(true)}>
+                            </Button>
+                            <Button variant="bare" type="button" className="rounded px-2 py-1.5 text-left text-xs hover:bg-muted" data-testid="fleet-promote-to-studio" onClick={() => setPromoteOpen(true)}>
                               {t("fleets.ops.promote")}
-                            </button>
-                            <button type="button" className="rounded px-2 py-1.5 text-left text-xs hover:bg-muted" onClick={() => setConfirmOps({ kind: "archive", id: selected.id, label: selected.name ?? selected.id })}>
+                            </Button>
+                            <Button variant="bare" type="button" className="rounded px-2 py-1.5 text-left text-xs hover:bg-muted" onClick={() => setConfirmOps({ kind: "archive", id: selected.id, label: selected.name ?? selected.id })}>
                               {t("fleets.ops.archive")}
-                            </button>
-                            <button type="button" className="rounded px-2 py-1.5 text-left text-xs text-destructive hover:bg-muted" onClick={() => setConfirmOps({ kind: "dissolve", id: selected.id, label: selected.name ?? selected.id })}>
+                            </Button>
+                            <Button variant="bare" type="button" className="rounded px-2 py-1.5 text-left text-xs text-destructive hover:bg-muted" onClick={() => setConfirmOps({ kind: "dissolve", id: selected.id, label: selected.name ?? selected.id })}>
                               {t("fleets.ops.dissolve")}
-                            </button>
+                            </Button>
                           </div>
                         </details>
                       </>
@@ -1367,7 +1368,7 @@ export function FleetsPage() {
                     <span title={t("fleets.hints.vacant")} className="rounded-full bg-destructive/15 px-2 py-0.5 text-destructive">{t("fleets.health.vacant")}: {detail.health.vacant}</span>
                     <span title={t("fleets.hints.passive")} className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">{t("fleets.health.passive")}: {detail.health.passive}</span>
                     {detail.health.failing ? (
-                      <button
+                      <Button variant="bare"
                         type="button"
                         onClick={() => setFailuresOnly((v) => !v)}
                         title={t("fleets.health.failureGroups.jump")}
@@ -1375,7 +1376,7 @@ export function FleetsPage() {
                         data-testid="fleet-health-failing"
                       >
                         {t("fleets.health.failing")}: {detail.health.failing}
-                      </button>
+                      </Button>
                     ) : null}
                   </div>
                 ) : null}
@@ -1448,7 +1449,7 @@ export function FleetsPage() {
                     {design ? (
                       <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-primary/40 bg-primary/5 p-2 text-xs" data-testid="design-panel">
                         <span className="rounded-full bg-primary/15 px-2 py-0.5 text-primary">{t("fleets.design.on")}</span>
-                        <select
+                        <Select unstyled
                           aria-label={t("fleets.design.edgeKind")}
                           className="rounded-md border border-border bg-card px-2 py-1"
                           value={newEdgeKind}
@@ -1460,11 +1461,11 @@ export function FleetsPage() {
                               {t(`fleets.orch.edge.${k}`)}
                             </option>
                           ))}
-                        </select>
+                        </Select>
                         {removedEdgeKeys.length > 0 ? (
                           <span className="text-muted-foreground">{t("fleets.design.removed", { n: removedEdgeKeys.length })}</span>
                         ) : null}
-                        <input
+                        <Input unstyled
                           type="number"
                           min={1}
                           placeholder={t("fleets.inspector.concurrency")}
@@ -1474,7 +1475,7 @@ export function FleetsPage() {
                           onChange={(e) => setFleetConcDraft(e.target.value)}
                           data-testid="design-concurrency"
                         />
-                        <select
+                        <Select unstyled
                           aria-label={t("fleets.inspector.workbench")}
                           className="rounded-md border border-border bg-card px-2 py-1"
                           value={fleetWbDraft ?? detail.orchestration?.constraints?.workbench ?? ""}
@@ -1484,7 +1485,7 @@ export function FleetsPage() {
                           <option value="">{t("fleets.inspector.concurrencyInherit")}</option>
                           <option value="off">{t("fleets.inspector.workbenchOff")}</option>
                           <option value="auto">{t("fleets.inspector.workbenchAuto")}</option>
-                        </select>
+                        </Select>
                         {dryRun && !dryRun.ok ? (
                           <span className="text-destructive" data-testid="design-errors">
                             {(dryRun.errors ?? []).map((e) => e.error).join("; ")}
@@ -1620,7 +1621,7 @@ export function FleetsPage() {
                         <>
                           <FleetCapabilityPanel fleetId={detail.fleet.id} />
                           <FleetCredentialPack fleetId={detail.fleet.id} />
-                          <button
+                          <Button variant="bare"
                             type="button"
                             className="w-full rounded-md border border-border px-2 py-1.5 text-left text-xs hover:bg-muted disabled:opacity-50"
                             data-testid="cockpit-team-memory"
@@ -1629,7 +1630,7 @@ export function FleetsPage() {
                             onClick={() => setTeamMemoryOpen(true)}
                           >
                             {t("fleets.rail.memory")}
-                          </button>
+                          </Button>
                         </>
                       ),
                       showcase: (
@@ -1662,14 +1663,14 @@ export function FleetsPage() {
                               {t("fleets.rail.notPublished")}
                             </p>
                           )}
-                          <button
+                          <Button variant="bare"
                             type="button"
                             className="w-full rounded-md border border-border px-2 py-1.5 text-left text-xs hover:bg-muted"
                             data-testid="cockpit-console-link"
                             onClick={() => navigate(`/fleets/${encodeURIComponent(detail.fleet.id)}/console`)}
                           >
                             {t("fleets.rail.console")}
-                          </button>
+                          </Button>
                         </>
                       ),
                     }}
@@ -1678,7 +1679,7 @@ export function FleetsPage() {
 
                 {/* ── ③ 回合与产出（默认折叠为一行摘要） ───────────────── */}
                 <footer className="shrink-0 border-t border-border pt-2" data-testid="cockpit-footer">
-                  <button
+                  <Button variant="bare"
                     type="button"
                     className="flex w-full items-center justify-between text-left text-xs text-muted-foreground"
                     data-testid="cockpit-footer-toggle"
@@ -1687,7 +1688,7 @@ export function FleetsPage() {
                   >
                     <span>{t("fleets.cockpitFooter")}</span>
                     <span>{cockpitFooterOpen ? t("fleets.collapse") : t("fleets.expand")}</span>
-                  </button>
+                  </Button>
                   {cockpitFooterOpen ? (
                     <div className="mt-2 space-y-3">
                       <Suspense
@@ -1714,13 +1715,13 @@ export function FleetsPage() {
                                   {row.latestReport ? row.latestReport.summary : t("fleets.stream.noReport")}
                                 </span>
                                 {row.latestReport?.sessionId ? (
-                                  <button
+                                  <Button variant="bare"
                                     type="button"
                                     className="rounded-sm border border-border px-1.5 py-px hover:bg-muted"
                                     onClick={() => navigate(`/chat/${encodeURIComponent(row.latestReport!.sessionId!)}`)}
                                   >
                                     {t("fleets.report.openSession")}
-                                  </button>
+                                  </Button>
                                 ) : null}
                               </div>
                             ))}
@@ -2048,25 +2049,25 @@ function DecisionsDrawer({
           </DialogTitle>
         </DialogHeader>
         <div className="flex flex-wrap items-center gap-2" data-testid="decisions-view-switch">
-          <button
+          <Button variant="bare"
             type="button"
             data-testid="decisions-view-owner"
             onClick={() => setView("owner")}
             className={`inline-flex h-7 items-center rounded-md border px-2 text-xs ${view === "owner" ? "border-primary bg-primary/10 font-medium" : "border-border"}`}
           >
             {t("fleets.decisions.viewOwner")} · {counts.owner}
-          </button>
-          <button
+          </Button>
+          <Button variant="bare"
             type="button"
             data-testid="decisions-view-deputy"
             onClick={() => setView("deputy")}
             className={`inline-flex h-7 items-center rounded-md border px-2 text-xs ${view === "deputy" ? "border-primary bg-primary/10 font-medium" : "border-border"}`}
           >
             {t("fleets.decisions.viewDeputy")} · {counts.deputy}
-          </button>
+          </Button>
         </div>
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
-          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} data-testid="decisions-show-all" />
+          <Checkbox unstyled checked={showAll} onChange={(e) => setShowAll(e.target.checked)} data-testid="decisions-show-all" />
           {t("fleets.decisions.showAll")}
         </label>
         {error ? <p className="text-sm text-destructive" data-testid="decisions-error">{error}</p> : null}
@@ -2098,13 +2099,13 @@ function DecisionsDrawer({
                       {new Date(item.submittedAt).toLocaleString(locale)}
                     </span>
                     {item.sourceSessionId ? (
-                      <button
+                      <Button variant="bare"
                         type="button"
                         className="rounded-sm border border-border px-1.5 py-px text-xs hover:bg-muted"
                         onClick={() => navigate(`/chat/${encodeURIComponent(item.sourceSessionId!)}`)}
                       >
                         {t("fleets.report.openSession")}
-                      </button>
+                      </Button>
                     ) : null}
                   </div>
                   {item.route === "deputy" || isAgentRuling(item.resolvedBy) || (item.escalations ?? 0) > 0 || item.revocableUntil || item.revokedAt ? (
@@ -2132,14 +2133,14 @@ function DecisionsDrawer({
                           {t("fleets.decisions.revoked")}
                         </span>
                       ) : item.revocableUntil && item.revocableUntil > Date.now() ? (
-                        <button
+                        <Button variant="bare"
                           type="button"
                           className="rounded-full border border-destructive/40 px-2 py-1.5 text-xs text-destructive"
                           data-testid={`decision-revoke-${item.id}`}
                           onClick={() => void act(item, "revoke", { reason: "" })}
                         >
                           {t("fleets.decisions.revoke")}
-                        </button>
+                        </Button>
                       ) : null}
                     </div>
                   ) : null}
@@ -2205,19 +2206,18 @@ function DecisionsDrawer({
                     </p>
                   ) : null}
                   {item.state === "open" && item.route === "deputy" ? (
-                    <button
+                    <Button variant="bare"
                       type="button"
                       data-testid={`decision-recall-${item.id}`}
                       className="mt-2 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted"
                       onClick={() => void act(item, "recall")}
                     >
                       {t("fleets.decisions.recall")}
-                    </button>
+                    </Button>
                   ) : null}
                   {item.state === "open" ? (
                     <div className="mt-2 flex flex-col gap-2">
-                      <select
-                        className="rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+                      <Select recipe="field.md"
                         data-testid={`decision-choice-${item.id}`}
                         value={draft.choice}
                         onChange={(e) => setDrafts((d) => ({ ...d, [item.id]: { ...draftFor(item), choice: e.target.value } }))}
@@ -2225,7 +2225,7 @@ function DecisionsDrawer({
                         {item.options.map((o) => (
                           <option key={o.value} value={o.value}>{o.label}</option>
                         ))}
-                      </select>
+                      </Select>
                       <Input
                         placeholder={t("fleets.decisions.notePlaceholder")}
                         value={draft.note}
@@ -2370,13 +2370,13 @@ function ReportDrawer({
                 <span className="text-muted-foreground">{new Date(r.at).toLocaleString(locale)}</span>
                 <span className="rounded-full bg-muted px-1.5 py-0.5">{r.source === "derived" ? t("fleets.report.derivedBadge") : t("fleets.report.selfBadge")}</span>
                 {r.sessionId ? (
-                  <button
+                  <Button variant="bare"
                     type="button"
                     className="rounded-sm border border-border px-1.5 py-px hover:bg-muted"
                     onClick={() => navigate(`/chat/${encodeURIComponent(r.sessionId!)}`)}
                   >
                     {t("fleets.report.openSession")}
-                  </button>
+                  </Button>
                 ) : null}
               </div>
               <div className="mt-1 flex flex-wrap gap-x-3">
@@ -2497,6 +2497,7 @@ function useTargets() {
 // 节奏换算与工作区岗位抽屉共用一套（complete-team-authoring-loop 2.1）：
 // 同一份「每天 09:00 到底等于哪条 cron」的语义，两个建岗面不能各写一份。
 import { emptyCadenceDraft, resolveCadence, type CadenceDraft } from "@/lib/cadence-draft";
+import { Select } from "@/components/ui/select";
 
 function MemberComposerDialog({
   fleetId,
@@ -2568,10 +2569,10 @@ function MemberComposerDialog({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label htmlFor="member-kind">{t("fleets.member.kindLabel")}</Label>
-              <select
+              <Select recipe="field.md"
                 id="member-kind"
                 data-testid="member-kind-select"
-                className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+                className="w-full"
                 value={kind}
                 onChange={(e) => {
                   setKind(e.target.value as CatalogTarget["kind"]);
@@ -2581,14 +2582,14 @@ function MemberComposerDialog({
                 <option value="persona">{t("fleets.kind.persona")}</option>
                 <option value="cluster">{t("fleets.kind.cluster")}</option>
                 <option value="a2a">{t("fleets.kind.a2a")}</option>
-              </select>
+              </Select>
             </div>
             <div>
               <Label htmlFor="member-target">{t("fleets.member.target")}</Label>
-              <select
+              <Select recipe="field.md"
                 id="member-target"
                 data-testid="member-target-select"
-                className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+                className="w-full"
                 value={targetId}
                 onChange={(e) => setTargetId(e.target.value)}
               >
@@ -2598,15 +2599,15 @@ function MemberComposerDialog({
                     {x.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           </div>
           <div>
             <Label htmlFor="member-parent">{t("fleets.member.parent")}</Label>
-            <select
+            <Select recipe="field.md"
               id="member-parent"
               data-testid="member-parent-select"
-              className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+              className="w-full"
               value={parentId}
               onChange={(e) => setParentId(e.target.value)}
             >
@@ -2616,14 +2617,14 @@ function MemberComposerDialog({
                   {m.title}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           <div className="rounded-md border border-border p-3">
             <Label>{t("fleets.member.cadence")}</Label>
             <div className="mt-2 grid grid-cols-2 gap-3">
-              <select
+              <Select recipe="field.md"
                 data-testid="member-cadence-mode"
-                className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+                className="w-full"
                 value={cadence.mode}
                 onChange={(e) => setCadence((c) => ({ ...c, mode: e.target.value as CadenceDraft["mode"] }))}
               >
@@ -2631,7 +2632,7 @@ function MemberComposerDialog({
                 <option value="hourly">{t("fleets.cadence.hourlyMode")}</option>
                 <option value="daily">{t("fleets.cadence.dailyMode")}</option>
                 <option value="custom">{t("fleets.cadence.customMode")}</option>
-              </select>
+              </Select>
               {cadence.mode === "daily" ? (
                 <Input
                   type="time"
@@ -2740,10 +2741,10 @@ function SwapDialog({ member, onClose, onDone }: { member: MemberView; onClose: 
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label htmlFor="swap-kind">{t("fleets.member.kindLabel")}</Label>
-              <select
+              <Select recipe="field.md"
                 id="swap-kind"
                 data-testid="swap-kind-select"
-                className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+                className="w-full"
                 value={kind}
                 onChange={(e) => {
                   setKind(e.target.value as CatalogTarget["kind"]);
@@ -2753,14 +2754,14 @@ function SwapDialog({ member, onClose, onDone }: { member: MemberView; onClose: 
                 <option value="persona">{t("fleets.kind.persona")}</option>
                 <option value="cluster">{t("fleets.kind.cluster")}</option>
                 <option value="a2a">{t("fleets.kind.a2a")}</option>
-              </select>
+              </Select>
             </div>
             <div>
               <Label htmlFor="swap-target">{t("fleets.member.target")}</Label>
-              <select
+              <Select recipe="field.md"
                 id="swap-target"
                 data-testid="swap-target-select"
-                className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+                className="w-full"
                 value={targetId}
                 onChange={(e) => setTargetId(e.target.value)}
               >
@@ -2770,12 +2771,11 @@ function SwapDialog({ member, onClose, onDone }: { member: MemberView; onClose: 
                     {x.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           </div>
           <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
+            <Checkbox unstyled
               data-testid="swap-fresh-session"
               checked={freshSession}
               onChange={(e) => setFreshSession(e.target.checked)}

@@ -19,6 +19,8 @@ import { cn } from "@/lib/utils";
 import { useChatStore, type AskAnswerItem, type AskQuestionItem, type Block } from "@platform/core";
 import { wsSend } from "@/hooks/useWebSocket";
 import { memo, useState } from "react";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 
 type ToolBlockModel = Extract<Block, { kind: "tool" }>;
 
@@ -181,7 +183,7 @@ function QuestionCardBase({ block }: Props) {
                   {q.options.map((o) => {
                     const active = sel.includes(o.label);
                     return (
-                      <button
+                      <Button variant="bare"
                         key={o.label}
                         type="button"
                         onClick={() => toggle(q, o.label)}
@@ -196,12 +198,12 @@ function QuestionCardBase({ block }: Props) {
                         )}
                       >
                         {o.label}
-                      </button>
+                      </Button>
                     );
                   })}
                 </div>
               )}
-              <input
+              <Input unstyled
                 value={customs[q.id] ?? ""}
                 onChange={(e) => setCustoms((prev) => ({ ...prev, [q.id]: e.target.value }))}
                 placeholder={t("question.customPlaceholder")}
@@ -212,7 +214,7 @@ function QuestionCardBase({ block }: Props) {
           );
         })}
         <div className="flex items-center justify-end gap-2 pt-1">
-          <button
+          <Button variant="bare"
             type="button"
             onClick={cancel}
             data-testid="question-cancel"
@@ -220,8 +222,8 @@ function QuestionCardBase({ block }: Props) {
           >
             <X className="h-3 w-3" aria-hidden="true" />
             {t("question.cancel")}
-          </button>
-          <button
+          </Button>
+          <Button variant="bare"
             type="button"
             onClick={submit}
             disabled={!canSubmit}
@@ -230,7 +232,7 @@ function QuestionCardBase({ block }: Props) {
           >
             <Send className="h-3 w-3" aria-hidden="true" />
             {t("question.submit")}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

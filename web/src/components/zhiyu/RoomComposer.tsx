@@ -33,6 +33,7 @@ import {
   type AttachmentDraft,
   type ZhiyuAttachment,
 } from "@platform/core";
+import { FileInput } from "@/components/ui/file-input";
 
 export interface RoomComposerProps {
   placeholder: string;
@@ -273,22 +274,22 @@ export function RoomComposer({
                     )}
                   >
                     {card.openable ? (
-                      <button type="button" className="max-w-[12rem] truncate underline-offset-2 hover:underline" onClick={() => openAttachment(draft)}>
+                      <Button variant="bare" type="button" className="max-w-[12rem] truncate underline-offset-2 hover:underline" onClick={() => openAttachment(draft)}>
                         {draft.name}
-                      </button>
+                      </Button>
                     ) : (
                       <span className="max-w-[12rem] truncate">{draft.name}</span>
                     )}
                     <span className="text-muted-foreground/70">{card.sizeLabel}</span>
                     {card.labelKey !== "readable" && <span>{t(`zhiyu.room.attachment.${card.labelKey}`)}</span>}
-                    <button
+                    <Button variant="bare"
                       type="button"
                       aria-label={draft.state === "uploading" ? t("composer.cancelUpload") : t("composer.removeAttachment")}
                       className="-my-1 rounded-md p-1 text-muted-foreground hover:text-foreground"
                       onClick={() => removeRow(draft.key)}
                     >
                       ×
-                    </button>
+                    </Button>
                   </span>
                 );
               })}
@@ -303,7 +304,7 @@ export function RoomComposer({
       }
       leading={
         <div className="mb-0.5 flex shrink-0 items-center gap-0.5">
-          <button
+          <Button variant="bare"
             type="button"
             aria-label={t("composer.attach")}
             data-testid="zhiyu-attach"
@@ -311,9 +312,9 @@ export function RoomComposer({
             onClick={() => fileInputRef.current?.click()}
           >
             <Paperclip className="h-4 w-4" />
-          </button>
+          </Button>
           {voiceAvailable && micSupported && (
-            <button
+            <Button variant="bare"
               type="button"
               aria-label={t("composer.voice.record")}
               data-testid="zhiyu-record"
@@ -322,10 +323,10 @@ export function RoomComposer({
               onClick={() => void toggleRecord()}
             >
               <Mic className="h-4 w-4" />
-            </button>
+            </Button>
           )}
           {voiceAvailable && (
-            <button
+            <Button variant="bare"
               type="button"
               aria-label={t("composer.voice.file")}
               data-testid="zhiyu-audio"
@@ -333,7 +334,7 @@ export function RoomComposer({
               onClick={() => audioInputRef.current?.click()}
             >
               <AudioLines className="h-4 w-4" />
-            </button>
+            </Button>
           )}
         </div>
       }
@@ -343,9 +344,8 @@ export function RoomComposer({
         </Button>
       }
     >
-      <input
+      <FileInput unstyled
         ref={fileInputRef}
-        type="file"
         multiple
         className="hidden"
         data-testid="zhiyu-file-input"
@@ -355,9 +355,8 @@ export function RoomComposer({
         }}
       />
       {voiceAvailable && (
-        <input
+        <FileInput unstyled
           ref={audioInputRef}
-          type="file"
           accept="audio/*"
           className="hidden"
           data-testid="zhiyu-audio-input"
@@ -408,13 +407,13 @@ export function AttachmentRowCard({
         card.tone === "error" && "text-destructive",
       )}
     >
-      <button
+      <Button variant="bare"
         type="button"
         className="max-w-[16rem] truncate underline-offset-2 hover:underline"
         onClick={() => openPreview({ name: meta.name, url: attachmentContentPath(roomId, meta.id) })}
       >
         {meta.name}
-      </button>
+      </Button>
       <span className="text-muted-foreground/70">{formatBytes(meta.bytes ?? 0)}</span>
       {card.labelKey !== "readable" && <span>{t(`zhiyu.room.attachment.${card.labelKey}`)}</span>}
     </div>

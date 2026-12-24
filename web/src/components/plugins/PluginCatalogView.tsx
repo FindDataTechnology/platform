@@ -30,6 +30,7 @@ import { showToast } from "@/components/ui/toast";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
 import { StatusPill } from "@/components/ui/status-pill";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 type SupplyState = "available" | "enabled" | "unsupplied";
 type EvidenceState = "complete" | "stale" | "missing";
@@ -244,7 +245,7 @@ export function PluginCatalogView() {
                         {t("market.plugins.requestPending")}
                       </span>
                     ) : (
-                      <button
+                      <Button variant="bare"
                         type="button"
                         disabled={busy === entry.id}
                         data-testid={`plugin-request-${entry.id}`}
@@ -255,7 +256,7 @@ export function PluginCatalogView() {
                         )}
                       >
                         {busy === entry.id ? t("common.loading") : t("market.plugins.request")}
-                      </button>
+                      </Button>
                     )}
                   </div>
                 ) : null}
@@ -280,7 +281,7 @@ export function PluginCatalogView() {
           );
         })}
       </ul>
-      <button
+      <Button variant="bare"
         type="button"
         onClick={() => void loadCatalog()}
         data-testid="plugin-catalog-refresh"
@@ -288,7 +289,7 @@ export function PluginCatalogView() {
       >
         <RefreshCw className="h-3 w-3" aria-hidden="true" />
         {t("market.plugins.refresh")}
-      </button>
+      </Button>
     </div>
   );
 }

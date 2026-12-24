@@ -36,6 +36,8 @@ import { useAppConfig } from "@/hooks/useAppConfig";
 import { OverlayPanel } from "@/components/OverlayPanel";
 import { AgentSpecSheet } from "@/components/packs/AgentSpecSheet";
 import { cn } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 
 const SHIPPED_PRESET_IDS = new Set(["standard", "code", "minimal", "cordis"]);
 
@@ -294,7 +296,7 @@ export function AssistantPicker({ send, variant }: Props) {
 
   const agentRow = (a: AgentInfo) => (
     <div key={a.id} className="flex items-center gap-0.5">
-      <button
+      <Button variant="bare"
         type="button"
         role="menuitemradio"
         aria-checked={a.id === currentAgent}
@@ -350,9 +352,9 @@ export function AssistantPicker({ send, variant }: Props) {
         {needsNewChat(a) && (
           <span className="w-full text-[11px] text-muted-foreground">{t("chat.assistant.newChatHint")}</span>
         )}
-      </button>
+      </Button>
       {(a.packId || a.customPreset) && (
-        <button
+        <Button recipe="icon.sm"
           type="button"
           onClick={() => {
             setOpen(false);
@@ -361,10 +363,9 @@ export function AssistantPicker({ send, variant }: Props) {
           aria-label={t("overlay.adjust")}
           title={t("overlay.adjust")}
           data-testid={`strip-agent-adjust-${a.id}`}
-          className="shrink-0 inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -378,7 +379,7 @@ export function AssistantPicker({ send, variant }: Props) {
         <Users className="h-3 w-3 shrink-0" aria-hidden="true" />
         <span className="truncate">{group[0]?.clusterName || cid}</span>
         <span className="shrink-0 rounded-sm border border-border px-1 py-px text-[9px]">{group.length}</span>
-        <button
+        <Button variant="bare"
           type="button"
           disabled={clusterLoading === cid}
           onClick={() => void loadCluster(cid, group[0]?.clusterName || cid, group)}
@@ -387,13 +388,13 @@ export function AssistantPicker({ send, variant }: Props) {
           className="ml-auto shrink-0 rounded-sm border border-primary/40 bg-primary/10 px-1.5 py-px text-[10px] font-medium text-primary hover:bg-primary/20 disabled:opacity-50"
         >
           {clusterLoading === cid ? t("composer.strip.clusterLoading") : t("composer.strip.clusterLoad")}
-        </button>
+        </Button>
       </div>
     </div>
   );
 
   const trigger = (
-    <button
+    <Button variant="bare"
       type="button"
       onClick={() => setOpen((o) => !o)}
       disabled={pendingConfig !== null}
@@ -413,7 +414,7 @@ export function AssistantPicker({ send, variant }: Props) {
       {pending ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : null}
       <span className="truncate">{triggerLabel}</span>
       <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden="true" />
-    </button>
+    </Button>
   );
 
   return (
@@ -435,7 +436,7 @@ export function AssistantPicker({ send, variant }: Props) {
                 2026-12-02). Filtering is display-only — the store keeps the
                 full roster. */}
             <div className="px-2 pb-1 pt-1">
-              <input
+              <Input unstyled
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -456,7 +457,7 @@ export function AssistantPicker({ send, variant }: Props) {
                 {compositionRows.map((p) => {
                   const active = p.id === currentPreset && (!currentAgent || currentAgent === "local");
                   return (
-                    <button
+                    <Button variant="bare"
                       key={p.id}
                       type="button"
                       role="menuitemradio"
@@ -497,7 +498,7 @@ export function AssistantPicker({ send, variant }: Props) {
                         </span>
                       )}
                       {p.broken && <span className="w-full truncate text-[10px] text-destructive">{p.broken}</span>}
-                    </button>
+                    </Button>
                   );
                 })}
               </div>
