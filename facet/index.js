@@ -60,6 +60,8 @@ import { registerTideTaskRoutes } from "./tide-task-routes.js";
 import { tideReadTarget } from "./tide-read-db.js";
 import { registerTaskThreadRoutes } from "./task-thread-routes.js";
 import { registerTidePlanRoutes } from "./tide-plan-routes.js";
+// 交流中心读面 + 动作（add-facet-comm-center 1.1）：与 platform 同一份路由模块。
+import { registerAgentMessageRoutes } from "../server/routes/agent-messages.js";
 // Dispatch-policy read/write face (tide-card-harness-routing 1.3): GET/PUT
 // /api/tide/dispatch-policy — the card routing rule table, same posture.
 import { registerDispatchPolicyRoutes } from "./dispatch-policy-routes.js";
@@ -572,6 +574,19 @@ registerTaskThreadRoutes(app, {
 // file face for the human review gate. Pure read, same posture as above.
 registerTidePlanRoutes(app, { resolveUser });
 registerDispatchPolicyRoutes(app, { resolveUser });
+
+// 交流中心读面 + 动作（add-facet-comm-center 1.1；2026-12-25 接入 facet 可见面）：
+// 与 platform 同一份 server/routes/agent-messages.js，状态机/表都不复制。
+// DB 口径取 FACET_PG_URI（facet 库）——facet 角色对 tide 库无权限，
+// 而 TIDE_PG_URI 会被 lib/tide-pg-url 的 pgUrl 优先选中，所以显式钉死。
+registerAgentMessageRoutes(app, {
+  resolveUser,
+  // authEnabled: true 让「resolveUser 判不出人 = 401」而不是回落到 cell 主人。
+  authEnabled: true,
+  env: process.env.FACET_PG_URI
+    ? { ...process.env, FACET_AGENT_MSG_DATABASE_URL: process.env.FACET_PG_URI }
+    : process.env,
+});
 
 // Same-origin discovery for the SPA (tide-portable-onboarding 3.3): GET
 // /api/config answers { tideBoardUrl } with THIS service's base, so a local

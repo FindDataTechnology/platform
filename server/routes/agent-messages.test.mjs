@@ -530,3 +530,34 @@ test("server.js mounts registerAgentMessageRoutes(app, ctx)", () => {
   assert.match(src, /import \{ registerAgentMessageRoutes \} from "\.\/server\/routes\/agent-messages\.js"/);
   assert.match(src, /registerAgentMessageRoutes\(app, ctx\)/);
 });
+
+test("ctx.resolveUser（facet 应用口径）：判不出人=401，不回落 cell 主人；判出人=200", async () => {
+  const { store } = freshStore();
+  const denied = await harness(store, { resolveUser: () => null, authEnabled: true });
+  try {
+    const r = await denied.json("GET", "/api/agent-messages");
+    assert.equal(r.status, 401, "anonymous on a resolveUser host must be refused, not treated as owner");
+  } finally {
+    await denied.close();
+  }
+  const allowed = await harness(store, { resolveUser: () => ({ email: "owner@local", groups: [] }), authEnabled: true });
+  try {
+    const r = await allowed.json("GET", "/api/agent-messages");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.ok, true);
+  } finally {
+    await allowed.close();
+  }
+});
+
+test("facet 可见面接线：facet/index.js 挂同一份路由（facet 库），薄 SPA 有 #/comm 视图", () => {
+  const src = readFileSync(fileURLToPath(new URL("../../facet/index.js", import.meta.url)), "utf8");
+  assert.match(src, /import \{ registerAgentMessageRoutes \} from "\.\.\/server\/routes\/agent-messages\.js"/);
+  assert.match(src, /registerAgentMessageRoutes\(app, \{/);
+  assert.match(src, /authEnabled: true/);
+  assert.match(src, /FACET_AGENT_MSG_DATABASE_URL: process\.env\.FACET_PG_URI/);
+  const app = readFileSync(fileURLToPath(new URL("../../facet/web/src/App.tsx", import.meta.url)), "utf8");
+  assert.match(app, /import \{ CommCenterPage \} from "@\/pages\/CommCenterPage"/);
+  assert.match(app, /if \(path === "#\/comm"\) return user \? "comm" : "intro"/);
+  assert.match(app, /view === "comm" &&/);
+});

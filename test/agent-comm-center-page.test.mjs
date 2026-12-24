@@ -351,3 +351,11 @@ test("A2/A3/A4 页面：真文件通过；假数据页面/缺端点页面必须�
   const oldPrim = real.replace("import { useCallback", 'import "@/components/ui/page-shell";\nimport { useCallback');
   assert.ok(auditPage(oldPrim).some((v) => v.startsWith("frozen-old-primitive")));
 });
+
+
+test("refHref（facet #/comm 接线）：columns 与 ThreadPane 都收到同一 mapper，不再出现裸 ref.href 导致 hrefOf 未定义", () => {
+  const pageSrc = readFileSync(PAGE_PATH, "utf8");
+  assert.ok(/function ThreadPane\(\{[\s\S]*?refHref\?: RefHref;[\s\S]*?\}\)/.test(pageSrc));
+  assert.ok(/<ThreadPane\s+message=\{row\}\s+onChanged=\{bumpRefresh\}\s+refHref=\{refHref\}/.test(pageSrc));
+  assert.ok(!/href=\{ref\.href\}/.test(pageSrc), "refs 链接必须经 hrefOf() 映射（默认恒等，facet 传 #hash 改写）");
+});

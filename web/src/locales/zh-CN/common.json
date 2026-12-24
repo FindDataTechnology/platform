@@ -2274,7 +2274,8 @@
       "domains": "领域方案",
       "recruitment": "招聘投递",
       "mypacks": "我的图表",
-      "rbac": "权限与决策"
+      "rbac": "权限与决策",
+      "comm": "交流中心"
     },
     "account": {
       "menuLabel": "账号",
