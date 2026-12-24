@@ -67,3 +67,16 @@
   未手改 story `status`（Tide board 判词按台账，fix 车道无 task.gate，不伪造 verified）。
 - `docs/fix-log.md` 记一行（第一轮 + 第二轮 + 本次发布/浏览器取证）。
 - 本次不新增 Tide 常规流程定义；Tide 泵仍按 18 槽位并发运行。
+
+## 2026-12-25 第三轮：运行时收编（用户「如果还有后续工作，就都做吧」）
+
+用户前一天问「权限管理相关蓝图和 change 还有要实现的内容吗」，答复列出三块后续后获全量授权，继续按特殊处置（fix 车道 + paas-release，不派波次）：
+
+1. **默认档收编**：`rbac_settings` 表 + `GET/POST /api/rbac/settings`（5s 短缓存、熔断沿用上次已知档位）；生产 Agent/服务默认拒绝（`FACET_RBAC_DEFAULT_EFFECT=allow` 可显式退回），人类账号沿用登录/管理员鉴权默认放行（显式 deny 策略仍可拦），匿名/无主体不在这里判死（交给各路由 401）；新建策略默认 `mode=enforce`。
+2. **规范业务动作**：新增 `lib/rbac-wire.js`，把 facet 核心业务写路由映射到稳定 `api:<service>/<action>`（packs publish/deploy/visibility/curation；acp-chat session-create/turn/cancel/permission-respond/file-write/exec/git-stage/git-commit/session-delete），未收录回退 raw path 不绕闸。
+3. **权限面硬报警**：新增 `lib/rbac-surface-alarm.js` + acp-chat 回合结束检查（跑过回合却零 `session/request_permission` → `RBAC_SURFACE_UNENFORCED` 日志/SSE/快照 alarm）；`GET /api/rbac/surface` 聚合；`#/rbac` 展示报警区。
+4. **可见面**：`RbacView.tsx` 去掉写死的「当前默认档：放行」，改为读 settings + 两个切换按钮 + 权限面报警区；修掉决策表 array index key lint。
+
+验证（本地 3166 独立实例，库 `tide`）：`node --test test/rbac-*.test.mjs facet/acp-chat.test.mjs` 46/46，`biome check` 0 错，`facet/web build` 成功；E2E：settings 读 `deny`；settings→allow 后 Agent `POST /api/acp-chat/sessions/s1/turn` 回 `x-rbac-verdict: default-allow`（下游 404 非 403）；settings→deny 后同请求 403 `RBAC_DENIED`/`default-deny`；建 allow 策略（省略 mode 落库即 `enforce`）→ `x-rbac-verdict: allow` + `x-rbac-resource: api:acp-chat/turn`；撤销 → 下一请求 403；人类显式 deny `api:packs/publish` → `POST /api/packs` 403 `policyId=user-owner-packs`；非法档位 400 `INVALID_SETTING`；决策记录逐条可按 principal/resource 查。
+
+未做/阻塞：team-builder 蓝图故事 `us-tb-rbac-by-preference`（建队按偏好授予权限、只收窄、未知权限项 fail-closed）仍 ready；生产 platform 整片仍钉 cheap-7（该节点 NotReady，新镜像待复检）。

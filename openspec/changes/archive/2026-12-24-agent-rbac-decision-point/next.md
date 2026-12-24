@@ -42,3 +42,11 @@ business-api / crud-generation / immediate-audit / api-projection）本日按 Ti
   并把 `enforce` 档设成生产默认（当前默认 allow、shadow 观察）。
 - 目录读改与 MCP 工具面：把 `permissionSurfaceStatus` 的「无权限请求面」从探测失败改成
   驱动侧硬报警（facet 启动自检 / 巡检 reader）。
+
+## 2026-12-25 追加：运行时收编已完成
+
+默认档表/API/UI、业务规范动作映射（`lib/rbac-wire.js`）、权限面硬报警（`lib/rbac-surface-alarm.js` + `/api/rbac/surface`）已落 origin/main 46e1340b3f 并发布；本地 E2E 与单测（rbac 37 + acp-chat 9）通过。
+
+仍开放：
+- `product-blueprints/team-builder.yaml` 的 `us-tb-rbac-by-preference`（A1 四者交集/越界落决策记录、A2 撤销下一调用即时拒、A3 未知权限项 fail-closed）仍 ready，下一轮可立 change。
+- 生产 `deploy/platform` / `deploy/agent-runner-c` 仍受 cheap-7 NotReady 阻塞（platform 整片含 Dockerfile 修复待节点恢复后起 pod 复检）。
