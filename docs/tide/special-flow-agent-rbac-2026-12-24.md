@@ -55,7 +55,9 @@
    - 未完成面（与代码无关的基础设施阻断）：`deploy/platform` 与 `deploy/agent-runner-c` 钉在 `cheap-7`，
      该节点 NotReady 且旧 pod 卡 `Terminating`，新 pod 无法生成/调度（上一轮 17:42 滚动起持续 Pending，本次照实记录）；
      `deploy/platform` 的整片镜像（`Dockerfile`）还缺 `facet/rbac-routes.js` 拷贝，已由 `e0dcdc5d73` 在 main 补上，
-     待下一次 snapshot 出片后再滚；`agent-runner-serving` 本次跟着滚了新镜像（Recreate，拉 platform 整片较慢，发布后核过再更新此处）。
+     待下一次 snapshot 出片后再滚。`fd-infra-deploy` 随后 `121b0b07` 把 platform-core 四份回滚到 `sha-5919b37`
+     （facet 保持 `facet-1dafaf7`）：避免在 cheap-7 恢复时用缺 facet 角色模块的整片起 platform；
+     agent-runner-serving 走 Recreate 回滚 5919b37（整片拉取较慢，恢复读数见 `docs/fix-log.md` 同日行）。
 
 ## Tide 侧记账
 
