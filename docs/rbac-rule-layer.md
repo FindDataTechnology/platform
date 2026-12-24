@@ -85,7 +85,8 @@
 | Facet 授权/预演 API | `POST /api/rbac/authorize`、`/api/rbac/check` | `body.args` 或 `body.context` | authorize deny / check allow | 调用方可传 `context: { args, resource, env, meta }` |
 | 团队岗位 RBAC HTTP | `POST /api/fleets/:fleetId/members/:memberId/rbac/authorize` | `req.body.args` 或 `req.body.context` | deny | 决策落 `fleet_rbac_decisions` |
 | ACP 文件读写闸 | `facet/acp-chat.js` `#fsGate` → `facet/index.js` `acpChatRbac.authorize` | `{ args:{action,rawPath}, resource:{path}, meta:{channel:"acp-fs",sessionId} }` | deny | 撤销/条件不满足下一请求即拒 |
-| MCP 共享卫星 host | `server/mcp-satellite-host.js` + `lib/rbac-mcp-adapter.js` | `args` = MCP arguments；`resource = {server,tool}`；`meta.phase = list|call` | deny | `tools/list` 只投影授权工具面；`tools/call` 转发前强制裁决，拒返回 `RBAC_DENIED` |
+| MCP 共享卫星 host（cell） | `server/mcp-satellite-host.js` + `lib/rbac-mcp-adapter.js` | `args` = MCP arguments；`resource = {server,tool}`；`meta.phase = list|call` | deny | `tools/list` 只投影授权工具面；`tools/call` 转发前强制裁决，拒返回 `RBAC_DENIED` |
+| MCP 共享卫星 host（Runner pod） | `agent-runner/fleet-bridge.js` `createRunnerFleetRbacAdapter` → 平台 `POST /api/runner-fleet/rbac/authorize` | `args` = MCP arguments；身份取 `turn_token`（在飞回合表）或 ACP 岗位头；策略取 `fleet_members.rbac` | deny | 无身份/远端失败 fail-closed；被拒调用不转发到卫星；裁决落 `fleet_rbac_decisions`（channel=`mcp-runner`）；`RUNNER_FLEET_RBAC=0` 回滚 |
 
 ### MCP 接入细节
 
@@ -95,6 +96,20 @@
 - 未识别主体、策略读面失败、adapter 抛错/返回格式非法：全部 fail-closed。
 - 平台共享 host 在 `server.js` 注入策略源：成员按 `fleet_members.rbac` 编译的权限裁决并落 `fleet_rbac_decisions`；人类账号注入显式 `tool:*` allow 策略以沿用既有登录鉴权；`MCP_SATELLITE_RBAC=0` 可回滚。
 - 成员身份头由成员私有 patch 传播到所有共享 MCP 行（`dsh-profile.js` `applyMemberOverrides`），模型无法在参数里伪造保留键。
+
+### Runner 共享卫星接入细节
+
+- Runner pod 一个共享 patch 服务多个 home，dsh 行的身份不在 headers/env，而在每轮提示词里的 `turn_token`（tool 参数）；所以 Runner adapter 的 `phase=call` 从 `args.turn_token` 取身份。
+- 平台 `POST /api/runner-fleet/rbac/authorize` 挂在 runner bearer 门内：`turn_token` 必须能在服务端「当前在飞回合」台账解析，且 `fleetId/memberId` 与成员记录一致；无效 token 不会回退到其他身份头。
+- `tools/list` 无逐回合身份/参数可查，只做工具面投影（返回全量工具，调用时强制）；有 ACP 岗位头的行可用身份做条件投影（带条件工具仍列出）。
+- 远端策略读面异常 / 网络失败 / 返回格式非法：Runner adapter 一律 fail-closed（调用被拒，不转发到业务路由）。
+- 环境变量 `RUNNER_FLEET_RBAC=0` 关闭 Runner side adapter，回滚到旧行为（cell 侧 `MCP_SATELLITE_RBAC=0` 独立控制）。
+
+### 双视图投影与条件
+
+- 投影不带调用参数：条件 `allow` 不会像「未命中」一样从能力视图消失，而是标 `conditional: true` 并原样带出 `conditions`；MCP 工具对应带 `x-rbac-conditional` / `x-rbac-conditions`。
+- 无条件 `deny` 仍优先隐藏；条件 `deny` 标在放行动作的 `denyConditions` 上；岗位声明带条件时，团队层无条件 allow 也会被收窄为 `conditional-allow`。
+- `#/rbac` 新建策略可填条件 JSON，策略表展示 `条件：…`，投影面板给条件动作打「条件」标记。
 
 ### 身份信任边界（必须遵守）
 
@@ -120,6 +135,8 @@ node --test test/rbac-conditions.test.mjs test/rbac-decision.test.mjs \
   test/team-rbac-build.test.mjs test/team-rbac-routes.test.mjs
 node --test scripts/test-mcp-satellite-host-rbac.mjs
 node --test scripts/test-member-mcp-patch.mjs
+node --test test/rbac-projection.test.mjs test/rbac-runner-bridge.test.mjs
+node --test scripts/test-runner-fleet-rbac.mjs
 ```
 
 ## 6. 明确不做（留给后续版本）

@@ -17,6 +17,7 @@ type Policy = {
   actions: string[];
   effect: "allow" | "deny";
   mode: "shadow" | "enforce";
+  conditions?: unknown;
   note?: string | null;
   createdBy?: string | null;
   createdAt?: string | null;
@@ -41,12 +42,22 @@ type Decision = {
 const ACTIONS = ["read", "create", "update", "delete", "call"] as const;
 const KINDS = ["user", "agent", "team", "role", "service"] as const;
 
+type ViewAction = {
+  action: string;
+  label: string;
+  allowed?: boolean;
+  schema?: unknown;
+  conditional?: boolean;
+  conditions?: unknown;
+  denyConditions?: unknown;
+};
 type ViewResource = {
   resource: string;
   title: string;
   kind: string;
-  actions: { action: string; label: string; allowed?: boolean; schema?: unknown }[];
+  actions: ViewAction[];
   allowedActions?: string[];
+  conditionalActions?: string[];
 };
 type Views = {
   human?: { resources: ViewResource[] };
@@ -92,6 +103,7 @@ export function RbacView() {
     actions: ["create", "update", "delete"] as string[],
     effect: "deny" as "allow" | "deny",
     mode: "enforce" as "shadow" | "enforce",
+    conditions: "",
     note: "",
   });
 
@@ -145,6 +157,14 @@ export function RbacView() {
   const save = async () => {
     setBusy(true);
     try {
+      let conditions: unknown = undefined;
+      if (form.conditions.trim()) {
+        try {
+          conditions = JSON.parse(form.conditions);
+        } catch {
+          throw new Error("条件不是合法 JSON");
+        }
+      }
       await jfetch("/api/rbac/policies", {
         method: "POST",
         body: JSON.stringify({
@@ -154,6 +174,7 @@ export function RbacView() {
           actions: form.actions,
           effect: form.effect,
           mode: form.mode,
+          ...(conditions !== undefined ? { conditions } : {}),
           note: form.note || null,
         }),
       });
@@ -367,6 +388,18 @@ export function RbacView() {
             保存
           </button>
         </div>
+        <label className="block text-sm space-y-1">
+          <span className="block text-muted-foreground">
+            条件（JSON，可选）· 例如 {"{"}"field":"args.amount","op":"lte","value":1000{"}"}；组合用 all / any / not
+          </span>
+          <textarea
+            className="w-full rounded border px-2 py-1.5 bg-transparent font-mono text-xs"
+            rows={3}
+            value={form.conditions}
+            onChange={(e) => setForm({ ...form, conditions: e.target.value })}
+            placeholder='留空 = 无条件；非法条件会被服务端 400 拒收'
+          />
+        </label>
       </section>
 
       <section className="rounded-lg border p-4 space-y-3">
@@ -421,6 +454,11 @@ export function RbacView() {
                     {r.actions.map((a) => (
                       <span key={a.action} className="rounded bg-muted px-1.5 py-0.5 text-xs" title={a.schema ? JSON.stringify(a.schema) : ""}>
                         {a.action} · {a.label}
+                        {a.conditional && (
+                          <span className="ml-1 text-amber-700" title={JSON.stringify({ conditions: a.conditions, denyConditions: a.denyConditions })}>
+                            · 条件
+                          </span>
+                        )}
                       </span>
                     ))}
                   </div>
@@ -439,8 +477,12 @@ export function RbacView() {
                   </div>
                   <div className="mt-1 flex flex-wrap gap-1">
                     {r.actions.map((a) => (
-                      <span key={a.action} className={`rounded px-1.5 py-0.5 text-xs ${a.allowed ? "bg-emerald-100 text-emerald-700" : "bg-muted text-muted-foreground"}`}>
-                        {a.action}
+                      <span
+                        key={a.action}
+                        className={`rounded px-1.5 py-0.5 text-xs ${a.allowed ? (a.conditional ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-700") : "bg-muted text-muted-foreground"}`}
+                        title={a.conditional ? JSON.stringify({ conditions: a.conditions, denyConditions: a.denyConditions }) : ""}
+                      >
+                        {a.action}{a.conditional ? " · 条件" : ""}
                       </span>
                     ))}
                   </div>
@@ -485,7 +527,14 @@ export function RbacView() {
               {policies.map((p) => (
                 <tr key={p.id} className={`border-t ${p.revokedAt ? "opacity-50" : ""}`}>
                   <td className="px-4 py-2">{p.principal.kind}:{p.principal.id}</td>
-                  <td className="px-4 py-2 font-mono text-xs">{p.resource}</td>
+                  <td className="px-4 py-2 font-mono text-xs">
+                    {p.resource}
+                    {p.conditions !== undefined && p.conditions !== null && (
+                      <div className="mt-1 font-sans text-xs text-amber-700" title={JSON.stringify(p.conditions)}>
+                        条件：{JSON.stringify(p.conditions)}
+                      </div>
+                    )}
+                  </td>
                   <td className="px-4 py-2">{p.actions.join(", ")}</td>
                   <td className={`px-4 py-2 ${p.effect === "deny" ? "text-red-600" : "text-emerald-600"}`}>{p.effect}</td>
                   <td className="px-4 py-2">

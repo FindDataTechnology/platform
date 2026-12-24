@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 5
+version: 6
 updated: 2026-12-25
 
 vision: >-
@@ -258,6 +258,10 @@ user_stories:
         given: MCP 工具面
         when: 由能力视图生成工具
         then: 工具入参 schema 来自资源的动作定义，而非 MCP server 自定；换 server 不改变对外能力形状
+      - id: A4
+        given: 一条带 conditions 的 allow 策略（如 args.amount <= 1000）
+        when: 请求人类视图 / Agent 能力视图 / MCP 工具清单
+        then: 条件 allow 不从能力视图消失，标 conditional=true 并原样带出 conditions；MCP 工具带 x-rbac-conditional / x-rbac-conditions；无条件 deny 仍优先隐藏；#/rbac 可录入条件 JSON 并在策略表与投影中显示条件标记
 
   # 用户 2026-12-25：「可以一个版本就做好吗？需求很着急，之后要用这套规则重整所有领域基础设施，希望规则层做到最好」。
   # 规则层从三元组升级为「主体×动作×资源×条件」，并把 MCP 从自判权限降为投递通道。
@@ -282,6 +286,10 @@ user_stories:
         given: 建队模板四层权限项可带 conditions，编译后落到成员 rbac
         when: 通过团队 RBAC authorize 端点带 args 调用，以及本地 facet 条件策略创建/授权/撤销
         then: 条件在交集后保留并按上下文裁决；撤销后下一请求即拒；本地 platform 与 facet 实测结果一致（200 allow / 403 default-deny）
+      - id: A4
+        given: Runner pod 上的共享 MCP satellite host 注入远端 RBAC adapter
+        when: 成员以 turn_token（或 ACP 岗位头）调用 tools/call，以及 tools/list、无身份调用、条件不满足、远端裁决异常
+        then: call 经 runner bearer 送回平台 /api/runner-fleet/rbac/authorize，按 fleet_members.rbac 编译策略（含 conditions）裁决并落 fleet_rbac_decisions；无身份或远端异常 fail-closed，被拒不转发到业务路由；list 无身份仅做工具面投影、不隐藏工具；RUNNER_FLEET_RBAC=0 可回滚
 
 history:
   - version: 1
@@ -299,3 +307,6 @@ history:
   - version: 5
     date: 2026-12-25
     note: 统一权限内核 v1（规则层）：新增 lib/rbac-conditions.js 条件表达式（固定 args/resource/principal/env/meta 五根、all/any/not、12 运算符、深度/节点上限、保存面拒收、运行期 allow 不命中/deny fail-closed）；rbac-decision/rbac-toolface 接入 conditions 并把 evaluateToolCall 默认档收紧为 deny；team-rbac 四层交集保留条件；facet/rbac-routes 策略表新增 conditions jsonb、中间件/check/authorize/dir 等执行面传上下文；团队 authorize 端点支持 args/context；新增 lib/rbac-mcp-adapter.js + server/mcp-satellite-host.js RBAC 钩子（tools/list 投影、tools/call 强制、审计旁路），platform server.js 注入成员策略源（MCP_SATELLITE_RBAC=0 回滚）并把成员身份头传播到共享 MCP 行；ACP fsGate 传条件上下文。证据：rubric 单测 39→47（新增 8 条件/中间件用例）、MCP RBAC 4 用例、既有 MCP host 13/13、member patch 10/10；本地 platform 4899 实测模板编译带条件权限→amount=500 allow→amount=5000 default-deny→无上下文 default-deny；本地临时 facet 3166 实测条件策略创建→authorize 500 allow→5000 deny→非法条件 400→撤销后 deny。文档 docs/rbac-rule-layer.md。仍待：公网/多租户入口的可信身份凭证（当前依赖入口鉴权剥离外部身份头）、agent-runner bridge 的 RBAC adapter 策略源、生产发布。
+  - version: 6
+    date: 2026-12-25
+    note: 统一权限内核 v1.1（规则层续作）：①双视图投影支持条件策略——条件 allow 不消失，标 conditional 并带出 conditions，无条件 deny 仍优先，岗位条件声明可收窄团队无条件 allow，MCP 工具带 x-rbac-conditional/x-rbac-conditions；②#/rbac 支持录入条件 JSON、显示策略条件与投影条件标记；③Runner 共享 MCP satellite host 接入 RBAC：新增 lib/rbac-runner-bridge.js 与 agent-runner/fleet-bridge.js createRunnerFleetRbacAdapter，平台挂 /api/runner-fleet/rbac/authorize（runner bearer 门内），身份只认服务端在飞回合 turn_token 或 ACP 岗位头，策略按 fleet_members.rbac 编译并落 fleet_rbac_decisions，无身份/远端异常 fail-closed，list 工具面投影、call 强制，RUNNER_FLEET_RBAC=0 回滚；agent-runner/index.js 注入 adapter 且恢复调度携带 adapter。验证：rbac-projection 5/5、rbac-runner-bridge 3/3、runner-fleet-rbac 三跳 1/1、RBAC+Runner+MCP 合跑 68/68、biome 0 错、facet/web build 成功；本地临时 facet 3166 实测条件策略投影 conditional-allow + MCP 工具 x-rbac-conditional；本地平台 4898 实测 /api/runner-fleet/rbac/authorize 无 bearer 401、无身份 call default-deny、无身份 list projectionOnly、空 body 400。仍待：公网/多租户入口可信身份凭证、生产发布（cheap-7 恢复后）。

@@ -101,3 +101,22 @@
 4. **存储**：`server/routes/fleets-db.js` 增 `fleet_members.rbac` 列 + `fleet_rbac_decisions` 表 + `appendRbacDecision/listRbacDecisions`；`scripts/platform-pg-migrate.sql` 同步列/表。
 
 验证（本地）：`node --test test/team-rbac-build.test.mjs test/team-rbac-routes.test.mjs` 全绿（A3 未知项拒收含「待 agent-rbac 裁决」；A1 四层交集只收窄；A1/A2 路由 E2E：from-template 编译落库 → authorize allow → 越界 403 → DELETE 撤销 → 下一调用 403 default-deny → decisions 含 allow 与 default-deny 相反判定）。
+
+## 2026-12-25 第五轮：统一权限内核 v1（条件策略 + MCP 执行面强制）
+
+用户「可以一个版本就做好吗？需求很着急，之后要用这套规则来重整我们所有的领域基础设施，希望规则层做到最好」；按 fix 车道一轮落地并推 origin/main（`af42100ba6`，fix-log 补 `af55d846ba`）：
+
+1. **条件表达式**：新增 `lib/rbac-conditions.js`，固定 `args/resource/principal/env/meta` 五根，`all/any/not` + 12 运算符、深度/节点上限、保存面拒收非法条件；运行期 allow 条件失败不命中、deny 条件失败按命中（fail-closed）。
+2. **统一裁决接入**：`lib/rbac-decision.js`/`lib/rbac-toolface.js` 接 conditions，`evaluateToolCall` 默认档收紧为 `deny`；`lib/team-rbac.js` 四层交集保留条件；`facet/rbac-routes.js` 策略表加 `conditions jsonb`，中间件/check/authorize 和团队 authorize 端点支持 args/context；ACP `#fsGate` 传条件上下文。
+3. **MCP 执行面**：新增 `lib/rbac-mcp-adapter.js` + `server/mcp-satellite-host.js` RBAC 钩子（list 投影 / call 转发前强制 / 审计），platform `server.js` 注入成员策略源（`MCP_SATELLITE_RBAC=0` 回滚）并把成员身份头传播到共享 MCP 行。
+4. **蓝图与文档**：`agent-rbac.yaml` v5 + `us-rbac-conditions-mcp`，新增 `docs/rbac-rule-layer.md`。
+5. **验证**：RBAC 单测 47/47、MCP RBAC 4/4、既有 MCP host 13/13、member patch 10/10、biome 0 错；本地 platform 4899 与临时 facet 3166 实测条件 allow/deny/非法 400/撤销即拒。
+
+## 2026-12-25 第六轮：统一权限内核 v1.1（条件投影 + Runner MCP 远端裁决）
+
+沿第五轮规划继续（用户「继续迭代吧，沿着当时的规划」）：
+
+1. **条件投影**：`lib/rbac-projection.js` 对条件 allow 标 `conditional:true` 并带 `conditions`，无条件 deny 优先、岗位条件声明可收窄；MCP 工具带 `x-rbac-conditional/x-rbac-conditions`。`#/rbac` 支持条件 JSON 录入与展示。
+2. **Runner MCP**：新增 `lib/rbac-runner-bridge.js` + 平台 `POST /api/runner-fleet/rbac/authorize`（runner bearer 门内）；`agent-runner/fleet-bridge.js` 的 `createRunnerFleetRbacAdapter` 把调用送回平台，身份取 `turn_token` 或 ACP 岗位头、按 `fleet_members.rbac` 编译策略并落 `fleet_rbac_decisions`；无身份/远端失败 fail-closed、list 投影、call 强制，`RUNNER_FLEET_RBAC=0` 回滚；`agent-runner/index.js` 默认注入。
+3. **验证**：`test/rbac-projection.test.mjs` 5/5、`test/rbac-runner-bridge.test.mjs` 3/3、`scripts/test-runner-fleet-rbac.mjs` 三跳 1/1、合跑 68/68、biome 0 错、前端 build 成功；临时 facet 3166 实测条件投影、平台 4898 实测 runner 端点鉴权与 fail-closed。
+4. **仍待**：公网/多租户入口可信身份凭证；生产发布等 cheap-7 恢复。

@@ -32,7 +32,7 @@ import * as catalog from "./catalog.js";
 import { initRegistryBridge, stopRegistryBridge, getMarketEntries, refreshRegistry } from "./registry-bridge.js";
 import { resolveBundleSafe } from "./bundle-manifest.js";
 import { createAppContext } from "./server/context.js";
-import { registerAuth, normalizeAuthPath, FLEET_BRIDGE_PATHS, internalBridgeEmail } from "./server/auth.js";
+import { registerAuth, normalizeAuthPath, FLEET_BRIDGE_PATHS, RUNNER_FLEET_EMAIL, internalBridgeEmail } from "./server/auth.js";
 import { createLogtoAuth, healthIdentity } from "./server/logto-auth.js";
 import { resolveSessionSecret } from "./server/session.js";
 import { createMpAuth } from "./gateway/mp-auth.js";
@@ -567,6 +567,41 @@ const runnerFleetVerbs = (req, res, next) => {
   return next();
 };
 createFleetRoutes(app, ctx, { mount: "/api/runner-fleet/fleets", guard: runnerFleetVerbs });
+// Runner-hosted fleet MCP host 的统一 RBAC 裁决面（统一权限内核 v1.1）：
+// 身份只认服务端在飞回合表里的 turn_token（或 ACP 行上可信岗位头），策略取
+// fleet_members.rbac 编译结果，默认 deny；裁决落 fleet_rbac_decisions。
+app.post("/api/runner-fleet/rbac/authorize", async (req, res) => {
+  try {
+    if (req.user?.email !== RUNNER_FLEET_EMAIL) return res.status(403).json({ error: "runner only" });
+    const { authorizeRunnerToolCall } = await import("./lib/rbac-runner-bridge.js");
+    const db = getFleetDatabase();
+    const out = authorizeRunnerToolCall({
+      body: req.body ?? {},
+      turnByToken: (token) => ctx.fleetTurnLedger?.lookupByToken?.(token) ?? null,
+      getMember: (id) => db.getMember(id),
+      getFleet: (id) => db.getFleet(id),
+    });
+    if (out.status >= 400) return res.status(out.status).json({ error: out.error });
+    if (out.record && out.member) {
+      try {
+        db.appendRbacDecision({ fleetId: out.member.fleetId, memberId: out.member.id, record: out.record });
+      } catch (err) {
+        console.warn(`[runner-fleet-rbac] decision append failed: ${err?.message || err}`);
+      }
+    }
+    return res.json({
+      ok: true,
+      allowed: out.allowed,
+      verdict: out.verdict,
+      reason: out.reason,
+      policyId: out.policyId ?? null,
+      projectionOnly: out.projectionOnly === true,
+    });
+  } catch (err) {
+    console.error("[runner-fleet-rbac] authorize error:", err?.message || err);
+    return res.status(500).json({ error: "runner rbac authorize failed" });
+  }
+});
 // 微信客服通道（add-wecom-kf-ingest）：只读查询面 —— 会话、消息、检索、待回复队列、
 // 附件完成率。**只有 GET**：拉取会打外部接口、回复会真发给客户，两者都必须显式
 // （CLI 的 sync / reply --confirm），不能挂在这条读路径上。库是独立的 data/kf.db。
