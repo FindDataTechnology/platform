@@ -94,6 +94,8 @@ test("CLI: snapshot/show/history json roundtrip and NO_SNAPSHOT exit", async () 
     const snap = JSON.parse(logs.at(-1));
     assert.equal(snap.ok, true);
     assert.equal(snap.bucket, "2026-12-21");
+    assert.equal(snap.coverage?.declared, 45, "snapshot 带运行时本体覆盖率校验");
+    assert.equal(typeof snap.coverage?.ok, "boolean");
     assert.equal(await metricsSnapshot({ json: true, storePath: store, registry, now: Date.UTC(2026, 11, 21, 5) }), 0);
     assert.equal(JSON.parse(logs.at(-1)).total, 1); // same Shanghai day => upsert
 

@@ -393,19 +393,21 @@ async function refreshRetro() {
       card("收尾 ok 率", pct(m.settle_ok_rate), "", (m.settle_ok_rate ?? 1) < 0.6 ? "bad" : "good"),
       card("一次通过率", pct(m.first_pass_rate), "", (m.first_pass_rate ?? 1) < 0.8 ? "warn" : "good"),
       card("返工率", pct(m.rework_rate), "", (m.rework_rate ?? 0) > 0.15 ? "bad" : "good"),
-      card("gate 通过率", pct(m.gate_pass_rate), ""),
+      card("代码级 gate 通过率", pct(m.gate_pass_code), "", m.gate_pass_code == null ? "" : m.gate_pass_code < 0.85 ? "bad" : "good"),
+      card("审核通过率 (wave_reviews)", pct(m.review_pass_rate), ""),
       card("收尾总数", m.settled_total ?? "—", "条"),
       card("收尾 ok", m.settled_ok ?? "—", "条"),
       card("返工卡", m.rework_cards ?? "—", "张"),
       card("一次通过卡", m.first_pass_cards ?? "—", "张"),
       card("gate 判定/通过", (m.gate_total ?? "—") + " / " + (m.gate_pass ?? "—"), "次"),
+      card("CI 噪声 gate", m.gate_infra_red ?? "—", "次"),
       card("超时事件", m.timeout_events ?? "—", "次"),
     ].join("");
-    const rows = (r.buckets || []).map((b) => { const x = b.metrics || {}; return `<tr><td>${b.bucket}</td><td>${x.settled_total ?? "—"}</td><td>${pct(x.settle_ok_rate)}</td><td>${pct(x.first_pass_rate)}</td><td>${pct(x.rework_rate)}</td><td>${pct(x.gate_pass_rate)}</td></tr>`; }).join("");
+    const rows = (r.buckets || []).map((b) => { const x = b.metrics || {}; return `<tr><td>${b.bucket}</td><td>${x.settled_total ?? "—"}</td><td>${pct(x.settle_ok_rate)}</td><td>${pct(x.first_pass_rate)}</td><td>${pct(x.rework_rate)}</td><td>${pct(x.gate_pass_code)}</td><td>${pct(x.review_pass_rate)}</td></tr>`; }).join("");
     $("retroExtra").innerHTML =
       `<div style="margin-top:14px;color:#8b95a5;font-size:12px">主阻塞原因（top block reasons）</div>` + bars(r.top_block_reasons) +
       `<div style="margin-top:14px;color:#8b95a5;font-size:12px">收尾标签（closing tags）</div>` + bars(r.closing_tags_top) +
-      (rows ? `<table><thead><tr><th>日桶</th><th>收尾总数</th><th>收尾 ok 率</th><th>一次通过率</th><th>返工率</th><th>gate 通过率</th></tr></thead><tbody>${rows}</tbody></table>` : `<div class="err">暂无日桶快照（${r.empty || "等待 tide-retro 首次采集"}）</div>`);
+      (rows ? `<table><thead><tr><th>日桶</th><th>收尾总数</th><th>收尾 ok 率</th><th>一次通过率</th><th>返工率</th><th>代码级 gate 通过率</th><th>审核通过率</th></tr></thead><tbody>${rows}</tbody></table>` : `<div class="err">暂无日桶快照（${r.empty || "等待 tide-retro 首次采集"}）</div>`);
     $("retroerr").textContent = "";
   } catch (e) { $("retroerr").textContent = "读取 /api/tide/retro 失败：" + e; }
 }

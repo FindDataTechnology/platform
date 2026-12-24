@@ -58,10 +58,15 @@ export async function metricsSnapshot({
   retention = 400,
 } = {}) {
   const store = storePathOf(storePath);
-  const snapshot = await collectSnapshot({ registry, now });
+  const collected = await collectSnapshot({ registry, now });
+  // Runtime coverage check: ontology declares every wired metric; a snapshot that
+  // silently drops wired metrics (broker down / collector partial) must say so
+  // here instead of relying on unit tests only.
+  const coverage = ontologyCoverage(Object.keys(flattenMetrics(collected)));
+  const snapshot = { ...collected, coverage };
   const result = upsertSnapshot(store, snapshot, { maxSnapshots: Number(retention) || 400 });
   if (json) {
-    console.log(JSON.stringify({ ok: true, bucket: snapshot.bucket, takenAt: snapshot.takenAt, store, total: result.total, collectors: snapshot.collectors }, null, 2));
+    console.log(JSON.stringify({ ok: true, bucket: snapshot.bucket, takenAt: snapshot.takenAt, store, total: result.total, collectors: snapshot.collectors, coverage }, null, 2));
     return 0;
   }
   console.log(`facet metrics snapshot · bucket=${snapshot.bucket} · store=${store}`);
@@ -70,6 +75,10 @@ export async function metricsSnapshot({
     for (const [id, m] of Object.entries(c.metrics ?? {})) {
       console.log(`    ${id} = ${m.value}${m.unit ? ` ${m.unit}` : ""}`);
     }
+  }
+  if (!coverage.ok) {
+    const head = coverage.stale.slice(0, 6).join(", ");
+    console.log(`  ⚠ coverage degraded: emitted=${coverage.emitted}/${coverage.declared} stale=${coverage.stale.length}${head ? ` (${head}${coverage.stale.length > 6 ? ", …" : ""})` : ""} missing=${coverage.missing.length}`);
   }
   return 0;
 }
@@ -114,6 +123,7 @@ export function metricsShow({ json = false, storePath = null, now = Date.now(), 
     baseline: { excludeBucket: latest.bucket, days: Number(days) || 7, minSamples: Number(minSamples) || 3 },
     rows: report.rows,
     alarms: report.alarms,
+    coverage: latest.coverage ?? null,
   };
   if (json) {
     console.log(JSON.stringify(payload, null, 2));
@@ -128,6 +138,9 @@ export function metricsShow({ json = false, storePath = null, now = Date.now(), 
     console.log(`  ${r.id.padEnd(30)}  ${cur.padEnd(11)}  ${base.padEnd(11)}  ${delta.padEnd(6)}  ${r.verdict}`);
   }
   if (report.alarms.length > 0) console.log(`  ⚠ regression alarms: ${report.alarms.map((r) => r.id).join(", ")}`);
+  if (latest.coverage && latest.coverage.ok === false) {
+    console.log(`  ⚠ coverage degraded: emitted=${latest.coverage.emitted}/${latest.coverage.declared} stale=${(latest.coverage.stale ?? []).length} missing=${(latest.coverage.missing ?? []).length}`);
+  }
   return 0;
 }
 

@@ -10,7 +10,7 @@
 #   记忆写入、用量只散落在会话与日志里。
 # - 落地 change：openspec/changes/facet-conversation-outcomes（P0 投影 + #/chat 产出视图）。
 schema: product-blueprint/v1
-version: 2
+version: 3
 updated: 2026-12-25
 
 vision: >-
@@ -37,6 +37,8 @@ outcomes:
     text: 文件、Git、终端仍完整可用，但收进底层入口供 Agent 与工程师排障
   - id: O5
     text: 高价值产出优先展示，代码与资产改动降噪为可折叠的「实现细节」
+  - id: O6
+    text: 产出物不仅能看，还能读、能带走、能成为后续工作的起点
 
 roles:
   - id: r-owner
@@ -205,6 +207,86 @@ user_stories:
         when: 卡片展示并点击「重跑验证」
         then: 展示上次记录的命令与证据，并在当前工作目录执行该命令，实时显示输出、退出码与耗时
 
+  - id: us-outcomes-memory-readable
+    title: 记忆产出可直接阅读，而不是只有“已记录”
+    as_a: r-owner
+    i_want: 在记忆卡片上直接查看写入的记忆正文或当前记忆文件
+    so_that: 我能判断这条记忆值不值得复用，而不是只看到一个“已记录”徽标
+    status: ready
+    roles: [r-owner, r-agent]
+    domains: []
+    links:
+      changes: [facet-outcomes-reuse-loop]
+    acceptance:
+      - id: A1
+        given: 记忆产出对应工作目录内的记忆文件
+        when: 点击记忆卡片上的「查看记忆」
+        then: 面板内弹层读取当前 cwd 文件并展示内容；文件缺失、不可读或非文本时显示明确错误，不伪造内容
+      - id: A2
+        given: 记忆产出来自工具写入且没有文件路径
+        when: 点击「查看记忆」
+        then: 展示从工具入参抽取的记忆正文（最多 4000 字符，超出标注已截断）；没有可显示内容时明确提示
+
+  - id: us-outcomes-continue-work
+    title: 从产出物一键继续工作，产出成为后续对话的起点
+    as_a: r-owner
+    i_want: 在产出卡片上点「继续工作」就进入新建对话草稿，并预填这个产出的标题、路径、最近变更与来源
+    so_that: 有价值的产出物不是一次性展示，而是能直接带进下一步工作，且不丢失当前会话草稿
+    status: ready
+    roles: [r-owner, r-agent]
+    domains: []
+    links:
+      changes: [facet-outcomes-reuse-loop]
+    acceptance:
+      - id: A1
+        given: 产出视图中有文档、看板、规则、验证或记忆卡片
+        when: 点击卡片上的「继续工作」
+        then: 进入新建对话草稿（不自动发送，不修改已有会话及其草稿），输入框预填包含类型、标题、路径、最近变更与来源的提示词；刷新页面后预填草稿仍在
+      - id: A2
+        given: 产出物是规则变更或验证
+        when: 生成继续工作提示词
+        then: 规则提示明确“规则变更需人工确认，不要假设已生效”；验证提示包含已记录的命令与上次结果
+
+  - id: us-outcomes-digest-export
+    title: 一键复制当前范围的产出简报（Markdown）
+    as_a: r-owner
+    i_want: 把当前产出视图（本次对话或持续工作）复制成一份 Markdown 简报
+    so_that: 我能把对话产出的价值、状态与代价直接交给后续工作、交接或汇报，而不是截图或逐条抄
+    status: ready
+    roles: [r-owner, r-operator]
+    domains: []
+    links:
+      changes: [facet-outcomes-reuse-loop]
+    acceptance:
+      - id: A1
+        given: 产出视图已加载至少一条产出物
+        when: 点击工具栏「复制简报」
+        then: 剪贴板得到当前范围的 Markdown 简报：范围、生成时间、资源（缺失项写未记录）、按类型分组的高价值产出（状态、标题、路径、最近变更、来源）以及实现细节数量；按钮短暂显示「已复制」
+      - id: A2
+        given: 用户从「本次对话」切到「持续工作」
+        when: 再次复制简报
+        then: 简报范围与内容随当前范围变化；规则类仍保留待确认/已确认/已驳回状态，不写成已生效
+
+  - id: us-outcomes-findable-attributed
+    title: 产出可搜索，持续工作可看会话归属
+    as_a: r-owner
+    i_want: 在产出视图里搜索标题、路径、摘要或来源会话，并在跨会话合并的卡片上看到来自几个会话
+    so_that: 产出多了以后仍能快速找到那一条，也能分清哪些产出是持续工作里多个会话共同迭代的结果
+    status: ready
+    roles: [r-owner]
+    domains: []
+    links:
+      changes: [facet-outcomes-reuse-loop]
+    acceptance:
+      - id: A1
+        given: 产出视图有多张卡片，搜索框可用
+        when: 输入关键词
+        then: 主区与实现细节按标题、路径、摘要、最近变更、来源会话或命令实时过滤；无匹配时显示明确的搜索无结果提示并可一键清除；切换范围清空搜索
+      - id: A2
+        given: 持续工作范围内同一产出物来自多个会话
+        when: 查看该产出物卡片
+        then: 卡片显示去重后的会话数（如“2 个会话”），与 occurrence 次数区分显示
+
 history:
   - version: 1
     date: 2026-12-25
@@ -212,3 +294,6 @@ history:
   - version: 2
     date: 2026-12-25
     note: 第二轮本地迭代：新增代码/资产降噪、规则变更确认闭环、文档/看板/验证产出可消费三条 story（change facet-outcomes-consume-loop）。
+  - version: 3
+    date: 2026-12-25
+    note: 第三轮本地迭代：新增记忆可读、从产出物继续工作、复制产出简报、搜索与会话归属四条 story（change facet-outcomes-reuse-loop）。

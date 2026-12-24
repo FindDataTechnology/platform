@@ -116,7 +116,7 @@ export function collectClosings(db, { now = Date.now(), sinceDays = 7 } = {}) {
   return { scanned: events.length, collected, skipped, fromMs };
 }
 
-/** ② 快照：日桶业务指标（完成率 / 一次通过率 / 返工率 / gate 通过率 / top 阻塞 / 收尾标签）。 */
+/** ② 快照：日桶业务指标（完成率 / 一次通过率 / 返工率 / gate_pass_code / 审核通过率 / top 阻塞 / 收尾标签）。 */
 export function snapshotRetro(db, { now = Date.now() } = {}) {
   ensureTables(db);
   const bucket = shanghaiBucketOf(now);
@@ -142,10 +142,21 @@ export function snapshotRetro(db, { now = Date.now() } = {}) {
   }
   const reviews = rowsOf(db, "SELECT verdict, reasons FROM wave_reviews WHERE at >= ? AND at < ?", [from, until])
     .map((r) => ({ verdict: String(r.verdict ?? ""), reasons: parseJson(r.reasons, []) }));
+  // 代码级 gate：从 task.gate_settled 取（口径与 lib/tide-eval-v2.js 的 gate_pass_code 一致：
+  // verdict≠pass 且 checks 里 ci 为 unknown/fail → infra_red，不计入分母）。SQL 保持方言无关，
+  // checks 的解析在 JS 里做，SQLite/PG 同一套代码。
+  const gates = rowsOf(db, "SELECT task_id, at, detail FROM task_events WHERE kind = 'task.gate_settled' AND at >= ? AND at < ?", [from, until])
+    .map((ev) => {
+      const detail = parseJson(ev.detail, {});
+      const checks = Array.isArray(detail.checks) ? detail.checks : [];
+      const ci = checks.find((c) => String(c?.id ?? "") === "ci");
+      const ciStatus = String(ci?.status ?? "");
+      return { verdict: String(detail.verdict ?? ""), ciBad: ciStatus === "unknown" || ciStatus === "fail" };
+    });
   const closings = rowsOf(db, `SELECT task_id, settled_at, change_id, kind, reason, tags, digest FROM ${CLOSINGS_TABLE} WHERE settled_at >= ? AND settled_at < ?`, [from, until])
     .map((r) => ({ ...r, tags: parseJson(r.tags, []) }));
   const timeoutRow = rowsOf(db, "SELECT COUNT(*) AS n FROM task_events WHERE kind = 'task.turn_timeout' AND at >= ? AND at < ?", [from, until])[0];
-  const metrics = aggregateBusiness({ settled, reviews, closings, timeoutEvents: Number(timeoutRow?.n ?? 0) });
+  const metrics = aggregateBusiness({ settled, reviews, closings, timeoutEvents: Number(timeoutRow?.n ?? 0), gates });
   const payload = JSON.stringify({ schema: RETRO_SCHEMA, bucket, takenAt: Number(now), metrics });
   db.run(
     `INSERT INTO ${RETRO_SNAPSHOT_TABLE} (bucket, taken_at, schema, payload) VALUES (?, ?, ?, ?)
@@ -167,6 +178,8 @@ export function reportRetro(db, { days = 7, limit = 12, now = Date.now() } = {})
   const snapshots = readRetroSnapshots(db, { now });
   const latest = snapshots[snapshots.length - 1] ?? null;
   const previous = snapshots.length >= 2 ? snapshots[snapshots.length - 2] : null;
+  // 日桶序列供看板明细表消费（observability.html 的 r.buckets）；不带 buckets 时表格永远为空。
+  const buckets = readRetroSnapshots(db, { days, now }).map((s) => ({ bucket: s.bucket, takenAt: s.takenAt, metrics: s.metrics }));
   const closings = rowsOf(
     db,
     `SELECT task_id, settled_at, change_id, kind, reason, tags, digest FROM ${CLOSINGS_TABLE} WHERE settled_at >= ? ORDER BY settled_at DESC LIMIT ?`,
@@ -189,6 +202,7 @@ export function reportRetro(db, { days = 7, limit = 12, now = Date.now() } = {})
     previous: previous?.metrics ?? null,
     compare: compareWithPrevious(metrics, previous?.metrics ?? null),
     closings,
+    buckets,
     markdown,
   };
 }
