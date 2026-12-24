@@ -27,17 +27,20 @@ import {
   RESIDUE_PLAN_SCHEMA,
   buildResidueInventory,
   isResidueWorktreePath,
+  orphanResidueChangeId,
   parseLiveProcessesFromPs,
   validateResiduePlanRow,
 } from "../lib/direction-residue.js";
 import {
   captureResidueSnapshot,
   inspectWorktreeStats,
+  isCommitAncestor,
   listWorktrees,
   preserveResidueRef,
   readLsofCwds,
   readPsOutput,
   removeWorktree,
+  resolveResidueMainTip,
 } from "../lib/direction-residue-ops.js";
 import {
   activeResidueChangeIds,
@@ -51,9 +54,9 @@ const HELP = `用法:
   tide direction status [--json] [--root <repo>]
   tide direction plan   [--out <file>] [--json] [--root <repo>]
   tide direction apply  --from <file> [--dry-run] [--json] [--root <repo>] [--no-archive-dirs]
-  tide direction residue list [--json] [--root <repo>]
-  tide direction residue plan [--out <file>] [--json] [--root <repo>]
-  tide direction residue apply --from <file> [--dry-run] [--json] [--root <repo>] [--snapshot-dir <dir>]
+  tide direction residue list [--json] [--root <repo>] [--include-orphan-merged]
+  tide direction residue plan [--out <file>] [--json] [--root <repo>] [--include-orphan-merged]
+  tide direction residue apply --from <file> [--dry-run] [--json] [--root <repo>] [--snapshot-dir <dir>] [--include-orphan-merged]
   tide direction residue history [--change <id>] [--limit <n>] [--json]
 
   plan 只读，产出一张 change 处置表；修改 rows[].action / reason / supersededBy（如需）后
@@ -63,20 +66,23 @@ const HELP = `用法:
   residue 处理方向变化后的残留 worktree/代码：
     list  只读盘点 drive/lane worktree（change × disposition × liveness × dirty）
     plan  产出 tide-direction-residue-plan/v1；keep=preserve，quarantine=freeze，
-          superseded/cancelled/archived/landed 且无活 lane=archive-remove，其余 skip
+          superseded/cancelled/archived/landed 且无活 lane=archive-remove，其余 skip；
+          --include-orphan-merged 时，HEAD 已在主子树祖先链上的无主 drive/lane 树
+          也可 archive-remove（reason=orphan_merged，台账记 orphan:<slug>）
     apply 先重校验计划：quarantine 只记冻结事件；archive-remove 先写快照
           (tracked.patch + untracked/ + manifest.sha256) 与 refs/tide-residue/* ref，
           再移除 worktree（分支保留），每个结果追加 PG direction_residue_events
     history 读取 PG 追溯台账（--change 过滤）`;
 
 const RESIDUE_HELP = `残留 worktree 清收:
-  tide direction residue list [--json] [--root <repo>]
-  tide direction residue plan [--out <file>] [--json] [--root <repo>]
-  tide direction residue apply --from <file> [--dry-run] [--json] [--root <repo>] [--snapshot-dir <dir>]
+  tide direction residue list [--json] [--root <repo>] [--include-orphan-merged]
+  tide direction residue plan [--out <file>] [--json] [--root <repo>] [--include-orphan-merged]
+  tide direction residue apply --from <file> [--dry-run] [--json] [--root <repo>] [--snapshot-dir <dir>] [--include-orphan-merged]
   tide direction residue history [--change <id>] [--limit <n>] [--json]
 
   安全规则：live lane / locked worktree 永不清理；quarantine 只冻结不删；
-  keep 保留；只有 superseded/cancelled/archived/landed 才进入留档清理。
+  keep 保留；只有 superseded/cancelled/archived/landed 才进入留档清理；
+  --include-orphan-merged 额外允许清理 HEAD 已并入主干的孤儿 drive/lane 树（仍先快照 + 存档 ref + 保留分支）。
   apply 失败或计划过期时 fail-closed，不静默跳过任何动作并写 PG 事件。`;
 
 function parseArgs(argv) {
@@ -91,6 +97,7 @@ function parseArgs(argv) {
     snapshotDir: null,
     change: null,
     limit: 100,
+    includeOrphanMerged: false,
   };
   const rest = [];
   for (let i = 0; i < argv.length; i += 1) {
@@ -99,6 +106,7 @@ function parseArgs(argv) {
     else if (arg === "--help" || arg === "-h") flags.help = true;
     else if (arg === "--dry-run") flags.dryRun = true;
     else if (arg === "--no-archive-dirs") flags.archiveDirs = false;
+    else if (arg === "--include-orphan-merged") flags.includeOrphanMerged = true;
     else if (arg === "--root") flags.root = path.resolve(argv[++i] ?? "");
     else if (arg.startsWith("--root=")) flags.root = path.resolve(arg.slice("--root=".length));
     else if (arg === "--out") flags.out = path.resolve(argv[++i] ?? "");
@@ -388,6 +396,17 @@ async function buildResidueInventoryForFlags(flags) {
     if (wt.isMain || !isResidueWorktreePath(wt.path, extraRoots)) continue;
     statsByPath[wt.path] = inspectWorktreeStats(wt);
   }
+  const mainTip = resolveResidueMainTip({ repo: flags.root });
+  const mergedHeads = new Set();
+  if (mainTip?.sha) {
+    for (const wt of worktrees) {
+      const head = wt.head ?? statsByPath[wt.path]?.headSha ?? null;
+      if (!head || mergedHeads.has(head)) continue;
+      if (isCommitAncestor({ repo: flags.root, ancestorSha: head, descendantSha: mainTip.sha })) {
+        mergedHeads.add(head);
+      }
+    }
+  }
   const ps = parseLiveProcessesFromPs(readPsOutput(), scopedPaths);
   for (const id of ps.changeIds) liveChangeIds.add(String(id));
   const livePaths = new Set(ps.paths);
@@ -403,22 +422,35 @@ async function buildResidueInventoryForFlags(flags) {
       }
     }
   }
-  return buildResidueInventory({
-    worktrees,
-    changes,
-    liveChangeIds,
-    livePaths,
-    statsByPath,
-    extraRoots,
-  });
+  return {
+    ...buildResidueInventory({
+      worktrees,
+      changes,
+      liveChangeIds,
+      livePaths,
+      statsByPath,
+      extraRoots,
+      mergedHeads,
+      includeOrphanMerged: Boolean(flags.includeOrphanMerged),
+    }),
+    main: mainTip,
+  };
 }
 
 function printResidueSummary(prefix, counts) {
   console.log(
     `${prefix}: scanned=${counts.scanned} scoped=${counts.scoped} preserve=${counts.preserve}`
     + ` freeze=${counts.freeze} archiveRemove=${counts.archiveRemove} skip=${counts.skip}`
-    + ` dirty=${counts.dirty} live=${counts.live} unknown=${counts.unknown}`,
+    + ` dirty=${counts.dirty} live=${counts.live} unknown=${counts.unknown}`
+    + ` mergedOrphans=${counts.mergedOrphans ?? 0}`,
   );
+}
+
+function residueTraceId(row) {
+  if (!row) return null;
+  if (row.changeId) return row.changeId;
+  if (row.orphanMerged) return orphanResidueChangeId(row);
+  return null;
 }
 
 async function commandResidueList(flags) {
@@ -426,6 +458,8 @@ async function commandResidueList(flags) {
   const out = {
     schema: RESIDUE_LIST_SCHEMA,
     generatedAt: Date.now(),
+    main: inventory.main ?? null,
+    includeOrphanMerged: Boolean(flags.includeOrphanMerged),
     counts: inventory.counts,
     rows: inventory.rows,
   };
@@ -453,6 +487,8 @@ async function commandResiduePlan(flags) {
   const plan = {
     schema: RESIDUE_PLAN_SCHEMA,
     generatedAt: Date.now(),
+    main: inventory.main ?? null,
+    includeOrphanMerged: Boolean(flags.includeOrphanMerged),
     counts: inventory.counts,
     rows: inventory.rows,
   };
@@ -519,11 +555,12 @@ async function commandResidueApply(flags) {
       const fresh = freshByPath.get(raw.worktreePath);
       const check = validateResiduePlanRow({ planRow: { ...raw, action }, freshRow: fresh });
       if (!check.ok) {
-        skipped.push({ changeId: fresh?.changeId ?? raw.changeId ?? null, worktreePath: raw.worktreePath, action, reason: check.reason });
+        skipped.push({ changeId: residueTraceId(fresh) ?? raw.changeId ?? null, worktreePath: raw.worktreePath, action, reason: check.reason });
         continue;
       }
       preview.push({
-        changeId: fresh.changeId,
+        changeId: residueTraceId(fresh),
+        orphanMerged: Boolean(fresh.orphanMerged),
         action,
         worktreePath: fresh.worktreePath,
         branch: fresh.branch,
@@ -559,7 +596,7 @@ async function commandResidueApply(flags) {
     const fresh = freshByPath.get(wtPath);
     const check = validateResiduePlanRow({ planRow: { ...raw, action }, freshRow: fresh });
     if (!check.ok) {
-      const cid = fresh?.changeId ?? raw?.changeId ?? null;
+      const cid = residueTraceId(fresh) ?? residueTraceId(raw);
       skipped.push({ changeId: cid, worktreePath: wtPath, action, reason: check.reason });
       if (cid) {
         try {
@@ -574,7 +611,7 @@ async function commandResidueApply(flags) {
             dirtyFiles: fresh?.dirtyFilesCount ?? raw?.dirtyFilesCount ?? 0,
             planFile: flags.from,
             reason: check.reason,
-            detail: { plannedAction: action, freshAction: fresh?.action ?? null, freshReason: fresh?.reason ?? null, live: Boolean(fresh?.live), locked: Boolean(fresh?.locked) },
+            detail: { plannedAction: action, freshAction: fresh?.action ?? null, freshReason: fresh?.reason ?? null, live: Boolean(fresh?.live), locked: Boolean(fresh?.locked), orphanMerged: Boolean(fresh?.orphanMerged ?? raw?.orphanMerged) },
           });
         } catch { /* best-effort trace; skip decision still stands */ }
       }
@@ -608,9 +645,10 @@ async function commandResidueApply(flags) {
         });
         continue;
       }
+      const recordId = fresh.changeId || orphanResidueChangeId(fresh);
       const snapshot = captureResidueSnapshot({
         worktreePath: fresh.worktreePath,
-        changeId: fresh.changeId,
+        changeId: recordId,
         outputRoot: snapshotRoot,
         manifestExtra: {
           disposition: fresh.disposition,
@@ -624,12 +662,14 @@ async function commandResidueApply(flags) {
           dirtyFiles: fresh.dirtyFiles,
           live: fresh.live,
           locked: fresh.locked,
+          orphanMerged: Boolean(fresh.orphanMerged),
+          mergedIntoMain: Boolean(fresh.mergedIntoMain),
         },
         now: Date.now(),
       });
       const archiveRef = preserveResidueRef({
         repo: flags.root,
-        changeId: fresh.changeId,
+        changeId: recordId,
         headSha: fresh.headSha,
         now: Date.now(),
       });
@@ -637,7 +677,7 @@ async function commandResidueApply(flags) {
       removeWorktree({ repo: flags.root, worktreePath: fresh.worktreePath });
       if (existsSync(fresh.worktreePath)) throw new Error("git worktree remove 返回成功但目录仍存在");
       const ev = await recordResidueEvent({
-        changeId: fresh.changeId,
+        changeId: recordId,
         action: "archive-remove",
         status: "removed",
         worktreePath: fresh.worktreePath,
@@ -657,10 +697,13 @@ async function commandResidueApply(flags) {
           locked: fresh.locked,
           snapshotFiles: snapshot.filesCount,
           dirtyFiles: fresh.dirtyFiles,
+          orphanMerged: Boolean(fresh.orphanMerged),
+          mergedIntoMain: Boolean(fresh.mergedIntoMain),
         },
       });
       applied.push({
-        changeId: fresh.changeId,
+        changeId: recordId,
+        orphanMerged: Boolean(fresh.orphanMerged),
         action: "archive-remove",
         status: "removed",
         worktreePath: fresh.worktreePath,
@@ -672,11 +715,12 @@ async function commandResidueApply(flags) {
       });
     } catch (err) {
       const msg = String(err?.message ?? err);
-      failed.push({ changeId: fresh?.changeId ?? raw?.changeId ?? null, worktreePath: wtPath, action, error: msg });
-      if (fresh?.changeId) {
+      const failedId = residueTraceId(fresh) ?? residueTraceId(raw);
+      failed.push({ changeId: failedId, worktreePath: wtPath, action, error: msg });
+      if (failedId) {
         try {
           await recordResidueEvent({
-            changeId: fresh.changeId,
+            changeId: failedId,
             action,
             status: "failed",
             worktreePath: wtPath,
@@ -685,8 +729,8 @@ async function commandResidueApply(flags) {
             dirty: fresh.dirty,
             dirtyFiles: fresh.dirtyFilesCount,
             planFile: flags.from,
-            reason: raw.reason ?? fresh.reason,
-            detail: { error: msg },
+            reason: raw.reason ?? fresh?.reason,
+            detail: { error: msg, orphanMerged: Boolean(fresh?.orphanMerged ?? raw?.orphanMerged) },
           });
         } catch { /* primary failure already captured in output */ }
       }

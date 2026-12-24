@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 56
+version: 57
 updated: 2026-12-25
 vision: tide 是「人给意图、机器给证据」的开发舰队：目标写成产品蓝图与用户故事，故事拆成 change 与卡，卡在隔离树里并行实施，完成由确定性 gate 判，合并只在 implement/review/verify 三行证据齐备时放行；任何时刻的进度与证据都能从台账读出。
 problem: 直到今天，tide 的机制全部长在代码与台账里，没有故事级的承诺载体：派发、实施、验证、 合并准入、预算各自有命令，却没有任何一处回答「tide 向使用者承诺了什么、哪条已验证、 缺口在哪」。后果是所有自修只有机制面登记，蓝图看板永远不覆盖 tide 自身；机制退化 （例如 gate 长期 0 次 pass、unknown 被折算成 pass）也没有故事级判据能红。
@@ -1267,7 +1267,7 @@ user_stories:
   - id: A1
     given: 一组 Tide drive/lane worktree、PG change disposition/phase 与当前活 lane 进程
     when: 运行 tide direction residue list --json 或 residue plan --out <file>
-    then: 只识别 Tide drive/lane 路径；按 out_of_scope → locked → live_lane → inspect_failed → unknown_change → keep/preserve → quarantine/freeze → superseded|cancelled|archived|landed/archive-remove → active/preserve 的确定性优先级给出 action/reason；计划 schema 为 tide-direction-residue-plan/v1
+    then: 只识别 Tide drive/lane 路径；按 out_of_scope → locked → live_lane → inspect_failed → unknown_change（默认 skip；仅带 --include-orphan-merged 且 HEAD 已并入主干的孤儿树为 archive-remove/orphan_merged）→ keep/preserve → quarantine/freeze → superseded|cancelled|archived|landed/archive-remove → active/preserve 的确定性优先级给出 action/reason；计划 schema 为 tide-direction-residue-plan/v1
   - id: A2
     given: 一张含 quarantine 与终态 change 残留 worktree 的 residue plan
     when: 运行 tide direction residue apply --from <plan.json>（先 --dry-run 再执行）
@@ -1276,7 +1276,14 @@ user_stories:
     given: 一次 residue apply 完成之后
     when: 运行 tide direction residue history --json 与 tide flow show tide-direction
     then: 可从 PG direction_residue_events 查到 changeId/action/status/worktree_path/snapshot_sha256/archive_ref；流程模板含 direction-residue 节点与 direction-residue-clean 门禁，docs/development-flows.md 记录操作与安全边界
+  - id: A4
+    given: 一个无对应 change 行的 Tide drive/lane worktree，其 HEAD 已在主子树祖先链上（mergedIntoMain），且非 live/locked
+    when: 运行 tide direction residue plan --include-orphan-merged 与 tide direction residue apply --include-orphan-merged
+    then: 只有显式带该选项时该树 action=archive-remove、reason=orphan_merged，快照/存档 ref/事件台账使用合成 changeId orphan:<slug>；不带选项仍为 skip/unknown_change；live/locked 优先 skip；apply 时若 fresh 不再 merged 或缺少显式选项则 fail-closed 跳过
 history:
+- version: 57
+  date: '2026-12-25'
+  note: "残留清收扩展 merged-orphan 选择性清理：--include-orphan-merged 允许把 HEAD 已并入主干的未知 drive/lane worktree 留档清理（reason=orphan_merged，台账/快照记 orphan:<slug>），默认仍 skip/unknown_change；同步更新 us-tide-direction-residue A1/A4。"
 - version: 56
   date: '2026-12-25'
   note: "新增 us-tide-direction-residue 与 openspec/changes/tide-direction-residue：方向变化后的残留 worktree/代码可追溯清收（lib/direction-residue.js 纯内核 + ops 快照/归档 ref/worktree remove + PG direction_residue_events + tide direction residue list/plan/apply/history + tide-direction 流程 direction-residue 节点与 direction-residue-clean 门禁）。"

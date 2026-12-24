@@ -9,9 +9,11 @@ import path from "node:path";
 import {
   captureResidueSnapshot,
   inspectWorktreeStats,
+  isCommitAncestor,
   listWorktrees,
   preserveResidueRef,
   removeWorktree,
+  resolveResidueMainTip,
 } from "../lib/direction-residue-ops.js";
 import {
   DIRECTION_RESIDUE_TABLE_DDL,
@@ -105,6 +107,32 @@ test("residue ops: snapshot (tracked patch + untracked + sha256) → archive ref
   // branch and archive ref survive worktree removal
   assert.ok(git(["branch", "--list", "drive/demo-feature"], repo).includes("drive/demo-feature"));
   assert.equal(git(["rev-parse", `--verify`, ref], repo).trim(), baseSha);
+});
+
+test("residue main-tip helpers: resolve explicit ref and test ancestry fail-closed", (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "tide-residue-main-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const repo = path.join(root, "repo");
+  fs.mkdirSync(repo);
+  git(["init", "-q"], repo);
+  git(["config", "user.email", "test@example.com"], repo);
+  git(["config", "user.name", "Test"], repo);
+  fs.writeFileSync(path.join(repo, "a.txt"), "base\n");
+  git(["add", "a.txt"], repo);
+  git(["commit", "-q", "-m", "base"], repo);
+  const baseSha = git(["rev-parse", "HEAD"], repo).trim();
+  git(["checkout", "-q", "-b", "orphan"], repo);
+  fs.writeFileSync(path.join(repo, "b.txt"), "orphan\n");
+  git(["add", "b.txt"], repo);
+  git(["commit", "-q", "-m", "orphan"], repo);
+  const orphanSha = git(["rev-parse", "HEAD"], repo).trim();
+  git(["checkout", "-q", "-"], repo);
+  const tip = resolveResidueMainTip({ repo, mainRef: "HEAD" });
+  assert.equal(tip.ref, "HEAD");
+  assert.equal(tip.sha, baseSha);
+  assert.equal(isCommitAncestor({ repo, ancestorSha: baseSha, descendantSha: baseSha }), true);
+  assert.equal(isCommitAncestor({ repo, ancestorSha: orphanSha, descendantSha: baseSha }), false);
+  assert.equal(isCommitAncestor({ repo, ancestorSha: null, descendantSha: baseSha }), false);
 });
 
 test("residue store: DDL ensure + insert/list/skip/fail decode and active change liveness", async () => {

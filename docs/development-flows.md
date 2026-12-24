@@ -29,8 +29,8 @@ tide flow resolve <changeId> # 按 PG change 行算出它会选哪个流程及�
 方向处置（`tide direction apply`）回答「change 还做不做」；残留清收回答「已经冻结/废弃 change 的 worktree 和未提交代码怎么办」。两者分开，保证冻结不误删、清理可追溯：
 
 ```bash
-tide direction residue list --json [--root <repo>]   # 只读盘点 drive/lane worktree（disposition × liveness × dirty）
-tide direction residue plan --out <plan.json>        # 产出 tide-direction-residue-plan/v1
+tide direction residue list --json [--root <repo>] [--include-orphan-merged]   # 只读盘点 drive/lane worktree（disposition × liveness × dirty）
+tide direction residue plan --out <plan.json> [--include-orphan-merged]        # 产出 tide-direction-residue-plan/v1
 tide direction residue apply --from <plan.json> --dry-run
 tide direction residue apply --from <plan.json>      # freeze 记事件；archive-remove 先快照+ref 再删 worktree
 tide direction residue history [--change <id>] --json
@@ -39,7 +39,8 @@ tide direction residue history [--change <id>] --json
 裁决规则（`lib/direction-residue.js` 纯内核，确定性）：
 
 - 只处理 Tide drive/lane 路径（`paas-tide(?:-pump)?-wt-drive-*-wt`、`paas-tide-drive-*-wt`、`~/.facet/worktrees/paas-tide/*`）；主树、临时 merge 树和未知路径一律 skip。
-- 优先级：out_of_scope → worktree_locked → live_lane（PG active/running task claim 或 `ps`/`lsof` 活进程）→ inspect_failed → unknown_change → `keep`=preserve → `quarantine`=freeze → `superseded`/`cancelled` 或 phase `archived`/`cancelled`/`landed`=`archive-remove` → 其余 active change 保留。
+- 优先级：out_of_scope → worktree_locked → live_lane（PG active/running task claim 或 `ps`/`lsof` 活进程）→ inspect_failed → unknown_change（默认 skip；仅显式 `--include-orphan-merged` 且 HEAD 已并入主子树（`gitee/main`→`origin/main`→`main`，或 `TIDE_RESIDUE_MAIN_REF`）的孤儿树 → `archive-remove`/`orphan_merged`）→ `keep`=preserve → `quarantine`=freeze → `superseded`/`cancelled` 或 phase `archived`/`cancelled`/`landed`=`archive-remove` → 其余 active change 保留。
+- merged-orphan 清理必须 plan 与 apply 都显式带 `--include-orphan-merged`；台账/快照/存档 ref 使用合成 `changeId=orphan:<slug>`，apply 仍重校验 fresh `mergedIntoMain`，不再 merged 或选项缺失时 fail-closed 跳过。
 - `freeze` 只记台账，不移动/不删除文件；`archive-remove` 在 apply 时重新计算 fresh 库存并 fail-closed 校验，随后依次落盘快照（`tracked.patch` + `untracked/` + `status.txt` + `manifest.json`/`manifest.sha256`，默认 `~/.facet/data/direction-residue/`）、在 `refs/tide-residue/<changeId>/<ts>` 钉住 HEAD（分支不删）、再 `git worktree remove --force`。
 - 所有 freeze/removed/skipped/failed 结果追加 PG `direction_residue_events`（`tide direction residue history` 可查），与 `direction-plan` 节点产物一起作为 `direction-residue-clean` 门禁证据。
 - 计划过期、worktree 被锁定、出现活 lane、disposition 不再是终态时，apply 跳过并记录 skipped 事件，不静默删除。
