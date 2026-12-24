@@ -3410,28 +3410,19 @@ export async function main() {
     }
   }
 
-  // In-flight guard (12-12 19:00 user): the same change was re-launched every
-  // 4-minute drive cycle while its lane still ran; the newborn lane died at
-  // createWave ("fleet already has an open wave") — 8 collisions on one change,
-  // so "launched" hid a starved pool. A change with a live runner process or a
-  // running card is IN FLIGHT and is skipped this cycle.
-  const runningChanges = new Set(sql(
-    "SELECT DISTINCT change_id FROM task_ledger WHERE status IN ('running','claimed') AND change_id IS NOT NULL",
-  ));
-  const inFlight = (changeId) => runningChanges.has(changeId)
-    || runnerAliveForChange(changeId);
+  // tide-intra-change-parallel-wiring 1.1：change 级 in-flight 守卫已移除。
+  // 同 change 的白名单不相交卡允许并行（批内选卡在 run-backlog/claimTask 按
+  // 卡判、并发上限取 policy）；计划按 change 发布仍由 claim 文件去重，重复
+  // 领到的 lane 会被 claimTask 的卡级闸具名拒绝，不会写同一个文件。
   const filtered = [];
   const heldBack = [];
   for (const p of dispatchable) {
-    if (inFlight(p.changeId)) heldBack.push({ changeId: p.changeId, reason: "in flight (runner alive or card running)" });
-    else {
-      // Build-time preflight (see planBuildableOf): a refused plan is this
-      // round's skip, never a lane that dies after createWave. PG 行随行传入，
-      // 仅 PG 立案 / 旧文件缺失不必等渲染落盘即可 buildable。
-      const buildable = planBuildableOf(p.changeId, { repo: p.repo ?? REPO, allowArchived: stewardMode, pgRow: pgRowById.get(p.changeId) ?? null });
-      if (!buildable.ok) heldBack.push({ changeId: p.changeId, reason: `unbuildable: ${buildable.reason}` });
-      else filtered.push(p);
-    }
+    // Build-time preflight (see planBuildableOf): a refused plan is this
+    // round's skip, never a lane that dies after createWave. PG 行随行传入，
+    // 仅 PG 立案 / 旧文件缺失不必等渲染落盘即可 buildable。
+    const buildable = planBuildableOf(p.changeId, { repo: p.repo ?? REPO, allowArchived: stewardMode, pgRow: pgRowById.get(p.changeId) ?? null });
+    if (!buildable.ok) heldBack.push({ changeId: p.changeId, reason: `unbuildable: ${buildable.reason}` });
+    else filtered.push(p);
   }
   const live = liveCount();
   // Plan-gap rescue is a mechanism-health action (same class as rework and
