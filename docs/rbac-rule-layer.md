@@ -1,4 +1,4 @@
-# RBAC 统一权限内核（规则层规范，v1.2）
+# RBAC 统一权限内核（规则层规范，v1.3）
 
 > 目标：后续所有领域基础设施（Facet、Platform、业务 API、MCP/ACP 执行面）只接这一套规则与裁决点，不再各自造权限模型。MCP 只做能力投递，不是权限边界。
 
@@ -82,6 +82,8 @@
 | 执行面 | 入口 | 上下文来源 | 默认档 | 说明 |
 | --- | --- | --- | --- | --- |
 | Facet 业务 HTTP 写方法 | `facet/rbac-routes.js` `rbacMiddleware` | `req.body` → `args`；`req.path/method` + wire 规范资源 → `resource` | Agent deny / 人类 allow | 优先验签 `x-rbac-identity` / `Authorization: Bearer rbac1.…`；无凭证时可回退 `x-facet-agent-id`（`RBAC_IDENTITY_REQUIRE=1` 关闭回退）；非法/过期凭证直接 401 `RBAC_IDENTITY_INVALID` |
+| 清单驱动业务闸（内部系统） | `lib/rbac-business-api.js` `createManifestBusinessGate` | 清单路由匹配 → `resource=api:<service>/<action>`；`args`=query+路径参数+body；可注入 `envFromRequest` | 清单 `mode`（shadow 只记不拦 / enforce 拒 403） | 清单外写路由 `guard.unmatched=deny` → 403 `RBAC_ROUTE_UNMAPPED`；缺/非法凭证 401；handler 在拒绝时不执行 |
+| 外部系统接入代理 | `scripts/rbac-proxy.mjs` + `lib/rbac-business-proxy.js` | 同上；转发前先调 `/api/rbac/authorize`（凭证原样转 Facet 验签） | 清单 `mode` | 裁决点不可达/非法 → 503 `RBAC_UNAVAILABLE` 不转发；放行后剥离入口凭证再转发并注入 `x-rbac-verdict/mode/principal/resource` |
 | Facet 授权/预演 API | `POST /api/rbac/authorize`、`/api/rbac/check` | `body.args` 或 `body.context` | authorize deny / check allow | 调用方可传 `context: { args, resource, env, meta }` |
 | 团队岗位 RBAC HTTP | `POST /api/fleets/:fleetId/members/:memberId/rbac/authorize` | `req.body.args` 或 `req.body.context` | deny | 决策落 `fleet_rbac_decisions` |
 | ACP 文件读写闸 | `facet/acp-chat.js` `#fsGate` → `facet/index.js` `acpChatRbac.authorize` | `{ args:{action,rawPath}, resource:{path}, meta:{channel:"acp-fs",sessionId} }` | deny | 撤销/条件不满足下一请求即拒 |
@@ -146,6 +148,10 @@ node --test scripts/test-member-mcp-patch.mjs
 node --test test/rbac-projection.test.mjs test/rbac-runner-bridge.test.mjs
 node --test scripts/test-runner-fleet-rbac.mjs
 node --test test/rbac-identity.test.mjs test/rbac-replay.test.mjs
+node --test test/rbac-service-manifest.test.mjs test/rbac-manifest-gate.test.mjs \
+  test/rbac-business-proxy.test.mjs test/rbac-authorize-identity.test.mjs \
+  test/rbac-onboarding.test.mjs
+node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata
 node scripts/rbac-replay.mjs build && node scripts/rbac-replay.mjs run
 FACET_BASE=http://127.0.0.1:3166 node scripts/browser-check-rbac-conditions.mjs
 ```
@@ -163,7 +169,11 @@ FACET_BASE=http://127.0.0.1:3166 node scripts/browser-check-rbac-conditions.mjs
   ```
 - 当前基线：`RBAC_REPLAY_OK 31/31 passed (100%)`；单测 `test/rbac-replay.test.mjs` 把重放接进 CI 测试集。
 
-## 7. 明确不做（留给后续版本）
+## 7. 服务接入与合规机制（内部建设 / 外部接入）
+
+把「按规则构建维护内部系统 + 接入外部系统」落成可执行机制：统一服务清单 `rbac/services/<service>.json`、构建期路由覆盖扫描 `scripts/rbac-onboarding.mjs check`、运行时清单闸、外部接入代理 `scripts/rbac-proxy.mjs`、智能体执行模式 `rbac-onboarding` 技能与 Tide 七岗职责。详见 `docs/rbac-service-onboarding.md`；当前 ERP(23 动作)/投研(9)/Coding acp-chat(12) 三份清单均以 shadow 起步。
+
+## 8. 明确不做（留给后续版本）
 
 - 不做每 MCP server 各自 RBAC / ACL；工具层隐藏不作为安全边界。
 - 不做审批 obligation 执行器（条件可表达范围，审批流编排由上层业务系统实现后回写策略）。

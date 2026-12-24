@@ -665,12 +665,32 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null, ge
   });
 
   // 预演：给前端「这条策略会怎么判」用，不落库、不改变任何状态。
+  // 裁决/预演面允许「已验证主体」调用（业务 API、代理、Runner 用签名服务/Agent 凭证），
+  // 但非人类会话的主体一律取自身凭证，忽略 body.principal，防止借服务身份伪造他人。
+  const requireAuthority = (req, res) => {
+    const user = typeof resolveUser === "function" ? resolveUser(req) : null;
+    const principal = principalFromRequest(req, resolveUser);
+    if (req.rbacIdentityError) {
+      res.status(401).json({ error: "invalid identity credential", code: "RBAC_IDENTITY_INVALID", reasonCode: req.rbacIdentityError.code, reason: req.rbacIdentityError.error });
+      return null;
+    }
+    if (!user?.email && !principal) {
+      rejectAnonymous(res);
+      return null;
+    }
+    // 只看「是否以人类会话身份调用」：本地登录关闭时 resolveUser 仍会返回 owner，
+    // 但请求带了 service/agent 凭证时必须按凭证主体，不能把人类兜底身份当成可代填权。
+    const isHuman = principal?.kind === "user" && Boolean(user?.email);
+    return { user, principal, isHuman };
+  };
+
   app.post("/api/rbac/check", async (req, res) => {
-    if (!requireUser(req, res)) return;
+    const authority = requireAuthority(req, res);
+    if (!authority) return;
     const body = req.body && typeof req.body === "object" ? req.body : {};
     try {
       const policies = await store.livePolicies();
-      const principal = body.principal ?? principalFromRequest(req, resolveUser);
+      const principal = authority.isHuman ? (body.principal ?? authority.principal) : authority.principal;
       const result = evaluate({
         principal,
         action: body.action,
@@ -688,10 +708,12 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null, ge
   // 同时把决策落进统一日志 —— 403 也能按 principal 查到（us-rbac-business-api A2）。
   // 这里默认 fail-closed（defaultEffect='deny'）：业务动作必须被明确授权。
   app.post("/api/rbac/authorize", async (req, res) => {
-    if (!requireUser(req, res)) return;
+    const authority = requireAuthority(req, res);
+    if (!authority) return;
     const body = req.body && typeof req.body === "object" ? req.body : {};
     try {
-      const principal = body.principal ?? principalFromRequest(req, resolveUser);
+      // 人类会话可代预览任意 principal；服务/Agent 凭证只能裁决自己的主体。
+      const principal = authority.isHuman ? (body.principal ?? authority.principal) : authority.principal;
       const policies = await store.livePolicies();
       const result = evaluate({
         principal,

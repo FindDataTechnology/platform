@@ -1,0 +1,240 @@
+{
+  "schema": "rbac-service/v1",
+  "service": "erp",
+  "title": "ERP 供应链垂直 API",
+  "description": "ERP 供应链业务 REST 服务；通过接入代理或清单业务闸接入统一裁决点，写动作默认拒绝。",
+  "domain": "erp",
+  "kind": "external",
+  "owner": "erp",
+  "mode": "shadow",
+  "rollout": {
+    "stage": "shadow",
+    "since": "2026-12-25",
+    "target": "enforce"
+  },
+  "identity": {
+    "require": false,
+    "audience": "erp"
+  },
+  "upstream": {
+    "baseUrlEnv": "ERP_VERTICAL_API_URL",
+    "repo": "fd-erp-vertical-api"
+  },
+  "guard": {
+    "unmatched": "deny"
+  },
+  "scan": {
+    "repo": "fd-erp-vertical-api",
+    "files": [
+      "fd_erp_vertical_api/app.py"
+    ],
+    "framework": "fastapi",
+    "prefix": "/erp/supply-chain/v1",
+    "exclude": [
+      "/health",
+      "/healthz",
+      "/.well-known/*",
+      "/metrics"
+    ]
+  },
+  "actions": [
+    {
+      "name": "pagesets-list",
+      "title": "页面集合",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/pagesets"
+    },
+    {
+      "name": "products-list",
+      "title": "商品列表",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/products"
+    },
+    {
+      "name": "product-categories-list",
+      "title": "商品分类",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/product-categories"
+    },
+    {
+      "name": "product-read",
+      "title": "商品详情",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/products/{product_id}"
+    },
+    {
+      "name": "cart-read",
+      "title": "读购物车",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/cart"
+    },
+    {
+      "name": "cart-lines-add",
+      "title": "加购",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/ue/cart/lines"
+    },
+    {
+      "name": "cart-line-remove",
+      "title": "移除购物车行",
+      "kind": "delete",
+      "method": "DELETE",
+      "path": "/erp/supply-chain/v1/ue/cart/lines/{line_id}"
+    },
+    {
+      "name": "cart-price-preview",
+      "title": "预览价格",
+      "kind": "read",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/ue/cart/price-preview"
+    },
+    {
+      "name": "orders-create",
+      "title": "创建订单",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/ue/orders"
+    },
+    {
+      "name": "orders-list",
+      "title": "订单列表",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/orders"
+    },
+    {
+      "name": "order-read",
+      "title": "订单详情",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/orders/{order_id}"
+    },
+    {
+      "name": "order-fulfillment-read",
+      "title": "读履约",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/orders/{order_id}/fulfillment"
+    },
+    {
+      "name": "order-fulfillment-update",
+      "title": "更新履约",
+      "kind": "update",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/ue/orders/{order_id}/fulfillment"
+    },
+    {
+      "name": "statements-list",
+      "title": "对账单列表",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/statements"
+    },
+    {
+      "name": "statement-read",
+      "title": "对账单详情",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/statements/{statement_id}"
+    },
+    {
+      "name": "statement-confirm",
+      "title": "确认对账单",
+      "kind": "update",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/ue/statements/{statement_id}/confirm"
+    },
+    {
+      "name": "reconciliation-create",
+      "title": "发起对账",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/ue/reconciliations"
+    },
+    {
+      "name": "reconciliation-read",
+      "title": "对账任务",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/reconciliations/{task_id}"
+    },
+    {
+      "name": "invoice-requests-list",
+      "title": "开票申请列表",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/invoice-requests"
+    },
+    {
+      "name": "invoice-request-create",
+      "title": "提交开票申请",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/ue/invoice-requests"
+    },
+    {
+      "name": "aftersale-request-create",
+      "title": "提交售后申请",
+      "kind": "create",
+      "method": "POST",
+      "path": "/erp/supply-chain/v1/ue/aftersale-requests"
+    },
+    {
+      "name": "aftersale-requests-list",
+      "title": "售后列表",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/aftersale-requests"
+    },
+    {
+      "name": "aftersale-request-read",
+      "title": "售后详情",
+      "kind": "read",
+      "method": "GET",
+      "path": "/erp/supply-chain/v1/ue/aftersale-requests/{request_id}"
+    }
+  ],
+  "roles": [
+    {
+      "id": "viewer",
+      "title": "ERP 只读",
+      "actions": [
+        "pagesets-list",
+        "products-list",
+        "product-categories-list",
+        "product-read",
+        "cart-read",
+        "orders-list",
+        "order-read",
+        "order-fulfillment-read",
+        "statements-list",
+        "statement-read",
+        "reconciliation-read",
+        "invoice-requests-list",
+        "aftersale-requests-list",
+        "aftersale-request-read",
+        "cart-price-preview"
+      ]
+    },
+    {
+      "id": "operator",
+      "title": "ERP 操作员",
+      "actions": [
+        "*"
+      ]
+    },
+    {
+      "id": "admin",
+      "title": "ERP 管理员",
+      "actions": [
+        "*"
+      ]
+    }
+  ]
+}

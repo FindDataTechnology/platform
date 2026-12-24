@@ -1,0 +1,187 @@
+# RBAC 服务接入与合规机制（内部系统建设/维护 + 外部系统接入）
+
+> 目标：不再靠「每个系统自觉接权限」。内部系统按同一份服务清单构建与维护，写路由漏接在提交前就红；
+> 外部系统不改代码也能通过接入代理纳入统一裁决；智能体团队按 `rbac-onboarding` 模式 / Tide 七岗职责执行。
+
+## 1. 单一契约：服务接入清单 `rbac/services/<service>.json`
+
+一个业务服务（内部自建或外部接入）用一份 JSON 清单声明自己：
+
+```json
+{
+  "schema": "rbac-service/v1",
+  "service": "erp",
+  "title": "ERP 供应链垂直 API",
+  "domain": "erp",
+  "kind": "external",
+  "owner": "erp",
+  "mode": "shadow",
+  "rollout": { "stage": "shadow", "since": "2026-12-25", "target": "enforce" },
+  "identity": { "require": false, "audience": "erp" },
+  "upstream": { "baseUrlEnv": "ERP_VERTICAL_API_URL", "repo": "fd-erp-vertical-api" },
+  "guard": { "unmatched": "deny" },
+  "scan": {
+    "repo": "fd-erp-vertical-api",
+    "files": ["fd_erp_vertical_api/app.py"],
+    "framework": "fastapi",
+    "prefix": "/erp/supply-chain/v1",
+    "exclude": ["/health", "/healthz", "/.well-known/*", "/metrics"]
+  },
+  "actions": [
+    { "name": "orders-list", "title": "订单列表", "kind": "read", "method": "GET", "path": "/erp/supply-chain/v1/ue/orders" },
+    { "name": "orders-create", "title": "创建订单", "kind": "create", "method": "POST", "path": "/erp/supply-chain/v1/ue/orders" }
+  ],
+  "roles": [
+    { "id": "viewer", "title": "只读", "actions": ["orders-list"] },
+    { "id": "operator", "title": "操作员", "actions": ["*"] }
+  ]
+}
+```
+
+约定（校验器 `lib/rbac-service-manifest.js` 只报错不静默修正）：
+
+- **资源名**：`api:<service>/<action>`（`service` 与文件 `service` 字段一致；同一领域可有多个服务，例如 coding 工作区当前服务名 `acp-chat`，与 `lib/rbac-wire.js` 同口径）。
+- **kind → 策略动作**：`read→read`、`create→create`、`update/write→update`、`delete→delete`、`call→call`；`kind=read` 的 POST（如价格预览）仍按 `read` 裁决。
+- **actions**：动作名唯一、`method+path` 唯一；不允许通配路径；`{id}` 与 `:id` 视为同一路径参数，只差参数名判冲突。
+- **roles**：`actions` 只能引用已声明动作或 `*`；`plan` 会按角色展开成可写入 `/api/rbac/policies` 的权限骨架。
+- **mode**：`shadow`（裁决照常记录但不拦）→ `enforce`（拒绝返回 403 且业务 handler / 上游不执行）；`rollout.stage` 必须与 `mode` 一致。
+- **identity**：最终态 `require: true` + `audience`；滚动期可先 `false`，切签票后再收紧。
+- **guard.unmatched**：`deny` 时清单外的写请求直接 403 `RBAC_ROUTE_UNMAPPED`，不静默裸奔。
+- **scan**：内部系统必配；声明仓内哪些源码文件需要巡检写路由覆盖。
+
+## 2. 内部系统：构建与维护期保障
+
+### 2.1 构建期闸（漏一条写路由就红）
+
+```bash
+node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata
+# 或 CI 单服务：
+node scripts/rbac-onboarding.mjs check --service erp --json
+```
+
+- `lib/rbac-route-scan.js` 扫 FastAPI（`@app/@router.get/post/put/patch/delete`、`api_route(methods=[...])`）与 Express（`app/router.get/post/...`）。
+- **清单外的 POST/PUT/PATCH/DELETE 路由 → exit 1**；`check` 输出点名 `METHOD path` 与源文件。
+- 清单声明了源码里找不到的路由 → 警告（防清单漂移）；GET 未声明 → 警告（读面可分批，写面必须一步到位）。
+- 新增业务路由的正确顺序：先改清单 → 挂闸 → 写策略 → `check` 绿 → 再合并；不允许先上线后补权限。
+
+### 2.2 运行时闸（按清单执行，服务内不写死权限）
+
+Express：
+
+```js
+import { createManifestBusinessGate } from "./lib/rbac-business-api.js";
+import manifest from "./rbac/services/erp.json" with { type: "json" };
+
+app.use(createManifestBusinessGate({
+  manifest,
+  authorize: ({ principal, action, resource, args, context }) =>
+    createFacetAuthzClient({ baseUrl: process.env.FACET_URL }).authorize({ principal, action, resource, args, context }),
+  envFromRequest: (req) => ({ tenant: req.get("x-tenant") ?? "" }),
+}));
+```
+
+行为：
+
+| 情况 | 结果 |
+| --- | --- |
+| 清单内路由 + 裁决 allow | 放行，响应带 `x-rbac-verdict` |
+| 裁决 deny + `mode=enforce` | 403 `RBAC_DENIED`（带 `resource/action/policyId/reason`），handler 不执行 |
+| 裁决 deny + `mode=shadow` | 放行，响应带 `x-rbac-verdict: deny`、`x-rbac-mode: shadow` |
+| 清单外写路由 + `guard.unmatched=deny` | 403 `RBAC_ROUTE_UNMAPPED` |
+| 无凭证 / 凭证非法 | 401 `RBAC_IDENTITY_REQUIRED` / `RBAC_IDENTITY_INVALID`（带 `reasonCode`），不回退 |
+| 裁决点异常 | 上抛 5xx / 由上层兜底，不放行 |
+
+上下文：`args` = query + 路径参数 + body；条件可写 `args.amount`、`resource.path`、`env.tenant`、`meta.channel` 等（五根见 `docs/rbac-rule-layer.md` §2）。
+
+### 2.3 维护期
+
+- 改任何业务写路由，必须同步清单；CI 跑 `rbac-onboarding check` + RBAC 测试。
+- 改策略 / 条件走 `/api/rbac/policies`，#/rbac 可查、可撤；撤销下一请求即生效。
+- 规则层语义改动必须跑 `node scripts/rbac-replay.mjs run`（31 条冻结语料不能退化）。
+
+## 3. 外部系统：不改代码也能接入（RBAC 接入代理）
+
+适用：ERP 垂直 API、投研 API 等已有/外部服务，短期无法内部改造鉴权，或需要统一收口入口。
+
+```
+调用方 ──(签名凭证)──> scripts/rbac-proxy.mjs ──POST /api/rbac/authorize──> Facet 统一裁决点
+                              │ 放行才转发（剥离入口凭证）
+                              └──────────────> 上游业务服务
+```
+
+启动：
+
+```bash
+RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
+  node scripts/rbac-proxy.mjs --manifest rbac/services/erp.json \
+    --facet http://127.0.0.1:3155 --port 3190
+# 多服务：--manifest rbac/services（目录，上游按各清单 upstream.baseUrlEnv 取）
+# 不改清单临时切 enforce：--mode enforce
+```
+
+行为：
+
+- 路由匹配用同一份清单；`/health`、`/healthz` 本地健康响应；清单外写请求 403 `RBAC_ROUTE_UNMAPPED`。
+- 代理把 `x-rbac-identity` / `Authorization: Bearer rbac1.…` 原样转给 Facet 验签（不自己把裸头当可信身份）；Facet 以凭证主体裁决并落 `rbac_decisions`（`channel=business-api:<service>`）。
+- 裁决点不可达 / 返回缺 `decision` → 503 `RBAC_UNAVAILABLE`，**不转发上游**（fail-closed）。
+- 放行后转发，剥离入口 RBAC 凭证头（避免泄露给上游），注入 `x-rbac-verdict` / `x-rbac-mode` / `x-rbac-principal` / `x-rbac-resource`。
+- 拒绝（enforce）→ 返回 403 `RBAC_DENIED`，上游请求不发生；`shadow` → 照常转发并带 `x-rbac-mode: shadow`、`x-rbac-verdict: deny`。
+- 上游返回原样透传；上游不可达 → 502 `RBAC_UPSTREAM_ERROR`。
+
+> 若外部系统愿意轻改造，也可以不挂代理：直接按 `lib/rbac-business-api.js` 的 `createFacetAuthzClient` 在动作前调 `POST /api/rbac/authorize`，请求头带自身签名主体凭证；语义与代理一致。
+
+## 4. `shadow → enforce` 切换流程（每个领域照抄）
+
+1. **声明清单**：`node scripts/rbac-onboarding.mjs scaffold --service <name> --domain <d> --kind internal|external --owner <o>`，补全 actions / roles / scan / upstream；`check` 绿。
+2. **角色落策略**：`node scripts/rbac-onboarding.mjs plan --service <name> --json` 产出扁平策略骨架（每条一个 `resource`+`actions`，可直接 POST `/api/rbac/policies`）；由管理员确认后写库（CLI 不自动落库）。
+3. **入口与身份**：外部系统挂 `rbac-proxy`，内部系统挂 `createManifestBusinessGate`；保持 `mode=shadow`，先跑通签票（`identity.require` 可视调用方改造进度最后收紧）。
+4. **影子观察**：看 `/api/rbac/decisions` 里 `channel=business-api:<service>` 的 deny/allow 与参数是否符合预期；误拒先改策略，不改裁决内核。
+5. **切 enforce**：把清单 `mode` 与 `rollout.stage` 改为 `enforce`（记录日期）并重启服务/代理；用「未授权写 403 且业务数据不变」「授权读 200」「撤销策略下一请求即拒」三条实证收口。
+6. **回滚**：把清单改回 `shadow`（或代理 `--mode shadow`）；策略撤销即时生效，无需重启 Facet。
+
+## 5. 智能体团队 / 模式 / Tide 岗位
+
+### 5.1 模式：`rbac-onboarding` 技能（装在 `tide-guide` pack）
+
+`packs/tide-guide/skills/rbac-onboarding/SKILL.md` 是给智能体团队的执行口径：识别场景（新服务接入 / 维护存量 / 外部接入 / 切档）→ 读清单与文档 → 跑 `check` → 补清单/挂闸/挂代理 → 跑单测与实证 → 交证据。
+
+### 5.2 复用 Tide 七岗（不新增岗位）
+
+| 岗位 | 在这套机制里的职责 | 产出 / 判据 |
+| --- | --- | --- |
+| planner | 把「某领域接入/切 enforce」拆成卡：清单、策略、入口、验证、切档 | 每张卡带所属服务清单路径与验收命令 |
+| implementer | 新增/维护 `rbac/services/<service>.json`，挂 `createManifestBusinessGate` 或 `rbac-proxy`，补角色模板 | `rbac-onboarding check` 绿；未声明写路由 0 条 |
+| reviewer | 对拍规则：资源命名、写路由全覆盖、无服务内自造鉴权、条件写进统一策略、fail-closed 分支齐全 | 逐条 must-fix / should-fix；不接受「先上线后补权限」 |
+| verifier | 跑 `check` + RBAC 单测 + 代理/闸实证：未授权写 403 且上游/账簿不变、授权读 200、shadow 带标志、裁决点挂了 503 | 命令 + 真实输出 + 决策日志（`channel=business-api:<service>`） |
+| steward | 唯一允许把 `mode` 从 shadow 改 enforce 的门；改前核对 verifier 证据与合法来源 | 清单 `rollout.stage=enforce` + 记录到 fix-log / 台账 |
+| proposer | 领域蓝图里补/改相关用户故事（如 ERP/投研/Coding 接入验收） | 蓝图 story 与清单对齐 |
+| dispatcher | 按卡派发；未通过 `check` 的卡不进入合并批次 | 派发记录 / 不派红卡 |
+
+### 5.3 领域接入完成定义（DoD）
+
+- 清单入库且 `rbac-onboarding check --service <name>` 通过；
+- 入口接闸/代理，shadow 或 enforce 档位与 `rollout.stage` 一致；
+- 角色策略已落库（或明确记录由哪个管理员动作落库），撤销可即时生效；
+- 实证留档：授权读 200、未授权写 403（业务数据/上游未被触碰）、非法凭证 401、裁决点故障 503；
+- 蓝图 story 状态与 fix-log / 台账记录同步；生产切 enforce 另行按发布流程走。
+
+## 6. 当前清单现状（2026-12-25）
+
+| 服务 | 领域 | 类型 | 档位 | 动作 | 角色 | 扫描/入口 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `erp` | erp | external | shadow | 23（ERP 供应链垂直 API 全量路由） | viewer / operator / admin | `fd-erp-vertical-api/fd_erp_vertical_api/app.py` 23/23 覆盖；入口 `rbac-proxy` |
+| `research` | investment-research | external | shadow | 9（系列/取数/告警/看板） | viewer / analyst / admin | 入口 `rbac-proxy`（上游 `RESEARCH_API_URL`） |
+| `acp-chat` | coding-workspace | internal | shadow | 12（会话/回合/文件/exec/git/规则） | coder / admin | 入口 `createManifestBusinessGate` / 现有 `rbacMiddleware` |
+
+> 三个领域都处于 `shadow` 起步：先记录裁决不拦截，跑一轮观察后再按 §4 切 `enforce`。ERP 23 个动作已与仓内真实路由逐条对上。
+
+## 7. 复跑命令
+
+```bash
+node scripts/rbac-onboarding.mjs list
+node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata
+node scripts/rbac-onboarding.mjs plan --service erp --json
+node --test test/rbac-service-manifest.test.mjs test/rbac-manifest-gate.test.mjs \
+  test/rbac-business-proxy.test.mjs test/rbac-authorize-identity.test.mjs \
+  test/rbac-onboarding.test.mjs
+```

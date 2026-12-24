@@ -130,3 +130,17 @@
 3. **真浏览器条件 UI 验收**：新增 `scripts/browser-check-rbac-conditions.mjs`，`BROWSER_CONDITIONS_OK` 16 条 PASS（条件 JSON 录入→策略表显示条件→Agent 投影「· 条件」徽标→MCP 工具 `x-rbac-conditional`/`x-rbac-conditions`→撤销清理，pageerror=0，截图 `/tmp/rbac-conditions-browser.png`）。
 4. **验证**：RBAC+Runner+MCP 合跑 76/76；`RBAC_REPLAY_OK 31/31 (100%)`；本地临时 facet 3166 实测签名凭证 403 deny、非法凭证 401 BAD_SIGNATURE、严格模式裸头 401 RBAC_IDENTITY_REQUIRED、签名凭证 default-deny 403；蓝图 v7（10 故事）check 通过；`docs/rbac-rule-layer.md` 升 v1.2 补身份边界与重放章节。
 5. **仍待**：入口签发方（网关/平台）接入签票并切 `RBAC_IDENTITY_REQUIRE=1`；生产发布等 cheap-7 10:00 恢复。
+
+## 2026-12-25 第八轮：服务接入与合规机制（内部系统按规则建 + 外部系统不改代码接入）
+
+用户「业务api马上要做切换的，比如erp和投研和coding等」+「应该有一个机制保障能按照规则构建维护内部系统和接入外部系统，然后用一个智能体团队，或者模式来做，或者让tide的岗位做这些事情也行」。继续按 fix 车道（不建 change、不派波次、不反复请示）：
+
+1. **统一服务清单契约**：新增 `lib/rbac-service-manifest.js`（`schema: rbac-service/v1`，校验/归一化/路由匹配/角色策略模板；资源名 `api:<service>/<action>`，`kind`→策略动作，禁止通配路径，`{id}` 与 `:id` 冲突检测，mode 与 rollout.stage 一致）；首批 `rbac/services/{erp,research,acp-chat}.json`，合计 44 动作，ERP 23 动作与 `fd-erp-vertical-api/fd_erp_vertical_api/app.py` 真实 FastAPI 路由逐条对齐（scan 23/23）。
+2. **构建期闸**：新增 `lib/rbac-route-scan.js`（FastAPI / Express 路由扫描 + 覆盖检查，未声明写路由判错）+ `scripts/rbac-onboarding.mjs`（`list/check/plan/scaffold`，check 失败 exit 1；CLI 不自动写策略库、不自动切 enforce）。
+3. **运行时清单闸**：`lib/rbac-business-api.js` 新增 `createManifestBusinessGate` / `buildBusinessAuthorizePayload` / `resolveIdentityPrincipal`；签名凭证验签、条件 args（query+路径参数+body）、deny 优先 403、shadow 只记不拦、未映射写 `RBAC_ROUTE_UNMAPPED`、非法凭证 401。
+4. **外部系统不改代码接入**：新增 `lib/rbac-business-proxy.js` + `scripts/rbac-proxy.mjs`（调用方 → proxy → Facet `/api/rbac/authorize` 验签裁决 → 放行才转发；入口凭证原样送 Facet 验签、转发前剥离；Facet 不可达/非法响应 503 `RBAC_UNAVAILABLE` 不转发；shadow 带 `x-rbac-mode: shadow`；上游失败 502；`/health` 本地响应）。
+5. **裁决端点身份修复**：`facet/rbac-routes.js` 新增 `requireAuthority`，`/api/rbac/authorize` 与 `/api/rbac/check` 允许签名 service/agent 凭证调用（非人类主体强制取凭证主体、忽略 `body.principal` 防伪造，不再挂起）；策略 CRUD 仍仅人类会话。
+6. **智能体团队 / 模式**：新增 `packs/tide-guide/skills/rbac-onboarding/SKILL.md`（`tide-guide` manifest 登记，pack 测试 62/62）；`docs/rbac-service-onboarding.md` 写清内部构建/维护/运行时保障、外部代理、shadow→enforce 六步、Tide 七岗职责表与领域 DoD；`docs/rbac-rule-layer.md` 升 v1.3 补两条执行面；蓝图 `agent-rbac.yaml` 升 v8（13 故事，新增 manifest-guardrail / external-proxy / onboarding-mode）。
+7. **验证**：新增 `test/rbac-service-manifest.test.mjs`(7)、`test/rbac-manifest-gate.test.mjs`(4)、`test/rbac-business-proxy.test.mjs`(6，含真实 HTTP 桩端到端)、`test/rbac-authorize-identity.test.mjs`(4)、`test/rbac-onboarding.test.mjs`(4)；RBAC+Runner+MCP 合跑 101/101；`rbac-onboarding check` → `RBAC_ONBOARDING_CHECK OK services=3 actions=44 errors=0 warnings=0`；蓝图 v8 check 通过；`packs/tide-guide/test-skills.test.mjs` 62/62。
+8. **真实 E2E（本地 facet 3167 + rbac-proxy 3191/3192 + 桩上游 8099）**：发现并修两处真问题——① `plan` 的 `policyTemplates` 原为按角色分组 `grants`，不能直接 POST `/api/rbac/policies`（保存面要求 `resource`+`actions`），已改为每条策略一个 resource 的扁平结构（erp 61 条模板全部过 `validatePolicy`）；② 本地登录关闭时 `resolveUser` 兜底 owner 让 service 凭证被当人类、采纳 `body.principal` 伪造，`requireAuthority` 改为仅在 `principal.kind==="user"` 时允许代填。修复后实测：service 凭证 default-deny（principal=service:erp，忽略 spoof）→ 建 allow→allow→写动作 deny→撤销回 deny；代理 shadow 转发带 `x-rbac-mode=shadow`/`verdict=default-deny`、上游收不到 Authorization；allow 转发 verdict=allow；enforce 未授权写 403 `RBAC_DENIED`、未映射写 403 `RBAC_ROUTE_UNMAPPED`，上游请求数保持 2；坏凭证经代理 401 `RBAC_IDENTITY_INVALID`。
+9. **仍待**：三领域先以 shadow 起步，观察 `rbac_decisions`（`channel=business-api:<service>`）后按 steward 门切 enforce；真实本地 facet 3166 上的代理端到端实测；research 清单路径与真实上游核对；生产发布（cheap-7 10:00 恢复后按 paas-release + fix）。

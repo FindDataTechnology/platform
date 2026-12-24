@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 7
+version: 8
 updated: 2026-12-25
 
 vision: >-
@@ -315,6 +315,78 @@ user_stories:
         when: "`node scripts/rbac-replay.mjs build|run|status` 或 CI 运行 `test/rbac-replay.test.mjs`"
         then: 全量命中期望（RBAC_REPLAY_OK 31/31），最新结果与历史留档 `~/.facet/rbac/`；规则层任何退化都会让重放失败
 
+  # 用户 2026-12-25：「业务api马上要做切换的，比如erp和投研和coding等」+
+  # 「应该有一个机制保障能按照规则构建维护内部系统和接入外部系统，然后用一个智能体团队，或者模式来做，或者让tide的岗位做这些事情也行」。
+  - id: us-rbac-service-manifest-guardrail
+    title: 内部系统按清单构建维护，漏写路由即红
+    as_a: r-builder
+    i_want: 每个业务系统用同一份服务清单声明动作，构建/检查时能自动发现未纳入统一裁决的写路由
+    so_that: 新系统第一天就按规则长，存量系统改路由不会绕过权限
+    status: ready
+    roles: [r-builder, r-owner, r-agent]
+    domains: [yizuo-platform, erp, facet]
+    acceptance:
+      - id: A1
+        given: 服务清单 `rbac/services/<service>.json` 与仓内真实路由（FastAPI / Express）
+        when: "跑 `node scripts/rbac-onboarding.mjs check`"
+        then: "清单内动作 / 资源 api:<service>/<action> 与真实路由对得上时 exit 0；新增未声明的 POST/PUT/PATCH/DELETE 路由时 exit 1 并点名 METHOD path 与源文件（负向对照：补声明后转绿）"
+      - id: A2
+        given: Express 业务服务按清单挂 `createManifestBusinessGate` 并使用签名凭证
+        when: "调未授权写 / 条件不满足写 / 清单外写 / 缺或坏凭证，以及 shadow 档 unauthorised 写"
+        then: "未授权写与条件不满足写 403 RBAC_DENIED，清单外写 403 RBAC_ROUTE_UNMAPPED，handler 不执行；shadow 档只记不拦并带 x-rbac-mode=shadow；缺/坏凭证 401 RBAC_IDENTITY_INVALID，不回退"
+      - id: A3
+        given: ERP 垂直 API 仓 `fd-erp-vertical-api/fd_erp_vertical_api/app.py` 与 `rbac/services/erp.json`
+        when: "扫描 FastAPI 路由并对照清单"
+        then: "23/23 路由全覆盖，uncoveredWrites=[]，staleActions=[]"
+
+  - id: us-rbac-external-proxy
+    title: 外部系统不改代码经接入代理纳入统一裁决
+    as_a: r-owner
+    i_want: ERP、投研等外部业务 API 在前面挂一层接入代理，就按同一份清单受统一裁决和审计，上游不用改造
+    so_that: 马上要切换的业务 API 可以 shadow 观察后再切 enforce，且裁决点故障时不裸奔
+    status: ready
+    roles: [r-owner, r-operator, r-agent]
+    domains: [erp, yizuo-platform]
+    acceptance:
+      - id: A1
+        given: "`rbac/services/erp.json`、桩上游与有效签名凭证"
+        when: "授权读经 `scripts/rbac-proxy.mjs`"
+        then: "先 POST /api/rbac/authorize（凭证原样送 Facet 验签），放行后转发上游；上游收到 x-rbac-verdict=allow / x-rbac-principal，且收不到入口 RBAC 凭证头"
+      - id: A2
+        given: 同一只读凭证
+        when: "调用写动作 orders-create 在 enforce 档经代理"
+        then: "403 RBAC_DENIED 且上游请求数为 0；body 字段进入 args 供条件策略求值"
+      - id: A3
+        given: "shadow 档 / Facet 不可达或返回非法 / 清单外写请求"
+        when: "经代理调用"
+        then: "shadow 转发并带 x-rbac-mode=shadow 与 x-rbac-verdict=deny；Facet 不可达或非法返回 503 RBAC_UNAVAILABLE 且不转发；清单外写 403 RBAC_ROUTE_UNMAPPED；/health 直通健康响应"
+      - id: A4
+        given: "`POST /api/rbac/authorize` 由签名 service 凭证调用"
+        when: "body 携带伪造的 principal"
+        then: "按凭证主体裁决并落决策日志，忽略 body.principal；无凭证/坏凭证 401（不挂起）"
+
+  - id: us-rbac-onboarding-mode
+    title: 智能体团队按 rbac-onboarding 模式 / Tide 七岗接入与切档
+    as_a: r-owner
+    i_want: 一条可复用的作业口径，让智能体团队/Tide 岗位按清单接入新服务、维护存量、外部接入和 shadow→enforce 切档
+    so_that: ERP/投研/Coding 等领域复制同一套接入流程，规则不靠个人记忆
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [erp, yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: tide-guide pack
+        when: 查看技能清单
+        then: 包含 rbac-onboarding 技能（SKILL.md 与 manifest 声明一致，packs/tide-guide/test-skills.test.mjs 全绿）
+      - id: A2
+        given: "`docs/rbac-service-onboarding.md` 与 rbac-onboarding 技能"
+        when: 新领域接入或存量维护
+        then: "按 scaffold → check → plan → 入口（清单闸/代理）→ shadow → enforce 步骤执行；七岗职责与领域 DoD 明确；CLI 不自动写策略库、不自动切 enforce"
+      - id: A3
+        given: 首批三份清单 erp / research / acp-chat
+        when: "跑 `rbac-onboarding list` 与 `check`"
+        then: "全部合法且 shadow 起步；check 0 errors，ERP 扫描 23/23，research 9 动作、acp-chat 12 动作各 3 角色"
+
 history:
   - version: 1
     date: 2026-12-18
@@ -337,3 +409,6 @@ history:
   - version: 7
     date: 2026-12-25
     note: 规则层 P2 水准（可信身份 + 离线重放）：①新增 lib/rbac-identity.js 短期签名主体凭证（rbac1.<payload>.<hmac>，HMAC-SHA256，默认 15 分钟/最大 24 小时，aud/过期/篡改/缺密钥 fail-closed），Facet principalFromRequest/rbacMiddleware/requireUser、MCP adapter 与平台 MCP 注入接入验签；非法/过期凭证统一 401 RBAC_IDENTITY_INVALID（带 reasonCode），不回退裸 header/人类账号；RBAC_IDENTITY_REQUIRE=1 严格模式可拒裸身份头，默认 0 兼容滚动上线；新增 scripts/rbac-identity.mjs sign|verify|show。②新增 scripts/rbac-replay.mjs（build/run/status）+ 冻结语料 31 条（默认档/deny 优先/shadow/岗位收窄/四层交集/保存面校验/条件 fail-closed/双视图与 MCP 条件投影/撤销即时拒/身份凭证），落 ~/.facet/rbac/{replay-corpus,replay-latest,replay-history}；test/rbac-replay.test.mjs 把重放接进 CI。③真浏览器验收 scripts/browser-check-rbac-conditions.mjs：BROWSER_CONDITIONS_OK 16 条 PASS（条件 JSON 录入→策略表条件展示→Agent 投影「· 条件」徽标→MCP 工具 x-rbac-conditional/x-rbac-conditions→撤销清理，pageerror=0，截图 /tmp/rbac-conditions-browser.png）。验证：RBAC+Runner+MCP 合跑 76/76；本地临时 facet 3166 实测签名凭证 403 deny、非法凭证 401 BAD_SIGNATURE、严格模式裸头 401 RBAC_IDENTITY_REQUIRED、签名凭证 default-deny 403；RBAC_REPLAY_OK 31/31 (100%)。仍待：生产发布（cheap-7 10:00 恢复后）；入口签发方（网关/平台）接入签票并切 RBAC_IDENTITY_REQUIRE=1。
+  - version: 8
+    date: 2026-12-25
+    note: 服务接入与合规机制（内部系统按规则建设维护 + 外部系统接入）：①统一服务清单 rbac/services/<service>.json（lib/rbac-service-manifest.js 校验/路由匹配/角色策略模板/API 命名 api:<service>/<action>），首批 erp（23 动作，ERP 垂直 API 真实路由全量对照，scan 23/23）、research（投研 9 动作）、acp-chat（Coding 工作区 12 动作）均 shadow 起步；②构建期闸 lib/rbac-route-scan.js + scripts/rbac-onboarding.mjs check（FastAPI/Express 写路由未声明即 exit 1，CLI list/check/plan/scaffold），运行时清单闸 createManifestBusinessGate（签名凭证、条件 args、shadow/enforce、未映射写 403、拒绝不进 handler）；③外部接入代理 scripts/rbac-proxy.mjs + lib/rbac-business-proxy.js（不改上游、裁决前先验签、放行才转发且剥离入口凭证、Facet 不可达 503 fail-closed、shadow 带标志）；④修复 /api/rbac/authorize 与 /check 仅人类会话可调且信任 body.principal 的问题：签名 service/agent 凭证可调、非人类会话强制用凭证主体忽略 body.principal；⑤智能体模式 packs/tide-guide/skills/rbac-onboarding/SKILL.md + Tide 七岗职责与 DoD 写进 docs/rbac-service-onboarding.md，docs/rbac-rule-layer.md 升 v1.3。真实本地 facet 3167 + rbac-proxy（erp 清单）+ 桩上游 E2E：签名 service 凭证 default-deny（忽略 body.principal）→ 建 allow 策略→ allow → 写动作 default-deny → 撤销后回 deny；代理 shadow 转发带 x-rbac-mode=shadow/verdict=default-deny 且剥离 Authorization；allow 转发 verdict=allow；enforce 未授权写 403 RBAC_DENIED、未映射写 403 RBAC_ROUTE_UNMAPPED，上游请求数保持 2；坏凭证经代理 401 RBAC_IDENTITY_INVALID。验证：新增 5 个测试文件（manifest 7 / gate 4 / proxy 6 / authorize-identity 4 / onboarding 4），RBAC+Runner+MCP 合跑 101/101；rbac-onboarding check services=3 actions=44 errors=0（erp 23/23）；packs/tide-guide 62/62。
