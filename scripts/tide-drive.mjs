@@ -1332,33 +1332,65 @@ export function planRound({ changes, rework = false, inlineRework = false, first
  * 余下名额里其余模式按原顺序补满。rework 自己超过篇幅的部分照旧具名 deferred
  * （不静默丢），下一拍照样轮到它（aging 已保证它排前面）。
  */
-export function sliceRound({ ranked, limit, free = limit, reworkShare = Number(process.env.TIDE_REWORK_SLICE_SHARE || 0.5) } = {}) {
+export function sliceRound({ ranked, limit, free = limit, reworkShare = Number(process.env.TIDE_REWORK_SLICE_SHARE || 0.5), operatorFloor = operatorPriorityFloor() } = {}) {
   const rescues = ranked.filter((p) => (p.planGaps ?? []).length > 0);
   const rest = ranked.filter((p) => (p.planGaps ?? []).length === 0);
   const span = Math.max(0, Math.min(limit, free));
   const cap = Math.max(0, span - rescues.length);
-  const reworks = rest.filter((p) => p.mode === "rework");
-  const others = rest.filter((p) => p.mode !== "rework");
+  // operator band 名额（fix-slice-operator-band 1.1）：rankDispatchable 把操作者
+  // 显式 priority 做成第一键（band-0 越过 mode 层），但本函数随后按类别重排
+  // （rescues → rework → others）——于是 band 只影响 others 内部先后，排不到
+  // rework 前面。实测 2026-12-20：priority=200 的卡 free=33 时仍排第 6（4 个
+  // plan-gap rescue + 2 个 rework），操作者写下的优先级一个名额都没抢到。
+  // 修法：band-0 项单独占名额，顺序 rescue → band-0 → rework → 其余；band-0
+  // 为空时本函数退化成原实现（逐项与改动前一致，见测试负例）。
+  const band0 = rest.filter((p) => crossesModeLayer(p, operatorFloor));
+  const outside = rest.filter((p) => !crossesModeLayer(p, operatorFloor));
+  const reworks = outside.filter((p) => p.mode === "rework");
+  const others = outside.filter((p) => p.mode !== "rework");
   const share = Number.isFinite(reworkShare) && reworkShare >= 0 && reworkShare <= 1 ? reworkShare : 0.5;
+  let band0Cap = Math.min(band0.length, cap);
+  // band-0 吃满 cap 时给 rework 让出 1 个名额（band-0 里若已含 rework，那条本身
+  // 就是 rework 名额，不再额外让）——用户裁定两个方向都不许饿死。
+  if (band0Cap > 0 && reworks.length > 0 && cap - band0Cap < 1) {
+    const coversRework = band0.slice(0, band0Cap).some((p) => p.mode === "rework");
+    if (!coversRework) band0Cap = Math.max(0, cap - 1);
+  }
+  const chosenBand0 = band0.slice(0, band0Cap);
   // 用户 2026-12-15「修打回的 priority 该更高」：rework 先吃到名额上限，只有
   // 超出 cap 的部分才让 pool 进场。`reworkShare` 改为**下限保护**（pool 至少
   // 拿到 (1-share) 的名额）而非 rework 的上限——两个方向都保留：
   //   · rework 多于 cap → pool 至少 floor(cap*(1-share)) 个（原保护意图）
   //   · rework 少于 cap → 全上，余量给 pool（原本就这样）
-  const poolFloor = Math.max(0, Math.floor(cap * (1 - share)));
-  const reworkCap = Math.min(reworks.length, Math.max(0, cap - poolFloor), cap);
+  // 余下名额（tail）照旧按 reworkShare 下限保护分配到 rework / 其余。band-0
+  // 为空时 tail === cap，公式与改动前逐项相同。
+  const tail = Math.max(0, cap - chosenBand0.length);
+  const poolFloor = Math.max(0, Math.floor(tail * (1 - share)));
+  let reworkCap = Math.min(reworks.length, Math.max(0, tail - poolFloor), tail);
+  // band-0 非空时 rework 至少保留 1 个（share=0 这类配置下原公式会给 0）。
+  if (chosenBand0.length > 0 && reworks.length > 0 && !chosenBand0.some((p) => p.mode === "rework")) {
+    reworkCap = Math.max(reworkCap, Math.min(1, reworks.length, tail));
+  }
   const chosenRework = reworks.slice(0, reworkCap);
-  const chosenOther = others.slice(0, Math.max(0, cap - chosenRework.length));
-  const planned = [...rescues, ...chosenRework, ...chosenOther];
+  const chosenOther = others.slice(0, Math.max(0, tail - chosenRework.length));
+  const planned = [...rescues, ...chosenBand0, ...chosenRework, ...chosenOther];
   const deferred = [...reworks.slice(chosenRework.length), ...others.slice(chosenOther.length)];
   // Preserve the full launch shape (mode/priority/redo/planGaps). Dropping it
   // here turned deferred rework/steward entries into pool entries and lost the
   // --force-redo targets the slot worker needs, so blocked cards were retried
   // without the redo and skipped unchanged forever.
-  const capacityDeferred = deferred.map((p) => ({
-    ...p,
-    reason: `no free slot this round (ranked beyond top ${cap}; prioritise or wait)`,
-  }));
+  const capacityDeferred = [
+    // band-0 被名额挤掉的项要具名可见（不静默丢）：操作者点名的工作没拿到槽，
+    // 下一拍 aging 仍保证它排前面，但这一轮必须能被人看见原因。
+    ...band0.slice(chosenBand0.length).map((p) => ({
+      ...p,
+      reason: `operator_band_out_of_slots: no free slot this round (operator band ranked beyond top ${cap}; rework keeps ≥1 slot)`,
+    })),
+    ...deferred.map((p) => ({
+      ...p,
+      reason: `no free slot this round (ranked beyond top ${cap}; prioritise or wait)`,
+    })),
+  ];
   return { planned, capacityDeferred };
 }
 

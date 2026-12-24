@@ -35,6 +35,11 @@
 - **WHEN** 非提案岗的 `resources.mcpTools` 是合法对象，但省去某个未收窄 server 的键——①`resources.mcpServers` 保留 `blueprint-author` 而 `mcpTools` 无该键；②`resources.mcpServers` 缺省且 `mcpTools` 为空对象（或不含 `blueprint-author` 键）
 - **THEN** `effectiveMcpTools` 会把 `blueprint_drafts_list` 物化给该角色（判据须先证明这一点），`validateTideTopology` SHALL 在 `TIDE_ROLE_MCP_TOOLS_WIDEN`（未收窄）之外另判一条 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN`，点名角色、server 与叶；只报「未收窄」不构成对 R1「除提案岗外 MUST NOT 获得」的判定。活 pack 上该判据零命中
 
+#### Scenario: 收窄数组里出现非工具名时按形状判红，不得抛出
+
+- **WHEN** 任一角色的 `resources.mcpTools['blueprint-author']` 是合法数组，但其中出现**非字符串**条目（如 `null`、`42`、`{ name: … }`）——提案岗与其它岗位都算
+- **THEN** `validateTideTopology` SHALL 返回判词而**不得抛异常**：判一条 `TIDE_ROLE_MCP_TOOLS_REQUIRED`，点名角色、`mcpTools['blueprint-author']` 与该条目，说明收窄必须是工具名字符串列表。判据须先证明 `effectiveMcpTools` 对该角色**不投放**任何叶（非字符串不是工具，物化面为空），因此该形状属声明缺陷、不额外要求 `TIDE_ROLE_MCP_TOOLS_FORBIDDEN`；活 pack 上该判据零命中。**反向对照**：把该守卫改恒假，套件与探针 SHALL 因 `validateTideTopology` 抛 `TypeError` 而转红（抛异常等于整份判词消失，见 `verification-chain-must-reach-the-judge`）
+
 ### Requirement: pack 声明与 topology 白名单双书一致
 
 提案岗蓝图面 MUST 两处同时声明：pack 的 `resources.mcpServers` + `mcpTools["blueprint-author"]`（恰 `["blueprint_drafts_list"]`）与 topology 的 `TIDE_ROLE_TOOLS["tide-proposer"]`。`mcpServers` 清单与 `mcpTools` 键集合 MUST 同面：单边编辑、或省略清单留下未收窄的 server，均判红。
