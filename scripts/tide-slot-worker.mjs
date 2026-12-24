@@ -178,13 +178,6 @@ function claimedKeys() {
   return out;
 }
 
-function inFlight(changeId) {
-  try {
-    const pids = execFileSync("pgrep", ["-f", `tide-run-backlog.mjs --changes ${changeId}`], { encoding: "utf8" }).trim();
-    return Boolean(pids);
-  } catch { return false; }
-}
-
 function tryClaim(key) {
   mkdirSync(CLAIMS, { recursive: true });
   const file = path.join(CLAIMS, encodeURIComponent(key));
@@ -541,7 +534,10 @@ async function main() {
     const claimed = claimedKeys();
     // 先选后领：claimableEntry 只读，真正的原子性在 tryClaim（O_EXCL）
     for (;;) {
-      const pick = pickClaimable(entries, { isClaimed: (k) => claimed.has(k) || isSlotCooling(k), isInFlight: (c) => inFlight(c), poolControl: poolControlNow() });
+      // 同 change 卡级并发（tide-intra-change-parallel-wiring 1.1）：不再按
+      // change 做 in-flight 整条跳过；同 change 多槽/多卡由 run-backlog 的
+      // planIntraChangeAdmission + claimTask 卡级闸控制（白名单相交串行、上限取策略）。
+      const pick = pickClaimable(entries, { isClaimed: (k) => claimed.has(k) || isSlotCooling(k), isInFlight: () => false, poolControl: poolControlNow() });
       if (!pick) break;
       const key = planKey(pick);
       if (!tryClaim(key)) { claimed.add(key); continue; }

@@ -67,3 +67,179 @@ export function claimableEntry(entries = [], { isClaimed = () => false, isInFlig
   }
   return null;
 }
+
+// ── 1.3（tide-change-db-pull-plan）：计划条目从 PG phase + 卡面状态派生 ───────
+//
+// 旧实现：整条计划由一个 change-level mode 标志决定（`rework: true` 整拍只做
+// rework、`first_dispatch: true` 整拍只做点火、`steward: true` 整拍只做收口），
+// 同一拍不可能同时有不同 mode 的 change。新口径：每条计划的 mode 只由该 change
+// 的 PG phase 与该 change 的卡面状态派生，调用方不传任何 change-level 模式开关。
+// 任何遗留的 `row.mode` 字段都被忽略（不是判据）。
+
+const TERMINAL_PLAN_PHASES = new Set(["archived", "cancelled"]);
+const KNOWN_PLAN_PHASES = new Set(["draft", "planned", "executing", "verifying", "landing", "landed", "archived", "cancelled"]);
+const LIVE_CARD_STATUSES = new Set(["ready", "queued", "offered", "blocked", "failed", "running"]);
+
+export const PULL_PLAN_MODE_ORDER = Object.freeze({ steward: 0, first_dispatch: 1, rework: 2, pool: 3 });
+
+function isMergeCardOf(card) {
+  return String(card?.taskId ?? "").endsWith("--merge");
+}
+
+function taskKindOf(card) {
+  return card?.kind ?? card?.source?.tide?.kind ?? "implement";
+}
+
+function redoTargetsOfCards(cards = []) {
+  return (Array.isArray(cards) ? cards : [])
+    .filter((c) => c && !isMergeCardOf(c))
+    .filter((c) => taskKindOf(c) === "implement")
+    .filter((c) => !["done", "cancelled"].includes(c.status))
+    .map((c) => c.taskId)
+    .filter(Boolean);
+}
+
+/**
+ * 纯派生：给定一个 change 的 PG phase 与卡面状态，返回本拍它的计划 mode。
+ * 返回 null = 本拍不是候选（终态 / draft / 无待办 / env-gated-only）。
+ *
+ * 规则（顺序即优先级）：
+ *   1. 终态（archived/cancelled）或未知/draft phase → null
+ *   2. envGatedOnly → null（只剩环境门尾巴，不在派发面）
+ *   3. planGaps 非空 → first_dispatch（PG 声明了任务但台账缺卡）
+ *   4. 零卡 → first_dispatch（从未立案的 PG 行，点火）
+ *   5. 有阻塞卡且有未完成 implement 卡 → rework；有阻塞但无 implement 可返修 → pool
+ *   6. phase 在 landing/landed 或 admitOk 且 merge 卡待办 → steward
+ *   7. 还有 live 卡 → pool
+ *   8. 否则 null
+ */
+export function derivePlanModeOfChange({
+  phase = null,
+  cards = [],
+  planGaps = [],
+  admitOk = false,
+  envGatedOnly = false,
+} = {}) {
+  if (typeof phase !== "string" || !KNOWN_PLAN_PHASES.has(phase)) return null;
+  if (TERMINAL_PLAN_PHASES.has(phase)) return null;
+  if (phase === "draft") return null;
+  if (envGatedOnly) return null;
+  const list = Array.isArray(cards) ? cards.filter(Boolean) : [];
+  const gaps = Array.isArray(planGaps) ? planGaps.filter(Boolean) : [];
+  if (gaps.length > 0) return "first_dispatch";
+  if (list.length === 0) return "first_dispatch";
+  const nonMerge = list.filter((c) => !isMergeCardOf(c));
+  const mergeCard = list.find((c) => isMergeCardOf(c)) ?? null;
+  const redo = redoTargetsOfCards(nonMerge);
+  const blockedJudgement = nonMerge.some((c) => {
+    const kind = taskKindOf(c);
+    return (kind === "review" || kind === "verify")
+      && (c.status === "blocked" || c.gateVerdict === "block");
+  });
+  const blockedAny = list.some((c) => c.status === "blocked") || blockedJudgement;
+  if (blockedAny && redo.length > 0) return "rework";
+  if (blockedAny) return "pool";
+  const mergeDue = Boolean(mergeCard) && LIVE_CARD_STATUSES.has(mergeCard.status);
+  if ((mergeDue && admitOk) || phase === "landing" || phase === "landed") return "steward";
+  const live = nonMerge.some((c) => LIVE_CARD_STATUSES.has(c.status));
+  if (live) return "pool";
+  return null;
+}
+
+/**
+ * 纯函数：从一条 PG changes 行 + 该 change 的卡面派生 pull-plan 条目。
+ * 不接受任何 change-level mode 参数；行上遗留的 `mode` 字段被忽略。
+ */
+export function planEntryForPgChange({
+  row = null,
+  changeId = null,
+  phase = null,
+  cards = [],
+  planGaps = [],
+  admitOk = false,
+  envGatedOnly = false,
+  repo = null,
+  priority = 0,
+  now = Date.now(),
+} = {}) {
+  const id = String(changeId ?? row?.change_id ?? row?.changeId ?? "").trim();
+  if (!id) return null;
+  const rowPhase = phase ?? row?.phase ?? null;
+  const mode = derivePlanModeOfChange({
+    phase: rowPhase,
+    cards,
+    planGaps,
+    admitOk,
+    envGatedOnly,
+  });
+  if (!mode) return null;
+  const entry = {
+    changeId: id,
+    mode,
+    phase: rowPhase,
+    priority: Number(priority) || 0,
+    at: Number.isFinite(Number(now)) ? Number(now) : Date.now(),
+  };
+  if (repo) entry.repo = repo;
+  if (mode === "rework") {
+    const redo = redoTargetsOfCards(cards);
+    if (redo.length > 0) entry.redo = redo;
+  }
+  if (mode === "first_dispatch" && Array.isArray(planGaps) && planGaps.length > 0) entry.planGaps = [...planGaps];
+  return entry;
+}
+
+/**
+ * 完整 PG 派生计划：`changes` 是 PG changes 行，`cardsByChange` 是每个 change
+ * 的台账卡面。没有 round-level / change-level mode 参数——每条 mode 独立派生，
+ * 同一份计划里可以同时出现 first_dispatch / rework / steward / pool。
+ */
+export function buildPullPlanFromPg({
+  changes = [],
+  cardsByChange = new Map(),
+  repoOf = () => null,
+  priorityOf = () => 0,
+  admitOkOf = () => false,
+  planGapsOf = () => [],
+  envGatedOnlyOf = () => false,
+  now = Date.now(),
+} = {}) {
+  const cardsFor = (id) => {
+    if (cardsByChange instanceof Map) return cardsByChange.get(id) ?? [];
+    if (cardsByChange && typeof cardsByChange === "object") return cardsByChange[id] ?? [];
+    return [];
+  };
+  const entries = [];
+  const skipped = [];
+  for (const row of Array.isArray(changes) ? changes : []) {
+    const id = String(row?.change_id ?? row?.changeId ?? "").trim();
+    if (!id) continue;
+    const cards = cardsFor(id);
+    // PG 行没声明任务、卡面又为零：不是可派发候选（例如只写了 proposal 的空行）。
+    const declared = Array.isArray(row?.acceptance?.tasks) ? row.acceptance.tasks.length : null;
+    if (declared === 0 && cards.length === 0) {
+      skipped.push({ changeId: id, phase: row?.phase ?? null, reason: "no_declared_tasks" });
+      continue;
+    }
+    const entry = planEntryForPgChange({
+      row,
+      changeId: id,
+      phase: row?.phase ?? null,
+      cards,
+      planGaps: planGapsOf(id, row) ?? [],
+      admitOk: admitOkOf(id, row) === true,
+      envGatedOnly: envGatedOnlyOf(id, row) === true,
+      repo: repoOf(id, row),
+      priority: priorityOf(id, row),
+      now,
+    });
+    if (entry) entries.push(entry);
+    else skipped.push({ changeId: id, phase: row?.phase ?? null, reason: "terminal_or_idle" });
+  }
+  const seqOf = new Map(entries.map((e, i) => [e, i]));
+  entries.sort((a, b) =>
+    (PULL_PLAN_MODE_ORDER[a.mode] ?? 9) - (PULL_PLAN_MODE_ORDER[b.mode] ?? 9)
+    || (Number(b.priority) || 0) - (Number(a.priority) || 0)
+    || (seqOf.get(a) ?? 0) - (seqOf.get(b) ?? 0));
+  return { entries, skipped };
+}

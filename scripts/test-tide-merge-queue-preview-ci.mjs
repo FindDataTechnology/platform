@@ -880,6 +880,22 @@ test("discovery: landing-ready = all non-merge cards done + merge card still ope
   assert.deepEqual(skips[0].pending.map((card) => card.taskId), ["bl-b--1.1"]);
 });
 
+test("discovery: cancelled non-merge cards are terminal and queued merge cards are open", () => {
+  const { candidates, skips } = landingReadyChangesOf([
+    { task_id: "bl-a", change_id: "a", kind: "implement", status: "cancelled" },
+    { task_id: "bl-a--1.1", change_id: "a", kind: "implement", status: "done" },
+    { task_id: "bl-a--review", change_id: "a", kind: "review", status: "cancelled" },
+    { task_id: "bl-a--verify", change_id: "a", kind: "verify", status: "cancelled" },
+    { task_id: "bl-a--merge", change_id: "a", kind: "merge", status: "ready" },
+    { task_id: "bl-b--1.1", change_id: "b", kind: "implement", status: "done" },
+    { task_id: "bl-b--merge", change_id: "b", kind: "merge", status: "queued" },
+  ]);
+  assert.deepEqual(candidates.map((item) => item.changeId), ["a", "b"]);
+  assert.equal(candidates[0].mergeCardStatus, "ready");
+  assert.equal(candidates[1].mergeCardStatus, "queued");
+  assert.deepEqual(skips, []);
+});
+
 test("entry: `tide merge-queue --run` discovers from the ledger and lands both green previews with changeId + readable merge_queue.*", async () => {
   const fx = makeFixture();
   const db = path.join(fx.root, "ledger.db");

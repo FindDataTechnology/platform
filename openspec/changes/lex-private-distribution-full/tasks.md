@@ -265,3 +265,83 @@ B=生产 pod 重建数据集（生产库只读 + LLM 预算 + 86GB 级 GPU，dra
   4.1 wire 会签/5.1 整机冒烟/5.2 主 spec 注记）全部保持未勾，如实报
   BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动权重/实例/推理路径。
   CI 判据仍结构性 no-run（分支未推公开仓）。
+
+## 本轮收口（2026-12-24，波次 backlog-1798106822637-c251h6，基线 01f87e4d83）
+
+**代码侧本轮（第 28 轮，JSON 尾锚换行 / 空 namespaces / 未来 measured_at / 清单逐文件 size / 空镜像 inventory 五类 fail-open 收口）**：
+
+- **3.1 `validate-manifest.py`**：`DIGEST_RE` / `VERSION_RE` / `TIMESTAMP_RE` 尾锚是
+  `$`——Python 的 `$` 也匹配末尾换行符之前，实测 `digest="sha256:<64hex>\n"`、
+  `bundle_version="1.0.0\n"`、`build_timestamp="2026-12-10T00:00:00Z\n"` 全部
+  `ok=True`（旧件 3F 真红）。现三处改 `\Z`，只认串尾。
+- **4.1 `convergence_gate.py`**：`provenance_report_problem` 放过 `namespaces: []`；
+  实测全绿记录 + ok=true 空 namespaces 报告 → verdict GO。真实 `check_provenance`
+  对 ok 样本必产出至少一个命名空间（空数组形状不可能）。现判 `PROVENANCE_REPORT_INVALID`。
+- **1.1 `run-ab-eval.py`**：`effective_verdict` 只解析 `measured_at` 不比时间；实测
+  `measured_at="2999-01-01T00:00:00Z"` + 12 指标全 pass → `overall=pass` exit 0，
+  而 `quantization_gate._future_date_problem` 对同一报告已判「晚于当前日期不成立」。
+  现同口径比较 UTC 日期，未来即 `not_measured`（exit 3）。
+- **2.1 `download_embedding_weights.py`**：manifest `files[*].size` 只查 int 类型、
+  不与磁盘比对：实测 `config.json.size=999999`（sha/total_bytes/file_count/目录指纹
+  全对）判 `ok=True`。现不等即记 `manifest_count_mismatch`（`files[<rel>].size`）。
+- **5.1 `run-offline-smoke.sh`**：SMK-21 的 `UNLOCKED_IMAGES` 把
+  `printf '%s\n' ""` 的空行当未锁镜像，`services: {}` 实测报
+  `FAIL | 未锁 digest 的镜像:  `，上轮说的空 inventory 专判分支不可达。现先
+  `grep -v '^$'`，空清单走 `FAIL | 未从 compose 抽到任何 image`。
+- **3.1 `ci-guards.sh`**：零镜像 compose（`services: {}` + 顶层 secrets）实测
+  `PASSED` exit 0（镜像循环 0 次）。现 `IMAGE_LINES` 为空判
+  `FAIL | 未从 compose 抽到任何 image，无法证明镜像已锁`。
+- 红绿对照（旧件实跑）：`test_validate_manifest.py` **3F**→44/44；
+  `test_download_embedding_weights.py` **1F**→36/36；`test_convergence_gate.py`
+  **1F**→55/55；`test_run_ab_eval.py` **1F**→51/51；`test_ci_guards.sh` **1F**
+  （22 条中）→23/23；`test_offline_package.sh` **1F**（36 条中）→37/37。
+  读数：单测 `suites=10 failed=0 tests=384`（上轮 378）；shell
+  `shell_suites=7 failed=0 assertions=113`（上轮 111）；仓根
+  `docker-compose.lex-full.yaml` 与模板守卫均 `Failures: 0, Warnings: 12` PASSED；
+  `openspec validate lex-private-distribution-full --strict` 为 valid（`[INFO] skip_specs`）。
+  见 `notes/28.0-json-tail-newline-empty-namespaces-future-time-per-file-size-fail-closed.md`。
+- 环境门任务（0.2/0.3/1.1/1.2/2.1 权重与断网实测/3.1 隔离环境一键安装/3.2 真机 N→N+1/
+  4.1 wire 会签/5.1 整机冒烟/5.2 主 spec 注记）全部保持未勾，如实报
+  BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动权重/实例/推理路径。
+  CI 判据仍结构性 no-run（分支未推公开仓）。
+
+## 本轮收口（2026-12-24，波次 backlog-1798110496427-h3e2pc，基线 d3f3899a71）
+
+**代码侧本轮（第 29 轮，不可存在日期时间 / manifest 缺声明字段 / 字符串 gold_ids / 空 key 与负行数 / 重复 table_name / 嵌套 parquet / 私有仓同名基础镜像 / 布尔向量 八类 fail-open 收口）**：
+
+- **3.1 `validate-manifest.py`**：`TIMESTAMP_RE` 只查位宽；实测
+  `build_timestamp="2026-13-45T25:99:99Z"` 返回 `ok=True`。现正则后过
+  `datetime.fromisoformat` 做日历校验，`2026-02-30T00:00:00Z` / `+25:00` 同拒。
+- **2.1 `download_embedding_weights.py`**：旧口径 `if declared is not None` 与
+  `if "size" in expected` 让删掉 `dimensions`/`chunk_format`/`file_count`/`total_bytes`
+  或 `files[*].size` 的清单直接 `ok=True`（实测）——口径对齐判据被字段缺席绕过。现
+  缺席即 `manifest_invalid`。
+- **1.1 `run-ab-eval.py`**：`gold_ids: "g"` / `*_ranked: "g"` 被逐字符迭代，实测
+  `recall@1={'baseline':[1.0],'candidate':[1.0]}`。现形状闸要求数组，否则 `ValueError`
+  （CLI exit 2）。
+- **3.2 `compare-audit.py`**：`table_name: null` 被 `str()` 成 `"None"`、两侧空 key
+  判 `PASS`；`row_count: -5` 两侧相同也 `PASS`（实测）。现 key 必须非空字符串、
+  `row_count` 不得为负，违者 `AuditInputError`。
+- **3.2 `render-report.py`**：缺 `table_name` 的行全写进 `"None"` 键、后行覆盖前行，
+  实测第一行 `content_checksum` 改成 `"CHANGED"` 两份签名仍相等并渲染 PASS。现
+  `row_count` 要求每行 `table_name` 非空字符串且唯一，违者 `None`（BLOCKED）。
+- **5.1 `apply-offline-incremental.sh`**：parquet 检测只 `compgen data/*.parquet` 与
+  根 `*.parquet`，实测 `data/part-1/x.parquet` 包 `--check-only` 报「完整性校验通过」
+  exit 0。现 `find "${PKG_DIR}" -type f -name '*.parquet'` 全包计数，非 0 即
+  BLOCKED_ENV exit 2。
+- **3.1 `ci-guards.sh`**：`PUBLIC_REGISTRY_RE` 把 ccr / registry.local 算作公共仓库，
+  实测 `ccr.ccs.tencentyun.com/finddata/postgres:16`（无 digest）只 WARN → `PASSED`
+  exit 0。现去掉两个私有仓（CCR 基础镜像仍可走「已锁合法 digest」分支）。
+- **2.1 `verify_embedding_consistency.py`**：`[float(x) for x in vector]` 把
+  `[true, false]` 收成 `[1.0, 0.0]`（实测），现 `_numeric_vector` 拒绝 bool/非数字元素。
+- 红绿对照（旧件实跑）：`test_validate_manifest.py` 2 新断言→46/46；
+  `test_download_embedding_weights.py` 2 新断言→38/38；`test_run_ab_eval.py`
+  1 新断言→52/52；`test_compare_audit.py` 2 新断言→25/25；`test_render_report.py`
+  1 新断言→24/24；`test_embedding_local.py` 1 新断言→70/70；`test_ci_guards.sh`
+  23→24/24；`test_offline_package.sh` 37→38/38。读数：单测
+  `suites=10 failed=0 tests=393`（上轮 384）；shell `shell_suites=7 failed=0 assertions=115`
+  （上轮 113）。见
+  `notes/29.0-impossible-timestamp-missing-manifest-fields-string-gold-empty-key-dup-table-nested-parquet-ccr-infra-bool-vector.md`。
+- 环境门任务（0.3/1.1 GPU/2.1 权重与断网实测/3.1 隔离环境一键安装/3.2 真机 N→N+1）
+  全部保持未勾，如实报 BLOCKED(needs-environment)，阻塞项与解除条件不变；本轮未动
+  权重/实例/推理路径。CI 判据仍结构性 no-run（分支未推公开仓）。

@@ -257,6 +257,11 @@ def provenance_report_problem(provenance) -> str | None:
         not isinstance(item, str) or not item.strip() for item in namespaces
     ):
         return f"namespaces 必须是字符串数组（收到 {namespaces!r}）"
+    if not namespaces:
+        # 真实 check_provenance 对 ok=true 的样本至少产出一个 stable_id 命名空间
+        # （ok 要求样本非空且每个 stable_id 非空）。空数组是「形状不可能」的手写报告：
+        # 旧口径放过它，「命名空间统一」判据整条空转 → 全绿记录直接 GO（实测）。
+        return "ok=true 时 namespaces 不能为空（check_provenance 对 ok 样本至少产出一个命名空间）"
     if "min_samples" in provenance:
         min_samples = provenance["min_samples"]
         if (

@@ -141,6 +141,21 @@ class TestCompare(unittest.TestCase):
         result = ca.compare_lists(baseline, current, key_field="fleet_id")
         self.assertEqual(result["changed"][0]["key"], "f1")
 
+    def test_null_or_blank_key_is_input_error(self) -> None:
+        """`table_name: null` 被 str() 成 "None"，两侧空 key 能对上并判 PASS（实测）。"""
+        for bad in (None, "", "   ", 123):
+            rows = [{"table_name": bad, "row_count": 10, "content_checksum": "a"}]
+            with self.assertRaises(ca.AuditInputError) as ctx:
+                ca.compare_lists(rows, json.loads(json.dumps(rows)))
+            self.assertIn("必须是非空字符串", str(ctx.exception))
+
+    def test_negative_row_count_is_not_evidence(self) -> None:
+        """`row_count: -5` 是坏审计数据：旧口径两侧 -5 对账判 PASS（实测）。"""
+        rows = [{"table_name": "contracts", "row_count": -5, "content_checksum": "a"}]
+        with self.assertRaises(ca.AuditInputError) as ctx:
+            ca.verdict_of(ca.compare_lists(rows, json.loads(json.dumps(rows))), rows, rows)
+        self.assertIn("不能为负", str(ctx.exception))
+
 
 class TestCli(unittest.TestCase):
     def setUp(self) -> None:

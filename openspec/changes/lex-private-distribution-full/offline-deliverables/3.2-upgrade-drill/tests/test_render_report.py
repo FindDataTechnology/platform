@@ -278,6 +278,49 @@ class RenderTest(unittest.TestCase):
         self.assertIn("| 语料 | 0 | 0 | PASS |", markdown)
         self.assertIn("| 语料 | 0 | 0 | PASS |", markdown.split("## 2.")[1])
 
+    def test_duplicate_or_missing_table_name_is_not_evidence(self) -> None:
+        """table_name 缺失/重复不得静默合并成一行（实测旧口径签名相等判 PASS）。
+
+        旧口径 `signature[str(name)]`：缺 table_name 的两行都写成 "None" 键、
+        后一行覆盖前一行——第一行 content_checksum 变了也判「校验和一致」。
+        """
+        write_full_set(self.root)
+        baseline = [
+            {"row_count": 10, "content_checksum": "a"},
+            {"row_count": 20, "content_checksum": "b"},
+        ]
+        changed = [
+            {"row_count": 10, "content_checksum": "CHANGED"},
+            {"row_count": 20, "content_checksum": "b"},
+        ]
+        for name, payload in (
+            ("corpus_N_baseline.json", baseline),
+            ("corpus_N1_post.json", changed),
+        ):
+            (self.root / name).write_text(json.dumps(payload))
+        code, _markdown, block = self.run_render()
+        self.assertEqual(code, 2)
+        self.assertEqual(block["upgrade_integrity"], "blocked")
+
+        duplicate = [
+            {"table_name": "corpus_table", "row_count": 10, "content_checksum": "a"},
+            {"table_name": "corpus_table", "row_count": 20, "content_checksum": "b"},
+        ]
+        same = json.loads(json.dumps(duplicate))
+        same[0]["content_checksum"] = "CHANGED"
+        for name, payload in (
+            ("corpus_N_baseline.json", duplicate),
+            ("corpus_N1_post.json", same),
+            ("corpus_rollback.json", duplicate),
+        ):
+            (self.root / name).write_text(json.dumps(payload))
+        code, _markdown, block = self.run_render()
+        self.assertEqual(code, 2)
+        self.assertIsNone(
+            rr.audit_signature(duplicate, None),
+            "重复 table_name 不得产出一份会覆盖行的签名",
+        )
+
     def test_output_path_is_directory_is_named_exit_2_not_traceback(self) -> None:
         # 实测旧口径 IsADirectoryError 栈 + exit 1：exit 1 在渲染器里是「任一项 FAIL」
         # 的判定码，写不出报告被误读成升级数据有差异。

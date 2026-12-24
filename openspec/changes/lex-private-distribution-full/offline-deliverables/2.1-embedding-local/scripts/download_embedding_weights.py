@@ -174,44 +174,52 @@ def verify(
             if not expected_manifest.get("directory_sha256"):
                 manifest_invalid.append("manifest 缺 directory_sha256（无法校验目录指纹）")
             # 清单自述的口径（维度 / chunk 格式）是「本地权重与现役法律库向量对齐」的
-            # 判据本身；旧口径只查 files/directory_sha256，把 dimensions 改成 768 或
-            # chunk_format 改成别的值仍 [verify] OK（实测）。与实际打包常量不符即红。
-            declared_dim = expected_manifest.get("dimensions")
-            if declared_dim is not None and declared_dim != EXPECTED_DIMENSIONS:
+            # 判据本身；字段缺席或值与打包常量不符都按清单无效处理。旧口径只在字段
+            # 「存在」时才比对（`if declared_dim is not None`），删掉这两个字段的清单
+            # 绕过整条对齐判据（实测 ok=True）。
+            if expected_manifest.get("dimensions") is None:
                 manifest_invalid.append(
-                    f"manifest.dimensions={declared_dim!r} != {EXPECTED_DIMENSIONS}"
+                    f"manifest 缺 dimensions（无法确认与 law_chunks_v2 的 "
+                    f"{EXPECTED_DIMENSIONS} 维口径对齐）"
+                )
+            elif expected_manifest.get("dimensions") != EXPECTED_DIMENSIONS:
+                manifest_invalid.append(
+                    f"manifest.dimensions={expected_manifest.get('dimensions')!r} != {EXPECTED_DIMENSIONS}"
                     "（与 law_chunks_v2 的 1024 维口径不符）"
                 )
-            declared_chunk = expected_manifest.get("chunk_format")
-            if declared_chunk is not None and declared_chunk != CHUNK_FORMAT:
+            if expected_manifest.get("chunk_format") is None:
                 manifest_invalid.append(
-                    f"manifest.chunk_format={declared_chunk!r} != {CHUNK_FORMAT!r}"
+                    f"manifest 缺 chunk_format（无法确认库内向量按 {CHUNK_FORMAT!r} 生成）"
+                )
+            elif expected_manifest.get("chunk_format") != CHUNK_FORMAT:
+                manifest_invalid.append(
+                    f"manifest.chunk_format={expected_manifest.get('chunk_format')!r} != {CHUNK_FORMAT!r}"
                     "（库内向量按 plain chunk_text 生成）"
                 )
-            # file_count / total_bytes 是清单自述的目录概况；实测旧口径对篡改成任意值的
-            # 清单照样 [verify] OK（目录指纹正确、这两个字段却谎报），验收机读到的规模不实。
+            # file_count / total_bytes 是清单自述的目录概况；旧口径字段缺席时静默跳过，
+            # 删掉这两个字段的「缩水清单」照样 [verify] OK（实测）。
             declared_count = expected_manifest.get("file_count")
             declared_bytes = expected_manifest.get("total_bytes")
             actual_bytes = sum(item["size"] for item in files.values())
             # 类型先判：`file_count: "10"` / `true` 旧口径拿字符串/布尔去比 int，
             # 只要与磁盘数不等就记 mismatch、相等则放行——规模字段本身从没按类型校验。
-            if declared_count is not None and (
-                not isinstance(declared_count, int) or isinstance(declared_count, bool)
-            ):
+            if declared_count is None:
+                manifest_invalid.append("manifest 缺 file_count（无法校验目录规模）")
+            elif not isinstance(declared_count, int) or isinstance(declared_count, bool):
                 manifest_invalid.append(
                     f"manifest.file_count 必须是整数（收到 {declared_count!r}）"
                 )
-            elif declared_count is not None and declared_count != len(files):
+            elif declared_count != len(files):
                 manifest_count_mismatch.append(
                     {"field": "file_count", "expected": declared_count, "actual": len(files)}
                 )
-            if declared_bytes is not None and (
-                not isinstance(declared_bytes, int) or isinstance(declared_bytes, bool)
-            ):
+            if declared_bytes is None:
+                manifest_invalid.append("manifest 缺 total_bytes（无法校验目录规模）")
+            elif not isinstance(declared_bytes, int) or isinstance(declared_bytes, bool):
                 manifest_invalid.append(
                     f"manifest.total_bytes 必须是整数（收到 {declared_bytes!r}）"
                 )
-            elif declared_bytes is not None and declared_bytes != actual_bytes:
+            elif declared_bytes != actual_bytes:
                 manifest_count_mismatch.append(
                     {"field": "total_bytes", "expected": declared_bytes, "actual": actual_bytes}
                 )
@@ -228,8 +236,13 @@ def verify(
                 )
                 continue
             # 尺寸字段形状同样要判：字符串尺寸与磁盘 int 不等时只落 sha 比对，
-            # manifest 自述的权重规模（截断检测的前置）从未被当真。
-            if "size" in expected and (
+            # manifest 自述的权重规模（截断检测的前置）从未被当真。字段缺席同理——
+            # 旧口径 `if "size" in expected` 让删掉 size 的清单绕过逐文件规模校验（实测）。
+            if "size" not in expected or expected.get("size") is None:
+                manifest_invalid.append(
+                    f"manifest.files[{rel}].size 缺整数尺寸（截断检测前置不可缺）"
+                )
+            elif (
                 not isinstance(expected["size"], int) or isinstance(expected["size"], bool)
             ):
                 manifest_invalid.append(
@@ -240,6 +253,20 @@ def verify(
                 if rel not in required:
                     manifest_missing.append(rel)
                 continue
+            # 逐文件 size 也要和磁盘比：类型对了但数值谎报（sha 仍对、total_bytes/
+            # file_count/目录指纹都对）旧口径判 ok=True（实测）——清单自述的逐文件
+            # 规模（截断检测的前置）从没被当真。
+            if "size" in expected and isinstance(expected["size"], int) and not isinstance(
+                expected["size"], bool
+            ):
+                if expected["size"] != actual["size"]:
+                    manifest_count_mismatch.append(
+                        {
+                            "field": f"files[{rel}].size",
+                            "expected": expected["size"],
+                            "actual": actual["size"],
+                        }
+                    )
             if expected.get("sha256") != actual["sha256"]:
                 sha_mismatch.append(
                     {

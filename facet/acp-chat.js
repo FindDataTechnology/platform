@@ -1,0 +1,2012 @@
+// ── Facet ACP chat — multi-harness conversation surface ─────────────────────
+//
+// The #/chat page used to mount 壹座's dsh-only ChatPage. The user's requirement
+// (2026-12-24): chat runs over ACP, the harness is selectable (claude-code /
+// codex / opencode / doubao … any catalog ACP adapter installed on this host),
+// and the interaction follows Orca: streaming markdown, collapsible thinking
+// and tool trails, workspace-scoped sessions.
+//
+// This module is the HOST side of that surface. It deliberately owns a small,
+// self-contained ACP JSON-RPC-over-stdio client (initialize → session/new →
+// session/prompt + session/update stream) instead of importing agent-runner's
+// AcpHarnessAdapter: the facet image (Dockerfile.facet) does not ship
+// agent-runner. Spawn specs still come from the single catalog source
+// (`server/acp-local-harnesses.js`), so installing a harness entrypoint makes
+// it selectable with zero code change.
+//
+// Routes (mounted at /api/acp-chat, auth via the service's resolveUser):
+//   GET    /harnesses            installed/uninstalled catalog ACP rows + defaults
+//   GET    /sessions             persisted session summaries (newest first)
+//   POST   /sessions             create a session (body: { harness, cwd, model? })
+//   GET    /sessions/:id         full transcript (blocks) for restore
+//   POST   /sessions/:id/turn    one turn over SSE (delta/thinking/tool/done/error)
+//   POST   /sessions/:id/cancel  cancel the in-flight turn
+//   DELETE /sessions/:id         stop + remove a session
+//
+// Sessions persist as JSON under <dataRoot>/acp-chat/<id>.json. Only the
+// transcript and non-secret metadata are written; the spawned agent keeps its
+// own login state.
+
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync, spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+import { inflateRawSync } from "node:zlib";
+import { pathToFileURL } from "node:url";
+import { Router } from "express";
+import multer from "multer";
+import { HARNESSES } from "../lib/harness-catalog.js";
+import { availableLocalHarnesses, localAcpSpawnSpec } from "../server/acp-local-harnesses.js";
+import { loadHarnessConfig } from "./cli/harness-config.mjs";
+import { registerChildProcess } from "../lib/temp-registry.mjs";
+import { permissionSurfaceStatus } from "../lib/rbac-directory.js";
+
+const HARNESS_LABELS = Object.freeze({
+  doubao: "豆包 ACP",
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  opencode: "OpenCode",
+  "gemini-cli": "Gemini CLI",
+  qwen: "Qwen",
+  qoder: "Qoder",
+  pi: "Pi",
+  hermes: "Hermes",
+  kimi: "Kimi",
+});
+
+// Curated picker hints only. The spawned agent's own default remains the
+// source of truth when the user picks "默认模型".
+const MODEL_HINTS = Object.freeze({
+  doubao: ["DeepSeek V4.1 Flash", "豆包 2.1 Lite"],
+  "claude-code": ["claude-sonnet-4-5", "claude-opus-4-1"],
+  codex: ["gpt-5-codex", "o3"],
+  opencode: ["opencode/default"],
+});
+
+const STARTUP_TIMEOUT_MS = 60_000;
+const CANCEL_GRACE_MS = 4_000;
+// doubao-native 2.41.1 streams agent_message_chunk and then keeps the
+// session/prompt request open without ever sending its stopReason; sending
+// session/cancel makes the prompt resolve with {stopReason:"cancelled"}.
+// For a finished-looking turn (assistant text present, no running tools, no
+// updates for this idle window) we use that as the close-out signal and treat
+// it as end_turn, not a user cancellation. Other harnesses keep waiting for
+// their own prompt response. Set 0 to disable.
+const DEFAULT_DOUBAO_IDLE_FLUSH_MS = 2_500;
+const MAX_RESULT_PREVIEW = 4_000;
+const MAX_FILE_BYTES = 256 * 1024;
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+const MAX_EMBED_TEXT_BYTES = 256 * 1024;
+const MAX_EMBED_AUDIO_BYTES = 10 * 1024 * 1024;
+// Doubao ACP rejects binary/oversize resource_link with "File resources must
+// contain at most 64 KiB of UTF-8 text in total." Keep the client-side inline
+// fallback comfortably under that cap so every harness receives readable content.
+const MAX_PROMPT_ATTACHMENT_TEXT_BYTES = 48 * 1024;
+const MAX_ZIP_READ_BYTES = 20 * 1024 * 1024;
+const MAX_ZIP_ENTRY_BYTES = 1024 * 1024;
+const MAX_FILE_SUGGESTIONS = 60;
+const AUDIO_EXT = new Set([".mp3", ".m4a", ".aac", ".wav", ".ogg", ".oga", ".opus", ".flac", ".amr", ".weba", ".webm"]);
+const TEXT_APP_MIMES = new Set([
+  "application/json",
+  "application/xml",
+  "application/javascript",
+  "application/x-javascript",
+  "application/x-sh",
+  "application/typescript",
+  "application/x-typescript",
+  "application/yaml",
+  "application/x-yaml",
+]);
+const FILE_WALK_BUDGET = 900;
+const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next", "coverage", "target", ".turbo", ".cache", ".venv", "venv", "__pycache__"]);
+
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function newId(prefix) {
+  return `${prefix}-${Date.now().toString(36)}-${crypto.randomBytes(3).toString("hex")}`;
+}
+
+/** Normalize a user-entered workspace path (supports `~`, relative paths). */
+export function resolveWorkspacePath(raw, { base = process.cwd(), home = os.homedir() } = {}) {
+  let value = typeof raw === "string" ? raw.trim() : "";
+  if (!value) value = base;
+  if (value === "~") value = home;
+  else if (value.startsWith("~/")) value = path.join(home, value.slice(2));
+  const abs = path.isAbsolute(value) ? path.normalize(value) : path.resolve(base, value);
+  try {
+    return fs.realpathSync(abs);
+  } catch {
+    return abs;
+  }
+}
+
+function truncate(text, max) {
+  const s = String(text ?? "");
+  return s.length <= max ? s : `${s.slice(0, max - 1)}…`;
+}
+
+const MIME_BY_EXT = Object.freeze({
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".bmp": "image/bmp",
+  ".pdf": "application/pdf",
+  ".doc": "application/msword",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".xls": "application/vnd.ms-excel",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".ppt": "application/vnd.ms-powerpoint",
+  ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ".odt": "application/vnd.oasis.opendocument.text",
+  ".ods": "application/vnd.oasis.opendocument.spreadsheet",
+  ".odp": "application/vnd.oasis.opendocument.presentation",
+  ".rtf": "application/rtf",
+  ".epub": "application/epub+zip",
+  ".zip": "application/zip",
+  ".tar": "application/x-tar",
+  ".gz": "application/gzip",
+  ".tgz": "application/gzip",
+  ".7z": "application/x-7z-compressed",
+  ".rar": "application/vnd.rar",
+  ".mp3": "audio/mpeg",
+  ".m4a": "audio/mp4",
+  ".aac": "audio/aac",
+  ".wav": "audio/wav",
+  ".ogg": "audio/ogg",
+  ".oga": "audio/ogg",
+  ".opus": "audio/opus",
+  ".flac": "audio/flac",
+  ".amr": "audio/amr",
+  ".weba": "audio/webm",
+  ".webm": "audio/webm",
+  ".mp4": "video/mp4",
+  ".mov": "video/quicktime",
+  ".mkv": "video/x-matroska",
+  ".json": "application/json",
+  ".md": "text/markdown",
+  ".txt": "text/plain",
+  ".csv": "text/csv",
+  ".log": "text/plain",
+  ".ts": "text/typescript",
+  ".tsx": "text/typescript",
+  ".js": "text/javascript",
+  ".jsx": "text/javascript",
+  ".mjs": "text/javascript",
+  ".cjs": "text/javascript",
+  ".css": "text/css",
+  ".html": "text/html",
+  ".xml": "application/xml",
+  ".yaml": "text/yaml",
+  ".yml": "text/yaml",
+  ".toml": "text/plain",
+  ".py": "text/x-python",
+  ".go": "text/x-go",
+  ".rs": "text/x-rust",
+  ".sh": "text/x-shellscript",
+});
+
+function guessMimeType(fileName, fallback = "application/octet-stream") {
+  const ext = path.extname(String(fileName ?? "")).toLowerCase();
+  return MIME_BY_EXT[ext] ?? (fallback || "application/octet-stream");
+}
+
+function uploadKind(mimeType, fileName) {
+  const mime = String(mimeType ?? "").toLowerCase();
+  if (mime.startsWith("image/")) return "image";
+  if (mime.startsWith("audio/")) return "audio";
+  if (isTextMime(mime)) return "text";
+  const ext = path.extname(String(fileName ?? "")).toLowerCase();
+  const guessed = guessMimeType(fileName);
+  if (!mime.startsWith("video/") && (guessed.startsWith("audio/") || AUDIO_EXT.has(ext))) return "audio";
+  if (guessed.startsWith("image/")) return "image";
+  if (isTextMime(guessed)) return "text";
+  return "binary";
+}
+
+function isTextMime(mimeType) {
+  const mime = String(mimeType ?? "").toLowerCase();
+  if (mime.startsWith("text/")) return true;
+  if (mime.endsWith("+xml")) return true;
+  return TEXT_APP_MIMES.has(mime);
+}
+
+function sanitizeUploadName(raw) {
+  const base = path.basename(String(raw || "file"));
+  let cleaned = "";
+  for (const ch of base) {
+    const code = ch.charCodeAt(0);
+    const unsafe = code < 32 || code === 127 || /[\\/:*?"<>|]/.test(ch);
+    cleaned += unsafe ? "_" : ch;
+  }
+  return (cleaned.trim() || "file").slice(0, 120);
+}
+
+/** Resolve an absolute path and guarantee it stays inside the session workspace. */
+function resolveInsideWorkspace(raw, cwd) {
+  const base = resolveWorkspacePath(cwd);
+  const abs = resolveWorkspacePath(raw, { base });
+  let realBase = base;
+  let realAbs = abs;
+  try {
+    realBase = fs.realpathSync(base);
+  } catch {
+    /* keep normalized */
+  }
+  try {
+    realAbs = fs.realpathSync(abs);
+  } catch {
+    return null;
+  }
+  if (realAbs !== realBase && !realAbs.startsWith(`${realBase}${path.sep}`)) return null;
+  return realAbs;
+}
+
+/** `@path` mentions in the typed text (start/whitespace boundary, trailing punctuation stripped). */
+export function extractMentionPaths(text) {
+  const out = [];
+  const input = String(text ?? "");
+  const re = /(?:^|[\s(（\[])@([^\s@]+)/g;
+  let match = re.exec(input);
+  while (match) {
+    const raw = match[1].replace(/[.,;:!?，。；：！？)）\]]+$/g, "");
+    if (raw && !out.includes(raw)) out.push(raw);
+    match = re.exec(input);
+  }
+  return out;
+}
+
+export function resolveWorkspaceMentions(text, cwd) {
+  const mentions = [];
+  for (const raw of extractMentionPaths(text)) {
+    const abs = resolveInsideWorkspace(raw, cwd);
+    if (!abs) continue;
+    let stat;
+    try {
+      stat = fs.statSync(abs);
+    } catch {
+      continue;
+    }
+    if (!stat.isFile()) continue;
+    const name = path.basename(abs);
+    const mimeType = guessMimeType(name);
+    mentions.push({
+      name,
+      path: abs,
+      uri: pathToFileURL(abs).href,
+      mimeType,
+      kind: uploadKind(mimeType, name),
+      size: stat.size,
+    });
+    if (mentions.length >= 20) break;
+  }
+  return mentions;
+}
+
+function clipTextToBytes(text, maxBytes) {
+  const value = String(text ?? "");
+  if (!value || !Number.isFinite(maxBytes) || maxBytes <= 0) return "";
+  if (Buffer.byteLength(value, "utf8") <= maxBytes) return value;
+  const marker = "\n…（内容过长，已截断）";
+  const markerBytes = Buffer.byteLength(marker, "utf8");
+  if (maxBytes <= markerBytes) {
+    return Buffer.from(value, "utf8").subarray(0, maxBytes).toString("utf8").replace(/\uFFFD+$/g, "");
+  }
+  let lo = 0;
+  let hi = value.length;
+  const limit = maxBytes - markerBytes;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (Buffer.byteLength(value.slice(0, mid), "utf8") <= limit) lo = mid;
+    else hi = mid - 1;
+  }
+  return `${value.slice(0, lo)}${marker}`;
+}
+
+function decodeXmlEntities(text) {
+  return String(text ?? "")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(Number(dec)))
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
+function xmlToText(xml) {
+  let out = String(xml ?? "")
+    .replace(/<\/(?:w:p|a:p|text:p|text:h)>/g, "\n")
+    .replace(/<(?:w:tab|a:tab)\s*\/>/g, "\t")
+    .replace(/<(?:w:br|a:br)[^>]*\/>/g, "\n")
+    .replace(/<[^>]+>/g, "");
+  out = decodeXmlEntities(out);
+  return out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function readZipEntries(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 22) return [];
+  let eocd = -1;
+  const min = Math.max(0, buf.length - 65_557);
+  for (let i = buf.length - 22; i >= min; i -= 1) {
+    if (buf.readUInt32LE(i) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) return [];
+  const count = buf.readUInt16LE(eocd + 10);
+  let offset = buf.readUInt32LE(eocd + 16);
+  const entries = [];
+  for (let i = 0; i < count && offset + 46 <= buf.length; i += 1) {
+    if (buf.readUInt32LE(offset) !== 0x02014b50) break;
+    const flags = buf.readUInt16LE(offset + 8);
+    const method = buf.readUInt16LE(offset + 10);
+    const compressedSize = buf.readUInt32LE(offset + 20);
+    const uncompressedSize = buf.readUInt32LE(offset + 24);
+    const nameLen = buf.readUInt16LE(offset + 28);
+    const extraLen = buf.readUInt16LE(offset + 30);
+    const commentLen = buf.readUInt16LE(offset + 32);
+    const localOffset = buf.readUInt32LE(offset + 42);
+    const nameRaw = buf.subarray(offset + 46, offset + 46 + nameLen);
+    const name = nameRaw.toString("utf8") || nameRaw.toString("latin1");
+    entries.push({ name, flags, method, compressedSize, uncompressedSize, localOffset });
+    offset += 46 + nameLen + extraLen + commentLen;
+  }
+  return entries;
+}
+
+function readZipEntry(buf, entry, maxBytes = MAX_ZIP_ENTRY_BYTES) {
+  if (!entry || entry.uncompressedSize > maxBytes) return null;
+  const off = entry.localOffset;
+  if (off + 30 > buf.length || buf.readUInt32LE(off) !== 0x04034b50) return null;
+  const nameLen = buf.readUInt16LE(off + 26);
+  const extraLen = buf.readUInt16LE(off + 28);
+  const start = off + 30 + nameLen + extraLen;
+  const data = buf.subarray(start, start + entry.compressedSize);
+  if (entry.method === 0) return data.subarray(0, maxBytes);
+  if (entry.method === 8) {
+    try {
+      return inflateRawSync(data, { maxOutputLength: maxBytes });
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function extractXlsxText(buf) {
+  const entries = readZipEntries(buf);
+  const byName = new Map(entries.map((entry) => [entry.name, entry]));
+  const sharedEntry = byName.get("xl/sharedStrings.xml");
+  const sharedXml = sharedEntry ? readZipEntry(buf, sharedEntry)?.toString("utf8") ?? "" : "";
+  const shared = [...sharedXml.matchAll(/<si(?:\s[^>]*)?>([\s\S]*?)<\/si>/g)].map((m) => xmlToText(m[1]));
+  const sheetEntries = entries
+    .filter((entry) => /^xl\/worksheets\/sheet\d+\.xml$/.test(entry.name))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const lines = [];
+  for (const sheet of sheetEntries) {
+    const xml = readZipEntry(buf, sheet)?.toString("utf8") ?? "";
+    const rowMatches = [...xml.matchAll(/<row(?:\s[^>]*)?>([\s\S]*?)<\/row>/g)];
+    for (const row of rowMatches) {
+      const cells = [];
+      const cellMatches = [...row[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/g)];
+      for (const cell of cellMatches) {
+        const attrs = cell[1];
+        const inner = cell[2];
+        const type = /\bt="([^"]+)"/.exec(attrs)?.[1] ?? "";
+        let value = "";
+        if (type === "inlineStr") {
+          value = xmlToText(inner);
+        } else {
+          const raw = /<v>([\s\S]*?)<\/v>/.exec(inner)?.[1] ?? "";
+          value = type === "s" ? shared[Number(raw)] ?? "" : decodeXmlEntities(raw);
+        }
+        if (value.trim()) cells.push(value.trim());
+      }
+      if (cells.length) lines.push(cells.join("\t"));
+    }
+  }
+  return lines.join("\n").trim();
+}
+
+function extractPptxText(buf) {
+  const entries = readZipEntries(buf)
+    .filter((entry) => /^ppt\/slides\/slide\d+\.xml$/.test(entry.name))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const slides = [];
+  for (const slide of entries) {
+    const xml = readZipEntry(buf, slide)?.toString("utf8") ?? "";
+    const text = xmlToText(xml);
+    if (text) slides.push(text);
+  }
+  return slides.join("\n\n").trim();
+}
+
+function extractZipSummary(buf, maxBytes) {
+  const entries = readZipEntries(buf).filter((entry) => !entry.name.endsWith("/"));
+  if (entries.length === 0) return "";
+  const lines = [`压缩包共 ${entries.length} 个文件：`];
+  for (const entry of entries.slice(0, 60)) lines.push(`- ${entry.name}（${entry.uncompressedSize} 字节）`);
+  let remaining = Math.max(0, maxBytes - Buffer.byteLength(lines.join("\n"), "utf8"));
+  const textExt = /\.(?:txt|md|json|csv|tsv|log|ya?ml|toml|xml|html?|css|js|mjs|cjs|ts|tsx|jsx|py|go|rs|sh)$/i;
+  for (const entry of entries.slice(0, 30)) {
+    if (remaining <= 128) break;
+    if (!textExt.test(entry.name) || entry.uncompressedSize > 64 * 1024) continue;
+    const raw = readZipEntry(buf, entry, Math.min(MAX_ZIP_ENTRY_BYTES, 64 * 1024));
+    if (!raw) continue;
+    const content = raw.toString("utf8");
+    if (!content || content.includes("\0")) continue;
+    const piece = clipTextToBytes(content.trim(), Math.min(remaining - 96, 8 * 1024));
+    if (!piece) continue;
+    const section = `\n--- ${entry.name} ---\n${piece}`;
+    lines.push(section);
+    remaining -= Buffer.byteLength(section, "utf8");
+  }
+  return lines.join("\n").trim();
+}
+
+function extractAttachmentText(absPath, name, mimeType, maxBytes) {
+  if (!Number.isFinite(maxBytes) || maxBytes <= 0) return "";
+  const ext = path.extname(String(name ?? absPath ?? "")).toLowerCase();
+  if (ext === ".zip" || ext === ".docx" || ext === ".xlsx" || ext === ".pptx" || ext === ".odt" || ext === ".ods" || ext === ".odp") {
+    let stat;
+    try {
+      stat = fs.statSync(absPath);
+    } catch {
+      return "";
+    }
+    if (stat.size > MAX_ZIP_READ_BYTES) return "";
+    let buf;
+    try {
+      buf = fs.readFileSync(absPath);
+    } catch {
+      return "";
+    }
+    if (ext === ".docx") {
+      const entry = readZipEntries(buf).find((item) => item.name === "word/document.xml");
+      return entry ? xmlToText(readZipEntry(buf, entry)?.toString("utf8") ?? "") : "";
+    }
+    if (ext === ".xlsx") return extractXlsxText(buf);
+    if (ext === ".pptx") return extractPptxText(buf);
+    if (ext === ".odt" || ext === ".ods" || ext === ".odp") {
+      const entry = readZipEntries(buf).find((item) => item.name === "content.xml");
+      return entry ? xmlToText(readZipEntry(buf, entry)?.toString("utf8") ?? "") : "";
+    }
+    return extractZipSummary(buf, maxBytes);
+  }
+  if (ext === ".pdf") {
+    try {
+      const out = execFileSync("pdftotext", ["-layout", absPath, "-"], {
+        encoding: "utf8",
+        timeout: 5_000,
+        maxBuffer: 4 * 1024 * 1024,
+      });
+      return String(out ?? "").trim();
+    } catch {
+      return "";
+    }
+  }
+  const mime = String(mimeType ?? "").toLowerCase();
+  if (isTextMime(mime) || ext === ".txt" || ext === ".md" || ext === ".csv" || ext === ".log" || ext === ".json") {
+    let buf;
+    try {
+      buf = fs.readFileSync(absPath);
+    } catch {
+      return "";
+    }
+    if (buf.includes(0)) return "";
+    return buf.toString("utf8").trim();
+  }
+  return "";
+}
+
+function workspaceRelativePath(absPath, cwd) {
+  if (!cwd) return absPath;
+  try {
+    const root = resolveWorkspacePath(cwd);
+    const realAbs = resolveWorkspacePath(absPath);
+    const rel = path.relative(root, realAbs);
+    if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) return rel.split(path.sep).join("/");
+  } catch {
+    /* fall back to absolute */
+  }
+  return absPath;
+}
+
+/** Build ACP `session/prompt` content blocks with capability-aware fallback. */
+export function buildPromptBlocks({
+  text,
+  attachments = [],
+  mentions = [],
+  capabilities = null,
+  cwd = null,
+  maxAttachmentTextBytes = MAX_PROMPT_ATTACHMENT_TEXT_BYTES,
+}) {
+  const caps = capabilities?.promptCapabilities && typeof capabilities.promptCapabilities === "object"
+    ? capabilities.promptCapabilities
+    : {};
+  const blocks = [];
+  if (typeof text === "string" && text.trim()) blocks.push({ type: "text", text });
+  let remaining = Number.isFinite(maxAttachmentTextBytes)
+    ? Math.max(0, maxAttachmentTextBytes)
+    : MAX_PROMPT_ATTACHMENT_TEXT_BYTES;
+  const takeText = (value) => {
+    if (remaining <= 0) return "";
+    const piece = clipTextToBytes(value, remaining);
+    remaining = Math.max(0, remaining - Buffer.byteLength(piece, "utf8"));
+    return piece;
+  };
+
+  const pushEntry = (entry) => {
+    const abs = entry.path;
+    if (!abs) return;
+    const name = entry.name || path.basename(abs);
+    const mimeType = entry.mimeType || guessMimeType(name);
+    const kind = entry.kind || uploadKind(mimeType, name);
+    let size = entry.size;
+    if (!Number.isFinite(size)) {
+      try {
+        size = fs.statSync(abs).size;
+      } catch {
+        size = null;
+      }
+    }
+    if (kind === "audio" && caps.audio === true) {
+      try {
+        const stat = fs.statSync(abs);
+        if (stat.size <= MAX_EMBED_AUDIO_BYTES) {
+          const data = fs.readFileSync(abs).toString("base64");
+          blocks.push({ type: "audio", mimeType, data });
+          return;
+        }
+      } catch {
+        /* fall through to text summary */
+      }
+    }
+    if (kind === "image" && caps.image === true) {
+      try {
+        const data = fs.readFileSync(abs).toString("base64");
+        blocks.push({ type: "image", mimeType, data });
+        return;
+      } catch {
+        /* fall through to text summary */
+      }
+    }
+    if (kind === "text" && caps.embeddedContext === true) {
+      try {
+        const content = fs.readFileSync(abs, "utf8");
+        blocks.push({
+          type: "resource",
+          resource: {
+            uri: entry.uri || pathToFileURL(abs).href,
+            mimeType,
+            text: clipTextToBytes(content, MAX_EMBED_TEXT_BYTES),
+          },
+        });
+        return;
+      } catch {
+        /* fall through to text summary */
+      }
+    }
+
+    const rel = workspaceRelativePath(abs, cwd);
+    const header = `[附件 ${name}（${kind}，${mimeType}，${size ?? "未知"} 字节）工作区路径：${rel}]`;
+    const lines = [header];
+    if (kind === "audio") {
+      const transcript = typeof entry.transcript === "string" ? entry.transcript.trim() : "";
+      if (transcript) {
+        const piece = takeText(transcript);
+        if (piece) lines.push(`录音转写：\n${piece}`);
+      } else {
+        lines.push("未提供自动转写；原始音频已保存在工作区路径。");
+      }
+    } else if (kind === "image") {
+      lines.push("图片附件已保存在工作区路径（对端未声明图片输入能力）。");
+    } else {
+      let extracted = "";
+      try {
+        extracted = extractAttachmentText(abs, name, mimeType, remaining);
+      } catch {
+        extracted = "";
+      }
+      if (extracted && extracted.trim()) {
+        const piece = takeText(extracted.trim());
+        if (piece) lines.push(`提取内容：\n${piece}`);
+      } else {
+        lines.push(kind === "text" ? "未能读取文本内容。" : "未提取到可读文本；完整文件已保存在工作区路径。");
+      }
+    }
+    blocks.push({ type: "text", text: lines.join("\n") });
+  };
+
+  for (const attachment of attachments) pushEntry(attachment);
+  for (const mention of mentions) pushEntry(mention);
+  return blocks;
+}
+
+/** Bounded workspace prompt for the `@` file mention menu. */
+export function listWorkspaceFiles(cwd, rawQuery = "") {
+  const root = resolveWorkspacePath(cwd);
+  const query = String(rawQuery ?? "").trim().toLowerCase();
+  const results = [];
+  const queue = [{ dir: root, rel: "", depth: 0 }];
+  let budget = FILE_WALK_BUDGET;
+  const relPosix = (rel) => rel.split(path.sep).join("/");
+  while (queue.length > 0 && budget > 0 && results.length < MAX_FILE_SUGGESTIONS * 2) {
+    const current = queue.shift();
+    let entries;
+    try {
+      entries = fs.readdirSync(current.dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      if (budget <= 0) break;
+      if (entry.name.startsWith(".")) continue;
+      budget -= 1;
+      const rel = current.rel ? path.join(current.rel, entry.name) : entry.name;
+      const relPath = relPosix(rel);
+      const isDir = entry.isDirectory();
+      if (isDir && SKIP_DIRS.has(entry.name)) continue;
+      if (isDir) {
+        if (current.depth < 4) queue.push({ dir: path.join(current.dir, entry.name), rel, depth: current.depth + 1 });
+      }
+      const haystack = relPath.toLowerCase();
+      if (query && !haystack.includes(query)) continue;
+      results.push({ path: relPath, name: entry.name, kind: isDir ? "dir" : "file" });
+      if (results.length >= MAX_FILE_SUGGESTIONS) break;
+    }
+  }
+  // Prefer files whose basename starts with the query, then shorter paths.
+  if (query) {
+    results.sort((a, b) => {
+      const an = a.name.toLowerCase().startsWith(query) ? 0 : 1;
+      const bn = b.name.toLowerCase().startsWith(query) ? 0 : 1;
+      return an - bn || a.path.length - b.path.length || a.path.localeCompare(b.path);
+    });
+  }
+  return results.slice(0, MAX_FILE_SUGGESTIONS);
+}
+
+/** Best-effort ASR for staged audio attachments through the facet voice proxy. */
+async function transcribeUpload(req, absPath, name, mimeType) {
+  const port = req.socket?.localPort || Number(process.env.PORT);
+  if (!port) return null;
+  try {
+    const form = new FormData();
+    form.append("file", new Blob([fs.readFileSync(absPath)], { type: mimeType || "application/octet-stream" }), name);
+    const headers = {};
+    if (req.headers?.cookie) headers.cookie = req.headers.cookie;
+    const response = await fetch(`http://127.0.0.1:${port}/api/voice/transcriptions`, {
+      method: "POST",
+      headers,
+      body: form,
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    const text = typeof data?.text === "string" ? data.text.trim() : "";
+    return text || null;
+  } catch {
+    return null;
+  }
+}
+
+const ARG_KEYS = ["command", "file_path", "path", "prompt", "query", "url", "pattern"];
+
+/** One-line argument summary (same shape as facet/web conversation-model). */
+export function summarizeToolArgs(raw) {
+  const text = typeof raw === "string" ? raw : raw === undefined || raw === null ? "" : JSON.stringify(raw);
+  if (!String(text).trim()) return "";
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return truncate(text, 160);
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return truncate(String(text), 160);
+  for (const key of ARG_KEYS) {
+    const value = parsed[key];
+    if (typeof value === "string" && value !== "") return truncate(value, 160);
+  }
+  try {
+    return truncate(JSON.stringify(parsed), 160);
+  } catch {
+    return "";
+  }
+}
+
+function contentText(value) {
+  if (typeof value === "string") return value;
+  if (!Array.isArray(value)) return "";
+  const parts = [];
+  for (const item of value) {
+    if (!item) continue;
+    if (typeof item === "string") {
+      parts.push(item);
+      continue;
+    }
+    if (item.type === "text" && typeof item.text === "string") {
+      parts.push(item.text);
+      continue;
+    }
+    if (item.type === "content" && item.content) {
+      const inner = contentText([item.content]);
+      if (inner) parts.push(inner);
+      continue;
+    }
+    if (item.type === "diff") {
+      const p = item.path ? `${item.path}\n` : "";
+      parts.push(`${p}${item.newText ?? ""}`);
+    }
+  }
+  return parts.join("\n");
+}
+
+/** Extract a compact result preview from a tool_call_update payload. */
+export function toolResultSummary(update) {
+  let text = contentText(update?.content);
+  if (!text && update?.rawOutput !== undefined && update?.rawOutput !== null) {
+    if (typeof update.rawOutput === "string") text = update.rawOutput;
+    else {
+      try {
+        text = JSON.stringify(update.rawOutput);
+      } catch {
+        text = String(update.rawOutput);
+      }
+    }
+  }
+  return truncate(text.trim(), MAX_RESULT_PREVIEW);
+}
+
+function mapToolStatus(status) {
+  const s = String(status ?? "").toLowerCase();
+  if (s === "completed" || s === "success" || s === "ok") return "ok";
+  if (s === "failed" || s === "error") return "error";
+  return "running";
+}
+
+function normalizeHarnessId(raw) {
+  const value = String(raw ?? "").trim();
+  if (!value) return "";
+  if (value === "claude") return "claude-code";
+  if (value === "acp") return "claude-code";
+  return value;
+}
+
+function modelsForHarness(id, config) {
+  const set = new Set();
+  const cfgModels = config?.models ?? {};
+  for (const key of [id, `${id}-acp`, `${id}-cdp`]) {
+    if (typeof cfgModels[key] === "string" && cfgModels[key].trim()) set.add(cfgModels[key].trim());
+  }
+  for (const m of MODEL_HINTS[id] ?? []) set.add(m);
+  return [...set];
+}
+
+function defaultModelForHarness(id, config) {
+  const cfgModels = config?.models ?? {};
+  for (const key of [id, `${id}-acp`, `${id}-cdp`]) {
+    if (typeof cfgModels[key] === "string" && cfgModels[key].trim()) return cfgModels[key].trim();
+  }
+  return "";
+}
+
+/** A session record is the persisted transcript; live state lives in AcpChatSession. */
+export function emptySessionRecord({ id, harness, cwd, model = null }) {
+  const at = nowIso();
+  return {
+    id,
+    harness,
+    cwd,
+    model: model || null,
+    title: "新对话",
+    createdAt: at,
+    updatedAt: at,
+    turns: [],
+    availableCommands: [],
+    capabilities: null,
+    uploads: [],
+  };
+}
+
+function safeLoadRecord(file) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (!raw || typeof raw !== "object" || !raw.id) return null;
+    return {
+      ...raw,
+      turns: Array.isArray(raw.turns) ? raw.turns : [],
+      availableCommands: Array.isArray(raw.availableCommands) ? raw.availableCommands : [],
+      capabilities: raw.capabilities && typeof raw.capabilities === "object" ? raw.capabilities : null,
+      uploads: Array.isArray(raw.uploads) ? raw.uploads : [],
+      title: typeof raw.title === "string" && raw.title ? raw.title : "新对话",
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeRecord(dir, record) {
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${record.id}.json`);
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(record, null, 2));
+  fs.renameSync(tmp, file);
+}
+
+/** Streamable session record + ACP child process. One session = one agent child. */
+export class AcpChatSession {
+  constructor({ record, storeDir, log = console, spawnSpecFor = localAcpSpawnSpec, rbac = null }) {
+    this.storeDir = storeDir;
+    this.rbac = rbac;
+    this.permissionRequests = 0;
+    this.log = log;
+    this.spawnSpecFor = spawnSpecFor;
+    this.record = record;
+    if (!Array.isArray(this.record.availableCommands)) this.record.availableCommands = [];
+    if (!this.record.capabilities || typeof this.record.capabilities !== "object") this.record.capabilities = null;
+    if (!Array.isArray(this.record.uploads)) this.record.uploads = [];
+    this.proc = null;
+    this.rl = null;
+    this.stderrRl = null;
+    this.exited = null;
+    this.pending = new Map();
+    this.nextId = 1;
+    this.acpSessionId = null;
+    this.starting = null;
+    this.busy = false;
+    this.currentTurn = null;
+    this.activeEmit = null;
+    this.cancelRequested = false;
+    this.cancelTimer = null;
+    this.idleFlushTimer = null;
+    this.flushCancelRequested = false;
+    this.lastStderr = "";
+    this.stopped = false;
+    const envFlush = process.env.FACET_ACP_CHAT_IDLE_FLUSH_MS;
+    this.idleFlushMs = envFlush !== undefined
+      ? Math.max(0, Number(envFlush) || 0)
+      : record.harness === "doubao"
+        ? DEFAULT_DOUBAO_IDLE_FLUSH_MS
+        : 0;
+  }
+
+  get id() {
+    return this.record.id;
+  }
+
+  get harness() {
+    return this.record.harness;
+  }
+
+  get cwd() {
+    return this.record.cwd;
+  }
+
+  summary() {
+    const turns = this.record.turns;
+    const last = turns[turns.length - 1];
+    return {
+      id: this.record.id,
+      harness: this.record.harness,
+      cwd: this.record.cwd,
+      model: this.record.model ?? null,
+      title: this.record.title,
+      createdAt: this.record.createdAt,
+      updatedAt: this.record.updatedAt,
+      turnCount: turns.length,
+      running: this.busy,
+      lastStatus: last?.status ?? null,
+    };
+  }
+
+  snapshot() {
+    return {
+      ...this.summary(),
+      availableCommands: Array.isArray(this.record.availableCommands) ? this.record.availableCommands : [],
+      capabilities: this.record.capabilities ?? null,
+      turns: this.record.turns.map(publicTurn),
+      // 权限面生效状态（us-rbac-local-directory A3）：读面如实说有没有裁决落点，
+      // 没收到过 ACP 权限请求就写「未生效（无权限请求面）」，不装作已生效。
+      ...(this.rbac
+        ? {
+            rbac: permissionSurfaceStatus({
+              harness: this.record.harness,
+              sawPermissionRequest: this.permissionRequests > 0 ? true : this.record.turns.length > 0 ? false : null,
+              dirGated: typeof this.rbac.authorize === "function",
+            }),
+          }
+        : {}),
+    };
+  }
+
+  persist() {
+    try {
+      writeRecord(this.storeDir, this.record);
+    } catch (err) {
+      this.log?.warn?.(`[facet-acp-chat] persist ${this.record.id} failed: ${err?.message || err}`);
+    }
+  }
+
+  async ensureStarted() {
+    if (this.exited) throw new Error(this.stopped ? "session stopped" : `ACP agent exited (code ${this.exited.code}, signal ${this.exited.signal})`);
+    if (this.acpSessionId) return this.acpSessionId;
+    if (this.starting) return this.starting;
+    this.starting = this.#startAndHandshake().finally(() => {
+      this.starting = null;
+    });
+    return this.starting;
+  }
+
+  async #startAndHandshake() {
+    const spec = this.spawnSpecFor(this.record.harness, {
+      cwd: this.record.cwd,
+      permissionMode: "bypass",
+      model: this.record.model || null,
+    });
+    if (!spec || !spec.command) {
+      throw Object.assign(new Error(`harness ${this.record.harness} is not installed on this host`), {
+        code: "HARNESS_NOT_AVAILABLE",
+        status: 400,
+      });
+    }
+    if (!fs.existsSync(this.record.cwd)) {
+      throw Object.assign(new Error(`workspace does not exist: ${this.record.cwd}`), {
+        code: "CWD_NOT_FOUND",
+        status: 400,
+      });
+    }
+    const proc = spawn(spec.command, spec.args ?? [], {
+      cwd: this.record.cwd,
+      env: { ...(spec.env ?? process.env) },
+      stdio: ["pipe", "pipe", "pipe"],
+      detached: process.platform !== "win32",
+    });
+    this.proc = proc;
+    registerChildProcess(proc, { group: process.platform !== "win32" });
+    this.exited = null;
+    this.lastStderr = "";
+
+    proc.once("error", (err) => {
+      this.log?.warn?.(`[facet-acp-chat] spawn ${this.record.harness} failed: ${err?.message || err}`);
+      this.#handleExit({ code: null, signal: null, spawnError: err });
+    });
+    proc.once("exit", (code, signal) => {
+      this.#handleExit({ code, signal });
+    });
+
+    this.rl = createInterface({ input: proc.stdout });
+    this.rl.on("line", (line) => this.#handleLine(line));
+    this.stderrRl = createInterface({ input: proc.stderr });
+    this.stderrRl.on("line", (line) => {
+      const text = String(line ?? "").trim();
+      if (!text) return;
+      this.lastStderr = text.slice(0, 500);
+      this.log?.warn?.(`[facet-acp-chat:${this.record.harness}] ${text.slice(0, 300)}`);
+    });
+
+    const init = await this.#request(
+      "initialize",
+      {
+        protocolVersion: 1,
+        clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false },
+        // doubao's ACP agent refuses initialize without a non-empty clientInfo.name.
+        clientInfo: { name: "facet-chat", version: "1.0.0" },
+      },
+      STARTUP_TIMEOUT_MS,
+    );
+    if (!init || typeof init !== "object") {
+      // ACP initialize returns an object; never trust a silent empty reply.
+    } else if (init.agentCapabilities && typeof init.agentCapabilities === "object") {
+      this.record.capabilities = init.agentCapabilities;
+      this.persist();
+    }
+    const created = await this.#request(
+      "session/new",
+      {
+        cwd: this.record.cwd,
+        mcpServers: [],
+        ...(this.record.model ? { _meta: { claudeCode: { options: { model: this.record.model } } } } : {}),
+      },
+      STARTUP_TIMEOUT_MS,
+    );
+    const acpSessionId = created?.sessionId;
+    if (!acpSessionId) {
+      throw new Error("ACP session/new did not return a sessionId");
+    }
+    this.acpSessionId = acpSessionId;
+    return acpSessionId;
+  }
+
+  #request(method, params, timeoutMs = 0) {
+    if (!this.proc || this.exited) {
+      return Promise.reject(new Error(this.exited ? `ACP agent exited (code ${this.exited.code}, signal ${this.exited.signal})` : "ACP agent is not running"));
+    }
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      let timer = null;
+      if (timeoutMs > 0) {
+        timer = setTimeout(() => {
+          this.pending.delete(id);
+          reject(new Error(`ACP ${method} timed out after ${timeoutMs}ms`));
+        }, timeoutMs);
+        timer.unref?.();
+      }
+      this.pending.set(id, {
+        resolve: (v) => {
+          if (timer) clearTimeout(timer);
+          resolve(v);
+        },
+        reject: (e) => {
+          if (timer) clearTimeout(timer);
+          reject(e);
+        },
+      });
+      try {
+        this.proc.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+      } catch (err) {
+        this.pending.delete(id);
+        if (timer) clearTimeout(timer);
+        reject(err);
+      }
+    });
+  }
+
+  #notify(method, params) {
+    try {
+      this.proc?.stdin?.write(`${JSON.stringify({ jsonrpc: "2.0", method, params })}\n`);
+    } catch {
+      /* dead pipe surfaces on the next request / exit */
+    }
+  }
+
+  #reply(id, result, error) {
+    const body = error ? { jsonrpc: "2.0", id, error } : { jsonrpc: "2.0", id, result };
+    try {
+      this.proc?.stdin?.write(`${JSON.stringify(body)}\n`);
+    } catch {
+      /* child gone */
+    }
+  }
+
+  #handleLine(line) {
+    let msg;
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      return; // non-JSON stdout noise is not ours
+    }
+    if (!msg || typeof msg !== "object") return;
+    if (msg.id !== undefined && msg.method === undefined) {
+      const pending = this.pending.get(msg.id);
+      if (!pending) return;
+      this.pending.delete(msg.id);
+      if (msg.error) {
+        pending.reject(
+          Object.assign(new Error(`ACP ${msg.error.message || "error"}`), {
+            code: msg.error.code,
+            data: msg.error.data,
+          }),
+        );
+      } else {
+        pending.resolve(msg.result);
+      }
+      return;
+    }
+    if (msg.method === "session/update") {
+      this.#handleUpdate(msg.params ?? {});
+      return;
+    }
+    if (msg.method !== undefined && msg.id !== undefined) {
+      this.#handleAgentRequest(msg);
+    }
+  }
+
+  async #fsGate(action, rawPath) {
+    if (!this.rbac || typeof this.rbac.authorize !== "function") return { allowed: true, gated: false };
+    const principal = typeof this.rbac.principal === "function" ? this.rbac.principal(this) : this.rbac.principal ?? null;
+    if (!principal) return { allowed: false, gated: true, reason: "没有主体，目录访问默认拒绝" };
+    const filePath = resolveWorkspacePath(rawPath, { base: this.record.cwd });
+    try {
+      const out = await this.rbac.authorize({
+        principal,
+        action,
+        resource: `fs:${filePath}`,
+        channel: "acp-fs",
+        defaultEffect: "deny",
+      });
+      return { allowed: out?.decision === true, gated: true, reason: out?.reason ?? null, policyId: out?.policyId ?? null };
+    } catch (err) {
+      return { allowed: false, gated: true, reason: `RBAC 裁决失败：${err?.message || err}` };
+    }
+  }
+
+  async #handleAgentRequest(msg) {
+    const method = msg.method;
+    const params = msg.params ?? {};
+    if (method === "session/request_permission") {
+      // 这是唯一的工具权限裁决落点：收到过才说明工具有机会被闸住（A3 的读面依据）。
+      this.permissionRequests += 1;
+      if (typeof this.rbac?.decidePermission === "function") {
+        try {
+          const principal = typeof this.rbac.principal === "function" ? this.rbac.principal(this) : this.rbac.principal ?? null;
+          const out = await this.rbac.decidePermission({ principal, params });
+          if (out && out.decision === false) {
+            this.#reply(msg.id, { outcome: { outcome: "cancelled" } });
+            return;
+          }
+        } catch {
+          this.#reply(msg.id, { outcome: { outcome: "cancelled" } });
+          return;
+        }
+      }
+      const options = Array.isArray(params.options) ? params.options : [];
+      const pick =
+        options.find((o) => String(o?.kind || "").startsWith("allow")) ??
+        options.find((o) => /allow/i.test(String(o?.optionId || ""))) ??
+        options[0];
+      if (pick) {
+        this.#reply(msg.id, { outcome: { outcome: "selected", optionId: pick.optionId } });
+      } else {
+        this.#reply(msg.id, { outcome: { outcome: "cancelled" } });
+      }
+      return;
+    }
+    if (method === "fs/read_text_file") {
+      try {
+        const filePath = resolveWorkspacePath(params.path, { base: this.record.cwd });
+        const gate = await this.#fsGate("read", filePath);
+        if (!gate.allowed) {
+          this.#reply(msg.id, undefined, { code: -32001, message: `RBAC denied: ${gate.reason ?? "read denied"}` });
+          return;
+        }
+        const stat = fs.statSync(filePath);
+        if (!stat.isFile()) throw new Error("not a regular file");
+        let content = fs.readFileSync(filePath, "utf8");
+        if (content.length > MAX_FILE_BYTES) content = content.slice(0, MAX_FILE_BYTES);
+        if (params.line || params.limit) {
+          const lines = content.split("\n");
+          const start = Math.max(0, (Number(params.line) || 1) - 1);
+          const count = Math.max(1, Number(params.limit) || lines.length);
+          content = lines.slice(start, start + count).join("\n");
+        }
+        this.#reply(msg.id, { content });
+      } catch (err) {
+        this.#reply(msg.id, undefined, { code: -32000, message: err?.message || "read failed" });
+      }
+      return;
+    }
+    if (method === "fs/write_text_file") {
+      try {
+        const filePath = resolveWorkspacePath(params.path, { base: this.record.cwd });
+        const gate = await this.#fsGate("update", filePath);
+        if (!gate.allowed) {
+          this.#reply(msg.id, undefined, { code: -32001, message: `RBAC denied: ${gate.reason ?? "write denied"}` });
+          return;
+        }
+        fs.mkdirSync(path.dirname(filePath), { recursive: true });
+        fs.writeFileSync(filePath, String(params.content ?? ""));
+        this.#reply(msg.id, null);
+      } catch (err) {
+        this.#reply(msg.id, undefined, { code: -32000, message: err?.message || "write failed" });
+      }
+      return;
+    }
+    this.#reply(msg.id, undefined, { code: -32601, message: `Method not found: ${method}` });
+  }
+
+  #clearIdleFlush() {
+    if (this.idleFlushTimer) clearTimeout(this.idleFlushTimer);
+    this.idleFlushTimer = null;
+  }
+
+  #armIdleFlush() {
+    if (!this.idleFlushMs || !this.busy || !this.currentTurn || this.cancelRequested || this.flushCancelRequested) return;
+    this.#clearIdleFlush();
+    this.idleFlushTimer = setTimeout(() => {
+      this.idleFlushTimer = null;
+      this.#maybeIdleFlush();
+    }, this.idleFlushMs);
+    this.idleFlushTimer.unref?.();
+  }
+
+  #maybeIdleFlush() {
+    if (!this.busy || !this.currentTurn || this.cancelRequested || this.flushCancelRequested) return;
+    const blocks = this.currentTurn.blocks ?? [];
+    const runningTool = blocks.some((b) => b.kind === "toolTrail" && b.status === "running");
+    const hasText = blocks.some((b) => b.kind === "text" && String(b.text ?? "").trim());
+    if (runningTool || !hasText) return;
+    this.flushCancelRequested = true;
+    if (this.acpSessionId) this.#notify("session/cancel", { sessionId: this.acpSessionId });
+  }
+
+  #handleUpdate(params) {
+    if (params?.sessionId && this.acpSessionId && params.sessionId !== this.acpSessionId) return;
+    const update = params?.update;
+    if (!update) return;
+    const kind = update.sessionUpdate;
+    // The agent can announce `/` commands right after session/new or during a
+    // turn. Handle it before the currentTurn guard so commands aren't dropped.
+    if (kind === "available_commands_update") {
+      const raw = Array.isArray(update.availableCommands) ? update.availableCommands : [];
+      const commands = raw
+        .filter((command) => command && typeof command.name === "string" && command.name.trim())
+        .map((command) => ({
+          name: String(command.name).replace(/^\/+/, "").trim(),
+          description: typeof command.description === "string" ? command.description : "",
+          ...(command.input && typeof command.input === "object" ? { input: command.input } : {}),
+        }))
+        .filter((command) => command.name);
+      this.record.availableCommands = commands;
+      this.record.updatedAt = nowIso();
+      this.persist();
+      try {
+        this.activeEmit?.("commands", { commands });
+      } catch {
+        /* observer never breaks the turn */
+      }
+      return;
+    }
+    const turn = this.currentTurn;
+    if (!turn) return;
+    this.#armIdleFlush();
+    const emit = (event, data) => {
+      try {
+        this.activeEmit?.(event, data);
+      } catch {
+        /* observer never breaks the turn */
+      }
+    };
+
+    const appendText = (blockKind, field, piece) => {
+      if (typeof piece !== "string" || piece === "") return;
+      let block = turn.blocks[turn.blocks.length - 1];
+      if (!block || block.kind !== blockKind) {
+        block = { kind: blockKind, id: `${blockKind}-${turn.blocks.length + 1}`, text: "" };
+        turn.blocks.push(block);
+      }
+      block.text = (block.text ?? "") + piece;
+      block[field] = block.text;
+      emit(blockKind === "thinking" ? "thinking" : "delta", {
+        text: piece,
+        blockId: block.id,
+        ...(blockKind === "thinking" ? {} : { reasoning: false }),
+      });
+    };
+
+    if (kind === "agent_message_chunk") {
+      const piece = typeof update?.content?.text === "string" ? update.content.text : "";
+      appendText("text", "text", piece);
+      return;
+    }
+    if (kind === "agent_thought_chunk") {
+      const piece = typeof update?.content?.text === "string" ? update.content.text : "";
+      appendText("thinking", "thinking", piece);
+      return;
+    }
+    if (kind === "tool_call" || kind === "tool_call_update") {
+      let callId = update.toolCallId;
+      if (!callId) {
+        turn.toolSeq = (turn.toolSeq ?? 0) + 1;
+        callId = `tool-${turn.toolSeq}`;
+      }
+      let block = turn.blocks.find((b) => b.kind === "toolTrail" && b.id === callId);
+      if (!block) {
+        block = {
+          kind: "toolTrail",
+          id: callId,
+          turn: turn.index ?? 0,
+          step: 0,
+          name: update.title || update.name || update.kind || "tool",
+          argsSummary: summarizeToolArgs(update.rawInput),
+          status: "running",
+        };
+        turn.blocks.push(block);
+        turn._toolStartedAt = turn._toolStartedAt ?? {};
+        turn._toolStartedAt[callId] = Date.now();
+      } else {
+        if (update.title) block.name = update.title;
+        if (update.rawInput !== undefined && update.rawInput !== null && !block.argsSummary) {
+          block.argsSummary = summarizeToolArgs(update.rawInput);
+        }
+      }
+      if (update.kind && !block.toolKind) block.toolKind = update.kind;
+      const result = toolResultSummary(update);
+      if (result) block.resultSummary = result;
+      const startedAt = turn._toolStartedAt?.[callId];
+      if (startedAt) block.durationMs = Date.now() - startedAt;
+      if (kind === "tool_call_update") {
+        block.status = mapToolStatus(update.status);
+      } else if (update.status) {
+        block.status = mapToolStatus(update.status);
+      }
+      emit("tool", { block: publicBlock(block) });
+      return;
+    }
+    if (kind === "plan") {
+      emit("plan", { entries: Array.isArray(update.entries) ? update.entries : [] });
+      return;
+    }
+    if (kind === "usage_update") {
+      emit("usage", { used: update.used ?? null, size: update.size ?? null, cost: update.cost ?? null });
+    }
+  }
+
+  #handleExit({ code, signal, spawnError } = {}) {
+    if (this.exited) return;
+    this.exited = { code: code ?? null, signal: signal ?? null };
+    const reason = spawnError
+      ? `无法启动 ${this.record.harness}：${spawnError.message || spawnError}`
+      : `ACP agent 已退出（code ${code ?? "null"}, signal ${signal ?? "null"}）${this.lastStderr ? `：${this.lastStderr}` : ""}`;
+    const hadPending = this.pending.size > 0;
+    for (const [, pending] of this.pending) pending.reject(new Error(reason));
+    this.pending.clear();
+    this.proc = null;
+    this.rl?.close?.();
+    this.stderrRl?.close?.();
+    // A pending request rejects into runTurn's catch (which owns settling the
+    // turn). Only a turn with NO in-flight request needs the fallback here.
+    if (this.busy && this.currentTurn && !hadPending) {
+      this.#failTurn(reason);
+    }
+  }
+
+  #failTurn(message) {
+    const turn = this.currentTurn;
+    if (!turn) return;
+    this.cancelTimer && clearTimeout(this.cancelTimer);
+    this.cancelTimer = null;
+    this.#clearIdleFlush();
+    const cancelled = this.cancelRequested;
+    const flushed = this.flushCancelRequested && !this.cancelRequested;
+    turn.status = flushed ? "done" : cancelled ? "cancelled" : "error";
+    turn.error = cancelled || flushed ? null : String(message ?? "turn failed").slice(0, 1_000);
+    turn.stopReason = flushed ? "end_turn" : cancelled ? "cancelled" : "error";
+    turn.durationMs = turn._startedAt ? Date.now() - turn._startedAt : null;
+    delete turn._startedAt;
+    delete turn._toolStartedAt;
+    this.record.updatedAt = nowIso();
+    this.persist();
+    const emit = this.activeEmit;
+    this.activeEmit = null;
+    this.busy = false;
+    this.currentTurn = null;
+    this.cancelRequested = false;
+    this.flushCancelRequested = false;
+    try {
+      if (!cancelled && turn.error) emit?.("error", { message: turn.error, code: "TURN_FAILED" });
+      emit?.("done", {
+        status: turn.status,
+        stopReason: turn.stopReason,
+        durationMs: turn.durationMs,
+        error: turn.error ?? null,
+      });
+    } catch {
+      /* the SSE client may be gone */
+    }
+  }
+
+  async runTurn(input, emit) {
+    if (this.busy) {
+      throw Object.assign(new Error("this session is already running a turn"), { code: "BUSY", status: 409 });
+    }
+    const payload = typeof input === "string" ? { text: input } : input && typeof input === "object" ? input : {};
+    const userText = String(payload.text ?? "").trim();
+    const attachmentIds = Array.isArray(payload.attachments)
+      ? payload.attachments.filter((id) => typeof id === "string")
+      : [];
+    const attachments = [];
+    for (const id of attachmentIds) {
+      const upload = (this.record.uploads ?? []).find((entry) => entry?.id === id);
+      if (!upload?.path) continue;
+      try {
+        if (!fs.statSync(upload.path).isFile()) continue;
+      } catch {
+        continue;
+      }
+      attachments.push(upload);
+    }
+    if (!userText && attachments.length === 0) {
+      throw Object.assign(new Error("text or attachment is required"), { code: "EMPTY_TEXT", status: 400 });
+    }
+    this.#clearIdleFlush();
+    this.busy = true;
+    this.cancelRequested = false;
+    this.flushCancelRequested = false;
+    const turn = {
+      id: newId("turn"),
+      at: nowIso(),
+      userText,
+      attachments: attachments.map((attachment) => ({
+        id: attachment.id,
+        name: attachment.name,
+        mimeType: attachment.mimeType ?? null,
+        size: attachment.size ?? null,
+        kind: attachment.kind ?? "binary",
+      })),
+      blocks: [],
+      status: "running",
+      stopReason: null,
+      usage: null,
+      durationMs: null,
+      _startedAt: Date.now(),
+      _toolStartedAt: {},
+    };
+    turn.index = this.record.turns.length;
+    this.record.turns.push(turn);
+    if (!this.record.title || this.record.title === "新对话") {
+      const seed = userText || attachments.map((attachment) => attachment.name).join(" ");
+      this.record.title = truncate(seed.replace(/\s+/g, " "), 48);
+    }
+    this.record.updatedAt = turn.at;
+    this.currentTurn = turn;
+    this.activeEmit = emit;
+    this.persist();
+
+    try {
+      const acpSessionId = await this.ensureStarted();
+      if (this.cancelRequested) throw Object.assign(new Error("cancelled"), { code: "CANCELLED" });
+      const mentions = resolveWorkspaceMentions(userText, this.record.cwd);
+      const prompt = buildPromptBlocks({
+        text: userText,
+        attachments,
+        mentions,
+        capabilities: this.record.capabilities,
+        cwd: this.record.cwd,
+      });
+      const response = await this.#request("session/prompt", {
+        sessionId: acpSessionId,
+        prompt,
+      });
+      const stopReason = response?.stopReason ?? "end_turn";
+      const flushed = this.flushCancelRequested && !this.cancelRequested;
+      const cancelled = this.cancelRequested || (stopReason === "cancelled" && !flushed);
+      turn.stopReason = flushed ? "end_turn" : stopReason;
+      turn.usage = response?.usage ?? null;
+      turn.status = cancelled ? "cancelled" : "done";
+      if (!turn.blocks.some((b) => b.kind === "text" && b.text.trim())) {
+        if (!cancelled) {
+          turn.status = "error";
+          turn.error = "本轮没有收到助手文本输出（模型不可用或拒绝回答）";
+        }
+      }
+      turn.durationMs = Date.now() - turn._startedAt;
+      delete turn._startedAt;
+      delete turn._toolStartedAt;
+      if (this.cancelTimer) clearTimeout(this.cancelTimer);
+      this.cancelTimer = null;
+      this.#clearIdleFlush();
+      this.record.updatedAt = nowIso();
+      this.persist();
+      const donePayload = {
+        status: turn.status,
+        stopReason: turn.stopReason,
+        usage: turn.usage,
+        durationMs: turn.durationMs,
+        error: turn.error ?? null,
+      };
+      this.activeEmit = null;
+      this.busy = false;
+      this.currentTurn = null;
+      this.cancelRequested = false;
+      this.flushCancelRequested = false;
+      if (turn.status === "error" && turn.error) emit?.("error", { message: turn.error, code: "EMPTY_TURN" });
+      emit?.("done", donePayload);
+      return publicTurn(turn);
+    } catch (err) {
+      if (this.currentTurn !== turn) return publicTurn(turn);
+      if (this.cancelTimer) clearTimeout(this.cancelTimer);
+      this.cancelTimer = null;
+      this.#clearIdleFlush();
+      const flushed = this.flushCancelRequested && !this.cancelRequested;
+      const cancelled = this.cancelRequested || (!flushed && err?.code === "CANCELLED");
+      if (flushed && !cancelled) {
+        turn.status = "done";
+        turn.error = null;
+        turn.stopReason = "end_turn";
+      } else {
+        turn.status = cancelled ? "cancelled" : "error";
+        turn.error = cancelled ? null : truncate(err?.message || String(err), 1_000);
+        turn.stopReason = cancelled ? "cancelled" : "error";
+      }
+      turn.durationMs = turn._startedAt ? Date.now() - turn._startedAt : null;
+      delete turn._startedAt;
+      delete turn._toolStartedAt;
+      this.record.updatedAt = nowIso();
+      this.persist();
+      const donePayload = {
+        status: turn.status,
+        stopReason: turn.stopReason,
+        durationMs: turn.durationMs,
+        error: turn.error ?? null,
+      };
+      const emitter = this.activeEmit;
+      this.activeEmit = null;
+      this.busy = false;
+      this.currentTurn = null;
+      this.cancelRequested = false;
+      this.flushCancelRequested = false;
+      try {
+        if (!cancelled && turn.error) emitter?.("error", { message: turn.error, code: err?.code ?? "TURN_FAILED" });
+        emitter?.("done", donePayload);
+      } catch {
+        /* client gone */
+      }
+      return publicTurn(turn);
+    }
+  }
+
+  async cancel() {
+    if (!this.busy) return false;
+    this.cancelRequested = true;
+    this.flushCancelRequested = false;
+    this.#clearIdleFlush();
+    if (this.acpSessionId) this.#notify("session/cancel", { sessionId: this.acpSessionId });
+    if (this.cancelTimer) clearTimeout(this.cancelTimer);
+    this.cancelTimer = setTimeout(() => {
+      if (!this.busy) return;
+      // Some agents ignore session/cancel. Escalate to process teardown; the
+      // pending prompt request rejects and runTurn settles as cancelled.
+      this.#killProcess("SIGTERM");
+      setTimeout(() => {
+        if (this.busy) this.#killProcess("SIGKILL");
+      }, 1_000).unref?.();
+    }, CANCEL_GRACE_MS);
+    this.cancelTimer.unref?.();
+    return true;
+  }
+
+  #killProcess(signal = "SIGTERM") {
+    const proc = this.proc;
+    if (!proc || !proc.pid) return;
+    try {
+      if (process.platform !== "win32") process.kill(-proc.pid, signal);
+      else proc.kill(signal);
+    } catch {
+      try {
+        proc.kill(signal);
+      } catch {
+        /* already gone */
+      }
+    }
+  }
+
+  async stop() {
+    this.stopped = true;
+    this.#clearIdleFlush();
+    if (this.cancelTimer) clearTimeout(this.cancelTimer);
+    this.cancelTimer = null;
+    const proc = this.proc;
+    if (!proc) return;
+    const exited = new Promise((resolve) => {
+      if (this.exited) return resolve();
+      proc.once("exit", () => resolve());
+      setTimeout(resolve, 1_500).unref?.();
+    });
+    this.#killProcess("SIGTERM");
+    await exited;
+    if (!this.exited && proc.pid) {
+      this.#killProcess("SIGKILL");
+    }
+  }
+}
+
+function publicBlock(block) {
+  if (block.kind === "toolTrail") {
+    return {
+      kind: "toolTrail",
+      id: block.id,
+      turn: block.turn ?? 0,
+      step: block.step ?? 0,
+      name: block.name,
+      argsSummary: block.argsSummary ?? "",
+      status: block.status,
+      ...(block.durationMs !== undefined ? { durationMs: block.durationMs } : {}),
+      ...(block.resultSummary !== undefined ? { resultSummary: block.resultSummary } : {}),
+      ...(block.toolKind ? { toolKind: block.toolKind } : {}),
+    };
+  }
+  return { ...block };
+}
+
+function publicTurn(turn) {
+  return {
+    id: turn.id,
+    at: turn.at,
+    userText: turn.userText,
+    attachments: Array.isArray(turn.attachments) ? turn.attachments : [],
+    blocks: (turn.blocks ?? []).map(publicBlock),
+    status: turn.status,
+    error: turn.error ?? null,
+    stopReason: turn.stopReason ?? null,
+    usage: turn.usage ?? null,
+    durationMs: turn.durationMs ?? null,
+  };
+}
+
+// ── route registration ──────────────────────────────────────────────────────
+
+/**
+ * Mount `/api/acp-chat*` on the facet express app.
+ *
+ * @param {import("express").Express} app
+ * @param {object} opts
+ * @param {(req:any)=>{email:string}|null} opts.resolveUser
+ * @param {string} [opts.dataRoot]
+ * @param {(req:any,res:any)=>void} [opts.rejectUnauthenticated]
+ * @param {Function} [opts.spawnSpecFor] test seam replacing localAcpSpawnSpec
+ * @param {Function} [opts.availableHarnesses] test seam replacing availableLocalHarnesses
+ * @param {string} [opts.defaultCwd]
+ * @param {object} [opts.log]
+ */
+export function registerAcpChatRoutes(
+  app,
+  {
+    resolveUser,
+    dataRoot = process.env.FACET_DATA_ROOT || process.env.DATA_ROOT || path.resolve("data"),
+    rejectUnauthenticated = (_req, res) => res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" }),
+    spawnSpecFor = localAcpSpawnSpec,
+    availableHarnesses = availableLocalHarnesses,
+    defaultCwd = process.cwd(),
+    log = console,
+    rbac = null,
+  } = {},
+) {
+  if (typeof resolveUser !== "function") throw new TypeError("registerAcpChatRoutes requires resolveUser(req)");
+  const storeDir = path.join(dataRoot, "acp-chat");
+  const live = new Map();
+  const router = Router();
+  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } });
+  const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+  function loadRecord(id) {
+    if (!/^[A-Za-z0-9._-]+$/.test(String(id ?? ""))) return null;
+    const file = path.join(storeDir, `${id}.json`);
+    if (!fs.existsSync(file)) return null;
+    return safeLoadRecord(file);
+  }
+
+  function listRecords() {
+    if (!fs.existsSync(storeDir)) return [];
+    const out = [];
+    for (const name of fs.readdirSync(storeDir)) {
+      if (!name.endsWith(".json")) continue;
+      const rec = safeLoadRecord(path.join(storeDir, name));
+      if (rec) out.push(rec);
+    }
+    return out.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  }
+
+  function getLiveSession(record) {
+    let session = live.get(record.id);
+    if (!session) {
+      session = new AcpChatSession({ record, storeDir, log, spawnSpecFor, rbac });
+      live.set(record.id, session);
+    }
+    return session;
+  }
+
+  function summaryOf(record) {
+    const session = live.get(record.id);
+    if (session) return session.summary();
+    const last = record.turns[record.turns.length - 1];
+    return {
+      id: record.id,
+      harness: record.harness,
+      cwd: record.cwd,
+      model: record.model ?? null,
+      title: record.title,
+      createdAt: record.createdAt,
+      updatedAt: record.updatedAt,
+      turnCount: record.turns.length,
+      running: false,
+      lastStatus: last?.status ?? null,
+    };
+  }
+
+  router.use((req, res, next) => {
+    let user = null;
+    try {
+      user = resolveUser(req);
+    } catch {
+      user = null;
+    }
+    if (!user?.email) return rejectUnauthenticated(req, res);
+    req.acpChatUser = user;
+    next();
+  });
+
+  // ── GET /harnesses ────────────────────────────────────────────────────────
+  router.get(
+    "/harnesses",
+    asyncHandler(async (_req, res) => {
+      const installed = new Set(availableHarnesses() ?? []);
+      const config = loadHarnessConfig();
+      const harnesses = HARNESSES.filter((h) => h?.execute?.adapter === "acp").map((h) => ({
+        id: h.id,
+        label: HARNESS_LABELS[h.id] ?? h.id,
+        installed: installed.has(h.id),
+        models: modelsForHarness(h.id, config),
+        defaultModel: defaultModelForHarness(h.id, config),
+        capabilities: h.execute?.capabilities ?? {},
+      }));
+      res.json({
+        harnesses,
+        defaultCwd: resolveWorkspacePath(defaultCwd),
+        home: os.homedir(),
+      });
+    }),
+  );
+
+  // ── GET /sessions ─────────────────────────────────────────────────────────
+  router.get(
+    "/sessions",
+    asyncHandler(async (_req, res) => {
+      const sessions = listRecords().map(summaryOf);
+      res.json({ sessions });
+    }),
+  );
+
+  // ── POST /sessions ────────────────────────────────────────────────────────
+  router.post(
+    "/sessions",
+    asyncHandler(async (req, res) => {
+      const body = req.body ?? {};
+      const harness = normalizeHarnessId(body.harness);
+      const installed = new Set(availableHarnesses() ?? []);
+      if (!harness || !installed.has(harness)) {
+        return res.status(400).json({
+          error: `harness 未安装或不在 ACP catalog 中：${harness || "(empty)"}`,
+          code: "HARNESS_NOT_INSTALLED",
+          installed: [...installed],
+        });
+      }
+      const cwd = resolveWorkspacePath(body.cwd, { base: defaultCwd });
+      let isDir = false;
+      try {
+        isDir = fs.statSync(cwd).isDirectory();
+      } catch {
+        isDir = false;
+      }
+      if (!isDir) {
+        return res.status(400).json({ error: `工作目录不存在：${cwd}`, code: "CWD_NOT_FOUND" });
+      }
+      const model = typeof body.model === "string" && body.model.trim() ? body.model.trim() : null;
+      const record = emptySessionRecord({ id: newId("acp"), harness, cwd, model });
+      writeRecord(storeDir, record);
+      const session = getLiveSession(record);
+      res.status(201).json(session.summary());
+    }),
+  );
+
+  // ── GET /sessions/:id ─────────────────────────────────────────────────────
+  router.get(
+    "/sessions/:id",
+    asyncHandler(async (req, res) => {
+      const session = live.get(req.params.id);
+      if (session) return res.json(session.snapshot());
+      const record = loadRecord(req.params.id);
+      if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
+      const last = record.turns[record.turns.length - 1];
+      res.json({
+        id: record.id,
+        harness: record.harness,
+        cwd: record.cwd,
+        model: record.model ?? null,
+        title: record.title,
+        createdAt: record.createdAt,
+        updatedAt: record.updatedAt,
+        turnCount: record.turns.length,
+        running: false,
+        lastStatus: last?.status ?? null,
+        availableCommands: Array.isArray(record.availableCommands) ? record.availableCommands : [],
+        capabilities: record.capabilities ?? null,
+        turns: record.turns.map(publicTurn),
+      });
+    }),
+  );
+
+  // ── POST /sessions/:id/uploads — stage a file for the next turn ───────────
+  router.post(
+    "/sessions/:id/uploads",
+    upload.single("file"),
+    asyncHandler(async (req, res) => {
+      if (!/^[A-Za-z0-9._-]+$/.test(String(req.params.id ?? ""))) {
+        return res.status(400).json({ error: "invalid session id", code: "BAD_SESSION_ID" });
+      }
+      let session = live.get(req.params.id);
+      if (!session) {
+        const record = loadRecord(req.params.id);
+        if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
+        session = getLiveSession(record);
+      }
+      const record = session.record;
+      if (!req.file || !req.file.buffer) {
+        return res.status(400).json({ error: "file is required", code: "FILE_REQUIRED" });
+      }
+      const uploadId = newId("upl");
+      const name = sanitizeUploadName(req.file.originalname);
+      // ACP agents (doubao included) reject file resources outside the session
+      // cwd, so staged uploads live in an ignored hidden dir inside the workspace
+      // and are removed when the session is deleted.
+      const workspaceRoot = resolveWorkspacePath(record.cwd);
+      if (!workspaceRoot || !fs.existsSync(workspaceRoot)) {
+        return res.status(409).json({ error: "session workspace is unavailable", code: "CWD_NOT_FOUND" });
+      }
+      const dir = path.join(workspaceRoot, ".facet", "uploads", record.id, uploadId);
+      fs.mkdirSync(dir, { recursive: true });
+      const absPath = path.join(dir, name);
+      fs.writeFileSync(absPath, req.file.buffer);
+      const mimeType = req.file.mimetype || guessMimeType(name);
+      const meta = {
+        id: uploadId,
+        name,
+        mimeType,
+        size: req.file.size ?? req.file.buffer.length,
+        kind: uploadKind(mimeType, name),
+        path: absPath,
+        createdAt: nowIso(),
+      };
+      if (meta.kind === "audio") {
+        const transcript = await transcribeUpload(req, absPath, name, meta.mimeType);
+        if (transcript) meta.transcript = transcript;
+      }
+      record.uploads = Array.isArray(record.uploads) ? [...record.uploads, meta] : [meta];
+      session.persist();
+      res.status(201).json({
+        id: meta.id,
+        name: meta.name,
+        mimeType: meta.mimeType,
+        size: meta.size,
+        kind: meta.kind,
+        transcript: meta.transcript ?? null,
+      });
+    }),
+  );
+
+  // ── GET /sessions/:id/files — `@` mention candidates in the workspace ─────
+  router.get(
+    "/sessions/:id/files",
+    asyncHandler(async (req, res) => {
+      const liveSession = live.get(req.params.id);
+      const record = liveSession ? liveSession.record : loadRecord(req.params.id);
+      if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
+      const query = typeof req.query?.q === "string" ? req.query.q : "";
+      res.json({ files: listWorkspaceFiles(record.cwd, query) });
+    }),
+  );
+
+  // ── POST /sessions/:id/turn — SSE ─────────────────────────────────────────
+  router.post(
+    "/sessions/:id/turn",
+    asyncHandler(async (req, res) => {
+      const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+      const attachmentIds = Array.isArray(req.body?.attachments)
+        ? req.body.attachments.filter((id) => typeof id === "string")
+        : [];
+      if (!text && attachmentIds.length === 0) {
+        return res.status(400).json({ error: "text is required", code: "EMPTY_TEXT" });
+      }
+      let session = live.get(req.params.id);
+      if (!session) {
+        const record = loadRecord(req.params.id);
+        if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
+        session = getLiveSession(record);
+      }
+      if (session.busy) return res.status(409).json({ error: "session is busy", code: "BUSY" });
+
+      res.status(200);
+      res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+      res.setHeader("Cache-Control", "no-cache, no-transform");
+      res.setHeader("Connection", "keep-alive");
+      res.setHeader("X-Accel-Buffering", "no");
+      res.flushHeaders?.();
+      res.setTimeout?.(0);
+      let closed = false;
+      const send = (event, data) => {
+        if (closed || res.writableEnded || res.destroyed) return;
+        try {
+          res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+        } catch {
+          closed = true;
+        }
+      };
+      const keepalive = setInterval(() => send("ping", { t: Date.now() }), 15_000);
+      keepalive.unref?.();
+      res.on("close", () => {
+        closed = true;
+        clearInterval(keepalive);
+      });
+      try {
+        await session.runTurn({ text, attachments: attachmentIds }, send);
+      } catch (err) {
+        if (!res.headersSent) throw err;
+        send("error", { message: truncate(err?.message || String(err), 1_000), code: err?.code ?? "TURN_FAILED" });
+        send("done", { status: "error", error: truncate(err?.message || String(err), 1_000) });
+      } finally {
+        clearInterval(keepalive);
+        if (!res.writableEnded) res.end();
+      }
+    }),
+  );
+
+  // ── POST /sessions/:id/cancel ─────────────────────────────────────────────
+  router.post(
+    "/sessions/:id/cancel",
+    asyncHandler(async (req, res) => {
+      const session = live.get(req.params.id);
+      const cancelled = session ? await session.cancel() : false;
+      res.json({ id: req.params.id, cancelled });
+    }),
+  );
+
+  // ── DELETE /sessions/:id ──────────────────────────────────────────────────
+  router.delete(
+    "/sessions/:id",
+    asyncHandler(async (req, res) => {
+      const id = req.params.id;
+      if (!/^[A-Za-z0-9._-]+$/.test(String(id ?? ""))) {
+        return res.status(400).json({ error: "invalid session id", code: "BAD_SESSION_ID" });
+      }
+      const session = live.get(id);
+      const cwd = session?.record?.cwd ?? loadRecord(id)?.cwd ?? null;
+      if (session) {
+        await session.stop();
+        live.delete(id);
+      }
+      const file = path.join(storeDir, `${id}.json`);
+      try {
+        if (fs.existsSync(file)) fs.unlinkSync(file);
+      } catch {
+        /* already gone */
+      }
+      try {
+        fs.rmSync(path.join(storeDir, "uploads", id), { recursive: true, force: true });
+        const workspaceRoot = cwd ? resolveWorkspacePath(cwd) : null;
+        if (workspaceRoot) fs.rmSync(path.join(workspaceRoot, ".facet", "uploads", id), { recursive: true, force: true });
+      } catch {
+        /* already gone */
+      }
+      res.json({ id, deleted: true });
+    }),
+  );
+
+  app.use("/api/acp-chat", router);
+
+  app.use("/api/acp-chat", (err, _req, res, _next) => {
+    if (res.headersSent) {
+      try {
+        res.end();
+      } catch {
+        /* already gone */
+      }
+      return;
+    }
+    const status = Number(err?.status) || (err?.code === "LIMIT_FILE_SIZE" ? 413 : 500);
+    if (err?.code === "LIMIT_FILE_SIZE") {
+      return res.status(413).json({ error: `文件太大（最大 ${Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)}MB）`, code: err.code });
+    }
+    res.status(status).json({
+      error: status < 500 ? err?.message ?? "request failed" : "acp chat service unavailable",
+      code: err?.code ?? "INTERNAL",
+    });
+  });
+
+  return {
+    size: () => live.size,
+    stopAll: async () => {
+      await Promise.allSettled([...live.values()].map((session) => session.stop()));
+      live.clear();
+    },
+  };
+}

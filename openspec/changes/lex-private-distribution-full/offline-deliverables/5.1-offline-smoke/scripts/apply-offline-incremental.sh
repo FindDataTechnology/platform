@@ -61,7 +61,11 @@ fi
 
 # parquet 导入器不在本脚本能力内：无论 --check-only 与否都先判，缺即 BLOCKED。
 # （旧口径把这项放在 check-only 早退之后，--check-only 对含 parquet 的包报「校验通过」exit 0。）
-if compgen -G "${PKG_DIR}/data/*.parquet" >/dev/null || compgen -G "${PKG_DIR}/*.parquet" >/dev/null; then
+# 检测用 find 扫全包：旧口径只 compgen data/*.parquet 与根 *.parquet，嵌套子目录
+# （如 data/part-1/x.parquet）被聚合哈希计入却绕过检查——--check-only exit 0，
+# 正式 apply 记版本却从未导入该文件（实测）。
+PARQUET_COUNT="$(find "${PKG_DIR}" -type f -name '*.parquet' | wc -l | tr -d ' ')"
+if [[ "${PARQUET_COUNT}" != "0" ]]; then
     echo "[incremental][BLOCKED_ENV] 包内含 parquet，但本脚本没有 parquet 导入器；拒绝只做 echo 的假导入。" >&2
     echo "[incremental] 解除条件: 提供 parquet→COPY 导入器（或把数据改为 CSV）后重跑；本次未写入任何数据。" >&2
     exit 2

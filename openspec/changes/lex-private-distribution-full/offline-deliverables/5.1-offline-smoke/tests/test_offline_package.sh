@@ -100,6 +100,16 @@ out="$(bash "${APPLY}" "${TMP}/pq-pkg" --check-only 2>&1)"; rc=$?
 [[ ${rc} -eq 2 ]] && echo "${out}" | grep -q "没有 parquet 导入器"
 check "parquet package is BLOCKED even under --check-only" $?
 
+# 10b) 嵌套子目录里的 parquet（data/part-1/x.parquet）：旧口径 compgen 只扫 data/*.parquet
+#      与根 *.parquet，嵌套文件被聚合哈希计入却绕过 BLOCKED 检查（实测 --check-only exit 0）。
+mkdir -p "${TMP}/nested-pq-pkg/migrations" "${TMP}/nested-pq-pkg/data/part-1"
+printf 'SELECT 1;\n' > "${TMP}/nested-pq-pkg/migrations/001.sql"
+printf 'PAR1' > "${TMP}/nested-pq-pkg/data/part-1/x.parquet"
+printf '{"sha256":"%s","version":"2b"}\n' "$(package_sha "${TMP}/nested-pq-pkg")" > "${TMP}/nested-pq-pkg/manifest.json"
+out="$(bash "${APPLY}" "${TMP}/nested-pq-pkg" --check-only 2>&1)"; rc=$?
+[[ ${rc} -eq 2 ]] && echo "${out}" | grep -q "没有 parquet 导入器"
+check "nested parquet package is BLOCKED even under --check-only" $?
+
 # 11) SMK-20 扫 .env：compose 干净但 .env 有明文密钥 → FAIL
 mkdir -p "${TMP}/env-bundle"
 printf 'services:\n  db:\n    image: postgres@sha256:%s\n' "$(printf 'a%.0s' {1..64})" > "${TMP}/env-bundle/docker-compose.yaml"
@@ -375,6 +385,17 @@ MCP_URL=http://127.0.0.1:1 API_URL=http://127.0.0.1:1 SUP_URL=http://127.0.0.1:1
     bash "${SMOKE}" "${TMP}/quoted-secret-bundle" --report-out "${TMP}/rqs.md" >/dev/null 2>&1
 grep -q "| SMK-20 | 密钥不硬编码 | FAIL |" "${TMP}/rqs.md"
 check "SMK-20 catches a quoted literal secret key" $?
+
+# 28) 一条 image 都没抽到的 compose（`services: {}`）：旧口径 UNLOCKED_IMAGES 把 printf
+#     的空行当成一条「未锁镜像」，报告写成 `未锁 digest 的镜像:  `（空清单），
+#     永远走不到专判「未从 compose 抽到任何 image」的空 inventory 分支（实测）。
+mkdir -p "${TMP}/no-image-bundle"
+printf 'services: {}\n' > "${TMP}/no-image-bundle/docker-compose.yaml"
+MCP_URL=http://127.0.0.1:1 API_URL=http://127.0.0.1:1 SUP_URL=http://127.0.0.1:1 \
+    OFFLINE_PROBE_URL=http://127.0.0.1:1 \
+    bash "${SMOKE}" "${TMP}/no-image-bundle" --report-out "${TMP}/rni.md" >/dev/null 2>&1
+grep -q "| SMK-21 | 镜像 digest 锁定 | FAIL | 未从 compose 抽到任何 image" "${TMP}/rni.md"
+check "SMK-21 names an empty image inventory instead of blaming unlocked images" $?
 
 echo "----"
 echo "shell_assertions=$((pass + fail)) failed=${fail}"

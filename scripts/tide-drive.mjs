@@ -61,7 +61,18 @@ export const DOUBAO_LEGACY_PRIMARY = "doubao";
 import { roleQualityOf, roleQualityRound, prevAlarmKeysOf } from "../lib/role-quality.mjs";
 import { runGapScan, shouldEmitSuggestion, buildSuggestionEventInsert, evidenceGapsFromBoards } from "./lib/blueprint-gap-scan.mjs";
 import { openFindings, MAX_FINDINGS } from "./lib/findings-loop.mjs";
-import { loadTaskPlanFile, planCardSpecs, combinedPlanInfoOf } from "../server/tide-task-plan.js";
+import { loadTaskPlanFile, planCardSpecs, combinedPlanInfoOf, validateTaskPlan } from "../server/tide-task-plan.js";
+// 1.3（tide-change-db-pull-plan）：候选 / phase / 卡面 / pull-plan 从 PG changes
+// 行派生（不再只靠 readdir openspec/changes）；mode 由 phase + 卡面派生，不吃
+// change-level mode 开关。
+import {
+  isCandidateChangePhase,
+  isTerminalChangePhase,
+  planFromChangeRow,
+  rowDeclaredTasks,
+  writebackChangePhase,
+} from "../lib/tide-change-store.js";
+import { buildPullPlanFromPg } from "./lib/pull-plan.mjs";
 import { MODE_RANK } from "../lib/tide-pool.js";
 import { affinityOf } from "../lib/batch-affinity.mjs";
 import { planRevives } from "./lib/revive-failed.mjs";
@@ -257,7 +268,7 @@ export function blockedDependencyClosure(cards = [], blockedTaskIds = []) {
  * named skips for the ghost ids, leaving real changes untouched. Pure: fs and
  * roots are injectable so tests run on an in-memory fixture.
  */
-export function ghostChangeSkips(changeIds = [], { repoRoots = [], exists = existsSync, readdir = readdirSync } = {}) {
+export function ghostChangeSkips(changeIds = [], { repoRoots = [], exists = existsSync, readdir = readdirSync, pgChangeIds = [] } = {}) {
   const directoriesOf = (root) => {
     const found = new Set();
     for (const base of [path.join(root, "openspec", "changes"), path.join(root, "openspec", "changes", "archive")]) {
@@ -276,10 +287,102 @@ export function ghostChangeSkips(changeIds = [], { repoRoots = [], exists = exis
     return found;
   };
   const known = new Set();
+  // 1.3：PG changes 行是单一真源——仅 PG 立案（盘上还没有 openspec 目录）的行
+  // 不是 ghost，旧文件缺失不再等于 change 不存在。
+  for (const id of pgChangeIds ?? []) if (id) known.add(String(id));
   for (const root of repoRoots) for (const id of directoriesOf(root)) known.add(id);
   return [...new Set(changeIds)]
     .filter((id) => id && !known.has(id))
     .map((changeId) => ({ changeId, reason: "ghost_change_no_dir" }));
+}
+
+// ── 1.3 PG 派生发现面（真实调度入口的纯函数 / 薄封装）────────────────────────
+// 仅 PG 行（无 openspec 目录、零台账行）的 first_dispatch 点火候选：phase 非终态、
+// 非 draft、台账没登记过、盘上没归档、行里声明了任务。
+export function pgIgniteChangeIds({ pgRows = [], ledgerRegistered = new Set(), archivedIds = new Set() } = {}) {
+  const registered = ledgerRegistered instanceof Set ? ledgerRegistered : new Set(ledgerRegistered ?? []);
+  const archived = archivedIds instanceof Set ? archivedIds : new Set(archivedIds ?? []);
+  const ids = new Set();
+  for (const row of Array.isArray(pgRows) ? pgRows : []) {
+    const id = String(row?.change_id ?? row?.changeId ?? "").trim();
+    if (!id) continue;
+    if (!isCandidateChangePhase(row.phase) || row.phase === "draft" || isTerminalChangePhase(row.phase)) continue;
+    if (registered.has(id) || archived.has(id)) continue;
+    if (rowDeclaredTasks(row).length === 0) continue;
+    ids.add(id);
+  }
+  return [...ids].sort();
+}
+
+/** 候选 change 清单（PG 行派生，phase 非 archived/cancelled；盘上已归档剔除）。 */
+export function candidateChangeIdsForPg({ pgRows = [], archivedIds = new Set() } = {}) {
+  const archived = archivedIds instanceof Set ? archivedIds : new Set(archivedIds ?? []);
+  return [...new Set((Array.isArray(pgRows) ? pgRows : [])
+    .filter((r) => r?.change_id && isCandidateChangePhase(r.phase))
+    .map((r) => String(r.change_id))
+    .filter((id) => !archived.has(id)))].sort();
+}
+
+/** 调度读面：PG changes 行里的候选（真实入口，供 drive / 测试使用）。 */
+export async function loadCandidateChangeRows({ db } = {}) {
+  const { listCandidateChanges } = await import("../lib/tide-change-store.js");
+  return listCandidateChanges({ db });
+}
+
+/** 状态推进写回入口（landed / archived → changes.phase / landed_sha）。 */
+export async function writebackChangeOutcome(changeId, phase, { db, landedSha, now } = {}) {
+  return writebackChangePhase(changeId, phase, { db, landedSha, now });
+}
+
+/** 纯函数：PG 行里 phase 还不是 archived、但盘上已归档的 change。 */
+export function archivedPhaseWritebacksOf(pgRows = [], { isArchived = () => false } = {}) {
+  return (Array.isArray(pgRows) ? pgRows : [])
+    .filter((r) => r?.change_id && String(r.phase ?? "") !== "archived")
+    .filter((r) => {
+      try { return Boolean(isArchived(String(r.change_id))); } catch { return false; }
+    })
+    .map((r) => ({ changeId: String(r.change_id), phase: "archived" }));
+}
+
+/** 归档推进写回：盘上已归档而 PG 行还没 archived 的，逐条写回（幂等、best-effort）。 */
+export async function syncArchivedPhasesToPg({ pgRows = [], isArchived = null, db, now } = {}) {
+  const probe = typeof isArchived === "function" ? isArchived : (id) => archivedOf(id);
+  const targets = archivedPhaseWritebacksOf(pgRows, { isArchived: probe });
+  const written = [];
+  for (const t of targets) {
+    try {
+      const row = await writebackChangeOutcome(t.changeId, "archived", { db, now });
+      written.push(row);
+    } catch { /* best-effort：回写失败不阻断本拍 */ }
+  }
+  return written;
+}
+
+/**
+ * 真实 planner 入口：PG changes 行 + 卡面 → 本拍 launch / skip。
+ * 没有 change-level mode 参数：每条 mode 由该 change 的 PG phase + 卡面状态派生。
+ */
+export function planRoundFromPg({
+  changeRows = [],
+  cardsByChange = new Map(),
+  repoOf = () => null,
+  priorityOf = () => 0,
+  admitOkOf = () => false,
+  planGapsOf = () => [],
+  envGatedOnlyOf = () => false,
+  now = Date.now(),
+} = {}) {
+  const { entries, skipped } = buildPullPlanFromPg({
+    changes: changeRows,
+    cardsByChange,
+    repoOf,
+    priorityOf,
+    admitOkOf,
+    planGapsOf,
+    envGatedOnlyOf,
+    now,
+  });
+  return { launch: entries, skip: skipped };
 }
 
 function archivedOf(changeId, { repo = REPO } = {}) {
@@ -341,8 +444,34 @@ function changeApprovalOf(changeId, { repo = REPO } = {}) {
 // tick — 1,643 crash attempts in a day (the root cause is fixed in
 // tide-task-plan.js; this preflight is the second line, so ANY future
 // build-time refusal costs one skip line instead of a crash loop).
-export function planBuildableOf(changeId, { repo = REPO, allowArchived = false } = {}) {
+export function planBuildableOf(changeId, { repo = REPO, allowArchived = false, pgRow = null } = {}) {
   let changeDir = path.join(repo, "openspec", "changes", changeId);
+  // 1.3：PG changes 行直接作为计划源——仅 PG 立案 / 旧文件缺失 / 只剩 notes
+  // 残骸的行不必等「先渲染落盘」就能被 buildable 判据看见。
+  const pgBuildable = () => {
+    if (!pgRow) return null;
+    if (isTerminalChangePhase(pgRow.phase) && !(allowArchived && pgRow.phase === "archived")) {
+      return { ok: false, reason: `change phase ${pgRow.phase} (not dispatchable): ${changeId}` };
+    }
+    if (!isCandidateChangePhase(pgRow.phase) || pgRow.phase === "draft") {
+      return { ok: false, reason: `change phase ${pgRow.phase} (not dispatchable): ${changeId}` };
+    }
+    const plan = planFromChangeRow(pgRow, { changeId });
+    if (!plan) return { ok: false, reason: `pg change row declares no tasks: ${changeId}` };
+    try {
+      const checked = validateTaskPlan(plan, { changeId });
+      if (!checked.ok) {
+        const why = (checked.errors ?? []).map((e) => `${e.code}@${e.taskId ?? "plan"}:${e.field}`).join(",");
+        return { ok: false, reason: `pg plan refused: ${why || "invalid"}`.slice(0, 180) };
+      }
+      const specs = planCardSpecs({ plan: checked, changeId, taskIdPrefix: "bl" });
+      const bad = specs.find((s) => !Array.isArray(s.acceptance) || s.acceptance.length === 0);
+      if (bad) return { ok: false, reason: `plan card ${bad.id} has empty acceptance (build would throw)` };
+      return { ok: true, source: "pg" };
+    } catch (e) {
+      return { ok: false, reason: `pg plan refused: ${String(e?.message ?? e).slice(0, 160)}` };
+    }
+  };
   // 已归档 change（2026-12-23 实测）：steward 回合对 archive 里的 change 仍要能
   // buildable（plan 从 archive/*-<id>/tasks.yaml 读回来，见 run-backlog 的
   // resolvePlanPathFor）。其他轮 allowArchived=false，archived 的照旧 heldBack。
@@ -360,6 +489,8 @@ export function planBuildableOf(changeId, { repo = REPO, allowArchived = false }
   // changes created by tests against production PG. A change is only buildable
   // when its openspec directory actually exists in the owning repo.
   if (!existsSync(changeDir)) {
+    const fromPg = pgBuildable();
+    if (fromPg) return fromPg;
     return { ok: false, reason: `change dir missing from repo: openspec/changes/${changeId}` };
   }
   const planPath = path.join(changeDir, "tasks.yaml");
@@ -369,6 +500,8 @@ export function planBuildableOf(changeId, { repo = REPO, allowArchived = false }
     // 存在，drive 每拍把它放进 plan，worker 进干净 worktree 找不到 change dir，
     // 2-12s 快速退出并触发 10min 冷却。legacy change 必须真有 tasks.md。
     if (!existsSync(path.join(changeDir, "tasks.md"))) {
+      const fromPg = pgBuildable();
+      if (fromPg) return fromPg;
       return { ok: false, reason: `change dir has neither tasks.yaml nor tasks.md: openspec/changes/${changeId}` };
     }
     return { ok: true };
@@ -2482,6 +2615,17 @@ export async function main() {
       }
     } catch { /* changes 表未建 / PG 查询失败：保持旧路径 */ }
   }
+  // ── tide-change-db-pull-plan 1.3：PG changes 行是候选/phase/卡面/pull-plan
+  // 的派生源。旧实现只认 readdir openspec/changes；现在先读 PG 候选行，后面
+  // ghost guard / plan-gap / first_dispatch / 卡面 / planBuildableOf 都以它为准。
+  let pgChangeRows = [];
+  if (isPgBackend()) {
+    try { pgChangeRows = await loadCandidateChangeRows({}); } catch { pgChangeRows = []; }
+  }
+  const pgRowById = new Map(pgChangeRows.map((r) => [String(r.change_id), r]));
+  if (!dryRun && pgChangeRows.length > 0) {
+    try { await syncArchivedPhasesToPg({ pgRows: pgChangeRows }); } catch { /* best-effort 归档回写 */ }
+  }
   const orphans = dryRun ? [] : reclaimOrphans({});
   if (orphans.length) console.log(`tide drive: 回收 ${orphans.length} 张孤儿 running 卡（runner 已死、会话槽已泄漏）：${orphans.join(", ")}`);
   if (!dryRun) {
@@ -2640,6 +2784,7 @@ export async function main() {
   // ghost changes (ch-seed / probe-change / ghost-x …) used to burn 4 slots.
   const ghostSkips = ghostChangeSkips(changeIds, {
     repoRoots: [REPO, ...(satelliteInventory.roots ?? []).map((root) => (typeof root === "string" ? root : root?.path)).filter(Boolean)],
+    pgChangeIds: pgChangeRows.map((r) => String(r.change_id)),
   });
   const ghostIds = new Set(ghostSkips.map((s) => s.changeId));
   if (ghostIds.size > 0) changeIds = changeIds.filter((id) => !ghostIds.has(id));
@@ -2671,6 +2816,20 @@ export async function main() {
         } catch { /* unreadable plan = the dispatch round's complaint */ }
       }
       changeIds = [...new Set(changeIds)];
+    }
+    // 1.3：PG changes 行（无目录 / 只有 notes 残骸）声明的卡在台账缺失同样是
+    // plan-gap 候选——旧实现只扫 openspec/changes 目录，这类行永远补不上卡。
+    for (const row of pgChangeRows) {
+      const id = String(row?.change_id ?? "").trim();
+      if (!id || row.phase === "draft" || isTerminalChangePhase(row.phase)) continue;
+      if (archivedOf(id)) continue;
+      const plan = planFromChangeRow(row, { changeId: id });
+      if (!plan) continue;
+      try {
+        const declared = planCardSpecs({ plan, changeId: id, taskIdPrefix: "bl" }).map((s) => s.taskId);
+        const have = ledgerByChange.get(id) ?? new Set();
+        if (declared.some((tid) => !have.has(tid))) changeIds.push(id);
+      } catch { /* PG 行计划不合法 = 派发轮的抱怨，不在这里 */ }
     }
     // Satellite repos run the SAME plan-gap sweep on their own openspec root;
     // only non-conflicting satellite ids reach satelliteInventory.changes.
@@ -2718,7 +2877,17 @@ export async function main() {
     const satellitePlanChanges = (satelliteInventory.changes ?? [])
       .map((c) => c.changeId)
       .filter((name) => !ledgerChanges.has(name));
-    changeIds = [...new Set([...planChanges, ...satellitePlanChanges])];
+    // 1.3：仅 PG 行（无 openspec 目录、零台账行）的点火候选直接从 changes 行
+    // 派生，不再等「先从 PG 渲染落盘」才能被 readdir 看见。
+    const archivedPgIds = new Set(
+      pgChangeRows.map((r) => String(r.change_id)).filter((id) => archivedOf(id)),
+    );
+    const pgIgnite = pgIgniteChangeIds({
+      pgRows: pgChangeRows,
+      ledgerRegistered: ledgerChanges,
+      archivedIds: archivedPgIds,
+    });
+    changeIds = [...new Set([...planChanges, ...satellitePlanChanges, ...pgIgnite])];
     // 静默失效律：被排除的 env-gated-only 不能无声消失，落成具名 skip 行。
     if (existsSync(dir)) {
       for (const d of readdirSync(dir, { withFileTypes: true })) {
@@ -2782,8 +2951,17 @@ export async function main() {
     if (!m) { m = readWorktreeBranchMap(repoPath); worktreeMaps.set(repoPath, m); }
     return m;
   };
-  const changes = changeIds.filter((id) => !_archivedPre.has(id) || archivedMergeOpen.has(id)).map((changeId) => {
+  const changes = changeIds.filter((id) => {
+    if (_archivedPre.has(id) && !archivedMergeOpen.has(id)) return false;
+    // 1.3：PG 行 phase 是候选真源——draft/终态行不进调度清单。
+    const pgRow = pgRowById.get(id);
+    if (pgRow && (pgRow.phase === "draft" || isTerminalChangePhase(pgRow.phase))) return false;
+    return true;
+  }).map((changeId) => {
     const repo = repoOf(changeId);
+    const pgRow = pgRowById.get(changeId) ?? null;
+    // 旧文件缺失（仅 PG 行 / 只剩 notes）时，PG 行本身就是计划源。
+    const pgPlan = pgRow && isCandidateChangePhase(pgRow.phase) ? planFromChangeRow(pgRow, { changeId }) : null;
     // rework inventories blocked+done+ready: a filed block verdict leaves the
     // judgement card ready (the verdict row is the trigger, the card is where
     // the pending state lives). Main also reads `failed` (2026-12-22): failed
@@ -2805,8 +2983,11 @@ export async function main() {
     const supersededJudgeCards = new Set();
     try {
       const planFile = path.join(repo, "openspec", "changes", changeId, "tasks.yaml");
-      if (existsSync(planFile) && !archivedOf(changeId, { repo })) {
-        const plan = loadTaskPlanFile(planFile, { changeId });
+      const filePlan = existsSync(planFile) && !archivedOf(changeId, { repo })
+        ? loadTaskPlanFile(planFile, { changeId })
+        : null;
+      const plan = filePlan ?? pgPlan;
+      if (plan) {
         const planIds = planCardSpecs({ plan, changeId, taskIdPrefix: "bl" }).map((s) => s.taskId);
         const haveIds = new Set(sql(
           `SELECT task_id FROM task_ledger WHERE change_id='${changeId.replace(/'/g, "''")}'`,
@@ -2835,9 +3016,11 @@ export async function main() {
     let orphanOnly;
     try {
       const planFile2 = path.join(repo, "openspec", "changes", changeId, "tasks.yaml");
-      if (!existsSync(planFile2) || archivedOf(changeId, { repo })) orphanOnly = undefined;
+      const plan2 = existsSync(planFile2) && !archivedOf(changeId, { repo })
+        ? loadTaskPlanFile(planFile2, { changeId })
+        : pgPlan;
+      if (!plan2) orphanOnly = undefined;
       else {
-        const plan2 = loadTaskPlanFile(planFile2, { changeId });
         // RAW ids too: planCardSpecs collapses review+verify into ONE
         // --review-verify card, so `--3.1`(verify) never appears in its output
         // while being a real plan card. Judging orphans on specs alone skipped
@@ -2942,13 +3125,15 @@ export async function main() {
     let envGatedOnly = false;
     try {
       const planPath = path.join(repo, "openspec", "changes", changeId, "tasks.yaml");
-      if (existsSync(planPath) && !archivedOf(changeId, { repo })) {
-        const plan = loadTaskPlanFile(planPath, { changeId });
+      const plan = existsSync(planPath) && !archivedOf(changeId, { repo })
+        ? loadTaskPlanFile(planPath, { changeId })
+        : pgPlan;
+      if (plan) {
         const tasks = Array.isArray(plan?.tasks) ? plan.tasks : [];
         envGatedOnly = tasks.length > 0 && tasks.every((t) => t?.cls === "env-gated");
       }
     } catch { envGatedOnly = false; }
-    return { changeId, repo, cards, implementIds, doneImplementIds, envGatedPendingJudgement: cards.some((t) => t.status !== "done" && (t.kind === "review" || t.kind === "verify") && !t.taskId.endsWith("--merge") && t.gateVerdict === "env_gated_pending"), planGaps, orphanOnly, judgeUnreachable, priority, neverRegistered: firstDispatchMode, archived: archivedMergeOpen.has(changeId) ? null : archivedOf(changeId, { repo }), approval: changeApprovalOf(changeId, { repo }), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock, envGatedOnly, ...(poolControlState.pausedChanges.has(changeId) ? { poolPaused: true } : {}), ...(poolControlState.drainedChanges.has(changeId) ? { poolDrained: true } : {}) };
+    return { changeId, repo, cards, implementIds, doneImplementIds, envGatedPendingJudgement: cards.some((t) => t.status !== "done" && (t.kind === "review" || t.kind === "verify") && !t.taskId.endsWith("--merge") && t.gateVerdict === "env_gated_pending"), planGaps, orphanOnly, judgeUnreachable, priority, neverRegistered: firstDispatchMode, archived: archivedMergeOpen.has(changeId) ? null : (archivedOf(changeId, { repo }) ?? (pgRow && isTerminalChangePhase(pgRow.phase) ? `pg:${pgRow.phase}` : null)), approval: changeApprovalOf(changeId, { repo }), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock, envGatedOnly, ...(poolControlState.pausedChanges.has(changeId) ? { poolPaused: true } : {}), ...(poolControlState.drainedChanges.has(changeId) ? { poolDrained: true } : {}) };
   });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
   // set so the POOL planner sees the honest shape. Steward mode must NOT drop
@@ -3078,6 +3263,8 @@ export async function main() {
                 if (/settled → done/.test(out)) {
                   console.log(`tide drive (steward): ${mergeCard.taskId} settled by deterministic regate (deliverable already in tree)`);
                   c.mergeSettledByRegate = true;
+                  // 1.3：落地状态推进写回 changes.phase=landed + landed_sha。
+                  try { await writebackChangeOutcome(c.changeId, "landed", { landedSha: headSha }); } catch { /* best-effort 回写 */ }
                 }
               }
             }
@@ -3223,27 +3410,19 @@ export async function main() {
     }
   }
 
-  // In-flight guard (12-12 19:00 user): the same change was re-launched every
-  // 4-minute drive cycle while its lane still ran; the newborn lane died at
-  // createWave ("fleet already has an open wave") — 8 collisions on one change,
-  // so "launched" hid a starved pool. A change with a live runner process or a
-  // running card is IN FLIGHT and is skipped this cycle.
-  const runningChanges = new Set(sql(
-    "SELECT DISTINCT change_id FROM task_ledger WHERE status IN ('running','claimed') AND change_id IS NOT NULL",
-  ));
-  const inFlight = (changeId) => runningChanges.has(changeId)
-    || runnerAliveForChange(changeId);
+  // tide-intra-change-parallel-wiring 1.1：change 级 in-flight 守卫已移除。
+  // 同 change 的白名单不相交卡允许并行（批内选卡在 run-backlog/claimTask 按
+  // 卡判、并发上限取 policy）；计划按 change 发布仍由 claim 文件去重，重复
+  // 领到的 lane 会被 claimTask 的卡级闸具名拒绝，不会写同一个文件。
   const filtered = [];
   const heldBack = [];
   for (const p of dispatchable) {
-    if (inFlight(p.changeId)) heldBack.push({ changeId: p.changeId, reason: "in flight (runner alive or card running)" });
-    else {
-      // Build-time preflight (see planBuildableOf): a refused plan is this
-      // round's skip, never a lane that dies after createWave.
-      const buildable = planBuildableOf(p.changeId, { repo: p.repo ?? REPO, allowArchived: stewardMode });
-      if (!buildable.ok) heldBack.push({ changeId: p.changeId, reason: `unbuildable: ${buildable.reason}` });
-      else filtered.push(p);
-    }
+    // Build-time preflight (see planBuildableOf): a refused plan is this
+    // round's skip, never a lane that dies after createWave. PG 行随行传入，
+    // 仅 PG 立案 / 旧文件缺失不必等渲染落盘即可 buildable。
+    const buildable = planBuildableOf(p.changeId, { repo: p.repo ?? REPO, allowArchived: stewardMode, pgRow: pgRowById.get(p.changeId) ?? null });
+    if (!buildable.ok) heldBack.push({ changeId: p.changeId, reason: `unbuildable: ${buildable.reason}` });
+    else filtered.push(p);
   }
   const live = liveCount();
   // Plan-gap rescue is a mechanism-health action (same class as rework and
@@ -3340,7 +3519,7 @@ export async function main() {
           repo: repoOf(p.changeId),
         };
       };
-      const next = [
+      const baseNext = [
         // `repo` rides the entry so the slot worker can build the lane INSIDE
         // the change's owning repo (satellite-repo-dispatch 2.1). Without it the
         // worker assumed every change lives in paas-tide and a deploy-repo
@@ -3353,10 +3532,45 @@ export async function main() {
         ...planned.map(planEntryOf),
         ...capacityDeferred.map(planEntryOf),
       ];
-      const ownedModes = stewardMode ? ["steward"]
-        : firstDispatchMode ? ["first_dispatch"]
-          : reworkMode ? ["rework"]
-            : ["pool", "rework"];
+      // 1.3：pull-plan 条目 mode 由 PG phase + 卡面状态派生，不再由单一的
+      // change-level mode 开关决定整条计划（stewardMode/firstDispatchMode/
+      // reworkMode 只保留为旧回滚面，不参与 mode 判定）。
+      const pgDerived = pgChangeRows.length > 0
+        ? buildPullPlanFromPg({
+          changes: pgChangeRows,
+          cardsByChange: new Map(changes.map((c) => [c.changeId, c.cards ?? []])),
+          repoOf: (id) => repoOf(id),
+          priorityOf: (id) => changes.find((c) => c.changeId === id)?.priority ?? 0,
+          admitOkOf: (id) => changes.find((c) => c.changeId === id)?.admitOk === true,
+          planGapsOf: (id) => changes.find((c) => c.changeId === id)?.planGaps ?? [],
+          envGatedOnlyOf: (id) => changes.find((c) => c.changeId === id)?.envGatedOnly === true,
+          now: nowMs,
+        })
+        : { entries: [], skipped: [] };
+      const derivedById = new Map(pgDerived.entries.map((e) => [e.changeId, e]));
+      const next = baseNext.map((e) => {
+        const d = derivedById.get(e.changeId);
+        if (!d) return e;
+        return {
+          ...e,
+          mode: d.mode,
+          ...(d.redo ? { redo: d.redo } : {}),
+          ...(d.planGaps ? { planGaps: d.planGaps } : {}),
+        };
+      });
+      const inRound = new Set(changes.map((c) => c.changeId));
+      for (const d of pgDerived.entries) {
+        if (next.some((e) => e.changeId === d.changeId)) continue;
+        // 仅 PG 行（零台账卡）在点火拍 / 本拍候选清单里也直接产出条目。
+        if (firstDispatchMode || inRound.has(d.changeId)) next.push(planEntryOf({ ...d, repo: d.repo ?? repoOf(d.changeId) }));
+      }
+      const ownedModes = [...new Set([
+        ...(stewardMode ? ["steward"]
+          : firstDispatchMode ? ["first_dispatch"]
+            : reworkMode ? ["rework"]
+              : ["pool", "rework"]),
+        ...next.map((e) => e.mode).filter(Boolean),
+      ])];
       const entries = mergePlan(prev, next, { now: nowMs, replaceModes: ownedModes });
       mkdirSync(path.dirname(planPath), { recursive: true });
       writeFileSync(planPath, JSON.stringify({ updatedAt: nowMs, entries }, null, 1));

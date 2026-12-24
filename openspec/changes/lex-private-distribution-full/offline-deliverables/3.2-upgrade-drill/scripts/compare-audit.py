@@ -47,7 +47,14 @@ def _index(
             raise AuditInputError(f"{side}[{position}] 不是 object: {type(record).__name__}")
         if key_field not in record:
             raise AuditInputError(f"{side}[{position}] 缺 key 字段 '{key_field}'")
-        key = str(record[key_field])
+        raw_key = record[key_field]
+        # key 是审计行的身份：`table_name: null` 旧口径被 str() 成 "None" 字符串，
+        # 两侧空 key 也能对上并判 PASS；空白/非字符串 key 同样是坏审计形状（实测）。
+        if not isinstance(raw_key, str) or not raw_key.strip():
+            raise AuditInputError(
+                f"{side}[{position}].{key_field} 必须是非空字符串（收到 {raw_key!r}）"
+            )
+        key = raw_key
         if key in indexed:
             raise AuditInputError(f"{side} 出现重复 {key_field}={key!r}（会静默丢行，拒绝对账）")
         indexed[key] = record
@@ -144,6 +151,12 @@ def _evidence_problem(records: List[Dict[str, Any]], label: str) -> str | None:
                 return (
                     f"{label}[{position}].row_count 不是整数（{count!r}）："
                     "布尔/字符串计数不能当行数比对"
+                )
+            if count < 0:
+                # 行数是 SQL COUNT(*)：负数不可能是真实审计结果（旧口径 -5 vs -5 判 PASS）。
+                return (
+                    f"{label}[{position}].row_count 不能为负（{count!r}）："
+                    "负数行数是坏审计数据，不可对账"
                 )
     return None
 

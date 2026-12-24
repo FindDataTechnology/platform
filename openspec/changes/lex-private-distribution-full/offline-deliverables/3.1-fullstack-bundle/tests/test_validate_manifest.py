@@ -426,5 +426,64 @@ class TestCli(unittest.TestCase):
         self.assertEqual(self._run()[0], 2)
 
 
+class TestTrailingNewline(unittest.TestCase):
+    """正则尾锚 `$` 也匹配「末尾换行符之前」：带 `\\n` 的字段旧口径判绿。
+
+    Python 的 `$` 同时匹配串尾与末尾换行前，JSON 里 `"digest": "sha256:<64hex>\\n"`
+    （shell 取 digest 未剥换行）通过 `DIGEST_RE.match`，manifest 声称的摘要与
+    docker 实际比对的口径不一致仍 [OK]；`bundle_version` / `build_timestamp`
+    尾带 `\\n` 同样漏过。尾锚必须是 `\\Z`（只认串尾）。
+    """
+
+    def test_digest_with_trailing_newline_is_rejected(self) -> None:
+        manifest = minimal_manifest()
+        manifest["components"][0]["digest"] = DIGEST + "\n"
+        result = vm.validate(manifest)
+        self.assertFalse(result["ok"], result)
+        self.assertTrue(any("digest 非法" in e for e in result["errors"]), result["errors"])
+
+    def test_version_with_trailing_newline_is_rejected(self) -> None:
+        manifest = minimal_manifest()
+        manifest["bundle_version"] = "1.0.0\n"
+        result = vm.validate(manifest)
+        self.assertFalse(result["ok"], result)
+        self.assertTrue(any("bundle_version" in e for e in result["errors"]), result["errors"])
+
+    def test_timestamp_with_trailing_newline_is_rejected(self) -> None:
+        manifest = minimal_manifest()
+        manifest["build_timestamp"] = "2026-12-10T00:00:00Z\n"
+        result = vm.validate(manifest)
+        self.assertFalse(result["ok"], result)
+        self.assertTrue(any("build_timestamp" in e for e in result["errors"]), result["errors"])
+
+
+class TestImpossibleTimestamp(unittest.TestCase):
+    """`build_timestamp` 只有形状校验：不存在的日期/时间旧口径也判 [OK]（实测）。
+
+    `TIMESTAMP_RE` 只查 `[0-9]{2}` 位宽，`2026-13-45T25:99:99Z` / `2026-02-30T00:00:00Z`
+    都匹配；schema 写的是 `format: date-time`，形状对不代表是真实可复核的构建时刻。
+    """
+
+    def test_impossible_calendar_timestamps_are_rejected(self) -> None:
+        for value in (
+            "2026-13-45T25:99:99Z",
+            "2026-02-30T00:00:00Z",
+            "2026-12-10T00:00:00+25:00",
+        ):
+            manifest = minimal_manifest()
+            manifest["build_timestamp"] = value
+            result = vm.validate(manifest)
+            self.assertFalse(result["ok"], value)
+            self.assertTrue(
+                any("build_timestamp" in e for e in result["errors"]), result["errors"]
+            )
+
+    def test_real_fractional_timestamp_still_passes(self) -> None:
+        manifest = minimal_manifest()
+        manifest["build_timestamp"] = "2026-12-10T00:00:00.123456Z"
+        result = vm.validate(manifest)
+        self.assertTrue(result["ok"], result["errors"])
+
+
 if __name__ == "__main__":
     unittest.main()
