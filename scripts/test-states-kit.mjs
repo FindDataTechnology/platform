@@ -15,7 +15,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const src = readFileSync(
-  fileURLToPath(new URL("../web/src/components/ui/states-kit.tsx", import.meta.url)),
+  // DS 组件化：实现唯一在 @ds/blocks（ui/states-kit.tsx 只是转发层）。
+  fileURLToPath(new URL("../web/src/ds/blocks/states-kit.tsx", import.meta.url)),
   "utf8"
 );
 
