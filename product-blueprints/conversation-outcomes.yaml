@@ -1,0 +1,145 @@
+# 产品蓝图：conversation-outcomes（对话产出物 · 产出优先工作台）
+#
+# 依据（写文件前逐条复核，2026-12-25）：
+# - 用户 2026-12-25 原话：「以后人们不需要理解文件夹和 git 的版本概念，不用专注于
+#   海量文件或者文件管理，而应该专注对话中对未来和持续工作有高价值的产出物，包括
+#   但不限于文档产出、dashboard 产出、规则产出、规则变更、验证产出、记忆产出、
+#   消耗资源、消耗时间等信息」；随后对落地提案回复「我同意」。
+# - 现有 Facet `#/chat` 工作区面板（WorkspacePanel.tsx）以文件树 / Git / 终端为
+#   主界面，文件与提交仍是用户进入工作区的第一心智；工具轨迹、验证、规则与
+#   记忆写入、用量只散落在会话与日志里。
+# - 落地 change：openspec/changes/facet-conversation-outcomes（P0 投影 + #/chat 产出视图）。
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-25
+
+vision: >-
+  人和智能体协作时不再从目录树、分支或 commit 出发，而是从对话产生的
+  高价值产出物出发：文档、看板、规则与规则变更、验证证据、记忆，以及所消耗
+  的资源与时间。文件与 Git 退居底层，只负责存储、可复现与审计，不再要求
+  用户理解或管理它们。
+
+problem: >-
+  现在的对话工作台仍然把人当成文件管理员：要理解文件夹层级、找路径、读
+  git 状态与提交历史，才能知道一次对话到底留下了什么。真正决定工作是否有
+  价值的东西——改动了哪条规则、验证是否通过、写入了什么记忆、花了多少
+  时间与 token、哪些产出会被后续工作继续使用——散落在工具轨迹、文件树、
+  提交记录和用量日志里，无法在一处按价值阅读、确认和继续。
+
+outcomes:
+  - id: O1
+    text: 用户打开对话工作区首先看到按价值组织的产出物，而不是文件树、分支和 commit
+  - id: O2
+    text: 每个产出物能说清来源（会话/回合）、改了什么、当前状态、证据与代价
+  - id: O3
+    text: 文档、看板、规则/规则变更、验证、记忆、资源与时间各有恰当的状态与边界
+  - id: O4
+    text: 文件、Git、终端仍完整可用，但收进底层入口供 Agent 与工程师排障
+
+roles:
+  - id: r-owner
+    name: 对话工作主人
+    wants: 不用管目录和版本号，也能看懂对话产出了什么、值不值得继续、代价多少
+  - id: r-agent
+    name: 智能体
+    wants: 继续在文件与 Git 底座上读写、提交和验证，不影响既有能力
+  - id: r-operator
+    name: 审核与运维者
+    wants: 规则变更、验证证据和资源消耗可追溯，不把“写了规则”误当“已生效”
+
+out_of_scope:
+  - 不废弃文件系统或 Git；它们仍是底层存储、可复现与审计底座
+  - 不做产出物审批流或发布流（规则生效与发布由既有 RBAC / 发布面承接）
+  - 不在本版做跨项目全局知识库或长期记忆存储服务本身
+  - 不做计费结算与预算控制（只展示已记录的消耗）
+
+uses:
+  domains: []
+  components:
+    - DataTable
+
+user_stories:
+  - id: us-outcomes-first-class
+    title: 对话产出物是一等公民，不是文件树
+    as_a: r-owner
+    i_want: 打开对话工作区先看到按类型组织的产出物——文档、看板、规则与规则变更、验证、记忆、资源与时间
+    so_that: 我不用先理解文件夹和 Git 就能知道这次对话留下了什么、值不值得继续
+    status: ready
+    roles: [r-owner, r-agent]
+    domains: []
+    links:
+      changes: [facet-conversation-outcomes]
+    acceptance:
+      - id: A1
+        given: 一条会话的工具轨迹包含文档文件改动、看板文件写入、测试运行和记忆写入
+        when: 请求该会话的产出物投影并打开 facet #/chat 工作区面板
+        then: 默认「产出」视图按类型列出文档、看板、验证、记忆卡片，每张卡带来源回合、状态、变更摘要与证据；文件/Git/终端收在底层入口且仍可打开并保持原功能
+      - id: A2
+        given: 一条只有纯文本回答、没有任何工具产出的会话
+        when: 打开「产出」视图
+        then: 显示“暂无结构化产出”的空态并提示底层入口，不伪造产出卡片
+
+  - id: us-outcomes-continuous-timeline
+    title: 产出物以时间线呈现改了什么，而不是分支与提交号
+    as_a: r-owner
+    i_want: 同一产出物跨回合、跨会话的修改合并成一条时间线，并能切换只看本次对话或看同一工作目录的持续工作
+    so_that: 我关注的是产出本身的演化与来源，而不是分支、commit hash 或文件路径树
+    status: ready
+    roles: [r-owner]
+    domains: []
+    links:
+      changes: [facet-conversation-outcomes]
+    acceptance:
+      - id: A1
+        given: 同一工作目录下两次会话（或同一会话两轮）都修改了同一个文档路径
+        when: 请求工作目录范围（持续工作）的产出物
+        then: 该文档只出现为一张产出物卡，occurrences 至少 2 条且按时间倒序，每条带 sessionId、turnId、时间与本次变更摘要
+      - id: A2
+        given: 产出物面板处于「持续工作」范围
+        when: 切到「本次对话」
+        then: 返回与界面只保留当前会话产生的 occurrence，不混入其它会话
+
+  - id: us-outcomes-cost-visible
+    title: 每次产出都带资源与时间代价
+    as_a: r-owner
+    i_want: 在产出视图直接看到本次对话与持续工作消耗的时间、token（有则显示）与工具调用次数
+    so_that: 我能判断产出的性价比，而不是事后翻用量日志
+    status: ready
+    roles: [r-owner, r-operator]
+    domains: []
+    links:
+      changes: [facet-conversation-outcomes]
+    acceptance:
+      - id: A1
+        given: 会话回合记录了 durationMs、usage.inputTokens/outputTokens 和若干 toolTrail
+        when: 读取产出物投影
+        then: resource.turnCount、toolCallCount、durationMs、tokens.input/output/total 为对应真实合计，界面展示这些数值
+      - id: A2
+        given: 会话没有记录 usage 或 durationMs
+        when: 读取产出物投影与界面
+        then: 对应资源字段返回 null，界面显示“未记录”，不伪装成 0
+
+  - id: us-outcomes-rules-memory-boundary
+    title: 规则变更与记忆写入各有状态边界
+    as_a: r-operator
+    i_want: 规则/规则变更标为待确认，记忆写入标为已记录，看板与文档分清类型
+    so_that: 不会把“模型写了规则文件”误读成“规则已经生效”，也能分辨哪些是可复用记忆
+    status: ready
+    roles: [r-operator, r-owner]
+    domains: []
+    links:
+      changes: [facet-conversation-outcomes]
+    acceptance:
+      - id: A1
+        given: 工具轨迹改动了 `constraints/`、`rules/` 或 `product-blueprints/` 下的文件
+        when: 投影产出物
+        then: 产出类型为 rule 或 rule_change，状态为 pending_confirmation，界面显示“待确认”而不是“已生效”
+      - id: A2
+        given: 工具写入 `memory/` 路径或工具名/入参含 memory/remember 语义
+        when: 投影产出物
+        then: 产出类型为 memory、状态为 recorded，并在界面与规则类卡片分开显示
+
+history:
+  - version: 1
+    date: 2026-12-25
+    note: 首版：用户 2026-12-25 提出产出物优先工作台方向并同意按 Tide 流程落 P0（投影 + #/chat 产出视图）。

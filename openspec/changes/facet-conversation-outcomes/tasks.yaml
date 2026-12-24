@@ -1,0 +1,51 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-conversation-outcomes
+    harness: doubao
+    files:
+      - lib/conversation-outcomes.js
+      - lib/conversation-outcomes.test.js
+      - facet/acp-chat.js
+      - facet/acp-chat.test.mjs
+    acceptance:
+      - id: outcomes-unit-tests
+        kind: command-succeeds
+        command: node --test lib/conversation-outcomes.test.js
+      - id: acp-chat-routes-tests
+        kind: command-succeeds
+        command: node --test facet/acp-chat.test.mjs
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-conversation-outcomes
+    harness: doubao
+    files:
+      - facet/web/src/lib/acp-chat-client.ts
+      - facet/web/src/WorkspacePanel.tsx
+      - facet/web/src/AcpChatView.tsx
+      - facet/web/src/facet.css
+    acceptance:
+      - id: web-build
+        kind: command-succeeds
+        command: npm --prefix facet/web run build
+      - id: biome-clean
+        kind: command-succeeds
+        command: ./node_modules/.bin/biome check facet/acp-chat.js lib/conversation-outcomes.js facet/web/src/WorkspacePanel.tsx facet/web/src/AcpChatView.tsx facet/web/src/lib/acp-chat-client.ts
+    cls: codeable
+
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: facet-conversation-outcomes
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: playwright-stage5
+        kind: command-succeeds
+        command: node /tmp/facet-local-stack/test-acp-stage5.mjs
+        note: "本地 3220 实测：默认产出 tab、类型卡片、规则待确认、资源/未记录、范围切换、底层文件/Git/终端不回归、空态。"
+    cls: env-gated
