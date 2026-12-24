@@ -33,7 +33,9 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
+import { pathToFileURL } from "node:url";
 import { Router } from "express";
+import multer from "multer";
 import { HARNESSES } from "../lib/harness-catalog.js";
 import { availableLocalHarnesses, localAcpSpawnSpec } from "../server/acp-local-harnesses.js";
 import { loadHarnessConfig } from "./cli/harness-config.mjs";
@@ -73,6 +75,11 @@ const CANCEL_GRACE_MS = 4_000;
 const DEFAULT_DOUBAO_IDLE_FLUSH_MS = 2_500;
 const MAX_RESULT_PREVIEW = 4_000;
 const MAX_FILE_BYTES = 256 * 1024;
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+const MAX_EMBED_TEXT_BYTES = 256 * 1024;
+const MAX_FILE_SUGGESTIONS = 60;
+const FILE_WALK_BUDGET = 900;
+const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next", "coverage", "target", ".turbo", ".cache", ".venv", "venv", "__pycache__"]);
 
 
 function nowIso() {
@@ -100,6 +107,224 @@ export function resolveWorkspacePath(raw, { base = process.cwd(), home = os.home
 function truncate(text, max) {
   const s = String(text ?? "");
   return s.length <= max ? s : `${s.slice(0, max - 1)}…`;
+}
+
+const MIME_BY_EXT = Object.freeze({
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".bmp": "image/bmp",
+  ".pdf": "application/pdf",
+  ".json": "application/json",
+  ".md": "text/markdown",
+  ".txt": "text/plain",
+  ".csv": "text/csv",
+  ".log": "text/plain",
+  ".ts": "text/typescript",
+  ".tsx": "text/typescript",
+  ".js": "text/javascript",
+  ".jsx": "text/javascript",
+  ".mjs": "text/javascript",
+  ".cjs": "text/javascript",
+  ".css": "text/css",
+  ".html": "text/html",
+  ".xml": "application/xml",
+  ".yaml": "text/yaml",
+  ".yml": "text/yaml",
+  ".toml": "text/plain",
+  ".py": "text/x-python",
+  ".go": "text/x-go",
+  ".rs": "text/x-rust",
+  ".sh": "text/x-shellscript",
+});
+
+function guessMimeType(fileName, fallback = "application/octet-stream") {
+  const ext = path.extname(String(fileName ?? "")).toLowerCase();
+  return MIME_BY_EXT[ext] ?? (fallback || "application/octet-stream");
+}
+
+function uploadKind(mimeType, fileName) {
+  const mime = String(mimeType ?? "").toLowerCase();
+  if (mime.startsWith("image/")) return "image";
+  if (mime.startsWith("text/") || /json|xml|javascript|yaml|x-sh|typescript/.test(mime)) return "text";
+  const guessed = guessMimeType(fileName);
+  if (guessed.startsWith("image/")) return "image";
+  if (guessed.startsWith("text/") || /json|xml|javascript|yaml|x-sh|typescript/.test(guessed)) return "text";
+  return "binary";
+}
+
+function sanitizeUploadName(raw) {
+  const base = path.basename(String(raw || "file"));
+  let cleaned = "";
+  for (const ch of base) {
+    const code = ch.charCodeAt(0);
+    const unsafe = code < 32 || code === 127 || /[\\/:*?"<>|]/.test(ch);
+    cleaned += unsafe ? "_" : ch;
+  }
+  return (cleaned.trim() || "file").slice(0, 120);
+}
+
+/** Resolve an absolute path and guarantee it stays inside the session workspace. */
+function resolveInsideWorkspace(raw, cwd) {
+  const base = resolveWorkspacePath(cwd);
+  const abs = resolveWorkspacePath(raw, { base });
+  let realBase = base;
+  let realAbs = abs;
+  try {
+    realBase = fs.realpathSync(base);
+  } catch {
+    /* keep normalized */
+  }
+  try {
+    realAbs = fs.realpathSync(abs);
+  } catch {
+    return null;
+  }
+  if (realAbs !== realBase && !realAbs.startsWith(`${realBase}${path.sep}`)) return null;
+  return realAbs;
+}
+
+/** `@path` mentions in the typed text (start/whitespace boundary, trailing punctuation stripped). */
+export function extractMentionPaths(text) {
+  const out = [];
+  const input = String(text ?? "");
+  const re = /(?:^|[\s(（\[])@([^\s@]+)/g;
+  let match = re.exec(input);
+  while (match) {
+    const raw = match[1].replace(/[.,;:!?，。；：！？)）\]]+$/g, "");
+    if (raw && !out.includes(raw)) out.push(raw);
+    match = re.exec(input);
+  }
+  return out;
+}
+
+export function resolveWorkspaceMentions(text, cwd) {
+  const mentions = [];
+  for (const raw of extractMentionPaths(text)) {
+    const abs = resolveInsideWorkspace(raw, cwd);
+    if (!abs) continue;
+    let stat;
+    try {
+      stat = fs.statSync(abs);
+    } catch {
+      continue;
+    }
+    if (!stat.isFile()) continue;
+    const name = path.basename(abs);
+    const mimeType = guessMimeType(name);
+    mentions.push({
+      name,
+      path: abs,
+      uri: pathToFileURL(abs).href,
+      mimeType,
+      kind: uploadKind(mimeType, name),
+      size: stat.size,
+    });
+    if (mentions.length >= 20) break;
+  }
+  return mentions;
+}
+
+/** Build ACP `session/prompt` content blocks with capability-aware fallback. */
+export function buildPromptBlocks({ text, attachments = [], mentions = [], capabilities = null }) {
+  const caps = capabilities?.promptCapabilities && typeof capabilities.promptCapabilities === "object"
+    ? capabilities.promptCapabilities
+    : {};
+  const blocks = [];
+  if (typeof text === "string" && text.trim()) blocks.push({ type: "text", text });
+
+  const pushResource = (entry) => {
+    const abs = entry.path;
+    if (entry.kind === "image" && caps.image === true) {
+      try {
+        const data = fs.readFileSync(abs).toString("base64");
+        blocks.push({ type: "image", mimeType: entry.mimeType || "image/png", data });
+        return;
+      } catch {
+        /* fall through to a link */
+      }
+    }
+    if (entry.kind === "text" && caps.embeddedContext === true) {
+      try {
+        let content = fs.readFileSync(abs, "utf8");
+        if (content.length > MAX_EMBED_TEXT_BYTES) content = content.slice(0, MAX_EMBED_TEXT_BYTES);
+        blocks.push({
+          type: "resource",
+          resource: { uri: entry.uri, mimeType: entry.mimeType || "text/plain", text: content },
+        });
+        return;
+      } catch {
+        /* fall through to a link */
+      }
+    }
+    const link = { type: "resource_link", name: entry.name || path.basename(abs), uri: entry.uri };
+    if (entry.mimeType) link.mimeType = entry.mimeType;
+    if (Number.isFinite(entry.size)) link.size = entry.size;
+    blocks.push(link);
+  };
+
+  for (const attachment of attachments) {
+    const abs = attachment.path;
+    const uri = pathToFileURL(abs).href;
+    pushResource({
+      path: abs,
+      uri,
+      name: attachment.name,
+      mimeType: attachment.mimeType,
+      size: attachment.size,
+      kind: attachment.kind || uploadKind(attachment.mimeType, attachment.name),
+    });
+  }
+  for (const mention of mentions) pushResource(mention);
+  return blocks;
+}
+
+/** Bounded workspace prompt for the `@` file mention menu. */
+export function listWorkspaceFiles(cwd, rawQuery = "") {
+  const root = resolveWorkspacePath(cwd);
+  const query = String(rawQuery ?? "").trim().toLowerCase();
+  const results = [];
+  const queue = [{ dir: root, rel: "", depth: 0 }];
+  let budget = FILE_WALK_BUDGET;
+  const relPosix = (rel) => rel.split(path.sep).join("/");
+  while (queue.length > 0 && budget > 0 && results.length < MAX_FILE_SUGGESTIONS * 2) {
+    const current = queue.shift();
+    let entries;
+    try {
+      entries = fs.readdirSync(current.dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      if (budget <= 0) break;
+      if (entry.name.startsWith(".")) continue;
+      budget -= 1;
+      const rel = current.rel ? path.join(current.rel, entry.name) : entry.name;
+      const relPath = relPosix(rel);
+      const isDir = entry.isDirectory();
+      if (isDir && SKIP_DIRS.has(entry.name)) continue;
+      if (isDir) {
+        if (current.depth < 4) queue.push({ dir: path.join(current.dir, entry.name), rel, depth: current.depth + 1 });
+      }
+      const haystack = relPath.toLowerCase();
+      if (query && !haystack.includes(query)) continue;
+      results.push({ path: relPath, name: entry.name, kind: isDir ? "dir" : "file" });
+      if (results.length >= MAX_FILE_SUGGESTIONS) break;
+    }
+  }
+  // Prefer files whose basename starts with the query, then shorter paths.
+  if (query) {
+    results.sort((a, b) => {
+      const an = a.name.toLowerCase().startsWith(query) ? 0 : 1;
+      const bn = b.name.toLowerCase().startsWith(query) ? 0 : 1;
+      return an - bn || a.path.length - b.path.length || a.path.localeCompare(b.path);
+    });
+  }
+  return results.slice(0, MAX_FILE_SUGGESTIONS);
 }
 
 const ARG_KEYS = ["command", "file_path", "path", "prompt", "query", "url", "pattern"];
@@ -214,6 +439,9 @@ export function emptySessionRecord({ id, harness, cwd, model = null }) {
     createdAt: at,
     updatedAt: at,
     turns: [],
+    availableCommands: [],
+    capabilities: null,
+    uploads: [],
   };
 }
 
@@ -224,6 +452,9 @@ function safeLoadRecord(file) {
     return {
       ...raw,
       turns: Array.isArray(raw.turns) ? raw.turns : [],
+      availableCommands: Array.isArray(raw.availableCommands) ? raw.availableCommands : [],
+      capabilities: raw.capabilities && typeof raw.capabilities === "object" ? raw.capabilities : null,
+      uploads: Array.isArray(raw.uploads) ? raw.uploads : [],
       title: typeof raw.title === "string" && raw.title ? raw.title : "新对话",
     };
   } catch {
@@ -246,6 +477,9 @@ export class AcpChatSession {
     this.log = log;
     this.spawnSpecFor = spawnSpecFor;
     this.record = record;
+    if (!Array.isArray(this.record.availableCommands)) this.record.availableCommands = [];
+    if (!this.record.capabilities || typeof this.record.capabilities !== "object") this.record.capabilities = null;
+    if (!Array.isArray(this.record.uploads)) this.record.uploads = [];
     this.proc = null;
     this.rl = null;
     this.stderrRl = null;
@@ -303,17 +537,9 @@ export class AcpChatSession {
   snapshot() {
     return {
       ...this.summary(),
-      turns: this.record.turns.map((turn) => ({
-        id: turn.id,
-        at: turn.at,
-        userText: turn.userText,
-        blocks: (turn.blocks ?? []).map((block) => ({ ...block })),
-        status: turn.status,
-        error: turn.error ?? null,
-        stopReason: turn.stopReason ?? null,
-        usage: turn.usage ?? null,
-        durationMs: turn.durationMs ?? null,
-      })),
+      availableCommands: Array.isArray(this.record.availableCommands) ? this.record.availableCommands : [],
+      capabilities: this.record.capabilities ?? null,
+      turns: this.record.turns.map(publicTurn),
     };
   }
 
@@ -394,6 +620,9 @@ export class AcpChatSession {
     );
     if (!init || typeof init !== "object") {
       // ACP initialize returns an object; never trust a silent empty reply.
+    } else if (init.agentCapabilities && typeof init.agentCapabilities === "object") {
+      this.record.capabilities = init.agentCapabilities;
+      this.persist();
     }
     const created = await this.#request(
       "session/new",
@@ -573,8 +802,32 @@ export class AcpChatSession {
   #handleUpdate(params) {
     if (params?.sessionId && this.acpSessionId && params.sessionId !== this.acpSessionId) return;
     const update = params?.update;
+    if (!update) return;
+    const kind = update.sessionUpdate;
+    // The agent can announce `/` commands right after session/new or during a
+    // turn. Handle it before the currentTurn guard so commands aren't dropped.
+    if (kind === "available_commands_update") {
+      const raw = Array.isArray(update.availableCommands) ? update.availableCommands : [];
+      const commands = raw
+        .filter((command) => command && typeof command.name === "string" && command.name.trim())
+        .map((command) => ({
+          name: String(command.name).replace(/^\/+/, "").trim(),
+          description: typeof command.description === "string" ? command.description : "",
+          ...(command.input && typeof command.input === "object" ? { input: command.input } : {}),
+        }))
+        .filter((command) => command.name);
+      this.record.availableCommands = commands;
+      this.record.updatedAt = nowIso();
+      this.persist();
+      try {
+        this.activeEmit?.("commands", { commands });
+      } catch {
+        /* observer never breaks the turn */
+      }
+      return;
+    }
     const turn = this.currentTurn;
-    if (!turn || !update) return;
+    if (!turn) return;
     this.#armIdleFlush();
     const emit = (event, data) => {
       try {
@@ -583,7 +836,6 @@ export class AcpChatSession {
         /* observer never breaks the turn */
       }
     };
-    const kind = update.sessionUpdate;
 
     const appendText = (blockKind, field, piece) => {
       if (typeof piece !== "string" || piece === "") return;
@@ -713,12 +965,29 @@ export class AcpChatSession {
     }
   }
 
-  async runTurn(text, emit) {
+  async runTurn(input, emit) {
     if (this.busy) {
       throw Object.assign(new Error("this session is already running a turn"), { code: "BUSY", status: 409 });
     }
-    const userText = String(text ?? "").trim();
-    if (!userText) throw Object.assign(new Error("text is required"), { code: "EMPTY_TEXT", status: 400 });
+    const payload = typeof input === "string" ? { text: input } : input && typeof input === "object" ? input : {};
+    const userText = String(payload.text ?? "").trim();
+    const attachmentIds = Array.isArray(payload.attachments)
+      ? payload.attachments.filter((id) => typeof id === "string")
+      : [];
+    const attachments = [];
+    for (const id of attachmentIds) {
+      const upload = (this.record.uploads ?? []).find((entry) => entry?.id === id);
+      if (!upload?.path) continue;
+      try {
+        if (!fs.statSync(upload.path).isFile()) continue;
+      } catch {
+        continue;
+      }
+      attachments.push(upload);
+    }
+    if (!userText && attachments.length === 0) {
+      throw Object.assign(new Error("text or attachment is required"), { code: "EMPTY_TEXT", status: 400 });
+    }
     this.#clearIdleFlush();
     this.busy = true;
     this.cancelRequested = false;
@@ -727,6 +996,13 @@ export class AcpChatSession {
       id: newId("turn"),
       at: nowIso(),
       userText,
+      attachments: attachments.map((attachment) => ({
+        id: attachment.id,
+        name: attachment.name,
+        mimeType: attachment.mimeType ?? null,
+        size: attachment.size ?? null,
+        kind: attachment.kind ?? "binary",
+      })),
       blocks: [],
       status: "running",
       stopReason: null,
@@ -738,7 +1014,8 @@ export class AcpChatSession {
     turn.index = this.record.turns.length;
     this.record.turns.push(turn);
     if (!this.record.title || this.record.title === "新对话") {
-      this.record.title = truncate(userText.replace(/\s+/g, " "), 48);
+      const seed = userText || attachments.map((attachment) => attachment.name).join(" ");
+      this.record.title = truncate(seed.replace(/\s+/g, " "), 48);
     }
     this.record.updatedAt = turn.at;
     this.currentTurn = turn;
@@ -748,9 +1025,16 @@ export class AcpChatSession {
     try {
       const acpSessionId = await this.ensureStarted();
       if (this.cancelRequested) throw Object.assign(new Error("cancelled"), { code: "CANCELLED" });
+      const mentions = resolveWorkspaceMentions(userText, this.record.cwd);
+      const prompt = buildPromptBlocks({
+        text: userText,
+        attachments,
+        mentions,
+        capabilities: this.record.capabilities,
+      });
       const response = await this.#request("session/prompt", {
         sessionId: acpSessionId,
-        prompt: [{ type: "text", text: userText }],
+        prompt,
       });
       const stopReason = response?.stopReason ?? "end_turn";
       const flushed = this.flushCancelRequested && !this.cancelRequested;
@@ -908,6 +1192,7 @@ function publicTurn(turn) {
     id: turn.id,
     at: turn.at,
     userText: turn.userText,
+    attachments: Array.isArray(turn.attachments) ? turn.attachments : [],
     blocks: (turn.blocks ?? []).map(publicBlock),
     status: turn.status,
     error: turn.error ?? null,
@@ -948,6 +1233,7 @@ export function registerAcpChatRoutes(
   const storeDir = path.join(dataRoot, "acp-chat");
   const live = new Map();
   const router = Router();
+  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } });
   const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
   function loadRecord(id) {
@@ -1080,12 +1366,82 @@ export function registerAcpChatRoutes(
       if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
       const last = record.turns[record.turns.length - 1];
       res.json({
-        ...record,
+        id: record.id,
+        harness: record.harness,
+        cwd: record.cwd,
+        model: record.model ?? null,
+        title: record.title,
+        createdAt: record.createdAt,
+        updatedAt: record.updatedAt,
         turnCount: record.turns.length,
         running: false,
         lastStatus: last?.status ?? null,
+        availableCommands: Array.isArray(record.availableCommands) ? record.availableCommands : [],
+        capabilities: record.capabilities ?? null,
         turns: record.turns.map(publicTurn),
       });
+    }),
+  );
+
+  // ── POST /sessions/:id/uploads — stage a file for the next turn ───────────
+  router.post(
+    "/sessions/:id/uploads",
+    upload.single("file"),
+    asyncHandler(async (req, res) => {
+      if (!/^[A-Za-z0-9._-]+$/.test(String(req.params.id ?? ""))) {
+        return res.status(400).json({ error: "invalid session id", code: "BAD_SESSION_ID" });
+      }
+      const liveSession = live.get(req.params.id);
+      const record = liveSession ? liveSession.record : loadRecord(req.params.id);
+      if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
+      if (!req.file || !req.file.buffer) {
+        return res.status(400).json({ error: "file is required", code: "FILE_REQUIRED" });
+      }
+      const uploadId = newId("upl");
+      const name = sanitizeUploadName(req.file.originalname);
+      // ACP agents (doubao included) reject file resources outside the session
+      // cwd, so staged uploads live in an ignored hidden dir inside the workspace
+      // and are removed when the session is deleted.
+      const workspaceRoot = resolveWorkspacePath(record.cwd);
+      if (!workspaceRoot || !fs.existsSync(workspaceRoot)) {
+        return res.status(409).json({ error: "session workspace is unavailable", code: "CWD_NOT_FOUND" });
+      }
+      const dir = path.join(workspaceRoot, ".facet", "uploads", record.id, uploadId);
+      fs.mkdirSync(dir, { recursive: true });
+      const absPath = path.join(dir, name);
+      fs.writeFileSync(absPath, req.file.buffer);
+      const mimeType = req.file.mimetype || guessMimeType(name);
+      const meta = {
+        id: uploadId,
+        name,
+        mimeType,
+        size: req.file.size ?? req.file.buffer.length,
+        kind: uploadKind(mimeType, name),
+        path: absPath,
+        createdAt: nowIso(),
+      };
+      record.uploads = Array.isArray(record.uploads) ? [...record.uploads, meta] : [meta];
+      if (liveSession) liveSession.persist();
+      else writeRecord(storeDir, record);
+      res.status(201).json({
+        id: meta.id,
+        name: meta.name,
+        mimeType: meta.mimeType,
+        size: meta.size,
+        kind: meta.kind,
+      });
+    }),
+  );
+
+  // ── GET /sessions/:id/files — `@` mention candidates in the workspace ─────
+  router.get(
+    "/sessions/:id/files",
+    asyncHandler(async (req, res) => {
+      const liveSession = live.get(req.params.id);
+      const record = liveSession ? liveSession.record : loadRecord(req.params.id);
+      if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
+      const query = typeof req.query?.q === "string" ? req.query.q : "";
+      res.json({ files: listWorkspaceFiles(record.cwd, query) });
     }),
   );
 
@@ -1094,7 +1450,12 @@ export function registerAcpChatRoutes(
     "/sessions/:id/turn",
     asyncHandler(async (req, res) => {
       const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
-      if (!text) return res.status(400).json({ error: "text is required", code: "EMPTY_TEXT" });
+      const attachmentIds = Array.isArray(req.body?.attachments)
+        ? req.body.attachments.filter((id) => typeof id === "string")
+        : [];
+      if (!text && attachmentIds.length === 0) {
+        return res.status(400).json({ error: "text is required", code: "EMPTY_TEXT" });
+      }
       let session = live.get(req.params.id);
       if (!session) {
         const record = loadRecord(req.params.id);
@@ -1126,7 +1487,7 @@ export function registerAcpChatRoutes(
         clearInterval(keepalive);
       });
       try {
-        await session.runTurn(text, send);
+        await session.runTurn({ text, attachments: attachmentIds }, send);
       } catch (err) {
         if (!res.headersSent) throw err;
         send("error", { message: truncate(err?.message || String(err), 1_000), code: err?.code ?? "TURN_FAILED" });
@@ -1157,6 +1518,7 @@ export function registerAcpChatRoutes(
         return res.status(400).json({ error: "invalid session id", code: "BAD_SESSION_ID" });
       }
       const session = live.get(id);
+      const cwd = session?.record?.cwd ?? loadRecord(id)?.cwd ?? null;
       if (session) {
         await session.stop();
         live.delete(id);
@@ -1164,6 +1526,13 @@ export function registerAcpChatRoutes(
       const file = path.join(storeDir, `${id}.json`);
       try {
         if (fs.existsSync(file)) fs.unlinkSync(file);
+      } catch {
+        /* already gone */
+      }
+      try {
+        fs.rmSync(path.join(storeDir, "uploads", id), { recursive: true, force: true });
+        const workspaceRoot = cwd ? resolveWorkspacePath(cwd) : null;
+        if (workspaceRoot) fs.rmSync(path.join(workspaceRoot, ".facet", "uploads", id), { recursive: true, force: true });
       } catch {
         /* already gone */
       }
@@ -1182,7 +1551,10 @@ export function registerAcpChatRoutes(
       }
       return;
     }
-    const status = Number(err?.status) || 500;
+    const status = Number(err?.status) || (err?.code === "LIMIT_FILE_SIZE" ? 413 : 500);
+    if (err?.code === "LIMIT_FILE_SIZE") {
+      return res.status(413).json({ error: `文件太大（最大 ${Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)}MB）`, code: err.code });
+    }
     res.status(status).json({
       error: status < 500 ? err?.message ?? "request failed" : "acp chat service unavailable",
       code: err?.code ?? "INTERNAL",
