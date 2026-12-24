@@ -34,7 +34,13 @@ rl.on("line", (line) => {
     return send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1, agentInfo: { name: "fake-acp", version: "1.0.0" }, agentCapabilities: {} } });
   }
   if (msg.method === "session/new") {
-    return send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "fake-session" } });
+    send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "fake-session" } });
+    if (process.env.FAKE_ACP_ANNOUNCE_COMMANDS === "1") {
+      setTimeout(() => {
+        send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "fake-session", update: { sessionUpdate: "available_commands_update", availableCommands: [{ name: "review", description: "Review code", input: { hint: "url" } }, { name: "/compact", description: "Compact" }] } } });
+      }, 20);
+    }
+    return;
   }
   if (msg.method === "session/cancel") {
     if (pending) {
@@ -95,11 +101,11 @@ function makeTempRoot() {
   return { root, workspace, agent };
 }
 
-function spawnSpecFor(agent) {
+function spawnSpecFor(agent, extraEnv = {}) {
   return (_harness, { cwd }) => ({
     command: process.execPath,
     args: [agent],
-    env: { ...process.env, FAKE_ACP_CWD: cwd },
+    env: { ...process.env, FAKE_ACP_CWD: cwd, ...extraEnv },
   });
 }
 
@@ -543,6 +549,94 @@ test("routes: auth, harness discovery, session CRUD, SSE turn, delete", async ()
     assert.equal(fs.existsSync(path.join(workspace, ".facet", "uploads", created.id)), false);
     assert.equal((await fetch(`${base}/api/acp-chat/sessions/${created.id}`, { headers })).status, 404);
     assert.equal(handle.size(), 0);
+  } finally {
+    await handle.stopAll();
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("routes: warm loads `/` commands without a turn, draft files work without a session, stale running turns recover", async () => {
+  const { root, workspace, agent } = makeTempRoot();
+  const app = express();
+  app.use(express.json());
+  const dataRoot = path.join(root, "data");
+  const handle = registerAcpChatRoutes(app, {
+    resolveUser: (req) => {
+      const email = req.headers["x-test-user"];
+      return typeof email === "string" && email ? { email } : null;
+    },
+    dataRoot,
+    defaultCwd: workspace,
+    availableHarnesses: () => ["doubao", "claude-code"],
+    spawnSpecFor: spawnSpecFor(agent, { FAKE_ACP_ANNOUNCE_COMMANDS: "1" }),
+    log: SILENT,
+  });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const headers = { "content-type": "application/json", "x-test-user": "u@local" };
+  try {
+    fs.writeFileSync(path.join(workspace, "note.txt"), "hello");
+
+    const draftFiles = await fetch(`${base}/api/acp-chat/files?cwd=${encodeURIComponent(workspace)}&q=note`, { headers });
+    assert.equal(draftFiles.status, 200);
+    assert.deepEqual((await draftFiles.json()).files.map((file) => file.path), ["note.txt"]);
+
+    const missingFiles = await fetch(`${base}/api/acp-chat/files?cwd=${encodeURIComponent(path.join(root, "missing"))}`, { headers });
+    assert.equal(missingFiles.status, 400);
+    assert.equal((await missingFiles.json()).code, "CWD_NOT_FOUND");
+
+    const createdRes = await fetch(`${base}/api/acp-chat/sessions`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ harness: "claude-code", cwd: workspace }),
+    });
+    assert.equal(createdRes.status, 201);
+    const created = await createdRes.json();
+
+    assert.equal(handle.size(), 1);
+    const warmRes = await fetch(`${base}/api/acp-chat/sessions/${created.id}/warm`, { method: "POST", headers, body: "{}" });
+    assert.equal(warmRes.status, 200);
+    const warm = await warmRes.json();
+    assert.deepEqual(warm.availableCommands.map((c) => c.name), ["review", "compact"]);
+    const detail = await (await fetch(`${base}/api/acp-chat/sessions/${created.id}`, { headers })).json();
+    assert.deepEqual(detail.availableCommands.map((c) => c.name), ["review", "compact"]);
+    assert.equal(detail.turnCount, 0);
+
+    const staleAt = new Date().toISOString();
+    fs.writeFileSync(
+      path.join(dataRoot, "acp-chat", "acp-stale.json"),
+      JSON.stringify({
+        id: "acp-stale",
+        harness: "claude-code",
+        cwd: workspace,
+        model: null,
+        title: "中断会话",
+        createdAt: staleAt,
+        updatedAt: staleAt,
+        availableCommands: [],
+        capabilities: null,
+        uploads: [],
+        turns: [
+          {
+            id: "turn-stale",
+            at: staleAt,
+            userText: "hello",
+            attachments: [],
+            blocks: [],
+            status: "running",
+          },
+        ],
+      }),
+    );
+    const staleDetail = await (await fetch(`${base}/api/acp-chat/sessions/acp-stale`, { headers })).json();
+    assert.equal(staleDetail.turns[0].status, "error");
+    assert.equal(staleDetail.turns[0].stopReason, "interrupted");
+    assert.match(staleDetail.turns[0].error, /服务重启时中断/);
+    const listed = await (await fetch(`${base}/api/acp-chat/sessions`, { headers })).json();
+    assert.equal(listed.sessions.find((s) => s.id === "acp-stale").lastStatus, "error");
   } finally {
     await handle.stopAll();
     await new Promise((resolve) => server.close(resolve));

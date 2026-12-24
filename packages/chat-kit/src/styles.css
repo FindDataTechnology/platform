@@ -400,7 +400,7 @@
 .fd-chat-composer-menu-item-hint { margin-left: 0.375rem; font-size: 0.6875rem; font-weight: 400; color: var(--fd-chat-quiet-fg, var(--muted-foreground, #64748b)); }
 .fd-chat-composer-menu-item-description { font-size: 0.6875rem; color: var(--fd-chat-quiet-fg, var(--muted-foreground, #64748b)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fd-chat-composer-menu-state { padding: 0.625rem 0.5rem; font-size: 0.75rem; color: var(--fd-chat-quiet-fg, var(--muted-foreground, #64748b)); }
-.fd-chat-composer-menu-foot { margin-top: 0.25rem; padding: 0.375rem 0.5rem 0.125rem; border-top: 1px solid var(--fd-chat-border, var(--border, #cbd5e1)); font-size: 0.625rem; color: var(--fd-chat-quiet-fg, var(--muted-foreground, #64748b)); }
+.fd-chat-composer-menu-foot { position: sticky; bottom: -0.375rem; z-index: 1; margin-top: 0.25rem; padding: 0.375rem 0.5rem; border-top: 1px solid var(--fd-chat-border, var(--border, #cbd5e1)); background: var(--fd-chat-surface, var(--background, #fff)); border-radius: 0 0 0.625rem 0.625rem; font-size: 0.625rem; color: var(--fd-chat-quiet-fg, var(--muted-foreground, #64748b)); }
 .fd-chat-composer-voice-error { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.25rem; font-size: 0.6875rem; color: #dc2626; }
 .fd-chat-composer-voice-error button { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 0.875rem; line-height: 1; }
 .fd-chat-composer-spinner {

@@ -87,6 +87,7 @@ const MAX_PROMPT_ATTACHMENT_TEXT_BYTES = 48 * 1024;
 const MAX_ZIP_READ_BYTES = 20 * 1024 * 1024;
 const MAX_ZIP_ENTRY_BYTES = 1024 * 1024;
 const MAX_FILE_SUGGESTIONS = 60;
+const COMMANDS_WARM_TIMEOUT_MS = 2_500;
 const AUDIO_EXT = new Set([".mp3", ".m4a", ".aac", ".wav", ".ogg", ".oga", ".opus", ".flac", ".amr", ".weba", ".webm"]);
 const TEXT_APP_MIMES = new Set([
   "application/json",
@@ -823,9 +824,19 @@ function safeLoadRecord(file) {
   try {
     const raw = JSON.parse(fs.readFileSync(file, "utf8"));
     if (!raw || typeof raw !== "object" || !raw.id) return null;
+    const turns = Array.isArray(raw.turns) ? raw.turns : [];
+    // A persisted "running" turn can only come from a facet process that died
+    // mid-turn (live sessions never reload from disk). Surface it as an
+    // interrupted error instead of an eternal spinner in the transcript.
+    for (const turn of turns) {
+      if (!turn || turn.status !== "running") continue;
+      turn.status = "error";
+      turn.error = turn.error || "上次生成在 Facet 服务重启时中断，请重新发送。";
+      turn.stopReason = "interrupted";
+    }
     return {
       ...raw,
-      turns: Array.isArray(raw.turns) ? raw.turns : [],
+      turns,
       availableCommands: Array.isArray(raw.availableCommands) ? raw.availableCommands : [],
       capabilities: raw.capabilities && typeof raw.capabilities === "object" ? raw.capabilities : null,
       uploads: Array.isArray(raw.uploads) ? raw.uploads : [],
@@ -873,6 +884,8 @@ export class AcpChatSession {
     this.flushCancelRequested = false;
     this.lastStderr = "";
     this.stopped = false;
+    this.commandWaiters = new Set();
+    this.commandsLoaded = false;
     const envFlush = process.env.FACET_ACP_CHAT_IDLE_FLUSH_MS;
     this.idleFlushMs = envFlush !== undefined
       ? Math.max(0, Number(envFlush) || 0)
@@ -946,6 +959,34 @@ export class AcpChatSession {
       this.starting = null;
     });
     return this.starting;
+  }
+
+  /** Start (or reuse) the agent and wait for its `available_commands_update`. */
+  async warmCommands(timeoutMs = COMMANDS_WARM_TIMEOUT_MS) {
+    if (Array.isArray(this.record.availableCommands) && this.record.availableCommands.length > 0) {
+      return this.record.availableCommands;
+    }
+    await this.ensureStarted();
+    if (this.commandsLoaded) return Array.isArray(this.record.availableCommands) ? this.record.availableCommands : [];
+    return await new Promise((resolve) => {
+      let settled = false;
+      const finish = (commands) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        this.commandWaiters.delete(finish);
+        resolve(Array.isArray(commands) ? commands : []);
+      };
+      const timer = setTimeout(() => finish(this.record.availableCommands), Math.max(0, Number(timeoutMs) || 0));
+      timer.unref?.();
+      this.commandWaiters.add(finish);
+    });
+  }
+
+  #settleCommandWaiters(commands = this.record.availableCommands) {
+    const list = Array.isArray(commands) ? commands : [];
+    for (const resolve of [...this.commandWaiters]) resolve(list);
+    this.commandWaiters.clear();
   }
 
   async #startAndHandshake() {
@@ -1250,6 +1291,8 @@ export class AcpChatSession {
       this.record.availableCommands = commands;
       this.record.updatedAt = nowIso();
       this.persist();
+      this.commandsLoaded = true;
+      this.#settleCommandWaiters(commands);
       try {
         this.activeEmit?.("commands", { commands });
       } catch {
@@ -1351,6 +1394,7 @@ export class AcpChatSession {
     const hadPending = this.pending.size > 0;
     for (const [, pending] of this.pending) pending.reject(new Error(reason));
     this.pending.clear();
+    this.#settleCommandWaiters(this.record.availableCommands);
     this.proc = null;
     this.rl?.close?.();
     this.stderrRl?.close?.();
@@ -1583,6 +1627,7 @@ export class AcpChatSession {
 
   async stop() {
     this.stopped = true;
+    this.#settleCommandWaiters(this.record.availableCommands);
     this.#clearIdleFlush();
     if (this.cancelTimer) clearTimeout(this.cancelTimer);
     this.cancelTimer = null;
@@ -1748,6 +1793,26 @@ export function registerAcpChatRoutes(
     }),
   );
 
+  // ── GET /files — `@` mention candidates for a draft (before a session exists)
+  router.get(
+    "/files",
+    asyncHandler(async (req, res) => {
+      const rawCwd = typeof req.query?.cwd === "string" && req.query.cwd.trim() ? req.query.cwd : defaultCwd;
+      const cwd = resolveWorkspacePath(rawCwd, { base: defaultCwd });
+      let isDir = false;
+      try {
+        isDir = fs.statSync(cwd).isDirectory();
+      } catch {
+        isDir = false;
+      }
+      if (!isDir) {
+        return res.status(400).json({ error: `工作目录不存在：${cwd}`, code: "CWD_NOT_FOUND" });
+      }
+      const query = typeof req.query?.q === "string" ? req.query.q : "";
+      res.json({ files: listWorkspaceFiles(cwd, query) });
+    }),
+  );
+
   // ── GET /sessions ─────────────────────────────────────────────────────────
   router.get(
     "/sessions",
@@ -1813,6 +1878,27 @@ export function registerAcpChatRoutes(
         capabilities: record.capabilities ?? null,
         turns: record.turns.map(publicTurn),
       });
+    }),
+  );
+
+  // ── POST /sessions/:id/warm — start ACP so `/` commands are available ────
+  router.post(
+    "/sessions/:id/warm",
+    asyncHandler(async (req, res) => {
+      if (!/^[A-Za-z0-9._-]+$/.test(String(req.params.id ?? ""))) {
+        return res.status(400).json({ error: "invalid session id", code: "BAD_SESSION_ID" });
+      }
+      let session = live.get(req.params.id);
+      if (!session) {
+        const record = loadRecord(req.params.id);
+        if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
+        if (Array.isArray(record.availableCommands) && record.availableCommands.length > 0) {
+          return res.json({ id: record.id, availableCommands: record.availableCommands });
+        }
+        session = getLiveSession(record);
+      }
+      const availableCommands = await session.warmCommands();
+      res.json({ id: req.params.id, availableCommands });
     }),
   );
 

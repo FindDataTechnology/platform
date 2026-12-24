@@ -2,6 +2,7 @@
 // Keyboard focus stays in the textarea; options use aria-activedescendant via
 // the id prefix the composer passes down.
 
+import { useEffect, useRef } from "react";
 import type { ComposerMenuItem, ComposerMenuSection } from "./types.js";
 
 export interface ComposerTriggerMenuProps {
@@ -34,11 +35,22 @@ export function ComposerTriggerMenu(props: ComposerTriggerMenuProps) {
     loadingLabel = "搜索中…",
     shortcutHint = "↑↓ 选择 · Enter/Tab 插入 · Esc 关闭",
   } = props;
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  // Keyboard highlight can move beyond the 18rem scroll viewport; keep the
+  // active option visible without stealing focus from the textarea.
+  useEffect(() => {
+    if (!open || loading) return;
+    if (!sections.some((section) => section.items.length > 0)) return;
+    const active = menuRef.current?.ownerDocument?.getElementById(`${optionIdPrefix}-${highlight}`);
+    active?.scrollIntoView?.({ block: "nearest" });
+  }, [open, loading, highlight, sections, optionIdPrefix]);
+
   if (!open) return null;
 
   const empty = !loading && flatItems.length === 0;
   return (
-    <div id={id} className="fd-chat-composer-menu" role="listbox" data-testid="composer-trigger-menu">
+    <div ref={menuRef} id={id} className="fd-chat-composer-menu" role="listbox" data-testid="composer-trigger-menu">
       {loading ? (
         <div className="fd-chat-composer-menu-state" data-testid="composer-trigger-menu-loading">
           {loadingLabel}
@@ -61,6 +73,7 @@ export function ComposerTriggerMenu(props: ComposerTriggerMenuProps) {
                   type="button"
                   role="option"
                   aria-selected={active}
+                  data-active={active ? "true" : undefined}
                   className={`fd-chat-composer-menu-item${active ? " is-active" : ""}`}
                   data-testid={`composer-menu-item-${item.id}`}
                   onMouseDown={(event) => event.preventDefault()}

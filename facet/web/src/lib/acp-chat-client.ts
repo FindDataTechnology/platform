@@ -211,6 +211,19 @@ export function cancelAcpTurn(id: string): Promise<{ cancelled: boolean }> {
   });
 }
 
+export interface AcpWarmSessionResponse {
+  id: string;
+  availableCommands: AcpAvailableCommand[];
+}
+
+/** Start the session's ACP child (idempotent) so `/` commands are available on a fresh draft. */
+export function warmAcpSession(id: string): Promise<AcpWarmSessionResponse> {
+  return requestJson<AcpWarmSessionResponse>(`/api/acp-chat/sessions/${encodeURIComponent(id)}/warm`, {
+    method: "POST",
+    body: "{}",
+  });
+}
+
 export function deleteAcpSession(id: string): Promise<{ deleted: boolean }> {
   return requestJson<{ deleted: boolean }>(`/api/acp-chat/sessions/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
@@ -242,6 +255,18 @@ export async function listAcpFiles(
     `/api/acp-chat/sessions/${encodeURIComponent(sessionId)}/files${qs}`,
     { signal },
   );
+  return Array.isArray(body.files) ? body.files : [];
+}
+
+/** List workspace files for an unsent draft without persisting an empty session. */
+export async function listAcpDraftFiles(
+  cwd: string,
+  query = "",
+  signal?: AbortSignal,
+): Promise<AcpFileSuggestion[]> {
+  const params = new URLSearchParams({ cwd });
+  if (query) params.set("q", query);
+  const body = await requestJson<{ files: AcpFileSuggestion[] }>(`/api/acp-chat/files?${params.toString()}`, { signal });
   return Array.isArray(body.files) ? body.files : [];
 }
 
