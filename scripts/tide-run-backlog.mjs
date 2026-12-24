@@ -93,6 +93,15 @@ import { isPgBackend, pgSyncDb } from "../lib/tide-sync-db.js";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
 import { assertRepoDispatchable } from "./tide-repo-inflight.mjs";
 import { parseChangeStoryDeclaration } from "../lib/blueprint-rules.js";
+// 1.3（tide-change-db-pull-plan）：PG changes 行是 change 状态/计划/phase 的
+// 真源——仅 PG 行、旧文件缺失也能直接从行构造计划；落地/归档写回 phase。
+import {
+  isCandidateChangePhase,
+  isTerminalChangePhase,
+  planFromChangeRow,
+  writebackChangePhase,
+  getChange,
+} from "../lib/tide-change-store.js";
 // The task plan (tasks.yaml) contract: one validator shared with the tests, plus
 // the card-spec mapping (plan task id → `bl-<change>--<id>`).
 import {
@@ -1529,6 +1538,23 @@ export function resolvePlanPathFor({ change, openspecRoot = "openspec", planRoot
     }
   }
   return null;
+}
+
+/**
+ * 1.3：直接从一行 PG changes 行构造任务计划（与 loadTaskPlanFile 返回同形）。
+ * 仅 PG 行（无 openspec 目录）、旧文件缺失 / 只剩 notes 残骸都可调度；终态与
+ * draft 行不是可派发计划（返回 null）。无需先渲染落盘（渲染只是离线兜底）。
+ */
+export function planForChangeFromRow(row, { changeId = null } = {}) {
+  if (!row || typeof row !== "object") return null;
+  const phase = row.phase ?? null;
+  if (!isCandidateChangePhase(phase) || isTerminalChangePhase(phase) || phase === "draft") return null;
+  return planFromChangeRow(row, { changeId });
+}
+
+/** 1.3：状态推进写回入口（landed / archived → changes.phase / landed_sha）。 */
+export async function writebackChangeOutcome(changeId, phase, { db, landedSha, now } = {}) {
+  return writebackChangePhase(changeId, phase, { db, landedSha, now });
 }
 
 /** commit 的 subject：`tide(<taskId>): <changeId> 交付`——收编者据此追到卡。 */
@@ -4991,7 +5017,17 @@ for (const change of changeList) {
       }
     } catch { /* changes 表未建 / PG 不可用：保持旧路径 */ }
   }
+  // tide-change-db-pull-plan 1.3：旧文件缺失（无目录 / 只剩 notes）不再等于
+  // change 不存在——PG changes 行本身就是计划源，直接从行构造 plan，不依赖
+  // 渲染落盘兜底（渲染失败 / 只读检出也照样能调度）。
+  let pgPlan = null;
   if (!planPath) {
+    try {
+      const row = await getChange(change);
+      pgPlan = planForChangeFromRow(row, { changeId: change });
+    } catch { /* changes 表未建 / PG 不可用 */ }
+  }
+  if (!planPath && !pgPlan) {
     planByChange.set(change, null);
     continue;
   }
@@ -5009,7 +5045,8 @@ for (const change of changeList) {
     // Judge weak criteria against the run's BASE sha in the run repo (not the
     // orchestrator tree's HEAD): the plan is authored in the main tree, while
     // the target files' base contents live at `baseSha` in `runCwd`.
-    planByChange.set(change, loadTaskPlanFile(planPath, { changeId: change, repoDir: runCwd, baseRef: baseSha }));
+    const plan = pgPlan ?? loadTaskPlanFile(planPath, { changeId: change, repoDir: runCwd, baseRef: baseSha });
+    planByChange.set(change, plan);
     // judge_file_undeclared etc.: visible at dispatch, never blocking (a fix
     // card one tick away must not wall the change).
     for (const w of planByChange.get(change)?.warnings ?? []) {
@@ -7080,8 +7117,19 @@ const ledgerContendedSkip = new Set();
 // 秒退轮 churn（tide-idle-round-churn-escalation 1.1）：判到 churn 的卡本 run
 // 不再重派——事件已落 task.idle_round_churn，供下次 run 的换人阶梯（1.2）读。
 const idleChurnSkip = new Set();
-for (const task of toDispatch) {
-  if (ledgerContendedSkip.has(task.taskId)) continue;
+// tide-intra-change-parallel-wiring 1.1：同 change 白名单不相交的已 admitted 卡
+// 真并发派发（不是顺序 await）。每张卡的 turn 在独立 await 上重叠；claim 的
+// workbenchRef 按卡区分（同一 execution tree 的卡级槽），delivery/landing 的
+// 写 main 段用 landingChain 串行，避免并发 push 抢 main。
+const dispatchConcurrent = toDispatch.length > 1;
+let landingChain = Promise.resolve();
+const withLandingLock = (fn) => {
+  const next = landingChain.then(fn, fn);
+  landingChain = next.then(() => {}, () => {});
+  return next;
+};
+const dispatchOneCard = async (task) => {
+  if (ledgerContendedSkip.has(task.taskId)) return;
   if (!idleChurnSkip.has(task.taskId)) {
     let churnEvents = [];
     try { churnEvents = listTaskEvents(task.taskId) ?? []; } catch { churnEvents = []; }
@@ -7091,7 +7139,7 @@ for (const task of toDispatch) {
       });
       idleChurnSkip.add(task.taskId);
       console.error(`[tide-run-backlog] ${task.taskId}: 秒退 churn（${IDLE_CHURN_THRESHOLD} 次 card 事件间隔 <${IDLE_CHURN_WINDOW_MS}ms）——本轮跳过重派（task.idle_round_churn）`);
-      continue;
+      return;
     }
   }
   // Hoisted so the finally can close exactly the session this card took
@@ -7156,7 +7204,7 @@ for (const task of toDispatch) {
       try { taskTransitionById(task.taskId, "blocked", { reason: DISPATCH_EXHAUSTED_REASON, detail: { family: "all_exhausted" } }); } catch { /* 已在终态：事件仍留痕 */ }
       try { getWaveDb().prepare("UPDATE task_ledger SET waiting_reason=?, waiting_since=? WHERE task_id=?").run(DISPATCH_EXHAUSTED_REASON, Date.now(), task.taskId); } catch { /* 列缺失：事件仍留痕 */ }
       console.log(`[tide-run-backlog] ${task.taskId}: 派发耗尽（阶梯走完）→ blocked(${DISPATCH_EXHAUSTED_REASON})，交人`);
-      continue;
+      return;
     }
     // 卡的记账/执行 harness：卡级解析优先，轮级只兜底（D1）。claim、admit、
     // dispatchTask 三处共用这一个名字——它们答出两个 harness 就是一条病历。
@@ -7168,7 +7216,11 @@ for (const task of toDispatch) {
     // 段常驻 worker（3.4）：先问「这张卡是新起一个段 worker，还是复用本段
     // 活着的那个」。lease 同时结算本段已超时空置的旧 worker（先退出再起新的，
     // 否则新会话会被旧 worker 的退出动作误关）。
-    const lease = segmentWorkers.lease(task);
+    // 并发派发时同段卡不能共用一个常驻会话：按卡新建（per_card），避免两个
+    // 并发 turn 抢同一个 segment worker session。
+    const lease = dispatchConcurrent
+      ? { action: "per_card", segment: segmentOfCard(task), sessionKey: null, worker: null, idleMs: null, taskId: task.taskId, events: [], exits: [] }
+      : segmentWorkers.lease(task);
     releaseSegmentWorkerExits(lease.exits);
     if (lease.action === "card") {
       // 复用：会话早已 admit 且开着，这里不再走预算 admit——这正是「会话数 =
@@ -7214,7 +7266,7 @@ for (const task of toDispatch) {
       admittedWaiting.delete(task.taskId);
       windowClosed = { reason: "rate_limited_cooldown", openedInWindow: 0, taskId: task.taskId };
       console.error(`[tide-run-backlog] ${task.taskId}: harness=${cardExec.harness ?? "?"} 429 冷却中（剩 ${Math.ceil(cdLeftMs / 1000)}s）——本 run 不派发，卡留 offered`);
-      continue;
+      return;
     }
     sessionId = task.__preAdmitted ?? `${budgetParentId}:task:${task.taskId}:${Date.now()}`;
     dispatchHarnessName = cardExec.harness ?? null;
@@ -7249,7 +7301,7 @@ for (const task of toDispatch) {
       if (isHourlyWindowRefusal(admit.reason)) {
         windowClosed = { reason: admit.reason, openedInWindow: admit.openedInWindow, taskId: task.taskId };
       }
-      continue;
+      return;
     }
     admittedThisRun.add(task.taskId);
     // start 的会话归 worker 持有：卡结束不关（跨卡复用），退出点只有
@@ -7302,6 +7354,7 @@ for (const task of toDispatch) {
           // lanes run the same --repo out of different worktrees, and the claim
           // must occupy the EXECUTION tree, not the repo root
           // (tide-workbench-ref-lane-bound).
+          workbenchRef: dispatchConcurrent ? `${taskCwd}#${task.taskId}` : null,
           workbenchHolder: cardDispatchAgent,
           heartbeatMs: 5000,
           // 死线跟生效 harness（add-harness-tiering Requirement 2）：这里原先读
@@ -7370,7 +7423,7 @@ for (const task of toDispatch) {
               if (isRateLimit || !hasFallback) {
                 rateLimitedStop = { taskId: task.taskId, harness: dispatchHarnessName };
                 console.error(`[tide-run-backlog] ${task.taskId}: harness=${dispatchHarnessName ?? "?"} 环境不可用（${outageReason}）——冷却 ${Math.round(outageMs / 60000)}min，本 run 停止继续派发，余卡留 offered`);
-                break;
+                return;
               }
               console.error(`[tide-run-backlog] ${task.taskId}: harness=${dispatchHarnessName ?? "?"} 环境不可用（${outageReason}）——已冷却，余卡改走兜底 ${fallback.harness}`);
             }
@@ -7391,7 +7444,7 @@ for (const task of toDispatch) {
               });
               console.error(`[tide-run-backlog] ${task.taskId}: 台账竞争连续 ${prior.rounds} 轮——本 run 剩余轮次跳过该卡（task.ledger_contended）`);
               ledgerContendedSkip.add(task.taskId);
-              continue;
+              return;
             }
             await new Promise((r) => setTimeout(r, Math.min(200 * 2 ** (prior.rounds - 1), 2000)));
           }
@@ -7582,12 +7635,22 @@ for (const task of toDispatch) {
           // 绕过集成分支直接前滚 main（那会让 conflated 的批在 main 上先落地）。
           console.error(`[tide-run-backlog] ${task.taskId}: 小步集成 blocked —— 本轮跳过 main 前滚（先解集成冲突，再走收口）`);
         } else {
-          await landTaskDelivery({
+          const changeForLanding = built.find((b) => b.taskId === task.taskId)?.change
+            ?? task[TASK_FIELDS.changeId]
+            ?? null;
+          const landed = await withLandingLock(() => landTaskDelivery({
             taskId: task.taskId,
             taskCwd,
             delivery,
             recordTaskEvent: (id, kind, opts) => recordTaskEvent(id, kind, opts),
-          });
+          }));
+          // 1.3：交付前滚到 main（或已在 main）→ 落地状态推进写回
+          // changes.phase=landed + landed_sha（best-effort，不阻断派发）。
+          if (changeForLanding && landed && (landed.mainSha || landed.action === "ff" || landed.action === "cherry-pick" || landed.action === "already")) {
+            try {
+              await writebackChangeOutcome(changeForLanding, "landed", { landedSha: landed.mainSha ?? delivery.sha ?? null });
+            } catch { /* changes 表未建 / PG 不可用：不阻断 */ }
+          }
         }
         if ((delivery.skipped ?? []).length > 0) {
           // 越界/基线文件「没有」进 commit 这件事必须显式记下来：它是证据，
@@ -7742,7 +7805,8 @@ for (const task of toDispatch) {
           }
         }
       }
-    }
+};
+await Promise.all(toDispatch.map((task) => dispatchOneCard(task)));
     // 段工人的空置观察点：一轮派发结束，各段队列此刻的「空」才有意义；
     // 超时未用的 worker 在这里退出并留 idle_exit（spec 场景 2）。
     sweepIdleSegmentWorkers();

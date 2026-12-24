@@ -64,10 +64,44 @@ export interface AcpToolTrailBlock {
 
 export type AcpBlock = AcpTextBlock | AcpThinkingBlock | AcpToolTrailBlock;
 
+export interface AcpAvailableCommand {
+  name: string;
+  description?: string;
+  input?: { hint?: string } | null;
+}
+
+export interface AcpTurnAttachment {
+  id: string;
+  name: string;
+  mimeType?: string | null;
+  size?: number | null;
+  kind?: string | null;
+}
+
+export interface AcpTurnInput {
+  text: string;
+  attachments?: string[];
+}
+
+export interface AcpUploadedAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  kind: string;
+}
+
+export interface AcpFileSuggestion {
+  path: string;
+  name: string;
+  kind: "file" | "dir";
+}
+
 export interface AcpTurn {
   id: string;
   at?: string;
   userText: string;
+  attachments?: AcpTurnAttachment[];
   blocks: AcpBlock[];
   status: "running" | "done" | "error" | "cancelled";
   error?: string | null;
@@ -78,6 +112,8 @@ export interface AcpTurn {
 
 export interface AcpSessionDetail extends AcpSessionSummary {
   turns: AcpTurn[];
+  availableCommands?: AcpAvailableCommand[];
+  capabilities?: Record<string, unknown> | null;
 }
 
 export interface AcpStreamEvent {
@@ -179,16 +215,47 @@ export function deleteAcpSession(id: string): Promise<{ deleted: boolean }> {
   return requestJson<{ deleted: boolean }>(`/api/acp-chat/sessions/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
+export async function uploadAcpAttachment(
+  sessionId: string,
+  file: File,
+  signal?: AbortSignal,
+): Promise<AcpUploadedAttachment> {
+  const form = new FormData();
+  form.append("file", file, file.name || "file");
+  const res = await fetch(`/api/acp-chat/sessions/${encodeURIComponent(sessionId)}/uploads`, {
+    method: "POST",
+    credentials: "same-origin",
+    body: form,
+    signal,
+  });
+  if (!res.ok) throw await readError(res);
+  return (await res.json()) as AcpUploadedAttachment;
+}
+
+export async function listAcpFiles(
+  sessionId: string,
+  query = "",
+  signal?: AbortSignal,
+): Promise<AcpFileSuggestion[]> {
+  const qs = query ? `?q=${encodeURIComponent(query)}` : "";
+  const body = await requestJson<{ files: AcpFileSuggestion[] }>(
+    `/api/acp-chat/sessions/${encodeURIComponent(sessionId)}/files${qs}`,
+    { signal },
+  );
+  return Array.isArray(body.files) ? body.files : [];
+}
+
 export async function* streamAcpTurn(
   sessionId: string,
-  text: string,
+  input: string | AcpTurnInput,
   signal?: AbortSignal,
 ): AsyncGenerator<AcpStreamEvent, void, void> {
+  const payload: AcpTurnInput = typeof input === "string" ? { text: input } : input;
   const res = await fetch(`/api/acp-chat/sessions/${encodeURIComponent(sessionId)}/turn`, {
     method: "POST",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify(payload),
     signal,
   });
   if (!res.ok) throw await readError(res);

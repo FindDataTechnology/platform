@@ -18,21 +18,27 @@ import {
   MessageSquarePlus,
   Plus,
   RefreshCw,
-  Send,
-  Square,
   Trash2,
 } from "lucide-react";
 import { StreamingMarkdown } from "./StreamingMarkdown";
 import { ToolTrail } from "./ToolTrail";
 import type { ToolTrailBlock } from "./conversation-model";
+import { ChatComposer, useComposerAttachments } from "@finddatatechnology/chat-kit";
+import type { ComposerMenuSource, ComposerVoiceState } from "@finddatatechnology/chat-kit";
+import { VoiceRecorder, composeTranscript } from "@platform/core";
+import { fetchVoiceStatus, recordingSupported, transcribeAudio } from "@/lib/voice";
+import { createBrowserRecorderAdapter, type BlobLike } from "@/lib/voice-adapter";
 import {
   cancelAcpTurn,
   createAcpSession,
   deleteAcpSession,
   getAcpSession,
+  listAcpFiles,
   listAcpHarnesses,
   listAcpSessions,
   streamAcpTurn,
+  uploadAcpAttachment,
+  type AcpAvailableCommand,
   type AcpBlock,
   type AcpHarnessInfo,
   type AcpSessionSummary,
@@ -157,13 +163,29 @@ function TurnView({
   const hasText = turn.blocks.some((b) => b.kind === "text" && b.text.trim() !== "");
   return (
     <div className="space-y-2" data-testid="acp-turn" data-status={turn.status}>
-      <div className="flex justify-end">
-        <div
-          className="max-w-[82%] whitespace-pre-wrap break-words rounded-2xl bg-primary px-3.5 py-2 text-sm leading-relaxed text-primary-foreground"
-          data-testid="acp-user-message"
-        >
-          {turn.userText}
-        </div>
+      <div className="flex flex-col items-end gap-1">
+        {turn.userText ? (
+          <div
+            className="max-w-[82%] whitespace-pre-wrap break-words rounded-2xl bg-primary px-3.5 py-2 text-sm leading-relaxed text-primary-foreground"
+            data-testid="acp-user-message"
+          >
+            {turn.userText}
+          </div>
+        ) : null}
+        {turn.attachments && turn.attachments.length > 0 ? (
+          <div className="flex flex-wrap justify-end gap-1" data-testid="acp-user-attachments">
+            {turn.attachments.map((attachment) => (
+              <span
+                key={attachment.id}
+                className="inline-flex max-w-[240px] items-center rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] text-muted-foreground"
+                title={attachment.name}
+                data-testid="acp-user-attachment"
+              >
+                <span className="truncate">附件 · {attachment.name}</span>
+              </span>
+            ))}
+          </div>
+        ) : null}
       </div>
 
       <div className="space-y-1.5" data-testid="acp-assistant-message">
@@ -234,12 +256,15 @@ function TurnView({
   );
 }
 
+const EMPTY_COMMANDS: AcpAvailableCommand[] = [];
+
 export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
   const [harnesses, setHarnesses] = useState<AcpHarnessInfo[]>([]);
   const [home, setHome] = useState("");
   const [defaultCwd, setDefaultCwd] = useState("");
   const [sessions, setSessions] = useState<AcpSessionSummary[]>([]);
   const [turnsBySession, setTurnsBySession] = useState<Record<string, AcpTurn[]>>({});
+  const [commandsBySession, setCommandsBySession] = useState<Record<string, AcpAvailableCommand[]>>({});
   const [activeId, setActiveId] = useState<string | null>(null);
   const [harness, setHarness] = useState("");
   const [model, setModel] = useState("");
@@ -249,10 +274,24 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
   const [bootError, setBootError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [streaming, setStreaming] = useState<Record<string, boolean>>({});
-  const [cancelling, setCancelling] = useState<Record<string, boolean>>({});
+  const [voiceAvailable, setVoiceAvailable] = useState(false);
+  const [voiceState, setVoiceState] = useState<ComposerVoiceState>({ phase: "idle", error: null, available: false, supported: false });
   const controllersRef = useRef<Record<string, AbortController>>({});
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const bootedRef = useRef(false);
+  const activeIdRef = useRef<string | null>(null);
+  activeIdRef.current = activeId;
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const configRef = useRef({ harness, cwd, defaultCwd, model, harnesses });
+  configRef.current = { harness, cwd, defaultCwd, model, harnesses };
+  const ensureSessionRef = useRef<() => Promise<string>>(async () => {
+    throw new Error("ACP 对话尚未初始化");
+  });
+  const refreshVoiceStatusRef = useRef<() => Promise<void>>(async () => {});
+  const insertTranscriptRef = useRef<(text: string) => void>(() => {});
+  const recorderRef = useRef<VoiceRecorder<BlobLike> | null>(null);
 
   const activeSession = useMemo(
     () => (activeId ? sessions.find((s) => s.id === activeId) ?? null : null),
@@ -267,6 +306,87 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
   const selectedHarnessId = activeSession?.harness ?? harness;
   const selectedModel = activeSession ? activeSession.model ?? "" : model;
   const shownCwd = cwd;
+  const activeCommands = activeId ? commandsBySession[activeId] ?? EMPTY_COMMANDS : EMPTY_COMMANDS;
+
+  const refreshVoiceStatus = useCallback(async () => {
+    try {
+      const status = await fetchVoiceStatus();
+      const supported = recordingSupported();
+      const available = Boolean(status.available) && supported;
+      setVoiceAvailable(available);
+      setVoiceState((prev) => ({ ...prev, available, supported }));
+    } catch {
+      setVoiceAvailable(false);
+      setVoiceState((prev) => ({ ...prev, available: false, supported: false }));
+    }
+  }, []);
+  refreshVoiceStatusRef.current = refreshVoiceStatus;
+
+  // Attachments are uploaded to a concrete facet session; if the user stages a
+  // file before the first turn, ensureSessionRef lazily creates that session.
+  const attachments = useComposerAttachments({
+    upload: async (file, { signal }) => {
+      const sid = await ensureSessionRef.current();
+      const uploaded = await uploadAcpAttachment(sid, file, signal);
+      return {
+        name: uploaded.name,
+        size: uploaded.size,
+        mimeType: uploaded.mimeType,
+        kind: uploaded.kind,
+        meta: { id: uploaded.id },
+      };
+    },
+  });
+
+  insertTranscriptRef.current = (text) => {
+    const next = composeTranscript(draftRef.current, text);
+    if (next === null) return;
+    setDraft(next);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
+
+  // Voice uses the shared cross-client state machine and platform ASR; facet
+  // only proxies /api/voice/* to the platform gateway (same-origin).
+  if (recorderRef.current === null) {
+    recorderRef.current = new VoiceRecorder<BlobLike>({
+      adapter: createBrowserRecorderAdapter(),
+      upload: async (take) => transcribeAudio(take.artifact as unknown as Blob, take.fileName),
+      insert: (text) => insertTranscriptRef.current(text),
+      onPhase: (phase, failure) => {
+        if (phase === "error") {
+          if (failure) void refreshVoiceStatusRef.current();
+          const message =
+            failure?.code === "permission_denied"
+              ? "没有麦克风权限，请在浏览器中允许后重试"
+              : failure?.message || "语音输入失败";
+          setVoiceState((prev) => ({ ...prev, phase: "error", error: message }));
+          return;
+        }
+        setVoiceState((prev) => ({
+          ...prev,
+          phase: phase === "recording" ? "recording" : phase === "transcribing" ? "transcribing" : "idle",
+          error: null,
+        }));
+      },
+    });
+  }
+  const recorder = recorderRef.current;
+
+  const toggleVoice = () => {
+    if (!recorder) return;
+    if (recorder.phase() === "recording") void recorder.stop();
+    else if (recorder.phase() !== "transcribing") void recorder.start();
+  };
+
+  useEffect(() => {
+    void refreshVoiceStatus();
+  }, [refreshVoiceStatus]);
+
+  useEffect(() => {
+    return () => {
+      void recorderRef.current?.cancel();
+    };
+  }, []);
 
   const refreshSessions = useCallback(async () => {
     try {
@@ -310,6 +430,7 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
             const detail = await getAcpSession(lastId);
             if (!alive) return;
             setTurnsBySession((prev) => ({ ...prev, [detail.id]: detail.turns }));
+            setCommandsBySession((prev) => ({ ...prev, [detail.id]: detail.availableCommands ?? [] }));
             setActiveId(detail.id);
             setHarness(detail.harness);
             setModel(detail.model || "");
@@ -329,18 +450,28 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
     };
   }, []);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: active transcript changes are the scroll triggers; the effect reads only the container.
+  const scrollKey = useMemo(() => {
+    const last = activeTurns.at(-1);
+    const chars =
+      last?.blocks.reduce(
+        (total, block) => total + (block.kind === "toolTrail" ? (block.resultSummary?.length ?? 0) : block.text.length),
+        0,
+      ) ?? 0;
+    return `${activeId ?? ""}:${activeTurns.length}:${chars}:${activeStreaming ? 1 : 0}`;
+  }, [activeId, activeTurns, activeStreaming]);
+
   useEffect(() => {
     const el = scrollRef.current;
-    if (!el) return;
+    if (!el || !scrollKey) return;
     el.scrollTop = el.scrollHeight;
-  }, [activeId, activeTurns, activeStreaming]);
+  }, [scrollKey]);
 
   const clearToDraft = useCallback(() => {
     setActiveId(null);
     setNotice(null);
     writeLs(LS.session, "");
-  }, []);
+    attachments.clear();
+  }, [attachments]);
 
   const handleHarnessChange = (id: string) => {
     setHarness(id);
@@ -366,12 +497,46 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
     clearToDraft();
   };
 
+  const ensureSession = async (): Promise<string> => {
+    if (activeIdRef.current) return activeIdRef.current;
+    const cfg = configRef.current;
+    const chosen = cfg.harnesses.find((h) => h.id === cfg.harness);
+    if (!chosen?.installed) {
+      const message = "请先选择本机已安装的 ACP harness";
+      setNotice(message);
+      throw new Error(message);
+    }
+    const targetCwd = cfg.cwd.trim() || cfg.defaultCwd;
+    if (!targetCwd) {
+      const message = "请填写工作目录";
+      setNotice(message);
+      throw new Error(message);
+    }
+    const created = await createAcpSession({
+      harness: cfg.harness,
+      cwd: targetCwd,
+      model: cfg.model.trim() || null,
+    });
+    activeIdRef.current = created.id;
+    setSessions((prev) => [created, ...prev.filter((s) => s.id !== created.id)]);
+    setTurnsBySession((prev) => ({ ...prev, [created.id]: [] }));
+    setCommandsBySession((prev) => ({ ...prev, [created.id]: [] }));
+    setActiveId(created.id);
+    writeLs(LS.session, created.id);
+    writeLs(LS.harness, created.harness);
+    writeLs(LS.cwd, created.cwd);
+    return created.id;
+  };
+  ensureSessionRef.current = ensureSession;
+
   const openSession = async (id: string) => {
     if (id === activeId) return;
     setNotice(null);
     try {
       const detail = await getAcpSession(id);
       setTurnsBySession((prev) => ({ ...prev, [detail.id]: detail.turns }));
+      setCommandsBySession((prev) => ({ ...prev, [detail.id]: detail.availableCommands ?? [] }));
+      attachments.clear();
       setActiveId(detail.id);
       setHarness(detail.harness);
       setModel(detail.model || "");
@@ -398,6 +563,11 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
         delete next[id];
         return next;
       });
+      setCommandsBySession((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
       if (activeId === id) clearToDraft();
     } catch (err) {
       setNotice(errorMessage(err));
@@ -406,75 +576,73 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
 
   const handleCancel = async () => {
     if (!activeId || !activeStreaming) return;
-    setCancelling((prev) => ({ ...prev, [activeId]: true }));
     try {
       await cancelAcpTurn(activeId);
     } catch (err) {
       setNotice(errorMessage(err));
-    } finally {
-      setCancelling((prev) => ({ ...prev, [activeId]: false }));
     }
   };
 
   const handleSend = async () => {
     const text = draft.trim();
-    if (!text) return;
-    if (activeId && activeStreaming) return;
-    if (!activeId) {
-      const chosen = harnesses.find((h) => h.id === harness);
-      if (!chosen?.installed) {
-        setNotice("请先选择本机已安装的 ACP harness");
-        return;
-      }
-      if (!cwd.trim()) {
-        setNotice("请填写工作目录");
-        return;
-      }
-    }
+    const readyAttachments = attachments.attached
+      .map((item) => {
+        const id = typeof item.meta?.id === "string" ? item.meta.id : "";
+        return id
+          ? {
+              id,
+              name: item.name,
+              mimeType: item.mimeType ?? null,
+              size: item.size ?? null,
+              kind: item.kind ?? null,
+            }
+          : null;
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+    if (!text && readyAttachments.length === 0) return;
+    if (attachments.uploading) return;
+    if (activeStreaming) return;
     setNotice(null);
+    const attachmentIds = readyAttachments.map((item) => item.id);
 
-    let sid = activeId;
     try {
-      if (!sid) {
-        const created = await createAcpSession({
-          harness,
-          cwd: cwd.trim() || defaultCwd,
-          model: model.trim() || null,
-        });
-        sid = created.id;
-        setSessions((prev) => [created, ...prev.filter((s) => s.id !== created.id)]);
-        setTurnsBySession((prev) => ({ ...prev, [created.id]: [] }));
-        setActiveId(created.id);
-        writeLs(LS.session, created.id);
-        writeLs(LS.harness, created.harness);
-        writeLs(LS.cwd, created.cwd);
-      }
-
+      const sid = await ensureSession();
       const exchangeId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const exchange: AcpTurn = {
         id: exchangeId,
         at: new Date().toISOString(),
         userText: text,
+        attachments: readyAttachments,
         blocks: [],
         status: "running",
       };
-      setTurnsBySession((prev) => ({ ...prev, [sid!]: [...(prev[sid!] ?? []), exchange] }));
+      setTurnsBySession((prev) => ({ ...prev, [sid]: [...(prev[sid] ?? []), exchange] }));
       setDraft("");
-      setStreaming((prev) => ({ ...prev, [sid!]: true }));
+      attachments.clear();
+      setStreaming((prev) => ({ ...prev, [sid]: true }));
 
       const controller = new AbortController();
-      controllersRef.current[sid!] = controller;
+      controllersRef.current[sid] = controller;
       const updateExchange = (fn: (turn: AcpTurn) => AcpTurn) => {
         setTurnsBySession((prev) => ({
           ...prev,
-          [sid!]: (prev[sid!] ?? []).map((t) => (t.id === exchangeId ? fn(t) : t)),
+          [sid]: (prev[sid] ?? []).map((t) => (t.id === exchangeId ? fn(t) : t)),
         }));
       };
 
       let sawDone = false;
       try {
-        for await (const { event, data } of streamAcpTurn(sid!, text, controller.signal)) {
+        for await (const { event, data } of streamAcpTurn(
+          sid,
+          { text, attachments: attachmentIds },
+          controller.signal,
+        )) {
           if (event === "ping") continue;
+          if (event === "commands") {
+            const commands = Array.isArray(data.commands) ? (data.commands as AcpAvailableCommand[]) : [];
+            setCommandsBySession((prev) => ({ ...prev, [sid]: commands }));
+            continue;
+          }
           if (event === "delta" || event === "thinking") {
             const piece = typeof data.text === "string" ? data.text : "";
             const blockId = typeof data.blockId === "string" ? data.blockId : "";
@@ -529,8 +697,8 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
           }));
         }
       } finally {
-        delete controllersRef.current[sid!];
-        setStreaming((prev) => ({ ...prev, [sid!]: false }));
+        delete controllersRef.current[sid];
+        setStreaming((prev) => ({ ...prev, [sid]: false }));
         void refreshSessions();
       }
     } catch (err) {
@@ -546,6 +714,47 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
     if (selectedModel) set.add(selectedModel);
     return [...set];
   })();
+
+  const triggerSources = useMemo<ComposerMenuSource[]>(() => {
+    const slash: ComposerMenuSource = {
+      trigger: "/",
+      maxPerSection: 20,
+      items: activeCommands.map((command) => ({
+        id: `cmd-${command.name}`,
+        trigger: "/",
+        title: `/${command.name}`,
+        label: `/${command.name}`,
+        description: command.description || "",
+        hint: command.input?.hint ? ` ${command.input.hint}` : undefined,
+        section: "ACP 命令",
+        keywords: [command.name, command.description || ""],
+      })),
+    };
+    const mention: ComposerMenuSource = {
+      trigger: "@",
+      maxPerSection: 40,
+      items: async (query, { signal }) => {
+        try {
+          const sid = activeIdRef.current ?? (await ensureSessionRef.current());
+          const files = await listAcpFiles(sid, query, signal);
+          return files
+            .filter((file) => file.kind === "file")
+            .map((file) => ({
+              id: `file-${file.kind}-${file.path}`,
+              trigger: "@",
+              title: file.path,
+              label: `@${file.path}`,
+              description: "文件",
+              section: "工作区文件",
+              keywords: [file.name],
+            }));
+        } catch {
+          return [];
+        }
+      },
+    };
+    return [slash, mention];
+  }, [activeCommands]);
 
   return (
     <div
@@ -851,62 +1060,59 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
         )}
 
         <footer className="border-t border-border p-3">
-          <div className="rounded-xl border border-border bg-background p-2 focus-within:ring-2 focus-within:ring-ring">
-            <textarea
-              className="max-h-40 min-h-[48px] w-full resize-none bg-transparent px-1.5 py-1 text-sm leading-relaxed text-foreground outline-none placeholder:text-muted-foreground"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  if (!activeStreaming) void handleSend();
-                }
-              }}
-              placeholder={
-                activeStreaming
-                  ? "本轮生成中… 可点击停止或切换到其他会话"
-                  : `给 ${headerHarness?.label ?? "ACP Harness"} 发消息（Enter 发送，Shift+Enter 换行）`
-              }
-              rows={2}
-              data-testid="acp-input"
-              aria-label="输入消息"
-            />
-            <div className="mt-1.5 flex items-center gap-2">
-              <div className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+          <ChatComposer
+            value={draft}
+            onChange={setDraft}
+            onSend={() => void handleSend()}
+            onStop={() => void handleCancel()}
+            sending={activeStreaming}
+            disabled={!headerHarness?.installed || loading || Boolean(bootError)}
+            placeholder={
+              activeStreaming
+                ? "本轮生成中… 可点击停止或切换到其他会话"
+                : `给 ${headerHarness?.label ?? "ACP Harness"} 发消息（/ 命令 · @ 文件 · Enter 发送）`
+            }
+            triggerSources={triggerSources}
+            attachments={{
+              items: attachments.items,
+              onAddFiles: attachments.addFiles,
+              onRemove: attachments.remove,
+              onRetry: attachments.retry,
+              accept: "image/*,.txt,.md,.json,.csv,.pdf,.ts,.tsx,.js,.jsx,.py,.go,.rs,.yaml,.yml,.log,text/*",
+            }}
+            voice={{
+              ...voiceState,
+              available: voiceAvailable && voiceState.available !== false,
+              onToggle: toggleVoice,
+              onDismissError: () => setVoiceState((prev) => ({ ...prev, phase: "idle", error: null })),
+            }}
+            textareaRef={textareaRef}
+            textareaTestId="acp-input"
+            footer={
+              <span className="truncate">
                 {headerHarness?.installed
                   ? `${headerHarness.label}${selectedModel ? ` · ${selectedModel}` : " · 默认模型"}`
                   : "请选择已安装的 Harness"}
                 <span className="opacity-70"> · Enter 发送 · Shift+Enter 换行</span>
-              </div>
-              {activeStreaming ? (
-                <button
-                  type="button"
-                  onClick={() => void handleCancel()}
-                  disabled={Boolean(activeId && cancelling[activeId])}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
-                  data-testid="acp-stop"
-                >
-                  {activeId && cancelling[activeId] ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Square className="h-3.5 w-3.5 fill-current" />
-                  )}
-                  停止
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void handleSend()}
-                  disabled={!draft.trim() || !headerHarness?.installed}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-                  data-testid="acp-send"
-                >
-                  <Send className="h-3.5 w-3.5" />
-                  发送
-                </button>
-              )}
-            </div>
-          </div>
+              </span>
+            }
+            labels={{
+              attach: "添加文件",
+              send: "发送",
+              stop: "停止",
+              voiceRecord: "语音输入",
+              voiceStop: "停止录音",
+              voiceRequesting: "正在请求麦克风…",
+              voiceTranscribing: "正在转写…",
+              uploading: "上传中",
+              uploadError: "上传失败",
+              removeAttachment: "移除附件",
+              retryAttachment: "重试",
+              menuEmpty: "无匹配项",
+              menuLoading: "搜索中…",
+              shortcutHint: "↑↓ 选择 · Enter/Tab 插入 · Esc 关闭",
+            }}
+          />
         </footer>
       </section>
     </div>

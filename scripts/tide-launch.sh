@@ -322,8 +322,8 @@ while true; do
   # `node scripts/tide.mjs events bl-<change>--merge` 可读）。判官默认 acceptance（跑真命令），
   # 也可 TIDE_PREVIEW_JUDGE=cmd + TIDE_PREVIEW_JUDGE_CMD；没判官时 CLI 具名拒绝、不假绿。
   # 落 main 的 worktree 归队列自己所有（TIDE_MERGE_QUEUE_MAIN_WT，缺省 $HOME/finddata/.mq-land-main），
-  # 绝不落共享主树。--max 1 + timeout 兜底：maint_run 的重入锁 30min 判陈旧，一轮必须短于它。
-  maint_run mergequeue "cd \"\$REPO\" && TIDE_PREVIEW_JUDGE=\"\${TIDE_PREVIEW_JUDGE:-acceptance}\" TIDE_MERGE_QUEUE_MAIN_WT=\"\${TIDE_MERGE_QUEUE_MAIN_WT:-\$HOME/finddata/.mq-land-main}\" timeout \"\${TIDE_MERGE_QUEUE_CAP:-1500}\" node scripts/tide.mjs merge-queue --run --max \"\${TIDE_MERGE_QUEUE_MAX:-1}\" --push \"\${TIDE_MERGE_QUEUE_PUSH_REMOTE:-gitee}\" >> /tmp/tide-merge-queue.log 2>&1" 600
+  # 绝不落共享主树。--max 3 + timeout 兜底：一轮处理多张候选提升吞吐，仍短于 maint_run 30min 重入锁。
+  maint_run mergequeue "cd \"\$REPO\" && TIDE_PREVIEW_JUDGE=\"\${TIDE_PREVIEW_JUDGE:-acceptance}\" TIDE_MERGE_QUEUE_MAIN_WT=\"\${TIDE_MERGE_QUEUE_MAIN_WT:-\$HOME/finddata/.mq-land-main}\" timeout \"\${TIDE_MERGE_QUEUE_CAP:-1500}\" node scripts/tide.mjs merge-queue --run --max \"\${TIDE_MERGE_QUEUE_MAX:-3}\" --push \"\${TIDE_MERGE_QUEUE_PUSH_REMOTE:-gitee}\" >> /tmp/tide-merge-queue.log 2>&1" 600
   TICK=$((TICK + 1))
   sleep 15
 done

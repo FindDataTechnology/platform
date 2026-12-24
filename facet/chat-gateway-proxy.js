@@ -32,6 +32,8 @@ export const CHAT_GATEWAY_REST_PREFIXES = [
   "/api/input-requests",
   "/api/actions",
   "/api/supply-annotations",
+  // Voice lane for the ACP chat composer: status + multipart transcription.
+  "/api/voice",
 ];
 
 export const CHAT_GATEWAY_TOKEN_TTL_SEC = 300;

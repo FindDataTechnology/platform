@@ -8,6 +8,30 @@ Structure and spacing are owned here; each site sets its colors through CSS vari
 
 No runtime dependencies besides React. Status always renders its label (color never carries meaning alone).
 
+## ChatComposer（`/`、`@`、附件、语音）
+
+`ChatComposer` 是宿主无关的组合输入框：文本输入、`/`/`@` 触发的弹出菜单（同步/异步数据源、键盘导航、IME 安全）、拖拽/粘贴/选择文件附件托盘（上传进度/失败重试/移除）、语音按钮状态机、发送/停止与 ARIA 都收在这一层；数据与副作用由宿主通过 props 注入，组件不读 store、不绑 transport。
+
+```tsx
+const attachments = useComposerAttachments({ upload });
+<ChatComposer
+  value={draft}
+  onChange={setDraft}
+  onSend={send}
+  onStop={stop}
+  sending={streaming}
+  triggerSources={[
+    { trigger: "/", items: commands, maxPerSection: 20 },
+    { trigger: "@", maxPerSection: 40, items: async (q, { signal }) => files(q, signal) },
+  ]}
+  attachments={{ items: attachments.items, onAddFiles: attachments.addFiles, onRemove: attachments.remove, onRetry: attachments.retry }}
+  voice={{ ...voiceState, onToggle: toggleVoice }}
+  footer={<span>状态行</span>}
+/>
+```
+
+纯函数 `findTriggerToken` / `filterMenuItems` / `scoreMenuQuery` / `applyCompletion` 与 hook `useComposerTriggers` / `useComposerAttachments` 也单独导出，供不渲染完整组件的宿主复用。样式类为 `.fd-chat-composer*`，随 `styles.css` 加载。
+
 ## Publishing
 
 Publishing goes through CI, not a manual `npm publish`: bump `version`, commit, tag `chat-kit-v<version>`, and push the tag to the public snapshot repo (`FindDataTechnology/platform`) — the private source repo cannot run Actions. A manual dispatch of `.github/workflows/chat-kit-publish.yml` dry-runs (`npm pack --dry-run`) unless you enter `publish` in `confirm`.

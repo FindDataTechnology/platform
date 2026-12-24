@@ -43,7 +43,21 @@ import {
   renderChangeFiles,
   renderChangeToDir,
 } from "./tide-change-render.mjs";
-import { planBuildableOf } from "./tide-drive.mjs";
+import {
+  archivedPhaseWritebacksOf,
+  candidateChangeIdsForPg,
+  ghostChangeSkips,
+  loadCandidateChangeRows,
+  pgIgniteChangeIds,
+  planBuildableOf,
+  planRound,
+  planRoundFromPg,
+  syncArchivedPhasesToPg,
+  writebackChangeOutcome,
+} from "./tide-drive.mjs";
+import { buildPullPlanFromPg, derivePlanModeOfChange, planEntryForPgChange } from "./lib/pull-plan.mjs";
+import { planForChangeFromRow } from "./tide-run-backlog.mjs";
+import { planCardSpecs } from "../server/tide-task-plan.js";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -702,5 +716,306 @@ test("1.3 批量渲染不补存量 change：盘上已有 proposal/tasks.md 的�
   } finally {
     db.close();
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+// ── 6. 1.3（tide-change-db-pull-plan）：PG 派生候选 / 无 change-level mode / 回写 ──
+
+function validTaskOf(changeId) {
+  return {
+    id: "1.1",
+    kind: "implement",
+    role: "tide-implementer",
+    change: changeId,
+    harness: "doubao",
+    files: ["lib/pg-derived.js"],
+    acceptance: [
+      { id: "gate-1", kind: "command-succeeds", command: "node --test scripts/test-x.mjs", cls: "codeable" },
+    ],
+    cls: "codeable",
+    priority: 5,
+  };
+}
+
+test("1.3 PG 派生调度：仅 PG planned 行无需渲染即可被 first_dispatch 发现并产出 pull-plan 条目", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "tide-change-pg-ignite-"));
+  const db = makeSqliteDb();
+  try {
+    await ensureChangesTable({ db });
+    await createChange(
+      {
+        changeId: "pg-ignite",
+        phase: "planned",
+        intent: PROPOSAL.replace(/demo-change/g, "pg-ignite"),
+        acceptance: {
+          scenarios: [],
+          tasks: [validTaskOf("pg-ignite")],
+          meta: { review_verify: "combined" },
+        },
+        filesUnion: ["lib/pg-derived.js"],
+      },
+      { db, now: () => 1000 },
+    );
+
+    // 旧实现（仅 readdir openspec/changes）：盘上没有目录 → 候选为空
+    const changesDir = path.join(tmp, "openspec/changes");
+    assert.equal(fs.existsSync(changesDir), false, "仅 PG 行不应要求盘上目录存在");
+
+    // 真实调度读面：候选从 PG changes 行派生
+    const rows = await loadCandidateChangeRows({ db });
+    assert.deepEqual(rows.map((r) => r.change_id), ["pg-ignite"]);
+    assert.deepEqual(candidateChangeIdsForPg({ pgRows: rows }), ["pg-ignite"]);
+
+    const ignite = pgIgniteChangeIds({ pgRows: rows, ledgerRegistered: new Set() });
+    assert.deepEqual(ignite, ["pg-ignite"], "仅 PG 立案行必须可被 first_dispatch 发现");
+
+    // 旧 ghost guard（不认 PG 行）会把它当 ghost 跳掉；新 guard 认 PG 候选
+    assert.deepEqual(
+      ghostChangeSkips(["pg-ignite"], { repoRoots: [tmp] }).map((s) => s.changeId),
+      ["pg-ignite"],
+      "旧实现：无目录 = ghost（红对照）",
+    );
+    assert.deepEqual(
+      ghostChangeSkips(["pg-ignite"], { repoRoots: [tmp], pgChangeIds: ["pg-ignite"] }),
+      [],
+      "PG changes 行在 → 不是 ghost",
+    );
+
+    // 无需 materialize / 渲染落盘：PG 行本身即可 buildable
+    const buildable = planBuildableOf("pg-ignite", { repo: tmp, pgRow: rows[0] });
+    assert.equal(buildable.ok, true, `仅 PG 行应直接 buildable：${JSON.stringify(buildable)}`);
+    assert.equal(buildable.source, "pg");
+    assert.equal(
+      fs.existsSync(path.join(tmp, "openspec/changes/pg-ignite")),
+      false,
+      "判据不得依赖手工渲染落盘",
+    );
+
+    // 真实 planner 入口：phase+零卡 → first_dispatch（不传任何 change-level mode）
+    const round = planRoundFromPg({ changeRows: rows, cardsByChange: new Map(), now: 5000 });
+    assert.deepEqual(round.launch.map((e) => `${e.changeId}|${e.mode}`), ["pg-ignite|first_dispatch"]);
+    assert.equal(round.launch[0].priority, 0);
+
+    // pull-plan builder 直接产出条目
+    const { entries } = buildPullPlanFromPg({ changes: rows, cardsByChange: new Map(), now: 6000 });
+    assert.deepEqual(entries.map((e) => `${e.changeId}|${e.mode}|${e.at}`), ["pg-ignite|first_dispatch|6000"]);
+  } finally {
+    db.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("1.3 pull-plan 无 change-level mode：同一份计划里 mode 由 PG phase + 卡面逐条派生（旧整拍 mode 标志红对照）", async () => {
+  const rows = [
+    {
+      change_id: "pg-planned",
+      phase: "planned",
+      acceptance: { tasks: [validTaskOf("pg-planned")] },
+      // 遗留脏字段不得决定 mode：不是 change-level 开关的判据
+      mode: "rework",
+      rework: true,
+    },
+    {
+      change_id: "pg-pool",
+      phase: "executing",
+      acceptance: { tasks: [validTaskOf("pg-pool")] },
+    },
+    {
+      change_id: "pg-rework",
+      phase: "executing",
+      acceptance: { tasks: [validTaskOf("pg-rework")] },
+    },
+    {
+      change_id: "pg-steward",
+      phase: "landing",
+      acceptance: { tasks: [validTaskOf("pg-steward")] },
+    },
+    {
+      change_id: "pg-archived",
+      phase: "archived",
+      acceptance: { tasks: [validTaskOf("pg-archived")] },
+    },
+    {
+      change_id: "pg-draft",
+      phase: "draft",
+      acceptance: { tasks: [validTaskOf("pg-draft")] },
+    },
+  ];
+  const cardsByChange = new Map([
+    ["pg-pool", [{ taskId: "bl-pg-pool--1.1", kind: "implement", status: "ready" }]],
+    ["pg-rework", [
+      { taskId: "bl-pg-rework--1.1", kind: "implement", status: "blocked" },
+      { taskId: "bl-pg-rework--review-verify", kind: "review", status: "blocked", gateVerdict: "block" },
+    ]],
+    ["pg-steward", [
+      { taskId: "bl-pg-steward--1.1", kind: "implement", status: "done" },
+      { taskId: "bl-pg-steward--merge", kind: "review", status: "ready" },
+    ]],
+  ]);
+
+  // 逐条派生（无 mode 入参）
+  const { launch, skip } = planRoundFromPg({ changeRows: rows, cardsByChange, now: 7000 });
+  const modeOf = new Map(launch.map((e) => [e.changeId, e.mode]));
+  assert.equal(modeOf.get("pg-planned"), "first_dispatch", "phase=planned 零卡 → first_dispatch（忽略遗留 mode:rework）");
+  assert.equal(modeOf.get("pg-pool"), "pool");
+  assert.equal(modeOf.get("pg-rework"), "rework");
+  assert.deepEqual(launch.find((e) => e.changeId === "pg-rework")?.redo, ["bl-pg-rework--1.1"]);
+  assert.equal(modeOf.get("pg-steward"), "steward");
+  assert.equal(modeOf.has("pg-archived"), false, "终态行不是候选");
+  assert.equal(modeOf.has("pg-draft"), false, "draft 行不是候选");
+  assert.ok(skip.some((s) => s.changeId === "pg-archived"));
+  assert.ok(skip.some((s) => s.changeId === "pg-draft"));
+
+  // 同一份计划四种 mode 并存（旧实现整条计划只能一个 mode 标志）
+  const { entries } = buildPullPlanFromPg({ changes: rows, cardsByChange, now: 7000 });
+  assert.deepEqual(
+    entries.map((e) => `${e.changeId}|${e.mode}`),
+    ["pg-steward|steward", "pg-planned|first_dispatch", "pg-rework|rework", "pg-pool|pool"],
+    "按 mode 等级排序，且每条 mode 独立派生",
+  );
+
+  // 旧实现红对照：整拍 rework 标志会拒掉 planned 零卡 change（它本该 first_dispatch）
+  const legacy = planRound({
+    changes: [{ changeId: "pg-planned", cards: [], archived: null, neverRegistered: true }],
+    rework: true,
+    firstDispatch: false,
+    steward: false,
+  });
+  assert.equal(legacy.launch.length, 0, "旧整拍 mode 标志把 planned/零卡点火饿死（红对照）");
+  assert.match(legacy.skip[0]?.reason ?? "", /rework/i);
+
+  // 纯派生函数独立可判
+  assert.equal(derivePlanModeOfChange({ phase: "planned", cards: [] }), "first_dispatch");
+  assert.equal(derivePlanModeOfChange({ phase: "archived", cards: [] }), null);
+  assert.equal(planEntryForPgChange({ changeId: "pg-pool", phase: "executing", cards: cardsByChange.get("pg-pool") }).mode, "pool");
+});
+
+test("1.3 旧文件缺失仍可调度：notes 残骸 / 无目录 → PG 行直接构造 plan，无需 materialize", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "tide-change-old-missing-"));
+  const db = makeSqliteDb();
+  try {
+    await ensureChangesTable({ db });
+    // 目录只剩 notes/ 残骸（旧文件缺失）
+    writeFiles(path.join(tmp, "openspec/changes/residue-pg"), {
+      "notes/verify-1.md": "# residue\n",
+    });
+    await createChange(
+      {
+        changeId: "residue-pg",
+        phase: "executing",
+        intent: PROPOSAL.replace(/demo-change/g, "residue-pg"),
+        acceptance: {
+          scenarios: [],
+          tasks: [validTaskOf("residue-pg")],
+          meta: { review_verify: "combined" },
+        },
+        filesUnion: ["lib/pg-derived.js"],
+      },
+      { db, now: () => 3000 },
+    );
+    await createChange(
+      {
+        changeId: "archived-pg",
+        phase: "archived",
+        intent: "# archived\n",
+        acceptance: { scenarios: [], tasks: [validTaskOf("archived-pg")] },
+      },
+      { db, now: () => 3100 },
+    );
+
+    const rows = await loadCandidateChangeRows({ db });
+    assert.deepEqual(rows.map((r) => r.change_id), ["residue-pg"]);
+    const row = rows[0];
+
+    // old red：不传 pgRow 时，旧实现判死（neither tasks.yaml nor tasks.md）
+    const oldCheck = planBuildableOf("residue-pg", { repo: tmp });
+    assert.equal(oldCheck.ok, false);
+    assert.match(oldCheck.reason, /neither tasks\.yaml nor tasks\.md/);
+
+    // new：PG 行直接 buildable，不写盘
+    const newCheck = planBuildableOf("residue-pg", { repo: tmp, pgRow: row });
+    assert.equal(newCheck.ok, true, JSON.stringify(newCheck));
+    assert.equal(fs.existsSync(path.join(tmp, "openspec/changes/residue-pg/tasks.yaml")), false, "不依赖 materialize 落盘");
+
+    // run-backlog 计划入口：从 PG 行直接构造 plan 并映射卡面
+    const plan = planForChangeFromRow(row, { changeId: "residue-pg" });
+    assert.ok(plan && plan.tasks.length === 1);
+    assert.equal(plan.source, "pg");
+    const specs = planCardSpecs({ plan, changeId: "residue-pg", taskIdPrefix: "bl" });
+    assert.ok(specs.length >= 1);
+    assert.equal(specs[0].taskId, "bl-residue-pg--1.1");
+    assert.equal(specs[0].acceptance.length, 1);
+
+    // 终态行不构造计划
+    assert.equal(planForChangeFromRow({ change_id: "archived-pg", phase: "archived", acceptance: { tasks: [validTaskOf("archived-pg")] } }), null);
+
+    // planner 入口按 phase + 卡面派生 pool
+    const poolCards = new Map([["residue-pg", [{ taskId: "bl-residue-pg--1.1", kind: "implement", status: "ready" }]]]);
+    const round = planRoundFromPg({ changeRows: rows, cardsByChange: poolCards, now: 8000 });
+    assert.deepEqual(round.launch.map((e) => `${e.changeId}|${e.mode}`), ["residue-pg|pool"]);
+  } finally {
+    db.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("1.3 landed/archive 状态推进写回 changes.phase 与 landed_sha（幂等、终态不回退）", async () => {
+  const db = makeSqliteDb();
+  try {
+    await ensureChangesTable({ db });
+    await createChange(
+      {
+        changeId: "wb-change",
+        phase: "planned",
+        intent: "# wb\n",
+        acceptance: { scenarios: [], tasks: [validTaskOf("wb-change")] },
+      },
+      { db, now: () => 1000 },
+    );
+
+    // landed 推进回写 phase + landed_sha
+    const landed = await writebackChangeOutcome("wb-change", "landed", { db, landedSha: "abc123def", now: () => 5000 });
+    assert.equal(landed.phase, "landed");
+    assert.equal(landed.landed_sha, "abc123def");
+    assert.equal(landed.updated_at, 5000);
+
+    // 幂等：同 phase 同 sha 重复写不再改 updated_at
+    const again = await writebackChangeOutcome("wb-change", "landed", { db, landedSha: "abc123def", now: () => 5500 });
+    assert.equal(again.updated_at, 5000);
+
+    // 归档推进：盘上已归档而 PG 仍 landed → 纯选择器 + 真实回写入口
+    const rowBefore = await getChange("wb-change", { db });
+    assert.deepEqual(
+      archivedPhaseWritebacksOf([rowBefore], { isArchived: (id) => id === "wb-change" }),
+      [{ changeId: "wb-change", phase: "archived" }],
+    );
+    const written = await syncArchivedPhasesToPg({
+      pgRows: [rowBefore],
+      isArchived: (id) => id === "wb-change",
+      db,
+      now: () => 6000,
+    });
+    assert.equal(written.length, 1);
+    const archived = await getChange("wb-change", { db });
+    assert.equal(archived.phase, "archived");
+    assert.equal(archived.landed_sha, "abc123def", "archived 回写保留 landed_sha");
+
+    // 终态不回退：后到的 landed 回写不把 archived 退回 landed，但 landed_sha 保底更新
+    const late = await writebackChangeOutcome("wb-change", "landed", { db, landedSha: "fff999", now: () => 7000 });
+    assert.equal(late.phase, "archived");
+    assert.equal(late.landed_sha, "fff999");
+
+    // 仅 PG 行（尚无 changes 行）推进时也能建行回写
+    const created = await writebackChangeOutcome("pg-landed-only", "landed", { db, landedSha: "deadbeef", now: () => 8000 });
+    assert.equal(created.change_id, "pg-landed-only");
+    assert.equal(created.phase, "landed");
+    assert.equal(created.landed_sha, "deadbeef");
+
+    // 归档状态连写幂等
+    const a2 = await writebackChangeOutcome("pg-landed-only", "archived", { db, now: () => 8100 });
+    assert.equal(a2.phase, "archived");
+    assert.equal(a2.landed_sha, "deadbeef");
+  } finally {
+    db.close();
   }
 });

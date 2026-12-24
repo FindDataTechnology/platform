@@ -765,7 +765,9 @@ export function createDefaultLand({ repoDir = REPO_ROOT, exec = execFileSync, en
 
 export const MERGE_CARD_SUFFIX = "--merge";
 /** Merge-card statuses that mean "this change is waiting to land". */
-export const MERGE_CARD_OPEN_STATUSES = Object.freeze(["ready", "offered", "blocked", "failed"]);
+export const MERGE_CARD_OPEN_STATUSES = Object.freeze(["ready", "offered", "blocked", "failed", "queued"]);
+/** Non-merge statuses that need no more implementation work (cancelled is terminal for superseded duplicate cards). */
+export const NON_MERGE_TERMINAL_STATUSES = Object.freeze(["done", "cancelled"]);
 
 export function mergeCardIdOf(changeId) {
   const id = String(changeId ?? "").trim();
@@ -801,8 +803,8 @@ export function deliveryRefFor(changeId) {
  * Pure discovery over ledger card rows. A change is landing-ready when
  *
  *   · its merge placeholder `bl-<change>--merge` exists and is still open
- *     (ready / offered / blocked / failed), and
- *   · EVERY non-merge card of the change is `done`.
+ *     (ready / offered / blocked / failed / queued), and
+ *   · EVERY non-merge card of the change is terminal (`done` or `cancelled`).
  *
  * Skipped changes are returned WITH a reason and the offending cards — a
  * silently dropped change is how a 47-card merge backlog becomes invisible.
@@ -840,7 +842,7 @@ export function landingReadyChangesOf(rows = []) {
       });
       continue;
     }
-    const pending = group.cards.filter((card) => card.status !== "done");
+    const pending = group.cards.filter((card) => !NON_MERGE_TERMINAL_STATUSES.includes(card.status));
     if (pending.length > 0) {
       skips.push({
         changeId: group.changeId,
@@ -1119,7 +1121,7 @@ export async function runMergeQueueTick({
   const queueable = [];
 
   for (const candidate of discovery.candidates) {
-    if (queueable.length + alreadyLanded.length + planned.length >= cap) {
+    if (queueable.length + planned.length >= cap) {
       skipped.push({ changeId: candidate.changeId, reason: "round_cap" });
       continue;
     }

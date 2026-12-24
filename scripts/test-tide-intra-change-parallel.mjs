@@ -330,9 +330,12 @@ test("接线：runner 在交付提交之后、前滚 main 之前真调小步集�
     "runner 必须直接接入小步合入器（不是只活在 lib 里，也不在接线处重造一份判定）",
   );
   const integrateIdx = pumpSrc.indexOf("const integrated = integrateDelivery({");
-  const landIdx = pumpSrc.indexOf("await landTaskDelivery({");
+  const landIdx = pumpSrc.indexOf("landTaskDelivery({");
   assert.ok(integrateIdx > 0, "runner 必须有小步集成接线块");
   assert.ok(landIdx > integrateIdx, "小步集成必须排在前滚 main 之前（批内先合，收口再落 main）");
+  assert.match(pumpSrc, /await Promise\.all\(toDispatch\.map\(\(task\) => dispatchOneCard\(task\)\)\)/, "同 change admitted 卡必须真并发派发（Promise.all），不能顺序 await");
+  assert.match(pumpSrc, /workbenchRef: dispatchConcurrent \?/, "并发派卡的 claim workbenchRef 必须按卡区分，否则 workbench_busy 会误挡");
+  assert.match(pumpSrc, /withLandingLock\(\(\) => landTaskDelivery\(/, "并发落 main 必须经 landing 串行锁");
   assert.ok(
     pumpSrc.includes("blockTaskForIntegrationConflict(task.taskId"),
     "冲突必须走台账写面把该卡标 blocked（不是只打印一行）",

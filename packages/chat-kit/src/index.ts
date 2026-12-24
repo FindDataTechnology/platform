@@ -89,3 +89,50 @@ export type {
 } from "./window-session.js";
 export { Try } from "./try.js";
 export type { TryTarget, TryTargetKind, TryIntent } from "./try.js";
+export { ChatComposer } from "./composer/ChatComposer.js";
+export type {
+  ChatComposerAttachmentsProps,
+  ChatComposerProps,
+  ChatComposerVoiceProps,
+} from "./composer/ChatComposer.js";
+export { ComposerTriggerMenu } from "./composer/ComposerTriggerMenu.js";
+export type { ComposerTriggerMenuProps } from "./composer/ComposerTriggerMenu.js";
+export { ComposerAttachmentTray } from "./composer/ComposerAttachmentTray.js";
+export type { ComposerAttachmentTrayProps } from "./composer/ComposerAttachmentTray.js";
+export { ComposerVoiceButton } from "./composer/ComposerVoiceButton.js";
+export type { ComposerVoiceButtonProps } from "./composer/ComposerVoiceButton.js";
+export { useComposerTriggers } from "./composer/useComposerTriggers.js";
+export type {
+  ComposerTriggerMenuState,
+  UseComposerTriggersOptions,
+} from "./composer/useComposerTriggers.js";
+export { useComposerAttachments } from "./composer/useComposerAttachments.js";
+export type {
+  UseComposerAttachmentsOptions,
+  UseComposerAttachmentsResult,
+} from "./composer/useComposerAttachments.js";
+export {
+  applyCompletion,
+  buildMenuSections,
+  clampHighlight,
+  filterMenuItems,
+  findTriggerToken,
+  matchesMenuQuery,
+  moveHighlight,
+  scoreMenuQuery,
+} from "./composer/composer-trigger.js";
+export type {
+  ChatComposerLabels,
+  ComposerAttachmentAdapter,
+  ComposerAttachmentItem,
+  ComposerAttachmentUploadContext,
+  ComposerAttachmentUploadResult,
+  ComposerMenuItem,
+  ComposerMenuItems,
+  ComposerMenuQueryContext,
+  ComposerMenuSection,
+  ComposerMenuSource,
+  ComposerTriggerToken,
+  ComposerVoicePhase,
+  ComposerVoiceState,
+} from "./composer/types.js";
