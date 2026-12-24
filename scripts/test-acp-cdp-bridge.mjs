@@ -96,3 +96,27 @@ test("session/cancel → stopReason cancelled", async () => {
   assert.equal(pr.result.stopReason, "cancelled");
   b.child.kill();
 });
+
+test("TIDE_ACP_CDP_DOUBAO_ENTRY：用当前 node 执行 JS entry（Windows 上 spawn .cmd 被拦的替代路径）", async () => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acp-cdp-entry-"));
+  const entry = path.join(dir, "fake-doubao-entry.mjs");
+  // strip node/script argv → 模拟 doubao-cli：读 argv 里 -- 之后的 prompt，输出 sessions create 的 JSON 形状
+  fs.writeFileSync(entry, `const i = process.argv.indexOf("--"); const p = i >= 0 ? process.argv[i + 1] : ""; console.log(JSON.stringify({ status: "completed", reply: { role: "assistant", text: "ENTRY-OK:" + p } }));\n`);
+  const b = startBridge({ TIDE_ACP_CDP_TRANSPORT: "doubao", TIDE_ACP_CDP_DOUBAO_ENTRY: entry, TIDE_ACP_CDP_DOUBAO_BIN: "doubao-does-not-exist" });
+  try {
+    b.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
+    await b.waitFor((m) => m.id === 1);
+    b.send({ jsonrpc: "2.0", id: 2, method: "session/new", params: { cwd: "/tmp", mcpServers: [] } });
+    const nr = await b.waitFor((m) => m.id === 2);
+    b.send({ jsonrpc: "2.0", id: 3, method: "session/prompt", params: { sessionId: nr.result.sessionId, prompt: [{ type: "text", text: "hello-entry" }] } });
+    const pr = await b.waitFor((m) => m.id === 3);
+    assert.equal(pr.result.stopReason, "end_turn");
+    const chunk = b.lines.find((m) => m.method === "session/update" && m.params?.update?.sessionUpdate === "agent_message_chunk");
+    assert.equal(chunk.params.update.content.text, "ENTRY-OK:hello-entry");
+  } finally {
+    b.child.kill();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

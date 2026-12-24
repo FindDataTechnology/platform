@@ -5,6 +5,8 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 
 const DOUBAO_BIN = process.env.TIDE_ACP_CDP_DOUBAO_BIN || "doubao";
+// Windows/跨平台：若给出 JS entry（doubao-cli 的 bin/doubao.mjs），用当前 node 执行它（Windows 上 spawn .cmd 被 Node 22 拦截）。
+const DOUBAO_ENTRY = process.env.TIDE_ACP_CDP_DOUBAO_ENTRY || "";
 const TIMEOUT_SEC = Number(process.env.TIDE_ACP_CDP_TIMEOUT_SEC || 1800);
 const TRANSPORT = process.env.TIDE_ACP_CDP_TRANSPORT || "doubao";
 const FAKE_REPLY = process.env.TIDE_ACP_CDP_FAKE_REPLY || "pong";
@@ -45,7 +47,9 @@ function doubaoTransport(text, cwd, signal) {
       "--json",
       "--", text,
     ];
-    const child = spawn(DOUBAO_BIN, args, { stdio: ["ignore", "pipe", "pipe"] });
+    const spawnCmd = DOUBAO_ENTRY ? process.execPath : DOUBAO_BIN;
+    const spawnArgs = DOUBAO_ENTRY ? [DOUBAO_ENTRY, ...args] : args;
+    const child = spawn(spawnCmd, spawnArgs, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     let out = "";
     let err = "";
     let done = false;

@@ -1,15 +1,15 @@
 # facet work 多节点执行面 runbook（三台 WinServer）
 
 > 归属：`facet-work-multi-node`（facet 层，pack 无关）。共享账本、节点身份/心跳、按租约领取与回收都做在 `packages/facet-kernel/src/work*.js` 与 `facet/cli/work-commands.mjs`；Tide、值守 duty、定时任务与任何 pack 只是消费方。
-> 核实时间：2026-12-25。
+> 核实时间：2026-12-25（含当日晚 CDP 通道实测，见 §8、§9.1）。
 
 ## 1. 拓扑
 
 | 节点 id | 机器 | 公网 IP | Tailscale（100.64.0.0/10） | 备注 |
 |---|---|---|---|---|
-| `win-xinru2` | Tencent WinServer 2025（4C/4G） | 134.175.147.84 | `100.64.0.19` 直连 | 有 doubao CLI 2.41.1（**未登录**），设了 `FACET_WORK_ACP_SPEC` |
-| `win-xinru3` | Tencent WinServer 2025（4C/4G） | 111.230.147.208 | `100.64.0.7` 直连 | 无 doubao CLI（仅 Doubao 桌面端 + Marvis） |
-| `win-chengsi` | Tencent WinServer 2025（4C/4G） | 124.220.7.175 | Tailscale 服务在跑但 **Logged out** | 经 Mac 侧 SSH 反向隧道连 PG；C 盘空间紧（~1.2GB free） |
+| `win-xinru2` | Tencent WinServer 2025（4C/4G） | 134.175.147.84 | `100.64.0.19` 直连 | harness = `doubao-cdp`（Doubao 桌面端 CDP 9225 + doubao-cli 0.23.4 + `acp-cdp-bridge.mjs`，见 §8.1） |
+| `win-xinru3` | Tencent WinServer 2025（4C/4G） | 111.230.147.208 | `100.64.0.7` 直连 | harness = `doubao-cdp`（同 xinru2；Doubao profile「工作」） |
+| `win-chengsi` | Tencent WinServer 2025（4C/4G） | 124.220.7.175 | Tailscale 服务在跑但 **Logged out** | harness = `marvis-cdp`（Marvis 桌面端 CDP 9223 + `agui_bridge.py` 18790 + `acp-marvis-bridge.mjs`，见 §8.2）；经 Mac 侧 SSH 反向隧道连 PG；C 盘空间紧（~1.2GB free） |
 
 共享账本（PG）在 **Mac** 本机 PostgreSQL 17：`100.64.0.2:5432`，role `fleetwork`，库 `facet_work`，schema `fleet`，表 `work_tasks / work_leases / work_records / work_nodes`。连接串只在 `finddata/secrets/facet-work-pg.env`（`FACET_WORK_PG_URL=postgres://fleetwork:<pw>@100.64.0.2:5432/facet_work?schema=fleet`；使用 `set -a; . …/facet-work-pg.env; set +a`）。
 
@@ -60,8 +60,8 @@ cd facet/cli && npm pack --pack-destination /tmp   # → finddatatechnology-face
 |---|---|---|---|
 | `FACET_WORK_STORE_URL` | `postgres://fleetwork:<pw>@100.64.0.2:5432/facet_work?schema=fleet`（直连 Mac tailnet） | 同左（直连 100.64.0.2） | `postgres://fleetwork:<pw>@127.0.0.1:15432/facet_work?schema=fleet`（隧道；命中 127.0.0.1 trust） |
 | `FACET_WORK_NODE` | `win-xinru2` | `win-xinru3` | `win-chengsi` |
-| `FACET_WORK_CAPABILITIES` | `windows` | `windows` | `windows` |
-| `FACET_WORK_ACP_SPEC` | `{"command":"C:\\Users\\Administrator\\AppData\\Local\\doubao_cli\\app\\current\\doubao.exe","args":["acp","serve","-y"],"harness":"doubao"}` | — | — |
+| `FACET_WORK_CAPABILITIES` | `windows,doubao-cdp` | `windows,doubao-cdp` | `windows,marvis-cdp` |
+| `FACET_WORK_ACP_SPEC` | `harness:"doubao-cdp"`，`C:\facet\node\node.exe C:\facet\bridges\acp-doubao-cdp-bridge.mjs`（全文见 §8.1） | 同左（`harness:"doubao-cdp"`） | `harness:"marvis-cdp"`，`C:\facet\node\node.exe C:\facet\bridges\acp-marvis-bridge.mjs`（全文见 §8.2） |
 
 - `FACET_WORK_ACP_SPEC` 为什么需要：`server/acp-local-harnesses.js` 的 `resolveEntrypoint` 按 `PATH.split(":")` 切分（Windows 是 `;`）且 INSTALL_PATHS 是 POSIX 路径，catalog 找不到 `doubao.exe`；env spec 可绕过且不改代码。
 
@@ -116,11 +116,34 @@ env   : FACET_WORK_STORE_URL / FACET_WORK_NODE / FACET_WORK_CAPABILITIES / FACET
 Mac 侧读面：`set -a; . finddata/secrets/facet-work-pg.env; set +a; node facet/cli/dist/facet.js work nodes --store "$FACET_WORK_PG_URL" --json`。注意 `work nodes` 不带 `--json` 时输出非 JSON 文本。
 共享表在 PG 里可直接查：`psql "postgres://…@100.64.0.2:5432/facet_work" -c "select kind, task_id, left(json::text,300) from fleet.work_records order by seq desc limit 10"`（psql 不认 `?schema=` URL 参数，去掉查询串，表名前缀 `fleet.`）。
 
-## 8. harness 登录（每机各自）
+## 8. harness 通道（CDP 桥：doubao-cdp / marvis-cdp）
 
-- `win-xinru2`：`C:\Users\Administrator\AppData\Local\doubao_cli\app\current\doubao.exe`（@bytedance/doubao-cli 2.41.1）。`doubao auth status` → exit 4 `login_required`；`doubao login --qr=png` 在约 20s 后输出 `QR_IMAGE=…\qrcode.png` 并阻塞等待「请使用豆包移动端扫码并确认」——**只能本人手机扫码**，二维码会过期。登录成功前，harness 卡会以 `ACP Authentication required: Run doubao login in a terminal and reconnect.` 结算为 `predicate_failed`（这是真实结果，不是假成功）。doubao CLI 输出是 GBK（PowerShell 读 bytes 后按 codepage 936 解码）。
-- `win-xinru3` / `win-chengsi`：没有 doubao CLI；Doubao 桌面端与 Marvis（`%LOCALAPPDATA%\Marvis`、`%APPDATA%\marvis`）无 facet harness adapter。要用 harness 需先装 doubao CLI 并登录。
-- 登录后验证：`facet work run-now fleet-smoke-3 --space fleet-smoke`（或声明新卡后 `tick --once`）→ `settled: {state:"committed"|…}`，`work ledger --task <id>` 出 run 行。
+三台都不依赖 ACP 原生 CLI 的登录态。facet work 的 harness 只认 ACP stdio，所以每台放一个本地桥（仓库 `scripts/acp-*.mjs`）把 ACP `session/prompt` 翻成桌面端 CDP 通道，再以 `FACET_WORK_ACP_SPEC.harness` 名路由：卡 `input.harness` 与 `spec.harness` 不一致 → `UNKNOWN_HARNESS`；`requires.capabilities` 为 all-match，节点能力带上 `doubao-cdp` / `marvis-cdp` 即被路由。
+
+### 8.1 doubao-cdp（win-xinru2 / win-xinru3）
+
+- 桌面端：`C:\doubao-cdp.cmd` → `Doubao.exe --remote-debugging-port=9225`，由计划任务 `DoubaoLaunch`（Administrator / Interactive，session 2）拉起；`/json/list` 应有 `doubao://doubao-background/` 与 `doubao://doubao-chat/chat`。**必须交互式计划任务启动**：SSH 里 `Start-Process` 起的 Doubao 会随 SSH 会话退出被杀。重启后首个数分钟「本地电脑」runtime 处于 `UPDATING / INSTALLING_SYSTEM_SKILLS`（`window.neotix.taskMode.runtime.queryRuntimeInfo({env:true})`，用 `C:\facet\cdp-eval.mjs` 查），变 `READY` 前 `sessions create --runtime local` 报 `Doubao local runtime is not ready`。
+- 客户端 CLI：`doubao-cli 0.23.4`（Fullstop000/doubao-cli，`/tmp/doubao-cli-0.23.4.tgz` 4.3MB，自带 node_modules），解压到 `C:\facet\doubao-cli-dist\doubao-cli`，入口 `bin\doubao.mjs`。**不要**用 `C:\Users\Administrator\AppData\Local\doubao_cli\app\current\doubao.exe`（@bytedance/doubao-cli 2.41.1，ACP 登录未完成，会 `ACP Authentication required`）。
+- 桥：`scripts/acp-cdp-bridge.mjs` → `C:\facet\bridges\acp-doubao-cdp-bridge.mjs`；给了 `TIDE_ACP_CDP_DOUBAO_ENTRY`（JS entry）就用 `process.execPath` 跑它（Windows 上 Node 22 `spawn` `.cmd` 会被 EINVAL 拦），其余协议与 Mac 版一致。
+- `FACET_WORK_ACP_SPEC`（Machine + User 两级都要写；`work up` 读 env `FACET_WORK_CAPABILITIES`，改后 `schtasks /end /tn FacetWorkNode` → 杀 `*work up*` node → `schtasks /run /tn FacetWorkNode`）：
+
+```json
+{"command":"C:\\facet\\node\\node.exe","args":["C:\\facet\\bridges\\acp-doubao-cdp-bridge.mjs"],"cwd":"C:\\facet\\ws\\fleet","env":{"DOUBAO_CDP_ENDPOINT":"http://127.0.0.1:9225","DOUBAO_DATA_DIR":"C:\\Users\\Administrator\\AppData\\Local\\Doubao\\User Data","DOUBAO_CLI_CONFIG_DIR":"C:\\facet\\doubao-cli-config","TIDE_ACP_CDP_DOUBAO_ENTRY":"C:\\facet\\doubao-cli-dist\\doubao-cli\\bin\\doubao.mjs","TIDE_ACP_CDP_TIMEOUT_SEC":"600"},"harness":"doubao-cdp"}
+```
+
+- `DOUBAO_DATA_DIR` 必须指到 `...\Doubao\User Data`（`Local State` 在那儿，否则 `doubao status` 报 ENOENT；`doubao-cli` 0.23.4 的 `status.appPath/installed` 字段在 Windows 上仍硬编码 macOS 路径，不影响 `cdp status` / `sessions create`）。
+- 上游限流：Doubao 桌面对话额度紧，短窗口连发会 `710022004 rate limited`，卡结算为 `predicate_failed`（error 原文 `ACP doubao transport failed (rc=1): {... "error": 710022004, "message": "Doubao chat completion failed: 710022004 rate limited"}`）；这是服务端限流，不是桥/CDP 故障。
+
+### 8.2 marvis-cdp（win-chengsi）
+
+- Marvis 桌面端三台本来就带 `--remote-debugging-port=9223`；但只有 **win-chengsi** 装了 `C:\marvis-proxy\tools\agui_bridge.py`（计划任务 `MarvisBridge` → `C:\marvis-proxy\start-bridge.cmd`，env `AGUI_CDP_PORT=9223 AGUI_BRIDGE_PORT=18790 AGUI_MAX_CONC=4 AGUI_TIMEOUT=180`）：经 CDP 9223 在渲染进程调 `window.marvis.getServicePorts()` 拿本机 gateway（10123）token，再走 ws `agent.run`；对外 `GET /health`、`GET /v1/models`（id `marvis-agent`）、`POST /v1/chat/completions`（OpenAI 兼容，支持 stream/non-stream）。`C:\marvis-proxy` 本体（serve.py，8088）不是 CDP 通道。
+- 桥：`scripts/acp-marvis-bridge.mjs` → `C:\facet\bridges\acp-marvis-bridge.mjs`；`session/prompt` → `POST $TIDE_ACP_MARVIS_URL/v1/chat/completions`（`model:"marvis-agent"`，非流式），取 `choices[0].message.content` 发 `agent_message_chunk` 再 `end_turn`。env：`TIDE_ACP_MARVIS_URL`、`TIDE_ACP_MARVIS_MODEL`、`TIDE_ACP_MARVIS_TIMEOUT_SEC`、`TIDE_ACP_MARVIS_TRANSPORT`(http|fake)、`TIDE_ACP_MARVIS_FAKE_REPLY`。
+- `FACET_WORK_ACP_SPEC`：`{"command":"C:\\facet\\node\\node.exe","args":["C:\\facet\\bridges\\acp-marvis-bridge.mjs"],"cwd":"C:\\facet\\ws\\fleet","env":{"TIDE_ACP_MARVIS_URL":"http://127.0.0.1:18790/v1/chat/completions","TIDE_ACP_MARVIS_MODEL":"marvis-agent","TIDE_ACP_MARVIS_TIMEOUT_SEC":"600"},"harness":"marvis-cdp"}`。
+- 要在 xinru2/xinru3 上开 marvis-cdp：从 chengsi 拷 `C:\marvis-proxy\tools\agui_bridge.py` + Python 依赖、建 `MarvisBridge` 任务（`start-bridge.cmd`），再把桥与 spec 部署过去（本轮未做）。
+
+### 8.3 桥探针（不经 facet）
+
+`node C:\facet\cdp-test\bridge-probe.mjs <command> <args...>`（env `PROBE_TEXT` / `PROBE_TMO`）走一遍 ACP initialize → session/new → prompt → 读 `session/update` chunk 与 stopReason；xinru2 实测 chunk `DB-BRIDGE-77` + `end_turn`，chengsi 实测 chunk `MV-BRIDGE-88` + `end_turn`。
 
 ## 9. 实证记录（2026-12-25，facet 0.5.6 重打包重装后）
 
@@ -129,6 +152,15 @@ Mac 侧读面：`set -a; . finddata/secrets/facet-work-pg.env; set +a; node face
 3. `fleet-smoke-2` / `fleet-smoke-3`：只 `win-xinru2` tick → `triggers:1` → `settled: predicate_failed / executor:"harness"`；PG `fleet.work_records` 四行：evidence（`facts.harness="doubao"`，error `ACP Authentication required…`）、ledger（`fleet-smoke-3:1`, outcome `fail`）、run（`predicate_failed`）、settlement（`one_shot`）。
    —— 节点领取 → doubao ACP 会话启动 → 认证闸 → 证据/台账/结算整链已真机跑通；**唯一缺口是 doubao CLI 未登录**。
 
+### 9.1 CDP 通道（doubao-cdp / marvis-cdp）
+
+1. 桥直连探针：xinru2 doubao-cdp → chunk `DB-BRIDGE-77` + `end_turn`；chengsi marvis-cdp → chunk `MV-BRIDGE-88` + `end_turn`。
+2. `cdp-doubao-1`（win-xinru2，输出含 `DB-FACET-4711`）与 `cdp-marvis-1`（win-chengsi，输出含 `MV-FACET-5823`）同轮 due 21:46:38Z：两机各自 tick 领取并 `committed`。evidence `facts.harness="doubao-cdp"|"marvis-cdp"`、`evidence.stopReason="end_turn"`；acceptance `output-contains` + `command-succeeds` → verdict `pass` → ledger `tool:"harness" outcome:"pass"`。
+3. 4 张并发（due 21:49:52Z）：`cdp-doubao-2/3`（`DB-FACET-6202/6203`）被 win-xinru2 同一 tick 连续吃完，`cdp-marvis-2/3`（`MV-FACET-7302/7303`）被 win-chengsi 吃完，4/4 `committed`；轮询可见 21:50:02Z 时 doubao-2 `committed` / doubao-3 `working`，21:50:13Z 时 marvis-2 `committed` / marvis-3 `working` —— doubao-cdp × marvis-cdp 两机真并发。
+4. `cdp-doubao-4..7`（due 21:51:43Z，4 张突发）全部 `predicate_failed`，error `ACP doubao transport failed (rc=1): ... 710022004 rate limited`（上游限流，链路本身正常）。
+5. `cdp-doubao-8/9`（due 21:54:27Z）由 win-xinru3 在 21:54:49Z tick 同时领取（日志 `triggers:["cdp-doubao-8","cdp-doubao-9"]`，同轮 `settled`），两张同样 `710022004 rate limited` → `predicate_failed`：win-xinru3 的 Doubao CDP 9225 → 本地电脑 runtime → doubao-cli → 桥 → facet 领取/结算整链已打通到模型，仅被上游限流挡在未 `committed`。
+6. **win-xinru3 的 `710022004` 定性：账号/额度层面，不是链路问题。** 同一分钟对照：22:00:47Z xinru2 单发桥探针回「可用」；22:01:28Z xinru3 单发仍 `710022004 rate limited`（xinru3 本轮 3 次尝试 21:54:49Z / 22:00:19Z / 22:01:28Z 全错，其中 22:00:19Z 距上次空闲 5.5 分钟）。账号不同：xinru2 用 `Profile 2 / 用户90433498652`（user_id `780027388771867`，cachedSessions 78），xinru3 只有 `Default / 工作`（账号 `用户909354`，user_id `401736126968904`，cachedSessions 22）。`doubao usage --json`（xinru3）：`标准套餐` `monthly_quota` 2,100/2,100 `exhausted:true`（resetsAt `2026-12-27T12:16:52Z`），活动赠送 3,900 用 3,700；xinru2 的 usage 也显示 exhausted 但调用仍可用（`免费体验` 9,342/9,342），说明 usage 读面与放行口径不完全一致，**以实测为准**。要把「三台同一时刻三机全 committed」补上：给 xinru3 换一个有可用额度的 Doubao 账号（或等额度重置）。
+
 ## 10. 排障
 
 - SSH `Permission denied` 频繁出现：连续 scp/ssh 太密，等 20–30s 再试。
@@ -136,3 +168,8 @@ Mac 侧读面：`set -a; . finddata/secrets/facet-work-pg.env; set +a; node face
 - Windows 脚本中文输出乱码：脚本头 `[Console]::OutputEncoding=[Text.Encoding]::UTF8`；bash 侧别对含多字节的串用 `cut -c`（会 Illegal byte sequence）。PS1 文件避免写中文（Windows PowerShell 5.1 无 BOM 按 ANSI 读）。
 - `facet work nodes` 输出解析失败：加 `--json`。
 - 三台 C 盘空间：chengsi-srv 仅 ~1.2GB free，装包前先清 `C:\facet\node056*`、`C:\facet\stage056` 等废弃目录（`C:\fd` 是别人的微信开发者工具，勿删）。
+- Doubao 本地电脑 runtime 查状态：`node C:\facet\cdp-eval.mjs 9225 doubao-chat "<expr>"` 轮询 `window.neotix.taskMode.runtime.queryRuntimeInfo({env:true})`（别写 `.chain.queryRuntimeInfo`，会 `ShellError: No such method!`）；`status:"READY"` 前发的会话会报 `local runtime is not ready`。
+- `doubao-cli` 0.23.4 在 Windows 上 `status` 报 `Local State` ENOENT → `DOUBAO_DATA_DIR` 指 `C:\Users\Administrator\AppData\Local\Doubao\User Data`。
+- `ACP doubao transport failed (rc=1) ... 710022004 rate limited` → 上游账号侧限流/额度（非桥/CDP）：先用 `doubao usage --json`（`--platform doubao`，`--platform work` 在该端点会报 `CDP endpoint ... does not belong to DoubaoWork`）和 `doubao profiles --json` 看该机账号与额度，再换号或等重置；多卡同时到期时 doubao 节点会一把连领多张，测试时错开 due 或单发。
+- `work ledger` 行 `latency:0`、`startedAt==endedAt` 是观察到的现状，勿据此判并发；哪台领了哪张看 `work-node.log` 的 `triggers`/`settled`。
+- tick 相位（UTC）：xinru2 ≈ :24/:54，xinru3 ≈ :19/:49，chengsi ≈ :08/:38（每 30s 一拍，重启后变化，由日志最新 `at` 反推）；要让某台先领，把 `cadence.at` 设在该台 tick 前 1–2s。
