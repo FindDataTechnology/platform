@@ -337,6 +337,193 @@ export async function listAcpDraftFiles(
   return Array.isArray(body.files) ? body.files : [];
 }
 
+
+// ── Workspace panel types & API (files, Git, command terminal) ──────────────
+export interface AcpWorkspaceTreeEntry {
+  name: string;
+  path: string;
+  kind: "dir" | "file";
+  size: number | null;
+  mtimeMs: number;
+}
+
+export interface AcpWorkspaceTreeResponse {
+  root: string;
+  path: string;
+  entries: AcpWorkspaceTreeEntry[];
+}
+
+export interface AcpWorkspaceFileInfo {
+  path: string;
+  name: string;
+  size: number;
+  mtimeMs: number;
+  kind: "text" | "image" | "binary" | "too_large";
+  mime?: string;
+  language?: string;
+  text?: string;
+  rawUrl?: string;
+  maxBytes?: number;
+}
+
+export interface AcpWorkspaceSaveResult {
+  path: string;
+  size: number;
+  mtimeMs: number;
+}
+
+export interface AcpGitFile {
+  path: string;
+  oldPath?: string | null;
+  index: string;
+  worktree: string;
+  status: string;
+}
+
+export interface AcpGitHead {
+  hash: string;
+  subject: string;
+  author?: string;
+  date?: string;
+}
+
+export interface AcpGitStatus {
+  cwd?: string;
+  isRepo: boolean;
+  repoRoot?: string;
+  branch?: string | null;
+  detached?: boolean;
+  upstream?: string | null;
+  ahead?: number;
+  behind?: number;
+  files?: AcpGitFile[];
+  head?: AcpGitHead | null;
+}
+
+export interface AcpGitDiffResponse {
+  isRepo: boolean;
+  repoRoot?: string;
+  path?: string;
+  unstagedDiff?: string;
+  stagedDiff?: string;
+  untrackedDiff?: string;
+  truncated?: boolean;
+  binary?: boolean;
+}
+
+export interface AcpGitCommitResult {
+  ok: boolean;
+  commit: AcpGitHead;
+  status: AcpGitStatus;
+}
+
+export async function getAcpWorkspaceTree(
+  cwd: string,
+  dirPath = "",
+  signal?: AbortSignal,
+): Promise<AcpWorkspaceTreeResponse> {
+  const params = new URLSearchParams({ cwd });
+  if (dirPath) params.set("path", dirPath);
+  return requestJson<AcpWorkspaceTreeResponse>(`/api/acp-chat/workspace/tree?${params.toString()}`, { signal });
+}
+
+export function readAcpWorkspaceFile(cwd: string, filePath: string, signal?: AbortSignal): Promise<AcpWorkspaceFileInfo> {
+  const params = new URLSearchParams({ cwd, path: filePath });
+  return requestJson<AcpWorkspaceFileInfo>(`/api/acp-chat/workspace/file?${params.toString()}`, { signal });
+}
+
+export function saveAcpWorkspaceFile(
+  cwd: string,
+  filePath: string,
+  text: string,
+  baseMtimeMs: number,
+): Promise<AcpWorkspaceSaveResult> {
+  return requestJson<AcpWorkspaceSaveResult>("/api/acp-chat/workspace/file", {
+    method: "PUT",
+    body: JSON.stringify({ cwd, path: filePath, text, baseMtimeMs }),
+  });
+}
+
+export function getAcpGitStatus(cwd: string, signal?: AbortSignal): Promise<AcpGitStatus> {
+  const params = new URLSearchParams({ cwd });
+  return requestJson<AcpGitStatus>(`/api/acp-chat/workspace/git?${params.toString()}`, { signal });
+}
+
+export function getAcpGitDiff(cwd: string, filePath: string, signal?: AbortSignal): Promise<AcpGitDiffResponse> {
+  const params = new URLSearchParams({ cwd, path: filePath });
+  return requestJson<AcpGitDiffResponse>(`/api/acp-chat/workspace/git/diff?${params.toString()}`, { signal });
+}
+
+export interface AcpGitStageResponse {
+  ok: boolean;
+  action: "stage" | "unstage";
+  paths: string[];
+  status: AcpGitStatus;
+}
+
+export function stageAcpGitPaths(
+  cwd: string,
+  paths: string[],
+  action: "stage" | "unstage",
+): Promise<AcpGitStageResponse> {
+  return requestJson<AcpGitStageResponse>("/api/acp-chat/workspace/git/stage", {
+    method: "POST",
+    body: JSON.stringify({ cwd, paths, action }),
+  });
+}
+
+export function commitAcpGit(cwd: string, message: string): Promise<AcpGitCommitResult> {
+  return requestJson<AcpGitCommitResult>("/api/acp-chat/workspace/git/commit", {
+    method: "POST",
+    body: JSON.stringify({ cwd, message }),
+  });
+}
+
+export async function* streamAcpExec(
+  cwd: string,
+  command: string,
+  signal?: AbortSignal,
+): AsyncGenerator<AcpStreamEvent, void, void> {
+  const res = await fetch("/api/acp-chat/workspace/exec", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ cwd, command }),
+    signal,
+  });
+  if (!res.ok) throw await readError(res);
+  if (!res.body) throw new Error("终端流式响应不可用");
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const { events, rest } = parseSseBuffer(buffer);
+      buffer = rest;
+      for (const ev of events) yield ev;
+    }
+    buffer += decoder.decode();
+    const tail = parseSseBuffer(buffer, true);
+    for (const ev of tail.events) yield ev;
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      /* already released */
+    }
+  }
+}
+
+export function cancelAcpExec(runId: string): Promise<{ runId: string; cancelled: boolean }> {
+  return requestJson<{ runId: string; cancelled: boolean }>(
+    `/api/acp-chat/workspace/exec/${encodeURIComponent(runId)}/cancel`,
+    { method: "POST", body: "{}" },
+  );
+}
+
 export async function* streamAcpTurn(
   sessionId: string,
   input: string | AcpTurnInput,

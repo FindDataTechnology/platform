@@ -20,6 +20,8 @@ import {
   ListTodo,
   Loader2,
   MessageSquarePlus,
+  PanelRightClose,
+  PanelRightOpen,
   Pencil,
   Plus,
   RefreshCw,
@@ -30,6 +32,7 @@ import {
 } from "lucide-react";
 import { StreamingMarkdown } from "./StreamingMarkdown";
 import { ToolTrail } from "./ToolTrail";
+import { WorkspacePanel } from "./WorkspacePanel";
 import type { ToolTrailBlock } from "./conversation-model";
 import { ChatComposer, ImageLightbox, useComposerAttachments } from "@finddatatechnology/chat-kit";
 import type {
@@ -80,6 +83,7 @@ const LS = {
   session: "facet.acpChat.lastSessionId",
   drafts: "facet.acpChat.drafts.v1",
   attachmentDrafts: "facet.acpChat.attachmentDrafts.v1",
+  workspaceOpen: "facet.acpChat.workspaceOpen",
 };
 
 // Matches the facet upload route ceiling; a 16 kHz mono PCM WAV is ~32 KB/s,
@@ -471,6 +475,12 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const skipRenameBlurRef = useRef(false);
+  const [workspaceOpen, setWorkspaceOpen] = useState<boolean>(() => {
+    const stored = readLs(LS.workspaceOpen);
+    if (stored === "1") return true;
+    if (stored === "0") return false;
+    return typeof window !== "undefined" && window.innerWidth >= 1280;
+  });
   const [activeId, setActiveId] = useState<string | null>(null);
   const [harness, setHarness] = useState("");
   const [model, setModel] = useState("");
@@ -538,6 +548,7 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
   const selectedHarnessId = activeSession?.harness ?? harness;
   const selectedModel = activeSession ? activeSession.model ?? "" : model;
   const shownCwd = cwd;
+  const workspaceCwd = activeSession?.cwd || cwd.trim() || defaultCwd;
   const activeCommands = activeId ? commandsBySession[activeId] ?? EMPTY_COMMANDS : EMPTY_COMMANDS;
 
   const refreshVoiceStatus = useCallback(async () => {
@@ -1141,6 +1152,19 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
     }
   };
 
+  const toggleWorkspace = () => {
+    setWorkspaceOpen((prev) => {
+      const next = !prev;
+      writeLs(LS.workspaceOpen, next ? "1" : "0");
+      return next;
+    });
+  };
+
+  const closeWorkspace = () => {
+    setWorkspaceOpen(false);
+    writeLs(LS.workspaceOpen, "0");
+  };
+
   const handleSend = async () => {
     const text = draft.trim();
     const readyAttachments = attachments.attached
@@ -1684,6 +1708,21 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
               <Plus className="h-3.5 w-3.5" />
               新会话
             </button>
+            <button
+              type="button"
+              onClick={toggleWorkspace}
+              aria-pressed={workspaceOpen}
+              className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-md border px-2.5 text-xs transition-colors ${
+                workspaceOpen
+                  ? "border-primary/40 bg-primary/10 text-primary"
+                  : "border-border text-foreground hover:bg-muted"
+              }`}
+              title={workspaceOpen ? "收起工作区面板" : "打开工作区：文件 / Git / 终端"}
+              data-testid="acp-workspace-toggle"
+            >
+              {workspaceOpen ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
+              工作区
+            </button>
           </div>
           {activeSession && activeTurns.length > 0 && (
             <div className="text-[11px] text-muted-foreground" data-testid="acp-session-config-hint">
@@ -1934,6 +1973,8 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
           />
         </footer>
       </section>
+
+      {workspaceOpen && workspaceCwd ? <WorkspacePanel cwd={workspaceCwd} onClose={closeWorkspace} /> : null}
     </div>
   );
 }
