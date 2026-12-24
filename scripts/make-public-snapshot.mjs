@@ -1194,6 +1194,10 @@ function main() {
           // 2026-12-23 实测：只进 EXCLUDE_PATHS 不够——旧快照 3608e3de 里已有一份，
           // additive restore 把它原样带回来，shard6 ERR_MODULE_NOT_FOUND + shard4 孤儿 import 照红。
           "scripts/test-tide-merge-queue-preview-ci.mjs",
+          // retire-mattermost-native-delivery 已在私有主干删除这两个文件；旧公开
+          // 基座里仍有副本，additive restore 会把它们带回来，A3「模块已删除」立刻红。
+          "lib/mattermost-notify.js",
+          "lib/mattermost-notify.test.js",
         ]);
         const restore = dels.filter((d) => !DROP_FROM_BASE.has(d));
         const dropped = dels.filter((d) => DROP_FROM_BASE.has(d));
