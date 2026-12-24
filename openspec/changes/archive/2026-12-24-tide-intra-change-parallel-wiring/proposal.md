@@ -5,6 +5,10 @@ lane: deep
 
 # Proposal: tide-intra-change-parallel-wiring
 
+## Stories
+
+- us-tide-intra-change-parallel：同 change 多张白名单不相交卡在真实调度入口并行，相交串行、达上限 3 拒领；卡 done 即小步合入 drive/<change>。
+
 ## Why（2026-12-24，P2 上线补尾）
 
 `tide-intra-change-parallel` 已合入归档，但真实调度链仍是 change 级互斥：

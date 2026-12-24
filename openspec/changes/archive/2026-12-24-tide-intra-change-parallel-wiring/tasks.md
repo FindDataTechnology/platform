@@ -1,0 +1,8 @@
+# 任务：tide-intra-change-parallel-wiring
+
+- [x] 1.1 接线 P2：去掉 drive/slot-worker/pull-plan 的 change 级 in-flight 守卫 + run-backlog 真实并发派卡 + 真实入口回归测试
+  - 复核记录（MainAgent，2026-12-24）：gitee/main 已含 P2 实现 `2eed94a68a`（drive 去掉 runningChanges/inFlight(changeId) 整 change 守卫、slot-worker 传 `isInFlight: () => false`、run-backlog 改 `Promise.all` 并发派卡）；`node --test scripts/test-tide-intra-change-parallel.mjs scripts/test-tide-drive.mjs` → **90/90 pass**。
+- [x] 2.1 审核：逐条对拍 proposal 与实现、acceptance.yaml
+  - 审核记录（MainAgent，2026-12-24）：逐条对拍 proposal 3 项与 acceptance A1/A2/A3；修正评审阻塞 R1/R2——spec delta 改挂既有能力 `openspec/changes/tide-intra-change-parallel-wiring/specs/tide-intra-change-parallel/spec.md`（新增「调度入口接线」Requirement，不再重抄既有能力）、proposal 补 `## Stories`、`product-blueprints/tide.yaml` 的 `us-tide-intra-change-parallel.links.changes` 补 `tide-intra-change-parallel-wiring`；`npx openspec validate tide-intra-change-parallel-wiring --strict` → valid；`node scripts/check-product-blueprint.mjs changes` 本 change 0 error。
+- [x] 3.1 验证：`node --test scripts/test-tide-intra-change-parallel.mjs scripts/test-tide-drive.mjs` + 真台账复核 `intra_change_concurrency > 1`
+  - 验证记录（MainAgent，2026-12-24）：`node --test scripts/test-tide-intra-change-parallel.mjs scripts/test-tide-drive.mjs` → 90/90 pass；真台账实测同 change 双卡同时 running（20:47 `ops-controlplane-not-single-point` 2 张、21:47 `tide-no-orphan-subprocesses` ×2）；`/api/tide/eval` 最新 `intra_change_parallel_share=0.4`（基线 0.1%，已 >0），7 日窗口 `intra_change_concurrency` 仍显示 1（长窗/取整平滑，单拍直接证据为 2，指标口径留观察）。

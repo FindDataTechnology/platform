@@ -1090,6 +1090,7 @@ user_stories:
   links:
     changes:
     - tide-intra-change-parallel
+    - tide-intra-change-parallel-wiring
   acceptance:
   - id: A1
     given: 同一 change 的两张卡 needs 已满足且 file whitelist 不相交，空槽充足
@@ -1115,6 +1116,7 @@ user_stories:
   links:
     changes:
     - tide-merge-queue-preview-ci
+    - tide-merge-queue-wiring
   acceptance:
   - id: A1
     given: 一批已通过 review/verify 的 change 交付进入合并队列
@@ -1140,6 +1142,7 @@ user_stories:
   links:
     changes:
     - tide-change-db-first
+    - tide-change-db-pull-plan
   acceptance:
   - id: A1
     given: 一条新 change 仅写入 PG changes 表（未 commit 到 git、openspec 无目录）
