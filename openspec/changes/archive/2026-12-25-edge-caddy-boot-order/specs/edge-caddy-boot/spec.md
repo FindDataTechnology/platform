@@ -1,5 +1,9 @@
 # edge-caddy-boot
 
+## Purpose
+
+全站 000→502 的最后一环：运营商链路恢复后 **Caddy 绑定 mesh IP 失败退出**： caddy[908]: http app module: start: listening on 100.64.0.11:9000: bind: cannot assign requested address
+
 ## ADDED Requirements
 
 ### Requirement: Caddy 必须在 mesh 地址就绪后启动
