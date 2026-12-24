@@ -2268,6 +2268,8 @@
       "docs": "Guía",
       "studio": "Estudio de creación",
       "fleets": "Mis equipos",
+      "tide": "Tablero Tide",
+      "dashboards": "Tableros",
       "catalog": "Catálogo",
       "domains": "Dominios",
       "recruitment": "Reclutamiento",
@@ -2513,7 +2515,18 @@
       "hubPackTitle": "Tableros por pack",
       "hubNoPacks": "Ningún pack instalado incluye tablero",
       "hubOpen": "Abrir tablero",
-      "hubHumanTitle": "Tablero humano tide (no de pack)"
+      "hubHumanTitle": "Tablero humano tide (no de pack)",
+      "hubHint": "Un punto único para los tableros integrados de Facet y los tableros de los packs instalados. Los packs con tablero aparecen aquí al instalarse y desaparecen al desinstalarse.",
+      "hubPlatformTitle": "Tableros de plataforma",
+      "hubPackSource": "Pack",
+      "hubBuiltinSource": "Plataforma",
+      "hubObservabilityTitle": "Tablero de observabilidad de Facet",
+      "hubObservabilityDesc": "Muro de puestos, salud de runtime, calidad de cierre de Tide y métricas de evaluación",
+      "hubTideTitle": "Tablero humano de Tide",
+      "hubTideDesc": "Cola de atención, multiagente, olas, historias, actividad y plantilla",
+      "hubReadError": "No se pudo leer el catálogo de tableros: {{reason}}",
+      "hubPacksUnavailable": "Tableros de packs no disponibles: {{reason}}",
+      "hubPackBoardCount": "{{count}} paneles"
     },
     "rename": "Renombrar",
     "editConflict": "Este puesto se modificó en otro lugar. Contráelo y vuelve a abrirlo para editar (tu entrada no se guardó).",
@@ -3197,7 +3210,10 @@
       "resultUpdated": "Actualizado",
       "resultAlreadyLatest": "Ya está al día",
       "resultFailed": "Falló: {{reason}}",
-      "openDashboard": "Abrir panel"
+      "openDashboard": "Abrir panel",
+      "openNamedDashboard": "Abrir panel: {{title}}",
+      "toolkitsLabel": "Kits de herramientas",
+      "toolkitCount": "{{count}} kits de herramientas"
     },
     "uninstall": {
       "title": "Cancelar suscripción de «{{name}}»",
@@ -3206,7 +3222,8 @@
       "modifiedWarning": "Estas habilidades se modificaron tras la instalación; se perderán los cambios: {{skills}}",
       "confirm": "Cancelar suscripción",
       "botsCredentialsKept": "Las credenciales de canal de los bots eliminados se conservan para su reutilización: {{bots}}",
-      "dashboard": "Incluye un panel personalizado: {{title}} · {{files}} archivos · {{bytes}} bytes (se elimina con el paquete; la URL alojada devuelve 404 de inmediato)"
+      "dashboard": "Incluye un panel personalizado: {{title}} · {{files}} archivos · {{bytes}} bytes (se elimina con el paquete; la URL alojada devuelve 404 de inmediato)",
+      "dashboards": "Incluye {{count}} paneles personalizados (se eliminan con el paquete; las URL alojadas devuelven 404 de inmediato)"
     },
     "drafts": {
       "title": "Mis creaciones",
@@ -3580,7 +3597,12 @@
         "form": "formulario",
         "record-view": "vista de registros"
       },
-      "installTargets": "Destino de instalación"
+      "installTargets": "Destino de instalación",
+      "dashboardBoards": "Paneles incluidos",
+      "dashboardOpenBoard": "Abrir",
+      "toolkitsTitle": "Paquetes de herramientas",
+      "toolkitRoles": "Puestos vinculados",
+      "toolkitUnbound": "Ningún puesto vinculado"
     },
     "checklist": {
       "title": "Revisión de publicación",
@@ -5162,7 +5184,11 @@
       "gotoCharts": "Ir a gráficos",
       "sources": "Fuentes: {{sources}}",
       "sampledAt": "muestreado {{date}}",
-      "needLogin": "Inicia sesión para ver tus paquetes de gráficos"
+      "needLogin": "Inicia sesión para ver tus paquetes de gráficos",
+      "dashboardCount": "{{count}} paneles",
+      "toolkitCount": "{{count}} kits de herramientas",
+      "openNamed": "Abrir: {{title}}",
+      "toolkitsLabel": "Kits de herramientas"
     }
   },
   "zhiyu": {

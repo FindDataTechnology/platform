@@ -34,6 +34,7 @@ import {
   dashboardRelPath,
   dashboardRootFor,
   normalizeAssetsDir,
+  normalizeDashboardDeclarations,
 } from "../lib/pack-dashboard-spec.js";
 import { safePackagePath } from "../lib/skill-files.js";
 import { storeDir } from "../paths.js";
@@ -120,6 +121,69 @@ export function resolveDashboardAssetPath({ urlPath, assetsDir, entry }) {
   return { ok: true, path: clean, rel };
 }
 
+/**
+ * Resolve a request to one declared dashboard board and its root.
+ *
+ * URL shapes:
+ *   · legacy single board (or bare root): `/api/pack-dashboard/<packId>/...`
+ *     keeps the original pack-relative path semantics (`web/index.html`).
+ *   · multi board (and the canonical catalog href):
+ *     `/api/pack-dashboard/<packId>/<dashboardId>/...`, where the remainder is
+ *     relative to that board's declared `assetsDir` (`app.js` → `web/app.js`).
+ *     A pack-relative remainder (`web/app.js`) is also accepted.
+ *
+ * Returns { ok:true, declaration, rootKey, resolved } or { ok:false, status }.
+ */
+export function resolvePackDashboardRequest({ manifest, urlPath, rootDir, packId }) {
+  const decls = normalizeDashboardDeclarations(manifest);
+  if (decls.length === 0) return { ok: false, status: 404, code: "dashboard_undeclared" };
+
+  const raw = typeof urlPath === "string" ? urlPath : "";
+  const first = raw.split("/")[0] ?? "";
+  const matchedById = first ? decls.find((d) => d.id === first) : null;
+  const legacy = decls.find((d) => d.legacy) ?? null;
+  let declaration = matchedById;
+  let idPrefixed = false;
+  let rest = raw;
+
+  if (matchedById) {
+    idPrefixed = true;
+    rest = raw.slice(first.length).replace(/^\/+/, "");
+  } else if (legacy) {
+    declaration = legacy;
+  } else {
+    // A pack that declares only `dashboards[]` still answers the bare root
+    // (and old bare-root links) with its first board.
+    declaration = decls[0];
+  }
+
+  const assetsDir = normalizeAssetsDir(declaration.section.assetsDir);
+  const entry = declaration.section.entry;
+  let mappedPath = rest;
+  if (idPrefixed || !legacy) {
+    if (rest === "") mappedPath = entry;
+    else if (assetsDir && (rest === assetsDir || rest.startsWith(`${assetsDir}/`))) mappedPath = rest;
+    else mappedPath = assetsDir ? `${assetsDir}/${rest}` : rest;
+  }
+  const resolved = resolveDashboardAssetPath({
+    urlPath: mappedPath,
+    assetsDir: declaration.section.assetsDir,
+    entry,
+  });
+  if (!resolved.ok) return resolved;
+
+  const root = dashboardRootFor(rootDir, packId, declaration.legacy ? null : declaration.id);
+  return {
+    ok: true,
+    declaration,
+    dashboardId: declaration.id,
+    legacy: declaration.legacy === true,
+    rootKey: declaration.legacy ? null : declaration.id,
+    resolved,
+    root,
+  };
+}
+
 /** The response headers every hosted asset carries. No credential, ever. */
 export function dashboardAssetHeaders(relPath) {
   const { type, inline } = dashboardContentType(relPath);
@@ -190,18 +254,15 @@ export function registerPackDashboardRoutes(app, { getInstalledPack, rootDir = s
     } catch {
       installed = null;
     }
-    const section = installed?.manifest?.dashboard;
-    if (!section) return res.status(404).end();
-
     const urlPath = req.params?.[0] ?? "";
-    const resolved = resolveDashboardAssetPath({
+    const route = resolvePackDashboardRequest({
+      manifest: installed?.manifest,
       urlPath,
-      assetsDir: section.assetsDir,
-      entry: section.entry,
+      rootDir,
+      packId,
     });
-    if (!resolved.ok) return res.status(resolved.status).end();
-
-    const root = dashboardRootFor(rootDir, packId);
+    if (!route.ok) return res.status(route.status).end();
+    const { resolved, root } = route;
     const onDisk = await resolveDashboardFile({ root, relPath: resolved.path });
     if (!onDisk.ok) return res.status(onDisk.status).end();
 

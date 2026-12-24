@@ -39,10 +39,18 @@ import {
   DASHBOARD_STORE_SUBDIR,
   dashboardDisclosure,
   dashboardRootFor,
-  materializeDashboardAssets,
-  planDashboardAssets,
+  materializePackDashboards,
+  planPackDashboards,
   removeDashboardAssets,
 } from "./lib/pack-dashboard-spec.js";
+import { normalizeToolkits } from "./lib/pack-toolkit-spec.js";
+
+function hasDashboardDeclaration(manifest) {
+  return Boolean(
+    (manifest?.dashboard && typeof manifest.dashboard === "object") ||
+    (Array.isArray(manifest?.dashboards) && manifest.dashboards.length > 0),
+  );
+}
 import {
   PACK_BOT_CREDENTIAL_KEY,
   packBotMeta,
@@ -488,20 +496,40 @@ export async function installPack({
   // operator sees "this pack ships executable UI (title / files / bytes)"
   // BEFORE they trust the pack. Absent ⇒ no `dashboard` key, byte-identical
   // report for every existing pack.
-  const dashboardPlan = manifest.dashboard ? planDashboardAssets(manifest.dashboard) : null;
-  if (dashboardPlan) {
-    if (!dashboardPlan.ok) {
-      // Unreachable through installPack (validatePackManifest just passed) —
-      // but a plan that will not write must fail the install, never half-land.
-      throw Object.assign(new Error("Invalid dashboard declaration"), {
-        status: 400,
-        code: "dashboard_plan_invalid",
-        details: dashboardPlan.errors,
-      });
-    }
-    report.dashboard = dashboardDisclosure(dashboardPlan);
+  const dashboardPlan = planPackDashboards(manifest);
+  if (!dashboardPlan.ok) {
+    // Unreachable through installPack (validatePackManifest just passed) —
+    // but a plan that will not write must fail the install, never half-land.
+    throw Object.assign(new Error("Invalid dashboard declaration"), {
+      status: 400,
+      code: "dashboard_plan_invalid",
+      details: dashboardPlan.errors,
+    });
   }
-  const dashboardRoot = dashboardPlan ? dashboardRootFor(storeDir(DASHBOARD_STORE_SUBDIR), packId) : null;
+  const dashboardPlans = dashboardPlan.dashboards;
+  const legacyDashboardPlan = dashboardPlans.find((p) => p.legacy) ?? null;
+  if (legacyDashboardPlan) report.dashboard = dashboardDisclosure(legacyDashboardPlan);
+  if (Array.isArray(manifest.dashboards) && manifest.dashboards.length > 0) {
+    // Multi-board disclosure: one entry per board, each with its stable id and
+    // disclosure summary. Legacy packs keep the byte-identical `dashboard` key.
+    report.dashboards = dashboardPlans.map((plan) => ({
+      ...dashboardDisclosure(plan),
+      id: plan.id,
+      ...(plan.legacy ? { legacy: true } : {}),
+    }));
+  }
+  const dashboardBaseDir = storeDir(DASHBOARD_STORE_SUBDIR);
+  const toolkitList = normalizeToolkits(manifest);
+  if (toolkitList.length > 0) {
+    // Named tool bundles are declarative (no separate on-disk tree); the
+    // report lets the install UI disclose them and proves they were validated.
+    report.toolkits = toolkitList.map((tk) => ({
+      id: tk.id,
+      title: tk.title,
+      description: tk.description,
+      mcpServers: tk.mcpServers.map((s) => s.registryName),
+    }));
+  }
   const pruned = { skills: [], bots: [], keptModified: [] };
   const effects = { mcpChanged: false, catalogChanged: false, botsChanged: false };
 
@@ -605,6 +633,7 @@ export async function installPack({
   const botSideEffects = { reloads: [], consumed: [] };
   let droppedBots = [];
   let dashboardLanded = null;
+  let dashboardsLanded = [];
   let installed;
   try {
     installed = db.runInTransaction(() => {
@@ -700,12 +729,21 @@ export async function installPack({
       // disagree. The audit file records per-file sha256; an upgrade removes
       // the files the new version no longer declares, so an old executable can
       // never stay reachable at the same URL.
-      if (dashboardPlan) {
-        dashboardLanded = materializeDashboardAssets({ root: dashboardRoot, plan: dashboardPlan });
-        report.dashboard = { ...report.dashboard, hash: dashboardLanded.hash, removed: dashboardLanded.removed };
-      } else if (previous?.manifest?.dashboard) {
-        // The upgrade dropped the segment entirely: the tree goes with it.
-        removeDashboardAssets(dashboardRootFor(storeDir(DASHBOARD_STORE_SUBDIR), packId));
+      if (dashboardPlans.length > 0) {
+        dashboardsLanded = materializePackDashboards({ baseDir: dashboardBaseDir, packId, plans: dashboardPlans });
+        dashboardLanded = dashboardsLanded.find((x) => x.legacy)?.result ?? null;
+        if (legacyDashboardPlan && dashboardLanded) {
+          report.dashboard = { ...report.dashboard, hash: dashboardLanded.hash, removed: dashboardLanded.removed };
+        }
+        if (report.dashboards) {
+          report.dashboards = report.dashboards.map((d) => {
+            const landed = dashboardsLanded.find((x) => x.id === d.id)?.result;
+            return landed ? { ...d, hash: landed.hash, removed: landed.removed } : d;
+          });
+        }
+      } else if (hasDashboardDeclaration(previous?.manifest)) {
+        // The upgrade dropped every segment: the whole tree goes with it.
+        removeDashboardAssets(dashboardRootFor(dashboardBaseDir, packId));
       }
 
       // LAST: the installed row is the durable "this pack is installed" fact.
@@ -735,14 +773,14 @@ export async function installPack({
     // installed manifest declared (or remove it when the failing install was
     // the first one). A rollback must leave the URL serving exactly what the
     // still-installed version promised — not the failed version's bytes.
-    if (dashboardPlan || previous?.manifest?.dashboard) {
+    if (dashboardPlans.length > 0 || hasDashboardDeclaration(previous?.manifest)) {
       try {
-        const prevSection = previous?.manifest?.dashboard;
-        const prevPlan = prevSection ? planDashboardAssets(prevSection) : null;
-        materializeDashboardAssets({
-          root: dashboardRootFor(storeDir(DASHBOARD_STORE_SUBDIR), packId),
-          plan: prevPlan?.ok ? prevPlan : null,
-        });
+        const prevPlan = previous?.manifest ? planPackDashboards(previous.manifest) : null;
+        if (prevPlan?.ok && prevPlan.dashboards.length > 0) {
+          materializePackDashboards({ baseDir: dashboardBaseDir, packId, plans: prevPlan.dashboards });
+        } else {
+          removeDashboardAssets(dashboardRootFor(dashboardBaseDir, packId));
+        }
       } catch (e) {
         console.warn(`[packs] failed to restore dashboard assets after a rolled-back install: ${e.message}`);
       }
@@ -882,6 +920,12 @@ export function uninstallPreview(packId) {
     // Disclosure before removal (pack-native-dashboards 2.2): the operator sees
     // that an executable UI is part of what uninstalling takes away.
     ...(manifest.dashboard ? { dashboard: dashboardDisclosure(manifest.dashboard) } : {}),
+    ...(Array.isArray(manifest.dashboards) && manifest.dashboards.length > 0
+      ? { dashboards: manifest.dashboards.map((entry) => ({ ...dashboardDisclosure(entry), id: entry.id })) }
+      : {}),
+    ...(Array.isArray(manifest.toolkits) && manifest.toolkits.length > 0
+      ? { toolkits: normalizeToolkits(manifest).map((tk) => ({ id: tk.id, title: tk.title })) }
+      : {}),
   };
 }
 
@@ -913,7 +957,9 @@ export function uninstallPack({ packId, force = false, hooks = {} }) {
   // The pack's dashboard tree follows its pack: ac-pnd-2's contract is that an
   // uninstalled dashboard URL answers 404, and a leftover tree would keep
   // serving bytes the manifest no longer vouches for.
-  const dashboardGone = manifest.dashboard ? removeDashboardAssets(dashboardRootFor(storeDir(DASHBOARD_STORE_SUBDIR), packId)) : null;
+  const dashboardGone = hasDashboardDeclaration(manifest)
+    ? removeDashboardAssets(dashboardRootFor(storeDir(DASHBOARD_STORE_SUBDIR), packId))
+    : null;
   // The pack is gone, so its declared bindings are history, not requirements —
   // mark them `deprecated` rather than leaving whatever state they last held.
   // Left at `missing`, the settings card kept reporting "1 pack · 1 binding ·
@@ -981,24 +1027,51 @@ export function uninstallPack({ packId, force = false, hooks = {} }) {
 // declared skill rows are written under <baseDir>/custom-skills/packs via
 // writeSkillTree, since rebuildFromDb's root is fixed at its own store dir.
 
-/** Replay one pack's dashboard and compare against the hashes the row recorded. */
-function replayDashboard({ row, root }) {
+/** Replay one pack's dashboards and compare against the hashes the row recorded. */
+function replayDashboards({ row, baseDir }) {
   const manifest = row.manifest ?? {};
-  const plan = manifest.dashboard ? planDashboardAssets(manifest.dashboard) : null;
-  if (plan && !plan.ok) return { planError: plan.errors, drifted: [] };
-  const landed = materializeDashboardAssets({ root, plan });
-  if (!plan) return { hash: null, drifted: [] };
-  const recorded = row.report?.dashboard?.files;
-  if (!Array.isArray(recorded)) {
-    // No recorded reference (rows from before pack-native-dashboards, or a
-    // caller-built row): the replay landed, but "matches what was installed"
-    // is unproven — say so rather than pass it silently.
-    return { hash: landed.hash, drifted: [], unverified: true };
+  const plan = planPackDashboards(manifest);
+  if (!plan.ok) return { planError: plan.errors, drifted: [] };
+  if (plan.dashboards.length === 0) return { hash: null, drifted: [] };
+  const landed = materializePackDashboards({ baseDir, packId: row.packId, plans: plan.dashboards });
+  const compare = (planEntry, landedEntry, recorded) => {
+    if (!Array.isArray(recorded?.files)) return { hash: landedEntry.result.hash, drifted: [], unverified: true };
+    const onDisk = new Map(
+      landedEntry.result.written.map((p) => [p, planEntry.files.find((f) => f.path === p)?.sha256]),
+    );
+    const drifted = [];
+    for (const f of recorded.files) if (onDisk.get(f.path) !== f.sha256) drifted.push(f.path);
+    return {
+      hash: landedEntry.result.hash,
+      recordedHash: recorded.hash ?? null,
+      drifted,
+    };
+  };
+
+  // Legacy single dashboard: preserve the original replay shape byte-for-byte.
+  if (plan.dashboards.length === 1 && plan.dashboards[0].legacy) {
+    const p = plan.dashboards[0];
+    const l = landed[0];
+    return compare(p, l, row.report?.dashboard);
   }
-  const onDisk = new Map(landed.written.map((p) => [p, plan.files.find((f) => f.path === p).sha256]));
-  const drifted = [];
-  for (const f of recorded) if (onDisk.get(f.path) !== f.sha256) drifted.push(f.path);
-  return { hash: landed.hash, recordedHash: row.report?.dashboard?.hash ?? null, drifted };
+
+  const recordedList = Array.isArray(row.report?.dashboards) ? row.report.dashboards : [];
+  const per = plan.dashboards.map((p) => {
+    const l = landed.find((x) => x.id === p.id);
+    const rec = recordedList.find((d) => d.id === p.id) ?? (p.legacy ? row.report?.dashboard : null);
+    return { id: p.id, legacy: p.legacy === true, ...compare(p, l, rec) };
+  });
+  const aggregate = crypto.createHash("sha256");
+  for (const r of per) aggregate.update(`${r.id}\0${r.hash}\0`);
+  const drifted = per.flatMap((r) => r.drifted.map((p) => (per.length === 1 ? p : `${r.id}:${p}`)));
+  const unverified = per.some((r) => r.unverified);
+  return {
+    hash: aggregate.digest("hex"),
+    recordedHash: null,
+    drifted,
+    ...(unverified ? { unverified: true } : {}),
+    dashboards: per,
+  };
 }
 
 function replaySkillsAt(baseDir, rows) {
@@ -1035,13 +1108,14 @@ export function rematerializeInstalledPacks({ baseDir = null, rows = null } = {}
     : skillMaterialize.rebuildFromDb(extensionStore.listCustomSkills);
   const dashboardBase = baseDir ? join(baseDir, DASHBOARD_STORE_SUBDIR) : storeDir(DASHBOARD_STORE_SUBDIR);
   const replays = installRows.map((row) => {
-    const outcome = replayDashboard({ row, root: dashboardRootFor(dashboardBase, row.packId) });
+    const outcome = replayDashboards({ row, baseDir: dashboardBase });
     return {
       packId: row.packId,
       ok: !outcome.planError && outcome.drifted.length === 0,
       hash: outcome.hash ?? null,
       recordedHash: outcome.recordedHash ?? null,
       drifted: outcome.drifted,
+      ...(outcome.dashboards ? { dashboards: outcome.dashboards } : {}),
       ...(outcome.unverified ? { unverified: true } : {}),
       ...(outcome.planError ? { errors: outcome.planError } : {}),
     };

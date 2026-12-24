@@ -135,8 +135,8 @@ test("全量回归：全部语料零抛错，且 memory/console 声明计数与�
     if (d.dashboard.state === PILLAR_STATE.PRESENT) con += 1;
     if (d.bench.state === PILLAR_STATE.PRESENT) ben += 1;
   }
-  assert.equal(mem, 35, "记忆声明份数（手工统计：35，fleet-packs 2026-11 补全后）");
-  assert.equal(con, 32, "控制台声明份数（手工统计：32）");
+  assert.equal(mem, 36, "记忆声明份数（手工统计：36，fleet-packs 2026-12 语料）");
+  assert.equal(con, 33, "控制台声明份数（手工统计：33，fleet-packs 2026-12 语料）");
   assert.equal(ben, 0, "bench 声明份数（本能力刚引入，语料尚未声明）");
 });
 

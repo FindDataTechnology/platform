@@ -27,13 +27,13 @@ const LOCALES = ["en", "zh-CN", "es", "fr", "ja"];
 const SOURCE = "en";
 
 /** Acronyms that stay in Latin script by decision, not by omission. */
-const LATIN_WHITELIST = ["MCP"];
+const LATIN_WHITELIST = ["MCP", "Tide"];
 
 /** Labels whose correct translation IS the English word (cognate, not a
  *  missed translation). Recorded per `locale.group.key` — adding one here is a
  *  claim that the target language really uses the same word, so the guard stays
  *  strict for everything else. */
-const COGNATES = new Set(["fr.entries.docs"]); // « Guide » est le mot français
+const COGNATES = new Set(["fr.entries.docs", "fr.entries.rbac"]); // « Guide », « Permissions » sont des mots français
 
 /** The decided label set (proposal: naming by task, one concept one name). */
 const ZH_ENTRIES = {
@@ -55,6 +55,11 @@ const ZH_ENTRIES = {
   // 需要一个 entries 键；五语已就位（My charts / マイチャート / Mis gráficos /
   // Mes graphiques）。同前几格：这里补的是断言，不是文案。
   mypacks: "我的图表",
+  // 2026-12-24: Facet 级看板目录与 Tide 人工看板入口（#/dashboards、#/tide）。
+  tide: "Tide 看板",
+  dashboards: "看板",
+  // 2026-12-24: agent-rbac 可见面入口（origin/main 已加五语文案，这里补断言）。
+  rbac: "权限与决策",
 };
 const ZH_ACCOUNT = {
   menuLabel: "账号",

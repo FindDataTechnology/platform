@@ -153,6 +153,10 @@ export interface AgentSpecSheetProps {
    *  `roles/skills/mcp/memory/board` 命名；不传则完全不加属性（市场卡片等
    *  复用面保持原样）。 */
   sectionAnchors?: boolean;
+  /** Pack id for linking pack-native hosted boards (`/api/pack-dashboard/...`).
+   *  Absent on preview surfaces that have no installed pack — board names still
+   *  render, just without a link. */
+  packId?: string | null;
   /** 产物卡声明（manifest `board[]`）。与 `console` 是两件事——见 OutputSection。 */
   board?: PackManifest["board"] | null;
   /** 监控声明（manifest `monitoring`）。 */
@@ -249,16 +253,24 @@ function handoffEdges(edges: SpecTeam["edges"] = []): { kind: string; from: stri
  * D3 / facet/web/DESIGN.md §9 一名一概念）。`headline` 是 `kpi.hit_rate` 形式的字段
  * 路径：只渲染它所属块的显示名，原始路径降为 title 属性——不猜字段的人话。
  */
+function packDashboardHref(packId: string, board: { id: string; legacy?: boolean }): string {
+  const base = `/api/pack-dashboard/${encodeURIComponent(packId)}/`;
+  if (board.legacy || !board.id || board.id === "default") return base;
+  return `${base}${encodeURIComponent(board.id)}/`;
+}
+
 function PillarDashboardSection({
   dashboard,
   team,
   testId,
   anchor,
+  packId,
 }: {
   dashboard: SpecPillars["dashboard"];
   team?: SpecTeam | null;
   testId: string;
   anchor?: string;
+  packId?: string | null;
 }) {
   const { t } = useTranslation();
   if (dashboard.state === "undeclared") {
@@ -271,7 +283,24 @@ function PillarDashboardSection({
       </section>
     );
   }
+  if (dashboard.state === "invalid") {
+    return (
+      <section data-testid={testId} data-section={anchor}>
+        <h2 className="mb-2 font-medium">{t("packs.specSheet.dashboardTitle")}</h2>
+        <ul className="space-y-0.5 text-xs text-status-failed" data-testid={`${testId}-invalid`}>
+          {(dashboard.errors ?? []).map((e) => {
+            const item = e as unknown as { error?: string; path?: string } | string;
+            const msg = typeof item === "string" ? item : item.error ?? String(item);
+            const path = typeof item === "string" ? null : item.path ?? null;
+            return <li key={path ? `${path}: ${msg}` : msg}>{path ? `${path}: ${msg}` : msg}</li>;
+          })}
+        </ul>
+      </section>
+    );
+  }
   const blocks = dashboard.blocks ?? [];
+  const boards = dashboard.boards ?? [];
+  const hasConsole = Array.isArray(dashboard.blocks) || dashboard.headline !== undefined || (dashboard.slots?.length ?? 0) > 0;
   // Orchestration is a roster fact, already derived by `deriveTeam()`; this
   // section only projects it (design D3) — refs become post titles.
   const titleOf = new Map((team?.roster ?? []).map((r) => [r.ref, r.title]));
@@ -288,48 +317,75 @@ function PillarDashboardSection({
   return (
     <section data-testid={testId} data-section={anchor}>
       <h2 className="mb-2 font-medium">{t("packs.specSheet.dashboardTitle")}</h2>
-      <ul className="flex flex-wrap gap-1.5" data-testid={`${testId}-blocks`}>
-        {blocks.map((b) => (
-          <li
-            key={b.block}
-            className="rounded-md border border-border/60 bg-muted/40 px-2 py-0.5 text-xs"
-            data-testid={`${testId}-block-${b.block}`}
-          >
-            {t(`console.block.${b.block}`, { defaultValue: b.block })}
-          </li>
-        ))}
-      </ul>
-      {(dashboard.slots?.length ?? 0) > 0 && (
-        <div className="mt-3" data-testid={`${testId}-slots`}>
-          <h3 className="mb-1 text-xs font-medium text-muted-foreground">{t("packs.specSheet.dashboardSlots")}</h3>
-          <ul className="flex flex-wrap gap-1.5">
-            {dashboard.slots!.map((s) => (
-              <li key={`${s.ref}-${s.label}`} className="rounded bg-muted px-1.5 py-1 text-xs">
-                <span className="text-muted-foreground">{titleOf.get(s.ref) ?? s.ref} · </span>
-                {s.label}{s.unit ? ` (${s.unit})` : ""}
+      {hasConsole && (
+        <>
+          <ul className="flex flex-wrap gap-1.5" data-testid={`${testId}-blocks`}>
+            {blocks.map((b) => (
+              <li
+                key={b.block}
+                className="rounded-md border border-border/60 bg-muted/40 px-2 py-0.5 text-xs"
+                data-testid={`${testId}-block-${b.block}`}
+              >
+                {t(`console.block.${b.block}`, { defaultValue: b.block })}
               </li>
             ))}
           </ul>
-        </div>
+          {(dashboard.slots?.length ?? 0) > 0 && (
+            <div className="mt-3" data-testid={`${testId}-slots`}>
+              <h3 className="mb-1 text-xs font-medium text-muted-foreground">{t("packs.specSheet.dashboardSlots")}</h3>
+              <ul className="flex flex-wrap gap-1.5">
+                {dashboard.slots!.map((s) => (
+                  <li key={`${s.ref}-${s.label}`} className="rounded bg-muted px-1.5 py-1 text-xs">
+                    <span className="text-muted-foreground">{titleOf.get(s.ref) ?? s.ref} · </span>
+                    {s.label}{s.unit ? ` (${s.unit})` : ""}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {orchestration.length > 0 && (
+            <div className="mt-3" data-testid={`${testId}-orchestration`}>
+              <h3 className="mb-1 text-xs font-medium text-muted-foreground">{t("packs.specSheet.dashboardOrchestration")}</h3>
+              <ul className="space-y-0.5 text-xs text-muted-foreground">
+                {orchestration.map((e) => (
+                  <li key={`${e.kind}-${e.from}-${e.to}`}>
+                    {e.from} → {e.to} · {e.kind}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {headlineName && (
+            <p className="mt-2 text-xs text-muted-foreground" data-testid={`${testId}-headline`} title={dashboard.headline ?? undefined}>
+              {t("packs.specSheet.dashboardHeadline", { field: headlineName })}
+            </p>
+          )}
+          <p className="mt-1 text-xs text-muted-foreground">{t("packs.specSheet.dashboardNotInstantiated")}</p>
+        </>
       )}
-      {orchestration.length > 0 && (
-        <div className="mt-3" data-testid={`${testId}-orchestration`}>
-          <h3 className="mb-1 text-xs font-medium text-muted-foreground">{t("packs.specSheet.dashboardOrchestration")}</h3>
-          <ul className="space-y-0.5 text-xs text-muted-foreground">
-            {orchestration.map((e) => (
-              <li key={`${e.kind}-${e.from}-${e.to}`}>
-                {e.from} → {e.to} · {e.kind}
-              </li>
-            ))}
+      {boards.length > 0 && (
+        <div className={hasConsole ? "mt-3" : ""} data-testid={`${testId}-boards`}>
+          <h3 className="mb-1 text-xs font-medium text-muted-foreground">{t("packs.specSheet.dashboardBoards")}</h3>
+          <ul className="space-y-1">
+            {boards.map((b) => {
+              const href = packId ? packDashboardHref(packId, b) : null;
+              return (
+                <li key={b.id} className="flex flex-wrap items-center gap-1.5 text-xs" data-testid={`${testId}-board-${b.id}`}>
+                  {href ? (
+                    <a href={href} target="_blank" rel="noopener noreferrer" className="font-medium text-primary hover:underline">
+                      {b.title}
+                    </a>
+                  ) : (
+                    <span className="font-medium">{b.title}</span>
+                  )}
+                  <span className="font-mono text-[11px] text-muted-foreground">{b.id}</span>
+                  {href && <span className="text-[11px] text-muted-foreground">{t("packs.specSheet.dashboardOpenBoard")}</span>}
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
-      {headlineName && (
-        <p className="mt-2 text-xs text-muted-foreground" data-testid={`${testId}-headline`} title={dashboard.headline ?? undefined}>
-          {t("packs.specSheet.dashboardHeadline", { field: headlineName })}
-        </p>
-      )}
-      <p className="mt-1 text-xs text-muted-foreground">{t("packs.specSheet.dashboardNotInstantiated")}</p>
     </section>
   );
 }
@@ -471,13 +527,53 @@ function ToolkitNarrowingSection({
 }) {
   const { t } = useTranslation();
   const roles = toolkit.roles ?? [];
-  if (toolkit.state !== "present" || roles.length === 0) return null;
-  // 全部岗位都没有收窄 = 这一段没有信息量（包级工具面已经说完）。
-  if (!roles.some((r) => r.narrowed)) return null;
+  const namedToolkits = toolkit.toolkits ?? [];
+  const hasNarrowing = roles.some((r) => r.narrowed);
+  if (toolkit.state !== "present") return null;
+  // 没有命名工具包、也没有任何岗位收窄 = 这一段没有信息量（包级工具面已经说完）。
+  if (namedToolkits.length === 0 && !hasNarrowing) return null;
+  if (namedToolkits.length === 0 && roles.length === 0) return null;
+
+  const heading = namedToolkits.length > 0 && !hasNarrowing
+    ? t("packs.specSheet.toolkitsTitle")
+    : t("packs.specSheet.toolkitNarrowing");
 
   return (
     <section data-testid={testId} data-section={anchor}>
-      <h2 className="mb-2 font-medium">{t("packs.specSheet.toolkitNarrowing")}</h2>
+      <h2 className="mb-2 font-medium">{heading}</h2>
+      {namedToolkits.length > 0 && (
+        <div className={hasNarrowing ? "mb-3" : ""} data-testid={`${testId}-list`}>
+          {hasNarrowing && (
+            <h3 className="mb-1 text-xs font-medium text-muted-foreground">{t("packs.specSheet.toolkitsTitle")}</h3>
+          )}
+          <ul className="space-y-1.5">
+            {namedToolkits.map((tk) => (
+              <li
+                key={tk.id}
+                className="rounded-md border border-border/60 bg-muted/30 px-2 py-1.5 text-xs"
+                data-testid={`${testId}-toolkit-${tk.id}`}
+              >
+                <div className="flex flex-wrap items-baseline gap-2">
+                  <span className="font-medium">{tk.title}</span>
+                  <span className="font-mono text-[11px] text-muted-foreground">{tk.id}</span>
+                </div>
+                {tk.description && <p className="mt-0.5 text-[11px] text-muted-foreground">{tk.description}</p>}
+                <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                  {tk.mcpServers.map((s) => s.registryName).join(" · ")}
+                </p>
+                {tk.roles.length > 0 ? (
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    {t("packs.specSheet.toolkitRoles")}: {tk.roles.filter(Boolean).join(" · ")}
+                  </p>
+                ) : (
+                  <p className="mt-0.5 text-[11px] italic text-muted-foreground">{t("packs.specSheet.toolkitUnbound")}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {hasNarrowing && roles.length > 0 && (
       <ul className="space-y-2">
         {roles.map((r) => {
           const tools = Object.values(r.effective ?? {}).flat();
@@ -519,6 +615,7 @@ function ToolkitNarrowingSection({
           );
         })}
       </ul>
+      )}
     </section>
   );
 }
@@ -620,6 +717,7 @@ export function AgentSpecSheet({
   deeds,
   pillars,
   sectionAnchors = false,
+  packId = null,
   board,
   monitoring,
   installTargets,
@@ -933,6 +1031,7 @@ export function AgentSpecSheet({
           team={team}
           testId={`${testIdPrefix}-dashboard`}
           anchor={sectionAnchors && pillars.dashboard.state === "present" ? "board" : undefined}
+          packId={packId}
         />
       )}
 

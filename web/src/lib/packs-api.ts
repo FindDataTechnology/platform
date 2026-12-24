@@ -1108,6 +1108,15 @@ export interface SpecPillars {
       fullSurfaceReason?: string;
       totalTools?: number | null;
     }[];
+    /** Named tool bundles declared by `manifest.toolkits[]`, with the roles
+     *  that bind them. Absent when the pack declares none (old packs unchanged). */
+    toolkits?: {
+      id: string;
+      title: string;
+      description: string;
+      mcpServers: { registryName: string; allowTools: string[] | null }[];
+      roles: (string | null)[];
+    }[];
     roles?: {
       agentId: string | null;
       declared: Record<string, string[]> | null;
@@ -1115,6 +1124,8 @@ export interface SpecPillars {
       effective: Record<string, { name: string; risk: "read" | "write" | "destructive" | null }[]>;
       effectiveServers: string[];
       narrowed: boolean;
+      /** Toolkit ids the role binds via `resources.toolkits` (absent = none). */
+      toolkits?: string[];
     }[];
     errors?: string[];
   };
@@ -1125,6 +1136,16 @@ export interface SpecPillars {
     /** Declared KPI slots from the roster, ordered by member. Absent when the
      *  pack declares none — never an empty array standing in for "declared". */
     slots?: { ref: string; label: string; unit: string | null }[];
+    /** Pack-native hosted boards (`dashboard` / `dashboards[]`). Absent when the
+     *  pack declares none — a console-only pack keeps its exact old shape. */
+    boards?: {
+      id: string;
+      title: string;
+      entry: string;
+      height: number | null;
+      legacy: boolean;
+      fileCount: number;
+    }[];
     errors?: string[];
   };
   /** 知验台（本体与尺子）：三档声明与 declared/effective/executed 三列。 */

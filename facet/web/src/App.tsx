@@ -21,6 +21,8 @@ import { DomainsView } from "./DomainsView";
 import { DomainDetailView } from "./DomainDetailView";
 import { FleetsView } from "./FleetsView";
 import { RbacView } from "./RbacView";
+import { DashboardHubView } from "./DashboardHubView";
+import { HumanBoardView } from "./HumanBoardView";
 import type { FleetView as HumanFleetView } from "./HumanBoardView";
 // `boards` is the pack-board hub; the other four are the human board's faces.
 // Declared here (not in HumanBoardView.tsx) so the hub stays in this change's
@@ -54,7 +56,7 @@ import { ChatEntryView } from "./ChatEntryView";
 // the view level — anonymous viewers get login guidance per pane, so the
 // provider pane (browser-local) stays viewable and #/settings never bounces
 // to the intro landing.
-type View = "intro" | "chat" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "mine" | "curate" | "studio" | "fleets" | "settings" | "rbac";
+type View = "intro" | "chat" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "settings" | "rbac";
 
 /** Identity probe result, in THREE states, and the difference matters:
  *    undefined — the probe has not answered yet (paint nothing identity-gated)
@@ -85,6 +87,8 @@ const VIEW_HASH: Record<View, string> = {
   curate: "#/curate",
   studio: "#/studio",
   fleets: "#/fleets",
+  tide: "#/tide",
+  dashboards: "#/dashboards",
   settings: "#/settings",
   // 权限与决策（agent-rbac 可见面）：只读策略与裁决记录的中枢一页。
   rbac: "#/rbac",
@@ -142,7 +146,7 @@ function hashSettingsPane(hash: string): SettingsPane {
  */
 function hashFleetView(hash: string): FleetView {
   const [path, q] = hash.split("?");
-  if (path !== "#/fleets" || !q) return "attention";
+  if ((path !== "#/fleets" && path !== "#/tide") || !q) return "attention";
   const v = new URLSearchParams(q).get("view");
   return v === "agents" || v === "lanes" || v === "stories" || v === "activity" || v === "config" || v === "boards" ? v : "attention";
 }
@@ -172,6 +176,8 @@ function viewFromHash(hash: string, user: WhoamiUser): View {
   if (path === "#/mine") return user ? "mine" : "intro";
   if (path === "#/studio") return user ? "studio" : "intro";
   if (path === "#/fleets") return user ? "fleets" : "intro";
+  if (path === "#/tide") return user ? "tide" : "intro";
+  if (path === "#/dashboards") return user ? "dashboards" : "intro";
   // 权限与决策（agent-rbac）：签入即可读自己的裁决面；匿名深链退回 intro。
   if (path === "#/rbac") return user ? "rbac" : "intro";
   if (path === "#/curate") return user?.admin ? "curate" : "intro";
@@ -552,7 +558,7 @@ export function App() {
     // The creation face is the one signed-in entry that earns a tab: it is
     // where a creator spends their session (add-supply-studio-migration 1.6).
     // 我的团队 (facet-owns-its-fleets 4.3) is the same kind of signed-in entry.
-    ...((user ? ["studio", "fleets", "rbac"] : []) as View[]),
+    ...((user ? ["studio", "dashboards", "fleets", "rbac"] : []) as View[]),
   ];
 
   // Author-only and admin-only surfaces live behind the account control
@@ -814,6 +820,17 @@ export function App() {
           {view === "fleets" && (
             <Container>
               <FleetsView initialFleetId={pendingFleetId} view={fleetView} />
+            </Container>
+          )}
+          {view === "tide" && (
+            <Container className="space-y-4">
+              <h1 className="text-2xl font-semibold tracking-tight">{t("facetShell.entries.tide")}</h1>
+              <HumanBoardView view={fleetView} basePath="#/tide" />
+            </Container>
+          )}
+          {view === "dashboards" && (
+            <Container className="space-y-4">
+              <DashboardHubView />
             </Container>
           )}
           {view === "rbac" && <RbacView />}

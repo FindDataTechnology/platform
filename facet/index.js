@@ -75,6 +75,8 @@ import { facetPgUrl } from "../lib/facet-pg-store.js";
 import { registerTideInterventionRoutes } from "./tide-intervention-routes.js";
 import { registerPackDashboardRoutes } from "./pack-dashboard-routes.js";
 import { registerMypacksRoutes } from "./mypacks-routes.js";
+import { registerDashboardRoutes } from "./dashboard-routes.js";
+import { registerToolkitRoutes } from "./toolkit-routes.js";
 import { createBrowserBroker, registerBrowserRoutes } from "./browser-domain/broker.js";
 import { createContextStore, createEnvelopeCrypto, createSqliteContextBackend } from "./browser-domain/context-store.js";
 import { createSteelProvider } from "./browser-domain/providers/steel.js";
@@ -171,6 +173,18 @@ const pairing = createFacetPairing({
 // function in board-dispatch.js: this file is a boot script, so nothing in it
 // can be unit-tested directly.
 const localPosture = localIdentityPosture({ loginEnabled: logtoAuth !== null, host: HOST });
+
+// `/api/mypacks`, `/api/dashboards` and `/api/toolkits` read `installed_packs`
+// through db.js. The cell process initializes this database in server.js; the
+// standalone facet process never did, so locally those faces always answered
+// `store_not_ready` and installed packs could not surface their boards or
+// toolkits. Initialize it once at boot (idempotent; degrades gracefully when
+// the store is unavailable, keeping the read faces' honest not-ready state).
+try {
+  await db.initDb();
+} catch (err) {
+  console.warn(`[facet] db init failed; installed-pack faces stay not-ready: ${err?.message ?? err}`);
+}
 
 const baseResolveUser = withAppBearer(
   createResolveUser({
@@ -331,6 +345,15 @@ app.get("/api/auth/me", (req, res) => {
 // 200 read and must not hit the read face.
 app.head("/api/mypacks", rejectUnauthenticatedSoft);
 registerMypacksRoutes(app, { resolveUser });
+
+// Unified dashboard discovery (Facet dashboard platform): built-in Facet boards
+// + dashboards declared by installed packs. Read-only, same auth posture as
+// /api/mypacks; no board link needs hard-coding in product views.
+registerDashboardRoutes(app, { resolveUser });
+
+// Named toolkit discovery: one pack may declare several `manifest.toolkits[]`
+// bundles; this read face lists all of them for downstream team builders.
+registerToolkitRoutes(app, { resolveUser });
 
 // Cell-side install surface: subscribing records at the market (works here),
 // but materializing into a cell is a 壹座 surface by design (browser-mediated
@@ -1024,6 +1047,20 @@ try {
 app.use(pluginHost.middleware());
 
 // Static thin SPA + fallback (non-API, non-auth GETs land in the app shell).
+// `/dashboards` is the product-level bookmark for the unified dashboard hub;
+// hash routes inside the SPA stay the canonical view target.
+app.get(["/dashboards", "/dashboards/"], (_req, res) => {
+  res.redirect(302, "/#/dashboards");
+});
+
+// `/tide` is the product-level bookmark for the local Tide board. The SPA is
+// hash-addressed, so send path visitors to the board view instead of falling
+// through to the default landing page (which looked like "there is no Tide").
+app.get(["/tide", "/tide/"], (req, res) => {
+  const q = req.originalUrl.includes("?") ? req.originalUrl.slice(req.originalUrl.indexOf("?")) : "";
+  res.redirect(302, `/#/tide${q}`);
+});
+
 app.use(express.static(WEB_DIST, { index: "index.html" }));
 app.get(/^\/(?!api\/|auth\/).*/, (_req, res) => res.sendFile(path.join(WEB_DIST, "index.html")));
 

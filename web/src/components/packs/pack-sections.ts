@@ -47,9 +47,11 @@ export function sectionsFor(
   const hasMemory = pillars?.memory ? pillars.memory.state === "present" : m.memory != null;
   if (hasMemory) out.push({ id: "memory", labelKey: "packPage.sections.memory" });
 
-  // 工具面收窄：只有「有岗位且真的收窄了」时才成段——包级工具面已由 mcp 段说完。
+  // 工具面收窄 / 命名工具包：有岗位真的收窄，或声明了命名工具包时才成段。
+  // 后者即使岗位没有收窄，也是读者在包级 mcp 段之外看不到的一层。
   const narrowedRoles = pillars?.toolkit?.roles ?? [];
-  if (pillars?.toolkit?.state === "present" && narrowedRoles.some((r) => r.narrowed)) {
+  const hasToolkits = (pillars?.toolkit?.toolkits?.length ?? 0) > 0;
+  if (pillars?.toolkit?.state === "present" && (hasToolkits || narrowedRoles.some((r) => r.narrowed))) {
     out.push({ id: "toolkit", labelKey: "packPage.sections.toolkit" });
   }
 

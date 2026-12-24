@@ -13,19 +13,82 @@ import { VendorEarningsPanel } from "./VendorEarningsPanel";
 import { updatablesFrom, runBulkUpdate, type BulkResult } from "@/lib/pack-bulk-update";
 import { useAppConfig } from "@/hooks/useAppConfig";
 
-// The manifest `dashboard` section (openspec: pack-native-dashboards). Typed
-// locally on purpose: the section is a pack-declaration, not a field of every
-// manifests' TS model, and a host must read it without a second schema copy.
+// The manifest `dashboard` / `dashboards[]` sections (openspec: pack-native-
+// dashboards). Typed locally on purpose: the section is a pack-declaration,
+// not a field of every manifest's TS model, and a host must read it without a
+// second schema copy.
 interface DashboardDecl {
+  id?: string;
   title?: string;
   entry?: string;
   files?: Record<string, string>;
 }
 
-/** The pack's own UI declaration, or null. Read off the installed manifest. */
-function dashboardOf(pack: InstalledPack): DashboardDecl | null {
-  const decl = (pack.manifest as unknown as { dashboard?: DashboardDecl } | undefined)?.dashboard;
-  return decl && typeof decl === "object" ? decl : null;
+interface ToolkitDecl {
+  id?: string;
+  title?: string;
+  description?: string;
+  mcpServers?: unknown[];
+}
+
+interface DashboardLink {
+  id: string;
+  title: string;
+  legacy: boolean;
+  entry?: string;
+}
+
+/** Every declared dashboard for one pack, legacy `dashboard` first. Mirrors
+ *  the host's normalization so the row can link every board of a multi-board
+ *  pack, while a pack without either declaration still yields []. */
+function dashboardsOf(pack: InstalledPack): DashboardLink[] {
+  const manifest = pack.manifest as unknown as { dashboard?: DashboardDecl; dashboards?: unknown } | undefined;
+  const out: DashboardLink[] = [];
+  const legacy = manifest?.dashboard;
+  if (legacy && typeof legacy === "object" && !Array.isArray(legacy)) {
+    const title = typeof legacy.title === "string" && legacy.title.trim() ? legacy.title.trim() : pack.packId;
+    out.push({ id: "default", title, legacy: true, entry: legacy.entry });
+  }
+  const many = manifest?.dashboards;
+  if (Array.isArray(many)) {
+    for (const entry of many) {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+      const id = typeof (entry as DashboardDecl).id === "string" ? (entry as DashboardDecl).id!.trim() : "";
+      if (!id || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(id)) continue;
+      const title = typeof (entry as DashboardDecl).title === "string" && (entry as DashboardDecl).title!.trim()
+        ? (entry as DashboardDecl).title!.trim()
+        : id;
+      out.push({ id, title, legacy: false, entry: (entry as DashboardDecl).entry });
+    }
+  }
+  return out;
+}
+
+/** Every named toolkit declared by the pack (`manifest.toolkits[]`). */
+function toolkitsOf(pack: InstalledPack): { id: string; title: string; description: string; serverCount: number }[] {
+  const many = (pack.manifest as unknown as { toolkits?: unknown } | undefined)?.toolkits;
+  if (!Array.isArray(many)) return [];
+  const out: { id: string; title: string; description: string; serverCount: number }[] = [];
+  for (const entry of many) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const tk = entry as ToolkitDecl;
+    const id = typeof tk.id === "string" ? tk.id.trim() : "";
+    if (!id) continue;
+    out.push({
+      id,
+      title: typeof tk.title === "string" && tk.title.trim() ? tk.title.trim() : id,
+      description: typeof tk.description === "string" ? tk.description : "",
+      serverCount: Array.isArray(tk.mcpServers) ? tk.mcpServers.length : 0,
+    });
+  }
+  return out;
+}
+
+/** Host-relative sandbox URL for one board: legacy keeps the original bare
+ *  route; multi boards use the canonical id-prefixed route. */
+function dashboardHref(facetBase: string, packId: string, d: DashboardLink): string {
+  const root = `${facetBase}/api/pack-dashboard/${encodeURIComponent(packId)}/`;
+  return d.legacy ? root : `${root}${encodeURIComponent(d.id)}/`;
 }
 
 interface UninstallPreview {
@@ -43,6 +106,8 @@ interface UninstallPreview {
   // Pack-native dashboard disclosure (pack-native-dashboards 2.2): uninstalling
   // also removes the pack's hosted UI, so the preview says so.
   dashboard?: { title?: string | null; fileCount?: number; bytes?: number } | null;
+  dashboards?: { id?: string; title?: string | null; fileCount?: number; bytes?: number }[];
+  toolkits?: { id?: string; title?: string | null }[];
 }
 
 export function MyPacksView() {
@@ -224,21 +289,31 @@ export function MyPacksView() {
       {packs.length === 0 && <p className="text-sm text-muted-foreground">{t("packs.mine.empty")}</p>}
       {packs.map((pack) => {
         const hasUpdate = updatables.includes(pack);
-        const dash = dashboardOf(pack);
+        const dashboards = dashboardsOf(pack);
+        const toolkits = toolkitsOf(pack);
         return (
           <div key={pack.packId} className="border border-border rounded-lg p-4" data-testid={`my-pack-${pack.packId}`}>
             <div className="flex items-center gap-2">
               <span className="font-medium text-foreground">{pack.name}</span>
               <span className="text-xs text-muted-foreground">v{pack.version}</span>
-              {dash ? (
+              {dashboards.length > 0 ? (
                 // Executable UI disclosure (pack-native-dashboards): the row says
-                // the pack ships its own dashboard before anyone opens it.
+                // the pack ships its own dashboard(s) before anyone opens them.
                 <span
                   className="inline-flex items-center rounded-full border border-primary/40 px-2 py-0.5 text-xs text-primary"
-                  title={dash.title ?? dash.entry ?? undefined}
+                  title={dashboards.map((d) => d.title).join(" · ")}
                   data-testid={`pack-dashboard-badge-${pack.packId}`}
                 >
-                  dashboard
+                  {dashboards.length > 1 ? `${dashboards.length} dashboards` : "dashboard"}
+                </span>
+              ) : null}
+              {toolkits.length > 0 ? (
+                <span
+                  className="inline-flex items-center rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground"
+                  title={toolkits.map((tk) => tk.title).join(" · ")}
+                  data-testid={`pack-toolkit-badge-${pack.packId}`}
+                >
+                  {t("packs.mine.toolkitCount", { count: toolkits.length, defaultValue: `${toolkits.length} toolkits` })}
                 </span>
               ) : null}
               {pack.source === "bundle" || pack.source === "builtin" ? (
@@ -260,22 +335,28 @@ export function MyPacksView() {
                   {t("packs.mine.updateAvailable", { version: latest[pack.packId] })}
                 </span>
               )}
-              <div className="ml-auto flex gap-2">
-                {dash && facetBase ? (
+              <div className="ml-auto flex flex-wrap gap-2">
+                {facetBase && dashboards.map((board, boardIndex) => (
                   // Second channel, facet-hosted URL opened by the host (same
                   // asset the sandbox route serves; the 壹座 catalog
                   // external-service entry is the third channel and is tracked
-                  // in the change's tasks, not hardcoded here).
+                  // in the change's tasks, not hardcoded here). First link
+                  // keeps the historical testid; extra boards get their id.
                   <a
+                    key={board.id}
                     className="inline-flex items-center rounded-md border border-border px-3 py-1.5 text-sm text-foreground hover:border-primary"
-                    href={`${facetBase}/api/pack-dashboard/${encodeURIComponent(pack.packId)}/`}
+                    href={dashboardHref(facetBase, pack.packId, board)}
                     target="_blank"
                     rel="noreferrer"
-                    data-testid={`pack-dashboard-open-${pack.packId}`}
+                    data-testid={boardIndex === 0
+                      ? `pack-dashboard-open-${pack.packId}`
+                      : `pack-dashboard-open-${pack.packId}-${board.id}`}
                   >
-                    {t("packs.mine.openDashboard", { defaultValue: "打开看板" })}
+                    {boardIndex === 0
+                      ? t("packs.mine.openDashboard", { defaultValue: "打开看板" })
+                      : t("packs.mine.openNamedDashboard", { title: board.title, defaultValue: `打开看板：${board.title}` })}
                   </a>
-                ) : null}
+                ))}
                 {hasUpdate && (
                   <Button
                     size="sm"
@@ -311,6 +392,22 @@ export function MyPacksView() {
                 <Badge key={b.id}>{b.name}</Badge>
               ))}
             </div>
+            {toolkits.length > 0 ? (
+              <div className="mt-2 flex flex-wrap gap-1.5" data-testid={`pack-toolkits-${pack.packId}`}>
+                <span className="text-xs text-muted-foreground">{t("packs.mine.toolkitsLabel", { defaultValue: "工具包" })}</span>
+                {toolkits.map((tk) => (
+                  <span
+                    key={tk.id}
+                    className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
+                    title={tk.description || tk.title}
+                    data-testid={`pack-toolkit-${pack.packId}-${tk.id}`}
+                  >
+                    {tk.title}
+                    {tk.serverCount > 0 ? ` · ${tk.serverCount}` : ""}
+                  </span>
+                ))}
+              </div>
+            ) : null}
           </div>
         );
       })}
@@ -336,7 +433,14 @@ export function MyPacksView() {
             <p className="text-xs text-muted-foreground">
               {t("packs.uninstall.mcpKept", { servers: preview.mcpServersKept.join(", ") || "—" })}
             </p>
-            {preview.dashboard ? (
+            {preview.dashboards && preview.dashboards.length > 0 ? (
+              <p className="text-xs text-muted-foreground" data-testid="pack-uninstall-dashboards">
+                {t("packs.uninstall.dashboards", {
+                  defaultValue: "含 {{count}} 块自定义 dashboard（随包移除，托管 URL 立即 404）",
+                  count: preview.dashboards.length,
+                })}
+              </p>
+            ) : preview.dashboard ? (
               <p className="text-xs text-muted-foreground" data-testid="pack-uninstall-dashboard">
                 {t("packs.uninstall.dashboard", {
                   defaultValue: "含自定义 dashboard：{{title}} · {{files}} 个文件 · {{bytes}} 字节（随包移除，托管 URL 立即 404）",
