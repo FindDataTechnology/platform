@@ -1,0 +1,68 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-blueprint-events-batch-scope
+    files:
+      - lib/wave-ledger.js
+      - scripts/tide-blueprint.mjs
+      - scripts/test-blueprint-events-batch-scope.mjs
+    acceptance:
+      - id: batch-scope-tests-green
+        kind: command-succeeds
+        command: node --test --test-name-pattern="blueprint batch events stays under pg-sync budget" scripts/test-blueprint-events-batch-scope.mjs
+      - id: blueprint-gate-source-is-ledger
+        kind: command-succeeds
+        command: PLATFORM_DATA_DIR=$HOME/.facet/data TIDE_PG_HOST=127.0.0.1 TIDE_PG_PORT=5432 TIDE_PG_DATABASE=tide TIDE_PG_USER=chengsishi node -e "const {execFileSync}=require('node:child_process');const o=JSON.parse(execFileSync(process.execPath,['scripts/tide-blueprint.mjs','list','--json'],{encoding:'utf8',maxBuffer:32*1024*1024}));if(o.gateSource!=='ledger')throw new Error('gateSource='+o.gateSource)"
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-blueprint-events-batch-scope
+    files:
+      - scripts/tide-run-backlog.mjs
+      - scripts/test-bundle-gate-unavailable-rebuild.mjs
+    acceptance:
+      - id: bundle-gate-unavailable-tests-green
+        kind: command-succeeds
+        command: node --test --test-name-pattern="bundle gate reports unavailable when gate source is unavailable" scripts/test-bundle-gate-unavailable-rebuild.mjs
+      - id: bundle-gate-rebuild-tests-green
+        kind: command-succeeds
+        command: node --test --test-name-pattern="bundle gate rebuilds repo bundle before blocking stale installed end" scripts/test-bundle-gate-unavailable-rebuild.mjs
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-blueprint-events-batch-scope
+    needs: ["1.1", "1.2"]
+    files:
+      - openspec/changes/tide-blueprint-events-batch-scope/notes/2026-12-22-review.md
+    acceptance:
+      - id: batch-scope-all-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-blueprint-events-batch-scope.mjs scripts/test-bundle-gate-unavailable-rebuild.mjs
+      - id: review-note
+        kind: file-contains
+        target: openspec/changes/tide-blueprint-events-batch-scope/notes/2026-12-22-review.md
+        expect: 判据
+      - id: openspec-strict-review
+        kind: command-succeeds
+        command: openspec validate tide-blueprint-events-batch-scope --strict
+    cls: codeable
+
+  - id: "2.2"
+    kind: verify
+    role: tide-verifier
+    change: tide-blueprint-events-batch-scope
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: openspec-strict-verify
+        kind: command-succeeds
+        command: openspec validate tide-blueprint-events-batch-scope --strict
+      - id: batch-scope-tests-verify
+        kind: command-succeeds
+        command: node --test scripts/test-blueprint-events-batch-scope.mjs scripts/test-bundle-gate-unavailable-rebuild.mjs
+    cls: codeable
