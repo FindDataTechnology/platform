@@ -10,7 +10,7 @@ No runtime dependencies besides React. Status always renders its label (color ne
 
 ## ChatComposer（`/`、`@`、附件、语音）
 
-`ChatComposer` 是宿主无关的组合输入框：文本输入、`/`/`@` 触发的弹出菜单（同步/异步数据源、键盘导航、IME 安全）、拖拽/粘贴/选择文件附件托盘（上传进度/失败重试/移除）、语音按钮状态机、发送/停止与 ARIA 都收在这一层；数据与副作用由宿主通过 props 注入，组件不读 store、不绑 transport。
+`ChatComposer` 是宿主无关的组合输入框：文本输入、`/`/`@` 触发的弹出菜单（同步/异步数据源、键盘导航、IME 安全）、拖拽/粘贴/选择文件附件托盘（上传进度/失败重试/移除；默认不限制文件类型，宿主可通过 `attachments.accept` 收窄）、语音按钮状态机、发送/停止与 ARIA 都收在这一层；数据与副作用由宿主通过 props 注入，组件不读 store、不绑 transport。
 
 ```tsx
 const attachments = useComposerAttachments({ upload });
@@ -26,9 +26,13 @@ const attachments = useComposerAttachments({ upload });
   ]}
   attachments={{ items: attachments.items, onAddFiles: attachments.addFiles, onRemove: attachments.remove, onRetry: attachments.retry }}
   voice={{ ...voiceState, onToggle: toggleVoice }}
+  audioRecording={{ ...audioRecordingState, onToggle: toggleAudioRecording }}
   footer={<span>状态行</span>}
 />
 ```
+
+- `voice`：麦克风录音后交给宿主转写成文本（语音输入）。
+- `audioRecording`：独立的录音按钮，宿主把录到的 `Blob` 转成 `File` 交给 `attachments.addFiles`，即可作为音频附件随消息发送；`ComposerVoiceButton` 支持 `testId` / `icon`，宿主可复用同一状态机渲染多种录音入口。
 
 纯函数 `findTriggerToken` / `filterMenuItems` / `scoreMenuQuery` / `applyCompletion` 与 hook `useComposerTriggers` / `useComposerAttachments` 也单独导出，供不渲染完整组件的宿主复用。样式类为 `.fd-chat-composer*`，随 `styles.css` 加载。
 

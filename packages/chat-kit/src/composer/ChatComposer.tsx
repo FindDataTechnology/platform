@@ -57,6 +57,8 @@ export interface ChatComposerProps {
   onPickItem?: (item: ComposerMenuItem, token: ComposerTriggerToken) => boolean | undefined;
   attachments?: ChatComposerAttachmentsProps;
   voice?: ChatComposerVoiceProps;
+  /** Optional recorder that turns a take into a file attachment instead of text. */
+  audioRecording?: ChatComposerVoiceProps;
   leading?: ReactNode;
   footer?: ReactNode;
   labels?: ChatComposerLabels;
@@ -106,6 +108,7 @@ export function ChatComposer(props: ChatComposerProps) {
     onPickItem,
     attachments,
     voice,
+    audioRecording,
     leading,
     footer,
     labels,
@@ -211,6 +214,12 @@ export function ChatComposer(props: ChatComposerProps) {
   const hasMenu = trigger.open && !disabled;
   const activeOptionId =
     hasMenu && trigger.flatItems.length > 0 ? `${menuId}-opt-${trigger.highlight}` : undefined;
+  const voiceError =
+    voice?.phase === "error" && voice.error
+      ? { message: voice.error, dismiss: voice.onDismissError }
+      : audioRecording?.phase === "error" && audioRecording.error
+        ? { message: audioRecording.error, dismiss: audioRecording.onDismissError }
+        : null;
 
   return (
     <div
@@ -308,6 +317,19 @@ export function ChatComposer(props: ChatComposerProps) {
               </>
             ) : null}
             {voice ? <ComposerVoiceButton voice={voice} labels={labels} /> : null}
+            {audioRecording ? (
+              <ComposerVoiceButton
+                voice={audioRecording}
+                testId="composer-record-button"
+                icon="audio"
+                labels={{
+                  voiceRecord: labels?.audioRecord ?? "录音",
+                  voiceStop: labels?.audioStop ?? "停止录音",
+                  voiceRequesting: labels?.audioRequesting ?? "正在请求麦克风…",
+                  voiceTranscribing: labels?.audioUploading ?? "正在上传录音…",
+                }}
+              />
+            ) : null}
             {footer ? <div className="fd-chat-composer-footer">{footer}</div> : null}
           </div>
 
@@ -343,11 +365,11 @@ export function ChatComposer(props: ChatComposerProps) {
         </div>
       </div>
 
-      {voice?.phase === "error" && voice.error ? (
+      {voiceError ? (
         <div className="fd-chat-composer-voice-error" role="status" data-testid="composer-voice-error">
-          <span>{voice.error}</span>
-          {voice.onDismissError ? (
-            <button type="button" aria-label="关闭语音错误" onClick={voice.onDismissError}>
+          <span>{voiceError.message}</span>
+          {voiceError.dismiss ? (
+            <button type="button" aria-label="关闭语音错误" onClick={voiceError.dismiss}>
               ×
             </button>
           ) : null}

@@ -31,8 +31,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
+import { inflateRawSync } from "node:zlib";
 import { pathToFileURL } from "node:url";
 import { Router } from "express";
 import multer from "multer";
@@ -77,7 +78,26 @@ const MAX_RESULT_PREVIEW = 4_000;
 const MAX_FILE_BYTES = 256 * 1024;
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 const MAX_EMBED_TEXT_BYTES = 256 * 1024;
+const MAX_EMBED_AUDIO_BYTES = 10 * 1024 * 1024;
+// Doubao ACP rejects binary/oversize resource_link with "File resources must
+// contain at most 64 KiB of UTF-8 text in total." Keep the client-side inline
+// fallback comfortably under that cap so every harness receives readable content.
+const MAX_PROMPT_ATTACHMENT_TEXT_BYTES = 48 * 1024;
+const MAX_ZIP_READ_BYTES = 20 * 1024 * 1024;
+const MAX_ZIP_ENTRY_BYTES = 1024 * 1024;
 const MAX_FILE_SUGGESTIONS = 60;
+const AUDIO_EXT = new Set([".mp3", ".m4a", ".aac", ".wav", ".ogg", ".oga", ".opus", ".flac", ".amr", ".weba", ".webm"]);
+const TEXT_APP_MIMES = new Set([
+  "application/json",
+  "application/xml",
+  "application/javascript",
+  "application/x-javascript",
+  "application/x-sh",
+  "application/typescript",
+  "application/x-typescript",
+  "application/yaml",
+  "application/x-yaml",
+]);
 const FILE_WALK_BUDGET = 900;
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next", "coverage", "target", ".turbo", ".cache", ".venv", "venv", "__pycache__"]);
 
@@ -118,6 +138,37 @@ const MIME_BY_EXT = Object.freeze({
   ".svg": "image/svg+xml",
   ".bmp": "image/bmp",
   ".pdf": "application/pdf",
+  ".doc": "application/msword",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".xls": "application/vnd.ms-excel",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".ppt": "application/vnd.ms-powerpoint",
+  ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ".odt": "application/vnd.oasis.opendocument.text",
+  ".ods": "application/vnd.oasis.opendocument.spreadsheet",
+  ".odp": "application/vnd.oasis.opendocument.presentation",
+  ".rtf": "application/rtf",
+  ".epub": "application/epub+zip",
+  ".zip": "application/zip",
+  ".tar": "application/x-tar",
+  ".gz": "application/gzip",
+  ".tgz": "application/gzip",
+  ".7z": "application/x-7z-compressed",
+  ".rar": "application/vnd.rar",
+  ".mp3": "audio/mpeg",
+  ".m4a": "audio/mp4",
+  ".aac": "audio/aac",
+  ".wav": "audio/wav",
+  ".ogg": "audio/ogg",
+  ".oga": "audio/ogg",
+  ".opus": "audio/opus",
+  ".flac": "audio/flac",
+  ".amr": "audio/amr",
+  ".weba": "audio/webm",
+  ".webm": "audio/webm",
+  ".mp4": "video/mp4",
+  ".mov": "video/quicktime",
+  ".mkv": "video/x-matroska",
   ".json": "application/json",
   ".md": "text/markdown",
   ".txt": "text/plain",
@@ -149,11 +200,21 @@ function guessMimeType(fileName, fallback = "application/octet-stream") {
 function uploadKind(mimeType, fileName) {
   const mime = String(mimeType ?? "").toLowerCase();
   if (mime.startsWith("image/")) return "image";
-  if (mime.startsWith("text/") || /json|xml|javascript|yaml|x-sh|typescript/.test(mime)) return "text";
+  if (mime.startsWith("audio/")) return "audio";
+  if (isTextMime(mime)) return "text";
+  const ext = path.extname(String(fileName ?? "")).toLowerCase();
   const guessed = guessMimeType(fileName);
+  if (!mime.startsWith("video/") && (guessed.startsWith("audio/") || AUDIO_EXT.has(ext))) return "audio";
   if (guessed.startsWith("image/")) return "image";
-  if (guessed.startsWith("text/") || /json|xml|javascript|yaml|x-sh|typescript/.test(guessed)) return "text";
+  if (isTextMime(guessed)) return "text";
   return "binary";
+}
+
+function isTextMime(mimeType) {
+  const mime = String(mimeType ?? "").toLowerCase();
+  if (mime.startsWith("text/")) return true;
+  if (mime.endsWith("+xml")) return true;
+  return TEXT_APP_MIMES.has(mime);
 }
 
 function sanitizeUploadName(raw) {
@@ -228,57 +289,345 @@ export function resolveWorkspaceMentions(text, cwd) {
   return mentions;
 }
 
+function clipTextToBytes(text, maxBytes) {
+  const value = String(text ?? "");
+  if (!value || !Number.isFinite(maxBytes) || maxBytes <= 0) return "";
+  if (Buffer.byteLength(value, "utf8") <= maxBytes) return value;
+  const marker = "\n…（内容过长，已截断）";
+  const markerBytes = Buffer.byteLength(marker, "utf8");
+  if (maxBytes <= markerBytes) {
+    return Buffer.from(value, "utf8").subarray(0, maxBytes).toString("utf8").replace(/\uFFFD+$/g, "");
+  }
+  let lo = 0;
+  let hi = value.length;
+  const limit = maxBytes - markerBytes;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (Buffer.byteLength(value.slice(0, mid), "utf8") <= limit) lo = mid;
+    else hi = mid - 1;
+  }
+  return `${value.slice(0, lo)}${marker}`;
+}
+
+function decodeXmlEntities(text) {
+  return String(text ?? "")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(Number(dec)))
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
+function xmlToText(xml) {
+  let out = String(xml ?? "")
+    .replace(/<\/(?:w:p|a:p|text:p|text:h)>/g, "\n")
+    .replace(/<(?:w:tab|a:tab)\s*\/>/g, "\t")
+    .replace(/<(?:w:br|a:br)[^>]*\/>/g, "\n")
+    .replace(/<[^>]+>/g, "");
+  out = decodeXmlEntities(out);
+  return out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function readZipEntries(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 22) return [];
+  let eocd = -1;
+  const min = Math.max(0, buf.length - 65_557);
+  for (let i = buf.length - 22; i >= min; i -= 1) {
+    if (buf.readUInt32LE(i) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) return [];
+  const count = buf.readUInt16LE(eocd + 10);
+  let offset = buf.readUInt32LE(eocd + 16);
+  const entries = [];
+  for (let i = 0; i < count && offset + 46 <= buf.length; i += 1) {
+    if (buf.readUInt32LE(offset) !== 0x02014b50) break;
+    const flags = buf.readUInt16LE(offset + 8);
+    const method = buf.readUInt16LE(offset + 10);
+    const compressedSize = buf.readUInt32LE(offset + 20);
+    const uncompressedSize = buf.readUInt32LE(offset + 24);
+    const nameLen = buf.readUInt16LE(offset + 28);
+    const extraLen = buf.readUInt16LE(offset + 30);
+    const commentLen = buf.readUInt16LE(offset + 32);
+    const localOffset = buf.readUInt32LE(offset + 42);
+    const nameRaw = buf.subarray(offset + 46, offset + 46 + nameLen);
+    const name = nameRaw.toString("utf8") || nameRaw.toString("latin1");
+    entries.push({ name, flags, method, compressedSize, uncompressedSize, localOffset });
+    offset += 46 + nameLen + extraLen + commentLen;
+  }
+  return entries;
+}
+
+function readZipEntry(buf, entry, maxBytes = MAX_ZIP_ENTRY_BYTES) {
+  if (!entry || entry.uncompressedSize > maxBytes) return null;
+  const off = entry.localOffset;
+  if (off + 30 > buf.length || buf.readUInt32LE(off) !== 0x04034b50) return null;
+  const nameLen = buf.readUInt16LE(off + 26);
+  const extraLen = buf.readUInt16LE(off + 28);
+  const start = off + 30 + nameLen + extraLen;
+  const data = buf.subarray(start, start + entry.compressedSize);
+  if (entry.method === 0) return data.subarray(0, maxBytes);
+  if (entry.method === 8) {
+    try {
+      return inflateRawSync(data, { maxOutputLength: maxBytes });
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function extractXlsxText(buf) {
+  const entries = readZipEntries(buf);
+  const byName = new Map(entries.map((entry) => [entry.name, entry]));
+  const sharedEntry = byName.get("xl/sharedStrings.xml");
+  const sharedXml = sharedEntry ? readZipEntry(buf, sharedEntry)?.toString("utf8") ?? "" : "";
+  const shared = [...sharedXml.matchAll(/<si(?:\s[^>]*)?>([\s\S]*?)<\/si>/g)].map((m) => xmlToText(m[1]));
+  const sheetEntries = entries
+    .filter((entry) => /^xl\/worksheets\/sheet\d+\.xml$/.test(entry.name))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const lines = [];
+  for (const sheet of sheetEntries) {
+    const xml = readZipEntry(buf, sheet)?.toString("utf8") ?? "";
+    const rowMatches = [...xml.matchAll(/<row(?:\s[^>]*)?>([\s\S]*?)<\/row>/g)];
+    for (const row of rowMatches) {
+      const cells = [];
+      const cellMatches = [...row[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/g)];
+      for (const cell of cellMatches) {
+        const attrs = cell[1];
+        const inner = cell[2];
+        const type = /\bt="([^"]+)"/.exec(attrs)?.[1] ?? "";
+        let value = "";
+        if (type === "inlineStr") {
+          value = xmlToText(inner);
+        } else {
+          const raw = /<v>([\s\S]*?)<\/v>/.exec(inner)?.[1] ?? "";
+          value = type === "s" ? shared[Number(raw)] ?? "" : decodeXmlEntities(raw);
+        }
+        if (value.trim()) cells.push(value.trim());
+      }
+      if (cells.length) lines.push(cells.join("\t"));
+    }
+  }
+  return lines.join("\n").trim();
+}
+
+function extractPptxText(buf) {
+  const entries = readZipEntries(buf)
+    .filter((entry) => /^ppt\/slides\/slide\d+\.xml$/.test(entry.name))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const slides = [];
+  for (const slide of entries) {
+    const xml = readZipEntry(buf, slide)?.toString("utf8") ?? "";
+    const text = xmlToText(xml);
+    if (text) slides.push(text);
+  }
+  return slides.join("\n\n").trim();
+}
+
+function extractZipSummary(buf, maxBytes) {
+  const entries = readZipEntries(buf).filter((entry) => !entry.name.endsWith("/"));
+  if (entries.length === 0) return "";
+  const lines = [`压缩包共 ${entries.length} 个文件：`];
+  for (const entry of entries.slice(0, 60)) lines.push(`- ${entry.name}（${entry.uncompressedSize} 字节）`);
+  let remaining = Math.max(0, maxBytes - Buffer.byteLength(lines.join("\n"), "utf8"));
+  const textExt = /\.(?:txt|md|json|csv|tsv|log|ya?ml|toml|xml|html?|css|js|mjs|cjs|ts|tsx|jsx|py|go|rs|sh)$/i;
+  for (const entry of entries.slice(0, 30)) {
+    if (remaining <= 128) break;
+    if (!textExt.test(entry.name) || entry.uncompressedSize > 64 * 1024) continue;
+    const raw = readZipEntry(buf, entry, Math.min(MAX_ZIP_ENTRY_BYTES, 64 * 1024));
+    if (!raw) continue;
+    const content = raw.toString("utf8");
+    if (!content || content.includes("\0")) continue;
+    const piece = clipTextToBytes(content.trim(), Math.min(remaining - 96, 8 * 1024));
+    if (!piece) continue;
+    const section = `\n--- ${entry.name} ---\n${piece}`;
+    lines.push(section);
+    remaining -= Buffer.byteLength(section, "utf8");
+  }
+  return lines.join("\n").trim();
+}
+
+function extractAttachmentText(absPath, name, mimeType, maxBytes) {
+  if (!Number.isFinite(maxBytes) || maxBytes <= 0) return "";
+  const ext = path.extname(String(name ?? absPath ?? "")).toLowerCase();
+  if (ext === ".zip" || ext === ".docx" || ext === ".xlsx" || ext === ".pptx" || ext === ".odt" || ext === ".ods" || ext === ".odp") {
+    let stat;
+    try {
+      stat = fs.statSync(absPath);
+    } catch {
+      return "";
+    }
+    if (stat.size > MAX_ZIP_READ_BYTES) return "";
+    let buf;
+    try {
+      buf = fs.readFileSync(absPath);
+    } catch {
+      return "";
+    }
+    if (ext === ".docx") {
+      const entry = readZipEntries(buf).find((item) => item.name === "word/document.xml");
+      return entry ? xmlToText(readZipEntry(buf, entry)?.toString("utf8") ?? "") : "";
+    }
+    if (ext === ".xlsx") return extractXlsxText(buf);
+    if (ext === ".pptx") return extractPptxText(buf);
+    if (ext === ".odt" || ext === ".ods" || ext === ".odp") {
+      const entry = readZipEntries(buf).find((item) => item.name === "content.xml");
+      return entry ? xmlToText(readZipEntry(buf, entry)?.toString("utf8") ?? "") : "";
+    }
+    return extractZipSummary(buf, maxBytes);
+  }
+  if (ext === ".pdf") {
+    try {
+      const out = execFileSync("pdftotext", ["-layout", absPath, "-"], {
+        encoding: "utf8",
+        timeout: 5_000,
+        maxBuffer: 4 * 1024 * 1024,
+      });
+      return String(out ?? "").trim();
+    } catch {
+      return "";
+    }
+  }
+  const mime = String(mimeType ?? "").toLowerCase();
+  if (isTextMime(mime) || ext === ".txt" || ext === ".md" || ext === ".csv" || ext === ".log" || ext === ".json") {
+    let buf;
+    try {
+      buf = fs.readFileSync(absPath);
+    } catch {
+      return "";
+    }
+    if (buf.includes(0)) return "";
+    return buf.toString("utf8").trim();
+  }
+  return "";
+}
+
+function workspaceRelativePath(absPath, cwd) {
+  if (!cwd) return absPath;
+  try {
+    const root = resolveWorkspacePath(cwd);
+    const realAbs = resolveWorkspacePath(absPath);
+    const rel = path.relative(root, realAbs);
+    if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) return rel.split(path.sep).join("/");
+  } catch {
+    /* fall back to absolute */
+  }
+  return absPath;
+}
+
 /** Build ACP `session/prompt` content blocks with capability-aware fallback. */
-export function buildPromptBlocks({ text, attachments = [], mentions = [], capabilities = null }) {
+export function buildPromptBlocks({
+  text,
+  attachments = [],
+  mentions = [],
+  capabilities = null,
+  cwd = null,
+  maxAttachmentTextBytes = MAX_PROMPT_ATTACHMENT_TEXT_BYTES,
+}) {
   const caps = capabilities?.promptCapabilities && typeof capabilities.promptCapabilities === "object"
     ? capabilities.promptCapabilities
     : {};
   const blocks = [];
   if (typeof text === "string" && text.trim()) blocks.push({ type: "text", text });
+  let remaining = Number.isFinite(maxAttachmentTextBytes)
+    ? Math.max(0, maxAttachmentTextBytes)
+    : MAX_PROMPT_ATTACHMENT_TEXT_BYTES;
+  const takeText = (value) => {
+    if (remaining <= 0) return "";
+    const piece = clipTextToBytes(value, remaining);
+    remaining = Math.max(0, remaining - Buffer.byteLength(piece, "utf8"));
+    return piece;
+  };
 
-  const pushResource = (entry) => {
+  const pushEntry = (entry) => {
     const abs = entry.path;
-    if (entry.kind === "image" && caps.image === true) {
+    if (!abs) return;
+    const name = entry.name || path.basename(abs);
+    const mimeType = entry.mimeType || guessMimeType(name);
+    const kind = entry.kind || uploadKind(mimeType, name);
+    let size = entry.size;
+    if (!Number.isFinite(size)) {
       try {
-        const data = fs.readFileSync(abs).toString("base64");
-        blocks.push({ type: "image", mimeType: entry.mimeType || "image/png", data });
-        return;
+        size = fs.statSync(abs).size;
       } catch {
-        /* fall through to a link */
+        size = null;
       }
     }
-    if (entry.kind === "text" && caps.embeddedContext === true) {
+    if (kind === "audio" && caps.audio === true) {
       try {
-        let content = fs.readFileSync(abs, "utf8");
-        if (content.length > MAX_EMBED_TEXT_BYTES) content = content.slice(0, MAX_EMBED_TEXT_BYTES);
+        const stat = fs.statSync(abs);
+        if (stat.size <= MAX_EMBED_AUDIO_BYTES) {
+          const data = fs.readFileSync(abs).toString("base64");
+          blocks.push({ type: "audio", mimeType, data });
+          return;
+        }
+      } catch {
+        /* fall through to text summary */
+      }
+    }
+    if (kind === "image" && caps.image === true) {
+      try {
+        const data = fs.readFileSync(abs).toString("base64");
+        blocks.push({ type: "image", mimeType, data });
+        return;
+      } catch {
+        /* fall through to text summary */
+      }
+    }
+    if (kind === "text" && caps.embeddedContext === true) {
+      try {
+        const content = fs.readFileSync(abs, "utf8");
         blocks.push({
           type: "resource",
-          resource: { uri: entry.uri, mimeType: entry.mimeType || "text/plain", text: content },
+          resource: {
+            uri: entry.uri || pathToFileURL(abs).href,
+            mimeType,
+            text: clipTextToBytes(content, MAX_EMBED_TEXT_BYTES),
+          },
         });
         return;
       } catch {
-        /* fall through to a link */
+        /* fall through to text summary */
       }
     }
-    const link = { type: "resource_link", name: entry.name || path.basename(abs), uri: entry.uri };
-    if (entry.mimeType) link.mimeType = entry.mimeType;
-    if (Number.isFinite(entry.size)) link.size = entry.size;
-    blocks.push(link);
+
+    const rel = workspaceRelativePath(abs, cwd);
+    const header = `[附件 ${name}（${kind}，${mimeType}，${size ?? "未知"} 字节）工作区路径：${rel}]`;
+    const lines = [header];
+    if (kind === "audio") {
+      const transcript = typeof entry.transcript === "string" ? entry.transcript.trim() : "";
+      if (transcript) {
+        const piece = takeText(transcript);
+        if (piece) lines.push(`录音转写：\n${piece}`);
+      } else {
+        lines.push("未提供自动转写；原始音频已保存在工作区路径。");
+      }
+    } else if (kind === "image") {
+      lines.push("图片附件已保存在工作区路径（对端未声明图片输入能力）。");
+    } else {
+      let extracted = "";
+      try {
+        extracted = extractAttachmentText(abs, name, mimeType, remaining);
+      } catch {
+        extracted = "";
+      }
+      if (extracted && extracted.trim()) {
+        const piece = takeText(extracted.trim());
+        if (piece) lines.push(`提取内容：\n${piece}`);
+      } else {
+        lines.push(kind === "text" ? "未能读取文本内容。" : "未提取到可读文本；完整文件已保存在工作区路径。");
+      }
+    }
+    blocks.push({ type: "text", text: lines.join("\n") });
   };
 
-  for (const attachment of attachments) {
-    const abs = attachment.path;
-    const uri = pathToFileURL(abs).href;
-    pushResource({
-      path: abs,
-      uri,
-      name: attachment.name,
-      mimeType: attachment.mimeType,
-      size: attachment.size,
-      kind: attachment.kind || uploadKind(attachment.mimeType, attachment.name),
-    });
-  }
-  for (const mention of mentions) pushResource(mention);
+  for (const attachment of attachments) pushEntry(attachment);
+  for (const mention of mentions) pushEntry(mention);
   return blocks;
 }
 
@@ -325,6 +674,30 @@ export function listWorkspaceFiles(cwd, rawQuery = "") {
     });
   }
   return results.slice(0, MAX_FILE_SUGGESTIONS);
+}
+
+/** Best-effort ASR for staged audio attachments through the facet voice proxy. */
+async function transcribeUpload(req, absPath, name, mimeType) {
+  const port = req.socket?.localPort || Number(process.env.PORT);
+  if (!port) return null;
+  try {
+    const form = new FormData();
+    form.append("file", new Blob([fs.readFileSync(absPath)], { type: mimeType || "application/octet-stream" }), name);
+    const headers = {};
+    if (req.headers?.cookie) headers.cookie = req.headers.cookie;
+    const response = await fetch(`http://127.0.0.1:${port}/api/voice/transcriptions`, {
+      method: "POST",
+      headers,
+      body: form,
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    const text = typeof data?.text === "string" ? data.text.trim() : "";
+    return text || null;
+  } catch {
+    return null;
+  }
 }
 
 const ARG_KEYS = ["command", "file_path", "path", "prompt", "query", "url", "pattern"];
@@ -1031,6 +1404,7 @@ export class AcpChatSession {
         attachments,
         mentions,
         capabilities: this.record.capabilities,
+        cwd: this.record.cwd,
       });
       const response = await this.#request("session/prompt", {
         sessionId: acpSessionId,
@@ -1391,9 +1765,13 @@ export function registerAcpChatRoutes(
       if (!/^[A-Za-z0-9._-]+$/.test(String(req.params.id ?? ""))) {
         return res.status(400).json({ error: "invalid session id", code: "BAD_SESSION_ID" });
       }
-      const liveSession = live.get(req.params.id);
-      const record = liveSession ? liveSession.record : loadRecord(req.params.id);
-      if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
+      let session = live.get(req.params.id);
+      if (!session) {
+        const record = loadRecord(req.params.id);
+        if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
+        session = getLiveSession(record);
+      }
+      const record = session.record;
       if (!req.file || !req.file.buffer) {
         return res.status(400).json({ error: "file is required", code: "FILE_REQUIRED" });
       }
@@ -1420,15 +1798,19 @@ export function registerAcpChatRoutes(
         path: absPath,
         createdAt: nowIso(),
       };
+      if (meta.kind === "audio") {
+        const transcript = await transcribeUpload(req, absPath, name, meta.mimeType);
+        if (transcript) meta.transcript = transcript;
+      }
       record.uploads = Array.isArray(record.uploads) ? [...record.uploads, meta] : [meta];
-      if (liveSession) liveSession.persist();
-      else writeRecord(storeDir, record);
+      session.persist();
       res.status(201).json({
         id: meta.id,
         name: meta.name,
         mimeType: meta.mimeType,
         size: meta.size,
         kind: meta.kind,
+        transcript: meta.transcript ?? null,
       });
     }),
   );

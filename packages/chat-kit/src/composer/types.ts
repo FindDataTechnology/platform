@@ -101,6 +101,10 @@ export interface ChatComposerLabels {
   voiceStop?: string;
   voiceRequesting?: string;
   voiceTranscribing?: string;
+  audioRecord?: string;
+  audioStop?: string;
+  audioRequesting?: string;
+  audioUploading?: string;
   removeAttachment?: string;
   retryAttachment?: string;
   uploading?: string;
