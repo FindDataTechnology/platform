@@ -12,6 +12,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { tabFocusStep } from "../web/src/lib/tabsCore.ts";
+// DS 组件化（ui-land-20261224）：toast 队列 reducer 的唯一实现在 @ds/blocks，
+// web/src/lib/toastCore.ts 只是裸 ESM 解析不了的转发层 —— 单测直接打实现。
 import { toastReduce, TOAST_TTL, TOAST_MAX_VISIBLE } from "../web/src/ds/blocks/toast-core.ts";
 
 const read = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), "utf8");
@@ -63,6 +65,7 @@ test("error outdwells success and info (spec floor)", () => {
 
 // ── confirm dialog: the safe-side focus default is a DOM-order property ─────
 test("ConfirmDialog wires cancel before confirm in DOM order", () => {
+  // DS 组件化：实现唯一在 @ds/blocks（ui/confirm-dialog.tsx 只是转发层）。
   const src = read("../web/src/ds/blocks/confirm-dialog.tsx");
   const cancel = src.indexOf("{cancelLabel}");
   const confirm = src.indexOf("{confirmLabel}");
@@ -71,6 +74,7 @@ test("ConfirmDialog wires cancel before confirm in DOM order", () => {
 });
 
 test("Toast v2 host exists with close affordance and no hard-coded copy", () => {
+  // DS 组件化：实现唯一在 @ds/blocks（ui/toast.tsx 只是转发层）。
   const src = read("../web/src/ds/blocks/toast.tsx");
   assert.match(src, /closeLabel/);
   assert.doesNotMatch(src, /"[^"\n]*[一-鿿][^"\n]*"/, "no zh literals in the primitive");
