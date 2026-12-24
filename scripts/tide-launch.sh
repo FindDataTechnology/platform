@@ -74,7 +74,13 @@ export FACET_LLM_KEY_PATH=$HOME/.facet/llm-key.json
 [ -x /opt/homebrew/bin/facet ] && export FACET_BIN=/opt/homebrew/bin/facet
 export LLM_PROVIDERS_STORE=$HOME/.facet/llm-providers.json
 export LLM_DEFAULT_STORE=$HOME/.facet/llm-default.json
-export TIDE_NO_RESUME=1
+# 续跑不再全局关（tide-interrupted-task-resume A2，2026-12-22）：这里曾 `export
+# TIDE_NO_RESUME=1`，一刀切禁掉续跑。它的理由是 init 期死掉的会话 resume 回来只剩
+# 半截上下文（12-13 实测 3 轮 opening_only_no_deliverable），但代价是 12-19 08:15
+# 重启后 12 张在途卡全开新会话、盘上进度没人认。现改为**逐卡判定**：
+# scripts/tide-run-backlog.mjs 的 decideTaskResume（有 session 锚 + 非 init 期死 →
+# --resume；否则开新会话并留具名原因）。TIDE_NO_RESUME=1 只保留为**显式逃生门**
+# ——要整批强制新会话时才临时导出它，别写回这一行。
 # ACP 冷启动在 6-lane 并发下会超 30s 默认（12-13 全队 40+ 例 exit-1 实证；
 # 裸适配器探针健康=不是二进制问题，是并发 spawn 慢）。90s 是分级兜底的配置层。
 export ACP_STARTUP_TIMEOUT_MS=90000

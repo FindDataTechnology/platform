@@ -26,6 +26,8 @@
 //   --changes   comma-separated openspec change ids (proposal dirs)
 //   --repo      repository root the task binds to (git toplevel of the worktree)
 //   --cwd       where the worker runs (the isolated worktree; default = repo)
+//   --rebuild-base <ref>  worker worktree 目录缺失时用具名重构（`git worktree add
+//               --detach <ref>`）；不给就只报名、不猜基线（tide-interrupted-task-resume A3）。
 //   --force-redo <taskId>  re-run ONE card that is already `done` (repeatable).
 //               Without it a done card is SKIPPED on re-dispatch (G13): done is
 //               a fact, and a needs-chained re-dispatch must never reset it.
@@ -397,6 +399,354 @@ export function readDirtyEntries(cwd, exec = execFileSync) {
   return parsePorcelainZ(raw);
 }
 
+// ── 逐卡续跑判据（tide-interrupted-task-resume A2）─────────────────────────────
+//
+// F35 的续跑曾是**全局一刀切**：`tide-launch.sh` 导出 `TIDE_NO_RESUME=1`，谁都不
+// 能续。关掉它的理由是真的——进程在 **init 期**就死（provider/env 级），把那种会话
+// `--resume` 回来只剩半截上下文，agent 只答不干活（12-13 实测 3 轮
+// opening_only_no_deliverable）。但一刀切的代价同样是真的：12-19 08:15 重启后 12 张
+// 在途卡全开新会话、上一轮在盘上的进度没人认（而 10 个 worktree 还在、带未提交改动）。
+//
+// 判据落回「这一卡这一轮到底跑起来没有」：台账最近的 `task.session` 有
+// facetSessionId（有锚可接），且锚之后还有轮内事件、或墙钟已跨过 init 窗 ⇒ 续跑；
+// 否则开新会话并在日志/返回值里写明原因（不静默换语义）。
+export const INIT_DEATH_MIN_RUN_MS = 5 * 60 * 1000;
+
+/** 台账事件里最近一条带 facetSessionId 的 `task.session`（锚）。纯函数。 */
+export function facetSessionAnchorOf(events = []) {
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const e = events[i];
+    if (!e || e.kind !== "task.session") continue;
+    const d = e.detail;
+    const sid = d && typeof d === "object"
+      ? (d.facetSessionId ?? (d.detail && typeof d.detail === "object" ? d.detail.facetSessionId : null))
+      : null;
+    if (typeof sid === "string" && sid.trim()) {
+      return { sessionId: sid.trim(), at: Number(e.at) || 0, index: i, attempt: e.attempt ?? null };
+    }
+  }
+  return null;
+}
+
+/**
+ * 这一卡重派时该不该 `--resume`。纯函数（事件列表 + 时钟注入），判据可 node --test。
+ *
+ * reason 是给日志与事件用的**具名**结论：`resume_after_progress` / `no_session_anchor`
+ * / `init_period_death` / `worktree_missing` / `no_resume_forced`。
+ * init 期死 = 锚之后既没有轮内事件、墙钟也没到 minProgressMs（会话刚建就死）。
+ */
+export function decideTaskResume({
+  events = [],
+  now = Date.now(),
+  forceOff = false,
+  minProgressMs = INIT_DEATH_MIN_RUN_MS,
+  worktreeExists = null,
+} = {}) {
+  if (forceOff) return { resume: null, reason: "no_resume_forced" };
+  const anchor = facetSessionAnchorOf(events);
+  if (!anchor) return { resume: null, reason: "no_session_anchor" };
+  if (worktreeExists === false) return { resume: null, reason: "worktree_missing", sessionId: anchor.sessionId };
+  const inRound = anchor.at
+    ? events.slice(anchor.index + 1).filter((e) => e && e.kind !== "task.session" && (Number(e.at) || 0) > anchor.at)
+    : [];
+  const ranMs = anchor.at ? now - anchor.at : 0;
+  if (inRound.length > 0 || (anchor.at > 0 && ranMs >= minProgressMs)) {
+    return {
+      resume: anchor.sessionId,
+      reason: "resume_after_progress",
+      sessionId: anchor.sessionId,
+      evidence: { inRoundEvents: inRound.length, ranMs: anchor.at ? ranMs : null },
+    };
+  }
+  return { resume: null, reason: "init_period_death", sessionId: anchor.sessionId, evidence: { inRoundEvents: 0, ranMs: anchor.at ? ranMs : null } };
+}
+
+/**
+ * 进程内会话 map 的快路：同一个 lane 进程里这张卡上一轮建过会话 → 直接续。
+ * 但 spec 的续跑前提「该 change 的 worktree 存在」对快路同样成立——树被删掉/换
+ * 主机后 resume 会把卡派进不存在的 cwd（比开新会话更坏），所以 worktreeExists
+ * 为 false 时快路返回 null，交 decideTaskResume 走具名 `worktree_missing`。
+ */
+export function inProcessResumeOf({ inProcess = null, forceOff = false, worktreeExists = null } = {}) {
+  if (!inProcess || forceOff) return null;
+  if (worktreeExists === false) return null;
+  return { resume: inProcess, reason: "in_process_session", sessionId: inProcess };
+}
+
+/**
+ * 进程内 map 的会话只属于**创建它的那次 attempt**：重派会换 attempt，旧 map
+ * 里的 sid 不能当作「这一卡这一轮的会话」。首轮也永远不用快路（首轮 = 重派/
+ * 第一次点火，spec 要求无台账锚就开新会话）。纯函数，可 node --test。
+ */
+export function inProcessSessionOf({ inProcess = null, inProcessAttempt = null, attempt = null, round = 1 } = {}) {
+  if (round <= 1 || !inProcess) return null;
+  if (attempt != null && inProcessAttempt != null && attempt !== inProcessAttempt) return null;
+  return inProcess;
+}
+
+/**
+ * 选这一卡这一轮要不要续跑：**台账锚是权威**。台账里有 `task.session` 时一律走
+ * decideTaskResume（init 期死、无轮内进度、逃生门都在那里判）；只有台账读不到锚
+ * （落账失败/旧台账）才退到进程内 map 的快路。否则同一 lane 里「开 session 就死」
+ * 的卡会被快路接回半截会话，正好踩中 spec 的负例。纯函数，可 node --test。
+ */
+export function resumeDecisionOf({
+  events = [],
+  inProcess = null,
+  inProcessAttempt = null,
+  attempt = null,
+  forceOff = false,
+  worktreeExists = null,
+  now = Date.now(),
+  minProgressMs = INIT_DEATH_MIN_RUN_MS,
+  round = 1,
+} = {}) {
+  if (facetSessionAnchorOf(events)) {
+    return decideTaskResume({
+      events,
+      now,
+      forceOff,
+      minProgressMs,
+      worktreeExists,
+    });
+  }
+  // 台账没有锚 = 这次是首轮/重派，spec 的负例要求开新会话。唯一的例外是同一
+  // dispatch 的续轮（round>1）：那是同一回合的延续，不是「重派一张卡」，进程内
+  // map 里还握着上一轮的 sid，接回去不丢上下文。
+  if (round > 1) {
+    const fast = inProcessResumeOf({
+      inProcess: inProcessSessionOf({ inProcess, inProcessAttempt, attempt, round }),
+      forceOff,
+      worktreeExists,
+    });
+    if (fast) return fast;
+  }
+  return decideTaskResume({
+    events: [],
+    now,
+    forceOff,
+    minProgressMs,
+    worktreeExists,
+  });
+}
+
+/** facet chat 把「本轮真正用的会话 id」写进 work 的哪个文件（facet/cli/facet.js 同名约定）。 */
+export function facetChatSessionFileOf(work) {
+  return path.join(String(work ?? ""), ".facet-chat-session.json");
+}
+
+/**
+ * 从 `.facet-chat-session.json` 读出本轮会话 id。`startedAt` 给了就做新鲜度闸：
+ * 文件 mtime 早于本回合开始 ⇒ 那是**上一回合的锚**，不是本回合的，不认
+ * （否则会把这张卡接进别人的/上一张卡的会话）。
+ */
+export function facetSessionIdInStore(raw, { startedAt = null, mtimeMs = null } = {}) {
+  let parsed = null;
+  try { parsed = typeof raw === "string" ? JSON.parse(raw) : raw; } catch { return null; }
+  const sid = parsed && typeof parsed.sessionId === "string" ? parsed.sessionId.trim() : "";
+  if (!sid) return null;
+  if (Number.isFinite(startedAt) && Number.isFinite(mtimeMs) && mtimeMs < startedAt - 1000) return null;
+  return sid;
+}
+
+/** 读盘版（best-effort：读不到就是没有锚）。 */
+export function readFacetSessionAnchor({ work, startedAt = null } = {}) {
+  const file = facetChatSessionFileOf(work);
+  try {
+    const mtimeMs = statSync(file).mtimeMs;
+    return facetSessionIdInStore(readFileSync(file, "utf8"), { startedAt, mtimeMs });
+  } catch { return null; }
+}
+
+/** 这一轮要不要补写 `task.session`（同卡同轮同 sid 已经写过就不重复写）。纯函数。 */
+export function shouldAnchorFacetSession({ events = [], sessionId = null } = {}) {
+  const sid = typeof sessionId === "string" ? sessionId.trim() : "";
+  if (!sid) return false;
+  const sameSid = events.some((e) => {
+    if (!e || e.kind !== "task.session") return false;
+    const d = e.detail;
+    const seen = d && typeof d === "object"
+      ? (d.facetSessionId ?? (d.detail && typeof d.detail === "object" ? d.detail.facetSessionId : null))
+      : null;
+    return typeof seen === "string" && seen.trim() === sid;
+  });
+  return !sameSid;
+}
+
+/**
+ * 会话锚**提前落账**（A2 的「一产生就写」，不等整轮结算）：facet chat 一吐出
+ * session id 就把 `task.session` 写进台账，这样即使这一轮之后被 kill / 机器重启，
+ * 这张卡也有 facetSessionId 可接。依赖全注入（台账读/写），所以可 node --test。
+ */
+export function anchorFacetSession({
+  taskId,
+  attempt = null,
+  sessionId = null,
+  listEvents = null,
+  record = null,
+  now = Date.now(),
+  log = () => {},
+} = {}) {
+  const sid = typeof sessionId === "string" ? sessionId.trim() : "";
+  if (!taskId || !sid) return { written: false, reason: "missing_task_or_session" };
+  let events = [];
+  try { events = typeof listEvents === "function" ? (listEvents(taskId) ?? []) : []; } catch { events = []; }
+  if (!shouldAnchorFacetSession({ events, sessionId: sid })) {
+    return { written: false, reason: "already_anchored", sessionId: sid };
+  }
+  if (typeof record !== "function") return { written: false, reason: "no_recorder", sessionId: sid };
+  try {
+    record(taskId, "task.session", { attempt, detail: { facetSessionId: sid, anchor: "early" }, now });
+  } catch (err) {
+    log(`[tide-run-backlog] ${taskId}: task.session 提前落账失败（${err?.message ?? err}）——交 dispatch 结算时补写`);
+    return { written: false, reason: "record_failed", sessionId: sid, error: String(err?.message ?? err) };
+  }
+  log(`[tide-run-backlog] ${taskId}: 会话锚提前落账 ${sid.slice(0, 8)}…（不等整轮结算）`);
+  return { written: true, reason: "anchored", sessionId: sid };
+}
+
+/**
+ * 回合进行中轮询会话锚：facet chat 在**开 session 时**就写 `.facet-chat-session.json`
+ * （早于 prompt 开跑），所以轮到一半被杀时台账也已经有锚。定时器实现注入，可测。
+ */
+export function pollFacetSessionAnchor({
+  read,
+  onSession,
+  everyMs = 2000,
+  timer = setInterval,
+  clear = clearInterval,
+} = {}) {
+  let found = null;
+  const tick = () => {
+    if (found) return;
+    let sid = null;
+    try { sid = read?.() ?? null; } catch { sid = null; }
+    if (!sid) return;
+    found = sid;
+    stop();
+    try { onSession?.(sid); } catch { /* 落账失败不拦这一轮 */ }
+  };
+  const handle = timer(tick, everyMs);
+  handle?.unref?.();
+  const stop = () => { if (handle) clear(handle); };
+  return { stop, found: () => found, tick };
+}
+
+// ── 重派带工作树残留提示（tide-interrupted-task-resume A3）───────────────────
+//
+// 12-19 的重派实证：12 个 worktree 里 10 个还在、带未提交改动（2–1202 行），重派
+// 复用同一棵树就能接着做——但 prompt 里没有一句提示「这树有上轮残留」，worker
+// 既可能以为自己从零开始（推倒重来），也可能把别人在途改动当垃圾清理。
+// `.facet-acp-sessions.json` 是本仓会话运行时的噪音（每个会话都改写它），不算残留。
+export const RESIDUAL_NOISE_PATHS = [".facet-acp-sessions.json"];
+
+/** 从 porcelain 条目里滤掉噪音文件。纯函数。 */
+export function residualEntriesOf(entries = []) {
+  return (Array.isArray(entries) ? entries : [])
+    .map((e) => (typeof e === "string" ? { file: e } : e))
+    .filter((e) => {
+      const f = String(e?.file ?? "").trim();
+      if (!f) return false;
+      return !RESIDUAL_NOISE_PATHS.some((n) => f === n || f.endsWith(`/${n}`));
+    });
+}
+
+/**
+ * worktree 有上轮残留 → 返回要拼进重派 prompt 的那段；干净 → null。
+ * 判据是 porcelain 条目（真实 git 读面），不是「上次跑过」的猜测。
+ */
+export function residualWorktreeNotice({ entries = [], worktree = null, maxNames = 5 } = {}) {
+  const real = residualEntriesOf(entries);
+  if (real.length === 0) return null;
+  const names = real.slice(0, maxNames).map((e) => `\`${e.file}\``).join(", ");
+  const more = real.length > maxNames ? ` 等 ${real.length} 项` : "";
+  return [
+    `工作树有上轮残留，先 \`git diff\`（${worktree ? `\`${worktree}\` 下 ` : ""}${real.length} 个未提交改动：${names}${more}）——这些多半是上一轮做到一半的进度，接着做，别推倒重来；若是**别人的**在途改动，那是 STOP，不是清理对象（不 stash、不 reset、不 checkout）。`,
+  ].join("\n");
+}
+
+/** 拼进 prompt（没有残留就原样返回，字节等价）。纯函数。 */
+export function withResidualNotice(prompt, { entries = [], worktree = null } = {}) {
+  const notice = residualWorktreeNotice({ entries, worktree });
+  if (!notice) return prompt;
+  return `${prompt}\n\n${notice}`;
+}
+
+/**
+ * 重派残留的**读面**：只有重派（台账里已有行）才读，且读的是**这张卡自己
+ * 那棵树**（`cwd`），不是 lane 的 cwd。
+ *
+ * 12-22 实测的缝：跨仓子卡跑在 `child.repo`，而两处派发面原先都写死读
+ * `runCwd`（lane 的 cwd）——子卡的重派提示因此挂到**另一棵树**上：脏的父树会
+ * 给子卡塞一句指向别处路径的提示，脏的子卡则一句都没有（提示形同虚设）。
+ * 读失败就具名记一句、返回空集合（不加这一行），不拿猜的脏集合骗 worker。
+ */
+export function residualForDispatch({
+  prior = null,
+  cwd,
+  read = (dir) => readDirtyEntries(dir),
+  log = () => {},
+} = {}) {
+  if (!prior) return { entries: [], worktree: cwd };
+  try {
+    return { entries: read(cwd), worktree: cwd };
+  } catch (err) {
+    log(`读不到 worktree 脏集合（${cwd}：${err?.message ?? err}）——本轮不加残留提示`);
+    return { entries: [], worktree: cwd };
+  }
+}
+
+/**
+ * worker 树在盘上吗？不在就**具名**重建，不猜基线（A3 的「worktree 目录缺失时
+ * SHALL 具名重建」）：重建需要一个显式 base（`--rebuild-base`）；没给就只报缺口、
+ * 绝不拿 main/HEAD 冒充（那会把一张卡派进错误的基线，比不派更坏）。
+ */
+export function ensureWorkerWorktree({
+  worktree,
+  repo = null,
+  baseRef = null,
+  exists = existsSync,
+  run = null,
+  log = () => {},
+} = {}) {
+  const wt = String(worktree ?? "").trim();
+  if (!wt) return { ok: false, rebuilt: false, reason: "worktree_path_unset" };
+  if (exists(wt)) return { ok: true, rebuilt: false, reason: "present" };
+  if (!repo || !baseRef) {
+    log(`[tide-run-backlog] ⚠ worktree 缺失：${wt}（未给 --rebuild-base，不猜基线——请显式重建）`);
+    return { ok: false, rebuilt: false, reason: "worktree_missing_no_base", worktree: wt };
+  }
+  const exec = run ?? ((args) => execFileSync("git", args, { encoding: "utf8", cwd: repo }));
+  try {
+    exec(["worktree", "prune"]);
+    exec(["worktree", "add", wt, "--detach", baseRef, "-q"]);
+  } catch (err) {
+    log(`[tide-run-backlog] ✗ worktree 重建失败：${wt} @ ${baseRef}（${err?.message ?? err}）`);
+    return { ok: false, rebuilt: false, reason: "rebuild_failed", worktree: wt, baseRef, error: String(err?.message ?? err) };
+  }
+  log(`[tide-run-backlog] ✓ worktree 具名重建：${wt} @ ${baseRef}`);
+  return { ok: exists(wt), rebuilt: true, reason: "rebuilt", worktree: wt, baseRef };
+}
+
+/**
+ * 派发前的 lane 树闸：存在就过；缺失时只有显式 `--rebuild-base` 才重建。
+ * 返回 `ok=false` 时调用方必须退出——不要拿缺失的 cwd 去 `git rev-parse`，
+ * 否则重建入口永远轮不到（缺失的早退会把这条闸挡在后面）。
+ */
+export function prepareLaneWorktree({
+  worktree,
+  repo = null,
+  baseRef = null,
+  exists = existsSync,
+  ensure = ensureWorkerWorktree,
+  log = () => {},
+} = {}) {
+  const wt = String(worktree ?? "").trim();
+  if (!wt) return { ok: false, rebuilt: false, reason: "worktree_path_unset" };
+  if (exists(wt)) return { ok: true, rebuilt: false, reason: "present", worktree: wt };
+  return ensure({ worktree: wt, repo: baseRef ? repo : null, baseRef, log });
+}
+
 // ── 秒退轮 churn（tide-idle-round-churn-escalation 1.1）──────────────────────
 //
 // 秒退轮在台账只落 segment_worker.card + task.gate，不落 task.convergence；
@@ -522,6 +872,10 @@ function requireBetterSqlite() {
   return createRequire(import.meta.url)("better-sqlite3");
 }
 
+// 夹具波判据只留一份：样本与反馈两个读者共用，改一处不会漏掉另一处。
+// 只排除前缀 wave-（真实波形如 backlog-…）；wave 只作为子串出现的真实波仍算样本。
+const DEADLINE_FIXTURE_WAVE_SQL = "(l.wave_id IS NULL OR l.wave_id NOT LIKE 'wave-%')";
+
 export function deadlineSamplesOf(task = null, { db = null, limit = 40 } = {}) {
   try {
     const conn = _deadlineDb(db);
@@ -541,7 +895,7 @@ export function deadlineSamplesOf(task = null, { db = null, limit = 40 } = {}) {
       -- 最近 40 张 done implement 卡 → p75 塌到 329303ms，全部 implement 卡被 5.5min
       -- 死线砍死（11:42-11:43 九张 turn_timeout）。夹具波（wave-*/wave-probe-*）不当样本。
       WHERE l.status='done' AND l.kind=?
-        AND (l.wave_id IS NULL OR l.wave_id NOT LIKE 'wave-%')
+        AND ${DEADLINE_FIXTURE_WAVE_SQL}
       ORDER BY l.updated_at DESC LIMIT ?
     `).all(kind, limit) ?? [];
     const samples = [];
@@ -565,7 +919,7 @@ export function deadlineFeedbackOf(task = null, { db = null, limit = 20 } = {}) 
              (SELECT COUNT(*) FROM task_events e WHERE e.task_id=l.task_id AND e.kind='task.turn_continued') AS cont,
              (SELECT COUNT(*) FROM task_events e WHERE e.task_id=l.task_id AND e.kind='task.transition'
                 AND ${toExpr} IN ('done','blocked','failed')) AS ended
-      FROM task_ledger l WHERE l.kind=? AND (l.wave_id IS NULL OR l.wave_id NOT LIKE 'wave-%')
+      FROM task_ledger l WHERE l.kind=? AND ${DEADLINE_FIXTURE_WAVE_SQL}
       ORDER BY l.updated_at DESC LIMIT ?
     `).all(kind, limit) ?? [];
     let timeouts = 0; let smooth = 0;
@@ -575,6 +929,32 @@ export function deadlineFeedbackOf(task = null, { db = null, limit = 20 } = {}) 
     }
     return { timeouts, smooth };
   } catch { return { timeouts: 0, smooth: 0 }; }
+}
+
+/**
+ * 卡片回合死线的实际装配：派发点与回归测试共用这一条链。
+ *
+ * 两个读者只回答「样本/反馈是多少」；这里才把它们喂给 dynamicDeadlineMsFor。
+ * 巡检 #30 的真正判事环是卡片死线塌到 329303ms——只测读者无法发现派发点改走
+ * 别的取数，因此把装配提出来，让测试锁住「污染台账 → 过滤后的读者 → 卡片死线」。
+ */
+export function turnDeadlineMsForTask(task = null, {
+  card = null,
+  harness = null,
+  hardOverrideMs = null,
+  db = null,
+  env = process.env,
+} = {}) {
+  const feedback = deadlineFeedbackOf(task, { db });
+  return dynamicDeadlineMsFor({
+    card: card ?? cardTierInputOf(task),
+    harness,
+    hardOverrideMs,
+    samples: deadlineSamplesOf(task, { db }),
+    consecutiveTimeouts: feedback.timeouts,
+    smoothRuns: feedback.smooth,
+    env,
+  });
 }
 
 export function readWriteFaceSnapshot(cwd, exec = execFileSync) {
@@ -4445,7 +4825,17 @@ try {
 }
 const dryRun = has("dry-run");
 
-if (!existsSync(runCwd)) {
+// worker 树在盘上吗（tide-interrupted-task-resume A3）：缺失时**先**走具名重建，
+// 再决定是否退出。原先这里先 `existsSync` 早退，下面的 ensureWorkerWorktree 永远
+// 走不到——`--rebuild-base` 看似接线、实际是死代码。基线只认显式参数；没给就只
+// 报名，随后仍以 `--cwd not found` / `is not a git worktree` 收口。
+const laneTree = prepareLaneWorktree({
+  worktree: runCwd,
+  repo: repoRoot,
+  baseRef: arg("rebuild-base", null),
+  log: (line) => console.error(line),
+});
+if (!laneTree.ok) {
   console.error(`tide-run-backlog: --cwd not found: ${runCwd}`);
   return 2;
 }
@@ -5184,7 +5574,18 @@ for (const change of changeList) {
       if (primed.missing) {
         console.error(`[tide-run-backlog] ${change}: context_primer_library_missing — 事实树/文档库不可用，跳过先验注入（不阻断派发）`);
       }
-      const basePrompt = appendRoleIdentity(buildPrimedPrompt(primed, appendPreviousRoundConclusion(prompt, readPrevious(spec.taskId))), roleIdentity);
+      // 重派带工作树残留说明（tide-interrupted-task-resume A3）：与 legacy 卡同一把
+      // 尺子——这张卡在台账里已有行（重派/续轮）就读一次真实脏集合，有残留才拼提示。
+      const prevRow = readPrevious(spec.taskId);
+      const residual = residualForDispatch({
+        prior: prevRow,
+        cwd: runCwd,
+        log: (line) => console.error(`[tide-run-backlog] ${change}: ${line}`),
+      });
+      const basePrompt = appendRoleIdentity(
+        buildPrimedPrompt(primed, withResidualNotice(appendPreviousRoundConclusion(prompt, prevRow), residual)),
+        roleIdentity,
+      );
       // 回合边界收件箱（openspec: facet-agent-comm 2.2）：把发给该岗位的 Facet 未结
       // 消息（role:tide-* 收件箱）附在 prompt 末尾。无未读 / 无 PG 目标 / TIDE_AGENT_INBOX=0
       // → 返回 ""，prompt 与旧版字节等价。
@@ -5410,6 +5811,10 @@ for (const change of changeList) {
   // card (and the gate) know which tasks are codeable and which are tails.
   const cardFor = (taskId, repoPath, repoBranch, repoBase, extra = {}) => {
     const prior = (() => { try { return getTask(taskId) ?? null; } catch { return null; } })();
+    // 这张卡真正跑的树：跨仓子卡跑在自己的 `child.repo`（调用方经 extra.runCwd
+    // 传进来），单仓 legacy 卡跑在 lane 的 runCwd。残留读面必须跟着这张卡走，
+    // 否则脏父树会替子卡说话（见 residualForDispatch 的注释）。
+    const cardCwd = extra?.runCwd ?? runCwd;
     const rawPrompt = ROLE === "verifier"
       ? verifierPromptFor(change, openspecRoot, { note: arg("note", null), repo: repoRoot, dbPath, taskId })
       : ROLE === "steward"
@@ -5418,6 +5823,17 @@ for (const change of changeList) {
           ? dispatcherPromptFor(change, openspecRoot, { note: arg("note", null), planPath: process.env.TIDE_SCHEDULE_PLAN ?? null, dbPath })
           : promptFor(change, openspecRoot, { envGated: cls.envGated, note: arg("note", null), subagents: harnessConfig?.subagents ?? "prefer" });
     const withPrior = appendPreviousRoundConclusion(rawPrompt, prior);
+    // 重派带工作树残留说明（tide-interrupted-task-resume A3）：这一卡在台账里已有
+    // 行（= 重派/续轮，不是首次点火）时读一次 worktree 的真实脏集合；有残留就把
+    // 「先 git diff 看残留再接着做」拼进 prompt——12-19 那 10 棵带 2–1202 行未提交
+    // 改动的树就是「重派其实能接着做」的证据。读不到（树不在/不是 git）就具名记一
+    // 句、不加这一行，不拿猜的脏集合骗 worker。
+    const residual = residualForDispatch({
+      prior,
+      cwd: cardCwd,
+      log: (line) => console.error(`[tide-run-backlog] ${change}: ${line}`),
+    });
+    const withResidual = withResidualNotice(withPrior, residual);
     // 先验注入（tide-card-context-priming）：与 plan 卡同一把尺子；库缺位具名日志不阻断。
     // 岗位知识域（tide-role-memory-scope 1.2）：legacy 卡的岗位就是 lane 的 --role。
     const primed = primeContext({
@@ -5432,7 +5848,7 @@ for (const change of changeList) {
     return buildTideTaskCard({
       taskId,
       title: change,
-      prompt: appendRoleIdentity(buildPrimedPrompt(primed, withPrior), resolveRoleToken(ROLE_AGENTS[ROLE])),
+      prompt: appendRoleIdentity(buildPrimedPrompt(primed, withResidual), resolveRoleToken(ROLE_AGENTS[ROLE])),
       waveId: wave.waveId,
       changeId: change,
       repo: repoPath,
@@ -5866,32 +6282,51 @@ function facetChatRunner() {
   // 上下文过期、换 harness 后 store 不兼容）时 facet chat --resume 自身降级开
   // 新会话，不会卡死。
   const sessionByTask = new Map();
-  const lastSessionIdOf = (taskId) => {
-    let events = [];
-    try { events = listTaskEvents(taskId) ?? []; } catch { return null; }
-    for (let i = events.length - 1; i >= 0; i -= 1) {
-      const d = events[i]?.detail;
-      const sid = d && typeof d === "object" ? (d.facetSessionId ?? (d.detail && d.detail.facetSessionId)) : null;
-      if (typeof sid === "string" && sid.trim()) return sid.trim();
-    }
-    return null;
-  };
+  const sessionAttemptByTask = new Map();
   return {
     name: "facet-chat",
-    async runTask(task, { prompt, cwd = null } = {}) {
+    async runTask(task, { prompt, cwd = null, round = 1, attempt = null } = {}) {
       const work = cwd || runCwd;
       // Run the turn IN the repo (--work) so the agent edits real files, not
       // facet's private chat workspace. The argv comes from tide's single builder
       // (testable, honors FACET_BIN + model). The harness is the RESOLVED one
       // (harness-default-resolution) so `--harness doubao` really runs doubao via
       // facet chat; a bound pack rides --pack/--agent for persona+skills+MCP.
-      // TIDE_NO_RESUME=1 forces fresh sessions: a session that died mid-init
-      // (provider-env death) resumes into a confused half-context and the
-      // agent just answers without working (measured 01:23: steward merge
-      // resumed a dead session, 3 rounds opening_only_no_deliverable).
-      const resume = process.env.TIDE_NO_RESUME === "1" ? null : sessionByTask.get(task.taskId) ?? lastSessionIdOf(task.taskId);
+      //
+      // 续跑判据（tide-interrupted-task-resume A2）：**逐卡**判定，不再全局一刀切。
+      // 一刀切（launcher 导出 TIDE_NO_RESUME=1）的代价是 12-19 08:15 重启后 12 张
+      // 在途卡全开新会话、盘上进度没人认；而 init 期死掉的会话 resume 回来只答不
+      // 干活（12-13 实测 3 轮 opening_only_no_deliverable）也是真事。判据见
+      // decideTaskResume：有锚 + 非 init 期死 → --resume；否则新会话并写明原因。
+      // TIDE_NO_RESUME=1 仍是显式逃生门（强制新会话），但 launcher 不再导出它。
+      const resumeDecision = (() => {
+        const worktreeOnDisk = (() => { try { return existsSync(work); } catch { return null; } })();
+        const inProcess = sessionByTask.get(task.taskId) ?? null;
+        const inProcessAttempt = sessionAttemptByTask.get(task.taskId) ?? null;
+        let events = [];
+        try { events = listTaskEvents(task.taskId) ?? []; } catch { events = []; }
+        const minRunMs = Number(process.env.TIDE_RESUME_MIN_RUN_MS);
+        return resumeDecisionOf({
+          events,
+          inProcess,
+          inProcessAttempt,
+          attempt: attempt ?? task?.attempt ?? null,
+          now: Date.now(),
+          forceOff: process.env.TIDE_NO_RESUME === "1",
+          minProgressMs: Number.isFinite(minRunMs) && minRunMs > 0 ? minRunMs : INIT_DEATH_MIN_RUN_MS,
+          worktreeExists: worktreeOnDisk,
+          round,
+        });
+      })();
+      const resume = resumeDecision.resume;
       if (resume) {
-        console.error(`[tide-run-backlog] ${task.taskId}: 续跑→resume ${String(resume).slice(0, 8)}…（接回上次会话）`);
+        console.error(`[tide-run-backlog] ${task.taskId}: 续跑→resume ${String(resume).slice(0, 8)}…（接回上次会话·${resumeDecision.reason}）`);
+      } else {
+        // 开新会话要出一句具名原因（spec：不留静默换语义）。
+        const why = resumeDecision.reason === "no_resume_forced"
+          ? "TIDE_NO_RESUME=1 显式逃生门"
+          : `${resumeDecision.reason}${resumeDecision.sessionId ? `；旧锚 ${String(resumeDecision.sessionId).slice(0, 8)}… 不接` : ""}`;
+        console.error(`[tide-run-backlog] ${task.taskId}: 开新会话（${why}）`);
       }
       // Per-card harness (b7 00:06 / 调度岗 B7 tiering): a plan card names its
       // own harness; absent = the ROLE preference (user 2026-12-13: 规划岗
@@ -6020,6 +6455,29 @@ function facetChatRunner() {
       let envAttempt = 1; // F36: environment-kill retries, separate budget
       const ENV_KILL_ATTEMPTS = 2;
       for (let attemptNo = 1; attemptNo <= attempts; attemptNo += 1) {
+        // 会话锚提前落账（tide-interrupted-task-resume A2 的「一产生就写」）：
+        // facet chat 在**开 session 时**就把 id 写进 `<work>/.facet-chat-session.json`
+        // （facet/cli/facet.js，早于 prompt 开跑）。回合进行中轮询它，一出现就写
+        // `task.session`——这样这一轮之后被 kill / 机器重启，台账也有锚可接，而不是
+        // 等到整轮（多轮 + gate + settle）结算时才写（12-19 那 12 张就死在这个缝里）。
+        // 新鲜度闸用本回合开始时刻：早于它的文件内容是上一回合的锚，不认。
+        const turnStartedAt = Date.now();
+        const anchorWatch = pollFacetSessionAnchor({
+          read: () => readFacetSessionAnchor({ work, startedAt: turnStartedAt }),
+          onSession: (sid) => {
+            sessionByTask.set(task.taskId, sid);
+            sessionAttemptByTask.set(task.taskId, attempt ?? task?.attempt ?? null);
+            anchorFacetSession({
+              taskId: task.taskId,
+              attempt: task?.attempt ?? null,
+              sessionId: sid,
+              listEvents: listTaskEvents,
+              record: recordTaskEvent,
+              now: Date.now(),
+              log: (line) => console.log(line),
+            });
+          },
+        });
         const turn = await runWatchedTurn({
           command,
           args,
@@ -6039,7 +6497,7 @@ function facetChatRunner() {
               sample: () => stewardOutputSample({ cwd: work }),
             }
             : null,
-        });
+        }).finally(() => anchorWatch.stop());
         if (turn.killed?.reason === "steward_zero_output") {
           lastDeath = turn.killed.evidence ?? null;
           const at = lastDeath ? `${Math.round((lastDeath.elapsedMs ?? 0) / 1000)}s` : `${Math.round(stewardKnobs.zeroOutputMs / 1000)}s`;
@@ -6179,7 +6637,21 @@ function facetChatRunner() {
             if (st.isFile()) artifacts.push({ path: item.target, bytes: st.size });
           } catch { /* absent is absent — the probe reports real state */ }
         }
-        if (j.sessionId) sessionByTask.set(task.taskId, j.sessionId);
+        if (j.sessionId) {
+          sessionByTask.set(task.taskId, j.sessionId);
+          sessionAttemptByTask.set(task.taskId, attempt ?? task?.attempt ?? null);
+          // 兜底的第二道锚（第一道是回合内的 store 轮询）：JSON 结果行里的会话 id
+          // 同样立刻落账，不等 dispatch 在整轮结算时补写。已写过（同 sid）不重复。
+          anchorFacetSession({
+            taskId: task.taskId,
+            attempt: task?.attempt ?? null,
+            sessionId: j.sessionId,
+            listEvents: listTaskEvents,
+            record: recordTaskEvent,
+            now: Date.now(),
+            log: (line) => console.log(line),
+          });
+        }
         return { text: j.text ?? "", stopReason: j.stopReason ?? "unknown", usage: null, facetSessionId: j.sessionId ?? null, artifacts };
       }
       // 每个回合都零产出：这是升级报告，不是「没跑」。error.code 让 dispatchTask
@@ -6827,14 +7299,9 @@ for (const task of toDispatch) {
           // 决定 harness；喂给 sizeOf 的卡形状必须走 cardTierInputOf——计划卡
           // 的 files 落在 card.source.tide.files（不在 card.files），否则
           // files≥4 的大卡会被误判成小卡拿 20min 短钟。
-          turnDeadlineMs: dynamicDeadlineMsFor({
-            card: cardTierInputOf(task),
+          turnDeadlineMs: turnDeadlineMsForTask(task, {
             harness: cardExec.harness,
             hardOverrideMs: arg("turn-deadline-ms", null),
-            // 历史样本与反馈计数来自台账（同类卡的 done 墙钟 / 连续超时）。
-            samples: deadlineSamplesOf(task),
-            consecutiveTimeouts: deadlineFeedbackOf(task).timeouts,
-            smoothRuns: deadlineFeedbackOf(task).smooth,
           }),
           openspecRoot: path.join(repoRoot, openspecRoot),
           probe: scopedProbe,
