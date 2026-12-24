@@ -2268,6 +2268,8 @@
       "docs": "Guide",
       "studio": "Creator studio",
       "fleets": "My teams",
+      "tide": "Tide board",
+      "dashboards": "Boards",
       "catalog": "Catalog",
       "domains": "Domains",
       "recruitment": "Recruitment",
@@ -2513,7 +2515,18 @@
       "hubPackTitle": "Pack dashboards (grouped by pack)",
       "hubNoPacks": "No installed packs carry a dashboard",
       "hubOpen": "Open board",
-      "hubHumanTitle": "Tide human board (not pack-sourced)"
+      "hubHumanTitle": "Tide human board (not pack-sourced)",
+      "hubHint": "One place for Facet's built-in boards and dashboards from installed packs. Packs with a dashboard appear here automatically when installed and disappear when removed.",
+      "hubPlatformTitle": "Platform boards",
+      "hubPackSource": "Pack",
+      "hubBuiltinSource": "Platform",
+      "hubObservabilityTitle": "Facet observability board",
+      "hubObservabilityDesc": "Seat wall, runtime health, Tide closeout quality and eval metrics",
+      "hubTideTitle": "Tide human board",
+      "hubTideDesc": "Attention queue, multi-agent, waves, stories, activity and staffing",
+      "hubReadError": "Could not read the dashboard catalog: {{reason}}",
+      "hubPacksUnavailable": "Pack boards unavailable right now: {{reason}}",
+      "hubPackBoardCount": "{{count}} dashboards"
     },
     "rename": "Rename",
     "editConflict": "This post was changed elsewhere. Collapse and reopen to edit (your input was not saved).",
@@ -3197,7 +3210,10 @@
       "resultUpdated": "Updated",
       "resultAlreadyLatest": "Already up to date",
       "resultFailed": "Failed: {{reason}}",
-      "openDashboard": "Open dashboard"
+      "openDashboard": "Open dashboard",
+      "openNamedDashboard": "Open dashboard: {{title}}",
+      "toolkitsLabel": "Toolkits",
+      "toolkitCount": "{{count}} toolkits"
     },
     "uninstall": {
       "title": "Unsubscribe “{{name}}”",
@@ -3206,7 +3222,8 @@
       "modifiedWarning": "These skills were modified after install; unsubscribing loses the changes: {{skills}}",
       "confirm": "Unsubscribe",
       "botsCredentialsKept": "Channel credentials on removed bots are kept for reuse: {{bots}}",
-      "dashboard": "Ships a custom dashboard: {{title}} · {{files}} files · {{bytes}} bytes (removed with the pack; the hosted URL returns 404 immediately)"
+      "dashboard": "Ships a custom dashboard: {{title}} · {{files}} files · {{bytes}} bytes (removed with the pack; the hosted URL returns 404 immediately)",
+      "dashboards": "Includes {{count}} custom dashboards (removed with the pack; hosted URLs return 404 immediately)"
     },
     "drafts": {
       "title": "My Creations",
@@ -3580,7 +3597,12 @@
         "form": "form",
         "record-view": "record view"
       },
-      "installTargets": "Install target"
+      "installTargets": "Install target",
+      "dashboardBoards": "Bundled boards",
+      "dashboardOpenBoard": "Open",
+      "toolkitsTitle": "Toolkits",
+      "toolkitRoles": "Bound roles",
+      "toolkitUnbound": "No role bound yet"
     },
     "checklist": {
       "title": "Publish check",
@@ -5162,7 +5184,11 @@
       "gotoCharts": "Go to charts",
       "sources": "Sources: {{sources}}",
       "sampledAt": "sampled {{date}}",
-      "needLogin": "Sign in to see your chart packs"
+      "needLogin": "Sign in to see your chart packs",
+      "dashboardCount": "{{count}} dashboards",
+      "toolkitCount": "{{count}} toolkits",
+      "openNamed": "Open: {{title}}",
+      "toolkitsLabel": "Toolkits"
     }
   },
   "zhiyu": {

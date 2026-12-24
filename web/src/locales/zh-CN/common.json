@@ -2268,6 +2268,8 @@
       "docs": "使用指南",
       "studio": "创作台",
       "fleets": "我的团队",
+      "tide": "Tide 看板",
+      "dashboards": "看板",
       "catalog": "素材目录",
       "domains": "领域方案",
       "recruitment": "招聘投递",
@@ -2513,7 +2515,18 @@
       "hubPackTitle": "套装看板（按 pack 分组）",
       "hubNoPacks": "暂无已安装且带看板的套装",
       "hubOpen": "打开看板",
-      "hubHumanTitle": "tide 人工看板（非 pack 来源）"
+      "hubHumanTitle": "tide 人工看板（非 pack 来源）",
+      "hubHint": "本机已安装的智能体与 Facet 自带看板的统一入口；安装或卸载带看板的智能体后，这里会自动增减。",
+      "hubPlatformTitle": "平台看板",
+      "hubPackSource": "智能体",
+      "hubBuiltinSource": "平台",
+      "hubObservabilityTitle": "Facet 观测看板",
+      "hubObservabilityDesc": "数字工位墙、运行时健康、Tide 收尾质量与评测指标",
+      "hubTideTitle": "Tide 人工看板",
+      "hubTideDesc": "待关注、多智能体、波次、故事、活动与编制配置",
+      "hubReadError": "看板目录读不出来：{{reason}}",
+      "hubPacksUnavailable": "智能体看板暂不可读：{{reason}}",
+      "hubPackBoardCount": "{{count}} 块看板"
     },
     "rename": "重命名",
     "editConflict": "这个岗位已被别处改动，请收起重开后再改（你的输入未保存）",
@@ -3197,7 +3210,10 @@
       "resultUpdated": "已更新",
       "resultAlreadyLatest": "已是最新",
       "resultFailed": "失败：{{reason}}",
-      "openDashboard": "打开看板"
+      "openDashboard": "打开看板",
+      "openNamedDashboard": "打开看板：{{title}}",
+      "toolkitsLabel": "工具包",
+      "toolkitCount": "{{count}} 个工具包"
     },
     "uninstall": {
       "title": "退订「{{name}}」",
@@ -3206,7 +3222,8 @@
       "modifiedWarning": "这些技能在你安装后被修改过，退订将丢失修改：{{skills}}",
       "confirm": "确认退订",
       "botsCredentialsKept": "被移除机器人的通道凭据将保留、可被复用：{{bots}}",
-      "dashboard": "含自定义 dashboard：{{title}} · {{files}} 个文件 · {{bytes}} 字节（随包移除，托管 URL 立即 404）"
+      "dashboard": "含自定义 dashboard：{{title}} · {{files}} 个文件 · {{bytes}} 字节（随包移除，托管 URL 立即 404）",
+      "dashboards": "含 {{count}} 块自定义看板（随包移除，托管 URL 立即 404）"
     },
     "drafts": {
       "title": "我的创作",
@@ -3580,7 +3597,12 @@
         "form": "表单",
         "record-view": "记录视图"
       },
-      "installTargets": "安装目标"
+      "installTargets": "安装目标",
+      "dashboardBoards": "随包看板",
+      "dashboardOpenBoard": "打开",
+      "toolkitsTitle": "工具包",
+      "toolkitRoles": "绑定岗位",
+      "toolkitUnbound": "尚未绑定岗位"
     },
     "checklist": {
       "title": "发布体检",
@@ -5162,7 +5184,11 @@
       "gotoCharts": "去图表页",
       "sources": "来源：{{sources}}",
       "sampledAt": "采样于 {{date}}",
-      "needLogin": "登录后查看你的图表包"
+      "needLogin": "登录后查看你的图表包",
+      "dashboardCount": "{{count}} 块看板",
+      "toolkitCount": "{{count}} 个工具包",
+      "openNamed": "打开：{{title}}",
+      "toolkitsLabel": "工具包"
     }
   },
   "zhiyu": {

@@ -25,6 +25,19 @@ export function packsViewOf(hash: string | null | undefined): PacksView {
   return new URLSearchParams(q).get("view") === "mine" ? "mine" : "market";
 }
 
+export interface MyPacksDashboardLink {
+  id: string;
+  title: string;
+  href: string;
+}
+
+export interface MyPacksToolkitInfo {
+  id: string;
+  title: string;
+  description: string;
+  serverCount: number;
+}
+
 export interface MyPacksRow {
   packId: string;
   name: string;
@@ -32,8 +45,12 @@ export interface MyPacksRow {
   source: string | null;
   /** Dashboard declared in the manifest ⇒ badge + open action. */
   hasDashboard: boolean;
-  /** host-relative sandbox URL, or null ⇒ render NO action at all (no dead button). */
+  /** First declared dashboard's host-relative sandbox URL, or null ⇒ render NO action at all. */
   openHref: string | null;
+  /** Every dashboard the pack declares (legacy `dashboard` + `dashboards[]`). */
+  dashboards: MyPacksDashboardLink[];
+  /** Every named toolkit the pack declares (`toolkits[]`). */
+  toolkits: MyPacksToolkitInfo[];
 }
 
 /** Minimal shape of a raw installed-pack row; extra fields ride along unused. */
@@ -42,16 +59,64 @@ interface RawPack {
   name?: string;
   version?: number;
   source?: string;
-  manifest?: { dashboard?: unknown } | null;
+  manifest?: { dashboard?: unknown; dashboards?: unknown; toolkits?: unknown } | null;
 }
 
-/** A pack's own dashboard declaration, read with the same criterion as the
- *  cell's MyPacksView: a non-null, non-array object. A string/number/array/null/
- *  absent field is NOT a declaration — an array would otherwise earn a link to
- *  a board that does not exist (a dead action). */
-function dashboardOf(pack: RawPack): boolean {
-  const decl = pack.manifest?.dashboard;
-  return Boolean(decl && typeof decl === "object" && !Array.isArray(decl));
+function isObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+/** Every declared dashboard for one pack, legacy `dashboard` first. Mirrors
+ *  lib/pack-dashboard-spec.js's normalization on the read face without
+ *  importing Node-only modules into the browser bundle. Blank pack ids never
+ *  form a URL (the host would 404), so they yield no links. */
+export function dashboardsOf(packId: string, manifest: RawPack["manifest"]): MyPacksDashboardLink[] {
+  if (!packId.trim()) return [];
+  const out: MyPacksDashboardLink[] = [];
+  const legacy = manifest?.dashboard;
+  if (isObject(legacy)) {
+    const title = typeof legacy.title === "string" && legacy.title.trim() ? legacy.title.trim() : packId;
+    out.push({
+      id: "default",
+      title,
+      href: `${DASHBOARD_OPEN_BASE}${encodeURIComponent(packId)}/`,
+    });
+  }
+  const many = manifest?.dashboards;
+  if (Array.isArray(many)) {
+    for (const entry of many) {
+      if (!isObject(entry)) continue;
+      const id = typeof entry.id === "string" ? entry.id.trim() : "";
+      if (!id || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(id)) continue;
+      const title = typeof entry.title === "string" && entry.title.trim() ? entry.title.trim() : id;
+      out.push({
+        id,
+        title,
+        href: `${DASHBOARD_OPEN_BASE}${encodeURIComponent(packId)}/${encodeURIComponent(id)}/`,
+      });
+    }
+  }
+  return out;
+}
+
+/** Every named toolkit declared by a pack, validated to the same shape the
+ *  host validates (id + optional title/description + mcpServers array). */
+export function toolkitsOf(manifest: RawPack["manifest"]): MyPacksToolkitInfo[] {
+  const many = manifest?.toolkits;
+  if (!Array.isArray(many)) return [];
+  const out: MyPacksToolkitInfo[] = [];
+  for (const entry of many) {
+    if (!isObject(entry)) continue;
+    const id = typeof entry.id === "string" ? entry.id.trim() : "";
+    if (!id) continue;
+    out.push({
+      id,
+      title: typeof entry.title === "string" && entry.title.trim() ? entry.title.trim() : id,
+      description: typeof entry.description === "string" ? entry.description : "",
+      serverCount: Array.isArray(entry.mcpServers) ? entry.mcpServers.length : 0,
+    });
+  }
+  return out;
 }
 
 export function rowsOf(payload: { packs?: unknown } | null | undefined): MyPacksRow[] {
@@ -62,7 +127,8 @@ export function rowsOf(payload: { packs?: unknown } | null | undefined): MyPacks
     // A blank id cannot form a real `/api/pack-dashboard/<packId>/` URL — the
     // host only validates the manifest, so treat it as no declaration at all
     // rather than render a link to a 404.
-    const hasDashboard = packId.trim() !== "" && dashboardOf(p ?? {});
+    const dashboards = dashboardsOf(packId, p?.manifest);
+    const hasDashboard = dashboards.length > 0;
     return {
       packId,
       name: String(p?.name ?? ""),
@@ -70,10 +136,10 @@ export function rowsOf(payload: { packs?: unknown } | null | undefined): MyPacks
       source: p?.source ?? null,
       hasDashboard,
       // Only a declaration earns a link; encodeURIComponent keeps a packId
-      // from escaping the path segment.
-      openHref: hasDashboard
-        ? `${DASHBOARD_OPEN_BASE}${encodeURIComponent(packId)}/`
-        : null,
+      // (and dashboard id) from escaping its path segment.
+      openHref: hasDashboard ? dashboards[0].href : null,
+      dashboards,
+      toolkits: toolkitsOf(p?.manifest),
     };
   });
 }

@@ -642,6 +642,7 @@ export function PackDetailPage({
             variant="full"
             sectionAnchors
             testIdPrefix="pack"
+            packId={pack.id}
             deeds={undefined}
             badge={pack.badge ?? null}
             facade={pack.facade === true}

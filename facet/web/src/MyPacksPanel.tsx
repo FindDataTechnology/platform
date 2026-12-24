@@ -129,35 +129,84 @@ function MyPacksView({
               <li
                 key={row.packId}
                 data-testid={`facet-mypacks-row-${row.packId}`}
-                className="flex items-center justify-between gap-2 text-sm border-b border-border pb-2 last:border-0"
+                className="text-sm border-b border-border pb-2 last:border-0 space-y-1"
               >
-                <span className="flex flex-wrap items-center gap-2 min-w-0">
-                  <span className="font-medium text-foreground truncate">{row.name}</span>
-                  <span className="text-xs text-muted-foreground">
-                    v{row.version ?? "—"}
-                    {row.source ? ` · ${row.source}` : ""}
-                  </span>
-                  {row.hasDashboard && (
-                    <span
-                      className="inline-flex items-center rounded-full border border-primary/40 px-2 py-0.5 text-xs text-primary"
-                      data-testid={`facet-mypacks-badge-${row.packId}`}
-                    >
-                      dashboard
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex flex-wrap items-center gap-2 min-w-0">
+                    <span className="font-medium text-foreground truncate">{row.name}</span>
+                    <span className="text-xs text-muted-foreground">
+                      v{row.version ?? "—"}
+                      {row.source ? ` · ${row.source}` : ""}
                     </span>
+                    {row.hasDashboard && (
+                      <span
+                        className="inline-flex items-center rounded-full border border-primary/40 px-2 py-0.5 text-xs text-primary"
+                        data-testid={`facet-mypacks-badge-${row.packId}`}
+                      >
+                        {row.dashboards.length > 1
+                          ? t("facetMine.mypacks.dashboardCount", { count: row.dashboards.length })
+                          : "dashboard"}
+                      </span>
+                    )}
+                    {row.toolkits.length > 0 && (
+                      <span
+                        className="inline-flex items-center rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground"
+                        data-testid={`facet-mypacks-toolkit-count-${row.packId}`}
+                      >
+                        {t("facetMine.mypacks.toolkitCount", { count: row.toolkits.length })}
+                      </span>
+                    )}
+                  </span>
+                  {/* Only a declared dashboard renders an action. No disabled
+                      placeholder: the undeclared pack simply has no button. */}
+                  {row.openHref && (
+                    <a
+                      className="shrink-0 text-xs underline underline-offset-2 hover:text-foreground"
+                      href={row.openHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      data-testid={`facet-mypacks-open-${row.packId}`}
+                    >
+                      {t("facetMine.mypacks.open")}
+                    </a>
                   )}
-                </span>
-                {/* Only a declared dashboard renders an action. No disabled
-                    placeholder: the undeclared pack simply has no button. */}
-                {row.openHref && (
-                  <a
-                    className="shrink-0 text-xs underline underline-offset-2 hover:text-foreground"
-                    href={row.openHref}
-                    target="_blank"
-                    rel="noreferrer"
-                    data-testid={`facet-mypacks-open-${row.packId}`}
+                </div>
+                {row.dashboards.length > 1 && (
+                  <div
+                    className="flex flex-wrap gap-x-3 gap-y-1 text-xs"
+                    data-testid={`facet-mypacks-dashboards-${row.packId}`}
                   >
-                    {t("facetMine.mypacks.open")}
-                  </a>
+                    {row.dashboards.slice(1).map((board) => (
+                      <a
+                        key={board.id}
+                        className="underline underline-offset-2 hover:text-foreground"
+                        href={board.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        data-testid={`facet-mypacks-open-${row.packId}-${board.id}`}
+                      >
+                        {t("facetMine.mypacks.openNamed", { title: board.title })}
+                      </a>
+                    ))}
+                  </div>
+                )}
+                {row.toolkits.length > 0 && (
+                  <div
+                    className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
+                    data-testid={`facet-mypacks-toolkits-${row.packId}`}
+                  >
+                    <span>{t("facetMine.mypacks.toolkitsLabel")}</span>
+                    {row.toolkits.map((toolkit) => (
+                      <span
+                        key={toolkit.id}
+                        className="inline-flex items-center rounded-full border border-border px-2 py-0.5"
+                        title={toolkit.description || undefined}
+                        data-testid={`facet-mypacks-toolkit-${row.packId}-${toolkit.id}`}
+                      >
+                        {toolkit.title}
+                      </span>
+                    ))}
+                  </div>
                 )}
               </li>
             ))}

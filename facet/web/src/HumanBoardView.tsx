@@ -258,7 +258,7 @@ function SourcesLine({ sources, sampledAt }: { sources?: string[]; sampledAt?: n
   );
 }
 
-export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}) {
+export function HumanBoardView({ view = "attention", basePath = "#/fleets" }: { view?: FleetView; basePath?: string } = {}) {
   const { t } = useTranslation();
   const [attention, setAttention] = useState<AttentionResponse | null>(null);
   const [sessions, setSessions] = useState<AgentSessionLane[] | null>(null);
@@ -448,7 +448,7 @@ export function HumanBoardView({ view = "attention" }: { view?: FleetView } = {}
   }, [view, attention, attnLoading, attnErr, loadAttention, sessions, sessionsErr, loadSessions, lanes, lanesErr, loadLanes, stories, storiesErr, loadStories, activity, activityErr, changeApplied, loadActivity, rolePrefs, rolePrefsErr, loadRolePrefs]);
 
   const goto = (next: FleetView) => {
-    window.location.hash = next === "attention" ? "#/fleets" : `#/fleets?view=${next}`;
+    window.location.hash = next === "attention" ? basePath : `${basePath}?view=${next}`;
   };
 
   const intervene = async (taskId: string, action: "rework" | "ask", text?: string) => {

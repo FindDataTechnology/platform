@@ -12,9 +12,12 @@ const HUMAN_BOARD_SUBVIEWS = [
   { key: "activity", label: "活动", hash: "#/fleets?view=activity" },
 ];
 
-/** URL the pack-dashboard host route serves; each pack stays in its own lane. */
+/** URL the pack-dashboard host route serves. Legacy single boards keep the
+ *  original bare URL; a `dashboardId` selects one board in a multi-board pack. */
 export function packDashboardHref(board) {
-  return `/api/pack-dashboard/${encodeURIComponent(board.packId)}/`;
+  const base = `/api/pack-dashboard/${encodeURIComponent(board.packId)}/`;
+  if (!board.dashboardId || board.dashboardId === "default") return base;
+  return `/api/pack-dashboard/${encodeURIComponent(board.packId)}/${encodeURIComponent(board.dashboardId)}/`;
 }
 
 /**
@@ -25,20 +28,38 @@ export function projectBoardHub(installedPacks = []) {
   const packs = Array.isArray(installedPacks) ? installedPacks : [];
   const packBoards = [];
   const excludedPackIds = [];
+  const isObject = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
   for (const p of packs) {
     const packId = String(p?.packId ?? p?.id ?? "");
-    if (!packId || !p?.manifest?.dashboard) {
-      if (packId) excludedPackIds.push(packId);
+    if (!packId) continue;
+    const manifest = p?.manifest ?? {};
+    const declarations = [];
+    if (isObject(manifest.dashboard)) {
+      declarations.push({ id: "default", legacy: true, section: manifest.dashboard });
+    }
+    if (Array.isArray(manifest.dashboards)) {
+      for (const entry of manifest.dashboards) {
+        if (!isObject(entry) || typeof entry.id !== "string" || !entry.id) continue;
+        declarations.push({ id: entry.id, legacy: false, section: entry });
+      }
+    }
+    if (declarations.length === 0) {
+      excludedPackIds.push(packId);
       continue;
     }
-    packBoards.push({
-      packId,
-      version: p.version ?? null,
-      title: p.name ?? packId,
-      source: packId,
-      href: packDashboardHref({ packId }),
-      contentPackIds: [packId],
-    });
+    for (const decl of declarations) {
+      packBoards.push({
+        packId,
+        dashboardId: decl.id,
+        legacy: decl.legacy,
+        version: p.version ?? null,
+        title: decl.section.title || p.name || packId,
+        packName: p.name ?? packId,
+        source: packId,
+        href: packDashboardHref({ packId, dashboardId: decl.legacy ? null : decl.id }),
+        contentPackIds: [packId],
+      });
+    }
   }
   return {
     packBoards,

@@ -2268,6 +2268,8 @@
       "docs": "Guide",
       "studio": "Atelier de création",
       "fleets": "Mes équipes",
+      "tide": "Tableau Tide",
+      "dashboards": "Tableaux",
       "catalog": "Catalogue",
       "domains": "Domaines",
       "recruitment": "Recrutement",
@@ -2513,7 +2515,18 @@
       "hubPackTitle": "Tableaux par pack",
       "hubNoPacks": "Aucun pack installé ne fournit de tableau",
       "hubOpen": "Ouvrir le tableau",
-      "hubHumanTitle": "Tableau humain tide (hors pack)"
+      "hubHumanTitle": "Tableau humain tide (hors pack)",
+      "hubHint": "Un point unique pour les tableaux intégrés de Facet et les tableaux des packs installés. Les packs avec un tableau apparaissent ici dès leur installation et disparaissent à leur suppression.",
+      "hubPlatformTitle": "Tableaux de la plateforme",
+      "hubPackSource": "Pack",
+      "hubBuiltinSource": "Plateforme",
+      "hubObservabilityTitle": "Tableau d'observabilité Facet",
+      "hubObservabilityDesc": "Mur de postes, santé du runtime, qualité de clôture Tide et métriques d’évaluation",
+      "hubTideTitle": "Tableau humain Tide",
+      "hubTideDesc": "File d'attention, multiagent, vagues, histoires, activité et effectifs",
+      "hubReadError": "Impossible de lire le catalogue des tableaux : {{reason}}",
+      "hubPacksUnavailable": "Tableaux des packs indisponibles : {{reason}}",
+      "hubPackBoardCount": "{{count}} tableaux"
     },
     "rename": "Renommer",
     "editConflict": "Ce poste a été modifié ailleurs. Repliez puis rouvrez pour éditer (votre saisie n'a pas été enregistrée).",
@@ -3197,7 +3210,10 @@
       "resultUpdated": "Mis à jour",
       "resultAlreadyLatest": "Déjà à jour",
       "resultFailed": "Échec : {{reason}}",
-      "openDashboard": "Ouvrir le tableau de bord"
+      "openDashboard": "Ouvrir le tableau de bord",
+      "openNamedDashboard": "Ouvrir le tableau de bord : {{title}}",
+      "toolkitsLabel": "Boîtes à outils",
+      "toolkitCount": "{{count}} boîtes à outils"
     },
     "uninstall": {
       "title": "Se désabonner de « {{name}} »",
@@ -3206,7 +3222,8 @@
       "modifiedWarning": "Ces compétences ont été modifiées après l'installation ; les changements seront perdus : {{skills}}",
       "confirm": "Se désabonner",
       "botsCredentialsKept": "Les identifiants de canal des bots supprimés sont conservés pour réutilisation : {{bots}}",
-      "dashboard": "Inclut un tableau de bord personnalisé : {{title}} · {{files}} fichiers · {{bytes}} octets (supprimé avec le paquet ; l'URL hébergée renvoie 404 immédiatement)"
+      "dashboard": "Inclut un tableau de bord personnalisé : {{title}} · {{files}} fichiers · {{bytes}} octets (supprimé avec le paquet ; l'URL hébergée renvoie 404 immédiatement)",
+      "dashboards": "Comprend {{count}} tableaux de bord personnalisés (supprimés avec le pack ; les URL hébergées renvoient 404 immédiatement)"
     },
     "drafts": {
       "title": "Mes créations",
@@ -3580,7 +3597,12 @@
         "form": "formulaire",
         "record-view": "vue d'enregistrements"
       },
-      "installTargets": "Cible d'installation"
+      "installTargets": "Cible d'installation",
+      "dashboardBoards": "Tableaux inclus",
+      "dashboardOpenBoard": "Ouvrir",
+      "toolkitsTitle": "Trousses d'outils",
+      "toolkitRoles": "Postes liés",
+      "toolkitUnbound": "Aucun poste lié"
     },
     "checklist": {
       "title": "Contrôle avant publication",
@@ -5162,7 +5184,11 @@
       "gotoCharts": "Aller aux graphiques",
       "sources": "Sources : {{sources}}",
       "sampledAt": "échantillonné {{date}}",
-      "needLogin": "Connectez-vous pour voir vos packs de graphiques"
+      "needLogin": "Connectez-vous pour voir vos packs de graphiques",
+      "dashboardCount": "{{count}} tableaux",
+      "toolkitCount": "{{count}} kits d’outils",
+      "openNamed": "Ouvrir : {{title}}",
+      "toolkitsLabel": "Kits d’outils"
     }
   },
   "zhiyu": {

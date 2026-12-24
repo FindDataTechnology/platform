@@ -2268,6 +2268,8 @@
       "docs": "ガイド",
       "studio": "作成スタジオ",
       "fleets": "マイチーム",
+      "tide": "Tide ボード",
+      "dashboards": "ボード",
       "catalog": "カタログ",
       "domains": "領域",
       "recruitment": "求人",
@@ -2513,7 +2515,18 @@
       "hubPackTitle": "パック別ボード",
       "hubNoPacks": "ダッシュボード付きのインストール済みパックはありません",
       "hubOpen": "ボードを開く",
-      "hubHumanTitle": "tide 人間ボード（パック由来ではない）"
+      "hubHumanTitle": "tide 人間ボード（パック由来ではない）",
+      "hubHint": "Facet 標準ボードとインストール済みパックのボードをまとめた入口です。ボードを持つパックをインストールすると自動で表示され、アンインストールすると消えます。",
+      "hubPlatformTitle": "プラットフォームボード",
+      "hubPackSource": "パック",
+      "hubBuiltinSource": "プラットフォーム",
+      "hubObservabilityTitle": "Facet 観測ボード",
+      "hubObservabilityDesc": "デジタル席壁、ランタイム健康、Tide 収尾品質と評価指標",
+      "hubTideTitle": "Tide 人手ボード",
+      "hubTideDesc": "要注意項目、マルチエージェント、波、ストーリー、アクティビティ、編成設定",
+      "hubReadError": "ボード目録を読み込めません：{{reason}}",
+      "hubPacksUnavailable": "パックボードは一時的に読み取れません：{{reason}}",
+      "hubPackBoardCount": "{{count}} 個のボード"
     },
     "rename": "名前を変更",
     "editConflict": "このポストは別の場所で変更されました。折りたたんで開き直してから編集してください（入力は保存されていません）。",
@@ -3197,7 +3210,10 @@
       "resultUpdated": "更新済み",
       "resultAlreadyLatest": "最新です",
       "resultFailed": "失敗：{{reason}}",
-      "openDashboard": "ダッシュボードを開く"
+      "openDashboard": "ダッシュボードを開く",
+      "openNamedDashboard": "ダッシュボードを開く：{{title}}",
+      "toolkitsLabel": "ツールキット",
+      "toolkitCount": "ツールキット {{count}} 個"
     },
     "uninstall": {
       "title": "「{{name}}」を購読解除",
@@ -3206,7 +3222,8 @@
       "modifiedWarning": "これらのスキルはインストール後に編集済み。解除すると変更が失われます：{{skills}}",
       "confirm": "購読解除",
       "botsCredentialsKept": "削除するボットのチャネル資格情報は保持され、再利用できます：{{bots}}",
-      "dashboard": "カスタムダッシュボードを含む：{{title}} · {{files}} ファイル · {{bytes}} バイト（パックと共に削除され、ホスト URL は即座に 404 を返します）"
+      "dashboard": "カスタムダッシュボードを含む：{{title}} · {{files}} ファイル · {{bytes}} バイト（パックと共に削除され、ホスト URL は即座に 404 を返します）",
+      "dashboards": "カスタムダッシュボード {{count}} 個を含みます（パックとともに削除され、ホスト URL は即座に 404 を返します）"
     },
     "drafts": {
       "title": "マイ作成",
@@ -3580,7 +3597,12 @@
         "form": "フォーム",
         "record-view": "レコードビュー"
       },
-      "installTargets": "インストール先"
+      "installTargets": "インストール先",
+      "dashboardBoards": "同梱ボード",
+      "dashboardOpenBoard": "開く",
+      "toolkitsTitle": "ツールキット",
+      "toolkitRoles": "割り当てポジション",
+      "toolkitUnbound": "割り当てポジションなし"
     },
     "checklist": {
       "title": "公開前チェック",
@@ -5162,7 +5184,11 @@
       "gotoCharts": "チャートへ",
       "sources": "ソース：{{sources}}",
       "sampledAt": "{{date}} にサンプリング",
-      "needLogin": "ログインするとチャートパックを表示できます"
+      "needLogin": "ログインするとチャートパックを表示できます",
+      "dashboardCount": "{{count}} 個のボード",
+      "toolkitCount": "{{count}} 個のツールキット",
+      "openNamed": "{{title}} を開く",
+      "toolkitsLabel": "ツールキット"
     }
   },
   "zhiyu": {
