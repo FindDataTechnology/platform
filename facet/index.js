@@ -50,6 +50,7 @@ import { registerFleetRoutes } from "./fleets-routes.js";
 import { registerMobileDispatchRoutes } from "./mobile-dispatch-routes.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
 import { registerSessionRoutes } from "./session-routes.js";
+import { registerAcpChatRoutes } from "./acp-chat.js";
 import { localIdentityPosture, localIdentity, registerBoardRoutes } from "./board-dispatch.js";
 import { registerTideOverviewRoutes, registerTideConfigRoute, tideDbPath } from "./tide-overview-routes.js";
 import { registerAssistantRoutes, readRetroFromDb } from "./assistant-routes.js";
@@ -529,6 +530,11 @@ registerSolutionRoutes(app, {
 // The handle's stopAll() runs on SIGTERM so no runtime child outlives the
 // process and every in-memory provider dies with its session record.
 const sessionRoutes = registerSessionRoutes(app, { resolveUser, dataRoot: DATA_ROOT });
+
+// Multi-harness ACP conversation surface (2026-12-24): #/chat runs on ACP with
+// a selectable harness (doubao / claude-code / codex / opencode …), streaming
+// markdown, thinking and tool trails, and cwd-scoped persisted sessions.
+const acpChatRoutes = registerAcpChatRoutes(app, { resolveUser, dataRoot: DATA_ROOT });
 
 // Browser capability domain (openspec: facet-browser-capability-domain). The
 // broker is armed only when a Steel (or CDP) endpoint is configured; unset env
@@ -1017,6 +1023,11 @@ async function shutdown(signal) {
     await sessionRoutes?.stopAll?.();
   } catch {
     /* best-effort: an unstopable session must not block the exit */
+  }
+  try {
+    await acpChatRoutes?.stopAll?.();
+  } catch {
+    /* best-effort: ACP children must not outlive the facet process */
   }
   try {
     server.closeAllConnections?.();

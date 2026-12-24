@@ -25,7 +25,11 @@ const stub = (body) => "data:text/javascript," + encodeURIComponent(body);
 // Element recorder: every stub component/primitive lands in the tree as
 // { type, props, children }, the same shape multi-agent-grid.test.mjs walks.
 const REACT_STUB = stub(
-  "export const createElement = (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat(Infinity) });",
+  [
+    "export const createElement = (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat(Infinity) });",
+    "export const useState = (initial) => [typeof initial === 'function' ? initial() : initial, () => {}];",
+    "export const useEffect = () => {};",
+  ].join("\n"),
 );
 const ROUTER_STUB = stub(
   [

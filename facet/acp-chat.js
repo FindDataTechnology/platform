@@ -1,0 +1,1199 @@
+// ── Facet ACP chat — multi-harness conversation surface ─────────────────────
+//
+// The #/chat page used to mount 壹座's dsh-only ChatPage. The user's requirement
+// (2026-12-24): chat runs over ACP, the harness is selectable (claude-code /
+// codex / opencode / doubao … any catalog ACP adapter installed on this host),
+// and the interaction follows Orca: streaming markdown, collapsible thinking
+// and tool trails, workspace-scoped sessions.
+//
+// This module is the HOST side of that surface. It deliberately owns a small,
+// self-contained ACP JSON-RPC-over-stdio client (initialize → session/new →
+// session/prompt + session/update stream) instead of importing agent-runner's
+// AcpHarnessAdapter: the facet image (Dockerfile.facet) does not ship
+// agent-runner. Spawn specs still come from the single catalog source
+// (`server/acp-local-harnesses.js`), so installing a harness entrypoint makes
+// it selectable with zero code change.
+//
+// Routes (mounted at /api/acp-chat, auth via the service's resolveUser):
+//   GET    /harnesses            installed/uninstalled catalog ACP rows + defaults
+//   GET    /sessions             persisted session summaries (newest first)
+//   POST   /sessions             create a session (body: { harness, cwd, model? })
+//   GET    /sessions/:id         full transcript (blocks) for restore
+//   POST   /sessions/:id/turn    one turn over SSE (delta/thinking/tool/done/error)
+//   POST   /sessions/:id/cancel  cancel the in-flight turn
+//   DELETE /sessions/:id         stop + remove a session
+//
+// Sessions persist as JSON under <dataRoot>/acp-chat/<id>.json. Only the
+// transcript and non-secret metadata are written; the spawned agent keeps its
+// own login state.
+
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+import { Router } from "express";
+import { HARNESSES } from "../lib/harness-catalog.js";
+import { availableLocalHarnesses, localAcpSpawnSpec } from "../server/acp-local-harnesses.js";
+import { loadHarnessConfig } from "./cli/harness-config.mjs";
+import { registerChildProcess } from "../lib/temp-registry.mjs";
+
+const HARNESS_LABELS = Object.freeze({
+  doubao: "豆包 ACP",
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  opencode: "OpenCode",
+  "gemini-cli": "Gemini CLI",
+  qwen: "Qwen",
+  qoder: "Qoder",
+  pi: "Pi",
+  hermes: "Hermes",
+  kimi: "Kimi",
+});
+
+// Curated picker hints only. The spawned agent's own default remains the
+// source of truth when the user picks "默认模型".
+const MODEL_HINTS = Object.freeze({
+  doubao: ["DeepSeek V4.1 Flash", "豆包 2.1 Lite"],
+  "claude-code": ["claude-sonnet-4-5", "claude-opus-4-1"],
+  codex: ["gpt-5-codex", "o3"],
+  opencode: ["opencode/default"],
+});
+
+const STARTUP_TIMEOUT_MS = 60_000;
+const CANCEL_GRACE_MS = 4_000;
+// doubao-native 2.41.1 streams agent_message_chunk and then keeps the
+// session/prompt request open without ever sending its stopReason; sending
+// session/cancel makes the prompt resolve with {stopReason:"cancelled"}.
+// For a finished-looking turn (assistant text present, no running tools, no
+// updates for this idle window) we use that as the close-out signal and treat
+// it as end_turn, not a user cancellation. Other harnesses keep waiting for
+// their own prompt response. Set 0 to disable.
+const DEFAULT_DOUBAO_IDLE_FLUSH_MS = 2_500;
+const MAX_RESULT_PREVIEW = 4_000;
+const MAX_FILE_BYTES = 256 * 1024;
+
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function newId(prefix) {
+  return `${prefix}-${Date.now().toString(36)}-${crypto.randomBytes(3).toString("hex")}`;
+}
+
+/** Normalize a user-entered workspace path (supports `~`, relative paths). */
+export function resolveWorkspacePath(raw, { base = process.cwd(), home = os.homedir() } = {}) {
+  let value = typeof raw === "string" ? raw.trim() : "";
+  if (!value) value = base;
+  if (value === "~") value = home;
+  else if (value.startsWith("~/")) value = path.join(home, value.slice(2));
+  const abs = path.isAbsolute(value) ? path.normalize(value) : path.resolve(base, value);
+  try {
+    return fs.realpathSync(abs);
+  } catch {
+    return abs;
+  }
+}
+
+function truncate(text, max) {
+  const s = String(text ?? "");
+  return s.length <= max ? s : `${s.slice(0, max - 1)}…`;
+}
+
+const ARG_KEYS = ["command", "file_path", "path", "prompt", "query", "url", "pattern"];
+
+/** One-line argument summary (same shape as facet/web conversation-model). */
+export function summarizeToolArgs(raw) {
+  const text = typeof raw === "string" ? raw : raw === undefined || raw === null ? "" : JSON.stringify(raw);
+  if (!String(text).trim()) return "";
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return truncate(text, 160);
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return truncate(String(text), 160);
+  for (const key of ARG_KEYS) {
+    const value = parsed[key];
+    if (typeof value === "string" && value !== "") return truncate(value, 160);
+  }
+  try {
+    return truncate(JSON.stringify(parsed), 160);
+  } catch {
+    return "";
+  }
+}
+
+function contentText(value) {
+  if (typeof value === "string") return value;
+  if (!Array.isArray(value)) return "";
+  const parts = [];
+  for (const item of value) {
+    if (!item) continue;
+    if (typeof item === "string") {
+      parts.push(item);
+      continue;
+    }
+    if (item.type === "text" && typeof item.text === "string") {
+      parts.push(item.text);
+      continue;
+    }
+    if (item.type === "content" && item.content) {
+      const inner = contentText([item.content]);
+      if (inner) parts.push(inner);
+      continue;
+    }
+    if (item.type === "diff") {
+      const p = item.path ? `${item.path}\n` : "";
+      parts.push(`${p}${item.newText ?? ""}`);
+    }
+  }
+  return parts.join("\n");
+}
+
+/** Extract a compact result preview from a tool_call_update payload. */
+export function toolResultSummary(update) {
+  let text = contentText(update?.content);
+  if (!text && update?.rawOutput !== undefined && update?.rawOutput !== null) {
+    if (typeof update.rawOutput === "string") text = update.rawOutput;
+    else {
+      try {
+        text = JSON.stringify(update.rawOutput);
+      } catch {
+        text = String(update.rawOutput);
+      }
+    }
+  }
+  return truncate(text.trim(), MAX_RESULT_PREVIEW);
+}
+
+function mapToolStatus(status) {
+  const s = String(status ?? "").toLowerCase();
+  if (s === "completed" || s === "success" || s === "ok") return "ok";
+  if (s === "failed" || s === "error") return "error";
+  return "running";
+}
+
+function normalizeHarnessId(raw) {
+  const value = String(raw ?? "").trim();
+  if (!value) return "";
+  if (value === "claude") return "claude-code";
+  if (value === "acp") return "claude-code";
+  return value;
+}
+
+function modelsForHarness(id, config) {
+  const set = new Set();
+  const cfgModels = config?.models ?? {};
+  for (const key of [id, `${id}-acp`, `${id}-cdp`]) {
+    if (typeof cfgModels[key] === "string" && cfgModels[key].trim()) set.add(cfgModels[key].trim());
+  }
+  for (const m of MODEL_HINTS[id] ?? []) set.add(m);
+  return [...set];
+}
+
+function defaultModelForHarness(id, config) {
+  const cfgModels = config?.models ?? {};
+  for (const key of [id, `${id}-acp`, `${id}-cdp`]) {
+    if (typeof cfgModels[key] === "string" && cfgModels[key].trim()) return cfgModels[key].trim();
+  }
+  return "";
+}
+
+/** A session record is the persisted transcript; live state lives in AcpChatSession. */
+export function emptySessionRecord({ id, harness, cwd, model = null }) {
+  const at = nowIso();
+  return {
+    id,
+    harness,
+    cwd,
+    model: model || null,
+    title: "新对话",
+    createdAt: at,
+    updatedAt: at,
+    turns: [],
+  };
+}
+
+function safeLoadRecord(file) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (!raw || typeof raw !== "object" || !raw.id) return null;
+    return {
+      ...raw,
+      turns: Array.isArray(raw.turns) ? raw.turns : [],
+      title: typeof raw.title === "string" && raw.title ? raw.title : "新对话",
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeRecord(dir, record) {
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${record.id}.json`);
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(record, null, 2));
+  fs.renameSync(tmp, file);
+}
+
+/** Streamable session record + ACP child process. One session = one agent child. */
+export class AcpChatSession {
+  constructor({ record, storeDir, log = console, spawnSpecFor = localAcpSpawnSpec }) {
+    this.storeDir = storeDir;
+    this.log = log;
+    this.spawnSpecFor = spawnSpecFor;
+    this.record = record;
+    this.proc = null;
+    this.rl = null;
+    this.stderrRl = null;
+    this.exited = null;
+    this.pending = new Map();
+    this.nextId = 1;
+    this.acpSessionId = null;
+    this.starting = null;
+    this.busy = false;
+    this.currentTurn = null;
+    this.activeEmit = null;
+    this.cancelRequested = false;
+    this.cancelTimer = null;
+    this.idleFlushTimer = null;
+    this.flushCancelRequested = false;
+    this.lastStderr = "";
+    this.stopped = false;
+    const envFlush = process.env.FACET_ACP_CHAT_IDLE_FLUSH_MS;
+    this.idleFlushMs = envFlush !== undefined
+      ? Math.max(0, Number(envFlush) || 0)
+      : record.harness === "doubao"
+        ? DEFAULT_DOUBAO_IDLE_FLUSH_MS
+        : 0;
+  }
+
+  get id() {
+    return this.record.id;
+  }
+
+  get harness() {
+    return this.record.harness;
+  }
+
+  get cwd() {
+    return this.record.cwd;
+  }
+
+  summary() {
+    const turns = this.record.turns;
+    const last = turns[turns.length - 1];
+    return {
+      id: this.record.id,
+      harness: this.record.harness,
+      cwd: this.record.cwd,
+      model: this.record.model ?? null,
+      title: this.record.title,
+      createdAt: this.record.createdAt,
+      updatedAt: this.record.updatedAt,
+      turnCount: turns.length,
+      running: this.busy,
+      lastStatus: last?.status ?? null,
+    };
+  }
+
+  snapshot() {
+    return {
+      ...this.summary(),
+      turns: this.record.turns.map((turn) => ({
+        id: turn.id,
+        at: turn.at,
+        userText: turn.userText,
+        blocks: (turn.blocks ?? []).map((block) => ({ ...block })),
+        status: turn.status,
+        error: turn.error ?? null,
+        stopReason: turn.stopReason ?? null,
+        usage: turn.usage ?? null,
+        durationMs: turn.durationMs ?? null,
+      })),
+    };
+  }
+
+  persist() {
+    try {
+      writeRecord(this.storeDir, this.record);
+    } catch (err) {
+      this.log?.warn?.(`[facet-acp-chat] persist ${this.record.id} failed: ${err?.message || err}`);
+    }
+  }
+
+  async ensureStarted() {
+    if (this.exited) throw new Error(this.stopped ? "session stopped" : `ACP agent exited (code ${this.exited.code}, signal ${this.exited.signal})`);
+    if (this.acpSessionId) return this.acpSessionId;
+    if (this.starting) return this.starting;
+    this.starting = this.#startAndHandshake().finally(() => {
+      this.starting = null;
+    });
+    return this.starting;
+  }
+
+  async #startAndHandshake() {
+    const spec = this.spawnSpecFor(this.record.harness, {
+      cwd: this.record.cwd,
+      permissionMode: "bypass",
+      model: this.record.model || null,
+    });
+    if (!spec || !spec.command) {
+      throw Object.assign(new Error(`harness ${this.record.harness} is not installed on this host`), {
+        code: "HARNESS_NOT_AVAILABLE",
+        status: 400,
+      });
+    }
+    if (!fs.existsSync(this.record.cwd)) {
+      throw Object.assign(new Error(`workspace does not exist: ${this.record.cwd}`), {
+        code: "CWD_NOT_FOUND",
+        status: 400,
+      });
+    }
+    const proc = spawn(spec.command, spec.args ?? [], {
+      cwd: this.record.cwd,
+      env: { ...(spec.env ?? process.env) },
+      stdio: ["pipe", "pipe", "pipe"],
+      detached: process.platform !== "win32",
+    });
+    this.proc = proc;
+    registerChildProcess(proc, { group: process.platform !== "win32" });
+    this.exited = null;
+    this.lastStderr = "";
+
+    proc.once("error", (err) => {
+      this.log?.warn?.(`[facet-acp-chat] spawn ${this.record.harness} failed: ${err?.message || err}`);
+      this.#handleExit({ code: null, signal: null, spawnError: err });
+    });
+    proc.once("exit", (code, signal) => {
+      this.#handleExit({ code, signal });
+    });
+
+    this.rl = createInterface({ input: proc.stdout });
+    this.rl.on("line", (line) => this.#handleLine(line));
+    this.stderrRl = createInterface({ input: proc.stderr });
+    this.stderrRl.on("line", (line) => {
+      const text = String(line ?? "").trim();
+      if (!text) return;
+      this.lastStderr = text.slice(0, 500);
+      this.log?.warn?.(`[facet-acp-chat:${this.record.harness}] ${text.slice(0, 300)}`);
+    });
+
+    const init = await this.#request(
+      "initialize",
+      {
+        protocolVersion: 1,
+        clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false },
+        // doubao's ACP agent refuses initialize without a non-empty clientInfo.name.
+        clientInfo: { name: "facet-chat", version: "1.0.0" },
+      },
+      STARTUP_TIMEOUT_MS,
+    );
+    if (!init || typeof init !== "object") {
+      // ACP initialize returns an object; never trust a silent empty reply.
+    }
+    const created = await this.#request(
+      "session/new",
+      {
+        cwd: this.record.cwd,
+        mcpServers: [],
+        ...(this.record.model ? { _meta: { claudeCode: { options: { model: this.record.model } } } } : {}),
+      },
+      STARTUP_TIMEOUT_MS,
+    );
+    const acpSessionId = created?.sessionId;
+    if (!acpSessionId) {
+      throw new Error("ACP session/new did not return a sessionId");
+    }
+    this.acpSessionId = acpSessionId;
+    return acpSessionId;
+  }
+
+  #request(method, params, timeoutMs = 0) {
+    if (!this.proc || this.exited) {
+      return Promise.reject(new Error(this.exited ? `ACP agent exited (code ${this.exited.code}, signal ${this.exited.signal})` : "ACP agent is not running"));
+    }
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      let timer = null;
+      if (timeoutMs > 0) {
+        timer = setTimeout(() => {
+          this.pending.delete(id);
+          reject(new Error(`ACP ${method} timed out after ${timeoutMs}ms`));
+        }, timeoutMs);
+        timer.unref?.();
+      }
+      this.pending.set(id, {
+        resolve: (v) => {
+          if (timer) clearTimeout(timer);
+          resolve(v);
+        },
+        reject: (e) => {
+          if (timer) clearTimeout(timer);
+          reject(e);
+        },
+      });
+      try {
+        this.proc.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+      } catch (err) {
+        this.pending.delete(id);
+        if (timer) clearTimeout(timer);
+        reject(err);
+      }
+    });
+  }
+
+  #notify(method, params) {
+    try {
+      this.proc?.stdin?.write(`${JSON.stringify({ jsonrpc: "2.0", method, params })}\n`);
+    } catch {
+      /* dead pipe surfaces on the next request / exit */
+    }
+  }
+
+  #reply(id, result, error) {
+    const body = error ? { jsonrpc: "2.0", id, error } : { jsonrpc: "2.0", id, result };
+    try {
+      this.proc?.stdin?.write(`${JSON.stringify(body)}\n`);
+    } catch {
+      /* child gone */
+    }
+  }
+
+  #handleLine(line) {
+    let msg;
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      return; // non-JSON stdout noise is not ours
+    }
+    if (!msg || typeof msg !== "object") return;
+    if (msg.id !== undefined && msg.method === undefined) {
+      const pending = this.pending.get(msg.id);
+      if (!pending) return;
+      this.pending.delete(msg.id);
+      if (msg.error) {
+        pending.reject(
+          Object.assign(new Error(`ACP ${msg.error.message || "error"}`), {
+            code: msg.error.code,
+            data: msg.error.data,
+          }),
+        );
+      } else {
+        pending.resolve(msg.result);
+      }
+      return;
+    }
+    if (msg.method === "session/update") {
+      this.#handleUpdate(msg.params ?? {});
+      return;
+    }
+    if (msg.method !== undefined && msg.id !== undefined) {
+      this.#handleAgentRequest(msg);
+    }
+  }
+
+  #handleAgentRequest(msg) {
+    const method = msg.method;
+    const params = msg.params ?? {};
+    if (method === "session/request_permission") {
+      const options = Array.isArray(params.options) ? params.options : [];
+      const pick =
+        options.find((o) => String(o?.kind || "").startsWith("allow")) ??
+        options.find((o) => /allow/i.test(String(o?.optionId || ""))) ??
+        options[0];
+      if (pick) {
+        this.#reply(msg.id, { outcome: { outcome: "selected", optionId: pick.optionId } });
+      } else {
+        this.#reply(msg.id, { outcome: { outcome: "cancelled" } });
+      }
+      return;
+    }
+    if (method === "fs/read_text_file") {
+      try {
+        const filePath = resolveWorkspacePath(params.path, { base: this.record.cwd });
+        const stat = fs.statSync(filePath);
+        if (!stat.isFile()) throw new Error("not a regular file");
+        let content = fs.readFileSync(filePath, "utf8");
+        if (content.length > MAX_FILE_BYTES) content = content.slice(0, MAX_FILE_BYTES);
+        if (params.line || params.limit) {
+          const lines = content.split("\n");
+          const start = Math.max(0, (Number(params.line) || 1) - 1);
+          const count = Math.max(1, Number(params.limit) || lines.length);
+          content = lines.slice(start, start + count).join("\n");
+        }
+        this.#reply(msg.id, { content });
+      } catch (err) {
+        this.#reply(msg.id, undefined, { code: -32000, message: err?.message || "read failed" });
+      }
+      return;
+    }
+    if (method === "fs/write_text_file") {
+      try {
+        const filePath = resolveWorkspacePath(params.path, { base: this.record.cwd });
+        fs.mkdirSync(path.dirname(filePath), { recursive: true });
+        fs.writeFileSync(filePath, String(params.content ?? ""));
+        this.#reply(msg.id, null);
+      } catch (err) {
+        this.#reply(msg.id, undefined, { code: -32000, message: err?.message || "write failed" });
+      }
+      return;
+    }
+    this.#reply(msg.id, undefined, { code: -32601, message: `Method not found: ${method}` });
+  }
+
+  #clearIdleFlush() {
+    if (this.idleFlushTimer) clearTimeout(this.idleFlushTimer);
+    this.idleFlushTimer = null;
+  }
+
+  #armIdleFlush() {
+    if (!this.idleFlushMs || !this.busy || !this.currentTurn || this.cancelRequested || this.flushCancelRequested) return;
+    this.#clearIdleFlush();
+    this.idleFlushTimer = setTimeout(() => {
+      this.idleFlushTimer = null;
+      this.#maybeIdleFlush();
+    }, this.idleFlushMs);
+    this.idleFlushTimer.unref?.();
+  }
+
+  #maybeIdleFlush() {
+    if (!this.busy || !this.currentTurn || this.cancelRequested || this.flushCancelRequested) return;
+    const blocks = this.currentTurn.blocks ?? [];
+    const runningTool = blocks.some((b) => b.kind === "toolTrail" && b.status === "running");
+    const hasText = blocks.some((b) => b.kind === "text" && String(b.text ?? "").trim());
+    if (runningTool || !hasText) return;
+    this.flushCancelRequested = true;
+    if (this.acpSessionId) this.#notify("session/cancel", { sessionId: this.acpSessionId });
+  }
+
+  #handleUpdate(params) {
+    if (params?.sessionId && this.acpSessionId && params.sessionId !== this.acpSessionId) return;
+    const update = params?.update;
+    const turn = this.currentTurn;
+    if (!turn || !update) return;
+    this.#armIdleFlush();
+    const emit = (event, data) => {
+      try {
+        this.activeEmit?.(event, data);
+      } catch {
+        /* observer never breaks the turn */
+      }
+    };
+    const kind = update.sessionUpdate;
+
+    const appendText = (blockKind, field, piece) => {
+      if (typeof piece !== "string" || piece === "") return;
+      let block = turn.blocks[turn.blocks.length - 1];
+      if (!block || block.kind !== blockKind) {
+        block = { kind: blockKind, id: `${blockKind}-${turn.blocks.length + 1}`, text: "" };
+        turn.blocks.push(block);
+      }
+      block.text = (block.text ?? "") + piece;
+      block[field] = block.text;
+      emit(blockKind === "thinking" ? "thinking" : "delta", {
+        text: piece,
+        blockId: block.id,
+        ...(blockKind === "thinking" ? {} : { reasoning: false }),
+      });
+    };
+
+    if (kind === "agent_message_chunk") {
+      const piece = typeof update?.content?.text === "string" ? update.content.text : "";
+      appendText("text", "text", piece);
+      return;
+    }
+    if (kind === "agent_thought_chunk") {
+      const piece = typeof update?.content?.text === "string" ? update.content.text : "";
+      appendText("thinking", "thinking", piece);
+      return;
+    }
+    if (kind === "tool_call" || kind === "tool_call_update") {
+      let callId = update.toolCallId;
+      if (!callId) {
+        turn.toolSeq = (turn.toolSeq ?? 0) + 1;
+        callId = `tool-${turn.toolSeq}`;
+      }
+      let block = turn.blocks.find((b) => b.kind === "toolTrail" && b.id === callId);
+      if (!block) {
+        block = {
+          kind: "toolTrail",
+          id: callId,
+          turn: turn.index ?? 0,
+          step: 0,
+          name: update.title || update.name || update.kind || "tool",
+          argsSummary: summarizeToolArgs(update.rawInput),
+          status: "running",
+        };
+        turn.blocks.push(block);
+        turn._toolStartedAt = turn._toolStartedAt ?? {};
+        turn._toolStartedAt[callId] = Date.now();
+      } else {
+        if (update.title) block.name = update.title;
+        if (update.rawInput !== undefined && update.rawInput !== null && !block.argsSummary) {
+          block.argsSummary = summarizeToolArgs(update.rawInput);
+        }
+      }
+      if (update.kind && !block.toolKind) block.toolKind = update.kind;
+      const result = toolResultSummary(update);
+      if (result) block.resultSummary = result;
+      const startedAt = turn._toolStartedAt?.[callId];
+      if (startedAt) block.durationMs = Date.now() - startedAt;
+      if (kind === "tool_call_update") {
+        block.status = mapToolStatus(update.status);
+      } else if (update.status) {
+        block.status = mapToolStatus(update.status);
+      }
+      emit("tool", { block: publicBlock(block) });
+      return;
+    }
+    if (kind === "plan") {
+      emit("plan", { entries: Array.isArray(update.entries) ? update.entries : [] });
+      return;
+    }
+    if (kind === "usage_update") {
+      emit("usage", { used: update.used ?? null, size: update.size ?? null, cost: update.cost ?? null });
+    }
+  }
+
+  #handleExit({ code, signal, spawnError } = {}) {
+    if (this.exited) return;
+    this.exited = { code: code ?? null, signal: signal ?? null };
+    const reason = spawnError
+      ? `无法启动 ${this.record.harness}：${spawnError.message || spawnError}`
+      : `ACP agent 已退出（code ${code ?? "null"}, signal ${signal ?? "null"}）${this.lastStderr ? `：${this.lastStderr}` : ""}`;
+    const hadPending = this.pending.size > 0;
+    for (const [, pending] of this.pending) pending.reject(new Error(reason));
+    this.pending.clear();
+    this.proc = null;
+    this.rl?.close?.();
+    this.stderrRl?.close?.();
+    // A pending request rejects into runTurn's catch (which owns settling the
+    // turn). Only a turn with NO in-flight request needs the fallback here.
+    if (this.busy && this.currentTurn && !hadPending) {
+      this.#failTurn(reason);
+    }
+  }
+
+  #failTurn(message) {
+    const turn = this.currentTurn;
+    if (!turn) return;
+    this.cancelTimer && clearTimeout(this.cancelTimer);
+    this.cancelTimer = null;
+    this.#clearIdleFlush();
+    const cancelled = this.cancelRequested;
+    const flushed = this.flushCancelRequested && !this.cancelRequested;
+    turn.status = flushed ? "done" : cancelled ? "cancelled" : "error";
+    turn.error = cancelled || flushed ? null : String(message ?? "turn failed").slice(0, 1_000);
+    turn.stopReason = flushed ? "end_turn" : cancelled ? "cancelled" : "error";
+    turn.durationMs = turn._startedAt ? Date.now() - turn._startedAt : null;
+    delete turn._startedAt;
+    delete turn._toolStartedAt;
+    this.record.updatedAt = nowIso();
+    this.persist();
+    const emit = this.activeEmit;
+    this.activeEmit = null;
+    this.busy = false;
+    this.currentTurn = null;
+    this.cancelRequested = false;
+    this.flushCancelRequested = false;
+    try {
+      if (!cancelled && turn.error) emit?.("error", { message: turn.error, code: "TURN_FAILED" });
+      emit?.("done", {
+        status: turn.status,
+        stopReason: turn.stopReason,
+        durationMs: turn.durationMs,
+        error: turn.error ?? null,
+      });
+    } catch {
+      /* the SSE client may be gone */
+    }
+  }
+
+  async runTurn(text, emit) {
+    if (this.busy) {
+      throw Object.assign(new Error("this session is already running a turn"), { code: "BUSY", status: 409 });
+    }
+    const userText = String(text ?? "").trim();
+    if (!userText) throw Object.assign(new Error("text is required"), { code: "EMPTY_TEXT", status: 400 });
+    this.#clearIdleFlush();
+    this.busy = true;
+    this.cancelRequested = false;
+    this.flushCancelRequested = false;
+    const turn = {
+      id: newId("turn"),
+      at: nowIso(),
+      userText,
+      blocks: [],
+      status: "running",
+      stopReason: null,
+      usage: null,
+      durationMs: null,
+      _startedAt: Date.now(),
+      _toolStartedAt: {},
+    };
+    turn.index = this.record.turns.length;
+    this.record.turns.push(turn);
+    if (!this.record.title || this.record.title === "新对话") {
+      this.record.title = truncate(userText.replace(/\s+/g, " "), 48);
+    }
+    this.record.updatedAt = turn.at;
+    this.currentTurn = turn;
+    this.activeEmit = emit;
+    this.persist();
+
+    try {
+      const acpSessionId = await this.ensureStarted();
+      if (this.cancelRequested) throw Object.assign(new Error("cancelled"), { code: "CANCELLED" });
+      const response = await this.#request("session/prompt", {
+        sessionId: acpSessionId,
+        prompt: [{ type: "text", text: userText }],
+      });
+      const stopReason = response?.stopReason ?? "end_turn";
+      const flushed = this.flushCancelRequested && !this.cancelRequested;
+      const cancelled = this.cancelRequested || (stopReason === "cancelled" && !flushed);
+      turn.stopReason = flushed ? "end_turn" : stopReason;
+      turn.usage = response?.usage ?? null;
+      turn.status = cancelled ? "cancelled" : "done";
+      if (!turn.blocks.some((b) => b.kind === "text" && b.text.trim())) {
+        if (!cancelled) {
+          turn.status = "error";
+          turn.error = "本轮没有收到助手文本输出（模型不可用或拒绝回答）";
+        }
+      }
+      turn.durationMs = Date.now() - turn._startedAt;
+      delete turn._startedAt;
+      delete turn._toolStartedAt;
+      if (this.cancelTimer) clearTimeout(this.cancelTimer);
+      this.cancelTimer = null;
+      this.#clearIdleFlush();
+      this.record.updatedAt = nowIso();
+      this.persist();
+      const donePayload = {
+        status: turn.status,
+        stopReason: turn.stopReason,
+        usage: turn.usage,
+        durationMs: turn.durationMs,
+        error: turn.error ?? null,
+      };
+      this.activeEmit = null;
+      this.busy = false;
+      this.currentTurn = null;
+      this.cancelRequested = false;
+      this.flushCancelRequested = false;
+      if (turn.status === "error" && turn.error) emit?.("error", { message: turn.error, code: "EMPTY_TURN" });
+      emit?.("done", donePayload);
+      return publicTurn(turn);
+    } catch (err) {
+      if (this.currentTurn !== turn) return publicTurn(turn);
+      if (this.cancelTimer) clearTimeout(this.cancelTimer);
+      this.cancelTimer = null;
+      this.#clearIdleFlush();
+      const flushed = this.flushCancelRequested && !this.cancelRequested;
+      const cancelled = this.cancelRequested || (!flushed && err?.code === "CANCELLED");
+      if (flushed && !cancelled) {
+        turn.status = "done";
+        turn.error = null;
+        turn.stopReason = "end_turn";
+      } else {
+        turn.status = cancelled ? "cancelled" : "error";
+        turn.error = cancelled ? null : truncate(err?.message || String(err), 1_000);
+        turn.stopReason = cancelled ? "cancelled" : "error";
+      }
+      turn.durationMs = turn._startedAt ? Date.now() - turn._startedAt : null;
+      delete turn._startedAt;
+      delete turn._toolStartedAt;
+      this.record.updatedAt = nowIso();
+      this.persist();
+      const donePayload = {
+        status: turn.status,
+        stopReason: turn.stopReason,
+        durationMs: turn.durationMs,
+        error: turn.error ?? null,
+      };
+      const emitter = this.activeEmit;
+      this.activeEmit = null;
+      this.busy = false;
+      this.currentTurn = null;
+      this.cancelRequested = false;
+      this.flushCancelRequested = false;
+      try {
+        if (!cancelled && turn.error) emitter?.("error", { message: turn.error, code: err?.code ?? "TURN_FAILED" });
+        emitter?.("done", donePayload);
+      } catch {
+        /* client gone */
+      }
+      return publicTurn(turn);
+    }
+  }
+
+  async cancel() {
+    if (!this.busy) return false;
+    this.cancelRequested = true;
+    this.flushCancelRequested = false;
+    this.#clearIdleFlush();
+    if (this.acpSessionId) this.#notify("session/cancel", { sessionId: this.acpSessionId });
+    if (this.cancelTimer) clearTimeout(this.cancelTimer);
+    this.cancelTimer = setTimeout(() => {
+      if (!this.busy) return;
+      // Some agents ignore session/cancel. Escalate to process teardown; the
+      // pending prompt request rejects and runTurn settles as cancelled.
+      this.#killProcess("SIGTERM");
+      setTimeout(() => {
+        if (this.busy) this.#killProcess("SIGKILL");
+      }, 1_000).unref?.();
+    }, CANCEL_GRACE_MS);
+    this.cancelTimer.unref?.();
+    return true;
+  }
+
+  #killProcess(signal = "SIGTERM") {
+    const proc = this.proc;
+    if (!proc || !proc.pid) return;
+    try {
+      if (process.platform !== "win32") process.kill(-proc.pid, signal);
+      else proc.kill(signal);
+    } catch {
+      try {
+        proc.kill(signal);
+      } catch {
+        /* already gone */
+      }
+    }
+  }
+
+  async stop() {
+    this.stopped = true;
+    this.#clearIdleFlush();
+    if (this.cancelTimer) clearTimeout(this.cancelTimer);
+    this.cancelTimer = null;
+    const proc = this.proc;
+    if (!proc) return;
+    const exited = new Promise((resolve) => {
+      if (this.exited) return resolve();
+      proc.once("exit", () => resolve());
+      setTimeout(resolve, 1_500).unref?.();
+    });
+    this.#killProcess("SIGTERM");
+    await exited;
+    if (!this.exited && proc.pid) {
+      this.#killProcess("SIGKILL");
+    }
+  }
+}
+
+function publicBlock(block) {
+  if (block.kind === "toolTrail") {
+    return {
+      kind: "toolTrail",
+      id: block.id,
+      turn: block.turn ?? 0,
+      step: block.step ?? 0,
+      name: block.name,
+      argsSummary: block.argsSummary ?? "",
+      status: block.status,
+      ...(block.durationMs !== undefined ? { durationMs: block.durationMs } : {}),
+      ...(block.resultSummary !== undefined ? { resultSummary: block.resultSummary } : {}),
+      ...(block.toolKind ? { toolKind: block.toolKind } : {}),
+    };
+  }
+  return { ...block };
+}
+
+function publicTurn(turn) {
+  return {
+    id: turn.id,
+    at: turn.at,
+    userText: turn.userText,
+    blocks: (turn.blocks ?? []).map(publicBlock),
+    status: turn.status,
+    error: turn.error ?? null,
+    stopReason: turn.stopReason ?? null,
+    usage: turn.usage ?? null,
+    durationMs: turn.durationMs ?? null,
+  };
+}
+
+// ── route registration ──────────────────────────────────────────────────────
+
+/**
+ * Mount `/api/acp-chat*` on the facet express app.
+ *
+ * @param {import("express").Express} app
+ * @param {object} opts
+ * @param {(req:any)=>{email:string}|null} opts.resolveUser
+ * @param {string} [opts.dataRoot]
+ * @param {(req:any,res:any)=>void} [opts.rejectUnauthenticated]
+ * @param {Function} [opts.spawnSpecFor] test seam replacing localAcpSpawnSpec
+ * @param {Function} [opts.availableHarnesses] test seam replacing availableLocalHarnesses
+ * @param {string} [opts.defaultCwd]
+ * @param {object} [opts.log]
+ */
+export function registerAcpChatRoutes(
+  app,
+  {
+    resolveUser,
+    dataRoot = process.env.FACET_DATA_ROOT || process.env.DATA_ROOT || path.resolve("data"),
+    rejectUnauthenticated = (_req, res) => res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" }),
+    spawnSpecFor = localAcpSpawnSpec,
+    availableHarnesses = availableLocalHarnesses,
+    defaultCwd = process.cwd(),
+    log = console,
+  } = {},
+) {
+  if (typeof resolveUser !== "function") throw new TypeError("registerAcpChatRoutes requires resolveUser(req)");
+  const storeDir = path.join(dataRoot, "acp-chat");
+  const live = new Map();
+  const router = Router();
+  const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+  function loadRecord(id) {
+    if (!/^[A-Za-z0-9._-]+$/.test(String(id ?? ""))) return null;
+    const file = path.join(storeDir, `${id}.json`);
+    if (!fs.existsSync(file)) return null;
+    return safeLoadRecord(file);
+  }
+
+  function listRecords() {
+    if (!fs.existsSync(storeDir)) return [];
+    const out = [];
+    for (const name of fs.readdirSync(storeDir)) {
+      if (!name.endsWith(".json")) continue;
+      const rec = safeLoadRecord(path.join(storeDir, name));
+      if (rec) out.push(rec);
+    }
+    return out.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  }
+
+  function getLiveSession(record) {
+    let session = live.get(record.id);
+    if (!session) {
+      session = new AcpChatSession({ record, storeDir, log, spawnSpecFor });
+      live.set(record.id, session);
+    }
+    return session;
+  }
+
+  function summaryOf(record) {
+    const session = live.get(record.id);
+    if (session) return session.summary();
+    const last = record.turns[record.turns.length - 1];
+    return {
+      id: record.id,
+      harness: record.harness,
+      cwd: record.cwd,
+      model: record.model ?? null,
+      title: record.title,
+      createdAt: record.createdAt,
+      updatedAt: record.updatedAt,
+      turnCount: record.turns.length,
+      running: false,
+      lastStatus: last?.status ?? null,
+    };
+  }
+
+  router.use((req, res, next) => {
+    let user = null;
+    try {
+      user = resolveUser(req);
+    } catch {
+      user = null;
+    }
+    if (!user?.email) return rejectUnauthenticated(req, res);
+    req.acpChatUser = user;
+    next();
+  });
+
+  // ── GET /harnesses ────────────────────────────────────────────────────────
+  router.get(
+    "/harnesses",
+    asyncHandler(async (_req, res) => {
+      const installed = new Set(availableHarnesses() ?? []);
+      const config = loadHarnessConfig();
+      const harnesses = HARNESSES.filter((h) => h?.execute?.adapter === "acp").map((h) => ({
+        id: h.id,
+        label: HARNESS_LABELS[h.id] ?? h.id,
+        installed: installed.has(h.id),
+        models: modelsForHarness(h.id, config),
+        defaultModel: defaultModelForHarness(h.id, config),
+        capabilities: h.execute?.capabilities ?? {},
+      }));
+      res.json({
+        harnesses,
+        defaultCwd: resolveWorkspacePath(defaultCwd),
+        home: os.homedir(),
+      });
+    }),
+  );
+
+  // ── GET /sessions ─────────────────────────────────────────────────────────
+  router.get(
+    "/sessions",
+    asyncHandler(async (_req, res) => {
+      const sessions = listRecords().map(summaryOf);
+      res.json({ sessions });
+    }),
+  );
+
+  // ── POST /sessions ────────────────────────────────────────────────────────
+  router.post(
+    "/sessions",
+    asyncHandler(async (req, res) => {
+      const body = req.body ?? {};
+      const harness = normalizeHarnessId(body.harness);
+      const installed = new Set(availableHarnesses() ?? []);
+      if (!harness || !installed.has(harness)) {
+        return res.status(400).json({
+          error: `harness 未安装或不在 ACP catalog 中：${harness || "(empty)"}`,
+          code: "HARNESS_NOT_INSTALLED",
+          installed: [...installed],
+        });
+      }
+      const cwd = resolveWorkspacePath(body.cwd, { base: defaultCwd });
+      let isDir = false;
+      try {
+        isDir = fs.statSync(cwd).isDirectory();
+      } catch {
+        isDir = false;
+      }
+      if (!isDir) {
+        return res.status(400).json({ error: `工作目录不存在：${cwd}`, code: "CWD_NOT_FOUND" });
+      }
+      const model = typeof body.model === "string" && body.model.trim() ? body.model.trim() : null;
+      const record = emptySessionRecord({ id: newId("acp"), harness, cwd, model });
+      writeRecord(storeDir, record);
+      const session = getLiveSession(record);
+      res.status(201).json(session.summary());
+    }),
+  );
+
+  // ── GET /sessions/:id ─────────────────────────────────────────────────────
+  router.get(
+    "/sessions/:id",
+    asyncHandler(async (req, res) => {
+      const session = live.get(req.params.id);
+      if (session) return res.json(session.snapshot());
+      const record = loadRecord(req.params.id);
+      if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
+      const last = record.turns[record.turns.length - 1];
+      res.json({
+        ...record,
+        turnCount: record.turns.length,
+        running: false,
+        lastStatus: last?.status ?? null,
+        turns: record.turns.map(publicTurn),
+      });
+    }),
+  );
+
+  // ── POST /sessions/:id/turn — SSE ─────────────────────────────────────────
+  router.post(
+    "/sessions/:id/turn",
+    asyncHandler(async (req, res) => {
+      const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+      if (!text) return res.status(400).json({ error: "text is required", code: "EMPTY_TEXT" });
+      let session = live.get(req.params.id);
+      if (!session) {
+        const record = loadRecord(req.params.id);
+        if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
+        session = getLiveSession(record);
+      }
+      if (session.busy) return res.status(409).json({ error: "session is busy", code: "BUSY" });
+
+      res.status(200);
+      res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+      res.setHeader("Cache-Control", "no-cache, no-transform");
+      res.setHeader("Connection", "keep-alive");
+      res.setHeader("X-Accel-Buffering", "no");
+      res.flushHeaders?.();
+      res.setTimeout?.(0);
+      let closed = false;
+      const send = (event, data) => {
+        if (closed || res.writableEnded || res.destroyed) return;
+        try {
+          res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+        } catch {
+          closed = true;
+        }
+      };
+      const keepalive = setInterval(() => send("ping", { t: Date.now() }), 15_000);
+      keepalive.unref?.();
+      res.on("close", () => {
+        closed = true;
+        clearInterval(keepalive);
+      });
+      try {
+        await session.runTurn(text, send);
+      } catch (err) {
+        if (!res.headersSent) throw err;
+        send("error", { message: truncate(err?.message || String(err), 1_000), code: err?.code ?? "TURN_FAILED" });
+        send("done", { status: "error", error: truncate(err?.message || String(err), 1_000) });
+      } finally {
+        clearInterval(keepalive);
+        if (!res.writableEnded) res.end();
+      }
+    }),
+  );
+
+  // ── POST /sessions/:id/cancel ─────────────────────────────────────────────
+  router.post(
+    "/sessions/:id/cancel",
+    asyncHandler(async (req, res) => {
+      const session = live.get(req.params.id);
+      const cancelled = session ? await session.cancel() : false;
+      res.json({ id: req.params.id, cancelled });
+    }),
+  );
+
+  // ── DELETE /sessions/:id ──────────────────────────────────────────────────
+  router.delete(
+    "/sessions/:id",
+    asyncHandler(async (req, res) => {
+      const id = req.params.id;
+      if (!/^[A-Za-z0-9._-]+$/.test(String(id ?? ""))) {
+        return res.status(400).json({ error: "invalid session id", code: "BAD_SESSION_ID" });
+      }
+      const session = live.get(id);
+      if (session) {
+        await session.stop();
+        live.delete(id);
+      }
+      const file = path.join(storeDir, `${id}.json`);
+      try {
+        if (fs.existsSync(file)) fs.unlinkSync(file);
+      } catch {
+        /* already gone */
+      }
+      res.json({ id, deleted: true });
+    }),
+  );
+
+  app.use("/api/acp-chat", router);
+
+  app.use("/api/acp-chat", (err, _req, res, _next) => {
+    if (res.headersSent) {
+      try {
+        res.end();
+      } catch {
+        /* already gone */
+      }
+      return;
+    }
+    const status = Number(err?.status) || 500;
+    res.status(status).json({
+      error: status < 500 ? err?.message ?? "request failed" : "acp chat service unavailable",
+      code: err?.code ?? "INTERNAL",
+    });
+  });
+
+  return {
+    size: () => live.size,
+    stopAll: async () => {
+      await Promise.allSettled([...live.values()].map((session) => session.stop()));
+      live.clear();
+    },
+  };
+}

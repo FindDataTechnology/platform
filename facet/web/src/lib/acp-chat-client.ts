@@ -1,0 +1,218 @@
+// ── Facet ACP chat client (multi-harness conversation surface) ──────────────
+//
+// Thin browser client for `/api/acp-chat/*` (facet/acp-chat.js):
+//   · harness discovery + cwd-scoped session CRUD
+//   · one turn over SSE with delta / thinking / tool / error / done events
+//
+// The SSE frame parser is pure and exported so node --test can cover chunk
+// boundaries without a browser.
+
+export interface AcpHarnessInfo {
+  id: string;
+  label: string;
+  installed: boolean;
+  models: string[];
+  defaultModel: string;
+  capabilities?: Record<string, unknown>;
+}
+
+export interface AcpHarnessesResponse {
+  harnesses: AcpHarnessInfo[];
+  defaultCwd: string;
+  home: string;
+}
+
+export interface AcpSessionSummary {
+  id: string;
+  harness: string;
+  cwd: string;
+  model?: string | null;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  turnCount: number;
+  running: boolean;
+  lastStatus?: string | null;
+}
+
+export type AcpToolStatus = "running" | "ok" | "error";
+
+export interface AcpTextBlock {
+  kind: "text";
+  id: string;
+  text: string;
+}
+
+export interface AcpThinkingBlock {
+  kind: "thinking";
+  id: string;
+  text: string;
+}
+
+export interface AcpToolTrailBlock {
+  kind: "toolTrail";
+  id: string;
+  turn?: number;
+  step?: number;
+  name: string;
+  argsSummary: string;
+  status: AcpToolStatus;
+  durationMs?: number;
+  resultSummary?: string;
+  toolKind?: string;
+}
+
+export type AcpBlock = AcpTextBlock | AcpThinkingBlock | AcpToolTrailBlock;
+
+export interface AcpTurn {
+  id: string;
+  at?: string;
+  userText: string;
+  blocks: AcpBlock[];
+  status: "running" | "done" | "error" | "cancelled";
+  error?: string | null;
+  stopReason?: string | null;
+  usage?: unknown;
+  durationMs?: number | null;
+}
+
+export interface AcpSessionDetail extends AcpSessionSummary {
+  turns: AcpTurn[];
+}
+
+export interface AcpStreamEvent {
+  event: string;
+  data: Record<string, unknown>;
+}
+
+function parseSseFrame(frame: string): AcpStreamEvent | null {
+  let event = "message";
+  const dataLines: string[] = [];
+  for (const rawLine of frame.split("\n")) {
+    if (rawLine.startsWith("event:")) event = rawLine.slice(6).trim();
+    else if (rawLine.startsWith("data:")) dataLines.push(rawLine.slice(5).trimStart());
+  }
+  if (dataLines.length === 0) return null;
+  const raw = dataLines.join("\n");
+  let data: Record<string, unknown>;
+  try {
+    const parsed = JSON.parse(raw);
+    data = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : { value: parsed };
+  } catch {
+    data = { value: raw };
+  }
+  return { event, data };
+}
+
+/** Parse complete SSE frames out of a buffered chunk; returns the leftover. */
+export function parseSseBuffer(buffer: string, flush = false): { events: AcpStreamEvent[]; rest: string } {
+  const normalized = buffer.replace(/\r\n/g, "\n");
+  let rest = normalized;
+  const events: AcpStreamEvent[] = [];
+  let idx = rest.indexOf("\n\n");
+  while (idx >= 0) {
+    const frame = rest.slice(0, idx);
+    rest = rest.slice(idx + 2);
+    const ev = parseSseFrame(frame);
+    if (ev) events.push(ev);
+    idx = rest.indexOf("\n\n");
+  }
+  if (flush && rest.trim()) {
+    const ev = parseSseFrame(rest);
+    if (ev) events.push(ev);
+    rest = "";
+  }
+  return { events, rest };
+}
+
+type ApiError = Error & { status?: number; code?: string };
+
+async function readError(res: Response): Promise<ApiError> {
+  let body: Record<string, unknown> | null = null;
+  try {
+    body = (await res.json()) as Record<string, unknown>;
+  } catch {
+    body = null;
+  }
+  const err = new Error(String(body?.error ?? `HTTP ${res.status}`)) as ApiError;
+  err.status = res.status;
+  if (typeof body?.code === "string") err.code = body.code;
+  return err;
+}
+
+async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.body !== undefined && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  const res = await fetch(url, { credentials: "same-origin", ...init, headers });
+  if (!res.ok) throw await readError(res);
+  return (await res.json()) as T;
+}
+
+export function listAcpHarnesses(): Promise<AcpHarnessesResponse> {
+  return requestJson<AcpHarnessesResponse>("/api/acp-chat/harnesses");
+}
+
+export async function listAcpSessions(): Promise<AcpSessionSummary[]> {
+  const body = await requestJson<{ sessions: AcpSessionSummary[] }>("/api/acp-chat/sessions");
+  return Array.isArray(body.sessions) ? body.sessions : [];
+}
+
+export function createAcpSession(input: { harness: string; cwd: string; model?: string | null }): Promise<AcpSessionSummary> {
+  return requestJson<AcpSessionSummary>("/api/acp-chat/sessions", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function getAcpSession(id: string): Promise<AcpSessionDetail> {
+  return requestJson<AcpSessionDetail>(`/api/acp-chat/sessions/${encodeURIComponent(id)}`);
+}
+
+export function cancelAcpTurn(id: string): Promise<{ cancelled: boolean }> {
+  return requestJson<{ cancelled: boolean }>(`/api/acp-chat/sessions/${encodeURIComponent(id)}/cancel`, {
+    method: "POST",
+    body: "{}",
+  });
+}
+
+export function deleteAcpSession(id: string): Promise<{ deleted: boolean }> {
+  return requestJson<{ deleted: boolean }>(`/api/acp-chat/sessions/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function* streamAcpTurn(
+  sessionId: string,
+  text: string,
+  signal?: AbortSignal,
+): AsyncGenerator<AcpStreamEvent, void, void> {
+  const res = await fetch(`/api/acp-chat/sessions/${encodeURIComponent(sessionId)}/turn`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+    signal,
+  });
+  if (!res.ok) throw await readError(res);
+  if (!res.body) throw new Error("ACP 流式响应不可用");
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const { events, rest } = parseSseBuffer(buffer);
+      buffer = rest;
+      for (const ev of events) yield ev;
+    }
+    buffer += decoder.decode();
+    const tail = parseSseBuffer(buffer, true);
+    for (const ev of tail.events) yield ev;
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      /* already released */
+    }
+  }
+}
