@@ -553,6 +553,11 @@ jobs:
       - name: Built-in packs shipped into image
         run: node scripts/test-builtin-pack-image-files.mjs
 
+      # Builder 建队 docs（知验台本体说明 + 三份 Builder 种子）同样必须进 runtime 镜像：
+      # 漏了则 pod 内 /app/docs 不存在，persona 按路径读 ENOENT 而镜像照常起。
+      - name: Builder docs shipped into image
+        run: node scripts/test-builder-docs-image-files.mjs
+
       # 技能指针有效性（equip-tide-implementer-knowledge 2.3）：技能正文是被 agent
       # **逐字读**的，里面每个「文件 + 章节」指针一旦指向改名/移走的章节就静默腐烂
       # ——agent 照着错指针干活，而没有任何东西会红。pack 本体在 fleet-packs 另一只

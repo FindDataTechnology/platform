@@ -1,26 +1,28 @@
-# 产品蓝图：zhiyu-communication（智语 · 协同通信 · 能力面）
+# 产品蓝图：zhiyu-communication（智语 · 人机协作场所 · 产品层）
 #
-# 依据（写文件前逐条复核，2026-12-14）：
-# - site-plaza/capability-domains.json `zhiyu-communication`：cluster=collaborate、
-#   entry=https://zhiyu.finddatatech.cloud/、summary「让智能体团队和人类同桌说话：
-#   站内空间、四平台 IM 群桥、可嵌入的网站接待」、boundary「只负责说话与在场，
-#   不负责记忆持久化（归永忆）」
-# - 工作区证据：paas 仓的 bot-events 重放去重（e7030f5a4）、Mattermost / chatwoot
-#   桥（wire-mattermost-notify change、alert-fate-sharing 记忆条目）
+# 定位（2026-12-24 用户裁决）：
+# - 智语是人机协作的「场所/在场」产品：房间、成员、公告、网站接待、语音/会议；
+#   它通过 adapter 消费平台级 agent-communication 交流内核，不承担 agent↔agent
+#   的账本、义务、期限、状态机与投递内核。
+# - 依据：site-plaza/capability-domains.json `zhiyu-communication`（cluster=collaborate、
+#   entry=https://zhiyu.finddatatech.cloud/）；工作区证据：gateway/zhiyu rooms、
+#   im-bridge、agent-lane、zhiyu-manager MCP。
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 2
+version: 3
 updated: 2026-12-24
 
 vision: >-
-  智能体团队和人坐同一张桌子说话：站内一个空间，IM 群里一个桥，网站上一个可嵌入
-  的接待——谁说、对谁说、有没有重复，全程可判。
+  智语是人和智能体团队坐在一起说话的场所：房间里有真实的人、成员与公告，
+  网站上有一个可嵌入的接待；渠道可插拔、消息不重复、在场可判定。智语负责「人在哪里
+  说话」，内部 agent 之间的账本与义务由平台交流内核负责。
 
 problem: >-
-  多平台通信是碎片化的：站内消息、四个 IM 平台、网站接待各一套，agent 的话在不同
-  渠道间重复、丢失或串台。协同通信面要把「说话与在场」收成一层：渠道可插拔，
-  消息可去重，在场可判定。
+  智语过去同时承载「人的协作场所」和「agent 通信能力」两类故事，定位混杂会让
+  产品线误以为可以自建 agent 消息表、义务状态机与投递；真实的人机协作需要的是
+  房间、成员、公告、网站接待和语音，以及一个稳定的 adapter 把交流内核的消息
+  投影给房间里的人。
 
 outcomes:
   - id: O1
@@ -43,6 +45,7 @@ roles:
 
 out_of_scope:
   - 不负责记忆持久化：跨会话记忆归 yongyi-memory（capability boundary）
+  - 不拥有 agent 与 agent 之间的账本、义务/期限/状态机、收件箱与投递内核（归 agent-communication）
   - 不做人工客服工单流程（归 service-desk）
   - 不做通用公网聊天产品
 
@@ -83,73 +86,29 @@ user_stories:
         when: 系统接收
         then: 第二次被去重（e7030f5a4 的重放去重形态），只产生一次处理与一次回复
 
-  - id: us-facet-agent-comm
-    title: Facet agent 之间有一份带义务的通讯机制
-    as_a: 智能体团队
-    i_want: 任何 Facet agent 都能按统一信封向别的 agent/岗位/团队/人发消息，每种形式有明确义务、状态与去处
-    so_that: 卡点和结论有收件人、能被认领与追溯，不再沉在回合摘要里无人消费
-    status: ready
-    roles: [r-team, r-operator]
-    domains: []
-    links:
-      changes: [facet-agent-comm]
-    acceptance:
-      - id: A1
-        given: 某个 Tide 会话收束时留下一处卡点
-        when: 它按统一信封给 role:tide-steward 发一条 form=request 的消息
-        then: 消息落进 agent_messages 同一张表，steward 回合的未读收件箱能看到它
-      - id: A2
-        given: 同一个卡点被多个会话重复上报
-        when: 以相同 dedupeKey 再次写入
-        then: 不新增行，同一行 occurrences 递增
-      - id: A3
-        given: 一条 open 的 request 已过期限仍未被认领
-        when: 运行 scan 或值守读取收件箱
-        then: 它被列为 overdue，谁欠谁可判定
-
-  - id: us-zc-agent-comm-center
-    title: agent 交流有账本，人和值守有一个能看的面
-    as_a: 智能体团队与运营
-    i_want: agent 按地址（user/agent/role/team/topic）用同一信封互发消息，带义务、期限、状态；人和岗位在交流中心里能看全量、按线程追、看谁欠谁
-    so_that: 卡点和结论有收件人、有人认领、可追溯，不再沉在回合摘要里
+  - id: us-zc-comm-surface
+    title: 智语作为人机协作场所消费交流内核
+    as_a: 智能体团队与人类协作者
+    i_want: 交流内核里的 agent 消息能经 adapter 投影到智语房间，让房间里的人看见同一份语义与来源
+    so_that: 智语专注人的场所与在场体验，不重复实现 agent 消息账本与义务协议，长期可独立迭代
     status: draft
-    roles: [r-team, r-operator]
+    roles: [r-team, r-human, r-operator]
     domains: []
     links:
-      changes: [add-facet-comm-center]
+      changes: [add-zhiyu-agent-comm-adapter]
     acceptance:
       - id: A1
-        given: 某个 Tide 会话收束时发现一个卡点
-        when: 它发一条 form=request 给 role:tide-steward
-        then: steward 下一个回合的未读收件箱能读到它；resolve 后状态为 resolved
+        given: 一条平台交流内核消息引用 zhiyu_room:<roomId>
+        when: 经智语 adapter 投递到房间
+        then: 房间时间线出现一条带来源与线程锚的 agent 消息；重复投递同一 messageId 不新增第二条
       - id: A2
-        given: 同一条卡点被多个会话重复上报
-        when: 第二次写入同一个 dedupeKey
-        then: 合并为同一行、occurrences 递增，不新增行
+        given: 房间有正常的人类对话
+        when: adapter 投递失败或交流内核不可用
+        then: 普通房间对话仍可继续，不被内部通信故障阻塞；投递结果明确报错而非静默成功
       - id: A3
-        given: 一条已 resolved 并带 resolution 的消息
-        when: 执行晋升
-        then: 永忆里有带 message_id/refs 锚的 L1 note，可从消息指到它
-
-  - id: us-zc-comm-ledger-first
-    title: 通知先写交流账本，IM 只是出口
-    as_a: 运营
-    i_want: 告警与通知先落交流中心账本，再 fanout 到现有 IM/微信通道
-    so_that: 换掉一个 IM 不影响平台，Mattermost 可以下线
-    status: draft
-    roles: [r-operator]
-    domains: []
-    links:
-      changes: [add-facet-comm-center]
-    acceptance:
-      - id: A1
-        given: 平台产生一条告警
-        when: 通知通道投递
-        then: 交流账本里有一条 alert，现有通道收到同一条
-      - id: A2
-        given: 关掉 Mattermost webhook
-        when: 再产生告警
-        then: 交流中心里仍能读到这条，且不会投到邮箱
+        given: 另一租户的 cell 凭证尝试向本房间投递
+        when: 调智语内部 comm 路由
+        then: 请求被 401/403 拒绝且房间不新增消息
 
 history:
   - version: 1
@@ -158,3 +117,6 @@ history:
   - version: 2
     date: 2026-12-24
     note: 加 3 条故事：us-facet-agent-comm（补上 facet-agent-comm 引用的悬空故事——统一信封/义务/去重/scan）、us-zc-agent-comm-center（交流中心看面：读 API+页面+搜索/未读/欠账，resolved 结论晋升永忆）、us-zc-comm-ledger-first（通知先写账本再 fanout，IM 只是出口，Mattermost 可下线）；后者两条挂 change add-facet-comm-center。
+  - version: 3
+    date: 2026-12-24
+    note: 重写定位：智语只做人的协作场所/在场产品；3 条平台机制故事迁到 agent-communication 蓝图（story id 不变）；新增 us-zc-comm-surface，改由 add-zhiyu-agent-comm-adapter 把交流内核投影到房间，不承担 agent 账本与义务内核。
