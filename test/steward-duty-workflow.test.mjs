@@ -371,6 +371,7 @@ test("runStewardDutyRound: healthy answer → exit 0, validated, planner selecte
       fixture: roundFixture(),
       openSession: fakeOpener({ calls }),
       harness: "fake",
+      taskId: "duty-task-123",
       workDir: path.join(dir, "work"),
       outDir: out,
       now: Date.parse("2026-12-24T00:33:05+08:00"),
@@ -390,6 +391,7 @@ test("runStewardDutyRound: healthy answer → exit 0, validated, planner selecte
     assert.equal(calls.ctxs[0].planned.assignee.id, "planner");
     assert.equal(calls.turns.length, 1);
     assert.equal(calls.turns[0].prompt, calls.ctxs[0].prompt, "the seam turns exactly the round's prompt");
+    assert.equal(calls.turns[0].options?.taskId, "duty-task-123", "the round passes the task id through to session.turn");
 
     assert.ok(r.report && fs.existsSync(r.report));
     const saved = JSON.parse(fs.readFileSync(r.report, "utf8"));
@@ -436,6 +438,9 @@ test("runStewardDutyRound: issue settles as success (exit 3) with the verdict un
     assert.equal(rUnknown.ok, false, "unknown is never a pass");
     assert.equal(rUnknown.validated, true, "but it is a valid verdict — the report is kept for audit");
     assert.ok(rUnknown.report && fs.existsSync(rUnknown.report));
+    const savedUnknown = JSON.parse(fs.readFileSync(rUnknown.report, "utf8"));
+    assert.equal(savedUnknown.verdict.status, "unknown", "the report keeps unknown — never rewritten to healthy");
+    assert.equal(savedUnknown.verdict.validated, true);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
