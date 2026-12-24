@@ -1,6 +1,9 @@
-# tide-change-db-first
+# tide-change-db-first Specification
 
-## ADDED Requirements
+## Purpose
+change 的「存在性」现在由 git 里的 openspec/changes/<id>/ 目录决定，带来三类空转 （docs/tide-change-batch-design.md §7）： 立案必须先 commit 到 main、泵才看得见（12-23 fix-ci 立案事故：未 commit → 泵看不见）； change dir missing：09:49 巡检实测仍有 6 个活跃 change（expose-tide-merge-admission、 facet-task-conversations、snapshot-lineage-second-source、tide-no-orphan-subprocesses、 t
+
+## Requirements
 
 ### Requirement: PG `changes` 表是 change 状态的单一真源
 
