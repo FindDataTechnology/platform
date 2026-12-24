@@ -27,6 +27,7 @@ import {
   reapStaleTasks,
   assignTask,
   recordTaskEvent,
+  listTaskEvents,
 } from "../lib/wave-ledger.js";
 import { HEARTBEAT_MS } from "../lib/turn-claim.js";
 import { buildTidePrompt, buildTideContinuePrompt, readTideTaskCard } from "./tide-task-card.js";
@@ -507,6 +508,39 @@ function githubSlugOf(loc) {
 }
 
 /**
+ * Settle 时补写 `task.session` 与**提前落账**对拍（tide-interrupted-task-resume A2）。
+ *
+ * runner（scripts/tide-run-backlog.mjs）在轮内就把 facetSessionId 写成 task.session
+ * ——facet chat 一开 session 就落盘，轮内轮询读到即写，所以轮到一半被杀也有锚。
+ * 结算时整条再写一遍的话台账会多一行等价事件，读面还得挑「哪条才是锚」；这里只
+ * 返回**台账里还没有的** id（flotilla/acp 仍要补）。纯函数，可 node --test。
+ */
+export function newSessionKeysOf({ sessionDetail = {}, existingEvents = [] } = {}) {
+  const keysOf = (detail) => {
+    const d = detail && typeof detail === "object" ? detail : {};
+    const inner = d.detail && typeof d.detail === "object" ? d.detail : {};
+    const out = [];
+    for (const key of ["facetSessionId", "flotillaSessionId", "acpSessionId"]) {
+      const v = d[key] ?? inner[key];
+      if (typeof v === "string" && v.trim()) out.push(`${key}:${v.trim()}`);
+    }
+    return out;
+  };
+  const seen = new Set();
+  for (const e of Array.isArray(existingEvents) ? existingEvents : []) {
+    if (!e || e.kind !== "task.session") continue;
+    for (const k of keysOf(e.detail)) seen.add(k);
+  }
+  const out = {};
+  for (const [key, value] of Object.entries(sessionDetail ?? {})) {
+    if (typeof value !== "string" || !value.trim()) continue;
+    if (seen.has(`${key}:${value.trim()}`)) continue;
+    out[key] = value;
+  }
+  return out;
+}
+
+/**
  * Dispatch one offered task: one claim, one start, heartbeats until the
  * runner settles, then one terminal close. Duplicate dispatch loses at the
  * partial unique index; it never runs the body twice.
@@ -837,17 +871,25 @@ export async function dispatchTask({
     const acpSessionId = result?.acpSessionId ?? flotillaTurnDetail?.acpSessionId ?? null;
     if (acpSessionId) sessionDetail.acpSessionId = acpSessionId;
     if (Object.keys(sessionDetail).length > 0) {
-      recordTaskEvent(taskId, "task.session", {
-        attempt,
-        detail: {
-          ...sessionDetail,
-          ...(evalCtx && typeof evalCtx === "object" ? { sysSha: evalCtx.sysSha ?? null, harness: evalCtx.harness ?? null } : {}),
-          model: result?.model ?? (evalCtx && typeof evalCtx === "object" ? evalCtx.model ?? null : null),
-          usage: result?.usage ?? null,
-          cost: result?.cost ?? null,
-        },
-        now: Date.now(),
-      });
+      // 会话锚已提前落账（tide-interrupted-task-resume A2）：runner 在轮内就把
+      // facetSessionId 写成 task.session 了（facet chat 一开 session 就写），这里
+      // 只补**台账里还没有的**那些 id——否则每轮会多一行等价的 task.session 噪音，
+      // 读面还要在重复行里挑「哪条是锚」。读不到事件面就照旧整条写（不回退成漏记）。
+      let already = [];
+      try { already = listTaskEvents(taskId) ?? []; } catch { already = []; }
+      const fresh = newSessionKeysOf({ sessionDetail, existingEvents: already });
+      if (Object.keys(fresh).length > 0) {
+        if (evalCtx && typeof evalCtx === "object") {
+          fresh.sysSha = evalCtx.sysSha ?? null;
+          fresh.harness = evalCtx.harness ?? null;
+          fresh.model = result?.model ?? evalCtx.model ?? null;
+        } else if (result?.model != null) {
+          fresh.model = result.model;
+        }
+        if (result?.usage != null) fresh.usage = result.usage;
+        if (result?.cost != null) fresh.cost = result.cost;
+        recordTaskEvent(taskId, "task.session", { attempt, detail: fresh, now: Date.now() });
+      }
     }
 
     const evidenceBase = {

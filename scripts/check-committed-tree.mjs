@@ -29,7 +29,11 @@ import { RUNTIME_ROOTS, RUNTIME_FILES, CODE_EXT, importCandidates, SCAN_EXCLUDE_
 
 const argRoot = process.argv.indexOf("--root");
 const ROOT = resolve(argRoot > -1 ? process.argv[argRoot + 1] : resolve(import.meta.dirname, ".."));
-const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
+// `git ls-files` on the full repo is >1 MiB (25k+ paths); execFileSync's default
+// maxBuffer is 1 MiB, so it threw ENOBUFS and the catch below used to report
+// "not a git repository" while exiting 0 — the gate silently passed on a real
+// repo. Give it a generous buffer and fail loud on any git error.
+const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
 
 // Known-good exceptions: a runtime import that is deliberately pending a commit
 // by whoever owns that work. Keep this EMPTY in the steady state — every entry
@@ -54,13 +58,19 @@ const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "dist-opensource", "_
 let tracked;
 try {
   tracked = new Set(git("ls-files").split("\n").filter(Boolean));
-} catch {
-  console.error("check-committed-tree: not a git repository — nothing to check.");
-  process.exit(0);
+} catch (err) {
+  const reason = String(err?.message ?? err).split("\n")[0].slice(0, 200);
+  console.error(`check-committed-tree: git ls-files failed in ${ROOT} — cannot verify the committed tree (${reason}).`);
+  process.exit(1);
 }
 
 const IMPORT_RE =
   /(?:^|[^\w$.])(?:import\s*\(\s*|import\s[^;()]*?from\s*|export\s[^;()]*?from\s*|import\s+)["'](\.{1,2}\/[^"']+)["']/g;
+
+// Same marker as check-import-integrity / check-orphan-test-imports / unit-shard:
+// a `// workspace-only:` suite resolves sibling repos a single-repo checkout
+// does not carry, so its imports being outside the commit is by design.
+const WORKSPACE_MARK = /^\s*\/\/\s*workspace-only:/m;
 
 function* walk(dir) {
   let entries;
@@ -81,6 +91,7 @@ const defects = [];
 const untracked = [];
 const seen = new Set();
 function check(fileRel, src) {
+  if (WORKSPACE_MARK.test(src.slice(0, 4000))) return;
   for (const m of src.matchAll(IMPORT_RE)) {
     const spec = m[1];
     const ext = extname(spec);
