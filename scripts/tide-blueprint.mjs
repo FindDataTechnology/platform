@@ -390,7 +390,11 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
       const allTaskIds = [...tasksByWave.values()].flat().map((t) => t.taskId);
       // 只有 task.gate* 事件被下方判定/故事证据采集消费；全量拉 117k 事件
       //（200MB+ detail）会让每次 blueprint list 拖到 20-30s 并堵住泵的同步查询。
-      for (const e of ledger.listTaskEventsAcrossTasks(allTaskIds, { kindPrefix: "task.gate" })) {
+      // slimGateDetail：board 只读 verdict + checks（acceptance 的 items 是故事证据），
+      // 整包 detail 133MB（file-whitelist.evidence.outside 一项 120.6MB）会撞 pg-sync
+      // 64MB 帧 → gateSource unavailable → bundle 一致性闸 dual_end_diverges 误判
+      //（2026-12-24 实测 `pg-sync response too large: 136002979`）。
+      for (const e of ledger.listTaskEventsAcrossTasks(allTaskIds, { kindPrefix: "task.gate", slimGateDetail: true })) {
         const arr = eventsByTask.get(e.taskId) ?? [];
         arr.push(e);
         eventsByTask.set(e.taskId, arr);

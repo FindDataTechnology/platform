@@ -213,19 +213,21 @@ test("red proof: a branch forked off an old point is caught as behind", (t) => {
 test("negative control: a side branch that is an ANCESTOR of main is legitimate", (t) => {
   const dir = scratchWorktree(t);
   if (!dir) return;
-  // Same single-commit-snapshot reality as the HEAD~40 test above: the public
-  // CI snapshot is a synthesized root commit, so HEAD~2 cannot exist there.
-  // An impossible fixture must skip, not redden every mirror publish.
-  const depth = Number(git(dir, "rev-list", "--count", "HEAD"));
-  if (!Number.isFinite(depth) || depth < 3) {
-    t.skip(`history too shallow (${depth} commit(s)) — cannot checkout HEAD~2`);
-    return;
-  }
   try {
     // Cutting an image from an ancestor of main is the normal side-branch ship
     // (NOT a defect). The gate must stay green here, or it would teach people
     // to ignore it.
-    git(dir, "checkout", "-q", "--detach", "HEAD~2");
+    //
+    // Build the ancestor/main relation from the clean fixture tree instead of
+    // checking out HEAD~2: stacked public snapshots now carry real history, and
+    // an older snapshot commit can legitimately be broken (so HEAD~2 stopped
+    // being a valid negative control).
+    const clean = git(dir, "rev-parse", "HEAD");
+    git(dir, "checkout", "-q", "-b", "probe-ahead");
+    git(dir, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "probe ahead");
+    const ahead = git(dir, "rev-parse", "HEAD");
+    git(dir, "checkout", "-q", "--detach", clean);
+    git(dir, "update-ref", "refs/remotes/gitee/main", ahead);
     const r = runGate(dir);
     assert.equal(r.code, 0, `an ancestor side branch must stay green:\n${r.out}`);
     assert.doesNotMatch(r.out, /✗ \[base-on-main\]/, "an ancestor branch must not be red on the base check");

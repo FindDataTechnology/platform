@@ -1342,6 +1342,19 @@ async function main(rawArgv) {
     // Which code tree is answering (G12): a source-tree fix is invisible to
     // the global bundle until the package is rebuilt. One line, first line.
     if (!json) console.log(`code: ${TIDE_CODE_ORIGIN}${TIDE_CODE_ORIGIN === "source" ? " (source-tree fixes are live)" : " (installed package — rebuild to publish source fixes)"}`);
+    // Which ledger is answering (2026-12-24 读面统一): without the pump's
+    // TIDE_PG_* env the CLI used to fall back to ~/.facet/tide.db (a frozen
+    // snapshot) and report "no waves" for a ledger that was running. Name the
+    // source on its own line so a readout can never be mistaken for the live one.
+    if (!json) {
+      let backend = "";
+      try { backend = ledger.ledgerBackendLabel?.() ?? ""; } catch { backend = ""; }
+      backend = String(backend || dbPathOf(argv));
+      if (backend.startsWith("pg:postgresql://")) backend = `postgres ${backend.slice("pg:postgresql://".length)}`;
+      else if (backend.startsWith("pg:")) backend = `postgres ${backend.slice(3)}`;
+      else backend = `${backend}（sqlite 快照：设 TIDE_PG_* 或写 ~/.facet/tide-pg.env 才读活台账）`;
+      console.log(`data: ${backend}`);
+    }
     const ids = waves();
     if (json) {
       // env_gated_pending tails survive wave closure (tide-env-gated-round 2.2):
