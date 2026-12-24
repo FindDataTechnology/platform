@@ -88,4 +88,9 @@ no-op push 仍触发 pre-push `lint-changed`，临时 worktree 无 node_modules 
   active `openspec/changes/add-domain-blueprints-lex` 不存在（skip_specs: true）
 - 本轮增量: 本台账行（白名单 openspec/changes/archive/ 内）先提交到 lane，使 merge 提交 first-parent diff 为 docs-only，
   pre-push `lint-changed` 无代码目标（不再需要 biome）；未写 feature 代码、未改白名单外文件
-- post-merge admit: 见下行（脚本 8/8 追加）
+- 3/8 merge 实测: 临时 worktree 上 `git merge --no-ff drive/add-domain-blueprints-lex` → `Merge made by the 'ort' strategy`
+  （1 file changed, 16 insertions(+)，即本台账）；`git push origin HEAD:refs/heads/main` → `da812b5dc0..56e76f026f` 成功
+  （pre-push：check-committed-tree OK、check-no-workspace-absolute OK、lint-changed docs-only 0 代码目标）
+- 7/8 lane push: `d1d23433e5..b31b5517da drive/add-domain-blueprints-lex` 成功
+- 8/8 post-merge admit: exit 0，`ok: true`、`missing: []`；review-state `bl-add-domain-blueprints-lex--merge` → pass（第 39 轮）
+- post-merge admit: exit 0
