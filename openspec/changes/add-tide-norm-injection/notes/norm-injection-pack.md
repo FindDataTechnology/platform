@@ -5,20 +5,20 @@
 > paas worktree 里唯一的可观测交付面（design D7：`fleet-packs` 是另一个 git 仓，其变更
 > 天然不在 run worktree 的 changedFiles 里）。
 
-**结论一行**：卡面四条命令在活树 **rc=0 全绿**，但其中 **AC2 是假绿**（卡写「五条」、实况是
-`constraints/*.md` 现 **7** 个，pack 写 `七条硬约束`；`五条` 只命中序数句，不命中条数，§2）。
-1.2 的 ②③④⑤⑥ 分项成立，**①（正文 ≤2_500 字符）算术不可满足**——只写 125 个正名一行的
-地板已是 **2_682** 字符（本轮独立复算，§4），须提案岗裁决。真实判事环 `check-tide-norm-drift.mjs`
-在活树与提交态**都** rc=1：组①（`planner` 双账漂移，design D6 预期中间态）；提交态另有组④
-（`_Avoid_` 反名未进提交，§3.2）。
+**结论一行**：卡面四条命令在活树 **rc=0 全绿**（第 19 轮 14:17 复核同；第 18 轮 14:02 复核同；干净档案同），但其中
+**AC2 是假绿**（卡写「五条」、实况是 `constraints/*.md` 现 **7** 个，pack 写 `七条硬约束`；
+`五条` 只命中序数句，不命中条数，§2）。1.2 的 ②③④⑤⑥ 分项成立，**①（正文 ≤2_500 字符）
+算术不可满足**——只写 125 个正名一行的地板已是 **2_682** 字符（§4），须提案岗裁决。真实判事环
+`check-tide-norm-drift.mjs` 在活树与提交态**都** rc=1：组①（`planner` 双账漂移，design D6
+预期中间态）；提交态另有组④（`_Avoid_` 反名未进提交，§3.2）。
 
 - 卡：`bl-add-tide-norm-injection--1.2`（kind=implement，role=tide-implementer）
-- 波次：`backlog-1798068268425-0pwqnn`
+- 波次：`backlog-1798089906362-9lzufj`（第 18 轮，2026-12-24 14:02 CST；前轮波次见 §〇）
 - paas worktree：`/Users/chengsishi/finddata/paas-tide-pump-wt-drive-add-tide-norm-injection-wt`
-- paas 分支 / HEAD：`drive/add-tide-norm-injection` @ `debf9addba14788d8a5a0293c78131c8aa342e8d`（= 卡基线）
+- paas 分支 / HEAD：`drive/add-tide-norm-injection` @ `3fd43ae063562d764326bc55484c305e0b92055b`（卡基线 `1f55909f14` + 1.1 交付）
 - fleet-packs sibling：`/Users/chengsishi/finddata/fleet-packs`
   `HEAD = origin/main = f7d0b817d66553983904f095488589888cd4d33d`
-- 记录时间：2026-12-24 07:40 CST
+- 记录时间：2026-12-24 14:17 CST（第 19 轮复核，续跑第 2 轮；第 18 轮 14:02 与更早记录保留在下方）
 - 本轮边界：**只写本文件**；未改 pack、未改 spec、未改 `tasks.md`、**未 `git commit`**（§7）
 
 复跑前置（本机 PATH 被环境写成字面量，每条命令前需引导）：
@@ -27,6 +27,91 @@
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$HOME/.local/bin"
 cd /Users/chengsishi/finddata/paas-tide-pump-wt-drive-add-tide-norm-injection-wt
 ```
+
+## 〇、第 19 轮复核（2026-12-24 14:17 CST，续跑第 2 轮，同 worktree 现场重跑）
+
+- paas 分支 / HEAD：`drive/add-tide-norm-injection` @ `3fd43ae063562d764326bc55484c305e0b92055b`
+  （工作树仅 `openspec/changes/add-tide-norm-injection/notes/norm-injection-pack.md` 与
+  环境文件 `.facet-acp-sessions.json` 有改动；后者非本卡产出、本卡未触碰）
+- fleet-packs：`/Users/chengsishi/finddata/fleet-packs` @ `HEAD = origin/main = f7d0b817d66553983904f095488589888cd4d33d`
+- 1.2 的三笔 fleet-packs 提交现场复核 `merge-base --is-ancestor origin/main` 全 OK：
+  `a9038645`（`cast(tide): 四岗注入 tide-norm-carrier + reviewer 四维五条 + 4→5 漂移修复`）、
+  `be30ec0`（`feat(tide-roles): add tide-norm-carrier skill + fix 4->5 constraint count`）、
+  `689524d2a7acac9d9c1de8cac8dae3e645cf0df2`（`pack(tide): 规范注入落地——carrier 压进 reviewer 24k 注入预算、硬约束数跟随 constraints 实有 7 条`）
+
+卡面四条（原样命令 + 本轮真实输出）：
+
+```text
+ac1=0
+ac2=0
+  packDependencies: 无（自包含舰队，纪律随模板自带）
+  skill redline scan: OK（无红线命中）
+CHECK OK: manifest.json 与铸造结果逐字段一致
+  skill redline scan: OK（无红线命中）
+CHECK OK: manifest.json 与铸造结果逐字段一致
+ac3=0
+ac4=0
+```
+
+真实判事环（本轮现场）：
+
+```text
+node scripts/check-tide-norm-drift.mjs --self-test  → check-tide-norm-drift: self-test OK   (self=0)
+node scripts/check-tide-norm-drift.mjs              →
+  budget tide-proposer 18040/32000 chars
+  budget tide-implementer 21133/32000 chars
+  budget tide-reviewer 24181/32000 chars
+  budget tide-verifier 7548/32000 chars
+  group 1 role set drift: in ROLE_AGENTS not in pack [tide-planner]; in pack not in ROLE_AGENTS []   (gate=1)
+```
+
+- 计数复核：`四条硬约束`（roles+fleet）= 0；`七条硬约束` roles=3；`五条` roles=3（均为序数句，§2 未变）。
+- 结论与 §六 逐项状态同第 18 轮，无新增变化；`tasks.md` 1.2 仍未勾（白名单不含 `tasks.md`，§7）。
+
+## 〇一、第 18 轮复核（2026-12-24 14:02 CST，新 worktree，所有命令现场重跑）
+
+- paas 分支 / HEAD：`drive/add-tide-norm-injection` @ `3fd43ae063562d764326bc55484c305e0b92055b`
+- fleet-packs：`/Users/chengsishi/finddata/fleet-packs` @ `f7d0b817d66553983904f095488589888cd4d33d`
+  （`= origin/main`）；活树带并行 workstream 未提交改动（`git status --short`：`README.md`、
+  `marketing/content-studio/*`、`tide/tide-coding-roles/{cast,manifest,template}.json`、
+  `tooling/validate_manifest.py` 已改；`.facet-acp-sessions.json`、`wire/morning-brief-fleet/` 未跟踪）
+- 1.2 的 fleet-packs 提交（均为 `origin/main` 祖先，现场复核 `merge-base --is-ancestor` 全 OK）：
+  `a9038645`、`be30ec0`、`689524d2a7acac9d9c1de8cac8dae3e645cf0df2`
+
+卡面四条（原样命令 + 真实输出）：
+
+```text
+ac1=0
+ac2=0
+  packDependencies: 无（自包含舰队，纪律随模板自带）
+  skill redline scan: OK（无红线命中）
+CHECK OK: manifest.json 与铸造结果逐字段一致
+  skill redline scan: OK（无红线命中）
+CHECK OK: manifest.json 与铸造结果逐字段一致
+ac3=0
+ac4=0
+```
+
+真实判事环（现场）：
+
+```text
+node scripts/check-tide-norm-drift.mjs --self-test   → check-tide-norm-drift: self-test OK   (rc=0)
+node scripts/check-tide-norm-drift.mjs               →
+  budget tide-proposer 18040/32000 chars
+  budget tide-implementer 21133/32000 chars
+  budget tide-reviewer 24181/32000 chars
+  budget tide-verifier 7548/32000 chars
+  group 1 role set drift: in ROLE_AGENTS not in pack [tide-planner]; in pack not in ROLE_AGENTS []   (rc=1)
+```
+
+- 活树组②③④绿（`七条硬约束` roles=3 / fleet=2；holders=四岗；carrier 125 正名 + 6 处 `_Avoid_`）；
+  组①红 = design D6 预期中间态（`tide-planner` 双账漂移，处置权在在途 change
+  `tide-blueprint-change-impact`）。
+- 干净档案（`git -C ../fleet-packs archive origin/main`）重跑：卡面 ac1=0 / ac2=0 / ac3=0；
+  闸 rc=1，组① + 组④ 红（`carrier inlines no _Avoid_ alias at all`——5 对 `_Avoid_` 只在活树未进提交，§3.2）。
+- `constraints/*.md` 实有 7 个；`四条硬约束` 0 次；`五条硬约束` 0 次；`七条硬约束` roles=3、fleet=2；
+  `五条` 的命中仍全是序数句（`subproject-task 第五条` ×2、playbook 的「下面五条逐条跑」）——AC2 的
+  假绿性质未变（§2）。
 
 ## 一、卡面四条判据（原样命令 + 本轮真实输出）
 
