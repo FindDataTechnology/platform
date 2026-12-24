@@ -307,6 +307,17 @@ while true; do
   if [ "$(sqlite3 ~/.facet/tide.db "SELECT COUNT(*) FROM task_ledger WHERE task_id='bl-tide-dispatcher-inspection--1.1'" 2>/dev/null)" = "1" ]; then
     maint_run dispatchinspect "timeout \"\${TIDE_DISPATCH_INSPECT_CAP:-1800}\" node scripts/tide-run-backlog.mjs --changes tide-dispatcher-inspection --role dispatcher --harness claude --fleet inspect-\$(date +%m%d%H) --repo \"$REPO\" --cwd \"$REPO\" --allow-in-flight --force-redo bl-tide-dispatcher-inspection--1.1" 3600
   fi
+  # 合并队列调度轮（2026-12-24 tide-merge-queue-wiring 1.1）：tide-merge-queue.mjs 的引擎
+  # 此前**没有任何调用点**——实测 PG task_events 里 merge_queue.% 0 条，merge_backlog_hours
+  # 617.5h / landing_wait_p90 2596min 只是越涨越高。这一拍把它接进真实调度面：自动发现
+  # landing-ready change（非 merge 卡全 done + merge 卡还开着）→ per-change preview
+  # （rebase 到 main + 快照 + 该 change 自己声明的验收命令）→ 全绿原子落 main（提交带 changeId）
+  # → push gitee main；红/超时只退该批并写具名 merge_queue.*（写在 bl-<change>--merge 上，
+  # `node scripts/tide.mjs events bl-<change>--merge` 可读）。判官默认 acceptance（跑真命令），
+  # 也可 TIDE_PREVIEW_JUDGE=cmd + TIDE_PREVIEW_JUDGE_CMD；没判官时 CLI 具名拒绝、不假绿。
+  # 落 main 的 worktree 归队列自己所有（TIDE_MERGE_QUEUE_MAIN_WT，缺省 $HOME/finddata/.mq-land-main），
+  # 绝不落共享主树。--max 1 + timeout 兜底：maint_run 的重入锁 30min 判陈旧，一轮必须短于它。
+  maint_run mergequeue "cd \"\$REPO\" && TIDE_PREVIEW_JUDGE=\"\${TIDE_PREVIEW_JUDGE:-acceptance}\" TIDE_MERGE_QUEUE_MAIN_WT=\"\${TIDE_MERGE_QUEUE_MAIN_WT:-\$HOME/finddata/.mq-land-main}\" timeout \"\${TIDE_MERGE_QUEUE_CAP:-1500}\" node scripts/tide.mjs merge-queue --run --max \"\${TIDE_MERGE_QUEUE_MAX:-1}\" --push \"\${TIDE_MERGE_QUEUE_PUSH_REMOTE:-gitee}\" >> /tmp/tide-merge-queue.log 2>&1" 600
   TICK=$((TICK + 1))
   sleep 15
 done

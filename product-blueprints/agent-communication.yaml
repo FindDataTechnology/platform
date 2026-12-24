@@ -1,0 +1,201 @@
+# 产品蓝图：agent-communication（平台级智能体交流机制 · 能力面）
+#
+# 定位（2026-12-24 用户裁决）：
+# - agent 与 agent 的交流是平台级机制能力，不是某条产品线的实现细节；
+#   Tide、智语、通知、看面只能消费它，不能各自造消息协议/表/义务语义。
+# - Mattermost 非 AI-native 交流基础设施，必须由内部组件取代，不做长期主干。
+# - 智语定位为「人机协作场所/在场」产品，消费本机制，不承担 agent 账本。
+# - 本蓝图从 zhiyu-communication v2 拆出 3 条内部交流故事；story id 保持
+#   不变以维持 facet-agent-comm / add-facet-comm-center 的现存关联。
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-24
+
+benchmark:
+  frontier: >-
+    Slack / Mattermost / Matrix + bot 是人在场的聊天底座，消息可实时路由，但 bot
+    只是频道客人，没有统一的「谁欠谁、何时到期、去重聚合、跨会话未读」语义；
+    A2A / 多智能体框架通常自带消息总线或框架内 mailbox，难以跨 Tide、智语、
+    人工看面共用一份账本。
+  gap: >-
+    我们已有 facet-agent-comm 的 agent_messages 单账本与统一信封，但通知仍
+    注册 Mattermost 专有出口，监控路由仍指向 Mattermost，智语与内部交流故事
+    混在同一张能力面蓝图里；一旦换 IM 或新增产品线就会重复长消息表与义务语义。
+  lead_criterion: >-
+    同一 agent 请求/结论只有一个 message_id 锚：在 FACET /comm、Tide 回合收件箱、
+    智语房间投影中可相互追溯，不重复建行；关掉任一外部 IM 后内部仍可达、可看、
+    可办；resolved 结论可带锚晋升永忆。
+
+principles:
+  - 单一交流内核：信封、地址、义务/期限/状态机、去重、线程、收件箱、投递与审计只在平台机制里实现一次。
+  - 产品线只做场所与展示：Tide 做执行与回合边界消费，智语做人机协作场所，通知/IM 是出口。
+  - 有义务的消息以 agent_messages 为唯一事实来源，产品侧时间线只是投影。
+  - Mattermost 退出默认路径：内部账本 + 原生收件箱 + /comm 是主路径，外部通道只能是通用可选 adapter。
+  - 跨边界引用必须用 refs（如 zhiyu_room:<id>、task:<id>、change:<id>），不复制对方状态。
+
+anti_goals:
+  - 在 Tide、智语或通知模块里再建一张 agent 消息表或第二套义务状态机。
+  - 把 Mattermost 重新包装成长期消息主干，或让通知依赖它的可用性。
+  - 把智语做成 agent-to-agent 消息账本/总线，或把客户房间对话流灌进内部账本/知库。
+  - 把原始聊天记录整体晋升为知识，跳过 resolved 结论与 message_id 锚。
+
+vision: >-
+  智能体之间有一套 AI-native 的交流机制：任何 agent 按统一信封找到角色、团队、
+  主题或人，有义务、有期限、有状态、去重可审计，落在一张账本上；Tide 按回合消费，
+  人在交流中心或智语场所看见同一语义，外部 IM 只是可替换出口。
+
+problem: >-
+  今天智能体交流的零件散落在 FACET 的 agent_messages、Tide 回合收件箱、
+  Mattermost 通知出口和智语房间中：Mattermost 不是 AI-native 基础设施且线上
+  postgres 数据面已不可用，智语与内部交流混在同一张能力面蓝图里，导致定位、
+  归属和长期迭代边界不清。若继续按产品线分别实现，消息语义与投递会漂移，
+  卡点仍然没有唯一收件人，也无法跨产品追溯。
+
+outcomes:
+  - id: O1
+    text: 所有 agent↔agent / agent↔人的可追责消息都落同一张 agent_messages 账本，地址、义务、期限、状态机只有一份
+  - id: O2
+    text: 通知与告警默认通过内部原生通道（账本/收件箱/交流中心）可达，Mattermost 不再出现在默认路由与代码依赖中
+  - id: O3
+    text: 智语房间通过明确 adapter 投影交流内核消息，重复投递幂等、租户边界明确，不新建第二套 agent 协议
+  - id: O4
+    text: resolved 结论带 message_id/refs 锚进入永忆，重复卡点可聚合，人和值守能看谁欠谁
+
+roles:
+  - id: r-team
+    name: 智能体团队
+    wants: 任何 agent 按统一信封把卡点、请求、交接、结论送到正确角色/团队/人，能被认领、回复、结项
+  - id: r-operator
+    name: 运营/值守
+    wants: 告警和请求有唯一账本、可搜索、可看逾期，不被某个外部 IM 的故障拖死
+  - id: r-product-dev
+    name: 产品线开发者（Tide/智语/通知）
+    wants: 只接一套稳定内核/契约，不用各自实现消息表、状态机和投递重试
+
+out_of_scope:
+  - 不做具体产品房间、语音/会议、网站接待 UI（归 zhiyu-communication 产品蓝图）
+  - 不做 Tide 任务调度与执行回合（归 tide 蓝图）
+  - 不做通用公网聊天/工单产品（归 service-desk / 其他产品线）
+  - 不把原始聊天记录整体灌入知识库或永忆（只晋升 resolved 结论与带锚 note）
+
+user_stories:
+  - id: us-facet-agent-comm
+    title: Facet agent 之间有一份带义务的通讯机制
+    as_a: 智能体团队
+    i_want: 任何 Facet agent 都能按统一信封向别的 agent/岗位/团队/人发消息，每种形式有明确义务、状态与去处
+    so_that: 卡点和结论有收件人、能被认领与追溯，不再沉在回合摘要里无人消费
+    status: ready
+    roles: [r-team, r-operator]
+    domains: []
+    links:
+      changes: [facet-agent-comm]
+    acceptance:
+      - id: A1
+        given: 某个 Tide 会话收束时留下一处卡点
+        when: 它按统一信封给 role:tide-steward 发一条 form=request 的消息
+        then: 消息落进 agent_messages 同一张表，steward 回合的未读收件箱能看到它
+      - id: A2
+        given: 同一个卡点被多个会话重复上报
+        when: 以相同 dedupeKey 再次写入
+        then: 不新增行，同一行 occurrences 递增
+      - id: A3
+        given: 一条 open 的 request 已过期限仍未被认领
+        when: 运行 scan 或值守读取收件箱
+        then: 它被列为 overdue，谁欠谁可判定
+
+  - id: us-zc-agent-comm-center
+    title: agent 交流有账本，人和值守有一个能看的面
+    as_a: 智能体团队与运营
+    i_want: agent 按地址（user/agent/role/team/topic）用同一信封互发消息，带义务、期限、状态；人和岗位在交流中心里能看全量、按线程追、看谁欠谁
+    so_that: 卡点和结论有收件人、有人认领、可追溯，不再沉在回合摘要里
+    status: draft
+    roles: [r-team, r-operator]
+    domains: []
+    links:
+      changes: [add-facet-comm-center]
+    acceptance:
+      - id: A1
+        given: 某个 Tide 会话收束时发现一个卡点
+        when: 它发一条 form=request 给 role:tide-steward
+        then: steward 下一个回合的未读收件箱能读到它；resolve 后状态为 resolved
+      - id: A2
+        given: 同一条卡点被多个会话重复上报
+        when: 第二次写入同一个 dedupeKey
+        then: 合并为同一行、occurrences 递增，不新增行
+      - id: A3
+        given: 一条已 resolved 并带 resolution 的消息
+        when: 执行晋升
+        then: 永忆里有带 message_id/refs 锚的 L1 note，可从消息指到它
+
+  - id: us-zc-comm-ledger-first
+    title: 通知先写交流账本，IM 只是出口
+    as_a: 运营
+    i_want: 告警与通知先落交流中心账本，再 fanout 到现有 IM/微信通道
+    so_that: 换掉一个 IM 不影响平台，Mattermost 可以下线
+    status: draft
+    roles: [r-operator]
+    domains: []
+    links:
+      changes: [add-facet-comm-center]
+    acceptance:
+      - id: A1
+        given: 平台产生一条告警
+        when: 通知通道投递
+        then: 交流账本里有一条 alert，现有通道收到同一条
+      - id: A2
+        given: 关掉 Mattermost webhook
+        when: 再产生告警
+        then: 交流中心里仍能读到这条，且不会投到邮箱
+
+  - id: us-ac-native-delivery
+    title: 内部原生投递成为默认，Mattermost 退出通知路径
+    as_a: 运营/值守
+    i_want: 告警、失败、配额等通知默认落到内部账本/原生收件箱，路由与监控规则不再指向 Mattermost
+    so_that: 任一外部 IM 故障或下线都不影响通知可达，也不需要维护 Mattermost 专用代码
+    status: draft
+    roles: [r-operator, r-product-dev]
+    domains: []
+    links:
+      changes: [retire-mattermost-native-delivery]
+    acceptance:
+      - id: A1
+        given: 通知路由解析 curator、operator 或 knowledge-curation 配置
+        when: resolveChannels 解析路由
+        then: 返回的通道不含 mattermost，只由 inbox/websocket/sse/email/webhook 等原生或通用通道组成；default/standard 仍是 inbox+websocket
+      - id: A2
+        given: monitoring adapter 收到心跳或错误率事件并触发 agent_stalled、agent_error_spike 或 memory_quota_exceeded 告警
+        when: evaluate 调用 deliverFn
+        then: 传给 deliverFn 的 channels 不含 mattermost，且包含 inbox；没有 MATTERMOST_WEBHOOK_URL 时也不抛错
+      - id: A3
+        given: 查看当前 active 通知代码与内置通道注册
+        when: 检查 notification-channels、notification-router、monitoring-adapter 与 mattermost 模块
+        then: 不存在 mattermost 通道注册/导入/专用模块，通知由内部原生通道与通用 email/webhook 出口承担
+
+  - id: us-ac-zhiyu-surface
+    title: 智语房间作为人侧场所消费交流内核的投递
+    as_a: 智能体团队与人类协作者
+    i_want: agent 把交流内核里的消息投到智语房间时只经一个 adapter 投影，房间里的人能看到且重复投递不重复显示
+    so_that: 智语不是第二套 agent 消息协议，内部账本与人侧协作场所各自演进但可追溯
+    status: draft
+    roles: [r-team, r-product-dev]
+    domains: []
+    links:
+      changes: [add-zhiyu-agent-comm-adapter]
+    acceptance:
+      - id: A1
+        given: 一条 agent_messages 消息带 refs 含 zhiyu_room:<roomId>，由平台 adapter 投递给智语网关
+        when: 同一 messageId 连续投递两次
+        then: 房间只新增一条带 meta.comm.messageId/threadId/from 的 agent 消息，第二次返回 duplicate=true；不触发 room router 的 agent 回合
+      - id: A2
+        given: 消息没有 zhiyu_room:<roomId> ref，或网关返回非 2xx，或凭证缺失
+        when: adapter 调用智语网关
+        then: 返回结构化 skipped/error，不抛错、不产生房间消息、不伪造成功
+      - id: A3
+        given: 另一租户的 cell 凭证尝试向不属于它的房间投递
+        when: 调智语内部 comm 路由
+        then: 返回 401/403 且房间不新增消息
+
+history:
+  - version: 1
+    date: 2026-12-24
+    note: 首版：从 zhiyu-communication v2 拆出平台级 agent 交流机制；迁入 us-facet-agent-comm、us-zc-agent-comm-center、us-zc-comm-ledger-first，新增内部原生投递取代 Mattermost（us-ac-native-delivery）与智语 adapter 边界（us-ac-zhiyu-surface）。故事 id 保持不变以维持既有 change 关联。

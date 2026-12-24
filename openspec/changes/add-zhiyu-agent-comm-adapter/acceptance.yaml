@@ -1,0 +1,32 @@
+# us-ac-zhiyu-surface / us-zc-comm-surface 的场景证据声明
+scenarios:
+  - story: us-ac-zhiyu-surface
+    scenario: A1
+    kind: command-succeeds
+    target: node --test scripts/test-zhiyu-comm-adapter.mjs
+    expect: "pass"
+  - story: us-ac-zhiyu-surface
+    scenario: A2
+    kind: command-succeeds
+    target: node --test lib/zhiyu-comm-adapter.test.mjs scripts/test-zhiyu-comm-deliver.mjs
+    expect: "pass"
+  - story: us-ac-zhiyu-surface
+    scenario: A3
+    kind: command-succeeds
+    target: node --test scripts/test-zhiyu-comm-adapter.mjs
+    expect: "pass"
+  - story: us-zc-comm-surface
+    scenario: A1
+    kind: command-succeeds
+    target: node --test scripts/test-zhiyu-comm-adapter.mjs
+    expect: "pass"
+  - story: us-zc-comm-surface
+    scenario: A2
+    kind: command-succeeds
+    target: node --test lib/zhiyu-comm-adapter.test.mjs scripts/test-zhiyu-comm-deliver.mjs
+    expect: "pass"
+  - story: us-zc-comm-surface
+    scenario: A3
+    kind: command-succeeds
+    target: node --test scripts/test-zhiyu-comm-adapter.mjs
+    expect: "pass"
