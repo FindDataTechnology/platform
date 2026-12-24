@@ -80,3 +80,13 @@
 验证（本地 3166 独立实例，库 `tide`）：`node --test test/rbac-*.test.mjs facet/acp-chat.test.mjs` 46/46，`biome check` 0 错，`facet/web build` 成功；E2E：settings 读 `deny`；settings→allow 后 Agent `POST /api/acp-chat/sessions/s1/turn` 回 `x-rbac-verdict: default-allow`（下游 404 非 403）；settings→deny 后同请求 403 `RBAC_DENIED`/`default-deny`；建 allow 策略（省略 mode 落库即 `enforce`）→ `x-rbac-verdict: allow` + `x-rbac-resource: api:acp-chat/turn`；撤销 → 下一请求 403；人类显式 deny `api:packs/publish` → `POST /api/packs` 403 `policyId=user-owner-packs`；非法档位 400 `INVALID_SETTING`；决策记录逐条可按 principal/resource 查。
 
 未做/阻塞：team-builder 蓝图故事 `us-tb-rbac-by-preference`（建队按偏好授予权限、只收窄、未知权限项 fail-closed）仍 ready；生产 platform 整片仍钉 cheap-7（该节点 NotReady，新镜像待复检）。
+
+
+### 2026-12-25 发布实证（第三轮）
+
+- 公开快照 `ec0d083`（源 gitee/main `8f7574c408`，含快照 scrub 修正 `8f7574c4`）：GHA `image` + `facet-image` 均 success；
+  `facet:facet-ec0d083` digest `sha256:a2a215e4d9da81d1dd4381c5799e36a5932ee7c3ca581e47e46ebb049a87f552`，
+  cheap9 `tcr-relay.log` 有 `OK law-bench/facet:facet-ec0d083 (72s)`，`skopeo inspect --creds` digest 一致。
+- GitOps：`fd-infra-deploy` `d1d8b5ee`（origin/main，仅 `all-services/prod/facet.yaml`；facets 独立清单不触平台四份联动钩子）→ gitee 镜像 `d1d8b5ee` → ArgoCD hard refresh → `deploy/facet` 1/1 Running `facet:facet-ec0d083`（轮询约 6m40s 拉镜像）。
+- in-pod（`facet-794c4f4b54-b5cj5`）：`/app/lib/rbac-wire.js`、`/app/lib/rbac-surface-alarm.js`、`/app/facet/rbac-routes.js` 在位（rbac-routes 11 处新标记、acp-chat 11 处报警标记）；前端 `index-CpuXqqHE.js` 含「全局默认档」「收紧为默认拒绝」；`PORT=3200`：`/api/health` 200、`/api/rbac/settings` 401、`/api/rbac/surface` 401、`/api/rbac/policies` 401、未知 `/api/rbac/nope` 404（路由已挂、登录门在前）；pod 内 import `aggregateSurface` 得 `ok=false unenforced=1 RBAC_SURFACE_UNENFORCED`、`matchBusinessRoute("POST","/api/acp-chat/sessions/abc/turn")` 得 `api:acp-chat/turn`。
+- 未滚：平台核心四份（platform/platform-demo/agent-runner-c/agent-runner-serving）仍留 `sha-4be1577` —— `cheap-7` NotReady、`platform`/`agent-runner-c` 旧 pod 卡 Terminating，bump 只会让 `agent-runner-serving` 走 Recreate 重新拉整片约 19 分钟停服；待节点恢复后再滚 `sha-ec0d083`。
