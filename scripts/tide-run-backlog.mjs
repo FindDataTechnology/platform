@@ -124,6 +124,7 @@ import { terminalImplementIds } from "../lib/plan-terminal.js";
 import { loadEffectivePolicy } from "../lib/tide-policy.js";
 import { resolveChangeBatchPolicy } from "../lib/tide-policy.js";
 import { trailingBlockedVerdictEvents, BLOCKED_VERDICT_EVENT } from "../lib/blocked-verdict.js";
+import { admitMissingOwners } from "../lib/task-state.js";
 import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
 import { cardTierInputOf, tieredHarnessBySize, isBigCardTask, choose429FallbackHarness, applyBigCardCapacityFallback, applyDisabledHarnessRemap, isDoubaoPrimaryHarness, BIG_CARD_FALLBACK_POOL_ID, BIG_CARD_FALLBACK_POOL_DEFAULT } from "./lib/harness-tiering.mjs";
 import { canonicalHarnessName, facetHarnessName } from "../lib/harness-alias.js";
@@ -2368,7 +2369,18 @@ export function reclaimAndRegister(
       // change dir, or an explicit --force-redo.
       out.skipBlocked.push(b.taskId);
       log(`${b.change}: ${b.taskId} blocked 且 change 树未变——跳过同因重试（重跑：改树后重派，或显式 --force-redo ${b.taskId}）`);
-      recordEvent?.(b.taskId, "task.skip_blocked", { detail: { change: b.change, reason: "tree_unchanged_since_block" } });
+      // 2026-12-25: the same skip was being recorded on every beat (280/day on
+      // 5 changes) while the row stayed blocked. One event per contiguous skip
+      // streak is enough; a different event (new block, settle) breaks the trail
+      // and re-arms the record.
+      const priorEvents = typeof listTaskEvents === "function" ? (listTaskEvents(b.taskId) ?? []) : [];
+      const lastEvent = priorEvents[priorEvents.length - 1] ?? null;
+      const sameSkipRecorded = lastEvent?.kind === "task.skip_blocked"
+        && lastEvent?.detail?.reason === "tree_unchanged_since_block"
+        && (lastEvent?.detail?.change ?? null) === b.change;
+      if (!sameSkipRecorded) {
+        recordEvent?.(b.taskId, "task.skip_blocked", { detail: { change: b.change, reason: "tree_unchanged_since_block" } });
+      }
       continue;
     }
     if (existing) {
@@ -4178,16 +4190,27 @@ export function runMergeAdmit({
  * another identical user-visible summary. The only allowed non-zero case is
  * the merge placeholder's own still-unfiled review row.
  */
+export function stewardAdmitMissingOf(admit) {
+  const output = String(admit?.output ?? "");
+  const start = output.indexOf("{");
+  const end = output.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  let parsed = null;
+  try { parsed = JSON.parse(output.slice(start, end + 1)); } catch { return null; }
+  return Array.isArray(parsed?.missing) ? parsed.missing.map(String) : null;
+}
+
+function stewardAdmitMissingSummary(missing) {
+  const owners = admitMissingOwners(missing ?? []);
+  return owners.length > 0
+    ? owners.map((o) => `${o.segment}→${o.ownerRole}/${o.mode}`).join(", ")
+    : "reconciler";
+}
+
 export function stewardAdmitAllowsRound(admit, ownRowId = null) {
   if (!admit || typeof admit !== "object") return false;
   if (admit.code === 0) return true;
-  const output = String(admit.output ?? "");
-  const start = output.indexOf("{");
-  const end = output.lastIndexOf("}");
-  if (start < 0 || end <= start) return false;
-  let parsed = null;
-  try { parsed = JSON.parse(output.slice(start, end + 1)); } catch { return false; }
-  const missing = Array.isArray(parsed?.missing) ? parsed.missing.map(String) : null;
+  const missing = stewardAdmitMissingOf(admit);
   if (!missing || missing.length !== 1 || !ownRowId) return false;
   return missing[0] === `${ownRowId}:review`;
 }
@@ -5666,7 +5689,8 @@ for (const change of changeList) {
     if (isMergeRound && !dryRun) {
       const admit = stewardAdmitByChange.get(change) ?? null;
       if (!stewardAdmitAllowsRound(admit, mergeSpec.taskId)) {
-        console.log(`[tide-run-backlog] ${change}: steward 前置 admit 未过（exit ${admit?.code ?? "?"}）——不派发 merge 占位卡，等缺失证据补齐/对账`);
+        const missing = stewardAdmitMissingOf(admit) ?? [];
+        console.log(`[tide-run-backlog] ${change}: steward 前置 admit 未过（exit ${admit?.code ?? "?"}；缺失 ${missing.join(", ") || "?"}；责任角色 ${stewardAdmitMissingSummary(missing)}）——不派发 merge 占位卡，等缺失证据补齐/对账`);
         continue;
       }
     }
@@ -5922,7 +5946,8 @@ for (const change of changeList) {
       ?? runMergeAdmit({ changeId: change, repo: repoRoot, dbPath });
     stewardAdmitByChange.set(change, admit);
     if (!stewardAdmitAllowsRound(admit, null)) {
-      console.log(`[tide-run-backlog] ${change}: legacy steward 前置 admit 未过（exit ${admit?.code ?? "?"}）——不派发合并回合`);
+      const missing = stewardAdmitMissingOf(admit) ?? [];
+      console.log(`[tide-run-backlog] ${change}: legacy steward 前置 admit 未过（exit ${admit?.code ?? "?"}；缺失 ${missing.join(", ") || "?"}；责任角色 ${stewardAdmitMissingSummary(missing)}）——不派发合并回合`);
       continue;
     }
   }

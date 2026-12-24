@@ -370,6 +370,7 @@ export function planRoundFromPg({
   admitOkOf = () => false,
   planGapsOf = () => [],
   envGatedOnlyOf = () => false,
+  tierOf = () => null,
   now = Date.now(),
 } = {}) {
   const { entries, skipped } = buildPullPlanFromPg({
@@ -380,6 +381,7 @@ export function planRoundFromPg({
     admitOkOf,
     planGapsOf,
     envGatedOnlyOf,
+    tierOf,
     now,
   });
   return { launch: entries, skip: skipped };
@@ -3560,6 +3562,14 @@ export async function main() {
           mode: d.mode,
           ...(d.redo ? { redo: d.redo } : {}),
           ...(d.planGaps ? { planGaps: d.planGaps } : {}),
+          ...(d.flowId ? {
+            flowId: d.flowId,
+            flowVersion: d.flowVersion,
+            flowSelection: d.flowSelection,
+            ...(d.flowNode ? { flowNode: d.flowNode } : {}),
+            ...(d.ownerRole ? { ownerRole: d.ownerRole } : {}),
+            ...(d.releaseCondition ? { releaseCondition: d.releaseCondition } : {}),
+          } : {}),
         };
       });
       const inRound = new Set(changes.map((c) => c.changeId));
