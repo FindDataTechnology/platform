@@ -60,6 +60,8 @@ const ZH_ENTRIES = {
   dashboards: "看板",
   // 2026-12-24: agent-rbac 可见面入口（origin/main 已加五语文案，这里补断言）。
   rbac: "权限与决策",
+  // 2026-12-25: 交流中心（#/comm，agent 交流单账本可见面；五语已就位，这里补断言）。
+  comm: "交流中心",
 };
 const ZH_ACCOUNT = {
   menuLabel: "账号",
