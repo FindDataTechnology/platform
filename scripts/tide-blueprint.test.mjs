@@ -340,3 +340,26 @@ test("depth：真板（buildBoard 产物）上非空——board 必须携带 blu
   assert.ok(rows.length > 0, "depth rows must be non-empty on the real board set");
   assert.ok(rows.every((r) => typeof r.depthGap === "number"));
 });
+
+test("repoIdForPath：已删除的 lane worktree 仍归一到仓库 id，但不误并真兄弟仓", async () => {
+  const { repoIdForPath } = await import("./tide-blueprint.mjs");
+  const stash = path.join(os.tmpdir(), "no-such-finddata-20261225");
+  const repos = new Map([["fd-memory", path.join(stash, "fd-memory")]]);
+  const gone = (p) => assert.ok(!fs.existsSync(p), `fixture path should not exist: ${p}`);
+  const lane = path.join(stash, "paas-tide-drive-yongyi-memory-story-evidence-batch1-wt");
+  gone(lane);
+  assert.equal(repoIdForPath(lane, { self: "paas-tide" }), "paas-tide");
+  // ledger rows sometimes carry a trailing slash
+  assert.equal(repoIdForPath(`${lane}/`, { self: "paas-tide" }), "paas-tide");
+  // facet worktree layout under .facet/worktrees/<repo>/<name>
+  const facetWt = path.join(os.homedir(), ".facet", "worktrees", "paas-tide", "does-not-exist-20261225-wt");
+  gone(facetWt);
+  assert.equal(repoIdForPath(facetWt, { self: "paas-tide" }), "paas-tide");
+  // a real sibling repo whose dir happens to start with `paas-tide-` stays verbatim
+  const pump = path.join(stash, "paas-tide-pump-wt-drive-merge-queue-preview-ci-wt");
+  assert.equal(repoIdForPath(pump, { self: "paas-tide" }), pump);
+  assert.equal(repoIdForPath(pump, { self: "paas-tide", repos }), pump);
+  // declared repo's deleted lane worktree maps to that repo id
+  const fdLane = path.join(stash, "fd-memory-drive-memory-bitemporal-links-wt");
+  assert.equal(repoIdForPath(fdLane, { self: "paas-tide", repos }), "fd-memory");
+});

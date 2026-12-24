@@ -171,6 +171,21 @@ export function repoIdForPath(repoPath, { repos = new Map(), self = "paas-tide",
     const base = path.basename(path.dirname(common));
     if (base) return base;
   }
+  // Deleted lane worktree: `task_ledger.repo` keeps the dispatch path but the
+  // directory (and its `.git`) is pruned after the wave, so `commonGitDir`
+  // answers null and the gate would be keyed by a raw path nobody looks up
+  // (measured 2026-12-25: yongyi-memory-story-evidence-batch1's gate pass was
+  // filed under `/Users/…/paas-tide-drive-…-wt::…`, leaving every yongyi
+  // story at gateVerdict=unknown). Recognize Tide's own worktree naming for
+  // known repo ids: `<id>-drive-…-wt` siblings and `.facet/worktrees/<id>/…`.
+  // Only the exact `<id>-drive-` / worktrees-dir forms match — a real sibling
+  // repo such as `paas-tide-pump-wt-drive-…` must not collapse into `paas-tide`.
+  const base = path.basename(resolved);
+  for (const id of [self, ...repos.keys()]) {
+    if (!id) continue;
+    if (base.startsWith(`${id}-drive-`)) return id;
+    if (resolved.includes(`${path.sep}worktrees${path.sep}${id}${path.sep}`)) return id;
+  }
   return String(repoPath);
 }
 

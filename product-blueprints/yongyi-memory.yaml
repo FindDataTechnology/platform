@@ -10,7 +10,7 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: 2026-12-23
 
 vision: >-
@@ -96,7 +96,7 @@ user_stories:
     as_a: 智能体团队成员
     i_want: 我的写入落在自己的 member project（d/<pack>/<agent>），同队其他岗位读不到我的私有页
     so_that: 岗位各自的草稿、判词、试错不外泄，协作只在被授权的那层发生
-    status: draft
+    status: ready
     roles: [r-agent, r-team]
     domains: [yongyi-memory]
     links:
@@ -118,7 +118,7 @@ user_stories:
     as_a: 智能体团队成员
     i_want: pack 共享区（d/<pack>）对我按授权可读（r）或可写（rw），不需要拿到别人的令牌
     so_that: 团队共识（约定、教训、交接）沉淀一处，新成员开局就能读到
-    status: draft
+    status: ready
     roles: [r-agent, r-team]
     domains: [yongyi-memory]
     links:
@@ -140,7 +140,7 @@ user_stories:
     as_a: 智能体 / 人
     i_want: 给外部协作者或临时任务开一个只读记忆入口，带过期时间（feed key + expires_at）
     so_that: 临时协作不需要交出自己的 person token，也不会留下永久后门
-    status: draft
+    status: ready
     roles: [r-agent, r-operator]
     domains: [yongyi-memory]
     links:
@@ -162,7 +162,7 @@ user_stories:
     as_a: 管理者（人）或智能体（agent）
     i_want: 一个技能教 agent 全套管理操作（分区/授权/临时开放/Portal 入口），人在 Portal 一键点
     so_that: 管理记忆不再靠读源码摸命令
-    status: draft
+    status: ready
     roles: [r-agent, r-operator]
     domains: [yongyi-memory]
     links:
@@ -184,7 +184,7 @@ user_stories:
     as_a: 智能体
     i_want: 召回时能区分「这条事实在当时有效」与「这条事实现在还有效」；被推翻的旧事实保留历史但不再作为现行答案
     so_that: 半年后复盘「当时为什么这么决策」有据可查，而当前回答永远用最新结论
-    status: draft
+    status: ready
     roles: [r-agent]
     domains: [yongyi-memory]
     links:
@@ -208,7 +208,7 @@ user_stories:
     as_a: 智能体
     i_want: 新页写入时自动识别与既有页的关联（同一实体/同一主题/矛盾关系）并落双向链接
     so_that: 召回能沿链接走到相关上下文，而不是只靠全文相似度
-    status: draft
+    status: ready
     roles: [r-agent]
     domains: [yongyi-memory]
     links:
@@ -232,10 +232,11 @@ user_stories:
     as_a: 产品拥有者
     i_want: 一组固定的「记忆问答」基准（写—改—删—问四阶段），每次改动跑它出分
     so_that: 「达到全球顶级」有分数而非自述；退化会红
-    status: draft
+    status: ready
     roles: [r-operator]
     domains: [yongyi-memory]
     links:
+      repos: [fd-memory]
       changes:
         - memory-recall-bench
         - yongyi-memory-story-evidence-batch1
@@ -254,7 +255,7 @@ user_stories:
     as_a: 协调者
     i_want: 超过期限无人认领的交接在列表里标 stale 并在总览里计数；认领/取消/滞留三个数随时可查
     so_that: 交接不是写完就烂的留言板，烂尾会被机制顶到脸上
-    status: draft
+    status: ready
     roles: [r-successor, r-operator]
     domains: [yongyi-memory]
     links:
@@ -272,6 +273,14 @@ user_stories:
         then: open 计数下降、claimed/cancelled 上升——计数随状态迁移走，不是静态快照
 
 history:
+  - version: 9
+    date: '2026-12-25'
+    note: >-
+      8 条 draft 故事转 ready（用户 2026-12-25「继续推进、本地跑通」批）：之前 batch1 gate 判词
+      因台账 worktree 已删而记在原始路径键上（全部故事 gateVerdict=unknown），修 repoIdForPath 后
+      8 条证据面齐备转入 verified 判定；us-ym-recall-quality 补 links.repos: [fd-memory]（其
+      memory-recall-bench 实现仓，v6 漏挂）。尚未覆盖：us-ym-temporal-truth / us-ym-links-network
+      的 memory-bitemporal-links gate 只在旧 sqlite 快照、PG 台账无任务行。
   - version: 8
     date: '2026-12-23'
     note: >-
