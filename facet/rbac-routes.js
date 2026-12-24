@@ -7,10 +7,9 @@
 //      decisionRecord() 统一给，读面/前端/落库不再各写一套字段名）。
 //   3. 运行时闸：`rbacMiddleware()` 把 /api 写方法接到裁决点上。
 //
-// 默认档故意是 allow：现存链路一句话没配也照旧跑，每条裁决都记 default-allow，
-// 于是「谁在裸奔」是可读的；要收紧就把策略写成 mode=enforce 逐条收编。
-// 这就是蓝图 evolution「平移后逐项收编」的运行时形态——不做一次性 fail-closed
-// 切换，那会把没配策略的服务全打死。
+// 默认档已经收编：Agent/服务默认拒绝（构造时 fallbackDefaultEffect=deny，
+// 可在 rbac_settings.default_effect 里显式切回 allow），人类账号沿用既有登录/
+// 管理员鉴权默认放行（显式 deny 策略仍可拦）。新建策略默认 mode=enforce。
 //
 // 撤销即时生效：策略每次请求现查（不做进程内缓存），us-rbac-live-revocation-audit
 // A1 的「下一请求即被拒」由此成立。查询失败时按「空策略集」处理并记一条原因，
@@ -28,6 +27,8 @@ import { effectiveToolFace, evaluateToolCall, patternMatchesTool } from "../lib/
 import { evaluateDirAccess } from "../lib/rbac-directory.js";
 import { mcpToolsForPrincipal, projectViews } from "../lib/rbac-projection.js";
 import { RESOURCE_CATALOG } from "../lib/rbac-resource-catalog.js";
+import { businessRouteCatalog, matchBusinessRoute } from "../lib/rbac-wire.js";
+import { aggregateSurface } from "../lib/rbac-surface-alarm.js";
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const METHOD_ACTION = {
@@ -48,7 +49,7 @@ const SCHEMA_SQL = [
      resource text NOT NULL,
      actions text[] NOT NULL,
      effect text NOT NULL,
-     mode text NOT NULL DEFAULT 'shadow',
+     mode text NOT NULL DEFAULT 'enforce',
      note text,
      created_by text,
      created_at timestamptz NOT NULL DEFAULT now(),
@@ -78,6 +79,17 @@ const SCHEMA_SQL = [
   `CREATE INDEX IF NOT EXISTS rbac_decisions_at_idx ON rbac_decisions (at DESC)`,
   `CREATE INDEX IF NOT EXISTS rbac_decisions_principal_idx
      ON rbac_decisions (principal_id, at DESC)`,
+  // 全局档位设置（目前只有 default_effect）：唯一一行 key='default_effect'。
+  // 之前「默认档 allow」硬编码在代码里，读面只能写死「当前默认档：放行」；
+  // 收到这里之后，档位可查可改，读面读的是同一份事实。
+  `CREATE TABLE IF NOT EXISTS rbac_settings (
+     key text PRIMARY KEY,
+     value jsonb NOT NULL,
+     updated_by text,
+     updated_at timestamptz NOT NULL DEFAULT now()
+   )`,
+  // 既有库上新建策略的默认档从 shadow 收紧为 enforce（老策略行不动）。
+  `ALTER TABLE rbac_policies ALTER COLUMN mode SET DEFAULT 'enforce'`,
 ];
 
 /** 一行 DB row → 策略对象（读面与裁决共用同形）。 */
@@ -89,7 +101,7 @@ function rowToPolicy(row) {
     resource: row.resource,
     actions: Array.isArray(row.actions) ? row.actions : [],
     effect: row.effect,
-    mode: row.mode ?? "shadow",
+    mode: row.mode ?? "enforce",
     note: row.note ?? null,
     createdBy: row.created_by ?? null,
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
@@ -104,9 +116,15 @@ function rowToPolicy(row) {
  * 策略/决策的存取层。`query` 注入以便单测用内存假实现（与仓库其他 lib 同一条
  * 纪律：不 import 全局池，测试不该碰真库）。
  */
-export function createRbacStore({ query } = {}) {
+export function createRbacStore({ query, defaultEffect = "allow" } = {}) {
   if (typeof query !== "function") throw new TypeError("createRbacStore requires query(sql, params)");
   let schemaReady = null;
+  const fallbackDefaultEffect = defaultEffect === "deny" ? "deny" : "allow";
+  // 默认档的短缓存：设置很少改，但热路径每次都读 DB 会把一次抖动放大成全员拒绝。
+  // 5s TTL + 本进程 setDefaultEffect 立即写缓存；DB 读失败时退回上次已知值。
+  let cachedDefaultEffect = null;
+  let cachedDefaultAt = 0;
+  const DEFAULT_EFFECT_TTL_MS = 5000;
 
   async function ensureSchema() {
     if (!schemaReady) {
@@ -168,7 +186,7 @@ export function createRbacStore({ query } = {}) {
         policy.resource,
         policy.actions,
         policy.effect,
-        policy.mode ?? "shadow",
+        policy.mode ?? "enforce",
         policy.note ?? null,
         actor ?? null,
       ],
@@ -228,7 +246,92 @@ export function createRbacStore({ query } = {}) {
     }));
   }
 
-  return { ensureSchema, listPolicies, livePolicies, upsertPolicy, revokePolicy, recordDecision, listDecisions };
+  async function getSettings() {
+    await ensureSchema();
+    const r = await query("SELECT key, value, updated_by, updated_at FROM rbac_settings");
+    const out = {};
+    for (const row of r.rows ?? []) {
+      out[row.key] = {
+        value: row.value,
+        updatedBy: row.updated_by ?? null,
+        updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at,
+      };
+    }
+    return out;
+  }
+
+  async function setSetting(key, value, { actor } = {}) {
+    await ensureSchema();
+    const r = await query(
+      `INSERT INTO rbac_settings (key, value, updated_by, updated_at)
+       VALUES ($1, $2::jsonb, $3, now())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()
+       RETURNING key, value, updated_by, updated_at`,
+      [key, JSON.stringify(value), actor ?? null],
+    );
+    const row = r.rows?.[0];
+    return {
+      key,
+      value: row?.value ?? value,
+      updatedBy: row?.updated_by ?? actor ?? null,
+      updatedAt: row?.updated_at instanceof Date ? row.updated_at.toISOString() : row?.updated_at ?? null,
+    };
+  }
+
+  /**
+   * 全局默认档：DB 里有 rbac_settings.default_effect 用它，没有就用构造时的
+   * fallback（生产传 deny：Agent/服务默认拒绝；人类账号在中间件里始终默认放行）。
+   */
+  function peekDefaultEffect() {
+    return cachedDefaultEffect ?? fallbackDefaultEffect;
+  }
+
+  async function getDefaultEffect({ fresh = false } = {}) {
+    if (!fresh && cachedDefaultEffect && Date.now() - cachedDefaultAt < DEFAULT_EFFECT_TTL_MS) {
+      return cachedDefaultEffect;
+    }
+    try {
+      await ensureSchema();
+      const r = await query("SELECT value FROM rbac_settings WHERE key = 'default_effect'");
+      const raw = r.rows?.[0]?.value;
+      const effect = typeof raw === "string" ? raw : raw?.effect;
+      const value = effect === "allow" || effect === "deny" ? effect : fallbackDefaultEffect;
+      cachedDefaultEffect = value;
+      cachedDefaultAt = Date.now();
+      return value;
+    } catch (err) {
+      if (cachedDefaultEffect) return cachedDefaultEffect;
+      throw err;
+    }
+  }
+
+  async function setDefaultEffect(effect, { actor } = {}) {
+    if (effect !== "allow" && effect !== "deny") {
+      const err = new Error("defaultEffect 只能是 allow 或 deny");
+      err.code = "INVALID_SETTING";
+      throw err;
+    }
+    const saved = await setSetting("default_effect", { effect }, { actor });
+    cachedDefaultEffect = effect;
+    cachedDefaultAt = Date.now();
+    return saved;
+  }
+
+  return {
+    ensureSchema,
+    listPolicies,
+    livePolicies,
+    upsertPolicy,
+    revokePolicy,
+    recordDecision,
+    listDecisions,
+    getSettings,
+    setSetting,
+    getDefaultEffect,
+    peekDefaultEffect,
+    setDefaultEffect,
+    fallbackDefaultEffect,
+  };
 }
 
 /**
@@ -307,8 +410,14 @@ export function rbacMiddleware({
     try {
       if (!shouldCheck(req)) return next();
       const principal = principalFromRequest(req, resolveUser);
-      const action = METHOD_ACTION[req.method] ?? "call";
-      const resource = req.path;
+      // 没有可识别主体（匿名 / 服务间无会话调用）不在这里判死：各路由自己的
+      // 登录/令牌鉴权负责 401，RBAC 只对认得出的主体裁决，避免把内部调用全误杀。
+      if (!principal) return next();
+      // 命中规范业务动作就记 `api:<service>/<action>`（策略可稳定书写），
+      // 否则回退 raw path，漏配一条不会绕过闸。
+      const wire = matchBusinessRoute(req.method, req.path);
+      const action = wire?.rbacAction ?? METHOD_ACTION[req.method] ?? "call";
+      const resource = wire?.resource ?? req.path;
       let policies = [];
       let degraded = null;
       if (Date.now() < degradedUntil) {
@@ -322,7 +431,33 @@ export function rbacMiddleware({
           if (typeof onError === "function") onError(e);
         }
       }
-      let result = evaluate({ principal, action, resource, policies });
+      // 默认档：人类账号沿用既有登录/管理员鉴权（默认放行，显式 deny 策略仍可拦）；
+      // Agent/服务走全局档位（生产默认 deny），未授权即拒。
+      let defaultEffect = "allow";
+      if (principal.kind !== "user") {
+        if (Date.now() < degradedUntil) {
+          // 熔断期内不再碰 DB：用上次已知默认档，从未读到过才退回构造 fallback。
+          defaultEffect =
+            typeof store.peekDefaultEffect === "function"
+              ? store.peekDefaultEffect()
+              : (store.fallbackDefaultEffect ?? "allow");
+        } else {
+          try {
+            defaultEffect =
+              typeof store.getDefaultEffect === "function"
+                ? await withTimeout(store.getDefaultEffect(), policyTimeoutMs, "默认档读面")
+                : (store.fallbackDefaultEffect ?? "allow");
+          } catch (e) {
+            defaultEffect =
+              typeof store.peekDefaultEffect === "function"
+                ? store.peekDefaultEffect()
+                : (store.fallbackDefaultEffect ?? "allow");
+            degraded = degraded ? `${degraded}；${e.message}` : e.message;
+            if (typeof onError === "function") onError(e);
+          }
+        }
+      }
+      let result = evaluate({ principal, action, resource, policies, defaultEffect });
       if (degraded) result = { ...result, reason: `${result.reason}（策略读面降级：${degraded}）` };
       const record = decisionRecord(result, {
         channel,
@@ -341,9 +476,11 @@ export function rbacMiddleware({
           principal,
           action,
           resource,
+          ...(wire ? { wire: { service: wire.service, action: wire.name } } : {}),
         });
       }
       res.set?.("x-rbac-verdict", result.verdict);
+      if (wire) res.set?.("x-rbac-resource", wire.resource);
       return next();
     } catch (e) {
       if (typeof onError === "function") onError(e);
@@ -358,7 +495,7 @@ function rejectAnonymous(res) {
 }
 
 /** HTTP 面：策略与决策的读写。Anonymous 401（与 overview/role-prefs 同规）。 */
-export function registerRbacRoutes(app, { resolveUser, store, actorOf = null } = {}) {
+export function registerRbacRoutes(app, { resolveUser, store, actorOf = null, getSessionSnapshots = null } = {}) {
   if (!store) throw new TypeError("registerRbacRoutes requires a store");
   const actor = (req) => {
     if (typeof actorOf === "function") return actorOf(req);
@@ -389,7 +526,7 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null } =
   app.post("/api/rbac/policies", async (req, res) => {
     if (!requireUser(req, res)) return;
     const body = req.body && typeof req.body === "object" ? req.body : {};
-    const policy = { mode: "shadow", ...body };
+    const policy = { mode: "enforce", ...body };
     if (!policy.id) policy.id = randomUUID();
     try {
       // 岗位声明规范化 + 保存期对拍（us-rbac-role-inheritance A2）：
@@ -598,8 +735,60 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null } =
     }
   });
 
+  // 全局档位（agent-rbac 收编）：默认档可查可改，读面不再写死「放行」。
+  app.get("/api/rbac/settings", async (req, res) => {
+    if (!requireUser(req, res)) return;
+    try {
+      const defaultEffect =
+        typeof store.getDefaultEffect === "function"
+          ? await store.getDefaultEffect()
+          : (store.fallbackDefaultEffect ?? "allow");
+      const raw = typeof store.getSettings === "function" ? await store.getSettings() : {};
+      res.json({
+        ok: true,
+        defaultEffect,
+        effectiveFor: { agent: defaultEffect, service: defaultEffect, user: "allow" },
+        policiesDefaultMode: "enforce",
+        fallbackDefaultEffect: store.fallbackDefaultEffect ?? "allow",
+        updated: raw.default_effect ?? null,
+      });
+    } catch (e) {
+      res.status(500).json({ ok: false, error: e.message });
+    }
+  });
+
+  app.post("/api/rbac/settings", async (req, res) => {
+    if (!requireUser(req, res)) return;
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    try {
+      const saved = await store.setDefaultEffect(body.defaultEffect, { actor: actor(req) });
+      const defaultEffect = await store.getDefaultEffect();
+      res.json({ ok: true, defaultEffect, saved: saved?.value ?? null });
+    } catch (e) {
+      if (e.code === "INVALID_SETTING") return res.status(400).json({ ok: false, code: e.code, error: e.message });
+      res.status(500).json({ ok: false, error: e.message });
+    }
+  });
+
+  // 权限面硬报警读面：聚合所有 ACP 会话的 permissionSurfaceStatus，
+  // 「跑过回合却从没收到 session/request_permission」的会话在这里报红。
+  app.get("/api/rbac/surface", async (req, res) => {
+    if (!requireUser(req, res)) return;
+    try {
+      const sessions = typeof getSessionSnapshots === "function" ? getSessionSnapshots() : [];
+      const summary = aggregateSurface(sessions);
+      res.json({
+        ok: true,
+        ...summary,
+        sessions: sessions.map((s) => ({ id: s.id, harness: s.harness, rbac: s.rbac ?? null })),
+      });
+    } catch (e) {
+      res.status(500).json({ ok: false, error: e.message });
+    }
+  });
+
   app.get("/api/rbac/catalog", (req, res) => {
     if (!requireUser(req, res)) return;
-    res.json({ ok: true, catalog: RESOURCE_CATALOG });
+    res.json({ ok: true, catalog: RESOURCE_CATALOG, businessRoutes: businessRouteCatalog() });
   });
 }

@@ -1,0 +1,1387 @@
+// ── Facet workspace panel — file tree/editor, Git, command terminal ───────────
+//
+// Right-side drawer of #/chat, aligned with Orca's workspace surface. Every API
+// call carries the active cwd; the backend resolves paths inside that root and
+// streams terminal output over the same SSE framing as ACP turns.
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
+  File,
+  FilePlus,
+  FileText,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  GitBranch,
+  Loader2,
+  Minus,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Save,
+  Terminal,
+  Trash2,
+  X,
+} from "lucide-react";
+import {
+  checkoutAcpGitBranch,
+  commitAcpGit,
+  createAcpWorkspaceEntry,
+  deleteAcpWorkspaceEntry,
+  getAcpGitDiff,
+  getAcpGitStatus,
+  getAcpWorkspaceTree,
+  listAcpGitBranches,
+  readAcpWorkspaceFile,
+  renameAcpWorkspaceEntry,
+  saveAcpWorkspaceFile,
+  stageAcpGitPaths,
+  type AcpGitBranch,
+  type AcpGitDiffResponse,
+  type AcpGitFile,
+  type AcpGitStatus,
+  type AcpWorkspaceFileInfo,
+  type AcpWorkspaceTreeEntry,
+} from "./lib/acp-chat-client";
+import { WorkspaceTerminal } from "./WorkspaceTerminal";
+
+export interface WorkspacePanelProps {
+  cwd: string;
+  onClose: () => void;
+}
+
+type WorkspaceTab = "files" | "git" | "terminal";
+
+interface NewEntryDraft {
+  kind: "file" | "dir";
+  parent: string;
+}
+
+function errorText(err: unknown): string {
+  if (err && typeof err === "object" && "message" in err) return String((err as { message?: unknown }).message ?? err);
+  return String(err);
+}
+
+function errorCode(err: unknown): string | null {
+  if (err && typeof err === "object" && "code" in err) {
+    const code = (err as { code?: unknown }).code;
+    return typeof code === "string" ? code : null;
+  }
+  return null;
+}
+
+function formatBytes(size: number): string {
+  if (!Number.isFinite(size)) return "";
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+  return `${(size / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function workspaceParentPath(rel: string): string {
+  const idx = rel.lastIndexOf("/");
+  return idx >= 0 ? rel.slice(0, idx) : "";
+}
+
+const GIT_STATUS_LABEL: Record<string, string> = {
+  M: "M",
+  A: "A",
+  D: "D",
+  R: "R",
+  C: "C",
+  U: "U",
+  "??": "?",
+  "!!": "!",
+};
+
+function gitFileBadge(file: AcpGitFile): string {
+  const code = file.index.trim() || file.worktree.trim() || "?";
+  return GIT_STATUS_LABEL[code] ?? code;
+}
+
+function gitFileColor(file: AcpGitFile): string {
+  const code = gitFileBadge(file);
+  if (code === "M") return "text-amber-600";
+  if (code === "A" || code === "?") return "text-emerald-600";
+  if (code === "D") return "text-destructive";
+  if (code === "R" || code === "C") return "text-sky-600";
+  if (code === "U") return "text-destructive";
+  return "text-muted-foreground";
+}
+
+function DiffLines({ text }: { text: string }) {
+  const rows: Array<{ id: number; line: string }> = [];
+  let offset = 0;
+  for (const line of text.split("\n")) {
+    rows.push({ id: offset, line });
+    offset += line.length + 1;
+  }
+  return (
+    <pre className="overflow-auto whitespace-pre-wrap break-words rounded-md border border-border/70 bg-background/80 p-2 font-mono text-[11px] leading-relaxed">
+      {rows.map((row) => {
+        const isAdd = row.line.startsWith("+") && !row.line.startsWith("+++");
+        const isDel = row.line.startsWith("-") && !row.line.startsWith("---");
+        const isMeta = row.line.startsWith("@@") || row.line.startsWith("diff --git");
+        return (
+          <div
+            key={row.id}
+            className={
+              isAdd
+                ? "bg-emerald-500/10 text-emerald-700"
+                : isDel
+                  ? "bg-destructive/10 text-destructive"
+                  : isMeta
+                    ? "text-primary/80"
+                    : "text-muted-foreground"
+            }
+          >
+            {row.line || " "}
+          </div>
+        );
+      })}
+    </pre>
+  );
+}
+
+export function WorkspacePanel({ cwd, onClose }: WorkspacePanelProps) {
+  const [tab, setTab] = useState<WorkspaceTab>("files");
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // ── Files state ─────────────────────────────────────────────────────────
+  const [rootEntries, setRootEntries] = useState<AcpWorkspaceTreeEntry[]>([]);
+  const [children, setChildren] = useState<Record<string, AcpWorkspaceTreeEntry[]>>({});
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [treeLoading, setTreeLoading] = useState(false);
+  const [treeError, setTreeError] = useState<string | null>(null);
+  const [selectedDir, setSelectedDir] = useState("");
+  const [newEntry, setNewEntry] = useState<NewEntryDraft | null>(null);
+  const [newEntryName, setNewEntryName] = useState("");
+  const [entryBusy, setEntryBusy] = useState(false);
+  const [renamingPath, setRenamingPath] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [deletingPath, setDeletingPath] = useState<string | null>(null);
+  const [openFile, setOpenFile] = useState<AcpWorkspaceFileInfo | null>(null);
+  const [fileCwd, setFileCwd] = useState(cwd);
+  const [editorText, setEditorText] = useState("");
+  const [fileLoading, setFileLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [fileConflict, setFileConflict] = useState(false);
+
+  // ── Git state ───────────────────────────────────────────────────────────
+  const [git, setGit] = useState<AcpGitStatus | null>(null);
+  const [gitLoading, setGitLoading] = useState(false);
+  const [gitBusy, setGitBusy] = useState<string | null>(null);
+  const [gitDiff, setGitDiff] = useState<{ path: string; data: AcpGitDiffResponse } | null>(null);
+  const [diffLoading, setDiffLoading] = useState<string | null>(null);
+  const [commitMessage, setCommitMessage] = useState("");
+  const [branchMenuOpen, setBranchMenuOpen] = useState(false);
+  const [branches, setBranches] = useState<AcpGitBranch[]>([]);
+  const [branchesLoading, setBranchesLoading] = useState(false);
+  const [newBranchName, setNewBranchName] = useState("");
+  const [branchBusy, setBranchBusy] = useState(false);
+
+  // ── Terminal state ──────────────────────────────────────────────────────
+  const [terminalVisited, setTerminalVisited] = useState(false);
+
+  // ── Load file tree for the current cwd ──────────────────────────────────
+  const currentCwdRef = useRef(cwd);
+  currentCwdRef.current = cwd;
+  const loadTree = useCallback(
+    async (dirPath: string) => {
+      if (!cwd.trim()) return;
+      const originCwd = cwd;
+      if (!dirPath) setTreeLoading(true);
+      try {
+        const result = await getAcpWorkspaceTree(originCwd, dirPath);
+        if (currentCwdRef.current !== originCwd) return;
+        if (dirPath === "") {
+          setRootEntries(result.entries);
+          setTreeError(null);
+        } else {
+          setChildren((prev) => ({ ...prev, [dirPath]: result.entries }));
+        }
+      } catch (err) {
+        if (currentCwdRef.current !== originCwd) return;
+        if (dirPath === "") setTreeError(errorText(err));
+        else setNotice(errorText(err));
+      } finally {
+        if (!dirPath && currentCwdRef.current === originCwd) setTreeLoading(false);
+      }
+    },
+    [cwd],
+  );
+
+  const refreshTreeDirs = useCallback(
+    async (dirs: string[]) => {
+      const unique = [...new Set(dirs)];
+      await Promise.all(unique.map((dir) => loadTree(dir)));
+    },
+    [loadTree],
+  );
+
+  // Reset everything when the workspace directory changes.
+  useEffect(() => {
+    setOpenFile(null);
+    setRootEntries([]);
+    setTreeError(null);
+    setFileCwd(cwd);
+    setEditorText("");
+    setFileConflict(false);
+    setChildren({});
+    setExpanded(new Set());
+    setSelectedDir("");
+    setNewEntry(null);
+    setNewEntryName("");
+    setRenamingPath(null);
+    setRenameValue("");
+    setDeletingPath(null);
+    setGit(null);
+    setGitDiff(null);
+    setDiffLoading(null);
+    setCommitMessage("");
+    setBranchMenuOpen(false);
+    setBranches([]);
+    setBranchesLoading(false);
+    setNewBranchName("");
+    setBranchBusy(false);
+    setTerminalVisited(false);
+    setNotice(null);
+    void loadTree("");
+  }, [cwd, loadTree]);
+
+  useEffect(() => {
+    if (tab === "terminal") setTerminalVisited(true);
+  }, [tab]);
+
+  // ── Tree interactions ───────────────────────────────────────────────────
+  const handleToggleDir = (dirPath: string) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(dirPath)) {
+        next.delete(dirPath);
+      } else {
+        next.add(dirPath);
+        if (!children[dirPath]) void loadTree(dirPath);
+      }
+      return next;
+    });
+  };
+
+  const handleOpenFile = async (filePath: string, originCwd = cwd) => {
+    setFileLoading(true);
+    setNotice(null);
+    setFileConflict(false);
+    try {
+      const info = await readAcpWorkspaceFile(originCwd, filePath);
+      setOpenFile(info);
+      setFileCwd(originCwd);
+      setEditorText(info.kind === "text" ? (info.text ?? "") : "");
+      if (originCwd === cwd) setSelectedDir(workspaceParentPath(filePath));
+    } catch (err) {
+      setNotice(errorText(err));
+    } finally {
+      setFileLoading(false);
+    }
+  };
+
+  const handleReloadFile = async () => {
+    if (!openFile) return;
+    await handleOpenFile(openFile.path, fileCwd);
+  };
+
+  const handleSaveFile = async () => {
+    if (!openFile || openFile.kind !== "text" || saving) return;
+    if (editorText === (openFile.text ?? "")) return;
+    setSaving(true);
+    setNotice(null);
+    try {
+      const saved = await saveAcpWorkspaceFile(fileCwd, openFile.path, editorText, openFile.mtimeMs);
+      setOpenFile({ ...openFile, text: editorText, size: saved.size, mtimeMs: saved.mtimeMs });
+      setFileConflict(false);
+    } catch (err) {
+      if (errorCode(err) === "FILE_CHANGED") setFileConflict(true);
+      setNotice(errorText(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // ── File tree mutations: create file/dir, rename, delete ─────────────────
+  const handleStartCreate = (kind: "file" | "dir") => {
+    setNewEntry({ kind, parent: selectedDir });
+    setNewEntryName("");
+    setRenamingPath(null);
+    setDeletingPath(null);
+    setNotice(null);
+  };
+
+  const handleSubmitCreate = async () => {
+    if (!newEntry || entryBusy) return;
+    const draft = newEntry;
+    const name = newEntryName.trim().replace(/^\/+|\/+$/g, "");
+    if (!name) {
+      setNotice("请输入文件或目录名称");
+      return;
+    }
+    if (name.split("/").some((segment) => !segment || segment === "." || segment === "..")) {
+      setNotice("名称无效");
+      return;
+    }
+    const rel = draft.parent ? `${draft.parent}/${name}` : name;
+    setEntryBusy(true);
+    setNotice(null);
+    try {
+      const created = await createAcpWorkspaceEntry(cwd, rel, draft.kind);
+      const createdPath = created.path || rel;
+      setNewEntry(null);
+      setNewEntryName("");
+      const refreshDirs = draft.parent ? ["", draft.parent] : [""];
+      await refreshTreeDirs(refreshDirs);
+      if (draft.kind === "dir") {
+        setSelectedDir(createdPath);
+        setExpanded((prev) => new Set(prev).add(createdPath));
+        void loadTree(createdPath);
+      } else {
+        setSelectedDir(draft.parent);
+        await handleOpenFile(createdPath);
+      }
+    } catch (err) {
+      setNotice(errorText(err));
+    } finally {
+      setEntryBusy(false);
+    }
+  };
+
+  const handleBeginRename = (entry: AcpWorkspaceTreeEntry) => {
+    setRenamingPath(entry.path);
+    setRenameValue(entry.name);
+    setDeletingPath(null);
+    setNewEntry(null);
+    setNotice(null);
+  };
+
+  const handleSubmitRename = async (entry: AcpWorkspaceTreeEntry) => {
+    if (entryBusy) return;
+    const value = renameValue.trim();
+    if (!value) {
+      setNotice("请输入新名称");
+      return;
+    }
+    if (value === "." || value === ".." || value.includes("/")) {
+      setNotice("名称不能包含 /");
+      return;
+    }
+    if (value === entry.name) {
+      setRenamingPath(null);
+      return;
+    }
+    const parent = workspaceParentPath(entry.path);
+    const target = parent ? `${parent}/${value}` : value;
+    setEntryBusy(true);
+    setNotice(null);
+    try {
+      const renamed = await renameAcpWorkspaceEntry(cwd, entry.path, target);
+      const newPath = renamed.to || target;
+      setRenamingPath(null);
+      setRenameValue("");
+      const prefix = `${entry.path}/`;
+      if (entry.kind === "dir") {
+        setExpanded((prev) => new Set([...prev].filter((p) => p !== entry.path && !p.startsWith(prefix))));
+        setChildren((prev) =>
+          Object.fromEntries(Object.entries(prev).filter(([key]) => key !== entry.path && !key.startsWith(prefix))),
+        );
+        if (selectedDir === entry.path || selectedDir.startsWith(prefix)) {
+          setSelectedDir(`${newPath}${selectedDir.slice(entry.path.length)}`);
+        }
+      } else if (selectedDir === entry.path) {
+        setSelectedDir(parent);
+      }
+      if (openFile && (openFile.path === entry.path || openFile.path.startsWith(prefix))) {
+        if (entry.kind === "file") {
+          await handleOpenFile(newPath, fileCwd);
+        } else {
+          setOpenFile(null);
+        }
+      }
+      await refreshTreeDirs(["", parent]);
+    } catch (err) {
+      setNotice(errorText(err));
+    } finally {
+      setEntryBusy(false);
+    }
+  };
+
+  const handleDeleteEntry = async (entry: AcpWorkspaceTreeEntry) => {
+    if (entryBusy) return;
+    setEntryBusy(true);
+    setNotice(null);
+    try {
+      await deleteAcpWorkspaceEntry(cwd, entry.path);
+      const prefix = `${entry.path}/`;
+      setDeletingPath(null);
+      setExpanded((prev) => new Set([...prev].filter((p) => p !== entry.path && !p.startsWith(prefix))));
+      setChildren((prev) =>
+        Object.fromEntries(Object.entries(prev).filter(([key]) => key !== entry.path && !key.startsWith(prefix))),
+      );
+      if (openFile && (openFile.path === entry.path || openFile.path.startsWith(prefix))) setOpenFile(null);
+      const parent = workspaceParentPath(entry.path);
+      if (selectedDir === entry.path || selectedDir.startsWith(prefix)) setSelectedDir(parent);
+      await refreshTreeDirs(["", parent]);
+    } catch (err) {
+      setNotice(errorText(err));
+    } finally {
+      setEntryBusy(false);
+    }
+  };
+
+  // ── Git interactions ────────────────────────────────────────────────────
+  const loadBranches = useCallback(async () => {
+    if (!cwd.trim()) return;
+    setBranchesLoading(true);
+    try {
+      const result = await listAcpGitBranches(cwd);
+      setBranches(Array.isArray(result.branches) ? result.branches : []);
+    } catch (err) {
+      setNotice(errorText(err));
+    } finally {
+      setBranchesLoading(false);
+    }
+  }, [cwd]);
+
+  const loadGit = useCallback(async () => {
+    if (!cwd.trim()) return;
+    setGitLoading(true);
+    try {
+      const status = await getAcpGitStatus(cwd);
+      setGit(status);
+      if (status.isRepo) void loadBranches();
+    } catch (err) {
+      setNotice(errorText(err));
+    } finally {
+      setGitLoading(false);
+    }
+  }, [cwd, loadBranches]);
+
+  useEffect(() => {
+    if (tab === "git" && !git && !gitLoading) void loadGit();
+  }, [tab, git, gitLoading, loadGit]);
+
+  const handleOpenGitDiff = async (file: AcpGitFile) => {
+    if (gitDiff?.path === file.path) {
+      setGitDiff(null);
+      return;
+    }
+    setDiffLoading(file.path);
+    setNotice(null);
+    try {
+      const data = await getAcpGitDiff(cwd, file.path);
+      setGitDiff({ path: file.path, data });
+    } catch (err) {
+      setNotice(errorText(err));
+    } finally {
+      setDiffLoading(null);
+    }
+  };
+
+  const handleStage = async (file: AcpGitFile, action: "stage" | "unstage") => {
+    setGitBusy(file.path);
+    setNotice(null);
+    try {
+      const result = await stageAcpGitPaths(cwd, [file.path], action);
+      setGit(result.status);
+      if (gitDiff?.path === file.path) {
+        try {
+          const refreshed = await getAcpGitDiff(cwd, file.path);
+          setGitDiff({ path: file.path, data: refreshed });
+        } catch {
+          setGitDiff(null);
+        }
+      }
+    } catch (err) {
+      setNotice(errorText(err));
+    } finally {
+      setGitBusy(null);
+    }
+  };
+
+  const handleStageAll = async () => {
+    const files = git?.files ?? [];
+    if (files.length === 0) return;
+    setGitBusy("__all__");
+    setNotice(null);
+    try {
+      const result = await stageAcpGitPaths(
+        cwd,
+        files.map((file) => file.path),
+        "stage",
+      );
+      setGit(result.status);
+      setGitDiff(null);
+    } catch (err) {
+      setNotice(errorText(err));
+    } finally {
+      setGitBusy(null);
+    }
+  };
+
+  const handleCommit = async () => {
+    const message = commitMessage.trim();
+    if (!message) {
+      setNotice("请填写提交信息");
+      return;
+    }
+    setGitBusy("__commit__");
+    setNotice(null);
+    try {
+      const result = await commitAcpGit(cwd, message);
+      setGit(result.status);
+      setCommitMessage("");
+      setGitDiff(null);
+      void loadBranches();
+      setNotice(`已提交 ${result.commit.hash} · ${result.commit.subject}`);
+    } catch (err) {
+      setNotice(errorText(err));
+    } finally {
+      setGitBusy(null);
+    }
+  };
+
+  const handleToggleBranchMenu = async () => {
+    const next = !branchMenuOpen;
+    setBranchMenuOpen(next);
+    if (next && branches.length === 0) void loadBranches();
+  };
+
+  const handleCheckoutBranch = async (branch: string, create = false) => {
+    if (!branch.trim() || branchBusy) return;
+    setBranchBusy(true);
+    setNotice(null);
+    try {
+      const result = await checkoutAcpGitBranch(cwd, branch.trim(), create);
+      setGit(result.status);
+      setBranchMenuOpen(false);
+      setNewBranchName("");
+      setGitDiff(null);
+      setCommitMessage("");
+      setOpenFile(null);
+      setSelectedDir("");
+      setChildren({});
+      setExpanded(new Set());
+      void loadTree("");
+      void loadBranches();
+      setNotice(create ? `已创建并切换到分支 ${result.branch}` : `已切换到分支 ${result.branch}`);
+    } catch (err) {
+      setNotice(errorText(err));
+    } finally {
+      setBranchBusy(false);
+    }
+  };
+
+  const renderTreeEntries = (entries: AcpWorkspaceTreeEntry[], depth: number) =>
+    entries.map((entry) => {
+      const isDir = entry.kind === "dir";
+      const isExpanded = expanded.has(entry.path);
+      const rowPadding = { paddingLeft: `${6 + depth * 12}px` };
+      const icon = isDir ? (
+        isExpanded ? (
+          <FolderOpen className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden />
+        ) : (
+          <Folder className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden />
+        )
+      ) : (
+        <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      );
+      return (
+        <div key={entry.path} data-testid="acp-workspace-tree-node" data-path={entry.path}>
+          {renamingPath === entry.path ? (
+            <div className="flex items-center gap-1 rounded bg-muted/50 py-0.5 pr-1" style={rowPadding}>
+              {icon}
+              <input
+                autoFocus
+                value={renameValue}
+                onChange={(e) => setRenameValue(e.target.value)}
+                onFocus={(e) => e.currentTarget.select()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void handleSubmitRename(entry);
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    setRenamingPath(null);
+                    setRenameValue("");
+                  }
+                }}
+                disabled={entryBusy}
+                className="min-w-0 flex-1 rounded border border-border bg-background px-1 py-0.5 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
+                data-testid="acp-entry-rename-input"
+                aria-label={`重命名 ${entry.path}`}
+              />
+              <button
+                type="button"
+                onClick={() => void handleSubmitRename(entry)}
+                disabled={entryBusy}
+                className="rounded p-0.5 text-emerald-600 hover:bg-background disabled:opacity-40"
+                title="确认重命名"
+                aria-label="确认重命名"
+                data-testid="acp-entry-rename-confirm"
+              >
+                {entryBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRenamingPath(null);
+                  setRenameValue("");
+                }}
+                disabled={entryBusy}
+                className="rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-40"
+                title="取消重命名"
+                aria-label="取消重命名"
+                data-testid="acp-entry-rename-cancel"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          ) : deletingPath === entry.path ? (
+            <div
+              className="flex items-center justify-between gap-1 rounded bg-destructive/10 py-0.5 pr-1 text-[11px]"
+              style={rowPadding}
+              data-testid="acp-entry-delete-confirm"
+            >
+              <span className="min-w-0 truncate text-destructive" title={entry.path}>
+                删除 {entry.name}？{isDir ? "（含目录内容）" : ""}
+              </span>
+              <span className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteEntry(entry)}
+                  disabled={entryBusy}
+                  className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-medium text-destructive-foreground hover:opacity-90 disabled:opacity-40"
+                  data-testid="acp-entry-delete-confirm-btn"
+                >
+                  {entryBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : "删除"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeletingPath(null)}
+                  disabled={entryBusy}
+                  className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-background disabled:opacity-40"
+                  data-testid="acp-entry-delete-cancel"
+                >
+                  取消
+                </button>
+              </span>
+            </div>
+          ) : (
+            <div
+              className={`group flex items-center rounded transition-colors hover:bg-muted ${
+                isDir && selectedDir === entry.path ? "bg-muted/70" : ""
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  if (isDir) {
+                    setSelectedDir(entry.path);
+                    handleToggleDir(entry.path);
+                  } else {
+                    void handleOpenFile(entry.path);
+                  }
+                }}
+                className="flex min-w-0 flex-1 items-center gap-1 px-1 py-0.5 text-left text-xs text-foreground"
+                style={rowPadding}
+                data-testid="acp-workspace-entry"
+                data-path={entry.path}
+                data-kind={entry.kind}
+                data-expanded={isDir ? (isExpanded ? "true" : "false") : undefined}
+                title={entry.path}
+              >
+                {isDir ? (
+                  isExpanded ? (
+                    <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden />
+                  ) : (
+                    <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden />
+                  )
+                ) : (
+                  <span className="h-3 w-3 shrink-0" aria-hidden />
+                )}
+                {icon}
+                <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+                {!isDir && entry.size !== null ? (
+                  <span className="shrink-0 text-[10px] text-muted-foreground">{formatBytes(entry.size)}</span>
+                ) : null}
+              </button>
+              <span className="flex shrink-0 items-center gap-0.5 pr-1 opacity-40 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+                <button
+                  type="button"
+                  onClick={() => handleBeginRename(entry)}
+                  className="rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground"
+                  title="重命名"
+                  aria-label={`重命名 ${entry.path}`}
+                  data-testid="acp-entry-rename"
+                >
+                  <Pencil className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeletingPath(entry.path);
+                    setRenamingPath(null);
+                    setNewEntry(null);
+                    setNotice(null);
+                  }}
+                  className="rounded p-0.5 text-muted-foreground hover:bg-background hover:text-destructive"
+                  title="删除"
+                  aria-label={`删除 ${entry.path}`}
+                  data-testid="acp-entry-delete"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </span>
+            </div>
+          )}
+          {isDir && isExpanded ? (
+            <div>
+              {children[entry.path] ? (
+                renderTreeEntries(children[entry.path], depth + 1)
+              ) : (
+                <div
+                  className="flex items-center gap-1 px-2 py-0.5 text-[11px] text-muted-foreground"
+                  style={{ paddingLeft: `${20 + depth * 12}px` }}
+                >
+                  <Loader2 className="h-3 w-3 animate-spin" /> 加载中…
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
+      );
+    });
+
+  const renderFilesTab = () => {
+    if (fileLoading) {
+      return (
+        <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" /> 正在读取文件…
+        </div>
+      );
+    }
+    if (openFile) {
+      const isText = openFile.kind === "text";
+      const dirty = isText && editorText !== (openFile.text ?? "");
+      return (
+        <div className="flex h-full min-h-0 flex-col" data-testid="acp-file-view">
+          <div className="flex items-center gap-1.5 border-b border-border px-2 py-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setOpenFile(null);
+                setNotice(null);
+                setFileConflict(false);
+              }}
+              className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              title="返回文件树"
+              aria-label="返回文件树"
+              data-testid="acp-file-back"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+            </button>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs font-medium" title={openFile.path} data-testid="acp-file-name">
+                {openFile.name}
+              </div>
+              <div className="truncate font-mono text-[10px] text-muted-foreground" title={openFile.path}>
+                {openFile.path} · {formatBytes(openFile.size)}
+                {openFile.language ? ` · ${openFile.language}` : ""}
+              </div>
+            </div>
+            {dirty ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" title="未保存" /> : null}
+            {isText ? (
+              <button
+                type="button"
+                onClick={() => void handleSaveFile()}
+                disabled={!dirty || saving}
+                className="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary px-2 py-1 text-[11px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+                data-testid="acp-file-save"
+                title="保存（⌘/Ctrl+S）"
+              >
+                {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
+                保存
+              </button>
+            ) : null}
+          </div>
+          {fileConflict ? (
+            <div
+              className="flex items-center justify-between gap-2 border-b border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-700"
+              data-testid="acp-file-conflict"
+            >
+              <span className="min-w-0">文件已被其他操作修改，当前编辑内容尚未保存。</span>
+              <button
+                type="button"
+                onClick={() => void handleReloadFile()}
+                className="shrink-0 rounded border border-amber-600/40 px-1.5 py-0.5 hover:bg-amber-500/10"
+                data-testid="acp-file-reload"
+              >
+                重新加载
+              </button>
+            </div>
+          ) : null}
+          {isText ? (
+            <textarea
+              className="min-h-0 flex-1 resize-none bg-background p-2.5 font-mono text-xs leading-relaxed text-foreground outline-none"
+              value={editorText}
+              onChange={(e) => setEditorText(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+                  e.preventDefault();
+                  void handleSaveFile();
+                }
+              }}
+              spellCheck={false}
+              data-testid="acp-file-editor"
+              aria-label={`编辑 ${openFile.path}`}
+            />
+          ) : openFile.kind === "image" && openFile.rawUrl ? (
+            <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-muted/20 p-3">
+              <img
+                src={openFile.rawUrl}
+                alt={openFile.name}
+                className="max-h-full max-w-full rounded-md border border-border object-contain"
+                data-testid="acp-file-image"
+              />
+            </div>
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted-foreground">
+              <CircleAlert className="h-5 w-5" aria-hidden />
+              {openFile.kind === "too_large" ? (
+                <span>
+                  文件 {formatBytes(openFile.size)} 超过在线编辑上限（{formatBytes(openFile.maxBytes ?? 0)}），
+                  请在终端中处理。
+                </span>
+              ) : (
+                <span>二进制文件（{openFile.mime || "未知类型"}），暂不支持在线预览。</span>
+              )}
+            </div>
+          )}
+        </div>
+      );
+    }
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <div className="flex items-center justify-between gap-2 border-b border-border/70 px-2 py-1.5">
+          <span className="min-w-0 truncate text-[11px] text-muted-foreground" title={cwd}>
+            文件 · {cwd}
+          </span>
+          <div className="flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => handleStartCreate("file")}
+              className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              title={`新建文件${selectedDir ? `（在 ${selectedDir}/）` : "（工作区根目录）"}`}
+              aria-label="新建文件"
+              data-testid="acp-workspace-new-file"
+            >
+              <FilePlus className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleStartCreate("dir")}
+              className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              title={`新建目录${selectedDir ? `（在 ${selectedDir}/）` : "（工作区根目录）"}`}
+              aria-label="新建目录"
+              data-testid="acp-workspace-new-dir"
+            >
+              <FolderPlus className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void loadTree("")}
+              className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              title="刷新文件树"
+              aria-label="刷新文件树"
+              data-testid="acp-workspace-refresh"
+            >
+              <RefreshCw className={`h-3 w-3 ${treeLoading ? "animate-spin" : ""}`} />
+            </button>
+          </div>
+        </div>
+        {newEntry ? (
+          <div className="space-y-1 border-b border-border/70 bg-muted/20 px-2 py-1.5" data-testid="acp-new-entry-form">
+            <div className="truncate text-[10px] text-muted-foreground" title={newEntry.parent || cwd}>
+              新建{newEntry.kind === "file" ? "文件" : "目录"} ·{" "}
+              {newEntry.parent ? `在 ${newEntry.parent}/` : "工作区根目录"}
+            </div>
+            <div className="flex items-center gap-1">
+              <input
+                autoFocus
+                value={newEntryName}
+                onChange={(e) => setNewEntryName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void handleSubmitCreate();
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    setNewEntry(null);
+                    setNewEntryName("");
+                  }
+                }}
+                disabled={entryBusy}
+                placeholder={newEntry.kind === "file" ? "例如 notes.md" : "例如 components"}
+                className="h-7 min-w-0 flex-1 rounded border border-border bg-background px-1.5 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground focus:ring-1 focus:ring-ring"
+                data-testid="acp-new-entry-input"
+                aria-label={`新建${newEntry.kind === "file" ? "文件" : "目录"}名称`}
+              />
+              <button
+                type="button"
+                onClick={() => void handleSubmitCreate()}
+                disabled={entryBusy || !newEntryName.trim()}
+                className="rounded bg-primary p-1 text-primary-foreground hover:opacity-90 disabled:opacity-40"
+                title="创建"
+                aria-label="创建"
+                data-testid="acp-new-entry-confirm"
+              >
+                {entryBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNewEntry(null);
+                  setNewEntryName("");
+                }}
+                disabled={entryBusy}
+                className="rounded border border-border p-1 text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-40"
+                title="取消"
+                aria-label="取消新建"
+                data-testid="acp-new-entry-cancel"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          </div>
+        ) : null}
+        <div className="min-h-0 flex-1 overflow-auto p-1.5" data-testid="acp-workspace-tree">
+          {treeError ? (
+            <div className="p-3 text-xs text-destructive" data-testid="acp-workspace-tree-error">
+              {treeError}
+            </div>
+          ) : treeLoading && rootEntries.length === 0 ? (
+            <div className="flex items-center gap-2 p-3 text-xs text-muted-foreground">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> 加载文件树…
+            </div>
+          ) : rootEntries.length === 0 ? (
+            <div className="p-3 text-xs text-muted-foreground" data-testid="acp-workspace-empty">
+              工作区为空。
+            </div>
+          ) : (
+            renderTreeEntries(rootEntries, 0)
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const renderGitTab = () => {
+    if (gitLoading && !git) {
+      return (
+        <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" /> 正在检查 Git 状态…
+        </div>
+      );
+    }
+    if (!git) {
+      return (
+        <div className="p-3 text-xs text-muted-foreground">
+          尚未加载 Git 状态。
+          <button
+            type="button"
+            onClick={() => void loadGit()}
+            className="ml-2 rounded border border-border px-2 py-0.5 hover:bg-muted"
+          >
+            重新加载
+          </button>
+        </div>
+      );
+    }
+    if (!git.isRepo) {
+      return (
+        <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted-foreground" data-testid="acp-git-not-repo">
+          <GitBranch className="h-5 w-5" aria-hidden />
+          当前工作目录不是 Git 仓库。
+        </div>
+      );
+    }
+    const files = git.files ?? [];
+    const hasWorktreeChanges = files.some((file) => file.worktree !== " ");
+    const hasStaged = files.some((file) => file.index !== " " && file.index !== "?");
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <div className="space-y-1.5 border-b border-border/70 px-2 py-2">
+          <div className="flex items-center gap-1.5">
+            <div className="relative min-w-0">
+              <button
+                type="button"
+                onClick={() => void handleToggleBranchMenu()}
+                className="inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                title="切换或新建分支"
+                data-testid="acp-git-branch"
+                aria-haspopup="menu"
+                aria-expanded={branchMenuOpen}
+              >
+                <GitBranch className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="truncate">{git.detached ? "detached HEAD" : (git.branch || "未知分支")}</span>
+                {branchBusy ? (
+                  <Loader2 className="h-3 w-3 shrink-0 animate-spin text-muted-foreground" />
+                ) : (
+                  <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden />
+                )}
+              </button>
+              {branchMenuOpen ? (
+                <div
+                  className="absolute left-0 top-full z-30 mt-1 w-56 rounded-md border border-border bg-card p-1 shadow-lg"
+                  data-testid="acp-git-branch-menu"
+                  role="menu"
+                >
+                  <div className="max-h-44 overflow-auto">
+                    {branchesLoading && branches.length === 0 ? (
+                      <div className="flex items-center gap-1.5 px-2 py-1.5 text-[11px] text-muted-foreground">
+                        <Loader2 className="h-3 w-3 animate-spin" /> 加载分支…
+                      </div>
+                    ) : branches.length === 0 ? (
+                      <div className="px-2 py-1.5 text-[11px] text-muted-foreground">暂无本地分支</div>
+                    ) : (
+                      branches.map((branch) => (
+                        <button
+                          key={branch.name}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => void handleCheckoutBranch(branch.name)}
+                          disabled={branchBusy}
+                          className={`flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-[11px] transition-colors hover:bg-muted disabled:opacity-40 ${
+                            branch.current ? "font-medium text-primary" : "text-foreground"
+                          }`}
+                          title={branch.subject || branch.name}
+                          data-testid="acp-git-branch-option"
+                          data-branch={branch.name}
+                          data-current={branch.current ? "true" : "false"}
+                        >
+                          <span className="flex h-3 w-3 shrink-0 items-center justify-center">
+                            {branch.current ? <Check className="h-3 w-3" /> : null}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate">{branch.name}</span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                  <div className="mt-1 flex items-center gap-1 border-t border-border pt-1">
+                    <input
+                      value={newBranchName}
+                      onChange={(e) => setNewBranchName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void handleCheckoutBranch(newBranchName, true);
+                        } else if (e.key === "Escape") {
+                          e.preventDefault();
+                          setBranchMenuOpen(false);
+                        }
+                      }}
+                      disabled={branchBusy}
+                      placeholder="新建分支名…"
+                      className="h-6 min-w-0 flex-1 rounded border border-border bg-background px-1.5 font-mono text-[11px] text-foreground outline-none placeholder:text-muted-foreground focus:ring-1 focus:ring-ring disabled:opacity-50"
+                      data-testid="acp-git-new-branch-input"
+                      aria-label="新建分支名"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleCheckoutBranch(newBranchName, true)}
+                      disabled={branchBusy || !newBranchName.trim()}
+                      className="rounded border border-border p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                      title="新建并切换分支"
+                      aria-label="新建并切换分支"
+                      data-testid="acp-git-new-branch-create"
+                    >
+                      <Plus className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+            {(git.ahead ?? 0) > 0 ? (
+              <span className="rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">↑{git.ahead}</span>
+            ) : null}
+            {(git.behind ?? 0) > 0 ? (
+              <span className="rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">↓{git.behind}</span>
+            ) : null}
+            {git.upstream ? (
+              <span className="truncate text-[10px] text-muted-foreground">{git.upstream}</span>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void loadGit()}
+              className="ml-auto shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              title="刷新 Git 状态"
+              aria-label="刷新 Git 状态"
+              data-testid="acp-git-refresh"
+            >
+              <RefreshCw className={`h-3 w-3 ${gitLoading ? "animate-spin" : ""}`} />
+            </button>
+          </div>
+          {git.head ? (
+            <div className="truncate text-[10px] text-muted-foreground" title={`${git.head.hash} ${git.head.subject}`} data-testid="acp-git-head">
+              <span className="font-mono">{git.head.hash}</span> · {git.head.subject}
+            </div>
+          ) : null}
+          <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+            <span>
+              {files.length > 0 ? `${files.length} 项变更` : "工作区干净"}
+            </span>
+            {hasWorktreeChanges ? (
+              <button
+                type="button"
+                onClick={() => void handleStageAll()}
+                disabled={gitBusy !== null}
+                className="rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground hover:bg-muted disabled:opacity-50"
+                data-testid="acp-git-stage-all"
+              >
+                全部暂存
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-auto p-1.5" data-testid="acp-git-files">
+          {files.length === 0 ? (
+            <div className="p-3 text-xs text-muted-foreground">没有未提交的更改。</div>
+          ) : (
+            files.map((file) => {
+              const staged = file.index !== " " && file.index !== "?";
+              const unstaged = file.worktree !== " ";
+              const diffOpen = gitDiff?.path === file.path;
+              const busy = gitBusy === file.path;
+              return (
+                <div key={file.path} className="rounded-md" data-testid="acp-git-file" data-path={file.path}>
+                  <div className="flex items-center gap-1.5 rounded px-1.5 py-1 text-xs transition-colors hover:bg-muted/60">
+                    <span className={`w-3 shrink-0 text-center font-mono text-[11px] font-semibold ${gitFileColor(file)}`}>
+                      {gitFileBadge(file)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleOpenGitDiff(file)}
+                      className="min-w-0 flex-1 truncate text-left font-mono text-[11px] text-foreground hover:underline"
+                      title={file.path}
+                      data-testid="acp-git-file-name"
+                    >
+                      {file.path}
+                    </button>
+                    {diffLoading === file.path ? <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" /> : null}
+                    {unstaged ? (
+                      <button
+                        type="button"
+                        disabled={busy || gitBusy !== null}
+                        onClick={() => void handleStage(file, "stage")}
+                        className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-40"
+                        title="暂存此文件"
+                        aria-label={`暂存 ${file.path}`}
+                        data-testid="acp-git-stage-btn"
+                      >
+                        <Plus className="h-3 w-3" />
+                      </button>
+                    ) : null}
+                    {staged ? (
+                      <button
+                        type="button"
+                        disabled={busy || gitBusy !== null}
+                        onClick={() => void handleStage(file, "unstage")}
+                        className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-40"
+                        title="取消暂存"
+                        aria-label={`取消暂存 ${file.path}`}
+                        data-testid="acp-git-unstage-btn"
+                      >
+                        <Minus className="h-3 w-3" />
+                      </button>
+                    ) : null}
+                  </div>
+                  {diffOpen ? (
+                    <div className="space-y-2 px-1.5 pb-2" data-testid="acp-git-diff">
+                      {gitDiff.data.binary ? (
+                        <div className="text-[11px] text-muted-foreground">二进制文件，暂无 diff 预览。</div>
+                      ) : null}
+                      {gitDiff.data.stagedDiff ? (
+                        <div>
+                          <div className="mb-1 text-[10px] font-medium text-muted-foreground">已暂存</div>
+                          <DiffLines text={gitDiff.data.stagedDiff} />
+                        </div>
+                      ) : null}
+                      {gitDiff.data.unstagedDiff ? (
+                        <div>
+                          {gitDiff.data.stagedDiff ? (
+                            <div className="mb-1 text-[10px] font-medium text-muted-foreground">工作区</div>
+                          ) : null}
+                          <DiffLines text={gitDiff.data.unstagedDiff} />
+                        </div>
+                      ) : null}
+                      {gitDiff.data.untrackedDiff ? (
+                        <div>
+                          <div className="mb-1 text-[10px] font-medium text-muted-foreground">未跟踪文件</div>
+                          <DiffLines text={gitDiff.data.untrackedDiff} />
+                        </div>
+                      ) : null}
+                      {!gitDiff.data.binary &&
+                      !gitDiff.data.stagedDiff &&
+                      !gitDiff.data.unstagedDiff &&
+                      !gitDiff.data.untrackedDiff ? (
+                        <div className="text-[11px] text-muted-foreground">没有可显示的差异。</div>
+                      ) : null}
+                      <div className="flex items-center gap-2 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const repoCwd = gitDiff.data.repoRoot || cwd;
+                            setTab("files");
+                            setOpenFile(null);
+                            setFileCwd(repoCwd);
+                            void handleOpenFile(file.path, repoCwd);
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground hover:bg-muted"
+                          data-testid="acp-git-open-file"
+                        >
+                          <File className="h-3 w-3" /> 在编辑器中打开
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="space-y-1.5 border-t border-border p-2">
+          <textarea
+            value={commitMessage}
+            onChange={(e) => setCommitMessage(e.target.value)}
+            placeholder="提交信息（只提交已暂存的更改）"
+            rows={2}
+            className="w-full resize-none rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
+            data-testid="acp-git-commit-input"
+            aria-label="Git 提交信息"
+          />
+          <button
+            type="button"
+            onClick={() => void handleCommit()}
+            disabled={gitBusy !== null || !commitMessage.trim() || !hasStaged}
+            className="flex w-full items-center justify-center gap-1.5 rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+            data-testid="acp-git-commit-button"
+            title={hasStaged ? "提交已暂存的更改" : "先暂存至少一个文件"}
+          >
+            {gitBusy === "__commit__" ? <Loader2 className="h-3 w-3 animate-spin" /> : <GitBranch className="h-3 w-3" />}
+            提交已暂存
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  const tabClass = (active: boolean) =>
+    `inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs transition-colors ${
+      active ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+    }`;
+
+  return (
+    <aside
+      className="flex w-[360px] shrink-0 flex-col rounded-xl border border-border bg-card xl:w-[400px]"
+      data-testid="acp-workspace-panel"
+    >
+      <div className="flex items-start justify-between gap-2 border-b border-border p-2.5">
+        <div className="min-w-0">
+          <div className="text-sm font-semibold">工作区</div>
+          <div className="truncate font-mono text-[10px] text-muted-foreground" title={cwd}>
+            {cwd}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          title="收起工作区"
+          aria-label="收起工作区"
+          data-testid="acp-workspace-close"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+      <div className="flex items-center gap-1 border-b border-border px-2 py-1.5" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "files"}
+          onClick={() => setTab("files")}
+          className={tabClass(tab === "files")}
+          data-testid="acp-workspace-tab-files"
+        >
+          <Folder className="h-3.5 w-3.5" />
+          文件
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "git"}
+          onClick={() => setTab("git")}
+          className={tabClass(tab === "git")}
+          data-testid="acp-workspace-tab-git"
+        >
+          <GitBranch className="h-3.5 w-3.5" />
+          Git
+          {git?.isRepo && (git.files?.length ?? 0) > 0 ? (
+            <span className="rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">{git.files?.length}</span>
+          ) : null}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "terminal"}
+          onClick={() => {
+            setTab("terminal");
+            setTerminalVisited(true);
+          }}
+          className={tabClass(tab === "terminal")}
+          data-testid="acp-workspace-tab-terminal"
+        >
+          <Terminal className="h-3.5 w-3.5" />
+          终端
+        </button>
+      </div>
+      {notice ? (
+        <div
+          className="flex items-start justify-between gap-2 border-b border-border bg-muted/40 px-2.5 py-1.5 text-[11px] text-foreground"
+          data-testid="acp-workspace-notice"
+          role="status"
+        >
+          <span className="min-w-0 break-words">{notice}</span>
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            className="shrink-0 underline opacity-70 hover:opacity-100"
+            aria-label="关闭提示"
+          >
+            关闭
+          </button>
+        </div>
+      ) : null}
+      <div className="min-h-0 flex-1 overflow-hidden">
+        <div className={tab === "files" ? "h-full" : "hidden"}>{renderFilesTab()}</div>
+        <div className={tab === "git" ? "h-full" : "hidden"}>{renderGitTab()}</div>
+        {terminalVisited ? (
+          <div className={tab === "terminal" ? "h-full" : "hidden"}>
+            <WorkspaceTerminal key={cwd} cwd={cwd} active={tab === "terminal"} />
+          </div>
+        ) : null}
+      </div>
+    </aside>
+  );
+}

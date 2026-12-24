@@ -29,9 +29,10 @@
 
 import crypto from "node:crypto";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { inflateRawSync } from "node:zlib";
 import { pathToFileURL } from "node:url";
@@ -40,8 +41,9 @@ import multer from "multer";
 import { HARNESSES } from "../lib/harness-catalog.js";
 import { availableLocalHarnesses, localAcpSpawnSpec } from "../server/acp-local-harnesses.js";
 import { loadHarnessConfig } from "./cli/harness-config.mjs";
-import { registerChildProcess } from "../lib/temp-registry.mjs";
+import { registerChildProcess, unregisterChildProcess } from "../lib/temp-registry.mjs";
 import { permissionSurfaceStatus } from "../lib/rbac-directory.js";
+import { surfaceAlarm } from "../lib/rbac-surface-alarm.js";
 
 const HARNESS_LABELS = Object.freeze({
   doubao: "豆包 ACP",
@@ -91,6 +93,38 @@ const MAX_PROMPT_ATTACHMENT_TEXT_BYTES = 48 * 1024;
 const MAX_ZIP_READ_BYTES = 20 * 1024 * 1024;
 const MAX_ZIP_ENTRY_BYTES = 1024 * 1024;
 const MAX_FILE_SUGGESTIONS = 60;
+const MAX_WORKSPACE_FILE_BYTES = 1024 * 1024;
+const MAX_WORKSPACE_TREE_ENTRIES = 500;
+const MAX_GIT_DIFF_BYTES = 512 * 1024;
+const EXEC_OUTPUT_LIMIT = 256 * 1024;
+const EXEC_TIMEOUT_MS = 10 * 60 * 1000;
+const MAX_PTY_INPUT_BYTES = 64 * 1024;
+const PTY_DEFAULT_COLS = 80;
+const PTY_DEFAULT_ROWS = 24;
+const PTY_MIN_COLS = 20;
+const PTY_MAX_COLS = 400;
+const PTY_MIN_ROWS = 2;
+const PTY_MAX_ROWS = 200;
+const PTY_HEARTBEAT_MS = 20_000;
+const WORKSPACE_SKIP_DIRS = new Set([
+  "node_modules",
+  ".git",
+  ".facet",
+  "dist",
+  "build",
+  ".next",
+  "coverage",
+  "target",
+  ".turbo",
+  ".cache",
+  ".venv",
+  "venv",
+  "__pycache__",
+  ".svn",
+  ".hg",
+  ".idea",
+  "__MACOSX",
+]);
 const COMMANDS_WARM_TIMEOUT_MS = 2_500;
 const AUDIO_EXT = new Set([".mp3", ".m4a", ".aac", ".wav", ".ogg", ".oga", ".opus", ".flac", ".amr", ".weba", ".webm"]);
 const TEXT_APP_MIMES = new Set([
@@ -682,6 +716,562 @@ export function listWorkspaceFiles(cwd, rawQuery = "") {
   return results.slice(0, MAX_FILE_SUGGESTIONS);
 }
 
+
+// ── Workspace panel helpers (Orca-style file tree / Git / terminal) ─────────
+// Every path is resolved inside the chosen workspace root; file writes are
+// text-only, size-capped and guard against clobbering concurrent edits.
+
+function normalizeWorkspaceRelPath(raw) {
+  if (typeof raw !== "string") return null;
+  let rel = raw.trim();
+  if (!rel || rel.includes("\0")) return null;
+  rel = rel.replace(/\\/g, "/");
+  if (rel.startsWith("/") || /^[A-Za-z]:\//.test(rel)) return null;
+  const parts = rel.split("/").filter((part) => part && part !== ".");
+  if (parts.length === 0 || parts.some((part) => part === "..")) return null;
+  return parts.join("/");
+}
+
+function workspaceError(message, code, status = 400) {
+  return { error: message, code, status };
+}
+
+function resolveWorkspaceForCwd(rawCwd, fallbackCwd) {
+  const cwd = resolveWorkspacePath(typeof rawCwd === "string" && rawCwd.trim() ? rawCwd : fallbackCwd, {
+    base: fallbackCwd,
+  });
+  try {
+    if (!fs.statSync(cwd).isDirectory()) return { error: workspaceError(`工作目录不存在：${cwd}`, "CWD_NOT_FOUND") };
+  } catch {
+    return { error: workspaceError(`工作目录不存在：${cwd}`, "CWD_NOT_FOUND") };
+  }
+  return { cwd };
+}
+
+export function listWorkspaceTree(cwd, rawRel = "") {
+  const root = resolveWorkspacePath(cwd);
+  let rel = "";
+  if (rawRel) {
+    const normalized = normalizeWorkspaceRelPath(rawRel);
+    if (!normalized) return { error: workspaceError("无效的目录路径", "PATH_INVALID") };
+    rel = normalized;
+  }
+  const dir = rel ? resolveInsideWorkspace(rel, root) : root;
+  if (!dir) return { error: workspaceError("路径不在工作区内", "PATH_OUTSIDE_WORKSPACE", 403) };
+  let stat;
+  try {
+    stat = fs.statSync(dir);
+  } catch {
+    return { error: workspaceError("目录不存在", "PATH_NOT_FOUND", 404) };
+  }
+  if (!stat.isDirectory()) return { error: workspaceError("不是目录", "NOT_DIRECTORY") };
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch (err) {
+    return { error: workspaceError(`无法读取目录：${err?.message || err}`, "READDIR_FAILED") };
+  }
+  const out = [];
+  for (const entry of entries) {
+    if (entry.name === ".DS_Store") continue;
+    const isDir = entry.isDirectory();
+    if (isDir && WORKSPACE_SKIP_DIRS.has(entry.name)) continue;
+    let entryStat = null;
+    try {
+      entryStat = fs.statSync(path.join(dir, entry.name));
+    } catch {
+      entryStat = null;
+    }
+    if (!entryStat) continue;
+    const entryRel = rel ? `${rel}/${entry.name}` : entry.name;
+    out.push({
+      name: entry.name,
+      path: entryRel,
+      kind: entryStat.isDirectory() ? "dir" : "file",
+      size: entryStat.isDirectory() ? null : entryStat.size,
+      mtimeMs: entryStat.mtimeMs,
+    });
+    if (out.length >= MAX_WORKSPACE_TREE_ENTRIES) break;
+  }
+  out.sort((a, b) => {
+    if (a.kind !== b.kind) return a.kind === "dir" ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
+  return { root, path: rel, entries: out };
+}
+
+function workspaceFileLanguage(rel) {
+  const ext = path.extname(rel).toLowerCase().replace(/^\./, "");
+  if (!ext) return "text";
+  if (ext === "tsx" || ext === "jsx") return "typescript";
+  if (ext === "mjs" || ext === "cjs") return "javascript";
+  if (ext === "yml") return "yaml";
+  if (ext === "md") return "markdown";
+  return ext;
+}
+
+function readWorkspaceFileInfo(cwd, rawRel) {
+  const root = resolveWorkspacePath(cwd);
+  const rel = normalizeWorkspaceRelPath(rawRel);
+  if (!rel) return { error: workspaceError("无效的文件路径", "PATH_INVALID") };
+  const abs = resolveInsideWorkspace(rel, root);
+  if (!abs) return { error: workspaceError("路径不在工作区内", "PATH_OUTSIDE_WORKSPACE", 403) };
+  let stat;
+  try {
+    stat = fs.statSync(abs);
+  } catch {
+    return { error: workspaceError("文件不存在", "FILE_NOT_FOUND", 404) };
+  }
+  if (!stat.isFile()) return { error: workspaceError("不是文件", "NOT_FILE") };
+  const name = path.basename(rel);
+  const mime = guessMimeType(name);
+  const base = { path: rel, name, size: stat.size, mtimeMs: stat.mtimeMs };
+  const isRasterImage =
+    mime.startsWith("image/") && mime !== "image/svg+xml";
+  if (isRasterImage) {
+    const qs = new URLSearchParams({ cwd: root, path: rel, v: String(Math.trunc(stat.mtimeMs)) });
+    return { ...base, kind: "image", mime, rawUrl: `/api/acp-chat/workspace/raw?${qs.toString()}` };
+  }
+  if (stat.size > MAX_WORKSPACE_FILE_BYTES) {
+    return { ...base, kind: "too_large", maxBytes: MAX_WORKSPACE_FILE_BYTES };
+  }
+  let buf;
+  try {
+    buf = fs.readFileSync(abs);
+  } catch (err) {
+    return { error: workspaceError(`无法读取文件：${err?.message || err}`, "READ_FAILED") };
+  }
+  let text = null;
+  if (!buf.subarray(0, 8192).includes(0)) {
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(buf);
+    } catch {
+      text = null;
+    }
+  }
+  if (text === null) return { ...base, kind: "binary", mime };
+  return { ...base, kind: "text", mime, language: workspaceFileLanguage(rel), text };
+}
+
+export function parseGitStatusPorcelain(stdout) {
+  const out = { branch: null, detached: false, upstream: null, ahead: 0, behind: 0, files: [] };
+  for (const line of String(stdout ?? "").split(/\r?\n/)) {
+    if (!line) continue;
+    if (line.startsWith("## ")) {
+      const header = line.slice(3).trim();
+      if (header.startsWith("No commits yet on ")) {
+        out.branch = header.slice("No commits yet on ".length);
+        continue;
+      }
+      const dots = header.indexOf("...");
+      if (dots >= 0) {
+        out.branch = header.slice(0, dots);
+        let rest = header.slice(dots + 3);
+        const metaAt = rest.indexOf(" [");
+        if (metaAt >= 0) {
+          const meta = rest.slice(metaAt + 2).replace(/\]$/, "");
+          rest = rest.slice(0, metaAt);
+          const ahead = /ahead (\d+)/.exec(meta);
+          const behind = /behind (\d+)/.exec(meta);
+          if (ahead) out.ahead = Number(ahead[1]);
+          if (behind) out.behind = Number(behind[1]);
+        }
+        out.upstream = rest || null;
+      } else {
+        out.branch = header;
+      }
+      if (out.branch === "HEAD (no branch)") {
+        out.branch = null;
+        out.detached = true;
+      }
+      continue;
+    }
+    if (line.length < 4) continue;
+    const index = line[0];
+    const worktree = line[1];
+    let rest = line.slice(3);
+    let oldPath = null;
+    const arrow = rest.indexOf(" -> ");
+    if (arrow >= 0) {
+      oldPath = rest.slice(0, arrow);
+      rest = rest.slice(arrow + 4);
+    }
+    out.files.push({ path: rest, oldPath, index, worktree, status: `${index}${worktree}`.trim() || "??" });
+  }
+  return out;
+}
+
+function runGit(cwd, args, { timeout = 15_000 } = {}) {
+  return new Promise((resolve) => {
+    execFile(
+      "git",
+      ["-C", cwd, "-c", "core.quotePath=false", ...args],
+      {
+        timeout,
+        maxBuffer: 4 * 1024 * 1024,
+        encoding: "utf8",
+        env: { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C", PAGER: "cat" },
+      },
+      (err, stdout, stderr) => {
+        resolve({
+          code: err ? (typeof err.code === "number" ? err.code : 1) : 0,
+          missing: err?.code === "ENOENT",
+          stdout: String(stdout ?? ""),
+          stderr: String(stderr ?? ""),
+        });
+      },
+    );
+  });
+}
+
+async function gitRepoRoot(cwd) {
+  const inside = await runGit(cwd, ["rev-parse", "--is-inside-work-tree"]);
+  if (inside.missing) return { error: workspaceError("未找到 git 命令", "GIT_MISSING", 500) };
+  if (inside.code !== 0 || inside.stdout.trim() !== "true") return { notRepo: true };
+  const root = await runGit(cwd, ["rev-parse", "--show-toplevel"]);
+  if (root.code !== 0 || !root.stdout.trim()) return { notRepo: true };
+  return { repoRoot: resolveWorkspacePath(root.stdout.trim()) };
+}
+
+async function gitStatusFor(cwd) {
+  const resolved = await gitRepoRoot(cwd);
+  if (resolved.error) return resolved;
+  if (resolved.notRepo) return { isRepo: false };
+  const { repoRoot } = resolved;
+  const [statusRes, logRes] = await Promise.all([
+    runGit(repoRoot, ["status", "--porcelain=v1", "-b"]),
+    runGit(repoRoot, ["log", "-1", "--format=%h%x00%s%x00%an%x00%cI"]),
+  ]);
+  if (statusRes.code !== 0) {
+    return { error: workspaceError(statusRes.stderr.trim() || "git status 失败", "GIT_FAILED") };
+  }
+  const parsed = parseGitStatusPorcelain(statusRes.stdout);
+  let head = null;
+  if (logRes.code === 0 && logRes.stdout.trim()) {
+    const [hash, subject, author, date] = logRes.stdout.trim().split("\x00");
+    head = { hash, subject, author, date };
+  }
+  return { isRepo: true, repoRoot, ...parsed, head };
+}
+
+function truncateDiff(text, max = MAX_GIT_DIFF_BYTES) {
+  const value = String(text ?? "");
+  if (value.length <= max) return { text: value, truncated: false };
+  return { text: `${value.slice(0, max)}\n…（diff 过大，已截断）`, truncated: true };
+}
+
+async function gitDiffFor(cwd, rawPath) {
+  const resolved = await gitRepoRoot(cwd);
+  if (resolved.error) return resolved;
+  if (resolved.notRepo) return { error: workspaceError("当前目录不是 Git 仓库", "NOT_GIT_REPO", 400) };
+  const { repoRoot } = resolved;
+  const rel = normalizeWorkspaceRelPath(rawPath);
+  if (!rel) return { error: workspaceError("无效的文件路径", "PATH_INVALID") };
+  const [unstaged, staged, tracked] = await Promise.all([
+    runGit(repoRoot, ["diff", "--no-color", "--no-ext-diff", "--", rel]),
+    runGit(repoRoot, ["diff", "--no-color", "--no-ext-diff", "--cached", "--", rel]),
+    runGit(repoRoot, ["ls-files", "--error-unmatch", "--", rel]),
+  ]);
+  let untrackedDiff = "";
+  let binary = false;
+  if (tracked.code !== 0) {
+    const abs = resolveInsideWorkspace(rel, repoRoot);
+    let stat = null;
+    try {
+      stat = abs ? fs.statSync(abs) : null;
+    } catch {
+      stat = null;
+    }
+    if (stat?.isFile()) {
+      const fileInfo = readWorkspaceFileInfo(repoRoot, rel);
+      if (fileInfo.kind === "text") {
+        const lines = String(fileInfo.text ?? "").split("\n");
+        const hasTrailingNewline = lines.length > 0 && lines[lines.length - 1] === "";
+        const contentLines = hasTrailingNewline ? lines.slice(0, -1) : lines;
+        const body = contentLines.map((line) => `+${line}`).join("\n");
+        untrackedDiff = `diff --git a/${rel} b/${rel}\nnew file mode 100644\n--- /dev/null\n+++ b/${rel}\n@@ -0,0 +1,${Math.max(contentLines.length, 1)} @@\n${body}\n`;
+      } else if (fileInfo.kind === "binary" || fileInfo.kind === "too_large") {
+        binary = true;
+      }
+    }
+  }
+  const unstagedCut = truncateDiff(unstaged.stdout);
+  const stagedCut = truncateDiff(staged.stdout);
+  const untrackedCut = truncateDiff(untrackedDiff);
+  return {
+    isRepo: true,
+    repoRoot,
+    path: rel,
+    unstagedDiff: unstagedCut.text,
+    stagedDiff: stagedCut.text,
+    untrackedDiff: untrackedCut.text,
+    truncated: unstagedCut.truncated || stagedCut.truncated || untrackedCut.truncated,
+    binary,
+  };
+}
+
+function normalizeGitRelPaths(rawPaths) {
+  if (!Array.isArray(rawPaths) || rawPaths.length === 0 || rawPaths.length > 200) return null;
+  const out = [];
+  for (const raw of rawPaths) {
+    const rel = normalizeWorkspaceRelPath(raw);
+    if (!rel) return null;
+    if (!out.includes(rel)) out.push(rel);
+  }
+  return out;
+}
+
+function killProcessGroup(child, signal = "SIGTERM") {
+  if (!child || child.exitCode !== null || child.killed) return;
+  try {
+    if (process.platform !== "win32" && child.pid) process.kill(-child.pid, signal);
+    else child.kill(signal);
+  } catch {
+    try {
+      child.kill(signal);
+    } catch {
+      /* already gone */
+    }
+  }
+}
+
+// ── Workspace entry mutations (new file/dir, rename, delete) ─────────────────
+// Existing paths go through resolveInsideWorkspace (realpath); entries that do
+// not exist yet are resolved by their real parent so creation can never follow a
+// symlinked directory out of the workspace. `.git` metadata stays off limits.
+
+function isProtectedWorkspaceRel(rel) {
+  return String(rel ?? "")
+    .split("/")
+    .some((segment) => segment === ".git");
+}
+
+function resolveWorkspaceEntryPath(rawRel, root) {
+  const rel = normalizeWorkspaceRelPath(rawRel);
+  if (!rel) return { error: workspaceError("无效的路径", "PATH_INVALID") };
+  if (isProtectedWorkspaceRel(rel)) return { error: workspaceError("不允许修改 .git 目录", "PROTECTED_PATH", 403) };
+  let realRoot;
+  try {
+    realRoot = fs.realpathSync(root);
+  } catch {
+    return { error: workspaceError("工作目录不存在", "CWD_NOT_FOUND") };
+  }
+  const parentRel = path.posix.dirname(rel);
+  const parentAbs = parentRel === "." ? realRoot : path.join(realRoot, parentRel);
+  let realParent;
+  try {
+    realParent = fs.realpathSync(parentAbs);
+  } catch {
+    return { error: workspaceError("父目录不存在", "PARENT_NOT_FOUND", 404) };
+  }
+  if (realParent !== realRoot && !realParent.startsWith(`${realRoot}${path.sep}`)) {
+    return { error: workspaceError("路径不在工作区内", "PATH_OUTSIDE_WORKSPACE", 403) };
+  }
+  let parentStat;
+  try {
+    parentStat = fs.statSync(realParent);
+  } catch {
+    return { error: workspaceError("父目录不存在", "PARENT_NOT_FOUND", 404) };
+  }
+  if (!parentStat.isDirectory()) return { error: workspaceError("父路径不是目录", "PARENT_NOT_DIRECTORY") };
+  const base = path.posix.basename(rel);
+  return { rel, abs: path.join(realParent, base), root: realRoot };
+}
+
+export function createWorkspaceEntry(cwd, rawRel, kind, content = "") {
+  const root = resolveWorkspacePath(cwd);
+  const entry = resolveWorkspaceEntryPath(rawRel, root);
+  if (entry.error) return entry;
+  if (kind !== "file" && kind !== "dir") return { error: workspaceError("无效的条目类型", "KIND_INVALID") };
+  try {
+    fs.lstatSync(entry.abs);
+    return { error: workspaceError("同名文件或目录已存在", "ENTRY_EXISTS", 409) };
+  } catch {
+    /* expected: new entry */
+  }
+  if (kind === "dir") {
+    try {
+      fs.mkdirSync(entry.abs);
+    } catch (err) {
+      return { error: workspaceError(`创建目录失败：${err?.message || err}`, "CREATE_FAILED") };
+    }
+    return { ok: true, path: entry.rel, kind: "dir" };
+  }
+  if (typeof content !== "string") return { error: workspaceError("text is required", "TEXT_REQUIRED") };
+  if (Buffer.byteLength(content, "utf8") > MAX_WORKSPACE_FILE_BYTES) {
+    return { error: workspaceError("文件内容过大，无法创建", "FILE_TOO_LARGE", 413) };
+  }
+  try {
+    fs.writeFileSync(entry.abs, content, { encoding: "utf8", flag: "wx" });
+  } catch (err) {
+    if (err?.code === "EEXIST") return { error: workspaceError("同名文件或目录已存在", "ENTRY_EXISTS", 409) };
+    return { error: workspaceError(`创建文件失败：${err?.message || err}`, "CREATE_FAILED") };
+  }
+  return { ok: true, path: entry.rel, kind: "file" };
+}
+
+export function renameWorkspaceEntry(cwd, rawFrom, rawTo) {
+  const root = resolveWorkspacePath(cwd);
+  const from = resolveWorkspaceEntryPath(rawFrom, root);
+  if (from.error) return from;
+  const to = resolveWorkspaceEntryPath(rawTo, root);
+  if (to.error) return to;
+  if (from.rel === to.rel) return { ok: true, from: from.rel, to: to.rel };
+  let stat;
+  try {
+    stat = fs.lstatSync(from.abs);
+  } catch {
+    return { error: workspaceError("文件或目录不存在", "ENTRY_NOT_FOUND", 404) };
+  }
+  if (to.rel.startsWith(`${from.rel}/`)) {
+    return { error: workspaceError("不能把目录移动到自身内部", "MOVE_INTO_SELF") };
+  }
+  try {
+    fs.lstatSync(to.abs);
+    return { error: workspaceError("目标已存在", "ENTRY_EXISTS", 409) };
+  } catch {
+    /* expected: target does not exist */
+  }
+  try {
+    fs.renameSync(from.abs, to.abs);
+  } catch (err) {
+    return { error: workspaceError(`重命名失败：${err?.message || err}`, "RENAME_FAILED") };
+  }
+  return { ok: true, from: from.rel, to: to.rel, kind: stat.isDirectory() ? "dir" : "file" };
+}
+
+export function deleteWorkspaceEntry(cwd, rawRel) {
+  const root = resolveWorkspacePath(cwd);
+  const entry = resolveWorkspaceEntryPath(rawRel, root);
+  if (entry.error) return entry;
+  let stat;
+  try {
+    stat = fs.lstatSync(entry.abs);
+  } catch {
+    return { error: workspaceError("文件或目录不存在", "ENTRY_NOT_FOUND", 404) };
+  }
+  try {
+    fs.rmSync(entry.abs, { recursive: stat.isDirectory(), force: false });
+  } catch (err) {
+    return { error: workspaceError(`删除失败：${err?.message || err}`, "DELETE_FAILED") };
+  }
+  return { ok: true, path: entry.rel, kind: stat.isDirectory() ? "dir" : "file" };
+}
+
+// ── Git branches: list / switch / create ─────────────────────────────────────
+
+function normalizeGitBranchName(raw) {
+  const name = typeof raw === "string" ? raw.trim() : "";
+  if (!name || name.length > 200) return null;
+  if (name.startsWith("-") || name.startsWith("/") || name.endsWith("/") || name.endsWith(".")) return null;
+  if (name.includes("..") || name.includes("@{") || name.includes("//")) return null;
+  for (const ch of name) {
+    const code = ch.charCodeAt(0);
+    if (code <= 0x20 || code === 0x7f || "~^:?*[]\\".includes(ch)) return null;
+  }
+  if (name.split("/").some((part) => part === "" || part.startsWith(".") || part.endsWith(".lock"))) return null;
+  return name;
+}
+
+async function gitBranchesFor(cwd) {
+  const resolved = await gitRepoRoot(cwd);
+  if (resolved.error) return resolved;
+  if (resolved.notRepo) return { isRepo: false };
+  const { repoRoot } = resolved;
+  const [branchRes, symbolicRes] = await Promise.all([
+    runGit(repoRoot, ["branch", "--format=%(HEAD)%00%(refname:short)%00%(upstream:short)%00%(subject)"]),
+    runGit(repoRoot, ["symbolic-ref", "--quiet", "--short", "HEAD"]),
+  ]);
+  if (branchRes.code !== 0) {
+    return { error: workspaceError(branchRes.stderr.trim() || "git branch 失败", "GIT_FAILED") };
+  }
+  const branches = [];
+  for (const line of branchRes.stdout.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const [headMark, name, upstream, subject] = line.split("\x00");
+    if (!name) continue;
+    branches.push({
+      name,
+      current: headMark === "*",
+      upstream: upstream || null,
+      subject: subject || "",
+    });
+  }
+  const current = symbolicRes.code === 0 ? symbolicRes.stdout.trim() || null : null;
+  return { isRepo: true, repoRoot, current, detached: !current, branches };
+}
+
+async function gitCheckoutFor(cwd, rawBranch, create) {
+  const resolved = await gitRepoRoot(cwd);
+  if (resolved.error) return resolved;
+  if (resolved.notRepo) return { error: workspaceError("当前目录不是 Git 仓库", "NOT_GIT_REPO") };
+  const branch = normalizeGitBranchName(rawBranch);
+  if (!branch) return { error: workspaceError("无效的分支名", "BRANCH_INVALID") };
+  const { repoRoot } = resolved;
+  const valid = await runGit(repoRoot, ["check-ref-format", "--branch", branch]);
+  if (valid.code !== 0) return { error: workspaceError("无效的分支名", "BRANCH_INVALID") };
+  const exists = await runGit(repoRoot, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]);
+  if (create) {
+    if (exists.code === 0) return { error: workspaceError("分支已存在", "BRANCH_EXISTS", 409) };
+  } else if (exists.code !== 0) {
+    return { error: workspaceError("分支不存在", "BRANCH_NOT_FOUND", 404) };
+  }
+  const result = create
+    ? await runGit(repoRoot, ["checkout", "-b", branch])
+    : await runGit(repoRoot, ["checkout", branch]);
+  if (result.code !== 0) {
+    const detail = (result.stderr || result.stdout).trim();
+    return {
+      error: workspaceError(detail || "切换分支失败", "CHECKOUT_FAILED", 409),
+      detail,
+    };
+  }
+  const status = await gitStatusFor(cwd);
+  return { ok: true, branch, created: Boolean(create), status };
+}
+
+// ── Real PTY terminal (xterm.js over SSE + input/resize/cancel POSTs) ───────
+
+let nodePtyModule;
+let nodePtyLoadError = null;
+
+function loadNodePty() {
+  if (nodePtyModule !== undefined) return nodePtyModule;
+  try {
+    const require = createRequire(import.meta.url);
+    nodePtyModule = require("node-pty");
+  } catch (err) {
+    nodePtyModule = null;
+    nodePtyLoadError = err;
+  }
+  return nodePtyModule;
+}
+
+function clampPtySize(cols, rows) {
+  const c = Number.isFinite(Number(cols)) ? Math.trunc(Number(cols)) : PTY_DEFAULT_COLS;
+  const r = Number.isFinite(Number(rows)) ? Math.trunc(Number(rows)) : PTY_DEFAULT_ROWS;
+  return {
+    cols: Math.min(PTY_MAX_COLS, Math.max(PTY_MIN_COLS, c)),
+    rows: Math.min(PTY_MAX_ROWS, Math.max(PTY_MIN_ROWS, r)),
+  };
+}
+
+function ptyShellSpec() {
+  if (process.platform === "win32") {
+    return { shell: process.env.ComSpec || "cmd.exe", args: [] };
+  }
+  const candidates = [process.env.SHELL, "/bin/zsh", "/bin/bash", "/bin/sh"].filter(Boolean);
+  for (const candidate of candidates) {
+    try {
+      fs.accessSync(candidate, fs.constants.X_OK);
+      return { shell: candidate, args: [] };
+    } catch {
+      /* try next */
+    }
+  }
+  return { shell: "/bin/sh", args: [] };
+}
+
 /** Best-effort ASR for staged audio attachments through the facet voice proxy. */
 async function transcribeUpload(req, absPath, name, mimeType) {
   const port = req.socket?.localPort || Number(process.env.PORT);
@@ -907,6 +1497,7 @@ export class AcpChatSession {
     this.storeDir = storeDir;
     this.rbac = rbac;
     this.permissionRequests = 0;
+    this.surfaceAlarmEmitted = false;
     this.log = log;
     this.spawnSpecFor = spawnSpecFor;
     this.record = record;
@@ -981,15 +1572,35 @@ export class AcpChatSession {
       // 权限面生效状态（us-rbac-local-directory A3）：读面如实说有没有裁决落点，
       // 没收到过 ACP 权限请求就写「未生效（无权限请求面）」，不装作已生效。
       ...(this.rbac
-        ? {
-            rbac: permissionSurfaceStatus({
-              harness: this.record.harness,
-              sawPermissionRequest: this.permissionRequests > 0 ? true : this.record.turns.length > 0 ? false : null,
-              dirGated: typeof this.rbac.authorize === "function",
-            }),
-          }
+        ? (() => {
+            const surface = this.#currentSurface();
+            return { rbac: { ...surface, alarm: this.#surfaceAlarm(surface) } };
+          })()
         : {}),
     };
+  }
+
+  #currentSurface() {
+    return permissionSurfaceStatus({
+      harness: this.record.harness,
+      sawPermissionRequest: this.permissionRequests > 0 ? true : this.record.turns.length > 0 ? false : null,
+      dirGated: typeof this.rbac.authorize === "function",
+    });
+  }
+
+  /** 权限面硬报警：跑过回合却从没收到 session/request_permission → 读面报红 + 日志一次。 */
+  #surfaceAlarm(surface) {
+    const alarm = surfaceAlarm({ sessionId: this.record.id, harness: this.record.harness, status: surface });
+    if (alarm && !this.surfaceAlarmEmitted) {
+      this.surfaceAlarmEmitted = true;
+      this.log?.warn?.(`[facet-acp-chat] ${alarm.code}: ${alarm.message}`);
+      try {
+        this.activeEmit?.("rbac_surface_alarm", alarm);
+      } catch {
+        /* observer never breaks the turn */
+      }
+    }
+    return alarm;
   }
 
   persist() {
@@ -1563,6 +2174,7 @@ export class AcpChatSession {
     this.cancelRequested = false;
     this.flushCancelRequested = false;
     try {
+      if (this.rbac) this.#surfaceAlarm(this.#currentSurface());
       if (!cancelled && turn.error) emit?.("error", { message: turn.error, code: "TURN_FAILED" });
       emit?.("done", {
         status: turn.status,
@@ -1682,6 +2294,7 @@ export class AcpChatSession {
       this.currentTurn = null;
       this.cancelRequested = false;
       this.flushCancelRequested = false;
+      if (this.rbac) this.#surfaceAlarm(this.#currentSurface());
       if (turn.status === "error" && turn.error) emit?.("error", { message: turn.error, code: "EMPTY_TURN" });
       emit?.("done", donePayload);
       return publicTurn(turn, this.record.id);
@@ -1721,6 +2334,7 @@ export class AcpChatSession {
       this.cancelRequested = false;
       this.flushCancelRequested = false;
       try {
+        if (this.rbac) this.#surfaceAlarm(this.#currentSurface());
         if (!cancelled && turn.error) emitter?.("error", { message: turn.error, code: err?.code ?? "TURN_FAILED" });
         emitter?.("done", donePayload);
       } catch {
@@ -1865,6 +2479,8 @@ export function registerAcpChatRoutes(
   if (typeof resolveUser !== "function") throw new TypeError("registerAcpChatRoutes requires resolveUser(req)");
   const storeDir = path.join(dataRoot, "acp-chat");
   const live = new Map();
+  const execRuns = new Map();
+  const ptyRuns = new Map();
   const router = Router();
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } });
   const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -2184,6 +2800,570 @@ export function registerAcpChatRoutes(
     }),
   );
 
+
+  // ── Workspace panel: file tree / file read+write / raw image ──────────────
+  router.get(
+    "/workspace/tree",
+    asyncHandler(async (req, res) => {
+      const ws = resolveWorkspaceForCwd(req.query?.cwd, defaultCwd);
+      if (ws.error) return res.status(ws.error.status).json({ error: ws.error.error, code: ws.error.code });
+      const tree = listWorkspaceTree(ws.cwd, typeof req.query?.path === "string" ? req.query.path : "");
+      if (tree.error) return res.status(tree.error.status).json({ error: tree.error.error, code: tree.error.code });
+      res.json(tree);
+    }),
+  );
+
+  router.get(
+    "/workspace/file",
+    asyncHandler(async (req, res) => {
+      const ws = resolveWorkspaceForCwd(req.query?.cwd, defaultCwd);
+      if (ws.error) return res.status(ws.error.status).json({ error: ws.error.error, code: ws.error.code });
+      const info = readWorkspaceFileInfo(ws.cwd, req.query?.path);
+      if (info.error) return res.status(info.error.status).json({ error: info.error.error, code: info.error.code });
+      res.json(info);
+    }),
+  );
+
+  router.put(
+    "/workspace/file",
+    asyncHandler(async (req, res) => {
+      const ws = resolveWorkspaceForCwd(req.body?.cwd, defaultCwd);
+      if (ws.error) return res.status(ws.error.status).json({ error: ws.error.error, code: ws.error.code });
+      const rel = normalizeWorkspaceRelPath(req.body?.path);
+      if (!rel) return res.status(400).json({ error: "无效的文件路径", code: "PATH_INVALID" });
+      if (typeof req.body?.text !== "string") {
+        return res.status(400).json({ error: "text is required", code: "TEXT_REQUIRED" });
+      }
+      const text = req.body.text;
+      const bytes = Buffer.byteLength(text, "utf8");
+      if (bytes > MAX_WORKSPACE_FILE_BYTES) {
+        return res.status(413).json({ error: "文件内容过大，无法保存", code: "FILE_TOO_LARGE" });
+      }
+      const abs = resolveInsideWorkspace(rel, ws.cwd);
+      if (!abs) return res.status(403).json({ error: "路径不在工作区内", code: "PATH_OUTSIDE_WORKSPACE" });
+      let stat;
+      try {
+        stat = fs.statSync(abs);
+      } catch {
+        return res.status(404).json({ error: "文件不存在", code: "FILE_NOT_FOUND" });
+      }
+      if (!stat.isFile()) return res.status(400).json({ error: "不是文件", code: "NOT_FILE" });
+      const baseMtimeMs = req.body?.baseMtimeMs;
+      if (baseMtimeMs !== undefined && baseMtimeMs !== null) {
+        const expected = Number(baseMtimeMs);
+        if (!Number.isFinite(expected) || Math.abs(stat.mtimeMs - expected) > 1) {
+          return res.status(409).json({
+            error: "文件已被其他操作修改，请先重新加载",
+            code: "FILE_CHANGED",
+            mtimeMs: stat.mtimeMs,
+            size: stat.size,
+          });
+        }
+      }
+      try {
+        fs.writeFileSync(abs, text, "utf8");
+      } catch (err) {
+        return res.status(500).json({ error: `保存失败：${err?.message || err}`, code: "WRITE_FAILED" });
+      }
+      const after = fs.statSync(abs);
+      res.json({ path: rel, size: after.size, mtimeMs: after.mtimeMs });
+    }),
+  );
+
+  router.post(
+    "/workspace/entry",
+    asyncHandler(async (req, res) => {
+      const ws = resolveWorkspaceForCwd(req.body?.cwd, defaultCwd);
+      if (ws.error) return res.status(ws.error.status).json({ error: ws.error.error, code: ws.error.code });
+      const kind = req.body?.kind === "dir" ? "dir" : req.body?.kind === "file" ? "file" : null;
+      if (!kind) return res.status(400).json({ error: "无效的条目类型", code: "KIND_INVALID" });
+      const created = createWorkspaceEntry(ws.cwd, req.body?.path, kind, req.body?.content ?? "");
+      if (created.error) return res.status(created.error.status).json({ error: created.error.error, code: created.error.code });
+      res.status(201).json(created);
+    }),
+  );
+
+  router.post(
+    "/workspace/entry/rename",
+    asyncHandler(async (req, res) => {
+      const ws = resolveWorkspaceForCwd(req.body?.cwd, defaultCwd);
+      if (ws.error) return res.status(ws.error.status).json({ error: ws.error.error, code: ws.error.code });
+      const renamed = renameWorkspaceEntry(ws.cwd, req.body?.from, req.body?.to);
+      if (renamed.error) return res.status(renamed.error.status).json({ error: renamed.error.error, code: renamed.error.code });
+      res.json(renamed);
+    }),
+  );
+
+  router.post(
+    "/workspace/entry/delete",
+    asyncHandler(async (req, res) => {
+      const ws = resolveWorkspaceForCwd(req.body?.cwd, defaultCwd);
+      if (ws.error) return res.status(ws.error.status).json({ error: ws.error.error, code: ws.error.code });
+      const deleted = deleteWorkspaceEntry(ws.cwd, req.body?.path);
+      if (deleted.error) return res.status(deleted.error.status).json({ error: deleted.error.error, code: deleted.error.code });
+      res.json(deleted);
+    }),
+  );
+
+  router.get(
+    "/workspace/raw",
+    asyncHandler(async (req, res) => {
+      const ws = resolveWorkspaceForCwd(req.query?.cwd, defaultCwd);
+      if (ws.error) return res.status(ws.error.status).json({ error: ws.error.error, code: ws.error.code });
+      const rel = normalizeWorkspaceRelPath(req.query?.path);
+      if (!rel) return res.status(400).json({ error: "无效的文件路径", code: "PATH_INVALID" });
+      const abs = resolveInsideWorkspace(rel, ws.cwd);
+      if (!abs) return res.status(403).json({ error: "路径不在工作区内", code: "PATH_OUTSIDE_WORKSPACE" });
+      let stat;
+      try {
+        stat = fs.statSync(abs);
+      } catch {
+        return res.status(404).json({ error: "文件不存在", code: "FILE_NOT_FOUND" });
+      }
+      if (!stat.isFile()) return res.status(400).json({ error: "不是文件", code: "NOT_FILE" });
+      const mime = guessMimeType(path.basename(rel));
+      if (!mime.startsWith("image/") || mime === "image/svg+xml") {
+        return res.status(400).json({ error: "仅支持位图预览", code: "UNSUPPORTED_PREVIEW" });
+      }
+      res.setHeader("Content-Type", mime);
+      res.setHeader("Content-Length", String(stat.size));
+      res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "private, max-age=60");
+      fs.createReadStream(abs)
+        .on("error", () => res.end())
+        .pipe(res);
+    }),
+  );
+
+  // ── Workspace panel: Git status / diff / stage / commit ────────────────────
+  router.get(
+    "/workspace/git",
+    asyncHandler(async (req, res) => {
+      const ws = resolveWorkspaceForCwd(req.query?.cwd, defaultCwd);
+      if (ws.error) return res.status(ws.error.status).json({ error: ws.error.error, code: ws.error.code });
+      const status = await gitStatusFor(ws.cwd);
+      if (status.error) return res.status(status.error.status).json({ error: status.error.error, code: status.error.code });
+      res.json({ cwd: ws.cwd, ...status });
+    }),
+  );
+
+  router.get(
+    "/workspace/git/branches",
+    asyncHandler(async (req, res) => {
+      const ws = resolveWorkspaceForCwd(req.query?.cwd, defaultCwd);
+      if (ws.error) return res.status(ws.error.status).json({ error: ws.error.error, code: ws.error.code });
+      const branches = await gitBranchesFor(ws.cwd);
+      if (branches.error) return res.status(branches.error.status).json({ error: branches.error.error, code: branches.error.code });
+      res.json({ cwd: ws.cwd, ...branches });
+    }),
+  );
+
+  router.post(
+    "/workspace/git/checkout",
+    asyncHandler(async (req, res) => {
+      const ws = resolveWorkspaceForCwd(req.body?.cwd, defaultCwd);
+      if (ws.error) return res.status(ws.error.status).json({ error: ws.error.error, code: ws.error.code });
+      const checkout = await gitCheckoutFor(ws.cwd, req.body?.branch, Boolean(req.body?.create));
+      if (checkout.error) {
+        return res.status(checkout.error.status).json({ error: checkout.error.error, code: checkout.error.code });
+      }
+      res.json(checkout);
+    }),
+  );
+
+  router.get(
+    "/workspace/git/diff",
+    asyncHandler(async (req, res) => {
+      const ws = resolveWorkspaceForCwd(req.query?.cwd, defaultCwd);
+      if (ws.error) return res.status(ws.error.status).json({ error: ws.error.error, code: ws.error.code });
+      const diff = await gitDiffFor(ws.cwd, req.query?.path);
+      if (diff.error) return res.status(diff.error.status).json({ error: diff.error.error, code: diff.error.code });
+      res.json(diff);
+    }),
+  );
+
+  router.post(
+    "/workspace/git/stage",
+    asyncHandler(async (req, res) => {
+      const ws = resolveWorkspaceForCwd(req.body?.cwd, defaultCwd);
+      if (ws.error) return res.status(ws.error.status).json({ error: ws.error.error, code: ws.error.code });
+      const paths = normalizeGitRelPaths(req.body?.paths);
+      if (!paths) return res.status(400).json({ error: "无效的文件列表", code: "PATHS_INVALID" });
+      const action = req.body?.action === "unstage" ? "unstage" : "stage";
+      const resolved = await gitRepoRoot(ws.cwd);
+      if (resolved.error) return res.status(resolved.error.status).json({ error: resolved.error.error, code: resolved.error.code });
+      if (resolved.notRepo) return res.status(400).json({ error: "当前目录不是 Git 仓库", code: "NOT_GIT_REPO" });
+      const { repoRoot } = resolved;
+      let result;
+      if (action === "stage") {
+        result = await runGit(repoRoot, ["add", "--", ...paths]);
+      } else {
+        result = await runGit(repoRoot, ["reset", "-q", "HEAD", "--", ...paths]);
+        if (result.code !== 0) {
+          // Unborn HEAD: fall back to removing the paths from the index.
+          result = await runGit(repoRoot, ["rm", "-q", "--cached", "-r", "--ignore-unmatch", "--", ...paths]);
+        }
+      }
+      if (result.code !== 0) {
+        return res.status(400).json({ error: result.stderr.trim() || result.stdout.trim() || "git 操作失败", code: "GIT_FAILED" });
+      }
+      const status = await gitStatusFor(ws.cwd);
+      res.json({ ok: true, action, paths, status });
+    }),
+  );
+
+  router.post(
+    "/workspace/git/commit",
+    asyncHandler(async (req, res) => {
+      const ws = resolveWorkspaceForCwd(req.body?.cwd, defaultCwd);
+      if (ws.error) return res.status(ws.error.status).json({ error: ws.error.error, code: ws.error.code });
+      const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
+      if (!message) return res.status(400).json({ error: "请填写提交信息", code: "MESSAGE_REQUIRED" });
+      if (message.length > 5000) return res.status(400).json({ error: "提交信息过长", code: "MESSAGE_TOO_LONG" });
+      const resolved = await gitRepoRoot(ws.cwd);
+      if (resolved.error) return res.status(resolved.error.status).json({ error: resolved.error.error, code: resolved.error.code });
+      if (resolved.notRepo) return res.status(400).json({ error: "当前目录不是 Git 仓库", code: "NOT_GIT_REPO" });
+      const { repoRoot } = resolved;
+      const result = await runGit(repoRoot, ["commit", "-m", message]);
+      if (result.code !== 0) {
+        return res.status(400).json({
+          error: result.stderr.trim() || result.stdout.trim() || "git commit 失败",
+          code: "COMMIT_FAILED",
+          stdout: result.stdout,
+        });
+      }
+      const head = await runGit(repoRoot, ["log", "-1", "--format=%h%x00%s%x00%an%x00%cI"]);
+      const [hash, subject, author, date] = head.stdout.trim().split("\x00");
+      const status = await gitStatusFor(ws.cwd);
+      res.json({ ok: true, commit: { hash, subject, author, date }, status });
+    }),
+  );
+
+  // ── Workspace panel: streaming command terminal ─────────────────────────────
+  router.post(
+    "/workspace/exec",
+    asyncHandler(async (req, res) => {
+      const ws = resolveWorkspaceForCwd(req.body?.cwd, defaultCwd);
+      if (ws.error) return res.status(ws.error.status).json({ error: ws.error.error, code: ws.error.code });
+      const command = typeof req.body?.command === "string" ? req.body.command.trim() : "";
+      if (!command) return res.status(400).json({ error: "请输入命令", code: "COMMAND_REQUIRED" });
+      if (command.length > 8000) return res.status(400).json({ error: "命令过长", code: "COMMAND_TOO_LONG" });
+
+      const runId = newId("exec");
+      const shell = process.platform === "win32" ? process.env.ComSpec || "cmd.exe" : process.env.SHELL || "/bin/sh";
+      const args = process.platform === "win32" ? ["/d", "/s", "/c", command] : ["-lc", command];
+
+      res.status(200);
+      res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+      res.setHeader("Cache-Control", "no-cache, no-transform");
+      res.setHeader("Connection", "keep-alive");
+      res.setHeader("X-Accel-Buffering", "no");
+      res.flushHeaders?.();
+      res.setTimeout?.(0);
+
+      let closed = false;
+      let settled = false;
+      const send = (event, data) => {
+        if (closed || res.writableEnded || res.destroyed) return;
+        try {
+          res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+        } catch {
+          closed = true;
+        }
+      };
+
+      let child;
+      try {
+        child = spawn(shell, args, {
+          cwd: ws.cwd,
+          env: {
+            ...process.env,
+            TERM: "dumb",
+            NO_COLOR: "1",
+            FORCE_COLOR: "0",
+            GIT_TERMINAL_PROMPT: "0",
+            PAGER: "cat",
+            LANG: process.env.LANG || "en_US.UTF-8",
+          },
+          stdio: ["ignore", "pipe", "pipe"],
+          detached: process.platform !== "win32",
+        });
+      } catch (err) {
+        send("error", { runId, message: `无法启动终端：${err?.message || err}` });
+        if (!res.writableEnded) res.end();
+        return;
+      }
+
+      registerChildProcess(child, { group: process.platform !== "win32" });
+      execRuns.set(runId, child);
+      const startedAt = Date.now();
+      let outputChars = 0;
+      let truncated = false;
+      let timedOut = false;
+
+      const pushOutput = (event, chunk) => {
+        if (closed || settled || truncated) return;
+        const text = Buffer.isBuffer(chunk) ? chunk.toString("utf8") : String(chunk ?? "");
+        if (!text) return;
+        const remaining = EXEC_OUTPUT_LIMIT - outputChars;
+        if (text.length > remaining) {
+          if (remaining > 0) send(event, { runId, text: text.slice(0, remaining) });
+          outputChars = EXEC_OUTPUT_LIMIT;
+          truncated = true;
+          send("stderr", { runId, text: "\n…输出超过上限，后续内容已截断…\n" });
+          return;
+        }
+        outputChars += text.length;
+        send(event, { runId, text });
+      };
+
+      send("start", { runId, cwd: ws.cwd, command, startedAt, shell });
+      child.stdout?.on("data", (chunk) => pushOutput("stdout", chunk));
+      child.stderr?.on("data", (chunk) => pushOutput("stderr", chunk));
+
+      const finish = (payload) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        execRuns.delete(runId);
+        send("exit", { runId, durationMs: Date.now() - startedAt, truncated, timedOut, ...payload });
+        if (!res.writableEnded) {
+          try {
+            res.end();
+          } catch {
+            /* already closed */
+          }
+        }
+      };
+
+      const timer = setTimeout(() => {
+        timedOut = true;
+        send("stderr", { runId, text: "\n…执行超过 10 分钟，已终止…\n" });
+        killProcessGroup(child, "SIGTERM");
+        const killTimer = setTimeout(() => killProcessGroup(child, "SIGKILL"), 2_000);
+        killTimer.unref?.();
+      }, EXEC_TIMEOUT_MS);
+      timer.unref?.();
+
+      child.once("error", (err) => {
+        finish({ exitCode: null, signal: null, error: err?.message || String(err) });
+      });
+      child.once("close", (code, signal) => {
+        finish({ exitCode: code, signal: signal ?? null });
+      });
+      res.on("close", () => {
+        closed = true;
+        if (!settled) {
+          killProcessGroup(child, "SIGTERM");
+          const killTimer = setTimeout(() => killProcessGroup(child, "SIGKILL"), 1_500);
+          killTimer.unref?.();
+        }
+      });
+    }),
+  );
+
+  router.post(
+    "/workspace/exec/:runId/cancel",
+    asyncHandler(async (req, res) => {
+      const child = execRuns.get(req.params.runId);
+      if (!child) return res.json({ runId: req.params.runId, cancelled: false });
+      killProcessGroup(child, "SIGTERM");
+      const killTimer = setTimeout(() => killProcessGroup(child, "SIGKILL"), 1_500);
+      killTimer.unref?.();
+      res.json({ runId: req.params.runId, cancelled: true });
+    }),
+  );
+
+  // ── Workspace panel: real PTY terminal (xterm.js) ──────────────────────────
+  router.post(
+    "/workspace/pty",
+    asyncHandler(async (req, res) => {
+      const ws = resolveWorkspaceForCwd(req.body?.cwd, defaultCwd);
+      if (ws.error) return res.status(ws.error.status).json({ error: ws.error.error, code: ws.error.code });
+      const pty = loadNodePty();
+      if (!pty) {
+        return res.status(500).json({
+          error: `PTY 不可用：${nodePtyLoadError?.message || nodePtyLoadError || "node-pty 未安装"}`,
+          code: "PTY_UNAVAILABLE",
+        });
+      }
+      const { cols, rows } = clampPtySize(req.body?.cols, req.body?.rows);
+      const { shell, args } = ptyShellSpec();
+      const runId = newId("pty");
+      const env = {};
+      for (const [key, value] of Object.entries(process.env)) {
+        if (typeof value === "string") env[key] = value;
+      }
+      env.TERM = "xterm-256color";
+      env.COLORTERM = env.COLORTERM || "truecolor";
+      env.LANG = env.LANG || "en_US.UTF-8";
+      env.GIT_TERMINAL_PROMPT = env.GIT_TERMINAL_PROMPT || "0";
+      env.PAGER = env.PAGER || "cat";
+
+      let proc;
+      try {
+        proc = pty.spawn(shell, args, {
+          name: "xterm-256color",
+          cols,
+          rows,
+          cwd: ws.cwd,
+          env,
+        });
+      } catch (err) {
+        return res.status(500).json({ error: `无法启动终端：${err?.message || err}`, code: "PTY_SPAWN_FAILED" });
+      }
+
+      res.status(200);
+      res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+      res.setHeader("Cache-Control", "no-cache, no-transform");
+      res.setHeader("Connection", "keep-alive");
+      res.setHeader("X-Accel-Buffering", "no");
+      res.flushHeaders?.();
+      res.setTimeout?.(0);
+
+      let closed = false;
+      let settled = false;
+      const send = (event, data) => {
+        if (closed || res.writableEnded || res.destroyed) return;
+        try {
+          res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+        } catch {
+          closed = true;
+        }
+      };
+
+      const startedAt = Date.now();
+      const run = {
+        runId,
+        pty: proc,
+        cwd: ws.cwd,
+        cols,
+        rows,
+        startedAt,
+        kill: () => {
+          try {
+            proc.kill("SIGTERM");
+          } catch {
+            /* already gone */
+          }
+        },
+      };
+      ptyRuns.set(runId, run);
+      registerChildProcess({ pid: proc.pid, kill: () => run.kill() }, { group: false });
+
+      const heartbeat = setInterval(() => {
+        if (closed || settled || res.writableEnded || res.destroyed) return;
+        try {
+          res.write(": ping\n\n");
+        } catch {
+          /* stream closed */
+        }
+      }, PTY_HEARTBEAT_MS);
+      heartbeat.unref?.();
+
+      const finish = (payload) => {
+        if (settled) return;
+        settled = true;
+        clearInterval(heartbeat);
+        ptyRuns.delete(runId);
+        unregisterChildProcess(proc.pid);
+        send("exit", { runId, durationMs: Date.now() - startedAt, ...payload });
+        closed = true;
+        if (!res.writableEnded) {
+          try {
+            res.end();
+          } catch {
+            /* already closed */
+          }
+        }
+      };
+
+      send("start", { runId, cwd: ws.cwd, shell, pid: proc.pid, startedAt, cols, rows });
+      proc.onData((data) => {
+        if (!settled) send("data", { runId, data });
+      });
+      proc.onExit(({ exitCode, signal }) => {
+        finish({ exitCode: typeof exitCode === "number" ? exitCode : null, signal: signal ?? null });
+      });
+
+      res.on("close", () => {
+        closed = true;
+        clearInterval(heartbeat);
+        if (!settled) {
+          ptyRuns.delete(runId);
+          unregisterChildProcess(proc.pid);
+          run.kill();
+          const killTimer = setTimeout(() => {
+            try {
+              proc.kill("SIGKILL");
+            } catch {
+              /* already gone */
+            }
+          }, 1_500);
+          killTimer.unref?.();
+        }
+      });
+    }),
+  );
+
+  router.post(
+    "/workspace/pty/:runId/input",
+    asyncHandler(async (req, res) => {
+      const run = ptyRuns.get(req.params.runId);
+      if (!run) return res.status(404).json({ error: "终端会话不存在或已结束", code: "PTY_NOT_FOUND" });
+      const data = req.body?.data;
+      if (typeof data !== "string") return res.status(400).json({ error: "data is required", code: "DATA_REQUIRED" });
+      if (Buffer.byteLength(data, "utf8") > MAX_PTY_INPUT_BYTES) {
+        return res.status(413).json({ error: "输入内容过长", code: "INPUT_TOO_LARGE" });
+      }
+      try {
+        run.pty.write(data);
+      } catch (err) {
+        return res.status(409).json({ error: `写入终端失败：${err?.message || err}`, code: "PTY_WRITE_FAILED" });
+      }
+      res.json({ ok: true, runId: run.runId });
+    }),
+  );
+
+  router.post(
+    "/workspace/pty/:runId/resize",
+    asyncHandler(async (req, res) => {
+      const run = ptyRuns.get(req.params.runId);
+      if (!run) return res.status(404).json({ error: "终端会话不存在或已结束", code: "PTY_NOT_FOUND" });
+      const { cols, rows } = clampPtySize(req.body?.cols, req.body?.rows);
+      try {
+        run.pty.resize(cols, rows);
+        run.cols = cols;
+        run.rows = rows;
+      } catch (err) {
+        return res.status(409).json({ error: `调整终端尺寸失败：${err?.message || err}`, code: "PTY_RESIZE_FAILED" });
+      }
+      res.json({ ok: true, runId: run.runId, cols, rows });
+    }),
+  );
+
+  router.post(
+    "/workspace/pty/:runId/cancel",
+    asyncHandler(async (req, res) => {
+      const run = ptyRuns.get(req.params.runId);
+      if (!run) return res.json({ runId: req.params.runId, cancelled: false });
+      run.kill();
+      const runId = run.runId;
+      const killTimer = setTimeout(() => {
+        const still = ptyRuns.get(runId);
+        if (!still) return;
+        try {
+          still.pty.kill("SIGKILL");
+        } catch {
+          /* already gone */
+        }
+      }, 1_500);
+      killTimer.unref?.();
+      res.json({ runId, cancelled: true });
+    }),
+  );
+
   // ── GET /sessions/:id/files — `@` mention candidates in the workspace ─────
   router.get(
     "/sessions/:id/files",
@@ -2314,7 +3494,19 @@ export function registerAcpChatRoutes(
 
   return {
     size: () => live.size,
+    snapshots: () => [...live.values()].map((session) => session.snapshot()),
     stopAll: async () => {
+      for (const child of execRuns.values()) killProcessGroup(child, "SIGTERM");
+      execRuns.clear();
+      for (const run of ptyRuns.values()) {
+        run.kill();
+        try {
+          run.pty.kill("SIGKILL");
+        } catch {
+          /* already gone */
+        }
+      }
+      ptyRuns.clear();
       await Promise.allSettled([...live.values()].map((session) => session.stop()));
       live.clear();
     },

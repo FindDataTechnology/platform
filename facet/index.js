@@ -260,8 +260,16 @@ const rbacStore = createRbacStore({
     if (!rbacPool) throw new Error("RBAC 未配置 PG（facetPgUrl() 为空）");
     return rbacPool.query(sql, params);
   },
+  // 生产默认档：Agent/服务默认拒绝（FACET_RBAC_DEFAULT_EFFECT=allow 可显式退回）；
+  // 人类账号在中间件里始终默认放行，由登录/管理员组鉴权，显式 deny 策略仍可拦。
+  defaultEffect: process.env.FACET_RBAC_DEFAULT_EFFECT === "allow" ? "allow" : "deny",
 });
-registerRbacRoutes(app, { resolveUser, store: rbacStore });
+let acpChatRoutes = null;
+registerRbacRoutes(app, {
+  resolveUser,
+  store: rbacStore,
+  getSessionSnapshots: () => acpChatRoutes?.snapshots?.() ?? [],
+});
 app.use(rbacMiddleware({
   resolveUser,
   store: rbacStore,
@@ -611,7 +619,7 @@ const sessionRoutes = registerSessionRoutes(app, { resolveUser, dataRoot: DATA_R
 // Multi-harness ACP conversation surface (2026-12-24): #/chat runs on ACP with
 // a selectable harness (doubao / claude-code / codex / opencode …), streaming
 // markdown, thinking and tool trails, and cwd-scoped persisted sessions.
-const acpChatRoutes = registerAcpChatRoutes(app, { resolveUser, dataRoot: DATA_ROOT, rbac: acpChatRbac });
+acpChatRoutes = registerAcpChatRoutes(app, { resolveUser, dataRoot: DATA_ROOT, rbac: acpChatRbac });
 
 // Browser capability domain (openspec: facet-browser-capability-domain). The
 // broker is armed only when a Steel (or CDP) endpoint is configured; unset env

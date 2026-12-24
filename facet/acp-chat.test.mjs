@@ -12,6 +12,7 @@ import express from "express";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import {
   AcpChatSession,
   buildPromptBlocks,
@@ -801,6 +802,461 @@ test("routes: interactive permission approval, plan/usage persistence, rich tool
     assert.equal(contentRes.status, 200);
     assert.match(contentRes.headers.get("content-type") ?? "", /image\/png/);
     assert.deepEqual(Buffer.from(await contentRes.arrayBuffer()), png);
+  } finally {
+    await handle.stopAll();
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("workspace routes: tree, file read/write conflict, raw image, git status/diff/stage/commit, exec SSE", async () => {
+  const { root, workspace } = makeTempRoot();
+  fs.mkdirSync(path.join(workspace, "src"), { recursive: true });
+  fs.mkdirSync(path.join(workspace, "node_modules", "pkg"), { recursive: true });
+  fs.mkdirSync(path.join(workspace, ".git"), { recursive: true });
+  fs.writeFileSync(path.join(workspace, "README.md"), "hello workspace\n");
+  fs.writeFileSync(path.join(workspace, "src", "app.ts"), "export const answer = 42;\n");
+  fs.writeFileSync(path.join(workspace, "node_modules", "pkg", "index.js"), "ignored\n");
+  const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]);
+  fs.writeFileSync(path.join(workspace, "pixel.png"), png);
+  fs.writeFileSync(path.join(workspace, "vector.svg"), "<svg xmlns='http://www.w3.org/2000/svg'/>");
+  fs.writeFileSync(path.join(workspace, "blob.bin"), Buffer.from([0, 1, 2, 3, 255]));
+  const outside = path.join(root, "outside-secret.txt");
+  fs.writeFileSync(outside, "secret");
+  fs.symlinkSync(outside, path.join(workspace, "escape.txt"));
+
+  const app = express();
+  app.use(express.json());
+  const handle = registerAcpChatRoutes(app, {
+    resolveUser: (req) => (req.headers["x-test-user"] ? { email: String(req.headers["x-test-user"]) } : null),
+    dataRoot: path.join(root, "data"),
+    defaultCwd: workspace,
+    availableHarnesses: () => [],
+    log: SILENT,
+  });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const headers = { "content-type": "application/json", "x-test-user": "u@local" };
+  const qs = (params) => new URLSearchParams(params).toString();
+  const readExecSse = async (response) => {
+    const events = [];
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let idx = buf.indexOf("\n\n");
+      while (idx >= 0) {
+        const frame = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        let event = "message";
+        let data = "";
+        for (const line of frame.split("\n")) {
+          if (line.startsWith("event:")) event = line.slice(6).trim();
+          else if (line.startsWith("data:")) data += line.slice(5).trim();
+        }
+        if (data) events.push({ event, data: JSON.parse(data) });
+        idx = buf.indexOf("\n\n");
+      }
+    }
+    return events;
+  };
+  try {
+    assert.equal((await fetch(`${base}/api/acp-chat/workspace/tree?cwd=${encodeURIComponent(workspace)}`)).status, 401);
+
+    const tree = await (await fetch(`${base}/api/acp-chat/workspace/tree?${qs({ cwd: workspace })}`, { headers })).json();
+    const names = tree.entries.map((entry) => entry.name);
+    assert.ok(names.includes("src"));
+    assert.ok(names.includes("README.md"));
+    assert.ok(!names.includes("node_modules"), "node_modules must be skipped");
+    assert.ok(!names.includes(".git"), ".git must be skipped");
+    assert.equal(tree.entries[0].kind, "dir");
+    const subTree = await (await fetch(`${base}/api/acp-chat/workspace/tree?${qs({ cwd: workspace, path: "src" })}`, { headers })).json();
+    assert.deepEqual(subTree.entries.map((entry) => entry.path), ["src/app.ts"]);
+    const badTree = await fetch(`${base}/api/acp-chat/workspace/tree?${qs({ cwd: workspace, path: "../x" })}`, { headers });
+    assert.equal(badTree.status, 400);
+    assert.equal((await badTree.json()).code, "PATH_INVALID");
+
+    const readRes = await fetch(`${base}/api/acp-chat/workspace/file?${qs({ cwd: workspace, path: "README.md" })}`, { headers });
+    assert.equal(readRes.status, 200);
+    const read = await readRes.json();
+    assert.equal(read.kind, "text");
+    assert.equal(read.text, "hello workspace\n");
+    assert.equal(read.language, "markdown");
+    const originalMtime = read.mtimeMs;
+    const saveRes = await fetch(`${base}/api/acp-chat/workspace/file`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ cwd: workspace, path: "README.md", text: "hello edited\n", baseMtimeMs: originalMtime }),
+    });
+    assert.equal(saveRes.status, 200);
+    const saved = await saveRes.json();
+    assert.equal(fs.readFileSync(path.join(workspace, "README.md"), "utf8"), "hello edited\n");
+    assert.notEqual(saved.mtimeMs, originalMtime);
+    const conflict = await fetch(`${base}/api/acp-chat/workspace/file`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ cwd: workspace, path: "README.md", text: "stale write", baseMtimeMs: originalMtime }),
+    });
+    assert.equal(conflict.status, 409);
+    assert.equal((await conflict.json()).code, "FILE_CHANGED");
+    const escaped = await fetch(`${base}/api/acp-chat/workspace/file?${qs({ cwd: workspace, path: "escape.txt" })}`, { headers });
+    assert.equal(escaped.status, 403);
+    assert.equal((await escaped.json()).code, "PATH_OUTSIDE_WORKSPACE");
+    const binary = await (await fetch(`${base}/api/acp-chat/workspace/file?${qs({ cwd: workspace, path: "blob.bin" })}`, { headers })).json();
+    assert.equal(binary.kind, "binary");
+
+    const image = await (await fetch(`${base}/api/acp-chat/workspace/file?${qs({ cwd: workspace, path: "pixel.png" })}`, { headers })).json();
+    assert.equal(image.kind, "image");
+    assert.match(image.rawUrl, /^\/api\/acp-chat\/workspace\/raw\?/);
+    const rawRes = await fetch(`${base}${image.rawUrl}`, { headers });
+    assert.equal(rawRes.status, 200);
+    assert.match(rawRes.headers.get("content-type") ?? "", /image\/png/);
+    assert.match(rawRes.headers.get("content-security-policy") ?? "", /sandbox/);
+    assert.deepEqual(Buffer.from(await rawRes.arrayBuffer()), png);
+    const svgRaw = await fetch(`${base}/api/acp-chat/workspace/raw?${qs({ cwd: workspace, path: "vector.svg" })}`, { headers });
+    assert.equal(svgRaw.status, 400);
+    assert.equal((await svgRaw.json()).code, "UNSUPPORTED_PREVIEW");
+
+    // Git: initialise a repo inside a separate folder to test status/diff/stage/commit.
+    const repo = path.join(root, "repo");
+    fs.mkdirSync(repo, { recursive: true });
+    fs.mkdirSync(path.join(repo, "src"), { recursive: true });
+    const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
+    git("init", "-q");
+    git("config", "user.email", "test@local");
+    git("config", "user.name", "Test User");
+    fs.writeFileSync(path.join(repo, "tracked.txt"), "one\n");
+    git("add", "tracked.txt");
+    git("commit", "-q", "-m", "initial");
+    fs.writeFileSync(path.join(repo, "tracked.txt"), "one\nchanged\n");
+    fs.writeFileSync(path.join(repo, "new-file.txt"), "brand new\n");
+
+    const notRepo = await (await fetch(`${base}/api/acp-chat/workspace/git?${qs({ cwd: workspace })}`, { headers })).json();
+    assert.equal(notRepo.isRepo, false);
+    const statusRes = await fetch(`${base}/api/acp-chat/workspace/git?${qs({ cwd: repo })}`, { headers });
+    assert.equal(statusRes.status, 200);
+    const status = await statusRes.json();
+    assert.equal(status.isRepo, true);
+    assert.equal(status.repoRoot, fs.realpathSync(repo));
+    assert.equal(status.head.subject, "initial");
+    const byPath = new Map(status.files.map((file) => [file.path, file]));
+    assert.equal(byPath.get("tracked.txt").status, "M");
+    assert.equal(byPath.get("new-file.txt").status, "??");
+
+    const trackedDiff = await (await fetch(`${base}/api/acp-chat/workspace/git/diff?${qs({ cwd: repo, path: "tracked.txt" })}`, { headers })).json();
+    assert.match(trackedDiff.unstagedDiff, /\+changed/);
+    const untrackedDiff = await (await fetch(`${base}/api/acp-chat/workspace/git/diff?${qs({ cwd: repo, path: "new-file.txt" })}`, { headers })).json();
+    assert.match(untrackedDiff.untrackedDiff, /\+brand new/);
+
+    const staged = await fetch(`${base}/api/acp-chat/workspace/git/stage`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ cwd: repo, paths: ["tracked.txt"], action: "stage" }),
+    });
+    assert.equal(staged.status, 200);
+    const stagedBody = await staged.json();
+    assert.equal(stagedBody.status.files.find((file) => file.path === "tracked.txt").status, "M");
+    assert.equal(stagedBody.status.files.find((file) => file.path === "tracked.txt").index, "M");
+    const unstaged = await fetch(`${base}/api/acp-chat/workspace/git/stage`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ cwd: repo, paths: ["tracked.txt"], action: "unstage" }),
+    });
+    assert.equal(unstaged.status, 200);
+    const unstagedBody = await unstaged.json();
+    assert.equal(unstagedBody.status.files.find((file) => file.path === "tracked.txt").worktree, "M");
+
+    await fetch(`${base}/api/acp-chat/workspace/git/stage`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ cwd: repo, paths: ["tracked.txt", "new-file.txt"], action: "stage" }),
+    });
+    const emptyMessage = await fetch(`${base}/api/acp-chat/workspace/git/commit`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ cwd: repo, message: "   " }),
+    });
+    assert.equal(emptyMessage.status, 400);
+    assert.equal((await emptyMessage.json()).code, "MESSAGE_REQUIRED");
+    const commitRes = await fetch(`${base}/api/acp-chat/workspace/git/commit`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ cwd: repo, message: "workspace commit test" }),
+    });
+    assert.equal(commitRes.status, 200);
+    const commit = await commitRes.json();
+    assert.equal(commit.commit.subject, "workspace commit test");
+    assert.match(commit.commit.hash, /^[0-9a-f]{7,}/);
+    assert.equal(commit.status.files.length, 0);
+
+    // Exec SSE: stdout/stderr/exit, non-zero exit, cancel, validation.
+    const execOk = await fetch(`${base}/api/acp-chat/workspace/exec`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ cwd: repo, command: "printf out-ok; printf err-ok >&2; pwd" }),
+    });
+    assert.equal(execOk.status, 200);
+    assert.match(execOk.headers.get("content-type") ?? "", /text\/event-stream/);
+    const okEvents = await readExecSse(execOk);
+    assert.equal(okEvents[0].event, "start");
+    assert.equal(okEvents.at(-1).event, "exit");
+    assert.equal(okEvents.at(-1).data.exitCode, 0);
+    assert.match(okEvents.filter((e) => e.event === "stdout").map((e) => e.data.text).join(""), /out-ok/);
+    assert.match(okEvents.filter((e) => e.event === "stderr").map((e) => e.data.text).join(""), /err-ok/);
+    assert.match(okEvents.filter((e) => e.event === "stdout").map((e) => e.data.text).join(""), new RegExp(fs.realpathSync(repo).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+
+    const execFail = await fetch(`${base}/api/acp-chat/workspace/exec`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ cwd: repo, command: "echo boom; exit 3" }),
+    });
+    const failEvents = await readExecSse(execFail);
+    assert.equal(failEvents.at(-1).data.exitCode, 3);
+
+    const execEmpty = await fetch(`${base}/api/acp-chat/workspace/exec`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ cwd: repo, command: "  " }),
+    });
+    assert.equal(execEmpty.status, 400);
+    assert.equal((await execEmpty.json()).code, "COMMAND_REQUIRED");
+
+    const execSleep = await fetch(`${base}/api/acp-chat/workspace/exec`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ cwd: repo, command: "echo begin; sleep 15; echo never" }),
+    });
+    const reader = execSleep.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let runId = null;
+    let prefix = "";
+    while (!runId) {
+      const { done, value } = await reader.read();
+      assert.ok(!done, "sleep should not finish before cancel");
+      buffer += decoder.decode(value, { stream: true });
+      const match = /event: start\ndata: (\{.*\})\n\n/.exec(buffer);
+      if (match) {
+        runId = JSON.parse(match[1]).runId;
+        prefix = buffer.slice(match.index + match[0].length);
+      }
+    }
+    const startedCancel = Date.now();
+    const cancelRes = await fetch(`${base}/api/acp-chat/workspace/exec/${runId}/cancel`, { method: "POST", headers, body: "{}" });
+    assert.equal(cancelRes.status, 200);
+    assert.equal((await cancelRes.json()).cancelled, true);
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      prefix += decoder.decode(value, { stream: true });
+    }
+    assert.ok(Date.now() - startedCancel < 5_000, "cancel should stop sleep promptly");
+    assert.match(prefix, /event: exit/);
+    assert.ok(!prefix.includes("never"), "cancelled command must not run trailing echo");
+    const cancelAgain = await fetch(`${base}/api/acp-chat/workspace/exec/${runId}/cancel`, { method: "POST", headers, body: "{}" });
+    assert.equal((await cancelAgain.json()).cancelled, false);
+
+    // ── Workspace entry mutations: create file/dir, rename, delete ───────────
+    const entryPost = async (route, body) => {
+      const res = await fetch(`${base}/api/acp-chat/workspace/entry${route}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ cwd: workspace, ...body }),
+      });
+      return { status: res.status, body: await res.json() };
+    };
+    assert.equal((await entryPost("", { path: "missing/child.txt", kind: "file" })).body.code, "PARENT_NOT_FOUND");
+    const mkDir = await entryPost("", { path: "notes", kind: "dir" });
+    assert.equal(mkDir.status, 201);
+    assert.equal(mkDir.body.kind, "dir");
+    const mkFile = await entryPost("", { path: "notes/todo.md", kind: "file", content: "first line\n" });
+    assert.equal(mkFile.status, 201);
+    assert.equal(fs.readFileSync(path.join(workspace, "notes", "todo.md"), "utf8"), "first line\n");
+    const dupFile = await entryPost("", { path: "notes/todo.md", kind: "file" });
+    assert.equal(dupFile.status, 409);
+    assert.equal(dupFile.body.code, "ENTRY_EXISTS");
+    const gitProtected = await entryPost("", { path: ".git/hook.sh", kind: "file" });
+    assert.equal(gitProtected.status, 403);
+    assert.equal(gitProtected.body.code, "PROTECTED_PATH");
+    const outsideDir = path.join(root, "outside-dir");
+    fs.mkdirSync(outsideDir, { recursive: true });
+    fs.symlinkSync(outsideDir, path.join(workspace, "escape-dir"));
+    const escapeCreate = await entryPost("", { path: "escape-dir/pwn.txt", kind: "file" });
+    assert.equal(escapeCreate.status, 403);
+    assert.equal(escapeCreate.body.code, "PATH_OUTSIDE_WORKSPACE");
+    assert.ok(!fs.existsSync(path.join(outsideDir, "pwn.txt")));
+
+    const renameOk = await entryPost("/rename", { from: "notes/todo.md", to: "notes/done.md" });
+    assert.equal(renameOk.status, 200);
+    assert.equal(renameOk.body.to, "notes/done.md");
+    assert.ok(fs.existsSync(path.join(workspace, "notes", "done.md")));
+    assert.ok(!fs.existsSync(path.join(workspace, "notes", "todo.md")));
+    const renameExists = await entryPost("/rename", { from: "notes/done.md", to: "README.md" });
+    assert.equal(renameExists.status, 409);
+    const renameInto = await entryPost("/rename", { from: "notes", to: "notes/sub" });
+    assert.equal(renameInto.status, 400);
+    assert.equal(renameInto.body.code, "MOVE_INTO_SELF");
+    const renameGit = await entryPost("/rename", { from: "README.md", to: ".git/README.md" });
+    assert.equal(renameGit.status, 403);
+    const renameMissing = await entryPost("/rename", { from: "nope.txt", to: "nope2.txt" });
+    assert.equal(renameMissing.status, 404);
+
+    const deleteLink = await entryPost("/delete", { path: "escape.txt" });
+    assert.equal(deleteLink.status, 200);
+    assert.ok(!fs.existsSync(path.join(workspace, "escape.txt")), "deleting a symlink removes the link itself");
+    assert.equal(fs.readFileSync(outside, "utf8"), "secret", "symlink target outside workspace stays untouched");
+    const deleteFile = await entryPost("/delete", { path: "notes/done.md" });
+    assert.equal(deleteFile.status, 200);
+    assert.ok(!fs.existsSync(path.join(workspace, "notes", "done.md")));
+    const deleteAgain = await entryPost("/delete", { path: "notes/done.md" });
+    assert.equal(deleteAgain.status, 404);
+    fs.writeFileSync(path.join(workspace, "notes", "nested.txt"), "nested\n");
+    const deleteDir = await entryPost("/delete", { path: "notes" });
+    assert.equal(deleteDir.status, 200);
+    assert.ok(!fs.existsSync(path.join(workspace, "notes")));
+    const deleteGit = await entryPost("/delete", { path: ".git" });
+    assert.equal(deleteGit.status, 403);
+
+    // ── Git branches: list, create, checkout, validation ────────────────────
+    const branchList = await (await fetch(`${base}/api/acp-chat/workspace/git/branches?${qs({ cwd: repo })}`, { headers })).json();
+    assert.equal(branchList.isRepo, true);
+    assert.equal(branchList.current, branchList.branches.find((b) => b.current)?.name);
+    assert.ok(branchList.branches.some((b) => b.current));
+    const checkoutPost = async (branch, create = false) => {
+      const res = await fetch(`${base}/api/acp-chat/workspace/git/checkout`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ cwd: repo, branch, create }),
+      });
+      return { status: res.status, body: await res.json() };
+    };
+    const createBranch = await checkoutPost("feature/ui", true);
+    assert.equal(createBranch.status, 200);
+    assert.equal(createBranch.body.branch, "feature/ui");
+    assert.equal(createBranch.body.status.branch, "feature/ui");
+    assert.equal((await checkoutPost("feature/ui", true)).status, 409);
+    assert.equal((await checkoutPost("bad..name", false)).body.code, "BRANCH_INVALID");
+    assert.equal((await checkoutPost("-evilthen", false)).body.code, "BRANCH_INVALID");
+    assert.equal((await checkoutPost("no-such-branch", false)).status, 404);
+    const backToMain = await checkoutPost(branchList.current, false);
+    assert.equal(backToMain.status, 200);
+    assert.equal(backToMain.body.status.branch, branchList.current);
+    const branchesAfter = await (await fetch(`${base}/api/acp-chat/workspace/git/branches?${qs({ cwd: repo })}`, { headers })).json();
+    assert.ok(branchesAfter.branches.some((b) => b.name === "feature/ui" && !b.current));
+
+    // ── Real PTY terminal: input, cd persistence, resize, Ctrl-C, cancel ────
+    // Keep the user's shell for the app; tests pin /bin/sh so startup rc files
+    // don't add several seconds of nondeterministic latency.
+    const previousShell = process.env.SHELL;
+    process.env.SHELL = "/bin/sh";
+    assert.equal(
+      (await fetch(`${base}/api/acp-chat/workspace/pty`, { method: "POST", body: JSON.stringify({ cwd: repo }) })).status,
+      401,
+    );
+    const ptyRes = await fetch(`${base}/api/acp-chat/workspace/pty`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ cwd: repo, cols: 100, rows: 30 }),
+    });
+    assert.equal(ptyRes.status, 200);
+    assert.match(ptyRes.headers.get("content-type") ?? "", /text\/event-stream/);
+    const ptyReader = ptyRes.body.getReader();
+    const ptyDecoder = new TextDecoder();
+    let ptyBuffer = "";
+    let ptyText = "";
+    let ptyRunId = null;
+    let ptyExit = null;
+    const ptyEvents = [];
+    let ptyDone = false;
+    const ptyPump = (async () => {
+      try {
+        for (;;) {
+          const { done, value } = await ptyReader.read();
+          if (done) break;
+          ptyBuffer += ptyDecoder.decode(value, { stream: true });
+          let idx = ptyBuffer.indexOf("\n\n");
+          while (idx >= 0) {
+            const frame = ptyBuffer.slice(0, idx);
+            ptyBuffer = ptyBuffer.slice(idx + 2);
+            let event = "message";
+            let data = "";
+            for (const line of frame.split("\n")) {
+              if (line.startsWith("event:")) event = line.slice(6).trim();
+              else if (line.startsWith("data:")) data += line.slice(5).trim();
+            }
+            if (data) {
+              const parsed = { event, data: JSON.parse(data) };
+              ptyEvents.push(parsed);
+              if (event === "start") ptyRunId = parsed.data.runId;
+              else if (event === "data") ptyText += String(parsed.data.data ?? "");
+              else if (event === "exit") ptyExit = parsed.data;
+            }
+            idx = ptyBuffer.indexOf("\n\n");
+          }
+        }
+      } finally {
+        ptyDone = true;
+      }
+    })();
+    const waitPty = async (predicate, label, timeoutMs = 8000) => {
+      const started = Date.now();
+      while (!predicate()) {
+        if (Date.now() - started > timeoutMs) throw new Error(`PTY wait timeout: ${label}\n${ptyText.slice(-800)}`);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    };
+    const ptyPost = async (suffix, body) => {
+      const res = await fetch(`${base}/api/acp-chat/workspace/pty/${ptyRunId}${suffix}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      });
+      return { status: res.status, body: await res.json() };
+    };
+    await waitPty(() => Boolean(ptyRunId), "start event");
+    assert.equal(ptyEvents[0].event, "start");
+    assert.equal(ptyEvents[0].data.cwd, fs.realpathSync(repo));
+    assert.equal((await ptyPost("/input", { data: "printf 'MARK_A:%s\\n' \"$PWD\"\n" })).status, 200);
+    await waitPty(() => ptyText.includes(`MARK_A:${fs.realpathSync(repo)}`), "MARK_A with cwd");
+    await ptyPost("/input", { data: "cd src\n" });
+    await ptyPost("/input", { data: "printf 'MARK_B:%s\\n' \"$PWD\"\n" });
+    await waitPty(() => /MARK_B:.*\/src/.test(ptyText), "cd persisted across inputs");
+    await ptyPost("/input", { data: "stty size\n" });
+    await waitPty(() => ptyText.includes("30 100"), "initial pty size");
+    const resizeRes = await ptyPost("/resize", { cols: 120, rows: 40 });
+    assert.equal(resizeRes.status, 200);
+    assert.equal(resizeRes.body.cols, 120);
+    const beforeResizeCheck = ptyText.length;
+    await ptyPost("/input", { data: "stty size\n" });
+    await waitPty(() => ptyText.slice(beforeResizeCheck).includes("40 120"), "resized pty dimensions");
+    // Ctrl-C must interrupt a foreground sleep and return to the same shell.
+    const beforeInterrupt = ptyText.length;
+    await ptyPost("/input", { data: "sleep 15\n" });
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await ptyPost("/input", { data: "\x03" });
+    await ptyPost("/input", { data: "printf 'AFTER_%s\\n' 'INT'\n" });
+    await waitPty(() => ptyText.slice(beforeInterrupt).includes("AFTER_INT"), "Ctrl-C returns shell prompt", 4000);
+    assert.equal((await ptyPost("/input", { data: 123 })).body.code, "DATA_REQUIRED");
+    const cancelPty = await ptyPost("/cancel", {});
+    assert.equal(cancelPty.status, 200);
+    assert.equal(cancelPty.body.cancelled, true);
+    await Promise.race([ptyPump, new Promise((_, reject) => setTimeout(() => reject(new Error("pty stream did not close")), 6000))]);
+    assert.ok(ptyDone);
+    assert.equal(ptyExit?.runId, ptyRunId);
+    const cancelPtyAgain = await ptyPost("/cancel", {});
+    assert.equal(cancelPtyAgain.body.cancelled, false);
+    const missingPty = await fetch(`${base}/api/acp-chat/workspace/pty/pty-missing/input`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ data: "x" }),
+    });
+    assert.equal(missingPty.status, 404);
+    process.env.SHELL = previousShell;
   } finally {
     await handle.stopAll();
     await new Promise((resolve) => server.close(resolve));
