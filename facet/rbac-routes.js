@@ -29,6 +29,7 @@ import { mcpToolsForPrincipal, projectViews } from "../lib/rbac-projection.js";
 import { RESOURCE_CATALOG } from "../lib/rbac-resource-catalog.js";
 import { businessRouteCatalog, matchBusinessRoute } from "../lib/rbac-wire.js";
 import { aggregateSurface } from "../lib/rbac-surface-alarm.js";
+import { identityConfigFromEnv, verifyIdentityHeaders } from "../lib/rbac-identity.js";
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const METHOD_ACTION = {
@@ -347,6 +348,33 @@ export function createRbacStore({ query, defaultEffect = "allow" } = {}) {
  * x-facet-team-id），这是 us-rbac-role-inheritance 里 team 继承的入口。
  */
 export function principalFromRequest(req, resolveUser) {
+  // 可信身份凭证优先：验签通过的主体覆盖裸 header；凭证存在但验签失败/过期则
+  // fail-closed（标记 rbacIdentityError，由中间件/requireUser 回 401），绝不悄悄
+  // 回退到未签名的 x-facet-agent-id。无凭证时的旧 header 仍按显式开关收口：
+  // RBAC_IDENTITY_REQUIRE=1 时一律要求凭证（滚动上线期间默认 0 兼容旧客户端）。
+  const headerSource =
+    req.headers && typeof req.headers === "object"
+      ? req.headers
+      : {
+          "x-rbac-identity": req.get?.("x-rbac-identity"),
+          authorization: req.get?.("authorization"),
+        };
+  const verified = verifyIdentityHeaders(headerSource, identityConfigFromEnv());
+  if (!verified.ok) {
+    if (req && typeof req === "object") req.rbacIdentityError = { code: verified.code, error: verified.error };
+    return null;
+  }
+  if (verified.principal) {
+    const p = { ...verified.principal };
+    if (p.kind === "user" && typeof resolveUser === "function") {
+      const user = resolveUser(req);
+      if (!user?.email || String(user.email).toLowerCase() !== String(p.id).toLowerCase()) {
+        req.rbacIdentityError = { code: "RBAC_IDENTITY_MISMATCH", error: "身份凭证与登录会话不一致" };
+        return null;
+      }
+    }
+    return p;
+  }
   const agentId = req.get?.("x-facet-agent-id");
   if (agentId) {
     return {
@@ -418,6 +446,12 @@ export function rbacMiddleware({
     try {
       if (!shouldCheck(req)) return next();
       const principal = principalFromRequest(req, resolveUser);
+      // 身份凭证存在但非法/过期/缺失（严格模式）→ 401，不能当成匿名放过；
+      // 没有携带任何身份坐标的匿名请求仍交给各路由自己的登录/令牌鉴权处理。
+      if (req.rbacIdentityError) {
+        proceed = false;
+        return res.status(401).json({ error: "invalid identity credential", code: "RBAC_IDENTITY_INVALID", reasonCode: req.rbacIdentityError.code, reason: req.rbacIdentityError.error });
+      }
       // 没有可识别主体（匿名 / 服务间无会话调用）不在这里判死：各路由自己的
       // 登录/令牌鉴权负责 401，RBAC 只对认得出的主体裁决，避免把内部调用全误杀。
       if (!principal) return next();
@@ -548,8 +582,12 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null, ge
   };
   const requireUser = (req, res) => {
     const user = typeof resolveUser === "function" ? resolveUser(req) : null;
-    const agent = req.get?.("x-facet-agent-id");
-    if (!user?.email && !agent) {
+    const principal = principalFromRequest(req, resolveUser);
+    if (req.rbacIdentityError) {
+      res.status(401).json({ error: "invalid identity credential", code: "RBAC_IDENTITY_INVALID", reasonCode: req.rbacIdentityError.code, reason: req.rbacIdentityError.error });
+      return null;
+    }
+    if (!user?.email && !principal) {
       rejectAnonymous(res);
       return null;
     }

@@ -120,3 +120,13 @@
 2. **Runner MCP**：新增 `lib/rbac-runner-bridge.js` + 平台 `POST /api/runner-fleet/rbac/authorize`（runner bearer 门内）；`agent-runner/fleet-bridge.js` 的 `createRunnerFleetRbacAdapter` 把调用送回平台，身份取 `turn_token` 或 ACP 岗位头、按 `fleet_members.rbac` 编译策略并落 `fleet_rbac_decisions`；无身份/远端失败 fail-closed、list 投影、call 强制，`RUNNER_FLEET_RBAC=0` 回滚；`agent-runner/index.js` 默认注入。
 3. **验证**：`test/rbac-projection.test.mjs` 5/5、`test/rbac-runner-bridge.test.mjs` 3/3、`scripts/test-runner-fleet-rbac.mjs` 三跳 1/1、合跑 68/68、biome 0 错、前端 build 成功；临时 facet 3166 实测条件投影、平台 4898 实测 runner 端点鉴权与 fail-closed。
 4. **仍待**：公网/多租户入口可信身份凭证；生产发布等 cheap-7 恢复。
+
+## 2026-12-25 第七轮：规则层 P2 水准（可信身份凭证 + 离线重放 + 条件 UI 浏览器取证）
+
+用户「继续迭代吧，我希望尽快迭代到 p2 的水准」；按 fix 车道把规则层补齐到可接入领域基础设施的厚度：
+
+1. **可信身份凭证**：新增 `lib/rbac-identity.js`（`rbac1.<payload>.<hmac>`，HMAC-SHA256，默认 15min TTL/最大 24h，aud/过期/篡改/缺密钥 fail-closed）与 CLI `scripts/rbac-identity.mjs`；Facet `principalFromRequest`/`rbacMiddleware`/`requireUser`、`lib/rbac-mcp-adapter.js`、`server.js` MCP 注入接入验签。非法凭证 401 `RBAC_IDENTITY_INVALID` + `reasonCode`，不回退裸 header 或人类账号；`RBAC_IDENTITY_REQUIRE=1` 严格模式拒裸身份头（默认 0 兼容旧客户端滚动上线）。
+2. **规则层离线重放**：新增 `scripts/rbac-replay.mjs build|run|status` + 冻结语料 31 条（默认档/deny 优先/shadow/岗位收窄/四层交集/保存面校验/条件 fail-closed/双视图与 MCP 条件投影/撤销即时拒/身份凭证），落 `~/.facet/rbac/{replay-corpus,replay-latest,replay-history}`；`test/rbac-replay.test.mjs` 接 CI。
+3. **真浏览器条件 UI 验收**：新增 `scripts/browser-check-rbac-conditions.mjs`，`BROWSER_CONDITIONS_OK` 16 条 PASS（条件 JSON 录入→策略表显示条件→Agent 投影「· 条件」徽标→MCP 工具 `x-rbac-conditional`/`x-rbac-conditions`→撤销清理，pageerror=0，截图 `/tmp/rbac-conditions-browser.png`）。
+4. **验证**：RBAC+Runner+MCP 合跑 76/76；`RBAC_REPLAY_OK 31/31 (100%)`；本地临时 facet 3166 实测签名凭证 403 deny、非法凭证 401 BAD_SIGNATURE、严格模式裸头 401 RBAC_IDENTITY_REQUIRED、签名凭证 default-deny 403；蓝图 v7（10 故事）check 通过；`docs/rbac-rule-layer.md` 升 v1.2 补身份边界与重放章节。
+5. **仍待**：入口签发方（网关/平台）接入签票并切 `RBAC_IDENTITY_REQUIRE=1`；生产发布等 cheap-7 10:00 恢复。

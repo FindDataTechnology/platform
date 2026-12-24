@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 6
+version: 7
 updated: 2026-12-25
 
 vision: >-
@@ -291,6 +291,30 @@ user_stories:
         when: 成员以 turn_token（或 ACP 岗位头）调用 tools/call，以及 tools/list、无身份调用、条件不满足、远端裁决异常
         then: call 经 runner bearer 送回平台 /api/runner-fleet/rbac/authorize，按 fleet_members.rbac 编译策略（含 conditions）裁决并落 fleet_rbac_decisions；无身份或远端异常 fail-closed，被拒不转发到业务路由；list 无身份仅做工具面投影、不隐藏工具；RUNNER_FLEET_RBAC=0 可回滚
 
+  # 用户 2026-12-25：「继续迭代吧，我希望尽快迭代到 p2 的水准」。
+  # P2 水准 = 可信身份凭证（不再信任裸 header）+ 规则层离线重放（冻结语料/可回归/留档）。
+  - id: us-rbac-trusted-identity-replay
+    title: 可信身份凭证与规则层离线重放（规则层 P2）
+    as_a: r-owner
+    i_want: 公网/多租户入口用短期签名主体凭证代替裸身份头，规则层有一套冻结语料的离线重放，每次改动都能证明没有悄悄改坏裁决语义
+    so_that: 这套权限内核可以放心接入更多领域基础设施，而不是只在一台本机跑通
+    status: ready
+    roles: [r-owner, r-operator, r-agent]
+    domains: [yizuo-platform, erp]
+    acceptance:
+      - id: A1
+        given: 持有 `RBAC_IDENTITY_SECRET` 的入口为 agent/service 签短期凭证
+        when: "调用方携带 `x-rbac-identity` 或 `Authorization: Bearer rbac1.…` 访问，以及使用过期/篡改/受众不符/缺密钥的凭证"
+        then: "合法凭证还原主体坐标并按它裁决；非法凭证 fail-closed 返回 401 RBAC_IDENTITY_INVALID（带 reasonCode），绝不回退到未签名的 x-facet-agent-id；`RBAC_IDENTITY_REQUIRE=1` 时裸身份头一律 401"
+      - id: A2
+        given: Facet HTTP、MCP adapter、平台 MCP 注入共用同一套凭证校验
+        when: 带有效/无效签名凭证或裸身份头请求
+        then: 有效凭证优先且不回落人类账号；无效凭证不降级；默认开关兼容旧客户端，严格模式可一键收口；CLI `scripts/rbac-identity.mjs sign|verify|show` 可签发与验证
+      - id: A3
+        given: 冻结的 31 条规则层语料（裁决/条件/四层交集/投影/MCP/身份）
+        when: "`node scripts/rbac-replay.mjs build|run|status` 或 CI 运行 `test/rbac-replay.test.mjs`"
+        then: 全量命中期望（RBAC_REPLAY_OK 31/31），最新结果与历史留档 `~/.facet/rbac/`；规则层任何退化都会让重放失败
+
 history:
   - version: 1
     date: 2026-12-18
@@ -310,3 +334,6 @@ history:
   - version: 6
     date: 2026-12-25
     note: 统一权限内核 v1.1（规则层续作）：①双视图投影支持条件策略——条件 allow 不消失，标 conditional 并带出 conditions，无条件 deny 仍优先，岗位条件声明可收窄团队无条件 allow，MCP 工具带 x-rbac-conditional/x-rbac-conditions；②#/rbac 支持录入条件 JSON、显示策略条件与投影条件标记；③Runner 共享 MCP satellite host 接入 RBAC：新增 lib/rbac-runner-bridge.js 与 agent-runner/fleet-bridge.js createRunnerFleetRbacAdapter，平台挂 /api/runner-fleet/rbac/authorize（runner bearer 门内），身份只认服务端在飞回合 turn_token 或 ACP 岗位头，策略按 fleet_members.rbac 编译并落 fleet_rbac_decisions，无身份/远端异常 fail-closed，list 工具面投影、call 强制，RUNNER_FLEET_RBAC=0 回滚；agent-runner/index.js 注入 adapter 且恢复调度携带 adapter。验证：rbac-projection 5/5、rbac-runner-bridge 3/3、runner-fleet-rbac 三跳 1/1、RBAC+Runner+MCP 合跑 68/68、biome 0 错、facet/web build 成功；本地临时 facet 3166 实测条件策略投影 conditional-allow + MCP 工具 x-rbac-conditional；本地平台 4898 实测 /api/runner-fleet/rbac/authorize 无 bearer 401、无身份 call default-deny、无身份 list projectionOnly、空 body 400。仍待：公网/多租户入口可信身份凭证、生产发布（cheap-7 恢复后）。
+  - version: 7
+    date: 2026-12-25
+    note: 规则层 P2 水准（可信身份 + 离线重放）：①新增 lib/rbac-identity.js 短期签名主体凭证（rbac1.<payload>.<hmac>，HMAC-SHA256，默认 15 分钟/最大 24 小时，aud/过期/篡改/缺密钥 fail-closed），Facet principalFromRequest/rbacMiddleware/requireUser、MCP adapter 与平台 MCP 注入接入验签；非法/过期凭证统一 401 RBAC_IDENTITY_INVALID（带 reasonCode），不回退裸 header/人类账号；RBAC_IDENTITY_REQUIRE=1 严格模式可拒裸身份头，默认 0 兼容滚动上线；新增 scripts/rbac-identity.mjs sign|verify|show。②新增 scripts/rbac-replay.mjs（build/run/status）+ 冻结语料 31 条（默认档/deny 优先/shadow/岗位收窄/四层交集/保存面校验/条件 fail-closed/双视图与 MCP 条件投影/撤销即时拒/身份凭证），落 ~/.facet/rbac/{replay-corpus,replay-latest,replay-history}；test/rbac-replay.test.mjs 把重放接进 CI。③真浏览器验收 scripts/browser-check-rbac-conditions.mjs：BROWSER_CONDITIONS_OK 16 条 PASS（条件 JSON 录入→策略表条件展示→Agent 投影「· 条件」徽标→MCP 工具 x-rbac-conditional/x-rbac-conditions→撤销清理，pageerror=0，截图 /tmp/rbac-conditions-browser.png）。验证：RBAC+Runner+MCP 合跑 76/76；本地临时 facet 3166 实测签名凭证 403 deny、非法凭证 401 BAD_SIGNATURE、严格模式裸头 401 RBAC_IDENTITY_REQUIRED、签名凭证 default-deny 403；RBAC_REPLAY_OK 31/31 (100%)。仍待：生产发布（cheap-7 10:00 恢复后）；入口签发方（网关/平台）接入签票并切 RBAC_IDENTITY_REQUIRE=1。
