@@ -1,3 +1,0 @@
-{"at":"2026-12-23T08:58:21.687Z","userId":42,"amountUsd":"100.00","operation":"add","idempotencyKey":"push:topup:ord_mxzwhdgi_3e7e28b4ad"}
-{"at":"2026-12-23T08:58:21.716Z","userId":42,"amountUsd":"5.00","operation":"subtract","idempotencyKey":"push:refund:e2e-refund-1"}
-{"at":"2026-12-23T08:58:21.762Z","userId":43,"amountUsd":"20.00","operation":"add","idempotencyKey":"push:topup:ord_mxzwhdiu_5c247a3aea"}

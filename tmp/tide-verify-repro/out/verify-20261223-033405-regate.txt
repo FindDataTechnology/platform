@@ -1,8 +1,0 @@
-bl-add-payment-ledger-infrastructure--verify [running] → verdict block (missing: acceptance)
-  file-whitelist: pass — 1 path(s) outside derived scope — recorded, not blocking
-  ci: pass
-  acceptance: fail — 1 acceptance item(s) not pass: verify-verdict
-  openspec: pass
-  lint: pass
-  review row: already block (round 1) — no duplicate filed
-  blocked transition skipped: not_ready

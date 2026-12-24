@@ -1,9 +1,0 @@
-  ci branch point: recorded base f28c47ca8 drifted past the lane fork (not an ancestor of 7c0d4e8a3); judging the true branch point f0879f9ab
-bl-add-payment-ledger-infrastructure--verify [running] → verdict block (missing: acceptance)
-  file-whitelist: pass — 1 path(s) outside derived scope — recorded, not blocking
-  ci: pass
-  acceptance: fail — 1 acceptance item(s) not pass: verify-verdict
-  openspec: pass
-  lint: pass
-  review row: already block (round 1) — no duplicate filed
-  blocked transition skipped: not_ready
