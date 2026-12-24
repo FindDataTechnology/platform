@@ -41,7 +41,6 @@ import { registerTeamConsoleProxy } from "./team-console-proxy.js";
 import { registerMcpRegistryJson } from "./mcp-registry-json.js";
 import { registerMarketplaceJson } from "./marketplace-json.js";
 import { createFacetPairing, registerPairingRoutes, withAppBearer } from "./pairing.js";
-import { attachChatGatewayWs, registerChatGatewayHttpProxy } from "./chat-gateway-proxy.js";
 import { registerSameNamePublishGate } from "./publish-gate.js";
 import { registerStudioRoutes } from "./studio.js";
 import { configureWaveLedgerDb, getTask as ledgerGetTask, listTaskEvents as ledgerListTaskEvents } from "../lib/wave-ledger.js";
@@ -196,15 +195,6 @@ const app = express();
 installProcessGuards();
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
-// conversation-multi-agent-ux 2.4: facet's `#/chat` mounts 壹座's ChatPage,
-// whose socket + conversation REST live in the platform gateway (one cell per
-// user). Mount the relay BEFORE express.json() so proxied bodies stream
-// unparsed; inert when PLATFORM_INTERNAL_URL / MP_TOKEN_SECRET are unset.
-registerChatGatewayHttpProxy(app, {
-  resolveUser,
-  upstream: process.env.PLATFORM_INTERNAL_URL,
-  tokenSecret: process.env.MP_TOKEN_SECRET,
-});
 // add-packaged-skills D2: publishes may carry inline skill packages (~21MiB
 // manifests). This GLOBAL parser must allow it or the publish route's own
 // jsonLimit is shadowed — Express runs this one first.
@@ -968,13 +958,6 @@ function onListening() {
 // HOST is explicit when set (facet board pins 127.0.0.1); otherwise the historical
 // every-interface bind stays, and the identity fallback stays OFF with it.
 const server = HOST ? app.listen(PORT, HOST, onListening) : app.listen(PORT, onListening);
-// Same relay for the chat socket: root WS upgrade → platform gateway as the
-// authenticated facet user (session-eligible app bearer minted per request).
-attachChatGatewayWs(server, {
-  resolveUser,
-  upstream: process.env.PLATFORM_INTERNAL_URL,
-  tokenSecret: process.env.MP_TOKEN_SECRET,
-});
 
 // Signal shutdown (facet-local-board 2.4: "Ctrl-C 后端口释放"). The old handler
 // stopped the scheduler and the hosted sessions but never closed the socket，

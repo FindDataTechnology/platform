@@ -448,11 +448,7 @@ test.describe("AUTH_MODE=forward_auth", () => {
     // apiKeyEnv was resolved server-side and used as the bearer.
     expect(mock.lastChat.auth).toBe("Bearer test-remote-key");
     expect(mock.lastChat.body.model).toBe("mock-model");
-    // The remote fork now carries the platform system contract ahead of the
-    // user turn; the user prompt is still the tail of the request.
-    const msgs = mock.lastChat.body.messages;
-    expect(msgs.at(-1)).toMatchObject({ role: "user", content: "hi" });
-    expect(msgs.some((m) => m.role === "system")).toBe(true);
+    expect(mock.lastChat.body.messages[0].content).toBe("hi");
 
     // A second prompt carries the mirrored conversation: a fork has no
     // server-side session, so without this replay every turn starts from
