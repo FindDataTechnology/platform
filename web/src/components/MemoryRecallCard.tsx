@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 interface Props {
   // The fd-memory server-rendered digest block, verbatim (spec
@@ -32,7 +33,7 @@ export function MemoryRecallCard({ block }: Props) {
       data-testid="memory-recall-card"
       data-open={open ? "true" : "false"}
     >
-      <button
+      <Button variant="bare"
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
@@ -44,7 +45,7 @@ export function MemoryRecallCard({ block }: Props) {
         />
         <span className="shrink-0 font-medium text-foreground">{t("memoryRecall.title")}</span>
         {!open && summary && <span className="truncate">{summary}</span>}
-      </button>
+      </Button>
       {open && (
         <div className="whitespace-pre-line border-t border-border px-3 py-2 text-muted-foreground">
           {block}

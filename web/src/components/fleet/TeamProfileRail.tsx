@@ -8,6 +8,7 @@
 // 窄屏收起时内容保持挂载（CSS 隐藏而非卸载），所以展开后没有重新加载骨架。
 import { Component, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 
 class SectionBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -38,28 +39,28 @@ export function TeamProfileRail({ sections }: { sections: Record<RailSectionId, 
 
   return (
     <>
-      <button
+      <Button variant="bare"
         type="button"
         className={`order-1 mb-2 inline-flex h-8 w-full items-center justify-center rounded-md border border-border px-3 text-xs xl:hidden`}
         data-testid="team-profile-rail-open"
         onClick={() => setNarrowOpen(true)}
       >
         {t("fleets.rail.title")}
-      </button>
+      </Button>
       <aside
         data-testid="team-profile-rail"
         className={`${narrowOpen ? "fixed inset-y-0 right-0 z-40 flex w-[calc(100vw-8px)] max-w-full flex-col overflow-y-auto overflow-x-hidden border-l border-border bg-background p-3 shadow-xl" : "hidden"} order-3 shrink-0 xl:static xl:order-2 xl:flex xl:max-h-full xl:w-[320px] xl:flex-col xl:overflow-y-auto xl:overflow-x-hidden xl:border-l xl:border-border xl:p-3 xl:shadow-none`}
       >
         <div className="mb-2 flex items-center justify-between">
           <span className="text-sm font-semibold">{t("fleets.rail.title")}</span>
-          <button
+          <Button variant="bare"
             type="button"
             className="inline-flex h-7 items-center rounded-md border border-border px-2 text-xs xl:hidden"
             data-testid="team-profile-rail-close"
             onClick={() => setNarrowOpen(false)}
           >
             {t("common.close")}
-          </button>
+          </Button>
         </div>
         {order.map((id) => {
           const isCollapsed = collapsed.has(id);
@@ -69,7 +70,7 @@ export function TeamProfileRail({ sections }: { sections: Record<RailSectionId, 
               className="mb-3 border-t border-border pt-2 first:border-t-0"
               data-testid={`team-profile-section-${id}`}
             >
-              <button
+              <Button variant="bare"
                 type="button"
                 className="flex w-full items-center justify-between text-left text-xs font-medium text-muted-foreground"
                 aria-expanded={!isCollapsed}
@@ -78,7 +79,7 @@ export function TeamProfileRail({ sections }: { sections: Record<RailSectionId, 
               >
                 <span>{t(`fleets.rail.${id}`)}</span>
                 <span aria-hidden="true">{isCollapsed ? "+" : "−"}</span>
-              </button>
+              </Button>
               {!isCollapsed ? (
                 <div className="mt-2 min-w-0 space-y-2" data-testid={`team-profile-section-body-${id}`}>
                   <SectionBoundary

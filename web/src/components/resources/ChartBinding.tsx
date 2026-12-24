@@ -34,6 +34,7 @@ import {
   type RefreshObservation,
   type Resource,
 } from "@platform/core";
+import { Button } from "@/components/ui/button";
 
 type SeriesBinding = ChartBindingView & { seriesIndex: number };
 
@@ -189,7 +190,7 @@ export function ChartBindingBar({
         ) : null}
         <span className="ml-auto flex items-center gap-1.5">
           {binding.refreshable ? (
-            <button
+            <Button variant="bare"
               type="button"
               className="rounded-md border border-border px-2 py-0.5 hover:bg-muted disabled:opacity-50"
               onClick={() => void doRefresh()}
@@ -197,17 +198,17 @@ export function ChartBindingBar({
               data-testid="binding-refresh"
             >
               {busy ? t("resources.binding.refreshing") : t("resources.binding.refresh")}
-            </button>
+            </Button>
           ) : null}
-          <button
+          <Button variant="bare"
             type="button"
             className={`rounded-md border border-border px-2 py-0.5 hover:bg-muted ${timelineOpen ? "bg-primary/15" : ""}`}
             onClick={onTimeline}
             data-testid="binding-timeline-toggle"
           >
             {t("resources.binding.timeline")}
-          </button>
-          <button
+          </Button>
+          <Button variant="bare"
             type="button"
             className="rounded-md border border-border px-2 py-0.5 hover:bg-muted disabled:opacity-50"
             onClick={() => setUnbindOpen(true)}
@@ -215,7 +216,7 @@ export function ChartBindingBar({
             data-testid="binding-unbind"
           >
             {t("resources.binding.unbind")}
-          </button>
+          </Button>
           <ConfirmDialog
             open={unbindOpen}
             onOpenChange={setUnbindOpen}
@@ -234,7 +235,7 @@ export function ChartBindingBar({
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="text-muted-foreground">{t("resources.binding.periodLabel")}</span>
         {(["6m", "1y", "all"] as const).map((key) => (
-          <button
+          <Button variant="bare"
             key={key}
             type="button"
             className={`rounded-md px-2 py-0.5 ${
@@ -244,7 +245,7 @@ export function ChartBindingBar({
             data-testid={`binding-period-${key}`}
           >
             {t(`resources.binding.period.${key}`)}
-          </button>
+          </Button>
         ))}
         <span className="ml-auto text-muted-foreground" data-testid="binding-periods">
           {t("resources.binding.periodCount", { count: binding.periods })}
@@ -285,14 +286,14 @@ export function ChartBindPicker({ resource, onChanged }: { resource: Resource; o
 
   if (!open) {
     return (
-      <button
+      <Button variant="bare"
         type="button"
         className="mt-2 self-start rounded-md border border-dashed border-border px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
         onClick={() => setOpen(true)}
         data-testid="binding-bind-open"
       >
         {t("resources.binding.bindAction")}
-      </button>
+      </Button>
     );
   }
 
@@ -315,14 +316,14 @@ export function ChartBindPicker({ resource, onChanged }: { resource: Resource; o
     <div className="mt-2 rounded-md border border-border bg-muted/30 px-2 py-1.5 text-xs" data-testid="binding-picker">
       <div className="flex items-center gap-2">
         <span className="font-medium">{t("resources.binding.pickTitle")}</span>
-        <button
+        <Button variant="bare"
           type="button"
           className="ml-auto rounded-md border border-border px-2 py-0.5 hover:bg-muted"
           onClick={() => setOpen(false)}
           data-testid="binding-pick-cancel"
         >
           {t("resources.binding.cancel")}
-        </button>
+        </Button>
       </div>
       {candidates === null ? (
         <div className="mt-1 text-muted-foreground">{t("resources.loading")}</div>
@@ -343,7 +344,7 @@ export function ChartBindPicker({ resource, onChanged }: { resource: Resource; o
                   {t("resources.binding.pickPoints", { count: candidate.points })}
                 </span>
               ) : null}
-              <button
+              <Button variant="bare"
                 type="button"
                 className="shrink-0 rounded-md border border-border px-2 py-0.5 hover:bg-muted disabled:opacity-50"
                 onClick={() => void attach(index)}
@@ -352,7 +353,7 @@ export function ChartBindPicker({ resource, onChanged }: { resource: Resource; o
                 data-testid={`binding-pick-attach-${index}`}
               >
                 {t("resources.binding.attach")}
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
@@ -411,7 +412,7 @@ export function ChartTimeline({
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">{t("resources.binding.timelineTitle")}</span>
         {TIMELINE_FILTERS.map((entry) => (
-          <button
+          <Button variant="bare"
             key={entry.key}
             type="button"
             className={`rounded-md px-2 py-0.5 ${
@@ -421,10 +422,10 @@ export function ChartTimeline({
             data-testid={`timeline-filter-${entry.key}`}
           >
             {t(`resources.binding.window.${entry.key}`)}
-          </button>
+          </Button>
         ))}
         {activeAt ? (
-          <button
+          <Button variant="bare"
             type="button"
             className="ml-auto rounded-md bg-primary/15 px-2 py-0.5 text-primary"
             onClick={() => {
@@ -434,7 +435,7 @@ export function ChartTimeline({
             data-testid="timeline-back-to-current"
           >
             {t("resources.binding.backToCurrent")}
-          </button>
+          </Button>
         ) : null}
       </div>
 
@@ -488,7 +489,7 @@ export function ChartTimeline({
                 ) : null}
                 {stale && row.error ? <span className="text-destructive">{row.error}</span> : null}
                 {changed ? (
-                  <button
+                  <Button variant="bare"
                     type="button"
                     className="ml-auto rounded-md border border-border px-2 py-0.5 hover:bg-muted"
                     onClick={() => {
@@ -498,7 +499,7 @@ export function ChartTimeline({
                     data-testid="timeline-view-asof"
                   >
                     {t("resources.binding.viewAsOf")}
-                  </button>
+                  </Button>
                 ) : null}
               </li>
             );

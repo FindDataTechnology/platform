@@ -31,12 +31,15 @@ import {
   type Resource,
   type ResourceGroup,
 } from "@platform/core";
-import { showToast } from "@/components/ui/toast";
+import { showToast } from "@/components/ui/toast"
+import { Input } from "@/components/ui/input";;
 import { EChart } from "@/components/EChart";
 import { ChartBindingBar, ChartBindPicker, ChartTimeline } from "@/components/resources/ChartBinding";
 import JSZip from "jszip";
 import { useResourcesStore, type ResourceTimePreset, type ResourceTypeFilter } from "@/hooks/useResourcesStore";
 import { usePreviewStore } from "@/hooks/usePreviewStore";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 
 export interface ResourcesPageProps {
   send: (msg: ClientMessage) => void;
@@ -234,8 +237,7 @@ function ResourceCard({
           spec: resource-library-ui). */}
       {resource.type === "file" && onToggleSelect ? (
         <label className="mb-1 flex w-fit cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
-          <input
-            type="checkbox"
+          <Checkbox unstyled
             checked={Boolean(selected)}
             onChange={onToggleSelect}
             data-testid="resource-select"
@@ -251,7 +253,7 @@ function ResourceCard({
       <div className="flex flex-wrap items-start gap-2">
         {editing ? (
           <>
-            <input
+            <Input unstyled
               autoFocus
               className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1 text-sm"
               value={draft}
@@ -265,14 +267,14 @@ function ResourceCard({
               }}
               data-testid="resource-rename-input"
             />
-            <button
+            <Button variant="bare"
               className="rounded-md bg-primary px-2 py-1 text-xs text-primary-foreground disabled:opacity-50"
               onClick={() => void submitRename()}
               disabled={busy}
               data-testid="resource-rename-save"
             >
               {t("resources.actions.renameSave")}
-            </button>
+            </Button>
           </>
         ) : (
           <>
@@ -322,7 +324,7 @@ function ResourceCard({
         };
         return editingTags ? (
           <div className="mt-1 flex flex-wrap items-center gap-1" data-testid="resource-memory-row">
-            <input
+            <Input unstyled
               autoFocus
               value={tagsDraft}
               onChange={(ev) => setTagsDraft(ev.target.value)}
@@ -334,12 +336,12 @@ function ResourceCard({
               className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-0.5 text-xs"
               data-testid="resource-tag-input"
             />
-            <button type="button" className="inline-flex h-7 items-center rounded-md border border-border px-2 text-xs hover:bg-muted" onClick={() => void onSaveTags()} data-testid="resource-tag-save">
+            <Button variant="bare" type="button" className="inline-flex h-7 items-center rounded-md border border-border px-2 text-xs hover:bg-muted" onClick={() => void onSaveTags()} data-testid="resource-tag-save">
               {t("common.save")}
-            </button>
-            <button type="button" className="inline-flex h-7 items-center rounded-md px-2 text-xs text-muted-foreground hover:bg-muted" onClick={() => setEditingTags(false)} data-testid="resource-tag-cancel">
+            </Button>
+            <Button variant="bare" type="button" className="inline-flex h-7 items-center rounded-md px-2 text-xs text-muted-foreground hover:bg-muted" onClick={() => setEditingTags(false)} data-testid="resource-tag-cancel">
               {t("common.cancel")}
-            </button>
+            </Button>
           </div>
         ) : (
           <div className="mt-1 flex flex-wrap items-center gap-1" data-testid="resource-memory-row">
@@ -351,7 +353,7 @@ function ResourceCard({
             ))}
             {/* No memory service on this deployment: the gestures say so once
                 instead of failing on every click (the 503 rule lives in the store). */}
-            <button
+            <Button variant="bare"
               type="button"
               disabled={memoryOff}
               title={memoryOff ? t("memory.degraded.unavailable") : undefined}
@@ -360,8 +362,8 @@ function ResourceCard({
               data-testid="resource-remember"
             >
               {t("resources.memory.actions.remember")}
-            </button>
-            <button
+            </Button>
+            <Button variant="bare"
               type="button"
               disabled={memoryOff}
               title={memoryOff ? t("memory.degraded.unavailable") : undefined}
@@ -370,8 +372,8 @@ function ResourceCard({
               data-testid="resource-tier-toggle"
             >
               {tier === "canonical" ? t("resources.memory.actions.unpinCanonical") : t("resources.memory.actions.pinCanonical")}
-            </button>
-            <button
+            </Button>
+            <Button variant="bare"
               type="button"
               disabled={memoryOff}
               title={memoryOff ? t("memory.degraded.unavailable") : undefined}
@@ -380,7 +382,7 @@ function ResourceCard({
               data-testid="resource-tag-edit"
             >
               {t("resources.memory.actions.editTags")}
-            </button>
+            </Button>
           </div>
         );
       })()}
@@ -416,14 +418,14 @@ function ResourceCard({
                       minute: "2-digit",
                     })}
                   </span>
-                  <button
+                  <Button variant="bare"
                     type="button"
                     className="ml-auto inline-flex h-7 items-center rounded-md border border-primary/40 px-2"
                     onClick={() => void viewAsOf(null)}
                     data-testid="asof-return"
                   >
                     {t("resources.binding.backToCurrent")}
-                  </button>
+                  </Button>
                 </div>
               ) : null}
               <EChart option={displayed ?? option} />
@@ -434,7 +436,7 @@ function ResourceCard({
             </div>
           )
         ) : (
-          <button
+          <Button variant="bare"
             type="button"
             className="flex w-full items-center gap-2 rounded-md border border-border bg-background px-3 py-6 text-left hover:bg-muted"
             onClick={openFile}
@@ -446,7 +448,7 @@ function ResourceCard({
                 {[resource.fileMime, formatFileSize(resource.fileSize)].filter(Boolean).join(" · ")}
               </span>
             </span>
-          </button>
+          </Button>
         )}
       </div>
 
@@ -481,13 +483,13 @@ function ResourceCard({
           {resource.sessionTitle ?? ""}
         </span>
         {resource.sessionId && sessionExists ? (
-          <button
+          <Button variant="bare"
             className="inline-flex h-7 items-center rounded-md border border-border px-2 hover:bg-muted"
             onClick={jumpToSource}
             data-testid="resource-jump"
           >
             {t("resources.actions.jump")}
-          </button>
+          </Button>
         ) : null}
         {resource.type === "file" && fileUrl ? (
           <a
@@ -500,22 +502,22 @@ function ResourceCard({
           </a>
         ) : null}
         {!editing ? (
-          <button
+          <Button variant="bare"
             className="inline-flex h-7 items-center rounded-md border border-border px-2 hover:bg-muted"
             onClick={() => setEditing(true)}
             data-testid="resource-rename"
           >
             {t("resources.actions.rename")}
-          </button>
+          </Button>
         ) : null}
-        <button
+        <Button variant="bare"
           className="inline-flex h-7 items-center rounded-md border border-destructive/40 px-2 text-destructive hover:bg-destructive/10 disabled:opacity-50"
           onClick={() => setDeleteOpen(true)}
           disabled={busy}
           data-testid="resource-delete"
         >
           {t("resources.actions.delete")}
-        </button>
+        </Button>
         <ConfirmDialog
           testId="confirm-dialog"
           open={deleteOpen}
@@ -648,7 +650,7 @@ export function ResourcesPage({ send }: ResourcesPageProps) {
       actions={
         <div className="flex flex-wrap items-center gap-2">
               {FILTERS.map((filter) => (
-                <button
+                <Button variant="bare"
                   key={filter}
                   className={`inline-flex h-7 items-center rounded-md px-3 text-sm ${
                     typeFilter === filter
@@ -659,9 +661,9 @@ export function ResourcesPage({ send }: ResourcesPageProps) {
                   data-testid={`resources-filter-${filter}`}
                 >
                   {t(`resources.filter.${filter}`)}
-                </button>
+                </Button>
               ))}
-              <input
+              <Input unstyled
                 className="w-56 rounded-md border border-border bg-background px-3 py-1.5 text-sm"
                 placeholder={t("resources.search")}
                 value={searchInput}
@@ -677,7 +679,7 @@ export function ResourcesPage({ send }: ResourcesPageProps) {
           <div className="mt-3 flex flex-wrap items-center gap-2" data-testid="resources-tier-row">
             <span className="text-xs text-muted-foreground">{t("resources.memory.tier.label")}</span>
             {([null, ...TIERS] as const).map((tier) => (
-              <button
+              <Button variant="bare"
                 key={`tier-${tier ?? "all"}`}
                 className={`inline-flex h-7 shrink-0 items-center rounded-md px-2.5 text-xs ${
                   tierFilterState === tier ? "bg-primary/15 text-primary" : "text-muted-foreground hover:bg-muted"
@@ -686,13 +688,13 @@ export function ResourcesPage({ send }: ResourcesPageProps) {
                 data-testid={`resources-tier-${tier ?? "all"}`}
               >
                 {tier === null ? t("resources.memory.tier.all") : t(`resources.memory.tier.${tier}`)}
-              </button>
+              </Button>
             ))}
             {unionTags.length > 0 && (
               <>
                 <span className="ml-2 text-xs text-muted-foreground">{t("resources.memory.tags.label")}</span>
                 {unionTags.map((tag) => (
-                  <button
+                  <Button variant="bare"
                     key={`tag-${tag}`}
                     className={`inline-flex h-7 shrink-0 items-center rounded-md px-2 text-xs border ${
                       tagFilterState.includes(tag) ? "border-primary bg-primary/15 text-primary" : "border-border text-muted-foreground hover:bg-muted"
@@ -701,7 +703,7 @@ export function ResourcesPage({ send }: ResourcesPageProps) {
                     data-testid={`resources-tag-${tag}`}
                   >
                     {tag}
-                  </button>
+                  </Button>
                 ))}
               </>
             )}
@@ -714,7 +716,7 @@ export function ResourcesPage({ send }: ResourcesPageProps) {
             <span className="text-xs text-muted-foreground">{t("resources.time.label")}</span>
             <div className="flex max-w-full flex-nowrap gap-1 overflow-x-auto">
               {TIME_PRESETS.map((preset) => (
-                <button
+                <Button variant="bare"
                   key={preset}
                   className={`inline-flex h-7 shrink-0 items-center rounded-md px-2.5 text-xs ${
                     timePreset === preset
@@ -725,7 +727,7 @@ export function ResourcesPage({ send }: ResourcesPageProps) {
                   data-testid={`resources-time-${preset}`}
                 >
                   {t(`resources.time.${preset}`)}
-                </button>
+                </Button>
               ))}
             </div>
           </div>
@@ -739,7 +741,7 @@ export function ResourcesPage({ send }: ResourcesPageProps) {
                 const checked = groups.includes(group);
                 const count = facets[group] ?? 0;
                 return (
-                  <button
+                  <Button variant="bare"
                     key={group}
                     className={`inline-flex h-7 shrink-0 items-center rounded-md border px-2.5 text-xs ${
                       checked
@@ -754,7 +756,7 @@ export function ResourcesPage({ send }: ResourcesPageProps) {
                     data-count={count}
                   >
                     {t(`resources.group.${group}`)} ({count})
-                  </button>
+                  </Button>
                 );
               })}
             </div>
@@ -788,14 +790,14 @@ export function ResourcesPage({ send }: ResourcesPageProps) {
           <>
             {selectedIds.size > 0 && (
               <div className="mb-3 flex flex-wrap items-center gap-2" data-testid="resources-export-bar">
-                <button
+                <Button variant="bare"
                   className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                   onClick={() => void exportSelected()}
                   disabled={exporting}
                   data-testid="resources-export"
                 >
                   {exporting ? t("resources.exporting") : t("resources.export", { count: selectedIds.size })}
-                </button>
+                </Button>
                 <span className="text-xs text-muted-foreground">{t("resources.selectHint")}</span>
               </div>
             )}
@@ -813,14 +815,14 @@ export function ResourcesPage({ send }: ResourcesPageProps) {
             </div>
             {items.length < total ? (
               <div className="mt-4 flex justify-center">
-                <button
+                <Button variant="bare"
                   className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted disabled:opacity-50"
                   onClick={() => void loadMore()}
                   disabled={loadingMore}
                   data-testid="resources-load-more"
                 >
                   {t("resources.loadMore")}
-                </button>
+                </Button>
               </div>
             ) : null}
           </>

@@ -458,7 +458,7 @@ export function TeamsOverviewBoard({
           {/* View switch (2.2): cards ↔ formation; the choice persists. */}
           <span className="flex overflow-hidden rounded-md border border-border" data-testid="teams-view-mode">
             {(["cards", "formation"] as const).map((m) => (
-              <button
+              <Button variant="bare"
                 key={m}
                 type="button"
                 onClick={() => setViewPersisted(m)}
@@ -466,7 +466,7 @@ export function TeamsOverviewBoard({
                 className={`inline-flex h-7 items-center px-2 text-xs ${view === m ? "bg-primary/15 font-medium text-primary" : "text-muted-foreground hover:bg-muted"}`}
               >
                 {t(`agentTeams.overview.viewMode.${m}`)}
-              </button>
+              </Button>
             ))}
           </span>
           <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={onOpenManage} data-testid="teams-goto-manage">
@@ -511,7 +511,7 @@ export function TeamsOverviewBoard({
             const abnormal = isAbnormal(o, undefined);
             const fm = o?.formation;
             return (
-              <button
+              <Button variant="bare"
                 key={f.id}
                 type="button"
                 data-testid={`teams-formation-${f.id}`}
@@ -555,7 +555,7 @@ export function TeamsOverviewBoard({
                     </span>
                   ))}
                 </div>
-              </button>
+              </Button>
             );
           })}
         </div>
@@ -564,7 +564,7 @@ export function TeamsOverviewBoard({
         {cards.map(({ f, o, b }) => {
           const abnormal = isAbnormal(o, b);
           return (
-            <button
+            <Button variant="bare"
               key={f.id}
               type="button"
               data-testid={`teams-card-${f.id}`}
@@ -631,7 +631,7 @@ export function TeamsOverviewBoard({
                   ))}
                 </ul>
               ) : null}
-            </button>
+            </Button>
           );
         })}
       </div>

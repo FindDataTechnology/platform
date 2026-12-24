@@ -17,6 +17,7 @@ import { STARTER_TEAMS } from "@/lib/packGuides";
 import { AgentSpecSheet } from "@/components/packs/AgentSpecSheet";
 import { useCollapsibleRail } from "@/hooks/useCollapsibleRail";
 import { EMPTY_MARKET_FILTERS, filterVisiblePacks } from "@/components/packs/market-filter";
+import { Select } from "@/components/ui/select";
 
 // Agent-count buckets (agent-cluster-platform marketplace views): the spec's
 // "cluster size" filter, expressed over the count every pack carries — a
@@ -566,7 +567,7 @@ export function PackMarketView({
       {/* The rail's own open/closed control. Hidden below lg, where the rail
           does not exist (below lg the facets render inline and stay put). */}
       {rail && (
-        <button
+        <Button variant="bare"
           type="button"
           onClick={railCollapse.toggle}
           aria-expanded={!collapsible}
@@ -575,7 +576,7 @@ export function PackMarketView({
           className="mb-3 hidden h-8 items-center rounded-md border border-border px-3 text-xs text-foreground hover:bg-muted lg:inline-flex"
         >
           {collapsible ? t("packs.market.showFilters") : t("packs.market.hideFilters")}
-        </button>
+        </Button>
       )}
       <div
         data-testid="pack-filters"
@@ -604,7 +605,7 @@ export function PackMarketView({
           <Button variant="outline" size="sm" onClick={() => { writeFilters({ search }); void refresh(search); }}>
             {t("packs.market.search")}
           </Button>
-          <select
+          <Select unstyled
             value={sizeKey}
             onChange={(e) => setSizeKey(e.target.value)}
             aria-label={t("packs.market.agentSize")}
@@ -618,13 +619,13 @@ export function PackMarketView({
                   : t("packs.market.agentSizeAny")}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </div>
 
       {(facets || hasOfficialRows) && !collapsible && (
         <div className={rail ? "space-y-3" : "space-y-1.5 mb-3"} data-testid="pack-facets">
-          <button
+          <Button variant="bare"
             type="button"
             onClick={() => {
               const next = !filtersExpanded;
@@ -636,14 +637,14 @@ export function PackMarketView({
             className="mb-2 inline-flex h-8 items-center rounded-md border border-border px-3 text-xs text-foreground sm:hidden"
           >
             {t("packs.market.filterSummary", { count: activeFilterCount })}
-          </button>
+          </Button>
           <div className={filtersExpanded ? "" : "hidden sm:block"}>
           {/* Axis 1 · lines — always the full declared set, declared order, with
               counts. A zero-count line stays put and greys out: the strip is
               spatial memory, not a live projection of the current rows. */}
           <div className="flex flex-wrap gap-1.5" data-testid="pack-category-chips">
             {hasOfficialRows && (
-              <button
+              <Button variant="bare"
                 onClick={() => setOfficialFilter(!officialOnly)}
                 className={`inline-flex h-7 items-center rounded-full border px-2.5 text-xs transition-colors ${
                   officialOnly ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:text-foreground"
@@ -651,9 +652,9 @@ export function PackMarketView({
                 data-testid="pack-official-chip"
               >
                 {t("packs.market.official")}
-              </button>
+              </Button>
             )}
-            <button
+            <Button variant="bare"
               onClick={() => {
                 setCategory("");
                 setDomain("");
@@ -669,12 +670,12 @@ export function PackMarketView({
               data-testid="pack-category-chip-all"
             >
               {t("packs.market.allCategories")}
-            </button>
+            </Button>
             {(facets?.lines ?? []).map((line) => {
               const empty = line.count === 0;
               const active = category === line.word;
               return (
-                <button
+                <Button variant="bare"
                   key={line.slug}
                   onClick={() => {
                     setCategory(line.word);
@@ -694,7 +695,7 @@ export function PackMarketView({
                 >
                   {line.label}
                   <span className="ml-1 font-mono text-[10px] opacity-60">{line.count}</span>
-                </button>
+                </Button>
               );
             })}
           </div>
@@ -703,7 +704,7 @@ export function PackMarketView({
               表，所以两者不会漂移。零计数时不渲染 —— 「没有未归类」不是信息。 */}
           {unlinedCount > 0 && (
             <div className="flex flex-wrap items-center gap-1.5" data-testid="pack-unlined-row">
-              <button
+              <Button variant="bare"
                 onClick={() => {
                   const next = !unlined;
                   setUnlined(next);
@@ -719,7 +720,7 @@ export function PackMarketView({
               >
                 {t("packs.market.unlined")}
                 <span className="ml-1 font-mono text-[10px] opacity-60">{unlinedCount}</span>
-              </button>
+              </Button>
             </div>
           )}
           {/* Axis 2 · domains — non-zero values only, declared order. Rendered
@@ -728,7 +729,7 @@ export function PackMarketView({
             <div className="flex flex-wrap items-center gap-1.5" data-testid="pack-domain-chips">
               <span className="text-xs text-muted-foreground">{t("packs.market.domains")}</span>
               {(facets?.domains ?? []).map((d) => (
-                <button
+                <Button variant="bare"
                   key={d.slug}
                   onClick={() => {
                     const next = domain === d.slug ? "" : d.slug;
@@ -743,14 +744,14 @@ export function PackMarketView({
                 >
                   {d.label}
                   <span className="ml-1 font-mono text-[10px] opacity-60">{d.count}</span>
-                </button>
+                </Button>
               ))}
               {/* 领域轴的未归类档（pack-domain-taxonomy §3）。计数来自服务端的
                   `facets.unclassified`——不在前端用 total 减，因为领域是多值轴，
                   条目的多个 domain 会让求和重复计数。保留 slug 不在词表里，
                   标签走本地化 key（它不是词表项，服务端不给 label）。 */}
               {(facets?.unclassified?.count ?? 0) > 0 && (
-                <button
+                <Button variant="bare"
                   onClick={() => {
                     const next = domain === facets!.unclassified!.slug ? "" : facets!.unclassified!.slug;
                     setDomain(next);
@@ -765,7 +766,7 @@ export function PackMarketView({
                 >
                   {t("packs.market.unclassifiedDomain")}
                   <span className="ml-1 font-mono text-[10px] opacity-60">{facets?.unclassified?.count}</span>
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -812,7 +813,7 @@ export function PackMarketView({
                 const active = selectedAtlas?.key === row.key;
                 return (
                   <li key={row.key}>
-                    <button
+                    <Button variant="bare"
                       type="button"
                       onClick={() => setSelectedAtlasKey(row.key)}
                       aria-pressed={active}
@@ -834,7 +835,7 @@ export function PackMarketView({
                         )}
                         <Badge>{row.knownRole ? t("packs.market.atlasRole") : t("packs.market.atlasUnknown")}</Badge>
                       </span>
-                    </button>
+                    </Button>
                   </li>
                 );
               })}

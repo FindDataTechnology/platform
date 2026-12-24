@@ -282,14 +282,14 @@ export function BoardsPage() {
             {data.reason === "expired" ? t("board.unconnected.expiredBody") : t("board.unconnected.body", { title: data.title })}
           </p>
           {data.connectPath && (
-            <button
+            <Button variant="bare"
               type="button"
               data-testid="board-connect"
               onClick={() => navigate(data.connectPath!)}
               className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
             >
               {t("board.unconnected.connect")}
-            </button>
+            </Button>
           )}
         </div>
       ) : whollyUnderConstruction(data.blocks) ? (
@@ -509,7 +509,7 @@ function ListBlock({ block, onChanged }: ListBlockProps) {
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       {(row.rowActions ?? []).map((a) => (
-                        <button
+                        <Button variant="bare"
                           type="button"
                           key={a.id}
                           data-testid={`row-action-${a.id}`}
@@ -518,7 +518,7 @@ function ListBlock({ block, onChanged }: ListBlockProps) {
                           className="rounded-md border border-border bg-background px-2 py-1 text-xs hover:bg-muted disabled:opacity-50"
                         >
                           {proposing === key + a.id ? t("board.proposing") : a.label}
-                        </button>
+                        </Button>
                       ))}
                       {row.href && <OriginLink href={row.href} label={t("board.openOrigin")} small />}
                     </div>
@@ -535,7 +535,7 @@ function ListBlock({ block, onChanged }: ListBlockProps) {
       {((block.actions && block.actions.length > 0) || (block.links && block.links.length > 0)) && (
         <div className="mt-2 flex flex-wrap items-center gap-2 px-4 pb-3">
           {(block.actions ?? []).map((action) => (
-            <button
+            <Button variant="bare"
               type="button"
               key={action.id}
               data-testid={`block-action-${action.id}`}
@@ -544,7 +544,7 @@ function ListBlock({ block, onChanged }: ListBlockProps) {
               className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               {proposing === action.id ? t("board.proposing") : action.label}
-            </button>
+            </Button>
           ))}
           {(block.links ?? []).map((l) => (
             <OriginLink key={l.href} href={l.href} label={l.label} small />

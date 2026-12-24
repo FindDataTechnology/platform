@@ -1,0 +1,48 @@
+change: retire-mattermost-native-delivery
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: retire-mattermost-native-delivery
+    harness: doubao
+    files:
+      - lib/notification-channels/index.js
+      - lib/notification-channels/index.test.js
+      - lib/notification-router.js
+      - lib/notification-router.test.js
+      - lib/notify-mcp-tool.test.js
+      - lib/mattermost-notify.js
+      - lib/mattermost-notify.test.js
+      - lib/native-delivery-retirement.test.js
+    acceptance:
+      - id: native-delivery-channel-retirement
+        kind: command-succeeds
+        command: bash -c 'test ! -e lib/mattermost-notify.js && test ! -e lib/mattermost-notify.test.js && node --test lib/notification-channels/index.test.js lib/notification-router.test.js lib/notify-mcp-tool.test.js lib/native-delivery-retirement.test.js'
+        note: |
+          内置通道/路由/模块删除（真实源码断言，不连外部 IM）：
+          (A1) builtinChannels 顺序为 ["websocket","sse","inbox","email","webhook"]（或同集无 mattermost）；不含 mattermost；
+          (A2) resolveChannels: curator=["inbox","email"]、operator=["inbox","webhook"]、knowledge-curation=["inbox","email"]、default=["inbox","websocket"]；所有 profile/preset 均不含 mattermost；
+          (A3) lib/mattermost-notify.js 与 lib/mattermost-notify.test.js 文件不存在；lib/notification-channels/index.js、lib/notification-router.js textual 不含 mattermost（大小写不敏感）；无 import mattermost-notify；
+          (A4) handleNotify 使用 curator preset 时 routed.channels 与 delivery.channelId 均不含 mattermost（delivery 为 inbox/email 的预期 results）；
+          (A5) 通用 email/webhook 仍在 builtinChannels 中；未配置时仍返回 skipped 而不是成功。
+          负例（必须红）：只改注释不删 mattermost 注册/路由，或留下 lib/mattermost-notify.js → A1/A3 红。
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: retire-mattermost-native-delivery
+    needs: ["1.1"]
+    harness: doubao
+    files:
+      - lib/monitoring-adapter.js
+      - lib/monitoring-adapter.test.js
+    acceptance:
+      - id: monitoring-native-channels
+        kind: command-succeeds
+        command: bash -c '! grep -qi mattermost lib/monitoring-adapter.js && node --test lib/monitoring-adapter.test.js'
+        note: |
+          监控告警默认通道改成原生/通用通道（假 deliver，不连网）：
+          (A1) agent_stalled 触发时 deliver channels = ["inbox","email"]；agent_error_spike = ["inbox","email","webhook"]；memory_quota_exceeded = ["inbox"]；distillation_backlog 保持 ["inbox"]；
+          (A2) 全部规则 channels 含 inbox、不含 mattermost；在 env 无 MATTERMOST_WEBHOOK_URL 时 evaluate 不抛错；
+          (A3) lib/monitoring-adapter.js textual 不含 mattermost（大小写不敏感）；
+          (A4) 原有时序/抑制/配额断言仍绿（测试更新期望，不删除行为覆盖）。
+          负例（必须红）：告警规则仍含 mattermost 或把 inbox 去掉 → A1/A2 红。

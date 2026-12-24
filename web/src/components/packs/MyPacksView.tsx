@@ -168,9 +168,9 @@ export function MyPacksView() {
     return (
       <div className="bg-destructive/10 text-destructive px-4 py-3 rounded-md mb-4 space-y-1" data-testid="my-packs-error">
         <p>{error}</p>
-        <button type="button" className="text-sm text-destructive underline" onClick={() => void refresh()}>
+        <Button variant="bare" type="button" className="text-sm text-destructive underline" onClick={() => void refresh()}>
           {t("common.retry")}
-        </button>
+        </Button>
       </div>
     );
   }

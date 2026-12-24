@@ -51,6 +51,7 @@ import { registerMiscRoutes, registerStaticAndFallback } from "./server/routes/m
 import { registerLlmRoutes } from "./server/routes/llm.js";
 import { registerExtensionRoutes } from "./server/routes/extensions.js";
 import { registerChatHistoryRoutes } from "./server/routes/chat-history.js";
+import { registerChatMentionRoutes } from "./server/routes/chat-mentions.js";
 import { registerCustodyRoutes } from "./server/routes/custody.js";
 import { registerMarketingEventRoutes } from "./server/routes/marketing-events.js";
 import { registerTraceRoutes } from "./server/routes/trace.js";
@@ -415,6 +416,7 @@ registerGatewayTurnRoutes(app, ctx);
 registerLlmRoutes(ctx);
 registerExtensionRoutes(ctx);
 registerChatHistoryRoutes(ctx);
+registerChatMentionRoutes(ctx);
 registerCustodyRoutes(ctx);
 // 营销转化埋点（close-marketing-funnel）：两个事件 + 一个内部读数面。
 registerMarketingEventRoutes(ctx);

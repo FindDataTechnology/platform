@@ -4,6 +4,12 @@
 // user prompt from the LAST assistant turn. Also owns the outline rail
 // (add-chat-outline): a floating user-turn index over the transcript's right
 // edge whose entries jump to a turn via jumpToTurn.
+//
+// Fan-out (conversation-multi-agent-ux D5/D6): a single user turn may have
+// multiple assistant responses (one per @-mentioned role). Each assistant turn
+// carries a `roleTurnId`; turns with the same `roleTurnId` are the same role's
+// streaming continuation. Different `roleTurnId`s for the same user turn are
+// separate role cards — rendered independently, not merged.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Clock } from "lucide-react";
@@ -13,7 +19,8 @@ import { UserTurn } from "./UserTurn";
 import { AssistantTurn } from "./AssistantTurn";
 import { AssistantTurnKit } from "./AssistantTurnKit";
 import { chatKitComponentsEnabled } from "@/lib/chat-kit-flag";
-import type { ClientMessage } from "@platform/core";
+import type { ClientMessage, ChatTurn } from "@platform/core";
+import { Button } from "@/components/ui/button";
 
 interface Props {
   send: (m: ClientMessage) => void;
@@ -35,6 +42,40 @@ const WINDOW_STEP = 50;
 // Render-component switch (unify-outward §1.2). Read once at module scope so
 // one build has one shape; OFF keeps the store-bound AssistantTurn.
 const KIT_COMPONENTS = chatKitComponentsEnabled();
+
+type ChatUserTurn = Extract<ChatTurn, { role: "user" }>;
+type ChatAssistantTurn = Extract<ChatTurn, { role: "assistant" }>;
+
+/** Group turns into "conversation rounds": each user turn + its following assistant turns.
+ *  Assistant turns with no preceding user turn (leading turns in a windowed slice,
+ *  or turns injected by streaming/tool events) form an orphan round instead of
+ *  being dropped — dropping them made live runs invisible when the user turn
+ *  was outside the loaded window. */
+function groupTurnsIntoRounds(
+  turns: ChatTurn[],
+): Array<{ user: ChatUserTurn | null; assistants: ChatAssistantTurn[] }> {
+  const rounds: Array<{ user: ChatUserTurn | null; assistants: ChatAssistantTurn[] }> = [];
+  let currentUser: ChatUserTurn | null = null;
+  let currentAssistants: ChatAssistantTurn[] = [];
+  const flush = () => {
+    if (currentUser || currentAssistants.length > 0) {
+      rounds.push({ user: currentUser, assistants: currentAssistants });
+      currentUser = null;
+      currentAssistants = [];
+    }
+  };
+
+  for (const t of turns) {
+    if (t.role === "user") {
+      flush();
+      currentUser = t;
+    } else if (t.role === "assistant") {
+      currentAssistants.push(t);
+    }
+  }
+  flush();
+  return rounds;
+}
 
 export function Chat({ send, onPrefill }: Props) {
   const { t } = useTranslation();
@@ -132,6 +173,9 @@ export function Chat({ send, onPrefill }: Props) {
   const visibleCount = Math.min(windowSize, turns.length);
   const remaining = Math.max(hiddenCount, Math.max(0, transcriptTotal - visibleCount));
   const showLoadEarlier = transcriptHasMore || remaining > 0;
+
+  // Group visible turns into rounds for rendering (fan-out support).
+  const visibleRounds = useMemo(() => groupTurnsIntoRounds(visible), [visible]);
 
   // Last-of-role flags over the COMPLETE list (edit/regenerate target the
   // actual last turns even when earlier ones are windowed out) — one O(n)
@@ -264,7 +308,7 @@ export function Chat({ send, onPrefill }: Props) {
         ) : (
           <div className="mx-auto flex max-w-4xl flex-col gap-6">
             {showLoadEarlier && (
-              <button
+              <Button variant="bare"
                 type="button"
                 onClick={loadEarlier}
                 disabled={loadingEarlier}
@@ -272,37 +316,47 @@ export function Chat({ send, onPrefill }: Props) {
                 className="mx-auto rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
               >
                 {t("chat.loadEarlier", { count: remaining })}
-              </button>
+              </Button>
             )}
-            {visible.map((t, vi) => {
-              // Absolute index into the complete list — the last-of-role flags
-              // must keep targeting the true tail, not the window's edge.
-              const i = hiddenCount + vi;
-              const isLastUser = t.role === "user" && i === lastUserIndex;
-              const isLastAssistant = t.role === "assistant" && i === lastAssistantIndex;
+            {visibleRounds.map((round) => {
+              const userTurn = round.user;
+              const userAbsoluteIdx = userTurn ? turns.findIndex((t) => t.id === userTurn.id) : -1;
+              const isLastUser = userTurn ? userAbsoluteIdx === lastUserIndex : false;
+              const roundKey = userTurn?.id ?? round.assistants[0]?.id ?? "orphan-assistant";
               return (
-                <div key={t.id} id={`turn-${t.id}`}>
-                  {t.role === "user" ? (
-                    <UserTurn
-                      text={t.text}
-                      taskSummary={t.taskSummary}
-                      onEdit={isLastUser && !t.taskSummary ? () => onPrefill(t.text) : undefined}
-                    />
-                  ) : KIT_COMPONENTS ? (
-                    <AssistantTurnKit turn={t} />
-                  ) : (
-                    <AssistantTurn
-                      turn={t}
-                      onRegenerate={
-                        isLastAssistant && lastUserText
-                          ? () => {
-                              useChatStore.getState().submitPrompt(lastUserText, true);
-                              send({ type: "prompt", text: lastUserText });
-                            }
-                          : undefined
-                      }
-                    />
+                <div key={roundKey} className="flex flex-col gap-3">
+                  {userTurn && (
+                    <div id={`turn-${userTurn.id}`}>
+                      <UserTurn
+                        text={userTurn.text}
+                        taskSummary={userTurn.taskSummary}
+                        onEdit={isLastUser && !userTurn.taskSummary ? () => onPrefill(userTurn.text) : undefined}
+                      />
+                    </div>
                   )}
+                  {round.assistants.map((assistantTurn) => {
+                    const absoluteIdx = turns.findIndex((t) => t.id === assistantTurn.id);
+                    const isLastAssistant = absoluteIdx === lastAssistantIndex;
+                    return (
+                      <div key={assistantTurn.id} id={`turn-${assistantTurn.id}`}>
+                        {KIT_COMPONENTS ? (
+                          <AssistantTurnKit turn={assistantTurn} />
+                        ) : (
+                          <AssistantTurn
+                            turn={assistantTurn}
+                            onRegenerate={
+                              isLastAssistant && lastUserText
+                                ? () => {
+                                    useChatStore.getState().submitPrompt(lastUserText, true);
+                                    send({ type: "prompt", text: lastUserText });
+                                  }
+                                : undefined
+                            }
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               );
             })}
@@ -352,23 +406,23 @@ function QueuedBubble({
               })
             : t("chat.queuedIdle")}
         </span>
-        <button
+        <Button variant="bare"
           type="button"
           data-testid="queued-cancel"
           onClick={() => currentSessionId && send({ type: "stop_turn", id: currentSessionId })}
           className="rounded-full border border-border px-2 py-0.5 hover:bg-muted hover:text-foreground"
         >
           {t("chat.queuedCancel")}
-        </button>
+        </Button>
         {queued.waitingOn && (
-          <button
+          <Button variant="bare"
             type="button"
             data-testid="queued-preempt"
             onClick={() => send({ type: "stop_turn", id: queued.waitingOn!.id })}
             className="rounded-full border border-border px-2 py-0.5 hover:bg-muted hover:text-foreground"
           >
             {t("chat.queuedPreempt")}
-          </button>
+          </Button>
         )}
       </div>
     </div>

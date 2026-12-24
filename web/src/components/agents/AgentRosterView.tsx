@@ -39,6 +39,7 @@ import {
   type RosterRow,
 } from "@/lib/roster-view";
 import { cn } from "@/lib/utils";
+import { Table } from "@/components/ui/table";
 
 // The role's persona body, from the source that actually owns it. The catalog
 // is redacted; the pack manifest (via /api/mypacks) and the custom-preset row
@@ -227,7 +228,7 @@ export function AgentRosterView() {
         <EmptyState title={t("agents.roster.empty")} />
       ) : (
         <div className="overflow-x-auto rounded-md border border-border">
-          <table className="w-full text-sm" data-testid="agent-roster-table">
+          <Table unstyled className="w-full text-sm" data-testid="agent-roster-table">
             <thead>
               <tr className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
                 <th className="px-3 py-2">{t("agents.roster.colName")}</th>
@@ -332,7 +333,7 @@ export function AgentRosterView() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </div>
       )}
 

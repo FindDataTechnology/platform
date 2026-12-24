@@ -17,6 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import { showToast } from "@/components/ui/toast";
 import { refreshVoiceStatus, useVoice } from "@/hooks/useVoice";
 import { fetchVoiceCatalog, previewVoice, speechPlayer, updateVoiceConfig, VoiceError, type VoiceCatalog, type VoiceConfig } from "@/lib/voice";
+import { Select } from "@/components/ui/select";
 
 const FORMATS = ["mp3", "wav", "opus", "aac", "flac"];
 
@@ -169,7 +170,7 @@ export function VoiceCard({ isAdmin }: { isAdmin: boolean }) {
               <Label htmlFor="voice-tts-entry">{t("voiceCard.ttsVoice")}</Label>
               {isAdmin ? (
                 <div className="flex items-center gap-2">
-                  <select
+                  <Select unstyled
                     id="voice-tts-entry"
                     data-testid="voice-card-tts-voice"
                     value={selected ? `${selected.model}|${selected.voice}` : ""}
@@ -186,7 +187,7 @@ export function VoiceCard({ isAdmin }: { isAdmin: boolean }) {
                         {e.label} · {e.protocol}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                   <Button
                     variant="outline"
                     size="sm"
@@ -211,7 +212,7 @@ export function VoiceCard({ isAdmin }: { isAdmin: boolean }) {
             </div>
             <div className="flex flex-col gap-1">
               <Label htmlFor="voice-ttsFormat">{t("voiceCard.ttsFormat")}</Label>
-              <select
+              <Select unstyled
                 id="voice-ttsFormat"
                 data-testid="voice-card-tts-format"
                 value={draft?.ttsFormat ?? "mp3"}
@@ -224,7 +225,7 @@ export function VoiceCard({ isAdmin }: { isAdmin: boolean }) {
                     {f}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           </div>
           {error && (

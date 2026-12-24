@@ -14,6 +14,10 @@ import { useTranslation } from "react-i18next";
 import { useAppConfig, loadAppConfig } from "@/hooks/useAppConfig";
 import { LOCALE_DISPLAY_NAMES, SUPPORTED_LOCALES, type Locale } from "@/i18n/config";
 import type { LoginHeroEntry, LoginHeroLink } from "@/lib/login-hero";
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 
 const FIELDS = [
   { key: "companyName", labelKey: "settings.branding.companyName", hintKey: null },
@@ -138,7 +142,7 @@ export function BrandingSection() {
     <label className="flex flex-col gap-1.5">
       <span className="text-xs font-medium text-foreground">{t(labelKey)}</span>
       {textarea ? (
-        <textarea
+        <Textarea unstyled
           value={hero[key]}
           rows={4}
           data-testid={testid}
@@ -149,7 +153,7 @@ export function BrandingSection() {
           className={`${inputCls} resize-y`}
         />
       ) : (
-        <input
+        <Input unstyled
           type="text"
           value={hero[key]}
           maxLength={500}
@@ -175,7 +179,7 @@ export function BrandingSection() {
       {FIELDS.map(({ key, labelKey, hintKey }) => (
         <label key={key} className="flex flex-col gap-1.5">
           <span className="text-xs font-medium text-foreground">{t(labelKey)}</span>
-          <input
+          <Input unstyled
             type="text"
             value={values[key]}
             maxLength={200}
@@ -192,7 +196,7 @@ export function BrandingSection() {
       <div className="mt-2 flex flex-col gap-3 rounded-md border border-border p-4" data-testid="branding-hero">
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-xs font-medium text-foreground">{t("settings.branding.loginHero")}</span>
-          <select
+          <Select unstyled
             value={heroLocale}
             onChange={(e) => setHeroLocale(e.target.value as Locale)}
             data-testid="branding-hero-locale"
@@ -203,7 +207,7 @@ export function BrandingSection() {
                 {LOCALE_DISPLAY_NAMES[l]}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         <p className="text-xs leading-5 text-muted-foreground">{t("settings.branding.loginHeroHint")}</p>
         {heroField("title", "settings.branding.loginHeroTitle", "branding-hero-title", undefined)}
@@ -213,7 +217,7 @@ export function BrandingSection() {
         {heroField("links", "settings.branding.loginHeroLinks", "branding-hero-links", t("settings.branding.loginHeroLinksHint"), true)}
       </div>
       <div className="flex items-center gap-3">
-        <button
+        <Button variant="bare"
           type="button"
           onClick={() => void save()}
           disabled={status === "saving"}
@@ -221,7 +225,7 @@ export function BrandingSection() {
           className="w-fit rounded-md bg-primary-deep px-4 py-2 text-xs font-medium text-primary-foreground hover:bg-primary-deep/90 disabled:opacity-50"
         >
           {status === "saving" ? t("common.saving") : t("common.save")}
-        </button>
+        </Button>
         {status === "saved" && <span className="text-xs text-muted-foreground">{t("settings.branding.saved")}</span>}
         {status === "error" && (
           <span className="text-xs text-destructive" role="alert">

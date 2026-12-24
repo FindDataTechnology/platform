@@ -16,6 +16,7 @@ import { ZhiyuRoomClient, PollDriver } from "@platform/core";
 import { createEventSourceTransport } from "@/lib/zhiyu-room-transport";
 import { MessageBubble } from "@/components/chat-kit/MessageBubble";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Button } from "@/components/ui/button";
 
 interface EmbedSender {
   kind: "user" | "facade" | "agent" | "guest";
@@ -391,14 +392,14 @@ export function ZhiyuEmbedPage() {
           {mentionCandidates.length > 0 && (
             <div className="absolute bottom-full left-3 mb-1 w-64 rounded-md border bg-popover p-1 shadow-md">
               {mentionCandidates.map((a) => (
-                <button
+                <Button variant="bare"
                   key={a.display}
                   type="button"
                   className="block w-full rounded-md px-2 py-1 text-left text-sm hover:bg-muted"
                   onClick={() => completeMention(a.display)}
                 >
                   @{a.display} <span className="text-xs text-muted-foreground">{a.kind === "facade" ? "（分身）" : ""}</span>
-                </button>
+                </Button>
               ))}
             </div>
           )}

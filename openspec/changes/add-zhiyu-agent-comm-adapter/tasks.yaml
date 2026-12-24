@@ -1,0 +1,46 @@
+change: add-zhiyu-agent-comm-adapter
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: add-zhiyu-agent-comm-adapter
+    harness: doubao
+    files:
+      - gateway/zhiyu/comm-adapter.js
+      - gateway/zhiyu/index.js
+      - scripts/test-zhiyu-comm-adapter.mjs
+    acceptance:
+      - id: zhiyu-comm-projection-endpoint
+        kind: command-succeeds
+        command: node --test scripts/test-zhiyu-comm-adapter.mjs
+        note: |
+          智语网关 comm 投影路由（express + 临时 zhiyu store 夹具，不连网/不连 PG）：
+          (A1) POST /api/zhiyu/comm/rooms/:id/messages 使用 per-cell credential（x-cloud-gateway-secret）+ cellOwnerOf；无凭证 401；他租户 cell/owner 不匹配 403 且房间不新增行；不存在房间 404；ended 房间 409；缺 messageId/content 400；
+          (A2) 合法请求写 kind="agent" 行，meta.comm 含 messageId/threadId/from/form/refs，sender 是 kind=agent 成员；同一 messageId 第二次请求返回相同 seq 且 duplicate=true，房间 messagesAfter 行数不变；
+          (A3) 路由不调用 humanMessageHook / callAgent（注入 spy 断言 0 次），即不触发 agent 回合；
+          (A4) 找不到的房间/非法请求不抛 500，返回结构化 JSON error；
+          (A5) 普通 human 消息路由仍可用（同 gateway 启动后 POST /api/zhiyu/rooms/:id/messages 走原 authorize 路径可追加，投影失败不影响房间对话）。
+          负例（必须红）：去掉 owner 校验 → A1 红；改用普通 messageAppend 不带 clientMsgId 导致重复行 → A2 红；调用 humanMessageHook → A3 红。
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: add-zhiyu-agent-comm-adapter
+    needs: ["1.1"]
+    harness: doubao
+    files:
+      - lib/zhiyu-comm-adapter.js
+      - lib/zhiyu-comm-adapter.test.mjs
+      - scripts/zhiyu-comm-deliver.mjs
+      - scripts/test-zhiyu-comm-deliver.mjs
+    acceptance:
+      - id: zhiyu-comm-platform-adapter
+        kind: command-succeeds
+        command: node --test lib/zhiyu-comm-adapter.test.mjs scripts/test-zhiyu-comm-deliver.mjs
+        note: |
+          平台 adapter + CLI（fetch 注入/本地 HTTP stub，不连外网）：
+          (A1) roomIdFromRefs 只接受 zhiyu_room:<id>（忽略 task:/change: 等；多个取第一个；非法返回 null）；
+          (A2) buildZhiyuCommRequest：无 ref → {ok:false,skipped:"no_zhiyu_room_ref"}；缺 CELL_GATEWAY_SECRET/CELL_USER_EMAIL → skipped:"no_zhiyu_identity"；合法 → URL 以 /api/zhiyu/comm/rooms/<roomId>/messages 结尾，headers 含 x-cloud-gateway-secret/x-actor-email，body 含 messageId/threadId/from/content/form/refs；
+          (A3) deliverMessageToZhiyu：注入返回 500 / 网络抛错的 fetch → {ok:false,error} 不抛；成功 JSON → {ok:true,roomId,messageId,seq,duplicate}；
+          (A4) scripts/zhiyu-comm-deliver.mjs：临时 sqlite 写一条带 zhiyu_room:zyroom_1 ref 的消息，起本地 HTTP stub，子进程调用 CLI（带 --store 与 env）；stub 收到正确 POST，CLI exit 0 且 stdout JSON ok=true/delivery.roomId=zyroom_1；无 ref 消息 exit 1 且不发起请求；缺 id 参数 exit 2；
+          (A5) CLI/模块对不存在 message id、HTTP 失败输出结构化 JSON，不抛未捕获异常、不伪造成功。
+          负例（必须红）：无 room ref 也发起 fetch → A2/A4 红；HTTP 失败 throw → A3 红；CLI 无消息仍 exit 0 → A5 红。

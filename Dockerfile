@@ -413,6 +413,11 @@ COPY --chown=node:node --from=builder /app/scripts ./scripts
 # /app/product-blueprints/ — without this COPY the dashboard stories face
 # renders products=0 (2026-12-13: ledger read fine, blueprints absent).
 COPY --chown=node:node --from=builder /app/product-blueprints ./product-blueprints
+# Builder 建队认知面（add-bench-ontology-event-awareness 1.3）：Builder 种子与知验台
+# 本体说明被 persona 按路径引用（docs/bench-ontology-guide.md、docs/*.seed.json）。
+# 只带建队域这四份文件；不整目录 COPY docs/（registry-maintenance 等运维材料不进镜像）。
+COPY --chown=node:node --from=builder /app/docs/bench-ontology-guide.md /app/docs/fleet-architect.seed.json /app/docs/blueprint-architect.seed.json ./docs/
+COPY --chown=node:node --from=builder /app/docs/fleet-templates/team-builder-fleet.seed.json ./docs/fleet-templates/
 COPY --chown=node:node --from=builder /app/supervisor ./supervisor
 COPY --chown=node:node --from=builder /app/bootstrap ./bootstrap
 COPY --chown=node:node --from=builder /app/skills ./skills
