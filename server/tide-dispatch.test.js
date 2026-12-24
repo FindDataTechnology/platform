@@ -337,13 +337,13 @@ test("task.session event records facetSessionId, flotillaSessionId, acpSessionId
   const events = listTaskEvents("session-test");
   const sessionEvent = events.find((e) => e.kind === "task.session");
   assert.ok(sessionEvent, "task.session event must be recorded");
+  // 52debc44cf（tide-interrupted-task-resume A2）起只写非空 model/cost（且按已有
+  // task.session 去重补写）；无 evalCtx / 无 model/cost 时不再塞 null 占位。
   assert.deepEqual(sessionEvent.detail, {
     facetSessionId: "facet-abc123",
     flotillaSessionId: "flotilla-def456",
     acpSessionId: "acp-ghi789",
-    model: null,
     usage: { totalTokens: 1 },
-    cost: null,
   });
 });
 

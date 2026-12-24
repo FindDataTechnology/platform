@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 38
+version: 39
 updated: 2026-12-25
 vision: 任何人用自己的机器、一条命令起 facet-core，拿到的能力面与线上是同一份核心代码； 本地与线上只差一份插件清单，重要凭据与台账始终留在用户自己的存储里。
 problem: 本地与线上长期是两套实现：facet/index.js 在核心路径上直接 import registry-bridge， 本地 MCP 目录在运行期远程读我们的 registry；能力目录同样有两份实现（本地 market-catalog.json 静态文件 / 线上 registry 的 Python + MongoDB）；安装链路也分叉。 想自管的客户因此必须自建 fd-mcp-registry
@@ -755,7 +755,34 @@ allowlist:
 - file: facet/task-thread-replier.js
   text: "meta: { path: \"hosted\", sessionId: r.sessionId ?? null, harness: r.harness ?? null, durationMs },"
   class: doc-comment
+- file: facet/dashboard-routes.js
+  text: "//   anonymous/hosted→ 401 {error, loginUrl}"
+  class: doc-comment
+- file: facet/mobile-work-routes.js
+  text: "if (!byProject.has(id)) byProject.set(id, { project: id, hosted: false, machines: [], recent: [] });"
+  class: response-field
+- file: facet/mobile-work-routes.js
+  text: "entry.hosted = true;"
+  class: response-field
+- file: facet/mobile-work-routes.js
+  text: "const hostedProjects = [...new Set(nodes.flatMap((n) => n.projects ?? []))].sort();"
+  class: identifier
+- file: facet/mobile-work-routes.js
+  text: "const err = Object.assign(new Error(`no node hosts project '${project}'`), { code: \"project_unhosted\", hostedProjects });"
+  class: error-message
+- file: facet/mobile-work-routes.js
+  text: "if (code === \"project_unhosted\" || code === \"node_unavailable\" || code === \"project_node_offline\") {"
+  class: identifier
+- file: facet/mobile-work-routes.js
+  text: "return res.status(409).json({ ok: false, v: 1, code, error: err.message, hostedProjects: err.hostedProjects ?? undefined });"
+  class: response-field
+- file: facet/cli/work-commands.mjs
+  text: "\"                --projects '<json id→path>'              projects hosted here (env FACET_WORK_PROJECTS)\","
+  class: cli-help
 history:
+- version: 39
+  date: 2026-12-25
+  note: ac-oct-2 allowlist 补 facet work 多机/手机控制面（mobile-work-routes、work-commands CLI 帮助）与 dashboard-routes 注释的 8 处宿主词；判据本身未动。
 - version: 27
   date: 2026-12-15
   note: ac-oct-2 allowlist 补 tide-card-harness-routing 1.3 的 1 处宿主词（dispatch-policy 写面 write_face_hosted 403，与 role-prefs/task 写面同一条安全红线），判据本身未动。

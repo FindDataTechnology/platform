@@ -13,6 +13,14 @@ import {
   streamAcpTurn,
 } from "./acp-chat-client.ts";
 
+// 账本时间以本地时区渲染（outcomeDigestTime 用 getFullYear/getHours），CI 跑 UTC、
+// 本机跑 Asia/Shanghai：断言按同一本地格式化推导，避免时区写死导致快照假红。
+function localStamp(iso) {
+  const d = new Date(iso);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 test("parseSseBuffer splits frames across arbitrary chunk boundaries", () => {
   const first = 'event: delta\ndata: {"text":"你';
   const second = '好","blockId":"text-1"}\n\nevent: tool\ndata: {"block":{"id":"call-1","ok":true}}\n\n';
@@ -412,7 +420,8 @@ test("buildRuleReviewLedger groups rules, carries notes and never claims effecti
   assert.match(ledger, /共 3 项规则产出：已发布（生效中） 0 · 待确认 1 · 已确认（待发布，未生效） 1 · 已驳回 1/);
   assert.match(ledger, /## 已发布（生效中）（0）\n（无）/);
   assert.match(ledger, /## 待确认（1）[\s\S]*规则变更：a\.md · constraints\/a\.md/);
-  assert.match(ledger, /## 已确认（待发布，未生效）（1）[\s\S]*审阅：已确认（待发布，未生效） · reviewer@local · 2026-12-25 13:00 · 备注：与发布清单一致/);
+  assert.match(ledger, /## 已确认（待发布，未生效）（1）/);
+  assert.ok(ledger.includes(`审阅：已确认（待发布，未生效） · reviewer@local · ${localStamp("2026-12-25T05:00:00.000Z")} · 备注：与发布清单一致`), ledger);
   assert.match(ledger, /## 已驳回（1）[\s\S]*审阅：已驳回 · reviewer@local/);
   assert.match(ledger, /occurrence occ-confirmed/);
   assert.equal(ledger.includes("已生效\n"), false);
@@ -528,7 +537,7 @@ test("published rules: ledger groups them separately with publication info and d
   });
   assert.match(ledger, /共 2 项规则产出：已发布（生效中） 1 · 待确认 1 · 已确认（待发布，未生效） 0 · 已驳回 0/);
   assert.match(ledger, /## 已发布（生效中）（1）[\s\S]*规则：rbac\.md · constraints\/rbac\.md/);
-  assert.match(ledger, /发布：已发布（生效中） · owner@local · 2026-12-25 13:31 · 1 条 RBAC 策略/);
+  assert.ok(ledger.includes(`发布：已发布（生效中） · owner@local · ${localStamp("2026-12-25T05:31:00.000Z")} · 1 条 RBAC 策略`), ledger);
   assert.match(ledger, /RBAC 策略：rulepub:rulepub-abc123def456:deny-exec（deny\/enforce）/);
   assert.match(ledger, /审阅：已确认并发布 · reviewer@local/);
   assert.match(ledger, /## 待确认（1）[\s\S]*规则变更：pending\.md/);

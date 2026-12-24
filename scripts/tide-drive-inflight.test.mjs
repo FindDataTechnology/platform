@@ -127,10 +127,11 @@ test("真进程负例：活 runner（有 live 子进程）→ 判 in-flight，�
   }
 });
 
-test("接线：inFlight 走 runnerAliveForChange + probeRunnerLiveness + 告警字面量", () => {
+test("接线：僵尸探针函数保留；change 级 in-flight 守卫已按 P2 同 change 多卡并发收口移除", () => {
   const src = fs.readFileSync(new URL("./tide-drive.mjs", import.meta.url), "utf8");
   assert.match(src, /export function isZombieRunner/, "纯函数导出");
-  assert.match(src, /runningChanges\.has\(changeId\)\s*\|\|\s*runnerAliveForChange\(changeId\)/, "守卫接活性复核");
+  assert.match(src, /export function runnerAliveForChange/, "活性复核函数保留（runnerAliveForChange 独立可测）");
+  assert.doesNotMatch(src, /const inFlight =/, "change 级 in-flight 不再阻断派发（2eed94a68a P2 多卡并发）");
   assert.match(src, /pgrep", \["-P", String\(pid\)\]/, "子进程探针走 pgrep -P");
   assert.match(src, /ps", \["-o", "time=", "-p"/, "CPU 探针走 ps -o time=");
   assert.match(src, /tide drive: zombie runner \$\{pid\} for \$\{changeId\} — ignored/, "僵尸告警行");
