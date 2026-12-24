@@ -24,18 +24,21 @@ Bundle manifest 校验器（纯标准库，不依赖 jsonschema）。
 """
 from __future__ import annotations
 
+import datetime as _dt
 import json
 import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-DIGEST_RE = re.compile(r"^sha256:[a-f0-9]{64}$")
-VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9]+(\.[a-z0-9]+)*)?$")
+# 尾锚必须用 \Z：Python 的 `$` 同时匹配「串尾」与「末尾换行符之前」，
+# `"sha256:<64hex>\n"` / `"1.0.0\n"` / 时间戳尾带 `\n` 旧口径判绿（实测）。
+DIGEST_RE = re.compile(r"^sha256:[a-f0-9]{64}\Z")
+VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9]+(\.[a-z0-9]+)*)?\Z")
 # schema 写的是 `format: date-time`；旧口径只查字符串类型，`build_timestamp: ""` /
 # `"not a timestamp"` 都判绿（实测）。
 TIMESTAMP_RE = re.compile(
-    r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+    r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})\Z"
 )
 ROLES = {"infra", "core", "app", "fleet", "ops"}
 # design §2：reference.components 是闭集（law_db / law_catalog / guide_cases）
@@ -62,6 +65,21 @@ KNOWN_TOP_KEYS = set(TOP_REQUIRED) | {"pending_components", "$schema"}
 
 def _nonempty_str(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
+
+
+def _timestamp_problem(value: str) -> Optional[str]:
+    """格式 + 日历双重校验（schema `format: date-time`）。
+
+    旧口径只有正则形状校验：`2026-13-45T25:99:99Z` / `2026-02-30T00:00:00Z` 这类
+    不可能存在的日期时间同样 exit 0（实测）。形状对不代表是真实可复核的构建时刻。
+    """
+    if not TIMESTAMP_RE.match(value):
+        return "不符合 ISO 8601 date-time"
+    try:
+        _dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return "不是真实存在的日期/时间"
+    return None
 
 
 def validate(manifest: Any) -> Dict[str, Any]:
@@ -112,8 +130,12 @@ def validate(manifest: Any) -> Dict[str, Any]:
             errors.append(f"{key} 不得为 null（schema 要求非空字符串）")
         elif value is not None and not isinstance(value, str):
             errors.append(f"{key} 必须是字符串: {value!r}")
-        elif key == "build_timestamp" and isinstance(value, str) and not TIMESTAMP_RE.match(value):
-            errors.append(f"build_timestamp 不符合 ISO 8601 date-time: {value!r}")
+        elif key == "build_timestamp" and isinstance(value, str):
+            timestamp_problem = _timestamp_problem(value)
+            if timestamp_problem:
+                errors.append(
+                    f"build_timestamp {timestamp_problem}: {value!r}"
+                )
         elif key == "builder_version" and isinstance(value, str) and not value.strip():
             # 空构建器版本无法回答「哪个构建器产出这份 bundle」，与 build_timestamp 空串同型。
             errors.append("builder_version 不得为空（须为构建器版本/commit）")

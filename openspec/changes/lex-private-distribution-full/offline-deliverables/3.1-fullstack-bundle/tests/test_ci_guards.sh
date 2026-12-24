@@ -284,6 +284,34 @@ placeholder_warns="$(grep -c '镜像仍为构建期占位' <<<"${out}")"
 [[ ${rc} -eq 0 && "${placeholder_warns}" -eq 12 ]]
 check "template keeps all 12 placeholder images visible to the guard" $?
 
+# 20. compose 里一条 image 都没抽到（只有 secrets 段）：没有镜像可查不等于「镜像都锁了」。
+#     旧口径镜像循环 0 次、四条检查全绿 → PASSED exit 0（实测）；空 inventory 必须 FAIL。
+cat > "${TMP}/no-images.yaml" <<'YAML'
+services: {}
+secrets:
+  pg_password: {file: ./x}
+  minio_user: {file: ./x}
+  minio_password: {file: ./x}
+YAML
+out="$(bash "${SCRIPT}" "${TMP}/no-images.yaml" 2>&1)"; rc=$?
+[[ ${rc} -eq 1 ]] && grep -q '未从 compose 抽到任何 image' <<<"${out}"
+check "compose without any image is FAIL, not PASSED" $?
+
+# 21. 私有仓里的同名基础镜像未锁 digest：旧口径把 ccr/registry.local 算进「公共仓库」，
+#     `ccr.ccs.tencentyun.com/finddata/postgres:16` 落基础分支只 WARN 就 PASSED（实测）。
+cat > "${TMP}/ccr-infra-no-digest.yaml" <<'YAML'
+services:
+  db:
+    image: ccr.ccs.tencentyun.com/finddata/postgres:16
+secrets:
+  pg_password: {file: ./x}
+  minio_user: {file: ./x}
+  minio_password: {file: ./x}
+YAML
+out="$(bash "${SCRIPT}" "${TMP}/ccr-infra-no-digest.yaml" 2>&1)"; rc=$?
+[[ ${rc} -eq 1 ]] && grep -q '业务镜像未锁 @sha256 digest' <<<"${out}"
+check "private-registry infra-named image without digest is FAIL" $?
+
 echo "----"
 echo "shell_assertions=$((pass + fail)) failed=${fail}"
 [[ ${fail} -eq 0 ]]

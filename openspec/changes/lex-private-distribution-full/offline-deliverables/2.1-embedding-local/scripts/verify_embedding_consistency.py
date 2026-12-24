@@ -77,6 +77,20 @@ def _pick(record: Dict[str, Any], keys: Iterable[str]) -> Any:
     return None
 
 
+def _numeric_vector(vector: Any, context: str) -> List[float]:
+    """向量元素必须是真数字：bool 是 int 子类（True→1.0），"0.5" 也能 float()——
+    旧口径 `[float(x) for x in vector]` 把 `[true, false]` 收成 `[1.0, 0.0]`（实测），
+    坏形状的样本能算出 cosine=1.0 盖绿。"""
+    if not isinstance(vector, list):
+        raise ValueError(f"{context} 必须是数字数组")
+    out: List[float] = []
+    for i, x in enumerate(vector):
+        if isinstance(x, bool) or not isinstance(x, (int, float)):
+            raise ValueError(f"{context}[{i}] 必须是数字（收到 {x!r}）")
+        out.append(float(x))
+    return out
+
+
 def normalize_samples(raw: Any) -> List[Dict[str, Any]]:
     """接受 qdrant 导出格式或本脚本格式，统一成 {id, text, vector}。"""
     if not isinstance(raw, list):
@@ -91,6 +105,7 @@ def normalize_samples(raw: Any) -> List[Dict[str, Any]]:
         vector = _pick(record, VECTOR_KEYS)
         if not isinstance(vector, list) or not vector:
             raise ValueError(f"samples[{index}] 缺既有向量（{list(VECTOR_KEYS)} 之一）")
+        vector = _numeric_vector(vector, f"samples[{index}] 既有向量")
         # 字段优先级：`text` 出现了就用它（哪怕 0 / false / null 这类坏值），
         # 只有键缺失才看 `chunk_text`。旧口径用 `or` 串联，`text: 0` 会静默回退
         # 到同记录里的 chunk_text，坏字段被一份合法正文顶替、判据假绿。
@@ -103,7 +118,7 @@ def normalize_samples(raw: Any) -> List[Dict[str, Any]]:
             {
                 "id": str(identifier),
                 "text": text,
-                "vector": [float(x) for x in vector],
+                "vector": vector,
             }
         )
     return samples
@@ -112,7 +127,9 @@ def normalize_samples(raw: Any) -> List[Dict[str, Any]]:
 def normalize_candidates(raw: Any) -> Dict[str, List[float]]:
     """接受 {id: [vec]} 或 [{id, vector}] 两种格式。"""
     if isinstance(raw, dict):
-        return {str(k): [float(x) for x in v] for k, v in raw.items()}
+        return {
+            str(k): _numeric_vector(v, f"candidates[{k}]") for k, v in raw.items()
+        }
     if isinstance(raw, list):
         out: Dict[str, List[float]] = {}
         for index, record in enumerate(raw):
@@ -122,7 +139,7 @@ def normalize_candidates(raw: Any) -> Dict[str, List[float]]:
             vector = _pick(record, VECTOR_KEYS)
             if identifier is None or not isinstance(vector, list):
                 raise ValueError(f"candidates[{index}] 缺 id 或 vector")
-            out[str(identifier)] = [float(x) for x in vector]
+            out[str(identifier)] = _numeric_vector(vector, f"candidates[{index}].vector")
         return out
     raise ValueError("candidates 顶层必须是 object 或 array")
 

@@ -2271,7 +2271,8 @@
       "catalog": "素材目录",
       "domains": "领域方案",
       "recruitment": "招聘投递",
-      "mypacks": "我的图表"
+      "mypacks": "我的图表",
+      "rbac": "权限与决策"
     },
     "account": {
       "menuLabel": "账号",

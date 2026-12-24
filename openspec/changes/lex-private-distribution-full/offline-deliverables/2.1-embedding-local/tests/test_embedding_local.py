@@ -571,6 +571,20 @@ class TestCli(unittest.TestCase):
         with self.assertRaises(ValueError):
             consistency.normalize_samples([{"id": "x"}])
 
+    def test_boolean_or_string_vector_elements_are_rejected(self) -> None:
+        """`[true, false]` 被 float() 收成 `[1.0, 0.0]`：旧口径坏向量算出 cosine=1.0（实测）。"""
+        for vector in ([True, False], ["0.5", "0.5"], [1, True]):
+            with self.assertRaises(ValueError):
+                consistency.normalize_samples(
+                    [{"id": "x", "text": "正文", "existing_vector": vector}]
+                )
+            with self.assertRaises(ValueError):
+                consistency.normalize_candidates({"x": vector})
+            with self.assertRaises(ValueError):
+                consistency.normalize_candidates(
+                    [{"id": "x", "existing_vector": vector}]
+                )
+
 
 class FakeResponse:
     def __init__(self, payload):

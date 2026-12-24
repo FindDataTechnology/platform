@@ -69,6 +69,13 @@ def row_count(rows, table=None) -> int | None:
         return None
     if not rows or any(not isinstance(item.get("row_count"), int) or isinstance(item.get("row_count"), bool) for item in rows):
         return None
+    # table_name 是行的身份：缺失/空白/非字符串旧口径被 str() 成 "None" 或同 key 覆盖，
+    # 重复 table_name 时签名只看最后一行——第一行内容变了也能判「校验和一致」（实测）。
+    names = [item.get("table_name") for item in rows]
+    if any(not isinstance(name, str) or not name.strip() for name in names):
+        return None
+    if len(set(names)) != len(names):
+        return None
     if table is not None:
         for item in rows:
             if item.get("table_name") == table:
