@@ -74,6 +74,7 @@ const EXCLUDE_PATHS = new Set([
   "docs/facet-image.md",
   "docs/fix-log.md", // 内部修复日志：集群节点名/内网 IP/运维操作细节；同 handoff 一类 // 内部出片链文档：cluster node names (cheap-8) + internal registries (hkccr/ccr)，同 registry-maintenance.md 一类
   "docs/tide/special-flow-pack-dashboard-toolkit-2026-12-24.md", // 2026-12-24 特殊处置记录：内部路径/出片仓库名与集群名，同 docs/fix-log.md
+  "docs/tide/special-flow-agent-rbac-2026-12-24.md", // 2026-12-24 特殊处置记录（智能体 RBAC 发布）：内部路径/出片仓库名与集群名，同 docs/fix-log.md
   "openspec/specs/facet-image/spec.md", // 同上：出片链规则本身就是内部 registry 名（hkccr/tcr-relay/ccr）
   "scripts/probe-harness-adapter-live.mjs", // 内部运维探针：default tailnet IP (100.64.0.8)；同 handoff 文件一类
   "docs/registry-retirement-ledger.md", // internal ops ledger: names production nodes (cheap-8/cheap-1) and退役顺位

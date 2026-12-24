@@ -1,0 +1,67 @@
+# 2026-12-24 特殊处置：智能体 RBAC（权限管理 + 权限管理与 API 分层）
+
+## 为什么有这次处置
+
+用户 12-18 规划的「智能体权限管理 + 传统业务代码接入 + AI 生成 CRUD + packs 权限 +
+本地目录读改权限 + 权限管理与 API 分层」只以蓝图 `product-blueprints/agent-rbac.yaml`
+（七→八故事全 `ready`）存在，代码侧没有任何裁决面；12-24 用户明确「这块很重要、马上要用」，
+授权**直接接手，走 Tide 特殊处置（fix 车道 + paas-release），不派波次**，并要求「全部都做」。
+
+处置口径见 `docs/development-lanes.md` §十：不建波次、不写 Tide task 台账；记账走
+`docs/fix-log.md` 一行 + 本文件 + change 归档 / `next.md` / 蓝图 history；上线走
+`paas-release` 全链路并留 in-pod 实证。
+
+## 落地内容（8 条故事）
+
+| 故事 | 实现 | 读面 / 写面 |
+|---|---|---|
+| us-rbac-unified-decision | `lib/rbac-decision.js`：纯函数裁决点（deny 优先、未知 action fail-closed、缺入参不抛、策略不缓存→撤销即时生效、`*`/`prefix:*`/精确模式、shadow 只记不拦、`decisionRecord` 统一 schema） | `POST /api/rbac/decide`（经 `facet/rbac-routes.js`）/ `POST /api/rbac/authorize` |
+| us-rbac-role-inheritance | `lib/rbac-roles.js`：`role` 主体、`<teamId>:<roleId>`、团队授权只减不增；`POST /api/rbac/policies` 保存期对拍，越界 400 `ROLE_OUT_OF_TEAM_SCOPE` | `GET /api/rbac/role-scope` |
+| us-rbac-pack-layering | `lib/rbac-toolface.js`：packs ∩ 团队 ∩ 岗位 ∩ 装包组门（取交集非并集）；`patternMatchesTool` / `effectiveToolFace` / `requiredGroupsGate` | `POST /api/rbac/toolface` |
+| us-rbac-local-directory | `lib/rbac-directory.js`：fs 路径归一、ro→[read]、rw→[read,update]、默认拒绝；`facet/acp-chat.js` `#fsGate`（read 走 `fs/read_text_file`、write 走 `fs/write_text_file`，拒时回 `-32001` 不读写文件）+ `permissionSurfaceStatus` 如实呈现「无权限请求面→未生效」 | `POST /api/rbac/dir-check` |
+| us-rbac-business-api | `lib/rbac-business-api.js`：资源 `api:<service>/<action>`、`decideBusinessAction`、`createFacetAuthzClient(defaultEffect:"deny")`、`businessApiGate`；`POST /api/rbac/authorize` 默认 fail-closed 并落决策 | `POST /api/rbac/authorize` |
+| us-rbac-crud-generation | `lib/rbac-crud-gen.js`：资源 `crud:<name>`、动作 list→read / create→create / modify→update / delete→delete、每动作走唯一 `decide()`、归属不符 403 `RBAC_OWNER_DENIED`、无角色表 | 生成路由源码（`generateCrudRouterSource`） |
+| us-rbac-immediate-audit | 策略/决策 PG 面：`rbac_policies`（软删）+ `rbac_decisions`；`rbacMiddleware` 拦 `/api` 写方法（默认档 allow、`mode=shadow` 只记录、`enforce` 才拦，800ms 熔断 30s）；`#/rbac` 可见面（策略/决策/投影/档位） | `#/rbac`、`GET/POST /api/rbac/policies`、`GET /api/rbac/decisions` |
+| us-rbac-api-projection | `lib/rbac-resource-catalog.js` + `lib/rbac-projection.js`：同一策略投影人类的「后台视图」与 Agent 的「能力视图」（资源×动作+schema；MCP 工具只从能力视图生成） | `GET /api/rbac/views`、`/api/rbac/mcp-tools`、`/api/rbac/catalog` |
+
+## 代码与验证证据
+
+- 代码：origin/main `a4a6bbbc77`（六切片；地基在 `de5678041d`）；公开快照 `1dafaf72`（`FindDataTechnology/platform`）。
+- 单测：`node --test test/rbac-*.test.mjs` → 29/29；`node --test facet/acp-chat.test.mjs` → 6/6。
+- 本地运行态（`127.0.0.1:3155` + 真 PG `tide`）：`/tmp/rbac-e2e2.mjs` → 16 PASS / 0 FAIL
+  （建 enforce deny → 403 `RBAC_DENIED` → 决策记录 → 撤销 → 放行，跑完清理自造策略）。
+- 真浏览器：`openspec/changes/archive/2026-12-24-agent-rbac-decision-point/notes/browser-check-rbac.mjs`
+  → `BROWSER_CHECK_OK` 17 条 PASS（`#/rbac` 深链、建/撤策略、档位切换、投影面板、决策过滤、
+  `pageerror=0`；截图 `/tmp/rbac-browser-check.png`）。
+- 蓝图：`node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml`
+  → `OK — 8 story(ies), version 3`。
+
+## 发布与线上实证（paas-release 特殊流程）
+
+1. 出片：公开仓快照 `1dafaf72` → `image` / `facet-image` 均 success；
+   铸 tag `law-bench/platform:sha-1dafaf7`（digest `sha256:bdd9df18…`）与
+   `law-bench/facet:facet-1dafaf7`（digest `sha256:f01d3ec8…`）。
+2. relay 回灌：cheap9 `tcr-relay.log` 两条 OK（`facet-1dafaf7 (124s)`、`sha-1dafaf7 (5s)`）；
+   `skopeo inspect --creds` 两镜像 digest 与 hkccr 一致（bump 前硬门）。
+3. GitOps：`fd-infra-deploy` commit `c6679f3c`（`origin/main`）滚 5 份清单
+   （facet / platform / platform-demo / agent-runner-c / agent-runner-serving）→ gitee 镜像 → ArgoCD hard refresh。
+4. 线上（fd-prod）实证：
+   - `deploy/facet` 1/1 Running，镜像 `ccr.ccs.tencentyun.com/law-bench/facet:facet-1dafaf7`（cheap-8）。
+   - in-pod：`/app/lib/rbac-*.js` 8 个模块全在、`/app/facet/rbac-routes.js` 在、`facet/index.js` 含 18 处 rbac 引用；
+     前端 `/app/facet/web/dist/assets/index-*.js` 含「视图投影」与 `/api/rbac/{policies,decisions,views,mcp-tools}`；
+     `curl /api/rbac/views` → 401（路由已挂、登录门在前；对照未知路径 404）；
+     `node --input-type=module` 在 pod 里 import `/app/lib/rbac-decision.js`：`ACTIONS=read,create,update,delete,call`、
+     deny 默认档裁决可用。
+   - 未完成面（与代码无关的基础设施阻断）：`deploy/platform` 与 `deploy/agent-runner-c` 钉在 `cheap-7`，
+     该节点 NotReady 且旧 pod 卡 `Terminating`，新 pod 无法生成/调度（上一轮 17:42 滚动起持续 Pending，本次照实记录）；
+     `deploy/platform` 的整片镜像（`Dockerfile`）还缺 `facet/rbac-routes.js` 拷贝，已由 `e0dcdc5d73` 在 main 补上，
+     待下一次 snapshot 出片后再滚；`agent-runner-serving` 本次跟着滚了新镜像（Recreate，拉 platform 整片较慢，发布后核过再更新此处）。
+
+## Tide 侧记账
+
+- change `agent-rbac-decision-point` 已 `openspec archive` 为
+  `openspec/changes/archive/2026-12-24-agent-rbac-decision-point/`（含 `next.md`）。
+- 蓝图 `product-blueprints/agent-rbac.yaml` 升 v3（history 记第三轮全量落地与证据）；
+  未手改 story `status`（Tide board 判词按台账，fix 车道无 task.gate，不伪造 verified）。
+- `docs/fix-log.md` 记一行（第一轮 + 第二轮 + 本次发布/浏览器取证）。
+- 本次不新增 Tide 常规流程定义；Tide 泵仍按 18 槽位并发运行。
