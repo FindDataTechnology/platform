@@ -76,6 +76,7 @@ const EXCLUDE_PATHS = new Set([
   "openspec/specs/facet-image/spec.md", // 同上：出片链规则本身就是内部 registry 名（hkccr/tcr-relay/ccr）
   "scripts/probe-harness-adapter-live.mjs", // 内部运维探针：default tailnet IP (100.64.0.8)；同 handoff 文件一类
   "docs/registry-retirement-ledger.md", // internal ops ledger: names production nodes (cheap-8/cheap-1) and退役顺位
+  "docs/registry-retirement-evidence-2026-12-24.md", // registry-retirement-closeout 证据档案：节点名/tailnet IP/私有仓名，与 registry-retirement-ledger.md 同类
   "docs/supply-store-cutover-runbook.md", // spine cutover ops runbook: fd-infra-deploy paths, cluster node names, gitee remotes (add-supply-store-unification)
   "docs/explore-wanxing-cockpit-projection.md", // internal explore report: cites fd-infra-deploy manifests and internal registry wiring
   "docs/spider-heal-pack.md", // spider-heal pack ops manual (sub2api keys, mesh dsn)
@@ -1194,6 +1195,10 @@ function main() {
           // 2026-12-23 实测：只进 EXCLUDE_PATHS 不够——旧快照 3608e3de 里已有一份，
           // additive restore 把它原样带回来，shard6 ERR_MODULE_NOT_FOUND + shard4 孤儿 import 照红。
           "scripts/test-tide-merge-queue-preview-ci.mjs",
+          // retire-mattermost-native-delivery 已在私有主干删除这两个文件；旧公开
+          // 基座里仍有副本，additive restore 会把它们带回来，A3「模块已删除」立刻红。
+          "lib/mattermost-notify.js",
+          "lib/mattermost-notify.test.js",
         ]);
         const restore = dels.filter((d) => !DROP_FROM_BASE.has(d));
         const dropped = dels.filter((d) => DROP_FROM_BASE.has(d));
