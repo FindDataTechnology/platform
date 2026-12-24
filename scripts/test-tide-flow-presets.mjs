@@ -10,6 +10,7 @@ import {
   flowSelectionFromChangeRow,
   flowTemplateById,
   selectTideFlowTemplate,
+  summarizeFlowSelections,
 } from "../lib/tide-flow-templates.js";
 import {
   flowMain,
@@ -118,4 +119,24 @@ test("tide flow CLI renders list/show JSON without touching PG", async () => {
   const badLogs = [];
   assert.equal(await flowMain(["show", "tide-nope"], { log: (s) => badLogs.push(s) }), 2);
   assert.match(badLogs.join("\n"), /未知流程模板/);
+});
+
+test("summarizeFlowSelections: counts templates by phase and names unknown explicit templates", () => {
+  const rows = [
+    { change_id: "a", phase: "planned", acceptance: { meta: {}, tasks: [] } },
+    { change_id: "b", phase: "planned", acceptance: { meta: { flow_template: "tide-simple" }, tasks: [] } },
+    { change_id: "c", phase: "executing", acceptance: { meta: { review_verify: "combined" }, tasks: [] } },
+    { change_id: "d", phase: "planned", acceptance: { meta: { flow_template: "tide-broken" }, tasks: [] } },
+    { change_id: "e", phase: "landed", acceptance: {} },
+  ];
+  const out = summarizeFlowSelections(rows);
+  assert.equal(out.total, 5);
+  assert.equal(out.explicit, 2);
+  assert.equal(out.unknown, 1);
+  assert.equal(out.counts["tide-standard"], 1);
+  assert.equal(out.counts["tide-fast-fix"], 2);
+  assert.equal(out.counts["tide-closeout"], 1);
+  assert.equal(out.counts["explicit-unknown"], 1);
+  assert.deepEqual(out.unknownChanges, [{ changeId: "d", phase: "planned", reason: "explicit-unknown", requested: "tide-broken" }]);
+  assert.deepEqual(out.byPhase.planned, { "tide-standard": 1, "tide-fast-fix": 1, "explicit-unknown": 1 });
 });

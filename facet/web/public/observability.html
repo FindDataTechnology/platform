@@ -146,6 +146,7 @@
       <span class="pill">worker 进程 <b id="s-worker-procs">—</b></span>
       <span class="pill">认领 <b id="s-claims">—</b></span><span class="pill">可领 <b id="s-claimable">—</b></span>
       <span class="pill">计划 <b id="s-queue">—</b></span>
+      <span class="pill">流程 <b id="s-flows">—</b></span>
       <span class="pill">supervisor <b id="s-sup">—</b></span></h2>
     <div class="sub">来源 <code>GET /api/tide/runtime</code>：只读聚合快照（<b>真实在跑</b>只认活跃 agent 回合/会话/台账 running；<b>启动中</b>=已领 claim 但还没起会话，不算在跑）；固定席位 1..18，进程树给出 harness/模型/任务卡/阶段，蓝图来自 product-blueprints；每 5 秒刷新，点卡片看详情与验证入口</div>
     <div class="wall" id="wall"></div>
@@ -361,6 +362,12 @@ async function refreshSlots() {
     const d = runtime.slots;
     if (d.ok === false) throw new Error(d.error + " " + (d.detail || ""));
     renderWall(d);
+    const flows = runtime.summary?.flows ?? runtime.changes?.flows;
+    if (flows?.counts) {
+      const parts = Object.entries(flows.counts).map(([k, v]) => `${k}×${v}`);
+      $("s-flows").textContent = parts.join(" ") || "—";
+      $("s-flows").title = flows.unknown > 0 ? `未知显式模板 ${flows.unknown} 个（fail-closed）` : "来自 /api/tide/runtime summary.flows";
+    }
     if (runtime.stale) {
       $("sloterr").style.color = "#ffc857";
       $("sloterr").textContent = `快照已 ${Math.round((runtime.ageMs || 0) / 1000)}s 未刷新（可能正在后台重采集）`;

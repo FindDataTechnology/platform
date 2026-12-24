@@ -270,6 +270,12 @@ const build = spawnSync(
     // global 0.5.3 bundle broke every tide subcommand this way). It must stay
     // external and be declared as a runtime dependency.
     "--external:better-sqlite3",
+    // pg is a native-adjacent CommonJS driver: bundled into ESM it throws
+    // `Dynamic require of "events" is not supported` (measured 2026-12-25 via
+    // `facet tide flow summary|resolve`, whose PG read goes through
+    // lib/tide-change-store.js). Keep it external like better-sqlite3; the
+    // pg-sync worker already loads it dynamically from the install tree.
+    "--external:pg",
     // acpx is a declared runtime dependency (flotilla adapter resolves it by
     // dynamic import at run time with an exact-pin check); bundling it is both
     // wrong and unbuildable (its exports map hides acpx/runtime at build time).

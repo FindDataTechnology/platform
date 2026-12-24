@@ -10,6 +10,7 @@ import {
   parseCountLines,
   parseDfLine,
   parseFailureEvents,
+  parseFlowChangeRows,
   parseLaunchctlList,
   RUNTIME_SCHEMA,
   summarizePullPlan,
@@ -21,11 +22,11 @@ test("summarizePullPlan: 模式分布 / 顺序 steward>first_dispatch>rework>poo
   const plan = {
     updatedAt: NOW - 5_000,
     entries: [
-      { changeId: "a", mode: "steward" },
-      { changeId: "b", mode: "first_dispatch" },
+      { changeId: "a", mode: "steward", flowId: "tide-standard" },
+      { changeId: "b", mode: "first_dispatch", flowId: "tide-fast-fix" },
+      { changeId: "c", mode: "rework", flowId: "tide-fast-fix" },
       { changeId: "c", mode: "rework" },
-      { changeId: "c", mode: "rework" },
-      { changeId: "d", mode: "pool" },
+      { changeId: "d", mode: "pool", flowId: "tide-standard" },
     ],
   };
   const good = summarizePullPlan(plan, { now: NOW });
@@ -33,6 +34,7 @@ test("summarizePullPlan: 模式分布 / 顺序 steward>first_dispatch>rework>poo
   assert.equal(good.entries, 5);
   assert.equal(good.distinctChanges, 4);
   assert.deepEqual(good.modeCounts, { steward: 1, first_dispatch: 1, rework: 2, pool: 1, other: 0 });
+  assert.deepEqual(good.flows, { counts: { "tide-standard": 2, "tide-fast-fix": 2 }, missing: 1 });
   assert.equal(good.orderOk, true);
   assert.equal(good.disorderCount, 0);
 
@@ -102,7 +104,10 @@ test("buildRuntimeSnapshot: 不把 preparing 算 working，issues 直接说明�
     plan: summarizePullPlan({ updatedAt: NOW - 500_000, entries: [{ changeId: "a", mode: "pool" }, { changeId: "b", mode: "rework" }] }, { now: NOW }),
     services,
     tasks: { counts: { running: 0, blocked: 2 }, recentFailures: [{ taskId: "bl-x", kind: "task.transition" }] },
-    changes: { phaseCounts: { planned: 5, archived: 10 } },
+    changes: {
+      phaseCounts: { planned: 5, archived: 10 },
+      flows: { total: 5, counts: { "tide-standard": 3, "tide-fast-fix": 2 }, byPhase: {}, explicit: 0, unknown: 1, unknownChanges: [{ changeId: "bad", phase: "planned", reason: "explicit-unknown", requested: "tide-nope" }] },
+    },
     resources: { load1: 12.3, load5: 9.1, load15: 7.2, cpuCount: 8, memFreePercent: 10, disk: { availableGB: 15, usedPercent: 93 }, processCount: 123 },
     ci: { lastProcessed: { sha: "abc", at: 123, conclusion: "success" }, progress: { sha: "def", judgedCount: 2 }, ageMs: 1000 },
     errors: { recent: [], summary: { sourcesWithErrors: 1, totalErrorLines: 2, packNotFound: 1 } },
@@ -122,6 +127,9 @@ test("buildRuntimeSnapshot: 不把 preparing 算 working，issues 直接说明�
   assert.ok(snap.summary.issues.includes("pull_plan_mode_order_violation:1"));
   assert.ok(snap.summary.issues.includes("recent_task_failures:1"));
   assert.ok(snap.summary.issues.includes("pack_not_found:1"));
+  assert.ok(snap.summary.issues.includes("flow_template_unknown:1"));
+  assert.deepEqual(snap.summary.flows.counts, { "tide-standard": 3, "tide-fast-fix": 2 });
+  assert.equal(snap.changes.flows.unknown, 1);
   const compact = compactRuntimeResponse({ snapshot: snap, ageMs: 2500, stale: false, refreshing: true });
   assert.equal(compact.schema, RUNTIME_SCHEMA);
   assert.equal(compact.summary.working, 0);
@@ -176,4 +184,19 @@ test("createRuntimeCache: 并发 miss 合并、TTL 内命中缓存、过期返�
   assert.equal(cache.getCached().snapshot.observedAt, 1_250);
   assert.equal(cache.getCached().ageMs, 0);
   cache.stop();
+});
+test("parseFlowChangeRows decodes base64 acceptance JSON and tolerates bad lines", () => {
+  const b64 = (obj) => Buffer.from(JSON.stringify(obj), "utf8").toString("base64");
+  const text = [
+    `c-standard\tplanned\t${b64({ meta: {}, tasks: [{ id: "1.1", cls: "code" }] })}`,
+    `c-simple\tplanned\t${b64({ meta: { flow_template: "tide-simple" }, tasks: [] })}`,
+    `c-landed\tlanded\t${b64({})}`,
+    `c-bad\tplanned\tnot-base64`,
+    "",
+  ].join("\n");
+  const rows = parseFlowChangeRows(text);
+  assert.equal(rows.length, 4);
+  assert.equal(rows[0].change_id, "c-standard");
+  assert.deepEqual(rows[1].acceptance.meta, { flow_template: "tide-simple" });
+  assert.deepEqual(rows[3].acceptance, {});
 });

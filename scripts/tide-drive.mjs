@@ -46,6 +46,7 @@ import { existsSync, readdirSync, openSync, readFileSync, writeFileSync, mkdirSy
 import os from "node:os";
 import path from "node:path";
 const require = createRequire(import.meta.url);
+import { isScriptEntry } from "./lib/entrypoint.mjs";
 import { tierHarnessForCard } from "./lib/harness-tiering.mjs";
 import { batchPlanOf } from "../lib/batch-plan.js";
 import { primaryHarness, DEFAULT_LADDER, pickHarnessForWindow } from "../lib/harness-ladder.js";
@@ -4000,5 +4001,5 @@ export function flowAdmit({ demand = {}, permits = DEFAULT_SEGMENT_PERMITS, used
 }
 
 // Exported for tests; run only when invoked as CLI.
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+const isMain = isScriptEntry("tide-drive.mjs", import.meta.url);
 if (isMain) main().then((code) => process.exit(code ?? 0)).catch((e) => { console.error(e); process.exit(1); });

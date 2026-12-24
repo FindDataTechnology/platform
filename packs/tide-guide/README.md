@@ -93,7 +93,7 @@ done
 
 ## 版本约定
 
-- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.6.0）。`version` 是装机方判断「要不要重装」的唯一信号。
+- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.13.0）。`version` 是装机方判断「要不要重装」的唯一信号。
 - **新增技能 ⇒ 同时改三处**：新建 `skills/<name>/SKILL.md`，把 `<name>` 加进 `manifest.skills[]`，再补 `manifest.i18n.en.skills[<name>]`。install 只装清单里列出的技能——`tide-merge` 进 1.2.0、`tide-onboard` 进 1.6.0 都是这么做的。
 - 技能 frontmatter 的 `metadata.version` 跟包版本对齐；`scripts/check-tide-skill-sync.mjs` 把这条做成红灯，四处版本不一致即违例。
 - `manifest.skills[].description` 与对应 `SKILL.md` 的 frontmatter `description` 保持一致（触发面是同一句话）。

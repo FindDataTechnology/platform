@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.12.0"
+  version: "1.13.0"
 ---
 
 # 派发一个 backlog 波次（tide-dispatch）
@@ -21,9 +21,11 @@ tide dispatch --changes <change-id>[,<id2>] --repo <仓> --cwd <隔离worktree> 
 
 ## 派前确认四件
 1. `--cwd` 指独立 worktree（别在共享主树派）。
-2. change 有 proposal/tasks；环境依赖型任务会被剥离标 BLOCKED。
+2. change 有 proposal/tasks；环境依赖型任务会被剥离标 BLOCKED；`tide flow resolve <change-id>` 确认选中的内置流程（未知 `flow_template` fail-closed 不派发；完整/简易/环境流程分别生成对应节点卡）。
 3. `facet doctor` 看凭证齐；`facet harness list` 看 worker 用谁。
 4. 零 worker / 无角色包有退路：`--dry-run` 验计划、`--harness dsh` 兜底、`--pack` 指定角色包。
+
+> 流程模板：默认 `tide-standard`（完整流程）；`review_verify: combined` → 简易流程（review-verify 合成 judge 卡）；tasks 全 env-gated → 环境流程；`tide-quick` 无 merge 节点，不用于调度/合并/判据面。确定性收口（已 landed）不开 LLM 会话，由 `tide closeout --apply` 处理。详见 `docs/development-flows.md`。
 
 ## 计划分卡
 有 `tasks.yaml` 按任务分卡（`bl-<change>--<任务id>`，kind/role/acceptance/needs 全取计划；needs 未满足不 offer，悬空 id fail-loud）；无则整 change 单卡（legacy）。

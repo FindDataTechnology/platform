@@ -22,6 +22,7 @@
     "@finddatatechnology/facet-kernel": "^0.1.2",
     "@finddatatechnology/run-card": "^0.1.1",
     "better-sqlite3": "^13.2.0",
+    "pg": "^8.23.1",
     "express": "^4.21.0",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "js-yaml": "^4.3.2",

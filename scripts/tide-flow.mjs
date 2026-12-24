@@ -3,17 +3,18 @@
 //
 //   tide flow list [--json] [--dev]
 //   tide flow show <id|alias> [--json]
+//   tide flow summary [--json]
 //   tide flow resolve <changeId> [--json]
 //
 // 模板定义在 lib/tide-flow-templates.js；选择由任务事实（phase / tier /
 // review_verify / env-gated / 显式 flow_template）确定性决定，不由 AI 选择。
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { isScriptEntry } from "./lib/entrypoint.mjs";
 import { topologicalNodes } from "../lib/flow-template.js";
 import {
   TIDE_FLOW_TEMPLATES,
   flowSelectionFromChangeRow,
   flowTemplateById,
+  summarizeFlowSelections,
 } from "../lib/tide-flow-templates.js";
 
 const LIST_ORDER = ["tide-standard", "tide-fast-fix", "tide-env-gated", "tide-quick", "tide-closeout"];
@@ -114,6 +115,7 @@ function usage() {
     "用法:",
     "  tide flow list [--json] [--dev]      列出内置流程模板（--dev 只看开发流程）",
     "  tide flow show <id|alias> [--json]   查看单个模板的节点/角色/门禁",
+    "  tide flow summary [--json]           活跃 change 的流程分布（与 /api/tide/runtime 同口径）",
     "  tide flow resolve <changeId> [--json] 读 PG change 行，计算它选中的模板",
     "",
   ].join("\n");
@@ -146,6 +148,40 @@ export async function flowMain(argv = [], { log = console.log } = {}) {
     const view = flowTemplateView(template);
     if (flags.json) log(JSON.stringify({ ok: true, template: view }, null, 2));
     else log(formatFlowShow(view).trimEnd());
+    return 0;
+  }
+  if (sub === "summary") {
+    let listChanges;
+    try {
+      ({ listChanges } = await import("../lib/tide-change-store.js"));
+    } catch (e) {
+      log(`无法加载 change store: ${e?.message ?? e}`);
+      return 1;
+    }
+    let rows;
+    try {
+      rows = await listChanges({ phases: ["draft", "planned", "executing", "landed"] });
+    } catch (e) {
+      log(`读取 PG change 列表失败: ${e?.message ?? e}`);
+      return 1;
+    }
+    const flows = summarizeFlowSelections(rows);
+    if (flags.json) {
+      log(JSON.stringify({ ok: true, ...flows }, null, 2));
+    } else {
+      const parts = Object.entries(flows.counts)
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([id, n]) => `${id}=${n}`);
+      log(`活跃 change 流程分布（${flows.total} 个，显式声明 ${flows.explicit} 个）：${parts.join(" · ") || "none"}`);
+      for (const [phase, counts] of Object.entries(flows.byPhase)) {
+        const line = Object.entries(counts).map(([id, n]) => `${id}=${n}`).join(" · ");
+        log(`  ${phase}: ${line}`);
+      }
+      if (flows.unknown > 0) {
+        log(`  ✗ 未知显式模板 ${flows.unknown} 个（fail-closed，不派发）：`);
+        for (const u of flows.unknownChanges) log(`    - ${u.changeId ?? "?"} (${u.phase}) requested=${u.requested ?? "?"}`);
+      }
+    }
     return 0;
   }
   if (sub === "resolve") {
@@ -204,8 +240,7 @@ export async function flowMain(argv = [], { log = console.log } = {}) {
   return 2;
 }
 
-const selfEntry = fileURLToPath(import.meta.url);
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === selfEntry;
+const isMain = isScriptEntry("tide-flow.mjs", import.meta.url);
 if (isMain) {
   const code = await flowMain(process.argv.slice(2));
   if (code) process.exit(code);

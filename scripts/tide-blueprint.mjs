@@ -42,6 +42,7 @@ import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isScriptEntry } from "./lib/entrypoint.mjs";
 import { load as loadYaml } from "js-yaml";
 import { isPgBackend, pgSyncDb } from "../lib/tide-sync-db.js";
 
@@ -1520,7 +1521,7 @@ export async function blueprintMain(argv = [], { root = DEFAULT_ROOT, dbPath = n
   return 0;
 }
 
-const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+const invokedDirectly = isScriptEntry("tide-blueprint.mjs", import.meta.url);
 if (invokedDirectly) {
   process.exitCode = await blueprintMain(process.argv.slice(2));
 }

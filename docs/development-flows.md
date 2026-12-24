@@ -7,6 +7,7 @@
 ```bash
 tide flow list            # 列出全部内置流程（--dev 只看开发流程，--json 结构化）
 tide flow show tide-simple  # 节点、角色、模式、门禁
+tide flow summary         # 活跃 change 的流程分布（按 phase 分组 + 未知显式模板）
 tide flow resolve <changeId> # 按 PG change 行算出它会选哪个流程及原因
 ```
 
@@ -34,6 +35,8 @@ tide flow resolve <changeId> # 按 PG change 行算出它会选哪个流程及�
 6. 其余 → 默认 `tide-standard`（完整流程）。
 
 `pull-plan` 的每个条目会带上 `flowId / flowVersion / flowNode / ownerRole / releaseCondition`，调度按同一裁决执行。
+
+监控面同口径：`GET /api/tide/runtime` 的 `changes.flows` 与 `?view=summary` 的 `summary.flows` 由 `summarizeFlowSelections()` 生成（`counts` / `byPhase` / `explicit` / `unknown` / `unknownChanges`）；`pull-plan` 摘要带 `flows`（`counts` + 缺少 flowId 的条目数）。有未知显式模板时快照 issues 会带 `flow_template_unknown:<n>`，看板顶层显示流程 pill。
 
 ## Tide 自己开发怎么用
 

@@ -17,6 +17,7 @@ import { spawnSync } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isScriptEntry } from "./lib/entrypoint.mjs";
 import * as ledger from "../lib/wave-ledger.js";
 import { configureWaveLedgerDb } from "../lib/wave-ledger.js";
 import { listChanges, writebackArchivedChange } from "../lib/tide-change-store.js";
@@ -250,8 +251,7 @@ export async function closeoutMain(argv = []) {
   return failed === 0 ? 0 : 1;
 }
 
-const selfEntry = fileURLToPath(import.meta.url);
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === selfEntry;
+const isMain = isScriptEntry("tide-closeout.mjs", import.meta.url);
 if (isMain) {
   const code = await closeoutMain(process.argv.slice(2));
   if (code) process.exit(code);

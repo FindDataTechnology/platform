@@ -201,8 +201,9 @@ const GLOBAL_NOTES = `
 
 说明：安装即版本快照（不产生订阅）；MCP 需 registry 账号凭据，端点仅打印。
 
-  tide 子命令：facet tide <status|list|show|events|dispatch|ask> …
+  tide 子命令：facet tide <status|list|show|events|dispatch|ask|flow|closeout> …
   ——把 facet 当执行底座的编码方案（同一份 fleets.db 台账、facet chat 跑回合）。
+  flow list|show|summary|resolve 查看内置开发流程模板与 change 选择；closeout 对已落地 change 做确定性归档。
   独立的 tide 命令等价于 facet tide；两者都指向同一入口。`;
 
 export const COMMANDS = [

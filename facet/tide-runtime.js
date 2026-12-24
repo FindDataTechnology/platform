@@ -16,6 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
 import { parsePsTable, readSlotsSnapshot } from "./tide-slots.js";
+import { summarizeFlowSelections } from "../lib/tide-flow-templates.js";
 
 export const RUNTIME_SCHEMA = "tide-runtime/v1";
 export const PLAN_STALE_MS = 180_000;
@@ -73,6 +74,8 @@ export function parseLaunchctlList(text) {
 export function summarizePullPlan(plan, { now = Date.now(), staleMs = PLAN_STALE_MS } = {}) {
   const entries = Array.isArray(plan?.entries) ? plan.entries : [];
   const modeCounts = { steward: 0, first_dispatch: 0, rework: 0, pool: 0, other: 0 };
+  const flowCounts = {};
+  let entriesWithoutFlow = 0;
   const distinct = new Set();
   let orderOk = true;
   let disorderCount = 0;
@@ -82,6 +85,11 @@ export function summarizePullPlan(plan, { now = Date.now(), staleMs = PLAN_STALE
     const mode = String(e.mode ?? "pool");
     if (mode in modeCounts) modeCounts[mode] += 1;
     else modeCounts.other += 1;
+    if (typeof e.flowId === "string" && e.flowId.trim()) {
+      flowCounts[e.flowId] = (flowCounts[e.flowId] ?? 0) + 1;
+    } else {
+      entriesWithoutFlow += 1;
+    }
     distinct.add(e.changeId);
     const rank = MODE_ORDER[mode] ?? 9;
     if (rank < prevRank) {
@@ -100,10 +108,32 @@ export function summarizePullPlan(plan, { now = Date.now(), staleMs = PLAN_STALE
     entries: entries.length,
     distinctChanges: distinct.size,
     modeCounts,
+    flows: { counts: flowCounts, missing: entriesWithoutFlow },
     orderOk,
     disorderCount,
     expectedModeOrder: ["steward", "first_dispatch", "rework", "pool"],
   };
+}
+
+/** psql -At -F '\t' rows of (change_id, phase, base64(acceptance::text)) → change rows. */
+export function parseFlowChangeRows(text) {
+  const rows = [];
+  for (const line of String(text ?? "").split("\n")) {
+    if (!line.trim()) continue;
+    const [changeId, phase, b64] = line.split("\t");
+    if (!changeId || !phase) continue;
+    let acceptance = {};
+    if (b64) {
+      try {
+        const parsed = JSON.parse(Buffer.from(b64, "base64").toString("utf8"));
+        if (parsed && typeof parsed === "object") acceptance = parsed;
+      } catch {
+        acceptance = {};
+      }
+    }
+    rows.push({ change_id: changeId, phase, acceptance });
+  }
+  return rows;
 }
 
 export function parseFailureEvents(text) {
@@ -192,6 +222,7 @@ export function buildRuntimeSnapshot({
   for (const label of downServices) issues.push(`service_not_loaded:${label}`);
   if (planSummary.stale) issues.push(`pull_plan_stale:${planSummary.ageMs == null ? "missing" : `${Math.round(planSummary.ageMs / 1000)}s`}`);
   if (planSummary.orderOk === false) issues.push(`pull_plan_mode_order_violation:${planSummary.disorderCount}`);
+  if (changes?.flows?.unknown > 0) issues.push(`flow_template_unknown:${changes.flows.unknown}`);
   if (slots) {
     if (slots.working === 0 && slots.preparing > 0) {
       issues.push(`no_real_working_while_${slots.preparing}_preparing`);
@@ -252,6 +283,7 @@ export function buildRuntimeSnapshot({
       recentFailures: tasks?.recentFailures?.length ?? 0,
     },
     changes: changes?.phaseCounts ?? null,
+    flows: changes?.flows ?? null,
     blueprints: slots ? {
       total: slots.blueprints?.length ?? 0,
       activeSlots: slots.blueprintActive?.totalActiveSlots ?? 0,
@@ -503,7 +535,11 @@ export function collectRuntimeSnapshot({
 
   const changes = safeSection("changes", sectionErrors, () => {
     const phaseCounts = parseCountLines(ledgerQuery("SELECT phase, count(*) FROM changes GROUP BY 1 ORDER BY 2 DESC"));
-    return { ok: true, phaseCounts };
+    const flowRows = parseFlowChangeRows(ledgerQuery(
+      "SELECT change_id, phase, encode(convert_to(coalesce(acceptance::text,'{}'),'UTF8'),'base64') FROM changes WHERE phase IN ('draft','planned','executing','landed') ORDER BY change_id",
+    ));
+    const flows = summarizeFlowSelections(flowRows);
+    return { ok: true, phaseCounts, flows };
   });
 
   const resources = safeSection("resources", sectionErrors, () => {

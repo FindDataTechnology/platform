@@ -25,7 +25,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { isScriptEntry } from "./lib/entrypoint.mjs";
 
 import {
   METRICS_SCHEMA,
@@ -753,8 +753,7 @@ export function metricsMain(argv = [], {
   return 2;
 }
 
-const invokedDirectly = process.argv[1]
-  && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+const invokedDirectly = isScriptEntry("tide-metrics.mjs", import.meta.url);
 if (invokedDirectly) {
   const code = metricsMain(process.argv.slice(2));
   if (code) process.exitCode = code;
