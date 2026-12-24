@@ -82,10 +82,11 @@ function cleanEnv(extra = {}) {
   return { ...env, ...extra };
 }
 
-async function openWithPack({ dir, capture, packRef, agentId, mcpKey = null }) {
+async function openWithPack({ dir, capture, packRef, agentId, mcpKey = null, extraEnv = {} }) {
   const fake = writeFakeAgent(dir, capture);
   const env = cleanEnv({
     FACET_WORK_ACP_SPEC: JSON.stringify({ command: process.execPath, args: [fake], harness: "acp" }),
+    ...extraEnv,
   });
   const task = { id: "duty-card-1", card: { input: { cwd: dir, harness: "acp" }, allowed_harnesses: [] } };
   const opened = await openWorkHarnessSession(task, {
@@ -122,6 +123,8 @@ test("work-session: no pack → session/new carries no persona and no extra MCP 
     assert.equal(params.cwd, dir);
     assert.deepEqual(params.mcpServers, [], "no pack = no MCP rows");
     assert.equal(params._meta?.systemPrompt?.append, undefined, "no pack = no injected persona");
+    // byte-for-byte the pre-change session/new: only cwd + an empty mcpServers
+    assert.deepEqual(Object.keys(params).sort(), ["cwd", "mcpServers"]);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -173,6 +176,53 @@ test("work-session: the MCP bearer key rides only in the Authorization header wh
     const legal = params.mcpServers.find((r) => r.name === "legal");
     assert.deepEqual(legal.headers, [{ name: "Authorization", value: "Bearer wgk-duty-key" }]);
     assert.equal(JSON.stringify(params._meta).includes("wgk-duty-key"), false, "the key never leaks into the prompt");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("work-session: platform obligation MCP rows ride alongside the pack rows when a role token is present", async () => {
+  const dir = tmpDir();
+  const capture = path.join(dir, "session-new.json");
+  const packDir = writePack(dir, {
+    agents: [{ id: "planner", persona: "你是值守规划岗。" }],
+    mcpServers: [{ registryName: "legal", resolvedEndpoint: "https://mcp.example/legal" }],
+  });
+  try {
+    const open = await openAndTurn({
+      dir,
+      capture,
+      packRef: packDir,
+      agentId: "planner",
+      extraEnv: { FACET_MEMORY_TOKEN: "role-token-123", FACET_MEMORY_MCP_URL: "http://127.0.0.1:49375/mcp" },
+    });
+    try {
+      assert.deepEqual(open.opened.mcp.rows.includes("legal"), true, "pack row is in the plan");
+      assert.deepEqual(open.opened.mcp.obligations.wired.includes("fd-memory"), true,
+        "obligation fd-memory wired into the same plan");
+    } finally {
+      await open.opened.session.stop();
+    }
+    const params = JSON.parse(fs.readFileSync(capture, "utf8"));
+    const names = params.mcpServers.map((r) => r.name);
+    assert.ok(names.includes("legal"), "pack row reached session/new");
+    const memory = params.mcpServers.find((r) => r.name === "fd-memory");
+    assert.ok(memory, "obligation fd-memory row reached session/new");
+    assert.deepEqual(memory, {
+      type: "http",
+      name: "fd-memory",
+      url: "http://127.0.0.1:49375/mcp",
+      headers: [{ name: "Authorization", value: "Bearer role-token-123" }],
+    });
+    // The role token is the platform obligation's, never the pack's own key.
+    const legal = params.mcpServers.find((r) => r.name === "legal");
+    assert.deepEqual(legal.headers, [], "pack row stays keyless when no mcpKey was supplied");
+    const library = params.mcpServers.find((r) => r.name === "library");
+    assert.ok(library, "obligation library stdio row reached session/new");
+    assert.equal(library.type, "stdio");
+    assert.equal(library.command, process.execPath);
+    assert.ok(library.args[0].endsWith(path.join("server", "library-mcp.js")), "library row points at the repo's library-mcp.js");
+    assert.equal(JSON.stringify(params._meta).includes("role-token-123"), false, "role token never leaks into the prompt");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
