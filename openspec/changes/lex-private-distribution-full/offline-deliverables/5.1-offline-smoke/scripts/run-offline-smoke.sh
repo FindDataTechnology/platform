@@ -206,7 +206,11 @@ if [[ -f "${COMPOSE_FILE}" ]]; then
     # 只数「合法 digest 的个数」会把浮动 tag 混过去：10 个已锁镜像 + 1 个 `:latest`
     # 旧口径判 `PASS | 10 个 digest`（实测），未锁的那个从未被看。inventory 口径：
     # 每条 image: 行都必须带合法 `@sha256:64hex` 才算锁定。
+    # 空行先剔掉：IMAGE_LINES 为空时 `printf '%s\n' ""` 会输出一个空行，旧口径
+    # `grep -vE` 把它当成「未锁镜像」，报告写成 `未锁 digest 的镜像:  `，永远走不到
+    # 下面独立的「未从 compose 抽到任何 image」空 inventory 分支（实测）。
     UNLOCKED_IMAGES="$(printf '%s\n' "${IMAGE_LINES}" \
+        | grep -v '^$' \
         | grep -vE '^[^[:space:]]+@sha256:[0-9a-f]{64}$' | head -3 | tr '\n' ' ' || true)"
     BAD_DIGEST="$(printf '%s\n' "${IMAGE_LINES}" 2>/dev/null \
         | grep -oE "@sha256:[^[:space:]\"']*" 2>/dev/null \

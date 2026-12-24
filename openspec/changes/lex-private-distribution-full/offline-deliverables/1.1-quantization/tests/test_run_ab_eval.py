@@ -220,6 +220,21 @@ class TestSummarize(unittest.TestCase):
         ]
         self.assertEqual(ab.compute_from_predictions(predictions), {})
 
+    def test_string_gold_ids_or_ranked_are_rejected(self) -> None:
+        """`gold_ids: "g"` / `baseline_ranked: "g"` 是字符串不是数组：
+
+        旧口径逐字符迭代，把 `gold_ids="g"` + `ranked="g"` 算成 recall@1=1.0（实测），
+        形状坏的预测被当成满分测量。必须按输入错误拒绝（CLI exit 2）。
+        """
+        bad_predictions = [
+            {"gold_ids": "g", "baseline_ranked": "g", "candidate_ranked": "g"},
+            {"gold_ids": ["g"], "baseline_ranked": "g", "candidate_ranked": ["g"]},
+            {"gold_ids": ["g"], "baseline_ranked": ["g"], "candidate_ranked": "g"},
+        ]
+        for prediction in bad_predictions:
+            with self.assertRaises(ValueError):
+                ab.compute_from_predictions([prediction])
+
 
 class TestCliInputHardening(unittest.TestCase):
     def test_non_finite_scores_cannot_reach_pass(self) -> None:
@@ -440,6 +455,24 @@ class TestCli(unittest.TestCase):
         code, report, _, _, _ = self._run(all_pass_scores(), prov)
         self.assertEqual(code, 3)
         self.assertIn('"ab_eval_verdict": "not_measured"', report.read_text(encoding="utf-8"))
+
+    def test_future_measured_at_cannot_be_pass(self) -> None:
+        """measured_at 晚于当前日期（时区错/口径时间造假）：旧口径仍 overall=pass exit 0。
+
+        构建闸 quantization_gate._future_date_problem 对 reviewed_at 已判「晚于当前
+        日期即不成立（不设宽限）」；A/B 脚本自己在 measured_at=2999 时仍写 pass + exit 0，
+        同一份报告在闸红、在脚本绿，口径不一致。
+        """
+        prov = self._provenance()
+        prov["measured_at"] = "2999-01-01T00:00:00Z"
+        code, report, summary_path, _, _ = self._run(all_pass_scores(), prov)
+        self.assertEqual(code, 3)
+        text = report.read_text(encoding="utf-8")
+        self.assertIn('"ab_eval_verdict": "not_measured"', text)
+        self.assertNotIn('"ab_eval_verdict": "pass"', text)
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        self.assertEqual(summary["overall_verdict"], "not_measured")
+        self.assertIn("measured_at", " ".join(summary["verdict_reasons"]))
 
     def test_placeholder_provenance_cannot_be_pass(self) -> None:
         """六个字段全填 NOT_MEASURED 的 provenance 是占位不是证据：旧口径给 pass + exit 0。

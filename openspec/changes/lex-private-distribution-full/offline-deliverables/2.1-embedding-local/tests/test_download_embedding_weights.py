@@ -420,6 +420,26 @@ class TestManifestMustBeJudged(FixtureCase):
                 report["manifest_invalid"],
             )
 
+    def test_manifest_per_file_size_must_match_disk(self) -> None:
+        """manifest.files[*].size 谎报：sha/total_bytes/file_count 都对时旧口径仍 ok。
+
+        `size` 只查了类型没和磁盘比对（实测 config.json size=999999 判 ok=True）：
+        清单自述的逐文件规模可写成任意值，「截断检测的前置」数字不可信。
+        """
+        manifest = weights.build_manifest(weights.scan_dir(self.weights_dir))
+        actual_size = (self.weights_dir / "config.json").stat().st_size
+        manifest["files"]["config.json"]["size"] = 999999
+        report = weights.verify(
+            weights.scan_dir(self.weights_dir),
+            expected_sizes={},
+            expected_manifest=manifest,
+        )
+        self.assertFalse(report["ok"], report)
+        self.assertEqual(
+            report["manifest_count_mismatch"],
+            [{"field": "files[config.json].size", "expected": 999999, "actual": actual_size}],
+        )
+
     def test_manifest_file_sha_must_be_hex_digest(self) -> None:
         """manifest.files[*].sha256 是任意短串：旧口径只查 string，把坏清单说成坏权重。"""
         manifest = weights.build_manifest(weights.scan_dir(self.weights_dir))
@@ -461,6 +481,42 @@ class TestManifestMustBeJudged(FixtureCase):
             )
         self.assertEqual(code, 1)
         self.assertIn("清单规模不符: file_count", err.getvalue())
+
+    def test_manifest_missing_declared_fields_is_red(self) -> None:
+        """删掉清单自述口径/规模字段：旧口径 `is not None` 静默跳过，实测 ok=True。
+
+        dimensions / chunk_format 是「与现役法律库向量口径对齐」的判据本身；
+        file_count / total_bytes 是清单自述的目录概况。字段缺席不是「没声明」，
+        是没有可比对的清单。
+        """
+        for key in ("dimensions", "chunk_format", "file_count", "total_bytes"):
+            manifest = weights.build_manifest(weights.scan_dir(self.weights_dir))
+            manifest.pop(key)
+            report = weights.verify(
+                weights.scan_dir(self.weights_dir),
+                expected_sizes={},
+                expected_manifest=manifest,
+            )
+            self.assertFalse(report["ok"], key)
+            self.assertTrue(
+                any(key in item for item in report["manifest_invalid"]),
+                (key, report["manifest_invalid"]),
+            )
+
+    def test_manifest_files_missing_size_is_red(self) -> None:
+        """manifest.files[*].size 字段缺席：旧口径跳过逐文件规模校验（实测 ok=True）。"""
+        manifest = weights.build_manifest(weights.scan_dir(self.weights_dir))
+        manifest["files"]["config.json"].pop("size")
+        report = weights.verify(
+            weights.scan_dir(self.weights_dir),
+            expected_sizes={},
+            expected_manifest=manifest,
+        )
+        self.assertFalse(report["ok"], report)
+        self.assertTrue(
+            any("files[config.json].size" in item for item in report["manifest_invalid"]),
+            report["manifest_invalid"],
+        )
 
 
 class TestDigestIdentity(unittest.TestCase):

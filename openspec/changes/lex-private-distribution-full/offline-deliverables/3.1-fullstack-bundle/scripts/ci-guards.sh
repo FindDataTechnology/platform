@@ -81,7 +81,10 @@ IMAGE_LINES="$(tr -d '\r' < "${COMPOSE_FILE}" \
 # 一个叫 `node` / `prometheus` 的业务镜像放在任意外部仓库里就会落进「基础镜像」分支：
 # 未锁 digest 只 WARN、私有仓库检查也不跑，默认运行 exit 0（实测
 # `evil.example.com/acme/node:18` → PASSED）。
-PUBLIC_REGISTRY_RE='^(docker\.io|index\.docker\.io|registry-1\.docker\.io|quay\.io|ghcr\.io|gcr\.io|k8s\.gcr\.io|registry\.k8s\.io|mcr\.microsoft\.com|public\.ecr\.aws|ccr\.ccs\.tencentyun\.com|registry\.local)$'
+# 私有仓（ccr / registry.local）不是公共仓库：它们托管的同名镜像必须锁 digest 才按
+# 基础镜像放行（下方 ccr 分支），旧口径把 ccr/registry.local 写进公共名单，私有仓里
+# 未锁 digest 的 `ccr.ccs.tencentyun.com/finddata/postgres:16` 只 WARN 就 PASSED（实测）。
+PUBLIC_REGISTRY_RE='^(docker\.io|index\.docker\.io|registry-1\.docker\.io|quay\.io|ghcr\.io|gcr\.io|k8s\.gcr\.io|registry\.k8s\.io|mcr\.microsoft\.com|public\.ecr\.aws)$'
 while IFS= read -r imgline; do
     [[ -z "${imgline}" ]] && continue
     img="$(printf '%s' "${imgline}" | sed -E 's/[[:space:]]*#.*$//; s/^"//; s/"$//; s/^'"'"'//; s/'"'"'$//')"
@@ -139,6 +142,13 @@ while IFS= read -r imgline; do
         FAILURES=$((FAILURES+1))
     fi
 done < <(printf '%s\n' "${IMAGE_LINES}")
+
+# 3b. 一条 image 都没抽到（例如只有 secrets 段的空 compose）：没有镜像可查不等于
+#     「镜像都锁了」。旧口径镜像循环 0 次、四条检查全绿 → PASSED exit 0（实测）。
+if [[ -z "${IMAGE_LINES}" ]]; then
+    echo "[guard][FAIL] 未从 compose 抽到任何 image，无法证明镜像已锁" >&2
+    FAILURES=$((FAILURES+1))
+fi
 
 # 4. 必需 secret 定义
 #    口径是「顶层 secrets 段声明」（compose 的 secret 只有在这里才算注入源）。旧口径

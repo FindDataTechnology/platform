@@ -153,10 +153,18 @@ def effective_verdict(input_kind: str, metric_verdict: str, meta: Any) -> Tuple[
     problem = provenance_problem(meta)
     if problem:
         reasons.append(problem)
-    elif parse_measured_at(meta.get("measured_at")) is None:
-        reasons.append(
-            f"provenance.measured_at 不是可解析的 ISO 8601 时间: {meta.get('measured_at')!r}"
-        )
+    else:
+        measured = parse_measured_at(meta.get("measured_at"))
+        if measured is None:
+            reasons.append(
+                f"provenance.measured_at 不是可解析的 ISO 8601 时间: {meta.get('measured_at')!r}"
+            )
+        elif measured.astimezone(_dt.timezone.utc).date() > _dt.datetime.now(_dt.timezone.utc).date():
+            # 与 quantization_gate._future_date_problem 同口径：晚于当前日期即口径时间
+            # 造假/时区错，pass 不成立（旧口径实测 measured_at=2999 给 pass + exit 0）。
+            reasons.append(
+                f"provenance.measured_at 晚于当前日期（审计时间不可信）: {meta.get('measured_at')!r}"
+            )
     if reasons:
         return "not_measured", reasons
     return metric_verdict, []
@@ -406,13 +414,27 @@ def compute_from_predictions(predictions: List[Dict[str, Any]]) -> Dict[str, Any
             raise ValueError(f"predictions[{index}] 必须是 object")
         if "gold_ids" not in record:
             raise ValueError(f"predictions[{index}] 缺 gold_ids")
+        gold_ids = record["gold_ids"]
+        if not isinstance(gold_ids, list):
+            # 字符串会被逐字符迭代成 gold 集合：`gold_ids: "g"` + `ranked: "g"` 旧口径
+            # 算出 recall@1=1.0（实测），形状坏的输入被静默当成满分测量。
+            raise ValueError(
+                f"predictions[{index}].gold_ids 必须是数组，实际 "
+                f"{type(gold_ids).__name__}: {gold_ids!r}"
+            )
         # 配对必须是同一条样本的两侧：只出现一侧的记录不进分数（旧口径把样本 0 的
         # baseline 与样本 1 的 candidate 凑成一对，paired_n=1 且判 PASS）。
         if record.get("baseline_ranked") is None or record.get("candidate_ranked") is None:
             continue
         for side in ("baseline", "candidate"):
             ranked = record[f"{side}_ranked"]
-            per_metric = score_retrieval(ranked, record["gold_ids"])
+            if not isinstance(ranked, list):
+                # 同型：字符串 ranked 的 `ranked[:k]` 是逐字符切分，静默算出伪指标。
+                raise ValueError(
+                    f"predictions[{index}].{side}_ranked 必须是数组，实际 "
+                    f"{type(ranked).__name__}: {ranked!r}"
+                )
+            per_metric = score_retrieval(ranked, gold_ids)
             for metric, value in per_metric.items():
                 scores[metric][side].append(value)
     # 只有一侧有数据的指标直接丢弃（不能拿 0 补）

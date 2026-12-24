@@ -287,6 +287,19 @@ class GateTest(unittest.TestCase):
         self.assertEqual(result["verdict"], "NO-GO")
         self.assertIn("PROVENANCE_REPORT_INVALID", [b["code"] for b in result["blockers"]])
 
+    def test_empty_namespaces_on_ok_report_is_invalid(self) -> None:
+        """ok=true 却 namespaces=[]：真实 check_provenance 对 ok 样本至少产出一个命名空间。
+
+        手写/放宽口径报告把 namespaces 写成空数组，旧口径形状检查放过（只查 list[str]），
+        「stable_id 命名空间统一」判据整条空转 → verdict GO（实测）。
+        """
+        report = good_provenance()
+        report["namespaces"] = []
+        result = cg.evaluate_gate(good_record(), report, NOW)
+        self.assertEqual(result["verdict"], "NO-GO")
+        self.assertIn("PROVENANCE_REPORT_INVALID", [b["code"] for b in result["blockers"]])
+        self.assertTrue(any("namespaces" in b["detail"] for b in result["blockers"]))
+
     def test_namespaces_must_be_list_of_strings(self) -> None:
         """namespaces 写成字符串 "lex"：旧口径只查 isinstance(list)，len("lex")=3 > 1 恒假通过。"""
         report = good_provenance()
