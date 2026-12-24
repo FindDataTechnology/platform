@@ -23,7 +23,9 @@
   edge_caddy_boot_probe.py --selftest      # 夹具自证（judge 五例 + ssh 判不出六例 + check 退出码 0/1/2 六例
                                            #   + drop-in 解析/取值六例 + 桩 ip 实跑三例 + 实跑判据四例
                                            #   + 超时放行两例 + ref:path 解析七例 + lint 入口两例
-                                           #   + 默认路径解析四例）
+                                           #   + 默认路径解析四例 + lint-git-ref 端到端六例：真 git 仓里
+                                           #   坏夹具 rc=1 / 好夹具 rc=0 / 缺 ref、缺文件、坏 spec、
+                                           #   选项注入 rc=2）
 """
 from __future__ import annotations
 
@@ -527,6 +529,70 @@ def lint_from_git(repo: str, spec: str) -> int:
     return lint_text(text, "%s:%s @ %s" % (ref, path, repo), prefix="lint-git-ref")
 
 
+def dropin_fixture(pre: str, omit=()) -> str:
+    """自测夹具：把一段 ExecStartPre 填进一份完整 drop-in（其余字段取已知绿值）。"""
+    common = {"StartLimitIntervalSec": "0", "After": "tailscaled.service",
+              "Wants": "tailscaled.service", "Restart": "always",
+              "RestartSec": "5", "TimeoutStartSec": "150"}
+    unit_keys = ("StartLimitIntervalSec", "After", "Wants")
+    svc_keys = ("Restart", "RestartSec", "TimeoutStartSec")
+    unit = [k + "=" + common[k] for k in unit_keys if k not in omit]
+    svc = ["ExecStartPre=" + pre] + [k + "=" + common[k] for k in svc_keys if k not in omit]
+    return "[Unit]\n" + "\n".join(unit) + "\n\n[Service]\n" + "\n".join(svc) + "\n"
+
+
+def selftest_lint_from_git() -> tuple:
+    """端到端自证 `lint_from_git`：真 git 仓 + 坏/好两份真实夹具分挂两个 ref。
+
+    只测 `split_ref_path`（解析）与 `lint_text`（判定）会漏掉中间那跳 `git show`：
+    「真源 ref 上那份装上会不会等」这条判据自己若取错文件 / 取不到却判绿，selftest
+    照样全绿。这里真建仓、真提交、真按 `ref:path` 取内容走同一个 `lint_from_git`。
+    返回 (总数, 失败数)；git 起不来时整组记失败，不静默跳过。
+    """
+    cases = [
+        ("main:" + DROPIN_REL, 0),          # 加固版：装上真会等
+        ("broken:" + DROPIN_REL, 1),        # 0481cca5 现役那份：装上等于没装
+        ("no-such-ref:" + DROPIN_REL, 2),   # ref 不存在 → 判不出，不是绿
+        ("main:edge/systemd/caddy.service.d/no-such.conf", 2),  # 路径不存在 → 判不出
+        ("main", 2),                        # 不是 ref:path 形态 → 判不出
+        ("main:-p", 2),                     # path 以 - 开头（git 选项注入）→ 判不出
+    ]
+    d = tempfile.mkdtemp(prefix="lint-git-ref-")
+    bad = 0
+    try:
+        def git(*args):
+            p = subprocess.run(
+                ["git", "-C", d, "-c", "user.name=selftest",
+                 "-c", "user.email=selftest@local", "-c", "commit.gpgsign=false"]
+                + list(args),
+                capture_output=True, text=True, timeout=20,
+            )
+            return p.returncode
+
+        ok = git("init", "-q") == 0 and git("symbolic-ref", "HEAD", "refs/heads/main") == 0
+        path = os.path.join(d, DROPIN_REL)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(dropin_fixture(FIXTURE_PRE_SHIPPED_BROKEN))
+        ok = ok and git("add", DROPIN_REL) == 0 and git("commit", "-q", "-m", "0481cca5 shape") == 0
+        ok = ok and git("branch", "broken") == 0
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(dropin_fixture(FIXTURE_PRE_GOOD))
+        ok = ok and git("add", DROPIN_REL) == 0 and git("commit", "-q", "-m", "hardened") == 0
+        if not ok:
+            print("selftest FAIL: lint_from_git fixture repo not built (git init/commit rc != 0)")
+            return len(cases), len(cases)
+        for spec, want in cases:
+            with contextlib.redirect_stdout(io.StringIO()):
+                got = lint_from_git(d, spec)
+            if got != want:
+                bad += 1
+                print("selftest FAIL: lint_from_git(%r) -> rc=%s != %s" % (spec, got, want))
+    finally:
+        subprocess.run(["/bin/rm", "-rf", d], capture_output=True)
+    return len(cases), bad
+
+
 def selftest() -> int:
     cases = [
         ("active", 0, f"    inet {BIND_IP}/32 scope global {IFACE}", []),
@@ -593,15 +659,7 @@ def selftest() -> int:
             ebad += 1
             print(f"selftest FAIL: check() exit={got} != {want} (a={rc_a}/{out_a!r} h={rc_h} i={rc_i})")
     # drop-in lint 夹具：判据必须能被真实数据触发——负例①就是 0481cca5 现役那份原文。
-    def _fixture(pre, omit=()):
-        common = {"StartLimitIntervalSec": "0", "After": "tailscaled.service",
-                  "Wants": "tailscaled.service", "Restart": "always",
-                  "RestartSec": "5", "TimeoutStartSec": "150"}
-        unit_keys = ("StartLimitIntervalSec", "After", "Wants")
-        svc_keys = ("Restart", "RestartSec", "TimeoutStartSec")
-        unit = [k + "=" + common[k] for k in unit_keys if k not in omit]
-        svc = ["ExecStartPre=" + pre] + [k + "=" + common[k] for k in svc_keys if k not in omit]
-        return "[Unit]\n" + "\n".join(unit) + "\n\n[Service]\n" + "\n".join(svc) + "\n"
+    _fixture = dropin_fixture
 
     lint_cases = [
         # (夹具文本, 期望 problems 里命中的子串；空列表 = 必须判绿)
@@ -738,6 +796,10 @@ def selftest() -> int:
             print("selftest FAIL: resolve_dropin_arg(%r, %r) -> %r != %r"
                   % (value, cwd, got, want))
 
+    # lint_from_git 端到端：真 git 仓里「坏夹具 rc=1 / 好夹具 rc=0 / 判不出 rc=2」。
+    # 这是 --lint-git-ref 判真源那条链自己有没有断的自证（取内容那跳不在前两组里）。
+    git_cases, gbad = selftest_lint_from_git()
+
     print(
         f"selftest: {len(cases) - bad}/{len(cases)} judge cases, "
         f"{len(transport) - tbad}/{len(transport)} transport cases, "
@@ -748,10 +810,11 @@ def selftest() -> int:
         f"{len(timeout_cases) - tc_bad}/{len(timeout_cases)} timeout-path cases, "
         f"{len(ref_cases) - rfbad}/{len(ref_cases)} ref-spec cases, "
         f"{len(lint_rc_cases) - lrbad}/{len(lint_rc_cases)} lint-entry cases, "
-        f"{len(path_cases) - pbad}/{len(path_cases)} dropin-path cases"
+        f"{len(path_cases) - pbad}/{len(path_cases)} dropin-path cases, "
+        f"{git_cases - gbad}/{git_cases} lint-git-ref cases"
     )
     return 0 if (bad + tbad + ebad + lbad + rbad + jbad + tc_bad + rfbad + lrbad
-                 + pbad) == 0 else 1
+                 + pbad + gbad) == 0 else 1
 
 
 def main() -> int:
