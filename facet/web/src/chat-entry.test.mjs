@@ -219,6 +219,10 @@ describe("App source — #/chat 路由与入口", () => {
     assert.match(appSource, /view === "chat" && <ChatEntryView \/>/);
   });
 
+  test("App boots the shared auth store so #/chat leaves Loading", () => {
+    assert.match(appSource, /useAuthStore\.getState\(\)\.refresh\(\)/);
+  });
+
   test("the View union and title table both know chat (no bare-key title)", () => {
     assert.match(appSource, /type View =[^;]*"chat"/);
     assert.match(appSource, /view === "chat" \? t\("nav\.chat"\)/);

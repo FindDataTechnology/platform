@@ -206,7 +206,7 @@ function main() {
     // earlier day; openspec would mint a duplicate dir — measured 03:57).
     if ([...archived].some((n) => n.endsWith(`-${cid}`))) { skipped.push({ changeId: cid, reason: "already archived (open dir is stale)" }); continue; }
     try {
-      sh("npx", ["openspec", "validate", cid, "--strict"], { stdio: "pipe" });
+      sh("npx", ["openspec", "validate", cid, "--strict", "--type", "change"], { stdio: "pipe" });
     } catch { skipped.push({ changeId: cid, reason: "openspec strict red" }); continue; }
     ready.push(cid);
   }
