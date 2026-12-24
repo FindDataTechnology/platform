@@ -184,3 +184,18 @@
    - 撤销即拒：撤销 `erp-viewer-get-erp-supply-chain-v1-se-leads` → 下一请求 403；重新 POST 同 ID → 下一请求 200。
    另验证：无凭证 401 `RBAC_IDENTITY_INVALID`、清单外写 403 `RBAC_ROUTE_UNMAPPED`。
 7. **验证与边界**：`node --test test/rbac-*.test.mjs` 85/85；`RBAC_REPLAY_OK` 待全量复跑；本地 8102/3168/3190 为试点进程。其余 19 份清单仍 shadow；ERP 仍是通用角色（viewer/operator/admin），下一轮换真实业务角色（销售/采购/仓管/财务）并扩展第二个领域；生产发布按 `paas-release + fix` 等 cheap-7 10:00 恢复。
+
+## 2026-12-25 第十二轮：ERP 三个垂直领域（农业/餐饮/酒店）批量 enforce
+
+继续按 fix 车道把 ERP 共用真实上游的三个垂直面一次扩成 enforce，共用同一套机制、不写一次性脚本进仓：
+
+1. **上游与编排**：同一个真实 `fd-erp-vertical-api`（8102，租户 `pilot_tenant`，PG 5432 `erp_rbac_pilot`）补齐 `agriculture.entry`/`restaurant.ops`/`hotel.ops` 页集授权；`rbac-proxy --fleet` 一次编四端口：`agriculture=3190, hotel=3191, restaurant=3192, erp=3193`。
+2. **策略落库**：三个服务 `plan --service <svc> --json` 共 117 条角色策略（agriculture 46 / restaurant 59 / hotel 12），全部 `mode=enforce`。
+3. **shadow 观察**：viewer 读 200 allow；viewer 写仍转发上游并带 `x-rbac-verdict=deny, x-rbac-mode=shadow`（农业 base、餐饮 member、酒店 12-26 房态各留一条影子写入）；operator 写 allow 且真实落库。
+4. **切 enforce**：三份 `rbac/services/<svc>.json` 的 `mode`/`rollout.stage=enforce`、`identity.require=true`；fleet 代理重启后四服务均 `mode=enforce`；`rbac-onboarding check --service <svc>` 三个均 `errors=0 warnings=0`（18/18、24/24、5/5）。
+5. **三项实证（真实上游）**：
+   - 农业：viewer GET master/base 200 allow（total=2）；viewer POST 403 `RBAC_DENIED` 且再读仍 total=2；operator POST 200 allow（total=3）。
+   - 餐饮：viewer GET members 200 allow（total=2）；viewer POST 403 `RBAC_DENIED` 且再读仍 total=2（无 13800000003）；operator POST 200 allow（total=3，出现 13800000004）。
+   - 酒店：viewer GET availability(12-28) 200 `data=0`；viewer POST qty=7 403 `RBAC_DENIED` 且再读仍 `data=0`；operator POST 200 allow（再读 `data=7`）。
+   - 撤销即拒：三服务各撤销 viewer 读策略 → 下一请求立即 403；重新 POST 同 ID → 下一请求恢复 200 allow。
+6. **覆盖与验证**：`RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0`，其中 enforce 4 个：`erp`、`agriculture`、`restaurant`、`hotel`；`node --test test/rbac-*.test.mjs` 85/85。仍待：其余 16 服务按同样流程逐批观察/切档；ERP 通用角色换真实业务角色；生产发布等 cheap-7 流量恢复。

@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 11
+version: 12
 updated: 2026-12-25
 
 vision: >-
@@ -439,6 +439,28 @@ user_stories:
         when: "检查入口响应头并跑 rbac-onboarding check --service erp"
         then: "入口保留本次 x-rbac-verdict/mode/principal/resource 且不被上游同名头覆盖；check → actions=154 errors=0 warnings=0（scan 154/154）"
 
+  - id: us-rbac-erp-verticals-enforce
+    title: 农业/餐饮/酒店垂直领域复用 ERP 机制批量切 enforce
+    as_a: r-owner
+    i_want: 用同一份 fleet 代理、同一套服务清单与角色模板，把共用真实 ERP 上游的三个垂直面一次走完 shadow → enforce，并逐服务验证授权读、未授权写、授权写与撤销即时生效
+    so_that: 证明 RBAC 接入不是 ERP 特例，而是可重复复制到其他领域的机制
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [erp, facet]
+    acceptance:
+      - id: A1
+        given: 三份独立清单 agriculture / restaurant / hotel 与同一真实上游 fd-erp-vertical-api
+        when: "按 plan 写入 117 条角色策略并保持 shadow 跑 fleet 代理"
+        then: "viewer 读 200 allow；viewer 写转发上游且 x-rbac-verdict=deny、x-rbac-mode=shadow；operator 写 allow 并落库；三服务各自有 business-api 审计通道"
+      - id: A2
+        given: 三份清单切 mode/rollout.stage=enforce、identity.require=true 并重启 fleet 代理
+        when: 逐服务跑授权读、未授权写、授权写与撤销恢复
+        then: "农业/餐饮/酒店授权读均 200 allow；未授权写均 403 RBAC_DENIED 且再读业务数据不变；operator 写均 200 落库；撤销读策略下一请求 403、恢复同 ID 下一请求 200"
+      - id: A3
+        given: 全部 20 份服务清单
+        when: "跑 rbac-onboarding check --repos-root /Users/chengsishi/finddata"
+        then: "RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0，其中 enforce 至少 4 个：erp/agriculture/restaurant/hotel"
+
 history:
   - version: 1
     date: 2026-12-18
@@ -473,3 +495,6 @@ history:
   - version: 11
     date: 2026-12-25
     note: ERP 首个真实领域完成 shadow → enforce 闭环（特殊处置 fix 车道）：本机真实 fd-erp-vertical-api（8102，PG 5432 逻辑库 erp_rbac_pilot）+ Facet 3168 + rbac-proxy 3190；写入 400 条角色策略（viewer 92/operator 154/admin 154）；shadow 观察后切 enforce（identity.require=true）；真实上游三项实证：viewer 读 200、未授权写 403 且数据不变、operator 写 200 落库、撤销策略下一请求 403、恢复即 200；修复代理入口丢失 x-rbac-* 响应头并防上游伪造。验证 RBAC 测试 85/85、onboarding check 154/154 0 错。其余 19 服务仍 shadow，ERP 通用角色待换真实业务角色，未上生产。
+  - version: 12
+    date: 2026-12-25
+    note: 农业/餐饮/酒店三个垂直领域复用 ERP 机制批量切 enforce（fix 车道）：真实上游 fd-erp-vertical-api（8102，补三垂直页集授权）+ rbac-proxy --fleet 四端口；写 117 条角色策略（46/59/12）；shadow 观察后切 enforce + identity.require=true；三服务均实证授权读 200、未授权写 403 且数据不变、operator 写 200 落库、撤销即拒/恢复即放行；onboarding check 20/20 服务 0 错、enforce 覆盖 4/20。其余 16 服务仍 shadow，ERP 通用角色待换真实业务角色。

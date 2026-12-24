@@ -127,3 +127,12 @@ test("scaffold：创建 shadow 清单骨架，已存在不覆盖", () => {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("ERP 与三个垂直领域清单已处于 enforce 且强制可信身份", () => {
+  for (const service of ["erp", "agriculture", "restaurant", "hotel"]) {
+    const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, `rbac/services/${service}.json`), "utf8"));
+    assert.equal(manifest.mode, "enforce", `${service} 应为 enforce`);
+    assert.equal(manifest.rollout.stage, "enforce", `${service} rollout.stage 应同步`);
+    assert.equal(manifest.identity.require, true, `${service} 应要求可信身份`);
+  }
+});

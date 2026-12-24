@@ -175,9 +175,9 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 | 服务 | 领域 | 类型 | 档位 | 动作 | 扫描/入口 |
 | --- | --- | --- | --- | --- | --- |
 | `erp` | erp | external | **enforce**（2026-12-25 试点） | 154（app.py + faces.py + trade.py 供应链全量） | `fd-erp-vertical-api` 154/154；入口 `rbac-proxy`；`identity.require=true` |
-| `agriculture` | erp | external | shadow | 18（农业垂直） | `agriculture_face.py` 18/18；入口 `rbac-proxy` |
-| `restaurant` | erp | external | shadow | 24（餐饮垂直） | `restaurant_face.py` 24/24；入口 `rbac-proxy` |
-| `hotel` | erp | external | shadow | 5（酒店垂直） | `hotel_face.py` 5/5；入口 `rbac-proxy` |
+| `agriculture` | erp | external | **enforce**（2026-12-25） | 18（农业垂直） | `agriculture_face.py` 18/18；入口 `rbac-proxy`；`identity.require=true` |
+| `restaurant` | erp | external | **enforce**（2026-12-25） | 24（餐饮垂直） | `restaurant_face.py` 24/24；入口 `rbac-proxy`；`identity.require=true` |
+| `hotel` | erp | external | **enforce**（2026-12-25） | 5（酒店垂直） | `hotel_face.py` 5/5；入口 `rbac-proxy`；`identity.require=true` |
 | `ecommerce` | ecommerce | external | shadow | 74（storefront + trade） | `storefront.py`/`trade.py` 74/74；入口 `rbac-proxy` |
 | `shop-directory` | ecommerce | external | shadow | 4（商城目录） | `fd_shop_directory/app.py` 4/4；入口 `rbac-proxy` |
 | `research` | investment-research | external | shadow | 9（系列/取数/告警/看板） | 无真实仓，scan=off；入口 `rbac-proxy` |
@@ -218,6 +218,19 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
    - **撤销下一请求即拒，恢复即放行**：撤销 `erp-viewer-get-erp-supply-chain-v1-se-leads` → 下一请求立即 `403`；重新写入同 ID 策略 → 下一请求恢复 `200`。
 6. **附带上线修复**：真实代理实测发现 `executeProxyRequest` 只回传上游响应头，导致入口看不到 `x-rbac-verdict/mode/principal/resource`（文档此前承诺有）；已让代理剥离上游伪造的 `x-rbac-*` 并回填本次裁决头，补 E2E 断言。另验证无凭证 `401 RBAC_IDENTITY_INVALID`、未映射写 `403 RBAC_ROUTE_UNMAPPED`。
 7. **仍待（下一轮）**：把 `viewer/operator/admin` 通用角色换成 ERP 真实业务角色（销售、采购、仓管、财务等）并逐条业务确认；其余 19 份清单仍 shadow，按「先观察再切」逐个复制本试点；宿主 facet/platform 自身路由入清单；生产发布按 `paas-release + fix` 等 cheap-7 恢复。
+
+### 6.3 第二/三/四个 enforce 领域：农业 · 餐饮 · 酒店（2026-12-25）
+
+三个垂直面与 ERP 共用同一真实上游 `fd-erp-vertical-api`，但各自是独立服务清单、独立上游路由前缀与独立审计通道（`business-api:agriculture` / `business-api:restaurant` / `business-api:hotel`）。用同一个 fleet 代理一次编排四个端口：`--ports agriculture=3190,hotel=3191,restaurant=3192,erp=3193`。
+
+- **策略落库**：`plan --service <svc> --json` 生成并写入 117 条角色策略（agriculture 46 / restaurant 59 / hotel 12），均 `mode=enforce`。
+- **shadow 观察**：viewer 读 200 allow；viewer 写被转发上游且带 `x-rbac-verdict=deny, x-rbac-mode=shadow`（农业建了 1 个 base、餐饮建了 1 个会员、酒店写了 12-26 的 3 间房态）；operator 写 allow 且真实落库。
+- **切 enforce + 三项实证（真实上游）**：
+  - **农业**：viewer `GET /erp/agriculture/v1/master/base` 200 allow（total=2）；viewer `POST master/base` 403 `RBAC_DENIED`（再读仍 total=2，无被拒档案）；operator 同写 200 allow（total=3）。
+  - **餐饮**：viewer `GET /erp/restaurant/v1/members` 200 allow（total=2）；viewer `POST members` 403 `RBAC_DENIED`（再读仍 total=2，无 `13800000003`）；operator 同写 200 allow（total=3，出现 `13800000004`）。
+  - **酒店**：viewer `GET /erp/hotel/v1/availability?...day=2026-12-28` 200，`data=0`；viewer `POST availability qty=7` 403 `RBAC_DENIED`（再读仍 `data=0`）；operator 同写 200 allow（再读 `data=7`）。
+  - **撤销即时拒**：分别撤销 `agriculture-viewer-get-erp-agriculture-v1-master-kind`、`restaurant-viewer-get-erp-restaurant-v1-members`、`hotel-viewer-get-erp-hotel-v1-availability` → 下一请求均立即 403；重新 POST 同 ID → 下一请求恢复 200 allow。
+- **当前 enforce 覆盖**：`erp`、`agriculture`、`restaurant`、`hotel` 共 4/20 个服务清单；其余 16 个仍 shadow。
 
 ## 7. 复跑命令
 
