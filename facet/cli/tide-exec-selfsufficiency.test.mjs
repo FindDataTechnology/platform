@@ -23,7 +23,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { bundleSelfSufficiencyProblems, smokeFailure } from "../../scripts/build-facet-cli.mjs";
+import { bundleSelfSufficiencyProblems, smokeFailure, undeclaredBundleDependencies } from "../../scripts/build-facet-cli.mjs";
 import { buildDispatchArgv, buildPairRepairArgv, resolveTideScript, runTideScript } from "../../scripts/tide.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -216,4 +216,25 @@ test("scripts/tide.mjs no longer execs a package-external path as the primary ca
 test("built bundle contains the three inlined modules and no HOME_DIR exec", { skip: !existsSync(BUNDLE) }, () => {
   const problems = bundleSelfSufficiencyProblems(readFileSync(BUNDLE, "utf8"));
   assert.deepEqual(problems, []);
+});
+
+test("undeclaredBundleDependencies finds external imports missing from package.json", () => {
+  const pkg = { dependencies: { express: "^4.21.0", "pg": "^8.23.1" }, peerDependencies: { "@scope/peer": "^1.0.0" } };
+  const text = [
+    'import path from "node:path";',
+    'import express from "express";',
+    'import multer from "multer";',
+    'import ws from "ws";',
+    'import peer from "@scope/peer";',
+  ].join("\n");
+  assert.deepEqual(undeclaredBundleDependencies(text, pkg), ["multer", "ws"]);
+  assert.deepEqual(undeclaredBundleDependencies(text, { dependencies: { express: "1", multer: "1", ws: "1" }, peerDependencies: { "@scope/peer": "1" } }), []);
+});
+
+test("built bundles declare every external package they import", { skip: !existsSync(BUNDLE) }, () => {
+  const pkg = JSON.parse(readFileSync(path.join(HERE, "package.json"), "utf8"));
+  for (const file of [BUNDLE, path.join(HERE, "dist", "board", "index.js")]) {
+    assert.ok(existsSync(file), `missing built bundle ${file}`);
+    assert.deepEqual(undeclaredBundleDependencies(readFileSync(file, "utf8"), pkg), [], `${file} imports undeclared runtime deps`);
+  }
 });
