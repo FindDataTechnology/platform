@@ -2390,7 +2390,12 @@ export function reclaimAndRegister(
       registerTideCard(b.card); // writes the ledger task (via the card→task bridge)
       for (const event of carried) {
         recordEvent?.(b.taskId, BLOCKED_VERDICT_EVENT, {
-          detail: { conclusion: event.conclusion, carried: true, originalAttempt: event.attempt },
+          detail: {
+            conclusion: event.conclusion,
+            ...(event.code ? { code: event.code } : {}),
+            carried: true,
+            originalAttempt: event.attempt,
+          },
         });
       }
     } else {
@@ -4167,6 +4172,27 @@ export function runMergeAdmit({
 }
 
 /**
+ * Pre-dispatch steward gate: run the admission read-face in the runner, not in
+ * the agent's prose. A refused admit must never start a steward turn — the
+ * agent can only echo BLOCKED(no-admit), and every retry burns a slot + adds
+ * another identical user-visible summary. The only allowed non-zero case is
+ * the merge placeholder's own still-unfiled review row.
+ */
+export function stewardAdmitAllowsRound(admit, ownRowId = null) {
+  if (!admit || typeof admit !== "object") return false;
+  if (admit.code === 0) return true;
+  const output = String(admit.output ?? "");
+  const start = output.indexOf("{");
+  const end = output.lastIndexOf("}");
+  if (start < 0 || end <= start) return false;
+  let parsed = null;
+  try { parsed = JSON.parse(output.slice(start, end + 1)); } catch { return false; }
+  const missing = Array.isArray(parsed?.missing) ? parsed.missing.map(String) : null;
+  if (!missing || missing.length !== 1 || !ownRowId) return false;
+  return missing[0] === `${ownRowId}:review`;
+}
+
+/**
  * Settle ONE `TURN_STALLED` turn (acp-turn-watchdog 3.1) — pure decision, IO
  * injected.
  *
@@ -5637,6 +5663,13 @@ for (const change of changeList) {
       process.exit(2);
     }
     const isMergeRound = ROLE === "steward";
+    if (isMergeRound && !dryRun) {
+      const admit = stewardAdmitByChange.get(change) ?? null;
+      if (!stewardAdmitAllowsRound(admit, mergeSpec.taskId)) {
+        console.log(`[tide-run-backlog] ${change}: steward 前置 admit 未过（exit ${admit?.code ?? "?"}）——不派发 merge 占位卡，等缺失证据补齐/对账`);
+        continue;
+      }
+    }
     const cardSpecs = isMergeRound ? [mergeSpec] : [...specs, mergeSpec];
     const terminalIds = new Set(terminalImplementIds(specs));
     const isTerminalImplement = (spec) => spec.kind === "implement" && terminalIds.has(spec.id);
@@ -5884,6 +5917,15 @@ for (const change of changeList) {
   // Kept byte-for-byte in behaviour so an in-flight change never breaks: one
   // `bl-<change>` card, the tasks.md tick acceptance, the regex classifier.
   // The report marks it `legacy` because it is not plan-driven.
+  if (ROLE === "steward" && !dryRun) {
+    const admit = stewardAdmitByChange.get(change)
+      ?? runMergeAdmit({ changeId: change, repo: repoRoot, dbPath });
+    stewardAdmitByChange.set(change, admit);
+    if (!stewardAdmitAllowsRound(admit, null)) {
+      console.log(`[tide-run-backlog] ${change}: legacy steward 前置 admit 未过（exit ${admit?.code ?? "?"}）——不派发合并回合`);
+      continue;
+    }
+  }
   // Classify open tasks: machine-codeable vs environment-gated (real device / CI
   // / separate repo / real events). Env-gated tasks are NOT the worker's to
   // verify — they go into the prompt as "don't fake-tick, report BLOCKED", so a

@@ -31,7 +31,7 @@ function makeFixture() {
     CREATE TABLE task_events (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT, kind TEXT, detail TEXT, at INTEGER);
     CREATE TABLE task_ledger (task_id TEXT PRIMARY KEY, created_at INTEGER);
     CREATE TABLE task_claims (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT, started_at INTEGER, closed_at INTEGER);
-    CREATE TABLE session_budget (session_id TEXT PRIMARY KEY, opened_at INTEGER, closed_at INTEGER, close_reason TEXT);
+    CREATE TABLE session_budget (session_id TEXT PRIMARY KEY, task_id TEXT, opened_at INTEGER, closed_at INTEGER, close_reason TEXT);
     CREATE TABLE session_budget_refusals (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, reason TEXT);
   `;
   execFileSync("sqlite3", [file, ddl], { encoding: "utf8" });
@@ -66,10 +66,10 @@ test("tide-eval/v2：同刻对齐 / gate 拆 CI / 节拍 / 成本口径", () => 
         ('bl-a--1.1', ${now - 30 * MIN}, ${now - 10 * MIN}),
         ('bl-b--1.1', ${now - 19 * MIN}, ${now - 19 * MIN + 5000}),
         ('bl-a--1.1', ${now - 5 * MIN}, ${now - 5 * MIN - 1000});
-      INSERT INTO session_budget (session_id, opened_at, closed_at, close_reason) VALUES
-        ('s1', ${now - 40 * MIN}, ${now - 30 * MIN}, 'settle'),
-        ('s2', ${now - 25 * MIN}, ${now - 5 * MIN}, 'stale_reap'),
-        ('s-bad', ${now - 1 * MIN}, ${now - 2 * MIN}, 'orphan');
+      INSERT INTO session_budget (session_id, task_id, opened_at, closed_at, close_reason) VALUES
+        ('s1', 'bl-a--1.1', ${now - 40 * MIN}, ${now - 30 * MIN}, 'settle'),
+        ('s2', 'bl-b--1.1', ${now - 25 * MIN}, ${now - 5 * MIN}, 'stale_reap'),
+        ('s-bad', 'bl-b--1.1', ${now - 1 * MIN}, ${now - 2 * MIN}, 'orphan');
       INSERT INTO session_budget_refusals (at, reason) VALUES (${now - 2 * MIN}, 'max-live-sessions'), (${now - 3 * MIN}, 'max-new-per-hour-for-harness');
     `);
     // gate：1 pass + 1 fail(ci unknown) + 1 fail(acceptance only)
@@ -82,6 +82,10 @@ test("tide-eval/v2：同刻对齐 / gate 拆 CI / 节拍 / 成本口径", () => 
         ('bl-a--1.1','task.gate_settled','${gateDetail("pass", "pass")}', ${now - 1 * MIN}),
         ('bl-b--1.1','task.gate_settled','${gateDetail("fail", "unknown")}', ${now - 2 * MIN}),
         ('bl-c--1.1','task.gate_settled','${gateDetail("fail", "pass")}', ${now - 3 * MIN});
+      INSERT INTO task_events (task_id, kind, detail, at) VALUES
+        ('bl-a--1.1','task.skip_ci_pending','${j({ reason: "gate_missing_ci_only" })}', ${now - 2 * MIN}),
+        ('bl-a--1.1','task.skip_ci_pending','${j({ reason: "gate_missing_ci_only" })}', ${now - 1 * MIN}),
+        ('bl-b--1.1','task.wave_forced_closed','${j({ reason: "wave_close_force" })}', ${now - 3 * MIN});
     `);
 
     const db = openMetricsDb(file, { create: true, env });
@@ -98,11 +102,25 @@ test("tide-eval/v2：同刻对齐 / gate 拆 CI / 节拍 / 成本口径", () => 
     assert.equal(today.gate_code_fail, 1, "acceptance fail 记代码缺陷");
     assert.equal(today.gate_pass_raw, 33.3);
     assert.equal(today.gate_pass_code, 50, "pass/(total-infra_red) = 1/2");
+    assert.equal(today.gate_infra_red_share, 33.3, "CI 噪声 gate 占比单列，解释吞吐为何掉");
     assert.equal(today.sessions, 2, "closed<opened 的孤儿行排除");
     assert.equal(today.stale_reap, 1);
     assert.equal(today.stale_reap_pct, 50);
+    assert.equal(today.stale_reap_minutes, 20);
+    assert.equal(today.stale_reap_minutes_pct, 66.7, "stale_reap 占当日会话分钟");
     assert.equal(today.harness_minutes, 30, "10min + 20min");
     assert.equal(today.harness_min_per_done, 10);
+    assert.equal(today.slot_hours_per_card, 0.17, "flow 口径：30min / 60 / 3 done");
+    assert.equal(today.effective_slot_hours_per_card, 0.06, "flow 口径剔除 stale_reap：10min / 60 / 3");
+    assert.equal(today.ci_pending_cards, 1, "skip_ci_pending 重复事件按卡去重");
+    assert.equal(today.forced_closed_cards, 1);
+    // 归因成本：done 卡自己的全部会话（a=10min，b=20min stale；c 无会话），不受同日 done 腰斩影响
+    assert.equal(today.attributed_cards, 2);
+    assert.equal(today.attributed_session_minutes, 30);
+    assert.equal(today.attributed_stale_reap_minutes, 20);
+    assert.equal(today.slot_hours_per_card_attributed, 0.25);
+    assert.equal(today.slot_hours_per_card_attributed_effective, 0.08);
+    assert.equal(today.attributed_stale_reap_pct, 66.7);
     assert.equal(today.claims, 2, "有效 claim 2 条（脏行 closed<started 不计）");
     assert.equal(today.noop_claims, 1);
     assert.equal(today.noop_pct, 50);

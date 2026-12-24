@@ -53,7 +53,17 @@
 3. 降低 stale_reap 与 rework：核查 625 个 stale 会话的成因（spawn/超时/父任务终态）并断开 rework 闭环（review block 以可操作原因返回，减少无改动重跑）。
 4. landing/merge 积压：7d `merge_backlog_cards=41` / `329.6h`、`landing_wait_weighted_share=43.6%` / p90 3026.8min；随 CI 修复后优先清 merge 队列。
 
-## 4. 验证与落地
+## 4. 统计口径抗失真（2026-12-25 追加，回应「统计要能指导实际迭代」）
+
+只修 gate 还不够：`slot_hours_per_card` 等「同日流式」统计会在 CI 红/强关波时被完成卡分母腰斩放大，不能单独指导迭代。本轮在 `lib/tide-eval-v2.js` 追加成本归因与干扰源指标（每日桶 + 7d batch）：
+
+- 成本拆分：`slot_hours_per_card` 明确为「同日流式系统成本效率」；新增 `effective_slot_hours_per_card`（剔 stale_reap）；新增跨日归因成本 `slot_hours_per_card_attributed`（按当天完成卡汇总它自己的全部会话分钟 / 60 / 有会话完成卡数）与 `slot_hours_per_card_attributed_effective`（再剔 stale_reap）；`stale_reap_minutes_pct`、`attributed_stale_reap_pct`、`attributed_cards/attributed_session_minutes`。
+- 干扰源：每日 `gate_infra_red_share`、`ci_pending_cards`（skip_ci_pending 按卡去重）、`forced_closed_cards`（wave_forced_closed 按卡去重）；batch 新增 `ci_skip_events`/`ci_skip_cards`、`forced_closed_events`/`forced_closed_cards`、`stale_reap_slot_hours`/`stale_reap_slot_share`。
+- 实测（PG 只读）：`slot_hours_per_card` 12-21→12-24：3.68→5.38→11.14→19.26；归因后 `slot_hours_per_card_attributed` 3.32→2.76→3.72→7.20，再剔 stale_reap 为 2.01→1.61→1.70→3.38 —— 说明真正恶化是 12-24 的 2 倍而非 5 倍，其余是 CI 红（12-24 infra share 25.6%、27 卡被 CI 冻结）与 64 张强关遗留卡 + stale_reap 占会话分钟 44–58% 共同造成。7d batch：`ci_skip_events=2193` / `ci_skip_cards=56`（≈39 条/卡事件洪水）、`forced_closed_events=671` / `forced_closed_cards=377`、`stale_reap_slot_hours=763.8`（46.6%）。
+- 看板 `observability.html` 新增卡片与列：流式槽时/卡、归因槽时/卡、归因剔 stale、CI 冻结卡、强制关波遗留、CI 事件/卡、stale 回收槽时等；`docs/tide-eval-observability-v2.md` §L4 已同步口径说明。
+- 单测：`node --test scripts/test-tide-eval-v2.mjs scripts/test-tide-batch-metrics.mjs` 6/6 pass。
+
+## 5. 验证与落地
 
 - 定向测试：`node --test scripts/test-tide-retro.mjs lib/facet-metric-ontology.test.mjs facet/cli/metrics-commands.test.mjs facet/assistant.test.mjs` → 20/20 通过；`biome check` 8 个 JS 文件 0 错。
 - 真实 PG 对拍：见 §1 表；`tide-eval-report.mjs --days 3 --json` 与 retro 新口径逐日一致。

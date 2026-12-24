@@ -52,6 +52,7 @@
 |---|---|---|---|
 | `gate_pass_code` | `pass / (gate_total − infra_red)` | up | 95.5%（12-23） |
 | `gate_infra_red` | verdict≠pass 且 `ci` 检查 unknown/fail 的条数 | down | 16（12-23） |
+| `gate_infra_red_share` | `gate_infra_red / gate_total` | down | 单列 CI 噪声占比，用于判断 gate 通过率/吞吐是否被基础设施污染 |
 | `gate_code_fail` | verdict≠pass 且 CI 不是失败原因 | down | 1（12-23） |
 | `gate_pass_raw` | `pass / gate_total` | info | 仅供对照，**不进任何看板结论** |
 | `first_pass_rate` | 首轮 gate 即 pass 的卡 / 有 gate 的卡 | up | 待接 |
@@ -59,22 +60,27 @@
 | `escape_rate` | 卡 done 后 24h 内同 change 又出 `fix-*` 卡 | down | 待接（用 git log 算） |
 | `replay_pass@1` | 冻结语料离线复跑 acceptance 首轮通过率 | up | 待建 |
 
-`gate_pass_code` 是质量主指标；`gate_pass_raw` 与 `tide-retro` 的 `gate_pass_rate`
-只作为"基础设施健康度"的下游读数。
+`gate_pass_code` 是质量主指标；`gate_pass_raw` 与 `tide-retro` 的 `review_pass_rate`（wave_reviews 审核通过率，原名 `gate_pass_rate` 已废弃）只作为"基础设施健康度"的下游读数。
 
 ### L4 成本与浪费
 
 | id | 公式 | 方向 | 当前值 |
 |---|---|---|---|
 | `slot_util_pct` | Σ会话分钟 / (18 × 该桶已过分钟) | up | 87.1%（12-23） |
-| `slot_hours_per_card` | Σ会话分钟 / 60 / done_cards | down | 5.85 |
+| `slot_hours_per_card` | Σ会话分钟 / 60 / done_cards（同日流式口径，含空转/重试/回收/回收前泄漏） | down | 5.85 |
+| `effective_slot_hours_per_card` | (Σ会话分钟 − stale_reap 分钟) / 60 / done_cards | down | 剔除 stale 回收泄漏的流式口径 |
+| `slot_hours_per_card_attributed` | Σ(当日完成卡各自的全部会话分钟，跨日) / 60 / 有会话的完成卡数 | down | **单卡归因成本主指标**：不受同日 done 腰斩/队列积压影响 |
+| `slot_hours_per_card_attributed_effective` | 同上，再剔除 stale_reap 会话分钟 | down | 归因后有效成本（指导工程优化） |
 | `sessions_per_done` | 会话数 / done_cards | down | 20.9（v1 口径一致） |
-| `stale_reap_pct` | `stale_reap` 会话 / 会话总数 | down | 40.4% |
+| `stale_reap_pct` / `stale_reap_minutes_pct` | stale_reap 会话占比 / stale_reap 会话分钟占当日总会话分钟 | down | 40.4% |
+| `attributed_stale_reap_pct` | 归因会话里 stale_reap 分钟占比 | down | 区分「归因成本」中的回收泄漏 |
+| `ci_pending_cards` | 当日有 `task.skip_ci_pending` 事件的卡（按卡去重） | down | 说明有多少卡被 CI 缺快照冻结 |
+| `forced_closed_cards` | 当日有 `task.wave_forced_closed` 事件的卡（按卡去重） | down | 说明有多少遗留卡被强关后仍在队列 |
 | `noop_pct` | <60s 就关闭的 claim / claim 总数 | down | 4.4% |
 | `refusals` | `session_budget_refusals` 条数 | down | 75 |
 | `tokens_per_done` | Σ usage tokens / done_cards | down | 待采（现在 `usage` 为 null） |
 
-`slot_hours_per_card` 是"单卡真实成本"的唯一正确口径——它包含空转、重试、回收。
+**口径说明（2026-12-25 修正）**：`slot_hours_per_card` 是"同日流式系统成本效率"，会随完成卡分母波动被放大：12-24 CI 红/强关波/回收泄漏叠加时它从 3.68 飙到 18.11，但按完成卡归因后单卡成本是 3.0→2.5→3.0→6.8 槽时，再剔除 stale_reap 后为 2.0→1.6→1.7→3.4。指导单卡工程迭代应看 `slot_hours_per_card_attributed(_effective)`；`slot_hours_per_card` 保留为吞吐/系统成本总览，并配合 `gate_infra_red_share`、`ci_pending_cards`、`forced_closed_cards` 一起读。批量窗口指标新增：`ci_skip_events`（暴露重复刷事件）、`ci_skip_cards`、`forced_closed_events/cards`、`stale_reap_slot_hours`、`stale_reap_slot_share`。
 
 ### L5 归因（哪次改动带来的）
 

@@ -7,6 +7,8 @@ import { test } from "node:test";
 import {
   buildOutcomeContinuePrompt,
   buildOutcomesDigest,
+  buildRuleReviewLedger,
+  formatOutcomeCosts,
   parseSseBuffer,
   streamAcpTurn,
 } from "./acp-chat-client.ts";
@@ -274,7 +276,7 @@ test("buildOutcomesDigest summarizes scope, resource, group statuses and details
   assert.match(digest, /- \[已产出\] 发布方案：产出物优先 · docs\/release-plan\.md/);
   assert.match(digest, /### 规则变更（1）/);
   assert.match(digest, /- \[待确认\] 规则变更：outcomes-first\.md/);
-  assert.match(digest, /规则确认仅记录人工审阅，不代替规则发布与生效流程；以下状态不代表已生效/);
+  assert.match(digest, /规则确认仅记录人工审阅，不代替规则发布与生效流程；以下状态不代表已生效（「已确认（待发布）」尚未发布或生效）/);
   assert.match(digest, /### 验证（1）/);
   assert.match(digest, /命令：node verify\.mjs/);
   assert.match(digest, /### 记忆（1）/);
@@ -287,4 +289,178 @@ test("buildOutcomesDigest summarizes scope, resource, group statuses and details
   const sessionDigest = buildOutcomesDigest({ ...data, scope: "session", outcomes: [sampleOutcome()] });
   assert.match(sessionDigest, /# 对话产出简报（本次对话）/);
   assert.match(sessionDigest, /## 实现细节（0）\n- 无/);
+});
+
+
+test("buildOutcomeContinuePrompt packs bounded diff, output, memory and evolution history", () => {
+  const rulePrompt = buildOutcomeContinuePrompt(
+    sampleOutcome({
+      kind: "rule_change",
+      status: "pending_confirmation",
+      summary: "规则变更 constraints/outcomes.md · +2 -1 行",
+      diff: { path: "constraints/outcomes.md", oldText: "旧规则", newText: `新规则 ${"X".repeat(900)}`, truncated: false },
+      occurrences: [
+        sampleOccurrence({
+          kind: "rule_change",
+          status: "pending_confirmation",
+          path: "constraints/outcomes.md",
+          changeSummary: "规则变更 constraints/outcomes.md · +2 -1 行",
+        }),
+        sampleOccurrence({
+          id: "occ-2",
+          sessionTitle: "更早的会话",
+          turnId: "turn-0",
+          at: "2026-12-24T04:00:00.000Z",
+          changeSummary: "首次写入规则",
+        }),
+        sampleOccurrence({ id: "occ-3", sessionTitle: "第三次会话", turnId: "turn-9" }),
+      ],
+    }),
+  );
+  assert.match(rulePrompt, /最新 diff 摘录：/);
+  assert.match(rulePrompt, /旧：旧规则/);
+  assert.match(rulePrompt, /新：新规则 X{20,}…（已截断）/);
+  assert.match(rulePrompt, /历史演进：共 3 次出现/);
+  assert.match(rulePrompt, /更早的会话（turn-0）/);
+
+  const verifyPrompt = buildOutcomeContinuePrompt(
+    sampleOutcome({
+      kind: "verification",
+      status: "failed",
+      path: undefined,
+      occurrenceOverrides: {
+        kind: "verification",
+        status: "failed",
+        command: "node verify.mjs",
+        resultSummary: "fail 1",
+        output: `FAIL ${"y".repeat(700)}`,
+        outputTruncated: false,
+      },
+    }),
+  );
+  assert.match(verifyPrompt, /上次输出摘录：FAIL y{20,}…（已截断）/);
+
+  const longMemory = "记".repeat(1500);
+  const memoryPrompt = buildOutcomeContinuePrompt(
+    sampleOutcome({
+      kind: "memory",
+      status: "recorded",
+      path: undefined,
+      memoryContent: longMemory,
+      memoryContentTruncated: false,
+      occurrenceOverrides: { kind: "memory", status: "recorded", path: undefined },
+    }),
+  );
+  assert.match(memoryPrompt, new RegExp(`记忆内容摘录：${"记".repeat(1200)}…（已截断）`));
+});
+
+test("buildRuleReviewLedger groups rules, carries notes and never claims effective", () => {
+  const pending = sampleOutcome({
+    id: "rule_change:constraints/a.md",
+    kind: "rule_change",
+    title: "规则变更：a.md",
+    path: "constraints/a.md",
+    status: "pending_confirmation",
+    summary: "规则变更 constraints/a.md · +1 -1 行",
+  });
+  const confirmed = sampleOutcome({
+    id: "rule_change:constraints/b.md",
+    kind: "rule_change",
+    title: "规则变更：b.md",
+    path: "constraints/b.md",
+    status: "confirmed",
+    summary: "规则变更 constraints/b.md · +2 -0 行",
+    occurrences: [
+      sampleOccurrence({
+        id: "occ-confirmed",
+        sessionTitle: "持续工作会话",
+        turnId: "turn-confirm",
+        kind: "rule_change",
+        status: "confirmed",
+        path: "constraints/b.md",
+      }),
+    ],
+    review: {
+      occurrenceId: "occ-confirmed",
+      decision: "confirm",
+      actor: "reviewer@local",
+      at: "2026-12-25T05:00:00.000Z",
+      note: "与发布清单一致",
+    },
+  });
+  const rejected = sampleOutcome({
+    id: "rule:constraints/c.md",
+    kind: "rule",
+    title: "规则：c.md",
+    path: "constraints/c.md",
+    status: "rejected",
+    occurrences: [sampleOccurrence({ id: "occ-rejected", kind: "rule", status: "rejected", path: "constraints/c.md" })],
+    review: {
+      occurrenceId: "occ-rejected",
+      decision: "reject",
+      actor: "reviewer@local",
+      at: "2026-12-25T05:10:00.000Z",
+    },
+  });
+  const ledger = buildRuleReviewLedger([confirmed, pending, rejected, sampleOutcome()], {
+    scopeLabel: "持续工作",
+    cwd: "/tmp/ws",
+    generatedAt: "2026-12-25T05:20:00.000Z",
+  });
+  assert.match(ledger, /^# 规则审阅记录（持续工作）/);
+  assert.match(ledger, /仅记录人工审阅（确认\/驳回\/备注），不代表规则已发布或已生效/);
+  assert.match(ledger, /共 3 项规则产出：待确认 1 · 已确认（待发布，未生效） 1 · 已驳回 1/);
+  assert.match(ledger, /## 待确认（1）[\s\S]*规则变更：a\.md · constraints\/a\.md/);
+  assert.match(ledger, /## 已确认（待发布，未生效）（1）[\s\S]*审阅：已确认（待发布，未生效） · reviewer@local · 2026-12-25 13:00 · 备注：与发布清单一致/);
+  assert.match(ledger, /## 已驳回（1）[\s\S]*审阅：已驳回 · reviewer@local/);
+  assert.match(ledger, /occurrence occ-confirmed/);
+  assert.equal(ledger.includes("已生效\n"), false);
+});
+
+test("formatOutcomeCosts and digest keep currencies separate and mark confirmed as pending publish", () => {
+  assert.equal(formatOutcomeCosts({ cost: null }), "未记录");
+  assert.equal(formatOutcomeCosts({ cost: { amount: 0.3, currency: "USD" } }), "$0.3");
+  assert.equal(
+    formatOutcomeCosts({
+      cost: null,
+      costs: [
+        { amount: 0.5, currency: "EUR" },
+        { amount: 0.3, currency: "USD" },
+      ],
+    }),
+    "0.5 EUR + $0.3",
+  );
+  const confirmedRule = sampleOutcome({
+    id: "rule_change:constraints/outcomes.md",
+    kind: "rule_change",
+    artifactKey: "constraints/outcomes.md",
+    title: "规则变更：outcomes-first.md",
+    path: "constraints/outcomes.md",
+    status: "confirmed",
+    summary: "规则变更 constraints/outcomes.md · +2 -1 行",
+    occurrences: [
+      sampleOccurrence({ kind: "rule_change", status: "confirmed", path: "constraints/outcomes.md" }),
+    ],
+  });
+  const digest = buildOutcomesDigest({
+    scope: "workspace",
+    sessionId: null,
+    cwd: "/tmp/ws",
+    outcomes: [confirmedRule],
+    resource: {
+      turnCount: 2,
+      toolCallCount: 3,
+      durationMs: 5000,
+      tokens: { input: 100, output: 200, total: 300 },
+      cost: null,
+      costs: [
+        { amount: 0.5, currency: "EUR" },
+        { amount: 0.3, currency: "USD" },
+      ],
+      sessionCount: 2,
+    },
+    generatedAt: "2026-12-25T05:20:00.000Z",
+  });
+  assert.match(digest, /成本 0\.5 EUR \+ \$0\.3/);
+  assert.match(digest, /- \[已确认（待发布）\] 规则变更：outcomes-first\.md/);
 });
