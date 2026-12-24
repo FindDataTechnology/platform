@@ -1,0 +1,46 @@
+tasks:
+  # 单卡起步：1.1 落地后再加 1.2 起的卡。review/verify 显式成卡。
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-work-multi-node
+    priority: 200
+    files:
+      - packages/facet-kernel/src/work-store.js
+      - packages/facet-kernel/src/work.js
+      - facet/cli/work-commands.mjs
+      - test/facet-work-store.test.mjs
+      - openspec/changes/facet-work-multi-node/tasks.md
+    acceptance:
+      - id: pg-backend-exists
+        kind: file-contains
+        target: packages/facet-kernel/src/work-store.js
+        expect: "postgres"
+      - id: work-store-tests-green
+        kind: command-succeeds
+        command: "node --test test/facet-work-store.test.mjs test/facet-work-engine.test.mjs"
+        note: |
+          (A1) `createWorkStore` 支持 postgres 后端（`--store` 或 `FACET_WORK_STORE_URL` 传入连接串）：与 sqlite 同构表（tasks/leases/records），`acquireLease` 用单语句原子裁决（`INSERT … ON CONFLICT DO NOTHING` / `UPDATE … WHERE expires_at <= now() RETURNING`），租约时间一律取 DB `now()`。
+          (A2) 未配置共享账本时默认 sqlite 行为与既有测试逐字节不回归；jsonl/memory 后端不变。
+          (A3) PG 用例在无 PG 环境时 skip 并如实标注 skip（不伪装 pass），本地有 PG 时真跑两连接并发抢同一 key 只一个赢。
+      - id: local-default-unchanged
+        kind: command-succeeds
+        command: "node --test facet/cli/work-commands.test.mjs"
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: facet-work-multi-node
+    priority: 200
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: pg-backend-reviewed
+        kind: file-contains
+        target: packages/facet-kernel/src/work-store.js
+        expect: "postgres"
+      - id: work-store-tests-green
+        kind: command-succeeds
+        command: "node --test test/facet-work-store.test.mjs test/facet-work-engine.test.mjs"
+    cls: codeable
