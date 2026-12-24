@@ -619,7 +619,7 @@ const sessionRoutes = registerSessionRoutes(app, { resolveUser, dataRoot: DATA_R
 // Multi-harness ACP conversation surface (2026-12-24): #/chat runs on ACP with
 // a selectable harness (doubao / claude-code / codex / opencode …), streaming
 // markdown, thinking and tool trails, and cwd-scoped persisted sessions.
-acpChatRoutes = registerAcpChatRoutes(app, { resolveUser, dataRoot: DATA_ROOT, rbac: acpChatRbac });
+acpChatRoutes = registerAcpChatRoutes(app, { resolveUser, dataRoot: DATA_ROOT, rbac: acpChatRbac, rbacStore });
 
 // Browser capability domain (openspec: facet-browser-capability-domain). The
 // broker is armed only when a Steel (or CDP) endpoint is configured; unset env

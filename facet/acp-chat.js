@@ -49,6 +49,19 @@ import {
   projectSessionOutcomes,
   projectWorkspaceOutcomes,
 } from "../lib/conversation-outcomes.js";
+import {
+  RULE_PUBLICATIONS_VERSION,
+  activePublicationsFor,
+  attachPublicationToOutcomes,
+  formatPublishedRulesPrompt,
+  hashRuleContent,
+  normalizeRulePublications,
+  parseRbacDirectives,
+  rulePolicyIdFor,
+  rulePublicationIdFor,
+  rulePublicationKey,
+  summarizePublication,
+} from "../lib/rule-publications.js";
 
 const HARNESS_LABELS = Object.freeze({
   doubao: "豆包 ACP",
@@ -1598,9 +1611,10 @@ function writeRecord(dir, record) {
 
 /** Streamable session record + ACP child process. One session = one agent child. */
 export class AcpChatSession {
-  constructor({ record, storeDir, log = console, spawnSpecFor = localAcpSpawnSpec, rbac = null }) {
+  constructor({ record, storeDir, log = console, spawnSpecFor = localAcpSpawnSpec, rbac = null, rulePublications = null }) {
     this.storeDir = storeDir;
     this.rbac = rbac;
+    this.rulePublications = rulePublications;
     this.permissionRequests = 0;
     this.surfaceAlarmEmitted = false;
     this.log = log;
@@ -2354,8 +2368,20 @@ export class AcpChatSession {
       const acpSessionId = await this.ensureStarted();
       if (this.cancelRequested) throw Object.assign(new Error("cancelled"), { code: "CANCELLED" });
       const mentions = resolveWorkspaceMentions(userText, this.record.cwd);
+      const activeRules =
+        typeof this.rulePublications?.activeFor === "function"
+          ? this.rulePublications.activeFor(this.record.cwd)
+          : [];
+      const publishedRulesText = formatPublishedRulesPrompt(activeRules);
+      if (activeRules.length > 0) {
+        turn.publishedRules = activeRules.map((rule) => ({
+          publicationId: rule.publicationId,
+          path: rule.path,
+          contentHash: rule.contentHash,
+        }));
+      }
       const prompt = buildPromptBlocks({
-        text: userText,
+        text: publishedRulesText ? `${publishedRulesText}\n\n${userText}` : userText,
         attachments,
         mentions,
         capabilities: this.record.capabilities,
@@ -2579,6 +2605,7 @@ export function registerAcpChatRoutes(
     defaultCwd = process.cwd(),
     log = console,
     rbac = null,
+    rbacStore = null,
   } = {},
 ) {
   if (typeof resolveUser !== "function") throw new TypeError("registerAcpChatRoutes requires resolveUser(req)");
@@ -2619,6 +2646,53 @@ export function registerAcpChatRoutes(
     fs.renameSync(tmp, file);
   }
 
+  function rulePublicationsFile() {
+    return path.join(storeDir, "rule-publications.json");
+  }
+
+  function loadRulePublications() {
+    try {
+      return normalizeRulePublications(JSON.parse(fs.readFileSync(rulePublicationsFile(), "utf8")));
+    } catch {
+      return { version: RULE_PUBLICATIONS_VERSION, rules: {} };
+    }
+  }
+
+  function persistRulePublications(data) {
+    fs.mkdirSync(storeDir, { recursive: true });
+    const file = rulePublicationsFile();
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(normalizeRulePublications(data), null, 2), "utf8");
+    fs.renameSync(tmp, file);
+  }
+
+  const rulePublicationStore = {
+    activeFor: (cwd) => activePublicationsFor(loadRulePublications(), cwd),
+  };
+
+  function snapshotRecord(sessionId) {
+    const liveSession = live.get(sessionId);
+    if (liveSession) {
+      try {
+        const snap = liveSession.snapshot();
+        if (snap) return snap;
+      } catch {
+        /* fall back to disk */
+      }
+    }
+    return loadRecord(sessionId);
+  }
+
+  function findOutcomeOccurrence(record, occurrenceId, reviews) {
+    const projected = projectSessionOutcomes(record, { ruleReviews: reviews });
+    for (const outcome of projected.outcomes) {
+      for (const occurrence of outcome.occurrences) {
+        if (occurrence.id === occurrenceId) return { outcome, occurrence };
+      }
+    }
+    return null;
+  }
+
   function listRecords() {
     if (!fs.existsSync(storeDir)) return [];
     const out = [];
@@ -2633,7 +2707,14 @@ export function registerAcpChatRoutes(
   function getLiveSession(record) {
     let session = live.get(record.id);
     if (!session) {
-      session = new AcpChatSession({ record, storeDir, log, spawnSpecFor, rbac });
+      session = new AcpChatSession({
+        record,
+        storeDir,
+        log,
+        spawnSpecFor,
+        rbac,
+        rulePublications: rulePublicationStore,
+      });
       live.set(record.id, session);
     }
     return session;
@@ -2730,6 +2811,7 @@ export function registerAcpChatRoutes(
         if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
         const projected = projectSessionOutcomes(record, { ruleReviews: loadRuleReviews() });
         const sessionCwd = resolveWorkspacePath(record.cwd || defaultCwd, { base: defaultCwd });
+        attachPublicationToOutcomes(projected, sessionCwd, loadRulePublications());
         return res.json(
           annotateOutcomeFreshness(projected, (rel) => probeOutcomeFile(sessionCwd, rel)),
         );
@@ -2757,6 +2839,7 @@ export function registerAcpChatRoutes(
         }
       });
       const projected = projectWorkspaceOutcomes(records, { cwd, limit, ruleReviews: loadRuleReviews() });
+      attachPublicationToOutcomes(projected, cwd, loadRulePublications());
       res.json(annotateOutcomeFreshness(projected, (rel) => probeOutcomeFile(cwd, rel)));
     }),
   );
@@ -2825,6 +2908,303 @@ export function registerAcpChatRoutes(
       reviews[occurrenceId] = entry;
       persistRuleReviews(reviews);
       res.json({ occurrenceId, status: decision === "confirm" ? "confirmed" : "rejected", review: entry });
+    }),
+  );
+
+  // ── GET /rules — 当前工作目录已发布（生效中）规则摘要 ───────────────────────
+  router.get(
+    "/rules",
+    asyncHandler(async (req, res) => {
+      const rawCwd = typeof req.query?.cwd === "string" && req.query.cwd.trim() ? req.query.cwd : defaultCwd;
+      const cwd = resolveWorkspacePath(rawCwd, { base: defaultCwd });
+      let isDir = false;
+      try {
+        isDir = fs.statSync(cwd).isDirectory();
+      } catch {
+        isDir = false;
+      }
+      if (!isDir) return res.status(400).json({ error: `工作目录不存在：${cwd}`, code: "CWD_NOT_FOUND" });
+      const rules = activePublicationsFor(loadRulePublications(), cwd).map(summarizePublication);
+      res.json({ cwd, rules, generatedAt: new Date().toISOString() });
+    }),
+  );
+
+  // ── POST /outcomes/rule-publish — 已确认规则发布生效（含 facet-rbac 指令落库）──
+  router.post(
+    "/outcomes/rule-publish",
+    asyncHandler(async (req, res) => {
+      const sessionId = typeof req.body?.sessionId === "string" ? req.body.sessionId.trim() : "";
+      const occurrenceId = typeof req.body?.occurrenceId === "string" ? req.body.occurrenceId.trim() : "";
+      if (!sessionId || !occurrenceId) {
+        return res.status(400).json({ error: "sessionId 和 occurrenceId 必填", code: "PUBLISH_TARGET_REQUIRED" });
+      }
+      const record = snapshotRecord(sessionId);
+      if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
+      const cwd = resolveWorkspacePath(record.cwd || defaultCwd, { base: defaultCwd });
+      const reviews = loadRuleReviews();
+      const target = findOutcomeOccurrence(record, occurrenceId, reviews);
+      if (!target) return res.status(404).json({ error: "未找到对应的产出物记录", code: "OCCURRENCE_NOT_FOUND" });
+      if (target.occurrence.kind !== "rule" && target.occurrence.kind !== "rule_change") {
+        return res.status(400).json({ error: "只有规则/规则变更产出物可以发布", code: "NOT_RULE_OCCURRENCE" });
+      }
+      if (target.outcome.occurrences[0]?.id !== occurrenceId) {
+        return res.status(409).json({
+          error: "只能发布当前最新 occurrence；旧变更请先重新审阅最新版本",
+          code: "RULE_OCCURRENCE_STALE",
+        });
+      }
+      const review = reviews[occurrenceId];
+      if (!review || review.decision !== "confirm") {
+        return res.status(409).json({
+          error: "规则必须先人工确认后才能发布",
+          code: "RULE_NOT_CONFIRMED",
+        });
+      }
+      const relPath = normalizeWorkspaceRelPath(target.occurrence.path ?? "");
+      const diff = target.occurrence.diff;
+      if (!relPath || !diff || diff.truncated || typeof diff.newText !== "string") {
+        return res.status(409).json({
+          error: "该规则产出没有完整可发布的文本（缺少 diff 或已截断），无法发布",
+          code: "RULE_DIFF_REQUIRED",
+        });
+      }
+      let content;
+      try {
+        const abs = path.resolve(cwd, relPath);
+        const st = fs.statSync(abs);
+        if (!st.isFile()) {
+          return res.status(404).json({ error: `规则文件不存在：${relPath}`, code: "RULE_FILE_MISSING" });
+        }
+        if (!resolveInsideWorkspace(relPath, cwd)) {
+          return res.status(409).json({ error: `规则文件路径越出工作区：${relPath}`, code: "RULE_FILE_UNREADABLE" });
+        }
+        content = fs.readFileSync(abs, "utf8");
+      } catch (err) {
+        if (err?.code === "ENOENT") {
+          return res.status(404).json({ error: `规则文件不存在：${relPath}`, code: "RULE_FILE_MISSING" });
+        }
+        return res.status(409).json({
+          error: `无法读取规则文件：${err?.message || err}`,
+          code: "RULE_FILE_UNREADABLE",
+        });
+      }
+      if (content !== diff.newText) {
+        return res.status(409).json({
+          error: "规则文件内容在人工确认后被改动，与审阅内容不一致；请重新审阅确认后再发布",
+          code: "RULE_CONTENT_CHANGED",
+          approvedHash: hashRuleContent(diff.newText),
+          currentHash: hashRuleContent(content),
+        });
+      }
+      const parsed = parseRbacDirectives(content);
+      if (!parsed.ok) {
+        return res.status(400).json({
+          error: `规则内 facet-rbac 指令不合法：${parsed.errors.join("；")}`,
+          code: "RULE_RBAC_INVALID",
+          errors: parsed.errors,
+        });
+      }
+      const publicationId = rulePublicationIdFor(cwd, relPath);
+      const key = rulePublicationKey(cwd, relPath);
+      const data = loadRulePublications();
+      const previous = data.rules[key] ?? null;
+      const previousActivePolicies =
+        previous?.status === "active" && Array.isArray(previous.rbacPolicies) ? previous.rbacPolicies : [];
+      const needsRbacStore = parsed.directives.length > 0 || previousActivePolicies.length > 0;
+      if (needsRbacStore && (!rbacStore || typeof rbacStore.upsertPolicy !== "function" || typeof rbacStore.revokePolicy !== "function")) {
+        return res.status(503).json({
+          error: "RBAC 存储不可用，无法让规则内的 RBAC 指令生效",
+          code: "RBAC_STORE_UNAVAILABLE",
+        });
+      }
+      const actor = String(req.acpChatUser?.email || "local");
+      const policySpecs = parsed.directives.map((directive) => ({
+        ...directive,
+        policyId: rulePolicyIdFor(publicationId, directive.id),
+      }));
+      const appliedPolicyIds = [];
+      try {
+        for (const spec of policySpecs) {
+          await rbacStore.upsertPolicy(
+            {
+              id: spec.policyId,
+              principal: spec.principal,
+              resource: spec.resource,
+              actions: spec.actions,
+              effect: spec.effect,
+              mode: spec.mode ?? "enforce",
+              note: `由规则发布 ${relPath}（${publicationId}）同步${spec.note ? `：${spec.note}` : ""}`,
+            },
+            { actor: `rule-publish:${actor}` },
+          );
+          appliedPolicyIds.push(spec.policyId);
+        }
+      } catch (err) {
+        // 回滚本次写入：撤销新策略 id，并恢复上一版的 active 策略（upsert 会清掉 revoked_at）。
+        const previousIdSet = new Set(previousActivePolicies.map((policy) => policy.policyId));
+        for (const id of appliedPolicyIds) {
+          if (previousIdSet.has(id)) continue;
+          try {
+            await rbacStore.revokePolicy(id, { actor: `rule-publish-rollback:${actor}` });
+          } catch {
+            /* best effort */
+          }
+        }
+        for (const old of previousActivePolicies) {
+          try {
+            await rbacStore.upsertPolicy(
+              {
+                id: old.policyId,
+                principal: old.principal,
+                resource: old.resource,
+                actions: old.actions,
+                effect: old.effect,
+                mode: old.mode ?? "enforce",
+                note: `由规则发布 ${relPath}（${publicationId}）回滚恢复`,
+              },
+              { actor: `rule-publish-rollback:${actor}` },
+            );
+          } catch {
+            /* best effort */
+          }
+        }
+        return res.status(502).json({
+          error: `RBAC 策略同步失败：${err?.message || err}`,
+          code: "RULE_RBAC_APPLY_FAILED",
+        });
+      }
+      const newPolicyIdSet = new Set(appliedPolicyIds);
+      for (const old of previousActivePolicies) {
+        if (newPolicyIdSet.has(old.policyId)) continue;
+        try {
+          await rbacStore.revokePolicy(old.policyId, { actor: `rule-publish:${actor}` });
+        } catch {
+          /* 旧策略撤销失败不阻断新发布，历史中仍可查 */
+        }
+      }
+      const now = new Date().toISOString();
+      const contentHash = hashRuleContent(content);
+      const history = Array.isArray(previous?.history) ? [...previous.history] : [];
+      if (previous?.status === "active") {
+        history.push({
+          action: "superseded",
+          at: now,
+          actor,
+          contentHash: previous.contentHash ?? null,
+          occurrenceId: previous.occurrenceId ?? null,
+          policyIds: previousActivePolicies.map((policy) => policy.policyId),
+        });
+      }
+      history.push({
+        action: "publish",
+        at: now,
+        actor,
+        contentHash,
+        occurrenceId,
+        policyIds: appliedPolicyIds,
+      });
+      const entry = {
+        publicationId,
+        key,
+        cwd,
+        path: relPath,
+        title: target.outcome.title,
+        status: "active",
+        content,
+        contentHash,
+        publishedAt: now,
+        publishedBy: actor,
+        revokedAt: null,
+        revokedBy: null,
+        occurrenceId,
+        sessionId,
+        turnId: target.occurrence.turnId,
+        review: {
+          occurrenceId,
+          decision: review.decision,
+          actor: review.actor ?? null,
+          at: review.at ?? null,
+          ...(review.note ? { note: review.note } : {}),
+        },
+        rbacPolicies: policySpecs.map((spec) => ({
+          directiveId: spec.id,
+          policyId: spec.policyId,
+          principal: spec.principal,
+          resource: spec.resource,
+          actions: spec.actions,
+          effect: spec.effect,
+          mode: spec.mode,
+        })),
+        history,
+      };
+      data.rules[key] = entry;
+      persistRulePublications(data);
+      res.json({
+        ok: true,
+        publication: summarizePublication(entry),
+        activeRuleCount: activePublicationsFor(data, cwd).length,
+      });
+    }),
+  );
+
+  // ── POST /outcomes/rule-revoke — 停用已发布规则并撤销随附 RBAC 策略 ──────────
+  router.post(
+    "/outcomes/rule-revoke",
+    asyncHandler(async (req, res) => {
+      const sessionId = typeof req.body?.sessionId === "string" ? req.body.sessionId.trim() : "";
+      const relPath = normalizeWorkspaceRelPath(req.body?.path ?? "");
+      if (!sessionId || !relPath) {
+        return res.status(400).json({ error: "sessionId 和 path 必填", code: "REVOKE_TARGET_REQUIRED" });
+      }
+      const record = snapshotRecord(sessionId);
+      if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
+      const cwd = resolveWorkspacePath(record.cwd || defaultCwd, { base: defaultCwd });
+      const key = rulePublicationKey(cwd, relPath);
+      const data = loadRulePublications();
+      const pub = data.rules[key];
+      if (!pub) {
+        return res.status(404).json({ error: `未找到已发布规则：${relPath}`, code: "RULE_PUBLICATION_NOT_FOUND" });
+      }
+      if (pub.status !== "active") {
+        return res.status(409).json({ error: `该规则当前不是生效中发布（status=${pub.status}）`, code: "RULE_NOT_PUBLISHED" });
+      }
+      const policies = Array.isArray(pub.rbacPolicies) ? pub.rbacPolicies : [];
+      if (policies.length > 0 && (!rbacStore || typeof rbacStore.revokePolicy !== "function")) {
+        return res.status(503).json({
+          error: "RBAC 存储不可用，无法撤销该规则对应的 RBAC 策略",
+          code: "RBAC_STORE_UNAVAILABLE",
+        });
+      }
+      const actor = String(req.acpChatUser?.email || "local");
+      const revokedPolicyIds = [];
+      for (const policy of policies) {
+        try {
+          await rbacStore.revokePolicy(policy.policyId, { actor: `rule-revoke:${actor}` });
+          revokedPolicyIds.push(policy.policyId);
+        } catch (err) {
+          return res.status(502).json({
+            error: `RBAC 策略撤销失败：${err?.message || err}`,
+            code: "RULE_RBAC_REVOKE_FAILED",
+            revokedPolicyIds,
+          });
+        }
+      }
+      const now = new Date().toISOString();
+      pub.status = "revoked";
+      pub.revokedAt = now;
+      pub.revokedBy = actor;
+      pub.history = [
+        ...(Array.isArray(pub.history) ? pub.history : []),
+        { action: "revoke", at: now, actor, policyIds: revokedPolicyIds },
+      ];
+      data.rules[key] = pub;
+      persistRulePublications(data);
+      res.json({
+        ok: true,
+        publication: summarizePublication(pub),
+        revokedPolicyIds,
+        activeRuleCount: activePublicationsFor(data, cwd).length,
+      });
     }),
   );
 

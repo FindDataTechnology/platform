@@ -1662,3 +1662,343 @@ test("outcomes routes: session projection, workspace aggregation, errors and aut
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+function makeMemoryRbacStore() {
+  const policies = new Map();
+  return {
+    policies,
+    upsertCalls: [],
+    revokeCalls: [],
+    async upsertPolicy(policy, meta = {}) {
+      this.upsertCalls.push({ policy, meta });
+      const prev = policies.get(policy.id);
+      const now = new Date().toISOString();
+      const row = {
+        ...policy,
+        actor: meta.actor ?? null,
+        created_at: prev?.created_at ?? now,
+        updated_at: now,
+        revoked_at: null,
+      };
+      policies.set(policy.id, row);
+      return row;
+    },
+    async revokePolicy(id, meta = {}) {
+      this.revokeCalls.push({ id, meta });
+      const prev = policies.get(id);
+      if (!prev) return null;
+      const row = { ...prev, revoked_at: new Date().toISOString(), revoked_by: meta.actor ?? null };
+      policies.set(id, row);
+      return row;
+    },
+    async livePolicies() {
+      return [...policies.values()].filter((p) => !p.revoked_at);
+    },
+  };
+}
+
+test("routes: rule publish/revoke, facet-rbac directives into RBAC store, ACP turns carry published rules", async () => {
+  const { root, workspace, agent } = makeTempRoot();
+  const realWorkspace = fs.realpathSync(workspace);
+  fs.mkdirSync(path.join(realWorkspace, "constraints"), { recursive: true });
+  fs.mkdirSync(path.join(realWorkspace, "rules"), { recursive: true });
+  const rbacRuleText = [
+    "# 规则：禁止无确认执行",
+    "",
+    "```json facet-rbac",
+    JSON.stringify({
+      id: "deny-exec",
+      principal: { kind: "agent", id: "acp-chat" },
+      resource: "api:acp-chat/exec",
+      actions: ["create"],
+      effect: "deny",
+      mode: "enforce",
+    }),
+    "```",
+    "",
+  ].join("\n");
+  const plainRuleText = "# 纯文本规则\n\n保持简洁。\n";
+  const badRuleText = [
+    "# 坏指令规则",
+    "",
+    "```json facet-rbac",
+    '{"id":"bad","principal":{"kind":"agent","id":"acp-chat"},"resource":"*","actions":["purge"],"effect":"deny"}',
+    "```",
+    "",
+  ].join("\n");
+  fs.writeFileSync(path.join(realWorkspace, "constraints/publish-rule.md"), rbacRuleText);
+  fs.writeFileSync(path.join(realWorkspace, "rules/plain-rule.md"), plainRuleText);
+  fs.writeFileSync(path.join(realWorkspace, "rules/bad-rule.md"), badRuleText);
+  fs.writeFileSync(path.join(realWorkspace, "rules/stale-rule.md"), "旧\n");
+
+  const dataRoot = path.join(root, "data");
+  const storeDir = path.join(dataRoot, "acp-chat");
+  fs.mkdirSync(storeDir, { recursive: true });
+  const t0 = "2026-12-25T01:00:00.000Z";
+  const seed = (record) => fs.writeFileSync(path.join(storeDir, `${record.id}.json`), JSON.stringify(record, null, 2));
+  const editBlock = (id, relPath, oldText, newText) => ({
+    kind: "toolTrail",
+    id,
+    name: "修改文件",
+    toolKind: "edit",
+    argsSummary: relPath,
+    status: "ok",
+    diffs: [{ path: relPath, oldText, newText }],
+  });
+  seed({
+    id: "acp-pub-a",
+    harness: "doubao",
+    cwd: realWorkspace,
+    model: null,
+    title: "发布测试会话",
+    createdAt: t0,
+    updatedAt: t0,
+    turns: [
+      {
+        id: "turn-pub-1",
+        at: t0,
+        userText: "写入三条规则",
+        status: "done",
+        blocks: [
+          editBlock("pub-rule-block", "constraints/publish-rule.md", "", rbacRuleText),
+          editBlock("pub-plain-block", "rules/plain-rule.md", "", plainRuleText),
+          editBlock("pub-bad-block", "rules/bad-rule.md", "", badRuleText),
+        ],
+      },
+    ],
+  });
+  seed({
+    id: "acp-pub-stale",
+    harness: "doubao",
+    cwd: realWorkspace,
+    model: null,
+    title: "旧 occurrence 测试",
+    createdAt: "2026-12-25T01:10:00.000Z",
+    updatedAt: "2026-12-25T01:15:00.000Z",
+    turns: [
+      {
+        id: "turn-stale-1",
+        at: "2026-12-25T01:10:00.000Z",
+        userText: "写第一版",
+        status: "done",
+        blocks: [editBlock("stale-old", "rules/stale-rule.md", "", "第一版\n")],
+      },
+      {
+        id: "turn-stale-2",
+        at: "2026-12-25T01:15:00.000Z",
+        userText: "写第二版",
+        status: "done",
+        blocks: [editBlock("stale-new", "rules/stale-rule.md", "第一版\n", "第二版\n")],
+      },
+    ],
+  });
+  fs.writeFileSync(path.join(realWorkspace, "rules/stale-rule.md"), "第二版\n");
+
+  const app = express();
+  app.use(express.json());
+  const rbacStore = makeMemoryRbacStore();
+  const handle = registerAcpChatRoutes(app, {
+    resolveUser: (req) => (req.headers["x-test-user"] ? { email: String(req.headers["x-test-user"]) } : null),
+    dataRoot,
+    defaultCwd: realWorkspace,
+    availableHarnesses: () => ["claude-code"],
+    spawnSpecFor: spawnSpecFor(agent),
+    rbacStore,
+    log: SILENT,
+  });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const headers = { "x-test-user": "u@local", "content-type": "application/json" };
+  const qs = (params) => new URLSearchParams(params).toString();
+  const post = (url, body) => fetch(`${base}${url}`, { method: "POST", headers, body: JSON.stringify(body) });
+
+  try {
+    // 初始状态：规则待确认、无 publication。
+    const initial = await (await fetch(`${base}/api/acp-chat/outcomes?${qs({ sessionId: "acp-pub-a" })}`, { headers })).json();
+    assert.equal(initial.outcomes.length, 3);
+    const ruleCard = initial.outcomes.find((o) => o.path === "constraints/publish-rule.md");
+    assert.equal(ruleCard.status, "pending_confirmation");
+    assert.equal(ruleCard.publication, undefined);
+    const ruleOccurrenceId = ruleCard.occurrences[0].id;
+    const plainCard = initial.outcomes.find((o) => o.path === "rules/plain-rule.md");
+    const badCard = initial.outcomes.find((o) => o.path === "rules/bad-rule.md");
+
+    // 未确认 → 拒绝发布。
+    const notConfirmed = await post("/api/acp-chat/outcomes/rule-publish", {
+      sessionId: "acp-pub-a",
+      occurrenceId: ruleOccurrenceId,
+    });
+    assert.equal(notConfirmed.status, 409);
+    assert.equal((await notConfirmed.json()).code, "RULE_NOT_CONFIRMED");
+    assert.equal(fs.existsSync(path.join(storeDir, "rule-publications.json")), false);
+
+    // 确认后发布非法 RBAC 规则 → 拒绝且无 active 记录。
+    await post("/api/acp-chat/outcomes/rule-review", {
+      sessionId: "acp-pub-a",
+      occurrenceId: badCard.occurrences[0].id,
+      decision: "confirm",
+    });
+    const badPublish = await post("/api/acp-chat/outcomes/rule-publish", {
+      sessionId: "acp-pub-a",
+      occurrenceId: badCard.occurrences[0].id,
+    });
+    assert.equal(badPublish.status, 400);
+    const badBody = await badPublish.json();
+    assert.equal(badBody.code, "RULE_RBAC_INVALID");
+    assert.match(badBody.error, /未知 action：purge/);
+    assert.equal(rbacStore.policies.size, 0);
+
+    // 旧 occurrence → RULE_OCCURRENCE_STALE。
+    const staleOutcomes = await (await fetch(`${base}/api/acp-chat/outcomes?${qs({ sessionId: "acp-pub-stale" })}`, { headers })).json();
+    const staleCard = staleOutcomes.outcomes.find((o) => o.path === "rules/stale-rule.md");
+    const [staleLatest, staleOld] = staleCard.occurrences;
+    await post("/api/acp-chat/outcomes/rule-review", {
+      sessionId: "acp-pub-stale",
+      occurrenceId: staleOld.id,
+      decision: "confirm",
+    });
+    const staleRes = await post("/api/acp-chat/outcomes/rule-publish", {
+      sessionId: "acp-pub-stale",
+      occurrenceId: staleOld.id,
+    });
+    assert.equal(staleRes.status, 409);
+    assert.equal((await staleRes.json()).code, "RULE_OCCURRENCE_STALE");
+    assert.notEqual(staleLatest.id, staleOld.id);
+
+    // 确认并发布带 RBAC 指令的规则。
+    const confirmRes = await post("/api/acp-chat/outcomes/rule-review", {
+      sessionId: "acp-pub-a",
+      occurrenceId: ruleOccurrenceId,
+      decision: "confirm",
+      note: "同意发布",
+    });
+    assert.equal(confirmRes.status, 200);
+    const publishRes = await post("/api/acp-chat/outcomes/rule-publish", {
+      sessionId: "acp-pub-a",
+      occurrenceId: ruleOccurrenceId,
+    });
+    assert.equal(publishRes.status, 200);
+    const publishBody = await publishRes.json();
+    assert.equal(publishBody.ok, true);
+    assert.equal(publishBody.publication.status, "active");
+    assert.equal(publishBody.publication.publishedBy, "u@local");
+    assert.equal(publishBody.publication.path, "constraints/publish-rule.md");
+    assert.equal(publishBody.publication.rbacPolicies.length, 1);
+    const pubId = publishBody.publication.publicationId;
+    const policyId = `rulepub:${pubId}:deny-exec`;
+    assert.equal(publishBody.publication.rbacPolicies[0].policyId, policyId);
+    assert.equal(publishBody.activeRuleCount, 1);
+    const storedPolicy = rbacStore.policies.get(policyId);
+    assert.equal(storedPolicy.mode, "enforce");
+    assert.equal(storedPolicy.effect, "deny");
+    assert.equal(storedPolicy.revoked_at, null);
+    assert.equal(rbacStore.upsertCalls.at(-1).meta.actor, "rule-publish:u@local");
+    assert.match(storedPolicy.note, /由规则发布 constraints\/publish-rule\.md/);
+
+    // 产出投影带 publication，GET /rules 只看 active。
+    const afterPublish = await (await fetch(`${base}/api/acp-chat/outcomes?${qs({ sessionId: "acp-pub-a" })}`, { headers })).json();
+    const publishedCard = afterPublish.outcomes.find((o) => o.path === "constraints/publish-rule.md");
+    assert.equal(publishedCard.publication.status, "active");
+    assert.equal(publishedCard.publication.sameOccurrence, true);
+    assert.equal(publishedCard.publication.rbacPolicies[0].policyId, policyId);
+    assert.equal(publishedCard.publication.review.note, "同意发布");
+    const rulesBody = await (await fetch(`${base}/api/acp-chat/rules?${qs({ cwd: realWorkspace })}`, { headers })).json();
+    assert.deepEqual(rulesBody.rules.map((r) => r.path), ["constraints/publish-rule.md"]);
+
+    // 发布纯文本规则：不新增 RBAC 策略。
+    await post("/api/acp-chat/outcomes/rule-review", {
+      sessionId: "acp-pub-a",
+      occurrenceId: plainCard.occurrences[0].id,
+      decision: "confirm",
+    });
+    const plainPublish = await post("/api/acp-chat/outcomes/rule-publish", {
+      sessionId: "acp-pub-a",
+      occurrenceId: plainCard.occurrences[0].id,
+    });
+    assert.equal(plainPublish.status, 200);
+    const plainBody = await plainPublish.json();
+    assert.equal(plainBody.publication.rbacPolicies.length, 0);
+    assert.equal(plainBody.activeRuleCount, 2);
+    assert.equal(rbacStore.policies.size, 1);
+
+    // ACP 回合：新会话拿到已发布规则（标题/路径/正文），turn.userText 保持用户原文。
+    const sessionRes = await post("/api/acp-chat/sessions", { harness: "claude-code", cwd: realWorkspace });
+    assert.equal(sessionRes.status, 201);
+    const created = await sessionRes.json();
+    const turnRes = await post(`/api/acp-chat/sessions/${created.id}/turn`, { text: "发布后第一问" });
+    assert.equal(turnRes.status, 200);
+    const events = await readSse(turnRes);
+    const reply = events.filter((e) => e.event === "delta").map((e) => e.data.text).join("");
+    assert.match(reply, /【已发布规则 · 必须遵守】/);
+    assert.match(reply, /规则：禁止无确认执行/);
+    assert.match(reply, /constraints\/publish-rule\.md/);
+    assert.match(reply, /纯文本规则/);
+    assert.match(reply, /发布后第一问/);
+    const sessionDetail = await (await fetch(`${base}/api/acp-chat/sessions/${created.id}`, { headers })).json();
+    assert.equal(sessionDetail.turns[0].userText, "发布后第一问");
+
+    // 停用发布：撤销 RBAC 策略；后续回合不再携带该规则，纯文本规则仍在。
+    const revokeRes = await post("/api/acp-chat/outcomes/rule-revoke", {
+      sessionId: "acp-pub-a",
+      path: "constraints/publish-rule.md",
+    });
+    assert.equal(revokeRes.status, 200);
+    const revokeBody = await revokeRes.json();
+    assert.equal(revokeBody.publication.status, "revoked");
+    assert.deepEqual(revokeBody.revokedPolicyIds, [policyId]);
+    assert.equal(revokeBody.publication.revokedBy, "u@local");
+    assert.equal(rbacStore.revokeCalls.at(-1).meta.actor, "rule-revoke:u@local");
+    assert.notEqual(rbacStore.policies.get(policyId).revoked_at, null);
+    const rulesAfterRevoke = await (await fetch(`${base}/api/acp-chat/rules?${qs({ cwd: realWorkspace })}`, { headers })).json();
+    assert.deepEqual(rulesAfterRevoke.rules.map((r) => r.path), ["rules/plain-rule.md"]);
+    const turnRes2 = await post(`/api/acp-chat/sessions/${created.id}/turn`, { text: "停用后第二问" });
+    const events2 = await readSse(turnRes2);
+    const reply2 = events2.filter((e) => e.event === "delta").map((e) => e.data.text).join("");
+    assert.equal(reply2.includes("规则：禁止无确认执行"), false);
+    assert.match(reply2, /纯文本规则/);
+    assert.match(reply2, /停用后第二问/);
+    const afterRevoke = await (await fetch(`${base}/api/acp-chat/outcomes?${qs({ sessionId: "acp-pub-a" })}`, { headers })).json();
+    const revokedCard = afterRevoke.outcomes.find((o) => o.path === "constraints/publish-rule.md");
+    assert.equal(revokedCard.publication.status, "revoked");
+    assert.equal(revokedCard.publication.revokedBy, "u@local");
+    assert.equal(revokedCard.publication.sameOccurrence, true);
+
+    // 再次停用 → RULE_NOT_PUBLISHED。
+    const revokeAgain = await post("/api/acp-chat/outcomes/rule-revoke", {
+      sessionId: "acp-pub-a",
+      path: "constraints/publish-rule.md",
+    });
+    assert.equal(revokeAgain.status, 409);
+    assert.equal((await revokeAgain.json()).code, "RULE_NOT_PUBLISHED");
+
+    // 确认后文件被外部改动 → RULE_CONTENT_CHANGED，发布仍保持 revoked 不变成 active。
+    fs.writeFileSync(path.join(realWorkspace, "constraints/publish-rule.md"), `${rbacRuleText}\n外部改动\n`);
+    const changedRes = await post("/api/acp-chat/outcomes/rule-publish", {
+      sessionId: "acp-pub-a",
+      occurrenceId: ruleOccurrenceId,
+    });
+    assert.equal(changedRes.status, 409);
+    const changedBody = await changedRes.json();
+    assert.equal(changedBody.code, "RULE_CONTENT_CHANGED");
+    assert.notEqual(changedBody.approvedHash, changedBody.currentHash);
+    const afterChanged = await (await fetch(`${base}/api/acp-chat/outcomes?${qs({ sessionId: "acp-pub-a" })}`, { headers })).json();
+    assert.equal(afterChanged.outcomes.find((o) => o.path === "constraints/publish-rule.md").publication.status, "revoked");
+
+    // 恢复文件内容后可重新发布（同一 policyId upsert 解除 revoked）。
+    fs.writeFileSync(path.join(realWorkspace, "constraints/publish-rule.md"), rbacRuleText);
+    const republish = await post("/api/acp-chat/outcomes/rule-publish", {
+      sessionId: "acp-pub-a",
+      occurrenceId: ruleOccurrenceId,
+    });
+    assert.equal(republish.status, 200);
+    const republishBody = await republish.json();
+    assert.equal(republishBody.publication.status, "active");
+    assert.equal(rbacStore.policies.get(policyId).revoked_at, null);
+  } finally {
+    await handle.stopAll();
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

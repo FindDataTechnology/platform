@@ -1,0 +1,55 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-outcomes-rule-publish
+    harness: doubao
+    files:
+      - lib/rule-publications.js
+      - lib/rule-publications.test.js
+      - lib/rbac-wire.js
+      - facet/acp-chat.js
+      - facet/acp-chat.test.mjs
+      - facet/index.js
+    acceptance:
+      - id: rule-publications-unit
+        kind: command-succeeds
+        command: node --test lib/rule-publications.test.js
+      - id: acp-chat-routes-tests
+        kind: command-succeeds
+        command: node --test facet/acp-chat.test.mjs
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-outcomes-rule-publish
+    harness: doubao
+    files:
+      - facet/web/src/lib/acp-chat-client.ts
+      - facet/web/src/lib/acp-chat-client.test.mjs
+      - facet/web/src/WorkspacePanel.tsx
+    acceptance:
+      - id: web-build
+        kind: command-succeeds
+        command: npm --prefix facet/web run build
+      - id: client-unit-tests
+        kind: command-succeeds
+        command: node --test facet/web/src/lib/acp-chat-client.test.mjs
+      - id: biome-clean
+        kind: command-succeeds
+        command: ./node_modules/.bin/biome check facet/acp-chat.js facet/index.js lib/rule-publications.js lib/rule-publications.test.js lib/rbac-wire.js facet/acp-chat.test.mjs facet/web/src/WorkspacePanel.tsx facet/web/src/lib/acp-chat-client.ts facet/web/src/lib/acp-chat-client.test.mjs
+    cls: codeable
+
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: facet-outcomes-rule-publish
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: playwright-stage9
+        kind: command-succeeds
+        command: node /tmp/facet-local-stack/test-acp-stage9.mjs
+        note: "本地 3220 实测：确认→发布生效→ACP 回合携带规则→RBAC 策略落库与 authorize 生效→停用发布→策略撤销→文件改动后拒绝发布；并回归 stage5–8。"
+    cls: env-gated
