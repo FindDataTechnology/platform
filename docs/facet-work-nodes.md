@@ -173,3 +173,61 @@ Mac 侧读面：`set -a; . finddata/secrets/facet-work-pg.env; set +a; node face
 - `ACP doubao transport failed (rc=1) ... 710022004 rate limited` → 上游账号侧限流/额度（非桥/CDP）：先用 `doubao usage --json`（`--platform doubao`，`--platform work` 在该端点会报 `CDP endpoint ... does not belong to DoubaoWork`）和 `doubao profiles --json` 看该机账号与额度，再换号或等重置；多卡同时到期时 doubao 节点会一把连领多张，测试时错开 due 或单发。
 - `work ledger` 行 `latency:0`、`startedAt==endedAt` 是观察到的现状，勿据此判并发；哪台领了哪张看 `work-node.log` 的 `triggers`/`settled`。
 - tick 相位（UTC）：xinru2 ≈ :24/:54，xinru3 ≈ :19/:49，chengsi ≈ :08/:38（每 30s 一拍，重启后变化，由日志最新 `at` 反推）；要让某台先领，把 `cadence.at` 设在该台 tick 前 1–2s。
+
+## 11. 项目维度与手机控制面（多机开发，2026-12-25）
+
+目标：一个用户在多台机器登录豆包/Marvis 后，从手机按「项目」控制不同机器上的不同项目。协议做在 facet work 内核（pack 无关），任何 pack 的卡片都能用。
+
+### 11.1 内核约定（`packages/facet-kernel/src/work.js`、`facet/cli/work-commands.mjs`）
+
+- **节点声明项目**：`FACET_WORK_PROJECTS`（或 `--projects`）= JSON 对象 `{projectId: 本机工作区绝对路径}`，如 `{"facet":"C:\\facet\\ws\\facet"}`；畸形 → `INVALID_PROJECTS` fail-closed。同时 `FACET_WORK_ACP_SPEC.harness` 会随心跳上报，节点表 `fleet.work_nodes.json` 里是 `projects: ["facet"]` 与 `harness: "doubao-cdp"`。
+- **卡片路由**：`requires` 新增可选 `project`（非空串）与 `node`（钉死节点 id），和 `capabilities` 同一条 `dispatch()` 过滤：只落声明了该项目（且 `verified:"present"`）的节点；`node` 精确匹配节点 id。
+- **按项目 cwd**：命中 `requires.project` 的卡片，harness 会话的 `session/new` cwd = 该节点上该项目的工作区目录；`card.input.cwd`（绝对路径）仍最高优先，无 project 时退回 `--cwd`/本地默认。实测 fake ACP 回传 `{"event":"session/new","cwd":"<项目目录>"}`。
+- **兼容性**：同一共享空间（`--space tide`）里的所有节点必须跑支持 `requires.project` 的 bundle；旧 bundle 不认识 `project` 字段，会把别人的项目卡当普通卡抢走（见 11.4 首轮现象）。
+
+### 11.2 三台机器当前声明（2026-12-25 06:47 CST 起生效，bundle 均为含 project 路由的 `0.5.6`）
+
+| 节点 | harness | `FACET_WORK_PROJECTS` | 项目目录 |
+|---|---|---|---|
+| win-xinru2 | doubao-cdp | `{"facet":"C:\\facet\\ws\\facet"}` | `C:\facet\ws\facet` |
+| win-chengsi | marvis-cdp | `{"fd-wire":"C:\\facet\\ws\\fd-wire"}` | `C:\facet\ws\fd-wire` |
+| win-xinru3 | doubao-cdp | 未声明（升级新 bundle，避免抢项目卡；账号额度耗尽另见 §9.1） | — |
+
+升级做法（三台同）：Mac `node scripts/build-facet-cli.mjs` 产出 `facet/cli/dist/facet.js`（4,634,059 B，v0.5.6）→ scp 到 `C:/facet/cache/facet-0.5.6-projects/facet.js` → 备份并覆盖 `C:\facet\facet-app\node_modules\@finddatatechnology\facet\dist\facet.js`（旧文件留 `.bak-preprojects`）→ `FACET_WORK_PROJECTS` 写 Machine + User 两级 → 重启 `FacetWorkNode`（`schtasks /end`、杀 `*work up*` 的 node、`schtasks /run`）。
+
+### 11.3 手机控制面（`facet/mobile-work-routes.js`，挂在 `facet/index.js`）
+
+身份：与其它 facet 路由同一个 `resolveUser`（登录态/设备配对），无身份一律 401。手机只访问 facet host，不直连任何机器（各机全程 pull PG）。Host 侧 env：`FACET_WORK_STORE_URL=<PG 共享账本>`、`FACET_WORK_SPACE=tide`（与节点 `work up --space tide` 一致）。
+
+| 方法 | 路径 | 作用 |
+|---|---|---|
+| GET | `/api/facet/mobile/machines` | 各机 node/状态/capabilities/projects/harness/心跳 + currentTask |
+| GET | `/api/facet/mobile/projects` | project → 承载机器（含 online 标志）+ 最近 5 条任务 |
+| POST | `/api/facet/mobile/work` | `{project, prompt, node?, harness?, title?, timeoutSec?}` → 201 `{taskId, node, harness, task}`；`project_unhosted`/`project_node_offline`/`node_unavailable` → 409；`harness_mismatch` → 400 |
+| GET | `/api/facet/mobile/work?project=&limit=` | 最近任务（默认 20，最大 100） |
+| GET | `/api/facet/mobile/work/:taskId` | 任务详情：状态/裁决/output（ledger 最后一条）/runs/ledger |
+| POST | `/api/facet/mobile/work/:taskId/cancel` | 取消（→ abandoned） |
+
+派单细节：选项目所在在线节点（`harness` 缺省取该节点心跳上报的 harness），生成 `run-card/1`：`requires:{kinds:["harness"],capabilities:[],project,(node?)}`、`input:{prompt, harness, requestedBy}`、`allowed_harnesses:[harness]`、`acceptance:[{id:"normal-end",kind:"command-succeeds"}]`、`cadence:{at: now+1.5s}`（一次性立即到期，节点下一拍领取）。
+
+手机页：`facet/web/public/mobile-work.html`（自包含 H5，无外部依赖）→ 构建/部署后在 facet host 上开 `/mobile-work.html`：机器卡片、项目列表（点「发任务」弹出输入框 + 机器选择）、最近任务、任务详情（输出、裁决、取消、2.5s 轮询）。
+
+Mac 本地验证起法（登录关闭 + 回环监听 = 本机 owner）：
+
+```bash
+set -a; . /Users/chengsishi/finddata/secrets/facet-work-pg.env; set +a
+PORT=3399 HOST=127.0.0.1 DATA_ROOT=/tmp/facet-mobile-data FACET_WEB_DIST=<含 mobile-work.html 的静态目录> \
+  FACET_WORK_STORE_URL="$FACET_WORK_PG_URL" FACET_WORK_SPACE=tide node facet/index.js
+# 手机（部署到带登录的 facet host 后）：GET /mobile-work.html
+```
+
+### 11.4 真机实证（2026-12-25 06:48–06:49 CST，共享 PG `facet_work`，space=tide）
+
+1. 06:48:15 手机 API 同时发两单（facet → `m-my25kh55-x7d0`、fd-wire → `m-my25kh6p-lrsj`，均 pending）。当时 **win-xinru3 还是旧 bundle**，它不认识 `requires.project`，22:48:19.982Z 的 tick 把两单一起领走 → doubao 账号限流 / `UNKNOWN_HARNESS`（fd-wire 卡写的是 marvis-cdp）→ 两张 `predicate_failed`。教训：共享空间所有节点都要升级到新 bundle（见 11.1 兼容性）。
+2. 06:48:50 给 win-xinru3 换新 bundle（不声明 projects）并重启。06:49:16 重新同时发两单：`facet` → `m-my25lrk0-7lz4`（node win-xinru2 / doubao-cdp），`fd-wire` → `m-my25lrm6-zoxq`（node win-chengsi / marvis-cdp）。
+3. 节点日志（`C:\facet\logs\work-node.log`）：
+   - win-xinru2 tick 22:49:38.876Z：`triggers:[m-my25lrk0-7lz4]`、`settled:[{state:"committed",verdict:"pass"}]`、`skipped:[{taskId:m-my25lrm6-zoxq,reason:"busy"}]`（不是自己的项目）。
+   - win-chengsi tick 22:49:43.626Z：`triggers:[m-my25lrm6-zoxq]`、`settled:[{state:"committed",verdict:"pass"}]`。
+   - win-xinru3 tick 22:49:30.599Z：`triggers:[]`、`skipped:[两张均 capability_mismatch]`（未声明 projects → 一张也不抢）。
+4. 手机 API 读回：`GET /api/facet/mobile/work/m-my25lrk0-7lz4` → `state=committed, verdict=pass, output="MOBILE-FACET-TWO"`；`m-my25lrm6-zoxq` → `state=committed, verdict=pass, output="MOBILE-FDWIRE-TWO"`。两台机器在同一 ~5 秒窗口各自 committed（doubao-cdp 与 marvis-cdp 真并发），`/api/facet/mobile/machines` 同步显示 win-xinru2=online/facet、win-chengsi=online/fd-wire、win-xinru3=online/[]。
+5. 单元/集成：`node --test test/facet-work-engine.test.mjs test/facet-work-dispatch-evidence.test.mjs test/facet-work-projects.test.mjs facet/cli/work-commands.test.mjs` → 49/48 pass/0 fail；`node --test scripts/test-facet-mobile-work.mjs scripts/test-facet-mobile-dispatch.test.mjs` 及 `scripts/test-facet-mobile-dispatch.mjs` 31/31 绿；dist bundle 本地 fake ACP 复跑 `session/new cwd=<项目目录>` 通过；`/mobile-work.html` 由 facet host 返回 200（19,343 B）。

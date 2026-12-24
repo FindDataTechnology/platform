@@ -25,6 +25,7 @@ import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
 import {
   detectWorkHarnessAvailability,
   openWorkHarnessSession,
+  parseWorkAcpSpec,
   resolveWorkRoot,
   resolveWorkSpace,
 } from "./work-session.mjs";
@@ -49,6 +50,7 @@ export const WORK_USAGE = [
   "fleet options:  --store <postgres://user@host:5432/db>   shared work ledger",
   "                --node <node-id>                         run as this fleet node",
   "                --capabilities <a,b>                     what this node offers",
+  "                --projects '<json id→path>'              projects hosted here (env FACET_WORK_PROJECTS)",
 ].join("\n");
 
 const BOOLEAN_FLAGS = new Set(["json", "once", "help"]);
@@ -149,6 +151,32 @@ function parseCapabilityList(raw) {
   return [...new Set(text.split(",").map((item) => item.trim()).filter(Boolean))].sort();
 }
 
+// Projects this node hosts: a JSON object `{"<project id>": "<workspace path>"}`
+// (flag --projects or env FACET_WORK_PROJECTS). Ids are advertised in the
+// heartbeat; the path is the harness session cwd when a card requires that
+// project. Fail closed: malformed input is a usage error, never a silent {}.
+function parseProjectMap(raw) {
+  if (raw === undefined || raw === null || raw === true || raw === "") return {};
+  const text = String(raw).trim();
+  if (!text) return {};
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    throw usageError(`--projects / FACET_WORK_PROJECTS must be a JSON object of project id → workspace path: ${err?.message || err}`);
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw usageError("--projects / FACET_WORK_PROJECTS must be a JSON object of project id → workspace path");
+  }
+  const out = {};
+  for (const [rawId, rawDir] of Object.entries(parsed)) {
+    const id = String(rawId ?? "").trim();
+    if (!id || typeof rawDir !== "string" || !rawDir.trim()) throw usageError(`project '${rawId}' needs a non-empty workspace path string`);
+    out[id] = rawDir.trim();
+  }
+  return out;
+}
+
 async function buildContext({ flags, deps = {} } = {}) {
   const env = deps.env ?? process.env;
   const root = resolveWorkRoot({ root: strFlag(flags, "root"), env, home: deps.home });
@@ -158,6 +186,18 @@ async function buildContext({ flags, deps = {} } = {}) {
   // it behaviour is exactly the local single-host engine.
   const node = strFlag(flags, "node") ?? (typeof env.FACET_WORK_NODE === "string" && env.FACET_WORK_NODE ? env.FACET_WORK_NODE : null);
   const capabilities = parseCapabilityList(flags.capabilities ?? env.FACET_WORK_CAPABILITIES);
+  const projects = parseProjectMap(flags.projects ?? env.FACET_WORK_PROJECTS);
+  // Harness name advertised on this node's heartbeat: FACET_WORK_ACP_SPEC's
+  // `harness` is the concrete runner name (`doubao-cdp`, `marvis-cdp` …); the
+  // --harness flag is the fallback when no ACP spec is set. A malformed spec
+  // is reported by detectWorkHarnessAvailability below, not here.
+  let specHarness = null;
+  try {
+    specHarness = parseWorkAcpSpec(env.FACET_WORK_ACP_SPEC)?.harness ?? null;
+  } catch {
+    specHarness = null;
+  }
+  const harness = specHarness ?? strFlag(flags, "harness");
   const holder = strFlag(flags, "holder") ?? node ?? `work-cli:${process.pid}`;
   const storeUrl = strFlag(flags, "store")
     ?? (typeof env.FACET_WORK_STORE_URL === "string" && env.FACET_WORK_STORE_URL ? env.FACET_WORK_STORE_URL : null);
@@ -185,14 +225,21 @@ async function buildContext({ flags, deps = {} } = {}) {
       });
     }
     if (availability?.available) {
-      const openSession = deps.openSession ?? ((task) => openWorkHarnessSession(task, {
-        env,
-        cliHarness: strFlag(flags, "harness"),
-        cliCwd,
-        cwd,
-        config: deps.harnessConfig ?? null,
-        acp: deps.acp ?? null,
-      }));
+      const openSession = deps.openSession ?? ((task) => {
+        // A task that requires a project runs in THAT project's workspace on
+        // this node; card input.cwd (explicit, absolute) still wins inside
+        // openWorkHarnessSession, and a card with no project keeps --cwd.
+        const project = typeof task?.card?.requires?.project === "string" ? task.card.requires.project : null;
+        const projectCwd = project && Object.prototype.hasOwnProperty.call(projects, project) ? projects[project] : null;
+        return openWorkHarnessSession(task, {
+          env,
+          cliHarness: strFlag(flags, "harness"),
+          cliCwd: projectCwd ?? cliCwd,
+          cwd,
+          config: deps.harnessConfig ?? null,
+          acp: deps.acp ?? null,
+        });
+      });
       // In fleet mode the harness executor advertises the node's capabilities:
       // a task requiring `windows` must find an executor on this node, or the
       // capability gate would have already sent it elsewhere.
@@ -209,8 +256,8 @@ async function buildContext({ flags, deps = {} } = {}) {
     throw usageError("--node-stale-ms must be a positive number");
   }
 
-  const engine = createWorkEngine({ store, space, holder, node, capabilities, executors, tickTtlMs, taskTtlMs, nodeStaleMs });
-  return { engine, store, root, space, holder, node, capabilities, cwd, env, backend: store.backend ?? null, storeUrl, availability };
+  const engine = createWorkEngine({ store, space, holder, node, capabilities, projects, harness, executors, tickTtlMs, taskTtlMs, nodeStaleMs });
+  return { engine, store, root, space, holder, node, capabilities, projects, cwd, env, backend: store.backend ?? null, storeUrl, availability };
 }
 
 /**

@@ -515,13 +515,28 @@ function normalizeRequires(requires) {
   if (requires === undefined || requires === null) return { capabilities: [], kinds: [] };
   if (typeof requires === "string") return { capabilities: [requires], kinds: [] };
   if (Array.isArray(requires)) return { capabilities: requires.map(String), kinds: [] };
-  if (!isObject(requires)) fail("INVALID_CARD", "requires must be an array or {capabilities,kinds}");
+  if (!isObject(requires)) fail("INVALID_CARD", "requires must be an array or {capabilities,kinds,project,node}");
   const capabilities = Array.isArray(requires.capabilities) ? requires.capabilities.map(String) : [];
   const kinds = Array.isArray(requires.kinds) ? requires.kinds.map(String) : [];
   for (const kind of kinds) {
     if (!EXECUTOR_KINDS.includes(kind)) fail("INVALID_CARD", `requires.kinds '${kind}' is not a known executor kind (tool|harness)`);
   }
-  return { capabilities, kinds };
+  // `project` / `node` are optional routing constraints: a project id the
+  // claiming node must host (its heartbeat advertises `projects`), and an
+  // explicit node pin. Absent keys stay absent so existing card shapes and
+  // deep-equal assertions are unchanged.
+  const out = { capabilities, kinds };
+  if (requires.project !== undefined && requires.project !== null) {
+    const project = typeof requires.project === "string" ? requires.project.trim() : "";
+    if (!project) fail("INVALID_CARD", "requires.project must be a non-empty string");
+    out.project = project;
+  }
+  if (requires.node !== undefined && requires.node !== null) {
+    const node = typeof requires.node === "string" ? requires.node.trim() : "";
+    if (!node) fail("INVALID_CARD", "requires.node must be a non-empty string");
+    out.node = node;
+  }
+  return out;
 }
 
 function normalizeListings(listings) {
@@ -545,6 +560,11 @@ export function dispatch(requires, listingsSnapshot, allowedHarnesses = null) {
     if (listing.verified !== "present") continue;
     const caps = Array.isArray(listing.capabilities) ? listing.capabilities : [];
     if (!req.capabilities.every((cap) => caps.includes(cap))) continue;
+    if (req.project) {
+      const projects = Array.isArray(listing.projects) ? listing.projects : [];
+      if (!projects.includes(req.project)) continue;
+    }
+    if (req.node && listing.id !== req.node) continue;
     if (allowed.length > 0) {
       const harness = listing.harness ?? listing.harnessName ?? null;
       if (!harness || !allowed.includes(harness)) continue;
@@ -962,6 +982,19 @@ export function validateRunCard(card) {
   };
 }
 
+function normalizeProjects(projects) {
+  if (projects === undefined || projects === null) return {};
+  if (!isObject(projects)) fail("INVALID_PROJECTS", "projects must be an object of project id → workspace path");
+  const out = {};
+  for (const [rawId, rawPath] of Object.entries(projects)) {
+    const id = String(rawId ?? "").trim();
+    if (!id) fail("INVALID_PROJECTS", "project id must be a non-empty string");
+    if (typeof rawPath !== "string" || !rawPath.trim()) fail("INVALID_PROJECTS", `project '${id}' needs a workspace path string`);
+    out[id] = rawPath.trim();
+  }
+  return out;
+}
+
 // ── Engine (D2) ────────────────────────────────────────────────────────────
 
 function _resetForCycle(task, nowMs) {
@@ -979,12 +1012,21 @@ function _resetForCycle(task, nowMs) {
  * node id, the tick lease becomes per-node (every node gets one tick per
  * interval instead of one driver per space), `tick()` heartbeats the node,
  * and only tasks whose `requires` match this node's capabilities are claimed.
+ *
+ * Projects: a node may declare `projects` (project id → workspace directory on
+ * THIS machine). The heartbeat advertises the project ids; a card with
+ * `requires.project` is only claimable by a node that declared that project,
+ * and `requires.node` pins a task to one node id. `capabilities`, `projects`
+ * and `node` are all additive constraints on the same `dispatch()` filter —
+ * none of them is pack-specific.
  */
 export function createWorkEngine({
   store,
   space = "default",
   node = null,
   capabilities = [],
+  projects = null,
+  harness = null,
   holder = node ?? `kernel-${typeof process !== "undefined" ? process.pid : "x"}`,
   executors = [],
   ledger = null,
@@ -1000,6 +1042,14 @@ export function createWorkEngine({
 
   const nodeId = typeof node === "string" && node.trim() ? node.trim() : null;
   const nodeCaps = Object.freeze([...new Set((Array.isArray(capabilities) ? capabilities : []).map(String))].sort());
+  // project id → workspace path ON THIS NODE. Only the ids travel in the
+  // heartbeat/registry; the paths stay local and are consumed by the caller
+  // (the CLI uses them as the harness session cwd for that project).
+  const nodeProjects = Object.freeze(normalizeProjects(projects));
+  const nodeProjectIds = Object.freeze(Object.keys(nodeProjects).sort());
+  // Harness name this node runs (e.g. "doubao-cdp"); rides the heartbeat so the
+  // control plane can fill a card's input.harness without knowing node envs.
+  const nodeHarness = nodeId && typeof harness === "string" && harness.trim() ? harness.trim() : null;
   // A node that has not heartbeated for 3 tick periods is stale: it may be
   // alive with a hung event loop, but nothing should count it as a worker.
   const staleAfterMs = Number.isFinite(nodeStaleMs) && nodeStaleMs > 0 ? Math.floor(nodeStaleMs) : 3 * tickTtlMs;
@@ -1020,6 +1070,8 @@ export function createWorkEngine({
       pid: typeof process !== "undefined" ? process.pid : null,
       runtime: typeof process !== "undefined" ? process.version : null,
       capabilities: [...nodeCaps],
+      projects: [...nodeProjectIds],
+      harness: nodeHarness,
       heartbeatAt: nowMs,
       firstSeenAt: previous?.firstSeenAt ?? nowMs,
       staleAfterMs,
@@ -1035,7 +1087,13 @@ export function createWorkEngine({
     return list.map((entry) => {
       const ttl = Number.isFinite(entry.staleAfterMs) ? Number(entry.staleAfterMs) : staleAfterMs;
       const last = Number(entry.heartbeatAt ?? 0);
-      return { ...entry, capabilities: Array.isArray(entry.capabilities) ? entry.capabilities : [], status: last + ttl >= nowMs ? "online" : "stale" };
+      return {
+        ...entry,
+        capabilities: Array.isArray(entry.capabilities) ? entry.capabilities : [],
+        projects: Array.isArray(entry.projects) ? entry.projects : [],
+        harness: typeof entry.harness === "string" && entry.harness ? entry.harness : null,
+        status: last + ttl >= nowMs ? "online" : "stale",
+      };
     });
   }
 
@@ -1046,7 +1104,7 @@ export function createWorkEngine({
    */
   function nodeCanRun(task) {
     if (!nodeId) return true;
-    const snapshot = [{ id: nodeId, verified: "present", capabilities: [...nodeCaps], score: 1 }];
+    const snapshot = [{ id: nodeId, verified: "present", capabilities: [...nodeCaps], projects: [...nodeProjectIds], score: 1 }];
     try {
       return dispatch(task?.card?.requires ?? {}, snapshot).length > 0;
     } catch {
@@ -1505,6 +1563,13 @@ export function createWorkEngine({
     holder,
     node: nodeId,
     capabilities: nodeId ? [...nodeCaps] : null,
+    projects: nodeId ? [...nodeProjectIds] : null,
+    harness: nodeHarness,
+    /** Absolute workspace path this node declared for `project`, or null. */
+    projectPath(project) {
+      const key = typeof project === "string" ? project.trim() : "";
+      return key && Object.prototype.hasOwnProperty.call(nodeProjects, key) ? nodeProjects[key] : null;
+    },
     store,
     executors: registry,
     ledger: ledgerSink,

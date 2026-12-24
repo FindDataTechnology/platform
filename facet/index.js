@@ -48,6 +48,7 @@ import { configureWaveLedgerDb, getTask as ledgerGetTask, listTaskEvents as ledg
 import { createFleetDatabase } from "./fleets-db.js";
 import { registerFleetRoutes } from "./fleets-routes.js";
 import { registerMobileDispatchRoutes } from "./mobile-dispatch-routes.js";
+import { registerMobileWorkRoutes } from "./mobile-work-routes.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
 import { registerSessionRoutes } from "./session-routes.js";
 import { registerAcpChatRoutes } from "./acp-chat.js";
@@ -615,6 +616,11 @@ registerPackDashboardRoutes(app, { getInstalledPack: (packId) => db.getInstalled
 // AG-UI stream proxy, owner-only inbox and answer lane. Same app-token identity
 // as the rest of the facet; no cell is ever reachable from the phone directly.
 registerMobileDispatchRoutes(app, { resolveUser, fleetDb, runClient, registry, adminGroups });
+
+// Mobile multi-machine work control plane: machines / projects / work over the
+// shared facet work book (same store the `facet work up --node` machines pull
+// from). Pack-agnostic: a project is a project, whatever pack consumes it.
+registerMobileWorkRoutes(app, { resolveUser });
 
 // Solution projection API (read-only domain details + install state + evidence placeholder).
 registerSolutionRoutes(app, {
