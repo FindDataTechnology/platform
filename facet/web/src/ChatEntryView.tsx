@@ -15,7 +15,7 @@
 // JSX-free (createElement) on purpose: node --test imports this file through
 // stripTypeScriptTypes, which does not transform JSX, and this repo's test lane
 // has no esbuild — same reason MultiAgentGrid.tsx is written this way.
-import { createElement, type ReactElement } from "react";
+import { createElement, useEffect, useState, type ComponentType, type ReactElement } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import type { ClientMessage } from "@platform/core";
@@ -123,12 +123,44 @@ export function ChatEntryView() {
   const auth = useAuthStore();
   const authEnabled = auth.mode === "forward_auth" || auth.mode === "logto";
   const { send } = useWebSocket(!auth.loading && (!authEnabled || auth.authenticated), chatIdentityKey(auth));
-  return chatEntryView(chatEntryState(auth), t, {
-    send,
-    error: auth.error ?? undefined,
-    onRetry: () => void auth.refresh(),
-    onLogin: () => {
-      window.location.href = CHAT_LOGIN_HREF;
-    },
-  });
+  const [classic, setClassic] = useState(false);
+  const [AcpView, setAcpView] = useState<ComponentType<{ onOpenClassic?: () => void }> | null>(null);
+  const state = chatEntryState(auth);
+
+  // Load the ACP view lazily: 壹座's classic chat stays in the main bundle and
+  // the node-test loader (which imports this module without a Vite transform)
+  // never has to evaluate JSX components while only exercising the shell.
+  useEffect(() => {
+    if (state !== "ready" || classic || AcpView) return;
+    let alive = true;
+    void import("./AcpChatView").then((m) => {
+      if (alive) setAcpView(() => m.AcpChatView);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [state, classic, AcpView]);
+
+  // 2026-12-24: ready defaults to the multi-harness ACP conversation surface
+  // (Orca-style: harness/model/cwd selectors, tool trail, thinking, sessions).
+  // The shell states stay identical to 壹座; the classic ChatPage remains one
+  // click away through the sidebar link for dsh multi-agent sessions.
+  if (state !== "ready" || classic) {
+    return chatEntryView(state, t, {
+      send,
+      error: auth.error ?? undefined,
+      onRetry: () => void auth.refresh(),
+      onLogin: () => {
+        window.location.href = CHAT_LOGIN_HREF;
+      },
+    });
+  }
+  if (!AcpView) {
+    return createElement(
+      "div",
+      { className: "mt-10 text-center text-sm text-muted-foreground", "data-testid": "facet-acp-chat-boot" },
+      t("common.loading"),
+    );
+  }
+  return createElement(AcpView, { onOpenClassic: () => setClassic(true) });
 }
