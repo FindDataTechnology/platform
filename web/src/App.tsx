@@ -101,6 +101,11 @@ const FlowBoardPage = lazy(() => import("@/pages/FlowBoardPage").then((m) => ({ 
 // Tide board (facet-board-hardening): 壹座's read-only view of a facet
 // deployment's tide ledger (config-driven endpoint VITE_TIDE_BOARD_URL).
 const TideBoardPage = lazy(() => import("@/pages/TideBoardPage").then((m) => ({ default: m.TideBoardPage })));
+// 交流中心 (add-facet-comm-center 1.2): agent_messages 的人面 — 读面投影 + 线程详情 +
+// ack/reply/resolve。同一账本的第三张脸（CLI、回合注入、这一页），不新建消息面。
+const CommCenterPage = lazy(() =>
+  import("@/pages/CommCenterPage").then((m) => ({ default: m.CommCenterPage })),
+);
 // Product blueprint story board (story-driven-blueprint 6.1): the first real
 // product surface written directly on the paradigm layer. `/blueprints` is
 // already the Studio blueprint redirect (a different object), so the product
@@ -574,6 +579,10 @@ export default function App() {
             {/* Tide board (facet-board-hardening): read-only tide ledger view,
                 config-driven (VITE_TIDE_BOARD_URL); shows 未接入 when unset. */}
             <Route path="/tide" element={<TideBoardPage />} />
+            {/* 交流中心 (add-facet-comm-center 1.2): the ledger's human face.
+                `?id=` selects a message (MasterDetail's fallback param form), so
+                /comm stays ONE route and a refresh keeps the open thread. */}
+            <Route path="/comm" element={<CommCenterPage />} />
             {/* Product blueprint story board (story-driven-blueprint): story-level
                 acceptance, rendered from the aggregator's board snapshot. */}
             <Route path="/product-blueprints" element={<BlueprintsPage />} />

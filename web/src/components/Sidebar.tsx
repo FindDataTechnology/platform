@@ -118,6 +118,21 @@ const GLYPH_COMPONENTS: Record<NavGlyphId, typeof MessageSquare> = {
 // "slug is public API" rule).
 const navRoute = (slug: string) => `/${slug}`;
 
+/**
+ * 交流中心 (add-facet-comm-center 1.2) — a client-owned nav surface.
+ * Appended at the END of the resolved nav list (never taking a slot in an
+ * existing family), and only when the registry did not already declare a
+ * `comm` slug — so a deployment that adds `comm` to its layout later gets one
+ * entry, not two (review SHOULD-5).
+ */
+const COMM_NAV_ENTRY = {
+  to: navRoute("comm"),
+  key: "交流中心",
+  testId: "nav-comm",
+  slug: "comm",
+  icon: "headset" as NavGlyphId,
+};
+
 // Sessions whose workspace stamp is missing (rows written before the
 // capability) group under this sentinel key.
 const UNGROUPED = "__ungrouped__";
@@ -194,7 +209,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
         slugs.splice(at >= 0 ? at + 1 : slugs.length, 0, "memory");
       }
     }
-    return slugs
+    const resolved = slugs
       .map((slug) => byRegistry.get(slug))
       .filter((e): e is (typeof NAV_SURFACES)[number] => Boolean(e))
       .filter((e) => !e.predicates?.desktopOnly || IS_DESKTOP)
@@ -205,6 +220,11 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
         slug: e.slug,
         icon: NAV_GLYPH_IDS[e.slug as keyof typeof NAV_GLYPH_IDS],
       }));
+    // 交流中心 rides at the end (see COMM_NAV_ENTRY), once: if a deployment
+    // layout later declares `comm` in the registry path, do not duplicate it.
+    return resolved.some((e) => e.slug === COMM_NAV_ENTRY.slug)
+      ? resolved
+      : [...resolved, COMM_NAV_ENTRY];
   }, [resolvedLayout, documentsEnabled, memoryEnabled]);
   const status = useChatStore((s) => s.status);
   const sessions = useChatStore((s) => s.sessions);

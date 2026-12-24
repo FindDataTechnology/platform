@@ -44,6 +44,7 @@ import { loadHarnessConfig } from "./cli/harness-config.mjs";
 import { registerChildProcess, unregisterChildProcess } from "../lib/temp-registry.mjs";
 import { permissionSurfaceStatus } from "../lib/rbac-directory.js";
 import { surfaceAlarm } from "../lib/rbac-surface-alarm.js";
+import { projectSessionOutcomes, projectWorkspaceOutcomes } from "../lib/conversation-outcomes.js";
 
 const HARNESS_LABELS = Object.freeze({
   doubao: "豆包 ACP",
@@ -2667,6 +2668,51 @@ export function registerAcpChatRoutes(
       }
       const query = typeof req.query?.q === "string" ? req.query.q : "";
       res.json({ files: listWorkspaceFiles(cwd, query) });
+    }),
+  );
+
+  // ── GET /outcomes — 产出物投影（sessionId=本次对话 / cwd=持续工作）──────
+  router.get(
+    "/outcomes",
+    asyncHandler(async (req, res) => {
+      const sessionId = typeof req.query?.sessionId === "string" ? req.query.sessionId.trim() : "";
+      if (sessionId) {
+        const liveSession = live.get(sessionId);
+        let record = null;
+        if (liveSession) {
+          try {
+            record = liveSession.snapshot();
+          } catch {
+            record = null;
+          }
+        }
+        if (!record) record = loadRecord(sessionId);
+        if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
+        return res.json(projectSessionOutcomes(record));
+      }
+      const rawCwd = typeof req.query?.cwd === "string" && req.query.cwd.trim() ? req.query.cwd : defaultCwd;
+      const cwd = resolveWorkspacePath(rawCwd, { base: defaultCwd });
+      let isDir = false;
+      try {
+        isDir = fs.statSync(cwd).isDirectory();
+      } catch {
+        isDir = false;
+      }
+      if (!isDir) {
+        return res.status(400).json({ error: `工作目录不存在：${cwd}`, code: "CWD_NOT_FOUND" });
+      }
+      const limitRaw = Number(req.query?.limit);
+      const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(100, Math.floor(limitRaw)) : 20;
+      const records = listRecords().map((record) => {
+        const liveSession = live.get(record.id);
+        if (!liveSession) return record;
+        try {
+          return liveSession.snapshot();
+        } catch {
+          return record;
+        }
+      });
+      res.json(projectWorkspaceOutcomes(records, { cwd, limit }));
     }),
   );
 

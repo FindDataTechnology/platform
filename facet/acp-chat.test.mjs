@@ -1293,3 +1293,242 @@ test("workspace routes: tree, file read/write conflict, raw image, git status/di
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("outcomes routes: session projection, workspace aggregation, errors and auth", async () => {
+  const { root, workspace } = makeTempRoot();
+  const otherWorkspace = path.join(root, "other-workspace");
+  fs.mkdirSync(otherWorkspace, { recursive: true });
+  const plainWorkspace = path.join(root, "plain-workspace");
+  fs.mkdirSync(plainWorkspace, { recursive: true });
+  const realWorkspace = fs.realpathSync(workspace);
+  const realOther = fs.realpathSync(otherWorkspace);
+  const realPlain = fs.realpathSync(plainWorkspace);
+  const dataRoot = path.join(root, "data");
+  const storeDir = path.join(dataRoot, "acp-chat");
+  fs.mkdirSync(storeDir, { recursive: true });
+
+  const seed = (record) => {
+    fs.writeFileSync(path.join(storeDir, `${record.id}.json`), JSON.stringify(record, null, 2));
+  };
+  const t1 = "2026-12-25T01:00:00.000Z";
+  const t2 = "2026-12-25T02:00:00.000Z";
+  const t3 = "2026-12-25T03:00:00.000Z";
+  const recordA = {
+    id: "acp-out-a",
+    harness: "doubao",
+    cwd: realWorkspace,
+    model: null,
+    title: "产出会话 A",
+    createdAt: t1,
+    updatedAt: t2,
+    turns: [
+      {
+        id: "turn-a1",
+        at: t1,
+        userText: "写方案并跑测试",
+        status: "done",
+        durationMs: 900,
+        usage: { inputTokens: 11, outputTokens: 22 },
+        blocks: [
+          {
+            kind: "toolTrail",
+            id: "tool-doc",
+            name: "修改文件",
+            toolKind: "edit",
+            status: "ok",
+            resultSummary: "updated",
+            diffs: [{ path: "docs/plan.md", oldText: "# 方案\n", newText: "# 方案 A\n正文\n" }],
+          },
+          {
+            kind: "toolTrail",
+            id: "tool-verify",
+            name: "运行测试",
+            toolKind: "execute",
+            status: "ok",
+            argsSummary: "node --test facet/acp-chat.test.mjs",
+            rawInputText: '{"command":"node --test facet/acp-chat.test.mjs"}',
+            resultSummary: "9 pass",
+          },
+          {
+            kind: "toolTrail",
+            id: "tool-rule",
+            name: "修改约束",
+            toolKind: "edit",
+            status: "ok",
+            diffs: [{ path: "constraints/outcomes.md", oldText: "a\n", newText: "b\n" }],
+          },
+        ],
+      },
+    ],
+  };
+  const recordB = {
+    id: "acp-out-b",
+    harness: "doubao",
+    cwd: realWorkspace,
+    model: null,
+    title: "产出会话 B",
+    createdAt: t2,
+    updatedAt: t3,
+    turns: [
+      {
+        id: "turn-b1",
+        at: t3,
+        userText: "继续更新方案",
+        status: "done",
+        blocks: [
+          {
+            kind: "toolTrail",
+            id: "tool-doc-b",
+            name: "修改文件",
+            toolKind: "edit",
+            status: "ok",
+            diffs: [{ path: "docs/plan.md", oldText: "# 方案 A\n正文\n", newText: "# 方案 B\n正文\n" }],
+          },
+          {
+            kind: "toolTrail",
+            id: "tool-memory",
+            name: "写入记忆",
+            toolKind: "edit",
+            status: "ok",
+            rawInputText: '{"content":"偏好：产出物优先"}',
+            resultSummary: "saved",
+          },
+        ],
+      },
+    ],
+  };
+  const recordOther = {
+    id: "acp-out-other",
+    harness: "doubao",
+    cwd: realOther,
+    model: null,
+    title: "别的目录",
+    createdAt: t1,
+    updatedAt: t3,
+    turns: [
+      {
+        id: "turn-other",
+        at: t3,
+        status: "done",
+        blocks: [
+          {
+            kind: "toolTrail",
+            id: "tool-other",
+            name: "修改文件",
+            toolKind: "edit",
+            status: "ok",
+            diffs: [{ path: "docs/plan.md", oldText: "x", newText: "y" }],
+          },
+        ],
+      },
+    ],
+  };
+  const recordPlain = {
+    id: "acp-out-plain",
+    harness: "doubao",
+    cwd: realPlain,
+    model: null,
+    title: "纯文本",
+    createdAt: t1,
+    updatedAt: t1,
+    turns: [
+      {
+        id: "turn-plain",
+        at: t1,
+        userText: "你好",
+        status: "done",
+        blocks: [{ kind: "text", id: "text-plain", text: "你好" }],
+      },
+    ],
+  };
+  seed(recordA);
+  seed(recordB);
+  seed(recordOther);
+  seed(recordPlain);
+
+  const app = express();
+  app.use(express.json());
+  const handle = registerAcpChatRoutes(app, {
+    resolveUser: (req) => (req.headers["x-test-user"] ? { email: String(req.headers["x-test-user"]) } : null),
+    dataRoot,
+    defaultCwd: workspace,
+    availableHarnesses: () => [],
+    log: SILENT,
+  });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const headers = { "x-test-user": "u@local" };
+  const qs = (params) => new URLSearchParams(params).toString();
+  try {
+    assert.equal((await fetch(`${base}/api/acp-chat/outcomes?${qs({ cwd: realWorkspace })}`)).status, 401);
+
+    const sessionRes = await fetch(`${base}/api/acp-chat/outcomes?${qs({ sessionId: "acp-out-a" })}`, { headers });
+    assert.equal(sessionRes.status, 200);
+    const sessionBody = await sessionRes.json();
+    assert.equal(sessionBody.scope, "session");
+    assert.equal(sessionBody.sessionId, "acp-out-a");
+    assert.equal(sessionBody.cwd, realWorkspace);
+    assert.deepEqual(sessionBody.outcomes.map((o) => o.kind).sort(), ["document", "rule_change", "verification"]);
+    const doc = sessionBody.outcomes.find((o) => o.kind === "document");
+    assert.equal(doc.title, "方案 A");
+    assert.equal(doc.occurrences.length, 1);
+    assert.equal(doc.occurrences[0].sessionId, "acp-out-a");
+    assert.equal(doc.occurrences[0].turnId, "turn-a1");
+    assert.equal(doc.status, "produced");
+    const rule = sessionBody.outcomes.find((o) => o.kind === "rule_change");
+    assert.equal(rule.status, "pending_confirmation");
+    const verify = sessionBody.outcomes.find((o) => o.kind === "verification");
+    assert.equal(verify.status, "verified");
+    assert.equal(sessionBody.resource.turnCount, 1);
+    assert.equal(sessionBody.resource.toolCallCount, 3);
+    assert.equal(sessionBody.resource.durationMs, 900);
+    assert.deepEqual(sessionBody.resource.tokens, { input: 11, output: 22, total: 33 });
+    assert.equal(sessionBody.resource.sessionCount, 1);
+    assert.ok(typeof sessionBody.generatedAt === "string");
+
+    const missingSession = await fetch(`${base}/api/acp-chat/outcomes?${qs({ sessionId: "no-such-session" })}`, { headers });
+    assert.equal(missingSession.status, 404);
+    assert.equal((await missingSession.json()).code, "NO_SESSION");
+
+    const workspaceRes = await fetch(`${base}/api/acp-chat/outcomes?${qs({ cwd: realWorkspace })}`, { headers });
+    assert.equal(workspaceRes.status, 200);
+    const workspaceBody = await workspaceRes.json();
+    assert.equal(workspaceBody.scope, "workspace");
+    assert.equal(workspaceBody.cwd, realWorkspace);
+    assert.deepEqual(workspaceBody.sessionIds, ["acp-out-b", "acp-out-a"]);
+    const wsDoc = workspaceBody.outcomes.find((o) => o.kind === "document");
+    assert.equal(wsDoc.occurrences.length, 2);
+    assert.deepEqual(
+      wsDoc.occurrences.map((o) => o.sessionId),
+      ["acp-out-b", "acp-out-a"],
+    );
+    assert.equal(wsDoc.title, "方案 B");
+    assert.ok(workspaceBody.outcomes.some((o) => o.kind === "memory" && o.status === "recorded"));
+    assert.equal(workspaceBody.resource.sessionCount, 2);
+    assert.equal(workspaceBody.resource.turnCount, 2);
+    assert.equal(workspaceBody.resource.durationMs, 900);
+    assert.deepEqual(workspaceBody.resource.tokens, { input: 11, output: 22, total: 33 });
+    assert.equal(workspaceBody.outcomes.some((o) => o.occurrences.some((occ) => occ.sessionId === "acp-out-other")), false);
+
+    const plainRes = await fetch(`${base}/api/acp-chat/outcomes?${qs({ cwd: realPlain })}`, { headers });
+    assert.equal(plainRes.status, 200);
+    const plainBody = await plainRes.json();
+    assert.deepEqual(plainBody.outcomes, []);
+    assert.deepEqual(plainBody.sessionIds, ["acp-out-plain"]);
+    assert.equal(plainBody.resource.turnCount, 1);
+    assert.equal(plainBody.resource.toolCallCount, 0);
+    assert.equal(plainBody.resource.durationMs, null);
+    assert.deepEqual(plainBody.resource.tokens, { input: null, output: null, total: null });
+    assert.equal(plainBody.resource.cost, null);
+
+    const badCwd = await fetch(`${base}/api/acp-chat/outcomes?${qs({ cwd: path.join(root, "missing-dir") })}`, { headers });
+    assert.equal(badCwd.status, 400);
+    assert.equal((await badCwd.json()).code, "CWD_NOT_FOUND");
+  } finally {
+    await handle.stopAll();
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -1083,10 +1083,10 @@ export const COMMANDS = [
   {
     name: "msg",
     summary: "FACET agent 通讯面：一份信封多种形式（notice/topic/alert/request/ask/handoff/delegate）的收发、认领、回复、结案与卡点扫描",
-    usage: "  facet msg <send|inbox|list|ack|reply|resolve|scan> [options]",
+    usage: "  facet msg <send|inbox|list|ack|reply|resolve|promote|scan> [options]",
     usageLines: [
-      "  facet msg <send|inbox|list|ack|reply|resolve|scan> [options]",
-      "                          # 收件箱/发件/认领/回复/结案/卡点扫描；输出单行 JSON",
+      "  facet msg <send|inbox|list|ack|reply|resolve|promote|scan> [options]",
+      "                          # 收件箱/发件/认领/回复/结案/晋升永忆/卡点扫描；输出单行 JSON",
     ],
     flags: [
       { flag: "--store <path>", desc: "SQLite 夹具路径（缺省走 PG facet 库，回落 ~/.facet/agent-messages.db）" },
@@ -1099,7 +1099,8 @@ export const COMMANDS = [
       { name: "list", summary: "列消息（--state / --to / --overdue / --limit）" },
       { name: "ack", summary: "认领一条消息（ack <id> [--by <addr>]）" },
       { name: "reply", summary: "回复一条消息（reply <id> --from <addr> [--body] [--title]）" },
-      { name: "resolve", summary: "结案（resolve <id> [--by <addr>] [--note <text>]）" },
+      { name: "resolve", summary: "结案（resolve <id> [--by <addr>] [--note <text>]），并在输出 JSON 带 promotion（resolved 结论晋升永忆，幂等）" },
+      { name: "promote", summary: "重试晋升一条已结案消息到永忆（promote <id>；幂等，非候选 skipped=not_eligible，无配置 skipped=no_memory_config）" },
       { name: "scan", summary: "从 Tide 收尾发言抽取卡点并投进 role:tide-steward 收件箱" },
     ],
     exitCodes: {"0":"成功","1":"执行失败（不存在 / 非法状态迁移等；结构化错误 JSON 落 stderr）","2":"未知子命令 / 非法地址 / 参数缺失"},
@@ -1107,12 +1108,14 @@ export const COMMANDS = [
       "facet msg inbox --to role:tide-steward",
       "facet msg send --from role:tide-worker --to role:tide-steward --form request --title \"旧 sqlite 影子台账 vs PG 真台账\"",
       "facet msg resolve amsg_xxx --by role:tide-steward --note \"fixed in b533d62c96\"",
+      "facet msg promote amsg_xxx",
       "facet msg scan --dry-run",
     ],
     details: [
       "信封 schema=facet-agent-message/v0；地址 <kind>:<id>（user/agent/role/team/topic），会话/任务 id 进 refs 不进地址。",
       "形式决定义务：notice/topic 无义务；alert/request/handoff 需 ack；ask 需 reply；delegate 需 result。状态机 open→acked→resolved、open→answered→resolved、resolved/expired→open（reopen）。",
       "存储 PG-first：同一台 5432 的 facet 库（表 agent_messages）；未配置 PG 目标时回落到 ~/.facet/agent-messages.db。同 dedupeKey 未结消息合并为 occurrences+1。",
+      "resolve 之后的晋升：request/ask/handoff/delegate 且 resolution 非空的已结案消息 → 永忆 memory_write_page 一条 type=note 页（metadata 带 source=agent_messages + message_id 锚）；写前 memory_query 查锚幂等。无 CELL_MEMORY_* 配置 / 写失败时 degrade-open（promotion.ok=false），不影响结案；回滚闸 FACET_MSG_PROMOTE=0。",
     ],
   },
 ];

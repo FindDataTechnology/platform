@@ -123,6 +123,7 @@ import { createPersonaEvolutionRoutes } from "./server/persona-evolution-routes.
 import { createSurfaceRoutes } from "./server/surface-routes.js";
 import { registerOwnerInboxRoutes } from "./server/routes/owner-inbox.js";
 import { registerNotificationRoutes } from "./server/routes/notifications.js";
+import { registerAgentMessageRoutes } from "./server/routes/agent-messages.js";
 import { registerNotifyBridgeRoutes } from "./server/routes/notify-bridge.js";
 import { createBroadcastPuller } from "./lib/broadcast-pull.js";
 import { cellSourceFor } from "./lib/turn-claim.js";
@@ -599,6 +600,9 @@ registerOwnerInboxRoutes(app, ctx);
 // standalone read + mark-read. /api/inbox gains a `notification` lane over the
 // same table; this route exists so the lane's declared action has a target.
 registerNotificationRoutes(app, ctx);
+// 交流中心读面 + 动作 (add-facet-comm-center 1.1): projection over the single
+// agent_messages ledger; actions reuse store.transition()/reply() state machine.
+registerAgentMessageRoutes(app, ctx);
 // Notify bridge (add-broadcast-and-notification-inbox 3.1): the loopback REST
 // half of the `notify` MCP child. Only that child can call it (INTERNAL_BRIDGES),
 // and the notice's action runs through the action gate, never a path of its own.
