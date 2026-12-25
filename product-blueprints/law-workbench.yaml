@@ -16,9 +16,10 @@
 # law-workbench 域（line=lex，entry=lawbench.finddatatech.cloud/workspace，access=auth）；
 # rbac/domains.json 登记为 http-api + rbac/services/law-bench.json（252 动作 shadow）；
 # 检索与引证核验复用 fd-legal-search-mcp，不另立检索协议或语料源。
+# 2026-12-26 v2：明确不做 Word/WPS 原生加载项，文档处理统一走文件级通用方案（DOCX OOXML 修订稿+批注，PDF/文本解析）。
 schema: product-blueprint/v1
-version: 1
-updated: 2026-12-25
+version: 2
+updated: 2026-12-26
 
 vision: >-
   法律从业者在同一个工作台里按事项收材料、跑审查表、逐条核验引证、导出可交付的
@@ -56,7 +57,7 @@ roles:
 
 out_of_scope:
   - 不出具正式法律意见或裁判预测；审查报告与修订稿标注「AI 辅助审查材料，不构成正式法律意见」，引用前须人工复核
-  - 不做 Office 原生加载项：Word/WPS 以修订稿 docx 导出交付（w:ins 修订 + 批注 + 引证核验表），不是原生 add-in
+  - 不做 Office 原生加载项（不做 Word/WPS add-in）：文档处理走文件级通用方案——DOCX 按 OOXML 直接读写，输出 w:ins 修订 + 批注 + 引证核验表，任何编辑器可直接打开；PDF/文本走解析，不绑定客户端
   - 合规自查清单为通用法律要点（6 模块各带法条依据），不替代审计/认证机构的合规结论，法条现行性由人工确认
   - 不新增检索协议或语料：检索/引证核验复用 fd-legal-search-mcp，关系图谱复用 fd-legal-kg，不在本工作台另立数据源
   - 不在本蓝图承诺多租户计费、跨 owner 协作或非 owner 技能共享（当前技能编辑仅 owner）
@@ -213,3 +214,8 @@ history:
       首版：法律域优化第一/二轮经特殊处置（发布×快修，不建 change、不派卡）交付后补录产品蓝图；
       8 条用户故事全部锚定已上线能力（law-bench-internal aa6dd68 + fd-legal-search-mcp 3244b43，
       paas-tide docs/fix-log.md 两轮行），并注明 Word/WPS 以修订稿导出而非原生 add-in、合规清单为通用要点。
+  - version: 2
+    date: 2026-12-26
+    note: >-
+      用户明确否决 Word/WPS 原生加载项：文档处理统一走文件级通用方案（DOCX 按 OOXML 直接读写，
+      输出 w:ins 修订+批注+引证核验表，任意编辑器可打开；PDF/文本走解析），不绑定客户端、不再记为环境阻塞。
