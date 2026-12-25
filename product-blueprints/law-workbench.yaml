@@ -14,7 +14,7 @@
 #
 # 2026-12-26 已补领域登记：web/public/domains.json + facet/web/public/domains.json 新增
 # law-workbench 域（line=lex，entry=lawbench.finddatatech.cloud/workspace，access=auth）；
-# rbac/domains.json 登记为 http-api + rbac/services/law-bench.json（252 动作 shadow）；
+# rbac/domains.json 登记为 http-api + rbac/services/law-bench.json（252 动作，2026-12-26 从 shadow 切 enforce，真实 app + 本地恢复副本库实证见 docs/rbac-service-onboarding.md 6.29）；
 # 检索与引证核验复用 fd-legal-search-mcp，不另立检索协议或语料源。
 # 2026-12-26 v2：明确不做 Word/WPS 原生加载项，文档处理统一走文件级通用方案（DOCX OOXML 修订稿+批注，PDF/文本解析）。
 schema: product-blueprint/v1

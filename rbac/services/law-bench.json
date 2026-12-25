@@ -6,14 +6,14 @@
   "domain": "law-workbench",
   "kind": "external",
   "owner": "serious-text",
-  "mode": "shadow",
+  "mode": "enforce",
   "rollout": {
-    "stage": "shadow",
-    "since": "2026-12-25",
+    "stage": "enforce",
+    "since": "2026-12-26",
     "target": "enforce"
   },
   "identity": {
-    "require": false,
+    "require": true,
     "audience": "law-bench"
   },
   "upstream": {

@@ -2,18 +2,18 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：345 条写 + 312 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：346 条写 + 317 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
-  "mode": "shadow",
+  "mode": "enforce",
   "rollout": {
-    "stage": "shadow",
-    "since": "2026-12-25",
+    "stage": "enforce",
+    "since": "2026-12-26",
     "target": "enforce"
   },
   "identity": {
-    "require": false,
+    "require": true,
     "audience": "facet"
   },
   "upstream": {
@@ -2628,6 +2628,20 @@
       "path": "/api/gateway/sync-turn"
     },
     {
+      "name": "goal-loops",
+      "title": "GET /api/goal/loops",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/goal/loops"
+    },
+    {
+      "name": "goal-loops-goal-id",
+      "title": "GET /api/goal/loops/{goalId}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/goal/loops/{goalId}"
+    },
+    {
       "name": "harness-prefs-get",
       "title": "GET /api/harness-prefs",
       "kind": "read",
@@ -3881,6 +3895,13 @@
       "path": "/api/solutions/{id}/install-state"
     },
     {
+      "name": "solutions-id-ops",
+      "title": "GET /api/solutions/{id}/ops",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/solutions/{id}/ops"
+    },
+    {
       "name": "steward-first-run",
       "title": "GET /api/steward/first-run",
       "kind": "read",
@@ -4168,6 +4189,20 @@
       "path": "/api/tide/evidence"
     },
     {
+      "name": "tide-evidence-bundle",
+      "title": "GET /api/tide/evidence-bundle",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/evidence-bundle"
+    },
+    {
+      "name": "tide-evidence-bundles",
+      "title": "GET /api/tide/evidence-bundles",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/evidence-bundles"
+    },
+    {
       "name": "tide-overview",
       "title": "GET /api/tide/overview",
       "kind": "read",
@@ -4383,6 +4418,13 @@
       "kind": "create",
       "method": "POST",
       "path": "/api/voice/captures/{id}/finish"
+    },
+    {
+      "name": "voice-captures-id-minutes",
+      "title": "POST /api/voice/captures/{id}/minutes",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/voice/captures/{id}/minutes"
     },
     {
       "name": "voice-captures-id-room",
@@ -4798,6 +4840,8 @@
         "flows-mcp-assertion-kinds",
         "gateway-jobs",
         "gateway-queue",
+        "goal-loops",
+        "goal-loops-goal-id",
         "harness-prefs-get",
         "health",
         "inbox",
@@ -4886,6 +4930,7 @@
         "solutions-id",
         "solutions-id-evidence",
         "solutions-id-install-state",
+        "solutions-id-ops",
         "steward-first-run",
         "steward-profile",
         "storage-summary",
@@ -4911,6 +4956,8 @@
         "tide-attention",
         "tide-eval",
         "tide-evidence",
+        "tide-evidence-bundle",
+        "tide-evidence-bundles",
         "tide-overview",
         "tide-pool-policy-get",
         "tide-retro",
@@ -5318,6 +5365,8 @@
         "gateway-jobs",
         "gateway-queue",
         "gateway-sync-turn",
+        "goal-loops",
+        "goal-loops-goal-id",
         "harness-prefs-get",
         "harness-prefs-post",
         "health",
@@ -5497,6 +5546,7 @@
         "solutions-id",
         "solutions-id-evidence",
         "solutions-id-install-state",
+        "solutions-id-ops",
         "steward-first-run",
         "steward-market-search",
         "steward-profile",
@@ -5538,6 +5588,8 @@
         "tide-attention",
         "tide-eval",
         "tide-evidence",
+        "tide-evidence-bundle",
+        "tide-evidence-bundles",
         "tide-overview",
         "tide-pool-policy-get",
         "tide-pool-policy-put",
@@ -5569,6 +5621,7 @@
         "voice-captures-id-chunks",
         "voice-captures-id-correct",
         "voice-captures-id-finish",
+        "voice-captures-id-minutes",
         "voice-captures-id-room",
         "voice-captures-id-unbind",
         "voice-captures-id-zhiyu-room",

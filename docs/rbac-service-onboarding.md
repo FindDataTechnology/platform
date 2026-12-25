@@ -599,3 +599,33 @@ node scripts/rbac-onboarding.mjs check --service acp-chat
 - **生产角色裁决实证**：viewer 读 `api:acp-chat/harnesses-list` → `decision=true verdict=allow`；viewer 写 `api:acp-chat/rule-publish` → `decision=false verdict=deny`；coder 写 `api:acp-chat/rule-publish` → deny（coder 不含规则发布）；coder 写 `api:acp-chat/file-write` → `decision=true verdict=allow`。
 - **生产 facet-host 策略**：执行 `node scripts/rbac-policy-seed.mjs --base https://facet.finddatatech.cloud --services facet-host` → `added=1626 present=0 failed=0`；复跑 `added=0 present=1626 failed=0`；`GET /api/rbac/policies` 共 1739 条（acp-chat 113 + facet-host 1626）。实证 viewer 读 `api:facet-host/acp-chat-files` allow；operator 写 `api:facet-host/zhiyu-im-bridge-bots-bot-id-room-put` allow，viewer 对同一写动作 deny。
 - **边界**：`facet-host` 清单 mode 仍为 shadow（运行时已由 strict identity + 角色策略裁决，控制面可切 enforce 标注）；`rbac_settings=0`（使用运行时默认档）；`law-bench` 仍 shadow。
+
+### 6.29 law-bench 真实 app 切 enforce + facet-host 清单切 enforce（2026-12-26，fix 车道）
+
+- **law-bench 清单**：`rbac/services/law-bench.json` 由 shadow 切 enforce（`mode=enforce`、`rollout.stage=enforce`、`rollout.since=2026-12-26`、`identity.require=true`，252 动作 / 5 角色）。`RBAC_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-onboarding.mjs check --service law-bench` → `RBAC_ONBOARDING_CHECK OK services=1 actions=252 errors=0 warnings=0`（`law-bench [external/enforce] roles=5 scan=252/252 routes`）。
+- **真实上游**：在本地启动真实 `law-bench-internal` FastAPI app（`uvicorn src.web.app:app --port 8010`，openapi 74 routes；用远端库 `pg_dump` 恢复出的本地副本 `law_bench_rbac_test`，真实 Logto `verify_reachable() -> LOGTO_REACHABLE_OK`，API key 仅写入本地副本库）；独立 Facet 3270（播种 law-bench 687 条角色策略）+ `rbac-proxy 3290`（`LAW_BENCH_API_URL=http://127.0.0.1:8010`）。
+- **shadow 观察**：viewer `GET /api/rubrics` → 200 `x-rbac-mode=shadow x-rbac-verdict=allow`；viewer `POST /api/rubrics` → 201 且 `x-rbac-verdict=deny`（影子档只记录不拦，上游实际落库）；`/api/rbac/decisions` 出现 `channel=business-api:law-bench` 两条（allow / deny）。
+- **enforce 清单实证**：
+  - viewer `GET /api/rubrics` → 200，`x-rbac-mode=enforce x-rbac-verdict=allow`；
+  - viewer `POST /api/rubrics` → 403 `code=RBAC_DENIED`，`rubrics` 总数 95→95、目标行 0（上游未执行）；
+  - operator `POST /api/rubrics` → 201，`x-rbac-verdict=allow`，目标行落库 1；
+  - 无 RBAC 凭证 → 401 `RBAC_IDENTITY_INVALID`（缺凭证）；伪造凭证 → 401 `BAD_SIGNATURE`；
+  - 撤销即拒：lawyer 对 `api:law-bench/post-api-rubrics` 初始 403 → 临时 allow 策略后 201 且落库 1 行 → `DELETE /api/rbac/policies/<id>` 返回 200 → 下一请求 403 且目标行 0。
+- **facet-host 清单**：`rbac/services/facet-host.json` 从 shadow 切 enforce（`mode/rollout.stage=enforce`、`identity.require=true`）；`scripts/rbac-host-wire-gen.mjs` 生成器默认值同步为 enforce，重新生成后 663 动作（346 写 + 317 读，比旧清单多 6 动作，新增 `/api/voice/captures/:id/minutes` 等）；`test/rbac-host-wire.test.mjs` 断言更新，`node --test test/rbac-host-wire.test.mjs test/rbac-image-manifests.test.mjs` 7/7 pass；`node scripts/rbac-onboarding.mjs check --service facet-host` → `OK services=1 actions=663 errors=0 warnings=0`。
+- **本地整套栈**：`scripts/rbac-local-stack.mjs` 纳入 law-bench（真实 app 上游 8248、rbac-proxy 3269，自动在本地副本库铸测试 key，可用 `LAW_BENCH_RBAC_DSN` 切换副本库），`test/rbac-local-stack.test.mjs` 端口契约更新到 3250–3269；`FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up` → `LOCAL_STACK_VERIFY 20/20 passed`（law-bench 行：viewer GET 200 allow / viewer POST 403 / 无凭证 401），ERP 6/6、RESEARCH 9/9、ZHESI 6/6、ACP_CHAT 6/6，栈内业务角色回归全部通过；`node --test test/rbac-local-stack.test.mjs` 5/5 pass。
+- **边界**：law-bench 本轮是「真实 app + 本地恢复副本库」（不写远端 law_bench 业务数据）；线上 law-bench 域名接入 rbac-proxy 与生产策略播种另行落生产，Facet 生产 `rbac_settings`/facet-host 663 策略补齐见下条记录。
+
+### 6.30 生产 rbac_settings 显式落库 + facet-host/law-bench 策略补齐（2026-12-26，fix 车道）
+
+- **生产状态基线**：`kubectl --context cheap -n fd-prod get deploy facet` 显示当前 `facet:facet-12e500f`、ready=1/1（前一轮并行发布滚动完成后核对），公网 `https://facet.finddatatech.cloud/api/health` 200。
+- **rbac_settings 显式化**：使用 `facet-secrets` 的 `RBAC_ENTRY_ISSUER_TOKEN` 签发 admin 短票后：
+  - `GET /api/rbac/settings` → 200：`defaultEffect=deny`、`fallbackDefaultEffect=deny`、`identity.configured=true`、`identity.require=true`；
+  - `POST /api/rbac/settings {"defaultEffect":"deny"}` → 200 `{"ok":true,"defaultEffect":"deny","saved":{"effect":"deny"}}`；
+  - 回读 `updated={"value":{"effect":"deny"},"updatedBy":"agent:rbac-settings-check","updatedAt":"2026-12-25T20:24:18.019Z"}`，确认不再依赖无行 fallback。
+- **生产策略补齐（facet-host 663 动作差额）**：
+  - `RBAC_ENTRY_ISSUER_TOKEN=… node scripts/rbac-policy-seed.mjs --base https://facet.finddatatech.cloud --services acp-chat,facet-host --dry-run` → `added=17 present=1739 failed=0`（新清单新增 6 动作的角色策略差额）；
+  - 正式播种 → `added=17 present=1739 failed=0`；复跑 → `added=0 present=1756 failed=0`。
+- **生产策略补齐（law-bench 687 条）**：`--services acp-chat,facet-host,law-bench --dry-run` → `added=687 present=1756 failed=0`；正式播种 → `added=687 present=1756 failed=0`；复跑 → `added=0 present=2443 failed=0`。生产 active policies 现为 acp-chat 113 + facet-host 1643 + law-bench 687 = 2443。
+- **生产角色裁决实证（公网 `POST /api/rbac/authorize`）**：viewer 签短票读 `api:law-bench/get-api-rubrics` → `decision=true verdict=allow`（命中 `law-bench-viewer-get-api-rubrics`）；viewer 写 `api:law-bench/post-api-rubrics` → `decision=false verdict=deny`；operator 读同一资源 → allow（`law-bench-operator-get-api-rubrics`）；operator 写 → allow（命中 `law-bench-operator-post-api-rubrics`）。
+- **回归**：`RBAC_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-onboarding.mjs check --service law-bench` → `actions=252 roles=5 scan=252/252 errors=0 warnings=0`；`check --service facet-host` → `actions=663 errors=0 warnings=0`；`node --test test/rbac-local-stack.test.mjs test/rbac-host-wire.test.mjs test/rbac-image-manifests.test.mjs` → 12/12 pass。
+- **边界**：本轮未改动生产 Deployment 镜像（观察到的 `facet-12e500f` 是并行发布结果）；law-bench 生产域名尚未挂 rbac-proxy，生产侧仅完成策略与设置数据落库；law-bench 真实请求实证在本地副本库 + 本地整套栈完成（`LOCAL_STACK_VERIFY 20/20 passed`）。
