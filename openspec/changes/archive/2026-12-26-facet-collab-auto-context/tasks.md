@@ -1,0 +1,25 @@
+# Tasks: facet-collab-auto-context
+
+- [x] 1.1 投影 run/state 两表与 store 方法（lib/work-narrative-store.js）
+- [x] 1.2 投影 runner、失败/重试状态机与 lag 统计（lib/work-narrative-projection-runner.js）
+- [x] 1.3 broker 常驻自动投影调度与 shutdown（facet/narrative-projection-schedule.js、facet/index.js）
+- [x] 1.4 sourceVersion/fingerprint 注入叙事、事件与智语话题（lib/work-narrative-projectors.js、lib/work-narrative-topic.js）
+- [x] 2.1 上下文包纯核心、确定性 JSON/Markdown、预算裁剪与 harness prompt（lib/work-narrative-context.js）
+- [x] 2.2 Goal work card 注入 narrativeContext + prompt 引用（lib/goal-loop-work-adapter.js）
+- [x] 2.3 harness 会话注入与执行器 facts/evidence 记录（facet/cli/work-session.mjs、packages/facet-kernel/src/work.js）
+- [x] 2.4 HTTP/CLI/MCP 入口（facet/narrative-routes.js、facet/cli/narrative-commands.mjs、server/work-narrative-mcp.js）
+- [x] 2.5 看板投影状态条与自动轮询刷新（facet/web/public/work-narratives.html）
+- [x] 3.1 新功能测试：纯核心、真实 PG 自动投影/重试/跨 harness、路由、CLI/MCP、看板静态契约
+  - 纯核心：`node --test test/work-narrative-context.test.mjs` → 5 pass（字节稳定、引用/标准版本、预算裁剪、双 harness 同包、Goal 工作卡注入）。
+  - 真实 PG：`TIDE_ALLOW_PG_IN_TESTS=1 node --test test/work-narrative-context-pg.test.mjs` → 5 pass（自动 tick 记录 run/lag/幂等 + topic 版本指纹、失败退避恢复 + 部分失败隔离 + 调度器 retry_wait/强制 trigger、真实 PG 上下文包确定性/NOT_FOUND、doubao-acp 与 doubao-cdp 经真实 openWorkHarnessSession+executor 接力、CLI/MCP 同包）。
+  - 路由与回归：`TIDE_ALLOW_PG_IN_TESTS=1 node --test test/work-narrative-core.test.mjs facet/work-narrative-routes.test.mjs test/facet-goal-loop-drive-pg.test.mjs test/work-narrative-pg.test.mjs test/work-narrative-context.test.mjs test/work-narrative-context-pg.test.mjs test/work-narrative-board-polling.test.mjs facet/cli/work-session.test.mjs test/facet-goal-loop-pg.test.mjs` → 47 pass / 0 fail。
+- [x] 3.2 蓝图/规格/文档校验
+  - `node scripts/check-product-blueprint.mjs product-blueprints/long-term-collaboration.yaml --strict` → `OK — 7 story(ies), version 2`（exit 0）。
+  - `openspec validate facet-collab-auto-context --strict` → `Change 'facet-collab-auto-context' is valid`（exit 0）。
+  - `docs/work-narrative.md` 已追加“长期协作 P1：自动投影与智能体上下文包”章节，写入实现/接口/裁剪口径/真实入口与测试路径。
+- [x] 3.3 同步运行树、重启 broker 与真实入口冒烟（projection/context/看板截图）
+  - 运行树 `/Users/chengsishi/finddata/paas-tide-local-wt` 同步 15 个实现文件（含 `facet/web/public` 与 `facet/web/dist`）；`facet/index.js` 与运行树 RBAC/goal/steward/mobile-work 热修三方合并无冲突；`node --check` 全部通过；`launchctl kickstart -k gui/$(id -u)/cloud.finddata.facet-broker` 重启。
+  - `GET http://127.0.0.1:3155/api/work-narratives/projection` → boot run `ok`（`durationMs=2451`, `narrativeCount=38`, `eventCount=6`, `errorCount=0`）；周期 run `proj:my3jogd6-637500ae periodic ok`（`durationMs=4132`）；`stale=false`，看板状态条显示 `自动投影：正常 · 上次成功 12/26 06:11（7.1s 前）· 投影延迟 0ms · 叙事 38 / 新事件 0 · 自动刷新 10s`。
+  - `GET /api/work-narratives/goal:long-term-collaboration-v1/context?role=worker&harness=doubao-acp&tokenBudget=1800` → `ok:true`、`schema=work-narrative-context/1`、`version=ctxv:61621ef011c419c0`、`sourceWatermark=seq:8:updatedAt:1798235617173`、`estimatedTokens=402`；Markdown 入口 200、`Content-Type: text/markdown; charset=utf-8`、`Content-Disposition: inline; filename="narrative-context-goal_long-term-collaboration-v1.md"`。
+  - `/work-narratives` 真实看板含状态条/自动刷新代码，截图更新至 `/Users/chengsishi/Doubao/chats/2026-12-25/new-chat-130/work-narratives-board.png`。
+- [x] 3.4 Tide 特殊流程收口：归档、tide.changes 台账、提交推送 gitee main

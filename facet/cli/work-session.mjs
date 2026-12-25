@@ -31,6 +31,13 @@ import {
   summarizeWorkMcpPlan,
 } from "./work-mcp.mjs";
 import { loadHarnessConfig } from "./harness-config.mjs";
+import { createWorkNarrativeStore } from "../../lib/work-narrative-store.js";
+import {
+  buildNarrativeHarnessPromptSection,
+  contextPackRef,
+  loadNarrativeContext,
+  WORK_NARRATIVE_CONTEXT_SCHEMA,
+} from "../../lib/work-narrative-context.js";
 
 // Mirrors facet.js: claude/acp honor ACP `_meta.systemPrompt.append`; other
 // harnesses (doubao verified) ignore it, so the host prepends the prompt text
@@ -482,6 +489,43 @@ async function workCredentialFor(agent, { env = process.env, acp = null } = {}) 
   };
 }
 
+async function resolveNarrativeContextForTask(task, { env = process.env, opts = {}, harness = null } = {}) {
+  const cardInput = task?.card?.input && typeof task.card.input === "object" ? task.card.input : {};
+  const raw = cardInput.narrativeContext ?? task?.card?.narrativeContext ?? null;
+  let pack = null;
+  let narrativeId = typeof raw === "string" && raw.trim() ? raw.trim() : null;
+  if (raw && typeof raw === "object") {
+    if (raw.pack?.schema === WORK_NARRATIVE_CONTEXT_SCHEMA) pack = raw.pack;
+    else if (raw.schema === WORK_NARRATIVE_CONTEXT_SCHEMA) pack = raw;
+    narrativeId = pack?.narrativeId ?? (typeof raw.narrativeId === "string" ? raw.narrativeId.trim() : null) ?? narrativeId;
+  }
+  narrativeId = narrativeId ?? (typeof cardInput.narrativeId === "string" && cardInput.narrativeId.trim() ? cardInput.narrativeId.trim() : null);
+  if (!narrativeId && !pack) return null;
+  if (!pack && narrativeId) {
+    const store = opts.narrativeStore ?? createWorkNarrativeStore({ env });
+    const ownsStore = !opts.narrativeStore;
+    try {
+      const loaded = await loadNarrativeContext({
+        store,
+        narrativeId,
+        role: cardInput.role ?? opts.role ?? opts.agent ?? "agent",
+        harness: harness ?? cardInput.harness ?? opts.cliHarness ?? null,
+      });
+      pack = loaded.pack;
+    } catch (err) {
+      if (err?.code === "WORK_NARRATIVE_NOT_FOUND") {
+        throw workError("NARRATIVE_NOT_FOUND", `narrative 不存在：${narrativeId}`);
+      }
+      throw err;
+    } finally {
+      if (ownsStore) {
+        try { await store?.close?.(); } catch { /* best-effort */ }
+      }
+    }
+  }
+  return pack;
+}
+
 /**
  * Open a real ACP session for one work task:
  *   session.turn(prompt, { taskId }) → { text, stopReason, usage }
@@ -545,7 +589,7 @@ export async function openWorkHarnessSession(task, opts = {}) {
       // The CLI path injects ACP helpers ⇒ facet.js is mid-evaluation ⇒ never
       // import it back (see packHelpers). Direct callers get the import.
       allowImport: !opts.acp,
-      mcpKey: Object.prototype.hasOwnProperty.call(opts, "mcpKey") ? opts.mcpKey : undefined,
+      mcpKey: Object.hasOwn(opts, "mcpKey") ? opts.mcpKey : undefined,
       env,
     })
     : null;
@@ -585,7 +629,7 @@ export async function openWorkHarnessSession(task, opts = {}) {
           harness: agent.harness,
           env,
           cwd,
-          ...(Object.prototype.hasOwnProperty.call(opts, "mcpKey") ? { key: opts.mcpKey } : {}),
+          ...(Object.hasOwn(opts, "mcpKey") ? { key: opts.mcpKey } : {}),
           ...(opts.mcpBridge !== undefined ? { bridge: opts.mcpBridge } : {}),
           ...(opts.mcpOperatorConfig ? { operatorConfig: opts.mcpOperatorConfig } : {}),
           ...(opts.mcpCatalogFile ? { catalogFile: opts.mcpCatalogFile } : {}),
@@ -599,6 +643,13 @@ export async function openWorkHarnessSession(task, opts = {}) {
       }
     }
   }
+  const narrativePack = await resolveNarrativeContextForTask(task, { env, opts, harness: agent.harness });
+  const narrativePromptSection = narrativePack ? buildNarrativeHarnessPromptSection(narrativePack) : "";
+  if (narrativePromptSection) {
+    systemPrompt = systemPrompt ? `${systemPrompt}\n\n${narrativePromptSection}` : narrativePromptSection;
+    if (capabilityContext) capabilityContext.promptChars = systemPrompt.length;
+  }
+  const narrativeContextRef = narrativePack ? contextPackRef(narrativePack) : null;
   const { openAcpSession } = await facetHelpers(opts.acp ?? null);
   // A card may carry BOTH a pack/role context (duty cards) and a capability-set
   // snapshot (goal/capset cards). Keep both in session/new; for harnesses that
@@ -641,6 +692,7 @@ export async function openWorkHarnessSession(task, opts = {}) {
     agent: opened.agent,
     sessionId: opened.sessionId,
     ...(capabilityContext ? { capabilityContext } : {}),
+    ...(narrativeContextRef ? { narrativeContext: narrativeContextRef } : {}),
     ...(promptPrefix ? { promptPrefix } : {}),
     ...(packContext
       ? {

@@ -81,6 +81,15 @@
     .topic-link:hover { text-decoration: underline; }
     .muted { color: var(--muted); }
     .error-box { margin: 12px 14px; border: 1px solid #f6c9c5; background: var(--err-bg); color: var(--err); border-radius: 8px; padding: 10px 12px; font-size: 12.5px; white-space: pre-wrap; }
+    .proj-bar { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; background: #fbfcfd; color: #475467; font-size: 12px; }
+    .proj-bar.ok { border-color: #bfe8d5; background: var(--ok-bg); color: var(--ok); }
+    .proj-bar.warn { border-color: #f6e1bd; background: var(--warn-bg); color: var(--warn); }
+    .proj-bar.err { border-color: #f6c9c5; background: var(--err-bg); color: var(--err); }
+    .proj-dot { width: 8px; height: 8px; border-radius: 50%; background: #98a2b3; flex: none; }
+    .proj-bar.ok .proj-dot { background: var(--ok); }
+    .proj-bar.warn .proj-dot { background: #d97706; }
+    .proj-bar.err .proj-dot { background: var(--err); }
+    .proj-error { font-weight: 600; overflow-wrap: anywhere; }
   </style>
 </head>
 <body>
@@ -92,6 +101,7 @@
     <button class="btn primary" id="btn-sync" title="从 Goal Loop、Tide、Facet work、fleet 值守同步并关联智语话题">同步来源</button>
     <a class="btn" id="link-weekly" href="/api/work-narratives/digest.md?since=7d&kind=weekly" target="_blank" rel="noopener">近 7 天周报</a>
     <button class="btn" id="btn-weekly" title="为窗口内有事件的叙事生成并保存周报摘要">生成周报摘要</button>
+    <div class="proj-bar" id="proj-status"><span class="proj-dot"></span><span>自动投影状态加载中…</span></div>
   </header>
   <div class="layout">
     <section class="panel">
@@ -125,7 +135,7 @@
   </div>
   <div class="toast" id="toast"></div>
   <script>
-    const state = { narratives: [], selectedId: null, detail: null };
+    const state = { narratives: [], selectedId: null, detail: null, projection: null, projectionError: null, refreshMs: 10000, polling: false };
     const $ = (id) => document.getElementById(id);
     const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const STATUS = { active: "进行中", paused: "已暂停", blocked: "受阻", completed: "已完成", archived: "已归档", unknown: "未知" };
@@ -133,6 +143,60 @@
     const fmtTime = (ms) => { if (!ms) return "—"; const d = new Date(Number(ms)); if (Number.isNaN(d.getTime())) return "—"; return d.toLocaleString("zh-CN", { hour12: false, month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }); };
     let toastTimer = null;
     function toast(msg) { const el = $("toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 3200); }
+    const fmtDuration = (ms) => {
+      if (ms === null || ms === undefined || !Number.isFinite(Number(ms))) return "—";
+      const n = Math.max(0, Number(ms));
+      if (n < 1000) return `${Math.round(n)}ms`;
+      if (n < 60_000) return `${(n / 1000).toFixed(1)}s`;
+      if (n < 3_600_000) return `${Math.round(n / 60_000)}m`;
+      return `${(n / 3_600_000).toFixed(1)}h`;
+    };
+    function renderProjection() {
+      const el = $("proj-status");
+      if (!el) return;
+      const d = state.projection;
+      if (!d) {
+        el.className = "proj-bar err";
+        el.innerHTML = `<span class="proj-dot"></span><span>投影状态不可用：${esc(state.projectionError || "加载失败")}</span>`;
+        return;
+      }
+      const st = d.status || {};
+      const ok = st.status === "ok";
+      const running = st.status === "running";
+      const cls = ok && !d.stale ? "ok" : running ? "" : st.status === "partial" ? "warn" : "err";
+      el.className = `proj-bar ${cls}`;
+      const parts = [];
+      if (running) parts.push("自动投影：运行中…");
+      else if (ok) parts.push(`自动投影：正常 · 上次成功 ${fmtTime(st.lastSuccessAt)}（${fmtDuration(d.freshnessMs)} 前）`);
+      else if (st.status === "never") parts.push("自动投影：尚未运行（等待首个 tick）");
+      else parts.push(`自动投影：${st.status === "partial" ? "部分失败" : "失败"}`);
+      parts.push(`投影延迟 ${fmtDuration(st.lagMs)}`);
+      if (st.lastFinishedAt) parts.push(`上次运行 ${fmtTime(st.lastFinishedAt)}`);
+      if (Number(st.narrativeCount) || Number(st.eventCount)) parts.push(`叙事 ${Number(st.narrativeCount || 0)} / 新事件 ${Number(st.eventCount || 0)}`);
+      parts.push(`自动刷新 ${Math.round(state.refreshMs / 1000)}s`);
+      if (d.stale && ok) parts.push("数据已超过 2 个周期未刷新");
+      let html = `<span class="proj-dot"></span><span>${parts.map(esc).join(" · ")}</span>`;
+      if (st.lastError) {
+        html += `<span class="proj-error">上次错误：${esc(st.lastError)}</span>`;
+        html += `<span>重试 ${Number(st.retryCount || 0)} 次${st.nextRetryAt ? ` · 下次重试 ${fmtTime(st.nextRetryAt)}` : ""}</span>`;
+      }
+      el.innerHTML = html;
+    }
+    async function loadProjection() {
+      try {
+        const data = await api("/api/work-narratives/projection");
+        state.projection = data;
+        state.projectionError = null;
+        if (data?.config?.intervalMs) {
+          const configured = Number(new URLSearchParams(location.search).get("refreshMs") || window.FACET_NARRATIVE_REFRESH_MS || 0);
+          if (configured > 0) state.refreshMs = Math.max(2000, configured);
+        }
+      } catch (e) {
+        state.projection = null;
+        state.projectionError = e.message;
+      }
+      renderProjection();
+    }
     async function api(path, opts = {}) {
       const res = await fetch(path, { headers: { "content-type": "application/json", ...(opts.headers || {}) }, ...opts });
       const text = await res.text();
@@ -281,6 +345,7 @@
     async function refreshDetail() {
       if (!state.selectedId) return;
       const data = await api(`/api/work-narratives/${encodeURIComponent(state.selectedId)}`);
+      if (state.detail && JSON.stringify(data) === JSON.stringify(state.detail)) return;
       state.detail = data;
       renderDetail();
     }
@@ -310,6 +375,7 @@
         const n = (s.goals?.count || 0) + (s.changes?.count || 0) + (s.work?.count || 0) + (s.fleet?.count || 0);
         toast(`同步完成：${n} 条叙事，关联话题 ${s.topics?.linked || 0} 个${s.topics?.error ? `，话题错误：${s.topics.error}` : ""}`);
         await loadList();
+        await loadProjection();
       } catch (e) { toast(`同步失败：${e.message}`); }
       finally { btn.disabled = false; btn.textContent = "同步来源"; }
     }
@@ -334,10 +400,26 @@
       const id = decodeURIComponent(location.hash.replace(/^#/, ""));
       if (id && id !== state.selectedId) selectNarrative(id);
     });
+    async function autoRefresh() {
+      if (document.hidden || state.polling) return;
+      state.polling = true;
+      try {
+        await loadList();
+        await loadProjection();
+        if (state.selectedId && state.detail) await refreshDetail();
+      } catch { /* transient polling errors are surfaced by loadList/loadProjection */ }
+      finally { state.polling = false; }
+    }
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) void autoRefresh(); });
     (async () => {
+      const params = new URLSearchParams(location.search);
+      const configuredRefresh = Number(params.get("refreshMs") || window.FACET_NARRATIVE_REFRESH_MS || 0);
+      if (configuredRefresh > 0) state.refreshMs = Math.max(2000, configuredRefresh);
       const hashId = decodeURIComponent(location.hash.replace(/^#/, ""));
       await loadList({ keepDetail: false });
+      await loadProjection();
       if (hashId) await selectNarrative(hashId);
+      setInterval(() => { void autoRefresh(); }, state.refreshMs);
     })();
   </script>
 </body>

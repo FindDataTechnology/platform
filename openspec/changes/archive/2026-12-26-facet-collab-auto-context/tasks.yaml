@@ -1,0 +1,60 @@
+# 机器可读任务计划 —— tasks.md 是人读投影；本轮无 token 不开波次，由 MainAgent 走 Tide 特殊流程自实现自验。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-collab-auto-context
+    files:
+      - lib/work-narrative-store.js
+      - lib/work-narrative-projection-runner.js
+      - facet/narrative-projection-schedule.js
+      - facet/index.js
+      - lib/work-narrative-projectors.js
+      - lib/work-narrative-topic.js
+    acceptance:
+      - id: auto-projection-tests-green
+        kind: command-succeeds
+        command: TIDE_ALLOW_PG_IN_TESTS=1 node --test test/work-narrative-context-pg.test.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-collab-auto-context
+    files:
+      - lib/work-narrative-context.js
+      - lib/goal-loop-work-adapter.js
+      - facet/cli/work-session.mjs
+      - packages/facet-kernel/src/work.js
+      - facet/narrative-routes.js
+      - facet/cli/narrative-commands.mjs
+      - server/work-narrative-mcp.js
+      - facet/web/public/work-narratives.html
+    acceptance:
+      - id: context-tests-green
+        kind: command-succeeds
+        command: TIDE_ALLOW_PG_IN_TESTS=1 node --test test/work-narrative-context.test.mjs facet/work-narrative-routes.test.mjs test/work-narrative-board-polling.test.mjs facet/cli/work-session.test.mjs
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: facet-collab-auto-context
+    files:
+      - product-blueprints/long-term-collaboration.yaml
+      - docs/work-narrative.md
+      - openspec/changes/facet-collab-auto-context/specs/work-narrative/spec.md
+    acceptance:
+      - id: blueprint-and-change-valid
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs product-blueprints/long-term-collaboration.yaml --strict && openspec validate facet-collab-auto-context --strict
+    cls: codeable
+  - id: "3.2"
+    kind: verify
+    role: tide-verifier
+    change: facet-collab-auto-context
+    files:
+      - facet/web/public/work-narratives.html
+    acceptance:
+      - id: runtime-surface-checked
+        kind: manual-evidence
+        description: 同步运行树并重启 broker 后核对真实 /api/work-narratives/projection、/api/work-narratives/goal:long-term-collaboration-v1/context 与 /work-narratives 看板截图
+    cls: environment

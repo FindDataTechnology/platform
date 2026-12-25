@@ -827,6 +827,7 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
       let harnessName = name;
       let promptPrefix = "";
       let capabilityContext = null;
+      let narrativeContext = null;
       try {
         const opened = await openSession(task);
         if (isObject(opened) && opened.session) {
@@ -834,6 +835,7 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
           if (typeof opened.harness === "string" && opened.harness) harnessName = opened.harness;
           if (typeof opened.promptPrefix === "string" && opened.promptPrefix.trim()) promptPrefix = opened.promptPrefix;
           if (isObject(opened.capabilityContext)) capabilityContext = opened.capabilityContext;
+          if (isObject(opened.narrativeContext)) narrativeContext = opened.narrativeContext;
         } else {
           session = opened;
         }
@@ -858,10 +860,12 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
             harness: harnessName,
             ...(stopReason === null ? {} : { stopReason }),
             ...(capabilityContext ? { capabilityContext } : {}),
+            ...(narrativeContext ? { narrativeContext } : {}),
           },
           evidence: {
             stopReason,
             ...(capabilityContext ? { capabilityContext } : {}),
+            ...(narrativeContext ? { narrativeContext } : {}),
           },
         };
         if (isObject(result.usage)) draft.usage = result.usage;
@@ -1639,7 +1643,7 @@ export function createWorkEngine({
     /** Absolute workspace path this node declared for `project`, or null. */
     projectPath(project) {
       const key = typeof project === "string" ? project.trim() : "";
-      return key && Object.prototype.hasOwnProperty.call(nodeProjects, key) ? nodeProjects[key] : null;
+      return key && Object.hasOwn(nodeProjects, key) ? nodeProjects[key] : null;
     },
     store,
     executors: registry,
