@@ -67,6 +67,7 @@ import { resolveBrowserBaseUrl } from "../server/browser-steps-probe.js";
 import { snapshotRelation, parseSnapshotBaseFromMessage, ciVerdictForRelation, makeGitIsAncestor } from "../server/tide-snapshot-pin.js";
 import { runTideGate } from "../server/tide-gate.js";
 import { applyVerifyEvidenceGateCheck, evaluateVerifyEvidenceGate } from "../lib/verify-evidence-bundle.js";
+import { writeVerifyNoteOnce } from "../lib/tide-verify-notes.js";
 import { configureWaveLedgerDb, getTask, getWaveDb, listReviews, recordReview, recordTaskEvent, refreshEvidenceGate, completeTask, settleGateBlock, taskTransitionById, listTaskEvents, listTaskLedgerByChange } from "../lib/wave-ledger.js";
 import { runCwdOf } from "../server/tide-task-card.js";
 
@@ -945,7 +946,6 @@ async function main() {
 
   // A verifier run leaves a durable evidence note next to the change (the
   // 验证岗's "记录命令与真实返回" — carried into the repo, not just the ledger).
-  let notePath = null;
   if (!dryRun && byRole === "verifier" && task.changeId) {
     try {
       const fs = await import("node:fs");
@@ -987,12 +987,18 @@ async function main() {
         // 让排在后面的 test-zhiyu-site in-flight 闸判 CHANGE_DIRS_PRESENT>0 而红。
         console.error(`[tide-regate] note write skipped: change ${task.changeId} neither active nor archived in this tree`);
       } else {
-        fs.mkdirSync(root, { recursive: true });
-        notePath = path.join(root, `verify-${Date.now()}.md`);
-        const checks = (gate.checks ?? []).map((c) => `- ${c.id}: ${c.status}${c.reason ? ` — ${c.reason}` : ""}`).join("\n");
-        fs.writeFileSync(notePath, `# Verifier evidence — ${taskId}\n\n- verdict: **${gate.verdict}**\n- byRole: verifier (deterministic tide-regate --role verifier)\n- at: ${new Date().toISOString()}\n\n## checks\n${checks}\n\n## reproduce\n\`node scripts/tide-regate.mjs ${taskId} --role verifier\`\n`);
+        // us-tide-notes-evidence-hygiene: 同卡同轮同内容不重复落盘（重复 regate
+        // 不再每次新增一份 verify-<ts>.md）；note 模板与去重都在 lib/tide-verify-notes.js。
+        writeVerifyNoteOnce({
+          notesDir: root,
+          taskId,
+          verdict: gate.verdict,
+          checks: gate.checks ?? [],
+          at: new Date().toISOString(),
+          byRole: "verifier",
+        });
       }
-    } catch (e) { notePath = null; console.error(`[tide-regate] note write skipped: ${e?.message ?? e}`); }
+    } catch (e) { console.error(`[tide-regate] note write skipped: ${e?.message ?? e}`); }
   }
 
   let settled = null;

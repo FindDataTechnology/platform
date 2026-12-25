@@ -1,6 +1,9 @@
-# tide-mechanism-tests — spec delta
+# tide-mechanism-tests Specification
 
-## ADDED Requirements
+## Purpose
+us-tide-subscribe-not-poll：watch --follow 已实现（tide.mjs watch），事件游标 语义（不丢不重、断线续传）无回归测试——今晚多次作为值守主通道使用，全靠人工观察。 us-tide-archive-when-done：archive-sweep 已在 launcher 每 10 分钟跑，判定 「卡全终态 + strict 过 → 归档」无测试——归档错了会销毁 change 目录，风险面大。 us-tide-notes-evidence-hygiene：verify 笔记收敛机制存在（每卡同步落 notes/）， 「同卡同轮不重复」无测试。
+
+## Requirements
 
 ### Requirement: 三条已实现机制必须有回归测试与故事证据
 

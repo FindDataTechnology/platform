@@ -436,6 +436,17 @@ for (const dest of [distDir, path.dirname(boardOut)]) {
     if (existsSync(src)) copyFileSync(src, path.join(dest, name));
   }
 }
+// 缺 worker / 空文件不许静默发版：上面既已拷贝，这里逐个复核产物落盘。
+for (const dest of [distDir, path.dirname(boardOut)]) {
+  for (const name of ["pg-sync-worker.js", "pg-sync-result.js"]) {
+    if (!existsSync(path.join(repoRoot, "lib", name))) continue;
+    const out = path.join(dest, name);
+    if (!existsSync(out) || statSync(out).size === 0) {
+      console.error(`[build-facet-cli] missing ${out} — bundled pg-sync worker would stall PG queries`);
+      process.exit(1);
+    }
+  }
+}
 
 // facet-work 的 postgres 后端（work-store.js → pg-wire.js）同样按 import.meta.url
 // 起 `new Worker(new URL("./pg-wire-worker.js", import.meta.url))`；bundle 后

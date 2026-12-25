@@ -1,5 +1,9 @@
 # tide-bundle-cli-pg-worker delta
 
+## Purpose
+
+巡检 #29 里 bl-tide-admit-write-dedup-pg--1.1 被 gate 判 block：bundle_coherence=fail:dual_end_diverges （facet tide blueprint list --json 的 bundle 端 vs 源码端对不上：bundle verified 8 / blocked 9 / ready 22，source 6 / 25 / 8）。
+
 ## ADDED Requirements
 
 ### Requirement: 构建 bundle 时必须落盘 pg-sync worker
