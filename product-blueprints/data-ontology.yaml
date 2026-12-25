@@ -76,8 +76,8 @@
 # 20 行 / 6 文件；差额为 product-blueprints/bench.yaml:1——外部新增文件，非本域来源）；本文件命中 10 行未变。
 # 进入通道见 product-blueprints/README.md。
 schema: product-blueprint/v1
-version: 10
-updated: 2026-12-25
+version: 11
+updated: 2026-12-26
 
 vision: >-
   知识图谱团队与数据工程用一套机读本体声明说清「有哪些域、哪些实体、每个实体的主键与显示列」，
@@ -454,7 +454,7 @@ user_stories:
         when: 请求 diff
         then: 明确返回「无差异」，不产出噪声条目
 
-  # ── 法律图谱只读关系查询（2026-12-25 特殊处置补录：fd-legal-kg 0cbe19d，不建 change）──
+  # ── 法律图谱只读关系查询（2026-12-25 特殊处置补录 fd-legal-kg 0cbe19d；2026-12-26 提升到 fd-text-core KG MCP 工具面 de5be63）──
 
   - id: us-ont-kg-relation-query
     title: 法律图谱只读关系查询——related / citing / overruled_by
@@ -467,16 +467,26 @@ user_stories:
     acceptance:
       - id: acc-ont-relq-1
         given: 图中含实体「故意伤害罪」「刑法」及带 citation / 推翻语义的关系边
-        when: 调 fd-legal-kg 的 LegalKGQuery.related / citing / overruled_by
-        then: related 返回该实体的出边+入边事实；citing 只返回 target 为该实体且关系含适用/依据/引用语义的边；overruled_by 返回关系含推翻/取代语义或边已带 invalid_at/expired_at 的事实
+        when: 调 fd-text-core 共享 MCP 的 kg_related / kg_citing / kg_overruled_by（口径移植自 fd-legal-kg LegalKGQuery，domain=legal 路由 legal_v2）
+        then: kg_related 返回该实体的出边+入边事实；kg_citing 只返回 target 为该实体且关系/事实含适用/依据/引用/援引等语义的边；kg_overruled_by 返回关系/事实含推翻/废止/取代语义或边已带 invalid_at/expired_at 的事实；每条事实带 provenance 三元组与时效标注
       - id: acc-ont-relq-2
         given: 边带有效窗口（valid_at/invalid_at），且存在查无此实体的查询
         when: 以 as_of 时间点查询，或传 limit<=0
-        then: as_of 过滤掉未生效/已失效边；查无此实体返回空列表而非报错；limit<=0 抛 ValueError 校验错误
+        then: as_of 过滤掉未生效/已失效边；查无此实体返回空列表而非报错；limit<=0 返回 KG_INPUT_INVALID 校验错误（内核 KGLaneQuery 抛 ValueError）
+      - id: acc-ont-relq-3
+        given: fd-text-core 的 KG 工具族常驻 tools/list，legal 图 legal_v2 存在
+        when: 列 tools/list，或传不存在的垂域图、limit<=0、非法 as_of
+        then: KG 工具族共 6 件（kg_search_facts / kg_walk / kg_facts_as_of / kg_related / kg_citing / kg_overruled_by）；图缺失返回 NOT_FOUND + missing_graph；limit<=0 / 非法 as_of 返回 KG_INPUT_INVALID，均不返回空集冒充无事实
 
 
 history:
 
+  - version: 11
+    date: 2026-12-26
+    note: >-
+      特殊处置迭代：us-ont-kg-relation-query 从 fd-legal-kg 试点提升到已上线的 fd-text-core KG MCP 工具面
+      （kg_related / kg_citing / kg_overruled_by，de5be63，工具面 23→26），验收改指 MCP 工具并补工具面/错误契约；
+      不改故事方向与既有其他故事。
   - version: 10
     date: 2026-12-25
     note: >-
