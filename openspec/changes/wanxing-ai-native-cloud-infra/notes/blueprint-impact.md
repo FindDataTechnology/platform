@@ -4,12 +4,13 @@
 - 工作区：`/Users/chengsishi/finddata/paas-tide-wanxing-cloud-infra-wt`（分支 `blueprint/wanxing-ai-native-cloud-infra-20261225`）
 - 对比：`origin/main` `3a114f8` → `HEAD` `52aba7a`（已 rebase 到最新 origin/main 后复跑；未 rebase 前曾因 origin/main 前进而误报过 C 档，已排除）
 
-## 2026-12-26 继续迭代：rebase 到 `82eb990` 后复跑
+## 2026-12-26 继续迭代：rebase 后复跑
 
-- `git rebase origin/main` 至 `82eb990659`（成功后 HEAD `2b2629a01c`，7 个提交重放无冲突）。
-- `node scripts/tide-blueprint.mjs triage --from origin/main --to HEAD` 实跑：`(82eb990..2b2629a)` — **档位 A 增补 · requiresChange: no · 故事 +5 ~0 -0 · 基线 495**（同前）。
+- `git rebase origin/main` 至 `82eb990659`（HEAD `2b2629a01c`，7 个提交重放无冲突）；随后 origin/main 又前进到 `4ad488cd05`（其新提交改了一条无关故事 `us-capset-verify-loop`；未及时 rebase 时 triage 会报 B 修订 ~1，属 origin/main 侧改动非本分支），再 rebase 后 HEAD `a4de73f01a`，9 个提交无冲突。
+- `node scripts/tide-blueprint.mjs triage --from origin/main --to HEAD` 实跑：`(4ad488c..a4de73f)` — **档位 A 增补 · requiresChange: no · 故事 +5 ~0 -0 · 基线 495**（同前）。
 - `node scripts/check-product-blueprint.mjs --strict product-blueprints/wanxing.yaml product-blueprints/wanxing-runtime.yaml` → `✔ strict 通过`（15 / 3 story）；`openspec validate wanxing-ai-native-cloud-infra --strict` → valid。
 - 同步旧口径：`site-plaza/capability-domains.json` 的 `wanxing-runtime` summary/boundary 五语言改为新定位（"AI 原生云端基础设施…纳管其他 AI 原生基础设施的线上运行" + 四条不做）。`node scripts/test-plaza-site.mjs` 中 `capability-domain map is curated, five-locale, and truthful` 通过；同文件另 2 条失败为 fresh worktree 缺 `site-plaza/generated/` 构建产物（`generated/catalog.json`、`generated/llms.txt` 不存在，与本次改动无关）。`node scripts/test-plaza-export.mjs` 41/41 pass。
+- 另同步：`web/public/domains.json` / `facet/web/public/domains.json` 的 `capabilities[wanxing]` 卡片（label / label_en / tagline / tagline_en / description / description_en）原仍写「萬星 Agent 服务目录」，已改为新定位；复跑 `check-domain-access.mjs`、`check-domains-no-private-paths.mjs` 均 OK。`domains[wanxing]` 的 `solves` / `quickstart` 是带日期与实测侧的实证记录（vaas-wanxing models_voices 2026-11-27 实测），未改写。
 
 ## 实跑输出（2026-12-25）
 

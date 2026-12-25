@@ -4911,11 +4911,11 @@
     },
     {
       "id": "wanxing",
-      "label": "萬星 Agent 服务目录",
-      "label_en": "Wanxing Agent Service Catalog",
+      "label": "萬星 AI 原生云端基础设施",
+      "label_en": "Wanxing AI-native cloud infrastructure",
       "line": "constellation",
-      "tagline": "语音模型与生成服务目录，按调用计量部署，控制台可查用量结算",
-      "tagline_en": "Voice model and generation service catalog, metered deployment, usage/settlement in console",
+      "tagline": "负责 AI 的线上运行：驻留、门面、调度、计量与观测，并纳管其他 AI 原生基础设施",
+      "tagline_en": "Responsible for AI's online running: residency, facade, scheduling, metering and observability, managing other AI-native infrastructure",
       "faces": [
         {
           "kind": "mcp",
@@ -4928,8 +4928,8 @@
           "verified_at": "2026-12-25"
         }
       ],
-      "description": "vaas-wanxing 暴露 models_voices 工具列出可用语音模型；萬星官网为服务目录面。",
-      "description_en": "vaas-wanxing exposes models_voices listing available voice models; Wanxing website is the service catalog face.",
+      "description": "vaas-wanxing 暴露 models_voices 工具列出可用语音模型；萬星官网是 AI 原生云端基础设施的对外面。",
+      "description_en": "vaas-wanxing exposes models_voices listing available voice models; the Wanxing site is the outward face of the AI-native cloud infrastructure.",
       "used_by": [
         "video-creation",
         "wanxing"
