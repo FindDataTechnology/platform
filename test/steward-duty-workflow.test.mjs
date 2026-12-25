@@ -916,3 +916,38 @@ test("runner memory: --no-memory / 无令牌 / 不可达三条降级路径都不
 
   fs.rmSync(dir, { recursive: true, force: true });
 });
+test("runStewardDutyRound: a stalled ACP turn is cut at timeoutMs and cancels/stops the session", async () => {
+  const dir = tmpDir();
+  const calls = { cancel: 0, stop: 0 };
+  try {
+    const started = Date.now();
+    const r = await runStewardDutyRound({
+      manifest: stewardManifest(),
+      fixture: roundFixture(),
+      harness: "fake",
+      timeoutMs: 40,
+      noWrite: true,
+      workDir: path.join(dir, "work-timeout"),
+      outDir: path.join(dir, "reports-timeout"),
+      openSession: async () => ({
+        session: {
+          turn() { return new Promise(() => {}); }, // never settles
+          cancel() { calls.cancel += 1; },
+          stop() { calls.stop += 1; },
+        },
+        chat: { ok: true, exitCode: 0, elapsedMs: 1, harness: "fake" },
+      }),
+    });
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed < 1000, `timeout should fire promptly, took ${elapsed}ms`);
+    assert.equal(r.exitCode, 1);
+    assert.equal(r.ok, false);
+    assert.equal(r.status, "invalid");
+    assert.equal(r.chat.error, "TURN_TIMEOUT");
+    assert.match(r.errors[0], /timed out after 40ms/);
+    assert.equal(calls.cancel, 1);
+    assert.equal(calls.stop, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -231,3 +231,42 @@ node scripts/test-facet-steward-team.mjs
 ```
 
 桥面（请求形状、去重、有界、门、降级）全部注入 fetch / client，离线可跑；runner 的三条降级路径用假 `facet` 二进制跑完整一轮（`--no-memory` / 无令牌 / `--memory-url http://127.0.0.1:1/mcp` 必拒连），断言判词与退出码不变；升级投递用临时 sqlite `agent_messages` fixture 断言入箱、去重与报告字段。真 fd-memory / PG 收件箱的联通验证不在单测里做。
+
+## 6. 定时值守卡（facet work 30 分钟 tide-watch）
+
+值守的节奏住在 `facet work` 账本里，不靠 fleet cadence，也不新增逐岗 launchd cron：
+
+- 30 分钟 `tide-watch` 卡模板：`packs/facet-steward-team/work-cards/tide-watch.card.json`（id `steward-tide-watch`，`requires.kinds=["harness"]`、`requires.capabilities=["steward-duty"]`，`input.duty="tide-watch"`，`deadline.seconds_max=420`）。
+- `tide-diagnose` 手工/issue 触发卡模板：`packs/facet-steward-team/work-cards/tide-diagnose.card.json`（无 `cadence`，按需 `declare` + 手动 `run-now`/tick）。
+- **cadence 真实形状**是 `{"every":{"number":30,"unit":"minute"},"anchor":"2026-12-26T00:00:00+08:00"}`（`packages/facet-kernel/src/work.js#parseCadence` 拒绝 `{"every":"30m"}` 字符串写法）；`anchor` 钉在 `+08:00` 整点，所以下一轮落在 Asia/Shanghai `:00/:30` 边界。
+- 真实声明到共享 PG（schema `fleet`，workspace `tide`）：
+
+```bash
+export FACET_WORK_STORE_URL='postgres://chengsishi@127.0.0.1:5432/facet_work?schema=fleet'
+export FACET_WORK_SPACE=tide
+node facet/cli/facet.js work declare --space tide \
+  --card packs/facet-steward-team/work-cards/tide-watch.card.json --json
+```
+
+- 执行驱动 `facet work up` 是平台的 work node（不是值守定时器本身）：本机 launchd `cloud.finddata.facet-work-steward` 保持
+  `facet work up --space tide --node mac-steward-duty --capabilities steward-duty --cwd <runtime> --harness doubao --interval-ms 15000` 常驻；
+  `FACET_WORK_STORE_URL`、`FACET_WORK_SPACE=tide`、`FACET_BIN` 与 `TIDE_PG_*` 由 `/Users/chengsishi/.facet/bin/facet-work-steward-launch.sh` 注入。
+- 卡领取后走 `facet/cli/work-duty-executor.mjs` → 共享 `runStewardDutyRound`（轮前 recall、轮后永忆、升级闭环、30 分钟判词落盘）；单轮有超时护栏（`timeoutMs`，默认 240s 覆盖整个 ACP turn），超时会 `cancel` + `stop` 会话并把本轮写成 `invalid`（不把 `working` 卡无条件留给手工恢复）。租约过期时内核按 `worker_lost` 结算为 `predicate_failed` 并按 cadence 重排。
+
+## 7. 主理人值守台（pack dashboard + monitoring + 只读聚合面）
+
+- 只读聚合接口：`GET /api/steward-duty/overview?limit=12`（`facet/steward-duty-routes.js` + `lib/steward-duty-overview.js`），鉴权姿态与 `/api/goal/loops` 相同（本地 posture 匿名视图为 local owner，托管模式匿名 401），返回：
+  - `counts` / `latest` / `recent`：`~/.facet/data/steward-duty/reports/*.json` 的最近判词、近 24h 轮次、健康/问题/未知计数；超过 2 小时没有新报告会显式标 `stale:true`，不把旧健康报告当实时健康；
+  - `escalations.live`：主理人收件箱 `agent:facet-steward-team/steward` 未结升级（`open/acked/answered`）；`escalations.recent` 是各轮报告里的投递记录（收件箱不可达时仍可读）；
+  - `workCard`：共享 `facet work` 账本里 `steward-tide-watch` 卡的真实 `state / nextAt / lastRunState / runs`（读不到时如实降级）。
+- Pack 多看板：`packs/facet-steward-team/manifest.json` 的 `dashboards[]` 声明 `steward-duty-console`（`web/index.html`，标题「主理人值守台」）；源文件在 `packs/facet-steward-team/dashboard/web/index.html`，用 `node scripts/sync-steward-dashboard.mjs`（`--check` 检查漂移）把源文件字节级嵌进 manifest 的 `files`。看板打开后直接拉 `/api/steward-duty/overview`，30 秒自动刷新；接口不可用时保持诚实未知态。
+- `manifest.monitoring` 写明值守异常判据（issue/unknown、报告超过 2 小时未更新、未结升级或重复增长、卡 paused/abandoned/nextAt 过期未领取、记忆闭环异常）与升级口径，默认 `severity_default:"high"`、`notify:"proposal-channel"`。
+- 本地可见面同步：把更新后的 `packs/facet-steward-team/manifest.json` 放进本地 facet 的 `packs/facet-steward-team/` 并重启 `cloud.finddata.facet-broker`（boot 的 builtin fleet pack bootstrap 会重装 pack、物化 dashboard 资产）；本地预览入口 `/api/pack-dashboard/facet-steward-team/steward-duty-console/`。
+
+验证命令：
+
+```bash
+node --test test/steward-duty-overview.test.mjs test/steward-duty-work-cards.test.mjs test/steward-duty-workflow.test.mjs
+node scripts/sync-steward-dashboard.mjs --check
+node scripts/test-facet-steward-team.mjs
+```
