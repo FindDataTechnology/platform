@@ -20,6 +20,9 @@
 - `zy_topic_inbound`：`(plugin_id, external_id)` 唯一，连接器/邮箱重试幂等去重。
 - `zy_topic_plugin_state`：自动入站触发器的持久化游标（`plugin_id` 主键、`checkpoint`、`last_polled_at`、`last_error`）；删除插件时级联删除。
 - `zy_topic_subscriptions`：话题智能体订阅（`room_id`、`name`、`target_ref`、`mode = triage | digest`、`sources` JSON、`batch_size`、`window_seconds`、`instructions`、`enabled`、`last_run_at`/`last_status`/`last_error`/`last_handled_seq`），带 `room_id` 与 `enabled` 索引。
+- **持久化后端（SQLite / PostgreSQL）**：`gateway/zhiyu/store.js` 经 `lib/zhiyu-pg-store.js` 的 `openZhiyuDatabase()` 选后端。未配置 PG 时继续用本地 SQLite 文件（现有开发/测试路径不变）；配置 `ZHIYU_DATABASE_URL`（或 `ZHIYU_PG_URI` / `ZHIYU_PG_URL` / 离散 `ZHIYU_PG_*`）时切到共享 PostgreSQL 单实例的独立 schema（默认 `zhiyu`，`ZHIYU_PG_SCHEMA` 可改），不另起 PG 实例，也不把智语数据混进 `public`。`ZHIYU_STORE_BACKEND=sqlite` 强制 SQLite；`NODE_TEST_CONTEXT` 下需显式 `ZHIYU_ALLOW_PG_IN_TESTS=1` 才允许测试连 PG。PG 方言改写（`pragma_table_info`、`IS ?` → `IS NOT DISTINCT FROM ?`、`INSERT OR IGNORE`、`ON CONFLICT` 列限定、NUL 哨兵转 `null` 等）集中在 `lib/zhiyu-pg-store.js`。
+- **消息站内通知**：`messageAppend` 在写入非重复的共享 `human`/`agent` 话题消息时，向话题内活跃 user 成员与 owner 邮箱（排除发送者本人）写入 `zy_notifications`：`type = topic_message`，`payload = {roomTitle, topicId, seq, from, kind, preview, source}`；通知写入失败只 warn，不影响消息投递。`GET /api/zhiyu/notifications?unread=1` 可查到，`POST /api/zhiyu/notifications/read-all` 会把 `topic_message` 一并清掉（`BROWSE_CLEARABLE_TYPES`）。
+- **新成员未读基线**：`topicReadInfo` 读取 `joined_at` 与 `history_grant`；非 `history_grant=full` 的成员加入时，以 `created_at <= joined_at` 的最大消息 seq 作为 `baselineSeq`，未读游标从 `max(lastReadSeq, baselineSeq)` 之后计算，因此新成员不会继承加入前的历史未读，也看不到加入前未读通知；`full` 授权成员仍可读全部历史并参与未读统计。话题详情返回 `read:{lastReadSeq, baselineSeq, unreadCount}`。
 
 ## 3. 接入 open-connector-mt
 
@@ -49,6 +52,7 @@
 3. 点击「运行 / 发送摘要」→ 调 `POST /v1/actions/:actionId` → 写 `zy_topic_plugin_runs` + 时间线系统事件 + 更新插件最近状态/方向；
 4. 模板含未知变量时直接 400 返回缺失变量列表，避免把空串发到外部；
 5. 外部失败（例如 Gmail 尚未绑定 OAuth）返回 502、记录 failed run 与 `lastError`，不会谎报成功。
+6. **先预览、再编辑、后发送**：`POST .../plugins/:pluginId/preview`（owner）按所选来源渲染 `inputTemplate` 并返回 `{ok, pluginId, input, seq, source:{kind,seq,preview}}`，不调用外部连接器；来源支持「话题摘要」（置顶结论 + 最近消息的 `digest`）或指定某条置顶结论/重要标记的 `seq`（未知 `seq` 404）。`POST .../run` 接受显式 `input` 对象（替代模板渲染；JSON ≤ 32000 字符，非对象/数组 400），`request.source` 记录 `composer | template`，时间线 `topic_plugin_run` 事件同样写入 `meta.source`；请求体上限 64kb。UI 出站/both 插件卡片上的「预览并发送」可展开 composer：选择摘要或某条结论 → 查看依据预览 → 编辑通用字段（字符串/长文本/数字/布尔/原始数组以逗号分隔，嵌套对象只读 JSON）→ 发送并刷新运行历史/时间线；发送失败时保留编辑内容与错误提示，可直接重试。
 
 ### 入站插件（邮箱/第三方触发）
 
@@ -96,6 +100,7 @@ Content-Type: application/json
 - `GET /api/zhiyu/topics?status=open|resolved|archived|all&q=&tag=&pinned=1&unread=1` — 列表（带消息数/置顶数/插件数/最近消息与当前用户的 `read:{lastReadSeq, unreadCount}`）与 `facets: {statuses:{all,open,resolved,archived}, tags:[{tag,count}], pinned, unread}`（facets 基于 `q` 过滤后的结果集、在 status/tag/pinned/unread 过滤之前计算，供页签计数与标签 chips 使用）；`tag` 不区分大小写匹配话题标签，`pinned=1` 只返回有置顶项的话题，`unread=1` 只返回 `read.unreadCount > 0` 的话题。未读按当前用户的 `zy_seat_reads` 游标统计 `seq > lastReadSeq` 的共享 `human`/`agent` 消息，排除系统事件与本人消息（智能体与入站插件消息计入未读）。`q` 同时匹配标题/标签/引用/负责人与消息正文（含置顶结论）；正文命中时每条话题带 `match: {seq, snippet, pinned, pinKind, kind, count}`，置顶结论优先于更新的普通消息，`%`/`_`/`\` 按字面匹配
 - `GET /api/zhiyu/topics/:id` — 详情（话题、当前用户 `read`、成员、插件、订阅、结论、`isOwner`）
 - `POST /api/zhiyu/topics/:id/read` `{seq?}` — 推进当前用户在话题上的已读游标（最多推进不后退；不传 `seq` 表示读到最新，超出的 `seq` 会被夹到话题最大 seq）；仅话题成员/负责人可调用，非正整数 `seq` 返回 400，非成员 404；响应 `{ok, read:{lastReadSeq, unreadCount}, markedSeq}`。`GET /api/zhiyu/rooms/:id/messages` 拉取消息时同样会推进该席位游标。
+- `GET /api/zhiyu/notifications?unread=1` / `POST /api/zhiyu/notifications/read-all` — 站内通知收件箱（话题消息以 `type=topic_message` 写入，payload 带 `topicId`/`seq`/`preview`）；read-all 同时清理 `topic_message` 类通知
 - `PATCH /api/zhiyu/topics/:id` `{title?, status?, tags?, refs?}` — owner 修改话题标题/状态/标签/引用，写 `topic_updated` 系统事件
 - `POST /api/zhiyu/topics/:id/messages/:seq/pin` `{pinned, kind?}` — owner 置顶/取消；`kind=conclusion`（默认，结论）或 `important`（重要标记）
 - `GET /api/zhiyu/topics/:id/conclusions` — 置顶项列表（含 `pinKind`）
@@ -112,7 +117,8 @@ Content-Type: application/json
 
 - `GET/POST /api/zhiyu/topics/:id/plugins`
 - `PATCH/DELETE /api/zhiyu/topics/:id/plugins/:pluginId`
-- `POST /api/zhiyu/topics/:id/plugins/:pluginId/run` `{seq?}` — 默认取最近一条人/智能体消息渲染模板
+- `POST /api/zhiyu/topics/:id/plugins/:pluginId/preview` `{seq?}` — owner 预览出站插件将要发送的 `input`（按摘要或指定置顶项渲染，不调用外部）；未知 `seq` 404，inbound-only 400，禁用 409
+- `POST /api/zhiyu/topics/:id/plugins/:pluginId/run` `{seq?, input?}` — 不传 `input` 时默认取最近一条人/智能体消息或指定 `seq` 渲染模板；传 `input` 时使用显式编辑后的对象（≤32000 字符，非对象 400）
 - `GET /api/zhiyu/topics/:id/plugins/:pluginId/runs?limit=` — 单插件运行历史（方向、状态、seq、时间、错误/响应摘要）
 - `POST /api/zhiyu/topics/:id/plugins/:pluginId/poll` — 手动拉取一次自动入站触发器（无 `config.autoInbound` 返回 400，插件禁用 409）；响应 `{ok, fetched, ingested, duplicates, filtered, hasMore, triggerId}`，其中 `filtered` 为触发器按过滤条件排除的候选邮件数（如 Gmail 触发器返回的 `filtered`）。
 - Gmail 自动收件过滤（`config.autoInbound.triggerConfig`，POST 挂载与 PATCH 修改均校验）：支持 `sender`（≤200 字符，映射 `from:`）、`search`（≤500 字符，Gmail 搜索语法）、`labelNamesOrIds`（最多 20 个非空字符串，每个 ≤100 字符、去重）、`readStatus`（`All|Read|Unread`）、`maxMessagesPerPoll`（1–100 整数）、`includeDrafts`/`includeSpamAndTrash`（布尔）；空 `sender`/`search`/`labelNamesOrIds` 会被丢弃，未知字段或非法类型返回 400。未加过滤条件时不传这些字段即接受全部新邮件；`triggerConfig` 原样转发给 open-connector-mt 的 trigger `read` 调用。
@@ -130,8 +136,8 @@ Content-Type: application/json
 
 ## 5. 可见面
 
-- `/zhiyu?view=topics`（`TopicsBoard.tsx`）：话题事项列表、状态筛选（页签带计数）、搜索、创建话题；展示标签 chips（`#标签 计数`，点击过滤、可清除）与「只看置顶」/「只看未读」开关（均带数量），无结果时提供「清除筛选」；有未读的话题标题旁显示「未读 n」徽标（`zhiyu-topic-unread-<topicId>`）；筛选/搜索写入 URL（`view=topics&status=&tag=&pinned=1&unread=1&q=`），刷新或浏览器返回后自动恢复。搜索命中消息正文/结论时卡片展示命中标记（置顶结论/重要标记优先，分别显示「命中已置顶结论」/「命中重要标记」）、`seq` 与命中次数以及高亮片段；点击带 `match` 的话题卡片会带 `?seq=<命中消息 seq>` 进入房间并定位高亮。
-- `/zhiyu/:roomId`（`ZhiyuRoomPage.tsx` + `TopicPanel.tsx`）：话题房间顶部显示状态/标签/引用/置顶数；打开话题房间并在流中看到最新消息时自动调用 `POST /api/zhiyu/topics/:id/read` 推进当前用户已读游标（新消息在房间内到达时也会继续推进），返回列表后未读清零；owner 可「编辑」话题标题/标签/引用（PATCH 保存后房间标题与标签即时刷新、写 `topic_updated` 事件，可取消）、标记已解决/归档/重开（已解决与已归档话题均显示「重新打开」）；归档时订阅面板显示「话题已归档，自动订阅已暂停；重开话题后恢复。」并禁用「立即运行」；展开置顶面板（结论与重要标记分徽标展示，点击条目跳到原消息并高亮；空态提示）；所有成员可点「导出 Markdown」下载完整公开记录；支持 `?seq=N` 深链：目标消息不在当前 tail 窗口时自动向上翻页加载更早消息，找到后滚入视口并高亮（`data-highlighted="true"`）；插件面板可看连接器状态、挂载/启停/运行/轮换/删除插件并复制一次性入站 URL，支持展开每个插件的运行历史、Gmail 自动收件预设与 owner「拉取新邮件」；添加 Gmail 自动收件预设时可配置收件过滤条件（发件人、Gmail 搜索、标签、仅未读），已挂载的 Gmail 自动收件插件卡片显示当前过滤摘要与 owner「编辑过滤」内联表单（复用 PATCH，保存后刷新摘要），手动拉取结果提示包含 `过滤 n 条`；顶栏「智能体订阅 (n)」打开 `TopicSubscriptionsPanel.tsx`：订阅列表/状态/游标/关键词/错误、立即运行、启停、编辑、删除与新建表单（含关键词输入；编辑复用 PATCH，可改名称/目标/模式/来源/关键词/补充要求/摘要参数，清空关键词即取消关键词过滤，取消编辑重置表单）；消息气泡支持 owner「设为结论」「设为重要」与对应徽标，取消置顶按类型显示「取消结论」/「取消重要标记」；含「建议结论：」的智能体消息额外提供 owner 一键「采纳为结论」，直接以 conclusion 置顶（幂等，不依赖原置顶状态）。
+- `/zhiyu?view=topics`（`TopicsBoard.tsx`）：话题事项列表、状态筛选（页签带计数）、搜索、创建话题；顶部同时显示智语站内通知卡片（`zhiyu-notices`，与房间视图共用）；`topic_message` 通知渲染为可点击项（`zhiyu-notice-topic-link`），点击跳转 `/zhiyu/<roomId>?seq=<seq>` 定位到对应话题消息；展示标签 chips（`#标签 计数`，点击过滤、可清除）与「只看置顶」/「只看未读」开关（均带数量），无结果时提供「清除筛选」；有未读的话题标题旁显示「未读 n」徽标（`zhiyu-topic-unread-<topicId>`）；筛选/搜索写入 URL（`view=topics&status=&tag=&pinned=1&unread=1&q=`），刷新或浏览器返回后自动恢复。搜索命中消息正文/结论时卡片展示命中标记（置顶结论/重要标记优先，分别显示「命中已置顶结论」/「命中重要标记」）、`seq` 与命中次数以及高亮片段；点击带 `match` 的话题卡片会带 `?seq=<命中消息 seq>` 进入房间并定位高亮。
+- `/zhiyu/:roomId`（`ZhiyuRoomPage.tsx` + `TopicPanel.tsx`）：话题房间顶部显示状态/标签/引用/置顶数；打开话题房间并在流中看到最新消息时自动调用 `POST /api/zhiyu/topics/:id/read` 推进当前用户已读游标（新消息在房间内到达时也会继续推进），返回列表后未读清零；owner 可「编辑」话题标题/标签/引用（PATCH 保存后房间标题与标签即时刷新、写 `topic_updated` 事件，可取消）、标记已解决/归档/重开（已解决与已归档话题均显示「重新打开」）；归档时订阅面板显示「话题已归档，自动订阅已暂停；重开话题后恢复。」并禁用「立即运行」；展开置顶面板（结论与重要标记分徽标展示，点击条目跳到原消息并高亮；空态提示）；所有成员可点「导出 Markdown」下载完整公开记录；支持 `?seq=N` 深链：目标消息不在当前 tail 窗口时自动向上翻页加载更早消息，找到后滚入视口并高亮（`data-highlighted="true"`）；插件面板可看连接器状态、挂载/启停/运行/轮换/删除插件并复制一次性入站 URL，支持展开每个插件的运行历史、Gmail 自动收件预设与 owner「拉取新邮件」；出站/both 插件卡片提供「预览并发送」composer（选摘要或某条置顶结论/重要标记 → 查看依据预览 → 编辑收件人/主题/正文等字段 → 发送，失败保留编辑内容可重试）；添加 Gmail 自动收件预设时可配置收件过滤条件（发件人、Gmail 搜索、标签、仅未读），已挂载的 Gmail 自动收件插件卡片显示当前过滤摘要与 owner「编辑过滤」内联表单（复用 PATCH，保存后刷新摘要），手动拉取结果提示包含 `过滤 n 条`；顶栏「智能体订阅 (n)」打开 `TopicSubscriptionsPanel.tsx`：订阅列表/状态/游标/关键词/错误、立即运行、启停、编辑、删除与新建表单（含关键词输入；编辑复用 PATCH，可改名称/目标/模式/来源/关键词/补充要求/摘要参数，清空关键词即取消关键词过滤，取消编辑重置表单）；消息气泡支持 owner「设为结论」「设为重要」与对应徽标，取消置顶按类型显示「取消结论」/「取消重要标记」；含「建议结论：」的智能体消息额外提供 owner 一键「采纳为结论」，直接以 conclusion 置顶（幂等，不依赖原置顶状态）。
 - 文案已同步五种 locale（`zh-CN` / `en` / `es` / `fr` / `ja`）。
 
 ## 6. 本地验证
@@ -139,6 +145,10 @@ Content-Type: application/json
 ```bash
 # 单测（真实 Express + SQLite + 本地假 OpenConnector HTTP 服务）
 node scripts/test-zhiyu-topics.mjs
+
+# 同一套单测切 PostgreSQL（每个测试用独立临时 schema，结束 DROP）
+ZHIYU_TEST_PG=1 ZHIYU_TEST_PG_URL=postgresql://zhiyu@127.0.0.1:5432/zhiyu_test \
+  node scripts/test-zhiyu-topics.mjs
 
 # 回归
 node --test scripts/test-zhiyu-store.mjs scripts/test-zhiyu-rooms.mjs scripts/test-zhiyu-route-assembly.mjs \
@@ -151,6 +161,16 @@ cd web && npx tsc --noEmit
 #   OPEN_CONNECTOR_URL / OPEN_CONNECTOR_TOKEN（或 ZHIYU_OPEN_CONNECTOR_URL / OOMOL_CONNECT_TOKEN）
 #   ZHIYU_TOPIC_SUB_SWEEP_MS（订阅扫描间隔，默认 8000，最小 1000）
 #   ZHIYU_TOPIC_INBOUND_POLL_MS（自动入站轮询间隔，默认 60000，最小 5000）
+#   ZHIYU_DATABASE_URL=postgresql://zhiyu@127.0.0.1:5432/zhiyu（配置即启用 PG；共享 5432 单实例逻辑隔离）
+#   ZHIYU_PG_SCHEMA=zhiyu（默认 schema；组件间仅按 role+database+schema 隔离）
+#   ZHIYU_STORE_BACKEND=sqlite（强制回 SQLite；测试环境另需 ZHIYU_ALLOW_PG_IN_TESTS=1）
+
+# SQLite → PostgreSQL 一次性导入（先备份原 SQLite；默认拒绝非空目标，需显式 --truncate 或 --append）
+node scripts/zhiyu-sqlite-to-pg.mjs \
+  --sqlite /tmp/zhiyu-topics-smoke/data/zhiyu.db \
+  --pg postgresql://zhiyu@127.0.0.1:5432/zhiyu \
+  --schema zhiyu --truncate
+# 先 --dry-run 查看逐表 source/expected；导入结束逐表校验 source/inserted/target 行数
 
 # 真实 open-connector-mt（隔离数据目录，示例端口 3311）
 cd ~/finddata/open-connector-mt
@@ -273,3 +293,27 @@ HOST=127.0.0.1 PORT=3311 OOMOL_CONNECT_ORIGIN=http://127.0.0.1:3311 \
   - Playwright 真实 Chrome（zh-CN，1440×1100）打开 `/zhiyu?view=topics`：话题标题旁显示「未读 1」，开关显示「只看未读 1」（`/tmp/zhiyu-topics-unread-badge.png`）；点击后仅剩该话题、URL 为 `...?view=topics&unread=1` 且开关 `aria-pressed=true`（`/tmp/zhiyu-topics-unread-filter.png`）；刷新后保持筛选；点击话题进入房间看到真实邮件令牌 `GMAIL_UNREAD3_20261225_2335`，房间页自动把游标从 7 推进到 8、`unreadCount=0`；返回列表后当前筛选下显示空态与「只看未读 0」（`/tmp/zhiyu-topics-unread-cleared.png`），点「清除筛选」回到全部 3 条且无未读徽标（`/tmp/zhiyu-topics-unread-all-cleared.png`），`page_errors=[]`，脚本输出 `ITER9_UI_OK`（本地 dev harness 未挂载的无关接口有既有 404，无 JS 异常）。
 - 校验：`cd web && npx tsc --noEmit` rc=0；biome 检查 9 文件无错；`node scripts/locale-parity.mjs` rc=0；`node scripts/design-lint.mjs --changed` → no new violations；`npx vite build` ✓ built in 10.14s；全部 `scripts/test-zhiyu-*.mjs` 54 个脚本 rc=0（`test-zhiyu-topics.mjs` 11/11）。
 - 边界：未读游标复用现有 `zy_seat_reads`（每个用户席位一行），owner/facade 无 user 席位时返回 0 且 `POST read` 返回 400；未读计数不含 `system` 事件与私有消息；生产未部署。
+
+
+### 2026-12-25 第十轮本地实测（出站发布 composer / 新成员未读基线 / 站内通知跳转 / SQLite→PostgreSQL）
+
+- 实现：
+  - **出站发布**：`gateway/zhiyu/topics.js` 新增 owner 预览路由 `POST /api/zhiyu/topics/:id/plugins/:pluginId/preview`（`{seq?}` 校验、按摘要或指定置顶项渲染 `inputTemplate`，返回 `{ok, pluginId, input, seq, source}`，未知变量 400/未知 seq 404/inbound-only 400/禁用 409）；`run` 路由支持显式 `input` 对象（≤32000 字符）并记录 `request.source = composer|template`、时间线 `meta.source`，请求体上限 64kb。`TopicPanel.tsx` 新增出站/both 插件「预览并发送」composer：来源可选话题摘要或某条置顶结论/重要标记，展示依据预览，可编辑字符串/长文本/数字/布尔/原始数组字段（嵌套对象只读 JSON），发送后刷新运行历史/时间线；失败保留编辑内容并显示错误。
+  - **新成员未读基线**：`gateway/zhiyu/store.js` 的 `topicReadInfo` 读取 `joined_at, history_grant`，非 `history_grant=full` 的新成员以加入时间前的最大 seq 作为 `baselineSeq`，未读不继承加入前历史；返回值新增 `baselineSeq`。
+  - **站内通知**：`messageAppend` 对非重复、共享、`kind=human|agent` 的话题消息写入 `zy_notifications`（`type=topic_message`，payload 含 `{roomTitle, topicId, seq, from, kind, preview, source}`），收件人为话题活跃 user 成员 + owner 邮箱（排除发送者本人）；写入失败只 warn。`gateway/zhiyu/index.js` 的 `BROWSE_CLEARABLE_TYPES` 加入 `topic_message`；`ZhiyuPage.tsx` 把 `zhiyu-notices` 卡片提到 topics / rooms 两个视图共用，`topic_message` 可点击跳 `/zhiyu/<roomId>?seq=<seq>`；五语言新增 `zhiyu.notices.topic_message` 及 `zhiyu.topics.panel.publish.*`。
+  - **SQLite→PostgreSQL**：新增 `lib/zhiyu-pg-store.js`（`openZhiyuDatabase` 解析 `ZHIYU_DATABASE_URL`/`ZHIYU_PG_URI`/`ZHIYU_PG_URL`/离散 `ZHIYU_PG_*`，默认 schema `zhiyu`，`ZHIYU_STORE_BACKEND=sqlite` 强制回退；`PgZhiyuDatabase` 基于 `lib/pg-sync.js` 同步桥，集中处理 `pragma_table_info`、`IS ?`/`IS NOT ?` → `IS NOT DISTINCT FROM ?`/`IS DISTINCT FROM ?`、`INSERT OR IGNORE`、`ON CONFLICT` 列限定与 NUL 哨兵）；`createZhiyuStore` 暴露 `backend`/`schema`；`store.js` 的 `MAX(a,b)` 改写为 `CASE`、`UPDATE OR IGNORE` 冲突捕获兼容 PG `duplicate key` 消息。新增 `scripts/zhiyu-sqlite-to-pg.mjs`（`--sqlite --pg --schema --truncate|--append --dry-run`，先建表再 500 行/批参数化导入，完成后逐表校验 `source/inserted/target/expected`）。
+- 本地 PostgreSQL：共享 `127.0.0.1:5432` 单实例上建 role `zhiyu`（LOGIN）与库 `zhiyu`、`zhiyu_test`（OWNER `zhiyu`），智语数据只落独立 schema `zhiyu`；未新增 PG 实例。
+- 迁移与数据校验（2026-12-25）：
+  - 迁移前备份原 SQLite 库；`node scripts/zhiyu-sqlite-to-pg.mjs --sqlite /tmp/zhiyu-topics-smoke/data/zhiyu.db --pg postgresql://zhiyu@127.0.0.1:5432/zhiyu --schema zhiyu --truncate` → 报告 `/tmp/zhiyu-pg-import.json` `ok:true`，全部表行数一致：`zy_rooms 3→3`、`zy_room_members 6→6`、`zy_room_messages 254→254`、`zy_seat_reads 3→3`、`zy_topic_plugins 2→2`、`zy_topic_plugin_runs 11→11`、`zy_topic_plugin_state 1→1`、`zy_topic_subscriptions 1→1`、`zy_topic_inbound 7→7`、`zy_notifications 1→1`、`zy_comm_counters 6→6`、`zy_room_invites 1→1`。
+  - 对源 SQLite 与 PG 做逐行哈希对拍：`zy_rooms`、`zy_room_members`、`zy_room_messages`（254 条源记录）、`zy_topic_plugins`（2 条源记录）、`zy_topic_subscriptions`、`zy_topic_inbound`（7 条源记录）、`zy_topic_plugin_runs`（11 条源记录）全部 `MATCH`；迁移后新写入的 5 条消息、1 个出站插件、2 条入站记录留在 PG，不覆盖源快照。
+  - 本地 3273 网关以 `ZHIYU_DATABASE_URL=postgresql://zhiyu@127.0.0.1:5432/zhiyu ZHIYU_PG_SCHEMA=zhiyu` 启动；重启前写入的出站 run `zypr_3e9b9f915763c9112d` 在重启后仍可经 API 读回（证明数据落 PG 而非内存/SQLite）。
+- 真实 Gmail 出站发布 + 入站回环（2026-12-25）：
+  - 在真实 Gmail 话题 `zy_c103bfaedef87ca5c5` 挂载出站插件 `zyp_942325172f0edd6279`「Gmail 发布（OAuth）」（`gmail.send_email`，模板 `{recipientEmail:"{{ownerEmail}}",subject:"[智语发布] {{title}}",body:"{{digest}}"}`），置顶结论 seq 8 含令牌 `GMAIL_UNREAD3_20261225_2335`。
+  - 首次 API/UI 实测发送成功（run `zypr_3e9b9f915763c9112d`，messageId `1a2add667366debf`）后 poll 暴露 PG 方言问题 `syntax error at or near "$2"`（`messageAppend` 客户端幂等查重的 `sender_member_id IS ?`），补 `IS ? → IS NOT DISTINCT FROM ?` 改写并重启。
+  - 重跑 Playwright 真实 Chrome（zh-CN，1440×1150）完整 UI 脚本：`room_loaded=OK` → composer 来源选项含「话题摘要」与「结论 #8」→ 预览填充成功 → 编辑收件人/主题/正文点击发送 → 成功提示；新 run `zypr_80778701ecac41ccd9` status `ok`、seq 8、source `composer`、messageId `1a2add7877342bf2`；随后 `POST .../poll` 返回 `{"ok":true,"fetched":2,"ingested":2,"duplicates":0,"filtered":0,"hasMore":false,"triggerId":"gmail.on_message_received"}`（先后两封真实测试邮件均入站）；`after_poll_unread={"lastReadSeq":12,"baselineSeq":1,"unreadCount":1}`；通知 `ntf_7e6d20e80330808452`（`type=topic_message`，话题 `zy_c103bfaedef87ca5c5`，seq 13，来自「Gmail 实收 OAuth 验证（连接器插件）」，正文含 `ZHIYU_OUTBOUND_UI_20261225_2355`），`/zhiyu?view=topics` 通知卡片点击跳转 URL `http://127.0.0.1:3273/zhiyu/zy_c103bfaedef87ca5c5?seq=13`，`page_errors=[]`，脚本输出 `ITER10_PUBLISH_UI_OK`。截图：`/tmp/zhiyu-publish-composer.png`、`/tmp/zhiyu-publish-sent.png`、`/tmp/zhiyu-topic-notice-card.png`。
+- 单测与校验：
+  - `node scripts/test-zhiyu-topics.mjs` → 11 passed, 0 failed（SQLite）。
+  - `ZHIYU_TEST_PG=1 ZHIYU_TEST_PG_URL=postgresql://zhiyu@127.0.0.1:5432/zhiyu_test node scripts/test-zhiyu-topics.mjs` → 11 passed, 0 failed（PG，每个测试独立临时 schema 并在结束时 DROP；在 `IS ?` 改写与冲突捕获补丁后复跑通过）。
+  - 全量 `scripts/test-zhiyu-*.mjs` 54 个脚本全部通过（`TOTAL pass=54 fail=0`）。
+  - `cd web && npx tsc --noEmit` 通过；`cd web && npx vite build` ✓ built in 12.83s；`npx biome check` 8 个改动文件无错；`node scripts/design-lint.mjs` → `no new violations`；`node scripts/locale-parity.mjs` 通过；`node scripts/check-syntax.mjs` / `node --check` 通过。
+- 边界与回滚：生产未部署；本地 SQLite 原库快照仍在 `/tmp/zhiyu-topics-smoke/data/zhiyu.db`（以及更早备份 `.sqlite-backup`），切回 SQLite 只需清掉 `ZHIYU_DATABASE_URL` 或设 `ZHIYU_STORE_BACKEND=sqlite` 并重启网关；本地 PG 为 trust 认证，生产连接串/密码需部署时注入；真实 Gmail OAuth 仍在 GCP Testing 模式（测试用户 `aloadtree@gmail.com`，密钥仅存 `/tmp/oc-smoke/gmail-client.env`，未外传）；Gmail `labelNamesOrIds`、`readStatus=Unread` 过滤仍只有单测覆盖，其他 provider 的 `triggerConfig` 仍原样透传。

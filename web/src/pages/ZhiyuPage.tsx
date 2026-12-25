@@ -281,7 +281,70 @@ export function ZhiyuPage() {
       actions={
         <div className="flex items-center gap-2">
           <CopilotDockTrigger />
-          {view === "rooms" ? (
+          {notices.length > 0 && (
+          <Card data-testid="zhiyu-notices" title={t("zhiyu.notices.title")}>
+            <ul className="divide-y divide-border/50 text-sm text-muted-foreground">
+              {notices.map((n) => {
+                // A broadcast carries a title AND a body, so it gets a block of
+                // its own rather than the one-line ambient template every other
+                // type uses (broadcast-reaches-zhiyu). Both fields come from the
+                // server payload verbatim — the client never re-derives them.
+                if (n.type === "broadcast") {
+                  return (
+                    <li key={n.id} className="space-y-1 py-1.5" data-testid="zhiyu-notice-broadcast">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="micro-label text-primary">
+                          {t("zhiyu.notices.broadcastTitle")}
+                        </span>
+                        <span className="shrink-0 text-[11px] tabular-nums opacity-60">{new Date(n.createdAt).toLocaleString()}</span>
+                      </div>
+                      <p className="text-sm font-medium text-foreground">
+                        {String(n.payload?.title ?? "")}
+                      </p>
+                      {n.payload?.body ? (
+                        <p className="whitespace-pre-wrap text-sm">{String(n.payload.body)}</p>
+                      ) : null}
+                    </li>
+                  );
+                }
+                const roomTitle = String(n.payload?.roomTitle ?? "");
+                const from = String(n.payload?.from ?? n.payload?.invitedBy ?? "");
+                const seq = Number(n.payload?.seq ?? 0);
+                const openTopic = () => {
+                  if (n.roomId) navigate(`/zhiyu/${n.roomId}${seq > 0 ? `?seq=${seq}` : ""}`);
+                };
+                return (
+                  <li key={n.id} className="flex items-baseline justify-between gap-3 py-1.5" data-testid={`zhiyu-notice-${n.type}`}>
+                    {n.type === "topic_message" && n.roomId ? (
+                      <button
+                        type="button"
+                        onClick={openTopic}
+                        className="min-w-0 flex-1 truncate text-left text-primary hover:underline"
+                        data-testid="zhiyu-notice-topic-link"
+                      >
+                        {t(`zhiyu.notices.${n.type}`, {
+                          room: roomTitle,
+                          from,
+                          preview: String(n.payload?.preview ?? ""),
+                        })}
+                      </button>
+                    ) : (
+                      <span className="truncate">
+                        {t(`zhiyu.notices.${n.type}`, {
+                          room: roomTitle,
+                          from,
+                        })}
+                      </span>
+                    )}
+                    <span className="shrink-0 text-[11px] tabular-nums opacity-60">{new Date(n.createdAt).toLocaleString()}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+        )}
+
+        {view === "rooms" ? (
             <Button onClick={() => setCreateOpen(true)} data-testid="zhiyu-create-open">
               {t("zhiyu.createRoom")}
             </Button>
@@ -409,48 +472,6 @@ export function ZhiyuPage() {
             </>
           )}
         </Card>
-
-        {notices.length > 0 && (
-          <Card data-testid="zhiyu-notices" title={t("zhiyu.notices.title")}>
-            <ul className="divide-y divide-border/50 text-sm text-muted-foreground">
-              {notices.map((n) => {
-                // A broadcast carries a title AND a body, so it gets a block of
-                // its own rather than the one-line ambient template every other
-                // type uses (broadcast-reaches-zhiyu). Both fields come from the
-                // server payload verbatim — the client never re-derives them.
-                if (n.type === "broadcast") {
-                  return (
-                    <li key={n.id} className="space-y-1 py-1.5" data-testid="zhiyu-notice-broadcast">
-                      <div className="flex items-baseline justify-between gap-3">
-                        <span className="micro-label text-primary">
-                          {t("zhiyu.notices.broadcastTitle")}
-                        </span>
-                        <span className="shrink-0 text-[11px] tabular-nums opacity-60">{new Date(n.createdAt).toLocaleString()}</span>
-                      </div>
-                      <p className="text-sm font-medium text-foreground">
-                        {String(n.payload?.title ?? "")}
-                      </p>
-                      {n.payload?.body ? (
-                        <p className="whitespace-pre-wrap text-sm">{String(n.payload.body)}</p>
-                      ) : null}
-                    </li>
-                  );
-                }
-                return (
-                  <li key={n.id} className="flex items-baseline justify-between gap-3 py-1.5">
-                    <span className="truncate">
-                      {t(`zhiyu.notices.${n.type}`, {
-                        room: String(n.payload?.roomTitle ?? ""),
-                        from: String(n.payload?.from ?? n.payload?.invitedBy ?? ""),
-                      })}
-                    </span>
-                    <span className="shrink-0 text-[11px] tabular-nums opacity-60">{new Date(n.createdAt).toLocaleString()}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          </Card>
-        )}
 
         {/* A team's own outward address (add-zhiyu-team-account). Sits with
             the rooms because that is where "who can reach us" is decided. */}

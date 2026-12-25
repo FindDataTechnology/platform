@@ -7,17 +7,18 @@
 // member reference, which is the core difference from the single-owner
 // chat_messages model.
 
-import Database from "better-sqlite3";
-import { mkdirSync } from "node:fs";
-import path from "node:path";
 import crypto from "node:crypto";
+import { openZhiyuDatabase } from "../../lib/zhiyu-pg-store.js";
 
 const id = (prefix) => `${prefix}_${crypto.randomBytes(9).toString("hex")}`;
 
-export function createZhiyuStore({ file }) {
-  mkdirSync(path.dirname(file), { recursive: true });
-  const db = new Database(file);
-  db.pragma("journal_mode = WAL");
+export function createZhiyuStore({ file, backend = null, schema = null, env = process.env, pgUrl = null } = {}) {
+  // PG-first when ZHIYU_DATABASE_URL / ZHIYU_PG_URI is configured (or
+  // backend:"pg"); otherwise the legacy SQLite file — same store code, same
+  // schema, dialect differences handled by lib/zhiyu-pg-store.js.
+  const opened = openZhiyuDatabase({ file, backend, schema, env, pgUrl });
+  const db = opened.db;
+  if (opened.backend === "sqlite") db.pragma("journal_mode = WAL");
 
   // Rooms. reply_cap NULL means "deployment default applies" (the two-level
   // cap config); idle_minutes drives the idle auto-close; source_session
@@ -736,13 +737,13 @@ export function createZhiyuStore({ file }) {
     if (!name || !delta) return;
     db.prepare(
       `INSERT INTO zy_comm_counters (name, value) VALUES (?, ?)
-       ON CONFLICT(name) DO UPDATE SET value = value + excluded.value`,
+       ON CONFLICT(name) DO UPDATE SET value = zy_comm_counters.value + excluded.value`,
     ).run(name, delta);
   };
   const bumpCommMax = (name, value) => {
     db.prepare(
       `INSERT INTO zy_comm_counters (name, value) VALUES (?, ?)
-       ON CONFLICT(name) DO UPDATE SET value = MAX(value, excluded.value)`,
+       ON CONFLICT(name) DO UPDATE SET value = CASE WHEN excluded.value > zy_comm_counters.value THEN excluded.value ELSE zy_comm_counters.value END`,
     ).run(name, value);
   };
   // roomId → timestamp (ms) of the earliest human message still waiting for
@@ -751,6 +752,8 @@ export function createZhiyuStore({ file }) {
   const pendingHumans = new Map();
 
   return {
+    backend: opened.backend,
+    schema: opened.schema ?? null,
     close() {
       db.close();
     },
@@ -916,7 +919,7 @@ export function createZhiyuStore({ file }) {
       if (!roomId || !e) return { lastReadSeq: 0, unreadCount: 0 };
       const member = db
         .prepare(
-          `SELECT id FROM zy_room_members
+          `SELECT id, joined_at, history_grant FROM zy_room_members
             WHERE room_id = ? AND kind = 'user' AND state = 'active' AND lower(ref) = ?
             LIMIT 1`,
         )
@@ -925,6 +928,23 @@ export function createZhiyuStore({ file }) {
       const lastReadSeq = Number(
         db.prepare(`SELECT last_seq FROM zy_seat_reads WHERE room_id = ? AND member_id = ?`).get(roomId, member.id)?.last_seq ?? 0,
       );
+      // `history_grant = 'join_from'` (the default) means a seat is only party
+      // to the conversation from the moment it joins. Without a baseline, a
+      // newly invited member would see the topic's entire history as unread.
+      // `full` keeps the old whole-history view; legacy rows with no grant
+      // column default to join_from.
+      let baselineSeq = 0;
+      if (String(member.history_grant ?? "join_from") !== "full") {
+        const joinedAt = Number(member.joined_at ?? 0);
+        if (Number.isFinite(joinedAt) && joinedAt > 0) {
+          baselineSeq = Number(
+            db
+              .prepare(`SELECT COALESCE(MAX(seq), 0) AS s FROM zy_room_messages WHERE room_id = ? AND created_at <= ?`)
+              .get(roomId, joinedAt)?.s ?? 0,
+          );
+        }
+      }
+      const cursor = Math.max(lastReadSeq, baselineSeq);
       const row = db
         .prepare(
           `SELECT COUNT(*) AS n FROM zy_room_messages
@@ -932,8 +952,8 @@ export function createZhiyuStore({ file }) {
               AND kind IN ('human', 'agent')
               AND COALESCE(sender_member_id, '') != ?`,
         )
-        .get(roomId, lastReadSeq, member.id);
-      return { lastReadSeq, unreadCount: Number(row?.n ?? 0) };
+        .get(roomId, cursor, member.id);
+      return { lastReadSeq, baselineSeq, unreadCount: Number(row?.n ?? 0) };
     },
     topicMarkRead(roomId, email, seq) {
       const e = String(email ?? "").trim().toLowerCase();
@@ -956,7 +976,7 @@ export function createZhiyuStore({ file }) {
           `INSERT INTO zy_seat_reads (room_id, member_id, last_seq, updated_at)
            VALUES (?, ?, ?, ?)
            ON CONFLICT(room_id, member_id) DO UPDATE
-             SET last_seq = MAX(last_seq, excluded.last_seq),
+             SET last_seq = CASE WHEN excluded.last_seq > zy_seat_reads.last_seq THEN excluded.last_seq ELSE zy_seat_reads.last_seq END,
                  updated_at = excluded.updated_at`,
         ).run(roomId, member.id, target, now());
       }
@@ -1244,11 +1264,21 @@ export function createZhiyuStore({ file }) {
         if (maxSeq > 0) {
           db.prepare(
             `INSERT INTO zy_seat_reads (room_id, member_id, last_seq, updated_at) VALUES (?, ?, ?, ?)
-             ON CONFLICT(room_id, member_id) DO UPDATE SET last_seq = MAX(last_seq, excluded.last_seq), updated_at = excluded.updated_at`,
+             ON CONFLICT(room_id, member_id) DO UPDATE SET last_seq = CASE WHEN excluded.last_seq > zy_seat_reads.last_seq THEN excluded.last_seq ELSE zy_seat_reads.last_seq END, updated_at = excluded.updated_at`,
           ).run(roomId, to.id, maxSeq, now());
         }
         db.prepare(`DELETE FROM zy_seat_reads WHERE room_id = ? AND member_id = ?`).run(roomId, from.id);
-        db.prepare(`UPDATE OR IGNORE zy_meeting_participants SET member_id = ?, member_ref = ? WHERE member_id = ?`).run(to.id, to.ref, from.id);
+        try {
+          db.prepare(`UPDATE zy_meeting_participants SET member_id = ?, member_ref = ? WHERE member_id = ?`).run(to.id, to.ref, from.id);
+        } catch (err) {
+          // SQLite's `UPDATE OR IGNORE` and PG both mean "leave the conflicting
+          // participant row alone"; the duplicate is dropped below either way.
+          const code = String(err?.code || "");
+          const msg = String(err?.message || "");
+          if (!code.startsWith("SQLITE_CONSTRAINT") && code !== "23505" && !/duplicate key|unique constraint/i.test(msg)) {
+            throw err;
+          }
+        }
         db.prepare(`DELETE FROM zy_meeting_participants WHERE member_id = ?`).run(from.id);
         db.prepare(`DELETE FROM zy_room_members WHERE id = ?`).run(from.id);
       });
@@ -1991,6 +2021,53 @@ export function createZhiyuStore({ file }) {
       const { seq, duplicate } = appendTx();
       this.roomTouch(roomId);
       if (!duplicate) {
+        // In-app notification lane for topic messages (zhiyu-topics iteration 10):
+        // every shared human/agent post in a topic reaches the other active user
+        // seats through the existing `zy_notifications` inbox. Chat rooms keep
+        // their historical notification producers untouched.
+        try {
+          const room = q.roomById.get(roomId);
+          if (room && room.room_kind === "topic" && visibility === "shared" && (kind === "human" || kind === "agent")) {
+            const sender = senderMemberId ? q.memberById.get(senderMemberId) : null;
+            const senderEmail = sender?.kind === "user" ? String(sender.ref || "").trim().toLowerCase() : "";
+            const recipients = new Set(
+              db
+                .prepare(`SELECT ref FROM zy_room_members WHERE room_id = ? AND kind = 'user' AND state = 'active'`)
+                .all(roomId)
+                .map((m) => String(m.ref || "").trim().toLowerCase())
+                .filter(Boolean),
+            );
+            const ownerEmail = String(room.owner_email || "").trim().toLowerCase();
+            if (ownerEmail) recipients.add(ownerEmail);
+            if (senderEmail) recipients.delete(senderEmail);
+            const fromLabel =
+              sender?.display || sender?.ref || (kind === "agent" ? "agent" : room.owner_email || "human");
+            const preview = String(content ?? "")
+              .replace(/\*\*/g, "")
+              .replace(/\s+/g, " ")
+              .trim()
+              .slice(0, 160);
+            const payload = JSON.stringify({
+              roomTitle: room.title || room.id,
+              topicId: room.id,
+              seq,
+              from: fromLabel,
+              kind,
+              preview,
+              source: meta?.source?.channel || null,
+            });
+            const insertNotification = db.prepare(
+              `INSERT INTO zy_notifications (id, email, type, room_id, payload, created_at) VALUES (?, ?, 'topic_message', ?, ?, ?)`,
+            );
+            const at = Date.now();
+            for (const email of recipients) insertNotification.run(id("ntf"), email, roomId, payload, at);
+          }
+        } catch (err) {
+          // Notifications are an ambient lane; a failure here must never break
+          // message delivery.
+          console.warn(`[zhiyu] topic notification failed for ${roomId}: ${err?.message || err}`);
+        }
+
         bumpComm("messages_total");
         const atMs = Date.parse(createdAt ?? "") || Date.now();
         if (kind === "human") {
@@ -2493,7 +2570,7 @@ export function createZhiyuStore({ file }) {
              AND (visibility = 'shared' OR visibility = ?)
            ORDER BY seq LIMIT ?`,
         )
-        .all(roomId, afterSeq, viewerMemberId ? `private:${viewerMemberId}` : "\u0000", limit);
+        .all(roomId, afterSeq, viewerMemberId ? `private:${viewerMemberId}` : null, limit);
       return rows.map((m) => this._messagePublic(m));
     },
     // ── Per-seat read position (add-caas-delivery-contract) ──────────────────
@@ -2509,7 +2586,7 @@ export function createZhiyuStore({ file }) {
         `INSERT INTO zy_seat_reads (room_id, member_id, last_seq, updated_at)
          VALUES (?, ?, ?, ?)
          ON CONFLICT(room_id, member_id) DO UPDATE
-           SET last_seq = MAX(last_seq, excluded.last_seq),
+           SET last_seq = CASE WHEN excluded.last_seq > zy_seat_reads.last_seq THEN excluded.last_seq ELSE zy_seat_reads.last_seq END,
                updated_at = excluded.updated_at`,
       ).run(roomId, memberId, n, now());
       return db.prepare(`SELECT last_seq FROM zy_seat_reads WHERE room_id = ? AND member_id = ?`).get(roomId, memberId)?.last_seq ?? 0;
@@ -2553,7 +2630,7 @@ export function createZhiyuStore({ file }) {
              AND (visibility = 'shared' OR visibility = ?)
            ORDER BY seq DESC LIMIT ?`,
         )
-        .all(roomId, beforeSeq, viewerMemberId ? `private:${viewerMemberId}` : "\u0000", limit);
+        .all(roomId, beforeSeq, viewerMemberId ? `private:${viewerMemberId}` : null, limit);
       return rows.reverse().map((m) => this._messagePublic(m));
     },
     // First-screen window: the last `n` visible rows, still ascending.

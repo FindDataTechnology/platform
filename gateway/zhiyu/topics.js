@@ -1396,7 +1396,49 @@ export function registerZhiyuTopics(
     res.json({ ok: true, runs: store.pluginRunsOf(existing.id, req.query.limit) });
   });
 
-  app.post("/api/zhiyu/topics/:id/plugins/:pluginId/run", express.json({ limit: "16kb" }), async (req, res) => {
+  // Render the plugin's input template without executing it, so the owner can
+  // preview/edit recipients, subject and body before sending (outbound publish).
+  app.post("/api/zhiyu/topics/:id/plugins/:pluginId/preview", express.json({ limit: "16kb" }), (req, res) => {
+    const auth = access(req, res, req.params.id);
+    if (!auth) return;
+    if (!auth.isOwner) return res.status(403).json({ error: "topic owner required" });
+    const existing = store.pluginRaw(req.params.pluginId);
+    if (!existing || existing.room_id !== auth.room.id) return res.status(404).json({ error: "not found" });
+    const plugin = store.pluginPublic(existing);
+    if (!plugin.enabled) return res.status(409).json({ error: "plugin disabled" });
+    if (plugin.direction === "inbound") {
+      return res.status(400).json({ error: "inbound-only plugin cannot be executed outbound" });
+    }
+    let message = null;
+    if (req.body?.seq !== undefined && req.body?.seq !== null) {
+      const seq = Number(req.body.seq);
+      if (!Number.isInteger(seq) || seq <= 0) return res.status(400).json({ error: "invalid seq" });
+      message = store.messageAt(auth.room.id, seq);
+      if (!message) return res.status(404).json({ error: "message not found" });
+    }
+    const vars = topicVars(store, auth.room, message);
+    const template = plugin.inputTemplate && typeof plugin.inputTemplate === "object" ? plugin.inputTemplate : {};
+    const missing = new Set();
+    const input = renderTemplate(template, vars, missing);
+    if (missing.size > 0) {
+      return res.status(400).json({ error: `模板包含未知变量：${[...missing].join(", ")}`, missing: [...missing] });
+    }
+    const sourceSeq = message?.seq ?? vars.messageSeq ?? null;
+    const sourceText = message?.content ?? vars.digest ?? "";
+    res.json({
+      ok: true,
+      pluginId: plugin.id,
+      input,
+      seq: sourceSeq,
+      source: {
+        kind: message ? message.kind : "digest",
+        seq: sourceSeq,
+        preview: String(sourceText ?? "").replace(/\s+/g, " ").trim().slice(0, 180),
+      },
+    });
+  });
+
+  app.post("/api/zhiyu/topics/:id/plugins/:pluginId/run", express.json({ limit: "64kb" }), async (req, res) => {
     const auth = access(req, res, req.params.id);
     if (!auth) return;
     if (!auth.isOwner) return res.status(403).json({ error: "topic owner required" });
@@ -1417,10 +1459,24 @@ export function registerZhiyuTopics(
     }
     const vars = topicVars(store, auth.room, message);
     const template = plugin.inputTemplate && typeof plugin.inputTemplate === "object" ? plugin.inputTemplate : {};
-    const missing = new Set();
-    const input = renderTemplate(template, vars, missing);
-    if (missing.size > 0) {
-      return res.status(400).json({ error: `模板包含未知变量：${[...missing].join(", ")}`, missing: [...missing] });
+    let input;
+    let inputSource = "template";
+    if (req.body?.input !== undefined && req.body?.input !== null) {
+      const explicit = req.body.input;
+      if (typeof explicit !== "object" || Array.isArray(explicit)) {
+        return res.status(400).json({ error: "input must be a JSON object" });
+      }
+      if (JSON.stringify(explicit).length > 32_000) {
+        return res.status(400).json({ error: "input too large" });
+      }
+      input = explicit;
+      inputSource = "composer";
+    } else {
+      const missing = new Set();
+      input = renderTemplate(template, vars, missing);
+      if (missing.size > 0) {
+        return res.status(400).json({ error: `模板包含未知变量：${[...missing].join(", ")}`, missing: [...missing] });
+      }
     }
 
     try {
@@ -1431,7 +1487,7 @@ export function registerZhiyuTopics(
         direction: "outbound",
         status: "ok",
         seq: message?.seq ?? vars.messageSeq ?? null,
-        request: { actionId: plugin.actionId, connectionName: plugin.connectionName, input },
+        request: { actionId: plugin.actionId, connectionName: plugin.connectionName, input, source: inputSource },
         response: data,
       });
       store.pluginMarkRun(plugin.id, { status: "ok", direction: "outbound" });
@@ -1449,6 +1505,7 @@ export function registerZhiyuTopics(
           status: "ok",
           runId: run.id,
           seq: message?.seq ?? null,
+          source: inputSource,
         },
       });
       const serialized = JSON.stringify(data ?? null);
@@ -1467,7 +1524,7 @@ export function registerZhiyuTopics(
         direction: "outbound",
         status: "failed",
         seq: message?.seq ?? vars.messageSeq ?? null,
-        request: { actionId: plugin.actionId, connectionName: plugin.connectionName, input },
+        request: { actionId: plugin.actionId, connectionName: plugin.connectionName, input, source: inputSource },
         error: messageText,
       });
       store.pluginMarkRun(plugin.id, { status: "failed", error: messageText, direction: "outbound" });

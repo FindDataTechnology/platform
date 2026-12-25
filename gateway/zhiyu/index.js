@@ -1167,7 +1167,7 @@ export function registerZhiyuRoutes(app, {
   // ABSENT: a user who opens the page has not necessarily read the notice, and
   // clearing it there loses the message (broadcast-reaches-zhiyu). Everything
   // else is "ambient" — seeing the list IS having seen it.
-  const BROWSE_CLEARABLE_TYPES = ["invite", "call", "minutes", "budget_warning", "take_over", "handback", "room_ended"];
+  const BROWSE_CLEARABLE_TYPES = ["invite", "call", "minutes", "budget_warning", "take_over", "handback", "room_ended", "topic_message"];
 
   app.get("/api/zhiyu/notifications", (req, res) => {
     const user = resolveUser(req);

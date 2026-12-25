@@ -5228,6 +5228,7 @@
       "from": "invité par {{by}}"
     },
     "notices": {
+      "topic_message": "Nouveau dans « {{room}} » de {{from}} — {{preview}}",
       "title": "Activité",
       "call": "{{from}} vous a appelé dans « {{room}} »",
       "minutes": "« {{room}} » est terminée — le compte rendu est prêt",
@@ -5735,7 +5736,26 @@
         "export": "Exporter en Markdown",
         "exporting": "Exportation…",
         "exported": "Markdown exporté",
-        "saveTopic": "Enregistrer les modifications"
+        "saveTopic": "Enregistrer les modifications",
+        "publish": {
+          "open": "Aperçu et envoi",
+          "close": "Fermer l’envoi",
+          "title": "Publier le contenu",
+          "hint": "Choisissez un résumé ou une conclusion épinglée, prévisualisez et modifiez destinataires, objet et message, puis envoyez.",
+          "source": "Source du contenu",
+          "sourceDigest": "Résumé du sujet (conclusions épinglées + dernier message)",
+          "sourcePinned": "{{kind}} #{{seq}} · {{preview}}",
+          "sourcePreview": "Source : {{preview}}",
+          "fields": "Contenu à envoyer (modifiable)",
+          "noFields": "Ce plugin n’a aucun champ modifiable.",
+          "arrayHint": "Séparez plusieurs valeurs par des virgules",
+          "send": "Envoyer",
+          "sending": "Envoi…",
+          "cancel": "Annuler",
+          "previewing": "Génération de l’aperçu…",
+          "sent": "Envoyé via « {{name}} »",
+          "sendFailed": "Échec de l’envoi : {{error}}"
+        }
       },
       "pageTitle": "Zhiyu · Sujets",
       "pinImportant": "Marquer comme important",

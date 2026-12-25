@@ -8,7 +8,9 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import express from "express";
+import pg from "pg";
 import { registerZhiyuRoutes } from "../gateway/zhiyu/index.js";
+import { createZhiyuStore } from "../gateway/zhiyu/store.js";
 
 let passed = 0;
 let failed = 0;
@@ -200,6 +202,16 @@ async function bootGateway({ openConnectorUrl = "", callAgent = null, startTimer
     ...(openConnectorUrl ? { OPEN_CONNECTOR_URL: openConnectorUrl } : {}),
     ...(subSweepMs ? { ZHIYU_TOPIC_SUB_SWEEP_MS: String(subSweepMs) } : {}),
   };
+  // Optional PG run: `ZHIYU_TEST_PG=1 ZHIYU_TEST_PG_URL=... node scripts/test-zhiyu-topics.mjs`
+  // gives each gateway its own throwaway schema, so the full suite proves the
+  // same SQL path on PostgreSQL without touching the live `zhiyu` schema.
+  let pgSchema = null;
+  let storeOpt;
+  const pgUrl = process.env.ZHIYU_TEST_PG_URL || "";
+  if (process.env.ZHIYU_TEST_PG === "1" && pgUrl) {
+    pgSchema = `zy_test_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    storeOpt = createZhiyuStore({ backend: "pg", pgUrl, schema: pgSchema });
+  }
   const zhiyu = registerZhiyuRoutes(app, {
     dataRoot: tmp,
     resolveUser: (req) => (req.headers["x-user"] ? { email: req.headers["x-user"], groups: [] } : null),
@@ -207,6 +219,7 @@ async function bootGateway({ openConnectorUrl = "", callAgent = null, startTimer
     env,
     ssePollMs: 50,
     startTimers,
+    ...(storeOpt ? { storeOpt } : {}),
     ...(callAgent ? { callAgent } : {}),
   });
   const srv = await new Promise((resolve) => {
@@ -237,6 +250,12 @@ async function bootGateway({ openConnectorUrl = "", callAgent = null, startTimer
     close: async () => {
       await new Promise((resolve) => srv.close(resolve));
       zhiyu.close();
+      if (pgSchema) {
+        const client = new pg.Client({ connectionString: pgUrl });
+        await client.connect();
+        await client.query(`DROP SCHEMA IF EXISTS "${pgSchema}" CASCADE`);
+        await client.end();
+      }
       fs.rmSync(tmp, { recursive: true, force: true });
     },
   };
@@ -418,6 +437,39 @@ await test("connector catalog proxy + plugin attach/run: template rendering, run
     assert(detailAfter.json.plugins[0].lastStatus === "ok", "plugin lastStatus not updated");
     const runs = await gw.get(`/api/zhiyu/topics/${roomId}/plugins/${plugin.id}/runs`);
     assert(runs.status === 200 && runs.json.runs.length === 1 && runs.json.runs[0].status === "ok", "runs endpoint failed");
+
+    // Outbound publish composer (iteration 10): preview the rendered payload for
+    // the digest and for a pinned conclusion, edit it, then send exactly that.
+    const previewDigest = await gw.post(`/api/zhiyu/topics/${roomId}/plugins/${plugin.id}/preview`, {});
+    assert(previewDigest.status === 200 && previewDigest.json.ok === true, `preview digest failed: ${JSON.stringify(previewDigest.json)}`);
+    assert(previewDigest.json.input.recipientEmail === "ops@example.com", "preview template static field wrong");
+    assert(previewDigest.json.input.body.includes("10 月 15 日"), "preview digest missing pinned conclusion");
+    assert(previewDigest.json.source?.kind === "digest" && previewDigest.json.source?.seq === seq, `preview source wrong: ${JSON.stringify(previewDigest.json.source)}`);
+
+    const previewSeq = await gw.post(`/api/zhiyu/topics/${roomId}/plugins/${plugin.id}/preview`, { seq });
+    assert(previewSeq.status === 200 && previewSeq.json.source.kind === "human" && previewSeq.json.source.seq === seq, `preview seq source wrong: ${JSON.stringify(previewSeq.json.source)}`);
+    assert(previewSeq.json.input.body.includes("发布时间定在 10 月 15 日"), "preview seq body wrong");
+    const previewBadSeq = await gw.post(`/api/zhiyu/topics/${roomId}/plugins/${plugin.id}/preview`, { seq: 9999 });
+    assert(previewBadSeq.status === 404, `preview unknown seq should 404, got ${previewBadSeq.status}`);
+
+    const editedInput = {
+      recipientEmail: "alice@example.com",
+      subject: "自定义发布主题",
+      body: "预览编辑后的正文：周五发布。",
+    };
+    const publish = await gw.post(`/api/zhiyu/topics/${roomId}/plugins/${plugin.id}/run`, { seq, input: editedInput });
+    assert(publish.status === 200 && publish.json.ok === true, `publish send failed: ${JSON.stringify(publish.json)}`);
+    const publishCall = fake.calls.at(-1);
+    assert(publishCall.actionId === "gmail.send_email" && publishCall.input.subject === "自定义发布主题", "composer payload not sent verbatim");
+    assert(publishCall.input.body === "预览编辑后的正文：周五发布。" && publishCall.input.recipientEmail === "alice@example.com", "composer edited fields wrong");
+    const publishRuns = await gw.get(`/api/zhiyu/topics/${roomId}/plugins/${plugin.id}/runs`);
+    const publishRun = publishRuns.json.runs.find((r) => r.id === publish.json.run.id);
+    assert(publishRun?.request?.source === "composer" && publishRun.request.input.subject === "自定义发布主题", `publish run metadata wrong: ${JSON.stringify(publishRun?.request)}`);
+    const publishMsgs = await gw.get(`/api/zhiyu/rooms/${roomId}/messages`);
+    const publishEvent = publishMsgs.json.messages.find((m) => m.meta?.runId === publish.json.run.id);
+    assert(publishEvent?.meta?.source === "composer" && publishEvent.meta.seq === seq, `publish timeline event wrong: ${JSON.stringify(publishEvent?.meta)}`);
+    const badInput = await gw.post(`/api/zhiyu/topics/${roomId}/plugins/${plugin.id}/run`, { input: ["not", "object"] });
+    assert(badInput.status === 400, `array input should 400, got ${badInput.status}`);
 
     // Unknown template variable must be refused instead of silently sending blanks.
     const typo = await gw.post(`/api/zhiyu/topics/${roomId}/plugins`, {
@@ -1214,12 +1266,36 @@ await test("topic unread: per-user read cursor, badge counts, unread filter, mar
     aRow = list.json.topics.find((t) => t.id === roomA);
     assert(aRow.read.unreadCount === 2, `own human message must not add unread: ${JSON.stringify(aRow.read)}`);
 
-    // A second user seat has an independent cursor: it sees the owner's human
-    // message too, while marking read as owner must not move the member's cursor.
+    // Topic notifications land in the existing zy_notifications inbox with a
+    // clickable seq, while the owner's own human post never notifies them.
+    const ownerNotices = await gw.get("/api/zhiyu/notifications");
+    const topicNotices = ownerNotices.json.notifications.filter((n) => n.type === "topic_message");
+    assert(topicNotices.length === 2, `expected 2 topic notifications, got ${topicNotices.length}`);
+    assert(topicNotices.some((n) => n.roomId === roomA && n.payload?.seq === seq1 && n.payload?.preview.includes("第一封")), "topic notification payload wrong");
+    const memberNoticesBefore = await gw.get("/api/zhiyu/notifications", "member@x");
+    assert(memberNoticesBefore.json.notifications.filter((n) => n.type === "topic_message").length === 0, "new member must not inherit old notifications");
+
+    // A second user seat has an independent cursor and joins *after* the
+    // existing history: history_grant=join_from means nothing older than the
+    // join counts as unread for them.
+    await new Promise((resolve) => setTimeout(resolve, 8));
     gw.zhiyu.store.memberAdd({ roomId: roomA, kind: "user", ref: "member@x", display: "member@x", invitedBy: "owner@x" });
     const memberList = await gw.get("/api/zhiyu/topics", "member@x");
     const memberRow = memberList.json.topics.find((t) => t.id === roomA);
-    assert(memberRow?.read?.unreadCount === 3, `member should see 3 unread rows, got ${JSON.stringify(memberRow?.read)}`);
+    assert(memberRow?.read?.unreadCount === 0, `new member history must not be unread, got ${JSON.stringify(memberRow?.read)}`);
+    assert(memberRow?.read?.baselineSeq >= ownSeq, `new member baseline should cover prior history: ${JSON.stringify(memberRow?.read)}`);
+
+    // A message posted after the member joins is unread for them (and notifies them).
+    const afterJoin = await gw.post(`/api/zhiyu/rooms/${roomA}/messages`, { content: "成员加入后的新消息" });
+    assert(afterJoin.status === 200, "post after join failed");
+    const afterJoinSeq = afterJoin.json.message.seq;
+    const memberAfterJoin = await gw.get("/api/zhiyu/topics", "member@x");
+    assert(memberAfterJoin.json.topics.find((t) => t.id === roomA)?.read?.unreadCount === 1, "post-join message should be unread for member");
+    const memberNotices = await gw.get("/api/zhiyu/notifications", "member@x");
+    const memberTopicNotices = memberNotices.json.notifications.filter((n) => n.type === "topic_message");
+    assert(memberTopicNotices.length === 1 && memberTopicNotices[0].payload?.seq === afterJoinSeq, "member should be notified for post-join message");
+    const ownerNoticesAfterOwn = await gw.get("/api/zhiyu/notifications");
+    assert(ownerNoticesAfterOwn.json.notifications.filter((n) => n.type === "topic_message").length === 2, "owner's own message must not create a notification");
 
     const partial = await gw.post(`/api/zhiyu/topics/${roomA}/read`, { seq: seq1 });
     assert(partial.status === 200 && partial.json.markedSeq === seq1, `partial mark read failed: ${JSON.stringify(partial.json)}`);
@@ -1234,9 +1310,10 @@ await test("topic unread: per-user read cursor, badge counts, unread filter, mar
     assert(clamped.json.read.unreadCount === 0 && clamped.json.read.lastReadSeq === maxSeq, `full read state wrong: ${JSON.stringify(clamped.json.read)}`);
     assert((await gw.get(`/api/zhiyu/topics?unread=1`)).json.topics.length === 0, "owner unread filter should be empty after mark read");
 
-    // Owner's cursor does not affect the member's unread state.
+    // Owner's cursor does not affect the member's unread state: the member
+    // still has the post-join message unread.
     const memberAfter = await gw.get("/api/zhiyu/topics", "member@x");
-    assert(memberAfter.json.topics.find((t) => t.id === roomA)?.read?.unreadCount === 3, "member cursor must stay independent");
+    assert(memberAfter.json.topics.find((t) => t.id === roomA)?.read?.unreadCount === 1, "member cursor must stay independent");
 
     // A new inbound makes the topic unread again; consuming the room message
     // window (the room page's real read path) clears it automatically.
@@ -1248,6 +1325,15 @@ await test("topic unread: per-user read cursor, badge counts, unread filter, mar
     list = await gw.get("/api/zhiyu/topics");
     aRow = list.json.topics.find((t) => t.id === roomA);
     assert(aRow.read.unreadCount === 0 && aRow.read.lastReadSeq === in3.json.seq, `room read should clear unread: ${JSON.stringify(aRow.read)}`);
+
+    const noticesBeforeClear = await gw.get("/api/zhiyu/notifications?unread=1");
+    assert(noticesBeforeClear.json.notifications.filter((n) => n.type === "topic_message").some((n) => n.payload?.seq === in3.json.seq), "third inbound notification missing");
+    const cleared = await gw.post("/api/zhiyu/notifications/read-all", {});
+    assert(cleared.status === 200 && cleared.json.ok === true, "read-all failed");
+    const noticesAfterClear = await gw.get("/api/zhiyu/notifications?unread=1");
+    assert(noticesAfterClear.json.notifications.filter((n) => n.type === "topic_message").length === 0, "topic notifications should be cleared by read-all");
+    const memberUnreadAfterIn3 = await gw.get("/api/zhiyu/topics", "member@x");
+    assert(memberUnreadAfterIn3.json.topics.find((t) => t.id === roomA)?.read?.unreadCount === 2, "member should see post-join + third inbound unread");
 
     const badSeq = await gw.post(`/api/zhiyu/topics/${roomA}/read`, { seq: 0 });
     assert(badSeq.status === 400, `seq=0 should 400, got ${badSeq.status}`);
