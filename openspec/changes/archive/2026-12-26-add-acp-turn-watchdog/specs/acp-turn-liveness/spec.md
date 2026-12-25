@@ -1,5 +1,9 @@
 # Delta: acp-turn-liveness
 
+## Purpose
+
+**一次 session/prompt 没有期限，是真的无限等。** agent-runner/harness/acp.js:556 #request(method, params, timeoutMs = 0)，:561 只有 timeoutMs > 0 才挂计时器； 而 session/prompt 的调用点 :864 **一个 timeout 参数都不传**——默认 0，永远等。 对比：启动握手有期限（:94 ACP_STARTUP_TIMEOUT_MS()，默认 :87 的 30s，用在 :373/:379）， **回合没有**。这是「同一条线上一半有闹钟、一半没有」。 **取消通道是通的，缺的是扣扳机的人。
+
 ## ADDED Requirements
 
 ### Requirement: 一次 ACP 回合必须带可配的静默期限
