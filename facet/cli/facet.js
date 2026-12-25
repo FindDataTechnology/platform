@@ -8703,6 +8703,13 @@ if (isMain) {
       const code = await goalMain(rawArgs.slice(1));
       process.exit(code);
     }
+    // `facet narrative <list|show|sync|read|digest|export>` — 持续工作叙事
+    // （work-narrative/1）：权威台账投影、摘要、未读与导出。早期拦截。
+    if (rawArgs[0] === "narrative") {
+      const { narrativeMain } = await import("./narrative-commands.mjs");
+      const code = await narrativeMain(rawArgs.slice(1));
+      process.exit(code);
+    }
     // `facet task <list|show|ask|cancel>` — 与看板同源的台账命令族
     // （openspec: facet-task-dashboard-interaction 1.2）。实现在
     // task-commands.mjs，四动词与看板同一台账读面；这里的拦截只做参数整形，

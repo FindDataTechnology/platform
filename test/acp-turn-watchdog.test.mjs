@@ -21,17 +21,14 @@ import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-// FILE-LEVEL SKIP (2026-12-16): every arm judges add-acp-turn-watchdog's turn
-// clock (classifyTurnProgress / resolveTurnClock / turnClockFromEnv /
-// ACP_TURN_CLOCK_DEFAULTS) — NONE of it exists on main although the change's
-// cards are ledger-done (its 253-line acp.js rewrite never landed; same
-// half-delivery family as verdict-page-prompt, rescue census 12-16).
-// Static import would crash before any skip can apply — resolve dynamically.
-const _acp = await import("../agent-runner/harness/acp.js").catch(() => ({}));
-const WIRING_ABSENT = typeof _acp.classifyTurnProgress !== "function";
-const t = WIRING_ABSENT ? test.skip : test;
-const { AcpHarnessAdapter, classifyTurnProgress, resolveTurnClock, turnClockFromEnv } = _acp;
-const ACP_TURN_CLOCK_DEFAULTS = _acp.ACP_TURN_CLOCK_DEFAULTS ?? {};
+import {
+  AcpHarnessAdapter,
+  ACP_TURN_CLOCK_DEFAULTS,
+  classifyTurnProgress,
+  resolveTurnClock,
+  turnClockFromEnv,
+} from "../agent-runner/harness/acp.js";
+const t = test;
 import { DEFAULT_LIMITS } from "../packages/facet-kernel/src/session-supervise.js";
 import { AcpTaskRunner } from "../agent-runner/acp-task-runner.js";
 

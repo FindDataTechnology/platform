@@ -377,8 +377,29 @@ jobs:
           files: bundle/entry.json
           generate_release_notes: false
 
-      - name: Build the host bundle image
+      # Registry + push credentials are optional on a mirror/fork: the Release
+      # still gets the APKs + entry.json above, only the moving host bundle
+      # image is skipped. Gate this in a shell step (never an if: on secrets):
+      # REGISTRY is a repo variable (empty on the public mirror), and an empty
+      # REGISTRY makes `docker build -t "/yizuo/android-apk:0.3.0"` fail before
+      # the push step's own credential notice can run.
+      - name: Check host bundle staging capability
+        id: staging
         if: steps.gate.outputs.formal == 'true'
+        env:
+          TCR_USERNAME: ${{ secrets.TCR_USERNAME }}
+          TCR_PASSWORD: ${{ secrets.TCR_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${REGISTRY:-}" ] || [ -z "${TCR_USERNAME:-}" ] || [ -z "${TCR_PASSWORD:-}" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::image registry or credentials not configured — host bundle not staged; the Release carries APKs + entry.json, use scripts/mobile-release-sync.mjs on the operator machine"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build the host bundle image
+        if: steps.gate.outputs.formal == 'true' && steps.staging.outputs.enabled == 'true'
         run: |
           set -euo pipefail
           cp scripts/mobile-dl-apply.mjs bundle/apply.mjs
@@ -396,11 +417,11 @@ jobs:
       # it here (dry-run reads the entry, prints the merged manifest, touches
       # nothing, needs no network) instead of finding out on the dl host.
       - name: Smoke — applier runs inside the image
-        if: steps.gate.outputs.formal == 'true'
+        if: steps.gate.outputs.formal == 'true' && steps.staging.outputs.enabled == 'true'
         run: docker run --rm "$REGISTRY/$IMAGE:$APP_VERSION" node /bundle/apply.mjs --root /tmp/dl --dry-run
 
       - name: Push to image registry (mirror track)
-        if: steps.gate.outputs.formal == 'true'
+        if: steps.gate.outputs.formal == 'true' && steps.staging.outputs.enabled == 'true'
         env:
           TCR_USERNAME: ${{ secrets.TCR_USERNAME }}
           TCR_PASSWORD: ${{ secrets.TCR_PASSWORD }}
@@ -423,7 +444,7 @@ jobs:
           docker push "$REGISTRY/$IMAGE:apply"
 
       - name: Publish the host apply command (job summary)
-        if: steps.gate.outputs.formal == 'true'
+        if: steps.gate.outputs.formal == 'true' && steps.staging.outputs.enabled == 'true'
         run: |
           {
             echo "### dl bundle: $APP_VERSION"

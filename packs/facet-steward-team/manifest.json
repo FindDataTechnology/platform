@@ -44,6 +44,25 @@
         "zhiyu_propose_update_room",
         "zhiyu_propose_end_room"
       ]
+    },
+    {
+      "registryName": "fleet",
+      "allowTools": [
+        "report_status",
+        "escalate",
+        "dispatch_post",
+        "decision_queue",
+        "decision_resolve",
+        "decision_escalate_to_owner"
+      ]
+    },
+    {
+      "registryName": "steward",
+      "allowTools": [
+        "steward_profile_read",
+        "steward_remember",
+        "steward_market_search"
+      ]
     }
   ],
   "memory": {
@@ -51,7 +70,8 @@
       "home": "member"
     },
     "read": {
-      "scope": "own+shared"
+      "scope": "own+shared",
+      "budget": 1200
     },
     "write": {
       "authority": "private"
@@ -84,6 +104,22 @@
       "mcpServers": [
         "zhiyu-manager"
       ]
+    },
+    {
+      "id": "fleet",
+      "title": "舰队协同",
+      "description": "岗位汇报、派活、升级与拍板队列（fleet MCP）",
+      "mcpServers": [
+        "fleet"
+      ]
+    },
+    {
+      "id": "steward",
+      "title": "主理人业务档案",
+      "description": "用户业务画像读取/记忆与市场寻队",
+      "mcpServers": [
+        "steward"
+      ]
     }
   ],
   "agents": [
@@ -96,7 +132,9 @@
         "toolkits": [
           "memory",
           "library",
-          "zhiyu"
+          "zhiyu",
+          "fleet",
+          "steward"
         ]
       },
       "serving": {
@@ -121,7 +159,8 @@
         "toolkits": [
           "memory",
           "library",
-          "zhiyu"
+          "zhiyu",
+          "steward"
         ]
       },
       "serving": {

@@ -1,0 +1,362 @@
+// ── Work Narrative HTTP faces (work-narrative/1) ────────────────────────────
+//
+// GET  /api/work-narratives?kind=&status=&space=&q=&unread=1&limit=
+// GET  /api/work-narratives/:id
+// POST /api/work-narratives/sync
+// POST /api/work-narratives/:id/read
+// POST /api/work-narratives/:id/digest
+// GET  /api/work-narratives/:id/export?format=md|json
+// POST /api/work-narratives/digest            (generate weekly/milestone digests)
+// GET  /api/work-narratives/digest.md?since=7d
+//
+// Same auth posture as /api/goal/loops: authenticated 200, anonymous 401,
+// missing PG target 503 (never zeroed fake data).
+
+import {
+  buildNarrativeDigest,
+  NARRATIVE_KIND_LABELS,
+  NARRATIVE_STATUS_LABELS,
+  renderNarrativeMarkdown,
+  WorkNarrativeError,
+} from "../lib/work-narrative.js";
+import { createWorkNarrativeStore } from "../lib/work-narrative-store.js";
+import { syncWorkNarratives } from "../lib/work-narrative-projectors.js";
+
+export const WORK_NARRATIVE_API_SCHEMA = "work-narrative-api/1";
+
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "content-type, authorization, x-facet-token, x-facet-user",
+  "Access-Control-Allow-Credentials": "false",
+};
+
+function errorStatus(err) {
+  if (err?.code === "WORK_NARRATIVE_NOT_FOUND") return 404;
+  if (err?.code === "WORK_NARRATIVE_PG_REQUIRED" || err?.code === "WORK_NARRATIVE_TOPIC_PG_REQUIRED") return 503;
+  if (err?.code === "WORK_NARRATIVE_INVALID") return 400;
+  return 500;
+}
+
+function parseSinceMs(raw) {
+  if (raw === undefined || raw === null || raw === "") return null;
+  const s = String(raw).trim();
+  const m = s.match(/^(\d+)\s*([mhd])$/i);
+  if (m) {
+    const n = Number(m[1]);
+    const unit = m[2].toLowerCase();
+    const mult = unit === "d" ? 86400_000 : unit === "h" ? 3600_000 : 60_000;
+    return Date.now() - n * mult;
+  }
+  const n = Number(s);
+  if (Number.isFinite(n)) return n > 1e12 ? Math.trunc(n) : Date.now() - n * 1000;
+  const parsed = Date.parse(s);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function topicBaseUrl(req, env = process.env) {
+  const explicit = String(env.FACET_ZHIYU_BASE_URL ?? "").trim().replace(/\/+$/, "");
+  if (explicit) return explicit;
+  const host = String(req?.hostname ?? req?.headers?.host ?? "").split(":")[0].toLowerCase();
+  if (host === "127.0.0.1" || host === "localhost" || host === "::1") return "http://127.0.0.1:3273";
+  return "";
+}
+
+function topicUrlFor(req, env, roomId) {
+  if (!roomId) return null;
+  return `${topicBaseUrl(req, env)}/zhiyu/${encodeURIComponent(roomId)}`;
+}
+
+function narrativeView(n, req, env) {
+  return {
+    ...n,
+    kindLabel: NARRATIVE_KIND_LABELS[n.kind] || n.kind,
+    statusLabel: NARRATIVE_STATUS_LABELS[n.status] || n.status,
+    topicUrl: topicUrlFor(req, env, n.topicRoomId),
+  };
+}
+
+function sendError(res, err) {
+  res.status(errorStatus(err)).json({
+    ok: false,
+    error: err?.code ?? "WORK_NARRATIVE_FAILED",
+    message: err?.message ?? String(err),
+  });
+}
+
+export function registerWorkNarrativeRoutes(
+  app,
+  {
+    resolveUser,
+    createStore = () => createWorkNarrativeStore({ env: process.env }),
+    syncFn = syncWorkNarratives,
+    env = process.env,
+    now = () => Date.now(),
+  } = {},
+) {
+  if (typeof resolveUser !== "function") {
+    throw new TypeError("registerWorkNarrativeRoutes requires resolveUser(req)");
+  }
+
+  const optionsHandler = (_req, res) => {
+    for (const [k, v] of Object.entries(CORS_HEADERS)) res.setHeader(k, v);
+    res.sendStatus(204);
+  };
+  for (const route of [
+    "/api/work-narratives",
+    "/api/work-narratives/sync",
+    "/api/work-narratives/digest",
+    "/api/work-narratives/digest.md",
+    "/api/work-narratives/:id",
+    "/api/work-narratives/:id/read",
+    "/api/work-narratives/:id/digest",
+    "/api/work-narratives/:id/export",
+  ]) {
+    app.options(route, optionsHandler);
+  }
+
+  const setHeaders = (res) => {
+    for (const [k, v] of Object.entries(CORS_HEADERS)) res.setHeader(k, v);
+    res.setHeader("Cache-Control", "no-store");
+  };
+
+  const requireUser = (req, res) => {
+    setHeaders(res);
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return null;
+    }
+    return user;
+  };
+
+  async function withStore(fn) {
+    let store = null;
+    try {
+      store = createStore();
+      return await fn(store);
+    } finally {
+      try {
+        await store?.close?.();
+      } catch { /* best-effort close */ }
+    }
+  }
+
+  app.get("/api/work-narratives", async (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    try {
+      const kind = typeof req.query?.kind === "string" && req.query.kind.trim() && req.query.kind !== "all" ? req.query.kind.trim() : null;
+      const status = typeof req.query?.status === "string" && req.query.status.trim() && req.query.status !== "all" ? req.query.status.trim() : null;
+      const space = typeof req.query?.space === "string" && req.query.space.trim() ? req.query.space.trim() : null;
+      const q = typeof req.query?.q === "string" && req.query.q.trim() ? req.query.q.trim() : null;
+      const unreadOnly = ["1", "true", "yes"].includes(String(req.query?.unread ?? "").toLowerCase());
+      const limit = Math.min(500, Math.max(1, Number(req.query?.limit) || 100));
+      const reader = user.email || user.id || "owner@local";
+      const payload = await withStore(async (store) => {
+        const narratives = await store.listNarratives({ kind, status, space, q, unreadOnly, reader, limit });
+        const facets = await store.narrativeFacets({ reader });
+        return { narratives, facets };
+      });
+      res.json({
+        ok: true,
+        schema: WORK_NARRATIVE_API_SCHEMA,
+        reader: user.email || user.id || "owner@local",
+        count: payload.narratives.length,
+        facets: payload.facets,
+        topicBaseUrl: topicBaseUrl(req, env),
+        narratives: payload.narratives.map((n) => narrativeView(n, req, env)),
+      });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.post("/api/work-narratives/sync", async (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    try {
+      const body = req.body && typeof req.body === "object" ? req.body : {};
+      const bool = (key, fallback) => (body[key] === undefined ? fallback : Boolean(body[key]));
+      const sync = await withStore(async (store) =>
+        syncFn({
+          narrativeStore: store,
+          env,
+          now,
+          goals: bool("goals", true),
+          changes: bool("changes", true),
+          work: bool("work", true),
+          fleet: bool("fleet", true),
+          topics: body.topics === undefined ? true : body.topics,
+          goalId: body.goalId ?? null,
+          goalSpace: body.goalSpace ?? null,
+          goalStatus: body.goalStatus ?? null,
+          changeIds: Array.isArray(body.changeIds) ? body.changeIds : null,
+          changePhases: Array.isArray(body.changePhases) ? body.changePhases : null,
+          includeArchivedChanges: bool("includeArchivedChanges", false),
+          changeLimit: Number.isFinite(Number(body.changeLimit)) ? Number(body.changeLimit) : 50,
+          repoRoot: typeof body.repoRoot === "string" && body.repoRoot.trim() ? body.repoRoot.trim() : process.cwd(),
+          workUrl: body.workUrl ?? null,
+          workSpace: body.workSpace ?? null,
+          workLimit: Number.isFinite(Number(body.workLimit)) ? Number(body.workLimit) : 50,
+          fleetDir: body.fleetDir ?? null,
+          fleetLimit: Number.isFinite(Number(body.fleetLimit)) ? Number(body.fleetLimit) : 40,
+        }),
+      );
+      res.json({ ok: true, schema: WORK_NARRATIVE_API_SCHEMA, sync });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.post("/api/work-narratives/digest", async (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    try {
+      const body = req.body && typeof req.body === "object" ? req.body : {};
+      const kind = body.kind === "milestone" || body.kind === "digest" ? body.kind : "weekly";
+      const from = parseSinceMs(body.since ?? body.from ?? null);
+      const to = body.to !== undefined ? Number(body.to) : now();
+      const kindFilter = typeof body.narrativeKind === "string" && body.narrativeKind.trim() ? body.narrativeKind.trim() : null;
+      const payload = await withStore(async (store) => {
+        const narratives = await store.listNarratives({ kind: kindFilter, limit: 500 });
+        const created = [];
+        for (const n of narratives) {
+          const events = await store.listEvents(n.narrativeId, { limit: 2000 });
+          const inWindow = events.filter((e) => (from === null || Number(e.occurredAt) >= from) && Number(e.occurredAt) <= to);
+          if (!inWindow.length) continue;
+          const digest = await store.createDigest(n.narrativeId, { kind, from, to, events, now, maxEvents: body.maxEvents ?? 40 });
+          created.push({
+            narrativeId: n.narrativeId,
+            title: n.title,
+            digestId: digest.digestId,
+            kind: digest.kind,
+            eventCount: digest.eventCount,
+            throughSeq: digest.throughSeq,
+            text: digest.text,
+            citations: digest.citations,
+            createdAt: digest.createdAt,
+          });
+        }
+        return { created };
+      });
+      res.json({ ok: true, schema: WORK_NARRATIVE_API_SCHEMA, kind, from, to, count: payload.created.length, digests: payload.created });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.get("/api/work-narratives/digest.md", async (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    try {
+      const kind = req.query?.kind === "milestone" || req.query?.kind === "digest" ? req.query.kind : "weekly";
+      const from = parseSinceMs(req.query?.since ?? null);
+      const to = now();
+      const lines = [
+        `# 持续工作${kind === "weekly" ? "周报" : kind === "digest" ? "摘要" : "里程碑"}汇总`,
+        "",
+        `> 生成时间：${new Date(to).toISOString()} · 窗口：${from ? new Date(from).toISOString() : "全部"} → ${new Date(to).toISOString()} · 读者：${user.email || user.id || "owner@local"}`,
+        "",
+      ];
+      let count = 0;
+      await withStore(async (store) => {
+        const narratives = await store.listNarratives({ limit: 500 });
+        for (const n of narratives) {
+          const events = await store.listEvents(n.narrativeId, { limit: 2000 });
+          const digest = buildNarrativeDigest({ narrative: n, events, kind, from, to, now, maxEvents: 40 });
+          if (!digest.eventCount) continue;
+          count += 1;
+          lines.push(digest.text.trim(), "", "---", "");
+        }
+      });
+      if (!count) lines.push("_窗口内没有可汇总的叙事事件。_", "");
+      res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+      res.setHeader("Content-Disposition", `inline; filename="work-narratives-${kind}.md"`);
+      res.send(`${lines.join("\n").trimEnd()}\n`);
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.get("/api/work-narratives/:id", async (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    try {
+      const narrativeId = String(req.params?.id ?? "").trim();
+      const reader = user.email || user.id || "owner@local";
+      const payload = await withStore(async (store) => {
+        const n = await store.getNarrative(narrativeId, { reader });
+        if (!n) throw new WorkNarrativeError("WORK_NARRATIVE_NOT_FOUND", `narrative 不存在：${narrativeId}`, { narrativeId });
+        const events = await store.listEvents(narrativeId, { limit: 1000 });
+        const digests = await store.listDigests(narrativeId, { limit: 20 });
+        const readInfo = { lastSeq: n.lastSeq, lastReadSeq: n.lastReadSeq, unreadCount: n.unreadCount };
+        return { narrative: narrativeView(n, req, env), events, digests, readInfo };
+      });
+      res.json({ ok: true, schema: WORK_NARRATIVE_API_SCHEMA, ...payload });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.post("/api/work-narratives/:id/read", async (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    try {
+      const narrativeId = String(req.params?.id ?? "").trim();
+      const reader = user.email || user.id || "owner@local";
+      const seq = req.body && req.body.seq !== undefined ? req.body.seq : null;
+      const readInfo = await withStore(async (store) => store.markRead(reader, narrativeId, seq, now()));
+      res.json({ ok: true, schema: WORK_NARRATIVE_API_SCHEMA, narrativeId, reader, readInfo });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.post("/api/work-narratives/:id/digest", async (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    try {
+      const narrativeId = String(req.params?.id ?? "").trim();
+      const body = req.body && typeof req.body === "object" ? req.body : {};
+      const kind = body.kind === "weekly" || body.kind === "digest" ? body.kind : "milestone";
+      const from = parseSinceMs(body.since ?? body.from ?? null);
+      const to = body.to !== undefined ? Number(body.to) : now();
+      const digest = await withStore(async (store) =>
+        store.createDigest(narrativeId, { kind, from, to, now, maxEvents: body.maxEvents ?? 24 }),
+      );
+      res.json({ ok: true, schema: WORK_NARRATIVE_API_SCHEMA, narrativeId, digest });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.get("/api/work-narratives/:id/export", async (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    try {
+      const narrativeId = String(req.params?.id ?? "").trim();
+      const reader = user.email || user.id || "owner@local";
+      const format = String(req.query?.format ?? "md").toLowerCase();
+      const payload = await withStore(async (store) => {
+        const n = await store.getNarrative(narrativeId, { reader });
+        if (!n) throw new WorkNarrativeError("WORK_NARRATIVE_NOT_FOUND", `narrative 不存在：${narrativeId}`, { narrativeId });
+        const events = await store.listEvents(narrativeId, { limit: 2000 });
+        const digests = await store.listDigests(narrativeId, { limit: 20 });
+        return { narrative: n, events, digests, readInfo: { lastSeq: n.lastSeq, lastReadSeq: n.lastReadSeq, unreadCount: n.unreadCount } };
+      });
+      if (format === "json") {
+        res.setHeader("Content-Disposition", `attachment; filename="narrative-${narrativeId.replace(/[^A-Za-z0-9._-]+/g, "_")}.json"`);
+        res.json({ ok: true, schema: WORK_NARRATIVE_API_SCHEMA, ...payload });
+        return;
+      }
+      const md = renderNarrativeMarkdown({ narrative: payload.narrative, events: payload.events, digests: payload.digests, readInfo: payload.readInfo, now: now() });
+      const name = payload.narrative.title.replace(/[\\/:*?"<>|\r\n]+/g, " ").trim().slice(0, 60) || narrativeId.replace(/[^A-Za-z0-9._-]+/g, "_");
+      res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(name)}.md"`);
+      res.send(md);
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+}

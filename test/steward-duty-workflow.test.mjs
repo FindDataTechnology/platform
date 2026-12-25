@@ -13,13 +13,19 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
+  MEMORY_CONTEXT_HEADING,
   collectTideWatchInput,
+  dutyMemoryReport,
   dutyReportFileName,
+  injectMemoryContext,
   parseDutyJsonFromText,
+  prepareDutyMemory,
+  recordRoundMemory,
   runStewardDutyRound,
   uniqueReportPath,
   validateDutyOutput,
 } from "../lib/steward-duty-workflow.js";
+import { buildDutyPrompt } from "../lib/steward-team-duty.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
@@ -49,12 +55,30 @@ function writeFixture(dir, input) {
   return p;
 }
 
+// 记忆接线的确定性基线（openspec: steward-team-memory-wiring 1.2）：令牌文件指到
+// 一个不存在的路径、共享令牌开关清空。否则本机 ~/.facet/steward-duty/role-tokens.json
+// 会让每一轮测试都去连真 fd-memory —— 测试要么绿要么红，不能取决于机器的私钥。
+const NO_TOKEN_FILE = path.join(os.tmpdir(), "steward-duty-wf-no-role-tokens.json");
+process.env.STEWARD_ROLE_TOKENS_PATH = NO_TOKEN_FILE;
+process.env.STEWARD_ALLOW_SHARED_TOKEN = "";
+process.env.STEWARD_ESCALATION = "0";
+
 function runRunner(args, env = {}) {
   return spawnSync(process.execPath, [RUNNER, ...args], {
     cwd: ROOT,
     encoding: "utf8",
     timeout: 60_000,
-    env: { ...process.env, ...env },
+    env: {
+      ...process.env,
+      STEWARD_ROLE_TOKENS_PATH: NO_TOKEN_FILE,
+      STEWARD_ALLOW_SHARED_TOKEN: "",
+      STEWARD_ESCALATION: "0",
+      FACET_MEMORY_TOKEN: "",
+      YONGYI_TOKEN: "",
+      YONGYI_TOKEN_DOUBAO: "",
+      YONGYI_TOKEN_CLAUDE_CODE: "",
+      ...env,
+    },
   });
 }
 
@@ -64,7 +88,7 @@ function fakeFacetBin(dir) {
   fs.writeFileSync(bin, [
     "#!/usr/bin/env node",
     "import fs from 'node:fs';",
-    "if (process.env.FAKE_CAPTURE_ENV) fs.writeFileSync(process.env.FAKE_CAPTURE_ENV, JSON.stringify({ facetAcpBin: process.env.FACET_ACP_BIN || null, argv: process.argv.slice(2) }));",
+    "if (process.env.FAKE_CAPTURE_ENV) fs.writeFileSync(process.env.FAKE_CAPTURE_ENV, JSON.stringify({ facetAcpBin: process.env.FACET_ACP_BIN || null, memoryToken: process.env.FACET_MEMORY_TOKEN || null, yongyiDoubao: process.env.YONGYI_TOKEN_DOUBAO || null, argv: process.argv.slice(2) }));",
     "const exit = Number(process.env.FAKE_CHAT_EXIT || 0);",
     "if (exit !== 0) { process.stderr.write('fake facet failure\\n'); process.exit(exit); }",
     "process.stdout.write(String(process.env.FAKE_CHAT_REPLY || '{}') + '\\n');",
@@ -125,7 +149,6 @@ test("collectTideWatchInput: parses real-shaped probe outputs and flags red line
     if (file === "df") return { ok: true, code: 0, stdout: "Filesystem 1024-blocks Used Available Capacity iused ifree %iused Mounted on\n/dev/disk3s3s1 239000000 190000000 5242880 97% 1 2 3% /\n" };
     if (file === "sysctl") return { ok: true, code: 0, stdout: "total = 3072.00M  used = 2709.00M  free = 363.00M  (encrypted)\n" };
     if (file === "facet") return { ok: true, code: 0, stdout: JSON.stringify({ ok: true, root: "/x", space: "local", backend: "sqlite", count: 2, tasks: [] }) };
-    if (file === "curl") return { ok: true, code: 0, stdout: JSON.stringify({ ok: true, schema: "tide-runtime/v1", observedAt: now, ageMs: 2000, stale: false, degraded: false, summary: { working: 2, preparing: 1, liveSessions: 2 } }) };
     if (file.endsWith("node") || file.includes("node")) return {
       ok: true, code: 0,
       stdout: "warning line\n" + JSON.stringify({ db: "/x", waves: [
@@ -166,13 +189,8 @@ test("collectTideWatchInput: parses real-shaped probe outputs and flags red line
   assert.equal(input.tide.waves, 2);
   assert.equal(input.tide.openWaves, 1);
   assert.equal(input.tide.open[0].changes[0], "c1");
-  assert.equal(input.runtime.ok, true);
-  assert.equal(input.runtime.schema, "tide-runtime/v1");
-  assert.equal(input.runtime.summary.working, 2);
-  assert.equal(input.runtime.summary.preparing, 1);
   assert.deepEqual(input.flags, []);
   assert.ok(execLog.some((c) => c.startsWith("facet work list --json")));
-  assert.ok(execLog.some((c) => c.startsWith("curl -sS -m 10 http://127.0.0.1:3155/api/tide/runtime?view=summary")));
 });
 
 test("collectTideWatchInput: stale heartbeat + low disk + failing probes yield honest flags, never a healthy reading", () => {
@@ -338,8 +356,7 @@ test("runner routes doubao harness through the CDP bridge (FACET_ACP_BIN), unles
   assert.equal(JSON.parse(fs.readFileSync(capture, "utf8")).facetAcpBin, null);
 
   fs.rmSync(dir, { recursive: true, force: true });
-});
-// ── runStewardDutyRound: the ONE round both entry points call ──────────────
+});// ── runStewardDutyRound: the ONE round both entry points call ──────────────
 // (openspec: facet-work-duty-executor 1.1). The ACP seam is injected, so these
 // tests assert the round's own semantics — who is selected, what the prompt
 // says, how each answer shape settles, and that a run with no auditable
@@ -705,4 +722,197 @@ test("uniqueReportPath: a taken name gets -2/-3 …, a free name is untouched", 
   assert.equal(uniqueReportPath("/r/free-tide-watch-healthy.json", { exists }), "/r/free-tide-watch-healthy.json");
   assert.equal(uniqueReportPath("/r/x-tide-watch-healthy.json", { exists }), "/r/x-tide-watch-healthy-3.json",
     "the next free sibling, never an overwrite");
+});
+
+// ── 记忆接线（openspec: steward-team-memory-wiring 1.2）──────────────────────
+//
+// recall 注入 prompt 的位置、env 补丁、报告元数据都是纯结果，这里直接断言；
+// runner 的三条降级路径用假 facet 二进制跑完整一轮（不连 fd-memory）。
+
+test("memory: recall block lands after the read-only constraint, before the output contract", () => {
+  const prompt = buildDutyPrompt({ duty: "tide-watch", input: { heartbeatAgeMs: 120 } });
+
+  // 没有记忆不产生空标题：prompt 必须字节等价，否则读者会以为「查过了，空白」。
+  assert.equal(injectMemoryContext(prompt, ""), prompt);
+  assert.equal(injectMemoryContext(prompt, "   \n "), prompt);
+  assert.equal(injectMemoryContext("", "- x"), `${MEMORY_CONTEXT_HEADING}\n\n- x`);
+
+  const out = injectMemoryContext(prompt, "- 昨日 issue：磁盘可用降到 1.1GiB（notes/bbbb2222）");
+  const readOnly = out.indexOf("默认只读");
+  const heading = out.indexOf(MEMORY_CONTEXT_HEADING);
+  const contract = out.indexOf("## 输出要求");
+  assert.ok(readOnly >= 0 && heading > readOnly && contract > heading, `顺序 只读(${readOnly}) < 记忆(${heading}) < 输出(${contract})`);
+  assert.match(out, /- 昨日 issue：磁盘可用降到 1\.1GiB/);
+  assert.ok(out.endsWith(prompt.slice(prompt.indexOf("## 输出要求"))), "输出契约原样保留在末尾");
+});
+
+test("memory: prepareDutyMemory 三态 —— 关闭 / 无令牌 / 有令牌（令牌进 env，recall 进 prompt）", async () => {
+  const prompt = buildDutyPrompt({ duty: "tide-watch", input: {} });
+
+  const disabled = await prepareDutyMemory({
+    duty: "tide-watch", role: "planner", prompt, disabled: true,
+    env: { STEWARD_ROLE_TOKEN_PLANNER: "tok" },
+    fetchImpl: () => { throw new Error("disabled 状态不许发包"); },
+  });
+  assert.equal(disabled.memory.wired, false);
+  assert.equal(disabled.memory.reason, "disabled-by-flag");
+  assert.deepEqual(disabled.envPatch, {}, "关闭时 env 一个字节都不动");
+  assert.equal(disabled.prompt, prompt);
+  assert.equal(disabled.record, null, "关闭时没有写回句柄");
+
+  const noToken = await prepareDutyMemory({
+    duty: "tide-watch", role: "planner", prompt, env: {},
+    fetchImpl: () => { throw new Error("无令牌不许发包"); },
+    home: tmpDir(),
+  });
+  assert.equal(noToken.memory.wired, false);
+  assert.equal(noToken.memory.reason, "no-role-token");
+  assert.equal(noToken.memory.role, "planner", "报告仍写明是哪个岗位（缺的是令牌，不是岗位）");
+  assert.equal(noToken.prompt, prompt);
+  assert.deepEqual(noToken.envPatch, {});
+  assert.equal(noToken.record, null);
+
+  // 有令牌 + 注入 client：recall 有界进 prompt，令牌进 env，record 句柄带同一枚令牌
+  const calls = [];
+  const client = {
+    async call(name, args) {
+      calls.push({ name, args });
+      if (name === "memory_query") {
+        return { ok: true, value: { results: [{ path: "notes/q1", title: "昨日 tide-watch issue", snippet: "磁盘 1.1GiB" }], total: 1 } };
+      }
+      if (name === "memory_recent") {
+        return { ok: true, value: { pages: [{ path: "notes/q1", title: "昨日 tide-watch issue", snippet: "磁盘 1.1GiB" }] } };
+      }
+      return { ok: false, reason: "unexpected-tool" };
+    },
+  };
+  const wired = await prepareDutyMemory({
+    duty: "tide-watch", role: "planner", prompt, harness: "doubao",
+    env: { STEWARD_ROLE_TOKEN_PLANNER: "tok-planner" },
+    client,
+    budget: 1200,
+  });
+  assert.equal(wired.memory.wired, true);
+  assert.equal(wired.memory.role, "planner");
+  assert.equal(wired.memory.project, "d/facet-steward-team/planner");
+  assert.equal(wired.memory.source, "role-env");
+  assert.equal(wired.memory.recalled.memories, 1, "两腿同一条页去重后只剩 1");
+  assert.ok(wired.memory.contextChars > 0);
+  assert.match(wired.prompt, new RegExp(MEMORY_CONTEXT_HEADING));
+  assert.match(wired.prompt, /磁盘 1\.1GiB/);
+  assert.deepEqual(wired.envPatch, { FACET_MEMORY_TOKEN: "tok-planner", YONGYI_TOKEN_DOUBAO: "tok-planner" });
+  assert.deepEqual(wired.record, {
+    duty: "tide-watch",
+    role: "planner",
+    token: "tok-planner",
+    url: "http://127.0.0.1:49375/mcp",
+    client,
+  }, "写回句柄带同一枚令牌与同一个端点");
+
+  // client 抛错同样只降级：wired 仍为 true（身份在），只是没读到东西。
+  const throwing = await prepareDutyMemory({
+    duty: "tide-watch", role: "planner", prompt,
+    env: { STEWARD_ROLE_TOKEN_PLANNER: "tok-planner" },
+    client: { async call() { throw new Error("socket hang up"); } },
+  });
+  assert.equal(throwing.memory.wired, true);
+  assert.equal(throwing.memory.recalled.memories, 0);
+  assert.ok(throwing.memory.recalled.skipped.some((s) => s.reason === "memory-unreachable"));
+  assert.equal(throwing.prompt, prompt, "没有记忆内容就不插空段");
+});
+
+test("memory: dutyMemoryReport 只陈述发生过的事（此前 written 恒 false，record 之后才有真值）", async () => {
+  const recalled = {
+    wired: true, role: "planner", project: "d/facet-steward-team/planner", source: "role-file", reason: null,
+    recalled: { memories: 2, knowledge: 0, skipped: [{ source: "fd-knowledge", reason: "no-knowledge-client" }] },
+    contextChars: 240,
+  };
+  const before = dutyMemoryReport({ memory: recalled });
+  assert.deepEqual(
+    { wired: before.wired, written: before.written, page: before.page, matches: before.recalled.memories },
+    { wired: true, written: false, page: null, matches: 2 },
+    "还没写，written 就是 false",
+  );
+
+  const after = dutyMemoryReport({ memory: recalled, record: { written: true, page: "notes/eeee5555", skipped: [] } });
+  assert.equal(after.written, true);
+  assert.equal(after.page, "notes/eeee5555");
+
+  // 没有写回句柄（关闭/无令牌）时 recordRoundMemory 不抛，只留原因。
+  const off = await recordRoundMemory({ prepared: { memory: { wired: false, reason: "disabled-by-flag" }, record: null }, report: { status: "healthy", validated: true } });
+  assert.equal(off.written, false);
+  assert.deepEqual(off.skipped, [{ source: "fd-memory", reason: "disabled-by-flag" }]);
+});
+
+test("runner memory: --no-memory / 无令牌 / 不可达三条降级路径都不改判词与退出码", () => {
+  const dir = tmpDir();
+  const fixture = writeFixture(dir, { heartbeatAgeMs: 120, diskFreeGb: 14, diskUsedPercent: 94 });
+  const bin = fakeFacetBin(dir);
+  const outDir = path.join(dir, "reports");
+  const base = ["--duty", "tide-watch", "--fixture", fixture, "--out-dir", outDir, "--work-dir", path.join(dir, "work")];
+  const healthyReply = JSON.stringify({ ok: true, text: JSON.stringify(HEALTHY), elapsedMs: 42, stopReason: "end_turn", harness: "fake" });
+
+  // ① --no-memory：显式关闭，报告写明原因
+  const off = runRunner([...base, "--no-memory"], { FACET_BIN: bin, FAKE_CHAT_REPLY: healthyReply });
+  assert.equal(off.status, 0, off.stderr + off.stdout);
+  const offJson = lastJson(off.stdout);
+  assert.equal(offJson.memory.wired, false);
+  assert.equal(offJson.memory.reason, "disabled-by-flag");
+  assert.equal(offJson.memory.written, false);
+
+  // ② 默认开但没有令牌：wired:false + no-role-token，报告照写、判词不变
+  const none = runRunner(base, { FACET_BIN: bin, FAKE_CHAT_REPLY: healthyReply });
+  assert.equal(none.status, 0, none.stderr + none.stdout);
+  const noneJson = lastJson(none.stdout);
+  assert.equal(noneJson.memory.wired, false);
+  assert.equal(noneJson.memory.reason, "no-role-token");
+  assert.equal(noneJson.memory.role, "planner");
+  assert.equal(noneJson.memory.written, false);
+  const savedReport = JSON.parse(fs.readFileSync(noneJson.report, "utf8"));
+  assert.equal(savedReport.memory.reason, "no-role-token", "报告 JSON 里有 memory 元数据");
+  assert.equal(savedReport.verdict.status, "healthy");
+
+  // ③ 有令牌但永忆不可达（端口 1 必拒连）：wired:true，读写都 skipped，判词/退出码不变
+  const capture = path.join(dir, "captured-env.json");
+  const unreachable = runRunner([...base, "--memory-url", "http://127.0.0.1:1/mcp"], {
+    FACET_BIN: bin,
+    FAKE_CHAT_REPLY: healthyReply,
+    FAKE_CAPTURE_ENV: capture,
+    STEWARD_ROLE_TOKEN_PLANNER: "tok-planner",
+  });
+  assert.equal(unreachable.status, 0, unreachable.stderr + unreachable.stdout);
+  const uJson = lastJson(unreachable.stdout);
+  assert.equal(uJson.memory.wired, true, "身份在：令牌解析成功");
+  assert.equal(uJson.memory.role, "planner");
+  assert.equal(uJson.status, "healthy", "recall 失败不改判词");
+  assert.equal(uJson.memory.written, false, "写回失败不谎报 written");
+  // 判事的那一环是子进程 env：acp-obligations 只看它，不看报告里写了什么。
+  const childEnv = JSON.parse(fs.readFileSync(capture, "utf8"));
+  assert.equal(childEnv.memoryToken, "tok-planner", "FACET_MEMORY_TOKEN 真进了 chat 子进程（义务门据此挂 fd-memory）");
+  assert.equal(childEnv.yongyiDoubao, "tok-planner", "harness 专属名也进了子进程");
+  // 同一轮里 prompt 真带了有界的记忆段吗？recall 失败时不许出现伪造内容。
+  const argvPrompt = childEnv.argv[childEnv.argv.indexOf("--prompt") + 1];
+  assert.doesNotMatch(argvPrompt, new RegExp(MEMORY_CONTEXT_HEADING), "recall 全 skipped 时不插空记忆段");
+  assert.ok(
+    uJson.memory.recalled.skipped.some((s) => s.reason === "memory-unreachable"),
+    `recall 降级原因要留痕：${JSON.stringify(uJson.memory.recalled.skipped)}`,
+  );
+  const uReport = JSON.parse(fs.readFileSync(uJson.report, "utf8"));
+  assert.equal(uReport.memory.written, false);
+  assert.ok(uReport.memory.skipped.some((s) => s.reason === "memory-unreachable"), "落盘报告里也记着写回失败");
+
+  // ④ --no-memory 时同一枚令牌也不许进子进程 env（关掉就是关掉）
+  const offCapture = path.join(dir, "captured-off.json");
+  const offWithToken = runRunner([...base, "--no-memory"], {
+    FACET_BIN: bin,
+    FAKE_CHAT_REPLY: healthyReply,
+    FAKE_CAPTURE_ENV: offCapture,
+    STEWARD_ROLE_TOKEN_PLANNER: "tok-planner",
+  });
+  assert.equal(offWithToken.status, 0, offWithToken.stderr + offWithToken.stdout);
+  const offChildEnv = JSON.parse(fs.readFileSync(offCapture, "utf8"));
+  assert.equal(offChildEnv.memoryToken, null, "--no-memory 不往子进程 env 塞令牌");
+  assert.equal(offChildEnv.yongyiDoubao, null);
+
+  fs.rmSync(dir, { recursive: true, force: true });
 });

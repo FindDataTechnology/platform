@@ -74,6 +74,14 @@ appId: com.finddata.platform
 - assertNotVisible: '第 1 条消息'
 
 # ── 3 翻页：加载更早 ──────────────────────────────────────────────────────
+# The room opens pinned to the newest rows, so the list header ("load earlier")
+# is above the viewport: scroll up to it before tapping (added in run
+# 51847607735 — the flow previously assumed it was visible from the tail).
+- scrollUntilVisible:
+    element:
+      id: 'app-zy-load-earlier'
+    direction: UP
+    timeout: 20000
 - tapOn:
     id: 'app-zy-load-earlier'
 # pageSize is 20, so "load earlier" asks for before=32&limit=20 → 第11…第30. The

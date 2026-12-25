@@ -43,6 +43,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { unsupportedCapability } from "./adapter.js";
 import { normalizePermissionRequest } from "../acp-permission-policy.js";
 import { registerChildProcess } from "../../lib/temp-registry.mjs";
+import { DEFAULT_LIMITS } from "../../packages/facet-kernel/src/session-supervise.js";
 import { homedir } from "node:os";
 // The flotilla session layer (openspec: flotilla-multi-device-session-layer).
 // acp.js stays the legacy lane; when FLOTILLA_ENABLED=1 it becomes the SAME
@@ -94,6 +95,59 @@ const envInt = (name, fallback) => {
 };
 export const ACP_STARTUP_TIMEOUT_MS = () => envInt("ACP_STARTUP_TIMEOUT_MS", ACP_STARTUP_TIMEOUT_MS_DEFAULT);
 export const ACP_MAX_STARTUP_FAILURES = () => envInt("ACP_MAX_STARTUP_FAILURES", ACP_MAX_STARTUP_FAILURES_DEFAULT);
+
+// ── Turn liveness clocks (add-acp-turn-watchdog 1.1) ─────────────────────────
+// A session/prompt has no protocol deadline. These clocks sit in the adapter
+// for the UNSUPERVISED lanes (facet chat / default tide runner); the supervised
+// lane (AcpTaskRunner) disables them via stallMs/hardCapMs=0 and owns its own
+// tiered clocks in session-supervise.
+export const ACP_TURN_CLOCK_DEFAULTS = Object.freeze({
+  stallMs: DEFAULT_LIMITS.stallMs,
+  toolStallMs: DEFAULT_LIMITS.toolStallMs,
+  maxMs: DEFAULT_LIMITS.totalBudgetMs,
+  cancelGraceMs: DEFAULT_LIMITS.cancelGraceMs,
+});
+
+const parseClockEnv = (raw, fallback) => {
+  if (raw === undefined || raw === null) return fallback;
+  const s = String(raw).trim().toLowerCase();
+  if (s === "" || s === "off") return 0; // explicit off
+  const n = Number(s);
+  if (!Number.isFinite(n) || n < 0) return fallback;
+  return n;
+};
+
+export function turnClockFromEnv(env = process.env) {
+  return {
+    stallMs: parseClockEnv(env?.ACP_TURN_STALL_MS, ACP_TURN_CLOCK_DEFAULTS.stallMs),
+    toolStallMs: parseClockEnv(env?.ACP_TURN_TOOL_STALL_MS, ACP_TURN_CLOCK_DEFAULTS.toolStallMs),
+    maxMs: parseClockEnv(env?.ACP_TURN_MAX_MS, ACP_TURN_CLOCK_DEFAULTS.maxMs),
+    cancelGraceMs: parseClockEnv(env?.ACP_TURN_CANCEL_GRACE_MS, ACP_TURN_CLOCK_DEFAULTS.cancelGraceMs),
+  };
+}
+
+export function resolveTurnClock(opts = {}, env = process.env) {
+  const clock = turnClockFromEnv(env);
+  const num = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
+  if (num(opts.stallMs)) clock.stallMs = opts.stallMs;
+  if (num(opts.toolStallMs)) clock.toolStallMs = opts.toolStallMs;
+  const hard = opts.hardCapMs !== undefined ? opts.hardCapMs : opts.maxMs;
+  if (num(hard)) clock.maxMs = hard;
+  if (num(opts.cancelGraceMs)) clock.cancelGraceMs = opts.cancelGraceMs;
+  return clock;
+}
+
+export function classifyTurnProgress({ now, startedAt, lastUpdateAt, openTools = 0, clock }) {
+  if (clock?.maxMs > 0 && now - startedAt >= clock.maxMs) {
+    return { fire: true, reason: "hard-cap", thresholdMs: clock.maxMs };
+  }
+  const toolWide = openTools > 0 && clock?.toolStallMs > 0;
+  const thresholdMs = toolWide ? clock.toolStallMs : clock?.stallMs ?? 0;
+  if (thresholdMs > 0 && now - lastUpdateAt >= thresholdMs) {
+    return { fire: true, reason: toolWide ? "tool-stall" : "stall", thresholdMs };
+  }
+  return { fire: false, reason: null, thresholdMs };
+}
 export const ACP_TRANSCRIPTS_INDEX_PATH = join(homedir(), ".facet", "acp-transcripts.json");
 
 // Text of one ACP tool-call content list, in either shape seen on the wire
@@ -789,7 +843,7 @@ export class AcpHarnessAdapter {
     throw lastErr;
   }
 
-  async turn(sessionId, text, { onDelta, onEvent, onPulse, cwd = null } = {}) {
+  async turn(sessionId, text, { onDelta, onEvent, onPulse, cwd = null, stallMs, toolStallMs, hardCapMs, maxMs, cancelGraceMs } = {}) {
     if (!this.ready) throw new Error("ACP agent is not running");
     // Counted from the top: the contract says an in-flight turn (session
     // setup included) is visible on activeTurns the moment turn() is called —
@@ -821,6 +875,79 @@ export class AcpHarnessAdapter {
       }
       let text_acc = "";
       let pulseCount = 0; // progress evidence (thought/tool/plan/usage) seen this turn
+      // Turn liveness clocks (add-acp-turn-watchdog): pulse clock resets on every
+      // session/update; an open tool_call switches to the wider tool clock; hard
+      // cap cancels regardless of progress. Explicit 0 (supervised lane) disables.
+      const clock = resolveTurnClock({ stallMs, toolStallMs, hardCapMs, maxMs, cancelGraceMs });
+      let startedAt = Date.now();
+      let lastUpdateAt = startedAt;
+      let lastUpdate = null;
+      const openToolIds = new Set();
+      let watchdogTimer = null;
+      let stallInfo = null;
+      let signalStall = null;
+      const stallPromise = new Promise((resolve) => { signalStall = resolve; });
+      const stopWatchdog = () => {
+        if (watchdogTimer) { clearTimeout(watchdogTimer); watchdogTimer = null; }
+      };
+      const fireStall = (verdict) => {
+        stopWatchdog();
+        if (stallInfo) return;
+        const firedAt = Date.now();
+        stallInfo = {
+          reason: verdict.reason,
+          lastUpdate,
+          silentMs: firedAt - lastUpdateAt,
+          thresholdMs: verdict.thresholdMs,
+          pulses: pulseCount,
+          cancelled: false,
+        };
+        // Send the real cancel first; the agent gets cancelGraceMs to answer
+        // the outstanding prompt, then the turn settles TURN_STALLED no matter
+        // what (never an unbounded wait).
+        this.#notify("session/cancel", { sessionId: rec.acpSessionId });
+        const graceMs = Math.max(0, Number(clock.cancelGraceMs) || 0);
+        let graceTimer = null;
+        const grace = new Promise((resolve) => {
+          if (graceMs === 0) { resolve({ kind: "grace" }); return; }
+          graceTimer = setTimeout(() => resolve({ kind: "grace" }), graceMs);
+        });
+        const promptDone = promptPromise.then(
+          (value) => ({ kind: "prompt", value }),
+          (error) => ({ kind: "prompt-error", error }),
+        );
+        Promise.race([promptDone, grace]).then((outcome) => {
+          if (graceTimer) clearTimeout(graceTimer);
+          if (outcome.kind === "prompt") stallInfo.cancelled = true;
+          signalStall({ stalled: true, info: stallInfo });
+        });
+      };
+      const scheduleWatchdog = () => {
+        stopWatchdog();
+        if (stallInfo) return;
+        const due = [];
+        if (clock.maxMs > 0) due.push(startedAt + clock.maxMs);
+        const pulseThreshold = openToolIds.size > 0 && clock.toolStallMs > 0 ? clock.toolStallMs : clock.stallMs;
+        if (pulseThreshold > 0) due.push(lastUpdateAt + pulseThreshold);
+        if (!due.length) return;
+        const now = Date.now();
+        const verdict = classifyTurnProgress({ now, startedAt, lastUpdateAt, openTools: openToolIds.size, clock });
+        if (verdict.fire) { fireStall(verdict); return; }
+        const delay = Math.max(5, Math.min(...due) - now);
+        watchdogTimer = setTimeout(scheduleWatchdog, delay);
+        watchdogTimer.unref?.();
+      };
+      const touchProgress = (update) => {
+        lastUpdateAt = Date.now();
+        lastUpdate = update?.sessionUpdate ?? null;
+        if (update?.sessionUpdate === "tool_call") {
+          openToolIds.add(String(update.toolCallId ?? update.id ?? `t${openToolIds.size}`));
+        } else if (update?.sessionUpdate === "tool_call_update") {
+          const st = String(update?.status ?? "").toLowerCase();
+          if (st === "completed" || st === "failed") openToolIds.delete(String(update.toolCallId ?? update.id ?? ""));
+        }
+        scheduleWatchdog();
+      };
       let contextWindow = null;
       let cost = null;
       // Billing usage harvested from the update stream (F4): some ACP bridges
@@ -833,6 +960,8 @@ export class AcpHarnessAdapter {
       // the matching tool_call update.
       const toolNames = new Map();
       this.#turnCollectors.set(rec.acpSessionId, (update) => {
+        // Liveness clocks: any session/update is progress evidence.
+        if (update?.sessionUpdate !== undefined) touchProgress(update);
         // Pulse channel (agent-session-supervisor 3.1): thought / tool / plan /
         // usage updates are PROGRESS EVIDENCE for the supervisor's stall clock.
         // Thought text must NOT enter text_acc — it is not the answer.
@@ -872,20 +1001,44 @@ export class AcpHarnessAdapter {
       });
       let stopReason = null;
       let resUsage = null;
+      let promptOutcome = null;
+      const promptPromise = this.#request("session/prompt", {
+        sessionId: rec.acpSessionId,
+        prompt: [{ type: "text", text }],
+      });
+      // Start the pulse clock only once the prompt is on the wire (session
+      // setup time is not turn silence).
+      startedAt = lastUpdateAt = Date.now();
+      lastUpdateAt = startedAt;
+      scheduleWatchdog();
       try {
-        const res = await this.#request("session/prompt", {
-          sessionId: rec.acpSessionId,
-          prompt: [{ type: "text", text }],
-        });
-        stopReason = res?.stopReason ?? null;
-        // Billing tokens (meter-acp-turns-truthfully 1.2 / F4): prefer the
-        // session/prompt response `usage` (totalTokens/inputTokens/outputTokens);
-        // fall back to the last chunk `_meta.usage` harvested from the update
-        // stream. usage_update (context window) is never used here.
-        resUsage = res?.usage ?? streamUsage ?? null;
+        promptOutcome = await Promise.race([
+          promptPromise.then((res) => ({ stalled: false, res }), (error) => ({ stalled: false, error })),
+          stallPromise,
+        ]);
+        // Once the watchdog fires, this turn is TURN_STALLED even if the
+        // cancelled prompt answers inside the grace window: that answer is the
+        // cancel being honoured (cancelled=true), not a delivered turn.
+        if (stallInfo && !promptOutcome?.stalled) promptOutcome = await stallPromise;
       } finally {
+        stopWatchdog();
         this.#turnCollectors.delete(rec.acpSessionId);
       }
+      if (promptOutcome?.stalled) {
+        const info = promptOutcome.info;
+        throw Object.assign(
+          new Error(`ACP turn stalled (${info.reason}; silent ${info.silentMs}ms, last update ${info.lastUpdate ?? "none"})`),
+          { code: "TURN_STALLED", stalled: info },
+        );
+      }
+      if (promptOutcome?.error) throw promptOutcome.error;
+      const res = promptOutcome?.res;
+      stopReason = res?.stopReason ?? null;
+      // Billing tokens (meter-acp-turns-truthfully 1.2 / F4): prefer the
+      // session/prompt response `usage` (totalTokens/inputTokens/outputTokens);
+      // fall back to the last chunk `_meta.usage` harvested from the update
+      // stream. usage_update (context window) is never used here.
+      resUsage = res?.usage ?? streamUsage ?? null;
       // Attach billing usage (res.usage) and context window (usage_update)
       // as separate fields — never conflate them.
       const billingUsage = resUsage ?? null;

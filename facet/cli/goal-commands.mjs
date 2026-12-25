@@ -243,6 +243,47 @@ async function runGoalDrive({ store, flags }) {
   }
 }
 
+// Best-effort Work Narrative projection after every goal mutation. A narrative
+// failure must never break the control plane: it is reported as
+// `narrative.error` and the command still succeeds.
+async function syncGoalNarrativeBestEffort({ goalStore, goalId, env = process.env }) {
+  try {
+    const { createWorkNarrativeStore, resolveWorkNarrativePgUrl } = await import("../../lib/work-narrative-store.js");
+    const { projectGoalNarrative } = await import("../../lib/work-narrative-projectors.js");
+    const { createNarrativeTopicSink } = await import("../../lib/work-narrative-topic.js");
+    if (!resolveWorkNarrativePgUrl({ env })) return null;
+    const narrativeStore = createWorkNarrativeStore({ env });
+    try {
+      const dbHint = `${env.FACET_GOAL_DATABASE_URL || ""} ${env.FACET_NARRATIVE_DATABASE_URL || ""}`;
+      const testDb = Boolean(env.NODE_TEST_CONTEXT) || /facet_goal_test|facet_narrative_test/i.test(dbHint);
+      let sink = null;
+      if (!testDb && env.FACET_NARRATIVE_TOPIC_SYNC !== "0") {
+        try {
+          sink = createNarrativeTopicSink({ env });
+        } catch (err) {
+          return { narrativeId: `goal:${goalId}`, topic: { ok: false, error: String(err?.message ?? err) } };
+        }
+      }
+      const res = await projectGoalNarrative({
+        narrativeStore,
+        goalStore,
+        goalId,
+        sink,
+        syncTopic: Boolean(sink),
+      });
+      return {
+        narrativeId: res.narrativeId,
+        eventsAdded: res.eventsAdded,
+        ...(res.topic ? { topic: res.topic } : {}),
+      };
+    } finally {
+      await narrativeStore.close?.();
+    }
+  } catch (err) {
+    return { error: String(err?.message ?? err) };
+  }
+}
+
 function formatError(err) {
   if (err instanceof GoalLoopError || err?.code) {
     return {
@@ -336,6 +377,16 @@ export async function goalMain(argv = [], deps = {}) {
       result = await runGoalScan({ store, flags });
     } else if (cmd === "drive") {
       result = await runGoalDrive({ store, flags });
+    }
+    // Goal Loop 是持续工作叙事的权威源之一：每次控制面写操作后自动投影
+    // （稳定 eventId 幂等；叙事失败不阻塞控制面，只标注在结果里）。
+    const narrativeCmds = new Set(["declare", "add-candidate", "tick", "event", "pause", "resume", "drive"]);
+    if (deps.syncNarrative !== false && (narrativeCmds.has(cmd) || (cmd === "scan" && flags.goal))) {
+      const goalIdForNarrative = flags.goal ?? result?.goal?.goalId ?? result?.goalId ?? null;
+      if (goalIdForNarrative) {
+        const narrative = await syncGoalNarrativeBestEffort({ goalStore: store, goalId: goalIdForNarrative, env: process.env });
+        if (narrative) result = { ...result, narrative };
+      }
     }
     outputJson({ ok: true, ...result }, log);
     return 0;

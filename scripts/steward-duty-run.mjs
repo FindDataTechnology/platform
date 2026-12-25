@@ -3,8 +3,8 @@
 // (openspec: steward-duty-workflow, facet-work-duty-executor 1.1)
 //
 // THIN CALLER. The round itself — collection, `planDutyRun` capability-based
-// role selection, the duty prompt, the ACP turn, the JSON contract, inbox
-// consumption and the report — lives once in
+// role selection, memory recall/write-back, the duty prompt, the ACP turn, the
+// JSON contract, inbox consumption and the report — lives once in
 // `lib/steward-duty-workflow.js::runStewardDutyRound` so this runner and the
 // `facet work` duty executor cannot drift apart. This file only contributes
 // what is genuinely CLI/process specific:
@@ -12,6 +12,13 @@
 //   · the ACP seam: `facet chat --harness <h> --pack <manifest> --agent <role>`
 //     spawned once, its final JSON line parsed;
 //   · the JSON envelope on stdout + the process exit code.
+//
+// 记忆接线（openspec: steward-team-memory-wiring）：默认开。轮前按本次 assignee
+// 解析岗位令牌（STEWARD_ROLE_TOKEN_<ROLE> → role-tokens.json），把 recall 到的
+// 记忆有界拼进 prompt，并把令牌注入 chat 子进程 env（acp-obligations 据此挂上
+// fd-memory + library）；轮后在报告落盘之后写一条永忆页。缺令牌/服务不可达
+// 一律降级成报告里的 memory.wired=false 或 memory.skipped，不阻断只读值守。
+// `--no-memory` 显式关闭整条链（报告写 reason="disabled-by-flag"）。
 //
 // Exit codes (never conflate unknown with pass):
 //   0  contract-valid verdict with status=healthy
@@ -25,7 +32,7 @@
 //        [--pack packs/facet-steward-team/manifest.json] [--fixture input.json]
 //        [--work-dir dir] [--out-dir dir] [--unavailable scout,scribe]
 //        [--timeout-ms 240000] [--plan-only] [--no-write]
-//        [--no-consume-inbox] [--json]
+//        [--no-consume-inbox] [--no-memory] [--memory-url URL] [--json]
 
 import fs from "node:fs";
 import path from "node:path";
@@ -50,6 +57,9 @@ const unavailable = String(arg("unavailable", "")).split(",").map((s) => s.trim(
 const planOnly = flag("plan-only");
 const noWrite = flag("no-write");
 const noConsumeInbox = flag("no-consume-inbox");
+const noMemory = flag("no-memory");
+const noEscalation = flag("no-escalation");
+const memoryUrl = arg("memory-url", null);
 const workDirArg = arg("work-dir", null);
 const outDirArg = arg("out-dir", null);
 
@@ -115,7 +125,14 @@ function openSession(ctx) {
       "--prompt", ctx.prompt,
       "--json",
     ],
-    { encoding: "utf8", timeout: ctx.timeoutMs, maxBuffer: 32 * 1024 * 1024, env: chatEnv },
+    {
+      encoding: "utf8",
+      timeout: ctx.timeoutMs,
+      maxBuffer: 32 * 1024 * 1024,
+      // ctx.env carries the round's memory role-token patch; keep the bridge
+      // selection from chatEnv without clobbering it.
+      env: { ...chatEnv, ...(ctx.env ?? {}) },
+    },
   );
   const stdout = String(res.stdout ?? "");
   const stderr = String(res.stderr ?? "");
@@ -162,6 +179,9 @@ const result = await runStewardDutyRound({
   noWrite,
   planOnly,
   consumeInbox: !noConsumeInbox,
+  noMemory,
+  memoryUrl: memoryUrl ?? undefined,
+  escalation: !noEscalation,
   timeoutMs,
   env: process.env,
   repoRoot: ROOT,
@@ -193,6 +213,8 @@ if (result.stage === "done") {
     chatOk: result.chatOk,
     chatElapsedMs: result.chatElapsedMs ?? null,
     output: result.output,
+    memory: result.memory ?? null,
+    ...(result.escalationDelivery ? { escalationDelivery: result.escalationDelivery } : {}),
     report: result.report,
     workDir: result.workDir,
     ...(result.inboxConsume ? { inboxConsume: result.inboxConsume } : {}),
