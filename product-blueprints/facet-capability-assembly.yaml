@@ -19,7 +19,7 @@
 # 注册状态：domain 名 facet-capability-assembly 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 与 stories.domains 只引用既有 id）。
 schema: product-blueprint/v1
-version: 1
+version: 2
 updated: 2026-12-25
 
 vision: >-
@@ -194,12 +194,15 @@ user_stories:
     as_a: r-builder
     i_want: 给每个团队/岗位写一份能力需求档案（岗位、典型目标、必选能力、权限、预算），实例化或分派新任务时由 Facet 解析成能力集注入该岗位上下文
     so_that: 新团队不再复制一份隔离的 skills 与 MCP，同一资源库的能力跨团队复用
-    status: draft
+    status: ready
     roles:
       - r-builder
       - r-agent
     domains:
       - facet
+    links:
+      changes:
+        - facet-capset-team-profile
     acceptance:
       - id: ac-capset-team-profile-resolve
         given: 一支团队的两个岗位各自声明能力需求档案，二者都需要同一个 pack 技能
@@ -215,12 +218,15 @@ user_stories:
     as_a: r-verifier
     i_want: 定期按能力集归因产出质量（被选率、验收通过率、误选/漏选、deferred 原因分布、估算成本 vs 真实 token），据此给出对能力清单、资源、团队档案与验证体系的修订草稿
     so_that: 系统在 AI 干预下不断成长——该带的更准、贵的更省、验证器本身也被证据校准
-    status: draft
+    status: ready
     roles:
       - r-verifier
       - r-owner
     domains:
       - facet
+    links:
+      changes:
+        - facet-capset-verify-loop
     acceptance:
       - id: ac-capset-loop-attribution
         given: 一个时间窗内若干带 capabilitySet 快照的结算记录（evidence + ledger）与真实 usage.tokens
@@ -235,3 +241,6 @@ history:
   - version: 1
     date: 2026-12-25
     note: 首版：6 条故事（声明 / 装配 / 快照追溯 / 执行面自动装配+RBAC / 团队能力档案 / 验证反向迭代）；前三条已由 fix 车道 v0（4b0da68060）落地，第四条立 change facet-capset-runtime-auto，后两条等后续 change。
+  - version: 2
+    date: 2026-12-25
+    note: 后两条故事转 ready 并各立 change：us-capset-team-profile → facet-capset-team-profile（capability-profile/1 内核 + lib/capability-profiles.js + 示例档案 capability-profiles/facet-steward.yaml + facet capability profile list|resolve）；us-capset-verify-loop → facet-capset-verify-loop（capability-attribution.js 归因 + 四类对象修订草稿 + facet capability attribute|propose）。6 条故事全部 ready。
