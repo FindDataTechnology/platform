@@ -370,6 +370,8 @@
       detailLine("开始", fmtTime(t.lastRunAt)),
       detailLine("更新", fmtTime(t.updatedAt)),
       detailLine("验收", verdictItems.length ? verdictItems.map((i) => `${i.id}:${i.outcome}`).join(" · ") : null),
+      detailLine("能力集", t.capabilitySet ? `${String(t.capabilitySet.digest || "").slice(0, 19)}… · 选中 ${(t.capabilitySet.selected || []).length} · 延后 ${t.capabilitySet.deferredCount ?? 0}` : null),
+      detailLine("验收校准", Array.isArray(t.verificationCalibrations) && t.verificationCalibrations.length ? t.verificationCalibrations.join(" · ") : null),
       detailLine("报错", t.error),
       el("div", { class: "line" }, el("span", { class: "k" }, "指令"), el("span", { class: "v" }, t.prompt || "")),
     ].filter(Boolean);

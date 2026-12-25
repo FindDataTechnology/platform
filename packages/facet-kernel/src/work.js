@@ -109,6 +109,11 @@ export const CARD_FIELDS = Object.freeze([
   // copies its digest + selected ids into the evidence and ledger rows so
   // "which set ran → what came out" becomes joinable data.
   "capabilitySet",
+  // Verification-system calibrations (human-approved acceptanceGuide records
+  // from capability-revisions/1) applied when this card was declared. Carried
+  // verbatim + validated minimally; settlement copies ids/guides into evidence
+  // and ledger so a run can be traced to the calibration it was judged under.
+  "verificationCalibrations",
 ]);
 
 /**
@@ -962,6 +967,19 @@ export function validateRunCard(card) {
       fail("INVALID_CARD", `card.capabilitySet is not a valid capability-set/1 snapshot: ${check.errors.join("; ")}`, { errors: check.errors });
     }
   }
+  if (card.verificationCalibrations !== undefined) {
+    if (!Array.isArray(card.verificationCalibrations) || card.verificationCalibrations.length === 0) {
+      fail("INVALID_CARD", "card.verificationCalibrations must be a non-empty array when present");
+    }
+    for (const [i, cal] of card.verificationCalibrations.entries()) {
+      if (!isObject(cal) || typeof cal.acceptanceGuide !== "string" || !cal.acceptanceGuide.trim()) {
+        fail("INVALID_CARD", `card.verificationCalibrations[${i}] must be an object with a non-empty acceptanceGuide string`);
+      }
+      if (cal.revisionId !== undefined && (typeof cal.revisionId !== "string" || !cal.revisionId.trim())) {
+        fail("INVALID_CARD", `card.verificationCalibrations[${i}].revisionId must be a non-empty string when present`);
+      }
+    }
+  }
   if (!isObject(card.input) || typeof card.input.prompt !== "string") {
     fail("INVALID_CARD", "card.input.prompt is required", { legal: "input: { prompt: string }" });
   }
@@ -1284,6 +1302,13 @@ export function createWorkEngine({
           selected: (Array.isArray(capabilitySet.selected) ? capabilitySet.selected : []).map((s) => s.id),
         }
       : null;
+    const verificationCalibrations = Array.isArray(task.card?.verificationCalibrations)
+      ? task.card.verificationCalibrations.map((c) => ({
+          revisionId: c.revisionId ?? null,
+          acceptanceGuide: c.acceptanceGuide,
+        }))
+      : null;
+    const calibrationRef = verificationCalibrations && verificationCalibrations.length ? { calibrations: verificationCalibrations } : null;
     store.append("evidence", {
       taskId: task.id,
       at: nowMs,
@@ -1294,6 +1319,7 @@ export function createWorkEngine({
       catchUp,
       missed,
       ...(capabilityRef ? { capabilitySet: capabilityRef } : {}),
+      ...(calibrationRef ? { verificationCalibrations: calibrationRef } : {}),
     });
     patch(task, "produced", { updatedAt: nowMs, verdict });
     const finalState = verdict.outcome === "pass" ? "committed" : "predicate_failed";
@@ -1340,6 +1366,7 @@ export function createWorkEngine({
       windowEnd: iso(nowMs),
       source: catchUp ? "catch-up" : manual ? "manual" : "cadence",
       ...(capabilityRef ? { capabilitySet: capabilityRef } : {}),
+      ...(calibrationRef ? { verificationCalibrations: calibrationRef } : {}),
     });
     store.append("run", {
       taskId: task.id,

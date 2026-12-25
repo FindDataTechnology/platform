@@ -9,7 +9,11 @@
 //
 //   GET  /api/facet/mobile/machines          在线机器 + 能力/项目/harness + 当前任务
 //   GET  /api/facet/mobile/projects          project → 哪些机器承载 + 最近任务
-//   POST /api/facet/mobile/work              {project, prompt, node?, harness?} → 声明一张立即到期的 run-card
+//   POST /api/facet/mobile/work              {project, prompt, node?, harness?, goal?, role?, profile?} → 声明一张立即到期的 run-card
+//     Every dispatched card is auto-assembled with a capability-set/1 snapshot
+//     (goal defaults to prompt; role/profile refine it; permissions fail-closed)
+//     and consumes applied verification-system calibrations; assembly failure
+//     refuses with a structured 400 instead of declaring an unassembled card.
 //   GET  /api/facet/mobile/work?project=     最近任务列表
 //   GET  /api/facet/mobile/work/:taskId      任务详情（状态/裁决/输出/运行记录）
 //   POST /api/facet/mobile/work/:taskId/cancel  取消任务
@@ -18,16 +22,97 @@
 // The card is claimed by whichever node hosts `requires.project` (and matches
 // optional `requires.node`); the phone never talks to a machine directly.
 
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import express from "express";
+import { catalogFromPacksDir } from "../lib/capability-catalog.js";
+import { applyActiveCalibrationsToCard } from "../lib/capability-calibration.js";
+import { defaultProfilesDir, loadCapabilityProfilesDir } from "../lib/capability-profiles.js";
+import { resolveCapabilitySet } from "../packages/facet-kernel/src/capability-assembly.js";
+import { resolveCapabilityProfile } from "../packages/facet-kernel/src/capability-profile.js";
 import { createWorkEngine } from "../packages/facet-kernel/src/work.js";
 import { createWorkStore } from "../packages/facet-kernel/src/work-store.js";
 
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_TASK_TIMEOUT_SEC = 600;
 const CARD_MIN_LEAD_MS = 1500;
 const LIST_LIMIT_DEFAULT = 20;
 const LIST_LIMIT_MAX = 100;
+
+function defaultPacksDir(env = process.env) {
+  if (typeof env?.FACET_PACKS_DIR === "string" && env.FACET_PACKS_DIR.trim()) return path.resolve(env.FACET_PACKS_DIR.trim());
+  const cand = path.resolve(HERE, "..", "packs");
+  return fs.existsSync(cand) ? cand : null;
+}
+
+function assemblyError(code, message, details = {}) {
+  return Object.assign(new Error(message), { code, details });
+}
+
+/**
+ * Resolve the capability-set/1 snapshot for a mobile-dispatched card.
+ * `goal` defaults to the prompt; optional `role` biases selection; optional
+ * `profile` loads capability-profiles/<id> and resolves one role. Permissions
+ * are fail-closed (`grants: {}`), so permission-bearing atoms stay excluded
+ * until RBAC grants them. Empty/missing catalog throws INVALID_CATALOG rather
+ * than silently declaring an unassembled task.
+ */
+export function assembleCapabilitiesForMobileWork({ goal, role = null, profile = null, packsDir = null, profilesDir = null, env = process.env } = {}) {
+  const dir = packsDir || defaultPacksDir(env);
+  if (!dir) throw assemblyError("INVALID_CATALOG", "no packs directory found — pass packsDir or set FACET_PACKS_DIR");
+  if (!fs.existsSync(dir)) throw assemblyError("INVALID_CATALOG", `packs directory does not exist: ${dir}`, { packsDir: dir });
+  const { atoms, skipped, packCount } = catalogFromPacksDir(dir);
+  if (!Array.isArray(atoms) || atoms.length === 0) {
+    throw assemblyError("INVALID_CATALOG", `capability catalog is empty (packsDir=${dir})`, { packsDir: dir, skipped });
+  }
+  const cleanGoal = typeof goal === "string" ? goal.trim() : "";
+  if (!cleanGoal) throw assemblyError("INVALID_REQUEST", "goal or prompt is required for capability assembly");
+  if (profile) {
+    const pdir = profilesDir || defaultProfilesDir({ env });
+    if (!pdir || !fs.existsSync(pdir)) throw assemblyError("PROFILE_NOT_FOUND", `capability profiles directory not found: ${pdir ?? "(unset)"}`);
+    const loaded = loadCapabilityProfilesDir(pdir);
+    const base = (file) => path.basename(file).replace(/\.(ya?ml|json)$/i, "");
+    const hit = loaded.profiles.find((p) => p.profile.id === profile || base(p.file) === profile);
+    if (!hit) throw assemblyError("PROFILE_NOT_FOUND", `capability profile '${profile}' not found in ${pdir}`, { profile, dir: pdir });
+    let roleId = role ? String(role).trim() : null;
+    if (!roleId) {
+      if (hit.profile.roles.length === 1) roleId = hit.profile.roles[0].id;
+      else throw assemblyError("PROFILE_ROLE_REQUIRED", `profile '${hit.profile.id}' declares ${hit.profile.roles.length} roles — pass role`, { profile: hit.profile.id, roles: hit.profile.roles.map((r) => r.id) });
+    }
+    const resolved = resolveCapabilityProfile({ profile: hit.profile, catalog: atoms, grants: {}, onlyRole: roleId });
+    const entry = resolved.roles[0];
+    return {
+      capabilitySet: entry.snapshot,
+      packsDir: dir,
+      packs: packCount,
+      skipped,
+      profile: { id: hit.profile.id, role: roleId, requestedPermissions: entry.requestedPermissions },
+    };
+  }
+  const snapshot = resolveCapabilitySet({
+    goal: cleanGoal,
+    role: role ? String(role).trim() : null,
+    catalog: atoms,
+    permissions: [],
+    budget: {},
+  });
+  return { capabilitySet: snapshot, packsDir: dir, packs: packCount, skipped };
+}
+
+/** Compact view of a capability snapshot for task lists/details (never the full deferred list). */
+function summarizeCapabilitySet(snap) {
+  if (!snap || typeof snap !== "object") return null;
+  return {
+    digest: snap.digest ?? null,
+    goal: snap.goal ?? null,
+    role: snap.role ?? null,
+    selected: (Array.isArray(snap.selected) ? snap.selected : []).map((s) => s.id).filter(Boolean),
+    deferredCount: Array.isArray(snap.deferred) ? snap.deferred.length : 0,
+    excludedCount: Array.isArray(snap.excluded) ? snap.excluded.length : 0,
+  };
+}
 
 const qstr = (v) => (typeof v === "string" ? v.trim() : Array.isArray(v) ? String(v[0] ?? "").trim() : "");
 
@@ -73,12 +158,15 @@ function viewTask(task) {
     verdict: task.verdict ?? null,
     evidence: task.evidence ?? null,
     error: task.error ?? null,
+    capabilitySet: summarizeCapabilitySet(task.card?.capabilitySet),
+    verificationCalibrations: Array.isArray(task.card?.verificationCalibrations)
+      ? task.card.verificationCalibrations.map((c) => c.revisionId).filter(Boolean)
+      : [],
   };
 }
 
 /** Default opener: one shared work book from env (same env the CLI reads). */
-function defaultOpenWork() {
-  const env = process.env;
+function defaultOpenWork(env = process.env) {
   const root = typeof env.FACET_ROOT === "string" && env.FACET_ROOT.trim() ? env.FACET_ROOT.trim() : path.join(os.homedir(), ".facet");
   const storeUrl =
     typeof env.FACET_WORK_STORE_URL === "string" && env.FACET_WORK_STORE_URL.trim() ? env.FACET_WORK_STORE_URL.trim() : null;
@@ -91,11 +179,11 @@ function defaultOpenWork() {
   const space = typeof env.FACET_WORK_SPACE === "string" && env.FACET_WORK_SPACE.trim() ? env.FACET_WORK_SPACE.trim() : "default";
   const store = createWorkStore({ dir: path.join(root, "work"), backend, url: storeUrl });
   const engine = createWorkEngine({ store, space });
-  return { engine, store, space, close: () => store.close() };
+  return { engine, store, space, root, env, close: () => store.close() };
 }
 
-export function registerMobileWorkRoutes(app, { resolveUser, openWork = null } = {}) {
-  const opener = typeof openWork === "function" ? openWork : defaultOpenWork;
+export function registerMobileWorkRoutes(app, { resolveUser, openWork = null, env = process.env } = {}) {
+  const opener = typeof openWork === "function" ? openWork : () => defaultOpenWork(env);
   const auth = (req, res) => {
     const user = typeof resolveUser === "function" ? resolveUser(req) : null;
     if (!user) {
@@ -205,11 +293,19 @@ export function registerMobileWorkRoutes(app, { resolveUser, openWork = null } =
     const wantNode = qstr(req.body?.node);
     const wantHarness = qstr(req.body?.harness);
     const wantTitle = qstr(req.body?.title);
+    const wantGoal = qstr(req.body?.goal);
+    const wantRole = qstr(req.body?.role);
+    const wantProfile = qstr(req.body?.profile);
     const timeoutSec = positiveInt(req.body?.timeoutSec, DEFAULT_TASK_TIMEOUT_SEC);
     if (!project) return res.status(400).json({ ok: false, v: 1, code: "invalid_request", error: "project is required" });
     if (!prompt) return res.status(400).json({ ok: false, v: 1, code: "invalid_request", error: "prompt is required" });
+    for (const [field, raw] of [["goal", req.body?.goal], ["role", req.body?.role], ["profile", req.body?.profile]]) {
+      if (raw !== undefined && typeof raw !== "string") {
+        return res.status(400).json({ ok: false, v: 1, code: "invalid_request", error: `${field} must be a string` });
+      }
+    }
     try {
-      const body = await withWork(({ engine, space }) => {
+      const body = await withWork(({ engine, space, root = null, revisionsFile = null, packsDir = null, profilesDir = null, env: workEnv = null }) => {
         const now = Date.now();
         const nodes = engine.nodes({ now });
         const hosting = nodes.filter((n) => Array.isArray(n.projects) && n.projects.includes(project));
@@ -262,7 +358,25 @@ export function registerMobileWorkRoutes(app, { resolveUser, openWork = null } =
           allowed_harnesses: harness ? [harness] : [],
           cadence: { at: new Date(now + CARD_MIN_LEAD_MS).toISOString() },
         };
-        const task = engine.declare(card, { now });
+        // Runtime auto-assembly: every dispatched card carries a capability-set/1
+        // snapshot (goal defaults to the prompt; optional role/profile refine it;
+        // permissions stay fail-closed). Assembly failure aborts before declare.
+        const effEnv = workEnv ?? env;
+        const assembled = assembleCapabilitiesForMobileWork({
+          goal: wantGoal || prompt,
+          role: wantRole || null,
+          profile: wantProfile || null,
+          packsDir,
+          profilesDir,
+          env: effEnv,
+        });
+        card.capabilitySet = assembled.capabilitySet;
+        const calibrated = applyActiveCalibrationsToCard(card, {
+          file: revisionsFile,
+          root,
+          env: effEnv,
+        });
+        const task = engine.declare(calibrated.card, { now });
         return {
           ok: true,
           v: 1,
@@ -271,6 +385,9 @@ export function registerMobileWorkRoutes(app, { resolveUser, openWork = null } =
           node: chosen.nodeId,
           harness,
           task: viewTask(task),
+          capabilitySet: summarizeCapabilitySet(assembled.capabilitySet),
+          ...(assembled.profile ? { profile: assembled.profile } : {}),
+          ...(calibrated.applied.length ? { verificationCalibrations: calibrated.applied } : {}),
           space: space ?? engine.space,
         };
       });
@@ -282,6 +399,9 @@ export function registerMobileWorkRoutes(app, { resolveUser, openWork = null } =
       }
       if (code === "harness_mismatch" || code === "harness_unknown") {
         return res.status(400).json({ ok: false, v: 1, code, error: err.message, nodeHarness: err.nodeHarness ?? undefined });
+      }
+      if (typeof code === "string" && /^(INVALID_|CAPABILITY_|PROFILE_|UNKNOWN_ROLE|PERMISSION_DENIED)/.test(code)) {
+        return res.status(400).json({ ok: false, v: 1, code, error: err.message, ...(err.details ? { details: err.details } : {}) });
       }
       sendWorkError(res, err);
     }

@@ -102,12 +102,12 @@ test("plan：输出角色策略骨架与 shadow→enforce 切换步骤（不落�
   assert.ok(plan.rollout.some((s) => s.includes("enforce")));
 });
 
-test("domains：29 个领域全部登记，服务清单与领域状态一致", () => {
+test("domains：30 个领域全部登记，服务清单与领域状态一致", () => {
   const r = run(["domains", "--json"]);
   assert.equal(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout);
   assert.equal(out.ok, true);
-  assert.equal(out.domains, 29);
+  assert.equal(out.domains, 30);
   assert.equal(out.coveredSources, out.sourceDomains);
   assert.ok(out.byStatus["http-api"] >= 10);
   assert.ok(out.errors.length === 0, out.errors.join("\n"));

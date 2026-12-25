@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-25",
+  "updatedAt": "2026-12-26",
   "note": "内部 React/Astro 系统接入清单（component-library-base-ui 5.1）。path 相对 finddata 工作区根；未接入条目不得标 done；status 只允许 adopted / pilot / planned。",
   "systems": [
     {
@@ -49,9 +49,9 @@
       "stack": "react",
       "framework": "vite-react",
       "tailwind": true,
-      "status": "pilot",
+      "status": "adopted",
       "owner": "zhengxin",
-      "sentinel": "planned:/sentinel/facet-components"
+      "sentinel": "/sentinel/facet-components"
     },
     {
       "repo": "fd-wire",

@@ -1,0 +1,47 @@
+{
+  "schema": "blueprint-evidence/v1",
+  "product": "facet-components",
+  "storyId": "us-fc-pilot-zhengxin",
+  "generatedAt": "2026-12-26T01:13:30+08:00",
+  "evidence": [
+    {
+      "storyId": "us-fc-pilot-zhengxin",
+      "scenarioId": "acc-fc-zx-1",
+      "kind": "verification",
+      "at": "2026-12-26T01:13:30+08:00",
+      "changeId": "component-library-pilot-zhengxin",
+      "repo": "fd-zhengxin",
+      "commit": "af2530ea23c1dec1394ea8fe985b23b445ab87c2",
+      "path": "fd-zhengxin@af2530e:web/package.json",
+      "command": "npm --prefix web run build",
+      "result": "exit 0; 362 modules transformed; facet-components 1.1.1 / facet-tokens 1.0.1 locked; index.css:2 facet-tokens/tokens.css before index.css:8 @theme",
+      "criteriaHash": "18ed202d344af341"
+    },
+    {
+      "storyId": "us-fc-pilot-zhengxin",
+      "scenarioId": "acc-fc-zx-2",
+      "kind": "verification",
+      "at": "2026-12-26T01:13:30+08:00",
+      "changeId": "component-library-pilot-zhengxin",
+      "repo": "fd-zhengxin",
+      "commit": "af2530ea23c1dec1394ea8fe985b23b445ab87c2",
+      "path": "fd-zhengxin@af2530e:web/src/pages/sentinel-facet-components.test.tsx",
+      "command": "npm --prefix web test -- src/pages/sentinel-facet-components.test.tsx",
+      "result": "exit 0; 1 test file passed, 4 tests passed (LoadingState/EmptyState/ErrorState + route not in main nav)",
+      "criteriaHash": "db44907e21a6b51d"
+    },
+    {
+      "storyId": "us-fc-pilot-zhengxin",
+      "scenarioId": "acc-fc-zx-3",
+      "kind": "verification",
+      "at": "2026-12-26T01:13:30+08:00",
+      "changeId": "component-library-pilot-zhengxin",
+      "repo": "fd-zhengxin",
+      "commit": "af2530ea23c1dec1394ea8fe985b23b445ab87c2",
+      "path": "fd-zhengxin@af2530e:web/src/pages/Workbench.tsx",
+      "command": "npm --prefix web run build && npm --prefix web test",
+      "result": "exit 0; build 362 modules; 4 test files / 37 tests passed; Workbench loading/error/noClaims use LoadingState/ErrorState/EmptyState; native input/onClick retained",
+      "criteriaHash": "785a935403827b44"
+    }
+  ]
+}

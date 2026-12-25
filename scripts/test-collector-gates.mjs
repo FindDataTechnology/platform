@@ -228,6 +228,7 @@ describe("runCollectorGates (with mocked exec)", () => {
     const exec = () => { throw new Error("should not be called"); };
     const result = await runCollectorGates({
       cwd: "/tmp/fake",
+      exists: () => true,
       biomeFiles: [],
       locales: false,
       exec,
@@ -251,6 +252,7 @@ describe("runCollectorGates (with mocked exec)", () => {
     };
     const result = await runCollectorGates({
       cwd: "/tmp/fake",
+      exists: () => true,
       biomeFiles: ["scripts/foo.mjs", "web/src/bar.ts"],
       locales: false,
       exec,
@@ -270,6 +272,7 @@ describe("runCollectorGates (with mocked exec)", () => {
     };
     const result = await runCollectorGates({
       cwd: "/tmp/fake",
+      exists: () => true,
       biomeFiles: ["scripts/foo.mjs"],
       locales: true,
       exec,
@@ -287,6 +290,7 @@ describe("runCollectorGates (with mocked exec)", () => {
     };
     const result = await runCollectorGates({
       cwd: "/tmp/fake",
+      exists: () => true,
       biomeFiles: ["scripts/foo.mjs"],
       locales: false,
       exec,
@@ -306,6 +310,7 @@ describe("runCollectorGates (with mocked exec)", () => {
     };
     const result = runCollectorGates({
       cwd: "/tmp/fake",
+      exists: () => true,
       biomeFiles: ["scripts/foo.mjs"],
       locales: false,
       exec,
@@ -326,6 +331,7 @@ describe("runCollectorGates (with mocked exec)", () => {
     };
     const result = await runCollectorGates({
       cwd: "/tmp/fake",
+      exists: () => true,
       biomeFiles: ["scripts/foo.mjs"],
       locales: true,
       exec,
@@ -351,6 +357,7 @@ describe("runCollectorGates (with mocked exec)", () => {
     };
     const result = await runCollectorGates({
       cwd: "/tmp/fake",
+      exists: () => true,
       biomeFiles: ["scripts/foo.mjs"],
       locales: true,
       exec,
@@ -367,6 +374,7 @@ describe("runCollectorGates (with mocked exec)", () => {
     };
     await runCollectorGates({
       cwd: "/custom/worktree",
+      exists: () => true,
       biomeFiles: ["scripts/foo.mjs"],
       locales: true,
       exec,
@@ -384,6 +392,7 @@ describe("runCollectorGates (with mocked exec)", () => {
     };
     await runCollectorGates({
       cwd: "/tmp/fake",
+      exists: () => true,
       biomeFiles: ["scripts/foo.mjs"],
       locales: true,
       exec,
@@ -399,6 +408,7 @@ describe("runCollectorGates (with mocked exec)", () => {
     try {
       await runCollectorGates({
         cwd: "/tmp/fake",
+      exists: () => true,
         biomeFiles: ["scripts/foo.mjs"],
         locales: true,
         exec,
@@ -412,6 +422,23 @@ describe("runCollectorGates (with mocked exec)", () => {
       assert.strictEqual(env?.SKIP_LINT_HOOK, undefined, "lint-changed.mjs:153 bypass must not reach the child");
       assert.strictEqual(env?.PATH, process.env.PATH, "scrubbing the bypass must not strip the rest of the env");
     }
+  });
+  test("repo without lint-changed.mjs: gate not_applicable, no spawn, not a red gate", () => {
+    // fd-zhengxin 等非 paas 接入仓没有 scripts/lint-changed.mjs。旧行为直接 node
+    // 缺失路径 → MODULE_NOT_FOUND → repo_gate_failed，实施卡交付留在工作树但卡已 done。
+    let called = false;
+    const exec = () => { called = true; return ""; };
+    const result = runCollectorGates({
+      cwd: "/tmp/fd-zhengxin-like",
+      biomeFiles: ["web/src/pages/Workbench.tsx"],
+      locales: false,
+      exec,
+      exists: () => false,
+    });
+    assert.strictEqual(result.ok, true);
+    assert.strictEqual(result.code, 0);
+    assert.strictEqual(called, false, "缺脚本不得 spawn node");
+    assert.ok(result.notApplicable?.some((x) => x.includes("lint-changed.mjs")), "必须显式记 not_applicable");
   });
 });
 
@@ -469,6 +496,7 @@ describe("commitDelivery repo gates", () => {
     const { exec, calls } = fakeDeliveryExec({ files, lintFails: true });
     const result = commitDelivery({
       cwd: "/tmp/fake-worktree",
+      exists: () => true,
       whitelist: files,
       gate: PASS_GATE,
       exec,
@@ -487,7 +515,7 @@ describe("commitDelivery repo gates", () => {
   test("clean code + locale delivery runs both gates then commits", () => {
     const files = ["scripts/first.mjs", "web/src/locales/en/common.json"];
     const { exec, calls } = fakeDeliveryExec({ files });
-    const result = commitDelivery({ cwd: "/tmp/fake-worktree", whitelist: files, gate: PASS_GATE, exec });
+    const result = commitDelivery({ cwd: "/tmp/fake-worktree", whitelist: files, gate: PASS_GATE, exec, exists: () => true });
     assert.strictEqual(result.committed, true);
     assert.strictEqual(result.sha, "abc1234");
     assert.strictEqual(calls.some((c) => c.cmd === "node" && c.args.join(" ").includes("lint-changed.mjs")), true);
@@ -498,7 +526,7 @@ describe("commitDelivery repo gates", () => {
   test("locale failure blocks commit", () => {
     const files = ["web/src/locales/en/common.json"];
     const { exec, calls } = fakeDeliveryExec({ files, localesFails: true });
-    const result = commitDelivery({ cwd: "/tmp/fake-worktree", whitelist: files, gate: PASS_GATE, exec });
+    const result = commitDelivery({ cwd: "/tmp/fake-worktree", whitelist: files, gate: PASS_GATE, exec, exists: () => true });
     assert.strictEqual(result.committed, false);
     assert.strictEqual(result.reason, "repo_gate_failed");
     assert.match(result.gateCommand, /check-locales\.js/);
@@ -506,10 +534,25 @@ describe("commitDelivery repo gates", () => {
     assert.strictEqual(calls.some((c) => c.cmd === "git" && c.args.includes("add")), false);
   });
 
+  test("code delivery in repo without lint-changed script commits (no false repo_gate_failed)", () => {
+    const files = ["web/src/pages/SentinelFacetComponents.tsx"];
+    const { exec, calls } = fakeDeliveryExec({ files });
+    const result = commitDelivery({
+      cwd: "/tmp/fd-zhengxin-like",
+      whitelist: files,
+      gate: PASS_GATE,
+      exec,
+      exists: () => false,
+    });
+    assert.strictEqual(result.committed, true, JSON.stringify(result));
+    assert.strictEqual(calls.some((c) => c.cmd === "node"), false, "missing lint script must not spawn node");
+    assert.strictEqual(calls.some((c) => c.cmd === "git" && c.args.includes("commit")), true);
+  });
+
   test("pure docs delivery runs no gate (negative control)", () => {
     const files = ["openspec/changes/x/proposal.md", "README.md"];
     const { exec, calls } = fakeDeliveryExec({ files });
-    const result = commitDelivery({ cwd: "/tmp/fake-worktree", whitelist: files, gate: PASS_GATE, exec });
+    const result = commitDelivery({ cwd: "/tmp/fake-worktree", whitelist: files, gate: PASS_GATE, exec, exists: () => true });
     assert.strictEqual(result.committed, true);
     assert.strictEqual(calls.some((c) => c.cmd === "node"), false);
     assert.strictEqual(calls.some((c) => c.cmd === "git" && c.args.includes("commit")), true);
@@ -522,7 +565,7 @@ describe("commitDelivery repo gates", () => {
   test("mid-merge with unresolved conflicts: merge verdict wins, gate never runs", () => {
     const files = ["lib/allowed.js"];
     const { exec, calls } = fakeDeliveryExec({ files, conflicted: true, mergeHead: true });
-    const result = commitDelivery({ cwd: "/tmp/fake-worktree", whitelist: files, gate: PASS_GATE, exec });
+    const result = commitDelivery({ cwd: "/tmp/fake-worktree", whitelist: files, gate: PASS_GATE, exec, exists: () => true });
     assert.strictEqual(result.committed, false);
     assert.strictEqual(result.reason, "merge_conflicts_unresolved");
     assert.strictEqual(calls.some((c) => c.cmd === "node"), false);

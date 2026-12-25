@@ -21,6 +21,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { catalogFromPacksDir } from "../../lib/capability-catalog.js";
+import { applyActiveCalibrationsToCard } from "../../lib/capability-calibration.js";
 import { resolveCapabilitySet } from "../../packages/facet-kernel/src/capability-assembly.js";
 import { resolveCapabilityProfile } from "../../packages/facet-kernel/src/capability-profile.js";
 import { createWorkEngine, createSessionHarnessExecutor, workError } from "../../packages/facet-kernel/src/work.js";
@@ -290,7 +291,7 @@ function resolveTickNow(flags, deps, ctx) {
 }
 
 async function cmdDeclare({ flags, deps = {} }) {
-  const card = readCardArg(typeof flags.card === "string" ? flags.card : null);
+  let card = readCardArg(typeof flags.card === "string" ? flags.card : null);
   const hasGoalFlag = flags.goal !== undefined;
   const hasProfileFlag = flags.profile !== undefined;
   if (hasGoalFlag && hasProfileFlag) throw usageError("--goal and --profile are mutually exclusive — pass one");
@@ -304,6 +305,16 @@ async function cmdDeclare({ flags, deps = {} }) {
   const now = resolveNow(flags, deps);
   const ctx = await buildContext({ flags, deps });
   try {
+    // Verification-system calibrations (capability-revisions/1 applied
+    // acceptanceGuide records) are consumed by every newly declared card:
+    // attached as card.verificationCalibrations and appended to llm-judged
+    // rubrics. No registered calibration → card unchanged.
+    const calibrated = applyActiveCalibrationsToCard(card, {
+      root: ctx.root,
+      env: deps.env ?? process.env,
+      home: deps.home ?? null,
+    });
+    card = calibrated.card;
     const task = ctx.engine.declare(card, { now });
     emit(deps, {
       ok: true,
@@ -323,6 +334,7 @@ async function cmdDeclare({ flags, deps = {} }) {
             ...(assembled.permissionDecisions ? { permissionDecisions: assembled.permissionDecisions } : {}),
           }
         : {}),
+      ...(calibrated.applied.length ? { verificationCalibrations: calibrated.applied } : {}),
     });
     return 0;
   } finally {

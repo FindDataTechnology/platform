@@ -1718,6 +1718,7 @@ export function commitDelivery({
   gate = null,
   ciPending = false,
   exec = execFileSync,
+  exists = existsSync,
 } = {}) {
   // GIT_* env poisoning defense (incident 2026-12-14: a manual probe with
   // GIT_DIR set made a TEST fixture's `git add -A` write into the real repo
@@ -1836,7 +1837,7 @@ export function commitDelivery({
       files: plan.files,
       hasBiome: existsSync(path.join(cwd, "node_modules", ".bin", "biome")),
     });
-    const gateRun = runCollectorGates({ cwd, biomeFiles: planGates.biomeFiles, locales: planGates.locales, exec });
+    const gateRun = runCollectorGates({ cwd, biomeFiles: planGates.biomeFiles, locales: planGates.locales, exec, exists });
     if (!gateRun.ok) {
       return { committed: false, reason: "repo_gate_failed", gateCommand: gateRun.failedCommand, gateOutput: gateRun.output, ...base };
     }
@@ -4665,15 +4666,20 @@ export function appendPreviousRoundConclusion(prompt, task) {
 /**
  * 预检 regate 的 pass 能不能直接把这张卡收成 done？
  *
- * merge 卡不能。它的判据是 `tide admit --change X`——admit 检查的是「别的卡全
- * done、门禁齐」，**不检查交付是否真进了 main**。2026-12-22 实测：steward 派发
- * 前预检在 worker worktree 上跑 admit 绿了，`bl-tide-eval-baseline--merge` 被记
- * done，而 `git merge-base --is-ancestor <交付> main` 当时是 1——交付根本没合进
- * main，账上却已是收口。merge 卡只允许由 steward 自己那一轮（它按 admit + 合并
- * 提交定 done）收口。
+ * 不只 merge 卡不能——岗位卡也不能：
+ *   - merge 卡（tide-steward）：判据是 `tide admit --change X`，admit 检查「别的卡全
+ *     done、门禁齐」，不检查交付是否真进了 main。2026-12-22 实测假 done。
+ *   - review/verify 等岗位卡（tide-reviewer / tide-verifier / tide-steward / …）：
+ *     岗位卡的交付是「这一岗的结论」（审核行 / verify 行 / 合并提交），命令型
+ *     acceptance 在当前树满足≠这一岗真的审过/验过。2026-12-25 实测
+ *     component-library-pilot-zhengxin 2.1/3.1 被预检短路成 done，没有起过审核/
+ *     验证会话，admit 缺的 review/verify 行永远没人产出。
+ * 只有实现卡（无声明 role，或 role=tide-implementer）的 acceptance 才是「树满足=做完」。
  */
-export function precheckMaySettle({ steward = false } = {}) {
-  return !steward;
+export function precheckMaySettle({ steward = false, role = null } = {}) {
+  if (steward) return false;
+  const clean = typeof role === "string" ? role.trim() : "";
+  return !clean || clean === "tide-implementer";
 }
 
 /**
@@ -7382,15 +7388,22 @@ for (const task of offeredNow) {
   // all-pass verdict settles the card done with real evidence; anything
   // else proceeds to a real turn.
   {
-    // Merge 卡的预检 regate 不能收口（见 precheckMaySettle）：admit 绿 ≠ 交付
-    // 已进 main，12-22 实测把 merge 卡假 done 过一次。它照常进 steward 回合。
+    // Merge 卡与审核/验证等岗位卡的预检 regate 不能收口（见 precheckMaySettle）：
+    // merge 卡 admit 绿 ≠ 交付已进 main；岗位卡的 acceptance 在树满足 ≠ 这一岗
+    // 真的审过/验过。两类都照常进各自 worker 回合。
     const steward = isStewardTask(task);
-    const pre = steward ? { ran: false, code: null } : runAutoRegate({ taskId: task.taskId, dbPath: path.resolve(dbPath), cwd: runCwd });
+    const precheckRole = autoRegateRoleOf({ taskRole: taskRoleOf(task), laneRole: ROLE_AGENTS[ROLE] ?? null });
+    const precheckBlocked = !precheckMaySettle({ steward, role: precheckRole });
+    const pre = precheckBlocked ? { ran: false, code: null } : runAutoRegate({ taskId: task.taskId, dbPath: path.resolve(dbPath), cwd: runCwd });
     const settledRow = pre.ran && pre.code === 0 ? getTask(task.taskId) : null;
-    if (settledRow?.status === "done" && precheckMaySettle({ steward })) {
+    if (settledRow?.status === "done" && !precheckBlocked) {
       console.log(`[tide-run-backlog] ${task.taskId}: 预检 regate 全过——acceptance 已在当前树满足，直接 done（不烧 worker 回合）`);
       recordTaskEvent(task.taskId, "task.prechecked_done", { detail: { via: "pre-dispatch regate", at: Date.now() } });
       continue;
+    }
+    if (precheckBlocked && precheckRole) {
+      // 留一行可观测：说明这张卡为什么不走预检收口（会正常派发）。
+      console.log(`[tide-run-backlog] ${task.taskId}: 岗位卡（role=${precheckRole}）不走预检收口——进真实 worker 回合`);
     }
     // ci-only-pending 不烧 worker（user 22:45：CI 判定应是统一的一个读者）：
     // 预检后最新 gate 仍只缺 ci ⇒ 卡等的是外部快照，不是工作量。开 worker
@@ -8012,6 +8025,15 @@ const dispatchOneCard = async (task) => {
         }
         if (!delivery.committed && (delivery.reason === "git_failed" || delivery.reason === "status_failed")) {
           console.error(`[tide-run-backlog] ${task.taskId}: ✗ 交付提交失败（${delivery.reason}）—— worktree 变更仍未进分支: ${delivery.error}`);
+        }
+        if (!delivery.committed && delivery.reason === "repo_gate_failed") {
+          const outTail = String(delivery.gateOutput ?? "").trim().split("\n").filter(Boolean).slice(-3).join(" | ");
+          console.error(`[tide-run-backlog] ${task.taskId}: ✗ 交付提交被 collector 仓门拒绝（${delivery.gateCommand ?? "?"}）—— worktree 变更仍未进分支${outTail ? `: ${outTail}` : ""}`);
+          try {
+            recordTaskEvent(task.taskId, "task.delivery_gate_failed", {
+              detail: { reason: "repo_gate_failed", command: delivery.gateCommand ?? null, outputTail: outTail || null },
+            });
+          } catch { /* 事件失败不阻塞 */ }
         }
         if (!delivery.committed && delivery.reason === "detached_head") {
           console.error(`[tide-run-backlog] ${task.taskId}: ✗ worktree 是 detached HEAD —— 不建交付提交（不挂在任何分支上的 commit 等于没交付）`);

@@ -17,8 +17,8 @@ const manifests = fs
   .sort()
   .map((f) => ({ file: f, raw: JSON.parse(fs.readFileSync(path.join(DIR, f), "utf8")) }));
 
-test("21 份服务清单全部通过校验，且每个领域都有非泛化的业务角色", () => {
-  assert.equal(manifests.length, 21);
+test("22 份服务清单全部通过校验，且每个领域都有非泛化的业务角色", () => {
+  assert.equal(manifests.length, 22);
   for (const { file, raw } of manifests) {
     const check = validateServiceManifest(raw);
     assert.equal(check.ok, true, `${file}: ${check.errors.join("；")}`);

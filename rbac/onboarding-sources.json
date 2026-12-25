@@ -293,6 +293,44 @@
       "framework": "fastapi",
       "roots": ["api/fd_wire_api"],
       "exclude": ["/health", "/healthz", "/api/version", "/.well-known/*", "/metrics", "/openapi.json", "/docs", "/redoc"]
+    },
+    {
+      "service": "law-bench",
+      "title": "良律工作台（法律事项工作台）API",
+      "description": "良律工作台事项、材料、审查运行、引证核验、导出、行业包、合规模块与技能模板 API 全量路由。",
+      "domain": "law-workbench",
+      "owner": "serious-text",
+      "baseUrlEnv": "LAW_BENCH_API_URL",
+      "repo": "law-bench-internal",
+      "framework": "fastapi",
+      "files": [
+        "src/web/app.py",
+        "src/web/public_app.py",
+        "src/web/auth/deps.py",
+        "src/web/routes/admin.py",
+        "src/web/routes/api.py",
+        "src/web/routes/asset_api.py",
+        "src/web/routes/asset_transfer.py",
+        "src/web/routes/auth.py",
+        "src/web/routes/authoring.py",
+        "src/web/routes/clauses.py",
+        "src/web/routes/console.py",
+        "src/web/routes/contract_context.py",
+        "src/web/routes/contracts.py",
+        "src/web/routes/dashboard.py",
+        "src/web/routes/distribution.py",
+        "src/web/routes/generation.py",
+        "src/web/routes/law_catalog.py",
+        "src/web/routes/law_info.py",
+        "src/web/routes/pages.py",
+        "src/web/routes/promotion.py",
+        "src/web/routes/public_overview.py",
+        "src/web/routes/review.py",
+        "src/web/routes/samples.py",
+        "src/web/routes/search.py",
+        "src/web/routes/workspace.py"
+      ],
+      "exclude": ["/health", "/healthz", "/metrics", "/.well-known/*", "/openapi.json", "/docs", "/redoc"]
     }
   ]
 }

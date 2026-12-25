@@ -142,3 +142,10 @@ test("main() wires capability-loop patrol best-effort (failure only warns, never
   assert.match(src, /tide drive: capability-loop 修订草稿 → \$\{cl\.lines\.join\("; "\)\}/);
   assert.match(src, /tide drive: capability-loop patrol failed \(best-effort\): \$\{e\.message\}/);
 });
+test("main() wires capability-loop self-iteration tick best-effort with policy gated auto-apply", () => {
+  const src = readFileSync(DRIVE, "utf8");
+  assert.match(src, /import \{ runCapabilityLoopTick \} from "\.\.\/lib\/capability-loop-tick\.js"/);
+  assert.match(src, /const ct = runCapabilityLoopTick\(\{ dryRun, env: process\.env, now: Date\.now\(\) \}\)/);
+  assert.match(src, /tide drive: capability-loop 自迭代 → applied=\$\{ct\.autoApply\.applied\.length\}/);
+  assert.match(src, /tide drive: capability-loop tick failed \(best-effort\): \$\{e\.message\}/);
+});

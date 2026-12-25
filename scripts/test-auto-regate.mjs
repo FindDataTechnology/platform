@@ -226,21 +226,41 @@ test("runAutoRegate: the REAL child reads the pinned ledger and records task.gat
   }
 });
 
-// ── merge 卡不许被预检 regate 假收口（2026-12-22 tide-eval-baseline 实测）────
-test("precheckMaySettle: merge 卡永不由预检收口；普通卡可以", () => {
+// ── merge / 审核 / 验证岗位卡不许被预检 regate 假收口 ──────────────────────
+test("precheckMaySettle: merge 与岗位卡永不由预检收口；实现卡可以", () => {
   // merge 卡的判据是 admit，admit 绿只说明「别的卡全 done」，不说明交付进了
   // main。12-22 实测：预检在 worker worktree 上跑 admit 绿 → merge 卡 done，
   // 而交付根本没合进 main。
   assert.equal(precheckMaySettle({ steward: true }), false, "merge 卡的预检 pass 不得直接 done");
-  assert.equal(precheckMaySettle({ steward: false }), true, "普通卡预检全过照常直接 done");
-  assert.equal(precheckMaySettle(), true, "缺省不是 merge");
-  // 接线钉子：预检块必须先问 isStewardTask 而且 steward 卡跳过 runAutoRegate。
+  // 岗位卡（review/verify/...）的交付是结论行，不是「acceptance 命令在树满足」。
+  // 12-25 component-library-pilot-zhengxin 实测 2.1/3.1 被预检短路成 done，
+  // 没起过审核/验证会话，admit 缺的 review/verify 行没人产出。
+  assert.equal(precheckMaySettle({ steward: false, role: "tide-reviewer" }), false, "审核卡不得预检收口");
+  assert.equal(precheckMaySettle({ steward: false, role: "tide-verifier" }), false, "验证卡不得预检收口");
+  assert.equal(precheckMaySettle({ steward: false, role: "tide-steward" }), false, "合并岗不得预检收口");
+  assert.equal(precheckMaySettle({ steward: false, role: "tide-implementer" }), true, "实现卡预检全过照常直接 done");
+  assert.equal(precheckMaySettle({ steward: false, role: null }), true, "无声明角色（legacy 实现卡）照常直接 done");
+  assert.equal(precheckMaySettle({ steward: false }), true, "缺省不是 merge/岗位卡");
+  assert.equal(precheckMaySettle(), true, "缺省不是 merge/岗位卡");
+  // 接线钉子：预检块必须按角色判定跳过 runAutoRegate。
   const src = readFileSync(RUNNER, "utf8");
   const block = src.indexOf("const steward = isStewardTask(task);");
   assert.ok(block > 0, "预检块必须按 isStewardTask 分流");
   assert.ok(
-    src.indexOf("steward ? { ran: false, code: null } : runAutoRegate(", block) > block,
-    "steward 卡不得跑预检 regate（它的 pass 没有收口资格）",
+    src.indexOf("const precheckRole = autoRegateRoleOf({ taskRole: taskRoleOf(task), laneRole: ROLE_AGENTS[ROLE] ?? null });", block) > block,
+    "预检块必须解析岗位角色（卡声明优先，其次 lane role）",
+  );
+  assert.ok(
+    src.indexOf("const precheckBlocked = !precheckMaySettle({ steward, role: precheckRole });", block) > block,
+    "预检块必须用 precheckMaySettle({ steward, role }) 判定",
+  );
+  assert.ok(
+    src.indexOf("precheckBlocked ? { ran: false, code: null } : runAutoRegate(", block) > block,
+    "被挡岗位卡不得跑预检 regate（它的 pass 没有收口资格）",
+  );
+  assert.ok(
+    src.indexOf("if (settledRow?.status === \"done\" && !precheckBlocked)", block) > block,
+    "预检收口分支必须同时要求未被岗位卡挡住",
   );
 });
 

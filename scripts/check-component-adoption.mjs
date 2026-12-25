@@ -7,7 +7,7 @@
 //
 // 判据：
 //   1) 清单形状：必填字段、类型、path 唯一、status/stack 枚举、adopted 不能只是 planned 哨兵；
-//   2) 计数：18 系统 = react 13 + astro 5；status adopted 1 / pilot 3 / planned 14；
+//   2) 计数：18 系统 = react 13 + astro 5；status adopted 2 / pilot 2 / planned 14；
 //   3) --root 对拍：磁盘上发现但清单未登记 → missing-on-inventory；
 //      清单登记但磁盘没有 → missing-on-disk；栈不一致 → stack-mismatch。
 
@@ -26,7 +26,7 @@ const EXPECTED = {
   total: 18,
   react: 13,
   astro: 5,
-  status: { adopted: 1, pilot: 3, planned: 14 },
+  status: { adopted: 2, pilot: 2, planned: 14 },
 };
 const SKIP_DIRS = new Set([
   "node_modules",
