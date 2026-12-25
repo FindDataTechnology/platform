@@ -18,7 +18,7 @@
 
 ## Should-fix / 遗留
 
-- `3.2` 记录：后续走 OIDC 自动发布前，仍需在 npmjs 设置里注册 Trusted Publisher；`facet-tokens` 尚无对应发布 workflow（本次维护者 npm 发布会话已完成 1.0.0 首发，不阻塞本 change 收口）。
+- `3.2` 记录：Trusted Publisher 已于 2026-12-25 注册（FindDataTechnology/platform · facet-components-publish.yml · npm publish + npm stage publish，npm 页显示 Pending validation，需下次 tag 发布验证）；`facet-tokens` 尚无对应发布 workflow（本次维护者 npm 发布会话已完成 1.0.0 首发，不阻塞本 change 收口）。
 - `web/src/components/Sidebar.tsx` 仍有 `tiny-control` 基线收紧 hint（既存、与本 change 无关）。
 - 20 个其它系统真实迁移按 proposal 范围外，逐仓另立 change。
 
