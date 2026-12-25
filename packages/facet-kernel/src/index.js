@@ -41,6 +41,7 @@ export {
 export {
   CAPABILITY_ATTRIBUTION_SCHEMA,
   CAPABILITY_PROPOSALS_SCHEMA,
+  capabilityAttribution,
   proposeCapabilityRevisions,
 } from "./capability-attribution.js";
 export { createMemoryRoute, createHttpMemoryRoute } from "./memory.js";
