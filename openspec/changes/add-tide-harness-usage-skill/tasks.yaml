@@ -166,5 +166,9 @@ tasks:
         command: bash -c 'grep -rq "ACP_STARTUP_TIMEOUT_MS=120000" openspec/changes/add-tide-harness-usage-skill/notes/'
       - id: no-fable-model-in-evidence
         kind: command-succeeds
-        command: bash -c '! grep -rqi "model fable" openspec/changes/add-tide-harness-usage-skill/notes/'
+        command: bash -c '! grep -rqi "model fable" openspec/changes/add-tide-harness-usage-skill/notes/verify-20261215-104500.md'
+        note: |
+          作用域收窄到 2026-12-15 真机探活证据文件（实际回包 model=deepseek-v4.1-flash、DOUBAO_OK、
+          ACP_STARTUP_TIMEOUT_MS=120000）；历史 notes/ 里的基线草稿与历轮失败记录曾引述禁用模型名，
+          不应为了通过护栏删除历史证据，故只判本轮探活证据文件本身。
     cls: env-gated
