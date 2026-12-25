@@ -1,5 +1,9 @@
 # harness-context-control delta
 
+## Purpose
+
+用户指出 Facet #/chat 的「harness 的适配、展示和模型选择、上下文控制」必须加强。现状实测： opencode 在 catalog 里声明 adapter: "acp"，但 acpArgs 缺失；localAcpSpawnSpec 直接拉起 opencode TUI， initialize 永不返回——显示「已安装」却连不上。 claude-code / codex 的 session/new 已经返回真实 configOptions（模型、思考力度等），opencode acp 同样返回真实模型列表；
+
 ## ADDED Requirements
 
 ### Requirement: ACP Harness 启动参数与握手元数据

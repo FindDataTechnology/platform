@@ -1,6 +1,9 @@
-# infra-observability delta
+# infra-observability Specification
 
-## ADDED Requirements
+## Purpose
+用户指出知库、永忆、RBAC、MCP、Skills、Packs 已是平台基础设施层，在 Facet 里「应该有很好的观察和管理」， 并且「我必须要看到这些，才能确信 agent 也能看到这些」。现状是六层各有读面但没有统一观测： 人类无法一处确认状态，未配置/空/读不到混在一起，MCP 目录缺工具快照时还会显示 0，Agent 也无法直接读取同一份事实。
+
+## Requirements
 
 ### Requirement: 六层基础设施聚合快照
 
