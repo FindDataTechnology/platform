@@ -181,6 +181,124 @@ test("real repo packs: tide-guide declarations produce the intended snapshot", a
   assert.ok(doc.capabilitySet.budget.usedTokens <= doc.capabilitySet.budget.maxTokens);
 });
 
+test("resolve --principal/--rbac-policies: decisions from lib/rbac-decision.js grant or refuse declared permissions", async () => {
+  const packsDir = tempPacks();
+  const policyDir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-capability-rbac-"));
+  const allowFile = path.join(policyDir, "allow.json");
+  fs.writeFileSync(
+    allowFile,
+    JSON.stringify({
+      policies: [
+        {
+          id: "p-demo-admin",
+          principal: { kind: "agent", id: "demo" },
+          resource: "capability:demo.admin",
+          actions: ["call"],
+          effect: "allow",
+          mode: "enforce",
+        },
+      ],
+    }),
+  );
+  const denyFile = path.join(policyDir, "deny.json");
+  fs.writeFileSync(
+    denyFile,
+    JSON.stringify([
+      {
+        id: "p-demo-admin-deny",
+        principal: { kind: "agent", id: "demo" },
+        resource: "capability:demo.admin",
+        actions: ["call"],
+        effect: "deny",
+        mode: "enforce",
+      },
+    ]),
+  );
+
+  // no RBAC flags → output shape unchanged (no permissionDecisions key)
+  const plain = capture();
+  assert.equal(await capabilityMain(["resolve", "--packs-dir", packsDir, "--goal", "来了一个新需求，要切权限"], plain.deps), 0);
+  assert.equal("permissionDecisions" in lastJson(plain.out.log), false);
+
+  // allow → demo.admin granted → gate atom selected; decisions recorded
+  const allowed = capture();
+  const code = await capabilityMain(
+    ["resolve", "--packs-dir", packsDir, "--goal", "来了一个新需求，要切权限", "--role", "planner", "--principal", "agent:demo", "--rbac-policies", allowFile],
+    allowed.deps,
+  );
+  assert.equal(code, 0);
+  const allowDoc = lastJson(allowed.out.log);
+  assert.deepEqual(allowDoc.capabilitySet.selected.map((s) => s.id), ["demo-pack:alpha", "demo-pack:gate"]);
+  assert.deepEqual(allowDoc.permissionDecisions, [
+    { permission: "demo.admin", verdict: "allow", decision: true, reason: "命中 allow 策略 p-demo-admin", policyId: "p-demo-admin", mode: "enforce" },
+  ]);
+
+  // deny → gate atom excluded(permission), decision proves why
+  const denied = capture();
+  const code2 = await capabilityMain(
+    ["resolve", "--packs-dir", packsDir, "--goal", "来了一个新需求，要切权限", "--role", "planner", "--principal", "agent:demo", "--rbac-policies", denyFile],
+    denied.deps,
+  );
+  assert.equal(code2, 0);
+  const denyDoc = lastJson(denied.out.log);
+  assert.deepEqual(denyDoc.capabilitySet.selected.map((s) => s.id), ["demo-pack:alpha"]);
+  assert.equal(denyDoc.capabilitySet.excluded[0].id, "demo-pack:gate");
+  assert.equal(denyDoc.capabilitySet.excluded[0].reason, "permission");
+  assert.equal(denyDoc.permissionDecisions.length, 1);
+  assert.equal(denyDoc.permissionDecisions[0].verdict, "deny");
+  assert.equal(denyDoc.permissionDecisions[0].policyId, "p-demo-admin-deny");
+  assert.equal(denyDoc.permissionDecisions[0].decision, false);
+
+  // static --allow-permission unions with RBAC decisions (deny via RBAC still granted by explicit flag)
+  const unioned = capture();
+  const code3 = await capabilityMain(
+    ["resolve", "--packs-dir", packsDir, "--goal", "来了一个新需求，要切权限", "--role", "planner", "--principal", "agent:demo", "--rbac-policies", denyFile, "--allow-permission", "demo.admin"],
+    unioned.deps,
+  );
+  assert.equal(code3, 0);
+  assert.deepEqual(lastJson(unioned.out.log).capabilitySet.selected.map((s) => s.id), ["demo-pack:alpha", "demo-pack:gate"]);
+
+  // catalog without declared permissions → zero decisions, no error
+  const bareDir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-capability-bare-"));
+  writePack(bareDir, "bare-pack", { skills: [{ name: "solo", description: "无权限技能" }] }, { solo: "s".repeat(90) });
+  const bare = capture();
+  assert.equal(
+    await capabilityMain(["resolve", "--packs-dir", bareDir, "--goal", "随便", "--principal", "agent:demo", "--rbac-policies", allowFile], bare.deps),
+    0,
+  );
+  assert.deepEqual(lastJson(bare.out.log).permissionDecisions, []);
+});
+
+test("resolve RBAC flags fail closed: half flags → USAGE, bad principal → USAGE, bad/missing policy file → INVALID_POLICY", async () => {
+  const packsDir = tempPacks();
+  const policyDir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-capability-rbac-err-"));
+  const validFile = path.join(policyDir, "ok.json");
+  fs.writeFileSync(validFile, JSON.stringify([]));
+  const invalidFile = path.join(policyDir, "invalid.json");
+  fs.writeFileSync(invalidFile, JSON.stringify({ policies: [{ id: "x", principal: { kind: "agent", id: "demo" }, resource: "capability:demo.admin", actions: ["fly"], effect: "allow" }] }));
+  const notJsonFile = path.join(policyDir, "notjson.json");
+  fs.writeFileSync(notJsonFile, "{not json");
+  const missingFile = path.join(policyDir, "missing.json");
+
+  const half = capture();
+  assert.equal(await capabilityMain(["resolve", "--packs-dir", packsDir, "--goal", "x", "--principal", "agent:demo"], half.deps), 2);
+  assert.equal(lastJson(half.out.error).error.code, "USAGE");
+
+  const badPrincipal = capture();
+  assert.equal(
+    await capabilityMain(["resolve", "--packs-dir", packsDir, "--goal", "x", "--principal", "robot:demo", "--rbac-policies", validFile], badPrincipal.deps),
+    2,
+  );
+  assert.equal(lastJson(badPrincipal.out.error).error.code, "USAGE");
+
+  for (const file of [invalidFile, notJsonFile, missingFile]) {
+    const run = capture();
+    const code = await capabilityMain(["resolve", "--packs-dir", packsDir, "--goal", "x", "--principal", "agent:demo", "--rbac-policies", file], run.deps);
+    assert.equal(code, 1, `expected exit 1 for ${path.basename(file)}`);
+    assert.equal(lastJson(run.out.error).error.code, "INVALID_POLICY", `expected INVALID_POLICY for ${path.basename(file)}`);
+  }
+});
+
 test("facet.js early interception serves `facet capability` end-to-end", () => {
   const res = spawnSync(
     process.execPath,
