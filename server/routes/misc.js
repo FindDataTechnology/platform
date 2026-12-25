@@ -11,6 +11,7 @@ import fs from "node:fs";
 import express from "express";
 import { WEB_DIST } from "../context.js";
 import { applySpaHeaders, SHELL_CACHE_CONTROL } from "../../lib/spa-static-headers.js";
+import { sendDomainsCatalog } from "../../lib/domains-catalog.js";
 import { authorizationPolicy } from "../../lib/agent-authorization.js";
 import { storeDir } from "../../paths.js";
 import { publicError, redactDetail } from "../../lib/error-redaction.js";
@@ -1253,6 +1254,11 @@ export function registerStaticAndFallback(ctx) {
     res.sendFile(path.join(PROJECT_ROOT, "resources", "chart-assets", "echarts.min.js"), {
       headers: { "cache-control": "public, max-age=31536000, immutable" },
     });
+  });
+  // Domain solution catalog: runtime-mounted file wins so catalog updates ship
+  // without rebuilding this image; bundled web/dist copy is the dev fallback.
+  app.get("/domains.json", (_req, res) => {
+    sendDomainsCatalog(res, { fallbackFile: path.join(WEB_DIST, "domains.json") });
   });
   // Cache posture (openspec: harden-spa-shell-resilience): shell revalidates,
   // hashed assets live forever — same leaf module the gateway uses, so the

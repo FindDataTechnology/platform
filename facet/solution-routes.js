@@ -4,20 +4,15 @@
 // Install state queries the facet's packs.db for active subscriptions.
 
 import path from "node:path";
-import fs from "node:fs";
 import { Router } from "express";
 import { openFacetDatabase } from "../lib/facet-pg-store.js";
+import { readDomainsCatalogText } from "../lib/domains-catalog.js";
 
-function loadDomains(distDir) {
-  const file = path.join(distDir, "domains.json");
-  if (!fs.existsSync(file)) return [];
-  try {
-    const raw = fs.readFileSync(file, "utf8");
-    const data = JSON.parse(raw);
-    return Array.isArray(data?.domains) ? data.domains : [];
-  } catch {
-    return [];
-  }
+// Read per request: DOMAINS_CATALOG_FILE (runtime mount) overrides the bundled
+// dist file, so catalog edits take effect without restarting FACET.
+function loadDomains(fallbackFile) {
+  const catalog = readDomainsCatalogText({ fallbackFile });
+  return Array.isArray(catalog?.data?.domains) ? catalog.data.domains : [];
 }
 
 function findDomain(domains, id) {
@@ -36,13 +31,10 @@ function findDomain(domains, id) {
 export function registerSolutionRoutes(app, { resolveUser, dataRoot, webDist }) {
   const router = Router();
 
-  // Load domains once at startup (static build artifact, no hot reload needed).
-  // domains.json ships with the SPA bundle at FACET_WEB_DIST — dataRoot is the
-  // PVC and has no web/ subtree, so keying off dataRoot made every lookup 404
-  // on the real deployment while fixture-based tests stayed green.
-  const domains = loadDomains(
-    webDist || path.join(dataRoot, "web", "dist"),
-  );
+  // Fallback is the bundled FACET SPA file; a DOMAINS_CATALOG_FILE runtime
+  // mount (shared with platform) takes precedence and is re-read per request.
+  const fallbackFile = path.join(webDist || path.join(dataRoot, "web", "dist"), "domains.json");
+  const domains = loadDomains(fallbackFile);
 
   let packsDb = null;
   try {
@@ -54,7 +46,7 @@ export function registerSolutionRoutes(app, { resolveUser, dataRoot, webDist }) 
   // ── GET /api/solutions/:id ──────────────────────────────────────────────────
   // Anonymous read: returns domain detail by id from domains.json.
   router.get("/:id", (req, res) => {
-    const domain = findDomain(domains, req.params.id);
+    const domain = findDomain(loadDomains(fallbackFile), req.params.id);
     if (!domain) {
       return res.status(404).json({ error: "domain not found" });
     }
@@ -69,7 +61,7 @@ export function registerSolutionRoutes(app, { resolveUser, dataRoot, webDist }) 
       return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
     }
 
-    const domain = findDomain(domains, req.params.id);
+    const domain = findDomain(loadDomains(fallbackFile), req.params.id);
     if (!domain) {
       return res.status(404).json({ error: "domain not found" });
     }
