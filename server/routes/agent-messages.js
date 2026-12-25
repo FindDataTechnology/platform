@@ -43,8 +43,11 @@ export function registerAgentMessageRoutes(app, ctx = {}) {
 
   // Requester address for audit fields: user:<email> when authenticated,
   // user:owner on an auth-off host (same posture as /api/inbox).
+  // facet 的口径是 ctx.resolveUser(req)（不写 req.user）；只认 req.user 会把
+  // reply 的 from 弄成 null → invalid_address（本地 /comm 实测 400，2026-12-25）。
   function actor(req) {
-    if (req.user?.email) return `user:${req.user.email}`;
+    const user = req.user ?? (typeof ctx.resolveUser === "function" ? ctx.resolveUser(req) : null);
+    if (user?.email) return `user:${user.email}`;
     if (ctx?.authEnabled) return null;
     return "user:owner";
   }
