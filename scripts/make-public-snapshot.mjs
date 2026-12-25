@@ -126,6 +126,11 @@ const EXCLUDE_PATHS = new Set([
   "scripts/probe-crawl-render-parity.mjs",
   "scripts/test-crawl-render-parity.mjs",
   "scripts/test-edge-entry-probe.mjs",
+  // ops-controlplane-ha (2026-12-26 7cdc3ec863): 控制面 HA 运行手册/规格/测试
+  // 含 tailnet IP、集群节点名和私有仓路径；同 registry-maintenance 一类。
+  "docs/runbooks/control-plane-ha.md",
+  "openspec/specs/ops-controlplane-ha/spec.md",
+  "scripts/test-check-control-plane-ha.mjs",
   // internal ops artifacts
   "docs/vertical-packs.md", // market-registration runbook (internal registry)
   // yongyi 公开面脱敏善后（820cfc9d）：真源在私有仓，这两份仍带 tailnet/公网 IP
