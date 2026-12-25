@@ -5707,7 +5707,8 @@
           "instructionsLabel": "Consignes supplémentaires (facultatif)",
           "instructionsPlaceholder": "ex. Concentre-toi sur le risque contractuel ; commence les conclusions par « Conclusion suggérée : »",
           "noAgent": "Aucun siège d’agent actif dans ce sujet. Invitez d’abord un agent dans la salle.",
-          "sourcesRequired": "Choisissez au moins une source de messages"
+          "sourcesRequired": "Choisissez au moins une source de messages",
+          "archivedPaused": "Le sujet est archivé : les abonnements automatiques sont en pause et reprennent après sa réouverture."
         },
         "edit": "Modifier",
         "editTitle": "Modifier les informations du sujet",
@@ -5719,7 +5720,13 @@
       },
       "pageTitle": "Zhiyu · Sujets",
       "pinImportant": "Marquer comme important",
-      "unpinImportant": "Retirer le marquage important"
+      "unpinImportant": "Retirer le marquage important",
+      "filters": {
+        "label": "Filtres",
+        "pinnedOnly": "Épinglés seulement",
+        "clearTag": "Retirer l’étiquette",
+        "clearFilters": "Effacer les filtres"
+      }
     }
   },
   "plugins": {

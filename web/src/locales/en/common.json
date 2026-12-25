@@ -5707,7 +5707,8 @@
           "instructionsLabel": "Extra instructions (optional)",
           "instructionsPlaceholder": "e.g. Focus on contract risk; start conclusions with “Suggested conclusion:”",
           "noAgent": "No active agent seat in this topic. Invite an agent into the room first.",
-          "sourcesRequired": "Select at least one message source"
+          "sourcesRequired": "Select at least one message source",
+          "archivedPaused": "Topic is archived: automatic subscriptions are paused and resume after reopening."
         },
         "edit": "Edit",
         "editTitle": "Edit topic info",
@@ -5719,7 +5720,13 @@
       },
       "pageTitle": "Zhiyu · Topics",
       "pinImportant": "Mark as important",
-      "unpinImportant": "Remove important mark"
+      "unpinImportant": "Remove important mark",
+      "filters": {
+        "label": "Filters",
+        "pinnedOnly": "Pinned only",
+        "clearTag": "Clear tag",
+        "clearFilters": "Clear filters"
+      }
     }
   },
   "plugins": {

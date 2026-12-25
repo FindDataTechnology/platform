@@ -5707,7 +5707,8 @@
           "instructionsLabel": "Instrucciones extra (opcional)",
           "instructionsPlaceholder": "p. ej. Céntrate en riesgo contractual; usa «Conclusión sugerida:»",
           "noAgent": "No hay asientos de agente activos en este tema. Invita primero un agente a la sala.",
-          "sourcesRequired": "Selecciona al menos una fuente de mensajes"
+          "sourcesRequired": "Selecciona al menos una fuente de mensajes",
+          "archivedPaused": "El tema está archivado: las suscripciones automáticas están pausadas y se reanudan al reabrirlo."
         },
         "edit": "Editar",
         "editTitle": "Editar información del tema",
@@ -5719,7 +5720,13 @@
       },
       "pageTitle": "Zhiyu · Temas",
       "pinImportant": "Marcar como importante",
-      "unpinImportant": "Quitar marca de importante"
+      "unpinImportant": "Quitar marca de importante",
+      "filters": {
+        "label": "Filtros",
+        "pinnedOnly": "Solo fijados",
+        "clearTag": "Quitar etiqueta",
+        "clearFilters": "Limpiar filtros"
+      }
     }
   },
   "plugins": {

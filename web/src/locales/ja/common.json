@@ -5707,7 +5707,8 @@
           "instructionsLabel": "追加指示（任意）",
           "instructionsPlaceholder": "例：契約リスクのみに注目し、結論は「推奨結論：」で始める",
           "noAgent": "この話題に在席中のエージェントがいません。先にルームへエージェントを招待してください。",
-          "sourcesRequired": "メッセージの来源を 1 つ以上選択してください"
+          "sourcesRequired": "メッセージの来源を 1 つ以上選択してください",
+          "archivedPaused": "トピックはアーカイブされています。自動サブスクリプションは一時停止中で、再開すると再開します。"
         },
         "edit": "編集",
         "editTitle": "トピック情報を編集",
@@ -5719,7 +5720,13 @@
       },
       "pageTitle": "智語 · トピック",
       "pinImportant": "重要としてピン留め",
-      "unpinImportant": "重要マークを解除"
+      "unpinImportant": "重要マークを解除",
+      "filters": {
+        "label": "フィルター",
+        "pinnedOnly": "ピン留めのみ",
+        "clearTag": "タグを解除",
+        "clearFilters": "フィルターをクリア"
+      }
     }
   },
   "plugins": {

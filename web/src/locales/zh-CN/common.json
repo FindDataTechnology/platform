@@ -5707,7 +5707,8 @@
           "instructionsLabel": "补充要求（可选）",
           "instructionsPlaceholder": "例如：只关注合同风险，结论用「建议结论：」开头",
           "noAgent": "本话题还没有在席智能体，请先邀请智能体进入房间。",
-          "sourcesRequired": "至少选择一种消息来源"
+          "sourcesRequired": "至少选择一种消息来源",
+          "archivedPaused": "话题已归档，自动订阅已暂停；重开话题后恢复。"
         },
         "edit": "编辑",
         "editTitle": "编辑话题信息",
@@ -5719,7 +5720,13 @@
       },
       "pageTitle": "智语 · 话题事项",
       "pinImportant": "设为重要",
-      "unpinImportant": "取消重要标记"
+      "unpinImportant": "取消重要标记",
+      "filters": {
+        "label": "筛选",
+        "pinnedOnly": "只看置顶",
+        "clearTag": "清除标签",
+        "clearFilters": "清除筛选"
+      }
     }
   },
   "plugins": {

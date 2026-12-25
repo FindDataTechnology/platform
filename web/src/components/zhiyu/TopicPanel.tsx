@@ -640,17 +640,7 @@ export function TopicPanel({
           </button>
           {isOwner ? (
             <>
-              {status !== "resolved" ? (
-                <button
-                  type="button"
-                  disabled={busy !== null}
-                  onClick={() => void patchStatus("resolved")}
-                  className="rounded border border-border px-2 py-1 text-[11px] text-foreground hover:bg-muted disabled:opacity-50"
-                  data-testid="zhiyu-topic-resolve"
-                >
-                  {t("zhiyu.topics.panel.resolve")}
-                </button>
-              ) : (
+              {status !== "open" ? (
                 <button
                   type="button"
                   disabled={busy !== null}
@@ -659,6 +649,16 @@ export function TopicPanel({
                   data-testid="zhiyu-topic-reopen"
                 >
                   {t("zhiyu.topics.panel.reopen")}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => void patchStatus("resolved")}
+                  className="rounded border border-border px-2 py-1 text-[11px] text-foreground hover:bg-muted disabled:opacity-50"
+                  data-testid="zhiyu-topic-resolve"
+                >
+                  {t("zhiyu.topics.panel.resolve")}
                 </button>
               )}
               {status !== "archived" ? (
@@ -1172,6 +1172,7 @@ export function TopicPanel({
           isOwner={isOwner}
           members={members}
           subscriptions={subscriptions}
+          archived={status === "archived"}
           onReload={load}
           onNote={setNote}
         />

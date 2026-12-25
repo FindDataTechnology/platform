@@ -639,9 +639,13 @@ export function registerZhiyuTopics(
 
   function pendingForSubscription(sub) {
     const room = store.roomGet(sub.roomId);
-    if (!room || room.kind !== "topic" || room.status !== "active") return { room: null, target: null, pending: [] };
+    if (!room || room.kind !== "topic" || room.status !== "active") return { room: null, target: null, pending: [], archived: false };
+    // Archived topics are deliberately quiet: automatic sweeps and manual runs
+    // stop consuming agent turns without moving the cursor, so reopening the
+    // topic resumes exactly where the subscription left off.
+    if ((room.topicStatus || "open") === "archived") return { room, target: null, pending: [], archived: true };
     const target = subscriptionTarget(room.id, sub.targetRef);
-    if (!target) return { room, target: null, pending: [] };
+    if (!target) return { room, target: null, pending: [], archived: false };
     const sources = new Set(Array.isArray(sub.sources) ? sub.sources : []);
     const rows = store.messagesAfter(room.id, sub.lastHandledSeq, { limit: 500 });
     const pending = rows.filter((m) => {
@@ -659,14 +663,15 @@ export function registerZhiyuTopics(
       }
       return true;
     });
-    return { room, target, pending };
+    return { room, target, pending, archived: false };
   }
 
   async function runSubscriptionOnce(raw, { manual = false } = {}) {
     const sub = store.subscriptionGet(raw.id) ?? store.subscriptionPublic(raw);
     if (!sub) return { triggered: false, reason: "not_found" };
-    const { room, target, pending } = pendingForSubscription(sub);
+    const { room, target, pending, archived } = pendingForSubscription(sub);
     if (!room) return { triggered: false, reason: "room_unavailable", subscription: sub };
+    if (archived) return { triggered: false, reason: "topic_archived", subscription: sub };
     if (!target) {
       const error = "target agent seat is not active in this topic";
       if (!manual && sub.lastStatus === "failed" && sub.lastError === error && sub.lastRunAt && Date.now() - sub.lastRunAt < 60_000) {
@@ -884,11 +889,12 @@ export function registerZhiyuTopics(
     if (!user) return rejectUnauthenticated(req, res);
     const wanted = String(req.query.status ?? "").trim();
     const q = String(req.query.q ?? "").trim().toLowerCase().slice(0, 120);
+    const tagFilter = String(req.query.tag ?? "").trim().toLowerCase().slice(0, 80);
+    const pinnedOnly = ["1", "true", "yes"].includes(String(req.query.pinned ?? "").trim().toLowerCase());
     let topics = store
       .roomListFor(user.email)
       .filter((r) => r.kind === "topic")
       .map(topicView);
-    if (wanted && wanted !== "all") topics = topics.filter((t) => (t.topicStatus || "open") === wanted);
     if (q) {
       // Match topic metadata AND message bodies / pinned conclusions. A
       // metadata hit survives without a message match; a message hit returns
@@ -922,7 +928,29 @@ export function registerZhiyuTopics(
         })
         .filter(Boolean);
     }
-    res.json({ ok: true, topics });
+    // Facets describe the search query's result set (before status/tag/pinned
+    // filters) so tab counts and tag chips stay useful while drilling down.
+    const statuses = { all: topics.length, open: 0, resolved: 0, archived: 0 };
+    const tagCounts = new Map();
+    for (const t of topics) {
+      const st = t.topicStatus || "open";
+      if (statuses[st] !== undefined) statuses[st] += 1;
+      for (const raw of t.tags || []) {
+        const key = String(raw).toLowerCase();
+        if (!key) continue;
+        if (!tagCounts.has(key)) tagCounts.set(key, { tag: String(raw), count: 0 });
+        tagCounts.get(key).count += 1;
+      }
+    }
+    const facets = {
+      statuses,
+      tags: [...tagCounts.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag)),
+      pinned: topics.filter((t) => Number(t.stats?.pinned ?? 0) > 0).length,
+    };
+    if (wanted && wanted !== "all") topics = topics.filter((t) => (t.topicStatus || "open") === wanted);
+    if (tagFilter) topics = topics.filter((t) => (t.tags || []).some((x) => String(x).toLowerCase() === tagFilter));
+    if (pinnedOnly) topics = topics.filter((t) => Number(t.stats?.pinned ?? 0) > 0);
+    res.json({ ok: true, topics, facets });
   });
 
   app.get("/api/zhiyu/topics/:id", (req, res) => {

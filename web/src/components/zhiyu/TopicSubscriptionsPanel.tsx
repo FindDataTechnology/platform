@@ -64,6 +64,7 @@ export function TopicSubscriptionsPanel({
   isOwner,
   members,
   subscriptions,
+  archived = false,
   onReload,
   onNote,
 }: {
@@ -71,6 +72,7 @@ export function TopicSubscriptionsPanel({
   isOwner: boolean;
   members: SubscriptionMember[];
   subscriptions: TopicSubscription[];
+  archived?: boolean;
   onReload: () => Promise<void>;
   onNote: (note: { kind: "ok" | "err"; text: string } | null) => void;
 }) {
@@ -200,6 +202,8 @@ export function TopicSubscriptionsPanel({
         });
       } else if (out.reason === "no_new_messages") {
         onNote({ kind: "ok", text: t("zhiyu.topics.panel.subs.noNewMessages") });
+      } else if (out.reason === "topic_archived") {
+        onNote({ kind: "ok", text: t("zhiyu.topics.panel.subs.archivedPaused") });
       } else {
         onNote({ kind: "err", text: out.reason || "not triggered" });
       }
@@ -249,6 +253,14 @@ export function TopicSubscriptionsPanel({
         <p className="mt-0.5 text-[11px] text-muted-foreground">{t("zhiyu.topics.panel.subs.hint")}</p>
       </div>
 
+      {archived ? (
+        <p
+          className="rounded border border-border bg-muted/40 px-2 py-1 text-[11px] text-muted-foreground"
+          data-testid="zhiyu-sub-archived-note"
+        >
+          {t("zhiyu.topics.panel.subs.archivedPaused")}
+        </p>
+      ) : null}
       {subscriptions.length === 0 ? (
         <p className="text-[11px] text-muted-foreground" data-testid="zhiyu-sub-empty">
           {t("zhiyu.topics.panel.subs.empty")}
@@ -327,7 +339,8 @@ export function TopicSubscriptionsPanel({
                   </button>
                   <button
                     type="button"
-                    disabled={busy !== null || !sub.enabled}
+                    disabled={busy !== null || !sub.enabled || archived}
+                    title={archived ? t("zhiyu.topics.panel.subs.archivedPaused") : undefined}
                     onClick={() => void runSubscription(sub)}
                     className="inline-flex min-h-7 items-center rounded border border-border px-2 py-1 text-[11px] text-foreground hover:bg-muted disabled:opacity-50"
                     data-testid={`zhiyu-sub-run-${sub.id}`}
