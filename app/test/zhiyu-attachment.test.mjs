@@ -74,7 +74,7 @@ test("the app room page calls the shared machine and this transport", async () =
 
 test("the seam is OFF unless the env var is set", () => {
   assert.equal(e2eAttachmentPath({}), null);
-  assert.equal(e2eAttachmentPath({ EXPO_PUBLIC_E2E_ATTACHMENT: "   " }), null, "whitespace is not a path");
+  assert.equal(e2eAttachmentPath({ EXPO_PUBLIC_E2E_ATTACHMENT: "   " }), null, "whitespace is not a fixture name");
 });
 
 test("the seam returns exactly the configured path", () => {
@@ -91,5 +91,14 @@ test("an e2e picked file is a plain text fixture with a real name", () => {
 test("the page takes the seam only when it is set (production keeps the picker)", async () => {
   const page = await readFile(path.join(ROOT, "src", "app", "(tabs)", "zhiyu", "[roomId].tsx"), "utf8");
   assert.match(page, /e2eAttachmentPath\(\)/, "asks the seam");
+  assert.match(page, /materializeE2eAttachment/, "turns the seam into an app-owned file");
   assert.match(page, /DocumentPicker\.getDocumentAsync/, "and keeps the real picker as the fallback");
+});
+
+test("the e2e fixture lives in the app cache, not an adb-owned path the sandbox cannot read", async () => {
+  const fixture = await readFile(path.join(ROOT, "src", "lib", "e2e-attachment-fixture.ts"), "utf8");
+  assert.match(fixture, /from "expo-file-system"/, "uses the bundled file-system module");
+  assert.match(fixture, /Paths\.cache/, "writes inside the app sandbox cache");
+  assert.match(fixture, /\.create\(\)/, "creates the file");
+  assert.match(fixture, /\.write\(/, "writes the fixture content");
 });

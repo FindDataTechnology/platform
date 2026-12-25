@@ -44,7 +44,8 @@ import {
 } from "@platform/core";
 import { palette } from "@/components/palette";
 import { useExpoVoiceRecorder } from "@/lib/recorder-expo";
-import { e2eAttachmentPath, e2ePickedFile } from "@/lib/room-attachment-transport";
+import { e2eAttachmentPath } from "@/lib/room-attachment-transport";
+import { materializeE2eAttachment } from "@/lib/e2e-attachment-fixture";
 import { getRoom, mintHandoff, sendMessage, uploadRoomAttachment, type ZhiyuMemberRow, type ZhiyuRoomSummary } from "@/lib/zhiyu-api";
 
 const HANDOFFS = ["private_window", "invite", "subscription"] as const;
@@ -139,11 +140,12 @@ export default function ZhiyuRoomScreen() {
   // dependency; the state machine and card model are the shared ones.
   const pickFile = useCallback(async () => {
     // The Android chooser is a separate process's UI, which Maestro cannot
-    // drive — so the CI build points the seam at a bundled file. Production
-    // never sets EXPO_PUBLIC_E2E_ATTACHMENT and takes the real picker.
+    // drive — so the CI build turns on the seam, which writes a fixture into
+    // our own cache and returns it. Production never sets the env var and
+    // takes the real picker.
     const fixture = e2eAttachmentPath();
     const asset = fixture
-      ? e2ePickedFile(fixture)
+      ? materializeE2eAttachment(fixture)
       : await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false }).then((p) =>
           p.canceled || !p.assets?.[0] ? null : { uri: p.assets[0].uri, name: p.assets[0].name, size: p.assets[0].size ?? undefined, mimeType: p.assets[0].mimeType ?? undefined },
         );
