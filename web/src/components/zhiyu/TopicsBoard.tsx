@@ -255,7 +255,9 @@ export function TopicsBoard() {
                             }`}
                           >
                             {topic.match.pinned
-                              ? t("zhiyu.topics.match.pinned")
+                              ? topic.match.pinKind === "important"
+                                ? t("zhiyu.topics.match.important")
+                                : t("zhiyu.topics.match.pinned")
                               : t(`zhiyu.topics.match.kind.${topic.match.kind === "human" ? "human" : "agent"}`)}
                           </span>
                           <span>{t("zhiyu.topics.match.meta", { seq: topic.match.seq, count: topic.match.count })}</span>

@@ -576,12 +576,12 @@ export function ZhiyuRoomPage() {
   const isOwner = Boolean(room && me && room.ownerEmail === me.ref);
   const active = room?.status === "active";
   const isTopic = room?.kind === "topic";
-  const togglePin = async (row: StreamRow) => {
+  const togglePin = async (row: StreamRow, kind: "conclusion" | "important" = "conclusion") => {
     try {
       const out = await jcall<{ message: StreamRow }>(
         "POST",
         `/api/zhiyu/topics/${roomId}/messages/${row.seq}/pin`,
-        { pinned: !row.pinned },
+        row.pinned ? { pinned: false } : { pinned: true, kind },
       );
       setRows((prev) =>
         prev.map((r) =>
@@ -1225,15 +1225,33 @@ export function ZhiyuRoomPage() {
                       <button
                         type="button"
                         data-testid={`zy-pin-${row.seq}`}
-                        onClick={() => void togglePin(row)}
+                        onClick={() => void togglePin(row, "conclusion")}
                         className={`text-xs underline-offset-2 hover:underline ${
                           row.kind === "agent"
                             ? "text-muted-foreground hover:text-foreground"
                             : "text-chat-user-bubble-foreground/65 hover:text-chat-user-bubble-foreground"
                         }`}
                       >
-                        {row.pinned ? t("zhiyu.topics.unpin") : t("zhiyu.topics.pin")}
+                        {row.pinned
+                          ? row.pinKind === "important"
+                            ? t("zhiyu.topics.unpinImportant")
+                            : t("zhiyu.topics.unpin")
+                          : t("zhiyu.topics.pin")}
                       </button>
+                      {!row.pinned ? (
+                        <button
+                          type="button"
+                          data-testid={`zy-pin-important-${row.seq}`}
+                          onClick={() => void togglePin(row, "important")}
+                          className={`text-xs underline-offset-2 hover:underline ${
+                            row.kind === "agent"
+                              ? "text-muted-foreground hover:text-foreground"
+                              : "text-chat-user-bubble-foreground/65 hover:text-chat-user-bubble-foreground"
+                          }`}
+                        >
+                          {t("zhiyu.topics.pinImportant")}
+                        </button>
+                      ) : null}
                     </div>
                   ) : null}
                   {row.meta?.attachment ? (
@@ -1307,7 +1325,13 @@ export function ZhiyuRoomPage() {
         </header>
 
         {isTopic ? (
-          <TopicPanel roomId={roomId} isOwner={isOwner} refreshKey={topicVersion} onJumpToSeq={jumpToSeq} />
+          <TopicPanel
+            roomId={roomId}
+            isOwner={isOwner}
+            refreshKey={topicVersion}
+            onJumpToSeq={jumpToSeq}
+            onTopicUpdated={() => void load()}
+          />
         ) : null}
 
         {error && <div className="mx-4 mt-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}

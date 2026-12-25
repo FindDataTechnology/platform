@@ -920,6 +920,70 @@ await test("topic search across messages/conclusions + subscription keyword filt
   }
 });
 
+await test("topic metadata edit + important pin + markdown export", async () => {
+  const gw = await bootGateway({ openConnectorUrl: fake.base });
+  try {
+    const created = await gw.post("/api/zhiyu/topics", {
+      title: "合同台账",
+      tags: "合同",
+      refs: "doc:1",
+      description: "背景：合同台账需要长期维护。",
+    });
+    assert(created.status === 200, `topic create failed: ${created.status}`);
+    const roomId = created.json.topic.id;
+    const posted = await gw.post(`/api/zhiyu/rooms/${roomId}/messages`, { content: "重要：周五交付合同终稿。" });
+    assert(posted.status === 200, "post failed");
+    const seq = posted.json.message.seq;
+
+    const pin = await gw.post(`/api/zhiyu/topics/${roomId}/messages/${seq}/pin`, { pinned: true, kind: "important" });
+    assert(pin.status === 200 && pin.json.message.pinned === true, "important pin failed");
+    assert(pin.json.message.pinKind === "important", `expected important pinKind, got ${pin.json.message.pinKind}`);
+    assert(pin.json.conclusions.length === 1 && pin.json.conclusions[0].pinKind === "important", "conclusions should carry important kind");
+
+    const patch = await gw.patch(`/api/zhiyu/topics/${roomId}`, {
+      title: "合同台账（第五轮）",
+      tags: "合同, 回款",
+      refs: "doc:2\nchange:zhiyu-topics-5",
+    });
+    assert(patch.status === 200, `topic patch failed: ${patch.status}`);
+    assert(patch.json.topic.title === "合同台账（第五轮）", "title edit failed");
+    assert(JSON.stringify(patch.json.topic.tags) === JSON.stringify(["合同", "回款"]), `tags edit failed: ${JSON.stringify(patch.json.topic.tags)}`);
+    assert(JSON.stringify(patch.json.topic.refs) === JSON.stringify(["doc:2", "change:zhiyu-topics-5"]), `refs edit failed: ${JSON.stringify(patch.json.topic.refs)}`);
+    const msgs = await gw.get(`/api/zhiyu/rooms/${roomId}/messages`);
+    assert(msgs.json.messages.some((m) => m.meta?.event === "topic_updated" && (m.meta?.changed || []).includes("title")), "topic_updated event missing title change");
+
+    const searched = await gw.get("/api/zhiyu/topics?q=" + encodeURIComponent("周五交付"));
+    const hit = searched.json.topics.find((t) => t.id === roomId);
+    assert(hit?.match?.pinned === true && hit.match.pinKind === "important" && hit.match.seq === seq, `important hit wrong: ${JSON.stringify(hit?.match)}`);
+
+    const exp = await fetch(`${gw.base}/api/zhiyu/topics/${roomId}/export`, { headers: { "x-user": "owner@x" } });
+    assert(exp.status === 200, `export status ${exp.status}`);
+    const expJson = await exp.json();
+    assert(expJson.ok === true && expJson.format === "markdown", "export metadata wrong");
+    assert(expJson.filename.endsWith(".md") && expJson.filename.includes("合同台账"), `filename wrong: ${expJson.filename}`);
+    assert(expJson.markdown.startsWith("# 合同台账（第五轮）"), "markdown title missing");
+    assert(expJson.markdown.includes("标签：#合同 #回款"), "markdown tags missing");
+    assert(expJson.markdown.includes("doc:2、change:zhiyu-topics-5"), "markdown refs missing");
+    assert(expJson.markdown.includes("## 置顶结论（1）") && expJson.markdown.includes("#" + seq + " · 重要") && expJson.markdown.includes("周五交付合同终稿"), "markdown pinned important missing");
+    assert(expJson.markdown.includes("## 时间线") && expJson.markdown.includes("背景：合同台账需要长期维护。"), "markdown timeline missing");
+    assert(expJson.markdown.includes("### #" + seq + " · ") && expJson.markdown.includes("（人类） · 重要"), "markdown timeline important badge missing");
+    assert(expJson.stats.pinned === 1 && expJson.stats.important === 1 && expJson.stats.conclusions === 0 && expJson.stats.messages === 2, `export stats wrong: ${JSON.stringify(expJson.stats)}`);
+
+    const dl = await fetch(`${gw.base}/api/zhiyu/topics/${roomId}/export?download=1`, { headers: { "x-user": "owner@x" } });
+    assert(dl.status === 200, `download status ${dl.status}`);
+    assert((dl.headers.get("content-type") || "").includes("text/markdown"), `download content-type wrong: ${dl.headers.get("content-type")}`);
+    const disp = dl.headers.get("content-disposition") || "";
+    assert(disp.includes("attachment;") && disp.includes(`topic-${roomId}.md`) && disp.includes("filename*=UTF-8''"), `download disposition wrong: ${disp}`);
+    const dlText = await dl.text();
+    assert(dlText.includes("## 置顶结论（1）") && dlText.includes("周五交付合同终稿"), "download body wrong");
+
+    const stranger = await fetch(`${gw.base}/api/zhiyu/topics/${roomId}/export`, { headers: { "x-user": "stranger@x" } });
+    assert(stranger.status === 404, `stranger export should 404, got ${stranger.status}`);
+  } finally {
+    await gw.close();
+  }
+});
+
 fake.srv.close();
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

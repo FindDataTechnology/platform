@@ -96,6 +96,69 @@ function lastDialogueMessage(store, roomId) {
   return null;
 }
 
+function topicExportFilename(room) {
+  const safe = String(room.title || "topic")
+    .replace(/[\\/:*?"<>|\r\n]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60);
+  return `${safe || "topic"}-${room.id}.md`;
+}
+
+// Long-term public record of one topic: metadata, pinned conclusions/important
+// marks, and the human/agent dialogue. System events stay out of the export
+// (they are operational noise, not the shared record).
+export function buildTopicExportMarkdown({ room, members = [], messages = [], now = Date.now() }) {
+  const status = room.topicStatus || "open";
+  const tags = Array.isArray(room.tags) ? room.tags : [];
+  const refs = Array.isArray(room.refs) ? room.refs : [];
+  const byId = new Map(members.map((m) => [m.id, m]));
+  const labelOf = (m) => {
+    const member = byId.get(m.senderMemberId);
+    if (member?.display) return String(member.display);
+    if (member?.ref) return String(member.ref);
+    if (m.kind === "human") return room.ownerEmail || "human";
+    return m.kind === "agent" ? "agent" : "system";
+  };
+  const dialogue = messages.filter((m) => m.kind === "human" || m.kind === "agent");
+  const pinned = messages.filter((m) => m.pinned);
+  const conclusions = pinned.filter((m) => m.pinKind !== "important");
+  const important = pinned.filter((m) => m.pinKind === "important");
+  const lines = [
+    `# ${room.title || room.id}`,
+    "",
+    `> 导出时间：${new Date(now).toISOString()}`,
+    `> 状态：${status}`,
+    `> 负责人：${room.ownerEmail || "—"}`,
+    `> 标签：${tags.length ? tags.map((t) => `#${t}`).join(" ") : "无"}`,
+    `> 引用：${refs.length ? refs.join("、") : "无"}`,
+    `> 消息：${dialogue.length} 条（结论 ${conclusions.length} · 重要 ${important.length}）`,
+    "",
+    `## 置顶结论（${pinned.length}）`,
+    "",
+  ];
+  if (!pinned.length) lines.push("_暂无置顶结论或重要标记。_", "");
+  else {
+    for (const m of pinned) {
+      const badge = m.pinKind === "important" ? "重要" : "结论";
+      lines.push(`- **#${m.seq} · ${badge} · ${labelOf(m)}**：${String(m.content ?? "").replace(/\s+/g, " ").trim() || "（无正文）"}`);
+    }
+    lines.push("");
+  }
+  lines.push("## 时间线", "");
+  if (!dialogue.length) lines.push("_暂无对话消息。_", "");
+  else {
+    for (const m of dialogue) {
+      const badge = m.pinned ? ` · ${m.pinKind === "important" ? "重要" : "结论"}` : "";
+      lines.push(`### #${m.seq} · ${labelOf(m)}（${m.kind === "agent" ? "智能体" : "人类"}）${badge} · ${new Date(Number(m.createdAt ?? now)).toISOString()}`);
+      lines.push("");
+      lines.push(String(m.content ?? "").trim() || "（无正文）");
+      lines.push("");
+    }
+  }
+  return `${lines.join("\n").trimEnd()}\n`;
+}
+
 function topicVars(store, room, message = null) {
   const conclusions = store.pinnedMessages(room.id);
   const last = message ?? lastDialogueMessage(store, room.id);
@@ -875,6 +938,41 @@ export function registerZhiyuTopics(
       plugins: store.pluginsOf(auth.room.id),
       conclusions: store.pinnedMessages(auth.room.id),
       subscriptions: store.subscriptionsOf(auth.room.id),
+    });
+  });
+
+  app.get("/api/zhiyu/topics/:id/export", (req, res) => {
+    const auth = access(req, res, req.params.id);
+    if (!auth) return;
+    const messages = [];
+    let after = 0;
+    for (;;) {
+      const page = store.messagesAfter(auth.room.id, after, { limit: 500 });
+      if (!page.length) break;
+      messages.push(...page);
+      after = page[page.length - 1].seq;
+      if (page.length < 500) break;
+    }
+    const markdown = buildTopicExportMarkdown({ room: auth.room, members: auth.members, messages });
+    const filename = topicExportFilename(auth.room);
+    if (String(req.query.download ?? "") === "1") {
+      res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+      const ascii = `topic-${auth.room.id}.md`;
+      res.setHeader("Content-Disposition", `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
+      return res.send(markdown);
+    }
+    const dialogue = messages.filter((m) => m.kind === "human" || m.kind === "agent");
+    res.json({
+      ok: true,
+      format: "markdown",
+      filename,
+      markdown,
+      stats: {
+        messages: dialogue.length,
+        pinned: messages.filter((m) => m.pinned).length,
+        conclusions: messages.filter((m) => m.pinned && m.pinKind !== "important").length,
+        important: messages.filter((m) => m.pinned && m.pinKind === "important").length,
+      },
     });
   });
 
