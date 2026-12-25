@@ -14,8 +14,12 @@
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import express from "express";
 import { registerMobileWorkRoutes } from "../facet/mobile-work-routes.js";
+import { approveCapabilityRevision, applyCapabilityRevision } from "../lib/capability-revisions.js";
 import { createWorkEngine } from "../packages/facet-kernel/src/work.js";
 import { createWorkStore } from "../packages/facet-kernel/src/work-store.js";
 
@@ -240,4 +244,139 @@ test("mobile work: node pin, cancel, and offline project refuse honestly", async
   const offline = await call(`${base2}/api/facet/mobile/work`, { method: "POST", headers: as, body: { project: "facet", prompt: "x" } });
   assert.equal(offline.status, 409);
   assert.equal(offline.body.code, "project_node_offline");
+});
+test("mobile work: auto-assembles capabilitySet (goal/role/profile), fail-closed permissions, consumes calibration", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "facet-mobile-capset-"));
+  const packsDir = path.join(tmp, "packs");
+  const packDir = path.join(packsDir, "demo-pack");
+  fs.mkdirSync(path.join(packDir, "skills", "alpha"), { recursive: true });
+  fs.mkdirSync(path.join(packDir, "skills", "gated"), { recursive: true });
+  fs.writeFileSync(path.join(packDir, "skills", "alpha", "SKILL.md"), "alpha skill body ".repeat(40));
+  fs.writeFileSync(path.join(packDir, "skills", "gated", "SKILL.md"), "gated skill body ".repeat(40));
+  fs.writeFileSync(path.join(packDir, "manifest.json"), JSON.stringify({
+    id: "demo-pack",
+    name: "demo-pack",
+    skills: [{ name: "alpha", description: "alpha" }, { name: "gated", description: "gated" }],
+    capabilities: [
+      { id: "alpha", kind: "skill", ref: "alpha", summary: "组件修复能力", triggers: ["widget", "组件"], cost: 300 },
+      { id: "gated", kind: "skill", ref: "gated", summary: "受控能力", triggers: ["widget", "组件"], cost: 100, permissions: ["rbac.admin"] },
+    ],
+  }, null, 2));
+  const profilesDir = path.join(tmp, "capability-profiles");
+  fs.mkdirSync(profilesDir, { recursive: true });
+  fs.writeFileSync(path.join(profilesDir, "demo.yaml"), [
+    "schema: capability-profile/1",
+    "id: demo",
+    "name: demo team",
+    "roles:",
+    "  - id: builder",
+    "    goals:",
+    "      - 修复组件",
+    "    required:",
+    "      - demo-pack:alpha",
+    "    permissions: []",
+    "    budget:",
+    "      maxTokens: 2000",
+    "  - id: reviewer",
+    "    goals:",
+    "      - 审查组件",
+    "    required:",
+    "      - demo-pack:alpha",
+    "    permissions: []",
+    "    budget:",
+    "      maxTokens: 2000",
+    "",
+  ].join("\n"));
+
+  // Applied verification-system calibration in <root>/capability-revisions.json.
+  const root = path.join(tmp, "root");
+  fs.mkdirSync(root, { recursive: true });
+  const revisionsFile = path.join(root, "capability-revisions.json");
+  const verifyProposal = {
+    id: "prop:verification-system:global:calibrate-acceptance",
+    target: "verification-system",
+    action: "calibrate-acceptance",
+    capabilityId: null,
+    title: "验收判定 unknown 占比偏高",
+    requiresIndependentReview: true,
+    proposedChange: "补机判断言",
+  };
+  approveCapabilityRevision({ file: revisionsFile, proposal: verifyProposal, by: "owner@x", reviewBy: "reviewer@x" });
+  applyCapabilityRevision({
+    file: revisionsFile,
+    proposal: verifyProposal,
+    by: "owner@x",
+    patch: { acceptanceGuide: "新增验收必须含可机判的 exit-code 断言" },
+  });
+
+  const w = world();
+  await w.xinru2.tick(Date.now());
+  await w.chengsi.tick(Date.now());
+  const openWork = () => ({ engine: w.control, store: w.store, space: "tide", root, packsDir, profilesDir, close() {} });
+  const base = await mount({ openWork });
+
+  // prompt itself is the goal; role path selects the matching declared atom and excludes the gated one.
+  const posted = await call(`${base}/api/facet/mobile/work`, {
+    method: "POST",
+    headers: as,
+    body: { project: "facet", prompt: "请修复组件 widget", role: "builder" },
+  });
+  assert.equal(posted.status, 201, JSON.stringify(posted.body));
+  assert.equal(posted.body.capabilitySet.goal, "请修复组件 widget");
+  assert.deepEqual(posted.body.capabilitySet.selected, ["demo-pack:alpha"]);
+  assert.equal(posted.body.capabilitySet.excludedCount, 1);
+  assert.deepEqual(posted.body.verificationCalibrations, ["prop:verification-system:global:calibrate-acceptance"]);
+  assert.equal(posted.body.task.capabilitySet.digest, posted.body.capabilitySet.digest);
+  assert.deepEqual(posted.body.task.verificationCalibrations, ["prop:verification-system:global:calibrate-acceptance"]);
+  const stored = w.store.getTask(posted.body.taskId);
+  assert.equal(stored.card.capabilitySet.digest, posted.body.capabilitySet.digest);
+  assert.equal(stored.card.verificationCalibrations[0].acceptanceGuide, "新增验收必须含可机判的 exit-code 断言");
+
+  // tick settles and copies the snapshot + calibration into evidence/ledger
+  const due = Date.parse(stored.nextAt);
+  const tick = await w.xinru2.tick(due);
+  assert.deepEqual(tick.settled.map((s) => s.taskId), [posted.body.taskId]);
+  const evidence = w.store.listRecords("evidence", { taskId: posted.body.taskId });
+  const ledger = w.store.listRecords("ledger", { taskId: posted.body.taskId });
+  assert.equal(evidence.at(-1).capabilitySet.digest, posted.body.capabilitySet.digest);
+  assert.deepEqual(evidence.at(-1).capabilitySet.selected, ["demo-pack:alpha"]);
+  assert.equal(evidence.at(-1).verificationCalibrations.calibrations[0].acceptanceGuide, "新增验收必须含可机判的 exit-code 断言");
+  assert.equal(ledger.at(-1).verificationCalibrations.calibrations[0].revisionId, "prop:verification-system:global:calibrate-acceptance");
+
+  // profile path: id + role resolves from capability-profiles; multi-role without role is a structured 400.
+  const profiled = await call(`${base}/api/facet/mobile/work`, {
+    method: "POST",
+    headers: as,
+    body: { project: "facet", prompt: "不管提示词", profile: "demo", role: "builder" },
+  });
+  assert.equal(profiled.status, 201, JSON.stringify(profiled.body));
+  assert.deepEqual(profiled.body.capabilitySet.selected, ["demo-pack:alpha"]);
+  assert.equal(profiled.body.profile.id, "demo");
+  assert.equal(profiled.body.profile.role, "builder");
+  const missingRole = await call(`${base}/api/facet/mobile/work`, {
+    method: "POST",
+    headers: as,
+    body: { project: "facet", prompt: "不管提示词", profile: "demo" },
+  });
+  assert.equal(missingRole.status, 400);
+  assert.equal(missingRole.body.code, "PROFILE_ROLE_REQUIRED");
+  const missingProfile = await call(`${base}/api/facet/mobile/work`, {
+    method: "POST",
+    headers: as,
+    body: { project: "facet", prompt: "x", profile: "nope" },
+  });
+  assert.equal(missingProfile.status, 400);
+  assert.equal(missingProfile.body.code, "PROFILE_NOT_FOUND");
+
+  // invalid catalog fails closed before declare (no silent unassembled card).
+  const before = w.store.listTasks("tide").length;
+  const badBase = await mount({ openWork: () => ({ engine: w.control, store: w.store, space: "tide", root, packsDir: path.join(tmp, "missing-packs"), profilesDir, close() {} }) });
+  const bad = await call(`${badBase}/api/facet/mobile/work`, {
+    method: "POST",
+    headers: as,
+    body: { project: "facet", prompt: "hi" },
+  });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.code, "INVALID_CATALOG");
+  assert.equal(w.store.listTasks("tide").length, before);
 });

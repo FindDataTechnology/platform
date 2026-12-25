@@ -203,12 +203,12 @@ Mac 侧读面：`set -a; . finddata/secrets/facet-work-pg.env; set +a; node face
 |---|---|---|
 | GET | `/api/facet/mobile/machines` | 各机 node/状态/capabilities/projects/harness/心跳 + currentTask |
 | GET | `/api/facet/mobile/projects` | project → 承载机器（含 online 标志）+ 最近 5 条任务 |
-| POST | `/api/facet/mobile/work` | `{project, prompt, node?, harness?, title?, timeoutSec?}` → 201 `{taskId, node, harness, task}`；`project_unhosted`/`project_node_offline`/`node_unavailable` → 409；`harness_mismatch` → 400 |
+| POST | `/api/facet/mobile/work` | `{project, prompt, node?, harness?, title?, timeoutSec?, goal?, role?, profile?}` → 201 `{taskId, node, harness, task, capabilitySet, verificationCalibrations?, profile?}`；`project_unhosted`/`project_node_offline`/`node_unavailable` → 409；`harness_mismatch`/`INVALID_CATALOG`/`PROFILE_*` → 400 |
 | GET | `/api/facet/mobile/work?project=&limit=` | 最近任务（默认 20，最大 100） |
 | GET | `/api/facet/mobile/work/:taskId` | 任务详情：状态/裁决/output（ledger 最后一条）/runs/ledger |
 | POST | `/api/facet/mobile/work/:taskId/cancel` | 取消（→ abandoned） |
 
-派单细节：选项目所在在线节点（`harness` 缺省取该节点心跳上报的 harness），生成 `run-card/1`：`requires:{kinds:["harness"],capabilities:[],project,(node?)}`、`input:{prompt, harness, requestedBy}`、`allowed_harnesses:[harness]`、`acceptance:[{id:"normal-end",kind:"command-succeeds"}]`、`cadence:{at: now+1.5s}`（一次性立即到期，节点下一拍领取）。
+派单细节：选项目所在在线节点（`harness` 缺省取该节点心跳上报的 harness），生成 `run-card/1`：`requires:{kinds:["harness"],capabilities:[],project,(node?)}`、`input:{prompt, harness, requestedBy}`、`allowed_harnesses:[harness]`、`acceptance:[{id:"normal-end",kind:"command-succeeds"}]`、`cadence:{at: now+1.5s}`（一次性立即到期，节点下一拍领取）。声明前由 `assembleCapabilitiesForMobileWork` 自动装配 `card.capabilitySet`（`goal` 缺省取 prompt，可选 `role`/`profile`，权限 fail-closed；目录/档案错误 400 且不声明卡），并消费已应用的 verification-system 校准（`card.verificationCalibrations`，`llm-judged` rubric 追加校准块）。
 
 手机页：`facet/web/public/mobile-work.html`（自包含 H5，无外部依赖）→ 构建/部署后在 facet host 上开 `/mobile-work.html`：机器卡片、项目列表（点「发任务」弹出输入框 + 机器选择）、最近任务、任务详情（输出、裁决、取消、2.5s 轮询）。
 

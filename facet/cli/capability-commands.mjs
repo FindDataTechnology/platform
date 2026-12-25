@@ -60,6 +60,7 @@ import {
   loadCapabilityProfilesDir,
 } from "../../lib/capability-profiles.js";
 import { readCapabilityLoop } from "../../lib/capability-loop.js";
+import { runCapabilityLoopTick } from "../../lib/capability-loop-tick.js";
 import {
   applyCapabilityRevision,
   approveCapabilityRevision,
@@ -74,7 +75,7 @@ import { resolveCapabilitySet } from "../../packages/facet-kernel/src/capability
 import { resolveCapabilityProfile } from "../../packages/facet-kernel/src/capability-profile.js";
 
 export const CAPABILITY_USAGE = [
-  "usage: facet capability <catalog|resolve|profile|attribute|propose|revisions|approve|reject|apply|autoapply> [options]",
+  "usage: facet capability <catalog|resolve|profile|attribute|propose|revisions|approve|reject|apply|autoapply|tick> [options]",
   "",
   "  catalog [--packs-dir <dir>] [--pack <id>] [--json]",
   "  resolve --goal <text> [--role <r>] [--require <id,id>] [--max-tokens N]",
@@ -92,6 +93,11 @@ export const CAPABILITY_USAGE = [
   "  reject <id> --by <actor> [--reason <text>] [work options]",
   "  apply <id> --by <actor> [--patch <json> | --patch-file <file>] [--profiles-dir <dir>] [work options]",
   "  autoapply --by <actor> --allow <action,action> [--dry-run] [--profiles-dir <dir>] [work options]",
+  "  tick [--allow <action,action>] [--by <actor>] [--dry-run] [--min-interval <ms>]",
+  "       [--policy-file <file>] [--state-file <file>] [work options]",
+  "       One scheduled loop step: reads <root>/capability-loop-policy.json (disabled when absent),",
+  "       auto-applies allowlisted structured drafts (recalibrate-cost, request-permission), records",
+  "       throttle state. --allow overrides the policy allowlist for this run; --dry-run writes nothing.",
   "",
   "common options: --packs-dir <dir>   pack directory (default: repo packs/ or FACET_PACKS_DIR)",
   "                --json              accepted explicitly (output is JSON by default)",
@@ -663,6 +669,45 @@ function cmdAutoapply({ flags, positional, deps }) {
   return result.ok ? 0 : 1;
 }
 
+function cmdTick({ flags, positional, deps }) {
+  if (positional.length > 1) throw usageError(`tick takes no positional arguments (got '${positional[1]}')`);
+  const env = deps.env ?? process.env;
+  if (flags.allow === true) throw usageError("--allow needs an action list");
+  const allow = flags.allow !== undefined ? String(flags.allow).split(",").map((s) => s.trim()).filter(Boolean) : null;
+  if (allow !== null && allow.length === 0) throw usageError("--allow needs at least one action");
+  if (flags.by === true) throw usageError("--by needs an actor identity");
+  if (flags["policy-file"] === true) throw usageError("--policy-file needs a file path");
+  if (flags["state-file"] === true) throw usageError("--state-file needs a file path");
+  let minIntervalMs = null;
+  if (flags["min-interval"] !== undefined) {
+    if (flags["min-interval"] === true) throw usageError("--min-interval needs milliseconds");
+    const n = Number(flags["min-interval"]);
+    if (!Number.isInteger(n) || n < 0) throw usageError(`--min-interval needs a non-negative integer (got '${flags["min-interval"]}')`);
+    minIntervalMs = n;
+  }
+  const packsDir = flags["packs-dir"] !== undefined ? path.resolve(String(flags["packs-dir"])) : defaultPacksDir(deps);
+  const policyFile = strFlagValue(flags, "policy-file") ? path.resolve(String(flags["policy-file"])) : null;
+  const stateFile = strFlagValue(flags, "state-file") ? path.resolve(String(flags["state-file"])) : null;
+  const result = runCapabilityLoopTick({
+    root: strFlagValue(flags, "root"),
+    space: strFlagValue(flags, "space"),
+    storeUrl: strFlagValue(flags, "store"),
+    packsDir,
+    env,
+    now: Date.now(),
+    policyFile,
+    stateFile,
+    allow,
+    enabled: allow !== null ? true : null,
+    by: strFlagValue(flags, "by"),
+    minIntervalMs,
+    dryRun: flags["dry-run"] === true,
+    profilesDir: profilesDirFlag(flags),
+  });
+  logOf(deps)(JSON.stringify({ ...result, ok: result.ok !== false }));
+  return result.ok === false ? 1 : 0;
+}
+
 /**
  * Entry point for `facet capability ...`. Returns the process exit code.
  * `deps` is injectable for tests: env / packsDir / profilesDir / log / logError.
@@ -696,6 +741,8 @@ export async function capabilityMain(argv = [], deps = {}) {
         return cmdApply({ flags, positional, deps });
       case "autoapply":
         return cmdAutoapply({ flags, positional, deps });
+      case "tick":
+        return cmdTick({ flags, positional, deps });
       default:
         throw Object.assign(new Error(`unknown capability subcommand '${sub}'`), { code: "UNKNOWN_COMMAND", exitCode: 2 });
     }

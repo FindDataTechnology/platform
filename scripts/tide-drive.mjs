@@ -61,6 +61,7 @@ import { mergeCardDoneGateOf } from "./tide-merge-queue.mjs";
 export const DOUBAO_LEGACY_PRIMARY = "doubao";
 import { roleQualityOf, roleQualityRound, prevAlarmKeysOf } from "../lib/role-quality.mjs";
 import { capabilityLoopRound, prevCapabilityLoopKeysOf, readCapabilityLoop } from "../lib/capability-loop.js";
+import { runCapabilityLoopTick } from "../lib/capability-loop-tick.js";
 import { runGapScan, shouldEmitSuggestion, buildSuggestionEventInsert, evidenceGapsFromBoards } from "./lib/blueprint-gap-scan.mjs";
 import { openFindings, MAX_FINDINGS } from "./lib/findings-loop.mjs";
 import { loadTaskPlanFile, planCardSpecs, combinedPlanInfoOf, validateTaskPlan } from "../server/tide-task-plan.js";
@@ -2846,6 +2847,23 @@ export async function main() {
     }
   } catch (e) {
     console.warn(`tide drive: capability-loop patrol failed (best-effort): ${e.message}`);
+  }
+  // ── Capability loop self-iteration tick (facet-capset-self-iterate) ─────────
+  // Reads <root>/capability-loop-policy.json: absent or disabled → no-op (cheap,
+  // no work-book read). Enabled + due (minIntervalMs) → auto-applies only the
+  // explicit allowlist (recalibrate-cost / request-permission) via
+  // autoApplyRevisions and records <root>/capability-loop-tick.json. Verification-
+  // system drafts are never auto-decided. Best-effort: a failure only warns.
+  try {
+    const ct = runCapabilityLoopTick({ dryRun, env: process.env, now: Date.now() });
+    const touched = ct.autoApply?.applied?.length || ct.autoApply?.planned?.length || ct.autoApply?.failures?.length;
+    if ((ct.action === "applied" || ct.action === "dry-run") && touched) {
+      const human = `tide drive: capability-loop 自迭代 → applied=${ct.autoApply.applied.length} planned=${ct.autoApply.planned.length} skipped=${ct.autoApply.skipped.length} failures=${ct.autoApply.failures.length}`;
+      if (asJson) console.error(dryRun ? `${human} [dry-run]` : human);
+      else console.log(dryRun ? `${human} [dry-run]` : human);
+    }
+  } catch (e) {
+    console.warn(`tide drive: capability-loop tick failed (best-effort): ${e.message}`);
   }
   // Change inventory: every change with live cards, newest waves only matter
   // because task_id is the ledger's primary key.

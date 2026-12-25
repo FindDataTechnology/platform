@@ -19,8 +19,8 @@
 # 注册状态：domain 名 facet-capability-assembly 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 与 stories.domains 只引用既有 id）。
 schema: product-blueprint/v1
-version: 5
-updated: 2026-12-25
+version: 6
+updated: 2026-12-26
 
 vision: >-
   智能体团队不再靠「按团队静态隔离 skills + MCP」构造：Facet 从统一资源库把每个 pack 的
@@ -230,6 +230,7 @@ user_stories:
         - facet-capset-verify-loop
         - facet-capset-loop-surface
         - facet-capset-revision-apply
+        - facet-capset-self-iterate
     acceptance:
       - id: ac-capset-loop-attribution
         given: 一个时间窗内若干带 capabilitySet 快照的结算记录（evidence + ledger）与真实 usage.tokens
@@ -243,6 +244,18 @@ user_stories:
         given: 已验证的修订草稿落在 capability-revisions/1 账本上，验证体系草稿另有不同的独立复核人
         when: 人在 CLI 或看板批准并应用草稿（或显式 autoapply 策略只放行结构化动作）
         then: 账本记录批准/独立复核/拒绝/应用与文件级 before/after；recalibrate-cost 改 manifest cost、request-permission 改团队档案权限、revise/rewrite 需结构化补丁、verification-system 记入人写校准；applied/rejected 巡检静默、草稿数只计 effective draft
+      - id: ac-capset-mobile-auto
+        given: 已认证用户通过真实入口 POST /api/facet/mobile/work 派单（可带 goal/role/profile），packs 目录可读
+        when: 路由在 engine.declare 之前自动装配并声明 run card
+        then: 响应与卡都带 capability-set/1 快照（digest 一致、goal 缺省 prompt、profile 多角色缺 role → 400 PROFILE_ROLE_REQUIRED、目录空/缺失 → 400 INVALID_CATALOG 且不落任务、权限 fail-closed 进 excluded）；结算 evidence/ledger 记录同一 digest 与 selected，mobile-work.html 详情显示能力集
+      - id: ac-capset-calibration-consumed
+        given: capability-revisions/1 账本里存在已 applied 的 verification-system 校准（acceptanceGuide）
+        when: 通过 facet work declare 或手机派单声明新工作卡
+        then: 卡带 verificationCalibrations（revisionId/acceptanceGuide），llm-judged 验收的 rubric 追加一次「[验收校准 <revisionId>] <guide>」且幂等，command-succeeds 等确定性断言不变；内核校验该字段形状，结算 evidence/ledger 记录 calibrationRef；无校准/无账本时卡逐字节不变
+      - id: ac-capset-loop-tick
+        given: 策略文件 <root>/capability-loop-policy.json（enabled/allow/by/minIntervalMs）与真实 work book 读取配置
+        when: 执行 facet capability tick 或 tide-drive 巡检拍（含缺省、节流、到期、--dry-run、非法策略、失败场景）
+        then: 缺省/停用不读库返回 disabled；非法策略 INVALID_LOOP_POLICY；到期读取 7 天闭环并只自动应用 allowlist 的结构化动作（recalibrate-cost/request-permission，method=auto-policy 审计），verification-system 永远 requires-independent-review 跳过；未到间隔 throttled 不读库；dry-run 不改文件不写状态；状态文件记录 lastRunAt；CLI 输出结构化结果；tide-drive 失败只 warn 不中断本拍
 
 history:
   - version: 1
@@ -260,3 +273,6 @@ history:
   - version: 5
     date: 2026-12-25
     note: 补齐草稿生效的最后一段：立 change facet-capset-revision-apply——lib/capability-revisions.js 账本 capability-revisions/1（draft→approved→applied / rejected，审计审批/独立复核/拒绝/应用）；验证体系草稿须不同人独立复核 + 人写 acceptanceGuide；recalibrate-cost/request-permission 结构化直落 manifest/团队档案，revise/rewrite 需补丁；显式 autoapply 白名单只放行结构化动作；POST /api/capability/revisions/{approve,reject,apply,autoapply} + observability.html 看板批准/拒绝/应用按钮与审批轨迹；巡检只对 draft/approved 告警、proposals_draft 只计 effective draft。
+  - version: 6
+    date: 2026-12-26
+    note: 把闭环接进真实运行面并自动转起来：立 change facet-capset-self-iterate——手机派单 POST /api/facet/mobile/work 自动装配 capabilitySet（goal/role/profile，权限 fail-closed，非法目录/profile 400 不落卡）并显示于详情；lib/capability-calibration.js 让已 applied 的 verification-system 校准进入新声明卡（卡字段 + llm-judged rubric 追加校准块幂等），内核校验并在结算 evidence/ledger 记 calibrationRef；lib/capability-loop-tick.js + facet capability tick + tide-drive 巡检 best-effort 实装策略文件/节流/白名单自动应用，broker 与 dispatch 读同一真实 facet_work 工作簿与能力目录。

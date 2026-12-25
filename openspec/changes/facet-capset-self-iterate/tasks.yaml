@@ -1,0 +1,97 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-capset-self-iterate
+    files:
+      - facet/mobile-work-routes.js
+      - facet/web/public/mobile-work.html
+      - scripts/test-facet-mobile-work.mjs
+    acceptance:
+      - id: mobile-auto-suite-green
+        kind: command-succeeds
+        command: node --test scripts/test-facet-mobile-work.mjs
+      - id: mobile-auto-wired
+        kind: command-succeeds
+        command: node -e "const fs=require('fs');const r=fs.readFileSync('facet/mobile-work-routes.js','utf8');for(const k of ['assembleCapabilitiesForMobileWork','applyActiveCalibrationsToCard','capabilitySet','PROFILE_ROLE_REQUIRED','INVALID_CATALOG'])if(!r.includes(k))throw new Error('mobile routes missing '+k);const h=fs.readFileSync('facet/web/public/mobile-work.html','utf8');for(const k of ['能力集','验收校准','verificationCalibrations'])if(!h.includes(k))throw new Error('mobile html missing '+k)"
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-capset-self-iterate
+    files:
+      - lib/capability-calibration.js
+      - lib/capability-calibration.test.mjs
+      - packages/facet-kernel/src/work.js
+      - facet/cli/work-commands.mjs
+    acceptance:
+      - id: calibration-suite-green
+        kind: command-succeeds
+        command: node --test lib/capability-calibration.test.mjs facet/cli/work-commands.test.mjs test/facet-work-capability-set.test.mjs
+      - id: calibration-wired
+        kind: command-succeeds
+        command: node -e "const fs=require('fs');const w=fs.readFileSync('packages/facet-kernel/src/work.js','utf8');for(const k of ['verificationCalibrations','calibrationRef'])if(!w.includes(k))throw new Error('kernel work missing '+k);const c=fs.readFileSync('facet/cli/work-commands.mjs','utf8');for(const k of ['applyActiveCalibrationsToCard','verificationCalibrations'])if(!c.includes(k))throw new Error('work-commands missing '+k);const l=fs.readFileSync('lib/capability-calibration.js','utf8');for(const k of ['activeVerificationCalibrations','applyAcceptanceCalibrations','[验收校准'])if(!l.includes(k))throw new Error('calibration lib missing '+k)"
+    cls: codeable
+
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: facet-capset-self-iterate
+    files:
+      - lib/capability-loop-tick.js
+      - lib/capability-loop-tick.test.mjs
+      - facet/cli/capability-commands.mjs
+      - scripts/tide-drive.mjs
+      - scripts/test-tide-capability-loop-wire.mjs
+    acceptance:
+      - id: tick-suite-green
+        kind: command-succeeds
+        command: node --test lib/capability-loop-tick.test.mjs scripts/test-tide-capability-loop-wire.mjs
+      - id: tick-wired
+        kind: command-succeeds
+        command: node -e "const fs=require('fs');const l=fs.readFileSync('lib/capability-loop-tick.js','utf8');for(const k of ['CAPABILITY_LOOP_POLICY_SCHEMA','runCapabilityLoopTick','loopTickDue','throttled','INVALID_LOOP_POLICY'])if(!l.includes(k))throw new Error('tick lib missing '+k);const c=fs.readFileSync('facet/cli/capability-commands.mjs','utf8');for(const k of ['case \"tick\"','cmdTick','runCapabilityLoopTick'])if(!c.includes(k))throw new Error('cli missing '+k);const d=fs.readFileSync('scripts/tide-drive.mjs','utf8');for(const k of ['runCapabilityLoopTick','capability-loop 自迭代','capability-loop tick failed (best-effort)'])if(!d.includes(k))throw new Error('tide-drive missing '+k)"
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: facet-capset-self-iterate
+    needs: ["1.3"]
+    files: []
+    acceptance:
+      - id: openspec-strict-zero
+        kind: command-succeeds
+        command: openspec validate facet-capset-self-iterate --strict
+      - id: spec-scenario-coverage
+        kind: command-succeeds
+        command: node -e "const fs=require('fs');const s=fs.readFileSync('openspec/changes/facet-capset-self-iterate/specs/capability-assembly/spec.md','utf8');const req=(s.match(/^### Requirement:/gm)||[]).length;const sc=(s.match(/^#### Scenario:/gm)||[]).length;if(req<4)throw new Error('expected at least 4 requirements, got '+req);if(sc<req)throw new Error('every requirement needs at least 1 scenario')"
+      - id: blueprint-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs product-blueprints/facet-capability-assembly.yaml --strict
+      - id: all-self-iterate-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-facet-mobile-work.mjs lib/capability-calibration.test.mjs lib/capability-loop-tick.test.mjs scripts/test-tide-capability-loop-wire.mjs facet/cli/work-commands.test.mjs test/facet-work-capability-set.test.mjs test/facet-work-engine.test.mjs
+    cls: codeable
+
+  - id: "2.2"
+    kind: verify
+    role: tide-verifier
+    change: facet-capset-self-iterate
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: openspec-strict-zero-verify
+        kind: command-succeeds
+        command: openspec validate facet-capset-self-iterate --strict
+      - id: regression-green-verify
+        kind: command-succeeds
+        command: node --test lib/capability-revisions.test.mjs lib/capability-loop.test.mjs lib/facet-capability-collector.test.mjs facet/cli/capability-revisions-cli.test.mjs facet/cli/capability-commands.test.mjs facet/capability-routes.test.mjs facet/observability-html.test.mjs test/capability-verify-loop.test.mjs test/capability-profile-runtime.test.mjs lib/facet-metric-ontology.test.mjs
+      - id: runtime-broker-mobile-workbook
+        kind: command-succeeds
+        command: node -e "fetch('http://127.0.0.1:3155/api/health').then(r=>{if(r.status!==200)throw new Error('health '+r.status);return r.json()}).then(async()=>{const r=await fetch('http://127.0.0.1:3155/api/facet/mobile/work?project=facet');if(r.status!==200)throw new Error('mobile work '+r.status);const j=await r.json();if(!Array.isArray(j.tasks)||j.tasks.length<1)throw new Error('expected real facet_work tasks, got '+JSON.stringify(j).slice(0,160));console.log('broker mobile work OK tasks='+j.tasks.length)})"
+      - id: runtime-tick-cli-dry-run
+        kind: command-succeeds
+        command: node facet/cli/facet.mjs capability tick --dry-run --space tide --packs-dir packs | tail -1 | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);if(j.action!=='dry-run')throw new Error('expected dry-run, got '+j.action);if(!j.policy||j.policy.enabled!==true)throw new Error('expected enabled policy');console.log('tick dry-run OK allow='+j.policy.allow.join(',')+' draftsBefore='+j.draftsBefore)})"
+    cls: codeable
