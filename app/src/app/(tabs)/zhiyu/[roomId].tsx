@@ -100,13 +100,11 @@ export default function ZhiyuRoomScreen() {
         patch((s) => syncFailures(s, driver.failureCount));
         return;
       }
-      // Carry the client's hasOlder onto the screen state: applyIncoming
-      // only merges rows, so without this the list header ("load earlier")
-      // never renders and older pages are unreachable (run 51851885031).
-      patch((s) => ({
-        ...applyIncoming(s, { messages: state.messages as never, cursor: state.cursor }),
-        hasOlder: state.hasOlder,
-      }));
+      // applyIncoming carries hasOlder from the room client so the list
+      // header ("load earlier") renders once an older page exists.
+      patch((s) =>
+        applyIncoming(s, { messages: state.messages as never, cursor: state.cursor, hasOlder: state.hasOlder }),
+      );
     });
     void driver.start().catch(() => patch((s) => syncFailures(s, driver.failureCount)));
     return () => {

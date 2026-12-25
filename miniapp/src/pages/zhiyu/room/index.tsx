@@ -188,7 +188,7 @@ export default function ZhiyuRoomPage() {
         patch((s) => syncFailures(s, driver.failureCount));
         return;
       }
-      patch((s) => applyIncoming(s, { messages: state.messages as never, cursor: state.cursor }));
+      patch((s) => applyIncoming(s, { messages: state.messages as never, cursor: state.cursor, hasOlder: state.hasOlder }));
     });
     void driver.start().catch(() => {
       patch((s) => syncFailures(s, driver.failureCount));

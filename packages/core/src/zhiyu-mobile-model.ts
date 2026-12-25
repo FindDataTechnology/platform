@@ -68,8 +68,15 @@ export function mergeRows(existing: RoomRow[], incoming: RoomRow[]): RoomRow[] {
   return [...bySeq.values()].sort((a, b) => a.seq - b.seq);
 }
 
-/** One increment landed: append, advance the cursor, clear the failure count. */
-export function applyIncoming(state: RoomScreenState, incoming: { messages: RoomRow[]; cursor: number }): RoomScreenState {
+/**
+ * One increment landed: append, advance the cursor, clear the failure count.
+ * `hasOlder` comes from the room client's window state; when omitted (an
+ * incremental push) the screen keeps what it already knew.
+ */
+export function applyIncoming(
+  state: RoomScreenState,
+  incoming: { messages: RoomRow[]; cursor: number; hasOlder?: boolean },
+): RoomScreenState {
   const messages = Array.isArray(incoming.messages) ? incoming.messages : [];
   const rows = messages.length ? mergeRows(state.rows, messages) : state.rows;
   const newest = messages.length ? messages[messages.length - 1]!.seq : 0;
@@ -77,6 +84,7 @@ export function applyIncoming(state: RoomScreenState, incoming: { messages: Room
     ...state,
     rows,
     cursor: Math.max(state.cursor, Number(incoming.cursor) || 0, newest),
+    hasOlder: typeof incoming.hasOlder === "boolean" ? incoming.hasOlder : state.hasOlder,
     // A success is what makes the connection note disappear again.
     failures: 0,
     transport: "longpoll",
