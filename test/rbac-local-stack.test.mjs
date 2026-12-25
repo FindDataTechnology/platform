@@ -26,7 +26,7 @@ test("每个外部 enforce 服务清单都有本地栈入口（不遗漏）", ()
 test("本地栈代理端口不重复且与 Facet/上游端口错开", () => {
   const ports = SERVICES.map((s) => s.port);
   assert.equal(new Set(ports).size, ports.length);
-  assert.ok(ports.every((p) => p >= 3250 && p <= 3268));
+  assert.ok(ports.every((p) => p >= 3250 && p <= 3269));
   const upstreamPorts = upstreamDefs().map((u) => Number(new URL(u.probe).port));
   assert.ok(upstreamPorts.every((p) => p >= 8200 && p <= 8299), "上游端口应避开 8100-8146 既有试点区间");
 });

@@ -20,7 +20,9 @@ test("宿主 /api/* 写路由自动收编表与 facet-host 清单和源码一致
 test("facet-host 清单覆盖绝大多数宿主写路由，剩余未映射只应是 /api/rbac 控制面", () => {
   const host = JSON.parse(fs.readFileSync(path.join(ROOT, "rbac", "services", "facet-host.json"), "utf8"));
   assert.equal(host.service, "facet-host");
-  assert.equal(host.mode, "shadow");
+  assert.equal(host.mode, "enforce");
+  assert.equal(host.rollout?.stage, "enforce");
+  assert.equal(host.identity?.require, true);
   assert.ok(host.actions.length > 500);
   const writes = host.actions.filter((a) => a.kind !== "read");
   assert.ok(writes.length > 300);

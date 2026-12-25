@@ -15,7 +15,7 @@
 //   node scripts/rbac-local-stack.mjs down     # 停掉本脚本起的进程
 //
 // 端口约定（避开本机常用 3155 Facet / 8100-8146 试点端口）：
-//   上游 8202-8247；代理 3250-3268；本栈 Facet 3270。
+//   上游 8202-8248；代理 3250-3269；本栈 Facet 3270。
 // 说明：research 通过 scripts/rbac-research-upstream.mjs 对 DAAS SQLite 副本提供真实只读/写 REST 试点上游；
 // acp-chat 是 Facet 宿主内建强制（rbacMiddleware），不走代理，不在本栈代理范围内。
 
@@ -231,7 +231,38 @@ function upstreamDefs() {
       env: {},
       probe: "http://127.0.0.1:8247/api/research/series?limit=1",
     },
+    {
+      name: "law-bench",
+      cwd: p(FD, "law-bench-internal"),
+      cmd: [p(FD, "law-bench-internal/.venv/bin/python"), "-m", "uvicorn", "src.web.app:app", "--host", "127.0.0.1", "--port", "8248"],
+      env: {
+        database_url: process.env.LAW_BENCH_RBAC_DSN || "postgresql://fd@127.0.0.1:5432/law_bench_rbac_test",
+        DATABASE_URL: process.env.LAW_BENCH_RBAC_DSN || "postgresql://fd@127.0.0.1:5432/law_bench_rbac_test",
+      },
+      probe: "http://127.0.0.1:8248/healthz",
+    },
   ];
+}
+
+let LAW_BENCH_KEY = "";
+function ensureLawBenchKey() {
+  if (LAW_BENCH_KEY) return LAW_BENCH_KEY;
+  const keyFile = p(STACK, "law-bench.key");
+  if (fs.existsSync(keyFile)) {
+    const saved = fs.readFileSync(keyFile, "utf8").trim();
+    if (saved) { LAW_BENCH_KEY = saved; return LAW_BENCH_KEY; }
+  }
+  const dsn = process.env.LAW_BENCH_RBAC_DSN || "postgresql://fd@127.0.0.1:5432/law_bench_rbac_test";
+  const code = "from src.web.auth.apikey import create_key; print(create_key('rbac-local-probe','rbac-local-stack',['content:read','content:write']))";
+  const out = execFileSync(p(FD, "law-bench-internal/.venv/bin/python"), ["-c", code], {
+    cwd: p(FD, "law-bench-internal"),
+    encoding: "utf8",
+    env: childEnv({ database_url: dsn, DATABASE_URL: dsn }),
+  });
+  LAW_BENCH_KEY = out.trim().split(/\s+/).pop();
+  fs.mkdirSync(STACK, { recursive: true });
+  fs.writeFileSync(keyFile, LAW_BENCH_KEY);
+  return LAW_BENCH_KEY;
 }
 
 // 服务 → 代理端口 / 上游 / 授权读路径 / 额外业务头
@@ -255,6 +286,7 @@ const SERVICES = [
   { service: "lex", port: 3266, upstream: "http://127.0.0.1:8245", read: "/api/admin/plans", headers: { "x-admin-token": "lex-admin-token" } },
   { service: "wire", port: 3267, upstream: "http://127.0.0.1:8246", read: "/api/v1/plans" },
   { service: "research", port: 3268, upstream: "http://127.0.0.1:8247", read: "/api/research/series?limit=5" },
+  { service: "law-bench", port: 3269, upstream: "http://127.0.0.1:8248", read: "/api/rubrics" },
 ];
 
 // 只把工作树里当前确为 enforce 的外部清单纳入本地栈（未切 enforce 的不冒充 ready）。
@@ -654,6 +686,7 @@ async function verify({ verbose = true } = {}) {
   for (const s of activeServices()) {
     const base = `http://127.0.0.1:${s.port}`;
     const headers = { ...(s.headers || {}) };
+    if (s.service === "law-bench") headers["X-API-Key"] = ensureLawBenchKey();
     if (s.paperAuth) headers.authorization = `Bearer ${jwt}`;
     const viewer = sign(s.service, "viewer");
     const w = firstWrite(s.service);

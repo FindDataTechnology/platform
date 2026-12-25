@@ -830,6 +830,28 @@ user_stories:
         then: "测试 1/1 pass（首次 112 added + 1 present，二次 0 added + 113 present）；生产 acp-chat 113 条 + facet-host 1626 条共 1739 条策略；acp-chat viewer 读 harnesses-list allow、写 rule-publish deny，coder 写 file-write allow、写 rule-publish deny；facet-host viewer 读 allow，operator 写 zhiyu-im-bridge 路由 allow、viewer 同写 deny"
 
 
+  - id: us-rbac-law-bench-enforce
+    title: law-bench 真实 app 切 enforce 与 facet-host 清单收口
+    as_a: r-owner
+    i_want: 把最后一个外部 shadow 服务 law-bench 切到 enforce 并用真实 law-bench app 验证影子观察、越权写拒绝与撤销即拒，同时把 facet-host 宿主清单也切到 enforce
+    so_that: 所有服务清单都不再停留在 shadow，法律领域接入规则有真实运行证据，宿主控制面口径与运行时严格模式一致
+    status: ready
+    roles: [r-owner, r-builder, r-operator]
+    domains: [law-workbench, yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: rbac/services/law-bench.json（mode=enforce、rollout.stage=enforce、identity.require=true，252 动作）与本地恢复副本库 law_bench_rbac_test 上的真实 law-bench FastAPI app（127.0.0.1:8010）、独立 Facet 3270（687 条 law-bench 角色策略）、rbac-proxy 3290
+        when: 先以 shadow 档调用 viewer GET/POST /api/rubrics，再按 enforce 清单重启代理并调用 viewer GET、viewer POST、operator POST、无/坏凭证以及 lawyer 临时策略撤销序列
+        then: "shadow GET 200 allow、POST 201 verdict=deny（仅记录）；enforce GET 200 allow、viewer POST 403 RBAC_DENIED 且 rubrics 总数 95→95/目标行 0、operator POST 201 且行=1、无凭证 401 RBAC_IDENTITY_INVALID、坏凭证 401 BAD_SIGNATURE；临时 allow 策略后 lawyer POST 201（行=1），DELETE 策略 200 后下一请求 403（行=0）"
+      - id: A2
+        given: rbac/services/facet-host.json（mode/rollout.stage=enforce、identity.require=true、663 动作）、scripts/rbac-host-wire-gen.mjs 默认 enforce 与 test/rbac-host-wire.test.mjs 契约断言
+        when: node scripts/rbac-onboarding.mjs check --service law-bench && node scripts/rbac-onboarding.mjs check --service facet-host && node --test test/rbac-host-wire.test.mjs test/rbac-image-manifests.test.mjs
+        then: "law-bench check OK services=1 actions=252 roles=5 scan=252/252 routes errors=0 warnings=0；facet-host check OK services=1 actions=663 errors=0 warnings=0；单测 7/7 pass；RBAC_REPOS_ROOT=/Users/chengsishi/finddata 用于扫描真实 law-bench 仓库；本地栈 up 后 LOCAL_STACK_VERIFY 20/20 passed（law-bench 3269 端口行 viewer 读 200 allow / viewer 写 403 / 无凭证 401），test/rbac-local-stack.test.mjs 5/5 pass"
+      - id: A3
+        given: 生产 facet-12e500f ready=1、facet-secrets 的 RBAC_ENTRY_ISSUER_TOKEN、scripts/rbac-policy-seed.mjs 与 law-bench/facet-host 最新清单
+        when: 用 admin 短票 GET/POST /api/rbac/settings 并回读，再跑 rbac-policy-seed --services acp-chat,facet-host 及 acp-chat,facet-host,law-bench，并调 /api/rbac/authorize 验证 viewer/operator
+        then: "settings POST deny 200 且回读 updatedBy=agent:rbac-settings-check；facet-host 差额首次 added=17 present=1739、复跑 added=0 present=1756；law-bench 首次 added=687 present=1756、复跑 added=0 present=2443 failed=0；生产 authorize viewer 读 law-bench allow、viewer 写 deny、operator 读/写 allow"
+
 history:
   - version: 1
     date: 2026-12-18
@@ -933,3 +955,9 @@ history:
   - version: 34
     date: 2026-12-26
     note: "token-only GET 修复上生产 + acp-chat 角色策略播种（fix + paas-release 车道）：公开快照 744546d 出 facet:facet-744546d（ccr digest sha256:833d652777c1b1c1eac1caf84999b44c9d62414abbd17c4fa6e28b6c0e101fdf），部署仓 bb4a6cd3 滚 facet.yaml，ArgoCD 同步后 facet 1/1、公网 health 200；Pod 内 GET /api/rbac/settings|catalog|policies 全部 200 不挂起（require=true）；新增 scripts/rbac-policy-seed.mjs + 单测 1/1，生产播种 acp-chat 113 条策略、复跑幂等 added=0；实证 viewer 读 allow/写 rule-publish deny、coder 写 file-write allow/写 rule-publish deny。生产 facet-host 1626 条角色策略已播种且复跑幂等，viewer 读 allow/operator 写 allow/viewer 同写 deny；边界：rbac_settings=0、law-bench 仍 shadow。"
+  - version: 35
+    date: 2026-12-26
+    note: "law-bench 真实 app 切 enforce + facet-host 清单切 enforce（fix 车道）：rbac/services/law-bench.json mode/rollout.stage=enforce、identity.require=true（252 动作/5 角色，RBAC_REPOS_ROOT=/Users/chengsishi/finddata check -> actions=252 roles=5 scan=252/252 errors=0 warnings=0）；真实 law-bench FastAPI app（本地副本库 law_bench_rbac_test，真实 Logto 可达）+ 独立 Facet 3270（687 条 law-bench 策略）+ rbac-proxy 3290 完成 shadow 观察与 enforce 实证：viewer GET 200 allow、viewer POST 403 RBAC_DENIED 且 rubrics 95->95/目标行 0、operator POST 201 落库 1、无/坏凭证 401、lawyer 临时代理策略 add 后 201 落库 1 且 DELETE 策略后下一请求 403 目标行 0；shadow 下 viewer POST 201 但 verdict=deny 并落 business-api:law-bench 裁决日志。facet-host 清单与生成器默认 enforce（663 动作=346 写+317 读，新增 /api/voice/captures/:id/minutes），test/rbac-host-wire.test.mjs + test/rbac-image-manifests.test.mjs 7/7 pass，onboarding facet-host OK actions=663 errors=0 warnings=0；docs/rbac-service-onboarding.md 6.29、law-workbench.yaml 已同步。新增故事 us-rbac-law-bench-enforce。边界：law-bench 实证在本地恢复副本库完成；生产 facet-host 663 策略补种与 rbac_settings 显式 deny 另记 6.30。"
+  - version: 36
+    date: 2026-12-26
+    note: "生产 rbac_settings 显式落库 + facet-host/law-bench 策略补齐（fix 车道）：生产 facet-12e500f ready=1、公网 health 200；admin 短票 POST /api/rbac/settings {defaultEffect:deny} 200，回读 updatedBy=agent:rbac-settings-check updatedAt=2026-12-25T20:24:18.019Z，不再依赖无行 fallback；rbac-policy-seed 对 acp-chat,facet-host 首次 added=17 present=1739、复跑 added=0 present=1756；对 acp-chat,facet-host,law-bench 首次 added=687 present=1756、复跑 added=0 present=2443 failed=0；生产公网 authorize 实证 viewer 读 law-bench get-api-rubrics allow、viewer 写 post-api-rubrics deny、operator 读/写均 allow；本地栈已纳入 law-bench 真实 app 并实测 LOCAL_STACK_VERIFY 20/20 passed；docs/rbac-service-onboarding.md 6.30 同步。"

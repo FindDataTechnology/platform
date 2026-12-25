@@ -143,7 +143,8 @@ export function registerSpeakerAttributionRoutes(ctx) {
     return h;
   };
 
-  const owner = (req) => req.ssoUser?.email || req.user?.email || ctx.cellUserEmail || "local-owner";
+  // Keep the same local owner as /api/voice/captures (owner@local).
+  const owner = (req) => req.ssoUser?.email || req.user?.email || ctx.cellUserEmail || "owner@local";
 
   const load = (req, res) => {
     const h = handle();
