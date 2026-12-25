@@ -95,7 +95,7 @@ const ACTIONS = {
 
 async function startFakeOpenConnector() {
   const calls = [];
-  const triggerState = { events: [], replay: false, failure: null, reads: [] };
+  const triggerState = { events: [], replay: false, failure: null, reads: [], filtered: 0 };
   const srv = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://127.0.0.1");
     let body = "";
@@ -141,12 +141,13 @@ async function startFakeOpenConnector() {
       }
       if (json?.operation !== "read") return fail(400, "invalid_input", "only operation=read is supported by the fake");
       const checkpoint = json?.checkpoint ?? null;
-      if (!checkpoint) return ok({ checkpoint: { historyId: "100" }, events: [] });
-      if (checkpoint.historyId === "100") return ok({ checkpoint: { historyId: "101" }, events: triggerState.events });
+      const filtered = triggerState.filtered ?? 0;
+      if (!checkpoint) return ok({ checkpoint: { historyId: "100" }, events: [], filtered });
+      if (checkpoint.historyId === "100") return ok({ checkpoint: { historyId: "101" }, events: triggerState.events, filtered });
       if (triggerState.replay && checkpoint.historyId === "101") {
-        return ok({ checkpoint: { historyId: "102" }, events: triggerState.events });
+        return ok({ checkpoint: { historyId: "102" }, events: triggerState.events, filtered });
       }
-      return ok({ checkpoint, events: [] });
+      return ok({ checkpoint, events: [], filtered: 0 });
     }
     const m = url.pathname.match(/^\/v1\/actions\/([^/]+)$/);
     if (m) {
@@ -187,6 +188,7 @@ async function startFakeOpenConnector() {
       triggerState.replay = replay;
       triggerState.failure = null;
       triggerState.reads.length = 0;
+      triggerState.filtered = 0;
     },
   };
 }
@@ -574,25 +576,118 @@ await test("gmail auto-inbound bridge: trigger read + get_message + checkpoint +
     });
     assert(badTrigger.status === 400, `invalid triggerId should 400, got ${badTrigger.status}`);
 
-    const attached = await gw.post(`/api/zhiyu/topics/${roomId}/plugins`, autoInboundBody());
+    const badFilter = await gw.post(
+      `/api/zhiyu/topics/${roomId}/plugins`,
+      autoInboundBody({
+        config: {
+          autoInbound: {
+            ...autoInboundBody().config.autoInbound,
+            triggerConfig: { readStatus: "New" },
+          },
+        },
+      }),
+    );
+    assert(badFilter.status === 400 && badFilter.json.error.includes("readStatus"), `invalid readStatus should 400: ${JSON.stringify(badFilter.json)}`);
+    const badFilterKey = await gw.post(
+      `/api/zhiyu/topics/${roomId}/plugins`,
+      autoInboundBody({
+        config: {
+          autoInbound: {
+            ...autoInboundBody().config.autoInbound,
+            triggerConfig: { sender: "alice@example.com", unknownField: true },
+          },
+        },
+      }),
+    );
+    assert(
+      badFilterKey.status === 400 && badFilterKey.json.error.includes("不支持的字段"),
+      `unknown gmail triggerConfig key should 400: ${JSON.stringify(badFilterKey.json)}`,
+    );
+    const badLabels = await gw.post(
+      `/api/zhiyu/topics/${roomId}/plugins`,
+      autoInboundBody({
+        config: {
+          autoInbound: {
+            ...autoInboundBody().config.autoInbound,
+            triggerConfig: { labelNamesOrIds: "INBOX" },
+          },
+        },
+      }),
+    );
+    assert(badLabels.status === 400 && badLabels.json.error.includes("labelNamesOrIds"), `string labelNamesOrIds should 400: ${JSON.stringify(badLabels.json)}`);
+
+    const attachBody = autoInboundBody();
+    attachBody.config.autoInbound.triggerConfig = {
+      maxMessagesPerPoll: 5,
+      readStatus: "Unread",
+      sender: " alice@example.com ",
+      search: " subject:合同 ",
+      labelNamesOrIds: ["INBOX", "客户", "INBOX"],
+    };
+    const attached = await gw.post(`/api/zhiyu/topics/${roomId}/plugins`, attachBody);
     assert(attached.status === 200, `auto-inbound attach failed: ${JSON.stringify(attached.json)}`);
     const plugin = attached.json.plugin;
     assert(plugin.config?.autoInbound?.triggerId === "gmail.on_message_received", "autoInbound config missing");
     assert(plugin.config.autoInbound.fetchActionId === "gmail.get_message", "fetchActionId missing");
+    assert(plugin.config.autoInbound.triggerConfig.sender === "alice@example.com", "sender filter not trimmed");
+    assert(plugin.config.autoInbound.triggerConfig.search === "subject:合同", "search filter not trimmed");
+    assert(plugin.config.autoInbound.triggerConfig.readStatus === "Unread", "readStatus filter wrong");
+    assert(
+      JSON.stringify(plugin.config.autoInbound.triggerConfig.labelNamesOrIds) === JSON.stringify(["INBOX", "客户"]),
+      "labels filter not normalized/deduped",
+    );
     assert(plugin.direction === "inbound" && attached.json.inboundToken, "inbound token missing");
 
     const pollPath = `/api/zhiyu/topics/${roomId}/plugins/${plugin.id}/poll`;
     const first = await gw.post(pollPath, {});
-    assert(first.status === 200 && first.json.fetched === 0 && first.json.ingested === 0, `baseline poll failed: ${JSON.stringify(first.json)}`);
+    assert(
+      first.status === 200 && first.json.fetched === 0 && first.json.ingested === 0 && first.json.filtered === 0,
+      `baseline poll failed: ${JSON.stringify(first.json)}`,
+    );
     const read0 = fake.triggerState.reads[0];
     assert(read0?.service === "gmail" && read0?.triggerId === "gmail.on_message_received", "trigger read route wrong");
     assert(read0.body?.operation === "read" && read0.body?.checkpoint === null, "baseline read body wrong");
     assert(read0.body?.config?.maxMessagesPerPoll === 5, "trigger config not forwarded");
+    assert(read0.body?.config?.sender === "alice@example.com" && read0.body?.config?.search === "subject:合同", "gmail filters not forwarded");
+    assert(read0.body?.config?.readStatus === "Unread", "gmail readStatus not forwarded");
+    assert(JSON.stringify(read0.body?.config?.labelNamesOrIds) === JSON.stringify(["INBOX", "客户"]), "gmail labels not forwarded");
+
+    const badPatch = await gw.patch(`/api/zhiyu/topics/${roomId}/plugins/${plugin.id}`, {
+      config: {
+        autoInbound: {
+          ...plugin.config.autoInbound,
+          triggerConfig: { sender: "alice@example.com", bogus: 1 },
+        },
+      },
+    });
+    assert(badPatch.status === 400 && badPatch.json.error.includes("不支持的字段"), `unknown filter key patch should 400: ${JSON.stringify(badPatch.json)}`);
+    const patched = await gw.patch(`/api/zhiyu/topics/${roomId}/plugins/${plugin.id}`, {
+      config: {
+        autoInbound: {
+          ...plugin.config.autoInbound,
+          triggerConfig: { maxMessagesPerPoll: 5, readStatus: "All", sender: "", search: "", labelNamesOrIds: [] },
+        },
+      },
+    });
+    assert(patched.status === 200, `filter patch failed: ${JSON.stringify(patched.json)}`);
+    const patchedConfig = patched.json.plugin.config.autoInbound.triggerConfig;
+    assert(
+      patchedConfig.maxMessagesPerPoll === 5 &&
+        patchedConfig.readStatus === "All" &&
+        patchedConfig.sender === undefined &&
+        patchedConfig.search === undefined &&
+        patchedConfig.labelNamesOrIds === undefined,
+      `cleared gmail filters not normalized: ${JSON.stringify(patchedConfig)}`,
+    );
 
     const second = await gw.post(pollPath, {});
-    assert(second.status === 200 && second.json.fetched === 1 && second.json.ingested === 1 && second.json.duplicates === 0, `event poll failed: ${JSON.stringify(second.json)}`);
+    assert(
+      second.status === 200 && second.json.fetched === 1 && second.json.ingested === 1 && second.json.duplicates === 0,
+      `event poll failed: ${JSON.stringify(second.json)}`,
+    );
     const read1 = fake.triggerState.reads[1];
     assert(read1.body?.checkpoint?.historyId === "100", "checkpoint not passed back");
+    assert(read1.body?.config?.readStatus === "All" && read1.body?.config?.sender === undefined, "updated gmail filters not forwarded");
     const fetchCall = fake.calls.filter((c) => c.actionId === "gmail.get_message").at(-1);
     assert(fetchCall?.input?.messageId === "m-42", "get_message input not rendered from event");
     assert(fetchCall?.alias === null, "no alias expected");
@@ -612,8 +707,16 @@ await test("gmail auto-inbound bridge: trigger read + get_message + checkpoint +
 
     // Replay the same mail on the next poll page: must dedupe by externalId and advance the cursor.
     fake.triggerState.replay = true;
+    fake.triggerState.filtered = 2;
     const third = await gw.post(pollPath, {});
-    assert(third.status === 200 && third.json.fetched === 1 && third.json.ingested === 0 && third.json.duplicates === 1, `replay poll failed: ${JSON.stringify(third.json)}`);
+    assert(
+      third.status === 200 &&
+        third.json.fetched === 1 &&
+        third.json.ingested === 0 &&
+        third.json.duplicates === 1 &&
+        third.json.filtered === 2,
+      `replay poll failed: ${JSON.stringify(third.json)}`,
+    );
     const msgsAfter = await gw.get(`/api/zhiyu/rooms/${roomId}/messages`);
     assert(msgsAfter.json.messages.filter((m) => m.meta?.source?.channel === "connector_inbound").length === 1, "replay duplicated inbound message");
     assert(fake.triggerState.reads[2].body?.checkpoint?.historyId === "101", "replay should resume from persisted checkpoint");

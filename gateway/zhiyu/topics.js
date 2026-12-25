@@ -276,6 +276,78 @@ function sourceOfMessage(m) {
   return null;
 }
 
+const GMAIL_TRIGGER_CONFIG_KEYS = new Set([
+  "includeDrafts",
+  "includeSpamAndTrash",
+  "labelNamesOrIds",
+  "maxMessagesPerPoll",
+  "readStatus",
+  "search",
+  "sender",
+]);
+
+function normalizeGmailTriggerConfig(input) {
+  const out = {};
+  for (const key of Object.keys(input)) {
+    if (!GMAIL_TRIGGER_CONFIG_KEYS.has(key)) {
+      return { error: `autoInbound.triggerConfig 包含不支持的字段：${key}` };
+    }
+  }
+  if (input.includeDrafts !== undefined) {
+    if (typeof input.includeDrafts !== "boolean") return { error: "autoInbound.triggerConfig.includeDrafts 必须是布尔值" };
+    out.includeDrafts = input.includeDrafts;
+  }
+  if (input.includeSpamAndTrash !== undefined) {
+    if (typeof input.includeSpamAndTrash !== "boolean") {
+      return { error: "autoInbound.triggerConfig.includeSpamAndTrash 必须是布尔值" };
+    }
+    out.includeSpamAndTrash = input.includeSpamAndTrash;
+  }
+  if (input.labelNamesOrIds !== undefined) {
+    if (!Array.isArray(input.labelNamesOrIds)) {
+      return { error: "autoInbound.triggerConfig.labelNamesOrIds 必须是字符串数组" };
+    }
+    const labels = [];
+    for (const item of input.labelNamesOrIds) {
+      if (typeof item !== "string" || !item.trim()) {
+        return { error: "autoInbound.triggerConfig.labelNamesOrIds 每项必须是非空字符串" };
+      }
+      const label = item.trim();
+      if (label.length > 100) return { error: "autoInbound.triggerConfig.labelNamesOrIds 每项不能超过 100 字符" };
+      if (!labels.includes(label)) labels.push(label);
+    }
+    if (labels.length > 20) return { error: "autoInbound.triggerConfig.labelNamesOrIds 最多 20 个" };
+    if (labels.length > 0) out.labelNamesOrIds = labels;
+  }
+  if (input.maxMessagesPerPoll !== undefined) {
+    const n = Number(input.maxMessagesPerPoll);
+    if (!Number.isInteger(n) || n < 1 || n > 100) {
+      return { error: "autoInbound.triggerConfig.maxMessagesPerPoll 必须是 1-100 的整数" };
+    }
+    out.maxMessagesPerPoll = n;
+  }
+  if (input.readStatus !== undefined) {
+    const status = String(input.readStatus);
+    if (status !== "All" && status !== "Read" && status !== "Unread") {
+      return { error: "autoInbound.triggerConfig.readStatus 必须是 All|Read|Unread" };
+    }
+    out.readStatus = status;
+  }
+  if (input.search !== undefined) {
+    if (typeof input.search !== "string") return { error: "autoInbound.triggerConfig.search 必须是字符串" };
+    const search = input.search.trim();
+    if (search.length > 500) return { error: "autoInbound.triggerConfig.search 不能超过 500 字符" };
+    if (search) out.search = search;
+  }
+  if (input.sender !== undefined) {
+    if (typeof input.sender !== "string") return { error: "autoInbound.triggerConfig.sender 必须是字符串" };
+    const sender = input.sender.trim();
+    if (sender.length > 200) return { error: "autoInbound.triggerConfig.sender 不能超过 200 字符" };
+    if (sender) out.sender = sender;
+  }
+  return { value: out };
+}
+
 // `config.autoInbound` makes an inbound plugin pull a connector Trigger
 // (e.g. gmail.on_message_received), optionally fetch the full item with an
 // action (gmail.get_message), then ingest each event through the same
@@ -288,9 +360,19 @@ function normalizeAutoInbound(raw, provider) {
   }
   const triggerId = String(raw.triggerId ?? `${provider}.on_message_received`).trim();
   if (!ACTION_RE.test(triggerId)) return { error: "autoInbound.triggerId 格式应为 provider.trigger" };
-  const triggerConfig =
-    raw.triggerConfig && typeof raw.triggerConfig === "object" && !Array.isArray(raw.triggerConfig) ? raw.triggerConfig : {};
+  let triggerConfig = {};
+  if (raw.triggerConfig !== undefined && raw.triggerConfig !== null) {
+    if (typeof raw.triggerConfig !== "object" || Array.isArray(raw.triggerConfig)) {
+      return { error: "autoInbound.triggerConfig 必须是 JSON 对象" };
+    }
+    triggerConfig = raw.triggerConfig;
+  }
   if (JSON.stringify(triggerConfig).length > 8000) return { error: "autoInbound.triggerConfig too large" };
+  if (provider === "gmail" || triggerId === "gmail.on_message_received") {
+    const gmail = normalizeGmailTriggerConfig(triggerConfig);
+    if (gmail.error) return { error: gmail.error };
+    triggerConfig = gmail.value;
+  }
   let fetchActionId = null;
   if (raw.fetchActionId !== undefined && raw.fetchActionId !== null && raw.fetchActionId !== "") {
     fetchActionId = String(raw.fetchActionId).trim();
@@ -609,11 +691,13 @@ export function registerZhiyuTopics(
     }
     const checkpoint = result?.checkpoint !== undefined ? result.checkpoint : (state?.checkpoint ?? null);
     store.pluginStateSet(pluginRow.id, { checkpoint, lastPolledAt: Date.now(), lastError: null });
+    const filtered = Math.max(0, Math.trunc(Number(result?.filtered) || 0));
     return {
       ok: true,
       fetched: events.length,
       ingested,
       duplicates,
+      filtered,
       hasMore: Boolean(result?.hasMore),
       triggerId: auto.triggerId,
     };

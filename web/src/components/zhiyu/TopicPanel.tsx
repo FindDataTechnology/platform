@@ -26,6 +26,16 @@ interface TopicMeta {
   refs: string[];
 }
 
+interface GmailTriggerConfig {
+  includeDrafts?: boolean;
+  includeSpamAndTrash?: boolean;
+  labelNamesOrIds?: string[];
+  maxMessagesPerPoll?: number;
+  readStatus?: "All" | "Read" | "Unread";
+  search?: string;
+  sender?: string;
+}
+
 interface Plugin {
   id: string;
   roomId: string;
@@ -35,7 +45,14 @@ interface Plugin {
   connectionName: string | null;
   direction: Direction;
   inputTemplate: Record<string, unknown> | null;
-  config?: { autoInbound?: { triggerId?: string; fetchActionId?: string } } | null;
+  config?: {
+    autoInbound?: {
+      triggerId?: string;
+      fetchActionId?: string;
+      fetchInputTemplate?: Record<string, unknown>;
+      triggerConfig?: GmailTriggerConfig;
+    };
+  } | null;
   hasInboundToken: boolean;
   enabled: boolean;
   lastRunAt: number | null;
@@ -114,6 +131,15 @@ const PRESETS = [
 ] as const;
 
 const GMAIL_INBOUND_PRESET = { id: "gmail.get_message", key: "presetGmailInbound" } as const;
+
+function parseFilterLabels(raw: string): string[] {
+  const out: string[] = [];
+  for (const item of raw.split(/[\n,，、;；]+/)) {
+    const label = item.trim();
+    if (label && !out.includes(label)) out.push(label);
+  }
+  return out;
+}
 
 const STATUS_STYLE: Record<TopicStatus, string> = {
   open: "bg-primary/12 text-primary",
@@ -213,6 +239,16 @@ export function TopicPanel({
   const [pluginName, setPluginName] = useState("");
   const [direction, setDirection] = useState<Direction>("outbound");
   const [autoInbound, setAutoInbound] = useState(false);
+  const [gmailSender, setGmailSender] = useState("");
+  const [gmailSearch, setGmailSearch] = useState("");
+  const [gmailLabels, setGmailLabels] = useState("");
+  const [gmailUnreadOnly, setGmailUnreadOnly] = useState(false);
+  const [filterEditId, setFilterEditId] = useState<string | null>(null);
+  const [filterSender, setFilterSender] = useState("");
+  const [filterSearch, setFilterSearch] = useState("");
+  const [filterLabels, setFilterLabels] = useState("");
+  const [filterUnreadOnly, setFilterUnreadOnly] = useState(false);
+  const [filterBusy, setFilterBusy] = useState(false);
   const [connectionName, setConnectionName] = useState("");
   const [templateText, setTemplateText] = useState("{}");
   const [attachBusy, setAttachBusy] = useState(false);
@@ -350,6 +386,10 @@ export function TopicPanel({
         setPluginName(t("zhiyu.topics.panel.presetGmailInbound"));
         setDirection("inbound");
         setTemplateText("{}");
+        setGmailSender("");
+        setGmailSearch("");
+        setGmailLabels("");
+        setGmailUnreadOnly(false);
       } else {
         setPluginName(out.action.service ? `${out.action.service} · ${out.action.id.split(".").pop()}` : out.action.id);
         setTemplateText(JSON.stringify(prefillTemplate(out.action), null, 2));
@@ -398,12 +438,20 @@ export function TopicPanel({
     setAttachBusy(true);
     setNote(null);
     try {
+      const gmailLabelsList = parseFilterLabels(gmailLabels);
+      const gmailTriggerConfig: GmailTriggerConfig = {
+        maxMessagesPerPoll: 20,
+        readStatus: gmailUnreadOnly ? "Unread" : "All",
+        ...(gmailSender.trim() ? { sender: gmailSender.trim() } : {}),
+        ...(gmailSearch.trim() ? { search: gmailSearch.trim() } : {}),
+        ...(gmailLabelsList.length ? { labelNamesOrIds: gmailLabelsList } : {}),
+      };
       const config =
         autoInbound && selectedAction.service === "gmail"
           ? {
               autoInbound: {
                 triggerId: "gmail.on_message_received",
-                triggerConfig: { maxMessagesPerPoll: 20, readStatus: "All" },
+                triggerConfig: gmailTriggerConfig,
                 fetchActionId: selectedAction.id,
                 fetchInputTemplate: { messageId: "{{event.messageId}}" },
               },
@@ -434,6 +482,10 @@ export function TopicPanel({
       setTemplateText("{}");
       setDirection("outbound");
       setAutoInbound(false);
+      setGmailSender("");
+      setGmailSearch("");
+      setGmailLabels("");
+      setGmailUnreadOnly(false);
       setNote({ kind: "ok", text: t("zhiyu.topics.panel.attached") });
       window.dispatchEvent(new CustomEvent("zhiyu:topics-changed"));
     } catch (err) {
@@ -490,7 +542,7 @@ export function TopicPanel({
     setBusy(`poll:${plugin.id}`);
     setNote(null);
     try {
-      const out = await jcall<{ fetched?: number; ingested?: number; duplicates?: number }>(
+      const out = await jcall<{ fetched?: number; ingested?: number; duplicates?: number; filtered?: number }>(
         "POST",
         `/api/zhiyu/topics/${encodeURIComponent(roomId)}/plugins/${encodeURIComponent(plugin.id)}/poll`,
         {},
@@ -503,6 +555,7 @@ export function TopicPanel({
           fetched: out.fetched ?? 0,
           ingested: out.ingested ?? 0,
           duplicates: out.duplicates ?? 0,
+          filtered: out.filtered ?? 0,
         }),
       });
       window.dispatchEvent(new CustomEvent("zhiyu:topics-changed"));
@@ -563,6 +616,64 @@ export function TopicPanel({
       setNote({ kind: "err", text: (err as Error).message });
     } finally {
       setBusy(null);
+    }
+  };
+
+  const gmailFilterSummary = (plugin: Plugin): string => {
+    const cfg = plugin.config?.autoInbound?.triggerConfig;
+    if (!cfg) return "";
+    const bits: string[] = [];
+    if (cfg.sender?.trim()) bits.push(t("zhiyu.topics.panel.filterBadgeSender", { value: cfg.sender.trim() }));
+    if (cfg.search?.trim()) bits.push(t("zhiyu.topics.panel.filterBadgeSearch", { value: cfg.search.trim() }));
+    if (Array.isArray(cfg.labelNamesOrIds) && cfg.labelNamesOrIds.length > 0) {
+      bits.push(t("zhiyu.topics.panel.filterBadgeLabels", { value: cfg.labelNamesOrIds.join(", ") }));
+    }
+    if (cfg.readStatus === "Unread") bits.push(t("zhiyu.topics.panel.filterBadgeUnread"));
+    return bits.join(" · ");
+  };
+
+  const startEditFilter = (plugin: Plugin) => {
+    const cfg = plugin.config?.autoInbound?.triggerConfig ?? {};
+    setFilterEditId(plugin.id);
+    setFilterSender(typeof cfg.sender === "string" ? cfg.sender : "");
+    setFilterSearch(typeof cfg.search === "string" ? cfg.search : "");
+    setFilterLabels(Array.isArray(cfg.labelNamesOrIds) ? cfg.labelNamesOrIds.join(", ") : "");
+    setFilterUnreadOnly(cfg.readStatus === "Unread");
+    setNote(null);
+  };
+
+  const saveFilter = async (plugin: Plugin) => {
+    const auto = plugin.config?.autoInbound;
+    if (!auto) return;
+    const previous =
+      auto.triggerConfig && typeof auto.triggerConfig === "object" && !Array.isArray(auto.triggerConfig) ? auto.triggerConfig : {};
+    const next: GmailTriggerConfig = {
+      ...previous,
+      maxMessagesPerPoll: typeof previous.maxMessagesPerPoll === "number" ? previous.maxMessagesPerPoll : 20,
+      readStatus: filterUnreadOnly ? "Unread" : "All",
+    };
+    delete next.sender;
+    delete next.search;
+    delete next.labelNamesOrIds;
+    if (filterSender.trim()) next.sender = filterSender.trim();
+    if (filterSearch.trim()) next.search = filterSearch.trim();
+    const labels = parseFilterLabels(filterLabels);
+    if (labels.length > 0) next.labelNamesOrIds = labels;
+    setFilterBusy(true);
+    setNote(null);
+    try {
+      const out = await jcall<{ plugin: Plugin }>(
+        "PATCH",
+        `/api/zhiyu/topics/${encodeURIComponent(roomId)}/plugins/${encodeURIComponent(plugin.id)}`,
+        { config: { ...(plugin.config ?? {}), autoInbound: { ...auto, triggerConfig: next } } },
+      );
+      setPlugins((prev) => prev.map((p) => (p.id === plugin.id ? out.plugin : p)));
+      setFilterEditId(null);
+      setNote({ kind: "ok", text: t("zhiyu.topics.panel.filterSaved") });
+    } catch (err) {
+      setNote({ kind: "err", text: (err as Error).message });
+    } finally {
+      setFilterBusy(false);
     }
   };
 
@@ -868,6 +979,14 @@ export function TopicPanel({
                         : t("zhiyu.topics.panel.lastStatus.never")}
                     </span>
                   </div>
+                  {plugin.config?.autoInbound?.triggerId && gmailFilterSummary(plugin) ? (
+                    <div
+                      className="mt-1 break-words rounded bg-muted/50 px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                      data-testid={`zhiyu-plugin-filter-${plugin.id}`}
+                    >
+                      {t("zhiyu.topics.panel.filterTitle")}: {gmailFilterSummary(plugin)}
+                    </div>
+                  ) : null}
                   {plugin.lastError ? (
                     <p className="mt-1 break-words text-[11px] text-status-failed">{plugin.lastError}</p>
                   ) : null}
@@ -960,6 +1079,17 @@ export function TopicPanel({
                           {busy === `poll:${plugin.id}` ? t("zhiyu.topics.panel.polling") : t("zhiyu.topics.panel.pollNow")}
                         </button>
                       ) : null}
+                      {plugin.provider === "gmail" && plugin.config?.autoInbound?.triggerId && plugin.direction !== "outbound" ? (
+                        <button
+                          type="button"
+                          disabled={busy !== null}
+                          onClick={() => (filterEditId === plugin.id ? setFilterEditId(null) : startEditFilter(plugin))}
+                          className="inline-flex min-h-7 items-center rounded border border-border px-2 py-1 text-[11px] text-foreground hover:bg-muted disabled:opacity-50"
+                          data-testid={`zhiyu-plugin-filter-edit-${plugin.id}`}
+                        >
+                          {filterEditId === plugin.id ? t("zhiyu.topics.panel.filterCancel") : t("zhiyu.topics.panel.filterEdit")}
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         disabled={busy !== null}
@@ -986,6 +1116,76 @@ export function TopicPanel({
                       >
                         {t("zhiyu.topics.panel.delete")}
                       </button>
+                    </div>
+                  ) : null}
+                  {filterEditId === plugin.id ? (
+                    <div
+                      className="mt-2 space-y-2 rounded border border-primary/30 bg-primary/5 p-2"
+                      data-testid={`zhiyu-plugin-filter-form-${plugin.id}`}
+                    >
+                      <div className="text-[11px] font-medium text-foreground">{t("zhiyu.topics.panel.filterTitle")}</div>
+                      <p className="text-[10px] text-muted-foreground">{t("zhiyu.topics.panel.filterHint")}</p>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <label className="block space-y-1">
+                          <span className="text-[11px] text-muted-foreground">{t("zhiyu.topics.panel.filterSender")}</span>
+                          <input
+                            value={filterSender}
+                            onChange={(e) => setFilterSender(e.target.value)}
+                            placeholder={t("zhiyu.topics.panel.filterSenderPlaceholder")}
+                            className="h-8 w-full rounded border border-border bg-card px-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            data-testid="zhiyu-plugin-filter-edit-sender"
+                          />
+                        </label>
+                        <label className="block space-y-1">
+                          <span className="text-[11px] text-muted-foreground">{t("zhiyu.topics.panel.filterLabels")}</span>
+                          <input
+                            value={filterLabels}
+                            onChange={(e) => setFilterLabels(e.target.value)}
+                            placeholder={t("zhiyu.topics.panel.filterLabelsPlaceholder")}
+                            className="h-8 w-full rounded border border-border bg-card px-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            data-testid="zhiyu-plugin-filter-edit-labels"
+                          />
+                        </label>
+                      </div>
+                      <label className="block space-y-1">
+                        <span className="text-[11px] text-muted-foreground">{t("zhiyu.topics.panel.filterSearch")}</span>
+                        <input
+                          value={filterSearch}
+                          onChange={(e) => setFilterSearch(e.target.value)}
+                          placeholder={t("zhiyu.topics.panel.filterSearchPlaceholder")}
+                          className="h-8 w-full rounded border border-border bg-card px-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          data-testid="zhiyu-plugin-filter-edit-search"
+                        />
+                      </label>
+                      <label className="flex items-center gap-1.5 text-[11px] text-foreground">
+                        <input
+                          type="checkbox"
+                          checked={filterUnreadOnly}
+                          onChange={(e) => setFilterUnreadOnly(e.target.checked)}
+                          data-testid="zhiyu-plugin-filter-edit-unread"
+                        />
+                        <span>{t("zhiyu.topics.panel.filterUnreadOnly")}</span>
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          disabled={filterBusy}
+                          onClick={() => void saveFilter(plugin)}
+                          className="inline-flex min-h-7 items-center rounded bg-primary px-2 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                          data-testid="zhiyu-plugin-filter-save"
+                        >
+                          {filterBusy ? t("zhiyu.topics.panel.filterSaving") : t("zhiyu.topics.panel.filterSave")}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={filterBusy}
+                          onClick={() => setFilterEditId(null)}
+                          className="inline-flex min-h-7 items-center rounded border border-border px-2 py-1 text-[11px] text-foreground hover:bg-muted disabled:opacity-50"
+                          data-testid="zhiyu-plugin-filter-cancel"
+                        >
+                          {t("zhiyu.topics.panel.filterCancel")}
+                        </button>
+                      </div>
                     </div>
                   ) : null}
                 </li>
@@ -1094,6 +1294,53 @@ export function TopicPanel({
                     >
                       {t("zhiyu.topics.panel.autoInboundHint")}
                     </p>
+                  ) : null}
+                  {autoInbound && selectedAction.service === "gmail" ? (
+                    <div className="space-y-2 rounded border border-border/70 bg-card p-2" data-testid="zhiyu-plugin-gmail-filter">
+                      <div className="text-[11px] font-medium text-foreground">{t("zhiyu.topics.panel.filterTitle")}</div>
+                      <p className="text-[10px] text-muted-foreground">{t("zhiyu.topics.panel.filterHint")}</p>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <label className="block space-y-1">
+                          <span className="text-[11px] text-muted-foreground">{t("zhiyu.topics.panel.filterSender")}</span>
+                          <input
+                            value={gmailSender}
+                            onChange={(e) => setGmailSender(e.target.value)}
+                            placeholder={t("zhiyu.topics.panel.filterSenderPlaceholder")}
+                            className="h-8 w-full rounded border border-border bg-card px-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            data-testid="zhiyu-plugin-gmail-sender"
+                          />
+                        </label>
+                        <label className="block space-y-1">
+                          <span className="text-[11px] text-muted-foreground">{t("zhiyu.topics.panel.filterLabels")}</span>
+                          <input
+                            value={gmailLabels}
+                            onChange={(e) => setGmailLabels(e.target.value)}
+                            placeholder={t("zhiyu.topics.panel.filterLabelsPlaceholder")}
+                            className="h-8 w-full rounded border border-border bg-card px-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            data-testid="zhiyu-plugin-gmail-labels"
+                          />
+                        </label>
+                      </div>
+                      <label className="block space-y-1">
+                        <span className="text-[11px] text-muted-foreground">{t("zhiyu.topics.panel.filterSearch")}</span>
+                        <input
+                          value={gmailSearch}
+                          onChange={(e) => setGmailSearch(e.target.value)}
+                          placeholder={t("zhiyu.topics.panel.filterSearchPlaceholder")}
+                          className="h-8 w-full rounded border border-border bg-card px-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          data-testid="zhiyu-plugin-gmail-search"
+                        />
+                      </label>
+                      <label className="flex items-center gap-1.5 text-[11px] text-foreground">
+                        <input
+                          type="checkbox"
+                          checked={gmailUnreadOnly}
+                          onChange={(e) => setGmailUnreadOnly(e.target.checked)}
+                          data-testid="zhiyu-plugin-gmail-unread-only"
+                        />
+                        <span>{t("zhiyu.topics.panel.filterUnreadOnly")}</span>
+                      </label>
+                    </div>
                   ) : null}
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <label className="block space-y-1">
