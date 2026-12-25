@@ -337,3 +337,17 @@ FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up
 - 实测：`LOCAL_STACK_VERIFY 19/19 passed`、`ZHESI_ROLE_SEPARATION 6/6 passed`、`RBAC_ONBOARDING_CHECK OK services=21 actions=1672 errors=0`。19 个外部服务清单全部 enforce。
 - 文档：`docs/rbac-service-onboarding.md` 6.22 + 6.6 表 + 6.17；蓝图 `agent-rbac.yaml` v28 新增 `us-rbac-zhesi-enforce`；`docs/fix-log.md` 加一行。
 - 边界：生产仍为 `sha-9682109`（cheap-7 当前 NotReady，platform Pending），本轮随下次发布生效。
+
+
+## 2026-12-25 第二十九轮：agent RBAC 生产发布（28ab2aa → facet-3371148）
+
+- 公开快照与出片：`origin/main 235005efcd` → 公开仓快照 `28ab2aa`；GH `image` run 51798780990、`facet-image` run 51798780993、`image-build-check` run 51798780937 均 success；`CI` run 51798780944 未作为发布硬门等待。本机用 skopeo 把 hkccr 的 `platform:sha-28ab2aa`、`facet:facet-28ab2aa` 回灌 ccr 成功，并从 ccr 实际下载 facet 镜像（428MB）验证全部层可拉。
+- GitOps：`fd-infra-deploy` 提交 `9cc3c2d3` 将 platform/platform-demo/agent-runner-c/agent-runner-serving/facet 五份清单滚到 `28ab2aa`（合并了 gitee 独有的 `facet-3371148` 提交与 revert），推 GitHub origin 并 mirror 到 gitee。并行会话随后 `a104a626` 将 facet 升到 `facet-3371148`（公共仓 `3371148` 以 `28ab2aa` 为祖先，含本批 RBAC 全部改动 + facet-pg COLLATE 修复），platform 等四份保持 `sha-28ab2aa`。
+- 拉取故障修复：facet 新 Pod 在 cheap-8 长期 `PodInitializing`；定位 `all-services/prod/facet.yaml` 缺 pod 级 `imagePullSecrets: harbor-finddata-pull`（platform 清单有）。提交 `d0e03f46` 补上，推 origin main、mirror gitee；ArgoCD `all-services-prod` refresh 后同步到 `d0e03f46`，新 Pod 37.2s 成功拉取镜像并 1/1 Running。
+- 生产实证（2026-12-25 23:22–23:25 CST）：
+  - deployment：`platform`/`agent-runner-c`/`agent-runner-serving` = `ccr.../platform:sha-28ab2aa` 各 1 ready；`facet` = `ccr.../facet:facet-3371148` 1 ready；`platform-demo` 设计副本数 0。
+  - Pod：`platform-575f69547d-n7rxj` 2/2 Running（cheap-7）；`facet-7f6975c5dc-pbzbd` 1/1 Running（cheap-8）；`agent-runner-c-68f9b58cc7-nxxdv` 1/1 Running（cheap-7）；`agent-runner-serving-85d8554574-rmg9w` 1/1 Running（cheap-5）。
+  - Pod 内文件：platform/facet 均有 `/app/lib/rbac-host-routes.js`、`/app/lib/rbac-wire.js`、`/app/scripts/rbac-research-upstream.mjs`；platform BUILD-INFO baseCommit `235005efcda1646de49130589d8e2fe3ce66f990`，facet BUILD-INFO baseCommit `87991bf9d4035162c471bbe05cbcbdf331d26d3d`。
+  - 公网：`https://facet.finddatatech.cloud/api/health` 200 `{"ok":true,"service":"facet"}`；`/api/rbac/catalog`、`/api/rbac/settings` 均 401（要求登录）；`https://platform.finddatatech.cloud/healthz` 200（cells=3, cellsInError=0）；`/api/rbac/catalog`、`/api/rbac/settings` 均 401。
+- 回滚点：platform `sha-58dd4fd`；facet `facet-9682109`；部署仓回滚见 `fd-infra-deploy` `d0e03f46` 及前置提交。
+- 边界：生产容器未 COPY `rbac/services/*.json`（Dockerfile 白名单不含该目录），但运行时宿主 RBAC 使用打包的 `lib/rbac-wire.js` 与生成表，不依赖该目录；如需在 Pod 内直接运行 `rbac-onboarding check` / `rbac-local-stack`，需后续在 Dockerfile 增加该目录。
