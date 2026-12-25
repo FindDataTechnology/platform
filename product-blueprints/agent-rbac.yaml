@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 20
+version: 21
 updated: 2026-12-25
 
 vision: >-
@@ -756,3 +756,6 @@ history:
   - version: 20
     date: 2026-12-25
     note: 剩余可起服领域批量切 enforce：open-data-control（18 策略）、edu-lti（7）、wanxing（212）、paper-trading（102）、lex（172）、wire（670），全部真上游 + shadow→enforce + 真实读/写/无凭证/撤销恢复实证；enforce 17/20（另含并行会话 zhesi）。acp-chat 为 facet 宿主内建 rbacMiddleware 强制（不走代理）；research 因本机无可启动 REST 上游标 BLOCKED(needs-environment)，解除条件=提供可跑 fd-daas /api/research/* 服务。
+  - version: 21
+    date: 2026-12-25
+    note: 新增本地整套运行栈 scripts/rbac-local-stack.mjs（up/verify/status/down）+ test/rbac-local-stack.test.mjs：一条命令起独立 Facet 3270 + 15 个真实上游 + 18 个 enforce 代理（3250–3267），隔离测试数据，逐服务三实证，本机实测 18/18 passed；单测 93/93。已知边界与生产未发布状态不变。

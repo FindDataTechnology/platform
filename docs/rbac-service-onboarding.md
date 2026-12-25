@@ -395,3 +395,21 @@ node --test test/rbac-service-manifest.test.mjs test/rbac-manifest-gate.test.mjs
   test/rbac-business-proxy.test.mjs test/rbac-authorize-identity.test.mjs \
   test/rbac-onboarding.test.mjs
 ```
+
+### 6.17 本地整套运行栈：一条命令跑通全部 enforce 服务（2026-12-25）
+
+`scripts/rbac-local-stack.mjs` 把本机全部外部 enforce 服务清单的「真实上游 + `rbac-proxy`」统一编排起来，共用一个带 `RBAC_IDENTITY_SECRET` 的独立 Facet 裁决点（端口 3270，读共享 tide 库里的策略；缺策略按清单 `plan` 自动补齐），并逐个做运行时三实证。测试：`test/rbac-local-stack.test.mjs`。
+
+```bash
+node scripts/rbac-local-stack.mjs up       # 起栈 + 校验策略 + 18 个服务全量实证
+node scripts/rbac-local-stack.mjs verify   # 重跑实证（不重启）
+node scripts/rbac-local-stack.mjs status   # 代理 UP/DOWN
+node scripts/rbac-local-stack.mjs down     # 停掉本脚本起的进程
+```
+
+- **端口**：上游 8202–8246、代理 3250–3267、本栈 Facet 3270；全部避开 3155 Facet 与 8100–8146 试点端口。运行日志与临时库在 `/tmp/rbac-local-stack/`（ERP 主数据、wire SQLite 均复制隔离，不写用户仓库）。
+- **范围**：按工作树清单 `mode=enforce` 动态过滤（不把 shadow 服务假报 ready）。2026-12-25 本机实测覆盖 **18/18**（含并行会话在工作树切到 enforce 的 `zhesi`；干净检出以当时清单为准，`research` 保持 shadow / `acp-chat` 为宿主内建强制，均不在代理栈）。
+- **每服务三实证**：① 签发 `viewer` 凭证读 → `x-rbac-verdict=allow`、`x-rbac-mode=enforce` 且 200/307（`edu-lti` 为 307 登录跳转）；② 同凭证打清单首个写动作 → `403` 且 body `code=RBAC_DENIED`（请求不触达上游）；③ 不带 RBAC 凭证 → `401 RBAC_IDENTITY_REQUIRED`。实测输出 `LOCAL_STACK_VERIFY 18/18 passed`。
+- **业务鉴权与 RBAC 正交**：ERP 四垂直面另带 `X-ERP-Tenant`/`X-ERP-Staff`/`X-ERP-Customer` 与 `ERP_PAGESET_AUTH`；`juchuang`/`zhengxin`/`zhesi`/`shilun` 带业务 `Authorization: Bearer token1`；`paper-trading` 先直连上游注册登录拿 JWT；`lex` 带 `X-Admin-Token`；`open-data-control` 带 `SCOPE_API_TOKEN`；`wanxing` 用 dummy 上游依赖与 `WANXING_CONSOLE_TOKEN`。
+- **环境注意**：`open-data-control` 必须从临时目录（非仓库目录）启动，避免仓库 `.env.local` 覆盖 `FD_OPEN_DATA_MCP_DATABASE_URL`；`fd-file-service/.venv/bin/python` 软链已重指 `/opt/homebrew/bin/python3.12`（与 paper/lex/wire 同类的本机 venv 修复，不入仓）。
+- **已知边界不变**：`wanxing` 控制台写落库仍缺 Logto 部署者身份；`edu-lti` 真实 IdP launch 缺 JWKS；均如实标注，不是全闭环。

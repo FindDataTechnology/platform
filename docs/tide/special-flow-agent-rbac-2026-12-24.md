@@ -261,3 +261,10 @@
 5. **lex**：真实 `fd-lex-api`（FastAPI + SQLite + `INTERNAL_API_TOKEN`，8145）+ Facet 3179 + 代理 3214；172 策略；viewer GET 200 / viewer PUT 套餐 403 且名称仍 Shadow Operator / operator PUT 200 改名 Enforce OK / 无凭证 401 / 撤销恢复。
 6. **wire**：真实 `fd-wire-api`（FastAPI + 现成 SQLite，8146）+ Facet 3180 + 代理 3215；670 策略；viewer GET plans 200 / viewer POST contact 403 且 `contact_messages` 无 ENF-BLK / operator POST 202 落 ENF-OK / 无凭证 401 / 撤销恢复。
 7. **覆盖**：enforce 17/20（另含并行会话 zhesi）；`acp-chat` 为 facet 宿主内建 `rbacMiddleware` 强制（不走代理）；`research` 因本机无可启动 `/api/research/*` REST 上游标 BLOCKED(needs-environment)，解除条件=提供可跑 fd-daas 服务。onboarding check 20 服务 / 1016 动作 0 错；蓝图 v20 通过 strict。
+
+## 2026-12-25 第二十一轮：本地整套运行栈（一条命令全部跑通）
+
+- 新增 `scripts/rbac-local-stack.mjs`：`up` 自动准备隔离数据（ERP 主数据 + 已确认客户、open-data SQLite、wire 五库拷贝、paper alembic）、起独立 Facet 3270（带 `RBAC_IDENTITY_SECRET`，共享 tide 策略并自动补缺）、起 15 个真实上游进程（ERP 核心/店面双进程）与 18 个 `rbac-proxy`（3250–3267），随后逐个 verify。
+- 实测：`LOCAL_STACK_VERIFY 18/18 passed`（erp/agriculture/restaurant/hotel/ecommerce/shop-directory/knowledge/juchuang/zhengxin/zhesi/shilun/file-service/open-data-control/edu-lti/wanxing/paper-trading/lex/wire），每个服务均为 viewer 读 allow（enforce）+ viewer 写 403 `RBAC_DENIED` + 无凭证 401；`status` 全部 UP。
+- 新增契约测试 `test/rbac-local-stack.test.mjs`（3 项：enforce 清单不遗漏、端口不冲突、读路径在清单内）；全量单测 93/93、replay 31/31、onboarding 20 服务/1016 动作/0 错。
+- 说明：`zhesi` 的 enforce 清单来自并行会话在工作树的未提交修改，本会话未提交该文件；脚本按清单 `mode=enforce` 动态过滤，干净检出时不会把 shadow 服务假报 ready。`research` 仍 `BLOCKED(needs-environment)`、`acp-chat` 宿主内建强制，两者不在代理栈。
