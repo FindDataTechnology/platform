@@ -479,6 +479,29 @@ jobs:
               build | tail -20)
           APP=$(find app/ios/build/Build/Products/Release-iphonesimulator -maxdepth 1 -name "*.app" | head -1)
           echo "app bundle: $APP"
+          # CODE_SIGNING_ALLOWED=NO leaves the simulator bundle with no
+          # application-identifier / keychain-access-groups entitlement, so
+          # ExpoSecureStore throws KeyChainException (-34018) before pairing
+          # can load the device identity (run 51842160779: [pair] network
+          # failure). Ad-hoc sign the simulator app with the base keychain
+          # entitlement; simulators accept ad-hoc signatures.
+          cat > /tmp/ios-sim.entitlements <<'ENTITLEMENTS'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>application-identifier</key>
+            <string>com.finddata.platform</string>
+            <key>keychain-access-groups</key>
+            <array>
+              <string>com.finddata.platform</string>
+            </array>
+          </dict>
+          </plist>
+          ENTITLEMENTS
+          codesign --force --deep --sign - --entitlements /tmp/ios-sim.entitlements "$APP"
+          echo "app entitlements:"
+          codesign -d --entitlements :- "$APP" 2>&1 | head -30
           # Runner images roll Xcode/iOS runtimes forward; a hard-coded
           # "iPhone 16" died with "Invalid device or device pair / No devices
           # are booted" on macos-latest (2026-12-25). Pick any available
