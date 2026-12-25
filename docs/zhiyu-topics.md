@@ -93,8 +93,9 @@ Content-Type: application/json
 话题/事项：
 
 - `POST /api/zhiyu/topics` `{title, tags?, refs?, description?}` — 创建长期话题（owner 自动入席，description 作为首条消息）
-- `GET /api/zhiyu/topics?status=open|resolved|archived|all&q=&tag=&pinned=1` — 列表（带消息数/置顶数/插件数/最近消息）与 `facets: {statuses:{all,open,resolved,archived}, tags:[{tag,count}], pinned}`（facets 基于 `q` 过滤后的结果集、在 status/tag/pinned 过滤之前计算，供页签计数与标签 chips 使用）；`tag` 不区分大小写匹配话题标签，`pinned=1` 只返回有置顶项的话题。`q` 同时匹配标题/标签/引用/负责人与消息正文（含置顶结论）；正文命中时每条话题带 `match: {seq, snippet, pinned, pinKind, kind, count}`，置顶结论优先于更新的普通消息，`%`/`_`/`\` 按字面匹配
-- `GET /api/zhiyu/topics/:id` — 详情（话题、成员、插件、订阅、结论、`isOwner`）
+- `GET /api/zhiyu/topics?status=open|resolved|archived|all&q=&tag=&pinned=1&unread=1` — 列表（带消息数/置顶数/插件数/最近消息与当前用户的 `read:{lastReadSeq, unreadCount}`）与 `facets: {statuses:{all,open,resolved,archived}, tags:[{tag,count}], pinned, unread}`（facets 基于 `q` 过滤后的结果集、在 status/tag/pinned/unread 过滤之前计算，供页签计数与标签 chips 使用）；`tag` 不区分大小写匹配话题标签，`pinned=1` 只返回有置顶项的话题，`unread=1` 只返回 `read.unreadCount > 0` 的话题。未读按当前用户的 `zy_seat_reads` 游标统计 `seq > lastReadSeq` 的共享 `human`/`agent` 消息，排除系统事件与本人消息（智能体与入站插件消息计入未读）。`q` 同时匹配标题/标签/引用/负责人与消息正文（含置顶结论）；正文命中时每条话题带 `match: {seq, snippet, pinned, pinKind, kind, count}`，置顶结论优先于更新的普通消息，`%`/`_`/`\` 按字面匹配
+- `GET /api/zhiyu/topics/:id` — 详情（话题、当前用户 `read`、成员、插件、订阅、结论、`isOwner`）
+- `POST /api/zhiyu/topics/:id/read` `{seq?}` — 推进当前用户在话题上的已读游标（最多推进不后退；不传 `seq` 表示读到最新，超出的 `seq` 会被夹到话题最大 seq）；仅话题成员/负责人可调用，非正整数 `seq` 返回 400，非成员 404；响应 `{ok, read:{lastReadSeq, unreadCount}, markedSeq}`。`GET /api/zhiyu/rooms/:id/messages` 拉取消息时同样会推进该席位游标。
 - `PATCH /api/zhiyu/topics/:id` `{title?, status?, tags?, refs?}` — owner 修改话题标题/状态/标签/引用，写 `topic_updated` 系统事件
 - `POST /api/zhiyu/topics/:id/messages/:seq/pin` `{pinned, kind?}` — owner 置顶/取消；`kind=conclusion`（默认，结论）或 `important`（重要标记）
 - `GET /api/zhiyu/topics/:id/conclusions` — 置顶项列表（含 `pinKind`）
@@ -129,8 +130,8 @@ Content-Type: application/json
 
 ## 5. 可见面
 
-- `/zhiyu?view=topics`（`TopicsBoard.tsx`）：话题事项列表、状态筛选（页签带计数）、搜索、创建话题；展示标签 chips（`#标签 计数`，点击过滤、可清除）与「只看置顶」开关（带数量），无结果时提供「清除筛选」；筛选/搜索写入 URL（`view=topics&status=&tag=&pinned=1&q=`），刷新或浏览器返回后自动恢复。搜索命中消息正文/结论时卡片展示命中标记（置顶结论/重要标记优先，分别显示「命中已置顶结论」/「命中重要标记」）、`seq` 与命中次数以及高亮片段；点击带 `match` 的话题卡片会带 `?seq=<命中消息 seq>` 进入房间并定位高亮。
-- `/zhiyu/:roomId`（`ZhiyuRoomPage.tsx` + `TopicPanel.tsx`）：话题房间顶部显示状态/标签/引用/置顶数；owner 可「编辑」话题标题/标签/引用（PATCH 保存后房间标题与标签即时刷新、写 `topic_updated` 事件，可取消）、标记已解决/归档/重开（已解决与已归档话题均显示「重新打开」）；归档时订阅面板显示「话题已归档，自动订阅已暂停；重开话题后恢复。」并禁用「立即运行」；展开置顶面板（结论与重要标记分徽标展示，点击条目跳到原消息并高亮；空态提示）；所有成员可点「导出 Markdown」下载完整公开记录；支持 `?seq=N` 深链：目标消息不在当前 tail 窗口时自动向上翻页加载更早消息，找到后滚入视口并高亮（`data-highlighted="true"`）；插件面板可看连接器状态、挂载/启停/运行/轮换/删除插件并复制一次性入站 URL，支持展开每个插件的运行历史、Gmail 自动收件预设与 owner「拉取新邮件」；添加 Gmail 自动收件预设时可配置收件过滤条件（发件人、Gmail 搜索、标签、仅未读），已挂载的 Gmail 自动收件插件卡片显示当前过滤摘要与 owner「编辑过滤」内联表单（复用 PATCH，保存后刷新摘要），手动拉取结果提示包含 `过滤 n 条`；顶栏「智能体订阅 (n)」打开 `TopicSubscriptionsPanel.tsx`：订阅列表/状态/游标/关键词/错误、立即运行、启停、编辑、删除与新建表单（含关键词输入；编辑复用 PATCH，可改名称/目标/模式/来源/关键词/补充要求/摘要参数，清空关键词即取消关键词过滤，取消编辑重置表单）；消息气泡支持 owner「设为结论」「设为重要」与对应徽标，取消置顶按类型显示「取消结论」/「取消重要标记」；含「建议结论：」的智能体消息额外提供 owner 一键「采纳为结论」，直接以 conclusion 置顶（幂等，不依赖原置顶状态）。
+- `/zhiyu?view=topics`（`TopicsBoard.tsx`）：话题事项列表、状态筛选（页签带计数）、搜索、创建话题；展示标签 chips（`#标签 计数`，点击过滤、可清除）与「只看置顶」/「只看未读」开关（均带数量），无结果时提供「清除筛选」；有未读的话题标题旁显示「未读 n」徽标（`zhiyu-topic-unread-<topicId>`）；筛选/搜索写入 URL（`view=topics&status=&tag=&pinned=1&unread=1&q=`），刷新或浏览器返回后自动恢复。搜索命中消息正文/结论时卡片展示命中标记（置顶结论/重要标记优先，分别显示「命中已置顶结论」/「命中重要标记」）、`seq` 与命中次数以及高亮片段；点击带 `match` 的话题卡片会带 `?seq=<命中消息 seq>` 进入房间并定位高亮。
+- `/zhiyu/:roomId`（`ZhiyuRoomPage.tsx` + `TopicPanel.tsx`）：话题房间顶部显示状态/标签/引用/置顶数；打开话题房间并在流中看到最新消息时自动调用 `POST /api/zhiyu/topics/:id/read` 推进当前用户已读游标（新消息在房间内到达时也会继续推进），返回列表后未读清零；owner 可「编辑」话题标题/标签/引用（PATCH 保存后房间标题与标签即时刷新、写 `topic_updated` 事件，可取消）、标记已解决/归档/重开（已解决与已归档话题均显示「重新打开」）；归档时订阅面板显示「话题已归档，自动订阅已暂停；重开话题后恢复。」并禁用「立即运行」；展开置顶面板（结论与重要标记分徽标展示，点击条目跳到原消息并高亮；空态提示）；所有成员可点「导出 Markdown」下载完整公开记录；支持 `?seq=N` 深链：目标消息不在当前 tail 窗口时自动向上翻页加载更早消息，找到后滚入视口并高亮（`data-highlighted="true"`）；插件面板可看连接器状态、挂载/启停/运行/轮换/删除插件并复制一次性入站 URL，支持展开每个插件的运行历史、Gmail 自动收件预设与 owner「拉取新邮件」；添加 Gmail 自动收件预设时可配置收件过滤条件（发件人、Gmail 搜索、标签、仅未读），已挂载的 Gmail 自动收件插件卡片显示当前过滤摘要与 owner「编辑过滤」内联表单（复用 PATCH，保存后刷新摘要），手动拉取结果提示包含 `过滤 n 条`；顶栏「智能体订阅 (n)」打开 `TopicSubscriptionsPanel.tsx`：订阅列表/状态/游标/关键词/错误、立即运行、启停、编辑、删除与新建表单（含关键词输入；编辑复用 PATCH，可改名称/目标/模式/来源/关键词/补充要求/摘要参数，清空关键词即取消关键词过滤，取消编辑重置表单）；消息气泡支持 owner「设为结论」「设为重要」与对应徽标，取消置顶按类型显示「取消结论」/「取消重要标记」；含「建议结论：」的智能体消息额外提供 owner 一键「采纳为结论」，直接以 conclusion 置顶（幂等，不依赖原置顶状态）。
 - 文案已同步五种 locale（`zh-CN` / `en` / `es` / `fr` / `ja`）。
 
 ## 6. 本地验证
@@ -256,3 +257,19 @@ HOST=127.0.0.1 PORT=3311 OOMOL_CONNECT_ORIGIN=http://127.0.0.1:3311 \
   - UI 截图：`/tmp/zhiyu-gmail-filter-edit.png`（过滤编辑表单）、`/tmp/zhiyu-gmail-filter-saved.png`（保存后摘要）、`/tmp/zhiyu-gmail-filter-poll.png`（过滤生效提示 + 命中消息）、`/tmp/zhiyu-gmail-filter-final.png`（过滤摘要 + 运行历史 ok seq 5 / seq 4）。
 - 校验：`cd web && npx tsc --noEmit` rc=0；biome 8 文件无错；`node scripts/locale-parity.mjs` rc=0；`node scripts/design-lint.mjs --changed` → no new violations；`npx vite build` ✓ built in 12.14s。
 - 边界：过滤配置目前仅对 Gmail trigger 做字段级校验；其他 provider 的 `triggerConfig` 仍按原样透传（限 8000 字符）。生产未部署。
+
+
+### 2026-12-25 第九轮本地实测（话题未读：游标 / 徽标 / 只看未读 / 进房清零）
+
+- 实现：
+  - `gateway/zhiyu/store.js`：新增 `topicReadInfo(roomId, email)` / `topicMarkRead(roomId, email, seq)`，复用 `zy_seat_reads` 席位游标；未读只统计 `seq > lastReadSeq` 的共享 `human`/`agent` 行，排除系统事件与本人消息（智能体/入站插件消息计入）。
+  - `gateway/zhiyu/topics.js`：列表与详情返回 `read:{lastReadSeq, unreadCount}`；列表新增 `unread=1` 过滤与 `facets.unread`；新增 `POST /api/zhiyu/topics/:id/read`（不传 seq 读到最新，传 seq 单调推进并夹到最大 seq，非法 seq 400，非成员 404）。
+  - `web/src/components/zhiyu/TopicsBoard.tsx`：标题旁未读徽标（`zhiyu-topic-unread-<id>`）、「只看未读」开关（带计数 `zhiyu-topics-unread-toggle` / `zhiyu-topics-unread-count`）与 URL `unread=1` 同步。
+  - `web/src/pages/ZhiyuRoomPage.tsx`：话题房间在流中看到最新行（含房间内新到消息）时自动 `POST /api/zhiyu/topics/:id/read` 推进游标；普通 chat 房间不调用。
+  - 五种 locale 新增 `zhiyu.topics.unreadBadge` 与 `zhiyu.topics.filters.unreadOnly`。
+- 单测：`node scripts/test-zhiyu-topics.mjs` → 11 passed, 0 failed（第 11 条覆盖：初始未读 0；入站插件消息累加未读；`facets.unread`/`unread=1`；本人消息不计未读；第二用户独立游标；指定 `seq` 部分推进；`seq=999999` 夹到最大 seq；`GET /rooms/:id/messages` 拉取清零；非法 seq 400、非成员 404）。
+- 真实 open-connector-mt（3311，真实 Gmail OAuth）+ 本地 3273 实测：
+  - 通过 3311 `gmail.send_email` 向自己发送真实邮件（subject `ZYFILTERHIT 智语未读验证 2026-12-25`，messageId `1a2adbdb09905bb9`，令牌 `GMAIL_UNREAD_20261225_2320`），3273 拉取返回 `{"ok":true,"fetched":1,"ingested":1,"duplicates":0,"filtered":0,"hasMore":false,"triggerId":"gmail.on_message_received"}`，话题 `zy_c103bfaedef87ca5c5` seq 6 入站，列表 `read={"lastReadSeq":5,"unreadCount":1}`、`facets.unread=1`；再发送两封同过滤真实邮件（messageId `1a2adbf96c525aaf` seq 7、`1a2adbff164fc489` seq 8，后者由 60s 后台轮询自动入站），触发未读再次出现。
+  - Playwright 真实 Chrome（zh-CN，1440×1100）打开 `/zhiyu?view=topics`：话题标题旁显示「未读 1」，开关显示「只看未读 1」（`/tmp/zhiyu-topics-unread-badge.png`）；点击后仅剩该话题、URL 为 `...?view=topics&unread=1` 且开关 `aria-pressed=true`（`/tmp/zhiyu-topics-unread-filter.png`）；刷新后保持筛选；点击话题进入房间看到真实邮件令牌 `GMAIL_UNREAD3_20261225_2335`，房间页自动把游标从 7 推进到 8、`unreadCount=0`；返回列表后当前筛选下显示空态与「只看未读 0」（`/tmp/zhiyu-topics-unread-cleared.png`），点「清除筛选」回到全部 3 条且无未读徽标（`/tmp/zhiyu-topics-unread-all-cleared.png`），`page_errors=[]`，脚本输出 `ITER9_UI_OK`（本地 dev harness 未挂载的无关接口有既有 404，无 JS 异常）。
+- 校验：`cd web && npx tsc --noEmit` rc=0；biome 检查 9 文件无错；`node scripts/locale-parity.mjs` rc=0；`node scripts/design-lint.mjs --changed` → no new violations；`npx vite build` ✓ built in 10.14s；全部 `scripts/test-zhiyu-*.mjs` 54 个脚本 rc=0（`test-zhiyu-topics.mjs` 11/11）。
+- 边界：未读游标复用现有 `zy_seat_reads`（每个用户席位一行），owner/facade 无 user 席位时返回 0 且 `POST read` 返回 400；未读计数不含 `system` 事件与私有消息；生产未部署。

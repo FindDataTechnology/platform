@@ -5538,6 +5538,7 @@
         "hint": "人とエージェントが長期で追う事項をここに置きましょう。メッセージや結論はアイドルで消えず、ずっと残ります。"
       },
       "noLast": "メッセージなし",
+      "unreadBadge": "未読 {{n}}",
       "meta": {
         "owner": "担当 {{owner}}",
         "messages": "{{n}} 件のメッセージ",
@@ -5742,6 +5743,7 @@
       "filters": {
         "label": "フィルター",
         "pinnedOnly": "ピン留めのみ",
+        "unreadOnly": "未読のみ",
         "clearTag": "タグを解除",
         "clearFilters": "フィルターをクリア"
       }

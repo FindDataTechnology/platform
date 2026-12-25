@@ -905,6 +905,64 @@ export function createZhiyuStore({ file }) {
           : null,
       };
     },
+    // ── Per-user topic unread state (zhiyu-topics iteration 9) ───────────────
+    //
+    // Reuses the existing per-seat read cursor (`zy_seat_reads`), so the room
+    // stream's `GET /messages` consumption already clears unread for free. Only
+    // shared human/agent rows count; system events and the reader's own
+    // messages never inflate the badge (agents & connector inbounds do).
+    topicReadInfo(roomId, email) {
+      const e = String(email ?? "").trim().toLowerCase();
+      if (!roomId || !e) return { lastReadSeq: 0, unreadCount: 0 };
+      const member = db
+        .prepare(
+          `SELECT id FROM zy_room_members
+            WHERE room_id = ? AND kind = 'user' AND state = 'active' AND lower(ref) = ?
+            LIMIT 1`,
+        )
+        .get(roomId, e);
+      if (!member) return { lastReadSeq: 0, unreadCount: 0 };
+      const lastReadSeq = Number(
+        db.prepare(`SELECT last_seq FROM zy_seat_reads WHERE room_id = ? AND member_id = ?`).get(roomId, member.id)?.last_seq ?? 0,
+      );
+      const row = db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM zy_room_messages
+            WHERE room_id = ? AND seq > ? AND visibility = 'shared'
+              AND kind IN ('human', 'agent')
+              AND COALESCE(sender_member_id, '') != ?`,
+        )
+        .get(roomId, lastReadSeq, member.id);
+      return { lastReadSeq, unreadCount: Number(row?.n ?? 0) };
+    },
+    topicMarkRead(roomId, email, seq) {
+      const e = String(email ?? "").trim().toLowerCase();
+      if (!roomId || !e) return null;
+      const member = db
+        .prepare(
+          `SELECT id FROM zy_room_members
+            WHERE room_id = ? AND kind = 'user' AND state = 'active' AND lower(ref) = ?
+            LIMIT 1`,
+        )
+        .get(roomId, e);
+      if (!member) return null;
+      const maxSeq = Number(
+        db.prepare(`SELECT COALESCE(MAX(seq), 0) AS s FROM zy_room_messages WHERE room_id = ?`).get(roomId)?.s ?? 0,
+      );
+      const requested = seq === undefined || seq === null ? maxSeq : Math.floor(Number(seq));
+      const target = Math.min(Math.max(0, Number.isFinite(requested) ? requested : maxSeq), maxSeq);
+      if (target > 0) {
+        db.prepare(
+          `INSERT INTO zy_seat_reads (room_id, member_id, last_seq, updated_at)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(room_id, member_id) DO UPDATE
+             SET last_seq = MAX(last_seq, excluded.last_seq),
+                 updated_at = excluded.updated_at`,
+        ).run(roomId, member.id, target, now());
+      }
+      const info = this.topicReadInfo(roomId, e) ?? { lastReadSeq: 0, unreadCount: 0 };
+      return { ...info, markedSeq: target };
+    },
     // Cross-topic message search for the topic board (zhiyu-topics iteration 3).
     // Returns raw candidate rows ordered so a pinned conclusion wins over a
     // newer ordinary message; the caller builds the snippet + aggregates counts.

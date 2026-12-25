@@ -486,7 +486,7 @@ export function registerZhiyuTopics(
     return { user, room, members, myUser, myFacade, isOwner };
   }
 
-  const topicView = (room) => ({ ...room, stats: store.topicStats(room.id) });
+  const topicView = (room, read = null) => ({ ...room, stats: store.topicStats(room.id), ...(read ? { read } : {}) });
   const subscriptionRunning = new Set();
   let inboundPollRunning = false;
   let timersClosed = false;
@@ -973,7 +973,7 @@ export function registerZhiyuTopics(
     });
     res.json({
       ok: true,
-      topic: topicView(room),
+      topic: topicView(room, store.topicReadInfo(room.id, user.email)),
       room: store.roomGet(room.id),
       members: store.membersOf(room.id),
       myMemberId: ownerMember.id,
@@ -987,10 +987,11 @@ export function registerZhiyuTopics(
     const q = String(req.query.q ?? "").trim().toLowerCase().slice(0, 120);
     const tagFilter = String(req.query.tag ?? "").trim().toLowerCase().slice(0, 80);
     const pinnedOnly = ["1", "true", "yes"].includes(String(req.query.pinned ?? "").trim().toLowerCase());
+    const unreadOnly = ["1", "true", "yes"].includes(String(req.query.unread ?? "").trim().toLowerCase());
     let topics = store
       .roomListFor(user.email)
       .filter((r) => r.kind === "topic")
-      .map(topicView);
+      .map((r) => topicView(r, store.topicReadInfo(r.id, user.email)));
     if (q) {
       // Match topic metadata AND message bodies / pinned conclusions. A
       // metadata hit survives without a message match; a message hit returns
@@ -1042,19 +1043,23 @@ export function registerZhiyuTopics(
       statuses,
       tags: [...tagCounts.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag)),
       pinned: topics.filter((t) => Number(t.stats?.pinned ?? 0) > 0).length,
+      unread: topics.filter((t) => Number(t.read?.unreadCount ?? 0) > 0).length,
     };
     if (wanted && wanted !== "all") topics = topics.filter((t) => (t.topicStatus || "open") === wanted);
     if (tagFilter) topics = topics.filter((t) => (t.tags || []).some((x) => String(x).toLowerCase() === tagFilter));
     if (pinnedOnly) topics = topics.filter((t) => Number(t.stats?.pinned ?? 0) > 0);
+    if (unreadOnly) topics = topics.filter((t) => Number(t.read?.unreadCount ?? 0) > 0);
     res.json({ ok: true, topics, facets });
   });
 
   app.get("/api/zhiyu/topics/:id", (req, res) => {
     const auth = access(req, res, req.params.id);
     if (!auth) return;
+    const read = store.topicReadInfo(auth.room.id, auth.user.email);
     res.json({
       ok: true,
-      topic: topicView(auth.room),
+      topic: topicView(auth.room, read),
+      read,
       room: auth.room,
       members: auth.members,
       myMemberId: auth.myUser?.id ?? null,
@@ -1062,6 +1067,28 @@ export function registerZhiyuTopics(
       plugins: store.pluginsOf(auth.room.id),
       conclusions: store.pinnedMessages(auth.room.id),
       subscriptions: store.subscriptionsOf(auth.room.id),
+    });
+  });
+
+  // Per-user read cursor for a topic. Without `seq` the cursor jumps to the
+  // latest row (clamped to the room's max seq so a bad client cannot suppress
+  // future unread); with `seq` it advances monotonically to that point only.
+  app.post("/api/zhiyu/topics/:id/read", express.json({ limit: "8kb" }), (req, res) => {
+    const auth = access(req, res, req.params.id);
+    if (!auth) return;
+    if (!auth.myUser?.id) return res.status(400).json({ error: "no user seat for this account" });
+    let seq;
+    if (req.body?.seq !== undefined && req.body?.seq !== null) {
+      const n = Number(req.body.seq);
+      if (!Number.isInteger(n) || n <= 0) return res.status(400).json({ error: "seq must be a positive integer" });
+      seq = n;
+    }
+    const read = store.topicMarkRead(auth.room.id, auth.user.email, seq);
+    if (!read) return res.status(400).json({ error: "no user seat for this account" });
+    res.json({
+      ok: true,
+      read: { lastReadSeq: read.lastReadSeq, unreadCount: read.unreadCount },
+      markedSeq: read.markedSeq,
     });
   });
 
@@ -1145,7 +1172,7 @@ export function registerZhiyuTopics(
         },
       });
     }
-    res.json({ ok: true, topic: topicView(room), room });
+    res.json({ ok: true, topic: topicView(room, store.topicReadInfo(room.id, auth.user.email)), room });
   });
 
   // Pin / unpin one message as a conclusion (owner only).

@@ -390,3 +390,15 @@ test("skill eligibility: a server with no tool-surface source is skipped, not gu
   assert.deepEqual(warnings, []);
   assert.deepEqual(skipped, ["unknown-srv"]);
 });
+
+// ── probe auth after registry retirement (fd-mcp-gateway compat rows) ────────
+test("live probe carries the registry service bearer only to registry-derived endpoints", async () => {
+  const { probeHeadersFor } = await import("../gateway/pack-publish-gates.js");
+  const env = { MARKET_REGISTRY_TOKEN: "svc-token", REGISTRY_URL: "https://mcp.example/" };
+  assert.deepEqual(probeHeadersFor("https://mcp.example/vaas-wanxing/mcp", env), { Authorization: "Bearer svc-token" });
+  // A manifest-declared third-party endpoint — or a prefix look-alike host — must never see the token.
+  assert.deepEqual(probeHeadersFor("https://evil.example/vaas-wanxing/mcp", env), {});
+  assert.deepEqual(probeHeadersFor("https://mcp.example.evil.com/x/mcp", env), {});
+  // No token configured → no header.
+  assert.deepEqual(probeHeadersFor("https://mcp.example/x/mcp", { REGISTRY_URL: "https://mcp.example/" }), {});
+});

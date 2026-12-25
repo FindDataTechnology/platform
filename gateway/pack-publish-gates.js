@@ -119,7 +119,22 @@ function ambiguousFaceServerNames(manifest, index) {
   return [...names];
 }
 
-async function runPublishToolGate(manifest) {
+// Registry/gateway-derived endpoints need the registry service bearer for the
+// live tools/list probe (registry-retirement-ledger: since 2026-12-24 the same
+// URL is served by fd-mcp-gateway, whose compat rows pin tool_list: null and
+// whose public MCP routes answer 401 without a bearer — so without the token
+// every allowTools declaration would read as "no registry snapshot entry").
+// Scope the header to the registry base URL only: a manifest-declared
+// third-party endpoint must never receive the service token.
+export function probeHeadersFor(endpoint, env = process.env) {
+  const token = String(env.MARKET_REGISTRY_TOKEN || "").trim();
+  const base = String(env.MARKET_REGISTRY_URL || env.REGISTRY_URL || "").trim().replace(/\/+$/, "");
+  if (!token || !base) return {};
+  if (!String(endpoint || "").startsWith(`${base}/`)) return {};
+  return { Authorization: `Bearer ${token}` };
+}
+
+async function runPublishToolGate(manifest, env = process.env) {
   const index = await registryServerIndex();
   const builtin = builtinServers();
   // A face reference validates against the FACE's alias set, not a same-named
@@ -133,7 +148,7 @@ async function runPublishToolGate(manifest) {
   const serverInfo = (name) =>
     resolveMcpReference({ name, face: faceNames.has(name) }, { index, mode: "publish" }).entry ?? null;
   const gate = await toolGateErrors(manifest, serverInfo, {
-    probe: (endpoint) => probeMcpToolNames(endpoint),
+    probe: (endpoint) => probeMcpToolNames(endpoint, { headers: probeHeadersFor(endpoint, env) }),
     logger: console,
     isBuiltinServer: (name) => builtin.has(name),
     builtinRefMode: builtinRefMode(),

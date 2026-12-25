@@ -24,6 +24,25 @@
 //       "capability:<permission>" with defaultEffect "deny"; decisions are
 //       reported as permissionDecisions[]). Output is one JSON object per
 //       line; errors are structured JSON on stderr ({ok:false,error:{code,message,details?}}).
+//
+//   facet capability profile list|resolve ...
+//       Team/role capability profiles (capability-profile/1, kernel
+//       packages/facet-kernel/src/capability-profile.js): `list` shows the
+//       profiles under capability-profiles/ (FACET_PROFILES_DIR / --profiles-dir);
+//       `resolve --profile <file>` resolves each role's needs into a
+//       capability-set/1 snapshot + context manifest. Declared `permissions`
+//       are requests only — grants come from --allow-permission and/or the RBAC
+//       decision point (--principal + --rbac-policies); ungranted atoms end up
+//       excluded(reason=permission) (required ones → PERMISSION_DENIED).
+//
+//   facet capability attribute|propose ...
+//       Verification-driven growth loop (kernel capability-attribution.js):
+//       `attribute` joins work-store tasks/evidence/ledger capabilitySet refs
+//       with the catalog into per-capability attribution (selection, execution
+//       entry rate, acceptance pass rate, deferred/excluded distributions, cost
+//       deviation vs real usage tokens); `propose` turns it into human-approval
+//       revision drafts for capability-manifest / resource / team-profile /
+//       verification-system (drafts only, never auto-applied).
 
 import fs from "node:fs";
 import path from "node:path";
@@ -35,20 +54,38 @@ import {
   permissionsFromCatalog,
   rbacPermissionDecisions,
 } from "../../lib/capability-permissions.js";
+import {
+  defaultProfilesDir,
+  loadCapabilityProfileFile,
+  loadCapabilityProfilesDir,
+} from "../../lib/capability-profiles.js";
+import { capabilityAttribution, proposeCapabilityRevisions } from "../../packages/facet-kernel/src/capability-attribution.js";
 import { resolveCapabilitySet } from "../../packages/facet-kernel/src/capability-assembly.js";
+import { resolveCapabilityProfile } from "../../packages/facet-kernel/src/capability-profile.js";
+import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
+import { resolveWorkRoot, resolveWorkSpace } from "./work-session.mjs";
 
 export const CAPABILITY_USAGE = [
-  "usage: facet capability <catalog|resolve> [options]",
+  "usage: facet capability <catalog|resolve|profile|attribute|propose> [options]",
   "",
   "  catalog [--packs-dir <dir>] [--pack <id>] [--json]",
   "  resolve --goal <text> [--role <r>] [--require <id,id>] [--max-tokens N]",
   "          [--max-optional N] [--allow-permission <a,b>]... [--allow-all-permissions]",
   "          [--principal <kind:id> --rbac-policies <file>] [--packs-dir <dir>] [--json]",
+  "  profile list [--profiles-dir <dir>] [--json]",
+  "  profile resolve --profile <file> [--role <id>] [--packs-dir <dir>]",
+  "          [--allow-permission <a,b>]... [--allow-all-permissions]",
+  "          [--principal <kind:id> --rbac-policies <file>] [--json]",
+  "  attribute [--root <dir>] [--space <name>] [--since <iso>] [--until <iso>]",
+  "          [--store <postgres-url>] [--packs-dir <dir>] [--json]",
+  "  propose   (same inputs as attribute) [--json]",
   "",
   "common options: --packs-dir <dir>   pack directory (default: repo packs/ or FACET_PACKS_DIR)",
   "                --json              accepted explicitly (output is JSON by default)",
   "rbac options:   --principal <kind:id>      ask the agent RBAC decision point for declared permissions",
   "                --rbac-policies <file>    JSON policies ([...] or {policies:[...]}); needs --principal",
+  "profile options: --profiles-dir <dir>  directory of capability profiles (default: repo capability-profiles/)",
+  "work options:   --root <dir> --space <name> --store <url>   work book read by attribute/propose",
 ].join("\n");
 
 const BOOLEAN_FLAGS = new Set(["json", "help", "allow-all-permissions"]);
@@ -264,9 +301,184 @@ function cmdResolve({ flags, positional, deps }) {
   return 0;
 }
 
+function parseInstantFlag(raw, name) {
+  if (raw === true) throw usageError(`${name} needs an ISO instant or epoch milliseconds`);
+  const text = String(raw ?? "").trim();
+  if (!text) throw usageError(`${name} needs an ISO instant or epoch milliseconds`);
+  if (/^\d+$/.test(text)) return Number(text);
+  const ms = Date.parse(text);
+  if (!Number.isFinite(ms)) throw usageError(`${name} is not a valid instant: ${text}`);
+  return ms;
+}
+
+function strFlagValue(flags, name) {
+  const v = flags[name];
+  return typeof v === "string" && v.trim() ? v.trim() : null;
+}
+
+function resolvePacksDir(flags, deps) {
+  const dir = flags["packs-dir"] !== undefined ? path.resolve(String(flags["packs-dir"])) : defaultPacksDir(deps);
+  if (!dir) throw Object.assign(new Error("找不到 packs 目录——传 --packs-dir <dir> 或设 FACET_PACKS_DIR"), { code: "PACKS_DIR_NOT_FOUND" });
+  if (!fs.existsSync(dir)) throw Object.assign(new Error(`packs directory does not exist: ${dir}`), { code: "INVALID_CATALOG", details: { packsDir: dir } });
+  return dir;
+}
+
+function cmdProfile({ flags, positional, deps }) {
+  const action = positional[1] ?? "list";
+  if (action === "list") {
+    if (positional.length > 2) throw usageError(`profile list takes no positional arguments (got '${positional[2]}')`);
+    const dir = flags["profiles-dir"] !== undefined ? path.resolve(String(flags["profiles-dir"])) : defaultProfilesDir(deps);
+    if (!dir) throw Object.assign(new Error("找不到 capability-profiles 目录——传 --profiles-dir <dir> 或设 FACET_PROFILES_DIR"), { code: "PROFILES_DIR_NOT_FOUND" });
+    const { profiles, skipped } = loadCapabilityProfilesDir(dir);
+    logOf(deps)(
+      JSON.stringify({
+        ok: true,
+        profilesDir: dir,
+        count: profiles.length,
+        profiles: profiles.map(({ file, profile }) => ({
+          file: path.basename(file),
+          id: profile.id,
+          name: profile.name ?? profile.id,
+          roles: profile.roles.map((r) => r.id),
+        })),
+        skipped,
+      }),
+    );
+    return 0;
+  }
+  if (action === "resolve") {
+    if (positional.length > 2) throw usageError(`profile resolve takes no positional arguments (got '${positional[2]}')`);
+    const fileFlag = strFlagValue(flags, "profile");
+    if (!fileFlag) throw usageError("profile resolve needs --profile <file>");
+    const { file, profile } = loadCapabilityProfileFile(fileFlag);
+    const packsDir = resolvePacksDir(flags, deps);
+    const { atoms, skipped, packCount } = catalogFromPacksDir(packsDir);
+    if (!Array.isArray(atoms) || atoms.length === 0) {
+      throw Object.assign(new Error(`capability catalog is empty (packsDir=${packsDir})`), { code: "INVALID_CATALOG", details: { packsDir, skipped } });
+    }
+    if (flags.role === true) throw usageError("--role needs a role id");
+    const onlyRole = strFlagValue(flags, "role");
+    if (onlyRole != null && !profile.roles.some((r) => r.id === onlyRole)) {
+      throw usageError(`--role '${onlyRole}' is not declared in profile '${profile.id}' (roles: ${profile.roles.map((r) => r.id).join(", ")})`);
+    }
+    const hasPrincipal = flags.principal !== undefined;
+    const hasPolicies = flags["rbac-policies"] !== undefined;
+    if (hasPrincipal !== hasPolicies) throw usageError("--principal <kind:id> and --rbac-policies <file> must be given together");
+    let principal = null;
+    let policies = null;
+    if (hasPrincipal) {
+      if (typeof flags.principal !== "string" || !flags.principal.trim()) throw usageError("--principal needs <kind:id>");
+      if (typeof flags["rbac-policies"] !== "string" || !flags["rbac-policies"].trim()) throw usageError("--rbac-policies needs <file>");
+      principal = parsePrincipalSpec(flags.principal);
+      const policiesFile = path.resolve(flags["rbac-policies"]);
+      const normalized = normalizeRbacPolicies(readPoliciesJson(policiesFile));
+      if (!normalized.ok) {
+        throw Object.assign(new Error(`invalid rbac policies: ${normalized.errors.join("; ")}`), {
+          code: "INVALID_POLICY",
+          details: { file: policiesFile, errors: normalized.errors },
+        });
+      }
+      policies = normalized.policies;
+    }
+    const staticPermissions = [...(Array.isArray(flags["allow-permission"]) ? flags["allow-permission"] : [])];
+    if (flags["allow-all-permissions"] === true) staticPermissions.push("*");
+    const rolesInScope = profile.roles.filter((r) => onlyRole == null || r.id === onlyRole);
+    const requestedAll = [...new Set(rolesInScope.flatMap((r) => r.permissions ?? []))].sort();
+    const rbac = principal ? rbacPermissionDecisions({ principal, policies, permissions: requestedAll }) : null;
+    const grantAll = staticPermissions.includes("*");
+    const grants = {};
+    const decisionsByRole = {};
+    for (const role of rolesInScope) {
+      const requested = [...new Set(role.permissions ?? [])];
+      const granted = new Set(staticPermissions.filter((p) => p !== "*"));
+      if (grantAll) granted.add("*");
+      const roleDecisions = [];
+      for (const permission of requested) {
+        const decision = rbac?.decisions.find((d) => d.permission === permission) ?? null;
+        if (decision && decision.verdict === "allow") granted.add(permission);
+        if (decision) roleDecisions.push(decision);
+      }
+      grants[role.id] = [...granted];
+      decisionsByRole[role.id] = roleDecisions;
+    }
+    const resolved = resolveCapabilityProfile({ profile, catalog: atoms, grants, onlyRole });
+    if (rbac) {
+      for (const roleEntry of resolved.roles) roleEntry.permissionDecisions = decisionsByRole[roleEntry.roleId] ?? [];
+    }
+    logOf(deps)(JSON.stringify({ ok: true, profilePath: file, packsDir, packs: packCount, skipped, resolved }));
+    return 0;
+  }
+  throw usageError(`unknown profile action '${action}' (expected list|resolve)`);
+}
+
+// Read the work book the same way `facet work` does: same root/space/store
+// resolution, same backend switch — attribution never reads a second book.
+function readWorkBook({ flags, deps = {} }) {
+  const env = deps.env ?? process.env;
+  const root = resolveWorkRoot({ root: strFlagValue(flags, "root"), env, home: deps.home });
+  const space = resolveWorkSpace({ space: strFlagValue(flags, "space"), env });
+  const storeUrl =
+    strFlagValue(flags, "store") ??
+    (typeof env?.FACET_WORK_STORE_URL === "string" && env.FACET_WORK_STORE_URL ? env.FACET_WORK_STORE_URL : null);
+  const backend =
+    typeof env?.FACET_WORK_STORE_BACKEND === "string" && env.FACET_WORK_STORE_BACKEND
+      ? env.FACET_WORK_STORE_BACKEND
+      : storeUrl
+        ? "postgres"
+        : "auto";
+  const store = createWorkStore({ dir: path.join(root, "work"), backend, url: storeUrl });
+  try {
+    return {
+      root,
+      space,
+      backend: store.backend ?? backend,
+      tasks: store.listTasks(space),
+      evidence: store.listRecords("evidence"),
+      ledger: store.listRecords("ledger"),
+    };
+  } finally {
+    store.close?.();
+  }
+}
+
+function attributionInputs({ flags, deps }) {
+  const book = readWorkBook({ flags, deps });
+  const packsDir = flags["packs-dir"] !== undefined ? path.resolve(String(flags["packs-dir"])) : defaultPacksDir(deps);
+  let atoms = [];
+  let packs = 0;
+  let skipped = [];
+  if (packsDir && fs.existsSync(packsDir)) ({ atoms, skipped, packCount: packs } = catalogFromPacksDir(packsDir));
+  const window = {};
+  if (flags.since !== undefined) window.since = parseInstantFlag(flags.since, "--since");
+  if (flags.until !== undefined) window.until = parseInstantFlag(flags.until, "--until");
+  const attribution = capabilityAttribution({
+    tasks: book.tasks,
+    evidence: book.evidence,
+    ledger: book.ledger,
+    catalog: atoms,
+    window: Object.keys(window).length > 0 ? window : null,
+  });
+  return { book, packsDir, packs, skipped, attribution };
+}
+
+function cmdAttribute({ flags, positional, deps }) {
+  if (positional.length > 1) throw usageError(`attribute takes no positional arguments (got '${positional[1]}')`);
+  const { book, packsDir, packs, skipped, attribution } = attributionInputs({ flags, deps });
+  logOf(deps)(JSON.stringify({ ok: true, root: book.root, space: book.space, backend: book.backend, packsDir, packs, skipped, attribution }));
+  return 0;
+}
+
+function cmdPropose({ flags, positional, deps }) {
+  if (positional.length > 1) throw usageError(`propose takes no positional arguments (got '${positional[1]}')`);
+  const { book, packsDir, packs, skipped, attribution } = attributionInputs({ flags, deps });
+  const proposals = proposeCapabilityRevisions(attribution, { generatedAt: new Date().toISOString() });
+  logOf(deps)(JSON.stringify({ ok: true, root: book.root, space: book.space, backend: book.backend, packsDir, packs, skipped, attribution, proposals }));
+  return 0;
+}
+
 /**
  * Entry point for `facet capability ...`. Returns the process exit code.
- * `deps` is injectable for tests: env / packsDir / log / logError.
+ * `deps` is injectable for tests: env / packsDir / profilesDir / log / logError.
  */
 export async function capabilityMain(argv = [], deps = {}) {
   const { flags, positional } = parseCapabilityArgs(Array.isArray(argv) ? argv : []);
@@ -281,6 +493,12 @@ export async function capabilityMain(argv = [], deps = {}) {
         return cmdCatalog({ flags, positional, deps });
       case "resolve":
         return cmdResolve({ flags, positional, deps });
+      case "profile":
+        return cmdProfile({ flags, positional, deps });
+      case "attribute":
+        return cmdAttribute({ flags, positional, deps });
+      case "propose":
+        return cmdPropose({ flags, positional, deps });
       default:
         throw Object.assign(new Error(`unknown capability subcommand '${sub}'`), { code: "UNKNOWN_COMMAND", exitCode: 2 });
     }
