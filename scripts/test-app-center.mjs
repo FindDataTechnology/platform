@@ -332,3 +332,27 @@ test("every board line is offered as a board by the app center", async () => {
     assert.equal(boardPathFor(line), `/boards/${line}`);
   }
 });
+
+// ── localized app catalog display fields (name_en / description_en) ─────────
+
+test("buildAppGrid prefers name_en/description_en for en and keeps zh base otherwise", () => {
+  const apps = [
+    {
+      id: "fleet-templates",
+      kind: "link",
+      name: "舰队模板",
+      name_en: "Fleet templates",
+      description: "中文描述",
+      description_en: "Yizuo fleets",
+      url: "https://example.test",
+    },
+  ];
+  const en = buildAppGrid(APP_LINES, apps, "en-US").find((e) => e.id === "fleet-templates");
+  assert.equal(en.name, "Fleet templates");
+  assert.equal(en.description, "Yizuo fleets");
+  const zh = buildAppGrid(APP_LINES, apps, "zh-CN").find((e) => e.id === "fleet-templates");
+  assert.equal(zh.name, "舰队模板");
+  assert.equal(zh.description, "中文描述");
+  const none = buildAppGrid(APP_LINES, apps).find((e) => e.id === "fleet-templates");
+  assert.equal(none.name, "舰队模板");
+});

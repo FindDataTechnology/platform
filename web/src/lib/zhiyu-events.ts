@@ -102,13 +102,13 @@ export function nonChatVisible(row: NonChatRow): boolean {
 }
 
 /** Shape the interpolation values a label may use. Shared so both pages agree. */
-export function nonChatLabelParams(row: NonChatRow): Record<string, string> {
+export function nonChatLabelParams(row: NonChatRow, sep = "、"): Record<string, string> {
   const m = (row.meta ?? {}) as Record<string, unknown>;
   const member = m.member as { display?: string } | undefined;
   // `commander_receipt` carries the seats it dispatched to, not a single name.
   const seats = Array.isArray(m.seats) ? m.seats.map(String).filter(Boolean) : [];
   return {
-    name: String(m.display ?? member?.display ?? m.by ?? m.to ?? (seats.length ? seats.join("、") : "")),
+    name: String(m.display ?? member?.display ?? m.by ?? m.to ?? (seats.length ? seats.join(sep) : "")),
     value: String(m.effective ?? m.replyCap ?? m.dailyBudgetTurns ?? ""),
     // settle_failed carries a stable error code; the copy names it so an
     // operator can tell an upstream 502 from a config problem.

@@ -18,6 +18,7 @@
 export const NAV_GLYPH_IDS = {
   inbox: "inbox",
   chat: "message-square",
+  projects: "folder",
   knowledge: "book-open",
   resources: "folder-output",
   memory: "brain",

@@ -10,6 +10,7 @@ import { Terminal as XTerm } from "@xterm/xterm";
 import { Eraser, Loader2, RefreshCw, Square } from "lucide-react";
 import "@xterm/xterm/css/xterm.css";
 import { cancelAcpPty, resizeAcpPty, sendAcpPtyInput, streamAcpPty } from "./lib/acp-chat-client";
+import { lt, ltFmt } from "./local-i18n";
 
 export interface WorkspaceTerminalProps {
   cwd: string;
@@ -118,7 +119,7 @@ export function WorkspaceTerminal({ cwd, active }: WorkspaceTerminalProps) {
       inputChain = inputChain
         .then(() => sendAcpPtyInput(id, chunk))
         .catch((err) => {
-          if (!controller.signal.aborted && !disposed) term.writeln(`\r\n[输入发送失败] ${errorMessage(err)}`);
+          if (!controller.signal.aborted && !disposed) term.writeln(ltFmt("\r\n[输入发送失败] {{0}}", [errorMessage(err)]));
         });
     };
     const flushInputBuffer = () => {
@@ -166,7 +167,7 @@ export function WorkspaceTerminal({ cwd, active }: WorkspaceTerminalProps) {
           } else if (ev.event === "data") {
             term.write(String(ev.data.data ?? ""));
           } else if (ev.event === "error") {
-            const message = String(ev.data.message ?? "终端启动失败");
+            const message = String(ev.data.message ?? lt("终端启动失败"));
             setStatus("error");
             setError(message);
             term.writeln(`\r\n${message}`);
@@ -176,7 +177,7 @@ export function WorkspaceTerminal({ cwd, active }: WorkspaceTerminalProps) {
             const stopped = stopRequestedRef.current || controller.signal.aborted;
             runIdRef.current = null;
             setStatus("exited");
-            setExitInfo(stopped ? "终端已停止" : `终端已退出${exitCode !== null ? ` · exit ${exitCode}` : signal ? ` · ${signal}` : ""}`);
+            setExitInfo(stopped ? lt("终端已停止") : ltFmt("终端已退出{{0}}", [exitCode !== null ? ` · exit ${exitCode}` : signal ? ` · ${signal}` : ""]));
           }
         }
       } catch (err) {
@@ -184,7 +185,7 @@ export function WorkspaceTerminal({ cwd, active }: WorkspaceTerminalProps) {
           const message = errorMessage(err);
           setStatus("error");
           setError(message);
-          term.writeln(`\r\n[终端连接失败] ${message}`);
+          term.writeln(ltFmt("\r\n[终端连接失败] {{0}}", [message]));
         }
       }
     })();
@@ -248,12 +249,12 @@ export function WorkspaceTerminal({ cwd, active }: WorkspaceTerminalProps) {
 
   const statusLabel =
     status === "connecting"
-      ? "连接中…"
+      ? lt("连接中…")
       : status === "ready"
-        ? "已连接"
+        ? lt("已连接")
         : status === "exited"
-          ? (exitInfo ?? "已退出")
-          : (error ?? "连接失败");
+          ? (exitInfo ?? lt("已退出"))
+          : (error ?? lt("连接失败"));
   const statusClass =
     status === "ready"
       ? "text-emerald-600"
@@ -265,7 +266,7 @@ export function WorkspaceTerminal({ cwd, active }: WorkspaceTerminalProps) {
     <div className="flex h-full min-h-0 flex-col" data-testid="acp-terminal">
       <div className="flex items-center justify-between gap-2 border-b border-border/70 px-2 py-1.5">
         <span className="min-w-0 truncate font-mono text-[10px] text-muted-foreground" title={cwd}>
-          终端 · {cwd}
+          {lt("终端 ·")} {cwd}
         </span>
         <div className="flex shrink-0 items-center gap-1">
           <span className={`max-w-[170px] truncate text-[10px] ${statusClass}`} data-testid="acp-terminal-status" title={statusLabel}>
@@ -276,10 +277,10 @@ export function WorkspaceTerminal({ cwd, active }: WorkspaceTerminalProps) {
             onClick={handleClear}
             className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-muted hover:text-foreground"
             data-testid="acp-terminal-clear"
-            title="清屏"
+            title={lt("清屏")}
           >
             <Eraser className="h-2.5 w-2.5" />
-            清屏
+            {lt("清屏")}
           </button>
           {status === "ready" ? (
             <button
@@ -287,10 +288,10 @@ export function WorkspaceTerminal({ cwd, active }: WorkspaceTerminalProps) {
               onClick={() => void handleStop()}
               className="inline-flex items-center gap-1 rounded border border-destructive/40 px-1.5 py-0.5 text-[10px] text-destructive hover:bg-destructive/10"
               data-testid="acp-terminal-stop"
-              title="停止终端会话"
+              title={lt("停止终端会话")}
             >
               <Square className="h-2.5 w-2.5" />
-              停止
+              {lt("停止")}
             </button>
           ) : null}
           <button
@@ -298,10 +299,10 @@ export function WorkspaceTerminal({ cwd, active }: WorkspaceTerminalProps) {
             onClick={() => setGeneration((value) => value + 1)}
             className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-muted hover:text-foreground"
             data-testid="acp-terminal-restart"
-            title="重启终端"
+            title={lt("重启终端")}
           >
             {status === "connecting" ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <RefreshCw className="h-2.5 w-2.5" />}
-            重启
+            {lt("重启")}
           </button>
         </div>
       </div>

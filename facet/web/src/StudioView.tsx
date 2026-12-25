@@ -157,7 +157,7 @@ export function StudioView({ onExit, onOpenFleets }: { onExit?: () => void; onOp
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-testid="facet-studio-face">
+    <div className="flex min-h-0 flex-1 flex-col h-full" data-testid="facet-studio-face">
       {/* The workspace is full-bleed by contract (one chrome layer), so the
           page title rides as an accessible heading rather than a second bar. */}
       <h1 className="sr-only">{t("facetShell.entries.studio")}</h1>

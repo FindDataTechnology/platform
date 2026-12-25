@@ -260,8 +260,15 @@ export function CredentialDoors() {
                 >
                   {t("settings.connections.doors.customerKey.declared", {
                     lines: declaredCustomerKey
-                      .map((l) => (l.effective ? lineLabel(l.line) : `${lineLabel(l.line)}（${t("settings.connections.doors.customerKey.pending")}）`))
-                      .join("、"),
+                      .map((l) =>
+                        l.effective
+                          ? lineLabel(l.line)
+                          : t("settings.connections.doors.customerKey.pendingLine", {
+                              line: lineLabel(l.line),
+                              pending: t("settings.connections.doors.customerKey.pending"),
+                            }),
+                      )
+                      .join(t("common.listSeparator")),
                   })}
                 </li>
               ) : null}

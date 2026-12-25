@@ -152,6 +152,7 @@ export function ModelsPage() {
   return (
     <>
       <PageShell
+        embedded
         title={t("modelsPage.title")}
         subtitle={
           currentDefaultName ? (

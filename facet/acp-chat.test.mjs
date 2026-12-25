@@ -16,7 +16,10 @@ import { execFileSync } from "node:child_process";
 import {
   AcpChatSession,
   buildPromptBlocks,
+  buildSessionContextSnapshot,
+  buildTurnContextManifest,
   extractMentionPaths,
+  formatContextSnapshotMarkdown,
   registerAcpChatRoutes,
   resolveWorkspaceMentions,
 } from "./acp-chat.js";
@@ -25,9 +28,40 @@ const SILENT = { info() {}, warn() {}, error() {} };
 
 const FAKE_AGENT_SOURCE = String.raw`
 import { createInterface } from "node:readline";
+import { appendFileSync } from "node:fs";
 const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
 let pending = null;
 let permissionPending = null;
+const cfgEnabled = process.env.FAKE_ACP_CONFIG_OPTIONS === "1";
+const configState = {
+  model: process.env.FAKE_ACP_MODEL || "model-a",
+  effort: process.env.FAKE_ACP_EFFORT || "low",
+};
+const fakeConfigOptions = () => cfgEnabled ? [
+  {
+    id: "model",
+    name: "Model",
+    description: "Model used for this session",
+    category: "model",
+    type: "select",
+    currentValue: configState.model,
+    options: [
+      { value: "model-a", name: "Model A", description: "Fast model" },
+      { value: "model-b", name: "Model B", description: "Strong model" },
+    ],
+  },
+  {
+    id: "effort",
+    name: "Effort",
+    category: "thought_level",
+    type: "select",
+    currentValue: configState.effort,
+    options: [
+      { value: "low", name: "Low" },
+      { value: "high", name: "High" },
+    ],
+  },
+] : undefined;
 const rl = createInterface({ input: process.stdin });
 rl.on("line", (line) => {
   let msg;
@@ -44,13 +78,38 @@ rl.on("line", (line) => {
     return send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1, agentInfo: { name: "fake-acp", version: "1.0.0" }, agentCapabilities: {} } });
   }
   if (msg.method === "session/new") {
-    send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "fake-session" } });
+    send({
+      jsonrpc: "2.0",
+      id: msg.id,
+      result: {
+        sessionId: "fake-session",
+        ...(cfgEnabled
+          ? {
+              configOptions: fakeConfigOptions(),
+              modes: { currentModeId: "code", availableModes: [{ id: "code", name: "Code" }, { id: "plan", name: "Plan" }] },
+            }
+          : {}),
+      },
+    });
     if (process.env.FAKE_ACP_ANNOUNCE_COMMANDS === "1") {
       setTimeout(() => {
         send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "fake-session", update: { sessionUpdate: "available_commands_update", availableCommands: [{ name: "review", description: "Review code", input: { hint: "url" } }, { name: "/compact", description: "Compact" }] } } });
       }, 20);
     }
     return;
+  }
+  if (msg.method === "session/set_config_option") {
+    if (process.env.FAKE_ACP_CONFIG_UNSUPPORTED === "1") {
+      return send({ jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "method not found" } });
+    }
+    const { configId, value } = msg.params ?? {};
+    if (process.env.FAKE_ACP_CONFIG_CALLS) {
+      appendFileSync(process.env.FAKE_ACP_CONFIG_CALLS, JSON.stringify({ configId, value }) + "\n");
+    }
+    if (configId === "model") configState.model = String(value);
+    else if (configId === "effort") configState.effort = String(value);
+    else return send({ jsonrpc: "2.0", id: msg.id, error: { code: -32602, message: "unknown config" } });
+    return send({ jsonrpc: "2.0", id: msg.id, result: { configOptions: fakeConfigOptions() } });
   }
   if (msg.method === "session/cancel") {
     if (pending) {
@@ -188,7 +247,7 @@ test("AcpChatSession streams thinking + tool trail + text and persists public bl
     assert.equal(result.blocks[1].resultSummary, "tool-out");
     assert.equal(typeof result.blocks[1].durationMs, "number");
     assert.equal(result.blocks[2].text, "工具完成");
-    assert.deepEqual(log.map((e) => e.event), ["thinking", "tool", "tool", "delta", "delta", "done"]);
+    assert.deepEqual(log.map((e) => e.event), ["meta", "thinking", "tool", "tool", "delta", "delta", "done"]);
     assert.equal(log.at(-1).data.status, "done");
     assert.equal(session.summary().title, "TOOL please");
     assert.equal(session.summary().turnCount, 1);
@@ -528,10 +587,10 @@ test("routes: auth, harness discovery, session CRUD, SSE turn, delete", async ()
     });
     assert.equal(commandsRes.status, 200);
     const commandEvents = await readSse(commandsRes);
-    assert.deepEqual(commandEvents.map((e) => e.event), ["commands", "delta", "done"]);
-    assert.deepEqual(commandEvents[0].data.commands.map((c) => c.name), ["review", "compact"]);
-    assert.equal(commandEvents[0].data.commands[0].input.hint, "url");
-    assert.equal(commandEvents[1].data.text, "commands-ok");
+    assert.deepEqual(commandEvents.map((e) => e.event), ["meta", "commands", "delta", "done"]);
+    assert.deepEqual(commandEvents[1].data.commands.map((c) => c.name), ["review", "compact"]);
+    assert.equal(commandEvents[1].data.commands[0].input.hint, "url");
+    assert.equal(commandEvents[2].data.text, "commands-ok");
     const commandsDetail = await (await fetch(`${base}/api/acp-chat/sessions/${created.id}`, { headers })).json();
     assert.deepEqual(commandsDetail.availableCommands.map((c) => c.name), ["review", "compact"]);
     assert.equal(commandsDetail.turns[0].attachments[0].name, "hello.txt");
@@ -544,7 +603,7 @@ test("routes: auth, harness discovery, session CRUD, SSE turn, delete", async ()
     assert.equal(turnRes.status, 200);
     assert.match(turnRes.headers.get("content-type") ?? "", /text\/event-stream/);
     const events = await readSse(turnRes);
-    assert.deepEqual(events.map((e) => e.event), ["thinking", "tool", "tool", "delta", "delta", "done"]);
+    assert.deepEqual(events.map((e) => e.event), ["meta", "thinking", "tool", "tool", "delta", "delta", "done"]);
     assert.equal(events.at(-1).data.status, "done");
 
     const list = await (await fetch(`${base}/api/acp-chat/sessions`, { headers })).json();
@@ -560,6 +619,35 @@ test("routes: auth, harness discovery, session CRUD, SSE turn, delete", async ()
     assert.equal(detail.turns[1].blocks[1].status, "ok");
     assert.equal(detail.turns[1].blocks[2].text, "工具完成");
     assert.deepEqual(detail.turns[1].attachments, []);
+
+    // Context Inspector: actual prompt payload, section sizes, Harness metadata,
+    // and the agent-readable Markdown projection.
+    const ctxRes = await fetch(`${base}/api/acp-chat/sessions/${created.id}/context`, { headers });
+    assert.equal(ctxRes.status, 200);
+    const ctx = await ctxRes.json();
+    assert.equal(ctx.schemaVersion, 1);
+    assert.equal(ctx.latestPrompt.captured, true);
+    assert.match(ctx.latestPrompt.promptHash, /^[a-f0-9]{64}$/);
+    assert.ok(ctx.latestPrompt.totals.bytes > 0);
+    const userSection = ctx.latestPrompt.manifest.sections.find((section) => section.id === "user");
+    assert.equal(userSection.text, "TOOL route");
+    const extraSection = ctx.latestPrompt.manifest.sections.find((section) => section.id === "attachments_mentions");
+    assert.equal(extraSection.empty, true);
+    assert.equal(ctx.turns.length, 2);
+    assert.equal(ctx.turns[0].captured, true);
+    assert.ok(ctx.turns[0].attachments.length >= 1);
+    assert.equal(ctx.harness.protocolVersion, 1);
+    assert.equal(ctx.harness.agentInfo.name, "fake-acp");
+    assert.ok(Array.isArray(ctx.harness.capabilities.promptCapabilities ? [1] : []));
+    assert.ok(ctx.links.markdown.includes("format=markdown"));
+    const mdRes = await fetch(`${base}/api/acp-chat/sessions/${created.id}/context?format=markdown`, { headers });
+    assert.equal(mdRes.status, 200);
+    assert.match(mdRes.headers.get("content-type") ?? "", /text\/markdown/);
+    const md = await mdRes.text();
+    assert.match(md, /# Facet Context Snapshot/);
+    assert.match(md, /TOOL route/);
+    assert.match(md, /## Harness \(ACP reported\)/);
+    assert.match(md, /## Not visible to ACP/);
 
     const gone = await fetch(`${base}/api/acp-chat/sessions/nope`, {
       method: "POST",
@@ -1938,6 +2026,28 @@ test("routes: rule publish/revoke, facet-rbac directives into RBAC store, ACP tu
     assert.match(reply, /发布后第一问/);
     const sessionDetail = await (await fetch(`${base}/api/acp-chat/sessions/${created.id}`, { headers })).json();
     assert.equal(sessionDetail.turns[0].userText, "发布后第一问");
+    assert.equal(sessionDetail.turns[0].contextMeta.publishedRules, 2);
+
+    // 会话级关闭已发布规则注入：后续回合不再前置规则块，重新开启后恢复。
+    const ctxOff = await post(`/api/acp-chat/sessions/${created.id}/context`, { injectPublishedRules: false });
+    assert.equal(ctxOff.status, 200);
+    const turnOff = await post(`/api/acp-chat/sessions/${created.id}/turn`, { text: "关闭规则注入后提问" });
+    const eventsOff = await readSse(turnOff);
+    const replyOff = eventsOff.filter((e) => e.event === "delta").map((e) => e.data.text).join("");
+    assert.equal(replyOff.includes("【已发布规则 · 必须遵守】"), false);
+    assert.equal(replyOff.includes("纯文本规则"), false);
+    assert.match(replyOff, /关闭规则注入后提问/);
+    const detailsOff = await (await fetch(`${base}/api/acp-chat/sessions/${created.id}`, { headers })).json();
+    assert.equal(detailsOff.contextControls.injectPublishedRules, false);
+    assert.equal(detailsOff.turns.at(-1).contextMeta.publishedRules, 0);
+    const ctxOn = await post(`/api/acp-chat/sessions/${created.id}/context`, { injectPublishedRules: true });
+    assert.equal(ctxOn.status, 200);
+    const turnOn = await post(`/api/acp-chat/sessions/${created.id}/turn`, { text: "恢复规则注入后提问" });
+    const eventsOn = await readSse(turnOn);
+    const replyOn = eventsOn.filter((e) => e.event === "delta").map((e) => e.data.text).join("");
+    assert.match(replyOn, /纯文本规则/);
+    const detailsOn = await (await fetch(`${base}/api/acp-chat/sessions/${created.id}`, { headers })).json();
+    assert.equal(detailsOn.turns.at(-1).contextMeta.publishedRules, 2);
 
     // 停用发布：撤销 RBAC 策略；后续回合不再携带该规则，纯文本规则仍在。
     const revokeRes = await post("/api/acp-chat/outcomes/rule-revoke", {
@@ -2001,4 +2111,298 @@ test("routes: rule publish/revoke, facet-rbac directives into RBAC store, ACP tu
     await new Promise((resolve) => server.close(resolve));
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("routes: ACP configOptions handshake cache, live model/effort switch, draft apply, context controls", async () => {
+  const { root, workspace, agent } = makeTempRoot();
+  const dataRoot = path.join(root, "data");
+  const storeDir = path.join(dataRoot, "acp-chat");
+  fs.mkdirSync(storeDir, { recursive: true });
+  fs.writeFileSync(path.join(workspace, "note.md"), "# Note\nhello\n");
+  const callsFile = path.join(root, "config-calls.jsonl");
+
+  const app = express();
+  app.use(express.json());
+  const handle = registerAcpChatRoutes(app, {
+    resolveUser: (req) => (req.headers["x-test-user"] ? { email: String(req.headers["x-test-user"]) } : null),
+    dataRoot,
+    defaultCwd: workspace,
+    availableHarnesses: () => ["claude-code", "codex"],
+    spawnSpecFor: (id, opts) => {
+      const extra = {
+        FAKE_ACP_CONFIG_OPTIONS: "1",
+        FAKE_ACP_CONFIG_CALLS: callsFile,
+        ...(id === "codex" ? { FAKE_ACP_CONFIG_UNSUPPORTED: "1" } : {}),
+      };
+      return spawnSpecFor(agent, extra)(id, opts);
+    },
+    log: SILENT,
+  });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const headers = { "x-test-user": "u@local", "content-type": "application/json" };
+  const post = (url, body) => fetch(`${base}${url}`, { method: "POST", headers, body: JSON.stringify(body) });
+
+  try {
+    // Before any handshake: static hints only, no agentInfo/version.
+    const before = await (await fetch(`${base}/api/acp-chat/harnesses`, { headers })).json();
+    const claudeBefore = before.harnesses.find((h) => h.id === "claude-code");
+    assert.ok(claudeBefore.models.includes("default"));
+    assert.equal(claudeBefore.agentInfo, null);
+    assert.equal(claudeBefore.modelOptions.length, claudeBefore.models.length);
+
+    // Draft selects model-b + high; first turn must apply them via real ACP session/set_config_option.
+    const created = await (await post("/api/acp-chat/sessions", {
+      harness: "claude-code",
+      cwd: workspace,
+      model: "model-b",
+      effort: "high",
+    })).json();
+    assert.equal(created.model, "model-b");
+    assert.equal(created.effort, "high");
+
+    const turn1 = await post(`/api/acp-chat/sessions/${created.id}/turn`, { text: "STATUS @note.md" });
+    assert.equal(turn1.status, 200);
+    const events1 = await readSse(turn1);
+    const meta1 = events1.find((e) => e.event === "meta");
+    assert.ok(meta1, "handshake meta event must be emitted");
+    assert.equal(meta1.data.agentInfo.version, "1.0.0");
+    assert.equal(meta1.data.model, "model-b");
+    assert.equal(meta1.data.effort, "high");
+    assert.deepEqual(meta1.data.configOptions.map((o) => o.id), ["model", "effort"]);
+    assert.equal(meta1.data.configOptions[0].options[1].name, "Model B");
+    assert.equal(meta1.data.configOptions[0].options[1].description, "Strong model");
+    assert.deepEqual(meta1.data.modes.availableModes.map((m) => m.id), ["code", "plan"]);
+    const done1 = events1.find((e) => e.event === "done");
+    assert.equal(done1.data.model, "model-b");
+    assert.equal(done1.data.contextMeta.mentions.length, 1);
+    assert.match(done1.data.contextMeta.mentions[0], /note\.md$/);
+
+    const calls1 = fs.readFileSync(callsFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.deepEqual(calls1, [
+      { configId: "model", value: "model-b" },
+      { configId: "effort", value: "high" },
+    ]);
+
+    // Session detail + harness cache now carry the real configOptions from the agent.
+    const detail1 = await (await fetch(`${base}/api/acp-chat/sessions/${created.id}`, { headers })).json();
+    assert.equal(detail1.model, "model-b");
+    assert.equal(detail1.effort, "high");
+    assert.equal(detail1.agentInfo.version, "1.0.0");
+    assert.deepEqual(detail1.contextControls, { injectPublishedRules: true });
+    assert.equal(detail1.turns.length, 1);
+    const after = await (await fetch(`${base}/api/acp-chat/harnesses`, { headers })).json();
+    const claudeAfter = after.harnesses.find((h) => h.id === "claude-code");
+    assert.deepEqual(claudeAfter.models, ["model-a", "model-b"]);
+    assert.equal(claudeAfter.defaultModel, "model-b");
+    assert.deepEqual(claudeAfter.modelOptions.find((o) => o.value === "model-a"), {
+      value: "model-a",
+      name: "Model A",
+      description: "Fast model",
+    });
+    assert.equal(claudeAfter.agentInfo.version, "1.0.0");
+    assert.deepEqual(claudeAfter.configOptions.map((o) => o.id), ["model", "effort"]);
+
+    // Live switch on the active session: calls ACP again, keeps turns/session id.
+    const switched = await post(`/api/acp-chat/sessions/${created.id}/config`, { configId: "model", value: "model-a" });
+    assert.equal(switched.status, 200);
+    const switchedBody = await switched.json();
+    assert.equal(switchedBody.model, "model-a");
+    assert.equal(switchedBody.configOptions[0].currentValue, "model-a");
+    assert.equal(switchedBody.effort, "high");
+    const calls2 = fs.readFileSync(callsFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.deepEqual(calls2.at(-1), { configId: "model", value: "model-a" });
+    const detail2 = await (await fetch(`${base}/api/acp-chat/sessions/${created.id}`, { headers })).json();
+    assert.equal(detail2.turns.length, 1);
+    assert.equal(detail2.model, "model-a");
+
+    // Second turn records the new model on the turn; earlier turn keeps model-b.
+    const turn2 = await post(`/api/acp-chat/sessions/${created.id}/turn`, { text: "after switch" });
+    assert.equal(turn2.status, 200);
+    await readSse(turn2);
+    const detail3 = await (await fetch(`${base}/api/acp-chat/sessions/${created.id}`, { headers })).json();
+    assert.equal(detail3.turns[0].model, "model-b");
+    assert.equal(detail3.turns[1].model, "model-a");
+    assert.equal(detail3.turns[1].effort, "high");
+    assert.equal(detail3.turns[1].contextMeta.publishedRules, 0);
+
+    // Invalid value and unknown config id are named errors and leave the session intact.
+    const badValue = await post(`/api/acp-chat/sessions/${created.id}/config`, { configId: "model", value: "nope" });
+    assert.equal(badValue.status, 400);
+    assert.equal((await badValue.json()).code, "CONFIG_VALUE_INVALID");
+    const badId = await post(`/api/acp-chat/sessions/${created.id}/config`, { configId: "temperature", value: "1" });
+    assert.equal(badId.status, 409);
+    assert.equal((await badId.json()).code, "CONFIG_OPTION_UNSUPPORTED");
+
+    // Context controls persist per session.
+    const ctxOff = await post(`/api/acp-chat/sessions/${created.id}/context`, { injectPublishedRules: false });
+    assert.equal(ctxOff.status, 200);
+    assert.deepEqual((await ctxOff.json()).contextControls, { injectPublishedRules: false });
+    const detail4 = await (await fetch(`${base}/api/acp-chat/sessions/${created.id}`, { headers })).json();
+    assert.deepEqual(detail4.contextControls, { injectPublishedRules: false });
+    const ctxOn = await post(`/api/acp-chat/sessions/${created.id}/context`, { injectPublishedRules: true });
+    assert.deepEqual((await ctxOn.json()).contextControls, { injectPublishedRules: true });
+
+    // Unsupported harness: draft value cannot be applied -> explicit configWarning, not silent; live switch 409.
+    const codex = await (await post("/api/acp-chat/sessions", {
+      harness: "codex",
+      cwd: workspace,
+      model: "model-b",
+    })).json();
+    const codexTurn = await post(`/api/acp-chat/sessions/${codex.id}/turn`, { text: "UNSUPPORTED" });
+    assert.equal(codexTurn.status, 200);
+    const codexEvents = await readSse(codexTurn);
+    const codexDone = codexEvents.find((e) => e.event === "done");
+    assert.match(codexDone.data.configWarning ?? "", /不支持/);
+    const codexDetail = await (await fetch(`${base}/api/acp-chat/sessions/${codex.id}`, { headers })).json();
+    assert.equal(codexDetail.model, "model-a", "falls back to the agent's actual default model");
+    const codexSwitch = await post(`/api/acp-chat/sessions/${codex.id}/config`, { configId: "model", value: "model-b" });
+    assert.equal(codexSwitch.status, 409);
+    assert.equal((await codexSwitch.json()).code, "CONFIG_OPTION_UNSUPPORTED");
+    const codexAfter = await (await fetch(`${base}/api/acp-chat/sessions/${codex.id}`, { headers })).json();
+    assert.equal(codexAfter.turns.length, 1);
+  } finally {
+    await handle.stopAll();
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test("context snapshot: manifest sections, legacy turns, opaque note, markdown", () => {
+  const rulesText = "# 已发布规则\n\n- 规则一\n正文";
+  const prompt = [
+    { type: "text", text: `${rulesText}\n\n帮我检查 @note.txt` },
+    { type: "text", text: "附件摘要" },
+    { type: "image", mimeType: "image/png", data: Buffer.from("fake-image").toString("base64") },
+  ];
+  const manifest = buildTurnContextManifest({
+    prompt,
+    publishedRulesText: rulesText,
+    userText: "帮我检查 @note.txt",
+    activeRules: [{ publicationId: "pub-1", path: "rules/a.md", title: "规则一", contentHash: "abc", content: "正文" }],
+    attachments: [],
+    mentions: [{ name: "note.txt", path: "/tmp/note.txt", mimeType: "text/plain", size: 12 }],
+    acpSessionId: "acp-sess-1",
+    cwd: "/tmp",
+    model: "m1",
+    effort: "high",
+  });
+  assert.equal(manifest.captured, true);
+  assert.equal(manifest.totals.blocks, 3);
+  assert.equal(manifest.totals.estimatedTokensComplete, true);
+  assert.ok(manifest.totals.estimatedTokens > 0);
+  assert.match(manifest.totals.estimateMethod, /CJK/);
+  assert.equal(manifest.totals.mediaBlocks, 1);
+  assert.equal(manifest.sections.find((section) => section.id === "rules").text, rulesText);
+  assert.equal(manifest.sections.find((section) => section.id === "user").text, "帮我检查 @note.txt");
+  assert.ok(manifest.sections.find((section) => section.id === "rules").estimatedTokens > 0);
+  assert.ok(manifest.sections.find((section) => section.id === "user").estimatedTokens > 0);
+  const extra = manifest.sections.find((section) => section.id === "attachments_mentions");
+  assert.equal(extra.blocks.length, 2);
+  assert.ok(extra.estimatedTokens > 0);
+  assert.equal(extra.blocks[0].estimatedTokens, 4);
+  assert.equal(extra.blocks[1].type, "image");
+  assert.equal(extra.blocks[1].estimatedTokens, null);
+  assert.equal(extra.blocks[1].media, true);
+  assert.equal(extra.blocks[1].chars, Buffer.from("fake-image").toString("base64").length);
+  assert.ok(extra.blocks[1].bytes > 0);
+  assert.equal(extra.blocks[1].data, undefined);
+  assert.match(manifest.promptHash, /^[a-f0-9]{64}$/);
+
+  const record = {
+    id: "acp-test",
+    harness: "codex",
+    cwd: "/tmp/ws",
+    model: "m1",
+    effort: "high",
+    title: "上下文测试",
+    createdAt: "2026-12-24T00:00:00.000Z",
+    updatedAt: "2026-12-24T00:01:00.000Z",
+    contextControls: { injectPublishedRules: true },
+    contextUsage: { used: 9200, size: 10000, cost: { amount: 0.12, currency: "USD" } },
+    agentInfo: { name: "codex-acp", title: "Codex", version: "0.16.0" },
+    handshake: { protocolVersion: 1, authMethods: [{ id: "oauth", name: "OAuth" }] },
+    capabilities: { promptCapabilities: { image: true } },
+    configOptions: [{ id: "model", name: "Model", currentValue: "m1", options: [] }],
+    modes: { currentModeId: "default", availableModes: [{ id: "default", name: "Default" }] },
+    availableCommands: [{ name: "compact", description: "Compact context" }],
+    turns: [
+      { id: "turn-old", at: "2026-12-24T00:00:10.000Z", status: "done", userText: "旧消息", contextMeta: { publishedRules: 2 }, blocks: [] },
+      {
+        id: "turn-new",
+        at: "2026-12-24T00:00:20.000Z",
+        status: "done",
+        userText: "帮我检查 @note.txt",
+        model: "m1",
+        effort: "high",
+        blocks: [],
+        contextMeta: { publishedRules: 1 },
+        contextManifest: manifest,
+      },
+    ],
+  };
+  const snapshot = buildSessionContextSnapshot(record, {
+    harnessRow: { id: "codex", label: "Codex", transport: "npx", version: "0.16.0", source: "curated" },
+    activeRulesNow: [{ publicationId: "pub-1", path: "rules/a.md", title: "规则一", contentHash: "abc", content: "正文" }],
+  });
+  assert.equal(snapshot.contextWindow.percent, 92);
+  assert.equal(snapshot.contextWindow.level, "danger");
+  assert.equal(snapshot.contextWindow.usedTokens, 9200);
+  assert.equal(snapshot.contextWindow.sizeTokens, 10000);
+  assert.equal(snapshot.contextWindow.freeTokens, 800);
+  assert.equal(snapshot.contextWindow.overTokens, 0);
+  assert.equal(snapshot.contextWindow.breakdown.visible, false);
+  assert.equal(snapshot.contextWindow.breakdown.captured, true);
+  assert.equal(snapshot.contextWindow.breakdown.measured, true);
+  const facets = snapshot.contextWindow.breakdown.facets;
+  assert.equal(facets.captured, true);
+  assert.equal(facets.mediaBlocks, 1);
+  assert.ok(facets.rules.estimatedTokens > 0);
+  assert.ok(facets.user.estimatedTokens > 0);
+  assert.ok(facets.attachmentsMentions.estimatedTokens > 0);
+  const visibleTotal = facets.rules.estimatedTokens + facets.user.estimatedTokens + facets.attachmentsMentions.estimatedTokens;
+  assert.equal(facets.visibleEstimatedTokens, visibleTotal);
+  assert.equal(facets.unattributedTokens, 9200 - visibleTotal);
+  assert.match(facets.unattributedLabel, /Harness 内部/);
+  const diagnosticCodes = snapshot.contextWindow.diagnostics.map((item) => item.code);
+  assert.ok(diagnosticCodes.includes("CONTEXT_CRITICAL"));
+  assert.ok(diagnosticCodes.includes("OPAQUE_DOMINANT"));
+  assert.ok(diagnosticCodes.includes("MEDIA_NOT_ESTIMATED"));
+  assert.equal(snapshot.turns[0].captured, false);
+  assert.match(snapshot.turns[0].manifest.note, /早于 Context 快照/);
+  assert.equal(snapshot.turns[1].captured, true);
+  assert.equal(snapshot.latestPrompt.turnId, "turn-new");
+  assert.equal(snapshot.harness.handshake, undefined);
+  assert.equal(snapshot.harness.protocolVersion, 1);
+  assert.equal(snapshot.harness.authMethods[0].id, "oauth");
+  assert.equal(snapshot.injection.activeRulesNow.length, 1);
+  assert.equal(snapshot.links.json, "/api/acp-chat/sessions/acp-test/context");
+
+  const legacyOnly = buildSessionContextSnapshot({ ...record, turns: [record.turns[0]] });
+  assert.equal(legacyOnly.contextWindow.breakdown.captured, false);
+  assert.equal(legacyOnly.contextWindow.breakdown.facets.rules.estimatedTokens, null);
+  assert.equal(legacyOnly.contextWindow.breakdown.facets.attachmentsMentions.estimatedTokens, null);
+  assert.ok(legacyOnly.contextWindow.breakdown.facets.user.estimatedTokens > 0);
+  assert.equal(legacyOnly.contextWindow.breakdown.facets.unattributedTokens, 9200 - legacyOnly.contextWindow.breakdown.facets.user.estimatedTokens);
+  assert.ok(legacyOnly.contextWindow.diagnostics.some((item) => item.code === "LEGACY_TURN"));
+
+  const md = formatContextSnapshotMarkdown(snapshot);
+  assert.match(md, /# Facet Context Snapshot/);
+  assert.match(md, /Context window: 92%/);
+  assert.match(md, /## Context Usage \(Harness-reported \+ Facet-visible estimate\)/);
+  assert.match(md, /Measured: 9,200 \/ 10,000 tokens \(92%\)/);
+  assert.match(md, /free 800 tokens/);
+  assert.match(md, /Unattributed: ≈ [\d,]+ tokens/);
+  assert.match(md, /\[danger\] CONTEXT_CRITICAL/);
+  assert.match(md, /MEDIA_NOT_ESTIMATED/);
+  assert.match(md, /帮我检查 @note\.txt/);
+  assert.match(md, /规则一/);
+  assert.match(md, /protocolVersion/);
+  assert.match(md, /compact/);
+  assert.match(md, /captured=no/);
+  assert.match(md, /Not visible to ACP/);
+  assert.match(md, /Harness 内置 system prompt/);
 });

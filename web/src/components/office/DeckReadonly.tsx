@@ -2,6 +2,7 @@
 //
 // 幻灯片模型的只读渲染（openspec: ai-editable-office-docs 4.1 的"无库版"）。
 //
+import { useTranslation } from "react-i18next";
 // 用固定 16:9 画布 + 百分比定位渲染 text/image/shape。零依赖，先把"AI 生成、
 // 人看"跑通；编辑面后接，同一模型。
 
@@ -32,11 +33,12 @@ const SLIDE_H = 5.625;
 const pct = (v: number | undefined, total: number) => `${((v ?? 0) / total) * 100}%`;
 
 export function DeckReadonly({ model }: { model: DeckModel | null }) {
+  const { t } = useTranslation();
   const slides = model?.slides ?? [];
   if (!slides.length) {
     return (
       <div className="px-1 py-6 text-sm text-muted-foreground" data-testid="office-deck-empty">
-        空演示文稿
+        {t("officeDocs.deckEmpty")}
       </div>
     );
   }
@@ -44,7 +46,7 @@ export function DeckReadonly({ model }: { model: DeckModel | null }) {
     <div className="space-y-4" data-testid="office-deck-readonly">
       {slides.map((s, si) => (
         <div key={`slide-${s.elements.length}-${s.elements[0]?.type ?? "empty"}-${s.elements[0]?.text ?? ""}`} className="space-y-1">
-          <div className="text-xs text-muted-foreground">第 {si + 1} 页</div>
+          <div className="text-xs text-muted-foreground">{t("officeDocs.deckPage", { page: si + 1 })}</div>
           <div
             className="relative w-full overflow-hidden rounded border border-border/60 bg-white"
             style={{ aspectRatio: `${SLIDE_W} / ${SLIDE_H}` }}
@@ -72,7 +74,7 @@ export function DeckReadonly({ model }: { model: DeckModel | null }) {
                   <img
                     key={`img-${el.path ?? ""}`}
                     src={el.path}
-                    alt={`第 ${si + 1} 页图片 ${ei + 1}`}
+                    alt={t("officeDocs.deckPageImage", { page: si + 1, index: ei + 1 })}
                     style={{ ...style, objectFit: "contain" }}
                   />
                 );
@@ -88,7 +90,7 @@ export function DeckReadonly({ model }: { model: DeckModel | null }) {
               // 认不得的元素：不静默吞掉，留一个可辨认的占位，人能看出来这里少了东西
               return (
                 <div key={`fallback-${el.type ?? ""}`} style={style} className="flex items-center justify-center border border-dashed border-border text-[10px] text-muted-foreground">
-                  {el.type || "未知元素"}
+                  {el.type || t("officeDocs.unknownElement")}
                 </div>
               );
             })}

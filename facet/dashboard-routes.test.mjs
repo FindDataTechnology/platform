@@ -134,9 +134,18 @@ test("payload projection accepts custom built-ins without pack-specific branchin
     builtins: [{ id: "x", title: "X Board", description: "custom", href: "/x.html", kind: "static", openMode: "new-tab" }],
     packs: [],
     now: 123,
+    platformDeclarations: [],
   });
   assert.equal(payload.sampledAt, 123);
   assert.equal(payload.dashboards.length, 1);
   assert.equal(payload.dashboards[0].key, "builtin:x");
   assert.equal(payload.dashboards[0].source, "builtin");
+});
+
+test("layer providers project their declared dashboards through the same catalog", () => {
+  const payload = buildDashboardCatalogPayload({ builtins: [], packs: [], now: 9 });
+  const layerBoards = payload.dashboards.filter((d) => d.source === "layer");
+  assert.ok(layerBoards.some((d) => d.key === "layer:knowledge:knowledge-workbench" && d.owner === "layer:knowledge"));
+  assert.ok(layerBoards.some((d) => d.key === "layer:memory:memory-workbench" && d.href.endsWith("/memory")));
+  assert.ok(layerBoards.some((d) => d.key === "layer:rbac:rbac-console" && d.href === "#/rbac"));
 });

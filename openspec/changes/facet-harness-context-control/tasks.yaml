@@ -1,0 +1,80 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-harness-context-control
+    harness: doubao
+    files:
+      - lib/harness-catalog.json
+      - lib/harness-catalog.test.js
+      - server/acp-local-harnesses.js
+      - facet/acp-chat.js
+      - facet/acp-chat.test.mjs
+    acceptance:
+      - id: harness-catalog-tests
+        kind: command-succeeds
+        command: node --test lib/harness-catalog.test.js
+      - id: acp-chat-tests
+        kind: command-succeeds
+        command: node --test facet/acp-chat.test.mjs
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-harness-context-control
+    harness: doubao
+    files:
+      - facet/web/src/lib/acp-chat-client.ts
+      - facet/web/src/lib/acp-chat-client.test.mjs
+      - facet/web/src/AcpChatView.tsx
+    acceptance:
+      - id: client-tests
+        kind: command-succeeds
+        command: node --test facet/web/src/lib/acp-chat-client.test.mjs
+      - id: web-build
+        kind: command-succeeds
+        command: npm --prefix facet/web run build
+
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: facet-harness-context-control
+    harness: doubao
+    files:
+      - facet/acp-chat.js
+      - facet/acp-chat.test.mjs
+    acceptance:
+      - id: context-snapshot-tests
+        kind: command-succeeds
+        command: node --test facet/acp-chat.test.mjs
+
+  - id: "1.4"
+    kind: implement
+    role: tide-implementer
+    change: facet-harness-context-control
+    harness: doubao
+    files:
+      - facet/web/src/lib/acp-chat-client.ts
+      - facet/web/src/AcpContextInspector.tsx
+      - facet/web/src/AcpChatView.tsx
+    acceptance:
+      - id: context-inspector-web-build
+        kind: command-succeeds
+        command: npm --prefix facet/web run build
+
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: facet-harness-context-control
+    needs: ["1.1", "1.2", "1.3", "1.4"]
+    files: []
+    acceptance:
+      - id: playwright-context-inspector
+        kind: command-succeeds
+        command: node /tmp/facet-local-stack/test-acp-context-inspector.mjs
+        note: "本地 3220：Context 检查器四块界面、回合选择与旧回合降级、JSON/Markdown 智能体可读 URL 与页面内 fetch、复制、设置/检查器 tab 切换。"
+      - id: playwright-stage10
+        kind: command-succeeds
+        command: node /tmp/facet-local-stack/test-acp-stage10.mjs
+        note: "本地 3220：真实 claude-code / codex / opencode ACP 握手、真实 modelOptions、live set_config_option 不丢会话；种子会话验证上下文面板/告警/规则注入开关/compact/回合 meta；回归 stage5–9。"
+    cls: env-gated

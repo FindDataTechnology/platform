@@ -4659,7 +4659,7 @@
       "tagline": "按源声明即可上线的抓取运行面，每源一个调度，结果流式落库",
       "tagline_en": "A crawl runtime that goes live from a per-source manifest: one schedule per source, rows streamed into the store",
       "description": "fd-industry-data 每源 manifest 驱动 ArgoCD 渲染独立 CronJob，industry-crawl-runner 流式写入目标存储；运行面在壹座 Base 内调度，无独立前台。",
-      "description_en": "Per-source manifests in fd-industry-data drive ArgoCD-rendered CronJobs; the runner streams rows into the target store; the runtime is scheduled inside the 壹座 Base with no standalone front door.",
+      "description_en": "Per-source manifests in fd-industry-data drive ArgoCD-rendered CronJobs; the runner streams rows into the target store; the runtime is scheduled inside Yizuo Base with no standalone front door.",
       "faces": [
         {
           "kind": "in_platform",

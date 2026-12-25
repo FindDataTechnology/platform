@@ -256,6 +256,22 @@ export function PackDetailPage({
   // 构成（规格书全量）可折叠：默认展开以不改变既有可读性与测试；能力/实绩已在
   // 其前，读者可主动收起「逐项细看」。导航跳到折叠内的段时自动展开。
   const [specOpen, setSpecOpen] = useState(true);
+  // 窄屏（< xl，即 1280px 以下）没有右栏：订阅/登录卡改到正文首屏渲染。
+  // 同一时刻只挂载一份 SubscribeCard，避免 pack-subscribe / pack-fork /
+  // 舰队向导按钮在 DOM 里成对重名。
+  const [wideLayout, setWideLayout] = useState<boolean>(() =>
+    typeof window === "undefined" || typeof window.matchMedia !== "function"
+      ? true
+      : window.matchMedia("(min-width: 1280px)").matches,
+  );
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(min-width: 1280px)");
+    const sync = () => setWideLayout(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
   useEffect(() => {
     if (!packId) {
       setDeeds(null);
@@ -604,6 +620,30 @@ export function PackDetailPage({
           )}
         </header>
 
+        {/* 窄屏（< xl）没有右栏：订阅/登录卡放在正文首屏，否则 390/820 下
+            没有任何可点的订阅或登录入口。桌面右栏在宽屏时渲染同一张卡。 */}
+        {!wideLayout && (
+          <section className="mt-4 rounded-lg border border-border p-4" data-testid="pack-page-subscribe-mobile">
+            {canTrade ? (
+              <SubscribeCard
+                pack={pack}
+                onReport={setReport}
+                onFork={() => fork(pack.id)}
+                onGotoMine={onGotoMine}
+                onGotoConsole={onGotoConsole}
+                onGotoBoard={onGotoBoard}
+              />
+            ) : (
+              <div data-testid="pack-page-login-required">
+                <p className="text-sm text-muted-foreground">{t("packPage.loginToSubscribe")}</p>
+                <Button className="mt-3 w-full" onClick={onRequireLogin} data-testid="pack-login-go">
+                  {t("packPage.signIn")}
+                </Button>
+              </div>
+            )}
+          </section>
+        )}
+
         {/* 智能体名单（pack-marketplace 首屏顺序 2）：首屏之后先看「谁在干活」，
             逐项规格书留到构成段。纯技能包整段不渲染。 */}
         <AgentRoster pack={pack} />
@@ -766,7 +806,8 @@ export function PackDetailPage({
       </div>
 
       {/* 右：订阅卡（sticky） */}
-      <aside className="hidden w-64 shrink-0 xl:block">
+      {wideLayout && (
+      <aside className="w-64 shrink-0">
         <div className="sticky top-4 rounded-lg border border-border p-4" data-testid="pack-page-subscribe">
           {canTrade ? (
             <SubscribeCard
@@ -787,6 +828,7 @@ export function PackDetailPage({
           )}
         </div>
       </aside>
+      )}
 
       {report && (
         <PackInstallReport
@@ -1185,7 +1227,7 @@ function NextStepsFooter({
       </span>
       <Button variant="bare"
         type="button"
-        className="shrink-0 rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+        className="inline-flex min-h-7 shrink-0 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
         onClick={() => {
           onDismiss();
           if (onOpenChat) onOpenChat(target);

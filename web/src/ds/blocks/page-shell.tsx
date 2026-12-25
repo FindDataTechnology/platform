@@ -28,6 +28,9 @@ export interface PageShellProps extends Omit<React.HTMLAttributes<HTMLDivElement
   status?: React.ReactNode
   /** default = 列表/表单壳；full-bleed = 画布壳（不自建滚动）。 */
   variant?: "default" | "full-bleed"
+  /** Inside a modal/sheet (e.g. Settings → Models): no app-drawer gutter and
+      no nested scroll container — the host surface owns the scroll. */
+  embedded?: boolean
   children: React.ReactNode
   className?: string
   bodyClassName?: string
@@ -46,6 +49,7 @@ export function PageShell({
   back,
   status,
   variant = "default",
+  embedded = false,
   children,
   className,
   bodyClassName,
@@ -79,20 +83,42 @@ export function PageShell({
   }
 
   return (
-    <div className={cn("flex h-full flex-col overflow-hidden", className)} {...props}>
+    <div className={cn(embedded ? "flex flex-col" : "flex h-full flex-col overflow-hidden", className)} {...props}>
       {/* md 以下抽屉开关占左上，header 留出这截——否则每个页面标题的第一个字都被它盖住
-          （2026-11-09 在 640px 实测：「素材市场」的「材」丢了）。桌面恢复常规内距。 */}
-      <header className="flex shrink-0 items-start justify-between gap-4 px-4 pb-3 pl-12 pt-4 md:px-6 md:pl-6">
-        <div className="min-w-0">
+          （2026-11-09 在 640px 实测：「素材市场」的「材」丢了）。桌面恢复常规内距。
+          embedded（设置弹层内）没有抽屉开关，不再留 48px 左侧空槽。 */}
+      <header
+        className={cn(
+          "flex shrink-0 flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 pb-3 pt-4 md:px-6 md:pl-6",
+          embedded ? "pl-4" : "pl-12",
+        )}
+      >
+        {/* Keep a readable title column on phones. When the actions cannot fit
+            beside 12rem of title (e.g. two buttons on a 390px viewport), the
+            action row wraps below the title instead of squeezing the subtitle
+            into a one-character column. */}
+        <div className="min-w-[12rem] flex-1">
           <h1 className={HEADING} data-testid={titleTestId}>
             {title}
           </h1>
           {subtitle != null && <p className="mt-1 text-sm leading-5 text-muted-foreground">{subtitle}</p>}
         </div>
-        {actions != null && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+        {actions != null && (
+          <div className="ml-auto flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-2">
+            {actions}
+          </div>
+        )}
       </header>
       {filters != null && <div className="shrink-0 px-4 pb-3 md:px-6">{filters}</div>}
-      <div className={cn("min-h-0 flex-1 overflow-y-auto px-4 pb-4 md:px-6", bodyClassName)}>{children}</div>
+      <div
+        className={cn(
+          "px-4 pb-[calc(1rem+var(--facet-copilot-safe-bottom,0px))] md:px-6",
+          !embedded && "min-h-0 flex-1 overflow-y-auto",
+          bodyClassName,
+        )}
+      >
+        {children}
+      </div>
     </div>
   )
 }

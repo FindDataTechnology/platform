@@ -107,6 +107,75 @@ export function RolesSection() {
     [],
   );
 
+  const renderPrimary = (row: AssignmentRow, mobile = false, extraClass?: string) => (
+    <Select
+      unstyled
+      className={cn(selectCls, extraClass)}
+      aria-label={t("settings.roles.primaryLabel")}
+      value={row.primary}
+      disabled={savingEmail === row.email}
+      onChange={(e) => void save(row, { primary: e.target.value })}
+      data-testid={`${mobile ? "roles-mobile-primary" : "roles-primary"}-${row.email}`}
+    >
+      {roles.map((r) => (
+        <option key={r.slug} value={r.slug}>
+          {roleLabel(r.slug)}
+        </option>
+      ))}
+    </Select>
+  );
+
+  const renderSecondary = (row: AssignmentRow, mobile = false) => {
+    const choices = secondaryChoices(
+      roles.map((r) => r.slug),
+      row.primary,
+    );
+    if (choices.length === 0) return null;
+    return (
+      <div className="flex flex-wrap items-center gap-1.5" data-testid={`${mobile ? "roles-mobile-secondary" : "roles-secondary"}-${row.email}`}>
+        {choices.map((slug) => {
+          const active = row.secondary.includes(slug);
+          return (
+            <Button variant="bare"
+              key={slug}
+              type="button"
+              disabled={savingEmail === row.email}
+              aria-pressed={active}
+              onClick={() => void save(row, { secondary: toggleSecondary(row.secondary, slug) })}
+              className={cn(
+                "rounded-full border px-2.5 py-0.5 text-xs",
+                active
+                  ? "border-primary bg-primary/10 text-foreground"
+                  : "border-border text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {roleLabel(slug)}
+            </Button>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const renderAdmin = (row: AssignmentRow, mobile = false) => (
+    <Button variant="bare"
+      type="button"
+      disabled={savingEmail === row.email}
+      aria-pressed={row.admin}
+      onClick={() => void save(row, { admin: !row.admin })}
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs",
+        row.admin
+          ? "border-primary bg-primary/10 text-foreground"
+          : "border-border text-muted-foreground hover:text-foreground",
+      )}
+      data-testid={`${mobile ? "roles-mobile-admin" : "roles-admin"}-${row.email}`}
+    >
+      <ShieldCheck className="h-3.5 w-3.5" />
+      {t("settings.roles.adminLabel")}
+    </Button>
+  );
+
   const columns: DataTableColumn<AssignmentRow>[] = [
     {
       key: "email",
@@ -127,100 +196,100 @@ export function RolesSection() {
       key: "primary",
       header: t("settings.roles.primaryLabel"),
       width: 170,
-      render: (row) => (
-        <Select unstyled
-          className={selectCls}
-          aria-label={t("settings.roles.primaryLabel")}
-          value={row.primary}
-          disabled={savingEmail === row.email}
-          onChange={(e) => void save(row, { primary: e.target.value })}
-          data-testid={`roles-primary-${row.email}`}
-        >
-          {roles.map((r) => (
-            <option key={r.slug} value={r.slug}>
-              {roleLabel(r.slug)}
-            </option>
-          ))}
-        </Select>
-      ),
+      render: (row) => renderPrimary(row),
     },
     {
       key: "secondary",
       header: "",
       width: 280,
-      render: (row) => (
-        <div className="flex flex-wrap items-center gap-1.5" data-testid={`roles-secondary-${row.email}`}>
-          {secondaryChoices(
-            roles.map((r) => r.slug),
-            row.primary,
-          ).map((slug) => {
-            const active = row.secondary.includes(slug);
-            return (
-              <Button variant="bare"
-                key={slug}
-                type="button"
-                disabled={savingEmail === row.email}
-                aria-pressed={active}
-                onClick={() => void save(row, { secondary: toggleSecondary(row.secondary, slug) })}
-                className={cn(
-                  "rounded-full border px-2.5 py-0.5 text-xs",
-                  active
-                    ? "border-primary bg-primary/10 text-foreground"
-                    : "border-border text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {roleLabel(slug)}
-              </Button>
-            );
-          })}
-        </div>
-      ),
+      render: (row) => renderSecondary(row),
     },
     {
       key: "admin",
       header: t("settings.roles.adminLabel"),
       width: 120,
-      render: (row) => (
-        <Button variant="bare"
-          type="button"
-          disabled={savingEmail === row.email}
-          aria-pressed={row.admin}
-          onClick={() => void save(row, { admin: !row.admin })}
-          className={cn(
-            "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs",
-            row.admin
-              ? "border-primary bg-primary/10 text-foreground"
-              : "border-border text-muted-foreground hover:text-foreground",
-          )}
-          data-testid={`roles-admin-${row.email}`}
-        >
-          <ShieldCheck className="h-3.5 w-3.5" />
-          {t("settings.roles.adminLabel")}
-        </Button>
-      ),
+      render: (row) => renderAdmin(row),
     },
   ];
 
+  const table = (
+    <DataTable
+      columns={columns}
+      data={rows}
+      rowKey={(row) => row.email}
+      loading={loading}
+      error={
+        loadError ? { message: loadError, onRetry: () => void load() } : null
+      }
+      emptyState={{ title: t("settings.roles.empty") }}
+      labels={{ loading: t("settings.roles.loading"), retry: t("common.retry") }}
+      testId="roles-table"
+    />
+  );
+
   return (
-    <div className="space-y-4" data-testid="roles-section">
+    <div className="space-y-4 p-4 md:p-6" data-testid="roles-section">
       <p className="text-sm text-muted-foreground">{t("settings.roles.intro")}</p>
       {saveError ? (
         <p className="text-sm text-destructive" data-testid="roles-save-error">
           {saveError}
         </p>
       ) : null}
-      <DataTable
-        columns={columns}
-        data={rows}
-        rowKey={(row) => row.email}
-        loading={loading}
-        error={
-          loadError ? { message: loadError, onRetry: () => void load() } : null
-        }
-        emptyState={{ title: t("settings.roles.empty") }}
-        labels={{ loading: t("settings.roles.loading"), retry: t("common.retry") }}
-        testId="roles-table"
-      />
+      {!loading && !loadError && rows.length === 0 ? (
+        // The table's fixed column widths (170+280+120) exceed the 390px
+        // settings sheet, which would center this empty copy inside a 570px
+        // cell and clip it. A settled empty list gets a plain full-width card.
+        <div
+          className="rounded-lg border border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground"
+          data-testid="roles-table-empty"
+        >
+          {t("settings.roles.empty")}
+        </div>
+      ) : !loading && !loadError && rows.length > 0 ? (
+        <>
+          {/* Under 640px the fixed-width table can only be read by dragging it
+              sideways, so a populated list gets a full-width card stack with
+              the same controls and its own testids; desktop keeps the table. */}
+          <div className="space-y-2 sm:hidden" data-testid="roles-mobile-list">
+            {rows.map((row) => {
+              const hasSecondary = secondaryChoices(roles.map((r) => r.slug), row.primary).length > 0;
+              return (
+                <div
+                  key={row.email}
+                  className="space-y-2.5 rounded-lg border border-border bg-card p-3"
+                  data-testid={`roles-mobile-card-${row.email}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={cn(
+                        "min-w-0 truncate text-sm font-medium text-foreground",
+                        savingEmail === row.email && "opacity-60",
+                      )}
+                      data-testid={`roles-mobile-email-${row.email}`}
+                    >
+                      {row.email}
+                    </span>
+                    {renderAdmin(row, true)}
+                  </div>
+                  <label className="flex items-center gap-2 text-xs">
+                    <span className="w-20 shrink-0 text-muted-foreground">{t("settings.roles.primaryLabel")}</span>
+                    {renderPrimary(row, true, "min-w-0 flex-1")}
+                  </label>
+                  {hasSecondary ? (
+                    <div className="flex items-start gap-2 text-xs">
+                      <span className="w-20 shrink-0 pt-1 text-muted-foreground">{t("settings.roles.secondaryLabel")}</span>
+                      {renderSecondary(row, true)}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+          <div className="hidden sm:block">{table}</div>
+        </>
+      ) : (
+        table
+      )}
     </div>
   );
 }

@@ -9,9 +9,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const { shouldMountWanxingCopilot } = await import(
-  "../web/src/lib/copilotSurfaces.ts"
-);
+const {
+  shouldMountWanxingCopilot,
+  isCopilotFrameCollapsed,
+  shouldShowWanxingCopilot,
+} = await import("../web/src/lib/copilotSurfaces.ts");
 
 test("有原生对话入口的面：萬星退场", () => {
   for (const path of [
@@ -51,6 +53,21 @@ test("配置类面无对话入口：萬星保留", () => {
   ]) {
     assert.equal(shouldMountWanxingCopilot(path), true, path);
   }
+});
+
+test("收起态 iframe 判定：只裁 80px 透明条，展开的 640px 面板不裁", () => {
+  assert.equal(isCopilotFrameCollapsed(0), false);
+  assert.equal(isCopilotFrameCollapsed(80), true);
+  assert.equal(isCopilotFrameCollapsed(84), true);
+  assert.equal(isCopilotFrameCollapsed(85), false);
+  assert.equal(isCopilotFrameCollapsed(640), false);
+});
+
+test("模态层打开时副驾让位，关闭后恢复", () => {
+  assert.equal(shouldShowWanxingCopilot(true, false), true);
+  assert.equal(shouldShowWanxingCopilot(true, true), false);
+  assert.equal(shouldShowWanxingCopilot(false, false), false);
+  assert.equal(shouldShowWanxingCopilot(false, true), false);
 });
 
 test("前缀不误伤：/chatroom 之类不是 /chat", () => {

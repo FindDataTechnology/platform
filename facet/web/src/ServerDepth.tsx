@@ -104,7 +104,7 @@ export function ServerDepth({
             <dt className="text-muted-foreground">{t("mcp.depth.tier")}</dt>
             <dd>{doc.deployment ?? t("mcp.depth.notDeclared")}</dd>
             <dt className="text-muted-foreground">{t("mcp.depth.groups")}</dt>
-            <dd>{doc.requiredGroups.length > 0 ? doc.requiredGroups.join("、") : t("mcp.depth.public")}</dd>
+            <dd>{doc.requiredGroups.length > 0 ? doc.requiredGroups.join(t("common.listSeparator")) : t("mcp.depth.public")}</dd>
           </dl>
 
           {doc.tags.length > 0 && (

@@ -1,0 +1,66 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-infra-observability
+    harness: doubao
+    files:
+      - facet/infra-routes.js
+      - facet/infra-routes.test.mjs
+      - facet/capability-registry.js
+      - facet/capability-registry.test.mjs
+      - facet/cloud-provider.js
+      - facet/cloud-provider.test.mjs
+      - facet/dashboard-catalog.js
+      - facet/dashboard-routes.js
+      - facet/dashboard-routes.test.mjs
+      - facet/toolkit-catalog.js
+      - facet/toolkit-routes.js
+      - facet/toolkit-routes.test.mjs
+      - facet/index.js
+    acceptance:
+      - id: infra-routes-tests
+        kind: command-succeeds
+        command: node --test facet/cloud-provider.test.mjs facet/capability-registry.test.mjs facet/dashboard-routes.test.mjs facet/toolkit-routes.test.mjs facet/infra-routes.test.mjs
+      - id: facet-entry-check
+        kind: command-succeeds
+        command: node --check facet/index.js
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-infra-observability
+    harness: doubao
+    files:
+      - facet/web/src/lib/infra-client.ts
+      - facet/web/src/InfraView.tsx
+      - facet/web/src/DashboardHubView.tsx
+      - facet/web/src/App.tsx
+      - web/src/locales/zh-CN/common.json
+      - web/src/locales/en/common.json
+      - web/src/locales/es/common.json
+      - web/src/locales/fr/common.json
+      - web/src/locales/ja/common.json
+    acceptance:
+      - id: web-build
+        kind: command-succeeds
+        command: npm --prefix facet/web run build
+
+  - id: "1.3"
+    kind: verify
+    role: tide-verifier
+    change: facet-infra-observability
+    harness: doubao
+    verification:
+      - id: local-3220-infra-e2e
+        kind: command-succeeds
+        command: node /tmp/facet-local-stack/test-infra-view.mjs
+      - id: local-3220-capability-registry-e2e
+        kind: command-succeeds
+        command: node /tmp/facet-local-stack/test-infra-capabilities.mjs
+      - id: local-3220-shell-nav-e2e
+        kind: command-succeeds
+        command: node /tmp/facet-local-stack/test-shell-nav.mjs
+      - id: overview-api
+        kind: command-succeeds
+        command: curl -sf http://127.0.0.1:3220/api/infra/overview

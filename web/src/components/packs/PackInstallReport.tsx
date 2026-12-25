@@ -7,6 +7,7 @@
 // 边界仍是弹窗版的那几条：`report.connector` 只有声明了 connector_bindings 的包才
 // 有（无声明 → 整个块不存在，与从前逐字节一致）；bot 的「等待凭据」是信息不是错误；
 // `pendingGrant` 行不得借用设置面板的「已连接」措辞。
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -142,10 +143,22 @@ export function PackInstallReport({
   footer?: React.ReactNode;
 }) {
   const { t } = useTranslation();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       data-testid="pack-install-report"
+      role="dialog"
+      aria-modal="true"
       onClick={onClose}
     >
       <div
@@ -168,7 +181,7 @@ export function PackInstallReport({
                   {s.scriptFiles?.length
                     ? t("packs.report.filesWithScripts", {
                         count: s.fileCount,
-                        scripts: s.scriptFiles.join("、"),
+                        scripts: s.scriptFiles.join(t("common.listSeparator")),
                       })
                     : t("packs.report.files", { count: s.fileCount })}
                 </span>

@@ -62,7 +62,7 @@ async function resolvePersona(row: RosterRow): Promise<string | null> {
 }
 
 export function AgentRosterView() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [rows, setRows] = useState<RosterRow[] | null>(null);
   const [hidden, setHidden] = useState<HiddenDoc>({ hidden: [], entries: [] });
   // Three states, not two: null = not loaded, "error" = the read failed. The
@@ -79,7 +79,9 @@ export function AgentRosterView() {
     setLoadError(null);
     try {
       const [cat, h] = await Promise.all([
-        fetch("/api/catalog").then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))),
+        fetch(`/api/catalog?locale=${encodeURIComponent(i18n.language || "zh")}`).then((r) =>
+          r.ok ? r.json() : Promise.reject(new Error(String(r.status))),
+        ),
         rosterApi.fetchHidden(),
       ]);
       const agents: CatalogAgentLike[] = (cat?.agents ?? []).filter(
@@ -91,7 +93,7 @@ export function AgentRosterView() {
       setLoadError((err as Error).message);
       setRows([]);
     }
-  }, []);
+  }, [i18n.language]);
 
   const loadUsage = useCallback(async () => {
     try {

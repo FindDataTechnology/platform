@@ -95,7 +95,7 @@ export function MineView() {
             href="https://platform.finddatatech.cloud/settings/packs"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-xs text-primary hover:underline"
+            className="inline-flex min-h-7 items-center text-xs text-primary hover:underline"
             data-testid="facet-mine-subscriptions-install-link"
           >
             {t("facetMine.subscriptions.installLink")}
@@ -112,7 +112,7 @@ export function MineView() {
             {subs.map((s) => (
               <div key={s.packId} data-testid={`facet-mine-sub-${s.packId}`} className="border border-border rounded-lg p-4 space-y-2">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <a href={`#/packs/${encodeURIComponent(s.packId)}`} className="font-medium text-foreground hover:underline" data-testid={`facet-mine-sub-name-${s.packId}`}>
+                  <a href={`#/packs/${encodeURIComponent(s.packId)}`} className="inline-flex min-h-7 items-center font-medium text-foreground hover:underline" data-testid={`facet-mine-sub-name-${s.packId}`}>
                     {s.name}
                   </a>
                   <span className="text-xs text-muted-foreground">v{s.latestVersion}</span>
@@ -139,7 +139,7 @@ export function MineView() {
           <p className="text-xs">
             {t("facetMine.emptyGuide")}
             <a
-              className="underline hover:text-foreground ml-1"
+              className="inline-flex min-h-7 items-center align-middle underline hover:text-foreground ml-1"
               href="https://github.com/FindDataTechnology/platform/blob/main/docs/creating-packs.md"
               target="_blank"
               rel="noopener noreferrer"
@@ -152,7 +152,7 @@ export function MineView() {
               that there is nothing here (facet-platform: actionable empty). */}
           <a
             href="#/studio"
-            className="inline-block text-xs underline underline-offset-2 hover:text-foreground"
+            className="inline-flex min-h-7 items-center text-xs underline underline-offset-2 hover:text-foreground"
             data-testid="facet-mine-empty-next"
           >
             {t("facetMine.emptyNext")}

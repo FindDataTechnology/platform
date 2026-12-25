@@ -145,8 +145,12 @@ function QuestionCardBase({ block }: Props) {
                 <li key={row.id} className="flex min-w-0 flex-col gap-0.5">
                   <span className="truncate text-muted-foreground">{q?.question ?? row.id}</span>
                   <span className="truncate font-medium text-foreground">
-                    {row.selected.join("、") || t("question.customAnswer")}
-                    {row.custom ? `：${row.custom}` : ""}
+                    {row.custom
+                      ? t("common.labelValue", {
+                          label: row.selected.join(t("common.listSeparator")) || t("question.customAnswer"),
+                          value: row.custom,
+                        })
+                      : row.selected.join(t("common.listSeparator")) || t("question.customAnswer")}
                   </span>
                 </li>
               );

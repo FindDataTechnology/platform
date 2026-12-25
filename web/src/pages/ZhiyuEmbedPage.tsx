@@ -105,16 +105,16 @@ export function ZhiyuEmbedPage() {
         const cached = sessionStorage.getItem(ttyKey);
         const v = await fetch(`/zhiyu/widget/${encodeURIComponent(token)}/visit${cached ? `?tty=${encodeURIComponent(cached)}` : ""}`, { method: "POST" });
         if (!v.ok) {
-          setError(v.status === 404 ? "这间会话不存在或已下架" : `无法进入会话（${v.status}）`);
+          setError(v.status === 404 ? t("zhiyuEmbed.sessionMissing") : t("zhiyuEmbed.cannotEnter", { status: v.status }));
           return;
         }
         const data = (await v.json()) as VisitState & { tty: string | null };
         if (cancelled) return;
         setVisit(data);
-        const t = data.tty ?? cached ?? null;
-        if (t) {
-          setTty(t);
-          sessionStorage.setItem(ttyKey, t);
+        const nextTty = data.tty ?? cached ?? null;
+        if (nextTty) {
+          setTty(nextTty);
+          sessionStorage.setItem(ttyKey, nextTty);
         }
         const m = await fetch(`/zhiyu/widget/meta?token=${encodeURIComponent(token)}&host=${encodeURIComponent(location.host)}`);
         if (m.ok) {
@@ -131,7 +131,7 @@ export function ZhiyuEmbedPage() {
     return () => {
       cancelled = true;
     };
-  }, [token, ttyKey]);
+  }, [token, ttyKey, t]);
 
   // One shared room state machine for the visitor window too (same client as
   // the in-app room): tail-first open, dedupe on reconnect, catch-up and page
@@ -241,11 +241,11 @@ export function ZhiyuEmbedPage() {
         body: JSON.stringify({ content }),
       });
       if (r.status === 429) {
-        setError("你说得有点快，请慢一点再来");
+        setError(t("zhiyuEmbed.rateLimited"));
         throw new Error("rate limited");
       }
       if (!r.ok) {
-        setError(r.status === 409 ? "本次会话已结束" : `发送失败（${r.status}）`);
+        setError(r.status === 409 ? t("zhiyuEmbed.ended") : t("zhiyuEmbed.sendFailedStatus", { status: r.status }));
         throw new Error(`send failed (${r.status})`);
       }
       setError(null);
@@ -253,7 +253,7 @@ export function ZhiyuEmbedPage() {
       // Network rejection included: the composer keeps the draft, so the
       // visitor can retry without retyping or re-uploading.
       if (!(err instanceof Error) || !/^(rate limited|send failed)/.test(err.message)) {
-        setError("发送失败，请检查网络后重试");
+        setError(t("zhiyuEmbed.sendFailedNetwork"));
       }
       throw err;
     } finally {
@@ -321,8 +321,8 @@ export function ZhiyuEmbedPage() {
   return (
     <div className={`flex h-dvh flex-col bg-background text-foreground ${fullPage ? "mx-auto w-full max-w-3xl" : ""}`}>
       <header className="border-b px-4 py-2.5">
-        <div className="truncate text-sm font-semibold">{visit?.title ?? "接待会话"}</div>
-        <div className="truncate text-xs text-muted-foreground">{metaBanner || "你是访客身份，由值守分身接待"}</div>
+        <div className="truncate text-sm font-semibold">{visit?.title ?? t("zhiyuEmbed.defaultTitle")}</div>
+        <div className="truncate text-xs text-muted-foreground">{metaBanner || t("zhiyuEmbed.defaultBanner")}</div>
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
@@ -334,7 +334,7 @@ export function ZhiyuEmbedPage() {
             // the catalog label. Rows with neither never get here.
             return (
               <div key={row.seq} className="my-1.5 text-center text-xs text-muted-foreground">
-                {row.content?.trim() ? row.content : t(`zhiyu.event.${key}`, nonChatLabelParams(row))}
+                {row.content?.trim() ? row.content : t(`zhiyu.event.${key}`, nonChatLabelParams(row, t("common.listSeparator")))}
               </div>
             );
           }
@@ -344,14 +344,14 @@ export function ZhiyuEmbedPage() {
           // question render as the reader's own words.
           const mine = Boolean(myMemberId) && row.kind === "human" && row.senderMemberId === myMemberId;
           const senderLabel = mine
-            ? "我"
+            ? t("zhiyuEmbed.me")
             : row.sender
               ? row.sender.kind === "facade"
-                ? `${row.sender.display}（代 ${row.sender.onBehalfOf} 出席）`
-                : row.sender.display || "访客"
+                ? t("zhiyuEmbed.onBehalf", { display: row.sender.display, onBehalfOf: row.sender.onBehalfOf })
+                : row.sender.display || t("zhiyuEmbed.guest")
               : row.kind === "agent"
-                ? "接待"
-                : "访客";
+                ? t("zhiyuEmbed.reception")
+                : t("zhiyuEmbed.guest");
           return (
             <div key={row.seq} className={`mb-3 flex ${mine ? "flex-row-reverse" : ""}`} data-testid={`zy-msg-${row.seq}`}>
               <MessageBubble role={mine ? "user" : "assistant"} className="max-w-[85%] px-3.5 py-2">
@@ -365,7 +365,7 @@ export function ZhiyuEmbedPage() {
           <div key={memberId} className="mb-3 flex">
             <MessageBubble role="assistant" className="max-w-[85%] px-3.5 py-2 opacity-80">
               <div className="mb-0.5 text-xs text-muted-foreground">
-                {o.display} · {o.text ? "正在作答" : "正在思考"}
+                {o.display} · {o.text ? t("zhiyuEmbed.answering") : t("zhiyuEmbed.thinking")}
                 {(() => {
                   const now = nowMs || Date.now();
                   const waited = Math.max(0, Math.round((now - (o.startedAt ?? now)) / 1000));
@@ -373,7 +373,7 @@ export function ZhiyuEmbedPage() {
                   // reasoning、正文一个字节都没有），这段静默必须说出来，否则
                   // 访客会以为页面死了。
                   if (waited < 1) return null;
-                  return waited >= 15 ? `（已等 ${waited} 秒，还在思考，继续等）` : `（已等 ${waited} 秒）`;
+                  return waited >= 15 ? t("zhiyuEmbed.waitedLong", { seconds: waited }) : t("zhiyuEmbed.waited", { seconds: waited });
                 })()}
               </div>
               <div className="whitespace-pre-wrap break-words">
@@ -398,7 +398,7 @@ export function ZhiyuEmbedPage() {
                   className="block w-full rounded-md px-2 py-1 text-left text-sm hover:bg-muted"
                   onClick={() => completeMention(a.display)}
                 >
-                  @{a.display} <span className="text-xs text-muted-foreground">{a.kind === "facade" ? "（分身）" : ""}</span>
+                  @{a.display} <span className="text-xs text-muted-foreground">{a.kind === "facade" ? t("zhiyuEmbed.facadeSuffix") : ""}</span>
                 </Button>
               ))}
             </div>
@@ -408,8 +408,8 @@ export function ZhiyuEmbedPage() {
             attachmentContext={{ widgetToken: token, tty }}
             value={composer}
             onChange={setComposer}
-            placeholder="输入消息…可直接 @接待分身，或上传文件"
-            sendLabel="发送"
+            placeholder={t("zhiyuEmbed.composerPlaceholder")}
+            sendLabel={t("zhiyuEmbed.send")}
             onSend={(text) => send(text)}
             uploadOne={(file, signal) => guestUploadOne(file, signal)}
             disabled={!tty || busy}
@@ -417,10 +417,10 @@ export function ZhiyuEmbedPage() {
           />
         </div>
       ) : (
-        <div className="border-t px-4 py-3 text-center text-xs text-muted-foreground">本次会话已结束 — 感谢你的到访</div>
+        <div className="border-t px-4 py-3 text-center text-xs text-muted-foreground">{t("zhiyuEmbed.endedFooter")}</div>
       )}
       <footer className="px-4 py-1.5 text-center text-[11px] text-muted-foreground/60">
-        由 壹座·萬星智语 提供
+        {t("zhiyuEmbed.poweredBy")}
       </footer>
       <ConfirmDialog
         open={consentOpen}
@@ -430,10 +430,10 @@ export function ZhiyuEmbedPage() {
             consentRef.current = null;
           }
         }}
-        title="把文件发到这个会话？"
-        description="你上传的文件对会话中的所有人可见；语音转写的费用由主办方承担。"
-        confirmLabel="同意并上传"
-        cancelLabel="取消"
+        title={t("zhiyuEmbed.uploadTitle")}
+        description={t("zhiyuEmbed.uploadDesc")}
+        confirmLabel={t("zhiyuEmbed.uploadConfirm")}
+        cancelLabel={t("zhiyuEmbed.cancel")}
         onConfirm={acceptConsent}
       />
     </div>

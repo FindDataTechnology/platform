@@ -16,6 +16,7 @@ import {
   toggleSelected,
 } from "../../src/data-table/selection";
 import { clampRowIndex, visibleWindow } from "../../src/data-table/virtualizer";
+import { columnsForViewport } from "../../src/data-table/responsive";
 
 test("pageCount never returns zero pages", () => {
   assert.equal(pageCount(0, 20), 1);
@@ -104,4 +105,16 @@ test("clampRowIndex stays inside the data", () => {
   assert.equal(clampRowIndex(99, 10), 9);
   assert.equal(clampRowIndex(4, 10), 4);
   assert.equal(clampRowIndex(0, 0), -1);
+});
+
+test("columnsForViewport drops columns under their hideBelow threshold", () => {
+  const columns = [
+    { key: "title" },
+    { key: "state", hideBelow: 560 },
+    { key: "route", hideBelow: 1680 },
+  ];
+  assert.deepEqual(columnsForViewport(columns, 390).map((c) => c.key), ["title"]);
+  assert.deepEqual(columnsForViewport(columns, 560).map((c) => c.key), ["title", "state"]);
+  assert.deepEqual(columnsForViewport(columns, 1680).map((c) => c.key), ["title", "state", "route"]);
+  assert.deepEqual(columnsForViewport(columns, null).map((c) => c.key), ["title", "state", "route"]);
 });

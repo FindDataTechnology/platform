@@ -13,14 +13,18 @@ export type PacksView = "market" | "mine";
  *  MyPacksPanel / DashboardSection 都从这一个源取 hash 与托管前缀副本，
  *  谁再手写一份就是第二套契约，且单测摸不到 .tsx 那份副本。 */
 export const MYPACKS_VIEW_HASH = "#/packs?view=mine";
+/** 旧顶层地址（`#/mypacks`）的兼容别名：等价于 `#/packs?view=mine`，不再落回 intro。 */
+export const LEGACY_MYPACKS_VIEW_HASH = "#/mypacks";
 export const PACKS_MARKET_VIEW_HASH = "#/packs";
 export const MINE_CHARTS_VIEW_HASH = "#/mine";
 export const DASHBOARD_OPEN_BASE = "/api/pack-dashboard/";
 
-/** `#/packs?view=mine` → mine; everything else (incl. unknown view) → market.
- *  Pure and total so an unknown deep link degrades to the market, never blank. */
+/** `#/packs?view=mine`（或旧别名 `#/mypacks`）→ mine; everything else
+ *  (incl. unknown view) → market. Pure and total so an unknown deep link
+ *  degrades to the market, never blank. */
 export function packsViewOf(hash: string | null | undefined): PacksView {
   const [path, q] = String(hash ?? "").split("?");
+  if (path === LEGACY_MYPACKS_VIEW_HASH && !q) return "mine";
   if (path !== "#/packs" || !q) return "market";
   return new URLSearchParams(q).get("view") === "mine" ? "mine" : "market";
 }

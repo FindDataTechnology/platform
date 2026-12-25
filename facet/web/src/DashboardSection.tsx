@@ -53,7 +53,7 @@ export function DashboardSection() {
 
   const platformLink = (testId: string) => (
     <a
-      className="underline underline-offset-2 hover:text-foreground"
+      className="inline-flex min-h-7 items-center underline underline-offset-2 hover:text-foreground"
       href={PLATFORM_RESOURCES_URL}
       target="_blank"
       rel="noopener noreferrer"
@@ -75,7 +75,7 @@ export function DashboardSection() {
       <p className="text-xs text-muted-foreground" data-testid="facet-dashboards-goto-mypacks">
         {t("facetMine.dashboards.gotoMypacksHint")}{" "}
         <a
-          className="underline underline-offset-2 hover:text-foreground"
+          className="inline-flex min-h-7 items-center underline underline-offset-2 hover:text-foreground"
           href={MYPACKS_VIEW_HASH}
         >
           {t("facetMine.dashboards.gotoMypacks")}
@@ -109,7 +109,7 @@ export function DashboardSection() {
                     )}
                   </span>
                   <a
-                    className="shrink-0 text-xs underline underline-offset-2 hover:text-foreground"
+                    className="inline-flex min-h-7 shrink-0 items-center text-xs underline underline-offset-2 hover:text-foreground"
                     href={PLATFORM_RESOURCES_URL}
                     target="_blank"
                     rel="noopener noreferrer"

@@ -1,11 +1,16 @@
 // Welcome — the shared empty-state structure (openspec: unify-conversation-surface 2.4).
 //
-// A host injects four slots: greeting, suggestions, recents, primary action.
-// 壹座 passes its full onboarding inventory; a weakened host (e.g. an embed or
-// a line copilot) can pass a greeting and a couple of suggestions and nothing
-// else. The structure and the suggestion behavior are the kit's, not the
-// host's: a suggestion PREFILLS the composer and never sends — the dedupe of
-// `onPrefill` here means a host cannot wire a click straight to `send`.
+// A host injects the slots: greeting, suggestions, recents, secondary surfaces
+// and primary action. 壹座 passes its full inventory; a weakened host (e.g. an
+// embed or a line copilot) can pass a greeting and a couple of suggestions and
+// nothing else. The structure and the suggestion behavior are the kit's, not
+// the host's: a suggestion PREFILLS the composer and never sends — the dedupe
+// of `onPrefill` here means a host cannot wire a click straight to `send`.
+//
+// `secondary` renders AFTER suggestions/recents and before the footer. First-
+// run questionnaires/guidance belong there: a logged-in user must see the
+// conversation surface (prompts + recents) first, not a tall questionnaire
+// pushing the product below the fold (2026-12-25 chat-first ordering).
 
 import { useState, type ComponentType, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
@@ -28,15 +33,18 @@ export interface WelcomeRecent {
 export interface WelcomeProps {
   greeting: ReactNode;
   // Slots. `children` renders between the greeting and the suggestions — the
-  // place for host-only first-run surfaces that must stay above the prompts.
+  // place for a compact selector/guide that the prompts depend on.
   children?: ReactNode;
   suggestions?: ReactNode;
   recents?: ReactNode;
+  // Renders after recents, before the footer: onboarding/guidance surfaces that
+  // must not displace the prompt list or recent chats.
+  secondary?: ReactNode;
   primaryAction?: ReactNode;
   testId?: string;
 }
 
-export function Welcome({ greeting, children, suggestions, recents, primaryAction, testId }: WelcomeProps) {
+export function Welcome({ greeting, children, suggestions, recents, secondary, primaryAction, testId }: WelcomeProps) {
   return (
     <div
       data-testid={testId}
@@ -53,6 +61,7 @@ export function Welcome({ greeting, children, suggestions, recents, primaryActio
         {children}
         {suggestions}
         {recents}
+        {secondary}
         {primaryAction}
       </div>
     </div>
@@ -124,6 +133,8 @@ export interface WelcomeRecentsProps {
   preview?: number;
   viewAllLabel?: string;
   viewLessLabel?: string;
+  /** Locale-aware timestamp formatter; defaults to the browser locale. */
+  formatDate?: (value: string | number | undefined) => string | undefined;
 }
 
 export function WelcomeRecents({
@@ -134,6 +145,7 @@ export function WelcomeRecents({
   preview = 5,
   viewAllLabel,
   viewLessLabel,
+  formatDate,
 }: WelcomeRecentsProps) {
   const [showAll, setShowAll] = useState(false);
   const recent = showAll ? items : items.slice(0, preview);
@@ -150,7 +162,7 @@ export function WelcomeRecents({
             type="button"
             data-testid="welcome-view-all"
             onClick={() => setShowAll((v) => !v)}
-            className="text-xs text-muted-foreground hover:text-foreground"
+            className="-my-1.5 inline-flex min-h-7 items-center text-xs text-muted-foreground hover:text-foreground"
           >
             {showAll ? viewLessLabel : viewAllLabel}
           </Button>
@@ -169,7 +181,7 @@ export function WelcomeRecents({
               <span className="truncate text-foreground">{s.title}</span>
               {s.updatedAt && (
                 <span className="shrink-0 text-xs text-muted-foreground">
-                  {new Date(s.updatedAt).toLocaleString()}
+                  {formatDate ? formatDate(s.updatedAt) : new Date(s.updatedAt).toLocaleString()}
                 </span>
               )}
             </Button>

@@ -103,7 +103,7 @@ export function AgentBucketsEditor({
                   data-testid={`${testIdPrefix}-agent-chip-${a.id}`}
                   onClick={() => select(a.id)}
                   className={cn(
-                    "rounded-full border px-2 py-0.5 text-[11px]",
+                    "inline-flex min-h-7 items-center rounded-full border px-2.5 text-[11px]",
                     selectedId === a.id ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-muted",
                   )}
                 >
@@ -118,7 +118,7 @@ export function AgentBucketsEditor({
                   setAgents([...agents, { id, name: "", persona: "" }]);
                   select(id);
                 }}
-                className="rounded-full border border-dashed border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted"
+                className="inline-flex min-h-7 items-center rounded-full border border-dashed border-border px-2.5 text-[11px] text-muted-foreground hover:bg-muted"
               >
                 + {t("studio.roster.new")}
               </Button>
@@ -169,7 +169,7 @@ export function AgentBucketsEditor({
               setAgents([{ id, name: "", persona: "" }]);
               select(id);
             }}
-            className="text-xs text-muted-foreground hover:text-foreground"
+            className="inline-flex min-h-7 items-center text-xs text-muted-foreground hover:text-foreground"
           >
             + {t("studio.roster.new")}
           </Button>
@@ -267,7 +267,7 @@ export function AgentBucketsEditor({
                             setMcp(mcpServers.map((x) => (x.registryName === m.registryName ? { ...x, allowTools: next.length ? next : undefined } : x)));
                           }}
                           className={cn(
-                            "rounded-full border px-2 py-0.5 font-mono text-[11px]",
+                            "inline-flex min-h-7 items-center rounded-full border px-2.5 font-mono text-[11px]",
                             on ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-muted",
                           )}
                         >

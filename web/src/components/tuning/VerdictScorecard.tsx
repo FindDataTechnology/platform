@@ -50,6 +50,8 @@ interface Subject {
 interface Payload {
   available: boolean;
   reason?: string;
+  reasonCode?: string;
+  missing?: string[];
   kind?: string;
   asOf?: string;
   owned: number;
@@ -104,10 +106,14 @@ export function VerdictScorecard() {
   // Three distinct empty states — see the header comment for why they must not
   // collapse into one sentence.
   if (!data.available) {
+    const unavailableReason =
+      data.reasonCode === "bench_not_configured" && Array.isArray(data.missing) && data.missing.length > 0
+        ? t("verdictScorecard.notConfigured", { vars: data.missing.join(", ") })
+        : data.reason;
     return (
       <div className="rounded-md border border-border bg-muted/30 p-4" data-testid="verdict-scorecard-unavailable">
         <p className="text-sm font-medium">{t("verdictScorecard.unavailableTitle")}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{data.reason}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{unavailableReason}</p>
         {data.kind === "not_deployed" ? (
           <p className="mt-1 text-xs text-muted-foreground">{t("verdictScorecard.notDeployedHint")}</p>
         ) : null}

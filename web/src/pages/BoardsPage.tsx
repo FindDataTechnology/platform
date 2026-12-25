@@ -135,8 +135,12 @@ export function BoardsPage() {
       .map((b) => b.title)
       .filter(Boolean);
     const summary = visible.length
-      ? `${visible.length} 块（${visible.slice(0, 6).join(" / ")}${visible.length > 6 ? " 等" : ""}）`
-      : "空";
+      ? t("board.view.summary", {
+          count: visible.length,
+          titles: visible.slice(0, 6).join(" / "),
+          more: visible.length > 6 ? t("board.view.summaryMore") : "",
+        })
+      : t("board.view.emptySummary");
     const publish = () =>
       window.dispatchEvent(new CustomEvent(BOARD_VIEW_EVENT, { detail: { line: data.line, summary } }));
     publish();
@@ -147,7 +151,7 @@ export function BoardsPage() {
       window.removeEventListener(BOARD_VIEW_REQUEST, publish);
       window.dispatchEvent(new CustomEvent(BOARD_VIEW_EVENT, { detail: { line: data.line, summary: "" } }));
     };
-  }, [data, currentTab]);
+  }, [data, currentTab, t]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: refreshTick is a deliberate refetch trigger
   useEffect(() => {
@@ -462,7 +466,7 @@ function MetricsBlock({ block }: MetricsBlockProps) {
       </div>
       {block.partial && block.partial.length > 0 && (
         <p data-testid={`block-${block.id}-partial`} className="mt-2 text-xs text-warning">
-          {t("board.partial", { blocks: block.partial.join("、") })}
+          {t("board.partial", { blocks: block.partial.join(t("common.listSeparator")) })}
         </p>
       )}
     </div>

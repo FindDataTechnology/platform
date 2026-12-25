@@ -117,14 +117,36 @@ export function SettingsDialog({ backgroundPath }: { backgroundPath: string }) {
   // would leave a focus ring on General while MCP is the selected pane.
   useEffect(() => {
     returnFocusRef.current = document.activeElement;
+    const panel = panelRef.current;
+    const visible = (el: HTMLElement) => el.offsetParent !== null;
+    // The desktop rail and the mobile tab strip both render a data-active
+    // button; focus the one that is actually visible in the current layout.
+    const activeButton = panel
+      ? Array.from(panel.querySelectorAll<HTMLElement>('[data-active="true"]')).find(visible)
+      : undefined;
     const target =
-      panelRef.current?.querySelector<HTMLElement>('[data-active="true"]') ??
-      panelRef.current?.querySelector<HTMLElement>(FOCUSABLE);
+      activeButton ??
+      (panel
+        ? Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).find(visible)
+        : undefined);
     target?.focus();
     return () => {
       (returnFocusRef.current as HTMLElement | null)?.focus?.();
     };
   }, []);
+
+  // Keep the active mobile tab visible in the horizontal strip (deep links
+  // to 用户角色/系统状态 start at the far end of the tab list).
+  useEffect(() => {
+    const nav = panelRef.current?.querySelector<HTMLElement>('[data-testid="settings-nav-mobile"]');
+    const activeTab = nav?.querySelector<HTMLElement>('[data-active="true"]');
+    if (!nav || !activeTab || nav.offsetParent === null) return;
+    const navRect = nav.getBoundingClientRect();
+    const tabRect = activeTab.getBoundingClientRect();
+    if (tabRect.left < navRect.left || tabRect.right > navRect.right) {
+      nav.scrollLeft += tabRect.left - navRect.left - (navRect.width - tabRect.width) / 2;
+    }
+  }, [slug, query, visibleSections.length]);
 
   // Escape closes; Tab cycles within the panel. When a nested dialog is open
   // inside a section pane (e.g. the channels section's add-bot dialog), it
@@ -172,7 +194,7 @@ export function SettingsDialog({ backgroundPath }: { backgroundPath: string }) {
           wrapper sat on top and swallowed every click meant for the backdrop,
           so clicking outside the panel did nothing. */}
       <div
-        className="fixed inset-0 flex items-center justify-center bg-scrim p-4 backdrop-blur-sm"
+        className="fixed inset-0 flex items-center justify-center bg-scrim p-2 backdrop-blur-sm md:p-4"
         data-testid="settings-backdrop"
         onClick={(e) => {
           if (e.target === e.currentTarget) close();
@@ -185,10 +207,70 @@ export function SettingsDialog({ backgroundPath }: { backgroundPath: string }) {
           aria-label={t("settings.title")}
           data-testid="settings-panel"
           data-section={active.slug}
-          className="flex h-[min(85vh,44rem)] w-full max-w-4xl overflow-hidden rounded-lg border border-border bg-card shadow-2xl"
+          className="flex h-[calc(100dvh-1rem)] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-border bg-card shadow-2xl md:h-[min(85vh,44rem)] md:flex-row"
         >
+          {/* Below md the 208px rail would leave ~148px for content in a 390px
+              viewport (measured 2026-12-25: locale select clipped to 68px of
+              overflow). The panel becomes a near-full-height sheet with a
+              searchable horizontal tab strip; desktop keeps the rail. */}
+          <div className="flex shrink-0 flex-col border-b border-border md:hidden" data-testid="settings-mobile-head">
+            <div className="flex items-center gap-2 px-3 py-2">
+              <span className="shrink-0 text-sm font-semibold text-foreground">{t("settings.title")}</span>
+              <Input recipe="field.xs"
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t("settings.searchPlaceholder")}
+                aria-label={t("settings.searchPlaceholder")}
+                data-testid="settings-search-mobile"
+                className="min-w-0 flex-1"
+              />
+              <Button recipe="icon.sm"
+                type="button"
+                onClick={close}
+                data-testid="settings-close-mobile"
+                aria-label={t("common.close")}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+            {visibleSections.length === 0 ? (
+              <p className="px-3 pb-2 text-xs text-muted-foreground" data-testid="settings-search-empty-mobile">
+                {t("settings.searchEmpty")}
+              </p>
+            ) : (
+              <nav
+                className="flex gap-1 overflow-x-auto px-2 pb-2"
+                data-testid="settings-nav-mobile"
+                aria-label={t("settings.title")}
+              >
+                {visibleSections.map((s) => {
+                  const Icon = s.icon;
+                  const isActive = sectionMatchesSlug(s, slug);
+                  return (
+                    <Button variant="bare"
+                      key={s.slug}
+                      type="button"
+                      data-testid={`${s.testId}-mobile`}
+                      data-active={isActive ? "true" : "false"}
+                      onClick={() => navigate(settingsPath(s.slug), { state: location.state })}
+                      className={cn(
+                        "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted-foreground",
+                        "hover:bg-muted hover:text-foreground",
+                        isActive &&
+                          "bg-primary/12 font-medium text-primary hover:bg-primary/15 hover:text-primary",
+                      )}
+                    >
+                      <Icon className="h-3.5 w-3.5 shrink-0" />
+                      {t(s.labelKey)}
+                    </Button>
+                  );
+                })}
+              </nav>
+            )}
+          </div>
           <nav
-            className="flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border p-2"
+            className="hidden w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border p-2 md:flex"
             data-testid="settings-nav"
           >
             <div className="px-2 pb-2 pt-1 text-sm font-semibold text-foreground">
@@ -246,8 +328,8 @@ export function SettingsDialog({ backgroundPath }: { backgroundPath: string }) {
             ))}
           </nav>
 
-          <div className="flex min-w-0 flex-1 flex-col">
-            <div className="flex shrink-0 justify-end border-b border-border p-2">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <div className="hidden shrink-0 justify-end border-b border-border p-2 md:flex">
               <Button recipe="icon.sm"
                 type="button"
                 onClick={close}

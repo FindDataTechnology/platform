@@ -193,7 +193,7 @@ export function CapabilityDomainsSection() {
               {d.faces.length ? (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {d.faces.map((f) => (
-                    <a key={f.url} href={f.url} target="_blank" rel="noopener" className="text-xs text-primary">
+                    <a key={f.url} href={f.url} target="_blank" rel="noopener" className="inline-flex min-h-7 items-center text-xs text-primary">
                       {f.kind} ↗
                     </a>
                   ))}
@@ -203,8 +203,8 @@ export function CapabilityDomainsSection() {
               )}
               {d.usedBy.length ? (
                 <p className="mt-2 text-[0.7rem] leading-relaxed text-muted-foreground">
-                  {c.usedBy}（{d.usedBy.length}）：{d.usedBy.slice(0, 3).map((u, i) => (
-                    <span key={u.id}>{i ? " · " : ""}<a href={u.href} className="text-primary no-underline hover:underline">{u.name}</a></span>
+                  {c.usedBy}{isEn ? ` (${d.usedBy.length}): ` : `（${d.usedBy.length}）：`}{d.usedBy.slice(0, 3).map((u, i) => (
+                    <span key={u.id}>{i ? " · " : ""}<a href={u.href} className="inline-flex min-h-7 items-center align-middle text-primary no-underline hover:underline">{u.name}</a></span>
                   ))}
                 </p>
               ) : (
@@ -238,7 +238,7 @@ export function CapabilityDomainsSection() {
                       {t.boundary}
                     </p>
                     {d.url ? (
-                      <a href={d.url} target="_blank" rel="noopener" className="mt-2 inline-block text-xs text-primary">
+                      <a href={d.url} target="_blank" rel="noopener" className="mt-2 inline-flex min-h-7 items-center text-xs text-primary">
                         {c.entry} ↗
                       </a>
                     ) : (

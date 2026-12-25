@@ -17,6 +17,7 @@ import {
   mypacksStateOf,
   mypacksErrorReason,
   MYPACKS_VIEW_HASH,
+  LEGACY_MYPACKS_VIEW_HASH,
   PACKS_MARKET_VIEW_HASH,
   MINE_CHARTS_VIEW_HASH,
   DASHBOARD_OPEN_BASE,
@@ -45,6 +46,13 @@ test("packsViewOf: 非 packs 路径一律 market", () => {
   assert.equal(packsViewOf("#/packs/my-pack"), "market");
   assert.equal(packsViewOf(""), "market");
   assert.equal(packsViewOf(null), "market");
+});
+
+test("packsViewOf: 旧 #/mypacks 深链兼容落到 mine，不落回 intro/market", () => {
+  assert.equal(LEGACY_MYPACKS_VIEW_HASH, "#/mypacks");
+  assert.equal(packsViewOf(LEGACY_MYPACKS_VIEW_HASH), "mine");
+  assert.equal(packsViewOf("#/mypacks"), "mine");
+  assert.equal(packsViewOf("#/mypacks?x=1"), "market");
 });
 
 // ── 深链契约：壳层各面从 my-packs-model 取 hash，不手写副本 ────────────────
@@ -310,7 +318,11 @@ test("调用点: 账号控件有 mypacks 入口且写深链常量", () => {
 });
 
 test("调用点: mine 子视图渲染面板，匿名深链渲染登录引导不空白", () => {
-  uses(app, 'packsView === "mine" ? ( user ? ( <MyPacksPanel /> ) : (', "App.tsx");
+  uses(
+    app,
+    'packsView === "mine" ? ( user ? ( <div className="space-y-4" data-testid="facet-mypacks-with-cloud"> <MyPacksPanel />',
+    "App.tsx",
+  );
   uses(app, 'data-testid="facet-mypacks-login"', "App.tsx");
 });
 

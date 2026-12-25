@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { showToast } from "@/components/ui/toast";
 import { refreshVoiceStatus, useVoice } from "@/hooks/useVoice";
-import { fetchVoiceCatalog, previewVoice, speechPlayer, updateVoiceConfig, VoiceError, type VoiceCatalog, type VoiceConfig } from "@/lib/voice";
+import { fetchVoiceCatalog, previewVoice, speechPlayer, updateVoiceConfig, voiceEntryLabel, VoiceError, type VoiceCatalog, type VoiceConfig } from "@/lib/voice";
 import { Select } from "@/components/ui/select";
 
 const FORMATS = ["mp3", "wav", "opus", "aac", "flac"];
@@ -24,7 +24,7 @@ const FORMATS = ["mp3", "wav", "opus", "aac", "flac"];
 type Draft = Pick<VoiceConfig, "enabled" | "asrModel" | "ttsModel" | "ttsVoice" | "ttsFormat">;
 
 export function VoiceCard({ isAdmin }: { isAdmin: boolean }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { status, loaded } = useVoice();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [catalog, setCatalog] = useState<VoiceCatalog | null>(null);
@@ -184,7 +184,7 @@ export function VoiceCard({ isAdmin }: { isAdmin: boolean }) {
                     <option value="">{t("voiceCard.blankHint")}</option>
                     {(catalog?.entries ?? []).map((e) => (
                       <option key={`${e.model}|${e.voice}`} value={`${e.model}|${e.voice}`}>
-                        {e.label} · {e.protocol}
+                        {voiceEntryLabel(e, i18n.language)} · {e.protocol}
                       </option>
                     ))}
                   </Select>
@@ -201,7 +201,7 @@ export function VoiceCard({ isAdmin }: { isAdmin: boolean }) {
                 </div>
               ) : (
                 <div className="text-sm text-foreground" data-testid="voice-card-tts-voice">
-                  {selected?.label ?? <span className="text-muted-foreground">{t("voiceCard.blankHint")}</span>}
+                  {voiceEntryLabel(selected, i18n.language) || <span className="text-muted-foreground">{t("voiceCard.blankHint")}</span>}
                 </div>
               )}
               {selectionIsStale && (
@@ -245,7 +245,7 @@ export function VoiceCard({ isAdmin }: { isAdmin: boolean }) {
           <div className="flex flex-col gap-1">
             <Label>{t("voiceCard.ttsVoice")}</Label>
             <div className="text-sm text-foreground" data-testid="voice-card-tts-voice">
-              {selected?.label ?? <span className="text-muted-foreground">{t("voiceCard.blankHint")}</span>}
+              {voiceEntryLabel(selected, i18n.language) || <span className="text-muted-foreground">{t("voiceCard.blankHint")}</span>}
             </div>
           </div>
           <div className="flex flex-col gap-1">

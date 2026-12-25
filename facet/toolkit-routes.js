@@ -23,6 +23,7 @@ export function registerToolkitRoutes(app, { resolveUser, db: dbImpl = db } = {}
       return;
     }
     const now = Date.now();
+    const workspaceUrl = process.env.FACET_PLATFORM_WORKSPACE || undefined;
     res.setHeader("Cache-Control", "no-store");
 
     if (!dbImpl.isDbReady()) {
@@ -30,6 +31,7 @@ export function registerToolkitRoutes(app, { resolveUser, db: dbImpl = db } = {}
         buildToolkitCatalogPayload({
           packs: [],
           now,
+          workspaceUrl,
           store: { ready: false, reason: "store_not_ready" },
         })
       );
@@ -37,13 +39,14 @@ export function registerToolkitRoutes(app, { resolveUser, db: dbImpl = db } = {}
     }
     try {
       const packs = dbImpl.listInstalledPacks();
-      res.json(buildToolkitCatalogPayload({ packs, now }));
+      res.json(buildToolkitCatalogPayload({ packs, now, workspaceUrl }));
     } catch (err) {
       console.error("[toolkits] catalog read failed:", err?.message ?? err);
       res.json(
         buildToolkitCatalogPayload({
           packs: [],
           now,
+          workspaceUrl,
           error: {
             reason: "installed_packs_unreadable",
             detail: String(err?.message ?? err).slice(0, 200),

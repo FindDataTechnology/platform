@@ -37,6 +37,7 @@ before(async () => {
     "export const useEffect = () => {};",
     "export const useMemo = () => () => {};",
     "export const useState = (init) => [init, () => {}];",
+    "export const useTranslation = () => ({ t: (k, o) => o?.defaultValue ?? k, i18n: { exists: () => false } });",
     "export const jsx = () => null;",
     "export const jsxs = () => null;",
     "export const Fragment = () => null;",
@@ -90,6 +91,7 @@ function stubbedSpecifier(specifier) {
   return (
     specifier === "react" ||
     specifier.startsWith("react/") ||
+    specifier === "react-i18next" ||
     (specifier.startsWith("@") && specifier.includes("facet-components"))
   );
 }

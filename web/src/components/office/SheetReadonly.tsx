@@ -1,4 +1,5 @@
 
+import { useTranslation } from "react-i18next";
 import { Table } from "@/components/ui/table";// web/src/components/office/SheetReadonly.tsx
 //
 // 表格模型的只读渲染（openspec: ai-editable-office-docs 2.2 的"无库版"）。
@@ -42,6 +43,7 @@ function colName(n: number): string {
 }
 
 export function SheetReadonly({ model, sheetIndex = 0 }: { model: SheetModel | null; sheetIndex?: number }) {
+  const { t } = useTranslation();
   const sheet = model?.sheets?.[sheetIndex];
   const cells = sheet?.cells ?? {};
   const refs = Object.keys(cells).map(parseRef).filter(Boolean) as Array<[number, number]>;
@@ -49,7 +51,7 @@ export function SheetReadonly({ model, sheetIndex = 0 }: { model: SheetModel | n
   if (!refs.length) {
     return (
       <div className="px-1 py-6 text-sm text-muted-foreground" data-testid="office-sheet-empty">
-        空表格
+        {t("officeDocs.sheetEmpty")}
       </div>
     );
   }
@@ -60,7 +62,7 @@ export function SheetReadonly({ model, sheetIndex = 0 }: { model: SheetModel | n
     // 不静默截断：告诉人"这里只画了一部分"，避免以为数据丢了
     return (
       <div className="px-1 py-4 text-sm text-muted-foreground" data-testid="office-sheet-too-big">
-        表格过大（{maxRow}×{maxCol}），仅支持在编辑器中查看。
+        {t("officeDocs.sheetTooBig", { rows: maxRow, cols: maxCol })}
       </div>
     );
   }

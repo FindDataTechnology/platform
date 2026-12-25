@@ -26,7 +26,7 @@ function Missing({ v }: { v: Unavailable }) {
   const { t } = useTranslation();
   return (
     <span className="text-muted-foreground text-sm" data-testid="view-unavailable">
-      {t("fleets.generalView.unavailable")}：{t(`fleets.generalView.reason.${v.unavailable}`)}
+      {t("common.labelValue", { label: t("fleets.generalView.unavailable"), value: t(`fleets.generalView.reason.${v.unavailable}`) })}
     </span>
   );
 }
@@ -61,7 +61,7 @@ export function FleetGeneralView({ fleetId }: { fleetId: string }) {
       .then(setRaw)
       .catch((e) => setRaw({ error: String(e?.message || e) }));
 
-  if (error) return <Card className="p-3 text-sm text-destructive" data-testid="general-view-error">{t("fleets.generalView.loadFailed")}：{error}</Card>;
+  if (error) return <Card className="p-3 text-sm text-destructive" data-testid="general-view-error">{t("common.labelValue", { label: t("fleets.generalView.loadFailed"), value: error })}</Card>;
   if (!view) return null;
 
   return (
@@ -85,14 +85,14 @@ export function FleetGeneralView({ fleetId }: { fleetId: string }) {
         </Section>
         <Section title={t("fleets.generalView.difficulties")}>
           {isUn(view.difficulties) ? <Missing v={view.difficulties} /> : view.difficulties.length
-            ? <ul>{view.difficulties.map((d) => <li key={`${d.memberId}:${d.text}`}>{d.memberId}：{d.text}</li>)}</ul> : t("fleets.generalView.none")}
+            ? <ul>{view.difficulties.map((d) => <li key={`${d.memberId}:${d.text}`}>{t("common.labelValue", { label: d.memberId, value: d.text })}</li>)}</ul> : t("fleets.generalView.none")}
         </Section>
         <Section title={t("fleets.generalView.outcomes")}>
-          {isUn(view.outcomes) ? <Missing v={view.outcomes} /> : <ul>{view.outcomes.map((o) => <li key={o.memberId}>{o.memberId}：{Object.entries(o.metrics).map(([k, v]) => `${k}=${String(v)}`).join(", ")}</li>)}</ul>}
+          {isUn(view.outcomes) ? <Missing v={view.outcomes} /> : <ul>{view.outcomes.map((o) => <li key={o.memberId}>{t("common.labelValue", { label: o.memberId, value: Object.entries(o.metrics).map(([k, v]) => `${k}=${String(v)}`).join(", ") })}</li>)}</ul>}
         </Section>
         <Section title={t("fleets.generalView.reports")}>
           {isUn(view.reports) ? <Missing v={view.reports} /> : view.reports.length
-            ? <ul>{view.reports.slice(0, 5).map((r) => <li key={r.memberId}>{r.memberId}：{r.summary}</li>)}</ul> : t("fleets.generalView.none")}
+            ? <ul>{view.reports.slice(0, 5).map((r) => <li key={r.memberId}>{t("common.labelValue", { label: r.memberId, value: r.summary })}</li>)}</ul> : t("fleets.generalView.none")}
         </Section>
       </div>
       {raw ? <pre className="max-h-64 overflow-auto text-xs bg-muted p-2 rounded" data-testid="professional-raw">{JSON.stringify(raw, null, 2)}</pre> : null}

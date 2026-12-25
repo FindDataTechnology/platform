@@ -50,12 +50,27 @@ export interface RegistryEntry {
 // shows it because the `packs/knowledge` bootstrap is installed, so the merged
 // result equals the historical list item-for-item.
 export const RESERVED_SURFACES: RegistryEntry[] = [
-  // 待办 (openspec: owner-inbox): the cross-lane inbox. It sits FIRST because it
-  // is the one surface whose whole job is "what needs you now" — a hub fed by
-  // every other lane, not a member of any work family (chat and tasks are the
-  // other standalone entries).
-  { container: "nav", slug: "inbox", i18nKey: "nav.inbox", testId: "nav-inbox" },
+  // 对话 leads the registry. A logged-in user's first job is to start or
+  // continue a conversation (Doubao-style chat-first IA), not to clear a
+  // queue. 待办 and 自动化 stay standalone entries below the three work
+  // containers, never above chat.
   { container: "nav", slug: "chat", i18nKey: "nav.chat", testId: "nav-chat" },
+  // 项目 is the first-class container ABOVE a workspace path (a named
+  // directory + context that sessions, documents and jobs belong to). It is a
+  // plain web surface: projects exist on every deployment, desktop included.
+  { container: "nav", slug: "projects", i18nKey: "nav.projects", testId: "nav-projects" },
+  // 机器 is a first-class surface on its own: the steward-paired multi-machine
+  // roster (online/silent status, desired state, capacity). It used to hide
+  // inside the `run` family beside fleets — multi-machine support is a primary
+  // concept a user must see right after login, not an admin footnote.
+  { container: "nav", slug: "machines", i18nKey: "nav.machines", testId: "nav-machines" },
+  // 待办 (openspec: owner-inbox): the cross-lane inbox. It sits after the
+  // three primary work objects (对话 / 项目 / 机器) and before the capability
+  // families — a hub fed by every other lane, not a member of any family.
+  { container: "nav", slug: "inbox", i18nKey: "nav.inbox", testId: "nav-inbox" },
+  // 自动化 (tasks): scheduled work. Sits with 待办 as the second standalone
+  // secondary entry; technical enough that `simple` keeps it hidden.
+  { container: "nav", slug: "tasks", i18nKey: "nav.tasks", testId: "nav-tasks" },
   // 知识库 is pack-declared (packs/knowledge): its entry comes from that pack's
   // manifest `surfaces`, not from this list — install adds it, uninstall drops
   // it. Its backend is unaffected (fd-knowledge wires at boot; the display
@@ -74,24 +89,19 @@ export const RESERVED_SURFACES: RegistryEntry[] = [
   // clusters and a2a services. Plain web surface — no predicate (unlike the
   // desktop-only runner console `fleet`).
   { container: "nav", slug: "fleets", i18nKey: "nav.fleets", testId: "nav-fleets" },
-  // Machines console (add-unified-fleet-console): steward-paired machines
-  // with derived health + desired-state editing. Plain web surface — the
-  // roster is account-scoped; admins see every machine the store knows.
-  { container: "nav", slug: "machines", i18nKey: "nav.machines", testId: "nav-machines" },
   // 流转 (make-task-flow-board-live): the arrange-and-sign-off board. Sits in
-  // `run` between machines and the local runtime — it is the work-arrangement
+  // `run` between fleets and the local runtime — it is the work-arrangement
   // face of the same layer, not a build surface. Before this it was URL-only
   // (/flows existed with NO link anywhere), which is why it never had a card.
   { container: "nav", slug: "flows", i18nKey: "nav.flows", testId: "nav-flows" },
   // 潮汐看板 (facet-board-hardening): the read-only global task view over a
   // facet deployment's tide ledger (config-driven endpoint). Plain web surface
-  // like flows/machines — shows "未接入" honestly when no endpoint is set.
+  // like flows — shows "未接入" honestly when no endpoint is set.
   { container: "nav", slug: "tide", i18nKey: "nav.tide", testId: "nav-tide" },
   // Desktop runner console (add-desktop-fleet-console). Label is 本机运行时:
   // it is the LOCAL runtime, one layer below fleets (organization) and
   // machines (paired devices) — the slug/testid stay `fleet`.
   { container: "nav", slug: "fleet", i18nKey: "nav.fleet", testId: "nav-fleet", predicates: { desktopOnly: true } },
-  { container: "nav", slug: "tasks", i18nKey: "nav.tasks", testId: "nav-tasks" },
   { container: "nav", slug: "apps", i18nKey: "nav.apps", testId: "nav-apps" },
   // 渠道 (restructure-yizuo-ia): the social-bot management surface LEAVES the
   // Settings container. Talking to users on Telegram/飞书/企微/公众号 is an
@@ -106,6 +116,7 @@ export const RESERVED_SURFACES: RegistryEntry[] = [
   // stored presets and deep links, and no factory preset lists it.
   { container: "nav", slug: "blueprints", i18nKey: "nav.blueprints", testId: "nav-blueprints" },
 ];
+
 
 // Settings section slugs in canonical order, mirroring sections.ts. The
 // registry is the authority the resolver narrows; sections.ts consumes it for
@@ -242,10 +253,11 @@ export const NAV_FAMILIES: NavFamily[] = [
   // route is a redirect); the `blueprints` slug remains in the registry so
   // stored presets and deep links keep resolving.
   { id: "build", slugs: ["agents", "tuning"] },
-  // The three layers of one concept: organization (fleets) → paired devices
-  // (machines) → local runtime (fleet, desktop-only). They were three
-  // near-synonym top-level entries before.
-  { id: "run", slugs: ["fleets", "machines", "flows", "fleet", "tide"] },
+  // Runtime organization and execution: teams (fleets) → task board (flows) →
+  // global task view (tide) → local runtime (fleet, desktop-only). `machines`
+  // is deliberately NOT here: the paired multi-machine roster is a primary
+  // top-level concept next to 对话 and 项目, not a sub-item of `run`.
+  { id: "run", slugs: ["fleets", "flows", "fleet", "tide"] },
   // Outbound / discovery: the product directory, the chat channels we answer
   // on, and the multi-human rooms.
   { id: "access", slugs: ["apps", "channels", "zhiyu"] },
@@ -492,9 +504,13 @@ export const FACTORY_PRESETS: PresetCatalog = {
     // therefore drops these three entries: a logged behaviour change, not a
     // refactor (builtin-surface-graduation).
     nav: [
-      "inbox", "chat", "knowledge",
+      // Chat-first order: 对话 → 项目 → 机器 → 待办 → 自动化 → capability
+      // families. 知识库 / 记忆 / 智语 are pack-declared so they are inserted
+      // explicitly at their family positions (knowledge before resources,
+      // memory after resources, zhiyu after channels).
+      "chat", "projects", "machines", "inbox", "tasks", "knowledge",
       ...RESERVED_SURFACES.map((s) => s.slug)
-        .filter((slug) => slug !== "inbox" && slug !== "chat" && slug !== "blueprints")
+        .filter((slug) => !["chat", "projects", "machines", "inbox", "tasks", "blueprints"].includes(slug))
         .flatMap((slug) => {
           if (slug === "resources") return [slug, "memory"];
           if (slug === "channels") return [slug, "zhiyu"];
@@ -511,9 +527,11 @@ export const FACTORY_PRESETS: PresetCatalog = {
     // `apps` rides in the non-technical skeleton too: the app center is the
     // discovery surface and the connection entry (every card's 去连接, the
     // 词元 account binding), and the business-role recipes are exactly the
-    // users who must reach it (role-nav-apps, 2026-10-18). `tasks`/`fleet`
-    // stay technical.
-    nav: ["chat", "knowledge", "resources", "memory", "agents", "apps"],
+    // users who must reach it (role-nav-apps, 2026-10-18). `projects` and
+    // `machines` join the skeleton right after chat: a named project is how
+    // any user organises work, and the paired machines are where that work can
+    // run. `tasks`/`fleet` stay technical.
+    nav: ["chat", "projects", "machines", "knowledge", "resources", "memory", "agents", "apps"],
     // `connections` rides in the non-technical skeleton: it is where a user
     // makes their tools and search work at all, and the business-role recipes
     // (legal/stock/economic) all resolve to this preset. Leaving it out made

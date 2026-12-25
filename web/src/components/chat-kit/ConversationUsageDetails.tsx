@@ -4,6 +4,7 @@
 //
 // Driven by `aggregateConversationUsage` from @platform/core. No local aggregation
 // — this component only projects the computed structure.
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { X, AlertCircle, Calculator, Users, Cpu, Zap } from "lucide-react";
 import { useChatStore } from "@platform/core";
@@ -27,6 +28,18 @@ export function ConversationUsageDetails({ open, onClose, priceTable = [] }: Pro
   const agg: AggregatedUsage = aggregateConversationUsage(turns);
   const cost: CostEstimate = estimateCost(agg, priceTable);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const totalTokens = agg.total.inputTokens + agg.total.outputTokens;
@@ -37,6 +50,7 @@ export function ConversationUsageDetails({ open, onClose, priceTable = [] }: Pro
       data-testid="conversation-usage-details"
       className="fixed inset-0 z-50 flex"
       role="dialog"
+      aria-modal="true"
       aria-labelledby="usage-details-title"
     >
       <div

@@ -285,7 +285,7 @@ function InputRequestCardBase({ block }: Props) {
     if (!live) return;
     const missing = missingRequired(live.card, values);
     if (missing.length > 0) {
-      setError(t("inputRequest.fillRequired", { fields: missing.join("、") }));
+      setError(t("inputRequest.fillRequired", { fields: missing.join(t("common.listSeparator")) }));
       return;
     }
     setSubmitting(true);

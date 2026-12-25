@@ -126,6 +126,17 @@ export function MyPacksView() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [preview, setPreview] = useState<UninstallPreview | null>(null);
+  useEffect(() => {
+    if (!preview) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && busy !== preview.packId) {
+        e.preventDefault();
+        setPreview(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [preview, busy]);
   // Bulk update (add-pack-bulk-update): progress + per-pack results. Serially
   // executed so each row can be reported honestly (design D1/D3).
   const [bulk, setBulk] = useState<{ index: number; total: number } | null>(null);
@@ -135,11 +146,22 @@ export function MyPacksView() {
     setLoading(true);
     setError(null);
     try {
-      const [mine, market] = await Promise.all([api.listInstalledPacks(), api.listPacks()]);
-      setPacks(mine.packs);
-      setLatest(Object.fromEntries(market.packs.map((p) => [p.id, p.version])));
-      setLatestKnown(true);
+      // 已安装列表是这一页的主数据；市场列表只用于「有没有新版本」。
+      // 市场读不到时（如本地 cell 未接网关）不能让整页变成错误态：主数据
+      // 照常渲染，latestKnown=false 使更新角标/全部更新保持隐藏（未知 ≠ 最新）。
+      const [mine, market] = await Promise.allSettled([api.listInstalledPacks(), api.listPacks()]);
+      if (mine.status === "rejected") throw mine.reason;
+      setPacks(mine.value.packs);
+      if (market.status === "fulfilled") {
+        setLatest(Object.fromEntries(market.value.packs.map((p) => [p.id, p.version])));
+        setLatestKnown(true);
+      } else {
+        setLatest({});
+        setLatestKnown(false);
+      }
     } catch (err) {
+      setLatest({});
+      setLatestKnown(false);
       setError((err as Error).message);
     } finally {
       setLoading(false);
@@ -233,7 +255,7 @@ export function MyPacksView() {
     return (
       <div className="bg-destructive/10 text-destructive px-4 py-3 rounded-md mb-4 space-y-1" data-testid="my-packs-error">
         <p>{error}</p>
-        <Button variant="bare" type="button" className="text-sm text-destructive underline" onClick={() => void refresh()}>
+        <Button variant="bare" type="button" className="inline-flex min-h-7 min-w-7 items-center justify-center text-sm text-destructive underline" onClick={() => void refresh()}>
           {t("common.retry")}
         </Button>
       </div>
@@ -244,6 +266,24 @@ export function MyPacksView() {
       {/* 供应结算（add-market-revenue-share 4.3）：无 vendor 绑定的作者整段
           不渲染 — 市场面对免费创作者的既有视觉合同零变更。 */}
       <VendorEarningsPanel />
+      {/* 市场列表读不到：明确说「不知道有没有更新」，且不渲染更新角标/批量更新。 */}
+      {packs.length > 0 && !latestKnown && (
+        <div
+          className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
+          data-testid="my-packs-update-unknown"
+        >
+          <span>{t("packs.mine.updateStateUnknown")}</span>
+          <Button
+            variant="bare"
+            type="button"
+            className="inline-flex min-h-7 min-w-7 items-center justify-center text-xs text-primary underline"
+            onClick={() => void refresh()}
+            data-testid="my-packs-update-retry"
+          >
+            {t("common.retry")}
+          </Button>
+        </div>
+      )}
       {/* Bulk update strip (add-pack-bulk-update): the count is the same
           derivation the per-pack badges use, and it renders ONLY when there is
           work — no noise on a fully current list, and nothing at all when the
@@ -413,7 +453,7 @@ export function MyPacksView() {
       })}
 
       {preview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" data-testid="pack-uninstall-confirm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" data-testid="pack-uninstall-confirm" role="dialog" aria-modal="true">
           <div className="bg-background border border-border rounded-lg max-w-lg w-full p-5">
             <h3 className="font-semibold text-foreground mb-2">
               {t("packs.uninstall.title", { name: preview.name })}

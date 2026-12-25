@@ -1,16 +1,21 @@
 // ── Facet dashboard catalog ─────────────────────────────────────────────────
 //
 // One discovery model for every dashboard the host can show:
-//   - built-in Facet boards (declared here, owned by the host), and
+//   - built-in Facet boards (declared here, owned by the host),
+//   - platform layer dashboards (declared by the shared capability registry),
 //   - pack-provided boards (declared by an installed pack's legacy
 //     `manifest.dashboard` or its `manifest.dashboards[]`, served by
 //     `/api/pack-dashboard/<packId>/<dashboardId>/`).
 //
-// Product views must not hard-code links to a particular board or pack. They
-// read this catalog, so installing a pack with a dashboard makes it appear,
-// uninstalling removes it, and adding a platform board only touches this file.
+// This file is a PROJECTION of `capability-registry.js`: it does not compute a
+// second count or merge its own list. Product views read this catalog, so
+// installing a pack with a dashboard makes it appear, uninstalling removes it,
+// and adding a provider declaration only touches the registry.
 
-import { normalizeDashboardDeclarations } from "../lib/pack-dashboard-spec.js";
+import {
+  buildCapabilityRegistry,
+  normalizeInstalledPacks,
+} from "./capability-registry.js";
 
 export const BUILTIN_DASHBOARDS = Object.freeze([
   Object.freeze({
@@ -31,70 +36,29 @@ export const BUILTIN_DASHBOARDS = Object.freeze([
   }),
 ]);
 
-/**
- * Pack dashboard entries, projected from the `installed_packs` rows.
- * A pack yields one entry per declared board: legacy `manifest.dashboard`
- * keeps its original `pack:<packId>` key and bare href; `manifest.dashboards[]`
- * entries get one catalog row each with their stable `dashboardId` and a
- * `/api/pack-dashboard/<packId>/<dashboardId>/` href. Installation/uninstall
- * changes are therefore visible on the next read without a host change.
- */
-export function packDashboardEntries(installedPacks = []) {
-  const packs = Array.isArray(installedPacks) ? installedPacks : [];
-  const entries = [];
-  for (const pack of packs) {
-    const packId = String(pack?.packId ?? pack?.id ?? "").trim();
-    if (!packId) continue;
-    const decls = normalizeDashboardDeclarations(pack?.manifest);
-    if (!decls.length) continue;
-    const packName = String(pack?.name ?? packId);
-    const version = pack?.version ?? null;
-    for (const decl of decls) {
-      const section = decl.section;
-      const title =
-        typeof section.title === "string" && section.title.trim() ? section.title.trim() : packName;
-      const legacyHref = `/api/pack-dashboard/${encodeURIComponent(packId)}/`;
-      const href = decl.legacy
-        ? legacyHref
-        : `/api/pack-dashboard/${encodeURIComponent(packId)}/${encodeURIComponent(decl.id)}/`;
-      entries.push({
-        key: decl.legacy ? `pack:${packId}` : `pack:${packId}:${decl.id}`,
-        id: decl.legacy ? packId : `${packId}:${decl.id}`,
-        dashboardId: decl.id,
-        legacy: decl.legacy === true,
-        title,
-        description: `${packName} · v${version ?? "—"}`,
-        packId,
-        packName,
-        version,
-        source: "pack",
-        href,
-        kind: "pack",
-        openMode: "new-tab",
-        height: Number.isInteger(section.height) ? section.height : null,
-      });
-    }
-  }
-  return entries;
-}
-
 /** Built-in entries carry a stable `builtin:<id>` key and no pack fields. */
 export function builtinDashboardEntries(builtins = BUILTIN_DASHBOARDS) {
-  const list = Array.isArray(builtins) ? builtins : [];
-  return list.map((board) => ({
-    key: `builtin:${board.id}`,
-    id: board.id,
-    title: board.title,
-    description: board.description ?? "",
-    packId: null,
-    packName: null,
-    version: null,
-    source: "builtin",
-    href: board.href,
-    kind: board.kind ?? "static",
-    openMode: board.openMode ?? "new-tab",
-    height: Number.isInteger(board.height) ? board.height : null,
-  }));
+  return buildCapabilityRegistry({
+    builtins,
+    packs: [],
+    platformDeclarations: [],
+  }).capabilities.dashboards;
+}
+
+/**
+ * Pack dashboard entries, projected from the installed packs through the
+ * capability registry. A pack yields one entry per declared board: legacy
+ * `manifest.dashboard` keeps its original `pack:<packId>` key and bare href;
+ * `manifest.dashboards[]` entries get one catalog row each with their stable
+ * `dashboardId` and a `/api/pack-dashboard/<packId>/<dashboardId>/` href.
+ */
+export function packDashboardEntries(installedPacks = []) {
+  const registry = buildCapabilityRegistry({
+    packs: normalizeInstalledPacks(installedPacks),
+    builtins: [],
+    platformDeclarations: [],
+  });
+  return registry.capabilities.dashboards.filter((d) => d.source === "pack");
 }
 
 export function buildDashboardCatalogPayload({
@@ -103,12 +67,19 @@ export function buildDashboardCatalogPayload({
   now = Date.now(),
   store = null,
   error = null,
+  platformDeclarations = undefined,
+  workspaceUrl = undefined,
 } = {}) {
-  const dashboards = [...builtinDashboardEntries(builtins), ...packDashboardEntries(packs)];
+  const registry = buildCapabilityRegistry({
+    packs: normalizeInstalledPacks(packs),
+    builtins,
+    ...(platformDeclarations !== undefined ? { platformDeclarations } : {}),
+    ...(workspaceUrl !== undefined ? { workspaceUrl } : {}),
+  });
   return {
     ok: true,
-    dashboards,
-    sources: ["builtin_dashboards", "installed_packs"],
+    dashboards: registry.capabilities.dashboards,
+    sources: ["builtin_dashboards", "platform_layers", "installed_packs"],
     sampledAt: now,
     ...(store ? { store } : {}),
     ...(error ? { error } : {}),

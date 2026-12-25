@@ -33,7 +33,7 @@ export function FleetRoleTrail({ fleetId }: { fleetId: string }) {
     return () => { alive = false; };
   }, [fleetId]);
 
-  if (error) return <Card className="p-3 text-sm text-destructive" data-testid="role-trail-error">{t("fleets.roleTrail.loadFailed")}：{error}</Card>;
+  if (error) return <Card className="p-3 text-sm text-destructive" data-testid="role-trail-error">{t("common.labelValue", { label: t("fleets.roleTrail.loadFailed"), value: error })}</Card>;
   if (!rows || rows.length === 0) return null;
 
   return (

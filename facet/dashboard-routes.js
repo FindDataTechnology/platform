@@ -34,6 +34,7 @@ export function registerDashboardRoutes(
     }
 
     const now = Date.now();
+    const workspaceUrl = process.env.FACET_PLATFORM_WORKSPACE || undefined;
     res.setHeader("Cache-Control", "no-store");
 
     if (!dbImpl.isDbReady()) {
@@ -42,6 +43,7 @@ export function registerDashboardRoutes(
           builtins,
           packs: [],
           now,
+          workspaceUrl,
           store: { ready: false, reason: "store_not_ready" },
         })
       );
@@ -50,7 +52,7 @@ export function registerDashboardRoutes(
 
     try {
       const packs = dbImpl.listInstalledPacks();
-      res.json(buildDashboardCatalogPayload({ builtins, packs, now }));
+      res.json(buildDashboardCatalogPayload({ builtins, packs, now, workspaceUrl }));
     } catch (err) {
       console.error("[dashboards] catalog read failed:", err?.message ?? err);
       res.json(
@@ -58,6 +60,7 @@ export function registerDashboardRoutes(
           builtins,
           packs: [],
           now,
+          workspaceUrl,
           error: {
             reason: "installed_packs_unreadable",
             detail: String(err?.message ?? err).slice(0, 200),

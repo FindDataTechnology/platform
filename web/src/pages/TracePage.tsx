@@ -22,7 +22,7 @@ function fmtDuration(ms: number): string {
   return `${Math.floor(ms / 60_000)}m${Math.round((ms % 60_000) / 1000)}s`;
 }
 
-function TurnList() {
+function TurnList({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [turns, setTurns] = useState<TraceTurnSummary[]>([]);
@@ -56,6 +56,7 @@ function TurnList() {
 
   return (
     <PageShell
+      embedded={embedded}
       title={t("trace.title")}
       subtitle={t("trace.description")}
       filters={
@@ -255,8 +256,8 @@ function TurnDetail() {
   );
 }
 
-export function TracePage() {
-  return <TurnList />;
+export function TracePage({ embedded = false }: { embedded?: boolean } = {}) {
+  return <TurnList embedded={embedded} />;
 }
 export function TraceDetailPage() {
   return <TurnDetail />;

@@ -62,7 +62,7 @@ export function DomainsView() {
   const cov = coverageStats(data);
   const active = (key: string) => (status === key || (!status && key === "all") ? true : false);
   const chipCls = (on: boolean) =>
-    `rounded-full border px-3 py-1 text-xs ${on ? "border-primary/50 text-foreground" : "border-border text-muted-foreground"}`;
+    `inline-flex min-h-7 items-center rounded-full border px-3 py-1 text-xs ${on ? "border-primary/50 text-foreground" : "border-border text-muted-foreground"}`;
   const choose = (next: string) => { setStatus(next); writeFilter(next, query); };
 
   return (

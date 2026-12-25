@@ -11,6 +11,7 @@
 // stripTypeScriptTypes 不转 JSX，本机也没有 esbuild。函数组件无 hooks、纯
 // props → 元素树，测试可直接当纯函数调用（范式见 test/memory-dashboard.test.mjs）。
 import { createElement, type ReactElement } from "react";
+import { lt } from "./local-i18n.ts";
 import {
   sessionsToAgentCards,
   type AgentCard,
@@ -83,7 +84,7 @@ function cardOf(
           label,
         )
       : null;
-  const actions = [action(ASK_TEXT, "ask", opts.onAsk), action(CANCEL_TEXT, "cancel", opts.onCancel)].filter(Boolean);
+  const actions = [action(lt(ASK_TEXT), "ask", opts.onAsk), action(lt(CANCEL_TEXT), "cancel", opts.onCancel)].filter(Boolean);
   return createElement(
     "div",
     {
@@ -118,7 +119,7 @@ export function MultiAgentGrid(props: MultiAgentGridProps): ReactElement {
       ? createElement(
           "p",
           { "data-testid": "facet-multi-agent-empty", className: FIELD_CLASS },
-          EMPTY_TEXT,
+          lt(EMPTY_TEXT),
         )
       : cards.map((card) => cardOf(card, props.onOpenSession, { onAsk: props.onAsk, onCancel: props.onCancel, disabledReason: props.actionsDisabledReason ?? null })),
   );

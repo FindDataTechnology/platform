@@ -91,7 +91,7 @@ function Command({ children }: { children: string }) {
           aria-label={COPY_LABEL(t, copied)}
           title={COPY_LABEL(t, copied)}
           data-testid="docs-command-copy"
-          className="shrink-0 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          className="inline-flex min-h-7 shrink-0 items-center rounded-md border border-border px-2 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
         >
           {COPY_LABEL(t, copied)}
         </button>
@@ -132,7 +132,7 @@ function CopyLine({ text, testId }: { text: string; testId: string }) {
         aria-label={COPY_LABEL(t, copied, "sentence")}
         title={COPY_LABEL(t, copied, "sentence")}
         data-testid={`${testId}-button`}
-        className="shrink-0 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+        className="inline-flex min-h-7 shrink-0 items-center rounded-md border border-border px-2 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
       >
         {COPY_LABEL(t, copied, "sentence")}
       </button>

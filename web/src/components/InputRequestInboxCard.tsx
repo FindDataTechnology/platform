@@ -33,7 +33,7 @@ export function InputRequestInboxCard({
       })
       .map((f) => f.key);
     if (missing.length > 0) {
-      setError(t("inputRequest.fillRequired", { fields: missing.join("、") }));
+      setError(t("inputRequest.fillRequired", { fields: missing.join(t("common.listSeparator")) }));
       return;
     }
     setBusy(true);

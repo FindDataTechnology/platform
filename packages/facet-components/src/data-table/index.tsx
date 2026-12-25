@@ -30,12 +30,14 @@ import {
   toggleSelected,
 } from "./selection";
 import { clampRowIndex, visibleWindow } from "./virtualizer";
+import { columnsForViewport } from "./responsive";
 import type { SortDirection } from "../data-hooks/query";
 
 export type { PageItem } from "./pagination";
 export { nextSortDirection, pageCount, pageRange, pageWindow } from "./pagination";
 export { allSelected, someSelected, togglePage, toggleSelected } from "./selection";
 export { visibleWindow } from "./virtualizer";
+export { columnsForViewport } from "./responsive";
 
 export interface DataTableColumn<T> {
   key: string;
@@ -163,7 +165,13 @@ export function DataTable<T>({
   const selection = selectedIds ? [...selectedIds] : internalSelection;
   const pageIds = useMemo(() => data.map((row) => rowKey(row)), [data, rowKey]);
   const hasRowActions = Boolean(rowActions && rowActions.length > 0);
-  const columnCount = columns.length + (selectable ? 1 : 0) + (hasRowActions ? 1 : 0);
+  const hasResponsiveColumns = columns.some((column) => column.hideBelow !== undefined);
+  const viewportWidth = useResponsiveViewportWidth(hasResponsiveColumns);
+  const visibleColumns = useMemo(
+    () => (hasResponsiveColumns ? columnsForViewport(columns, viewportWidth) : columns),
+    [columns, hasResponsiveColumns, viewportWidth]
+  );
+  const columnCount = visibleColumns.length + (selectable ? 1 : 0) + (hasRowActions ? 1 : 0);
 
   const commit = useCallback(
     (ids: string[]) => {
@@ -287,7 +295,7 @@ export function DataTable<T>({
         <LoadingState
           type="table"
           rows={Math.min(pagination?.pageSize ?? 8, 10)}
-          columns={Math.max(1, columns.length)}
+          columns={Math.max(1, visibleColumns.length)}
           label={labels?.loading}
           testId={testId ? `${testId}-loading` : undefined}
           style={{ border: "none" }}
@@ -386,7 +394,7 @@ export function DataTable<T>({
           ) : null}
           <colgroup>
             {selectable ? <col style={{ width: 40 }} /> : null}
-            {columns.map((column) => (
+            {visibleColumns.map((column) => (
               <col
                 key={column.key}
                 style={{ width: column.width, minWidth: column.minWidth }}
@@ -420,7 +428,7 @@ export function DataTable<T>({
                   />
                 </th>
               ) : null}
-              {columns.map((column) => {
+              {visibleColumns.map((column) => {
                 const sorted = sorting && sorting.sortKey === column.key ? sorting.sortDirection ?? null : null;
                 return (
                   <th
@@ -510,7 +518,7 @@ export function DataTable<T>({
                     row={row}
                     index={index}
                     id={id}
-                    columns={columns}
+                    columns={visibleColumns}
                     height={height}
                     selectable={selectable}
                     selected={isSelected(selection, id)}
@@ -597,6 +605,20 @@ export function DataTable<T>({
       ) : null}
     </div>
   );
+}
+
+function useResponsiveViewportWidth(enabled: boolean): number | null {
+  const [width, setWidth] = useState<number | null>(() =>
+    enabled && typeof window !== "undefined" ? window.innerWidth : null
+  );
+  useEffect(() => {
+    if (!enabled || typeof window === "undefined") return;
+    const onResize = () => setWidth(window.innerWidth);
+    onResize();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [enabled]);
+  return enabled ? width : null;
 }
 
 interface RowProps<T> {

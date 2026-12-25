@@ -19,6 +19,12 @@
 import { existsSync } from "node:fs";
 import os from "node:os";
 import { HARNESSES } from "../lib/harness-catalog.js";
+import {
+  acpRuntimeRoot,
+  registryEntryFor,
+  registryIdForCatalogHarness,
+  resolveRegistryLaunch,
+} from "./acp-registry.js";
 
 const HOME = os.homedir();
 
@@ -80,32 +86,64 @@ export function availableLocalHarnesses() {
  * installed (the caller decides whether that is fatal) — never a half spec that
  * fails at spawn time.
  */
-export function localAcpSpawnSpec(harness, { cwd, permissionMode = "bypass", model = null, effort = null } = {}) {
+export function localAcpSpawnSpec(
+  harness,
+  { cwd, permissionMode = "bypass", model = null, effort = null, dataRoot = null, runtimeDir = null } = {},
+) {
   const row = catalogRowFor(harness);
-  if (!row || row.execute?.adapter !== "acp") return null;
-  const command = resolveEntrypoint(row);
-  if (!command) return null;
-  const args = [...(row.execute.acpArgs ?? [])];
-  if (row.id === "doubao") {
-    if (cwd) args.push("-C", cwd);
-    if (permissionMode === "bypass" && !args.includes("-y")) args.push("-y");
-    // Doubao quota is effectively unlimited; default it to DeepSeek at max
-    // reasoning (the strongest model it exposes) so worker turns are high quality.
-    const wanted = model ? (DOUBAO_MODEL_ALIASES[model] ?? model) : "DeepSeek V4.1 Flash";
-    args.push("--model", wanted);
-    args.push("--effort", effort || "max");
+  if (row) {
+    if (row.execute?.adapter !== "acp") return null;
+    const command = resolveEntrypoint(row);
+    if (command) {
+      const args = [...(row.execute.acpArgs ?? [])];
+      if (row.id === "doubao") {
+        if (cwd) args.push("-C", cwd);
+        if (permissionMode === "bypass" && !args.includes("-y")) args.push("-y");
+        // Doubao quota is effectively unlimited; default it to DeepSeek at max
+        // reasoning (the strongest model it exposes) so worker turns are high quality.
+        const wanted = model ? (DOUBAO_MODEL_ALIASES[model] ?? model) : "DeepSeek V4.1 Flash";
+        args.push("--model", wanted);
+        args.push("--effort", effort || "max");
+      }
+      // codex-acp takes config overrides, not a --model flag (its --help).
+      if (row.id === "codex" && model) {
+        args.push("-c", `model=${JSON.stringify(String(model))}`);
+      }
+      return {
+        harness,
+        // A bare command name (no slash) means "spawn the catalog adapter by name";
+        // the ACP adapter layer resolves it via PATH itself.
+        command,
+        args,
+        cwd,
+        env: { ...process.env, NO_COLOR: "1", ...(row.execute?.acpEnv ?? {}) },
+      };
+    }
   }
-  // codex-acp takes config overrides, not a --model flag (its --help).
-  if (row.id === "codex" && model) {
+
+  // Catalog row not installed (or a pure registry id): let the official ACP
+  // Registry supply the launch — a verified cached binary, or npx/uvx on
+  // demand. This is what turns one catalog table into dozens of harnesses.
+  const registryId = row ? registryIdForCatalogHarness(row.id) : harness;
+  const entry = registryId ? registryEntryFor(registryId, { dataRoot }) : null;
+  if (!entry) return null;
+  const launch = resolveRegistryLaunch(entry, { runtimeDir: acpRuntimeRoot(runtimeDir) });
+  if (!launch.installed || !launch.command) return null;
+  const args = [...(launch.args ?? [])];
+  if (row?.id === "codex" && model && launch.transport === "npx") {
+    // Registry codex-acp runs through npx; pass the model override the same way.
     args.push("-c", `model=${JSON.stringify(String(model))}`);
   }
   return {
     harness,
-    // A bare command name (no slash) means "spawn the catalog adapter by name";
-    // the ACP adapter layer resolves it via PATH itself.
-    command,
+    command: launch.command,
     args,
     cwd,
-    env: { ...process.env, NO_COLOR: "1", ...(row.execute?.acpEnv ?? {}) },
+    env: {
+      ...process.env,
+      NO_COLOR: "1",
+      ...(row?.execute?.acpEnv ?? {}),
+      ...(launch.env ?? {}),
+    },
   };
 }

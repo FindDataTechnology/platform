@@ -179,6 +179,8 @@ export function createTuningVerdictRoutes(app, ctx = null) {
       return res.json({
         available: false,
         reason: `未配置 ${cfg.missing.join(", ")}`,
+        reasonCode: "bench_not_configured",
+        missing: cfg.missing,
         owned: ownedCount,
         verdicts: [],
         counts: { pass: 0, fail: 0, inconclusive: 0 },

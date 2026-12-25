@@ -361,7 +361,7 @@ export function IntentOnboarding({
           {doneIssues.length > 0 ? (
             <p className="text-xs text-muted-foreground" data-testid="intent-outcome-issues">
               {t("onboarding.doneIssues", {
-                items: doneIssues.map((r) => r.name ?? r.packId ?? r.ref ?? "").filter(Boolean).join("、"),
+                items: doneIssues.map((r) => r.name ?? r.packId ?? r.ref ?? "").filter(Boolean).join(t("common.listSeparator")),
               })}
             </p>
           ) : null}

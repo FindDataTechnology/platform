@@ -49,14 +49,14 @@ export function FleetCapabilityPanel({ fleetId }: { fleetId: string }) {
   }, [fleetId, selectedAgent]);
 
   if (error) {
-    return <Card className="p-3 text-sm text-destructive" data-testid="fleet-cap-error">{t("fleets.capability.loadFailed")}：{error}</Card>;
+    return <Card className="p-3 text-sm text-destructive" data-testid="fleet-cap-error">{t("common.labelValue", { label: t("fleets.capability.loadFailed"), value: error })}</Card>;
   }
   if (!data) return null;
   // 查不到来源包时**不画空表**——如实说原因。
   if (!data.ok) {
     return (
       <Card className="p-3 text-sm text-muted-foreground" data-testid="fleet-cap-unavailable">
-        {t("fleets.capability.unavailable")}：{data.reason}
+        {t("common.labelValue", { label: t("fleets.capability.unavailable"), value: data.reason })}
       </Card>
     );
   }

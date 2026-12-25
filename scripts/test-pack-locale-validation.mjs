@@ -208,3 +208,50 @@ test("mcpServers base description cap is enforced on the zh main track", () => {
   );
   assert.deepEqual(errorsOf({ ...MCP_BASE, mcpServers: [{ registryName: "wire-ops", description: "工单读写。" }] }), []);
 });
+
+// ── toolkits overlay: display copy only, keyed by declared toolkit id ───────
+
+const TOOLKIT_BASE = {
+  ...BASE,
+  mcpServers: [{ registryName: "wire-ops", allowTools: ["create_issue"] }],
+  toolkits: [
+    { id: "ops", title: "运维工具包", description: "工单与巡检操作", mcpServers: ["wire-ops"] },
+  ],
+};
+
+test("a legal toolkits overlay passes", () => {
+  assert.deepEqual(
+    errorsOf({
+      ...TOOLKIT_BASE,
+      i18n: {
+        en: {
+          toolkits: {
+            ops: { title: "Operations toolkit", description: "Ticket and inspection operations" },
+          },
+        },
+      },
+    }),
+    [],
+  );
+});
+
+test("toolkits overlay referencing an undeclared toolkit id is rejected", () => {
+  assert.ok(
+    has(
+      errorsOf({ ...TOOLKIT_BASE, i18n: { en: { toolkits: { ghost: { title: "Ghost" } } } } }),
+      "does not declare in toolkits",
+    ),
+  );
+});
+
+test("toolkits overlay cannot move structural fields", () => {
+  assert.ok(
+    has(
+      errorsOf({
+        ...TOOLKIT_BASE,
+        i18n: { en: { toolkits: { ops: { title: "Ops", mcpServers: ["wire-ops"] } } } },
+      }),
+      "unknown key",
+    ),
+  );
+});

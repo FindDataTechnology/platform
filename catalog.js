@@ -14,6 +14,7 @@ import { bundledJson, storeDir } from "./paths.js";
 import { readJsonOr } from "./lib/persistence.js";
 import { getAgentEntries } from "./registry-bridge.js";
 import { packPersonas } from "./lib/pack-face.js";
+import { pickLocalized, projectPackList, resolveLocale } from "./lib/pack-locale.js";
 import * as db from "./db.js";
 
 // Resolved at READ time: the operator override (cwd copy, if any) may appear
@@ -198,10 +199,12 @@ function personaResourceSummary(installed, agent) {
   };
 }
 
-function packAgentDoc() {
+function packAgentDoc(locale = "zh") {
   if (!db.isDbReady()) return { agents: [], apps: [] };
   const agents = [];
-  for (const installed of db.listInstalledPacks()) {
+  const isEn = typeof locale === "string" && locale.toLowerCase().startsWith("en");
+  const installedPacks = projectPackList(db.listInstalledPacks(), { locale });
+  for (const installed of installedPacks) {
     // Only agents that actually materialized: a skipped agent (id owned by
     // another pack at install time) must not re-enter the catalog through
     // this pack's manifest — the install report is the record of what the
@@ -224,7 +227,7 @@ function packAgentDoc() {
         type: "agent-remote",
         mode: "chat",
         name: a.name,
-        description: a.description || `来自智能体「${installed.name}」的角色`,
+        description: a.description || (isEn ? `Role from the "${installed.name}" pack` : `来自智能体「${installed.name}」的角色`),
         persona: a.persona,
         // Memory constitution (add-agent-self-iteration): passthrough for the
         // persona composition tail.
@@ -289,7 +292,25 @@ function customPresetDoc() {
   return { agents, apps: [] };
 }
 
-function merged() {
+// App entries in agents.json (and a cloud control-plane document) may carry
+// `name_en` / `description_en` display overlays alongside the zh main track.
+// Project them at request time only; the merged zh path stays byte-identical.
+function localizeCatalogApp(entry, locale) {
+  if (!entry || entry.type !== "app" || !locale || locale === "zh") return entry;
+  if (entry.name_en === undefined && entry.description_en === undefined) return entry;
+  return {
+    ...entry,
+    name: pickLocalized(entry.name, entry.name_en, locale),
+    description: pickLocalized(entry.description, entry.description_en, locale),
+  };
+}
+
+function localizeSourceApps(doc, locale) {
+  if (!doc || locale === "zh" || !Array.isArray(doc.apps)) return doc;
+  return { ...doc, apps: doc.apps.map((a) => localizeCatalogApp(a, locale)) };
+}
+
+function merged(locale = "zh") {
   mergedCalls += 1;
   const byId = new Map();
   const registryDoc = validateDoc(
@@ -299,10 +320,10 @@ function merged() {
   for (const doc of [
     { agents: [BUILT_IN], apps: [] },
     registryDoc,
-    packAgentDoc(),
+    packAgentDoc(locale),
     customPresetDoc(),
-    localEntries,
-    cloudEntries,
+    localizeSourceApps(localEntries, locale),
+    localizeSourceApps(cloudEntries, locale),
   ]) {
     if (!doc) continue;
     for (const e of [...doc.agents, ...doc.apps]) byId.set(e.id, e);
@@ -388,8 +409,9 @@ function notHidden(entry, hidden) {
   return !hidden.has(entry.id);
 }
 
-export function getCatalogFor(user) {
-  const cat = merged();
+export function getCatalogFor(user, { locale, acceptLanguage } = {}) {
+  const tag = resolveLocale({ locale, acceptLanguage });
+  const cat = merged(tag);
   const hidden = new Set(db.getHiddenAgents?.() ?? []);
   return {
     agents: cat.agents.filter((e) => visible(e, user) && notHidden(e, hidden)).map(serialize),

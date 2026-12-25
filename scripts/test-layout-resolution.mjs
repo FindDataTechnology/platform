@@ -79,9 +79,11 @@ test("factory preset baseline: nav/settings full; agentsTabs are the five materi
 test("factory preset names memory and zhiyu at their historical positions", () => {
   // graduate-memory-and-zhiyu-surfaces: both left RESERVED_SURFACES, so the
   // preset must name them explicitly or the default nav silently loses them.
+  // Chat-first order: 对话 → 项目 → 机器 → 待办 → 自动化 → families.
   assert.deepEqual(FACTORY_PRESETS[FACTORY_PRESET_SLUG].nav, [
-    "inbox", "chat", "knowledge", "resources", "memory", "agents", "tuning",
-    "fleets", "machines", "flows", "tide", "fleet", "tasks", "apps", "channels", "zhiyu",
+    "chat", "projects", "machines", "inbox", "tasks", "knowledge",
+    "resources", "memory", "agents", "tuning", "fleets", "flows", "tide",
+    "fleet", "apps", "channels", "zhiyu",
   ]);
 });
 
@@ -171,7 +173,7 @@ test("role preset narrows within the deployment default", () => {
     deployment: { preset: factoryPreset(FACTORY_PRESET_SLUG) },
     role: { preset: factoryPreset("simple") },
   });
-  assert.deepEqual(r.nav, ["chat", "knowledge", "resources", "memory", "agents", "apps"]);
+  assert.deepEqual(r.nav, ["chat", "projects", "machines", "knowledge", "resources", "memory", "agents", "apps"]);
   // `connections` rides in the simple skeleton (2026-10-18); `memory` since
   // add-unified-memory-and-outputs (the panel is a work surface for the same
   // non-technical users the skeleton serves). restructure-yizuo-ia merged the
@@ -217,7 +219,7 @@ test("an admin with a business role resolves to the deployment default", () => {
   assert.deepEqual(admin.agentsTabs, ["agents", "tools", "skills", "plugins", "mine"]);
   // The same input for a non-admin still narrows to the simple skeleton.
   const user = resolveLayout(layers, { authOn: true, isAdmin: false });
-  assert.deepEqual(user.nav, ["chat", "knowledge", "resources", "memory", "agents", "apps"]);
+  assert.deepEqual(user.nav, ["chat", "projects", "machines", "knowledge", "resources", "memory", "agents", "apps"]);
   assert.equal(user.settings.includes("models"), false);
 });
 
@@ -239,7 +241,7 @@ test("auth off keeps role narrowing (local preview / hermetic runs)", () => {
     { deployment: { preset: factoryPreset(FACTORY_PRESET_SLUG) }, role: { preset: factoryPreset("simple") } },
     { authOn: false },
   );
-  assert.deepEqual(r.nav, ["chat", "knowledge", "resources", "memory", "agents", "apps"]);
+  assert.deepEqual(r.nav, ["chat", "projects", "machines", "knowledge", "resources", "memory", "agents", "apps"]);
 });
 
 test("user adjustments still apply on top for an exempt admin", () => {

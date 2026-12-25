@@ -18,7 +18,7 @@
 import { PageShell } from "@/components/ui/page-shell";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState } from "@/components/ui/states-kit";
-import { Laptop } from "lucide-react";
+import { Laptop, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { QrCode } from "@/components/settings/QrCode";
@@ -109,9 +109,20 @@ const HISTORY_PREVIEW = 20;
 const PAIR_POLL_MS = 3_000;
 const PAIR_POLL_MAX = 6 * 60_000;
 
-function ageLabel(at: number | null | undefined, t: (k: string, o?: Record<string, unknown>) => string): string | null {
-  if (!at) return null;
-  const s = Math.max(0, Math.floor((Date.now() - at) / 1000));
+function timestampMs(at: number | string | null | undefined): number | null {
+  if (at === null || at === undefined || at === "") return null;
+  if (typeof at === "number") return Number.isFinite(at) ? at : null;
+  const raw = at.trim();
+  if (!raw) return null;
+  if (/^\d+$/.test(raw)) return Number(raw);
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function ageLabel(at: number | string | null | undefined, t: (k: string, o?: Record<string, unknown>) => string): string | null {
+  const ms = timestampMs(at);
+  if (ms === null) return null;
+  const s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
   if (s < 60) return t("machines.age.seconds", { n: s });
   if (s < 3600) return t("machines.age.minutes", { n: Math.floor(s / 60) });
   return t("machines.age.hours", { n: Math.floor(s / 3600) });
@@ -319,6 +330,17 @@ function PairingDialog({ onClose, t }: { onClose: () => void; t: (k: string, o?:
     return () => clearInterval(id);
   }, [mintState]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   // Waiting state: poll the roster; the first machine paired AFTER the mint
   // (boundAt past mintedAt) closes the wizard with the machine in the roster.
   useEffect(() => {
@@ -347,9 +369,16 @@ function PairingDialog({ onClose, t }: { onClose: () => void; t: (k: string, o?:
   const secondsLeft = expiresAt ? Math.max(0, Math.ceil((expiresAt - tick) / 1000)) : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim backdrop-blur-sm" onClick={onClose} data-testid="machine-pair-overlay">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-scrim backdrop-blur-sm"
+      onClick={onClose}
+      data-testid="machine-pair-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="machine-pair-title"
+    >
       <div className="w-full max-w-md space-y-4 rounded-lg border border-border bg-background p-6" onClick={(e) => e.stopPropagation()}>
-        <h2 className="text-base font-semibold">{t("machines.pair.title")}</h2>
+        <h2 id="machine-pair-title" className="text-base font-semibold">{t("machines.pair.title")}</h2>
         {mintState === "signed-out" ? (
           <p className="text-sm text-muted-foreground">{t("machines.pair.signedOut")}</p>
         ) : mintState === "unavailable" ? (
@@ -459,6 +488,22 @@ export function MachinesPage() {
     const timer = setInterval(() => void loadDetail(openId), POLL_MS);
     return () => clearInterval(timer);
   }, [openId, loadDetail]);
+
+  // The detail panel is a full-width sheet on phones, so the backdrop has no
+  // clickable area and its only close button used to sit at the very bottom
+  // (measured 390px: y=916, below the 844px fold). Escape now closes it too;
+  // the sticky top-bar button below is the touch affordance.
+  useEffect(() => {
+    if (!openId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setOpenId(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openId]);
 
   const saveDesired = useCallback(
     async (deviceId: string, entries: DesiredEntry[]) => {
@@ -572,7 +617,8 @@ export function MachinesPage() {
     return <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{t(health.silence === "never_reported" ? "machines.health.neverReported" : "machines.health.silent")}</span>;
   };
 
-  const detailStale = detail?.detail ? Date.now() - detail.detail.at > STALE_AFTER_MS : false;
+  const detailAt = timestampMs(detail?.detail?.at);
+  const detailStale = detailAt !== null ? Date.now() - detailAt > STALE_AFTER_MS : false;
   const openMachine = machines?.find((m) => m.deviceId === openId) ?? null;
 
   return (
@@ -643,7 +689,26 @@ export function MachinesPage() {
 
       {openId && (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={() => setOpenId(null)} data-testid="machine-detail-overlay">
-          <div className="h-full w-full max-w-xl overflow-y-auto bg-background p-6" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="flex h-full w-full max-w-xl flex-col bg-background"
+            role="dialog"
+            aria-modal="true"
+            aria-label={openMachine?.label || t("machines.title")}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex shrink-0 items-center justify-end border-b border-border px-3 py-2 md:px-6">
+              <Button recipe="icon.sm"
+                type="button"
+                onClick={() => setOpenId(null)}
+                aria-label={t("common.close")}
+                title={t("common.close")}
+                data-testid="machine-detail-close"
+                className="rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
             {!detail ? (
               <p className="text-sm text-muted-foreground">{t("machines.detailLoading")}</p>
             ) : (
@@ -876,6 +941,7 @@ export function MachinesPage() {
                 </Button>
               </div>
             )}
+            </div>
           </div>
         </div>
       )}

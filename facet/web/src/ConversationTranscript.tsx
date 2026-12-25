@@ -207,6 +207,18 @@ export function ConversationWindow({
   const [providerFormOpen, setProviderFormOpen] = useState(false);
   const [draft, setDraft] = useState("");
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
   // A fresh window starts with a fresh conversation: the provider (a secret,
   // held in component state only) must not outlive the panel that used it.
   useEffect(() => {

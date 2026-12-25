@@ -3,6 +3,7 @@
 // when the graph cannot render or the bundle is too large.
 
 import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import { Background, Controls, ReactFlow } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import type { KnowledgeGraph } from "@platform/core";
@@ -16,6 +17,7 @@ export default function KnowledgeGraphView({
   graph: KnowledgeGraph;
   onOpen: (id: string) => void;
 }) {
+  const { t } = useTranslation();
   const { nodes, edges } = useMemo(() => {
     const items = graph.nodes.slice(0, 200);
     const positions = new Map<string, { x: number; y: number }>();
@@ -48,7 +50,7 @@ export default function KnowledgeGraphView({
   if (graph.nodes.length > 200) {
     return (
       <div className="rounded border border-border p-4 text-xs text-muted-foreground">
-        图太大（{graph.nodes.length} 个节点），请用列表浏览。
+        {t("knowledge.graphTooLarge", { count: graph.nodes.length })}
       </div>
     );
   }

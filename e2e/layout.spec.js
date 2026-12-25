@@ -60,11 +60,14 @@ let userCookie;
 // doors; `channels` left Settings for the nav container. `flows` joined `run`
 // between machines and the desktop-only runtime (make-task-flow-board-live).
 const ALL_NAV = [
-  "inbox", "chat", "knowledge", "resources", "memory", "agents", "tuning",
-  "fleets", "machines", "flows",
+  // Chat-first order (2026-12-25): 对话 → 项目 → 机器 → 待办 → 自动化, then
+  // the four capability families. `machines` is a top-level entry now, no
+  // longer inside `run`.
+  "chat", "projects", "machines", "inbox", "tasks", "knowledge",
+  "resources", "memory", "agents", "tuning", "fleets", "flows",
   // board-hardening: /tide (read-only global task view) sits after flows and
   // before fleet, mirroring RESERVED_SURFACES order.
-  "tide", "fleet", "tasks", "apps", "channels", "zhiyu",
+  "tide", "fleet", "apps", "channels", "zhiyu",
 ];
 const BROWSER_NAV = ALL_NAV.filter((slug) => slug !== "fleet");
 // 12 settings sections; branding/roles/layout are admin-only → filtered for a
@@ -231,7 +234,7 @@ test.describe("workbench layout (logto mode)", () => {
     expect(put.json.defaultPreset).toBe("simple");
 
     const cfg = await api("/api/config", { cookie: userCookie });
-    expect(cfg.json.resolvedLayout.nav).toEqual(["chat", "knowledge", "resources", "memory", "agents", "apps"]);
+    expect(cfg.json.resolvedLayout.nav).toEqual(["chat", "projects", "machines", "knowledge", "resources", "memory", "agents", "apps"]);
     // `connections` belongs to the non-technical skeleton: the business-role
     // recipes (legal/stock/economic) all resolve to this preset, and it is
     // where those users make tools/search work at all. Dropping it made the

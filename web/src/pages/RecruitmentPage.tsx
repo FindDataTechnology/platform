@@ -4,6 +4,7 @@
 // 如实显示「读取面未接线」，不伪造已投递。
 
 import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { RecruitmentJobCard, type RecruitmentJob } from "@/components/recruitment/RecruitmentJobCard";
 import { RecruitmentApplyModal, type RecruitmentApplyPayload } from "@/components/recruitment/RecruitmentApplyModal";
 import { RecruitmentResult, type Outcome } from "@/components/recruitment/RecruitmentResult";
@@ -52,6 +53,7 @@ function readSources(raw: string): SourcesState | null {
 }
 
 export function RecruitmentPage() {
+  const { t } = useTranslation();
   const [data, setData] = useState<RecruitmentData | null>(null);
   const [pendingJob, setPendingJob] = useState<RecruitmentJob | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -143,10 +145,10 @@ export function RecruitmentPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-6">
       <header>
-        <h1 className="text-xl font-semibold">招聘投递 · 本地工具</h1>
+        <h1 className="text-xl font-semibold">{t("recruitmentPage.title")}</h1>
         {!data?.wired ? (
           <p className="mt-1 text-sm text-muted-foreground" data-testid="recruitment-not-wired">
-            云端投递桥端点尚未接线（recruitment-local-executor §1-§6 交付后自动生效），当前可查看配对与设备状态。
+            {t("recruitmentPage.notWired")}
           </p>
         ) : null}
       </header>
@@ -172,7 +174,7 @@ export function RecruitmentPage() {
           ))}
         </section>
       ) : data?.wired ? (
-        <p className="text-sm text-muted-foreground">暂无已导入岗位。</p>
+        <p className="text-sm text-muted-foreground">{t("recruitmentPage.noJobs")}</p>
       ) : null}
 
       {pendingJob ? (

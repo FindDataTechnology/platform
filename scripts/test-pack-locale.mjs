@@ -203,3 +203,24 @@ test("mcpServers description projects per registryName; uncovered entries pass t
   assert.equal(p.mcpServers[1], manifest.mcpServers[1]); // untouched, same reference
   assert.equal(projectManifestForLocale(manifest, "zh"), manifest); // byte-identical default path
 });
+
+// ── toolkits projection ──────────────────────────────────────────────────────
+
+test("toolkits title/description project per declared id; structure never moves", () => {
+  const manifest = {
+    name: "名",
+    description: "描述",
+    mcpServers: [{ registryName: "wire-ops" }],
+    toolkits: [
+      { id: "ops", title: "运维工具包", description: "工单与巡检", mcpServers: ["wire-ops"] },
+      { id: "plain", title: "无覆盖", description: "原样", mcpServers: ["wire-ops"] },
+    ],
+    i18n: { en: { toolkits: { ops: { title: "Operations toolkit", description: "Tickets and inspection" } } } },
+  };
+  const p = projectManifestForLocale(manifest, "en");
+  assert.equal(p.toolkits[0].title, "Operations toolkit");
+  assert.equal(p.toolkits[0].description, "Tickets and inspection");
+  assert.deepEqual(p.toolkits[0].mcpServers, ["wire-ops"]);
+  assert.equal(p.toolkits[1], manifest.toolkits[1]);
+  assert.equal(projectManifestForLocale(manifest, "zh"), manifest);
+});

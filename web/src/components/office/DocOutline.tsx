@@ -2,6 +2,7 @@
 //
 // 文档模型的只读渲染（openspec: ai-editable-office-docs）。
 //
+import { useTranslation } from "react-i18next";
 // 为什么先做这个而不是直接上 Tiptap/Univer：只读渲染用零新依赖就能做完，
 // 是"人看 AI 的改动"这条路最快能跑通的形态；编辑器后接，且都从同一份模型派生
 // （模型是唯一真源，见 design D1）。
@@ -28,12 +29,14 @@ const HEADING_CLASS: Record<string, string> = {
 };
 
 /** 只读渲染一份 doc 模型。空文档给明确空态，不渲染空白让人以为坏了。 */
-export function DocOutline({ model, emptyHint = "空文档" }: { model: DocModel | null; emptyHint?: string }) {
+export function DocOutline({ model, emptyHint }: { model: DocModel | null; emptyHint?: string }) {
+  const { t } = useTranslation();
+  const hint = emptyHint ?? t("officeDocs.docEmpty");
   const blocks = model?.blocks ?? [];
   if (!blocks.length) {
     return (
       <div className="px-1 py-6 text-sm text-muted-foreground" data-testid="office-doc-empty">
-        {emptyHint}
+        {hint}
       </div>
     );
   }

@@ -293,7 +293,18 @@ console.log(`[check-locales] code-side key references OK (${ENFORCED_PREFIXES.jo
 //
 // 负例（scripts/test-dynamic-key-gate.mjs）：造一个动态键缺失场景断言会红。
 
-const DYNAMIC_KEY_PREFIXES = ["zhiyu.kind.", "console.wave.status.", "console.wave.escalationMode.", "facetDomains.access.", "domainsPage.face.", "domainsPage.detail.demo.channel."];
+const DYNAMIC_KEY_PREFIXES = [
+  "zhiyu.kind.",
+  "console.wave.status.",
+  "console.wave.escalationMode.",
+  "facetDomains.access.",
+  "domainsPage.face.",
+  "domainsPage.detail.demo.channel.",
+  "botsPage.toolsOffReason.",
+  "settings.connections.doors.refPurpose.",
+  "settings.connections.doors.refName.",
+  "settings.connections.doors.lineName.",
+];
 const DYNAMIC_KEY_VALUES = {
   // 与 ZhiyuRoomPage 的 MemberRow.kind 联合类型保持一致。
   "zhiyu.kind.": ["user", "facade", "agent", "guest"],
@@ -307,6 +318,28 @@ const DYNAMIC_KEY_VALUES = {
   "domainsPage.face.": ["site", "web", "console", "workspace", "board", "mcp", "gateway_mcp", "cli", "embed", "facet_pack", "product", "in_platform"],
   // 演示通道按钮：channelLabel 把任意 channel 归到三桶（workspace/sandbox/product）。
   "domainsPage.detail.demo.channel.": ["workspace", "sandbox", "product"],
+  // BotsPage 的工具关闭原因（server/bots.js TOOL_POSTURE_REASONS 去掉 on）。
+  "botsPage.toolsOffReason.": ["ceiling_off", "bot_switch_off", "allowlist_empty"],
+  // CredentialDoors 按连接 id / 线 id 取展示名与用途；值来自 /api/connections。
+  "settings.connections.doors.refPurpose.": [
+    "ciyuan-account", "registry", "facet-market", "connector", "connector-bindings",
+    "chatwoot", "search", "paper-trading", "line-wire-customer", "line-lex",
+  ],
+  "settings.connections.doors.refName.": [
+    "ciyuan-account", "registry", "facet-market", "connector", "connector-bindings",
+    "chatwoot", "search", "paper-trading", "line-wire-customer", "line-lex",
+  ],
+  "settings.connections.doors.lineName.": ["wire", "wire-customer", "lex"],
+};
+
+// App (Expo) has its own locale bundle; these prefixes live there, not in web/.
+// `pair.err` is camelCased by cap() in app/src/app/pair.tsx, so values append
+// directly to the prefix rather than after a dot.
+const APP_DYNAMIC_KEY_VALUES = {
+  "resources.type.": ["all", "chart", "file"],
+  "cron.interval.": ["minute", "hour", "day", "week"],
+  "zhiyu.handoff.": ["private_window", "invite", "subscription"],
+  "pair.err": ["Code", "Network", "OldServer", "Unknown"],
 };
 
 // t(\`prefix.${var}\`)  — 捕获模板字面量静态前缀（首个 ${ 之前的部分）
@@ -347,15 +380,26 @@ for (const tree of sourceTrees) {
   for (const file of walk(tree.scanDir)) {
     const text = fs.readFileSync(file, "utf8");
 
+    const treeKeys = tree.localeSource === "app" ? (localeKeySets.app ?? new Set()) : sourceKeys;
+
     // 1. 模板字面量 t(\`prefix.${var}\`)
     for (const m of text.matchAll(TEMPLATE_T_RE)) {
       const template = m[1];
       const prefix = extractStaticPrefix(template);
       if (!prefix.includes(".")) continue;
+      // App 树按自己的词表校验（web 词表里没有 app 键，不能混用）。
+      const appValues = tree.localeSource === "app" ? APP_DYNAMIC_KEY_VALUES[prefix] : null;
       // 前缀已覆盖在 DYNAMIC_KEY_PREFIXES 里 → 逐个值展开校验
-      if (DYNAMIC_KEY_PREFIXES.includes(prefix)) {
+      if (appValues) {
+        for (const value of appValues) {
+          if (!treeKeys.has(prefix + value)) {
+            console.error(`[check-locales] dynamic key ${prefix}${value} is referenced in code but missing from app/${SOURCE}`);
+            dynErrors++;
+          }
+        }
+      } else if (DYNAMIC_KEY_PREFIXES.includes(prefix)) {
         for (const value of DYNAMIC_KEY_VALUES[prefix] ?? []) {
-          if (!sourceKeys.has(prefix + value)) {
+          if (!treeKeys.has(prefix + value)) {
             console.error(`[check-locales] dynamic key ${prefix}${value} is referenced in code but missing from '${SOURCE}'`);
             dynErrors++;
           }
@@ -363,7 +407,7 @@ for (const tree of sourceTrees) {
       } else {
         // 前缀不在 DYNAMIC_KEY_PREFIXES 里：检查前缀节点是否在词表里。
         // prefix 已含尾部点（如 "tasks.status."），直接看是否有 key 以其开头。
-        const prefixExists = [...sourceKeys].some((k) => k === prefix.slice(0, -1) || k.startsWith(prefix));
+        const prefixExists = [...treeKeys].some((k) => k === prefix.slice(0, -1) || k.startsWith(prefix));
         if (prefixExists) {
           dynWarnPrefixes.add(prefix);
         } else {

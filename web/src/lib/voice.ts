@@ -82,6 +82,17 @@ export interface VoiceEntry {
   model: string;
   voice: string;
   label: string;
+  /** Optional English display label; absent falls back to `label`. */
+  label_en?: string;
+}
+
+/** Pick the display label for the active UI language (falls back to `label`). */
+export function voiceEntryLabel(
+  entry: Pick<VoiceEntry, "label" | "label_en"> | null | undefined,
+  lang?: string,
+): string {
+  if (!entry) return "";
+  return lang && lang.toLowerCase().startsWith("en") && entry.label_en ? entry.label_en : entry.label;
 }
 
 export interface VoiceCatalog {

@@ -10,6 +10,7 @@
 // 渲染时换算成百分比 —— 保证**看到的位置与导出的位置一致**。
 
 import { useCallback, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import type { DeckElement, DeckModel } from "./DeckReadonly";
 import { Input } from "@/components/ui/input";
@@ -38,6 +39,7 @@ export function DeckEditor({
   model: DeckModel;
   onChange?: (next: DeckModel) => void;
 }) {
+  const { t } = useTranslation();
   const [selected, setSelected] = useState<{ slide: number; index: number } | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -79,14 +81,14 @@ export function DeckEditor({
   const addText = useCallback(
     (slide: number) => {
       if (!onChange) return;
-      const el: DeckElement = { type: "text", text: "双击改文字", x: 1, y: 1, w: 8, h: 1.2 };
+      const el: DeckElement = { type: "text", text: t("officeDocs.deckDefaultText"), x: 1, y: 1, w: 8, h: 1.2 };
       onChange({
         kind: "deck",
         slides: slides.map((s, si) => (si !== slide ? s : { elements: [...s.elements, el] })),
       });
       setSelected({ slide, index: (slides[slide]?.elements.length ?? 0) });
     },
-    [onChange, slides],
+    [onChange, slides, t],
   );
 
   const removeElement = useCallback(
@@ -147,10 +149,10 @@ export function DeckEditor({
   if (!slides.length) {
     return (
       <div className="space-y-2">
-        <p className="text-sm text-muted-foreground">空演示文稿</p>
+        <p className="text-sm text-muted-foreground">{t("officeDocs.deckEmpty")}</p>
         {onChange && (
           <Button size="sm" onClick={addSlide} data-testid="deck-add-first-slide">
-            加第一页
+            {t("officeDocs.deckAddFirst")}
           </Button>
         )}
       </div>
@@ -162,7 +164,7 @@ export function DeckEditor({
       {onChange && (
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="outline" onClick={addSlide} data-testid="deck-add-slide">
-            加一页
+            {t("officeDocs.deckAddSlide")}
           </Button>
           {selected && (
             <>
@@ -172,7 +174,7 @@ export function DeckEditor({
                 onClick={() => addText(selected.slide)}
                 data-testid="deck-add-text"
               >
-                加文本框
+                {t("officeDocs.deckAddText")}
               </Button>
               <Button
                 size="sm"
@@ -180,12 +182,12 @@ export function DeckEditor({
                 onClick={() => removeElement(selected.slide, selected.index)}
                 data-testid="deck-remove-element"
               >
-                删除元素
+                {t("officeDocs.deckRemoveElement")}
               </Button>
             </>
           )}
           <span className="text-xs text-muted-foreground">
-            {selected ? `已选中：第 ${selected.slide + 1} 页 · ${selEl?.type ?? "?"}` : "点一个元素来编辑"}
+            {selected ? t("officeDocs.deckSelected", { page: selected.slide + 1, type: selEl?.type ?? "?" }) : t("officeDocs.deckClickToEdit")}
           </span>
         </div>
       )}
@@ -198,7 +200,7 @@ export function DeckEditor({
             className="space-y-1"
           >
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span>第 {si + 1} 页</span>
+              <span>{t("officeDocs.deckPage", { page: si + 1 })}</span>
               {onChange && slides.length > 1 && (
                 <Button variant="bare"
                   type="button"
@@ -206,7 +208,7 @@ export function DeckEditor({
                   onClick={() => removeSlide(si)}
                   data-testid={`deck-remove-slide-${si}`}
                 >
-                  删这页
+                  {t("officeDocs.deckRemoveSlide")}
                 </Button>
               )}
             </div>
@@ -272,7 +274,7 @@ export function DeckEditor({
                       // biome-ignore lint/suspicious/noArrayIndexKey: 元素无稳定 id，页内序即身份
                       key={ei}
                       src={el.path}
-                      alt={`第 ${si + 1} 页图片 ${ei + 1}`}
+                      alt={t("officeDocs.deckPageImage", { page: si + 1, index: ei + 1 })}
                       style={{ ...style, objectFit: "contain" }}
                       data-testid={`deck-el-${si}-${ei}`}
                       {...handlers}
@@ -303,7 +305,7 @@ export function DeckEditor({
                     data-testid={`deck-el-${si}-${ei}`}
                     {...handlers}
                   >
-                    {el.type || "未知元素"}
+                    {el.type || t("officeDocs.unknownElement")}
                   </div>
                 );
               })}
