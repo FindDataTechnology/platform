@@ -10,7 +10,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/FindDataTechnology/paas.git",
+    "url": "git+https://github.com/FindDataTechnology/platform.git",
     "directory": "packages/facet-components"
   },
   "main": "./dist/index.js",
