@@ -373,7 +373,7 @@
     {
       "id": "law-workbench",
       "visibility": "public",
-      "label": "良律工作台（法律事项工作台）",
+      "label": "知验台（法律事项工作台）",
       "label_en": "Law Workbench",
       "tagline": "按事项收材料、跑审查表、核引证，导出审查报告与 Word 修订稿",
       "tagline_en": "Matter workspace: collect materials, run review tables, verify citations, export reports and Word redlines",
@@ -382,12 +382,12 @@
       "lineLabel_en": "Lex",
       "entry": {
         "kind": "web",
-        "name": "良律工作台",
+        "name": "知验台",
         "name_en": "Law Workbench",
-        "url": "https://lawbench.finddatatech.cloud/workspace"
+        "url": "https://zhiyantai.finddatatech.cloud/workspace"
       },
       "access": "auth",
-      "intro": "法律审查散在聊天、Word 与表格里，材料没有归档、结论不成表、引证要人工回查。良律工作台把事项材料、审查表、引证核验、行业包/合规模块与 Skills 模板收在一个工作台，并直接导出审查报告、Word 修订稿与交付包。需登录使用。",
+      "intro": "法律审查散在聊天、Word 与表格里，材料没有归档、结论不成表、引证要人工回查。知验台把事项材料、审查表、引证核验、行业包/合规模块与 Skills 模板收在一个工作台，并直接导出审查报告、Word 修订稿与交付包。需登录使用。",
       "intro_en": "Legal review is scattered across chats, Word and spreadsheets. Law Workbench keeps matter materials, review tables, citation checks, industry packs, compliance modules and skill templates in one place, and exports review reports, Word redlines and delivery bundles. Sign-in required.",
       "state": "clickable",
       "externalLinkAllowed": true,
@@ -489,8 +489,8 @@
           {
             "q_zh": "怎么试？",
             "q_en": "How to try?",
-            "a_zh": "登录后打开 lawbench.finddatatech.cloud/workspace，新建事项并上传材料即可",
-            "a_en": "Sign in, open lawbench.finddatatech.cloud/workspace, create a matter and upload materials"
+            "a_zh": "登录后打开 zhiyantai.finddatatech.cloud/workspace，新建事项并上传材料即可",
+            "a_en": "Sign in, open zhiyantai.finddatatech.cloud/workspace, create a matter and upload materials"
           },
           {
             "q_zh": "能导出哪些交付物？",
@@ -508,8 +508,8 @@
               "en": "Review materials are scattered across chat/Word/spreadsheets with no matter filing"
             },
             "evidence": {
-              "zh": "law-bench-internal aa6dd68：事项工作区 /workspace 与 /api/workspace/matters 收材料、运行与导出（2026-12-25 线上 pod 实测）",
-              "en": "law-bench-internal aa6dd68: /workspace and /api/workspace/matters collect materials, runs and exports (live pod verification 2026-12-25)"
+              "zh": "zhiyantai-internal aa6dd68：事项工作区 /workspace 与 /api/workspace/matters 收材料、运行与导出（2026-12-25 线上 pod 实测）",
+              "en": "zhiyantai-internal aa6dd68: /workspace and /api/workspace/matters collect materials, runs and exports (live pod verification 2026-12-25)"
             }
           },
           {
@@ -552,8 +552,8 @@
         },
         "steps": [
           {
-            "zh": "登录 law-bench（匿名访问返回 401）。",
-            "en": "Sign in to law-bench (anonymous access returns 401)."
+            "zh": "登录知验台（匿名访问返回 401）。",
+            "en": "Sign in to Zhiyantai (anonymous access returns 401)."
           },
           {
             "zh": "在 /workspace 新建事项并上传合同/材料。",
@@ -571,13 +571,13 @@
         },
         "entry": {
           "kind": "product",
-          "label": "打开良律工作台",
-          "url": "https://lawbench.finddatatech.cloud/workspace"
+          "label": "打开知验台",
+          "url": "https://zhiyantai.finddatatech.cloud/workspace"
         },
         "channel_evidence": {
           "product": {
             "verified_at": "2026-12-26",
-            "evidence": "product: lawbench.finddatatech.cloud/workspace 匿名 401（需登录）；工作台 API 于 2026-12-25 在线上 pod 实测通过"
+            "evidence": "product: zhiyantai.finddatatech.cloud/workspace 匿名 401（需登录）；工作台 API 于 2026-12-25 在线上 pod 实测通过"
           }
         }
       },
@@ -602,7 +602,7 @@
       "faces": [
         {
           "kind": "web",
-          "url": "https://lawbench.finddatatech.cloud/workspace",
+          "url": "https://zhiyantai.finddatatech.cloud/workspace",
           "verified_at": "2026-12-26"
         }
       ],
@@ -614,8 +614,8 @@
         {
           "problem_zh": "法律审查材料散落聊天/Word/表格，没有事项归档",
           "problem_en": "Review materials are scattered across chat/Word/spreadsheets with no matter filing",
-          "evidence_zh": "law-bench-internal aa6dd68：事项工作区 /workspace 与 /api/workspace/matters 收材料、运行与导出（2026-12-25 线上 pod 实测）",
-          "evidence_en": "law-bench-internal aa6dd68: /workspace and /api/workspace/matters collect materials, runs and exports (live pod verification 2026-12-25)"
+          "evidence_zh": "zhiyantai-internal aa6dd68：事项工作区 /workspace 与 /api/workspace/matters 收材料、运行与导出（2026-12-25 线上 pod 实测）",
+          "evidence_en": "zhiyantai-internal aa6dd68: /workspace and /api/workspace/matters collect materials, runs and exports (live pod verification 2026-12-25)"
         },
         {
           "problem_zh": "审查结论不成表、引证核验靠人工回查",
@@ -648,11 +648,11 @@
         "kind": "web",
         "name": "数据本体控制台",
         "name_en": "Ontology console",
-        "url": "https://lawbench.finddatatech.cloud/"
+        "url": "https://zhiyantai.finddatatech.cloud/"
       },
       "access": "auth",
-      "intro": "数据本体与法律知识图谱：领域、实体、关系以可机读本体声明。控制台在 lawbench（登录后可用）；法律域 KG 的只读关系查询（related / citing / overruled_by）已上 fd-text-core MCP 工具面，需凭据。",
-      "intro_en": "Data ontology and legal knowledge graph: domains, entities and relations are declared as machine-readable ontology. The console is at lawbench (sign-in required); read-only legal-KG relation queries (related / citing / overruled_by) are now on the fd-text-core MCP tool surface (credentials required).",
+      "intro": "数据本体与法律知识图谱：领域、实体、关系以可机读本体声明。控制台在知验台（登录后可用）；法律域 KG 的只读关系查询（related / citing / overruled_by）已上 fd-text-core MCP 工具面，需凭据。",
+      "intro_en": "Data ontology and legal knowledge graph: domains, entities and relations are declared as machine-readable ontology. The console is at Zhiyantai (sign-in required); read-only legal-KG relation queries (related / citing / overruled_by) are now on the fd-text-core MCP tool surface (credentials required).",
       "state": "clickable",
       "externalLinkAllowed": true,
       "dossier": {
@@ -751,8 +751,8 @@
               "en": "Same entity has different fields and keys across systems; machines cannot tell what it is"
             },
             "evidence": {
-              "zh": "law-bench domain_units(data-ontology) 返回实体声明含 external_key、kind、tier、keys、display_columns（2026-12-26 复核既有声明）",
-              "en": "law-bench domain_units(data-ontology) returns entity declarations with external_key, kind, tier, keys, display_columns (re-checked 2026-12-26)"
+              "zh": "知验台 domain_units(data-ontology) 返回实体声明含 external_key、kind、tier、keys、display_columns（2026-12-26 复核既有声明）",
+              "en": "知验台 domain_units(data-ontology) returns entity declarations with external_key, kind, tier, keys, display_columns (re-checked 2026-12-26)"
             }
           },
           {
@@ -795,8 +795,8 @@
         },
         "steps": [
           {
-            "zh": "登录 law-bench（页面会跳转统一登录）。",
-            "en": "Sign in to law-bench (it redirects to the unified login)."
+            "zh": "登录知验台（页面会跳转统一登录）。",
+            "en": "Sign in to Zhiyantai (it redirects to the unified login)."
           },
           {
             "zh": "在控制台按域查看；下面的样例就是你会看到的字段。",
@@ -810,7 +810,7 @@
         "expected": {
           "zh": "[{\"external_key\":\"securities_industry_monitor\",\"kind\":\"entity\",\"tier\":\"silver\",\"preview\":\"数据集 securities_industry_monitor，49 行 12 列；主键 (code, metric, period)；显示列 code, name, metric, period\"},{\"external_key\":\"securities_company_financials\",\"kind\":\"entity\",\"tier\":\"silver\",\"preview\":\"90 行 12 列；主键 (code,item,period)；显示列 name,label\"}]",
           "en": "[{\"external_key\":\"securities_industry_monitor\",\"kind\":\"entity\",\"tier\":\"silver\",\"preview\":\"Dataset securities_industry_monitor, 49 rows x 12 cols; key (code, metric, period); display columns code, name, metric, period\"},{\"external_key\":\"securities_company_financials\",\"kind\":\"entity\",\"tier\":\"silver\",\"preview\":\"90 rows x 12 cols; key (code,item,period); display columns name,label\"}]",
-          "source": "law-bench MCP · domain_units(data-ontology)",
+          "source": "知验台 MCP · domain_units(data-ontology)",
           "as_of": "2026-11-29"
         },
         "cold_start": {
@@ -821,12 +821,12 @@
         "entry": {
           "kind": "product",
           "label": "打开数据本体控制台",
-          "url": "https://lawbench.finddatatech.cloud/"
+          "url": "https://zhiyantai.finddatatech.cloud/"
         },
         "channel_evidence": {
           "product": {
             "verified_at": "2026-11-30",
-            "evidence": "product: lawbench.finddatatech.cloud 登录页 200；domain_units 经 MCP 真取（2026-11-30）"
+            "evidence": "product: zhiyantai.finddatatech.cloud 登录页 200；domain_units 经 MCP 真取（2026-11-30）"
           }
         }
       },
@@ -851,7 +851,7 @@
       "faces": [
         {
           "kind": "web",
-          "url": "https://lawbench.finddatatech.cloud/",
+          "url": "https://zhiyantai.finddatatech.cloud/",
           "verified_at": "2026-12-26"
         },
         {
@@ -868,8 +868,8 @@
         {
           "problem_zh": "同一实体在不同系统字段不同、主键不同，机器读不出它是什么",
           "problem_en": "Same entity has different fields and keys across systems; machines cannot tell what it is",
-          "evidence_zh": "law-bench domain_units(data-ontology) 返回实体声明含 external_key、kind、tier、keys、display_columns（2026-12-26 复核既有声明）",
-          "evidence_en": "law-bench domain_units(data-ontology) returns entity declarations with external_key, kind, tier, keys, display_columns (re-checked 2026-12-26)"
+          "evidence_zh": "知验台 domain_units(data-ontology) 返回实体声明含 external_key、kind、tier、keys、display_columns（2026-12-26 复核既有声明）",
+          "evidence_en": "知验台 domain_units(data-ontology) returns entity declarations with external_key, kind, tier, keys, display_columns (re-checked 2026-12-26)"
         },
         {
           "problem_zh": "法律图谱只能看到实体与事实，查不到谁引用了它、被谁推翻取代",
@@ -1075,7 +1075,7 @@
     {
       "id": "bench",
       "visibility": "public",
-      "label": "基准（law-bench / bench）",
+      "label": "基准（知验台 / bench）",
       "label_en": "Benchmarks",
       "tagline": "法律/政务/数据本体三域评测批次可列",
       "tagline_en": "Evaluation batches across legal / gov / ontology domains",
@@ -1084,13 +1084,13 @@
       "lineLabel_en": "Lex",
       "entry": {
         "kind": "web",
-        "name": "law-bench",
-        "name_en": "law-bench",
-        "url": "https://lawbench.finddatatech.cloud/"
+        "name": "知验台",
+        "name_en": "Zhiyantai",
+        "url": "https://zhiyantai.finddatatech.cloud/"
       },
       "access": "auth",
-      "intro": "law-bench 评测法律/政务/数据本体三域，可列评测批次与领域。登录后可用。",
-      "intro_en": "law-bench evaluates legal, government and ontology domains, listing batches by domain. Sign in to use.",
+      "intro": "知验台评测法律/政务/数据本体三域，可列评测批次与领域。登录后可用。",
+      "intro_en": "Zhiyantai evaluates legal, government and ontology domains, listing batches by domain. Sign in to use.",
       "state": "clickable",
       "externalLinkAllowed": true,
       "dossier": {
@@ -1110,8 +1110,8 @@
             "en": "Results and the app live at one address; sign in to use"
           }
         ],
-        "quickstart": "列出 law-bench 的评测批次，并按领域分组说明每批覆盖什么。",
-        "quickstart_en": "List law-bench evaluation batches and explain what each covers, grouped by domain.",
+        "quickstart": "列出知验台的评测批次，并按领域分组说明每批覆盖什么。",
+        "quickstart_en": "List Zhiyantai evaluation batches and explain what each covers, grouped by domain.",
         "audience": {
           "fit": [
             {
@@ -1191,8 +1191,8 @@
               "en": "Legal/gov/ontology eval batches scattered across apps; cannot see all in one table"
             },
             "evidence": {
-              "zh": "law-bench pipeline_list 返回批次含 contract_type、rubric_name、score、n_passed、n_criteria、domain 标识（2026-11-29 实测）",
-              "en": "law-bench pipeline_list returns batches with contract_type, rubric_name, score, n_passed, n_criteria, domain tag (live 2026-11-29)"
+              "zh": "知验台 pipeline_list 返回批次含 contract_type、rubric_name、score、n_passed、n_criteria、domain 标识（2026-11-29 实测）",
+              "en": "知验台 pipeline_list returns batches with contract_type, rubric_name, score, n_passed, n_criteria, domain tag (live 2026-11-29)"
             }
           },
           {
@@ -1211,8 +1211,8 @@
               "en": "Eval results separated from app entry; need login to use"
             },
             "evidence": {
-              "zh": "law-bench 控制台根路径 forward_auth 回 401（需鉴权），但 MCP pipeline_list 经网关 M2M 可无人值守求值（gateway_m2m_probe.py 实测）",
-              "en": "law-bench console root returns 401 (auth required), but MCP pipeline_list via gateway M2M is unattended-queryable (gateway_m2m_probe.py live)"
+              "zh": "知验台控制台根路径 forward_auth 回 401（需鉴权），但 MCP pipeline_list 经网关 M2M 可无人值守求值（gateway_m2m_probe.py 实测）",
+              "en": "Zhiyantai console root returns 401 (auth required), but MCP pipeline_list via gateway M2M is unattended-queryable (gateway_m2m_probe.py live)"
             }
           }
         ],
@@ -1235,8 +1235,8 @@
         },
         "steps": [
           {
-            "zh": "登录 law-bench（页面会跳转统一登录）。",
-            "en": "Sign in to law-bench (it redirects to the unified login)."
+            "zh": "登录知验台（页面会跳转统一登录）。",
+            "en": "Sign in to Zhiyantai (it redirects to the unified login)."
           },
           {
             "zh": "在控制台按域查看；下面的样例就是你会看到的字段。",
@@ -1250,7 +1250,7 @@
         "expected": {
           "zh": "[{\"id\":6,\"contract_type\":\"sale\",\"rubric_name\":\"contract_sale_v2\",\"score\":0.0,\"max_score\":1.0,\"n_passed\":0,\"n_criteria\":0,\"iteration\":1,\"created_at\":\"2026-11-11T04:57:25Z\"},{\"id\":5,\"contract_type\":\"sale\",\"rubric_name\":\"contract_sale_v2\",\"score\":1.0,\"max_score\":1.0,\"n_passed\":2,\"n_criteria\":2,\"iteration\":1,\"created_at\":\"2026-11-11T04:57:14Z\"}]",
           "en": "[{\"id\":6,\"contract_type\":\"sale\",\"rubric_name\":\"contract_sale_v2\",\"score\":0.0,\"max_score\":1.0,\"n_passed\":0,\"n_criteria\":0,\"iteration\":1,\"created_at\":\"2026-11-11T04:57:25Z\"},{\"id\":5,\"contract_type\":\"sale\",\"rubric_name\":\"contract_sale_v2\",\"score\":1.0,\"max_score\":1.0,\"n_passed\":2,\"n_criteria\":2,\"iteration\":1,\"created_at\":\"2026-11-11T04:57:14Z\"}]",
-          "source": "law-bench MCP · pipeline_list",
+          "source": "知验台 MCP · pipeline_list",
           "as_of": "2026-11-29"
         },
         "cold_start": {
@@ -1260,13 +1260,13 @@
         },
         "entry": {
           "kind": "product",
-          "label": "打开 law-bench",
-          "url": "https://lawbench.finddatatech.cloud/"
+          "label": "打开知验台",
+          "url": "https://zhiyantai.finddatatech.cloud/"
         },
         "channel_evidence": {
           "product": {
             "verified_at": "2026-11-30",
-            "evidence": "product: lawbench.finddatatech.cloud 登录页 200；pipeline_list 经 MCP 真取（2026-11-30）"
+            "evidence": "product: zhiyantai.finddatatech.cloud 登录页 200；pipeline_list 经 MCP 真取（2026-11-30）"
           }
         }
       },
@@ -1293,7 +1293,7 @@
       "faces": [
         {
           "kind": "web",
-          "url": "https://lawbench.finddatatech.cloud/",
+          "url": "https://zhiyantai.finddatatech.cloud/",
           "verified_at": "2026-11-29"
         }
       ],
@@ -1305,8 +1305,8 @@
         {
           "problem_zh": "法律/政务/数据本体三域评测批次散在不同应用，无法一表看全",
           "problem_en": "Legal/gov/ontology eval batches scattered across apps; cannot see all in one table",
-          "evidence_zh": "law-bench pipeline_list 返回批次含 contract_type、rubric_name、score、n_passed、n_criteria、domain 标识（2026-11-29 实测）",
-          "evidence_en": "law-bench pipeline_list returns batches with contract_type, rubric_name, score, n_passed, n_criteria, domain tag (live 2026-11-29)"
+          "evidence_zh": "知验台 pipeline_list 返回批次含 contract_type、rubric_name、score、n_passed、n_criteria、domain 标识（2026-11-29 实测）",
+          "evidence_en": "知验台 pipeline_list returns batches with contract_type, rubric_name, score, n_passed, n_criteria, domain tag (live 2026-11-29)"
         },
         {
           "problem_zh": "无法按领域单元下钻看覆盖",
@@ -1317,8 +1317,8 @@
         {
           "problem_zh": "评测结果与应用入口分离，登录后才能用",
           "problem_en": "Eval results separated from app entry; need login to use",
-          "evidence_zh": "law-bench 控制台根路径 forward_auth 回 401（需鉴权），但 MCP pipeline_list 经网关 M2M 可无人值守求值（gateway_m2m_probe.py 实测）",
-          "evidence_en": "law-bench console root returns 401 (auth required), but MCP pipeline_list via gateway M2M is unattended-queryable (gateway_m2m_probe.py live)"
+          "evidence_zh": "知验台控制台根路径 forward_auth 回 401（需鉴权），但 MCP pipeline_list 经网关 M2M 可无人值守求值（gateway_m2m_probe.py 实测）",
+          "evidence_en": "Zhiyantai console root returns 401 (auth required), but MCP pipeline_list via gateway M2M is unattended-queryable (gateway_m2m_probe.py live)"
         }
       ],
       "uses": [
@@ -4801,7 +4801,7 @@
       "faces": [
         {
           "kind": "site",
-          "url": "https://lawbench.finddatatech.cloud/",
+          "url": "https://zhiyantai.finddatatech.cloud/",
           "verified_at": "2026-12-26"
         },
         {
@@ -4810,8 +4810,8 @@
           "verified_at": "2026-12-26"
         }
       ],
-      "description": "law-bench 控制台提供 domain_list、domain_units MCP 工具，实体声明含外部键、类型、层级、主键与显示列；fd-text-core MCP 提供 kg_related / kg_citing / kg_overruled_by 只读关系查询（每条带 provenance=1，需凭据）。",
-      "description_en": "law-bench console provides domain_list and domain_units MCP tools; entity declarations carry external key, kind, tier, keys and display columns; fd-text-core MCP provides read-only kg_related / kg_citing / kg_overruled_by relation queries (provenance=1 per row, credentials required).",
+      "description": "知验台控制台提供 domain_list、domain_units MCP 工具，实体声明含外部键、类型、层级、主键与显示列；fd-text-core MCP 提供 kg_related / kg_citing / kg_overruled_by 只读关系查询（每条带 provenance=1，需凭据）。",
+      "description_en": "Zhiyantai console provides domain_list and domain_units MCP tools; entity declarations carry external key, kind, tier, keys and display columns; fd-text-core MCP provides read-only kg_related / kg_citing / kg_overruled_by relation queries (provenance=1 per row, credentials required).",
       "used_by": [
         "bench",
         "data-ontology"

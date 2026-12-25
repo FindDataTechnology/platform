@@ -439,8 +439,8 @@
     },
     {
       "name": "law-bench",
-      "displayName": "law-bench",
-      "description": "law-bench contract toolset: tag-driven contract generation (52 tools) — generate/evaluate Chinese contracts against rubrics, manage clauses, rubrics, prompts and tags, run self-heal pipelines, RAG clause search, and artifact download. Backend serves streamable MCP over HTTP.",
+      "displayName": "知验台",
+      "description": "知验台 contract toolset: tag-driven contract generation (52 tools) — generate/evaluate Chinese contracts against rubrics, manage clauses, rubrics, prompts and tags, run self-heal pipelines, RAG clause search, and artifact download. Backend serves streamable MCP over HTTP.",
       "category": "Catalog",
       "icon": "box",
       "configTemplate": {
