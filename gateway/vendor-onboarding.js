@@ -199,7 +199,7 @@ export function createOnboardingStore(db) {
       return db
         .prepare(
           `SELECT o.id, o.vendor_id FROM vendor_onboarding o
-           WHERE o.server_name = ? COLLATE NOCASE AND o.status IN ('submitted','in_review','onboarded')`,
+           WHERE LOWER(o.server_name) = LOWER(?) AND o.status IN ('submitted','in_review','onboarded')`,
         )
         .all(serverName)
         .filter((r) => r.vendor_id !== excludeVendorId);

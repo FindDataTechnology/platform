@@ -321,6 +321,18 @@ function autoInboundOf(plugin) {
   return auto && typeof auto === "object" && auto.triggerId ? auto : null;
 }
 
+// open-connector-mt Trigger `read` returns PollEvent envelopes:
+// `{ dedupeKey, payload: { messageId, subject, sender, ... } }`. Flatten the
+// payload for templates (`{{event.messageId}}`), metadata and ids while keeping
+// the original envelope available as `event.payload`; already-flat events from
+// older/other connectors pass through unchanged.
+function normalizeTriggerEvent(rawEvent) {
+  if (!rawEvent || typeof rawEvent !== "object" || Array.isArray(rawEvent)) return { value: rawEvent };
+  const payload = rawEvent.payload;
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return rawEvent;
+  return { ...rawEvent, ...payload };
+}
+
 function buildSubscriptionDirective(sub, messages) {
   const keywords = Array.isArray(sub.keywords) && sub.keywords.length ? `\n关注关键词：${sub.keywords.join("、")}` : "";
   const extra = `${keywords}${sub.instructions ? `\n补充要求：${sub.instructions}` : ""}`;
@@ -523,8 +535,8 @@ export function registerZhiyuTopics(
     let duplicates = 0;
     let failure = null;
     for (const rawEvent of events) {
-      const ev = rawEvent && typeof rawEvent === "object" ? rawEvent : { value: rawEvent };
-      const externalId = String(ev.messageId ?? ev.id ?? ev.externalId ?? "").trim().slice(0, 200) || null;
+      const ev = normalizeTriggerEvent(rawEvent);
+      const externalId = String(ev.messageId ?? ev.id ?? ev.externalId ?? ev.dedupeKey ?? "").trim().slice(0, 200) || null;
       if (externalId && store.inboundGet(pluginRow.id, externalId)) {
         duplicates += 1;
         continue;

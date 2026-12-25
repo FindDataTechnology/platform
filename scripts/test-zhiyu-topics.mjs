@@ -544,11 +544,14 @@ await test("inbound webhook: token auth, agent attribution, dedupe, rotate/delet
 await test("gmail auto-inbound bridge: trigger read + get_message + checkpoint + replay dedupe + failure", async () => {
   fake.resetTrigger([
     {
-      messageId: "m-42",
-      threadId: "t-1",
-      subject: "event subject should be replaced",
-      sender: "event@example.com",
-      snippet: "event snippet",
+      dedupeKey: "m-42",
+      payload: {
+        messageId: "m-42",
+        threadId: "t-1",
+        subject: "event subject should be replaced",
+        sender: "event@example.com",
+        snippet: "event snippet",
+      },
     },
   ]);
   const gw = await bootGateway({ openConnectorUrl: fake.base });

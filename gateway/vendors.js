@@ -107,8 +107,13 @@ export function createVendorStore(db) {
       now(),
     );
 
+  // LOWER() comparison instead of SQLite's `= ? COLLATE NOCASE`: the PG store's
+  // dialect rewrite only translates `col COLLATE NOCASE` (index DDL), so a
+  // COLLATE bound to a parameter reaches PG as an unknown collation — portable
+  // SQL keeps both backends answering the same lookup (and still rides the
+  // LOWER(slug) expression index the rewrite mints).
   const profileBySlug = (slug) =>
-    db.prepare(`SELECT * FROM vendor_profiles WHERE slug = ? COLLATE NOCASE`).get(String(slug ?? "")) ?? null;
+    db.prepare(`SELECT * FROM vendor_profiles WHERE LOWER(slug) = LOWER(?)`).get(String(slug ?? "")) ?? null;
   const profileById = (id) => db.prepare(`SELECT * FROM vendor_profiles WHERE id = ?`).get(String(id ?? "")) ?? null;
 
   return {

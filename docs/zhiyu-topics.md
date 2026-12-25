@@ -217,4 +217,23 @@ HOST=127.0.0.1 PORT=3311 OOMOL_CONNECT_ORIGIN=http://127.0.0.1:3311 \
   - 主话题打开订阅面板（`zys_65401cbc066a89925b`）点「归档」→ 状态变已归档、面板出现「话题已归档，自动订阅已暂停；重开话题后恢复。」、「立即运行」按钮 disabled（`/tmp/zhiyu-topic-archived-sub.png`）；API 核对 `topicStatus=archived`，手动 run 返回 `{"triggered":false,"reason":"topic_archived"}` 且游标未变；点「重新打开」→ `open`、提示消失、运行按钮恢复可用（顺带修复了归档话题原先没有重开入口的 UI 缺口，现 `status !== "open"` 均显示重开）。
   - `page_errors=[]`，脚本输出 `ITER6_UI_OK`。
 - 校验：`cd web && npx tsc --noEmit` rc=0；`npx biome check` 所查文件无错；`node scripts/locale-parity.mjs` rc=0；`node scripts/design-lint.mjs --changed` → `no new violations`；临时 vite 构建 `✓ built in 6.56s`；全部 `scripts/test-zhiyu-*.mjs` 通过。
-- 边界不变：真实 Gmail OAuth 成功收件未验证（本机未绑定），生产未部署。
+- 边界（当轮）：真实 Gmail OAuth 成功收件未验证（本机未绑定），生产未部署；该边界已在第七轮（下方）补齐。
+
+
+### 2026-12-25 第七轮本地实测（真实 Gmail OAuth + 真实邮件自动入站）
+
+- 网络：本机出口经 SSH 隧道 `127.0.0.1:17890 -> win(<tailnet-ip>):7890`（Windows 笔记本 Clash Party mihomo 监听 7890）；`curl -x http://127.0.0.1:17890 https://www.google.com/generate_204` 返回 204。`open-connector-mt/src/server/index.ts` 启动时调用 `setGlobalProxyFromEnv()`，3311 进程带 `HTTPS_PROXY/HTTP_PROXY=http://127.0.0.1:17890`、`NO_PROXY=127.0.0.1,localhost` 即可访问 Google；本地 3311/3273 之间走 `NO_PROXY` 直连。
+- 真实 OAuth（本地测试 app，非生产）：
+  - 在 GCP 项目 `rich-involution-387708` 新建专用 OAuth Web 客户端 `zhiyu-local-connector`，redirect URI 为 `http://127.0.0.1:3311/oauth/callback`；把 `aloadtree@gmail.com` 加入 OAuth 同意屏幕（Testing / External）测试用户；原 `GMAIL-SMPT` 客户端未改动；clientId/clientSecret 仅存于本机 `/tmp/oc-smoke/gmail-client.env`（0600，未入库）。
+  - `PUT /api/oauth/configs/gmail` 保存凭据 → `POST /api/oauth/authorizations` → 真实 Chrome 同意页勾选 4 个 scope（gmail.readonly / gmail.modify / gmail.labels / gmail.settings.basic）→ 回调显示 Connection complete。
+  - `GET /api/connections`：gmail oauth2 connection `f843fd57-cbfb-4696-aaae-35432011ebef`，`accountId=aloadtree@gmail.com`，4 个 grantedScopes 齐全。
+  - 真实读取：`POST /v1/actions/gmail.fetch_emails`（`newer_than:60d`, maxResults 3）`success:true`，真实读到收件箱邮件（含 npm 发布回执，messageId `1a2acdfb9cde7e8c`）。
+  - 真实发信：`POST /v1/actions/gmail.send_email` 向自己发送主题「智语 Gmail 实收验证 2026-12-25」、正文带唯一令牌 `GMAIL_INBOUND_OK_20261225_2232` 的邮件，返回 messageId `1a2ad9bea969757a`。
+- 真实自动入站与修复：
+  - 新建话题 `zy_c103bfaedef87ca5c5`「Gmail 实收验证（本地 OAuth）」（tags `gmail/oauth/实收`，refs `open-connector-mt`），挂 Gmail inbound 插件 `zyp_5e05592c71534513cf`（`autoInbound.triggerId=gmail.on_message_received`，`fetchActionId=gmail.get_message`，默认模板 `{"messageId":"{{event.messageId}}"}`）；baseline poll 返回 `fetched:0` 并持久化 checkpoint `{"historyId":"646652"}`。
+  - 收到真实邮件后，`gmail.on_message_received/execute` 返回事件为 `{"dedupeKey":"1a2ad9bea969757a","payload":{"messageId":"1a2ad9bea969757a","subject":"智语 Gmail 实收验证 2026-12-25","sender":"FindData <aloadtree@gmail.com>",...}}`（`PollEvent` 信封）；智语原先假定扁平事件，poll 报 `autoInbound.fetchInputTemplate 包含未知变量：event.messageId`（failed inbound run 已落库）。
+  - 修复：`gateway/zhiyu/topics.js` 新增 `normalizeTriggerEvent(rawEvent)`，遇 `payload` 对象时展开为扁平事件（仍保留 `event.payload`），并把 `dedupeKey` 纳入 `externalId` 兜底；`scripts/test-zhiyu-topics.mjs` 的 fake trigger 夹具改为真实 `{dedupeKey,payload}` 信封。修复后 10/10 单测通过。
+  - 重启 3273 再 poll：`{"ok":true,"fetched":1,"ingested":1,"duplicates":0,"hasMore":false,"triggerId":"gmail.on_message_received"}`；房间 `zy_c103bfaedef87ca5c5` seq 4 出现 agent 消息（发送者席位「Gmail 实收 OAuth 验证（连接器插件）」），标题与正文完整（含令牌），`meta.source={channel:"connector_inbound",provider:"gmail",pluginId,from:"FindData <aloadtree@gmail.com>",subject,externalId:"1a2ad9bea969757a",via:"trigger",triggerId:"gmail.on_message_received"}`；插件运行历史出现 `ok Inbound seq 4`，`lastStatus=ok`、`lastDirection=inbound`；插件 state checkpoint 推进为 `{"historyId":"646696"}`；再次 poll 返回 `fetched:0, ingested:0`，重复执行不会重复入站。
+  - 备注：3311 重启后首次 poll 曾返回一次 `The Trigger provider is temporarily unavailable.`（`proxy_upstream_error`），直连 trigger 与随后重试均成功；该次失败已作为 failed run 记录，未推进游标，后续 poll 正常追平。
+- UI：Playwright 真实 Chrome 打开 `http://127.0.0.1:3273/zhiyu/zy_c103bfaedef87ca5c5`，消息区渲染真实 Gmail agent 消息（标题/正文令牌可见，`/tmp/zhiyu-gmail-real-inbound.png`）；展开 Plugins 与运行历史可见最新 `ok Inbound seq 4` 及此前两条 failed 记录（`/tmp/zhiyu-gmail-real-plugin-runs.png`）。
+- 边界：OAuth 客户端为 GCP Testing 模式（仅测试用户 `aloadtree@gmail.com`，上限 100），凭据与连接保存在本地 `/tmp/oc-smoke`（SQLite + 加密 key + `runtime.env`），生产未部署；正式环境需另建生产 OAuth 客户端/同意屏幕并走部署配置注入。真实 Gmail 链路的单测用 fake connector 覆盖信封/flat 两种事件形状，真实链路由本轮 3311 + 3273 实测覆盖。
