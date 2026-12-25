@@ -400,6 +400,18 @@ test("tasks.yaml 声明 priority 即可加急（plan → card → ledger 全链�
   assert.equal(plan.tasks[0].priority, 7);
 });
 
+test("首派 priority：无账本卡时从 tasks.yaml 取 MAX(card.priority)，有卡时账本优先", async () => {
+  const { changePriorityOf } = await import("./tide-drive.mjs");
+  const plan = { tasks: [{ priority: 120 }, { priority: 200 }, {}] };
+  // 无账本卡（neverRegistered 首派）→ 读计划里的最高优先级
+  assert.deepEqual(changePriorityOf({ ledgerCount: 0, ledgerPriority: 0, plan }), { priority: 200, source: "plan" });
+  // 已有账本卡（哪怕全 0）→ 账本 MAX 权威，不被静态计划覆盖
+  assert.deepEqual(changePriorityOf({ ledgerCount: 2, ledgerPriority: 0, plan }), { priority: 0, source: "ledger" });
+  assert.deepEqual(changePriorityOf({ ledgerCount: 1, ledgerPriority: 50, plan }), { priority: 50, source: "ledger" });
+  // 计划缺失 → 0，不抛
+  assert.deepEqual(changePriorityOf({ ledgerCount: 0, ledgerPriority: 0, plan: null }), { priority: 0, source: "plan" });
+});
+
 test("未声明 priority 默认 0（旧计划字节不变）", async () => {
   const { normalizeTaskPlan } = await import("../server/tide-task-plan.js");
   const raw = { tasks: [{ id: "1.1", kind: "implement", role: "tide-implementer", change: "demo", files: ["a.js"], acceptance: [{ id: "a", kind: "command-succeeds", command: "true" }] }] };

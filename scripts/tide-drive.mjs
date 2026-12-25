@@ -2412,6 +2412,20 @@ export function realSqlWrite(db, statement) {
   execFileSync("sqlite3", ["-cmd", ".timeout 5000", db, statement], { stdio: "ignore" });
 }
 
+/**
+ * fix-drive-plan-priority: a change with ZERO ledger rows has no task_ledger
+ * priority yet — its tasks.yaml `priority` values are the only declaration on
+ * disk, so first dispatch must read MAX(card.priority) from the plan. Once any
+ * ledger row exists, the ledger is authoritative (an operator's per-card edit
+ * must not be overridden by the static plan).
+ */
+export function changePriorityOf({ ledgerCount = 0, ledgerPriority = 0, plan = null } = {}) {
+  if (Number(ledgerCount) > 0) return { priority: Number(ledgerPriority) || 0, source: "ledger" };
+  const tasks = Array.isArray(plan?.tasks) ? plan.tasks : [];
+  const priority = tasks.reduce((max, t) => Math.max(max, Number(t?.priority) || 0), 0);
+  return { priority, source: "plan" };
+}
+
 function severityTally(findings = []) {
   const tally = { blocker: 0, "should-fix": 0, nit: 0 };
   for (const finding of findings) {
@@ -3141,12 +3155,14 @@ export async function main() {
     // skips done cards and mints the missing ones (reclaimAndRegister).
     let planGaps = [];
     const supersededJudgeCards = new Set();
+    let changePlan = null;
     try {
       const planFile = path.join(repo, "openspec", "changes", changeId, "tasks.yaml");
       const filePlan = existsSync(planFile) && !archivedOf(changeId, { repo })
         ? loadTaskPlanFile(planFile, { changeId })
         : null;
       const plan = filePlan ?? pgPlan;
+      changePlan = plan;
       if (plan) {
         const planIds = planCardSpecs({ plan, changeId, taskIdPrefix: "bl" }).map((s) => s.taskId);
         const haveIds = new Set(sql(
@@ -3257,9 +3273,15 @@ export async function main() {
           AND task_id NOT LIKE 'er-%'
           AND status='done'`,
     );
-    const priority = Number(sql(
+    const ledgerPriority = Number(sql(
       `SELECT COALESCE(MAX(priority),0) FROM task_ledger WHERE change_id='${changeId.replace(/'/g, "''")}'`,
     )[0] ?? 0);
+    const ledgerRowCount = Number(sql(
+      `SELECT COUNT(*) FROM task_ledger WHERE change_id='${changeId.replace(/'/g, "''")}'`,
+    )[0] ?? 0);
+    const resolvedPriority = changePriorityOf({ ledgerCount: ledgerRowCount, ledgerPriority, plan: changePlan });
+    const priority = resolvedPriority.priority;
+    const prioritySource = resolvedPriority.source;
     // tide-blocked-reclaim-guard: the pool planner needs to know which cards are
     // blocked (the needs targets it must not spin on) and whether the change's
     // tree moved after the latest block verdict. Fail-open true = old behaviour.
@@ -3293,7 +3315,7 @@ export async function main() {
         envGatedOnly = tasks.length > 0 && tasks.every((t) => t?.cls === "env-gated");
       }
     } catch { envGatedOnly = false; }
-    return { changeId, repo, cards, implementIds, doneImplementIds, envGatedPendingJudgement: cards.some((t) => t.status !== "done" && (t.kind === "review" || t.kind === "verify") && !t.taskId.endsWith("--merge") && t.gateVerdict === "env_gated_pending"), planGaps, orphanOnly, judgeUnreachable, priority, neverRegistered: firstDispatchMode, archived: archivedMergeOpen.has(changeId) ? null : (archivedOf(changeId, { repo }) ?? (pgRow && isTerminalChangePhase(pgRow.phase) ? `pg:${pgRow.phase}` : null)), approval: changeApprovalOf(changeId, { repo }), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock, envGatedOnly, ...(poolControlState.pausedChanges.has(changeId) ? { poolPaused: true } : {}), ...(poolControlState.drainedChanges.has(changeId) ? { poolDrained: true } : {}) };
+    return { changeId, repo, cards, implementIds, doneImplementIds, envGatedPendingJudgement: cards.some((t) => t.status !== "done" && (t.kind === "review" || t.kind === "verify") && !t.taskId.endsWith("--merge") && t.gateVerdict === "env_gated_pending"), planGaps, orphanOnly, judgeUnreachable, priority, prioritySource, neverRegistered: firstDispatchMode, archived: archivedMergeOpen.has(changeId) ? null : (archivedOf(changeId, { repo }) ?? (pgRow && isTerminalChangePhase(pgRow.phase) ? `pg:${pgRow.phase}` : null)), approval: changeApprovalOf(changeId, { repo }), reviewVerdict: latestReviewVerdictOf(changeId), blockedTaskIds, treeChangedSince: treeMovedAfterBlock, envGatedOnly, ...(poolControlState.pausedChanges.has(changeId) ? { poolPaused: true } : {}), ...(poolControlState.drainedChanges.has(changeId) ? { poolDrained: true } : {}) };
   });
   // ci-only-pending cards are "waiting", not "work" — drop them from the card
   // set so the POOL planner sees the honest shape. Steward mode must NOT drop
