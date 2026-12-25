@@ -1,7 +1,7 @@
 {
   "schema": "rbac-domains/v1",
-  "updated": "2026-12-25",
-  "note": "领域解决方案 RBAC 覆盖注册表：16 个产品域 + 13 个能力域逐一登记处理方式。http-api 域必须绑定至少一个 rbac/services/*.json 清单；mcp-surface / platform-host / no-api 必须写明入口与理由，不能静默缺失。",
+  "updated": "2026-12-26",
+  "note": "领域解决方案 RBAC 覆盖注册表：17 个产品域 + 13 个能力域逐一登记处理方式。http-api 域必须绑定至少一个 rbac/services/*.json 清单；mcp-surface / platform-host / no-api 必须写明入口与理由，不能静默缺失。",
   "domains": [
     {
       "id": "serious-text",
@@ -10,6 +10,15 @@
       "services": ["lex", "shilun"],
       "surfaces": [
         { "kind": "mcp", "name": "fd-legal-search-mcp", "note": "法律检索工具面走 MCP RBAC 统一裁决" }
+      ]
+    },
+    {
+      "id": "law-workbench",
+      "title": "良律工作台（法律事项工作台）",
+      "status": "http-api",
+      "services": ["law-bench"],
+      "surfaces": [
+        { "kind": "web", "name": "lawbench.finddatatech.cloud/workspace", "note": "事项工作区、审查表、引证核验、导出与行业包/合规模块/技能模板页面；REST 清单 rbac/services/law-bench.json 为 shadow 起步" }
       ]
     },
     {

@@ -12,7 +12,9 @@
 #   docs/fix-log.md 法律域两轮行（paas-tide）
 # - 入口：lawbench.finddatatech.cloud/workspace（/skills /packs /compliance 同站）
 #
-# 本蓝图只登记良律工作台产品面，不改 web/public/domains.json 的领域登记；
+# 2026-12-26 已补领域登记：web/public/domains.json + facet/web/public/domains.json 新增
+# law-workbench 域（line=lex，entry=lawbench.finddatatech.cloud/workspace，access=auth）；
+# rbac/domains.json 登记为 http-api + rbac/services/law-bench.json（252 动作 shadow）；
 # 检索与引证核验复用 fd-legal-search-mcp，不另立检索协议或语料源。
 schema: product-blueprint/v1
 version: 1

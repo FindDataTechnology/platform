@@ -210,7 +210,7 @@ test("ERP 仓真实路由扫描：app+faces+trade 供应链 154 个动作全覆�
   assert.equal(cov.covered, 154);
 });
 
-test("全领域注册表：29 个领域全部登记，http-api 域都必须绑定存在的服务清单", () => {
+test("全领域注册表：30 个领域全部登记，http-api 域都必须绑定存在的服务清单", () => {
   const registry = JSON.parse(fs.readFileSync(path.join(ROOT, "rbac/domains.json"), "utf8"));
   const sourceIds = new Set();
   for (const rel of ["web/public/domains.json", "site-plaza/capability-domains.json"]) {

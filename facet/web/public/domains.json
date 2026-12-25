@@ -1,6 +1,6 @@
 {
   "schema": "domains-site/v1",
-  "generatedAt": "2026-12-06T10:22:29+00:00",
+  "generatedAt": "2026-12-25T17:50:58+00:00",
   "lines": [
     {
       "id": "lex",
@@ -364,6 +364,270 @@
           "problem_en": "Common searches need repeated prompt assembly, inefficient",
           "evidence_zh": "fd-text-core 提供检索预设（行政处罚法条款、指导案例等），agent 可直接调用无需拼 prompt（lex MCP 工具列表可核）",
           "evidence_en": "fd-text-core provides retrieval presets (admin penalty articles, guiding cases etc.); agent calls directly without prompt assembly (lex MCP tool list verifiable)"
+        }
+      ],
+      "uses": [
+        "lex"
+      ]
+    },
+    {
+      "id": "law-workbench",
+      "visibility": "public",
+      "label": "良律工作台（法律事项工作台）",
+      "label_en": "Law Workbench",
+      "tagline": "按事项收材料、跑审查表、核引证，导出审查报告与 Word 修订稿",
+      "tagline_en": "Matter workspace: collect materials, run review tables, verify citations, export reports and Word redlines",
+      "line": "lex",
+      "lineLabel": "识律 Lex",
+      "lineLabel_en": "Lex",
+      "entry": {
+        "kind": "web",
+        "name": "良律工作台",
+        "name_en": "Law Workbench",
+        "url": "https://lawbench.finddatatech.cloud/workspace"
+      },
+      "access": "auth",
+      "intro": "法律审查散在聊天、Word 与表格里，材料没有归档、结论不成表、引证要人工回查。良律工作台把事项材料、审查表、引证核验、行业包/合规模块与 Skills 模板收在一个工作台，并直接导出审查报告、Word 修订稿与交付包。需登录使用。",
+      "intro_en": "Legal review is scattered across chats, Word and spreadsheets. Law Workbench keeps matter materials, review tables, citation checks, industry packs, compliance modules and skill templates in one place, and exports review reports, Word redlines and delivery bundles. Sign-in required.",
+      "state": "clickable",
+      "externalLinkAllowed": true,
+      "dossier": {
+        "problem": "法律审查工作散在聊天、Word 与表格里：材料没有事项归档，审查结论不成表，引证核验要人工回查法条，交付还要手工拼报告与修订稿；企业法务批量过合同缺少可复用的行业包与合规清单。",
+        "problem_en": "Legal review work is scattered across chats, Word and spreadsheets: materials lack matter filing, conclusions are not tabular, citations need manual re-checking, and delivery requires manually assembling reports and redlines; in-house teams lack reusable industry packs and compliance checklists for batch contract review.",
+        "outcomes": [
+          {
+            "zh": "一个事项归集材料、审查运行与技能，运行记录可回看，不随会话丢失",
+            "en": "One matter gathers materials, review runs and skills; run history is kept across sessions"
+          },
+          {
+            "zh": "审查表逐条结论 + 引证核验（ok/warn/fail/unverified）统计与风险提示",
+            "en": "Review-table conclusions with citation verification (ok/warn/fail/unverified) stats and risk hints"
+          },
+          {
+            "zh": "导出审查报告（md/docx）、引证清单 csv、Word 修订稿（修订+批注+引证核验表）与交付包 zip（manifest 带 size/sha256）",
+            "en": "Export review reports (md/docx), citation CSV, Word redlines (revisions + comments + citation check table) and delivery zip (manifest with size/sha256)"
+          },
+          {
+            "zh": "多文件批量审查（单次上限 120 格）并批量导出 csv",
+            "en": "Batch review across multiple files (up to 120 cells per run) with CSV export"
+          },
+          {
+            "zh": "6 个垂直行业包、6 个合规模块、6 个技能模板开箱即用；Skills 可编辑（owner 才可改）",
+            "en": "6 vertical industry packs, 6 compliance modules and 6 skill templates out of the box; skills editable by owner only"
+          }
+        ],
+        "quickstart": "新建一个劳动合同审查事项，上传合同文本，跑「试用期约定是否合法」审查表，并核验引用的法条。",
+        "quickstart_en": "Create a labor-contract review matter, upload the contract, run the probation-clause legality review table and verify cited statutes.",
+        "audience": {
+          "fit": [
+            {
+              "zh": "律师与企业法务",
+              "en": "Lawyers and in-house counsel"
+            },
+            {
+              "zh": "需要批量合同审查与合规自查的团队",
+              "en": "Teams needing batch contract review and compliance self-checks"
+            },
+            {
+              "zh": "通过 JSON API 调事项/材料/运行/导出的 AI agent",
+              "en": "AI agents calling matters/materials/runs/export over JSON API"
+            }
+          ],
+          "not_fit": [
+            {
+              "zh": "需要正式法律意见或裁判预测的人",
+              "en": "People needing formal legal advice or judgment prediction"
+            },
+            {
+              "zh": "需要 Word/WPS 原生加载项的人",
+              "en": "People requiring a native Word/WPS add-in"
+            }
+          ]
+        },
+        "how_it_works": [
+          {
+            "zh": "创建事项并上传合同/材料（支持多文件）",
+            "en": "Create a matter and upload contracts/materials (multi-file supported)"
+          },
+          {
+            "zh": "选择行业包、合规模块或技能模板，跑审查表或批量审查",
+            "en": "Pick an industry pack, compliance module or skill template; run a review table or batch review"
+          },
+          {
+            "zh": "逐条查看审查结论与引证核验，导出报告、Word 修订稿或交付包",
+            "en": "Inspect conclusions and citation checks; export reports, Word redlines or a delivery bundle"
+          }
+        ],
+        "included": {
+          "packs": [
+            "6 个垂直行业包"
+          ],
+          "skills": [
+            "6 个技能模板"
+          ],
+          "mcp": [
+            "fd-legal-search-mcp",
+            "fd-text-core"
+          ],
+          "tools": null
+        },
+        "boundaries": [
+          {
+            "zh": "不出具正式法律意见或裁判预测；审查报告与修订稿标注「AI 辅助审查材料，不构成正式法律意见」，引用前须人工复核",
+            "en": "Not formal legal advice or judgment prediction; reports/redlines carry an AI-assistance disclaimer and citations require human re-check"
+          },
+          {
+            "zh": "不做 Office 原生加载项：Word/WPS 以修订稿 docx（修订+批注+引证核验表）导出交付，不是原生 add-in",
+            "en": "No native Office add-in: Word/WPS delivery is a redlined docx export (revisions + comments + citation check table)"
+          },
+          {
+            "zh": "需要登录（匿名访问工作台返回 401）；技能编辑仅 owner 可改，不承诺多租户计费或跨 owner 协作",
+            "en": "Sign-in required (anonymous workspace access returns 401); skill editing is owner-only; no multi-tenant billing or cross-owner collaboration"
+          }
+        ],
+        "faq": [
+          {
+            "q_zh": "怎么试？",
+            "q_en": "How to try?",
+            "a_zh": "登录后打开 lawbench.finddatatech.cloud/workspace，新建事项并上传材料即可",
+            "a_en": "Sign in, open lawbench.finddatatech.cloud/workspace, create a matter and upload materials"
+          },
+          {
+            "q_zh": "能导出哪些交付物？",
+            "q_en": "What can I export?",
+            "a_zh": "审查报告 md/docx、引证清单 csv、Word 修订稿 docx、批量表格 csv 与交付包 zip",
+            "a_en": "Review report md/docx, citation CSV, Word redline docx, batch CSV and delivery zip"
+          }
+        ],
+        "distinct": "唯一把法律事项材料、审查表、引证核验、行业包/合规模块与可交付 Word 修订稿/交付包收在同一个工作台的法律事项产品面。",
+        "distinct_en": "The only legal matter product face that combines matter materials, review tables, citation verification, industry packs/compliance modules and deliverable Word redlines/bundles in one workbench.",
+        "solves": [
+          {
+            "step": {
+              "zh": "法律审查材料散落聊天/Word/表格，没有事项归档",
+              "en": "Review materials are scattered across chat/Word/spreadsheets with no matter filing"
+            },
+            "evidence": {
+              "zh": "law-bench-internal aa6dd68：事项工作区 /workspace 与 /api/workspace/matters 收材料、运行与导出（2026-12-25 线上 pod 实测）",
+              "en": "law-bench-internal aa6dd68: /workspace and /api/workspace/matters collect materials, runs and exports (live pod verification 2026-12-25)"
+            }
+          },
+          {
+            "step": {
+              "zh": "审查结论不成表、引证核验靠人工回查",
+              "en": "Review conclusions are not tabular and citation verification is manual"
+            },
+            "evidence": {
+              "zh": "审查表逐条结论 + 引证核验统计（ok/warn/fail/unverified），fd-legal-search-mcp authority_verify 提供条文核验（线上实测 2026-12-25）",
+              "en": "Review-table conclusions with citation verification stats (ok/warn/fail/unverified), backed by fd-legal-search-mcp authority_verify (live 2026-12-25)"
+            }
+          },
+          {
+            "step": {
+              "zh": "交付要手工拼报告与修订稿",
+              "en": "Delivery requires manual report/redline assembly"
+            },
+            "evidence": {
+              "zh": "导出 md|docx|zip|csv|docx-rev（含 w:ins 修订、批注、引证核验表）与交付包 zip（manifest size+sha256，线上实测 2026-12-25）",
+              "en": "Export md|docx|zip|csv|docx-rev (w:ins revisions, comments, citation check table) and delivery zip with size+sha256 manifest (live 2026-12-25)"
+            }
+          }
+        ],
+        "uses": [
+          "lex"
+        ]
+      },
+      "demo": {
+        "kind": "web",
+        "prompt": "新建一个劳动合同审查事项，上传合同，跑试用期合法性审查表并核验法条引用。",
+        "prompt_en": "Create a labor contract review matter, upload the contract, run a probation-clause legality review table and verify cited statutes.",
+        "channels": [
+          "product"
+        ],
+        "agent": {
+          "name": "良律审查助手",
+          "name_en": "Law Workbench assistant",
+          "blurb": "按事项收材料、跑审查表、核引证并导出交付物。",
+          "blurb_en": "Collect materials per matter, run review tables, verify citations and export deliverables."
+        },
+        "steps": [
+          {
+            "zh": "登录 law-bench（匿名访问返回 401）。",
+            "en": "Sign in to law-bench (anonymous access returns 401)."
+          },
+          {
+            "zh": "在 /workspace 新建事项并上传合同/材料。",
+            "en": "Create a matter in /workspace and upload contracts/materials."
+          },
+          {
+            "zh": "选择审查表、行业包、合规模块或技能模板开始审查，完成后导出交付物。",
+            "en": "Choose a review table, industry pack, compliance module or skill template; export deliverables when done."
+          }
+        ],
+        "cold_start": {
+          "typical_sec": 60,
+          "message_zh": "登录后即可使用；线上工作台匿名访问返回 401。",
+          "message_en": "Sign in to use it; anonymous workspace access returns 401."
+        },
+        "entry": {
+          "kind": "product",
+          "label": "打开良律工作台",
+          "url": "https://lawbench.finddatatech.cloud/workspace"
+        },
+        "channel_evidence": {
+          "product": {
+            "verified_at": "2026-12-26",
+            "evidence": "product: lawbench.finddatatech.cloud/workspace 匿名 401（需登录）；工作台 API 于 2026-12-25 在线上 pod 实测通过"
+          }
+        }
+      },
+      "status": {
+        "kind": "available",
+        "last_verified": "2026-12-26",
+        "time_to_try_sec": 60
+      },
+      "evidence": {
+        "present": true,
+        "checked_at": "2026-12-25T17:50:58+00:00",
+        "public_ok": false,
+        "click_ok": true,
+        "reset_ok": null,
+        "fresh": true
+      },
+      "backing": {
+        "kind": "none",
+        "packs": [],
+        "recipe": null
+      },
+      "faces": [
+        {
+          "kind": "web",
+          "url": "https://lawbench.finddatatech.cloud/workspace",
+          "verified_at": "2026-12-26"
+        }
+      ],
+      "distinct": {
+        "zh": "唯一把法律事项材料、审查表、引证核验、行业包/合规模块与可交付 Word 修订稿/交付包收在同一个工作台的法律事项产品面。",
+        "en": "The only legal matter product face that combines matter materials, review tables, citation verification, industry packs/compliance modules and deliverable Word redlines/bundles in one workbench."
+      },
+      "solves": [
+        {
+          "problem_zh": "法律审查材料散落聊天/Word/表格，没有事项归档",
+          "problem_en": "Review materials are scattered across chat/Word/spreadsheets with no matter filing",
+          "evidence_zh": "law-bench-internal aa6dd68：事项工作区 /workspace 与 /api/workspace/matters 收材料、运行与导出（2026-12-25 线上 pod 实测）",
+          "evidence_en": "law-bench-internal aa6dd68: /workspace and /api/workspace/matters collect materials, runs and exports (live pod verification 2026-12-25)"
+        },
+        {
+          "problem_zh": "审查结论不成表、引证核验靠人工回查",
+          "problem_en": "Review conclusions are not tabular and citation verification is manual",
+          "evidence_zh": "审查表逐条结论 + 引证核验统计（ok/warn/fail/unverified），fd-legal-search-mcp authority_verify 提供条文核验（线上实测 2026-12-25）",
+          "evidence_en": "Review-table conclusions with citation verification stats (ok/warn/fail/unverified), backed by fd-legal-search-mcp authority_verify (live 2026-12-25)"
+        },
+        {
+          "problem_zh": "交付要手工拼报告与修订稿",
+          "problem_en": "Delivery requires manual report/redline assembly",
+          "evidence_zh": "导出 md|docx|zip|csv|docx-rev（含 w:ins 修订、批注、引证核验表）与交付包 zip（manifest size+sha256，线上实测 2026-12-25）",
+          "evidence_en": "Export md|docx|zip|csv|docx-rev (w:ins revisions, comments, citation check table) and delivery zip with size+sha256 manifest (live 2026-12-25)"
         }
       ],
       "uses": [
@@ -4541,7 +4805,8 @@
       "description": "fd-legal-search-mcp 只读 law_search 工具；fd-text-core 与 fd-lex 提供检索预设与网页入口。",
       "description_en": "fd-legal-search-mcp read-only law_search tool; fd-text-core and fd-lex provide retrieval presets and web entry.",
       "used_by": [
-        "serious-text"
+        "serious-text",
+        "law-workbench"
       ]
     },
     {
