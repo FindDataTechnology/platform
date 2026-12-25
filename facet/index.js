@@ -110,6 +110,7 @@ import {
 import { createGatewayCatalogSource } from "./gateway-catalog.js";
 import { readJsonOr } from "../packages/facet-runtime/src/index.js";
 import * as db from "../db.js";
+import { ensurePlatformPgReady } from "../lib/platform-pg-bootstrap.js";
 
 const PORT = Number(process.env.PORT || 8080);
 // The port the socket ACTUALLY holds (filled in onListening). PORT=0 means
@@ -187,6 +188,11 @@ const pairing = createFacetPairing({
 // can be unit-tested directly.
 const localPosture = localIdentityPosture({ loginEnabled: logtoAuth !== null, host: HOST });
 
+// 2026-12-26: local FACET is PostgreSQL-only (no SQLite fallback). Fail fast
+// with an actionable message before opening any store; test fixtures can set
+// PLATFORM_ALLOW_SQLITE_TESTS=1 / NODE_TEST_CONTEXT.
+await ensurePlatformPgReady({ env: process.env });
+
 // `/api/mypacks`, `/api/dashboards` and `/api/toolkits` read `installed_packs`
 // through db.js. The cell process initializes this database in server.js; the
 // standalone facet process never did, so locally those faces always answered
@@ -196,6 +202,7 @@ const localPosture = localIdentityPosture({ loginEnabled: logtoAuth !== null, ho
 try {
   await db.initDb();
 } catch (err) {
+  if (err?.code === "PLATFORM_PG_REQUIRED") throw err;
   console.warn(`[facet] db init failed; installed-pack faces stay not-ready: ${err?.message ?? err}`);
 }
 

@@ -12,7 +12,12 @@
 // 3. **`history_from` 是一等字段**。3 天窗口意味着首轮之前的历史永远拿不到，
 //    这个事实必须落在数据里，否则巡检面会以为库里的是全部。
 
+import { isPgHandle } from "../../../lib/platform-store.js";
+
 export function ensureKfSchema(db) {
+  // PG 基线（scripts/platform-pg-migrate.sql 的 kf schema）已幂等建表/补列，
+  // 运行时不重放 SQLite DDL/PRAGMA。
+  if (isPgHandle(db)) return;
   db.exec(`
     CREATE TABLE IF NOT EXISTS kf_cursor (
       id              TEXT PRIMARY KEY,
@@ -166,10 +171,10 @@ export function writeKfCursor(db, state) {
      VALUES(?,?,?,?,?,?,?,?)
      ON CONFLICT(id) DO UPDATE SET
        cursor          = excluded.cursor,
-       last_checked_at = MAX(kf_cursor.last_checked_at, excluded.last_checked_at),
-       last_msg_at     = MAX(kf_cursor.last_msg_at, excluded.last_msg_at),
-       last_success_at = MAX(kf_cursor.last_success_at, excluded.last_success_at),
-       history_from    = MAX(kf_cursor.history_from, excluded.history_from),
+       last_checked_at = CASE WHEN excluded.last_checked_at > kf_cursor.last_checked_at THEN excluded.last_checked_at ELSE kf_cursor.last_checked_at END,
+       last_msg_at     = CASE WHEN excluded.last_msg_at > kf_cursor.last_msg_at THEN excluded.last_msg_at ELSE kf_cursor.last_msg_at END,
+       last_success_at = CASE WHEN excluded.last_success_at > kf_cursor.last_success_at THEN excluded.last_success_at ELSE kf_cursor.last_success_at END,
+       history_from    = CASE WHEN excluded.history_from > kf_cursor.history_from THEN excluded.history_from ELSE kf_cursor.history_from END,
        truncations     = kf_cursor.truncations + excluded.truncations,
        updated_at      = excluded.updated_at`,
   ).run(

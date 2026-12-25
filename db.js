@@ -2330,14 +2330,12 @@ function latestVersion() {
 //
 // Three states, same discipline as the chain probes: **判不出不是通过**.
 //   · a PG URL is set              → backend "pg", URL passed through verbatim
-//   · no PG URL                    → backend "sqlite" + a reason that NAMES the
-//                                    missing variable (a silent fallback is how
-//                                    "why is prod still on SQLite" becomes
-//                                    unanswerable)
+//   · test fixture only            → backend "sqlite" + a named test-mode reason
+//                                    (NODE_TEST_CONTEXT / PLATFORM_ALLOW_SQLITE_TESTS=1)
+//   · runtime without a PG URL     → backend "error" (no SQLite fallback; fail closed)
 //   · claims pg but has no URL     → backend "error" (refuse to guess)
 //
-// `DB_BACKEND` is the deliberate override: `sqlite` is the rollback switch for
-// a migration that goes wrong, and it must beat a present URL.
+// 2026-12-26 用户裁决：本地/运行时全部 PostgreSQL，SQLite 只保留为测试夹具/迁移源。
 // 兼容旧测试/调用方的环境变量名（新解析器在 lib/platform-pg-url.js 里，
 // PLATFORM_PG_URI / PLATFORM_PG_URL / PG_URL 优先，旧 DAAS_/FD_OPEN_DATA_MCP_/
 // PG_DATABASE_URL 继续认）。
@@ -2374,10 +2372,14 @@ export async function initDb() {
   if (backend.backend === "error") {
     // Refusing is the point: a deployment that asked for PG and got SQLite is
     // the failure mode nobody notices until the data is in the wrong place.
+    // 2026-12-26: local/runtime no longer falls back to SQLite; surface the
+    // actionable message and stop instead of serving a degraded empty UI.
     dbReady = false;
     db = null;
-    console.error(`[db] ${backend.reason}`);
-    return;
+    const err = new Error(`[db] ${backend.reason}`);
+    err.code = "PLATFORM_PG_REQUIRED";
+    console.error(`[db] fatal: ${backend.reason}`);
+    throw err;
   }
   if (backend.backend === "sqlite") {
     // Named, not silent. This is the line an operator greps when asking

@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node scripts/start.js",
+    "local:pg:init": "node scripts/local-pg-init.mjs",
     "gateway": "node gateway/index.js",
     "start:electron": "electron .",
     "predist": "node scripts/check-bundle-credentials.mjs && node scripts/check-plugin-supply.mjs && node scripts/check-curation-evidence.mjs && node scripts/bake-bundles.mjs && node scripts/fetch-build-icon.js && node scripts/build-node.js && node scripts/install-dsh-matrix.mjs && node scripts/verify-bundle.js",

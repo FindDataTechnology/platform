@@ -808,6 +808,87 @@ CREATE TABLE IF NOT EXISTS main.knowledge_fts_v2 (
   title TEXT
 );
 
+
+-- ── schema: kf（微信客服归档通道；server/archive/kf/db.js）──────────────
+CREATE SCHEMA IF NOT EXISTS kf;
+CREATE TABLE IF NOT EXISTS kf.kf_cursor (
+  id TEXT PRIMARY KEY,
+  cursor TEXT NOT NULL DEFAULT '',
+  last_checked_at BIGINT NOT NULL DEFAULT 0,
+  last_msg_at BIGINT NOT NULL DEFAULT 0,
+  last_success_at BIGINT NOT NULL DEFAULT 0,
+  history_from BIGINT NOT NULL DEFAULT 0,
+  truncations BIGINT NOT NULL DEFAULT 0,
+  updated_at BIGINT NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS kf.kf_conversation (
+  conversation_id TEXT PRIMARY KEY,
+  open_kfid TEXT NOT NULL DEFAULT '',
+  external_userid TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL DEFAULT '',
+  first_msg_at BIGINT,
+  last_msg_at BIGINT,
+  msg_count BIGINT NOT NULL DEFAULT 0,
+  updated_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_kf_conv_last ON kf.kf_conversation(last_msg_at DESC);
+CREATE TABLE IF NOT EXISTS kf.kf_message (
+  id TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL,
+  msg_id TEXT NOT NULL,
+  open_kfid TEXT NOT NULL DEFAULT '',
+  external_userid TEXT NOT NULL DEFAULT '',
+  servicer_userid TEXT NOT NULL DEFAULT '',
+  sent_at BIGINT NOT NULL,
+  origin TEXT NOT NULL DEFAULT 'unknown',
+  msg_type TEXT NOT NULL DEFAULT 'unknown',
+  text TEXT NOT NULL DEFAULT '',
+  media_id TEXT,
+  media_type TEXT,
+  event_type TEXT,
+  raw_json TEXT,
+  ingested_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_kf_msg_conv ON kf.kf_message(conversation_id, sent_at);
+CREATE INDEX IF NOT EXISTS idx_kf_msg_sent ON kf.kf_message(sent_at DESC);
+CREATE TABLE IF NOT EXISTS kf.kf_customer (
+  external_userid TEXT PRIMARY KEY,
+  nickname TEXT NOT NULL DEFAULT '',
+  avatar TEXT NOT NULL DEFAULT '',
+  gender BIGINT NOT NULL DEFAULT 0,
+  unionid TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL DEFAULT 'pending',
+  attempts BIGINT NOT NULL DEFAULT 0,
+  last_error TEXT,
+  fetched_at BIGINT NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_kf_customer_state ON kf.kf_customer(state);
+CREATE TABLE IF NOT EXISTS kf.kf_media (
+  id TEXT PRIMARY KEY,
+  message_id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  media_id TEXT NOT NULL,
+  media_type TEXT NOT NULL DEFAULT 'unknown',
+  bytes BIGINT NOT NULL DEFAULT 0,
+  path TEXT,
+  state TEXT NOT NULL DEFAULT 'pending',
+  attempts BIGINT NOT NULL DEFAULT 0,
+  last_error TEXT,
+  updated_at BIGINT NOT NULL,
+  kind TEXT,
+  extract_state TEXT NOT NULL DEFAULT '',
+  extract_error TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_kf_media_state ON kf.kf_media(state);
+CREATE TABLE IF NOT EXISTS kf.kf_attachment_text (
+  message_id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL DEFAULT 'unknown',
+  text TEXT NOT NULL,
+  chars BIGINT NOT NULL DEFAULT 0,
+  truncated BIGINT NOT NULL DEFAULT 0,
+  updated_at BIGINT NOT NULL
+);
+
 -- ── schema: trace ──────────────────────────────────────────────
 CREATE SCHEMA IF NOT EXISTS trace;
 CREATE TABLE IF NOT EXISTS trace.trace_events (

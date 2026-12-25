@@ -173,6 +173,9 @@ export default defineConfig({
           PLATFORM_MCP_HOTSWAP: process.env.PLATFORM_MCP_HOTSWAP || "0",
             PORT: String(E2E_PORT),
             HOST: "127.0.0.1",
+            // 2026-12-26: local FACET/Platform is PostgreSQL-only; Playwright's
+            // hermetic SQLite fixtures opt in explicitly (never a runtime default).
+            PLATFORM_ALLOW_SQLITE_TESTS: "1",
             // knowledge-standalone-deploy 2.1: the in-process knowledge mount is
             // off by default; the e2e server IS the in-process topology, so the
             // suite must open the migration-window switch (library-page's

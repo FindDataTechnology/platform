@@ -15,6 +15,7 @@ import fs from "node:fs";
 import { storeDir } from "../../paths.js";
 import { credentialFindings, v1FormatFindings } from "../blueprint-validate.js";
 import { openPlatformStore, isPgHandle } from "../../lib/platform-store.js";
+import { sqliteTestMode } from "../../lib/platform-pg-url.js";
 
 export const BLUEPRINT_STATUSES = ["draft", "approved", "cast"];
 
@@ -42,15 +43,19 @@ function assertStorable(content) {
   }
 }
 
-export function createBlueprintDatabase({ file } = {}) {
+export function createBlueprintDatabase({ file, allowSqliteFile = false } = {}) {
   const dbPath = file || path.join(storeDir("data"), "blueprints.db");
 
-  // 显式 file 是测试夹具：直接开 SQLite；否则 PG-first（blueprints schema）。
+  // 2026-12-26: 本地/运行时 PG-only。显式 file 只有在测试夹具模式
+  // （NODE_TEST_CONTEXT / PLATFORM_ALLOW_SQLITE_TESTS=1）或离线迁移调用显式
+  // 声明 allowSqliteFile 时才直接开 SQLite；否则仍走 platform PG。
+  const testFixture = Boolean(file) && (
+    allowSqliteFile
+    || (sqliteTestMode(process.env) && String(process.env.PLATFORM_ALLOW_PG_IN_TESTS ?? "") !== "1")
+  );
   const dir = path.dirname(dbPath);
-  if (file) {
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  }
-  const store = file
+  if (testFixture && !fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const store = testFixture
     ? { db: new Database(dbPath), backend: "sqlite" }
     : openPlatformStore({ kind: "blueprints", sqlitePath: dbPath });
   const db = store.db;

@@ -11,23 +11,36 @@
 ## Highlights
 
 - **Streaming agent chat** — chain of thought, tool calls, and skill execution rendered in real time; per-conversation model and agent selection.
-- **Document RAG on a local index** — bring PDF / Markdown / plain-text files or web URLs; answers are grounded in your corpus. All data stays in local SQLite.
+- **Document RAG on a local index** — bring PDF / Markdown / plain-text files or web URLs; answers are grounded in your corpus. Platform state persists in your local PostgreSQL instance (one PostgreSQL, isolated by role + database + schema).
 - **MCP extensibility** — connect MCP servers with zero code changes; an extension marketplace can wire into a self-hosted [mcp-gateway-registry](https://github.com/agentic-community/mcp-gateway-registry).
 - **Agents, packs, and scheduled work** — agent/app catalog with cloud refresh, versioned vertical packs, cron jobs with notifications.
 - **Bot channels** — WeCom, Feishu, Telegram, and WeChat Official Account bots with verified webhooks and per-(bot, chat) sessions.
 - **Session sharing** — public read-only `/share/:token` views.
 - **One product, several surfaces** — web, Electron desktop (macOS / Windows), and a WeChat mini-program, all speaking the same WS/REST contracts.
-- **Local-first, always runs** — one command boots the whole thing; every optional component degrades gracefully instead of blocking startup. Keys and tokens stay server-side.
+- **Local-first, always runs** — one command boots the whole thing once PostgreSQL is configured; optional components degrade gracefully instead of blocking startup. Keys and tokens stay server-side.
 
 ## Quick start
 
+PostgreSQL 16+ (with `pg_trgm` / `pgvector` available) is required for local
+state — SQLite is no longer a runtime fallback. Keep one PostgreSQL instance on
+the machine; services share it through role + database + schema isolation.
+
 ```bash
-npm install        # backend deps + builds web/dist
-npm start          # http://localhost:3000 (headless launcher)
-npm run web:dev    # Vite dev server :5173 with HMR (backend must also run on :3000)
+npm install             # backend deps + builds web/dist
+# Then in .env set PLATFORM_PG_URI=postgresql://platform:<password>@127.0.0.1:5432/platform
+npm run local:pg:init   # idempotent: pg_trgm + platform-pg-migrate.sql schemas
+npm start               # http://localhost:3000 (headless launcher)
+npm run web:dev         # Vite dev server :5173 with HMR (backend must also run on :3000)
 ```
 
-`npm start` runs the headless launcher (`scripts/start.js`), which supervises a single child process — `server.js` — handling `.env` loading, health checks, restart-on-crash, and log capture. LLM routing is handled natively by the bundled `dsh-llm` plugin (`settings.yaml` + `.credentials.yaml` hot-reload) and SaaS connectors by `dsh-mcp-client`, so the project bundles and deploys no additional gateway or proxy service.
+If no PostgreSQL URL is configured, `npm start` / Electron / `facet/index.js`
+fail fast with an actionable message and create no `.db` file. Fresh database?
+`npm run local:pg:init -- --admin-url postgresql://postgres@127.0.0.1:5432/postgres`
+can provision the target role/database first; SQLite is only kept for offline
+import (`scripts/sqlite-to-pg-import.mjs`) and hermetic tests
+(`NODE_TEST_CONTEXT` / `PLATFORM_ALLOW_SQLITE_TESTS=1`).
+
+`npm start` runs the headless launcher (`scripts/start.js`), which supervises a single child process — `server.js` — handling `.env` loading, PostgreSQL preflight/bootstrap, health checks, restart-on-crash, and log capture. LLM routing is handled natively by the bundled `dsh-llm` plugin (`settings.yaml` + `.credentials.yaml` hot-reload) and SaaS connectors by `dsh-mcp-client`, so the project bundles and deploys no additional gateway or proxy service.
 
 > Running `node server.js` directly also works, but skips the supervisor's config injection and supervision. Use `npm start` for day-to-day work.
 
@@ -48,7 +61,8 @@ Everything sensitive lives in **`.env`** and **`mcp.json`** (both gitignored; te
 | `DEFAULT_MODEL` | Default chat model (must be one of the model ids declared in `dsh-profile.js`). |
 | `ASSISTANT_NAME` | Display name of the built-in agent persona (default "Platform"). |
 | `PORT` / `HOST` | Bind address (default `3000` / `localhost`). |
-| `PLATFORM_DATA_DIR` | Root for all on-disk stores (SQLite, sessions, cron). |
+| `PLATFORM_DATA_DIR` | Root for local non-DB files (uploads, resources, sessions, logs); persistent state lives in PostgreSQL. |
+| `PLATFORM_PG_URI` | Local/shared PostgreSQL URL (`postgresql://platform:<password>@127.0.0.1:5432/platform`). Required at runtime; no SQLite fallback. |
 | `RESOURCES_STORAGE_PATH` | Override for the resource library's store dir (default `PLATFORM_DATA_DIR/resources-store`). |
 | `RESOURCE_MAX_FILE_BYTES` | Per-file byte cap for saved resources (default 20MB); lower it to match a client platform's download limit. |
 | `AUTH_MODE` | Login mode: unset for open access, `forward_auth` for trusted proxy headers, or `logto` for Logto OIDC login. |
@@ -98,15 +112,15 @@ Organization names become groups; role names from `organization_roles` are added
 
 A cloud deployment puts each user in a separate **cell**: one `server.js` process, its own dsh runtime, its own data directory. No mutable state crosses cells, so isolation comes from the process boundary rather than from multi-tenant logic inside the app; the desktop app and `npm start` are the single-cell form of the same thing.
 
-The per-cell env matrix (`PLATFORM_DATA_DIR`, `DSH_HOME`, `MCP_CONFIG_PATH`, `PORT`, `HOST`, `AUTH_MODE=forward_auth`, `CLOUD_MODE=1`, `CELL_GATEWAY_SECRET`) and the two hard rules — bind loopback only, and keep cell data on local disk because every store is SQLite + WAL and SQLite over NFS corrupts — are documented in the "Hosted cells" section of `.env.example`, together with a complete two-cell worked example.
+The per-cell env matrix (`PLATFORM_DATA_DIR`, `DSH_HOME`, `MCP_CONFIG_PATH`, `PORT`, `HOST`, `AUTH_MODE=forward_auth`, `CLOUD_MODE=1`, `CELL_GATEWAY_SECRET`) and the two hard rules — bind loopback only, and keep cell artifacts on local disk / persistent volume (never on NFS) — are documented in the "Hosted cells" section of `.env.example`, together with a complete two-cell worked example. Hosted cells use PostgreSQL per-cell schemas (`cell_<id>_*`) on the same database.
 
 ## Architecture
 
 - **`server.js`** — Express + WebSocket orchestrator; spawns dsh, translates events, broadcasts to clients.
 - **`dsh-bridge.js`** — dsh runtime bridge (stdio JSON-RPC child process).
 - **`dsh-profile.js`** — writes dsh profile (`settings.yaml`, MCP patch, skills patch).
-- **`documents.js`** — first-party document RAG (LlamaIndex.TS + PageIndex + SQLite).
-- **`chat-history.js`** — read-only chat persistence (mirrors each turn to SQLite).
+- **`documents.js`** — first-party document RAG (LlamaIndex.TS + PageIndex + PostgreSQL-backed document index).
+- **`chat-history.js`** — read-only chat persistence (mirrors each turn to PostgreSQL).
 - **`cell-memory.js`** — cell-side memory federation client for fd-memory (Yongyi). The shared memory toolkit has been sunk into the `@finddatatechnology/yongyi-client` npm package; this repo consumes it as an SDK.
 - **`resources.js`** — first-party resource library: charts generated in chat are captured automatically (```echarts fences) and users can save workspace files; bytes live under `resources-store/` and are served read-only via `/api/files?root=resources`.
 - **`server/routes/external-services.js`** — `/external/:appId` reverse proxy for catalog `external-service` apps. **Tokens stay server-side.**
@@ -212,7 +226,7 @@ Download installers from the [download band on the product page](https://www.fin
 Platform runs on **DeepSeek Harness (dsh)**, a subprocess runtime that executes the dsh CLI via stdio JSON-RPC.
 
 - **Core change:** migrated from `@earendil-works/pi-coding-agent SDK` to dsh.
-- **Session model:** dsh persists sessions on disk; memory no longer keeps messages (`buildSessionContext()` returns empty), so `chat-history.js` reads from SQLite.
+- **Session model:** dsh persists sessions on disk; memory no longer keeps messages (`buildSessionContext()` returns empty), so `chat-history.js` reads the PostgreSQL chat ledger.
 - **MCP integration:** `dsh-mcp-client` plugin auto-allows all declared tools; no manual allowlist needed.
 - **Model switching:** dsh locks the model at `initialize`; switching requires restarting the session (`dshBridge.restart`).
 

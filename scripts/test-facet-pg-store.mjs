@@ -33,8 +33,17 @@ test("facetPgUrl 测试护栏下默认不连 PG", () => {
   assert.equal(facetPgUrl(env), null);
 });
 
-test("facetPgUrl 显式 sqlite 止血阀压过平台回退", () => {
+test("facetPgUrl 运行时忽略 FACET_STORE_BACKEND=sqlite（SQLite 已从运行时移除）", () => {
   const env = { PLATFORM_PG_URI: PLATFORM, FACET_STORE_BACKEND: "sqlite" };
+  assert.equal(facetPgUrl(env), PLATFORM);
+});
+
+test("facetPgUrl 测试夹具模式下 FACET_STORE_BACKEND=sqlite 才生效", () => {
+  const env = {
+    PLATFORM_PG_URI: PLATFORM,
+    FACET_STORE_BACKEND: "sqlite",
+    NODE_TEST_CONTEXT: "1",
+  };
   assert.equal(facetPgUrl(env), null);
 });
 
@@ -49,6 +58,11 @@ test("packs 全局 cells/packs.db 落 main_cells_packs", () => {
 
 test("packs 全局 data/packs.db 落 main_packs", () => {
   assert.equal(platformFacetSchema("packs", "/data/data/packs.db", {}), "main_packs");
+});
+
+test("platformFacetSchema threads 落独立 threads schema，不与 main.thread_messages 冲突", () => {
+  assert.equal(platformFacetSchema("threads", "/data/threads.db", {}), "threads");
+  assert.equal(platformFacetSchema("threads", "/data/threads.db", { CELL_ID: "abc" }), "cell_abc_threads");
 });
 
 test("fleets cell 落 cell_<id>_fleets，全局落 fleets", () => {

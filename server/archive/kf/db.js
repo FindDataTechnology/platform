@@ -16,17 +16,30 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { storeDir } from "../../../paths.js";
+import { openPlatformStore } from "../../../lib/platform-store.js";
+import { sqliteTestMode } from "../../../lib/platform-pg-url.js";
 import { ensureKfSchema } from "./store.js";
 
 let kfDb = null;
 
-export function createKfDatabase({ file } = {}) {
-  const dbPath = file || process.env.KF_DB || path.join(storeDir("data"), "kf.db");
-  const dir = path.dirname(dbPath);
-  mkdirSync(dir, { recursive: true });
-  const db = new DatabaseSync(dbPath);
-  ensureKfSchema(db);
-  return db;
+export function createKfDatabase({ file, allowSqliteFile = false } = {}) {
+  const explicitFile = file || process.env.KF_DB || null;
+  const dbPath = explicitFile || path.join(storeDir("data"), "kf.db");
+  // 2026-12-26: 本地/运行时 PG-only；显式 file 仅测试夹具或离线工具声明
+  // allowSqliteFile 时为 SQLite，其余走 platform PG `kf` schema。
+  const testFixture = Boolean(explicitFile) && (
+    allowSqliteFile
+    || (sqliteTestMode(process.env) && String(process.env.PLATFORM_ALLOW_PG_IN_TESTS ?? "") !== "1")
+  );
+  if (testFixture) {
+    mkdirSync(path.dirname(dbPath), { recursive: true });
+    const db = new DatabaseSync(dbPath);
+    ensureKfSchema(db);
+    return db;
+  }
+  const store = openPlatformStore({ kind: "kf", sqlitePath: dbPath });
+  if (store.backend === "sqlite") ensureKfSchema(store.db);
+  return store.db;
 }
 
 export function getKfDatabase() {

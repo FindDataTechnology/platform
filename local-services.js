@@ -15,6 +15,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Supervisor } from "./supervisor/lifecycle.js";
 import { runFirstRun } from "./bootstrap/first-run.js";
+import { ensurePlatformPgReady } from "./lib/platform-pg-bootstrap.js";
 
 // Load .env with override so PROJECT config wins over inherited shell env.
 // (server.js stays no-override: the supervisor injects resolved config into its
@@ -67,6 +68,10 @@ export async function main() {
   });
 
   const agentEnv = buildAgentEnv(env);
+
+  // 2026-12-26: local FACET/Platform is PostgreSQL-only. Fail fast with an
+  // actionable message before spawning anything; never fall back to SQLite.
+  await ensurePlatformPgReady({ env: agentEnv });
 
   // server.js pins to PORT (default 3000) — the Vite dev proxy (:5173 -> :3000)
   // and the WS client (ws://localhost:3000) expect it, so a conflict here is a

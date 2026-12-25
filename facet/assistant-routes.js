@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { openTideReadDb, tideReadTarget } from "./tide-read-db.js";
 
 export const DEFAULT_ASSISTANT_MODEL = "deepseek-v4.1-flash";
 export const DEFAULT_PROVIDER_FILE = path.join(os.homedir(), ".facet", "llm-providers.json");
@@ -174,14 +175,20 @@ export function buildAssistantContext({ slots = null, metrics = null, retro = nu
   return lines.join("\n");
 }
 
-/** 从 ~/.facet/tide.db 的 tide_retro_snapshots 读日桶（与塔台 /api/tide/retro 同源）。 */
+/** 从 Tide 台账的 tide_retro_snapshots 读日桶（PG-first；与塔台 /api/tide/retro 同源）。 */
 export function readRetroFromDb(dbFile, days = 7, { fileExists = existsSync, requireImpl = createRequire(import.meta.url) } = {}) {
   const lim = Math.max(1, Math.min(30, Number.parseInt(String(days), 10) || 7));
-  if (!dbFile || !fileExists(dbFile)) return { ok: true, days: lim, bucket: null, metrics: {}, closing_tags_top: [], top_block_reasons: [], buckets: [], empty: "tide_db_missing" };
-  let db = null;
+  const target = dbFile ? tideReadTarget(dbFile) : null;
+  if (!dbFile || (target?.backend !== "pg" && !fileExists(dbFile))) {
+    return { ok: true, days: lim, bucket: null, metrics: {}, closing_tags_top: [], top_block_reasons: [], buckets: [], empty: "tide_db_missing" };
+  }
+  let opened = null;
   try {
+    // PG-first via the shared tide ledger opener (openTideReadDb); explicit
+    // temp/sqlite fixtures still work through the same opener.
     const Database = requireImpl("better-sqlite3");
-    db = new Database(dbFile, { readonly: true, fileMustExist: true });
+    opened = openTideReadDb(dbFile, { openDatabase: Database });
+    const db = opened.db;
     const rows = db.prepare("SELECT bucket, taken_at AS takenAt, payload FROM tide_retro_snapshots ORDER BY bucket DESC LIMIT ?").all(lim);
     const buckets = rows
       .map((r) => {
@@ -209,7 +216,7 @@ export function readRetroFromDb(dbFile, days = 7, { fileExists = existsSync, req
   } catch (err) {
     return { ok: false, error: "retro_unreadable", detail: String(err?.message ?? err).slice(0, 160), buckets: [] };
   } finally {
-    try { db?.close(); } catch { /* ignore */ }
+    try { opened?.close?.(); } catch { /* ignore */ }
   }
 }
 
