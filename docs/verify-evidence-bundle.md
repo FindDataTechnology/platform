@@ -1,0 +1,195 @@
+# Verify Evidence Bundle（验收证据包）
+
+> schema：`verify-evidence-bundle/1`（清单） + `verify-evidence-customer/1`（客户投影）
+> 代码：`lib/verify-evidence-bundle.js`、`scripts/verify-evidence-bundle.mjs`、`schemas/verify-evidence-bundle-1.schema.json`、`facet/tide-overview-routes.js`
+> 首份样板包：[`docs/verify-evidence-bundles/zhiyu-mobile-recording-minutes-20261226/`](verify-evidence-bundles/zhiyu-mobile-recording-minutes-20261226/)
+
+## 为什么要有它
+
+验证岗已经会把截图/录屏落到 `FACET_EVIDENCE_DIR`，看板也能看单张图；但“一次验证的完整交代”还散落在
+回复、测试输出、截图和口头说明里。这个 bundle 把一次验证收成一个**可校验、可复现、可脱敏展示**的目录：
+
+- **钉死对象**：commit、环境、时间、验证人、verdict 都在清单里，不漂浮。
+- **诚实标注**：每个场景必须声明 `evidenceMode`（`real` / `mock` / `mixed`）；`mock` 与 `mixed` 必须写 `note` 说明哪些是真的、哪些是假的。
+- **字节可验**：每个 artifact 钉 `sha256` + `bytes`；复核时重新哈希，文件缺失/被改/路径越界一律失败。
+- **客户视图是显式投影**：只输出 `customerView.scenarioIds` 里且 `result=pass` 的场景，只输出 `visibility="customer"` 的 artifact；步骤、commit、内部 trace 都不进客户投影；发布前再扫描邮箱/令牌/JWT 等敏感串，命中即拒绝。
+
+> 注意：本 schema 叫 `verify-evidence-bundle/1`，与 FACET 内核 run-card 用的 `evidence-bundle/1`（`candidate/evidence-bundle-1.schema.json`）不是同一个东西，不要混用。
+
+## 目录结构
+
+```
+<change>-<date>/
+  spec.json                 # 编写用的输入（可选提交；bundle build 吃它）
+  bundle.json               # 正式清单 verify-evidence-bundle/1（提交）
+  summary.md                # 人读摘要（提交）
+  customer-view.json        # 可选：客户投影（visible=true 才有）
+  customer-view.html        # 可选：自包含客户展示页（相对路径引用截图，本地直接打开即可）
+  shots/...                 # 截图、录屏
+  traces/...                # 命令输出、请求体、日志（通常 internal）
+  repro/...                 # 复现脚本（通常 internal）
+```
+
+## 清单字段（`verify-evidence-bundle/1`）
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `schema` | 是 | 固定 `verify-evidence-bundle/1` |
+| `bundleId` | 是 | 证据包 id（唯一、可读） |
+| `changeId` | 是 | 对应 Tide change / 工作项 |
+| `taskId` / `storyId` | 否 | 对应任务 / 蓝图故事 |
+| `title` | 是 | 验证主题 |
+| `commit` | 是 | 7–40 位 git sha |
+| `branch` / `ciRunId` | 否 | 分支、CI run |
+| `environment` | 是 | `{name, kind: local\|staging\|production\|ci, ...}` |
+| `executedAt` | 是 | ISO 时间（建议带时区） |
+| `verifier` | 是 | 验证人 / 角色 |
+| `verdict` | 是 | `pass \| fail \| blocked` |
+| `summary` | 是 | 一句话结论 |
+| `checks` | 否 | `[{name, status, command?, detail?}]`，`status: pass\|fail\|blocked\|skipped` |
+| `scenarios` | 是 | 至少 1 个，见下 |
+| `redactions` | 否 | 脱敏说明（**会进客户投影**，文字本身也不能含邮箱/令牌） |
+| `customerView` | 否 | `{visible, title, summary, highlights[], scenarioIds[]}`；`visible=true` 时必须给 title/summary/highlights/scenarioIds |
+| `repro` | 是 | `{commands: [...], notes?}`，至少一条命令 |
+
+### 场景（scenario）
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `id` / `title` | 是 | 场景标识与标题；`customerTitle` 可选，为客户视图展示名 |
+| `result` | 是 | `pass \| fail \| blocked \| skipped` |
+| `evidenceMode` | 是 | `real \| mock \| mixed`；`mock`/`mixed` 必须有 `note` |
+| `note` | 视情况 | 说明真实/模拟分层（mock/mixed 必填） |
+| `steps` | 是 | 非空字符串数组（内部步骤，不进客户视图） |
+| `expected` / `actual` | 是 | 预期与实际（客户视图也展示） |
+| `artifacts` | 是 | `pass`/`fail` 场景至少 1 个 artifact |
+
+### Artifact
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `id` | 是 | 场景内唯一 |
+| `kind` | 是 | `screenshot \| video \| trace \| log \| doc \| other` |
+| `path` | 是 | 相对 bundle 目录的安全路径（禁止 `..`、绝对路径、反斜杠） |
+| `sha256` / `bytes` | 是 | 文件内容的 sha256（hex）与字节数，校验时重算 |
+| `caption` | 是 | 说明文字 |
+| `visibility` | 是 | `internal \| customer`（默认 internal；客户视图只留 customer） |
+| `redacted` | 否 | 是否已脱敏 |
+
+`customerView` 额外约束：`scenarioIds` 引用的场景必须存在且 `result=pass`；至少有一个 `visibility="customer"` 的 artifact；`buildCustomerView` 会丢掉 `steps`、`commit` 等内部字段。
+
+## 客户投影（`verify-evidence-customer/1`）
+
+```json
+{
+  "schema": "verify-evidence-customer/1",
+  "bundleId": "...",
+  "title": "...",
+  "outcome": "pass",
+  "outcomeLabel": "已通过验收",
+  "summary": "...",
+  "highlights": ["..."],
+  "verifiedAt": "...",
+  "environment": "...",
+  "scenarios": [
+    {
+      "id": "ui-flow",
+      "title": "...",
+      "result": "pass",
+      "evidenceMode": "mixed",
+      "note": "...",
+      "expected": "...",
+      "actual": "...",
+      "artifacts": [
+        { "id": "shot-01", "kind": "screenshot", "caption": "...", "url": "shots/01-....png", "sha256": "...", "bytes": 22396 }
+      ]
+    }
+  ],
+  "redactions": ["..."]
+}
+```
+
+客户安全扫描（`validateCustomerView`）会拒绝出现以下任一模式的值：email、`Bearer ...`、`sk-...`、
+JWT（`eyJ...`）、GitHub token（`ghp_...` 等）。命中时 `build` 直接失败，路由返回 `409 customer_view_unsafe`。
+
+## CLI
+
+```sh
+# 1) 从 spec 构建：复制 artifact、算 sha256/bytes、写 bundle.json/summary.md/customer-view.*
+node scripts/verify-evidence-bundle.mjs build --spec <spec.json> --out <bundle dir>
+
+# 2) 校验结构 + 重新哈希磁盘文件
+node scripts/verify-evidence-bundle.mjs validate <bundle.json> [--root <dir>]
+
+# 3) 只重出客户投影（默认覆盖 bundle 同目录的 customer-view.json/.html）
+node scripts/verify-evidence-bundle.mjs customer <bundle.json> [--out-json <file>] [--out-html <file>]
+```
+
+`spec.json` 的 schema 是 `verify-evidence-bundle-spec/1`：artifact 的 `src` 是源文件（相对 spec 目录或绝对路径），
+`file` 是 bundle 内落点（缺省 screenshot→`shots/<id><ext>`、video→`clips/`、其他→`traces/`）；`src` 与落点相同则跳过复制
+（方便直接维护已提交的 bundle 目录）。`build` 先做结构校验、再做完整性校验，最后才写文件；客户投影不安全会直接抛错、不落盘发布。
+
+退出码：`0` 成功；`1` 校验/完整性/安全校验失败或用法错误。
+
+## 看板读面：`GET /api/tide/evidence-bundle`
+
+```
+GET /api/tide/evidence-bundle?path=<相对 FACET_EVIDENCE_DIR 的 bundle.json 路径>
+```
+
+沿用 `/api/tide/evidence` 的 `authFail` 鉴权缝；其中 `evidenceRoot` 与 `/api/tide/evidence` 相同（`defaultEvidenceRoot()` / `FACET_EVIDENCE_DIR`）。
+
+成功返回（不返回原始 manifest）：
+
+```json
+{
+  "ok": true,
+  "bundle": { "bundleId": "...", "changeId": "...", "title": "...", "commit": "...", "verdict": "pass", "executedAt": "...", "environment": {...}, "scenarios": 3, "artifacts": 9 },
+  "customerView": { "schema": "verify-evidence-customer/1", "...": "..." }
+}
+```
+
+客户视图里的 artifact `url` 是 `/api/tide/evidence?path=<相对 evidence root 的路径>`（已 URL 编码），可直接取图/视频/trace；
+`/api/tide/evidence` 在原有 png/jpg/jpeg/webp/gif/mp4/json 之外补了 `.txt` / `.log` / `.md`（`text/plain; charset=utf-8`）。
+
+失败码（全部 fail-closed）：
+
+| 状态 | `error.reason` | 触发 |
+| --- | --- | --- |
+| 400 | `path_required` / `path_escapes_evidence_root` | 缺 `path`；路径逃出 evidence root |
+| 415 | `bundle_manifest_must_be_json` | 路径不是 `.json` |
+| 404 | `evidence_missing` | 清单文件不存在 |
+| 422 | `invalid_verify_evidence_bundle` | JSON 非法或结构校验失败（`error.details` 列错误） |
+| 409 | `artifact_integrity_failed` | artifact 缺失、大小或 sha256 不匹配、相对路径越界 |
+| 404 | `customer_view_unavailable` | `customerView.visible !== true` |
+| 409 | `customer_view_unsafe` | 客户投影扫描到邮箱/令牌等敏感串 |
+| 503 | `evidence_root_unset` | evidence root 未配置 |
+
+`Cache-Control: no-store`；成功返回的 `customerView.scenarios[].artifacts[].url` 可再经 `/api/tide/evidence` 读取文件字节。
+
+## 首份样板包
+
+[`docs/verify-evidence-bundles/zhiyu-mobile-recording-minutes-20261226/`](verify-evidence-bundles/zhiyu-mobile-recording-minutes-20261226/)
+
+- 对应功能提交：`b54cdb4d4d0241897ddd105b5eeb52227400a8c9`（知语手机端录音转写与 AI 纪要进话题）。
+- 三个场景：
+  1. `ui-flow`（`evidenceMode: mixed`，**客户可见**）：真实 Expo Web 导出包 + Chrome 390×844 + 假麦克风点击长录音、暂停实时字幕、AI 纪要、编辑后送入话题；`/api/**` 由 `page.route` mock；4 张截图 `visibility=customer`。
+  2. `http-e2e`（`evidenceMode: mock`，内部）：真实平台 voice 路由 + 真实 zhiyu gateway 入话题，LLM 走测试进程内 OpenAI 兼容 mock lane；`traces/http-e2e.txt` 为 3/3 实测输出。
+  3. `checks`（`evidenceMode: real`，内部）：纪要单测 11/11、gateway 入站 3/3、App 单测 163/163、typecheck exit 0、证据包及既有证据路由测试 14/14；`traces/checks.txt` 保留真实输出与退出码。
+- 直接看客户视图：用浏览器打开该目录下 `customer-view.html`（相对路径引用 `shots/`，无需服务）；或跑 `node scripts/verify-evidence-bundle.mjs validate .../bundle.json` 复核 9 个 artifact 的 sha256。
+- 看板读面实测（把 evidence root 指到 docs 父目录即可，不需要复制）：
+  ```sh
+  node scripts/verify-evidence-bundle-smoke.mjs --root docs/verify-evidence-bundles \
+    --path zhiyu-mobile-recording-minutes-20261226/bundle.json
+  ```
+  对真实样板包用 `GET /api/tide/evidence-bundle?path=zhiyu-mobile-recording-minutes-20261226/bundle.json` 实测返回
+  `200`、`verdict=pass`、客户视图 `scenarios=1`、`artifacts=shot-01..04`，四张图经 `/api/tide/evidence` 均为 `200 image/png`
+  （smoke 输出逐张打印 status/content-type/bytes）；而把 `spec.json` 当清单请求会得到 `422 invalid_verify_evidence_bundle`
+  （2026-12-26 已在本地路由进程中验证）。
+
+## 边界（第一版明确没做的）
+
+- **尚未接入 verifier 工作流 / 合入门禁**：目前是模块 + CLI + 路由 + 样板包；要求验证岗“每次 verify 必须附 bundle”的流程改造尚未做，也不把 bundle 缺失当合并阻塞。
+- **看板还没有专门的客户视图页面**：当前可看 `customer-view.html`，或调 `/api/tide/evidence-bundle` 拿 JSON。
+- **不把 mock 当线上实测**：`evidenceMode` 字段只是忠实记录，最终是否足以支撑结论仍由 Review/验证岗按场景判断。
+- **未新增蓝图故事/未写入运行中的看板 evidence root**：样板包先落在仓库文档目录，便于审阅与版本化。
