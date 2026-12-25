@@ -35,6 +35,7 @@ import { newWidgetToken, newSiteSecret, verifyWidgetToken, hostAllowed, signGues
 import { mintDeeplink, redeemDeeplink, verifyDeeplink, isDeeplinkPurpose, DEEPLINK_PURPOSES } from "./deeplink.js";
 import { registerZhiyuImBridge, seatRefFor } from "./im-bridge.js";
 import { registerZhiyuCommAdapter } from "./comm-adapter.js";
+import { registerZhiyuTopics } from "./topics.js";
 import { registerZhiyuCaptureIngest } from "./capture-ingest.js";
 import { registerMeetingAgentRoutes } from "./meeting-agent-routes.js";
 import { mintLivekitToken } from "./livekit-token.js";
@@ -2938,6 +2939,17 @@ export function registerZhiyuRoutes(app, {
     store,
     secret: guestSecret || secret,
     cellOwnerOf,
+  });
+
+  // ── Topic/issue message center + OpenConnector plugins (zhiyu-topics) ──────
+  // Topics are long-lived rooms; third-party plugins (email/Slack/any
+  // OpenConnector action + inbound webhook) are edge adapters around the
+  // internal connector project. Provider credentials stay in OpenConnector.
+  registerZhiyuTopics(app, {
+    store,
+    resolveUser,
+    rejectUnauthenticated,
+    env,
   });
 
   // ── Room speech (add-room-voice-and-catalog) ──────────────────────────────

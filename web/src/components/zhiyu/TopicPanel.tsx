@@ -1,0 +1,725 @@
+// TopicPanel.tsx — 话题房间顶部的事项条 + OpenConnector 插件面板 (zhiyu-topics).
+//
+// Sits inside /zhiyu/:roomId only when room.kind === "topic". It owns status,
+// tags/refs, pinned conclusions count, and the plugin edge adapters. Provider
+// credentials stay in the internal OpenConnector service; this panel only
+// selects an Action, renders a {{variable}} input template, and records runs.
+
+import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+type TopicStatus = "open" | "resolved" | "archived";
+type Direction = "outbound" | "inbound" | "both";
+
+interface TopicMeta {
+  id: string;
+  title: string;
+  ownerEmail: string;
+  topicStatus: TopicStatus;
+  tags: string[];
+  refs: string[];
+}
+
+interface Plugin {
+  id: string;
+  roomId: string;
+  name: string;
+  provider: string;
+  actionId: string;
+  connectionName: string | null;
+  direction: Direction;
+  inputTemplate: Record<string, unknown> | null;
+  hasInboundToken: boolean;
+  enabled: boolean;
+  lastRunAt: number | null;
+  lastStatus: string | null;
+  lastDirection: "inbound" | "outbound" | null;
+  lastError: string | null;
+}
+
+interface InputSchemaProperty {
+  type?: string;
+  description?: string;
+  anyOf?: Array<{ type?: string }>;
+}
+
+interface ConnectorAction {
+  id: string;
+  service: string;
+  name?: string;
+  description?: string;
+  operationType?: string;
+  inputSchema?: {
+    type?: string;
+    properties?: Record<string, InputSchemaProperty>;
+    required?: string[];
+  };
+}
+
+interface ConnectorStatus {
+  configured: boolean;
+  baseUrl?: string;
+  reachable: boolean;
+  error?: string;
+  runtime?: string | null;
+}
+
+interface MintedInbound {
+  pluginId: string;
+  url: string;
+  token: string;
+}
+
+async function jcall<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const r = await fetch(path, {
+    method,
+    headers: body !== undefined ? { "Content-Type": "application/json" } : {},
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(data?.error ?? `HTTP ${r.status}`);
+  return data as T;
+}
+
+const PRESETS = [
+  { id: "gmail.send_email", key: "presetGmail" },
+  { id: "slack.post_message", key: "presetSlack" },
+  { id: "feishu_custom_bot.send_text_message", key: "presetFeishu" },
+  { id: "netease_mail.send_email", key: "presetNetEase" },
+];
+
+const STATUS_STYLE: Record<TopicStatus, string> = {
+  open: "bg-primary/12 text-primary",
+  resolved: "bg-status-running/15 text-status-running",
+  archived: "bg-muted text-muted-foreground",
+};
+
+function isEmailLike(key: string): boolean {
+  return /email|recipient|^to$|replyto/i.test(key);
+}
+
+function isSubjectLike(key: string): boolean {
+  return /subject|title/i.test(key);
+}
+
+function isMessageLike(key: string): boolean {
+  return /body|text|message|content|digest|description/i.test(key);
+}
+
+function prefillTemplate(action: ConnectorAction): Record<string, unknown> {
+  const props = action.inputSchema?.properties ?? {};
+  const required = action.inputSchema?.required ?? [];
+  const keys = (required.length > 0 ? required : Object.keys(props).slice(0, 5)).filter((k) => k in props || required.includes(k));
+  const out: Record<string, unknown> = {};
+  for (const key of keys) {
+    const prop = props[key] ?? {};
+    const typ = prop.type ?? prop.anyOf?.map((x) => x.type).find(Boolean) ?? "string";
+    if (typ === "array") {
+      out[key] = isEmailLike(key) ? ["{{ownerEmail}}"] : [];
+    } else if (typ === "boolean") {
+      out[key] = false;
+    } else if (typ === "number" || typ === "integer") {
+      out[key] = 0;
+    } else if (isEmailLike(key)) {
+      out[key] = "{{ownerEmail}}";
+    } else if (isSubjectLike(key)) {
+      out[key] = "[智语] {{title}}";
+    } else if (isMessageLike(key)) {
+      out[key] = "{{digest}}";
+    } else if (/channel/i.test(key)) {
+      out[key] = "C0123456789";
+    } else {
+      out[key] = key === "webhookUrl" || /url|uri|endpoint/i.test(key) ? "https://example.com/webhook" : "{{digest}}";
+    }
+  }
+  return out;
+}
+
+export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string; isOwner: boolean; refreshKey?: number }) {
+  const { t } = useTranslation();
+  const [topic, setTopic] = useState<TopicMeta | null>(null);
+  const [plugins, setPlugins] = useState<Plugin[]>([]);
+  const [conclusions, setConclusions] = useState<Array<{ seq: number; content: string }>>([]);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [connector, setConnector] = useState<ConnectorStatus | null>(null);
+  const [note, setNote] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  // Add-plugin form
+  const [presetBusy, setPresetBusy] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<ConnectorAction[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [selectedAction, setSelectedAction] = useState<ConnectorAction | null>(null);
+  const [pluginName, setPluginName] = useState("");
+  const [direction, setDirection] = useState<Direction>("outbound");
+  const [connectionName, setConnectionName] = useState("");
+  const [templateText, setTemplateText] = useState("{}");
+  const [attachBusy, setAttachBusy] = useState(false);
+  const [mintedInbound, setMintedInbound] = useState<MintedInbound | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const out = await jcall<{ topic: TopicMeta; plugins: Plugin[]; conclusions: Array<{ seq: number; content: string }> }>(
+        "GET",
+        `/api/zhiyu/topics/${encodeURIComponent(roomId)}`,
+      );
+      setTopic(out.topic);
+      setPlugins(out.plugins ?? []);
+      setConclusions(out.conclusions ?? []);
+    } catch (err) {
+      setNote({ kind: "err", text: (err as Error).message });
+    }
+  }, [roomId]);
+
+  const loadConnector = useCallback(async () => {
+    try {
+      setConnector(await jcall<ConnectorStatus>("GET", "/api/zhiyu/connectors/status"));
+    } catch {
+      setConnector(null);
+    }
+  }, []);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refreshKey is the explicit re-read trigger when a pin changes in the room page
+  useEffect(() => {
+    void load();
+  }, [load, refreshKey]);
+  useEffect(() => {
+    void loadConnector();
+  }, [loadConnector]);
+
+  const patchStatus = async (status: TopicStatus) => {
+    setBusy(`status:${status}`);
+    setNote(null);
+    try {
+      await jcall("PATCH", `/api/zhiyu/topics/${encodeURIComponent(roomId)}`, { status });
+      await load();
+      setNote({ kind: "ok", text: t("zhiyu.topics.panel.statusSaved") });
+      window.dispatchEvent(new CustomEvent("zhiyu:topics-changed"));
+    } catch (err) {
+      setNote({ kind: "err", text: (err as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const chooseAction = async (actionId: string) => {
+    setPresetBusy(actionId);
+    setNote(null);
+    try {
+      const out = await jcall<{ action: ConnectorAction }>("GET", `/api/zhiyu/connectors/actions/${encodeURIComponent(actionId)}`);
+      setSelectedAction(out.action);
+      setPluginName(out.action.service ? `${out.action.service} · ${out.action.id.split(".").pop()}` : out.action.id);
+      setTemplateText(JSON.stringify(prefillTemplate(out.action), null, 2));
+    } catch (err) {
+      setNote({ kind: "err", text: (err as Error).message });
+    } finally {
+      setPresetBusy(null);
+    }
+  };
+
+  const searchActions = async () => {
+    const q = searchQuery.trim();
+    if (!q) return;
+    setSearching(true);
+    setNote(null);
+    try {
+      const out = await jcall<{ actions: ConnectorAction[] }>(
+        "GET",
+        `/api/zhiyu/connectors/actions?q=${encodeURIComponent(q)}&limit=12`,
+      );
+      setSearchResults(out.actions ?? []);
+    } catch (err) {
+      setSearchResults([]);
+      setNote({ kind: "err", text: (err as Error).message });
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const attach = async () => {
+    if (!selectedAction) return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(templateText || "{}");
+    } catch {
+      setNote({ kind: "err", text: t("zhiyu.topics.panel.templateInvalid") });
+      return;
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      setNote({ kind: "err", text: t("zhiyu.topics.panel.templateObject") });
+      return;
+    }
+    setAttachBusy(true);
+    setNote(null);
+    try {
+      const out = await jcall<{ plugin: Plugin; inboundToken?: string; inboundUrl?: string }>(
+        "POST",
+        `/api/zhiyu/topics/${encodeURIComponent(roomId)}/plugins`,
+        {
+          name: pluginName.trim(),
+          actionId: selectedAction.id,
+          connectionName: connectionName.trim() || null,
+          direction,
+          inputTemplate: parsed,
+        },
+      );
+      setPlugins((prev) => [...prev, out.plugin]);
+      if (out.inboundToken && out.inboundUrl) {
+        setMintedInbound({ pluginId: out.plugin.id, url: out.inboundUrl, token: out.inboundToken });
+      }
+      setSelectedAction(null);
+      setSearchResults([]);
+      setSearchQuery("");
+      setPluginName("");
+      setConnectionName("");
+      setTemplateText("{}");
+      setDirection("outbound");
+      setNote({ kind: "ok", text: t("zhiyu.topics.panel.attached") });
+      window.dispatchEvent(new CustomEvent("zhiyu:topics-changed"));
+    } catch (err) {
+      setNote({ kind: "err", text: (err as Error).message });
+    } finally {
+      setAttachBusy(false);
+    }
+  };
+
+  const runPlugin = async (plugin: Plugin) => {
+    setBusy(`run:${plugin.id}`);
+    setNote(null);
+    try {
+      await jcall("POST", `/api/zhiyu/topics/${encodeURIComponent(roomId)}/plugins/${encodeURIComponent(plugin.id)}/run`, {});
+      await load();
+      setNote({ kind: "ok", text: t("zhiyu.topics.panel.runOk", { name: plugin.name }) });
+      window.dispatchEvent(new CustomEvent("zhiyu:topics-changed"));
+    } catch (err) {
+      await load();
+      setNote({ kind: "err", text: `${t("zhiyu.topics.panel.runFailed", { name: plugin.name })}: ${(err as Error).message}` });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const togglePlugin = async (plugin: Plugin) => {
+    setBusy(`toggle:${plugin.id}`);
+    setNote(null);
+    try {
+      const out = await jcall<{ plugin: Plugin }>(
+        "PATCH",
+        `/api/zhiyu/topics/${encodeURIComponent(roomId)}/plugins/${encodeURIComponent(plugin.id)}`,
+        { enabled: !plugin.enabled },
+      );
+      setPlugins((prev) => prev.map((p) => (p.id === plugin.id ? out.plugin : p)));
+    } catch (err) {
+      setNote({ kind: "err", text: (err as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const rotateInbound = async (plugin: Plugin) => {
+    setBusy(`rotate:${plugin.id}`);
+    setNote(null);
+    try {
+      const out = await jcall<{ plugin: Plugin; inboundToken: string; inboundUrl: string }>(
+        "POST",
+        `/api/zhiyu/topics/${encodeURIComponent(roomId)}/plugins/${encodeURIComponent(plugin.id)}/inbound-token/rotate`,
+        {},
+      );
+      setPlugins((prev) => prev.map((p) => (p.id === plugin.id ? out.plugin : p)));
+      setMintedInbound({ pluginId: plugin.id, url: out.inboundUrl, token: out.inboundToken });
+      setCopied(false);
+    } catch (err) {
+      setNote({ kind: "err", text: (err as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const deletePlugin = async (plugin: Plugin) => {
+    if (!window.confirm(t("zhiyu.topics.panel.deleteConfirm", { name: plugin.name }))) return;
+    setBusy(`delete:${plugin.id}`);
+    setNote(null);
+    try {
+      await jcall("DELETE", `/api/zhiyu/topics/${encodeURIComponent(roomId)}/plugins/${encodeURIComponent(plugin.id)}`);
+      setPlugins((prev) => prev.filter((p) => p.id !== plugin.id));
+      if (mintedInbound?.pluginId === plugin.id) setMintedInbound(null);
+      window.dispatchEvent(new CustomEvent("zhiyu:topics-changed"));
+    } catch (err) {
+      setNote({ kind: "err", text: (err as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const copyMinted = async () => {
+    if (!mintedInbound) return;
+    try {
+      await navigator.clipboard.writeText(mintedInbound.url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  if (!topic) return null;
+  const status = (topic.topicStatus || "open") as TopicStatus;
+  const connectorLabel = !connector
+    ? t("zhiyu.topics.panel.connector.checking")
+    : !connector.configured
+      ? t("zhiyu.topics.panel.connector.unconfigured")
+      : connector.reachable
+        ? t("zhiyu.topics.panel.connector.connected", { url: connector.baseUrl || "" })
+        : t("zhiyu.topics.panel.connector.unreachable", { error: connector.error || "" });
+
+  return (
+    <div className="border-b border-border/70 bg-muted/20 px-4 py-2 text-xs" data-testid="zhiyu-topic-panel">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_STYLE[status]}`} data-testid="zhiyu-topic-status">
+          {t(`zhiyu.topics.status.${status}`)}
+        </span>
+        <span className="font-medium text-foreground">{t("zhiyu.topics.panel.topicLabel")}</span>
+        {(topic.tags || []).map((tag) => (
+          <span key={tag} className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+            #{tag}
+          </span>
+        ))}
+        {(topic.refs || []).slice(0, 3).map((ref) => (
+          <span key={ref} className="max-w-[220px] truncate rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground" title={ref}>
+            {ref}
+          </span>
+        ))}
+        <span className="text-[11px] text-muted-foreground">
+          {t("zhiyu.topics.panel.conclusionsCount", { n: conclusions.length })}
+        </span>
+        <span className="ml-auto flex flex-wrap items-center gap-1.5">
+          {isOwner ? (
+            <>
+              {status !== "resolved" ? (
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => void patchStatus("resolved")}
+                  className="rounded border border-border px-2 py-1 text-[11px] text-foreground hover:bg-muted disabled:opacity-50"
+                  data-testid="zhiyu-topic-resolve"
+                >
+                  {t("zhiyu.topics.panel.resolve")}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => void patchStatus("open")}
+                  className="rounded border border-border px-2 py-1 text-[11px] text-foreground hover:bg-muted disabled:opacity-50"
+                  data-testid="zhiyu-topic-reopen"
+                >
+                  {t("zhiyu.topics.panel.reopen")}
+                </button>
+              )}
+              {status !== "archived" ? (
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => void patchStatus("archived")}
+                  className="rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                  data-testid="zhiyu-topic-archive"
+                >
+                  {t("zhiyu.topics.panel.archive")}
+                </button>
+              ) : null}
+            </>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => setPanelOpen((v) => !v)}
+            aria-expanded={panelOpen}
+            className="rounded border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground hover:bg-muted"
+            data-testid="zhiyu-topic-plugins-toggle"
+          >
+            {t("zhiyu.topics.panel.plugins", { n: plugins.length })}
+          </button>
+        </span>
+      </div>
+
+      {note ? (
+        <div className={`mt-2 rounded px-2 py-1 text-[11px] ${note.kind === "err" ? "bg-status-failed/10 text-status-failed" : "bg-status-running/10 text-status-running"}`} data-testid="zhiyu-topic-note">
+          {note.text}
+        </div>
+      ) : null}
+
+      {panelOpen ? (
+        <div className="mt-2 space-y-3 rounded-md border border-border bg-card p-3" data-testid="zhiyu-topic-plugins-panel">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-medium text-foreground">{t("zhiyu.topics.panel.pluginsTitle")}</span>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] ${
+                connector?.reachable ? "bg-status-running/15 text-status-running" : "bg-muted text-muted-foreground"
+              }`}
+              data-testid="zhiyu-connector-status"
+            >
+              {connectorLabel}
+            </span>
+            {connector?.reachable && connector.baseUrl ? (
+              <a
+                href={connector.baseUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-[10px] text-primary underline-offset-2 hover:underline"
+              >
+                {t("zhiyu.topics.panel.connector.openConsole")}
+              </a>
+            ) : null}
+          </div>
+
+          {plugins.length === 0 ? (
+            <p className="text-[11px] text-muted-foreground">{t("zhiyu.topics.panel.pluginsEmpty")}</p>
+          ) : (
+            <ul className="space-y-2">
+              {plugins.map((plugin) => (
+                <li key={plugin.id} className="rounded-md border border-border/80 bg-background px-2.5 py-2" data-testid={`zhiyu-plugin-${plugin.id}`}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-foreground">{plugin.name || plugin.actionId}</span>
+                    <code className="rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">{plugin.actionId}</code>
+                    <span className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                      {t(`zhiyu.topics.direction.${plugin.direction}`)}
+                    </span>
+                    {plugin.connectionName ? (
+                      <span className="text-[10px] text-muted-foreground">
+                        {t("zhiyu.topics.panel.connectionLabel", { name: plugin.connectionName })}
+                      </span>
+                    ) : null}
+                    <span
+                      className={`ml-auto text-[10px] ${
+                        plugin.lastStatus === "failed" ? "text-status-failed" : plugin.lastStatus === "ok" ? "text-status-running" : "text-muted-foreground"
+                      }`}
+                    >
+                      {plugin.lastStatus
+                        ? plugin.lastStatus === "ok"
+                          ? plugin.lastDirection === "inbound"
+                            ? t("zhiyu.topics.panel.lastStatus.inboundOk")
+                            : t("zhiyu.topics.panel.lastStatus.outboundOk")
+                          : plugin.lastDirection === "inbound"
+                            ? t("zhiyu.topics.panel.lastStatus.inboundFailed")
+                            : t("zhiyu.topics.panel.lastStatus.outboundFailed")
+                        : t("zhiyu.topics.panel.lastStatus.never")}
+                    </span>
+                  </div>
+                  {plugin.lastError ? (
+                    <p className="mt-1 break-words text-[11px] text-status-failed">{plugin.lastError}</p>
+                  ) : null}
+                  {mintedInbound?.pluginId === plugin.id ? (
+                    <div className="mt-2 rounded border border-status-running/40 bg-status-running/5 p-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-medium text-foreground">{t("zhiyu.topics.panel.inboundToken")}</span>
+                        <button
+                          type="button"
+                          onClick={() => void copyMinted()}
+                          className="rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground hover:bg-muted"
+                          data-testid="zhiyu-plugin-copy-inbound"
+                        >
+                          {copied ? t("zhiyu.topics.panel.copied") : t("zhiyu.topics.panel.copy")}
+                        </button>
+                      </div>
+                      <code className="mt-1 block break-all rounded bg-background px-1.5 py-1 text-[10px] text-muted-foreground" data-testid="zhiyu-plugin-inbound-url">
+                        {mintedInbound.url}
+                      </code>
+                      <p className="mt-1 text-[10px] text-muted-foreground">{t("zhiyu.topics.panel.inboundHint")}</p>
+                    </div>
+                  ) : plugin.hasInboundToken ? (
+                    <p className="mt-1 text-[10px] text-muted-foreground">{t("zhiyu.topics.panel.inboundConfigured")}</p>
+                  ) : null}
+                  {isOwner ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      {plugin.direction !== "inbound" ? (
+                        <button
+                          type="button"
+                          disabled={busy !== null || !plugin.enabled}
+                          onClick={() => void runPlugin(plugin)}
+                          className="rounded border border-border px-2 py-0.5 text-[11px] text-foreground hover:bg-muted disabled:opacity-50"
+                          data-testid={`zhiyu-plugin-run-${plugin.id}`}
+                        >
+                          {busy === `run:${plugin.id}` ? t("zhiyu.topics.panel.running") : t("zhiyu.topics.panel.run")}
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() => void togglePlugin(plugin)}
+                        className="rounded border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                      >
+                        {plugin.enabled ? t("zhiyu.topics.panel.disable") : t("zhiyu.topics.panel.enable")}
+                      </button>
+                      {plugin.direction !== "outbound" ? (
+                        <button
+                          type="button"
+                          disabled={busy !== null}
+                          onClick={() => void rotateInbound(plugin)}
+                          className="rounded border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                        >
+                          {t("zhiyu.topics.panel.rotate")}
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() => void deletePlugin(plugin)}
+                        className="rounded border border-border px-2 py-0.5 text-[11px] text-status-failed hover:bg-destructive/10 disabled:opacity-50"
+                      >
+                        {t("zhiyu.topics.panel.delete")}
+                      </button>
+                    </div>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {isOwner ? (
+            <div className="space-y-2 border-t border-border/70 pt-3" data-testid="zhiyu-plugin-add">
+              <div className="font-medium text-foreground">{t("zhiyu.topics.panel.addPlugin")}</div>
+              <div className="flex flex-wrap gap-1.5">
+                {PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    disabled={presetBusy !== null}
+                    onClick={() => void chooseAction(preset.id)}
+                    className={`rounded border px-2 py-1 text-[11px] disabled:opacity-50 ${
+                      selectedAction?.id === preset.id
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "border-border text-foreground hover:bg-muted"
+                    }`}
+                    data-testid={`zhiyu-plugin-preset-${preset.id}`}
+                  >
+                    {presetBusy === preset.id ? "…" : t(`zhiyu.topics.panel.${preset.key}`)}
+                  </button>
+                ))}
+              </div>
+              <div className="flex gap-1.5">
+                <input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void searchActions();
+                    }
+                  }}
+                  placeholder={t("zhiyu.topics.panel.searchPlaceholder")}
+                  className="h-8 min-w-0 flex-1 rounded border border-border bg-background px-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  data-testid="zhiyu-plugin-search"
+                />
+                <button
+                  type="button"
+                  disabled={searching || !searchQuery.trim()}
+                  onClick={() => void searchActions()}
+                  className="rounded border border-border px-1.5 py-0 text-[11px] text-foreground hover:bg-muted disabled:opacity-50"
+                >
+                  {searching ? "…" : t("zhiyu.topics.panel.search")}
+                </button>
+              </div>
+              {searchResults.length > 0 ? (
+                <ul className="max-h-40 space-y-1 overflow-y-auto rounded border border-border/70 bg-background p-1">
+                  {searchResults.map((a) => (
+                    <li key={a.id}>
+                      <button
+                        type="button"
+                        onClick={() => void chooseAction(a.id)}
+                        className={`w-full rounded px-1.5 py-1 text-left text-[11px] hover:bg-muted ${
+                          selectedAction?.id === a.id ? "bg-primary/10" : ""
+                        }`}
+                      >
+                        <span className="font-mono text-foreground">{a.id}</span>
+                        <span className="ml-1 text-muted-foreground">{a.description}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {selectedAction ? (
+                <div className="space-y-2 rounded border border-border/70 bg-background p-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-medium text-foreground">{t("zhiyu.topics.panel.selected")}</span>
+                    <code className="rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">{selectedAction.id}</code>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedAction(null)}
+                      className="ml-auto text-[10px] text-muted-foreground underline"
+                    >
+                      {t("zhiyu.topics.panel.clear")}
+                    </button>
+                  </div>
+                  {selectedAction.description ? (
+                    <p className="text-[11px] text-muted-foreground">{selectedAction.description}</p>
+                  ) : null}
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-muted-foreground">{t("zhiyu.topics.panel.name")}</span>
+                      <input
+                        value={pluginName}
+                        onChange={(e) => setPluginName(e.target.value)}
+                        className="h-8 w-full rounded border border-border bg-card px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        data-testid="zhiyu-plugin-name"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-muted-foreground">{t("zhiyu.topics.panel.directionLabel")}</span>
+                      <select
+                        value={direction}
+                        onChange={(e) => setDirection(e.target.value as Direction)}
+                        className="h-8 w-full rounded border border-border bg-card px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        data-testid="zhiyu-plugin-direction"
+                      >
+                        <option value="outbound">{t("zhiyu.topics.direction.outbound")}</option>
+                        <option value="inbound">{t("zhiyu.topics.direction.inbound")}</option>
+                        <option value="both">{t("zhiyu.topics.direction.both")}</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-muted-foreground">{t("zhiyu.topics.panel.connection")}</span>
+                    <input
+                      value={connectionName}
+                      onChange={(e) => setConnectionName(e.target.value)}
+                      placeholder={t("zhiyu.topics.panel.connectionPlaceholder")}
+                      className="h-8 w-full rounded border border-border bg-card px-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      data-testid="zhiyu-plugin-connection"
+                    />
+                  </label>
+                  {direction !== "inbound" ? (
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-muted-foreground">{t("zhiyu.topics.panel.template")}</span>
+                      <textarea
+                        value={templateText}
+                        onChange={(e) => setTemplateText(e.target.value)}
+                        rows={5}
+                        className="w-full resize-y rounded border border-border bg-card px-2 py-1 font-mono text-[11px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        data-testid="zhiyu-plugin-template"
+                      />
+                      <span className="block text-[10px] text-muted-foreground">{t("zhiyu.topics.panel.templateHint")}</span>
+                    </label>
+                  ) : null}
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      disabled={attachBusy}
+                      onClick={() => void attach()}
+                      className="rounded bg-primary px-3 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                      data-testid="zhiyu-plugin-attach"
+                    >
+                      {attachBusy ? t("zhiyu.topics.panel.attaching") : t("zhiyu.topics.panel.attach")}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-[10px] text-muted-foreground">{t("zhiyu.topics.panel.pickAction")}</p>
+              )}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

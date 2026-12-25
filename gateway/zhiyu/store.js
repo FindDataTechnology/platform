@@ -82,6 +82,22 @@ export function createZhiyuStore({ file }) {
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'fleet_id'`).get()) {
     db.exec(`ALTER TABLE zy_rooms ADD COLUMN fleet_id TEXT`);
   }
+  // Topic/issue centers (zhiyu-topics): a long-lived public room. `room_kind`
+  // stays 'chat' for every pre-existing room; only topics carry status/tags/refs.
+  // Messages, members, identity links and attachments stay on the SAME tables —
+  // a topic is a room with a durable purpose, not a second messaging system.
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'room_kind'`).get()) {
+    db.exec(`ALTER TABLE zy_rooms ADD COLUMN room_kind TEXT NOT NULL DEFAULT 'chat'`);
+  }
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'topic_status'`).get()) {
+    db.exec(`ALTER TABLE zy_rooms ADD COLUMN topic_status TEXT`);
+  }
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'topic_tags'`).get()) {
+    db.exec(`ALTER TABLE zy_rooms ADD COLUMN topic_tags TEXT`);
+  }
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_rooms') WHERE name = 'topic_refs'`).get()) {
+    db.exec(`ALTER TABLE zy_rooms ADD COLUMN topic_refs TEXT`);
+  }
 
   // Reverse trace of the room→decision bridge: which conclusions this room has
   // already promoted, and to which decision item. One row per (room, seq) —
@@ -370,6 +386,79 @@ export function createZhiyuStore({ file }) {
   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_zy_room_messages_client_msg
     ON zy_room_messages (room_id, sender_member_id, client_msg_id)
     WHERE client_msg_id IS NOT NULL`);
+
+  // Pinned conclusions (zhiyu-topics): an owner turns one message into a
+  // durable "结论/重要信息" on a long-lived topic. Columns stay on the message
+  // row so every existing reader (SSE, polling, history) sees the same fact
+  // without joining a second table.
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_room_messages') WHERE name = 'pinned'`).get()) {
+    db.exec(`ALTER TABLE zy_room_messages ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0`);
+  }
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_room_messages') WHERE name = 'pin_kind'`).get()) {
+    db.exec(`ALTER TABLE zy_room_messages ADD COLUMN pin_kind TEXT`);
+  }
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_room_messages') WHERE name = 'pinned_at'`).get()) {
+    db.exec(`ALTER TABLE zy_room_messages ADD COLUMN pinned_at INTEGER`);
+  }
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_room_messages') WHERE name = 'pinned_by'`).get()) {
+    db.exec(`ALTER TABLE zy_room_messages ADD COLUMN pinned_by TEXT`);
+  }
+
+  // Topic plugin attachments (zhiyu-topics + open-connector-mt). One row binds
+  // a topic to one OpenConnector action (outbound: email/Slack/…; inbound: an
+  // external system posts into the topic through a per-plugin webhook token) or
+  // both. Credentials never live here — they stay inside OpenConnector; this row
+  // only stores the routing/template facts. `inbound_token_hash` is SHA-256, the
+  // plaintext token is shown once at mint time (same discipline as widget tokens).
+  db.exec(`CREATE TABLE IF NOT EXISTS zy_topic_plugins (
+    id TEXT PRIMARY KEY,
+    room_id TEXT NOT NULL,
+    name TEXT NOT NULL DEFAULT '',
+    provider TEXT NOT NULL,
+    action_id TEXT NOT NULL,
+    connection_name TEXT,
+    direction TEXT NOT NULL DEFAULT 'outbound',
+    input_template TEXT,
+    config TEXT,
+    inbound_token_hash TEXT UNIQUE,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    last_run_at INTEGER,
+    last_status TEXT,
+    last_direction TEXT,
+    last_error TEXT
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_zy_topic_plugins_room ON zy_topic_plugins (room_id, created_at)`);
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_topic_plugins') WHERE name = 'last_direction'`).get()) {
+    db.exec(`ALTER TABLE zy_topic_plugins ADD COLUMN last_direction TEXT`);
+  }
+
+  db.exec(`CREATE TABLE IF NOT EXISTS zy_topic_plugin_runs (
+    id TEXT PRIMARY KEY,
+    plugin_id TEXT NOT NULL,
+    room_id TEXT NOT NULL,
+    direction TEXT NOT NULL DEFAULT 'outbound',
+    status TEXT NOT NULL,
+    seq INTEGER,
+    request TEXT,
+    response TEXT,
+    error TEXT,
+    created_at INTEGER NOT NULL
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_zy_topic_plugin_runs_plugin ON zy_topic_plugin_runs (plugin_id, created_at)`);
+
+  // Inbound dedupe: a connector/mail bridge retry with the same externalId must
+  // not append a second message to the topic.
+  db.exec(`CREATE TABLE IF NOT EXISTS zy_topic_inbound (
+    plugin_id TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    room_id TEXT NOT NULL,
+    seq INTEGER,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (plugin_id, external_id)
+  )`);
   // Per-seat read position (openspec: add-caas-delivery-contract).
   //
   // WHY A SECOND TABLE and not a column on zy_room_messages: read state is
@@ -510,12 +599,28 @@ export function createZhiyuStore({ file }) {
       finishedAt: p.finished_at ?? null,
     };
 
+  const parseJsonArray = (raw) => {
+    if (!raw) return [];
+    try {
+      const v = JSON.parse(raw);
+      return Array.isArray(v) ? v : [];
+    } catch {
+      return [];
+    }
+  };
+
   const roomPublic = (r) =>
     r && {
       id: r.id,
       title: r.title,
       ownerEmail: r.owner_email,
       status: r.status,
+      // zhiyu-topics: "chat" is every pre-existing room; "topic" is a durable
+      // long-lived public space. topicStatus is null for chats.
+      kind: r.room_kind === "topic" ? "topic" : "chat",
+      topicStatus: r.room_kind === "topic" ? r.topic_status || "open" : null,
+      tags: parseJsonArray(r.topic_tags),
+      refs: parseJsonArray(r.topic_refs),
       replyCap: r.reply_cap,
       idleMinutes: r.idle_minutes,
       sourceSession: r.source_session,
@@ -627,19 +732,37 @@ export function createZhiyuStore({ file }) {
           guestMembers: count(`SELECT COUNT(*) AS n FROM zy_room_members WHERE kind = 'guest'`),
           agentMembers: count(`SELECT COUNT(*) AS n FROM zy_room_members WHERE kind = 'agent'`),
           identityLinks: count(`SELECT COUNT(*) AS n FROM zy_identity_links`),
+          topics: count(`SELECT COUNT(*) AS n FROM zy_rooms WHERE room_kind = 'topic'`),
+          topicPlugins: count(`SELECT COUNT(*) AS n FROM zy_topic_plugins`),
         },
       };
     },
 
     // ── Rooms ────────────────────────────────────────────────────────────────
-    roomCreate({ title, ownerEmail, idleMinutes = 15, sourceSession = null, replyCap = null, accountId = null, fleetId = null }) {
+    roomCreate({ title, ownerEmail, idleMinutes = 15, sourceSession = null, replyCap = null, accountId = null, fleetId = null, kind = "chat", topicStatus = null, tags = [], refs = [] }) {
       const roomId = id("zy");
       const ts = now();
+      const isTopic = kind === "topic";
       db.prepare(
         `INSERT INTO zy_rooms
-          (id, title, owner_email, status, reply_cap, idle_minutes, source_session, account_id, fleet_id, last_activity_at, created_at)
-         VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(roomId, title ?? "", ownerEmail, replyCap, idleMinutes, sourceSession, accountId, fleetId, ts, ts);
+          (id, title, owner_email, status, reply_cap, idle_minutes, source_session, account_id, fleet_id, room_kind, topic_status, topic_tags, topic_refs, last_activity_at, created_at)
+         VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        roomId,
+        title ?? "",
+        ownerEmail,
+        replyCap,
+        idleMinutes,
+        sourceSession,
+        accountId,
+        fleetId,
+        isTopic ? "topic" : "chat",
+        isTopic ? topicStatus || "open" : null,
+        JSON.stringify(isTopic && Array.isArray(tags) ? tags : []),
+        JSON.stringify(isTopic && Array.isArray(refs) ? refs : []),
+        ts,
+        ts,
+      );
       return roomPublic(q.roomById.get(roomId));
     },
     roomGet(roomId) {
@@ -691,6 +814,49 @@ export function createZhiyuStore({ file }) {
         db.prepare(`UPDATE zy_rooms SET context_window = ? WHERE id = ?`).run(contextWindow, roomId);
       }
       return roomPublic(q.roomById.get(roomId));
+    },
+    // Topic/issue metadata (zhiyu-topics). Only defined fields change; NULL is
+    // never written by accident. `topic_status` is one of open|resolved|archived.
+    topicPatch(roomId, { title, status, tags, refs }) {
+      if (title !== undefined) db.prepare(`UPDATE zy_rooms SET title = ? WHERE id = ?`).run(title, roomId);
+      if (status !== undefined) db.prepare(`UPDATE zy_rooms SET topic_status = ? WHERE id = ?`).run(status, roomId);
+      if (tags !== undefined) db.prepare(`UPDATE zy_rooms SET topic_tags = ? WHERE id = ?`).run(JSON.stringify(tags), roomId);
+      if (refs !== undefined) db.prepare(`UPDATE zy_rooms SET topic_refs = ? WHERE id = ?`).run(JSON.stringify(refs), roomId);
+      return roomPublic(q.roomById.get(roomId));
+    },
+    topicStats(roomId) {
+      const counts = db
+        .prepare(
+          `SELECT COUNT(*) AS messages,
+                  SUM(CASE WHEN pinned = 1 THEN 1 ELSE 0 END) AS pinned
+             FROM zy_room_messages WHERE room_id = ?`,
+        )
+        .get(roomId);
+      const last = db
+        .prepare(
+          `SELECT seq, kind, content, created_at FROM zy_room_messages
+            WHERE room_id = ? AND kind IN ('human', 'agent')
+            ORDER BY seq DESC LIMIT 1`,
+        )
+        .get(roomId);
+      const plugins = db.prepare(`SELECT COUNT(*) AS n FROM zy_topic_plugins WHERE room_id = ?`).get(roomId)?.n ?? 0;
+      return {
+        messages: Number(counts?.messages ?? 0),
+        pinned: Number(counts?.pinned ?? 0),
+        plugins: Number(plugins),
+        lastMessage: last
+          ? {
+              seq: last.seq,
+              kind: last.kind,
+              preview: String(last.content ?? "")
+                .replace(/\*\*/g, "")
+                .replace(/\s+/g, " ")
+                .trim()
+                .slice(0, 140),
+              createdAt: last.created_at,
+            }
+          : null,
+      };
     },
     roomSetDailyBudget(roomId, turns) {
       db.prepare(`UPDATE zy_rooms SET daily_budget_turns = ? WHERE id = ?`).run(turns, roomId);
@@ -1734,6 +1900,246 @@ export function createZhiyuStore({ file }) {
       );
       return this.messageAt(roomId, seq);
     },
+    // Pinned conclusions on a topic. A message stays the source of truth; the
+    // pin columns only mark it, so unpinning loses nothing.
+    messagePin(roomId, seq, { pinned = true, kind = "conclusion", by = "" } = {}) {
+      const existing = db.prepare(`SELECT seq FROM zy_room_messages WHERE room_id = ? AND seq = ?`).get(roomId, Number(seq));
+      if (!existing) return null;
+      if (pinned) {
+        db.prepare(
+          `UPDATE zy_room_messages
+              SET pinned = 1, pin_kind = ?, pinned_at = ?, pinned_by = ?
+            WHERE room_id = ? AND seq = ?`,
+        ).run(kind === "important" ? "important" : "conclusion", now(), String(by || ""), roomId, Number(seq));
+      } else {
+        db.prepare(
+          `UPDATE zy_room_messages SET pinned = 0, pin_kind = NULL, pinned_at = NULL, pinned_by = NULL
+            WHERE room_id = ? AND seq = ?`,
+        ).run(roomId, Number(seq));
+      }
+      return this.messageAt(roomId, seq);
+    },
+    pinnedMessages(roomId) {
+      return db
+        .prepare(
+          `SELECT * FROM zy_room_messages
+            WHERE room_id = ? AND pinned = 1
+            ORDER BY COALESCE(pinned_at, created_at) ASC, seq ASC`,
+        )
+        .all(roomId)
+        .map((m) => this._messagePublic(m));
+    },
+
+    // ── Topic plugins (zhiyu-topics + open-connector-mt) ────────────────────
+    // Credentials stay inside OpenConnector; here we only keep routing,
+    // templates, run logs, and a hashed inbound token.
+    pluginCreate({
+      roomId,
+      name = "",
+      provider,
+      actionId,
+      connectionName = null,
+      direction = "outbound",
+      inputTemplate = null,
+      config = null,
+      inboundTokenHash = null,
+      createdBy = "",
+    }) {
+      const pluginId = id("zyp");
+      const ts = now();
+      db.prepare(
+        `INSERT INTO zy_topic_plugins
+          (id, room_id, name, provider, action_id, connection_name, direction, input_template, config, inbound_token_hash, enabled, created_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+      ).run(
+        pluginId,
+        roomId,
+        String(name ?? "").trim().slice(0, 120),
+        String(provider ?? "").trim().slice(0, 80),
+        String(actionId ?? "").trim().slice(0, 200),
+        connectionName ? String(connectionName).trim().slice(0, 120) : null,
+        direction === "inbound" || direction === "both" ? direction : "outbound",
+        inputTemplate === null || inputTemplate === undefined
+          ? null
+          : typeof inputTemplate === "string"
+            ? inputTemplate
+            : JSON.stringify(inputTemplate),
+        config === null || config === undefined
+          ? null
+          : typeof config === "string"
+            ? config
+            : JSON.stringify(config),
+        inboundTokenHash || null,
+        String(createdBy ?? "").trim(),
+        ts,
+        ts,
+      );
+      return this.pluginGet(pluginId);
+    },
+    pluginGet(pluginId) {
+      return this.pluginPublic(db.prepare(`SELECT * FROM zy_topic_plugins WHERE id = ?`).get(pluginId));
+    },
+    pluginRaw(pluginId) {
+      return db.prepare(`SELECT * FROM zy_topic_plugins WHERE id = ?`).get(pluginId) || null;
+    },
+    pluginsOf(roomId) {
+      return db
+        .prepare(`SELECT * FROM zy_topic_plugins WHERE room_id = ? ORDER BY created_at ASC, rowid ASC`)
+        .all(roomId)
+        .map((r) => this.pluginPublic(r));
+    },
+    pluginUpdate(pluginId, patch = {}) {
+      const cur = db.prepare(`SELECT * FROM zy_topic_plugins WHERE id = ?`).get(pluginId);
+      if (!cur) return null;
+      const pick = (key, fallback) => (patch[key] === undefined ? fallback : patch[key]);
+      const inputTemplate = pick("inputTemplate", cur.input_template);
+      const config = pick("config", cur.config);
+      const direction = pick("direction", cur.direction);
+      db.prepare(
+        `UPDATE zy_topic_plugins
+            SET name = ?, connection_name = ?, direction = ?, input_template = ?, config = ?,
+                inbound_token_hash = ?, enabled = ?, updated_at = ?
+          WHERE id = ?`,
+      ).run(
+        String(pick("name", cur.name) ?? "").trim().slice(0, 120),
+        pick("connectionName", cur.connection_name) ? String(pick("connectionName", cur.connection_name)).trim().slice(0, 120) : null,
+        direction === "inbound" || direction === "both" ? direction : "outbound",
+        inputTemplate === null || inputTemplate === undefined
+          ? null
+          : typeof inputTemplate === "string"
+            ? inputTemplate
+            : JSON.stringify(inputTemplate),
+        config === null || config === undefined
+          ? null
+          : typeof config === "string"
+            ? config
+            : JSON.stringify(config),
+        patch.inboundTokenHash !== undefined ? patch.inboundTokenHash : cur.inbound_token_hash,
+        patch.enabled === undefined ? cur.enabled : patch.enabled ? 1 : 0,
+        now(),
+        pluginId,
+      );
+      return this.pluginGet(pluginId);
+    },
+    pluginDelete(pluginId) {
+      const tx = db.transaction(() => {
+        db.prepare(`DELETE FROM zy_topic_plugin_runs WHERE plugin_id = ?`).run(pluginId);
+        db.prepare(`DELETE FROM zy_topic_inbound WHERE plugin_id = ?`).run(pluginId);
+        return db.prepare(`DELETE FROM zy_topic_plugins WHERE id = ?`).run(pluginId).changes > 0;
+      });
+      return tx();
+    },
+    pluginByTokenHash(hash) {
+      if (!hash) return null;
+      return db.prepare(`SELECT * FROM zy_topic_plugins WHERE inbound_token_hash = ?`).get(String(hash)) || null;
+    },
+    pluginMarkRun(pluginId, { status, error = null, direction = null } = {}) {
+      db.prepare(
+        `UPDATE zy_topic_plugins
+            SET last_run_at = ?, last_status = ?, last_direction = COALESCE(?, last_direction), last_error = ?, updated_at = ?
+          WHERE id = ?`,
+      ).run(
+        now(),
+        status ? String(status).slice(0, 32) : null,
+        direction === "inbound" || direction === "outbound" ? direction : null,
+        error ? String(error).slice(0, 500) : null,
+        now(),
+        pluginId,
+      );
+    },
+    pluginRunAdd({ pluginId, roomId, direction = "outbound", status, seq = null, request = null, response = null, error = null }) {
+      const runId = id("zypr");
+      const clip = (v, n) => {
+        if (v === null || v === undefined) return null;
+        const s = typeof v === "string" ? v : JSON.stringify(v);
+        return s.length > n ? `${s.slice(0, n)}…` : s;
+      };
+      db.prepare(
+        `INSERT INTO zy_topic_plugin_runs (id, plugin_id, room_id, direction, status, seq, request, response, error, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        runId,
+        pluginId,
+        roomId,
+        direction === "inbound" ? "inbound" : "outbound",
+        String(status ?? "failed").slice(0, 32),
+        seq === null || seq === undefined ? null : Number(seq),
+        clip(request, 8000),
+        clip(response, 8000),
+        clip(error, 1000),
+        now(),
+      );
+      return this.pluginRunGet(runId);
+    },
+    pluginRunGet(runId) {
+      const r = db.prepare(`SELECT * FROM zy_topic_plugin_runs WHERE id = ?`).get(runId);
+      return r ? this._pluginRunPublic(r) : null;
+    },
+    pluginRunsOf(pluginId, limit = 20) {
+      const n = Math.min(Math.max(Number(limit) || 20, 1), 100);
+      return db
+        .prepare(`SELECT * FROM zy_topic_plugin_runs WHERE plugin_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?`)
+        .all(pluginId, n)
+        .map((r) => this._pluginRunPublic(r));
+    },
+    inboundGet(pluginId, externalId) {
+      const r = db
+        .prepare(`SELECT * FROM zy_topic_inbound WHERE plugin_id = ? AND external_id = ?`)
+        .get(pluginId, String(externalId));
+      return r ? { pluginId: r.plugin_id, externalId: r.external_id, roomId: r.room_id, seq: r.seq, createdAt: r.created_at } : null;
+    },
+    inboundAdd({ pluginId, externalId, roomId, seq = null }) {
+      const res = db
+        .prepare(`INSERT OR IGNORE INTO zy_topic_inbound (plugin_id, external_id, room_id, seq, created_at) VALUES (?, ?, ?, ?, ?)`)
+        .run(pluginId, String(externalId), roomId, seq, now());
+      return res.changes > 0;
+    },
+    pluginPublic(r) {
+      return r
+        ? {
+            id: r.id,
+            roomId: r.room_id,
+            name: r.name,
+            provider: r.provider,
+            actionId: r.action_id,
+            connectionName: r.connection_name,
+            direction: r.direction,
+            inputTemplate: r.input_template ? JSON.parse(r.input_template) : null,
+            config: r.config ? JSON.parse(r.config) : null,
+            hasInboundToken: Boolean(r.inbound_token_hash),
+            enabled: Boolean(r.enabled),
+            createdBy: r.created_by,
+            createdAt: r.created_at,
+            updatedAt: r.updated_at,
+            lastRunAt: r.last_run_at,
+            lastStatus: r.last_status,
+            lastDirection: r.last_direction ?? null,
+            lastError: r.last_error,
+          }
+        : null;
+    },
+    _pluginRunPublic(r) {
+      const parse = (v) => {
+        if (!v) return null;
+        try {
+          return JSON.parse(v);
+        } catch {
+          return v;
+        }
+      };
+      return {
+        id: r.id,
+        pluginId: r.plugin_id,
+        roomId: r.room_id,
+        direction: r.direction,
+        status: r.status,
+        seq: r.seq,
+        request: parse(r.request),
+        response: parse(r.response),
+        error: r.error,
+        createdAt: r.created_at,
+      };
+    },
     messagesAfter(roomId, afterSeq = 0, { viewerMemberId = null, limit = 500 } = {}) {
       const rows = db
         .prepare(
@@ -1873,6 +2279,10 @@ export function createZhiyuStore({ file }) {
         meta: m.meta ? JSON.parse(m.meta) : null,
         provenance: m.provenance,
         replyToSeq: m.reply_to_seq,
+        pinned: Boolean(m.pinned),
+        pinKind: m.pin_kind ?? null,
+        pinnedAt: m.pinned_at ?? null,
+        pinnedBy: m.pinned_by ?? null,
         createdAt: m.created_at,
       };
     },

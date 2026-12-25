@@ -22,6 +22,7 @@ import { MeetingPanel } from "@/components/zhiyu/MeetingPanel";
 import { CaptureSession } from "@/components/voice/CaptureSession";
 import { createEventSourceTransport } from "@/lib/zhiyu-room-transport";
 import { DecisionCard } from "@/components/zhiyu/DecisionCard";
+import { TopicPanel } from "@/components/zhiyu/TopicPanel";
 import { isNonChatRow, nonChatLabelKey, nonChatLabelParams, nonChatVisible } from "@/lib/zhiyu-events";
 import { fetchVoiceCatalog, speechPlayer, VoiceError, type VoiceCatalog } from "@/lib/voice";
 import { RoomComposer, RoomMessageBody, AttachmentRowCard } from "@/components/zhiyu/RoomComposer";
@@ -36,6 +37,11 @@ interface RoomDetail {
   title: string;
   ownerEmail: string;
   status: "active" | "ended";
+  // zhiyu-topics: a topic is a long-lived room with status/tags/refs.
+  kind?: "chat" | "topic";
+  topicStatus?: "open" | "resolved" | "archived" | null;
+  tags?: string[];
+  refs?: string[];
   effectiveReplyCap: number;
   idleMinutes: number;
   replyCap: number | null;
@@ -63,6 +69,10 @@ interface StreamRow {
   content: string;
   meta: Record<string, unknown> | null;
   provenance: string | null;
+  pinned?: boolean;
+  pinKind?: string | null;
+  pinnedAt?: number | null;
+  pinnedBy?: string | null;
   createdAt: number;
 }
 
@@ -113,6 +123,9 @@ export function ZhiyuRoomPage() {
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [myMemberId, setMyMemberId] = useState<string | null>(null);
   const [rows, setRows] = useState<StreamRow[]>([]);
+  // Bumped whenever a message is pinned/unpinned so TopicPanel re-reads the
+  // conclusions list without coupling the two components' data fetching.
+  const [topicVersion, setTopicVersion] = useState(0);
   // 房间播报（add-room-voice-and-catalog）：默认只点播；「开语音」后对会话启用
   // 自动朗读。自动朗读必须先有一次显式点击——这是浏览器的播放许可要求，不是偏好。
   const VOICE_ON_KEY = `zhiyu:voice-on:${roomId}`;
@@ -505,6 +518,33 @@ export function ZhiyuRoomPage() {
   const me = members.find((m) => m.id === myMemberId) ?? null;
   const isOwner = Boolean(room && me && room.ownerEmail === me.ref);
   const active = room?.status === "active";
+  const isTopic = room?.kind === "topic";
+  const togglePin = async (row: StreamRow) => {
+    try {
+      const out = await jcall<{ message: StreamRow }>(
+        "POST",
+        `/api/zhiyu/topics/${roomId}/messages/${row.seq}/pin`,
+        { pinned: !row.pinned },
+      );
+      setRows((prev) =>
+        prev.map((r) =>
+          r.seq === row.seq
+            ? {
+                ...r,
+                pinned: out.message.pinned,
+                pinKind: out.message.pinKind,
+                pinnedAt: out.message.pinnedAt,
+                pinnedBy: out.message.pinnedBy,
+              }
+            : r,
+        ),
+      );
+      setTopicVersion((v) => v + 1);
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
 
   // Fleet bridge state (add-zhiyu-team-memory 刀B). Subscriptions are event
   // sources, not members; the summon plan separates serving members (can be
@@ -1008,7 +1048,21 @@ export function ZhiyuRoomPage() {
                       : ""
                   }`}
                 >
-                  <div className={`mb-0.5 text-[10px] ${row.kind === "agent" ? "text-muted-foreground" : "text-primary-foreground/60"}`}>{label(row)}</div>
+                  <div className={`mb-0.5 text-[10px] ${row.kind === "agent" ? "text-muted-foreground" : "text-chat-user-bubble-foreground/60"}`}>
+                    {label(row)}
+                    {row.pinned ? (
+                      <span
+                        className={`ml-1.5 rounded px-1 py-px text-[9px] font-medium ${
+                          row.kind === "agent"
+                            ? "bg-primary/12 text-primary"
+                            : "bg-chat-user-bubble-foreground/10 text-chat-user-bubble-foreground"
+                        }`}
+                        data-testid={`zy-pinned-badge-${row.seq}`}
+                      >
+                        {t(row.pinKind === "important" ? "zhiyu.topics.badgeImportant" : "zhiyu.topics.badgeConclusion")}
+                      </span>
+                    ) : null}
+                  </div>
                   {/* Markdown, not pre-wrap: agents answer in Markdown and the
                       room used to show its raw syntax (zhiyu-room-attachments). */}
                   <RoomMessageBody text={row.kind === "agent" ? row.content.replace(/\r\n/g, "\n").replace(/\n{2,}/g, "\n") : row.content} />
@@ -1055,6 +1109,22 @@ export function ZhiyuRoomPage() {
                           {decisionBusy === row.seq ? t("zhiyu.room.decisionSubmitting") : t("zhiyu.room.toDecision")}
                         </Button>
                       ) : null}
+                    </div>
+                  ) : null}
+                  {isTopic && isOwner && (row.kind === "human" || row.kind === "agent") && String(row.content ?? "").trim() ? (
+                    <div className="mt-1 flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        data-testid={`zy-pin-${row.seq}`}
+                        onClick={() => void togglePin(row)}
+                        className={`text-xs underline-offset-2 hover:underline ${
+                          row.kind === "agent"
+                            ? "text-muted-foreground hover:text-foreground"
+                            : "text-chat-user-bubble-foreground/65 hover:text-chat-user-bubble-foreground"
+                        }`}
+                      >
+                        {row.pinned ? t("zhiyu.topics.unpin") : t("zhiyu.topics.pin")}
+                      </button>
                     </div>
                   ) : null}
                   {row.meta?.attachment ? (
@@ -1126,6 +1196,8 @@ export function ZhiyuRoomPage() {
             )}
           </div>
         </header>
+
+        {isTopic ? <TopicPanel roomId={roomId} isOwner={isOwner} refreshKey={topicVersion} /> : null}
 
         {error && <div className="mx-4 mt-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div>}
 
