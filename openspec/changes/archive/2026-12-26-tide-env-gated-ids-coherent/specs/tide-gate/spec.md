@@ -1,5 +1,9 @@
 # tide-gate delta — env-gated id 口径
 
+## Purpose
+
+cls: env-gated 卡在本 workspace 上**永远拿不到 pass**，被判 env_gated_pending 且无法落账，整条 change 的 admit 反复缺 verify 段。逐层读代码后确认是三处口径分裂： **classForSpec**（scripts/tide-run-backlog.mjs:4070）写 { codeable: [], envGated: [spec.id] } —— 写入的是**卡 id**（如 "4.1"）。 **envGatedRows**（同文件 :3958）用 t.cls === "env-gated" 收集， prompt 里也以卡 id 呈现。
+
 ## ADDED Requirements
 
 ### Requirement: env-gated 声明以 acceptance id 为口径
