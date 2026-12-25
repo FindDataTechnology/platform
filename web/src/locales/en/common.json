@@ -55,7 +55,12 @@
         "mcpDescription": "Description (zh main track)",
         "mcpDescriptionEn": "Description (en overlay)"
       }
-    }
+    },
+    "listSeparator": ", ",
+    "labelValue": "{{label}}: {{value}}",
+    "withCount": "{{label}} ({{count}})",
+    "withDetail": "{{label}} ({{detail}})",
+    "parens": "({{text}})"
   },
   "nav": {
     "inbox": "Inbox",
@@ -96,7 +101,9 @@
       "memory": "Preferences and facts kept across sessions"
     },
     "hide": "Hide navigation",
-    "recall": "Show navigation"
+    "recall": "Show navigation",
+    "projects": "Projects",
+    "comm": "Communication Center"
   },
   "trace": {
     "title": "Trace",
@@ -176,7 +183,11 @@
     "recentShort": "Recent",
     "projectShort": "Project",
     "groupBy": "Group chats by",
-    "hide": "Hide sidebar"
+    "hide": "Hide sidebar",
+    "recent": "Recent",
+    "allProjects": "All projects",
+    "noProjects": "No projects yet",
+    "machinesOnline": "{{online}}/{{total}} online"
   },
   "modelsPage": {
     "title": "Models",
@@ -356,7 +367,18 @@
       "clusterLoading": "Loading…",
       "clusterLoadHint": "Bind this group to the current session: switches to the lead default member; use group tasks for fan-out.",
       "workspaceAdvanced": "Advanced",
-      "ctxOpen": "Context details"
+      "ctxOpen": "Context details",
+      "project": "Project",
+      "projectPick": "Choose a project for the next chats",
+      "projectNone": "No project",
+      "manageProjects": "Manage all projects",
+      "noProjectsHint": "No projects yet",
+      "machines": "Machines",
+      "machinesCount": "{{online}}/{{total}} online",
+      "machinesNone": "None paired",
+      "machinesNote": "Chats run in the cloud; paired machines power workspace sync, deployments and automations.",
+      "machinesEmpty": "No paired machines yet",
+      "manageMachines": "Manage machines"
     },
     "sending": "Sending…",
     "voice": {
@@ -1241,7 +1263,12 @@
     "allowedSendersHint": "Only these senders can reach this bot. Leave empty to allow everyone.",
     "allowedSendersRequiredForTools": "Tools require at least one allowed sender, otherwise the bot would run tools for anyone.",
     "senderBlocked_one": "{{count}} message blocked by the sender allowlist (last {{when}})",
-    "senderBlocked_other": "{{count}} messages blocked by the sender allowlist (last {{when}})"
+    "senderBlocked_other": "{{count}} messages blocked by the sender allowlist (last {{when}})",
+    "toolsOffReason": {
+      "ceiling_off": "Off by deployment: the deployment-level tool switch is off.",
+      "bot_switch_off": "This bot's “Allow tool calls” switch is off.",
+      "allowlist_empty": "Tools need at least one allowed sender."
+    }
   },
   "assistant": {
     "name": "{{brand}} Assistant",
@@ -1438,6 +1465,7 @@
       "loading": "Loading…",
       "empty": "No users yet. Users appear here after their first visit.",
       "primaryLabel": "Primary role",
+      "secondaryLabel": "Secondary roles",
       "adminLabel": "Admin"
     },
     "layout": {
@@ -1498,7 +1526,7 @@
       },
       "cards": {
         "ciyuanAccount": {
-          "subtitle": "Bind your 词元 account: chats bill your own quota, and the same key feeds the 萬星 operations tools."
+          "subtitle": "Bind your Ciyuan account: chats bill your own quota, and the same key feeds the Wanxing operations tools."
         },
         "facetGroup": {
           "title": "Facet"
@@ -1587,7 +1615,8 @@
           "title": "Customer key",
           "subtitle": "The line's own key, minted for this customer",
           "declared": "Declared",
-          "pending": "Not ready"
+          "pending": "Not ready",
+          "pendingLine": "{{line}} ({{pending}})"
         },
         "memberAssertion": {
           "title": "Member delegation",
@@ -1613,6 +1642,35 @@
           "stale": "stale",
           "missing": "not ready",
           "unknown": "unknown"
+        },
+        "refName": {
+          "ciyuan-account": "Wanxing Ciyuan",
+          "registry": "Facet tool market",
+          "facet-market": "Facet market (device pairing)",
+          "connector": "Wanxing Connector",
+          "connector-bindings": "Connector bindings",
+          "chatwoot": "Chatwoot support desk",
+          "search": "Search service",
+          "paper-trading": "Wire paper trading",
+          "line-wire-customer": "Wire operations",
+          "line-lex": "Lex operations"
+        },
+        "refPurpose": {
+          "ciyuan-account": "Account key for the model lane and Wanxing operations tools",
+          "registry": "Tool-market sign-in for installing market tools and registry MCP sources",
+          "facet-market": "Device pairing for the Facet market MCP",
+          "connector": "Hosted SaaS credentials that unlock connector tools",
+          "connector-bindings": "Per-app connector account bindings",
+          "chatwoot": "Token for your own Chatwoot tenant",
+          "search": "Web-search credentials and service wiring",
+          "paper-trading": "fdt_ token for simulated trading tools",
+          "line-wire-customer": "Own-track credential for the Wire line",
+          "line-lex": "Own-track credential for the Lex line"
+        },
+        "lineName": {
+          "wire": "Wire",
+          "wire-customer": "Wire",
+          "lex": "Lex"
         }
       }
     },
@@ -1651,17 +1709,17 @@
       "tokenUntil": "Credential valid until"
     },
     "ciyuanAccount": {
-      "title": "萬星·词元 account",
-      "hint": "Bind your 词元 account: one key unlocks models, search and voice by lane; availability follows your plan.",
+      "title": "Wanxing·Ciyuan account",
+      "hint": "Bind your Ciyuan account: one key unlocks models, search and voice by lane; availability follows your plan.",
       "connected": "Connected",
       "stale": "Re-connect needed",
       "notConnected": "Not connected",
       "keyLine": "Key",
       "pastedSource": "Source: your own key (we never saw your password at any point)",
       "mintedSource": "Source: created for you by the platform (the password was discarded right after binding — never stored, never logged)",
-      "laneCell": "The model lane bills your own 词元 quota; disconnecting falls back to the deployment key.",
+      "laneCell": "The model lane bills your own Ciyuan quota; disconnecting falls back to the deployment key.",
       "laneShared": "This deployment runs single-process: the account only serves the operations tools; the model lane keeps the deployment key.",
-      "laneSingleTenant": "This deployment is a dedicated single-tenant instance: the model lane bills your own 词元 quota. There is no platform key to fall back to — if 词元 is unreachable, chat is unavailable and says so.",
+      "laneSingleTenant": "This deployment is a dedicated single-tenant instance: the model lane bills your own Ciyuan quota. There is no platform key to fall back to — if Ciyuan is unreachable, chat is unavailable and says so.",
       "balance": "Balance",
       "keyQuota": "Key quota",
       "quotaUnlimited": "Key quota unlimited",
@@ -1671,9 +1729,9 @@
       "laneUnknown": "unknown",
       "readAt": "Read at",
       "noData": "No data",
-      "noDataHint": "Could not read your 词元 balance (calls still work — the hard cap lives on 词元's side).",
-      "emailPlaceholder": "词元 login email",
-      "passwordPlaceholder": "词元 password",
+      "noDataHint": "Could not read your Ciyuan balance (calls still work — the hard cap lives on Ciyuan's side).",
+      "emailPlaceholder": "Ciyuan login email",
+      "passwordPlaceholder": "Ciyuan password",
       "connecting": "Binding…",
       "rebind": "Re-bind",
       "bind": "Bind account",
@@ -1681,7 +1739,7 @@
       "testing": "Testing…",
       "test": "Test connection",
       "testDone": "Tested",
-      "revokeHint": "Local credential removed. The key still exists in 词元 — revoke it at token.finddatatech.cloud.",
+      "revokeHint": "Local credential removed. The key still exists in Ciyuan — revoke it at token.finddatatech.cloud.",
       "pasteInstead": "Already have a key? Paste it",
       "probe": "Probe",
       "footnote": "A 401 marks the key as needing re-connect; re-binding mints a fresh key. A bound account takes precedence over a pasted key.",
@@ -1776,6 +1834,7 @@
       "ledgerReversible": "Reversible until",
       "ledgerIrreversible": "Irreversible",
       "ledgerRevoked": "Revoked",
+      "ledgerRevokeHint": "This marks the action as revoked; it cannot be restored.",
       "revoke": "Revoke",
       "revoked": "Revoked",
       "revokeClosed": "Revoke window closed",
@@ -2063,7 +2122,8 @@
         "interrupted": "interrupted",
         "skipped": "skipped",
         "missed": "missed"
-      }
+      },
+      "catchUp": "Catch-up"
     },
     "trigger": {
       "schedule": "Scheduled",
@@ -2266,7 +2326,7 @@
       "landFailed": "Landing failed (HTTP {{status}})",
       "rebuildFailed": "Rebuild failed (HTTP {{status}})",
       "landFailedGeneric": "Landing failed",
-      "rebuildConfirm": "Your team was landed from source pack v{{fleet}}. The source is now at v{{latest}}.\n\nOK = rebuild structure from the new version (posts and edges replaced; name/state/share link unchanged);\nCancel = keep your changes in 谦面 and decide later."
+      "rebuildConfirm": "Your team was landed from source pack v{{fleet}}. The source is now at v{{latest}}.\n\nOK = rebuild structure from the new version (posts and edges replaced; name/state/share link unchanged);\nCancel = keep your changes in Facet and decide later."
     },
     "entries": {
       "intro": "Intro",
@@ -2282,7 +2342,8 @@
       "recruitment": "Recruitment",
       "mypacks": "My charts",
       "rbac": "Permissions",
-      "comm": "Comm Center"
+      "comm": "Comm Center",
+      "infra": "Infrastructure"
     },
     "account": {
       "menuLabel": "Account",
@@ -2308,7 +2369,7 @@
       "configure": "Use my own provider",
       "newSession": "New session",
       "fixEndpoint": "Endpoint misconfigured",
-      "gotoPlatform": "More on 壹座",
+      "gotoPlatform": "More on Yizuo",
       "localNote": "The conversation runs on the session endpoint; the kernel does the work.",
       "noProviderTitle": "No model provider configured",
       "noProviderBody": "This window talks straight to the session endpoint with your own model credentials (BYOK). It never borrows a platform account silently.",
@@ -2358,7 +2419,7 @@
         "prefs": "Execution preferences"
       },
       "pairing": {
-        "hint": "A single-use 6-digit code, valid for 5 minutes. Enter it at the pairing prompt — facet publish in the terminal, or 壹座's facet-market connect card.",
+        "hint": "A single-use 6-digit code, valid for 5 minutes. Enter it at the pairing prompt — facet publish in the terminal, or Yizuo's facet-market connect card.",
         "expires": "Expires in {{seconds}}s",
         "expired": "This code has expired.",
         "refresh": "New code",
@@ -2379,6 +2440,21 @@
         "invalid": "Provider incomplete or invalid: baseUrl, model key and model name are required, and baseUrl must be an http(s) URL.",
         "needLogin": "Saving needs a signed-in identity — hosted sessions start under your account."
       }
+    },
+    "cloudMenu": {
+      "label": "Cloud",
+      "hint": "Read-only cloud supply: intro, agent market, catalog and domains. Disable it locally; the guide lives behind the help button.",
+      "status": {
+        "connected": "Connected",
+        "configured": "Configured",
+        "unreachable": "Unreachable",
+        "disabled": "Disabled",
+        "unknown": "Unchecked",
+        "loading": "Checking"
+      },
+      "sourceTitle": "Cloud source",
+      "sourceHint": "The agent market and catalog are read-only cloud supplies. Local core features do not depend on them; browse when needed.",
+      "sourceAction": "Open agent market"
     }
   },
   "facetFleets": {
@@ -2400,6 +2476,8 @@
       "groupEmpty": "none",
       "verdict": "Verdict",
       "missing": "Missing",
+      "recoveryBlockedNote": "blocked cards can be routed back to implementation or requeued in place (wave unchanged)",
+      "recoveryFailedNote": "failed cards are not in the tide requeue allowlist (blocked|cancelled only); send a follow-up instruction or re-dispatch this change",
       "recovery": "Recovery",
       "progress": "Progress",
       "rework": "Request rework",
@@ -2547,7 +2625,22 @@
       "hubTideDesc": "Attention queue, multi-agent, waves, stories, activity and staffing",
       "hubReadError": "Could not read the dashboard catalog: {{reason}}",
       "hubPacksUnavailable": "Pack boards unavailable right now: {{reason}}",
-      "hubPackBoardCount": "{{count}} dashboards"
+      "hubPackBoardCount": "{{count}} dashboards",
+      "hubLayerKnowledgeTitle": "Knowledge workbench",
+      "hubLayerKnowledgeDesc": "Platform knowledge pages: search, page inventory, index health and review",
+      "hubLayerMemoryTitle": "Memory workbench",
+      "hubLayerMemoryDesc": "Platform memory pages: entries, tiers and promotion confirmation",
+      "hubLayerRbacTitle": "Permissions and decisions",
+      "hubLayerRbacDesc": "Policies, default mode, dual-view projections and decision records",
+      "hubLayerMcpTitle": "MCP catalog",
+      "hubLayerMcpDesc": "Visible MCP services, sources, required groups and tool surfaces",
+      "hubLayerSkillsTitle": "Skills catalog",
+      "hubLayerSkillsDesc": "Skills catalog, installed pack declarations and platform extension skills",
+      "hubLayerPacksTitle": "My packs",
+      "hubLayerPacksDesc": "Installed packs and toolkits, dashboard declarations",
+      "hubLayerProviderKnowledge": "Knowledge",
+      "hubLayerProviderMemory": "Memory",
+      "hubLayerSource": "Layer"
     },
     "rename": "Rename",
     "editConflict": "This post was changed elsewhere. Collapse and reopen to edit (your input was not saved).",
@@ -2650,27 +2743,27 @@
     },
     "install": {
       "title": "Install an agent",
-      "lead": "Subscribe in the market, then install a version snapshot into the tool you actually use. 壹座 is the first-citizen path — no command line. The CLI covers five editor targets.",
+      "lead": "Subscribe in the market, then install a version snapshot into the tool you actually use. Yizuo is the first-citizen path — no command line. The CLI covers five editor targets.",
       "oneSentence": {
         "title": "One sentence, any AI client",
         "body": "You do not have to learn the command. Ask your AI assistant to install a market agent for it, and it reads the installer skill published here — the command, the per-client steps, and the traps that fail quietly.",
         "sentenceLabel": "Paste one of these into your AI client:",
-        "sentenceFacetLabel": "Install 谦面 (agent marketplace)",
-        "sentenceFacet": "Install a 谦面 agent for me — follow the install guide at https://mcp.finddatatech.cloud/api/public/skills/facet-install-anywhere",
-        "sentenceYongyiLabel": "Connect 永忆 (long-term memory)",
-        "sentenceYongyi": "Connect 永忆 long-term memory to this client — follow the guide at https://mcp.finddatatech.cloud/api/public/skills/yongyi-install-anywhere",
+        "sentenceFacetLabel": "Install Facet (agent marketplace)",
+        "sentenceFacet": "Install a Facet agent for me — follow the install guide at https://mcp.finddatatech.cloud/api/public/skills/facet-install-anywhere",
+        "sentenceYongyiLabel": "Connect Yongyi (long-term memory)",
+        "sentenceYongyi": "Connect Yongyi long-term memory to this client — follow the guide at https://mcp.finddatatech.cloud/api/public/skills/yongyi-install-anywhere",
         "how": "What the assistant runs:",
         "skillHint": "The two installer skills the assistant fetches:",
         "skillFacet": "facet-install-anywhere — install a market agent into any client",
         "skillYongyi": "yongyi-install-anywhere — connect the long-term memory plane to any client"
       },
       "marketNote": "Market — browse and copy an agent id at",
-      "yizuoTab": "壹座 (no CLI)",
+      "yizuoTab": "Yizuo (no CLI)",
       "yizuo": {
-        "title": "壹座 — the first-citizen path",
-        "body": "Sign in to 壹座 with the same identity as this market, subscribe to an agent, then install it into your conversation runtime in one click — MCP credentials are already wired.",
+        "title": "Yizuo — the first-citizen path",
+        "body": "Sign in to Yizuo with the same identity as this market, subscribe to an agent, then install it into your conversation runtime in one click — MCP credentials are already wired.",
         "step1": "Browse the market here and subscribe to an agent.",
-        "step2": "In 壹座, open Settings → Agents → My agents.",
+        "step2": "In Yizuo, open Settings → Agents → My agents.",
         "step3": "Install the subscribed agent — its skills, MCP references, and agent personas arrive together."
       },
       "client": {
@@ -2784,7 +2877,7 @@
       "title": "Create and publish an agent",
       "lead": "Publishing requires the creators group. Three authoring routes exist; all of them end at the same publish gate, and published versions are immutable.",
       "routesTitle": "Three authoring routes",
-      "route1": "In 壹座: Settings → Agents → New agent — compose skills, MCP references, and personas as a draft.",
+      "route1": "In Yizuo: Settings → Agents → New agent — compose skills, MCP references, and personas as a draft.",
       "route2": "One-click conversion: turn a custom preset into an agent draft (Settings → Custom presets → Publish), with a report of what was carried and what needs replacing.",
       "route3": "From My packs (#/mine): submit an agent manifest directly to the publish endpoint; validation errors surface verbatim.",
       "disciplineTitle": "Publishing discipline",
@@ -2908,7 +3001,7 @@
     "pathGraph": {
       "market": "Facet market",
       "creator": "Creator",
-      "platform": "Platform (壹座)",
+      "platform": "Platform (Yizuo)",
       "editors": "Claude Code / Cursor",
       "edgePublish": "publish",
       "edgeSubscribe": "subscribe · one-click install into the conversation runtime",
@@ -2995,7 +3088,7 @@
       "agentSize": "Filter by agent count",
       "agentSizeAny": "Any count",
       "agentSizeValue": "{{value}} agents",
-      "assistantHint": "Market guide: the “Copilot” button in this page's header answers with 谦面助手 focused. The assistant agent is not installed on this cell — install it to focus the guide.",
+      "assistantHint": "Market guide: the “Copilot” button in this page's header answers with Facet Copilot focused. The assistant agent is not installed on this cell — install it to focus the guide.",
       "official": "Official",
       "officialBadge": "Official",
       "officialAdoptedBadge": "Official Pick · Reviewed",
@@ -3087,7 +3180,7 @@
       "subscribe": "Subscribe & Install",
       "subscribed": "Subscribed",
       "subscribedBadge": "Subscribed v{{version}}",
-      "subscribedInstallBase": "Subscription recorded. Install it into your runtime in 壹座: Settings → Agents → My agents.",
+      "subscribedInstallBase": "Subscription recorded. Install it into your runtime in Yizuo: Settings → Agents → My agents.",
       "gotoMine": "View my agents",
       "deployTitle": "Deploy as service",
       "deployBtn": "Deploy",
@@ -3225,6 +3318,7 @@
       "uninstall": "Unsubscribe",
       "sourceBundle": "offline",
       "sourceBuiltin": "built-in",
+      "updateStateUnknown": "Marketplace is unavailable, so updates can't be checked.",
       "updateCount": "{{count}} update(s) available",
       "updateAll": "Update all",
       "updatingProgress": "Updating {{done}}/{{total}}",
@@ -3697,17 +3791,17 @@
     "team": {
       "tab": "Team structure",
       "empty": "This document has no team structure (fleet block) yet — the graph renders the document, read-only",
-      "readOnlyHint": "Read-only graph: members edit via role cards; orchestration edges ride blueprints/templates"
+      "readOnlyHint": "Read-only graph: members edit via role cards; orchestration edges ride documents/templates"
     },
     "blueprint": {
-      "pick": "Open a blueprint draft…",
-      "new": "New blueprint",
-      "untitled": "Untitled blueprint",
-      "empty": "Open a document from the library, or create one — the workspace follows the server's real order (validate → approve → cast → trial → sign → reseal).",
+      "pick": "Open a draft…",
+      "new": "New document",
+      "untitled": "Untitled document",
+      "empty": "Open a document from the library, or create one. Validate, approve, publish to the market, run a trial, then sign off to release.",
       "status": {
         "draft": "Draft",
         "approved": "Approved",
-        "cast": "Cast"
+        "cast": "Published"
       },
       "track": {
         "form": "Form",
@@ -3729,9 +3823,9 @@
       "trial": "Trial run",
       "trialReport": "Trial report",
       "approve": "Approve",
-      "cast": "Cast to market",
-      "castRef": "Cast: pack {{packId}} v{{version}}",
-      "sign": "Sign trial report (final key)",
+      "cast": "Publish to market",
+      "castRef": "Published: {{packId}} v{{version}}",
+      "sign": "Sign trial report (final approval)",
       "unsign": "Unsign",
       "savedValid": "Saved, validation green",
       "untitledAgent": "Untitled agent"
@@ -3760,7 +3854,12 @@
       "openFailed": "Could not open the document",
       "forkMiss": "This fork source is not readable — showing the library instead",
       "approved": "Approved",
-      "castOk": "Cast: pack {{packId}} v{{version}}",
+      "castOk": "Published: {{packId}} v{{version}}",
+      "deployed": {
+        "lookupFailed": "Deployment status unavailable",
+        "notDeployed": "Not deployed yet",
+        "deployedTo": "Deployed fleets: {{count}} →"
+      },
       "signed": "Trial report signed",
       "trialGreen": "Trial passed — all assertions green",
       "trialRed": "Trial finished with red assertions",
@@ -3770,11 +3869,11 @@
         "envelope": "Envelope"
       },
       "canvas": {
-        "empty": "No document open — pick one from the library or create a new one."
+        "empty": "Nothing open — pick an agent or team from the library, or create one."
       },
       "emit": {
-        "section": "Emit targets",
-        "needGreen": "Validation must be green before emitting"
+        "section": "Publish targets",
+        "needGreen": "Validation must pass before publishing"
       },
       "castExits": {
         "section": "Next steps",
@@ -3801,37 +3900,39 @@
         "history": "Revision history"
       },
       "library": {
-        "search": "Search documents",
-        "empty": "No documents yet.",
-        "guideBlank": "New document — a blank working document, autosaved as you type.",
+        "search": "Search agents & teams",
+        "empty": "No agents or teams yet.",
+        "noMatches": "No agents or teams match “{{query}}”.",
+        "clearSearch": "Clear search",
+        "guideBlank": "New agent — start from a blank agent, autosaved as you type.",
         "guideAi": "AI draft — describe the agent, review field by field, adopt what you like.",
-        "guideMarket": "Fork from the market — clone any installed pack into a new document.",
+        "guideMarket": "Fork from the market — clone any installed pack into a new agent or team.",
         "newAgent": "New agent",
         "newTeam": "New team",
         "starters": "Start from an official template",
         "startersEmpty": "No official templates on the shelf yet",
         "starterUnavailable": "That template is unavailable",
-        "starterCreated": "Document created from “{{name}}”"
+        "starterCreated": "Created from “{{name}}”"
       },
       "ribbon": {
         "stage": {
           "draft": "Draft",
           "approve": "Approve",
-          "cast": "Cast",
+          "cast": "Publish",
           "trial": "Trial",
           "sign": "Sign off",
-          "reseal": "Reseal"
+          "reseal": "Release"
         },
-        "reseal": "Reseal pack",
+        "reseal": "Release final",
         "sign": "Sign off",
         "trialRunning": "Trial running…"
       },
       "ribbonNeedGreen": "Fix all validation errors first",
-      "ribbonOnlyApprover": "Only the approver can cast this document",
-      "ribbonRecastNote": "You edited after the cast — back to draft. The market pack stays at the last cast version until you approve and cast again.",
-      "ribbonCastRef": "Cast to the market pack. Run a trial to prove it, then sign the report.",
+      "ribbonOnlyApprover": "Only the approver can publish this document",
+      "ribbonRecastNote": "You edited after publishing — back to draft. The market entry stays at the last published version until you approve and publish again.",
+      "ribbonCastRef": "Published to the market. Run a trial to prove it, then sign the report.",
       "ribbonSignStale": "The report was re-run after you signed — the old sign-off no longer matches it.",
-      "ribbonResealHint": "Green, signed and unmodified since approval — reseal so the signed report rides into the pack.",
+      "ribbonResealHint": "Green, signed and unmodified since approval — release the final version so the signed report rides into the pack.",
       "validation": {
         "jump": "Jump to field",
         "jumpMiss": "That field is not on this screen",
@@ -4110,7 +4211,7 @@
     "buildPathCta": "I want a team",
     "guidance": {
       "title": "Get one real result first",
-      "body": "Don't just look around — install “{{team}}” and see it run, and where the result lands. It's the fastest way to get 壹座.",
+      "body": "Don't just look around — install “{{team}}” and see it run, and where the result lands. It's the fastest way to get Yizuo.",
       "install": "Install this team",
       "installing": "Installing…",
       "installed": "Installed",
@@ -4253,7 +4354,10 @@
       "action": "Start a conversation"
     },
     "view": {
-      "dropped": "{{count}} block(s) are no longer available (this line retired them); the rest still show"
+      "dropped": "{{count}} block(s) are no longer available (this line retired them); the rest still show",
+      "summary": "{{count}} blocks ({{titles}}{{more}})",
+      "summaryMore": " etc.",
+      "emptySummary": "Empty"
     }
   },
   "copilot": {
@@ -4308,7 +4412,8 @@
     },
     "field": {
       "source_urls": "Public source URLs (one per line)",
-      "public_data_asserted": "I confirm all sources above are public data"
+      "public_data_asserted": "I confirm all sources above are public data",
+      "listPlaceholder": "https://… (one per line)"
     }
   },
   "sessionSolution": {
@@ -4423,13 +4528,13 @@
   },
   "voiceCard": {
     "title": "Voice",
-    "subtitle": "Voice input and read-aloud go through the 词元 audio lane over the fixed OpenAI audio protocol; channels are configured on the 词元 side",
+    "subtitle": "Voice input and read-aloud go through the Ciyuan audio lane over the fixed OpenAI audio protocol; channels are configured on the Ciyuan side",
     "enabled": "Enable voice",
     "asrModel": "Transcription model",
     "ttsModel": "Synthesis model",
     "ttsVoice": "Voice",
     "ttsFormat": "Audio format",
-    "blankHint": "Blank = 词元-side default",
+    "blankHint": "Blank = Ciyuan-side default",
     "save": "Save",
     "saving": "Saving…",
     "saved": "Voice settings saved",
@@ -4445,7 +4550,7 @@
       "unavailable": "Unavailable"
     },
     "keySource": {
-      "user": "Billed to your 词元 account",
+      "user": "Billed to your Ciyuan account",
       "deployment": "Using the deployment credential"
     }
   },
@@ -4679,7 +4784,9 @@
       "executed": "Executed",
       "notExecuted": "Ruled but not executed",
       "revoke": "Revoke",
-      "revoked": "Revoked"
+      "revoked": "Revoked",
+      "changesAndDiff": "Change summary and diff",
+      "verdictPrefix": "Verdict"
     },
     "tpl": {
       "awaitStart": "Agent team assembled from the template (all paused) — review, then start",
@@ -5052,7 +5159,8 @@
       "allPosts": "All posts"
     },
     "searchPlaceholder": "Search teams…",
-    "searchEmpty": "No matching teams"
+    "searchEmpty": "No matching teams",
+    "objectMissing": "This object no longer exists"
   },
   "facetCurate": {
     "loading": "Loading…",
@@ -5132,7 +5240,7 @@
   },
   "facetMine": {
     "title": "My packs",
-    "subtitle": "Manage what you publish here: versions, listing, and visibility. Installing into a runtime stays a 壹座 surface (Settings → Agents → Mine). Public agents with a serving contract flow into the 萬星 catalog — external deployers run them with metered turns, and your share accrues automatically.",
+    "subtitle": "Manage what you publish here: versions, listing, and visibility. Installing into a runtime stays a Yizuo surface (Settings → Agents → Mine). Public agents with a serving contract flow into the Wanxing catalog — external deployers run them with metered turns, and your share accrues automatically.",
     "loading": "Loading your agents…",
     "empty": "Nothing published yet — use the publish box below.",
     "emptyGuide": "First time? The creation guide covers manifests, serving contracts, and version discipline:",
@@ -5162,7 +5270,7 @@
       "title": "Notification channels",
       "hint": "Bind your own IM channel; data-flow updates are pushed here.",
       "unavailable": "Channel settings aren't reachable in this environment.",
-      "gotoPlatform": "Configure in 壹座",
+      "gotoPlatform": "Configure in Yizuo",
       "empty": "No channel bound yet",
       "loading": "Loading…",
       "name": "Channel name",
@@ -5176,19 +5284,19 @@
     },
     "subscriptions": {
       "title": "My subscriptions",
-      "hint": "Subscriptions are recorded here; installing into a runtime happens in 壹座.",
+      "hint": "Subscriptions are recorded here; installing into a runtime happens in Yizuo.",
       "empty": "No subscriptions yet — subscribe from the market.",
       "subscribedAt": "Subscribed {{date}}",
-      "installLink": "Install in 壹座"
+      "installLink": "Install in Yizuo"
     },
     "dashboards": {
       "title": "My dashboards",
-      "hint": "A dashboard is a chart bound to a data source; 壹座 renders it and refreshes it on its rule. These are your charts — open one in 壹座.",
+      "hint": "A dashboard is a chart bound to a data source; Yizuo renders it and refreshes it on its rule. These are your charts — open one in Yizuo.",
       "unavailable": "Dashboards aren't reachable in this environment.",
-      "gotoPlatform": "Open 壹座 resources",
-      "empty": "No dashboards yet — ask the agent for a chart in 壹座 and bind it to a data source; it appears here.",
+      "gotoPlatform": "Open Yizuo resources",
+      "empty": "No dashboards yet — ask the agent for a chart in Yizuo and bind it to a data source; it appears here.",
       "loading": "Loading…",
-      "open": "Open in 壹座",
+      "open": "Open in Yizuo",
       "stale": "stale",
       "gotoMypacksHint": "Publish chart packs on the charts page, then manage them here",
       "gotoMypacks": "Go to my charts"
@@ -5353,7 +5461,11 @@
         "hint": "Say something to start; @ an agent’s name to call it in."
       },
       "activity": "Activity · {{n}}",
-      "activityAbnormal": "has issues"
+      "activityAbnormal": "has issues",
+      "waitedLong": "(waited {{seconds}}s — upstream is slow, still waiting)",
+      "waited": "(waited {{seconds}}s)",
+      "speakFailed": "Playback failed",
+      "attachmentsPrefix": "(Attachments: {{names}})"
     },
     "invite": {
       "title": "Invite into room",
@@ -5466,7 +5578,15 @@
       "linkRevoked": "Join link revoked",
       "linkStatusOn": "Current link: {{fp}} · created {{at}}",
       "linkStatusNone": "No join link yet",
-      "linkSecretHint": "The URL is shown only once. Only a fingerprint is stored, so a lost link cannot be recovered — copy it now."
+      "linkSecretHint": "The URL is shown only once. Only a fingerprint is stored, so a lost link cannot be recovered — copy it now.",
+      "copiedSnippet": "Snippet copied",
+      "copiedLink": "Link copied",
+      "copyFailed": "Copy failed — select and copy manually",
+      "allowlistUpdated": "Allowlist updated",
+      "secretRotated": "Site secret rotated (the old secret is void immediately)",
+      "legacyDeskBefore": "Existing helpdesk (Chatwoot) merchants can run both lanes in parallel: current conversations continue in ",
+      "legacyDeskLink": "Helpdesk",
+      "legacyDeskAfter": ", while new visitor conversations can start from this room's embed or join link; migrate in phases without interruption."
     },
     "fleet": {
       "title": "Team subscriptions",
@@ -5851,7 +5971,14 @@
       "degraded": "The pack's memory declaration could not be read.",
       "hint": "Declared values come from the installed pack manifest; inherited and effective values come from the memory service.",
       "unexecutedList": "Not yet executed: {{keys}}"
-    }
+    },
+    "layerL0": "Observation",
+    "layerL1": "Notes / handoff",
+    "layerL2": "Facts / experience",
+    "promotedTitle": "Promoted to knowledge page",
+    "promotedExists": "(already exists)",
+    "promoteFailed": "Promotion failed",
+    "promoteToWiki": "Promote to knowledge page"
   },
   "blueprints": {
     "title": "Blueprint Studio",
@@ -5995,6 +6122,47 @@
     },
     "recast": "Re-cast (refresh green report)",
     "recastRepair": "Rebuild (the published pack no longer exists)"
+  },
+  "projectsPage": {
+    "title": "Projects",
+    "subtitle": "A project is a working directory and context container: chats, documents and automations belong to it.",
+    "newProject": "New project",
+    "newProjectPlaceholder": "Project name, e.g. Quarterly report",
+    "create": "Create",
+    "creating": "Creating…",
+    "cancel": "Cancel",
+    "nameRequired": "Enter a project name",
+    "createFailed": "Could not create project: {{message}}",
+    "createFailedShort": "Could not create project",
+    "openInChat": "Open in chat",
+    "current": "Current project",
+    "currentHint": "New chats use this project's working directory",
+    "sessionCount": "Chats",
+    "collectionCount": "Documents",
+    "taskCount": "Tasks",
+    "cardCount": "Cards",
+    "pendingSignOff": "{{count}} awaiting sign-off",
+    "overviewPending": "Loading…",
+    "overviewFailed": "Unavailable",
+    "machineSummary": "{{online}}/{{total}} machines online",
+    "machineNone": "No paired machines yet",
+    "manageMachines": "Manage machines",
+    "emptyTitle": "No projects yet",
+    "emptyHint": "Create a project to hold chats, documents and automations — each project has its own working directory.",
+    "loadFailed": "Could not load projects: {{message}}",
+    "loadFailedShort": "Could not load projects",
+    "summaryProjects": "Projects",
+    "summaryOnline": "Machines online",
+    "summarySessions": "Total chats",
+    "summaryPending": "Awaiting sign-off",
+    "openFailed": "Could not switch project, try again",
+    "rename": "Rename",
+    "renamePlaceholder": "New project name",
+    "renameSave": "Save",
+    "renameSaving": "Saving…",
+    "renameCancel": "Cancel",
+    "renameFailed": "Rename failed: {{message}}",
+    "nameInvalid": "Project name can’t be empty. Use letters, numbers, - and _ only."
   },
   "machines": {
     "title": "Machines",
@@ -6786,7 +6954,9 @@
       "unavailable": "The console is temporarily unavailable."
     },
     "team": {
-      "lastReport": "Last report"
+      "lastReport": "Last report",
+      "sourceRemoved": "Removed from source",
+      "originLocal": "Local"
     },
     "stream": {
       "noSummary": "This report carries no summary."
@@ -6872,6 +7042,7 @@
     "title": "Evaluation scorecard",
     "unavailableTitle": "The verdict ledger is unavailable",
     "notDeployedHint": "The peer has not deployed this read surface; this is not \"no verdicts\". Retry, or fix BENCH_URL.",
+    "notConfigured": "Missing configuration: {{vars}}",
     "noObjectsTitle": "You have no objects to evaluate yet",
     "noObjectsHint": "Create a preset or a skill first — the ledger needs something to record.",
     "noVerdictsTitle": "You have {{owned}} object(s) but no verdicts yet",
@@ -6999,7 +7170,8 @@
     },
     "queue": {
       "label": "Queue depth",
-      "unknown": "unknown"
+      "unknown": "unknown",
+      "depthLine": "Queue depth: {{value}}"
     },
     "unscoped": "Other {{count}} card(s) belong to other users and are not shown.",
     "actions": {
@@ -7017,7 +7189,8 @@
       "cancelNoReturn": "Cancelled: returning a card requires a reason",
       "overrridePrompt": "Acceptance note (an override is recorded in your name):",
       "returnPrompt": "Reason for returning:",
-      "blocked": "Blocked by:"
+      "blocked": "Blocked by:",
+      "readWithDetail": "Could not read the board: {{detail}}"
     },
     "blockedBy": "Blocked by {{names}}",
     "noReason": "Not executed (no reason recorded)",
@@ -7039,7 +7212,8 @@
       "commentPlaceholder": "Add a comment (does not move the card)",
       "commentSubmit": "Comment",
       "acceptance": "Acceptance criteria",
-      "noAcceptance": "This station declares no criteria — sign-off is manual."
+      "noAcceptance": "This station declares no criteria — sign-off is manual.",
+      "reassignedLine": "Reassigned: {{from}} → {{to}}"
     },
     "view": {
       "single": "Single axis",
@@ -7104,11 +7278,13 @@
       "collections": "Collections",
       "tasks": "Tasks",
       "cards": "Cards",
-      "pendingSignOff": "Pending sign-off"
+      "pendingSignOff": "Pending sign-off",
+      "cell": "{{label}}: {{value}}"
     },
     "cost": {
       "unknown": "cost unknown"
-    }
+    },
+    "withCount": "{{label}} ({{count}})"
   },
   "tideBoard": {
     "title": "Tide Board",
@@ -7199,7 +7375,7 @@
       "lead": "Browsing is open to everyone; anything that involves keeping or publishing asks you to sign in.",
       "human": {
         "title": "If you are here to use it",
-        "body": "Browse the catalog, open a pack, and install it inside 壹座 with one click — your credentials are already wired, so there is nothing to set up. If you would rather build your own, sign in and open the studio.",
+        "body": "Browse the catalog, open a pack, and install it inside Yizuo with one click — your credentials are already wired, so there is nothing to set up. If you would rather build your own, sign in and open the studio.",
         "cta": "Go to the catalog ↗"
       },
       "ai": {
@@ -7209,7 +7385,7 @@
       },
       "developer": {
         "title": "If you use a coding editor",
-        "body": "The CLI installs a pack's skills into Claude Code, Cursor, Codex, Gemini CLI or ZCode with one command. This is the developer path; 壹座 remains the no-command-line way to run it."
+        "body": "The CLI installs a pack's skills into Claude Code, Cursor, Codex, Gemini CLI or ZCode with one command. This is the developer path; Yizuo remains the no-command-line way to run it."
       }
     },
     "hero": {
@@ -7228,7 +7404,7 @@
       "title": "Start here",
       "step1": "Browse the catalog to see what is available",
       "step2": "Open a material and read what is inside",
-      "step3": "Install it in 壹座 — one click, no command line",
+      "step3": "Install it in Yizuo — one click, no command line",
       "step4": "Sign in to create and publish your own",
       "signInNote": "Sign-in required"
     },
@@ -7683,16 +7859,17 @@
       "feedsConfirmDelete": "Delete this entry? Its id cannot be reused.",
       "feedsLoadFailed": "Entries unavailable",
       "feedsKeyOnlyOnce": "Copy it now — it is not stored and will not be shown again."
-    }
+    },
+    "graphTooLarge": "Graph too large ({{count}} nodes) — browse the list instead."
   },
   "legal": {
     "terms": {
       "title": "Terms of Service",
-      "placeholder": "This is a placeholder. The actual terms are pending legal review (文案待法务出). Legal text will be published here once finalized."
+      "placeholder": "Placeholder: the terms of service are pending legal review. Legal text will be published here once finalized."
     },
     "privacy": {
       "title": "Privacy Policy",
-      "placeholder": "This is a placeholder. The actual privacy policy is pending legal review (文案待法务出). Legal text will be published here once finalized."
+      "placeholder": "Placeholder: the privacy policy is pending legal review. Legal text will be published here once finalized."
     }
   },
   "domainsPage": {
@@ -7786,7 +7963,7 @@
         "tools": "TOOLS"
       },
       "install": {
-        "cellHint": "Cell install status needs confirmation in 壹座.",
+        "cellHint": "Cell install status needs confirmation in Yizuo.",
         "loading": "loading…",
         "loginHint": "Sign in to view bundle install status.",
         "notSubscribed": "not subscribed",
@@ -7815,7 +7992,7 @@
         "evidence": "EVIDENCE",
         "title": "Three steps to the outcome"
       },
-      "tryInYizuo": "Try in 壹座",
+      "tryInYizuo": "Try in Yizuo",
       "tryIt": "Try it",
       "loadFailed": "The domain catalog is unavailable right now."
     },
@@ -7869,5 +8046,341 @@
     "capturedAt": "Captured at",
     "companyAnchor": "Entity anchor",
     "sourceTool": "Local tool"
+  },
+  "commCenter": {
+    "title": "Communication Center",
+    "subtitle": "Read view of agent_messages: inbox / topics / overdue / search; actions write back to the same ledger",
+    "updatedAt": "Updated {{stamp}}",
+    "notRead": "Not fetched yet",
+    "refresh": "Refresh",
+    "refreshing": "Loading…",
+    "loadingThread": "Loading thread…",
+    "threadError": "Failed to load thread",
+    "thread": "Thread",
+    "pickMessage": "Select a message to view its thread",
+    "pickMessageDesc": "The right pane shows the full thread, refs, and ack / reply / resolve.",
+    "emptyTitle": "No messages match",
+    "emptyDesc": "Try another view/address, or clear the search text; if the ledger has nothing, it really has nothing.",
+    "sending": "Sending…",
+    "sendReply": "Send reply",
+    "acking": "Acknowledging…",
+    "resolving": "Resolving…",
+    "resolveHint": "Resolve (the conclusion stays in the ledger; once resolved it can be promoted to memory)",
+    "terminal": "This message is in a terminal state ({{state}}) and is read-only.",
+    "conclusion": "Conclusion: ",
+    "col": {
+      "title": "Title"
+    },
+    "filter": {
+      "view": "View",
+      "address": "Address",
+      "state": "State",
+      "q": "Search",
+      "all": "All",
+      "addressPlaceholder": "role:tide-steward / user:owner / topic:ops.alerts",
+      "qPlaceholder": "Title or body substring"
+    },
+    "view": {
+      "inbox": "Inbox",
+      "topic": "Topics",
+      "overdue": "Overdue",
+      "search": "Search"
+    },
+    "form": {
+      "notice": "Notice",
+      "topic": "Topic",
+      "alert": "Alert",
+      "request": "Request",
+      "ask": "Question",
+      "handoff": "Handoff",
+      "delegate": "Delegate"
+    },
+    "state": {
+      "open": "Open",
+      "acked": "Acknowledged",
+      "answered": "Answered",
+      "resolved": "Resolved",
+      "expired": "Expired"
+    },
+    "priority": {
+      "urgent": "Urgent",
+      "high": "High",
+      "normal": "Normal",
+      "low": "Low"
+    },
+    "action": {
+      "ack": "Acknowledge",
+      "resolve": "Resolve",
+      "reply": "Reply"
+    },
+    "due": {
+      "lessMinute": "less than 1 min",
+      "minutes": "{{count}} min",
+      "hours": "{{count}} h",
+      "days": "{{count}} d",
+      "overdue": "Overdue {{duration}}",
+      "left": "{{duration}} left"
+    },
+    "clearFilters": "Clear filters"
+  },
+  "blueprintsPage": {
+    "title": "Product Blueprint · User Stories",
+    "subtitle": "Story-level acceptance: who wants what, value, criteria, and evidence",
+    "col": {
+      "story": "Story",
+      "triple": "Triple (as / want / so that)",
+      "status": "Status",
+      "changes": "Linked changes",
+      "evidence": "Evidence"
+    },
+    "tampered": " (manually edited)",
+    "missingEvidence": " · {{count}} missing evidence",
+    "unrated": "unrated",
+    "kpi": {
+      "totalLabel": "Total stories",
+      "totalHint": "user_stories in the blueprint",
+      "verifiedLabel": "verified ratio",
+      "verifiedHint": "{{verified}} / {{total}}: all linked changes have gate pass and every scenario has evidence",
+      "blockedLabel": "blocked",
+      "blockedHint": "a linked change gate is red"
+    },
+    "filter": {
+      "status": "Status",
+      "role": "Role",
+      "domain": "Domain",
+      "all": "All"
+    },
+    "snapshot": "Snapshot {{at}} · Blueprint {{blueprint}}",
+    "emptyFiltered": "No stories match the filters",
+    "notConnected": "Not connected",
+    "notConnectedDesc": "No story board snapshot has been published yet. Run tide blueprint board --out web/public/blueprint-board.json to generate one.",
+    "loadFailed": "Failed to load story board: {{error}}",
+    "unknownError": "unknown error",
+    "empty": "No user stories in the blueprint yet"
+  },
+  "officeDocs": {
+    "title": "Office documents",
+    "newSheet": "New spreadsheet",
+    "newDoc": "New document",
+    "newDeck": "New presentation",
+    "promptTitle": "Document title",
+    "defaultSheetTitle": "New spreadsheet",
+    "defaultDocTitle": "New document",
+    "defaultDeckTitle": "New presentation",
+    "approved": "Approved, document rev={{rev}}",
+    "rejected": "Rejected, document unchanged",
+    "exportNotConnected": "Export not connected: {{error}}",
+    "dependencyMissing": "dependency not installed",
+    "exportDescription": "Export description generated ({{description}} → hand off to library packaging)",
+    "xlsxDownloaded": ".xlsx downloaded",
+    "noDocuments": "No documents yet",
+    "selectOrCreate": "Select a document on the left, or create a new one.",
+    "aiPropose": "AI changes",
+    "export": "Export",
+    "aiProposalTitle": "AI-proposed changes",
+    "staleNote": "The document changed before your review; approval will replay against the latest version",
+    "approve": "Approve",
+    "reject": "Reject",
+    "docEmpty": "Empty document",
+    "sheetEmpty": "Empty sheet",
+    "sheetTooBig": "Sheet too large ({{rows}}×{{cols}}); view it in the editor.",
+    "deckEmpty": "Empty presentation",
+    "deckPage": "Page {{page}}",
+    "deckPageImage": "Page {{page}} image {{index}}",
+    "unknownElement": "Unknown element",
+    "deckAddFirst": "Add first slide",
+    "deckAddSlide": "Add slide",
+    "deckAddText": "Add text box",
+    "deckRemoveElement": "Remove element",
+    "deckSelected": "Selected: page {{page}} · {{type}}",
+    "deckClickToEdit": "Click an element to edit",
+    "deckRemoveSlide": "Remove slide",
+    "deckDefaultText": "Double-click to edit text",
+    "demo": {
+      "itemName": "Item",
+      "unitPrice": "Unit price",
+      "mineralWater": "Mineral water",
+      "aiTitle": "AI-generated title",
+      "aiBody": "This is AI-drafted body text for your review.",
+      "aiFirstSlide": "AI-generated first slide"
+    }
+  },
+  "recruitmentPage": {
+    "title": "Recruitment applications · local tool",
+    "notWired": "The cloud application bridge endpoint is not wired yet (takes effect after recruitment-local-executor §1-§6 ships); you can inspect pairing and device status here.",
+    "noJobs": "No imported jobs yet.",
+    "deviceNonePrefix": "No local executor paired yet. Click “Connect local” in the cloud to generate a pairing code, then run ",
+    "deviceNoneSuffix": " on this machine.",
+    "deviceTitle": "Local executor",
+    "deviceOnline": "Online",
+    "deviceOffline": "Offline",
+    "deviceId": "Device",
+    "lastHeartbeat": "Last heartbeat",
+    "toolVersion": "Tool version",
+    "todayCount": "Submissions today",
+    "revokeDevice": "Revoke device"
+  },
+  "knowledgeWorkspace": {
+    "loadFailed": "Failed to load knowledge base",
+    "exportFailed": "Export failed",
+    "importDone": "Import complete",
+    "importSummary": "Added {{imported}} · skipped {{skipped}}",
+    "importRejected": "Import rejected",
+    "importFailed": "Import failed",
+    "openFailed": "Failed to open",
+    "saved": "Saved",
+    "savedDesc": "{{id}} · {{trust}}",
+    "saveFailed": "Save failed",
+    "reviewed": "Reviewed",
+    "reviewedDesc": "Trust tier: {{trust}}",
+    "reviewFailed": "Review failed",
+    "createFailed": "Create failed",
+    "linkFailed": "Link failed",
+    "deleteFailed": "Delete failed",
+    "runFailed": "Run failed",
+    "renameFailed": "Rename failed",
+    "shared": "Shared with team",
+    "sharedDesc": "{{id}} · {{status}}",
+    "unchanged": "Unchanged",
+    "published": "Published",
+    "shareFailed": "Share failed",
+    "unshared": "Sharing cancelled",
+    "unshareFailed": "Failed to cancel sharing",
+    "renamePromptTitle": "New page path (without .md)",
+    "graphUnavailable": "Graph unavailable; returning to list",
+    "title": "Knowledge pages",
+    "subtitle": "Markdown is the source of truth; trust is computed from generation/review events, and agent edits invalidate human review.",
+    "map": "Map",
+    "graph": "Graph",
+    "export": "Export",
+    "import": "Import",
+    "refresh": "Refresh",
+    "spacePlaceholder": "Group (optional)",
+    "newTitlePlaceholder": "New page title",
+    "newPage": "New page",
+    "graphLoading": "Loading graph…",
+    "onlyReview": "Needs review only ({{count}})",
+    "expired": " · expired",
+    "noPages": "No knowledge pages yet. You can create one on the right.",
+    "healthUnavailable": "Health unavailable: {{error}} (page reads may still work)",
+    "health": "Health",
+    "healthSummary": "{{pages}} pages · {{errors}} errors · {{warnings}} warnings",
+    "pickTitle": "Select a knowledge page to start",
+    "pickHint": "Knowledge pages are structured team pages: one concept per page, written in Markdown, with links between pages. You can also distill one from a document in the library, or create a blank page now.",
+    "fromDocs": "Create from document",
+    "blankPage": "Create blank page",
+    "generatedBy": "Generated {{by}}",
+    "verifiedBy": " · Reviewed {{by}}",
+    "staleSuffix": " · Expired",
+    "save": "Save",
+    "approve": "Approve",
+    "rename": "Rename",
+    "shareTeam": "Share with team",
+    "unshare": "Cancel sharing",
+    "startChat": "Start chat",
+    "delete": "Delete",
+    "attestedTitle": "Attested computation",
+    "latest": " · Latest={{verdict}}",
+    "computeMissing": "Computation id is not in the registry",
+    "choose": "Choose…",
+    "runVerify": "Run and verify",
+    "labelTitle": "Title",
+    "labelType": "Type",
+    "labelStatus": "Status",
+    "labelStale": "Stale at (stale_after)",
+    "labelSuperseded": "Superseded by (superseded_by)",
+    "labelDescription": "Description",
+    "labelBody": "Body (Markdown; links use [text](/path.md))",
+    "labelPreview": "Preview",
+    "pageMissing": "This page does not exist yet",
+    "backlinks": "Backlinks",
+    "none": "None",
+    "linkPlaceholder": "Link to a page path, e.g. decisions/refund",
+    "addLink": "Add link",
+    "deleteTitle": "Delete knowledge page",
+    "deleteDesc": "Delete {{id}}? The file will be removed from the bundle.",
+    "cancel": "Cancel",
+    "renameStubTitle": "Keep a redirect page at the old id?",
+    "renameStubDesc": "The old id “{{from}}” will keep a deprecated redirect page.",
+    "keep": "Keep",
+    "doNotKeep": "Do not keep",
+    "rootGroup": "(root)",
+    "trust": {
+      "humanReviewed": "Human reviewed",
+      "machineConfirmed": "Machine confirmed",
+      "unverified": "Unverified"
+    },
+    "status": {
+      "draft": "Draft",
+      "stable": "Stable",
+      "deprecated": "Deprecated"
+    }
+  },
+  "zhiyuEmbed": {
+    "sessionMissing": "This conversation does not exist or has been taken down",
+    "cannotEnter": "Unable to enter conversation ({{status}})",
+    "rateLimited": "You're sending messages a bit fast — please slow down and try again",
+    "ended": "This conversation has ended",
+    "sendFailedStatus": "Send failed ({{status}})",
+    "sendFailedNetwork": "Send failed — check your network and try again",
+    "defaultTitle": "Reception chat",
+    "defaultBanner": "You are a guest; the duty concierge is hosting this conversation",
+    "me": "Me",
+    "onBehalf": "{{display}} (attending on behalf of {{onBehalfOf}})",
+    "guest": "Guest",
+    "reception": "Concierge",
+    "answering": "Responding",
+    "thinking": "Thinking",
+    "waitedLong": "(waited {{seconds}}s — still thinking, hang tight)",
+    "waited": "(waited {{seconds}}s)",
+    "facadeSuffix": "(concierge)",
+    "composerPlaceholder": "Type a message… mention @concierge directly, or upload a file",
+    "send": "Send",
+    "endedFooter": "This conversation has ended — thanks for stopping by",
+    "poweredBy": "Powered by Yizuo · Wanxing Zhiyu",
+    "uploadTitle": "Send this file to the conversation?",
+    "uploadDesc": "Files you upload are visible to everyone in this conversation; the host covers speech transcription costs.",
+    "uploadConfirm": "Agree and upload",
+    "cancel": "Cancel"
+  },
+  "zhiyuDecision": {
+    "approve": "Approve",
+    "reject": "Reject",
+    "approved": "Approved",
+    "rejected": "Rejected",
+    "submit": "Submit",
+    "pickedOne": "1 selected",
+    "pickedMany": "{{count}} selected",
+    "atLeast": " / at least {{min}}",
+    "pickOne": "Pick one",
+    "minHint": "(min {{min}})",
+    "listSep": ", "
+  },
+  "recruitmentApply": {
+    "ariaLabel": "Confirm application",
+    "title": "Confirm application · runs on local tool",
+    "job": "Job",
+    "company": "Company",
+    "source": "Source",
+    "tool": "Tool",
+    "resume": "Resume",
+    "answers": "Answers",
+    "colon": ": ",
+    "riskAck": "I understand the account risk and confirm this application.",
+    "cancel": "Cancel",
+    "confirm": "Confirm application"
+  },
+  "recruitmentJobCard": {
+    "apply": "Apply",
+    "offlineBefore": "Local executor is offline. Start it first:",
+    "offlineAfter": "then come back to apply.",
+    "writeDisabled": "Write applications are not enabled for your account yet; contact an administrator to enable them.",
+    "sourceDisabled": "The local tool for this source is not enabled, so applications are unavailable."
+  },
+  "recruitmentResult": {
+    "nextStep": "Next step: ",
+    "errorCode": "Error code: ",
+    "verifiedApplied": "Verified: applied",
+    "verifiedNotApplied": "Verified: not applied"
   }
 }

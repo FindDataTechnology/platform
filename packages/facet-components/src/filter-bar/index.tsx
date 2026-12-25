@@ -979,6 +979,11 @@ function Pill({
           ...CONTROL_BUTTON,
           display: "inline-flex",
           alignItems: "center",
+          justifyContent: "center",
+          width: 28,
+          height: 28,
+          // Negative margins keep the pill's visual height while giving touch a 28px target.
+          margin: "-6px -6px -6px -4px",
           color: v("filter-pill-color"),
         }}
       >

@@ -90,6 +90,10 @@ const BotsPage = lazy(() => import("@/pages/BotsPage").then((m) => ({ default: m
 const TuningPage = lazy(() => import("@/pages/TuningPage").then((m) => ({ default: m.TuningPage })));
 // 待办 (openspec: owner-inbox): the cross-lane aggregation surface.
 const InboxPage = lazy(() => import("@/pages/InboxPage").then((m) => ({ default: m.InboxPage })));
+// 项目: the first-class container above a workspace path (chat-first IA). The
+// page reads /api/projects + per-project overviews and opens a project in chat
+// through the existing set_workspace contract.
+const ProjectsPage = lazy(() => import("@/pages/ProjectsPage").then((m) => ({ default: m.ProjectsPage })));
 // 智能体工作室 (add-agent-studio): the visual agent builder — one surface,
 // four emit targets (D8 additive: entry from the agents page, v1).
 const TraceDetailPage = lazy(() =>
@@ -330,6 +334,19 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleAllGroups, navigate, location, toggleNavCollapsed, gMap]);
+  // Below-md nav drawer: Escape dismisses it without reaching the page behind
+  // (the backdrop already handles pointer dismissal).
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setNavOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navOpen]);
   if (!authReady) {
     return (
       <div className="flex h-dvh items-center justify-center bg-background text-foreground">
@@ -515,6 +532,9 @@ export default function App() {
           <div
             className="fixed inset-y-0 left-0 z-50 w-[240px] md:hidden"
             data-testid="nav-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("nav.openMenu")}
           >
             <Sidebar send={send} onNavigate={() => setNavOpen(false)} />
           </div>
@@ -544,6 +564,7 @@ export default function App() {
                 Settings sections (channels / diagnostics); the former page
                 routes redirect so bookmarks keep resolving. /trace/:turnId
                 stays a top-level page — chat turn deep links land on it. */}
+            <Route path="/projects" element={<ProjectsPage send={send} />} />
             <Route path="/inbox" element={<InboxPage />} />
             <Route path="/knowledge" element={knowledgeAccess.route ? <DocumentsPage send={send} /> : <Navigate to="/chat" replace />} />
             <Route path="/resources" element={<ResourcesPage send={send} />} />

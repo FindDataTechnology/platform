@@ -8,6 +8,7 @@
 // focus trap to hand-roll) and the only state the trail needs.
 
 import { ChevronRight } from "lucide-react";
+import { lt } from "./local-i18n";
 import type { ToolTrailBlock } from "./conversation-model";
 
 export interface DiffRow {
@@ -65,7 +66,7 @@ function DiffBlock({ diff }: { diff: { path: string; oldText?: string; newText?:
   return (
     <div className="mt-1.5 overflow-hidden rounded-md border border-border/70" data-testid="tool-diff">
       <div className="flex items-center justify-between gap-2 border-b border-border/60 bg-muted/40 px-2 py-1 text-[11px]">
-        <span className="truncate font-mono text-foreground" title={diff.path}>{diff.path || "(未命名文件)"}</span>
+        <span className="truncate font-mono text-foreground" title={diff.path}>{diff.path || lt("(未命名文件)")}</span>
         <span className="shrink-0 tabular-nums text-[10px]">
           <span className="text-emerald-600">+{added}</span> <span className="text-destructive">-{removed}</span>
         </span>
@@ -131,14 +132,14 @@ export function ToolTrail({ block, children = [], depth = 0 }: ToolTrailProps) {
         <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted/50">
           <ChevronRight className="h-3 w-3 shrink-0 transition-transform group-open:rotate-90" aria-hidden />
           <span className="font-mono text-xs text-foreground">{block.name}</span>
-          <span className={`shrink-0 ${STATUS_CLASS[block.status]}`}>{STATUS_LABEL[block.status]}</span>
+          <span className={`shrink-0 ${STATUS_CLASS[block.status]}`}>{lt(STATUS_LABEL[block.status])}</span>
           {block.durationMs !== undefined && <span className="tabular-nums">{formatDuration(block.durationMs)}</span>}
         </summary>
 
         <div className="ml-4 border-l border-border pl-2">
           {block.rawInputText ? (
             <div className="mt-1" data-testid="tool-args-full">
-              <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">参数</div>
+              <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{lt("参数")}</div>
               <pre className="mt-0.5 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded bg-muted/40 px-1.5 py-1 font-mono text-[11px] text-muted-foreground">
                 {block.rawInputText}
               </pre>
@@ -156,7 +157,7 @@ export function ToolTrail({ block, children = [], depth = 0 }: ToolTrailProps) {
             : null}
           {block.resultFull ? (
             <div className="mt-1" data-testid="tool-result-full">
-              <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">输出</div>
+              <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{lt("输出")}</div>
               <pre className="mt-0.5 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-muted/40 px-1.5 py-1 text-[11px]">
                 {block.resultFull}
               </pre>

@@ -16,7 +16,7 @@ test("已入清单的 acp-chat 与 packs 写路由全部识别为已映射", () 
   const groups = new Map(groupRoutes(routes).map((g) => [g.service, g]));
   const acp = groups.get("/api/acp-chat");
   assert.ok(acp, "缺少 /api/acp-chat 分组");
-  assert.equal(acp.writes, 24);
+  assert.equal(acp.writes, 28);
   assert.equal(acp.unmappedWrites, 0);
   const packs = groups.get("/api/packs");
   assert.ok(packs, "缺少 /api/packs 分组");

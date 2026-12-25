@@ -1,7 +1,8 @@
 // 万星跨线副驾的宿主上下文（adopt-wanxing-copilot-in-paas 2.2/2.4）。
 //
-// 只做三件事：把「用户在哪个页面、看哪条线的板」递过去；路由变化时推一次；
-// 按路由决定萬星 widget 是否在场（unify-yizuo-copilot-surface D1/D3）。
+// 只做四件事：把「用户在哪个页面、看哪条线的板」递过去；路由变化时推一次；
+// 按路由决定萬星 widget 是否在场（unify-yizuo-copilot-surface D1/D3）；
+// 把收起态 iframe 的多余可点区域裁掉。
 // 不实现 identify()——壹座的身份是 forward_auth（代理头注入，浏览器无 ID token），
 // 与万星 identify 契约不兼容；身份升级走万星自己的 popup 登录（design D4）。
 //
@@ -13,9 +14,27 @@
 // 不需要给萬星加钩子、不需要跨仓发版。必须用 display 而不是 visibility/opacity：
 // 收起态 iframe 只有 80px 高但仍是 position:fixed 的透明文档，会吃掉那一角的点击。
 // loader 是 defer 且要先 fetch 绑定解析才 mount，所以还要观测新增节点。
+//
+// 2026-12-25：收起态 iframe 在 820px 下是 `x=400..820, y=920..1000` 的 420×80
+// 透明热区（390px 下是满宽 390×80），整条都会拦截点击：`/knowledge` 的「创建」、
+// `/apps` 的「打开 / 去连接」、toast 的「关闭」都被 elementFromPoint 命中 IFRAME。
+// 修法不是隐藏圆钮，而是给收起态 iframe 加 `clip-path` 只保留右下角 64×64 圆钮区；
+// 展开（height > 84）时撤掉裁剪。模态打开时整个隐藏（iframe z-index 2147483000
+// 高于所有弹层），并释放页面底部的安全留白。
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
-import { shouldMountWanxingCopilot } from "@/lib/copilotSurfaces";
+import {
+  COPILOT_FRAME_SELECTOR,
+  ensureCopilotClipStyle,
+  hasOpenAriaModal,
+  SAFE_BOTTOM_VAR,
+  syncCopilotFrameClip,
+  syncCopilotFrames,
+} from "@/lib/copilotDom";
+import {
+  shouldMountWanxingCopilot,
+  shouldShowWanxingCopilot,
+} from "@/lib/copilotSurfaces";
 
 type CopilotApi = {
   context?: () => Record<string, unknown>;
@@ -28,13 +47,9 @@ export function boardLineFromPath(pathname: string): string | null {
   return m?.[1] ? decodeURIComponent(m[1]) : null;
 }
 
-const FRAME_SELECTOR = "iframe[data-wanxing-copilot]";
-
-/** 按当前路由同步萬星 widget 的显隐。 */
 function syncVisibility(mount: boolean): void {
-  for (const frame of document.querySelectorAll<HTMLIFrameElement>(FRAME_SELECTOR)) {
-    frame.style.display = mount ? "" : "none";
-  }
+  const show = shouldShowWanxingCopilot(mount, hasOpenAriaModal());
+  syncCopilotFrames(show);
 }
 
 export function WanxingCopilotHost() {
@@ -63,12 +78,41 @@ export function WanxingCopilotHost() {
     }
   }, [path, location.pathname]);
 
-  // 显隐：路由变化的立即求值 + 观测晚到的 iframe（loader 异步 mount）。
+  // 显隐 + 裁剪：路由变化立即求值；观测晚到的 iframe 与模态层的挂载/卸载；
+  // 展开/收起（height 80 ↔ 640）会改变 iframe 尺寸，用 ResizeObserver 跟着同步。
   useEffect(() => {
+    ensureCopilotClipStyle();
     syncVisibility(mount);
-    const observer = new MutationObserver(() => syncVisibility(mount));
-    observer.observe(document.body, { childList: true, subtree: true });
-    return () => observer.disconnect();
+    const observed = new WeakSet<Element>();
+    const resizeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.target instanceof HTMLIFrameElement) syncCopilotFrameClip(entry.target);
+      }
+    });
+    const observeFrames = () => {
+      for (const frame of document.querySelectorAll<HTMLIFrameElement>(COPILOT_FRAME_SELECTOR)) {
+        if (observed.has(frame)) continue;
+        observed.add(frame);
+        resizeObserver.observe(frame);
+        syncCopilotFrameClip(frame);
+      }
+    };
+    observeFrames();
+    const observer = new MutationObserver(() => {
+      syncVisibility(mount);
+      observeFrames();
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["aria-modal", "aria-hidden", "hidden"],
+    });
+    return () => {
+      observer.disconnect();
+      resizeObserver.disconnect();
+      document.documentElement.style.removeProperty(SAFE_BOTTOM_VAR);
+    };
   }, [mount]);
 
   return null;

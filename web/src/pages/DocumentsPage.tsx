@@ -310,8 +310,10 @@ type RungState = {
   model: string | null;
   dimensions: number | null;
   disclosure: string;
+  disclosureEn?: string;
   acknowledgedAt: string | null;
   blockingReason: string | null;
+  blockingReasonEn?: string | null;
 };
 type RungPayload = {
   state: RungState;
@@ -320,7 +322,8 @@ type RungPayload = {
 };
 
 function RetrievalSection() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isEn = i18n.language?.toLowerCase().startsWith("en");
   const [payload, setPayload] = useState<RungPayload | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [pending, setPending] = useState(false);
@@ -472,7 +475,8 @@ function RetrievalSection() {
 
           {blocked && (
             <p className="mt-3 text-sm text-warning" data-testid="retrieval-blocked">
-              {state.blockingReason ?? t("documents.retrieval.unavailable")}
+              {(isEn ? state.blockingReasonEn || state.blockingReason : state.blockingReason) ??
+                t("documents.retrieval.unavailable")}
             </p>
           )}
 
@@ -480,7 +484,9 @@ function RetrievalSection() {
               named action. No modal — the consequence belongs next to the switch. */}
           {!state.enabled && !blocked && expanded && (
             <div className="mt-4 rounded-md border border-border bg-muted/30 p-3" data-testid="retrieval-disclosure">
-              <p className="text-sm leading-relaxed">{state.disclosure}</p>
+              <p className="text-sm leading-relaxed">
+                {isEn ? state.disclosureEn || state.disclosure : state.disclosure}
+              </p>
               <label className="mt-3 flex items-start gap-2 text-sm">
                 <Checkbox unstyled
                   className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--primary)]"

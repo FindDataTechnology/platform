@@ -23,6 +23,8 @@
 // printed with the board.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import {
   DashboardGrid,
   DataTable,
@@ -72,33 +74,33 @@ function triple(row: BoardStory): string {
   return bits.length ? bits.join(" · ") : "—";
 }
 
-function columns(): DataTableColumn<BoardStory>[] {
+function columns(t: TFunction): DataTableColumn<BoardStory>[] {
   return [
-    { key: "id", header: "故事", mono: true, sortable: true },
-    { key: "triple", header: "三元组（作为 / 想要 / 以便）", render: (row) => <span title={triple(row)}>{triple(row)}</span> },
+    { key: "id", header: t("blueprintsPage.col.story"), mono: true, sortable: true },
+    { key: "triple", header: t("blueprintsPage.col.triple"), render: (row) => <span title={triple(row)}>{triple(row)}</span> },
     {
       key: "verdict",
-      header: "状态",
+      header: t("blueprintsPage.col.status"),
       sortable: true,
       render: (row) => (
         <span data-testid={`story-verdict-${row.id}`} style={{ color: VERDICT_TONE[row.verdict] ?? undefined }}>
           {VERDICT_LABEL[row.verdict] ?? row.verdict}
-          {row.tampered ? "（曾手改）" : ""}
-          {row.missingEvidence.length ? ` · 缺 ${row.missingEvidence.length} 条证据` : ""}
+          {row.tampered ? t("blueprintsPage.tampered") : ""}
+          {row.missingEvidence.length ? t("blueprintsPage.missingEvidence", { count: row.missingEvidence.length }) : ""}
         </span>
       ),
     },
     {
       key: "changes",
-      header: "关联 change",
+      header: t("blueprintsPage.col.changes"),
       render: (row) =>
         row.changes.length === 0 ? (
           "—"
         ) : (
           <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }} data-testid={`story-changes-${row.id}`}>
             {row.changes.map((c) => (
-              <span key={c.changeId} title={c.gateVerdict ?? "未判"} className="font-mono text-xs">
-                {c.changeId}:{c.gateVerdict ?? "未判"}
+              <span key={c.changeId} title={c.gateVerdict ?? t("blueprintsPage.unrated")} className="font-mono text-xs">
+                {c.changeId}:{c.gateVerdict ?? t("blueprintsPage.unrated")}
               </span>
             ))}
           </span>
@@ -106,7 +108,7 @@ function columns(): DataTableColumn<BoardStory>[] {
     },
     {
       key: "evidence",
-      header: "证据",
+      header: t("blueprintsPage.col.evidence"),
       render: (row) => {
         const links = row.scenarios.flatMap((s) => s.evidence.map((e) => ({ scenario: s.id, ...e })));
         if (links.length === 0) return "—";
@@ -132,20 +134,21 @@ function columns(): DataTableColumn<BoardStory>[] {
   ];
 }
 
-function kpiMetrics(board: BoardDocument): KPIMetric[] {
+function kpiMetrics(board: BoardDocument, t: TFunction): KPIMetric[] {
   return [
-    { key: "total", label: "故事总数", value: board.kpis.total, hint: "蓝图里的 user_stories 条数" },
+    { key: "total", label: t("blueprintsPage.kpi.totalLabel"), value: board.kpis.total, hint: t("blueprintsPage.kpi.totalHint") },
     {
       key: "verified",
-      label: "verified 比例",
+      label: t("blueprintsPage.kpi.verifiedLabel"),
       value: `${Math.round(board.kpis.verifiedRatio * 100)}%`,
-      hint: `${board.kpis.verified} / ${board.kpis.total}：全部关联 change gate pass 且每条场景都有证据`,
+      hint: t("blueprintsPage.kpi.verifiedHint", { verified: board.kpis.verified, total: board.kpis.total }),
     },
-    { key: "blocked", label: "blocked", value: board.kpis.blocked, hint: "有关联 change 的 gate 判红" },
+    { key: "blocked", label: t("blueprintsPage.kpi.blockedLabel"), value: board.kpis.blocked, hint: t("blueprintsPage.kpi.blockedHint") },
   ];
 }
 
 export function BlueprintsPage() {
+  const { t } = useTranslation();
   const [board, setBoard] = useState<BoardDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
@@ -188,30 +191,30 @@ export function BlueprintsPage() {
     return [
       {
         key: "status",
-        label: "状态",
+        label: t("blueprintsPage.filter.status"),
         type: "select",
         defaultValue: "all",
-        options: [option("all", "全部"), ...["verified", "blocked", "ready", "draft"].map((v) => option(v, VERDICT_LABEL[v] ?? v))],
+        options: [option("all", t("blueprintsPage.filter.all")), ...["verified", "blocked", "ready", "draft"].map((v) => option(v, VERDICT_LABEL[v] ?? v))],
         testId: "blueprint-filter-status",
       },
       {
         key: "role",
-        label: "角色",
+        label: t("blueprintsPage.filter.role"),
         type: "select",
         defaultValue: "all",
-        options: [option("all", "全部"), ...roles.map((r) => option(r, r))],
+        options: [option("all", t("blueprintsPage.filter.all")), ...roles.map((r) => option(r, r))],
         testId: "blueprint-filter-role",
       },
       {
         key: "domain",
-        label: "领域",
+        label: t("blueprintsPage.filter.domain"),
         type: "select",
         defaultValue: "all",
-        options: [option("all", "全部"), ...domains.map((d) => option(d, d))],
+        options: [option("all", t("blueprintsPage.filter.all")), ...domains.map((d) => option(d, d))],
         testId: "blueprint-filter-domain",
       },
     ];
-  }, [allStories]);
+  }, [allStories, t]);
 
   const rows = useMemo(
     () =>
@@ -230,17 +233,17 @@ export function BlueprintsPage() {
         id: "kpis",
         colSpan: 4,
         testId: "blueprint-kpis",
-        component: <KPIRow testId="blueprint-kpi-row" metrics={kpiMetrics(board)} columns={3} />,
+        component: <KPIRow testId="blueprint-kpi-row" metrics={kpiMetrics(board, t)} columns={3} />,
       },
       {
         id: "stories",
         colSpan: 4,
         testId: "blueprint-stories",
-        toolbar: <span className="text-xs">快照 {board.generatedAt ?? "?"} · 蓝图 {board.product.id ?? "?"}</span>,
+        toolbar: <span className="text-xs">{t("blueprintsPage.snapshot", { at: board.generatedAt ?? "?", blueprint: board.product.id ?? "?" })}</span>,
         component: (
           <DataTable<BoardStory>
             testId="blueprint-table"
-            columns={columns()}
+            columns={columns(t)}
             data={rows}
             rowKey={(row: BoardStory) => row.id}
             filterBar={
@@ -252,30 +255,30 @@ export function BlueprintsPage() {
                 storageKey="blueprints:filters"
               />
             }
-            emptyState={{ title: "没有符合筛选的故事" }}
+            emptyState={{ title: t("blueprintsPage.emptyFiltered") }}
           />
         ),
       },
     ];
-  }, [board, filters, filtersDef, rows]);
+  }, [board, filters, filtersDef, rows, t]);
 
   const retry = useCallback(() => setReloadKey((n) => n + 1), []);
 
   return (
-    <PageShell title="产品蓝图 · 用户故事" titleTestId="blueprints-title" subtitle="故事级验收：谁要什么、价值、判据、证据">
+    <PageShell title={t("blueprintsPage.title")} titleTestId="blueprints-title" subtitle={t("blueprintsPage.subtitle")}>
       <div className="w-full px-4 pb-8 md:px-6" data-testid="blueprints-page">
         {state === "not_connected" ? (
           <EmptyState
-            title="未接入"
-            description="还没有发布故事面板快照。跑 tide blueprint board --out web/public/blueprint-board.json 生成。"
+            title={t("blueprintsPage.notConnected")}
+            description={t("blueprintsPage.notConnectedDesc")}
             size="lg"
           />
         ) : state === "error" ? (
-          <ErrorState message={`故事面板加载失败：${error ?? "未知错误"}`} onRetry={retry} />
+          <ErrorState message={t("blueprintsPage.loadFailed", { error: error ?? t("blueprintsPage.unknownError") })} onRetry={retry} />
         ) : state === "loading" ? (
           <LoadingState type="card" rows={4} />
         ) : state === "empty" ? (
-          <EmptyState title="蓝图里还没有用户故事" size="lg" />
+          <EmptyState title={t("blueprintsPage.empty")} size="lg" />
         ) : (
           <DashboardGrid testId="blueprint-grid" widgets={widgets} columns={4} storageKey="blueprints:layout" />
         )}

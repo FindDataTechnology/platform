@@ -2,6 +2,7 @@
 // 「投递」按钮只在设备在线 + write_enabled + 来源开启时渲染；离线态改为显示启动命令，
 // 其余隐藏态只给一句解释。gating 判定全部来自 recruitmentGate，本组件不做第二套判断。
 
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { canShowApplyButton, applyButtonDisabledReason } from "@/lib/recruitmentGate";
 import { RecruitmentSourceMeta } from "@/components/recruitment/RecruitmentSourceMeta";
@@ -29,6 +30,7 @@ function SourceBadge({ source }: { source: RecruitmentJob["source"] }) {
 }
 
 export function RecruitmentJobCard({ job, deviceOnline, writeEnabled, sourceEnabled, onApply }: RecruitmentJobCardProps) {
+  const { t } = useTranslation();
   const show = canShowApplyButton({ deviceOnline, writeEnabled, sourceEnabled });
   const reason = applyButtonDisabledReason({ deviceOnline, writeEnabled, sourceEnabled });
 
@@ -48,20 +50,20 @@ export function RecruitmentJobCard({ job, deviceOnline, writeEnabled, sourceEnab
 
       {show ? (
         <Button type="button" onClick={() => onApply?.(job)} data-testid="recruitment-apply-button">
-          投递
+          {t("recruitmentJobCard.apply", { defaultValue: "投递" })}
         </Button>
       ) : (
         <div className="flex flex-col gap-1 text-sm text-muted-foreground" data-testid="recruitment-apply-hidden">
           {reason.reason === "offline" ? (
             <>
-              <span>本机执行器离线，先运行</span>
+              <span>{t("recruitmentJobCard.offlineBefore", { defaultValue: "本机执行器离线，先运行" })}</span>
               <code className="rounded bg-muted px-1.5 py-0.5">fd-recruitment-bridge run</code>
-              <span>再回来投递。</span>
+              <span>{t("recruitmentJobCard.offlineAfter", { defaultValue: "再回来投递。" })}</span>
             </>
           ) : reason.reason === "write_disabled" ? (
-            <span>写投递尚未为你的账号开启，联系管理员开启后可见。</span>
+            <span>{t("recruitmentJobCard.writeDisabled")}</span>
           ) : (
-            <span>该来源的本地工具未开启，无法投递。</span>
+            <span>{t("recruitmentJobCard.sourceDisabled")}</span>
           )}
         </div>
       )}

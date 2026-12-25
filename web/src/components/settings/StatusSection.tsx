@@ -51,12 +51,12 @@ export function StatusSection({ tab = "health" }: { tab?: StatusTab } = {}) {
 
       {active === "health" && (
         <div role="tabpanel" data-testid="status-panel-health">
-          <DashboardPage />
+          <DashboardPage embedded />
         </div>
       )}
       {active === "trace" && (
         <div role="tabpanel" data-testid="status-panel-trace">
-          <TracePage />
+          <TracePage embedded />
         </div>
       )}
     </div>

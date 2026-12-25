@@ -296,6 +296,7 @@ export function ChatComposer(props: ChatComposerProps) {
                   ref={fileInputRef}
                   type="file"
                   className="fd-chat-composer-file-input"
+                  aria-label={labels?.attach ?? "添加附件"}
                   accept={attachments.accept}
                   multiple={attachments.multiple ?? true}
                   disabled={disabled || attachments.disabled}

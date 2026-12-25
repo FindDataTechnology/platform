@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：346 条写 + 317 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：350 条写 + 330 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -64,6 +64,13 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/acp-chat/sessions/{id}"
+    },
+    {
+      "name": "acp-chat-sessions-id-context",
+      "title": "GET /api/acp-chat/sessions/{id}/context",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/acp-chat/sessions/{id}/context"
     },
     {
       "name": "acp-chat-sessions-id-files",
@@ -897,6 +904,13 @@
       "kind": "create",
       "method": "POST",
       "path": "/api/ciyuan-account/test"
+    },
+    {
+      "name": "cloud-provider",
+      "title": "GET /api/cloud-provider",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/cloud-provider"
     },
     {
       "name": "clusters-id-delete",
@@ -2677,6 +2691,48 @@
       "path": "/api/inbox/lanes"
     },
     {
+      "name": "infra-knowledge-health",
+      "title": "GET /api/infra/knowledge/health",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/infra/knowledge/health"
+    },
+    {
+      "name": "infra-knowledge-page",
+      "title": "GET /api/infra/knowledge/page",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/infra/knowledge/page"
+    },
+    {
+      "name": "infra-knowledge-pages",
+      "title": "GET /api/infra/knowledge/pages",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/infra/knowledge/pages"
+    },
+    {
+      "name": "infra-knowledge-search",
+      "title": "GET /api/infra/knowledge/search",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/infra/knowledge/search"
+    },
+    {
+      "name": "infra-overview",
+      "title": "GET /api/infra/overview",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/infra/overview"
+    },
+    {
+      "name": "infra-overview-md",
+      "title": "GET /api/infra/overview.md",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/infra/overview.md"
+    },
+    {
       "name": "input-requests-get",
       "title": "GET /api/input-requests",
       "kind": "read",
@@ -3902,6 +3958,13 @@
       "path": "/api/solutions/{id}/ops"
     },
     {
+      "name": "solutions-id-pack-dashboard-pack-08110a",
+      "title": "GET /api/solutions/{id}/pack-dashboard/{packId}/{dashboardId}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/solutions/{id}/pack-dashboard/{packId}/{dashboardId}"
+    },
+    {
       "name": "steward-first-run",
       "title": "GET /api/steward/first-run",
       "kind": "read",
@@ -4581,6 +4644,62 @@
       "path": "/api/widget/visitor-identity"
     },
     {
+      "name": "work-narratives",
+      "title": "GET /api/work-narratives",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/work-narratives"
+    },
+    {
+      "name": "work-narratives-id",
+      "title": "GET /api/work-narratives/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/work-narratives/{id}"
+    },
+    {
+      "name": "work-narratives-id-digest",
+      "title": "POST /api/work-narratives/{id}/digest",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/work-narratives/{id}/digest"
+    },
+    {
+      "name": "work-narratives-id-export",
+      "title": "GET /api/work-narratives/{id}/export",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/work-narratives/{id}/export"
+    },
+    {
+      "name": "work-narratives-id-read",
+      "title": "POST /api/work-narratives/{id}/read",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/work-narratives/{id}/read"
+    },
+    {
+      "name": "work-narratives-digest",
+      "title": "POST /api/work-narratives/digest",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/work-narratives/digest"
+    },
+    {
+      "name": "work-narratives-digest-md",
+      "title": "GET /api/work-narratives/digest.md",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/work-narratives/digest.md"
+    },
+    {
+      "name": "work-narratives-sync",
+      "title": "POST /api/work-narratives/sync",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/work-narratives/sync"
+    },
+    {
       "name": "workspaces-hosted",
       "title": "POST /api/workspaces/hosted",
       "kind": "create",
@@ -4676,6 +4795,7 @@
         "acp-chat-rules",
         "acp-chat-sessions",
         "acp-chat-sessions-id",
+        "acp-chat-sessions-id-context",
         "acp-chat-sessions-id-files",
         "acp-chat-sessions-id-uploads-upl-2f14b5",
         "acp-chat-workspace-file",
@@ -4731,6 +4851,7 @@
         "chat-mention-candidates",
         "chatwoot-connection-get",
         "ciyuan-account-connection",
+        "cloud-provider",
         "clusters-id-get",
         "clusters-mine",
         "clusters-user-email",
@@ -4846,6 +4967,12 @@
         "health",
         "inbox",
         "inbox-lanes",
+        "infra-knowledge-health",
+        "infra-knowledge-page",
+        "infra-knowledge-pages",
+        "infra-knowledge-search",
+        "infra-overview",
+        "infra-overview-md",
         "input-requests-get",
         "input-requests-id",
         "input-requests-id-wait",
@@ -4931,6 +5058,7 @@
         "solutions-id-evidence",
         "solutions-id-install-state",
         "solutions-id-ops",
+        "solutions-id-pack-dashboard-pack-08110a",
         "steward-first-run",
         "steward-profile",
         "storage-summary",
@@ -4983,6 +5111,10 @@
         "wanxing-fleet-live",
         "wanxing-fleet-presets",
         "whoami",
+        "work-narratives",
+        "work-narratives-id",
+        "work-narratives-id-export",
+        "work-narratives-digest-md",
         "workspaces-hosted-id-status",
         "zhiyu-im-bridge-bots-bot-id-outbox",
         "zhiyu-im-bridge-bots-bot-id-room-get",
@@ -4999,6 +5131,7 @@
         "acp-chat-rules",
         "acp-chat-sessions",
         "acp-chat-sessions-id",
+        "acp-chat-sessions-id-context",
         "acp-chat-sessions-id-files",
         "acp-chat-sessions-id-uploads-upl-2f14b5",
         "acp-chat-workspace-file",
@@ -5118,6 +5251,7 @@
         "ciyuan-account-connect",
         "ciyuan-account-connection",
         "ciyuan-account-test",
+        "cloud-provider",
         "clusters-id-delete",
         "clusters-id-get",
         "clusters-id-patch",
@@ -5372,6 +5506,12 @@
         "health",
         "inbox",
         "inbox-lanes",
+        "infra-knowledge-health",
+        "infra-knowledge-page",
+        "infra-knowledge-pages",
+        "infra-knowledge-search",
+        "infra-overview",
+        "infra-overview-md",
         "input-requests-get",
         "input-requests-post",
         "input-requests-id",
@@ -5547,6 +5687,7 @@
         "solutions-id-evidence",
         "solutions-id-install-state",
         "solutions-id-ops",
+        "solutions-id-pack-dashboard-pack-08110a",
         "steward-first-run",
         "steward-market-search",
         "steward-profile",
@@ -5644,6 +5785,14 @@
         "wanxing-fleet-presets-import",
         "whoami",
         "widget-visitor-identity",
+        "work-narratives",
+        "work-narratives-id",
+        "work-narratives-id-digest",
+        "work-narratives-id-export",
+        "work-narratives-id-read",
+        "work-narratives-digest",
+        "work-narratives-digest-md",
+        "work-narratives-sync",
         "workspaces-hosted",
         "workspaces-hosted-id-claim",
         "workspaces-hosted-id-release",

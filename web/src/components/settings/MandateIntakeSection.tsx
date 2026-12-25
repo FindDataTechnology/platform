@@ -81,12 +81,12 @@ export function MandateIntakeSection() {
   const pct = (rate: number | null) => (rate === null ? null : `${Math.round(rate * 100)}%`);
 
   if (error && !map) {
-    return <p className="text-sm text-destructive" data-testid="mandate-intake-error">{error}</p>;
+    return <p className="p-4 text-sm text-destructive md:p-6" data-testid="mandate-intake-error">{error}</p>;
   }
-  if (!map) return <p className="text-sm text-muted-foreground" data-testid="mandate-intake-loading">…</p>;
+  if (!map) return <p className="p-4 text-sm text-muted-foreground md:p-6" data-testid="mandate-intake-loading">…</p>;
 
   return (
-    <div className="flex flex-col gap-6" data-testid="mandate-intake-section">
+    <div className="flex flex-col gap-6 p-4 md:p-6" data-testid="mandate-intake-section">
       <p className="text-sm text-muted-foreground">{t("settings.mandate.intake.hint")}</p>
 
       {/* 就绪结论：七个开关分散在三处，配错的表现是「代理很安静」——和「没配好」

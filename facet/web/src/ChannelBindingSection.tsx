@@ -85,7 +85,7 @@ export function ChannelBindingSection() {
         <p className="text-xs text-muted-foreground" data-testid="facet-channels-unavailable">
           {t("facetMine.channels.unavailable")}{" "}
           <a
-            className="underline underline-offset-2 hover:text-foreground"
+            className="inline-flex min-h-7 items-center underline underline-offset-2 hover:text-foreground"
             href={PLATFORM_BOTS_URL}
             target="_blank"
             rel="noopener noreferrer"

@@ -22,6 +22,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  ConfirmDialog,
   DataTable,
   ErrorState,
   LoadingState,
@@ -61,7 +62,7 @@ type LedgerRow = {
 };
 
 export function MandateSection() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [mandate, setMandate] = useState<Mandate | null>(null);
   const [ledger, setLedger] = useState<LedgerRow[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -69,6 +70,8 @@ export function MandateSection() {
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [revokeTarget, setRevokeTarget] = useState<LedgerRow | null>(null);
+  const [revoking, setRevoking] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -148,7 +151,7 @@ export function MandateSection() {
 
   if (!mandate) {
     return (
-      <div className="flex flex-col gap-4" data-testid="mandate-section">
+      <div className="flex flex-col gap-4 p-4 md:p-6" data-testid="mandate-section">
         {loading ? (
           <LoadingState type="list" rows={3} label={t("state.loading.title")} testId="mandate-loading" />
         ) : (
@@ -165,6 +168,26 @@ export function MandateSection() {
   }
 
   const configured = DOMAINS.filter((d) => Boolean(mandate.domains[d]));
+
+  const ledgerWindowText = (row: LedgerRow) => {
+    const state = ledgerWindow(row);
+    return state === "revoked"
+      ? t("settings.mandate.ledgerRevoked")
+      : state === "reversible"
+        ? `${t("settings.mandate.ledgerReversible")} ${new Date(row.reversible_until as number).toLocaleTimeString(i18n.language || undefined)}`
+        : t("settings.mandate.ledgerIrreversible");
+  };
+
+  const confirmRevoke = async () => {
+    if (!revokeTarget) return;
+    setRevoking(true);
+    try {
+      await revoke(revokeTarget.proposal_id);
+      setRevokeTarget(null);
+    } finally {
+      setRevoking(false);
+    }
+  };
 
   const ledgerColumns: DataTableColumn<LedgerRow>[] = [
     {
@@ -188,23 +211,14 @@ export function MandateSection() {
       key: "window",
       header: "",
       width: 190,
-      render: (row) => {
-        const state = ledgerWindow(row);
-        return (
-          <span className="text-xs text-muted-foreground">
-            {state === "revoked"
-              ? t("settings.mandate.ledgerRevoked")
-              : state === "reversible"
-                ? `${t("settings.mandate.ledgerReversible")} ${new Date(row.reversible_until as number).toLocaleTimeString()}`
-                : t("settings.mandate.ledgerIrreversible")}
-          </span>
-        );
-      },
+      render: (row) => (
+        <span className="text-xs text-muted-foreground">{ledgerWindowText(row)}</span>
+      ),
     },
   ];
 
   return (
-    <div className="flex flex-col gap-6" data-testid="mandate-section">
+    <div className="flex flex-col gap-6 p-4 md:p-6" data-testid="mandate-section">
       <p className="text-sm text-muted-foreground">{t("settings.mandate.hint")}</p>
       {error ? <p className="text-sm text-destructive" data-testid="mandate-write-error">{error}</p> : null}
 
@@ -301,8 +315,8 @@ export function MandateSection() {
                           onClick={() => toggleScope(domain, field, level)}
                           className={
                             on
-                              ? "rounded-full border border-primary bg-primary px-2.5 py-1 text-xs text-primary-foreground"
-                              : "rounded-full border border-border bg-background px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted"
+                              ? "inline-flex min-h-7 items-center rounded-full border border-primary bg-primary px-2.5 py-1 text-xs text-primary-foreground"
+                              : "inline-flex min-h-7 items-center rounded-full border border-border bg-background px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted"
                           }
                         >
                           {t(`settings.mandate.level.${level}`)}
@@ -332,22 +346,84 @@ export function MandateSection() {
 
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold">{t("settings.mandate.ledger")}</h3>
-        <DataTable
-          columns={ledgerColumns}
-          data={ledger}
-          rowKey={(row) => row.proposal_id}
-          emptyState={{ title: t("settings.mandate.ledgerEmpty") }}
-          rowActions={[
-            {
-              label: t("settings.mandate.revoke"),
-              variant: "destructive",
-              confirm: true,
-              hidden: (row) => ledgerWindow(row) !== "reversible",
-              onClick: (row) => void revoke(row.proposal_id),
-            },
-          ]}
-          testId="mandate-ledger"
-        />
+        {ledger.length === 0 ? (
+          <div
+            className="rounded-lg border border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground"
+            data-testid="mandate-ledger-empty"
+          >
+            {t("settings.mandate.ledgerEmpty")}
+          </div>
+        ) : (
+          <>
+            {/* Under 640px the fixed-width ledger table (440px + revoke cell)
+                would only be readable by horizontal dragging; cards keep the
+                window state and the same revoke confirmation reachable. */}
+            <div className="space-y-2 sm:hidden" data-testid="mandate-ledger-mobile-list">
+              {ledger.map((row) => {
+                const state = ledgerWindow(row);
+                return (
+                  <div
+                    key={row.proposal_id}
+                    className="space-y-2 rounded-lg border border-border bg-card p-3"
+                    data-testid={`mandate-ledger-mobile-card-${row.proposal_id}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="min-w-0 break-all font-mono text-xs text-foreground">
+                        {row.action_id}
+                      </span>
+                      {state === "reversible" ? (
+                        <Button variant="bare"
+                          type="button"
+                          className="shrink-0 rounded-md border border-destructive/40 px-2 py-1 text-xs text-destructive hover:bg-destructive/10"
+                          onClick={() => setRevokeTarget(row)}
+                          data-testid={`mandate-ledger-mobile-revoke-${row.proposal_id}`}
+                        >
+                          {t("settings.mandate.revoke")}
+                        </Button>
+                      ) : null}
+                    </div>
+                    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+                      <dt className="text-muted-foreground">{t("settings.mandate.ledgerDomain")}</dt>
+                      <dd>{row.mandate_domain ?? "—"}</dd>
+                      <dt className="text-muted-foreground">{t("settings.mandate.ledgerMode")}</dt>
+                      <dd className="text-muted-foreground">{row.mandate_mode ?? "—"}</dd>
+                    </dl>
+                    <p className="text-xs text-muted-foreground">{ledgerWindowText(row)}</p>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="hidden sm:block">
+              <DataTable
+                columns={ledgerColumns}
+                data={ledger}
+                rowKey={(row) => row.proposal_id}
+                emptyState={{ title: t("settings.mandate.ledgerEmpty") }}
+                rowActions={[
+                  {
+                    label: t("settings.mandate.revoke"),
+                    variant: "destructive",
+                    confirm: true,
+                    hidden: (row) => ledgerWindow(row) !== "reversible",
+                    onClick: (row) => void revoke(row.proposal_id),
+                  },
+                ]}
+                testId="mandate-ledger"
+              />
+            </div>
+            <ConfirmDialog
+              open={revokeTarget !== null}
+              title={t("settings.mandate.revoke")}
+              description={t("settings.mandate.ledgerRevokeHint")}
+              confirmLabel={t("settings.mandate.revoke")}
+              cancelLabel={t("common.cancel")}
+              variant="destructive"
+              onConfirm={confirmRevoke}
+              onCancel={() => { if (!revoking) setRevokeTarget(null); }}
+              testId="mandate-revoke-confirm"
+            />
+          </>
+        )}
       </section>
     </div>
   );

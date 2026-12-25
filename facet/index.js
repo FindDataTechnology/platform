@@ -79,6 +79,8 @@ import { facetPgUrl } from "../packages/facet-runtime/src/index.js";
 import { registerTideInterventionRoutes } from "./tide-intervention-routes.js";
 import { registerPackDashboardRoutes } from "./pack-dashboard-routes.js";
 import { registerMypacksRoutes } from "./mypacks-routes.js";
+import { registerInfraRoutes } from "./infra-routes.js";
+import { registerCloudProviderRoutes } from "./cloud-provider.js";
 import { registerDashboardRoutes } from "./dashboard-routes.js";
 import { registerCapabilityRoutes } from "./capability-routes.js";
 import { registerGoalRoutes } from "./goal-routes.js";
@@ -301,6 +303,8 @@ const acpChatRbac = {
 };
 
 app.get("/api/health", (_req, res) => res.json({ ok: true, service: "facet" }));
+// 云端 remote provider 声明 + 连接状态（public：匿名壳层也要能决定显隐云端入口）。
+registerCloudProviderRoutes(app);
 app.get("/api/metrics", (_req, res) => res.json({ ok: true, service: "facet", ...requestMetrics.snapshot(), uptimeSec: Math.round(process.uptime()), rssBytes: process.memoryUsage().rss }));
 
 // Identity probe for the SPA header. `creator`/`admin` are computed HERE —
@@ -899,18 +903,23 @@ const mcpCatalogSource = createCatalogGateFacade({
   gate: () => pluginCatalogGate(pluginHost.list()),
 });
 
+// 同一份取数函数同时喂给 MCP 目录面与基础层观测面，避免两套口径。
+const supplyCatalogOn = process.env.SUPPLY_STORE_CATALOG === "1";
+const mcpEntriesFn = () =>
+  supplyCatalogOn
+    ? supplyStore.catalogMcpEntries({ repoAnnotationFn: getRepoAnnotation })
+    : mcpCatalogSource.entries();
+const skillsEntriesFn = () =>
+  supplyCatalogOn
+    ? supplyStore.catalogSkillEntries({
+        repoAnnotationFn: (name) => getRepoSkillAnnotation(name)?.annotation,
+      })
+    : getBridgeMarketEntries().skills ?? [];
+
 await initFacetMcpCatalog(app, {
   resolveUser,
-  ...(process.env.SUPPLY_STORE_CATALOG === "1"
-    ? {
-        entriesFn: () => supplyStore.catalogMcpEntries({ repoAnnotationFn: getRepoAnnotation }),
-        skillsFn: () =>
-          supplyStore.catalogSkillEntries({
-            repoAnnotationFn: (name) => getRepoSkillAnnotation(name)?.annotation,
-          }),
-      }
-    : // 默认：本地优先的组合源。S2 的卡片面因此不再依赖 REGISTRY_URL 才有内容。
-      { entriesFn: () => mcpCatalogSource.entries() }),
+  entriesFn: mcpEntriesFn,
+  skillsFn: skillsEntriesFn,
 });
 
 // 来源读面（spec「空态诚实」「远程标 unavailable」的可判落点）：目录为空时读者能看见
@@ -936,6 +945,18 @@ app.get("/api/mcp-catalog-sources", (_req, res) => {
     registryConfigured: Boolean(REGISTRY_BRIDGE_URL),
     gatewayConfigured: Boolean(GATEWAY_CATALOG_URL),
   });
+});
+
+// Facet 基础层观测面（facet-infra-observability）：知库 / 永忆 / RBAC / MCP /
+// Skills / Packs 六层共用一份快照，人类页面与 Agent JSON/Markdown 同源；只读观测，
+// 写操作仍由各层原有管理面承接。
+registerInfraRoutes(app, {
+  resolveUser,
+  rbacStore,
+  mcpEntriesFn,
+  skillsEntriesFn,
+  mcpSourcesFn: () => mcpCatalogSource.report(),
+  acpAgentId: process.env.FACET_ACP_AGENT_ID || "acp-chat",
 });
 
 // Unified supply catalog (add-supply-catalog-unification W1): the facade and

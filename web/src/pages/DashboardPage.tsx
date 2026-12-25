@@ -54,7 +54,7 @@ const STATE_DOT: Record<string, string> = {
   starting: "bg-warning",
 };
 
-export function DashboardPage() {
+export function DashboardPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useTranslation();
   const location = useLocation();
   const [status, setStatus] = useState<Status | null>(null);
@@ -78,6 +78,7 @@ export function DashboardPage() {
 
   return (
     <PageShell
+      embedded={embedded}
       title={t("systemStatus.title")}
       titleTestId="system-status-title"
       actions={
@@ -113,16 +114,16 @@ export function DashboardPage() {
               {status.servers.map((s) => (
                 <li
                   key={s.id}
-                  className="flex items-center gap-2 text-sm"
+                  className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm"
                   data-testid="server-row"
                   data-server-id={s.id}
                 >
-                  <span className={cn("h-2 w-2 rounded-full", STATE_DOT[s.state] ?? "bg-muted-foreground")} />
-                  <span className="font-medium">{s.name}</span>
-                  <span className={cn("text-xs", STATE_COLORS[s.state] ?? "text-muted-foreground")} data-testid="server-state">
+                  <span className={cn("h-2 w-2 shrink-0 rounded-full", STATE_DOT[s.state] ?? "bg-muted-foreground")} />
+                  <span className="min-w-0 break-words font-medium">{s.name}</span>
+                  <span className={cn("shrink-0 whitespace-nowrap text-xs", STATE_COLORS[s.state] ?? "text-muted-foreground")} data-testid="server-state">
                     {t(`systemStatus.state.${s.state}`, { defaultValue: s.state })}
                   </span>
-                  <span className="ml-auto text-xs text-muted-foreground">{s.kind}{s.port ? ` :${s.port}` : ""}</span>
+                  <span className="ml-auto shrink-0 whitespace-nowrap text-xs text-muted-foreground">{s.kind}{s.port ? ` :${s.port}` : ""}</span>
                 </li>
               ))}
             </ul>
@@ -178,7 +179,7 @@ export function DashboardPage() {
               <Link
                 to="/agents?tab=tools"
                 state={location.state}
-                className="text-xs text-primary hover:underline"
+                className="inline-flex min-h-7 items-center text-xs text-primary hover:underline"
                 data-testid="mcp-manage-link"
               >
                 {t("systemStatus.manage")} →
@@ -206,17 +207,19 @@ function ConfigRow({
   manageLabel: string;
 }) {
   return (
-    <div className="flex items-center gap-2">
-      <dt className="min-w-0 flex-1 text-xs text-muted-foreground">{label}</dt>
-      <dd className="truncate text-sm" data-testid="config-row-value">{value}</dd>
-      <Link
-        to={to}
-        state={state}
-        className="text-xs text-primary hover:underline"
-        data-testid="config-row-manage"
-      >
-        {manageLabel} →
-      </Link>
+    <div className="flex flex-col gap-0.5">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <div className="flex items-center gap-2">
+        <dd className="min-w-0 flex-1 truncate text-sm" data-testid="config-row-value">{value}</dd>
+        <Link
+          to={to}
+          state={state}
+          className="inline-flex min-h-7 shrink-0 items-center whitespace-nowrap text-xs text-primary hover:underline"
+          data-testid="config-row-manage"
+        >
+          {manageLabel} →
+        </Link>
+      </div>
     </div>
   );
 }

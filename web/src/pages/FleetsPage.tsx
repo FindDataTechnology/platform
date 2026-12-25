@@ -9,6 +9,7 @@
 
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Blocks, ChevronDown, ChevronRight } from "lucide-react";
 import { ErrorState, Skeleton, SkeletonList } from "@/components/ui/states-kit";
@@ -991,15 +992,15 @@ export function FleetsPage() {
 
   return (
     <div className="flex h-full flex-col" data-testid="fleets-page">
-      <div className="flex items-center justify-between border-b border-border px-4 py-3">
-        <div className="flex items-center gap-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 pb-3 pl-12 pt-4 md:px-6 md:pl-6">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="text-lg font-semibold">{t("fleets.title")}</h1>
           {/* View switch (agent-teams-first-class D1 + polish-agent-teams-hub-
               navigation): overview | manage | owner — visible in EVERY state,
               the cockpit included. In the team state the highlight shows the
               source view (a bare deep link highlights nothing) and clicking a
               tab leaves the fleet onto that hub view. */}
-          <nav className="flex gap-1" data-testid="teams-view-switch">
+          <nav className="flex min-w-0 flex-wrap gap-1" data-testid="teams-view-switch">
             {/*
               The third view is the cross-user DIRECTORY (add-agent-team-
               directory 4.1). It is its own route (/teams/directory) rather than
@@ -1041,7 +1042,7 @@ export function FleetsPage() {
             })}
           </nav>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           {/* The fleets hub resolves the fleets line, so it carries the dock's
               entry (scope-copilot-dock-to-line-surfaces). */}
           <CopilotDockTrigger />
@@ -1055,10 +1056,22 @@ export function FleetsPage() {
           {listError}
         </p>
       ) : null}
-      <div className="flex min-h-0 flex-1">
-        {/* fleet list rail — hidden on the manage face (the table IS the list) */}
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        {/* fleet list rail — hidden on the manage face (the table IS the list).
+            Below lg the rail stacks above the detail pane instead of taking a
+            fixed 256px column out of a narrow viewport (at 820px with the cloud
+            rail the detail pane would only get ~324px); an empty hub below lg
+            skips the rail entirely so the detail's empty state is not doubled. */}
         <div
-          className={`overflow-y-auto border-r border-border p-3 ${hubView === "manage" && !selected ? "hidden" : "w-64 shrink-0"}`}
+          className={`overflow-y-auto border-b border-border p-3 lg:border-b-0 lg:border-r ${
+            hubView === "manage" && !selected
+              ? "hidden"
+              : `w-full lg:w-64 lg:shrink-0 ${
+                  fleets.length === 0 && !fleetsLoading && !listError
+                    ? "max-lg:hidden"
+                    : "max-h-64 lg:max-h-none"
+                }`
+          }`}
           data-testid="fleet-list"
         >
           {fleets.length > 0 ? (
@@ -1142,7 +1155,7 @@ export function FleetsPage() {
 
         {/* detail — cockpit when a fleet is selected; otherwise the hub face
             (overview default, manage table, owner board) by query switch */}
-        <div ref={detailPaneRef} className="min-w-0 flex-1 overflow-y-auto p-4" data-testid="fleet-detail">
+        <div ref={detailPaneRef} className="min-w-0 flex-1 overflow-y-auto p-3 lg:p-4" data-testid="fleet-detail">
           {!selected && fleetsLoading && fleets.length === 0 ? (
             // Cold load with no cache: the hub faces would otherwise render
             // their empty copy ("还没有智能体团队") while the list is still in
@@ -1336,7 +1349,7 @@ export function FleetsPage() {
 
                 {focusMissing ? (
                   <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive" data-testid="object-focus-missing">
-                    该对象已不存在
+                    {t("fleets.objectMissing", { defaultValue: "该对象已不存在" })}
                   </p>
                 ) : null}
 
@@ -1938,7 +1951,7 @@ const SEVERITY_STYLES: Record<DecisionItem["severity"], string> = {
 // 改动证据块 (openspec: owner-inbox 3.2)。`detail.changes` 是结构化改动摘要，
 // `detail.diff` 是 dry-run diff；两者都可能缺席。渲染纪律：有就渲染，都无则
 // 整块不出现——不留一个空的可展开块假装「已展示证据」。
-function renderDecisionDetail(item: DecisionItem) {
+function renderDecisionDetail(item: DecisionItem, t: TFunction) {
   const detail = (item.detail ?? null) as { changes?: unknown; diff?: unknown } | null;
   const changes = detail?.changes ?? null;
   const diff = detail?.diff ?? null;
@@ -1947,7 +1960,7 @@ function renderDecisionDetail(item: DecisionItem) {
   return (
     <details className="mt-1" data-testid={`decision-detail-${item.id}`}>
       <summary className="cursor-pointer select-none text-xs text-muted-foreground">
-        {item.itemType ? `${item.itemType} · ` : ""}改动摘要与 diff
+        {item.itemType ? `${item.itemType} · ` : ""}{t("fleets.decisions.changesAndDiff")}
       </summary>
       <div className="mt-1 space-y-1">
         {changes ? (
@@ -2152,7 +2165,7 @@ function DecisionsDrawer({
                   {/* 改动证据 (openspec: owner-inbox 3.2)：配置改动与承载变更的
                       detail 一直跟着响应回来，此前没有任何界面渲染它——等于让主人
                       盲批。有证据才渲染，无证据不留空块。 */}
-                  {renderDecisionDetail(item)}
+                  {renderDecisionDetail(item, t)}
                   {(() => {
                     // 判定引用读面 (bind-decision-verdict-ref-and-turn-artifacts §1.2):
                     // 结构化行渲染可读摘要（判定标识 + 尺子 digest + 说明），不把原始
@@ -2164,7 +2177,7 @@ function DecisionsDrawer({
                       const outcome = p.outcome ? ` (${p.outcome})` : "";
                       return (
                         <p className="mt-1 text-xs text-muted-foreground" data-testid={`decision-evidence-${item.id}`}>
-                          {t("fleets.decisions.evidence")}: 判定 {p.verdictRef}{digest}{outcome}{p.text ? ` — ${p.text}` : ""}
+                          {t("fleets.decisions.evidence")}: {t("fleets.decisions.verdictPrefix")} {p.verdictRef}{digest}{outcome}{p.text ? ` — ${p.text}` : ""}
                         </p>
                       );
                     }
@@ -2356,7 +2369,7 @@ function ReportDrawer({
             <p className="mt-2 text-sm">{member.latestReport.summary}</p>
             {member.latestReport.blockers.length > 0 ? (
               <p className="mt-1 text-xs text-destructive">
-                {t("fleets.report.blockers")}: {member.latestReport.blockers.join("；")}
+                {t("fleets.report.blockers")}: {member.latestReport.blockers.join(t("common.listSeparator"))}
               </p>
             ) : null}
           </div>
@@ -2464,13 +2477,14 @@ function CreateFleetDialog({ onClose, onCreated }: { onClose: () => void; onCrea
 // Target universe for the pickers: catalog chat personas + a2a entries, plus
 // the cell's dynamic clusters.
 function useTargets() {
+  const { i18n } = useTranslation();
   const [targets, setTargets] = useState<CatalogTarget[]>([]);
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
         const [catR, clustersR] = await Promise.all([
-          fetch("/api/catalog").then((r) => r.json()).catch(() => null),
+          fetch(`/api/catalog?locale=${encodeURIComponent(i18n.language || "zh")}`).then((r) => r.json()).catch(() => null),
           fetch("/api/clusters/mine").then((r) => r.json()).catch(() => null),
         ]);
         if (!alive) return;
@@ -2490,7 +2504,7 @@ function useTargets() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [i18n.language]);
   return targets;
 }
 

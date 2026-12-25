@@ -33,7 +33,7 @@ const LATIN_WHITELIST = ["MCP", "Tide"];
  *  missed translation). Recorded per `locale.group.key` — adding one here is a
  *  claim that the target language really uses the same word, so the guard stays
  *  strict for everything else. */
-const COGNATES = new Set(["fr.entries.docs", "fr.entries.rbac"]); // « Guide », « Permissions » sont des mots français
+const COGNATES = new Set(["fr.entries.docs", "fr.entries.rbac", "fr.entries.infra"]); // « Guide », « Permissions », « Infrastructure » sont des mots français
 
 /** The decided label set (proposal: naming by task, one concept one name). */
 const ZH_ENTRIES = {
@@ -60,6 +60,8 @@ const ZH_ENTRIES = {
   dashboards: "看板",
   // 2026-12-24: agent-rbac 可见面入口（origin/main 已加五语文案，这里补断言）。
   rbac: "权限与决策",
+  // 2026-12-24: 本地 Facet 六层基础层观测台（#/infra）入口。
+  infra: "基础层",
   // 2026-12-25: 交流中心（#/comm，agent 交流单账本可见面；五语已就位，这里补断言）。
   comm: "交流中心",
 };

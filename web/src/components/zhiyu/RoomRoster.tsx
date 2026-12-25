@@ -8,7 +8,7 @@
 // always visible), a wall of identical boxes that pushed everything else out.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { VoiceCatalog } from "@/lib/voice";
+import { voiceEntryLabel, type VoiceCatalog } from "@/lib/voice";
 import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 
@@ -44,7 +44,7 @@ export function RoomRoster({
   roomId: string;
   act: (path: string, body?: unknown) => Promise<void>;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [guestsOpen, setGuestsOpen] = useState(false);
 
   const presenceLabel = (m: MemberRow) => {
@@ -101,7 +101,7 @@ export function RoomRoster({
             <option value="">{t("zhiyu.room.voiceSeatInherit")}</option>
             {(seatCatalog.entries ?? []).map((e) => (
               <option key={`${e.model}|${e.voice}`} value={`${e.model}|${e.voice}`}>
-                {e.label}
+                {voiceEntryLabel(e, i18n.language)}
               </option>
             ))}
           </Select>

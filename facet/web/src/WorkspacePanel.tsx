@@ -46,6 +46,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
+import { lt, ltFmt } from "./local-i18n";
 import {
   type AcpOutcomeDisplayStatus,
   buildOutcomeContinuePrompt,
@@ -185,19 +186,19 @@ const OUTCOME_STATUS_META: Record<AcpOutcomeDisplayStatus, { label: string; clas
 };
 
 function formatDurationMs(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return "未记录";
+  if (value === null || value === undefined || !Number.isFinite(value)) return lt("未记录");
   if (value < 1000) return `${Math.max(0, Math.round(value))} ms`;
   const seconds = value / 1000;
-  if (seconds < 60) return `${seconds.toFixed(seconds < 10 ? 1 : 0)} 秒`;
+  if (seconds < 60) return ltFmt("{{0}} 秒", [seconds.toFixed(seconds < 10 ? 1 : 0)]);
   const minutes = Math.floor(seconds / 60);
   const rest = Math.round(seconds % 60);
-  if (minutes < 60) return `${minutes} 分 ${rest} 秒`;
+  if (minutes < 60) return ltFmt("{{0}} 分 {{1}} 秒", [minutes, rest]);
   const hours = Math.floor(minutes / 60);
-  return `${hours} 小时 ${minutes % 60} 分`;
+  return ltFmt("{{0}} 小时 {{1}} 分", [hours, minutes % 60]);
 }
 
 function formatTokenCount(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return "未记录";
+  if (value === null || !Number.isFinite(value)) return lt("未记录");
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
   if (value >= 10_000) return `${(value / 1000).toFixed(1)}k`;
   return value.toLocaleString("zh-CN");
@@ -315,7 +316,7 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
 }
 
 function formatOutcomeTime(iso: string): string {
-  if (!iso) return "未记录时间";
+  if (!iso) return lt("未记录时间");
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return formatCommitDate(iso);
@@ -843,11 +844,11 @@ export function WorkspacePanel({
     const draft = newEntry;
     const name = newEntryName.trim().replace(/^\/+|\/+$/g, "");
     if (!name) {
-      setNotice("请输入文件或目录名称");
+      setNotice(lt("请输入文件或目录名称"));
       return;
     }
     if (name.split("/").some((segment) => !segment || segment === "." || segment === "..")) {
-      setNotice("名称无效");
+      setNotice(lt("名称无效"));
       return;
     }
     const rel = draft.parent ? `${draft.parent}/${name}` : name;
@@ -887,11 +888,11 @@ export function WorkspacePanel({
     if (entryBusy) return;
     const value = renameValue.trim();
     if (!value) {
-      setNotice("请输入新名称");
+      setNotice(lt("请输入新名称"));
       return;
     }
     if (value === "." || value === ".." || value.includes("/")) {
-      setNotice("名称不能包含 /");
+      setNotice(lt("名称不能包含 /"));
       return;
     }
     if (value === entry.name) {
@@ -1137,7 +1138,7 @@ export function WorkspacePanel({
   const handleCommit = async () => {
     const message = commitMessage.trim();
     if (!message) {
-      setNotice("请填写提交信息");
+      setNotice(lt("请填写提交信息"));
       return;
     }
     setGitBusy("__commit__");
@@ -1151,7 +1152,7 @@ export function WorkspacePanel({
       void loadCommits();
       setSelectedCommitHash(null);
       setCommitDetail(null);
-      setNotice(`已提交 ${result.commit.hash} · ${result.commit.subject}`);
+      setNotice(ltFmt("已提交 {{0}} · {{1}}", [result.commit.hash, result.commit.subject]));
     } catch (err) {
       setNotice(errorText(err));
     } finally {
@@ -1168,7 +1169,7 @@ export function WorkspacePanel({
   const handleCheckoutBranch = async (branch: string, create = false) => {
     if (!branch.trim() || branchBusy) return;
     if (isEditorDirty()) {
-      setNotice("当前文件有未保存修改，请先保存或返回放弃后再切换分支");
+      setNotice(lt("当前文件有未保存修改，请先保存或返回放弃后再切换分支"));
       return;
     }
     setBranchBusy(true);
@@ -1189,7 +1190,7 @@ export function WorkspacePanel({
       void loadCommits();
       setSelectedCommitHash(null);
       setCommitDetail(null);
-      setNotice(create ? `已创建并切换到分支 ${result.branch}` : `已切换到分支 ${result.branch}`);
+      setNotice(create ? ltFmt("已创建并切换到分支 {{0}}", [result.branch]) : ltFmt("已切换到分支 {{0}}", [result.branch]));
     } catch (err) {
       setNotice(errorText(err));
     } finally {
@@ -1234,15 +1235,15 @@ export function WorkspacePanel({
                 disabled={entryBusy}
                 className="min-w-0 flex-1 rounded border border-border bg-background px-1 py-0.5 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
                 data-testid="acp-entry-rename-input"
-                aria-label={`重命名 ${entry.path}`}
+                aria-label={ltFmt("重命名 {{0}}", [entry.path])}
               />
               <button
                 type="button"
                 onClick={() => void handleSubmitRename(entry)}
                 disabled={entryBusy}
                 className="rounded p-0.5 text-emerald-600 hover:bg-background disabled:opacity-40"
-                title="确认重命名"
-                aria-label="确认重命名"
+                title={lt("确认重命名")}
+                aria-label={lt("确认重命名")}
                 data-testid="acp-entry-rename-confirm"
               >
                 {entryBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
@@ -1255,8 +1256,8 @@ export function WorkspacePanel({
                 }}
                 disabled={entryBusy}
                 className="rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-40"
-                title="取消重命名"
-                aria-label="取消重命名"
+                title={lt("取消重命名")}
+                aria-label={lt("取消重命名")}
                 data-testid="acp-entry-rename-cancel"
               >
                 <X className="h-3 w-3" />
@@ -1269,7 +1270,7 @@ export function WorkspacePanel({
               data-testid="acp-entry-delete-confirm"
             >
               <span className="min-w-0 truncate text-destructive" title={entry.path}>
-                删除 {entry.name}？{isDir ? "（含目录内容）" : ""}
+                {lt("删除")} {entry.name}{lt("？")}{isDir ? lt("（含目录内容）") : ""}
               </span>
               <span className="flex shrink-0 items-center gap-1">
                 <button
@@ -1279,7 +1280,7 @@ export function WorkspacePanel({
                   className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-medium text-destructive-foreground hover:opacity-90 disabled:opacity-40"
                   data-testid="acp-entry-delete-confirm-btn"
                 >
-                  {entryBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : "删除"}
+                  {entryBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : lt("删除")}
                 </button>
                 <button
                   type="button"
@@ -1288,7 +1289,7 @@ export function WorkspacePanel({
                   className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-background disabled:opacity-40"
                   data-testid="acp-entry-delete-cancel"
                 >
-                  取消
+                  {lt("取消")}
                 </button>
               </span>
             </div>
@@ -1336,8 +1337,8 @@ export function WorkspacePanel({
                   type="button"
                   onClick={() => handleBeginRename(entry)}
                   className="rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground"
-                  title="重命名"
-                  aria-label={`重命名 ${entry.path}`}
+                  title={lt("重命名")}
+                  aria-label={ltFmt("重命名 {{0}}", [entry.path])}
                   data-testid="acp-entry-rename"
                 >
                   <Pencil className="h-3 w-3" />
@@ -1351,8 +1352,8 @@ export function WorkspacePanel({
                     setNotice(null);
                   }}
                   className="rounded p-0.5 text-muted-foreground hover:bg-background hover:text-destructive"
-                  title="删除"
-                  aria-label={`删除 ${entry.path}`}
+                  title={lt("删除")}
+                  aria-label={ltFmt("删除 {{0}}", [entry.path])}
                   data-testid="acp-entry-delete"
                 >
                   <Trash2 className="h-3 w-3" />
@@ -1369,7 +1370,7 @@ export function WorkspacePanel({
                   className="flex items-center gap-1 px-2 py-0.5 text-[11px] text-muted-foreground"
                   style={{ paddingLeft: `${20 + depth * 12}px` }}
                 >
-                  <Loader2 className="h-3 w-3 animate-spin" /> 加载中…
+                  <Loader2 className="h-3 w-3 animate-spin" /> {lt("加载中…")}
                 </div>
               )}
             </div>
@@ -1382,7 +1383,7 @@ export function WorkspacePanel({
     if (fileLoading) {
       return (
         <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" /> 正在读取文件…
+          <Loader2 className="h-3.5 w-3.5 animate-spin" /> {lt("正在读取文件…")}
         </div>
       );
     }
@@ -1396,8 +1397,8 @@ export function WorkspacePanel({
               type="button"
               onClick={handleEditorBack}
               className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              title="返回文件树"
-              aria-label="返回文件树"
+              title={lt("返回文件树")}
+              aria-label={lt("返回文件树")}
               data-testid="acp-file-back"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
@@ -1414,10 +1415,10 @@ export function WorkspacePanel({
             {dirty ? (
               <span
                 className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700"
-                title="未保存"
+                title={lt("未保存")}
                 data-testid="acp-file-dirty"
               >
-                未保存
+                {lt("未保存")}
               </span>
             ) : null}
             {isText ? (
@@ -1427,10 +1428,10 @@ export function WorkspacePanel({
                 disabled={!dirty || saving}
                 className="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary px-2 py-1 text-[11px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
                 data-testid="acp-file-save"
-                title="保存（⌘/Ctrl+S）"
+                title={lt("保存（⌘/Ctrl+S）")}
               >
                 {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
-                保存
+                {lt("保存")}
               </button>
             ) : null}
           </div>
@@ -1439,14 +1440,14 @@ export function WorkspacePanel({
               className="flex items-center justify-between gap-2 border-b border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-700"
               data-testid="acp-file-conflict"
             >
-              <span className="min-w-0">文件已被其他操作修改，当前编辑内容尚未保存。</span>
+              <span className="min-w-0">{lt("文件已被其他操作修改，当前编辑内容尚未保存。")}</span>
               <button
                 type="button"
                 onClick={() => void handleReloadFile()}
                 className="shrink-0 rounded border border-amber-600/40 px-1.5 py-0.5 hover:bg-amber-500/10"
                 data-testid="acp-file-reload"
               >
-                重新加载
+                {lt("重新加载")}
               </button>
             </div>
           ) : null}
@@ -1458,7 +1459,7 @@ export function WorkspacePanel({
               onSave={() => void handleSaveFile()}
               language={editorLanguageForPath(openFile.path, openFile.language)}
               testId="acp-file-editor"
-              ariaLabel={`编辑 ${openFile.path}`}
+              ariaLabel={ltFmt("编辑 {{0}}", [openFile.path])}
             />
           ) : openFile.kind === "image" && openFile.rawUrl ? (
             <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-muted/20 p-3">
@@ -1474,11 +1475,10 @@ export function WorkspacePanel({
               <CircleAlert className="h-5 w-5" aria-hidden />
               {openFile.kind === "too_large" ? (
                 <span>
-                  文件 {formatBytes(openFile.size)} 超过在线编辑上限（{formatBytes(openFile.maxBytes ?? 0)}），
-                  请在终端中处理。
+                  {lt("文件")} {formatBytes(openFile.size)} {lt("超过在线编辑上限（")}{formatBytes(openFile.maxBytes ?? 0)}{lt("）， 请在终端中处理。")}
                 </span>
               ) : (
-                <span>二进制文件（{openFile.mime || "未知类型"}），暂不支持在线预览。</span>
+                <span>{lt("二进制文件（")}{openFile.mime || lt("未知类型")}{lt("），暂不支持在线预览。")}</span>
               )}
             </div>
           )}
@@ -1489,15 +1489,15 @@ export function WorkspacePanel({
       <div className="flex h-full min-h-0 flex-col">
         <div className="flex items-center justify-between gap-2 border-b border-border/70 px-2 py-1.5">
           <span className="min-w-0 truncate text-[11px] text-muted-foreground" title={cwd}>
-            文件 · {cwd}
+            {lt("文件 ·")} {cwd}
           </span>
           <div className="flex shrink-0 items-center gap-0.5">
             <button
               type="button"
               onClick={() => handleStartCreate("file")}
               className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              title={`新建文件${selectedDir ? `（在 ${selectedDir}/）` : "（工作区根目录）"}`}
-              aria-label="新建文件"
+              title={ltFmt("新建文件{{0}}", [selectedDir ? ltFmt("（在 {{0}}/）", [selectedDir]) : lt("（工作区根目录）")])}
+              aria-label={lt("新建文件")}
               data-testid="acp-workspace-new-file"
             >
               <FilePlus className="h-3 w-3" />
@@ -1506,8 +1506,8 @@ export function WorkspacePanel({
               type="button"
               onClick={() => handleStartCreate("dir")}
               className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              title={`新建目录${selectedDir ? `（在 ${selectedDir}/）` : "（工作区根目录）"}`}
-              aria-label="新建目录"
+              title={ltFmt("新建目录{{0}}", [selectedDir ? ltFmt("（在 {{0}}/）", [selectedDir]) : lt("（工作区根目录）")])}
+              aria-label={lt("新建目录")}
               data-testid="acp-workspace-new-dir"
             >
               <FolderPlus className="h-3 w-3" />
@@ -1516,8 +1516,8 @@ export function WorkspacePanel({
               type="button"
               onClick={() => void loadTree("")}
               className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              title="刷新文件树"
-              aria-label="刷新文件树"
+              title={lt("刷新文件树")}
+              aria-label={lt("刷新文件树")}
               data-testid="acp-workspace-refresh"
             >
               <RefreshCw className={`h-3 w-3 ${treeLoading ? "animate-spin" : ""}`} />
@@ -1527,8 +1527,8 @@ export function WorkspacePanel({
         {newEntry ? (
           <div className="space-y-1 border-b border-border/70 bg-muted/20 px-2 py-1.5" data-testid="acp-new-entry-form">
             <div className="truncate text-[10px] text-muted-foreground" title={newEntry.parent || cwd}>
-              新建{newEntry.kind === "file" ? "文件" : "目录"} ·{" "}
-              {newEntry.parent ? `在 ${newEntry.parent}/` : "工作区根目录"}
+              {lt("新建")}{newEntry.kind === "file" ? lt("文件") : lt("目录")} ·{" "}
+              {newEntry.parent ? ltFmt("在 {{0}}/", [newEntry.parent]) : lt("工作区根目录")}
             </div>
             <div className="flex items-center gap-1">
               <input
@@ -1546,18 +1546,18 @@ export function WorkspacePanel({
                   }
                 }}
                 disabled={entryBusy}
-                placeholder={newEntry.kind === "file" ? "例如 notes.md" : "例如 components"}
+                placeholder={newEntry.kind === "file" ? lt("例如 notes.md") : lt("例如 components")}
                 className="h-7 min-w-0 flex-1 rounded border border-border bg-background px-1.5 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground focus:ring-1 focus:ring-ring"
                 data-testid="acp-new-entry-input"
-                aria-label={`新建${newEntry.kind === "file" ? "文件" : "目录"}名称`}
+                aria-label={ltFmt("新建{{0}}名称", [newEntry.kind === "file" ? lt("文件") : lt("目录")])}
               />
               <button
                 type="button"
                 onClick={() => void handleSubmitCreate()}
                 disabled={entryBusy || !newEntryName.trim()}
                 className="rounded bg-primary p-1 text-primary-foreground hover:opacity-90 disabled:opacity-40"
-                title="创建"
-                aria-label="创建"
+                title={lt("创建")}
+                aria-label={lt("创建")}
                 data-testid="acp-new-entry-confirm"
               >
                 {entryBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
@@ -1570,8 +1570,8 @@ export function WorkspacePanel({
                 }}
                 disabled={entryBusy}
                 className="rounded border border-border p-1 text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-40"
-                title="取消"
-                aria-label="取消新建"
+                title={lt("取消")}
+                aria-label={lt("取消新建")}
                 data-testid="acp-new-entry-cancel"
               >
                 <X className="h-3 w-3" />
@@ -1586,11 +1586,11 @@ export function WorkspacePanel({
             </div>
           ) : treeLoading && rootEntries.length === 0 ? (
             <div className="flex items-center gap-2 p-3 text-xs text-muted-foreground">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" /> 加载文件树…
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> {lt("加载文件树…")}
             </div>
           ) : rootEntries.length === 0 ? (
             <div className="p-3 text-xs text-muted-foreground" data-testid="acp-workspace-empty">
-              工作区为空。
+              {lt("工作区为空。")}
             </div>
           ) : (
             renderTreeEntries(rootEntries, 0)
@@ -1604,20 +1604,20 @@ export function WorkspacePanel({
     if (gitLoading && !git) {
       return (
         <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" /> 正在检查 Git 状态…
+          <Loader2 className="h-3.5 w-3.5 animate-spin" /> {lt("正在检查 Git 状态…")}
         </div>
       );
     }
     if (!git) {
       return (
         <div className="p-3 text-xs text-muted-foreground">
-          尚未加载 Git 状态。
+          {lt("尚未加载 Git 状态。")}
           <button
             type="button"
             onClick={() => void loadGit()}
             className="ml-2 rounded border border-border px-2 py-0.5 hover:bg-muted"
           >
-            重新加载
+            {lt("重新加载")}
           </button>
         </div>
       );
@@ -1626,7 +1626,7 @@ export function WorkspacePanel({
       return (
         <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted-foreground" data-testid="acp-git-not-repo">
           <GitBranch className="h-5 w-5" aria-hidden />
-          当前工作目录不是 Git 仓库。
+          {lt("当前工作目录不是 Git 仓库。")}
         </div>
       );
     }
@@ -1642,13 +1642,13 @@ export function WorkspacePanel({
                 type="button"
                 onClick={() => void handleToggleBranchMenu()}
                 className="inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-                title="切换或新建分支"
+                title={lt("切换或新建分支")}
                 data-testid="acp-git-branch"
                 aria-haspopup="menu"
                 aria-expanded={branchMenuOpen}
               >
                 <GitBranch className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="truncate">{git.detached ? "detached HEAD" : (git.branch || "未知分支")}</span>
+                <span className="truncate">{git.detached ? "detached HEAD" : (git.branch || lt("未知分支"))}</span>
                 {branchBusy ? (
                   <Loader2 className="h-3 w-3 shrink-0 animate-spin text-muted-foreground" />
                 ) : (
@@ -1664,10 +1664,10 @@ export function WorkspacePanel({
                   <div className="max-h-44 overflow-auto">
                     {branchesLoading && branches.length === 0 ? (
                       <div className="flex items-center gap-1.5 px-2 py-1.5 text-[11px] text-muted-foreground">
-                        <Loader2 className="h-3 w-3 animate-spin" /> 加载分支…
+                        <Loader2 className="h-3 w-3 animate-spin" /> {lt("加载分支…")}
                       </div>
                     ) : branches.length === 0 ? (
-                      <div className="px-2 py-1.5 text-[11px] text-muted-foreground">暂无本地分支</div>
+                      <div className="px-2 py-1.5 text-[11px] text-muted-foreground">{lt("暂无本地分支")}</div>
                     ) : (
                       branches.map((branch) => (
                         <button
@@ -1706,18 +1706,18 @@ export function WorkspacePanel({
                         }
                       }}
                       disabled={branchBusy}
-                      placeholder="新建分支名…"
+                      placeholder={lt("新建分支名…")}
                       className="h-6 min-w-0 flex-1 rounded border border-border bg-background px-1.5 font-mono text-[11px] text-foreground outline-none placeholder:text-muted-foreground focus:ring-1 focus:ring-ring disabled:opacity-50"
                       data-testid="acp-git-new-branch-input"
-                      aria-label="新建分支名"
+                      aria-label={lt("新建分支名")}
                     />
                     <button
                       type="button"
                       onClick={() => void handleCheckoutBranch(newBranchName, true)}
                       disabled={branchBusy || !newBranchName.trim()}
                       className="rounded border border-border p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
-                      title="新建并切换分支"
-                      aria-label="新建并切换分支"
+                      title={lt("新建并切换分支")}
+                      aria-label={lt("新建并切换分支")}
                       data-testid="acp-git-new-branch-create"
                     >
                       <Plus className="h-3 w-3" />
@@ -1739,8 +1739,8 @@ export function WorkspacePanel({
               type="button"
               onClick={handleRefreshGit}
               className="ml-auto shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              title="刷新 Git 状态"
-              aria-label="刷新 Git 状态"
+              title={lt("刷新 Git 状态")}
+              aria-label={lt("刷新 Git 状态")}
               data-testid="acp-git-refresh"
             >
               <RefreshCw className={`h-3 w-3 ${gitLoading || commitsLoading ? "animate-spin" : ""}`} />
@@ -1753,7 +1753,7 @@ export function WorkspacePanel({
           ) : null}
           <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
             <span>
-              {files.length > 0 ? `${files.length} 项变更` : "工作区干净"}
+              {files.length > 0 ? ltFmt("{{0}} 项变更", [files.length]) : lt("工作区干净")}
             </span>
             {hasWorktreeChanges ? (
               <button
@@ -1763,13 +1763,13 @@ export function WorkspacePanel({
                 className="rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground hover:bg-muted disabled:opacity-50"
                 data-testid="acp-git-stage-all"
               >
-                全部暂存
+                {lt("全部暂存")}
               </button>
             ) : null}
           </div>
         </div>
 
-        <div className="flex items-center gap-1 border-b border-border/70 px-2 py-1" role="tablist" aria-label="Git 视图">
+        <div className="flex items-center gap-1 border-b border-border/70 px-2 py-1" role="tablist" aria-label={lt("Git 视图")}>
           <button
             type="button"
             role="tab"
@@ -1780,7 +1780,7 @@ export function WorkspacePanel({
             }`}
             data-testid="acp-git-view-changes"
           >
-            变更
+            {lt("变更")}
             {files.length > 0 ? (
               <span className="rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">{files.length}</span>
             ) : null}
@@ -1796,7 +1796,7 @@ export function WorkspacePanel({
             data-testid="acp-git-view-history"
           >
             <History className="h-3 w-3" />
-            历史
+            {lt("历史")}
           </button>
         </div>
 
@@ -1805,7 +1805,7 @@ export function WorkspacePanel({
           data-testid="acp-git-files"
         >
           {files.length === 0 ? (
-            <div className="p-3 text-xs text-muted-foreground">没有未提交的更改。</div>
+            <div className="p-3 text-xs text-muted-foreground">{lt("没有未提交的更改。")}</div>
           ) : (
             files.map((file) => {
               const staged = file.index !== " " && file.index !== "?";
@@ -1834,8 +1834,8 @@ export function WorkspacePanel({
                         disabled={busy || gitBusy !== null}
                         onClick={() => void handleStage(file, "stage")}
                         className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-40"
-                        title="暂存此文件"
-                        aria-label={`暂存 ${file.path}`}
+                        title={lt("暂存此文件")}
+                        aria-label={ltFmt("暂存 {{0}}", [file.path])}
                         data-testid="acp-git-stage-btn"
                       >
                         <Plus className="h-3 w-3" />
@@ -1847,8 +1847,8 @@ export function WorkspacePanel({
                         disabled={busy || gitBusy !== null}
                         onClick={() => void handleStage(file, "unstage")}
                         className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-40"
-                        title="取消暂存"
-                        aria-label={`取消暂存 ${file.path}`}
+                        title={lt("取消暂存")}
+                        aria-label={ltFmt("取消暂存 {{0}}", [file.path])}
                         data-testid="acp-git-unstage-btn"
                       >
                         <Minus className="h-3 w-3" />
@@ -1858,25 +1858,25 @@ export function WorkspacePanel({
                   {diffOpen ? (
                     <div className="space-y-2 px-1.5 pb-2" data-testid="acp-git-diff">
                       {gitDiff.data.binary ? (
-                        <div className="text-[11px] text-muted-foreground">二进制文件，暂无 diff 预览。</div>
+                        <div className="text-[11px] text-muted-foreground">{lt("二进制文件，暂无 diff 预览。")}</div>
                       ) : null}
                       {gitDiff.data.stagedDiff ? (
                         <div>
-                          <div className="mb-1 text-[10px] font-medium text-muted-foreground">已暂存</div>
+                          <div className="mb-1 text-[10px] font-medium text-muted-foreground">{lt("已暂存")}</div>
                           <DiffLines text={gitDiff.data.stagedDiff} />
                         </div>
                       ) : null}
                       {gitDiff.data.unstagedDiff ? (
                         <div>
                           {gitDiff.data.stagedDiff ? (
-                            <div className="mb-1 text-[10px] font-medium text-muted-foreground">工作区</div>
+                            <div className="mb-1 text-[10px] font-medium text-muted-foreground">{lt("工作区")}</div>
                           ) : null}
                           <DiffLines text={gitDiff.data.unstagedDiff} />
                         </div>
                       ) : null}
                       {gitDiff.data.untrackedDiff ? (
                         <div>
-                          <div className="mb-1 text-[10px] font-medium text-muted-foreground">未跟踪文件</div>
+                          <div className="mb-1 text-[10px] font-medium text-muted-foreground">{lt("未跟踪文件")}</div>
                           <DiffLines text={gitDiff.data.untrackedDiff} />
                         </div>
                       ) : null}
@@ -1884,7 +1884,7 @@ export function WorkspacePanel({
                       !gitDiff.data.stagedDiff &&
                       !gitDiff.data.unstagedDiff &&
                       !gitDiff.data.untrackedDiff ? (
-                        <div className="text-[11px] text-muted-foreground">没有可显示的差异。</div>
+                        <div className="text-[11px] text-muted-foreground">{lt("没有可显示的差异。")}</div>
                       ) : null}
                       <div className="flex items-center gap-2 pt-0.5">
                         <button
@@ -1897,7 +1897,7 @@ export function WorkspacePanel({
                           className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground hover:bg-muted"
                           data-testid="acp-git-open-file"
                         >
-                          <File className="h-3 w-3" /> 在编辑器中打开
+                          <File className="h-3 w-3" /> {lt("在编辑器中打开")}
                         </button>
                       </div>
                     </div>
@@ -1912,11 +1912,11 @@ export function WorkspacePanel({
           <textarea
             value={commitMessage}
             onChange={(e) => setCommitMessage(e.target.value)}
-            placeholder="提交信息（只提交已暂存的更改）"
+            placeholder={lt("提交信息（只提交已暂存的更改）")}
             rows={2}
             className="w-full resize-none rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
             data-testid="acp-git-commit-input"
-            aria-label="Git 提交信息"
+            aria-label={lt("Git 提交信息")}
           />
           <button
             type="button"
@@ -1924,10 +1924,10 @@ export function WorkspacePanel({
             disabled={gitBusy !== null || !commitMessage.trim() || !hasStaged}
             className="flex w-full items-center justify-center gap-1.5 rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
             data-testid="acp-git-commit-button"
-            title={hasStaged ? "提交已暂存的更改" : "先暂存至少一个文件"}
+            title={hasStaged ? lt("提交已暂存的更改") : lt("先暂存至少一个文件")}
           >
             {gitBusy === "__commit__" ? <Loader2 className="h-3 w-3 animate-spin" /> : <GitBranch className="h-3 w-3" />}
-            提交已暂存
+            {lt("提交已暂存")}
           </button>
         </div>
 
@@ -1935,7 +1935,7 @@ export function WorkspacePanel({
           <div className="min-h-0 flex-1 overflow-auto p-1.5" data-testid="acp-git-history">
             {commitsLoading && commits.length === 0 ? (
               <div className="flex items-center justify-center gap-2 p-3 text-xs text-muted-foreground">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" /> 加载提交历史…
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> {lt("加载提交历史…")}
               </div>
             ) : commitError && commits.length === 0 ? (
               <div className="p-3 text-xs text-muted-foreground">
@@ -1946,11 +1946,11 @@ export function WorkspacePanel({
                   className="ml-2 rounded border border-border px-2 py-0.5 hover:bg-muted"
                   data-testid="acp-git-history-retry"
                 >
-                  重试
+                  {lt("重试")}
                 </button>
               </div>
             ) : commits.length === 0 ? (
-              <div className="p-3 text-xs text-muted-foreground">还没有提交记录。</div>
+              <div className="p-3 text-xs text-muted-foreground">{lt("还没有提交记录。")}</div>
             ) : (
               <div className="space-y-1">
                 {commits.map((commit) => {
@@ -1996,7 +1996,7 @@ export function WorkspacePanel({
                         <div className="space-y-2 border-t border-border/60 px-1.5 py-2" data-testid="acp-git-commit-detail">
                           {commitDetailLoading ? (
                             <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                              <Loader2 className="h-3 w-3 animate-spin" /> 加载提交详情…
+                              <Loader2 className="h-3 w-3 animate-spin" /> {lt("加载提交详情…")}
                             </div>
                           ) : commitDetail && commitDetail.commit.hash === commit.hash ? (
                             <>
@@ -2043,16 +2043,16 @@ export function WorkspacePanel({
                                 <DiffLines text={commitDetail.diff} />
                               ) : (
                                 <div className="text-[11px] text-muted-foreground">
-                                  该提交没有文本差异（可能是空提交或二进制文件）。
+                                  {lt("该提交没有文本差异（可能是空提交或二进制文件）。")}
                                 </div>
                               )}
                               {commitDetail.truncated ? (
-                                <div className="text-[10px] text-amber-700">diff 过大，已截断显示。</div>
+                                <div className="text-[10px] text-amber-700">{lt("diff 过大，已截断显示。")}</div>
                               ) : null}
                             </>
                           ) : (
                             <div className="text-[11px] text-destructive" data-testid="acp-git-commit-error">
-                              {commitError || "无法加载提交详情"}
+                              {commitError || lt("无法加载提交详情")}
                             </div>
                           )}
                         </div>
@@ -2111,10 +2111,10 @@ export function WorkspacePanel({
       if (info.kind !== "text") {
         const message =
           info.kind === "too_large"
-            ? "文件过大，无法在面板内预览"
+            ? lt("文件过大，无法在面板内预览")
             : info.kind === "image"
-              ? "图片文件请使用底层文件预览"
-              : "该文件不是文本，无法预览";
+              ? lt("图片文件请使用底层文件预览")
+              : lt("该文件不是文本，无法预览");
         setOutcomeViewer((prev) => (prev ? { ...prev, loading: false, loaded: true, error: message } : prev));
         return;
       }
@@ -2145,7 +2145,7 @@ export function WorkspacePanel({
           outcome,
           loading: false,
           loaded: true,
-          error: "没有可显示的记忆内容",
+          error: lt("没有可显示的记忆内容"),
           text: "",
         });
       }
@@ -2158,13 +2158,13 @@ export function WorkspacePanel({
     }
     if (kind === "rule" && !outcome.path) {
       viewerRequestRef.current += 1;
-      setOutcomeViewer({ kind, outcome, loading: false, loaded: true, error: "没有可显示的规则变更内容", text: "" });
+      setOutcomeViewer({ kind, outcome, loading: false, loaded: true, error: lt("没有可显示的规则变更内容"), text: "" });
       return;
     }
     const filePath = outcome.path || outcome.artifactKey;
     if (!filePath) {
       viewerRequestRef.current += 1;
-      setOutcomeViewer({ kind, outcome, loading: false, loaded: true, error: "缺少文件路径，无法预览", text: "" });
+      setOutcomeViewer({ kind, outcome, loading: false, loaded: true, error: lt("缺少文件路径，无法预览"), text: "" });
       return;
     }
     void loadOutcomeFileIntoViewer(kind, outcome, filePath);
@@ -2249,7 +2249,7 @@ export function WorkspacePanel({
   const copyRuleReviewLedger = async () => {
     if (!outcomesData) return;
     const text = buildRuleReviewLedger(outcomesData.outcomes, {
-      scopeLabel: outcomeScope === "workspace" ? "持续工作" : "本次对话",
+      scopeLabel: outcomeScope === "workspace" ? lt("持续工作") : lt("本次对话"),
       cwd,
       generatedAt: outcomesData.generatedAt,
     });
@@ -2310,13 +2310,13 @@ export function WorkspacePanel({
                   status: exitCode === 0 ? "done" : "failed",
                   exitCode,
                   durationMs,
-                  error: timedOut ? "执行超时，进程已终止" : null,
+                  error: timedOut ? lt("执行超时，进程已终止") : null,
                 }
               : prev,
           );
         } else if (event.event === "error") {
           setOutcomeRunner((prev) =>
-            prev ? { ...prev, status: "error", error: String(event.data.message ?? "执行失败") } : prev,
+            prev ? { ...prev, status: "error", error: String(event.data.message ?? lt("执行失败")) } : prev,
           );
         }
       }
@@ -2330,38 +2330,38 @@ export function WorkspacePanel({
 
   const rulePublicationPolicyText = (outcome: AcpOutcome): string => {
     const count = outcome.publication?.rbacPolicies?.length ?? 0;
-    return count > 0 ? `${count} 条 RBAC 策略` : "未声明 RBAC 策略";
+    return count > 0 ? ltFmt("{{0}} 条 RBAC 策略", [count]) : lt("未声明 RBAC 策略");
   };
 
   const ruleStatusText = (outcome: AcpOutcome): string => {
     const pub = outcome.publication;
     const policyText = rulePublicationPolicyText(outcome);
     const rbacIds = pub?.rbacPolicies?.length
-      ? `（${pub.rbacPolicies.map((policy) => policy.policyId).join("、")}）`
+      ? ltFmt("（{{0}}）", [pub.rbacPolicies.map((policy) => policy.policyId).join(lt("、"))])
       : "";
     if (isRuleOutcomePublished(outcome) && pub) {
-      const noteSuffix = outcome.review?.note ? ` · 备注：${outcome.review.note}` : "";
-      return `已发布生效：${pub.publishedBy || "本地用户"} · ${formatOutcomeTime(pub.publishedAt || "")} · ${policyText}${rbacIds}${noteSuffix}；后续同工作目录的回合会自动携带该规则。`;
+      const noteSuffix = outcome.review?.note ? ltFmt(" · 备注：{{0}}", [outcome.review.note]) : "";
+      return ltFmt("已发布生效：{{0}} · {{1}} · {{2}}{{3}}{{4}}；后续同工作目录的回合会自动携带该规则。", [pub.publishedBy || lt("本地用户"), formatOutcomeTime(pub.publishedAt || ""), policyText, rbacIds, noteSuffix]);
     }
     let base: string;
     if (outcome.status === "confirmed") {
       const review = outcome.review;
-      const noteSuffix = review?.note ? ` · 备注：${review.note}` : "";
+      const noteSuffix = review?.note ? ltFmt(" · 备注：{{0}}", [review.note]) : "";
       base = review
-        ? `已记录人工确认（待发布，未生效：${review.actor || "本地用户"} · ${formatOutcomeTime(review.at)}${noteSuffix}）；点击「发布生效」后才会进入后续回合。`
-        : "已记录人工确认（待发布，未生效）；点击「发布生效」后才会进入后续回合。";
+        ? ltFmt("已记录人工确认（待发布，未生效：{{0}} · {{1}}{{2}}）；点击「发布生效」后才会进入后续回合。", [review.actor || lt("本地用户"), formatOutcomeTime(review.at), noteSuffix])
+        : lt("已记录人工确认（待发布，未生效）；点击「发布生效」后才会进入后续回合。");
     } else if (outcome.status === "rejected") {
-      const noteSuffix = outcome.review?.note ? `（备注：${outcome.review.note}）` : "";
-      base = `已驳回该规则变更${noteSuffix}；可重新打开回到待确认。`;
+      const noteSuffix = outcome.review?.note ? ltFmt("（备注：{{0}}）", [outcome.review.note]) : "";
+      base = ltFmt("已驳回该规则变更{{0}}；可重新打开回到待确认。", [noteSuffix]);
     } else {
-      base = "规则变更需人工确认，不会自动生效；确认仅记录待发布审阅，不代表已生效。";
+      base = lt("规则变更需人工确认，不会自动生效；确认仅记录待发布审阅，不代表已生效。");
     }
     if (pub?.status === "active") {
-      return `${base} 上一版本仍在生效（${pub.publishedBy || "本地用户"} · ${formatOutcomeTime(pub.publishedAt || "")} · ${policyText}）；本次改动确认后需重新发布。`;
+      return ltFmt("{{0}} 上一版本仍在生效（{{1}} · {{2}} · {{3}}）；本次改动确认后需重新发布。", [base, pub.publishedBy || lt("本地用户"), formatOutcomeTime(pub.publishedAt || ""), policyText]);
     }
     if (pub?.status === "revoked") {
-      const policySuffix = (pub.rbacPolicies?.length ?? 0) > 0 ? "，对应 RBAC 策略已撤销" : "";
-      return `${base} 发布已停用（${pub.revokedBy || "本地用户"} · ${formatOutcomeTime(pub.revokedAt || "")}），后续回合不再携带该规则${policySuffix}。`;
+      const policySuffix = (pub.rbacPolicies?.length ?? 0) > 0 ? lt("，对应 RBAC 策略已撤销") : "";
+      return ltFmt("{{0}} 发布已停用（{{1}} · {{2}}），后续回合不再携带该规则{{3}}。", [base, pub.revokedBy || lt("本地用户"), formatOutcomeTime(pub.revokedAt || ""), policySuffix]);
     }
     return base;
   };
@@ -2393,7 +2393,7 @@ export function WorkspacePanel({
             className={buttonClass}
             data-testid={`${prefix}-view-diff`}
           >
-            <Eye className="h-3 w-3" /> 查看变更
+            <Eye className="h-3 w-3" /> {lt("查看变更")}
           </button>
         ) : null}
         {!publishedActive && (outcome.status === "pending_confirmation" || outcome.status === "rejected") ? (
@@ -2406,7 +2406,7 @@ export function WorkspacePanel({
             className={buttonClass}
             data-testid={`${prefix}-confirm`}
           >
-            {busy && ruleReviewBusy === latest?.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />} 确认
+            {busy && ruleReviewBusy === latest?.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />} {lt("确认")}
           </button>
         ) : null}
         {!publishedActive && (outcome.status === "pending_confirmation" || outcome.status === "confirmed") ? (
@@ -2419,7 +2419,7 @@ export function WorkspacePanel({
             className={buttonClass}
             data-testid={`${prefix}-reject`}
           >
-            <X className="h-3 w-3" /> 驳回
+            <X className="h-3 w-3" /> {lt("驳回")}
           </button>
         ) : null}
         {!publishedActive && (outcome.status === "confirmed" || outcome.status === "rejected") ? (
@@ -2430,7 +2430,7 @@ export function WorkspacePanel({
             className={buttonClass}
             data-testid={`${prefix}-reset`}
           >
-            <RefreshCw className="h-3 w-3" /> 重新打开
+            <RefreshCw className="h-3 w-3" /> {lt("重新打开")}
           </button>
         ) : null}
         {canPublish ? (
@@ -2439,10 +2439,10 @@ export function WorkspacePanel({
             onClick={() => void submitRulePublish(outcome)}
             disabled={busy}
             className="inline-flex items-center gap-1 rounded border border-emerald-600/40 bg-emerald-600/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-900 transition-colors hover:bg-emerald-600/20 disabled:cursor-not-allowed disabled:opacity-50"
-            title="把已确认且与文件一致的规则发布生效，并同步规则内的 RBAC 指令"
+            title={lt("把已确认且与文件一致的规则发布生效，并同步规则内的 RBAC 指令")}
             data-testid={`${prefix}-publish`}
           >
-            {rulePublishBusy === latest?.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle2 className="h-3 w-3" />} 发布生效
+            {rulePublishBusy === latest?.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle2 className="h-3 w-3" />} {lt("发布生效")}
           </button>
         ) : null}
         {canRevoke ? (
@@ -2451,10 +2451,10 @@ export function WorkspacePanel({
             onClick={() => void submitRuleRevoke(outcome)}
             disabled={busy}
             className="inline-flex items-center gap-1 rounded border border-destructive/35 px-1.5 py-0.5 text-[10px] text-destructive transition-colors hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50"
-            title="停用该规则的发布，后续回合不再携带，并撤销随附 RBAC 策略"
+            title={lt("停用该规则的发布，后续回合不再携带，并撤销随附 RBAC 策略")}
             data-testid={`${prefix}-revoke`}
           >
-            {rulePublishBusy === latest?.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <XCircle className="h-3 w-3" />} 停用发布
+            {rulePublishBusy === latest?.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <XCircle className="h-3 w-3" />} {lt("停用发布")}
           </button>
         ) : null}
       </div>
@@ -2473,11 +2473,11 @@ export function WorkspacePanel({
     const costMissing = costList.length === 0;
     const costLabel = formatOutcomeCosts(resource);
     const costTitle = costMissing
-      ? "该范围未上报成本"
+      ? lt("该范围未上报成本")
       : costList.length > 1
-        ? `多币种分别合计：${costList.map((item) => formatCostValue(item.amount, item.currency)).join(" + ")}`
-        : `已记录成本 ${costLabel}`;
-    const tokenTitle = `输入 ${resource.tokens.input ?? "未记录"} · 输出 ${resource.tokens.output ?? "未记录"}`;
+        ? ltFmt("多币种分别合计：{{0}}", [costList.map((item) => formatCostValue(item.amount, item.currency)).join(" + ")])
+        : ltFmt("已记录成本 {{0}}", [costLabel]);
+    const tokenTitle = ltFmt("输入 {{0}} · 输出 {{1}}", [resource.tokens.input ?? lt("未记录"), resource.tokens.output ?? lt("未记录")]);
     const cellClass = (missing: boolean) =>
       `rounded-md border px-2 py-1.5 ${
         missing ? "border-dashed border-border/80 bg-muted/10" : "border-border/70 bg-muted/25"
@@ -2489,24 +2489,24 @@ export function WorkspacePanel({
         <div className="flex items-center justify-between gap-2 rounded-md border border-border/70 bg-muted/25 px-2 py-1.5">
           <div className="flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground">
             <Sparkles className="h-3 w-3 shrink-0" />
-            对话消耗
+            {lt("对话消耗")}
           </div>
           <div
             className="truncate text-[11px] font-semibold text-foreground"
             data-testid="acp-outcome-resource-turns"
             data-missing="0"
-            title={`${resource.sessionCount} 个会话 · ${resource.turnCount} 个回合`}
+            title={ltFmt("{{0}} 个会话 · {{1}} 个回合", [resource.sessionCount, resource.turnCount])}
           >
-            {resource.sessionCount} 会话 · {resource.turnCount} 回合
+            {resource.sessionCount} {lt("会话 ·")} {resource.turnCount} {lt("回合")}
           </div>
         </div>
         <div className="grid grid-cols-2 gap-1.5">
           <div className={cellClass(false)} data-testid="acp-outcome-resource-tools" data-missing="0">
             <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
               <Code2 className="h-3 w-3 shrink-0" />
-              工具调用
+              {lt("工具调用")}
             </div>
-            <div className={valueClass(false)}>{resource.toolCallCount} 次</div>
+            <div className={valueClass(false)}>{resource.toolCallCount} {lt("次")}</div>
           </div>
           <div
             className={cellClass(durationMissing)}
@@ -2515,7 +2515,7 @@ export function WorkspacePanel({
           >
             <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
               <Clock3 className="h-3 w-3 shrink-0" />
-              耗时
+              {lt("耗时")}
             </div>
             <div className={valueClass(durationMissing)}>{formatDurationMs(resource.durationMs)}</div>
           </div>
@@ -2523,7 +2523,7 @@ export function WorkspacePanel({
             className={cellClass(tokenMissing)}
             data-testid="acp-outcome-resource-tokens"
             data-missing={tokenMissing ? "1" : "0"}
-            title={tokenMissing ? "该会话未上报 Token 用量" : tokenTitle}
+            title={tokenMissing ? lt("该会话未上报 Token 用量") : tokenTitle}
           >
             <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
               <Gauge className="h-3 w-3 shrink-0" />
@@ -2540,7 +2540,7 @@ export function WorkspacePanel({
           >
             <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
               <CircleDollarSign className="h-3 w-3 shrink-0" />
-              成本{costList.length > 1 ? "（多币种）" : ""}
+              {lt("成本")}{costList.length > 1 ? lt("（多币种）") : ""}
             </div>
             <div className={valueClass(costMissing)}>{costLabel}</div>
           </div>
@@ -2602,7 +2602,7 @@ export function WorkspacePanel({
                 data-testid="acp-outcome-status"
               >
                 {StatusIcon ? <StatusIcon className="h-3 w-3" /> : null}
-                {statusMeta.label}
+                {lt(statusMeta.label)}
               </span>
             </div>
             {isNew || freshnessAbnormal ? (
@@ -2612,7 +2612,7 @@ export function WorkspacePanel({
                     className="rounded-full border border-primary/35 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-primary"
                     data-testid="acp-outcome-new"
                   >
-                    新变化
+                    {lt("新变化")}
                   </span>
                 ) : null}
                 {freshnessAbnormal && freshness ? (
@@ -2622,11 +2622,11 @@ export function WorkspacePanel({
                         ? "border-orange-500/40 bg-orange-500/10 text-orange-800"
                         : "border-sky-500/40 bg-sky-500/10 text-sky-800"
                     }`}
-                    title={freshness.reason || `核对时间：${formatOutcomeTime(freshness.checkedAt)}`}
+                    title={freshness.reason || ltFmt("核对时间：{{0}}", [formatOutcomeTime(freshness.checkedAt)])}
                     data-testid="acp-outcome-freshness"
                     data-state={freshness.state}
                   >
-                    {freshness.state === "missing" ? "文件缺失" : "已外部修改"}
+                    {freshness.state === "missing" ? lt("文件缺失") : lt("已外部修改")}
                   </span>
                 ) : null}
                 {freshnessAbnormal ? (
@@ -2634,10 +2634,10 @@ export function WorkspacePanel({
                     type="button"
                     onClick={() => setOutcomesRefreshTick((value) => value + 1)}
                     className="inline-flex items-center gap-0.5 rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground transition-colors hover:bg-muted"
-                    title="重新读取文件并核对该产出是否仍正常"
+                    title={lt("重新读取文件并核对该产出是否仍正常")}
                     data-testid="acp-outcome-recheck"
                   >
-                    <RefreshCw className={`h-3 w-3 ${outcomesLoading ? "animate-spin" : ""}`} /> 重新核对
+                    <RefreshCw className={`h-3 w-3 ${outcomesLoading ? "animate-spin" : ""}`} /> {lt("重新核对")}
                   </button>
                 ) : null}
               </div>
@@ -2675,14 +2675,14 @@ export function WorkspacePanel({
                     >
                       {outcome.publication.status === "active"
                         ? outcome.publication.sameOccurrence
-                          ? "已发布（生效中）"
-                          : "上一版本生效中"
-                        : "已停用发布"}
+                          ? lt("已发布（生效中）")
+                          : lt("上一版本生效中")
+                        : lt("已停用发布")}
                     </span>
                     <span data-testid="acp-outcome-publication-meta">
                       {outcome.publication.status === "active"
-                        ? `${outcome.publication.publishedBy || "本地用户"} · ${formatOutcomeTime(outcome.publication.publishedAt || "")} · RBAC 策略 ${outcome.publication.rbacPolicies.length} 条`
-                        : `${outcome.publication.revokedBy || "本地用户"} · ${formatOutcomeTime(outcome.publication.revokedAt || "")}`}
+                        ? ltFmt("{{0}} · {{1}} · RBAC 策略 {{2}} 条", [outcome.publication.publishedBy || lt("本地用户"), formatOutcomeTime(outcome.publication.publishedAt || ""), outcome.publication.rbacPolicies.length])
+                        : ltFmt("{{0}} · {{1}}", [outcome.publication.revokedBy || lt("本地用户"), formatOutcomeTime(outcome.publication.revokedAt || "")])}
                     </span>
                   </div>
                 ) : null}
@@ -2707,7 +2707,7 @@ export function WorkspacePanel({
                     className="mt-0.5 text-[10px] text-muted-foreground"
                     data-testid="acp-outcome-verification-result"
                   >
-                    上次结果：{latest.resultSummary}
+                    {lt("上次结果：")}{latest.resultSummary}
                   </div>
                 ) : null}
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -2717,7 +2717,7 @@ export function WorkspacePanel({
                     className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground transition-colors hover:bg-muted"
                     data-testid="acp-outcome-rerun"
                   >
-                    <Play className="h-3 w-3" /> 重跑验证
+                    <Play className="h-3 w-3" /> {lt("重跑验证")}
                   </button>
                 </div>
               </>
@@ -2730,7 +2730,7 @@ export function WorkspacePanel({
                   className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground transition-colors hover:bg-muted"
                   data-testid={outcome.kind === "document" ? "acp-outcome-preview-document" : "acp-outcome-preview-dashboard"}
                 >
-                  <Eye className="h-3 w-3" /> {outcome.kind === "document" ? "预览" : "查看看板"}
+                  <Eye className="h-3 w-3" /> {outcome.kind === "document" ? lt("预览") : lt("查看看板")}
                 </button>
               </div>
             ) : null}
@@ -2742,7 +2742,7 @@ export function WorkspacePanel({
                   className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground transition-colors hover:bg-muted"
                   data-testid="acp-outcome-preview-memory"
                 >
-                  <Brain className="h-3 w-3" /> 查看记忆
+                  <Brain className="h-3 w-3" /> {lt("查看记忆")}
                 </button>
               </div>
             ) : null}
@@ -2750,24 +2750,24 @@ export function WorkspacePanel({
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-border/50 pt-1.5 text-[10px] text-muted-foreground">
           <span className="max-w-[120px] truncate" title={latest?.sessionTitle}>
-            {latest?.sessionTitle || "未知会话"}
+            {latest?.sessionTitle || lt("未知会话")}
           </span>
           <span aria-hidden>·</span>
           <span className="whitespace-nowrap">{formatOutcomeTime(outcome.latestAt)}</span>
           <span aria-hidden>·</span>
-          <span className="whitespace-nowrap">{outcome.occurrences.length} 次出现</span>
+          <span className="whitespace-nowrap">{outcome.occurrences.length} {lt("次出现")}</span>
           {sessionCount > 1 ? (
             <>
               <span aria-hidden>·</span>
               <span className="whitespace-nowrap" data-testid="acp-outcome-session-count">
-                {sessionCount} 个会话
+                {sessionCount} {lt("个会话")}
               </span>
             </>
           ) : null}
           {outcome.cost.toolCalls > 0 ? (
             <>
               <span aria-hidden>·</span>
-              <span className="whitespace-nowrap">{outcome.cost.toolCalls} 次调用</span>
+              <span className="whitespace-nowrap">{outcome.cost.toolCalls} {lt("次调用")}</span>
             </>
           ) : null}
           {outcome.cost.durationMs !== null ? (
@@ -2775,10 +2775,10 @@ export function WorkspacePanel({
               <span aria-hidden>·</span>
               <span
                 className="whitespace-nowrap"
-                title="工具调用耗时合计"
+                title={lt("工具调用耗时合计")}
                 data-testid="acp-outcome-cost-duration"
               >
-                工具耗时 {formatDurationMs(outcome.cost.durationMs)}
+                {lt("工具耗时")} {formatDurationMs(outcome.cost.durationMs)}
               </span>
             </>
           ) : null}
@@ -2787,10 +2787,10 @@ export function WorkspacePanel({
               <span aria-hidden>·</span>
               <span
                 className="whitespace-nowrap"
-                title="产出所在回合耗时合计（分享口径，非独占分摊）"
+                title={lt("产出所在回合耗时合计（分享口径，非独占分摊）")}
                 data-testid="acp-outcome-turn-duration"
               >
-                所在回合 {formatDurationMs(outcome.cost.turnDurationMs)}
+                {lt("所在回合")} {formatDurationMs(outcome.cost.turnDurationMs)}
               </span>
             </>
           ) : null}
@@ -2799,10 +2799,10 @@ export function WorkspacePanel({
               <span aria-hidden>·</span>
               <span
                 className="whitespace-nowrap"
-                title="所在回合 Token 合计（分享口径，非独占分摊）"
+                title={lt("所在回合 Token 合计（分享口径，非独占分摊）")}
                 data-testid="acp-outcome-turn-tokens"
               >
-                所在回合 {formatTokenCount(outcome.cost.tokens.total)} Token
+                {lt("所在回合")} {formatTokenCount(outcome.cost.tokens.total)} Token
               </span>
             </>
           ) : null}
@@ -2812,20 +2812,20 @@ export function WorkspacePanel({
                 type="button"
                 onClick={() => onContinueOutcome(buildOutcomeContinuePrompt(outcome), "new")}
                 className="inline-flex shrink-0 items-center gap-0.5 rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground transition-colors hover:bg-muted"
-                title="新建对话草稿并带入这个产出的上下文包"
+                title={lt("新建对话草稿并带入这个产出的上下文包")}
                 data-testid="acp-outcome-continue"
               >
-                <ArrowUpRight className="h-3 w-3" /> 继续工作
+                <ArrowUpRight className="h-3 w-3" /> {lt("继续工作")}
               </button>
               {sessionId ? (
                 <button
                   type="button"
                   onClick={() => onContinueOutcome(buildOutcomeContinuePrompt(outcome), "current")}
                   className="inline-flex shrink-0 items-center gap-0.5 rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground transition-colors hover:bg-muted"
-                  title="把上下文包追加到当前会话草稿（不发送）"
+                  title={lt("把上下文包追加到当前会话草稿（不发送）")}
                   data-testid="acp-outcome-continue-current"
                 >
-                  发给当前会话
+                  {lt("发给当前会话")}
                 </button>
               ) : null}
             </div>
@@ -2838,7 +2838,7 @@ export function WorkspacePanel({
             data-testid="acp-outcome-occurrences-toggle"
           >
             {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-            {expanded ? "收起轨迹" : "查看轨迹"}
+            {expanded ? lt("收起轨迹") : lt("查看轨迹")}
           </button>
         </div>
         {expanded ? (
@@ -2875,29 +2875,29 @@ export function WorkspacePanel({
                 ) : null}
                 {occ.review ? (
                   <div className="mt-0.5 text-[10px] text-foreground/70" data-testid="acp-outcome-occurrence-review">
-                    人工{occ.review.decision === "confirm" ? "确认" : "驳回"} · {occ.review.actor || "本地用户"} ·{" "}
+                    {lt("人工")}{occ.review.decision === "confirm" ? lt("确认") : lt("驳回")} · {occ.review.actor || lt("本地用户")} ·{" "}
                     {formatOutcomeTime(occ.review.at)}
-                    {occ.review.note ? ` · 备注：${occ.review.note}` : ""}
+                    {occ.review.note ? ltFmt(" · 备注：{{0}}", [occ.review.note]) : ""}
                   </div>
                 ) : null}
                 <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground">
                   <span>{occ.toolName}</span>
                   {occ.durationMs !== null && occ.durationMs !== undefined ? (
-                    <span>耗时 {formatDurationMs(occ.durationMs)}</span>
+                    <span>{lt("耗时")} {formatDurationMs(occ.durationMs)}</span>
                   ) : null}
                   {occ.turnDurationMs !== null && occ.turnDurationMs !== undefined ? (
-                    <span title="所在回合耗时（分享口径，非独占分摊）">
-                      所在回合 {formatDurationMs(occ.turnDurationMs)}
+                    <span title={lt("所在回合耗时（分享口径，非独占分摊）")}>
+                      {lt("所在回合")} {formatDurationMs(occ.turnDurationMs)}
                     </span>
                   ) : null}
                   {occ.turnTokens?.total !== null && occ.turnTokens?.total !== undefined ? (
-                    <span title="所在回合 Token（分享口径，非独占分摊）">
-                      所在回合 {formatTokenCount(occ.turnTokens.total)} Token
+                    <span title={lt("所在回合 Token（分享口径，非独占分摊）")}>
+                      {lt("所在回合")} {formatTokenCount(occ.turnTokens.total)} Token
                     </span>
                   ) : null}
                   {occ.linesAdded !== undefined ? (
                     <span>
-                      +{occ.linesAdded} -{occ.linesRemoved ?? 0} 行
+                      +{occ.linesAdded} -{occ.linesRemoved ?? 0} {lt("行")}
                     </span>
                   ) : null}
                   {occ.toolKind ? <span className="rounded bg-muted px-1">{occ.toolKind}</span> : null}
@@ -2906,10 +2906,10 @@ export function WorkspacePanel({
                       type="button"
                       onClick={() => onOpenOutcomeSource(occ.sessionId, occ.turnId)}
                       className="ml-auto inline-flex items-center gap-0.5 rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground transition-colors hover:bg-muted"
-                      title="切到来源会话并定位这个回合"
+                      title={lt("切到来源会话并定位这个回合")}
                       data-testid="acp-outcome-open-source"
                     >
-                      <ArrowUpRight className="h-3 w-3" /> 打开原回合
+                      <ArrowUpRight className="h-3 w-3" /> {lt("打开原回合")}
                     </button>
                   ) : null}
                 </div>
@@ -2933,7 +2933,7 @@ export function WorkspacePanel({
         outcome.title,
         outcome.path ?? "",
         outcome.summary,
-        OUTCOME_KIND_META[outcome.kind].label,
+        lt(OUTCOME_KIND_META[outcome.kind].label),
         ...outcome.occurrences.flatMap((occ) => [
           occ.sessionTitle,
           occ.userText,
@@ -2989,7 +2989,7 @@ export function WorkspacePanel({
       items: detailOutcomes.filter((outcome) => outcome.kind === kind),
     })).filter((group) => group.items.length > 0);
     const onlyDetails = afterTodo.length > 0 && primaryOutcomes.length === 0 && detailOutcomes.length > 0;
-    const generatedLabel = data?.generatedAt ? `更新于 ${formatOutcomeTime(data.generatedAt)}` : null;
+    const generatedLabel = data?.generatedAt ? ltFmt("更新于 {{0}}", [formatOutcomeTime(data.generatedAt)]) : null;
     const sessionUnavailable = !sessionId;
 
     const renderGroups = (groupList: typeof groups) =>
@@ -3000,7 +3000,7 @@ export function WorkspacePanel({
           <div key={group.kind} className="space-y-1.5" data-testid={`acp-outcome-group-${group.kind}`}>
             <div className="flex items-center gap-1.5 px-0.5 text-[11px] font-medium text-foreground/80">
               <GroupIcon className="h-3.5 w-3.5" />
-              {meta.label}
+              {lt(meta.label)}
               <span className="rounded-full bg-muted px-1.5 text-[10px] font-normal text-muted-foreground">
                 {group.items.length}
               </span>
@@ -3016,7 +3016,7 @@ export function WorkspacePanel({
           <div
             className="inline-flex shrink-0 rounded-md border border-border bg-muted/30 p-0.5"
             role="tablist"
-            aria-label="产出范围"
+            aria-label={lt("产出范围")}
           >
             <button
               type="button"
@@ -3029,10 +3029,10 @@ export function WorkspacePanel({
                   ? "bg-background font-medium text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground"
               } disabled:cursor-not-allowed disabled:opacity-40`}
-              title={sessionUnavailable ? "发送第一条消息后可查看当前对话产出" : "只看当前对话的产出"}
+              title={sessionUnavailable ? lt("发送第一条消息后可查看当前对话产出") : lt("只看当前对话的产出")}
               data-testid="acp-outcomes-scope-session"
             >
-              本次对话
+              {lt("本次对话")}
             </button>
             <button
               type="button"
@@ -3044,10 +3044,10 @@ export function WorkspacePanel({
                   ? "bg-background font-medium text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground"
               }`}
-              title="查看该目录最近会话持续累积的产出"
+              title={lt("查看该目录最近会话持续累积的产出")}
               data-testid="acp-outcomes-scope-workspace"
             >
-              持续工作
+              {lt("持续工作")}
             </button>
           </div>
           <button
@@ -3055,8 +3055,8 @@ export function WorkspacePanel({
             onClick={() => setOutcomesRefreshTick((value) => value + 1)}
             disabled={outcomesLoading}
             className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-            title="刷新产出"
-            aria-label="刷新产出"
+            title={lt("刷新产出")}
+            aria-label={lt("刷新产出")}
             data-testid="acp-outcomes-refresh"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${outcomesLoading ? "animate-spin" : ""}`} />
@@ -3066,12 +3066,12 @@ export function WorkspacePanel({
             onClick={() => void copyOutcomesDigest()}
             disabled={!data}
             className="inline-flex shrink-0 items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
-            title="复制当前范围的产出简报（Markdown）"
+            title={lt("复制当前范围的产出简报（Markdown）")}
             data-testid="acp-outcomes-copy-digest"
             data-copy-state={digestState}
           >
             {digestState === "copied" ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-            {digestState === "copied" ? "已复制" : digestState === "failed" ? "复制失败" : "复制简报"}
+            {digestState === "copied" ? lt("已复制") : digestState === "failed" ? lt("复制失败") : lt("复制简报")}
           </button>
           <button
             type="button"
@@ -3080,17 +3080,17 @@ export function WorkspacePanel({
             className="inline-flex shrink-0 items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
             title={
               ruleOutcomeCount === 0
-                ? "当前范围没有规则产出可导出"
-                : "复制当前范围的规则审阅记录（Markdown）"
+                ? lt("当前范围没有规则产出可导出")
+                : lt("复制当前范围的规则审阅记录（Markdown）")
             }
             data-testid="acp-outcomes-copy-rule-reviews"
             data-copy-state={ruleLedgerState}
           >
             {ruleLedgerState === "copied" ? <Check className="h-3 w-3" /> : <ClipboardCheck className="h-3 w-3" />}
-            {ruleLedgerState === "copied" ? "已复制" : ruleLedgerState === "failed" ? "失败" : "审阅记录"}
+            {ruleLedgerState === "copied" ? lt("已复制") : ruleLedgerState === "failed" ? lt("失败") : lt("审阅记录")}
           </button>
           <span className="ml-auto min-w-0 truncate text-[10px] text-muted-foreground" title={cwd}>
-            {outcomeScope === "session" ? "当前对话" : `${data?.resource.sessionCount ?? 0} 个会话`}
+            {outcomeScope === "session" ? lt("当前对话") : ltFmt("{{0}} 个会话", [data?.resource.sessionCount ?? 0])}
           </span>
         </div>
         <div className="min-h-0 flex-1 space-y-3 overflow-auto p-2.5" data-testid="acp-outcomes-scroll">
@@ -3101,7 +3101,7 @@ export function WorkspacePanel({
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1 text-[11px] font-medium text-foreground">
-                  <CircleAlert className="h-3.5 w-3.5 text-amber-600" /> 待处理
+                  <CircleAlert className="h-3.5 w-3.5 text-amber-600" /> {lt("待处理")}
                 </div>
                 {outcomeTodoFilter !== "all" ? (
                   <button
@@ -3110,7 +3110,7 @@ export function WorkspacePanel({
                     className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     data-testid="acp-outcomes-todo-clear"
                   >
-                    清除筛选
+                    {lt("清除筛选")}
                   </button>
                 ) : null}
               </div>
@@ -3132,7 +3132,7 @@ export function WorkspacePanel({
                       data-testid={`acp-outcomes-todo-${todo}`}
                       data-count={count}
                     >
-                      {meta.label} {count}
+                      {lt(meta.label)} {count}
                     </button>
                   );
                 })}
@@ -3145,7 +3145,7 @@ export function WorkspacePanel({
               data-testid="acp-outcomes-changes"
               data-count={newOutcomeCount}
             >
-              自上次查看以来 {newOutcomeCount} 项有更新
+              {lt("自上次查看以来")} {newOutcomeCount} {lt("项有更新")}
             </div>
           ) : null}
           {resource ? renderOutcomeResource(resource) : null}
@@ -3163,7 +3163,7 @@ export function WorkspacePanel({
                   className="shrink-0 rounded border border-destructive/30 px-1.5 py-0.5 text-[10px] hover:bg-destructive/10"
                   data-testid="acp-outcomes-retry"
                 >
-                  重试
+                  {lt("重试")}
                 </button>
               </div>
             </div>
@@ -3180,7 +3180,7 @@ export function WorkspacePanel({
           {outcomesLoading && !data ? (
             <div className="flex flex-col gap-2" data-testid="acp-outcomes-loading">
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" /> 正在整理对话产出…
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> {lt("正在整理对话产出…")}
               </div>
               <div className="h-14 animate-pulse rounded-lg bg-muted/50" />
               <div className="h-20 animate-pulse rounded-lg bg-muted/40" />
@@ -3194,9 +3194,9 @@ export function WorkspacePanel({
                 <div className="rounded-full bg-muted p-2 text-muted-foreground">
                   <Sparkles className="h-4 w-4" />
                 </div>
-                <div className="text-xs font-medium text-foreground">还没有结构化产出</div>
+                <div className="text-xs font-medium text-foreground">{lt("还没有结构化产出")}</div>
                 <p className="max-w-[240px] text-[11px] leading-relaxed text-muted-foreground">
-                  继续对话后，文档、看板、规则变更、验证与记忆会沉淀在这里。
+                  {lt("继续对话后，文档、看板、规则变更、验证与记忆会沉淀在这里。")}
                 </p>
                 <div className="mt-1 flex flex-wrap items-center justify-center gap-1.5">
                   {outcomeScope === "session" && sessionId ? (
@@ -3206,7 +3206,7 @@ export function WorkspacePanel({
                       className="rounded-md border border-border px-2 py-1 text-[10px] text-foreground hover:bg-muted"
                       data-testid="acp-outcomes-empty-workspace"
                     >
-                      查看持续工作
+                      {lt("查看持续工作")}
                     </button>
                   ) : null}
                   <button
@@ -3215,7 +3215,7 @@ export function WorkspacePanel({
                     className="rounded-md border border-border px-2 py-1 text-[10px] text-foreground hover:bg-muted"
                     data-testid="acp-outcomes-open-files"
                   >
-                    打开底层文件
+                    {lt("打开底层文件")}
                   </button>
                 </div>
               </div>
@@ -3226,9 +3226,9 @@ export function WorkspacePanel({
                   <input
                     value={outcomeSearch}
                     onChange={(event) => setOutcomeSearch(event.target.value)}
-                    placeholder="搜索产出、路径、来源会话或命令"
+                    placeholder={lt("搜索产出、路径、来源会话或命令")}
                     className="w-full rounded-md border border-border bg-background py-1 pl-6 pr-6 text-[11px] text-foreground placeholder:text-muted-foreground/70 focus:border-primary/40 focus:outline-none"
-                    aria-label="搜索产出"
+                    aria-label={lt("搜索产出")}
                     data-testid="acp-outcomes-search"
                   />
                   {outcomeSearch ? (
@@ -3236,8 +3236,8 @@ export function WorkspacePanel({
                       type="button"
                       onClick={() => setOutcomeSearch("")}
                       className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                      title="清除搜索"
-                      aria-label="清除搜索"
+                      title={lt("清除搜索")}
+                      aria-label={lt("清除搜索")}
                       data-testid="acp-outcomes-search-clear"
                     >
                       <X className="h-3 w-3" />
@@ -3249,14 +3249,14 @@ export function WorkspacePanel({
                     className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border px-3 py-5 text-center"
                     data-testid="acp-outcomes-search-empty"
                   >
-                    <div className="text-xs text-muted-foreground">没有匹配「{rawQuery}」的产出物</div>
+                    <div className="text-xs text-muted-foreground">{lt("没有匹配「")}{rawQuery}{lt("」的产出物")}</div>
                     <button
                       type="button"
                       onClick={() => setOutcomeSearch("")}
                       className="rounded-md border border-border px-2 py-1 text-[10px] text-foreground hover:bg-muted"
                       data-testid="acp-outcomes-search-empty-clear"
                     >
-                      清除搜索
+                      {lt("清除搜索")}
                     </button>
                   </div>
                 ) : afterTodo.length === 0 ? (
@@ -3265,8 +3265,8 @@ export function WorkspacePanel({
                     data-testid="acp-outcomes-todo-empty"
                   >
                     <div className="text-xs text-muted-foreground">
-                      当前筛选下没有{outcomeTodoFilter === "all" ? "" : OUTCOME_TODO_META[outcomeTodoFilter].label}
-                      类产出
+                      {lt("当前筛选下没有")}{outcomeTodoFilter === "all" ? "" : lt(OUTCOME_TODO_META[outcomeTodoFilter].label)}
+                      {lt("类产出")}
                     </div>
                     <button
                       type="button"
@@ -3274,7 +3274,7 @@ export function WorkspacePanel({
                       className="rounded-md border border-border px-2 py-1 text-[10px] text-foreground hover:bg-muted"
                       data-testid="acp-outcomes-todo-empty-clear"
                     >
-                      清除待处理筛选
+                      {lt("清除待处理筛选")}
                     </button>
                   </div>
                 ) : (
@@ -3290,7 +3290,7 @@ export function WorkspacePanel({
                     }`}
                     data-testid="acp-outcome-filter-all"
                   >
-                    全部 {primaryOutcomes.length}
+                    {lt("全部")} {primaryOutcomes.length}
                   </button>
                   {OUTCOME_KIND_ORDER.filter((kind) => (kindCounts.get(kind) ?? 0) > 0).map((kind) => {
                     const meta = OUTCOME_KIND_META[kind];
@@ -3308,7 +3308,7 @@ export function WorkspacePanel({
                         }`}
                         data-testid={`acp-outcome-filter-${kind}`}
                       >
-                        <KindIcon className="h-3 w-3" /> {meta.label} {kindCounts.get(kind) ?? 0}
+                        <KindIcon className="h-3 w-3" /> {lt(meta.label)} {kindCounts.get(kind) ?? 0}
                       </button>
                     );
                   })}
@@ -3318,7 +3318,7 @@ export function WorkspacePanel({
                     className="rounded-md border border-dashed border-border bg-muted/20 px-2.5 py-2 text-[11px] leading-relaxed text-muted-foreground"
                     data-testid="acp-outcomes-details-only"
                   >
-                    本对话没有文档、规则、验证等高价值产出，只有 {detailOutcomes.length} 项实现细节（代码 / 资产）。
+                    {lt("本对话没有文档、规则、验证等高价值产出，只有")} {detailOutcomes.length} {lt("项实现细节（代码 / 资产）。")}
                   </div>
                 ) : null}
                 <div className="space-y-3" data-testid="acp-outcomes-list">
@@ -3343,9 +3343,9 @@ export function WorkspacePanel({
                               <ChevronRight className="h-3.5 w-3.5 shrink-0" />
                             )}
                             <Code2 className="h-3.5 w-3.5 shrink-0" />
-                            实现细节（{detailOutcomes.length}）
+                            {lt("实现细节（")}{detailOutcomes.length}{lt("）")}
                             <span className="ml-auto text-[10px] font-normal text-muted-foreground/80">
-                              代码 / 资产改动
+                              {lt("代码 / 资产改动")}
                             </span>
                           </button>
                           {detailsExpanded ? (
@@ -3362,7 +3362,7 @@ export function WorkspacePanel({
                 </div>
                 {outcomesLoading ? (
                   <div className="flex items-center justify-center gap-1.5 pt-1 text-[10px] text-muted-foreground">
-                    <Loader2 className="h-3 w-3 animate-spin" /> 正在刷新…
+                    <Loader2 className="h-3 w-3 animate-spin" /> {lt("正在刷新…")}
                   </div>
                 ) : null}
                 {generatedLabel ? (
@@ -3386,21 +3386,21 @@ export function WorkspacePanel({
     if (!outcomeViewer || !currentViewerOutcome) return null;
     const viewerPath =
       currentViewerOutcome.path ||
-      (outcomeViewer.kind === "memory" ? "工具写入记录" : currentViewerOutcome.artifactKey || "");
+      (outcomeViewer.kind === "memory" ? lt("工具写入记录") : currentViewerOutcome.artifactKey || "");
     const viewerDiff = currentViewerOutcome.diff ?? currentViewerOutcome.occurrences[0]?.diff;
     const viewerTitle =
       outcomeViewer.kind === "document"
-        ? "文档预览"
+        ? lt("文档预览")
         : outcomeViewer.kind === "dashboard"
-          ? "看板预览"
+          ? lt("看板预览")
           : outcomeViewer.kind === "memory"
-            ? "记忆内容"
-            : "规则变更";
+            ? lt("记忆内容")
+            : lt("规则变更");
     const renderViewerBody = () => {
       if (outcomeViewer.loading) {
         return (
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="acp-outcome-viewer-loading">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" /> 正在读取文件…
+            <Loader2 className="h-3.5 w-3.5 animate-spin" /> {lt("正在读取文件…")}
           </div>
         );
       }
@@ -3421,11 +3421,11 @@ export function WorkspacePanel({
           return (
             <div className="space-y-1.5" data-testid="acp-outcome-rule-diff">
               {viewerDiff.truncated ? (
-                <div className="text-[10px] leading-snug text-amber-700">diff 过大，仅显示前 12000 字符。</div>
+                <div className="text-[10px] leading-snug text-amber-700">{lt("diff 过大，仅显示前 12000 字符。")}</div>
               ) : null}
               <div className="overflow-auto rounded-md border border-border/70 bg-background/80 font-mono text-[11px] leading-relaxed">
                 {rows.length === 0 ? (
-                  <div className="p-2 text-muted-foreground">（无内容差异）</div>
+                  <div className="p-2 text-muted-foreground">{lt("（无内容差异）")}</div>
                 ) : (
                   rows.map((row) => (
                     <div
@@ -3453,7 +3453,7 @@ export function WorkspacePanel({
         if (outcomeViewer.text) {
           return (
             <div data-testid="acp-outcome-rule-file">
-              <div className="mb-1 text-[10px] text-muted-foreground">无 diff 记录，以下为当前文件内容</div>
+              <div className="mb-1 text-[10px] text-muted-foreground">{lt("无 diff 记录，以下为当前文件内容")}</div>
               <pre className="overflow-auto whitespace-pre-wrap break-words rounded-md border border-border/70 bg-background/80 p-2 font-mono text-[11px] leading-relaxed">
                 {outcomeViewer.text}
               </pre>
@@ -3462,7 +3462,7 @@ export function WorkspacePanel({
         }
         return (
           <div className="text-xs text-muted-foreground" data-testid="acp-outcome-rule-file">
-            没有可显示的规则变更内容
+            {lt("没有可显示的规则变更内容")}
           </div>
         );
       }
@@ -3473,16 +3473,16 @@ export function WorkspacePanel({
               {outcomeViewer.text ? (
                 <StreamingMarkdown text={outcomeViewer.text} />
               ) : (
-                <div className="text-xs text-muted-foreground">（空内容）</div>
+                <div className="text-xs text-muted-foreground">{lt("（空内容）")}</div>
               )}
             </div>
             {currentViewerOutcome.memoryContentTruncated && !currentViewerOutcome.path ? (
               <div className="text-[10px] leading-snug text-amber-700" data-testid="acp-outcome-memory-truncated">
-                记忆正文超过 4000 字符，仅显示前 4000 字符。
+                {lt("记忆正文超过 4000 字符，仅显示前 4000 字符。")}
               </div>
             ) : null}
             {!currentViewerOutcome.path ? (
-              <div className="text-[10px] leading-snug text-muted-foreground">来自工具写入记录，无对应文件路径。</div>
+              <div className="text-[10px] leading-snug text-muted-foreground">{lt("来自工具写入记录，无对应文件路径。")}</div>
             ) : null}
           </div>
         );
@@ -3496,7 +3496,7 @@ export function WorkspacePanel({
             {outcomeViewer.text ? (
               <StreamingMarkdown text={outcomeViewer.text} />
             ) : (
-              <div className="text-xs text-muted-foreground">（空文件）</div>
+              <div className="text-xs text-muted-foreground">{lt("（空文件）")}</div>
             )}
           </div>
         );
@@ -3510,14 +3510,14 @@ export function WorkspacePanel({
         return (
           <div className="space-y-1.5" data-testid="acp-outcome-dashboard-preview">
             <iframe
-              title={currentViewerOutcome.title || "看板预览"}
+              title={currentViewerOutcome.title || lt("看板预览")}
               sandbox="allow-scripts"
               srcDoc={outcomeViewer.text}
               className="h-[440px] w-full rounded-md border border-border bg-white"
               data-testid="acp-outcome-dashboard-frame"
             />
             <div className="text-[10px] leading-snug text-muted-foreground">
-              HTML 看板在 sandbox iframe 中渲染（允许脚本，不允许访问当前页面）。
+              {lt("HTML 看板在 sandbox iframe 中渲染（允许脚本，不允许访问当前页面）。")}
             </div>
           </div>
         );
@@ -3535,7 +3535,7 @@ export function WorkspacePanel({
           className="overflow-auto whitespace-pre-wrap break-words rounded-md border border-border/70 bg-background/80 p-2 font-mono text-[11px] leading-relaxed"
           data-testid="acp-outcome-dashboard-preview"
         >
-          {displayText || "（空文件）"}
+          {displayText || lt("（空文件）")}
         </pre>
       );
     };
@@ -3559,8 +3559,8 @@ export function WorkspacePanel({
             type="button"
             onClick={closeOutcomeViewer}
             className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            title="关闭预览"
-            aria-label="关闭预览"
+            title={lt("关闭预览")}
+            aria-label={lt("关闭预览")}
             data-testid="acp-outcome-viewer-close"
           >
             <X className="h-3.5 w-3.5" />
@@ -3577,7 +3577,7 @@ export function WorkspacePanel({
                 data-testid="acp-outcome-viewer-rule-status"
                 data-display-status={outcomeDisplayStatus(currentViewerOutcome)}
               >
-                {OUTCOME_STATUS_META[outcomeDisplayStatus(currentViewerOutcome)].label}
+                {lt(OUTCOME_STATUS_META[outcomeDisplayStatus(currentViewerOutcome)].label)}
               </span>
               <span className="min-w-0 flex-1 text-[10px] leading-snug text-muted-foreground">
                 {ruleStatusText(currentViewerOutcome)}
@@ -3587,9 +3587,9 @@ export function WorkspacePanel({
               value={outcomeReviewNote}
               onChange={(event) => setOutcomeReviewNote(event.target.value)}
               maxLength={500}
-              placeholder="审阅备注（可选，随确认/驳回一并记录）"
+              placeholder={lt("审阅备注（可选，随确认/驳回一并记录）")}
               className="w-full rounded-md border border-border bg-background px-2 py-1 text-[11px] text-foreground placeholder:text-muted-foreground/70 focus:border-primary/40 focus:outline-none"
-              aria-label="审阅备注"
+              aria-label={lt("审阅备注")}
               data-testid="acp-outcome-review-note"
             />
             {renderRuleActions(currentViewerOutcome, "viewer")}
@@ -3614,12 +3614,12 @@ export function WorkspacePanel({
     const running = outcomeRunner.status === "running";
     const statusText =
       running
-        ? "运行中"
+        ? lt("运行中")
         : outcomeRunner.status === "done"
-          ? "通过"
+          ? lt("通过")
           : outcomeRunner.status === "failed"
-            ? "失败"
-            : "出错";
+            ? lt("失败")
+            : lt("出错");
     return (
       <div
         className="absolute inset-0 z-50 flex flex-col overflow-hidden rounded-xl border border-border bg-background shadow-xl"
@@ -3628,7 +3628,7 @@ export function WorkspacePanel({
       >
         <div className="flex items-start justify-between gap-2 border-b border-border p-2.5">
           <div className="min-w-0">
-            <div className="text-xs font-semibold text-foreground">重跑验证</div>
+            <div className="text-xs font-semibold text-foreground">{lt("重跑验证")}</div>
             <div className="mt-0.5 truncate text-[11px] text-foreground/80" title={outcomeRunner.title}>
               {outcomeRunner.title}
             </div>
@@ -3637,8 +3637,8 @@ export function WorkspacePanel({
             type="button"
             onClick={closeOutcomeRunner}
             className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            title="关闭并取消运行"
-            aria-label="关闭并取消运行"
+            title={lt("关闭并取消运行")}
+            aria-label={lt("关闭并取消运行")}
             data-testid="acp-outcome-runner-close"
           >
             <X className="h-3.5 w-3.5" />
@@ -3646,7 +3646,7 @@ export function WorkspacePanel({
         </div>
         <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3 text-[11px]">
           <div>
-            <div className="mb-1 text-[10px] font-medium text-muted-foreground">命令</div>
+            <div className="mb-1 text-[10px] font-medium text-muted-foreground">{lt("命令")}</div>
             <div
               className="break-all rounded-md border border-border/70 bg-muted/30 px-2 py-1.5 font-mono text-[11px] leading-relaxed text-foreground"
               data-testid="acp-outcome-runner-command"
@@ -3659,13 +3659,13 @@ export function WorkspacePanel({
               className="break-words rounded-md border border-border/70 bg-muted/20 px-2 py-1.5 text-[10px] leading-relaxed text-muted-foreground"
               data-testid="acp-outcome-runner-recorded"
             >
-              上次记录：{outcomeRunner.recordedEvidence}
+              {lt("上次记录：")}{outcomeRunner.recordedEvidence}
             </div>
           ) : null}
           {outcomeRunner.recordedOutput ? (
             <div>
               <div className="mb-1 text-[10px] font-medium text-muted-foreground">
-                上次记录的输出{outcomeRunner.recordedOutputTruncated ? "（已截断）" : ""}
+                {lt("上次记录的输出")}{outcomeRunner.recordedOutputTruncated ? lt("（已截断）") : ""}
               </div>
               <pre
                 className="max-h-[180px] overflow-auto whitespace-pre-wrap break-words rounded-md border border-border/70 bg-muted/20 p-2 font-mono text-[10px] leading-relaxed text-muted-foreground"
@@ -3677,7 +3677,7 @@ export function WorkspacePanel({
           ) : null}
           <div>
             <div className="mb-1 flex items-center gap-1.5 text-[10px] font-medium text-muted-foreground">
-              本次重跑
+              {lt("本次重跑")}
               <span
                 className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none ${
                   running
@@ -3705,15 +3705,15 @@ export function WorkspacePanel({
               className="min-h-[80px] overflow-auto whitespace-pre-wrap break-words rounded-md border border-border/70 bg-background/80 p-2 font-mono text-[11px] leading-relaxed text-foreground"
               data-testid="acp-outcome-runner-output"
             >
-              {outcomeRunner.output || (running ? "等待输出…" : "（无输出）")}
+              {outcomeRunner.output || (running ? lt("等待输出…") : lt("（无输出）"))}
             </pre>
             {!running && outcomeRunner.status !== "error" ? (
               <div
                 className="mt-1.5 text-[10px] text-muted-foreground"
                 data-testid="acp-outcome-runner-exit"
               >
-                {outcomeRunner.exitCode === null ? "退出码未返回" : `退出码 ${outcomeRunner.exitCode}`}
-                {outcomeRunner.durationMs !== null ? ` · 耗时 ${formatDurationMs(outcomeRunner.durationMs)}` : ""}
+                {outcomeRunner.exitCode === null ? lt("退出码未返回") : ltFmt("退出码 {{0}}", [outcomeRunner.exitCode])}
+                {outcomeRunner.durationMs !== null ? ltFmt(" · 耗时 {{0}}", [formatDurationMs(outcomeRunner.durationMs)]) : ""}
               </div>
             ) : null}
           </div>
@@ -3736,7 +3736,7 @@ export function WorkspacePanel({
       <div
         role="separator"
         aria-orientation="vertical"
-        aria-label="调整工作区宽度"
+        aria-label={lt("调整工作区宽度")}
         aria-valuemin={WORKSPACE_WIDTH_MIN}
         aria-valuemax={WORKSPACE_WIDTH_MAX}
         aria-valuenow={panelWidth}
@@ -3745,14 +3745,14 @@ export function WorkspacePanel({
         onKeyDown={handleResizeKeyDown}
         onDoubleClick={() => setPanelWidth(WORKSPACE_WIDTH_DEFAULT)}
         className="group absolute inset-y-0 left-0 z-30 w-2 -translate-x-1/2 cursor-col-resize touch-none focus:outline-none"
-        title="拖动调整宽度，双击恢复默认"
+        title={lt("拖动调整宽度，双击恢复默认")}
         data-testid="acp-workspace-resize"
       >
         <div className="mx-auto h-full w-px bg-transparent transition-colors group-hover:bg-primary/50 group-focus-visible:bg-primary" />
       </div>
       <div className="flex items-start justify-between gap-2 border-b border-border p-2.5">
         <div className="min-w-0">
-          <div className="text-sm font-semibold">{tab === "outcomes" ? "对话产出" : "工作区"}</div>
+          <div className="text-sm font-semibold">{tab === "outcomes" ? lt("对话产出") : lt("工作区")}</div>
           <div className="truncate font-mono text-[10px] text-muted-foreground" title={cwd}>
             {cwd}
           </div>
@@ -3761,8 +3761,8 @@ export function WorkspacePanel({
           type="button"
           onClick={handleRequestClose}
           className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          title="收起工作区"
-          aria-label="收起工作区"
+          title={lt("收起工作区")}
+          aria-label={lt("收起工作区")}
           data-testid="acp-workspace-close"
         >
           <X className="h-3.5 w-3.5" />
@@ -3778,7 +3778,7 @@ export function WorkspacePanel({
           data-testid="acp-workspace-tab-outcomes"
         >
           <Sparkles className="h-3.5 w-3.5" />
-          产出
+          {lt("产出")}
           {outcomesData && outcomesData.outcomes.length > 0 ? (
             <span className="rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">
               {outcomesData.outcomes.length}
@@ -3787,7 +3787,7 @@ export function WorkspacePanel({
         </button>
         <span className="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden />
         <span className="shrink-0 px-0.5 text-[10px] text-muted-foreground/70" aria-hidden>
-          底层
+          {lt("底层")}
         </span>
         <button
           type="button"
@@ -3798,7 +3798,7 @@ export function WorkspacePanel({
           data-testid="acp-workspace-tab-files"
         >
           <Folder className="h-3.5 w-3.5" />
-          文件
+          {lt("文件")}
         </button>
         <button
           type="button"
@@ -3826,7 +3826,7 @@ export function WorkspacePanel({
           data-testid="acp-workspace-tab-terminal"
         >
           <Terminal className="h-3.5 w-3.5" />
-          终端
+          {lt("终端")}
         </button>
       </div>
       {notice ? (
@@ -3840,9 +3840,9 @@ export function WorkspacePanel({
             type="button"
             onClick={() => setNotice(null)}
             className="shrink-0 underline opacity-70 hover:opacity-100"
-            aria-label="关闭提示"
+            aria-label={lt("关闭提示")}
           >
-            关闭
+            {lt("关闭")}
           </button>
         </div>
       ) : null}
@@ -3861,17 +3861,17 @@ export function WorkspacePanel({
           className="absolute inset-0 z-40 flex items-center justify-center rounded-xl bg-background/90 p-4 backdrop-blur-sm"
           role="alertdialog"
           aria-modal="true"
-          aria-label="未保存的修改"
+          aria-label={lt("未保存的修改")}
           data-testid="acp-discard-overlay"
         >
           <div className="w-full max-w-[260px] rounded-lg border border-border bg-card p-3 shadow-lg">
-            <div className="text-xs font-semibold text-foreground">有未保存的修改</div>
+            <div className="text-xs font-semibold text-foreground">{lt("有未保存的修改")}</div>
             <p className="mt-1 break-words text-[11px] leading-relaxed text-muted-foreground">
               {pendingLeave.action === "open"
-                ? `打开 ${pendingLeave.filePath} 将丢弃当前文件未保存的修改。`
+                ? ltFmt("打开 {{0}} 将丢弃当前文件未保存的修改。", [pendingLeave.filePath])
                 : pendingLeave.action === "back"
-                  ? "返回文件树将丢弃当前文件未保存的修改。"
-                  : "收起工作区将丢弃当前文件未保存的修改。"}
+                  ? lt("返回文件树将丢弃当前文件未保存的修改。")
+                  : lt("收起工作区将丢弃当前文件未保存的修改。")}
             </p>
             <div className="mt-3 flex items-center justify-end gap-1.5">
               <button
@@ -3880,7 +3880,7 @@ export function WorkspacePanel({
                 className="rounded-md border border-border px-2.5 py-1 text-[11px] text-foreground hover:bg-muted"
                 data-testid="acp-discard-cancel"
               >
-                继续编辑
+                {lt("继续编辑")}
               </button>
               <button
                 type="button"
@@ -3888,7 +3888,7 @@ export function WorkspacePanel({
                 className="rounded-md bg-destructive px-2.5 py-1 text-[11px] font-medium text-destructive-foreground hover:opacity-90"
                 data-testid="acp-discard-confirm"
               >
-                放弃修改
+                {lt("放弃修改")}
               </button>
             </div>
           </div>

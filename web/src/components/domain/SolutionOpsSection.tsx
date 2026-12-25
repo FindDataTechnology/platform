@@ -58,11 +58,11 @@ function StatusPill({ status, zh }: { status?: string; zh: boolean }) {
 export function SolutionOpsSection({
   ops,
   zh,
-  installedDashboards,
 }: {
   ops: SolutionOpsPayload;
   zh: boolean;
   // null/undefined = 未登录或未取到安装态；Set = 当前用户已安装的 "${packId}:${dashboardId}"。
+  // 保留 prop 兼容调用方；托管看板不再依赖本地安装态（62cc7a163b）。
   installedDashboards?: Set<string> | null;
 }) {
   if (!ops || !ops.available) return null;
@@ -120,8 +120,8 @@ export function SolutionOpsSection({
                   <p className="mt-1.5 text-[0.86rem] leading-6 text-muted-foreground">{tk.description}</p>
                 ) : null}
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {(Array.isArray(tk.mcpServers) ? tk.mcpServers : []).map((s: any, i: number) => (
-                    <span key={`${s.registryName}:${i}`} className="rounded-md border border-border px-2 py-1 font-mono text-[0.7rem] text-muted-foreground">
+                  {(Array.isArray(tk.mcpServers) ? tk.mcpServers : []).map((s: any) => (
+                    <span key={`${s.registryName}:${Array.isArray(s.allowTools) ? s.allowTools.join(",") : ""}`} className="rounded-md border border-border px-2 py-1 font-mono text-[0.7rem] text-muted-foreground">
                       {s.registryName}
                       {Array.isArray(s.allowTools) && s.allowTools.length > 0 ? ` · ${s.allowTools.join(", ")}` : ""}
                     </span>

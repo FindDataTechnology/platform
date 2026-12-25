@@ -188,7 +188,7 @@ export function RoomComposer({
     // Attachments already ride their own rows server-side; the sentence is the
     // human's message. Sending both keeps "files + what I said about them" in
     // the order the user meant.
-    const composed = [attachedNames.length ? `（附件：${attachedNames.join("、")}）` : "", body].filter(Boolean).join(" ");
+    const composed = [attachedNames.length ? t("zhiyu.room.attachmentsPrefix", { names: attachedNames.join(t("common.listSeparator")) }) : "", body].filter(Boolean).join(" ");
     try {
       await onSend(composed || body);
     } catch {

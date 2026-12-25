@@ -148,6 +148,7 @@ export function BotsPage() {
         </Button>
       }
     >
+      <div className="flex flex-col gap-6">
         <section className="flex flex-col gap-2" data-testid="bot-platform-grid">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
             {types.map((x) => (
@@ -262,6 +263,7 @@ export function BotsPage() {
             </div>
           )}
         </section>
+      </div>
 
       {form.mode !== "closed" && (
         <BotForm
@@ -739,7 +741,7 @@ function RoomBindingSection({
                 .filter((c) => c.id !== bot.id)
                 .map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name}（{c.type}）
+                    {t("common.withDetail", { label: c.name, detail: c.type })}
                   </option>
                 ))}
             </Select>

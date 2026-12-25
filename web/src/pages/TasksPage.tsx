@@ -297,7 +297,7 @@ function TaskCard({
                     <span>{formatInJobTz(h.time, job.tz, locale)}</span>
                     {typeof h.duration === "number" ? <span>{(h.duration / 1000).toFixed(1)}s</span> : null}
                     {h.tokens?.total != null ? <span>{h.tokens.total} tok</span> : null}
-                    {h.catchUp ? <span className="rounded-sm bg-warning/15 px-1 text-warning">补跑</span> : null}
+                    {h.catchUp ? <span className="rounded-sm bg-warning/15 px-1 text-warning">{t("tasks.history.catchUp")}</span> : null}
                     {h.missed ? <span>{t("tasks.history.missed", { count: h.missed })}</span> : null}
                     {h.error ? <span className="truncate text-destructive">{h.error}</span> : null}
                   </li>

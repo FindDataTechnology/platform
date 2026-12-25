@@ -315,11 +315,11 @@ export function ZhiyuRoomPage() {
       if (action === "patch") {
         const allowlist = widgetDomainInput.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
         await jcall("PATCH", `/api/zhiyu/rooms/${roomId}/widget`, { allowlist });
-        setWidgetNote("白名单已更新");
+        setWidgetNote(t("zhiyu.widget.allowlistUpdated"));
       } else if (action === "rotate-secret") {
         const out = await jcall<{ siteSecret: string }>("POST", `/api/zhiyu/rooms/${roomId}/widget/rotate-secret`);
         setWidgetIssued({ token: "", siteSecret: out.siteSecret, snippet: "" });
-        setWidgetNote("站点密钥已轮换（旧密钥即刻失效）");
+        setWidgetNote(t("zhiyu.widget.secretRotated"));
       } else if (action === "revoke") {
         await jcall("POST", `/api/zhiyu/rooms/${roomId}/widget/revoke`);
         setWidgetIssued(null);
@@ -355,7 +355,7 @@ export function ZhiyuRoomPage() {
       await navigator.clipboard.writeText(text);
       setWidgetNote(note);
     } catch {
-      setWidgetNote("复制失败，请手动选择复制");
+      setWidgetNote(t("zhiyu.widget.copyFailed"));
     }
   };
 
@@ -725,7 +725,7 @@ export function ZhiyuRoomPage() {
       const blob = await res.blob();
       await speechPlayer.play(`room:${roomId}:${row.seq}`, blob);
     } catch (e) {
-      setError(e instanceof VoiceError ? e.message : ((e as Error).message || "播报失败"));
+      setError(e instanceof VoiceError ? e.message : ((e as Error).message || t("zhiyu.room.speakFailed")));
     } finally {
       setSpeakBusy(null);
     }
@@ -943,7 +943,7 @@ export function ZhiyuRoomPage() {
   for (const r of rows) {
     const m = r.meta as Record<string, unknown> | null;
     if (m && m.event === "approval_resolved" && m.interruptId) {
-      const ans = m.answer !== undefined && m.answer !== null ? m.answer : (m.approved ? "已批准" : "已拒绝");
+      const ans = m.answer !== undefined && m.answer !== null ? m.answer : (m.approved ? t("zhiyuDecision.approved") : t("zhiyuDecision.rejected"));
       resolvedApprovals.set(String(m.interruptId), ans);
     }
   }
@@ -998,7 +998,7 @@ export function ZhiyuRoomPage() {
               if (row.meta?.event === "approval_resolved") {
                 return (
                   <div key={row.seq} className="my-1 px-1 text-xs text-muted-foreground" data-testid={`zy-approval-resolved-${row.seq}`}>
-                    {row.meta?.approved ? "已批准" : "已拒绝"}（{String(row.meta?.display ?? "")}）
+                    {t("common.withDetail", { label: row.meta?.approved ? t("zhiyuDecision.approved") : t("zhiyuDecision.rejected"), detail: String(row.meta?.display ?? "") })}
                   </div>
                 );
               }
@@ -1014,7 +1014,7 @@ export function ZhiyuRoomPage() {
                       {t(`zhiyu.event.route_decision.${basis}`, {
                         defaultValue: t("zhiyu.event.route_decision.fallback"),
                         n: recipients.length,
-                        to: recipients.join("、"),
+                        to: recipients.join(t("common.listSeparator")),
                       })}
                     </div>
                     {row.meta?.reason ? <div className="mt-0.5">{String(row.meta.reason)}</div> : null}
@@ -1082,7 +1082,7 @@ export function ZhiyuRoomPage() {
               // live room made a wall you could not scan. Left-aligned with a
               // fixed time gutter, a label, and a ONE-LINE summary; the full
               // text stays available by expanding (1.2).
-              const body = row.content?.trim() ? row.content.trim() : t(`zhiyu.event.${key}`, nonChatLabelParams(row));
+              const body = row.content?.trim() ? row.content.trim() : t(`zhiyu.event.${key}`, nonChatLabelParams(row, t("common.listSeparator")));
               const isLong = body.length > 72;
               const expanded = expandedEvents.has(row.seq);
               return (
@@ -1470,7 +1470,7 @@ export function ZhiyuRoomPage() {
                   {(() => {
                     const waited = Math.max(0, Math.round((nowMs - o.startedAt) / 1000));
                     if (waited < 3) return null;
-                    return waited >= 15 ? `（已等 ${waited} 秒，上游较慢，仍在等）` : `（已等 ${waited} 秒）`;
+                    return waited >= 15 ? t("zhiyu.room.waitedLong", { seconds: waited }) : t("zhiyu.room.waited", { seconds: waited });
                   })()}
                 </div>
                 <div className="whitespace-pre-wrap break-words">{o.text || "…"}</div>

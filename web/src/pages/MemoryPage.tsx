@@ -28,8 +28,6 @@ import { Input } from "@/components/ui/input";
 const LAYERS = ["L0", "L1", "L2"] as const;
 const TIERS = ["draft", "stable", "canonical"] as const;
 
-const LAYER_LABEL: Record<string, string> = { L0: "观察", L1: "笔记/交接", L2: "事实/经验" };
-
 // ── 纯函数区（add-memory-visible-ux 任务 3）────────────────────────────────
 // 聚合口径全部收在这里，test/memory-dashboard.test.mjs 以 typescript transpile
 // + react 桩直测这些导出（web 无组件测试设施，纯函数是唯一可执行缝）。
@@ -120,6 +118,11 @@ export function degradedKindForCode(code: string | null | undefined): DegradedKi
 
 export function MemoryPage() {
   const { t } = useTranslation();
+  const layerLabels: Record<string, string> = {
+    L0: t("memory.layerL0"),
+    L1: t("memory.layerL1"),
+    L2: t("memory.layerL2"),
+  };
   const navigate = useNavigate();
   const [items, setItems] = useState<MemoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -225,11 +228,11 @@ export function MemoryPage() {
   const promote = useCallback(async (path: string) => {
     try {
       const r = await promoteMemoryEntry(path);
-      showToast({ severity: "success", title: "已晋升为知识页", description: `${r.id}${r.created ? "" : "（已存在）"}` });
+      showToast({ severity: "success", title: t("memory.promotedTitle"), description: `${r.id}${r.created ? "" : t("memory.promotedExists")}` });
     } catch (e) {
-      showToast({ severity: "error", title: "晋升失败", description: (e as Error).message });
+      showToast({ severity: "error", title: t("memory.promoteFailed"), description: (e as Error).message });
     }
-  }, []);
+  }, [t]);
 
   const projects = useMemo(() => [...new Set(items.map((i) => i.project))].slice(0, 8), [items]);
 
@@ -297,7 +300,7 @@ export function MemoryPage() {
                 onClick={() => setLayer(l)}
                 data-testid={`memory-layer-${l ?? "all"}`}
               >
-                {l === null ? t("memory.all") : `${l}·${LAYER_LABEL[l]}`}
+                {l === null ? t("memory.all") : `${l}·${layerLabels[l]}`}
               </Button>
             ))}
             <span className="ml-2 text-xs text-muted-foreground">{t("memory.tierLabel")}</span>
@@ -363,7 +366,7 @@ export function MemoryPage() {
                     <div className="mt-1.5 flex items-baseline gap-1.5">
                       <span className="text-sm font-semibold tabular-nums">{n}</span>
                       <span className="text-[11px] text-muted-foreground">
-                        {l}·{LAYER_LABEL[l]} · {pct}%
+                        {l}·{layerLabels[l]} · {pct}%
                       </span>
                     </div>
                   </Button>
@@ -540,7 +543,7 @@ export function MemoryPage() {
                       onClick={() => promote(it.path)}
                       data-testid="memory-promote"
                     >
-                      晋升为知识页
+                      {t("memory.promoteToWiki")}
                     </Button>
                   )}
                   </div>
@@ -584,7 +587,7 @@ export function MemoryPage() {
                       onClick={() => promote(it.path)}
                       data-testid="memory-promote"
                     >
-                      晋升为知识页
+                      {t("memory.promoteToWiki")}
                     </Button>
                   )}
                 </div>

@@ -73,14 +73,15 @@ export function DocumentLibrary({
     }
   };
 
+  const term = query.trim();
   const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = term.toLowerCase();
     const sorted = [...docs].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
     return q ? sorted.filter((d) => (d.name ?? "").toLowerCase().includes(q)) : sorted;
-  }, [docs, query]);
+  }, [docs, term]);
 
   return (
-    <aside className="flex w-56 shrink-0 flex-col border-r border-border" data-testid="ws-library">
+    <aside className="flex w-full shrink-0 flex-col border-r border-border lg:w-56" data-testid="ws-library">
       <div className="p-2">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -116,7 +117,7 @@ export function DocumentLibrary({
             </div>
           </Button>
         ))}
-        {shown.length === 0 && (
+        {docs.length === 0 && (
           <div className="space-y-2 px-1 py-3 text-xs text-muted-foreground" data-testid="ws-library-empty">
             <p>{t("studio.workspace.library.empty")}</p>
             <ul className="list-disc space-y-1 pl-4">
@@ -129,11 +130,13 @@ export function DocumentLibrary({
             <Button
               size="sm"
               variant="outline"
-              className="w-full"
+              className="w-full py-1.5 leading-snug"
+              style={{ height: "auto", minHeight: "2.25rem" }}
               onClick={() => void openStarters()}
               data-testid="ws-library-starters-toggle"
             >
-              <LayoutTemplate className="h-3.5 w-3.5" /> {t("studio.workspace.library.starters")}
+              <LayoutTemplate className="h-3.5 w-3.5 shrink-0" />
+              <span className="min-w-0 text-left">{t("studio.workspace.library.starters")}</span>
             </Button>
             {starters ? (
               starters.length > 0 ? (
@@ -158,6 +161,21 @@ export function DocumentLibrary({
               )
             ) : null}
             {starterError && <p className="text-destructive" data-testid="ws-library-starters-error">{starterError}</p>}
+          </div>
+        )}
+        {docs.length > 0 && shown.length === 0 && (
+          <div className="space-y-2 px-1 py-3 text-xs text-muted-foreground" data-testid="ws-library-no-matches">
+            <p>{t("studio.workspace.library.noMatches", { query: term })}</p>
+            <Button
+              size="sm"
+              variant="outline"
+              className="w-full py-1.5 leading-snug"
+              style={{ height: "auto", minHeight: "2.25rem" }}
+              onClick={() => setQuery("")}
+              data-testid="ws-library-clear-search"
+            >
+              {t("studio.workspace.library.clearSearch")}
+            </Button>
           </div>
         )}
       </div>

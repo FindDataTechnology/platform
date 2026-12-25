@@ -39,7 +39,19 @@ import { pathToFileURL } from "node:url";
 import { Router } from "express";
 import multer from "multer";
 import { HARNESSES } from "../lib/harness-catalog.js";
-import { availableLocalHarnesses, localAcpSpawnSpec } from "../server/acp-local-harnesses.js";
+import { availableLocalHarnesses, catalogRowFor, localAcpSpawnSpec } from "../server/acp-local-harnesses.js";
+import {
+  REGISTRY_TO_CATALOG_ID,
+  acpRegistryTargetKey,
+  acpRuntimeRoot,
+  installRegistryHarness,
+  loadAcpRegistry,
+  refreshAcpRegistry,
+  registryEntryFor,
+  registryIdForCatalogHarness,
+  registryPickerRow,
+  resolveRegistryLaunch,
+} from "../server/acp-registry.js";
 import { loadHarnessConfig } from "./cli/harness-config.mjs";
 import { registerChildProcess, unregisterChildProcess } from "../lib/temp-registry.mjs";
 import { permissionSurfaceStatus } from "../lib/rbac-directory.js";
@@ -76,14 +88,17 @@ const HARNESS_LABELS = Object.freeze({
   kimi: "Kimi",
 });
 
-// Curated picker hints only. The spawned agent's own default remains the
-// source of truth when the user picks "默认模型".
+// Curated picker hints only. Once a harness completes its ACP handshake its
+// real session/new configOptions replace these (and are cached in
+// harness-meta.json); the spawned agent's own default remains source of truth.
 const MODEL_HINTS = Object.freeze({
   doubao: ["DeepSeek V4.1 Flash", "豆包 2.1 Lite"],
-  "claude-code": ["claude-sonnet-4-5", "claude-opus-4-1"],
-  codex: ["gpt-5-codex", "o3"],
-  opencode: ["opencode/default"],
+  "claude-code": ["default", "opus", "sonnet", "haiku", "fable"],
+  codex: ["smart", "deepseek-flash", "glm-flash", "deepseek-v4.1-flash"],
 });
+
+const MAX_CONFIG_OPTIONS = 300;
+const MAX_CONFIG_DESCRIPTION = 200;
 
 const STARTUP_TIMEOUT_MS = 60_000;
 const CANCEL_GRACE_MS = 4_000;
@@ -687,6 +702,667 @@ export function buildPromptBlocks({
   for (const attachment of attachments) pushEntry(attachment);
   for (const mention of mentions) pushEntry(mention);
   return blocks;
+}
+
+// ── Context Inspector / agent-readable snapshot ────────────────────────────
+
+export const CONTEXT_SNAPSHOT_SCHEMA_VERSION = 1;
+const CONTEXT_TEXT_LIMIT = 24_000;
+const CONTEXT_BLOCK_PREVIEW_LIMIT = 4_000;
+
+function contextTextSummary(value, { limit = CONTEXT_TEXT_LIMIT } = {}) {
+  const text = String(value ?? "");
+  const bytes = Buffer.byteLength(text, "utf8");
+  const clipped = text.length <= limit;
+  return {
+    bytes,
+    chars: text.length,
+    truncated: !clipped,
+    text: clipped ? text : text.slice(0, limit),
+  };
+}
+
+export const CONTEXT_TOKEN_ESTIMATE_METHOD =
+  "按字符粗估：CJK 字符≈1 token，其余字符≈4 字符/token；不含图片/音频真实 token，以 Harness 上报 used 为准";
+
+/** Coarse, explicitly-labeled token estimate for Facet-visible prompt text. */
+export function estimateContextTokens(value) {
+  const text = String(value ?? "");
+  if (!text) return 0;
+  const cjkMatches = text.match(/[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff]/g);
+  const cjk = cjkMatches ? cjkMatches.length : 0;
+  const totalCodePoints = Array.from(text).length;
+  const other = Math.max(0, totalCodePoints - cjk);
+  return cjk + Math.ceil(other / 4);
+}
+
+/** Summarize one ACP content block without duplicating base64 media payloads. */
+export function summarizeContextBlock(block) {
+  if (!block || typeof block !== "object") return { type: "unknown", bytes: 0, chars: 0, estimatedTokens: 0 };
+  if (block.type === "text") {
+    const summary = contextTextSummary(block.text);
+    return { type: "text", ...summary, estimatedTokens: estimateContextTokens(block.text) };
+  }
+  if (block.type === "resource") {
+    const summary = contextTextSummary(block.resource?.text, { limit: CONTEXT_BLOCK_PREVIEW_LIMIT });
+    return {
+      type: "resource",
+      uri: block.resource?.uri ?? null,
+      mimeType: block.resource?.mimeType ?? null,
+      ...summary,
+      estimatedTokens: estimateContextTokens(block.resource?.text),
+    };
+  }
+  const data = typeof block.data === "string" ? block.data : "";
+  const media = block.type === "image" || block.type === "audio";
+  return {
+    type: block.type ?? "unknown",
+    mimeType: block.mimeType ?? null,
+    bytes: data ? Math.floor((data.length * 3) / 4) : 0,
+    chars: data.length,
+    embedded: Boolean(data),
+    media,
+    estimatedTokens: null,
+    ...(data ? { note: "base64 payload 已从快照省略，仅记录字节数" } : {}),
+  };
+}
+
+/**
+ * Persist the exact ACP `session/prompt` payload Facet sent for one turn,
+ * together with section byte sizes and a stable hash. This is the source of
+ * truth for the Context Inspector and for agents debugging their own context.
+ */
+export function buildTurnContextManifest({
+  prompt = [],
+  publishedRulesText = "",
+  userText = "",
+  activeRules = [],
+  attachments = [],
+  mentions = [],
+  acpSessionId = null,
+  cwd = null,
+  model = null,
+  effort = null,
+} = {}) {
+  const rulesPrompt = String(publishedRulesText ?? "");
+  const user = String(userText ?? "");
+  const blocks = prompt.map(summarizeContextBlock);
+  const combinedText = prompt[0]?.type === "text" && prompt[0].text === (rulesPrompt ? `${rulesPrompt}\n\n${user}` : user);
+  const extraBlocks = combinedText ? blocks.slice(1) : blocks;
+  const extraBytes = extraBlocks.reduce((sum, block) => sum + (block.bytes ?? 0), 0);
+  const extraChars = extraBlocks.reduce((sum, block) => sum + (block.chars ?? 0), 0);
+  const rulesSummary = contextTextSummary(rulesPrompt);
+  const userSummary = contextTextSummary(user);
+  const rulesEstimated = estimateContextTokens(rulesPrompt);
+  const userEstimated = estimateContextTokens(user);
+  const extraEstimated = extraBlocks.reduce((sum, block) => sum + (block.estimatedTokens ?? 0), 0);
+  const mediaBlocks = blocks.filter((block) => block.media === true).length;
+  const totalBytes = blocks.reduce((sum, block) => sum + (block.bytes ?? 0), 0);
+  const totalChars = blocks.reduce((sum, block) => sum + (block.chars ?? 0), 0);
+  let promptHash = null;
+  try {
+    promptHash = crypto.createHash("sha256").update(JSON.stringify(prompt)).digest("hex");
+  } catch {
+    promptHash = null;
+  }
+  return {
+    version: CONTEXT_SNAPSHOT_SCHEMA_VERSION,
+    captured: true,
+    capturedAt: nowIso(),
+    acpSessionId: acpSessionId ?? null,
+    cwd: cwd ?? null,
+    model: model ?? null,
+    effort: effort ?? null,
+    promptHash,
+    blocks,
+    sections: [
+      {
+        id: "rules",
+        label: "Facet 注入的已发布规则",
+        bytes: rulesSummary.bytes,
+        chars: rulesSummary.chars,
+        truncated: rulesSummary.truncated,
+        text: rulesSummary.text,
+        estimatedTokens: rulesEstimated,
+        empty: rulesSummary.bytes === 0,
+      },
+      {
+        id: "user",
+        label: "用户消息",
+        bytes: userSummary.bytes,
+        chars: userSummary.chars,
+        truncated: userSummary.truncated,
+        text: userSummary.text,
+        estimatedTokens: userEstimated,
+        empty: userSummary.bytes === 0,
+      },
+      {
+        id: "attachments_mentions",
+        label: "附件与 @ 提及（ACP content blocks）",
+        bytes: extraBytes,
+        chars: extraChars,
+        blocks: extraBlocks,
+        estimatedTokens: extraEstimated,
+        empty: extraBlocks.length === 0,
+      },
+    ],
+    rules: (Array.isArray(activeRules) ? activeRules : [])
+      .filter((rule) => rule && typeof rule === "object")
+      .map((rule) => ({
+        publicationId: rule.publicationId ?? null,
+        path: rule.path ?? null,
+        title: rule.title ?? null,
+        contentHash: rule.contentHash ?? null,
+        chars: typeof rule.content === "string" ? rule.content.length : 0,
+      })),
+    mentions: (Array.isArray(mentions) ? mentions : []).map((mention) => ({
+      name: mention?.name ?? null,
+      path: mention?.path ?? null,
+      mimeType: mention?.mimeType ?? null,
+      size: mention?.size ?? null,
+    })),
+    attachments: (Array.isArray(attachments) ? attachments : []).map((attachment) => ({
+      id: attachment?.id ?? null,
+      name: attachment?.name ?? null,
+      mimeType: attachment?.mimeType ?? null,
+      size: attachment?.size ?? null,
+      kind: attachment?.kind ?? null,
+    })),
+    totals: {
+      blocks: prompt.length,
+      bytes: totalBytes,
+      chars: totalChars,
+      extraBlocks: extraBlocks.length,
+      estimatedTokens: rulesEstimated + userEstimated + extraEstimated,
+      estimatedTokensComplete: true,
+      estimateMethod: CONTEXT_TOKEN_ESTIMATE_METHOD,
+      mediaBlocks,
+    },
+  };
+}
+
+function legacyTurnContextManifest(turn) {
+  const text = String(turn?.userText ?? "");
+  const summary = contextTextSummary(text, { limit: CONTEXT_BLOCK_PREVIEW_LIMIT });
+  const userEstimated = estimateContextTokens(text);
+  const ruleCount = Number.isFinite(turn?.contextMeta?.publishedRules) ? turn.contextMeta.publishedRules : null;
+  return {
+    version: CONTEXT_SNAPSHOT_SCHEMA_VERSION,
+    captured: false,
+    capturedAt: turn?.at ?? null,
+    note: "该回合早于 Context 快照记录，未保存当时实际发送的完整 Prompt；以下仅展示可回溯字段。",
+    acpSessionId: null,
+    cwd: null,
+    model: turn?.model ?? null,
+    effort: turn?.effort ?? null,
+    promptHash: null,
+    blocks: text ? [{ type: "text", ...summary, estimatedTokens: userEstimated }] : [],
+    sections: [
+      {
+        id: "rules",
+        label: "Facet 注入的已发布规则",
+        bytes: null,
+        chars: null,
+        estimatedTokens: null,
+        captured: false,
+        empty: ruleCount === 0,
+        note: ruleCount === null ? "旧回合未记录规则注入信息" : `旧回合仅记录规则数 ${ruleCount}`,
+      },
+      {
+        id: "user",
+        label: "用户消息",
+        bytes: summary.bytes,
+        chars: summary.chars,
+        truncated: summary.truncated,
+        text: summary.text,
+        estimatedTokens: userEstimated,
+        empty: summary.bytes === 0,
+      },
+      {
+        id: "attachments_mentions",
+        label: "附件与 @ 提及（ACP content blocks）",
+        bytes: null,
+        chars: null,
+        estimatedTokens: null,
+        captured: false,
+        blocks: [],
+        empty: (turn?.attachments?.length ?? 0) === 0 && (turn?.contextMeta?.mentions?.length ?? 0) === 0,
+      },
+    ],
+    rules: Array.isArray(turn?.publishedRules) ? turn.publishedRules : [],
+    mentions: Array.isArray(turn?.contextMeta?.mentions) ? turn.contextMeta.mentions : [],
+    attachments: Array.isArray(turn?.attachments) ? turn.attachments : [],
+    totals: {
+      blocks: text ? 1 : 0,
+      bytes: null,
+      chars: null,
+      extraBlocks: 0,
+      estimatedTokens: userEstimated,
+      estimatedTokensComplete: false,
+      estimateMethod: CONTEXT_TOKEN_ESTIMATE_METHOD,
+      mediaBlocks: 0,
+    },
+  };
+}
+
+function contextUsageSummary(usage) {
+  if (!usage || typeof usage !== "object") {
+    return { usage: null, percent: null, level: null, usedTokens: null, sizeTokens: null, freeTokens: null, overTokens: null };
+  }
+  const used = Number(usage.used);
+  const size = Number(usage.size);
+  if (!Number.isFinite(used) || !Number.isFinite(size) || size <= 0 || used < 0) {
+    return { usage, percent: null, level: null, usedTokens: null, sizeTokens: null, freeTokens: null, overTokens: null };
+  }
+  const usedTokens = Math.round(used);
+  const sizeTokens = Math.round(size);
+  const percent = Math.max(0, Math.min(100, Math.round((used / size) * 100)));
+  return {
+    usage,
+    percent,
+    level: percent >= 90 ? "danger" : percent >= 75 ? "warn" : "normal",
+    usedTokens,
+    sizeTokens,
+    freeTokens: Math.max(0, sizeTokens - usedTokens),
+    overTokens: Math.max(0, usedTokens - sizeTokens),
+  };
+}
+
+function buildContextDiagnostics({ percent, usedTokens, sizeTokens, freeTokens, facets, captured, hasTurn, mediaBlocks }) {
+  const items = [];
+  const push = (severity, code, message) => items.push({ severity, code, message });
+  const fmt = (n) => Number(n).toLocaleString("en-US");
+  if (percent === null) {
+    push(
+      "info",
+      "USAGE_UNREPORTED",
+      hasTurn
+        ? "Harness 尚未上报 context window 用量；发送一轮或等待 usage_update 后会出现真实统计。"
+        : "还没有回合；发送一轮后显示 context window 用量与分布。",
+    );
+  } else if (percent >= 90) {
+    push(
+      "danger",
+      "CONTEXT_CRITICAL",
+      `上下文已用 ${percent}%${freeTokens !== null ? `，仅剩 ${fmt(freeTokens)} tokens` : ""}；建议立即压缩（如 Harness 支持 /compact）或保留配置新开上下文。`,
+    );
+  } else if (percent >= 75) {
+    push(
+      "warn",
+      "CONTEXT_WARN",
+      `上下文已用 ${percent}%${freeTokens !== null ? `，剩余 ${fmt(freeTokens)} tokens` : ""}；建议准备压缩或新开上下文。`,
+    );
+  }
+  if (captured && facets) {
+    const rulesTok = facets.rules?.estimatedTokens ?? 0;
+    const extraTok = facets.attachmentsMentions?.estimatedTokens ?? 0;
+    const visible = facets.visibleEstimatedTokens ?? 0;
+    const share = (tok) => (sizeTokens && sizeTokens > 0 ? Math.round((tok / sizeTokens) * 1000) / 10 : null);
+    const rulesPct = share(rulesTok);
+    if (rulesTok >= 1000 || (rulesPct !== null && rulesPct >= 10)) {
+      push(
+        rulesPct !== null && rulesPct >= 25 ? "warn" : "info",
+        "RULES_HEAVY",
+        `已发布规则注入约 ${fmt(rulesTok)} tokens${rulesPct !== null ? `（占窗口 ${rulesPct}%）` : ""}；可在规则面板精简，或在会话设置里关闭自动注入。`,
+      );
+    }
+    const extraPct = share(extraTok);
+    if (extraTok >= 2000 || (extraPct !== null && extraPct >= 15)) {
+      push(
+        extraPct !== null && extraPct >= 30 ? "warn" : "info",
+        "ATTACHMENTS_HEAVY",
+        `附件与 @ 提及约 ${fmt(extraTok)} tokens${extraPct !== null ? `（占窗口 ${extraPct}%）` : ""}；可移除大文件或先摘要，降低每轮固定开销。`,
+      );
+    }
+    if (usedTokens !== null && usedTokens > 0 && facets.unattributedTokens !== null) {
+      const opaquePct = Math.round((facets.unattributedTokens / usedTokens) * 1000) / 10;
+      if (opaquePct >= 70) {
+        push(
+          "info",
+          "OPAQUE_DOMINANT",
+          `已上报用量中约 ${opaquePct}% 未细分（约 ${fmt(facets.unattributedTokens)} tokens），主要来自 Harness 内部 system prompt、工具、历史消息与缓存；ACP 不暴露该细目。`,
+        );
+      }
+    }
+    if (usedTokens !== null && visible > usedTokens) {
+      push(
+        "info",
+        "ESTIMATE_EXCEEDS_USED",
+        "Facet 可见部分的粗估 tokens 已超过 Harness 上报的 used；可能是估算误差或 Harness 尚未刷新 usage，条形图已按 used 归一显示。",
+      );
+    }
+    if (mediaBlocks > 0) {
+      push(
+        "info",
+        "MEDIA_NOT_ESTIMATED",
+        `本轮包含 ${mediaBlocks} 个图片/音频 block，其真实 token 未计入 Facet 可见估算，以上报 used 为准。`,
+      );
+    }
+  } else if (hasTurn && !captured) {
+    push("info", "LEGACY_TURN", "最近回合早于 Context 快照记录：仅能量化用户消息，规则注入与附件等无法从旧记录还原，已归入未细分。");
+  }
+  return items;
+}
+
+/**
+ * Build the Context Inspector snapshot from a persisted session record.
+ * Only ACP-reported fields and Facet's own injected payload are claimed; the
+ * Harness-internal system prompt/tool prompt is explicitly left opaque.
+ */
+export function buildSessionContextSnapshot(
+  record,
+  { liveSession = null, harnessRow = null, activeRulesNow = null, generatedAt = nowIso() } = {},
+) {
+  if (!record || typeof record !== "object") return null;
+  const turns = Array.isArray(record.turns) ? record.turns : [];
+  const turnSnapshots = turns.map((turn, index) => {
+    const manifest = turn?.contextManifest ?? legacyTurnContextManifest(turn);
+    return {
+      id: turn?.id ?? null,
+      index,
+      at: turn?.at ?? null,
+      status: turn?.status ?? null,
+      model: turn?.model ?? record.model ?? null,
+      effort: turn?.effort ?? record.effort ?? null,
+      captured: Boolean(turn?.contextManifest?.captured),
+      promptHash: manifest?.promptHash ?? null,
+      totals: manifest?.totals ?? null,
+      rules: manifest?.rules ?? [],
+      mentions: manifest?.mentions ?? [],
+      attachments: manifest?.attachments ?? [],
+      usage: turn?.usage ?? null,
+      contextMeta: turn?.contextMeta ?? null,
+      manifest,
+    };
+  });
+  const latest = turnSnapshots[turnSnapshots.length - 1] ?? null;
+  const usage = contextUsageSummary(record.contextUsage);
+  const latestManifest = latest?.manifest ?? null;
+  const captured = Boolean(latest?.captured && latestManifest?.captured);
+  const section = (id) =>
+    Array.isArray(latestManifest?.sections) ? latestManifest.sections.find((entry) => entry.id === id) ?? null : null;
+  const rulesSection = section("rules");
+  const userSection = section("user");
+  const extraSection = section("attachments_mentions");
+  const rulesTokens = captured
+    ? rulesSection?.estimatedTokens ?? estimateContextTokens(rulesSection?.text ?? "")
+    : null;
+  const userTokens = userSection?.estimatedTokens ?? estimateContextTokens(userSection?.text ?? "");
+  const extraTokens = captured
+    ? extraSection?.estimatedTokens ??
+      (Array.isArray(extraSection?.blocks)
+        ? extraSection.blocks.reduce(
+            (sum, block) =>
+              sum +
+              (typeof block?.estimatedTokens === "number"
+                ? block.estimatedTokens
+                : estimateContextTokens(typeof block?.text === "string" ? block.text : "")),
+            0,
+          )
+        : 0)
+    : null;
+  const mediaBlocks = captured
+    ? (latestManifest?.blocks ?? []).filter((block) => block?.media === true || block?.type === "image" || block?.type === "audio").length
+    : 0;
+  const visibleEstimatedTokens =
+    captured && rulesTokens !== null && extraTokens !== null ? rulesTokens + (userTokens ?? 0) + extraTokens : userTokens;
+  const unattributedTokens =
+    usage.usedTokens !== null && visibleEstimatedTokens !== null
+      ? Math.max(0, usage.usedTokens - visibleEstimatedTokens)
+      : null;
+  const derivedPromptEstimatedTokens =
+    captured && rulesTokens !== null && extraTokens !== null ? rulesTokens + (userTokens ?? 0) + extraTokens : userTokens;
+  const facets = latest
+    ? {
+        captured,
+        estimateMethod: CONTEXT_TOKEN_ESTIMATE_METHOD,
+        mediaBlocks,
+        rules: {
+          bytes: rulesSection?.bytes ?? null,
+          chars: rulesSection?.chars ?? null,
+          estimatedTokens: rulesTokens,
+        },
+        user: {
+          bytes: userSection?.bytes ?? null,
+          chars: userSection?.chars ?? null,
+          estimatedTokens: userTokens ?? null,
+        },
+        attachmentsMentions: {
+          bytes: extraSection?.bytes ?? null,
+          chars: extraSection?.chars ?? null,
+          estimatedTokens: extraTokens,
+          blocks: Array.isArray(extraSection?.blocks) ? extraSection.blocks.length : null,
+        },
+        visibleEstimatedTokens,
+        unattributedTokens,
+        unattributedLabel: captured
+          ? "Harness 内部 / 历史消息 / 工具输出 / 缓存"
+          : "未细分（旧回合规则/附件 + Harness 内部 / 历史 / 工具 / 缓存）",
+      }
+    : null;
+  const diagnostics = buildContextDiagnostics({
+    percent: usage.percent,
+    usedTokens: usage.usedTokens,
+    sizeTokens: usage.sizeTokens,
+    freeTokens: usage.freeTokens,
+    facets,
+    captured,
+    hasTurn: Boolean(latest),
+    mediaBlocks,
+  });
+  const activeNow = Array.isArray(activeRulesNow)
+    ? activeRulesNow.filter((rule) => rule && typeof rule === "object").map((rule) => ({
+        publicationId: rule.publicationId ?? null,
+        path: rule.path ?? null,
+        title: rule.title ?? null,
+        contentHash: rule.contentHash ?? null,
+        chars: typeof rule.content === "string" ? rule.content.length : 0,
+      }))
+    : null;
+  return {
+    schemaVersion: CONTEXT_SNAPSHOT_SCHEMA_VERSION,
+    generatedAt,
+    links: {
+      json: `/api/acp-chat/sessions/${encodeURIComponent(record.id)}/context`,
+      markdown: `/api/acp-chat/sessions/${encodeURIComponent(record.id)}/context?format=markdown`,
+    },
+    session: {
+      id: record.id,
+      title: record.title ?? "新对话",
+      harness: record.harness,
+      cwd: record.cwd,
+      model: record.model ?? null,
+      effort: record.effort ?? null,
+      createdAt: record.createdAt ?? null,
+      updatedAt: record.updatedAt ?? null,
+      turnCount: turns.length,
+      running: Boolean(liveSession?.busy),
+      acpSessionId: liveSession?.acpSessionId ?? null,
+      contextControls: { injectPublishedRules: record.contextControls?.injectPublishedRules !== false },
+    },
+    contextWindow: {
+      ...usage,
+      lastTurnUsage: turns[turns.length - 1]?.usage ?? null,
+      breakdown: {
+        visible: false,
+        captured,
+        measured: usage.percent !== null,
+        knownPromptBytes: latest?.totals?.bytes ?? null,
+        knownPromptEstimatedTokens: latest?.totals?.estimatedTokens ?? derivedPromptEstimatedTokens,
+        freeTokens: usage.freeTokens,
+        overTokens: usage.overTokens,
+        updatedAt: record.contextUsage?.updatedAt ?? null,
+        cost: record.contextUsage?.cost ?? null,
+        estimateMethod: CONTEXT_TOKEN_ESTIMATE_METHOD,
+        mediaBlocks,
+        facets,
+        note: "ACP 只上报 context window 的 token 用量（used/size）；Harness 内置 system prompt、工具、skills、历史与缓存的 token 细分不由 ACP 暴露。规则/用户消息/附件与 @ 提及按 Facet 实际发送的 Prompt 粗估，其余归入未细分，Facet 不伪造细目。",
+      },
+      diagnostics,
+    },
+    harness: {
+      id: record.harness,
+      ...(harnessRow && typeof harnessRow === "object"
+        ? {
+            label: harnessRow.label ?? null,
+            transport: harnessRow.transport ?? null,
+            version: harnessRow.version ?? harnessRow.registryVersion ?? null,
+            source: harnessRow.source ?? null,
+            repository: harnessRow.repository ?? null,
+          }
+        : {}),
+      agentInfo: record.agentInfo ?? null,
+      protocolVersion: record.handshake?.protocolVersion ?? null,
+      authMethods: Array.isArray(record.handshake?.authMethods) ? record.handshake.authMethods : [],
+      capabilities: record.capabilities ?? null,
+      modes: record.modes ?? null,
+      configOptions: Array.isArray(record.configOptions) ? record.configOptions : [],
+      availableCommands: Array.isArray(record.availableCommands)
+        ? record.availableCommands.map((command) => ({
+            name: command?.name ?? "",
+            description: command?.description ?? "",
+            ...(command?.input ? { input: command.input } : {}),
+          }))
+        : [],
+    },
+    injection: {
+      enabled: record.contextControls?.injectPublishedRules !== false,
+      activeRulesNow: activeNow,
+      lastTurnRules: latest?.rules ?? [],
+    },
+    latestPrompt: latest
+      ? {
+          turnId: latest.id,
+          at: latest.at,
+          captured: latest.captured,
+          promptHash: latest.promptHash,
+          totals: latest.totals,
+          manifest: latest.manifest,
+        }
+      : null,
+    turns: turnSnapshots,
+  };
+}
+
+function markdownFence(text) {
+  const value = String(text ?? "");
+  const fence = value.includes("````") ? "`````" : value.includes("```") ? "````" : "```";
+  return `${fence}text\n${value}\n${fence}`;
+}
+
+/** Agent-friendly Markdown rendering of a Context snapshot. */
+export function formatContextSnapshotMarkdown(snapshot) {
+  if (!snapshot || typeof snapshot !== "object") return "";
+  const s = snapshot.session ?? {};
+  const cw = snapshot.contextWindow ?? {};
+  const lines = [];
+  lines.push("# Facet Context Snapshot");
+  lines.push("");
+  lines.push(`- Session: ${s.id ?? "—"} · ${s.title ?? ""}`.trimEnd());
+  lines.push(`- Harness: ${snapshot.harness?.label ?? s.harness ?? "—"} (${s.harness ?? "—"})${s.model ? ` · model ${s.model}` : ""}${s.effort ? ` · effort ${s.effort}` : ""}`);
+  lines.push(`- Workspace: ${s.cwd ?? "—"}`);
+  lines.push(`- Context window: ${cw.percent !== null && cw.percent !== undefined ? `${cw.percent}%` : "未上报"}${cw.usage?.used !== undefined && cw.usage?.size !== undefined ? ` (${cw.usage.used} / ${cw.usage.size})` : ""}`);
+  lines.push(`- Rule injection: ${snapshot.injection?.enabled ? "enabled" : "disabled"} · active rules now: ${snapshot.injection?.activeRulesNow?.length ?? "—"}`);
+  lines.push(`- Generated at: ${snapshot.generatedAt ?? "—"}`);
+  lines.push(`- JSON: ${snapshot.links?.json ?? "—"} · Markdown: ${snapshot.links?.markdown ?? "—"}`);
+  const facets = cw.breakdown?.facets ?? null;
+  const fmt = (value) => (value === null || value === undefined ? "—" : Number(value).toLocaleString("en-US"));
+  lines.push("");
+  lines.push("## Context Usage (Harness-reported + Facet-visible estimate)");
+  lines.push(`- Measured: ${cw.usedTokens !== null && cw.usedTokens !== undefined ? `${fmt(cw.usedTokens)} / ${fmt(cw.sizeTokens)} tokens (${cw.percent}%)` : "未上报"}${cw.freeTokens !== null && cw.freeTokens !== undefined ? ` · free ${fmt(cw.freeTokens)} tokens` : ""}${cw.overTokens ? ` · over ${fmt(cw.overTokens)} tokens` : ""}`);
+  if (cw.breakdown?.cost !== null && cw.breakdown?.cost !== undefined) {
+    const rawCost = cw.breakdown.cost;
+    const costRecord = rawCost && typeof rawCost === "object" ? rawCost : null;
+    const costText =
+      costRecord && (costRecord.amount !== undefined || costRecord.total !== undefined)
+        ? `${costRecord.amount ?? costRecord.total}${typeof costRecord.currency === "string" && costRecord.currency ? ` ${costRecord.currency}` : ""}`
+        : typeof rawCost === "object"
+          ? JSON.stringify(rawCost)
+          : String(rawCost);
+    lines.push(`- Cost: ${costText} · updated: ${cw.breakdown.updatedAt ?? "—"}`);
+  }
+  if (facets) {
+    lines.push(`- Facet-visible estimate (latest turn, captured=${facets.captured ? "yes" : "no"}): rules ≈ ${fmt(facets.rules?.estimatedTokens)} tok / ${fmt(facets.rules?.bytes)} B · user ≈ ${fmt(facets.user?.estimatedTokens)} tok / ${fmt(facets.user?.bytes)} B · attachments/@ mentions ≈ ${fmt(facets.attachmentsMentions?.estimatedTokens)} tok / ${fmt(facets.attachmentsMentions?.bytes)} B · visible total ≈ ${fmt(facets.visibleEstimatedTokens)} tok`);
+    lines.push(`- Unattributed: ≈ ${fmt(facets.unattributedTokens)} tokens (${facets.unattributedLabel ?? "Harness 内部 / 历史 / 工具 / 缓存"})`);
+    if (facets.mediaBlocks > 0) lines.push(`- Media blocks not token-estimated: ${facets.mediaBlocks}`);
+  } else {
+    lines.push("- Facet-visible estimate: no turn has been sent yet.");
+  }
+  lines.push(`- Estimate method: ${cw.breakdown?.estimateMethod ?? CONTEXT_TOKEN_ESTIMATE_METHOD}`);
+  lines.push(`- Note: ${cw.breakdown?.note ?? ""}`);
+  const diagnostics = Array.isArray(cw.diagnostics) ? cw.diagnostics : [];
+  if (diagnostics.length > 0) {
+    lines.push("");
+    lines.push("### Diagnostics");
+    for (const item of diagnostics) lines.push(`- [${item.severity ?? "info"}] ${item.code ?? "NOTE"}: ${item.message ?? ""}`);
+  }
+  lines.push("");
+  lines.push("## Latest Prompt (actual ACP session/prompt payload sent by Facet)");
+  const latest = snapshot.latestPrompt;
+  if (!latest) {
+    lines.push("No turn has been sent yet.");
+  } else {
+    const m = latest.manifest ?? {};
+    lines.push(`- Turn: ${latest.turnId ?? "—"} · captured: ${latest.captured ? "yes" : "no"}`);
+    lines.push(`- promptHash: ${latest.promptHash ?? "—"}`);
+    lines.push(`- Totals: blocks=${latest.totals?.blocks ?? "—"} · bytes=${latest.totals?.bytes ?? "—"} · chars=${latest.totals?.chars ?? "—"} · estimatedTokens=${latest.totals?.estimatedTokens ?? "—"}${latest.totals?.estimatedTokensComplete === false ? " (partial: legacy turn)" : ""}`);
+    if (m.note) lines.push(`- Note: ${m.note}`);
+    for (const section of Array.isArray(m.sections) ? m.sections : []) {
+      lines.push("");
+      lines.push(`### ${section.label ?? section.id} (bytes=${section.bytes ?? "—"}, chars=${section.chars ?? "—"}, estTokens=${section.estimatedTokens ?? "—"})`);
+      if (section.note) lines.push(section.note);
+      if (typeof section.text === "string" && section.text.length > 0) {
+        lines.push(markdownFence(section.text));
+      } else if (Array.isArray(section.blocks) && section.blocks.length > 0) {
+        for (const block of section.blocks) {
+          if (block.type === "text" && typeof block.text === "string") {
+            lines.push(markdownFence(block.text));
+          } else {
+            lines.push(`- [${block.type ?? "block"}] bytes=${block.bytes ?? 0}${block.mimeType ? ` mime=${block.mimeType}` : ""}${block.note ? ` (${block.note})` : ""}`);
+          }
+        }
+      } else if (!section.empty) {
+        lines.push("(no preview available)");
+      }
+    }
+    lines.push("");
+    lines.push("### ACP content blocks");
+    for (const block of Array.isArray(m.blocks) ? m.blocks : []) {
+      lines.push(`- ${block.type ?? "unknown"}: bytes=${block.bytes ?? 0}, chars=${block.chars ?? 0}${block.mimeType ? `, mime=${block.mimeType}` : ""}${block.truncated ? ", truncated in preview" : ""}`);
+    }
+  }
+  lines.push("");
+  lines.push("## Harness (ACP reported)");
+  lines.push(markdownFence(JSON.stringify({
+    agentInfo: snapshot.harness?.agentInfo ?? null,
+    protocolVersion: snapshot.harness?.protocolVersion ?? null,
+    authMethods: snapshot.harness?.authMethods ?? [],
+    capabilities: snapshot.harness?.capabilities ?? null,
+    modes: snapshot.harness?.modes ?? null,
+    transport: snapshot.harness?.transport ?? null,
+    source: snapshot.harness?.source ?? null,
+  }, null, 2)));
+  lines.push("");
+  lines.push("### Config options");
+  lines.push(markdownFence(JSON.stringify(snapshot.harness?.configOptions ?? [], null, 2)));
+  lines.push("");
+  lines.push("### Available commands");
+  const commands = snapshot.harness?.availableCommands ?? [];
+  if (commands.length === 0) lines.push("(none reported)");
+  else for (const command of commands) lines.push(`- /${command.name}${command.description ? ` — ${command.description}` : ""}`);
+  lines.push("");
+  lines.push("## Recent turns");
+  const turns = snapshot.turns ?? [];
+  if (turns.length === 0) lines.push("(none)");
+  else {
+    for (const turn of turns) {
+      lines.push(`- #${(turn.index ?? 0) + 1} ${turn.id} · ${turn.status ?? "—"} · captured=${turn.captured ? "yes" : "no"} · bytes=${turn.totals?.bytes ?? "—"} · rules=${turn.rules?.length ?? 0} · mentions=${turn.mentions?.length ?? 0} · attachments=${turn.attachments?.length ?? 0}${turn.promptHash ? ` · hash=${String(turn.promptHash).slice(0, 12)}…` : ""}`);
+    }
+  }
+  lines.push("");
+  lines.push("## Not visible to ACP");
+  lines.push(cw.breakdown?.note ?? "Harness internal system prompt/tools/skills token breakdown is not exposed by ACP.");
+  return lines.join("\n");
 }
 
 /** Bounded workspace prompt for the `@` file mention menu. */
@@ -1535,10 +2211,20 @@ function normalizeHarnessId(raw) {
   if (!value) return "";
   if (value === "claude") return "claude-code";
   if (value === "acp") return "claude-code";
-  return value;
+  // Registry ids that are the same harness as a curated catalog row collapse
+  // onto the catalog id so sessions and cached handshake metadata stay shared.
+  if (value === "opencode-v2") return "opencode";
+  return REGISTRY_TO_CATALOG_ID[value] ?? value;
 }
 
-function modelsForHarness(id, config) {
+function modelsForHarness(id, config, cachedMeta = null) {
+  const cachedModel = configOptionFor(cachedMeta?.configOptions, "model");
+  if (cachedModel?.options?.length) {
+    const set = new Set();
+    if (cachedModel.currentValue) set.add(cachedModel.currentValue);
+    for (const opt of cachedModel.options) set.add(opt.value);
+    return [...set];
+  }
   const set = new Set();
   const cfgModels = config?.models ?? {};
   for (const key of [id, `${id}-acp`, `${id}-cdp`]) {
@@ -1548,7 +2234,18 @@ function modelsForHarness(id, config) {
   return [...set];
 }
 
-function defaultModelForHarness(id, config) {
+function modelOptionsForHarness(id, config, cachedMeta = null) {
+  const cachedModel = configOptionFor(cachedMeta?.configOptions, "model");
+  if (cachedModel?.options?.length) return cachedModel.options;
+  return modelsForHarness(id, config, null).map((value) => ({
+    value,
+    name: value === "default" ? "默认（由 Harness 决定）" : value,
+  }));
+}
+
+function defaultModelForHarness(id, config, cachedMeta = null) {
+  const cachedModel = configOptionFor(cachedMeta?.configOptions, "model");
+  if (cachedModel?.currentValue) return cachedModel.currentValue;
   const cfgModels = config?.models ?? {};
   for (const key of [id, `${id}-acp`, `${id}-cdp`]) {
     if (typeof cfgModels[key] === "string" && cfgModels[key].trim()) return cfgModels[key].trim();
@@ -1556,14 +2253,118 @@ function defaultModelForHarness(id, config) {
   return "";
 }
 
+/** Normalize ACP session/new `configOptions` into the persisted, public shape. */
+export function normalizeConfigOptions(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const id = typeof item.id === "string" ? item.id.trim() : "";
+    if (!id) continue;
+    const options = [];
+    for (const opt of Array.isArray(item.options) ? item.options : []) {
+      if (options.length >= MAX_CONFIG_OPTIONS) break;
+      if (!opt || typeof opt !== "object") continue;
+      const value = opt.value !== undefined && opt.value !== null ? String(opt.value) : "";
+      if (!value) continue;
+      const entry = { value, name: typeof opt.name === "string" && opt.name.trim() ? opt.name.trim() : value };
+      if (typeof opt.description === "string" && opt.description.trim()) {
+        entry.description = truncate(opt.description.trim(), MAX_CONFIG_DESCRIPTION);
+      }
+      options.push(entry);
+    }
+    out.push({
+      id,
+      ...(typeof item.name === "string" && item.name.trim() ? { name: item.name.trim() } : {}),
+      ...(typeof item.description === "string" && item.description.trim()
+        ? { description: truncate(item.description.trim(), MAX_CONFIG_DESCRIPTION) }
+        : {}),
+      ...(typeof item.category === "string" && item.category.trim() ? { category: item.category.trim() } : {}),
+      ...(typeof item.type === "string" && item.type.trim() ? { type: item.type.trim() } : {}),
+      ...(item.currentValue !== undefined && item.currentValue !== null ? { currentValue: String(item.currentValue) } : {}),
+      options,
+    });
+  }
+  return out;
+}
+
+/** ACP legacy `models: {currentModelId, availableModels}` → one model config option. */
+export function configOptionsFromLegacyModels(models) {
+  if (!models || typeof models !== "object" || Array.isArray(models)) return [];
+  const options = [];
+  for (const m of Array.isArray(models.availableModels) ? models.availableModels : []) {
+    if (!m || typeof m !== "object") continue;
+    const value = typeof m.modelId === "string" ? m.modelId : typeof m.value === "string" ? m.value : "";
+    if (!value) continue;
+    const entry = { value, name: typeof m.name === "string" && m.name.trim() ? m.name.trim() : value };
+    if (typeof m.description === "string" && m.description.trim()) {
+      entry.description = truncate(m.description.trim(), MAX_CONFIG_DESCRIPTION);
+    }
+    options.push(entry);
+  }
+  if (options.length === 0) return [];
+  const current = typeof models.currentModelId === "string" && models.currentModelId ? models.currentModelId : undefined;
+  return [{ id: "model", name: "Model", category: "model", type: "select", ...(current ? { currentValue: current } : {}), options }];
+}
+
+export function mergeConfigOptions(primary, legacyModels) {
+  const normalized = normalizeConfigOptions(primary);
+  if (normalized.some((option) => option.id === "model" || option.category === "model")) return normalized;
+  const fromLegacy = configOptionsFromLegacyModels(legacyModels);
+  return fromLegacy.length ? [...fromLegacy, ...normalized] : normalized;
+}
+
+export function configOptionFor(configOptions, categoryOrId) {
+  const list = Array.isArray(configOptions) ? configOptions : [];
+  if (categoryOrId === "model") {
+    return list.find((option) => option.category === "model" || option.id === "model") ?? null;
+  }
+  if (categoryOrId === "thought_level") {
+    return (
+      list.find(
+        (option) => option.category === "thought_level" || option.id === "effort" || option.id === "reasoning_effort",
+      ) ?? null
+    );
+  }
+  return list.find((option) => option.id === categoryOrId) ?? null;
+}
+
+export function syncRecordFromConfigOptions(record) {
+  const modelOption = configOptionFor(record.configOptions, "model");
+  if (modelOption?.currentValue) record.model = modelOption.currentValue;
+  const effortOption = configOptionFor(record.configOptions, "thought_level");
+  if (effortOption?.currentValue) record.effort = effortOption.currentValue;
+}
+
+export function normalizeAgentInfo(info) {
+  if (!info || typeof info !== "object") return null;
+  const name = typeof info.name === "string" ? info.name.trim() : "";
+  const title = typeof info.title === "string" ? info.title.trim() : "";
+  const version = typeof info.version === "string" ? info.version.trim() : "";
+  if (!name && !title && !version) return null;
+  return { ...(name ? { name } : {}), ...(title ? { title } : {}), ...(version ? { version } : {}) };
+}
+
+export function normalizeModes(modes) {
+  if (!modes || typeof modes !== "object") return null;
+  const currentModeId = typeof modes.currentModeId === "string" ? modes.currentModeId : null;
+  const availableModes = (Array.isArray(modes.availableModes) ? modes.availableModes : [])
+    .filter((mode) => mode && typeof mode.id === "string" && mode.id)
+    .slice(0, 50)
+    .map((mode) => ({ id: mode.id, ...(typeof mode.name === "string" && mode.name ? { name: mode.name } : {}) }));
+  if (!currentModeId && availableModes.length === 0) return null;
+  return { currentModeId, availableModes };
+}
+
 /** A session record is the persisted transcript; live state lives in AcpChatSession. */
-export function emptySessionRecord({ id, harness, cwd, model = null }) {
+export function emptySessionRecord({ id, harness, cwd, model = null, effort = null }) {
   const at = nowIso();
   return {
     id,
     harness,
     cwd,
     model: model || null,
+    effort: effort || null,
     title: "新对话",
     createdAt: at,
     updatedAt: at,
@@ -1571,6 +2372,11 @@ export function emptySessionRecord({ id, harness, cwd, model = null }) {
     availableCommands: [],
     capabilities: null,
     uploads: [],
+    configOptions: [],
+    modes: null,
+    agentInfo: null,
+    handshake: null,
+    contextControls: { injectPublishedRules: true },
   };
 }
 
@@ -1591,6 +2397,13 @@ function safeLoadRecord(file) {
     return {
       ...raw,
       turns,
+      model: typeof raw.model === "string" && raw.model ? raw.model : null,
+      effort: typeof raw.effort === "string" && raw.effort ? raw.effort : null,
+      configOptions: normalizeConfigOptions(raw.configOptions),
+      modes: normalizeModes(raw.modes),
+      agentInfo: normalizeAgentInfo(raw.agentInfo),
+      handshake: raw.handshake && typeof raw.handshake === "object" ? raw.handshake : null,
+      contextControls: { injectPublishedRules: raw.contextControls?.injectPublishedRules !== false },
       availableCommands: Array.isArray(raw.availableCommands) ? raw.availableCommands : [],
       capabilities: raw.capabilities && typeof raw.capabilities === "object" ? raw.capabilities : null,
       uploads: Array.isArray(raw.uploads) ? raw.uploads : [],
@@ -1611,10 +2424,11 @@ function writeRecord(dir, record) {
 
 /** Streamable session record + ACP child process. One session = one agent child. */
 export class AcpChatSession {
-  constructor({ record, storeDir, log = console, spawnSpecFor = localAcpSpawnSpec, rbac = null, rulePublications = null }) {
+  constructor({ record, storeDir, log = console, spawnSpecFor = localAcpSpawnSpec, rbac = null, rulePublications = null, onHandshakeMeta = null }) {
     this.storeDir = storeDir;
     this.rbac = rbac;
     this.rulePublications = rulePublications;
+    this.onHandshakeMeta = onHandshakeMeta;
     this.permissionRequests = 0;
     this.surfaceAlarmEmitted = false;
     this.log = log;
@@ -1623,6 +2437,12 @@ export class AcpChatSession {
     if (!Array.isArray(this.record.availableCommands)) this.record.availableCommands = [];
     if (!this.record.capabilities || typeof this.record.capabilities !== "object") this.record.capabilities = null;
     if (!Array.isArray(this.record.uploads)) this.record.uploads = [];
+    this.record.configOptions = normalizeConfigOptions(this.record.configOptions);
+    this.record.modes = normalizeModes(this.record.modes);
+    this.record.agentInfo = normalizeAgentInfo(this.record.agentInfo);
+    this.record.effort = typeof this.record.effort === "string" && this.record.effort ? this.record.effort : null;
+    this.record.contextControls = { injectPublishedRules: this.record.contextControls?.injectPublishedRules !== false };
+    this.configWarning = null;
     this.proc = null;
     this.rl = null;
     this.stderrRl = null;
@@ -1671,6 +2491,8 @@ export class AcpChatSession {
       harness: this.record.harness,
       cwd: this.record.cwd,
       model: this.record.model ?? null,
+      effort: this.record.effort ?? null,
+      agentInfo: this.record.agentInfo ?? null,
       title: this.record.title,
       createdAt: this.record.createdAt,
       updatedAt: this.record.updatedAt,
@@ -1685,6 +2507,9 @@ export class AcpChatSession {
       ...this.summary(),
       availableCommands: Array.isArray(this.record.availableCommands) ? this.record.availableCommands : [],
       capabilities: this.record.capabilities ?? null,
+      configOptions: Array.isArray(this.record.configOptions) ? this.record.configOptions : [],
+      modes: this.record.modes ?? null,
+      contextControls: { injectPublishedRules: this.record.contextControls?.injectPublishedRules !== false },
       contextUsage: this.record.contextUsage ?? null,
       pendingPermissions: [...this.pendingPermissions.values()].map((entry) => entry.permission),
       turns: this.record.turns.map((turn) => publicTurn(turn, this.record.id)),
@@ -1697,6 +2522,125 @@ export class AcpChatSession {
           })()
         : {}),
     };
+  }
+
+  lastConfigMeta() {
+    return {
+      agentInfo: this.record.agentInfo ?? null,
+      configOptions: Array.isArray(this.record.configOptions) ? this.record.configOptions : [],
+      modes: this.record.modes ?? null,
+      model: this.record.model ?? null,
+      effort: this.record.effort ?? null,
+      ...(this.configWarning ? { configWarning: this.configWarning } : {}),
+    };
+  }
+
+  #rememberMeta() {
+    try {
+      this.onHandshakeMeta?.(this.record.harness, {
+        agentInfo: this.record.agentInfo ?? null,
+        configOptions: this.record.configOptions ?? [],
+      });
+    } catch (err) {
+      this.log?.warn?.(`[facet-acp-chat] remember harness meta failed: ${err?.message || err}`);
+    }
+  }
+
+  #emitMeta() {
+    try {
+      this.activeEmit?.("meta", this.lastConfigMeta());
+    } catch {
+      /* observer never breaks the turn */
+    }
+  }
+
+  /** Live-switch a Harness-reported session config option (model/effort/...). */
+  async setConfigValue(configId, value) {
+    const id = typeof configId === "string" ? configId.trim() : "";
+    const val = value === undefined || value === null ? "" : String(value);
+    if (!id || !val) {
+      throw Object.assign(new Error("缺少 configId 或 value"), { code: "CONFIG_VALUE_INVALID", status: 400 });
+    }
+    await this.ensureStarted();
+    const option = configOptionFor(this.record.configOptions, id);
+    if (!option) {
+      throw Object.assign(new Error("当前 Harness 未提供该会话配置（不支持会话内切换）"), {
+        code: "CONFIG_OPTION_UNSUPPORTED",
+        status: 409,
+      });
+    }
+    if (!option.options.some((entry) => entry.value === val)) {
+      throw Object.assign(new Error(`配置值不在 Harness 提供的选项中：${val}`), { code: "CONFIG_VALUE_INVALID", status: 400 });
+    }
+    await this.#sendSetConfig(option, val);
+    this.configWarning = null;
+    this.persist();
+    return this.lastConfigMeta();
+  }
+
+  async setContextControls(patch = {}) {
+    if (patch && patch.injectPublishedRules !== undefined) {
+      this.record.contextControls = { injectPublishedRules: patch.injectPublishedRules !== false };
+    }
+    this.persist();
+    return { id: this.record.id, contextControls: this.record.contextControls };
+  }
+
+  async #sendSetConfig(option, value) {
+    let result;
+    try {
+      result = await this.#request(
+        "session/set_config_option",
+        { sessionId: this.acpSessionId, configId: option.id, value },
+        15_000,
+      );
+    } catch (err) {
+      if (
+        err?.code === -32601 ||
+        /method not found|not supported|unsupported|unknown method/i.test(String(err?.message ?? ""))
+      ) {
+        throw Object.assign(new Error("当前 Harness 不支持通过 ACP 在会话内切换该配置"), {
+          code: "CONFIG_OPTION_UNSUPPORTED",
+          status: 409,
+        });
+      }
+      throw err;
+    }
+    const next = normalizeConfigOptions(result?.configOptions);
+    if (next.length > 0) this.record.configOptions = next;
+    else {
+      this.record.configOptions = this.record.configOptions.map((item) =>
+        item.id === option.id ? { ...item, currentValue: value } : item,
+      );
+    }
+    syncRecordFromConfigOptions(this.record);
+    this.persist();
+    return result;
+  }
+
+  async #applyPendingConfig(desiredModel, desiredEffort) {
+    this.configWarning = null;
+    for (const [category, desired] of [
+      ["model", desiredModel],
+      ["thought_level", desiredEffort],
+    ]) {
+      if (!desired) continue;
+      const option = configOptionFor(this.record.configOptions, category);
+      if (!option || option.currentValue === desired) continue;
+      if (!option.options.some((entry) => entry.value === desired)) {
+        this.configWarning = `所选${category === "model" ? "模型" : "思考力度"}「${desired}」不在当前 Harness 提供的选项中，已使用 ${option.currentValue || "Harness 默认值"}`;
+        continue;
+      }
+      try {
+        await this.#sendSetConfig(option, desired);
+      } catch (err) {
+        if (err?.code === "CONFIG_OPTION_UNSUPPORTED") {
+          this.configWarning = `${err.message}，已使用 ${option.currentValue || "Harness 默认值"}`;
+          continue;
+        }
+        throw err;
+      }
+    }
   }
 
   #currentSurface() {
@@ -1773,6 +2717,8 @@ export class AcpChatSession {
       cwd: this.record.cwd,
       permissionMode: "bypass",
       model: this.record.model || null,
+      effort: this.record.effort || null,
+      dataRoot: this.storeDir ? path.dirname(this.storeDir) : null,
     });
     if (!spec || !spec.command) {
       throw Object.assign(new Error(`harness ${this.record.harness} is not installed on this host`), {
@@ -1827,8 +2773,24 @@ export class AcpChatSession {
     );
     if (!init || typeof init !== "object") {
       // ACP initialize returns an object; never trust a silent empty reply.
-    } else if (init.agentCapabilities && typeof init.agentCapabilities === "object") {
-      this.record.capabilities = init.agentCapabilities;
+    } else {
+      const agentInfo = normalizeAgentInfo(init.agentInfo);
+      if (agentInfo) this.record.agentInfo = agentInfo;
+      if (init.agentCapabilities && typeof init.agentCapabilities === "object") {
+        this.record.capabilities = init.agentCapabilities;
+      }
+      this.record.handshake = {
+        protocolVersion: Number.isFinite(Number(init.protocolVersion)) ? Number(init.protocolVersion) : null,
+        authMethods: Array.isArray(init.authMethods)
+          ? init.authMethods
+              .filter((method) => method && typeof method === "object")
+              .map((method) => ({
+                id: typeof method.id === "string" ? method.id : "",
+                name: typeof method.name === "string" ? method.name : "",
+                description: typeof method.description === "string" ? method.description : undefined,
+              }))
+          : [],
+      };
       this.persist();
     }
     const created = await this.#request(
@@ -1845,6 +2807,22 @@ export class AcpChatSession {
       throw new Error("ACP session/new did not return a sessionId");
     }
     this.acpSessionId = acpSessionId;
+    // Apply the draft's model/effort after ACP created the session. The agent's
+    // own configOptions are the only source of truth for what values exist;
+    // we never invent an option or silently pretend a choice took effect.
+    const desiredModel = this.record.model || null;
+    const desiredEffort = this.record.effort || null;
+    const mergedOptions = mergeConfigOptions(created?.configOptions, created?.models);
+    if (mergedOptions.length > 0) {
+      this.record.configOptions = mergedOptions;
+      if (created?.modes) this.record.modes = normalizeModes(created.modes) ?? this.record.modes;
+      syncRecordFromConfigOptions(this.record);
+      await this.#applyPendingConfig(desiredModel, desiredEffort);
+    } else if (created?.modes) {
+      this.record.modes = normalizeModes(created.modes) ?? this.record.modes;
+    }
+    this.persist();
+    this.#rememberMeta();
     return acpSessionId;
   }
 
@@ -1912,11 +2890,22 @@ export class AcpChatSession {
       if (!pending) return;
       this.pending.delete(msg.id);
       if (msg.error) {
+        const detail =
+          typeof msg.error.data?.message === "string"
+            ? msg.error.data.message.trim()
+            : typeof msg.error.data === "string"
+              ? msg.error.data.trim()
+              : "";
         pending.reject(
-          Object.assign(new Error(`ACP ${msg.error.message || "error"}`), {
-            code: msg.error.code,
-            data: msg.error.data,
-          }),
+          Object.assign(
+            new Error(detail ? `ACP ${msg.error.message || "error"}：${detail}` : `ACP ${msg.error.message || "error"}`),
+            {
+              code: msg.error.code,
+              data: msg.error.data,
+              status: 400,
+              expose: true,
+            },
+          ),
         );
       } else {
         pending.resolve(msg.result);
@@ -2149,6 +3138,18 @@ export class AcpChatSession {
       }
       return;
     }
+    if (kind === "config_option_update") {
+      const next = normalizeConfigOptions(update.configOptions);
+      if (next.length > 0) {
+        this.record.configOptions = next;
+        syncRecordFromConfigOptions(this.record);
+        this.record.updatedAt = nowIso();
+        this.persist();
+        this.#rememberMeta();
+        this.#emitMeta();
+      }
+      return;
+    }
     const turn = this.currentTurn;
     if (!turn) return;
     this.#armIdleFlush();
@@ -2351,6 +3352,9 @@ export class AcpChatSession {
         size: attachment.size ?? null,
         kind: attachment.kind ?? "binary",
       })),
+      model: this.record.model ?? null,
+      effort: this.record.effort ?? null,
+      contextMeta: { publishedRules: 0, mentions: [], attachments: attachments.length },
       blocks: [],
       plan: [],
       status: "running",
@@ -2374,9 +3378,15 @@ export class AcpChatSession {
     try {
       const acpSessionId = await this.ensureStarted();
       if (this.cancelRequested) throw Object.assign(new Error("cancelled"), { code: "CANCELLED" });
+      // Handshake may have adopted the agent's real default model/configOptions;
+      // publish that to the UI before the first token arrives.
+      turn.model = this.record.model ?? turn.model ?? null;
+      turn.effort = this.record.effort ?? turn.effort ?? null;
+      if (this.record.agentInfo || this.record.configOptions?.length || this.record.modes) this.#emitMeta();
       const mentions = resolveWorkspaceMentions(userText, this.record.cwd);
+      const injectPublishedRules = this.record.contextControls?.injectPublishedRules !== false;
       const activeRules =
-        typeof this.rulePublications?.activeFor === "function"
+        injectPublishedRules && typeof this.rulePublications?.activeFor === "function"
           ? this.rulePublications.activeFor(this.record.cwd)
           : [];
       const publishedRulesText = formatPublishedRulesPrompt(activeRules);
@@ -2387,6 +3397,11 @@ export class AcpChatSession {
           contentHash: rule.contentHash,
         }));
       }
+      turn.contextMeta = {
+        publishedRules: activeRules.length,
+        mentions: mentions.map((mention) => mention.path).filter(Boolean),
+        attachments: attachments.length,
+      };
       const prompt = buildPromptBlocks({
         text: publishedRulesText ? `${publishedRulesText}\n\n${userText}` : userText,
         attachments,
@@ -2394,6 +3409,19 @@ export class AcpChatSession {
         capabilities: this.record.capabilities,
         cwd: this.record.cwd,
       });
+      turn.contextManifest = buildTurnContextManifest({
+        prompt,
+        publishedRulesText,
+        userText,
+        activeRules,
+        attachments,
+        mentions,
+        acpSessionId,
+        cwd: this.record.cwd,
+        model: this.record.model ?? turn.model ?? null,
+        effort: this.record.effort ?? turn.effort ?? null,
+      });
+      this.persist();
       const response = await this.#request("session/prompt", {
         sessionId: acpSessionId,
         prompt,
@@ -2425,6 +3453,10 @@ export class AcpChatSession {
         contextUsage: this.record.contextUsage ?? null,
         durationMs: turn.durationMs,
         error: turn.error ?? null,
+        model: turn.model ?? null,
+        effort: turn.effort ?? null,
+        contextMeta: turn.contextMeta ?? null,
+        ...(this.configWarning ? { configWarning: this.configWarning } : {}),
       };
       this.#settlePermissions();
       this.activeEmit = null;
@@ -2583,6 +3615,9 @@ function publicTurn(turn, sessionId = null) {
     stopReason: turn.stopReason ?? null,
     usage: turn.usage ?? null,
     durationMs: turn.durationMs ?? null,
+    ...(turn.model ? { model: turn.model } : {}),
+    ...(turn.effort ? { effort: turn.effort } : {}),
+    ...(turn.contextMeta && typeof turn.contextMeta === "object" ? { contextMeta: turn.contextMeta } : {}),
   };
 }
 
@@ -2616,6 +3651,10 @@ export function registerAcpChatRoutes(
   } = {},
 ) {
   if (typeof resolveUser !== "function") throw new TypeError("registerAcpChatRoutes requires resolveUser(req)");
+  // Registry discovery/install is on for the real router (default resolver).
+  // Tests that inject a fake availableHarnesses() get exactly their curated
+  // rows back, with no npx/registry entries leaking into the fake host.
+  const registryEnabled = availableHarnesses === availableLocalHarnesses;
   const storeDir = path.join(dataRoot, "acp-chat");
   const live = new Map();
   const execRuns = new Map();
@@ -2677,6 +3716,142 @@ export function registerAcpChatRoutes(
     activeFor: (cwd) => activePublicationsFor(loadRulePublications(), cwd),
   };
 
+  function harnessMetaFile() {
+    return path.join(storeDir, "harness-meta.json");
+  }
+
+  function loadHarnessMeta() {
+    try {
+      const raw = JSON.parse(fs.readFileSync(harnessMetaFile(), "utf8"));
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+      return raw;
+    } catch {
+      return {};
+    }
+  }
+
+  function persistHarnessMeta(meta) {
+    fs.mkdirSync(storeDir, { recursive: true });
+    const file = harnessMetaFile();
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(meta, null, 2), "utf8");
+    fs.renameSync(tmp, file);
+  }
+
+  function rememberHarnessMeta(harnessId, meta = {}) {
+    if (!harnessId) return;
+    const agentInfo = normalizeAgentInfo(meta.agentInfo);
+    const configOptions = normalizeConfigOptions(meta.configOptions);
+    if (!agentInfo && configOptions.length === 0) return;
+    const all = loadHarnessMeta();
+    all[harnessId] = {
+      agentInfo,
+      configOptions,
+      modelOptions: configOptionFor(configOptions, "model")?.options ?? [],
+      updatedAt: nowIso(),
+    };
+    try {
+      persistHarnessMeta(all);
+    } catch (err) {
+      log?.warn?.(`[facet-acp-chat] persist harness meta failed: ${err?.message || err}`);
+    }
+  }
+
+  // ── Harness inventory: curated catalog rows + official ACP Registry ───────
+  // Curated rows keep their hand-declared labels/quirks; every other published
+  // ACP agent joins from the registry automatically. A registry id that maps to
+  // a curated row (claude-acp → claude-code, …) is folded into that row so the
+  // picker never shows two copies of one harness.
+  function registryDataRoot() {
+    return path.dirname(storeDir);
+  }
+
+  function buildHarnessInventory() {
+    const config = loadHarnessConfig();
+    const harnessMeta = loadHarnessMeta();
+    const targetKey = acpRegistryTargetKey();
+    const runtimeDir = acpRuntimeRoot();
+    const dataRoot = registryDataRoot();
+    const localAvailable = new Set(availableHarnesses() ?? []);
+    const registry = loadAcpRegistry({ dataRoot });
+    const registryRows = [];
+
+    const curatedRows = HARNESSES.filter((h) => h?.execute?.adapter === "acp").map((h) => {
+      const cached = harnessMeta[h.id] ?? null;
+      const registryId = registryIdForCatalogHarness(h.id);
+      const entry = registryId ? registryEntryFor(registryId, { dataRoot }) : null;
+      const launch = registryEnabled && entry ? resolveRegistryLaunch(entry, { runtimeDir, targetKey }) : null;
+      const local = localAvailable.has(h.id);
+      const installed = local || Boolean(launch?.installed);
+      const modelOptions = modelOptionsForHarness(h.id, config, cached);
+      return {
+        id: h.id,
+        label: HARNESS_LABELS[h.id] ?? h.id,
+        description: entry?.description ?? "",
+        installed,
+        installState: installed ? "ready" : launch?.installable ? "needs-install" : "unavailable",
+        installable: !installed && Boolean(launch?.installable),
+        installReason: installed ? null : launch?.reason ?? null,
+        transport: local ? "local" : launch?.transport ?? null,
+        source: local ? "curated" : entry ? "acp-registry" : "curated",
+        registryId: entry?.id ?? registryId ?? null,
+        registryVersion: entry?.version ?? null,
+        repository: entry?.repository ?? null,
+        website: entry?.website ?? null,
+        license: entry?.license ?? null,
+        authors: Array.isArray(entry?.authors) ? entry.authors : [],
+        models: modelOptions.map((option) => option.value),
+        modelOptions,
+        defaultModel: defaultModelForHarness(h.id, config, cached),
+        agentInfo: cached?.agentInfo ?? null,
+        version: cached?.agentInfo?.version ?? entry?.version ?? null,
+        configOptions: Array.isArray(cached?.configOptions) ? cached.configOptions : [],
+        capabilities: h.execute?.capabilities ?? {},
+      };
+    });
+
+    const hiddenRegistryIds = new Set([...Object.keys(REGISTRY_TO_CATALOG_ID), "opencode-v2"]);
+    for (const entry of registryEnabled ? registry.agents : []) {
+      if (hiddenRegistryIds.has(entry.id)) continue;
+      const cached = harnessMeta[entry.id] ?? null;
+      const picker = registryPickerRow(entry, { runtimeDir, targetKey });
+      const modelOptions = modelOptionsForHarness(entry.id, config, cached);
+      registryRows.push({
+        ...picker,
+        id: entry.id,
+        label: entry.name || entry.id,
+        installed: picker.installed,
+        installState: picker.installState,
+        installable: picker.installable,
+        installReason: picker.installReason,
+        models: modelOptions.map((option) => option.value),
+        modelOptions,
+        defaultModel: defaultModelForHarness(entry.id, config, cached),
+        agentInfo: cached?.agentInfo ?? null,
+        version: cached?.agentInfo?.version ?? entry.version,
+        configOptions: Array.isArray(cached?.configOptions) ? cached.configOptions : [],
+        capabilities: {},
+      });
+    }
+
+    registryRows.sort((a, b) => {
+      if (a.installed !== b.installed) return a.installed ? -1 : 1;
+      return String(a.label).localeCompare(String(b.label), "en");
+    });
+
+    return {
+      harnesses: [...curatedRows, ...registryRows],
+      registry: {
+        source: registry.source,
+        updatedAt: registry.updatedAt,
+        stale: registry.stale,
+        version: registry.version,
+        count: registry.agents.length,
+        extraCount: registryRows.length,
+      },
+    };
+  }
+
   function snapshotRecord(sessionId) {
     const liveSession = live.get(sessionId);
     if (liveSession) {
@@ -2721,6 +3896,7 @@ export function registerAcpChatRoutes(
         spawnSpecFor,
         rbac,
         rulePublications: rulePublicationStore,
+        onHandshakeMeta: rememberHarnessMeta,
       });
       live.set(record.id, session);
     }
@@ -2736,6 +3912,8 @@ export function registerAcpChatRoutes(
       harness: record.harness,
       cwd: record.cwd,
       model: record.model ?? null,
+      effort: record.effort ?? null,
+      agentInfo: record.agentInfo ?? null,
       title: record.title,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
@@ -2761,21 +3939,77 @@ export function registerAcpChatRoutes(
   router.get(
     "/harnesses",
     asyncHandler(async (_req, res) => {
-      const installed = new Set(availableHarnesses() ?? []);
-      const config = loadHarnessConfig();
-      const harnesses = HARNESSES.filter((h) => h?.execute?.adapter === "acp").map((h) => ({
-        id: h.id,
-        label: HARNESS_LABELS[h.id] ?? h.id,
-        installed: installed.has(h.id),
-        models: modelsForHarness(h.id, config),
-        defaultModel: defaultModelForHarness(h.id, config),
-        capabilities: h.execute?.capabilities ?? {},
-      }));
+      const inventory = buildHarnessInventory();
       res.json({
-        harnesses,
+        harnesses: inventory.harnesses,
+        registry: inventory.registry,
         defaultCwd: resolveWorkspacePath(defaultCwd),
         home: os.homedir(),
       });
+    }),
+  );
+
+  // ── POST /harnesses/:id/install — install a registry build on demand ───────
+  router.post(
+    "/harnesses/:id/install",
+    asyncHandler(async (req, res) => {
+      const raw = String(req.params.id ?? "").trim();
+      const normalized = normalizeHarnessId(raw);
+      const catalogRow = catalogRowFor(normalized);
+      const registryId = catalogRow ? registryIdForCatalogHarness(catalogRow.id) : raw;
+      if (!registryId) {
+        return res.status(400).json({
+          error: `${normalized || raw} 没有可安装的官方 ACP 构建`,
+          code: "HARNESS_NOT_INSTALLABLE",
+        });
+      }
+      try {
+        const result = await installRegistryHarness(registryId, {
+          dataRoot: registryDataRoot(),
+          runtimeDir: acpRuntimeRoot(),
+        });
+        const fresh = buildHarnessInventory().harnesses.find((h) => h.id === normalized) ?? null;
+        res.json({
+          harnessId: normalized,
+          installed: true,
+          transport: result.transport,
+          version: result.version,
+          alreadyInstalled: Boolean(result.alreadyInstalled),
+          sha256: result.sha256 ?? null,
+          checksumVerified: result.checksumVerified ?? null,
+          harness: fresh,
+        });
+      } catch (err) {
+        const status = err?.code === "HARNESS_NOT_IN_REGISTRY" ? 404 : 400;
+        res.status(status).json({
+          error: err?.message || "安装失败",
+          code: err?.code || "HARNESS_INSTALL_FAILED",
+        });
+      }
+    }),
+  );
+
+  // ── POST /registry/refresh — fetch the latest official ACP Registry ────────
+  router.post(
+    "/registry/refresh",
+    asyncHandler(async (_req, res) => {
+      try {
+        const state = await refreshAcpRegistry({ dataRoot: registryDataRoot() });
+        res.json({
+          ok: true,
+          registry: {
+            source: state.source,
+            version: state.version,
+            updatedAt: state.updatedAt,
+            count: state.agents.length,
+          },
+        });
+      } catch (err) {
+        res.status(502).json({
+          error: err?.message || "刷新 ACP Registry 失败",
+          code: err?.code || "REGISTRY_REFRESH_FAILED",
+        });
+      }
     }),
   );
 
@@ -3230,10 +4464,14 @@ export function registerAcpChatRoutes(
     asyncHandler(async (req, res) => {
       const body = req.body ?? {};
       const harness = normalizeHarnessId(body.harness);
-      const installed = new Set(availableHarnesses() ?? []);
+      const installed = new Set(
+        buildHarnessInventory()
+          .harnesses.filter((h) => h.installed)
+          .map((h) => h.id),
+      );
       if (!harness || !installed.has(harness)) {
         return res.status(400).json({
-          error: `harness 未安装或不在 ACP catalog 中：${harness || "(empty)"}`,
+          error: `harness 未安装或不在 ACP 目录中：${harness || "(empty)"}`,
           code: "HARNESS_NOT_INSTALLED",
           installed: [...installed],
         });
@@ -3249,7 +4487,8 @@ export function registerAcpChatRoutes(
         return res.status(400).json({ error: `工作目录不存在：${cwd}`, code: "CWD_NOT_FOUND" });
       }
       const model = typeof body.model === "string" && body.model.trim() ? body.model.trim() : null;
-      const record = emptySessionRecord({ id: newId("acp"), harness, cwd, model });
+      const effort = typeof body.effort === "string" && body.effort.trim() ? body.effort.trim() : null;
+      const record = emptySessionRecord({ id: newId("acp"), harness, cwd, model, effort });
       writeRecord(storeDir, record);
       const session = getLiveSession(record);
       res.status(201).json(session.summary());
@@ -3270,6 +4509,8 @@ export function registerAcpChatRoutes(
         harness: record.harness,
         cwd: record.cwd,
         model: record.model ?? null,
+        effort: record.effort ?? null,
+        agentInfo: record.agentInfo ?? null,
         title: record.title,
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,
@@ -3278,10 +4519,48 @@ export function registerAcpChatRoutes(
         lastStatus: last?.status ?? null,
         availableCommands: Array.isArray(record.availableCommands) ? record.availableCommands : [],
         capabilities: record.capabilities ?? null,
+        configOptions: Array.isArray(record.configOptions) ? record.configOptions : [],
+        modes: record.modes ?? null,
+        contextControls: { injectPublishedRules: record.contextControls?.injectPublishedRules !== false },
         contextUsage: record.contextUsage ?? null,
         pendingPermissions: [],
         turns: record.turns.map((turn) => publicTurn(turn, record.id)),
       });
+    }),
+  );
+
+  // ── GET /sessions/:id/context — Context Inspector / agent-readable snapshot ─
+  router.get(
+    "/sessions/:id/context",
+    asyncHandler(async (req, res) => {
+      if (!/^[A-Za-z0-9._-]+$/.test(String(req.params.id ?? ""))) {
+        return res.status(400).json({ error: "invalid session id", code: "BAD_SESSION_ID" });
+      }
+      const liveSession = live.get(req.params.id) ?? null;
+      const record = liveSession?.record ?? loadRecord(req.params.id);
+      if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
+      const harnessRow = buildHarnessInventory().harnesses.find((item) => item.id === record.harness) ?? null;
+      let activeRulesNow = null;
+      try {
+        const rules =
+          typeof rulePublicationStore.activeFor === "function" ? rulePublicationStore.activeFor(record.cwd) : [];
+        activeRulesNow = Array.isArray(rules) ? rules : [];
+      } catch {
+        activeRulesNow = null;
+      }
+      const snapshot = buildSessionContextSnapshot(record, {
+        liveSession,
+        harnessRow,
+        activeRulesNow,
+      });
+      const wantsMarkdown =
+        String(req.query.format ?? "").toLowerCase() === "markdown" ||
+        /text\/markdown/i.test(String(req.headers.accept ?? ""));
+      if (wantsMarkdown) {
+        res.type("text/markdown; charset=utf-8").send(formatContextSnapshotMarkdown(snapshot));
+        return;
+      }
+      res.json(snapshot);
     }),
   );
 
@@ -3312,7 +4591,49 @@ export function registerAcpChatRoutes(
     }),
   );
 
-  // ── POST /sessions/:id/permissions/:permissionId — approve/deny a tool ───
+  // ── POST /sessions/:id/config — live-switch ACP config (model/effort/...) ──
+  router.post(
+    "/sessions/:id/config",
+    asyncHandler(async (req, res) => {
+      if (!/^[A-Za-z0-9._-]+$/.test(String(req.params.id ?? ""))) {
+        return res.status(400).json({ error: "invalid session id", code: "BAD_SESSION_ID" });
+      }
+      let session = live.get(req.params.id);
+      if (!session) {
+        const record = loadRecord(req.params.id);
+        if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
+        session = getLiveSession(record);
+      }
+      const body = req.body ?? {};
+      const configId = typeof body.configId === "string" ? body.configId : "";
+      const value = body.value === undefined || body.value === null ? "" : String(body.value);
+      const meta = await session.setConfigValue(configId, value);
+      res.json({ id: req.params.id, ...meta });
+    }),
+  );
+
+  // ── POST /sessions/:id/context — per-session context injection controls ──
+  router.post(
+    "/sessions/:id/context",
+    asyncHandler(async (req, res) => {
+      if (!/^[A-Za-z0-9._-]+$/.test(String(req.params.id ?? ""))) {
+        return res.status(400).json({ error: "invalid session id", code: "BAD_SESSION_ID" });
+      }
+      let session = live.get(req.params.id);
+      if (!session) {
+        const record = loadRecord(req.params.id);
+        if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
+        session = getLiveSession(record);
+      }
+      const patch = {};
+      if (req.body && req.body.injectPublishedRules !== undefined) {
+        patch.injectPublishedRules = req.body.injectPublishedRules !== false;
+      }
+      res.json(await session.setContextControls(patch));
+    }),
+  );
+
+  // ── POST /sessions/:id/permissions/:permissionId — approve/deny a tool ────
   router.post(
     "/sessions/:id/permissions/:permissionId",
     asyncHandler(async (req, res) => {
@@ -3342,12 +4663,20 @@ export function registerAcpChatRoutes(
         const record = loadRecord(req.params.id);
         if (!record) return res.status(404).json({ error: "session not found", code: "NO_SESSION" });
         if (Array.isArray(record.availableCommands) && record.availableCommands.length > 0) {
-          return res.json({ id: record.id, availableCommands: record.availableCommands });
+          return res.json({
+            id: record.id,
+            availableCommands: record.availableCommands,
+            agentInfo: record.agentInfo ?? null,
+            configOptions: Array.isArray(record.configOptions) ? record.configOptions : [],
+            modes: record.modes ?? null,
+            model: record.model ?? null,
+            effort: record.effort ?? null,
+          });
         }
         session = getLiveSession(record);
       }
       const availableCommands = await session.warmCommands();
-      res.json({ id: req.params.id, availableCommands });
+      res.json({ id: req.params.id, availableCommands, ...session.lastConfigMeta() });
     }),
   );
 
@@ -4140,7 +5469,7 @@ export function registerAcpChatRoutes(
       return res.status(413).json({ error: `文件太大（最大 ${Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)}MB）`, code: err.code });
     }
     res.status(status).json({
-      error: status < 500 ? err?.message ?? "request failed" : "acp chat service unavailable",
+      error: status < 500 || err?.expose ? err?.message ?? "request failed" : "acp chat service unavailable",
       code: err?.code ?? "INTERNAL",
     });
   });

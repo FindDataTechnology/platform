@@ -530,7 +530,7 @@ export function FlowBoardPage() {
       ) : null}
       {stationLabel ? <p className="mt-1 text-xs text-muted-foreground">{stationLabel}</p> : null}
       {c.blocked ? (
-        <p className="mt-1 text-xs text-warning">{t("flows.blockedBy", { names: c.blockedByTitles.join("、") })}</p>
+        <p className="mt-1 text-xs text-warning">{t("flows.blockedBy", { names: c.blockedByTitles.join(t("common.listSeparator")) })}</p>
       ) : null}
       {c.error ? <p className="mt-1 line-clamp-2 text-xs text-destructive">{c.error}</p> : null}
       {cost.tokens !== null || cost.value_usd !== null || cost.usd !== null ? (
@@ -629,14 +629,14 @@ export function FlowBoardPage() {
       </div>
       {loading ? <SkeletonList rows={6} /> : null}
       {!loading && error ? (
-        <ErrorState message={`${t("flows.error.read")}：${error}`} onRetry={() => void load()} />
+        <ErrorState message={t("flows.error.readWithDetail", { detail: error })} onRetry={() => void load()} />
       ) : null}
       {!loading && !error && board ? (
         <div className="space-y-4">
           {/* Queue truth: depth and refusal are the engine's numbers. "unknown"
               stays unknown — it is not 0. */}
           <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-            <span>{t("flows.queue.label")}：{board.queueDepth === null ? t("flows.queue.unknown") : board.queueDepth}</span>
+            <span>{t("flows.queue.depthLine", { value: board.queueDepth === null ? t("flows.queue.unknown") : board.queueDepth })}</span>
             <div className="flex items-center gap-1" data-testid="flow-view-toggle" aria-label={t("flows.view.toggle")}>
               <Button size="sm" variant={view === "single" ? "outline" : "ghost"} onClick={() => pickView("single")} data-testid="flow-view-single">
                 {t("flows.view.single")}
@@ -666,7 +666,7 @@ export function FlowBoardPage() {
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
                 {overviewCells.map(([key, item]) => (
                   <span key={key} data-testid={`flow-overview-${key}`} title={item.reason ?? ""}>
-                    {t(`flows.project.${key}`)}：{item.ok ? item.value : t("flows.project.unknown")}
+                    {t("flows.project.cell", { label: t(`flows.project.${key}`), value: item.ok ? item.value : t("flows.project.unknown") })}
                   </span>
                 ))}
               </div>
@@ -711,7 +711,7 @@ export function FlowBoardPage() {
               {COLUMNS_ORDER.map((col) => (
                 <section key={col} className="rounded-md border border-border p-2">
                   <h3 className="mb-1 text-xs font-medium text-muted-foreground">
-                    {t(`flows.columns.${col}`)}（{listBoard.columns[col].length}）
+                    {t("flows.withCount", { label: t(`flows.columns.${col}`), count: listBoard.columns[col].length })}
                   </h3>
                   <ul className="divide-y divide-border">
                     {listBoard.columns[col].map((c) => (
@@ -730,7 +730,7 @@ export function FlowBoardPage() {
               ))}
               {BYPASS_ORDER.map((g) => listBoard.bypass[g].length ? (
                 <section key={g} className="rounded-md border border-border p-2">
-                  <h3 className="mb-1 text-xs font-medium text-muted-foreground">{t(`flows.bypass.${g}`)}（{listBoard.bypass[g].length}）</h3>
+                  <h3 className="mb-1 text-xs font-medium text-muted-foreground">{t("flows.withCount", { label: t(`flows.bypass.${g}`), count: listBoard.bypass[g].length })}</h3>
                   <ul className="divide-y divide-border">
                     {listBoard.bypass[g].map((c) => (
                       <li key={c.id} className="flex flex-wrap items-center gap-2 py-2 text-xs" data-testid="flow-list-row" data-card-id={c.id}>
@@ -769,7 +769,7 @@ export function FlowBoardPage() {
                   {BYPASS_ORDER.map((g) =>
                     lane.board.bypass[g].length ? (
                       <div key={g} className="mt-2">
-                        <h4 className="mb-1 text-[11px] text-muted-foreground">{t(`flows.bypass.${g}`)}（{lane.board.bypass[g].length}）</h4>
+                        <h4 className="mb-1 text-[11px] text-muted-foreground">{t("flows.withCount", { label: t(`flows.bypass.${g}`), count: lane.board.bypass[g].length })}</h4>
                         <div className="grid gap-2 md:grid-cols-4">
                           {lane.board.bypass[g].map((c) => renderCard(c, ""))}
                         </div>
@@ -803,7 +803,7 @@ export function FlowBoardPage() {
               {BYPASS_ORDER.map((g) =>
                 board.bypass[g].length ? (
                   <section key={g} className="rounded-md border border-border p-2">
-                    <h3 className="mb-2 text-xs font-medium text-muted-foreground">{t(`flows.bypass.${g}`)}（{board.bypass[g].length}）</h3>
+                    <h3 className="mb-2 text-xs font-medium text-muted-foreground">{t("flows.withCount", { label: t(`flows.bypass.${g}`), count: board.bypass[g].length })}</h3>
                     <div className="grid gap-2 md:grid-cols-4">
                       {board.bypass[g].map((c) => (
                         <div key={c.id}>
@@ -1099,7 +1099,7 @@ export function FlowBoardPage() {
               ))}
               {attempts?.reassignments.map((r) => (
                 <div key={`${r.at}-${r.from?.stationId ?? ""}-${r.to?.stationId ?? ""}`} className="text-muted-foreground" data-testid="flow-card-reassignment">
-                  {t("flows.card.reassigned")}：{r.from?.stationId ?? "—"} → {r.to?.stationId ?? "—"}
+                  {t("flows.card.reassignedLine", { from: r.from?.stationId ?? "—", to: r.to?.stationId ?? "—" })}
                   {r.reason ? ` · ${r.reason}` : ""} · {formatWhen(r.at)}
                 </div>
               ))}

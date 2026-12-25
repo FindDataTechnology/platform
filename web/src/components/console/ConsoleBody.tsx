@@ -73,10 +73,10 @@ function TeamBlock({ block }: { block: ConsoleBlockView }) {
               <div className="flex items-center gap-2">
                 <span className="truncate text-sm font-medium text-foreground">{m.title}</span>
                 {m.sourceRemoved ? (
-                  <span className="shrink-0 rounded border border-warning/40 bg-warning/10 px-1.5 py-1 text-xs text-warning">已从源移除</span>
+                  <span className="shrink-0 rounded border border-warning/40 bg-warning/10 px-1.5 py-1 text-xs text-warning">{t("console.team.sourceRemoved")}</span>
                 ) : null}
                 {m.origin === "owner" ? (
-                  <span className="shrink-0 rounded border border-primary/40 bg-primary/10 px-1.5 py-1 text-xs text-primary">本地</span>
+                  <span className="shrink-0 rounded border border-primary/40 bg-primary/10 px-1.5 py-1 text-xs text-primary">{t("console.team.originLocal")}</span>
                 ) : null}
               </div>
               <div className="truncate text-xs text-muted-foreground">

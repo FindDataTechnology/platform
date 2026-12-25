@@ -76,13 +76,13 @@ test("rbac-policy-seed creates missing templates and is idempotent", async () =>
   try {
     const first = await runSeed(stub.base);
     assert.equal(first.code, 0, first.out);
-    assert.match(first.out, /RBAC_POLICY_SEED services=acp-chat added=112 present=1 failed=0/);
-    assert.equal(stub.postCount(), 112);
+    assert.match(first.out, /RBAC_POLICY_SEED services=acp-chat added=124 present=1 failed=0/);
+    assert.equal(stub.postCount(), 124);
 
     const second = await runSeed(stub.base);
     assert.equal(second.code, 0, second.out);
-    assert.match(second.out, /RBAC_POLICY_SEED services=acp-chat added=0 present=113 failed=0/);
-    assert.equal(stub.postCount(), 112);
+    assert.match(second.out, /RBAC_POLICY_SEED services=acp-chat added=0 present=125 failed=0/);
+    assert.equal(stub.postCount(), 124);
   } finally {
     await new Promise((r) => stub.server.close(r));
   }

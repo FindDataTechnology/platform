@@ -41,6 +41,7 @@ import {
   type CatalogApp,
 } from "@/lib/appCatalog";
 import { Button } from "@/components/ui/button";
+import i18n from "@/i18n";
 
 const BRAND_ICONS: Record<string, typeof Layers> = {
   yizuo: Layers,
@@ -243,7 +244,8 @@ function AppCard({ entry, states }: { entry: AppGridEntry; states: Record<string
 
 // Module-level fetchers: stable identities for useListCache.
 async function fetchCatalog(): Promise<{ apps?: CatalogApp[] }> {
-  const r = await fetch("/api/catalog");
+  const lang = i18n?.language;
+  const r = await fetch(lang ? `/api/catalog?locale=${encodeURIComponent(lang)}` : "/api/catalog");
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.json();
 }
@@ -258,7 +260,7 @@ async function fetchConnectionStates(): Promise<Record<string, string>> {
 }
 
 export function AppCenterPage() {
-  const { t } = useTranslation();
+  const { t, i18n: i18nInstance } = useTranslation();
   // Two independent cached reads (openspec: polish-web-surfaces,
   // web-list-surfaces): a dead /api/catalog keeps the brand cards, a dead
   // /api/connections keeps the cards — neither blocks the other. Both are
@@ -268,11 +270,11 @@ export function AppCenterPage() {
   // app-center-load-recovery D2): a transient first-pull failure heals
   // without user intervention; only the exhausted attempt shows the error
   // state. connections keeps the silent posture by design.
-  const catalog = useListCache("catalog", fetchCatalog, { coldRetry: 1 });
+  const catalog = useListCache(`catalog:${i18nInstance.language}`, fetchCatalog, { coldRetry: 1 });
   const connections = useListCache("connections", fetchConnectionStates);
   const apps = catalog.data?.apps ?? null;
   const states = connections.data;
-  const grid = useMemo(() => buildAppGrid(APP_LINES, apps), [apps]);
+  const grid = useMemo(() => buildAppGrid(APP_LINES, apps, i18nInstance.language), [apps, i18nInstance.language]);
   // Cold load (no cache yet): the product slots are unknown, so placeholder
   // tiles stand in — the grid never reads as "complete at five" and then grows.
   const showProductSkeleton = catalog.status === "loading" && apps === null;

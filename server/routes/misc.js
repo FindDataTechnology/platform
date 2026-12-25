@@ -384,7 +384,12 @@ export function registerMiscRoutes(ctx) {
   // GET is role-filtered + redacted per requesting user; POST refresh is
   // admin-gated when auth is on, open to any client when auth is off.
   app.get("/api/catalog", (req, res) => {
-    res.json(catalog.getCatalogFor(req.user ?? null));
+    res.json(
+      catalog.getCatalogFor(req.user ?? null, {
+        locale: typeof req.query?.locale === "string" ? req.query.locale : undefined,
+        acceptLanguage: req.headers?.["accept-language"],
+      }),
+    );
   });
 
   app.post("/api/catalog/refresh", async (req, res) => {
@@ -1163,7 +1168,24 @@ export function registerMiscRoutes(ctx) {
   // ── Projects (add-web-project-container) ─────────────────────────────────
   // A project is the web-side top-level container with identity (id + display
   // name); `backing_path` is the engine directory the set_workspace switch
-  // already produces — the runtime is never touched here. POST creates the
+  // already produces — the runtime is never touched here.
+  //
+  // Canonicalize the backing path when it exists: validateWorkspace returns
+  // realpath(p) and the runtime broadcasts THAT path, so on a machine where
+  // the data dir goes through a symlink (macOS /tmp -> /private/tmp, temp
+  // dirs under /var -> /private/var) the raw project path and the live
+  // workspace never compare equal. The web project chip/sidebar match the
+  // workspace against this field; returning the real directory keeps that
+  // comparison truthful without moving the stored identity.
+  const canonicalProjectPath = (p) => {
+    if (typeof p !== "string" || !p) return p;
+    try {
+      return fs.realpathSync(p);
+    } catch {
+      return p;
+    }
+  };
+  // POST creates the
   // directory AND a project row in one shot and returns the stable id, so the
   // client can stamp sessions/collections/jobs with it. Re-POSTing an existing
   // name attaches (returns the existing id) rather than duplicating. PROJECTS_ROOT
@@ -1204,14 +1226,23 @@ export function registerMiscRoutes(ctx) {
     if (!project) {
       return res.status(500).json({ error: "写入项目记录失败" });
     }
-    res.json({ id: project.id, path: project.path, name: project.name, attached: project.attached });
+    res.json({
+      id: project.id,
+      path: canonicalProjectPath(project.path),
+      name: project.name,
+      attached: project.attached,
+    });
   });
 
   // List the caller's projects (id + name + backing path) for the web sidebar's
   // project grouping and the collection/job pickers. Read-only over the same
   // projects store POST/PATCH write.
   app.get("/api/projects", (req, res) => {
-    res.json({ projects: listProjects().filter((p) => canSeeProject(req, ctx, p)) });
+    res.json({
+      projects: listProjects()
+        .filter((p) => canSeeProject(req, ctx, p))
+        .map((p) => ({ ...p, backingPath: canonicalProjectPath(p.backingPath) })),
+    });
   });
 
   // Rename a project's display name. Identity (id) and backing path never

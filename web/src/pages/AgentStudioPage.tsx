@@ -189,14 +189,38 @@ export function AgentStudioPage({
   // The library column is a page rail (openspec: shell-space-ownership, 6.1):
   // the persisted preference IS the visibility, so the narrow-screen button and
   // the rail toggle cannot disagree.
+  // Narrow viewports show one pane at a time: the library and inspector are
+  // explicit pane switches so the canvas keeps a readable width; desktop keeps
+  // the persisted rail preference and shows the inspector by default.
+  const [narrowViewport] = useState<boolean>(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+    return window.matchMedia("(max-width: 1023px)").matches;
+  });
+  const [narrowLibraryOpen, setNarrowLibraryOpen] = useState(false);
+  const [showInspector, setShowInspector] = useState<boolean>(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return true;
+    return !window.matchMedia("(max-width: 1279px)").matches;
+  });
   const libraryRail = useCollapsibleRail("studio-library");
-  const showLibrary = !libraryRail.collapsed;
+  const showLibrary = narrowViewport ? narrowLibraryOpen : !libraryRail.collapsed;
   const setShowLibrary = useCallback((v: boolean | ((prev: boolean) => boolean)) => {
+    if (narrowViewport) {
+      const next = typeof v === "function" ? v(narrowLibraryOpen) : v;
+      setNarrowLibraryOpen(next);
+      if (next) setShowInspector(false);
+      return;
+    }
     const next = typeof v === "function" ? v(showLibrary) : v;
     if (next === showLibrary) return;
     libraryRail.toggle();
-  }, [showLibrary, libraryRail]);
-  const [showInspector, setShowInspector] = useState(true);
+  }, [narrowViewport, narrowLibraryOpen, showLibrary, libraryRail]);
+  const toggleInspector = useCallback(() => {
+    setShowInspector((v) => {
+      const next = !v;
+      if (narrowViewport && next) setNarrowLibraryOpen(false);
+      return next;
+    });
+  }, [narrowViewport]);
 
   const docRef = useRef<Blueprint | null>(null);
   const contentRef = useRef<BlueprintContent | null>(null);
@@ -258,6 +282,10 @@ export function AgentStudioPage({
       try {
         const { blueprint } = await bp.getBlueprint(id);
         applyBlueprint(blueprint);
+        // On narrow viewports the library is a full-width pane switch; once a
+        // document is picked, land on the canvas instead of leaving the user
+        // staring at the library.
+        if (narrowViewport) setNarrowLibraryOpen(false);
         dirtyRef.current = false;
         setSaveState("clean");
         setConflict(null);
@@ -269,7 +297,7 @@ export function AgentStudioPage({
         setBusy(null);
       }
     },
-    [applyBlueprint, runValidate, t],
+    [applyBlueprint, narrowViewport, runValidate, t],
   );
 
   // ── autosave: debounce → optimistic PUT → validate the SAVED content ─────
@@ -827,7 +855,7 @@ export function AgentStudioPage({
   return (
     <div className="relative flex h-full flex-col bg-background" data-testid="agent-studio">
       {/* ── Header: document identity + save state ── */}
-      <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-2 py-2 md:px-3">
         {/* Back control (D4): a host without 壹座's routes supplies its own
             landing; 壹座 keeps the original link to the builder tab. Same
             anchor either way, so no test and no muscle memory moves. */}
@@ -835,23 +863,23 @@ export function AgentStudioPage({
           <Button variant="bare"
             type="button"
             onClick={onExit}
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+            className="inline-flex min-h-7 items-center gap-1 rounded px-1 text-xs text-muted-foreground hover:text-foreground"
             data-testid="ws-back"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> {t("studio.workspace.back")}
           </Button>
         ) : (
-          <Link to="/agents?tab=build" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" data-testid="ws-back">
+          <Link to="/agents?tab=build" className="inline-flex min-h-7 items-center gap-1 rounded px-1 text-xs text-muted-foreground hover:text-foreground" data-testid="ws-back">
             <ArrowLeft className="h-3.5 w-3.5" /> {t("studio.workspace.back")}
           </Link>
         )}
         <h2 className="text-sm font-medium">{t("studio.workspace.title")}</h2>
-        <Button variant="bare" type="button" className="rounded p-1 text-muted-foreground hover:bg-muted lg:hidden" aria-label={t("studio.workspace.toggleLibrary")} data-testid="ws-toggle-library" onClick={() => setShowLibrary((v) => !v)}>
+        <Button variant="bare" type="button" className="rounded p-1.5 text-muted-foreground hover:bg-muted lg:hidden" aria-label={t("studio.workspace.toggleLibrary")} data-testid="ws-toggle-library" onClick={() => setShowLibrary((v) => !v)}>
           <PanelLeft className="h-4 w-4" />
         </Button>
         {doc && (
           <>
-            <div className="mx-2 flex min-w-0 flex-1 items-center gap-2">
+            <div className="mx-0 flex min-w-0 basis-full flex-wrap items-center gap-2 md:order-none md:mx-2 md:flex-1 md:flex-nowrap md:basis-auto">
               <Input
                 value={docKind === "agent" ? (content?.name ?? "") : (content?.boundary?.name ?? "")}
                 onChange={(e) =>
@@ -859,17 +887,17 @@ export function AgentStudioPage({
                     ? patchContent({ name: e.target.value })
                     : patchContent({ boundary: { ...content?.boundary, name: e.target.value } })
                 }
-                className="h-7 max-w-64 border-transparent bg-transparent px-1 text-sm font-medium hover:border-border focus-visible:border-border"
+                className="h-7 min-w-0 flex-1 max-w-64 border-transparent bg-transparent px-1 text-sm font-medium hover:border-border focus-visible:border-border"
                 placeholder={docKind === "agent" ? t("studio.blueprint.untitledAgent") : t("studio.blueprint.untitled")}
                 data-testid="ws-doc-name"
                 data-anchor="boundary.name"
               />
-              <StatusPill status={DOC_STATUS_TONE[doc.status]} label={t(`studio.blueprint.status.${doc.status}`)} data-testid="ws-doc-status" />
+              <StatusPill status={DOC_STATUS_TONE[doc.status]} label={t(`studio.blueprint.status.${doc.status}`)} className="shrink-0" data-testid="ws-doc-status" />
               <span className="shrink-0 rounded-full border border-border px-1.5 py-0 text-[10px] text-muted-foreground" data-testid="ws-doc-kind">
                 {t(`studio.workspace.kind.${docKind}`)}
               </span>
               {doc.castPackId && (
-                <span className="truncate text-[11px] text-muted-foreground" data-testid="ws-cast-ref">
+                <span className="hidden truncate text-[11px] text-muted-foreground md:inline" data-testid="ws-cast-ref">
                   {t("studio.blueprint.castRef", { packId: doc.castPackId, version: doc.castPackVersion ?? "?" })}
                 </span>
               )}
@@ -879,11 +907,11 @@ export function AgentStudioPage({
               {doc.castPackId ? (
                 <span className="shrink-0 text-[11px]" data-testid="ws-deployed-fleets">
                   {deployedErr ? (
-                    <span className="text-muted-foreground">部署情况无法查询</span>
+                    <span className="text-muted-foreground">{t("studio.workspace.deployed.lookupFailed")}</span>
                   ) : deployedFleets === null ? (
                     <span className="text-muted-foreground">…</span>
                   ) : deployedFleets.length === 0 ? (
-                    <span className="text-muted-foreground">尚未部署</span>
+                    <span className="text-muted-foreground">{t("studio.workspace.deployed.notDeployed")}</span>
                   ) : (
                     <Button variant="bare"
                       type="button"
@@ -891,7 +919,7 @@ export function AgentStudioPage({
                       onClick={() => { const f = deployedFleets[0]; if (f) go(`/fleets/${encodeURIComponent(f.id)}`); }}
                       data-testid="ws-deployed-fleets-link"
                     >
-                      已部署到 {deployedFleets.length} 支舰队 →
+                      {t("studio.workspace.deployed.deployedTo", { count: deployedFleets.length })}
                     </Button>
                   )}
                 </span>
@@ -910,9 +938,11 @@ export function AgentStudioPage({
         <Button size="sm" variant="outline" onClick={() => setAiOpen((v) => !v)} data-testid="ws-ai-toggle">
           <Sparkles className="h-3.5 w-3.5" /> {t("studio.aiDraft.title")}
         </Button>
-        <Button variant="bare" type="button" className="rounded p-1 text-muted-foreground hover:bg-muted xl:hidden" aria-label={t("studio.workspace.toggleInspector")} data-testid="ws-toggle-inspector" onClick={() => setShowInspector((v) => !v)}>
-          <PanelRight className="h-4 w-4" />
-        </Button>
+        {doc && (
+          <Button variant="bare" type="button" className="grid h-7 w-7 place-items-center rounded text-muted-foreground hover:bg-muted xl:hidden" aria-label={t("studio.workspace.toggleInspector")} data-testid="ws-toggle-inspector" onClick={toggleInspector}>
+            <PanelRight className="h-4 w-4" />
+          </Button>
+        )}
       </div>
 
       {/* ── Multi-tab notice (8.3): another window has this doc open. Notice
@@ -964,13 +994,20 @@ export function AgentStudioPage({
         {showLibrary && <DocumentLibrary docs={docs} activeId={doc?.id ?? null} onOpen={(id) => void openDoc(id)} onNew={(kind) => void createDoc(kind)} busy={busy !== null} onNewFromStarter={(seed) => { if (seed) void createFromSeed(seed); }} />}
 
         {/* ── Canvas ── */}
-        <main className="min-w-0 flex-1 overflow-y-auto p-4" data-testid="ws-canvas">
+        {/* On narrow viewports the library and inspector are full-width pane
+            switches; keeping the canvas in the same row would leave a sliver
+            of dead space (its p-4 still consumes 32px) and push the pane past
+            the viewport edge, so it is hidden while one of them is open. */}
+        <main
+          className={`min-w-0 flex-1 overflow-y-auto p-4 ${narrowViewport && (showLibrary || (showInspector && Boolean(doc))) ? "hidden" : ""}`}
+          data-testid="ws-canvas"
+        >
           {!doc || !content ? (
             <div className="flex h-full flex-col items-center justify-center gap-3 text-center" data-testid="ws-canvas-empty">
               <Blocks className="h-8 w-8 text-muted-foreground" />
               <p className="max-w-md text-sm text-muted-foreground">{t("studio.workspace.canvas.empty")}</p>
               <Button size="sm" onClick={() => void createDoc("agent")} disabled={busy !== null} data-testid="ws-canvas-new">
-                <Plus className="h-3.5 w-3.5" /> {t("studio.blueprint.new")}
+                <Plus className="h-3.5 w-3.5" /> {t("studio.workspace.library.newAgent")}
               </Button>
             </div>
           ) : (
@@ -985,7 +1022,7 @@ export function AgentStudioPage({
                       if (k === "json") setJsonText(JSON.stringify(content, null, 2));
                       setTrack(k);
                     }}
-                    className={cn("rounded-t-md px-3 py-1", track === k ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60")}
+                    className={cn("inline-flex min-h-7 items-center rounded-t-md px-3", track === k ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60")}
                     data-testid={`ws-track-${k}`}
                   >
                     {t(`studio.blueprint.track.${k}`)}
@@ -1268,8 +1305,8 @@ export function AgentStudioPage({
         </main>
 
         {/* ── Inspector: ribbon / spec sheet / validation / emit ── */}
-        {showInspector && (
-          <aside className="flex w-80 shrink-0 flex-col gap-4 overflow-y-auto border-l border-border p-3" data-testid="ws-inspector">
+        {showInspector && doc && (
+          <aside className={`flex shrink-0 flex-col gap-4 overflow-y-auto border-l border-border p-3 ${narrowViewport ? "w-full" : "w-80"}`} data-testid="ws-inspector">
             {/* fix-agent-document-emit D2: both kinds render the ribbon — an agent
                 document's chain ends at cast, which the projection already bounds. */}
             {doc && ribbonView && <LifecycleRibbon view={ribbonView} onAction={onRibbonAction} busy={busy !== null} trialRunning={trialRunning} />}

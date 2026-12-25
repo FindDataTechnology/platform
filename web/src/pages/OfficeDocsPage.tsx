@@ -6,6 +6,8 @@
 // 渲染与编辑都复用 components/office 下的组件：页面只负责取数、串联、展示状态。
 
 import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { Button } from "@/components/ui/button";
 import { usePromptDialog } from "@/components/ui/prompt-dialog";
 import { DocOutline, type DocModel } from "@/components/office/DocOutline";
@@ -45,6 +47,7 @@ const EMPTY: Record<Kind, () => SheetModel | DocModel | DeckModel> = {
 };
 
 export function OfficeDocsPage() {
+  const { t } = useTranslation();
   const { prompt: promptDialog, dialog: promptDialogEl } = usePromptDialog();
   const [docs, setDocs] = useState<DocMeta[]>([]);
   const [active, setActive] = useState<DocDetail | null>(null);
@@ -81,8 +84,8 @@ export function OfficeDocsPage() {
     setErr(null);
     try {
       const title = await promptDialog({
-        title: "文档标题",
-        defaultValue: kind === "sheet" ? "新表格" : kind === "doc" ? "新文档" : "新演示",
+        title: t("officeDocs.promptTitle"),
+        defaultValue: kind === "sheet" ? t("officeDocs.defaultSheetTitle") : kind === "doc" ? t("officeDocs.defaultDocTitle") : t("officeDocs.defaultDeckTitle"),
       });
       if (title === null) return;
       const r = await jcall<{ document: DocMeta }>("POST", "/api/office/docs", { kind, title, model: EMPTY[kind]() });
@@ -100,7 +103,7 @@ export function OfficeDocsPage() {
     setMsg(null);
     setBusy(true);
     try {
-      const ops = demoOps(active.kind);
+      const ops = demoOps(active.kind, t);
       const r = await jcall<{ proposal: { id: string; summary: string[]; previewModel: unknown; stale: boolean } }>(
         "POST",
         `/api/office/docs/${encodeURIComponent(active.id)}/propose`,
@@ -124,7 +127,7 @@ export function OfficeDocsPage() {
         `/api/office/proposals/${encodeURIComponent(proposal.id)}/decide`,
         { approve },
       );
-      setMsg(approve ? `已批准，文档 rev=${r.rev}` : "已拒绝，文档未改动");
+      setMsg(approve ? t("officeDocs.approved", { rev: r.rev }) : t("officeDocs.rejected"));
       setProposal(null);
       await openDoc(active!.id);
       await load();
@@ -155,13 +158,13 @@ export function OfficeDocsPage() {
       const res = await fetch(`/api/office/docs/${encodeURIComponent(active.id)}/export`, { method: "POST" });
       if (res.status === 501) {
         const b = await res.json().catch(() => ({}));
-        setErr(`导出未接通：${(b as { error?: string }).error || "依赖未安装"}`);
+        setErr(t("officeDocs.exportNotConnected", { error: (b as { error?: string }).error || t("officeDocs.dependencyMissing") }));
         return;
       }
       if (!res.ok) throw new Error(`${res.status}`);
       const ct = res.headers.get("content-type") || "";
       if (ct.includes("json")) {
-        setMsg(`导出描述已生成（${(await res.json()) as Record<string, unknown>} → 交给库打包）`);
+        setMsg(t("officeDocs.exportDescription", { description: JSON.stringify(await res.json()) }));
       } else {
         const blob = await res.blob();
         const a = document.createElement("a");
@@ -169,7 +172,7 @@ export function OfficeDocsPage() {
         a.download = `${active.id}.xlsx`;
         a.click();
         URL.revokeObjectURL(a.href);
-        setMsg("已下载 .xlsx");
+        setMsg(t("officeDocs.xlsxDownloaded"));
       }
     } catch (e) {
       setErr((e as Error).message);
@@ -181,11 +184,11 @@ export function OfficeDocsPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-6" data-testid="office-docs-page">
       <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold">Office 文档</h1>
+        <h1 className="text-lg font-semibold">{t("officeDocs.title")}</h1>
         <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => void createDoc("sheet")} data-testid="office-new-sheet">新建表格</Button>
-          <Button size="sm" variant="outline" onClick={() => void createDoc("doc")} data-testid="office-new-doc">新建文档</Button>
-          <Button size="sm" variant="outline" onClick={() => void createDoc("deck")} data-testid="office-new-deck">新建演示</Button>
+          <Button size="sm" variant="outline" onClick={() => void createDoc("sheet")} data-testid="office-new-sheet">{t("officeDocs.newSheet")}</Button>
+          <Button size="sm" variant="outline" onClick={() => void createDoc("doc")} data-testid="office-new-doc">{t("officeDocs.newDoc")}</Button>
+          <Button size="sm" variant="outline" onClick={() => void createDoc("deck")} data-testid="office-new-deck">{t("officeDocs.newDeck")}</Button>
         </div>
       </div>
 
@@ -194,7 +197,7 @@ export function OfficeDocsPage() {
 
       <div className="mt-4 grid grid-cols-[220px_1fr] gap-4">
         <aside className="space-y-1">
-          {docs.length === 0 && <p className="text-sm text-muted-foreground">还没有文档</p>}
+          {docs.length === 0 && <p className="text-sm text-muted-foreground">{t("officeDocs.noDocuments")}</p>}
           {docs.map((d) => (
             <Button variant="bare"
               key={d.id}
@@ -211,7 +214,7 @@ export function OfficeDocsPage() {
 
         <section className="min-w-0">
           {!active ? (
-            <p className="text-sm text-muted-foreground">从左侧选一个文档，或新建一个。</p>
+            <p className="text-sm text-muted-foreground">{t("officeDocs.selectOrCreate")}</p>
           ) : (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2">
@@ -219,26 +222,26 @@ export function OfficeDocsPage() {
                 <span className="text-xs text-muted-foreground">rev {active.rev}</span>
                 <div className="ml-auto flex gap-2">
                   <Button size="sm" onClick={() => void aiPropose()} disabled={busy} data-testid="office-ai-propose">
-                    AI 提改动
+                    {t("officeDocs.aiPropose")}
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => void exportDoc()} disabled={busy} data-testid="office-export">
-                    导出
+                    {t("officeDocs.export")}
                   </Button>
                 </div>
               </div>
 
               {proposal && (
                 <div className="rounded border border-border bg-muted/30 px-3 py-2" data-testid="office-proposal">
-                  <div className="text-sm font-medium">AI 提议的改动</div>
+                  <div className="text-sm font-medium">{t("officeDocs.aiProposalTitle")}</div>
                   <ul className="mt-1 list-disc pl-5 text-xs text-muted-foreground">
                     {proposal.summary.map((s) => (
                       <li key={s}>{s}</li>
                     ))}
                   </ul>
-                  {proposal.stale && <div className="mt-1 text-xs text-status-warn">文档在你审查前已变动，批准时会按最新版本重放</div>}
+                  {proposal.stale && <div className="mt-1 text-xs text-status-warn">{t("officeDocs.staleNote")}</div>}
                   <div className="mt-2 flex gap-2">
-                    <Button size="sm" onClick={() => void decide(true)} disabled={busy} data-testid="office-approve">批准</Button>
-                    <Button size="sm" variant="outline" onClick={() => void decide(false)} disabled={busy} data-testid="office-reject">拒绝</Button>
+                    <Button size="sm" onClick={() => void decide(true)} disabled={busy} data-testid="office-approve">{t("officeDocs.approve")}</Button>
+                    <Button size="sm" variant="outline" onClick={() => void decide(false)} disabled={busy} data-testid="office-reject">{t("officeDocs.reject")}</Button>
                   </div>
                 </div>
               )}
@@ -263,23 +266,23 @@ export function OfficeDocsPage() {
 }
 
 /** 按类型给一个能立刻看懂的演示改动（真实场景由 agent 按用户意图生成操作集）。 */
-function demoOps(kind: Kind) {
+function demoOps(kind: Kind, t: TFunction) {
   if (kind === "sheet") {
     return [
-      { op: "set_cell", cell: "A1", value: "品名" },
-      { op: "set_cell", cell: "B1", value: "单价" },
-      { op: "set_cell", cell: "A2", value: "矿泉水" },
+      { op: "set_cell", cell: "A1", value: t("officeDocs.demo.itemName") },
+      { op: "set_cell", cell: "B1", value: t("officeDocs.demo.unitPrice") },
+      { op: "set_cell", cell: "A2", value: t("officeDocs.demo.mineralWater") },
       { op: "set_cell", cell: "B2", value: 128 },
       { op: "set_cell", cell: "B3", formula: "B2*2" },
     ];
   }
   if (kind === "doc") {
     return [
-      { op: "insert_block", at: 0, text: "AI 生成的标题", style: "heading-1" },
-      { op: "insert_block", at: 1, text: "这是一段 AI 起草的正文，请你审阅。" },
+      { op: "insert_block", at: 0, text: t("officeDocs.demo.aiTitle"), style: "heading-1" },
+      { op: "insert_block", at: 1, text: t("officeDocs.demo.aiBody") },
     ];
   }
   return [
-    { op: "add_slide", elements: [{ type: "text", text: "AI 生成的第一页", x: 1, y: 1, w: 8, h: 1.5 }] },
+    { op: "add_slide", elements: [{ type: "text", text: t("officeDocs.demo.aiFirstSlide"), x: 1, y: 1, w: 8, h: 1.5 }] },
   ];
 }

@@ -21,6 +21,7 @@ import { DomainsView } from "./DomainsView";
 import { DomainDetailView } from "./DomainDetailView";
 import { FleetsView } from "./FleetsView";
 import { RbacView } from "./RbacView";
+import { InfraView } from "./InfraView";
 // 交流中心（add-facet-comm-center 1.2）：账本人面复用 platform 同一页（@ 指进 web/src），
 // facet 不复制页面；只把 refs 链接从平台路径 /tide?... 改写成 hash 路由 #/tide?...。
 import { CommCenterPage } from "@/pages/CommCenterPage";
@@ -36,18 +37,20 @@ import { CatalogView } from "./CatalogView";
 import { PackDetailPage } from "@/components/packs/PackDetailPage";
 import { MineView } from "./MineView";
 import { MyPacksPanel } from "./MyPacksPanel";
-import { packsViewOf, MYPACKS_VIEW_HASH, PACKS_MARKET_VIEW_HASH, type PacksView } from "./my-packs-model";
+import { packsViewOf, MYPACKS_VIEW_HASH, PACKS_MARKET_VIEW_HASH, LEGACY_MYPACKS_VIEW_HASH, type PacksView } from "./my-packs-model";
 import { StudioView } from "./StudioView";
 import { useAuthStore } from "@/hooks/useAuth";
 import { SettingsView, type SettingsPane } from "./SettingsView";
 import { TeamConsoleView, slugFromPath } from "./TeamConsoleView";
 import { FilingFooter, PageFooter } from "./PageFooter";
+import { LegalView } from "./LegalView";
 import { SiteMark } from "./SiteMark";
 // The in-page conversation window (facet-market-conversation-surface 2.2):
 // the pack detail's chat step opens HERE, not on platform.finddatatech.cloud.
 import { ConversationWindow } from "./ConversationTranscript";
 // The #/chat entry (conversation-multi-agent-ux 2.4): mounts 壹座's ChatPage.
 import { ChatEntryView } from "./ChatEntryView";
+import { CopilotHost } from "./CopilotHost";
 
 // Conditional views (add-facet-content-management): #/mine needs a signed-in
 // viewer, #/curate needs an admin — an unauthorized deep link falls back to
@@ -59,7 +62,7 @@ import { ChatEntryView } from "./ChatEntryView";
 // the view level — anonymous viewers get login guidance per pane, so the
 // provider pane (browser-local) stays viewable and #/settings never bounces
 // to the intro landing.
-type View = "intro" | "chat" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "settings" | "rbac" | "comm";
+type View = "intro" | "chat" | "infra" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "settings" | "rbac" | "comm" | "legalTerms" | "legalPrivacy";
 
 /** Identity probe result, in THREE states, and the difference matters:
  *    undefined — the probe has not answered yet (paint nothing identity-gated)
@@ -95,6 +98,10 @@ const VIEW_HASH: Record<View, string> = {
   settings: "#/settings",
   // 权限与决策（agent-rbac 可见面）：只读策略与裁决记录的中枢一页。
   rbac: "#/rbac",
+  // 平台基础层观测台（facet-infra-observability）：六层共用一份快照。
+  infra: "#/infra",
+  legalTerms: "#/legal/terms",
+  legalPrivacy: "#/legal/privacy",
   // 交流中心（add-facet-comm-center）：agent_messages 唯一账本的人面。
   comm: "#/comm",
 };
@@ -165,7 +172,10 @@ function viewFromHash(hash: string, user: WhoamiUser): View {
   // 详情页（pack-detail-as-page 1.1）：必须**先于** `#/packs` 匹配，
   // 否则 `#/packs/<id>` 会落到列表。
   if (path.startsWith("#/packs/") && path.length > "#/packs/".length) return "packDetail";
-  if (path === "#/packs") return "packs";
+  if (path === "#/packs" || path === LEGACY_MYPACKS_VIEW_HASH) return "packs";
+  // 法务页：页脚两份文本都落在同一壳层里，不能回落成入口页。
+  if (path === "#/legal/terms") return "legalTerms";
+  if (path === "#/legal/privacy") return "legalPrivacy";
   // 对话入口（conversation-multi-agent-ux 2.4）：登录门在页内给同口径失败态
   // （ChatEntryView 复用壹座的 loading/auth-error/login 三态），不在视图级退回 intro。
   if (path === "#/chat") return "chat";
@@ -185,6 +195,8 @@ function viewFromHash(hash: string, user: WhoamiUser): View {
   if (path === "#/dashboards") return user ? "dashboards" : "intro";
   // 权限与决策（agent-rbac）：签入即可读自己的裁决面；匿名深链退回 intro。
   if (path === "#/rbac") return user ? "rbac" : "intro";
+  // 平台基础层（facet-infra-observability）：签入后可读六层快照；匿名深链退回 intro。
+  if (path === "#/infra") return user ? "infra" : "intro";
   // 交流中心：签入即可读账本投影；匿名深链退回 intro（API 本身也 401）。
   if (path === "#/comm") return user ? "comm" : "intro";
   if (path === "#/curate") return user?.admin ? "curate" : "intro";
@@ -219,7 +231,7 @@ function LocaleSwitcher() {
       data-testid="facet-locale-switcher"
       value={locale}
       onChange={(e) => changeLocale(e.target.value as (typeof locales)[number]["code"])}
-      className="rounded-md border border-border bg-background px-2 py-1 text-xs text-muted-foreground"
+      className="min-h-7 rounded-md border border-border bg-background px-2 py-1 text-xs text-muted-foreground"
     >
       {locales.map((l) => (
         <option key={l.code} value={l.code}>
@@ -263,6 +275,236 @@ function accountMenuLeft(chip: { left: number; right: number }, viewportWidth: n
 /** Account-menu entries are view ids plus the mypacks deep link, which lives
  *  inside #/packs (not a top-level route). */
 type AccountItemId = View | "mypacks";
+
+/** 云端 remote provider 的响应形状（GET /api/cloud-provider）。
+ *  壳层只消费这份声明，不再自带一份硬编码的云端页清单。 */
+interface CloudRemoteView {
+  id?: string;
+  view?: string;
+  title?: string;
+  description?: string;
+  href?: string;
+  readOnly?: boolean;
+}
+interface CloudProviderInfo {
+  id?: string;
+  name?: string;
+  englishName?: string;
+  status?: string;
+  endpoint?: string;
+  readOnly?: boolean;
+  error?: string | null;
+  views?: CloudRemoteView[];
+}
+
+type CloudStatusKey = "connected" | "configured" | "unreachable" | "disabled" | "unknown" | "loading";
+
+const CLOUD_VIEW_IDS = new Set<View>(["intro", "packs", "catalog", "domains", "docs"]);
+const CLOUD_STATUS_DOT: Record<CloudStatusKey, string> = {
+  connected: "bg-emerald-500",
+  configured: "bg-amber-500",
+  unreachable: "bg-red-500",
+  disabled: "bg-muted-foreground/40",
+  unknown: "bg-muted-foreground/50",
+  loading: "bg-muted-foreground/50",
+};
+
+function cloudStatusKeyOf(provider: CloudProviderInfo | null, loading: boolean): CloudStatusKey {
+  if (loading) return "loading";
+  const status = provider?.status;
+  if (status === "connected" || status === "configured" || status === "unreachable" || status === "disabled") return status;
+  return "unknown";
+}
+
+function cloudViewIdsOf(provider: CloudProviderInfo | null): View[] {
+  const out: View[] = [];
+  const seen = new Set<View>();
+  for (const row of provider?.views ?? []) {
+    const raw = typeof row?.view === "string" ? row.view : typeof row?.id === "string" ? row.id : "";
+    const id = raw.trim() as View;
+    if (!CLOUD_VIEW_IDS.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+}
+
+function CloudMenu({
+  items,
+  activeId,
+  label,
+  hint,
+  status,
+  statusLabel,
+  providerName,
+  disabled,
+  onSelect,
+}: {
+  items: { id: View; label: string }[];
+  activeId: View | null;
+  label: string;
+  hint: string;
+  status: CloudStatusKey;
+  statusLabel: string;
+  providerName?: string;
+  disabled?: boolean;
+  onSelect: (id: View) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const activeLabel = items.find((it) => it.id === activeId)?.label;
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        data-testid="facet-cloud-menu-button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={label}
+        title={`${label} · ${statusLabel}`}
+        disabled={disabled}
+        onClick={() => setOpen((v) => !v)}
+        className={`flex min-h-7 items-center gap-1.5 rounded-md border px-2.5 py-1 text-sm transition-colors disabled:cursor-default disabled:opacity-75 ${
+          activeId
+            ? "border-primary/35 bg-primary/[0.06] text-primary"
+            : "border-border text-muted-foreground hover:text-foreground"
+        }`}
+      >
+        <svg aria-hidden viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.3">
+          <path d="M4.5 12.5h7a2.5 2.5 0 0 0 .3-5A3.8 3.8 0 0 0 4.6 6.4a3 3 0 0 0-.1 6.1Z" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <span className="hidden md:inline">{activeLabel ?? label}</span>
+        <span className="inline-flex items-center gap-1 text-[11px] font-normal opacity-80" data-testid="facet-cloud-status">
+          <span className={`inline-block h-1.5 w-1.5 rounded-full ${CLOUD_STATUS_DOT[status]}`} aria-hidden />
+          <span className="hidden md:inline">{statusLabel}</span>
+        </span>
+        <svg
+          aria-hidden
+          viewBox="0 0 12 12"
+          className={`h-3 w-3 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+        >
+          <path d="M2.5 4.5 6 8l3.5-3.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {open && (
+        <div
+          role="menu"
+          data-testid="facet-cloud-menu"
+          className="absolute left-0 z-30 mt-1 w-64 max-w-[calc(100vw-1rem)] rounded-md border border-border bg-background p-1 shadow-lg md:left-auto md:right-0"
+        >
+          <div className="px-2 py-1.5">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+              <span className={`inline-block h-1.5 w-1.5 rounded-full ${CLOUD_STATUS_DOT[status]}`} aria-hidden />
+              <span>{providerName ?? label}</span>
+              <span className="text-muted-foreground">· {statusLabel}</span>
+            </div>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">{hint}</p>
+          </div>
+          <div className="my-1 border-t border-border" />
+          {items.map((item) => {
+            const active = item.id === activeId;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="menuitem"
+                data-testid={`facet-cloud-${item.id}`}
+                aria-current={active ? "page" : undefined}
+                onClick={() => {
+                  setOpen(false);
+                  onSelect(item.id);
+                }}
+                className={`flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted ${
+                  active ? "bg-primary/[0.06] font-medium text-primary" : ""
+                }`}
+              >
+                <span>{item.label}</span>
+                {active && (
+                  <svg aria-hidden viewBox="0 0 12 12" className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6">
+                    <path d="M2.5 6.5 5 9l4.5-5.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 「我的功能集」里的云端来源卡：把智能体市场/素材目录明确投影为云端
+ *  只读供给，让人知道哪些是本地已装、哪些只是云端可浏览。 */
+function CloudSourceCard({
+  views,
+  providerName,
+  status,
+  statusLabel,
+  title,
+  hint,
+  marketLabel,
+  onOpen,
+}: {
+  views: { id: View; label: string }[];
+  providerName: string;
+  status: CloudStatusKey;
+  statusLabel: string;
+  title: string;
+  hint: string;
+  marketLabel: string;
+  onOpen: (id: View) => void;
+}) {
+  const links = views.filter((v) => v.id === "packs" || v.id === "catalog");
+  if (links.length === 0) return null;
+  return (
+    <section
+      data-testid="facet-cloud-source"
+      className="space-y-2 rounded-lg border border-sky-500/25 bg-sky-500/[0.02] p-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-medium text-foreground">{title}</h2>
+        <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <span className={`inline-block h-1.5 w-1.5 rounded-full ${CLOUD_STATUS_DOT[status]}`} aria-hidden />
+          {providerName} · {statusLabel}
+        </span>
+      </div>
+      <p className="text-xs leading-relaxed text-muted-foreground">{hint}</p>
+      <div className="flex flex-wrap gap-2">
+        {links.map((v) => (
+          <button
+            key={v.id}
+            type="button"
+            data-testid={`facet-cloud-source-${v.id}`}
+            onClick={() => onOpen(v.id)}
+            className="inline-flex min-h-7 items-center rounded-md border border-border bg-background px-2.5 text-xs font-medium hover:border-primary/50 hover:text-primary"
+          >
+            {v.id === "packs" ? marketLabel : v.label}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 function AccountMenu({
   email,
@@ -392,7 +634,7 @@ const FACET_PLATFORM_ORIGIN = "https://platform.finddatatech.cloud";
 const FACET_CONVERSATION_GATEWAY = import.meta.env.VITE_FACET_CONVERSATION_GATEWAY ?? null;
 
 export function App() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   // undefined = probe has not answered yet (see WhoamiUser). Never `null`: that
   // would claim "anonymous" during loading and paint affordances that then flip.
   const [user, setUser] = useState<WhoamiUser>(undefined);
@@ -400,6 +642,11 @@ export function App() {
   // separate from `user` because the header needs it while anonymous — it is
   // the difference between "sign in" and a link to a 404.
   const [loginEnabled, setLoginEnabled] = useState(false);
+  // 云端 remote provider：入口 / 状态 / 只读视图都来自后端声明，不在壳层硬编码。
+  const [cloud, setCloud] = useState<{ loading: boolean; provider: CloudProviderInfo | null }>({
+    loading: true,
+    provider: null,
+  });
   // `viewFromHash` takes the SETTLED identity; during the probe it must not
   // grant gated views, so it reads `null` until the answer is in.
   const [view, setView] = useState<View>(() => viewFromHash(window.location.hash, null));
@@ -433,6 +680,9 @@ export function App() {
   const lastHashRef = useRef<string>(window.location.hash);
   // The scrolling element (`<main>`); view changes reset it to the top.
   const scrollerRef = useRef<HTMLElement | null>(null);
+  // Narrow-viewport primary tabs scroll horizontally as one line; keep the
+  // current tab visible when a deep link or account menu changes the view.
+  const facetTabsRef = useRef<HTMLElement | null>(null);
   // A failed OIDC return lands on /?auth_error=state|token. Without this the
   // shell silently shows the anonymous face — the user believes the sign-in
   // happened and wonders why the header still says "登录". Surface it once,
@@ -444,6 +694,28 @@ export function App() {
   // initial loading:true was never resolved). Probe facet's own /api/auth/me once.
   useEffect(() => {
     if (useAuthStore.getState().loading) void useAuthStore.getState().refresh();
+  }, []);
+  // 云端 provider 声明只探一次：GET /api/cloud-provider 与 /api/infra/overview
+  // 共用后端同一份 cloud-provider 装配（含连接状态与只读视图清单）。
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/cloud-provider", { credentials: "same-origin" })
+      .then((res) => {
+        if (!res.ok) throw new Error(`http_${res.status}`);
+        return res.json();
+      })
+      .then((data: { ok?: boolean; provider?: CloudProviderInfo }) => {
+        if (!alive) return;
+        const provider = data?.ok && data.provider && typeof data.provider === "object" ? data.provider : null;
+        setCloud({ loading: false, provider });
+      })
+      .catch(() => {
+        if (!alive) return;
+        setCloud({ loading: false, provider: null });
+      });
+    return () => {
+      alive = false;
+    };
   }, []);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -522,6 +794,22 @@ export function App() {
   // claimed the market on every page — and it ignored the locale entirely. The
   // labels are the same task names the entry row and the account menu use, so a
   // view cannot end up with three names.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-center the active tab when the hash or signed-in tab set changes (read from the DOM)
+  useEffect(() => {
+    const nav = facetTabsRef.current;
+    if (!nav || nav.scrollWidth <= nav.clientWidth) return;
+    const active = nav.querySelector<HTMLElement>('[aria-current="page"]');
+    // Views outside the primary rows (e.g. the Tide board) have no current
+    // tab; start the strip at the left instead of inheriting the previous
+    // view's scroll offset.
+    if (!active) {
+      nav.scrollTo({ left: 0, behavior: "smooth" });
+      return;
+    }
+    const left = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+    nav.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
+  }, [view, user]);
+
   useEffect(() => {
     // 详情页没有自己的入口名（它不是导航项，而是市场里的一张卡打开的面），
     // 沿用市场的名字，否则会拼出不存在的 key 并显示成裸串。
@@ -534,6 +822,8 @@ export function App() {
       // 落回「领域方案」的入口名，随后由 DomainDetailView 用领域标题覆盖。
       // chat 同理用既有 nav.chat（五语皆有），不新增 locale key。
       : view === "domainDetail" ? t("facetShell.entries.domains")
+      : view === "legalTerms" ? t("legal.terms.title")
+      : view === "legalPrivacy" ? t("legal.privacy.title")
       : view === "chat" ? t("nav.chat") : t(`facetShell.${ns}.${view}`);
     document.title = `${label} · 谦面 Facet`;
   }, [view, packsView, t]);
@@ -553,19 +843,28 @@ export function App() {
     window.location.href = `/auth/login?rd=${encodeURIComponent("/#/studio")}`;
   }, []);
 
+  // 云端页面不再由壳层硬编码：由 remote provider 的 views 声明投影，状态跟随
+// 后端探测结果；禁用 provider 时入口整体消失，使用指南改由全局帮助入口承接。
+  const cloudStatus = cloudStatusKeyOf(cloud.provider, cloud.loading);
+  const cloudStatusLabel = t(`facetShell.cloudMenu.status.${cloudStatus}`);
+  const nonZhLocale = !String(i18n.resolvedLanguage || i18n.language || "").toLowerCase().startsWith("zh");
+  const cloudProviderName =
+    (nonZhLocale ? cloud.provider?.englishName : cloud.provider?.name) ?? cloud.provider?.name ?? t("facetShell.cloudMenu.label");
+  const cloudViews = cloudViewIdsOf(cloud.provider);
+  const cloudMenuItems = cloudViews
+    .filter((id) => id !== "docs")
+    .map((id) => ({ id, label: t(`facetShell.entries.${id}`) }));
+  const cloudHasHelp = cloudViews.includes("docs");
+  const cloudHidden = cloudStatus === "disabled";
+  // 「我的功能集」是 #/packs 的子视图，属于本地工作面：不能把云端菜单标成
+  // 正在「智能体市场」，否则用户会以为自己在云端页。
+  const cloudMenuActive =
+    cloudMenuItems.some((it) => it.id === view) && !(view === "packs" && packsView === "mine") ? view : null;
+  // Primary row: local work surfaces only. 对话 is public; the rest appear
+  // once signed in (local owner included).
   const tabs: View[] = [
-    // Public entries: the browsing surfaces every visitor gets.
-    "intro",
-    // 对话（conversation-multi-agent-ux 2.4）：公开入口，失败态在页内按壹座口径给。
     "chat",
-    "packs",
-    "catalog",
-    "domains",
-    "docs",
-    // The creation face is the one signed-in entry that earns a tab: it is
-    // where a creator spends their session (add-supply-studio-migration 1.6).
-    // 我的团队 (facet-owns-its-fleets 4.3) is the same kind of signed-in entry.
-    ...((user ? ["studio", "dashboards", "fleets", "rbac", "comm"] : []) as View[]),
+    ...((user ? ["infra", "studio", "dashboards", "fleets", "rbac", "comm"] : []) as View[]),
   ];
 
   // Author-only and admin-only surfaces live behind the account control
@@ -594,23 +893,34 @@ export function App() {
 
   return (
     <div className="flex flex-col h-full min-h-screen bg-background text-foreground">
+      <CopilotHost />
       <Whoami onUser={(u, enabled) => { setUser(u); setLoginEnabled(enabled); }} />
-      <header className="border-b border-border px-6 py-3 flex flex-wrap items-center justify-between gap-y-2">
-        <div className="flex flex-wrap items-center gap-3">
-          <SiteMark chars="谦" size="md" />
-          <span className="text-lg font-semibold">谦面 Facet</span>
-          {/* The entry row wraps: with task-named labels in five languages the
-              public entries plus 创作台 exceed a 390px viewport (es crosses it
-              first), and a non-wrapping row pushes the whole document wider
-              than the screen. Wrapping keeps every entry visible; a scrolling
-              strip would hide the ones that don't fit. */}
-          <nav className="ml-2 flex flex-wrap gap-2" data-testid="facet-tabs">
+      <header className="border-b border-border px-3 py-2.5 md:px-6 md:py-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 md:gap-3">
+          <button
+            type="button"
+            data-testid="facet-brand"
+            onClick={() => go("intro")}
+            className="flex shrink-0 items-center gap-2 rounded-md text-left md:gap-3"
+            title={t("facetShell.entries.intro")}
+          >
+            <SiteMark chars="谦" size="md" />
+            <span className="text-base font-semibold md:text-lg">谦面 Facet</span>
+          </button>
+          {/* Primary row carries local work surfaces only; cloud-facing pages
+              live in the cloud-guide menu on the right. Wrapping is kept for
+              narrow viewports and long translated labels. */}
+          <nav
+            ref={facetTabsRef}
+            className="flex w-full min-w-0 flex-nowrap items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:ml-2 md:w-auto md:flex-wrap md:gap-2 md:overflow-visible"
+            data-testid="facet-tabs"
+          >
             {tabs.map((id) => (
               <button
                 key={id}
                 onClick={() => go(id)}
                 aria-current={view === id ? "page" : undefined}
-                className={`px-3 py-1.5 text-sm font-medium border-b-2 transition-colors ${
+                className={`shrink-0 whitespace-nowrap px-2 py-1 text-sm font-medium border-b-2 transition-colors md:px-3 md:py-1.5 ${
                   view === id
                     ? "border-primary text-primary"
                     : "border-transparent text-muted-foreground hover:text-foreground"
@@ -621,7 +931,39 @@ export function App() {
             ))}
           </nav>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex max-w-full flex-wrap items-center gap-2 md:gap-3">
+          {cloudHasHelp && (
+            <button
+              type="button"
+              data-testid="facet-help-button"
+              aria-label={t("facetShell.entries.docs")}
+              title={t("facetShell.entries.docs")}
+              onClick={() => go("docs")}
+              className={`inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors ${
+                view === "docs"
+                  ? "border-primary/35 bg-primary/[0.06] text-primary"
+                  : "border-border text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <svg aria-hidden viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.3">
+                <path d="M3 3.5h7.5a2 2 0 0 1 2 2V12H5a2 2 0 0 1-2-2V3.5Z" strokeLinejoin="round" />
+                <path d="M5.5 6.5h5M5.5 9h3.5" strokeLinecap="round" />
+              </svg>
+            </button>
+          )}
+          {!cloudHidden && (
+            <CloudMenu
+              items={cloudMenuItems}
+              activeId={cloudMenuActive}
+              label={t("facetShell.cloudMenu.label")}
+              hint={t("facetShell.cloudMenu.hint")}
+              status={cloudStatus}
+              statusLabel={cloudStatusLabel}
+              providerName={cloudProviderName}
+              disabled={cloud.loading || cloudMenuItems.length === 0}
+              onSelect={go}
+            />
+          )}
           <LocaleSwitcher />
           {user ? (
             <AccountMenu
@@ -659,7 +1001,7 @@ export function App() {
           </Button>
         </div>
       )}
-      <main ref={scrollerRef} className="flex-1 overflow-auto p-6">
+      <main ref={scrollerRef} className={view === "chat" ? "min-h-0 flex-1 overflow-hidden p-0" : "flex-1 overflow-auto p-6"}>
         {/* key={view} resets the boundary when tabs switch: a contained
             failure never leaks into the next view (spec: facet-platform,
             tabs still work after a contained failure). */}
@@ -673,6 +1015,8 @@ export function App() {
           ) : (
             <>
           {view === "intro" && <EntryView signedIn={Boolean(user)} />}
+          {view === "legalTerms" && <LegalView docType="terms" />}
+          {view === "legalPrivacy" && <LegalView docType="privacy" />}
           {/* 对话面（conversation-multi-agent-ux 2.4）：同一 ChatPage，同 socket
               会话后端；未登录/无 provider 的失败态由该页按壹座口径给。 */}
           {view === "chat" && <ChatEntryView />}
@@ -720,7 +1064,21 @@ export function App() {
 
               {packsView === "mine" ? (
                 user ? (
-                  <MyPacksPanel />
+                  <div className="space-y-4" data-testid="facet-mypacks-with-cloud">
+                    <MyPacksPanel />
+                    {!cloudHidden && cloudViews.includes("packs") && (
+                      <CloudSourceCard
+                        views={cloudViews.map((id) => ({ id, label: t(`facetShell.entries.${id}`) }))}
+                        providerName={cloudProviderName}
+                        status={cloudStatus}
+                        statusLabel={cloudStatusLabel}
+                        title={t("facetShell.cloudMenu.sourceTitle")}
+                        hint={t("facetShell.cloudMenu.sourceHint")}
+                        marketLabel={t("facetShell.cloudMenu.sourceAction")}
+                        onOpen={go}
+                      />
+                    )}
+                  </div>
                 ) : (
                   // 托管面匿名深链不空白：子视图渲染登录引导，壳层其余部分正常。
                   <section
@@ -841,6 +1199,7 @@ export function App() {
             </Container>
           )}
           {view === "rbac" && <RbacView />}
+          {view === "infra" && <InfraView />}
           {view === "comm" && (
             <Container>
               <CommCenterPage refHref={(href) => (href.startsWith("/") ? `#${href}` : href)} />

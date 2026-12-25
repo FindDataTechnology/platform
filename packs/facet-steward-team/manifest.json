@@ -681,6 +681,20 @@
         "steward-duty": {
           "description": "Steward team duty runbook: read-only observation, structured reporting, incident diagnosis, escalation boundaries, and output shape."
         }
+      },
+      "toolkits": {
+        "memory": {
+          "title": "Memory ledger",
+          "description": "Shared memory and handoff ledger: query, read pages, write pages, take over and hand off"
+        },
+        "library": {
+          "title": "Knowledge base",
+          "description": "Knowledge base search and document reading"
+        },
+        "zhiyu": {
+          "title": "Zhiyu collaboration",
+          "description": "Zhiyu rooms, notifications and room-change proposals"
+        }
       }
     },
     "ja": {

@@ -9,6 +9,7 @@
 // 与后端 `schemaFromInterrupt` 的退化规则一致，两边不会各说一套。
 
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -30,27 +31,26 @@ export interface DecisionCardProps {
   seq: number;
 }
 
-const DEFAULT_APPROVE: DecisionSchema = { kind: "approve", approve: ["批准", "拒绝"] };
-
 const optLabel = (o: string | { value?: string; label?: string }): string =>
   typeof o === "string" ? o : o.label ?? o.value ?? "";
 const optValue = (o: string | { value?: string; label?: string }): string =>
   typeof o === "string" ? o : o.value ?? o.label ?? "";
 
 /** 已决时把答案显示成人话。老数据（无 answer）退化为 approve 的两个标签。 */
-function answerText(answer: unknown): string {
+function answerText(answer: unknown, sep = "、"): string {
   if (answer === undefined || answer === null) return "";
   if (typeof answer === "string") return answer;
-  if (Array.isArray(answer)) return answer.map(String).join("、");
+  if (Array.isArray(answer)) return answer.map(String).join(sep);
   const a = answer as { values?: unknown[]; text?: string; value?: unknown };
-  if (Array.isArray(a.values)) return a.values.map(String).join("、");
+  if (Array.isArray(a.values)) return a.values.map(String).join(sep);
   if (typeof a.text === "string") return a.text;
   if (a.value !== undefined) return String(a.value);
   return JSON.stringify(answer);
 }
 
 export function DecisionCard({ schema, prompt, answer, busy, error, onAnswer, seq }: DecisionCardProps) {
-  const shape = schema ?? DEFAULT_APPROVE;
+  const { t } = useTranslation();
+  const shape = schema ?? { kind: "approve" as const, approve: [t("zhiyuDecision.approve"), t("zhiyuDecision.reject")] };
   const settled = answer !== undefined && answer !== null;
   const [picked, setPicked] = useState<string[]>([]);
   const [text, setText] = useState("");
@@ -66,7 +66,7 @@ export function DecisionCard({ schema, prompt, answer, busy, error, onAnswer, se
       <div className="my-2 rounded-md border border-border/70 bg-muted/30 px-3 py-2 text-xs" data-testid={`zy-decision-${seq}`}>
         {head}
         <div className="mt-1 text-muted-foreground" data-testid={`zy-decision-answer-${seq}`}>
-          {answerText(answer)}
+          {answerText(answer, t("zhiyuDecision.listSep"))}
         </div>
       </div>
     );
@@ -126,10 +126,12 @@ export function DecisionCard({ schema, prompt, answer, busy, error, onAnswer, se
           <Button size="sm" className="h-7 px-2 text-xs" disabled={busy || tooFew}
             data-testid={`zy-choice-submit-${seq}`}
             onClick={() => onAnswer({ kind: "choice", values: picked })}>
-            提交
+            {t("zhiyuDecision.submit")}
           </Button>
           <span className="text-muted-foreground">
-            {shape.multiple ? `已选 ${picked.length}${shape.min > 1 ? ` / 至少 ${shape.min}` : ""}` : "选一项"}
+            {shape.multiple
+              ? `${picked.length === 1 ? t("zhiyuDecision.pickedOne") : t("zhiyuDecision.pickedMany", { count: picked.length })}${shape.min > 1 ? t("zhiyuDecision.atLeast", { min: shape.min }) : ""}`
+              : t("zhiyuDecision.pickOne")}
           </span>
           {error && <span className="text-status-failed" data-testid={`zy-decision-error-${seq}`}>{error}</span>}
         </div>
@@ -155,11 +157,11 @@ export function DecisionCard({ schema, prompt, answer, busy, error, onAnswer, se
         <Button size="sm" className="h-7 px-2 text-xs" disabled={busy || tooShort || tooLong}
           data-testid={`zy-text-submit-${seq}`}
           onClick={() => onAnswer({ kind: "text", text: text.trim() })}>
-          提交
+          {t("zhiyuDecision.submit")}
         </Button>
         <span className={tooLong ? "text-status-failed" : "text-muted-foreground"} data-testid={`zy-text-count-${seq}`}>
           {text.trim().length} / {shape.maxLength}
-          {shape.minLength > 0 ? `（至少 ${shape.minLength}）` : ""}
+          {shape.minLength > 0 ? t("zhiyuDecision.minHint", { min: shape.minLength }) : ""}
         </span>
         {error && <span className="text-status-failed" data-testid={`zy-decision-error-${seq}`}>{error}</span>}
       </div>

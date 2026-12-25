@@ -96,6 +96,7 @@ interface Props {
 const GLYPH_COMPONENTS: Record<NavGlyphId, typeof MessageSquare> = {
   "inbox": Inbox,
   "message-square": MessageSquare,
+  "folder": Folder,
   "kanban-square": KanbanSquare,
   "book-open": BookOpen,
   "folder-output": FolderOutput,
@@ -127,7 +128,7 @@ const navRoute = (slug: string) => `/${slug}`;
  */
 const COMM_NAV_ENTRY = {
   to: navRoute("comm"),
-  key: "交流中心",
+  key: "nav.comm",
   testId: "nav-comm",
   slug: "comm",
   icon: "headset" as NavGlyphId,
@@ -393,6 +394,16 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
     for (const p of projects) m.set(p.id, p.backingPath);
     return m;
   }, [projects]);
+  // Session counts beside each project row: the session list already carries
+  // project attribution, so the sidebar shows where work actually lives
+  // without a second API read.
+  const projectSessionCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const s of sessions) {
+      if (s.projectId) m.set(s.projectId, (m.get(s.projectId) ?? 0) + 1);
+    }
+    return m;
+  }, [sessions]);
   // Group expansion is three-state: explicit user choice wins, otherwise the
   // group holding the active session (or the current workspace) is open.
   const [userExpanded, setUserExpanded] = useState<Set<string>>(new Set());
@@ -404,39 +415,17 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
   // (add-projects-automation-flow) and the switch chain does the rest;
   // advanced mode keeps the raw absolute-path input for existing folders.
   const [wsPopoverOpen, setWsPopoverOpen] = useState(false);
-  const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [wsMode, setWsMode] = useState<"name" | "path">("name");
   const [wsDraft, setWsDraft] = useState("");
   const [wsError, setWsError] = useState<string | null>(null);
   const [wsBusy, setWsBusy] = useState(false);
   const wsPopoverRef = useRef<HTMLDivElement>(null);
-  const projectMenuRef = useRef<HTMLDivElement>(null);
 
   // The server bumps catalogVersion via `catalog_changed`; refetch the
   // switchable agent list so catalog/role edits appear live.
   useEffect(() => {
     if (catalogVersion > 0) send({ type: "list_agents" });
   }, [catalogVersion, send]);
-
-  // Dismiss the project switcher on outside click / Escape (same contract as
-  // the new-workspace popover above it).
-  useEffect(() => {
-    if (!projectMenuOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (projectMenuRef.current && !projectMenuRef.current.contains(e.target as Node)) {
-        setProjectMenuOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setProjectMenuOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [projectMenuOpen]);
 
   // Dismiss the new-workspace popover on outside click / Escape.
   useEffect(() => {
@@ -517,15 +506,18 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
         : DEFAULT_PROJECT
       : undefined;
 
-  // Which project the switcher states (web only). A live session's attribution
-  // wins; with none, the workspace the runtime is pointed at decides — that is
-  // the project a new session will be stamped with. Anything unknown reads as
-  // 默认项目 so the control never shows a dangling name.
+  // Which project the switcher states (web only). The runtime workspace wins
+  // when it names a project: switching project through set_workspace does not
+  // re-attribute an existing session's history, but it IS the project a new
+  // session will be stamped with and it is what the composer's project chip
+  // shows — the two must agree. With no path match, the live session's
+  // attribution is the fallback; anything unknown reads as 默认项目 so the
+  // control never shows a dangling name.
   const currentProjectId = useMemo(() => {
     if (IS_DESKTOP) return null;
-    if (activeKey) return activeKey;
     const byPath = projects.find((p) => p.backingPath && p.backingPath === currentWorkspace);
-    return byPath?.id ?? DEFAULT_PROJECT;
+    if (byPath) return byPath.id;
+    return activeKey ?? DEFAULT_PROJECT;
   }, [activeKey, projects, currentWorkspace]);
   const currentProjectName =
     currentProjectId && currentProjectId !== DEFAULT_PROJECT
@@ -745,6 +737,38 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
     };
     void fetchOpen();
     const timer = setInterval(fetchOpen, 60_000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [location.pathname]);
+
+  // ── Machine roster badge (multi-machine first-class IA) ────────────────────
+  // 「2/3 在线」 over the 机器 nav entry: the same /api/machines roster the
+  // machines console reads, light-polled with the other badges. It makes the
+  // paired multi-machine state visible right after login instead of hiding it
+  // inside a nav family. A failed read leaves the last count (no fake 0/0).
+  const [machineRoster, setMachineRoster] = useState<{ online: number; total: number } | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: location.pathname re-arms the poll on navigation — an intentional trigger, not a value this effect reads
+  useEffect(() => {
+    let alive = true;
+    const fetchMachines = async () => {
+      try {
+        const r = await fetch("/api/machines");
+        if (!r.ok) return;
+        const body = await r.json();
+        if (!alive || !Array.isArray(body?.machines)) return;
+        const total = body.machines.length as number;
+        const online = (body.machines as { health?: { silence?: string } }[]).filter(
+          (m) => m.health?.silence === "online",
+        ).length;
+        setMachineRoster({ online, total });
+      } catch {
+        /* an unreachable server keeps the last count */
+      }
+    };
+    void fetchMachines();
+    const timer = setInterval(fetchMachines, 60_000);
     return () => {
       alive = false;
       clearInterval(timer);
@@ -1013,16 +1037,41 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
         </div>
       </div>
 
+      {/* Doubao-style primary action: starting a new chat is the first thing a
+          logged-in user reaches for, so it sits above the nav instead of
+          hiding inside the project header. */}
+      <div className="px-2 pt-2">
+        <Button recipe="btn.outline.xs"
+          type="button"
+          onClick={() => {
+            setWsPopoverOpen(false);
+            navigate("/chat");
+            send({ type: "new_session" });
+            onNavigate?.();
+          }}
+          data-testid="new-chat-btn"
+          className="w-full"
+        >
+          {t("sidebar.new")}
+        </Button>
+      </div>
+
       {/* The nav region scrolls on its own: with thirteen entries and four
           families plus the build-family shortcuts, a tall viewport is not a
           given — and an unbounded region used to overflow over the session
           list and the footer (the settings button became unclickable). */}
-      {/* 14 entries + 4 family headers need ~580px after the row compaction
-          below. A 52% cap clipped SIX entries on a 781px-tall window (measured
-          2026-11-29 with the new glyphs) — the surfaces existed but were never
-          on screen. Leave the session region a floor instead of a percentage. */}
+      {/* The nav competes for height with the new-chat button (44px), the
+          project roster (~112-144px), the recent-session list (min 128px) and
+          the footer (~52px), so cap it at 100% - 24rem: on 900px that leaves
+          the full primary entries visible (chat/projects/machines/inbox/tasks)
+          and the remaining families scroll cleanly above the project section
+          instead of sliding underneath it. */}
       <div
-        className="flex max-h-[calc(100%-8rem)] min-h-0 shrink flex-col overflow-y-auto overscroll-contain p-2 [scrollbar-color:var(--color-border)_transparent] [scrollbar-width:thin]"
+        className="flex max-h-[calc(100%-24rem)] min-h-0 shrink flex-col overflow-y-auto overscroll-contain p-2 [scrollbar-color:var(--color-border)_transparent] [scrollbar-width:thin]"
+        style={{
+          maskImage: "linear-gradient(to bottom, black calc(100% - 18px), transparent)",
+          WebkitMaskImage: "linear-gradient(to bottom, black calc(100% - 18px), transparent)",
+        }}
         data-testid="nav-region"
       >
         {navRender.map((entry) => {
@@ -1084,6 +1133,15 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                     {zhiyuUnread}
                   </span>
                 ) : null}
+                {n.to === "/machines" && machineRoster ? (
+                  <span
+                    className="ml-auto rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
+                    data-testid="nav-machines-badge"
+                    title={t("sidebar.machinesOnline", machineRoster)}
+                  >
+                    {t("sidebar.machinesOnline", machineRoster)}
+                  </span>
+                ) : null}
               </NavLink>
             );
           };
@@ -1130,156 +1188,87 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
         })}
       </div>
 
-      {/* Workspaces section: header (which IS the project switcher) + grouped
-          session list. The switcher is the VISIBLE form of a container that used
-          to exist only as an implicit grouping key (project-container): it states
-          which project the next session belongs to, and selecting one only sets
-          that context — group membership stays fixed at a session's first turn
-          (sidebar-workspaces). */}
+      {/* 项目 section: a first-class concept, not a tiny truncated dropdown.
+          The roster is visible as rows (name + session count + active state);
+          clicking a row switches the runtime workspace through the same
+          set_workspace contract the composer uses. "全部项目" opens /projects;
+          "+" opens the name-first new-project popover. */}
       <div
-        className="flex min-h-[8rem] min-w-0 flex-1 flex-col overflow-hidden border-t border-border p-2"
-        data-testid="session-list-section"
+        className="relative shrink-0 border-t border-border px-2 pb-2 pt-2"
+        data-testid="sidebar-projects-section"
+        ref={wsPopoverRef}
       >
+        <div className="flex items-center justify-between gap-1 px-1 pb-1">
+          <span className="micro-label font-medium text-muted-foreground">{t("sidebar.workspaces")}</span>
+          <span className="flex items-center gap-0.5">
+            <Button recipe="btn.text.2xs"
+              type="button"
+              onClick={() => {
+                setWsPopoverOpen(false);
+                onNavigate?.();
+                navigate("/projects");
+              }}
+              data-testid="projects-all-link"
+              className="-my-1.5 inline-flex min-h-7 items-center"
+            >
+              {t("sidebar.allProjects")}
+            </Button>
+            <Button recipe="icon.sm"
+              type="button"
+              onClick={() => setWsPopoverOpen((o) => !o)}
+              aria-label={t("sidebar.newWorkspace")}
+              title={t("sidebar.newWorkspace")}
+              aria-haspopup="menu"
+              aria-expanded={wsPopoverOpen}
+              data-testid="workspace-new"
+            >
+              <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          </span>
+        </div>
         <div
-          ref={(el) => {
-            wsPopoverRef.current = el;
-            projectMenuRef.current = el;
-          }}
-          className="relative flex items-center justify-between px-1 pb-2 pt-1 text-xs font-semibold text-muted-foreground"
+          className="flex max-h-[6.5rem] flex-col gap-0.5 overflow-y-auto"
+          data-testid="sidebar-project-list"
         >
-          {searchOpen ? (
-            <div className="flex w-full items-center gap-1">
-              <Input recipe="field.xs"
-                autoFocus
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    setQuery("");
-                    setSearchOpen(false);
-                  }
-                }}
-                placeholder={t("sidebar.searchChats")}
-                aria-label={t("sidebar.searchChats")}
-                data-testid="workspace-search-input"
-              />
-              <Button recipe="icon.sm"
-                type="button"
-                onClick={() => {
-                  setQuery("");
-                  setSearchOpen(false);
-                }}
-                aria-label={t("sidebar.closeSearch")}
-                title={t("sidebar.closeSearch")}
-                data-testid="workspace-search-close"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </Button>
+          {projects.length === 0 ? (
+            <div className="px-2 py-1 text-xs text-muted-foreground" data-testid="sidebar-projects-empty">
+              {t("sidebar.noProjects")}
             </div>
           ) : (
-            <>
-              {IS_DESKTOP ? (
-                <div
-                  className="flex min-w-0 flex-1 items-center gap-1.5 text-xs"
-                  title={currentWorkspace || t("sidebar.defaultProject")}
-                  data-testid="project-switcher"
+            projects.map((p) => {
+              const active = p.id === currentProjectId;
+              const count = projectSessionCounts.get(p.id) ?? 0;
+              return (
+                <Button recipe="row.nav"
+                  key={p.id}
+                  type="button"
+                  data-testid={`project-row-${p.id}`}
+                  data-project-row={p.id}
+                  data-active={active ? "true" : "false"}
+                  state={active ? "current" : undefined}
+                  title={p.backingPath}
+                  onClick={() => {
+                    if (active) return;
+                    submitWorkspacePath(p.backingPath, () => undefined);
+                  }}
                 >
                   <Folder className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span className="truncate font-mono" data-testid="project-switcher-desktop">
-                    {currentWorkspace || t("sidebar.ungrouped")}
-                  </span>
-                </div>
-              ) : (
-                <div className="relative flex min-w-0 flex-1 items-center" data-testid="project-switcher">
-                  <Button recipe="row.head"
-                    type="button"
-                    data-testid="project-switcher-current"
-                    data-project={currentProjectId ?? DEFAULT_PROJECT}
-                    aria-haspopup="menu"
-                    aria-expanded={projectMenuOpen}
-                    onClick={() => setProjectMenuOpen((v) => !v)}
-                  >
-                    <span className="truncate" data-testid="project-switcher-label">
-                      {currentProjectName}
+                  <span className="truncate">{p.name}</span>
+                  {count > 0 && (
+                    <span className="ml-auto text-[11px] text-muted-foreground" data-testid={`project-row-count-${p.id}`}>
+                      {count}
                     </span>
-                    <ChevronDown className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  </Button>
-                  {projectMenuOpen ? (
-                    <div
-                      role="menu"
-                      data-testid="project-switcher-menu"
-                      className="absolute inset-x-0 top-full z-50 mt-1 overflow-hidden rounded-md border border-border bg-popover p-1 shadow-lg"
-                    >
-                      {[
-                        { id: DEFAULT_PROJECT, name: t("sidebar.defaultProject"), path: null as string | null },
-                        ...projects.map((p) => ({ id: p.id, name: p.name, path: p.backingPath })),
-                      ].map((option) => (
-                        <Button recipe="row.nav"
-                          key={option.id}
-                          type="button"
-                          role="menuitemradio"
-                          aria-checked={option.id === (currentProjectId ?? DEFAULT_PROJECT)}
-                          data-testid={`project-switcher-option-${option.id}`}
-                          onClick={() => {
-                            setProjectMenuOpen(false);
-                            if (!option.path) return; // 默认项目 is the read-time fallback, not a switch target
-                            if (option.path === currentWorkspace) return;
-                            submitWorkspacePath(option.path, () => undefined);
-                          }}
-                          state={option.id === (currentProjectId ?? DEFAULT_PROJECT) ? "current" : undefined}
-                        >
-                          <span className="truncate">{option.name}</span>
-                        </Button>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-              )}
-              <span className="flex shrink-0 items-center gap-1">
-                <Button recipe="icon.sm"
-                  type="button"
-                  onClick={() => {
-                    setWsPopoverOpen(false);
-                    setSearchOpen(true);
-                  }}
-                  aria-label={t("sidebar.searchChats")}
-                  title={t("sidebar.searchChats")}
-                  data-testid="workspace-search-toggle"
-                >
-                  <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
                 </Button>
-                <Button recipe="icon.sm"
-                  type="button"
-                  onClick={() => setWsPopoverOpen((o) => !o)}
-                  aria-label={t("sidebar.newWorkspace")}
-                  title={t("sidebar.newWorkspace")}
-                  aria-haspopup="menu"
-                  aria-expanded={wsPopoverOpen}
-                  data-testid="workspace-new"
-                >
-                  <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                </Button>
-                <Button recipe="btn.outline.xs"
-                  onClick={() => {
-                    setWsPopoverOpen(false);
-                    navigate("/chat");
-                    send({ type: "new_session" });
-                    onNavigate?.();
-                  }}
-                  data-testid="new-chat-btn"
-                >
-                  {t("sidebar.new")}
-                </Button>
-              </span>
-              {/* Anchored to the header row (not the trigger button) and spanning
-                  its width — a button-anchored, wider-than-the-rail popover gets
-                  clipped by the window's left edge. */}
+              );
+            })
+          )}
+        </div>
               {wsPopoverOpen && (
                 <div
                   role="menu"
                   data-testid="workspace-new-menu"
-                  className="absolute inset-x-0 top-full z-50 mt-1 overflow-hidden rounded-md border border-border bg-popover p-2 shadow-lg"
+                  className="absolute inset-x-0 bottom-full z-50 mb-1 overflow-hidden rounded-md border border-border bg-popover p-2 shadow-lg"
                 >
                   {wsMode === "name" ? (
                     <>
@@ -1392,6 +1381,75 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                   )}
                 </div>
               )}
+      </div>
+
+      {/* 最近 (recent sessions): its own header keeps the search affordance and
+          states the active project context. The 最近/按项目 segmented control
+          still lives inside the list region below. */}
+      <div
+        className="flex min-h-[8rem] min-w-0 flex-1 flex-col overflow-hidden border-t border-border p-2"
+        data-testid="session-list-section"
+      >
+        <div className="relative flex items-center justify-between gap-1 px-1 pb-2 pt-1 text-xs font-semibold text-muted-foreground">
+          {searchOpen ? (
+            <div className="flex w-full items-center gap-1">
+              <Input recipe="field.xs"
+                autoFocus
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setQuery("");
+                    setSearchOpen(false);
+                  }
+                }}
+                placeholder={t("sidebar.searchChats")}
+                aria-label={t("sidebar.searchChats")}
+                data-testid="workspace-search-input"
+              />
+              <Button recipe="icon.sm"
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  setSearchOpen(false);
+                }}
+                aria-label={t("sidebar.closeSearch")}
+                title={t("sidebar.closeSearch")}
+                data-testid="workspace-search-close"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          ) : (
+            <>
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate">{t("sidebar.recent")}</span>
+                {!IS_DESKTOP && (
+                  <span
+                    className="inline-flex min-w-0 items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[11px] font-normal text-muted-foreground"
+                    data-testid="current-project-chip"
+                    title={currentWorkspace || currentProjectName}
+                  >
+                    <Folder className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span className="truncate" data-testid="project-switcher-label">{currentProjectName}</span>
+                  </span>
+                )}
+              </span>
+              <span className="flex shrink-0 items-center gap-1">
+                <Button recipe="icon.sm"
+                  type="button"
+                  onClick={() => {
+                    setWsPopoverOpen(false);
+                    setSearchOpen(true);
+                  }}
+                  aria-label={t("sidebar.searchChats")}
+                  title={t("sidebar.searchChats")}
+                  data-testid="workspace-search-toggle"
+                >
+                  <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              </span>
             </>
           )}
         </div>

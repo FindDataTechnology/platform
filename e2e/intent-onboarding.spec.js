@@ -12,7 +12,7 @@ import { signSession } from "../server/session.js";
 // tests pin the shape, so a change there should be mirrored here deliberately
 // rather than silently re-derived.
 
-const SIMPLE_NAV = ["chat", "knowledge", "resources", "memory", "agents", "apps"];
+const SIMPLE_NAV = ["chat", "projects", "machines", "knowledge", "resources", "memory", "agents", "apps"];
 
 // Intent onboarding (openspec: intent-onboarding) — the first-run QUESTIONNAIRE
 // (distinct from e2e/onboarding.spec.js, which covers the three-step tour).

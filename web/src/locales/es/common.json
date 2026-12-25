@@ -55,7 +55,12 @@
         "mcpDescription": "Descripción (pista zh)",
         "mcpDescriptionEn": "Descripción (superposición en)"
       }
-    }
+    },
+    "listSeparator": ", ",
+    "labelValue": "{{label}}: {{value}}",
+    "withCount": "{{label}} ({{count}})",
+    "withDetail": "{{label}} ({{detail}})",
+    "parens": "({{text}})"
   },
   "nav": {
     "inbox": "Bandeja",
@@ -96,7 +101,9 @@
       "memory": "Preferencias y datos que se recuerdan entre sesiones"
     },
     "hide": "Ocultar navegación",
-    "recall": "Mostrar navegación"
+    "recall": "Mostrar navegación",
+    "projects": "Proyectos",
+    "comm": "Centro de comunicación"
   },
   "trace": {
     "title": "Traza",
@@ -176,7 +183,11 @@
     "recentShort": "Recientes",
     "projectShort": "Proyecto",
     "groupBy": "Agrupar chats por",
-    "hide": "Ocultar barra lateral"
+    "hide": "Ocultar barra lateral",
+    "recent": "Recientes",
+    "allProjects": "Todos los proyectos",
+    "noProjects": "Aún no hay proyectos",
+    "machinesOnline": "{{online}}/{{total}} en línea"
   },
   "modelsPage": {
     "title": "Modelos",
@@ -356,7 +367,18 @@
       "clusterLoading": "Cargando…",
       "clusterLoadHint": "Vincula este grupo a la sesión actual: cambia al primer miembro predeterminado; el fan-out va por tareas de grupo.",
       "workspaceAdvanced": "Avanzado",
-      "ctxOpen": "Detalle del contexto"
+      "ctxOpen": "Detalle del contexto",
+      "project": "Proyecto",
+      "projectPick": "Elige un proyecto para las próximas conversaciones",
+      "projectNone": "Sin proyecto",
+      "manageProjects": "Gestionar todos los proyectos",
+      "noProjectsHint": "Aún no hay proyectos",
+      "machines": "Máquinas",
+      "machinesCount": "{{online}}/{{total}} en línea",
+      "machinesNone": "Sin emparejar",
+      "machinesNote": "Las conversaciones se ejecutan en la nube; las máquinas emparejadas impulsan la sincronización del espacio de trabajo, los despliegues y las automatizaciones.",
+      "machinesEmpty": "Aún no hay máquinas emparejadas",
+      "manageMachines": "Gestionar máquinas"
     },
     "sending": "Enviando…",
     "voice": {
@@ -1241,7 +1263,12 @@
     "allowedSendersHint": "Solo estos remitentes pueden llegar a este bot. Déjalo vacío para permitir a todos.",
     "allowedSendersRequiredForTools": "Activar las herramientas requiere al menos un remitente permitido; de lo contrario el bot ejecutaría herramientas para cualquiera.",
     "senderBlocked_one": "{{count}} mensaje bloqueado por la lista de remitentes permitidos (último {{when}})",
-    "senderBlocked_other": "{{count}} mensajes bloqueados por la lista de remitentes permitidos (último {{when}})"
+    "senderBlocked_other": "{{count}} mensajes bloqueados por la lista de remitentes permitidos (último {{when}})",
+    "toolsOffReason": {
+      "ceiling_off": "Desactivado por el despliegue: el interruptor global de herramientas está apagado.",
+      "bot_switch_off": "El interruptor «Permitir llamadas a herramientas» de este bot está desactivado.",
+      "allowlist_empty": "Las herramientas requieren al menos un remitente permitido."
+    }
   },
   "assistant": {
     "name": "Asistente de {{brand}}",
@@ -1425,6 +1452,7 @@
       "loading": "Cargando…",
       "empty": "Aún no hay usuarios. Aparecerán aquí tras su primera visita.",
       "primaryLabel": "Rol principal",
+      "secondaryLabel": "Roles secundarios",
       "adminLabel": "Administrador"
     },
     "layout": {
@@ -1574,7 +1602,8 @@
           "title": "Clave del cliente",
           "subtitle": "La clave propia de la línea, emitida para este cliente",
           "declared": "Declarada",
-          "pending": "No lista"
+          "pending": "No lista",
+          "pendingLine": "{{line}} ({{pending}})"
         },
         "memberAssertion": {
           "title": "Delegación de miembro",
@@ -1600,6 +1629,35 @@
           "stale": "caducado",
           "missing": "no listo",
           "unknown": "desconocido"
+        },
+        "refName": {
+          "ciyuan-account": "Wanxing Ciyuan",
+          "registry": "Mercado de herramientas Facet",
+          "facet-market": "Mercado Facet (emparejamiento de dispositivos)",
+          "connector": "Wanxing Connector",
+          "connector-bindings": "Vinculaciones de conectores",
+          "chatwoot": "Mesa de soporte de Chatwoot",
+          "search": "Servicio de búsqueda",
+          "paper-trading": "Trading simulado de Wire",
+          "line-wire-customer": "Operaciones de Wire",
+          "line-lex": "Operaciones de Lex"
+        },
+        "refPurpose": {
+          "ciyuan-account": "Clave de cuenta para la vía de modelos y las herramientas de operación de Wanxing",
+          "registry": "Inicio de sesión en el mercado de herramientas para instalar herramientas y fuentes MCP del registro",
+          "facet-market": "Emparejamiento de dispositivo para el MCP del mercado Facet",
+          "connector": "Credenciales SaaS alojadas para habilitar las herramientas de conectores",
+          "connector-bindings": "Vinculaciones de cuenta por conector",
+          "chatwoot": "Token de tu propio inquilino de Chatwoot",
+          "search": "Credenciales de búsqueda web y conexión del servicio",
+          "paper-trading": "Token fdt_ para herramientas de trading simulado",
+          "line-wire-customer": "Credencial de pista propia para la línea Wire",
+          "line-lex": "Credencial de pista propia para la línea Lex"
+        },
+        "lineName": {
+          "wire": "Wire",
+          "wire-customer": "Wire",
+          "lex": "Lex"
         }
       }
     },
@@ -1763,6 +1821,7 @@
       "ledgerReversible": "Reversible hasta",
       "ledgerIrreversible": "Irreversible",
       "ledgerRevoked": "Revocada",
+      "ledgerRevokeHint": "Marca la acción como revocada; no se puede restaurar.",
       "revoke": "Revocar",
       "revoked": "Revocada",
       "revokeClosed": "Ventana de revocación cerrada",
@@ -2063,7 +2122,8 @@
         "interrupted": "interrumpido",
         "skipped": "omitido",
         "missed": "perdido"
-      }
+      },
+      "catchUp": "Catch-up"
     },
     "trigger": {
       "schedule": "Programada",
@@ -2282,7 +2342,8 @@
       "recruitment": "Reclutamiento",
       "mypacks": "Mis gráficos",
       "rbac": "Permisos",
-      "comm": "Centro de comunicación"
+      "comm": "Centro de comunicación",
+      "infra": "Infraestructura"
     },
     "account": {
       "menuLabel": "Cuenta",
@@ -2379,6 +2440,21 @@
         "invalid": "Proveedor incompleto o inválido: se requieren baseUrl, clave del modelo y nombre del modelo, y baseUrl debe ser una URL http(s).",
         "needLogin": "Guardar requiere una identidad iniciada: las sesiones alojadas se inician con tu cuenta."
       }
+    },
+    "cloudMenu": {
+      "label": "Nube",
+      "hint": "Suministro en la nube de solo lectura: introducción, mercado de agentes, catálogo y dominios. Se puede desactivar en local; la guía está en el botón de ayuda.",
+      "status": {
+        "connected": "Conectado",
+        "configured": "Configurado",
+        "unreachable": "Inaccesible",
+        "disabled": "Desactivado",
+        "unknown": "Sin comprobar",
+        "loading": "Comprobando"
+      },
+      "sourceTitle": "Fuente en la nube",
+      "sourceHint": "El mercado de agentes y el catálogo son fuentes de solo lectura en la nube. Las funciones locales no dependen de ellas.",
+      "sourceAction": "Abrir mercado de agentes"
     }
   },
   "facetFleets": {
@@ -2400,6 +2476,8 @@
       "groupEmpty": "ninguno",
       "verdict": "Veredicto",
       "missing": "Faltantes",
+      "recoveryBlockedNote": "las tarjetas blocked pueden volver a implementación o reencolarse en el lugar (wave sin cambios)",
+      "recoveryFailedNote": "las tarjetas failed no están en la lista permitida de tide requeue (solo blocked|cancelled); envía una instrucción de seguimiento o reenvía este change",
       "recovery": "Recuperación",
       "progress": "Progreso",
       "rework": "Pedir rework",
@@ -2547,7 +2625,22 @@
       "hubTideDesc": "Cola de atención, multiagente, olas, historias, actividad y plantilla",
       "hubReadError": "No se pudo leer el catálogo de tableros: {{reason}}",
       "hubPacksUnavailable": "Tableros de packs no disponibles: {{reason}}",
-      "hubPackBoardCount": "{{count}} paneles"
+      "hubPackBoardCount": "{{count}} paneles",
+      "hubLayerKnowledgeTitle": "Banco de trabajo de Knowledge",
+      "hubLayerKnowledgeDesc": "Páginas de conocimiento de la plataforma: búsqueda, inventario de páginas, salud del índice y revisión",
+      "hubLayerMemoryTitle": "Banco de trabajo de Memory",
+      "hubLayerMemoryDesc": "Páginas de memoria de la plataforma: entradas, niveles y confirmación de ascensos",
+      "hubLayerRbacTitle": "Permisos y decisiones",
+      "hubLayerRbacDesc": "Políticas, modo predeterminado, proyecciones de doble vista y registros de decisiones",
+      "hubLayerMcpTitle": "Catálogo MCP",
+      "hubLayerMcpDesc": "Servicios MCP visibles, fuentes, grupos requeridos y superficies de herramientas",
+      "hubLayerSkillsTitle": "Catálogo de Skills",
+      "hubLayerSkillsDesc": "Catálogo de skills, declaraciones de packs instalados y skills de extensión de la plataforma",
+      "hubLayerPacksTitle": "Mis packs",
+      "hubLayerPacksDesc": "Packs y toolkits instalados, declaraciones de tableros",
+      "hubLayerProviderKnowledge": "Knowledge",
+      "hubLayerProviderMemory": "Memory",
+      "hubLayerSource": "Infraestructura"
     },
     "rename": "Renombrar",
     "editConflict": "Este puesto se modificó en otro lugar. Contráelo y vuelve a abrirlo para editar (tu entrada no se guardó).",
@@ -3225,6 +3318,7 @@
       "uninstall": "Cancelar suscripción",
       "sourceBundle": "instalado sin conexión",
       "sourceBuiltin": "integrado en la plataforma",
+      "updateStateUnknown": "El mercado no está disponible; no se pueden comprobar actualizaciones.",
       "updateCount": "{{count}} actualización(es) disponible(s)",
       "updateAll": "Actualizar todo",
       "updatingProgress": "Actualizando {{done}}/{{total}}",
@@ -3697,17 +3791,17 @@
     "team": {
       "tab": "Estructura de equipo",
       "empty": "Este documento aún no tiene estructura de equipo (bloque fleet) — el grafo muestra el documento, solo lectura",
-      "readOnlyHint": "Grafo de solo lectura: los miembros se editan en las tarjetas de rol; las aristas de orquestación corresponden a blueprints/plantillas"
+      "readOnlyHint": "Grafo de solo lectura: los miembros se editan en las tarjetas de rol; las aristas de orquestación corresponden a documentos/plantillas"
     },
     "blueprint": {
-      "pick": "Abrir un borrador de blueprint…",
-      "new": "Nuevo blueprint",
-      "untitled": "Blueprint sin título",
-      "empty": "Abre un documento de la biblioteca o crea uno: el espacio sigue el orden real del servidor (validar → aprobar → fundir → prueba → firmar → re-sellar).",
+      "pick": "Abrir un borrador…",
+      "new": "Nuevo documento",
+      "untitled": "Documento sin título",
+      "empty": "Abre un documento de la biblioteca o crea uno. Valida, aprueba, publica en el mercado, ejecuta una prueba y firma para liberar.",
       "status": {
         "draft": "Borrador",
         "approved": "Aprobado",
-        "cast": "Fundido"
+        "cast": "Publicado"
       },
       "track": {
         "form": "Formulario",
@@ -3729,9 +3823,9 @@
       "trial": "Prueba",
       "trialReport": "Informe de prueba",
       "approve": "Aprobar",
-      "cast": "Fundir al mercado",
-      "castRef": "Fundido: pack {{packId}} v{{version}}",
-      "sign": "Firmar el informe de prueba (clave final)",
+      "cast": "Publicar en el mercado",
+      "castRef": "Publicado: {{packId}} v{{version}}",
+      "sign": "Firmar el informe de prueba (aprobación final)",
       "unsign": "Quitar firma",
       "savedValid": "Guardado, validación verde",
       "untitledAgent": "Agente sin título"
@@ -3760,7 +3854,12 @@
       "openFailed": "No se pudo abrir el documento",
       "forkMiss": "El documento de origen no es legible — mostrando la biblioteca",
       "approved": "Aprobado",
-      "castOk": "Fundido: paquete {{packId}} v{{version}}",
+      "castOk": "Publicado: {{packId}} v{{version}}",
+      "deployed": {
+        "lookupFailed": "Estado de despliegue no disponible",
+        "notDeployed": "Aún no desplegado",
+        "deployedTo": "Flotas desplegadas: {{count}} →"
+      },
       "signed": "Informe de prueba firmado",
       "trialGreen": "Prueba superada — aserciones en verde",
       "trialRed": "La prueba terminó con aserciones en rojo",
@@ -3770,11 +3869,11 @@
         "envelope": "Contorno"
       },
       "canvas": {
-        "empty": "Ningún documento abierto — elige uno en la biblioteca o crea uno nuevo."
+        "empty": "Nada abierto — elige un agente o equipo en la biblioteca o crea uno nuevo."
       },
       "emit": {
-        "section": "Destinos de emisión",
-        "needGreen": "La validación debe estar en verde antes de emitir"
+        "section": "Destinos de publicación",
+        "needGreen": "La validación debe pasar antes de publicar"
       },
       "castExits": {
         "section": "Siguientes pasos",
@@ -3801,37 +3900,39 @@
         "history": "(es) Revision history"
       },
       "library": {
-        "search": "Buscar documentos",
-        "empty": "Aún no hay documentos.",
-        "guideBlank": "Documento nuevo — en blanco, autoguardado al escribir.",
+        "search": "Buscar agentes y equipos",
+        "empty": "Aún no hay agentes ni equipos.",
+        "noMatches": "Ningún agente o equipo coincide con «{{query}}».",
+        "clearSearch": "Borrar búsqueda",
+        "guideBlank": "Nuevo agente — empieza en blanco y se autoguarda al escribir.",
         "guideAi": "Boceto con IA — describe el agente, revisa campo por campo y adopta lo que quieras.",
-        "guideMarket": "Duplicar del mercado — copia cualquier paquete instalado en un documento nuevo.",
+        "guideMarket": "Duplicar del mercado — copia cualquier paquete instalado en un nuevo agente o equipo.",
         "newAgent": "Nuevo agente",
         "newTeam": "Nuevo equipo",
         "starters": "Empezar de una plantilla oficial",
         "startersEmpty": "Aún no hay plantillas oficiales",
         "starterUnavailable": "Esa plantilla no está disponible",
-        "starterCreated": "Documento creado desde «{{name}}»"
+        "starterCreated": "Creado desde «{{name}}»"
       },
       "ribbon": {
         "stage": {
           "draft": "Borrador",
           "approve": "Aprobar",
-          "cast": "Fundir",
+          "cast": "Publicar",
           "trial": "Prueba",
           "sign": "Firmar",
-          "reseal": "Re-sellar"
+          "reseal": "Liberar"
         },
-        "reseal": "Re-sellar paquete",
+        "reseal": "Liberar versión final",
         "sign": "Firmar informe",
         "trialRunning": "Prueba en curso…"
       },
       "ribbonNeedGreen": "Primero corrige todos los errores de validación",
-      "ribbonOnlyApprover": "Solo quien aprobó puede fundir este documento",
-      "ribbonRecastNote": "Editaste después de fundir — volvió a borrador. El paquete del mercado conserva la última versión fundida hasta aprobar y fundir de nuevo.",
-      "ribbonCastRef": "Fundido al paquete del mercado. Ejecuta una prueba y firma el informe.",
+      "ribbonOnlyApprover": "Solo quien aprobó puede publicar este documento",
+      "ribbonRecastNote": "Editaste después de publicar — volvió a borrador. El paquete del mercado conserva la última versión publicada hasta aprobar y publicar de nuevo.",
+      "ribbonCastRef": "Publicado en el mercado. Ejecuta una prueba y firma el informe.",
       "ribbonSignStale": "El informe se volvió a ejecutar tras tu firma — la firma anterior ya no corresponde.",
-      "ribbonResealHint": "En verde, firmado y sin cambios desde la aprobación — re-sella para que el informe firmado llegue al paquete.",
+      "ribbonResealHint": "En verde, firmado y sin cambios desde la aprobación — libera la versión final para que el informe firmado llegue al paquete.",
       "validation": {
         "jump": "Ir al campo",
         "jumpMiss": "Ese campo no está en esta pantalla",
@@ -3855,7 +3956,7 @@
         "readHint": "Orquestación declarada (las posiciones solo viven en este navegador).",
         "emptyHint": "Aún no hay miembros: el grafo se dibuja desde la sección fleet.",
         "loading": "Cargando grafo…",
-        "rejected": "Fusión rechazada por la validación",
+        "rejected": "Publicación rechazada por la validación",
         "applied": "Orquestación fusionada en el documento"
       },
       "deployTeam": "Desplegar equipo",
@@ -4413,7 +4514,10 @@
       "action": "Iniciar una conversación"
     },
     "view": {
-      "dropped": "{{count}} bloque(s) ya no están disponibles (esta línea los retiró); el resto se muestra igual"
+      "dropped": "{{count}} bloque(s) ya no están disponibles (esta línea los retiró); el resto se muestra igual",
+      "summary": "{{count}} bloques ({{titles}}{{more}})",
+      "summaryMore": " etc.",
+      "emptySummary": "Vacío"
     }
   },
   "copilot": {
@@ -4468,7 +4572,8 @@
     },
     "field": {
       "source_urls": "URLs de fuentes públicas (una por línea)",
-      "public_data_asserted": "Confirmo que todas las fuentes anteriores son datos públicos"
+      "public_data_asserted": "Confirmo que todas las fuentes anteriores son datos públicos",
+      "listPlaceholder": "https://… (one per line)"
     }
   },
   "fleets": {
@@ -4679,7 +4784,9 @@
       "executed": "Ejecutado",
       "notExecuted": "Resuelto pero no ejecutado",
       "revoke": "Revocar",
-      "revoked": "Revocado"
+      "revoked": "Revocado",
+      "changesAndDiff": "Change summary and diff",
+      "verdictPrefix": "Verdict"
     },
     "tpl": {
       "awaitStart": "Equipo de agentes montado desde la plantilla (todo en pausa) — revisa y arranca",
@@ -5052,7 +5159,8 @@
       "allPosts": "Todos los puestos"
     },
     "searchPlaceholder": "Buscar equipos…",
-    "searchEmpty": "Ningún equipo coincide"
+    "searchEmpty": "Ningún equipo coincide",
+    "objectMissing": "This object no longer exists"
   },
   "facetCurate": {
     "loading": "Cargando…",
@@ -5353,7 +5461,11 @@
         "hint": "Di algo para empezar; @ un nombre de agente para llamarlo."
       },
       "activity": "Actividad · {{n}}",
-      "activityAbnormal": "con problemas"
+      "activityAbnormal": "con problemas",
+      "waitedLong": "(waited {{seconds}}s — upstream is slow, still waiting)",
+      "waited": "(waited {{seconds}}s)",
+      "speakFailed": "Playback failed",
+      "attachmentsPrefix": "(Adjuntos: {{names}})"
     },
     "invite": {
       "title": "Invitar a la sala",
@@ -5412,7 +5524,15 @@
       "linkRevoked": "Enlace de acceso revocado",
       "linkStatusOn": "Enlace actual: {{fp}} · creado el {{at}}",
       "linkStatusNone": "Aún no hay enlace de acceso",
-      "linkSecretHint": "La URL se muestra una sola vez. Solo se guarda una huella, así que un enlace perdido no se puede recuperar: cópialo ahora."
+      "linkSecretHint": "La URL se muestra una sola vez. Solo se guarda una huella, así que un enlace perdido no se puede recuperar: cópialo ahora.",
+      "copiedSnippet": "Snippet copied",
+      "copiedLink": "Link copied",
+      "copyFailed": "Copy failed — select and copy manually",
+      "allowlistUpdated": "Allowlist updated",
+      "secretRotated": "Site secret rotated (the old secret is void immediately)",
+      "legacyDeskBefore": "Existing helpdesk (Chatwoot) merchants can run both lanes in parallel: current conversations continue in ",
+      "legacyDeskLink": "Helpdesk",
+      "legacyDeskAfter": ", while new visitor conversations can start from this room's embed or join link; migrate in phases without interruption."
     },
     "event": {
       "member_joined": "{{name}} entró en la sala",
@@ -5851,7 +5971,14 @@
       "degraded": "No se pudo leer la declaración de memoria del pack.",
       "hint": "Los valores declarados provienen del manifest del pack instalado; los heredados y efectivos, del servicio de memoria.",
       "unexecutedList": "Aún sin ejecutar: {{keys}}"
-    }
+    },
+    "layerL0": "Observation",
+    "layerL1": "Notes / handoff",
+    "layerL2": "Facts / experience",
+    "promotedTitle": "Promoted to knowledge page",
+    "promotedExists": "(already exists)",
+    "promoteFailed": "Promotion failed",
+    "promoteToWiki": "Promote to knowledge page"
   },
   "blueprints": {
     "title": "Estudio de planos",
@@ -5995,6 +6122,47 @@
     },
     "recast": "Volver a publicar (informe verde)",
     "recastRepair": "Reconstruir (el paquete publicado ya no existe)"
+  },
+  "projectsPage": {
+    "title": "Proyectos",
+    "subtitle": "Un proyecto es un directorio de trabajo y un contenedor de contexto: las conversaciones, los documentos y las automatizaciones le pertenecen.",
+    "newProject": "Nuevo proyecto",
+    "newProjectPlaceholder": "Nombre del proyecto, p. ej. Informe trimestral",
+    "create": "Crear",
+    "creating": "Creando…",
+    "cancel": "Cancelar",
+    "nameRequired": "Introduce un nombre de proyecto",
+    "createFailed": "No se pudo crear el proyecto: {{message}}",
+    "createFailedShort": "No se pudo crear el proyecto",
+    "openInChat": "Abrir en el chat",
+    "current": "Proyecto actual",
+    "currentHint": "Las nuevas conversaciones usan el directorio de trabajo de este proyecto",
+    "sessionCount": "Chats",
+    "collectionCount": "Documentos",
+    "taskCount": "Tareas",
+    "cardCount": "Tarjetas",
+    "pendingSignOff": "{{count}} pendientes de firma",
+    "overviewPending": "Cargando…",
+    "overviewFailed": "No disponible",
+    "machineSummary": "{{online}}/{{total}} máquinas en línea",
+    "machineNone": "Aún no hay máquinas emparejadas",
+    "manageMachines": "Gestionar máquinas",
+    "emptyTitle": "Aún no hay proyectos",
+    "emptyHint": "Crea un proyecto para reunir chats, documentos y automatizaciones: cada proyecto tiene su propio directorio de trabajo.",
+    "loadFailed": "No se pudieron cargar los proyectos: {{message}}",
+    "loadFailedShort": "No se pudieron cargar los proyectos",
+    "summaryProjects": "Proyectos",
+    "summaryOnline": "Máquinas en línea",
+    "summarySessions": "Chats totales",
+    "summaryPending": "Pendientes de firma",
+    "openFailed": "No se pudo cambiar de proyecto, inténtalo de nuevo",
+    "rename": "Cambiar nombre",
+    "renamePlaceholder": "Nuevo nombre del proyecto",
+    "renameSave": "Guardar",
+    "renameSaving": "Guardando…",
+    "renameCancel": "Cancelar",
+    "renameFailed": "Error al cambiar el nombre: {{message}}",
+    "nameInvalid": "El nombre del proyecto no puede estar vacío. Usa letras, números, - y _."
   },
   "machines": {
     "title": "Máquinas",
@@ -6786,7 +6954,9 @@
       "unavailable": "La consola no está disponible temporalmente."
     },
     "team": {
-      "lastReport": "Último informe"
+      "lastReport": "Último informe",
+      "sourceRemoved": "Removed from source",
+      "originLocal": "Local"
     },
     "stream": {
       "noSummary": "Este informe no trae resumen."
@@ -6872,6 +7042,7 @@
     "title": "Evaluation scorecard",
     "unavailableTitle": "The verdict ledger is unavailable",
     "notDeployedHint": "The peer has not deployed this read surface; this is not \"no verdicts\". Retry, or fix BENCH_URL.",
+    "notConfigured": "Missing configuration: {{vars}}",
     "noObjectsTitle": "You have no objects to evaluate yet",
     "noObjectsHint": "Create a preset or a skill first — the ledger needs something to record.",
     "noVerdictsTitle": "You have {{owned}} object(s) but no verdicts yet",
@@ -6999,7 +7170,8 @@
     },
     "queue": {
       "label": "Profundidad de cola",
-      "unknown": "desconocida"
+      "unknown": "desconocida",
+      "depthLine": "Profundidad de cola: {{value}}"
     },
     "unscoped": "Hay {{count}} tarjeta(s) de otros usuarios que no se muestran.",
     "actions": {
@@ -7017,7 +7189,8 @@
       "cancelNoReturn": "Cancelado: devolver una tarjeta requiere un motivo",
       "overrridePrompt": "Nota de aceptación (la omisión se registra a tu nombre):",
       "returnPrompt": "Motivo de la devolución:",
-      "blocked": "Bloqueada por:"
+      "blocked": "Bloqueada por:",
+      "readWithDetail": "No se pudo leer el tablero: {{detail}}"
     },
     "blockedBy": "Bloqueada por {{names}}",
     "noReason": "No ejecutado (sin motivo registrado)",
@@ -7039,7 +7212,8 @@
       "commentPlaceholder": "Añadir un comentario (no mueve la tarjeta)",
       "commentSubmit": "Comentar",
       "acceptance": "Criterios de aceptación",
-      "noAcceptance": "Esta estación no declara criterios: la firma es manual."
+      "noAcceptance": "Esta estación no declara criterios: la firma es manual.",
+      "reassignedLine": "Reasignación: {{from}} → {{to}}"
     },
     "view": {
       "single": "Eje único",
@@ -7104,11 +7278,13 @@
       "collections": "Colecciones de documentos",
       "tasks": "Tareas",
       "cards": "Tarjetas",
-      "pendingSignOff": "Pendiente de aprobación"
+      "pendingSignOff": "Pendiente de aprobación",
+      "cell": "{{label}}: {{value}}"
     },
     "cost": {
       "unknown": "coste desconocido"
-    }
+    },
+    "withCount": "{{label}} ({{count}})"
   },
   "tideBoard": {
     "title": "Tablero de marea",
@@ -7683,7 +7859,8 @@
       "feedsConfirmDelete": "¿Eliminar esta entrada? Su id no se puede reutilizar.",
       "feedsLoadFailed": "Entradas no disponibles",
       "feedsKeyOnlyOnce": "Cópiala ahora: no se almacena y no se mostrará otra vez."
-    }
+    },
+    "graphTooLarge": "Graph too large ({{count}} nodes) — browse the list instead."
   },
   "legal": {
     "terms": {
@@ -7869,5 +8046,341 @@
     "capturedAt": "Capturado el",
     "companyAnchor": "Anclaje de entidad",
     "sourceTool": "Herramienta local"
+  },
+  "commCenter": {
+    "title": "Communication Center",
+    "subtitle": "Read view of agent_messages: inbox / topics / overdue / search; actions write back to the same ledger",
+    "updatedAt": "Updated {{stamp}}",
+    "notRead": "Not fetched yet",
+    "refresh": "Refresh",
+    "refreshing": "Loading…",
+    "loadingThread": "Loading thread…",
+    "threadError": "Failed to load thread",
+    "thread": "Thread",
+    "pickMessage": "Select a message to view its thread",
+    "pickMessageDesc": "The right pane shows the full thread, refs, and ack / reply / resolve.",
+    "emptyTitle": "No messages match",
+    "emptyDesc": "Try another view/address, or clear the search text; if the ledger has nothing, it really has nothing.",
+    "sending": "Sending…",
+    "sendReply": "Send reply",
+    "acking": "Acknowledging…",
+    "resolving": "Resolving…",
+    "resolveHint": "Resolve (the conclusion stays in the ledger; once resolved it can be promoted to memory)",
+    "terminal": "This message is in a terminal state ({{state}}) and is read-only.",
+    "conclusion": "Conclusion: ",
+    "col": {
+      "title": "Title"
+    },
+    "filter": {
+      "view": "View",
+      "address": "Address",
+      "state": "State",
+      "q": "Search",
+      "all": "All",
+      "addressPlaceholder": "role:tide-steward / user:owner / topic:ops.alerts",
+      "qPlaceholder": "Title or body substring"
+    },
+    "view": {
+      "inbox": "Inbox",
+      "topic": "Topics",
+      "overdue": "Overdue",
+      "search": "Search"
+    },
+    "form": {
+      "notice": "Notice",
+      "topic": "Topic",
+      "alert": "Alert",
+      "request": "Request",
+      "ask": "Question",
+      "handoff": "Handoff",
+      "delegate": "Delegate"
+    },
+    "state": {
+      "open": "Open",
+      "acked": "Acknowledged",
+      "answered": "Answered",
+      "resolved": "Resolved",
+      "expired": "Expired"
+    },
+    "priority": {
+      "urgent": "Urgent",
+      "high": "High",
+      "normal": "Normal",
+      "low": "Low"
+    },
+    "action": {
+      "ack": "Acknowledge",
+      "resolve": "Resolve",
+      "reply": "Reply"
+    },
+    "due": {
+      "lessMinute": "less than 1 min",
+      "minutes": "{{count}} min",
+      "hours": "{{count}} h",
+      "days": "{{count}} d",
+      "overdue": "Overdue {{duration}}",
+      "left": "{{duration}} left"
+    },
+    "clearFilters": "Borrar filtros"
+  },
+  "blueprintsPage": {
+    "title": "Product Blueprint · User Stories",
+    "subtitle": "Story-level acceptance: who wants what, value, criteria, and evidence",
+    "col": {
+      "story": "Story",
+      "triple": "Triple (as / want / so that)",
+      "status": "Status",
+      "changes": "Linked changes",
+      "evidence": "Evidence"
+    },
+    "tampered": " (manually edited)",
+    "missingEvidence": " · {{count}} missing evidence",
+    "unrated": "unrated",
+    "kpi": {
+      "totalLabel": "Total stories",
+      "totalHint": "user_stories in the blueprint",
+      "verifiedLabel": "verified ratio",
+      "verifiedHint": "{{verified}} / {{total}}: all linked changes have gate pass and every scenario has evidence",
+      "blockedLabel": "blocked",
+      "blockedHint": "a linked change gate is red"
+    },
+    "filter": {
+      "status": "Status",
+      "role": "Role",
+      "domain": "Domain",
+      "all": "All"
+    },
+    "snapshot": "Snapshot {{at}} · Blueprint {{blueprint}}",
+    "emptyFiltered": "No stories match the filters",
+    "notConnected": "Not connected",
+    "notConnectedDesc": "No story board snapshot has been published yet. Run tide blueprint board --out web/public/blueprint-board.json to generate one.",
+    "loadFailed": "Failed to load story board: {{error}}",
+    "unknownError": "unknown error",
+    "empty": "No user stories in the blueprint yet"
+  },
+  "officeDocs": {
+    "title": "Office documents",
+    "newSheet": "New spreadsheet",
+    "newDoc": "New document",
+    "newDeck": "New presentation",
+    "promptTitle": "Document title",
+    "defaultSheetTitle": "New spreadsheet",
+    "defaultDocTitle": "New document",
+    "defaultDeckTitle": "New presentation",
+    "approved": "Approved, document rev={{rev}}",
+    "rejected": "Rejected, document unchanged",
+    "exportNotConnected": "Export not connected: {{error}}",
+    "dependencyMissing": "dependency not installed",
+    "exportDescription": "Export description generated ({{description}} → hand off to library packaging)",
+    "xlsxDownloaded": ".xlsx downloaded",
+    "noDocuments": "No documents yet",
+    "selectOrCreate": "Select a document on the left, or create a new one.",
+    "aiPropose": "AI changes",
+    "export": "Export",
+    "aiProposalTitle": "AI-proposed changes",
+    "staleNote": "The document changed before your review; approval will replay against the latest version",
+    "approve": "Approve",
+    "reject": "Reject",
+    "docEmpty": "Empty document",
+    "sheetEmpty": "Empty sheet",
+    "sheetTooBig": "Sheet too large ({{rows}}×{{cols}}); view it in the editor.",
+    "deckEmpty": "Empty presentation",
+    "deckPage": "Page {{page}}",
+    "deckPageImage": "Page {{page}} image {{index}}",
+    "unknownElement": "Unknown element",
+    "deckAddFirst": "Add first slide",
+    "deckAddSlide": "Add slide",
+    "deckAddText": "Add text box",
+    "deckRemoveElement": "Remove element",
+    "deckSelected": "Selected: page {{page}} · {{type}}",
+    "deckClickToEdit": "Click an element to edit",
+    "deckRemoveSlide": "Remove slide",
+    "deckDefaultText": "Double-click to edit text",
+    "demo": {
+      "itemName": "Item",
+      "unitPrice": "Unit price",
+      "mineralWater": "Mineral water",
+      "aiTitle": "AI-generated title",
+      "aiBody": "This is AI-drafted body text for your review.",
+      "aiFirstSlide": "AI-generated first slide"
+    }
+  },
+  "recruitmentPage": {
+    "title": "Recruitment applications · local tool",
+    "notWired": "The cloud application bridge endpoint is not wired yet (takes effect after recruitment-local-executor §1-§6 ships); you can inspect pairing and device status here.",
+    "noJobs": "No imported jobs yet.",
+    "deviceNonePrefix": "Aún no hay un ejecutor local vinculado. Haz clic en «Connect local» en la nube para generar un código de emparejamiento y luego ejecuta ",
+    "deviceNoneSuffix": " en esta máquina.",
+    "deviceTitle": "Ejecutor local",
+    "deviceOnline": "En línea",
+    "deviceOffline": "Sin conexión",
+    "deviceId": "Dispositivo",
+    "lastHeartbeat": "Último latido",
+    "toolVersion": "Versión de la herramienta",
+    "todayCount": "Envíos de hoy",
+    "revokeDevice": "Revocar dispositivo"
+  },
+  "knowledgeWorkspace": {
+    "loadFailed": "Failed to load knowledge base",
+    "exportFailed": "Export failed",
+    "importDone": "Import complete",
+    "importSummary": "Added {{imported}} · skipped {{skipped}}",
+    "importRejected": "Import rejected",
+    "importFailed": "Import failed",
+    "openFailed": "Failed to open",
+    "saved": "Saved",
+    "savedDesc": "{{id}} · {{trust}}",
+    "saveFailed": "Save failed",
+    "reviewed": "Reviewed",
+    "reviewedDesc": "Trust tier: {{trust}}",
+    "reviewFailed": "Review failed",
+    "createFailed": "Create failed",
+    "linkFailed": "Link failed",
+    "deleteFailed": "Delete failed",
+    "runFailed": "Run failed",
+    "renameFailed": "Rename failed",
+    "shared": "Shared with team",
+    "sharedDesc": "{{id}} · {{status}}",
+    "unchanged": "Unchanged",
+    "published": "Published",
+    "shareFailed": "Share failed",
+    "unshared": "Sharing cancelled",
+    "unshareFailed": "Failed to cancel sharing",
+    "renamePromptTitle": "New page path (without .md)",
+    "graphUnavailable": "Graph unavailable; returning to list",
+    "title": "Knowledge pages",
+    "subtitle": "Markdown is the source of truth; trust is computed from generation/review events, and agent edits invalidate human review.",
+    "map": "Map",
+    "graph": "Graph",
+    "export": "Export",
+    "import": "Import",
+    "refresh": "Refresh",
+    "spacePlaceholder": "Group (optional)",
+    "newTitlePlaceholder": "New page title",
+    "newPage": "New page",
+    "graphLoading": "Loading graph…",
+    "onlyReview": "Needs review only ({{count}})",
+    "expired": " · expired",
+    "noPages": "No knowledge pages yet. You can create one on the right.",
+    "healthUnavailable": "Health unavailable: {{error}} (page reads may still work)",
+    "health": "Health",
+    "healthSummary": "{{pages}} pages · {{errors}} errors · {{warnings}} warnings",
+    "pickTitle": "Select a knowledge page to start",
+    "pickHint": "Knowledge pages are structured team pages: one concept per page, written in Markdown, with links between pages. You can also distill one from a document in the library, or create a blank page now.",
+    "fromDocs": "Create from document",
+    "blankPage": "Create blank page",
+    "generatedBy": "Generated {{by}}",
+    "verifiedBy": " · Reviewed {{by}}",
+    "staleSuffix": " · Expired",
+    "save": "Save",
+    "approve": "Approve",
+    "rename": "Rename",
+    "shareTeam": "Share with team",
+    "unshare": "Cancel sharing",
+    "startChat": "Start chat",
+    "delete": "Delete",
+    "attestedTitle": "Attested computation",
+    "latest": " · Latest={{verdict}}",
+    "computeMissing": "Computation id is not in the registry",
+    "choose": "Choose…",
+    "runVerify": "Run and verify",
+    "labelTitle": "Title",
+    "labelType": "Type",
+    "labelStatus": "Status",
+    "labelStale": "Stale at (stale_after)",
+    "labelSuperseded": "Superseded by (superseded_by)",
+    "labelDescription": "Description",
+    "labelBody": "Body (Markdown; links use [text](/path.md))",
+    "labelPreview": "Preview",
+    "pageMissing": "This page does not exist yet",
+    "backlinks": "Backlinks",
+    "none": "None",
+    "linkPlaceholder": "Link to a page path, e.g. decisions/refund",
+    "addLink": "Add link",
+    "deleteTitle": "Delete knowledge page",
+    "deleteDesc": "Delete {{id}}? The file will be removed from the bundle.",
+    "cancel": "Cancel",
+    "renameStubTitle": "Keep a redirect page at the old id?",
+    "renameStubDesc": "The old id “{{from}}” will keep a deprecated redirect page.",
+    "keep": "Keep",
+    "doNotKeep": "Do not keep",
+    "rootGroup": "(root)",
+    "trust": {
+      "humanReviewed": "Human reviewed",
+      "machineConfirmed": "Machine confirmed",
+      "unverified": "Unverified"
+    },
+    "status": {
+      "draft": "Draft",
+      "stable": "Stable",
+      "deprecated": "Deprecated"
+    }
+  },
+  "zhiyuEmbed": {
+    "sessionMissing": "This conversation does not exist or has been taken down",
+    "cannotEnter": "Unable to enter conversation ({{status}})",
+    "rateLimited": "You're sending messages a bit fast — please slow down and try again",
+    "ended": "This conversation has ended",
+    "sendFailedStatus": "Send failed ({{status}})",
+    "sendFailedNetwork": "Send failed — check your network and try again",
+    "defaultTitle": "Reception chat",
+    "defaultBanner": "You are a guest; the duty concierge is hosting this conversation",
+    "me": "Me",
+    "onBehalf": "{{display}} (attending on behalf of {{onBehalfOf}})",
+    "guest": "Guest",
+    "reception": "Concierge",
+    "answering": "Responding",
+    "thinking": "Thinking",
+    "waitedLong": "(waited {{seconds}}s — still thinking, hang tight)",
+    "waited": "(waited {{seconds}}s)",
+    "facadeSuffix": "(concierge)",
+    "composerPlaceholder": "Type a message… mention @concierge directly, or upload a file",
+    "send": "Send",
+    "endedFooter": "This conversation has ended — thanks for stopping by",
+    "poweredBy": "Powered by Yizuo · Wanxing Zhiyu",
+    "uploadTitle": "Send this file to the conversation?",
+    "uploadDesc": "Files you upload are visible to everyone in this conversation; the host covers speech transcription costs.",
+    "uploadConfirm": "Agree and upload",
+    "cancel": "Cancel"
+  },
+  "zhiyuDecision": {
+    "approve": "Approve",
+    "reject": "Reject",
+    "approved": "Approved",
+    "rejected": "Rejected",
+    "submit": "Submit",
+    "pickedOne": "1 selected",
+    "pickedMany": "{{count}} selected",
+    "atLeast": " / at least {{min}}",
+    "pickOne": "Pick one",
+    "minHint": "(min {{min}})",
+    "listSep": ", "
+  },
+  "recruitmentApply": {
+    "ariaLabel": "Confirm application",
+    "title": "Confirm application · runs on local tool",
+    "job": "Job",
+    "company": "Company",
+    "source": "Source",
+    "tool": "Tool",
+    "resume": "Resume",
+    "answers": "Answers",
+    "colon": ": ",
+    "riskAck": "I understand the account risk and confirm this application.",
+    "cancel": "Cancel",
+    "confirm": "Confirm application"
+  },
+  "recruitmentJobCard": {
+    "apply": "Apply",
+    "offlineBefore": "Local executor is offline. Start it first:",
+    "offlineAfter": "then come back to apply.",
+    "writeDisabled": "Write applications are not enabled for your account yet; contact an administrator to enable them.",
+    "sourceDisabled": "The local tool for this source is not enabled, so applications are unavailable."
+  },
+  "recruitmentResult": {
+    "nextStep": "Next step: ",
+    "errorCode": "Error code: ",
+    "verifiedApplied": "Verified: applied",
+    "verifiedNotApplied": "Verified: not applied"
   }
 }

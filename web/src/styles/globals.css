@@ -422,3 +422,10 @@
   }
 }
 
+
+/* Touch targets: @xyflow/react defaults its controls to 26px; keep the same
+   visual language while meeting the 28px minimum on touch screens. */
+.react-flow__controls .react-flow__controls-button {
+  width: 28px;
+  height: 28px;
+}

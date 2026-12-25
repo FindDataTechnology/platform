@@ -978,7 +978,7 @@ function PackDraftEditor({
                 <p className="text-xs text-muted-foreground" data-testid={`pack-skill-files-${i}`}>
                   {t("packs.editor.skillFiles", {
                     count: Object.keys(entry.value.files).length,
-                    paths: Object.keys(entry.value.files).slice(0, 4).join("、"),
+                    paths: Object.keys(entry.value.files).slice(0, 4).join(t("common.listSeparator")),
                   })}
                   {Object.keys(entry.value.files).length > 4 ? " …" : ""}
                 </p>
@@ -1362,7 +1362,7 @@ function PackDraftEditor({
                     if (!sk.name) return null;
                     return (
                       <div key={entry.key} className="grid gap-2 md:grid-cols-2">
-                        <p className="min-w-0 break-words text-xs text-muted-foreground">{sk.name}：{sk.description || "—"}</p>
+                        <p className="min-w-0 break-words text-xs text-muted-foreground">{t("common.labelValue", { label: sk.name, value: sk.description || "—" })}</p>
                         <Input id={`pack-en-skill-${i}`} value={enTrack.skills[sk.name] ?? ""} onChange={(e) => setEnTrack((x) => ({ ...x, skills: { ...x.skills, [sk.name as string]: e.target.value } }))} />
                       </div>
                     );
@@ -1379,7 +1379,7 @@ function PackDraftEditor({
                     if (!ag.id) return null;
                     return (
                       <div key={entry.key} className="grid gap-2 md:grid-cols-2">
-                        <p className="min-w-0 break-words text-xs text-muted-foreground">{ag.id}：{ag.name || "—"}</p>
+                        <p className="min-w-0 break-words text-xs text-muted-foreground">{t("common.labelValue", { label: ag.id, value: ag.name || "—" })}</p>
                         <Input id={`pack-en-agent-${i}`} value={enTrack.agents[ag.id] ?? ""} onChange={(e) => setEnTrack((x) => ({ ...x, agents: { ...x.agents, [ag.id as string]: e.target.value } }))} />
                       </div>
                     );

@@ -53,30 +53,36 @@ test("one pack's multiple toolkits all appear with stable keys and selected serv
   const res = call({ db });
   assert.equal(res.statusCode, 200);
   assert.equal(res.headers["Cache-Control"], "no-store");
-  assert.deepEqual(res.body.toolkits.map((t) => t.key), ["pack:domain-pack:research", "pack:domain-pack:publish"]);
-  assert.deepEqual(res.body.toolkits.map((t) => t.toolkitId), ["research", "publish"]);
-  assert.equal(res.body.toolkits[0].title, "调研工具包");
-  assert.equal(res.body.toolkits[0].packName, "Domain Pack");
-  assert.deepEqual(res.body.toolkits[0].mcpServers, [
+  const packToolkits = res.body.toolkits.filter((t) => t.source === "pack");
+  assert.deepEqual(packToolkits.map((t) => t.key), ["pack:domain-pack:research", "pack:domain-pack:publish"]);
+  assert.deepEqual(packToolkits.map((t) => t.toolkitId), ["research", "publish"]);
+  assert.equal(packToolkits[0].title, "调研工具包");
+  assert.equal(packToolkits[0].packName, "Domain Pack");
+  assert.deepEqual(packToolkits[0].mcpServers, [
     { registryName: "fd-info", allowTools: null },
     { registryName: "fd-memory", allowTools: ["memory_query"] },
   ]);
+  const layerToolkits = res.body.toolkits.filter((t) => t.source === "layer");
+  assert.ok(layerToolkits.some((t) => t.key === "layer:memory:memory-recall"));
+  assert.ok(layerToolkits.some((t) => t.key === "layer:knowledge:knowledge-read"));
   assert.equal(packToolkitEntries(PACKS).length, 2);
 });
 
-test("store not ready → ok true with empty list and store reason", () => {
+test("store not ready → platform layer toolkits still listed, pack list empty, store reason honest", () => {
   const db = { isDbReady: () => false, listInstalledPacks: () => { throw new Error("should not call"); } };
   const res = call({ db });
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body.toolkits, []);
+  assert.equal(res.body.toolkits.filter((t) => t.source === "layer").length, 3);
+  assert.equal(res.body.toolkits.filter((t) => t.source === "pack").length, 0);
   assert.deepEqual(res.body.store, { ready: false, reason: "store_not_ready" });
 });
 
-test("read failure → ok true with error reason, details bounded", () => {
+test("read failure → ok true with error reason, platform layer toolkits intact, details bounded", () => {
   const db = { isDbReady: () => true, listInstalledPacks: () => { throw new Error("disk I/O error"); } };
   const res = call({ db });
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body.toolkits, []);
+  assert.equal(res.body.toolkits.filter((t) => t.source === "pack").length, 0);
+  assert.equal(res.body.toolkits.filter((t) => t.source === "layer").length, 3);
   assert.equal(res.body.error?.reason, "installed_packs_unreadable");
   assert.equal(typeof res.body.error?.detail, "string");
 });

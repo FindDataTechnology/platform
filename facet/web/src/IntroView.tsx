@@ -146,7 +146,7 @@ export function ProductIntroSection({ signedIn = false }: { signedIn?: boolean }
       <CreationPathSection signedIn={signedIn} />
 
       <a
-        className="inline-block text-xs text-muted-foreground underline hover:text-foreground"
+        className="inline-flex min-h-7 items-center text-xs text-muted-foreground underline hover:text-foreground"
         href={lineUrl}
         target="_blank"
         rel="noopener noreferrer"

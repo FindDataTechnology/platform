@@ -43,6 +43,23 @@ const DEFAULT_PROMPTS: { key: string; icon: LucideIcon }[] = [
 
 const FOCUSED_ICONS: LucideIcon[] = [Wand2, Sparkles, PenLine, Database];
 
+// Recent-chat timestamps follow the active UI locale instead of the browser
+// default (which rendered `12/25/2026, 9:10:00 AM` inside the zh-CN UI).
+function formatRecentTime(value: string | number | undefined, locale: string): string | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return undefined;
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleString(locale || undefined, {
+    ...(sameYear ? {} : { year: "numeric" as const }),
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+}
+
 interface Props {
   // Prefill the composer with a suggested prompt (ChatPage owns the draft so
   // it survives the welcome → in-session branch swap).
@@ -55,7 +72,7 @@ interface Props {
 }
 
 export function ChatWelcome({ onPrefill, send, domainId }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const sessions = useChatStore((s) => s.sessions);
   const currentModel = useChatStore((s) => s.currentModel);
@@ -150,12 +167,6 @@ export function ChatWelcome({ onPrefill, send, domainId }: Props) {
             items={cards}
             onPrefill={onPrefill}
           />
-          {/* The build door (add-team-building-first-run): a secondary entry BELOW
-              the suggested prompts (first-run-onboarding sequencing) — it never
-              displaces the 4 prompt cards, and it hides while the questionnaire
-              or the first-result guidance owns the surface. Clicking a choice
-              switches the expert and prefills; nothing installs or starts. */}
-          {showDoor ? <TeamBuildingDoor onPrefill={onPrefill} send={send} /> : null}
         </>
       }
       recents={
@@ -166,8 +177,44 @@ export function ChatWelcome({ onPrefill, send, domainId }: Props) {
             onOpen={(id) => send({ type: "switch_session", id })}
             viewAllLabel={t("chat.welcome.viewAll")}
             viewLessLabel={t("chat.welcome.viewLess")}
+            formatDate={(value) => formatRecentTime(value, i18n.language)}
           />
         ) : null
+      }
+      secondary={
+        /* First-run surfaces sit BELOW the prompt list and recents (Doubao-
+           style chat-first ordering): the first screen after login is the
+           conversation surface. They remain one-at-a-time — the questionnaire
+           or, at `provisioned`, the guidance — with the observation card as
+           the start-here fork. Replayed guidance is handled above so an
+           explicit help-center request is never buried. */
+        <>
+          {/* The build door (add-team-building-first-run): a secondary entry BELOW
+              reports + recents (first-run-onboarding sequencing) — it never
+              displaces the 4 prompt cards, and it hides while the questionnaire
+              or the first-result guidance owns the surface. Clicking a choice
+              switches the expert and prefills; nothing installs or starts. */}
+          {showDoor ? <TeamBuildingDoor onPrefill={onPrefill} send={send} /> : null}
+          {domainMode || replay ? null : (
+            <IntentOnboarding
+              stage={stage}
+              readyRoles={readyRoles}
+              profile={profile}
+              onStageChange={advance}
+              onActiveChange={setQuestionnaireActive}
+              onProvisioned={() => void advance("provisioned")}
+            />
+          )}
+          {showGuidance && !replay ? (
+            <FirstResultGuidance
+              mode="provisioned"
+              onDone={() => {
+                void advance("done");
+              }}
+            />
+          ) : null}
+          {showFirstRun ? <FirstRunCard onPrefill={onPrefill} send={send} /> : null}
+        </>
       }
       primaryAction={
         /* Footer: model + agent */
@@ -204,37 +251,20 @@ export function ChatWelcome({ onPrefill, send, domainId }: Props) {
           The server stage is the only switch; local markers never decide.
           A help-center replay (explicit user request) takes the surface. */}
       {domainMode ? <DomainGuide domainId={domainId as string} onPrefill={onPrefill} showSolutionLink /> : null}
-      {domainMode || replay ? null : (
-        <IntentOnboarding
-          stage={stage}
-          readyRoles={readyRoles}
-          profile={profile}
-          onStageChange={advance}
-          onActiveChange={setQuestionnaireActive}
-          onProvisioned={() => void advance("provisioned")}
-        />
-      )}
-      {showGuidance ? (
+      {replay ? (
         <FirstResultGuidance
-          mode={replay ? "replay" : "provisioned"}
+          mode="replay"
           onDone={() => {
-            if (replay) {
-              setReplay(false);
-            } else {
-              void advance("done");
-            }
+            setReplay(false);
           }}
         />
       ) : null}
 
-      {/* First-run observation card — the "first agent" reads real state and
-          offers a start-here fork (reuses set_agent/prefill, nothing installs). */}
-      {showFirstRun ? <FirstRunCard onPrefill={onPrefill} send={send} /> : null}
-
       {/* The unified assistant picker (simplify-chat-and-agents-ia): who
           this conversation runs with — standard, pack roles, clusters, and
           the user's own experts in one selector. Nothing to choose renders
-          nothing. */}
+          nothing. It sits above the prompts because the prompt set follows
+          the selected expert. */}
       <AssistantPicker send={send} variant="welcome" />
     </Welcome>
   );

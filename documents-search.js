@@ -592,6 +592,10 @@ export const SEMANTIC_DISCLOSURE_TEXT =
   "开启后，本资料库的文档切块文本将被发送到部署配置的嵌入通道（外部服务）以生成检索向量。" +
   "文档原件与正文仍保存在本机；关闭后不再发送，但已生成的向量会保留以避免重复计费。";
 
+export const SEMANTIC_DISCLOSURE_TEXT_EN =
+  "When enabled, this library's document chunk text is sent to the deployment's configured embedding lane (an external service) to generate retrieval vectors. " +
+  "Originals and body text stay on this machine; turning it off stops further sends, but existing vectors are kept to avoid duplicate billing.";
+
 // Full state for the settings surface, including WHY it cannot be enabled.
 export function semanticOptInState(env = process.env) {
   const rung = semanticRungStatus(env);
@@ -605,6 +609,7 @@ export function semanticOptInState(env = process.env) {
     model: rung.model || null,
     dimensions: rung.dimensions || null,
     disclosure: SEMANTIC_DISCLOSURE_TEXT,
+    disclosureEn: SEMANTIC_DISCLOSURE_TEXT_EN,
     acknowledgedAt: disclosure || null,
     // An unconfigured lane must be reported as unavailable, never as "off and
     // you can turn it on whenever".
@@ -612,6 +617,11 @@ export function semanticOptInState(env = process.env) {
       ? "嵌入通道未配置（LIBRARY_EMBED_BASE_URL / MODEL），无法开启"
       : !rung.enabled
         ? "部署未启用语义档（LIBRARY_SEMANTIC_RUNG=on）"
+        : null,
+    blockingReasonEn: !rung.configured
+      ? "Embedding lane is not configured (LIBRARY_EMBED_BASE_URL / MODEL); semantic retrieval cannot be enabled"
+      : !rung.enabled
+        ? "Semantic retrieval is disabled in this deployment (LIBRARY_SEMANTIC_RUNG=on)"
         : null,
   };
 }

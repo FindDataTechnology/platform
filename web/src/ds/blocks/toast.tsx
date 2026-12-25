@@ -97,7 +97,7 @@ export function ToastV2Host({ closeLabel }: ToastV2HostProps) {
       role="region"
       aria-live="polite"
       data-testid="toast-v2-host"
-      className="pointer-events-none fixed bottom-6 left-1/2 z-[70] flex w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 flex-col gap-2"
+      className="pointer-events-none fixed bottom-[calc(1.5rem+var(--facet-copilot-safe-bottom,0px))] left-1/2 z-[70] flex w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 flex-col gap-2"
     >
       {visible.map((t) => (
         <div
@@ -128,7 +128,7 @@ export function ToastV2Host({ closeLabel }: ToastV2HostProps) {
               type="button"
               aria-label={closeLabel}
               onClick={() => dismissToast(t.id)}
-              className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>

@@ -8,9 +8,14 @@ import {
   buildOutcomeContinuePrompt,
   buildOutcomesDigest,
   buildRuleReviewLedger,
+  contextUsageLevel,
+  contextUsagePercent,
+  findAcpConfigOption,
   formatOutcomeCosts,
   parseSseBuffer,
   streamAcpTurn,
+  updateAcpSessionConfig,
+  updateAcpSessionContext,
 } from "./acp-chat-client.ts";
 
 // 账本时间以本地时区渲染（outcomeDigestTime 用 getFullYear/getHours），CI 跑 UTC、
@@ -579,4 +584,60 @@ test("published rules: ledger groups them separately with publication info and d
   const staleLedger = buildRuleReviewLedger([stalePub], { scopeLabel: "本次对话" });
   assert.match(staleLedger, /共 1 项规则产出：已发布（生效中） 0 · 待确认 1/);
   assert.match(staleLedger, /发布：上一版本生效中 · owner@local/);
+});
+
+test("findAcpConfigOption resolves ACP-reported model and thought_level options without fabrication", () => {
+  const options = [
+    { id: "model", name: "Model", category: "model", currentValue: "sonnet", options: [{ value: "sonnet", name: "Sonnet" }, { value: "opus", name: "Opus" }] },
+    { id: "reasoning_effort", name: "Reasoning effort", category: "thought_level", currentValue: "high", options: [{ value: "low", name: "Low" }, { value: "high", name: "High" }] },
+  ];
+  assert.equal(findAcpConfigOption(options, "model")?.currentValue, "sonnet");
+  assert.equal(findAcpConfigOption(options, "thought_level")?.id, "reasoning_effort");
+  assert.equal(findAcpConfigOption(options, "reasoning_effort")?.options.length, 2);
+  assert.equal(findAcpConfigOption([], "model"), null);
+  assert.equal(findAcpConfigOption(null, "thought_level"), null);
+});
+
+test("contextUsagePercent/contextUsageLevel report thresholds and reject missing values", () => {
+  assert.equal(contextUsagePercent({ used: 7400, size: 10000 }), 74);
+  assert.equal(contextUsageLevel({ used: 7400, size: 10000 }), "normal");
+  assert.equal(contextUsagePercent({ used: 7500, size: 10000 }), 75);
+  assert.equal(contextUsageLevel({ used: 7500, size: 10000 }), "warn");
+  assert.equal(contextUsagePercent({ used: 9000, size: 10000 }), 90);
+  assert.equal(contextUsageLevel({ used: 9000, size: 10000 }), "danger");
+  assert.equal(contextUsagePercent({ used: 12000, size: 10000 }), 100);
+  assert.equal(contextUsagePercent(null), null);
+  assert.equal(contextUsageLevel({ used: null, size: 10000 }), null);
+  assert.equal(contextUsagePercent({ used: 10, size: 0 }), null);
+});
+
+test("updateAcpSessionConfig/updateAcpSessionContext POST to session routes", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), method: init?.method, body: init?.body });
+    const isConfig = String(url).endsWith("/config");
+    return new Response(
+      JSON.stringify(
+        isConfig
+          ? { id: "s 1", model: "opus", effort: "high", configOptions: [], agentInfo: null, modes: null }
+          : { id: "s 1", contextControls: { injectPublishedRules: false } },
+      ),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  };
+  try {
+    const config = await updateAcpSessionConfig("s 1", { configId: "model", value: "opus" });
+    assert.equal(config.model, "opus");
+    assert.equal(calls[0].url, "/api/acp-chat/sessions/s%201/config");
+    assert.equal(calls[0].method, "POST");
+    assert.deepEqual(JSON.parse(calls[0].body), { configId: "model", value: "opus" });
+
+    const context = await updateAcpSessionContext("s 1", { injectPublishedRules: false });
+    assert.equal(context.contextControls.injectPublishedRules, false);
+    assert.equal(calls[1].url, "/api/acp-chat/sessions/s%201/context");
+    assert.deepEqual(JSON.parse(calls[1].body), { injectPublishedRules: false });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

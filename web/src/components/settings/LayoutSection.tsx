@@ -66,17 +66,11 @@ const NAV_LABEL_KEYS: Record<string, string> = {
   blueprints: "nav.blueprints",
 };
 
-// Board labels for the landing pickers: the zh product names the boards'
-// adapters already carry, so an operator reads 识律 not `lex`.
-const BOARD_LABELS: Record<string, string> = {
-  facet: "谦面",
-  wanxing: "萬星",
-  wire: "柏讯",
-  lex: "识律",
-};
-
 export function LayoutSection() {
   const { t } = useTranslation();
+  // Board names ride the same localized brand nouns as the App Center
+  // (appCenter.line.*.name); unknown/deployment-only ids fall back to the slug.
+  const boardLabel = (line: string) => t(`appCenter.line.${line}.name`, { defaultValue: line });
   const [config, setConfig] = useState<LayoutConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -124,7 +118,7 @@ export function LayoutSection() {
 
   if (loading || !config) {
     return (
-      <div className="flex flex-col gap-4" data-testid="layout-section">
+      <div className="flex flex-col gap-4 p-4 md:p-6" data-testid="layout-section">
         {loading ? (
           <LoadingState type="card" label={t("settings.layout.loading")} testId="layout-loading" />
         ) : (
@@ -195,7 +189,7 @@ export function LayoutSection() {
           ))}
           {BOARD_LINES.map((line) => (
             <option key={`board-${line}`} value={`/boards/${line}`}>
-              {t("settings.layout.landingBoard", { line: BOARD_LABELS[line] ?? line })}
+              {t("settings.layout.landingBoard", { line: boardLabel(line) })}
             </option>
           ))}
         </Select>
@@ -204,7 +198,7 @@ export function LayoutSection() {
   ];
 
   return (
-    <div className="space-y-6" data-testid="layout-section">
+    <div className="space-y-6 p-4 md:p-6" data-testid="layout-section">
       <p className="text-sm text-muted-foreground">{t("settings.layout.intro")}</p>
       {error ? (
         <p className="text-sm text-destructive" data-testid="layout-error">
@@ -268,7 +262,7 @@ export function LayoutSection() {
           ))}
           {BOARD_LINES.map((line) => (
             <option key={`board-${line}`} value={`/boards/${line}`}>
-              {t("settings.layout.landingBoard", { line: BOARD_LABELS[line] ?? line })}
+              {t("settings.layout.landingBoard", { line: boardLabel(line) })}
             </option>
           ))}
         </Select>

@@ -314,6 +314,7 @@ export function MasterDetail<T>({
             icon={<Icon name="close" size={13} />}
             onClick={closeDetail}
             testId={testId ? `${testId}-close` : undefined}
+            style={{ width: 28, height: 28 }}
           />
         </div>
       </header>

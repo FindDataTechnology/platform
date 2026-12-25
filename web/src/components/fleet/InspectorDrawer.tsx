@@ -23,7 +23,7 @@ import { useFleetStore } from "@/store/fleet-store";
 import type { CanvasTraffic } from "@/components/fleet/FleetCanvas";
 import { BotPlatformIcon } from "@/components/bots/BotPlatformIcons";
 import { useChatStore } from "@platform/core";
-import { fetchVoiceCatalog, type VoiceCatalog } from "@/lib/voice";
+import { fetchVoiceCatalog, voiceEntryLabel, type VoiceCatalog } from "@/lib/voice";
 import { objectUrl } from "@/lib/object-links";
 import { ObjectSummary } from "@/components/fleet/ObjectSummary";
 import { EXECUTE_HARNESS_IDS } from "@/lib/harness-catalog";
@@ -685,7 +685,7 @@ export function MemberInspector({
                 <option value="">{t("fleets.inspector.voiceInherit")}</option>
                 {(voiceCatalog?.entries ?? []).map((e) => (
                   <option key={`${e.model}|${e.voice}`} value={`${e.model}|${e.voice}`}>
-                    {e.label} · {e.protocol}
+                    {voiceEntryLabel(e, locale)} · {e.protocol}
                   </option>
                 ))}
               </Select>

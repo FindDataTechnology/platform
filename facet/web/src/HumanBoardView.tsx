@@ -20,7 +20,7 @@
 // Deep links: `#/fleets` = attention, `#/fleets?view=stories|activity`. The tab
 // clicks write the hash; App.tsx derives the view and passes it down.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -31,6 +31,7 @@ import { ThreadInbox } from "./ThreadInbox";
 import type { AgentSessionLane } from "./multi-agent-model.ts";
 import { sessionTimelineOf, type TimelineEntry, type TaskEventRow } from "./session-timeline.ts";
 import { StatusPill } from "@/components/ui/status-pill";
+import { lt } from "./local-i18n";
 
 export type FleetView = "attention" | "agents" | "lanes" | "stories" | "activity" | "config" | "evidence";
 
@@ -358,6 +359,18 @@ export function HumanBoardView({ view = "attention", basePath = "#/fleets" }: { 
   const [result, setResult] = useState<ActionResult | null>(null);
   const [rolePrefs, setRolePrefs] = useState<RolePrefsResponse | null>(null);
   const [rolePrefsErr, setRolePrefsErr] = useState<string | null>(null);
+  const tabsRef = useRef<HTMLDivElement | null>(null);
+
+  // Narrow viewports keep the board tabs on one scrollable line; make sure the
+  // selected face is in view when the hash changes (deep links included).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-center the selected tab when the hash changes (read from the DOM)
+  useEffect(() => {
+    const nav = tabsRef.current;
+    const active = nav?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!nav || !active || nav.scrollWidth <= nav.clientWidth) return;
+    const left = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+    nav.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
+  }, [view]);
   // 客户证据视图（GET /api/tide/evidence-bundles + /api/tide/evidence-bundle）：
   // 只展示服务端投影后的客户安全视图，不在前端读取内部 manifest。
   const [evidenceList, setEvidenceList] = useState<EvidenceBundlesResponse | null>(null);
@@ -625,7 +638,12 @@ export function HumanBoardView({ view = "attention", basePath = "#/fleets" }: { 
 
   return (
     <section className="space-y-3" data-testid="facet-human-board">
-      <div role="tablist" className="flex flex-wrap items-center gap-1" data-testid="facet-human-board-tabs">
+      <div
+        ref={tabsRef}
+        role="tablist"
+        className="flex flex-nowrap items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        data-testid="facet-human-board-tabs"
+      >
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -634,7 +652,7 @@ export function HumanBoardView({ view = "attention", basePath = "#/fleets" }: { 
             aria-selected={view === tab.id}
             onClick={() => goto(tab.id)}
             data-testid={`facet-human-board-tab-${tab.id}`}
-            className={`rounded-md px-3 py-1.5 text-sm transition-colors ${
+            className={`shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-sm transition-colors ${
               view === tab.id ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:bg-muted/60"
             }`}
           >
@@ -730,7 +748,7 @@ export function HumanBoardView({ view = "attention", basePath = "#/fleets" }: { 
                       {entry.type === "segment" ? (
                         <span className="font-mono">{entry.sessionId}</span>
                       ) : (
-                        <span className="rounded bg-muted px-1.5 py-0.5 font-medium">{entry.label}</span>
+                        <span className="rounded bg-muted px-1.5 py-0.5 font-medium">{lt(entry.label)}</span>
                       )}
                     </li>
                   ))}
@@ -809,7 +827,10 @@ export function HumanBoardView({ view = "attention", basePath = "#/fleets" }: { 
                           ) : null}
                           {item.recovery?.note ? (
                             <p className="mt-1 text-[11px] text-muted-foreground">
-                              {t("facetFleets.humanBoard.recovery")}: {item.recovery.note}
+                              {t("facetFleets.humanBoard.recovery")}:{" "}
+                              {item.status === "blocked"
+                                ? t("facetFleets.humanBoard.recoveryBlockedNote", { defaultValue: item.recovery.note })
+                                : t("facetFleets.humanBoard.recoveryFailedNote", { defaultValue: item.recovery.note })}
                             </p>
                           ) : null}
                           {(item.evidence?.length ?? 0) > 0 ? (

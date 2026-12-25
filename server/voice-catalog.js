@@ -55,7 +55,8 @@ export function validateEntry(raw, index = 0) {
   const voice = typeof raw.voice === "string" ? raw.voice.trim() : "";
   if (!voice) return { ok: false, error: `${where}: voice is required` };
   const label = typeof raw.label === "string" && raw.label.trim() ? raw.label.trim() : `${model}:${voice}`;
-  return { ok: true, entry: { protocol, model, voice, label } };
+  const labelEn = typeof raw.label_en === "string" && raw.label_en.trim() ? raw.label_en.trim() : undefined;
+  return { ok: true, entry: { protocol, model, voice, label, ...(labelEn ? { label_en: labelEn } : {}) } };
 }
 
 /** Validate a whole catalog document. Returns `{ok, catalog}` or `{ok:false, error}`. */

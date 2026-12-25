@@ -235,7 +235,7 @@ export function ControlDeck({
                     <Button size="sm" variant="outline" disabled={widgetBusy} onClick={() => void widgetAction("patch")}>
                       {t("zhiyu.widget.saveAllowlist")}
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => void copyText(`<script src="${location.origin}/zhiyu/widget.js" data-room="${widgetIssued?.token ?? ""}" async></script>`, "已复制 snippet")}>
+                    <Button size="sm" variant="outline" onClick={() => void copyText(`<script src="${location.origin}/zhiyu/widget.js" data-room="${widgetIssued?.token ?? ""}" async></script>`, t("zhiyu.widget.copiedSnippet"))}>
                       {t("zhiyu.widget.copySnippet")}
                     </Button>
                     <Button size="sm" variant="outline" disabled={widgetBusy} onClick={() => void widgetAction("rotate-secret")}>
@@ -267,7 +267,7 @@ export function ControlDeck({
                   {t("zhiyu.widget.makeLink")}
                 </Button>
                 {shareUrl && (
-                  <Button variant="bare" type="button" className="truncate text-xs text-primary hover:underline" onClick={() => void copyText(shareUrl, "链接已复制")}>
+                  <Button variant="bare" type="button" className="truncate text-xs text-primary hover:underline" onClick={() => void copyText(shareUrl, t("zhiyu.widget.copiedLink"))}>
                     {shareUrl}
                   </Button>
                 )}
@@ -275,9 +275,9 @@ export function ControlDeck({
               <p className="text-xs text-muted-foreground">{t("zhiyu.widget.linkSecretHint")}</p>
               {widgetNote && <p className="text-xs text-muted-foreground">{widgetNote}</p>}
               <p className="border-t pt-3 text-xs text-muted-foreground">
-                老客服台（Chatwoot）商家两条线可并行：既有会话继续走{" "}
-                <a className="text-primary hover:underline" href="/external/crm-desk/sso">客服台</a>
-                ，新接待访客可从本房间的嵌入或进房链接起线，分期迁移互不打断。
+                {t("zhiyu.widget.legacyDeskBefore")}{" "}
+                <a className="text-primary hover:underline" href="/external/crm-desk/sso">{t("zhiyu.widget.legacyDeskLink")}</a>
+                {t("zhiyu.widget.legacyDeskAfter")}
               </p>
             </div>
           </div>
@@ -355,13 +355,26 @@ export function ControlDeck({
                 )}
                 {summonResult && (
                   <div className="mt-1.5 space-y-0.5 text-xs" data-testid="zy-fleet-summon-result">
-                    {summonResult.map((r) => (
-                      <div key={r.ref} className={r.ok ? "text-primary" : "text-destructive"}>
-                        {r.ok ? "✓" : "✗"} {r.ref}
-                        {r.admitted ? `：${t("zhiyu.fleet.admitted")}` : r.already ? `：${t("zhiyu.fleet.alreadySeated")}` : r.ok ? `：${t("zhiyu.fleet.pendingAccept")}` : ""}
-                        {r.error ? `：${r.error}` : ""}
-                      </div>
-                    ))}
+                    {summonResult.map((r) => {
+                      const status = [
+                        r.admitted
+                          ? t("zhiyu.fleet.admitted")
+                          : r.already
+                            ? t("zhiyu.fleet.alreadySeated")
+                            : r.ok
+                              ? t("zhiyu.fleet.pendingAccept")
+                              : "",
+                        r.error ?? "",
+                      ]
+                        .filter(Boolean)
+                        .join(t("common.listSeparator"));
+                      return (
+                        <div key={r.ref} className={r.ok ? "text-primary" : "text-destructive"}>
+                          {r.ok ? "✓" : "✗"}{" "}
+                          {status ? t("common.labelValue", { label: r.ref, value: status }) : r.ref}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>

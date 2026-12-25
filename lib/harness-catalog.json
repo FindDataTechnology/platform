@@ -409,6 +409,9 @@
         "names": [
           "opencode"
         ],
+        "acpArgs": [
+          "acp"
+        ],
         "layout": "instructions-file",
         "capabilities": {
           "liveModelSwitch": true,

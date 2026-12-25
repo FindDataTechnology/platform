@@ -39,3 +39,23 @@ export function shouldMountWanxingCopilot(
   if (path === "/login") return false;
   return true;
 }
+
+/**
+ * 收起态的萬星 iframe 不是「一枚圆钮」，而是一块透明的 420×80（窄屏 100vw×80）
+ * 文档：除右下角圆钮外的整片区域都会吃掉点击。收起态高度上限（loader 收起 = 80px，
+ * 展开 = 420×640）。
+ */
+export const COPILOT_COLLAPSED_MAX_HEIGHT = 84;
+
+/** 萬星 iframe 是否处于收起态（决定是否把可交互区裁到右下角圆钮）。 */
+export function isCopilotFrameCollapsed(height: number): boolean {
+  return height > 0 && height <= COPILOT_COLLAPSED_MAX_HEIGHT;
+}
+
+/**
+ * 模态层打开时副驾必须让位：萬星 iframe 的 z-index 是 2147483000，高于应用里
+ * 任何 dialog / sheet，不隐藏就会盖在模态右下角上（移动端设置、机器详情等）。
+ */
+export function shouldShowWanxingCopilot(mount: boolean, modalOpen: boolean): boolean {
+  return mount && !modalOpen;
+}

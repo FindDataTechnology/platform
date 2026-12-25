@@ -1,0 +1,206 @@
+# 产品蓝图：harness-context-control（多 Harness 适配 · 模型真实可控 · 上下文透明可控）
+#
+# 依据（写文件前逐条复核，2026-12-25）：
+# - 用户 2026-12-25 原话：「harness的适配、展示和模型选择、上下文控制等我们这块必须加强啊」。
+# - 现状实测：
+#   · opencode 在 catalog 中声明 adapter=acp、names=["opencode"]，但没有 acpArgs；
+#     localAcpSpawnSpec 直接拉起 `opencode` TUI，initialize 永不返回（假安装可用）。
+#   · claude-code / codex 的 `session/new` 已返回真实 configOptions（模型/思考力度等），
+#     opencode / doubao 同样可能返回 models/configOptions，但 facet 后端只把
+#     capabilities 存进 record，没有保存 agentInfo / configOptions / modes；
+#     `/harnesses` 的 models 仍是静态 MODEL_HINTS（claude-sonnet-4-5 等，和真实选项对不上）。
+#   · 前端修改模型/思考会直接清空当前会话另起新对话（handleModelChange → clearToDraft），
+#     没有走 ACP `session/set_config_option`，与 catalog 声明的 liveModelSwitch 不符。
+#   · 上下文只看得到一条「上下文 used / size cost」pill，没有百分比/阈值告警/详情面板，
+#     不能控制已发布规则是否自动注入，也没有回合级上下文注入记录与模型归属。
+#
+# 落地 change：openspec/changes/facet-harness-context-control。
+schema: product-blueprint/v1
+version: 3
+updated: 2026-12-25
+
+vision: >-
+  Facet 的 ACP 对话面对任意已安装的 Harness 都能真正跑起来、把真实能力摊开给用户看：
+  用哪家 Harness、什么版本、支持哪些模型和思考力度，全部来自 Agent 自己的 ACP 握手而不是静态猜；
+  用户可以在同一会话里实时切换模型/思考力度而不丢上下文，也能随时看清上下文用量、
+  控制哪些内容被注入、在上下文快满之前主动压缩或新开上下文。
+
+problem: >-
+  Facet #/chat 已经能连多种 ACP Harness，但「能连」还停留在最小握手：
+  Harness 适配层对子命令入口缺少约束（opencode 装着却起不来），握手返回的 agentInfo、
+  configOptions、modes 被丢弃；模型下拉展示的是过期静态提示，切模型只能另起新会话；
+  上下文只显示 token 数字，没有占比、告警、注入内容说明或任何手动控制。
+  结果是用户既不知道自己连的是哪个版本、有哪些真实模型可选，也管不住上下文里塞了什么、快满时该怎么办。
+
+outcomes:
+  - id: O1
+    text: 每个已安装的 ACP Harness 都能被正确拉起；入口子命令/参数由 catalog 声明并有测试钉住，不再出现「已安装但起不来」
+  - id: O2
+    text: 会话握手捕获并持久化 agentInfo / configOptions / modes，Harness 展示与模型/思考选项来自真实 ACP 返回，并缓存供下一次草稿选择
+  - id: O3
+    text: 同一会话内可实时切换模型与思考力度（session/set_config_option），对话历史和上下文不丢；草稿选择在会话启动时生效；不支持时明确报错而不是静默新开
+  - id: O4
+    text: 上下文用量可读：used/size/百分比/成本/更新时间与阈值状态，回合级记录所用模型与注入上下文（规则/文件引用/附件）
+  - id: O5
+    text: 上下文可控：可查看上下文详情、按会话开关已发布规则自动注入、在 Harness 提供 compact 命令时一键压缩，或保留配置新开上下文
+  - id: O6
+    text: 上下文可检查、可被智能体读取：每轮真实发送给 Harness 的 ACP prompt、逐轮上下文、Harness 申报能力与 token 用量可在一处查看，并通过 JSON/Markdown 接口被智能体直接读取
+
+roles:
+  - id: r-owner
+    name: 对话工作主人
+    wants: 清楚知道当前用的是什么 Harness/版本/模型，能在不丢对话的情况下换模型，并能看见和控制上下文
+  - id: r-agent
+    name: 智能体
+    wants: 通过标准 ACP 协议接收 config 变更与上下文内容，不被客户端伪能力误导
+  - id: r-operator
+    name: 审核与运维者
+    wants: 能核验 Harness 确已按 catalog 启动、模型切换真实生效、上下文注入可开关且可追溯
+
+out_of_scope:
+  - 不修改 ACP 协议本身；只消费 ACP 的 session/new configOptions、session/set_config_option 与 config_option_update
+  - 不做跨 Harness 的统一模型重写/映射（模型值以各 Harness 自己上报的选项为准，不编造别家模型）
+  - 不做计费/预算控制，只展示 Harness 上报的 cost 与 token
+  - 不做上下文自动摘要/自研压缩算法；压缩只调用 Harness 自己通过 availableCommands 提供的 compact 命令
+  - 不新增 Harness 安装器；是否已安装仍由本机 entrypoint 探测决定
+
+uses:
+  domains: []
+  components:
+    - DataTable
+
+user_stories:
+  - id: us-acp-harness-adaptation
+    title: 已安装的 ACP Harness 都能被正确拉起，握手元数据不再丢弃
+    as_a: r-operator
+    i_want: catalog 为需要子命令的 Harness 声明 acpArgs（如 opencode acp），握手时保存 agentInfo / configOptions / modes 并刷新本机能力缓存
+    so_that: 不会出现「显示已安装但连不上」的假可用，后续展示与选择都有真实 ACP 数据可依
+    status: ready
+    roles: [r-operator, r-agent]
+    domains: []
+    links:
+      changes: [facet-harness-context-control]
+    acceptance:
+      - id: A1
+        given: 本机安装了 opencode，harness catalog 的 opencode 记录声明 adapter=acp
+        when: localAcpSpawnSpec("opencode") 生成启动参数并完成 initialize / session/new 握手
+        then: 启动参数包含 `acp` 子命令，握手成功返回 sessionId；对需要 acpArgs 的 ACP harness catalog 校验不再允许缺省导致 TUI 误启动
+      - id: A2
+        given: ACP Agent 的 initialize 返回 agentInfo，session/new 返回 configOptions 或旧版 models/modes
+        when: 会话首次启动完成握手
+        then: 会话记录持久化 agentInfo（name/title/version）、规范化后的 configOptions（id/name/category/currentValue/options）与 modes；旧版 {currentModelId, availableModels} 被归一为 model 配置项；旧会话记录缺字段时不崩溃
+      - id: A3
+        given: 某 Harness 握手返回过 configOptions（如 claude-code / codex / opencode）
+        when: 调用 GET /api/acp-chat/harnesses
+        then: 该 Harness 返回上次握手的真实 modelOptions（带 value/name/description）、agentInfo 与配置项摘要；没有缓存时退回静态提示或空列表，绝不伪造不存在的选项
+
+  - id: us-acp-live-model-switch
+    title: 同一会话内实时切换模型/思考力度，不丢对话；草稿选择在启动时生效
+    as_a: r-owner
+    i_want: 在当前会话直接切换模型和思考力度并立刻生效，同时保留已有消息和上下文；新对话草稿里选的模型/思考力度在会话启动时应用到 Harness
+    so_that: 不用为了换模型反复新开会话丢上下文，也不会在切换时把当前会话悄悄清空
+    status: ready
+    roles: [r-owner, r-agent]
+    domains: []
+    links:
+      changes: [facet-harness-context-control]
+    acceptance:
+      - id: A1
+        given: 当前会话已握手且 configOptions 中存在 model（category=model）或 thought_level 配置项
+        when: 用户修改模型或思考力度选择器
+        then: 前端调用 POST /api/acp-chat/sessions/:id/config，后端发 ACP `session/set_config_option`（sessionId/configId/value）；成功后会话不切换、不新建，消息与 turns 保留，configOptions.currentValue 与 session.model/effort 更新并持久化，刷新后仍保持
+      - id: A2
+        given: 新建会话草稿里用户选择了模型或思考力度（或从本地缓存恢复），但该会话尚未握手
+        when: 第一轮消息触发 session/new 完成握手
+        then: 若 Agent 上报的 currentValue 与草稿选择不同且该值在 options 内，后端调用 session/set_config_option 应用草稿值；无法应用时返回/显示明确错误，不静默忽略
+      - id: A3
+        given: 某 Harness 不返回 configOptions，或 ACP 返回 method not found / 非法值
+        when: 用户尝试切换模型
+        then: 接口返回具名错误（CONFIG_OPTION_UNSUPPORTED / CONFIG_VALUE_INVALID），前端显示可读提示并保留当前会话，不自动 clearToDraft
+
+  - id: us-acp-harness-model-display
+    title: Harness 版本、真实模型选项与会话级模型归属可见
+    as_a: r-owner
+    i_want: 在对话头部、欢迎卡片和会话列表看到 Harness 版本、真实模型/思考选项，以及每轮回答用的模型
+    so_that: 我不用猜当前连的是什么、有哪些模型、历史对话是哪套配置产出的
+    status: ready
+    roles: [r-owner]
+    domains: []
+    links:
+      changes: [facet-harness-context-control]
+    acceptance:
+      - id: A1
+        given: 会话握手返回 agentInfo 与 configOptions
+        when: 打开该会话或回到页面恢复会话
+        then: 头部状态徽标展示 `<Harness 名> v<version> · 已连接`（有版本时）；模型下拉与思考力度下拉使用 configOptions 的真实 options（名称+描述），当前值等于 configOptions.currentValue 或 session.model；草稿态使用 /harnesses 返回的缓存 modelOptions
+      - id: A2
+        given: 某会话切换过模型/思考力度并产生多轮对话
+        when: 查看会话列表与回合内容
+        then: 会话列表项展示 Harness 名与模型值（有 model 时）；每轮记录并展示该轮使用的模型（多轮模型不同时能区分），旧轮次无 model 字段时不伪造
+
+  - id: us-acp-context-control
+    title: 上下文用量透明、可告警、可控制注入，并能触发压缩或新开上下文
+    as_a: r-owner
+    i_want: 看到上下文占比、成本、更新时间与阈值告警；打开上下文面板查看注入内容，按会话开关已发布规则自动注入，在 Harness 提供 compact 命令时一键压缩，或保留配置新开上下文
+    so_that: 上下文快满或塞入不必要规则时，我能及时发现并主动处理，而不是等模型被截断后才发现
+    status: ready
+    roles: [r-owner, r-operator]
+    domains: []
+    links:
+      changes: [facet-harness-context-control]
+    acceptance:
+      - id: A1
+        given: 会话收到过 usage_update（used/size/cost）或未收到
+        when: 查看对话头部
+        then: 有 used/size 时显示 `上下文 used / size · 百分比%` 与进度条，按 ≥75% 警告、≥90% 危险着色；只有 cost 时显示成本；完全未上报时显示「上下文未上报」提示而非隐藏或编造数字
+      - id: A2
+        given: 当前会话已有上下文用量或处于任意状态
+        when: 打开上下文面板
+        then: 面板展示 used/size/百分比/成本/更新时间、注入内容摘要（已发布规则数、本会话已注入规则数、附件数）、按会话的「自动注入已发布规则」开关（PATCH /sessions/:id/context 持久化，默认开启）；关闭后同 cwd 后续回合不再把已发布规则前置进 prompt，重新开启后恢复
+      - id: A3
+        given: Agent 通过 availableCommands 声明了 compact（或 /compact）命令且当前无运行中回合
+        when: 点击面板里的「压缩上下文」
+        then: 前端向该会话发送 `/compact` 命令回合（不伪造客户端压缩）；若命令列表未声明 compact，按钮禁用并说明该 Harness 未提供；点击「新开上下文」保留当前 Harness/模型/思考/目录并进入新会话草稿；每个回合在 transcript 中显示该轮注入上下文摘要（规则 n 条 / 文件引用 / 附件）
+
+  - id: us-acp-context-inspector
+    title: Context 检查器让智能体可读地调试 Facet 实际发送的上下文
+    as_a: r-agent
+    i_want: 每个回合持久化 Facet 实际发给 Harness 的 ACP session/prompt 负载、规则注入、附件/@ 提及、Harness 申报能力与 token 用量，并提供同一份快照的 JSON/Markdown 读取接口和可见检查器
+    so_that: 智能体和人都能核验「到底发了什么、规则有没有注进去、Harness 上报了什么、上下文用了多少」，而不是仅凭界面猜
+    status: ready
+    roles: [r-agent, r-owner, r-operator]
+    domains: []
+    links:
+      changes: [facet-harness-context-control]
+    acceptance:
+      - id: A1
+        given: 会话通过 runTurn 向 Harness 发送一轮 ACP session/prompt
+        when: prompt 由已发布规则注入、用户文本、附件与 @ 提及 content blocks 构造完成
+        then: 回合持久化 contextManifest（version/captured/capturedAt/promptHash/blocks/sections/rules/mentions/attachments/totals）；sections 分别记录规则原文、用户消息、额外 ACP blocks 的字节数、字符数与显式标注的 estimatedTokens 粗估；图片/音频 base64 只记录字节数并标注已省略且不估算 token；totals 记录 estimatedTokens/estimatedTokensComplete/estimateMethod/mediaBlocks；promptHash 为实际发送 prompt JSON 的 sha256
+      - id: A2
+        given: 旧会话回合早于 contextManifest 记录
+        when: 生成 Context 快照或打开检查器
+        then: 旧回合标记 captured=false 并明确说明「未保存当时实际发送的完整 Prompt」，仅展示可回溯字段（规则数、userText、模型等），不伪造历史规则原文或 promptHash
+      - id: A3
+        given: 会话有已保存记录（运行中或已结束）
+        when: "调用 GET /api/acp-chat/sessions/:id/context（或 ?format=markdown / Accept: text/markdown）"
+        then: 返回同一份 schemaVersion=1 快照：session、contextWindow（usedTokens/sizeTokens/freeTokens/overTokens/percent/level/lastTurnUsage/breakdown/contextWindow.diagnostics；breakdown.facets 给出 rules/user/attachmentsMentions 粗估、visibleEstimatedTokens、unattributedTokens 与不可细分说明；明确标注 Harness 内置 system prompt/tools/skills/历史/缓存 token 细分不可见）、harness（protocolVersion/authMethods/agentInfo/capabilities/modes/configOptions/availableCommands）、injection（当前 active rules 与最近回合注入）、latestPrompt、turns 与 links（json/markdown）；Markdown 版包含 Context Usage（实测/空闲/粗估/未细分）、Diagnostics、Latest Prompt、Harness reported JSON、Recent turns 与 Not visible to ACP
+      - id: A4
+        given: 用户在 #/chat 打开某会话
+        when: 点击头部 Context 按钮或上下文设置里的「打开 Context 检查器」
+        then: 右侧 dock 切换到 Context 检查器（不触发 Harness 调用）：顶部展示上下文统计仪表板（大号百分比、used/size、空闲、费用与更新时间、堆叠占比条及 75%/90% 阈值、规则注入/用户消息/@提及附件/未细分/空闲分类行、本轮发送粗估、统计口径与诊断建议）；并展示智能体可读 JSON/Markdown 绝对地址与复制 JSON/Markdown/地址操作、选中回合的真实 Prompt 各 section、可点选的逐轮 Timeline（区分已捕获/旧回合）、Harness 握手申报（agentInfo/protocolVersion/authMethods/capabilities/modes/configOptions/availableCommands）、已发布规则注入状态及不可见说明；旧回合统计明确标为未记录/未细分，不伪造规则或附件占比
+      - id: A5
+        given: 本地 3220 以 loopback 运行
+        when: 智能体直接 GET 快照 JSON/Markdown 地址
+        then: 本地 loopback 复用当前 Facet 身份可直接读取（远端访问需登录）；读取不修改会话、不追加 turn、不触发模型调用
+
+history:
+  - version: 3
+    date: 2026-12-25
+    note: 增补 Context 统计侧：参考 OpenCode/Claude Code 的分类统计口径，新增 used/size/free、Facet 可见贡献粗估（规则/用户消息/@提及附件）、未细分区间、堆叠占比与诊断建议，并同步进入 JSON/Markdown 智能体可读出口。
+  - version: 2
+    date: 2026-12-25
+    note: 增补 us-acp-context-inspector：用户强调 Context 视图对智能体深度调试关键，必须展示并且智能体可读；实现快照持久化、JSON/Markdown API 与 #/chat Context 检查器。
+  - version: 1
+    date: 2026-12-25
+    note: 首版：用户 2026-12-25 指出 harness 适配、展示、模型选择与上下文控制必须加强；按 Tide 流程先建蓝图与 change。

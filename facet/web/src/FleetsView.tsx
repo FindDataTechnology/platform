@@ -43,6 +43,7 @@ type BoardHubPack = {
   manifest?: { dashboard?: unknown } | null;
 };
 import { EXECUTE_HARNESS_IDS } from "./cliFacts";
+import { lt } from "./local-i18n";
 
 interface TideOverviewWave {
   waveId: string;
@@ -791,11 +792,11 @@ export function FleetsView({
               })()}
             </Card>
             <Card title={t("facetFleets.board.hubHumanTitle", { defaultValue: "tide 人工看板（非 pack 来源）" })} data-testid="facet-board-hub-human">
-              <p className="text-xs text-muted-foreground">来源：{projectBoardHub(hubPacks).humanBoard.source}</p>
+              <p className="text-xs text-muted-foreground">{lt("来源：")}{projectBoardHub(hubPacks).humanBoard.source}</p>
               <ul className="mt-2 space-y-1">
                 {projectBoardHub(hubPacks).humanBoard.subViews.map((s) => (
                   <li key={s.key}>
-                    <a className="text-sm underline" href={s.hash} data-testid={`facet-board-hub-human-${s.key}`}>{s.label}</a>
+                    <a className="inline-flex min-h-7 items-center text-sm underline" href={s.hash} data-testid={`facet-board-hub-human-${s.key}`}>{lt(s.label)}</a>
                   </li>
                 ))}
               </ul>
@@ -873,7 +874,7 @@ export function FleetsView({
             action={
               <a
                 href="#/packs"
-                className="text-xs underline underline-offset-2 hover:text-foreground"
+                className="inline-flex min-h-7 items-center text-xs underline underline-offset-2 hover:text-foreground"
                 data-testid="facet-fleets-empty-next"
               >
                 {t("facetFleets.emptyNext")}
@@ -1397,7 +1398,7 @@ export function FleetsView({
                                   ) : null}
                                   {missing.length ? (
                                     <span className="text-[10px] text-muted-foreground" data-testid={`facet-fleet-member-role-missing-${m.id}`}>
-                                      {t("facetFleets.roleMissing", { names: missing.join("、") })}
+                                      {t("facetFleets.roleMissing", { names: missing.join(t("common.listSeparator")) })}
                                     </span>
                                   ) : null}
                                 </span>

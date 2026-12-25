@@ -647,33 +647,34 @@ export function ResourcesPage({ send }: ResourcesPageProps) {
           {t("resources.count", { count: total })}
         </>
       }
-      actions={
-        <div className="flex flex-wrap items-center gap-2">
-              {FILTERS.map((filter) => (
-                <Button variant="bare"
-                  key={filter}
-                  className={`inline-flex h-7 items-center rounded-md px-3 text-sm ${
-                    typeFilter === filter
-                      ? "bg-primary/15 text-primary"
-                      : "text-muted-foreground hover:bg-muted"
-                  }`}
-                  onClick={() => setTypeFilter(filter)}
-                  data-testid={`resources-filter-${filter}`}
-                >
-                  {t(`resources.filter.${filter}`)}
-                </Button>
-              ))}
-              <Input unstyled
-                className="w-56 rounded-md border border-border bg-background px-3 py-1.5 text-sm"
-                placeholder={t("resources.search")}
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                data-testid="resources-search"
-              />
-        </div>
-      }
       filters={
         <>
+          {/* Type tabs + search live in the filter rail (PageShell contract:
+              filters sit below the title). On phones the search takes its own
+              row instead of squeezing the title into a vertical column. */}
+          <div className="flex flex-wrap items-center gap-2" data-testid="resources-type-row">
+            {FILTERS.map((filter) => (
+              <Button variant="bare"
+                key={filter}
+                className={`inline-flex h-7 items-center rounded-md px-3 text-sm ${
+                  typeFilter === filter
+                    ? "bg-primary/15 text-primary"
+                    : "text-muted-foreground hover:bg-muted"
+                }`}
+                onClick={() => setTypeFilter(filter)}
+                data-testid={`resources-filter-${filter}`}
+              >
+                {t(`resources.filter.${filter}`)}
+              </Button>
+            ))}
+            <Input unstyled
+              className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm sm:ml-auto sm:w-56"
+              placeholder={t("resources.search")}
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              data-testid="resources-search"
+            />
+          </div>
           {/* Memory tier + tag filters (add-unified-memory-and-outputs): draft/
               stable/canonical（草稿/成果/正典）三档与 tags 芯片筛选，服务端过滤。 */}
           <div className="mt-3 flex flex-wrap items-center gap-2" data-testid="resources-tier-row">

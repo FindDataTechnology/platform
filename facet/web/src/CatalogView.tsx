@@ -653,7 +653,7 @@ function Card({
           <button
             type="button"
             onClick={onOpenDetail}
-            className="text-xs text-primary underline-offset-2 hover:underline"
+            className="inline-flex min-h-7 items-center text-xs text-primary underline-offset-2 hover:underline"
             data-testid={`catalog-detail-open-${item.id}`}
           >
             {t("catalog.openDetail")} →
@@ -662,7 +662,7 @@ function Card({
           <button
             type="button"
             onClick={onOpenDepth}
-            className="text-xs text-primary underline-offset-2 hover:underline"
+            className="inline-flex min-h-7 items-center text-xs text-primary underline-offset-2 hover:underline"
             data-testid={`catalog-depth-open-${item.id}`}
           >
             {/* 技能的深度就是它自己的详情面板（polish-facet-mcp-surface 4.1）：
@@ -671,7 +671,7 @@ function Card({
             {t(item.species === "skill" ? "catalog.openSkill" : item.species === "bench-asset" ? "catalog.openBenchDetail" : "catalog.openDepth")} →
           </button>
         ) : item.href ? (
-          <a href={item.href} className="text-xs text-primary underline-offset-2 hover:underline">
+          <a href={item.href} className="inline-flex min-h-7 items-center text-xs text-primary underline-offset-2 hover:underline">
             {t("catalog.open")} →
           </a>
         ) : null}
@@ -691,7 +691,7 @@ function SkillDetail({ item, onBack }: { item: CatalogItem; onBack: () => void }
     [t("catalog.skillDetail.author"), p.author],
     [t("catalog.skillDetail.version"), p.version],
     [t("catalog.skillDetail.license"), p.license],
-    [t("catalog.skillDetail.tags"), item.badges.length > 0 ? item.badges.join("、") : null],
+    [t("catalog.skillDetail.tags"), item.badges.length > 0 ? item.badges.join(t("common.listSeparator")) : null],
   ];
   return (
     <div className="space-y-4" data-testid={`catalog-skill-detail-${item.id}`}>

@@ -76,7 +76,7 @@ export function DelegationSection() {
 
   if (!policy) {
     return (
-      <div className="flex flex-col gap-4" data-testid="delegation-section">
+      <div className="flex flex-col gap-4 p-4 md:p-6" data-testid="delegation-section">
         {error ? (
           <ErrorState
             message={t("state.unavailable.hint")}
@@ -95,7 +95,7 @@ export function DelegationSection() {
   const patch = (part: Partial<Policy>) => setPolicy({ ...policy, ...part });
 
   return (
-    <div className="flex flex-col gap-4" data-testid="delegation-section">
+    <div className="flex flex-col gap-4 p-4 md:p-6" data-testid="delegation-section">
       <p className="text-sm text-muted-foreground">{t("settings.delegation.hint")}</p>
       {error ? <p className="text-sm text-destructive" data-testid="delegation-write-error">{error}</p> : null}
 

@@ -6,7 +6,9 @@
       "kind": "link",
       "name": "壹座·智能体基础设施",
       "url": "https://mcp.finddatatech.cloud",
-      "description": "壹座智能体市场——发现、订阅、安装智能体，能力直达对话"
+      "description": "壹座智能体市场——发现、订阅、安装智能体，能力直达对话",
+      "name_en": "Yizuo · Agent infrastructure",
+      "description_en": "Yizuo agent marketplace — discover, subscribe to and install agents, with capabilities wired straight into chat"
     },
     {
       "id": "wanxing-token",
@@ -14,7 +16,9 @@
       "kind": "external-service",
       "name": "萬星·词元",
       "url": "https://token.finddatatech.cloud",
-      "description": "模型网关与计量计费——内置模型车道的用量、额度与账单"
+      "description": "模型网关与计量计费——内置模型车道的用量、额度与账单",
+      "name_en": "Wanxing · Ciyuan",
+      "description_en": "Model gateway and metering — usage, quota and billing for the built-in model lane"
     },
     {
       "id": "wanxing-connector",
@@ -22,7 +26,9 @@
       "kind": "link",
       "name": "萬星·连接器",
       "url": "https://connector.finddatatech.cloud",
-      "description": "SaaS 连接网关——统一托管外部服务凭据，为 agent 铸造访问令牌"
+      "description": "SaaS 连接网关——统一托管外部服务凭据，为 agent 铸造访问令牌",
+      "name_en": "Wanxing · Connector",
+      "description_en": "SaaS connection gateway — hosted external-service credentials with minted access tokens for agents"
     },
     {
       "id": "crm-desk",
@@ -31,7 +37,9 @@
       "name": "客服台",
       "url": "/external/crm-desk/sso",
       "description": "CRM 客服台（Chatwoot）——免密直达你自己的客服台租户；需先在连接面板连接你的 Chatwoot 凭据",
-      "line": "yizuo"
+      "line": "yizuo",
+      "name_en": "Service desk",
+      "description_en": "CRM service desk (Chatwoot) — passwordless access to your own service-desk tenant; connect your Chatwoot credentials in Connections first"
     },
     {
       "id": "fleet-templates",
@@ -40,7 +48,9 @@
       "name": "舰队模板",
       "url": "/fleets",
       "description": "壹座舰队——把角色/集群/Agent 服务编成自治组织：报数、拍板、驾驶舱；市场「fleet」类目可一键建队",
-      "line": "yizuo"
+      "line": "yizuo",
+      "name_en": "Fleet templates",
+      "description_en": "Yizuo fleets — turn roles, clusters and agent services into a self-governing organization: reporting, decisions and cockpit; create one in a click from the \"fleet\" category in the market"
     },
     {
       "id": "paper-trading",
@@ -49,7 +59,9 @@
       "name": "柏讯·模拟交易",
       "url": "https://paper.finddatatech.cloud",
       "description": "A 股纸面交易与策略演练——壹座内看板直读你的持仓、订单与策略运行；凭据为粘贴的 fdt_ 长期令牌，实盘无涉",
-      "line": "wire"
+      "line": "wire",
+      "name_en": "Wire · Paper trading",
+      "description_en": "A-share paper trading and strategy drills — the in-Yizuo board reads your positions, orders and strategy runs live; the credential is a pasted fdt_ long-lived token, no live trading"
     }
   ],
   "agents": []

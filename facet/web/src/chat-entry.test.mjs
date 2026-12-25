@@ -214,7 +214,7 @@ describe("App source — #/chat 路由与入口", () => {
   });
 
   test("the public entry row carries chat", () => {
-    assert.match(appSource, /const tabs: View\[\] = \[[\s\S]*?"intro",[\s\S]*?"chat",/);
+    assert.match(appSource, /const tabs: View\[\] = \[\s*"chat",/);
     assert.match(appSource, /id === "chat" \? t\("nav\.chat"\)/);
   });
 

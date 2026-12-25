@@ -295,7 +295,7 @@ export function PresetPublishFlow({
                   >
                     {draftServing.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {a.name || a.id}（{a.id}）
+                        {t("common.withDetail", { label: a.name || a.id, detail: a.id })}
                       </option>
                     ))}
                   </Select>

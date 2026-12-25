@@ -485,21 +485,32 @@ jobs:
           # can load the device identity (run 51842160779: [pair] network
           # failure). Ad-hoc sign the simulator app with the base keychain
           # entitlement; simulators accept ad-hoc signatures.
+          # application-identifier / keychain-access-groups must carry a
+          # 10-char App ID prefix (`<TEAMID>.<bundleId>`); a bare bundle id is
+          # rejected by SpringBoard at launch (run 51851885031:
+          # FBSOpenApplicationServiceErrorDomain RequestDenied). Use a fixed
+          # dummy prefix (simulator does not check provisioning profiles), and
+          # sign only the app bundle (--deep would stamp app entitlements onto
+          # every nested framework).
           cat > /tmp/ios-sim.entitlements <<'ENTITLEMENTS'
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
           <dict>
             <key>application-identifier</key>
-            <string>com.finddata.platform</string>
+            <string>FINDATA123.com.finddata.platform</string>
+            <key>com.apple.developer.team-identifier</key>
+            <string>FINDATA123</string>
+            <key>get-task-allow</key>
+            <true/>
             <key>keychain-access-groups</key>
             <array>
-              <string>com.finddata.platform</string>
+              <string>FINDATA123.com.finddata.platform</string>
             </array>
           </dict>
           </plist>
           ENTITLEMENTS
-          codesign --force --deep --sign - --entitlements /tmp/ios-sim.entitlements "$APP"
+          codesign --force --sign - --entitlements /tmp/ios-sim.entitlements "$APP"
           echo "app entitlements:"
           codesign -d --entitlements :- "$APP" 2>&1 | head -30
           # Runner images roll Xcode/iOS runtimes forward; a hard-coded
@@ -511,6 +522,10 @@ jobs:
           xcrun simctl boot "$DEVICE_UDID" || true
           xcrun simctl bootstatus "$DEVICE_UDID" -b
           xcrun simctl install "$DEVICE_UDID" "$APP"
+          echo "preflight launch:"
+          xcrun simctl launch "$DEVICE_UDID" com.finddata.platform || true
+          sleep 2
+          xcrun simctl terminate "$DEVICE_UDID" com.finddata.platform || true
           # Mock instance + fresh bind code (5-minute TTL). The Release build
           # bundles its JS — no Metro needed; the simulator reaches the host
           # through plain localhost.
@@ -535,7 +550,7 @@ jobs:
             mkdir -p "$GITHUB_WORKSPACE/ios-art/maestro-tests"
             xcrun simctl io "$DEVICE_UDID" screenshot "$GITHUB_WORKSPACE/ios-art/fail.png" || true
             xcrun simctl spawn "$DEVICE_UDID" log show --last 4m --style compact \
-              --predicate 'eventMessage CONTAINS "[pair]" OR processImagePath CONTAINS "platform"' \
+              --predicate 'eventMessage CONTAINS "[pair]" OR eventMessage CONTAINS "com.finddata.platform" OR processImagePath CONTAINS "platform" OR process == "SpringBoard" OR process == "installd" OR process == "amfid" OR process == "launchd_sim"' \
               > "$GITHUB_WORKSPACE/ios-art/simulator.log" 2>&1 || true
             cp -R "$HOME/.maestro/tests"/. "$GITHUB_WORKSPACE/ios-art/maestro-tests/" 2>/dev/null || true
             cp -R /tmp/app-mock "$GITHUB_WORKSPACE/ios-art/app-mock" 2>/dev/null || true

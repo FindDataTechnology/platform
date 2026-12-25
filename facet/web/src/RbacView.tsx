@@ -8,6 +8,7 @@
 //   · 预演只问不写：给一条候选策略/一个动作，回答「会怎么判」，不改任何状态。
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { lt } from "./local-i18n";
 
 type Principal = { kind: string; id: string };
 type Policy = {
@@ -87,6 +88,9 @@ export function RbacView() {
   const [includeRevoked, setIncludeRevoked] = useState(false);
   const [principalFilter, setPrincipalFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadOk, setLoadOk] = useState(true);
+  const [decisionsOk, setDecisionsOk] = useState(true);
   const [busy, setBusy] = useState(false);
 
   const [settings, setSettings] = useState<{ defaultEffect: "allow" | "deny"; effectiveFor?: Record<string, string> } | null>(null);
@@ -108,21 +112,54 @@ export function RbacView() {
   });
 
   const load = useCallback(async () => {
-    try {
-      const [p, d, st, sf] = await Promise.all([
-        jfetch(`/api/rbac/policies${includeRevoked ? "?includeRevoked=1" : ""}`),
-        jfetch(`/api/rbac/decisions?limit=100${principalFilter ? `&principal=${encodeURIComponent(principalFilter)}` : ""}`),
-        jfetch(`/api/rbac/settings`).catch(() => null),
-        jfetch(`/api/rbac/surface`).catch(() => null),
-      ]);
-      setPolicies(p?.policies ?? []);
-      setDecisions(d?.decisions ?? []);
-      setSettings(st?.ok ? { defaultEffect: st.defaultEffect === "deny" ? "deny" : "allow", effectiveFor: st.effectiveFor } : null);
-      setSurface(sf?.ok !== undefined ? sf : null);
-      setError(null);
-    } catch (e) {
-      setError((e as Error).message);
+    // One failing read must not blank the whole page: policies/decisions are
+    // the core surface, settings/surface are independent read-outs. Settle all
+    // four, keep whatever answered, and surface the real reason for the rest
+    // (instead of leaving every label stuck on "读取中…").
+    const [p, d, st, sf] = await Promise.allSettled([
+      jfetch(`/api/rbac/policies${includeRevoked ? "?includeRevoked=1" : ""}`),
+      jfetch(`/api/rbac/decisions?limit=100${principalFilter ? `&principal=${encodeURIComponent(principalFilter)}` : ""}`),
+      jfetch(`/api/rbac/settings`),
+      jfetch(`/api/rbac/surface`),
+    ]);
+    const problemOf = (r: PromiseSettledResult<unknown>): string | null => {
+      if (r.status === "rejected") return r.reason instanceof Error ? r.reason.message : String(r.reason);
+      const body = r.value as { ok?: boolean; error?: string } | null;
+      if (body && body.ok === false) return body.error || lt("请求失败");
+      return null;
+    };
+    const problems: string[] = [];
+    const addProblem = (r: PromiseSettledResult<unknown>) => {
+      const message = problemOf(r);
+      if (message && !problems.includes(message)) problems.push(message);
+    };
+
+    const pOk = p.status === "fulfilled" && (p.value as { ok?: boolean } | null)?.ok !== false;
+    const dOk = d.status === "fulfilled" && (d.value as { ok?: boolean } | null)?.ok !== false;
+    if (pOk) setPolicies((p as PromiseFulfilledResult<{ policies?: Policy[] }>).value?.policies ?? []);
+    else { setPolicies([]); addProblem(p); }
+    if (dOk) setDecisions((d as PromiseFulfilledResult<{ decisions?: Decision[] }>).value?.decisions ?? []);
+    else { setDecisions([]); addProblem(d); }
+
+    if (st.status === "fulfilled" && st.value?.ok) {
+      setSettings({ defaultEffect: st.value.defaultEffect === "deny" ? "deny" : "allow", effectiveFor: st.value.effectiveFor });
+    } else {
+      setSettings(null);
+      addProblem(st);
     }
+    if (sf.status === "fulfilled" && sf.value?.ok !== false) {
+      setSurface(sf.value as typeof surface);
+    } else {
+      setSurface(null);
+      addProblem(sf);
+    }
+
+    // Counts ride the policies read alone; a decisions failure must not blank
+    // a policy list that did load.
+    setLoadOk(pOk);
+    setDecisionsOk(dOk);
+    setError(problems.length > 0 ? problems.join(lt("；")) : null);
+    setLoading(false);
   }, [includeRevoked, principalFilter]);
 
   useEffect(() => {
@@ -228,72 +265,78 @@ export function RbacView() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 space-y-8">
       <header className="space-y-2">
-        <h1 className="text-2xl font-semibold">权限与决策</h1>
+        <h1 className="text-2xl font-semibold">{lt("权限与决策")}</h1>
         <p className="text-sm text-muted-foreground">
-          主体 × 动作 × 资源在一处裁决，每笔判定留同一条记录。Agent / 服务默认档：
-          <strong>{settings ? (settings.defaultEffect === "deny" ? "拒绝" : "放行") : "读取中…"}</strong>
-          ；人类账号仍按登录鉴权默认放行（显式 deny 策略可拦）；新建策略默认强制档。
+          {lt("主体 × 动作 × 资源在一处裁决，每笔判定留同一条记录。Agent / 服务默认档：")}
+          <strong>{settings ? (settings.defaultEffect === "deny" ? lt("拒绝") : lt("放行")) : loading ? lt("读取中…") : lt("不可用")}</strong>
+          {lt("；人类账号仍按登录鉴权默认放行（显式 deny 策略可拦）；新建策略默认强制档。")}
         </p>
         <div className="flex flex-wrap gap-4 text-sm">
-          <span>活策略 <strong>{live.length}</strong></span>
-          <span>强制档 <strong>{enforced.length}</strong></span>
-          <span>影子档 <strong>{live.length - enforced.length}</strong></span>
+          <span>{lt("活策略")} <strong>{loadOk ? live.length : "—"}</strong></span>
+          <span>{lt("强制档")} <strong>{loadOk ? enforced.length : "—"}</strong></span>
+          <span>{lt("影子档")} <strong>{loadOk ? live.length - enforced.length : "—"}</strong></span>
         </div>
-        {error && <p className="text-sm text-red-600">读面错误：{error}</p>}
+        {error && (
+          <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert" data-testid="rbac-load-error">
+            {lt("读面错误：")}{lt(error)}
+          </p>
+        )}
       </header>
 
       <section className="rounded-lg border p-4 space-y-3">
-        <h2 className="font-medium">全局默认档（Agent / 服务）</h2>
+        <h2 className="font-medium">{lt("全局默认档（Agent / 服务）")}</h2>
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <span>
-            当前：<strong>{settings ? (settings.defaultEffect === "deny" ? "拒绝（未授权即拒）" : "放行（沿用旧链路）") : "读取中…"}</strong>
-            {" "}· 人类账号：默认放行（显式 deny 策略仍可拦）
+            {lt("当前：")}<strong>{settings ? (settings.defaultEffect === "deny" ? lt("拒绝（未授权即拒）") : lt("放行（沿用旧链路）")) : loading ? lt("读取中…") : lt("不可用（读取失败）")}</strong>
+            {" "}{lt("· 人类账号：默认放行（显式 deny 策略仍可拦）")}
           </span>
           <button
             className="rounded border px-3 py-1.5 disabled:opacity-50"
             disabled={busy || !settings || settings.defaultEffect === "deny"}
             onClick={() => void setDefaultEffect("deny")}
           >
-            收紧为默认拒绝
+            {lt("收紧为默认拒绝")}
           </button>
           <button
             className="rounded border px-3 py-1.5 disabled:opacity-50"
             disabled={busy || !settings || settings.defaultEffect === "allow"}
             onClick={() => void setDefaultEffect("allow")}
           >
-            退回默认放行
+            {lt("退回默认放行")}
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-sm">
-          <span className="text-muted-foreground">权限面（ACP 工具/目录限制是否真生效）：</span>
+          <span className="text-muted-foreground">{lt("权限面（ACP 工具/目录限制是否真生效）：")}</span>
           {surface ? (
             surface.unenforced > 0 ? (
               <span className="text-red-600">
-                报警 {surface.unenforced} 个会话未生效（总 {surface.total}，已生效 {surface.enforced}）
+                {lt("报警")} {surface.unenforced} {lt("个会话未生效（总")} {surface.total}{lt("，已生效")} {surface.enforced}{lt("）")}
               </span>
             ) : (
               <span className="text-green-700">
-                无报警（总 {surface.total}，已生效 {surface.enforced}，未观察 {surface.unobserved}）
+                {lt("无报警（总")} {surface.total}{lt("，已生效")} {surface.enforced}{lt("，未观察")} {surface.unobserved}{lt("）")}
               </span>
             )
+          ) : loading ? (
+            <span className="text-muted-foreground">{lt("读取中…")}</span>
           ) : (
-            <span className="text-muted-foreground">读取中…</span>
+            <span className="text-amber-700">{lt("不可用（读取失败）")}</span>
           )}
         </div>
         {surface && surface.alarms.length > 0 && (
           <ul className="text-sm text-red-600 space-y-1">
             {surface.alarms.map((a) => (
-              <li key={`${a.code}-${a.sessionId ?? "none"}`}>{a.code}：{a.message}</li>
+              <li key={`${a.code}-${a.sessionId ?? "none"}`}>{a.code}{lt("：")}{a.message}</li>
             ))}
           </ul>
         )}
       </section>
 
       <section className="rounded-lg border p-4 space-y-3">
-        <h2 className="font-medium">新建策略</h2>
+        <h2 className="font-medium">{lt("新建策略")}</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="text-sm space-y-1">
-            <span className="block text-muted-foreground">主体类型</span>
+            <span className="block text-muted-foreground">{lt("主体类型")}</span>
             <select
               className="w-full rounded border px-2 py-1.5 bg-transparent"
               value={form.kind}
@@ -305,7 +348,7 @@ export function RbacView() {
             </select>
           </label>
           <label className="text-sm space-y-1">
-            <span className="block text-muted-foreground">主体 id（* = 该类全部）</span>
+            <span className="block text-muted-foreground">{lt("主体 id（* = 该类全部）")}</span>
             <input
               className="w-full rounded border px-2 py-1.5 bg-transparent"
               value={form.principalId}
@@ -315,7 +358,7 @@ export function RbacView() {
           </label>
           {form.kind === "role" && (
             <label className="text-sm space-y-1">
-              <span className="block text-muted-foreground">团队 id（岗位声明只能是团队授权子集）</span>
+              <span className="block text-muted-foreground">{lt("团队 id（岗位声明只能是团队授权子集）")}</span>
               <input
                 className="w-full rounded border px-2 py-1.5 bg-transparent"
                 value={form.teamId}
@@ -325,7 +368,7 @@ export function RbacView() {
             </label>
           )}
           <label className="text-sm space-y-1">
-            <span className="block text-muted-foreground">资源（* / 前缀:* / 精确）</span>
+            <span className="block text-muted-foreground">{lt("资源（* / 前缀:* / 精确）")}</span>
             <input
               className="w-full rounded border px-2 py-1.5 bg-transparent"
               value={form.resource}
@@ -334,7 +377,7 @@ export function RbacView() {
             />
           </label>
           <label className="text-sm space-y-1">
-            <span className="block text-muted-foreground">效果 / 档位</span>
+            <span className="block text-muted-foreground">{lt("效果 / 档位")}</span>
             <div className="flex gap-2">
               <select
                 className="w-full rounded border px-2 py-1.5 bg-transparent"
@@ -356,7 +399,7 @@ export function RbacView() {
           </label>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-sm">
-          <span className="text-muted-foreground">动作</span>
+          <span className="text-muted-foreground">{lt("动作")}</span>
           {ACTIONS.map((a) => (
             <label key={a} className="flex items-center gap-1">
               <input
@@ -378,14 +421,14 @@ export function RbacView() {
             className="ml-auto w-64 rounded border px-2 py-1.5 bg-transparent"
             value={form.note}
             onChange={(e) => setForm({ ...form, note: e.target.value })}
-            placeholder="备注（给下一个人看）"
+            placeholder={lt("备注（给下一个人看）")}
           />
           <button
             className="rounded bg-primary px-3 py-1.5 text-primary-foreground disabled:opacity-50"
             disabled={busy || form.actions.length === 0}
             onClick={() => void save()}
           >
-            保存
+            {lt("保存")}
           </button>
         </div>
         <label className="block text-sm space-y-1">
@@ -404,14 +447,14 @@ export function RbacView() {
 
       <section className="rounded-lg border p-4 space-y-3">
         <div className="space-y-1">
-          <h2 className="font-medium">视图投影（同一策略：人类视图 vs Agent 视图）</h2>
+          <h2 className="font-medium">{lt("视图投影（同一策略：人类视图 vs Agent 视图）")}</h2>
           <p className="text-xs text-muted-foreground">
-            人类视图列出全部资源并标 allowed；Agent 视图只返回被允许的「资源 × 动作」，每条入参 schema 来自资源动作定义。
+            {lt("人类视图列出全部资源并标 allowed；Agent 视图只返回被允许的「资源 × 动作」，每条入参 schema 来自资源动作定义。")}
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-3 text-sm">
           <label className="space-y-1">
-            <span className="block text-muted-foreground">主体（kind:id）</span>
+            <span className="block text-muted-foreground">{lt("主体（kind:id）")}</span>
             <input
               className="w-56 rounded border px-2 py-1.5 bg-transparent"
               value={viewQuery.principal}
@@ -420,7 +463,7 @@ export function RbacView() {
             />
           </label>
           <label className="space-y-1">
-            <span className="block text-muted-foreground">团队 id（可选）</span>
+            <span className="block text-muted-foreground">{lt("团队 id（可选）")}</span>
             <input
               className="w-32 rounded border px-2 py-1.5 bg-transparent"
               value={viewQuery.teamId}
@@ -428,7 +471,7 @@ export function RbacView() {
             />
           </label>
           <label className="space-y-1">
-            <span className="block text-muted-foreground">岗位 id（可选）</span>
+            <span className="block text-muted-foreground">{lt("岗位 id（可选）")}</span>
             <input
               className="w-32 rounded border px-2 py-1.5 bg-transparent"
               value={viewQuery.roleId}
@@ -436,16 +479,16 @@ export function RbacView() {
             />
           </label>
           <button className="rounded border px-3 py-1.5" disabled={busy || !viewQuery.principal.includes(":")} onClick={() => void loadProjection()}>
-            看投影
+            {lt("看投影")}
           </button>
-          {mcpCount !== null && <span className="text-muted-foreground">MCP 工具数：{mcpCount}</span>}
+          {mcpCount !== null && <span className="text-muted-foreground">{lt("MCP 工具数：")}{mcpCount}</span>}
         </div>
         {projection ? (
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <h3 className="text-sm font-medium">Agent 能力视图（只有 R × A）</h3>
+              <h3 className="text-sm font-medium">{lt("Agent 能力视图（只有 R × A）")}</h3>
               {(projection.self?.resources ?? []).length === 0 && (
-                <p className="text-sm text-muted-foreground">该主体当前没有被允许的资源动作。</p>
+                <p className="text-sm text-muted-foreground">{lt("该主体当前没有被允许的资源动作。")}</p>
               )}
               {(projection.self?.resources ?? []).map((r) => (
                 <div key={r.resource} className="rounded border p-2 text-sm">
@@ -466,13 +509,13 @@ export function RbacView() {
               ))}
             </div>
             <div className="space-y-2">
-              <h3 className="text-sm font-medium">人类视图（资源与动作位全在，标 allowed）</h3>
+              <h3 className="text-sm font-medium">{lt("人类视图（资源与动作位全在，标 allowed）")}</h3>
               {(projection.host?.resources ?? []).map((r) => (
                 <div key={r.resource} className="rounded border p-2 text-sm">
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-xs">{r.resource}</span>
                     <span className="text-xs text-muted-foreground">
-                      可 {r.actions.filter((a) => a.allowed).map((a) => a.action).join(",") || "—"}
+                      {lt("可")} {r.actions.filter((a) => a.allowed).map((a) => a.action).join(",") || "—"}
                     </span>
                   </div>
                   <div className="mt-1 flex flex-wrap gap-1">
@@ -491,28 +534,28 @@ export function RbacView() {
             </div>
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">填一个主体后点「看投影」，这里按当前生效策略现算两份视图。</p>
+          <p className="text-sm text-muted-foreground">{lt("填一个主体后点「看投影」，这里按当前生效策略现算两份视图。")}</p>
         )}
       </section>
 
       <section className="rounded-lg border">
         <div className="flex items-center justify-between border-b px-4 py-3">
-          <h2 className="font-medium">策略</h2>
+          <h2 className="font-medium">{lt("策略")}</h2>
           <label className="flex items-center gap-2 text-sm text-muted-foreground">
             <input type="checkbox" checked={includeRevoked} onChange={(e) => setIncludeRevoked(e.target.checked)} />
-            含已撤销
+            {lt("含已撤销")}
           </label>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-left text-muted-foreground">
               <tr>
-                <th className="px-4 py-2">主体</th>
-                <th className="px-4 py-2">资源</th>
-                <th className="px-4 py-2">动作</th>
-                <th className="px-4 py-2">判定</th>
-                <th className="px-4 py-2">档位</th>
-                <th className="px-4 py-2">备注</th>
+                <th className="px-4 py-2">{lt("主体")}</th>
+                <th className="px-4 py-2">{lt("资源")}</th>
+                <th className="px-4 py-2">{lt("动作")}</th>
+                <th className="px-4 py-2">{lt("判定")}</th>
+                <th className="px-4 py-2">{lt("档位")}</th>
+                <th className="px-4 py-2">{lt("备注")}</th>
                 <th className="px-4 py-2" />
               </tr>
             </thead>
@@ -520,7 +563,9 @@ export function RbacView() {
               {policies.length === 0 && (
                 <tr>
                   <td className="px-4 py-6 text-muted-foreground" colSpan={7}>
-                    还没有策略。所以现在每条请求都走默认档（放行），决策记录里记为 default-allow。
+                    {loadOk
+                      ? lt("还没有策略。所以现在每条请求都走默认档（放行），决策记录里记为 default-allow。")
+                      : lt("策略暂不可用：上方读取失败，当前空表不代表没有策略。")}
                   </td>
                 </tr>
               )}
@@ -542,7 +587,7 @@ export function RbacView() {
                       className="underline decoration-dotted"
                       disabled={busy || Boolean(p.revokedAt)}
                       onClick={() => void toggleMode(p)}
-                      title="点一下切换 影子/强制"
+                      title={lt("点一下切换 影子/强制")}
                     >
                       {p.mode}
                     </button>
@@ -551,7 +596,7 @@ export function RbacView() {
                   <td className="px-4 py-2 text-right">
                     {!p.revokedAt && (
                       <button className="text-red-600 underline" disabled={busy} onClick={() => void revoke(p.id)}>
-                        撤销
+                        {lt("撤销")}
                       </button>
                     )}
                   </td>
@@ -564,34 +609,36 @@ export function RbacView() {
 
       <section className="rounded-lg border">
         <div className="flex items-center justify-between border-b px-4 py-3">
-          <h2 className="font-medium">决策记录</h2>
+          <h2 className="font-medium">{lt("决策记录")}</h2>
           <div className="flex items-center gap-2 text-sm">
             <input
               className="rounded border px-2 py-1 bg-transparent"
-              placeholder="按主体过滤（email / agent id）"
+              placeholder={lt("按主体过滤（email / agent id）")}
               value={principalFilter}
               onChange={(e) => setPrincipalFilter(e.target.value)}
             />
-            <button className="rounded border px-2 py-1" onClick={() => void load()}>刷新</button>
+            <button className="rounded border px-2 py-1" onClick={() => void load()}>{lt("刷新")}</button>
           </div>
         </div>
         <div className="overflow-x-auto max-h-[28rem]">
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-background text-left text-muted-foreground">
               <tr>
-                <th className="px-4 py-2">时间</th>
-                <th className="px-4 py-2">主体</th>
-                <th className="px-4 py-2">动作</th>
-                <th className="px-4 py-2">资源</th>
-                <th className="px-4 py-2">判定</th>
-                <th className="px-4 py-2">原因</th>
+                <th className="px-4 py-2">{lt("时间")}</th>
+                <th className="px-4 py-2">{lt("主体")}</th>
+                <th className="px-4 py-2">{lt("动作")}</th>
+                <th className="px-4 py-2">{lt("资源")}</th>
+                <th className="px-4 py-2">{lt("判定")}</th>
+                <th className="px-4 py-2">{lt("原因")}</th>
               </tr>
             </thead>
             <tbody>
               {decisions.length === 0 && (
                 <tr>
                   <td className="px-4 py-6 text-muted-foreground" colSpan={6}>
-                    还没有裁决记录。这里只显示真有请求经过闸之后的判定，不预置演示数据。
+                    {decisionsOk
+                      ? lt("还没有裁决记录。这里只显示真有请求经过闸之后的判定，不预置演示数据。")
+                      : lt("裁决记录暂不可用：上方读取失败，当前空表不代表没有裁决。")}
                   </td>
                 </tr>
               )}
@@ -603,7 +650,7 @@ export function RbacView() {
                   <td className="px-4 py-2 font-mono text-xs">{d.resource}</td>
                   <td className={`px-4 py-2 ${verdictTone[d.verdict] ?? ""}`}>
                     {d.verdict}
-                    {d.enforced ? " · 已拦" : ""}
+                    {d.enforced ? lt(" · 已拦") : ""}
                   </td>
                   <td className="px-4 py-2 text-muted-foreground">{d.reason}</td>
                 </tr>

@@ -18,13 +18,14 @@
   "version": 1,
   "default": { "protocol": "tencent", "model": "tencent-tts", "voice": "101001" },
   "entries": [
-    { "protocol": "tencent", "model": "tencent-tts", "voice": "101001", "label": "智瑜（情感女）" },
-    { "protocol": "tencent", "model": "tencent-tts", "voice": "101013", "label": "智辉" },
+    { "protocol": "tencent", "model": "tencent-tts", "voice": "101001", "label": "智瑜（情感女）", "label_en": "Zhiyu (emotional female)" },
+    { "protocol": "tencent", "model": "tencent-tts", "voice": "101013", "label": "智辉", "label_en": "Zhihui" },
     {
       "protocol": "doubao",
       "model": "doubao-speech",
       "voice": "zh_female_shuangkuaisisi_uranus_bigtts",
-      "label": "爽快思思（豆包大模型）"
+      "label": "爽快思思（豆包大模型）",
+      "label_en": "Shuangkuai Sisi (Doubao LLM)"
     }
   ]
 }

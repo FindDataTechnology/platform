@@ -192,12 +192,12 @@ export function EmptyState({
       {action || secondaryAction ? (
         <div style={{ display: "flex", gap: sp(1), flexWrap: "wrap", justifyContent: "center" }}>
           {action ? (
-            <Button variant="primary" size="sm" onClick={action.onClick} testId={action.testId}>
+            <Button variant="primary" onClick={action.onClick} testId={action.testId}>
               {action.label}
             </Button>
           ) : null}
           {secondaryAction ? (
-            <Button variant="secondary" size="sm" onClick={secondaryAction.onClick} testId={secondaryAction.testId}>
+            <Button variant="secondary" onClick={secondaryAction.onClick} testId={secondaryAction.testId}>
               {secondaryAction.label}
             </Button>
           ) : null}
@@ -634,8 +634,14 @@ export function ConfirmDialog({
               position: "fixed",
               top: "50%",
               left: "50%",
+              // The backdrop sits at z-dialog; without its own layer the popup
+              // (position: fixed; z-index: auto) paints underneath the overlay
+              // and every button is pointer-blocked by it.
+              zIndex: `calc(${v("z-dialog")} + 1)`,
               transform: "translate(-50%, -50%)",
-              width: "min(420px, 100%)",
+              maxHeight: "calc(100vh - 24px)",
+              overflowY: "auto",
+              width: "min(420px, calc(100vw - 24px))",
               background: v("confirm-bg"),
               border: `1px solid ${v("confirm-border")}`,
               borderRadius: v("confirm-radius"),

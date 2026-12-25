@@ -396,8 +396,8 @@ export function TeamsOverviewBoard({
 
   if (roster.length === 0 && !hasFacetOnlyTeams && !rosterError) {
     return (
-      <div className="flex flex-col items-center justify-center gap-3 py-16" data-testid="teams-overview-empty">
-        <p className="text-sm text-muted-foreground">{t("agentTeams.overview.empty")}</p>
+      <div className="flex flex-col items-center justify-center gap-3 py-12 text-center md:py-16" data-testid="teams-overview-empty">
+        <p className="max-w-md text-center text-sm text-muted-foreground">{t("agentTeams.overview.empty")}</p>
         <Button size="sm" onClick={onOpenManage} data-testid="teams-overview-empty-create">
           {t("fleets.create")}
         </Button>

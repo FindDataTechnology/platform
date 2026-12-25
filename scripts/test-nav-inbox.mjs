@@ -29,14 +29,16 @@ const { NAV_SURFACES, NAV_FAMILIES, FACTORY_PRESETS, FACTORY_PRESET_SLUG } = awa
   "../packages/core/src/lib/surfaces.ts"
 );
 
-test("inbox is a nav surface, first in registry order, and not desktop-only", () => {
+test("inbox is a nav surface and not desktop-only", () => {
   const inbox = NAV_SURFACES.find((s) => s.slug === "inbox");
   assert.ok(inbox, "inbox is registered");
   assert.equal(inbox.container, "nav");
   assert.equal(inbox.testId, "nav-inbox");
   assert.equal(inbox.i18nKey, "nav.inbox");
   assert.equal(inbox.predicates, undefined, "plain web surface — no predicate");
-  assert.equal(NAV_SURFACES[0].slug, "inbox", "it leads the registry");
+  // 2026-12-25 chat-first IA: 对话 leads, then 项目 / 机器, and 待办 follows the
+  // three primary work objects. Inbox is no longer the first entry.
+  assert.deepEqual(NAV_SURFACES.slice(0, 5).map((s) => s.slug), ["chat", "projects", "machines", "inbox", "tasks"]);
 });
 
 test("inbox belongs to no family, and there are still exactly four", () => {
@@ -46,17 +48,18 @@ test("inbox belongs to no family, and there are still exactly four", () => {
   }
 });
 
-test("factory preset: fifteen visible entries on web, sixteen with the desktop fleet", () => {
+test("factory preset: sixteen visible entries on web, seventeen with the desktop fleet", () => {
   const nav = FACTORY_PRESETS[FACTORY_PRESET_SLUG].nav;
   assert.ok(nav.includes("inbox"));
-  // 15 = every registry slug except blueprints (flows joined run) + the three
-  // pack-declared entries; board-hardening added the tide surface on 2026-12-11.
-  assert.equal(nav.length, 16, "every registry slug except blueprints (flows joined run)");
+  // 2026-12-25: `projects` joined the registry as a reserved nav surface, so
+  // the set is every registry slug except blueprints + the three pack-declared
+  // entries: 17 including the desktop-only fleet, 16 on the web.
+  assert.equal(nav.length, 17, "every registry slug except blueprints + pack-declared");
   const browserNav = nav.filter((slug) => slug !== "fleet");
-  assert.equal(browserNav.length, 15);
+  assert.equal(browserNav.length, 16);
 });
 
-test("inbox renders ahead of chat in the factory preset order", () => {
+test("chat leads the factory preset order; projects/machines follow; inbox is below them", () => {
   const nav = FACTORY_PRESETS[FACTORY_PRESET_SLUG].nav;
-  assert.ok(nav.indexOf("inbox") < nav.indexOf("chat"));
+  assert.deepEqual(nav.slice(0, 5), ["chat", "projects", "machines", "inbox", "tasks"]);
 });

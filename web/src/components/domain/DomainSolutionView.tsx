@@ -164,7 +164,7 @@ function EmployerAttestationBlock({ zh, employer }: { zh: boolean; employer?: No
               {read.wage ? <span className="mr-3">urban_unit <b className="text-foreground">{read.wage.urban_unit ?? (zh ? "未测" : "not measured")}</b></span> : null}
               {read.wage ? <span>urban_on_post <b className="text-foreground">{read.wage.urban_on_post ?? (zh ? "未测" : "not measured")}</b></span> : null}
             </p>
-            {read.channel_state === "unavailable" ? <p className="mt-1 text-warning">{zh ? "通道不可用" : "Channel unavailable"}：{read.unavailable_reason || "—"}</p> : null}
+            {read.channel_state === "unavailable" ? <p className="mt-1 text-warning">{zh ? "通道不可用" : "Channel unavailable"}{zh ? "：" : ": "}{read.unavailable_reason || "—"}</p> : null}
           </div>
         ) : null}
         <ul data-testid="employer-states" className="list-disc pl-5 text-muted-foreground">

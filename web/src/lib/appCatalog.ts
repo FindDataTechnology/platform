@@ -73,8 +73,10 @@ export interface CatalogApp {
   id: string;
   kind?: string;
   name?: string;
+  name_en?: string;
   url?: string;
   description?: string;
+  description_en?: string;
   embedded?: boolean;
   line?: string; // optional explicit brand attribution (GitOps-authored)
 }
@@ -152,15 +154,22 @@ export function brandOf(app: CatalogApp, lines: AppLine[] = APP_LINES): string |
   return hit ? hit.id : null;
 }
 
-export function buildAppGrid(lines: AppLine[], catalogApps: CatalogApp[] | null | undefined): AppGridEntry[] {
+export function buildAppGrid(
+  lines: AppLine[],
+  catalogApps: CatalogApp[] | null | undefined,
+  lang?: string,
+): AppGridEntry[] {
+  const isEn = Boolean(lang && lang.toLowerCase().startsWith("en"));
+  const pick = (en: string | undefined, base: string | undefined) =>
+    isEn && typeof en === "string" && en.trim() ? en : base;
   const products: ProductEntry[] = (catalogApps ?? [])
     .filter(isProductApp)
     .map((app) => ({
       id: app.id,
       kind: "product" as const,
       brand: brandOf(app, lines),
-      name: app.name || app.id,
-      description: app.description || undefined,
+      name: pick(app.name_en, app.name) || app.id,
+      description: pick(app.description_en, app.description) || undefined,
       url: app.url ?? null,
       status: "live" as const,
       self: false as const,

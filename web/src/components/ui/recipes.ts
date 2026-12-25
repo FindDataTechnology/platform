@@ -48,7 +48,7 @@ export const RECIPE = {
     "flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted",
 
   // ── 分段控件 ────────────────────────────────────────────────
-  "seg.item": "flex-1 rounded px-1.5 py-0.5 text-[11px] transition-colors",
+  "seg.item": "inline-flex min-h-7 flex-1 items-center justify-center rounded px-1.5 py-0.5 text-[11px] transition-colors",
 
   // ── 小按钮（三档语义：实心提交 / 描边切换 / 纯文字链接）────────
   "btn.primary.2xs":
@@ -64,7 +64,7 @@ export const RECIPE = {
   "field.md":
     "rounded-md border border-border bg-background px-2 py-1.5 text-sm",
   "field.sm":
-    "rounded-md border border-border bg-background px-2 py-1 text-xs",
+    "min-h-7 rounded-md border border-border bg-background px-2 py-1 text-xs",
   "btn.outline.sm":
     "rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50",
   "field.xs":
@@ -112,7 +112,7 @@ export const RECIPE_FROM: Record<string, Recipe> = {
   "micro-label flex min-h-7 min-w-0 flex-1 items-center gap-1 font-semibold text-foreground hover:text-foreground/80": "row.head",
   "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-muted": "row.nav",
   "flex flex-col gap-0.5 rounded-md px-2 py-1.5 text-left text-xs hover:bg-muted": "row.tile",
-  "flex-1 rounded px-1.5 py-0.5 text-[11px]": "seg.item",
+  "flex-1 items-center justify-center rounded px-1.5 py-0.5 text-[11px]": "seg.item",
   "rounded-md bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50": "btn.primary.2xs",
   "inline-flex h-7 items-center rounded-md border border-border px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground": "btn.outline.xs",
   "text-left text-[10px] text-muted-foreground hover:text-foreground": "btn.text.2xs",

@@ -374,7 +374,7 @@ function UserField({ field, value, onChange }: { field: UserFilledArg; value: Us
           data-testid={`action-field-${field.key}`}
           rows={2}
           value={text}
-          placeholder="https://…（每行一个）"
+          placeholder={t("action.field.listPlaceholder")}
           onChange={(e) => onChange(e.target.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean))}
           className="mt-1 w-full rounded border border-border bg-background px-2 py-1 font-mono text-xs"
         />

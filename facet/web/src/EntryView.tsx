@@ -113,7 +113,7 @@ export function EntryView({ signedIn = false }: { signedIn?: boolean } = {}) {
                 <li key={s} className="flex gap-3 text-sm">
                   <span className="shrink-0 font-mono text-xs text-muted-foreground">{i + 1}</span>
                   <span className="min-w-0">
-                    <a href={hrefs[i]} className="underline underline-offset-2 hover:text-primary">
+                    <a href={hrefs[i]} className="inline-flex min-h-7 items-center underline underline-offset-2 hover:text-primary">
                       {t(`entryPlaza.startHere.${s}`)}
                     </a>
                     {needsSignIn && (
@@ -254,7 +254,7 @@ export function EntryView({ signedIn = false }: { signedIn?: boolean } = {}) {
               </p>
               <a
                 href="#/catalog"
-                className="mt-2 inline-block text-xs underline underline-offset-2 hover:text-primary"
+                className="mt-2 inline-flex min-h-7 items-center text-xs underline underline-offset-2 hover:text-primary"
               >
                 {t("entryPlaza.audience.human.cta")}
               </a>

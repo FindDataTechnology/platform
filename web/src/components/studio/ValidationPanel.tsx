@@ -104,7 +104,7 @@ export function ValidationPanel({ verdict, verifying, docId }: { verdict: Valida
                     aria-label={t("studio.workspace.validation.jump")}
                     title={t("studio.workspace.validation.jump")}
                     data-testid={`ws-validation-jump-${i}`}
-                    className={cn("shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground")}
+                    className={cn("inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground")}
                     onClick={() => {
                       // 8.4: the click that starts a resolution attempt.
                       if (docId) recordStudioMetric({ type: "validation_jump", at: Date.now(), docId });
@@ -120,7 +120,7 @@ export function ValidationPanel({ verdict, verifying, docId }: { verdict: Valida
                   type="button"
                   aria-label={t("studio.workspace.validation.copy")}
                   title={t("studio.workspace.validation.copy")}
-                  className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
                   onClick={() => void copy(e.error)}
                 >
                   <Copy className="h-3.5 w-3.5" />

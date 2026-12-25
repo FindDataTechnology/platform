@@ -20,6 +20,8 @@
 //   · 不 import `@/components/ui/*`（frozen-old-primitive：旧原语冻结，新面走 facet-components）。
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import {
   EmptyState,
   FilterBar,
@@ -257,6 +259,81 @@ export const priorityLabel = (priority: unknown): string => {
   return PRIORITY_LABELS[v] ?? (v || "—");
 };
 
+const VIEW_LABEL_KEYS: Record<CommView, string> = {
+  inbox: "commCenter.view.inbox",
+  topic: "commCenter.view.topic",
+  overdue: "commCenter.view.overdue",
+  search: "commCenter.view.search",
+};
+const FORM_LABEL_KEYS: Record<string, string> = {
+  notice: "commCenter.form.notice",
+  topic: "commCenter.form.topic",
+  alert: "commCenter.form.alert",
+  request: "commCenter.form.request",
+  ask: "commCenter.form.ask",
+  handoff: "commCenter.form.handoff",
+  delegate: "commCenter.form.delegate",
+};
+const STATE_LABEL_KEYS: Record<string, string> = {
+  open: "commCenter.state.open",
+  acked: "commCenter.state.acked",
+  answered: "commCenter.state.answered",
+  resolved: "commCenter.state.resolved",
+  expired: "commCenter.state.expired",
+};
+const PRIORITY_LABEL_KEYS: Record<string, string> = {
+  urgent: "commCenter.priority.urgent",
+  high: "commCenter.priority.high",
+  normal: "commCenter.priority.normal",
+  low: "commCenter.priority.low",
+};
+const ACTION_LABEL_KEYS: Record<CommAction, string> = {
+  ack: "commCenter.action.ack",
+  resolve: "commCenter.action.resolve",
+  reply: "commCenter.action.reply",
+};
+
+type I18nLike = { exists: (key: string) => boolean };
+
+function translatedLabel(
+  t: TFunction,
+  i18n: I18nLike,
+  keys: Record<string, string>,
+  value: unknown,
+  fallback: (v: unknown) => string,
+): string {
+  const v = text(value);
+  if (!v) return "—";
+  const key = keys[v];
+  if (key && i18n.exists(key)) return t(key);
+  return fallback(value);
+}
+
+function durationText(t: TFunction, ms: unknown): string {
+  const abs = Math.abs(Number(ms));
+  if (!Number.isFinite(abs)) return "";
+  if (abs < 60_000) return t("commCenter.due.lessMinute");
+  const minutes = Math.floor(abs / 60_000);
+  if (minutes < 60) return t("commCenter.due.minutes", { count: minutes });
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return t("commCenter.due.hours", { count: hours });
+  return t("commCenter.due.days", { count: Math.floor(hours / 24) });
+}
+
+function localizedDue(t: TFunction, dueAt: unknown, now: number = Date.now()): string {
+  const due = Number(dueAt);
+  if (!Number.isFinite(due) || due <= 0) return "—";
+  const delta = due - Number(now);
+  if (!Number.isFinite(delta)) return "—";
+  const duration = durationText(t, delta);
+  return delta <= 0 ? t("commCenter.due.overdue", { duration }) : t("commCenter.due.left", { duration });
+}
+
+function dueIsOverdue(dueAt: unknown, now: number = Date.now()): boolean {
+  const due = Number(dueAt);
+  return Number.isFinite(due) && due > 0 && due <= Number(now);
+}
+
 /** 徽章配色只从语义 token 取（design-lint 禁具名色阶）。 */
 export const BADGE_NEUTRAL = "bg-muted text-muted-foreground";
 export const BADGE_INFO = "bg-primary/12 text-primary";
@@ -327,31 +404,46 @@ function Badge({ text: label, className }: { text: string; className: string }) 
 /** 链接落点映射（facet 的 hash 路由把 /tide?... 改写成 #/tide?...；平台不传=原样）。 */
 export type RefHref = (href: string) => string;
 
-export function buildColumns(now: number): DataTableColumn<AgentMessageRow>[] {
+interface CommColumnLabels {
+  formLabel?: (form: unknown) => string;
+  stateLabel?: (state: unknown) => string;
+  priorityLabel?: (priority: unknown) => string;
+  dueLabel?: (dueAt: unknown, now?: number) => string;
+  isOverdue?: (dueAt: unknown, now?: number) => boolean;
+  titleHeader?: string;
+}
+
+export function buildColumns(now: number, labels: CommColumnLabels = {}): DataTableColumn<AgentMessageRow>[] {
+  const formOf = labels.formLabel ?? formLabel;
+  const stateOf = labels.stateLabel ?? stateLabel;
+  const priorityOf = labels.priorityLabel ?? priorityLabel;
+  const dueOf = labels.dueLabel ?? formatDue;
+  const overdueOf = labels.isOverdue ?? ((dueAt: unknown, n?: number) => formatDue(dueAt, n ?? now).startsWith("已逾期"));
   return [
     {
       key: "form",
       header: "form",
       width: 88,
-      render: (row) => <Badge text={formLabel(row.form)} className={BADGE_NEUTRAL} />,
+      hideBelow: 560,
+      render: (row) => <Badge text={formOf(row.form)} className={BADGE_NEUTRAL} />,
     },
     {
       key: "state",
       header: "state",
       width: 88,
-      render: (row) => <Badge text={stateLabel(row.state)} className={stateBadgeClass(row.state)} />,
+      render: (row) => <Badge text={stateOf(row.state)} className={stateBadgeClass(row.state)} />,
     },
     {
       key: "priority",
       header: "prio",
       width: 72,
       hideBelow: 860,
-      render: (row) => <Badge text={priorityLabel(row.priority)} className={priorityBadgeClass(row.priority)} />,
+      render: (row) => <Badge text={priorityOf(row.priority)} className={priorityBadgeClass(row.priority)} />,
     },
     {
       key: "title",
-      header: "标题",
-      minWidth: 240,
+      header: labels.titleHeader ?? "标题",
+      minWidth: 140,
       render: (row) => {
         const n = Number(row.occurrences ?? 1);
         return (
@@ -370,7 +462,7 @@ export function buildColumns(now: number): DataTableColumn<AgentMessageRow>[] {
       key: "route",
       header: "from → to",
       minWidth: 200,
-      hideBelow: 1240,
+      hideBelow: 1680,
       render: (row) => (
         <span className="truncate font-mono text-xs text-muted-foreground">
           {formatAddr(row.from) || "—"} → {formatAddr(row.to) || "—"}
@@ -381,9 +473,10 @@ export function buildColumns(now: number): DataTableColumn<AgentMessageRow>[] {
       key: "due",
       header: "due",
       width: 116,
+      hideBelow: 380,
       render: (row) => {
-        const label = formatDue(row.dueAt, now);
-        const overdue = label.startsWith("已逾期");
+        const label = dueOf(row.dueAt, now);
+        const overdue = overdueOf(row.dueAt, now);
         return (
           <span className={overdue ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>{label}</span>
         );
@@ -393,7 +486,7 @@ export function buildColumns(now: number): DataTableColumn<AgentMessageRow>[] {
       key: "refs",
       header: "refs",
       minWidth: 160,
-      hideBelow: 1080,
+      hideBelow: 1680,
       // spec「交流中心页面可看可办」：列表区 MUST 展示 refs（review MUST-2）。
       render: (row) => {
         const refs = refTargets(row.refs);
@@ -416,42 +509,6 @@ const DEFAULT_FILTER_VALUES: FilterValues = {
   q: "",
 };
 
-const FILTER_DEFS: FilterDef[] = [
-  {
-    key: "view",
-    label: "视图",
-    type: "select",
-    defaultValue: "inbox",
-    options: VIEW_IDS.map((id) => ({ label: VIEW_LABELS[id], value: id })),
-    testId: "comm-filter-view",
-  },
-  {
-    key: "address",
-    label: "地址",
-    type: "text",
-    placeholder: "role:tide-steward / user:owner / topic:ops.alerts",
-    testId: "comm-filter-address",
-  },
-  {
-    key: "state",
-    label: "状态",
-    type: "select",
-    defaultValue: "all",
-    options: [
-      { label: "全部", value: "all" },
-      ...Object.entries(STATE_LABELS).map(([value, label]) => ({ label, value })),
-    ],
-    testId: "comm-filter-state",
-  },
-  {
-    key: "q",
-    label: "搜索",
-    type: "text",
-    placeholder: "标题或正文子串",
-    testId: "comm-filter-q",
-  },
-];
-
 function ThreadPane({
   message,
   onChanged,
@@ -461,7 +518,12 @@ function ThreadPane({
   onChanged: () => void;
   refHref?: RefHref;
 }) {
+  const { t, i18n } = useTranslation();
   const hrefOf = refHref ?? ((href: string) => href);
+  const formOf = (v: unknown) => translatedLabel(t, i18n, FORM_LABEL_KEYS, v, formLabel);
+  const stateOf = (v: unknown) => translatedLabel(t, i18n, STATE_LABEL_KEYS, v, stateLabel);
+  const priorityOf = (v: unknown) => translatedLabel(t, i18n, PRIORITY_LABEL_KEYS, v, priorityLabel);
+  const actionLabel = (a: CommAction) => t(ACTION_LABEL_KEYS[a]);
   const [thread, setThread] = useState<AgentMessageRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -525,9 +587,9 @@ function ThreadPane({
     [load, message.id, note, onChanged, replyBody],
   );
 
-  if (loading) return <LoadingState type="list" rows={4} label="读取线程…" testId="comm-thread-loading" />;
+  if (loading) return <LoadingState type="list" rows={4} label={t("commCenter.loadingThread")} testId="comm-thread-loading" />;
   if (error) {
-    return <EmptyState title="线程读取失败" description={error} size="sm" testId="comm-thread-error" />;
+    return <EmptyState title={t("commCenter.threadError")} description={error} size="sm" testId="comm-thread-error" />;
   }
 
   return (
@@ -535,9 +597,9 @@ function ThreadPane({
       {thread.map((row) => (
         <article key={row.id} className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border p-2" data-testid="comm-thread-item">
           <header className="flex flex-wrap items-center gap-1.5">
-            <Badge text={formLabel(row.form)} className={BADGE_NEUTRAL} />
-            <Badge text={stateLabel(row.state)} className={stateBadgeClass(row.state)} />
-            <Badge text={priorityLabel(row.priority)} className={priorityBadgeClass(row.priority)} />
+            <Badge text={formOf(row.form)} className={BADGE_NEUTRAL} />
+            <Badge text={stateOf(row.state)} className={stateBadgeClass(row.state)} />
+            <Badge text={priorityOf(row.priority)} className={priorityBadgeClass(row.priority)} />
             <span className="truncate font-mono text-xs text-muted-foreground">
               {formatAddr(row.from) || "—"} → {formatAddr(row.to) || "—"}
             </span>
@@ -548,8 +610,8 @@ function ThreadPane({
             <div className="whitespace-pre-wrap break-words text-xs text-muted-foreground">{text(row.body)}</div>
           ) : null}
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <span className={formatDue(row.dueAt).startsWith("已逾期") ? "text-destructive" : "text-muted-foreground"}>
-              {formatDue(row.dueAt)}
+            <span className={dueIsOverdue(row.dueAt) ? "text-destructive" : "text-muted-foreground"}>
+              {localizedDue(t, row.dueAt)}
             </span>
             {Number(row.occurrences ?? 1) > 1 ? <span className="text-muted-foreground">×{Number(row.occurrences)}</span> : null}
           </div>
@@ -577,8 +639,8 @@ function ThreadPane({
           ) : null}
           {text(row.resolution) ? (
             <div className="rounded bg-muted px-2 py-1 text-xs text-foreground">
-              结论：{text(row.resolution)}
-              {text(row.resolvedBy) ? <span className="text-muted-foreground">（{text(row.resolvedBy)}）</span> : null}
+              {t("commCenter.conclusion")}{text(row.resolution)}
+              {text(row.resolvedBy) ? <span className="text-muted-foreground">{t("common.parens", { text: text(row.resolvedBy) })}</span> : null}
             </div>
           ) : null}
         </article>
@@ -590,7 +652,7 @@ function ThreadPane({
         {canReply(message.state) ? (
           <>
             <label className="text-xs text-muted-foreground" htmlFor={`reply-${message.id}`}>
-              {ACTION_LABELS.reply}
+              {actionLabel("reply")}
             </label>
             <textarea
               id={`reply-${message.id}`}
@@ -608,7 +670,7 @@ function ThreadPane({
                 data-testid="comm-action-reply"
                 className="min-h-7 rounded bg-primary px-3 text-sm text-primary-foreground disabled:opacity-50"
               >
-                {busy === "reply" ? "发送中…" : "发送回复"}
+                {busy === "reply" ? t("commCenter.sending") : t("commCenter.sendReply")}
               </button>
               {canAck(message.state) ? (
                 <button
@@ -618,7 +680,7 @@ function ThreadPane({
                   data-testid="comm-action-ack"
                   className="min-h-7 rounded border border-border px-3 text-sm disabled:opacity-50"
                 >
-                  {busy === "ack" ? "认领中…" : ACTION_LABELS.ack}
+                  {busy === "ack" ? t("commCenter.acking") : actionLabel("ack")}
                 </button>
               ) : null}
             </div>
@@ -628,7 +690,7 @@ function ThreadPane({
         {canResolve(message.state) ? (
           <>
             <label className="text-xs text-muted-foreground" htmlFor={`resolve-${message.id}`}>
-              {ACTION_LABELS.resolve}（结论会留在账本，resolved 后可晋升永忆）
+              {t("commCenter.resolveHint")}
             </label>
             <textarea
               id={`resolve-${message.id}`}
@@ -645,11 +707,11 @@ function ThreadPane({
               data-testid="comm-action-resolve"
               className="min-h-7 self-start rounded border border-border px-3 text-sm disabled:opacity-50"
             >
-              {busy === "resolve" ? "结案中…" : ACTION_LABELS.resolve}
+              {busy === "resolve" ? t("commCenter.resolving") : actionLabel("resolve")}
             </button>
           </>
         ) : (
-          <div className="text-xs text-muted-foreground">这条消息已终态（{stateLabel(message.state)}），只能读。</div>
+          <div className="text-xs text-muted-foreground">{t("commCenter.terminal", { state: stateOf(message.state) })}</div>
         )}
       </div>
     </div>
@@ -657,6 +719,7 @@ function ThreadPane({
 }
 
 export function CommCenterPage({ refHref }: { refHref?: RefHref } = {}) {
+  const { t, i18n } = useTranslation();
   const [values, setValues] = useState<FilterValues>(DEFAULT_FILTER_VALUES);
   const [messages, setMessages] = useState<AgentMessageRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -693,7 +756,57 @@ export function CommCenterPage({ refHref }: { refHref?: RefHref } = {}) {
 
   const bumpRefresh = useCallback(() => setRefreshTick((n) => n + 1), []);
 
-  const columns = useMemo(() => buildColumns(fetchedAt || Date.now()), [fetchedAt]);
+  const filtersDef = useMemo<FilterDef[]>(
+    () => [
+      {
+        key: "view",
+        label: t("commCenter.filter.view"),
+        type: "select",
+        defaultValue: "inbox",
+        options: VIEW_IDS.map((id) => ({ label: t(VIEW_LABEL_KEYS[id]), value: id })),
+        testId: "comm-filter-view",
+      },
+      {
+        key: "address",
+        label: t("commCenter.filter.address"),
+        type: "text",
+        placeholder: t("commCenter.filter.addressPlaceholder"),
+        testId: "comm-filter-address",
+      },
+      {
+        key: "state",
+        label: t("commCenter.filter.state"),
+        type: "select",
+        defaultValue: "all",
+        options: [
+          { label: t("commCenter.filter.all"), value: "all" },
+          ...Object.entries(STATE_LABEL_KEYS).map(([value, key]) => ({ label: t(key), value })),
+        ],
+        testId: "comm-filter-state",
+      },
+      {
+        key: "q",
+        label: t("commCenter.filter.q"),
+        type: "text",
+        placeholder: t("commCenter.filter.qPlaceholder"),
+        testId: "comm-filter-q",
+      },
+    ],
+    [t],
+  );
+
+  const columns = useMemo(
+    () =>
+      buildColumns(fetchedAt || Date.now(), {
+        formLabel: (v) => translatedLabel(t, i18n, FORM_LABEL_KEYS, v, formLabel),
+        stateLabel: (v) => translatedLabel(t, i18n, STATE_LABEL_KEYS, v, stateLabel),
+        priorityLabel: (v) => translatedLabel(t, i18n, PRIORITY_LABEL_KEYS, v, priorityLabel),
+        dueLabel: (dueAt) => localizedDue(t, dueAt),
+        isOverdue: (dueAt) => dueIsOverdue(dueAt),
+        titleHeader: t("commCenter.col.title"),
+      }),
+    [fetchedAt, t, i18n],
+  );
 
   const listConfig = {
     columns,
@@ -701,15 +814,19 @@ export function CommCenterPage({ refHref }: { refHref?: RefHref } = {}) {
     loading,
     error: error ? { message: error, retryable: true, onRetry: bumpRefresh } : null,
     emptyState: {
-      title: "没有符合条件的消息",
-      description: "换个视图/地址，或清掉搜索子串；账本里确实没有就是没有。",
+      title: t("commCenter.emptyTitle"),
+      description: t("commCenter.emptyDesc"),
     },
     filterBar: (
       <FilterBar
-        filters={FILTER_DEFS}
+        filters={filtersDef}
         value={values}
         onChange={setValues}
         urlSync={false}
+        labels={{
+          clearAll: t("commCenter.clearFilters"),
+          all: t("commCenter.filter.all"),
+        }}
         testId="comm-filters"
       />
     ),
@@ -718,14 +835,16 @@ export function CommCenterPage({ refHref }: { refHref?: RefHref } = {}) {
   };
 
   return (
-    <div className="flex min-h-0 w-full flex-col gap-2 p-3" data-testid="comm-center-page">
-      <header className="flex flex-wrap items-baseline gap-2">
-        <h1 className="text-base font-semibold text-foreground">交流中心</h1>
+    <div className="flex min-h-0 w-full flex-col gap-2 px-4 pb-4 pt-4 md:px-6" data-testid="comm-center-page">
+      {/* pl-8 keeps the title clear of the shell drawer trigger on phones
+          (same 48px gutter contract as @ds/blocks PageShell). */}
+      <header className="flex flex-wrap items-baseline gap-2 pl-8 md:pl-0">
+        <h1 className="text-base font-semibold text-foreground">{t("commCenter.title")}</h1>
         <span className="text-xs text-muted-foreground">
-          agent_messages 的读面：收件箱 / 主题 / 欠账 / 搜索；动作回写同一账本
+          {t("commCenter.subtitle")}
         </span>
         <span className="ml-auto text-xs text-muted-foreground" data-testid="comm-fetched-at">
-          {fetchedAt ? `更新于 ${formatStamp(fetchedAt)}` : "尚未读取"}
+          {fetchedAt ? t("commCenter.updatedAt", { stamp: formatStamp(fetchedAt) }) : t("commCenter.notRead")}
         </span>
         <button
           type="button"
@@ -734,17 +853,17 @@ export function CommCenterPage({ refHref }: { refHref?: RefHref } = {}) {
           data-testid="comm-refresh"
           className="min-h-7 rounded border border-border px-3 text-sm disabled:opacity-50"
         >
-          {loading ? "读取中…" : "刷新"}
+          {loading ? t("commCenter.refreshing") : t("commCenter.refresh")}
         </button>
       </header>
 
       <MasterDetail<AgentMessageRow>
         listConfig={listConfig}
         rowKey={(row) => row.id}
-        detailTitle={(row) => (row ? `${formLabel(row.form)} · ${text(row.title) || row.id}` : "线程")}
+        detailTitle={(row) => (row ? `${translatedLabel(t, i18n, FORM_LABEL_KEYS, row.form, formLabel)} · ${text(row.title) || row.id}` : t("commCenter.thread"))}
         detailContent={(row) => (row ? <ThreadPane message={row} onChanged={bumpRefresh} refHref={refHref} /> : null)}
-        emptyDetail={<EmptyState title="选一条消息看线程" description="右侧是整条线程、refs 与 ack / reply / resolve。" size="sm" />}
-        breakpoint={1100}
+        emptyDetail={<EmptyState title={t("commCenter.pickMessage")} description={t("commCenter.pickMessageDesc")} size="sm" />}
+        breakpoint={1360}
         shortcuts={false}
         testId="comm-detail"
       />

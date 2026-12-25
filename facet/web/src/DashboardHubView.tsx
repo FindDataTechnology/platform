@@ -4,6 +4,8 @@
 // hard-coded link in a product view:
 //   - builtin: Facet-owned boards registered by the host catalog
 //     (e.g. observability, Tide human board)
+//   - layer: dashboards declared by platform layer providers (knowledge,
+//     memory, rbac, mcp, skills, packs) through the shared capability registry
 //   - pack: every board declared by installed packs (`manifest.dashboard`
 //     plus all entries of `manifest.dashboards[]`), grouped by pack
 //
@@ -13,9 +15,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Card } from "@/components/ui/card";
+import { lt } from "./local-i18n";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
 
-type DashboardSource = "builtin" | "pack";
+type DashboardSource = "builtin" | "layer" | "pack";
 
 interface DashboardEntry {
   key: string;
@@ -31,6 +34,8 @@ interface DashboardEntry {
   packName?: string | null;
   version?: number | null;
   height?: number | null;
+  owner?: string | null;
+  providerName?: string | null;
 }
 
 interface DashboardPayload {
@@ -45,6 +50,31 @@ interface DashboardPayload {
 function builtinTextKey(id: string, field: "Title" | "Desc"): string | null {
   if (id === "observability") return `facetFleets.board.hubObservability${field}`;
   if (id === "tide-human-board") return `facetFleets.board.hubTide${field}`;
+  return null;
+}
+
+function layerTextKey(dashboardId: string | null | undefined, field: "Title" | "Desc"): string | null {
+  switch (dashboardId) {
+    case "knowledge-workbench":
+      return `facetFleets.board.hubLayerKnowledge${field}`;
+    case "memory-workbench":
+      return `facetFleets.board.hubLayerMemory${field}`;
+    case "rbac-console":
+      return `facetFleets.board.hubLayerRbac${field}`;
+    case "mcp-catalog":
+      return `facetFleets.board.hubLayerMcp${field}`;
+    case "skills-catalog":
+      return `facetFleets.board.hubLayerSkills${field}`;
+    case "my-packs":
+      return `facetFleets.board.hubLayerPacks${field}`;
+    default:
+      return null;
+  }
+}
+
+function layerProviderKey(dashboardId: string | null | undefined): string | null {
+  if (dashboardId === "knowledge-workbench") return "facetFleets.board.hubLayerProviderKnowledge";
+  if (dashboardId === "memory-workbench") return "facetFleets.board.hubLayerProviderMemory";
   return null;
 }
 
@@ -77,6 +107,10 @@ export function DashboardHubView() {
       const key = builtinTextKey(board.id, "Title");
       if (key) return t(key, { defaultValue: board.title });
     }
+    if (board.source === "layer") {
+      const key = layerTextKey(board.dashboardId, "Title");
+      if (key) return t(key, { defaultValue: board.title });
+    }
     return board.title;
   };
   const descOf = (board: DashboardEntry) => {
@@ -84,7 +118,19 @@ export function DashboardHubView() {
       const key = builtinTextKey(board.id, "Desc");
       if (key) return t(key, { defaultValue: board.description ?? "" });
     }
-    return board.description ?? "";
+    if (board.source === "layer") {
+      const key = layerTextKey(board.dashboardId, "Desc");
+      if (key) return t(key, { defaultValue: board.description ?? "" });
+    }
+    return lt(board.description ?? "");
+  };
+  const providerOf = (board: DashboardEntry) => {
+    if (board.source === "layer") {
+      const key = layerProviderKey(board.dashboardId);
+      const fallback = board.providerName ?? board.owner ?? "layer";
+      if (key) return t(key, { defaultValue: fallback });
+    }
+    return board.providerName ?? board.owner ?? "layer";
   };
 
   const renderBoard = (board: DashboardEntry) => {
@@ -100,7 +146,9 @@ export function DashboardHubView() {
           <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
             {board.source === "pack"
               ? `${t("facetFleets.board.hubPackSource", { defaultValue: "功能集" })}: ${board.packId}`
-              : t("facetFleets.board.hubBuiltinSource", { defaultValue: "平台" })}
+              : board.source === "layer"
+                ? `${t("facetFleets.board.hubLayerSource", { defaultValue: "基础层" })}: ${providerOf(board)}`
+                : t("facetFleets.board.hubBuiltinSource", { defaultValue: "平台" })}
           </span>
           {board.source === "pack" && board.version != null && (
             <span className="font-mono text-xs text-muted-foreground">v{String(board.version)}</span>
@@ -131,7 +179,7 @@ export function DashboardHubView() {
         <p className="mt-1 text-sm text-muted-foreground">
           {t("facetFleets.board.hubHint", {
             defaultValue:
-              "本机已装功能集与 Facet 自带看板的统一入口。安装或卸载带看板的 pack 后，这里会自动增减。",
+              "平台基础层、Facet 宿主与已装功能集的看板统一入口，读取同一份 capability registry；安装或卸载带看板的 pack 后会自动增减。",
           })}
         </p>
       </div>
@@ -159,7 +207,7 @@ export function DashboardHubView() {
       ) : (
         (() => {
           const dashboards = Array.isArray(payload.dashboards) ? payload.dashboards : [];
-          const builtins = dashboards.filter((b) => b.source === "builtin");
+          const platformBoards = dashboards.filter((b) => b.source === "builtin" || b.source === "layer");
           const packBoards = dashboards.filter((b) => b.source === "pack");
           const packReason = payload.error?.reason ?? (payload.store?.ready === false ? payload.store.reason : null);
           return (
@@ -168,7 +216,7 @@ export function DashboardHubView() {
                 title={t("facetFleets.board.hubPlatformTitle", { defaultValue: "平台看板" })}
                 data-testid="facet-dashboard-hub-builtins"
               >
-                <div className="grid gap-3 md:grid-cols-2">{builtins.map(renderBoard)}</div>
+                <div className="grid gap-3 md:grid-cols-2">{platformBoards.map(renderBoard)}</div>
               </Card>
               <Card
                 title={t("facetFleets.board.hubPackTitle", { defaultValue: "功能集看板（按 pack 分组）" })}

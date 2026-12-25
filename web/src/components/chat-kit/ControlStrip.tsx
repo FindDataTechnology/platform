@@ -31,13 +31,15 @@
 // composer's file input, and its commands entry drives the same text-derived
 // SlashCommandPicker the typed `/` path uses.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   ChevronDown,
+  Folder,
   FolderOpen,
   Globe,
   Loader2,
+  MonitorCog,
   MoreHorizontal,
   Plus,
   ShieldCheck,
@@ -76,6 +78,18 @@ export interface ControlStripController {
   currentEffort: string | null;
   currentWorkspace: string | null;
   workspaceRecents: readonly string[];
+  // First-class projects (host projects /api/projects onto the strip). Optional
+  // so a weakened host without a project concept keeps compiling. The strip
+  // renders a visible project chip before the overflow menu, never burying the
+  // control that decides where the next session lives.
+  projects?: readonly { id: string; name: string; backingPath: string }[];
+  currentProjectName?: string | null;
+  // First-class paired-machine roster (host projects /api/machines). Present
+  // (even empty) once the host read succeeded; undefined hides the chip while
+  // the roster is unknown. Selecting a machine is not a chat-routing action:
+  // chats stay cloud-side, the chip states the real multi-machine roster and
+  // links to the machines console.
+  machines?: readonly { deviceId: string; label: string; online: boolean }[];
   pendingConfig: "model" | "effort" | "workspace" | "preset" | "agent" | null;
   setPendingConfig: (kind: "model" | "effort" | "workspace" | "preset" | "agent") => void;
   isStreaming: boolean;
@@ -122,6 +136,7 @@ function StripMenu({
   disabled,
   testId,
   className,
+  valueClassName,
   children,
 }: {
   label: string;
@@ -131,14 +146,83 @@ function StripMenu({
   pending?: boolean;
   disabled?: boolean;
   testId: string;
-  // Layout hook for the trigger's wrapper (e.g. max-md:hidden — the copilot
-  // dock's 418px iframe and phone viewports cannot fit every menu; secondary
-  // configuration yields its slot to the send control).
+  // Layout hook for the trigger's wrapper (e.g. max-w-/visibility classes —
+  // the strip wraps into two rows below lg, and each chip caps its own width
+  // so long values truncate instead of colliding with the right cluster).
   className?: string;
+  // Optional per-chip treatment of the value text (the permission chip hides
+  // its long label on phones, where the icon + menu state carry it).
+  valueClassName?: string;
   children: (close: () => void) => React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [placement, setPlacement] = useState<{
+    left: number;
+    top: number;
+    minWidth: number;
+    maxWidth: number;
+  } | null>(null);
+
+  // The strip wraps into two rows on narrow screens and some triggers sit near
+  // the right edge. A bare `bottom-full left-0` menu therefore ran off the
+  // viewport (390px: project / machines / overflow menus; 1440px: overflow).
+  // Measure the trigger + menu and pin the menu inside the viewport on every
+  // open / resize / scroll, flipping below the trigger when there is no room
+  // above. Fixed positioning is safe here: no ancestor establishes a transform
+  // containing block (same reason the existing absolute menu escaped the
+  // composer box).
+  useLayoutEffect(() => {
+    if (!open) {
+      setPlacement(null);
+      return;
+    }
+    const place = () => {
+      const trigger = ref.current;
+      const menu = menuRef.current;
+      if (!trigger || !menu) return;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const margin = 8;
+      const gap = 4;
+      const maxWidth = Math.max(200, Math.min(384, vw - margin * 2));
+      const minWidth = Math.min(272, maxWidth);
+      const mw = Math.min(menu.offsetWidth, maxWidth);
+      const mh = menu.offsetHeight;
+      const t = trigger.getBoundingClientRect();
+      let left = t.left;
+      if (left + mw > vw - margin) left = t.right - mw;
+      left = Math.max(margin, Math.min(left, vw - margin - mw));
+      const placeBelow =
+        t.top - margin < mh + gap && vh - t.bottom - margin >= mh + gap;
+      let top = placeBelow ? t.bottom + gap : t.top - gap - mh;
+      top = Math.max(margin, Math.min(top, vh - margin - mh));
+      setPlacement((prev) =>
+        prev &&
+        prev.left === left &&
+        prev.top === top &&
+        prev.minWidth === minWidth &&
+        prev.maxWidth === maxWidth
+          ? prev
+          : { left, top, minWidth, maxWidth },
+      );
+    };
+    place();
+    const observer =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
+    if (observer) {
+      if (menuRef.current) observer.observe(menuRef.current);
+      if (ref.current) observer.observe(ref.current);
+    }
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -157,36 +241,44 @@ function StripMenu({
   }, [open]);
 
   return (
-    <div ref={ref} className={cn("relative", className)}>
+    <div ref={ref} className={cn("relative min-w-0", className)}>
       <Button variant="bare"
         type="button"
         onClick={() => setOpen((o) => !o)}
         disabled={disabled}
-        aria-label={label}
-        title={label}
+        aria-label={value ? `${label}: ${value}` : label}
+        title={value ? `${label}: ${value}` : label}
         aria-haspopup="menu"
         aria-expanded={open}
         data-testid={testId}
         data-pending={pending ? "true" : undefined}
         className={cn(
-          "flex max-w-[14rem] items-center gap-1 rounded-md px-1.5 py-1 text-xs",
+          "flex min-h-7 max-w-full min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs",
           "text-muted-foreground hover:bg-muted hover:text-foreground",
           "disabled:cursor-not-allowed disabled:opacity-40",
           open && "bg-muted text-foreground",
         )}
       >
         {pending ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : icon}
-        {value !== undefined && <span className="truncate">{value}</span>}
+        {value !== undefined && <span className={cn("min-w-0 truncate", valueClassName)}>{value}</span>}
         {value !== undefined && <ChevronDown className="h-3 w-3 shrink-0 opacity-60" aria-hidden="true" />}
       </Button>
       {open && (
         <div
+          ref={menuRef}
           role="menu"
           data-testid={`${testId}-menu`}
-          className={cn(
-            "absolute bottom-full left-0 z-50 mb-1 min-w-[17rem] max-w-[24rem]",
-            "overflow-hidden rounded-md border border-border bg-popover shadow-lg",
-          )}
+          className="fixed z-50 overflow-hidden rounded-md border border-border bg-popover shadow-lg"
+          style={
+            placement
+              ? {
+                  left: placement.left,
+                  top: placement.top,
+                  minWidth: placement.minWidth,
+                  maxWidth: placement.maxWidth,
+                }
+              : { left: 0, top: 0, visibility: "hidden" }
+          }
         >
           {children(() => setOpen(false))}
         </div>
@@ -202,6 +294,7 @@ function MenuItem({
   primary,
   secondary,
   badge,
+  mono = true,
   testId = "strip-menu-item",
 }: {
   active?: boolean;
@@ -210,6 +303,8 @@ function MenuItem({
   primary: string;
   secondary?: string;
   badge?: React.ReactNode;
+  /** Paths/commands render monospace; human project names keep the UI face. */
+  mono?: boolean;
   testId?: string;
 }) {
   return (
@@ -227,7 +322,7 @@ function MenuItem({
       )}
     >
       <span className="flex w-full items-center gap-1.5">
-        <span className="min-w-0 truncate font-mono">{primary}</span>
+        <span className={cn("min-w-0 truncate", mono && "font-mono")}>{primary}</span>
         {badge}
       </span>
       {secondary && <span className="w-full truncate text-[10px] text-muted-foreground">{secondary}</span>}
@@ -343,6 +438,9 @@ export function ControlStrip({ controller, send, onOpenCommands, onAttach, onVoi
     currentEffort,
     currentWorkspace,
     workspaceRecents,
+    projects,
+    currentProjectName,
+    machines,
     pendingConfig,
     setPendingConfig,
     isStreaming,
@@ -437,6 +535,14 @@ export function ControlStrip({ controller, send, onOpenCommands, onAttach, onVoi
     if (picked) switchWorkspace(picked, close);
   };
 
+  const projectLabel = currentProjectName || t("composer.strip.projectNone");
+  const onlineMachines = machines?.filter((m) => m.online).length ?? 0;
+  const machinesLabel = machines
+    ? machines.length === 0
+      ? t("composer.strip.machinesNone")
+      : t("composer.strip.machinesCount", { online: onlineMachines, total: machines.length })
+    : "";
+
   // Chip label: localized name for known presets, the server label for any
   // user-defined table entry, `custom` when the knobs match no preset, and a
   // placeholder while no session has pinned a value yet.
@@ -461,11 +567,11 @@ export function ControlStrip({ controller, send, onOpenCommands, onAttach, onVoi
 
   return (
     <div
-      className="flex min-w-0 flex-1 items-center justify-between gap-2"
+      className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1"
       data-testid="composer-control-strip"
     >
       {/* ── Left cluster: context and input affordances ───────────────────── */}
-      <div className="flex min-w-0 items-center gap-0.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-0.5">
         {/* The `+` menu: the two ways to add something to a prompt. Attachment
             is first because it is the frequent one; commands keep the same
             text-derived picker the typed `/` path uses. */}
@@ -521,6 +627,8 @@ export function ControlStrip({ controller, send, onOpenCommands, onAttach, onVoi
             icon={<ShieldCheck className="h-3.5 w-3.5 shrink-0" />}
             disabled={status !== "connected" || isStreaming}
             testId="strip-permission"
+            className="max-w-[9rem] sm:max-w-[12rem]"
+            valueClassName="max-sm:hidden"
           >
             {(close) => (
               <div className="max-h-72 overflow-y-auto py-1">
@@ -536,6 +644,113 @@ export function ControlStrip({ controller, send, onOpenCommands, onAttach, onVoi
                     />
                   );
                 })}
+              </div>
+            )}
+          </StripMenu>
+        )}
+
+        {/* 项目 (Doubao-style context chip): the active project is visible at
+            the point of action, not buried behind the overflow. Selecting a
+            project runs the same switchWorkspace path as the workspace control
+            below; "管理全部项目" opens /projects. */}
+        {projects !== undefined && (
+          <StripMenu
+            label={t("composer.strip.project")}
+            value={projectLabel}
+            icon={<Folder className="h-3.5 w-3.5 shrink-0" />}
+            disabled={disabled}
+            testId="strip-project"
+            className="max-w-[8.5rem] sm:max-w-[11rem]"
+          >
+            {(close) => (
+              <div className="max-h-72 overflow-y-auto py-1">
+                <SectionLabel>{t("composer.strip.projectPick")}</SectionLabel>
+                {projects.length === 0 ? (
+                  <div className="px-3 py-2 text-xs text-muted-foreground" data-testid="strip-project-empty">
+                    {t("composer.strip.noProjectsHint")}
+                  </div>
+                ) : (
+                  projects.map((p) => (
+                    <MenuItem
+                      key={p.id}
+                      testId={`strip-project-${p.id}`}
+                      active={p.backingPath === currentWorkspace}
+                      mono={false}
+                      primary={p.name}
+                      secondary={p.backingPath}
+                      onClick={() => switchWorkspace(p.backingPath, close)}
+                    />
+                  ))
+                )}
+                <div className="border-t border-border px-3 py-2">
+                  <Link
+                    to="/projects"
+                    onClick={close}
+                    data-testid="strip-project-manage"
+                    className="text-xs font-medium text-primary hover:underline"
+                  >
+                    {t("composer.strip.manageProjects")}
+                  </Link>
+                </div>
+              </div>
+            )}
+          </StripMenu>
+        )}
+
+        {/* 机器 (multi-machine context chip): the paired roster with live
+            online status. It is read-only about chat routing — chats run in
+            the cloud — and links to the machines console for management. */}
+        {machines !== undefined && (
+          <StripMenu
+            label={t("composer.strip.machines")}
+            value={machinesLabel}
+            icon={<MonitorCog className="h-3.5 w-3.5 shrink-0" />}
+            testId="strip-machines"
+            className="max-w-[8rem] sm:max-w-[10rem]"
+          >
+            {(close) => (
+              <div className="max-h-72 overflow-y-auto py-1">
+                <div
+                  className="px-3 pb-1.5 text-[10px] leading-4 text-muted-foreground"
+                  data-testid="strip-machines-note"
+                >
+                  {t("composer.strip.machinesNote")}
+                </div>
+                {machines.length === 0 ? (
+                  <div className="px-3 py-2 text-xs text-muted-foreground" data-testid="strip-machines-empty">
+                    {t("composer.strip.machinesEmpty")}
+                  </div>
+                ) : (
+                  machines.map((m) => (
+                    <div
+                      key={m.deviceId}
+                      data-testid={`strip-machine-${m.deviceId}`}
+                      className="flex items-center gap-2 px-3 py-1.5 text-xs"
+                    >
+                      <span
+                        className={cn(
+                          "h-1.5 w-1.5 shrink-0 rounded-full",
+                          m.online ? "bg-success" : "bg-muted-foreground/40",
+                        )}
+                        aria-hidden="true"
+                      />
+                      <span className="min-w-0 flex-1 truncate text-foreground">{m.label || m.deviceId}</span>
+                      <span className="shrink-0 text-[10px] text-muted-foreground">
+                        {m.online ? t("machines.health.online") : t("machines.health.silent")}
+                      </span>
+                    </div>
+                  ))
+                )}
+                <div className="border-t border-border px-3 py-2">
+                  <Link
+                    to="/machines"
+                    onClick={close}
+                    data-testid="strip-machines-manage"
+                    className="text-xs font-medium text-primary hover:underline"
+                  >
+                    {t("composer.strip.manageMachines")}
+                  </Link>
+                </div>
               </div>
             )}
           </StripMenu>
@@ -600,6 +815,7 @@ export function ControlStrip({ controller, send, onOpenCommands, onAttach, onVoi
           pending={pendingConfig === "model"}
           disabled={disabled || models.length === 0}
           testId="strip-model"
+          className="max-w-[10rem] sm:max-w-[14rem]"
         >
           {(close) => (
             <div className="max-h-72 overflow-y-auto py-1">
@@ -670,7 +886,7 @@ export function ControlStrip({ controller, send, onOpenCommands, onAttach, onVoi
             pending={pendingConfig === "effort"}
             disabled={disabled}
             testId="strip-effort"
-            className="max-md:hidden"
+            className="max-w-[8rem] max-md:hidden"
           >
             {(close) => (
               <div className="py-1">

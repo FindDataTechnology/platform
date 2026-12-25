@@ -71,7 +71,7 @@ function MyPacksView({
   const chartsLink = (testId: string) => (
     <a
       href={MINE_CHARTS_VIEW_HASH}
-      className="underline underline-offset-2 hover:text-foreground"
+      className="inline-flex min-h-7 items-center underline underline-offset-2 hover:text-foreground"
       data-testid={testId}
     >
       {t("facetMine.mypacks.gotoCharts")}
@@ -161,7 +161,7 @@ function MyPacksView({
                       placeholder: the undeclared pack simply has no button. */}
                   {row.openHref && (
                     <a
-                      className="shrink-0 text-xs underline underline-offset-2 hover:text-foreground"
+                      className="inline-flex min-h-7 min-w-7 shrink-0 items-center justify-center text-xs underline underline-offset-2 hover:text-foreground"
                       href={row.openHref}
                       target="_blank"
                       rel="noreferrer"
@@ -179,7 +179,7 @@ function MyPacksView({
                     {row.dashboards.slice(1).map((board) => (
                       <a
                         key={board.id}
-                        className="underline underline-offset-2 hover:text-foreground"
+                        className="inline-flex min-h-7 items-center underline underline-offset-2 hover:text-foreground"
                         href={board.href}
                         target="_blank"
                         rel="noreferrer"
