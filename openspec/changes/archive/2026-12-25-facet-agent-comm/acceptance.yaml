@@ -1,0 +1,19 @@
+# us-facet-agent-comm 的场景证据声明
+# 统一信封/存储/CLI/卡点扫描/值守收件箱是同一张账本的同一条链路；
+# A1 验端到端投递与回合未读收件箱，A2 验 dedupeKey 聚合，A3 验 overdue 判定。
+scenarios:
+  - story: us-facet-agent-comm
+    scenario: A1
+    kind: command-succeeds
+    target: node --test lib/agent-message.test.mjs lib/agent-message-store.test.mjs scripts/test-agent-msg.mjs scripts/test-tide-blocker-scan.mjs test/steward-duty-workflow.test.mjs
+    expect: "pass"
+  - story: us-facet-agent-comm
+    scenario: A2
+    kind: command-succeeds
+    target: node --test lib/agent-message-store.test.mjs scripts/test-tide-blocker-scan.mjs
+    expect: "pass"
+  - story: us-facet-agent-comm
+    scenario: A3
+    kind: command-succeeds
+    target: node --test lib/agent-message.test.mjs lib/agent-message-store.test.mjs scripts/test-agent-msg.mjs
+    expect: "pass"

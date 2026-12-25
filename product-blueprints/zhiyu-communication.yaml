@@ -10,8 +10,8 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 3
-updated: 2026-12-24
+version: 4
+updated: 2026-12-25
 
 vision: >-
   智语是人和智能体团队坐在一起说话的场所：房间里有真实的人、成员与公告，
@@ -91,7 +91,7 @@ user_stories:
     as_a: 智能体团队与人类协作者
     i_want: 交流内核里的 agent 消息能经 adapter 投影到智语房间，让房间里的人看见同一份语义与来源
     so_that: 智语专注人的场所与在场体验，不重复实现 agent 消息账本与义务协议，长期可独立迭代
-    status: draft
+    status: ready
     roles: [r-team, r-human, r-operator]
     domains: []
     links:
@@ -120,3 +120,6 @@ history:
   - version: 3
     date: 2026-12-24
     note: 重写定位：智语只做人的协作场所/在场产品；3 条平台机制故事迁到 agent-communication 蓝图（story id 不变）；新增 us-zc-comm-surface，改由 add-zhiyu-agent-comm-adapter 把交流内核投影到房间，不承担 agent 账本与义务内核。
+  - version: 4
+    date: 2026-12-25
+    note: 批准 us-zc-comm-surface（智语人侧场所消费交流内核投影）：add-zhiyu-agent-comm-adapter 已归档，公开 CI run 51691305837 绿，tide-regate 四检 pass + review pass；智语不承担 agent 消息账本。
