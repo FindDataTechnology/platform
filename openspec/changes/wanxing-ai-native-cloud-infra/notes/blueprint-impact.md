@@ -22,5 +22,5 @@ blueprint triage  origin/main → HEAD  (3a114f8..52aba7a)
 
 - **档位 A（增补）**：只增 5 条新故事（`us-wx-run-any-ai-workload`、`us-wx-one-plane`、`us-wx-lease-fair`、`us-wx-managed-infra`、`us-wx-deliverable`），0 删除 0 改动；旧 10 条故事全部保留 active。
 - **为什么不是 C 重写**：triage 只按 story diff 判档；本次 `vision` / `problem` / `outcomes` / `roles` / `out_of_scope` 的定位重写不在 story diff 判档口径内，因此显示为 A 增补。按 `blueprint-change-protocol`，A 档不强制 change 承载；本 change 仍按用户 2026-12-25 拍板承载这次定位改写，并把影响报告挂在此处。
-- **本档之外的既有红**：悬空 0 / 孤儿 19 / 声明读不到 0 / 仓读不到 0 与基线一致（`node scripts/check-product-blueprint.mjs changes --strict` 仍为 `✔ strict 通过`，未新增）。
+- **本档之外的既有红**：悬空 0 / 孤儿 19 / 声明读不到 0 / 仓读不到 0 与基线一致。`node scripts/check-product-blueprint.mjs changes --strict` 对本 change 0 告警 0 违反；rebase 到 `3a114f8` 后全仓有 3 处既有违反，全部来自 origin/main 已有的 `agent-rbac-entry-identity` change（Stories 段不一致 + 两条单侧登记），非本 change 引入。
 - **新故事的状态**：5 条均为 `draft`，无验收证据，由 storyGaps / deepen 链按 Tide 流程接手（不在本 change 内立实现卡）。
