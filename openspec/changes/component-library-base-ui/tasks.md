@@ -44,8 +44,8 @@
 
 ## 9. 评审与验证
 
-- [ ] 9.1 review（tide-reviewer）→ `notes/review.md` 含 `verdict: pass`
-- [ ] 9.2 verify（tide-verifier）→ `notes/verify.md` 含 `verdict: pass` + `npx openspec validate component-library-base-ui --strict`
+- [x] 9.1 review（tide-reviewer）→ `notes/review.md` 含 `verdict: pass` — 验证：`openspec/changes/component-library-base-ui/notes/review.md` 已产出（`verdict: pass`，reviewedCommit `09667cec2e`，公开快照 `44185c1e25`）；逐项对拍 8 story/16 实施卡与 6.2 迁移，must-fix 无；遗留仅 3.2 Trusted Publisher 注册与既存 Sidebar 基线 hint
+- [x] 9.2 verify（tide-verifier）→ `notes/verify.md` 含 `verdict: pass` + `npx openspec validate component-library-base-ui --strict` — 验证：`notes/verify.md` 已产出（`verdict: pass`，verifiedCommit `09667cec2e`）；`npx openspec validate component-library-base-ui --strict` → `Change 'component-library-base-ui' is valid` rc 0；公开快照 `44185c1e25` CI run `51792786953` completed/success（17/17 jobs success）；`npm --prefix web run typecheck` rc 0、`npm --prefix web run build` rc 0（9.47s）、`design-lint` rc 0、冻结测试 17 pass、规则测试 29 pass、14/14 故事探针 pass
 
 ## 范围外
 
