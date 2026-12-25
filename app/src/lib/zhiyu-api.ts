@@ -256,9 +256,10 @@ export async function mintHandoff(roomId: string, purpose: string): Promise<Hand
 /**
  * Attach one file to a room (zhiyu-room-attachments).
  *
- * RN has fetch + FormData, so the byte transport is plain — but it still goes
- * through THIS one function rather than each screen rolling its own, and the
- * state machine/card model come from @platform/core. Only the picker differs.
+ * The byte transport stays on the shared `http` — wireCore routes FormData
+ * bodies over RN XHR so the `{uri,name,type}` descriptor streams through
+ * native networking instead of hitting expo/fetch's Blob-only walker (which
+ * throws "Unsupported FormDataPart implementation"). Only the picker differs.
  */
 export async function uploadRoomAttachment(opts: { roomId: string; file: RoomAttachmentFile }): Promise<{ attachment: ZhiyuAttachment }> {
   const fd = new FormData();
