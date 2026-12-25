@@ -1213,6 +1213,13 @@
       "outboundLeg": {
         "same": "用本 bot 自己寄回（默认）",
         "save": "设置出流腿"
+      },
+      "delivery": {
+        "ok": "投递正常",
+        "retrying": "有消息等待重试",
+        "degraded": "存在死信消息",
+        "counts": "待发 {{pending}} · 死信 {{dead}}",
+        "replayDead": "重放死信"
       }
     },
     "disabled": "未启用",

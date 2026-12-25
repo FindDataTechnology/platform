@@ -123,6 +123,42 @@ async function oneTableA1() {
     });
     if (im.status !== 200) fail(`im ingest status ${im.status}`);
     if (!/^im_[0-9a-f]{12}$/.test(im.json?.member?.ref || "")) fail("IM sender did not get the stable guest seat");
+    const guestRef = im.json.member.ref;
+
+    // Cross-channel identity: the signed-in owner links this IM identity
+    // (platform + platform user id) to their own account. The link is
+    // owner-scoped and retrofits the guest seat already in this room: the IM
+    // message and the site message now share ONE user member row (same id),
+    // and a later IM inbound resolves straight to the same principal.
+    const linked = await gw.ownerPost("/api/zhiyu/identity-links", {
+      platform: "telegram",
+      imUserId: "cust-7",
+      display: "客户甲",
+    });
+    if (linked.status !== 200) fail(`identity link status ${linked.status}`);
+    const ownerMember = gw.zhiyu.store.memberFor(room.id, "user", "owner@x");
+    if (!ownerMember) fail("owner user seat missing before merge");
+    if (!(linked.json?.unified ?? []).some((u) => u.roomId === room.id && u.ref === "owner@x")) {
+      fail("identity link did not unify the room's IM guest into the owner user principal");
+    }
+    const afterLink = gw.zhiyu.store.messagesAfter(room.id, 0, { viewerMemberId: null });
+    const linkedImRow = afterLink.find((m) => m.kind === "human" && m.meta?.im?.imUserId === "cust-7");
+    if (!linkedImRow) fail("IM row did not carry imUserId provenance");
+    if (linkedImRow.senderMemberId !== ownerMember.id) fail("IM message still attributed to the old guest seat after link");
+    const siteHuman = afterLink.find((m) => m.kind === "human" && m.content === "站内：同一客户咨询");
+    if (!siteHuman || siteHuman.senderMemberId !== ownerMember.id) fail("site message not on the owner principal");
+    if (gw.zhiyu.store.membersOf(room.id).some((m) => m.kind === "guest" && m.ref === guestRef)) {
+      fail("merged IM guest seat still present in the room roster");
+    }
+    const im2 = await gw.machinePost(`/api/zhiyu/im-bridge/rooms/${room.id}/messages`, {
+      content: "@接待分身 群里再次咨询",
+      chatKey: "-100777",
+      senderName: "客户甲",
+      imUserId: "cust-7",
+      platform: "telegram",
+    });
+    if (im2.status !== 200) fail(`second im ingest status ${im2.status}`);
+    if (im2.json?.member?.ref !== "owner@x") fail(`linked IM sender did not resolve to user principal: ${im2.json?.member?.ref}`);
 
     await waitFor(
       () => gw.zhiyu.store.messagesAfter(room.id, 0, { viewerMemberId: null }).some((m) => m.kind === "agent"),
@@ -144,15 +180,13 @@ async function oneTableA1() {
     if (siteMsgs.some((m) => m.roomId !== room.id)) fail("messages from different rooms leaked into the view");
     if (rows.some((m) => (m.roomId ?? m.room_id) !== room.id)) fail("store returned a row outside the room");
 
-    // Same presence subject = one room whose member set carries BOTH seats
-    // (owner user seat + the IM guest seat), not two parallel timelines.
+    // Cross-channel presence = ONE room whose member set has ONE user row for the
+// person across site + IM (no parallel guest seat left behind).
     const members = gw.zhiyu.store.membersOf(room.id);
     const hasOwner = members.some((m) => m.kind === "user" && String(m.ref).toLowerCase() === "owner@x");
-    const imRef = im.json.member.ref;
-    const hasImSeat = members.some((m) => m.kind === "guest" && m.ref === imRef);
     if (!hasOwner) fail("owner user seat missing from the room presence set");
-    if (!hasImSeat) fail("IM guest seat missing from the room presence set");
-    if (members.filter((m) => m.ref === imRef).length !== 1) fail("same IM identity duplicated seats");
+    if (members.some((m) => m.kind === "guest" && m.ref === guestRef)) fail("merged IM guest seat still present");
+    if (members.filter((m) => m.kind === "user" && m.ref === "owner@x").length !== 1) fail("unified user principal duplicated");
 
     // Replies: the SAME agent rows are readable on the site face and on the
     // IM outbound face (the bridge returns them to the group). No per-channel
@@ -170,7 +204,7 @@ async function oneTableA1() {
       fail("IM outbound face cannot return the room reply");
     }
 
-    return `同一房间时间线含站内+IM 两条消息（成员 ${members.length} 席），同一批 agent 回复 seq=${siteAgentSeqs.join(",")} 站内/IM 双面一致`;
+    return `同一房间时间线含站内+IM 消息（成员 ${members.length} 席，IM 客席已归并 owner@x 同一 user principal），同一批 agent 回复 seq=${siteAgentSeqs.join(",")} 站内/IM 双面一致`;
   } finally {
     gw.close();
   }
@@ -385,6 +419,7 @@ async function noDuplicateA1() {
       adapterForBotFn: () => ({ sendText: async () => {} }),
     });
     const turns = [];
+    const counters = {};
     const app = express();
     registerBotEventRoutes({
       app,
@@ -397,6 +432,10 @@ async function noDuplicateA1() {
           return true;
         },
         releaseBotEvent: (botId, messageId) => releases.push(`${botId}:${messageId}`),
+        incCommCounter: (name, delta = 1) => {
+          counters[name] = (counters[name] || 0) + delta;
+          return counters[name];
+        },
       },
       zhiyuImBridge: bridge,
       botTurnRunner: (...args) => {
@@ -433,6 +472,9 @@ async function noDuplicateA1() {
     if (second.status !== 200) fail(`replayed delivery status ${second.status}`);
     const secondBody = await second.json();
     if (secondBody.note !== "duplicate") fail(`second delivery was not deduped: ${JSON.stringify(secondBody)}`);
+    if (counters.dedupe_claims_total !== 1 || counters.dedupe_duplicates_total !== 1) {
+      fail(`dedupe counters not recorded: ${JSON.stringify(counters)}`);
+    }
 
     await waitFor(
       () => gw.zhiyu.store.messagesAfter(room.id, 0, { viewerMemberId: null }).some((m) => m.kind === "agent"),

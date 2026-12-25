@@ -18,7 +18,7 @@ import { createLaneConfig } from "./lane-config.js";
 const laneCfg = createLaneConfig();
 
 const sha1 = (s) => crypto.createHash("sha1").update(s, "utf8").digest("hex");
-const seatRefFor = (chatKey, imUserId) => `im_${sha1(`${chatKey}:${imUserId}`).slice(0, 12)}`;
+export const seatRefFor = (chatKey, imUserId) => `im_${sha1(`${chatKey}:${imUserId}`).slice(0, 12)}`;
 
 // Rows the group is allowed to hear about. `all_passed` is here for a hard-won
 // reason (2026-11-19): a broadcast round where every seat passes produced 32
@@ -62,6 +62,41 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, se
     return false;
   };
 
+  // Resolve one IM sender to a room seat. Unlinked senders keep the historical
+  // per-chat guest seat; a sender with an owner-scoped identity link is folded
+  // into the SAME user principal as site/widget identify (same member row in
+  // this room, history merged), so one human is one seat across channels.
+  const seatForImSender = ({ roomId, ownerEmail, platform, chatKey, imUserId, senderName }) => {
+    const ref = seatRefFor(chatKey, imUserId);
+    const ensureGuest = () =>
+      store.memberEnsure({
+        roomId,
+        kind: "guest",
+        ref,
+        display: senderName,
+        historyGrant: "join_from",
+        invitedBy: `im:${platform}`,
+      });
+    const link =
+      platform && imUserId && typeof store.identityResolve === "function"
+        ? store.identityResolve({ ownerEmail, channel: `im:${platform}`, externalId: imUserId })
+        : null;
+    if (link && typeof store.memberUnifyWithUser === "function") {
+      const existingGuest = store.memberFor(roomId, "guest", ref);
+      const existingUser = store.memberFor(roomId, "user", link.email);
+      if (!existingGuest && existingUser) return { member: existingUser, ref: existingUser.ref, linked: true };
+      const guest = existingGuest ?? ensureGuest();
+      const unified = store.memberUnifyWithUser({
+        roomId,
+        memberId: guest.id,
+        email: link.email,
+        display: senderName || link.display || link.email,
+      });
+      if (unified) return { member: unified, ref: unified.ref, linked: true };
+    }
+    return { member: ensureGuest(), ref, linked: false };
+  };
+
   const bucket = new Map();
   const take = (key, limit, windowMs) => {
     const now = Date.now();
@@ -94,27 +129,27 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, se
     const platform = String(req.body?.platform ?? "").slice(0, 20);
     const imUserId = String(req.body?.imUserId ?? req.body?.senderName ?? chatKey).slice(0, 200) || senderName;
     if (!take(`ingest:${room.id}:${chatKey}`, 30, 60_000)) return res.status(429).json({ error: "rate limited" });
-    const ref = seatRefFor(chatKey, imUserId);
-    const member = store.memberEnsure({
+    const seat = seatForImSender({
       roomId: room.id,
-      kind: "guest",
-      ref,
-      display: senderName,
-      historyGrant: "join_from",
-      invitedBy: `im:${platform}`,
+      ownerEmail: room.ownerEmail,
+      platform,
+      chatKey,
+      imUserId,
+      senderName,
     });
+    const member = seat.member;
     if (member.state !== "active") store.memberSetState(member.id, "active");
     const { row } = store.messageAppend({
       roomId: room.id,
       kind: "human",
       senderMemberId: member.id,
       content,
-      meta: { im: { platform, chatKey, senderName } },
+      meta: { im: { platform, chatKey, senderName, imUserId } },
     });
     void Promise.resolve(humanMessageHook({ room, member: store.memberById(member.id), message: row })).catch((err) =>
       console.error(`[zhiyu:im-bridge] router failed for ${room.id}:`, err),
     );
-    res.json({ seq: row.seq, member: { ref, display: senderName } });
+    res.json({ seq: row.seq, member: { ref: seat.ref, display: senderName } });
   });
 
   // Outbound read face: bot-scoped replay of the room's answer stream. Rows
@@ -302,27 +337,27 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, se
     // arrives before its seats would be routed to nobody and answered by
     // nobody — the exact silence this is here to prevent.
     await seeder?.current?.seat(account, room);
-    const ref = seatRefFor(chatKey, imUserId);
-    const member = store.memberEnsure({
+    const seat = seatForImSender({
       roomId: room.id,
-      kind: "guest",
-      ref,
-      display: senderName,
-      historyGrant: "join_from",
-      invitedBy: `im:${platform}`,
+      ownerEmail: room.ownerEmail,
+      platform,
+      chatKey,
+      imUserId,
+      senderName,
     });
+    const member = seat.member;
     if (member.state !== "active") store.memberSetState(member.id, "active");
     const { row } = store.messageAppend({
       roomId: room.id,
       kind: "human",
       senderMemberId: member.id,
       content,
-      meta: { im: { platform, chatKey, senderName }, accountId: account.id },
+      meta: { im: { platform, chatKey, senderName, imUserId }, accountId: account.id },
     });
     void Promise.resolve(humanMessageHook({ room, member: store.memberById(member.id), message: row })).catch((err) =>
       console.error(`[zhiyu:im-bridge] router failed for ${room.id}:`, err),
     );
-    res.json({ seq: row.seq, roomId: room.id, member: { ref, display: senderName } });
+    res.json({ seq: row.seq, roomId: room.id, member: { ref: seat.ref, display: senderName } });
   });
 
   // Open-or-reuse for an account: a live room this account opened that already

@@ -116,6 +116,22 @@ export function createZhiyuStore({ file }) {
     UNIQUE (room_id, kind, ref)
   )`);
 
+  // Cross-channel identity links (zhiyu-communication)。Scoped by owner_email:
+  // an IM identity claimed in one workspace must never upgrade a seat in another
+  // tenant's room. channel is namespaced (`im:<platform>`), external_id is the
+  // platform's own user id (not a chatKey — one person, many groups).
+  db.exec(`CREATE TABLE IF NOT EXISTS zy_identity_links (
+    owner_email TEXT NOT NULL,
+    channel TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    email TEXT NOT NULL,
+    display TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (owner_email, channel, external_id)
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_zy_identity_links_email ON zy_identity_links(owner_email, email)`);
+
   db.exec(`CREATE TABLE IF NOT EXISTS zy_room_invites (
     id TEXT PRIMARY KEY,
     room_id TEXT NOT NULL,
@@ -384,6 +400,13 @@ export function createZhiyuStore({ file }) {
     value TEXT NOT NULL,
     updated_at INTEGER NOT NULL
   )`);
+  // Long-running interaction metrics: cumulative counters survive restarts so
+  // the observation face (first-response latency, message volume) is not reset
+  // every time a short-lived pod rolls.
+  db.exec(`CREATE TABLE IF NOT EXISTS zy_comm_counters (
+    name TEXT PRIMARY KEY,
+    value INTEGER NOT NULL DEFAULT 0
+  )`);
 
   // Room attachments (zhiyu-room-attachments): the bytes belong to the ROOM,
   // never to a member's personal library — a room is a cross-user object and
@@ -558,9 +581,54 @@ export function createZhiyuStore({ file }) {
     return q.inviteById.get(rowId);
   });
 
+  const bumpComm = (name, delta = 1) => {
+    if (!name || !delta) return;
+    db.prepare(
+      `INSERT INTO zy_comm_counters (name, value) VALUES (?, ?)
+       ON CONFLICT(name) DO UPDATE SET value = value + excluded.value`,
+    ).run(name, delta);
+  };
+  const bumpCommMax = (name, value) => {
+    db.prepare(
+      `INSERT INTO zy_comm_counters (name, value) VALUES (?, ?)
+       ON CONFLICT(name) DO UPDATE SET value = MAX(value, excluded.value)`,
+    ).run(name, value);
+  };
+  // roomId → timestamp (ms) of the earliest human message still waiting for
+  // the first agent answer. In-memory is enough: after a restart an unanswered
+  // pre-restart message is stale history, not a live latency sample.
+  const pendingHumans = new Map();
+
   return {
     close() {
       db.close();
+    },
+    commMetrics() {
+      const counters = Object.fromEntries(
+        db.prepare(`SELECT name, value FROM zy_comm_counters`).all().map((r) => [r.name, Number(r.value) || 0]),
+      );
+      const samples = counters.first_response_samples || 0;
+      const totalMs = counters.first_response_ms_total || 0;
+      const count = (sql) => Number(db.prepare(sql).get()?.n ?? 0);
+      return {
+        counters,
+        firstResponse: {
+          samples,
+          avgMs: samples > 0 ? Math.round((totalMs / samples) * 100) / 100 : null,
+          maxMs: counters.first_response_ms_max || 0,
+          totalMs,
+          pending: pendingHumans.size,
+        },
+        counts: {
+          rooms: count(`SELECT COUNT(*) AS n FROM zy_rooms`),
+          activeRooms: count(`SELECT COUNT(*) AS n FROM zy_rooms WHERE status = 'active'`),
+          members: count(`SELECT COUNT(*) AS n FROM zy_room_members`),
+          userMembers: count(`SELECT COUNT(*) AS n FROM zy_room_members WHERE kind = 'user'`),
+          guestMembers: count(`SELECT COUNT(*) AS n FROM zy_room_members WHERE kind = 'guest'`),
+          agentMembers: count(`SELECT COUNT(*) AS n FROM zy_room_members WHERE kind = 'agent'`),
+          identityLinks: count(`SELECT COUNT(*) AS n FROM zy_identity_links`),
+        },
+      };
     },
 
     // ── Rooms ────────────────────────────────────────────────────────────────
@@ -843,14 +911,147 @@ export function createZhiyuStore({ file }) {
     },
     // Guest → user merge (website-embed identify): keep the SAME row id so
     // message attribution history carries over byte-for-byte; the room's
-    // (kind, ref) uniqueness still guards the seat.
+    // (kind, ref) uniqueness still guards the seat. If the user principal is
+    // already in the room (e.g. same email linked via IM or already joined),
+    // fold this guest row into that user row instead of colliding on UNIQUE.
     memberUpgradeToUser(memberId, { email, display }) {
-      db.prepare(`UPDATE zy_room_members SET kind = 'user', ref = ?, display = ?, presence = 'active' WHERE id = ?`).run(
-        email,
-        display,
-        memberId,
-      );
+      const emailNorm = String(email ?? "").trim().toLowerCase();
+      const member = this.memberById(memberId);
+      if (!member || !emailNorm) return this.memberById(memberId);
+      const existing = q.memberByRef.get(member.roomId, "user", emailNorm);
+      if (existing && existing.id !== member.id) {
+        return this.memberMergeInto({ roomId: member.roomId, fromMemberId: member.id, toMemberId: existing.id });
+      }
+      db.prepare(
+        `UPDATE zy_room_members SET kind = 'user', ref = ?, display = CASE WHEN ? <> '' THEN ? ELSE display END, presence = 'active', state = 'active', left_at = NULL WHERE id = ?`,
+      ).run(emailNorm, String(display ?? "").trim(), String(display ?? "").trim(), memberId);
       return memberPublic(q.memberById.get(memberId));
+    },
+    // Fold one seat into another when both rows represent the same human
+    // (e.g. a linked IM guest seat meeting an existing site/user seat). The
+    // target row keeps its id; messages/attachments/read-position/meeting rows
+    // move over so the room's history has ONE principal, not two.
+    memberMergeInto({ roomId, fromMemberId, toMemberId }) {
+      const from = this.memberById(fromMemberId);
+      const to = this.memberById(toMemberId);
+      if (!from || !to || from.roomId !== roomId || to.roomId !== roomId || from.id === to.id) return to ?? null;
+      const merge = db.transaction(() => {
+        db.prepare(`UPDATE zy_room_messages SET sender_member_id = ? WHERE room_id = ? AND sender_member_id = ?`).run(to.id, roomId, from.id);
+        db.prepare(`UPDATE zy_room_attachments SET owner_member_id = ? WHERE room_id = ? AND owner_member_id = ?`).run(to.id, roomId, from.id);
+        const reads = db
+          .prepare(`SELECT last_seq FROM zy_seat_reads WHERE room_id = ? AND member_id IN (?, ?)`)
+          .all(roomId, from.id, to.id);
+        const maxSeq = reads.reduce((m, r) => Math.max(m, Number(r.last_seq) || 0), 0);
+        if (maxSeq > 0) {
+          db.prepare(
+            `INSERT INTO zy_seat_reads (room_id, member_id, last_seq, updated_at) VALUES (?, ?, ?, ?)
+             ON CONFLICT(room_id, member_id) DO UPDATE SET last_seq = MAX(last_seq, excluded.last_seq), updated_at = excluded.updated_at`,
+          ).run(roomId, to.id, maxSeq, now());
+        }
+        db.prepare(`DELETE FROM zy_seat_reads WHERE room_id = ? AND member_id = ?`).run(roomId, from.id);
+        db.prepare(`UPDATE OR IGNORE zy_meeting_participants SET member_id = ?, member_ref = ? WHERE member_id = ?`).run(to.id, to.ref, from.id);
+        db.prepare(`DELETE FROM zy_meeting_participants WHERE member_id = ?`).run(from.id);
+        db.prepare(`DELETE FROM zy_room_members WHERE id = ?`).run(from.id);
+      });
+      merge();
+      return this.memberById(to.id);
+    },
+    // Upgrade-or-merge a seat to the user principal `email` in a room. If the
+    // user seat already exists, the guest row is folded into it; otherwise the
+    // guest row itself becomes the user row (same id → history stays attached).
+    memberUnifyWithUser({ roomId, memberId, email, display }) {
+      const emailNorm = String(email ?? "").trim().toLowerCase();
+      if (!emailNorm) return null;
+      const member = this.memberById(memberId);
+      if (!member || member.roomId !== roomId) return null;
+      const existing = q.memberByRef.get(roomId, "user", emailNorm);
+      const target = existing ? memberPublic(existing) : null;
+      if (target && target.id !== member.id) return this.memberMergeInto({ roomId, fromMemberId: member.id, toMemberId: target.id });
+      if (target) return target;
+      const cleanDisplay = String(display ?? "").trim();
+      db.prepare(
+        `UPDATE zy_room_members
+            SET kind = 'user', ref = ?, display = CASE WHEN ? <> '' THEN ? ELSE display END,
+                presence = 'active', state = 'active', left_at = NULL
+          WHERE id = ?`,
+      ).run(emailNorm, cleanDisplay, cleanDisplay, member.id);
+      return this.memberById(member.id);
+    },
+
+    // ── Cross-channel identity links ────────────────────────────────────────
+    // The link is scoped to the workspace owner so an identity claimed by one
+    // tenant cannot rewrite seats in another tenant's rooms.
+    identityLinkSet({ ownerEmail, email, channel, externalId, display = "" }) {
+      const owner = String(ownerEmail ?? "").trim().toLowerCase();
+      const target = String(email ?? "").trim().toLowerCase();
+      const ch = String(channel ?? "").trim();
+      const ext = String(externalId ?? "").trim();
+      if (!owner || !target || !ch || !ext) return null;
+      const ts = now();
+      db.prepare(
+        `INSERT INTO zy_identity_links (owner_email, channel, external_id, email, display, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(owner_email, channel, external_id) DO UPDATE SET
+           email = excluded.email, display = excluded.display, updated_at = excluded.updated_at`,
+      ).run(owner, ch, ext, target, String(display ?? "").trim(), ts, ts);
+      return this.identityResolve({ ownerEmail: owner, channel: ch, externalId: ext });
+    },
+    identityResolve({ ownerEmail, channel, externalId }) {
+      const row = db
+        .prepare(`SELECT * FROM zy_identity_links WHERE owner_email = ? AND channel = ? AND external_id = ?`)
+        .get(String(ownerEmail ?? "").trim().toLowerCase(), String(channel ?? "").trim(), String(externalId ?? "").trim());
+      return row
+        ? {
+            ownerEmail: row.owner_email,
+            channel: row.channel,
+            externalId: row.external_id,
+            email: row.email,
+            display: row.display,
+            createdAt: row.created_at,
+            updatedAt: row.updated_at,
+          }
+        : null;
+    },
+    identityLinksOf({ ownerEmail, email }) {
+      return db
+        .prepare(`SELECT * FROM zy_identity_links WHERE owner_email = ? AND email = ? ORDER BY created_at ASC`)
+        .all(String(ownerEmail ?? "").trim().toLowerCase(), String(email ?? "").trim().toLowerCase())
+        .map((row) => ({
+          ownerEmail: row.owner_email,
+          channel: row.channel,
+          externalId: row.external_id,
+          email: row.email,
+          display: row.display,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+        }));
+    },
+    identityLinkRemove({ ownerEmail, email, channel, externalId }) {
+      return (
+        db
+          .prepare(`DELETE FROM zy_identity_links WHERE owner_email = ? AND email = ? AND channel = ? AND external_id = ?`)
+          .run(
+            String(ownerEmail ?? "").trim().toLowerCase(),
+            String(email ?? "").trim().toLowerCase(),
+            String(channel ?? "").trim(),
+            String(externalId ?? "").trim(),
+          ).changes > 0
+      );
+    },
+    // (roomId, chatKey) pairs where this owner's rooms have seen IM messages
+    // from a platform. Used when an identity link is created, to retrofit the
+    // guest seats already sitting in the owner's rooms.
+    imChatKeysForPlatform({ ownerEmail, platform }) {
+      return db
+        .prepare(
+          `SELECT DISTINCT m.room_id AS roomId, json_extract(m.meta, '$.im.chatKey') AS chatKey
+             FROM zy_room_messages m JOIN zy_rooms r ON r.id = m.room_id
+            WHERE r.owner_email = ?
+              AND json_extract(m.meta, '$.im.platform') = ?
+              AND json_extract(m.meta, '$.im.chatKey') IS NOT NULL`,
+        )
+        .all(String(ownerEmail ?? "").trim().toLowerCase(), String(platform ?? "").trim())
+        .filter((r) => r.chatKey);
     },
     // ── Meeting capture (add-meeting-capture) ────────────────────────────────
     /** Open a meeting in a room. One room may hold many, in sequence. */
@@ -1490,6 +1691,24 @@ export function createZhiyuStore({ file }) {
       });
       const { seq, duplicate } = appendTx();
       this.roomTouch(roomId);
+      if (!duplicate) {
+        bumpComm("messages_total");
+        const atMs = Date.parse(createdAt ?? "") || Date.now();
+        if (kind === "human") {
+          bumpComm("human_messages_total");
+          if (!pendingHumans.has(roomId)) pendingHumans.set(roomId, atMs);
+        } else if (kind === "agent" || fromAgent) {
+          bumpComm("agent_messages_total");
+          const pendingAt = pendingHumans.get(roomId);
+          if (pendingAt !== undefined) {
+            pendingHumans.delete(roomId);
+            const latency = Math.max(0, atMs - pendingAt);
+            bumpComm("first_response_samples");
+            bumpComm("first_response_ms_total", latency);
+            bumpCommMax("first_response_ms_max", latency);
+          }
+        }
+      }
       return { seq, row: this.messageAt(roomId, seq), duplicate };
     },
     messageAt(roomId, seq) {

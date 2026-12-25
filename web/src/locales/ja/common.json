@@ -1213,6 +1213,13 @@
       "outboundLeg": {
         "same": "この bot 自身で送信（既定）",
         "save": "送信経路を設定"
+      },
+      "delivery": {
+        "ok": "配信正常",
+        "retrying": "再試行待ちのメッセージあり",
+        "degraded": "デッドレターあり",
+        "counts": "待機 {{pending}} · デッドレター {{dead}}",
+        "replayDead": "デッドレターを再送"
       }
     },
     "disabled": "無効",

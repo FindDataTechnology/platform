@@ -349,16 +349,18 @@ test("5.z cell outbound: a permanently failing send is retried thrice, then skip
     adapterForBotFn: () => ({ sendText: async () => { attempts.push(1); throw new Error("40003 invalid openid"); } }),
   });
   bridge.noteInboundChat(bot.id, "wxid_1");
-  await bridge.tickBot(bot); // attempt 1 → retry, cursor held
-  await bridge.tickBot(bot); // attempt 2 → retry, cursor held
+  await bridge.tickBot(bot); // poll persists the row in the outbox; attempt 1 → retry
+  await bridge.tickBot(bot); // attempt 2 → retry; the durable outbox holds it
   assert.equal(attempts.length, 2);
-  assert.ok(!cursorWrites.includes(7), "the failing row is not skipped while inside the retry budget");
-  await bridge.tickBot(bot); // attempt 3 → give up on that row, cursor advances
+  assert.ok(cursorWrites.includes(7), "the row is durably queued before the cursor advances past it");
+  assert.equal(bridge.deliveryHealth(bot.id).outbox.pending, 1, "failed chunk stays pending inside the retry budget");
+  await bridge.tickBot(bot); // attempt 3 → dead-letter, stream unblocked
   assert.equal(attempts.length, 3);
-  assert.ok(cursorWrites.includes(7), "after three failures the row is skipped so later answers are not blocked");
-  assert.ok(logs.some((l) => l.includes("SKIPPING")), "the skip is logged loudly, not silent");
+  assert.equal(bridge.deliveryHealth(bot.id).outbox.dead, 1, "after three failures the row lands in dead-letter");
+  assert.equal(bridge.deliveryHealth(bot.id).state, "degraded");
+  assert.ok(logs.some((l) => l.includes("dead-letter")), "the dead-letter move is logged loudly, not silent");
   await bridge.tickBot(bot); // cursor now past that row: no further attempts, no re-send
-  assert.equal(attempts.length, 3, "the skipped answer is not re-attempted forever (stream unblocked)");
+  assert.equal(attempts.length, 3, "the dead-lettered answer is not re-attempted forever (stream unblocked)");
 });
 
 test("5.y cell outbound: a rejected poll drains the error body and keeps the actor real", async () => {

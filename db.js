@@ -2141,6 +2141,44 @@ const MIGRATIONS = [
       if (!cols.has("meta")) db.exec(`ALTER TABLE chat_messages ADD COLUMN meta TEXT`);
     },
   },
+  {
+    version: 158,
+    // Durable IM outbox + dead letters + comm interaction counters. The bridge
+    // used to hold retries in memory and skip a row after 3 failures: a restart
+    // lost the pending answer and the skipped row had no replay path. One row
+    // per chunk makes delivery idempotent and replayable; counters/state feed
+    // the delivery health + comm metrics surfaces (zhiyu-communication).
+    statements: [
+      `CREATE TABLE IF NOT EXISTS zhiyu_im_outbox (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        bot_id TEXT NOT NULL,
+        chat_key TEXT NOT NULL,
+        room_id TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        chunk_index INTEGER NOT NULL DEFAULT 0,
+        payload TEXT NOT NULL,
+        state TEXT NOT NULL DEFAULT 'pending',
+        attempts INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        next_attempt_at TEXT,
+        delivered_at TEXT,
+        UNIQUE (bot_id, chat_key, room_id, seq, chunk_index)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_zhiyu_im_outbox_bot_state ON zhiyu_im_outbox (bot_id, state, seq, chunk_index)`,
+      `CREATE TABLE IF NOT EXISTS comm_metric_counters (
+        name TEXT PRIMARY KEY,
+        value INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS comm_metric_state (
+        key TEXT PRIMARY KEY,
+        value TEXT,
+        updated_at TEXT NOT NULL
+      )`,
+    ],
+  },
 
 ];
 
@@ -5673,6 +5711,190 @@ export function releaseBotEvent(bindingId, platformMessageId) {
 export function pruneBotEventDedupe(ttlMs) {
   if (!dbReady || !Number.isFinite(ttlMs)) return 0;
   return stmt("DELETE FROM bot_event_dedupe WHERE at < ?").run(Date.now() - ttlMs).changes;
+}
+
+// ── Durable IM outbox / dead letters / comm counters ─────────────────────────
+//
+// The cell bridge writes a row per outbound chunk BEFORE sending, so a crash
+// between "room answered" and "platform accepted" resumes from the outbox
+// instead of replaying or dropping the answer. After maxAttempts the row moves
+// to state='dead' (the dead-letter view) where an operator can inspect and
+// replay it; the room still gets the honest im_delivery_failed event once.
+const OUTBOX_COLS =
+  "id, bot_id AS botId, chat_key AS chatKey, room_id AS roomId, seq, chunk_index AS chunkIndex, " +
+  "payload, state, attempts, last_error AS lastError, created_at AS createdAt, updated_at AS updatedAt, " +
+  "next_attempt_at AS nextAttemptAt, delivered_at AS deliveredAt";
+
+export function enqueueBotOutbox({ botId, chatKey, roomId, seq, chunks }) {
+  if (!dbReady) return 0;
+  const list = Array.isArray(chunks) ? chunks : [];
+  if (!botId || !chatKey || !roomId || !Number.isFinite(Number(seq)) || !list.length) return 0;
+  const ts = nowIso();
+  const ins = stmt(
+    `INSERT OR IGNORE INTO zhiyu_im_outbox
+       (bot_id, chat_key, room_id, seq, chunk_index, payload, state, attempts, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?)`,
+  );
+  let inserted = 0;
+  for (let i = 0; i < list.length; i += 1) {
+    const payload = String(list[i] ?? "");
+    if (!payload) continue;
+    inserted += ins.run(String(botId), String(chatKey), String(roomId), Number(seq), i, payload, ts, ts).changes;
+  }
+  return inserted;
+}
+
+export function listBotOutbox({ botId, state = null, limit = 100 } = {}) {
+  if (!dbReady || !botId) return [];
+  const n = Math.max(1, Math.min(Number(limit) || 100, 500));
+  const cleanState = state && ["pending", "delivered", "dead"].includes(state) ? state : null;
+  if (cleanState) {
+    return db
+      .prepare(`SELECT ${OUTBOX_COLS} FROM zhiyu_im_outbox WHERE bot_id = ? AND state = ? ORDER BY seq, chunk_index, id LIMIT ?`)
+      .all(String(botId), cleanState, n);
+  }
+  return db
+    .prepare(`SELECT ${OUTBOX_COLS} FROM zhiyu_im_outbox WHERE bot_id = ? ORDER BY seq, chunk_index, id LIMIT ?`)
+    .all(String(botId), n);
+}
+
+export function dueBotOutbox(botId, limit = 50) {
+  if (!dbReady || !botId) return [];
+  const n = Math.max(1, Math.min(Number(limit) || 50, 500));
+  return db
+    .prepare(
+      `SELECT ${OUTBOX_COLS} FROM zhiyu_im_outbox
+        WHERE bot_id = ? AND state = 'pending'
+          AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
+        ORDER BY seq, chunk_index, id LIMIT ?`,
+    )
+    .all(String(botId), nowIso(), n);
+}
+
+export function markBotOutboxDelivered(id) {
+  if (!dbReady || !id) return false;
+  const ts = nowIso();
+  return (
+    stmt(`UPDATE zhiyu_im_outbox SET state = 'delivered', delivered_at = ?, updated_at = ?, last_error = NULL WHERE id = ? AND state = 'pending'`)
+      .run(ts, ts, Number(id)).changes > 0
+  );
+}
+
+export function markBotOutboxFailed(id, error, { maxAttempts = 3 } = {}) {
+  if (!dbReady || !id) return null;
+  const row = stmt(`SELECT ${OUTBOX_COLS} FROM zhiyu_im_outbox WHERE id = ?`).get(Number(id));
+  if (!row || row.state !== "pending") return row ?? null;
+  const attempts = Number(row.attempts || 0) + 1;
+  const limit = Math.max(1, Number(maxAttempts) || 3);
+  const state = attempts >= limit ? "dead" : "pending";
+  const ts = nowIso();
+  stmt(
+    `UPDATE zhiyu_im_outbox
+        SET attempts = ?, state = ?, last_error = ?, updated_at = ?, next_attempt_at = ?
+      WHERE id = ?`,
+  ).run(attempts, state, String(error ?? "unknown").slice(0, 500), ts, ts, Number(id));
+  return stmt(`SELECT ${OUTBOX_COLS} FROM zhiyu_im_outbox WHERE id = ?`).get(Number(id)) ?? null;
+}
+
+export function replayBotOutbox(id, botId) {
+  if (!dbReady || !id || !botId) return null;
+  const row = stmt(`SELECT ${OUTBOX_COLS} FROM zhiyu_im_outbox WHERE id = ? AND bot_id = ?`).get(Number(id), String(botId));
+  if (!row) return null;
+  // Only a dead letter may be replayed; replaying a delivered row would send
+  // the same answer twice, and a pending row is already scheduled.
+  if (row.state !== "dead") return { row, replayed: false };
+  const ts = nowIso();
+  stmt(
+    `UPDATE zhiyu_im_outbox
+        SET state = 'pending', attempts = 0, last_error = NULL, delivered_at = NULL, next_attempt_at = NULL, updated_at = ?
+      WHERE id = ? AND bot_id = ?`,
+  ).run(ts, Number(id), String(botId));
+  return { row: stmt(`SELECT ${OUTBOX_COLS} FROM zhiyu_im_outbox WHERE id = ?`).get(Number(id)), replayed: true };
+}
+
+export function replayDeadBotOutbox(botId) {
+  if (!dbReady || !botId) return 0;
+  const ts = nowIso();
+  return stmt(
+    `UPDATE zhiyu_im_outbox
+        SET state = 'pending', attempts = 0, last_error = NULL, delivered_at = NULL, next_attempt_at = NULL, updated_at = ?
+      WHERE bot_id = ? AND state = 'dead'`,
+  ).run(ts, String(botId)).changes;
+}
+
+export function botOutboxStats(botId) {
+  const empty = { pending: 0, dead: 0, delivered: 0, total: 0, lastError: null, lastFailureAt: null, lastDeliveredAt: null };
+  if (!dbReady || !botId) return empty;
+  const counts = { pending: 0, dead: 0, delivered: 0 };
+  for (const r of db.prepare(`SELECT state, COUNT(*) AS n FROM zhiyu_im_outbox WHERE bot_id = ? GROUP BY state`).all(String(botId))) {
+    if (Object.hasOwn(counts, r.state)) counts[r.state] = Number(r.n) || 0;
+  }
+  const lastDead = db
+    .prepare(`SELECT last_error AS lastError, updated_at AS lastFailureAt FROM zhiyu_im_outbox WHERE bot_id = ? AND state = 'dead' ORDER BY updated_at DESC, id DESC LIMIT 1`)
+    .get(String(botId));
+  const lastDelivered = db
+    .prepare(`SELECT delivered_at AS at FROM zhiyu_im_outbox WHERE bot_id = ? AND state = 'delivered' ORDER BY delivered_at DESC, id DESC LIMIT 1`)
+    .get(String(botId));
+  return {
+    ...counts,
+    total: counts.pending + counts.dead + counts.delivered,
+    lastError: lastDead?.lastError ?? null,
+    lastFailureAt: lastDead?.lastFailureAt ?? null,
+    lastDeliveredAt: lastDelivered?.at ?? null,
+  };
+}
+
+export function pruneBotOutbox(deliveredOlderThanMs) {
+  if (!dbReady || !Number.isFinite(deliveredOlderThanMs) || deliveredOlderThanMs < 0) return 0;
+  const cutoff = new Date(Date.now() - deliveredOlderThanMs).toISOString();
+  return stmt(`DELETE FROM zhiyu_im_outbox WHERE state = 'delivered' AND delivered_at IS NOT NULL AND delivered_at < ?`).run(cutoff).changes;
+}
+
+// Monotonic counters for comm observability (dedupe claims/hits, outbox
+// delivered/dead/replays, bridge outages/disconnected ms).
+export function incCommCounter(name, delta = 1) {
+  if (!dbReady || !name) return 0;
+  const n = Number(delta) || 0;
+  if (!n) return 0;
+  stmt(
+    `INSERT INTO comm_metric_counters (name, value, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT(name) DO UPDATE SET value = value + excluded.value, updated_at = excluded.updated_at`,
+  ).run(String(name), n, nowIso());
+  return getCommCounter(name);
+}
+
+export function getCommCounter(name) {
+  if (!dbReady || !name) return 0;
+  return Number(stmt(`SELECT value FROM comm_metric_counters WHERE name = ?`).get(String(name))?.value ?? 0);
+}
+
+export function commCounters(prefix = "") {
+  if (!dbReady) return {};
+  const like = `${String(prefix).replace(/[%_]/g, "\\$&")}%`;
+  const rows = db
+    .prepare(`SELECT name, value FROM comm_metric_counters WHERE name LIKE ? ESCAPE '\\' ORDER BY name`)
+    .all(like);
+  return Object.fromEntries(rows.map((r) => [r.name, Number(r.value) || 0]));
+}
+
+export function setCommState(key, value) {
+  if (!dbReady || !key) return false;
+  stmt(
+    `INSERT INTO comm_metric_state (key, value, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+  ).run(String(key), value == null ? null : JSON.stringify(value), nowIso());
+  return true;
+}
+
+export function getCommState(key) {
+  if (!dbReady || !key) return null;
+  const raw = stmt(`SELECT value FROM comm_metric_state WHERE key = ?`).get(String(key))?.value;
+  if (raw == null) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return raw;
+  }
 }
 
 // ── Resource library ────────────────────────────────────────────────────────
