@@ -16,6 +16,8 @@ import {
   collectTideWatchInput,
   dutyReportFileName,
   parseDutyJsonFromText,
+  runStewardDutyRound,
+  uniqueReportPath,
   validateDutyOutput,
 } from "../lib/steward-duty-workflow.js";
 
@@ -336,4 +338,371 @@ test("runner routes doubao harness through the CDP bridge (FACET_ACP_BIN), unles
   assert.equal(JSON.parse(fs.readFileSync(capture, "utf8")).facetAcpBin, null);
 
   fs.rmSync(dir, { recursive: true, force: true });
+});
+// ── runStewardDutyRound: the ONE round both entry points call ──────────────
+// (openspec: facet-work-duty-executor 1.1). The ACP seam is injected, so these
+// tests assert the round's own semantics — who is selected, what the prompt
+// says, how each answer shape settles, and that a run with no auditable
+// artifact is never a success.
+
+const STEWARD_PACK = path.join(ROOT, "packs", "facet-steward-team", "manifest.json");
+const stewardManifest = () => JSON.parse(fs.readFileSync(STEWARD_PACK, "utf8"));
+
+function roundFixture() {
+  return { heartbeatAgeMs: 120, diskFreeGb: 14, diskUsedPercent: 94 };
+}
+
+// An injected ACP seam: records the ctx it was handed and answers with `text`.
+function fakeOpener({ text = JSON.stringify(HEALTHY), stopReason = "end_turn", throws = null, sessionOverrides = null, calls } = {}) {
+  return async (ctx) => {
+    if (calls) calls.ctxs.push(ctx);
+    if (throws) throw throws;
+    const session = sessionOverrides ?? {
+      async turn(prompt, options) {
+        if (calls) calls.turns.push({ prompt, options });
+        return { text, stopReason };
+      },
+    };
+    return { session, chat: { ok: true, exitCode: 0, elapsedMs: 7, harness: "fake" } };
+  };
+}
+
+test("runStewardDutyRound: healthy answer → exit 0, validated, planner selected, report on disk", async () => {
+  const dir = tmpDir();
+  const out = path.join(dir, "reports");
+  const calls = { ctxs: [], turns: [] };
+  try {
+    const r = await runStewardDutyRound({
+      manifest: stewardManifest(),
+      fixture: roundFixture(),
+      openSession: fakeOpener({ calls }),
+      harness: "fake",
+      taskId: "duty-task-123",
+      workDir: path.join(dir, "work"),
+      outDir: out,
+      now: Date.parse("2026-12-24T00:33:05+08:00"),
+    });
+    assert.equal(r.exitCode, 0, JSON.stringify(r.errors));
+    assert.equal(r.ok, true);
+    assert.equal(r.stage, "done");
+    assert.equal(r.status, "healthy");
+    assert.equal(r.validated, true);
+    assert.equal(r.planned.assignee.id, "planner", "watch comes from the capability holder, not a default role");
+    assert.equal(r.escalation.role.id, "steward");
+
+    // The round — not the caller — builds the duty prompt and hands it to the seam.
+    assert.equal(calls.ctxs.length, 1);
+    assert.match(calls.ctxs[0].prompt, /值守任务/);
+    assert.match(calls.ctxs[0].prompt, /tide-watch/);
+    assert.equal(calls.ctxs[0].planned.assignee.id, "planner");
+    assert.equal(calls.turns.length, 1);
+    assert.equal(calls.turns[0].prompt, calls.ctxs[0].prompt, "the seam turns exactly the round's prompt");
+    assert.equal(calls.turns[0].options?.taskId, "duty-task-123", "the round passes the task id through to session.turn");
+
+    assert.ok(r.report && fs.existsSync(r.report));
+    const saved = JSON.parse(fs.readFileSync(r.report, "utf8"));
+    assert.equal(saved.schema, "steward-duty-report/1");
+    assert.equal(saved.verdict.status, "healthy");
+    assert.equal(saved.planned.assignee.id, "planner");
+    assert.equal(saved.chat.ok, true);
+    assert.equal(r.inputSource.kind, "fixture");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("runStewardDutyRound: issue settles as success (exit 3) with the verdict untouched; unknown is NOT a pass (exit 4)", async () => {
+  const dir = tmpDir();
+  const out = path.join(dir, "reports");
+  const issue = {
+    status: "issue",
+    summary: "泵心跳 16 分钟未更新",
+    evidence: [{ command: "cat ~/.facet/dispatch/pump.heartbeat", result: "age=960000ms" }],
+    changes: [],
+    escalate: { to: "steward", reason: "泵可能停摆", options: ["重启泵", "先看日志"] },
+    needsUserDecision: true,
+  };
+  try {
+    const rIssue = await runStewardDutyRound({
+      manifest: stewardManifest(), fixture: roundFixture(), harness: "fake",
+      openSession: fakeOpener({ text: "```json\n" + JSON.stringify(issue) + "\n```" }),
+      workDir: path.join(dir, "work-issue"), outDir: out,
+    });
+    assert.equal(rIssue.exitCode, 3);
+    assert.equal(rIssue.ok, true, "issue is an execution success");
+    assert.equal(rIssue.status, "issue");
+    assert.equal(rIssue.output.status, "issue", "never rewritten to healthy");
+    assert.deepEqual(rIssue.output.escalate, issue.escalate);
+
+    const unknown = { ...HEALTHY, status: "unknown", summary: "读不到台账" };
+    const rUnknown = await runStewardDutyRound({
+      manifest: stewardManifest(), fixture: roundFixture(), harness: "fake",
+      openSession: fakeOpener({ text: JSON.stringify(unknown) }),
+      workDir: path.join(dir, "work-unknown"), outDir: out,
+    });
+    assert.equal(rUnknown.exitCode, 4);
+    assert.equal(rUnknown.ok, false, "unknown is never a pass");
+    assert.equal(rUnknown.validated, true, "but it is a valid verdict — the report is kept for audit");
+    assert.ok(rUnknown.report && fs.existsSync(rUnknown.report));
+    const savedUnknown = JSON.parse(fs.readFileSync(rUnknown.report, "utf8"));
+    assert.equal(savedUnknown.verdict.status, "unknown", "the report keeps unknown — never rewritten to healthy");
+    assert.equal(savedUnknown.verdict.validated, true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("runStewardDutyRound: contract break / non-JSON / bad stopReason → exit 1, validated:false, no report", async () => {
+  const dir = tmpDir();
+  const out = path.join(dir, "reports");
+  try {
+    const broken = await runStewardDutyRound({
+      manifest: stewardManifest(), fixture: roundFixture(), harness: "fake",
+      openSession: fakeOpener({ text: JSON.stringify({ ...HEALTHY, evidence: [] }) }),
+      workDir: path.join(dir, "w1"), outDir: out,
+    });
+    assert.equal(broken.exitCode, 1);
+    assert.equal(broken.validated, false);
+    assert.equal(broken.report, null, "a contract-breaking answer is not archived as a verdict");
+    assert.ok(broken.errors.some((e) => e.includes("evidence")));
+
+    const prose = await runStewardDutyRound({
+      manifest: stewardManifest(), fixture: roundFixture(), harness: "fake",
+      openSession: fakeOpener({ text: "一切正常，没问题！" }),
+      workDir: path.join(dir, "w2"), outDir: out,
+    });
+    assert.equal(prose.exitCode, 1);
+    assert.equal(prose.validated, false);
+
+    const truncated = await runStewardDutyRound({
+      manifest: stewardManifest(), fixture: roundFixture(), harness: "fake",
+      openSession: fakeOpener({ text: JSON.stringify(HEALTHY), stopReason: "max_tokens" }),
+      workDir: path.join(dir, "w3"), outDir: out,
+    });
+    assert.equal(truncated.exitCode, 1);
+    assert.equal(truncated.validated, false);
+    assert.ok(truncated.errors.some((e) => e.includes("max_tokens")));
+
+    assert.equal(fs.existsSync(out), false, "no report dir is created for failed runs");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("runStewardDutyRound: openSession throw / handle without turn / turn throw → exit 1, validated:false", async () => {
+  const dir = tmpDir();
+  const out = path.join(dir, "reports");
+  try {
+    const thrown = await runStewardDutyRound({
+      manifest: stewardManifest(), fixture: roundFixture(), harness: "fake",
+      openSession: fakeOpener({ throws: Object.assign(new Error("facet chat failed (exit=9)"), { code: "CHAT_FAILED", chat: { ok: false, exitCode: 9 } }) }),
+      workDir: path.join(dir, "w1"), outDir: out,
+    });
+    assert.equal(thrown.exitCode, 1);
+    assert.equal(thrown.validated, false);
+    assert.equal(thrown.chatOk, false);
+    assert.match(thrown.errors[0], /facet chat failed/);
+
+    const noTurn = await runStewardDutyRound({
+      manifest: stewardManifest(), fixture: roundFixture(), harness: "fake",
+      openSession: async () => ({ session: { hello: true } }),
+      workDir: path.join(dir, "w2"), outDir: out,
+    });
+    assert.equal(noTurn.exitCode, 1);
+    assert.equal(noTurn.validated, false);
+    assert.ok(noTurn.errors.some((e) => e.includes("turn()")));
+
+    const turnThrows = await runStewardDutyRound({
+      manifest: stewardManifest(), fixture: roundFixture(), harness: "fake",
+      openSession: async () => ({
+        session: { async turn() { throw new Error("ACP transport died"); } },
+      }),
+      workDir: path.join(dir, "w3"), outDir: out,
+    });
+    assert.equal(turnThrows.exitCode, 1);
+    assert.equal(turnThrows.validated, false);
+    assert.match(turnThrows.errors[0], /ACP transport died/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("runStewardDutyRound: bare session handle accepted; an unprepared work dir fails structurally (no session opened)", async () => {
+  const dir = tmpDir();
+  const calls = { ctxs: [], turns: [] };
+  const blocker = path.join(dir, "workdir-is-a-file");
+  fs.writeFileSync(blocker, "not a directory");
+  try {
+    // The seam contract: openSession may return a bare session (no {session} wrapper).
+    const bare = await runStewardDutyRound({
+      manifest: stewardManifest(), fixture: roundFixture(), harness: "fake",
+      openSession: async (ctx) => {
+        calls.ctxs.push(ctx);
+        return {
+          async turn(prompt, options) {
+            calls.turns.push({ prompt, options });
+            return { text: JSON.stringify(HEALTHY), stopReason: "end_turn" };
+          },
+        };
+      },
+      workDir: path.join(dir, "w-bare"), outDir: path.join(dir, "reports"),
+    });
+    assert.equal(bare.exitCode, 0, JSON.stringify(bare.errors));
+    assert.equal(bare.ok, true);
+    assert.equal(bare.status, "healthy");
+    assert.equal(bare.validated, true);
+    assert.equal(calls.turns.length, 1);
+
+    const noDir = await runStewardDutyRound({
+      manifest: stewardManifest(), fixture: roundFixture(), harness: "fake",
+      openSession: fakeOpener({ calls }),
+      workDir: blocker, outDir: path.join(dir, "reports"),
+    });
+    assert.equal(noDir.exitCode, 1, "an unusable work dir is a failed round, not a thrown exception");
+    assert.equal(noDir.ok, false);
+    assert.equal(noDir.stage, "session");
+    assert.equal(noDir.error.code, "WORKDIR_FAILED");
+    assert.equal(calls.ctxs.length, 1, "no ACP session is opened when the work dir cannot be prepared");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("runStewardDutyRound: a report that cannot be written is a FAILED run (no auditable artifact)", async () => {
+  const dir = tmpDir();
+  // out-dir points at a FILE → mkdirSync cannot create it.
+  const blocked = path.join(dir, "reports-is-a-file");
+  fs.writeFileSync(blocked, "not a directory");
+  try {
+    const r = await runStewardDutyRound({
+      manifest: stewardManifest(), fixture: roundFixture(), harness: "fake",
+      openSession: fakeOpener(),
+      workDir: path.join(dir, "w1"), outDir: blocked,
+    });
+    assert.equal(r.validated, true, "the answer itself was a valid verdict");
+    assert.equal(r.ok, false, "but the round produced no auditable artifact");
+    assert.equal(r.exitCode, 1);
+    assert.equal(r.report, null);
+    assert.ok(r.errors.some((e) => e.includes("REPORT_WRITE_FAILED")), JSON.stringify(r.errors));
+
+    // --no-write is the explicit opt-out: nothing is written and nothing fails.
+    const skipped = await runStewardDutyRound({
+      manifest: stewardManifest(), fixture: roundFixture(), harness: "fake",
+      openSession: fakeOpener(), noWrite: true,
+      workDir: path.join(dir, "w2"), outDir: blocked,
+    });
+    assert.equal(skipped.ok, true);
+    assert.equal(skipped.exitCode, 0);
+    assert.equal(skipped.report, null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("runStewardDutyRound: unknown duty / no eligible role / --plan-only never open a session", async () => {
+  const dir = tmpDir();
+  const calls = { ctxs: [], turns: [] };
+  try {
+    const badDuty = await runStewardDutyRound({
+      duty: "nope", manifest: stewardManifest(), fixture: roundFixture(),
+      openSession: fakeOpener({ calls }), workDir: path.join(dir, "w1"),
+    });
+    assert.equal(badDuty.exitCode, 2);
+    assert.equal(badDuty.error.code, "UNKNOWN_DUTY");
+
+    const noRole = await runStewardDutyRound({
+      manifest: stewardManifest(), fixture: roundFixture(), unavailable: ["planner", "strategist"],
+      openSession: fakeOpener({ calls }), workDir: path.join(dir, "w2"),
+    });
+    assert.equal(noRole.exitCode, 2);
+    assert.equal(noRole.error.code, "NO_ELIGIBLE_ROLE");
+
+    const planOnly = await runStewardDutyRound({
+      manifest: stewardManifest(), fixture: roundFixture(), planOnly: true,
+      openSession: fakeOpener({ calls }), workDir: path.join(dir, "w3"),
+    });
+    assert.equal(planOnly.exitCode, 0);
+    assert.equal(planOnly.stage, "plan");
+    assert.equal(planOnly.planned.assignee.id, "planner");
+    assert.equal(planOnly.promptChars, planOnly.prompt.length);
+
+    assert.equal(calls.ctxs.length, 0, "no duty/no role/plan-only must not open an ACP session");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("runner and runStewardDutyRound produce the same report for the same fixture (one implementation)", () => {
+  const dir = tmpDir();
+  const fixture = writeFixture(dir, roundFixture());
+  const bin = fakeFacetBin(dir);
+  const runnerOut = path.join(dir, "runner-reports");
+  try {
+    const reply = JSON.stringify({ ok: true, text: JSON.stringify(HEALTHY), elapsedMs: 42, stopReason: "end_turn", harness: "fake" });
+    const r = runRunner(
+      ["--duty", "tide-watch", "--fixture", fixture, "--out-dir", runnerOut, "--work-dir", path.join(dir, "work")],
+      { FACET_BIN: bin, FAKE_CHAT_REPLY: reply },
+    );
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    const runnerReport = JSON.parse(fs.readFileSync(lastJson(r.stdout).report, "utf8"));
+
+    // Same fixture, same answer, through the shared round directly.
+    const roundDir = path.join(dir, "round-reports");
+    return runStewardDutyRound({
+      manifest: stewardManifest(),
+      fixture: roundFixture(),
+      harness: "fake",
+      openSession: fakeOpener({ text: JSON.stringify(HEALTHY) }),
+      workDir: path.join(dir, "work-round"),
+      outDir: roundDir,
+    }).then((round) => {
+      const roundReport = JSON.parse(fs.readFileSync(round.report, "utf8"));
+      assert.equal(roundReport.schema, runnerReport.schema);
+      assert.equal(roundReport.planned.assignee.id, runnerReport.planned.assignee.id);
+      assert.equal(roundReport.verdict.status, runnerReport.verdict.status);
+      assert.deepEqual(roundReport.verdict.output.summary, runnerReport.verdict.output.summary);
+      assert.deepEqual(roundReport.verdict.output.evidence, runnerReport.verdict.output.evidence);
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The report is the round's only auditable artifact (design: 报告落盘失败 = 失败).
+// The stamp is second-resolution, so a retry inside the same second maps to the
+// SAME file name — it must not erase the round it retries.
+test("runStewardDutyRound: same-second rounds keep their own audit reports (no silent overwrite)", async () => {
+  const dir = tmpDir();
+  const out = path.join(dir, "reports");
+  const now = 1766400000000; // one fixed second: both rounds land on the same stamp
+  try {
+    const first = await runStewardDutyRound({
+      manifest: stewardManifest(), fixture: roundFixture(), harness: "fake",
+      openSession: fakeOpener({ text: JSON.stringify({ ...HEALTHY, summary: "第一轮：泵心跳新鲜" }) }),
+      workDir: path.join(dir, "w1"), outDir: out, now,
+    });
+    const retry = await runStewardDutyRound({
+      manifest: stewardManifest(), fixture: roundFixture(), harness: "fake",
+      openSession: fakeOpener({ text: JSON.stringify({ ...HEALTHY, summary: "第二轮重试：仍健康" }) }),
+      workDir: path.join(dir, "w2"), outDir: out, now,
+    });
+    assert.equal(first.exitCode, 0);
+    assert.equal(retry.exitCode, 0);
+    assert.ok(first.report && retry.report, "both rounds persisted a report");
+    assert.notEqual(first.report, retry.report, "a same-second retry must not reuse the first round's file");
+    assert.ok(fs.existsSync(first.report), "the earlier round's artifact survives the retry");
+    assert.equal(JSON.parse(fs.readFileSync(first.report, "utf8")).verdict.output.summary, "第一轮：泵心跳新鲜");
+    const files = fs.readdirSync(out).filter((f) => f.endsWith(".json"));
+    assert.equal(files.length, 2, `two rounds ⇒ two report files (got ${files.join(", ")})`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("uniqueReportPath: a taken name gets -2/-3 …, a free name is untouched", () => {
+  const taken = new Set(["/r/x-tide-watch-healthy.json", "/r/x-tide-watch-healthy-2.json"]);
+  const exists = (p) => taken.has(p);
+  assert.equal(uniqueReportPath("/r/free-tide-watch-healthy.json", { exists }), "/r/free-tide-watch-healthy.json");
+  assert.equal(uniqueReportPath("/r/x-tide-watch-healthy.json", { exists }), "/r/x-tide-watch-healthy-3.json",
+    "the next free sibling, never an overwrite");
 });
