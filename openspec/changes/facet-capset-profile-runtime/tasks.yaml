@@ -1,0 +1,79 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-capset-profile-runtime
+    files:
+      - packages/facet-kernel/src/capability-assembly.js
+      - packages/facet-kernel/src/capability-assembly.test.js
+      - packages/facet-kernel/src/capability-profile.js
+      - packages/facet-kernel/src/capability-profile.test.js
+    acceptance:
+      - id: kernel-optional-suite-green
+        kind: command-succeeds
+        command: node --test packages/facet-kernel/src/capability-assembly.test.js packages/facet-kernel/src/capability-profile.test.js
+      - id: optional-param-wired
+        kind: command-succeeds
+        command: node -e "const a=require('fs').readFileSync('packages/facet-kernel/src/capability-assembly.js','utf8');for(const k of ['optional = []','explicitOptionalIds','explicit ? \"optional\"','optional capability'])if(!a.includes(k))throw new Error('assembly missing '+k);const b=require('fs').readFileSync('packages/facet-kernel/src/capability-profile.js','utf8');if(!b.includes('role.optional'))throw new Error('profile not passing role.optional')"
+      - id: attribution-regression-green
+        kind: command-succeeds
+        command: node --test packages/facet-kernel/src/capability-attribution.test.js
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-capset-profile-runtime
+    needs: ["1.1"]
+    files:
+      - facet/cli/capability-commands.mjs
+      - facet/cli/work-commands.mjs
+      - test/capability-profile-runtime.test.mjs
+    acceptance:
+      - id: profile-runtime-e2e-green
+        kind: command-succeeds
+        command: node --test test/capability-profile-runtime.test.mjs
+      - id: profile-cli-regressions-green
+        kind: command-succeeds
+        command: node --test facet/cli/capability-commands.test.mjs test/capability-team-profile.test.mjs test/capability-runtime-auto.test.mjs facet/cli/work-commands.test.mjs
+      - id: profile-declare-surface-present
+        kind: command-succeeds
+        command: node -e "const w=require('fs').readFileSync('facet/cli/work-commands.mjs','utf8');for(const k of ['--profile <file|id>','assembleProfileCapabilityFromFlags','--profiles-dir','cannot be combined with --profile','mutually exclusive'])if(!w.includes(k))throw new Error('work missing '+k);const c=require('fs').readFileSync('facet/cli/capability-commands.mjs','utf8');for(const k of ['loadProfileRef','profileGrantsFromFlags','resolvePacksDir'])if(!c.includes(k))throw new Error('capability missing '+k)"
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: facet-capset-profile-runtime
+    needs: ["1.2"]
+    files: []
+    acceptance:
+      - id: openspec-strict-zero
+        kind: command-succeeds
+        command: openspec validate facet-capset-profile-runtime --strict
+      - id: spec-scenario-coverage
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('openspec/changes/facet-capset-profile-runtime/specs/capability-assembly/spec.md','utf8');const req=(s.match(/^### Requirement:/gm)||[]).length;const sc=(s.match(/^#### Scenario:/gm)||[]).length;if(req<3)throw new Error('expected at least 3 requirements, got '+req);if(sc<req)throw new Error('every requirement needs at least 1 scenario')"
+      - id: all-profile-runtime-tests-green
+        kind: command-succeeds
+        command: node --test packages/facet-kernel/src/capability-assembly.test.js packages/facet-kernel/src/capability-profile.test.js test/capability-profile-runtime.test.mjs
+    cls: codeable
+
+  - id: "2.2"
+    kind: verify
+    role: tide-verifier
+    change: facet-capset-profile-runtime
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: openspec-strict-zero-verify
+        kind: command-succeeds
+        command: openspec validate facet-capset-profile-runtime --strict
+      - id: real-profile-declare-readout
+        kind: command-succeeds
+        command: node -e "const fs=require('fs'),os=require('os'),path=require('path'),{spawnSync}=require('child_process');const root=fs.mkdtempSync(path.join(os.tmpdir(),'capset-profile-verify-'));const card=path.join(root,'card.json');fs.writeFileSync(card,JSON.stringify({schema:'run-card/1',id:'real-profile-card',input:{prompt:'x'},requires:{kinds:['tool'],capabilities:[]},acceptance:[{id:'ran',kind:'command-succeeds'}],budget:{},deadline:{seconds_max:60},allowed_harnesses:[],cadence:{at:new Date(Date.now()+60000).toISOString()}}));const r=spawnSync(process.execPath,['facet/cli/facet.js','capability','profile','resolve','--profile','capability-profiles/facet-steward.yaml','--role','proposer'],{encoding:'utf8'});const rd=JSON.parse(r.stdout.trim().split(String.fromCharCode(10)).pop()).resolved.roles[0].snapshot.digest;const d=spawnSync(process.execPath,['facet/cli/facet.js','work','declare','--card',card,'--root',root,'--profile','facet-steward','--role','proposer'],{encoding:'utf8'});if(d.status!==0)throw new Error(d.stderr);const j=JSON.parse(d.stdout.trim().split(String.fromCharCode(10)).pop());if(j.capabilitySet.digest!==rd)throw new Error('digest mismatch');console.log('profile declare readout OK digest='+rd)"
+      - id: regression-green-verify
+        kind: command-succeeds
+        command: node --test test/capability-profile-runtime.test.mjs test/capability-team-profile.test.mjs test/capability-verify-loop.test.mjs
+    cls: codeable

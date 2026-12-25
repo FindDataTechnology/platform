@@ -19,7 +19,7 @@
 # 注册状态：domain 名 facet-capability-assembly 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 与 stories.domains 只引用既有 id）。
 schema: product-blueprint/v1
-version: 2
+version: 3
 updated: 2026-12-25
 
 vision: >-
@@ -203,6 +203,7 @@ user_stories:
     links:
       changes:
         - facet-capset-team-profile
+        - facet-capset-profile-runtime
     acceptance:
       - id: ac-capset-team-profile-resolve
         given: 一支团队的两个岗位各自声明能力需求档案，二者都需要同一个 pack 技能
@@ -244,3 +245,6 @@ history:
   - version: 2
     date: 2026-12-25
     note: 后两条故事转 ready 并各立 change：us-capset-team-profile → facet-capset-team-profile（capability-profile/1 内核 + lib/capability-profiles.js + 示例档案 capability-profiles/facet-steward.yaml + facet capability profile list|resolve）；us-capset-verify-loop → facet-capset-verify-loop（capability-attribution.js 归因 + 四类对象修订草稿 + facet capability attribute|propose）。6 条故事全部 ready。
+  - version: 3
+    date: 2026-12-25
+    note: 补齐 us-capset-team-profile 剩余一半：立 change facet-capset-profile-runtime——role.optional 经 kernel optional[] 真正兑现（非必选：why=optional、优先于普通命中、超预算/上限只 deferred、缺权限 excluded、未知 id UNKNOWN_CAPABILITY）；facet work declare --profile <file|id> [--role] 按岗位档案解析快照直接声明工作卡（与 profile resolve 同 digest，权限走静态授予/RBAC，冲突与已带快照拒覆写）。

@@ -261,3 +261,35 @@ test("digest: deterministic for identical inputs, changes with goal / shortlist 
   const wrongSchema = verifyCapabilitySetSnapshot({ ...a, schema: "capability-set/2" });
   assert.equal(wrongSchema.ok, false);
 });
+
+test("resolveCapabilitySet: explicit optional atoms are non-required preferences (why=optional)", () => {
+  // goal matches nothing → explicit optional is still a candidate and gets selected
+  const pref = resolveCapabilitySet({ goal: "毫不相干的诉求", catalog: atoms(), optional: ["demo-pack:beta"] });
+  assert.deepEqual(pref.selected.map((s) => [s.id, s.why]), [["demo-pack:beta", "optional"]]);
+  // required wins when the same id is listed as both required and optional
+  const both = resolveCapabilitySet({ goal: "x", catalog: atoms(), required: ["demo-pack:beta"], optional: ["demo-pack:beta"] });
+  assert.deepEqual(both.selected.map((s) => [s.id, s.why]), [["demo-pack:beta", "required"]]);
+  // explicit preference ranks ahead of ordinary matched candidates
+  const ranked = resolveCapabilitySet({ goal: "派任务 记住", catalog: atoms(), optional: ["demo-pack:mem"], budget: { maxTokens: 600 } });
+  assert.deepEqual(ranked.selected.map((s) => [s.id, s.why]), [["demo-pack:mem", "optional"]]);
+  assert.ok(ranked.deferred.some((d) => d.id === "demo-pack:beta" && d.reason === "budget"), "matched but outranked candidate is deferred by budget, not dropped");
+});
+
+test("resolveCapabilitySet: explicit optional unknown id fails closed; permission/budget/cap defer without error", () => {
+  assert.throws(
+    () => resolveCapabilitySet({ goal: "x", catalog: atoms(), optional: ["demo-pack:nope"] }),
+    (err) => err.code === "UNKNOWN_CAPABILITY",
+  );
+  // ungranted permission → excluded(reason=permission), never selected
+  const denied = resolveCapabilitySet({ goal: "x", catalog: atoms(), optional: ["demo-pack:gamma"] });
+  assert.deepEqual(denied.selected, []);
+  assert.ok(denied.excluded.some((e) => e.id === "demo-pack:gamma" && e.reason === "permission"));
+  // over budget → deferred(budget)
+  const tight = resolveCapabilitySet({ goal: "x", catalog: atoms(), optional: ["demo-pack:beta"], budget: { maxTokens: 100 } });
+  assert.deepEqual(tight.selected, []);
+  assert.ok(tight.deferred.some((d) => d.id === "demo-pack:beta" && d.reason === "budget"));
+  // optional cap 0 → deferred(max_optional)
+  const capped = resolveCapabilitySet({ goal: "x", catalog: atoms(), optional: ["demo-pack:beta"], maxOptional: 0 });
+  assert.deepEqual(capped.selected, []);
+  assert.ok(capped.deferred.some((d) => d.id === "demo-pack:beta" && d.reason === "max_optional"));
+});

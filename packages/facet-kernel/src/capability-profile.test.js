@@ -165,3 +165,28 @@ test("resolveCapabilityProfile: profile-level budget is a default, role budget o
   assert.equal(byId.a, 1000);
   assert.equal(byId.b, 500);
 });
+
+test("resolveCapabilityProfile: role.optional preferences are honored as optional (why=optional), not required", () => {
+  const doc = profile({ roles: [{ id: "r", goals: ["做验证"], required: ["demo-pack:beta"], optional: ["demo-pack:alpha"], budget: { maxTokens: 2000 } }] });
+  const resolved = resolveCapabilityProfile({ profile: doc, catalog: CATALOG });
+  const snap = resolved.roles[0].snapshot;
+  // alpha's triggers (新需求) do NOT match goal 做验证, yet explicit optional selects it
+  assert.deepEqual(snap.selected.map((s) => [s.id, s.why]), [["demo-pack:beta", "required"], ["demo-pack:alpha", "optional"]]);
+  assert.deepEqual(resolved.roles[0].context.map((c) => [c.id, c.why]), [["demo-pack:beta", "required"], ["demo-pack:alpha", "optional"]]);
+
+  // optional stays non-required: over budget → deferred(budget), no CAPABILITY_BUDGET_EXCEEDED
+  const tightDoc = profile({ roles: [{ id: "r", goals: ["做验证"], required: ["demo-pack:beta"], optional: ["demo-pack:alpha"], budget: { maxTokens: 250 } }] });
+  const tight = resolveCapabilityProfile({ profile: tightDoc, catalog: CATALOG });
+  assert.deepEqual(tight.roles[0].snapshot.selected.map((s) => s.id), ["demo-pack:beta"]);
+  assert.ok(tight.roles[0].snapshot.deferred.some((d) => d.id === "demo-pack:alpha" && d.reason === "budget"));
+
+  // unknown optional id fails closed
+  const badDoc = profile({ roles: [{ id: "r", goals: ["g"], optional: ["demo-pack:nope"] }] });
+  assert.throws(() => resolveCapabilityProfile({ profile: badDoc, catalog: CATALOG }), (err) => err.code === "UNKNOWN_CAPABILITY");
+
+  // optional with ungranted permission → excluded(reason=permission), not selected
+  const gateDoc = profile({ roles: [{ id: "r", goals: ["g"], optional: ["demo-pack:gate"], permissions: ["demo.admin"] }] });
+  const gate = resolveCapabilityProfile({ profile: gateDoc, catalog: CATALOG });
+  assert.deepEqual(gate.roles[0].snapshot.selected.map((s) => s.id), []);
+  assert.ok(gate.roles[0].snapshot.excluded.some((e) => e.id === "demo-pack:gate" && e.reason === "permission"));
+});
