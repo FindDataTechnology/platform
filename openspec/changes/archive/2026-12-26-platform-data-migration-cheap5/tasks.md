@@ -1,5 +1,7 @@
 # 任务：platform-data-migration-cheap5
 
+> 2026-12-26 复核：仍 BLOCKED(needs-environment)，见 `notes/2026-12-26-recheck.md`（cheap-7 `/opt/platform` 6.8G / 38 个 cells 条目仍在活跃写；cheap-5 无可用的 `/opt/platform` 数据；1.1/2.1 均未勾）。
+
 - [ ] 1.1 SSH 互信 + rsync 6.1G + 校验（cell 数/app.db md5）— **verify**: cheap-5 的 cells 数=35 且 md5 一致
   - **BLOCKED(needs-environment)**（2026-12-12 实施轮只做只读复核，未执行互信/rsync 动作，保持未勾；勾选归真机轮 gate）。
   - gate 判据 `rsync-loaded` 实跑：`ssh -o BatchMode=yes -i ~/.ssh/id_ed25519 root@100.64.0.9 'test -d /opt/platform/cells && ls /opt/platform/cells | wc -l'` → `39`，EXIT=0。

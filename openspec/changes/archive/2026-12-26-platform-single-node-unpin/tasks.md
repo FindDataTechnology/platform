@@ -1,5 +1,7 @@
 # 任务：platform-single-node-unpin
 
+> 2026-12-26 复核：仍 BLOCKED(needs-environment)，见 `notes/2026-12-26-recheck.md`（cheap-7 当前 `DiskPressure=True` + disk-pressure taint，platform 仍钉 cheap-7，公网 200 但随时可能被驱逐；1.1/1.2/1.3/5.1 均未勾）。
+
 - [ ] 1.1 清盘止血（发布岗）：cheap-7 containerd prune + WAL 处置（platform 恢复后 checkpoint）。**注意：死 pod 清理≠服务恢复**——platform 现为 SchedulingFailed（nodeSelector 钉 cheap-7 + disk-pressure taint），taint/selector 未解前 pod 不会起来；公网 502 持续 — **verify**: node Taints 无 disk-pressure，platform pod Running，公网 200（三者齐备才算完成）**〔2026-12-13 01:29 CST 第 4 次复发：DiskPressure=True + disk-pressure taint 在（01:22 Evicted: ephemeral-storage，公网 502）；本轮由 `[x]` 回退为 `[ ]`，见文末第七轮记录〕**
   - **2026-12-12 03:11–03:20 CST 执行**：① `journalctl --vacuum-size=50M` 释放 72M；② containerd 删 4 个过期 lease（`ctr -n k8s.io leases delete 410281121-cGMz 511373131-6pUb 723351212-botl 900546345-fbEI`，gc.expire 已于 02:42 过期）触发 GC：content 2.2G→1.4G、snapshots 8.9G→4.0G（随后 platform 镜像重新 unpack 至 7.7G，属在用）；③ 清 `/opt/platform-backup-scratch` 残留 1.5G（来源见注意第 2 条）。
   - **验证**：`kubectl --context cheap describe node cheap-7 | grep -v 'disk-pressure'` rc=0；`... | grep -c 'disk-pressure'` = 0（Taints 空）；DiskPressure=False（03:13:40 CST 翻转）、Ready=True；`platform-57459f5d99-nvm24` 2/2 Running；`curl https://platform.finddatatech.cloud/` = HTTP 200（0.22s）。根盘 84%（4.9G avail）→ 77%（7.0G avail）。
