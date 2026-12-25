@@ -93,6 +93,16 @@ test("CLI: snapshot/show/history json roundtrip and NO_SNAPSHOT exit", async () 
     retro: { run: () => JSON.stringify({ report: { metrics: Object.fromEntries(retroKeys.map((k) => [k, k === "gate_pass_code" ? null : 1])) } }) },
     commitment: { run: () => JSON.stringify({ metrics: { declared_coverage: { value: 0 }, chain_completeness: { value: null }, evidence_reproducibility: { value: null }, decision_coverage: { value: null }, hard_gate_blocks: { value: 0 } } }) },
     blueprint: { buildBoard: async () => ({ gateSource: "ledger", boards: [{ kpis: { total: 10, verified: 2, blocked: 1, ready: 5, draft: 2 } }] }) },
+    capability: {
+      read: () => ({
+        attribution: {
+          totals: { snapshots: 2, executions: 2, evidenceExecutions: 2, ledgerExecutions: 0, pass: 1, fail: 1, unknown: 0 },
+          costDeviation: { overestimated: 0, aligned: 1, underestimated: 0, unknown: 0 },
+          excludedReasons: { permission: 0, other: 0 },
+        },
+        proposals: { count: 1 },
+      }),
+    },
     platform: {
       probe: async (url) => (url.endsWith("/api/health")
         ? { status: 200, json: { ok: true }, latencyMs: 3 }
@@ -110,7 +120,7 @@ test("CLI: snapshot/show/history json roundtrip and NO_SNAPSHOT exit", async () 
     const snap = JSON.parse(logs.at(-1));
     assert.equal(snap.ok, true);
     assert.equal(snap.bucket, "2026-12-21");
-    assert.equal(snap.coverage?.declared, 56, "snapshot 带运行时本体覆盖率校验");
+    assert.equal(snap.coverage?.declared, 62, "snapshot 带运行时本体覆盖率校验");
     assert.equal(snap.coverage?.ok, true, "内置 collector 覆盖全部已接线指标");
     assert.equal(typeof snap.coverage?.ok, "boolean");
     assert.equal(await metricsSnapshot({ json: true, storePath: store, registry, now: Date.UTC(2026, 11, 21, 5) }), 0);

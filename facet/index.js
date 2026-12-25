@@ -79,6 +79,7 @@ import { registerTideInterventionRoutes } from "./tide-intervention-routes.js";
 import { registerPackDashboardRoutes } from "./pack-dashboard-routes.js";
 import { registerMypacksRoutes } from "./mypacks-routes.js";
 import { registerDashboardRoutes } from "./dashboard-routes.js";
+import { registerCapabilityRoutes } from "./capability-routes.js";
 import { registerToolkitRoutes } from "./toolkit-routes.js";
 import { createBrowserBroker, registerBrowserRoutes } from "./browser-domain/broker.js";
 import { createContextStore, createEnvelopeCrypto, createSqliteContextBackend } from "./browser-domain/context-store.js";
@@ -361,6 +362,7 @@ registerMypacksRoutes(app, { resolveUser });
 // + dashboards declared by installed packs. Read-only, same auth posture as
 // /api/mypacks; no board link needs hard-coding in product views.
 registerDashboardRoutes(app, { resolveUser });
+registerCapabilityRoutes(app, { resolveUser });
 
 // Named toolkit discovery: one pack may declare several `manifest.toolkits[]`
 // bundles; this read face lists all of them for downstream team builders.

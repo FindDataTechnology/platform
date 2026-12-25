@@ -19,7 +19,7 @@
 # 注册状态：domain 名 facet-capability-assembly 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 与 stories.domains 只引用既有 id）。
 schema: product-blueprint/v1
-version: 3
+version: 5
 updated: 2026-12-25
 
 vision: >-
@@ -228,6 +228,8 @@ user_stories:
     links:
       changes:
         - facet-capset-verify-loop
+        - facet-capset-loop-surface
+        - facet-capset-revision-apply
     acceptance:
       - id: ac-capset-loop-attribution
         given: 一个时间窗内若干带 capabilitySet 快照的结算记录（evidence + ledger）与真实 usage.tokens
@@ -237,6 +239,10 @@ user_stories:
         given: 某能力 triggers 长期 no_match、或连续被选但验收多失败、或成本长期高估/低估
         when: 生成迭代建议
         then: 产出针对 能力清单 / 资源 / 团队档案 / 验证体系 四类对象之一的修订草稿并附证据行摘要；验证体系判据的修订需与被测对象分层独立复核，人批后才生效
+      - id: ac-capset-revision-lifecycle
+        given: 已验证的修订草稿落在 capability-revisions/1 账本上，验证体系草稿另有不同的独立复核人
+        when: 人在 CLI 或看板批准并应用草稿（或显式 autoapply 策略只放行结构化动作）
+        then: 账本记录批准/独立复核/拒绝/应用与文件级 before/after；recalibrate-cost 改 manifest cost、request-permission 改团队档案权限、revise/rewrite 需结构化补丁、verification-system 记入人写校准；applied/rejected 巡检静默、草稿数只计 effective draft
 
 history:
   - version: 1
@@ -248,3 +254,9 @@ history:
   - version: 3
     date: 2026-12-25
     note: 补齐 us-capset-team-profile 剩余一半：立 change facet-capset-profile-runtime——role.optional 经 kernel optional[] 真正兑现（非必选：why=optional、优先于普通命中、超预算/上限只 deferred、缺权限 excluded、未知 id UNKNOWN_CAPABILITY）；facet work declare --profile <file|id> [--role] 按岗位档案解析快照直接声明工作卡（与 profile resolve 同 digest，权限走静态授予/RBAC，冲突与已带快照拒覆写）。
+  - version: 4
+    date: 2026-12-25
+    note: us-capset-verify-loop 接进可观测与巡检：立 change facet-capset-loop-surface——共享 lib/capability-loop.js（CLI attribute/propose 同源重构）；capability-loop collector 发 6 个 capability.* 指标并登记本体（62 指标/7 实体）；GET /api/capability/loop 只读读面 + observability.html 能力闭环面板；tide-drive 每拍 capability-loop 草稿告警（落 drive.capability_loop_alarm，同集合去重，只报告不自动生效）。
+  - version: 5
+    date: 2026-12-25
+    note: 补齐草稿生效的最后一段：立 change facet-capset-revision-apply——lib/capability-revisions.js 账本 capability-revisions/1（draft→approved→applied / rejected，审计审批/独立复核/拒绝/应用）；验证体系草稿须不同人独立复核 + 人写 acceptanceGuide；recalibrate-cost/request-permission 结构化直落 manifest/团队档案，revise/rewrite 需补丁；显式 autoapply 白名单只放行结构化动作；POST /api/capability/revisions/{approve,reject,apply,autoapply} + observability.html 看板批准/拒绝/应用按钮与审批轨迹；巡检只对 draft/approved 告警、proposals_draft 只计 effective draft。

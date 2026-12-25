@@ -60,6 +60,7 @@ import { mergeCardDoneGateOf } from "./tide-merge-queue.mjs";
 /** 历史缺省主力（roundHarnessChoice 未显式传 primary 时的回滚面）。 */
 export const DOUBAO_LEGACY_PRIMARY = "doubao";
 import { roleQualityOf, roleQualityRound, prevAlarmKeysOf } from "../lib/role-quality.mjs";
+import { capabilityLoopRound, prevCapabilityLoopKeysOf, readCapabilityLoop } from "../lib/capability-loop.js";
 import { runGapScan, shouldEmitSuggestion, buildSuggestionEventInsert, evidenceGapsFromBoards } from "./lib/blueprint-gap-scan.mjs";
 import { openFindings, MAX_FINDINGS } from "./lib/findings-loop.mjs";
 import { loadTaskPlanFile, planCardSpecs, combinedPlanInfoOf, validateTaskPlan } from "../server/tide-task-plan.js";
@@ -2064,6 +2065,58 @@ export function roleQualityPatrol({ query = sql, emit = null, dryRun = false, no
   return { ...round, readings };
 }
 
+// ── Capability loop patrol (facet-capset-loop-surface) ───────────────────────
+// 每拍读近 7 天 work book 的 capabilitySet 快照 ↔ evidence/ledger 归因，以及
+// proposeCapabilityRevisions 产出的修订草稿（全部 status=draft）。有草稿才产
+// 具名告警行并落 drive.capability_loop_alarm；草稿集合不变则静默（泵 15s 一拍，
+// 与 role-quality 同一打印纪律）。只报告——草稿生效归人批准，绝不自动应用。
+export const CAPABILITY_LOOP_ALARM_KIND = "drive.capability_loop_alarm";
+
+/** 一拍告警的 detail：只有草稿身份，**不含时间**（时间去重靠 wave_events.at）。 */
+export function capabilityLoopAlarmDetailOf(proposals = []) {
+  return JSON.stringify({
+    proposals: (Array.isArray(proposals) ? proposals : []).map((p) => ({
+      id: p?.id ?? null,
+      target: p?.target ?? null,
+      action: p?.action ?? null,
+      capabilityId: p?.capabilityId ?? null,
+    })),
+  });
+}
+
+/** INSERT 与 role_quality_alarm 同一原子去重形态：最新同 kind detail 相同则不追加。 */
+export function capabilityLoopEventSql({ detail, at, pg = false }) {
+  const escaped = String(detail ?? "").replace(/'/g, "''");
+  const dedupe = pg ? `IS DISTINCT FROM '${escaped}'::jsonb` : `IS NOT '${escaped}'`;
+  return `INSERT INTO wave_events (wave_id, kind, detail, at) SELECT 'drive','${CAPABILITY_LOOP_ALARM_KIND}','${escaped}',${Number(at)} `
+    + `WHERE (SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='${CAPABILITY_LOOP_ALARM_KIND}' ORDER BY id DESC LIMIT 1) `
+    + `${dedupe};`;
+}
+
+/**
+ * 一拍的能力闭环巡检（IO 可注入：read / query / emit / dryRun / now）。
+ * 读数失败抛错，由 main() 的 best-effort 包装只 warn 不中断本拍派发。
+ */
+export function capabilityLoopPatrol({
+  read = readCapabilityLoop,
+  query = sql,
+  emit = null,
+  dryRun = false,
+  now = Date.now(),
+  windowMs = 7 * 24 * 3600 * 1000,
+  env = process.env,
+} = {}) {
+  const loop = read({ since: now - windowMs, until: now, env });
+  let prev = [];
+  const prevRows = query(
+    `SELECT detail FROM wave_events WHERE wave_id='drive' AND kind='${CAPABILITY_LOOP_ALARM_KIND}' ORDER BY id DESC LIMIT 1`,
+  );
+  if (prevRows.length) prev = prevCapabilityLoopKeysOf(prevRows[0]);
+  const round = capabilityLoopRound({ loop, prevKeys: prev, dryRun });
+  if (round.action === "print-and-emit" && emit) emit(capabilityLoopAlarmDetailOf(round.proposals), now);
+  return { ...round, attribution: loop.attribution, proposalsCount: loop.proposals?.count ?? round.proposals.length };
+}
+
 // ── Eval snapshot + regression alarm (tide-eval-baseline 1.3) ────────────────
 // 每拍末尾 best-effort 做一次评估快照：距上次 taken_at < 55 分钟跳过（泵 15s
 // 一拍，否则半小时就写几千行）；到点则 upsert 今日桶（Asia/Shanghai）并对
@@ -2773,6 +2826,26 @@ export async function main() {
     }
   } catch (e) {
     console.warn(`tide drive: role-quality patrol failed (best-effort): ${e.message}`);
+  }
+  // ── Capability loop patrol (facet-capset-loop-surface) ──────────────────────
+  // Every round: read the last 7 days' capabilitySet attribution + revision
+  // drafts (lib/capability-loop.js, same reading as the metrics collector/HTTP).
+  // Report only — drafts stay status=draft until a human approves. Unchanged
+  // draft key set prints nothing (pump runs every 15s); failure only warns.
+  try {
+    const cl = capabilityLoopPatrol({
+      dryRun,
+      emit: dryRun ? null : (detail, at) => {
+        sqlExec(capabilityLoopEventSql({ detail, at, pg: isPgBackend() }));
+      },
+    });
+    if (cl.action !== "silent") {
+      const human = `tide drive: capability-loop 修订草稿 → ${cl.lines.join("; ")}`;
+      if (asJson) console.error(dryRun ? `${human} [dry-run]` : human);
+      else console.log(dryRun ? `${human} [dry-run]` : human);
+    }
+  } catch (e) {
+    console.warn(`tide drive: capability-loop patrol failed (best-effort): ${e.message}`);
   }
   // Change inventory: every change with live cards, newest waves only matter
   // because task_id is the ledger's primary key.

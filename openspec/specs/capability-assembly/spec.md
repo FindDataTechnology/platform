@@ -244,3 +244,143 @@ Facet SHALL 接受 `capability-profile/1` 文档（`schema`/`id`/`roles[]`，每
 #### Scenario: 静态 --allow-permission 直接授予
 - **WHEN** 同一声明改加 `--allow-permission demo.admin`
 - **THEN** 声明成功且输出不含权限决策记录（未走 RBAC 裁决）
+
+### Requirement: 能力闭环归因只经共享 lib/capability-loop.js 读取
+
+`facet capability attribute|propose`、指标 collector、HTTP 读面与巡检 MUST 共用 `lib/capability-loop.js` 的 `readCapabilityLoop`：与 `facet work` 同 root/space/store 解析，读同一 work book 的 tasks/evidence/ledger 与同一 capability catalog，再调同一内核 `capabilityAttribution` / `proposeCapabilityRevisions`。CLI 输出字段 MUST 保持 `ok/root/space/backend/packsDir/packs/skipped/attribution`（`attribute`）与追加 `proposals`（`propose`）不变。
+
+#### Scenario: CLI 改调共享库后输出不回退
+- **WHEN** 按旧方式运行 `facet capability attribute` 与 `propose`（含 `--root/--space/--packs-dir/--since/--until`）
+- **THEN** 归因 totals、能力条目与草稿 id 与旧实现一致；`test/capability-verify-loop.test.mjs` 全绿；空 work root 仍返回零 totals 而非报错
+
+#### Scenario: 共享读取透传窗口并产出草稿
+- **WHEN** 以注入 store 的 work book（3 张同快照失败卡 + alpha/idle 目录）调用 `readCapabilityLoop({since,until})`
+- **THEN** 返回 `schema="capability-loop/1"`、窗口内 `totals.snapshots=3`、`proposals.count=2`，每条草稿 `status="draft"` 且 `requiresHumanApproval=true`，`generatedAt` 透传
+
+### Requirement: capability-loop 指标 collector 与本体登记
+
+`builtinRegistry` MUST 注册 `capability-loop` collector（layer `L4-outcome`），发出 6 个 `capability.*` 指标并在 `lib/facet-metric-ontology.js` 声明实体 `capability_loop`、6 条 wired 指标与 `measures` 关系（ontologyCoverage 无 missing/stale）。`capability.acceptance_pass_rate` 在 `executions=0` 时 MUST 为 `null`（不写 0）；读取 work book 失败时 collector MUST 为 `status="error"` 且不发出任何指标。
+
+#### Scenario: 六指标与本体一致
+- **WHEN** collector 读到 snapshots=5、executions=4、pass=3、成本偏离 1 高估+1 低估、权限排除 2、草稿 3
+- **THEN** 发出的 6 个指标值为 `5/4/0.75/2/2/3`，unit 与 direction 与本体声明一致，`ontologyCoverage` missing 为空
+
+#### Scenario: 无执行与读失败都不造假 0
+- **WHEN** 归因 executions=0；或 collector 的 reader 抛错
+- **THEN** 前者 `capability.acceptance_pass_rate=null`；后者 collector `status="error"`、`metrics={}`、`flattenMetrics` 无该 collector 键
+
+### Requirement: GET /api/capability/loop 只读读面
+
+facet 服务 MUST 提供 `GET /api/capability/loop?days=N`（`days` 钳制到 1..90，非数字回落 7），用 `resolveUser` 鉴权（匿名 401）、带 CORS 读头与 `Cache-Control: no-store`。可读时返回 200 `{ok:true,schema:"capability-loop-api/1",days,since,until,attribution,proposals,...}`；读不到 work book 时 MUST 返回 503 `{ok:false,error:"capability_loop_unreadable",detail}` 且不携带 attribution/proposals。
+
+#### Scenario: 匿名请求 401 且不读库
+- **WHEN** `resolveUser` 返回 null 请求该路由
+- **THEN** 返回 401 并含 loginUrl，注入的 readLoop 未被调用
+
+#### Scenario: 可读 200 与 days 钳制
+- **WHEN** 已登录请求 `days=30`（或 `days=999`、`days=abc`、缺省）
+- **THEN** 200 展平载荷含 attribution/proposals/packs 且 `days` 分别为 30/90/7/7，`since=until-days*24h`，`until` 由注入 now 给出
+
+#### Scenario: 读不到 work book 返回 503
+- **WHEN** readLoop 抛错
+- **THEN** 503 `ok=false`、`error="capability_loop_unreadable"`、detail 含原始错误信息，响应无 attribution/proposals 键
+
+### Requirement: 观测看板能力装配自迭代闭环面板
+
+`facet/web/public/observability.html` MUST 含「能力装配自迭代闭环（L4）」面板：fetch `api/capability/loop?days=7`，渲染 6 张 KPI 卡、能力归因明细表与修订草稿列表（标注「人批 + 独立复核」），并入 `refreshAll()` 与 60s 定时刷新；失败 MUST 在 `#caperr` 显示错误；内联脚本 MUST 可编译。
+
+#### Scenario: 面板元素与刷新接线齐全
+- **WHEN** 读取 `observability.html`
+- **THEN** 包含 `#cap-snaps/#cap-execs/#cap-drafts/#capCards/#capTable/#capProposals/#caperr`、`fetch("api/capability/loop?days=7", { cache: "no-store" })`、`refreshCapability` 并入 `refreshAll`、`setInterval(refreshCapability, 60000)`，内联 `<script>` 用 `new Function` 编译不抛错
+
+#### Scenario: 读取失败走错误提示而非静默
+- **WHEN** `/api/capability/loop` 返回 `ok:false`
+- **THEN** 前端 `throw` 并在 `#caperr` 渲染「读取 /api/capability/loop 失败：…」
+
+### Requirement: drive 巡检接入 capability-loop 草稿告警
+
+`scripts/tide-drive.mjs` 每拍 MUST best-effort 调用 `capabilityLoopPatrol`（默认 `readCapabilityLoop` 近 7 天窗口）；有草稿时打印具名行并落 `wave_events(kind="drive.capability_loop_alarm")`，草稿 id 集合不变 MUST 静默、变化 MUST 再 emit 一次，`capabilityLoopEventSql` MUST 原子去重（sqlite `IS NOT` / PG `IS DISTINCT FROM ...::jsonb`）；无草稿或 dryRun MUST 不 emit；巡检抛错 MUST 只 warn 不中断本拍派发。
+
+#### Scenario: 首拍告警、同集合静默、集合变化再告警
+- **WHEN** 注入 work 读数含两份草稿，首拍无历史告警行
+- **THEN** `action="print-and-emit"`、`emit` 一次且 detail 只含草稿身份（无时间、无 generatedAt）；下一拍历史行 detail 相同 → `action="silent"` 不 emit；新增一份草稿 → 再次 emit
+
+#### Scenario: clean 与 dryRun 都不落告警行
+- **WHEN** 归因无草稿；或 `dryRun=true`
+- **THEN** 前者 `action="silent"`；后者 `action="print-only"`，两者 `emit` 均未被调用
+
+#### Scenario: main 接线与失败只 warn
+- **WHEN** 检查 `scripts/tide-drive.mjs` 源码与 event SQL
+- **THEN** 存在 `capabilityLoopPatrol({ dryRun, ... })` best-effort try 块与 `capability-loop patrol failed (best-effort)` warn；sqlite SQL 含 `IS NOT '…'`、PG SQL 含 `IS DISTINCT FROM '…'::jsonb`
+
+### Requirement: 能力修订账本与草稿状态叠加
+
+`lib/capability-revisions.js` MUST 以 `capability-revisions/1` 账本记录草稿生命周期（`draft → approved → applied` 或 `draft|approved → rejected`），落 `<root>/capability-revisions.json`（`FACET_CAPABILITY_REVISIONS_FILE` 覆盖），原子写并审计 `approval / independentReview / rejection / application` 与草稿快照。`readCapabilityLoop` MUST 把账本决定叠加到草稿输出并附 `revisions{file,updatedAt,counts,records,calibrations}`；损坏账本 MUST 抛 `INVALID_REVISION_LEDGER`。草稿生成本身 MUST 继续不写任何文件。
+
+#### Scenario: 账本叠加到闭环读面
+- **WHEN** 账本中某草稿记为 approved/application，调用 `readCapabilityLoop`
+- **THEN** 对应草稿 `status="approved"` 且带 `approval.by` 等字段，`revisions.counts` 计数正确、`records` 含摘要；无账本时草稿仍为 `status="draft"`
+
+#### Scenario: 损坏账本不静默
+- **WHEN** `<root>/capability-revisions.json` 非法 JSON 或 schema 不匹配
+- **THEN** `readRevisionLedger` 抛 `error.code="INVALID_REVISION_LEDGER"`
+
+### Requirement: 草稿批准/拒绝与验证体系独立复核门
+
+`approveCapabilityRevision` MUST 要求非空 `by`，仅允许 `draft → approved`；`requiresIndependentReview` 的验证体系草稿 MUST 要求非空 `reviewBy` 且 `reviewBy !== by`（否则 `INDEPENDENT_REVIEW_REQUIRED` / `REVIEWER_MUST_DIFFER_FROM_APPROVER`）。`rejectCapabilityRevision` MUST 仅允许 `draft|approved → rejected`；`applied/rejected` 为终态，重复决定 MUST 抛 `REVISION_STATE_INVALID`。`applyCapabilityRevision` MUST 要求已有 approved 记录（否则 `REVISION_NOT_APPROVED`）。
+
+#### Scenario: 验证体系草稿须他人复核
+- **WHEN** 对 verification-system 草稿以 `by=alice` 批准但不给 `reviewBy`、或 `reviewBy=alice`
+- **THEN** 分别抛 `INDEPENDENT_REVIEW_REQUIRED`、`REVIEWER_MUST_DIFFER_FROM_APPROVER`；改 `reviewBy=bob` 后 `status="approved"` 且 `independentReview.by="bob"`
+
+#### Scenario: 状态机与终态
+- **WHEN** 对已 applied 或 rejected 的草稿再次 approve/reject/apply，或对未批准草稿 apply
+- **THEN** 前两者抛 `REVISION_STATE_INVALID`，后者抛 `REVISION_NOT_APPROVED`
+
+### Requirement: 批准后的结构化应用
+
+`applyCapabilityRevision` MUST 仅在已有 approved 记录时应用并写账本：`recalibrate-cost` 按 `evidence.suggestedCost` 四舍五入取正整数改 `packs/<pack>/manifest.json` 的 `capabilities[].cost`；`revise-capability`/`rewrite-triggers` 须 `patch`（triggers/summary/requires/cost，经 `validateCapabilityDeclarations` 校验）否则 `PATCH_REQUIRED`。
+
+#### Scenario: recalibrate-cost 自动落 manifest
+- **WHEN** 批准并 apply `demo-pack:alpha` 的 recalibrate-cost 草稿（`suggestedCost=420.4`）
+- **THEN** manifest `capabilities[alpha].cost` 由 100 变为 420，`application.changes[0]` 记录 field/before/after；重复 apply 抛 `REVISION_STATE_INVALID`
+
+#### Scenario: revise/rewrite 补丁校验
+- **WHEN** revise-capability 无 patch、patch 含非法键、triggers 为空数组或能力不存在
+- **THEN** 分别抛 `PATCH_REQUIRED` / `PATCH_INVALID` / `PATCH_INVALID` / `CAPABILITY_NOT_FOUND`；给合法 patch 后 manifest 字段更新
+
+### Requirement: 团队档案与验证体系修订的应用
+
+`request-permission` MUST 把 `evidence.missingPermissions` 追加到引用该能力的 capability-profile role.permissions（保留 YAML 注释、写后重校验；多 role 命中须 `patch.profileFile+role`，否则 `PROFILE_TARGET_AMBIGUOUS`）。`verification-system` MUST 要求已记录独立复核且 `patch.acceptanceGuide` 非空（否则 `INDEPENDENT_REVIEW_REQUIRED` / `PATCH_REQUIRED`），校准写入账本 `application.calibration`。
+
+#### Scenario: 档案权限追加与歧义消解
+- **WHEN** request-permission 草稿指向被单一 role 引用的能力；或同一能力被两个 profile role 引用
+- **THEN** 前者权限追加到该 role 且 YAML 注释保留；后者无 patch 抛 `PROFILE_TARGET_AMBIGUOUS`，给 `profileFile+role` 后只改指定 role
+
+#### Scenario: 验证体系校准须独立复核
+- **WHEN** 对已有独立复核记录的 verification-system 草稿 apply 但缺 `acceptanceGuide`；或伪造的无独立复核 approved 记录 apply
+- **THEN** 前者抛 `PATCH_REQUIRED`，给 `acceptanceGuide` 后 `application.calibration` 记录文本与 appliedBy；后者抛 `INDEPENDENT_REVIEW_REQUIRED`
+
+### Requirement: 显式 autoapply 策略仅限结构化动作
+
+`autoApplyRevisions` MUST 要求非空 `allow` 且仅接受 `recalibrate-cost` / `request-permission`（否则 `INVALID_AUTO_APPLY_ALLOWLIST`）；MUST 永不自动批准/应用 `verification-system` 或 `requiresIndependentReview` 草稿；`dryRun=true` MUST 只返回 `planned` 不写账本/文件；每个自动决策 MUST 记录 `method="auto-policy"` 与 actor `by`；单条失败 MUST 进 `failures` 不影响其余草稿。
+
+#### Scenario: 白名单与跳过
+- **WHEN** `allow=["recalibrate-cost","request-permission"]` 扫描含 cost/profile/verify/revise 草稿的 loop
+- **THEN** cost/profile 变 applied（approval/application 的 method 均为 `auto-policy`），verify 进 skipped（`requires-independent-review`），revise 进 skipped（`not-allowlisted`）；`dryRun` 下无账本文件且 manifest 未改
+
+#### Scenario: 非法白名单
+- **WHEN** `allow` 为空或包含 `calibrate-acceptance`
+- **THEN** 抛 `error.code="INVALID_AUTO_APPLY_ALLOWLIST"`
+
+### Requirement: 修订决策 HTTP 写接口与看板交互式审批
+
+`facet/capability-routes.js` MUST 注册 `POST /api/capability/revisions/{approve,reject,apply,autoapply}`：匿名 401 且不读账本，actor 取自认证用户（不信任 body.by），受全局 rbacMiddleware 写闸，错误结构化 400/404/409/503；`GET /api/capability/loop` MUST 追加 `revisions`。`observability.html` MUST 提供 approve/reject/apply 按钮（`capDecision`）与 `#caperr` 错误提示。巡检 MUST 只对 draft/approved 告警，`capability.proposals_draft` MUST 只数 effective draft。
+
+#### Scenario: HTTP 审批闭环与错误码
+- **WHEN** 匿名 POST 任一写路由；或已认证 approve verification 草稿缺 reviewBy；或 approve 后 apply cost 草稿
+- **THEN** 匿名 401 且 readLoop 未调用；缺复核人 409 `INDEPENDENT_REVIEW_REQUIRED`；cost apply 200 且 manifest 成本更新、账本记录 actor 为认证用户
+
+#### Scenario: 看板按钮与巡检过滤
+- **WHEN** 静态检查 `observability.html` 与跑 `capabilityLoopRound` / collector 测试
+- **THEN** 页面含 `capDecision`、三个按钮 onclick、`api/capability/revisions/` fetch、独立复核/补丁/acceptanceGuide prompt 与「已应用的验证体系校准」，内联脚本可编译；applied/rejected 草稿不告警；`capability.proposals_draft` 只计 draft

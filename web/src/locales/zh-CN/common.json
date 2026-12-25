@@ -5228,6 +5228,7 @@
       "from": "由 {{by}} 邀请"
     },
     "notices": {
+      "topic_message": "「{{room}}」新消息：{{from}} — {{preview}}",
       "title": "动静",
       "call": "「{{room}}」里 {{from}} 呼叫了你",
       "minutes": "「{{room}}」已结束 — 纪要已生成",
@@ -5735,7 +5736,26 @@
         "export": "导出 Markdown",
         "exporting": "导出中…",
         "exported": "已导出 Markdown",
-        "saveTopic": "保存修改"
+        "saveTopic": "保存修改",
+        "publish": {
+          "open": "预览并发送",
+          "close": "收起发布",
+          "title": "发布内容",
+          "hint": "选择要发布的摘要或结论，预览并编辑收件人、主题和正文后再发送。",
+          "source": "发布依据",
+          "sourceDigest": "话题摘要（置顶结论 + 最近消息）",
+          "sourcePinned": "{{kind}} #{{seq}} · {{preview}}",
+          "sourcePreview": "依据：{{preview}}",
+          "fields": "发送内容（可编辑）",
+          "noFields": "该插件没有可编辑的输入字段。",
+          "arrayHint": "多个值用逗号分隔",
+          "send": "确认发送",
+          "sending": "发送中…",
+          "cancel": "取消",
+          "previewing": "正在生成预览…",
+          "sent": "已通过「{{name}}」发送",
+          "sendFailed": "发送失败：{{error}}"
+        }
       },
       "pageTitle": "智语 · 话题事项",
       "pinImportant": "设为重要",

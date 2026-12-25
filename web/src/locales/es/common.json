@@ -5228,6 +5228,7 @@
       "from": "invitado por {{by}}"
     },
     "notices": {
+      "topic_message": "Nuevo en «{{room}}» de {{from}} — {{preview}}",
       "title": "Actividad",
       "call": "{{from}} te llamó en “{{room}}”",
       "minutes": "“{{room}}” terminó — las minutas están listas",
@@ -5735,7 +5736,26 @@
         "export": "Exportar Markdown",
         "exporting": "Exportando…",
         "exported": "Markdown exportado",
-        "saveTopic": "Guardar cambios"
+        "saveTopic": "Guardar cambios",
+        "publish": {
+          "open": "Vista previa y enviar",
+          "close": "Cerrar envío",
+          "title": "Publicar contenido",
+          "hint": "Elige un resumen o una conclusión fijada, revisa y edita destinatarios, asunto y cuerpo, y luego envía.",
+          "source": "Origen del contenido",
+          "sourceDigest": "Resumen del tema (conclusiones fijadas + último mensaje)",
+          "sourcePinned": "{{kind}} #{{seq}} · {{preview}}",
+          "sourcePreview": "Origen: {{preview}}",
+          "fields": "Contenido a enviar (editable)",
+          "noFields": "Este complemento no tiene campos editables.",
+          "arrayHint": "Separa varios valores con comas",
+          "send": "Enviar",
+          "sending": "Enviando…",
+          "cancel": "Cancelar",
+          "previewing": "Generando vista previa…",
+          "sent": "Enviado mediante «{{name}}»",
+          "sendFailed": "Error al enviar: {{error}}"
+        }
       },
       "pageTitle": "Zhiyu · Temas",
       "pinImportant": "Marcar como importante",

@@ -229,6 +229,16 @@ export function TopicPanel({
   const [note, setNote] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Plugin | null>(null);
+  // Outbound publish composer (zhiyu-topics iteration 10): pick a digest or a
+  // pinned conclusion, preview the rendered connector input, edit recipients /
+  // subject / body, then send the exact payload.
+  const [publishPluginId, setPublishPluginId] = useState<string | null>(null);
+  const [publishSeq, setPublishSeq] = useState("");
+  const [publishInput, setPublishInput] = useState<Record<string, unknown> | null>(null);
+  const [publishSource, setPublishSource] = useState<{ kind: string; seq: number | null; preview: string } | null>(null);
+  const [publishLoading, setPublishLoading] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
+  const [publishSending, setPublishSending] = useState(false);
 
   // Add-plugin form
   const [presetBusy, setPresetBusy] = useState<string | null>(null);
@@ -510,6 +520,89 @@ export function TopicPanel({
       setNote({ kind: "err", text: `${t("zhiyu.topics.panel.runFailed", { name: plugin.name })}: ${(err as Error).message}` });
     } finally {
       setBusy(null);
+    }
+  };
+
+  const previewPlugin = async (plugin: Plugin, seq: string) => {
+    setPublishLoading(true);
+    setPublishError(null);
+    setPublishSource(null);
+    try {
+      const out = await jcall<{
+        input: Record<string, unknown>;
+        seq: number | null;
+        source: { kind: string; seq: number | null; preview: string };
+      }>(
+        "POST",
+        `/api/zhiyu/topics/${encodeURIComponent(roomId)}/plugins/${encodeURIComponent(plugin.id)}/preview`,
+        seq ? { seq: Number(seq) } : {},
+      );
+      setPublishInput(out.input ?? {});
+      setPublishSource(out.source ?? null);
+    } catch (err) {
+      setPublishInput(null);
+      setPublishError((err as Error).message);
+    } finally {
+      setPublishLoading(false);
+    }
+  };
+
+  const openPublish = (plugin: Plugin) => {
+    if (publishPluginId === plugin.id) {
+      setPublishPluginId(null);
+      setPublishSeq("");
+      setPublishInput(null);
+      setPublishSource(null);
+      setPublishError(null);
+      return;
+    }
+    setPublishPluginId(plugin.id);
+    setPublishSeq("");
+    setPublishInput(null);
+    setPublishError(null);
+    setNote(null);
+    void previewPlugin(plugin, "");
+  };
+
+  const changePublishSeq = (plugin: Plugin, seq: string) => {
+    setPublishSeq(seq);
+    void previewPlugin(plugin, seq);
+  };
+
+  const updatePublishField = (key: string, value: unknown) => {
+    setPublishInput((prev) => (prev ? { ...prev, [key]: value } : prev));
+  };
+
+  const parsePublishList = (raw: string): string[] =>
+    raw
+      .split(/[\n,，]+/)
+      .map((v) => v.trim())
+      .filter(Boolean);
+
+  const sendPublished = async (plugin: Plugin) => {
+    if (!publishInput) return;
+    setPublishSending(true);
+    setPublishError(null);
+    setNote(null);
+    try {
+      await jcall("POST", `/api/zhiyu/topics/${encodeURIComponent(roomId)}/plugins/${encodeURIComponent(plugin.id)}/run`, {
+        ...(publishSeq ? { seq: Number(publishSeq) } : {}),
+        input: publishInput,
+      });
+      await load();
+      if (runsOpen.includes(plugin.id)) await loadRuns(plugin.id);
+      setPublishPluginId(null);
+      setPublishSeq("");
+      setPublishInput(null);
+      setPublishSource(null);
+      setNote({ kind: "ok", text: t("zhiyu.topics.panel.publish.sent", { name: plugin.name }) });
+      window.dispatchEvent(new CustomEvent("zhiyu:topics-changed"));
+    } catch (err) {
+      await load();
+      if (runsOpen.includes(plugin.id)) await loadRuns(plugin.id);
+      setPublishError(t("zhiyu.topics.panel.publish.sendFailed", { error: (err as Error).message }));
+    } finally {
+      setPublishSending(false);
     }
   };
 
@@ -1068,6 +1161,20 @@ export function TopicPanel({
                           {busy === `run:${plugin.id}` ? t("zhiyu.topics.panel.running") : t("zhiyu.topics.panel.run")}
                         </button>
                       ) : null}
+                      {plugin.direction !== "inbound" ? (
+                        <button
+                          type="button"
+                          disabled={busy !== null || !plugin.enabled || publishSending}
+                          onClick={() => openPublish(plugin)}
+                          aria-expanded={publishPluginId === plugin.id}
+                          className="inline-flex min-h-7 items-center rounded border border-primary/50 bg-primary/5 px-2 py-1 text-[11px] text-primary hover:bg-primary/10 disabled:opacity-50"
+                          data-testid={`zhiyu-plugin-publish-${plugin.id}`}
+                        >
+                          {publishPluginId === plugin.id
+                            ? t("zhiyu.topics.panel.publish.close")
+                            : t("zhiyu.topics.panel.publish.open")}
+                        </button>
+                      ) : null}
                       {plugin.config?.autoInbound?.triggerId && plugin.direction !== "outbound" ? (
                         <button
                           type="button"
@@ -1116,6 +1223,177 @@ export function TopicPanel({
                       >
                         {t("zhiyu.topics.panel.delete")}
                       </button>
+                    </div>
+                  ) : null}
+                  {publishPluginId === plugin.id ? (
+                    <div
+                      className="mt-2 space-y-2 rounded border border-primary/30 bg-primary/5 p-2"
+                      data-testid={`zhiyu-plugin-publish-form-${plugin.id}`}
+                    >
+                      <div className="text-[11px] font-medium text-foreground">
+                        {t("zhiyu.topics.panel.publish.title")}
+                      </div>
+                      <p className="text-[10px] text-muted-foreground">{t("zhiyu.topics.panel.publish.hint")}</p>
+                      <label className="block space-y-1">
+                        <span className="text-[11px] text-muted-foreground">
+                          {t("zhiyu.topics.panel.publish.source")}
+                        </span>
+                        <select
+                          value={publishSeq}
+                          onChange={(e) => changePublishSeq(plugin, e.target.value)}
+                          disabled={publishLoading || publishSending}
+                          className="h-8 w-full rounded border border-border bg-card px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          data-testid={`zhiyu-publish-source-${plugin.id}`}
+                        >
+                          <option value="">{t("zhiyu.topics.panel.publish.sourceDigest")}</option>
+                          {conclusions.map((c) => {
+                            const excerpt = String(c.content || "").replace(/\s+/g, " ").trim().slice(0, 72);
+                            const kindLabel = t(
+                              c.pinKind === "important" ? "zhiyu.topics.badgeImportant" : "zhiyu.topics.badgeConclusion",
+                            );
+                            return (
+                              <option key={c.seq} value={String(c.seq)}>
+                                {t("zhiyu.topics.panel.publish.sourcePinned", { kind: kindLabel, seq: c.seq, preview: excerpt })}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </label>
+                      {publishSource?.preview ? (
+                        <p
+                          className="line-clamp-2 break-words rounded bg-background/70 px-1.5 py-1 text-[10px] text-muted-foreground"
+                          data-testid={`zhiyu-publish-source-preview-${plugin.id}`}
+                        >
+                          {t("zhiyu.topics.panel.publish.sourcePreview", { preview: publishSource.preview })}
+                        </p>
+                      ) : null}
+                      {publishError ? (
+                        <p className="break-words text-[11px] text-status-failed" data-testid={`zhiyu-publish-error-${plugin.id}`}>
+                          {publishError}
+                        </p>
+                      ) : null}
+                      {publishLoading ? (
+                        <p className="text-[11px] text-muted-foreground">{t("zhiyu.topics.panel.publish.previewing")}</p>
+                      ) : publishInput ? (
+                        <>
+                          <div className="text-[11px] font-medium text-foreground">
+                            {t("zhiyu.topics.panel.publish.fields")}
+                          </div>
+                          {Object.keys(publishInput).length === 0 ? (
+                            <p className="text-[10px] text-muted-foreground">
+                              {t("zhiyu.topics.panel.publish.noFields")}
+                            </p>
+                          ) : (
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                              {Object.entries(publishInput).map(([key, value]) => {
+                                const isBool = typeof value === "boolean";
+                                const isNum = typeof value === "number";
+                                const isArr = Array.isArray(value);
+                                const primitiveArr = isArr && (value as unknown[]).every((v) => typeof v !== "object" || v === null);
+                                const isObj = value !== null && typeof value === "object" && !isArr;
+                                const longText =
+                                  typeof value === "string" &&
+                                  (/body|message|text|content|digest|description/i.test(key) || value.length > 80);
+                                const label = key;
+                                const testId = `zhiyu-publish-field-${plugin.id}-${key}`;
+                                if (isBool) {
+                                  return (
+                                    <label key={key} className="flex items-center gap-2 pt-4 text-[11px] text-foreground">
+                                      <input
+                                        type="checkbox"
+                                        checked={Boolean(value)}
+                                        onChange={(e) => updatePublishField(key, e.target.checked)}
+                                        data-testid={testId}
+                                      />
+                                      {label}
+                                    </label>
+                                  );
+                                }
+                                if (isNum) {
+                                  return (
+                                    <label key={key} className="block space-y-1">
+                                      <span className="text-[11px] text-muted-foreground">{label}</span>
+                                      <input
+                                        type="number"
+                                        value={value}
+                                        onChange={(e) => updatePublishField(key, Number(e.target.value))}
+                                        className="h-8 w-full rounded border border-border bg-card px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                        data-testid={testId}
+                                      />
+                                    </label>
+                                  );
+                                }
+                                if (isArr && primitiveArr) {
+                                  return (
+                                    <label key={key} className="block space-y-1">
+                                      <span className="text-[11px] text-muted-foreground">{label}</span>
+                                      <input
+                                        value={(value as unknown[]).map((v) => String(v ?? "")).join(", ")}
+                                        onChange={(e) => updatePublishField(key, parsePublishList(e.target.value))}
+                                        placeholder={t("zhiyu.topics.panel.publish.arrayHint")}
+                                        className="h-8 w-full rounded border border-border bg-card px-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                        data-testid={testId}
+                                      />
+                                    </label>
+                                  );
+                                }
+                                if (isObj || (isArr && !primitiveArr)) {
+                                  return (
+                                    <label key={key} className="block space-y-1 sm:col-span-2">
+                                      <span className="text-[11px] text-muted-foreground">{label}</span>
+                                      <pre className="overflow-x-auto rounded border border-border bg-card px-2 py-1 text-[10px] text-muted-foreground">
+                                        {JSON.stringify(value, null, 2)}
+                                      </pre>
+                                    </label>
+                                  );
+                                }
+                                return (
+                                  <label key={key} className={`block space-y-1 ${longText ? "sm:col-span-2" : ""}`}>
+                                    <span className="text-[11px] text-muted-foreground">{label}</span>
+                                    {longText ? (
+                                      <textarea
+                                        value={String(value ?? "")}
+                                        onChange={(e) => updatePublishField(key, e.target.value)}
+                                        rows={5}
+                                        className="w-full rounded border border-border bg-card px-2 py-1 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                        data-testid={testId}
+                                      />
+                                    ) : (
+                                      <input
+                                        value={String(value ?? "")}
+                                        onChange={(e) => updatePublishField(key, e.target.value)}
+                                        className="h-8 w-full rounded border border-border bg-card px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                        data-testid={testId}
+                                      />
+                                    )}
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          )}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={publishSending || publishLoading}
+                              onClick={() => void sendPublished(plugin)}
+                              className="inline-flex min-h-7 items-center rounded bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                              data-testid={`zhiyu-plugin-publish-send-${plugin.id}`}
+                            >
+                              {publishSending
+                                ? t("zhiyu.topics.panel.publish.sending")
+                                : t("zhiyu.topics.panel.publish.send")}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={publishSending}
+                              onClick={() => openPublish(plugin)}
+                              className="inline-flex min-h-7 items-center rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                            >
+                              {t("zhiyu.topics.panel.publish.cancel")}
+                            </button>
+                          </div>
+                        </>
+                      ) : null}
                     </div>
                   ) : null}
                   {filterEditId === plugin.id ? (

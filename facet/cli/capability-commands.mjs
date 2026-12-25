@@ -59,14 +59,22 @@ import {
   loadCapabilityProfileFile,
   loadCapabilityProfilesDir,
 } from "../../lib/capability-profiles.js";
-import { capabilityAttribution, proposeCapabilityRevisions } from "../../packages/facet-kernel/src/capability-attribution.js";
+import { readCapabilityLoop } from "../../lib/capability-loop.js";
+import {
+  applyCapabilityRevision,
+  approveCapabilityRevision,
+  autoApplyRevisions,
+  listRevisions,
+  readRevisionLedger,
+  rejectCapabilityRevision,
+  resolveRevisionsFile,
+  summarizeRevision,
+} from "../../lib/capability-revisions.js";
 import { resolveCapabilitySet } from "../../packages/facet-kernel/src/capability-assembly.js";
 import { resolveCapabilityProfile } from "../../packages/facet-kernel/src/capability-profile.js";
-import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
-import { resolveWorkRoot, resolveWorkSpace } from "./work-session.mjs";
 
 export const CAPABILITY_USAGE = [
-  "usage: facet capability <catalog|resolve|profile|attribute|propose> [options]",
+  "usage: facet capability <catalog|resolve|profile|attribute|propose|revisions|approve|reject|apply|autoapply> [options]",
   "",
   "  catalog [--packs-dir <dir>] [--pack <id>] [--json]",
   "  resolve --goal <text> [--role <r>] [--require <id,id>] [--max-tokens N]",
@@ -79,16 +87,26 @@ export const CAPABILITY_USAGE = [
   "  attribute [--root <dir>] [--space <name>] [--since <iso>] [--until <iso>]",
   "          [--store <postgres-url>] [--packs-dir <dir>] [--json]",
   "  propose   (same inputs as attribute) [--json]",
+  "  revisions [--status draft|approved|rejected|applied] [--root <dir>] [--json]",
+  "  approve <id> --by <actor> [--review-by <actor>] [--note <text>] [work options]",
+  "  reject <id> --by <actor> [--reason <text>] [work options]",
+  "  apply <id> --by <actor> [--patch <json> | --patch-file <file>] [--profiles-dir <dir>] [work options]",
+  "  autoapply --by <actor> --allow <action,action> [--dry-run] [--profiles-dir <dir>] [work options]",
   "",
   "common options: --packs-dir <dir>   pack directory (default: repo packs/ or FACET_PACKS_DIR)",
   "                --json              accepted explicitly (output is JSON by default)",
   "rbac options:   --principal <kind:id>      ask the agent RBAC decision point for declared permissions",
   "                --rbac-policies <file>    JSON policies ([...] or {policies:[...]}); needs --principal",
   "profile options: --profiles-dir <dir>  directory of capability profiles (default: repo capability-profiles/)",
-  "work options:   --root <dir> --space <name> --store <url>   work book read by attribute/propose",
+  "work options:   --root <dir> --space <name> --store <url>   work book read by attribute/propose/revisions/decisions",
+  "revision options: --by <actor> is required for approve/reject/apply/autoapply; verification-system drafts",
+  "                (requiresIndependentReview) also require --review-by <actor> distinct from --by.",
+  "                apply needs --patch/--patch-file for revise-capability / rewrite-triggers / calibrate-acceptance;",
+  "                recalibrate-cost and request-permission apply directly from the draft evidence.",
+  "                autoapply is opt-in: --allow only accepts structured actions (recalibrate-cost, request-permission).",
 ].join("\n");
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "allow-all-permissions"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "allow-all-permissions", "dry-run"]);
 const REPEATABLE_FLAGS = new Set(["allow-permission", "require"]);
 
 function parseCapabilityArgs(argv) {
@@ -444,69 +462,205 @@ function cmdProfile({ flags, positional, deps }) {
   throw usageError(`unknown profile action '${action}' (expected list|resolve)`);
 }
 
-// Read the work book the same way `facet work` does: same root/space/store
-// resolution, same backend switch — attribution never reads a second book.
-function readWorkBook({ flags, deps = {} }) {
-  const env = deps.env ?? process.env;
-  const root = resolveWorkRoot({ root: strFlagValue(flags, "root"), env, home: deps.home });
-  const space = resolveWorkSpace({ space: strFlagValue(flags, "space"), env });
-  const storeUrl =
-    strFlagValue(flags, "store") ??
-    (typeof env?.FACET_WORK_STORE_URL === "string" && env.FACET_WORK_STORE_URL ? env.FACET_WORK_STORE_URL : null);
-  const backend =
-    typeof env?.FACET_WORK_STORE_BACKEND === "string" && env.FACET_WORK_STORE_BACKEND
-      ? env.FACET_WORK_STORE_BACKEND
-      : storeUrl
-        ? "postgres"
-        : "auto";
-  const store = createWorkStore({ dir: path.join(root, "work"), backend, url: storeUrl });
-  try {
-    return {
-      root,
-      space,
-      backend: store.backend ?? backend,
-      tasks: store.listTasks(space),
-      evidence: store.listRecords("evidence"),
-      ledger: store.listRecords("ledger"),
-    };
-  } finally {
-    store.close?.();
-  }
-}
-
+// The loop reading itself lives in lib/capability-loop.js (shared with the
+// metrics collector, GET /api/capability/loop and the drive patrol): same
+// root/space/store resolution as `facet work`, same catalog, same kernel.
 function attributionInputs({ flags, deps }) {
-  const book = readWorkBook({ flags, deps });
+  const env = deps.env ?? process.env;
   const packsDir = flags["packs-dir"] !== undefined ? path.resolve(String(flags["packs-dir"])) : defaultPacksDir(deps);
-  let atoms = [];
-  let packs = 0;
-  let skipped = [];
-  if (packsDir && fs.existsSync(packsDir)) ({ atoms, skipped, packCount: packs } = catalogFromPacksDir(packsDir));
-  const window = {};
-  if (flags.since !== undefined) window.since = parseInstantFlag(flags.since, "--since");
-  if (flags.until !== undefined) window.until = parseInstantFlag(flags.until, "--until");
-  const attribution = capabilityAttribution({
-    tasks: book.tasks,
-    evidence: book.evidence,
-    ledger: book.ledger,
-    catalog: atoms,
-    window: Object.keys(window).length > 0 ? window : null,
+  const since = flags.since !== undefined ? parseInstantFlag(flags.since, "--since") : null;
+  const until = flags.until !== undefined ? parseInstantFlag(flags.until, "--until") : null;
+  const loop = readCapabilityLoop({
+    root: strFlagValue(flags, "root"),
+    space: strFlagValue(flags, "space"),
+    storeUrl: strFlagValue(flags, "store"),
+    packsDir,
+    since,
+    until,
+    env,
+    home: deps.home,
   });
-  return { book, packsDir, packs, skipped, attribution };
+  return loop;
 }
 
 function cmdAttribute({ flags, positional, deps }) {
   if (positional.length > 1) throw usageError(`attribute takes no positional arguments (got '${positional[1]}')`);
-  const { book, packsDir, packs, skipped, attribution } = attributionInputs({ flags, deps });
-  logOf(deps)(JSON.stringify({ ok: true, root: book.root, space: book.space, backend: book.backend, packsDir, packs, skipped, attribution }));
+  const loop = attributionInputs({ flags, deps });
+  logOf(deps)(
+    JSON.stringify({
+      ok: true,
+      root: loop.root,
+      space: loop.space,
+      backend: loop.backend,
+      packsDir: loop.packsDir,
+      packs: loop.packs,
+      skipped: loop.skipped,
+      attribution: loop.attribution,
+    }),
+  );
   return 0;
 }
 
 function cmdPropose({ flags, positional, deps }) {
   if (positional.length > 1) throw usageError(`propose takes no positional arguments (got '${positional[1]}')`);
-  const { book, packsDir, packs, skipped, attribution } = attributionInputs({ flags, deps });
-  const proposals = proposeCapabilityRevisions(attribution, { generatedAt: new Date().toISOString() });
-  logOf(deps)(JSON.stringify({ ok: true, root: book.root, space: book.space, backend: book.backend, packsDir, packs, skipped, attribution, proposals }));
+  const loop = attributionInputs({ flags, deps });
+  logOf(deps)(
+    JSON.stringify({
+      ok: true,
+      root: loop.root,
+      space: loop.space,
+      backend: loop.backend,
+      packsDir: loop.packsDir,
+      packs: loop.packs,
+      skipped: loop.skipped,
+      attribution: loop.attribution,
+      proposals: loop.proposals,
+      revisions: loop.revisions,
+    }),
+  );
   return 0;
+}
+
+function revisionContext({ flags, deps }) {
+  const loop = attributionInputs({ flags, deps });
+  const env = deps.env ?? process.env;
+  const file = loop.revisions?.file ?? resolveRevisionsFile({ root: loop.root, env });
+  return { loop, file, env };
+}
+
+function proposalById({ loop, file, id }) {
+  const live = (loop?.proposals?.proposals ?? []).find((p) => p.id === id);
+  if (live) return live;
+  const ledger = readRevisionLedger(file);
+  return ledger.revisions?.[id]?.proposal ?? null;
+}
+
+function proposalIdArg(positional, sub) {
+  const id = typeof positional[1] === "string" ? positional[1].trim() : "";
+  if (!id) throw usageError(`${sub} needs a proposal id`);
+  if (positional.length > 2) throw usageError(`${sub} takes one proposal id (got '${positional[2]}')`);
+  return id;
+}
+
+function actorFlag(flags) {
+  const raw = flags.by;
+  if (raw === true) throw usageError("--by needs an actor identity");
+  const by = strFlagValue(flags, "by");
+  if (!by) throw usageError("--by <actor> is required");
+  return by;
+}
+
+function patchFlag(flags) {
+  if (flags.patch !== undefined && flags["patch-file"] !== undefined) throw usageError("--patch and --patch-file are mutually exclusive");
+  if (flags.patch === true) throw usageError("--patch needs a JSON object");
+  if (flags["patch-file"] === true) throw usageError("--patch-file needs a file path");
+  if (flags["patch-file"] !== undefined) {
+    const file = path.resolve(String(flags["patch-file"]));
+    let text;
+    try {
+      text = fs.readFileSync(file, "utf8");
+    } catch (err) {
+      throw Object.assign(new Error(`cannot read patch file '${file}': ${err?.code ?? err?.message ?? err}`), { code: "PATCH_INVALID" });
+    }
+    try {
+      return JSON.parse(text);
+    } catch (err) {
+      throw Object.assign(new Error(`patch file '${file}' is not valid JSON: ${err?.message || err}`), { code: "PATCH_INVALID" });
+    }
+  }
+  if (flags.patch !== undefined) return flags.patch;
+  return null;
+}
+
+function profilesDirFlag(flags) {
+  if (flags["profiles-dir"] === true) throw usageError("--profiles-dir needs a directory");
+  return flags["profiles-dir"] !== undefined ? path.resolve(String(flags["profiles-dir"])) : undefined;
+}
+
+function cmdRevisions({ flags, positional, deps }) {
+  if (positional.length > 1) throw usageError(`revisions takes no positional arguments (got '${positional[1]}')`);
+  const { loop, file } = revisionContext({ flags, deps });
+  const listed = listRevisions({ file, status: strFlagValue(flags, "status") });
+  logOf(deps)(
+    JSON.stringify({
+      ok: true,
+      root: loop.root,
+      ...listed,
+    }),
+  );
+  return 0;
+}
+
+function cmdApprove({ flags, positional, deps }) {
+  const id = proposalIdArg(positional, "approve");
+  const { loop, file } = revisionContext({ flags, deps });
+  const by = actorFlag(flags);
+  if (flags["review-by"] === true) throw usageError("--review-by needs an actor identity");
+  if (flags.note === true) throw usageError("--note needs text");
+  const proposal = (loop?.proposals?.proposals ?? []).find((p) => p.id === id);
+  if (!proposal) {
+    throw Object.assign(new Error(`proposal '${id}' is not in the current draft set`), { code: "PROPOSAL_NOT_FOUND", details: { id } });
+  }
+  const rec = approveCapabilityRevision({
+    file,
+    proposal,
+    by,
+    reviewBy: strFlagValue(flags, "review-by"),
+    note: strFlagValue(flags, "note"),
+  });
+  logOf(deps)(JSON.stringify({ ok: true, root: loop.root, revision: summarizeRevision(rec) }));
+  return 0;
+}
+
+function cmdReject({ flags, positional, deps }) {
+  const id = proposalIdArg(positional, "reject");
+  const { loop, file } = revisionContext({ flags, deps });
+  const by = actorFlag(flags);
+  if (flags.reason === true) throw usageError("--reason needs text");
+  const proposal = proposalById({ loop, file, id });
+  if (!proposal) throw Object.assign(new Error(`proposal '${id}' not found`), { code: "PROPOSAL_NOT_FOUND", details: { id } });
+  const rec = rejectCapabilityRevision({ file, proposal, by, reason: strFlagValue(flags, "reason") });
+  logOf(deps)(JSON.stringify({ ok: true, root: loop.root, revision: summarizeRevision(rec) }));
+  return 0;
+}
+
+function cmdApply({ flags, positional, deps }) {
+  const id = proposalIdArg(positional, "apply");
+  const { loop, file, env } = revisionContext({ flags, deps });
+  const by = actorFlag(flags);
+  const proposal = proposalById({ loop, file, id });
+  if (!proposal) throw Object.assign(new Error(`proposal '${id}' not found`), { code: "PROPOSAL_NOT_FOUND", details: { id } });
+  const rec = applyCapabilityRevision({
+    file,
+    proposal,
+    by,
+    patch: patchFlag(flags),
+    packsDir: loop.packsDir,
+    profilesDir: profilesDirFlag(flags),
+    env,
+  });
+  logOf(deps)(JSON.stringify({ ok: true, root: loop.root, revision: summarizeRevision(rec) }));
+  return 0;
+}
+
+function cmdAutoapply({ flags, positional, deps }) {
+  if (positional.length > 1) throw usageError(`autoapply takes no positional arguments (got '${positional[1]}')`);
+  const { loop, file, env } = revisionContext({ flags, deps });
+  const by = actorFlag(flags);
+  if (flags.allow === true || flags.allow === undefined) throw usageError("autoapply needs --allow <action,action>");
+  const allow = String(flags.allow).split(",").map((s) => s.trim()).filter(Boolean);
+  const result = autoApplyRevisions({
+    file,
+    loop,
+    by,
+    allow,
+    dryRun: flags["dry-run"] === true,
+    packsDir: loop.packsDir,
+    profilesDir: profilesDirFlag(flags),
+    env,
+  });
+  logOf(deps)(JSON.stringify({ root: loop.root, ...result }));
+  return result.ok ? 0 : 1;
 }
 
 /**
@@ -532,6 +686,16 @@ export async function capabilityMain(argv = [], deps = {}) {
         return cmdAttribute({ flags, positional, deps });
       case "propose":
         return cmdPropose({ flags, positional, deps });
+      case "revisions":
+        return cmdRevisions({ flags, positional, deps });
+      case "approve":
+        return cmdApprove({ flags, positional, deps });
+      case "reject":
+        return cmdReject({ flags, positional, deps });
+      case "apply":
+        return cmdApply({ flags, positional, deps });
+      case "autoapply":
+        return cmdAutoapply({ flags, positional, deps });
       default:
         throw Object.assign(new Error(`unknown capability subcommand '${sub}'`), { code: "UNKNOWN_COMMAND", exitCode: 2 });
     }

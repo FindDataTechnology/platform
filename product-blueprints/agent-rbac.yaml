@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 30
+version: 31
 updated: 2026-12-25
 
 vision: >-
@@ -779,6 +779,34 @@ user_stories:
         when: FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up
         then: "LOCAL_STACK_VERIFY 19/19 passed；ZHESI_ROLE_SEPARATION 6/6 passed（debater 读 200/授 grants 403；grant_operator 授 grants 201/综合 403；synthesis_editor 综合 200/授 grants 403）"
 
+  - id: us-rbac-acp-chat-enforce
+    title: Coding 工作区 acp-chat 切 enforce 并做角色隔离实证
+    as_a: r-owner
+    i_want: 把宿主内建的 Coding 工作区 acp-chat 清单从 shadow 切到 enforce，并在本地栈里验证 viewer / reviewer / coder 三类角色的越面写被拒
+    so_that: ERP、投研、Coding 三块业务 API 都完成 enforce 与真实角色隔离，Coding 不再停留在只能记录裁决的状态
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: rbac/services/acp-chat.json（mode=enforce、rollout.stage=enforce、identity.require=true）、scripts/rbac-local-stack.mjs 的 HOST_INTERNAL_SERVICES 与 verifyAcpChatRoles()、test/rbac-local-stack.test.mjs 契约断言
+        when: FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up && node scripts/rbac-onboarding.mjs check --service acp-chat
+        then: "LOCAL_STACK_VERIFY 19/19 passed；ACP_CHAT_ROLE_SEPARATION 6/6 passed（viewer 改文件/规则审核 403 RBAC_DENIED；coder 改文件 400 PATH_INVALID + verdict=allow；reviewer 改文件 403；reviewer/coder 规则审核 400 REVIEW_TARGET_REQUIRED + verdict=allow）；RBAC_ONBOARDING_CHECK OK services=1 actions=40 errors=0 warnings=0（acp-chat [internal/enforce] roles=4 scan=40/40）"
+
+  - id: us-rbac-runtime-image-assets
+    title: RBAC 生产发布与运行时镜像内治理资产
+    as_a: r-owner
+    i_want: 把 RBAC 主干发布到生产并在运行时镜像内带上 rbac/services 与领域登记资产，使 Pod 内可以直接复跑接入合规检查
+    so_that: 生产运行的是最新 RBAC 规则与宿主路由，镜像交付不再只靠静态 wire 表，运维可在 Pod 内复检服务清单与领域登记
+    status: ready
+    roles: [r-owner, r-builder, r-operator]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 公开快照 28ab2aa / 3371148、部署仓提交（9cc3c2d3 → a104a626 → d0e03f46 补 facet.yaml imagePullSecrets）、Dockerfile runtime 阶段 COPY /app/rbac 与 test/rbac-image-manifests.test.mjs
+        when: kubectl --context cheap -n fd-prod get deploy platform facet agent-runner-c agent-runner-serving && curl -s -o /dev/null -w '%{http_code}' https://facet.finddatatech.cloud/api/health https://facet.finddatatech.cloud/api/rbac/settings && node --test test/rbac-image-manifests.test.mjs
+        then: "生产 platform/facet/agent-runner-c/agent-runner-serving 均 Running 且就绪；facet /api/health 200、双端 /api/rbac/catalog 与 /api/rbac/settings 401；镜像契约测试 2 pass/0 fail；Dockerfile COPY 变更随下一次快照复检 Pod 内 rbac-onboarding check"
+
 history:
   - version: 1
     date: 2026-12-18
@@ -870,3 +898,6 @@ history:
   - version: 30
     date: 2026-12-25
     note: "Coding 工作区 acp-chat 切 enforce（fix 车道）：rbac/services/acp-chat.json mode/rollout.stage=enforce、identity.require=true（最后一份内部 shadow 服务；宿主 rbacMiddleware 内建强制，不走代理）；scripts/rbac-local-stack.mjs 纳 HOST_INTERNAL_SERVICES=[acp-chat] 落 113 条角色策略并新增 verifyAcpChatRoles() 6 用例（viewer 改文件/规则审核 403，coder 改文件 400 PATH_INVALID+verdict=allow，reviewer 规则审核 400 REVIEW_TARGET_REQUIRED+verdict=allow）；实测 LOCAL_STACK_VERIFY 19/19、ACP_CHAT_ROLE_SEPARATION 6/6；并行提交 d63c095 引入的 packages/facet-kernel/src/index.js 重复导出 capabilityAttribution 已由并行提交 62f2b1aac5 修复，本地栈 Facet 3270 启动验证正常。facet-host 仍 shadow（宿主运行档由 rbac_settings 控制），入口签票仍待。"
+  - version: 31
+    date: 2026-12-25
+    note: "补齐 Tide 可追溯故事：新增 us-rbac-acp-chat-enforce（Coding 工作区 acp-chat 切 enforce + 角色隔离 6/6）与 us-rbac-runtime-image-assets（生产发布 platform sha-28ab2aa / facet facet-3371148、facet imagePullSecrets 修复、Dockerfile runtime COPY rbac/ 与契约测试）；仍按 fix 车道不新建 openspec change（现有 change 仅归档的 agent-rbac-decision-point），后续入口签票与严格模式再立正式 change。"

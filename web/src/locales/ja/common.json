@@ -5228,6 +5228,7 @@
       "from": "{{by}} からの招待"
     },
     "notices": {
+      "topic_message": "「{{room}}」の新着（{{from}}）— {{preview}}",
       "title": "動き",
       "call": "「{{room}}」で {{from}} があなたを呼んでいます",
       "minutes": "「{{room}}」が終了 — 議事録ができました",
@@ -5735,7 +5736,26 @@
         "export": "Markdown をエクスポート",
         "exporting": "エクスポート中…",
         "exported": "Markdown をエクスポートしました",
-        "saveTopic": "変更を保存"
+        "saveTopic": "変更を保存",
+        "publish": {
+          "open": "プレビューして送信",
+          "close": "送信を閉じる",
+          "title": "内容を配信",
+          "hint": "配信する要約または固定した結論を選び、宛先・件名・本文を確認・編集してから送信します。",
+          "source": "配信元",
+          "sourceDigest": "トピック要約（固定した結論 + 最新メッセージ）",
+          "sourcePinned": "{{kind}} #{{seq}} · {{preview}}",
+          "sourcePreview": "根拠：{{preview}}",
+          "fields": "送信内容（編集可能）",
+          "noFields": "このプラグインには編集可能な入力項目がありません。",
+          "arrayHint": "複数の値はカンマで区切ってください",
+          "send": "送信する",
+          "sending": "送信中…",
+          "cancel": "キャンセル",
+          "previewing": "プレビューを生成中…",
+          "sent": "「{{name}}」で送信しました",
+          "sendFailed": "送信に失敗しました：{{error}}"
+        }
       },
       "pageTitle": "智語 · トピック",
       "pinImportant": "重要としてピン留め",

@@ -5228,6 +5228,7 @@
       "from": "invited by {{by}}"
     },
     "notices": {
+      "topic_message": "New in “{{room}}” from {{from}} — {{preview}}",
       "title": "Activity",
       "call": "{{from}} called you in “{{room}}”",
       "minutes": "“{{room}}” ended — minutes are ready",
@@ -5735,7 +5736,26 @@
         "export": "Export Markdown",
         "exporting": "Exporting…",
         "exported": "Markdown exported",
-        "saveTopic": "Save changes"
+        "saveTopic": "Save changes",
+        "publish": {
+          "open": "Preview & send",
+          "close": "Close composer",
+          "title": "Publish content",
+          "hint": "Choose a digest or pinned conclusion, preview and edit recipients, subject and body, then send.",
+          "source": "Content source",
+          "sourceDigest": "Topic digest (pinned conclusions + latest message)",
+          "sourcePinned": "{{kind}} #{{seq}} · {{preview}}",
+          "sourcePreview": "Source: {{preview}}",
+          "fields": "Outgoing payload (editable)",
+          "noFields": "This plugin has no editable input fields.",
+          "arrayHint": "Separate multiple values with commas",
+          "send": "Send",
+          "sending": "Sending…",
+          "cancel": "Cancel",
+          "previewing": "Building preview…",
+          "sent": "Sent via “{{name}}”",
+          "sendFailed": "Send failed: {{error}}"
+        }
       },
       "pageTitle": "Zhiyu · Topics",
       "pinImportant": "Mark as important",

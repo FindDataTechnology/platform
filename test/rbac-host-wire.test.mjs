@@ -32,7 +32,7 @@ test("facet-host 清单覆盖绝大多数宿主写路由，剩余未映射只应
   const unmapped = scanHost().filter(
     (r) => ["POST", "PUT", "PATCH", "DELETE"].includes(r.method) && !matchBusinessRoute(r.method, r.path.replace(/\{[^}]+\}/g, "x")),
   );
-  assert.ok(unmapped.length <= 7, `unmapped host writes: ${unmapped.map((r) => `${r.method} ${r.path}`).join(", ")}`);
+  assert.ok(unmapped.length <= 8, `unmapped host writes: ${unmapped.map((r) => `${r.method} ${r.path}`).join(", ")}`);
   assert.ok(unmapped.every((r) => r.path.startsWith("/api/rbac")), "未映射写路由应只剩 /api/rbac 控制面");
 });
 

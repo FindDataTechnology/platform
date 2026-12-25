@@ -59,8 +59,8 @@
 # 本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-12 b7 试点），b7 第 2 轮按实现事实与
 # 愿景分界（ready vs draft）修订；采用权仍在人。
 schema: product-blueprint/v1
-version: 6
-updated: 2026-12-15
+version: 7
+updated: 2026-12-25
 
 vision: >-
   律师与研究人员用一句自然语言，拿到按文书口径（法条/决定书/公文）检索的结果，每条带可引用的
@@ -451,8 +451,31 @@ user_stories:
         when: 尝试复用
         then: 明确拒绝且拒绝事件可查（谁在何时用了吊销凭据）
 
+  # ── 引证核验（2026-12-25 特殊处置补录：fd-legal-search-mcp 第 11 个工具，不建 change）──
+
+  - id: us-st-authority-verify
+    title: 一段文本里的法条与指导案例逐条核验现行状态
+    as_a: 律师
+    i_want: 把一段含《法规》第X条 / 指导案例N号的文本交给 authority_verify，逐条拿到 ok/warn/fail/unverified 与出处
+    so_that: 上游审查/起草引用了法条时能立刻知道它还生效吗、条号是否写错、本库有没有可核源
+    status: ready
+    roles: [r-lawyer, r-agent]
+    domains: [serious-text]
+    acceptance:
+      - id: acc-st-auth-1
+        given: 文本含现行有效法条（《中华人民共和国民法典》第五百七十七条）与已废止/不再参照源（《旧条例》第一条、指导案例5号）
+        when: 调 MCP 工具 authority_verify（或工作台 POST /api/workspace/citations/verify）
+        then: 逐条返回 verdict ∈ {ok,warn,fail,unverified}；命中的条目带 provenance（source/stable_id/as_of），已废止/不再参照判 fail，条号在正文定位不到判 warn
+      - id: acc-st-auth-2
+        given: 文本含库中不存在的法规、无对应源的指导案例号或普通裁判案号
+        when: 核验
+        then: 判 unverified 并附说明，不猜测状态；响应 summary 给出 total/ok/warn/fail/unverified 计数
 
 history:
+  - version: 7
+    date: 2026-12-25
+    note: >-
+      特殊处置补录 us-st-authority-verify（fd-legal-search-mcp authority_verify，第 11 个工具，2026-12-25 随法律域优化上线）；不建 change、不改既有故事正文，锚 tools_authority.py 与 pod 内实测。
   - version: 5
     date: 2026-12-15
     note: >-
