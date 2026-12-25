@@ -189,6 +189,31 @@ for (const client of CLIENTS) {
   });
 }
 
+// ── app: live captions accumulate per successful slice without duplicates ──
+
+test("app: liveSegments holds each settled slice in seq order and replaces on replay", async () => {
+  const client = CLIENTS.find((c) => c.name === "app");
+  const transport = stubTransport();
+  const uploader = makeUploader(client, transport);
+  await uploader.startCapture({ totalMs: 95_000 });
+
+  // Out-of-order arrivals still render in seq order.
+  await uploader.uploadSlice(1, 30_000, 30_000, "/tmp/slice-1.m4a");
+  await uploader.uploadSlice(0, 0, 30_000, "/tmp/slice-0.m4a");
+
+  let state = uploader.getState();
+  assert.deepEqual(state.liveSegments, [
+    { seq: 0, startMs: 0, text: "text-0" },
+    { seq: 1, startMs: 30_000, text: "text-1" },
+  ]);
+
+  // A replay (same seq) must replace that slice's line, not append a copy.
+  await uploader.uploadSlice(1, 30_000, 30_000, "/tmp/slice-1.m4a");
+  state = uploader.getState();
+  assert.equal(state.liveSegments.length, 2, "no duplicate live line");
+  assert.deepEqual(state.liveSegments.map((s) => s.seq), [0, 1]);
+});
+
 // ── (c) the retry ceiling is the shared one ─────────────────────────────────
 
 for (const client of CLIENTS) {

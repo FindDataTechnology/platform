@@ -47,9 +47,18 @@ import {
   insertChunk,
   listCaptures,
   listChunks,
+  markCaptureZhiyuDelivered,
   mergedView,
+  saveCaptureMinutes,
   sweepCaptures,
 } from "../voice-capture.js";
+import {
+  MinutesError,
+  createOpenAiChatCaller,
+  generateCaptureMinutes,
+  normalizeMinutesMarkdown,
+  resolveMinutesLane,
+} from "../capture-minutes.js";
 import { captureRoomMessages } from "../capture-room-messages.js";
 import { ACCEPTED_AUDIO_LABEL, describeContainer, isRejectedContainer, sniffAudioContainer } from "../voice-containers.js";
 import { voiceCatalog } from "../voice-catalog.js";
@@ -984,6 +993,67 @@ export function registerVoiceRoutes(ctx) {
     });
   });
 
+  // AI minutes for a finished capture (capture-minutes). One JSON document
+  // derived from the merged transcript, persisted on the capture; a repeat call
+  // is a cache hit unless `regenerate: true`. The response never carries the
+  // model API key or prompt.
+  app.post("/api/voice/captures/:id/minutes", async (req, res) => {
+    if (!requireUser(req, res, ctx)) return;
+    if (!db.isDbReady()) return res.status(503).json({ error: "Database not ready" });
+    const handle = captureStore();
+    const owner = captureOwner(req);
+    const now = Date.now();
+    const capture = getCapture(handle, { id: req.params.id, owner, now });
+    if (!capture || capture.status === "abandoned") {
+      return res.status(404).json({ error: "采集不存在", code: "not_found" });
+    }
+    if (capture.status !== "finished") {
+      return res.status(409).json({ error: "采集尚未结束，无法生成纪要", code: "not_finished" });
+    }
+    const cached = capture.minutes && typeof capture.minutes === "object" && typeof capture.minutes.markdown === "string" && capture.minutes.markdown.trim();
+    if (cached && req.body?.regenerate !== true) {
+      return res.json({ minutes: { ...capture.minutes, cached: true } });
+    }
+    if (!String(capture.mergedText ?? "").trim()) {
+      return res.status(409).json({ error: "采集没有文本", code: "empty_capture" });
+    }
+
+    let callChat = typeof ctx.captureMinutesCallChat === "function" ? ctx.captureMinutesCallChat : null;
+    let lane = null;
+    if (!callChat) {
+      let judgeLaneResolver = null;
+      const explicit = Boolean(String(process.env.VOICE_MINUTES_BASE_URL || "").trim() && String(process.env.VOICE_MINUTES_MODEL || "").trim());
+      if (!explicit) {
+        try {
+          ({ resolveJudgeLane: judgeLaneResolver } = await import("../blueprint-judge.js"));
+        } catch (e) {
+          console.warn(`[voice] minutes judge lane import failed: ${e?.message || e}`);
+        }
+      }
+      lane = resolveMinutesLane({ env: process.env, judgeLaneResolver });
+      if (lane) callChat = createOpenAiChatCaller(lane, { fetchImpl: ctx.fetch ?? globalThis.fetch });
+    }
+    if (!callChat) {
+      return res.status(503).json({ error: "AI 纪要暂不可用（未配置模型通道）", code: "minutes_lane_unavailable" });
+    }
+
+    try {
+      const view = mergedView(handle, capture);
+      const language = req.body?.language === "en" ? "en" : req.body?.language === "zh-CN" ? "zh-CN" : null;
+      const minutes = await generateCaptureMinutes({ capture, view, callChat, language, now });
+      minutes.model = lane?.model ?? null;
+      const saved = saveCaptureMinutes(handle, { id: capture.id, owner, minutes, model: minutes.model, now });
+      if (!saved.ok) return res.status(404).json({ error: "采集不存在", code: saved.code || "not_found" });
+      res.json({ minutes: { ...saved.capture.minutes, cached: false } });
+    } catch (err) {
+      if (err instanceof MinutesError) {
+        return res.status(err.status || 502).json({ error: err.message, code: err.code });
+      }
+      console.warn(`[voice] minutes generation failed: ${err?.message || err}`);
+      res.status(502).json({ error: "AI 纪要生成失败", code: "minutes_generation_failed" });
+    }
+  });
+
   // One human correction, which leaves the machine's own merge readable
   // (task 3.4). Editing is not an overwrite: the record of what was heard and
   // the record of what was meant are different facts.
@@ -1073,10 +1143,15 @@ export function registerVoiceRoutes(ctx) {
     res.json({ ok: true, sessionId, messages: messages.length });
   });
 
-  // ── Into a VOICE room (add-speaker-attribution 5.2 + D9's transport) ──────
+  // ── Into a VOICE/TOPIC room (add-speaker-attribution 5.2 + D9's transport) ──
   // The capture store and the room store are two processes, so the per-speaker
-  // messages travel to the gateway over its machine face. This route owns the
-  // split; the gateway owns the room write and the route decision.
+  // messages (and, when generated, the AI minutes) travel to the gateway over
+  // its machine face. This route owns the split; the gateway owns the room
+  // write and the route decision.
+  //
+  // Two idempotency anchors, kept apart on purpose: the transcript can land
+  // first (minutes unavailable) and the minutes are added to the SAME topic
+  // later without a second copy of the transcript.
   app.post("/api/voice/captures/:id/zhiyu-room", async (req, res) => {
     if (!requireUser(req, res, ctx)) return;
     if (!db.isDbReady()) return res.status(503).json({ error: "Database not ready" });
@@ -1090,16 +1165,31 @@ export function registerVoiceRoutes(ctx) {
 
     const handle = captureStore();
     const owner = captureOwner(req);
-    const capture = getCapture(handle, { id: req.params.id, owner, now: Date.now() });
+    const now = Date.now();
+    const capture = getCapture(handle, { id: req.params.id, owner, now });
     if (!capture || capture.status === "abandoned") {
       return res.status(404).json({ error: "采集不存在", code: "not_found" });
     }
-    if (capture.roomId === roomId) return res.json({ ok: true, roomId, alreadyInRoom: true });
+    const storedMinutes = capture.minutes && typeof capture.minutes === "object" ? capture.minutes : null;
+    const overrideMarkdown = normalizeMinutesMarkdown(req.body?.minutesMarkdown);
+    const minutesMarkdown = overrideMarkdown || normalizeMinutesMarkdown(storedMinutes?.markdown);
+    const minutesTitle = String((overrideMarkdown ? storedMinutes?.title : storedMinutes?.title) || capture.title || "").trim().slice(0, 120);
+    const hasMinutes = Boolean(minutesMarkdown);
+    const transcriptAlready = capture.zhiyuRoomId === roomId || (capture.roomId === roomId && !capture.zhiyuRoomId);
+    const minutesAlready = capture.zhiyuMinutesRoomId === roomId;
+    if (transcriptAlready && (!hasMinutes || minutesAlready)) {
+      return res.json({ ok: true, roomId, alreadyInRoom: true, minutesSent: minutesAlready });
+    }
     if (capture.status !== "finished") {
       return res.status(409).json({ error: "采集尚未结束，没有可送入的文本", code: "not_finished" });
     }
-    const { messages } = captureRoomMessages({ capture, view: mergedView(handle, capture) });
-    if (!messages.length) return res.status(409).json({ error: "采集没有文本", code: "empty_capture" });
+
+    const needTranscript = !transcriptAlready;
+    let messages = [];
+    if (needTranscript) {
+      ({ messages } = captureRoomMessages({ capture, view: mergedView(handle, capture) }));
+      if (!messages.length) return res.status(409).json({ error: "采集没有文本", code: "empty_capture" });
+    }
 
     const gatewayBase = () =>
       (process.env.GATEWAY_INTERNAL_URL || `http://127.0.0.1:${process.env.GATEWAY_PORT || 3080}`).replace(/\/+$/, "");
@@ -1118,11 +1208,18 @@ export function registerVoiceRoutes(ctx) {
           // A meeting stream carries its meeting id so the gateway can check
           // that stream against the meeting it claims (see capture-ingest).
           ...(capture.meetingId ? { meetingId: capture.meetingId } : {}),
-          messages: messages.map((m) => ({
-            content: m.content,
-            memberRef: m.meta.capture?.seatOwnerMemberId ?? m.meta.capture?.declaredMemberId ?? null,
-            capture: m.meta.capture,
-          })),
+          // Only present when minutes exist: a plain capture's payload stays
+          // byte-identical to the pre-minutes request.
+          ...(hasMinutes ? { minutes: { markdown: minutesMarkdown, title: minutesTitle } } : {}),
+          ...(messages.length
+            ? {
+                messages: messages.map((m) => ({
+                  content: m.content,
+                  memberRef: m.meta.capture?.seatOwnerMemberId ?? m.meta.capture?.declaredMemberId ?? null,
+                  capture: m.meta.capture,
+                })),
+              }
+            : {}),
         }),
       });
       out = await r.json().catch(() => null);
@@ -1136,8 +1233,19 @@ export function registerVoiceRoutes(ctx) {
       return res.status(502).json({ error: `gateway unreachable: ${redactDetail(err.message)}`, code: "gateway_unreachable" });
     }
 
-    handle.prepare("UPDATE voice_captures SET room_id = ? WHERE id = ?").run(roomId, capture.id);
-    res.json({ ok: true, roomId, messages: messages.length, delivered: out?.delivered ?? [] });
+    markCaptureZhiyuDelivered(handle, {
+      id: capture.id,
+      roomId,
+      transcript: needTranscript,
+      minutes: hasMinutes && !minutesAlready,
+    });
+    res.json({
+      ok: true,
+      roomId,
+      messages: needTranscript ? messages.length : 0,
+      ...(needTranscript ? { delivered: out?.delivered ?? [] } : { transcriptAlreadyInRoom: true }),
+      ...(hasMinutes ? { minutesSent: true, ...(out?.minutes ? { minutes: out.minutes } : {}) } : {}),
+    });
   });
 
   // Idempotent retention sweep (task 4.2). Exposed so an operator/cron can run
