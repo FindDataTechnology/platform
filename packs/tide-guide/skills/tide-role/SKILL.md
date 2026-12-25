@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.13.0"
+  version: "1.14.0"
 ---
 
 # 与特定岗位对话（tide-role）

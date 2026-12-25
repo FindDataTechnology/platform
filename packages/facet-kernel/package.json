@@ -15,6 +15,7 @@
     },
     "./harness": "./src/harness.js",
     "./capability": "./src/capability.js",
+    "./capability-assembly": "./src/capability-assembly.js",
     "./memory": "./src/memory.js",
     "./economic": "./src/economic.js",
     "./session": "./src/session.js",

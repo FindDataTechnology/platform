@@ -1,7 +1,7 @@
 {
   "id": "tide-guide",
   "name": "潮汐使用指南",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "description": "在任何 AI harness 里驱动 tide（潮汐）backlog 波次：装完先自检（onboard：入口三级探测 + 档位判定）→ 目标对齐与分道（tide-goal：目标契约 + 世界级基准 + deep/demo/fix 三选一）→ 派发（dispatch，含并行 lane 与跨仓成对派发）→ 看收敛与 gate 判定（status/ask）→ 合并准入 admit → gate pass 后收尾合并（merge）；改 tide 编制本身也有说明书（pack-change）；配置与使用具体 AI harness（tide-harness-usage）；与特定岗位对话（tide-role：role list/open/chat，--change 注入计划与 gate 上下文）；调研与蓝图管理（tide-explore：探索态，对话式共创蓝图与目标契约，落盘前必须确认，check-product-blueprint 机检闸闭环）；全流程管控（tide-flow：先分道，deep 走目标契约→蓝图→战役→厚 change→propose→dispatch→验收合并→归档→自迭代下一轮，demo/fix 轻流程，中断可续）。装完即得可调用的十一段技能，不必打开 dashboard。",
   "tags": [
     "潮汐",
@@ -59,6 +59,245 @@
     {
       "name": "rbac-onboarding",
       "description": "给任意业务系统（ERP、投研、Coding 等）接入或维护统一 RBAC：先读服务清单与接入文档，跑 rbac-onboarding check，补清单/挂清单业务闸或接入代理，按 shadow→enforce 切档并留证据。用户说接入权限/业务 API 切权限/内部系统按规则建权限/外部系统接 RBAC 时使用。"
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "tide-onboard",
+      "kind": "skill",
+      "ref": "tide-onboard",
+      "summary": "装完 tide 后第一次自检：入口三级探测 + 档位判定",
+      "provides": [
+        "自检",
+        "入口探测",
+        "档位判定",
+        "onboard"
+      ],
+      "triggers": [
+        "刚装完",
+        "从哪开始",
+        "命令找不到",
+        "自检",
+        "tide 命令"
+      ]
+    },
+    {
+      "id": "tide-dispatch",
+      "kind": "skill",
+      "ref": "tide-dispatch",
+      "summary": "把一个 OpenSpec change 派发成 tide backlog 波次，交给 ACP worker 真跑",
+      "provides": [
+        "派发",
+        "开波次",
+        "波次",
+        "backlog",
+        "dispatch"
+      ],
+      "triggers": [
+        "派任务",
+        "派活",
+        "开波次",
+        "开个 backlog",
+        "dispatch"
+      ]
+    },
+    {
+      "id": "tide-status",
+      "kind": "skill",
+      "ref": "tide-status",
+      "summary": "看波次与任务进度、读 gate 结论、按 taskId 读事件轨迹",
+      "provides": [
+        "进度",
+        "gate",
+        "状态",
+        "status"
+      ],
+      "triggers": [
+        "进度",
+        "跑得怎样",
+        "gate 过没过",
+        "为什么 blocked",
+        "这波收了没"
+      ]
+    },
+    {
+      "id": "tide-ask",
+      "kind": "skill",
+      "ref": "tide-ask",
+      "summary": "对跑过或跑完的 tide worker 续问一句",
+      "provides": [
+        "追问",
+        "续问",
+        "resume"
+      ],
+      "triggers": [
+        "追问",
+        "续问",
+        "为什么 blocked",
+        "让它补做",
+        "让 agent 继续"
+      ]
+    },
+    {
+      "id": "tide-merge",
+      "kind": "skill",
+      "ref": "tide-merge",
+      "summary": "gate pass 后过 admit 合并准入，派主理人回合收尾归档",
+      "provides": [
+        "合并",
+        "收尾",
+        "admit",
+        "归档"
+      ],
+      "triggers": [
+        "合并",
+        "收尾",
+        "gate 过了",
+        "合进去",
+        "怎么把 worker 分支合进来"
+      ]
+    },
+    {
+      "id": "tide-pack-change",
+      "kind": "skill",
+      "ref": "tide-pack-change",
+      "summary": "改 tide 编制（岗位 persona、技能、工具面、编制成员）的标准流程",
+      "provides": [
+        "编制",
+        "岗位",
+        "persona",
+        "pack-change"
+      ],
+      "triggers": [
+        "改审核岗",
+        "改编制",
+        "调整 persona",
+        "给岗位加技能",
+        "改 tide 工具面"
+      ]
+    },
+    {
+      "id": "tide-harness-usage",
+      "kind": "skill",
+      "ref": "tide-harness-usage",
+      "summary": "在任何 AI harness 里驱动 tide 的一页式入口（选 harness、配模型、启动/续跑/凭证）",
+      "provides": [
+        "harness",
+        "模型配置",
+        "凭证",
+        "harness-usage"
+      ],
+      "triggers": [
+        "用哪个 harness",
+        "模型怎么配",
+        "续跑",
+        "凭证怎么配"
+      ]
+    },
+    {
+      "id": "tide-role",
+      "kind": "skill",
+      "ref": "tide-role",
+      "summary": "与特定岗位对话：列岗位、开带岗位 persona 的会话、续聊",
+      "provides": [
+        "岗位对话",
+        "岗位视角",
+        "role"
+      ],
+      "triggers": [
+        "找某个岗位聊",
+        "和某岗位对话",
+        "拿实施岗视角看",
+        "列岗位"
+      ]
+    },
+    {
+      "id": "tide-explore",
+      "kind": "skill",
+      "ref": "tide-explore",
+      "summary": "调研与蓝图管理：事实调研、共创蓝图与目标契约、落盘前机检",
+      "provides": [
+        "调研",
+        "产品蓝图",
+        "目标契约",
+        "世界级基准"
+      ],
+      "triggers": [
+        "调研一下",
+        "写一个蓝图",
+        "帮我想清楚该建什么",
+        "改蓝图",
+        "探索"
+      ],
+      "roles": [
+        "proposer"
+      ]
+    },
+    {
+      "id": "tide-goal",
+      "kind": "skill",
+      "ref": "tide-goal",
+      "summary": "目标对齐与分道：聊透目标/世界级判据/边界，再选 deep / demo / fix",
+      "provides": [
+        "目标对齐",
+        "分道",
+        "目标契约",
+        "世界级基准"
+      ],
+      "triggers": [
+        "新需求",
+        "一个新想法",
+        "要不要做深",
+        "先做个 demo",
+        "目标对齐",
+        "分道"
+      ],
+      "roles": [
+        "proposer"
+      ]
+    },
+    {
+      "id": "tide-flow",
+      "kind": "skill",
+      "ref": "tide-flow",
+      "summary": "三车道流程编排 + 内置开发流程模板（deep/demo/fix 分流，选 flow_template）",
+      "provides": [
+        "流程编排",
+        "三车道",
+        "流程模板",
+        "tide-flow"
+      ],
+      "triggers": [
+        "走全流程",
+        "怎么开始这个需求",
+        "选开发流程模板",
+        "从头走一个需求"
+      ],
+      "requires": [
+        "tide-goal"
+      ]
+    },
+    {
+      "id": "rbac-onboarding",
+      "kind": "skill",
+      "ref": "rbac-onboarding",
+      "summary": "给业务系统接入或维护统一 RBAC 的清单化接入流程",
+      "provides": [
+        "RBAC",
+        "权限接入",
+        "统一权限",
+        "服务清单"
+      ],
+      "triggers": [
+        "接入权限",
+        "接入 RBAC",
+        "切权限",
+        "业务 API 切权限",
+        "权限清单"
+      ],
+      "permissions": [
+        "rbac.onboarding"
+      ]
     }
   ],
   "i18n": {

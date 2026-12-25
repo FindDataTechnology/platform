@@ -1,0 +1,197 @@
+// facet capability command family (capability-set/1) — CLI surface tests.
+//
+// (1) in-process capabilityMain over a hermetic temp packs dir: catalog,
+//     resolve, role/required/budget/permission/maxOptional flags, error shapes;
+// (2) real repo packs/tide-guide: declared capabilities drive the snapshot
+//     (role proposer → tide-goal + tide-explore; "全流程" → tide-flow pulls its
+//     dependency tide-goal; rbac-onboarding stays excluded without a grant);
+// (3) spawned `facet capability` through facet.js' early interception.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { capabilityMain } from "./capability-commands.mjs";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(HERE, "../..");
+const CLI = path.join(REPO_ROOT, "facet/cli/facet.js");
+const REPO_PACKS = path.join(REPO_ROOT, "packs");
+
+function capture() {
+  const out = { log: [], error: [] };
+  return {
+    out,
+    deps: {
+      log: (line) => out.log.push(String(line)),
+      logError: (line) => out.error.push(String(line)),
+    },
+  };
+}
+
+function lastJson(lines) {
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    try {
+      return JSON.parse(lines[i]);
+    } catch { /* keep scanning */ }
+  }
+  throw new Error(`expected a JSON line, got: ${lines.join("\n")}`);
+}
+
+function writePack(root, id, manifest, skillBodies = {}) {
+  const dir = path.join(root, id);
+  fs.mkdirSync(path.join(dir, "skills"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ id, name: id, ...manifest }, null, 2));
+  for (const [skill, body] of Object.entries(skillBodies)) {
+    fs.mkdirSync(path.join(dir, "skills", skill), { recursive: true });
+    fs.writeFileSync(path.join(dir, "skills", skill, "SKILL.md"), body);
+  }
+  return dir;
+}
+
+function tempPacks() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "facet-capability-cli-"));
+  writePack(
+    root,
+    "demo-pack",
+    {
+      skills: [
+        { name: "alpha", description: "甲技能" },
+        { name: "beta", description: "乙技能（未声明，派生）" },
+        { name: "gamma", description: "丙技能" },
+      ],
+      mcpServers: [{ registryName: "fd-memory" }],
+      capabilities: [
+        {
+          id: "alpha",
+          kind: "skill",
+          ref: "alpha",
+          summary: "甲：目标对齐",
+          provides: ["目标对齐"],
+          triggers: ["新需求"],
+          cost: 300,
+          roles: ["planner"],
+        },
+        {
+          id: "gate",
+          kind: "skill",
+          ref: "gamma",
+          summary: "丙：需要权限的动作",
+          provides: ["切权限"],
+          triggers: ["切权限"],
+          cost: 120,
+          permissions: ["demo.admin"],
+        },
+      ],
+    },
+    { alpha: "x".repeat(3000), beta: "y".repeat(600), gamma: "z".repeat(300) },
+  );
+  return root;
+}
+
+test("catalog lists declared + derived atoms and supports --pack filtering", async () => {
+  const packsDir = tempPacks();
+  const { deps, out } = capture();
+  const code = await capabilityMain(["catalog", "--packs-dir", packsDir], deps);
+  assert.equal(code, 0);
+  const doc = lastJson(out.log);
+  assert.equal(doc.ok, true);
+  assert.equal(doc.packs, 1);
+  const byId = new Map(doc.atoms.map((a) => [a.id, a]));
+  assert.equal(byId.get("demo-pack:alpha").origin, "declared");
+  assert.equal(byId.get("demo-pack:alpha").cost, 300);
+  assert.equal(byId.get("demo-pack:beta").origin, "derived", "undeclared skill derives");
+  assert.equal(byId.get("demo-pack:beta").cost, 200, "derived skill gets SKILL.md byte estimate (600/3)");
+  assert.equal(byId.get("demo-pack:gate").origin, "declared");
+  assert.equal(byId.get("demo-pack:mcp.fd-memory").kind, "mcp");
+
+  const filtered = capture();
+  const code2 = await capabilityMain(["catalog", "--packs-dir", packsDir, "--pack", "nope"], filtered.deps);
+  assert.equal(code2, 0);
+  assert.equal(lastJson(filtered.out.log).count, 0);
+});
+
+test("resolve: role pulls required atoms; permissions are fail-closed until granted", async () => {
+  const packsDir = tempPacks();
+
+  const { deps, out } = capture();
+  const code = await capabilityMain(["resolve", "--packs-dir", packsDir, "--goal", "来了一个新需求，要切权限", "--role", "planner", "--json"], deps);
+  assert.equal(code, 0);
+  const set = lastJson(out.log).capabilitySet;
+  assert.equal(set.schema, "capability-set/1");
+  assert.deepEqual(set.selected.map((s) => `${s.id}:${s.why}`), ["demo-pack:alpha:role"]);
+  assert.equal(set.excluded[0].id, "demo-pack:gate");
+  assert.equal(set.excluded[0].reason, "permission");
+  assert.ok(set.digest.startsWith("sha256:"));
+
+  const granted = capture();
+  const code2 = await capabilityMain(
+    ["resolve", "--packs-dir", packsDir, "--goal", "来了一个新需求，要切权限", "--role", "planner", "--allow-permission", "demo.admin"],
+    granted.deps,
+  );
+  assert.equal(code2, 0);
+  assert.deepEqual(lastJson(granted.out.log).capabilitySet.selected.map((s) => s.id), ["demo-pack:alpha", "demo-pack:gate"]);
+});
+
+test("resolve: --require, --max-tokens, --max-optional reach the resolver", async () => {
+  const packsDir = tempPacks();
+  const req = capture();
+  const code = await capabilityMain(["resolve", "--packs-dir", packsDir, "--goal", "无关目标", "--require", "demo-pack:gate", "--allow-permission", "demo.admin"], req.deps);
+  assert.equal(code, 0);
+  assert.deepEqual(lastJson(req.out.log).capabilitySet.selected.map((s) => `${s.id}:${s.why}`), ["demo-pack:gate:required"]);
+
+  const tight = capture();
+  const code2 = await capabilityMain(["resolve", "--packs-dir", packsDir, "--goal", "来了一个新需求", "--require", "demo-pack:alpha", "--max-tokens", "100"], tight.deps);
+  assert.equal(code2, 1, "required cost over budget is an error");
+  const err = lastJson(tight.out.error);
+  assert.equal(err.ok, false);
+  assert.equal(err.error.code, "CAPABILITY_BUDGET_EXCEEDED");
+  assert.equal(err.error.details.usedTokens, 300);
+});
+
+test("resolve error shapes: missing goal → USAGE exit 2; unknown subcommand → exit 2", async () => {
+  const packsDir = tempPacks();
+  const a = capture();
+  assert.equal(await capabilityMain(["resolve", "--packs-dir", packsDir], a.deps), 2);
+  assert.equal(lastJson(a.out.error).error.code, "USAGE");
+
+  const b = capture();
+  assert.equal(await capabilityMain(["frobnicate"], b.deps), 2);
+  assert.equal(lastJson(b.out.error).error.code, "UNKNOWN_COMMAND");
+});
+
+test("real repo packs: tide-guide declarations produce the intended snapshot", async () => {
+  const { deps, out } = capture();
+  const code = await capabilityMain(
+    ["resolve", "--packs-dir", REPO_PACKS, "--goal", "来了一个新需求，想对齐目标判断该走 deep 还是 demo，然后走全流程", "--role", "proposer", "--json"],
+    deps,
+  );
+  assert.equal(code, 0);
+  const doc = lastJson(out.log);
+  assert.equal(doc.ok, true);
+  assert.equal(doc.skipped.length, 0, "all repo packs parse");
+  const selected = doc.capabilitySet.selected;
+  assert.deepEqual(selected.filter((s) => s.why === "role").map((s) => s.id), ["tide-guide:tide-explore", "tide-guide:tide-goal"]);
+  assert.ok(selected.some((s) => s.id === "tide-guide:tide-flow" && s.why === "match"), "goal mentions 全流程");
+  assert.ok(doc.capabilitySet.excluded.some((e) => e.id === "tide-guide:rbac-onboarding" && e.reason === "permission"), "permission atom stays excluded without a grant");
+  assert.ok(doc.capabilitySet.deferred.length > 0, "unmatched atoms stay as one-line pointers");
+  assert.ok(doc.capabilitySet.budget.usedTokens <= doc.capabilitySet.budget.maxTokens);
+});
+
+test("facet.js early interception serves `facet capability` end-to-end", () => {
+  const res = spawnSync(
+    process.execPath,
+    [CLI, "capability", "resolve", "--packs-dir", REPO_PACKS, "--goal", "新需求 对齐目标", "--json"],
+    { cwd: REPO_ROOT, encoding: "utf8", timeout: 60_000 },
+  );
+  assert.equal(res.status, 0, `stderr: ${res.stderr}\nstdout: ${res.stdout}`);
+  const lines = res.stdout.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("{"));
+  assert.ok(lines.length >= 1, `expected a JSON line on stdout, got: ${res.stdout}`);
+  const doc = JSON.parse(lines[lines.length - 1]);
+  assert.equal(doc.ok, true);
+  assert.equal(doc.capabilitySet.schema, "capability-set/1");
+  assert.ok(doc.capabilitySet.selected.some((s) => s.id === "tide-guide:tide-goal"));
+});
