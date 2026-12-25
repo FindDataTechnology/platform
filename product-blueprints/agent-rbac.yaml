@@ -803,7 +803,7 @@ user_stories:
     domains: [yizuo-platform, facet]
     acceptance:
       - id: A1
-        given: 公开快照 28ab2aa / 3371148、部署仓 fd-infra-deploy（9cc3c2d3 → a104a626 → d0e03f46 补 facet.yaml imagePullSecrets）、Dockerfile runtime 阶段 COPY /app/rbac 与 test/rbac-image-manifests.test.mjs
+        given: 公开快照 28ab2aa / 3371148、部署仓提交（9cc3c2d3 → a104a626 → d0e03f46 补 facet.yaml imagePullSecrets）、Dockerfile runtime 阶段 COPY /app/rbac 与 test/rbac-image-manifests.test.mjs
         when: kubectl --context cheap -n fd-prod get deploy platform facet agent-runner-c agent-runner-serving && curl -s -o /dev/null -w '%{http_code}' https://facet.finddatatech.cloud/api/health https://facet.finddatatech.cloud/api/rbac/settings && node --test test/rbac-image-manifests.test.mjs
         then: "生产 platform/facet/agent-runner-c/agent-runner-serving 均 Running 且就绪；facet /api/health 200、双端 /api/rbac/catalog 与 /api/rbac/settings 401；镜像契约测试 2 pass/0 fail；Dockerfile COPY 变更随下一次快照复检 Pod 内 rbac-onboarding check"
 
