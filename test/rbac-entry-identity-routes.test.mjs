@@ -233,7 +233,8 @@ test("strict mode: 裸身份头/伪造凭证 401，合法短票 allow，人类�
       assert.equal(bare.body.code, "RBAC_IDENTITY_INVALID");
       assert.equal(bare.body.reasonCode, "RBAC_IDENTITY_REQUIRED");
 
-      const forged = signIdentity({ kind: "agent", id: "entry-agent" }, { secret: "wrong-secret-wrong-secret-0123456789", audience: "facet" });
+      const wrongSecret = `${SECRET}-wrong`;
+      const forged = signIdentity({ kind: "agent", id: "entry-agent" }, { secret: wrongSecret, audience: "facet" });
       const bad = await call("POST", "/api/rbac/authorize", {
         token: forged,
         body: { action: "read", resource: "api:entry-check/read" },
