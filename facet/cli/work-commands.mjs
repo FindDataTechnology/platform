@@ -22,9 +22,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { catalogFromPacksDir } from "../../lib/capability-catalog.js";
 import { resolveCapabilitySet } from "../../packages/facet-kernel/src/capability-assembly.js";
+import { resolveCapabilityProfile } from "../../packages/facet-kernel/src/capability-profile.js";
 import { createWorkEngine, createSessionHarnessExecutor, workError } from "../../packages/facet-kernel/src/work.js";
 import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
-import { defaultPacksDir, resolvePermissionFlags } from "./capability-commands.mjs";
+import {
+  defaultPacksDir,
+  loadProfileRef,
+  profileGrantsFromFlags,
+  resolvePacksDir,
+  resolvePermissionFlags,
+} from "./capability-commands.mjs";
 import {
   detectWorkHarnessAvailability,
   openWorkHarnessSession,
@@ -40,8 +47,11 @@ export const WORK_USAGE = [
   "          [--goal <text>] [--role <r>] [--require <id,id>] [--max-tokens N]",
   "          [--max-optional N] [--allow-permission <a,b>] [--allow-all-permissions]",
   "          [--principal <kind:id> --rbac-policies <file>] [--packs-dir <dir>]",
-  "          (--goal assembles a capability-set/1 snapshot for the card before",
-  "           declare; a card that already carries capabilitySet is refused.)",
+  "          | --profile <file|id> [--role <r>] [--profiles-dir <dir>]",
+  "          (same permission/packs flags)",
+  "          (--goal assembles a capability-set/1 snapshot from the catalog;",
+  "           --profile resolves a capability-profile/1 role into its snapshot;",
+  "           a card that already carries capabilitySet is refused.)",
   "  list",
   "  show <id>",
   "  ledger [--task <id>]",
@@ -281,10 +291,13 @@ function resolveTickNow(flags, deps, ctx) {
 
 async function cmdDeclare({ flags, deps = {} }) {
   const card = readCardArg(typeof flags.card === "string" ? flags.card : null);
-  const assembled = assembleCapabilityFromFlags(flags, deps);
+  const hasGoalFlag = flags.goal !== undefined;
+  const hasProfileFlag = flags.profile !== undefined;
+  if (hasGoalFlag && hasProfileFlag) throw usageError("--goal and --profile are mutually exclusive — pass one");
+  const assembled = hasProfileFlag ? assembleProfileCapabilityFromFlags(flags, deps) : assembleCapabilityFromFlags(flags, deps);
   if (assembled) {
     if (card && typeof card === "object" && card.capabilitySet !== undefined) {
-      throw usageError("card already carries capabilitySet and --goal was given — refusing to overwrite the snapshot");
+      throw usageError(`card already carries capabilitySet and ${hasProfileFlag ? "--profile was" : "--goal was"} given — refusing to overwrite the snapshot`);
     }
     card.capabilitySet = assembled.capabilitySet;
   }
@@ -306,6 +319,7 @@ async function cmdDeclare({ flags, deps = {} }) {
               packsDir: assembled.packsDir,
               packs: assembled.packs,
             },
+            ...(assembled.profile ? { profile: assembled.profile } : {}),
             ...(assembled.permissionDecisions ? { permissionDecisions: assembled.permissionDecisions } : {}),
           }
         : {}),
@@ -360,7 +374,7 @@ function assembleCapabilityFromFlags(flags, deps = {}) {
   if (!goal) {
     if (flags.goal !== undefined) throw usageError("--goal needs a non-empty string");
     if (anyFlag) {
-      throw usageError("--role/--require/--max-tokens/--max-optional/--allow-permission/--allow-all-permissions/--principal/--rbac-policies/--packs-dir need --goal");
+      throw usageError("--role/--require/--max-tokens/--max-optional/--allow-permission/--allow-all-permissions/--principal/--rbac-policies/--packs-dir need --goal or --profile");
     }
     return null;
   }
@@ -397,6 +411,58 @@ function assembleCapabilityFromFlags(flags, deps = {}) {
     ...(maxOptional !== undefined ? { maxOptional } : {}),
   });
   return { capabilitySet, permissionDecisions, packsDir, packs: packCount };
+}
+
+// Flags that belong to `--goal` assembly only: a profile carries its own
+// required/optional/budget, so mixing them with `--profile` is a USAGE error.
+const GOAL_ONLY_WITH_PROFILE = ["require", "max-tokens", "max-optional"];
+
+/**
+ * `facet work declare --profile <file|id> [--role <id>]`: resolve one role of
+ * a capability-profile/1 document into its capability-set/1 snapshot (the same
+ * resolution as `facet capability profile resolve`, with permissions decided
+ * by static grants and/or the RBAC decision point) and attach that snapshot to
+ * the card about to be declared. A profile with a single role defaults to it;
+ * multiple roles require --role explicitly.
+ */
+function assembleProfileCapabilityFromFlags(flags, deps = {}) {
+  if (flags.profile === true) throw usageError("--profile needs a profile file path or id");
+  if (flags["profiles-dir"] === true) throw usageError("--profiles-dir needs a directory");
+  for (const name of GOAL_ONLY_WITH_PROFILE) {
+    if (flags[name] !== undefined) throw usageError(`--${name} cannot be combined with --profile (the profile declares required/optional/budget)`);
+  }
+  const profileDeps = typeof flags["profiles-dir"] === "string" ? { ...deps, profilesDir: flags["profiles-dir"] } : deps;
+  const { file, profile } = loadProfileRef(String(flags.profile), profileDeps);
+  if (flags.role === true) throw usageError("--role needs a value");
+  let roleId = typeof flags.role === "string" && flags.role.trim() ? flags.role.trim() : null;
+  if (roleId == null) {
+    if (profile.roles.length === 1) roleId = profile.roles[0].id;
+    else throw usageError(`--profile '${profile.id}' declares ${profile.roles.length} roles (${profile.roles.map((r) => r.id).join(", ")}) — pass --role <id>`);
+  } else if (!profile.roles.some((r) => r.id === roleId)) {
+    throw usageError(`--role '${roleId}' is not declared in profile '${profile.id}' (roles: ${profile.roles.map((r) => r.id).join(", ")})`);
+  }
+  const packsDir = resolvePacksDir(flags, deps);
+  const { atoms, skipped, packCount } = catalogFromPacksDir(packsDir);
+  if (!Array.isArray(atoms) || atoms.length === 0) {
+    throw Object.assign(new Error(`capability catalog is empty (packsDir=${packsDir})`), { code: "INVALID_CATALOG", details: { packsDir, skipped } });
+  }
+  const normalizedFlags = { ...flags, "allow-permission": csvList(flags["allow-permission"]) };
+  const { grants, decisionsByRole, rbac } = profileGrantsFromFlags({ flags: normalizedFlags, profile, onlyRole: roleId });
+  const resolved = resolveCapabilityProfile({ profile, catalog: atoms, grants, onlyRole: roleId });
+  const entry = resolved.roles[0];
+  return {
+    capabilitySet: entry.snapshot,
+    permissionDecisions: rbac ? decisionsByRole[roleId] ?? [] : null,
+    profile: {
+      file,
+      id: profile.id,
+      role: roleId,
+      requestedPermissions: entry.requestedPermissions,
+      grantedPermissions: entry.grantedPermissions,
+    },
+    packsDir,
+    packs: packCount,
+  };
 }
 
 async function cmdList({ flags, deps = {} }) {

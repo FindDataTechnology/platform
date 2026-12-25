@@ -171,6 +171,7 @@ export function resolveCapabilityProfile({ profile, catalog, grants = {}, onlyRo
       permissions: granted,
       budget,
       required: role.required ?? [],
+      optional: role.optional ?? [],
       ...(maxOptional !== undefined ? { maxOptional } : {}),
     });
     for (const s of snapshot.selected) referenced.add(s.id);

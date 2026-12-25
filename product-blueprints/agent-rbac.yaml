@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 28
+version: 30
 updated: 2026-12-25
 
 vision: >-
@@ -864,3 +864,9 @@ history:
   - version: 28
     date: 2026-12-25
     note: "zhesi 切 enforce（fix 车道）：rbac/services/zhesi.json 从 shadow 切 enforce + identity.require=true；scripts/rbac-local-stack.mjs 新增 verifyZhesiRoles() 6 用例并接入 up/verify；实测 LOCAL_STACK_VERIFY 19/19 passed、ZHESI_ROLE_SEPARATION 6/6 passed，19 个外部服务清单全部 enforce；生产仍为 sha-9682109，随下次发布生效。"
+  - version: 29
+    date: 2026-12-25
+    note: "生产发布 + 镜像治理资产补齐（fix + paas-release 车道）：公开快照 28ab2aa（platform/agent-runner 运行中）与后继快照 3371148（facet，含 28ab2aa 全部 RBAC + facet-pg COLLATE 修）上线；部署仓 9cc3c2d3 → a104a626 → d0e03f46（补 facet.yaml 的 imagePullSecrets harbor-finddata-pull，修新镜像长期 PodInitializing），ArgoCD 同步后 platform 2/2、facet 1/1 Running 并完成 Pod 内文件/公网 200·401 实证；Dockerfile runtime 阶段新增 COPY /app/rbac ./rbac 并加 test/rbac-image-manifests.test.mjs，Pod 内可直接复跑 rbac-onboarding check/domains；docs/rbac-service-onboarding.md 6.23 与 fix-log/特别处置第三十轮同步记录。仍待：入口签发方接签票并切 RBAC_IDENTITY_REQUIRE=1（公网/多租户入口），facet-host 清单切 enforce 按 rbac_settings 推进。"
+  - version: 30
+    date: 2026-12-25
+    note: "Coding 工作区 acp-chat 切 enforce（fix 车道）：rbac/services/acp-chat.json mode/rollout.stage=enforce、identity.require=true（最后一份内部 shadow 服务；宿主 rbacMiddleware 内建强制，不走代理）；scripts/rbac-local-stack.mjs 纳 HOST_INTERNAL_SERVICES=[acp-chat] 落 113 条角色策略并新增 verifyAcpChatRoles() 6 用例（viewer 改文件/规则审核 403，coder 改文件 400 PATH_INVALID+verdict=allow，reviewer 规则审核 400 REVIEW_TARGET_REQUIRED+verdict=allow）；实测 LOCAL_STACK_VERIFY 19/19、ACP_CHAT_ROLE_SEPARATION 6/6；并行提交 d63c095 引入的 packages/facet-kernel/src/index.js 重复导出 capabilityAttribution 已由并行提交 62f2b1aac5 修复，本地栈 Facet 3270 启动验证正常。facet-host 仍 shadow（宿主运行档由 rbac_settings 控制），入口签票仍待。"

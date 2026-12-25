@@ -18,6 +18,7 @@ import {
   DIRECTION_DISPOSITIONS,
   contractHashForStories,
   planDirection,
+  storyExemptionOfChange,
   storyMapOfBlueprints,
   storyIdsOfChange,
 } from "../lib/direction-evolution.js";
@@ -247,19 +248,27 @@ function validatePlanRows(plan, currentChanges, storiesById) {
     let targetStoryHash = null;
     if (action === "keep") {
       const ids = Array.isArray(raw.storyIds) && raw.storyIds.length ? raw.storyIds : storyIdsOfChange(current);
-      const missing = ids.filter((sid) => !storiesById.has(String(sid)));
-      const inactive = ids.filter((sid) => {
-        const st = storiesById.get(String(sid));
-        return st && (st.lifecycle === "retired" || st.lifecycle === "superseded");
-      });
-      if (ids.length === 0 || missing.length > 0 || inactive.length > 0) {
-        errors.push(`${id}: keep 需要全部 story 存在且 active（missing=${missing.join(",") || "-"}; inactive=${inactive.join(",") || "-"}）`);
-        continue;
-      }
-      targetStoryHash = raw.targetStoryHash || contractHashForStories(ids, storiesById);
-      if (!targetStoryHash) {
-        errors.push(`${id}: 无法计算 targetStoryHash`);
-        continue;
+      if (ids.length === 0) {
+        if (!storyExemptionOfChange(current)) {
+          errors.push(`${id}: keep 需要全部 story 存在且 active（missing=-; inactive=-），或合法的 story: none 豁免`);
+          continue;
+        }
+        // story: none 豁免（story-change-relation 合法形态）：无 story 契约可 pin，targetStoryHash 保持 null
+      } else {
+        const missing = ids.filter((sid) => !storiesById.has(String(sid)));
+        const inactive = ids.filter((sid) => {
+          const st = storiesById.get(String(sid));
+          return st && (st.lifecycle === "retired" || st.lifecycle === "superseded");
+        });
+        if (missing.length > 0 || inactive.length > 0) {
+          errors.push(`${id}: keep 需要全部 story 存在且 active（missing=${missing.join(",") || "-"}; inactive=${inactive.join(",") || "-"}）`);
+          continue;
+        }
+        targetStoryHash = raw.targetStoryHash || contractHashForStories(ids, storiesById);
+        if (!targetStoryHash) {
+          errors.push(`${id}: 无法计算 targetStoryHash`);
+          continue;
+        }
       }
     }
     steps.push({

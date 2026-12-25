@@ -75,3 +75,13 @@ test("ERP 清单具备销售/采购/仓管/财务四个真实业务角色且按�
   assert.equal(surfaceOnly("warehouse", "-fi-").length, 0);
   assert.equal(surfaceOnly("procurement", "-wh-").length, 0);
 });
+
+test("Coding 工作区 acp-chat 清单已切 enforce 并纳入本地栈角色隔离", () => {
+  const m = JSON.parse(fs.readFileSync(path.join(ROOT, "rbac/services/acp-chat.json"), "utf8"));
+  assert.equal(m.mode, "enforce");
+  assert.equal(m.rollout.stage, "enforce");
+  assert.equal(m.identity.require, true);
+  const script = fs.readFileSync(path.join(ROOT, "scripts/rbac-local-stack.mjs"), "utf8");
+  assert.match(script, /HOST_INTERNAL_SERVICES\s*=\s*\["acp-chat"\]/);
+  assert.match(script, /ACP_CHAT_ROLE_SEPARATION/);
+});

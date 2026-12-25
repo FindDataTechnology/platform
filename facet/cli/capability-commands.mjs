@@ -316,11 +316,83 @@ function strFlagValue(flags, name) {
   return typeof v === "string" && v.trim() ? v.trim() : null;
 }
 
-function resolvePacksDir(flags, deps) {
+export function resolvePacksDir(flags, deps) {
+  if (flags["packs-dir"] === true) throw usageError("--packs-dir needs a directory");
   const dir = flags["packs-dir"] !== undefined ? path.resolve(String(flags["packs-dir"])) : defaultPacksDir(deps);
   if (!dir) throw Object.assign(new Error("找不到 packs 目录——传 --packs-dir <dir> 或设 FACET_PACKS_DIR"), { code: "PACKS_DIR_NOT_FOUND" });
   if (!fs.existsSync(dir)) throw Object.assign(new Error(`packs directory does not exist: ${dir}`), { code: "INVALID_CATALOG", details: { packsDir: dir } });
   return dir;
+}
+
+/**
+ * Load a capability profile by file path or bare id (id looked up under
+ * defaultProfilesDir as `<id>.yaml|.yml|.json`). Missing → PROFILE_NOT_FOUND.
+ */
+export function loadProfileRef(profileRef, deps = {}) {
+  const raw = typeof profileRef === "string" ? profileRef.trim() : "";
+  if (!raw) throw usageError("--profile needs a profile file path or id");
+  const direct = path.resolve(raw);
+  if (fs.existsSync(direct) && fs.statSync(direct).isFile()) return loadCapabilityProfileFile(direct);
+  if (!raw.includes("/") && !raw.includes("\\")) {
+    const dir = defaultProfilesDir(deps);
+    if (dir) {
+      for (const name of [`${raw}.yaml`, `${raw}.yml`, `${raw}.json`]) {
+        const cand = path.join(dir, name);
+        if (fs.existsSync(cand)) return loadCapabilityProfileFile(cand);
+      }
+    }
+  }
+  throw Object.assign(new Error(`capability profile '${raw}' not found`), { code: "PROFILE_NOT_FOUND", details: { profile: raw } });
+}
+
+/**
+ * Permission grants for a profile resolve. Declared `permissions` are requests
+ * only; grants = static --allow-permission / --allow-all-permissions flags ∪
+ * RBAC allow verdicts (--principal + --rbac-policies, fail-closed, no cache).
+ * Returns `{ grants: {[roleId]: string[]}, decisionsByRole, rbac }`.
+ */
+export function profileGrantsFromFlags({ flags, profile, onlyRole = null }) {
+  const hasPrincipal = flags.principal !== undefined;
+  const hasPolicies = flags["rbac-policies"] !== undefined;
+  if (hasPrincipal !== hasPolicies) throw usageError("--principal <kind:id> and --rbac-policies <file> must be given together");
+  let principal = null;
+  let policies = null;
+  if (hasPrincipal) {
+    if (typeof flags.principal !== "string" || !flags.principal.trim()) throw usageError("--principal needs <kind:id>");
+    if (typeof flags["rbac-policies"] !== "string" || !flags["rbac-policies"].trim()) throw usageError("--rbac-policies needs <file>");
+    principal = parsePrincipalSpec(flags.principal);
+    const policiesFile = path.resolve(flags["rbac-policies"]);
+    const normalized = normalizeRbacPolicies(readPoliciesJson(policiesFile));
+    if (!normalized.ok) {
+      throw Object.assign(new Error(`invalid rbac policies: ${normalized.errors.join("; ")}`), {
+        code: "INVALID_POLICY",
+        details: { file: policiesFile, errors: normalized.errors },
+      });
+    }
+    policies = normalized.policies;
+  }
+  const staticPermissions = [...(Array.isArray(flags["allow-permission"]) ? flags["allow-permission"] : [])];
+  if (flags["allow-all-permissions"] === true) staticPermissions.push("*");
+  const rolesInScope = profile.roles.filter((r) => onlyRole == null || r.id === onlyRole);
+  const requestedAll = [...new Set(rolesInScope.flatMap((r) => r.permissions ?? []))].sort();
+  const rbac = principal ? rbacPermissionDecisions({ principal, policies, permissions: requestedAll }) : null;
+  const grantAll = staticPermissions.includes("*");
+  const grants = {};
+  const decisionsByRole = {};
+  for (const role of rolesInScope) {
+    const requested = [...new Set(role.permissions ?? [])];
+    const granted = new Set(staticPermissions.filter((p) => p !== "*"));
+    if (grantAll) granted.add("*");
+    const roleDecisions = [];
+    for (const permission of requested) {
+      const decision = rbac?.decisions.find((d) => d.permission === permission) ?? null;
+      if (decision && decision.verdict === "allow") granted.add(permission);
+      if (decision) roleDecisions.push(decision);
+    }
+    grants[role.id] = [...granted];
+    decisionsByRole[role.id] = roleDecisions;
+  }
+  return { grants, decisionsByRole, rbac };
 }
 
 function cmdProfile({ flags, positional, deps }) {
@@ -350,7 +422,7 @@ function cmdProfile({ flags, positional, deps }) {
     if (positional.length > 2) throw usageError(`profile resolve takes no positional arguments (got '${positional[2]}')`);
     const fileFlag = strFlagValue(flags, "profile");
     if (!fileFlag) throw usageError("profile resolve needs --profile <file>");
-    const { file, profile } = loadCapabilityProfileFile(fileFlag);
+    const { file, profile } = loadProfileRef(fileFlag, deps);
     const packsDir = resolvePacksDir(flags, deps);
     const { atoms, skipped, packCount } = catalogFromPacksDir(packsDir);
     if (!Array.isArray(atoms) || atoms.length === 0) {
@@ -361,46 +433,7 @@ function cmdProfile({ flags, positional, deps }) {
     if (onlyRole != null && !profile.roles.some((r) => r.id === onlyRole)) {
       throw usageError(`--role '${onlyRole}' is not declared in profile '${profile.id}' (roles: ${profile.roles.map((r) => r.id).join(", ")})`);
     }
-    const hasPrincipal = flags.principal !== undefined;
-    const hasPolicies = flags["rbac-policies"] !== undefined;
-    if (hasPrincipal !== hasPolicies) throw usageError("--principal <kind:id> and --rbac-policies <file> must be given together");
-    let principal = null;
-    let policies = null;
-    if (hasPrincipal) {
-      if (typeof flags.principal !== "string" || !flags.principal.trim()) throw usageError("--principal needs <kind:id>");
-      if (typeof flags["rbac-policies"] !== "string" || !flags["rbac-policies"].trim()) throw usageError("--rbac-policies needs <file>");
-      principal = parsePrincipalSpec(flags.principal);
-      const policiesFile = path.resolve(flags["rbac-policies"]);
-      const normalized = normalizeRbacPolicies(readPoliciesJson(policiesFile));
-      if (!normalized.ok) {
-        throw Object.assign(new Error(`invalid rbac policies: ${normalized.errors.join("; ")}`), {
-          code: "INVALID_POLICY",
-          details: { file: policiesFile, errors: normalized.errors },
-        });
-      }
-      policies = normalized.policies;
-    }
-    const staticPermissions = [...(Array.isArray(flags["allow-permission"]) ? flags["allow-permission"] : [])];
-    if (flags["allow-all-permissions"] === true) staticPermissions.push("*");
-    const rolesInScope = profile.roles.filter((r) => onlyRole == null || r.id === onlyRole);
-    const requestedAll = [...new Set(rolesInScope.flatMap((r) => r.permissions ?? []))].sort();
-    const rbac = principal ? rbacPermissionDecisions({ principal, policies, permissions: requestedAll }) : null;
-    const grantAll = staticPermissions.includes("*");
-    const grants = {};
-    const decisionsByRole = {};
-    for (const role of rolesInScope) {
-      const requested = [...new Set(role.permissions ?? [])];
-      const granted = new Set(staticPermissions.filter((p) => p !== "*"));
-      if (grantAll) granted.add("*");
-      const roleDecisions = [];
-      for (const permission of requested) {
-        const decision = rbac?.decisions.find((d) => d.permission === permission) ?? null;
-        if (decision && decision.verdict === "allow") granted.add(permission);
-        if (decision) roleDecisions.push(decision);
-      }
-      grants[role.id] = [...granted];
-      decisionsByRole[role.id] = roleDecisions;
-    }
+    const { grants, decisionsByRole, rbac } = profileGrantsFromFlags({ flags, profile, onlyRole });
     const resolved = resolveCapabilityProfile({ profile, catalog: atoms, grants, onlyRole });
     if (rbac) {
       for (const roleEntry of resolved.roles) roleEntry.permissionDecisions = decisionsByRole[roleEntry.roleId] ?? [];

@@ -171,7 +171,7 @@ FACET_BASE=http://127.0.0.1:3166 node scripts/browser-check-rbac-conditions.mjs
 
 ## 7. 服务接入与合规机制（内部建设 / 外部接入）
 
-把「按规则构建维护内部系统 + 接入外部系统」落成可执行机制：统一服务清单 `rbac/services/<service>.json`、构建期路由覆盖扫描 `scripts/rbac-onboarding.mjs check`、运行时清单闸、外部接入代理 `scripts/rbac-proxy.mjs`、智能体执行模式 `rbac-onboarding` 技能与 Tide 七岗职责。详见 `docs/rbac-service-onboarding.md`；当前 ERP(23 动作)/投研(9)/Coding acp-chat(12) 三份清单均以 shadow 起步。
+把「按规则构建维护内部系统 + 接入外部系统」落成可执行机制：统一服务清单 `rbac/services/<service>.json`、构建期路由覆盖扫描 `scripts/rbac-onboarding.mjs check`、运行时清单闸、外部接入代理 `scripts/rbac-proxy.mjs`、智能体执行模式 `rbac-onboarding` 技能与 Tide 七岗职责。详见 `docs/rbac-service-onboarding.md`；当前 19 个外部服务与内部 Coding 工作区 `acp-chat` 均已 enforce，`facet-host` 宿主 656 动作清单仍为 shadow（运行档由 `rbac_settings` 控制，按档位逐步推进）。
 
 ## 8. 明确不做（留给后续版本）
 

@@ -487,6 +487,13 @@ function normalizeCatalogAtoms(catalog) {
  *   budget       { maxTokens?: number }  (default DEFAULT_TOKEN_BUDGET)
  *   required     extra atom ids (full `<pack>:<localId>`, or an unambiguous
  *                localId) that must be selected
+ *   optional     extra atom ids the caller explicitly prefers as OPTIONAL
+ *                capabilities (e.g. a role profile's `optional[]`). They are
+ *                candidates even when the goal's lexical triggers do not match
+ *                (why:"optional"), rank ahead of ordinary matched candidates,
+ *                but stay non-required: missing permission → excluded, and
+ *                exceeding budget / maxOptional → deferred, never an error.
+ *                An id not in the catalog is UNKNOWN_CAPABILITY (fail-closed).
  *   stats        optional { [atomId]: { attempts, passes } } — historical
  *                utility used as a tie-breaker between equal-score candidates
  *   maxOptional  optional cap on matched optional atoms (default DEFAULT_MAX_OPTIONAL)
@@ -509,6 +516,7 @@ export function resolveCapabilitySet({
   permissions = [],
   budget = {},
   required = [],
+  optional = [],
   stats = null,
   maxOptional = DEFAULT_MAX_OPTIONAL,
 } = {}) {
@@ -563,6 +571,14 @@ export function resolveCapabilitySet({
     }
   }
 
+  // 1b. explicit optional preferences (non-required; unknown ids fail closed).
+  const explicitOptionalIds = new Set();
+  for (const ref of Array.isArray(optional) ? optional : []) {
+    const atom = resolveRef(ref);
+    if (!atom) throw assemblyError("UNKNOWN_CAPABILITY", `optional capability '${ref}' is not in the catalog`, { id: String(ref) });
+    if (!requiredIds.has(atom.id)) explicitOptionalIds.add(atom.id);
+  }
+
   // 2. permission gate on the required set (fail-closed).
   for (const id of requiredIds) {
     const missing = missingPermissions(byId.get(id));
@@ -593,15 +609,17 @@ export function resolveCapabilitySet({
       excluded.push({ id: atom.id, kind: atom.kind, summary: atom.summary, reason: "permission", missing });
       continue;
     }
+    const explicit = explicitOptionalIds.has(atom.id);
     const score = scoreCapabilityAtom(goalText, atom);
-    if (score <= 0) {
+    if (!explicit && score <= 0) {
       deferred.push({ id: atom.id, kind: atom.kind, summary: atom.summary, cost: atomCost(atom), reason: "no_match", origin: atom.origin });
       continue;
     }
-    candidates.push({ atom, score, utility: utilityOf(atom, stats) });
+    candidates.push({ atom, score, explicit, utility: utilityOf(atom, stats) });
   }
   candidates.sort(
     (a, b) =>
+      Number(b.explicit) - Number(a.explicit) ||
       b.score - a.score ||
       b.utility - a.utility ||
       atomCost(a.atom) - atomCost(b.atom) ||
@@ -638,14 +656,14 @@ export function resolveCapabilitySet({
       why: whyById.get(atom.id),
       score: 0,
     })),
-    ...selectedOptional.map(({ atom, score }) => ({
+    ...selectedOptional.map(({ atom, score, explicit }) => ({
       id: atom.id,
       pack: atom.pack,
       kind: atom.kind,
       ref: atom.ref,
       summary: atom.summary,
       cost: atomCost(atom),
-      why: "match",
+      why: explicit ? "optional" : "match",
       score,
     })),
   ];
