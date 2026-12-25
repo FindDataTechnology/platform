@@ -1,6 +1,9 @@
-# Delta: tide-worktree-ownership
+# tide-worktree-ownership Specification
 
-## ADDED Requirements
+## Purpose
+当前 scripts/tide-drive.mjs::ensureLaneWorktree、scripts/tide-slot-worker.mjs 直接在 ~/finddata/paas-tide-drive-*-wt 建树，既没有所有权登记，也没有和 change/task/wave 的 生命周期绑定。 泵的 maintenance（scripts/tide-launch.sh）定时执行 node scripts/tide-worktree-gc.mjs --apply；tide-worktree-gc.mjs 和 tide-worktree-sweep.
+
+## Requirements
 
 ### Requirement: Tide 只回收有所有权凭证的 worktree
 
