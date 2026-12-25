@@ -4,7 +4,9 @@
   "description": "The facet family's single design-token source: shadcn semantic names as light-dark() pairs, a machine-readable mirror (tokens.json), and the --fc-* / --fd-chat-* alias layer. CSS-only, no runtime code.",
   "type": "module",
   "license": "MIT",
-  "private": true,
+  "publishConfig": {
+    "access": "public"
+  },
   "sideEffects": [
     "*.css"
   ],

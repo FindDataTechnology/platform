@@ -8,7 +8,7 @@
 > `scripts/check-agent-discovery.mjs --write` — edit the JSON, then regenerate.
 
 - Package: `@finddatatechnology/facet-components`
-- Contract version: 1.0.0
+- Contract version: 1.1.0
 - Registry: `facet-components` — https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/index.json
 - shadcn `components.json`: `{"registries": {"@facet": "https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/{name}.json"}}`
 - Theme first: `npx shadcn@latest add @facet/facet-theme`
@@ -21,15 +21,15 @@ and the command works once `components.json` carries the `@facet` mapping above.
 
 | id | Component | registry item | version | registry URL | install command |
 | --- | --- | --- | --- | --- | --- |
-| `data-table` | DataTable | `data-table` | 1.0.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/data-table.json | `npx shadcn@latest add @facet/data-table` |
-| `master-detail` | MasterDetail | `master-detail` | 1.0.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/master-detail.json | `npx shadcn@latest add @facet/master-detail` |
-| `form-dialog` | FormDialog | `form-dialog` | 1.0.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/form-dialog.json | `npx shadcn@latest add @facet/form-dialog` |
-| `filter-bar` | FilterBar | `filter-bar` | 1.0.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/filter-bar.json | `npx shadcn@latest add @facet/filter-bar` |
-| `dashboard-grid` | DashboardGrid | `dashboard-grid` | 1.0.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/dashboard-grid.json | `npx shadcn@latest add @facet/dashboard-grid` |
-| `kpi-row` | KPIRow | `dashboard-grid` | 1.0.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/dashboard-grid.json | `npx shadcn@latest add @facet/dashboard-grid` |
-| `ui-states` | UI states | `ui-states` | 1.0.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/ui-states.json | `npx shadcn@latest add @facet/ui-states` |
-| `data-hooks` | Data hooks | `data-hooks` | 1.0.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/data-hooks.json | `npx shadcn@latest add @facet/data-hooks` |
-| `tanstack-query-adapter` | TanStack Query adapter | `tanstack-query-adapter` | 1.0.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/tanstack-query-adapter.json | `npx shadcn@latest add @facet/tanstack-query-adapter` |
+| `data-table` | DataTable | `data-table` | 1.1.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/data-table.json | `npx shadcn@latest add @facet/data-table` |
+| `master-detail` | MasterDetail | `master-detail` | 1.1.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/master-detail.json | `npx shadcn@latest add @facet/master-detail` |
+| `form-dialog` | FormDialog | `form-dialog` | 1.1.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/form-dialog.json | `npx shadcn@latest add @facet/form-dialog` |
+| `filter-bar` | FilterBar | `filter-bar` | 1.1.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/filter-bar.json | `npx shadcn@latest add @facet/filter-bar` |
+| `dashboard-grid` | DashboardGrid | `dashboard-grid` | 1.1.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/dashboard-grid.json | `npx shadcn@latest add @facet/dashboard-grid` |
+| `kpi-row` | KPIRow | `dashboard-grid` | 1.1.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/dashboard-grid.json | `npx shadcn@latest add @facet/dashboard-grid` |
+| `ui-states` | UI states | `ui-states` | 1.1.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/ui-states.json | `npx shadcn@latest add @facet/ui-states` |
+| `data-hooks` | Data hooks | `data-hooks` | 1.1.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/data-hooks.json | `npx shadcn@latest add @facet/data-hooks` |
+| `tanstack-query-adapter` | TanStack Query adapter | `tanstack-query-adapter` | 1.1.0 | https://raw.githubusercontent.com/FindDataTechnology/platform/main/packages/facet-components/registry/tanstack-query-adapter.json | `npx shadcn@latest add @facet/tanstack-query-adapter` |
 
 ## Per-component contracts
 

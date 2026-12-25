@@ -1,52 +1,52 @@
 {
   "data-table.schema.json": {
-    "version": "1.0.0",
+    "version": "1.1.0",
     "required": [
       "columns"
     ],
-    "hash": "81b3b9a328e74213"
+    "hash": "1643dd727c90d73e"
   },
   "master-detail.schema.json": {
-    "version": "1.0.0",
+    "version": "1.1.0",
     "required": [
       "list"
     ],
-    "hash": "59cc79301ff10970"
+    "hash": "b5c51ad27a743fc5"
   },
   "form-dialog.schema.json": {
-    "version": "1.0.0",
+    "version": "1.1.0",
     "required": [
       "fields",
       "title"
     ],
-    "hash": "f746bc2a70329762"
+    "hash": "acd555f15e3a026f"
   },
   "filter-bar.schema.json": {
-    "version": "1.0.0",
+    "version": "1.1.0",
     "required": [
       "filters"
     ],
-    "hash": "df2615ae18278486"
+    "hash": "ae7b777a7f712d0f"
   },
   "dashboard-grid.schema.json": {
-    "version": "1.0.0",
+    "version": "1.1.0",
     "required": [
       "widgets"
     ],
-    "hash": "20bbd6d2bdd0a116"
+    "hash": "009455b2c9ffcbad"
   },
   "ui-states.schema.json": {
-    "version": "1.0.0",
+    "version": "1.1.0",
     "required": [
       "kind"
     ],
-    "hash": "8ba646af1e83ed04"
+    "hash": "9743f11d0e30fb1f"
   },
   "data-hooks.schema.json": {
-    "version": "1.0.0",
+    "version": "1.1.0",
     "required": [
       "kind"
     ],
-    "hash": "be50867fb9c1c4af"
+    "hash": "367fd14c8d564872"
   }
 }

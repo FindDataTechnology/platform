@@ -1,5 +1,6 @@
 ---
 id: form-dialog
+version: 1.1.0
 capabilities:
   can:
     - render 8 field types, including repeatable arrays, from a declarative list

@@ -3,7 +3,7 @@
   "$id": "https://facet.finddata.technology/schemas/ui-states.schema.json",
   "title": "UI states",
   "description": "The universal states: EmptyState, LoadingState, ErrorState, ConfirmDialog, ActionMenu, BulkActionBar. One `kind` discriminator selects the shape; all copy is host-supplied.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "object",
   "properties": {
     "kind": { "enum": ["empty", "loading", "error", "confirm", "action-menu", "bulk-bar"] },

@@ -3,7 +3,7 @@
   "$id": "https://facet.finddata.technology/schemas/filter-bar.schema.json",
   "title": "FilterBar",
   "description": "Filter chrome for a list: text/select/multi-select/date-range/number-range/boolean controls, removable pills, collapsible advanced filters and URL sync.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "object",
   "properties": {
     "filters": { "type": "array", "minItems": 1, "items": { "$ref": "./definitions.json#/$defs/filter" } },

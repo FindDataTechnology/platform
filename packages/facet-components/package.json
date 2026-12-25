@@ -1,6 +1,6 @@
 {
   "name": "@finddatatechnology/facet-components",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Paradigm components for work surfaces: DataTable, MasterDetail, FormDialog, FilterBar, KPIRow, DashboardGrid, UI states and three zero-dependency data hooks. One runtime dependency (@base-ui/react) for accessible interaction primitives, CSS-variable theming, agent-readable contracts.",
   "type": "module",
   "license": "MIT",
@@ -61,6 +61,9 @@
     "schemas",
     "docs",
     "skills",
+    "registry",
+    "presets",
+    "llms.txt",
     "THEMING.md",
     "CHANGELOG.md",
     "README.md",
@@ -107,10 +110,11 @@
     "contracts": "node scripts/check-agent-contract.mjs",
     "bundle-budget": "node scripts/bundle-budget.mjs",
     "pack-check": "npm pack --dry-run",
-    "ci": "npm run typecheck && npm test && npm run build && npm run verify-zero-deps && npm run verify-schema-version && npm run contracts && npm run bundle-budget && npm run pack-check",
+    "ci": "npm run typecheck && npm test && npm run build && npm run verify-zero-deps && npm run verify-schema-version && npm run contracts && npm run bundle-budget && npm run check-publish-manifest && npm run pack-check",
     "prepack": "npm run build",
     "dev:visual": "vite --config test/visual/vite.config.ts",
-    "test:visual": "playwright test -c playwright.config.ts"
+    "test:visual": "playwright test -c playwright.config.ts",
+    "check-publish-manifest": "node scripts/check-publish-manifest.mjs"
   },
   "keywords": [
     "react",
