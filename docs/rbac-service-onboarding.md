@@ -531,3 +531,14 @@ node --test test/rbac-business-roles.test.mjs test/rbac-local-stack.test.mjs
 - **生产实证**：`facet.finddatatech.cloud/api/health` 200；`facet`/`platform` 的 `/api/rbac/catalog`、`/api/rbac/settings` 均 401（登录保护生效）；Pod 内存在 `lib/rbac-host-routes.js`、`lib/rbac-wire.js`、`scripts/rbac-research-upstream.mjs`。
 - **镜像资产补齐**：`Dockerfile` runtime 阶段新增 `COPY --from=builder /app/rbac ./rbac`，把 `rbac/services/*.json`（21 份清单）、`rbac/domains.json`（29 领域登记）和 `rbac/onboarding-sources.json` 随镜像发布，Pod 内可直接复跑 `node scripts/rbac-onboarding.mjs check` / `domains`；新增 `test/rbac-image-manifests.test.mjs` 锁死 runtime COPY 与 21 份清单/领域资产契约。
 - **仍待**：公网/多租户入口签发方接入 `rbac1.…` 签票并切 `RBAC_IDENTITY_REQUIRE=1`（当前 `x-facet-agent-id` / `x-fleet-*` 仍按内部信任边界使用）；`facet-host` 清单切 enforce 按 `rbac_settings` 档位逐步推进；本轮 Dockerfile 变更需随下一次快照发布到生产镜像后做 Pod 内 `rbac-onboarding check` 复检。
+
+
+### 6.24 Coding 工作区 `acp-chat` 切 enforce（2026-12-25）
+
+- **`rbac/services/acp-chat.json`**：`mode=enforce`、`rollout.stage=enforce`、`identity.require=true`；Coding 工作区是宿主内建 `rbacMiddleware` 直接强制，不走 `rbac-proxy`，这是最后一份内部 shadow 服务清单。
+- **本地栈补齐**：`scripts/rbac-local-stack.mjs` 新增 `HOST_INTERNAL_SERVICES = ["acp-chat"]`，`ensurePolicies()` 落 113 条 acp-chat 角色策略（viewer/reviewer/coder/admin），新增 `verifyAcpChatRoles()` 6 用例接入 `up`/`verify`：
+  - viewer `PUT /api/acp-chat/workspace/file` → 403 `RBAC_DENIED`；coder 同请求 → 400 `PATH_INVALID` + `x-rbac-verdict=allow`；reviewer → 403 `RBAC_DENIED`。
+  - viewer `POST /api/acp-chat/outcomes/rule-review` → 403 `RBAC_DENIED`；reviewer/coder → 400 `REVIEW_TARGET_REQUIRED` + `x-rbac-verdict=allow`。
+- **实测**：`LOCAL_STACK_VERIFY 19/19 passed`、`ACP_CHAT_ROLE_SEPARATION 6/6 passed`、`RBAC_ONBOARDING_CHECK OK services=1 actions=40 errors=0 warnings=0 ✓ acp-chat [internal/enforce] roles=4 scan=40/40 routes`。
+- **并行故障确认**：并行提交 `d63c095` 曾让 `packages/facet-kernel/src/index.js` 同时导出 `export * as capabilityAttribution` 与具名 `capabilityAttribution`，导致 `node facet/index.js` 报 `SyntaxError: Duplicate export`；该问题已由并行提交 `62f2b1aac5` 移除重复命名空间导出，本轮本地栈 3270 启动验证 facet-kernel 加载正常。
+- **边界**：`facet-host` 清单仍为 shadow（宿主 656 动作运行档由 `rbac_settings` 控制）；公网/多租户入口签票与 `RBAC_IDENTITY_REQUIRE=1` 仍待后续。

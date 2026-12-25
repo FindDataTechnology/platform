@@ -33,6 +33,8 @@ const FACET_URL = `http://127.0.0.1:${FACET_PORT}`;
 const STATE_FILE = path.join(STACK, "state.json");
 const LOG_DIR = path.join(STACK, "logs");
 const DS = "postgresql://fd@127.0.0.1:5432/erp_rbac_pilot";
+// 宿主内建强制的内部服务（不走 rbac-proxy，但同样需要落角色策略并做隔离实证）。
+const HOST_INTERNAL_SERVICES = ["acp-chat"];
 
 const p = (...xs) => path.join(...xs);
 
@@ -380,8 +382,8 @@ async function ensurePolicies() {
   const data = await res.json();
   const active = new Set((data.policies || []).filter((x) => !x.revokedAt).map((x) => x.id));
   let added = 0, present = 0;
-  for (const svc of activeServices()) {
-    const plan = planFor(svc.service);
+  for (const svc of [...activeServices().map((s) => s.service), ...HOST_INTERNAL_SERVICES]) {
+    const plan = planFor(svc);
     for (const tpl of plan.policyTemplates || []) {
       if (active.has(tpl.id)) { present++; continue; }
       const body = {
@@ -585,6 +587,66 @@ async function verifyZhesiRoles() {
   return { rows, pass, fail };
 }
 
+// Coding 工作区角色隔离实证（acp-chat 是 Facet 宿主内建 rbacMiddleware，不走代理）：
+// 空 body 打写路由：被拒 = 403 RBAC_DENIED（不触达 handler）；放行 = handler 参数校验 400。
+async function verifyAcpChatRoles() {
+  const base = FACET_URL;
+  const json = { "content-type": "application/json" };
+  const call = (role, method, p, body) =>
+    fetch(base + p, { method, headers: { ...json, "x-rbac-identity": sign("facet", role) }, body: body ? JSON.stringify(body) : undefined, redirect: "manual" });
+  const rows = [];
+  let pass = 0;
+  let fail = 0;
+  const check = async (name, fn) => {
+    let ok = false;
+    let detail = "";
+    try {
+      const r = await fn();
+      ok = Boolean(r.ok);
+      detail = r.detail;
+    } catch (e) {
+      detail = `ERR ${e.message}`;
+    }
+    rows.push({ name, ok, detail });
+    if (ok) pass++;
+    else fail++;
+  };
+  const denied = (r, text) => r.status === 403 && /"code":"RBAC_DENIED"/.test(text);
+  const allowedToHandler = (r, expectedStatus) => r.status === expectedStatus && r.headers.get("x-rbac-verdict") === "allow";
+
+  await check("acp-chat viewer 改工作区文件（越面应拒）", async () => {
+    const r = await call("viewer", "PUT", "/api/acp-chat/workspace/file", {});
+    const t = await r.text();
+    return { ok: denied(r, t), detail: `status=${r.status} verdict=${r.headers.get("x-rbac-verdict")}` };
+  });
+  await check("acp-chat coder 改工作区文件（allow 到 handler）", async () => {
+    const r = await call("coder", "PUT", "/api/acp-chat/workspace/file", {});
+    const t = await r.text();
+    return { ok: allowedToHandler(r, 400) && /PATH_INVALID/.test(t), detail: `status=${r.status} verdict=${r.headers.get("x-rbac-verdict")}` };
+  });
+  await check("acp-chat reviewer 改工作区文件（越面应拒）", async () => {
+    const r = await call("reviewer", "PUT", "/api/acp-chat/workspace/file", {});
+    const t = await r.text();
+    return { ok: denied(r, t), detail: `status=${r.status} verdict=${r.headers.get("x-rbac-verdict")}` };
+  });
+  await check("acp-chat viewer 规则审核（越面应拒）", async () => {
+    const r = await call("viewer", "POST", "/api/acp-chat/outcomes/rule-review", {});
+    const t = await r.text();
+    return { ok: denied(r, t), detail: `status=${r.status} verdict=${r.headers.get("x-rbac-verdict")}` };
+  });
+  await check("acp-chat reviewer 规则审核（allow 到 handler）", async () => {
+    const r = await call("reviewer", "POST", "/api/acp-chat/outcomes/rule-review", {});
+    const t = await r.text();
+    return { ok: allowedToHandler(r, 400) && /REVIEW_TARGET_REQUIRED/.test(t), detail: `status=${r.status} verdict=${r.headers.get("x-rbac-verdict")}` };
+  });
+  await check("acp-chat coder 规则审核（allow 到 handler）", async () => {
+    const r = await call("coder", "POST", "/api/acp-chat/outcomes/rule-review", {});
+    const t = await r.text();
+    return { ok: allowedToHandler(r, 400) && /REVIEW_TARGET_REQUIRED/.test(t), detail: `status=${r.status} verdict=${r.headers.get("x-rbac-verdict")}` };
+  });
+  return { rows, pass, fail };
+}
+
 async function verify({ verbose = true } = {}) {
   const jwt = await paperJwt();
   const rows = [];
@@ -688,7 +750,11 @@ async function cmdUp() {
   console.log("\nZHESI 业务角色隔离：");
   for (const r of zhesiRoles.rows) console.log(`  ${r.ok ? "PASS" : "FAIL"}  ${r.name}  ${r.detail}`);
   console.log(`ZHESI_ROLE_SEPARATION ${zhesiRoles.pass}/${zhesiRoles.rows.length} passed`);
-  if (v.fail > 0 || erpRoles.fail > 0 || researchRoles.fail > 0 || zhesiRoles.fail > 0) process.exitCode = 1;
+  const acpChatRoles = await verifyAcpChatRoles();
+  console.log("\nCODING 工作区角色隔离（acp-chat）：");
+  for (const r of acpChatRoles.rows) console.log(`  ${r.ok ? "PASS" : "FAIL"}  ${r.name}  ${r.detail}`);
+  console.log(`ACP_CHAT_ROLE_SEPARATION ${acpChatRoles.pass}/${acpChatRoles.rows.length} passed`);
+  if (v.fail > 0 || erpRoles.fail > 0 || researchRoles.fail > 0 || zhesiRoles.fail > 0 || acpChatRoles.fail > 0) process.exitCode = 1;
 }
 
 async function cmdVerify() {
@@ -705,7 +771,11 @@ async function cmdVerify() {
   console.log("\nZHESI 业务角色隔离：");
   for (const r of zhesiRoles.rows) console.log(`  ${r.ok ? "PASS" : "FAIL"}  ${r.name}  ${r.detail}`);
   console.log(`ZHESI_ROLE_SEPARATION ${zhesiRoles.pass}/${zhesiRoles.rows.length} passed`);
-  if (v.fail > 0 || erpRoles.fail > 0 || researchRoles.fail > 0 || zhesiRoles.fail > 0) process.exitCode = 1;
+  const acpChatRoles = await verifyAcpChatRoles();
+  console.log("\nCODING 工作区角色隔离（acp-chat）：");
+  for (const r of acpChatRoles.rows) console.log(`  ${r.ok ? "PASS" : "FAIL"}  ${r.name}  ${r.detail}`);
+  console.log(`ACP_CHAT_ROLE_SEPARATION ${acpChatRoles.pass}/${acpChatRoles.rows.length} passed`);
+  if (v.fail > 0 || erpRoles.fail > 0 || researchRoles.fail > 0 || zhesiRoles.fail > 0 || acpChatRoles.fail > 0) process.exitCode = 1;
 }
 
 async function cmdStatus() {

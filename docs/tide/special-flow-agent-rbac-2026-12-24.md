@@ -359,3 +359,13 @@ FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up
 - 发现并修复镜像缺 `/app/rbac` 目录：Dockerfile runtime 阶段新增 `COPY --from=builder /app/rbac ./rbac`，新增 `test/rbac-image-manifests.test.mjs`（2 pass）；生产 Pod 内从此可直接运行 `rbac-onboarding check` / `domains`（需等下一次发布快照才进入运行镜像）。
 - 文档：`docs/rbac-service-onboarding.md` 6.23、`docs/fix-log.md` 加一行、`product-blueprints/agent-rbac.yaml` v29。
 - 仍待：公网/多租户入口签发 `rbac1.…` 签票并切 `RBAC_IDENTITY_REQUIRE=1`；`facet-host` 清单切 enforce；下次发布时复检 Pod 内 `rbac-onboarding check`。
+
+
+## 2026-12-25 第三十一轮：Coding 工作区 acp-chat 切 enforce
+
+- `rbac/services/acp-chat.json` 从 shadow 切 enforce（`identity.require=true`）；Coding 工作区走宿主 `rbacMiddleware` 内建强制，不走 `rbac-proxy`。
+- `scripts/rbac-local-stack.mjs`：`HOST_INTERNAL_SERVICES=["acp-chat"]` 纳入 `ensurePolicies()`（补齐 113 条角色策略）；新增 `verifyAcpChatRoles()` 6 用例，空 body 打写路由验证角色隔离（拒绝 403 `RBAC_DENIED`，放行到 handler 400 + `x-rbac-verdict=allow`）。
+- 实测：`LOCAL_STACK_VERIFY 19/19 passed`、`ACP_CHAT_ROLE_SEPARATION 6/6 passed`、ERP 6/6、RESEARCH 9/9、ZHESI 6/6；`rbac-onboarding check --service acp-chat` → `OK services=1 actions=40 errors=0 warnings=0`（`[internal/enforce] roles=4 scan=40/40`）。
+- 并行故障确认：`packages/facet-kernel/src/index.js` 因并行提交 d63c095 重复导出 `capabilityAttribution` 一度导致 facet 无法启动；已由并行提交 `62f2b1aac5` 修复，本轮本地栈 3270 启动验证正常。
+- 文档：onboarding 6.24、蓝图 v30、rule-layer 第 7 节口径更新、fix-log 一行。
+- 仍待：`facet-host` 清单切 enforce（宿主运行档由 `rbac_settings` 推进）、入口签票 `RBAC_IDENTITY_REQUIRE=1`、把本轮变更随下一次快照发布到生产并复检 Pod 内 `rbac-onboarding check`。
