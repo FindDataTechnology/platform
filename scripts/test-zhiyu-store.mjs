@@ -41,7 +41,10 @@ test("1.2 member UNIQUE(room,kind,ref): second add conflicts", () => {
   s.memberAdd({ roomId: room.id, kind: "user", ref: "b@x" });
   assert.throws(
     () => s.memberAdd({ roomId: room.id, kind: "user", ref: "b@x" }),
-    (err) => String(err.code).startsWith("SQLITE_CONSTRAINT"),
+    (err) =>
+      String(err.code || "").startsWith("SQLITE_CONSTRAINT") ||
+      err.code === "23505" ||
+      /duplicate key|unique constraint/i.test(String(err.message || "")),
   );
   // same ref under a different kind is a different seat — allowed
   s.memberAdd({ roomId: room.id, kind: "agent", ref: "b@x" });

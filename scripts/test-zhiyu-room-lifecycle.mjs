@@ -23,6 +23,7 @@ import path from "node:path";
 import express from "express";
 
 import { createZhiyuStore } from "../gateway/zhiyu/store.js";
+import { openZhiyuDatabase } from "../lib/zhiyu-pg-store.js";
 import { registerFleetRoomBridge } from "../gateway/fleet-room-bridge.js";
 import { createRoomRouter } from "../gateway/zhiyu/room-router.js";
 import { registerZhiyuRoutes } from "../gateway/zhiyu/index.js";
@@ -429,20 +430,26 @@ test("billing mode: 展示模式声明可读写，未声明默认 billed", () =>
   assert.equal(store.roomPatch(room.id, { billingMode: "free" }).billingMode, "billed");
 });
 
-test("billing mode: 旧库无该列时自动补列且旧行为默认 billed", async () => {
+test("billing mode: 旧库无该列时自动补列且旧行为默认 billed", () => {
   const dir = tmpRoot("billing-legacy");
   const file = path.join(dir, "z.db");
-  const { default: Database } = await import("better-sqlite3");
-  const raw = new Database(file);
+  // Build a legacy-shaped schema directly in the test's isolated PG schema
+  // (no billing_mode), seed one row, then reopen through createZhiyuStore so
+  // the startup ALTER TABLE path is exercised on PostgreSQL.
+  const raw = openZhiyuDatabase({ file }).db;
   raw.exec(`CREATE TABLE zy_rooms (id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', owner_email TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'active', reply_cap INTEGER, idle_minutes INTEGER NOT NULL DEFAULT 15,
     source_session TEXT, daily_budget_turns INTEGER, day_stamp TEXT, day_turns INTEGER NOT NULL DEFAULT 0,
-    proactive_greeting INTEGER NOT NULL DEFAULT 0, last_activity_at INTEGER NOT NULL, created_at INTEGER NOT NULL,
-    ended_at INTEGER)`);
+    proactive_greeting INTEGER NOT NULL DEFAULT 0, last_activity_at BIGINT NOT NULL, created_at BIGINT NOT NULL,
+    ended_at BIGINT)`);
   raw.prepare(`INSERT INTO zy_rooms (id, owner_email, last_activity_at, created_at) VALUES ('r1','o@x',1,1)`).run();
   raw.close();
   const store = createZhiyuStore({ file });
-  assert.equal(store.roomGet("r1").billingMode, "billed", "旧行补列后默认 billed");
+  try {
+    assert.equal(store.roomGet("r1").billingMode, "billed", "旧行补列后默认 billed");
+  } finally {
+    store.close();
+  }
 });
 
 test("settle_unbilled: expected 标记随 billing_mode 变（展示=预期 / 计费=配置缺口）", async () => {

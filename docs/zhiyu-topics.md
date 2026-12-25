@@ -20,7 +20,7 @@
 - `zy_topic_inbound`：`(plugin_id, external_id)` 唯一，连接器/邮箱重试幂等去重。
 - `zy_topic_plugin_state`：自动入站触发器的持久化游标（`plugin_id` 主键、`checkpoint`、`last_polled_at`、`last_error`）；删除插件时级联删除。
 - `zy_topic_subscriptions`：话题智能体订阅（`room_id`、`name`、`target_ref`、`mode = triage | digest`、`sources` JSON、`batch_size`、`window_seconds`、`instructions`、`enabled`、`last_run_at`/`last_status`/`last_error`/`last_handled_seq`），带 `room_id` 与 `enabled` 索引。
-- **持久化后端（SQLite / PostgreSQL）**：`gateway/zhiyu/store.js` 经 `lib/zhiyu-pg-store.js` 的 `openZhiyuDatabase()` 选后端。未配置 PG 时继续用本地 SQLite 文件（现有开发/测试路径不变）；配置 `ZHIYU_DATABASE_URL`（或 `ZHIYU_PG_URI` / `ZHIYU_PG_URL` / 离散 `ZHIYU_PG_*`）时切到共享 PostgreSQL 单实例的独立 schema（默认 `zhiyu`，`ZHIYU_PG_SCHEMA` 可改），不另起 PG 实例，也不把智语数据混进 `public`。`ZHIYU_STORE_BACKEND=sqlite` 强制 SQLite；`NODE_TEST_CONTEXT` 下需显式 `ZHIYU_ALLOW_PG_IN_TESTS=1` 才允许测试连 PG。PG 方言改写（`pragma_table_info`、`IS ?` → `IS NOT DISTINCT FROM ?`、`INSERT OR IGNORE`、`ON CONFLICT` 列限定、NUL 哨兵转 `null` 等）集中在 `lib/zhiyu-pg-store.js`。
+- **持久化后端（PostgreSQL-only）**：`gateway/zhiyu/store.js` 经 `lib/zhiyu-pg-store.js` 的 `openZhiyuDatabase()` 只连 PostgreSQL，运行期已移除 SQLite 回退（`ZHIYU_STORE_BACKEND=sqlite` 直接报错）。运行期必须配置 `ZHIYU_DATABASE_URL`（或 `ZHIYU_PG_URI` / `ZHIYU_PG_URL` / 离散 `ZHIYU_PG_HOST|DATABASE|PORT|USER|PASSWORD`），否则启动即抛错；共享 5432 单实例的独立 schema（默认 `zhiyu`，`ZHIYU_PG_SCHEMA` 可改），不另起 PG 实例，也不把智语数据混进 `public`。测试运行（`scripts/test-*.mjs` / `node --test` / `ZHIYU_TEST_PG=1`）自动连 `ZHIYU_TEST_PG_URL`（默认 `postgresql://zhiyu@127.0.0.1:5432/zhiyu_test`），按测试文件路径哈希派生独立 schema `zy_t_<hash>`（首次打开清空，进程退出 DROP），不触碰 live `zhiyu`。PG 方言改写（`pragma_table_info`、`IS ?` → `IS NOT DISTINCT FROM ?`、`INSERT OR IGNORE`、`ON CONFLICT` 列限定、NUL 哨兵转 `null`、`SUM` 转 `BIGINT` 等）集中在 `lib/zhiyu-pg-store.js` 与 `gateway/zhiyu/store.js`。SQLite 仅保留在离线迁移工具 `scripts/zhiyu-sqlite-to-pg.mjs` 中作为一次性迁移源。
 - **消息站内通知**：`messageAppend` 在写入非重复的共享 `human`/`agent` 话题消息时，向话题内活跃 user 成员与 owner 邮箱（排除发送者本人）写入 `zy_notifications`：`type = topic_message`，`payload = {roomTitle, topicId, seq, from, kind, preview, source}`；通知写入失败只 warn，不影响消息投递。`GET /api/zhiyu/notifications?unread=1` 可查到，`POST /api/zhiyu/notifications/read-all` 会把 `topic_message` 一并清掉（`BROWSE_CLEARABLE_TYPES`）。
 - **新成员未读基线**：`topicReadInfo` 读取 `joined_at` 与 `history_grant`；非 `history_grant=full` 的成员加入时，以 `created_at <= joined_at` 的最大消息 seq 作为 `baselineSeq`，未读游标从 `max(lastReadSeq, baselineSeq)` 之后计算，因此新成员不会继承加入前的历史未读，也看不到加入前未读通知；`full` 授权成员仍可读全部历史并参与未读统计。话题详情返回 `read:{lastReadSeq, baselineSeq, unreadCount}`。
 
@@ -143,12 +143,9 @@ Content-Type: application/json
 ## 6. 本地验证
 
 ```bash
-# 单测（真实 Express + SQLite + 本地假 OpenConnector HTTP 服务）
+# 单测（真实 Express + PostgreSQL 独立临时 schema + 本地假 OpenConnector HTTP 服务）
+# 默认连 zhiyu_test（ZHIYU_TEST_PG_URL 可覆盖），每个测试文件派生 zy_t_<hash> schema，进程退出 DROP
 node scripts/test-zhiyu-topics.mjs
-
-# 同一套单测切 PostgreSQL（每个测试用独立临时 schema，结束 DROP）
-ZHIYU_TEST_PG=1 ZHIYU_TEST_PG_URL=postgresql://zhiyu@127.0.0.1:5432/zhiyu_test \
-  node scripts/test-zhiyu-topics.mjs
 
 # 回归
 node --test scripts/test-zhiyu-store.mjs scripts/test-zhiyu-rooms.mjs scripts/test-zhiyu-route-assembly.mjs \
@@ -161,9 +158,9 @@ cd web && npx tsc --noEmit
 #   OPEN_CONNECTOR_URL / OPEN_CONNECTOR_TOKEN（或 ZHIYU_OPEN_CONNECTOR_URL / OOMOL_CONNECT_TOKEN）
 #   ZHIYU_TOPIC_SUB_SWEEP_MS（订阅扫描间隔，默认 8000，最小 1000）
 #   ZHIYU_TOPIC_INBOUND_POLL_MS（自动入站轮询间隔，默认 60000，最小 5000）
-#   ZHIYU_DATABASE_URL=postgresql://zhiyu@127.0.0.1:5432/zhiyu（配置即启用 PG；共享 5432 单实例逻辑隔离）
+#   ZHIYU_DATABASE_URL=postgresql://zhiyu@127.0.0.1:5432/zhiyu（必填；共享 5432 单实例逻辑隔离，无 SQLite 回退）
 #   ZHIYU_PG_SCHEMA=zhiyu（默认 schema；组件间仅按 role+database+schema 隔离）
-#   ZHIYU_STORE_BACKEND=sqlite（强制回 SQLite；测试环境另需 ZHIYU_ALLOW_PG_IN_TESTS=1）
+#   ZHIYU_TEST_PG_URL=postgresql://zhiyu@127.0.0.1:5432/zhiyu_test（测试覆盖用，默认即此库）
 
 # SQLite → PostgreSQL 一次性导入（先备份原 SQLite；默认拒绝非空目标，需显式 --truncate 或 --append）
 node scripts/zhiyu-sqlite-to-pg.mjs \
@@ -301,7 +298,7 @@ HOST=127.0.0.1 PORT=3311 OOMOL_CONNECT_ORIGIN=http://127.0.0.1:3311 \
   - **出站发布**：`gateway/zhiyu/topics.js` 新增 owner 预览路由 `POST /api/zhiyu/topics/:id/plugins/:pluginId/preview`（`{seq?}` 校验、按摘要或指定置顶项渲染 `inputTemplate`，返回 `{ok, pluginId, input, seq, source}`，未知变量 400/未知 seq 404/inbound-only 400/禁用 409）；`run` 路由支持显式 `input` 对象（≤32000 字符）并记录 `request.source = composer|template`、时间线 `meta.source`，请求体上限 64kb。`TopicPanel.tsx` 新增出站/both 插件「预览并发送」composer：来源可选话题摘要或某条置顶结论/重要标记，展示依据预览，可编辑字符串/长文本/数字/布尔/原始数组字段（嵌套对象只读 JSON），发送后刷新运行历史/时间线；失败保留编辑内容并显示错误。
   - **新成员未读基线**：`gateway/zhiyu/store.js` 的 `topicReadInfo` 读取 `joined_at, history_grant`，非 `history_grant=full` 的新成员以加入时间前的最大 seq 作为 `baselineSeq`，未读不继承加入前历史；返回值新增 `baselineSeq`。
   - **站内通知**：`messageAppend` 对非重复、共享、`kind=human|agent` 的话题消息写入 `zy_notifications`（`type=topic_message`，payload 含 `{roomTitle, topicId, seq, from, kind, preview, source}`），收件人为话题活跃 user 成员 + owner 邮箱（排除发送者本人）；写入失败只 warn。`gateway/zhiyu/index.js` 的 `BROWSE_CLEARABLE_TYPES` 加入 `topic_message`；`ZhiyuPage.tsx` 把 `zhiyu-notices` 卡片提到 topics / rooms 两个视图共用，`topic_message` 可点击跳 `/zhiyu/<roomId>?seq=<seq>`；五语言新增 `zhiyu.notices.topic_message` 及 `zhiyu.topics.panel.publish.*`。
-  - **SQLite→PostgreSQL**：新增 `lib/zhiyu-pg-store.js`（`openZhiyuDatabase` 解析 `ZHIYU_DATABASE_URL`/`ZHIYU_PG_URI`/`ZHIYU_PG_URL`/离散 `ZHIYU_PG_*`，默认 schema `zhiyu`，`ZHIYU_STORE_BACKEND=sqlite` 强制回退；`PgZhiyuDatabase` 基于 `lib/pg-sync.js` 同步桥，集中处理 `pragma_table_info`、`IS ?`/`IS NOT ?` → `IS NOT DISTINCT FROM ?`/`IS DISTINCT FROM ?`、`INSERT OR IGNORE`、`ON CONFLICT` 列限定与 NUL 哨兵）；`createZhiyuStore` 暴露 `backend`/`schema`；`store.js` 的 `MAX(a,b)` 改写为 `CASE`、`UPDATE OR IGNORE` 冲突捕获兼容 PG `duplicate key` 消息。新增 `scripts/zhiyu-sqlite-to-pg.mjs`（`--sqlite --pg --schema --truncate|--append --dry-run`，先建表再 500 行/批参数化导入，完成后逐表校验 `source/inserted/target/expected`）。
+  - **SQLite→PostgreSQL**：新增 `lib/zhiyu-pg-store.js`（`openZhiyuDatabase` 解析 `ZHIYU_DATABASE_URL`/`ZHIYU_PG_URI`/`ZHIYU_PG_URL`/离散 `ZHIYU_PG_*`，默认 schema `zhiyu`；第十一轮已移除 `ZHIYU_STORE_BACKEND=sqlite` 回退；`PgZhiyuDatabase` 基于 `lib/pg-sync.js` 同步桥，集中处理 `pragma_table_info`、`IS ?`/`IS NOT ?` → `IS NOT DISTINCT FROM ?`/`IS DISTINCT FROM ?`、`INSERT OR IGNORE`、`ON CONFLICT` 列限定与 NUL 哨兵）；`createZhiyuStore` 暴露 `backend`/`schema`；`store.js` 的 `MAX(a,b)` 改写为 `CASE`、`UPDATE OR IGNORE` 冲突捕获兼容 PG `duplicate key` 消息。新增 `scripts/zhiyu-sqlite-to-pg.mjs`（`--sqlite --pg --schema --truncate|--append --dry-run`，先建表再 500 行/批参数化导入，完成后逐表校验 `source/inserted/target/expected`）。
 - 本地 PostgreSQL：共享 `127.0.0.1:5432` 单实例上建 role `zhiyu`（LOGIN）与库 `zhiyu`、`zhiyu_test`（OWNER `zhiyu`），智语数据只落独立 schema `zhiyu`；未新增 PG 实例。
 - 迁移与数据校验（2026-12-25）：
   - 迁移前备份原 SQLite 库；`node scripts/zhiyu-sqlite-to-pg.mjs --sqlite /tmp/zhiyu-topics-smoke/data/zhiyu.db --pg postgresql://zhiyu@127.0.0.1:5432/zhiyu --schema zhiyu --truncate` → 报告 `/tmp/zhiyu-pg-import.json` `ok:true`，全部表行数一致：`zy_rooms 3→3`、`zy_room_members 6→6`、`zy_room_messages 254→254`、`zy_seat_reads 3→3`、`zy_topic_plugins 2→2`、`zy_topic_plugin_runs 11→11`、`zy_topic_plugin_state 1→1`、`zy_topic_subscriptions 1→1`、`zy_topic_inbound 7→7`、`zy_notifications 1→1`、`zy_comm_counters 6→6`、`zy_room_invites 1→1`。
@@ -316,4 +313,21 @@ HOST=127.0.0.1 PORT=3311 OOMOL_CONNECT_ORIGIN=http://127.0.0.1:3311 \
   - `ZHIYU_TEST_PG=1 ZHIYU_TEST_PG_URL=postgresql://zhiyu@127.0.0.1:5432/zhiyu_test node scripts/test-zhiyu-topics.mjs` → 11 passed, 0 failed（PG，每个测试独立临时 schema 并在结束时 DROP；在 `IS ?` 改写与冲突捕获补丁后复跑通过）。
   - 全量 `scripts/test-zhiyu-*.mjs` 54 个脚本全部通过（`TOTAL pass=54 fail=0`）。
   - `cd web && npx tsc --noEmit` 通过；`cd web && npx vite build` ✓ built in 12.83s；`npx biome check` 8 个改动文件无错；`node scripts/design-lint.mjs` → `no new violations`；`node scripts/locale-parity.mjs` 通过；`node scripts/check-syntax.mjs` / `node --check` 通过。
-- 边界与回滚：生产未部署；本地 SQLite 原库快照仍在 `/tmp/zhiyu-topics-smoke/data/zhiyu.db`（以及更早备份 `.sqlite-backup`），切回 SQLite 只需清掉 `ZHIYU_DATABASE_URL` 或设 `ZHIYU_STORE_BACKEND=sqlite` 并重启网关；本地 PG 为 trust 认证，生产连接串/密码需部署时注入；真实 Gmail OAuth 仍在 GCP Testing 模式（测试用户 `aloadtree@gmail.com`，密钥仅存 `/tmp/oc-smoke/gmail-client.env`，未外传）；Gmail `labelNamesOrIds`、`readStatus=Unread` 过滤仍只有单测覆盖，其他 provider 的 `triggerConfig` 仍原样透传。
+- 边界与回滚：生产未部署；本地 SQLite 原库快照仍在 `/tmp/zhiyu-topics-smoke/data/zhiyu.db`（以及更早备份 `.sqlite-backup`），仅作为离线迁移源/归档保留，运行期已无 SQLite 回退（PG 不可用时启动直接失败）；本地 PG 为 trust 认证，生产连接串/密码需部署时注入；真实 Gmail OAuth 仍在 GCP Testing 模式（测试用户 `aloadtree@gmail.com`，密钥仅存 `/tmp/oc-smoke/gmail-client.env`，未外传）；Gmail `labelNamesOrIds`、`readStatus=Unread` 过滤仍只有单测覆盖，其他 provider 的 `triggerConfig` 仍原样透传。
+
+### 2026-12-25 第十一轮本地实测（智语存储 PostgreSQL-only + 全量 54 测试跑 PG）
+
+- 实现：
+  - **移除运行时 SQLite 回退**：`lib/zhiyu-pg-store.js` 重写为 PostgreSQL-only，删除 `better-sqlite3` 依赖与 `ZHIYU_STORE_BACKEND`/`ZHIYU_ALLOW_PG_IN_TESTS` 分支；运行期必须配置 `ZHIYU_DATABASE_URL` / `ZHIYU_PG_URI` / `ZHIYU_PG_URL` 或离散 `ZHIYU_PG_*`，否则启动抛错 `zhiyu: PostgreSQL is required ... SQLite fallback has been removed`；传入 `backend: "sqlite"` 直接抛错 `zhiyu: SQLite backend has been removed; PostgreSQL is required`。SQLite 仅保留为 `scripts/zhiyu-sqlite-to-pg.mjs` 的离线迁移源。
+  - **测试自动跑 PG 且隔离**：`isTestRuntime` 识别 `NODE_TEST_CONTEXT`、`ZHIYU_TEST_PG=1`/`ZHIYU_TEST_PG_URL`、`process.argv[1]` 命中 `/e2e/`、`/scripts/test-*.mjs`、`/test/*.test.mjs|*.spec.mjs`；测试运行优先连 `ZHIYU_TEST_PG_URL`（默认 `postgresql://zhiyu@127.0.0.1:5432/zhiyu_test`），未显式 `schema` 时按测试文件绝对路径哈希派生 `zy_t_<sha1 12位>`，进程内首次打开清空该 schema，`beforeExit` 异步批量 DROP；live `zhiyu` schema 不被测试触碰。`scripts/test-zhiyu-topics.mjs` 移除手动 PG 分支，直接复用自动隔离。
+  - **PG 方言与语义修复**：`gateway/zhiyu/store.js` 统一 `isUniqueViolation`（兼容 PG `23505`/duplicate key 与 SQLite 错误码）用于成员合并与邀请创建；`memberSetState` 拆为 active/非 active 两条 UPDATE，避免 PG `bigint but expression is of type text`；3 处 `SUM()` 聚合改 `CAST(... AS BIGINT)`，避免 PG numeric 字符串（附件配额/置顶数）；新增 `toEpochMs` 在 `messageAppend` 与 fleet bridge 写入边界把 ISO 时间字符串归一为 epoch 毫秒，修复 PG bigint 拒收 `"2026-12-25T00:00:00.000Z"` 与首响延迟统计；`scripts/test-zhiyu-room-lifecycle.mjs` 的旧库缺列迁移用例改为在隔离 PG schema 里建旧表并重开 store 验证 `billing_mode` 自动补列；`scripts/cleanup-zhiyu-duplicate-bridge-rows.mjs` 重写为连 PG schema（`--pg`/`--schema`，无 SQLite 路径，默认 dry-run）。
+  - 同步更新 `.env.example` 的智语 PG-only 配置段与 `docs/zhiyu-topics.md` 的持久化/单测/边界说明。
+- 本地实测（2026-12-25）：
+  - `node scripts/test-zhiyu-topics.mjs` → `11 passed, 0 failed`（测试自动走 PG 独立 schema）。
+  - 全量 `scripts/test-zhiyu-*.mjs` 54 个脚本在 PG 自动模式下复跑 → `TOTAL pass=54 fail=0`；跑完后 `zhiyu_test` 中 `zy_t_%`/`zy_test_%` 残留 schema 数量为 `0`。
+  - 失败探针：`env -u ZHIYU_DATABASE_URL ... node -e 'createZhiyuStore(...)'` → `EXPECTED_ERR: zhiyu: PostgreSQL is required (set ZHIYU_DATABASE_URL / ZHIYU_PG_URI / ZHIYU_PG_URL; SQLite fallback has been removed)`；`createZhiyuStore({ backend: "sqlite" })` → `EXPECTED_ERR: zhiyu: SQLite backend has been removed; PostgreSQL is required`。
+  - `ZHIYU_DATABASE_URL=postgresql://zhiyu@127.0.0.1:5432/zhiyu node scripts/cleanup-zhiyu-duplicate-bridge-rows.mjs` → `nothing to do — no duplicated report groups in ended rooms`（PG dry-run 只读通过）。
+  - 本地 3273 网关以 `ZHIYU_DATABASE_URL=postgresql://zhiyu@127.0.0.1:5432/zhiyu ZHIYU_PG_SCHEMA=zhiyu` 重启后：`GET /api/zhiyu/topics?view=all` 返回 `ok=true`、3 个话题（含 Gmail 话题 `zy_c103bfaedef87ca5c5`，`unreadCount=1`）；`GET /api/zhiyu/metrics` 的 `counts` 为 `{rooms:3,activeRooms:3,members:6,userMembers:3,guestMembers:0,agentMembers:3,identityLinks:0,topics:3,topicPlugins:3,topicSubscriptions:1}`；live PG 行数 `rooms=3 messages=259 notifications=3`；`/tmp/zhiyu-topics-smoke/data/zhiyu.db` mtime 保持 `Dec 25 23:31` 未被新进程读写。
+  - 静态检查：`npx biome check` 6 个改动 JS 文件无错；`node --check` 全部改动 JS/MJS 通过。
+- 边界：生产未部署；本地 SQLite 快照 `/tmp/zhiyu-topics-smoke/data/zhiyu.db` 仅作离线迁移源/归档保留，运行期无 SQLite 回退；本地 PG 为 trust 认证，生产连接串/密码需部署时注入。
+
