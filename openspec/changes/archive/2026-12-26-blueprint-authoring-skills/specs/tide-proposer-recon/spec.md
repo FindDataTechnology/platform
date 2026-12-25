@@ -1,5 +1,9 @@
 # tide-proposer-recon delta（blueprint-authoring-skills）
 
+## Purpose
+
+blueprint-authoring-skills 这个 change 在**根 openspec（finddata 仓）**里是完整的三段变更：①hc-assembler 纪律技能化、②对话式蓝图共创技能 blueprint-brainstorm、③提案岗只读引用在写蓝图草案。其中**只有第 ③ 段的代码面落在本仓**（server/tide-topology.js 的 proposer 工具面），且已由 77c69f5b3 落盘。
+
 ## MODIFIED Requirements
 
 ### Requirement: 职责与工具面的边界
