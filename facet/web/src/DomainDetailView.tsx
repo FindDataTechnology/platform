@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DomainSolutionView } from "@/components/domain/DomainSolutionView";
+import type { SolutionOpsPayload } from "@/components/domain/SolutionOpsSection";
 import { domainById, domainTrialPrompt, type DomainPayload } from "@/lib/domainsRender";
 import { buildTrialHandoff } from "@/lib/trialHandoff";
 
@@ -15,6 +16,8 @@ export function DomainDetailView({ id }: { id: string }) {
   const [err, setErr] = useState(false);
   const [user, setUser] = useState<string | null | undefined>(undefined);
   const [installState, setInstallState] = useState<Record<string, boolean> | null>(null);
+  const [ops, setOps] = useState<SolutionOpsPayload | null>(null);
+  const [installedDashboards, setInstalledDashboards] = useState<Set<string> | null>(null);
 
   useEffect(() => {
     fetch("/domains.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
@@ -31,6 +34,37 @@ export function DomainDetailView({ id }: { id: string }) {
       .then((res) => setInstallState(Object.fromEntries((res.domains ?? []).map((x: { packId: string; subscribed: boolean }) => [x.packId, x.subscribed]))))
       .catch(() => setInstallState({}));
   }, [user, data, id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setOps(null);
+    fetch(`/api/solutions/${encodeURIComponent(id)}/ops`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res) => { if (!cancelled) setOps(res); })
+      .catch(() => { if (!cancelled) setOps(null); });
+    return () => { cancelled = true; };
+  }, [id]);
+
+  useEffect(() => {
+    if (user === undefined) return;
+    if (!user) {
+      setInstalledDashboards(null);
+      return;
+    }
+    let cancelled = false;
+    fetch("/api/dashboards")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res) => {
+        if (cancelled) return;
+        const set = new Set<string>();
+        for (const b of res?.dashboards ?? []) {
+          if (b?.packId) set.add(`${b.packId}:${b.dashboardId ?? b.id}`);
+        }
+        setInstalledDashboards(set);
+      })
+      .catch(() => { if (!cancelled) setInstalledDashboards(null); });
+    return () => { cancelled = true; };
+  }, [user]);
 
   const pick = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
   const d = data ? domainById(data, id) : null;
@@ -61,7 +95,7 @@ export function DomainDetailView({ id }: { id: string }) {
 
   return (
     <>
-      <DomainSolutionView d={d} onBack={() => { window.location.hash = "#/domains"; }} related={related} capabilities={data.capabilities ?? []} trialHref={trialHref} />
+      <DomainSolutionView d={d} onBack={() => { window.location.hash = "#/domains"; }} related={related} capabilities={data.capabilities ?? []} trialHref={trialHref} ops={ops} installedDashboards={installedDashboards} />
       {showInstall && (
         <section className="border-t border-border pt-5 mt-8" data-testid="domain-install-state">
           <h2 className="mb-3 text-[1.02rem] font-semibold">{zh ? "套装安装状态" : "Bundle install status"}</h2>
