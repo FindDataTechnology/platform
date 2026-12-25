@@ -533,7 +533,7 @@ async function main() {
   let rateLimitedFailed = [];
   try {
     rateLimitedFailed = sql(
-      "SELECT task_id, COALESCE(CAST(evidence_ref AS TEXT),'') FROM task_ledger WHERE status='failed'",
+      "SELECT task_id, COALESCE(CAST(evidence_ref AS TEXT),'') FROM task_ledger WHERE status='failed' AND change_id IS NOT NULL",
     ).map((line) => {
       const i = line.indexOf("|");
       return { taskId: line.slice(0, i), evidence: line.slice(i + 1) };

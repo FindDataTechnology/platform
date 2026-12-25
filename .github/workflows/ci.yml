@@ -501,6 +501,14 @@ jobs:
           node scripts/check-domain-access.mjs --self-test
           node scripts/check-domain-access.mjs
 
+      # 在 AI harness 里驱动 tide 的用法矩阵闸（add-tide-harness-usage-skill 1.3）：
+      # 先 --self-test 自证六条负例必红，再判真实树（harness 名派生、豆包模板宽窗、
+      # fable 红线、七技能引用矩阵）。
+      - name: Tide harness usage matrix gate
+        run: |
+          node scripts/check-tide-usage-matrix.mjs --self-test
+          node scripts/check-tide-usage-matrix.mjs
+
       # error-code-diff 判「本次新增的错误码是否登记」：depth-1 checkout 只能
       # two-dot 比 BASE..HEAD（three-dot 要 merge-base，浅克隆里没有），且 BASE
       # 对象也不在浅克隆里，先补抓。dispatch 无范围、新分支首推 before 全零→早退。

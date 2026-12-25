@@ -282,7 +282,7 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: zhiyu_mock
+          POSTGRES_DB: zhiyu_test
         ports:
           - 5432:5432
         options: >-
@@ -379,7 +379,7 @@ jobs:
             #    token persists in AsyncStorage, and this lane must pair against
             #    9413 rather than inherit 9411's instance.
             mkdir -p /tmp/zy-mock/data
-            (ZHIYU_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/zhiyu_mock PORT=9413 HOST=0.0.0.0 MOCK_DATA_DIR=/tmp/zy-mock/data nohup node e2e/zhiyu-gateway-mock.mjs > /tmp/zy-mock/out.json 2>&1 &)
+            (ZHIYU_TEST_PG_URL=postgresql://postgres:postgres@127.0.0.1:5432/zhiyu_test PORT=9413 HOST=0.0.0.0 MOCK_DATA_DIR=/tmp/zy-mock/data nohup node e2e/zhiyu-gateway-mock.mjs > /tmp/zy-mock/out.json 2>&1 &)
             for i in $(seq 1 60); do grep -q '"roomId"' /tmp/zy-mock/out.json && break; sleep 1; done
             cat /tmp/zy-mock/out.json
             if ! grep -q '"roomId"' /tmp/zy-mock/out.json; then echo "zhiyu mock failed to start"; exit 1; fi

@@ -1117,6 +1117,45 @@ export const COMMANDS = [
     ],
   },
   {
+    name: "goal",
+    summary: "FACET 目标驱动自迭代控制面（goal-loop/1）：目标契约、证据候选排序、双层收敛轮次与停机决策（PG 持久化）",
+    usage: "  facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume> [options]",
+    usageLines: [
+      "  facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume> [options]",
+      "                          # 声明目标契约、追加证据候选、推进轮次（本地收敛→CI 裁决）与查看停机决策",
+    ],
+    flags: [
+      { flag: "--file <path>", desc: "declare/add-candidate：goal-loop/1 契约或候选 JSON 文件（- 读 stdin）" },
+      { flag: "--goal <id>", desc: "目标 id（add-candidate/show/status/tick/event/pause/resume 必填）" },
+      { flag: "--space <name>", desc: "list：按工作空间过滤" },
+      { flag: "--status <status>", desc: "list：按 active|paused|completed 过滤" },
+      { flag: "--type <event>", desc: "event：local_attempt_failed|local_green|ci_red|ci_green|abandon|pause" },
+      { flag: "--note <text>", desc: "event/pause：附加说明" },
+      { flag: "--url <postgres-url>", desc: "覆盖 PG 目标（默认 FACET_GOAL_DATABASE_URL 或共享 TIDE_PG_* 的 facet 库）" },
+      { flag: "--json", desc: "结构化输出（默认也为单行 JSON）" },
+    ],
+    subcommands: [
+      { name: "declare", summary: "声明 goal-loop/1 目标契约（目标/完成定义/非目标/预算/候选）" },
+      { name: "add-candidate", summary: "追加带证据的候选缺口；已完成的 goal 自动恢复 active" },
+      { name: "list", summary: "列出目标摘要与轮次统计" },
+      { name: "show", summary: "查看目标契约、全部 round、统计与下一步动作" },
+      { name: "status", summary: "紧凑状态（巡检/脚本用）" },
+      { name: "tick", summary: "推进一拍：选最高分候选开 round，或给出暂停/完成决策" },
+      { name: "event", summary: "记录本地收敛/CI 反馈/放弃/暂停事件" },
+      { name: "pause", summary: "暂停目标与进行中的 round" },
+      { name: "resume", summary: "恢复暂停的目标（暂停中的 round 取消，下一拍重开）" },
+    ],
+    exitCodes: {"0":"成功","1":"执行失败（结构化错误 JSON 落 stderr）","2":"未知子命令 / 参数缺失"},
+    examples: [
+      "facet goal declare --file goal.json",
+      "facet goal tick --goal mobile-work-details",
+      "facet goal event --goal mobile-work-details --type local_green",
+    ],
+    details: [
+      "内核纯函数在 lib/goal-loop.js，控制器在 lib/goal-loop-controller.js，PG 表 goal_loops/goal_rounds 由 lib/goal-loop-store.js 管理（共享 5432 实例，无 sqlite 回退）。目标状态与决策持久化后可经 GET /api/goal/loops 读取。",
+    ],
+  },
+  {
     name: "msg",
     summary: "FACET agent 通讯面：一份信封多种形式（notice/topic/alert/request/ask/handoff/delegate）的收发、认领、回复、结案与卡点扫描",
     usage: "  facet msg <send|inbox|list|ack|reply|resolve|promote|scan> [options]",
@@ -8642,6 +8681,13 @@ if (isMain) {
     if (rawArgs[0] === "capability") {
       const { capabilityMain } = await import("./capability-commands.mjs");
       const code = await capabilityMain(rawArgs.slice(1));
+      process.exit(code);
+    }
+    // `facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume>`
+    // — FACET 目标驱动自迭代控制面（goal-loop/1）。早期拦截，不进 parseArgs。
+    if (rawArgs[0] === "goal") {
+      const { goalMain } = await import("./goal-commands.mjs");
+      const code = await goalMain(rawArgs.slice(1));
       process.exit(code);
     }
     // `facet task <list|show|ask|cancel>` — 与看板同源的台账命令族

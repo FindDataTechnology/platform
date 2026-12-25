@@ -69,12 +69,14 @@ test("inspect --apply：夹具台账里 429 failed 卡回 ready 并写 task.requ
   });
   mk("bl-429--1.1", "change-429");
   mk("bl-normal--1.1", "change-normal");
+  mk("bl-null-change--1.1", null);
   closeWaveDb();
 
   const db = new Database(dbFile);
   const upd = db.prepare("UPDATE task_ledger SET status='failed', evidence_ref=? WHERE task_id=?");
   upd.run(JSON.stringify({ error: "facet chat exited 1: Too many requests (710022004)" }), "bl-429--1.1");
   upd.run(JSON.stringify({ error: "AssertionError: ordinary test failure" }), "bl-normal--1.1");
+  upd.run(JSON.stringify({ error: "Too many requests (710022004)" }), "bl-null-change--1.1");
   db.close();
 
   const r = spawnSync(
@@ -95,9 +97,11 @@ test("inspect --apply：夹具台账里 429 failed 卡回 ready 并写 task.requ
   const statusNormal = db2.prepare("SELECT status FROM task_ledger WHERE task_id='bl-normal--1.1'").get()?.status;
   const ev = db2.prepare("SELECT COUNT(*) c FROM task_events WHERE task_id='bl-429--1.1' AND kind='task.requeued_env_429'").get()?.c;
   const normalEv = db2.prepare("SELECT COUNT(*) c FROM task_events WHERE task_id='bl-normal--1.1' AND kind='task.requeued_env_429'").get()?.c;
+  const statusNull = db2.prepare("SELECT status FROM task_ledger WHERE task_id='bl-null-change--1.1'").get()?.status;
   db2.close();
   assert.equal(status429, "ready", "429 failed 卡必须回 ready（不落 failed 终态）");
   assert.equal(statusNormal, "failed", "普通 failed 卡不能被动");
+  assert.equal(statusNull, "failed", "无 change_id 的夹具/孤立卡不参与 429 自愈");
   assert.equal(ev, 1, "必须写具名事件 task.requeued_env_429");
   assert.equal(normalEv, 0);
 
