@@ -1,12 +1,12 @@
 schema: product-blueprint/v1
-version: 15
-updated: 2026-12-24
+version: 16
+updated: 2026-12-26
 vision: 平台的关键服务不因单点、盘满或通道故障静默消失：任何告警最终触达人，任何关键服务 能调度到第二个节点，入口有多个活跃上游，备份恢复被真演练过而不是只写在 runbook 里。
 problem: 2026-12-12 的事故链——节点 DiskPressure（30G 盘 84%）→ platform 因 nodeSelector 单节点钉死被 taint 驱逐、永久 Pending → edge Caddy 上游仍指向旧 IP → 公网 502 → 通知通道 502 落 dead_letter，告警与故障同命运——暴露出运维承诺没有任何 承载处：`product-blueprints/`
   下六份蓝图都写「产品做成什么样」，没有一份写 「平台故障时向谁承诺什么、什么算恢复」。运维知识散落在 `docs/runbooks/`、 `openspec/changes/platform-single-node-unpin/` 与事故记忆里，没有故事级判据能红。
 outcomes:
 - id: O1
-  text: 任何告警最终以 Mattermost 消息触达人，邮箱零投递
+  text: 任何告警最终经自建交流体系（交流账本 → 交流中心 / 原生收件箱）触达人，外部通道仅作可选出口
 - id: O2
   text: 任一节点被 taint/cordon 时，关键服务能调度到其他节点并保持公网 200
 - id: O3
@@ -27,28 +27,28 @@ roles:
   wants: 每条运维承诺都有可复跑的判据，验收不靠口述「已经好了」
 out_of_scope:
 - 不写具体执行命令：逐步处置留在 runbooks 与部署仓，本蓝图只承诺结果与判据
-- 不自研监控/告警平台：沿用节点 kubelet 判据、Caddy、Mattermost webhook 现成能力
+- 不自研监控/告警平台：沿用节点 kubelet 判据、Caddy 与平台级通知通道（交流账本/交流中心、原生收件箱 inbox、通用 email/webhook 出口）现成能力
 - 不覆盖业务告警规则：各产品自己的告警语义（什么时候该响）不在本蓝图定义
 - 不承诺多集群/多云容灾：范围只到当前 cheap 集群 + edge 入口拓扑
-- 不在本蓝图里承载五条故事的真实交付：实装分别在 wire-mattermost-notify / platform-single-node-unpin 等 change 与其仓，本蓝图只立承诺与判据
+- 不在本蓝图里承载各条故事的真实交付：实装分别在 add-facet-comm-center / retire-mattermost-native-delivery / platform-single-node-unpin 等 change 与其仓，本蓝图只立承诺与判据
 user_stories:
 - id: us-alert-reaches-human
   title: 任何告警最终能触达人
   as_a: 值班/发布岗
-  i_want: 告警经 Mattermost 主通道投递到配置频道，邮箱停投
-  so_that: 半夜故障叫得醒人，且不会再有消息落进没人看的邮箱
+  i_want: 告警先落交流账本（agent_messages），再经交流中心 / 原生收件箱触达值班人；外部 email/webhook 只作可选通用出口，不再依赖 Mattermost
+  so_that: 半夜故障叫得醒人，不被某个外部 IM 的故障拖死，也不会再有消息落进没人看的邮箱
   status: ready
   roles:
   - r-oncall
   acceptance:
   - id: A1
-    given: platform pod 已注入 Mattermost webhook（secret mattermost-alert-webhook-infra，出处 openspec/changes/wire-mattermost-notify/proposal.md）
-    when: 注入一条 synthetic 通知，走本仓 server.js 的通知通道投递路径
-    then: Mattermost 目标频道内 5 分钟内可见该消息（带消息 id 或截图），且 smtp 侧不出现这条消息（channels.email 零投递）
+    given: 平台告警规则（lib/monitoring-adapter.js 的 agent_stalled / agent_error_spike / memory_quota_exceeded / distillation_backlog）与通知→账本桥（lib/notify-ledger-bridge.js：先写 agent_messages 交流账本，form=alert，to=topic:ops.alerts，再 fanout）
+    when: 注入一条 synthetic 告警，走通知投递路径
+    then: 交流账本里先有一条 alert，随后在交流中心（/comm）可读到；投递通道由原生 inbox 与通用 email/webhook 组成、不含 mattermost（出处 openspec/changes/archive/2026-12-25-add-facet-comm-center、2026-12-25-retire-mattermost-native-delivery）
   - id: A2
-    given: '本仓 server.js 的通知通道装配（当前 server.js:2814 为 `im: null`）'
-    when: '运行 `grep -n "im: null" server.js`'
-    then: 无匹配、exit 1（IM 通道已实装）；当前有匹配即本故事判红、未 verified
+    given: '现行通知通道装配（lib/notification-channels/index.js）与通知/告警路由（lib/notification-router.js、lib/monitoring-adapter.js）'
+    when: '运行 `node --test lib/native-delivery-retirement.test.js`'
+    then: 5/5 通过：builtinChannels 只有 websocket/sse/inbox/email/webhook 五个、getChannel("mattermost") 为空、各 profile/preset 与监控告警通道不含 mattermost；active 代码无 mattermost 通知模块/导入
 - id: us-single-point-freedom
   title: 关键服务无单点
   as_a: 平台拥有者
@@ -404,3 +404,6 @@ history:
 - version: 15
   date: '2026-12-24'
   note: A2 判据改 k8s 真字段 successfulJobsHistoryLimit/failedJobsHistoryLimit ≤ 3（batch/v1 CronJob 无 historyLimit 字段）；157 个 CronJob 显式收紧并同步生效（bad=0），us-cluster-object-hygiene 挂 ops-cronjob-history-limit-20261224；A1 仍红（节点失联 + 失败作业，另案）。
+- version: 16
+  date: '2026-12-26'
+  note: 告警口径改到自建交流体系——O1 与 us-alert-reaches-human 由「Mattermost 主通道、邮箱停投」改写为「告警先落交流账本（agent_messages）→ 交流中心 / 原生收件箱；外部 email/webhook 仅可选通用出口」；出处 add-facet-comm-center / retire-mattermost-native-delivery（2026-12-25 归档），Mattermost 内置通道已退役。

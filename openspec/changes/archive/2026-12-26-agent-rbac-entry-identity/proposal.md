@@ -26,7 +26,7 @@ RBAC 规则层已经有 `rbac1.…` 短期签名凭证、验签与 `RBAC_IDENTIT
 ## Stories
 
 - `us-rbac-trusted-identity-replay`：入口签票（受控签发 + 审计）+ 严格模式（缺/坏票 401、裸身份头拒绝、人类会话不误伤）在真实 Facet/Platform 进程上由红转绿。
-- `us-rbac-runtime-image-assets`：最新主干随下一次发布进入生产镜像，Pod 内可直接运行 `rbac-onboarding check` / `domains`，并完成 platform/facet 公网 200/401 实证。
+- `us-rbac-runtime-image-assets`：最新主干随下一次发布进入生产镜像，Pod 内可直接运行 rbac-onboarding check 与 domains 子命令，并完成 platform/facet 公网 200/401 实证。
 
 ## What Changes
 

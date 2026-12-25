@@ -2,7 +2,7 @@
 // lane-skip: parameterized probe — requires --story/--scenario（无参被单元分片收集不算失败）
 // ops 故事场景判据（openspec: ops-story-evidence）。
 // 每个场景必须写成真实锚（文件/命令/结构断言）；TODO 桩一律红。
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,16 +29,23 @@ const deployFiles = (sub, re) => { const d = path.join(DEPLOY, sub); if (!exists
 
 const CHECKS = {
   "us-alert-reaches-human.A1": () => {
-    // 判词：Mattermost 可见 + email 零投递——锚告警链的 channel 配置
-    const hits = deployFiles("tools", /alert|probe/).filter((f) => /mattermost/i.test(readFileSync(f, "utf8")));
-    if (hits.length === 0) fail("部署仓 tools/ 无 mattermost 告警链（A1 的证据对象不在）");
-    return `mattermost 告警链在（${hits.length} 文件）`;
+    // 判词：告警先写交流账本（agent_messages，form=alert，to=topic:ops.alerts），交流中心 /comm 可读
+    const bridge = read("lib/notify-ledger-bridge.js");
+    if (!/agent_messages/.test(bridge) || !/topic:ops\.alerts/.test(bridge)) fail("通知→交流账本桥不在，或未落 topic:ops.alerts");
+    const notify = read("lib/notify-mcp-tool.js");
+    if (!/recordNotifyInLedger/.test(notify)) fail("handleNotify 未在 fanout 前写交流账本");
+    if (!existsSync(path.join(ROOT, "web/src/pages/CommCenterPage.tsx"))) fail("交流中心页面不在（web/src/pages/CommCenterPage.tsx）");
+    if (!/path="\/comm"/.test(read("web/src/App.tsx"))) fail("web 路由缺 /comm 交流中心入口");
+    return "告警先写交流账本（topic:ops.alerts），交流中心 /comm 在";
   },
   "us-alert-reaches-human.A2": () => {
-    // 判词明说：当前有匹配即本故事判红——查 email 通道是否仍被引用
-    const hits = deployFiles("tools", /alert|probe/).filter((f) => /send_mail|smtp/i.test(readFileSync(f, "utf8")));
-    if (hits.length > 0) fail(`仍有 ${hits.length} 个告警脚本引用 email/smtp（判词：channels.email 应零投递）`);
-    return "email 通道零引用";
+    // 判词：内置通道只有原生/通用五个，无 mattermost 专用路径
+    const r = spawnSync("node", ["--test", "lib/native-delivery-retirement.test.js"], { cwd: ROOT, encoding: "utf8", timeout: 60_000 });
+    if (r.status !== 0) fail(`native-delivery-retirement exit=${r.status}: ${String(r.stderr || r.stdout).slice(-200)}`);
+    const idx = read("lib/notification-channels/index.js");
+    const ids = [...idx.matchAll(/id: "([a-z]+)"/g)].map((m) => m[1]);
+    if (JSON.stringify(ids) !== JSON.stringify(["websocket", "sse", "inbox", "email", "webhook"])) fail(`builtinChannels 非预期：${ids.join(",")}`);
+    return "5 个内置通道（websocket/sse/inbox/email/webhook），无 mattermost 专用路径";
   },
   "us-single-point-freedom.A1": () => {
     // 判词：platform pod 能在另一 Ready 节点 Running — 查 nodeSelector 钉死数
