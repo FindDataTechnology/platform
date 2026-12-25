@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ConfirmDialog } from "@finddatatechnology/facet-components";
 
 type TopicStatus = "open" | "resolved" | "archived";
 type Direction = "outbound" | "inbound" | "both";
@@ -144,6 +145,7 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
   const [connector, setConnector] = useState<ConnectorStatus | null>(null);
   const [note, setNote] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Plugin | null>(null);
 
   // Add-plugin form
   const [presetBusy, setPresetBusy] = useState<string | null>(null);
@@ -338,7 +340,6 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
   };
 
   const deletePlugin = async (plugin: Plugin) => {
-    if (!window.confirm(t("zhiyu.topics.panel.deleteConfirm", { name: plugin.name }))) return;
     setBusy(`delete:${plugin.id}`);
     setNote(null);
     try {
@@ -516,7 +517,7 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
                         <button
                           type="button"
                           onClick={() => void copyMinted()}
-                          className="rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground hover:bg-muted"
+                          className="inline-flex min-h-7 items-center rounded border border-border px-1.5 py-1 text-[10px] text-foreground hover:bg-muted"
                           data-testid="zhiyu-plugin-copy-inbound"
                         >
                           {copied ? t("zhiyu.topics.panel.copied") : t("zhiyu.topics.panel.copy")}
@@ -537,7 +538,7 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
                           type="button"
                           disabled={busy !== null || !plugin.enabled}
                           onClick={() => void runPlugin(plugin)}
-                          className="rounded border border-border px-2 py-0.5 text-[11px] text-foreground hover:bg-muted disabled:opacity-50"
+                          className="inline-flex min-h-7 items-center rounded border border-border px-2 py-1 text-[11px] text-foreground hover:bg-muted disabled:opacity-50"
                           data-testid={`zhiyu-plugin-run-${plugin.id}`}
                         >
                           {busy === `run:${plugin.id}` ? t("zhiyu.topics.panel.running") : t("zhiyu.topics.panel.run")}
@@ -547,7 +548,7 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
                         type="button"
                         disabled={busy !== null}
                         onClick={() => void togglePlugin(plugin)}
-                        className="rounded border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                        className="inline-flex min-h-7 items-center rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
                       >
                         {plugin.enabled ? t("zhiyu.topics.panel.disable") : t("zhiyu.topics.panel.enable")}
                       </button>
@@ -556,7 +557,7 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
                           type="button"
                           disabled={busy !== null}
                           onClick={() => void rotateInbound(plugin)}
-                          className="rounded border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                          className="inline-flex min-h-7 items-center rounded border border-border px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
                         >
                           {t("zhiyu.topics.panel.rotate")}
                         </button>
@@ -564,8 +565,8 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
                       <button
                         type="button"
                         disabled={busy !== null}
-                        onClick={() => void deletePlugin(plugin)}
-                        className="rounded border border-border px-2 py-0.5 text-[11px] text-status-failed hover:bg-destructive/10 disabled:opacity-50"
+                        onClick={() => setDeleteTarget(plugin)}
+                        className="inline-flex min-h-7 items-center rounded border border-border px-2 py-1 text-[11px] text-status-failed hover:bg-destructive/10 disabled:opacity-50"
                       >
                         {t("zhiyu.topics.panel.delete")}
                       </button>
@@ -720,6 +721,27 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
           ) : null}
         </div>
       ) : null}
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title={t("zhiyu.topics.panel.delete")}
+        description={
+          deleteTarget
+            ? t("zhiyu.topics.panel.deleteConfirm", { name: deleteTarget.name })
+            : undefined
+        }
+        confirmLabel={t("zhiyu.topics.panel.delete")}
+        cancelLabel={t("common.cancel")}
+        variant="destructive"
+        onConfirm={async () => {
+          const plugin = deleteTarget;
+          if (!plugin) return;
+          await deletePlugin(plugin);
+          setDeleteTarget(null);
+        }}
+        onCancel={() => setDeleteTarget(null)}
+        pendingLabel={t("zhiyu.topics.panel.delete")}
+        testId="zhiyu-plugin-delete-confirm"
+      />
     </div>
   );
 }
