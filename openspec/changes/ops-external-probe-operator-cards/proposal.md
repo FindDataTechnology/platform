@@ -14,8 +14,8 @@ stories: [us-external-probe-operator-card]
 - **2026-12-19 07:11 → 12-20 20:52（≈37.7h）cheap-6 整机离线**：它是 cheap 集群唯一控制面 + etcd，还压着 MCP registry 与约 20 个业务 Pod。14 个公网域名 502/503、`mcp.finddatatech.cloud` 502，**没有任何告警到达任何人**——node-health-alerts / edge-probe 全是 fd-prod 的 CronJob，控制面一倒调度器也停：火警装在火场里。事故记录：`docs/incident-2026-12-20-cheap6-control-plane-outage.md`。
 - **目标契约**：`product-blueprints/ops.yaml` v12 的 `us-external-probe-operator-card`（A1/A2/A3）。
 - **benchmark**：frontier = 一线 SRE 的外部合成监控（Datadog Synthetics / Pingdom / Google SRE Workbook 的 out-of-band monitoring 原则：观测系统不得与被观测系统共享故障域；告警要能落成可执行工单）。gap = 我们现在 100% 的节点/入口探针都跑在 k3s 里，控制面一倒全瞎 37.7h；即使探针在跑也只会发邮件，不会变成岗位的卡。lead_criterion = 控制面完全不可达的输入下，外部探针 ≤5 分钟产出一张带证据的 `kind=operate` 运维卡进 `task_ledger`，探针进程零集群内依赖。
-- **为什么现在**：运维岗派发通道（`tide-operator-dispatch-channel`）正在落地；缺「外部探针 → 卡」这一跳，运维岗永远等人派卡——这次事故里它一张卡都没收到（台账 `operate` = 0）。
-- **非目标**：不重写 edge-probe；不做自动修复；不替代 Mattermost 通知。
+- **为什么现在**：运维岗派发通道（`tide-operator-dispatch-channel`）已于 2026-12-21 归档；缺「外部探针 → 卡」这一跳，运维岗永远等人派卡——这次事故里它一张卡都没收到（台账 `operate` = 0）。
+- **非目标**：不重写 edge-probe；不做自动修复；不替代告警通知通道（Mattermost 已于 2026-12-25 退役，通知走平台交流内核 / 交流中心）。
 
 ## What Changes
 

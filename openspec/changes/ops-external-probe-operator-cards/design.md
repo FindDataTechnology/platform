@@ -2,7 +2,7 @@
 
 ## Context
 
-2026-12-19 07:11 起 cheap-6（cheap k3s 唯一控制面 + etcd）整机离线 37.7 小时。所有告警与探针（`node-health-alerts`、`edge-probe`）都是 fd-prod 的 CronJob：控制面停摆 → 调度停 → 37.7 小时零告警；外部 `disk-sentinel` 又因「状态未变不发信」静默 5 天。运维岗（`tide-operator`）正由 `tide-operator-dispatch-channel` 接线中，但没有「事故→卡」的入口，台账 `operate` 卡 = 0。
+2026-12-19 07:11 起 cheap-6（cheap k3s 唯一控制面 + etcd）整机离线 37.7 小时。所有告警与探针（`node-health-alerts`、`edge-probe`）都是 fd-prod 的 CronJob：控制面停摆 → 调度停 → 37.7 小时零告警；外部 `disk-sentinel` 又因「状态未变不发信」静默 5 天。运维岗（`tide-operator`）派发通道已由 `tide-operator-dispatch-channel` 接线（2026-12-21 归档），但没有「事故→卡」的入口，台账 `operate` 卡 = 0。
 
 ## Goals / Non-Goals
 
@@ -14,7 +14,7 @@
 **Non-Goals**
 - 不重写 edge-probe（保留它做主机名级内容断言）。
 - 不做自动修复/自动重启；operator 仍按 playbook 决策。
-- 不替代 Mattermost 通知通道。
+- 不替代告警通知通道（Mattermost 已于 2026-12-25 退役，通知走平台交流内核 / 交流中心）。
 
 ## Decisions
 
