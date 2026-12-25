@@ -113,7 +113,8 @@ Content-Type: application/json
 - `PATCH/DELETE /api/zhiyu/topics/:id/plugins/:pluginId`
 - `POST /api/zhiyu/topics/:id/plugins/:pluginId/run` `{seq?}` — 默认取最近一条人/智能体消息渲染模板
 - `GET /api/zhiyu/topics/:id/plugins/:pluginId/runs?limit=` — 单插件运行历史（方向、状态、seq、时间、错误/响应摘要）
-- `POST /api/zhiyu/topics/:id/plugins/:pluginId/poll` — 手动拉取一次自动入站触发器（无 `config.autoInbound` 返回 400，插件禁用 409）
+- `POST /api/zhiyu/topics/:id/plugins/:pluginId/poll` — 手动拉取一次自动入站触发器（无 `config.autoInbound` 返回 400，插件禁用 409）；响应 `{ok, fetched, ingested, duplicates, filtered, hasMore, triggerId}`，其中 `filtered` 为触发器按过滤条件排除的候选邮件数（如 Gmail 触发器返回的 `filtered`）。
+- Gmail 自动收件过滤（`config.autoInbound.triggerConfig`，POST 挂载与 PATCH 修改均校验）：支持 `sender`（≤200 字符，映射 `from:`）、`search`（≤500 字符，Gmail 搜索语法）、`labelNamesOrIds`（最多 20 个非空字符串，每个 ≤100 字符、去重）、`readStatus`（`All|Read|Unread`）、`maxMessagesPerPoll`（1–100 整数）、`includeDrafts`/`includeSpamAndTrash`（布尔）；空 `sender`/`search`/`labelNamesOrIds` 会被丢弃，未知字段或非法类型返回 400。未加过滤条件时不传这些字段即接受全部新邮件；`triggerConfig` 原样转发给 open-connector-mt 的 trigger `read` 调用。
 - `POST /api/zhiyu/topics/:id/plugins/:pluginId/inbound-token/rotate`
 - `POST /api/zhiyu/topics/inbound/:token` — token 鉴权，无人类会话
 
@@ -129,7 +130,7 @@ Content-Type: application/json
 ## 5. 可见面
 
 - `/zhiyu?view=topics`（`TopicsBoard.tsx`）：话题事项列表、状态筛选（页签带计数）、搜索、创建话题；展示标签 chips（`#标签 计数`，点击过滤、可清除）与「只看置顶」开关（带数量），无结果时提供「清除筛选」；筛选/搜索写入 URL（`view=topics&status=&tag=&pinned=1&q=`），刷新或浏览器返回后自动恢复。搜索命中消息正文/结论时卡片展示命中标记（置顶结论/重要标记优先，分别显示「命中已置顶结论」/「命中重要标记」）、`seq` 与命中次数以及高亮片段；点击带 `match` 的话题卡片会带 `?seq=<命中消息 seq>` 进入房间并定位高亮。
-- `/zhiyu/:roomId`（`ZhiyuRoomPage.tsx` + `TopicPanel.tsx`）：话题房间顶部显示状态/标签/引用/置顶数；owner 可「编辑」话题标题/标签/引用（PATCH 保存后房间标题与标签即时刷新、写 `topic_updated` 事件，可取消）、标记已解决/归档/重开（已解决与已归档话题均显示「重新打开」）；归档时订阅面板显示「话题已归档，自动订阅已暂停；重开话题后恢复。」并禁用「立即运行」；展开置顶面板（结论与重要标记分徽标展示，点击条目跳到原消息并高亮；空态提示）；所有成员可点「导出 Markdown」下载完整公开记录；支持 `?seq=N` 深链：目标消息不在当前 tail 窗口时自动向上翻页加载更早消息，找到后滚入视口并高亮（`data-highlighted="true"`）；插件面板可看连接器状态、挂载/启停/运行/轮换/删除插件并复制一次性入站 URL，支持展开每个插件的运行历史、Gmail 自动收件预设与 owner「拉取新邮件」；顶栏「智能体订阅 (n)」打开 `TopicSubscriptionsPanel.tsx`：订阅列表/状态/游标/关键词/错误、立即运行、启停、编辑、删除与新建表单（含关键词输入；编辑复用 PATCH，可改名称/目标/模式/来源/关键词/补充要求/摘要参数，清空关键词即取消关键词过滤，取消编辑重置表单）；消息气泡支持 owner「设为结论」「设为重要」与对应徽标，取消置顶按类型显示「取消结论」/「取消重要标记」；含「建议结论：」的智能体消息额外提供 owner 一键「采纳为结论」，直接以 conclusion 置顶（幂等，不依赖原置顶状态）。
+- `/zhiyu/:roomId`（`ZhiyuRoomPage.tsx` + `TopicPanel.tsx`）：话题房间顶部显示状态/标签/引用/置顶数；owner 可「编辑」话题标题/标签/引用（PATCH 保存后房间标题与标签即时刷新、写 `topic_updated` 事件，可取消）、标记已解决/归档/重开（已解决与已归档话题均显示「重新打开」）；归档时订阅面板显示「话题已归档，自动订阅已暂停；重开话题后恢复。」并禁用「立即运行」；展开置顶面板（结论与重要标记分徽标展示，点击条目跳到原消息并高亮；空态提示）；所有成员可点「导出 Markdown」下载完整公开记录；支持 `?seq=N` 深链：目标消息不在当前 tail 窗口时自动向上翻页加载更早消息，找到后滚入视口并高亮（`data-highlighted="true"`）；插件面板可看连接器状态、挂载/启停/运行/轮换/删除插件并复制一次性入站 URL，支持展开每个插件的运行历史、Gmail 自动收件预设与 owner「拉取新邮件」；添加 Gmail 自动收件预设时可配置收件过滤条件（发件人、Gmail 搜索、标签、仅未读），已挂载的 Gmail 自动收件插件卡片显示当前过滤摘要与 owner「编辑过滤」内联表单（复用 PATCH，保存后刷新摘要），手动拉取结果提示包含 `过滤 n 条`；顶栏「智能体订阅 (n)」打开 `TopicSubscriptionsPanel.tsx`：订阅列表/状态/游标/关键词/错误、立即运行、启停、编辑、删除与新建表单（含关键词输入；编辑复用 PATCH，可改名称/目标/模式/来源/关键词/补充要求/摘要参数，清空关键词即取消关键词过滤，取消编辑重置表单）；消息气泡支持 owner「设为结论」「设为重要」与对应徽标，取消置顶按类型显示「取消结论」/「取消重要标记」；含「建议结论：」的智能体消息额外提供 owner 一键「采纳为结论」，直接以 conclusion 置顶（幂等，不依赖原置顶状态）。
 - 文案已同步五种 locale（`zh-CN` / `en` / `es` / `fr` / `ja`）。
 
 ## 6. 本地验证
@@ -237,3 +238,21 @@ HOST=127.0.0.1 PORT=3311 OOMOL_CONNECT_ORIGIN=http://127.0.0.1:3311 \
   - 备注：3311 重启后首次 poll 曾返回一次 `The Trigger provider is temporarily unavailable.`（`proxy_upstream_error`），直连 trigger 与随后重试均成功；该次失败已作为 failed run 记录，未推进游标，后续 poll 正常追平。
 - UI：Playwright 真实 Chrome 打开 `http://127.0.0.1:3273/zhiyu/zy_c103bfaedef87ca5c5`，消息区渲染真实 Gmail agent 消息（标题/正文令牌可见，`/tmp/zhiyu-gmail-real-inbound.png`）；展开 Plugins 与运行历史可见最新 `ok Inbound seq 4` 及此前两条 failed 记录（`/tmp/zhiyu-gmail-real-plugin-runs.png`）。
 - 边界：OAuth 客户端为 GCP Testing 模式（仅测试用户 `aloadtree@gmail.com`，上限 100），凭据与连接保存在本地 `/tmp/oc-smoke`（SQLite + 加密 key + `runtime.env`），生产未部署；正式环境需另建生产 OAuth 客户端/同意屏幕并走部署配置注入。真实 Gmail 链路的单测用 fake connector 覆盖信封/flat 两种事件形状，真实链路由本轮 3311 + 3273 实测覆盖。
+
+
+### 2026-12-25 第八轮本地实测（Gmail 入站过滤 / 后台自动轮询 / filtered 计数）
+
+- 单测：`node scripts/test-zhiyu-topics.mjs` → 10 passed, 0 failed（Gmail 自动入站用例扩展：triggerConfig 规范化 sender/search/labelNamesOrIds/readStatus/maxMessagesPerPoll；非法 readStatus、未知字段、字符串 labelNamesOrIds 均 400；PATCH 清空过滤字段后从 triggerConfig 移除；fake trigger 返回 filtered 并在 poll 响应透传）。
+- 实现：
+  - `gateway/zhiyu/topics.js`：`normalizeGmailTriggerConfig` 对 Gmail 自动入站配置做字段白名单/类型/长度/去重校验；`normalizeAutoInbound` 转发规范化的 `triggerConfig`；`pollInboundPlugin` 返回 `filtered`（open-connector trigger 响应中的过滤数，缺失按 0）。
+  - `TopicPanel.tsx` + 五语言：Gmail 自动收件预设增加过滤表单（发件人 / Gmail 搜索 / 标签 / 只收未读），已挂载 Gmail 自动收件插件显示过滤摘要与「编辑过滤」内联表单，拉取结果提示追加过滤条数。
+- 真实 open-connector-mt（3311，真实 Gmail OAuth）实测：
+  - 先经 Playwright 真实 Chrome 在 `http://127.0.0.1:3273/zhiyu/zy_c103bfaedef87ca5c5` 打开插件面板 → Gmail 自动收件预设出现 4 个过滤字段（`zhiyu-plugin-gmail-sender` 等）→ 编辑现有插件 `zyp_5e05592c71534513cf` 过滤：发件人 `aloadtree@gmail.com`、Gmail 搜索 `subject:智语-筛选验证` → 保存提示「过滤条件已保存」且卡片摘要 `Inbound filters: from aloadtree@gmail.com · search subject:智语-筛选验证`（en-US 浏览器；zh-CN 为「收件过滤条件: 发件人 …」）；API 回读 `triggerConfig={"maxMessagesPerPoll":20,"readStatus":"All","search":"subject:智语-筛选验证","sender":"aloadtree@gmail.com"}`。
+  - 将搜索进一步改为 ASCII `subject:ZYFILTERHIT`（经 PATCH），把 3273 的 `ZHIYU_TOPIC_INBOUND_POLL_MS` 设为 5000ms，通过 3311 `gmail.send_email` 向自己先后发送两封邮件：
+    - 未命中：subject `Ordinary update ZYFILTERMISS 2026-12-25`（messageId `1a2adaaaef19bbd4`）
+    - 命中：subject `ZYFILTERHIT 智语筛选验证 2026-12-25`，正文令牌 `GMAIL_FILTER_HIT_20261225_2305`（messageId `1a2adaab2728f8d1`）
+  - 不手动点拉取，等待后台自动轮询（约 14s）后核对：房间消息数 5、seq 5 为命中邮件（`GMAIL_FILTER_HIT_20261225_2305` 可见）、未命中邮件令牌不存在于任何消息；插件 `lastStatus=ok`、`lastDirection=inbound`，state checkpoint 推进至 `{"historyId":"646790"}`。说明过滤与后台定时轮询（无需手动 poll）均真实生效。
+  - 将 3273 以 `ZHIYU_TOPIC_INBOUND_POLL_MS=60000` 重启后，再发送一封未命中邮件（subject `Ordinary update ZYFILTERMISS-C 2026-12-25`, messageId `1a2adab5ac43d3b9`），在 Playwright zh-CN 页面点击「拉取新邮件」捕获响应：`{"ok":true,"fetched":0,"ingested":0,"duplicates":0,"filtered":1,"hasMore":false,"triggerId":"gmail.on_message_received"}`，提示「拉取完成：事件 0 条，新增 0 条，重复 0 条，过滤 1 条」；房间消息仍为 5 条、未命中邮件未入站，checkpoint 推进至 `{"historyId":"646832"}`。
+  - UI 截图：`/tmp/zhiyu-gmail-filter-edit.png`（过滤编辑表单）、`/tmp/zhiyu-gmail-filter-saved.png`（保存后摘要）、`/tmp/zhiyu-gmail-filter-poll.png`（过滤生效提示 + 命中消息）、`/tmp/zhiyu-gmail-filter-final.png`（过滤摘要 + 运行历史 ok seq 5 / seq 4）。
+- 校验：`cd web && npx tsc --noEmit` rc=0；biome 8 文件无错；`node scripts/locale-parity.mjs` rc=0；`node scripts/design-lint.mjs --changed` → no new violations；`npx vite build` ✓ built in 12.14s。
+- 边界：过滤配置目前仅对 Gmail trigger 做字段级校验；其他 provider 的 `triggerConfig` 仍按原样透传（限 8000 字符）。生产未部署。
