@@ -2,21 +2,19 @@
 
 ## ADDED Requirements
 
-### Requirement: ACP 429 限流归为环境级并按退避重试
+### Requirement: ACP 429 限流归为环境级并短冷却回 ready
 
 `tide-run-backlog` SHALL 把带 `Too many requests` / `710022004` / HTTP 429 的回合失败归为环境级
-（`envKillByText` 命中），按指数退避（30s→60s→120s→240s，带抖动，≤4 次）重试且不消耗 steward 尝试
-预算；重试耗尽后 MUST settle 回 ready（interrupted 语义），不得落 `failed` 终态。
+（`envKillByText` 命中），命中 outage 原因（rate_limit/cdp_unavailable/doubao_runtime_unavailable）时
+MUST 不做进程内 30s 重试（换号前白烧额度），直接给 harness 记短冷却（429 默认 5min，环境变量可配）
+并抛 `ENV_INFRA_ERROR`；卡 MUST 按 interrupted 语义回 ready，不消耗 steward 尝试预算，不得落
+`failed` 终态。
 
-#### Scenario: 429 被识别为环境级并退避
+#### Scenario: 429 被识别为环境级并短冷却
 
 - **WHEN** facet chat 回合以 `ACP Too many requests. Please try again later. (error code 710022004)` 退出
-- **THEN** 归类 envKill（不消耗 steward 预算），按退避序列等待后重试，次数 ≤4
-
-#### Scenario: 限流重试耗尽不落 failed
-
-- **WHEN** 429 重试 4 次仍失败
-- **THEN** 卡 settle 回 ready（interrupted），不是 failed 终态
+- **THEN** 归类环境级 outage，不进程内重试、不消耗 steward 预算，记 rate_limit 短冷却（默认 5min），
+  卡按 `ENV_INFRA_ERROR` → interrupted → ready 收口
 
 ### Requirement: 重启首拍渐入限并发
 

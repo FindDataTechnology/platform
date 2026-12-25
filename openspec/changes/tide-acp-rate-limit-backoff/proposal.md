@@ -6,7 +6,7 @@ stories: [us-tide-dispatch-resilience]
 
 - us-tide-dispatch-resilience
 
-# Proposal: tide-acp-rate-limit-backoff — ACP 429 限流不再把卡打成 failed 终态：环境级退避重试 + 重启首拍渐入限并发
+# Proposal: tide-acp-rate-limit-backoff — ACP 429 限流不再把卡打成 failed 终态：环境级短冷却 + 重启首拍渐入限并发
 
 ## Why（2026-12-19 21:05–21:25 巡检 #15 实测）
 
@@ -25,9 +25,10 @@ stories: [us-tide-dispatch-resilience]
 
 ## What Changes
 
-1. **429 归环境级 + 限流退避**：`envKillByText` 认 `Too many requests` / `710022004` / HTTP 429；
-   命中限流时走指数退避（30s→60s→120s→240s，带抖动，≤4 次），不消耗 steward 尝试预算；
-   重试耗尽后落 `interrupted`（回 ready）而不是 `failed`。
+1. **429 归环境级 + 短冷却**：`envKillByText` 认 `Too many requests` / `710022004` / HTTP 429；
+   命中限流（或 CDP/运行时不可用等 outage）时**不做进程内 30s 重试**（2026-12-23 决策：换号前重试白烧额度），
+   直接给 harness 记短冷却（429 默认 5min，`HARNESS_429_COOLDOWN_MS` 可配）并抛 `ENV_INFRA_ERROR` →
+   卡按 `interrupted` 语义回 ready，不消耗 steward 尝试预算、不落 `failed` 终态。
 2. **重启首拍渐入**：`tide drive` 在 launcher 刚启动的首拍（或启动标记存在时）限制 launch 数
    （≤4/拍），后续拍逐拍放宽到正常上限；skip 行具名 `restart_ramp`。
 3. **failed 的 429 证据可自愈**：`tide inspect --apply` 对 settle 证据匹配 429 的 `failed` 卡

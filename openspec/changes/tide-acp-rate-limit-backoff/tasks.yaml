@@ -13,11 +13,10 @@ tasks:
         kind: command-succeeds
         command: node --test scripts/test-acp-rate-limit-backoff.mjs
         note: |
-          三件都验：(a) envKillByText 命中 `ACP Too many requests...710022004` 与 HTTP 429 文本；
-          (b) 限流（429）失败走更长指数退避序列（30s→60s→120s→240s，带抖动，≤4 次），
-          不消耗 steward 尝试预算；(c) 限流重试耗尽后 settle 回 ready（interrupted 语义）
-          而不是 failed。cases 用夹具回合输出驱动，断言归类 envKill、退避序列与终态 ready。
-          突变自证：删掉 429 正则 / 改回 30s×2 后 failed → 用例红。
+          三件都验：(a) envKillByText/envOutageDecision 命中 `ACP Too many requests...710022004`
+          与 HTTP 429 文本，归 rate_limit；(b) 命中 outage 时不做进程内重试，记短冷却（默认 5min，
+          env 可配），不消耗 steward 尝试预算；(c) 卡按 ENV_INFRA_ERROR → interrupted → ready 收口，
+          不落 failed 终态。突变自证：删掉 429 正则 / 改回进程内重试后 failed → 用例红。
   - id: "1.2"
     kind: implement
     role: tide-implementer

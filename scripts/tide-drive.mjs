@@ -1568,6 +1568,32 @@ export function sliceRound({ ranked, limit, free = limit, reworkShare = Number(p
   return { planned, capacityDeferred };
 }
 
+// tide-acp-rate-limit-backoff 1.2: 重启首拍渐入。launcher 在每拍 export
+// TIDE_LAUNCH_TICK（0 起），drive 据此限制前几拍的 launch 数，避免 20 条
+// lane 同时拉起造成的 429 thundering herd；非 launcher 手跑（无该 env）不变。
+export function restartRampCapForTick(rawTick, env = process.env) {
+  if (String(env?.TIDE_RESTART_RAMP ?? "") === "0") return null;
+  if (rawTick == null || rawTick === "") return null;
+  const tick = Number(rawTick);
+  if (!Number.isInteger(tick) || tick < 0) return null;
+  if (tick === 0) return 4;
+  if (tick === 1) return 8;
+  if (tick === 2) return 16;
+  return null;
+}
+
+export function applyRestartRampToPlan({ planned = [], deferred = [], cap = null, tick = null } = {}) {
+  if (!Number.isFinite(cap) || cap < 0 || planned.length <= cap) {
+    return { planned: [...planned], deferred: [...deferred], rampSkips: [] };
+  }
+  const keep = planned.slice(0, cap);
+  const rampSkips = planned.slice(cap).map((p) => ({
+    ...p,
+    reason: `restart_ramp: launcher tick ${tick ?? "?"} cap ${cap} (first beats after restart)`,
+  }));
+  return { planned: keep, deferred: [...deferred, ...rampSkips], rampSkips };
+}
+
 // ── Coordinator scheduling (tide-coordinator-scheduling 1.2 接线) ────────────
 // 病（proposal）：排期是 rankDispatchable 的纯机械排序，协调岗没有可比较的产物。
 // 1.1 已交付纯函数（compareSchedule/validatePlan）；这里只做两件 IO + 一个开关面：
@@ -3631,7 +3657,13 @@ export async function main() {
   // pool work is still capped by free slots. The slice itself is the pure
   // sliceRound so the "rework ranks first" contract is judged on what launches.
   const free = Math.min(ceiling, want);
-  const { planned, capacityDeferred } = sliceRound({ ranked: filtered, limit, free });
+  const rampTick = process.env.TIDE_LAUNCH_TICK;
+  const rampCap = restartRampCapForTick(rampTick, process.env);
+  const sliced = sliceRound({ ranked: filtered, limit, free });
+  const ramped = applyRestartRampToPlan({ planned: sliced.planned, deferred: sliced.capacityDeferred, cap: rampCap, tick: rampTick });
+  const planned = ramped.planned;
+  const capacityDeferred = ramped.deferred;
+  const rampSkips = ramped.rampSkips;
   // ── 领取制计划发布（2026-12-16, 用户：「槽位相当于是领取任务」）─────────────
   // PULL 模式下槽位 worker 不靠本进程 spawn：本拍把「所有够格可领的」写进计划
   // 文件（含被 sliceRound 切掉的 capacityDeferred——它们只是没赶上本拍名额，
@@ -3691,7 +3723,7 @@ export async function main() {
         if (isBlockingDisposition(row.disposition)) return false;
         return directionStoryGate(row, driveStoriesById).ok;
       };
-      const next = baseNext.filter((e) => directionAllowed(e.changeId)).map((e) => {
+      let next = baseNext.filter((e) => directionAllowed(e.changeId)).map((e) => {
         const d = derivedById.get(e.changeId);
         if (!d) return e;
         return {
@@ -3714,6 +3746,18 @@ export async function main() {
         if (next.some((e) => e.changeId === d.changeId)) continue;
         // 仅 PG 行（零台账卡）在点火拍 / 本拍候选清单里也直接产出条目。
         if (firstDispatchMode || inRound.has(d.changeId)) next.push(planEntryOf({ ...d, repo: d.repo ?? repoOf(d.changeId) }));
+      }
+      if (rampCap != null) {
+        const rampChangeIds = new Set(rampSkips.map((p) => p.changeId));
+        next = next.filter((e) => !rampChangeIds.has(e.changeId));
+        if (next.length > rampCap) {
+          const extra = next.slice(rampCap);
+          next = next.slice(0, rampCap);
+          capacityDeferred.push(...extra.map((e) => ({
+            ...e,
+            reason: `restart_ramp: launcher tick ${rampTick} cap ${rampCap} (first beats after restart)`,
+          })));
+        }
       }
       const ownedModes = [...new Set([
         ...(stewardMode ? ["steward"]

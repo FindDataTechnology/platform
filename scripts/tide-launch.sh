@@ -163,6 +163,7 @@ maint_run() { # $1=名字 $2=命令——带时间戳与重入锁，绝不并发
 }
 while true; do
   cd "$REPO" || exit 1
+  export TIDE_LAUNCH_TICK=$TICK
   # 启动后端自证（2026-12-19）：泵走 SQLite 还是 PG 必须能从日志读出来，不能靠猜。
   # 第一拍打印一次。macOS 的 `ps eww` 读不到别的进程环境，所以只能由进程自己说。
   if [ "$TICK" = "0" ]; then

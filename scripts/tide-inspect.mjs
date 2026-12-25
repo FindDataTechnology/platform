@@ -39,11 +39,12 @@ import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import os from "node:os";
 import path from "node:path";
-import { completeTask, configureWaveLedgerDb, sessionBudgetLimits } from "../lib/wave-ledger.js";
+import { completeTask, configureWaveLedgerDb, requeueTask, sessionBudgetLimits } from "../lib/wave-ledger.js";
 import { isPgBackend, syncSqlLines, syncSqlExec } from "../lib/tide-sync-db.js";
 import { loadPolicy } from "../lib/dispatch-policy.js";
 import { loadTaskPlanFile, planCardSpecs } from "../server/tide-task-plan.js";
 import { ESCALATE_VIA } from "../lib/no-deliverable-escalation.js";
+import { environmentFailureReason } from "./lib/harness-health.mjs";
 
 // Story decl coverage imports (for the periodic scan of undeclared scenarios / drift)
 import { checkScenarioCoverage, checkNarrativeDrift, readAcceptanceDecl } from "./lib/story-evidence-decl.js";
@@ -125,7 +126,7 @@ export function staleNodeLeases({ now = Date.now(), maxAgeMs = 40_000, getLeases
 }
 
 // ── pure planner (testable without a ledger) ────────────────────────────────
-export function planInspection({ runningCards = [], budgetRows = [], staleOffered = [], staleEvidence = [], staleMerge = [], stalePass = [], now = Date.now(), graceMs = 120_000, liveSessions = 0, maxLive = Infinity } = {}) {
+export function planInspection({ runningCards = [], budgetRows = [], staleOffered = [], staleEvidence = [], staleMerge = [], stalePass = [], rateLimitedFailed = [], now = Date.now(), graceMs = 120_000, liveSessions = 0, maxLive = Infinity } = {}) {
   const reclaim = [];
   for (const c of runningCards) {
     if (c.runnerAlive) continue;
@@ -167,7 +168,7 @@ export function planInspection({ runningCards = [], budgetRows = [], staleOffere
   // 越限探测（调度岗 12-12 首轮巡检缺口 6）：两项既有检查只找死会话；
   // live > maxLive 是活会话太多，同样要报。只报不治——杀活会话不是 inspect 的权。
   const overCeiling = liveSessions > maxLive ? { liveSessions, maxLive, over: liveSessions - maxLive } : null;
-  return { reclaim, closeBudget, reclaimStaleOffered, staleEvidence, staleMerge, stalePass, overCeiling };
+  return { reclaim, closeBudget, reclaimStaleOffered, staleEvidence, staleMerge, stalePass, rateLimitedFailed, overCeiling };
 }
 
 // ── reclaim 落账（PHASE 1，可注入 exec 以便判据用真夹具断言）────────────────
@@ -235,6 +236,34 @@ export function healReclaim({ reclaim = [], closeBudget = [], now = Date.now(), 
     }
   }
   return { healed, reclaimed, covered, closed, failed };
+}
+
+// tide-acp-rate-limit-backoff 1.3：failed 卡的 settle 证据命中 429/rate_limit
+// 时走 requeue 同路径回 ready，写具名事件 task.requeued_env_429；普通 failed
+// 卡不动。证据已由 envKill 分支写入 evidence_ref.error。
+export function healRateLimitedFailed(list = [], { now = Date.now(), requeue = requeueTask, exec = sqlExec } = {}) {
+  let healed = 0;
+  const requeued = [];
+  const failed = [];
+  for (const x of list) {
+    const taskId = x?.taskId;
+    if (!taskId) continue;
+    try {
+      const res = requeue(taskId, { reason: "env_429_self_heal" });
+      if (res?.ok === false) {
+        failed.push({ kind: "requeue_429", id: taskId, error: String(res.error ?? res.code ?? "requeue failed").slice(0, 300) });
+        continue;
+      }
+      const tid = taskId.replace(/'/g, "''");
+      exec(`INSERT INTO task_events (task_id, kind, detail, at) VALUES ('${tid}','task.requeued_env_429','{"via":"tide inspect","reason":"rate_limit_evidence"}',${now})`);
+      healed += 1;
+      requeued.push(taskId);
+    } catch (err) {
+      const raw = String(err?.message ?? err).split("\n").pop() ?? String(err);
+      failed.push({ kind: "requeue_429", id: taskId, error: raw.slice(0, 300) });
+    }
+  }
+  return { healed, requeued, failed };
 }
 
 // ── tide-legacy-card-supersede 1.1: legacy whole-change card retirement ─────
@@ -499,29 +528,50 @@ async function main() {
   // reported "over ceiling" whenever >10 sessions were live in a shell that had
   // not exported TIDE_SESSION_MAX_LIVE — a false red in the inspection face.
   const maxLive = sessionBudgetLimits().maxLive;
+  // 429-failed 卡（settle 证据命中 rate_limit）也属于 PHASE 1 可逆回收：
+  // 只读 failed 的 evidence_ref，不掺 admit 结果。普通 failed 卡不入选。
+  let rateLimitedFailed = [];
+  try {
+    rateLimitedFailed = sql(
+      "SELECT task_id, COALESCE(CAST(evidence_ref AS TEXT),'') FROM task_ledger WHERE status='failed'",
+    ).map((line) => {
+      const i = line.indexOf("|");
+      return { taskId: line.slice(0, i), evidence: line.slice(i + 1) };
+    }).filter((x) => x.taskId && environmentFailureReason(x.evidence) === "rate_limit");
+  } catch { rateLimitedFailed = []; } // 旧测试夹具/旧库无 evidence_ref 列：这一面不参与
   // 只喂 running 卡与预算行：回收计划**不读** staleMerge / admit 的任何结果。
-  const reclaimPlan = planInspection({ runningCards, budgetRows, now, graceMs, liveSessions: budgetRows.length, maxLive });
+  const reclaimPlan = planInspection({ runningCards, budgetRows, rateLimitedFailed, now, graceMs, liveSessions: budgetRows.length, maxLive });
   let healed = 0;
   // 落账结果整块留着：covered（已被 reclaim 覆盖的预算行）与 failed（写不进去）
   // 都要出现在输出与退出码里，不能只看 healed。
-  let healResult = { healed: 0, reclaimed: [], covered: [], closed: [], failed: [] };
-  if (apply && (reclaimPlan.reclaim.length || reclaimPlan.closeBudget.length)) {
+  let healResult = { healed: 0, reclaimed: [], covered: [], closed: [], requeued429: [], failed: [] };
+  if (apply && (reclaimPlan.reclaim.length || reclaimPlan.closeBudget.length || reclaimPlan.rateLimitedFailed.length)) {
     configureWaveLedgerDb(DB);
-    healResult = healReclaim({ reclaim: reclaimPlan.reclaim, closeBudget: reclaimPlan.closeBudget, now });
+    healResult = { ...healResult, ...healReclaim({ reclaim: reclaimPlan.reclaim, closeBudget: reclaimPlan.closeBudget, now }) };
     healed += healResult.healed;
+    if (reclaimPlan.rateLimitedFailed.length) {
+      const r429 = healRateLimitedFailed(reclaimPlan.rateLimitedFailed, { now });
+      if (r429.requeued.length) {
+        healResult.requeued429 = r429.requeued;
+        healResult.reclaimed = [...(healResult.reclaimed ?? []), ...r429.requeued];
+      }
+      healResult.failed = [...(healResult.failed ?? []), ...r429.failed];
+      healed += r429.healed;
+    }
   }
   if (reclaimOnly) {
     const out = {
       db: DB, graceMs, apply, reclaimOnly: true, healed,
       runningCards: runningCards.length, openSessions: budgetRows.length,
       reclaim: reclaimPlan.reclaim, closeBudget: reclaimPlan.closeBudget,
-      covered: healResult.covered, failed: healResult.failed,
+      rateLimited429: reclaimPlan.rateLimitedFailed, covered: healResult.covered, failed: healResult.failed,
     };
     if (asJson) {
       console.log(JSON.stringify(out, null, 2));
     } else {
-      const dirty = out.reclaim.length + out.closeBudget.length;
-      console.log(`tide inspect --reclaim-only${apply ? " --apply" : ""}: running=${out.runningCards} sessions=${out.openSessions} reclaim=${out.reclaim.length} budget-leak=${out.closeBudget.length}${apply ? ` healed=${healed}${out.covered.length ? ` covered=${out.covered.length}` : ""}${out.failed.length ? ` FAILED=${out.failed.length}` : ""}` : dirty ? " [report-only; --apply to heal]" : " (clean)"}`);
+      const dirty = out.reclaim.length + out.closeBudget.length + out.rateLimited429.length;
+      console.log(`tide inspect --reclaim-only${apply ? " --apply" : ""}: running=${out.runningCards} sessions=${out.openSessions} reclaim=${out.reclaim.length} budget-leak=${out.closeBudget.length} rate-limited-failed=${out.rateLimited429.length}${apply ? ` healed=${healed}${out.covered.length ? ` covered=${out.covered.length}` : ""}${out.failed.length ? ` FAILED=${out.failed.length}` : ""}` : dirty ? " [report-only; --apply to heal]" : " (clean)"}`);
+      for (const r of out.rateLimited429) console.log(`  ${apply ? "✓ requeued 429" : "✗ failed-429"} ${r.taskId}`);
       for (const c of out.reclaim) console.log(`  ${apply ? "✓ reclaimed" : "✗ orphan-runner"} ${c.taskId}（${Math.round(c.ageMs / 1000)}s 无 runner）`);
       for (const b of out.closeBudget) console.log(`  ${apply ? "✓ closed session" : "✗ budget-leak"} ${b.sessionId}（task=${b.taskId || "?"} status=${b.taskStatus || "?"}）`);
       for (const f of out.failed) console.error(`  ✗ 落账失败 ${f.kind} ${f.id}: ${f.error}`);
@@ -529,7 +579,7 @@ async function main() {
     // 写不进去就不是「槽已还回来」：非 0 退出（1 = 仍有问题未治好），
     // 否则重启后的第一拍会带着 12 张僵死卡继续跑而没人知道。
     if (apply && healResult.failed.length) return 1;
-    return !apply && out.reclaim.length + out.closeBudget.length > 0 ? 1 : 0;
+    return !apply && out.reclaim.length + out.closeBudget.length + out.rateLimited429.length > 0 ? 1 : 0;
   }
 
   const staleOffered = sql(
@@ -764,6 +814,7 @@ async function main() {
           ? `  路由命中: 读面失败 — ${routeHits.error}`
           : `  路由命中（近 ${routeHits.total} 次派发）: ${routeHits.counts.map((c) => `${c.ruleId}×${c.n}`).join(" ")}`);
       }
+      for (const r of plan.rateLimitedFailed ?? []) console.log(`  ✗ failed-429 ${r.taskId}（settle 证据命中限流，--apply 将回 ready）`);
       for (const r of plan.reclaim) console.log(`  ✗ orphan-runner ${r.taskId}（${Math.round(r.ageMs / 1000)}s 无 runner）`);
       for (const b of plan.closeBudget) console.log(`  ✗ budget-leak ${b.sessionId}（task=${b.taskId || "?"} status=${b.taskStatus || "?"}）`);
       for (const s of legacySupersede) console.log(`  ✗ legacy-card ${s.taskId}（change 已有分卡 ${s.siblings.length} 张：${s.siblings.join(",")}）`);
@@ -778,7 +829,7 @@ async function main() {
         for (const w of gap.driftWarnings) console.log(`  ✗ story-drift ${gap.changeId}: ${w.message}`);
       }
     }
-    return plan.reclaim.length || plan.closeBudget.length || plan.reclaimStaleOffered.length || (plan.staleEvidence ?? []).length || legacySupersede.length || plan.overCeiling || nodeLeases.stale.length || (probe && !probe.ok) ? 1 : 0;
+    return plan.reclaim.length || plan.closeBudget.length || (plan.rateLimitedFailed ?? []).length || plan.reclaimStaleOffered.length || (plan.staleEvidence ?? []).length || legacySupersede.length || plan.overCeiling || nodeLeases.stale.length || (probe && !probe.ok) ? 1 : 0;
   }
 
   configureWaveLedgerDb(DB);
@@ -837,6 +888,7 @@ async function main() {
       healed += 1;
     } catch { /* leave visible; next round retries */ }
   }
+  for (const r of plan.rateLimitedFailed ?? []) console.log(`  ✓ requeued 429 ${r.taskId}（task.requeued_env_429）`);
   for (const s of plan.reclaimStaleOffered) {
     try {
       const tid = s.taskId.replace(/'/g, "''");

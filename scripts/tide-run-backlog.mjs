@@ -140,6 +140,7 @@ import {
   noteHarness429 as noteHarness429Shared,
   refreshDoubaoCDPHealth,
   environmentFailureReason,
+  envOutageDecision,
   isEnvironmentInfraError,
   isOutageReason,
   cooldownMsFromEnv,
@@ -6963,11 +6964,12 @@ function facetChatRunner() {
   // (a dead end) instead of interrupted (retriable). exit-by-signal → env class.
   const envKillBySignal = turn.code === null && typeof turn.signal === "string" && turn.signal.length > 0;
   const envKill = envKillByText || envKillByStructure || envKillBySignal;
-          if (envKill && isOutageReason(envReason)) {
+          const outageDecision = envKill ? envOutageDecision(detail, { rateLimitCooldownMs: HARNESS_429_COOLDOWN_MS, healthCooldownMs: HARNESS_HEALTH_COOLDOWN_MS }) : null;
+          if (envKill && outageDecision) {
             // 2026-12-23：换号/风控期间 CDP 不可达、ACP transport 失败或 429 限流——
             // 不做进程内 30s×2 重试（换号前重试也是白烧），直接短冷却 + 走
             // ENV_INFRA_ERROR → interrupted → ready；其余卡由阶梯降档/健康闸门接力。
-            const outageMs = envReason === "rate_limit" ? HARNESS_429_COOLDOWN_MS : HARNESS_HEALTH_COOLDOWN_MS;
+            const outageMs = outageDecision.cooldownMs;
             const failureHarness = taskHarnessName ?? resolvedHarnessName;
             noteHarnessCooldown(failureHarness, {
               taskId: task?.taskId,
@@ -6977,8 +6979,8 @@ function facetChatRunner() {
               now: Date.now(),
             });
             console.error(`[tide-run-backlog] ${task.taskId}: harness=${failureHarness ?? "?"} 环境不可用（${envReason}）——冷却 ${Math.round(outageMs / 1000)}s，卡按 interrupted→ready 结算（不落 failed）`);
-            const err = new Error(`facet chat exited ${turn.code ?? turn.signal} (${envReason}, cooldown ${Math.round(outageMs / 1000)}s): ${detail}`);
-            err.code = "ENV_INFRA_ERROR";
+            const err = new Error(`facet chat exited ${turn.code ?? turn.signal} (${outageDecision.reason}, cooldown ${Math.round(outageMs / 1000)}s): ${detail}`);
+            err.code = outageDecision.code;
             throw err;
           }
           if (envKill && envAttempt < ENV_KILL_ATTEMPTS) {
