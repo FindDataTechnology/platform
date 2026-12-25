@@ -56,6 +56,15 @@ test("3.3 an increment appends in order and advances the cursor", () => {
   assert.equal(s.cursor, 3);
 });
 
+test("3.3 a snapshot carries hasOlder so the load-earlier control can render", () => {
+  let s = applyIncoming(initialScreen("r1"), { messages: [row(1), row(2)], cursor: 2, hasOlder: true });
+  assert.equal(s.hasOlder, true, "initial tail snapshot: older pages exist");
+  s = applyIncoming(s, { messages: [row(3)], cursor: 3 });
+  assert.equal(s.hasOlder, true, "an increment without the flag keeps what the screen knew");
+  s = applyIncoming(s, { messages: [row(4)], cursor: 4, hasOlder: false });
+  assert.equal(s.hasOlder, false, "the client saying there are no older rows wins");
+});
+
 test("3.3 a replay puts no row in twice", () => {
   let s = initialScreen("r1");
   s = applyIncoming(s, { messages: [row(1), row(2)], cursor: 2 });
