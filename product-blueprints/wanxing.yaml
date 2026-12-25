@@ -13,8 +13,8 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 4
-updated: 2026-12-25
+version: 5
+updated: 2026-12-26
 
 vision: >-
   AI 原生的云端基础设施：负责 AI 的线上运行，并把其他 AI 原生基础设施的线上运行
@@ -83,7 +83,7 @@ user_stories:
     as_a: 服务提供者
     i_want: 用一份声明把一个 AI 能力（agent 服务/集群、模型与推理端点、MCP/工具服务、沙箱、数据作业）上线，驻留、健康与稳定入口由萬星负责
     so_that: 不用为每一种 AI 负载重搭一套运行底座
-    status: draft
+    status: ready
     roles: [r-provider]
     domains: [wanxing]
     acceptance:
@@ -104,7 +104,7 @@ user_stories:
     as_a: 平台运营
     i_want: 在一个控制面看到所有线上运行的租约、配额、预算、用量、健康与 SLA，并用一套动作暂停、恢复或退役
     so_that: 对任何 workload，「谁能被调、谁在调、收了多少、坏没坏」都有同一份答案
-    status: draft
+    status: ready
     roles: [r-operator]
     domains: [wanxing]
     acceptance:
@@ -125,7 +125,7 @@ user_stories:
     as_a: 平台运营
     i_want: 每次执行都有租约（lease_id、心跳、过期回收）与每租户配额，单租户超限时被限流或排队
     so_that: 单租户用满队列不会饿死其他租户；进程被杀后租约能自动回收不泄漏
-    status: draft
+    status: ready
     roles: [r-operator]
     domains: [wanxing]
     acceptance:
@@ -146,7 +146,7 @@ user_stories:
     as_a: 被管基础设施的主人
     i_want: 把自有的 AI 原生基础设施（runner 机群、词元/模型网关、记忆、共享工作区、沙箱等）经契约接入萬星平面，看到清单、健康、容量、成本与 SLA
     so_that: 一个平面纳管所有线上运行，同时产权与实现不变
-    status: draft
+    status: ready
     roles: [r-infra-owner, r-operator]
     domains: [wanxing]
     acceptance:
@@ -171,7 +171,7 @@ user_stories:
     as_a: 把 AI 跑上线的组织
     i_want: 同一份运行面契约在公有云与自有机器上都能跑通同一个 AI 能力
     so_that: 上线不用在云托管和私有部署之间二选一重写
-    status: draft
+    status: ready
     roles: [r-provider, r-operator]
     domains: [wanxing]
     acceptance:
@@ -367,6 +367,12 @@ user_stories:
         then: 争议状态可见且记录不被删除，结算侧同步冻结该项
 
 history:
+  - version: 5
+    date: 2026-12-26
+    note: >-
+      Runtime Plane v1 上线并通过公有云/私有化实测：run-any-ai-workload、one-plane、lease-fair、
+      managed-infra、deliverable 5 条故事 draft → ready（证据：fd-wanxing@3bcb309、images run 51845511942、
+      部署仓@07bb434d、observer/facade/web sha-3bcb309 生产实测；详见 change tasks.md 4.1–4.3）。
   - version: 4
     date: 2026-12-25
     note: >-

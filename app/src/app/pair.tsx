@@ -182,10 +182,11 @@ export default function PairScreen() {
   );
 }
 
-// i18n keys are camelCase after err: errCode / errNetwork / …
+// i18n keys are camelCase after err: errCode / errNetwork / errOlderServer.
+// The old implementation upper-cased the whole word, rendering the raw key
+// `pair.errNETWORK` on screen (caught in app-e2e run 51842160779).
 function cap(s: string): string {
-  const [head, ...rest] = s.split("-");
-  return head.toUpperCase() + rest.join("");
+  return s.replace(/(^|-)([a-z])/g, (_m, _sep, ch: string) => ch.toUpperCase());
 }
 
 const styles = StyleSheet.create({

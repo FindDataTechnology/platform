@@ -93,6 +93,8 @@ import { isPgBackend, pgSyncDb } from "../lib/tide-sync-db.js";
 import { classifyOpenTasks } from "./tide-task-classify.mjs";
 import { assertRepoDispatchable } from "./tide-repo-inflight.mjs";
 import { parseChangeStoryDeclaration } from "../lib/blueprint-rules.js";
+// 判词页元信息（change 键 + ledger_ref）唯一来源：add-tide-memory-domains 1.3。
+import { verdictPageMetaLine } from "../lib/tide-memory-domain.js";
 // 1.3（tide-change-db-pull-plan）：PG changes 行是 change 状态/计划/phase 的
 // 真源——仅 PG 行、旧文件缺失也能直接从行构造计划；落地/归档写回 phase。
 import {
@@ -4938,6 +4940,68 @@ export function planEnvGatedRowsOf(specs, envItems = null) {
   });
 }
 
+function rowLines(change, openspecRoot, row) {
+  if (!row) return [];
+  // The merge placeholder is a stage, not a slice: it owns no feature files and
+  // its "plan task" wording would invite an implementer reading of the card.
+  if (row.merge) {
+    return [
+      ``,
+      `THIS CARD is the MERGE placeholder of \`${change}\` (kind=review, role=tide-steward) — the LAST card of the plan, not another implementation slice.`,
+      `Its needs chain: ${(row.needs ?? []).map((n) => `\`${n}\``).join(", ") || "(none)"} — every plan card must be done before this card is offered.`,
+      `The plan file is ${openspecRoot}/changes/${change}/tasks.yaml (read it for the other tasks' boundaries).`,
+      `Your gate is the admission read-face: \`node scripts/tide.mjs admit --change ${change}\` must exit 0.`,
+    ];
+  }
+  const acceptance = (row.acceptance ?? []).map((a) => a?.id ? `${a.id}(${a.kind})` : String(a?.kind ?? "?"));
+  // `inputs` names evidence the card MUST read before judging (a review card's
+  // product-acceptance note, a verifier's prior evidence). Printed verbatim so
+  // the field is a channel, not decoration.
+  const inputs = Array.isArray(row.inputs) ? row.inputs.filter((x) => typeof x === "string" && x.trim()) : [];
+  return [
+    ``,
+    `THIS CARD is plan task \`${row.id}\` of \`${change}\` (kind=${row.kind}); it is ONE card of a per-task plan, not the whole change.`,
+    `Your acceptance for this card: ${acceptance.join(", ") || "(none declared)"} — the gate evaluates exactly these; a tasks.md tick is NOT a pass.`,
+    ...(inputs.length ? [`READ THESE FIRST (input evidence, then judge independently): ${inputs.map((x) => `\`${x}\``).join(", ")}`] : []),
+    `The plan file is ${openspecRoot}/changes/${change}/tasks.yaml (read it for the other tasks' boundaries).`,
+  ];
+}
+
+export function reviewerPromptFor(
+  change,
+  openspecRoot,
+  { note = null, row = null, dbPath = null, taskId = null, wave = "<wave>" } = {},
+) {
+  // F21: the ledger verb is the ONLY writer admit reads. Without this line the
+  // reviewer wrote notes/ (zero weight — `latestReviewFor` reads wave_reviews),
+  // the card settled ready, and `:review` answered "missing" forever (measured
+  // on backlog-1797027332654-xqum9l, 2.1 review card).
+  const reviewTaskId = row?.taskId ?? taskId ?? "<本卡任务 id（tide list 里这张卡的 id）>";
+  const dbFlag = dbPath ? ` --db ${shellQuoteWord(path.resolve(dbPath))}` : "";
+  const inputs = Array.isArray(row?.inputs) ? row.inputs.filter((x) => typeof x === "string" && x.trim()) : [];
+  return [
+    `REVIEW OpenSpec change \`${change}\` in this working tree. You are the tide REVIEWER role: your job is the verdict, NOT implementation.`,
+    `Read ${openspecRoot}/changes/${change}/{proposal,design,tasks,specs} first — the delta Scenarios are the contract you judge against.`,
+    ...(inputs.length ? [`Input evidence to CONSUME, then judge independently (do not just endorse it): ${inputs.map((x) => `\`${x}\``).join(", ")}`] : []),
+    ...rowLines(change, openspecRoot, row),
+    ...(note ? [``, `Operator note (constraints for THIS run — obey it):`, note] : []),
+    ``,
+    `Your fixed actions (report real outputs, never fabricate):`,
+    `- 逐条对拍：把 specs/<capability>/spec.md 的 Requirement/Scenario 与 \`git diff\` 的实际改动逐条对上；只认 diff 与测试输出，不认实施者的口述总结。`,
+    `- 复核四约束：只改点名文件 / 未跑全量测试 / 未合并 main / 未 commit。越界要作为 block 的证据点名 文件:行号。`,
+    `- 跑 tasks.md 声明的单文件测试（node --test <file>），把失败断言原文贴进 reasons。`,
+    `- 给一个 verdict：PASS（带证据指针）或 BLOCK（reasons 非空，逐条带 文件:行号 或 复跑命令）。`,
+    `- ${verdictPageMetaLine(change, wave)}`,
+    `- FINAL STEP（不落台账 = 这一轮没交卷）：\`tide review-state ${reviewTaskId} --verdict pass --reasons "..."${dbFlag}\`；判不过就把 --verdict pass 换成 --verdict fail（台账落成 block，reasons 必须非空，逐条 文件:行号 或复跑命令）。notes/ 文件对 admit 零权重——admit 只读 wave_reviews 行。退出码 0=pass 已落 / 1=打回已落 / 2=没写成（用法错或台账读不到）——2 不是结论、更不是通过，要在报告里原样说明。`,
+    ``,
+    `Hard rules:`,
+    `- Do NOT edit feature code and do NOT tick checkboxes; a notes/ file is the only thing you may add.`,
+    `- Do NOT git commit; tide settles the turn.`,
+    `- A block without reasons is refused by the ledger (\`recordReview\`) — say why, with the pointer.`,
+    `- If you need a scratch copy of the ledger for a destructive experiment, create it under \`$TMPDIR\` with \`mktemp\` and DELETE it in the same turn (measured 2026-12-14: review rounds left 20+ × 176MB copies of tide.db in /tmp — 4GB/day of disk churn).`,
+  ].join("\n");
+}
+
 export async function main(argv = process.argv.slice(2)) {
 function arg(name, fallback = null) {
   const i = argv.indexOf(`--${name}`);
@@ -5367,32 +5431,6 @@ const dispatchWaveId = stewardAttachWaveId ?? wave.waveId;
 // acceptance) so a worker never has to guess which slice of the change it owns:
 // with per-task cards, "do the whole change" would be five workers editing the
 // same files. `row` is null on the legacy single-card path.
-function rowLines(change, openspecRoot, row) {
-  if (!row) return [];
-  // The merge placeholder is a stage, not a slice: it owns no feature files and
-  // its "plan task" wording would invite an implementer reading of the card.
-  if (row.merge) {
-    return [
-      ``,
-      `THIS CARD is the MERGE placeholder of \`${change}\` (kind=review, role=tide-steward) — the LAST card of the plan, not another implementation slice.`,
-      `Its needs chain: ${(row.needs ?? []).map((n) => `\`${n}\``).join(", ") || "(none)"} — every plan card must be done before this card is offered.`,
-      `The plan file is ${openspecRoot}/changes/${change}/tasks.yaml (read it for the other tasks' boundaries).`,
-      `Your gate is the admission read-face: \`node scripts/tide.mjs admit --change ${change}\` must exit 0.`,
-    ];
-  }
-  const acceptance = (row.acceptance ?? []).map((a) => a?.id ? `${a.id}(${a.kind})` : String(a?.kind ?? "?"));
-  // `inputs` names evidence the card MUST read before judging (a review card's
-  // product-acceptance note, a verifier's prior evidence). Printed verbatim so
-  // the field is a channel, not decoration.
-  const inputs = Array.isArray(row.inputs) ? row.inputs.filter((x) => typeof x === "string" && x.trim()) : [];
-  return [
-    ``,
-    `THIS CARD is plan task \`${row.id}\` of \`${change}\` (kind=${row.kind}); it is ONE card of a per-task plan, not the whole change.`,
-    `Your acceptance for this card: ${acceptance.join(", ") || "(none declared)"} — the gate evaluates exactly these; a tasks.md tick is NOT a pass.`,
-    ...(inputs.length ? [`READ THESE FIRST (input evidence, then judge independently): ${inputs.map((x) => `\`${x}\``).join(", ")}`] : []),
-    `The plan file is ${openspecRoot}/changes/${change}/tasks.yaml (read it for the other tasks' boundaries).`,
-  ];
-}
 
 // The prompt a worker gets for one change: enough to read the spec and do the
 // work, with the standing discipline (no build, CI is the judge, own files only)
@@ -5483,34 +5521,15 @@ function verifierPromptFor(change, openspecRoot, { note = null, repo = null, row
 // VERDICT, not code: it reads the diff, walks the delta spec's Scenarios, and
 // either passes (with evidence) or blocks (with non-empty reasons). Writing
 // feature code here would destroy the independence the review stage exists for.
-function reviewerPromptFor(change, openspecRoot, { note = null, row = null, dbPath = null, taskId = null } = {}) {
-  // F21: the ledger verb is the ONLY writer admit reads. Without this line the
-  // reviewer wrote notes/ (zero weight — `latestReviewFor` reads wave_reviews),
-  // the card settled ready, and `:review` answered "missing" forever (measured
-  // on backlog-1797027332654-xqum9l, 2.1 review card).
-  const reviewTaskId = row?.taskId ?? taskId ?? "<本卡任务 id（tide list 里这张卡的 id）>";
-  const dbFlag = dbPath ? ` --db ${shellQuoteWord(path.resolve(dbPath))}` : "";
-  const inputs = Array.isArray(row?.inputs) ? row.inputs.filter((x) => typeof x === "string" && x.trim()) : [];
-  return [
-    `REVIEW OpenSpec change \`${change}\` in this working tree. You are the tide REVIEWER role: your job is the verdict, NOT implementation.`,
-    `Read ${openspecRoot}/changes/${change}/{proposal,design,tasks,specs} first — the delta Scenarios are the contract you judge against.`,
-    ...(inputs.length ? [`Input evidence to CONSUME, then judge independently (do not just endorse it): ${inputs.map((x) => `\`${x}\``).join(", ")}`] : []),
-    ...rowLines(change, openspecRoot, row),
-    ...(note ? [``, `Operator note (constraints for THIS run — obey it):`, note] : []),
-    ``,
-    `Your fixed actions (report real outputs, never fabricate):`,
-    `- 逐条对拍：把 specs/<capability>/spec.md 的 Requirement/Scenario 与 \`git diff\` 的实际改动逐条对上；只认 diff 与测试输出，不认实施者的口述总结。`,
-    `- 复核四约束：只改点名文件 / 未跑全量测试 / 未合并 main / 未 commit。越界要作为 block 的证据点名 文件:行号。`,
-    `- 跑 tasks.md 声明的单文件测试（node --test <file>），把失败断言原文贴进 reasons。`,
-    `- 给一个 verdict：PASS（带证据指针）或 BLOCK（reasons 非空，逐条带 文件:行号 或 复跑命令）。`,
-    `- FINAL STEP（不落台账 = 这一轮没交卷）：\`tide review-state ${reviewTaskId} --verdict pass --reasons "..."${dbFlag}\`；判不过就把 --verdict pass 换成 --verdict fail（台账落成 block，reasons 必须非空，逐条 文件:行号 或复跑命令）。notes/ 文件对 admit 零权重——admit 只读 wave_reviews 行。退出码 0=pass 已落 / 1=打回已落 / 2=没写成（用法错或台账读不到）——2 不是结论、更不是通过，要在报告里原样说明。`,
-    ``,
-    `Hard rules:`,
-    `- Do NOT edit feature code and do NOT tick checkboxes; a notes/ file is the only thing you may add.`,
-    `- Do NOT git commit; tide settles the turn.`,
-    `- A block without reasons is refused by the ledger (\`recordReview\`) — say why, with the pointer.`,
-    `- If you need a scratch copy of the ledger for a destructive experiment, create it under \`$TMPDIR\` with \`mktemp\` and DELETE it in the same turn (measured 2026-12-14: review rounds left 20+ × 176MB copies of tide.db in /tmp — 4GB/day of disk churn).`,
-  ].join("\n");
+
+// 判官卡（combined / review / verify）提示词统一入口：cardWaveId 是这张卡被派发
+// 进入的 wave——判词页路径必须与卡片落账的 wave 一致（add-tide-memory-domains 1.3）。
+// 非判官卡（implement 等）返回 null，调用方走各自岗位提示词。
+function judgePromptForSpec(change, openspecRoot, spec, { note = null, dbPath = null, cardWaveId = null } = {}) {
+  if (spec.combined) return combinedJudgePromptOf(change, openspecRoot, { note, row: spec, dbPath, wave: cardWaveId });
+  if (spec.kind === "review") return reviewerPromptFor(change, openspecRoot, { note, row: spec, dbPath, wave: cardWaveId });
+  if (spec.kind === "verify") return verifierPromptFor(change, openspecRoot, { note, row: spec, dbPath });
+  return null;
 }
 
 // ── steward 探针的三个旋钮（tide-steward-agent-execution 1.1）────────────────
@@ -5913,21 +5932,13 @@ for (const change of changeList) {
         // 调度回合只替换【实施卡】的提示词（产物是计划文件，不是代码）；review/
         // verify 卡仍按 kind 拿本岗判官提示词——与 verifier/steward 回合同形，
         // 角色只改本岗那一面，不吞掉别的岗的判据。
-        prompt = spec.combined
-          ? combinedJudgePromptOf(change, openspecRoot, { note, row: spec, dbPath })
-          : spec.kind === "review"
-            ? reviewerPromptFor(change, openspecRoot, { note, row: spec, dbPath })
-            : spec.kind === "verify"
-              ? verifierPromptFor(change, openspecRoot, { note, row: spec, dbPath })
-              : dispatcherPromptFor(change, openspecRoot, { note, planPath: process.env.TIDE_SCHEDULE_PLAN ?? null, dbPath });
-      } else if (spec.combined) {
-        prompt = combinedJudgePromptOf(change, openspecRoot, { note, row: spec, dbPath });
-      } else if (spec.kind === "review") {
-        prompt = reviewerPromptFor(change, openspecRoot, { note, row: spec, dbPath });
-      } else if (spec.kind === "verify") {
-        prompt = verifierPromptFor(change, openspecRoot, { note, row: spec, dbPath });
+        prompt =
+          judgePromptForSpec(change, openspecRoot, spec, { note, dbPath, cardWaveId }) ??
+          dispatcherPromptFor(change, openspecRoot, { note, planPath: process.env.TIDE_SCHEDULE_PLAN ?? null, dbPath });
       } else {
-        prompt = promptFor(change, openspecRoot, { envGated: envGatedRows, note, subagents: harnessConfig?.subagents ?? "prefer", row: spec });
+        prompt =
+          judgePromptForSpec(change, openspecRoot, spec, { note, dbPath, cardWaveId }) ??
+          promptFor(change, openspecRoot, { envGated: envGatedRows, note, subagents: harnessConfig?.subagents ?? "prefer", row: spec });
       }
       // 先验注入（tide-card-context-priming）：从事实树/文档库检索相关条目拼进 prompt；
       // 库缺位时具名日志并跳过（不阻断派发）；TIDE_CONTEXT_PRIMING=0 时字节等价回滚。
@@ -6276,7 +6287,7 @@ for (const change of changeList) {
         const slotAcceptance = [{ id: `${slot.suffix}-verdict`, kind: "file-contains", target: notePath, expect: LEGACY_PLACEHOLDER_VERDICT_EXPECT }];
         const slotPrompt = [
           slot.kind === "review"
-            ? reviewerPromptFor(change, openspecRoot, { note: arg("note", null), dbPath, taskId: slot.taskId })
+            ? reviewerPromptFor(change, openspecRoot, { note: arg("note", null), dbPath, taskId: slot.taskId, wave: wave.waveId })
             : verifierPromptFor(change, openspecRoot, { note: arg("note", null), repo: repoRoot, dbPath, taskId: slot.taskId }),
           ``,
           `This card IS the ${slot.kind.toUpperCase()} stage of a legacy change (no tasks.yaml — merge-steward-lane 5.1): 本 change 没有 plan 卡，这一张就是它的 ${slot.kind} 行。`,
