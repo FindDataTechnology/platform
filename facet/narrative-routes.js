@@ -20,6 +20,7 @@ import {
   WorkNarrativeError,
 } from "../lib/work-narrative.js";
 import { createWorkNarrativeStore } from "../lib/work-narrative-store.js";
+import { createCollabStandardsStore } from "../lib/collab-standards-store.js";
 import { syncWorkNarratives } from "../lib/work-narrative-projectors.js";
 import { runProjectionTick } from "../lib/work-narrative-projection-runner.js";
 import { loadNarrativeContext } from "../lib/work-narrative-context.js";
@@ -92,6 +93,7 @@ export function registerWorkNarrativeRoutes(
   {
     resolveUser,
     createStore = () => createWorkNarrativeStore({ env: process.env }),
+    createStandardsStore = () => createCollabStandardsStore({ env: process.env }),
     syncFn = syncWorkNarratives,
     env = process.env,
     now = () => Date.now(),
@@ -152,6 +154,7 @@ export function registerWorkNarrativeRoutes(
     if (!user) return;
     try {
       const kind = typeof req.query?.kind === "string" && req.query.kind.trim() && req.query.kind !== "all" ? req.query.kind.trim() : null;
+      const excludeKind = typeof req.query?.excludeKind === "string" && req.query.excludeKind.trim() && req.query.excludeKind !== "all" ? req.query.excludeKind.trim() : null;
       const status = typeof req.query?.status === "string" && req.query.status.trim() && req.query.status !== "all" ? req.query.status.trim() : null;
       const space = typeof req.query?.space === "string" && req.query.space.trim() ? req.query.space.trim() : null;
       const q = typeof req.query?.q === "string" && req.query.q.trim() ? req.query.q.trim() : null;
@@ -159,7 +162,9 @@ export function registerWorkNarrativeRoutes(
       const limit = Math.min(500, Math.max(1, Number(req.query?.limit) || 100));
       const reader = user.email || user.id || "owner@local";
       const payload = await withStore(async (store) => {
-        const narratives = await store.listNarratives({ kind, status, space, q, unreadOnly, reader, limit });
+        const filters = { kind, status, space, q, unreadOnly, reader, limit };
+        if (excludeKind) filters.excludeKind = excludeKind;
+        const narratives = await store.listNarratives(filters);
         const facets = await store.narrativeFacets({ reader });
         return { narratives, facets };
       });
@@ -362,18 +367,31 @@ export function registerWorkNarrativeRoutes(
       const narrativeId = String(req.params?.id ?? "").trim();
       const format = String(req.query?.format ?? "json").toLowerCase();
       const tokenBudgetRaw = req.query?.tokenBudget ?? req.query?.token_budget ?? null;
-      const payload = await withStore(async (store) =>
-        loadNarrativeContext({
-          store,
-          narrativeId,
-          role: req.query?.role ?? null,
-          harness: req.query?.harness ?? null,
-          tokenBudget: tokenBudgetRaw === null || tokenBudgetRaw === "" ? undefined : Number(tokenBudgetRaw),
-          profileId: req.query?.profileId ?? req.query?.profile_id ?? null,
-          profileVersion: req.query?.profileVersion ?? req.query?.profile_version ?? null,
-          tenantId: req.query?.tenantId ?? req.query?.tenant_id ?? null,
-        }),
-      );
+      const payload = await withStore(async (store) => {
+        let standardsStore = null;
+        try {
+          standardsStore = createStandardsStore();
+        } catch {
+          standardsStore = null;
+        }
+        try {
+          return await loadNarrativeContext({
+            store,
+            standardsStore,
+            narrativeId,
+            role: req.query?.role ?? null,
+            harness: req.query?.harness ?? null,
+            tokenBudget: tokenBudgetRaw === null || tokenBudgetRaw === "" ? undefined : Number(tokenBudgetRaw),
+            profileId: req.query?.profileId ?? req.query?.profile_id ?? null,
+            profileVersion: req.query?.profileVersion ?? req.query?.profile_version ?? null,
+            tenantId: req.query?.tenantId ?? req.query?.tenant_id ?? null,
+          });
+        } finally {
+          try {
+            await standardsStore?.close?.();
+          } catch { /* best-effort close */ }
+        }
+      });
       if (format === "md" || format === "markdown") {
         res.setHeader("Content-Type", "text/markdown; charset=utf-8");
         res.setHeader("Content-Disposition", `inline; filename="narrative-context-${narrativeId.replace(/[^A-Za-z0-9._-]+/g, "_")}.md"`);

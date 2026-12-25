@@ -214,7 +214,10 @@ while true; do
   # 目录 → facet-observability-metrics 的 lane 树被当「change gone」删掉，正在跑的 steward
   # 回合 spawn facet chat cwd 不存在 → ENOENT。改从泵树（$REPO，12 分钟内同步 gitee/main）跑，
   # 且脚本自身已改为以 gitee/main 的树判定活跃/归档。
-  maint_run worktreegc "cd \"\$REPO\" && node scripts/tide-worktree-gc.mjs --apply >> /tmp/tide-worktree-gc.log 2>&1" 3600
+  # tide-worktree-ownership 1.4（2026-12-26）：drive 工作树不再由旧 GC 按名字/分支批删；
+  # 只回收登记表里 retire_requested 且所有权/合入/台账/进程/静默期/归档全过的 managed 树。
+  # 旧 GC 保留其余纯函数与下面 zombie-only 坏树清理。
+  maint_run worktreegc "cd \"\$REPO\" && node scripts/tide-worktree-maintenance.mjs --apply >> /tmp/tide-worktree-maintenance.log 2>&1" 3600
   # quarantine 坏树回收（2026-12-22 巡检实测 25 个 /tmp/zombie-wt-* 堆到 3.5G，从未有 janitor）。
   # 只删命名匹配、≥30 分钟、且没有任何活进程 cwd 在里面的目录；每 10 分钟一次。
   maint_run zombiegc "cd \"\$REPO\" && node scripts/tide-worktree-gc.mjs --zombie-only --apply >> /tmp/tide-zombie-gc.log 2>&1" 600

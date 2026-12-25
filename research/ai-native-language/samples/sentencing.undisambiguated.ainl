@@ -1,0 +1,8 @@
+# 来源：量刑档位解释原文片段（“判处三年以上十年以下有期徒刑”）；未声明边界口径且把方言构造/概念写进内核层。
+clause sentencing.range
+  dialect legal.sentencing_tier
+  text "量刑档位：判处三年以上十年以下有期徒刑"
+  modality obligation
+  bound unspecified
+  threshold 3
+end

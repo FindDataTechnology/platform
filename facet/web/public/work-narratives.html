@@ -43,6 +43,7 @@
     .kind.change { background: #ecfdf3; color: #087443; border-color: #cdeedd; }
     .kind.work { background: #fef7ec; color: #a15c07; border-color: #f6e1bd; }
     .kind.fleet_duty { background: #f4f0ff; color: #6941c6; border-color: #e4d7ff; }
+    .kind.standard { background: #fff1f3; color: #b42318; border-color: #fbd5d9; }
     .status-active { background: #eff8ff; color: #175cd3; border-color: #d1e9ff; }
     .status-paused, .status-unknown { background: #f2f4f7; color: #475467; border-color: #e4e7ec; }
     .status-blocked { background: var(--err-bg); color: var(--err); border-color: #f6c9c5; }
@@ -107,11 +108,13 @@
     <section class="panel">
       <div class="filters">
         <select id="f-kind">
+          <option value="non_standard" selected>工作叙事（不含标准）</option>
           <option value="all">全部类型</option>
           <option value="goal">目标 Goal Loop</option>
           <option value="change">Tide Change</option>
           <option value="work">Facet Work</option>
           <option value="fleet_duty">Fleet 值守</option>
+          <option value="standard">长期标准</option>
         </select>
         <select id="f-status">
           <option value="all">全部状态</option>
@@ -139,7 +142,7 @@
     const $ = (id) => document.getElementById(id);
     const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const STATUS = { active: "进行中", paused: "已暂停", blocked: "受阻", completed: "已完成", archived: "已归档", unknown: "未知" };
-    const KIND = { goal: "目标", change: "变更", work: "工作", fleet_duty: "值守" };
+    const KIND = { goal: "目标", change: "变更", work: "工作", fleet_duty: "值守", standard: "标准" };
     const fmtTime = (ms) => { if (!ms) return "—"; const d = new Date(Number(ms)); if (Number.isNaN(d.getTime())) return "—"; return d.toLocaleString("zh-CN", { hour12: false, month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }); };
     let toastTimer = null;
     function toast(msg) { const el = $("toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 3200); }
@@ -207,7 +210,9 @@
     }
     function filterQuery() {
       const p = new URLSearchParams();
-      const kind = $("f-kind").value; if (kind !== "all") p.set("kind", kind);
+      const kind = $("f-kind").value;
+      if (kind === "non_standard") p.set("excludeKind", "standard");
+      else if (kind !== "all") p.set("kind", kind);
       const status = $("f-status").value; if (status !== "all") p.set("status", status);
       const q = $("f-q").value.trim(); if (q) p.set("q", q);
       if ($("f-unread").checked) p.set("unread", "1");

@@ -215,74 +215,15 @@ function main() {
     for (const s of z.skipped) console.log(`  skip: ${s}`);
     return 0;
   }
-  const porcelain = sh("git", ["-C", REPO, "worktree", "list", "--porcelain"]);
-  if (porcelain === null) {
-    console.error("tide-worktree-gc: git worktree list unreadable — 判不出");
-    return 2;
-  }
-  const wts = parseWorktrees(porcelain).filter((e) => (e.branch ?? "").startsWith("drive/"));
-
-  // macOS 的 pgrep -af 只输出 PID（-a 是 ancestors，不是 full args），
-  // 旧实现解析不到 --changes → liveChanges 恒空 → 磁盘超阈值时把正在跑的
-  // 车道 worktree 当「change gone」强删（2026-12-23 11:45/12:45 两次腰斩
-  // facet-work-runtime lane）。用 ps -eo args= 拿完整命令行，跨平台稳定。
-  const ps = sh("ps", ["-eo", "args="]) ?? "";
-  const liveChanges = parseLiveChangesFromPs(ps);
-  const { activeChanges, archivedChanges } = changeSetsFromRef("gitee/main", { repo: REPO });
-  const inMain = (p) => spawnSync("git", ["-C", REPO, "cat-file", "-e", `gitee/main:${p}`], { stdio: "ignore" }).status === 0;
-
-  const plan = [];
-  for (const e of wts) {
-    let dirtyPaths = [];
-    const st = sh("git", ["-C", e.wt, "status", "--porcelain"]);
-    if (st !== null) {
-      dirtyPaths = st.split("\n").map((l) => l.trim()).filter(Boolean)
-        .map((l) => (l.includes(" -> ") ? l.split(" -> ").pop() : l.slice(3).trim()))
-        .filter((p) => p && !/facet-acp-sessions|llm-guard-cache/.test(p));
-    }
-    const d = reclaimDecision({ branch: e.branch, archivedChanges, activeChanges, liveChanges, dirtyPaths, inMain });
-    if (d.ok) plan.push({ wt: e.wt, why: d.why });
-  }
-
-  const belowThreshold = used < threshold;
+  // tide-worktree-ownership 1.4：普通 GC 不再扫描/删除 drive worktree（按名字或分支
+  // 猜所有权会误删未收集产物/活跃任务树）。托管树只能走 tide-worktree-maintenance.mjs
+  // 的 retire_requested + 所有权/合入/台账/进程/静默期/归档全过闸门。这里明确拒绝执行。
+  const retiredMsg = "tide-worktree-gc: drive worktree GC 已退役——只读拒绝，不再删除任何 drive worktree；请走 scripts/tide-worktree-maintenance.mjs（--retire/--apply，登记表 + retire_requested + archive + events.jsonl）";
   if (asJson) {
-    console.log(JSON.stringify({ usedPercent: used, threshold, belowThreshold, candidates: plan, applied: [] }, null, 1));
-    return belowThreshold ? 0 : (plan.length ? 0 : 1);
-  }
-  console.log(`tide-worktree-gc: 本机磁盘 ${used}%（阈值 ${threshold}%），drive worktree ${wts.length} 个，安全回收候选 ${plan.length} 个`);
-  if (belowThreshold) {
-    console.log("  水位低于阈值——只报告不动手（GC 只在 ≥ 阈值时执行）");
+    console.log(JSON.stringify({ usedPercent: used, threshold, mode: "retired", refused: true, candidates: [], applied: [] }, null, 1));
     return 0;
   }
-  const applied = [];
-  for (const p of plan) {
-    if (apply) {
-      // Uncollected files: commit them to a wip branch INSIDE the worktree
-      // first (never lose a delivery), then the removal below is safe.
-      if (Array.isArray(p.archive) && p.archive.length) {
-        const wip = `wip/gc-${path.basename(p.wt)}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}`;
-        try {
-          execFileSync("git", ["-C", p.wt, "add", "-A"], { stdio: "ignore", timeout: 120_000 });
-          execFileSync("git", ["-C", p.wt, "-c", "user.name=tide-gc", "-c", "user.email=gc@local", "-c", "commit.gpgsign=false",
-            "commit", "-q", "--no-verify", "-m", `wip(gc): uncollected files before worktree reclaim (${p.archive.length} paths)`], { stdio: "ignore", timeout: 120_000 });
-          execFileSync("git", ["-C", p.wt, "branch", "-f", wip, "HEAD"], { stdio: "ignore", timeout: 30_000 });
-        } catch (e) {
-          console.error(`  ✗ ${path.basename(p.wt)}: wip 存档失败，跳过回收 — ${String(e?.message ?? e).split("\n")[0]}`);
-          continue;
-        }
-      }
-      const r = spawnSync("git", ["-C", REPO, "worktree", "remove", "--force", p.wt], { encoding: "utf8", timeout: 120_000 });
-      if (r.status === 0) { applied.push(p.wt); continue; }
-      console.error(`  ✗ ${path.basename(p.wt)}: remove failed — ${(r.stderr ?? "").trim().split("\n")[0]}`);
-    } else {
-      console.log(`  (dry) ${path.basename(p.wt)} — ${p.why}`);
-    }
-  }
-  if (apply) console.log(`  已回收 ${applied.length} 个`);
-  if (plan.length === 0) {
-    console.log("  超阈值但无可安全回收——需要人工看（未收集产物或全部活 change）");
-    return 1;
-  }
+  console.log(retiredMsg);
   return 0;
 }
 

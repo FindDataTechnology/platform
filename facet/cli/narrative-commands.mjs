@@ -20,6 +20,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createWorkNarrativeStore } from "../../lib/work-narrative-store.js";
+import { createCollabStandardsStore } from "../../lib/collab-standards-store.js";
 import { syncWorkNarratives } from "../../lib/work-narrative-projectors.js";
 import { runProjectionTick } from "../../lib/work-narrative-projection-runner.js";
 import { loadNarrativeContext } from "../../lib/work-narrative-context.js";
@@ -33,7 +34,7 @@ import {
 export const NARRATIVE_USAGE = [
   "usage: facet narrative <list|show|sync|read|digest|export|context|projection> [options]",
   "",
-  "  list [--kind goal|change|work|fleet_duty] [--status ...] [--space <s>] [--q <text>] [--unread] [--limit N]",
+  "  list [--kind goal|change|work|fleet_duty|standard] [--status ...] [--space <s>] [--q <text>] [--unread] [--limit N]",
   "  show --id <narrativeId>",
   "  sync [--goal <id>] [--change <id,id>] [--repo <dir>] [--work-url <pg-url>]",
   "       [--fleet-dir <dir>] [--no-topics] [--no-goals] [--no-changes] [--no-work] [--no-fleet]",
@@ -245,16 +246,30 @@ export async function narrativeMain(argv = [], deps = {}) {
         }
         tokenBudget = n;
       }
-      const upload = await loadNarrativeContext({
-        store,
-        narrativeId: id,
-        role: flags.role ?? null,
-        harness: flags.harness ?? null,
-        tokenBudget,
-        profileId: flags["profile-id"] ?? null,
-        profileVersion: flags["profile-version"] ?? null,
-        tenantId: flags["tenant-id"] ?? null,
-      });
+      let standardsStore = null;
+      try {
+        standardsStore = deps.standardsStore ?? createCollabStandardsStore({ url: flags.url ?? null, env: process.env });
+      } catch {
+        standardsStore = null;
+      }
+      let upload;
+      try {
+        upload = await loadNarrativeContext({
+          store,
+          standardsStore,
+          narrativeId: id,
+          role: flags.role ?? null,
+          harness: flags.harness ?? null,
+          tokenBudget,
+          profileId: flags["profile-id"] ?? null,
+          profileVersion: flags["profile-version"] ?? null,
+          tenantId: flags["tenant-id"] ?? null,
+        });
+      } finally {
+        try {
+          if (standardsStore && standardsStore !== deps.standardsStore) await standardsStore.close?.();
+        } catch { /* best-effort close */ }
+      }
       const format = String(flags.format ?? "json").toLowerCase();
       if (format === "md" || format === "markdown") {
         log(upload.markdown);

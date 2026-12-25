@@ -62,9 +62,16 @@ export interface PickedFile {
   mimeType?: string;
 }
 
+// Read the env var through a literal `process.env.EXPO_PUBLIC_*` expression:
+// babel-preset-expo only statically inlines that exact shape at bundle time.
+// Going through a default parameter (`env.EXPO_PUBLIC_E2E_ATTACHMENT`) left a
+// runtime lookup that is always empty in a Release bundle, so run 51855966853
+// opened the Android system chooser instead of the fixture seam.
+const INLINED_E2E_ATTACHMENT = process.env.EXPO_PUBLIC_E2E_ATTACHMENT;
+
 /** The e2e fixture path, or null in any normal build. */
-export function e2eAttachmentPath(env: Record<string, string | undefined> = process.env): string | null {
-  const raw = String(env.EXPO_PUBLIC_E2E_ATTACHMENT ?? "").trim();
+export function e2eAttachmentPath(env?: Record<string, string | undefined>): string | null {
+  const raw = String((env ? env.EXPO_PUBLIC_E2E_ATTACHMENT : INLINED_E2E_ATTACHMENT) ?? "").trim();
   return raw || null;
 }
 

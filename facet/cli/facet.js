@@ -8710,6 +8710,13 @@ if (isMain) {
       const code = await narrativeMain(rawArgs.slice(1));
       process.exit(code);
     }
+    // `facet standards <list|show|refresh|revisions|propose|approve|reject>` —
+    // 长期标准目录与修订审批（collab-standards/1）。早期拦截。
+    if (rawArgs[0] === "standards") {
+      const { standardsMain } = await import("./collab-standards-commands.mjs");
+      const code = await standardsMain(rawArgs.slice(1));
+      process.exit(code);
+    }
     // `facet task <list|show|ask|cancel>` — 与看板同源的台账命令族
     // （openspec: facet-task-dashboard-interaction 1.2）。实现在
     // task-commands.mjs，四动词与看板同一台账读面；这里的拦截只做参数整形，
