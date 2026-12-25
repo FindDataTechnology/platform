@@ -12,18 +12,29 @@
 //
 //   facet capability resolve --goal "<text>" [--role <r>] [--require <id,id>]
 //          [--max-tokens N] [--max-optional N] [--allow-permission <a,b>]*
-//          [--allow-all-permissions] [--packs-dir <dir>]
+//          [--allow-all-permissions] [--principal <kind:id> --rbac-policies <file>]
+//          [--packs-dir <dir>]
 //       Assemble a capability-set/1 snapshot for the goal: required (explicit
 //       --require ∪ role atoms ∪ dependency closure) + ranked optional within
 //       the token budget and optional cap + deferred one-line pointers +
 //       excluded (permission). Permissions are fail-closed: no grant, no atom
-//       that declares permissions. Output is one JSON object per line; errors
-//       are structured JSON on stderr ({ok:false,error:{code,message,details?}}).
+//       that declares permissions. Grants come from --allow-permission flags
+//       and/or the agent RBAC decision point (--principal + --rbac-policies:
+//       each catalog permission is decided as action "call" on resource
+//       "capability:<permission>" with defaultEffect "deny"; decisions are
+//       reported as permissionDecisions[]). Output is one JSON object per
+//       line; errors are structured JSON on stderr ({ok:false,error:{code,message,details?}}).
 
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { catalogFromPacksDir } from "../../lib/capability-catalog.js";
+import {
+  normalizeRbacPolicies,
+  parsePrincipalSpec,
+  permissionsFromCatalog,
+  rbacPermissionDecisions,
+} from "../../lib/capability-permissions.js";
 import { resolveCapabilitySet } from "../../packages/facet-kernel/src/capability-assembly.js";
 
 export const CAPABILITY_USAGE = [
@@ -32,10 +43,12 @@ export const CAPABILITY_USAGE = [
   "  catalog [--packs-dir <dir>] [--pack <id>] [--json]",
   "  resolve --goal <text> [--role <r>] [--require <id,id>] [--max-tokens N]",
   "          [--max-optional N] [--allow-permission <a,b>]... [--allow-all-permissions]",
-  "          [--packs-dir <dir>] [--json]",
+  "          [--principal <kind:id> --rbac-policies <file>] [--packs-dir <dir>] [--json]",
   "",
   "common options: --packs-dir <dir>   pack directory (default: repo packs/ or FACET_PACKS_DIR)",
   "                --json              accepted explicitly (output is JSON by default)",
+  "rbac options:   --principal <kind:id>      ask the agent RBAC decision point for declared permissions",
+  "                --rbac-policies <file>    JSON policies ([...] or {policies:[...]}); needs --principal",
 ].join("\n");
 
 const BOOLEAN_FLAGS = new Set(["json", "help", "allow-all-permissions"]);
@@ -127,6 +140,64 @@ function positiveIntFlag(flags, name) {
   return n;
 }
 
+function readPoliciesJson(filePath) {
+  let text;
+  try {
+    text = fs.readFileSync(filePath, "utf8");
+  } catch (err) {
+    throw Object.assign(new Error(`cannot read rbac policies file '${filePath}': ${err?.code ?? err?.message ?? err}`), {
+      code: "INVALID_POLICY",
+      details: { file: filePath },
+    });
+  }
+  try {
+    return JSON.parse(text);
+  } catch (err) {
+    throw Object.assign(new Error(`rbac policies file '${filePath}' is not valid JSON: ${err?.message || err}`), {
+      code: "INVALID_POLICY",
+      details: { file: filePath },
+    });
+  }
+}
+
+/**
+ * Permission grants for one resolve: static --allow-permission flags (and
+ * --allow-all-permissions) unioned with grants from the agent RBAC decision
+ * point when --principal + --rbac-policies are given. Both RBAC flags must be
+ * given together; a missing flag is a USAGE error, an unreadable/invalid policy
+ * document is INVALID_POLICY — never silently treated as "no permissions".
+ * Returns `{permissions, permissionDecisions|null}`.
+ */
+export function resolvePermissionFlags(flags, atoms) {
+  const base = Array.isArray(flags["allow-permission"]) ? flags["allow-permission"] : [];
+  const permissions = [...base];
+  if (flags["allow-all-permissions"] === true) permissions.push("*");
+  const hasPrincipal = flags.principal !== undefined;
+  const hasPolicies = flags["rbac-policies"] !== undefined;
+  if (!hasPrincipal && !hasPolicies) return { permissions, permissionDecisions: null };
+  if (hasPrincipal !== hasPolicies) throw usageError("--principal <kind:id> and --rbac-policies <file> must be given together");
+  if (typeof flags.principal !== "string" || !flags.principal.trim()) throw usageError("--principal needs <kind:id>");
+  if (typeof flags["rbac-policies"] !== "string" || !flags["rbac-policies"].trim()) throw usageError("--rbac-policies needs <file>");
+  const principal = parsePrincipalSpec(flags.principal);
+  const policiesFile = path.resolve(flags["rbac-policies"]);
+  const normalized = normalizeRbacPolicies(readPoliciesJson(policiesFile));
+  if (!normalized.ok) {
+    throw Object.assign(new Error(`invalid rbac policies: ${normalized.errors.join("; ")}`), {
+      code: "INVALID_POLICY",
+      details: { file: policiesFile, errors: normalized.errors },
+    });
+  }
+  const decided = rbacPermissionDecisions({
+    principal,
+    policies: normalized.policies,
+    permissions: permissionsFromCatalog(atoms),
+  });
+  return {
+    permissions: [...new Set([...permissions, ...decided.granted])],
+    permissionDecisions: decided.decisions,
+  };
+}
+
 function cmdCatalog({ flags, positional, deps }) {
   if (positional.length > 1) throw usageError(`catalog takes no positional arguments (got '${positional[1]}')`);
   const packsDir = flags["packs-dir"] ? path.resolve(String(flags["packs-dir"])) : defaultPacksDir(deps);
@@ -164,8 +235,7 @@ function cmdResolve({ flags, positional, deps }) {
   const packsDir = flags["packs-dir"] ? path.resolve(String(flags["packs-dir"])) : defaultPacksDir(deps);
   if (!packsDir) throw Object.assign(new Error("找不到 packs 目录——传 --packs-dir <dir> 或设 FACET_PACKS_DIR"), { code: "PACKS_DIR_NOT_FOUND" });
   const { atoms, skipped, packCount } = catalogFromPacksDir(packsDir);
-  const permissions = [...(flags["allow-permission"] ?? [])];
-  if (flags["allow-all-permissions"] === true) permissions.push("*");
+  const { permissions, permissionDecisions } = resolvePermissionFlags(flags, atoms);
   const role = typeof flags.role === "string" ? flags.role.trim() : null;
   const required = flags.require ?? [];
   const budget = {};
@@ -188,6 +258,7 @@ function cmdResolve({ flags, positional, deps }) {
       packs: packCount,
       skipped,
       capabilitySet,
+      ...(permissionDecisions ? { permissionDecisions } : {}),
     }),
   );
   return 0;

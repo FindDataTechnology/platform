@@ -20,8 +20,11 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { catalogFromPacksDir } from "../../lib/capability-catalog.js";
+import { resolveCapabilitySet } from "../../packages/facet-kernel/src/capability-assembly.js";
 import { createWorkEngine, createSessionHarnessExecutor, workError } from "../../packages/facet-kernel/src/work.js";
 import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
+import { defaultPacksDir, resolvePermissionFlags } from "./capability-commands.mjs";
 import {
   detectWorkHarnessAvailability,
   openWorkHarnessSession,
@@ -34,6 +37,11 @@ export const WORK_USAGE = [
   "usage: facet work <declare|list|show|ledger|nodes|pause|resume|run-now|cancel|tick|up> [options]",
   "",
   "  declare --card <path|json> [--now <iso|ms>]",
+  "          [--goal <text>] [--role <r>] [--require <id,id>] [--max-tokens N]",
+  "          [--max-optional N] [--allow-permission <a,b>] [--allow-all-permissions]",
+  "          [--principal <kind:id> --rbac-policies <file>] [--packs-dir <dir>]",
+  "          (--goal assembles a capability-set/1 snapshot for the card before",
+  "           declare; a card that already carries capabilitySet is refused.)",
   "  list",
   "  show <id>",
   "  ledger [--task <id>]",
@@ -53,7 +61,7 @@ export const WORK_USAGE = [
   "                --projects '<json id→path>'              projects hosted here (env FACET_WORK_PROJECTS)",
 ].join("\n");
 
-const BOOLEAN_FLAGS = new Set(["json", "once", "help"]);
+const BOOLEAN_FLAGS = new Set(["json", "once", "help", "allow-all-permissions"]);
 
 function parseWorkArgs(argv) {
   const flags = {};
@@ -273,15 +281,122 @@ function resolveTickNow(flags, deps, ctx) {
 
 async function cmdDeclare({ flags, deps = {} }) {
   const card = readCardArg(typeof flags.card === "string" ? flags.card : null);
+  const assembled = assembleCapabilityFromFlags(flags, deps);
+  if (assembled) {
+    if (card && typeof card === "object" && card.capabilitySet !== undefined) {
+      throw usageError("card already carries capabilitySet and --goal was given — refusing to overwrite the snapshot");
+    }
+    card.capabilitySet = assembled.capabilitySet;
+  }
   const now = resolveNow(flags, deps);
   const ctx = await buildContext({ flags, deps });
   try {
     const task = ctx.engine.declare(card, { now });
-    emit(deps, { ok: true, root: ctx.root, space: ctx.space, backend: ctx.backend, task });
+    emit(deps, {
+      ok: true,
+      root: ctx.root,
+      space: ctx.space,
+      backend: ctx.backend,
+      task,
+      ...(assembled
+        ? {
+            capabilitySet: {
+              digest: assembled.capabilitySet.digest,
+              goal: assembled.capabilitySet.goal,
+              packsDir: assembled.packsDir,
+              packs: assembled.packs,
+            },
+            ...(assembled.permissionDecisions ? { permissionDecisions: assembled.permissionDecisions } : {}),
+          }
+        : {}),
+    });
     return 0;
   } finally {
     ctx.store.close();
   }
+}
+
+// Every declare flag that only makes sense together with `--goal`.
+const AUTO_DECLARE_FLAGS = [
+  "goal",
+  "role",
+  "require",
+  "max-tokens",
+  "max-optional",
+  "allow-permission",
+  "allow-all-permissions",
+  "principal",
+  "rbac-policies",
+  "packs-dir",
+];
+
+function csvList(raw) {
+  if (raw === undefined || raw === null || raw === true || raw === "") return [];
+  const text = Array.isArray(raw) ? raw.join(",") : String(raw);
+  return [...new Set(text.split(",").map((item) => item.trim()).filter(Boolean))];
+}
+
+function autoIntFlag(flags, name) {
+  const raw = flags[name];
+  if (raw === undefined) return undefined;
+  if (raw === true) throw usageError(`--${name} needs a positive integer`);
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0 || Math.floor(n) !== n) throw usageError(`--${name} needs a positive integer (got '${raw}')`);
+  return n;
+}
+
+/**
+ * `facet work declare --goal <text>`: assemble a capability-set/1 snapshot from
+ * the unified pack catalog for the card about to be declared. Returns null when
+ * no auto-assembly flag was given (hand-written cards keep working unchanged).
+ * Any flag that needs --goal without it is a USAGE error; resolve failures
+ * (empty catalog → INVALID_CATALOG, budget → CAPABILITY_BUDGET_EXCEEDED,
+ * permission → PERMISSION_DENIED, bad principal/policy → USAGE/INVALID_POLICY)
+ * throw before anything is declared.
+ */
+function assembleCapabilityFromFlags(flags, deps = {}) {
+  const goal = typeof flags.goal === "string" ? flags.goal.trim() : "";
+  const anyFlag = AUTO_DECLARE_FLAGS.some((name) => flags[name] !== undefined);
+  if (!goal) {
+    if (flags.goal !== undefined) throw usageError("--goal needs a non-empty string");
+    if (anyFlag) {
+      throw usageError("--role/--require/--max-tokens/--max-optional/--allow-permission/--allow-all-permissions/--principal/--rbac-policies/--packs-dir need --goal");
+    }
+    return null;
+  }
+  if (flags.role === true) throw usageError("--role needs a value");
+  if (flags["packs-dir"] === true) throw usageError("--packs-dir needs a directory");
+  const packsDir = flags["packs-dir"] !== undefined ? path.resolve(String(flags["packs-dir"])) : defaultPacksDir(deps);
+  if (!packsDir) {
+    throw Object.assign(new Error("no packs directory found — pass --packs-dir <dir> or set FACET_PACKS_DIR"), { code: "PACKS_DIR_NOT_FOUND" });
+  }
+  if (!fs.existsSync(packsDir)) {
+    throw Object.assign(new Error(`packs directory does not exist: ${packsDir}`), { code: "INVALID_CATALOG", details: { packsDir } });
+  }
+  const { atoms, skipped, packCount } = catalogFromPacksDir(packsDir);
+  if (!Array.isArray(atoms) || atoms.length === 0) {
+    throw Object.assign(new Error(`capability catalog is empty (packsDir=${packsDir})`), { code: "INVALID_CATALOG", details: { packsDir, skipped } });
+  }
+  const normalizedFlags = {
+    ...flags,
+    "allow-permission": csvList(flags["allow-permission"]),
+  };
+  const { permissions, permissionDecisions } = resolvePermissionFlags(normalizedFlags, atoms);
+  const required = csvList(flags.require);
+  const budget = {};
+  const maxTokens = autoIntFlag(flags, "max-tokens");
+  if (maxTokens !== undefined) budget.maxTokens = maxTokens;
+  const maxOptional = autoIntFlag(flags, "max-optional");
+  const capabilitySet = resolveCapabilitySet({
+    goal,
+    role: typeof flags.role === "string" && flags.role.trim() ? flags.role.trim() : null,
+    catalog: atoms,
+    permissions,
+    budget,
+    required,
+    ...(maxOptional !== undefined ? { maxOptional } : {}),
+  });
+  return { capabilitySet, permissionDecisions, packsDir, packs: packCount };
 }
 
 async function cmdList({ flags, deps = {} }) {
