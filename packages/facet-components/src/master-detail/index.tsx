@@ -9,11 +9,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { Dialog } from "@base-ui/react/dialog";
 import { Button, IconButton } from "../internal/button";
-import { useFocusTrap, useMediaQuery } from "../internal/dom";
+import { useMediaQuery } from "../internal/dom";
 import { Icon } from "../internal/icons";
 import { MotionStyles, keyframe } from "../internal/motion";
-import { Portal } from "../internal/portal";
 import { cx, font, mergeStyle, radius, sp, v } from "../internal/theme";
 import type { DialogSize } from "../internal/types";
 import { DataTable, type DataTableProps } from "../data-table/index";
@@ -106,7 +106,6 @@ export function MasterDetail<T>({
   const [formMode, setFormMode] = useState<"create" | "edit" | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const drawerRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const rows = listConfig.data;
@@ -242,8 +241,6 @@ export function MasterDetail<T>({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [askDelete, closeDetail, confirmingDelete, formMode, openCreate, openEdit, selectedId, shortcuts]);
 
-  useFocusTrap(drawerRef, mode === "drawer" && selectedId !== null && formMode === null, closeDetail);
-
   const detailBody = selectedRow ? (
     detailContent ? (
       detailContent(selectedRow, { edit: openEdit, close: closeDetail })
@@ -360,29 +357,32 @@ export function MasterDetail<T>({
       {mode === "side" ? detailPanel : null}
 
       {mode === "drawer" && selectedId !== null ? (
-        <Portal>
-          <div
-            data-fc="md-drawer-overlay"
-            onMouseDown={(event) => {
-              if (event.target === event.currentTarget) closeDetail();
-            }}
-            style={{
-              position: "fixed",
-              inset: 0,
-              zIndex: v("z-drawer"),
-              background: v("color-overlay"),
-              display: "flex",
-              justifyContent: "flex-end",
-              animation: keyframe("fade-in"),
-            }}
-          >
-            <div
-              ref={drawerRef}
-              role="dialog"
-              aria-modal="true"
-              aria-label="详情"
-              tabIndex={-1}
+        <Dialog.Root
+          open
+          onOpenChange={(next) => {
+            if (!next) closeDetail();
+          }}
+          modal
+        >
+          <Dialog.Portal>
+            <Dialog.Backdrop
+              data-fc="md-drawer-overlay"
               style={{
+                position: "fixed",
+                inset: 0,
+                zIndex: v("z-drawer"),
+                background: v("color-overlay"),
+                animation: keyframe("fade-in"),
+              }}
+            />
+            <Dialog.Popup
+              aria-label="详情"
+              style={{
+                position: "fixed",
+                top: 0,
+                right: 0,
+                bottom: 0,
+                zIndex: v("z-drawer"),
                 width: `min(${drawerWidth ?? "var(--fc-md-drawer-width)"}, 100vw)`,
                 maxWidth: "100vw",
                 height: "100%",
@@ -395,9 +395,9 @@ export function MasterDetail<T>({
               }}
             >
               {detailPanel}
-            </div>
-          </div>
-        </Portal>
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
       ) : null}
 
       <FormDialog

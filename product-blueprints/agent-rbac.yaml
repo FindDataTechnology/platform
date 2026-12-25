@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 18
+version: 20
 updated: 2026-12-25
 
 vision: >-
@@ -594,6 +594,107 @@ user_stories:
         when: 跑 onboarding check
         then: "RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0，enforce 覆盖至少 10 个（含 file-service）"
 
+  - id: us-rbac-ecommerce-enforce
+    title: 电商店面 fd-erp-vertical-api storefront 复用 RBAC 代理切 enforce
+    as_a: r-owner
+    i_want: 在带商家令牌二次鉴权的电商店面路由上验证「只读 allow、未授权建券 403 且不落库、授权建券 201 落库」
+    so_that: 证明 RBAC 与业务鉴权两层正交，店面写接口不改业务代码即可 enforce
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 真实 fd-erp-vertical-api 上游（8130，租户 pilot_tenant，共享 PG erp_rbac_pilot，ERP_RETAIL_CHANNEL=storefront，ERP_MERCHANT_TOKEN=merchant-token）与 rbac-proxy 3209
+        when: 落库 173 条角色策略并保持 shadow 跑读写
+        then: "viewer GET /shop/pilot_tenant/products 200 allow；viewer POST merchant/coupons 201 + x-rbac-verdict=deny、x-rbac-mode=shadow 且上游券列表真实多出 SHADOWBLK；operator POST 201 allow（SHADOWOK）"
+      - id: A2
+        given: 清单切 mode/rollout.stage=enforce、identity.require=true
+        when: 跑授权读、未授权写、授权写、无凭证与撤销恢复
+        then: "viewer GET 200 allow；viewer POST 403 RBAC_DENIED 且上游券列表无 ENFBLK；operator POST 201 allow 且列表出现 ENFOK；无 RBAC 凭证 401；撤销 ecommerce-viewer-get-shop-tenant-products 下一 GET 403、恢复同 ID 下一 GET 200"
+      - id: A3
+        given: 全部 20 份服务清单
+        when: 跑 onboarding check
+        then: "RBAC_ONBOARDING_CHECK OK services=20 actions=1016 errors=0 warnings=0，enforce 覆盖至少 11 个（含 ecommerce）"
+
+  - id: us-rbac-open-data-control-enforce
+    title: open-data 控制面 scope 接口切 enforce
+    as_a: r-owner
+    i_want: 在带 SCOPE_API_TOKEN 的 scope 控制面上验证 viewer 读 allow、未授权建 scope 403 且不落库、授权建 scope 落库
+    so_that: 证明 RBAC 与业务 Bearer 鉴权正交，控制面写接口不改代码即可 enforce
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 真实 fd-open-data-mcp（8141，SQLite 57 表 + seed TEST_IND）与 rbac-proxy 3210
+        when: 落库 18 条角色策略并走 shadow → enforce
+        then: "shadow viewer POST 转发且 verdict=deny；enforce viewer GET 200、viewer POST 403 且列表无 enf-blk、operator POST 200 出现 enf-ok、无凭证 401、撤销即拒/恢复即放行"
+  - id: us-rbac-edu-lti-enforce
+    title: edu-lti LTI 入口路由切 enforce
+    as_a: r-owner
+    i_want: 在 LTI 登录/launch 路由上验证读 allow、viewer launch 403、operator 放行到上游校验
+    so_that: 证明 RBAC 入口层可覆盖 LTI 薄服务
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 真实 fd-industry-data edu_assembly.lti.app（8142）与 rbac-proxy 3211
+        when: 落库 7 条角色策略并走 shadow → enforce
+        then: "enforce viewer GET /lti/login 307、viewer POST /lti/launch 403、operator POST 放行上游 422 缺 id_token、无凭证 401、撤销即拒/恢复即放行；真实 IdP 登录闭环因无 JWKS 标注 BLOCKED(needs-environment)"
+  - id: us-rbac-wanxing-enforce
+    title: wanxing Express facade 切 enforce
+    as_a: r-owner
+    i_want: 在 Node/Express facade 上验证 status 读 allow、未授权控制台写 403、operator 越过 RBAC 到达上游身份闸
+    so_that: 证明 RBAC 代理对 Node 服务与 RBAC/业务双层鉴权同样成立
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 真实 fd-wanxing facade（8143，dummy 上游依赖 + WANXING_CONSOLE_TOKEN）与 rbac-proxy 3212
+        when: 落库 212 条角色策略并走 shadow → enforce
+        then: "enforce viewer GET status 200、viewer POST collections 403 RBAC_DENIED、operator POST 上游 403（缺 Logto 部署者身份）、无凭证 401、撤销即拒/恢复即放行；控制台写落库待 Logto 环境"
+  - id: us-rbac-paper-trading-enforce
+    title: paper-trading 账户接口切 enforce
+    as_a: r-owner
+    i_want: 在 JWT 鉴权的模拟交易账户服务上验证 viewer 读 allow、未授权建账户 403 且不落库、operator 建账户 201 落库
+    so_that: 证明 RBAC 与业务 JWT 正交，金融类写接口不改代码即可 enforce
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 真实 fd-paper-trading（8144，SQLite alembic 迁移 + pilot JWT）与 rbac-proxy 3213
+        when: 落库 102 条角色策略并走 shadow → enforce
+        then: "enforce viewer GET 200、viewer POST 403 且列表无 enf-blk、operator POST 201 列表 3 条含 enf-ok、无凭证 401、撤销即拒/恢复即放行"
+  - id: us-rbac-lex-enforce
+    title: lex 管理面套餐写接口切 enforce
+    as_a: r-owner
+    i_want: 在带 X-Admin-Token 的 lex 管理面上验证 viewer 读 allow、未授权改套餐 403 且名称不变、operator 改套餐 200 落库
+    so_that: 证明 RBAC 与 X-Admin-Token 管理鉴权正交
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 真实 fd-lex-api（8145，SQLite + INTERNAL_API_TOKEN）与 rbac-proxy 3214
+        when: 落库 172 条角色策略并走 shadow → enforce
+        then: "enforce viewer GET plans 200、viewer PUT plan 403 且名称仍 Shadow Operator、operator PUT 200 改 Enforce OK、无凭证 401、撤销即拒/恢复即放行"
+  - id: us-rbac-wire-enforce
+    title: wire 公开联系表单写接口切 enforce
+    as_a: r-owner
+    i_want: 在 285 动作的 wire 服务上验证 plans 读 allow、未授权联系表单 403 且不落库、operator 202 落库
+    so_that: 证明最大清单服务的 enforce 路径可复用
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 真实 fd-wire-api（8146，现成 SQLite 库）与 rbac-proxy 3215
+        when: 落库 670 条角色策略并走 shadow → enforce
+        then: "enforce viewer GET plans 200、viewer POST contact 403 且 contact_messages 无 ENF-BLK、operator POST 202 落 ENF-OK、无凭证 401、撤销即拒/恢复即放行"
+
 history:
   - version: 1
     date: 2026-12-18
@@ -649,3 +750,9 @@ history:
   - version: 18
     date: 2026-12-25
     note: 文件服务 fd-file-service（FastAPI + SQLite + S3 元数据）切 enforce：真实上游 8128 + 独立 Facet 3172 + rbac-proxy 3208；24 条角色策略（viewer 5/operator 9/admin 10）；shadow 观察后切 enforce；实证 viewer 读 200、viewer 上传 403 且 file_assets 不新增、operator 上传 200 且新增行、无 RBAC 凭证 401、撤销即拒/恢复即放行。enforce 覆盖 10/20（另含并行会话的 zhesi），其余服务仍 shadow。
+  - version: 19
+    date: 2026-12-25
+    note: 电商店面 fd-erp-vertical-api storefront 切 enforce：真实上游 8130 + 独立 Facet 3174 + rbac-proxy 3209；173 条角色策略（74 个动作 × 角色）；shadow 观察后切 enforce；实证 viewer 读 200、viewer 建券 403 且券列表不新增、operator 建券 201 落库、无 RBAC 凭证 401、撤销即拒/恢复即放行；记录 RBAC 凭证与商家令牌（X-ERP-Merchant-Token）两层鉴权正交。enforce 覆盖 11/20（另含并行会话的 zhesi），其余 9 服务仍 shadow：acp-chat、edu-lti、open-data-control、lex、paper-trading、research、wanxing、wire。
+  - version: 20
+    date: 2026-12-25
+    note: 剩余可起服领域批量切 enforce：open-data-control（18 策略）、edu-lti（7）、wanxing（212）、paper-trading（102）、lex（172）、wire（670），全部真上游 + shadow→enforce + 真实读/写/无凭证/撤销恢复实证；enforce 17/20（另含并行会话 zhesi）。acp-chat 为 facet 宿主内建 rbacMiddleware 强制（不走代理）；research 因本机无可启动 REST 上游标 BLOCKED(needs-environment)，解除条件=提供可跑 fd-daas /api/research/* 服务。

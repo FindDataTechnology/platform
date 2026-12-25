@@ -1,6 +1,6 @@
 # 旧原语迁移映射（component-library-base-ui）
 
-`web/src/components/ui/` 下的 19 个旧原语逐项给出去处：换成 `@finddatatechnology/facet-components` 的导出，或明确「保留原语」。
+`web/src/components/ui/` 下的 25 个原语（19 个建库时旧原语 + DS atoms 落地后新增的 6 个转发层）逐项给出去处：换成 `@finddatatechnology/facet-components` 的导出，或明确「保留原语」。转发到 `@ds/atoms/*` / `@ds/blocks/*` 的文件由闸沿 re-export 解到真实现再核对导出符号。
 
 这张表是**机器真源**：`node scripts/check-migration-map.mjs` 读表格、读 `packages/facet-components/src` 的真实导出、读 `web/src/components/ui` 的真实文件，三向对拍。缺一项、写错一个符号、处置与理由自相矛盾都会非零退出并点名。
 
@@ -16,25 +16,31 @@
 
 ## 映射表
 
-<!-- migration-map: total=19 replace=3 partial=1 keep=15 -->
+<!-- migration-map: total=25 replace=3 partial=1 keep=21 -->
 
 | 原语文件 | 导出符号 | 处置 | 目的地 | 备注 |
 | --- | --- | --- | --- | --- |
 | button.tsx | Button | keep | — | 新库不提供按钮件：动作入口走 ActionMenu / BulkActionBar，表单内按钮由 FormDialog 自带；宿主页面内的按钮保留本地件 |
 | card.tsx | Card | keep | — | 通用卡面属宿主表面层；仪表盘容器换 DashboardGrid 的 widget 槽、详情面换 MasterDetail 的 detail 面，裸 Card 保留 |
+| checkbox.tsx | Checkbox | keep | — | DS 原子件转发层（实现唯一在 `@ds/atoms/checkbox`）；新库把复选框收进 FormDialog 的 FieldDef，未导出独立控件，保留本地原子件 |
+| color-input.tsx | ColorInput | keep | — | DS 原子件转发层（实现唯一在 `@ds/atoms/color-input`）；新库未提供取色控件，保留本地原子件 |
 | confirm-dialog.tsx | ConfirmDialog | replace | ui-states:ConfirmDialog | 语义一一对应（title/description/confirm/cancel + danger 变体）；入参换成 resolveConfirmConfig 的形状，挂载点从本地 Dialog 换 Base UI |
 | dialog.tsx | Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle, DialogDescription | keep | — | 包内 Dialog 只作为 FormDialog / ActionMenu 的内部件（Base UI 实现）未导出；需要裸 Dialog 的页面暂留本地件 |
+| file-input.tsx | FileInput | keep | — | DS 原子件转发层（实现唯一在 `@ds/atoms/file-input`）；新库未导出文件选择件，保留本地原子件 |
 | icon.tsx | Icon | keep | — | 图标名到 lucide-react 的映射属宿主图标层，新库不承接图标集 |
 | input.tsx | Input | keep | — | 表单内的文本框由 FormDialog 的 FieldDef(type="text") 渲染；页面内联输入框保留本地 Input |
 | label.tsx | Label | keep | — | FormDialog 自己渲染 label 与 aria 关联；独立 Label 保留 |
 | page-shell.tsx | PageShell | keep | — | 页面骨架（标题层级与间距）属宿主布局；新库只出内容件（DataTable / MasterDetail / DashboardGrid），不出壳 |
 | prompt-dialog.tsx | usePromptDialog | replace | form-dialog:FormDialog | 单字段 + 取消/确认的 prompt 就是 form-dialog 的一字段最小形态；调用点从 hook 换成受控 FormDialog |
+| radio.tsx | Radio | keep | — | DS 原子件转发层（实现唯一在 `@ds/atoms/radio`）；新库未导出独立单选框，保留本地原子件 |
+| range.tsx | Range | keep | — | DS 原子件转发层（实现唯一在 `@ds/atoms/range`）；新库未导出滑块控件，保留本地原子件 |
 | route-skeleton.tsx | RouteSkeleton | replace | ui-states:LoadingState | 路由兜底 = LoadingState(type="full")，骨架块的 shimmer 已由 ui-states 的 Block 承接 |
 | select.tsx | Select | keep | — | 筛选下拉由 FilterBar 的 FilterDef(type="select") 承接、表单内下拉由 FormDialog 的 FieldDef(type="select") 承接；独立原生 Select 保留 |
 | site-mark.tsx | SiteMark | keep | — | 文字字标是品牌件（线标/父印），不属于工作面板组件库 |
 | states-kit.tsx | Skeleton, SkeletonList, EmptyState, ErrorState, UnavailableState | partial | ui-states:EmptyState, ErrorState, LoadingState | 空/错/载四态由 ui-states 承接（Skeleton 对应 LoadingState(type="table"/"list")）；UnavailableState 的「无权限」形态与 SkeletonList 的多行截面新库未导出，暂留本地 |
 | status-pill.tsx | StatusPill | keep | — | 状态色的唯一载体，绑定 `@/lib/statusTokens` 的站点状态词表；新库不含状态色域 |
 | switch.tsx | Switch | keep | — | 开关是表单控件，新库把控件渲染收进 FormDialog 的 FieldDef，未导出独立 Switch |
+| table.tsx | Table | keep | — | DS 原子件转发层（实现唯一在 `@ds/atoms/table`）；新库数据面走 DataTable，裸 Table 原子件保留 |
 | tabs.tsx | Tabs | keep | — | 页面内分段切换属宿主导航；FilterBar 的预设段只覆盖筛选语义；tabFocusStep 的键盘规则继续由测试守着 |
 | textarea.tsx | Textarea | keep | — | 表单内多行由 FormDialog 的 FieldDef(type="textarea") 承接；页面内联多行框保留 |
 | toast.tsx | showToast, dismissToast, useToasts, ToastV2Host, TOAST_TTL, TOAST_MAX_VISIBLE | keep | — | 新库没有瞬时反馈面（toast 属宿主外壳）；`@/lib/toastCore` 的队列规则（TTL / 最多 3 条 / 去重）保留 |
@@ -53,7 +59,7 @@ import { FormDialog } from "@finddatatechnology/facet-components/form-dialog"
 - `FormDialog`：单个文本字段即「prompt」——`fields: [{ name, type: "text", label }]`，`onSubmit` 返回 `FormValues`。
 - `LoadingState`：路由 suspense 兜底传 `type="full"`；表格/列表骨架传 `type="table" | "list"` 并给 `rows`。
 
-`keep` 的 15 项不写迁移代码，只作两条纪律：**不再新增引用**（design-lint 会点名越界文件）、**不再扩写 API**（要加能力先提 `packages/facet-components` 的 change，别在冻结件上长）。
+`keep` 的 21 项不写迁移代码，只作两条纪律：**不再新增引用**（design-lint 会点名越界文件）、**不再扩写 API**（要加能力先提 `packages/facet-components` 的 change，别在冻结件上长）。
 
 ## 闸做什么（`scripts/check-migration-map.mjs`）
 

@@ -415,6 +415,7 @@ export function createRoomRouter({
           kind: "event",
           content: "",
           visibility,
+          replyToSeq: message.seq,
           meta: { event: "pass", memberId: target.id, display },
         });
         overlay.emit(room.id, { type: "agent_done", roomId: room.id, memberId: target.id, outcome: "pass", visibility });
@@ -538,6 +539,7 @@ export function createRoomRouter({
         kind: "event",
         content: "",
         visibility,
+        replyToSeq: message.seq,
         meta: {
           event: insolvent ? "agent_declined_insolvent" : unrouted ? "agent_unrouted" : "agent_failed",
           memberId: target.id,
@@ -706,6 +708,7 @@ export function createRoomRouter({
         kind: "event",
         content: String(routeDecision.reason ?? "").trim(),
         visibility: "shared",
+        replyToSeq: message.seq,
         meta: { event: "commander_none", intent: routeDecision.intent ?? null, reason: routeDecision.reason ?? null },
       });
       return;
@@ -782,6 +785,7 @@ export function createRoomRouter({
           roomId: room.id,
           kind: "event",
           content: "",
+          replyToSeq: message.seq,
           meta: { event: "reply_cap_hit", effective: cap, skipped: target.display || target.ref },
         });
         continue;
@@ -795,6 +799,7 @@ export function createRoomRouter({
             roomId: room.id,
             kind: "event",
             content: "",
+            replyToSeq: message.seq,
             meta: { event: "budget_exhausted", effective: fresh.dailyBudgetTurns },
           });
         }
@@ -813,6 +818,7 @@ export function createRoomRouter({
         roomId: room.id,
         kind: "event",
         content: "",
+        replyToSeq: message.seq,
         meta: { event: "all_passed", targetCount: targets.length },
       });
       if (routeDecision?.basis === "commander" && !routeDecision.redispatched) {
@@ -837,6 +843,7 @@ export function createRoomRouter({
           roomId: room.id,
           kind: "event",
           content: "本轮无人作答——在场的席位都判断没有需要补充的内容。你可以 @ 某一位点名提问，或把问题说得更具体些。",
+          replyToSeq: message.seq,
           meta: { event: "commander_none", reason: "all-passed, no redispatch available" },
         });
       }
@@ -866,6 +873,7 @@ export function createRoomRouter({
         kind: "event",
         content: "",
         visibility,
+        replyToSeq: message.seq,
         meta: { event: "budget_exhausted", effective: fresh.dailyBudgetTurns },
       });
       return false;

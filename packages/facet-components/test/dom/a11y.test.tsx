@@ -264,15 +264,7 @@ describe("FilterBar accessibility", () => {
     expect(await seriousViolations(container)).toEqual([]);
   });
 
-  /**
-   * Known gap, deliberately encoded as an inverted test: the free-text filter
-   * renders a bare `<input>` with no `aria-label`/`<label>`, so axe reports a
-   * `label` violation (impact: critical) whenever the filter bar has no
-   * placeholder. The fix is one attribute in `src/filter-bar/index.tsx`, which
-   * task 2.1 owns and this card may not touch. Once that line lands this test
-   * fails ("expected to fail but passed") — delete the `.fails` then.
-   */
-  test.fails("the free-text filter has an accessible name", async () => {
+  test("the free-text filter has an accessible name", async () => {
     const { container } = render(
       <FilterBar
         urlSync={false}

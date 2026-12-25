@@ -157,6 +157,7 @@ function TextFilter({
   return (
     <input
       type="text"
+      aria-label={typeof def.label === "string" ? def.label : def.key}
       value={draft}
       placeholder={def.placeholder}
       onChange={(event) => setDraft(event.target.value)}

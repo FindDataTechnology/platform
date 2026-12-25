@@ -16,55 +16,62 @@
 .fc-theme,
 [data-fc-theme] {
   /* ── Layer 1: semantic ─────────────────────────────────────────────── */
+  /* Aliases of the shared token source (@finddatatechnology/facet-tokens).
+   * Each names the shared semantic token first and keeps the legacy literal
+   * as the var() fallback, so a host that has not loaded tokens.css still
+   * renders and any host that overrides --primary / --background / --border
+   * (paas/web bridges its @theme --color-* palette onto these names)
+   * re-themes this whole layer at once. No literal color may sit outside a
+   * var() fallback — scripts/check-design-tokens.mjs fails on it. */
   --fc-primary: var(--fc-color-primary);
-  --fc-color-primary: #2563eb;
-  --fc-color-primary-hover: #1d4ed8;
-  --fc-color-primary-fg: #ffffff;
-  --fc-color-primary-soft: rgb(37 99 235 / 0.12);
-  --fc-color-destructive: #dc2626;
-  --fc-color-destructive-hover: #b91c1c;
-  --fc-color-destructive-fg: #ffffff;
-  --fc-color-destructive-soft: rgb(220 38 38 / 0.1);
-  --fc-color-text: #111827;
-  --fc-color-text-muted: #6b7280;
-  --fc-color-text-subtle: #9ca3af;
-  --fc-color-surface: #ffffff;
-  --fc-color-surface-muted: #f9fafb;
-  --fc-color-surface-raised: #ffffff;
-  --fc-color-surface-hover: #f3f4f6;
-  --fc-color-border: #e5e7eb;
-  --fc-color-border-strong: #d1d5db;
-  --fc-color-success: #059669;
-  --fc-color-warning: #d97706;
-  --fc-color-info: #2563eb;
-  --fc-color-overlay: rgb(17 24 39 / 0.45);
+  --fc-color-primary: var(--primary, #2563eb);
+  --fc-color-primary-hover: var(--primary-deep, #1d4ed8);
+  --fc-color-primary-fg: var(--primary-foreground, #ffffff);
+  --fc-color-primary-soft: color-mix(in oklab, var(--primary, #2563eb) 12%, transparent);
+  --fc-color-destructive: var(--destructive, #dc2626);
+  --fc-color-destructive-hover: var(--destructive-deep, #b91c1c);
+  --fc-color-destructive-fg: var(--destructive-foreground, #ffffff);
+  --fc-color-destructive-soft: color-mix(in oklab, var(--destructive, #dc2626) 10%, transparent);
+  --fc-color-text: var(--foreground, #111827);
+  --fc-color-text-muted: var(--muted-foreground, #6b7280);
+  --fc-color-text-subtle: var(--muted-foreground, #9ca3af);
+  --fc-color-surface: var(--card, #ffffff);
+  --fc-color-surface-muted: var(--muted, #f9fafb);
+  --fc-color-surface-raised: var(--popover, #ffffff);
+  --fc-color-surface-hover: var(--accent, #f3f4f6);
+  --fc-color-border: var(--border, #e5e7eb);
+  --fc-color-border-strong: var(--input, #d1d5db);
+  --fc-color-success: var(--success, #059669);
+  --fc-color-warning: var(--warning, #d97706);
+  --fc-color-info: var(--primary, #2563eb);
+  --fc-color-overlay: var(--scrim, rgb(17 24 39 / 0.45));
 
-  --fc-radius: 8px;
-  --fc-radius-sm: 5px;
-  --fc-radius-lg: 12px;
+  --fc-radius: var(--radius, 8px);
+  --fc-radius-sm: calc(var(--radius, 8px) * 0.6);
+  --fc-radius-lg: calc(var(--radius, 8px) * 1.4);
   --fc-radius-pill: 999px;
 
   --fc-spacing: 8px;
 
-  --fc-font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --fc-font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --fc-font-sans: var(--font-sans, ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", sans-serif);
+  --fc-font-mono: var(--font-mono, ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace);
   --fc-font-size-xs: 11px;
   --fc-font-size-sm: 12px;
-  --fc-font-size-md: 13px;
+  --fc-font-size-md: var(--font-size-md, 13px);
   --fc-font-size-lg: 15px;
   --fc-font-size-xl: 20px;
   --fc-font-size-2xl: 28px;
   --fc-line-height: 1.5;
 
-  --fc-shadow-sm: 0 1px 2px rgb(17 24 39 / 0.06);
-  --fc-shadow-md: 0 4px 12px rgb(17 24 39 / 0.1);
-  --fc-shadow-lg: 0 16px 40px rgb(17 24 39 / 0.18);
+  --fc-shadow-sm: 0 1px 2px color-mix(in oklab, var(--scrim, #111827) 15%, transparent);
+  --fc-shadow-md: 0 4px 12px color-mix(in oklab, var(--scrim, #111827) 25%, transparent);
+  --fc-shadow-lg: 0 16px 40px color-mix(in oklab, var(--scrim, #111827) 45%, transparent);
 
   --fc-transition: 150ms ease;
   --fc-motion-duration: 150ms;
   --fc-motion-ease: ease;
-  --fc-focus-ring: 0 0 0 3px rgb(37 99 235 / 0.35);
+  --fc-focus-ring: 0 0 0 3px color-mix(in oklab, var(--ring, #2563eb) 35%, transparent);
 
   --fc-control-height: 30px;
   --fc-control-height-sm: 24px;
@@ -75,12 +82,12 @@
   --fc-z-drawer: 65;
   --fc-z-bulk: 55;
 
-  --fc-skeleton-bg: #eef1f5;
-  --fc-skeleton-highlight: #f8fafc;
+  --fc-skeleton-bg: var(--muted, #eef1f5);
+  --fc-skeleton-highlight: var(--background, #f8fafc);
   --fc-skeleton-radius: var(--fc-radius-sm);
 
   --fc-spinner-color: var(--fc-color-primary);
-  --fc-spinner-track: rgb(37 99 235 / 0.18);
+  --fc-spinner-track: color-mix(in oklab, var(--primary, #2563eb) 18%, transparent);
   --fc-spinner-size: 16px;
 
   /* ── Layer 2: ui-states ────────────────────────────────────────────── */
@@ -95,7 +102,7 @@
 
   --fc-error-bg: var(--fc-color-destructive-soft);
   --fc-error-color: var(--fc-color-destructive);
-  --fc-error-border: rgb(220 38 38 / 0.25);
+  --fc-error-border: color-mix(in oklab, var(--destructive, #dc2626) 25%, transparent);
   --fc-error-icon-color: var(--fc-color-destructive);
   --fc-error-gap: calc(var(--fc-spacing) * 1.5);
   --fc-error-padding: calc(var(--fc-spacing) * 3);
@@ -193,7 +200,7 @@
   --fc-filter-input-height: var(--fc-control-height);
   --fc-filter-input-padding-x: var(--fc-control-padding-x);
   --fc-filter-pill-bg: var(--fc-color-primary-soft);
-  --fc-filter-pill-hover: rgb(37 99 235 / 0.2);
+  --fc-filter-pill-hover: color-mix(in oklab, var(--primary, #2563eb) 20%, transparent);
   --fc-filter-pill-color: var(--fc-color-primary);
   --fc-filter-pill-border: transparent;
   --fc-filter-pill-radius: var(--fc-radius-pill);

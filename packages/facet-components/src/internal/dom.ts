@@ -13,69 +13,6 @@ export const canUseDOM = (): boolean =>
 /** `useLayoutEffect` on the client, `useEffect` on the server (no warning). */
 export const useIsoLayoutEffect = canUseDOM() ? useLayoutEffect : useEffect;
 
-const FOCUSABLE = [
-  "a[href]",
-  "button:not([disabled])",
-  "input:not([disabled]):not([type='hidden'])",
-  "select:not([disabled])",
-  "textarea:not([disabled])",
-  "[tabindex]:not([tabindex='-1'])",
-].join(",");
-
-/** Tab-able descendants, in document order, skipping `hidden`/`inert` subtrees. */
-export function getFocusable(root: HTMLElement | null): HTMLElement[] {
-  if (!root) return [];
-  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-    (el) => !el.hasAttribute("disabled") && el.getAttribute("aria-hidden") !== "true"
-  );
-}
-
-/** Keep focus inside `ref` while `active`, close on Escape, restore on exit. */
-export function useFocusTrap(
-  ref: RefObject<HTMLElement | null>,
-  active: boolean,
-  onEscape?: () => void,
-  initialFocus?: RefObject<HTMLElement | null>
-): void {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: onEscape is deliberately omitted so a new parent closure doesn't re-focus the trap
-  useEffect(() => {
-    if (!active || !canUseDOM()) return;
-    const previous = document.activeElement as HTMLElement | null;
-    const node = ref.current;
-    const target = initialFocus?.current ?? getFocusable(node)[0] ?? node;
-    target?.focus?.();
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onEscape?.();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const focusable = getFocusable(ref.current);
-      if (focusable.length === 0) {
-        event.preventDefault();
-        return;
-      }
-      const first = focusable[0]!;
-      const last = focusable[focusable.length - 1]!;
-      const current = document.activeElement as HTMLElement | null;
-      if (event.shiftKey && (current === first || current === ref.current)) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && current === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown, true);
-      previous?.focus?.();
-    };
-  }, [active, ref, initialFocus]);
-}
-
 /** `matchMedia` as state. Server renders `false` so markup stays list-first. */
 export function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState<boolean>(() =>

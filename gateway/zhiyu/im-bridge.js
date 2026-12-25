@@ -136,6 +136,38 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, se
     // outbound tick silently believing there was nothing to send.
     const window = store.messagesAfter(room.id, after, { viewerMemberId: null, limit: 1000 });
     const watermark = window.reduce((m, r) => Math.max(m, Number(r.seq) || 0), after);
+    // Destination routing: a room can carry several channels (multiple IM
+    // groups, web widget, site members). A bot polling for its chatKey must
+    // only receive answers whose trigger line came from THAT chat; otherwise
+    // one group hears another group's private exchange (cross-talk). Rows with
+    // no chatKey (legacy cells) keep the historical whole-room stream.
+    const chatKeyFilter = String(req.query.chatKey ?? "").trim().slice(0, 200);
+    const bySeq = new Map(window.map((m) => [m.seq, m]));
+    const originCache = new Map();
+    const directChatKey = (m) => {
+      const meta = m && typeof m.meta === "object" ? m.meta : null;
+      const k = meta?.im?.chatKey ?? meta?.chatKey ?? meta?.originChatKey ?? null;
+      return k ? String(k) : null;
+    };
+    const originChatKeyOf = (m) => {
+      const direct = directChatKey(m);
+      if (direct) return direct;
+      let seq = Number(m?.replyToSeq) || 0;
+      const seen = new Set();
+      for (let hops = 0; seq && hops < 20 && !seen.has(seq); hops += 1) {
+        seen.add(seq);
+        if (originCache.has(seq)) return originCache.get(seq);
+        const parent = bySeq.get(seq) ?? (typeof store.messageAt === "function" ? store.messageAt(room.id, seq) : null);
+        if (!parent) return null;
+        const key = directChatKey(parent);
+        if (key) {
+          originCache.set(seq, key);
+          return key;
+        }
+        seq = Number(parent.replyToSeq) || 0;
+      }
+      return null;
+    };
     const rows = window
       .filter((m) => m.visibility === "shared")
       // Both non-chat kinds reach a group: the router writes round outcomes as
@@ -148,6 +180,7 @@ export function registerZhiyuImBridge(app, { store, humanMessageHook, secret, se
           ((m.kind === "system" || m.kind === "event") && echoEvents().has(String(m.meta?.event ?? ""))),
       )
       .filter((m) => !(m.meta && typeof m.meta === "object" && m.meta.im))
+      .filter((m) => !chatKeyFilter || originChatKeyOf(m) === chatKeyFilter)
       .map((m) => {
         const sender = m.senderMemberId ? members.get(m.senderMemberId) : null;
         return {
