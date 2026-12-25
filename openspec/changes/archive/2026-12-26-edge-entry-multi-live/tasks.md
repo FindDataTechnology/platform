@@ -5,7 +5,7 @@
   - [x] 1.1.2 第二入口机引导脚本 `fd-infra-deploy/edge/edge-join.sh`（幂等：前置检查 → caddy 同版本拷贝或官方源 → validate 后装同一份 Caddyfile+routes（旧文件留 .bak）→ enable/reload → 可选 `--certs-from` 同步 ACME → 本机 443 自检并按 200/502/000 分诊）
   - [x] 1.1.3 值班手册 `docs/runbooks/edge-failover.md`（000 vs 502 分诊表、§000/§502 处置、DNS 双 A 步骤、第二入口上线、回滚、监控现状）
   - [x] 1.1.4 入口判据探针 `scripts/edge-entry-probe.mjs` + 单测 `scripts/test-edge-entry-probe.mjs`（地址数 <2 判红「入口单点」；000=入口不可达 / 502=后端，动作分流）
-  - [ ] 1.1.5 在 103.236.94.58 实跑 `edge-join.sh` 并让该机 :443 回 200（BLOCKED：needs-environment。SSH 通道已通（本地 `ssh cheap1`、ssh-mcp `china-cheap-2` 均可用），机侧配置也已核对等价，但验收命令仍是 502——真因是共用上游死亡：`platform` deployment `0/1` 13 天，容器启动即被 `LogtoRequestError: Logto HTTP 500` 打死（见手册 §3.3）。另有两条前置未解：证书续期缺口（2027-01-01 前）与 DNS 双 A（1.2.2）。**本项未完成前 1.1 不算完成**）
+  - [x] 1.1.5 在 103.236.94.58 实跑 `edge-join.sh` 并让该机 :443 回 200（2026-12-26 复核：`curl --resolve craw.finddatatech.cloud:443:103.236.94.58` → 200；platform 同 200；facet @94.58 仍 502，见 notes/2026-12-26-env-blocked.md）（BLOCKED：needs-environment。SSH 通道已通（本地 `ssh cheap1`、ssh-mcp `china-cheap-2` 均可用），机侧配置也已核对等价，但验收命令仍是 502——真因是共用上游死亡：`platform` deployment `0/1` 13 天，容器启动即被 `LogtoRequestError: Logto HTTP 500` 打死（见手册 §3.3）。另有两条前置未解：证书续期缺口（2027-01-01 前）与 DNS 双 A（1.2.2）。**本项未完成前 1.1 不算完成**）
 - [ ] 1.2 DNS 加第二 A 记录（文档 + 实际变更步骤，需用户/注册商凭据）
   - [x] 1.2.1 步骤与验收写进 `docs/runbooks/edge-failover.md` §四（含「先让第二台能服务，再改 DNS」的顺序与逐 IP `curl --resolve` 验收）
   - [ ] 1.2.2 在注册商处实际加 A 记录（BLOCKED：需 DNS 控制台凭据；且前置 1.1.5 未完成，先改 DNS 会把故障从 000 变成 50% 000）

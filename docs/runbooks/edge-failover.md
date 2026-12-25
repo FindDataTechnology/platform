@@ -22,13 +22,10 @@ edge Caddy。它失联 = lex/wire/mcp/wanxing/craw/facet 一起消失，且当�
 node scripts/edge-entry-probe.mjs craw.finddatatech.cloud
 ```
 
-> **探针文件尚未入库**：`scripts/edge-entry-probe.mjs` 是 `edge-entry-multi-live` 1.1.4
-> 的交付物，但它不在实施卡的白名单里，因此**没跟着手册进仓**——`origin/main` 上这份手册
-> 提到它 12 处、其中 7 处是要人敲的 `node scripts/edge-entry-probe.mjs`，而文件本身不存在
-> （`git ls-tree -r --name-only origin/main | grep edge-entry-probe` → 空）。值班时如果 `node` 报
-> `MODULE_NOT_FOUND`，不是你环境坏了，用下面等价手判。
+> 探针 `scripts/edge-entry-probe.mjs`（单测 `scripts/test-edge-entry-probe.mjs`）已于 2026-12-26
+> 入库；下面保留等价手判步骤，供没有 node 的入口机使用。
 
-没有该文件时的等价判据（只要 dig + curl，任何一台机器都能跑）：
+等价判据（只要 dig + curl，任何一台机器都能跑）：
 
 ```bash
 D=craw.finddatatech.cloud

@@ -1,5 +1,9 @@
 # edge-entry-redundancy
 
+## Purpose
+
+全部 *.finddatatech.cloud 同时 000（不是 502——是**入口不可达**）。根因： DNS 所有域名只解析到 103.236.89.212（china-cheap-1），而该机与同岛 china-cheap-3 双机同时失联（公网 ICMP 100% 丢、mesh 无回包但 status 伪活）。 承载 edge Caddy 的那台机器是**全站单点**：它一死，lex/wire/mcp/wanxing/craw/ facet 全部消失，且没有任何远程杠杆（mesh/SSH/DERP 都不通）。
+
 ## ADDED Requirements
 
 ### Requirement: 公网入口不依赖单台机器
