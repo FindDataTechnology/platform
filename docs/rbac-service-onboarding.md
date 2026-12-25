@@ -542,3 +542,25 @@ node --test test/rbac-business-roles.test.mjs test/rbac-local-stack.test.mjs
 - **实测**：`LOCAL_STACK_VERIFY 19/19 passed`、`ACP_CHAT_ROLE_SEPARATION 6/6 passed`、`RBAC_ONBOARDING_CHECK OK services=1 actions=40 errors=0 warnings=0 ✓ acp-chat [internal/enforce] roles=4 scan=40/40 routes`。
 - **并行故障确认**：并行提交 `d63c095` 曾让 `packages/facet-kernel/src/index.js` 同时导出 `export * as capabilityAttribution` 与具名 `capabilityAttribution`，导致 `node facet/index.js` 报 `SyntaxError: Duplicate export`；该问题已由并行提交 `62f2b1aac5` 移除重复命名空间导出，本轮本地栈 3270 启动验证 facet-kernel 加载正常。
 - **边界**：`facet-host` 清单仍为 shadow（宿主 656 动作运行档由 `rbac_settings` 控制）；公网/多租户入口签票与 `RBAC_IDENTITY_REQUIRE=1` 仍待后续。
+
+
+### 6.25 入口签发方接入与严格模式实证（2026-12-26，change `agent-rbac-entry-identity`）
+
+- **入口签发模块**：`lib/rbac-entry-issuer.js`（`issuerConfigFromEnv` / `verifyIssuerToken` / `createEntryIssuer` / `ENTRY_ISSUER_HEADER`）：
+  - 入口签票只接受两类授权：owner 人类登录会话，或独立 `RBAC_ENTRY_ISSUER_TOKEN`（`x-rbac-issuer-token`，timing-safe 比对，≥16 字符）。普通 agent/service 的 `rbac1` 凭证不能签发新票（403 `RBAC_ISSUER_REQUIRED`），避免自签提权链。
+  - 只能为 `agent` / `service` 签发；`ttlSec` 默认 900s、上限 `RBAC_IDENTITY_MAX_TTL_SEC`（缺省 86400s）；配置 `RBAC_IDENTITY_AUDIENCE` 时强制一致，不允许 body 覆盖成其它 audience。
+- **Facet 控制面**：`facet/rbac-routes.js`
+  - 新增 `POST /api/rbac/identity/sign`：返回 `{ok, token, expiresAt, ttlSec, audience, principal, issuedBy}`，向 `rbac_decisions` 写一条 `channel=rbac-entry-issuer`、`action=call`、`resource=identity:rbac` 的审计；不记录 token 本体与密钥。
+  - `GET /api/rbac/settings` 新增 `identity: { configured, require, expectedAudience, entryIssuerConfigured }`（不返回 secret/token 值）。
+  - 修复严格模式误伤人类会话：`principalFromRequest` 先按 `require=false` 验票；无票时人类登录会话仍推导为 `user`，只有裸 `x-facet-agent-id` / 无人类会话的匿名请求才返回 `RBAC_IDENTITY_REQUIRED`（401）。
+- **真实进程实证**：`scripts/rbac-entry-identity-check.mjs` 起独立 Facet（`RBAC_IDENTITY_REQUIRE=1`，共享本地 tide PG），10 项判据全过：人类会话可读 settings/签票、独立入口 bearer 可签票、裸头 401 `RBAC_IDENTITY_REQUIRED`、伪造票 401 `BAD_SIGNATURE`、合法短票命中 allow（authorize 与 `/api/mypacks` 写路由中间件）、审计可查、人类会话不误伤。
+- **部署变量**：Facet 与各验签服务配置同一 `RBAC_IDENTITY_SECRET`（≥16 字符）；网关/入口调用方配置 `RBAC_ENTRY_ISSUER_TOKEN`（仅注入签发调用方）；严格模式滚动开启时设 `RBAC_IDENTITY_REQUIRE=1`，未开启保持 `0` 兼容旧客户端。
+- **复跑**：
+
+```bash
+node --test test/rbac-entry-issuer.test.mjs test/rbac-entry-identity-routes.test.mjs test/rbac-entry-identity-check.test.mjs
+node scripts/rbac-entry-identity-check.mjs
+node scripts/rbac-onboarding.mjs check --service acp-chat
+```
+
+- **边界**：本地/独立进程验证已完成；生产镜像（含 Dockerfile `rbac/` 与 `acp-chat` enforce）与集群 Pod 内复检见下一步发布记录；密钥轮换 / 多密钥与网关自身登录态注入另立后续 change。

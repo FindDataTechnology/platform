@@ -30,6 +30,11 @@ import { RESOURCE_CATALOG } from "../lib/rbac-resource-catalog.js";
 import { businessRouteCatalog, matchBusinessRoute } from "../lib/rbac-wire.js";
 import { aggregateSurface } from "../lib/rbac-surface-alarm.js";
 import { identityConfigFromEnv, verifyIdentityHeaders } from "../lib/rbac-identity.js";
+import {
+  createEntryIssuer,
+  issuerConfigFromEnv,
+  verifyIssuerToken,
+} from "../lib/rbac-entry-issuer.js";
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const METHOD_ACTION = {
@@ -359,7 +364,10 @@ export function principalFromRequest(req, resolveUser) {
           "x-rbac-identity": req.get?.("x-rbac-identity"),
           authorization: req.get?.("authorization"),
         };
-  const verified = verifyIdentityHeaders(headerSource, identityConfigFromEnv());
+  const identityConfig = identityConfigFromEnv();
+  // 先不启用 require 验票：无凭证时还要看是不是人类登录会话（严格模式只约束
+  // agent/service 身份头，不能把 owner 的浏览器会话一并 401 掉）。
+  const verified = verifyIdentityHeaders(headerSource, { ...identityConfig, require: false });
   if (!verified.ok) {
     if (req && typeof req === "object") req.rbacIdentityError = { code: verified.code, error: verified.error };
     return null;
@@ -377,6 +385,15 @@ export function principalFromRequest(req, resolveUser) {
   }
   const agentId = req.get?.("x-facet-agent-id");
   if (agentId) {
+    if (identityConfig.require) {
+      if (req && typeof req === "object") {
+        req.rbacIdentityError = {
+          code: "RBAC_IDENTITY_REQUIRED",
+          error: "缺少 RBAC 身份凭证（x-rbac-identity 或 Authorization: Bearer rbac1.…）",
+        };
+      }
+      return null;
+    }
     return {
       kind: "agent",
       id: agentId,
@@ -387,6 +404,12 @@ export function principalFromRequest(req, resolveUser) {
   }
   const user = typeof resolveUser === "function" ? resolveUser(req) : null;
   if (user?.email) return { kind: "user", id: user.email };
+  if (identityConfig.require && req && typeof req === "object") {
+    req.rbacIdentityError = {
+      code: "RBAC_IDENTITY_REQUIRED",
+      error: "缺少 RBAC 身份凭证（x-rbac-identity 或 Authorization: Bearer rbac1.…）",
+    };
+  }
   return null;
 }
 
@@ -593,6 +616,15 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null, ge
     }
     return user;
   };
+  const identityPosture = () => {
+    const cfg = issuerConfigFromEnv();
+    return {
+      configured: Boolean(cfg.configured),
+      require: Boolean(cfg.require),
+      expectedAudience: cfg.expectedAudience ?? null,
+      entryIssuerConfigured: Boolean(cfg.issuerTokenConfigured),
+    };
+  };
 
   app.get("/api/rbac/policies", async (req, res) => {
     if (!requireUser(req, res)) return;
@@ -683,6 +715,77 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null, ge
     const isHuman = principal?.kind === "user" && Boolean(user?.email);
     return { user, principal, isHuman };
   };
+
+  // 入口签发：可信入口（独立 bearer）或 owner 人类会话为 agent/service 签短票。
+  // 不复用普通 RBAC 凭证自签，避免「agent 拿票再签票」的提权链。
+  app.post("/api/rbac/identity/sign", async (req, res) => {
+    const cfg = issuerConfigFromEnv();
+    const issuerTokenOk = verifyIssuerToken(req.headers || {}, cfg.issuerToken);
+    const user = typeof resolveUser === "function" ? resolveUser(req) : null;
+    const principal = principalFromRequest(req, resolveUser);
+    const identityErr = req.rbacIdentityError;
+    // 持合法入口 bearer 的网关不必再带一张 rbac 票（否则会循环依赖）；但若它
+    // 同时带了坏票，仍 fail-closed，不能被入口 bearer 掩盖。
+    const hardIdentityError = identityErr && !(issuerTokenOk && identityErr.code === "RBAC_IDENTITY_REQUIRED");
+    if (hardIdentityError) {
+      return res.status(401).json({
+        error: "invalid identity credential",
+        code: "RBAC_IDENTITY_INVALID",
+        reasonCode: identityErr.code,
+        reason: identityErr.error,
+      });
+    }
+    const isHuman = Boolean(user?.email) && principal?.kind === "user";
+    if (!issuerTokenOk && !isHuman) {
+      if (!principal && !user?.email) return rejectAnonymous(res);
+      return res.status(403).json({ error: "entry issuer token required", code: "RBAC_ISSUER_REQUIRED" });
+    }
+    if (!cfg.configured) {
+      return res.status(503).json({ ok: false, code: "RBAC_IDENTITY_NOT_CONFIGURED", error: "RBAC_IDENTITY_SECRET 未配置或长度不足 16" });
+    }
+    const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+    try {
+      const issuer = createEntryIssuer({
+        secret: cfg.secret,
+        issuerToken: cfg.issuerToken,
+        expectedAudience: cfg.expectedAudience,
+        maxTtlSec: cfg.maxTtlSec,
+      });
+      const minted = issuer.sign(body);
+      const issuedBy = issuerTokenOk ? (isHuman ? "human+issuer-token" : "issuer-token") : "human";
+      const record = {
+        at: new Date().toISOString(),
+        principalKind: minted.principal.kind,
+        principalId: minted.principal.id,
+        teamId: minted.principal.teamId ?? null,
+        action: "call",
+        resource: "identity:rbac",
+        verdict: "allow",
+        decision: true,
+        enforced: true,
+        policyId: null,
+        mode: "enforce",
+        reason: `entry-issuer:${issuedBy}:ttl=${minted.ttlSec}`,
+        channel: "rbac-entry-issuer",
+        requestId: req.get?.("x-request-id") || null,
+      };
+      if (typeof store.recordDecision === "function") {
+        await Promise.resolve(store.recordDecision(record)).catch(() => {});
+      }
+      res.json({
+        ok: true,
+        token: minted.token,
+        expiresAt: minted.expiresAt,
+        ttlSec: minted.ttlSec,
+        audience: minted.audience,
+        principal: minted.principal,
+        issuedBy,
+      });
+    } catch (e) {
+      const status = Number.isInteger(e.status) ? e.status : 500;
+      res.status(status).json({ ok: false, code: e.code || "ISSUE_FAILED", error: e.message });
+    }
+  });
 
   app.post("/api/rbac/check", async (req, res) => {
     const authority = requireAuthority(req, res);
@@ -861,6 +964,7 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null, ge
         effectiveFor: { agent: defaultEffect, service: defaultEffect, user: "allow" },
         policiesDefaultMode: "enforce",
         fallbackDefaultEffect: store.fallbackDefaultEffect ?? "allow",
+        identity: identityPosture(),
         updated: raw.default_effect ?? null,
       });
     } catch (e) {
