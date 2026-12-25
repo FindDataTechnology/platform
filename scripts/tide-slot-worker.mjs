@@ -20,6 +20,8 @@ import { fileURLToPath } from "node:url";
 import { claimableEntry, planKey } from "./lib/pull-plan.mjs";
 // 工作tree 规则只此一份（drive 导出的纯函数）；tide-drive 有 isMain 守卫，import 无副作用。
 import { laneSlug, laneWorktreeFor } from "./tide-drive.mjs";
+// tide-worktree-ownership 1.1: 新增/坏树重建的槽位树统一登记，历史树只读复用。
+import { defaultWorktreeRoot, ensureManagedWorktree, findEntryByPath, updateEntry } from "./lib/tide-worktree-registry.mjs";
 import { primaryHarness, DEFAULT_LADDER, pickHarnessForWindow } from "../lib/harness-ladder.js";
 import { canonicalHarnessName } from "../lib/harness-alias.js";
 import { harnessCredsMap, harnessAvailable } from "../lib/harness-availability.js";
@@ -282,6 +284,15 @@ function branchPathOf() {
   return map;
 }
 
+/** 坏树被隔离后，旧登记项转 quarantined（不再具备 active 所有权；如为未登记历史树则 no-op）。 */
+function markQuarantined(wt, qdir) {
+  try {
+    const root = defaultWorktreeRoot();
+    const e = findEntryByPath(wt, { root });
+    if (e && e.state !== "removed") updateEntry(e.token, { state: "quarantined", quarantinedTo: qdir, updatedAt: new Date().toISOString() }, { root });
+  } catch { /* 登记失败不阻塞重建；旧条目最多留在 active，维护不会回收非 retire_requested */ }
+}
+
 /** 跑一条 lane 到退出。返回耗时（ms）。 */
 async function runLane(entry, chosenHarness = null) {
   const t0 = Date.now();
@@ -300,24 +311,35 @@ async function runLane(entry, chosenHarness = null) {
   } catch { wt = null; }
   // 坏树自愈（2026-12-18 03:30 实测：77 棵 drive 树 32 棵 git 元数据死亡——
   // 目录还在但 rev-parse 失败，lane 起不了、秒退空烧槽位）。用前验 git；
-  // 坏了就把树挪去 /tmp 隔离（保留未提交产物），再用正规 worktree add 重建。
+  // 坏了就把树挪去 /tmp 隔离（保留未提交产物），再经托管登记重建。
   if (wt && existsDir(wt) && !gitHealthy(wt)) {
     const quarantine = `/tmp/zombie-wt-${laneSlug(entry.changeId)}-${Date.now().toString(36)}`;
     try { execFileSync("mv", [wt, quarantine], { stdio: "ignore", timeout: 30_000 }); } catch { try { execFileSync("rm", ["-rf", wt], { stdio: "ignore", timeout: 60_000 }); } catch { /* 下面重建会失败、按 REPO 兜底 */ } }
+    markQuarantined(wt, quarantine);
     console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} git 元数据已死——隔离到 ${quarantine}，重建`);
     wt = null;
   }
   if (!wt || !existsDir(wt) || !gitHealthy(wt)) {
-    wt = path.join(os.homedir(), "finddata", `${repoBase ? path.basename(repoBase) : "paas-tide"}-drive-${laneSlug(entry.changeId)}-wt`);
     try { execFileSync("git", ["-C", repoOfLane, "worktree", "prune"], { stdio: "ignore", timeout: 60_000 }); } catch { /* 非致命 */ }
-    // 分支已存在则直接挂，否则 -b 新建（三分支形态都实测过）
-    for (const args of [
-      ["-C", repoOfLane, "worktree", "add", wt, `drive/${laneSlug(entry.changeId)}`],
-      ["-C", repoOfLane, "worktree", "add", wt, "-b", `drive/${laneSlug(entry.changeId)}`],
-    ]) {
-      try { execFileSync("git", args, { stdio: "ignore", timeout: 60_000 }); break; } catch { /* 试下一种 */ }
+    // 新树/重建树统一走 tide-worktree-registry（托管根 + 所有权 token/marker 登记）；
+    // 历史已存在树在上面分支只读复用，不重新登记、不获得回收资格。
+    const ensured = ensureManagedWorktree({
+      changeId: entry.changeId,
+      repoBase: repoOfLane,
+      root: defaultWorktreeRoot(),
+      linkNodeModulesFrom: REPO,
+      waveId: entry.waveId ?? null,
+      taskId: entry.taskId ?? null,
+    });
+    if (!ensured.ok) {
+      console.log(`[slot ${SLOT_ID}] ✗ 托管工作树创建失败 (${ensured.code}): ${String(ensured.error ?? ensured.code).slice(0, 160)}`);
+      return 1;
     }
-    try { execFileSync("ln", ["-sfn", path.join(REPO, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" }); } catch { /* 非致命 */ }
+    wt = ensured.path;
+    if (!existsDir(wt) || !gitHealthy(wt)) {
+      console.log(`[slot ${SLOT_ID}] ✗ 托管工作树 ${wt} 创建后不健康`);
+      return 1;
+    }
   }
   // PULL 模式此前从不更新已存在的 worktree：树落后 origin/main 几百提交，
   // lane 一直跑旧代码（旧测试写生产库、旧调度死循环永远修不掉）。每次起 lane
@@ -456,7 +478,7 @@ async function runLane(entry, chosenHarness = null) {
   if (!syncOk) {
     // 2026-12-20 #41 硬化：遗留未完成合并/坏 index 让 merge --abort 和 stash 都失败时，
     // 不做「永久拒绝」，也不在旧树跑——整棵树 mv 到 /tmp 隔离保留现场，旧 HEAD 存
-    // tide-quarantine 分支，再 worktree add -B 重建干净 origin/main 树继续 lane。
+    // tide-quarantine 分支，再经托管登记重建干净 origin/main 树继续 lane。
     try {
       const stamp = Date.now().toString(36);
       const slug = laneSlug(entry.changeId);
@@ -467,19 +489,23 @@ async function runLane(entry, chosenHarness = null) {
       }
       const qdir = `/tmp/zombie-wt-${slug}-${stamp}-${process.pid.toString(36)}`;
       try { execFileSync("mv", [wt, qdir], { stdio: "ignore", timeout: 30_000 }); } catch { /* 挪不动则重建可能失败，下面 fail-closed */ }
+      markQuarantined(wt, qdir);
       try { execFileSync("git", ["-C", repoOfLane, "worktree", "prune"], { stdio: "ignore", timeout: 60_000 }); } catch { /* ignore */ }
-      let rebuilt = false;
-      for (const args of [
-        ["-C", repoOfLane, "worktree", "add", wt, "-B", `drive/${slug}`, "origin/main"],
-        ["-C", repoOfLane, "worktree", "add", wt, "-b", `drive/${slug}`, "origin/main"],
-        ["-C", repoOfLane, "worktree", "add", "--detach", wt, "origin/main"],
-      ]) {
-        try { execFileSync("git", args, { stdio: "ignore", timeout: 120_000 }); rebuilt = true; break; } catch { /* 试下一种 */ }
-      }
-      if (rebuilt) {
-        try { execFileSync("ln", ["-sfn", path.join(repoOfLane, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" }); } catch { /* ignore */ }
+      const rebuiltRes = ensureManagedWorktree({
+        changeId: entry.changeId,
+        repoBase: repoOfLane,
+        root: defaultWorktreeRoot(),
+        linkNodeModulesFrom: repoOfLane,
+        waveId: entry.waveId ?? null,
+        taskId: entry.taskId ?? null,
+      });
+      if (rebuiltRes.ok) {
+        wt = rebuiltRes.path;
+        try { execFileSync("git", ["-C", wt, "reset", "--hard", "origin/main"], { stdio: "ignore", timeout: 60_000 }); } catch { /* sync 会再尝试合并 origin/main */ }
         syncOk = true;
         console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 同步失败（未完成合并/坏 index）——整树隔离到 ${qdir}（旧 HEAD 存 ${oldHead ? `tide-quarantine/${slug}-${stamp}` : "?"}），已重建干净 origin/main 树`);
+      } else {
+        console.log(`[slot ${SLOT_ID}] ⚠ 托管工作树重建失败 (${rebuiltRes.code}): ${String(rebuiltRes.error ?? rebuiltRes.code).slice(0, 120)}`);
       }
     } catch (e) {
       console.log(`[slot ${SLOT_ID}] ⚠ 树 ${wt} 隔离重建失败: ${String(e?.message ?? e).slice(0, 120)}`);

@@ -56,6 +56,9 @@ import { harnessCredsMap } from "../lib/harness-availability.js";
 // writer allowed to close a merge card; the gate lives beside the engine that
 // produces the landed event so there is ONE definition of "landed".
 import { mergeCardDoneGateOf } from "./tide-merge-queue.mjs";
+// tide-worktree-ownership 1.1: every newly created lane worktree goes through the
+// managed registry (ownership token + marker under ~/.facet/worktrees by default).
+import { defaultWorktreeRoot, ensureManagedWorktree } from "./lib/tide-worktree-registry.mjs";
 
 /** 历史缺省主力（roundHarnessChoice 未显式传 primary 时的回滚面）。 */
 export const DOUBAO_LEGACY_PRIMARY = "doubao";
@@ -954,8 +957,7 @@ export function laneWorktreeFor({ changeId, changeIds = [], exists = () => false
   // 2026-12-16 (307 次 pid=undefined 的根因): older laneSlug truncation rules left
   // worktrees at names today's naming cannot reconstruct (`paas-tide-drive-facet-
   // own-rep-wt` predates the 14-char rule), yet the BRANCH is still checked out
-  // there — `worktree add -b drive/<slug>` then fails forever and the spawn got
-  // a nonexistent cwd. Consult the live `git worktree list` first: whoever holds
+  // there — 再新建同名分支会失败，spawn 拿到 nonexistent cwd。先查 live git worktree list：
   // `drive/<slug>` IS the lane worktree, whatever it is called.
   if (branchPathOf instanceof Map) {
     const held = branchPathOf.get(`drive/${laneSlug(changeId)}`);
@@ -3940,7 +3942,13 @@ export async function main() {
     // A satellite change's lane is built INSIDE its owning repo (2.1): the
     // worktree, the branch, and the node_modules link all follow repoOf().
     const repoBase = repoOf(p.changeId);
-    const { slug, wt } = laneWorktreeFor({ changeId: p.changeId, changeIds: allChangeIds, exists: existsSync, branchPathOf, repoBase });
+    const { slug, wt: plannedWt } = laneWorktreeFor({ changeId: p.changeId, changeIds: allChangeIds, exists: existsSync, branchPathOf, repoBase });
+    const ensured = ensureLaneWorktree({ changeId: p.changeId, wt: plannedWt, repoBase });
+    if (!ensured.ok) {
+      console.error(`tide drive: ✗ skip ${p.changeId} — managed worktree unavailable (${ensured.code ?? "create_failed"}): ${String(ensured.error ?? "").split("\n")[0]}`);
+      continue;
+    }
+    const wt = ensured.path;
     const baseArgs = ["scripts/tide-run-backlog.mjs", "--changes", p.changeId];
     if (p.mode === "steward") baseArgs.push("--role", "steward");
     // rework: force-redo every implement card so the completed rounds re-run
@@ -3957,7 +3965,6 @@ export async function main() {
       // the lane, so every lane takes the round harness.
       "--harness", harness,
       "--fleet", `drive-${p.mode}-${slug}-${fleetTag}`, "--repo", wt, "--cwd", wt, "--allow-in-flight"];
-    ensureLaneWorktree({ changeId: p.changeId, wt, repoBase });
     spawnLane({ laneArgs, wt, slug, label: p.changeId });
   }
   for (const b of batches) {
@@ -3971,9 +3978,14 @@ export async function main() {
     // same-repo by construction (batchPlanOf groups by repo), so the first
     // change's repo is the whole batch's repo.
     const batchRepoBase = repoOf(b.changes[0]);
-    const { slug, wt } = laneWorktreeFor({ changeId: b.changes[0], changeIds: allChangeIds, exists: existsSync, branchPathOf, repoBase: batchRepoBase });
+    const { slug, wt: plannedWt } = laneWorktreeFor({ changeId: b.changes[0], changeIds: allChangeIds, exists: existsSync, branchPathOf, repoBase: batchRepoBase });
+    const ensured = ensureLaneWorktree({ changeId: b.changes[0], wt: plannedWt, repoBase: batchRepoBase });
+    if (!ensured.ok) {
+      console.error(`tide drive: ✗ skip batch ${b.changes.join(",")} — managed worktree unavailable (${ensured.code ?? "create_failed"}): ${String(ensured.error ?? "").split("\n")[0]}`);
+      continue;
+    }
+    const wt = ensured.path;
     const laneArgs = batchLaneArgs(b, { harness, wt, slug, fleetTag: Date.now().toString(36).slice(-5) });
-    ensureLaneWorktree({ changeId: b.changes[0], wt, repoBase: batchRepoBase });
     spawnLane({ laneArgs, wt, slug, label: `batch ${b.changes.join(",")} (${b.harness})` });
   }
   return 0;
@@ -3995,28 +4007,18 @@ function markOriginMainFresh() {
 // 普通 lane 与批 lane 共用。
 function ensureLaneWorktree({ changeId, wt, repoBase = REPO }) {
   if (!existsSync(wt)) {
-    // 2026-12-16 (lane 7/24 根因): `-b <branch>` fails when the branch already
-    // exists from a previous worktree that was removed — the catch then ate it
-    // and spawn() launched with a NONEXISTENT cwd (pid=undefined, 0-byte log,
-    // a slice slot burned). Measured: 307 such launches (subscribe-archive 110,
-    // facet-own-repo 107, role-handoff 48). Retry with the EXISTING branch;
-    // report loudly only when both shapes fail.
-    let ok = false;
-    try {
-      execFileSync("git", ["-C", repoBase, "worktree", "add", wt, "-b", `drive/${laneSlug(changeId)}`], { stdio: "ignore" });
-      ok = true;
-    } catch {
-      try {
-        execFileSync("git", ["-C", repoBase, "worktree", "add", wt, `drive/${laneSlug(changeId)}`], { stdio: "ignore" });
-        ok = true;
-      } catch (e2) {
-        console.error(`tide drive: ✗ worktree for ${changeId} could not be created at ${wt} (branch drive/${laneSlug(changeId)} also refused): ${String(e2?.message ?? e2).split("\n")[0]}`);
-      }
+    // tide-worktree-ownership 1.1: 新树必须经登记表创建；返回的托管路径替代旧派生路径。
+    const res = ensureManagedWorktree({
+      changeId,
+      repoBase,
+      root: defaultWorktreeRoot(),
+      linkNodeModulesFrom: repoBase,
+    });
+    if (!res.ok) {
+      console.error(`tide drive: ✗ worktree for ${changeId} could not be registered/created (${res.code}): ${String(res.error ?? res.code).split("\n")[0]}`);
+      return { ok: false, code: res.code, error: res.error };
     }
-    if (ok) {
-      try { execFileSync("ln", ["-sfn", path.join(repoBase, "node_modules"), path.join(wt, "node_modules")], { stdio: "ignore" }); } catch { /* best effort */ }
-    }
-    return;
+    return { ok: true, path: res.path, created: res.created, entry: res.entry };
   }
   // G12 family (12-12 19:05): a worktree pinned at an old commit runs OLD
   // code — the F36 initialize fix was in main while every relauched lane
@@ -4081,6 +4083,8 @@ function ensureLaneWorktree({ changeId, wt, repoBase = REPO }) {
     })();
     console.error(`tide drive: ⚠ worktree ${wt} NOT fast-forwarded (behind ${behind} commit(s)) — the lane runs PINNED OLD CODE. Fix: preserve its dirty files on a branch and reset --hard origin/main.`);
   }
+  // 已存在的树（含历史未登记树）只读复用，绝不自动获得回收资格。
+  return { ok: true, path: wt, reused: true };
 }
 
 function spawnLane({ laneArgs, wt, slug, label }) {
