@@ -12,6 +12,7 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { ListToolsRequestSchema, CallToolRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { createWorkNarrativeStore } from "../lib/work-narrative-store.js";
+import { createCollabStandardsStore } from "../lib/collab-standards-store.js";
 import { loadNarrativeContext } from "../lib/work-narrative-context.js";
 
 export const TOOLS = [
@@ -40,11 +41,11 @@ export const TOOLS = [
   },
   {
     name: "work_narrative_list",
-    description: "List long-running work narratives (goal/change/work/fleet_duty) with kind, status, phase and summary.",
+    description: "List long-running work narratives (goal/change/work/fleet_duty/standard) with kind, status, phase and summary.",
     inputSchema: {
       type: "object",
       properties: {
-        kind: { type: "string", enum: ["goal", "change", "work", "fleet_duty"] },
+        kind: { type: "string", enum: ["goal", "change", "work", "fleet_duty", "standard"] },
         status: { type: "string", enum: ["active", "paused", "blocked", "completed", "archived", "unknown"] },
         limit: { type: "number", description: "Maximum rows (default 20, max 100)." },
       },
@@ -79,16 +80,28 @@ export async function runTool({ name, args = {}, env = process.env, storeFactory
       if (!narrativeId) {
         return { content: [{ type: "text", text: JSON.stringify({ ok: false, error: "WORK_NARRATIVE_INVALID", message: "narrativeId 必填" }) }], isError: true };
       }
-      const loaded = await loadNarrativeContext({
-        store,
-        narrativeId,
-        role: args?.role ?? null,
-        harness: args?.harness ?? null,
-        tokenBudget: args?.tokenBudget,
-        profileId: args?.profileId ?? null,
-        profileVersion: args?.profileVersion ?? null,
-        tenantId: args?.tenantId ?? null,
-      });
+      let standardsStore = null;
+      try {
+        standardsStore = createCollabStandardsStore({ env });
+      } catch {
+        standardsStore = null;
+      }
+      let loaded;
+      try {
+        loaded = await loadNarrativeContext({
+          store,
+          standardsStore,
+          narrativeId,
+          role: args?.role ?? null,
+          harness: args?.harness ?? null,
+          tokenBudget: args?.tokenBudget,
+          profileId: args?.profileId ?? null,
+          profileVersion: args?.profileVersion ?? null,
+          tenantId: args?.tenantId ?? null,
+        });
+      } finally {
+        try { await standardsStore?.close?.(); } catch { /* best-effort */ }
+      }
       const format = String(args?.format ?? "json").toLowerCase();
       if (format === "md" || format === "markdown") {
         return { content: [{ type: "text", text: loaded.markdown }] };

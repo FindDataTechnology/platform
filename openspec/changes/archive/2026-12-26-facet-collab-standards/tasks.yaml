@@ -1,0 +1,61 @@
+# 机器可读任务计划 —— tasks.md 是人读投影；本轮无 token 不开波次，由 MainAgent 走 Tide 特殊流程自实现自验。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-collab-standards
+    files:
+      - lib/collab-standards.js
+      - lib/collab-standards-store.js
+      - lib/work-narrative.js
+      - lib/work-narrative-store.js
+    acceptance:
+      - id: standards-core-pg-green
+        kind: command-succeeds
+        command: TIDE_ALLOW_PG_IN_TESTS=1 node --test test/collab-standards-core.test.mjs test/collab-standards-pg.test.mjs
+    cls: codeable
+  - id: "2.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-collab-standards
+    files:
+      - lib/work-narrative-context.js
+      - facet/collab-standards-routes.js
+      - facet/narrative-routes.js
+      - facet/index.js
+      - facet/cli/collab-standards-commands.mjs
+      - facet/cli/narrative-commands.mjs
+      - facet/cli/facet.js
+      - server/work-narrative-mcp.js
+      - facet/web/public/work-narratives.html
+    acceptance:
+      - id: standards-routes-green
+        kind: command-succeeds
+        command: TIDE_ALLOW_PG_IN_TESTS=1 node --test facet/collab-standards-routes.test.mjs test/work-narrative-core.test.mjs facet/work-narrative-routes.test.mjs test/work-narrative-context.test.mjs test/work-narrative-context-pg.test.mjs
+    cls: codeable
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: facet-collab-standards
+    files:
+      - product-blueprints/long-term-collaboration.yaml
+      - docs/work-narrative.md
+      - openspec/changes/facet-collab-standards/specs/collab-standards/spec.md
+      - openspec/changes/facet-collab-standards/specs/work-narrative/spec.md
+    acceptance:
+      - id: blueprint-and-change-valid
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs product-blueprints/long-term-collaboration.yaml --strict && openspec validate facet-collab-standards --strict
+    cls: codeable
+  - id: "3.2"
+    kind: verify
+    role: tide-verifier
+    change: facet-collab-standards
+    files:
+      - facet/web/public/work-narratives.html
+      - facet/collab-standards-routes.js
+    acceptance:
+      - id: runtime-surface-checked
+        kind: manual-evidence
+        description: 同步运行树并重启 broker 后核对真实 /api/collab/standards、refresh、修订 propose→reject→resubmit→approve、上下文解析与 /work-narratives 看板标准叙事截图
+    cls: environment

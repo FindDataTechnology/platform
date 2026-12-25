@@ -20,7 +20,7 @@
 # 每条故事保持 status=ready 且暂不挂 change，Goal Loop 扫描即可作为自迭代候选。
 
 schema: product-blueprint/v1
-version: 2
+version: 3
 updated: 2026-12-26
 
 vision: >-
@@ -152,6 +152,9 @@ user_stories:
       - r-standard-owner
       - r-reviewer
       - r-agent
+    links:
+      changes:
+        - facet-collab-standards
     acceptance:
       - id: ac-collab-standards-catalog-version
         given: 仓库内 product-blueprints、openspec/specs、工作区约束与 skills/rubrics 的真实文件
@@ -248,3 +251,6 @@ history:
   - version: 2
     date: 2026-12-26
     note: 首批两条基础故事 us-collab-auto-projection 与 us-collab-context-pack 挂载 change facet-collab-auto-context 并落地实现（常驻自动投影/失败退避/看板轮询、确定性上下文包/预算裁剪/CLI-API-MCP/跨 harness 注入接力）。
+  - version: 3
+    date: 2026-12-26
+    note: 第三条故事 us-collab-standards-registry 挂载 change facet-collab-standards 并落地实现（标准扫描与内容寻址版本、PG 目录与不可覆盖历史、修订 propose→reject→resubmit→approve 审批、standard 叙事与审批引用事件、上下文包解析生效版本、HTTP/CLI/看板入口）。
