@@ -5521,7 +5521,7 @@
       "create": "Nuevo tema",
       "createTitle": "Nuevo tema o asunto",
       "createHint": "Los temas no se cierran por inactividad; tras crearlo puedes publicar, fijar conclusiones y añadir plugins.",
-      "searchPlaceholder": "Buscar título, etiquetas, referencias o responsable",
+      "searchPlaceholder": "Buscar título, etiquetas, texto de mensajes o conclusiones",
       "filter": {
         "all": "Todos",
         "open": "Abiertos",
@@ -5564,7 +5564,18 @@
         "inbound": "Entrada",
         "both": "Ambos"
       },
-      "badgeConclusion": "Conclusión",
+            "adoptConclusion": "Adoptar como conclusión",
+      "adoptingConclusion": "Adoptando…",
+      "suggestedConclusion": "El agente propuso una conclusión",
+      "match": {
+        "pinned": "Coincide con conclusión fijada",
+        "kind": {
+          "human": "Coincide con mensaje",
+          "agent": "Coincide con mensaje del agente"
+        },
+        "meta": "seq {{seq}} · {{count}} coincidencias"
+      },
+"badgeConclusion": "Conclusión",
       "badgeImportant": "Importante",
       "pin": "Fijar como conclusión",
       "unpin": "Desfijar conclusión",
@@ -5663,7 +5674,10 @@
           "nameLabel": "Nombre de la suscripción (opcional)",
           "namePlaceholder": "p. ej. Triaje de correo",
           "sourcesLabel": "Fuentes: {{sources}}",
-          "sources": "Fuentes de mensajes",
+                    "keywordsLabel": "Palabras clave (opcional, separadas por coma o salto de línea)",
+          "keywordsPlaceholder": "p. ej. contrato, legal, pago",
+          "keywords": "Palabras clave: {{keywords}}",
+"sources": "Fuentes de mensajes",
           "source": {
             "human": "Mensajes humanos",
             "agent": "Mensajes de agentes",

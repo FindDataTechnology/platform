@@ -484,6 +484,7 @@ export function createZhiyuStore({ file }) {
     target_ref TEXT NOT NULL,
     mode TEXT NOT NULL DEFAULT 'triage',
     sources TEXT NOT NULL DEFAULT '["inbound","agent"]',
+    keywords TEXT NOT NULL DEFAULT '[]',
     batch_size INTEGER NOT NULL DEFAULT 5,
     window_seconds INTEGER NOT NULL DEFAULT 3600,
     instructions TEXT NOT NULL DEFAULT '',
@@ -496,6 +497,12 @@ export function createZhiyuStore({ file }) {
     last_error TEXT,
     last_handled_seq INTEGER NOT NULL DEFAULT 0
   )`);
+  // Keyword allow-list (zhiyu-topics iteration 3): empty = every source
+  // message; otherwise only messages containing at least one keyword reach
+  // the subscribed agent. Existing DBs get the column by idempotent ALTER.
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('zy_topic_subscriptions') WHERE name = 'keywords'`).get()) {
+    db.exec(`ALTER TABLE zy_topic_subscriptions ADD COLUMN keywords TEXT NOT NULL DEFAULT '[]'`);
+  }
   db.exec(`CREATE INDEX IF NOT EXISTS idx_zy_topic_subs_room ON zy_topic_subscriptions (room_id, created_at)`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_zy_topic_subs_enabled ON zy_topic_subscriptions (enabled)`);
   // Per-seat read position (openspec: add-caas-delivery-contract).
@@ -897,6 +904,34 @@ export function createZhiyuStore({ file }) {
             }
           : null,
       };
+    },
+    // Cross-topic message search for the topic board (zhiyu-topics iteration 3).
+    // Returns raw candidate rows ordered so a pinned conclusion wins over a
+    // newer ordinary message; the caller builds the snippet + aggregates counts.
+    // LIKE wildcards in the user query are escaped so `%`/`_` are literal.
+    topicMessageMatches(roomIds, q, { limit = 5000 } = {}) {
+      const ids = [...new Set((Array.isArray(roomIds) ? roomIds : []).map(String).filter(Boolean))];
+      const needle = String(q ?? "").trim().toLowerCase();
+      if (!ids.length || !needle) return [];
+      const pattern = `%${needle.replace(/[\\%_]/g, "\\$&")}%`;
+      const cap = Math.max(1, Math.min(Number(limit) || 5000, 5000));
+      const rows = [];
+      for (let i = 0; i < ids.length && rows.length < cap; i += 300) {
+        const chunk = ids.slice(i, i + 300);
+        const placeholders = chunk.map(() => "?").join(",");
+        const part = db
+          .prepare(
+            `SELECT room_id, seq, kind, content, pinned, pin_kind, created_at
+               FROM zy_room_messages
+              WHERE room_id IN (${placeholders}) AND kind IN ('human', 'agent')
+                AND lower(content) LIKE ? ESCAPE '\\'
+              ORDER BY pinned DESC, seq DESC
+              LIMIT ?`,
+          )
+          .all(...chunk, pattern, cap - rows.length);
+        rows.push(...part);
+      }
+      return rows;
     },
     roomSetDailyBudget(roomId, turns) {
       db.prepare(`UPDATE zy_rooms SET daily_budget_turns = ? WHERE id = ?`).run(turns, roomId);
@@ -2197,6 +2232,7 @@ export function createZhiyuStore({ file }) {
       targetRef,
       mode = "triage",
       sources = ["inbound", "agent"],
+      keywords = [],
       batchSize = 5,
       windowSeconds = 3600,
       instructions = "",
@@ -2207,8 +2243,8 @@ export function createZhiyuStore({ file }) {
       const ts = now();
       db.prepare(
         `INSERT INTO zy_topic_subscriptions
-          (id, room_id, name, target_ref, mode, sources, batch_size, window_seconds, instructions, enabled, created_by, created_at, updated_at, last_handled_seq)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+          (id, room_id, name, target_ref, mode, sources, keywords, batch_size, window_seconds, instructions, enabled, created_by, created_at, updated_at, last_handled_seq)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
       ).run(
         subId,
         roomId,
@@ -2216,6 +2252,7 @@ export function createZhiyuStore({ file }) {
         String(targetRef ?? "").trim().slice(0, 200),
         mode === "digest" ? "digest" : "triage",
         JSON.stringify(Array.isArray(sources) ? sources : ["inbound", "agent"]),
+        JSON.stringify(Array.isArray(keywords) ? keywords : []),
         Math.max(1, Math.min(Number(batchSize) || 5, 50)),
         Math.max(30, Math.min(Number(windowSeconds) || 3600, 86_400)),
         String(instructions ?? "").trim().slice(0, 2000),
@@ -2259,11 +2296,21 @@ export function createZhiyuStore({ file }) {
           sourcesJson = cur.sources;
         }
       } else sourcesJson = cur.sources;
+      const keywords = pick("keywords", cur.keywords);
+      let keywordsJson;
+      if (Array.isArray(keywords)) keywordsJson = JSON.stringify(keywords);
+      else if (typeof keywords === "string") {
+        try {
+          keywordsJson = JSON.stringify(JSON.parse(keywords));
+        } catch {
+          keywordsJson = cur.keywords || "[]";
+        }
+      } else keywordsJson = cur.keywords || "[]";
       const batchSize = Math.max(1, Math.min(Number(pick("batchSize", cur.batch_size)) || 5, 50));
       const windowSeconds = Math.max(30, Math.min(Number(pick("windowSeconds", cur.window_seconds)) || 3600, 86_400));
       db.prepare(
         `UPDATE zy_topic_subscriptions
-            SET name = ?, target_ref = ?, mode = ?, sources = ?, batch_size = ?, window_seconds = ?,
+            SET name = ?, target_ref = ?, mode = ?, sources = ?, keywords = ?, batch_size = ?, window_seconds = ?,
                 instructions = ?, enabled = ?, updated_at = ?
           WHERE id = ?`,
       ).run(
@@ -2271,6 +2318,7 @@ export function createZhiyuStore({ file }) {
         String(pick("targetRef", cur.target_ref) ?? "").trim().slice(0, 200),
         mode,
         sourcesJson,
+        keywordsJson,
         batchSize,
         windowSeconds,
         String(pick("instructions", cur.instructions) ?? "").trim().slice(0, 2000),
@@ -2301,10 +2349,16 @@ export function createZhiyuStore({ file }) {
     subscriptionPublic(r) {
       if (!r) return null;
       let sources = [];
+      let keywords = [];
       try {
         sources = r.sources ? JSON.parse(r.sources) : [];
       } catch {
         sources = [];
+      }
+      try {
+        keywords = r.keywords ? JSON.parse(r.keywords) : [];
+      } catch {
+        keywords = [];
       }
       return {
         id: r.id,
@@ -2313,6 +2367,7 @@ export function createZhiyuStore({ file }) {
         targetRef: r.target_ref,
         mode: r.mode === "digest" ? "digest" : "triage",
         sources: Array.isArray(sources) ? sources : [],
+        keywords: Array.isArray(keywords) ? keywords.map(String) : [],
         batchSize: r.batch_size,
         windowSeconds: r.window_seconds,
         instructions: r.instructions,

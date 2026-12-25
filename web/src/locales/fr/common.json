@@ -5521,7 +5521,7 @@
       "create": "Nouveau sujet",
       "createTitle": "Nouveau sujet ou dossier",
       "createHint": "Un sujet ne se ferme pas par inactivité ; ensuite vous pouvez publier, épingler des conclusions et ajouter des plugins.",
-      "searchPlaceholder": "Rechercher titre, tags, références ou responsable",
+      "searchPlaceholder": "Rechercher titre, tags, texte des messages ou conclusions",
       "filter": {
         "all": "Tous",
         "open": "Ouverts",
@@ -5564,7 +5564,18 @@
         "inbound": "Entrant",
         "both": "Les deux"
       },
-      "badgeConclusion": "Conclusion",
+            "adoptConclusion": "Adopter comme conclusion",
+      "adoptingConclusion": "Adoption…",
+      "suggestedConclusion": "L’agent a proposé une conclusion",
+      "match": {
+        "pinned": "Correspond à une conclusion épinglée",
+        "kind": {
+          "human": "Correspond à un message",
+          "agent": "Correspond à un message de l’agent"
+        },
+        "meta": "seq {{seq}} · {{count}} correspondances"
+      },
+"badgeConclusion": "Conclusion",
       "badgeImportant": "Important",
       "pin": "Épingler comme conclusion",
       "unpin": "Retirer la conclusion",
@@ -5663,7 +5674,10 @@
           "nameLabel": "Nom de l’abonnement (facultatif)",
           "namePlaceholder": "ex. Tri des mails",
           "sourcesLabel": "Sources : {{sources}}",
-          "sources": "Sources des messages",
+                    "keywordsLabel": "Mots-clés suivis (facultatif, séparés par virgule ou retour à la ligne)",
+          "keywordsPlaceholder": "ex. contrat, juridique, paiement",
+          "keywords": "Mots-clés : {{keywords}}",
+"sources": "Sources des messages",
           "source": {
             "human": "Messages humains",
             "agent": "Messages d’agents",

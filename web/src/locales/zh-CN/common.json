@@ -5521,7 +5521,7 @@
       "create": "新建话题/事项",
       "createTitle": "新建话题/事项",
       "createHint": "话题不会因空闲自动结束；创建后可在房间里发消息、标记结论和添加插件。",
-      "searchPlaceholder": "搜索标题、标签、引用或负责人",
+      "searchPlaceholder": "搜索标题、标签、消息正文或结论",
       "filter": {
         "all": "全部",
         "open": "进行中",
@@ -5564,7 +5564,18 @@
         "inbound": "入站",
         "both": "双向"
       },
-      "badgeConclusion": "结论",
+            "adoptConclusion": "采纳为结论",
+      "adoptingConclusion": "采纳中…",
+      "suggestedConclusion": "智能体给出了建议结论",
+      "match": {
+        "pinned": "命中已置顶结论",
+        "kind": {
+          "human": "命中消息",
+          "agent": "命中智能体消息"
+        },
+        "meta": "seq {{seq}} · 共 {{count}} 条命中"
+      },
+"badgeConclusion": "结论",
       "badgeImportant": "重要",
       "pin": "设为结论",
       "unpin": "取消结论",
@@ -5663,7 +5674,10 @@
           "nameLabel": "订阅名称（可选）",
           "namePlaceholder": "例如：邮件分诊",
           "sourcesLabel": "来源：{{sources}}",
-          "sources": "消息来源",
+                    "keywordsLabel": "关注关键词（可选，逗号或换行分隔）",
+          "keywordsPlaceholder": "例如：合同, 法务, 付款",
+          "keywords": "关注关键词：{{keywords}}",
+"sources": "消息来源",
           "source": {
             "human": "人的消息",
             "agent": "智能体消息",

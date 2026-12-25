@@ -5521,7 +5521,7 @@
       "create": "New topic",
       "createTitle": "New topic or issue",
       "createHint": "Topics never close on idle; after creating one you can post, pin conclusions and attach plugins inside the room.",
-      "searchPlaceholder": "Search title, tags, refs or owner",
+      "searchPlaceholder": "Search title, tags, message text or conclusions",
       "filter": {
         "all": "All",
         "open": "Open",
@@ -5564,7 +5564,18 @@
         "inbound": "Inbound",
         "both": "Both"
       },
-      "badgeConclusion": "Conclusion",
+            "adoptConclusion": "Adopt as conclusion",
+      "adoptingConclusion": "Adopting…",
+      "suggestedConclusion": "Agent suggested a conclusion",
+      "match": {
+        "pinned": "Matched pinned conclusion",
+        "kind": {
+          "human": "Message match",
+          "agent": "Agent message match"
+        },
+        "meta": "seq {{seq}} · {{count}} matches"
+      },
+"badgeConclusion": "Conclusion",
       "badgeImportant": "Important",
       "pin": "Pin as conclusion",
       "unpin": "Unpin conclusion",
@@ -5663,7 +5674,10 @@
           "nameLabel": "Subscription name (optional)",
           "namePlaceholder": "e.g. Mail triage",
           "sourcesLabel": "Sources: {{sources}}",
-          "sources": "Message sources",
+                    "keywordsLabel": "Watch keywords (optional, comma or newline separated)",
+          "keywordsPlaceholder": "e.g. contract, legal, payment",
+          "keywords": "Keywords: {{keywords}}",
+"sources": "Message sources",
           "source": {
             "human": "Human messages",
             "agent": "Agent messages",

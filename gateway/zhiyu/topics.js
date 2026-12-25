@@ -151,6 +151,45 @@ function errorPayload(err) {
 
 const SUB_MODES = new Set(["triage", "digest"]);
 const SUB_SOURCES = new Set(["human", "agent", "inbound"]);
+const SUB_KEYWORDS_MAX = 12;
+const SUB_KEYWORD_MAX_CHARS = 40;
+
+function normalizeKeywords(raw) {
+  if (raw === undefined || raw === null) return { value: [] };
+  let items;
+  if (Array.isArray(raw)) items = raw;
+  else if (typeof raw === "string") items = raw.split(/[\n,，、;；]+/);
+  else return { error: "keywords must be an array or comma-separated string" };
+  const out = [];
+  for (const item of items) {
+    const key = String(item ?? "").trim();
+    if (!key) continue;
+    if (key.length > SUB_KEYWORD_MAX_CHARS) {
+      return { error: `each keyword must be at most ${SUB_KEYWORD_MAX_CHARS} characters` };
+    }
+    const lower = key.toLowerCase();
+    if (!out.includes(lower)) out.push(lower);
+    if (out.length > SUB_KEYWORDS_MAX) {
+      return { error: `keywords allow at most ${SUB_KEYWORDS_MAX} items` };
+    }
+  }
+  return { value: out };
+}
+
+// Search-hit excerpt for the topic board: plain text, centered around the
+// first case-insensitive occurrence, with ellipses when the body was trimmed.
+function buildMatchSnippet(content, q) {
+  const text = String(content ?? "")
+    .replace(/\*\*/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const needle = String(q ?? "").trim().toLowerCase();
+  const at = needle ? text.toLowerCase().indexOf(needle) : -1;
+  if (at < 0) return text.length > 140 ? `${text.slice(0, 140)}…` : text;
+  const start = Math.max(0, at - 36);
+  const end = Math.min(text.length, at + needle.length + 84);
+  return `${start > 0 ? "…" : ""}${text.slice(start, end)}${end < text.length ? "…" : ""}`;
+}
 
 function normalizeSources(raw, fallback = ["inbound", "agent"]) {
   const arr = Array.isArray(raw)
@@ -220,7 +259,8 @@ function autoInboundOf(plugin) {
 }
 
 function buildSubscriptionDirective(sub, messages) {
-  const extra = sub.instructions ? `\n补充要求：${sub.instructions}` : "";
+  const keywords = Array.isArray(sub.keywords) && sub.keywords.length ? `\n关注关键词：${sub.keywords.join("、")}` : "";
+  const extra = `${keywords}${sub.instructions ? `\n补充要求：${sub.instructions}` : ""}`;
   if (sub.mode === "digest") {
     return [
       "【话题自动摘要】",
@@ -549,6 +589,11 @@ export function registerZhiyuTopics(
       // (e.g. subscribe connector:gmail to triage its inbox); only ordinary
       // agent replies from the target seat are skipped as self-talk.
       if (m.senderMemberId === target.id && kind !== "inbound") return false;
+      const keywords = Array.isArray(sub.keywords) ? sub.keywords.filter(Boolean) : [];
+      if (keywords.length) {
+        const haystack = `${m.content ?? ""} ${m.meta?.source?.subject ?? ""}`.toLowerCase();
+        if (!keywords.some((k) => haystack.includes(String(k).toLowerCase()))) return false;
+      }
       return true;
     });
     return { room, target, pending };
@@ -775,16 +820,44 @@ export function registerZhiyuTopics(
     const user = resolveUser(req);
     if (!user) return rejectUnauthenticated(req, res);
     const wanted = String(req.query.status ?? "").trim();
-    const q = String(req.query.q ?? "").trim().toLowerCase();
+    const q = String(req.query.q ?? "").trim().toLowerCase().slice(0, 120);
     let topics = store
       .roomListFor(user.email)
       .filter((r) => r.kind === "topic")
       .map(topicView);
     if (wanted && wanted !== "all") topics = topics.filter((t) => (t.topicStatus || "open") === wanted);
     if (q) {
-      topics = topics.filter((t) =>
-        `${t.title} ${(t.tags || []).join(" ")} ${(t.refs || []).join(" ")} ${t.ownerEmail}`.toLowerCase().includes(q),
-      );
+      // Match topic metadata AND message bodies / pinned conclusions. A
+      // metadata hit survives without a message match; a message hit returns
+      // its best excerpt (pinned conclusion first) for the board.
+      const hits = new Map();
+      for (const row of store.topicMessageMatches(topics.map((t) => t.id), q)) {
+        const cur = hits.get(row.room_id) ?? { count: 0, row: null };
+        cur.count += 1;
+        if (!cur.row) cur.row = row; // ordered pinned DESC, seq DESC by the store
+        hits.set(row.room_id, cur);
+      }
+      topics = topics
+        .map((t) => {
+          const metaHit = `${t.title} ${(t.tags || []).join(" ")} ${(t.refs || []).join(" ")} ${t.ownerEmail}`
+            .toLowerCase()
+            .includes(q);
+          const hit = hits.get(t.id);
+          if (!metaHit && !hit) return null;
+          if (!hit) return t;
+          return {
+            ...t,
+            match: {
+              seq: hit.row.seq,
+              snippet: buildMatchSnippet(hit.row.content, q),
+              pinned: Boolean(hit.row.pinned),
+              pinKind: hit.row.pin_kind ?? null,
+              kind: hit.row.kind,
+              count: hit.count,
+            },
+          };
+        })
+        .filter(Boolean);
     }
     res.json({ ok: true, topics });
   });
@@ -1223,6 +1296,8 @@ export function registerZhiyuTopics(
     }
     const instructions = String(req.body?.instructions ?? "").trim();
     if (instructions.length > 2000) return res.status(400).json({ error: "instructions too long" });
+    const keywords = normalizeKeywords(req.body?.keywords);
+    if (keywords.error) return res.status(400).json({ error: keywords.error });
     const latestSeq = store.messagesTail(auth.room.id, 1)[0]?.seq ?? 0;
     const name =
       String(req.body?.name ?? "").trim().slice(0, 120) ||
@@ -1233,6 +1308,7 @@ export function registerZhiyuTopics(
       targetRef,
       mode: rawMode,
       sources,
+      keywords: keywords.value,
       batchSize,
       windowSeconds,
       instructions,
@@ -1250,6 +1326,7 @@ export function registerZhiyuTopics(
         targetRef,
         mode: rawMode,
         sources,
+        keywords: keywords.value,
       },
     });
     res.json({ ok: true, subscription });
@@ -1298,6 +1375,11 @@ export function registerZhiyuTopics(
       const instructions = String(req.body.instructions).trim();
       if (instructions.length > 2000) return res.status(400).json({ error: "instructions too long" });
       patch.instructions = instructions;
+    }
+    if (req.body?.keywords !== undefined) {
+      const keywords = normalizeKeywords(req.body.keywords);
+      if (keywords.error) return res.status(400).json({ error: keywords.error });
+      patch.keywords = keywords.value;
     }
     if (req.body?.enabled !== undefined) patch.enabled = Boolean(req.body.enabled);
     const subscription = store.subscriptionUpdate(existing.id, patch);

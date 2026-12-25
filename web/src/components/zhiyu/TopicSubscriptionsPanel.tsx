@@ -26,6 +26,7 @@ export interface TopicSubscription {
   targetRef: string;
   mode: "triage" | "digest";
   sources: string[];
+  keywords?: string[];
   batchSize: number;
   windowSeconds: number;
   instructions: string;
@@ -82,6 +83,7 @@ export function TopicSubscriptionsPanel({
   const [name, setName] = useState("");
   const [mode, setMode] = useState<"triage" | "digest">("triage");
   const [sources, setSources] = useState<SourceKey[]>(["inbound", "agent"]);
+  const [keywords, setKeywords] = useState("");
   const [batchSize, setBatchSize] = useState("10");
   const [windowSeconds, setWindowSeconds] = useState("3600");
   const [instructions, setInstructions] = useState("");
@@ -121,12 +123,14 @@ export function TopicSubscriptionsPanel({
         targetRef,
         mode,
         sources,
+        ...(keywords.trim() ? { keywords: keywords.trim() } : {}),
         ...(mode === "digest"
           ? { batchSize: Number(batchSize) || 10, windowSeconds: Number(windowSeconds) || 3600 }
           : {}),
         instructions: instructions.trim() || undefined,
       });
       setName("");
+      setKeywords("");
       setInstructions("");
       await onReload();
       onNote({ kind: "ok", text: t("zhiyu.topics.panel.subs.created") });
@@ -237,6 +241,11 @@ export function TopicSubscriptionsPanel({
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
                 <span>{t("zhiyu.topics.panel.subs.cursor", { seq: sub.lastHandledSeq })}</span>
+                {sub.keywords?.length ? (
+                  <span data-testid={`zhiyu-sub-keywords-${sub.id}`}>
+                    {t("zhiyu.topics.panel.subs.keywords", { keywords: sub.keywords.join(" / ") })}
+                  </span>
+                ) : null}
                 {sub.mode === "digest" ? (
                   <span>
                     {t("zhiyu.topics.panel.subs.batchSummary", {
@@ -339,6 +348,16 @@ export function TopicSubscriptionsPanel({
                   />
                 </label>
               </div>
+              <label className="block space-y-1">
+                <span className="text-[11px] text-muted-foreground">{t("zhiyu.topics.panel.subs.keywordsLabel")}</span>
+                <input
+                  value={keywords}
+                  onChange={(e) => setKeywords(e.target.value)}
+                  placeholder={t("zhiyu.topics.panel.subs.keywordsPlaceholder")}
+                  className="h-8 w-full rounded border border-border bg-card px-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  data-testid="zhiyu-sub-keywords"
+                />
+              </label>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[11px] text-muted-foreground">{t("zhiyu.topics.panel.subs.sources")}</span>
                 {SOURCE_KEYS.map((key) => (

@@ -5521,7 +5521,7 @@
       "create": "トピックを作成",
       "createTitle": "トピック/課題を作成",
       "createHint": "トピックはアイドルで自動終了しません。作成後はルーム内で投稿・結論のピン留め・プラグイン追加ができます。",
-      "searchPlaceholder": "タイトル・タグ・参照・担当者を検索",
+      "searchPlaceholder": "タイトル・タグ・メッセージ本文・結論を検索",
       "filter": {
         "all": "すべて",
         "open": "進行中",
@@ -5564,7 +5564,18 @@
         "inbound": "受信",
         "both": "双方向"
       },
-      "badgeConclusion": "結論",
+            "adoptConclusion": "結論として採用",
+      "adoptingConclusion": "採用中…",
+      "suggestedConclusion": "エージェントが結論を提案しています",
+      "match": {
+        "pinned": "ピン留めされた結論が一致",
+        "kind": {
+          "human": "メッセージが一致",
+          "agent": "エージェントのメッセージが一致"
+        },
+        "meta": "seq {{seq}} · {{count}} 件一致"
+      },
+"badgeConclusion": "結論",
       "badgeImportant": "重要",
       "pin": "結論としてピン留め",
       "unpin": "結論を解除",
@@ -5663,7 +5674,10 @@
           "nameLabel": "購読名（任意）",
           "namePlaceholder": "例：メールトリアージ",
           "sourcesLabel": "メッセージの出どころ：{{sources}}",
-          "sources": "メッセージの出どころ",
+                    "keywordsLabel": "注目キーワード（任意、カンマまたは改行区切り）",
+          "keywordsPlaceholder": "例：契約, 法務, 支払い",
+          "keywords": "注目キーワード：{{keywords}}",
+"sources": "メッセージの出どころ",
           "source": {
             "human": "人のメッセージ",
             "agent": "エージェントのメッセージ",

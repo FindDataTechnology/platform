@@ -785,6 +785,141 @@ await test("unconfigured connector: explicit 503, catalog routes refuse cleanly,
   }
 });
 
+await test("topic search across messages/conclusions + subscription keyword filter", async () => {
+  const seen = [];
+  const callAgent = async (member, req) => {
+    seen.push({ ref: member.ref, text: String(req?.text ?? "") });
+    return { text: "分诊输出：建议结论：合同条款完成复核。" };
+  };
+  const gw = await bootGateway({ openConnectorUrl: fake.base, callAgent });
+  try {
+    // ── Search across topic metadata, message bodies and pinned conclusions.
+    const t1 = await gw.post("/api/zhiyu/topics", {
+      title: "客户合同风险",
+      tags: "客户, 合同",
+      description: "合同第 3 条需要法务复核。",
+    });
+    const t1Id = t1.json.topic.id;
+    const extra = await gw.post(`/api/zhiyu/rooms/${t1Id}/messages`, { content: "补充：法务复核已完成，风险关闭。" });
+    assert(extra.status === 200, "extra message failed");
+    const pinnedSeq = extra.json.message.seq;
+    const pinned = await gw.post(`/api/zhiyu/topics/${t1Id}/messages/${pinnedSeq}/pin`, { pinned: true });
+    assert(pinned.status === 200 && pinned.json.message.pinned, "pin conclusion failed");
+
+    const t2 = await gw.post("/api/zhiyu/topics", { title: "周末团建安排", description: "周末去海边团建，请报名。" });
+    const t2Id = t2.json.topic.id;
+    const t3 = await gw.post("/api/zhiyu/topics", { title: "进度报告", description: "项目进度 100% 完成。" });
+    const t3Id = t3.json.topic.id;
+
+    const msgSearch = await gw.get(`/api/zhiyu/topics?q=${encodeURIComponent("法务复核")}`);
+    assert(msgSearch.status === 200, "message search failed");
+    const hit = msgSearch.json.topics.find((t) => t.id === t1Id);
+    assert(hit?.match, `expected message match, got ${JSON.stringify(hit)}`);
+    assert(hit.match.pinned === true, "pinned conclusion should win the match");
+    assert(hit.match.seq === pinnedSeq, `wrong match seq: ${hit.match.seq}`);
+    assert(hit.match.snippet.includes("法务复核"), `snippet missing hit: ${hit.match.snippet}`);
+    assert(hit.match.count === 2, `expected 2 hits, got ${hit.match.count}`);
+    assert(!msgSearch.json.topics.some((t) => t.id === t2Id), "unrelated topic must not match");
+    assert(!msgSearch.json.topics.some((t) => t.id === t3Id), "unrelated 100% topic must not match");
+
+    const conclusionSearch = await gw.get(`/api/zhiyu/topics?q=${encodeURIComponent("风险关闭")}`);
+    const conclusionHit = conclusionSearch.json.topics.find((t) => t.id === t1Id);
+    assert(conclusionHit?.match?.pinned === true && conclusionHit.match.seq === pinnedSeq, "conclusion search should surface the pinned message");
+
+    const titleSearch = await gw.get(`/api/zhiyu/topics?q=${encodeURIComponent("客户合同风险")}`);
+    assert(titleSearch.json.topics.some((t) => t.id === t1Id), "title search must still work");
+    assert(!titleSearch.json.topics.some((t) => t.id === t2Id), "title search matched unrelated");
+
+    const percentSearch = await gw.get(`/api/zhiyu/topics?q=${encodeURIComponent("100%")}`);
+    assert(percentSearch.json.topics.length === 1 && percentSearch.json.topics[0].id === t3Id, "literal 100% search failed");
+    const wildcardSearch = await gw.get(`/api/zhiyu/topics?q=${encodeURIComponent("%")}`);
+    assert(
+      wildcardSearch.json.topics.length === 1 && wildcardSearch.json.topics[0].id === t3Id,
+      `LIKE wildcard must be literal (only the 100% topic), got ${JSON.stringify(wildcardSearch.json.topics.map((t) => t.title))}`,
+    );
+
+    // ── Subscription keyword filter: unrelated inbound is skipped, a keyword hit triggers.
+    const topic = await gw.post("/api/zhiyu/topics", { title: "邮件关键词订阅" });
+    const roomId = topic.json.topic.id;
+    const inv = await gw.post(`/api/zhiyu/rooms/${roomId}/invites`, {
+      kind: "agent",
+      ref: "pack:triage",
+      display: "分诊助手",
+      onBehalfOf: "owner@x",
+    });
+    assert(inv.status === 200, "invite failed");
+    const acc = await gw.post(`/api/zhiyu/invites/${inv.json.invite.id}/accept`, {});
+    assert(acc.status === 200, "accept failed");
+
+    const tooMany = await gw.post(`/api/zhiyu/topics/${roomId}/subscriptions`, {
+      targetRef: "pack:triage",
+      keywords: Array.from({ length: 13 }, (_, i) => `kw-${i}`),
+    });
+    assert(tooMany.status === 400, `13 keywords should 400, got ${tooMany.status}`);
+    const tooLong = await gw.post(`/api/zhiyu/topics/${roomId}/subscriptions`, {
+      targetRef: "pack:triage",
+      keywords: "x".repeat(41),
+    });
+    assert(tooLong.status === 400, `long keyword should 400, got ${tooLong.status}`);
+
+    const subRes = await gw.post(`/api/zhiyu/topics/${roomId}/subscriptions`, {
+      name: "合同分诊",
+      targetRef: "pack:triage",
+      mode: "triage",
+      sources: ["inbound"],
+      keywords: "合同，法务, 合同",
+      instructions: "只关注合同",
+    });
+    assert(subRes.status === 200 && subRes.json.subscription?.id, `keyword sub create failed: ${JSON.stringify(subRes.json)}`);
+    const sub = subRes.json.subscription;
+    assert(JSON.stringify(sub.keywords) === JSON.stringify(["合同", "法务"]), `keywords normalize wrong: ${JSON.stringify(sub.keywords)}`);
+
+    const attached = await gw.post(`/api/zhiyu/topics/${roomId}/plugins`, {
+      name: "收件桥",
+      actionId: "gmail.get_message",
+      direction: "inbound",
+      inputTemplate: {},
+    });
+    assert(attached.status === 200 && attached.json.inboundToken, "inbound plugin attach failed");
+    const token = attached.json.inboundToken;
+    const postInbound = async (externalId, subject, text) => {
+      const r = await gw.raw("POST", `/api/zhiyu/topics/inbound/${token}`, {
+        email: null,
+        body: { externalId, subject, text },
+      });
+      assert(r.status === 200 && r.json.ok === true, `inbound ${externalId} failed: ${JSON.stringify(r.json)}`);
+      return r.json;
+    };
+
+    const skipped = await postInbound("kw-1", "周报更新", "本周进展一切正常。");
+    const noMatch = await gw.post(`/api/zhiyu/topics/${roomId}/subscriptions/${sub.id}/run`, {});
+    assert(noMatch.status === 200 && noMatch.json.triggered === false && noMatch.json.reason === "no_new_messages", `keyword filter should skip unrelated message: ${JSON.stringify(noMatch.json)}`);
+    assert(seen.length === 0, `unrelated message dispatched agent: ${seen.length}`);
+
+    const hitInbound = await postInbound("kw-2", "合同提醒", "合同第 3 条需要法务复核。");
+    assert(hitInbound.seq > skipped.seq, "second inbound seq should advance");
+    const triggered = await gw.post(`/api/zhiyu/topics/${roomId}/subscriptions/${sub.id}/run`, {});
+    assert(triggered.status === 200 && triggered.json.triggered === true, `keyword hit should trigger: ${JSON.stringify(triggered.json)}`);
+    assert(triggered.json.fromSeq === hitInbound.seq && triggered.json.toSeq === hitInbound.seq, `trigger range should start at keyword hit: ${JSON.stringify(triggered.json)}`);
+    const reply = await waitFor(async () => {
+      const msgs = await gw.get(`/api/zhiyu/rooms/${roomId}/messages`);
+      return msgs.json.messages.find((m) => m.meta?.subscriptionId === sub.id && m.kind === "agent");
+    }, 5000, "keyword subscription reply");
+    assert(reply.content.includes("建议结论：合同条款完成复核"), `keyword reply wrong: ${reply.content}`);
+    assert(seen.length === 1 && seen[0].text.includes("关注关键词：合同、法务"), `directive missing keyword hint: ${JSON.stringify(seen[0]?.text)}`);
+
+    const patched = await gw.patch(`/api/zhiyu/topics/${roomId}/subscriptions/${sub.id}`, { keywords: ["预算"] });
+    assert(patched.status === 200 && JSON.stringify(patched.json.subscription.keywords) === JSON.stringify(["预算"]), "keywords patch failed");
+    const badPatch = await gw.patch(`/api/zhiyu/topics/${roomId}/subscriptions/${sub.id}`, { keywords: { nope: true } });
+    assert(badPatch.status === 400, `object keywords should 400, got ${badPatch.status}`);
+    const budgetInbound = await postInbound("kw-3", "预算提醒", "预算超支需要审批。");
+    const secondRun = await gw.post(`/api/zhiyu/topics/${roomId}/subscriptions/${sub.id}/run`, {});
+    assert(secondRun.status === 200 && secondRun.json.triggered === true && secondRun.json.fromSeq === budgetInbound.seq, `patched keyword should trigger: ${JSON.stringify(secondRun.json)}`);
+  } finally {
+    await gw.close();
+  }
+});
+
 fake.srv.close();
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
