@@ -457,8 +457,15 @@ jobs:
               build | tail -20)
           APP=$(find app/ios/build/Build/Products/Release-iphonesimulator -maxdepth 1 -name "*.app" | head -1)
           echo "app bundle: $APP"
-          xcrun simctl boot "iPhone 16" || true
-          xcrun simctl install booted "$APP"
+          # Runner images roll Xcode/iOS runtimes forward; a hard-coded
+          # "iPhone 16" died with "Invalid device or device pair / No devices
+          # are booted" on macos-latest (2026-12-25). Pick any available
+          # iPhone simulator and target it explicitly instead of "booted".
+          DEVICE_UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; devs=[d for g in json.load(sys.stdin)["devices"].values() for d in g]; ip=[d for d in devs if d.get("isAvailable", True) and d.get("name","").startswith("iPhone")]; print(sorted(ip, key=lambda d: d["name"])[0]["udid"])')
+          echo "simulator device: $DEVICE_UDID"
+          xcrun simctl boot "$DEVICE_UDID" || true
+          xcrun simctl bootstatus "$DEVICE_UDID" -b
+          xcrun simctl install "$DEVICE_UDID" "$APP"
           # Mock instance + fresh bind code (5-minute TTL). The Release build
           # bundles its JS — no Metro needed; the simulator reaches the host
           # through plain localhost.
