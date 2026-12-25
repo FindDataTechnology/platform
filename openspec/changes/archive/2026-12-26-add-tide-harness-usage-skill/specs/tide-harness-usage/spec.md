@@ -1,5 +1,9 @@
 # Delta: tide-harness-usage
 
+## Purpose
+
+「你等待的时候仔细看下 tide 的用法，然后做一套 tide 的在 ai harness 里用的 skill 吧， 走 tide 流程实现吧」「这其实是一个 userstory 对吧」。
+
 ## ADDED Requirements
 
 ### Requirement: 随包 harness 用法矩阵是唯一真源且覆盖每个合法 harness 名
