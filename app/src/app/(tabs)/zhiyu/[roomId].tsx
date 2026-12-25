@@ -205,6 +205,12 @@ export default function ZhiyuRoomScreen() {
   );
 
   const rows = useMemo(() => screen.rows.filter(isRenderableRow), [screen.rows]);
+  const listRef = useRef<FlatList<RoomScreenState["rows"][number]>>(null);
+  // A room opens on its newest rows (the tail), not on the oldest row of the
+  // window. Stay pinned to the bottom while the user is there; once they scroll
+  // up to load earlier, prepended rows must not yank the viewport back down
+  // (maintainVisibleContentPosition keeps row 31 anchored while 11..30 arrive).
+  const stickToBottom = useRef(true);
   const connNote = connectionNote(screen.transport);
   const presence = useMemo(
     () => presenceLine(members.map((m) => ({ id: m.id, display: m.display, kind: m.kind, presence: m.presence }))),
@@ -219,10 +225,20 @@ export default function ZhiyuRoomScreen() {
       {loadError ? <Text testID="app-zy-load-error" style={styles.error}>{loadError}</Text> : null}
 
       <FlatList
+        ref={listRef}
         testID="app-zy-stream"
         data={rows}
         keyExtractor={(r) => String(r.seq)}
         contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 8 }}
+        maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+          stickToBottom.current = contentSize.height - (contentOffset.y + layoutMeasurement.height) < 80;
+        }}
+        onContentSizeChange={() => {
+          if (stickToBottom.current) listRef.current?.scrollToEnd({ animated: false });
+        }}
         ListHeaderComponent={
           screen.hasOlder ? (
             <Pressable testID="app-zy-load-earlier" onPress={() => void loadEarlier()}>
