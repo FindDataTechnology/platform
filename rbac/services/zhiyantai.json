@@ -1,8 +1,8 @@
 {
   "schema": "rbac-service/v1",
-  "service": "law-bench",
-  "title": "良律工作台（法律事项工作台）API",
-  "description": "良律工作台事项、材料、审查运行、引证核验、导出、行业包、合规模块与技能模板 API 全量路由。",
+  "service": "zhiyantai",
+  "title": "知验台 API",
+  "description": "知验台（法律事项工作台）事项、材料、审查运行、引证核验、导出、行业包、合规模块与技能模板 API 全量路由。",
   "domain": "law-workbench",
   "kind": "external",
   "owner": "serious-text",
@@ -14,10 +14,10 @@
   },
   "identity": {
     "require": true,
-    "audience": "law-bench"
+    "audience": "zhiyantai"
   },
   "upstream": {
-    "baseUrlEnv": "LAW_BENCH_API_URL",
+    "baseUrlEnv": "ZHIYANTAI_API_URL",
     "repo": "law-bench-internal"
   },
   "guard": {
