@@ -1,0 +1,160 @@
+# 产品蓝图：goal-driven-self-iteration（Facet 目标驱动自迭代 · Goal Loop）
+#
+# 依据（写文件前核对，2026-12-26）：
+# - 用户 2026-12-26 定调：Tide 应能根据某个目标自动持续迭代，人只下达目标与
+#   「持续迭代」指令，过程由 AI 自己把软件细节补全；随后确认「本地多 loop
+#   几次再进 CI」并拍板「现在就做」。
+# - 既有底座：蓝图 → story → OpenSpec change → 实施/审核/验证 → 归档 → PG
+#   changes 的 Tide 生命周期；刚收口的 facet-capset-self-iterate-closure
+#   （能力聚焦上下文、MCP 真实接线、验证校准进入执行面、能力修订持久快照与对账）。
+# - 本蓝图把目标驱动循环做成 Facet 级通用控制面（不做成 Tide 私有）：v1 落
+#   lib/goal-loop.js 纯状态机 + lib/goal-loop-store.js PG 表 goal_loops /
+#   goal_rounds + lib/goal-loop-controller.js + facet goal CLI + 只读
+#   GET /api/goal/loops。Tide（或任何 pack）作为执行者上报 local/CI 事件。
+#
+# 注册状态：domain 名 goal-driven-self-iteration 为本蓝图私有 key；uses.domains
+# 只引用既有 facet 领域。
+
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-26
+
+vision: >-
+  FACET 提供统一的目标驱动自迭代控制面：用户只写一次目标契约（完成定义、非目标、
+  预算、允许动作与停机规则），系统按证据给候选缺口排序，逐轮在本地多 loop 收敛
+  后再送 CI 做独立裁决；CI 红回流到本地修复，连续无进展/预算耗尽/不可逆操作自动
+  停在带决策包的 paused 状态。过程完全自治，但每一步都有持久化轮次、事件与判据，
+  人只在价值分叉与不可逆决定处介入。
+
+problem: >-
+  今天让 AI「持续完善」一个产品，往往靠一段长提示词或人逐轮点下一步：要么没有
+  终点和优先级，变成无限 polish；要么把一堆不相关改动攒成一个大 diff 丢给 CI，
+  红了说不清哪一轮引入；要么本地测试绿了但真实链路没接上、或验证由做事者自己
+  判绿。Goal Loop 需要把「目标 → 证据候选 → 排序 → 本地收敛多轮 → CI 裁决 →
+  归档/回流 → 停机决策」固化成可恢复、可审计、确定性的状态机，而不是提示词。
+
+outcomes:
+  - id: O1
+    text: 用户能用一份 goal-loop/1 契约声明目标、可验证的完成定义、非目标、轮次/本地尝试/CI 重试/无进展预算与允许动作；缺字段、未知字段或不可逆自治默认 fail-closed
+  - id: O2
+    text: 候选缺口必须携带证据并可按确定性分数排序（价值+风险降低 / 成本，同分按价值、成本、id 排序），已验证或已放弃的候选不重复入选
+  - id: O3
+    text: 每个候选一轮持久化 round：本地收敛支持多轮尝试，超过 maxLocalAttemptsPerRound 才暂停；本地绿后进入 ci_pending，CI 红回到 local_converging 并计入 ciRetries，超过 maxCiRetriesPerRound 暂停；CI 绿才 verified
+  - id: O4
+    text: 并发 tick 至多开一个进行中的 round（PG 部分唯一索引兜底）；目标、round、事件日志与统计跨连接持久化在共享 5432 实例的 facet 库
+  - id: O5
+    text: 预算耗尽、连续无进展、本地/CI 次数耗尽、候选耗尽或人工暂停都产生结构化 goal-loop-decision/1 决策包并写入 PG；resume 取消暂停中的 round 后重开，新增候选可重新激活 completed 目标
+  - id: O6
+    text: 控制面有可运行的用户面：facet goal CLI 命令族与只读 GET /api/goal/loops /api/goal/loops/:goalId，匿名 401、缺 PG 503、未知目标 404，不返回零值假数据
+
+roles:
+  - id: r-owner
+    name: 用户 / 目标提出者
+    wants: 只下达一次目标和边界，系统自己找下一步、自己收敛、自己判断何时停，并给出能拍板的决策包
+  - id: r-executor
+    name: 执行者（Tide 岗位 / AI harness）
+    wants: 拿到当前轮次与候选证据，在本地多 loop 里修改并报告 local_attempt_failed/local_green/ci_red/ci_green
+  - id: r-verifier
+    name: 独立验证者
+    wants: 本地收敛结果进入 CI 前有明确门禁，CI 是最终裁决，失败反馈能回流到下一轮本地修复
+  - id: r-operator
+    name: 平台运维者
+    wants: 目标、轮次、事件、暂停原因与决策持久可查，可经 CLI 或只读 API 巡检，不靠模型自述进度
+
+out_of_scope:
+  - 不做自动扫描器：v1 候选由调用方带证据写入（facet goal add-candidate / goal 契约 candidates[]），后续 change 再接蓝图/测试/日志自动发现
+  - 不直接调用 LLM 或驱动 Tide worker：v1 是 Facet 级控制面，执行由 Tide/pack 适配器上报事件（另立接线 change）
+  - 不做 token/费用计账预算：v1 预算维度是轮次、本地尝试、CI 重试与连续无进展轮数
+  - 不做自动部署或不可逆操作：autonomy.allowIrreversible / allowDeploy 为 true 直接拒绝；推送开关暂不产生副作用
+  - 不做新的可编辑看板：只提供只读 JSON API；可视化在后续迭代接入
+  - 不引入 SQLite 回退：共享 PostgreSQL 5432 是唯一持久层，未配置 PG 必须报错
+
+uses:
+  domains:
+    - facet
+  components: []
+  capabilities: []
+
+user_stories:
+  - id: us-goal-contract-queue
+    title: 目标契约与证据候选队列持久化
+    as_a: r-owner
+    i_want: 用一份 goal-loop/1 契约声明目标、完成定义、非目标、预算与带证据候选，并让系统按确定性分数选出下一件最值得做的事
+    so_that: 自迭代有明确终点与优先级，候选可追溯证据，不会变成无限 polish 或重复做已完成项
+    status: ready
+    roles:
+      - r-owner
+      - r-operator
+    links:
+      changes:
+        - facet-goal-loop
+    acceptance:
+      - id: ac-goal-contract-fail-closed
+        given: 一份 goal-loop/1 JSON 契约（可缺省 budget/autonomy/stopConditions，候选必须带非空 evidence 与正的 value+riskReduction）
+        when: 经 facet goal declare 或控制器归一化校验
+        then: 缺省获得 maxRounds=10/maxLocalAttemptsPerRound=4/maxCiRetriesPerRound=2/maxNoProgressRounds=2；未知字段、非法预算、重复候选 id、allowIrreversible/allowDeploy=true 一律拒绝并返回结构化错误码
+      - id: ac-goal-ranked-queue
+        given: 目标下存在多个未验证且未放弃的候选，分数 = (value + riskReduction) / max(cost, 0.1)
+        when: tick 选择下一轮
+        then: 选分数最高者；同分依次按 value+riskReduction 降序、cost 升序、id 升序；已验证或已放弃的候选不重复入选
+      - id: ac-goal-pg-persisted
+        given: 共享 5432 实例的 facet 库可用
+        when: 声明目标、追加候选并通过 CLI 或控制器读取
+        then: 目标与候选写入 goal_loops；新建连接仍能读回同一状态；未配置 PG 时直接报 GOAL_LOOP_PG_REQUIRED，不回退 SQLite
+
+  - id: us-goal-pre-ci-loop
+    title: 本地多轮收敛后再进 CI 的轮次状态机
+    as_a: r-executor
+    i_want: 一个候选先在 local_converging 里多轮修到本地绿，再进 ci_pending 由 CI 裁决，CI 红把失败反馈回本地继续收敛
+    so_that: 大部分问题在便宜的本地循环里过滤掉，CI 只裁决收敛后的 diff，失败也有界可回修
+    status: ready
+    roles:
+      - r-executor
+      - r-verifier
+    links:
+      changes:
+        - facet-goal-loop
+    acceptance:
+      - id: ac-goal-local-attempts-bounded
+        given: 新 round 进入 local_converging 且 localAttempts=1，目标预算 maxLocalAttemptsPerRound=N
+        when: 连续收到 local_attempt_failed
+        then: 前 N-1 次只递增 localAttempts 并保持 local_converging；第 N 次失败将 round 与 goal 置 paused（local_attempts_exhausted）并产出决策包
+      - id: ac-goal-ci-feedback-loop
+        given: round 已通过 local_green 进入 ci_pending
+        when: 收到 ci_red，预算 maxCiRetriesPerRound=M
+        then: 前 M 次 ci_red 递增 ciRetries 并回到 local_converging；第 M+1 次将 round 与 goal 置 paused（ci_retries_exhausted）；ci_green 才把 round 置 verified 并重置无进展计数
+      - id: ac-goal-single-open-round
+        given: 同一 goal 没有进行中的 round
+        when: 两次 tick 并发尝试开启新轮
+        then: PostgreSQL 部分唯一索引 + 控制器冲突处理保证恰好一个 round 进入 local_converging，另一个 tick 返回 wait_round 指向同一 round
+
+  - id: us-goal-stop-decision
+    title: 自动停机、决策包与可恢复性
+    as_a: r-operator
+    i_want: 预算耗尽、无进展或人工暂停时目标自动停下并给出结构化决策包，resume 或新增候选后能继续
+    so_that: 无人干预不等于失控——系统知道何时停、为什么停、下一步需要什么，且不会无限空转
+    status: ready
+    roles:
+      - r-owner
+      - r-operator
+    links:
+      changes:
+        - facet-goal-loop
+    acceptance:
+      - id: ac-goal-stop-decision-packet
+        given: 目标处于 active 且达到 maxRounds、连续 maxNoProgressRounds 轮 abandon、候选全部耗尽或收到 pause
+        when: tick/event 评估停机
+        then: 目标状态写为 paused（完成写 completed）并持久化 goal-loop-decision/1（reason/summary/stats/nextSteps），同一原因不会继续开新轮
+      - id: ac-goal-resume-and-reopen
+        given: 目标因 local_attempts_exhausted 等原因 paused，且存在一个 paused round
+        when: 执行 facet goal resume
+        then: 目标恢复 active、清的 pauseReason/decision，暂停中的 round 置 cancelled（pauseReason=resumed）并保留事件记录，下一拍为同一候选开新 round；给 completed 目标 add-candidate 会重新激活目标
+      - id: ac-goal-visible-read-faces
+        given: broker 已挂载 Goal Loop 路由且共享 PG 可读
+        when: 调用 GET /api/goal/loops?space=tide 与 GET /api/goal/loops/:goalId
+        then: 返回 goal-loop-api/1（摘要/契约/rounds/stats/nextAction）；匿名 401，未知目标 404，缺 PG 503，不伪造零值数据
+
+history:
+  - version: 1
+    date: 2026-12-26
+    note: 首版：用户定调目标驱动自迭代并确认先本地多 loop 再 CI；立 change facet-goal-loop，落 Facet 级 GOAL LOOP 控制面（goal-loop/1 契约、证据候选排序、local_converging→ci_pending 双层轮次、PG 持久化与并发单 open round、分类停机决策包、facet goal CLI、只读 GET /api/goal/loops）。
