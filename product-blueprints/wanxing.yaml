@@ -1,58 +1,70 @@
-# 产品蓝图：wanxing（萬星，Constellation 线 · Agent 服务目录）
+# 产品蓝图：wanxing（萬星，Constellation 线 · AI 原生云端基础设施）
 #
-# 依据（2026-12-14 复核）：
-# - web/public/domains.json:3393-3700  wanxing 条目：line=constellation、
-#   entry=wanxing.finddatatech.cloud、access=login、state=surface-only、
-#   dossier.problem（"把 agent 变成可调用的服务，要自己处理部署、驻留、门面、鉴权与计费；
-#   没有一个目录能看清有哪些服务可用"）、3 条 outcomes（服务目录可见 / 服务可部署驻留计量 /
-#   控制台按角色展示用量与结算）、included.packs=["萬星机群运营团队"]、mcp=["vaas-wanxing"]、
-#   boundaries（控制台需登录；可用性取决于上游账号与配额 / 边界以实际返回与凭据为准）
-# - solves[0] 实证：vaas-wanxing models_voices 返回可用语音模型列表（model_id、voice_id、
-#   pricing），2026-11-27 实测
-# - faces：gateway mcp vaas-wanxing（2026-11-30）、wanxing.finddatatech.cloud（2026-11-30）
-# - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
+# 依据（2026-12-25 用户定位裁定）：
+# - 用户 2026-12-25：「萬星的产品定位和产品目标要调整成 AI native 的云端基础设施，
+#   应该能够负责 AI 的线上运行，最好还能管理其他的线上运行，比如 AI native 的相关基础设施」。
+# - 两条默认口径（用户 2026-12-25 同意）：① 纳管 = 契约纳管（不夺产权，ADR-0005 借用契约纪律不动）；
+#   ② 首批纳管顺序：agent-runner 机群 → 词元/模型网关 → 记忆 + 共享工作区 → 沙箱/执行机 → 抓取/数据作业。
+# - 取代 v3 的「agent 能力的服务市场」口径：目录/市场从目标降为入口
+#   （与 fd-wanxing/PRODUCT.md「它是运行面，不是市场面」对齐；domains.json 的 wanxing 定位字段同步）。
+# - 承载 change：openspec/changes/wanxing-ai-native-cloud-infra（含影响报告 notes/blueprint-impact.md）。
 #
 # 与 video-creation 的边界：剧创消费 vaas-wanxing 做生成（它的蓝图里引用）；
-# 萬星本身是「目录 + 计量 + 驻留」——服务市场，不绑任何单一生成场景。
+# 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 3
-updated: 2026-12-15
+version: 4
+updated: 2026-12-25
 
 vision: >-
-  agent 能力的服务市场：模型、语音与生成服务可查、可调、可按调用计量，
-  不必自己搭部署、门面、鉴权与计费。
+  AI 原生的云端基础设施：负责 AI 的线上运行，并把其他 AI 原生基础设施的线上运行
+  纳管到同一个平面。
 
 problem: >-
-  把 agent 变成可调用的服务，要自己处理部署、驻留、门面、鉴权与计费；没有一个目录
-  能看清有哪些服务可用（web/public/domains.json:3400-3440 dossier.problem）。萬星已登记
-  （:3393-3700，line=constellation，entry wanxing.finddatatech.cloud），2026-11-27 实测
-  models_voices 已返回可用语音模型（model_id/voice_id/pricing），但仓内没有产品蓝图回答
-  「为什么造、给谁、做成什么样、明确不做什么」——本蓝图补这个缺口。
+  AI 上线运行要自己处理驻留、门面、鉴权、调度、配额、预算、计费与可观测；跑起来之后，
+  没有一个平面能看清哪些 AI 能力在线、谁在调、花了多少、坏没坏，更管不住承载它们的
+  多套 AI 原生基础设施（runner 机群、模型网关、registry、记忆、共享工作区、沙箱）。
 
 outcomes:
   - id: O1
-    text: 服务目录可见——模型、语音与生成服务在一处列出，含定价字段（solves[0] 实测 2026-11-27）。
+    text: >-
+      上线即运行：任何 AI 能力（agent 服务与集群、模型与推理端点、MCP/工具服务、沙箱、
+      数据与抓取作业）一次声明即上线——驻留、可达、健康自愈、一个稳定入口。
   - id: O2
-    text: 服务可部署、驻留并按调用计量（dossier.outcomes 第二、三条）。
+    text: >-
+      一个平面管所有线上运行：租约、配额与并发、预算、凭据与权限、准入、计量计费、审计、
+      可观测与 SLA 用一套口径；「谁能被调、谁在调、收了多少、坏没坏」对每种 workload
+      是同一份答案。
   - id: O3
-    text: 控制台按角色展示用量与结算——谁用了多少、应付多少，看板可读。
+    text: >-
+      纳管其他 AI 原生基础设施：runner 机群、词元/模型网关、registry、记忆、共享工作区、
+      沙箱等成为被管对象——清单、健康、容量、成本、SLA、生命周期，契约接入、可重指向。
+  - id: O4
+    text: >-
+      可交付：公有云、私有化、多机同形；外部团队把 AI 服务放进萬星就能上线。
 
 roles:
   - id: r-provider
-    name: 服务提供者
-    wants: 把自己的 agent 能力发布成服务，部署一次即常驻，按调用收计量数据
+    name: 服务提供者 / 部署者
+    wants: 把自己的 AI 能力（agent、模型端点、工具服务、沙箱或作业）上线运行，驻留、门面、配额与计费不用自己搭
   - id: r-consumer
     name: 调用方（人 / agent）
     wants: 在目录里查到服务、看清定价与调用方式，直接调
   - id: r-operator
-    name: 平台运营
-    wants: 用量与结算按角色可见，上游账号与配额状态可查
+    name: 平台运营 / 运维
+    wants: 所有线上运行的状态、用量、成本、SLA 在一个平面可观察、可管
+  - id: r-infra-owner
+    name: 被管基础设施的主人
+    wants: 把自有的 AI 原生基础设施（runner 机群、模型网关、记忆、共享工作区、沙箱）接入萬星平面，被统一观测、计量与调度，但产权与实现不变
 
 out_of_scope:
-  - 不保证所有服务常开：boundaries 明示「可用性取决于上游账号与配额」（domains.json:3470 区段）
-  - 不做通用聊天：只服务「目录 + 调用 + 计量」这条链（audience.not_fit）
-  - 不做上游模型的训练或托管：萬星是目录与门面，模型能力来自上游 provider
+  - 不保证所有服务常开：可用性取决于上游账号与配额
+  - 不做通用 IaaS：只做 AI 原生工作负载；虚拟机、对象存储、K8s 发行版不在内
+  - 不做模型训练、微调与权重托管：模型能力来自上游 provider
+  - 不做建管、编排与组队（归壹座 base 线）
+  - 不做市场分发与素材发布（归谦面 facet 线）
+  - 不夺被管基础设施的产权：纳管走契约，runner / 词元 / registry 等归属不变
+  - 不做通用聊天：只服务「上线运行 + 一个平面管住」这条链（audience.not_fit）
   - 不在本仓实现萬星本体：产品在 wanxing.finddatatech.cloud，本仓只登记领域与目录入口
 
 uses:
@@ -64,6 +76,119 @@ uses:
     - KPIRow
 
 user_stories:
+  # ── 定位 v4 新增：AI 原生云端基础设施的四条目标 + 租约公平（draft，待证据）──────
+
+  - id: us-wx-run-any-ai-workload
+    title: 任何 AI 能力一次声明即上线运行
+    as_a: 服务提供者
+    i_want: 用一份声明把一个 AI 能力（agent 服务/集群、模型与推理端点、MCP/工具服务、沙箱、数据作业）上线，驻留、健康与稳定入口由萬星负责
+    so_that: 不用为每一种 AI 负载重搭一套运行底座
+    status: draft
+    roles: [r-provider]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-rw-1
+        given: 一份声明了类型、入口与运行要求的 AI 能力声明
+        when: 提交上线
+        then: 该能力经稳定入口可被调用；实例被重调度或重启后入口仍有效
+      - id: acc-wx-rw-2
+        given: 声明缺必填项或凭据缺失
+        when: 提交上线
+        then: 明确报缺什么（类型/凭据/配额），不产生半上线状态，不返回伪造成功
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-one-plane
+    title: 一个平面看清并管住所有线上运行
+    as_a: 平台运营
+    i_want: 在一个控制面看到所有线上运行的租约、配额、预算、用量、健康与 SLA，并用一套动作暂停、恢复或退役
+    so_that: 对任何 workload，「谁能被调、谁在调、收了多少、坏没坏」都有同一份答案
+    status: draft
+    roles: [r-operator]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-op-1
+        given: 两类不同的线上运行（如一个 agent 服务与一个模型端点）
+        when: 打开控制面或读状态 API
+        then: 两者都给出同一套字段：状态、最近调用、用量、成本、SLA 窗口
+      - id: acc-wx-op-2
+        given: 对某个线上运行执行暂停、恢复或退役
+        when: 再查它的状态
+        then: 状态按动作改变并留记录；无读数的对象显示「暂无数据」，不编造 100%
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-lease-fair
+    title: 租约与配额：单租户不饿死别人，故障租约可回收
+    as_a: 平台运营
+    i_want: 每次执行都有租约（lease_id、心跳、过期回收）与每租户配额，单租户超限时被限流或排队
+    so_that: 单租户用满队列不会饿死其他租户；进程被杀后租约能自动回收不泄漏
+    status: draft
+    roles: [r-operator]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-lf-1
+        given: 三个租户并发压测，其中一个租户超过配额
+        when: 观察其他租户的请求
+        then: 超限租户被限流或排队，其他租户的请求仍可执行
+      - id: acc-wx-lf-2
+        given: 一个持有租约的 runner 被 kill -9
+        when: 30 秒后查租约状态
+        then: 该租约被标记过期并回收，泄漏为 0
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-managed-infra
+    title: 纳管其他 AI 原生基础设施（契约接入，不夺产权）
+    as_a: 被管基础设施的主人
+    i_want: 把自有的 AI 原生基础设施（runner 机群、词元/模型网关、记忆、共享工作区、沙箱等）经契约接入萬星平面，看到清单、健康、容量、成本与 SLA
+    so_that: 一个平面纳管所有线上运行，同时产权与实现不变
+    status: draft
+    roles: [r-infra-owner, r-operator]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-mi-1
+        given: 一个线上运行中的 AI 原生基础设施，提供契约约定的健康与用量端点
+        when: 把它登记为被管对象
+        then: 萬星平面出现该对象的清单、健康、容量与用量读数；端点可重指向且调用方无感
+      - id: acc-wx-mi-2
+        given: 被管对象不可达或未提供读数
+        when: 查它的状态
+        then: 明确显示不可达或「暂无数据」并记录原因，不静默当成健康
+      - id: acc-wx-mi-3
+        given: 被管对象完成接入
+        when: 查产权与归属
+        then: 对象仍归原主（不改归属、不改实现）；萬星只持有契约读数
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  - id: us-wx-deliverable
+    title: 公有云、私有化、多机同形交付
+    as_a: 把 AI 跑上线的组织
+    i_want: 同一份运行面契约在公有云与自有机器上都能跑通同一个 AI 能力
+    so_that: 上线不用在云托管和私有部署之间二选一重写
+    status: draft
+    roles: [r-provider, r-operator]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-dl-1
+        given: 同一份 AI 能力声明
+        when: 分别在公有云与私有化部署的萬星运行面上线
+        then: 两边经同一契约可被调用；响应形状与状态字段一致
+      - id: acc-wx-dl-2
+        given: 私有化部署缺某个能力（如某租户面）
+        when: 调用该能力
+        then: 明确报「此部署不具备」，不假装成功
+    links:
+      changes:
+        - wanxing-ai-native-cloud-infra
+
+  # ── 原有故事（v3 之前）：目录、部署驻留、治理与计量面；新定位下仍 active ──────
+
   - id: us-wx-catalog-browse
     title: 目录里查得到服务，含定价与调用方式
     as_a: 调用方
@@ -169,9 +294,6 @@ user_stories:
         when: 回查轨迹
         then: 记录存在且标注拒绝原因，不静默丢弃
 
-  # ── 上架与治理面（2026-12-15 补：dossier outcomes 的定价字段、驻留计量与
-  #    控制台角色读数已有故事，但上架审核、版本与 SLA 读数此前无故事）──────
-
   - id: us-wx-listing-review
     title: 服务上架有审核闸，未过审不进目录
     as_a: 服务提供者
@@ -244,8 +366,16 @@ user_stories:
         when: 查看该调用的记录
         then: 争议状态可见且记录不被删除，结算侧同步冻结该项
 
-
 history:
+  - version: 4
+    date: 2026-12-25
+    note: >-
+      用户 2026-12-25 定位裁定：从「agent 能力的服务市场」重写为「AI 原生云端基础设施」——
+      负责 AI 的线上运行，并把其他 AI 原生基础设施的线上运行纳管到同一个平面（契约纳管、不夺产权）。
+      vision/problem/outcomes/roles/out_of_scope 按新定位重写；新增 5 条故事（run-any-ai-workload /
+      one-plane / lease-fair / managed-infra / deliverable，draft，挂 change wanxing-ai-native-cloud-infra）；
+      旧 10 条故事保留 active（目录/治理面仍是入口与治理能力）。承载 change 见
+      openspec/changes/wanxing-ai-native-cloud-infra。
   - version: 3
     date: 2026-12-15
     note: >-

@@ -1,24 +1,29 @@
 # 产品蓝图：wanxing-runtime（萬星 · 运行时与连接器 · 能力面）
 #
+# 2026-12-25 定位对齐（用户裁定，见 product-blueprints/wanxing.yaml v4）：
+# - 萬星整体定位 = AI 原生云端基础设施（负责 AI 的线上运行 + 纳管其他 AI 原生基础设施）；
+#   本能力面 = 其中的「运行面」：驻留、门面、按量计费、连接器，以及多负载共用运行面契约。
+#
 # 依据（写文件前逐条复核，2026-12-14）：
 # - site-plaza/capability-domains.json `wanxing-runtime`：cluster=run、
 #   entry=https://wanxing.finddatatech.cloud/、summary「把集群上线运行：驻留、门面、
 #   按量计费，连到外部工具与服务」、boundary「负责运行，不负责素材发布与市场分发」
-# - 与 domains.json 的 wanxing（萬星产品面：agent 变可调用服务的目录）分工：产品面
-#   是目录与发现；本能力面是运行时底座（驻留/门面/计费/连接器）
+# - 与 domains.json 的 wanxing（萬星产品面）分工：产品面是入口与控制面；
+#   本能力面是运行时底座（驻留/门面/计费/连接器）
 # - 工作区证据：fd-wanxing 仓（standalone Constellation repo，README 记载同款跨线
 #   HTTP 契约纪律）
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-14
+version: 3
+updated: 2026-12-25
 
 vision: >-
-  把集群上线：驻留不睡、门面可调、用量按次计，外部工具经连接器接进来。
+  AI 原生云端基础设施的运行面：上线即驻留、门面可调、用量按次计，
+  外部工具经连接器接进来。
 
 problem: >-
-  agent 服务上线要自己处理驻留（空闲不退出）、门面（对外一个稳定入口）、鉴权、
+  AI 服务上线要自己处理驻留（空闲不退出）、门面（对外一个稳定入口）、鉴权、
   按量计费、以及连到外部工具与服务的连接器——这些是重复且易错的基础设施。
 
 outcomes:
@@ -30,6 +35,8 @@ outcomes:
     text: 按量计费：调用量与计费归属可查
   - id: O4
     text: 连接器：外部工具与服务经稳定 HTTP 契约接入，可重指向
+  - id: O5
+    text: 多负载：agent 服务、模型端点、MCP/工具服务、沙箱、数据作业共用同一运行面契约
 
 roles:
   - id: r-provider
@@ -114,6 +121,9 @@ user_stories:
         then: 返回明确的连接器错误并记录，不静默降级为空结果
 
 history:
+  - version: 3
+    date: 2026-12-25
+    note: 定位对齐萬星 v4「AI 原生云端基础设施」：vision 改为运行面口径，新增 O5 多负载共用同一运行面契约；故事未改。
   - version: 2
     date: '2026-12-17'
     note: 两条故事挂 wanxing-runtime-story-evidence（4 场景：门面/计量/不计费语义）；connectors 除名（无连接器锚）。
