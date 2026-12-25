@@ -26,6 +26,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 import {
   captureProgress,
   exportCaptureText,
@@ -51,12 +52,17 @@ import {
   bindMeetingCapture,
   correctCapture,
   createCapture,
+  createCaptureTopic,
   fetchCaptureVoiceStatus,
   finishCapture,
+  generateCaptureMinutes,
+  listCaptureTopics,
   sendCaptureToRoom,
   sendCaptureToVoiceRoom,
   uploadCaptureChunk,
+  type CaptureMinutes,
   type CaptureSegment,
+  type CaptureTopic,
   type CaptureVoiceStatus,
   type ChunkStatus,
   type ChunkUploadOutcome,
@@ -123,6 +129,7 @@ function pillKind(status: ChunkStatus): StatusKind {
 
 export function CaptureSession({ open, onOpenChange, meetingId, meetingRoomId }: Props) {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
 
   const [voice, setVoice] = useState<CaptureVoiceStatus | null>(null);
   const [capture, setCapture] = useState<VoiceCapture | null>(null);
@@ -134,6 +141,25 @@ export function CaptureSession({ open, onOpenChange, meetingId, meetingRoomId }:
   const [finished, setFinished] = useState(false);
   const [segments, setSegments] = useState<CaptureSegment[]>([]);
   const [draft, setDraft] = useState("");
+  // AI minutes + topic delivery (mobile parity). These stay separate from the
+  // transcript draft: a failed minutes call never costs the transcript, and an
+  // edited minutes markdown is what gets published when present.
+  const [minutes, setMinutes] = useState<CaptureMinutes | null>(null);
+  const [minutesDraft, setMinutesDraft] = useState("");
+  const [minutesBusy, setMinutesBusy] = useState(false);
+  const [minutesError, setMinutesError] = useState<string | null>(null);
+  const [editingMinutes, setEditingMinutes] = useState(false);
+  const [topicOpen, setTopicOpen] = useState(false);
+  const [topics, setTopics] = useState<CaptureTopic[] | null>(null);
+  const [topicsBusy, setTopicsBusy] = useState(false);
+  const [topicsError, setTopicsError] = useState<string | null>(null);
+  const [topicQuery, setTopicQuery] = useState("");
+  const [selectedTopic, setSelectedTopic] = useState<CaptureTopic | null>(null);
+  const [newTopicTitle, setNewTopicTitle] = useState("");
+  const [creatingTopic, setCreatingTopic] = useState(false);
+  const [topicError, setTopicError] = useState<string | null>(null);
+  const [sendingTopic, setSendingTopic] = useState(false);
+  const [sentTopic, setSentTopic] = useState<{ id: string; title: string; minutesSent: boolean } | null>(null);
   const [savingCorrection, setSavingCorrection] = useState(false);
   const [busySeq, setBusySeq] = useState<number | null>(null);
   const [sendingRoom, setSendingRoom] = useState(false);
@@ -396,6 +422,121 @@ export function CaptureSession({ open, onOpenChange, meetingId, meetingRoomId }:
     }
   };
 
+  const resetMinutesState = () => {
+    setMinutes(null);
+    setMinutesDraft("");
+    setMinutesError(null);
+    setMinutesBusy(false);
+    setEditingMinutes(false);
+    setTopicOpen(false);
+    setTopics(null);
+    setTopicsBusy(false);
+    setTopicsError(null);
+    setTopicQuery("");
+    setSelectedTopic(null);
+    setNewTopicTitle("");
+    setCreatingTopic(false);
+    setTopicError(null);
+    setSendingTopic(false);
+    setSentTopic(null);
+  };
+
+  const runMinutes = async (id: string, regenerate: boolean) => {
+    setMinutesBusy(true);
+    setMinutesError(null);
+    try {
+      const language = String(i18n.language || "").toLowerCase().startsWith("en") ? "en" : "zh-CN";
+      const out = await generateCaptureMinutes(id, { regenerate, language });
+      if (captureIdRef.current !== id) return;
+      setMinutes(out);
+      setMinutesDraft(typeof out.markdown === "string" ? out.markdown : "");
+      setEditingMinutes(false);
+      setNewTopicTitle((cur) => (cur.trim() ? cur : out.title || t("voiceCapture.title")));
+    } catch (err) {
+      if (captureIdRef.current !== id) return;
+      const code = err instanceof CaptureRequestError ? err.code : "minutes_generation_failed";
+      setMinutesError(code);
+    } finally {
+      if (captureIdRef.current === id) setMinutesBusy(false);
+    }
+  };
+
+  const openTopicPicker = async () => {
+    setTopicOpen(true);
+    setTopicError(null);
+    setSelectedTopic(null);
+    setTopicsError(null);
+    setTopicQuery("");
+    setNewTopicTitle((cur) => (cur.trim() ? cur : minutes?.title || t("voiceCapture.title")));
+    setTopicsBusy(true);
+    try {
+      setTopics(await listCaptureTopics());
+    } catch {
+      setTopicsError(t("voiceCapture.topicsFailed"));
+    } finally {
+      setTopicsBusy(false);
+    }
+  };
+
+  const reloadTopics = async () => {
+    setTopicsBusy(true);
+    setTopicsError(null);
+    try {
+      setTopics(await listCaptureTopics());
+    } catch {
+      setTopicsError(t("voiceCapture.topicsFailed"));
+    } finally {
+      setTopicsBusy(false);
+    }
+  };
+
+  const createTopic = async () => {
+    const title = newTopicTitle.trim();
+    if (!title) {
+      setTopicError(t("voiceCapture.newTopicEmpty"));
+      return;
+    }
+    setCreatingTopic(true);
+    setTopicError(null);
+    try {
+      const topic = await createCaptureTopic({
+        title,
+        ...(minutes?.overview ? { description: minutes.overview.slice(0, 400) } : {}),
+      });
+      setTopics((prev) => [topic, ...(prev ?? []).filter((row) => row.id !== topic.id)]);
+      setSelectedTopic(topic);
+      setNewTopicTitle("");
+    } catch {
+      setTopicError(t("voiceCapture.newTopicFailed"));
+    } finally {
+      setCreatingTopic(false);
+    }
+  };
+
+  const sendToTopic = async () => {
+    const id = captureIdRef.current;
+    if (!id) return;
+    if (!selectedTopic) {
+      setTopicError(t("voiceCapture.selectTopicFirst"));
+      return;
+    }
+    const markdown = minutesDraft.trim();
+    setSendingTopic(true);
+    setTopicError(null);
+    try {
+      const out = await sendCaptureToVoiceRoom(id, selectedTopic.id, markdown ? { minutesMarkdown: markdown } : undefined);
+      const sentMinutes = Boolean(markdown && out.minutesSent !== false);
+      setSentTopic({ id: out.roomId || selectedTopic.id, title: selectedTopic.title || out.roomId || selectedTopic.id, minutesSent: sentMinutes });
+      setTopicOpen(false);
+      setError(null);
+      window.dispatchEvent(new CustomEvent("zhiyu:topics-changed"));
+    } catch {
+      setTopicError(t("voiceCapture.sendTopicFailed"));
+    } finally {
+      setSendingTopic(false);
+    }
+  };
+
   const start = async () => {
     if (starting || recording) return;
     if (capture && capture.status === "recording" && !finished) return;
@@ -426,6 +567,7 @@ export function CaptureSession({ open, onOpenChange, meetingId, meetingRoomId }:
       setSegments([]);
       setDraft("");
       setFinished(false);
+      resetMinutesState();
       setRoomId(meetingRoomId ?? "");
       streamRef.current = stream;
       discardRef.current = false;
@@ -466,6 +608,12 @@ export function CaptureSession({ open, onOpenChange, meetingId, meetingRoomId }:
       setSegments(out.segments);
       setDraft(out.capture.mergedText ?? "");
       setFinished(true);
+      resetMinutesState();
+      if (String(out.capture.mergedText ?? "").trim()) {
+        void runMinutes(id, false);
+      } else {
+        setMinutesError("empty_capture");
+      }
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -629,6 +777,7 @@ export function CaptureSession({ open, onOpenChange, meetingId, meetingRoomId }:
     setDraft("");
     setFinished(false);
     setStopped(null);
+    resetMinutesState();
     setRoomId("");
     onOpenChange(false);
   };
@@ -695,6 +844,18 @@ export function CaptureSession({ open, onOpenChange, meetingId, meetingRoomId }:
   const plannedSlices = useMemo(() => planSlices(elapsedMs + 1, SLICE_MS).length, [elapsedMs]);
   const percent = Math.round(progress.fraction * 100);
   const canStart = !starting && !recording && !(capture?.status === "recording" && !finished);
+  const visibleTopics = useMemo(() => {
+    const list = topics ?? [];
+    const q = topicQuery.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((row) => `${row.title || ""} ${row.id}`.toLowerCase().includes(q));
+  }, [topics, topicQuery]);
+  const minutesErrorText =
+    minutesError === "minutes_lane_unavailable"
+      ? t("voiceCapture.minutesUnavailable")
+      : minutesError === "empty_capture"
+        ? t("voiceCapture.minutesEmpty")
+        : t("voiceCapture.minutesFailed");
   const canFinish = Boolean(capture) && !recording && !finishing && !finished && inFlight === 0;
   const retryClosed = finished || (capture !== null && capture.status !== "recording");
 
@@ -918,6 +1079,171 @@ export function CaptureSession({ open, onOpenChange, meetingId, meetingRoomId }:
                     </div>
                   )}
 
+                  <div className="space-y-2 border-t border-border pt-3" data-testid="capture-minutes">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs font-medium text-foreground">{t("voiceCapture.minutesTitle")}</div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {!minutes && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={minutesBusy}
+                            onClick={() => void runMinutes(captureIdRef.current ?? "", false)}
+                            data-testid={minutesError ? "capture-retry-minutes" : "capture-minutes-generate"}
+                          >
+                            {minutesBusy
+                              ? t("voiceCapture.organizing")
+                              : minutesError
+                                ? t("voiceCapture.retryMinutes")
+                                : t("voiceCapture.generateMinutes")}
+                          </Button>
+                        )}
+                        {minutes && (
+                          <>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={minutesBusy}
+                              onClick={() => void runMinutes(captureIdRef.current ?? "", true)}
+                              data-testid="capture-minutes-regenerate"
+                            >
+                              {t("voiceCapture.regenerate")}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={minutesBusy}
+                              onClick={() => setEditingMinutes((v) => !v)}
+                              data-testid="capture-minutes-edit"
+                            >
+                              {editingMinutes ? t("voiceCapture.editDone") : t("voiceCapture.edit")}
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    {minutesBusy && (
+                      <p className="text-xs text-muted-foreground" data-testid="capture-minutes-busy">
+                        {t("voiceCapture.organizing")}
+                      </p>
+                    )}
+                    {minutesError && !minutesBusy && (
+                      <p className="rounded-md border border-status-waiting/40 bg-card px-3 py-2 text-xs" data-testid="capture-minutes-error">
+                        {minutesErrorText}
+                      </p>
+                    )}
+                    {minutes && editingMinutes && (
+                      <Textarea
+                        rows={8}
+                        className="min-h-[160px] text-sm"
+                        value={minutesDraft}
+                        onChange={(e) => setMinutesDraft(e.target.value)}
+                        data-testid="capture-minutes-editor"
+                      />
+                    )}
+                    {minutes && !editingMinutes && (
+                      <div className="space-y-2 rounded-md border border-border bg-muted/20 p-3 text-sm" data-testid="capture-minutes-result">
+                        <div className="font-medium text-foreground">{minutes.title || t("voiceCapture.minutesTitle")}</div>
+                        {minutes.overview ? (
+                          <div>
+                            <div className="text-[11px] font-medium text-muted-foreground">{t("voiceCapture.overview")}</div>
+                            <p className="whitespace-pre-wrap text-xs leading-5 text-foreground">{minutes.overview}</p>
+                          </div>
+                        ) : null}
+                        {minutes.keyPoints?.length ? (
+                          <div>
+                            <div className="text-[11px] font-medium text-muted-foreground">{t("voiceCapture.keyPoints")}</div>
+                            <ul className="list-disc space-y-0.5 pl-4 text-xs leading-5 text-foreground">
+                              {minutes.keyPoints.map((point) => (
+                                <li key={point}>{point}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
+                        {minutes.decisions?.length ? (
+                          <div>
+                            <div className="text-[11px] font-medium text-muted-foreground">{t("voiceCapture.decisions")}</div>
+                            <ul className="list-disc space-y-0.5 pl-4 text-xs leading-5 text-foreground">
+                              {minutes.decisions.map((item) => (
+                                <li key={item}>{item}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
+                        {minutes.actionItems?.length ? (
+                          <div>
+                            <div className="text-[11px] font-medium text-muted-foreground">{t("voiceCapture.actionItems")}</div>
+                            <ul className="list-disc space-y-0.5 pl-4 text-xs leading-5 text-foreground">
+                              {minutes.actionItems.map((item) => (
+                                <li key={item.task}>
+                                  {item.task}
+                                  {item.owner || item.due
+                                    ? `（${[item.owner, item.due].filter(Boolean).join(" · ")}）`
+                                    : ""}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
+                        {minutes.followUps?.length ? (
+                          <div>
+                            <div className="text-[11px] font-medium text-muted-foreground">{t("voiceCapture.followUps")}</div>
+                            <ul className="list-disc space-y-0.5 pl-4 text-xs leading-5 text-foreground">
+                              {minutes.followUps.map((item) => (
+                                <li key={item}>{item}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
+                      </div>
+                    )}
+                    {sentTopic ? (
+                      <div className="rounded-md border border-status-success/40 bg-card px-3 py-2 text-xs" data-testid="capture-topic-sent">
+                        <div className="font-medium text-foreground">{t("voiceCapture.sentTitle")}</div>
+                        <p className="mt-1 text-muted-foreground">
+                          {sentTopic.minutesSent
+                            ? t("voiceCapture.sentBody", { title: sentTopic.title })
+                            : t("voiceCapture.sentTranscriptOnlyBody", { title: sentTopic.title })}
+                        </p>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => {
+                              onOpenChange(false);
+                              navigate(`/zhiyu/${sentTopic.id}`);
+                            }}
+                            data-testid="capture-open-topic"
+                          >
+                            {t("voiceCapture.openTopic")}
+                          </Button>
+                          <Button type="button" size="sm" variant="outline" onClick={() => void start()} data-testid="capture-record-again">
+                            {t("voiceCapture.recordAgain")}
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={sendingTopic || editingMinutes}
+                          onClick={() => void openTopicPicker()}
+                          data-testid="capture-send-topic"
+                        >
+                          {minutes ? t("voiceCapture.sendToTopic") : t("voiceCapture.sendTranscriptOnly")}
+                        </Button>
+                        {editingMinutes && (
+                          <span className="text-[11px] text-muted-foreground">{t("voiceCapture.editBeforeSend")}</span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
                   <div className="space-y-1.5 border-t border-border pt-3">
                     <Label htmlFor="capture-room">{t("voiceCapture.roomLabel")}</Label>
                     <div className="flex items-center gap-2">
@@ -961,6 +1287,113 @@ export function CaptureSession({ open, onOpenChange, meetingId, meetingRoomId }:
               )}
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={topicOpen}
+        onOpenChange={(next) => {
+          if (!sendingTopic) setTopicOpen(next);
+        }}
+      >
+        <DialogContent className="max-h-[85dvh] max-w-lg overflow-y-auto" data-testid="capture-topic-dialog">
+          <DialogHeader>
+            <DialogTitle>{t("voiceCapture.pickerTitle")}</DialogTitle>
+            <DialogDescription>{t("voiceCapture.pickerHint")}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Input
+                value={topicQuery}
+                placeholder={t("voiceCapture.searchTopics")}
+                onChange={(e) => setTopicQuery(e.target.value)}
+                data-testid="capture-topic-search"
+              />
+            </div>
+            {topicsBusy ? (
+              <p className="text-xs text-muted-foreground" data-testid="capture-topics-loading">
+                {t("voiceCapture.topicsLoading")}
+              </p>
+            ) : topicsError ? (
+              <div className="flex items-center gap-2 text-xs text-status-failed" data-testid="capture-topics-error">
+                <span>{topicsError}</span>
+                <Button type="button" size="sm" variant="outline" onClick={() => void reloadTopics()} data-testid="capture-topics-retry">
+                  {t("voiceCapture.topicsRetry")}
+                </Button>
+              </div>
+            ) : (
+              <div className="max-h-56 space-y-1 overflow-y-auto" data-testid="capture-topic-list">
+                {visibleTopics.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    {topicQuery.trim() ? t("voiceCapture.topicsNoMatch") : t("voiceCapture.topicsEmpty")}
+                  </p>
+                ) : (
+                  visibleTopics.map((topic) => {
+                    const active = selectedTopic?.id === topic.id;
+                    return (
+                      <button
+                        key={topic.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedTopic(topic);
+                          setTopicError(null);
+                        }}
+                        aria-pressed={active}
+                        data-testid={`capture-topic-row-${topic.id}`}
+                        className={`w-full rounded-md border px-3 py-2 text-left text-sm transition-colors ${
+                          active ? "border-primary bg-primary/10 font-medium text-foreground" : "border-border text-foreground hover:bg-muted/50"
+                        }`}
+                      >
+                        <span className="block truncate">{topic.title || topic.id}</span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            )}
+            <div className="space-y-1.5 border-t border-border pt-3">
+              <Label htmlFor="capture-new-topic">{t("voiceCapture.newTopicPlaceholder")}</Label>
+              <div className="flex items-center gap-2">
+                <Input
+                  id="capture-new-topic"
+                  value={newTopicTitle}
+                  onChange={(e) => setNewTopicTitle(e.target.value)}
+                  data-testid="capture-new-topic"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={creatingTopic}
+                  onClick={() => void createTopic()}
+                  data-testid="capture-new-topic-create"
+                >
+                  {creatingTopic ? t("voiceCapture.newTopicCreating") : t("voiceCapture.newTopicCreate")}
+                </Button>
+              </div>
+            </div>
+            {topicError && (
+              <p className="text-xs text-status-failed" data-testid="capture-topic-error">
+                {topicError}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={() => setTopicOpen(false)} disabled={sendingTopic}>
+                {t("voiceCapture.pickerClose")}
+              </Button>
+              <Button
+                type="button"
+                disabled={!selectedTopic || sendingTopic}
+                onClick={() => void sendToTopic()}
+                data-testid="capture-topic-confirm"
+              >
+                {sendingTopic
+                  ? t("voiceCapture.sending")
+                  : selectedTopic
+                    ? t("voiceCapture.sendToNamed", { title: selectedTopic.title || selectedTopic.id })
+                    : t("voiceCapture.selectTopicFirst")}
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
 
