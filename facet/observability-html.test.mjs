@@ -47,3 +47,19 @@ test("observability.html 工位墙按在跑/启动中/异常/空闲分组渲染"
   }
   assert.match(HTML, /data-group="\$\{g\.key\}"/);
 });
+
+test("observability.html has the Goal Loop panel wired to /api/goal/loops with execution metadata", () => {
+  assert.match(HTML, /<h2>目标驱动自迭代（Goal Loop）/);
+  for (const id of ["goal-total", "goal-active", "goal-paused", "goal-done", "goalCards", "goalTable", "goalerr"]) {
+    assert.ok(HTML.includes(`id="${id}"`), `missing #${id}`);
+  }
+  assert.match(HTML, /fetch\("api\/goal\/loops", \{ cache: "no-store" \}\)/);
+  assert.match(HTML, /async function refreshGoals\(\)/);
+  assert.match(HTML, /refreshCapability\(\), refreshGoals\(\)/);
+  assert.match(HTML, /setInterval\(refreshGoals, 60000\)/);
+  assert.match(HTML, /读取 \/api\/goal\/loops 失败：/);
+  assert.match(HTML, /ex\.workTaskId/);
+  assert.match(HTML, /ex\.localVerify/);
+  assert.match(HTML, /ex\.ciVerify/);
+  assert.match(HTML, /g\.pauseReason/);
+});

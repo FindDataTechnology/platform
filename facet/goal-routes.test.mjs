@@ -147,3 +147,26 @@ test("route module does not depend on express or concrete db at import time; com
   assert.equal(stats.openRounds, 1);
   assert.equal(decideNextAction({ goal: GOAL, rounds: ROUNDS, now: 10 }).action, "wait_round");
 });
+test("GET /api/goal/loops list/detail expose round execution metadata", async () => {
+  const rounds = [{
+    ...ROUNDS[0],
+    execution: {
+      workTaskId: "goal-route-goal-r1-a1-c0",
+      workState: "committed",
+      localVerify: { status: "green", exitCode: 0 },
+      ciVerify: { status: "failed", exitCode: 1 },
+    },
+  }];
+  const store = {
+    ...fakeStore(),
+    async listRounds(id) { return id === GOAL.goalId ? rounds : []; },
+  };
+  const listRes = await call({ method: "GET", path: "/api/goal/loops" }, { store });
+  assert.equal(listRes.statusCode, 200);
+  assert.equal(listRes.body.goals[0].openRound.execution.workTaskId, "goal-route-goal-r1-a1-c0");
+  assert.equal(listRes.body.goals[0].openRound.execution.localVerify.status, "green");
+  assert.equal(listRes.body.goals[0].openRound.execution.ciVerify.status, "failed");
+  const detailRes = await call({ method: "GET", path: "/api/goal/loops/:goalId" }, { req: { params: { goalId: "route-goal" } }, store });
+  assert.equal(detailRes.statusCode, 200);
+  assert.equal(detailRes.body.rounds[0].execution.workState, "committed");
+});

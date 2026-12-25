@@ -199,6 +199,16 @@
     <div id="capProposals"></div>
     <div class="err" id="caperr"></div>
   </section>
+  <section>
+    <h2>目标驱动自迭代（Goal Loop） <span class="pill">目标 <b id="goal-total">—</b></span>
+      <span class="pill">活跃 <b id="goal-active">—</b></span>
+      <span class="pill">暂停待决 <b id="goal-paused">—</b></span>
+      <span class="pill">已完成 <b id="goal-done">—</b></span></h2>
+    <div class="sub">来源 <code>GET /api/goal/loops</code>（goal-loop/1：证据候选 → 本地收敛 round → CI 验证；<code>facet goal scan</code> 自动发现缺口，<code>facet goal drive</code> 派生 work 任务并回填独立本地/CI 验证事件）</div>
+    <div class="cards" id="goalCards"></div>
+    <div id="goalTable"></div>
+    <div class="err" id="goalerr"></div>
+  </section>
 </main>
 <aside id="chatPanel" aria-label="观测助手">
   <div class="chat-head"><b>观测助手</b><span class="chat-model" id="chatModel">只读 · 基于实时快照</span><button onclick="toggleChat()">收起</button></div>
@@ -635,7 +645,50 @@ async function capDecision(kind, encId) {
     await refreshCapability();
   } catch (e) { $("caperr").textContent = "操作失败：" + (e && e.message ? e.message : e); }
 }
-async function refreshAll() { await Promise.all([refreshSlots(), refreshL1(), refreshRetro(), refreshEval(), refreshCapability()]); $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 工位 5s / 运行时 15s / 收尾 30s / 评测 60s / 能力闭环 60s"; }
+async function refreshGoals() {
+  try {
+    const r = await fetch("api/goal/loops", { cache: "no-store" }).then((x) => x.json());
+    if (!r.ok) throw new Error(r.error + " " + (r.detail || ""));
+    const goals = Array.isArray(r.goals) ? r.goals : [];
+    const active = goals.filter((g) => g.status === "active").length;
+    const paused = goals.filter((g) => g.status === "paused").length;
+    const done = goals.filter((g) => g.status === "completed").length;
+    $("goal-total").textContent = goals.length;
+    $("goal-active").textContent = active;
+    $("goal-paused").textContent = paused;
+    $("goal-done").textContent = done;
+    $("goalCards").innerHTML = [
+      card("目标总数", goals.length, "个"),
+      card("活跃迭代中", active, "个", active ? "good" : ""),
+      card("暂停待决", paused, "个", paused ? "warn" : "good"),
+      card("已完成", done, "个", done ? "good" : ""),
+    ].join("");
+    const rows = goals.map((g) => {
+      const st = g.stats || {};
+      const open = g.openRound || null;
+      const ex = open && open.execution ? open.execution : {};
+      const statusCls = g.status === "paused" ? "warn" : g.status === "active" ? "good" : "";
+      const roundText = open
+        ? `r${open.roundNumber} · ${esc(open.status)} · ${esc(open.candidateId || "")}`
+        : "—";
+      const execBits = [];
+      if (ex.workTaskId) execBits.push("task " + ex.workTaskId);
+      if (ex.workState) execBits.push("work=" + ex.workState);
+      if (ex.localVerify && ex.localVerify.status) execBits.push("local=" + ex.localVerify.status);
+      if (ex.ciVerify && ex.ciVerify.status) execBits.push("ci=" + ex.ciVerify.status);
+      const execText = execBits.join(" · ") || "—";
+      const decision = g.decision && g.decision.reason ? esc(g.decision.reason) : "—";
+      return `<tr><td><b>${esc(g.goalId)}</b></td><td style="text-align:left">${esc(g.title || "")}</td><td class="${statusCls}">${esc(g.status)}</td><td style="text-align:left">${roundText}</td><td style="text-align:left;font-size:12px">${esc(execText)}</td><td>${esc(g.pauseReason || "—")}</td><td>${st.candidates ?? 0} 候选 / ${st.verifiedCandidates ?? 0} 已验证 / ${st.totalRounds ?? 0}/${st.maxRounds ?? "—"} rounds</td><td>${decision}</td></tr>`;
+    }).join("");
+    $("goalTable").innerHTML = rows
+      ? `<table><thead><tr><th>目标</th><th>标题</th><th>状态</th><th>当前 round</th><th>执行元数据（work / 本地验证 / CI）</th><th>暂停原因</th><th>候选 / 轮次</th><th>停机决策</th></tr></thead><tbody>${rows}</tbody></table>`
+      : `<div class="empty">还没有 Goal Loop 目标（<code>facet goal declare --file &lt;goal.json&gt;</code>）</div>`;
+    $("goalerr").textContent = "";
+  } catch (e) {
+    $("goalerr").textContent = "读取 /api/goal/loops 失败：" + (e && e.message ? e.message : e);
+  }
+}
+async function refreshAll() { await Promise.all([refreshSlots(), refreshL1(), refreshRetro(), refreshEval(), refreshCapability(), refreshGoals()]); $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 工位 5s / 运行时 15s / 收尾 30s / 评测 60s / 能力闭环 60s / Goal Loop 60s"; }
 
 // ── 观测助手：只读对话，SSE 流式 ──
 let chatOpen = false;
@@ -693,6 +746,7 @@ setInterval(refreshL1, 15000);
 setInterval(refreshRetro, 30000);
 setInterval(refreshEval, 60000);
 setInterval(refreshCapability, 60000);
+setInterval(refreshGoals, 60000);
 </script>
 </body>
 </html>
