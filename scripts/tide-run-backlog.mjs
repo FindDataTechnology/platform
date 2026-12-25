@@ -128,6 +128,7 @@ import { admitMissingOwners } from "../lib/task-state.js";
 import { planRoundPreflight, stewardPreExistingDirt } from "../lib/tide-flow-templates.js";
 import { directionStoryGate, isBlockingDisposition, storyMapOfBlueprints } from "../lib/direction-evolution.js";
 import { loadBlueprints } from "./check-product-blueprint.mjs";
+import { verifyEvidenceBundleInstructions } from "../lib/verify-evidence-bundle.js";
 import { collectorGatePlan, runCollectorGates } from "./lib/collector-gates.mjs";
 import { cardTierInputOf, tieredHarnessBySize, isBigCardTask, choose429FallbackHarness, applyBigCardCapacityFallback, applyDisabledHarnessRemap, isDoubaoPrimaryHarness, BIG_CARD_FALLBACK_POOL_ID, BIG_CARD_FALLBACK_POOL_DEFAULT } from "./lib/harness-tiering.mjs";
 import { canonicalHarnessName, facetHarnessName } from "../lib/harness-alias.js";
@@ -5461,13 +5462,14 @@ function verifierPromptFor(change, openspecRoot, { note = null, repo = null, row
     `Your fixed actions (do ALL that apply; report real outputs, never fabricate):`,
     ciLine,
     `- Acceptance: for each Scenario, hit the real judge (a probe script, an HTTP endpoint, a log line, a unit test that exercises the real path) and record the exact command + its real output. A local green unit test is NOT sufficient for a "real CI" criterion.`,
+    ...verifyEvidenceBundleInstructions(change, openspecRoot, { taskId: row?.taskId ?? taskId ?? null }),
     `- Report a per-task verdict: PASS (with evidence), FAIL (with the failing output), or BLOCKED(needs-environment) when the judge genuinely cannot run here (real device / external service down).`,
     // F21: same defect family as the reviewer prompt — notes/ is zero weight.
     // admit reads `latestReviewFor(taskId)` for a verify card (a `task.gate`
     // detail's byRole=verifier only on the legacy implement-card path), and
     // tide-regate is the writer of both. Without this line the verify turn
     // converged, the card settled, and `:verify` stayed missing.
-    `- FINAL STEP（不落台账 = 这一轮没交卷）：\`node scripts/tide-regate.mjs ${row?.taskId ?? taskId ?? "<本卡任务 id（tide list 里这张卡的 id）>"} --role verifier${dbPath ? ` --db ${shellQuoteWord(path.resolve(dbPath))}` : ""}\` —— 重跑 gate（file-whitelist / ci / openspec / acceptance）并留痕：verify 卡落成 wave_reviews 行（reviewer=tide-verifier，admit 的 \`:verify\` 只认这一行）；非 verify 卡落成 task.gate 的 byRole=verifier 证据（legacy 的 implement-gate-detail 通道）。notes/ 零权重。退出码 0=pass / 1=block（fail）/ 2=unknown（证据不足，绝不升级成 pass）——原样报告退出码与真实输出。`,
+    `- FINAL STEP（不落台账 = 这一轮没交卷）：\`node scripts/tide-regate.mjs ${row?.taskId ?? taskId ?? "<本卡任务 id（tide list 里这张卡的 id）>"} --role verifier${dbPath ? ` --db ${shellQuoteWord(path.resolve(dbPath))}` : ""}\` —— 重跑 gate（file-whitelist / ci / openspec / acceptance / verify-evidence-bundle）并留痕：verify 卡落成 wave_reviews 行（reviewer=tide-verifier，admit 的 \`:verify\` 只认这一行）；非 verify 卡落成 task.gate 的 byRole=verifier 证据（legacy 的 implement-gate-detail 通道）。notes/ 零权重。退出码 0=pass / 1=block（fail）/ 2=unknown（证据不足，绝不升级成 pass）——原样报告退出码与真实输出。`,
     ``,
     `Hard rules:`,
     `- Do NOT edit feature code or tick implementation checkboxes. You may add a notes/evidence file only.`,

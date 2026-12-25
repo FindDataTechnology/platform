@@ -8,7 +8,7 @@
 // Local mode only (mounted next to registerBoardRoutes): the tide ledger is
 // this machine's operator data, never a hosted surface.
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -541,6 +541,134 @@ export function registerTideOverviewRoutes(app, {
     res.sendFile(abs);
   });
 
+  // Verify Evidence Bundle 客户视图的统一加载器：detail 路由与列表路由共用同一条
+  // fail-closed 路径（结构校验 → artifact 重哈希 → customerView 安全扫描），
+  // 列表绝不会把内部 manifest 或未脱敏字段漏出去。
+  const loadCustomerBundle = (abs, rootReal) => {
+    if (path.extname(abs).toLowerCase() !== ".json") {
+      return { status: 415, error: { reason: "bundle_manifest_must_be_json" } };
+    }
+    if (!existsSync(abs)) {
+      return { status: 404, error: { reason: "evidence_missing", path: path.relative(rootReal, abs).split(path.sep).join("/") } };
+    }
+    let bundle;
+    try {
+      bundle = JSON.parse(readFileSync(abs, "utf8"));
+    } catch (err) {
+      return {
+        status: 422,
+        error: { reason: "invalid_verify_evidence_bundle", details: [`not valid JSON: ${String(err?.message ?? err).slice(0, 200)}`] },
+      };
+    }
+    const structural = validateVerifyEvidenceBundle(bundle);
+    if (!structural.ok) {
+      return { status: 422, error: { reason: "invalid_verify_evidence_bundle", details: structural.errors.slice(0, 20) } };
+    }
+    const bundleDir = path.dirname(abs);
+    const integrity = verifyBundleIntegrity({ bundle, rootDir: bundleDir });
+    if (!integrity.ok) {
+      return { status: 409, error: { reason: "artifact_integrity_failed", details: integrity.errors.slice(0, 20) } };
+    }
+    if (bundle.customerView?.visible !== true) {
+      return { status: 404, error: { reason: "customer_view_unavailable" } };
+    }
+    const bundleDirRel = path.relative(rootReal, bundleDir).split(path.sep).join("/");
+    const artifactUrl = (artifactPath) =>
+      `/api/tide/evidence?path=${encodeURIComponent(bundleDirRel ? `${bundleDirRel}/${artifactPath}` : artifactPath)}`;
+    const customerView = buildCustomerView(bundle, { artifactUrl });
+    const safe = validateCustomerView(customerView);
+    if (!safe.ok) {
+      return { status: 409, error: { reason: "customer_view_unsafe", details: safe.errors.slice(0, 20) } };
+    }
+    const artifactCount = bundle.scenarios.reduce((n, sc) => n + (Array.isArray(sc.artifacts) ? sc.artifacts.length : 0), 0);
+    return {
+      status: 200,
+      bundle: {
+        bundleId: bundle.bundleId,
+        changeId: bundle.changeId,
+        title: bundle.title,
+        commit: bundle.commit,
+        verdict: bundle.verdict,
+        executedAt: bundle.executedAt,
+        environment: bundle.environment,
+        scenarios: bundle.scenarios.length,
+        artifacts: artifactCount,
+      },
+      customerView,
+      bundleDirRel,
+    };
+  };
+
+  // 看板「客户证据」入口的清单面：只扫描 evidence root 下有界深度内的
+  // bundle.json，逐个走 loadCustomerBundle 同一道安全闸；内部/损坏/未脱敏的
+  // bundle 不进入列表，只计入 skipped（不返回其路径或原因样本）。
+  const findCustomerBundleManifests = (rootAbs, { maxDepth = 4, maxVisited = 2000, maxBundles = 100 } = {}) => {
+    const out = [];
+    let visited = 0;
+    const walk = (dir, depth) => {
+      if (depth > maxDepth || visited >= maxVisited || out.length >= maxBundles) return;
+      let entries;
+      try {
+        entries = readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const ent of entries) {
+        if (visited >= maxVisited || out.length >= maxBundles) break;
+        if (ent.name.startsWith(".") || ent.name === "node_modules") continue;
+        const abs = path.join(dir, ent.name);
+        visited += 1;
+        if (ent.isDirectory()) walk(abs, depth + 1);
+        else if (ent.isFile() && ent.name === "bundle.json") out.push(abs);
+      }
+    };
+    walk(rootAbs, 0);
+    return out.sort();
+  };
+
+  app.get("/api/tide/evidence-bundles", (req, res) => {
+    const user = authFail(req, res);
+    if (!user) return;
+    if (!evidenceRoot) {
+      res.status(503).json({ ok: false, error: { reason: "evidence_root_unset" } });
+      return;
+    }
+    const rootReal = path.resolve(evidenceRoot);
+    if (!existsSync(rootReal)) {
+      res.setHeader("Cache-Control", "no-store");
+      res.status(200).json({ ok: true, sampledAt: Date.now(), count: 0, skipped: 0, bundles: [] });
+      return;
+    }
+    const bundles = [];
+    let skipped = 0;
+    for (const abs of findCustomerBundleManifests(rootReal)) {
+      const loaded = loadCustomerBundle(abs, rootReal);
+      if (loaded.status !== 200) {
+        skipped += 1;
+        continue;
+      }
+      const rel = path.relative(rootReal, abs).split(path.sep).join("/");
+      // Customer-facing counts only: internal traces never inflate the card.
+      const customerArtifacts = loaded.customerView.scenarios.reduce((n, sc) => n + sc.artifacts.length, 0);
+      bundles.push({
+        path: rel,
+        bundleId: loaded.bundle.bundleId,
+        title: loaded.customerView.title,
+        summary: loaded.customerView.summary,
+        verdict: loaded.bundle.verdict,
+        outcomeLabel: loaded.customerView.outcomeLabel,
+        executedAt: loaded.bundle.executedAt,
+        environment: loaded.bundle.environment?.name ?? null,
+        scenarioCount: loaded.customerView.scenarios.length,
+        artifactCount: customerArtifacts,
+        highlights: loaded.customerView.highlights,
+      });
+    }
+    bundles.sort((a, b) => String(b.executedAt).localeCompare(String(a.executedAt)) || a.bundleId.localeCompare(b.bundleId));
+    res.setHeader("Cache-Control", "no-store");
+    res.status(200).json({ ok: true, sampledAt: Date.now(), count: bundles.length, skipped, bundles });
+  });
+
   // ── Verify Evidence Bundle 客户视图面（2026-12-26）─────────────────────────
   //
   // The verifier's portable evidence package (lib/verify-evidence-bundle.js,
@@ -580,74 +708,13 @@ export function registerTideOverviewRoutes(app, {
       res.status(400).json({ ok: false, error: { reason: "path_escapes_evidence_root" } });
       return;
     }
-    if (path.extname(abs).toLowerCase() !== ".json") {
-      res.status(415).json({ ok: false, error: { reason: "bundle_manifest_must_be_json" } });
+    const loaded = loadCustomerBundle(abs, rootReal);
+    if (loaded.status !== 200) {
+      res.status(loaded.status).json({ ok: false, error: { ...loaded.error, ...(loaded.error?.reason === "evidence_missing" ? { path: rel } : {}) } });
       return;
     }
-    if (!existsSync(abs)) {
-      res.status(404).json({ ok: false, error: { reason: "evidence_missing", path: rel } });
-      return;
-    }
-    let bundle;
-    try {
-      bundle = JSON.parse(readFileSync(abs, "utf8"));
-    } catch (err) {
-      res.status(422).json({
-        ok: false,
-        error: { reason: "invalid_verify_evidence_bundle", details: [`not valid JSON: ${String(err?.message ?? err).slice(0, 200)}`] },
-      });
-      return;
-    }
-    const structural = validateVerifyEvidenceBundle(bundle);
-    if (!structural.ok) {
-      res.status(422).json({
-        ok: false,
-        error: { reason: "invalid_verify_evidence_bundle", details: structural.errors.slice(0, 20) },
-      });
-      return;
-    }
-    const bundleDir = path.dirname(abs);
-    const integrity = verifyBundleIntegrity({ bundle, rootDir: bundleDir });
-    if (!integrity.ok) {
-      res.status(409).json({
-        ok: false,
-        error: { reason: "artifact_integrity_failed", details: integrity.errors.slice(0, 20) },
-      });
-      return;
-    }
-    if (bundle.customerView?.visible !== true) {
-      res.status(404).json({ ok: false, error: { reason: "customer_view_unavailable" } });
-      return;
-    }
-    const bundleDirRel = path.relative(rootReal, bundleDir).split(path.sep).join("/");
-    const artifactUrl = (artifactPath) =>
-      `/api/tide/evidence?path=${encodeURIComponent(bundleDirRel ? `${bundleDirRel}/${artifactPath}` : artifactPath)}`;
-    const customerView = buildCustomerView(bundle, { artifactUrl });
-    const safe = validateCustomerView(customerView);
-    if (!safe.ok) {
-      res.status(409).json({
-        ok: false,
-        error: { reason: "customer_view_unsafe", details: safe.errors.slice(0, 20) },
-      });
-      return;
-    }
-    const artifactCount = bundle.scenarios.reduce((n, s) => n + (Array.isArray(s.artifacts) ? s.artifacts.length : 0), 0);
     res.setHeader("Cache-Control", "no-store");
-    res.status(200).json({
-      ok: true,
-      bundle: {
-        bundleId: bundle.bundleId,
-        changeId: bundle.changeId,
-        title: bundle.title,
-        commit: bundle.commit,
-        verdict: bundle.verdict,
-        executedAt: bundle.executedAt,
-        environment: bundle.environment,
-        scenarios: bundle.scenarios.length,
-        artifacts: artifactCount,
-      },
-      customerView,
-    });
+    res.status(200).json({ ok: true, bundle: loaded.bundle, customerView: loaded.customerView });
   });
 
   // ── 岗位/编制配置：读面 + 写面（user 2026-12-13：「tide 的系统配置其实就是

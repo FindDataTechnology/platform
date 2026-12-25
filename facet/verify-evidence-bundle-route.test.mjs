@@ -205,3 +205,59 @@ test("returns 404 when customer view is not opted in, 409 when it leaks emails/t
     assert.ok(ub.error.details.some((e) => e.includes("email")));
   });
 });
+test("lists customer-visible bundles only and hides internal/broken ones", async () => {
+  await withServer(async (base, dir) => {
+    const visible = buildDemo(dir, "bundles/demo");
+    const hidden = buildDemo(dir, "bundles/hidden");
+    const hiddenPath = path.join(dir, hidden.relBundle);
+    const hiddenBundle = JSON.parse(readFileSync(hiddenPath, "utf8"));
+    hiddenBundle.customerView.visible = false;
+    writeFileSync(hiddenPath, JSON.stringify(hiddenBundle));
+
+    const unsafe = buildDemo(dir, "bundles/unsafe");
+    const unsafePath = path.join(dir, unsafe.relBundle);
+    const unsafeBundle = JSON.parse(readFileSync(unsafePath, "utf8"));
+    unsafeBundle.customerView.summary = "请联系 owner@corp.test";
+    writeFileSync(unsafePath, JSON.stringify(unsafeBundle));
+
+    buildDemo(dir, "bundles/tampered");
+    writeFileSync(path.join(dir, "bundles/tampered/shots/01.png"), Buffer.from("tampered"));
+
+    const r = await fetch(`${base}/api/tide/evidence-bundles`);
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get("cache-control") ?? "", /no-store/);
+    const body = await r.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.count, 1);
+    assert.equal(body.skipped, 3, "hidden + unsafe + tampered are excluded");
+    assert.equal(body.bundles.length, 1);
+    const b = body.bundles[0];
+    assert.equal(b.path, visible.relBundle);
+    assert.equal(b.bundleId, "bundle-route-1");
+    assert.equal(b.title, "手机录音：从实时字幕到 AI 纪要进话题", "customer title, not internal title");
+    assert.equal(b.verdict, "pass");
+    assert.equal(b.scenarioCount, 1);
+    assert.equal(b.artifactCount, 2, "only customer-visible artifacts count; internal-trace is excluded");
+    for (const internal of ["changeId", "commit", "steps", "traces", "internal-trace"]) {
+      assert.equal(JSON.stringify(body).includes(internal), false, `${internal} never appears in list response`);
+    }
+    assert.equal(JSON.stringify(body).includes("owner@corp.test"), false, "unsafe bundle content never leaks");
+    // The listed path opens through the existing detail route.
+    const detail = await fetch(`${base}/api/tide/evidence-bundle?path=${encodeURIComponent(b.path)}`);
+    assert.equal(detail.status, 200);
+  });
+});
+
+test("lists nothing when the evidence root is missing or unset", async () => {
+  await withServer(async (base, dir) => {
+    rmSync(dir, { recursive: true, force: true });
+    const r = await fetch(`${base}/api/tide/evidence-bundles`);
+    assert.equal(r.status, 200);
+    const body = await r.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.count, 0);
+    assert.equal(body.skipped, 0);
+    assert.deepEqual(body.bundles, []);
+    mkdirSync(dir, { recursive: true });
+  });
+});

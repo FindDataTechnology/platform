@@ -1,6 +1,6 @@
 {
-  "baseRef": "HEAD",
-  "baseCommit": "3a3159705a7e748608ed1dd3741dac8069d70a16",
+  "baseRef": "gitee/main",
+  "baseCommit": "2ac738891be17876c91620557e100f67b42d0891",
   "snapshotCommit": "filled in by the publish repo's own commit",
-  "builtAt": "2026-12-25T19:48:38.838Z"
+  "builtAt": "2026-12-25T19:56:33.709Z"
 }

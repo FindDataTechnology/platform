@@ -40,7 +40,7 @@ async function mintAdminToken() {
   const res = await fetch(`${BASE}/api/rbac/identity/sign`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-rbac-issuer-token": ISSUER_TOKEN },
-    body: JSON.stringify({ kind: "agent", id: "rbac-policy-seed", role: "admin", ttlSec: 600 }),
+    body: JSON.stringify({ principal: { kind: "agent", id: "rbac-policy-seed", roleId: "admin" }, ttlSec: 600 }),
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body.token) throw new Error(`sign failed: ${res.status} ${JSON.stringify(body).slice(0, 200)}`);

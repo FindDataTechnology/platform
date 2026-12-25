@@ -22,6 +22,11 @@ function startStub() {
           res.statusCode = 403;
           return res.end(JSON.stringify({ ok: false }));
         }
+        const body = JSON.parse(raw || "{}");
+        if (body.principal?.kind !== "agent" || body.principal?.roleId !== "admin") {
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ ok: false, code: "PRINCIPAL_REQUIRED" }));
+        }
         return res.end(JSON.stringify({ ok: true, token: "rbac1.test" }));
       }
       if (req.headers["x-rbac-identity"] !== "rbac1.test") {

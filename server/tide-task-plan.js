@@ -52,6 +52,7 @@ import { KNOWN_HARNESSES, KNOWN_HARNESS_MODELS, harnessKnowsModel, canonicalHarn
 // One definition of "this check satisfies its slot" — the same predicate the
 // gate and the ledger use, so `tide admit` cannot disagree with them.
 import { gateCheckSatisfied, ENV_GATED_PENDING } from "./tide-gate.js";
+import { verifyEvidenceBundleInstructions } from "../lib/verify-evidence-bundle.js";
 
 // The THREE dispatchable kinds. `merge` exists on the ledger (a merge card is a
 // task row) but is never authored in tasks.yaml — merging is a stewardship
@@ -204,6 +205,7 @@ export function combinedJudgePromptOf(change, openspecRoot, { note = null, row =
     ``,
     `VERIFIER FACE (file the verifier-grade gate from the SAME session):`,
     `- 跑验收判据的真实判定命令，报告命令原文与输出；本地绿不等于 CI 绿。`,
+    ...verifyEvidenceBundleInstructions(change, openspecRoot, { taskId: row?.taskId ?? taskId ?? null }),
     `- FINAL STEP 2（不落台账 = verify 仍缺）：\`node scripts/tide-regate.mjs ${id} --role verifier${dbFlag}\` —— 重跑 gate 并落成 task.gate 的 byRole=verifier 证据；退出码 0=pass / 1=block / 2=unknown，原样报告。`,
     ``,
     `Hard rules: DO NOT edit feature code, DO NOT tick checkboxes, DO NOT git commit. A notes/ file is the only file you may add. Both ledger writes MUST succeed — a wave_reviews row without a verifier-grade task.gate (or vice versa) is an incomplete batch, not a pass.`,
