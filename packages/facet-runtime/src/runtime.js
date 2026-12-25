@@ -12,47 +12,62 @@
 
 // 波次台账（wave_ledger / wave_clusters / wave_claims / wave_escalations + task ledger） — lib/wave-ledger.js
 export {
+  MERGE_CARD_SUFFIX,
+  TASK_ACTIVE_STATES,
   TASK_LEDGER_KINDS,
   TASK_LEDGER_STATES,
   TASK_LEDGER_TRANSITIONS,
+  TASK_STATES,
   admitSession,
   assignTask,
   cancelTask,
   claimCluster,
   claimTask,
   closeSession,
+  closeWave,
   closeWaveDb,
   completeTask,
   configureWaveLedgerDb,
   createTask,
   createWave,
   deleteTask,
+  gateBlockTransitionOf,
   getTask,
   getWaveDb,
   getWaveLedger,
   heartbeatTask,
+  imageGateRequestFor,
+  isMergeAdmissionCard,
+  latestImageGateVerdict,
   linkClaimSession,
   listOpenEscalations,
   listReviews,
   listTaskEvents,
   listTaskEventsSince,
   listTaskLedger,
+  listTaskLedgerByChange,
   listTaskOffers,
   listWaveClaims,
   listWaveClusters,
   listWaves,
   offerTask,
+  reapStaleBudgetSessions,
   reapStaleTasks,
   recordAskEvent,
   recordReview,
   recordTaskEvent,
+  recordWaveEvent,
   refreshEvidenceGate,
   releaseCluster,
+  requeueTask,
   sessionBudgetLimits,
   sessionBudgetStatus,
+  sessionReapWindowMs,
   setWaveClusters,
+  settleGateBlock,
   settleTask,
   startTask,
+  taskEventById,
   taskLedgerColumnPlan,
   taskLedgerEnabled,
   taskTransitionById,
@@ -81,11 +96,13 @@ export {
 // 闸判：runTideGate / 证据采集 / 跨仓配对 / 合并准入 — server/tide-gate.js
 export {
   ENV_GATED_PENDING,
+  EVAL_DELTA_CHECK_ID,
   TIDE_CODE_ORIGIN,
   TIDE_GATE_CHECKS,
   UNPAIRED_CROSS_REPO,
   assertMergeAllowed,
   assertReviewAttempt,
+  buildLintProbe,
   changedFilesFromDeliverable,
   codeOriginOf,
   collectGateEvidence,
@@ -95,6 +112,7 @@ export {
   gateEventDetail,
   gateEvidenceComplete,
   mergeTideTask,
+  parseEvalDelta,
   runTideGate,
 } from "../../../server/tide-gate.js";
 
@@ -137,6 +155,73 @@ export {
 // Logto 登录中间件与组映射 — server/logto-auth.js
 export {
   createLogtoAuth,
+  healthIdentity,
   mapGroups,
 } from "../../../server/logto-auth.js";
 
+// facet 侧路由/入口直接消费的其他根模块 — 同样经本包收拢（facet-own-repo 1.2）。
+export {
+  readChangeApproval,
+} from "../../../lib/change-approval.js";
+
+export {
+  sendDomainsCatalog,
+} from "../../../lib/domains-catalog.js";
+
+export {
+  facetPgUrl,
+} from "../../../lib/facet-pg-store.js";
+
+export {
+  getFacadeAnnotation,
+  getRepoAnnotation,
+  getRepoSkillAnnotation,
+  loadRepoAnnotations,
+} from "../../../lib/market-annotations.js";
+
+export {
+  readJsonOr,
+} from "../../../lib/persistence.js";
+
+export {
+  decisionRecord,
+  evaluate,
+} from "../../../lib/rbac-decision.js";
+
+export {
+  applyPoolPolicyUpdate,
+  readPoolPolicy,
+} from "../../../lib/task-pool.mjs";
+
+export {
+  readEvalV2Report,
+} from "../../../lib/tide-eval-v2.js";
+
+export {
+  buildCustomerView,
+  validateCustomerView,
+  validateVerifyEvidenceBundle,
+  verifyBundleIntegrity,
+} from "../../../lib/verify-evidence-bundle.js";
+
+export {
+  availableLocalHarnesses,
+  localAcpSpawnSpec,
+} from "../../../server/acp-local-harnesses.js";
+
+export {
+  registerAgentMessageRoutes,
+} from "../../../server/routes/agent-messages.js";
+
+export {
+  dispatchOffered,
+  registerTideCard,
+} from "../../../server/tide-dispatch.js";
+
+export {
+  loadTaskPlanFile,
+} from "../../../server/tide-task-plan.js";
+
+export {
+  buildTaskPanel,
+} from "../../../server/workbench/index.js";

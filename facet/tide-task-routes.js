@@ -24,8 +24,8 @@
 // 导出函数直连）。
 
 import { existsSync } from "node:fs";
-import * as ledgerLib from "../lib/wave-ledger.js";
-import { runCwdOf } from "../server/tide-task-card.js";
+import * as ledgerLib from "../packages/facet-runtime/src/index.js";
+import { runCwdOf } from "../packages/facet-runtime/src/index.js";
 // The ask path's pieces live in the intervention module — import, never copy.
 import { askTrigger, sessionOfTask, validateInterveneBody } from "./tide-intervention-routes.js";
 // PG-first read handle (TIDE_PG_* → shared Postgres, otherwise SQLite readonly).

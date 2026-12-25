@@ -26,6 +26,7 @@ import { resolveCapabilitySet } from "../../packages/facet-kernel/src/capability
 import { resolveCapabilityProfile } from "../../packages/facet-kernel/src/capability-profile.js";
 import { createWorkEngine, createSessionHarnessExecutor, workError } from "../../packages/facet-kernel/src/work.js";
 import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
+import { createStewardDutyExecutor } from "./work-duty-executor.mjs";
 import {
   defaultPacksDir,
   loadProfileRef,
@@ -244,7 +245,7 @@ async function buildContext({ flags, deps = {} } = {}) {
       });
     }
     if (availability?.available) {
-      const openSession = deps.openSession ?? ((task) => {
+const openSession = deps.openSession ?? ((task) => {
         // A task that requires a project runs in THAT project's workspace on
         // this node; card input.cwd (explicit, absolute) still wins inside
         // openWorkHarnessSession, and a card with no project keeps --cwd.
@@ -263,6 +264,20 @@ async function buildContext({ flags, deps = {} } = {}) {
       // a task requiring `windows` must find an executor on this node, or the
       // capability gate would have already sent it elsewhere.
       executors.push(createSessionHarnessExecutor({ name: "harness", capabilities, openSession }));
+      // The duty executor sits BESIDE the plain one and ships by default:
+      // a card requiring capabilities=["steward-duty"] only matches this one,
+      // while a plain card (no capability requirement) matches both and keeps
+      // landing on "harness" (registry order is name-ascending). It reuses the
+      // same openWorkHarnessSession factory — no second ACP client.
+      executors.push(createStewardDutyExecutor({
+        openSession: deps.dutyOpenSession ?? null,
+        env,
+        cwd,
+        packTools: deps.acp ?? null,
+        acp: deps.acp ?? null,
+        config: deps.harnessConfig ?? null,
+        home: deps.home ?? null,
+      }));
     }
   }
 

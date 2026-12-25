@@ -26,15 +26,15 @@ import { buildBoard } from "../scripts/tide-blueprint.mjs";
 // 也应该能让人看到和管理」): the same writable face the dispatcher reads.
 import { readRolePrefs, applyRolePrefUpdate } from "./role-prefs.js";
 // Pool policy plane (tide-task-pool 1.4): the same config the pool builder hot-reads.
-import { readPoolPolicy, applyPoolPolicyUpdate } from "../lib/task-pool.mjs";
+import { readPoolPolicy, applyPoolPolicyUpdate } from "../packages/facet-runtime/src/index.js";
 import { reportRetro } from "../scripts/tide-retro.mjs";
-import { readEvalV2Report } from "../lib/tide-eval-v2.js";
+import { readEvalV2Report } from "../packages/facet-runtime/src/index.js";
 import {
   buildCustomerView,
   validateCustomerView,
   validateVerifyEvidenceBundle,
   verifyBundleIntegrity,
-} from "../lib/verify-evidence-bundle.js";
+} from "../packages/facet-runtime/src/index.js";
 import {
   compactRuntimeResponse,
   createRuntimeCache,

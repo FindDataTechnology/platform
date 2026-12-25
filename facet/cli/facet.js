@@ -8671,7 +8671,20 @@ if (isMain) {
       // Hand the ACP helpers over directly: facet.js is still mid-evaluation
       // (this top-level await), so work-session cannot import back into it.
       const code = await workMain(rawArgs.slice(1), {
-        acp: { openAcpSession, claudeAcpCredential, resolveProvider },
+        // pack helpers ride along too: a duty card opens its ACP session with the
+        // pack persona + mcpServers, and work-session must NOT import facet.js
+        // back while this module is mid-evaluation (it would deadlock). Passing
+        // resolvePack/preparePackTurn/packMcpPlan/loadCredentials here is what
+        // makes `facet work` speak the same pack context `facet chat` speaks.
+        acp: {
+          openAcpSession,
+          claudeAcpCredential,
+          resolveProvider,
+          resolvePack,
+          preparePackTurn,
+          packMcpPlan,
+          loadCredentials,
+        },
       });
       process.exit(code);
     }
