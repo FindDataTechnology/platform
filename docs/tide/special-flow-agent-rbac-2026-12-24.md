@@ -229,3 +229,10 @@
 2. **策略与 shadow**：`plan` 写 48 条策略（viewer 9 / operator 19 / admin 20）；viewer GET me 200 allow；viewer PUT `judgment/prefs {"statistical":false}` 转发且 200 + `x-rbac-verdict=deny, x-rbac-mode=shadow`（偏好真实变 false）；operator PUT `{"personal":false}` 200 allow。
 3. **切 enforce + 实证**：viewer GET me 200 allow；viewer PUT prefs `{"means":false}` 403 `RBAC_DENIED` 且再查偏好仍 `means=true`；operator PUT prefs `{"personal":true}` 200 且再查 `personal=true`；无 RBAC 凭证 GET 401 `RBAC_IDENTITY_REQUIRED`；撤销 `zhengxin-viewer-get-api-v1-me` 下一 GET 403、恢复同 ID 下一 GET 200。
 4. **覆盖与验证**：onboarding check 20 服务 / 1016 动作 0 错，enforce 8/20；RBAC+team 90/90；replay 31/31；蓝图 v16 通过 strict。
+
+## 2026-12-25 第十七轮：实论 fd-shilun 写作项目接口完成 shadow → enforce
+
+1. **真实上游**：`fd-shilun`（FastAPI + SQLite）跑在 8117，`FD_SHILUN_DB=/tmp/shilun-rbac-pilot2/shilun.db`、`FD_SHILUN_AUTH_DEV_TOKENS=token1=user_a`；因并行会话占用 8107/3168/3198，使用独立 Facet 3170 与 `rbac-proxy` 3199。
+2. **策略与 shadow**：`plan` 写 39 条策略（viewer 7 / operator 16 / admin 16）；viewer GET `/api/v1/gov/doctypes` 200 allow；viewer POST `/api/v1/writing/projects` 转发且 201 + `x-rbac-verdict=deny, x-rbac-mode=shadow`（建 `shadow-blocked-sl`）；operator POST 201 allow（`shadow-allowed-sl`），共 2 个项目。
+3. **切 enforce + 实证**：viewer GET doctypes 200 allow；viewer POST project 403 `RBAC_DENIED` 且再查仍 2 条；operator POST 201（`enforce-allowed-sl`）且再查 3 条；无 RBAC 凭证 GET 401 `RBAC_IDENTITY_REQUIRED`；撤销 `shilun-viewer-get-api-v1-gov-doctypes` 下一 GET 403、恢复同 ID 下一 GET 200。
+4. **覆盖与验证**：onboarding check 20 服务 / 1016 动作 0 错，enforce 9/20；蓝图 v17 通过 strict。

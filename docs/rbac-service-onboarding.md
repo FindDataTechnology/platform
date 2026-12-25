@@ -183,7 +183,7 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 | `research` | investment-research | external | shadow | 9（系列/取数/告警/看板） | 无真实仓，scan=off；入口 `rbac-proxy` |
 | `paper-trading` | securities-trading | external | shadow | 43（账户/订单/策略/分组/行情） | `fd-paper-trading` 43/43（`prefixMode=all` 补 `/api/v1`） |
 | `lex` | serious-text / legal-text | external | shadow | 68（控制台/后台/计量/分发/案件/电子签） | `fd-lex` 68/68（APIRouter 前缀自动补全） |
-| `shilun` | serious-text / legal-text | external | shadow | 16（公文/核验/校对/检索） | `fd-shilun` 16/16 |
+| `shilun` | serious-text / legal-text | external | **enforce**（2026-12-25） | 16（公文/核验/校对/检索） | `fd-shilun` 16/16（FastAPI）；`identity.require=true` |
 | `zhengxin` | gov-politics | external | **enforce**（2026-12-25） | 20（理解卡/闭环/态势/判断） | `fd-zhengxin` 20/20（FastAPI）；`identity.require=true` |
 | `zhesi` | gov-politics | external | shadow | 20（立场卡/综合/循环/契约） | `fd-zhesi` 20/20 |
 | `juchuang` | video-creation / video-generation | external | **enforce**（2026-12-25） | 77（剧本/流水线/账本/质量/内核） | `fd-juchuang` 77/77（FastAPI）；`identity.require=true` |
@@ -289,6 +289,21 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
   - 无 RBAC 凭证 GET → 401 `RBAC_IDENTITY_REQUIRED`；
   - 撤销 `zhengxin-viewer-get-api-v1-me` → 下一 GET 403；重新 POST 同 ID → 下一 GET 200 allow。
 - 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory`、`knowledge`、`juchuang`、`zhengxin` 共 8/20。
+
+### 6.8 独立仓 enforce 试点：实论 fd-shilun（2026-12-25）
+
+`fd-shilun` 是带业务 Bearer 鉴权与个人层 SQLite 的 FastAPI 服务：
+
+- 真实上游：`uvicorn fd_shilun_api.main:app --host 127.0.0.1 --port 8117`，`FD_SHILUN_DB=/tmp/shilun-rbac-pilot2/shilun.db`，`FD_SHILUN_AUTH_DEV_TOKENS=token1=user_a`；`rbac-proxy` 3199（独立 Facet 3170，避免并行会话端口冲突）。
+- 策略落库：`plan --service shilun` 写入 39 条角色策略（viewer 7 / operator 16 / admin 16）。
+- shadow 观察：viewer GET `/api/v1/gov/doctypes` 200 allow；viewer POST `/api/v1/writing/projects {"title":"shadow-blocked-sl","kind":"thesis"}` 转发且 201 + `x-rbac-verdict=deny, x-rbac-mode=shadow`（项目真实创建）；operator POST 201 allow（`shadow-allowed-sl`）；项目共 2 条。
+- 切 enforce 后：
+  - viewer GET doctypes 200 allow；
+  - viewer POST project → 403 `RBAC_DENIED`；再查仍 2 条、无 `enforce-blocked-sl`；
+  - operator POST project → 201（`enforce-allowed-sl`）；再查 3 条；
+  - 无 RBAC 凭证 GET → 401 `RBAC_IDENTITY_REQUIRED`；
+  - 撤销 `shilun-viewer-get-api-v1-gov-doctypes` → 下一 GET 403；重新 POST 同 ID → 下一 GET 200 allow。
+- 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory`、`knowledge`、`juchuang`、`zhengxin`、`shilun` 共 9/20。
 
 ## 7. 复跑命令
 
