@@ -89,6 +89,7 @@ const CORE_ROUTES = [
   "pages/inbox/index",
   "pages/zhiyu/list/index",
   "pages/zhiyu/room/index",
+  "pages/facet-work/index",
 ];
 
 /** App entry (first registered page) and the share-card page (external scene). */

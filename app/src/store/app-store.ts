@@ -31,6 +31,13 @@ interface AppState {
   // null = unknown / absent endpoint: the badge renders nothing, never a fake 0.
   // Not persisted: a fresh launch re-derives it from /api/inbox.
   inboxWaiting: number | null;
+  // FACET multi-machine plane (mobile-clients): a second, independent pairing
+  // — the FACET deployment's origin + the app token minted by its 6-digit
+  // pairing code. Kept apart from baseUrl/token (the 壹座 instance) because
+  // FACET has no /api/inbox or /api/session. Null = not connected yet.
+  facetBaseUrl: string | null;
+  facetToken: string | null;
+  facetEmail: string | null;
   connect: (baseUrl: string, token: string, email: string) => void;
   setToken: (token: string) => void;
   setLocale: (locale: Locale) => void;
@@ -39,6 +46,8 @@ interface AppState {
   setInboxWaiting: (inboxWaiting: number | null) => void;
   clearChatError: () => void;
   disconnect: () => void;
+  connectFacet: (baseUrl: string, token: string, email: string) => void;
+  disconnectFacet: () => void;
 }
 
 export const useAppStore = create<AppState>()(
@@ -52,6 +61,9 @@ export const useAppStore = create<AppState>()(
       lastChatError: null,
       declaredNav: null,
       inboxWaiting: null,
+      facetBaseUrl: null,
+      facetToken: null,
+      facetEmail: null,
       connect: (baseUrl, token, email) => set({ baseUrl, token, email }),
       setToken: (token) => set({ token }),
       setLocale: (locale) => set({ locale }),
@@ -63,11 +75,22 @@ export const useAppStore = create<AppState>()(
       // falls back to the always-available chat mode instead of the pairing wall.
       disconnect: () =>
         set({ baseUrl: null, token: null, email: null, lastChatError: null, declaredNav: null, inboxWaiting: null, mode: "chat" }),
+      connectFacet: (facetBaseUrl, facetToken, facetEmail) => set({ facetBaseUrl, facetToken, facetEmail }),
+      disconnectFacet: () => set({ facetBaseUrl: null, facetToken: null, facetEmail: null }),
     }),
     {
       name: "yizuo.app",
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: (s) => ({ baseUrl: s.baseUrl, token: s.token, email: s.email, locale: s.locale, mode: s.mode }),
+      partialize: (s) => ({
+        baseUrl: s.baseUrl,
+        token: s.token,
+        email: s.email,
+        locale: s.locale,
+        mode: s.mode,
+        facetBaseUrl: s.facetBaseUrl,
+        facetToken: s.facetToken,
+        facetEmail: s.facetEmail,
+      }),
     },
   ),
 );

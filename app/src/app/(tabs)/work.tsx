@@ -207,6 +207,12 @@ export default function WorkChatScreen() {
         </Text>
       </Pressable>
 
+      {/* FACET multi-machine plane: pair with a FACET deployment and drive
+          projects on its nodes (the work-mode surface for multi-machine). */}
+      <Pressable testID="facet-work-entry" style={styles.dispatchBar} onPress={() => router.push("/facet-work")}>
+        <Text style={styles.dispatchBarText}>{t("facetWork.entry")}</Text>
+      </Pressable>
+
       {/* Connection / error banner */}
       {(status !== "connected" || lastChatError) && (
         <Pressable
