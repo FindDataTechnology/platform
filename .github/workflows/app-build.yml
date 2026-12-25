@@ -132,6 +132,20 @@ jobs:
       - name: Prebuild native project
         working-directory: app
         run: npx expo prebuild --platform android --no-install
+      - name: Raise Gradle JVM memory for release build
+        working-directory: app/android
+        run: |
+          # Expo prebuild defaults to 2 GiB heap / 512 MiB metaspace. The
+          # release module graph now exhausts metaspace during lint/compile
+          # (app-e2e run 51809437208: OOM at 10m then hung until timeout).
+          # Ubuntu runners have 16 GiB RAM; give Gradle enough to finish.
+          JVMARGS='org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G -Dfile.encoding=UTF-8'
+          if grep -q '^org.gradle.jvmargs=' gradle.properties; then
+            sed -i "s|^org.gradle.jvmargs=.*|$JVMARGS|" gradle.properties
+          else
+            echo "$JVMARGS" >> gradle.properties
+          fi
+          grep '^org.gradle.jvmargs=' gradle.properties
 
       # One package per formal ABI: arm64-v8a (dominant) and armeabi-v7a (old
       # devices). Each run restricts the native build to a single ABI, so the
