@@ -1,0 +1,213 @@
+# 产品蓝图：law-workbench（良律工作台 · 法律事项工作台）
+#
+# 依据（2026-12-25 特殊处置两轮交付后补录；按用户裁定不建 OpenSpec change、不派卡）：
+# - law-bench-internal aa6dd68：
+#   src/workspace/{packs,revisions,deliverable,run,store,authority}.py、
+#   src/web/routes/workspace.py、
+#   src/web/templates/{workspace_list,workspace_detail,skills,packs,pack_detail,compliance_list,compliance_detail}.html
+# - fd-legal-search-mcp 3244b43：fd_legal_search_mcp/tools_authority.py（authority_verify，
+#   MCP 第 11 个工具，离线测试 tests/test_tools_authority.py）
+# - 验证：tests/test_workspace_extras.py（10 用例）；tests/test_workspace.py + test_app.py +
+#   test_i18n_parity.py 34 passed；pod 内线上实测（2026-12-25，脚本 /tmp/law_pack_verify*.py）；
+#   docs/fix-log.md 法律域两轮行（paas-tide）
+# - 入口：lawbench.finddatatech.cloud/workspace（/skills /packs /compliance 同站）
+#
+# 本蓝图只登记良律工作台产品面，不改 web/public/domains.json 的领域登记；
+# 检索与引证核验复用 fd-legal-search-mcp，不另立检索协议或语料源。
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-25
+
+vision: >-
+  法律从业者在同一个工作台里按事项收材料、跑审查表、逐条核验引证、导出可交付的
+  审查报告与 Word 修订稿；批量材料、垂直行业包、企业合规自查与 Skills 模板开箱即用，
+  每条结论都能回溯到引证核验结果。
+
+problem: >-
+  法律审查工作散在聊天、Word 与表格里：材料没有事项归档，审查结论不成表，引证核验
+  要人工回查法条，交付时还要手工拼报告/修订稿/引证清单；B 端批量纠纷与企业合规自查
+  缺少可复用的行业包与清单。law-bench 原有能力偏合同评测与起草，缺少面向律师日常的
+  良律工作台（Matter Workspace）产品面（2026-12-25 两轮交付）。
+
+outcomes:
+  - id: O1
+    text: 一个事项归集材料、审查运行与技能；运行记录可回看，不随会话丢失
+  - id: O2
+    text: 审查表逐条结论 + 引证核验（ok/warn/fail/unverified）统计与风险提示
+  - id: O3
+    text: 可交付：审查报告（md/docx）、引证清单 csv、Word 修订稿（w:ins 修订+批注+引证核验表）、交付包 zip（manifest 带 size/sha256）
+  - id: O4
+    text: 多文件批量审查（单次上限 120 格）并批量导出 csv
+  - id: O5
+    text: 6 个垂直行业包、6 个合规模块（每项带法条依据）、6 个技能模板开箱即用；Skills 可编辑（owner 才可改）
+
+roles:
+  - id: r-lawyer
+    name: 律师
+    wants: 按事项收材料、跑审查表、核验引证并导出报告与修订稿直接交付
+  - id: r-inhouse
+    name: 企业法务
+    wants: 用行业包和合规自查清单批量过合同、做自查，并把清单沉淀成团队技能
+  - id: r-agent
+    name: AI agent
+    wants: 经 JSON API 调事项/材料/运行/导出/行业包/合规/技能模板，结果可机器消费
+
+out_of_scope:
+  - 不出具正式法律意见或裁判预测；审查报告与修订稿标注「AI 辅助审查材料，不构成正式法律意见」，引用前须人工复核
+  - 不做 Office 原生加载项：Word/WPS 以修订稿 docx 导出交付（w:ins 修订 + 批注 + 引证核验表），不是原生 add-in
+  - 合规自查清单为通用法律要点（6 模块各带法条依据），不替代审计/认证机构的合规结论，法条现行性由人工确认
+  - 不新增检索协议或语料：检索/引证核验复用 fd-legal-search-mcp，关系图谱复用 fd-legal-kg，不在本工作台另立数据源
+  - 不在本蓝图承诺多租户计费、跨 owner 协作或非 owner 技能共享（当前技能编辑仅 owner）
+
+uses:
+  domains:
+    - serious-text
+    - bench
+    - data-ontology
+  capabilities:
+    - legal-text
+
+user_stories:
+  - id: us-lw-matter-workspace
+    title: 在一个事项里收材料并跑审查表
+    as_a: 律师
+    i_want: 建事项、上传一份或多份材料、选技能跑 review_table，并在事项详情页回看审查结果
+    so_that: 一个案子的材料与审查结论集中归集，不散落在聊天与本地文件
+    status: ready
+    roles: [r-lawyer]
+    acceptance:
+      - id: acc-lw-matter-1
+        given: 已登录并进入 /workspace
+        when: 新建事项并上传 2 份材料，发起 review_table 运行
+        then: 运行记录落库且事项详情页返回 200，展示审查表（逐条问题/结论）与摘要；材料可用多选 files 字段一次上传
+      - id: acc-lw-matter-2
+        given: 某份材料抽取文本为空
+        when: 对其发起审查
+        then: 结果如实说明该材料无文本可审查，不编造审查条目
+
+  - id: us-lw-citation-verify
+    title: 审查结论逐条附引证核验与风险提示
+    as_a: 律师
+    i_want: 对审查中引用的《法规》第X条 / 指导案例N号逐条打 ok/warn/fail/unverified，并给出风险提示
+    so_that: 提交前能一眼看到哪些引证失效、条号可疑或本库无源
+    status: ready
+    roles: [r-lawyer, r-agent]
+    acceptance:
+      - id: acc-lw-cite-1
+        given: 一段含《中华人民共和国行政处罚法》第X条或指导案例N号的文本
+        when: 调用 fd-legal-search-mcp 的 authority_verify，或工作台 POST /api/workspace/citations/verify
+        then: 每条引证给出 verdict ∈ {ok,warn,fail,unverified} 并带 provenance（source/stable_id/as_of）；库中无对应源标 unverified，不猜测
+      - id: acc-lw-cite-2
+        given: 一个已有 review_table 或 batch_review 运行的事项
+        when: 查看审查运行结果与导出报告
+        then: 摘要含「风险提示（引证核验）」段落，列出 ok/warn/fail/unverified 计数与 fail/warn 条目
+
+  - id: us-lw-tracked-revision
+    title: 导出 Word 修订稿（原文+修订+批注+引证核验表）
+    as_a: 律师
+    i_want: 对选定材料导出 docx 修订稿：保留原文段落，用 w:ins 插入修订（author=良律工作台），首段带批注，并附引证核验表
+    so_that: 直接发给客户/对方在 Word 里接受或拒绝修订，不用手改
+    status: ready
+    roles: [r-lawyer]
+    acceptance:
+      - id: acc-lw-docx-1
+        given: 事项已有审查运行且有材料
+        when: 请求 GET /workspace/{id}/export?fmt=docx-rev（可带 material_id）
+        then: 返回 200 docx，内含 w:ins 修订、comments 批注与「【修订·法律依据】」引证核验表
+      - id: acc-lw-docx-2
+        given: 事项没有审查运行，或没有材料
+        when: 请求 fmt=docx-rev
+        then: 返回 404 并说明原因，不输出伪造修订稿
+
+  - id: us-lw-deliverable-pack
+    title: 交付包与结构化导出
+    as_a: 律师
+    i_want: 一键导出 zip（审查报告.md/docx、引证清单.csv、批量审查.csv、修订稿.docx、manifest.json），并单独导出 md/docx/csv
+    so_that: 一次交付材料齐全、可校验完整性与摘要计数
+    status: ready
+    roles: [r-lawyer, r-agent]
+    acceptance:
+      - id: acc-lw-pack-1
+        given: 事项已有审查运行
+        when: 请求 GET /workspace/{id}/export?fmt=zip
+        then: 返回 200 zip 含 manifest.json 与其余交付文件；manifest 每项带 size+sha256，summary 的材料/引证计数与实际一致
+      - id: acc-lw-pack-2
+        given: 事项已有审查运行
+        when: 请求 fmt=csv 与未知 fmt
+        then: csv 返回 200（带 BOM，表头含「材料,问题,结论」）；无运行返回 404；未知 fmt 返回 400 并列出可选格式
+
+  - id: us-lw-batch-review
+    title: 多文件批量审查并导出批量 CSV
+    as_a: 企业法务
+    i_want: 一次上传多份材料发起 batch_review，单次最多 120 格，结果可导出批量 csv
+    so_that: 批量纠纷/合同审查不用逐份重复操作
+    status: ready
+    roles: [r-inhouse, r-lawyer]
+    acceptance:
+      - id: acc-lw-batch-1
+        given: 事项下有 N 份材料
+        when: 发起 batch_review 运行
+        then: 每份材料生成对应审查条目（result.batch=true），不超过 120 格上限（超限截断并在结果中说明）
+      - id: acc-lw-batch-2
+        given: 已有 batch_review 运行
+        when: 请求 fmt=csv 导出
+        then: 返回 BOM CSV，数据行数与材料/运行条目一致，不丢行
+
+  - id: us-lw-industry-packs
+    title: 垂直行业包一键安装并建事项
+    as_a: 企业法务
+    i_want: 从 6 个垂直行业包（construction/ecommerce/education/medical/hr/finance）安装对应技能，并一键建带行业技能的事项
+    so_that: 不用从零写行业审查模板
+    status: ready
+    roles: [r-inhouse]
+    acceptance:
+      - id: acc-lw-indpack-1
+        given: /packs 或 GET /api/workspace/packs 可列出行业包清单
+        when: POST /api/workspace/packs/construction/install 两次
+        then: 首次 installed=3 skipped=0，第二次幂等 installed=0 skipped=3；不重复建同名技能
+      - id: acc-lw-indpack-2
+        given: 行业包 construction 可见
+        when: POST /api/workspace/packs/construction/matters 并打开 /packs/construction
+        then: 建事项并预置对应行业技能；页面返回 200
+
+  - id: us-lw-compliance-selfcheck
+    title: 企业合规自查清单与事项
+    as_a: 企业法务
+    i_want: 按 6 个合规模块（labor/data/contract/anticorruption/ip/advertising）查看带法条依据的自查清单，并一键建事项+预置自查技能
+    so_that: 合规自查有清单可依、有事项可跟
+    status: ready
+    roles: [r-inhouse]
+    acceptance:
+      - id: acc-lw-comp-1
+        given: 访问 /compliance 或 GET /api/workspace/compliance
+        when: 打开 /compliance/labor
+        then: 返回 200，列出 6 个模块；labor 模块含 6 项自查项且每项带法条依据
+      - id: acc-lw-comp-2
+        given: 模块 labor 可见
+        when: POST /api/workspace/compliance/labor/matters
+        then: 创建 cause=合规自查·劳动用工 的事项并预置 skill「合规自查·劳动用工」（prompt 含该模块清单）
+
+  - id: us-lw-skills-builder
+    title: Skills 模板安装与编辑
+    as_a: 律师
+    i_want: 从 6 个技能模板安装技能、编辑自己名下的技能并持久化
+    so_that: 团队常用审查口径沉淀为可复用技能
+    status: ready
+    roles: [r-lawyer, r-inhouse]
+    acceptance:
+      - id: acc-lw-skill-1
+        given: 访问 /skills 或 GET /api/workspace/skill-templates
+        when: POST /skills/from-template 安装某模板，再重复安装同一模板
+        then: 首次 installed=1；重复安装幂等跳过，不产生重名技能
+      - id: acc-lw-skill-2
+        given: 一个已存在的技能
+        when: owner 调 POST /skills/{id}/edit，非 owner 调同一路由
+        then: owner 收到 303 /skills?updated=1 且编辑持久化；非 owner 收到拒绝（?err=forbidden），不修改技能
+
+history:
+  - version: 1
+    date: 2026-12-25
+    note: >-
+      首版：法律域优化第一/二轮经特殊处置（发布×快修，不建 change、不派卡）交付后补录产品蓝图；
+      8 条用户故事全部锚定已上线能力（law-bench-internal aa6dd68 + fd-legal-search-mcp 3244b43，
+      paas-tide docs/fix-log.md 两轮行），并注明 Word/WPS 以修订稿导出而非原生 add-in、合规清单为通用要点。
