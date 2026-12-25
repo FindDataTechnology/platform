@@ -41,8 +41,8 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 31
-updated: 2026-12-25
+version: 32
+updated: 2026-12-26
 
 vision: >-
   每个 agent 与 agent 团队都带着一份可判、可收窄、可撤销、可审计的授权运行：
@@ -901,3 +901,6 @@ history:
   - version: 31
     date: 2026-12-25
     note: "补齐 Tide 可追溯故事：新增 us-rbac-acp-chat-enforce（Coding 工作区 acp-chat 切 enforce + 角色隔离 6/6）与 us-rbac-runtime-image-assets（生产发布 platform sha-28ab2aa / facet facet-3371148、facet imagePullSecrets 修复、Dockerfile runtime COPY rbac/ 与契约测试）；仍按 fix 车道不新建 openspec change（现有 change 仅归档的 agent-rbac-decision-point），后续入口签票与严格模式再立正式 change。"
+  - version: 32
+    date: 2026-12-26
+    note: "正式 change agent-rbac-entry-identity 落地与生产发布复检（deep 车道）：入口签发模块 lib/rbac-entry-issuer.js + facet POST /api/rbac/identity/sign + RBAC_IDENTITY_REQUIRE=1 严格模式与人类会话修复，真实进程 E2E ENTRY_IDENTITY_CHECK ok=10 fail=0；RBAC 测试 119/118 pass/1 skip、onboarding acp-chat 40/40、openspec strict 通过。生产发布：platform 镜像 sha-619a289（源 gitee/main ca8ce19260）运行于 platform 2/2、agent-runner-c 1/1、agent-runner-serving 1/1；首次 Pod 内复检发现 facet 独立片 Dockerfile.facet 漏 COPY /app/rbac（rbac-onboarding check 报服务清单目录不存在），补 Dockerfile.facet COPY /app/rbac 并加契约测试锁住（test/rbac-image-manifests.test.mjs 3 pass），快照 126f6db 出 facet:facet-126f6db 回灌 ccr（digest sha256:9e81f150dbe2d440d11db841a1d9d2cb74288bd149505e7b670acf074ee9eaa2），部署仓 ce469c22 滚清单并镜像 gitee；生产复检：四 Deployment 就绪、facet Pod 内 HAS_RBAC_ASSETS + RBAC_ONBOARDING_CHECK OK services=1 actions=40 errors=0、facet /api/health 200 与 /api/rbac/settings 401、platform /healthz 200 与 /api/rbac/catalog 401、facet /api/rbac/catalog 401；tasks.md 4.1 已勾，change 归档。生产未默认开启 RBAC_IDENTITY_REQUIRE=1（未配置密钥，保持兼容档；入口签发方接入时再按文档配置）。"

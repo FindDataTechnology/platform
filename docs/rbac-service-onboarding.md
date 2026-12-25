@@ -564,3 +564,14 @@ node scripts/rbac-onboarding.mjs check --service acp-chat
 ```
 
 - **边界**：本地/独立进程验证已完成；生产镜像（含 Dockerfile `rbac/` 与 `acp-chat` enforce）与集群 Pod 内复检见下一步发布记录；密钥轮换 / 多密钥与网关自身登录态注入另立后续 change。
+
+### 6.26 入口签票/严格模式的生产发布与 facet 独立片资产补齐（2026-12-26，change `agent-rbac-entry-identity`）
+
+- **生产镜像**：`platform:sha-619a289`（公开快照 `619a289`，源 `gitee/main ca8ce19260`）运行于 `platform` 2/2、`agent-runner-c` 1/1、`agent-runner-serving` 1/1；`facet:facet-126f6db`（快照 `126f6db`，源 `gitee/main 49cd6a47bb`，ccr digest `sha256:9e81f150dbe2d440d11db841a1d9d2cb74288bd149505e7b670acf074ee9eaa2`）运行于 `facet` 1/1。
+- **发现并修复**：首次 Pod 内复检发现 facet 独立片 `Dockerfile.facet` 漏了 `COPY /app/rbac ./rbac`（platform 同片 `Dockerfile` 有），`node scripts/rbac-onboarding.mjs check --service acp-chat` 报「服务清单目录不存在：/app/rbac/services」。已在 `Dockerfile.facet` runtime 阶段补 `COPY --from=builder /app/rbac ./rbac`，`test/rbac-image-manifests.test.mjs` 同时锁 `Dockerfile` 与 `Dockerfile.facet`（3 pass/0 fail）。
+- **部署仓**：GitHub main `ce469c22`（`facet.yaml` 滚 `facet:facet-126f6db`；platform/agent-runner 保持 `sha-619a289`），gitee main 已快进一致；ArgoCD `all-services-prod` 已同步 rev `ce469c22`。
+- **生产复检三项（4.1）**：
+  - 四 Deployment 镜像：`platform`/`agent-runner-c`/`agent-runner-serving` = `platform:sha-619a289`、`facet` = `facet:facet-126f6db`，readyReplicas 各 1。
+  - Pod 内：`HAS_RBAC_ASSETS` + `RBAC_ONBOARDING_CHECK OK services=1 actions=40 errors=0 warnings=0`（`acp-chat [internal/enforce] roles=4 scan=40/40 routes`）。
+  - 公网：`facet /api/health` 200、`/api/rbac/settings` 401、`/api/rbac/catalog` 401；`platform /healthz` 200、`/api/rbac/catalog` 401。
+- **posture 边界**：生产当前未配置 `RBAC_IDENTITY_SECRET` / `RBAC_IDENTITY_REQUIRE=1`，保持兼容默认档；入口签发方接入时按 6.25 配置密钥与 `RBAC_ENTRY_ISSUER_TOKEN`，再分批开严格模式。

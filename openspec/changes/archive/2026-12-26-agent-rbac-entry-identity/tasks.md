@@ -16,7 +16,7 @@
 
 ## 4. 生产发布复检（环境门）
 
-- [ ] 4.1 按 `paas-release` 把包含 `Dockerfile rbac/` 资产与 `acp-chat` enforce 的最新主干发布到生产，Pod 内复跑 `rbac-onboarding check`，确认 platform/facet 公网 health 200、`/api/rbac/*` 401（`cls: env-gated`，未发布时保持未勾）
+- [x] 4.1 按 `paas-release` 把包含 `Dockerfile rbac/` 资产与 `acp-chat` enforce 的最新主干发布到生产，Pod 内复跑 `rbac-onboarding check`，确认 platform/facet 公网 health 200、`/api/rbac/*` 401（`cls: env-gated`，未发布时保持未勾）— 2026-12-26 已复检：platform sha-619a289 / facet facet-126f6db 四 Deployment 就绪，facet Pod 内 HAS_RBAC_ASSETS + RBAC_ONBOARDING_CHECK OK services=1 actions=40，公网 health 200、/api/rbac/* 401
 
 ## Workflow follow-up
 
