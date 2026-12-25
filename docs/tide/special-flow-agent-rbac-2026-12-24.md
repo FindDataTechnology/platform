@@ -251,3 +251,13 @@
 3. **切 enforce + 实证**：viewer GET products 200 allow；viewer POST coupons 403 `RBAC_DENIED` 且上游券列表无 `ENFBLK`；operator POST coupons 201 allow 且列表出现 `ENFOK`（`SHADOWBLK/SHADOWOK/ENFOK`）；无 RBAC 凭证 401；撤销 `ecommerce-viewer-get-shop-tenant-products` 下一 GET 403、恢复同 ID 下一 GET 200。
 4. **两层鉴权**：店面写接口还需 `X-ERP-Merchant-Token` 通过上游商家鉴权，与 RBAC 凭证正交；漏带商家令牌时上游 401 属业务鉴权，不是 RBAC 失败。
 5. **覆盖与验证**：onboarding check 20 服务 / 1016 动作 0 错，enforce 11/20（另含并行会话的 zhesi）；蓝图 v19 通过 strict。
+
+## 2026-12-25 第二十轮：剩余可起服领域批量 enforce（6 个服务）
+
+1. **open-data-control**：真实 `fd-open-data-mcp serve --transport http`（8141，SQLite 57 表 + seed TEST_IND，`SCOPE_API_TOKEN`）+ Facet 3175 + 代理 3210；18 策略；enforce viewer GET 200 / viewer POST 403 且无 enf-blk / operator POST 200 出现 enf-ok / 无凭证 401 / 撤销恢复。
+2. **edu-lti**：真实 `edu_assembly.lti.app`（8142）+ Facet 3176 + 代理 3211；7 策略；viewer GET 307 / viewer POST 403 / operator POST 放行上游 422 缺 id_token / 无凭证 401 / 撤销恢复；真实 IdP 登录闭环 BLOCKED(needs-environment)。
+3. **wanxing**：真实 `wanxing-facade`（Express 8143，dummy 上游依赖 + `WANXING_CONSOLE_TOKEN`）+ Facet 3177 + 代理 3212；212 策略；viewer GET status 200 / viewer POST collections 403 RBAC_DENIED / operator POST 越过大闸到上游 403（缺 Logto 部署者身份）/ 无凭证 401 / 撤销恢复。
+4. **paper-trading**：真实 `fd-paper-trading`（FastAPI + SQLite alembic 迁移 + pilot JWT，8144）+ Facet 3178 + 代理 3213；102 策略；viewer GET 200 / viewer POST 403 且列表无 enf-blk / operator POST 201 列表 3 条含 enf-ok / 无凭证 401 / 撤销恢复。
+5. **lex**：真实 `fd-lex-api`（FastAPI + SQLite + `INTERNAL_API_TOKEN`，8145）+ Facet 3179 + 代理 3214；172 策略；viewer GET 200 / viewer PUT 套餐 403 且名称仍 Shadow Operator / operator PUT 200 改名 Enforce OK / 无凭证 401 / 撤销恢复。
+6. **wire**：真实 `fd-wire-api`（FastAPI + 现成 SQLite，8146）+ Facet 3180 + 代理 3215；670 策略；viewer GET plans 200 / viewer POST contact 403 且 `contact_messages` 无 ENF-BLK / operator POST 202 落 ENF-OK / 无凭证 401 / 撤销恢复。
+7. **覆盖**：enforce 17/20（另含并行会话 zhesi）；`acp-chat` 为 facet 宿主内建 `rbacMiddleware` 强制（不走代理）；`research` 因本机无可启动 `/api/research/*` REST 上游标 BLOCKED(needs-environment)，解除条件=提供可跑 fd-daas 服务。onboarding check 20 服务 / 1016 动作 0 错；蓝图 v20 通过 strict。

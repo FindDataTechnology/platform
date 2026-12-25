@@ -180,20 +180,20 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 | `hotel` | erp | external | **enforce**（2026-12-25） | 5（酒店垂直） | `hotel_face.py` 5/5；入口 `rbac-proxy`；`identity.require=true` |
 | `ecommerce` | ecommerce | external | **enforce**（2026-12-25） | 74（storefront + trade） | `fd-erp-vertical-api` 74/74（FastAPI）；`identity.require=true` |
 | `shop-directory` | ecommerce | external | **enforce**（2026-12-25） | 4（商城目录） | `fd_shop_directory/app.py` 4/4；入口 `rbac-proxy`；`identity.require=true` |
-| `research` | investment-research | external | shadow | 9（系列/取数/告警/看板） | 无真实仓，scan=off；入口 `rbac-proxy` |
-| `paper-trading` | securities-trading | external | shadow | 43（账户/订单/策略/分组/行情） | `fd-paper-trading` 43/43（`prefixMode=all` 补 `/api/v1`） |
-| `lex` | serious-text / legal-text | external | shadow | 68（控制台/后台/计量/分发/案件/电子签） | `fd-lex` 68/68（APIRouter 前缀自动补全） |
+| `research` | investment-research | external | shadow · **BLOCKED(needs-environment)** | 9（系列/取数/告警/看板） | 无真实 REST 上游可启动（本机只有 DAAS MCP）；解除条件：提供可跑的 `fd-daas` `/api/research/*` 上游后按同一流程 shadow→enforce |
+| `paper-trading` | securities-trading | external | **enforce**（2026-12-25） | 43（账户/订单/策略/分组/行情） | `fd-paper-trading` 43/43（真实 SQLite 迁移 + JWT）；`identity.require=true` |
+| `lex` | serious-text / legal-text | external | **enforce**（2026-12-25） | 68（控制台/后台/计量/分发/案件/电子签） | `fd-lex` 68/68（FastAPI + SQLite + X-Admin-Token）；`identity.require=true` |
 | `shilun` | serious-text / legal-text | external | **enforce**（2026-12-25） | 16（公文/核验/校对/检索） | `fd-shilun` 16/16（FastAPI）；`identity.require=true` |
 | `zhengxin` | gov-politics | external | **enforce**（2026-12-25） | 20（理解卡/闭环/态势/判断） | `fd-zhengxin` 20/20（FastAPI）；`identity.require=true` |
 | `zhesi` | gov-politics | external | shadow | 20（立场卡/综合/循环/契约） | `fd-zhesi` 20/20 |
 | `juchuang` | video-creation / video-generation | external | **enforce**（2026-12-25） | 77（剧本/流水线/账本/质量/内核） | `fd-juchuang` 77/77（FastAPI）；`identity.require=true` |
-| `wanxing` | wanxing / wanxing-runtime | external | shadow | 86（对话/控制台/部署/任务/A2A/设备/邮箱） | `fd-wanxing` 86/86 |
+| `wanxing` | wanxing / wanxing-runtime | external | **enforce**（2026-12-25） | 86（对话/控制台/部署/任务/A2A/设备/邮箱） | `fd-wanxing` 86/86（Node/Express facade）；`identity.require=true`；控制台写接口另需 Logto 部署者身份 |
 | `knowledge` | document-processing | external | **enforce**（2026-12-25） | 51（知识页/检索/审核/发布） | `fd-knowledge` 51/51（Express 正则参数规范化）；`identity.require=true` |
-| `open-data-control` | crawl-platform | external | shadow | 9（scope / edge 控制面） | `fd-open-data-mcp` 9/9 |
-| `wire` | data-intelligence | external | shadow | 285（数据集/实体/数据面/市场/管线/质量/溯源） | `fd-wire` 285/285 |
-| `edu-lti` | education | external | shadow | 3（LTI 登录/launch/深链） | `fd-industry-data` 3/3 |
+| `open-data-control` | crawl-platform | external | **enforce**（2026-12-25） | 9（scope / edge 控制面） | `fd-open-data-mcp` 9/9（FastAPI + SQLite + SCOPE_API_TOKEN）；`identity.require=true` |
+| `wire` | data-intelligence | external | **enforce**（2026-12-25） | 285（数据集/实体/数据面/市场/管线/质量/溯源） | `fd-wire` 285/285（FastAPI + 现成 SQLite）；`identity.require=true` |
+| `edu-lti` | education | external | **enforce**（2026-12-25） | 3（LTI 登录/launch/深链） | `fd-industry-data` 3/3（FastAPI LTI）；`identity.require=true` |
 | `file-service` | artifact-studio | external | **enforce**（2026-12-25） | 10（上传/确认/下载/回收站/配额） | `fd-file-service` 10/10（FastAPI）；`identity.require=true` |
-| `acp-chat` | coding-workspace | internal | shadow | 40（24 写 + 16 读） | `facet/acp-chat.js` 40/40；运行时 `rbacMiddleware` + wire 表 |
+| `acp-chat` | coding-workspace | internal | **宿主内建强制**（不走代理） | 40（24 写 + 16 读） | `facet/acp-chat.js` 40/40；运行时 `rbacMiddleware` + wire 表；不依赖清单 rollout |
 
 > 非 HTTP 领域不是「漏了」，而是已在 `rbac/domains.json` 写明归宿：`data-ontology` / `bench` / `marketing` / `yongyi-memory` 走 MCP 工具面（MCP RBAC 统一裁决）；`serious-social` / `facet` / `yizuo-platform` / `zhiyu-communication` / `yizuo-cluster` / `tide-orchestration` 属平台宿主面（`rbacMiddleware` / 统一交流内核 / 基础设施）；`commitment-market` / `service-desk` 本地尚无独立 HTTP 业务仓，未来起 API 前必须先补服务清单。宿主内仍可能有未入清单的独立路由，下一阶段按同一 `rbac/services/` 契约逐服务补齐。
 
@@ -335,6 +335,52 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
   - 撤销 `ecommerce-viewer-get-shop-tenant-products` → 下一 GET 403；重新 POST 同 ID → 下一 GET 200 allow。
 - 注意：店面写接口还需 `X-ERP-Merchant-Token` 通过上游自身的商家鉴权，RBAC 凭证（`x-rbac-identity`）与之正交——两者同时缺失时先由 RBAC 401/403 拦住；仅缺商家令牌而上游返回 401 不是 RBAC 失败。
 - 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory`、`knowledge`、`juchuang`、`zhengxin`、`shilun`、`file-service`、`ecommerce`（以及并行会话推进的 `zhesi`）共 11+/20。
+
+### 6.11 open-data-control（fd-open-data-mcp）scope 控制面（2026-12-25）
+
+- 真实上游：`fd-open-data-mcp serve --transport http --port 8141`，`FD_OPEN_DATA_MCP_DATABASE_URL=sqlite:////tmp/open-data-rbac/od.db`（先 `migrate` 建 57 表，seed 一条示例 concept `TEST_IND` 供 scope 匹配），`SCOPE_API_TOKEN=scope-token`；独立 Facet 3175 + 代理 3210。
+- 策略：18 条（viewer 1 / operator 8 / admin 9）。
+- shadow：viewer GET `/scopes` 200 allow；viewer POST `/scopes` 转发且 200 `x-rbac-verdict=deny`（建 `shadow-blk`）；operator POST 200 allow（`shadow-ok`）。
+- enforce：viewer GET 200；viewer POST 403 `RBAC_DENIED` 且列表无 `enf-blk`；operator POST 200 且列表出现 `enf-ok`；无 RBAC 凭证 401；撤销 `open-data-control-viewer-get-scopes` 后 403、恢复同 ID 后 200。
+
+### 6.12 edu-lti（fd-industry-data）LTI 3 路由（2026-12-25）
+
+- 真实上游：`uvicorn edu_assembly.lti.app:app --port 8142`（FastAPI）；独立 Facet 3176 + 代理 3211。
+- 策略：7 条（viewer 1 / operator 3 / admin 3）。
+- shadow：viewer GET `/lti/login` 307 allow；viewer POST `/lti/launch` 转发上游 422（缺 id_token 校验）+ verdict=deny；operator POST 422 allow。
+- enforce：viewer GET 307；viewer POST 403 `RBAC_DENIED`；operator POST 放行到上游 422（缺 `id_token` 的表单校验；本机无 LTI IdP/JWKS，未做真实 launch 登录态闭环）；无 RBAC 凭证 401；撤销 `edu-lti-viewer-get-lti-login` 后 403、恢复后 307。
+- 边界：LTI 业务本身依赖平台签名 JWT，RBAC 只负责入口动作；真实 launch 成功链路需 LTI IdP 环境（BLOCKED(needs-environment) 仅指业务 token 签发，不阻塞 RBAC 入口 enforce）。
+
+### 6.13 wanxing（fd-wanxing）Express facade（2026-12-25）
+
+- 真实上游：`node services/wanxing-facade/index.js`（Express，8143，`WANXING_PORT=8143`，dummy `SUB2API_BASE_URL`/`PACKS_INTERNAL_BASE_URL`，`WANXING_CONSOLE_TOKEN=pilot-console-token`）；独立 Facet 3177 + 代理 3212。
+- 策略：212 条（viewer 45 / operator 81 / admin 86）。
+- shadow：viewer GET `/api/wanxing/v1/status` 200 allow；viewer POST `/api/wanxing/v1/console/collections` 转发上游 403 + verdict=deny；operator POST 上游 403 + verdict=allow。
+- enforce：viewer GET 200；viewer POST 403 `RBAC_DENIED`；operator POST 已越过 RBAC 到达上游控制台身份闸（403 `the ops token carries no identity`——本机未配 Logto，无法验证控制台写落库）；无 RBAC 凭证 401；撤销 `wanxing-viewer-get-api-wanxing-v1-status` 后 403、恢复后 200。
+- 边界：控制台写接口的真实写落库需 Logto 部署者身份；待补一条带真实 Logto 身份或 dev-identity 的写落库实证。
+
+### 6.14 paper-trading（fd-paper-trading）账户接口（2026-12-25）
+
+- 真实上游：`fd-paper-trading`（FastAPI + SQLite）：修复 `.venv/bin/python` 软链后，`DATABASE_URL=sqlite+aiosqlite:////tmp/paper-rbac/pt.db alembic upgrade head`，`uvicorn fd_paper_trading.main:app --port 8144`；注册/登录 pilot 用户取 JWT；独立 Facet 3178 + 代理 3213。
+- 策略：102 条（viewer 21 / operator 38 / admin 43）。
+- shadow：viewer GET `/api/v1/accounts` 200 allow；viewer POST `/api/v1/accounts` 201 建 `shadow-blk` + verdict=deny；operator POST 201 建 `shadow-ok` allow（列表 2 条）。
+- enforce：viewer GET 200；viewer POST 403 `RBAC_DENIED` 且列表无 `enf-blk`；operator POST 201 建 `enf-ok` 且列表 3 条；无 RBAC 凭证 401；撤销 `paper-trading-viewer-get-api-v1-accounts` 后 403、恢复后 200。
+
+### 6.15 lex（fd-lex）管理面套餐写接口（2026-12-25）
+
+- 真实上游：`fd-lex-api`（FastAPI + SQLite）：修复 `.venv` 软链并安装 `fd-line-auth` 后，`INTERNAL_API_TOKEN=lex-admin-token DATABASE_URL=sqlite:////tmp/lex-rbac.db uvicorn fd_lex_api.main:app --port 8145`；独立 Facet 3179 + 代理 3214。
+- 策略：172 条（viewer 39 / operator 65 / admin 68）。
+- shadow：先 `PUT /api/admin/plans/pilot` 建套餐；viewer GET `/api/admin/plans` 200 allow；viewer PUT `/api/admin/plans/pilot` 200 改名为 `Shadow Blocked` + verdict=deny；operator PUT 200 改名 `Shadow Operator` allow。
+- enforce：viewer GET 200；viewer PUT 403 `RBAC_DENIED` 且套餐名仍 `Shadow Operator`；operator PUT 200 改名为 `Enforce OK` 并读回确认；无 RBAC 凭证 401；撤销 `lex-viewer-get-api-admin-plans` 后 403、恢复后 200。
+- 说明：`POST /api/admin/customers` 本机返回 502（需 sub2api 开户），因此选用本地可落库的套餐更新路由做写实证。
+
+### 6.16 wire（fd-wire）公开联系表单写接口（2026-12-25）
+
+- 真实上游：`fd-wire-api`（FastAPI + 现成 SQLite 库）：修复 `.venv` 软链，`FD_WIRE_ADMIN_TOKEN=wire-admin-token`，五个 `FD_WIRE_*_DATABASE_URL` 指向 `api/*.db`，`uvicorn fd_wire_api.app:app --port 8146`；独立 Facet 3180 + 代理 3215。
+- 策略：670 条（viewer 123 / operator 262 / admin 285）。
+- shadow：viewer GET `/api/v1/plans` 200 allow；viewer POST `/api/v1/contact` 202 落 `SHADOW-BLK` + verdict=deny；operator POST 202 落 `SHADOW-OK` allow（`contact_messages` 表可查）。
+- enforce：viewer GET 200；viewer POST 403 `RBAC_DENIED` 且 `contact_messages` 无 `ENF-BLK`；operator POST 202 且表出现 `ENF-OK`；无 RBAC 凭证 401；撤销 `wire-viewer-get-api-v1-plans` 后 403、恢复后 200。
+- 说明：`/internal/admin/*` 是双闸（X-Admin-Token + 管理员 Bearer 身份），本机未配置管理员登录令牌，写实证选公开联系表单（真实落库）；其余 284 个动作仍已按同一清单落策略。
 
 ## 7. 复跑命令
 

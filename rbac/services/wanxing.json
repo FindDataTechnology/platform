@@ -6,14 +6,14 @@
   "domain": "wanxing",
   "kind": "external",
   "owner": "wanxing",
-  "mode": "shadow",
+  "mode": "enforce",
   "rollout": {
-    "stage": "shadow",
+    "stage": "enforce",
     "since": "2026-12-25",
     "target": "enforce"
   },
   "identity": {
-    "require": false,
+    "require": true,
     "audience": "wanxing"
   },
   "upstream": {
