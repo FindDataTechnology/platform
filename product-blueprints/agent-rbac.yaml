@@ -807,6 +807,25 @@ user_stories:
         when: kubectl --context cheap -n fd-prod get deploy platform facet agent-runner-c agent-runner-serving && curl -s -o /dev/null -w '%{http_code}' https://facet.finddatatech.cloud/api/health https://facet.finddatatech.cloud/api/rbac/settings && node --test test/rbac-image-manifests.test.mjs
         then: "生产 platform/facet/agent-runner-c/agent-runner-serving 均 Running 且就绪；facet /api/health 200、双端 /api/rbac/catalog 与 /api/rbac/settings 401；镜像契约测试 2 pass/0 fail；Dockerfile COPY 变更随下一次快照复检 Pod 内 rbac-onboarding check"
 
+  - id: us-rbac-entry-identity-live
+    title: 生产入口严格身份模式启用与 token-only 只读面修复
+    as_a: r-owner
+    i_want: 在生产测试环境开启 RBAC 严格身份模式并打通入口签票，同时修复签名主体的只读控制面挂起
+    so_that: 外部只能以短期签名凭证进入裁决点，开发 agent 在策略导入后可安全使用 RBAC 控制面
+    status: ready
+    roles: [r-owner, r-builder, r-operator]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: 生产 platform-secrets 已配置 RBAC_IDENTITY_SECRET 与 RBAC_IDENTITY_REQUIRE=1、facet-secrets 已配置 RBAC_ENTRY_ISSUER_TOKEN（值不落文档）；生产 facet:facet-c4522e1 / platform:sha-c4522e1
+        when: curl 调 https://facet.finddatatech.cloud/api/rbac/identity/sign 与 /api/rbac/authorize、/api/mypacks，并复跑 rbac_decisions 审计查询与 Pod 内 settings
+        then: "签票 200；裸头 401 RBAC_IDENTITY_REQUIRED、伪造票 401 BAD_SIGNATURE；合法票 authorize 200 default-deny、写路由 403 RBAC_DENIED；rbac_decisions 落 identity:rbac allow、/api/mypacks create default-deny、api:prod-rbac-probe/read read default-deny"
+      - id: A2
+        given: facet/rbac-routes.js requireUser 修复（return user ?? true）与 test/rbac-entry-identity-routes.test.mjs 严格模式 GET 回归断言，提交 gitee/main cbd74628f9
+        when: node --test test/rbac-entry-identity-routes.test.mjs
+        then: "6/6 pass；严格模式下合法 token 调 GET /api/rbac/settings 返回 200 且 identity.require=true；修复已入 main，随下一次生产快照生效"
+
+
 history:
   - version: 1
     date: 2026-12-18
@@ -904,3 +923,6 @@ history:
   - version: 32
     date: 2026-12-26
     note: "正式 change agent-rbac-entry-identity 落地与生产发布复检（deep 车道）：入口签发模块 lib/rbac-entry-issuer.js + facet POST /api/rbac/identity/sign + RBAC_IDENTITY_REQUIRE=1 严格模式与人类会话修复，真实进程 E2E ENTRY_IDENTITY_CHECK ok=10 fail=0；RBAC 测试 119/118 pass/1 skip、onboarding acp-chat 40/40、openspec strict 通过。生产发布：platform 镜像 sha-619a289（源 gitee/main ca8ce19260）运行于 platform 2/2、agent-runner-c 1/1、agent-runner-serving 1/1；首次 Pod 内复检发现 facet 独立片 Dockerfile.facet 漏 COPY /app/rbac（rbac-onboarding check 报服务清单目录不存在），补 Dockerfile.facet COPY /app/rbac 并加契约测试锁住（test/rbac-image-manifests.test.mjs 3 pass），快照 126f6db 出 facet:facet-126f6db 回灌 ccr（digest sha256:9e81f150dbe2d440d11db841a1d9d2cb74288bd149505e7b670acf074ee9eaa2），部署仓 ce469c22 滚清单并镜像 gitee；生产复检：四 Deployment 就绪、facet Pod 内 HAS_RBAC_ASSETS + RBAC_ONBOARDING_CHECK OK services=1 actions=40 errors=0、facet /api/health 200 与 /api/rbac/settings 401、platform /healthz 200 与 /api/rbac/catalog 401、facet /api/rbac/catalog 401；tasks.md 4.1 已勾，change 归档。生产未默认开启 RBAC_IDENTITY_REQUIRE=1（未配置密钥，保持兼容档；入口签发方接入时再按文档配置）。"
+  - version: 33
+    date: 2026-12-26
+    note: "生产严格身份模式启用与 token-only 只读面修复（fix 车道）：platform-secrets 增 RBAC_IDENTITY_SECRET/RBAC_IDENTITY_REQUIRE=1，facet-secrets 增 RBAC_ENTRY_ISSUER_TOKEN；facet:facet-c4522e1、platform:sha-c4522e1 生产就绪，公网 health 200；签票 200、裸头/伪造票 401、合法票 authorize 200 default-deny、写路由 403 RBAC_DENIED，rbac_decisions 落三条审计 row。发现并修复 requireUser 对 token-only 主体返回 null 导致 GET /api/rbac/* 挂起，commit cbd74628f9 已在 gitee/main，严格模式回归 6/6；当前生产镜像 c4522e1 尚未含该修复。生产 rbac_policies=0，开发角色策略待导入；facet-host/law-bench 仍 shadow。新增故事 us-rbac-entry-identity-live。"

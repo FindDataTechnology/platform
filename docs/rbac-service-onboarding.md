@@ -575,3 +575,17 @@ node scripts/rbac-onboarding.mjs check --service acp-chat
   - Pod 内：`HAS_RBAC_ASSETS` + `RBAC_ONBOARDING_CHECK OK services=1 actions=40 errors=0 warnings=0`（`acp-chat [internal/enforce] roles=4 scan=40/40 routes`）。
   - 公网：`facet /api/health` 200、`/api/rbac/settings` 401、`/api/rbac/catalog` 401；`platform /healthz` 200、`/api/rbac/catalog` 401。
 - **posture 边界**：生产当前未配置 `RBAC_IDENTITY_SECRET` / `RBAC_IDENTITY_REQUIRE=1`，保持兼容默认档；入口签发方接入时按 6.25 配置密钥与 `RBAC_ENTRY_ISSUER_TOKEN`，再分批开严格模式。
+
+### 6.27 生产严格身份模式启用与 token-only GET 挂起修复（2026-12-26，fix 车道）
+
+- **生产 Secret（带外，未打印值）**：`platform-secrets` 增 `RBAC_IDENTITY_SECRET`（随机）与 `RBAC_IDENTITY_REQUIRE=1`；`facet-secrets` 增 `RBAC_ENTRY_ISSUER_TOKEN`（随机）。
+- **生产镜像**：facet `ccr.ccs.tencentyun.com/law-bench/facet:facet-c4522e1`、platform `platform:sha-c4522e1` ready=1；公网 `https://facet.finddatatech.cloud/api/health` 200、`https://platform.finddatatech.cloud/healthz` 200；Pod 内 settings 返回 `configured:true, require:"1", issuerConfigured:true`。
+- **严格模式生产实证（facet-c4522e1）**：
+  - `POST /api/rbac/identity/sign` 用 `x-rbac-issuer-token` → 200，`rbac1.*` 短票，`issuedBy: issuer-token`。
+  - 裸 `x-facet-agent-id` 调 `POST /api/rbac/authorize` 与 `POST /api/mypacks` → 401 `RBAC_IDENTITY_INVALID` / `reasonCode=RBAC_IDENTITY_REQUIRED`。
+  - 伪造 `rbac1.*` → 401 `RBAC_IDENTITY_INVALID` / `BAD_SIGNATURE`。
+  - 合法短票调 `POST /api/rbac/authorize` → 200，`decision=false, verdict=default-deny`；调 `POST /api/mypacks` → 403 `RBAC_DENIED`（身份闸通过，策略默认拒绝）。
+  - `rbac_decisions` 已落生产 row：`identity:rbac` allow（`channel=rbac-entry-issuer`）、`/api/mypacks` create default-deny（`channel=facet-api`）、`api:prod-rbac-probe/read` read default-deny（`channel=business-api`）。
+- **发现并修复的 bug**：token-only 主体（合法 `rbac1.*`、无人类 user）调 `GET /api/rbac/settings|catalog|policies` 会无限挂起。根因是 `facet/rbac-routes.js` `requireUser()` 验签通过后返回 `user`（null），调用方 `if (!requireUser(req,res)) return;` 误判为失败而不响应。修复：`return user ?? true;`，并在 `test/rbac-entry-identity-routes.test.mjs` 新增严格模式合法 token 调 `GET /api/rbac/settings` 返回 200 且 `identity.require=true` 的回归断言。
+- **提交与验证**：gitee/main `cbd74628f9 fix(rbac): token principals pass requireUser and do not hang GET /api/rbac/*`；`node --test test/rbac-entry-identity-routes.test.mjs` 6/6 pass。修复已在 main，尚未进入当前生产镜像 `facet-c4522e1`（随下一次快照生效）。
+- **边界**：生产 `rbac_policies=0`、`rbac_settings=0`，严格模式下开发 agent 持有合法票仍会 default-deny（403）；需按开发角色导入策略后再开放给开发。`facet-host` 657 动作、`law-bench` 252 动作仍 shadow。
