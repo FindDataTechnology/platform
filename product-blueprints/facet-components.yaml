@@ -25,8 +25,8 @@
 #   https://ui.shadcn.com/docs/changelog/2026-07-react-aria ；npm 现版 @base-ui/react 1.10.0、shadcn 4.24.1。
 
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-19
+version: 3
+updated: 2026-12-25
 
 vision: >-
   内部所有 React/Astro 系统共用一套基于 Base UI + shadcn 约定的组件库：facet-components 与
@@ -184,6 +184,29 @@ user_stories:
         then: 映射表覆盖全部 19 个原语；该页面通过构建、单测与哨兵截图；旧原语标 @deprecated 且新增引用被 lint 拦截
     links:
       changes: [component-library-base-ui, facet-components-story-evidence]
+  - id: us-fc-pilot-zhengxin
+    title: 政心 web 作为首个非 paas 试点接入 npm 组件库
+    as_a: 组件库维护者
+    i_want: 让 fd-zhengxin/web 从 npm 安装 facet-components 与 facet-tokens，挂上哨兵并把 Workbench 三态迁到新库
+    so_that: 验证「npm 安装 + token 桥 + 哨兵 + 旧原语冻结」可复制到其余 19 个内部系统
+    status: ready
+    roles: [r-app-dev, r-maintainer]
+    acceptance:
+      - id: acc-fc-zx-1
+        given: fd-zhengxin/web 的 package.json、src/main.tsx 与 src/index.css
+        when: 运行 npm install 后执行 npm --prefix web run build
+        then: 两个 @finddatatechnology 包被锁定，index.css 在 @theme 前导入 facet-tokens/tokens.css，构建退出 0
+      - id: acc-fc-zx-2
+        given: 哨兵路由 /sentinel/facet-components 与 web/src/pages/sentinel-facet-components.test.tsx
+        when: 执行 npm --prefix web test -- src/pages/sentinel-facet-components.test.tsx
+        then: 测试退出 0，LoadingState / EmptyState / ErrorState 三类状态原语均渲染，且哨兵不在主导航
+      - id: acc-fc-zx-3
+        given: web/src/pages/Workbench.tsx 与 web 全量测试
+        when: 执行 npm --prefix web run build 与 npm --prefix web test
+        then: 两条命令均退出 0，Workbench 的 loading/error/noClaims 三态由 LoadingState / ErrorState / EmptyState 渲染，旧 Button/Input/FileInput 保留
+    links:
+      changes: [component-library-pilot-zhengxin]
+      repos: [fd-zhengxin]
   - id: us-fc-agent-contract-sync
     title: agent 契约与实现同版本
     as_a: 编码智能体
@@ -224,3 +247,6 @@ history:
   - version: 2
     date: 2026-12-22
     note: 8 条故事 links.changes 追加 facet-components-story-evidence（14 场景证据探针与声明），双侧登记闭环；验收 prose 未改。
+  - version: 3
+    date: 2026-12-25
+    note: 增补 us-fc-pilot-zhengxin（fd-zhengxin/web 首个非 paas pilot），跨仓 links.repos=[fd-zhengxin] 指向 change component-library-pilot-zhengxin。
