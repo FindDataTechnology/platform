@@ -1,0 +1,94 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-capset-runtime-auto
+    files:
+      - lib/capability-permissions.js
+      - lib/capability-permissions.test.mjs
+    acceptance:
+      - id: permissions-suite-green
+        kind: command-succeeds
+        command: node --test lib/capability-permissions.test.mjs
+      - id: uses-single-decision-point
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('lib/capability-permissions.js','utf8');for(const k of ['rbac-decision','evaluate','decisionRecord','capability:','defaultEffect'])if(!s.includes(k))throw new Error('missing '+k);if(/cache|Cache/.test(s))throw new Error('decision bridge must not cache')"
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-capset-runtime-auto
+    needs: ["1.1"]
+    files:
+      - facet/cli/capability-commands.mjs
+      - facet/cli/capability-commands.test.mjs
+    acceptance:
+      - id: capability-cli-suite-green
+        kind: command-succeeds
+        command: node --test facet/cli/capability-commands.test.mjs
+      - id: principal-and-policy-flags
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('facet/cli/capability-commands.mjs','utf8');for(const k of ['--principal','--rbac-policies','permissionDecisions'])if(!s.includes(k))throw new Error('missing '+k)"
+      - id: snapshot-schema-untouched
+        kind: command-succeeds
+        command: node --test packages/facet-kernel/src/capability-assembly.test.js
+    cls: codeable
+
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: facet-capset-runtime-auto
+    needs: ["1.1"]
+    files:
+      - facet/cli/work-commands.mjs
+      - facet/cli/work-commands.test.mjs
+      - test/capability-runtime-auto.test.mjs
+    acceptance:
+      - id: runtime-auto-suite-green
+        kind: command-succeeds
+        command: node --test test/capability-runtime-auto.test.mjs
+      - id: declare-auto-flags
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('facet/cli/work-commands.mjs','utf8');for(const k of ['--goal','--role','--max-tokens','--principal','--rbac-policies','--packs-dir'])if(!s.includes(k))throw new Error('missing '+k)"
+      - id: work-capability-regression-green
+        kind: command-succeeds
+        command: node --test test/facet-work-capability-set.test.mjs facet/cli/work-commands.test.mjs
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: facet-capset-runtime-auto
+    needs: ["1.2", "1.3"]
+    files: []
+    acceptance:
+      - id: openspec-strict-zero
+        kind: command-succeeds
+        command: openspec validate facet-capset-runtime-auto --strict
+      - id: spec-scenario-coverage
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('openspec/changes/facet-capset-runtime-auto/specs/capability-assembly/spec.md','utf8');const req=(s.match(/^### Requirement:/gm)||[]).length;const sc=(s.match(/^#### Scenario:/gm)||[]).length;if(req<3)throw new Error('expected at least 3 requirements, got '+req);if(sc<req)throw new Error('every requirement needs at least 1 scenario')"
+      - id: all-new-tests-green
+        kind: command-succeeds
+        command: node --test lib/capability-permissions.test.mjs facet/cli/capability-commands.test.mjs test/capability-runtime-auto.test.mjs test/facet-work-capability-set.test.mjs
+    cls: codeable
+
+  - id: "2.2"
+    kind: verify
+    role: tide-verifier
+    change: facet-capset-runtime-auto
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: openspec-strict-zero-verify
+        kind: command-succeeds
+        command: openspec validate facet-capset-runtime-auto --strict
+      - id: real-packs-resolve-still-green
+        kind: command-succeeds
+        command: node --test facet/cli/capability-commands.test.mjs test/capability-runtime-auto.test.mjs
+      - id: real-packs-resolve-readout
+        kind: command-succeeds
+        command: node -e "const {execFileSync}=require('child_process');const out=execFileSync(process.execPath,['facet/cli/facet.js','capability','resolve','--goal','来了一个新需求，想对齐目标判断该走 deep 还是 demo，然后走全流程','--role','proposer','--json'],{encoding:'utf8'}).trim();const lines=out.split(String.fromCharCode(10));const c=JSON.parse(lines[lines.length-1]).capabilitySet;const ids=c.selected.map(x=>x.id);if(ids.join(',')!=='tide-guide:tide-explore,tide-guide:tide-goal,tide-guide:tide-flow')throw new Error('unexpected selected '+ids.join(','));if(c.budget.usedTokens!==7125)throw new Error('unexpected usedTokens '+c.budget.usedTokens)"
+    cls: codeable

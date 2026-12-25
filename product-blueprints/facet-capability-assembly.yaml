@@ -1,0 +1,237 @@
+# 产品蓝图：facet-capability-assembly（Facet 能力集装配 · 按目标装配能力 + 自迭代闭环）
+#
+# 依据（写文件前逐条核对，2026-12-25）：
+# - 用户 2026-12-25 架构定调：智能体团队不靠「按团队静态隔离 skills + MCP」构造，应由 Facet
+#   机制按目标从统一资源库动态装配「能力集」（保持上下文对目标的专注），叠加以验证体系为核心
+#   的自迭代；并反过来优化验证体系、自有资源、能力清单与智能体团队。用户拍板「这应该是 facet
+#   的机制」，授权 fix 车道先落 v0 最小机制。
+# - v0 已落地（fix 车道 4b0da68060，docs/fix-log.md 2026-12-25）：
+#   · 内核纯函数 packages/facet-kernel/src/capability-assembly.js（capability-set/1：声明校验 /
+#     目录原子 / 打分 / resolve / digest / 快照校验）
+#   · 宿主目录 lib/capability-catalog.js、manifest 校验 lib/pack-manifest.js、work 卡携带快照
+#     （packages/facet-kernel/src/work.js）与结算 evidence/ledger 的 capabilitySet 引用
+#   · 用户面 facet capability catalog|resolve（facet/cli/capability-commands.mjs）
+#   · 首个真实声明 packs/tide-guide/manifest.json（12 条，v1.14.0）
+# - 相关既有：openspec/specs/capability-layer（作用域四轴模型，不是装配）；agent-rbac 蓝图
+#   （lib/rbac-decision.js 统一裁决点）；facet-work 运行时（work 卡/evidence/ledger）；
+#   team-builder 蓝图（建队/自迭代）；facet metrics / tide eval（验证与指标读数）。
+#
+# 注册状态：domain 名 facet-capability-assembly 为本蓝图私有 key；不在 web/public/domains.json
+# 与 capability-domains.json（uses 与 stories.domains 只引用既有 id）。
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-25
+
+vision: >-
+  智能体团队不再靠「按团队静态隔离 skills + MCP」构造：Facet 从统一资源库把每个 pack 的
+  skill / MCP / 工具声明成可计算的能力原子，按目标、岗位、权限与上下文预算装配最小充分集，
+  把装配快照跟着工作卡固化入账，再用验证结果反哺能力清单、资源、团队与验证体系本身——
+  软件在 AI 的干预下持续长成适合用户目标的样子。
+
+problem: >-
+  一个细分领域有多个解决方案，今天用「团队 = 静态隔离一组 skills + MCP」来造智能体团队：
+  上下文被与当前目标无关的能力占满；同一能力在各团队之间无法复用、只能复制配置；装配决策
+  不可追溯（说不清这次任务用的是哪套能力）；验证结果停留在对产出打分，无法反哺「该带什么
+  能力、哪些能力真有用、成本估得准不准」。Facet 已有 pack 清单、work 卡/evidence/ledger、
+  RBAC 统一裁决与 metrics/eval 读数，但缺「能力原子声明 → 按目标装配 → 快照固化 → 结果归因」
+  的机制链。2026-12-25 用户定调这应该是 Facet 的机制，并先落了 capability-set/1 最小内核。
+
+outcomes:
+  - id: O1
+    text: 任何 pack 的能力（skill / mcp / knowledge / tool）都能声明成可计算的原子（成本、触发、依赖、权限、岗位、验证器），没声明的存量资源自动派生为原子
+  - id: O2
+    text: 给定目标 + 岗位 + 权限 + 预算，装配器输出确定、可复现、带摘要的最小充分能力集快照，并逐条说明选中 / 延后 / 被排除的原因
+  - id: O3
+    text: 工作卡携带装配快照，结算的 evidence 与 ledger 记录可追溯到「哪套能力 → 什么结果」
+  - id: O4
+    text: 执行面自动装配（不靠人工 resolve），能力声明的权限走 agent RBAC 统一裁决并留痕
+  - id: O5
+    text: 团队与岗位用「能力需求档案」声明（岗位、典型目标、必选、权限、预算），能力集由 Facet 装配注入，不再为团队复制隔离 skills/MCP
+  - id: O6
+    text: 验证体系驱动的自迭代闭环：按能力统计被选率、验收通过率、误选漏选与成本偏差，形成对能力清单 / 资源 / 团队档案 / 验证体系四类对象的带证据修订草稿，人批后生效
+
+roles:
+  - id: r-owner
+    name: 用户 / 目标提出者
+    wants: 说出目标就得到刚好够用、不被无关能力干扰的智能体，用过的效果能被系统记住并改进
+  - id: r-agent
+    name: 被装配的执行智能体（岗位）
+    wants: 上下文里只装与当前目标相关的能力，缺权限时知道被拒的原因和怎么申请
+  - id: r-builder
+    name: 建队 / 配岗者
+    wants: 用「能力需求档案」描述岗位要什么，而不是为每个团队复制一份技能与 MCP 清单
+  - id: r-verifier
+    name: 验证 / 评测者
+    wants: 能按能力集归因产出质量，能指出哪条触发词、成本或验证器需要修订
+  - id: r-operator
+    name: 平台运维者
+    wants: 装配可解释、可复现、可审计：同一输入的 digest 一致，权限裁决与排除原因都有记录
+
+out_of_scope:
+  - 不做按团队静态隔离 / 复制 skills 与 MCP（本蓝图要取代的就是这条路）
+  - 不做语义向量检索与模型训练（v0 只做词面触发 + 结构化声明；语义召回等数据证明需要后再做）
+  - 不新建第二套权限引擎（能力权限复用 lib/rbac-decision.js 统一裁决点）
+  - 不把装配做成 Tide 私有机制（必须留在 Facet 内核供所有 pack 共用）
+  - 不替换 pack 市场、安装与 MCP 聚合机制（只在其上增加能力声明与装配）
+
+uses:
+  domains:
+    - facet
+  components: []
+  capabilities: []
+
+user_stories:
+  - id: us-capset-declare
+    title: 能力清单化声明与自动派生
+    as_a: r-builder
+    i_want: 在 pack manifest 里把每个 skill / MCP 声明成带成本、触发词、依赖、权限、岗位、验证器的能力原子，没声明的存量资源自动派生
+    so_that: 装配器能计算、能校验、能解释为什么选它，而存量 pack 不需要一次改完
+    status: ready
+    roles:
+      - r-builder
+      - r-operator
+    domains:
+      - facet
+    acceptance:
+      - id: ac-capset-declare-valid
+        given: 一个 pack manifest 的 capabilities[] 声明合法能力（id/kind/ref/summary 齐全，requires 指向本包内能力，skill/mcp ref 在 manifest 声明中存在）
+        when: 走 validatePackManifest（发布门与安装门共用）与 capability catalog
+        then: 声明通过校验并产出 origin=declared 原子；未知键、不存在的 requires、未在 manifest 声明的 skill/mcp ref 被拒绝并由校验器点名
+      - id: ac-capset-declare-derived
+        given: 一个存量 pack manifest 没有任何 capabilities[]（如 facet 其余 15 个 pack）
+        when: 构建能力目录
+        then: 它的每个 skills[] 与 mcpServers[] 自动派生为 origin=derived 原子（skill 成本按 SKILL.md 字节/3 估算并夹在 120..20000），不被跳过
+      - id: ac-capset-declare-tide-guide
+        given: 仓库 packs 目录（含 tide-guide v1.14.0 的 12 条声明）
+        when: 执行 facet capability catalog --json
+        then: 返回 packs=16、atoms=35、declared=12、derived=23、skipped=0，且每条 declared 原子 ref 都能在 manifest 找到
+
+  - id: us-capset-resolve
+    title: 按目标装配最小充分能力集
+    as_a: r-owner
+    i_want: 说出目标（加岗位 / 必选 / 权限 / 预算）就得到一份确定、可解释、带摘要的能力集快照
+    so_that: 上下文只装这次目标真正需要的能力，且同输入可复现、可审计
+    status: ready
+    roles:
+      - r-owner
+      - r-operator
+    domains:
+      - facet
+    acceptance:
+      - id: ac-capset-resolve-mixed
+        given: 仓库 packs 目录，目标「来了一个新需求，想对齐目标判断该走 deep 还是 demo，然后走全流程」，岗位 proposer，预算缺省 8000
+        when: 执行 facet capability resolve --goal … --role proposer --json
+        then: capabilitySet.selected 含 tide-explore(why=role,cost=1926)、tide-goal(why=role,cost=1588)、tide-flow(why=match,score=3,cost=3611)；budget.usedTokens=7125 ≤ 8000；deferred 31 条均为 no_match；excluded 含 tide-guide:rbac-onboarding（reason=permission）
+      - id: ac-capset-resolve-digest
+        given: 同一次 resolve 的输入（目标、岗位、权限、预算、目录）
+        when: 重复 resolve 或对快照任意改一个 selected 条目后再校验
+        then: 重复 resolve 的 digest 完全相同；被改过的快照 verifyCapabilitySetSnapshot 返回 ok=false 并指出 digest mismatch
+      - id: ac-capset-resolve-permission
+        given: 某能力声明 permissions=["rbac.onboarding"]，resolve 未授予该权限
+        when: 加 --allow-permission rbac.onboarding 重新 resolve
+        then: 未授权时该能力在 excluded（reason=permission）；授权后进入候选并可被 selected
+      - id: ac-capset-resolve-budget
+        given: 必选能力（--require）声明成本合计超过 --max-tokens
+        when: 执行 resolve
+        then: 退出非零并返回 CAPABILITY_BUDGET_EXCEEDED（含 usedTokens 与预算），不静默截断必选能力
+
+  - id: us-capset-snapshot-trace
+    title: 装配快照随工作卡固化并在结算记录可追溯
+    as_a: r-verifier
+    i_want: 每张工作卡带着本次装配快照，结算的 evidence 与 ledger 记录都带快照摘要与选中的能力 id
+    so_that: 「哪套能力 → 什么结果」可以 join，后续按能力归因质量有数据底座
+    status: ready
+    roles:
+      - r-verifier
+      - r-operator
+    domains:
+      - facet
+    acceptance:
+      - id: ac-capset-card-valid
+        given: 一张合法 run card，capabilitySet 字段是 resolve 产出的 capability-set/1 快照
+        when: 用 facet work declare 声明并经 facet work show 读取
+        then: task.card.capabilitySet.digest 与 resolve 输出一致，任务正常进入 pending
+      - id: ac-capset-card-tampered
+        given: 一张 run card 的 capabilitySet 被篡改（改 selected 或 schema 错）
+        when: facet work declare
+        then: 拒绝并返回 INVALID_CARD（信息含 digest does not match 或 schema 错误），不落任务记录
+      - id: ac-capset-settle-ref
+        given: 两张卡：一张带合法快照、一张不带快照，分别由同一确定性 executor 完成
+        when: tick 结算后读 evidence 与 ledger 记录
+        then: 带快照卡的两条记录都含 capabilitySet{digest,goal,role,selected[]}；无快照卡的两条记录都不含 capabilitySet 字段
+
+  - id: us-capset-runtime-auto
+    title: 执行面自动装配，权限走 RBAC 统一裁决
+    as_a: r-owner
+    i_want: 提交目标/任务时由 Facet 自动装配能力集并挂到工作卡，遇到需要权限的能力时按 RBAC 裁决而不是人工列 allowlist
+    so_that: 装配成为运行时机制而不是要人手动跑的 CLI，权限允许/拒绝都有据可查
+    status: ready
+    roles:
+      - r-owner
+      - r-agent
+      - r-operator
+    domains:
+      - facet
+    links:
+      changes:
+        - facet-capset-runtime-auto
+    acceptance:
+      - id: ac-capset-auto-declare
+        given: 一张未携带 capabilitySet 的 run card，declare 时给出 --goal 与 --role
+        when: 执行 facet work declare（不手写快照）
+        then: CLI 用仓库/指定 packs 的目录 resolve 并把快照挂到 card.capabilitySet 后声明；同一输入重复执行得同一 digest；卡自带快照又与 --goal 同时给出时报错而不是静默覆盖
+      - id: ac-capset-auto-rbac
+        given: 某能力声明 permissions=["rbac.onboarding"]，主体 principal 与一组 rbac policies
+        when: 执行 resolve 或 work declare 由 RBAC 统一裁决权限
+        then: 策略 allow 时该能力可进 selected，输出记录每个权限裁决的 verdict/reason/policyId；无策略或 deny 时进 excluded(reason=permission) 并记录拒绝原因；撤销 allow 策略后下一次调用立即不再选中（不缓存）
+      - id: ac-capset-auto-errors
+        given: 必选能力超出预算，或 packs 目录为空/不可读
+        when: 自动装配
+        then: 声明/解析失败并返回结构化错误（CAPABILITY_BUDGET_EXCEEDED / INVALID_CATALOG），不静默降级、不丢必选能力
+
+  - id: us-capset-team-profile
+    title: 团队与岗位用能力需求档案声明，由 Facet 装配
+    as_a: r-builder
+    i_want: 给每个团队/岗位写一份能力需求档案（岗位、典型目标、必选能力、权限、预算），实例化或分派新任务时由 Facet 解析成能力集注入该岗位上下文
+    so_that: 新团队不再复制一份隔离的 skills 与 MCP，同一资源库的能力跨团队复用
+    status: draft
+    roles:
+      - r-builder
+      - r-agent
+    domains:
+      - facet
+    acceptance:
+      - id: ac-capset-team-profile-resolve
+        given: 一支团队的两个岗位各自声明能力需求档案，二者都需要同一个 pack 技能
+        when: 模板实例化并为首个任务装配能力集
+        then: 两岗位的装配快照都引用同一资源库原子（不复制技能文件），各自快照的 digest 不同且都写进岗位上下文清单
+      - id: ac-capset-team-profile-no-static
+        given: 团队的岗位模板未声明任何静态 skills/MCP 隔离清单
+        when: 建队并跑一个真实任务
+        then: 岗位可用的能力全部来自本次装配结果，静态隔离字段不再是唯一来源
+
+  - id: us-capset-verify-loop
+    title: 用验证结果反向迭代能力、资源、团队与验证体系本身
+    as_a: r-verifier
+    i_want: 定期按能力集归因产出质量（被选率、验收通过率、误选/漏选、deferred 原因分布、估算成本 vs 真实 token），据此给出对能力清单、资源、团队档案与验证体系的修订草稿
+    so_that: 系统在 AI 干预下不断成长——该带的更准、贵的更省、验证器本身也被证据校准
+    status: draft
+    roles:
+      - r-verifier
+      - r-owner
+    domains:
+      - facet
+    acceptance:
+      - id: ac-capset-loop-attribution
+        given: 一个时间窗内若干带 capabilitySet 快照的结算记录（evidence + ledger）与真实 usage.tokens
+        when: 读取能力归因指标
+        then: 输出每个能力的被选次数、实际进入执行的占比、对应验收通过率、deferred 原因分布，以及声明成本与真实 token 的偏差分布
+      - id: ac-capset-loop-proposals
+        given: 某能力 triggers 长期 no_match、或连续被选但验收多失败、或成本长期高估/低估
+        when: 生成迭代建议
+        then: 产出针对 能力清单 / 资源 / 团队档案 / 验证体系 四类对象之一的修订草稿并附证据行摘要；验证体系判据的修订需与被测对象分层独立复核，人批后才生效
+
+history:
+  - version: 1
+    date: 2026-12-25
+    note: 首版：6 条故事（声明 / 装配 / 快照追溯 / 执行面自动装配+RBAC / 团队能力档案 / 验证反向迭代）；前三条已由 fix 车道 v0（4b0da68060）落地，第四条立 change facet-capset-runtime-auto，后两条等后续 change。
