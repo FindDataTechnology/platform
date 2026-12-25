@@ -7,20 +7,17 @@
 // 1018 copies of FOUR reports in one ended room. The code fix stops new ones;
 // this script removes the existing plank.
 //
-// Dry-run is the default and prints one line per (room, at) group. `--apply`
-// deletes all but the first (lowest seq) row of each group. Scope is narrow on
-// purpose: only rooms whose status is 'ended', only rows whose meta says
-// bridge="report". Nothing else is touched.
+// Runs against the zhiyu PostgreSQL schema (shared 5432 instance, default
+// schema `zhiyu`; no SQLite path). Dry-run is the default and prints one line
+// per (room, at) group. `--apply` deletes all but the first (lowest seq) row
+// of each group. Scope is narrow on purpose: only rooms whose status is
+// 'ended', only rows whose meta says bridge="report". Nothing else is touched.
 //
-//   node scripts/cleanup-zhiyu-duplicate-bridge-rows.mjs [--db <path>]
-//        [--room <id>] [--apply]
-//
-// The DB defaults to data/zhiyu.db relative to the repo root; in production the
-// file is /data/cells/zhiyu.db and the platform pod is the only writer, so run
-// it there (or against a copy) — never against a live WAL two writers share.
+//   ZHIYU_DATABASE_URL=postgresql://zhiyu@127.0.0.1:5432/zhiyu \
+//     node scripts/cleanup-zhiyu-duplicate-bridge-rows.mjs [--pg <url>]
+//       [--schema zhiyu] [--room <id>] [--apply]
 
-import path from "node:path";
-import fs from "node:fs";
+import { openZhiyuDatabase } from "../lib/zhiyu-pg-store.js";
 
 const args = process.argv.slice(2);
 const has = (f) => args.includes(f);
@@ -31,21 +28,15 @@ const val = (f) => {
 
 const apply = has("--apply");
 const roomFilter = val("--room");
-const dbPath = val("--db") ?? path.resolve(process.cwd(), "data", "zhiyu.db");
+const pgUrl = val("--pg");
+const schema = val("--schema") || process.env.ZHIYU_PG_SCHEMA || "zhiyu";
 
-if (!fs.existsSync(dbPath)) {
-  console.error(`[cleanup] db not found: ${dbPath}`);
-  process.exit(2);
-}
-
-const { default: Database } = await import("better-sqlite3");
-const db = new Database(dbPath, apply ? {} : { readonly: true });
-if (apply) db.pragma("journal_mode = WAL");
+const { db } = openZhiyuDatabase({ pgUrl, schema });
 
 const where = [
   "m.kind IN ('system','event')",
-  "json_extract(m.meta, '$.bridge') = 'report'",
-  "json_extract(m.meta, '$.at') IS NOT NULL",
+  "(m.meta::jsonb ->> 'bridge') = 'report'",
+  "(m.meta::jsonb ->> 'at') IS NOT NULL",
   "r.status = 'ended'",
 ];
 const params = [];
@@ -57,16 +48,16 @@ if (roomFilter) {
 const groups = db
   .prepare(
     `SELECT m.room_id AS roomId,
-            json_extract(m.meta, '$.at') AS at,
+            (m.meta::jsonb ->> 'at') AS at,
             COUNT(*) AS n,
             MIN(m.seq) AS keepSeq,
-            GROUP_CONCAT(m.seq) AS seqs
+            STRING_AGG(m.seq::text, ',' ORDER BY m.seq) AS seqs
        FROM zy_room_messages m
        JOIN zy_rooms r ON r.id = m.room_id
       WHERE ${where.join(" AND ")}
-      GROUP BY m.room_id, at
+      GROUP BY m.room_id, (m.meta::jsonb ->> 'at')
      HAVING COUNT(*) > 1
-      ORDER BY n DESC`,
+      ORDER BY COUNT(*) DESC`,
   )
   .all(...params);
 
@@ -92,8 +83,8 @@ if (groups.length === 0) {
     `DELETE FROM zy_room_messages
       WHERE room_id = ?
         AND seq > ?
-        AND json_extract(meta, '$.bridge') = 'report'
-        AND json_extract(meta, '$.at') IS ?`,
+        AND (meta::jsonb ->> 'bridge') = 'report'
+        AND (meta::jsonb ->> 'at') IS NOT DISTINCT FROM ?`,
   );
   let deleted = 0;
   const tx = db.transaction(() => {

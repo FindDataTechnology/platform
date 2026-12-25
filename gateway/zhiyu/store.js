@@ -1,8 +1,9 @@
 // ── Zhiyu room persistence (add-zhiyu-room) ──────────────────────────────────
 //
-// The room kernel's own SQLite file at the gateway data root (per-concern
-// isolation, same rule as packs.db / wanxing.db). Three tables — rooms,
-// members (+invites), messages — hold the whole shared state of a room; the
+// The room kernel's PostgreSQL schema on the shared 5432 instance (role +
+// database + schema logical isolation; no runtime SQLite fallback). Three
+// tables — rooms, members (+invites), messages — hold the whole shared state
+// of a room; the
 // 1:1 cell chat stack is untouched by design (D-A). Messages carry a sender
 // member reference, which is the core difference from the single-owner
 // chat_messages model.
@@ -11,14 +12,36 @@ import crypto from "node:crypto";
 import { openZhiyuDatabase } from "../../lib/zhiyu-pg-store.js";
 
 const id = (prefix) => `${prefix}_${crypto.randomBytes(9).toString("hex")}`;
+// Timestamp columns are BIGINT epoch milliseconds. Callers may pass a number,
+// a numeric string, or an ISO date string (the old SQLite store accepted all
+// three as TEXT); normalize at the write boundary so PostgreSQL never sees an
+// ISO literal in a bigint column.
+const toEpochMs = (value, fallback = Date.now()) => {
+  if (value === null || value === undefined || value === "") return fallback;
+  if (typeof value === "number") return Number.isFinite(value) ? Math.trunc(value) : fallback;
+  const s = String(value).trim();
+  if (/^-?\d+$/.test(s)) return Number(s);
+  const parsed = Date.parse(s);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+// pg-sync surfaces PostgreSQL unique violations as messages (no SQLSTATE);
+// SQLite carries SQLITE_CONSTRAINT* codes. Treat both as "duplicate" so
+// idempotent create paths behave identically on the only backend we run.
+const isUniqueViolation = (err) => {
+  const code = String(err?.code || "");
+  return (
+    code.startsWith("SQLITE_CONSTRAINT") ||
+    code === "23505" ||
+    /duplicate key|unique constraint/i.test(String(err?.message || ""))
+  );
+};
 
 export function createZhiyuStore({ file, backend = null, schema = null, env = process.env, pgUrl = null } = {}) {
-  // PG-first when ZHIYU_DATABASE_URL / ZHIYU_PG_URI is configured (or
-  // backend:"pg"); otherwise the legacy SQLite file — same store code, same
-  // schema, dialect differences handled by lib/zhiyu-pg-store.js.
+  // PostgreSQL only: runtime uses ZHIYU_DATABASE_URL / ZHIYU_PG_URI; test
+  // processes are isolated into throwaway schemas on zhiyu_test by
+  // lib/zhiyu-pg-store.js (see that file for resolution and cleanup).
   const opened = openZhiyuDatabase({ file, backend, schema, env, pgUrl });
   const db = opened.db;
-  if (opened.backend === "sqlite") db.pragma("journal_mode = WAL");
 
   // Rooms. reply_cap NULL means "deployment default applies" (the two-level
   // cap config); idle_minutes drives the idle auto-close; source_session
@@ -878,7 +901,7 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
       const counts = db
         .prepare(
           `SELECT COUNT(*) AS messages,
-                  SUM(CASE WHEN pinned = 1 THEN 1 ELSE 0 END) AS pinned
+                  CAST(SUM(CASE WHEN pinned = 1 THEN 1 ELSE 0 END) AS BIGINT) AS pinned
              FROM zy_room_messages WHERE room_id = ?`,
         )
         .get(roomId);
@@ -1111,12 +1134,12 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
     // Sum of a room's live bytes — the per-room quota reads this, so a purged
     // attachment stops counting (its row stays, its bytes do not).
     attachmentRoomBytes(roomId) {
-      return db.prepare(`SELECT COALESCE(SUM(bytes), 0) AS n FROM zy_room_attachments WHERE room_id = ? AND purged_at IS NULL`).get(roomId).n;
+      return db.prepare(`SELECT CAST(COALESCE(SUM(bytes), 0) AS BIGINT) AS n FROM zy_room_attachments WHERE room_id = ? AND purged_at IS NULL`).get(roomId).n;
     },
     attachmentOwnerBytesToday(roomId, ownerMemberId, sinceTs) {
       return db
         .prepare(
-          `SELECT COALESCE(SUM(bytes), 0) AS n FROM zy_room_attachments
+          `SELECT CAST(COALESCE(SUM(bytes), 0) AS BIGINT) AS n FROM zy_room_attachments
            WHERE room_id = ? AND owner_member_id = ? AND created_at >= ? AND purged_at IS NULL`,
         )
         .get(roomId, ownerMemberId, sinceTs).n;
@@ -1273,11 +1296,7 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
         } catch (err) {
           // SQLite's `UPDATE OR IGNORE` and PG both mean "leave the conflicting
           // participant row alone"; the duplicate is dropped below either way.
-          const code = String(err?.code || "");
-          const msg = String(err?.message || "");
-          if (!code.startsWith("SQLITE_CONSTRAINT") && code !== "23505" && !/duplicate key|unique constraint/i.test(msg)) {
-            throw err;
-          }
+          if (!isUniqueViolation(err)) throw err;
         }
         db.prepare(`DELETE FROM zy_meeting_participants WHERE member_id = ?`).run(from.id);
         db.prepare(`DELETE FROM zy_room_members WHERE id = ?`).run(from.id);
@@ -1506,12 +1525,11 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
       return q.membersByRoom.all(roomId).map(memberPublic);
     },
     memberSetState(memberId, state) {
-      db.prepare(`UPDATE zy_room_members SET state = ?, left_at = CASE WHEN ? = 'active' THEN NULL ELSE ? END WHERE id = ?`).run(
-        state,
-        state,
-        now(),
-        memberId,
-      );
+      if (state === "active") {
+        db.prepare(`UPDATE zy_room_members SET state = ?, left_at = NULL WHERE id = ?`).run(state, memberId);
+      } else {
+        db.prepare(`UPDATE zy_room_members SET state = ?, left_at = ? WHERE id = ?`).run(state, now(), memberId);
+      }
       return memberPublic(q.memberById.get(memberId));
     },
     memberSetPresence(memberId, presence) {
@@ -1534,7 +1552,7 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
       try {
         return { invite: invitePublic(createInviteTx(inv)), replay: false };
       } catch (err) {
-        if (String(err?.code || "").startsWith("SQLITE_CONSTRAINT")) {
+        if (isUniqueViolation(err)) {
           const pending = q.invitePending.get(inv.roomId, inv.kind, inv.ref);
           if (pending) return { invite: invitePublic(pending), replay: true };
         }
@@ -1945,7 +1963,7 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
             `INSERT INTO zy_room_messages
              (room_id, seq, kind, sender_member_id, from_agent, visibility, content, meta, provenance, reply_to_seq, created_at)
              VALUES (?, ?, ?, NULL, 0, 'shared', ?, ?, 'fleet-room-bridge', NULL, ?)`,
-          ).run(roomId, seq, r.kind ?? "system", r.content ?? "", r.meta ? JSON.stringify(r.meta) : null, r.createdAt ?? now());
+          ).run(roomId, seq, r.kind ?? "system", r.content ?? "", r.meta ? JSON.stringify(r.meta) : null, toEpochMs(r.createdAt, now()));
         }
         const next = decision.next ?? current;
         const nextJson = next === null ? null : JSON.stringify(next);
@@ -1981,9 +1999,10 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
 
     // ── Messages ────────────────────────────────────────────────────────────
     // seq allocation is max+1 inside the same write statement's transaction —
-    // better-sqlite3 is synchronous single-writer, so two appends can never
-    // interleave a seq.
+    // the sync PG bridge runs transactions single-writer, so two appends can
+    // never interleave a seq.
     messageAppend({ roomId, kind, senderMemberId = null, fromAgent = 0, visibility = "shared", content = "", meta = null, provenance = null, replyToSeq = null, createdAt = null, clientMsgId = null }) {
+      const ts = toEpochMs(createdAt, now());
       const appendTx = db.transaction(() => {
         // A client retry reuses clientMsgId: return the first row instead of
         // appending a second one (and re-dispatching / re-billing its turn).
@@ -1997,7 +2016,6 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
           if (existing) return { seq: existing.seq, duplicate: true };
         }
         const seq = q.maxSeq.get(roomId).m + 1;
-        const ts = createdAt ?? now();
         db.prepare(
           `INSERT INTO zy_room_messages
             (room_id, seq, kind, sender_member_id, from_agent, visibility, content, meta, provenance, reply_to_seq, created_at, client_msg_id)
@@ -2069,16 +2087,15 @@ export function createZhiyuStore({ file, backend = null, schema = null, env = pr
         }
 
         bumpComm("messages_total");
-        const atMs = Date.parse(createdAt ?? "") || Date.now();
         if (kind === "human") {
           bumpComm("human_messages_total");
-          if (!pendingHumans.has(roomId)) pendingHumans.set(roomId, atMs);
+          if (!pendingHumans.has(roomId)) pendingHumans.set(roomId, ts);
         } else if (kind === "agent" || fromAgent) {
           bumpComm("agent_messages_total");
           const pendingAt = pendingHumans.get(roomId);
           if (pendingAt !== undefined) {
             pendingHumans.delete(roomId);
-            const latency = Math.max(0, atMs - pendingAt);
+            const latency = Math.max(0, ts - pendingAt);
             bumpComm("first_response_samples");
             bumpComm("first_response_ms_total", latency);
             bumpCommMax("first_response_ms_max", latency);

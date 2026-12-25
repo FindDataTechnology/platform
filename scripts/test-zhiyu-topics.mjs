@@ -1,16 +1,15 @@
 #!/usr/bin/env node
 // zhiyu-topics: topic/issue message center + OpenConnector adapter tests.
-// Runs against a real Express app + real SQLite store + a local fake
-// OpenConnector HTTP server (the same HTTP contract as open-connector-mt).
+// Runs against a real Express app + real PostgreSQL store (each gateway gets
+// an isolated throwaway schema on zhiyu_test) + a local fake OpenConnector
+// HTTP server (the same HTTP contract as open-connector-mt).
 
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import express from "express";
-import pg from "pg";
 import { registerZhiyuRoutes } from "../gateway/zhiyu/index.js";
-import { createZhiyuStore } from "../gateway/zhiyu/store.js";
 
 let passed = 0;
 let failed = 0;
@@ -202,16 +201,9 @@ async function bootGateway({ openConnectorUrl = "", callAgent = null, startTimer
     ...(openConnectorUrl ? { OPEN_CONNECTOR_URL: openConnectorUrl } : {}),
     ...(subSweepMs ? { ZHIYU_TOPIC_SUB_SWEEP_MS: String(subSweepMs) } : {}),
   };
-  // Optional PG run: `ZHIYU_TEST_PG=1 ZHIYU_TEST_PG_URL=... node scripts/test-zhiyu-topics.mjs`
-  // gives each gateway its own throwaway schema, so the full suite proves the
-  // same SQL path on PostgreSQL without touching the live `zhiyu` schema.
-  let pgSchema = null;
-  let storeOpt;
-  const pgUrl = process.env.ZHIYU_TEST_PG_URL || "";
-  if (process.env.ZHIYU_TEST_PG === "1" && pgUrl) {
-    pgSchema = `zy_test_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-    storeOpt = createZhiyuStore({ backend: "pg", pgUrl, schema: pgSchema });
-  }
+  // zhiyu is PostgreSQL-only; test runtime isolation is automatic: the store
+  // derives a throwaway schema from each gateway's unique dataRoot file on
+  // zhiyu_test (ZHIYU_TEST_PG_URL overrides) and drops it on process exit.
   const zhiyu = registerZhiyuRoutes(app, {
     dataRoot: tmp,
     resolveUser: (req) => (req.headers["x-user"] ? { email: req.headers["x-user"], groups: [] } : null),
@@ -219,7 +211,6 @@ async function bootGateway({ openConnectorUrl = "", callAgent = null, startTimer
     env,
     ssePollMs: 50,
     startTimers,
-    ...(storeOpt ? { storeOpt } : {}),
     ...(callAgent ? { callAgent } : {}),
   });
   const srv = await new Promise((resolve) => {
@@ -250,12 +241,6 @@ async function bootGateway({ openConnectorUrl = "", callAgent = null, startTimer
     close: async () => {
       await new Promise((resolve) => srv.close(resolve));
       zhiyu.close();
-      if (pgSchema) {
-        const client = new pg.Client({ connectionString: pgUrl });
-        await client.connect();
-        await client.query(`DROP SCHEMA IF EXISTS "${pgSchema}" CASCADE`);
-        await client.end();
-      }
       fs.rmSync(tmp, { recursive: true, force: true });
     },
   };

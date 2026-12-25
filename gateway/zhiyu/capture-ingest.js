@@ -1,8 +1,8 @@
 // ── Capture ingest: a meeting recording enters a voice room (D9's transport) ──
 //
 // `voice-route.js` reads `meta.capture` off a room message; nothing in the
-// platform could put it there, because the capture store (platform SQLite) and
-// the room store (gateway SQLite) live in two processes. This is that hop.
+// platform could put it there, because the capture store and the room store
+// (PostgreSQL schema `zhiyu`) live in two processes. This is that hop.
 //
 // Three properties, each one a rule this file cannot bend:
 //
