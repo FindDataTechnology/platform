@@ -8,8 +8,8 @@
 # - 本蓝图从 zhiyu-communication v2 拆出 3 条内部交流故事；story id 保持
 #   不变以维持 facet-agent-comm / add-facet-comm-center 的现存关联。
 schema: product-blueprint/v1
-version: 1
-updated: 2026-12-24
+version: 2
+updated: 2026-12-25
 
 benchmark:
   frontier: >-
@@ -108,7 +108,7 @@ user_stories:
     as_a: 智能体团队与运营
     i_want: agent 按地址（user/agent/role/team/topic）用同一信封互发消息，带义务、期限、状态；人和岗位在交流中心里能看全量、按线程追、看谁欠谁
     so_that: 卡点和结论有收件人、有人认领、可追溯，不再沉在回合摘要里
-    status: draft
+    status: ready
     roles: [r-team, r-operator]
     domains: []
     links:
@@ -132,7 +132,7 @@ user_stories:
     as_a: 运营
     i_want: 告警与通知先落交流中心账本，再 fanout 到现有 IM/微信通道
     so_that: 换掉一个 IM 不影响平台，Mattermost 可以下线
-    status: draft
+    status: ready
     roles: [r-operator]
     domains: []
     links:
@@ -152,7 +152,7 @@ user_stories:
     as_a: 运营/值守
     i_want: 告警、失败、配额等通知默认落到内部账本/原生收件箱，路由与监控规则不再指向 Mattermost
     so_that: 任一外部 IM 故障或下线都不影响通知可达，也不需要维护 Mattermost 专用代码
-    status: draft
+    status: ready
     roles: [r-operator, r-product-dev]
     domains: []
     links:
@@ -176,7 +176,7 @@ user_stories:
     as_a: 智能体团队与人类协作者
     i_want: agent 把交流内核里的消息投到智语房间时只经一个 adapter 投影，房间里的人能看到且重复投递不重复显示
     so_that: 智语不是第二套 agent 消息协议，内部账本与人侧协作场所各自演进但可追溯
-    status: draft
+    status: ready
     roles: [r-team, r-product-dev]
     domains: []
     links:
@@ -199,3 +199,6 @@ history:
   - version: 1
     date: 2026-12-24
     note: 首版：从 zhiyu-communication v2 拆出平台级 agent 交流机制；迁入 us-facet-agent-comm、us-zc-agent-comm-center、us-zc-comm-ledger-first，新增内部原生投递取代 Mattermost（us-ac-native-delivery）与智语 adapter 边界（us-ac-zhiyu-surface）。故事 id 保持不变以维持既有 change 关联。
+  - version: 2
+    date: 2026-12-25
+    note: 批准 4 条已落地故事（交流中心可见面、通知先落账本、原生投递取代 Mattermost、智语 comm adapter）：add-facet-comm-center / retire-mattermost-native-delivery / add-zhiyu-agent-comm-adapter 均已归档，公开 CI run 51691305837 绿，tide-regate 四检 pass + review pass。
