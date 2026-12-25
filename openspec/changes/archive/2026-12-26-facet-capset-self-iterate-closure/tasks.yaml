@@ -55,7 +55,8 @@ tasks:
         command: node --test lib/capability-context.test.mjs test/facet-work-capset-context.test.mjs
       - id: calibration-context-wired
         kind: command-succeeds
-        command: node -e "const fs=require('fs');const c=fs.readFileSync('lib/capability-context.js','utf8');for(const k of ['verificationCalibrations','验收校准（验证体系已应用）','calibrations'])if(!c.includes(k))throw new Error('context missing '+k);const w=fs.readFileSync('facet/cli/work-session.mjs','utf8');if(!w.includes('verificationCalibrations: task?.card?.verificationCalibrations'))throw new Error('work-session missing calibration pass-through');const d=fs.readFileSync('docs/facet-work-nodes.md','utf8');for(const k of ['MCP 真实接线','验收校准执行面消费','自动应用持久化与对账','facet capability reconcile'])if(!d.includes(k))throw new Error('docs missing '+k)"
+        command: |-
+          node -e "const fs=require('fs');const c=fs.readFileSync('lib/capability-context.js','utf8');for(const k of ['verificationCalibrations','验收校准（验证体系已应用）','calibrations'])if(!c.includes(k))throw new Error('context missing '+k);const w=fs.readFileSync('facet/cli/work-session.mjs','utf8');if(!w.includes('verificationCalibrations: task?.card?.verificationCalibrations'))throw new Error('work-session missing calibration pass-through');const d=fs.readFileSync('docs/facet-work-nodes.md','utf8');for(const k of ['MCP 真实接线','验收校准执行面消费','自动应用持久化与对账','facet capability reconcile'])if(!d.includes(k))throw new Error('docs missing '+k)"
     cls: codeable
 
   - id: "2.1"
