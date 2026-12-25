@@ -1,0 +1,118 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: agent-rbac-entry-identity
+    harness: doubao
+    priority: 200
+    files:
+      - lib/rbac-entry-issuer.js
+      - test/rbac-entry-issuer.test.mjs
+    acceptance:
+      - id: issuer-tests-green
+        kind: command-succeeds
+        command: node --test test/rbac-entry-issuer.test.mjs
+      - id: issuer-api-present
+        kind: command-succeeds
+        command: node -e "import('./lib/rbac-entry-issuer.js').then(m=>{for(const k of ['createEntryIssuer','issuerConfigFromEnv','verifyIssuerToken','ENTRY_ISSUER_HEADER'])if(m[k]===undefined)throw new Error('missing '+k);const c=m.issuerConfigFromEnv({RBAC_IDENTITY_SECRET:'s'.repeat(32),RBAC_ENTRY_ISSUER_TOKEN:'t'.repeat(24)});if(!c.configured||!c.issuerTokenConfigured)throw new Error('config not detected')})"
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: agent-rbac-entry-identity
+    needs: ["1.1"]
+    harness: doubao
+    priority: 190
+    files:
+      - facet/rbac-routes.js
+      - test/rbac-entry-identity-routes.test.mjs
+      - docs/rbac-service-onboarding.md
+    acceptance:
+      - id: routes-entry-identity-tests-green
+        kind: command-succeeds
+        command: node --test test/rbac-entry-identity-routes.test.mjs test/rbac-authorize-identity.test.mjs test/rbac-identity.test.mjs
+      - id: routes-have-sign-and-posture
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('facet/rbac-routes.js','utf8');if(!s.includes('/api/rbac/identity/sign'))throw new Error('missing identity sign route');if(!s.includes('identity:')||!s.includes('expectedAudience'))throw new Error('missing identity posture in settings');if(!s.includes('RBAC_ENTRY_ISSUER_TOKEN'))throw new Error('missing entry issuer token env')"
+    cls: codeable
+
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: agent-rbac-entry-identity
+    needs: ["1.2"]
+    harness: doubao
+    priority: 180
+    files:
+      - scripts/rbac-entry-identity-check.mjs
+      - test/rbac-entry-identity-check.test.mjs
+    acceptance:
+      - id: strict-e2e-real-process
+        kind: command-succeeds
+        command: node scripts/rbac-entry-identity-check.mjs
+      - id: strict-e2e-tests-green
+        kind: command-succeeds
+        command: node --test test/rbac-entry-identity-check.test.mjs
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: agent-rbac-entry-identity
+    needs: ["1.1", "1.2", "1.3"]
+    harness: doubao
+    priority: 120
+    files: []
+    acceptance:
+      - id: rbac-suites-green
+        kind: command-succeeds
+        command: node --test test/rbac-entry-issuer.test.mjs test/rbac-entry-identity-routes.test.mjs test/rbac-entry-identity-check.test.mjs test/rbac-authorize-identity.test.mjs test/rbac-identity.test.mjs test/rbac-local-stack.test.mjs test/rbac-image-manifests.test.mjs
+      - id: spec-shape
+        kind: command-succeeds
+        command: node -e "const s=require('fs').readFileSync('openspec/changes/agent-rbac-entry-identity/specs/rbac-entry-identity/spec.md','utf8');const req=(s.match(/^### Requirement:/gm)||[]).length;const sc=(s.match(/^#### Scenario:/gm)||[]).length;if(req<3)throw new Error('expected >=3 requirements, got '+req);if(sc<req)throw new Error('every requirement needs >=1 scenario')"
+      - id: openspec-strict-zero
+        kind: command-succeeds
+        command: openspec validate agent-rbac-entry-identity --strict
+    cls: codeable
+
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: agent-rbac-entry-identity
+    needs: ["2.1"]
+    harness: doubao
+    priority: 100
+    files: []
+    acceptance:
+      - id: openspec-strict-zero
+        kind: command-succeeds
+        command: openspec validate agent-rbac-entry-identity --strict
+      - id: issuer-e2e-green
+        kind: command-succeeds
+        command: node scripts/rbac-entry-identity-check.mjs
+      - id: onboarding-check-green
+        kind: command-succeeds
+        command: node scripts/rbac-onboarding.mjs check --service acp-chat
+    cls: codeable
+
+  - id: "4.1"
+    kind: verify
+    role: tide-verifier
+    change: agent-rbac-entry-identity
+    needs: ["3.1"]
+    harness: doubao
+    priority: 80
+    files: []
+    acceptance:
+      - id: prod-pods-latest-image
+        kind: command-succeeds
+        command: kubectl --context cheap -n fd-prod get deploy platform facet agent-runner-c agent-runner-serving -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.spec.template.spec.containers[0].image}{" "}{.status.readyReplicas}{"\\n"}{end}'
+      - id: prod-pod-rbac-assets-check
+        kind: command-succeeds
+        command: kubectl --context cheap -n fd-prod exec deploy/facet -- sh -lc 'test -d /app/rbac/services && node scripts/rbac-onboarding.mjs check --service acp-chat'
+      - id: prod-public-health-and-rbac-auth
+        kind: command-succeeds
+        command: curl -fsS https://facet.finddatatech.cloud/api/health >/dev/null && test "$(curl -s -o /dev/null -w '%{http_code}' https://facet.finddatatech.cloud/api/rbac/settings)" = "401" && curl -fsS https://platform.finddatatech.cloud/healthz >/dev/null && test "$(curl -s -o /dev/null -w '%{http_code}' https://platform.finddatatech.cloud/api/rbac/catalog)" = "401"
+    cls: env-gated
