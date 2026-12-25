@@ -41,7 +41,7 @@
 #### Scenario: 映射表覆盖全部旧原语
 
 - **WHEN** 运行 `node scripts/check-migration-map.mjs`
-- **THEN** 退出 0，`web/src/components/ui` 下 19 个文件全部有映射项
+- **THEN** 退出 0，`web/src/components/ui` 下全部原语（当前 25 个：19 旧原语 + DS 新增 6 个转发层）都有映射项
 
 #### Scenario: 真实页面迁移验收
 

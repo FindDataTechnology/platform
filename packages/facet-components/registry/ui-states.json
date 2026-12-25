@@ -28,7 +28,7 @@
       "--fc-empty-description-size": "var(--fc-font-size-md)",
       "--fc-error-bg": "var(--fc-color-destructive-soft)",
       "--fc-error-color": "var(--fc-color-destructive)",
-      "--fc-error-border": "rgb(220 38 38 / 0.25)",
+      "--fc-error-border": "color-mix(in oklab, var(--destructive, #dc2626) 25%, transparent)",
       "--fc-error-icon-color": "var(--fc-color-destructive)",
       "--fc-error-gap": "calc(var(--fc-spacing) * 1.5)",
       "--fc-error-padding": "calc(var(--fc-spacing) * 3)",

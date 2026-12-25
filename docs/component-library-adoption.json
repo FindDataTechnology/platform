@@ -1,0 +1,187 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-25",
+  "note": "内部 React/Astro 系统接入清单（component-library-base-ui 5.1）。path 相对 finddata 工作区根；未接入条目不得标 done；status 只允许 adopted / pilot / planned。",
+  "systems": [
+    {
+      "repo": "paas",
+      "path": "paas/web",
+      "stack": "react",
+      "framework": "vite-react",
+      "tailwind": true,
+      "status": "adopted",
+      "owner": "platform",
+      "sentinel": "/sentinel/facet-components"
+    },
+    {
+      "repo": "paas",
+      "path": "paas/facet/web",
+      "stack": "react",
+      "framework": "vite-react",
+      "tailwind": true,
+      "status": "planned",
+      "owner": "platform-facet",
+      "sentinel": "planned:/sentinel/facet-components"
+    },
+    {
+      "repo": "fd-wanxing",
+      "path": "fd-wanxing/wanxing-web",
+      "stack": "react",
+      "framework": "vite-react",
+      "tailwind": true,
+      "status": "pilot",
+      "owner": "wanxing",
+      "sentinel": "planned:/sentinel/facet-components"
+    },
+    {
+      "repo": "fd-lex",
+      "path": "fd-lex/web",
+      "stack": "react",
+      "framework": "vite-react",
+      "tailwind": true,
+      "status": "pilot",
+      "owner": "lex",
+      "sentinel": "planned:/sentinel/facet-components"
+    },
+    {
+      "repo": "fd-zhengxin",
+      "path": "fd-zhengxin/web",
+      "stack": "react",
+      "framework": "vite-react",
+      "tailwind": true,
+      "status": "pilot",
+      "owner": "zhengxin",
+      "sentinel": "planned:/sentinel/facet-components"
+    },
+    {
+      "repo": "fd-wire",
+      "path": "fd-wire/web",
+      "stack": "react",
+      "framework": "vite-react",
+      "tailwind": true,
+      "status": "planned",
+      "owner": "wire",
+      "sentinel": "planned:/sentinel/facet-components"
+    },
+    {
+      "repo": "fd-zhesi",
+      "path": "fd-zhesi/web",
+      "stack": "react",
+      "framework": "vite-react",
+      "tailwind": true,
+      "status": "planned",
+      "owner": "zhesi",
+      "sentinel": "planned:/sentinel/facet-components"
+    },
+    {
+      "repo": "fd-juchuang",
+      "path": "fd-juchuang/web",
+      "stack": "react",
+      "framework": "vite-react",
+      "tailwind": true,
+      "status": "planned",
+      "owner": "juchuang",
+      "sentinel": "planned:/sentinel/facet-components"
+    },
+    {
+      "repo": "fd-shilun",
+      "path": "fd-shilun/web",
+      "stack": "react",
+      "framework": "vite-react",
+      "tailwind": true,
+      "status": "planned",
+      "owner": "shilun",
+      "sentinel": "planned:/sentinel/facet-components"
+    },
+    {
+      "repo": "open-connector-mt",
+      "path": "open-connector-mt/web",
+      "stack": "react",
+      "framework": "vite-react",
+      "tailwind": true,
+      "status": "planned",
+      "owner": "open-connector",
+      "sentinel": "planned:/sentinel/facet-components"
+    },
+    {
+      "repo": "fd-mcp-registry",
+      "path": "fd-mcp-registry/frontend",
+      "stack": "react",
+      "framework": "vite-react",
+      "tailwind": true,
+      "status": "planned",
+      "owner": "mcp-registry",
+      "sentinel": "planned:/sentinel/facet-components"
+    },
+    {
+      "repo": "lawcraw",
+      "path": "lawcraw/frontend",
+      "stack": "react",
+      "framework": "vite-react",
+      "tailwind": true,
+      "status": "planned",
+      "owner": "lawcraw",
+      "sentinel": "planned:/sentinel/facet-components"
+    },
+    {
+      "repo": "fd-paper-trading",
+      "path": "fd-paper-trading/web",
+      "stack": "react",
+      "framework": "vite-react",
+      "tailwind": true,
+      "status": "planned",
+      "owner": "paper-trading",
+      "sentinel": "planned:/sentinel/facet-components"
+    },
+    {
+      "repo": "fd-bench-web",
+      "path": "fd-bench-web",
+      "stack": "astro",
+      "framework": "astro",
+      "tailwind": false,
+      "status": "planned",
+      "owner": "bench",
+      "sentinel": "planned:/sentinel/facet-components"
+    },
+    {
+      "repo": "fd-qicai-web",
+      "path": "fd-qicai-web",
+      "stack": "astro",
+      "framework": "astro",
+      "tailwind": false,
+      "status": "planned",
+      "owner": "qicai",
+      "sentinel": "planned:/sentinel/facet-components"
+    },
+    {
+      "repo": "fd-official-web",
+      "path": "fd-official-web",
+      "stack": "astro",
+      "framework": "astro",
+      "tailwind": false,
+      "status": "planned",
+      "owner": "official-site",
+      "sentinel": "planned:/sentinel/facet-components"
+    },
+    {
+      "repo": "fd-marketing-web",
+      "path": "fd-marketing-web",
+      "stack": "astro",
+      "framework": "astro",
+      "tailwind": false,
+      "status": "planned",
+      "owner": "marketing-site",
+      "sentinel": "planned:/sentinel/facet-components"
+    },
+    {
+      "repo": "fd-bot-web",
+      "path": "fd-bot-web",
+      "stack": "astro",
+      "framework": "astro",
+      "tailwind": false,
+      "status": "planned",
+      "owner": "bot-site",
+      "sentinel": "planned:/sentinel/facet-components"
+    }
+  ]
+}

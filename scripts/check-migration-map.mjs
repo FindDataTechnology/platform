@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // ── 旧原语迁移映射闸（component-library-base-ui 6.1）────────────────────────
 //
-//   node scripts/check-migration-map.mjs              # 判据：19 个旧原语全部有映射
+//   node scripts/check-migration-map.mjs              # 判据：web/src/components/ui 下全部原语都有映射
 //   node scripts/check-migration-map.mjs --self-test  # 闸本身的负例（node --test）
 //   node scripts/check-migration-map.mjs --doc <path> # 换一份文档（负例/预览用）
 //
@@ -65,6 +65,47 @@ export function extractExports(code) {
       if (!item) continue;
       const name = item.split(/\s+as\s+/).pop().trim();
       if (/^[A-Za-z0-9_$]+$/.test(name)) names.add(name);
+    }
+  }
+  return names;
+}
+
+/**
+ * 旧原语文件可能只是 `export * from "@ds/atoms/x"` 的转发层（DS atoms 落地后
+ * 实现迁到 web/src/ds）：解到真实现文件再取导出名，否则每个符号都会误报
+ * export-not-found。支持 `@ds/*` 别名与相对路径，循环引用用 seen 截断。
+ */
+export function collectExports(file, webRoot, seen = new Set()) {
+  const abs = path.resolve(file);
+  if (seen.has(abs) || !fs.existsSync(abs)) return new Set();
+  seen.add(abs);
+  const code = fs.readFileSync(abs, "utf8");
+  const names = extractExports(code);
+  for (const m of code.matchAll(/export\s+(?:\*|\{[\s\S]*?\})\s+from\s+["']([^"']+)["']/g)) {
+    const spec = m[1];
+    let base = null;
+    if (spec.startsWith(".")) base = path.resolve(path.dirname(abs), spec);
+    else if (spec.startsWith("@ds/")) base = path.join(webRoot, "src", "ds", spec.slice(4));
+    if (!base) continue;
+    const target = [
+      base,
+      `${base}.ts`,
+      `${base}.tsx`,
+      path.join(base, "index.ts"),
+      path.join(base, "index.tsx"),
+    ].find((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
+    if (!target) continue;
+    const forwarded = collectExports(target, webRoot, seen);
+    if (/export\s+\*/.test(m[0])) {
+      for (const name of forwarded) names.add(name);
+    } else {
+      for (const raw of m[1].matchAll(/\{([\s\S]*?)\}/g)) {
+        for (const item of raw[1].split(",")) {
+          const local = item.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0].trim();
+          const exported = item.trim().replace(/^type\s+/, "").split(/\s+as\s+/).pop().trim();
+          if (forwarded.has(local) && /^[A-Za-z0-9_$]+$/.test(exported)) names.add(exported);
+        }
+      }
     }
   }
   return names;
@@ -425,9 +466,10 @@ export function loadModel({
     .sort();
   if (uiFiles.length === 0) return { error: `旧原语目录里没有 *.tsx：${uiDir}` };
 
+  const webRoot = path.resolve(uiDir, "../../..");
   const primitiveExports = new Map();
   for (const file of uiFiles) {
-    primitiveExports.set(file, extractExports(fs.readFileSync(path.join(uiDir, file), "utf8")));
+    primitiveExports.set(file, collectExports(path.join(uiDir, file), webRoot));
   }
 
   return {
@@ -515,13 +557,13 @@ function selfTest() {
 
   const codes = (model) => checkMap(model).map((v) => `${v.code}:${v.subject}`);
 
-  test("正向：真实文档 + 真实源码 → 0 违规，19/19 有映射", () => {
+  test("正向：真实文档 + 真实源码 → 0 违规，全部有映射", () => {
     assert.equal(lineOf("button.tsx") === undefined, false, "真实文档里应有 button.tsx 行");
     const violations = checkMap(real);
     assert.deepEqual(violations, []);
     const { rows } = parseDocRows(real.docText);
     assert.equal(rows.length, real.uiFiles.length);
-    assert.equal(rows.length, 19);
+    assert.ok(rows.length >= 19);
   });
 
   test("负例：删掉 confirm-dialog 的映射行 → missing-entry 点名该文件", () => {

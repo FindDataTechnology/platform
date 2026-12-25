@@ -4,6 +4,14 @@
 // one route exercises all six paradigms against realistic data and every theme
 // variable, and so a broken release is visible in a browser instead of only in
 // unit tests. Route: /sentinel/facet-components.
+//
+// Colors follow the shared token source (component-library-base-ui 1.2): the
+// page paints with the host's Tailwind tokens (bg-background / text-foreground)
+// while the facet-components below read --fc-* aliases bridged onto the same
+// semantic tokens in web/src/styles/globals.css — overriding one --color-* token
+// there re-themes the host chrome and both component packages together. The
+// local button comes from the atom layer (@ds/atoms/button), not the frozen
+// old web/src/components/ui primitives.
 
 import { useMemo, useState } from "react";
 import {
@@ -23,7 +31,7 @@ import {
   type FilterDef,
   type FilterValues,
 } from "@finddatatechnology/facet-components";
-import { Button } from "@/components/ui/button";
+import { Button } from "@ds/atoms/button";
 
 interface Service {
   id: string;

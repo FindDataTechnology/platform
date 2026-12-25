@@ -195,17 +195,17 @@ const CHECKS = {
   },
 
   // ── us-fc-migration-path ──────────────────────────────────────────────────
-  // A1: 映射表覆盖 19 个原语；真实页面已迁移；新增引用被拦。
+  // A1: 映射表覆盖 web/src/components/ui 下全部原语（19 旧原语 + DS 新增 6 个转发层 = 25）；真实页面已迁移；新增引用被拦。
   "us-fc-migration-path.A1": () => {
     const mm = node("scripts/check-migration-map.mjs");
     ok(mm.code === 0, `check-migration-map 非零退出：${mm.stderr.trim() || mm.stdout.trim()}`);
-    ok(/19\/19 个旧原语有映射/.test(mm.stdout), `映射没覆盖 19/19：${mm.stdout.trim()}`);
+    ok(/25\/25 个旧原语有映射/.test(mm.stdout), `映射没覆盖 25/25：${mm.stdout.trim()}`);
     const page = read("web/src/pages/ResourcesPage.tsx");
     ok(/from "@finddatatechnology\/facet-components/.test(page), "缺口：ResourcesPage 没从 facet-components 导入（6.2 卡未落）");
     ok(!/from "@\/components\/ui\/(confirm-dialog|states-kit|prompt-dialog)"/.test(page), "缺口：ResourcesPage 仍 import 已 replace 的旧原语（6.2 卡未落）");
     const red = lintFixture({ "legacy.tsx": 'import { ConfirmDialog } from "@/components/ui/confirm-dialog";\nexport const x = ConfirmDialog;\n' });
     ok(red.code === 1 && /frozen-old-primitive/.test(red.stderr), "新增已 replace 原语引用没被 lint 拦截");
-    return "映射表 19/19、目的地符号全在公共面；ResourcesPage 已迁新库、新增旧原语引用被拦（构建/单测由 CI 判）";
+    return "映射表 25/25、目的地符号全在公共面；ResourcesPage 已迁新库、新增旧原语引用被拦（构建/单测由 CI 判）";
   },
 
   // ── us-fc-agent-contract-sync ─────────────────────────────────────────────

@@ -1,4 +1,10 @@
 @import "tailwindcss";
+/* 家族共享 token 源（component-library-base-ui 1.2）：语义 token 的默认值与
+ * --fc-* / --fd-chat-* 别名层都在 packages/facet-tokens/tokens.css。宿主只
+ * 认下面 @theme 的 --color-* 调色板；文件末尾的 :root 桥把这些值接到共享
+ * 语义名（--background / --primary …），所以两包组件随宿主 --color-* 同步换色。
+ * 3.3 卡把 web 依赖切到 npm 版后，这里换成 @import "@finddatatechnology/facet-tokens/tokens.css"。 */
+@import "../../../packages/facet-tokens/tokens.css";
 
 /* 原子件/范式件唯一实现在 web/src/ds（仓内 vendored），不声明这两条 Tailwind 提取不到它的类：构建照样成功，样式静默丢失 */
 @source "../ds/atoms";
@@ -136,6 +142,62 @@
     "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
   --font-mono:
     ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+/*
+ * Host palette → shared semantic names (component-library-base-ui 1.2).
+ *
+ * The @theme block above is the host's one palette (`--color-*`, Tailwind v4).
+ * The shared token source (facet-tokens) speaks shadcn's semantic vocabulary
+ * (`--background`, `--primary`, `--border` …) and its alias layer maps
+ * `--fc-*` (facet-components) and `--fd-chat-*` (chat-kit) onto those names.
+ * Bridging the two vocabularies here is the whole host override surface: change
+ * a `--color-*` value above (e.g. `--color-primary`) and both packages re-theme
+ * with it, no component code touched. These come after the @import above so
+ * they win over tokens.css's standalone defaults; plain unlayered :root beats
+ * Tailwind's layered @theme variables without changing specificity games.
+ */
+:root {
+  --background: var(--color-background);
+  --foreground: var(--color-foreground);
+  --card: var(--color-card);
+  --card-foreground: var(--color-card-foreground);
+  --popover: var(--color-popover);
+  --popover-foreground: var(--color-popover-foreground);
+  --muted: var(--color-muted);
+  --muted-foreground: var(--color-muted-foreground);
+  --border: var(--color-border);
+  --input: var(--color-input);
+  --ring: var(--color-ring);
+  --primary: var(--color-primary);
+  --primary-foreground: var(--color-primary-foreground);
+  --primary-deep: var(--color-primary-deep);
+  --secondary: var(--color-secondary);
+  --secondary-foreground: var(--color-secondary-foreground);
+  --accent: var(--color-accent);
+  --accent-foreground: var(--color-accent-foreground);
+  --chat-accent: var(--color-chat-accent);
+  --chat-user-bubble: var(--color-chat-user-bubble);
+  --chat-user-bubble-foreground: var(--color-chat-user-bubble-foreground);
+  --chat-activity-surface: var(--color-chat-activity-surface);
+  --chat-tool-running: var(--color-chat-tool-running);
+  --chat-tool-done: var(--color-chat-tool-done);
+  --chat-tool-error: var(--color-chat-tool-error);
+  --destructive: var(--color-destructive);
+  --destructive-deep: var(--color-destructive-deep);
+  --destructive-foreground: var(--color-destructive-foreground);
+  --success: var(--color-success);
+  --warning: var(--color-warning);
+  --scrim: var(--color-scrim);
+  --series-1: var(--color-series-1);
+  --series-2: var(--color-series-2);
+  --series-3: var(--color-series-3);
+  --series-4: var(--color-series-4);
+  --status-running: var(--color-status-running);
+  --status-paused: var(--color-status-paused);
+  --status-failed: var(--color-status-failed);
+  --status-waiting: var(--color-status-waiting);
+  --status-unknown: var(--color-status-unknown);
 }
 
 /*

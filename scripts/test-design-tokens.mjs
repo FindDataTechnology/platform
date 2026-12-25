@@ -45,13 +45,12 @@ const CSS = "packages/facet-tokens/tokens.css";
 const JSONF = "packages/facet-tokens/tokens.json";
 const FC = "packages/facet-components/src/styles.css";
 const CHAT = "packages/chat-kit/src/styles.css";
-const BASELINE = "packages/facet-tokens/consumer-baseline.json";
 
-test("正例：真源 + 真消费包（baseline 棘轮内）exit 0，报 coverage 与对比度计数", () => {
+test("正例：真源 + 真消费包（零字面色值）exit 0，报 coverage 与对比度计数", () => {
   const { status, out } = run(fixture());
   assert.equal(status, 0, out);
   assert.match(out, /共享源 35 色对\/4 标量\/51 别名自洽/);
-  assert.match(out, /coverage 100%（164\/164）、100%（175\/175）/);
+  assert.match(out, /coverage 100%（200\/200）、100%（181\/181）/);
   assert.match(out, /62\/62 对过 AA/);
 });
 
@@ -128,17 +127,15 @@ test("负例 7：--muted-foreground 调低到对 --background 2.1:1（spec 原�
   assert.match(out, /contrast-below-aa.*light: --muted-foreground on --background = 2\.\d+:1（需 4\.5:1）/);
 });
 
-test("负例 8：消费包字面色值超出 baseline 棘轮（只减不增）→ exit 1", () => {
+test("负例 8：消费包新增字面色值（baseline 已清零，只减不增）→ exit 1", () => {
   const { status, out } = run(
     fixture((read, write) => {
-      const b = JSON.parse(read(BASELINE));
-      // 把 baseline 收紧到当前值以下 = 模拟 1.2 清完后又有人写回字面色值。
-      b.files[FC] = 0;
-      write(BASELINE, JSON.stringify(b, null, 2));
+      // 1.2 清完字面色值后 baseline 为空；任何新写回的字面色值都必须判红。
+      write(FC, `${read(FC)}\n.fc-x { color: #2563eb; }\n`);
     }),
   );
   assert.equal(status, 1, out);
-  assert.match(out, /literal-color packages\/facet-components\/src\/styles\.css:20.*#2563eb/);
+  assert.match(out, /literal-color packages\/facet-components\/src\/styles\.css:\d+.*#2563eb/);
 });
 
 test("负例 9：别名环（--a 指向 --b，--b 指回 --a）判不出值 → exit 1", () => {
