@@ -217,7 +217,7 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
    - **未授权写 403 且业务数据不变**：`viewer` `POST /erp/supply-chain/v1/se/leads` → `403 RBAC_DENIED`（`reason=岗位声明收窄…`），再读线索仍为 `total=1`、无被拒线索；`operator` 同写 → `200 allow`，线索增为 `total=2`（证明不是上游本身坏）。
    - **撤销下一请求即拒，恢复即放行**：撤销 `erp-viewer-get-erp-supply-chain-v1-se-leads` → 下一请求立即 `403`；重新写入同 ID 策略 → 下一请求恢复 `200`。
 6. **附带上线修复**：真实代理实测发现 `executeProxyRequest` 只回传上游响应头，导致入口看不到 `x-rbac-verdict/mode/principal/resource`（文档此前承诺有）；已让代理剥离上游伪造的 `x-rbac-*` 并回填本次裁决头，补 E2E 断言。另验证无凭证 `401 RBAC_IDENTITY_INVALID`、未映射写 `403 RBAC_ROUTE_UNMAPPED`。
-7. **仍待（下一轮）**：把 `viewer/operator/admin` 通用角色换成 ERP 真实业务角色（销售、采购、仓管、财务等）并逐条业务确认；其余 19 份清单仍 shadow，按「先观察再切」逐个复制本试点；宿主 facet/platform 自身路由入清单；生产发布按 `paas-release + fix` 等 cheap-7 恢复。
+7. **仍待**：`viewer/operator/admin` 通用角色保留作兜底，真实业务角色（销售/采购/仓管/财务）已在 6.18 落清单并实证；其余 19 份清单的逐条业务角色确认按「先观察再切」继续；宿主 facet/platform 自身路由入清单；生产发布按 `paas-release + fix` 等 cheap-7 恢复。
 
 ### 6.3 第二/三/四个 enforce 领域：农业 · 餐饮 · 酒店（2026-12-25）
 
@@ -413,3 +413,20 @@ node scripts/rbac-local-stack.mjs down     # 停掉本脚本起的进程
 - **业务鉴权与 RBAC 正交**：ERP 四垂直面另带 `X-ERP-Tenant`/`X-ERP-Staff`/`X-ERP-Customer` 与 `ERP_PAGESET_AUTH`；`juchuang`/`zhengxin`/`zhesi`/`shilun` 带业务 `Authorization: Bearer token1`；`paper-trading` 先直连上游注册登录拿 JWT；`lex` 带 `X-Admin-Token`；`open-data-control` 带 `SCOPE_API_TOKEN`；`wanxing` 用 dummy 上游依赖与 `WANXING_CONSOLE_TOKEN`。
 - **环境注意**：`open-data-control` 必须从临时目录（非仓库目录）启动，避免仓库 `.env.local` 覆盖 `FD_OPEN_DATA_MCP_DATABASE_URL`；`fd-file-service/.venv/bin/python` 软链已重指 `/opt/homebrew/bin/python3.12`（与 paper/lex/wire 同类的本机 venv 修复，不入仓）。
 - **已知边界不变**：`wanxing` 控制台写落库仍缺 Logto 部署者身份；`edu-lti` 真实 IdP launch 缺 JWKS；均如实标注，不是全闭环。
+
+
+### 6.18 ERP 真实业务角色（销售 / 采购 / 仓管 / 财务）与本地隔离实证（2026-12-25）
+
+`rbac/services/erp.json` 在保留 `viewer/operator/admin` 兜底角色的同时，新增四个按业务面收窄的真实角色（不含 `*`，动作全部取自清单自身）：
+
+| 角色 | 动作数 | 范围 |
+| --- | --- | --- |
+| `sales` | 27 | `pagesets-list` + 全部 `/se/` 销售面动作 + 3 个 trade 动作 |
+| `procurement` | 18 | `pagesets-list` + 全部 `/sp/` 采购/供应商协同动作 + 3 个 trade 动作 |
+| `warehouse` | 12 | `pagesets-list` + 全部 `/wh/` 仓储动作 |
+| `finance` | 69 | `pagesets-list` + 全部 `/fi/` 财务动作 |
+
+- **清单校验**：`node scripts/rbac-onboarding.mjs check --service erp` → `actions=154 roles=7 errors=0`；plan 输出 526 条模板（viewer 92 / operator 154 / admin 154 / sales 27 / procurement 18 / warehouse 12 / finance 69）。
+- **运行时隔离实证**：`scripts/rbac-local-stack.mjs` 的 `up`/`verify` 内置 `verifyErpRoles()`，用统一 Facet 3270 的 enforce 策略与真实 ERP 上游逐条打点，实测 `ERP_ROLE_SEPARATION 6/6 passed`：sales 读 SE 200 allow、sales 读 FI 403 deny、finance 读 FI 报表（`?period=2026-12`，`x-erp-staff: finance-1`）200 allow、finance 读 WH 403 deny、warehouse 读 WH（`x-erp-warehouse: wh-1`）200 allow、procurement 读 SP 采购单（`x-erp-supplier: supp-pilot-0001`，脚本自动 seed 已确认供应商档案）200 allow。
+- **正交说明**：上游业务头（`X-ERP-Tenant`/`X-ERP-Staff`/`X-ERP-Warehouse`/`X-ERP-Supplier`/`X-ERP-Customer`）与 RBAC 凭证是两层：RP B AC 缺省拒绝发生在代理层，业务头缺失是上游 `AUTH_REQUIRED`（401）。四角色越面请求均在代理层 403，不触达上游。
+- **边界**：这是本地整套运行栈的 enforce 实证；生产环境尚未发布（cheap-7 NotReady），不能视为线上生效。

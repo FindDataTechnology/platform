@@ -268,3 +268,12 @@
 - 实测：`LOCAL_STACK_VERIFY 18/18 passed`（erp/agriculture/restaurant/hotel/ecommerce/shop-directory/knowledge/juchuang/zhengxin/zhesi/shilun/file-service/open-data-control/edu-lti/wanxing/paper-trading/lex/wire），每个服务均为 viewer 读 allow（enforce）+ viewer 写 403 `RBAC_DENIED` + 无凭证 401；`status` 全部 UP。
 - 新增契约测试 `test/rbac-local-stack.test.mjs`（3 项：enforce 清单不遗漏、端口不冲突、读路径在清单内）；全量单测 93/93、replay 31/31、onboarding 20 服务/1016 动作/0 错。
 - 说明：`zhesi` 的 enforce 清单来自并行会话在工作树的未提交修改，本会话未提交该文件；脚本按清单 `mode=enforce` 动态过滤，干净检出时不会把 shadow 服务假报 ready。`research` 仍 `BLOCKED(needs-environment)`、`acp-chat` 宿主内建强制，两者不在代理栈。
+
+
+## 2026-12-25 第二十二轮：ERP 真实业务角色（销售/采购/仓管/财务）落地
+
+- `rbac/services/erp.json` 新增四个真实业务角色（保留 viewer/operator/admin 兜底）：`sales` 27（SE 销售面 + trade）、`procurement` 18（SP 采购/供应商协同 + trade）、`warehouse` 12（WH 仓储面）、`finance` 69（FI 财务面）；全部动作取自清单，不含 `*`，按业务面互不越界。
+- `scripts/rbac-local-stack.mjs`：补 `ERP_PAGESET_AUTH`（fi/wh/sp 页面集授权）、`ERP_FINANCE_STAFF`、已确认供应商档案 seed，新增 `verifyErpRoles()` 六用例并接入 `up`/`verify`。
+- 实测：`node scripts/rbac-local-stack.mjs up` → `LOCAL_STACK_VERIFY 18/18 passed`、`ERP_ROLE_SEPARATION 6/6 passed`（sales 读 SE 200 / 越面读 FI 403；finance 读 FI 200 / 越面读 WH 403；warehouse 读 WH 200；procurement 读 SP 200，均 enforce）。
+- 测试与校验：`test/rbac-local-stack.test.mjs` 新增 ERP 业务角色清单/隔离断言；`node --test test/rbac-*.test.mjs test/team-rbac-build.test.mjs test/team-rbac-routes.test.mjs` 94/94；`node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata` 20 服务/1016 动作/0 错（erp roles=7）；`node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml` v22 通过。
+- 文档：`docs/rbac-service-onboarding.md` 补 6.18 并更新 6.2「仍待」；`docs/fix-log.md` 加一行；蓝图 `us-rbac-erp-business-roles`（status ready）+ history v22。

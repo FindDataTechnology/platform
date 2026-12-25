@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 21
+version: 22
 updated: 2026-12-25
 
 vision: >-
@@ -695,6 +695,20 @@ user_stories:
         when: 落库 670 条角色策略并走 shadow → enforce
         then: "enforce viewer GET plans 200、viewer POST contact 403 且 contact_messages 无 ENF-BLK、operator POST 202 落 ENF-OK、无凭证 401、撤销即拒/恢复即放行"
 
+  - id: us-rbac-erp-business-roles
+    title: ERP 真实业务角色（销售/采购/仓管/财务）按面收窄并本地实证
+    as_a: r-owner
+    i_want: 把 ERP 通用角色换成销售/采购/仓管/财务四个真实业务角色，并在本地整套运行栈逐条验证越面被拒
+    so_that: 各业务面最小授权可落地，后续接入领域按同一角色建模方式复制
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: rbac/services/erp.json 与本地整套运行栈（scripts/rbac-local-stack.mjs）
+        when: check --service erp 并执行 up/verify（含 verifyErpRoles 六用例）
+        then: "清单 actions=154 roles=7 errors=0；LOCAL_STACK_VERIFY 18/18 passed 且 ERP_ROLE_SEPARATION 6/6 passed（sales/finance/warehouse/procurement 各自面内 allow、越面 403）"
+
 history:
   - version: 1
     date: 2026-12-18
@@ -759,3 +773,6 @@ history:
   - version: 21
     date: 2026-12-25
     note: 新增本地整套运行栈 scripts/rbac-local-stack.mjs（up/verify/status/down）+ test/rbac-local-stack.test.mjs：一条命令起独立 Facet 3270 + 15 个真实上游 + 18 个 enforce 代理（3250–3267），隔离测试数据，逐服务三实证，本机实测 18/18 passed；单测 93/93。已知边界与生产未发布状态不变。
+  - version: 22
+    date: 2026-12-25
+    note: ERP 真实业务角色落地（fix 车道）：rbac/services/erp.json 新增 sales(27)/procurement(18)/warehouse(12)/finance(69)，保留 viewer/operator/admin 兜底；scripts/rbac-local-stack.mjs 补 ERP 页面集/财务人员/供应商档案与 verifyErpRoles() 六用例；实测 LOCAL_STACK_VERIFY 18/18 passed + ERP_ROLE_SEPARATION 6/6 passed，单测 94/94，onboarding erp 154 动作/7 角色/0 错。生产仍未发布（cheap-7 NotReady）。

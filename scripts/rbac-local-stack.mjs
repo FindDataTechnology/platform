@@ -48,7 +48,11 @@ function upstreamDefs() {
       "agriculture.entry": ["agri.read"],
       "restaurant.ops": ["restaurant.read"],
       "hotel.ops": ["hotel.read"],
+      "supply-chain.fi": ["finance.read"],
+      "supply-chain.wh": ["inventory.read"],
+      "supply-chain.sp": ["po.read", "po.accept", "delivery.feedback", "statement.read", "invoice.upload"],
     }),
+    ERP_FINANCE_STAFF: JSON.stringify({ read: ["finance-1"], write: ["finance-1"], confirm: ["finance-1"] }),
   };
   return [
     {
@@ -314,6 +318,12 @@ function prepData() {
     status: "confirmed", requested_by: "local-stack", decided_by: "owner",
   };
   fs.appendFileSync(p(STACK, "erp-data/masterdata-pilot_tenant.jsonl"), JSON.stringify(custEvent) + "\n");
+  const suppEvent = {
+    schema: "erp.master.v1", event: "create", request_id: "local-pilot-supp-req", entity_id: "supp-pilot-0001",
+    kind: "supplier", tenant_id: "pilot_tenant", payload: { code: "LOCAL-SUPP-1", name: "Local Pilot Supplier" },
+    status: "confirmed", requested_by: "local-stack", decided_by: "owner",
+  };
+  fs.appendFileSync(p(STACK, "erp-data/masterdata-pilot_tenant.jsonl"), JSON.stringify(suppEvent) + "\n");
   // open-data：复用已迁移并 seed 过 TEST_IND 的 SQLite 文件
   const odSrc = "/tmp/open-data-rbac/od.db";
   if (fs.existsSync(odSrc)) {
@@ -411,6 +421,35 @@ async function paperJwt() {
   return d.access_token;
 }
 
+// ERP 真实业务角色隔离实证（us-rbac-erp-business-roles）：
+// 销售/采购/仓管/财务按业务面授予，跨面读被同一裁决点拒。
+async function verifyErpRoles() {
+  const base = "http://127.0.0.1:3250";
+  const tenant = { "x-erp-tenant": "pilot_tenant" };
+  const cases = [
+    { role: "sales", name: "sales 读 SE 工作台", path: "/erp/supply-chain/v1/se/workspace", headers: { ...tenant, "x-erp-staff": "staff-1" }, expect: "allow" },
+    { role: "sales", name: "sales 读 FI 报表（越面应拒）", path: "/erp/supply-chain/v1/fi/reports/balance-sheet", headers: { ...tenant, "x-erp-staff": "staff-1" }, expect: "deny" },
+    { role: "finance", name: "finance 读 FI 报表", path: "/erp/supply-chain/v1/fi/reports/balance-sheet?period=2026-12", headers: { ...tenant, "x-erp-staff": "finance-1" }, expect: "allow" },
+    { role: "finance", name: "finance 读 WH 收料单（越面应拒）", path: "/erp/supply-chain/v1/wh/receipts", headers: { ...tenant, "x-erp-staff": "finance-1" }, expect: "deny" },
+    { role: "warehouse", name: "warehouse 读 WH 收料单", path: "/erp/supply-chain/v1/wh/receipts", headers: { ...tenant, "x-erp-warehouse": "wh-1" }, expect: "allow" },
+    { role: "procurement", name: "procurement 读 SP 采购单", path: "/erp/supply-chain/v1/sp/purchase-orders", headers: { ...tenant, "x-erp-supplier": "supp-pilot-0001" }, expect: "allow" },
+  ];
+  const rows = [];
+  let pass = 0, fail = 0;
+  for (const c of cases) {
+    const tok = sign("erp", c.role);
+    const res = await fetch(base + c.path, { headers: { ...c.headers, "x-rbac-identity": tok }, redirect: "manual" });
+    const text = await res.text();
+    const verdict = res.headers.get("x-rbac-verdict");
+    let ok;
+    if (c.expect === "allow") ok = res.status >= 200 && res.status < 300 && verdict === "allow";
+    else ok = res.status === 403 && /"code":"RBAC_DENIED"/.test(text);
+    rows.push({ name: c.name, ok, detail: `status=${res.status} verdict=${verdict}` + (ok ? "" : ` body=${text.slice(0, 120)}`) });
+    if (ok) pass++; else fail++;
+  }
+  return { rows, pass, fail };
+}
+
 async function verify({ verbose = true } = {}) {
   const jwt = await paperJwt();
   const rows = [];
@@ -502,12 +541,20 @@ async function cmdUp() {
   log("proxy", `✓ rbac-proxy fleet 就绪 ${proxyOk}/${active.length}（enforce）`);
   saveState({ pids, startedAt: new Date().toISOString(), facet: FACET_URL, proxies: active.map((s) => ({ service: s.service, port: s.port, upstream: s.upstream })) });
   const v = await verify();
-  if (v.fail > 0) process.exitCode = 1;
+  const erpRoles = await verifyErpRoles();
+  console.log("\nERP 业务角色隔离：");
+  for (const r of erpRoles.rows) console.log(`  ${r.ok ? "PASS" : "FAIL"}  ${r.name}  ${r.detail}`);
+  console.log(`ERP_ROLE_SEPARATION ${erpRoles.pass}/${erpRoles.rows.length} passed`);
+  if (v.fail > 0 || erpRoles.fail > 0) process.exitCode = 1;
 }
 
 async function cmdVerify() {
   const v = await verify();
-  if (v.fail > 0) process.exitCode = 1;
+  const erpRoles = await verifyErpRoles();
+  console.log("\nERP 业务角色隔离：");
+  for (const r of erpRoles.rows) console.log(`  ${r.ok ? "PASS" : "FAIL"}  ${r.name}  ${r.detail}`);
+  console.log(`ERP_ROLE_SEPARATION ${erpRoles.pass}/${erpRoles.rows.length} passed`);
+  if (v.fail > 0 || erpRoles.fail > 0) process.exitCode = 1;
 }
 
 async function cmdStatus() {

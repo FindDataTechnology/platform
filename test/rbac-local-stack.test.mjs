@@ -43,3 +43,35 @@ test("每个服务的授权读路径都是本服务清单里的 GET 动作", () 
     assert.ok(hit, `${s.service} 的 verify 读路径 ${pathname} 不在清单 GET 动作里`);
   }
 });
+
+
+test("ERP 清单具备销售/采购/仓管/财务四个真实业务角色且按业务面隔离", () => {
+  const m = JSON.parse(fs.readFileSync(path.join(ROOT, "rbac/services/erp.json"), "utf8"));
+  const names = new Set(m.actions.map((a) => a.name));
+  const roles = new Map(m.roles.map((r) => [r.id, r]));
+  const surface = {
+    sales: /-erp-supply-chain-v1-(se|trade)-/,
+    procurement: /-erp-supply-chain-v1-(sp|trade)-/,
+    warehouse: /-erp-supply-chain-v1-wh-/,
+    finance: /-erp-supply-chain-v1-fi-/,
+  };
+  for (const [id, rx] of Object.entries(surface)) {
+    const role = roles.get(id);
+    assert.ok(role, `ERP 清单缺少业务角色 ${id}`);
+    assert.ok(role.actions.length > 0, `${id} 无动作`);
+    assert.ok(!role.actions.includes("*"), `${id} 不允许通配 *`);
+    for (const a of role.actions) {
+      assert.ok(names.has(a), `${id} 引用了清单里不存在的动作 ${a}`);
+      if (a !== "pagesets-list") assert.match(a, rx, `${id} 越面引用了 ${a}`);
+    }
+    // 每个业务面都同时含读和写动作（不是只读别名）
+    const kinds = new Set(role.actions.map((a) => m.actions.find((x) => x.name === a).kind));
+    assert.ok(kinds.has("read") && [...kinds].some((k) => k !== "read"), `${id} 应同时有读与写动作`);
+  }
+  // 四个角色不得互相包含对方的专属面动作
+  const surfaceOnly = (id, prefix) => roles.get(id).actions.filter((a) => a.includes(prefix));
+  assert.equal(surfaceOnly("sales", "-fi-").length, 0);
+  assert.equal(surfaceOnly("finance", "-se-").length, 0);
+  assert.equal(surfaceOnly("warehouse", "-fi-").length, 0);
+  assert.equal(surfaceOnly("procurement", "-wh-").length, 0);
+});
