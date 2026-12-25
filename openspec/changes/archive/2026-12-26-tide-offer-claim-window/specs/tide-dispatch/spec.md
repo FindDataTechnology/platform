@@ -1,5 +1,9 @@
 # tide-dispatch delta
 
+## Purpose
+
+gate-snapshot-pin-discipline 的 review-verify 卡连续 **9 次**派发全部报 budget=ledger_contended，但台账零活跃 claim、写锁 20ms 内可得——「竞争」是谎报。
+
 ## ADDED Requirements
 
 ### Requirement: claim refusal names its real cause
