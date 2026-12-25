@@ -2,14 +2,14 @@
   "$schema": "https://ui.shadcn.com/schema/registry.json",
   "name": "facet-components",
   "homepage": "https://github.com/FindDataTechnology/paas/tree/main/packages/facet-components",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "items": [
     {
       "name": "facet-theme",
       "type": "registry:theme",
       "title": "Facet theme variables",
       "description": "The appearance contract: every --fc-* CSS variable declared on :root, semantic layer and component layer, in one stylesheet.",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "dependencies": [],
       "registryDependencies": [],
       "capabilityIds": [],
@@ -280,7 +280,7 @@
       "type": "registry:lib",
       "title": "Facet internal primitives",
       "description": "Shared internals the paradigm components import: button, icons, dom helpers, focus/portal interaction, motion and shared types.",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "dependencies": [],
       "registryDependencies": [
         "facet-theme"
@@ -335,7 +335,7 @@
       "type": "registry:ui",
       "title": "DataTable",
       "description": "List table with columns, pagination, sorting, selection, row/bulk actions and fixed-height virtualisation.",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "dependencies": [],
       "registryDependencies": [
         "facet-theme",
@@ -415,7 +415,7 @@
       "type": "registry:ui",
       "title": "MasterDetail",
       "description": "List + detail pane (side-by-side or drawer) with deep links, CRUD dialogs and keyboard shortcuts.",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "dependencies": [
         "@base-ui/react/dialog"
       ],
@@ -468,7 +468,7 @@
       "type": "registry:ui",
       "title": "FormDialog",
       "description": "Modal form: declarative fields, validation, async checks, pending and server-error states.",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "dependencies": [
         "@base-ui/react/dialog"
       ],
@@ -551,7 +551,7 @@
       "type": "registry:ui",
       "title": "FilterBar",
       "description": "Filter chrome with six control types, removable pills, advanced section and URL sync.",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "dependencies": [
         "@base-ui/react/combobox",
         "@base-ui/react/select"
@@ -617,7 +617,7 @@
       "type": "registry:ui",
       "title": "DashboardGrid",
       "description": "Responsive widget grid with spans, refresh cadence, drag reorder and a period selector.",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "dependencies": [],
       "registryDependencies": [
         "facet-theme",
@@ -691,7 +691,7 @@
       "type": "registry:ui",
       "title": "UI states",
       "description": "Empty, loading, error, confirm dialog, action menu and bulk action bar — the six states every list page hand-writes.",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "dependencies": [
         "@base-ui/react/dialog",
         "@base-ui/react/menu"
@@ -782,7 +782,7 @@
       "type": "registry:lib",
       "title": "Data hooks",
       "description": "useResource, useServerTable and useFilterSync with cache dedupe, SWR, retry/backoff and URL codec.",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "dependencies": [],
       "registryDependencies": [
         "facet-theme"
@@ -824,7 +824,7 @@
       "type": "registry:lib",
       "title": "TanStack Query adapter",
       "description": "Optional bindings so a TanStack host gets useResource's exact API without this package depending on TanStack.",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "dependencies": [],
       "registryDependencies": [
         "facet-theme",

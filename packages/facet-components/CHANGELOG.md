@@ -4,6 +4,15 @@ All notable changes to `@finddatatechnology/facet-components` are documented
 here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] — 2026-12-25
+
+### Fixed
+
+- **Runtime version header/constant** — `src/index.ts` now reports `1.1.1`
+  (previously stale `1.0.0`), matching `package.json`. Contract metadata,
+  schemas, guides, registry, `llms.txt` and `SKILL.md` are synchronized to
+  `1.1.1`; no component API or contract shape changed.
+
 ## [1.1.0] — 2026-12-25
 
 ### Changed

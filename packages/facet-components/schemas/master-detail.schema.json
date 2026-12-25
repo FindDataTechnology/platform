@@ -3,7 +3,7 @@
   "$id": "https://facet.finddata.technology/schemas/master-detail.schema.json",
   "title": "MasterDetail",
   "description": "List-plus-detail paradigm: a DataTable on the left, a detail pane (side by side ≥ breakpoint, drawer below it) on the right, with create/edit dialogs and delete confirmation wired in. The component owns no data fetching — rows come from a data hook (useResource/useServerTable) and CRUD goes through host handlers (onCreate/onUpdate/onDelete), never through config keys.",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "type": "object",
   "properties": {
     "list": {

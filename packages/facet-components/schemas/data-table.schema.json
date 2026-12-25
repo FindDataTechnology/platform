@@ -3,7 +3,7 @@
   "$id": "https://facet.finddata.technology/schemas/data-table.schema.json",
   "title": "DataTable",
   "description": "Paradigm list table: columns, optional pagination/sorting, row and bulk actions, virtualisation. Column `accessor` names a row field; functions are never part of a config. The component owns no data fetching — rows arrive through the `data` prop, driven by a data hook (useResource/useServerTable).",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "type": "object",
   "properties": {
     "columns": {

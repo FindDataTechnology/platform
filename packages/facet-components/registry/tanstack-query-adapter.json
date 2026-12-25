@@ -4,7 +4,7 @@
   "type": "registry:lib",
   "title": "TanStack Query adapter",
   "description": "Optional bindings so a TanStack host gets useResource's exact API without this package depending on TanStack.",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "dependencies": [],
   "registryDependencies": [
     "facet-theme",

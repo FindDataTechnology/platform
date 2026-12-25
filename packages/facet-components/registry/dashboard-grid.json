@@ -4,7 +4,7 @@
   "type": "registry:ui",
   "title": "DashboardGrid",
   "description": "Responsive widget grid with spans, refresh cadence, drag reorder and a period selector.",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "dependencies": [],
   "registryDependencies": [
     "facet-theme",

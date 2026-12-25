@@ -52,7 +52,7 @@
     "tiny-control": 2
   },
   "web/src/components/Sidebar.tsx": {
-    "tiny-control": 6
+    "tiny-control": 3
   },
   "web/src/components/TaskCard.tsx": {
     "side-tab-border": 1,
@@ -86,9 +86,6 @@
     "tiny-control": 2
   },
   "web/src/components/chat-kit/UserTurn.tsx": {
-    "tiny-control": 1
-  },
-  "web/src/components/clusters/ClusterComposerModal.tsx": {
     "tiny-control": 1
   },
   "web/src/components/domain/DomainSolutionView.tsx": {

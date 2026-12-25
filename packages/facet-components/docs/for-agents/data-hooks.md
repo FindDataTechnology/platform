@@ -1,6 +1,6 @@
 ---
 id: data-hooks
-version: 1.1.0
+version: 1.1.1
 capabilities:
   can:
     - fetch a collection with 30s SWR, request dedupe and 1s/2s/4s retry backoff

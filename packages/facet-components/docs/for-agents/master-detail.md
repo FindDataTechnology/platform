@@ -1,6 +1,6 @@
 ---
 id: master-detail
-version: 1.1.0
+version: 1.1.1
 capabilities:
   can:
     - place a detail pane beside the list above a breakpoint and in a drawer below it

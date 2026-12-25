@@ -1,6 +1,6 @@
 {
   "name": "@finddatatechnology/facet-components",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Paradigm components for work surfaces: DataTable, MasterDetail, FormDialog, FilterBar, KPIRow, DashboardGrid, UI states and three zero-dependency data hooks. One runtime dependency (@base-ui/react) for accessible interaction primitives, CSS-variable theming, agent-readable contracts.",
   "type": "module",
   "license": "MIT",
