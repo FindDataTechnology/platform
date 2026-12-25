@@ -26,7 +26,7 @@ import { resolveCapabilitySet } from "../../packages/facet-kernel/src/capability
 import { resolveCapabilityProfile } from "../../packages/facet-kernel/src/capability-profile.js";
 import { createWorkEngine, createSessionHarnessExecutor, workError } from "../../packages/facet-kernel/src/work.js";
 import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
-import { createStewardDutyExecutor } from "./work-duty-executor.mjs";
+import { createStewardDutyExecutor, STEWARD_DUTY_CAPABILITY } from "./work-duty-executor.mjs";
 import {
   defaultPacksDir,
   loadProfileRef,
@@ -260,10 +260,12 @@ const openSession = deps.openSession ?? ((task) => {
           acp: deps.acp ?? null,
         });
       });
-      // In fleet mode the harness executor advertises the node's capabilities:
-      // a task requiring `windows` must find an executor on this node, or the
-      // capability gate would have already sent it elsewhere.
-      executors.push(createSessionHarnessExecutor({ name: "harness", capabilities, openSession }));
+      // The duty executor owns the steward-duty capability; a generic harness
+      // executor must never advertise it, or name-ascending registry match
+      // ("harness" < "steward-duty") steals duty cards on a node started with
+      // `--capabilities steward-duty`.
+      const genericCapabilities = capabilities.filter((cap) => cap !== STEWARD_DUTY_CAPABILITY);
+      executors.push(createSessionHarnessExecutor({ name: "harness", capabilities: genericCapabilities, openSession }));
       // The duty executor sits BESIDE the plain one and ships by default:
       // a card requiring capabilities=["steward-duty"] only matches this one,
       // while a plain card (no capability requirement) matches both and keeps

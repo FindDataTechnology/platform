@@ -1221,7 +1221,9 @@ test("facet work CLI e2e: a duty card through facet.js opens a pack+role ACP ses
     const decl = runCli(["work", "declare", "--card", JSON.stringify(dutyCard("duty-e2e", { cwd: root, pack })), "--now", T0_ISO], { env });
     assert.equal(decl.code, 0, decl.stderr);
 
-    const run = runCli(["work", "run-now", "duty-e2e", "--json", "--now", iso(T0 + MIN)], { env });
+    // The fleet duty node declares `--capabilities steward-duty`; the plain
+    // "harness" executor must still not steal the duty card by name ordering.
+    const run = runCli(["work", "run-now", "duty-e2e", "--json", "--now", iso(T0 + MIN), "--capabilities", "steward-duty"], { env });
     assert.equal(run.code, 0, run.stderr);
     const ran = lastJson(run.stdout);
     assert.equal(ran.ok, true);
