@@ -7,5 +7,5 @@
 - [ ] 2.1 `CONTEXT.md` 萬星词条 + `web/public/domains.json` / `facet/web/public/domains.json` 的 wanxing 定位字段同步
   - 验证：`node scripts/check-domain-access.mjs`、`node --test scripts/test-wanxing-runtime-stories.mjs`、`node scripts/check-domains-no-private-paths.mjs`
 - [ ] 2.2 跨仓 `fd-wanxing`：`PRODUCT.md` 的 Product Purpose / Positioning 同步（隔离 worktree `fd-wanxing-wanxing-cloud-infra-wt`）
-- [ ] 3.1 影响报告落 `notes/blueprint-impact.md`（`node scripts/tide-blueprint.mjs triage --from origin/main --to HEAD` 实跑输出）
+- [x] 3.1 影响报告落 `notes/blueprint-impact.md`（`node scripts/tide-blueprint.mjs triage --from origin/main --to HEAD` 实跑输出：档位 A 增补 · requiresChange no；+5 ~0 -0）
 - [ ] 3.2 `openspec validate wanxing-ai-native-cloud-infra --strict` 与 `node scripts/check-product-blueprint.mjs changes --strict` 通过（不新增红）
