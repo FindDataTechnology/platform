@@ -22,6 +22,7 @@ import { verifyEmbedToken } from "../server/session.js";
 import { healthIdentity } from "../server/logto-auth.js";
 import { meetingCapability } from "../server/meeting-capability.js";
 import { applySpaHeaders, SHELL_CACHE_CONTROL } from "../lib/spa-static-headers.js";
+import { sendDomainsCatalog } from "../lib/domains-catalog.js";
 import { kernelSummary } from "../lib/substrate-kernel.js";
 import { getPublicProjection, listPublicProjections, publicationEnabled } from "../knowledge-publication.js";
 const sessionHelpers = { verifyEmbedToken };
@@ -453,6 +454,12 @@ registerPublicArtifactFace(app, {
 // request, including the bundle itself, straight to the hosted Logto page, so
 // the product's own login surface is unreachable on a hosted deployment.
 const WEB_DIST = path.join(REPO, "web", "dist");
+// Domain solution catalog: the hosted gateway serves the SPA itself, so the
+// runtime-mounted catalog must be wired here too (before express.static) or
+// /domains.json would keep serving the image-baked copy.
+app.get("/domains.json", (_req, res) => {
+  sendDomainsCatalog(res, { fallbackFile: path.join(WEB_DIST, "domains.json") });
+});
 // Cache posture (openspec: harden-spa-shell-resilience): the shell always
 // revalidates, content-hashed build output lives forever — one leaf module
 // owns the rule so the single-process server cannot drift from it.
