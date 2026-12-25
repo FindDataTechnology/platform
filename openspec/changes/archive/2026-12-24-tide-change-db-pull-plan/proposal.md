@@ -5,6 +5,10 @@ lane: deep
 
 # Proposal: tide-change-db-pull-plan
 
+## Stories
+
+- `us-tide-change-db-first`：change 存在/阶段/契约以 PG changes 表为准，pull-plan 由 PG phase+卡面派生、去掉 change-level mode。
+
 ## Why（2026-12-24，P4 上线补尾）
 
 `tide-change-db-first` 1.1（changes 表 + 回填）与 1.2（PG→openspec 渲染器）已合入 main，
