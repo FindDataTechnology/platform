@@ -1,5 +1,9 @@
 # facet-pack-slim-no-board delta
 
+## Purpose
+
+用户 12-20 05:4x： > 「facet 的包为什么会那么大，facet 的插件应该是和用户绑定的啊，他只要有核心的组件就行啊，不可能那么大的体积。 > 在我的设想里面这个智能体和 facet 还有 platform 他们本质上不是一个东西啊，而且他们各有保障的东西都不一样。」
+
 ## ADDED Requirements
 
 ### Requirement: facet npm 包默认只含核心组件，不内嵌平台 board 与 SPA
