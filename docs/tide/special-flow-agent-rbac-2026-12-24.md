@@ -325,3 +325,15 @@ FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up
 
 - 文档：`docs/rbac-service-onboarding.md` 6.21 + 6.17/6.2 更新；蓝图 `agent-rbac.yaml` v27 新增 `us-rbac-business-roles-all-domains`、`us-rbac-research-enforce`；`docs/fix-log.md` 加一行。
 - 边界：研究 façade 为本地试点上游（读 DAAS 副本，不改原库）；生产镜像仍为 `sha-9682109`，本轮随下次发布生效。
+
+
+## 2026-12-25 第二十八轮：zhesi 切 enforce（19 个外部服务全部 enforce）
+
+- `rbac/services/zhesi.json` 从 shadow 切 enforce，`identity.require=true`（业务 Bearer `token1` 仍由上游校验，两层正交）。
+- `scripts/rbac-local-stack.mjs` 新增 `verifyZhesiRoles()`（6 用例）接入 `up`/`verify`：
+  - debater 读 `/api/v1/cards/annals` 200 allow；debater `POST /api/v1/grants` 403 `RBAC_DENIED`；
+  - grant_operator `POST /api/v1/grants` 201 allow；grant_operator `POST /api/v1/synthesis/detect-tensions` 403 `RBAC_DENIED`；
+  - synthesis_editor `POST /api/v1/synthesis/detect-tensions` 200 allow；synthesis_editor `POST /api/v1/grants` 403 `RBAC_DENIED`。
+- 实测：`LOCAL_STACK_VERIFY 19/19 passed`、`ZHESI_ROLE_SEPARATION 6/6 passed`、`RBAC_ONBOARDING_CHECK OK services=21 actions=1672 errors=0`。19 个外部服务清单全部 enforce。
+- 文档：`docs/rbac-service-onboarding.md` 6.22 + 6.6 表 + 6.17；蓝图 `agent-rbac.yaml` v28 新增 `us-rbac-zhesi-enforce`；`docs/fix-log.md` 加一行。
+- 边界：生产仍为 `sha-9682109`（cheap-7 当前 NotReady，platform Pending），本轮随下次发布生效。

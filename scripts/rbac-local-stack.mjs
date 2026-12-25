@@ -536,6 +536,55 @@ async function verifyResearchRoles() {
   return { rows, pass, fail };
 }
 
+// zhesi 业务角色隔离实证（真实 fd-zhesi + 业务 Bearer token1）：
+// debater 只做辩论动作（不可授 grants）；grant_operator 可授 grants 但不可综合；
+// synthesis_editor 可综合检测但不可授 grants。
+async function verifyZhesiRoles() {
+  const base = "http://127.0.0.1:3259";
+  const json = { "content-type": "application/json", authorization: "Bearer token1" };
+  const call = (role, method, p, body) =>
+    fetch(base + p, { method, headers: { ...json, ...(body ? json : {}), "x-rbac-identity": sign("zhesi", role) }, body: body ? JSON.stringify(body) : undefined, redirect: "manual" });
+  const rows = [];
+  let pass = 0, fail = 0;
+  const check = async (name, fn) => {
+    let ok = false, detail = "";
+    try { const r = await fn(); ok = Boolean(r.ok); detail = r.detail; } catch (e) { detail = `ERR ${e.message}`; }
+    rows.push({ name, ok, detail });
+    if (ok) pass++; else fail++;
+  };
+  await check("zhesi debater 读卡片史（allow）", async () => {
+    const r = await call("debater", "GET", "/api/v1/cards/annals");
+    const b = await r.json();
+    return { ok: r.status === 200 && r.headers.get("x-rbac-verdict") === "allow" && Array.isArray(b.results), detail: `status=${r.status} verdict=${r.headers.get("x-rbac-verdict")}` };
+  });
+  await check("zhesi debater 授 grants（越面应拒）", async () => {
+    const r = await call("debater", "POST", "/api/v1/grants", { consumer: `deny-debater-${Date.now()}`, card_kinds: ["stance"] });
+    const t = await r.text();
+    return { ok: r.status === 403 && /"code":"RBAC_DENIED"/.test(t), detail: `status=${r.status} verdict=${r.headers.get("x-rbac-verdict")}` };
+  });
+  await check("zhesi grant_operator 授 grants（allow 201）", async () => {
+    const r = await call("grant_operator", "POST", "/api/v1/grants", { consumer: `pilot-consumer-${Date.now()}`, card_kinds: ["stance"] });
+    const b = await r.json();
+    return { ok: r.status === 201 && r.headers.get("x-rbac-verdict") === "allow" && Boolean(b.id || b.grant || b.consumer), detail: `status=${r.status} verdict=${r.headers.get("x-rbac-verdict")}` };
+  });
+  await check("zhesi grant_operator 综合检测（越面应拒）", async () => {
+    const r = await call("grant_operator", "POST", "/api/v1/synthesis/detect-tensions");
+    const t = await r.text();
+    return { ok: r.status === 403 && /"code":"RBAC_DENIED"/.test(t), detail: `status=${r.status} verdict=${r.headers.get("x-rbac-verdict")}` };
+  });
+  await check("zhesi synthesis_editor 综合检测（allow 200）", async () => {
+    const r = await call("synthesis_editor", "POST", "/api/v1/synthesis/detect-tensions");
+    const b = await r.json();
+    return { ok: r.status === 200 && r.headers.get("x-rbac-verdict") === "allow" && Array.isArray(b.tensions || b.results || b.candidates), detail: `status=${r.status} verdict=${r.headers.get("x-rbac-verdict")}` };
+  });
+  await check("zhesi synthesis_editor 授 grants（越面应拒）", async () => {
+    const r = await call("synthesis_editor", "POST", "/api/v1/grants", { consumer: `deny-syn-${Date.now()}`, card_kinds: ["stance"] });
+    const t = await r.text();
+    return { ok: r.status === 403 && /"code":"RBAC_DENIED"/.test(t), detail: `status=${r.status} verdict=${r.headers.get("x-rbac-verdict")}` };
+  });
+  return { rows, pass, fail };
+}
+
 async function verify({ verbose = true } = {}) {
   const jwt = await paperJwt();
   const rows = [];
@@ -635,7 +684,11 @@ async function cmdUp() {
   console.log("\nRESEARCH 业务角色隔离：");
   for (const r of researchRoles.rows) console.log(`  ${r.ok ? "PASS" : "FAIL"}  ${r.name}  ${r.detail}`);
   console.log(`RESEARCH_ROLE_SEPARATION ${researchRoles.pass}/${researchRoles.rows.length} passed`);
-  if (v.fail > 0 || erpRoles.fail > 0 || researchRoles.fail > 0) process.exitCode = 1;
+  const zhesiRoles = await verifyZhesiRoles();
+  console.log("\nZHESI 业务角色隔离：");
+  for (const r of zhesiRoles.rows) console.log(`  ${r.ok ? "PASS" : "FAIL"}  ${r.name}  ${r.detail}`);
+  console.log(`ZHESI_ROLE_SEPARATION ${zhesiRoles.pass}/${zhesiRoles.rows.length} passed`);
+  if (v.fail > 0 || erpRoles.fail > 0 || researchRoles.fail > 0 || zhesiRoles.fail > 0) process.exitCode = 1;
 }
 
 async function cmdVerify() {
@@ -648,7 +701,11 @@ async function cmdVerify() {
   console.log("\nRESEARCH 业务角色隔离：");
   for (const r of researchRoles.rows) console.log(`  ${r.ok ? "PASS" : "FAIL"}  ${r.name}  ${r.detail}`);
   console.log(`RESEARCH_ROLE_SEPARATION ${researchRoles.pass}/${researchRoles.rows.length} passed`);
-  if (v.fail > 0 || erpRoles.fail > 0 || researchRoles.fail > 0) process.exitCode = 1;
+  const zhesiRoles = await verifyZhesiRoles();
+  console.log("\nZHESI 业务角色隔离：");
+  for (const r of zhesiRoles.rows) console.log(`  ${r.ok ? "PASS" : "FAIL"}  ${r.name}  ${r.detail}`);
+  console.log(`ZHESI_ROLE_SEPARATION ${zhesiRoles.pass}/${zhesiRoles.rows.length} passed`);
+  if (v.fail > 0 || erpRoles.fail > 0 || researchRoles.fail > 0 || zhesiRoles.fail > 0) process.exitCode = 1;
 }
 
 async function cmdStatus() {
