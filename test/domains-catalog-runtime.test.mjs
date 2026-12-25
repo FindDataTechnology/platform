@@ -88,6 +88,15 @@ test("GET /domains.json serves mounted file and picks up an in-place edit withou
   }
 });
 
+test("hosted gateway wires runtime /domains.json before express.static", () => {
+  const src = fs.readFileSync(new URL("../gateway/index.js", import.meta.url), "utf8");
+  const routeAt = src.indexOf('app.get("/domains.json"');
+  const staticAt = src.indexOf("app.use(express.static(WEB_DIST");
+  assert.ok(routeAt > 0, "/domains.json route must exist in gateway/index.js");
+  assert.ok(staticAt > routeAt, "/domains.json route must be registered before express.static(WEB_DIST)");
+  assert.match(src, /sendDomainsCatalog\(res, \{ fallbackFile: path\.join\(WEB_DIST, "domains\.json"\) \}\)/);
+});
+
 test("facet /api/solutions re-reads the mounted catalog per request", async () => {
   const dir = tmpdir();
   const webDist = path.join(dir, "dist");
