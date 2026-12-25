@@ -88,6 +88,7 @@ export function TopicSubscriptionsPanel({
   const [windowSeconds, setWindowSeconds] = useState("3600");
   const [instructions, setInstructions] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TopicSubscription | null>(null);
 
   useEffect(() => {
@@ -106,7 +107,31 @@ export function TopicSubscriptionsPanel({
     setSources((prev) => (prev.includes(key) ? prev.filter((x) => x !== key) : [...prev, key]));
   };
 
-  const createSubscription = async () => {
+  const resetForm = () => {
+    setEditingId(null);
+    setName("");
+    setKeywords("");
+    setInstructions("");
+    setMode("triage");
+    setSources(["inbound", "agent"]);
+    setBatchSize("10");
+    setWindowSeconds("3600");
+  };
+
+  const startEdit = (sub: TopicSubscription) => {
+    setEditingId(sub.id);
+    setTargetRef(sub.targetRef);
+    setName(sub.name);
+    setMode(sub.mode);
+    setSources((sub.sources || []).filter((s): s is SourceKey => SOURCE_KEYS.includes(s as SourceKey)));
+    setKeywords((sub.keywords ?? []).join(", "));
+    setBatchSize(String(sub.batchSize || 10));
+    setWindowSeconds(String(sub.windowSeconds || 3600));
+    setInstructions(sub.instructions ?? "");
+    onNote(null);
+  };
+
+  const submitSubscription = async () => {
     if (!targetRef) {
       onNote({ kind: "err", text: t("zhiyu.topics.panel.subs.noAgent") });
       return;
@@ -115,25 +140,41 @@ export function TopicSubscriptionsPanel({
       onNote({ kind: "err", text: t("zhiyu.topics.panel.subs.sourcesRequired") });
       return;
     }
-    setBusy("create");
+    setBusy(editingId ? "save" : "create");
     onNote(null);
     try {
-      await jcall("POST", `/api/zhiyu/topics/${encodeURIComponent(roomId)}/subscriptions`, {
-        name: name.trim() || undefined,
-        targetRef,
-        mode,
-        sources,
-        ...(keywords.trim() ? { keywords: keywords.trim() } : {}),
-        ...(mode === "digest"
-          ? { batchSize: Number(batchSize) || 10, windowSeconds: Number(windowSeconds) || 3600 }
-          : {}),
-        instructions: instructions.trim() || undefined,
-      });
-      setName("");
-      setKeywords("");
-      setInstructions("");
-      await onReload();
-      onNote({ kind: "ok", text: t("zhiyu.topics.panel.subs.created") });
+      const digestFields =
+        mode === "digest" ? { batchSize: Number(batchSize) || 10, windowSeconds: Number(windowSeconds) || 3600 } : {};
+      if (editingId) {
+        await jcall("PATCH", `/api/zhiyu/topics/${encodeURIComponent(roomId)}/subscriptions/${encodeURIComponent(editingId)}`, {
+          name: name.trim() || undefined,
+          targetRef,
+          mode,
+          sources,
+          // Empty string clears the keyword allow-list on PATCH.
+          keywords: keywords.trim(),
+          instructions: instructions.trim(),
+          ...digestFields,
+        });
+        resetForm();
+        await onReload();
+        onNote({ kind: "ok", text: t("zhiyu.topics.panel.subs.updated") });
+      } else {
+        await jcall("POST", `/api/zhiyu/topics/${encodeURIComponent(roomId)}/subscriptions`, {
+          name: name.trim() || undefined,
+          targetRef,
+          mode,
+          sources,
+          ...(keywords.trim() ? { keywords: keywords.trim() } : {}),
+          ...digestFields,
+          instructions: instructions.trim() || undefined,
+        });
+        setName("");
+        setKeywords("");
+        setInstructions("");
+        await onReload();
+        onNote({ kind: "ok", text: t("zhiyu.topics.panel.subs.created") });
+      }
       window.dispatchEvent(new CustomEvent("zhiyu:topics-changed"));
     } catch (err) {
       onNote({ kind: "err", text: (err as Error).message });
@@ -191,6 +232,7 @@ export function TopicSubscriptionsPanel({
     onNote(null);
     try {
       await jcall("DELETE", `/api/zhiyu/topics/${encodeURIComponent(roomId)}/subscriptions/${encodeURIComponent(sub.id)}`);
+      if (editingId === sub.id) resetForm();
       await onReload();
       window.dispatchEvent(new CustomEvent("zhiyu:topics-changed"));
     } catch (err) {
@@ -214,7 +256,13 @@ export function TopicSubscriptionsPanel({
       ) : (
         <ul className="space-y-2">
           {subscriptions.map((sub) => (
-            <li key={sub.id} className="rounded-md border border-border/80 bg-background px-2.5 py-2" data-testid={`zhiyu-sub-${sub.id}`}>
+            <li
+              key={sub.id}
+              className={`rounded-md border px-2.5 py-2 ${
+                editingId === sub.id ? "border-primary/60 bg-primary/5" : "border-border/80 bg-background"
+              }`}
+              data-testid={`zhiyu-sub-${sub.id}`}
+            >
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium text-foreground">{sub.name}</span>
                 <span className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">
@@ -270,6 +318,15 @@ export function TopicSubscriptionsPanel({
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
+                    disabled={busy !== null}
+                    onClick={() => startEdit(sub)}
+                    className="inline-flex min-h-7 items-center rounded border border-border px-2 py-1 text-[11px] text-foreground hover:bg-muted disabled:opacity-50"
+                    data-testid={`zhiyu-sub-edit-${sub.id}`}
+                  >
+                    {t("zhiyu.topics.panel.subs.edit")}
+                  </button>
+                  <button
+                    type="button"
                     disabled={busy !== null || !sub.enabled}
                     onClick={() => void runSubscription(sub)}
                     className="inline-flex min-h-7 items-center rounded border border-border px-2 py-1 text-[11px] text-foreground hover:bg-muted disabled:opacity-50"
@@ -304,7 +361,9 @@ export function TopicSubscriptionsPanel({
 
       {isOwner ? (
         <div className="space-y-2 border-t border-border/70 pt-3" data-testid="zhiyu-sub-add">
-          <div className="font-medium text-foreground">{t("zhiyu.topics.panel.subs.add")}</div>
+          <div className="font-medium text-foreground">
+            {editingId ? t("zhiyu.topics.panel.subs.editTitle") : t("zhiyu.topics.panel.subs.add")}
+          </div>
           {agents.length === 0 ? (
             <p className="text-[11px] text-muted-foreground">{t("zhiyu.topics.panel.subs.noAgent")}</p>
           ) : (
@@ -411,15 +470,35 @@ export function TopicSubscriptionsPanel({
                   data-testid="zhiyu-sub-instructions"
                 />
               </label>
-              <div className="flex justify-end">
+              <div className="flex justify-end gap-2">
+                {editingId ? (
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => {
+                      resetForm();
+                      onNote(null);
+                    }}
+                    className="inline-flex min-h-7 items-center rounded border border-border px-3 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                    data-testid="zhiyu-sub-edit-cancel"
+                  >
+                    {t("zhiyu.topics.panel.subs.cancelEdit")}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   disabled={busy !== null || !targetRef}
-                  onClick={() => void createSubscription()}
+                  onClick={() => void submitSubscription()}
                   className="inline-flex min-h-7 items-center rounded bg-primary px-3 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-                  data-testid="zhiyu-sub-create"
+                  data-testid={editingId ? "zhiyu-sub-save" : "zhiyu-sub-create"}
                 >
-                  {busy === "create" ? t("zhiyu.topics.panel.subs.creating") : t("zhiyu.topics.panel.subs.create")}
+                  {busy === "save"
+                    ? t("zhiyu.topics.panel.subs.saving")
+                    : busy === "create"
+                      ? t("zhiyu.topics.panel.subs.creating")
+                      : editingId
+                        ? t("zhiyu.topics.panel.subs.save")
+                        : t("zhiyu.topics.panel.subs.create")}
                 </button>
               </div>
             </>
