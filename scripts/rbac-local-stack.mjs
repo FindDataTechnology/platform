@@ -232,11 +232,11 @@ function upstreamDefs() {
       probe: "http://127.0.0.1:8247/api/research/series?limit=1",
     },
     {
-      name: "law-bench",
+      name: "zhiyantai",
       cwd: p(FD, "law-bench-internal"),
       cmd: [p(FD, "law-bench-internal/.venv/bin/python"), "-m", "uvicorn", "src.web.app:app", "--host", "127.0.0.1", "--port", "8248"],
       env: {
-        database_url: process.env.LAW_BENCH_RBAC_DSN || "postgresql://fd@127.0.0.1:5432/law_bench_rbac_test",
+        database_url: process.env.ZHIYANTAI_RBAC_DSN || process.env.LAW_BENCH_RBAC_DSN || "postgresql://fd@127.0.0.1:5432/law_bench_rbac_test",
         DATABASE_URL: process.env.LAW_BENCH_RBAC_DSN || "postgresql://fd@127.0.0.1:5432/law_bench_rbac_test",
       },
       probe: "http://127.0.0.1:8248/healthz",
@@ -247,7 +247,7 @@ function upstreamDefs() {
 let LAW_BENCH_KEY = "";
 function ensureLawBenchKey() {
   if (LAW_BENCH_KEY) return LAW_BENCH_KEY;
-  const keyFile = p(STACK, "law-bench.key");
+  const keyFile = p(STACK, "zhiyantai.key");
   if (fs.existsSync(keyFile)) {
     const saved = fs.readFileSync(keyFile, "utf8").trim();
     if (saved) { LAW_BENCH_KEY = saved; return LAW_BENCH_KEY; }
@@ -286,7 +286,7 @@ const SERVICES = [
   { service: "lex", port: 3266, upstream: "http://127.0.0.1:8245", read: "/api/admin/plans", headers: { "x-admin-token": "lex-admin-token" } },
   { service: "wire", port: 3267, upstream: "http://127.0.0.1:8246", read: "/api/v1/plans" },
   { service: "research", port: 3268, upstream: "http://127.0.0.1:8247", read: "/api/research/series?limit=5" },
-  { service: "law-bench", port: 3269, upstream: "http://127.0.0.1:8248", read: "/api/rubrics" },
+  { service: "zhiyantai", port: 3269, upstream: "http://127.0.0.1:8248", read: "/api/rubrics" },
 ];
 
 // 只把工作树里当前确为 enforce 的外部清单纳入本地栈（未切 enforce 的不冒充 ready）。
@@ -686,7 +686,7 @@ async function verify({ verbose = true } = {}) {
   for (const s of activeServices()) {
     const base = `http://127.0.0.1:${s.port}`;
     const headers = { ...(s.headers || {}) };
-    if (s.service === "law-bench") headers["X-API-Key"] = ensureLawBenchKey();
+    if (s.service === "zhiyantai") headers["X-API-Key"] = ensureLawBenchKey();
     if (s.paperAuth) headers.authorization = `Bearer ${jwt}`;
     const viewer = sign(s.service, "viewer");
     const w = firstWrite(s.service);

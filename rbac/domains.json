@@ -14,11 +14,11 @@
     },
     {
       "id": "law-workbench",
-      "title": "良律工作台（法律事项工作台）",
+      "title": "知验台（法律事项工作台）",
       "status": "http-api",
-      "services": ["law-bench"],
+      "services": ["zhiyantai"],
       "surfaces": [
-        { "kind": "web", "name": "lawbench.finddatatech.cloud/workspace", "note": "事项工作区、审查表、引证核验、导出与行业包/合规模块/技能模板页面；REST 清单 rbac/services/law-bench.json 为 shadow 起步" }
+        { "kind": "web", "name": "lawbench.finddatatech.cloud/workspace", "note": "事项工作区、审查表、引证核验、导出与行业包/合规模块/技能模板页面；REST 清单 rbac/services/zhiyantai.json（enforce）" }
       ]
     },
     {

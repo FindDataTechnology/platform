@@ -964,3 +964,6 @@ history:
   - version: 37
     date: 2026-12-26
     note: "生产 facet 镜像滚入 RBAC enforce 清单（paas-release + fix 车道）：公开快照 79eb307（paas HEAD 41b6769b03，含 RBAC 4f2c1b52c2）经 facet-image run 51845347291 出片 facet-79eb307 并回灌 ccr（raw manifest sha256:f6e286c6b88847571db81d52eef0dcbe8cff89404a64b0c48ae930f163974405）；部署仓 all-services/prod/facet.yaml:127 bump facet-9db02f6→facet-79eb307（commit 49b6e53，github+gitee），ArgoCD 同步 revision 49b6e535b8；生产 facet-6486657d78-7s5vq 1/1 Running，Pod 内 law-bench/facet-host 清单 mode=enforce/identity.require=true 动作 252/663、acp-chat check internal/enforce 40/40；公网 health 200、settings defaultEffect=deny/fallback=deny/identityRequire=true、active policies 2443、seed dry-run added=0、authorize viewer 读 allow/写 deny、operator 读/写 allow；docs/rbac-service-onboarding.md 6.31 同步。边界：law-bench 生产域名仍未挂 rbac-proxy，真实请求拦截实证在本地副本库+本地栈。"
+  - version: 38
+    date: 2026-12-26
+    note: "知验台 RBAC 服务标识切 zhiyantai（全链路重命名阶段 1）：rbac/services/law-bench.json → zhiyantai.json，service=zhiyantai、title=知验台 API、audience=zhiyantai、baseUrlEnv=ZHIYANTAI_API_URL，enforce/252 动作不变；onboarding-sources 与 rbac/domains 的 service 引用同步（领域 id 暂留 law-workbench）；本地栈服务项/key/DSN 兼容改 zhiyantai；check zhiyantai OK actions=252 scan=252/252 0 错误，local-stack + image-manifests 单测 8/8；旧 law-bench 策略保留回滚，待 facet 新镜像滚动后补种 zhiyantai 687 条；docs/rbac-service-onboarding.md 6.32 同步。"
