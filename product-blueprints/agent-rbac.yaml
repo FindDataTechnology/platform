@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 23
+version: 24
 updated: 2026-12-25
 
 vision: >-
@@ -793,3 +793,6 @@ history:
   - version: 23
     date: 2026-12-25
     note: 宿主路由入清单盘点基线（fix 车道）：新增 scripts/rbac-host-inventory.mjs + 契约测试；实测 total=711 reads=331 writes=380 mapped=25 unmapped=355（122 组）；这是盘点底座，355 条未映射写路由待逐服务入清单。生产仍未发布（发布节点 NotReady、platform Pending）。
+  - version: 24
+    date: 2026-12-25
+    note: 生产发布实录（fix + paas-release 车道）：公开快照 9682109（源 9589960c08）出片 success（platform:sha-9682109 / facet:facet-9682109）并经 skopeo 回灌 ccr 实证 digest；部署仓 16729774 滚 5 份清单（platform/platform-demo/agent-runner-c/agent-runner-serving/facet），ArgoCD 镜像已切 9682109。facet 新 Pod facet-7fcc4b5fbd-65xnx 在生产 1/1 Running，Pod 内 /api/health 200、/api/rbac/catalog 401、/api/rbac/settings 401，lib/rbac-decision.js / facet/rbac-routes.js / scripts/rbac-local-stack.mjs / scripts/rbac-host-inventory.mjs 均在；platform 新 Pod 曾 2/2 Running（/healthz 200、/api/rbac/catalog 401）但所在发布节点再次 NotReady 被驱逐，新 Pod 0/2 Pending，故生产尚未全量稳定生效。

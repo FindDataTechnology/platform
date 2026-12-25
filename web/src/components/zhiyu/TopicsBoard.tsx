@@ -224,7 +224,7 @@ export function TopicsBoard() {
                     <span className="flex flex-wrap items-center gap-1.5">
                       <span className="truncate text-sm font-medium text-foreground">{topic.title || topic.id}</span>
                       {(topic.tags || []).map((tag) => (
-                        <span key={tag} className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                        <span key={tag} className="rounded bg-muted px-1.5 py-1 text-[10px] text-muted-foreground">
                           #{tag}
                         </span>
                       ))}
@@ -241,7 +241,7 @@ export function TopicsBoard() {
                     </span>
                   </span>
                   <span className="flex shrink-0 flex-col items-end gap-1">
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_STYLE[status]}`}>
+                    <span className={`rounded-full px-2 py-1 text-[11px] font-medium ${STATUS_STYLE[status]}`}>
                       {t(`zhiyu.topics.status.${status}`)}
                     </span>
                     <span className="text-[10px] tabular-nums text-muted-foreground">
