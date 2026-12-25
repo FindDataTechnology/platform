@@ -257,6 +257,23 @@ test("rework 正例：判官卡 done + 最新 wave_reviews=block + implement 已
   assert.equal(neg.launch.length, 0);
 });
 
+test("rework 负例：blocked 判官卡只因 CI 失败/未知（外部等待）→ 不触发 rework", async () => {
+  const { reworkDecisionOf } = await import("./tide-drive.mjs");
+  const change = {
+    changeId: "c-ci-only-block",
+    cards: [{ taskId: "bl-c--review-verify", status: "blocked", kind: "verify", gateVerdict: "block" }],
+    blockedJudgement: [{ taskId: "bl-c--review-verify", status: "ready", kind: "verify", gateVerdict: "block" }],
+    implementIds: ["bl-c--1.1"],
+    reviewVerdict: "block",
+  };
+  const infraOnlyOf = (taskId) => taskId === "bl-c--review-verify";
+  const waiting = reworkDecisionOf(change, { infraOnlyOf });
+  assert.equal(waiting.eligible, false, "只有 CI 阻断是外部等待，不得 force-redo 实施卡");
+  const actionable = reworkDecisionOf(change, { infraOnlyOf: () => false });
+  assert.equal(actionable.eligible, true, "同行有真实 fail 时仍按返工处理");
+  assert.deepEqual(actionable.redo, ["bl-c--1.1"]);
+});
+
 test("failed 卡可见：失败的实施/判官卡进入 pool；失败 merge 卡在 admit 通过时进入 steward", async () => {
   const { planRound } = await import("./tide-drive.mjs");
   const { launch: poolLaunch } = planRound({

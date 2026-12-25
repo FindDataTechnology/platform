@@ -1130,6 +1130,34 @@ function ciOnlyBlocked(taskId) {
 }
 
 /**
+ * A blocked judgement whose ONLY failing/missing input is `ci` is an external
+ * wait, not an implementer defect: force-redoing the implementer re-runs the
+ * same code against the same red snapshot, burns slots and inflates
+ * `rework_claim_share` (measured 2026-12-25: 47 rework claims / 44% of
+ * mode-tagged claims; e.g. bl-tide-acp-rate-limit-backoff--review-verify was
+ * blocked on `ci` alone, then force-redid --1.2). CI red/unknown is healed by
+ * snapshot publish or the CI fix lane, never by rework.
+ */
+function infraBlockedOnly(taskId) {
+  try {
+    const d = sql(
+      `SELECT detail FROM task_events WHERE task_id='${String(taskId).replace(/'/g, "''")}'
+        AND kind='task.gate' ORDER BY id DESC LIMIT 1`,
+    );
+    if (!d.length) return false;
+    const g = JSON.parse(d[0]);
+    const checks = Array.isArray(g?.checks) ? g.checks : [];
+    const missing = Array.isArray(g?.missing) ? g.missing : [];
+    const failed = checks.filter((c) => c?.status === "fail").map((c) => String(c?.id ?? ""));
+    const missingOther = missing.filter((m) => m !== "ci");
+    return g?.verdict === "block"
+      && missingOther.length === 0
+      && failed.every((id) => id === "ci")
+      && (failed.includes("ci") || missing.includes("ci"));
+  } catch { return false; }
+}
+
+/**
  * Rework candidacy — ONE predicate, TWO legs (tide-rework-inline-priority).
  * The dedicated `--rework` round and the main round's inline leg MUST agree on
  * who counts as rework work: a second hand-rolled copy of these filters is how
@@ -1137,19 +1165,21 @@ function ciOnlyBlocked(taskId) {
  * Pure: `now` and `ciOnlyOf` are injected (the ci-only probe reads the ledger).
  * Returns { eligible, redo, reason } — reason is the NAMED skip the caller emits.
  */
-export function reworkDecisionOf(c, { now = Date.now(), ciOnlyOf = ciOnlyBlocked } = {}) {
+export function reworkDecisionOf(c, { now = Date.now(), ciOnlyOf = ciOnlyBlocked, infraOnlyOf = infraBlockedOnly } = {}) {
   const isMerge = (t) => t.taskId.endsWith("--merge");
   const isJudgement = (t) => t.kind === "review" || t.kind === "verify";
+  // External-wait blocks never justify redoing an implementer (see infraBlockedOnly).
+  const nonActionable = (t) => ciOnlyOf(t.taskId) || infraOnlyOf(t.taskId);
   // A blocked REVIEW/VERIFY card is the rework trigger: its verdict is the spec
   // for the next implementer round. The merge placeholder never triggers rework:
   // its block is the admission gate (missing review/verify SEGMENTS), which
   // re-running the implementer cannot create (b7 22:05 — the remaining hole).
-  const blockedRows = (c.cards ?? []).filter((t) => t.status === "blocked" && isJudgement(t) && !isMerge(t) && t.gateVerdict !== "env_gated_pending");
+  const blockedRows = (c.cards ?? []).filter((t) => t.status === "blocked" && isJudgement(t) && !isMerge(t) && t.gateVerdict !== "env_gated_pending" && !nonActionable(t));
   // main() strips ready/offered judgement rows whose LATEST verdict is block out
   // of c.cards into c.blockedJudgement (see the ci-only filter). They are the
   // same trigger in a different card state — a filed block verdict leaves the
   // judgement card ready (measured 23:48).
-  const stripped = (c.blockedJudgement ?? []).filter((t) => isJudgement(t) && !isMerge(t));
+  const stripped = (c.blockedJudgement ?? []).filter((t) => isJudgement(t) && !isMerge(t) && !nonActionable(t));
   const blockedJudgement = [...new Map([...blockedRows, ...stripped].map((t) => [t.taskId, t])).values()];
   // Blocked IMPLEMENT cards (b7 19:25 2026-12-13): a second orphan shape — pool
   // skips blocked, and the judgement filters above only cover review/verify, so
@@ -1166,6 +1196,7 @@ export function reworkDecisionOf(c, { now = Date.now(), ciOnlyOf = ciOnlyBlocked
     // so it must apply the same predicate first (measured 2026-12-14, finddata-39:
     // 36 rework launches force-redoing cards already regressed to ready+ci-only).
     && !ciOnlyOf(t.taskId)
+    && !infraOnlyOf(t.taskId)
     && now - t.updatedAt > 45 * 60 * 1000);
   // A filed BLOCK verdict row is a rework signal when judgement work is still
   // pending on it. When every judgement card is DONE, the block was superseded
@@ -1179,7 +1210,10 @@ export function reworkDecisionOf(c, { now = Date.now(), ciOnlyOf = ciOnlyBlocked
   const judgementActive = [...(c.cards ?? []), ...(c.blockedJudgement ?? [])]
     .some((t) => isJudgement(t) && !isMerge(t) && t.gateVerdict !== "env_gated_pending"
       && ["queued", "running"].includes(t.status));
-  const verdictBlocked = blockedJudgement.length === 0 && c.reviewVerdict === "block" && !judgementActive;
+  // If the only blocked judgement card is blocked on an external CI wait, the
+  // historical wave_reviews block must not relight the rework leg.
+  const infraOnlyJudge = (c.cards ?? []).some((t) => isJudgement(t) && !isMerge(t) && t.gateVerdict === "block" && nonActionable(t));
+  const verdictBlocked = blockedJudgement.length === 0 && c.reviewVerdict === "block" && !judgementActive && !infraOnlyJudge;
   if (blockedJudgement.length === 0 && !verdictBlocked && staleBlockedImplement.length === 0) {
     const envGatedBlocked = (c.cards ?? []).some((t) => t.status === "blocked" && isJudgement(t) && !isMerge(t) && t.gateVerdict === "env_gated_pending");
     return { eligible: false, redo: [], reason: envGatedBlocked ? "env-gated pending — use tide env-round" : "no blocked review/verify card in rework round" };
