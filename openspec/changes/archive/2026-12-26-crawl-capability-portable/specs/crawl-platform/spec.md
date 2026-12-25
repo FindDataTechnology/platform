@@ -1,5 +1,10 @@
 # crawl-platform spec delta — crawl-capability-portable
 
+## Purpose
+
+让抓取能力（manifest 声明 + 适配器 + 胖 runner + 调度）可搬运到客户本地单机运行，
+业务语义与集群形态保持一致，用户可在本地构建自己的信息流。
+
 ## ADDED Requirements
 
 ### Requirement: 抓取能力 MUST 可搬运到客户本地单机运行
@@ -10,7 +15,7 @@ docker 的机器上运行，不依赖 k3s / ArgoCD / NodePort；调度宿主由�
 
 #### Scenario: 空机器三步起量
 - **GIVEN** 一台只有 docker 的空机器
-- **WHEN** 按 runbook 三步安装并启动 bundle
+- **WHEN** 按 runbook 三步安装并启动交付包
 - **THEN** 至少一个真实源的抓取完成且目标库 `rows > 0`
 
 #### Scenario: 加源不触碰 runner 本体

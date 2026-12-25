@@ -1,6 +1,12 @@
 # crawl-platform 规格
 
-## Requirement: 抓取能力 MUST 可搬运到客户本地单机运行
+## Purpose
+
+抓取能力（manifest 声明 + 适配器 + 胖 runner + 调度）既跑在集群形态，也可按同一份 manifest 搬运到客户本地单机运行，落库 canonical 表。
+
+## Requirements
+
+### Requirement: 抓取能力 MUST 可搬运到客户本地单机运行
 
 抓取面（manifest 声明 + 适配器 + 胖 runner + 调度）MUST 能在客户本地一台装了
 docker 的机器上运行，不依赖 k3s / ArgoCD / NodePort；调度宿主由集群 CronJob 换为
@@ -8,7 +14,7 @@ docker 的机器上运行，不依赖 k3s / ArgoCD / NodePort；调度宿主由�
 
 #### Scenario: 空机器三步起量
 - **GIVEN** 一台只有 docker 的空机器
-- **WHEN** 按 runbook 三步安装并启动 bundle
+- **WHEN** 按 runbook 三步安装并启动交付包
 - **THEN** 至少一个真实源的抓取完成且目标库 `rows > 0`
 
 #### Scenario: 加源不触碰 runner 本体
@@ -16,9 +22,7 @@ docker 的机器上运行，不依赖 k3s / ArgoCD / NodePort；调度宿主由�
 - **WHEN** 新增一个源（只写 `spiders/<src>/manifest.yaml` + 适配器）
 - **THEN** 下一次调度即出现该源，runner 本体文件零改动
 
----
-
-## Requirement: 同一份 manifest MUST 在集群与本地两形态渲染一致
+### Requirement: 同一份 manifest MUST 在集群与本地两形态渲染一致
 
 同一 `spiders/<src>/manifest.yaml` 在集群形态（chart → CronJob）与本地形态
 （本地 timer）渲染出的源标识、参数、水位字段 MUST 逐字段一致；渲染漂移 MUST 被判红
