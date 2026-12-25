@@ -39,3 +39,11 @@ test("observability.html inline script compiles", () => {
   assert.ok(m, "inline <script> block found");
   assert.doesNotThrow(() => new Function(m[1]), "inline script has no syntax errors");
 });
+test("observability.html 工位墙按在跑/启动中/异常/空闲分组渲染", () => {
+  assert.match(HTML, /\.wall-grouped/);
+  assert.match(HTML, /\.seat-group-title/);
+  for (const key of ["working", "preparing", "troubled", "idle"]) {
+    assert.ok(HTML.includes(`key: "${key}"`), `missing seat group ${key}`);
+  }
+  assert.match(HTML, /data-group="\$\{g\.key\}"/);
+});

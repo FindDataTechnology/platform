@@ -18,7 +18,7 @@
 # 检索与引证核验复用 fd-legal-search-mcp，不另立检索协议或语料源。
 # 2026-12-26 v2：明确不做 Word/WPS 原生加载项，文档处理统一走文件级通用方案（DOCX OOXML 修订稿+批注，PDF/文本解析）。
 schema: product-blueprint/v1
-version: 2
+version: 3
 updated: 2026-12-26
 
 vision: >-
@@ -64,6 +64,7 @@ out_of_scope:
 
 uses:
   domains:
+    - law-workbench
     - serious-text
     - bench
     - data-ontology
@@ -208,6 +209,11 @@ user_stories:
         then: owner 收到 303 /skills?updated=1 且编辑持久化；非 owner 收到拒绝（?err=forbidden），不修改技能
 
 history:
+  - version: 3
+    date: 2026-12-26
+    note: >-
+      uses.domains 补挂自身领域 law-workbench（12-26 登记 web/public/domains.json 后未挂进蓝图，
+      blueprint-gap-scan 回归哨兵报该域无蓝图覆盖）；语义不变，故事与判据未改。
   - version: 1
     date: 2026-12-25
     note: >-

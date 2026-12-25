@@ -393,7 +393,7 @@ const BUDGET_REFUSALS_SQL = "SELECT reason, count(*) FROM session_budget_refusal
 const BUDGET_REFUSALS_WINDOW_MIN = 15;
 // 真实 running 卡（台账事实）。working 不能只看 claim / 进程在不在：worker 领到条目后
 // 还要同步工作树、过卡级闸，期间没有 facet chat 回合；把它叫 working 会让看板显示满格
-// 在跑而实际一个会话都没有。working 只认活跃 agent 回合或台账 running 卡。
+// 在跑而实际一个会话都没有。working 只认活跃 agent 进程，或有活 worker 时的台账/会话 running 卡。
 const RUNNING_TASKS_SQL = "SELECT task_id, change_id, COALESCE(lease_owner,''), COALESCE(heartbeat_at,0), COALESCE(updated_at,0) FROM task_ledger WHERE status='running' ORDER BY updated_at DESC LIMIT 100";
 
 /** PG 行 `agent\ttaskId\tcount` → 真实 live 会话（总数/按通道/在跑卡 id）。导出纯函数供单测。 */
@@ -752,9 +752,15 @@ export function readSlotsSnapshot({
     //   · 或 PG task_ledger 中该 taskId 为 running
     // 仅领到 claim、worker/tide-run-backlog 还在同步工作树（preparing/claimed）不算 working；
     // 过期且无活跃 lane 算 stale；claim 的 pid 死了且无 worker 算 dead。
-    const hasActiveTurn = info.phase === "running" || Boolean(info.taskPid)
-      || Boolean(info.taskId && (live.taskIds.has(info.taskId) || runningTaskIds.has(info.taskId)));
+    const hasLiveAgent = info.phase === "running" || Boolean(info.taskPid);
     const hasLiveWorker = Boolean(worker) || Boolean(claim.inferred) || claim.alive;
+    // A running task_ledger row alone does NOT prove the slot is alive: a dead
+    // claim pid with no worker leaves a stale running row behind. Only a real
+    // agent process, or a live worker/session, can make the seat `working`;
+    // otherwise a dead slot would still be counted occupied/working (spec:
+    // 死槽位不算占用).
+    const hasActiveTurn = hasLiveAgent
+      || (hasLiveWorker && Boolean(info.taskId && (live.taskIds.has(info.taskId) || runningTaskIds.has(info.taskId))));
     let status;
     if (hasActiveTurn) status = "working";
     else if (worker && (hasLane || !claim.stale)) status = "preparing";

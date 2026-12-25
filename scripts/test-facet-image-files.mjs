@@ -147,3 +147,8 @@ test("门自身有效：清单里写入不存在的文件必须判红", () => {
     `应该报出 ghost-file.js，实际：${JSON.stringify(problems)}`,
   );
 });
+
+test("Dockerfile ships tide-runtime-worker.mjs (non-static Worker URL, closure gate cannot see it)", () => {
+  const text = readFileSync(join(ROOT, "Dockerfile"), "utf8");
+  assert.match(text, /\/app\/facet\/tide-runtime-worker\.mjs/, "facet/tide-runtime.js spawns it via new Worker(new URL(...))");
+});

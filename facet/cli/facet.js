@@ -48,6 +48,8 @@ import { t, tmsg, tmsgT, setLocale, getLocale } from "./i18n.mjs";
 // Harness → wire-shape mapping for pack MCP rows. Pure, zero IO: it only sees
 // the rows `acpPackMcpServers` already assembled (add-doubao-mcp-parity D1).
 import { mcpRowsForHarness } from "./acp-mcp-rows.mjs";
+import { probeMcpBridge } from "./mcp-bridge-probe.mjs";
+export { probeMcpBridge };
 import { platformMcpObligationRows, obligationSummary } from "./acp-obligations.mjs";
 export { setLocale, getLocale };
 import { startWireBridge } from "./wire-bridge.mjs";
@@ -6833,23 +6835,8 @@ export function acpPackMcpServers(mcpServers, key) {
 // `npx -y supergateway`: doubao 2.39.2's ACP stdio helper spawns children with
 // EXACTLY the row's env (env:[] → no PATH → npx died in 28ms; adding PATH/HOME
 // got past that but cold-downloaded supergateway and hit mcp_start_timeout).
-// Availability = absolute node (`process.execPath`) + the script exists beside
-// the CLI source or its dist bundle; `FACET_MCP_BRIDGE_SCRIPT` overrides the
-// lookup (tests / non-standard layouts). Never a network probe.
-export function probeMcpBridge(env = process.env) {
-  const command = process.execPath;
-  if (!command || !path.isAbsolute(command)) return { available: false, command: null };
-  const explicit = nonEmpty(env?.FACET_MCP_BRIDGE_SCRIPT);
-  if (explicit) {
-    const abs = path.resolve(explicit);
-    return existsSync(abs) ? { available: true, command, script: abs } : { available: false, command: null };
-  }
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  for (const candidate of [path.join(here, "http-mcp-stdio-bridge.mjs"), path.resolve(here, "..", "http-mcp-stdio-bridge.mjs")]) {
-    if (existsSync(candidate)) return { available: true, command, script: candidate };
-  }
-  return { available: false, command: null };
-}
+// `probeMcpBridge` lives in acp-mcp-rows.mjs so `facet work` sessions and
+// `facet chat` share the ONE bridge lookup (see that module for details).
 
 // The ONE MCP plan per turn (D3b): `acpPackMcpServers` stays the only endpoint
 // assembly (never a second resolver); the pure mapper only picks the wire shape

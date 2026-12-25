@@ -1,0 +1,319 @@
+===== voice-capture-minutes unit =====
+$ node --test scripts/test-voice-capture-minutes.mjs
+✔ normalizeMinutes: fenced JSON, clamping, fallback title, and Markdown sections (1.46975ms)
+✔ normalizeMinutes rejects non-object/empty answers instead of inventing a note (0.3055ms)
+✔ normalizeMinutes: English values get English section headings (0.12825ms)
+✔ buildMinutesTranscript: timestamps, owner becomes 我, email locals lose domains (0.266375ms)
+✔ generateCaptureMinutes: single call uses transcript + JSON, stub sees grounded prompt (0.535125ms)
+✔ generateCaptureMinutes: long transcript maps chunks then reduces notes (0.554459ms)
+✔ chunkTranscript keeps every character once (no dropped middle) (0.287958ms)
+✔ createOpenAiChatCaller speaks /chat/completions, carries bearer, surfaces upstream errors safely (23.112791ms)
+✔ resolveMinutesLane prefers VOICE_MINUTES_* then falls back to the judge lane (0.218208ms)
+✔ storage: column migration is additive; minutes persist; correction invalidates minutes; delivery anchors split (7.629125ms)
+✔ normalizeMinutesMarkdown clamps and normalizes CRLF without inventing text (0.093167ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 192.62575
+[exit 0]
+
+===== capture-ingest-minutes unit =====
+$ node --test scripts/test-capture-ingest-minutes.mjs
+[paths] PLATFORM_DATA_DIR and the store override are both unset; 'data' pins to /Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/data (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+[knowledge] index ready (0/0 concepts)
+✔ minutes lands first under the recorder seat, then the transcript; retry does not duplicate (1840.420333ms)
+✔ transcript-only payload is unchanged: no minutes key, no recorder seat (747.698083ms)
+✔ malformed minutes are refused before any write, and not-a-member is still 403 (768.528792ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4383.050458
+[exit 0]
+
+===== app typecheck =====
+$ npm --prefix app run typecheck
+
+> @platform/app@0.2.0 typecheck
+> tsc --noEmit
+
+[exit 0]
+
+===== app unit tests =====
+$ npm --prefix app run test:unit
+
+> @platform/app@0.2.0 test:unit
+> node --test "test/*.test.mjs"
+
+(node:71988) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/src/lib/app-updates.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ semver compare handles multi-digit segments (2.351584ms)
+✔ newest formal release is picked; pre-releases are ignored (0.272125ms)
+✔ a newer manifest version means an update is available, with its url (0.15425ms)
+✔ an equal or older manifest version is 'current' (0.074417ms)
+✔ an artifacts-only entry is normalized to the arm64 package (0.112083ms)
+✔ device ABIs decide the artifact: arm64 first, armeabi-v7a for old devices (0.117916ms)
+✔ legacy flat entries and new artifacts[] coexist in one manifest (0.095667ms)
+✔ malformed artifacts are ignored rather than crashing the check (0.1875ms)
+✔ an unreachable manifest yields 'unknown' with a recorded error, never a throw (1.108458ms)
+✔ a non-200 manifest yields 'unknown' rather than pretending to be current (0.430167ms)
+✔ a malformed manifest body is 'unknown' (0.623291ms)
+✔ checkForUpdate threads the device ABIs through to the artifact choice (0.360833ms)
+✔ OTA runtimeVersion is pinned to expo.version (policy appVersion) (1.203875ms)
+✔ OTA reads its own endpoint, not the APK release manifest (0.205666ms)
+✔ expo-updates is installed at the SDK 57 line (runtime module present in the binary) (0.084292ms)
+(node:71989) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/src/lib/chart-shell.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ shell posts 'ready' once mounted (1.437459ms)
+✔ shell posts 'ok' only after a successful setOption (0.641083ms)
+✔ shell posts 'fail' on guard refusal and on render throw (0.143375ms)
+✔ shell loads echarts from the paired platform, never a CDN (0.2085ms)
+✔ render path is guarded against a failed script load (window.__fail) (0.073584ms)
+(node:71990) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/src/lib/chat-mode.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ key domain: sk- accepted; wgk-/skh_/short/empty are not user sk- keys (0.621792ms)
+✔ degradation ladder: no key → no-key; wgk- → bad-key; known offline → offline (0.091417ms)
+✔ request shape: POST <wanxing>/v1/chat/completions, key only in x-api-key (0.462542ms)
+✔ request builder refuses a wgk- key (no request object, no transport) (0.227834ms)
+✔ send: one POST to the right endpoint, reply rendered, key absent from every log line (0.419125ms)
+✔ degradation is real: no key / wgk- / known-offline never touch the network and never fake a reply (0.201666ms)
+✔ negative: wgk- cannot be saved as an sk- key — rejected before storage, nothing logged (0.15675ms)
+✔ negative: a wgk- planted in storage out-of-band is classified wrong-domain and never called (0.081792ms)
+✔ negative: HTTP 401 is unauthorized (no body echo) and an empty completion is not a bubble (0.507375ms)
+✔ parse: malformed completion shapes are null, not empty bubbles (0.492416ms)
+✔ redactKey: prefix survives, the body never does (0.100334ms)
+✔ mode guard: canEnterWorkMode requires pairing AND a ready control plane (0.074209ms)
+✔ mode route: chat → local single-turn, work → dispatch (never the other way) (0.040041ms)
+✔ tabs redirect: chat is the unpaired default (no pairing wall); work needs pairing (0.050167ms)
+✔ cross-mode traffic: chat sends only chat completions; unready work dispatch sends nothing (0.298083ms)
+✔ dispatch request: POST /api/facet/mobile/dispatch with Bearer app token, task in params (0.115042ms)
+✔ dispatch: unready refuses locally; ready success requires a non-empty fleetId (0.095084ms)
+✔ dispatch: HTTP 200 without a fleetId is not a dispatch; statuses pass through verbatim (0.183375ms)
+✔ dispatch: missing token / invalid request are refused before the network (0.068625ms)
+✔ i18n: every degradation/dispatch message key exists in both bundles (27.853375ms)
+(node:71991) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/src/lib/declared-surfaces.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ declared names zhiyu → the zhiyu tab renders (13.440083ms)
+✔ pack uninstalled (declared empty) → zhiyu tab hidden (0.153333ms)
+✔ older server / no declared field → null, tabs fall back unchanged (0.080875ms)
+✔ nav narrows a declared-but-hidden surface (0.074625ms)
+✔ fallback (no declared field) keeps every pre-change tab (0.072666ms)
+✔ fetch failure degrades to the fallback instead of blocking (0.361041ms)
+(node:71992) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/src/lib/device-identity.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ identity: pinned cross-stack vector — @noble reproduces the server's bytes (87.753875ms)
+✔ identity: loadOrCreate persists and round-trips; clear wipes (11.751709ms)
+✔ identity: signature verifies under node:crypto via the JWK wrap (the server's import path) (21.329583ms)
+(node:71993) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/src/lib/facet-mobile.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ normalizeFacetBase trims whitespace and trailing slashes (0.602541ms)
+✔ machines + projects read with the paired app bearer (0.32725ms)
+✔ work posts project + prompt as JSON and returns task/node/harness (0.472209ms)
+✔ tasks list encodes the project filter; detail and cancel hit the task path (0.234958ms)
+✔ errors map to stable screen codes (401, facet code, unreachable, missing base) (1.24675ms)
+✔ terminal task states never offer cancel (0.098625ms)
+(node:71994) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/src/lib/inbox-badge.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ null/undefined waiting renders no badge (absent endpoint, not zero) (0.549625ms)
+✔ negative case: waiting 0 renders no '0' bubble (0.104958ms)
+✔ positive counts label as their decimal string (0.079375ms)
+✔ badge is the server's 等你 count, never a client-side sum over items (0.156958ms)
+✔ malformed or absent counts degrade to null, then no badge (0.084125ms)
+✔ past the cap the badge reads 99+, so a long queue cannot widen the label (0.054334ms)
+✔ 404 is named as absence; other failures are not (1.028042ms)
+✔ wiring: the tab shell passes the pure label as tabBarBadge (3.784833ms)
+(node:71999) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/src/lib/device-identity.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ app-side pairing chain against a real instance (4222.618917ms)
+(node:72000) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/src/lib/markdown-fences.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ keeps the language marker of a closed fence (2.471667ms)
+✔ a fence with no language keeps an empty marker (0.350375ms)
+✔ a streaming (unclosed) fence stays code and reports closed=false (0.2835ms)
+✔ two fences in one message stay two code tokens (0.213084ms)
+✔ chart option accepts a plain object, rejects the failure shapes (0.406208ms)
+✔ other languages never route to a chart (0.326458ms)
+(node:72001) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/src/lib/markdown-inline.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ plain prose is one text run and empty input yields nothing (6.073292ms)
+✔ an external link becomes a link segment with its label and href (2.897958ms)
+✔ a mailto link stays a tappable copy link (27.596834ms)
+✔ a code span keeps its body literal and hosts no link (0.170083ms)
+✔ code spans and links in one line keep their order (0.452167ms)
+✔ javascript:/data:/vbscript: hrefs are rejected and stay inert text (0.277958ms)
+✔ a workspace file link resolves to a file segment (chip), not a copy link (1.138959ms)
+✔ an absolute path inside the workspace resolves to a file segment (6.3475ms)
+✔ our own /api/files route link resolves to a file segment (0.273208ms)
+✔ an external .pdf URL stays a copy link, never a chip (0.322916ms)
+✔ file and copy links coexist in one line (0.125292ms)
+✔ a streaming/unterminated link stays text and settles once closed (0.162959ms)
+✔ an unmatched backtick stays literal text (2.533167ms)
+✔ no hardcoded CJK copy outside the i18n bundles (166.612291ms)
+(node:72003) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/src/lib/pairing.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ probe: supported / older-server / unknown(401) / unreachable (1.836084ms)
+✔ pair: ok carries token+email; 401 is the bad-code signal; 503 = unconfigured (0.979375ms)
+✔ silentLogin: happy path signs `deviceId:nonce`; rebind detected at both steps (0.320208ms)
+✔ revokeSelf: DELETE with the device's own bearer (0.773625ms)
+✔ parsePairingQr: URL carries base+code; bare digits; junk is empty (0.244667ms)
+(node:72004) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/src/lib/recorder.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ a granted permission is reported as true (6.573292ms)
+✔ a denied permission is reported as false, not thrown (0.412125ms)
+✔ isSupported follows the recorder instance (0.392042ms)
+✔ start prepares the recorder before recording (1.811458ms)
+✔ beforeStart runs between prepare and record (0.656209ms)
+✔ a finished take carries the uri and a usable file name (2.805ms)
+✔ no uri means nothing was captured (0.313667ms)
+✔ cancel during an in-flight stop voids the artifact (0.354709ms)
+✔ a second take re-prepares the recorder (0.432333ms)
+✔ a 200 returns the transcript (75.446292ms)
+✔ the multipart field is named `file` (5.529375ms)
+✔ a 401 refreshes and retries exactly once (0.569709ms)
+✔ a second 401 is surfaced, never retried again (0.999042ms)
+✔ a 503 carries message, code and connect pointer (0.311667ms)
+✔ a non-JSON body still yields a readable failure (0.316333ms)
+(node:72009) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/src/lib/resource-actions.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ return-to-session is available when the source session is still live (1.974417ms)
+✔ return-to-session is disabled when the resource has no source (0.169167ms)
+✔ return-to-session is disabled (reason session_gone) when the source left the store (5.385167ms)
+✔ a row without an id cannot be renamed or deleted (3.182667ms)
+✔ sessionIdSet reads the chat store's sessions (0.901041ms)
+✔ rename refuses blank input and an unchanged title (0.18975ms)
+✔ rename trims the accepted title (0.180667ms)
+✔ a confirmed delete removes the row and decrements the total (0.177833ms)
+✔ a delete for an id not in the page is a no-op (no invented decrement) (0.247542ms)
+✔ the total never goes below zero (0.422ms)
+✔ a confirmed rename writes the server's row back in place and keeps the total (0.304958ms)
+✔ a rename for an id not in the page is a no-op (0.132334ms)
+✔ the screen calls the shared core rename/delete endpoints (not a local fake) (0.958084ms)
+✔ drawer imports create/list/revoke from the shared core (no parallel path) (3.856875ms)
+✔ the share flow is wired to those core calls (1.240208ms)
+✔ the row's share action mints a token for that session (0.7325ms)
+✔ revoke is confirmed before the DELETE and uses the same flow (7.373416ms)
+✔ the shared client speaks the gateway's /api/share contract (5.928958ms)
+✔ every key the drawer asks for resolves in both bundles (16.685875ms)
+✔ share copy exists in both locales (0.848417ms)
+(node:72014) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/src/lib/token-refresh.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ refresh: success stores the new token exactly once for concurrent callers (24.804ms)
+✔ refresh: rebind routes to pairing exactly once; ok stays false (0.52825ms)
+✔ refresh: a non-rebind failure is a blip — no token write, no routing (0.352375ms)
+✔ refresh: after settling, a NEW refresh runs again (not latched) (0.340583ms)
+✔ reconnect: mints a token first, redials only after a WINNING refresh (0.317333ms)
+✔ reconnect: a failed non-rebind refresh does NOT redial (blip, no bounce) (0.303083ms)
+✔ reconnect: a rebind refresh does NOT redial (the refresher already routed /pair) (1.035417ms)
+✔ http: a non-401 response is returned without refreshing (0.172916ms)
+✔ http: 401 → one refresh → the replay carries the NEW token, not the frozen one (0.159292ms)
+✔ http: a failed refresh leaves the 401 surfaced, no replay (0.144166ms)
+✔ http: a second 401 is NOT retried again (exactly one retry) (2.297333ms)
+(node:72015) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/src/lib/share-flow.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ loaded adopts the server set, dedupes tokens and keeps server order (84.594ms)
+✔ loadFailed keeps the last good list (offline is not a wipe) but marks it stale (1.55025ms)
+✔ created prepends the confirmed row and never double-lists a token (0.315792ms)
+✔ created seeds a list when shares were never loaded (1.112333ms)
+✔ revokeStarted marks pending but does NOT remove the row (no optimism) (1.13775ms)
+✔ revokeConfirmed removes exactly that row and clears its marker (35.250375ms)
+✔ revokeFailed keeps the row and clears the marker (4.267042ms)
+✔ share urls resolve against the paired instance (2.284958ms)
+✔ share calls createShare with the session id, copies the absolute url, records the row (1.49325ms)
+✔ create failure is honest: no row, no clipboard write, error toast (0.817667ms)
+✔ clipboard failure still records the confirmed share and reports the url (0.4615ms)
+✔ refresh adopts the server list (0.520042ms)
+✔ refresh failure keeps the previous list and reports (unless quiet) (0.437333ms)
+✔ revoke success calls revokeShare then removes the row (3.232042ms)
+✔ revoke failure keeps the row, clears the pending marker, reports the error (6.543041ms)
+✔ app.json expo.version and package.json version agree (3.203584ms)
+✔ the synced version is a plain semver (artifact names and the manifest use it verbatim) (0.769875ms)
+(node:72027) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/src/lib/room-attachment-transport.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/app/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ the FormData entry is the RN descriptor triple, never a Blob (2.261125ms)
+✔ a missing mimeType still sends a concrete type (0.325583ms)
+✔ the room id is escaped into the path, exactly once (0.758916ms)
+✔ a refusal throws the server's message (the chip shows it) (3.067875ms)
+✔ an ok response without an attachment is a failure, not a silent success (0.483084ms)
+✔ a shape-valid answer passes through (0.121916ms)
+✔ the app room page calls the shared machine and this transport (25.626792ms)
+✔ the seam is OFF unless the env var is set (1.171666ms)
+✔ the seam returns exactly the configured path (0.331ms)
+✔ an e2e picked file is a plain text fixture with a real name (0.348959ms)
+✔ the page takes the seam only when it is set (production keeps the picker) (10.029333ms)
+ℹ tests 163
+ℹ suites 0
+ℹ pass 163
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5954.108834
+[exit 0]
+
+===== evidence bundle unit + route + legacy evidence route =====
+$ node --test lib/verify-evidence-bundle.test.mjs facet/verify-evidence-bundle-route.test.mjs facet/evidence-route.test.mjs
+[paths] PLATFORM_DATA_DIR and the store override are both unset; 'data' pins to /Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/data (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+✔ serves a persisted screenshot with its real content-type (71.004167ms)
+✔ refuses traversal, non-served extensions, and missing files (31.723583ms)
+[paths] PLATFORM_DATA_DIR and the store override are both unset; 'data' pins to /Users/chengsishi/.facet/worktrees/paas-tide/zhiyu-comm-adapter-20261225-wt/data (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+✔ serves customer view with only customer artifacts and working evidence URLs (107.305125ms)
+✔ rejects traversal, non-json, missing manifest, and malformed bundles (59.213166ms)
+✔ fails closed when an artifact is tampered or missing (409) (19.795084ms)
+✔ returns 404 when customer view is not opted in, 409 when it leaks emails/tokens (17.283416ms)
+✔ buildBundleFromSpec writes bundle/summary/customer view with pinned hashes (60.339125ms)
+✔ integrity fails closed on altered bytes, missing file, and path escape (5.613ms)
+✔ validation enforces honest evidence modes and pass-only customer scenarios (4.728958ms)
+✔ customer projection drops internal artifacts and refuses leaked emails/tokens (7.095416ms)
+✔ HTML rendering escapes text and includes screenshots/videos/traces (0.169667ms)
+✔ summary markdown includes checks, scenarios, artifacts, and reproduce commands (2.668042ms)
+✔ CLI build / validate / customer round-trips and rejects a tampered bundle (532.773416ms)
+✔ isSafeBundlePath accepts nested relative paths and rejects traversal/absolute (0.118667ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 768.042917
+[exit 0]
+

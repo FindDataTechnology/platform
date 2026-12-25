@@ -19,7 +19,7 @@
 # 注册状态：domain 名 facet-capability-assembly 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 与 stories.domains 只引用既有 id）。
 schema: product-blueprint/v1
-version: 7
+version: 8
 updated: 2026-12-26
 
 vision: >-
@@ -280,6 +280,34 @@ user_stories:
         given: 执行器 openSession 返回带 promptPrefix 与 capabilityContext 摘要的会话包装
         when: createSessionHarnessExecutor 的 turn 执行并在 work tick 结算
         then: turn 收到 `<promptPrefix>\n\n---\n\n<prompt>`；evidence 的 evidence.capabilityContext 与 facts.capabilityContext 都带同一挂载摘要（digest/selected/skills/mcp/usedChars 等、不含技能正文）；没有 promptPrefix/capabilityContext 时 records 保持旧形状
+  - id: us-capset-self-iterate-closure
+    title: 自迭代闭环持久可恢复、MCP 真实接线、校准进入执行面
+    as_a: r-owner
+    i_want: 自动应用的修订被运行树覆盖后能自愈，选中的 MCP 能力真的接进工作会话，验证校准真的被确定性卡片的执行模型读到
+    so_that: 能力装配的自迭代不是只在展示层/清单里成立，而是在真实运行链路里持续生效、可恢复、可追溯
+    status: ready
+    roles:
+      - r-owner
+      - r-operator
+      - r-agent
+    domains:
+      - facet
+    links:
+      changes:
+        - facet-capset-self-iterate-closure
+    acceptance:
+      - id: ac-capset-applied-durable-reconcile
+        given: autoapply 已把 manifest cost 或团队档案权限写入运行树，并在 capability-applied 留下完整文件快照 + sha256 + 修订 ID
+        when: 运行树随后被旧内容覆盖，分别执行 loop tick 与 facet capability reconcile（含 --dry-run）
+        then: tick 自动回写漂移文件、重读 loop 再继续并把 reconciled 写入状态；CLI dry-run 只报告 would-restore 不写盘，正式执行恢复为快照内容且第二次 reconcile upToDate；可选 FACET_CAPSET_SOURCE_ROOT 只镜像到已有目标文件
+      - id: ac-capset-work-mcp-wiring
+        given: capability-set/1 快照选中了 kind=mcp 能力，packs manifest / 操作员 mcp.json / tracked market-catalog.json 提供真实端点
+        when: openWorkHarnessSession 打开 claude 或 doubao 会话并 tick 结算
+        then: 真实端点经共享 mcpRowsForHarness 产出 http 行（doubao 为本地桥 stdio 行）并由 openAcpSession({mcpServers}) 接收；模板占位不进入行，wgk 键只在 headers；prompt 与 capabilityContext.mcpWiring（写入 evidence/facts）如实记录 resolved/skipped 且不含密钥；无端点（如 library）或桥缺失时诚实 skipped/unavailable 不伪造
+      - id: ac-capset-calibration-execution-context
+        given: 手机派单的 command-succeeds 卡带 capabilitySet 与已应用的 verificationCalibrations（revisionId + acceptanceGuide）
+        when: openWorkHarnessSession 构建聚焦上下文并 tick 结算
+        then: prompt 与 doubao promptPrefix 含「验收校准（验证体系已应用）」和 [验收校准 <id>] guide，capabilityContext.calibrations 与内核 calibrationRef 一起留痕；确定性验收仍 committed；无校准卡不出现该校准段
 
 history:
   - version: 1
@@ -303,3 +331,6 @@ history:
   - version: 7
     date: 2026-12-26
     note: 把装配快照真正接进执行上下文：立 change facet-capset-execution-context——lib/capability-context.js 按 capability-set/1 构建聚焦 systemPrompt（仅内联选中 skill 正文、去 frontmatter、32k 预算、缺 packs/超预算诚实降级、MCP 列清单不伪造工具）；openWorkHarnessSession 按 harness 通道传 systemPrompt 或 promptPrefix；createSessionHarnessExecutor 拼接 promptPrefix 并把挂载摘要写入 evidence/facts；FACET_WORK_CAPSET_CONTEXT=0 可关闭。
+  - version: 8
+    date: 2026-12-26
+    note: 补齐自迭代闭环最后三处断点：立 change facet-capset-self-iterate-closure——lib/capability-applied-store.js 持久快照 apply 改动文件（完整内容+sha256+修订 ID，可选源检出镜像），tick 与 CLI reconcile 自动恢复被运行树同步覆盖的修订；facet/cli/work-mcp.mjs 按 manifest/操作员 mcp.json/本地市场目录快照解析选中 MCP 的真实端点并经 openAcpSession({mcpServers}) 接线（占位 token 不复制、wgk 键只进 headers、未解析诚实 skipped）；buildCapabilityContext 把卡片 verificationCalibrations 内联进执行上下文，让 command-succeeds 手机卡真实消费验证校准。新增故事 us-capset-self-iterate-closure。

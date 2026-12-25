@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ── harness → ACP `session/new` MCP rows (pure, zero IO) ────────────────────
+// Harness → ACP `session/new` MCP rows (pure, zero IO) ────────────────────
 //
 // `acpPackMcpServers` (facet.js) is the ONE place that turns a pack's MCP refs
 // into wire rows: it skips `builtin-local`, skips refs with no endpoint (never
@@ -32,6 +32,9 @@
 //     reported in `unresolved`, so the caller can say "skipped N" truthfully.
 //   · A missing token is NOT a failure: the session still starts and the MCP
 //     answers 401 honestly (same as the http path today).
+
+// `probeMcpBridge` lives in mcp-bridge-probe.mjs (local filesystem lookup only)
+// so this module stays pure and both `facet chat` and `facet work` share it.
 
 import path from "node:path";
 

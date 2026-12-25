@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手机录音：实时转写、AI 纪要，一键送入话题 · 验收证据</title>
+<style>
+  :root { color-scheme: light; --ink:#172033; --muted:#64748b; --line:#e2e8f0; --bg:#f6f8fb; --card:#fff; --brand:#2563eb; --ok:#0f766e; --okbg:#e7f6f3; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font: 15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 28px 18px 56px; }
+  header { background: linear-gradient(135deg,#0f172a,#1d4ed8); color:#fff; border-radius: 18px; padding: 26px 24px; }
+  header .eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; opacity: .78; }
+  header h1 { margin: 8px 0 10px; font-size: 24px; line-height: 1.3; }
+  header p { margin: 0; opacity: .92; }
+  .badges { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+  .badge { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; font-size:12px; background:rgba(255,255,255,.16); }
+  .summary { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin-top:16px; }
+  .summary h2 { margin:0 0 8px; font-size:16px; }
+  .summary ul { margin:8px 0 0; padding-left:20px; }
+  .scenario { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin-top:16px; }
+  .scenario-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+  .scenario-head h3 { margin:0; font-size:17px; }
+  .pill { flex:0 0 auto; font-size:12px; padding:3px 10px; border-radius:999px; background:var(--okbg); color:var(--ok); font-weight:600; }
+  .pill.fail { background:#fee2e2; color:#b91c1c; } .pill.blocked { background:#fef3c7; color:#92400e; }
+  .lead { margin:10px 0 4px; }
+  .meta { margin:0 0 12px; color:var(--muted); font-size:13px; }
+  .shots { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; }
+  figure.shot { margin:0; background:#f8fafc; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  figure.shot img, figure.shot video { display:block; width:100%; height:auto; background:#eef2f7; }
+  figcaption { padding:8px 10px; font-size:12.5px; color:var(--muted); }
+  .file a { color:var(--brand); }
+  footer { margin-top:22px; color:var(--muted); font-size:12px; text-align:center; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Verify Evidence Bundle</div>
+    <h1>手机录音：实时转写、AI 纪要，一键送入话题</h1>
+    <p>在手机尺寸界面完成长录音、暂停查看实时转写、停止生成 AI 纪要、编辑纪要并送入知语话题的完整流程，四张截图对应四个连续界面状态。</p>
+    <div class="badges">
+      <span class="badge">已通过验收</span>
+      <span class="badge">2026-12-26T03:25:00+08:00</span>
+      <span class="badge">本地 macOS + 隔离 PostgreSQL schema + 本地 OpenAI 兼容 mock lane + Expo Web 导出包</span>
+    </div>
+  </header>
+  <section class="summary">
+    <h2>验收要点</h2>
+    <ul><li>长录音暂停时实时转写可见：我们今天确认付款周期改为三十天</li><li>AI 纪要包含概要、要点、决议、待办与待跟进，可编辑后送入话题</li><li>送入成功卡片显示纪要已写入「合同评审话题」</li></ul>
+  </section>
+  
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>手机长录音：实时转写、AI 纪要一键送入话题</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">Chrome 真实渲染 4 张截图；zhiyu-room 请求体 roomId=zy_aaaaaaaaaaaaaaa1，confirm=true，minutesMarkdown 为编辑后的 Markdown；HTTP 200 由本地 mock 返回</p>
+        <p class="meta">验证方式：mixed · 界面来自真实 Expo Web 导出包，用 Chrome 390×844 + 假麦克风真实点击；本轮 /api/** 由 page.route 本地 mock（不调用真实后端与模型），后端链路由 http-e2e 场景单独实测。</p>
+        <div class="shots"><figure class="shot"><img src="shots/01-暂停并实时转写.png" alt="暂停态：计时 00:01，实时转写显示「我们今天确认付款周期改为三十天」" loading="lazy"><figcaption>暂停态：计时 00:01，实时转写显示「我们今天确认付款周期改为三十天」</figcaption></figure>
+<figure class="shot"><img src="shots/02-AI纪要结果.png" alt="AI 纪要结果：概要、要点、决议、待办与待跟进，可编辑或重新生成，底部可送入话题" loading="lazy"><figcaption>AI 纪要结果：概要、要点、决议、待办与待跟进，可编辑或重新生成，底部可送入话题</figcaption></figure>
+<figure class="shot"><img src="shots/03-选择话题.png" alt="编辑后的纪要与话题选择面板：可选「合同评审话题」、搜索或新建话题" loading="lazy"><figcaption>编辑后的纪要与话题选择面板：可选「合同评审话题」、搜索或新建话题</figcaption></figure>
+<figure class="shot"><img src="shots/04-已送入话题.png" alt="送入成功：「纪要和转写已写入『合同评审话题』」，提供打开话题与再录一段" loading="lazy"><figcaption>送入成功：「纪要和转写已写入『合同评审话题』」，提供打开话题与再录一段</figcaption></figure></div>
+      </section>
+  <footer>bundle zhiyu-mobile-recording-minutes-20261226 · 客户展示视图（仅含显式标记为 customer 的证据）</footer>
+</main>
+</body>
+</html>

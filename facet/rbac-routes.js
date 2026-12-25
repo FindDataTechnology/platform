@@ -614,7 +614,9 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null, ge
       rejectAnonymous(res);
       return null;
     }
-    return user;
+    // 调用方只把返回值当“是否放行”用；签名凭证主体可能没有人类 user，
+    // 必须返回真值，否则路由会静默 return、请求永远无响应。
+    return user ?? true;
   };
   const identityPosture = () => {
     const cfg = issuerConfigFromEnv();

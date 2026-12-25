@@ -152,6 +152,23 @@ export function isOutageReason(reason) {
   return reason === "rate_limit" || reason === "cdp_unavailable" || reason === "doubao_runtime_unavailable";
 }
 
+// tide-acp-rate-limit-backoff 1.1：一次回合失败是否属于「环境级 outage」以及
+// 应如何收口。命中 429/限流或 CDP/运行时不可用时不做进程内 30s 重试（换号前
+// 重试白烧额度），直接短冷却并落 interrupted→ready（ENV_INFRA_ERROR），
+// 不消耗 steward 尝试预算、不把卡打成 failed 终态。返回 null 表示走普通路径。
+export function envOutageDecision(text, { rateLimitCooldownMs = HARNESS_429_COOLDOWN_MS_DEFAULT, healthCooldownMs = HARNESS_HEALTH_COOLDOWN_MS_DEFAULT } = {}) {
+  const reason = environmentFailureReason(text);
+  if (!isOutageReason(reason)) return null;
+  return {
+    reason,
+    cooldownMs: reason === "rate_limit" ? rateLimitCooldownMs : healthCooldownMs,
+    code: "ENV_INFRA_ERROR",
+    settle: "interrupted→ready",
+    retriesInProcess: false,
+    consumesStewardBudget: false,
+  };
+}
+
 /** 探测 Doubao 桌面端 CDP 是否可达；不得抛出。 */
 export function probeDoubaoCDP({ url = DEFAULT_DOUBAO_CDP_URL, timeoutMs = 900 } = {}) {
   return new Promise((resolve) => {

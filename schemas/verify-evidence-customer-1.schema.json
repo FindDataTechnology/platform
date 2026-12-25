@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://finddata.tech/schemas/verify-evidence-customer/1",
+  "title": "Verify Evidence Customer View",
+  "description": "Customer-safe projection of a verify-evidence-bundle/1: only explicitly opted-in scenarios and artifacts marked visibility=customer.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "bundleId", "title", "outcome", "outcomeLabel", "summary", "highlights", "verifiedAt", "scenarios", "redactions"],
+  "properties": {
+    "schema": { "const": "verify-evidence-customer/1" },
+    "bundleId": { "type": "string", "minLength": 1 },
+    "title": { "type": "string", "minLength": 1 },
+    "outcome": { "enum": ["pass", "fail", "blocked"] },
+    "outcomeLabel": { "type": "string", "minLength": 1 },
+    "summary": { "type": "string", "minLength": 1 },
+    "highlights": { "type": "array", "items": { "type": "string" } },
+    "verifiedAt": { "type": "string", "format": "date-time" },
+    "environment": { "type": ["string", "null"] },
+    "scenarios": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "result", "evidenceMode", "note", "expected", "actual", "artifacts"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "result": { "enum": ["pass", "fail", "blocked", "skipped"] },
+          "evidenceMode": { "enum": ["real", "mock", "mixed"] },
+          "note": { "type": ["string", "null"] },
+          "expected": { "type": "string" },
+          "actual": { "type": "string" },
+          "artifacts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "kind", "caption", "url", "sha256", "bytes"],
+              "properties": {
+                "id": { "type": "string" },
+                "kind": { "enum": ["screenshot", "video", "trace", "log", "doc", "other"] },
+                "caption": { "type": "string" },
+                "url": { "type": "string" },
+                "sha256": { "type": "string" },
+                "bytes": { "type": "integer" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "redactions": { "type": "array", "items": { "type": "string" } }
+  }
+}

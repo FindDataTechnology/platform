@@ -1,0 +1,207 @@
+// ── /api/tide/evidence-bundle route tests (2026-12-26) ──────────────────────
+//
+// The customer-facing evidence showcase must be an explicitly safe projection:
+// only opted-in scenarios and visibility="customer" artifacts, artifact bytes
+// re-hashed on every request, and emails/tokens refused before publishing.
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import express from "express";
+import { buildBundleFromSpec, VERIFY_EVIDENCE_SPEC_SCHEMA } from "../lib/verify-evidence-bundle.js";
+import { registerTideOverviewRoutes } from "./tide-overview-routes.js";
+
+const PNG_1PX = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+function makeSpec(dir) {
+  mkdirSync(path.join(dir, "fixture"), { recursive: true });
+  writeFileSync(path.join(dir, "fixture", "shot.png"), PNG_1PX);
+  writeFileSync(path.join(dir, "fixture", "trace.txt"), "internal trace: GET /api/x -> 200\n");
+  writeFileSync(path.join(dir, "fixture", "customer-trace.txt"), "customer-visible summary trace\n");
+  const spec = {
+    schema: VERIFY_EVIDENCE_SPEC_SCHEMA,
+    bundleId: "bundle-route-1",
+    changeId: "change-route",
+    taskId: "task-route",
+    title: "录音纪要验收",
+    commit: "b54cdb4d4d",
+    branch: "main",
+    environment: { name: "本地 macOS + 隔离 PG + mock lane", kind: "local" },
+    executedAt: "2026-12-26T03:00:00.000Z",
+    verifier: "tide-verifier",
+    verdict: "pass",
+    summary: "界面交互通过。",
+    scenarios: [
+      {
+        id: "ui-flow",
+        title: "手机界面录音到送入话题",
+        customerTitle: "手机长录音、实时字幕与 AI 纪要",
+        result: "pass",
+        evidenceMode: "mixed",
+        note: "界面来自真实导出包与浏览器；接口为本地 mock，后端另有 HTTP E2E。",
+        steps: ["打开录音面板", "暂停看到实时字幕"],
+        expected: "界面各阶段可见并可送入话题",
+        actual: "截图与请求记录一致",
+        artifacts: [
+          { id: "shot", kind: "screenshot", src: "fixture/shot.png", file: "shots/01.png", caption: "暂停并显示实时转写", visibility: "customer", redacted: true },
+          { id: "internal-trace", kind: "trace", src: "fixture/trace.txt", file: "traces/internal.txt", caption: "内部浏览器调用记录", visibility: "internal" },
+          { id: "customer-trace", kind: "trace", src: "fixture/customer-trace.txt", file: "traces/customer.txt", caption: "客户可读验证摘要", visibility: "customer" },
+        ],
+      },
+    ],
+    customerView: {
+      visible: true,
+      title: "手机录音：从实时字幕到 AI 纪要进话题",
+      summary: "用户可在手机上完成录音、查看实时字幕与 AI 纪要，并送入话题。",
+      highlights: ["连续界面截图", "修正后的纪要随消息送入话题"],
+      scenarioIds: ["ui-flow"],
+    },
+    redactions: ["截图不含账号、邮箱、令牌与内部路径"],
+    repro: { commands: ["node --test facet/verify-evidence-bundle-route.test.mjs"] },
+  };
+  const specPath = path.join(dir, "spec.json");
+  writeFileSync(specPath, JSON.stringify(spec, null, 2));
+  return specPath;
+}
+
+function buildDemo(dir, outName = "bundles/demo") {
+  const out = path.join(dir, outName);
+  buildBundleFromSpec({ specPath: makeSpec(dir), outDir: out });
+  return { out, relBundle: `${outName}/bundle.json` };
+}
+
+async function withServer(fn) {
+  const dir = mkdtempSync(path.join(tmpdir(), "verify-bundle-route-"));
+  const prev = process.env.FACET_EVIDENCE_DIR;
+  process.env.FACET_EVIDENCE_DIR = dir;
+  const app = express();
+  app.use(express.json());
+  registerTideOverviewRoutes(app, { resolveUser: () => ({ email: "t@local", via: "local" }) });
+  const srv = app.listen(0);
+  const port = srv.address().port;
+  try {
+    await fn(`http://127.0.0.1:${port}`, dir);
+  } finally {
+    srv.close();
+    if (prev === undefined) delete process.env.FACET_EVIDENCE_DIR;
+    else process.env.FACET_EVIDENCE_DIR = prev;
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("serves customer view with only customer artifacts and working evidence URLs", async () => {
+  await withServer(async (base, dir) => {
+    const { relBundle } = buildDemo(dir);
+    const r = await fetch(`${base}/api/tide/evidence-bundle?path=${encodeURIComponent(relBundle)}`);
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get("cache-control") ?? "", /no-store/);
+    const body = await r.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.bundle.bundleId, "bundle-route-1");
+    assert.equal(body.bundle.verdict, "pass");
+    assert.equal(body.customerView.schema, "verify-evidence-customer/1");
+    assert.equal(body.customerView.scenarios.length, 1);
+    assert.equal(body.customerView.scenarios[0].title, "手机长录音、实时字幕与 AI 纪要");
+    assert.deepEqual(body.customerView.scenarios[0].artifacts.map((a) => a.id), ["shot", "customer-trace"]);
+    assert.equal(JSON.stringify(body.customerView).includes("internal-trace"), false, "internal artifact id never leaks");
+    assert.equal(JSON.stringify(body.customerView).includes("steps"), false);
+    assert.equal(JSON.stringify(body.customerView).includes("b54cdb4d4d"), false);
+
+    const shot = body.customerView.scenarios[0].artifacts.find((a) => a.id === "shot");
+    assert.equal(shot.url, `/api/tide/evidence?path=${encodeURIComponent("bundles/demo/shots/01.png")}`);
+    const img = await fetch(`${base}${shot.url}`);
+    assert.equal(img.status, 200);
+    assert.equal(img.headers.get("content-type"), "image/png");
+    assert.deepEqual(Buffer.from(await img.arrayBuffer()), PNG_1PX);
+
+    const trace = body.customerView.scenarios[0].artifacts.find((a) => a.id === "customer-trace");
+    const traceRes = await fetch(`${base}${trace.url}`);
+    assert.equal(traceRes.status, 200);
+    assert.match(traceRes.headers.get("content-type") ?? "", /text\/plain/);
+    assert.match(await traceRes.text(), /customer-visible summary trace/);
+  });
+});
+
+test("rejects traversal, non-json, missing manifest, and malformed bundles", async () => {
+  await withServer(async (base, dir) => {
+    const { relBundle } = buildDemo(dir);
+    const esc = await fetch(`${base}/api/tide/evidence-bundle?path=${encodeURIComponent("../../../../etc/passwd")}`);
+    assert.equal(esc.status, 400);
+    assert.equal((await esc.json()).error.reason, "path_escapes_evidence_root");
+
+    const noPath = await fetch(`${base}/api/tide/evidence-bundle`);
+    assert.equal(noPath.status, 400);
+
+    const nonJson = await fetch(`${base}/api/tide/evidence-bundle?path=${encodeURIComponent("bundles/demo/summary.md")}`);
+    assert.equal(nonJson.status, 415);
+
+    const missing = await fetch(`${base}/api/tide/evidence-bundle?path=${encodeURIComponent("bundles/none/bundle.json")}`);
+    assert.equal(missing.status, 404);
+
+    // Invalid manifest: wrong schema.
+    mkdirSync(path.join(dir, "broken"), { recursive: true });
+    writeFileSync(path.join(dir, "broken", "bundle.json"), JSON.stringify({ schema: "verify-evidence-bundle/0" }));
+    const invalid = await fetch(`${base}/api/tide/evidence-bundle?path=${encodeURIComponent("broken/bundle.json")}`);
+    assert.equal(invalid.status, 422);
+    const invalidBody = await invalid.json();
+    assert.equal(invalidBody.error.reason, "invalid_verify_evidence_bundle");
+    assert.ok(invalidBody.error.details.length > 0);
+
+    // Malformed JSON.
+    writeFileSync(path.join(dir, "broken", "bad.json"), "{not json");
+    const badJson = await fetch(`${base}/api/tide/evidence-bundle?path=${encodeURIComponent("broken/bad.json")}`);
+    assert.equal(badJson.status, 422);
+
+    // Unsafe artifact path inside an otherwise valid manifest is rejected as invalid.
+    const unsafe = JSON.parse(readFileSync(path.join(dir, relBundle), "utf8"));
+    unsafe.scenarios[0].artifacts[1].path = "../outside.txt";
+    writeFileSync(path.join(dir, "broken", "escape.json"), JSON.stringify(unsafe));
+    const escaped = await fetch(`${base}/api/tide/evidence-bundle?path=${encodeURIComponent("broken/escape.json")}`);
+    assert.equal(escaped.status, 422);
+  });
+});
+
+test("fails closed when an artifact is tampered or missing (409)", async () => {
+  await withServer(async (base, dir) => {
+    const { out, relBundle } = buildDemo(dir);
+    writeFileSync(path.join(out, "shots", "01.png"), Buffer.from("tampered bytes"));
+    const tampered = await fetch(`${base}/api/tide/evidence-bundle?path=${encodeURIComponent(relBundle)}`);
+    assert.equal(tampered.status, 409);
+    const tb = await tampered.json();
+    assert.equal(tb.error.reason, "artifact_integrity_failed");
+    assert.ok(tb.error.details.some((e) => e.includes("sha256_mismatch")));
+
+    rmSync(path.join(out, "shots", "01.png"));
+    const missing = await fetch(`${base}/api/tide/evidence-bundle?path=${encodeURIComponent(relBundle)}`);
+    assert.equal(missing.status, 409);
+    assert.ok((await missing.json()).error.details.some((e) => e.includes("missing")));
+  });
+});
+
+test("returns 404 when customer view is not opted in, 409 when it leaks emails/tokens", async () => {
+  await withServer(async (base, dir) => {
+    const first = buildDemo(dir, "bundles/hidden");
+    const bundlePath = path.join(dir, first.relBundle);
+    const hidden = JSON.parse(readFileSync(bundlePath, "utf8"));
+    hidden.customerView.visible = false;
+    writeFileSync(bundlePath, JSON.stringify(hidden));
+    const hiddenRes = await fetch(`${base}/api/tide/evidence-bundle?path=${encodeURIComponent(first.relBundle)}`);
+    assert.equal(hiddenRes.status, 404);
+    assert.equal((await hiddenRes.json()).error.reason, "customer_view_unavailable");
+
+    const second = buildDemo(dir, "bundles/unsafe");
+    const unsafePath = path.join(dir, second.relBundle);
+    const unsafe = JSON.parse(readFileSync(unsafePath, "utf8"));
+    unsafe.customerView.summary = "请联系 owner@corp.test 获取授权";
+    writeFileSync(unsafePath, JSON.stringify(unsafe));
+    const unsafeRes = await fetch(`${base}/api/tide/evidence-bundle?path=${encodeURIComponent(second.relBundle)}`);
+    assert.equal(unsafeRes.status, 409);
+    const ub = await unsafeRes.json();
+    assert.equal(ub.error.reason, "customer_view_unsafe");
+    assert.ok(ub.error.details.some((e) => e.includes("email")));
+  });
+});

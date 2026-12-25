@@ -8,7 +8,7 @@
 // Local mode only (mounted next to registerBoardRoutes): the tide ledger is
 // this machine's operator data, never a hosted surface.
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -29,6 +29,12 @@ import { readRolePrefs, applyRolePrefUpdate } from "./role-prefs.js";
 import { readPoolPolicy, applyPoolPolicyUpdate } from "../lib/task-pool.mjs";
 import { reportRetro } from "../scripts/tide-retro.mjs";
 import { readEvalV2Report } from "../lib/tide-eval-v2.js";
+import {
+  buildCustomerView,
+  validateCustomerView,
+  validateVerifyEvidenceBundle,
+  verifyBundleIntegrity,
+} from "../lib/verify-evidence-bundle.js";
 import {
   compactRuntimeResponse,
   createRuntimeCache,
@@ -519,7 +525,8 @@ export function registerTideOverviewRoutes(app, {
     const MIME = {
       ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
       ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4",
-      ".json": "application/json",
+      ".json": "application/json", ".txt": "text/plain; charset=utf-8",
+      ".log": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8",
     };
     if (!MIME[ext]) {
       res.status(415).json({ ok: false, error: { reason: `extension_not_served: ${ext || "(none)"}` } });
@@ -532,6 +539,115 @@ export function registerTideOverviewRoutes(app, {
     res.setHeader("Content-Type", MIME[ext]);
     res.setHeader("Cache-Control", "private, max-age=300");
     res.sendFile(abs);
+  });
+
+  // ── Verify Evidence Bundle 客户视图面（2026-12-26）─────────────────────────
+  //
+  // The verifier's portable evidence package (lib/verify-evidence-bundle.js,
+  // schema verify-evidence-bundle/1) keeps an internal manifest (scenarios with
+  // real/mock labels, internal traces, commit) and an OPT-IN customer
+  // projection. This route is the read face for the projection:
+  //
+  //   GET /api/tide/evidence-bundle?path=<rel>/bundle.json
+  //
+  // It never returns the raw manifest. Steps, in order, each failing closed:
+  //   1. path must resolve inside the evidence root and name a .json file;
+  //   2. manifest must pass validateVerifyEvidenceBundle (422 otherwise);
+  //   3. every artifact is re-hashed under the bundle's own directory, so an
+  //      altered/missing/path-escaping file is 409, not a broken screenshot;
+  //   4. customerView.visible must be true (404 if the verifier kept it
+  //      internal);
+  //   5. only scenarios in customerView.scenarioIds and artifacts with
+  //      visibility="customer" are projected; artifact URLs point back to
+  //      /api/tide/evidence?path=… relative to the evidence root;
+  //   6. the projection is scanned for emails/tokens (409 customer_view_unsafe)
+  //      before a single byte leaves.
+  app.get("/api/tide/evidence-bundle", (req, res) => {
+    const user = authFail(req, res);
+    if (!user) return;
+    if (!evidenceRoot) {
+      res.status(503).json({ ok: false, error: { reason: "evidence_root_unset" } });
+      return;
+    }
+    const rel = typeof req.query?.path === "string" ? req.query.path : "";
+    if (!rel) {
+      res.status(400).json({ ok: false, error: { reason: "path_required" } });
+      return;
+    }
+    const rootReal = path.resolve(evidenceRoot);
+    const abs = path.resolve(rootReal, rel);
+    if (abs !== rootReal && !abs.startsWith(rootReal + path.sep)) {
+      res.status(400).json({ ok: false, error: { reason: "path_escapes_evidence_root" } });
+      return;
+    }
+    if (path.extname(abs).toLowerCase() !== ".json") {
+      res.status(415).json({ ok: false, error: { reason: "bundle_manifest_must_be_json" } });
+      return;
+    }
+    if (!existsSync(abs)) {
+      res.status(404).json({ ok: false, error: { reason: "evidence_missing", path: rel } });
+      return;
+    }
+    let bundle;
+    try {
+      bundle = JSON.parse(readFileSync(abs, "utf8"));
+    } catch (err) {
+      res.status(422).json({
+        ok: false,
+        error: { reason: "invalid_verify_evidence_bundle", details: [`not valid JSON: ${String(err?.message ?? err).slice(0, 200)}`] },
+      });
+      return;
+    }
+    const structural = validateVerifyEvidenceBundle(bundle);
+    if (!structural.ok) {
+      res.status(422).json({
+        ok: false,
+        error: { reason: "invalid_verify_evidence_bundle", details: structural.errors.slice(0, 20) },
+      });
+      return;
+    }
+    const bundleDir = path.dirname(abs);
+    const integrity = verifyBundleIntegrity({ bundle, rootDir: bundleDir });
+    if (!integrity.ok) {
+      res.status(409).json({
+        ok: false,
+        error: { reason: "artifact_integrity_failed", details: integrity.errors.slice(0, 20) },
+      });
+      return;
+    }
+    if (bundle.customerView?.visible !== true) {
+      res.status(404).json({ ok: false, error: { reason: "customer_view_unavailable" } });
+      return;
+    }
+    const bundleDirRel = path.relative(rootReal, bundleDir).split(path.sep).join("/");
+    const artifactUrl = (artifactPath) =>
+      `/api/tide/evidence?path=${encodeURIComponent(bundleDirRel ? `${bundleDirRel}/${artifactPath}` : artifactPath)}`;
+    const customerView = buildCustomerView(bundle, { artifactUrl });
+    const safe = validateCustomerView(customerView);
+    if (!safe.ok) {
+      res.status(409).json({
+        ok: false,
+        error: { reason: "customer_view_unsafe", details: safe.errors.slice(0, 20) },
+      });
+      return;
+    }
+    const artifactCount = bundle.scenarios.reduce((n, s) => n + (Array.isArray(s.artifacts) ? s.artifacts.length : 0), 0);
+    res.setHeader("Cache-Control", "no-store");
+    res.status(200).json({
+      ok: true,
+      bundle: {
+        bundleId: bundle.bundleId,
+        changeId: bundle.changeId,
+        title: bundle.title,
+        commit: bundle.commit,
+        verdict: bundle.verdict,
+        executedAt: bundle.executedAt,
+        environment: bundle.environment,
+        scenarios: bundle.scenarios.length,
+        artifacts: artifactCount,
+      },
+      customerView,
+    });
   });
 
   // ── 岗位/编制配置：读面 + 写面（user 2026-12-13：「tide 的系统配置其实就是

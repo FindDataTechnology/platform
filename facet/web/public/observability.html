@@ -22,6 +22,11 @@
   .pill b { color: #fff; font-weight: 600; }
   /* ── 数字工位墙 ── */
   .wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 10px; }
+  .wall-grouped { display: block; }
+  .seat-group { margin-bottom: 12px; }
+  .seat-group:last-child { margin-bottom: 0; }
+  .seat-group-title { font-size: 12px; color: var(--muted); font-weight: 650; margin: 0 0 6px; letter-spacing: .02em; }
+  .seat-group-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 10px; }
   .desk { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 11px 9px; cursor: pointer; transition: border-color .15s, transform .15s; min-height: 132px; display: flex; flex-direction: column; gap: 5px; }
   .desk:hover { border-color: #3a4d66; transform: translateY(-1px); }
   .desk.working { border-left: 3px solid var(--green); }
@@ -101,6 +106,7 @@
 
   /* ── 固定工位墙（席位） ── */
   .wall { grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); }
+  .seat-group-grid { grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); }
   .desk { min-height: 168px; gap: 4px; cursor: pointer; }
   .desk .timer { font-size: 14px; font-weight: 600; color: #b9c3d3 !important; }
   .desk.working .timer { color: #e9f7ee !important; }
@@ -267,7 +273,7 @@ function renderWall(d) {
   $("s-sup").textContent = d.supervisors ?? "—";
   $("idleNote").textContent = d.idleNote ? "空闲说明：" + d.idleNote : "";
   if (!SLOTS.length) { $("wall").innerHTML = `<div class="empty">暂无槽位数据</div>`; return; }
-  $("wall").innerHTML = SLOTS.map((s, i) => {
+  const deskHtml = (s, i) => {
     if (s.status === "idle") {
       return `<div class="desk idle" onclick="openDrawer(${i})">
         <div class="top"><span class="dot"></span><span class="seat">${seatNo(s)}</span><span class="right">${esc(s.slot || "")}</span></div>
@@ -295,6 +301,18 @@ function renderWall(d) {
       <div class="ev" title="${esc(ev)}">${esc(ev)}</div>
       <div class="foot"><span>完成 ${s.completions ?? 0}${s.avgSecs != null ? " · 均 " + s.avgSecs + "s" : ""}</span><span class="state-tag">${STATUS_TEXT[s.status] || s.status}</span></div>
     </div>`;
+  };
+  const seatGroups = [
+    { key: "working", label: "在跑", match: (s) => s.status === "working" },
+    { key: "preparing", label: "启动中（无会话）", match: (s) => s.status === "preparing" },
+    { key: "troubled", label: "异常（疑似卡住 / 失联）", match: (s) => s.status === "stale" || s.status === "dead" },
+    { key: "idle", label: "空闲", match: (s) => s.status === "idle" },
+  ];
+  $("wall").classList.add("wall-grouped");
+  $("wall").innerHTML = seatGroups.map((g) => {
+    const items = SLOTS.map((s, i) => ({ s, i })).filter(({ s }) => g.match(s));
+    if (!items.length) return "";
+    return `<div class="seat-group" data-group="${g.key}"><div class="seat-group-title">${g.label} · ${items.length}</div><div class="seat-group-grid">${items.map(({ s, i }) => deskHtml(s, i)).join("")}</div></div>`;
   }).join("");
   renderBlueprints(d.blueprints, d.blueprintActive);
   if (d.planPreview && d.planPreview.length) {
