@@ -364,6 +364,30 @@ test("repoIdForPath：已删除的 lane worktree 仍归一到仓库 id，无法�
   assert.equal(repoIdForPath(fdLane, { self: "paas-tide", repos }), "fd-memory");
 });
 
+test("repoIdForPath：已删除的另一检出 lane worktree 若父检出与根共享 common git dir 仍归一到 self", async () => {
+  const { repoIdForPath } = await import("./tide-blueprint.mjs");
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "tide-repo-id-pump-"));
+  dirs.push(base);
+  const root = path.join(base, "paas-tide");
+  const pump = path.join(base, "paas-tide-pump-wt");
+  const git = (...args) => execFileSync("git", args, { stdio: "pipe" });
+  git("init", "-q", root);
+  git("-C", root, "config", "user.email", "test@example.com");
+  git("-C", root, "config", "user.name", "test");
+  fs.writeFileSync(path.join(root, "README.md"), "fixture\n");
+  git("-C", root, "add", "README.md");
+  git("-C", root, "commit", "-q", "-m", "init");
+  git("-C", root, "worktree", "add", "-q", "--detach", pump);
+  const gonePumpLane = path.join(base, "paas-tide-pump-wt-drive-intra-change-parallel-wt");
+  assert.ok(!fs.existsSync(gonePumpLane));
+  assert.equal(repoIdForPath(gonePumpLane, { root, self: "paas-tide" }), "paas-tide");
+  // A separately cloned sibling repo does NOT share the root common git dir → keep verbatim.
+  const other = path.join(base, "other-repo");
+  git("init", "-q", other);
+  const otherLane = path.join(base, "other-repo-drive-x-wt");
+  assert.equal(repoIdForPath(otherLane, { root, self: "paas-tide" }), otherLane);
+});
+
 test("gatesFromLedger：cancelled 卡不作判词来源，不压住真跑波 pass", async () => {
   const { gatesFromLedger } = await import("./tide-blueprint.mjs");
   const ledger = await import("../lib/wave-ledger.js");

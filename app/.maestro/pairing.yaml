@@ -20,13 +20,17 @@ appId: com.finddata.platform
 - tapOn:
     id: 'server-input'
 - inputText: ${OUTPUT_INSTANCE}
-# The soft keyboard covers the next field (and the bind button) — drop it
-# between inputs (38154792952: tap code-input FAILED behind the keyboard).
-- hideKeyboard
+# Tapping the static title dismisses the software keyboard on both platforms:
+# the keyboard covers the next field/bind button, and iOS Maestro's
+# hideKeyboard can fail after the code input ("Couldn't hide the keyboard") —
+# run 51831226115 iOS failed there. Tap a non-interactive label instead.
+- tapOn:
+    text: '连接你的壹座|Connect to your Yizuo'
 - tapOn:
     id: 'code-input'
 - inputText: ${PAIRING_CODE}
-- hideKeyboard
+- tapOn:
+    text: '连接你的壹座|Connect to your Yizuo'
 # By id, never by text: the text form matched the subtitle ("Mint a *Pair*ing
 # code…") while the real button sat below the fold (38157370263 — submit
 # never even ran, no [pair] log line).

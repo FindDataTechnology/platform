@@ -6,10 +6,12 @@
 //
 // Three properties, each one a rule this file cannot bend:
 //
-//   1. CAPTURE-ONLY. Every message must carry parseable evidence; a message
-//      without it is refused rather than accepted as a plain human line. A
-//      general-purpose "post into a room as anyone" machine face would be a
-//      much larger door than this one.
+//   1. CAPTURE-ONLY. Every transcript message must carry parseable evidence; a
+//      message without it is refused rather than accepted as a plain human line.
+//      The ONE additional block is `minutes`: the AI summary of the same
+//      capture, posted once under a fixed recorder seat with a capture-scoped
+//      clientMsgId (so a retry cannot duplicate it). A general-purpose "post
+//      into a room as anyone" machine face would still be a much larger door.
 //   2. ONE MESSAGE, ONE SPEAKER. The split happened upstream (each message is
 //      one stretch of one person); this file does not re-merge them, because
 //      re-merging is exactly how a message ends up claiming two people.
@@ -71,8 +73,23 @@ export function registerZhiyuCaptureIngest(app, { store, humanMessageHook, secre
     const isOwner = String(room.ownerEmail ?? "").toLowerCase() === actor.email;
     if (!isOwner && !actorMember) return res.status(403).json({ error: "not a member of this room" });
 
+    const captureId = String(req.body?.captureId ?? "").trim().slice(0, 80);
+    // Optional AI minutes block: one message, same capture, explicit shape.
+    let minutes = null;
+    if (req.body?.minutes !== undefined && req.body?.minutes !== null) {
+      const raw = req.body.minutes;
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        return res.status(400).json({ error: "field `minutes` must be an object", code: "bad_minutes" });
+      }
+      const markdown = String(raw.markdown ?? "").replace(/\r\n/g, "\n").trim();
+      if (!markdown) return res.status(400).json({ error: "minutes.markdown is required", code: "bad_minutes" });
+      if (markdown.length > 32_000) return res.status(400).json({ error: "minutes.markdown too long", code: "minutes_too_long" });
+      if (!captureId) return res.status(400).json({ error: "field `captureId` is required with minutes", code: "capture_id_required" });
+      minutes = { markdown, title: String(raw.title ?? "").trim().slice(0, 120) || null };
+    }
+
     const list = Array.isArray(req.body?.messages) ? req.body.messages : [];
-    if (!list.length) return res.status(400).json({ error: "field `messages` is required" });
+    if (!list.length && !minutes) return res.status(400).json({ error: "field `messages` is required" });
     if (list.length > MAX_MESSAGES) return res.status(400).json({ error: "too many messages" });
 
     // Meeting streams (add-meeting-capture). Absent = the standalone path, which
@@ -114,6 +131,36 @@ export function registerZhiyuCaptureIngest(app, { store, humanMessageHook, secre
       }
     }
 
+    let minutesResult = null;
+    if (minutes) {
+      const seat = store.memberEnsure({
+        roomId: room.id,
+        kind: "agent",
+        ref: "recorder:minutes",
+        display: "录音纪要",
+        historyGrant: "join_from",
+        invitedBy: "capture-ingest",
+      });
+      const appended = store.messageAppend({
+        roomId: room.id,
+        kind: "agent",
+        senderMemberId: seat.id,
+        fromAgent: 1,
+        content: minutes.markdown,
+        // Retried delivery (platform retry after a lost response) collapses on
+        // this id: one capture, one minutes message, ever.
+        clientMsgId: `recording_minutes:${captureId}`,
+        meta: {
+          source: "capture_minutes",
+          event: "recording_minutes",
+          captureId,
+          title: minutes.title,
+          actor: actor.email,
+        },
+      });
+      minutesResult = { seq: appended.seq, duplicate: Boolean(appended.duplicate) };
+    }
+
     const delivered = [];
     for (const m of list) {
       const content = String(m.content).trim();
@@ -132,6 +179,11 @@ export function registerZhiyuCaptureIngest(app, { store, humanMessageHook, secre
       });
     }
 
-    res.json({ ok: true, roomId: room.id, delivered });
+    res.json({
+      ok: true,
+      roomId: room.id,
+      delivered,
+      ...(minutesResult ? { minutes: minutesResult } : {}),
+    });
   });
 }

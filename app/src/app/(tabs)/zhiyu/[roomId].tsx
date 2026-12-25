@@ -12,6 +12,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import * as Clipboard from "expo-clipboard";
+import { Markdown } from "@/components/Markdown";
 import {
   applyIncoming,
   applyOlder,
@@ -236,14 +237,13 @@ export default function ZhiyuRoomScreen() {
             testID={`app-zy-msg-${item.seq}`}
             style={{ marginBottom: 10, alignItems: item.kind === "agent" ? "flex-start" : "flex-end" }}
           >
-            <Text
-              style={[
-                styles.bubble,
-                item.kind === "agent" ? { backgroundColor: palette.codeBg } : { backgroundColor: "#DBEAFE" },
-              ]}
-            >
-              {item.content}
-            </Text>
+            {item.kind === "agent" ? (
+              <View testID={`app-zy-msg-md-${item.seq}`} style={styles.agentBubble}>
+                <Markdown text={item.content} />
+              </View>
+            ) : (
+              <Text style={[styles.bubble, { backgroundColor: "#DBEAFE" }]}>{item.content}</Text>
+            )}
           </View>
         )}
       />
@@ -335,6 +335,7 @@ const styles = StyleSheet.create({
   info: { paddingHorizontal: 16, paddingVertical: 6, fontSize: 12, color: palette.primary },
   error: { paddingHorizontal: 16, paddingVertical: 6, fontSize: 12, color: palette.danger },
   bubble: { maxWidth: "80%", paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, fontSize: 15, color: palette.ink },
+  agentBubble: { maxWidth: "86%", paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, backgroundColor: palette.codeBg },
   input: {
     flex: 1,
     minWidth: 0,

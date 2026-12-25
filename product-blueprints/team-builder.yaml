@@ -30,8 +30,8 @@
 # 注册状态：domain 名 team-builder 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 3
-updated: 2026-12-25
+version: 4
+updated: 2026-12-26
 
 vision: >-
   「构建和管理智能体团队」的智能体团队（Builder 建队队）升级为一条完整的建队体系：
@@ -170,16 +170,16 @@ user_stories:
   - id: us-tb-member-notify-choice
     title: 建队时为岗位选择消息通知机制
     as_a: r-owner
-    i_want: 逐岗选择通知渠道与档位（inbox / websocket / email / mattermost 等），并声明哪些产出或异常要通知谁
+    i_want: 逐岗选择通知渠道与档位（inbox / websocket / email / webhook 等），并声明哪些产出或异常要通知谁
     so_that: 每个岗位的产出和异常只到该到的地方，不乱刷屏也不漏
     status: ready
     roles: [r-owner, r-agent]
     domains: [yizuo-platform]
     acceptance:
       - id: A1
-        given: 两个岗位分别声明不同通知渠道——甲=inbox，乙=mattermost
+        given: 两个岗位分别声明不同通知渠道——甲=inbox，乙=webhook
         when: 各触发一条岗位通知
-        then: 甲的通知只出现在 inbox，乙只走 mattermost；两条通知都符合同一种通知形状（recipient_kind=user|agent）
+        then: 甲的通知只出现在 inbox，乙只走 webhook；两条通知都符合同一种通知形状（recipient_kind=user|agent）
       - id: A2
         given: 某岗声明了部署未启用的通知渠道
         when: 保存团队模板 / 建队校验
@@ -284,6 +284,9 @@ user_stories:
         then: 产出约定的 JSONL（每行一条、带记录 id 可回溯到原会话）；无权限者导出被拒并记审计；保留期外与应脱敏字段按规则处理
 
 history:
+  - version: 4
+    date: '2026-12-26'
+    note: us-tb-member-notify-choice 的示例渠道 mattermost 改为 webhook（Mattermost 内置通道 2026-12-25 已退役，现行内置通道为 websocket/sse/inbox/email/webhook）。
   - version: 3
     date: '2026-12-25'
     note: us-tb-rbac-by-preference 本地实化（特殊处置 fix 车道，未发布）：团队模板 fleet.rbac（userPreferences/teamGrants）+ 岗位 rbac 声明经 lib/team-rbac.js 编译成四层交集（pack allowTools 参与工具面）；建队实化写入 fleet_members.rbac（PG 迁移同补）；岗位裁决入口 /api/fleets/:id/members/:mid/rbac/authorize 复用 lib/rbac-decision 唯一裁决点并落 fleet_rbac_decisions；DELETE .../rbac 撤销下一调用即时拒，allow/deny 前后判定可查；未知权限项建队校验 fail-closed 并指明「待 agent-rbac 裁决」。证据：node --test test/team-rbac-build.test.mjs test/team-rbac-routes.test.mjs 全绿（四层交集/未知项拒收/撤销即时拒/决策记录）。未手改 story status（Tide board 判词按台账）。

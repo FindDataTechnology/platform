@@ -37,7 +37,7 @@
 //     stderr. An unreadable ledger is NEVER silently read as "all passed" —
 //     including an unreadable REVIEW face: half the answer is not an answer.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -126,14 +126,15 @@ function commonGitDir(repoPath) {
     const dotGit = path.join(resolved, ".git");
     const stat = statSync(dotGit);
     if (stat.isDirectory()) {
-      common = dotGit;
+      common = realpathSync(dotGit);
     } else {
       // Worktree: `.git` is a file containing `gitdir: <main>/.git/worktrees/<n>`.
       const m = readFileSync(dotGit, "utf8").match(/^gitdir:\s*(.+)$/m);
       if (m) {
         const gitdir = path.resolve(resolved, m[1].trim());
         const wt = gitdir.match(/^(.*)\/worktrees\/[^/]+$/);
-        common = wt ? wt[1] : gitdir;
+        const candidate = wt ? wt[1] : gitdir;
+        common = existsSync(candidate) ? realpathSync(candidate) : candidate;
       }
     }
   } catch {
@@ -158,9 +159,9 @@ export function repoIdForPath(repoPath, { repos = new Map(), self = "paas-tide",
     if (path.resolve(mapped) === resolved) return id;
   }
   const rootResolved = root ? path.resolve(root) : null;
+  const rootCommon = rootResolved ? commonGitDir(rootResolved) : null;
   if (rootResolved) {
     if (resolved === rootResolved) return self;
-    const rootCommon = commonGitDir(rootResolved);
     if (rootCommon && commonGitDir(resolved) === rootCommon) return self;
   }
   if (path.basename(resolved) === self) return self;
@@ -185,6 +186,17 @@ export function repoIdForPath(repoPath, { repos = new Map(), self = "paas-tide",
     if (!id) continue;
     if (base.startsWith(`${id}-drive-`)) return id;
     if (resolved.includes(`${path.sep}worktrees${path.sep}${id}${path.sep}`)) return id;
+  }
+  // Deleted lane worktree dispatched from another checkout of THIS repo (e.g.
+  // `paas-tide-pump-wt-drive-<change>-wt` from `paas-tide-pump-wt`). Its own
+  // `.git` is gone, but the parent checkout still exists and shares the root
+  // common git dir, so the worktree is provably the same repo — collapse it to
+  // `self`. A separately cloned sibling repo has a different common git dir and
+  // is not collapsed.
+  const driveIdx = base.indexOf("-drive-");
+  if (rootCommon && driveIdx > 0) {
+    const parentCheckout = path.join(path.dirname(resolved), base.slice(0, driveIdx));
+    if (commonGitDir(parentCheckout) === rootCommon) return self;
   }
   return String(repoPath);
 }

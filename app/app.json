@@ -48,7 +48,14 @@
       ],
       "expo-secure-store",
       "expo-status-bar",
-      "./plugins/allow-http"
+      "./plugins/allow-http",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "允许壹座使用麦克风录制会议并转写",
+          "enableBackgroundRecording": true
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

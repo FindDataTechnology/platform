@@ -88,6 +88,8 @@ export interface CaptureState {
   /** Set once the server buffered a slice without transcribing it. */
   stopped: CaptureStop | null;
   segments: CaptureSegment[];
+  /** Per-slice text as each chunk succeeds, for live captions while recording. */
+  liveSegments: CaptureSegment[];
   /** The merged transcript in the shared export shape. */
   text: string;
   /** Last technical failure (the UI localizes the codes it shows). */
@@ -161,6 +163,7 @@ function emptyState(): CaptureState {
     pending: 0,
     stopped: null,
     segments: [],
+    liveSegments: [],
     text: "",
     error: null,
     startedAt: null,
@@ -220,9 +223,18 @@ export function createCaptureUploader(deps: CaptureUploadDeps): CaptureUploader 
 
     if (succeeded) {
       setChunk(seq, { status: "done", attempts, retryable: undefined });
+      // Live captions: the chunk response already carries this slice's text;
+      // keep it keyed by seq so an out-of-order retry replaces, never appends.
+      const sliceText = String(chunk.text ?? "").trim();
+      const startMs = state.slices.find((s) => s.seq === seq)?.startMs ?? seq * sliceMs;
+      const liveSegments = sliceText
+        ? [...state.liveSegments.filter((s) => s.seq !== seq), { seq, startMs, text: sliceText }].sort(
+            (a, b) => (a.seq ?? 0) - (b.seq ?? 0),
+          )
+        : state.liveSegments;
       // A success can carry the gate's closure: that slice is transcribed, but
       // nothing more will be sent.
-      publish({ ...(stopped ? { stopped } : {}), error: null });
+      publish({ ...(stopped ? { stopped } : {}), error: null, liveSegments });
       return { seq, ok: true, ...(stopped ? { stopped } : {}), duplicate };
     }
 
@@ -295,6 +307,7 @@ export function createCaptureUploader(deps: CaptureUploadDeps): CaptureUploader 
       stopped: null,
       error: null,
       segments: [],
+      liveSegments: [],
       text: "",
     });
     return state;
@@ -390,7 +403,7 @@ export function createCaptureUploader(deps: CaptureUploadDeps): CaptureUploader 
       return state;
     }
     files.clear();
-    return publish({ status: "abandoned", slices: [], chunks: [], segments: [], text: "", stopped: null });
+    return publish({ status: "abandoned", slices: [], chunks: [], segments: [], liveSegments: [], text: "", stopped: null });
   }
 
   return {
