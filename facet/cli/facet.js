@@ -1082,6 +1082,39 @@ export const COMMANDS = [
     ],
   },
   {
+    name: "capability",
+    summary: "FACET 能力集装配：从 pack 的能力清单按目标 + 角色 + 权限 + 预算装配最小充分集（capability-set/1 快照）",
+    usage: "  facet capability <catalog|resolve> [options]",
+    usageLines: [
+      "  facet capability <catalog|resolve> [options]",
+      "                          # 列能力原子（catalog）或按目标装配能力集快照（resolve）；输出单行 JSON",
+    ],
+    flags: [
+      { flag: "--packs-dir <dir>", desc: "pack 目录（缺省仓库 packs/ 或 FACET_PACKS_DIR）" },
+      { flag: "--goal <text>", desc: "resolve：本次会话/任务的目标文本" },
+      { flag: "--role <r>", desc: "resolve：岗位名；声明了该岗位的能力必选" },
+      { flag: "--require <id,id>", desc: "resolve：额外必选的能力 id（可重复）" },
+      { flag: "--max-tokens <n>", desc: "resolve：上下文预算上限（缺省 8000）" },
+      { flag: "--max-optional <n>", desc: "resolve：命中的可选能力上限（缺省 8）" },
+      { flag: "--allow-permission <a,b>", desc: "resolve：授予的权限动作名（可重复；缺省不授予，声明了 permissions 的能力选不进）" },
+      { flag: "--allow-all-permissions", desc: "resolve：授予全部权限（*）" },
+      { flag: "--pack <id>", desc: "catalog：只看某个 pack 的原子" },
+      { flag: "--json", desc: "结构化输出（默认也为单行 JSON）" },
+    ],
+    subcommands: [
+      { name: "catalog", summary: "列出 pack 的能力原子（声明 + 派生）" },
+      { name: "resolve", summary: "按目标装配 capability-set/1 快照（selected/deferred/excluded/budget/digest）" },
+    ],
+    exitCodes: {"0":"成功","1":"执行失败（结构化错误 JSON 落 stderr）","2":"未知子命令 / 参数缺失"},
+    examples: [
+      'facet capability catalog --json',
+      'facet capability resolve --goal "把新需求对齐目标并判断走 deep 还是 demo" --role proposer --json',
+    ],
+    details: [
+      "装配纯函数在 packages/facet-kernel/src/capability-assembly.js（无 IO）；宿主目录来自 lib/capability-catalog.js。能力声明写在各 pack manifest.json 的 capabilities[]，没声明的 skills/mcpServers 自动派生为 origin=derived 原子。",
+    ],
+  },
+  {
     name: "msg",
     summary: "FACET agent 通讯面：一份信封多种形式（notice/topic/alert/request/ask/handoff/delegate）的收发、认领、回复、结案与卡点扫描",
     usage: "  facet msg <send|inbox|list|ack|reply|resolve|promote|scan> [options]",
@@ -8614,6 +8647,14 @@ if (isMain) {
       const code = await workMain(rawArgs.slice(1), {
         acp: { openAcpSession, claudeAcpCredential, resolveProvider },
       });
+      process.exit(code);
+    }
+    // `facet capability <catalog|resolve>` — 能力集装配的用户面（capability-set/1）：
+    // 从 pack 的能力清单按目标+角色+权限+预算装配最小充分集并给出带摘要的快照。
+    // 同 work 一样的早期拦截，不进 parseArgs。
+    if (rawArgs[0] === "capability") {
+      const { capabilityMain } = await import("./capability-commands.mjs");
+      const code = await capabilityMain(rawArgs.slice(1));
       process.exit(code);
     }
     // `facet task <list|show|ask|cancel>` — 与看板同源的台账命令族

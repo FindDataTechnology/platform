@@ -34,6 +34,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { verifyCapabilitySetSnapshot } from "./capability-assembly.js";
 
 // ── Closed vocabularies ─────────────────────────────────────────────────────
 
@@ -102,6 +103,12 @@ export const CARD_FIELDS = Object.freeze([
   "actor",
   "tenant",
   "audience",
+  // Capability assembly (capability-set/1): the snapshot of which capability
+  // set this task was assembled with. Carried verbatim; an invalid snapshot
+  // (bad shape or tampered digest) is rejected by validateRunCard. Settlement
+  // copies its digest + selected ids into the evidence and ledger rows so
+  // "which set ran → what came out" becomes joinable data.
+  "capabilitySet",
 ]);
 
 /**
@@ -949,6 +956,12 @@ export function validateRunCard(card) {
   for (const key of FORBIDDEN_CARD_KEYS) {
     if (card[key] !== undefined) fail("INVALID_CARD", `card must not embed the executor/host handle '${key}' (task-contract §Run Card)`);
   }
+  if (card.capabilitySet !== undefined) {
+    const check = verifyCapabilitySetSnapshot(card.capabilitySet);
+    if (!check.ok) {
+      fail("INVALID_CARD", `card.capabilitySet is not a valid capability-set/1 snapshot: ${check.errors.join("; ")}`, { errors: check.errors });
+    }
+  }
   if (!isObject(card.input) || typeof card.input.prompt !== "string") {
     fail("INVALID_CARD", "card.input.prompt is required", { legal: "input: { prompt: string }" });
   }
@@ -1258,6 +1271,19 @@ export function createWorkEngine({
     task.leaseHolder = null;
     task.leaseExpiresAt = null;
     const verdict = evaluateEvidence(task.acceptance, evidence, { judge });
+    // Capability assembly (capability-set/1): when the card carries an assembly
+    // snapshot, copy its digest + selected ids into the evidence and ledger rows
+    // so "which set ran → what came out" is joinable. Cards without one keep
+    // byte-identical records (conditional spread, no new null columns).
+    const capabilitySet = isObject(task.card?.capabilitySet) ? task.card.capabilitySet : null;
+    const capabilityRef = capabilitySet
+      ? {
+          digest: capabilitySet.digest,
+          goal: capabilitySet.goal,
+          role: capabilitySet.role ?? null,
+          selected: (Array.isArray(capabilitySet.selected) ? capabilitySet.selected : []).map((s) => s.id),
+        }
+      : null;
     store.append("evidence", {
       taskId: task.id,
       at: nowMs,
@@ -1267,6 +1293,7 @@ export function createWorkEngine({
       verdict,
       catchUp,
       missed,
+      ...(capabilityRef ? { capabilitySet: capabilityRef } : {}),
     });
     patch(task, "produced", { updatedAt: nowMs, verdict });
     const finalState = verdict.outcome === "pass" ? "committed" : "predicate_failed";
@@ -1312,6 +1339,7 @@ export function createWorkEngine({
       endedAt: iso(nowMs),
       windowEnd: iso(nowMs),
       source: catchUp ? "catch-up" : manual ? "manual" : "cadence",
+      ...(capabilityRef ? { capabilitySet: capabilityRef } : {}),
     });
     store.append("run", {
       taskId: task.id,
