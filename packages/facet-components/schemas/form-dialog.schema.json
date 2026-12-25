@@ -3,7 +3,7 @@
   "$id": "https://facet.finddata.technology/schemas/form-dialog.schema.json",
   "title": "FormDialog",
   "description": "Modal form with declarative fields, local validation, optional Zod-style schema, pending state and server-error surface. Fields are data; `visibleWhen`/`asyncValidate` are names resolved by the host. The submit target is the host's `onSubmit` handler — a config never names an endpoint.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "object",
   "properties": {
     "title": { "type": "string" },

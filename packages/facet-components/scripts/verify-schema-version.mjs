@@ -260,6 +260,16 @@ for (const entry of index.components ?? []) {
   }
 }
 
+/* ─────────────────── 4c. guide + skill versions match package ─────────── */
+
+for (const entry of index.components ?? []) {
+  const guide = readFileSync(join(root, entry.guidePath), "utf8");
+  const frontmatter = guide.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  const version = frontmatter?.[1].match(/^version:\s*([^\s#]+)\s*$/m)?.[1];
+  if (!version) errors.push(`${entry.guidePath}: frontmatter is missing version`);
+  else if (version !== pkg.version) errors.push(`${entry.guidePath}: version ${version} != ${pkg.version}`);
+}
+
 /* ─────────────────────────── 7. shipped skill ──────────────────────────── */
 
 const skillPath = join(root, "skills/facet-components/SKILL.md");
@@ -270,6 +280,10 @@ if (!existsSync(skillPath)) {
   for (const needle of ["capability-index.json", "docs/for-agents/", "THEMING.md"]) {
     if (!skill.includes(needle)) errors.push(`skills/facet-components/SKILL.md does not reference ${needle}`);
   }
+  const skillFrontmatter = skill.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  const skillVersion = skillFrontmatter?.[1].match(/^metadata:\s*\n(?:[ \t]+.*\n)*?[ \t]+version:\s*([^\s#]+)\s*$/m)?.[1];
+  if (!skillVersion) errors.push("skills/facet-components/SKILL.md: metadata.version is missing");
+  else if (skillVersion !== pkg.version) errors.push(`skills/facet-components/SKILL.md: metadata.version ${skillVersion} != ${pkg.version}`);
   if (!(pkg.files ?? []).includes("skills")) {
     errors.push('package.json files[] must include "skills" so the skill reaches the tarball');
   }

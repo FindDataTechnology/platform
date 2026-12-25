@@ -6,8 +6,8 @@ rewrites: **DataTable**, **MasterDetail**, **FormDialog**, **FilterBar**,
 confirm / action menu / bulk bar). Three zero-dependency data hooks and an
 agent-readable contract layer come with them.
 
-- **Zero runtime dependencies.** React and React DOM are peers. No Radix, no
-  TanStack, no icon package, no date library.
+- **One runtime dependency.** `@base-ui/react` provides the accessible interaction
+  primitives; React and React DOM are peers. No TanStack, no icon package, no date library.
 - **CSS-variable theming.** `styles.css` declares variables only — no component
   selectors — so a host themes by setting `--fc-*`, never by forking.
 - **Agent contracts.** JSON Schemas, per-component guides and a capability index
@@ -132,6 +132,6 @@ npm run bundle-budget        # total gzip ≤ 48KB, each subpath ≤ 7KB (re-bas
 
 ## Status
 
-v1.0.0. Six paradigms, three hooks, contract layer complete. Desktop/tablet
+v1.1.0. Six paradigms, three hooks, Base UI primitives and contract layer complete. Desktop/tablet
 breakpoints only; mobile below 640px degrades to a single column (DataTable
 scrolls horizontally by design). No built-in i18n — hosts pass copy.

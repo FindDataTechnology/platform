@@ -4,7 +4,7 @@
   "type": "registry:ui",
   "title": "MasterDetail",
   "description": "List + detail pane (side-by-side or drawer) with deep links, CRUD dialogs and keyboard shortcuts.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "dependencies": [
     "@base-ui/react/dialog"
   ],

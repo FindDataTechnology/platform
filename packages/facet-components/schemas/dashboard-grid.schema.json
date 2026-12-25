@@ -3,7 +3,7 @@
   "$id": "https://facet.finddata.technology/schemas/dashboard-grid.schema.json",
   "title": "DashboardGrid + KPIRow",
   "description": "Dashboard shell: KPI metrics with optional sparklines, widgets with spans and refresh cadence, drag reordering persisted per host and a period selector that can mirror `?period=`.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "object",
   "properties": {
     "metrics": {

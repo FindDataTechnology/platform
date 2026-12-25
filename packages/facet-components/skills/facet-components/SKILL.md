@@ -2,12 +2,12 @@
 name: facet-components
 description: Use when building or changing any list/detail/form/filter/dashboard surface in the FindData web family, or when an agent must generate a facet-components configuration without guessing its API. Covers reading `schemas/capability-index.json`, loading one component schema + guide, writing config, and validating it. Also covers theming through `--fc-*` variables and the rule that hosts never fork a paradigm component.
 metadata:
-  version: 1.0.0
+  version: 1.1.0
 ---
 
 # facet-components 使用手册（给 agent）
 
-包：`@finddatatechnology/facet-components` v1.0.0。React 是 peer；唯一运行时依赖是
+包：`@finddatatechnology/facet-components` v1.1.0。React 是 peer；唯一运行时依赖是
 `@base-ui/react`（弹层/菜单/选择/提示等交互原语由它提供）。外观只走 CSS 变量。
 
 **包根 `<pkg>` 在哪**：在 paas 仓里是 `packages/facet-components/`；装进业务仓后是

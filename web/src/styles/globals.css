@@ -3,8 +3,8 @@
  * --fc-* / --fd-chat-* 别名层都在 packages/facet-tokens/tokens.css。宿主只
  * 认下面 @theme 的 --color-* 调色板；文件末尾的 :root 桥把这些值接到共享
  * 语义名（--background / --primary …），所以两包组件随宿主 --color-* 同步换色。
- * 3.3 卡把 web 依赖切到 npm 版后，这里换成 @import "@finddatatechnology/facet-tokens/tokens.css"。 */
-@import "../../../packages/facet-tokens/tokens.css";
+ * web 从 npm 安装 @finddatatechnology/facet-tokens（3.3 拆源码桥）。 */
+@import "@finddatatechnology/facet-tokens/tokens.css";
 
 /* 原子件/范式件唯一实现在 web/src/ds（仓内 vendored），不声明这两条 Tailwind 提取不到它的类：构建照样成功，样式静默丢失 */
 @source "../ds/atoms";

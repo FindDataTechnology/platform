@@ -95,10 +95,33 @@ for (const [schemaName, dirs] of Object.entries(CONTRACTS)) {
   checkProps(schema, schemaName, keys, errors, schemaName);
 }
 
+/* ── contract versions: capability index, guides and shipped skill ─────── */
+const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+const capabilityIndex = JSON.parse(readFileSync(join(schemasDir, "capability-index.json"), "utf8"));
+if (capabilityIndex.version !== pkg.version) {
+  errors.push(`capability-index version ${capabilityIndex.version} != package version ${pkg.version}`);
+}
+for (const entry of capabilityIndex.components ?? []) {
+  if (entry.version !== pkg.version) {
+    errors.push(`${entry.id}: capability index version ${entry.version} != ${pkg.version}`);
+  }
+  const guidePath = join(root, entry.guidePath);
+  const guide = readFileSync(guidePath, "utf8");
+  const version = guide.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1].match(/^version:\s*([^\s#]+)\s*$/m)?.[1];
+  if (!version) errors.push(`${entry.guidePath}: frontmatter is missing version`);
+  else if (version !== pkg.version) errors.push(`${entry.guidePath}: version ${version} != ${pkg.version}`);
+}
+const skillText = readFileSync(join(root, "skills/facet-components/SKILL.md"), "utf8");
+const skillVersion = skillText
+  .match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1]
+  .match(/^metadata:\s*\n(?:[ \t]+.*\n)*?[ \t]+version:\s*([^\s#]+)\s*$/m)?.[1];
+if (!skillVersion) errors.push("skills/facet-components/SKILL.md: metadata.version is missing");
+else if (skillVersion !== pkg.version) errors.push(`skills/facet-components/SKILL.md: metadata.version ${skillVersion} != ${pkg.version}`);
+
 if (errors.length > 0) {
   console.error(`✗ agent contract drift (${errors.length}):`);
   for (const error of errors) console.error(`  - ${error}`);
   process.exit(1);
 }
-console.log(`✓ agent contract agrees: ${Object.keys(CONTRACTS).length} schemas, props verified against src`);
+console.log(`✓ agent contract agrees: ${Object.keys(CONTRACTS).length} schemas, props + versions verified against package ${pkg.version}`);
 for (const note of skipped) console.log(`  - ${note}`);

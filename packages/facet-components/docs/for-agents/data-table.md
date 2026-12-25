@@ -1,5 +1,6 @@
 ---
 id: data-table
+version: 1.1.0
 capabilities:
   can:
     - render a paginated or virtualised list from a declarative column list
