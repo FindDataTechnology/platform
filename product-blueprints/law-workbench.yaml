@@ -18,7 +18,7 @@
 # 检索与引证核验复用 fd-legal-search-mcp，不另立检索协议或语料源。
 # 2026-12-26 v2：明确不做 Word/WPS 原生加载项，文档处理统一走文件级通用方案（DOCX OOXML 修订稿+批注，PDF/文本解析）。
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: 2026-12-26
 
 vision: >-
@@ -208,7 +208,31 @@ user_stories:
         when: owner 调 POST /skills/{id}/edit，非 owner 调同一路由
         then: owner 收到 303 /skills?updated=1 且编辑持久化；非 owner 收到拒绝（?err=forbidden），不修改技能
 
+  - id: us-lw-solution-observability
+    title: 法律领域解决方案监控指标、验证清单与管理看板
+    as_a: 产品负责人 / 值班管理者
+    i_want: 在 /solution 一页看到法律解决方案的服务健康、工作台运行、法律域质量指标、检索评测快照与可复跑验证清单，并能用同一把 API key 获取 /api/solution/legal/metrics JSON
+    so_that: 法律领域解决方案的上线状态、质量缺口与阻塞项有统一口径，不靠翻多个页面或临时命令拼接
+    status: ready
+    roles: [r-lawyer, r-agent]
+    acceptance:
+      - id: acc-lw-obs-1
+        given: 已登录并具备 content:read 权限
+        when: GET /solution 与 GET /api/solution/legal/metrics
+        then: 页面 200 且展示核心指标、服务健康、法律域质量指标、检索评测与验证清单；JSON 返回 schema=legal-solution-metrics/v1，包含 schema/as_of/overall/health/kpis/workbench/pipeline/domain_quality/retrieval/verification
+      - id: acc-lw-obs-2
+        given: 某项未实探或上游不可用（如 judge 未实探、统一模型网关 503、评测快照超过 30 天）
+        when: 查看看板与验证清单
+        then: 该项显式标 unknown / blocked / warn 并说明原因，不折算为通过；scripts/verify_legal_solution.py 可复跑同一份检查并输出证据 JSON
+
 history:
+  - version: 4
+    date: 2026-12-26
+    note: >-
+      新增 us-lw-solution-observability：法律领域解决方案管理看板 /solution、只读指标接口
+      /api/solution/legal/metrics 与可复跑验证脚本 scripts/verify_legal_solution.py；
+      复用 law-bench 工作台库表、法律域质量比、合同起草评测、bench 公开检索评测 JSON 与
+      HTTP 探针，不另建指标存储或模型调用。
   - version: 3
     date: 2026-12-26
     note: >-
