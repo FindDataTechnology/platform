@@ -21,11 +21,12 @@ test("pack manifest declares watch capabilities on the right roles (no sixth wat
   const caps = roleCapabilities(manifest);
   assert.deepEqual(caps.get("planner"), ["watch.observe", "watch.report"]);
   assert.deepEqual(caps.get("strategist"), ["watch.diagnose", "watch.observe", "watch.report"]);
-  assert.deepEqual(caps.get("steward"), ["watch.escalate"]);
+  assert.deepEqual(caps.get("steward"), ["watch.act", "watch.escalate"]);
   assert.deepEqual(caps.get("scribe"), ["watch.record"]);
   assert.deepEqual(caps.get("scout"), []);
   assert.equal(manifest.agents.length, 5, "must stay five posts — duty is a capability, not a new post");
-  assert.ok(![...caps.values()].flat().includes("watch.act"), "watch.act must stay closed in first cut");
+  assert.ok(caps.get("steward").includes("watch.act"), "steward holds the gated watch.act capability");
+  for (const id of ["planner", "strategist", "scribe", "scout"]) assert.ok(!caps.get(id).includes("watch.act"), `${id} must not hold watch.act`);
 });
 
 test("seed is the same capability source of truth as the shipped pack manifest", () => {

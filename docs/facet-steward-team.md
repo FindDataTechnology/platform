@@ -270,3 +270,77 @@ node --test test/steward-duty-overview.test.mjs test/steward-duty-work-cards.tes
 node scripts/sync-steward-dashboard.mjs --check
 node scripts/test-facet-steward-team.mjs
 ```
+
+## 8. `watch.act`：受策略门控的最小修复执行器（openspec: `steward-watch-act`）
+
+第 4–7 节的值守默认**只读**：发现问题只写 `issue` + `escalate`。本节是那道「能不能自己动手」的闸——默认仍是只读，只有三个条件同时成立才允许执行一个**闭合目录内**的 `tide` 子命令：
+
+1. **能力门**：动作执行者是 `escalate.to` 指名的岗位（正常就是 `steward`），按 manifest 的 `agents[].serving.card.skills` 解析；首版只有 `steward` 持有 `watch.act`，planner/strategist/scribe/scout 一律 `deny`。
+2. **策略门**：`~/.facet/data/steward-duty/act-policy.json`（`STEWARD_ACT_POLICY_PATH` 或 `--policy <path>` 覆盖）显式写 `mode:"act"` 并把动作列入 `allowedActions`。文件缺失 / 不可读 / 坏 JSON / 未知 schema / 非法 mode → 按 `mode:"advise"`，拒绝一切执行。
+3. **运行门**：调用方显式传 `--act`（CLI）或卡输入 `input.duty.act:true`（facet work 值守卡）。未传时**连策略文件都不读**——「零写操作」不依赖策略内容。
+
+任何一门不满足 → 只把 `escalate.suggestedAction` 留在报告里并升级，exec 调用次数为 0。当前 `steward-tide-watch` 卡与 runner 默认均不传运行门，因此在改卡/传 `--act` 前保持只读。
+
+### 8.1 策略文件
+
+```json
+{
+  "schema": "steward-act-policy/1",
+  "mode": "act",
+  "allowedActions": ["tide-requeue", "tide-pool-resume"],
+  "deniedActions": [],
+  "maxActionsPerRound": 2
+}
+```
+
+`mode` ∈ `advise | dry-run | act`；`deniedActions` 优先于 `allowedActions`；`maxActionsPerRound` 默认 1、上限 5（dry-run 预演也占额度）。文件默认由主人手写，代码不会自动创建或改成 act。
+
+### 8.2 动作目录（闭集）
+
+| `type` | 实际 argv（`execFileSync("tide", argv)`，无 shell） | `target` 规则 |
+|---|---|---|
+| `tide-requeue` | `requeue <taskId> --reason <reason> --json` | taskId `^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$` |
+| `tide-pool-resume` | `pool resume <changeId> --json` | changeId `^[a-z0-9][a-z0-9-]{0,95}$` |
+| `tide-pool-promote` | `pool promote <taskId> --json` | taskId 同上 |
+
+策略文件只能选「允许哪几个 type」，不能自带命令或参数。`reason` 压成单行、≤200 字符，作为单个 argv 元素传入。以下动作即使写进 `allowedActions` 也一律拒绝（硬编码拒绝表）：`psql` / `sql` / `git-merge` / `pool pause|drain`（降并发）/ `cancel` / `kill` / `sudo` / 写文件 / 任意 shell。`target` 含 `;`、`$()`、`|`、反引号、空白、`/`、`..` 或与上面正则不符 → `deny`，连 argv 都不构造。
+
+### 8.3 用法与报告
+
+```bash
+# 默认只读（不读策略、不执行任何命令）
+node scripts/steward-duty-run.mjs --duty tide-watch --harness doubao
+
+# 允许本轮执行策略白名单内的最小修复（CLI 运行门）
+node scripts/steward-duty-run.mjs --duty tide-watch --harness doubao --act
+node scripts/steward-duty-run.mjs --duty tide-watch --act --policy ~/.facet/data/steward-duty/act-policy.json
+
+# facet work 值守卡：在卡输入 input.duty 对象里显式加 "act": true（默认 false，仍受策略门/能力门约束）
+```
+
+建议节奏：先 `dry-run` 跑几轮看报告里的 argv 是否合意，再改 `mode:"act"` 并显式打开运行门。
+
+`steward-duty-report/1` 新增可选 `watchAct`（`lib/steward-duty-workflow.js::runWatchActForDutyRound`，CLI 与 facet work 值守执行器共用同一份）：
+
+```json
+{
+  "enabled": true,
+  "mode": "act",
+  "actor": "steward",
+  "reason": "policy-loaded",
+  "decisions": [{ "type": "tide-requeue", "target": "abc123", "decision": "execute", "code": "ALLOWED", "reason": "allowed", "argv": ["requeue","abc123","--reason","pump stalled","--json"] }],
+  "executed":  [{ "type": "tide-requeue", "target": "abc123", "argv": ["requeue","abc123","--reason","pump stalled","--json"], "decision": "execute", "ok": true, "exitCode": 0, "at": "2026-12-24T01:00:00.000Z" }]
+}
+```
+
+- `enabled:false` 时 `mode:null`、`decisions/executed` 为空，`reason` 说明哪道门关着：`act-flag-off`（未传运行门）/ `contract-invalid`（契约不通过，退出 1）/ `status-healthy`、`status-unknown`（判词不需要动手）/ `no-suggested-action`（issue 但没给建议动作）。策略缺失时 `mode:"advise"`，决策记 `POLICY_ADVISE`。
+- `escalate.suggestedAction = {type,target,reason}` 是契约的一部分：缺字段 / 非字符串算**契约失败**（运行器退出 1，且不执行任何动作）。
+- **动作失败不改写判词**：`tide` 非 0 退出/超时/抛错都记 `ok:false` + `exitCode` + `stderr` 摘要，round 仍是原来的 `issue` 与退出码 3。
+- **人工接管**：想立刻停手就把策略改回 `mode:"advise"`（或删文件）或关闭运行门（`--act` 不传 / 卡 `act:false`），下一轮生效；已执行的 argv 全部在 `report.watchAct.executed`，可逐条复核。
+
+### 8.4 验证
+
+```bash
+node --test test/steward-watch-act.test.mjs test/steward-team-duty.test.mjs test/steward-duty-workflow.test.mjs test/facet-work-duty-executor.test.mjs
+node scripts/test-facet-steward-team.mjs
+```
