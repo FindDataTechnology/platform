@@ -251,6 +251,12 @@ test("strict mode: 裸身份头/伪造凭证 401，合法短票 allow，人类�
       assert.equal(allowed.status, 200);
       assert.equal(allowed.body.decision, true);
       assert.equal(allowed.body.principal.id, "entry-agent");
+
+      // GET /api/rbac/settings 等只读面也必须接受合法非人类凭证；
+      // 回归：requireUser 返回 falsy 会让 handler 静默 return、请求挂死。
+      const settingsWithToken = await call("GET", "/api/rbac/settings", { token: goodToken });
+      assert.equal(settingsWithToken.status, 200);
+      assert.equal(settingsWithToken.body.identity.require, true);
     });
 
     const humanApp = makeApp({ policies, user: { email: "owner@local" } });
