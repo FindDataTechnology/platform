@@ -222,7 +222,7 @@ HOST=127.0.0.1 PORT=3311 OOMOL_CONNECT_ORIGIN=http://127.0.0.1:3311 \
 
 ### 2026-12-25 第七轮本地实测（真实 Gmail OAuth + 真实邮件自动入站）
 
-- 网络：本机出口经 SSH 隧道 `127.0.0.1:17890 -> win(100.64.0.10):7890`（Windows 笔记本 Clash Party mihomo 监听 7890）；`curl -x http://127.0.0.1:17890 https://www.google.com/generate_204` 返回 204。`open-connector-mt/src/server/index.ts` 启动时调用 `setGlobalProxyFromEnv()`，3311 进程带 `HTTPS_PROXY/HTTP_PROXY=http://127.0.0.1:17890`、`NO_PROXY=127.0.0.1,localhost` 即可访问 Google；本地 3311/3273 之间走 `NO_PROXY` 直连。
+- 网络：本机出口经 SSH 隧道 `127.0.0.1:17890 -> win(<tailnet-ip>):7890`（Windows 笔记本 Clash Party mihomo 监听 7890）；`curl -x http://127.0.0.1:17890 https://www.google.com/generate_204` 返回 204。`open-connector-mt/src/server/index.ts` 启动时调用 `setGlobalProxyFromEnv()`，3311 进程带 `HTTPS_PROXY/HTTP_PROXY=http://127.0.0.1:17890`、`NO_PROXY=127.0.0.1,localhost` 即可访问 Google；本地 3311/3273 之间走 `NO_PROXY` 直连。
 - 真实 OAuth（本地测试 app，非生产）：
   - 在 GCP 项目 `rich-involution-387708` 新建专用 OAuth Web 客户端 `zhiyu-local-connector`，redirect URI 为 `http://127.0.0.1:3311/oauth/callback`；把 `aloadtree@gmail.com` 加入 OAuth 同意屏幕（Testing / External）测试用户；原 `GMAIL-SMPT` 客户端未改动；clientId/clientSecret 仅存于本机 `/tmp/oc-smoke/gmail-client.env`（0600，未入库）。
   - `PUT /api/oauth/configs/gmail` 保存凭据 → `POST /api/oauth/authorizations` → 真实 Chrome 同意页勾选 4 个 scope（gmail.readonly / gmail.modify / gmail.labels / gmail.settings.basic）→ 回调显示 Connection complete。
