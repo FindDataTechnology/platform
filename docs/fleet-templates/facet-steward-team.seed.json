@@ -52,6 +52,32 @@
       "distill": "on"
     }
   },
+  "toolkits": [
+    {
+      "id": "memory",
+      "title": "记忆台账",
+      "description": "共享记忆与交接台账：查询、读页、写页、接手与移交",
+      "mcpServers": [
+        "fd-memory"
+      ]
+    },
+    {
+      "id": "library",
+      "title": "资料库",
+      "description": "资料库检索与文档读取",
+      "mcpServers": [
+        "library"
+      ]
+    },
+    {
+      "id": "zhiyu",
+      "title": "智语协作",
+      "description": "智语房间、通知与房间变更提议",
+      "mcpServers": [
+        "zhiyu-manager"
+      ]
+    }
+  ],
   "agents": [
     {
       "id": "steward",

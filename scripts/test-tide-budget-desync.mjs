@@ -255,15 +255,24 @@ test("写侧：补出来的 task: 行随 settle 关闭（不漏成永久 live）
 
   // worker 持有的另一条会话行（非 task: 前缀）不该被 settle 误关
   openSessionRow(db, { sessionId: "s-worker-owned", taskId: "t-pair", openedAt: now });
+  // 实际 run-backlog 每卡会话形态带 run 前缀：settle 必须关，否则漏到 stale_reap
+  openSessionRow(db, { sessionId: "backlog-run:wave:task:t-pair:1000", taskId: "t-pair", openedAt: now });
+  // 常驻段 worker 的会话（:segment:）归 worker 关，settle 不动
+  openSessionRow(db, { sessionId: "backlog-run:wave:segment:implement:1:1000", taskId: "t-pair", openedAt: now });
 
   const settled = ledger.settleTask("t-pair", { agent: "w1", reason: "ok", now: now + 1_000 });
   assert.equal(settled.ok, true);
-  assert.equal(settled.budgetClosed, 1);
+  assert.equal(settled.budgetClosed, 2);
   const row = db.prepare("SELECT closed_at, close_reason FROM session_budget WHERE session_id = ?").get(backfillId);
   assert.ok(row.closed_at > 0);
   assert.equal(row.close_reason, "settle");
+  const prefixed = db.prepare("SELECT closed_at, close_reason FROM session_budget WHERE session_id = ?").get("backlog-run:wave:task:t-pair:1000");
+  assert.ok(prefixed.closed_at > 0, "带 run 前缀的每卡会话必须随 settle 关闭");
+  assert.equal(prefixed.close_reason, "settle");
   const workerOwned = db.prepare("SELECT closed_at FROM session_budget WHERE session_id = 's-worker-owned'").get();
   assert.equal(workerOwned.closed_at, null, "worker 会话归 worker 关，settle 不动它");
+  const segmentWorker = db.prepare("SELECT closed_at FROM session_budget WHERE session_id = 'backlog-run:wave:segment:implement:1:1000'").get();
+  assert.equal(segmentWorker.closed_at, null, "常驻段 worker 会话不被 settle 误关");
 });
 
 // ── ③ 回归：reap 四形态不变 ───────────────────────────────────────────────

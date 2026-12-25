@@ -98,6 +98,9 @@
         },
         "tide-flow": {
           "description": "Full-flow orchestration: seven steps from requirement clarification to archive reconciliation (clarify → explore → blueprint → propose → dispatch → accept/merge → archive), each step with copyable commands, human-in-the-loop gates at key nodes, resumable on interruption. Use when asked to walk a requirement end-to-end, take an idea from research to production, or run a full tidal flow."
+        },
+        "rbac-onboarding": {
+          "description": "Onboard or maintain unified RBAC for any business system (ERP, research, coding, …): read the service manifest and onboarding docs, run rbac-onboarding check, add manifest/business gate or attach the authz proxy, then switch shadow→enforce with evidence. Use when asked to add permissions / gate a business API / define rules for an internal system / connect an external system to RBAC."
         }
       }
     }

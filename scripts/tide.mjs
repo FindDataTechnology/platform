@@ -2196,6 +2196,9 @@ async function main(rawArgv) {
         operator,
         reason: force ? "operator_wave_close_force" : "operator_wave_close",
         allowRunningRunner,
+        // Operator --force means "abandon this wave": settle every leftover card
+        // as cancelled instead of leaving it re-claimable by the next wave.
+        cancelLeftovers: force,
       });
     } catch (err) {
       if (err?.code === "WAVE_CLOSE_REFUSED") {
@@ -2261,6 +2264,7 @@ async function main(rawArgv) {
         operator,
         activeTasks: active,
         closedTaskIds: wave?.closedTaskIds ?? [],
+        cancelledTaskIds: wave?.cancelledTaskIds ?? [],
       }, null, 2));
       return 0;
     }
@@ -2270,8 +2274,9 @@ async function main(rawArgv) {
     }
     const left = active.map((t) => `${t.taskId}(${t.status})`).join(", ");
     if (wave?.forced) {
-      console.log(`tide: wave ${waveId} 已强关（--force，操作者 ${operator}）；${active.length} 张卡仍非终态：${left}`);
-      console.log(`  每张卡已记 task.wave_forced_closed；卡状态与 claim 未动 — 要清卡用 tide cancel <taskId>`);
+      const cancelled = Array.isArray(wave?.cancelledTaskIds) ? wave.cancelledTaskIds : [];
+      console.log(`tide: wave ${waveId} 已强关（--force，操作者 ${operator}）；${active.length} 张遗留卡已收尾：${left}`);
+      console.log(`  每张卡已记 task.wave_forced_closed，并已取消 ${cancelled.length} 张（不会在下一波被重新领取）`);
     } else {
       console.log(`tide: wave ${waveId} 已关闭（无非终态卡）`);
     }

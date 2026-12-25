@@ -2000,6 +2000,58 @@ export function forceRedoIds(argv = []) {
   return [...new Set(ids)];
 }
 
+// ── Interrupted-retry budget across wave closes ─────────────────────────────
+// A driver wave closes at exit; if the turn was interrupted (no quota, runner
+// exit, wave timeout) the row stays `ready` and the next wave's reclaim starts
+// a brand-new row whose event trail is empty. Measured 2026-12-25: one card
+// re-ran 175 times, each ~3 min of a model turn, with zero progress. Carry the
+// consecutive-interruption count across the delete/re-register boundary and
+// back off once the cap is reached; any non-interrupted settle resets it.
+export const INTERRUPTED_RETRY_CAP = 3;
+export const INTERRUPTED_BACKOFF_BASE_MS = 15 * 60_000;
+export const INTERRUPTED_BACKOFF_MAX_MS = 2 * 60 * 60_000;
+
+/** Pure: consecutive interrupted settles since the last carried budget marker. */
+export function interruptedRetryState(events = []) {
+  const list = Array.isArray(events) ? events : [];
+  let streak = 0;
+  let lastAt = 0;
+  let from = 0;
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const e = list[i];
+    if (e?.kind === "task.retry_budget") {
+      streak = Math.max(0, Number(e?.detail?.interruptedStreak) || 0);
+      lastAt = Number(e?.detail?.lastInterruptedAt) || Number(e?.at) || 0;
+      from = i + 1;
+      break;
+    }
+  }
+  for (let i = from; i < list.length; i += 1) {
+    const e = list[i];
+    if (e?.kind !== "task.settled") continue;
+    if (e?.detail?.reason === "interrupted") {
+      streak += 1;
+      lastAt = Number(e.at) || lastAt;
+    } else {
+      streak = 0; // a real settle is progress: start a fresh streak
+    }
+  }
+  return { streak, lastAt };
+}
+
+/** Pure: how long to wait before reclaiming an interrupted card. 0 = go now. */
+export function interruptedBackoffRemainingMs({
+  streak = 0,
+  lastInterruptedAt = 0,
+  now = Date.now(),
+  cap = INTERRUPTED_RETRY_CAP,
+} = {}) {
+  if (!(Number(streak) >= cap) || !(Number(lastInterruptedAt) > 0)) return 0;
+  const step = Math.min(Number(streak) - cap, 4);
+  const wait = Math.min(INTERRUPTED_BACKOFF_BASE_MS * 2 ** step, INTERRUPTED_BACKOFF_MAX_MS);
+  return Math.max(0, wait - (Number(now) - Number(lastInterruptedAt)));
+}
+
 // ── F17: needs 门接受 ci-only-unknown 前置（tide-needs-gate-env-gated 1.1）────
 //
 // 一条 lane 分支上的卡，CI 永远没有覆盖它的 commit：gate verdict 停在
@@ -2303,7 +2355,7 @@ export function reclaimAndRegister(
   built = [],
   { getTask, deleteTask, registerTideCard, offerTask, recordEvent, forceRedo = new Set(), needsSatisfied, treeChangedSinceOf = null, ciOnlyPendingOf = null, ciWaitGateOf = null, hasUncollectedDelivery = null, refreshCardSnapshot = null, listTaskEvents = null, log = () => {} } = {},
 ) {
-  const out = { registered: [], reclaimed: [], skipped: [], skipBlocked: [], forced: [], error: null };
+  const out = { registered: [], reclaimed: [], skipped: [], skipBlocked: [], skipCiPending: [], retryBackoff: [], forced: [], error: null };
   for (const b of built) {
     const existing = getTask(b.taskId);
     // Snapshot alignment FIRST, for every existing row, before any decision:
@@ -2352,6 +2404,9 @@ export function reclaimAndRegister(
     const action = ciWait && !uncollectedDelivery
       ? "skip_ci_pending"
       : reclaimDecision({ status: existing?.status ?? null, forced, treeChangedSince });
+    const priorEvents = existing && typeof listTaskEvents === "function"
+      ? (listTaskEvents(b.taskId) ?? [])
+      : [];
     if (action === "skip_done") {
       out.skipped.push(b.taskId);
       // Not a silent skip: the operator must see that a done card was left
@@ -2360,11 +2415,38 @@ export function reclaimAndRegister(
       continue;
     }
     if (action === "skip_ci_pending") {
-      out.skipCiPending = (out.skipCiPending ?? []);
       out.skipCiPending.push(b.taskId);
       log(`${b.change}: ${b.taskId} 等 CI 判词（gate 唯一缺项 ci）——跳过重跑（快照覆盖或合并后由 reader/steward 接）`);
-      recordEvent?.(b.taskId, "task.skip_ci_pending", { detail: { change: b.change, reason: "gate_missing_ci_only", status: existing?.status ?? null } });
+      // One event per contiguous CI-wait streak, not one per beat (1214 events
+      // on a handful of cards on 2026-12-24). A different event or status
+      // change breaks the streak and re-arms the record.
+      const lastEvent = priorEvents[priorEvents.length - 1] ?? null;
+      const sameSkipRecorded = lastEvent?.kind === "task.skip_ci_pending"
+        && lastEvent?.detail?.reason === "gate_missing_ci_only"
+        && (lastEvent?.detail?.change ?? null) === b.change
+        && (lastEvent?.detail?.status ?? null) === (existing?.status ?? null);
+      if (!sameSkipRecorded) {
+        recordEvent?.(b.taskId, "task.skip_ci_pending", { detail: { change: b.change, reason: "gate_missing_ci_only", status: existing?.status ?? null } });
+      }
       continue;
+    }
+    if (action === "reclaim" && existing) {
+      const retry = interruptedRetryState(priorEvents);
+      const backoffMs = interruptedBackoffRemainingMs({ streak: retry.streak, lastInterruptedAt: retry.lastAt, now: Date.now() });
+      if (backoffMs > 0) {
+        out.retryBackoff.push(b.taskId);
+        log(`${b.change}: ${b.taskId} 连续中断 ${retry.streak} 次——退避 ${Math.ceil(backoffMs / 60000)} 分钟后再派（--force-redo 可跳过）`);
+        const lastEvent = priorEvents[priorEvents.length - 1] ?? null;
+        const sameBackoff = lastEvent?.kind === "task.retry_backoff"
+          && lastEvent?.detail?.change === b.change
+          && Number(lastEvent?.detail?.streak) === retry.streak;
+        if (!sameBackoff) {
+          recordEvent?.(b.taskId, "task.retry_backoff", {
+            detail: { change: b.change, streak: retry.streak, backoffMs, lastInterruptedAt: retry.lastAt },
+          });
+        }
+        continue;
+      }
     }
     if (action === "skip_blocked") {
       // Keep the blocked row and its event trail; record WHY it was left alone
@@ -2376,7 +2458,9 @@ export function reclaimAndRegister(
       // 5 changes) while the row stayed blocked. One event per contiguous skip
       // streak is enough; a different event (new block, settle) breaks the trail
       // and re-arms the record.
-      const priorEvents = typeof listTaskEvents === "function" ? (listTaskEvents(b.taskId) ?? []) : [];
+      const priorEvents = existing && typeof listTaskEvents === "function"
+        ? (listTaskEvents(b.taskId) ?? [])
+        : [];
       const lastEvent = priorEvents[priorEvents.length - 1] ?? null;
       const sameSkipRecorded = lastEvent?.kind === "task.skip_blocked"
         && lastEvent?.detail?.reason === "tree_unchanged_since_block"
@@ -2393,9 +2477,8 @@ export function reclaimAndRegister(
       // the re-register. Without this the count resets to zero on every
       // redispatch and the same conclusion can loop forever (measured live:
       // each reclaim starts a fresh task_events stream).
-      const carried = typeof listTaskEvents === "function"
-        ? trailingBlockedVerdictEvents(listTaskEvents(b.taskId) ?? []).slice(-2)
-        : [];
+      const carried = trailingBlockedVerdictEvents(priorEvents).slice(-2);
+      const retry = action === "reclaim" ? interruptedRetryState(priorEvents) : { streak: 0, lastAt: 0 };
       const del = deleteTask(b.taskId);
       if (!del.ok) {
         out.error = { taskId: b.taskId, change: b.change, code: del.code };
@@ -2410,6 +2493,16 @@ export function reclaimAndRegister(
             ...(event.code ? { code: event.code } : {}),
             carried: true,
             originalAttempt: event.attempt,
+          },
+        });
+      }
+      if (retry.streak > 0) {
+        recordEvent?.(b.taskId, "task.retry_budget", {
+          detail: {
+            change: b.change,
+            interruptedStreak: retry.streak,
+            lastInterruptedAt: retry.lastAt,
+            carried: true,
           },
         });
       }
