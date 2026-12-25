@@ -1,3 +1,7 @@
+---
+story: none
+story_exempt_reason: "会话层基础设施：多主机租户会话存储 + 跨主机 resume + 租约绑定（stale-owner fencing）是平台级机制面，不直接对应单一产品故事；核心代码已落 main，剩余灰度切换（默认开启/消费者迁移/真机枪）由本 change 继续承接"
+---
 # Proposal
 
 ## Why
