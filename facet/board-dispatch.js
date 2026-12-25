@@ -45,13 +45,13 @@ import {
   offerTask,
   admitSession,
   closeSession,
-} from "../lib/wave-ledger.js";
-import { registerTideCard, dispatchOffered } from "../server/tide-dispatch.js";
+} from "../packages/facet-runtime/src/index.js";
+import { registerTideCard, dispatchOffered } from "../packages/facet-runtime/src/index.js";
 import { tideDbPath } from "./tide-overview-routes.js";
 import { canSeeFleet } from "./tide-human-board.js";
-import { buildTideTaskCard } from "../server/tide-task-card.js";
-import { localAcpSpawnSpec, availableLocalHarnesses } from "../server/acp-local-harnesses.js";
-import { buildTaskPanel } from "../server/workbench/index.js";
+import { buildTideTaskCard } from "../packages/facet-runtime/src/index.js";
+import { localAcpSpawnSpec, availableLocalHarnesses } from "../packages/facet-runtime/src/index.js";
+import { buildTaskPanel } from "../packages/facet-runtime/src/index.js";
 import {
   loadHarnessConfig,
   saveHarnessConfig,

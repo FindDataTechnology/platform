@@ -30,11 +30,11 @@ import { createSupplyStore, registerSupplyStoreRoutes } from "../gateway/supply-
 import { registerVendorRoutes } from "../gateway/vendors.js";
 import { registerOnboardingRoutes } from "../gateway/vendor-onboarding.js";
 import { registerMarketRoutes } from "../packages/facet-market/src/market.js";
-import { createLogtoAuth } from "../server/logto-auth.js";
-import { resolveSessionSecret } from "../server/session.js";
+import { createLogtoAuth } from "../packages/facet-runtime/src/index.js";
+import { resolveSessionSecret } from "../packages/facet-runtime/src/index.js";
 import { createResolveUser } from "./identity.js";
 import { initFacetMcpCatalog } from "./mcp-catalog.js";
-import { getFacadeAnnotation, getRepoAnnotation, getRepoSkillAnnotation, loadRepoAnnotations } from "../lib/market-annotations.js";
+import { getFacadeAnnotation, getRepoAnnotation, getRepoSkillAnnotation, loadRepoAnnotations } from "../packages/facet-runtime/src/index.js";
 import { bundledJson } from "../paths.js";
 import { initSupplyCatalog } from "./supply-catalog.js";
 import { registerTeamConsoleProxy } from "./team-console-proxy.js";
@@ -44,13 +44,13 @@ import { createFacetPairing, registerPairingRoutes, withAppBearer } from "./pair
 import { attachChatGatewayWs, registerChatGatewayHttpProxy } from "./chat-gateway-proxy.js";
 import { registerSameNamePublishGate } from "./publish-gate.js";
 import { registerStudioRoutes } from "./studio.js";
-import { configureWaveLedgerDb, getTask as ledgerGetTask, listTaskEvents as ledgerListTaskEvents } from "../lib/wave-ledger.js";
+import { configureWaveLedgerDb, getTask as ledgerGetTask, listTaskEvents as ledgerListTaskEvents } from "../packages/facet-runtime/src/index.js";
 import { createFleetDatabase } from "./fleets-db.js";
 import { registerFleetRoutes } from "./fleets-routes.js";
 import { registerMobileDispatchRoutes } from "./mobile-dispatch-routes.js";
 import { registerMobileWorkRoutes } from "./mobile-work-routes.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
-import { sendDomainsCatalog } from "../lib/domains-catalog.js";
+import { sendDomainsCatalog } from "../packages/facet-runtime/src/index.js";
 import { registerSessionRoutes } from "./session-routes.js";
 import { registerAcpChatRoutes } from "./acp-chat.js";
 import { localIdentityPosture, localIdentity, registerBoardRoutes } from "./board-dispatch.js";
@@ -63,15 +63,15 @@ import { tideReadTarget } from "./tide-read-db.js";
 import { registerTaskThreadRoutes } from "./task-thread-routes.js";
 import { registerTidePlanRoutes } from "./tide-plan-routes.js";
 // 交流中心读面 + 动作（add-facet-comm-center 1.1）：与 platform 同一份路由模块。
-import { registerAgentMessageRoutes } from "../server/routes/agent-messages.js";
+import { registerAgentMessageRoutes } from "../packages/facet-runtime/src/index.js";
 // Dispatch-policy read/write face (tide-card-harness-routing 1.3): GET/PUT
 // /api/tide/dispatch-policy — the card routing rule table, same posture.
 import { registerDispatchPolicyRoutes } from "./dispatch-policy-routes.js";
 import { createRbacStore, registerRbacRoutes, rbacMiddleware } from "./rbac-routes.js";
-import { evaluate as rbacEvaluate } from "../lib/rbac-decision.js";
-import { decisionRecord as rbacDecisionRecord } from "../lib/rbac-decision.js";
+import { evaluate as rbacEvaluate } from "../packages/facet-runtime/src/index.js";
+import { decisionRecord as rbacDecisionRecord } from "../packages/facet-runtime/src/index.js";
 import pg from "pg";
-import { facetPgUrl } from "../lib/facet-pg-store.js";
+import { facetPgUrl } from "../packages/facet-runtime/src/index.js";
 // Human-board intervention write face (openspec: add-human-tide-board 2.1).
 // Mounted ONLY in the localPosture.localMode block below — route-not-present
 // beats in-route gate (facet-board-hardening D1): a hosted facet must answer
@@ -101,7 +101,7 @@ import {
   publishLocalCatalogEnvironment,
 } from "./mcp-catalog-local.js";
 import { createGatewayCatalogSource } from "./gateway-catalog.js";
-import { readJsonOr } from "../lib/persistence.js";
+import { readJsonOr } from "../packages/facet-runtime/src/index.js";
 import * as db from "../db.js";
 
 const PORT = Number(process.env.PORT || 8080);

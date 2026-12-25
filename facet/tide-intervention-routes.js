@@ -26,9 +26,9 @@
 
 import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
-import * as ledgerLib from "../lib/wave-ledger.js";
+import * as ledgerLib from "../packages/facet-runtime/src/index.js";
 import { facetLaunchCommand } from "./board-dispatch.js";
-import { runCwdOf } from "../server/tide-task-card.js";
+import { runCwdOf } from "../packages/facet-runtime/src/index.js";
 // PG-first backend resolution (TIDE_PG_* → shared Postgres, otherwise SQLite).
 import { tideReadTarget } from "./tide-read-db.js";
 
