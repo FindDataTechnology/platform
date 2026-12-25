@@ -22,7 +22,7 @@ story_exempt_reason: "纯工具/测试基建：crawl-platform 蓝图现有 2 条
    manifest，在单机上按 schedule 起进程（systemd timer / 内置调度循环），落同一个
    canonical schema。判据：不依赖 k3s / ArgoCD / NodePort，一台装了 docker 的机器
    能跑通 ≥3 个真实源并落库。
-2. **打包与安装（对齐 facet pack 形态）**：一个可搬运的 bundle——`compose.yaml`（runner
+2. **打包与安装（对齐 facet pack 形态）**：一个可搬运的 交付包——`compose.yaml`（runner
    + PG + 可选 redis）+ `manifest/` 目录 + `.env.example` + 一键安装脚本。判据：在
    空机器上按 README 三步起量，`rows > 0` 在库里可见。
 3. **机制判据（测试环境口径）**：验收不是数据量，而是——加一个新源只写

@@ -11,8 +11,8 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-14
+version: 3
+updated: 2026-12-26
 
 vision: >-
   加一个数据源 = 写一份声明：manifest 落地，调度自动渲染，抓取流式落进统一库，
@@ -31,6 +31,8 @@ outcomes:
     text: 调度由 manifest.schedule 驱动，ArgoCD 每源渲染一个 CronJob
   - id: O3
     text: 适配器按条数上限流式写目标存储——全量攒内存 MUST NOT 发生（OOM=零入库）
+  - id: O4
+    text: 同一套 manifest + 适配器 + 胖 runner 可搬运到客户本地单机（只有 docker、无集群）运行
 
 roles:
   - id: r-source-author
@@ -90,7 +92,39 @@ user_stories:
         when: 抓取运行
         then: 明确报错并留下运行记录，不静默吞掉已抓数据
 
+  - id: us-cp-portable-local
+    title: 抓取能力搬到客户本地单机
+    as_a: 客户 / 实施工程师
+    i_want: 在同一份 manifest + 适配器上，用三步把真实源跑在只有 docker 的本地机器并落库
+    so_that: 用户能在自己的环境构建信息流，而不依赖集群
+    status: ready
+    links:
+      changes: [crawl-capability-portable]
+    roles: [r-source-author, r-operator]
+    domains: []
+    acceptance:
+      - id: A1
+        given: 一台只有 docker 的空机器
+        when: 按本地 runbook 三步安装并启动交付包
+        then: 至少一个真实源抓取完成，crawl_runs.rows_written > 0 且 crawl_items 行数 > 0
+      - id: A2
+        given: 本地形态已运行
+        when: 新增 spiders/<src>/manifest.yaml + 适配器
+        then: scheduler 下一次 tick 自动发现并按 schedule 触发，runner 本体文件零改动
+      - id: A3
+        given: 三个真实源的 manifest
+        when: 跑 render parity 探针（真实 AppSet + helm chart vs 本地 scheduler 计划）
+        then: 源标识/参数/时区/backoff/limit/writer 上限逐字段一致；漂移非零退出并点名源与字段
+
 history:
+  - version: 3
+    date: 2026-12-26
+    note: >-
+      crawl-capability-portable 落地：新增可搬运本地单机交付包（compose db+scheduler+runner、
+      install.sh、.env.local.example、local runbook）与内置 manifest 调度循环；render parity
+      探针改读真实 ApplicationSet helm.parameters + 真实 helm template，对拍本地 scheduler
+      渲染计划，漂移点名源与字段。证据：7 例探针/调度测试绿、真实兄弟仓 3 源 0 漂移；
+      空机器 docker 三步起量因本机无 docker 记 BLOCKED(needs-environment)（解除条件见 notes）。
   - version: 2
     date: 2026-12-16
     note: >-
