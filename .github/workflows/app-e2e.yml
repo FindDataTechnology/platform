@@ -383,9 +383,12 @@ jobs:
             for i in $(seq 1 60); do grep -q '"roomId"' /tmp/zy-mock/out.json && break; sleep 1; done
             cat /tmp/zy-mock/out.json
             if ! grep -q '"roomId"' /tmp/zy-mock/out.json; then echo "zhiyu mock failed to start"; exit 1; fi
-            ZY_CODE=$(python3 -c 'import json; objs=[json.loads(l) for l in open("/tmp/zy-mock/out.json") if l.strip().startswith("{")]; print(objs[-1]["code"])')
             adb shell pm clear com.finddata.platform
-            (cd app && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 $HOME/.maestro/bin/maestro test -e OUTPUT_INSTANCE=http://10.0.2.2:9413 -e PAIRING_CODE="$ZY_CODE" .maestro/zhiyu.yaml) || { adb exec-out screencap -p > /tmp/zy-mock/fail.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/zy-mock/ui.xml >/dev/null 2>&1; adb logcat -d > /tmp/zy-mock/logcat.txt; exit 1; }
+            # Every line in this action is its own sh -c (shell vars do not
+            # carry across lines): resolve the bind code inline in the same
+            # subshell that launches Maestro. Run 51842160779 failed because
+            # ZY_CODE was assigned on a previous line and expanded to empty.
+            (cd app && ZY_CODE=$(python3 -c 'import json; objs=[json.loads(l) for l in open("/tmp/zy-mock/out.json") if l.strip().startswith("{")]; print(objs[-1]["code"])') && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 $HOME/.maestro/bin/maestro test -e OUTPUT_INSTANCE=http://10.0.2.2:9413 -e PAIRING_CODE="$ZY_CODE" .maestro/zhiyu.yaml) || { adb exec-out screencap -p > /tmp/zy-mock/fail.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/zy-mock/ui.xml >/dev/null 2>&1; adb logcat -d > /tmp/zy-mock/logcat.txt; exit 1; }
             # 6) Room attachments (openspec: zhiyu-room-attachments-and-voice):
             #    the fixture the APK's EXPO_PUBLIC_E2E_ATTACHMENT names. Pushed
             #    AFTER the room flow so a missing fixture cannot fail that one;
@@ -394,7 +397,7 @@ jobs:
             #    descriptor) → server extraction → chip terminal state → send.
             printf 'maestro attachment fixture\n' | adb shell "cat > /data/local/tmp/maestro-attachment.txt"
             adb shell pm clear com.finddata.platform
-            (cd app && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 $HOME/.maestro/bin/maestro test -e OUTPUT_INSTANCE=http://10.0.2.2:9413 -e PAIRING_CODE="$ZY_CODE" .maestro/zhiyu-attachment.yaml) || { adb exec-out screencap -p > /tmp/zy-mock/att-fail.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/zy-mock/att-ui.xml >/dev/null 2>&1; adb logcat -d > /tmp/zy-mock/att-logcat.txt; exit 1; }
+            (cd app && ZY_CODE=$(python3 -c 'import json; objs=[json.loads(l) for l in open("/tmp/zy-mock/out.json") if l.strip().startswith("{")]; print(objs[-1]["code"])') && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 $HOME/.maestro/bin/maestro test -e OUTPUT_INSTANCE=http://10.0.2.2:9413 -e PAIRING_CODE="$ZY_CODE" .maestro/zhiyu-attachment.yaml) || { adb exec-out screencap -p > /tmp/zy-mock/att-fail.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/zy-mock/att-ui.xml >/dev/null 2>&1; adb logcat -d > /tmp/zy-mock/att-logcat.txt; exit 1; }
       - name: Upload logs on failure
         if: failure()
         uses: actions/upload-artifact@v4

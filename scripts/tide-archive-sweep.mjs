@@ -161,6 +161,28 @@ export function captureFindingsBeforeArchive({ sql, changeId, now = Date.now(), 
   return { written: true, count: findings.length };
 }
 
+/** Terminal card statuses — a change with any non-terminal card is never archived. */
+export const ARCHIVE_TERMINAL_STATUSES = Object.freeze(["done", "failed", "cancelled"]);
+
+/**
+ * Pure archive bar for one change directory (single source of truth for the
+ * sweep; the admit gate is deliberately NOT re-judged here — see the comment
+ * at the call site about finished history).
+ *
+ * @param {{cardStatuses?: string[], strictOk?: boolean}} opts
+ * @returns {{ready: boolean, reason: string|null}}
+ */
+export function archiveDecisionFor({ cardStatuses = [], strictOk = false } = {}) {
+  const rows = (cardStatuses ?? []).map((s) => String(s).trim()).filter(Boolean);
+  if (rows.length === 0) return { ready: false, reason: "no ledger rows" };
+  if (!rows.every((s) => ARCHIVE_TERMINAL_STATUSES.includes(s))) return { ready: false, reason: "cards not terminal" };
+  if (!rows.filter((s) => s !== "cancelled").every((s) => s === "done")) {
+    return { ready: false, reason: "non-cancelled card not done" };
+  }
+  if (!strictOk) return { ready: false, reason: "openspec strict red" };
+  return { ready: true, reason: null };
+}
+
 function main() {
   const REPO = process.env.TIDE_ARCHIVE_REPO || DEFAULT_REPO;
   const DB = process.env.TIDE_DB || path.join(os.homedir(), ".facet", "tide.db");
@@ -180,7 +202,6 @@ function main() {
   const sh = (cmd, args, opts = {}) =>
     execFileSync(cmd, args, { cwd: REPO, encoding: "utf8", timeout: 180_000, ...opts });
 
-  const TERMINAL = new Set(["done", "failed", "cancelled"]);
   const dir = path.join(REPO, "openspec", "changes");
   const archived = new Set((() => {
     try { return readdirSync(path.join(dir, "archive")); } catch { return []; }
@@ -192,22 +213,23 @@ function main() {
   const ready = [];
   const skipped = [];
   for (const cid of candidates) {
-    const rows = sql(`SELECT status FROM task_ledger WHERE change_id='${cid.replace(/'/g, "''")}'`);
-    if (rows.length === 0) { skipped.push({ changeId: cid, reason: "no ledger rows" }); continue; }
-    if (!rows.every((s) => TERMINAL.has(s))) { skipped.push({ changeId: cid, reason: "cards not terminal" }); continue; }
-    const nonCancelled = sql(`SELECT status FROM task_ledger WHERE change_id='${cid.replace(/'/g, "''")}' AND status != 'cancelled'`);
-    if (!nonCancelled.every((s) => s === "done")) { skipped.push({ changeId: cid, reason: "non-cancelled card not done" }); continue; }
+    const cardStatuses = sql(`SELECT status FROM task_ledger WHERE change_id='${cid.replace(/'/g, "''")}'`);
     // Archive bar = "every non-cancelled card done + strict green". The admit
     // gate is a MERGE-time gate; re-judging finished history by it is anachronistic
     // (23 dirs measured 03:55: legacy single-card completions and plans added
     // after dispatch). Archiving completed work must not wait on a gate whose
     // evidence contract postdates the work.
+    const ledgerDecision = archiveDecisionFor({ cardStatuses, strictOk: true });
+    if (!ledgerDecision.ready) { skipped.push({ changeId: cid, reason: ledgerDecision.reason }); continue; }
     // Already archived under ANY date prefix (a steward round archived it on an
     // earlier day; openspec would mint a duplicate dir — measured 03:57).
     if ([...archived].some((n) => n.endsWith(`-${cid}`))) { skipped.push({ changeId: cid, reason: "already archived (open dir is stale)" }); continue; }
+    let strictOk = true;
     try {
       sh("npx", ["openspec", "validate", cid, "--strict", "--type", "change"], { stdio: "pipe" });
-    } catch { skipped.push({ changeId: cid, reason: "openspec strict red" }); continue; }
+    } catch { strictOk = false; }
+    const decision = archiveDecisionFor({ cardStatuses, strictOk });
+    if (!decision.ready) { skipped.push({ changeId: cid, reason: decision.reason }); continue; }
     ready.push(cid);
   }
 
