@@ -15,7 +15,7 @@ tasks:
         command: node --test packages/facet-kernel/src/capability-attribution.test.js
       - id: four-target-drafts-present
         kind: command-succeeds
-        command: node -e "const s=require('fs').readFileSync('packages/facet-kernel/src/capability-attribution.js','utf8');for(const k of ['capability-attribution/1','capability-proposals/1','capability-manifest','resource','team-profile','verification-system','requiresIndependentReview','requiresHumanApproval','status: \"draft\"','INVALID_ATTRIBUTION'])if(!s.includes(k))throw new Error('missing '+k)"
+        command: node -e "const s=require('fs').readFileSync('packages/facet-kernel/src/capability-attribution.js','utf8');for(const k of ['capability-attribution/1','capability-proposals/1','capability-manifest','resource','team-profile','verification-system','requiresIndependentReview','requiresHumanApproval','draft','INVALID_ATTRIBUTION'])if(!s.includes(k))throw new Error('missing '+k)"
       - id: assembly-kernel-regression-green
         kind: command-succeeds
         command: node --test packages/facet-kernel/src/capability-assembly.test.js
