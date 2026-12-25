@@ -1,5 +1,9 @@
 # facet-own-repo — spec delta
 
+## Purpose
+
+**facet 服务本体**（facet/ 34 个模块 + facet/web 45 个 tsx，入口 index.js 859 行） 住在 paas 私有仓里，没有自己的仓——用户判断：方向反了。 双向耦合对称纠缠：**facet→paas 根 46 处**（lib 22 / server 17 / gateway 15 / scripts 3 / 根 db.js+paths.js+registry-bridge.
+
 ## ADDED Requirements
 
 ### Requirement: facet is the product with its own repository; paas is one implementation
