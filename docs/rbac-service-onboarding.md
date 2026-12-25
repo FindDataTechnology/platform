@@ -523,3 +523,11 @@ node --test test/rbac-business-roles.test.mjs test/rbac-local-stack.test.mjs
 ```
 
 - **边界**：业务 Bearer 与 RBAC 凭证两层正交；生产仍为 `sha-9682109`，本轮随下次发布生效。
+
+
+### 6.23 生产发布与镜像内治理资产（2026-12-25）
+
+- **生产发布**：公开快照 `28ab2aa`（源 `origin/main 235005efcd`）出平台镜像 `platform:sha-28ab2aa`，后继快照 `3371148` 出 `facet:facet-3371148`（含 `28ab2aa` 全部 RBAC 改动 + facet-pg COLLATE 修复）；部署仓 `9cc3c2d3` → `a104a626` → `d0e03f46`（补 `facet.yaml` 的 `imagePullSecrets: harbor-finddata-pull`，否则新镜像在 cheap-8 长期 `PodInitializing`）同步到生产，platform 2/2、facet 1/1 Running。
+- **生产实证**：`facet.finddatatech.cloud/api/health` 200；`facet`/`platform` 的 `/api/rbac/catalog`、`/api/rbac/settings` 均 401（登录保护生效）；Pod 内存在 `lib/rbac-host-routes.js`、`lib/rbac-wire.js`、`scripts/rbac-research-upstream.mjs`。
+- **镜像资产补齐**：`Dockerfile` runtime 阶段新增 `COPY --from=builder /app/rbac ./rbac`，把 `rbac/services/*.json`（21 份清单）、`rbac/domains.json`（29 领域登记）和 `rbac/onboarding-sources.json` 随镜像发布，Pod 内可直接复跑 `node scripts/rbac-onboarding.mjs check` / `domains`；新增 `test/rbac-image-manifests.test.mjs` 锁死 runtime COPY 与 21 份清单/领域资产契约。
+- **仍待**：公网/多租户入口签发方接入 `rbac1.…` 签票并切 `RBAC_IDENTITY_REQUIRE=1`（当前 `x-facet-agent-id` / `x-fleet-*` 仍按内部信任边界使用）；`facet-host` 清单切 enforce 按 `rbac_settings` 档位逐步推进；本轮 Dockerfile 变更需随下一次快照发布到生产镜像后做 Pod 内 `rbac-onboarding check` 复检。

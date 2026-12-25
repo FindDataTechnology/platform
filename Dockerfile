@@ -409,6 +409,12 @@ COPY --chown=node:node --from=builder /app/gateway ./gateway
 COPY --chown=node:node --from=builder /app/packages ./packages
 COPY --chown=node:node --from=builder /app/lib ./lib
 COPY --chown=node:node --from=builder /app/scripts ./scripts
+# RBAC 服务清单（rbac/services/*.json）+ 领域/接入登记（domains.json、
+# onboarding-sources.json）随镜像发布：Pod 内可直接跑
+# `node scripts/rbac-onboarding.mjs check` / `domains` 校验治理规则，
+# 不再只靠打包好的 lib/rbac-wire.js 静态表。缺少这个目录时宿主运行不受影响，
+# 但镜像内无法复跑接入合规检查（2026-12-25 发布复检发现）。
+COPY --chown=node:node --from=builder /app/rbac ./rbac
 # scripts/tide-blueprint.mjs resolves DEFAULT_ROOT as /app and reads
 # /app/product-blueprints/ — without this COPY the dashboard stories face
 # renders products=0 (2026-12-13: ledger read fine, blueprints absent).

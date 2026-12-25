@@ -351,3 +351,11 @@ FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up
   - 公网：`https://facet.finddatatech.cloud/api/health` 200 `{"ok":true,"service":"facet"}`；`/api/rbac/catalog`、`/api/rbac/settings` 均 401（要求登录）；`https://platform.finddatatech.cloud/healthz` 200（cells=3, cellsInError=0）；`/api/rbac/catalog`、`/api/rbac/settings` 均 401。
 - 回滚点：platform `sha-58dd4fd`；facet `facet-9682109`；部署仓回滚见 `fd-infra-deploy` `d0e03f46` 及前置提交。
 - 边界：生产容器未 COPY `rbac/services/*.json`（Dockerfile 白名单不含该目录），但运行时宿主 RBAC 使用打包的 `lib/rbac-wire.js` 与生成表，不依赖该目录；如需在 Pod 内直接运行 `rbac-onboarding check` / `rbac-local-stack`，需后续在 Dockerfile 增加该目录。
+
+
+## 2026-12-25 第三十轮：生产发布收尾 + 镜像内治理资产
+
+- 已完成上一轮发布实证：platform `sha-28ab2aa`（2/2）、facet `facet-3371148`（1/1）；补 `facet.yaml` 的 `imagePullSecrets: harbor-finddata-pull`（部署仓 `d0e03f46`），解决新镜像在 cheap-8 长期 `PodInitializing`；公网 `facet /api/health` 200、双端 `/api/rbac/catalog` 与 `/api/rbac/settings` 401。
+- 发现并修复镜像缺 `/app/rbac` 目录：Dockerfile runtime 阶段新增 `COPY --from=builder /app/rbac ./rbac`，新增 `test/rbac-image-manifests.test.mjs`（2 pass）；生产 Pod 内从此可直接运行 `rbac-onboarding check` / `domains`（需等下一次发布快照才进入运行镜像）。
+- 文档：`docs/rbac-service-onboarding.md` 6.23、`docs/fix-log.md` 加一行、`product-blueprints/agent-rbac.yaml` v29。
+- 仍待：公网/多租户入口签发 `rbac1.…` 签票并切 `RBAC_IDENTITY_REQUIRE=1`；`facet-host` 清单切 enforce；下次发布时复检 Pod 内 `rbac-onboarding check`。
