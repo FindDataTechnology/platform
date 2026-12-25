@@ -356,6 +356,20 @@ export function createCellRegistry(config) {
   // Signal death leaves exitCode null, so treating null as "still running"
   // makes a SIGKILLed process unreadable as gone (and waits out the backstop).
   const hasExited = (child) => !child || child.exitCode !== null || child.signalCode != null;
+  const IS_WIN = process.platform === "win32";
+  // Cells are spawned detached so the server is its own process-group leader
+  // (pgid === child.pid). Killing only the server left its dsh grandchildren
+  // alive — reparented to the container init and holding ~250MB each (2026-12-25:
+  // 14 orphans accumulated and helped OOM the node). Signal the whole group.
+  function signalCellTree(child, signal) {
+    if (!child || child.pid == null) return;
+    try {
+      if (IS_WIN) child.kill(signal);
+      else process.kill(-child.pid, signal);
+    } catch {
+      try { child.kill(signal); } catch { /* gone */ }
+    }
+  }
   async function terminateChild(child, userId) {
     if (hasExited(child)) return;
     await new Promise((resolve) => {
@@ -373,11 +387,11 @@ export function createCellRegistry(config) {
       // Re-check after subscribing: an exit between the caller's check and the
       // listener attach would otherwise only be caught by the backstop timer.
       if (hasExited(child)) return done();
-      child.kill("SIGTERM");
+      signalCellTree(child, "SIGTERM");
       escalate = setTimeout(() => {
         if (!hasExited(child)) {
           console.warn(`[gateway] cell ${userId} ignored SIGTERM for ${KILL_GRACE_MS}ms — SIGKILL`);
-          child.kill("SIGKILL");
+          signalCellTree(child, "SIGKILL");
         }
       }, KILL_GRACE_MS);
       escalate.unref?.();
@@ -510,6 +524,9 @@ export function createCellRegistry(config) {
         cwd: runtimeDir,
         env,
         stdio: ["ignore", "pipe", "pipe"],
+        // Own process group so stop()/crash cleanup can reap the cell's dsh
+        // grandchildren too (see signalCellTree above).
+        detached: !IS_WIN,
         ...(cellUid !== null ? { uid: cellUid, gid: cellUid } : {}),
       });
       cell.child = child;
@@ -517,6 +534,16 @@ export function createCellRegistry(config) {
       child.stdout.on("data", (buf) => process.stdout.write(`[cell ${userId}] ${buf}`));
       child.stderr.on("data", (buf) => process.stderr.write(`[cell ${userId}] ${buf}`));
       child.on("exit", (code, signal) => {
+        // The server is gone, but any dsh grandchild it did not reap lives on
+        // in the same process group (reparented to PID 1). Reap the group —
+        // TERM now, KILL if a wedged grandchild ignores it.
+        if (!IS_WIN && child.pid != null) {
+          try { process.kill(-child.pid, "SIGTERM"); } catch { /* group already empty */ }
+          const reapGroup = setTimeout(() => {
+            try { process.kill(-child.pid, "SIGKILL"); } catch { /* gone */ }
+          }, 1500);
+          reapGroup.unref?.();
+        }
         // A cell that exits unexpectedly is marked so its user's next traffic
         // respawns it; other users' cells are untouched.
         if (cells.get(userId) !== cell) return;
@@ -1053,11 +1080,11 @@ export function createCellRegistry(config) {
     // tree is still measurable — first stop wins, a dying tree reads as gone.
     if (cell.state !== "stopping" && cell.child && cell.child.exitCode === null) archiveFootprint(userId);
     cell.state = "stopping";
-    cell.child?.kill("SIGTERM");
+    signalCellTree(cell.child, "SIGTERM");
     // A cell that ignores SIGTERM (wedged dsh child) must not keep the host's
     // memory forever; escalate once the grace period lapses.
     const child = cell.child;
-    setTimeout(() => { if (child && child.exitCode === null) child.kill("SIGKILL"); }, 5000).unref();
+    setTimeout(() => { if (child && child.exitCode === null) signalCellTree(child, "SIGKILL"); }, 5000).unref();
     console.log(`[gateway] cell ${userId} stopping (${reason})`);
     // Release any workspace claims held by this cell (ephemeral-cell-expiry / cell stop).
     // Fire-and-forget: best effort, never blocks the stop path.
@@ -1176,7 +1203,7 @@ export function createCellRegistry(config) {
     for (const userId of victims) stop(userId, "gateway shutdown");
     await new Promise((r) => setTimeout(r, 800));
     for (const cell of cells.values()) {
-      if (cell.child && cell.child.exitCode === null) cell.child.kill("SIGKILL");
+      if (cell.child && cell.child.exitCode === null) signalCellTree(cell.child, "SIGKILL");
     }
     // Every non-destroyed row parks as `suspended` across the roll — the duty
     // ring rebuilds obligations from persistence on the next boot (3.1 spec).
