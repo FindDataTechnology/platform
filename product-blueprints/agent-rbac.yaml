@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 27
+version: 28
 updated: 2026-12-25
 
 vision: >-
@@ -765,6 +765,20 @@ user_stories:
         when: node --test test/rbac-research-upstream.test.mjs && FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up
         then: "空库自动建表种子，9 个 REST 端点读写可用；LOCAL_STACK_VERIFY 18/18 passed；RESEARCH_ROLE_SEPARATION 9/9 passed（viewer 只读、alert_operator 告警不可建看板、dashboard_editor 看板不可建告警、analyst 可查询取数）"
 
+  - id: us-rbac-zhesi-enforce
+    title: 最后一个外部 shadow 服务 zhesi 切 enforce 并做业务角色隔离实证
+    as_a: r-owner
+    i_want: 把 zhesi 清单切 enforce，并在本地整套运行栈里验证 debater / synthesis_editor / grant_operator 三角色越面被拒
+    so_that: 全部 19 个外部服务清单完成 enforce，RBAC 外部覆盖面不再有 shadow 缺口
+    status: ready
+    roles: [r-owner, r-builder, r-agent]
+    domains: [yizuo-platform, facet]
+    acceptance:
+      - id: A1
+        given: rbac/services/zhesi.json（mode=enforce、identity.require=true）与 scripts/rbac-local-stack.mjs 的 verifyZhesiRoles()
+        when: FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up
+        then: "LOCAL_STACK_VERIFY 19/19 passed；ZHESI_ROLE_SEPARATION 6/6 passed（debater 读 200/授 grants 403；grant_operator 授 grants 201/综合 403；synthesis_editor 综合 200/授 grants 403）"
+
 history:
   - version: 1
     date: 2026-12-18
@@ -847,3 +861,6 @@ history:
   - version: 27
     date: 2026-12-25
     note: "角色细化 + research 解除 BLOCKED（fix 车道）：17 个领域服务清单新增真实业务角色（agriculture/restaurant/hotel/ecommerce/juchuang/knowledge/lex/open-data-control/file-service/shilun/zhengxin/zhesi/edu-lti/shop-directory/paper-trading/wanxing/wire），research 角色细化为 viewer/alert_operator/dashboard_editor/analyst/admin，acp-chat 增 reviewer 18；新增 test/rbac-business-roles.test.mjs 锁角色契约。新增 scripts/rbac-research-upstream.mjs（node:sqlite 薄 REST façade，读写 DAAS SQLite 副本、空库自动建表种子、9 端点），research 切 enforce+identity.require=true 并接入 scripts/rbac-local-stack.mjs（上游 8247/代理 3268/复制 DAAS 副本/verifyResearchRoles），写探针优先选 create/update/delete 变更动作；实测 onboarding check 21 服务/1672 动作/0 错，测试 103/102 pass/1 skip/0 fail，LOCAL_STACK_VERIFY 18/18 + ERP 6/6 + RESEARCH 9/9；生产仍为 sha-9682109，随下次发布生效。"
+  - version: 28
+    date: 2026-12-25
+    note: "zhesi 切 enforce（fix 车道）：rbac/services/zhesi.json 从 shadow 切 enforce + identity.require=true；scripts/rbac-local-stack.mjs 新增 verifyZhesiRoles() 6 用例并接入 up/verify；实测 LOCAL_STACK_VERIFY 19/19 passed、ZHESI_ROLE_SEPARATION 6/6 passed，19 个外部服务清单全部 enforce；生产仍为 sha-9682109，随下次发布生效。"
