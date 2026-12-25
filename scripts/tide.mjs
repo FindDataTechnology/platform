@@ -1282,6 +1282,16 @@ async function main(rawArgv) {
     return await blueprintMain(argv.slice(1), { root: REPO });
   }
 
+  if (cmd === "commitment") {
+    // `tide commitment metrics [--json]` — 承诺链 5 指标（ontology/landing 闭环的只读读数源）
+    if (argv[1] !== "metrics") {
+      process.stderr.write("用法: tide commitment metrics [--json] [--root <repo-root>] [--db <ledger.db>] [--no-ledger]\n");
+      return 2;
+    }
+    const { commitmentMain } = await import("./tide-commitment-metrics.mjs");
+    return commitmentMain(argv.slice(2));
+  }
+
   if (cmd === "align") {
     const { alignMain } = await import("./tide-align.mjs");
     return await alignMain(argv.slice(1));
