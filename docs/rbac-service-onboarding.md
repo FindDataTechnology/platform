@@ -180,7 +180,7 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 | `hotel` | erp | external | **enforce**（2026-12-25） | 5（酒店垂直） | `hotel_face.py` 5/5；入口 `rbac-proxy`；`identity.require=true` |
 | `ecommerce` | ecommerce | external | **enforce**（2026-12-25） | 74（storefront + trade） | `fd-erp-vertical-api` 74/74（FastAPI）；`identity.require=true` |
 | `shop-directory` | ecommerce | external | **enforce**（2026-12-25） | 4（商城目录） | `fd_shop_directory/app.py` 4/4；入口 `rbac-proxy`；`identity.require=true` |
-| `research` | investment-research | external | shadow · **BLOCKED(needs-environment)** | 9（系列/取数/告警/看板） | 无真实 REST 上游可启动（本机只有 DAAS MCP）；解除条件：提供可跑的 `fd-daas` `/api/research/*` 上游后按同一流程 shadow→enforce |
+| `research` | investment-research | external | **enforce**（2026-12-25，REST façade 试点） | 9（系列/取数/告警/看板） | 窄 REST façade `scripts/rbac-research-upstream.mjs` 读写 DAAS SQLite 副本（隔离、不写原库）；`identity.require=true`；角色 viewer/alert_operator/dashboard_editor/analyst/admin；本地栈 9/9 角色隔离实证通过 |
 | `paper-trading` | securities-trading | external | **enforce**（2026-12-25） | 43（账户/订单/策略/分组/行情） | `fd-paper-trading` 43/43（真实 SQLite 迁移 + JWT）；`identity.require=true` |
 | `lex` | serious-text / legal-text | external | **enforce**（2026-12-25） | 68（控制台/后台/计量/分发/案件/电子签） | `fd-lex` 68/68（FastAPI + SQLite + X-Admin-Token）；`identity.require=true` |
 | `shilun` | serious-text / legal-text | external | **enforce**（2026-12-25） | 16（公文/核验/校对/检索） | `fd-shilun` 16/16（FastAPI）；`identity.require=true` |
@@ -401,15 +401,16 @@ node --test test/rbac-service-manifest.test.mjs test/rbac-manifest-gate.test.mjs
 `scripts/rbac-local-stack.mjs` 把本机全部外部 enforce 服务清单的「真实上游 + `rbac-proxy`」统一编排起来，共用一个带 `RBAC_IDENTITY_SECRET` 的独立 Facet 裁决点（端口 3270，读共享 tide 库里的策略；缺策略按清单 `plan` 自动补齐），并逐个做运行时三实证。测试：`test/rbac-local-stack.test.mjs`。
 
 ```bash
-node scripts/rbac-local-stack.mjs up       # 起栈 + 校验策略 + 18 个服务全量实证
+node scripts/rbac-local-stack.mjs up       # 起栈 + 校验策略 + 18 个 enforce 服务全量实证
 node scripts/rbac-local-stack.mjs verify   # 重跑实证（不重启）
 node scripts/rbac-local-stack.mjs status   # 代理 UP/DOWN
 node scripts/rbac-local-stack.mjs down     # 停掉本脚本起的进程
 ```
 
-- **端口**：上游 8202–8246、代理 3250–3267、本栈 Facet 3270；全部避开 3155 Facet 与 8100–8146 试点端口。运行日志与临时库在 `/tmp/rbac-local-stack/`（ERP 主数据、wire SQLite 均复制隔离，不写用户仓库）。
-- **范围**：按工作树清单 `mode=enforce` 动态过滤（不把 shadow 服务假报 ready）。2026-12-25 本机实测覆盖 **18/18**（含并行会话在工作树切到 enforce 的 `zhesi`；干净检出以当时清单为准，`research` 保持 shadow / `acp-chat` 为宿主内建强制，均不在代理栈）。
-- **每服务三实证**：① 签发 `viewer` 凭证读 → `x-rbac-verdict=allow`、`x-rbac-mode=enforce` 且 200/307（`edu-lti` 为 307 登录跳转）；② 同凭证打清单首个写动作 → `403` 且 body `code=RBAC_DENIED`（请求不触达上游）；③ 不带 RBAC 凭证 → `401 RBAC_IDENTITY_REQUIRED`。实测输出 `LOCAL_STACK_VERIFY 18/18 passed`。
+- **端口**：上游 8202–8247、代理 3250–3268、本栈 Facet 3270；全部避开 3155 Facet 与 8100–8146 试点端口。运行日志与临时库在 `/tmp/rbac-local-stack/`（ERP 主数据、wire SQLite、DAAS SQLite 副本均复制隔离，不写用户仓库）。
+- **范围**：按工作树清单 `mode=enforce` 动态过滤（不把 shadow 服务假报 ready）。2026-12-25 本机实测覆盖 **18/18**（含本轮切 enforce 的 `research`；`zhesi` 当前清单仍为 shadow、`acp-chat` 为宿主内建强制，均不在代理栈）。
+- **每服务三实证**：① 签发 `viewer` 凭证读 → `x-rbac-verdict=allow`、`x-rbac-mode=enforce` 且 200/307（`edu-lti` 为 307 登录跳转）；② 同凭证打清单首个变更动作（优先 `create/update/delete`，避免把只读 `call` 类 POST 当写探针）→ `403` 且 body `code=RBAC_DENIED`（请求不触达上游）；③ 不带 RBAC 凭证 → `401 RBAC_IDENTITY_REQUIRED`。实测输出 `LOCAL_STACK_VERIFY 18/18 passed`。
+- **业务角色隔离实证**：除每服务三实证外，`verifyErpRoles()` 跑 `ERP_ROLE_SEPARATION 6/6 passed`，`verifyResearchRoles()` 跑 `RESEARCH_ROLE_SEPARATION 9/9 passed`（viewer 只读、alert_operator 管告警不可建看板、dashboard_editor 管看板不可建告警、analyst 可查询取数）。
 - **业务鉴权与 RBAC 正交**：ERP 四垂直面另带 `X-ERP-Tenant`/`X-ERP-Staff`/`X-ERP-Customer` 与 `ERP_PAGESET_AUTH`；`juchuang`/`zhengxin`/`zhesi`/`shilun` 带业务 `Authorization: Bearer token1`；`paper-trading` 先直连上游注册登录拿 JWT；`lex` 带 `X-Admin-Token`；`open-data-control` 带 `SCOPE_API_TOKEN`；`wanxing` 用 dummy 上游依赖与 `WANXING_CONSOLE_TOKEN`。
 - **环境注意**：`open-data-control` 必须从临时目录（非仓库目录）启动，避免仓库 `.env.local` 覆盖 `FD_OPEN_DATA_MCP_DATABASE_URL`；`fd-file-service/.venv/bin/python` 软链已重指 `/opt/homebrew/bin/python3.12`（与 paper/lex/wire 同类的本机 venv 修复，不入仓）。
 - **已知边界不变**：`wanxing` 控制台写落库仍缺 Logto 部署者身份；`edu-lti` 真实 IdP launch 缺 JWKS；均如实标注，不是全闭环。
@@ -463,3 +464,44 @@ node --test test/rbac-host-wire.test.mjs test/rbac-host-inventory.test.mjs test/
 ```
 
 边界：`facet-host` 清单仍为 shadow（记录裁决不拦截），切 enforce 按现有 `rbac_settings` 档位或服务清单推进；本轮变更已进主干，但生产镜像当前仍是 `sha-9682109`，尚未包含本轮宿主动作表，随下一次发布快照生效。
+
+
+### 6.21 全服务真实业务角色细化 + research 解除 BLOCKED（2026-12-25）
+
+在 6.18 ERP 业务角色之后，把剩余领域服务清单也按真实岗位/业务面补齐角色（保留 `viewer/operator/admin` 兜底，全部动作取自清单自身、不含 `*`）：
+
+| 服务 | 新增业务角色（动作数） |
+| --- | --- |
+| `agriculture` | field_operator 11 / master_data_clerk 5 / farm_manager 15 |
+| `restaurant` | cashier 13 / kitchen_lead 9 / scheduler 12 / store_manager 24 |
+| `hotel` | front_desk 4 / night_auditor 3 / revenue_manager 3 |
+| `ecommerce` | shopper 36 / customer_service 27 / warehouse_clerk 13 / store_manager 73 |
+| `juchuang` | screenwriter 49 / storyboard_artist 46 / quality_reviewer 44 / director 75 |
+| `knowledge` | knowledge_editor 39 / reviewer 26 / feed_operator 31 / publisher 29 |
+| `lex` | customer 37 / esign_operator 50 / account_manager 45 / billing_operator 46 |
+| `open-data-control` | scope_manager 4 / indicator_publisher 3 / edge_operator 4 |
+| `file-service` | uploader 8 / file_manager 9 / maintenance_operator 6 |
+| `shilun` | writer 10 / document_officer 10 / proofreader 8 |
+| `zhengxin` | researcher 17 / card_editor 10 / card_reviewer 11 |
+| `zhesi` | debater 14 / synthesis_editor 13 / grant_operator 8 |
+| `edu-lti` | instructor 3 / learner 2 / content_author 2 |
+| `shop-directory` | merchant 3 / directory_moderator 4 |
+| `paper-trading` | trader 34 / strategy_researcher 29 / account_admin 29 |
+| `wanxing` | console_member 67 / deployment_operator 66 / agent_builder 61 / plan_admin 51 |
+| `wire` | data_analyst 127 / data_engineer 128 / connector_operator 43 / market_publisher 47 / workspace_admin 150 |
+| `research` | viewer 5（含只读 `data-query`）/ alert_operator 7 / dashboard_editor 7 / analyst 9 / admin 1 |
+| `acp-chat` | 新增 reviewer 18（viewer 17 读 + `rule-review`） |
+
+- **research 解除 BLOCKED**：本机 DAAS 是 MCP-only，但 SQLite 有真实业务表（`observations` / `alert_rules` / `dashboards`）。新增 `scripts/rbac-research-upstream.mjs`（Node 26 内置 `node:sqlite`，只读写调用方传入的副本、不碰原库；空库自动建表+种子；9 个端点与清单一一对应），并把 `/api/research/*` 清单切 `enforce` + `identity.require=true`。`scripts/rbac-local-stack.mjs` 统一编排：上游 8247、代理 3268、启动前复制 DAAS SQLite 到 `/tmp/rbac-local-stack/research/daas.db`，`verifyResearchRoles()` 做业务角色隔离实证。
+- **复跑与实测**：
+
+```bash
+node scripts/rbac-onboarding.mjs check
+node --test test/rbac-business-roles.test.mjs test/rbac-research-upstream.test.mjs test/rbac-local-stack.test.mjs
+FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up
+```
+
+  - `RBAC_ONBOARDING_CHECK OK services=21 actions=1672 errors=0 warnings=18`（warn 为缺 17 个 `fd-*` 扫码仓；`research [external/enforce] actions=9 roles=5`）。
+  - `node --test test/rbac-*.test.mjs test/team-rbac-build.test.mjs` → 103 tests / 102 pass / 1 skip / 0 fail（新增 `test/rbac-business-roles.test.mjs` 3 项与 `test/rbac-research-upstream.test.mjs` 1 项）。
+  - 本地栈：`LOCAL_STACK_VERIFY 18/18 passed`、`ERP_ROLE_SEPARATION 6/6 passed`、`RESEARCH_ROLE_SEPARATION 9/9 passed`（viewer 读系列 200 allow / 写告警 403 RBAC_DENIED；alert_operator 建删告警 allow、建看板 403；dashboard_editor 建改看板 allow、建告警 403；analyst 取数查询 200 allow）。
+- **边界**：研究 façade 是本机 RBAC 试点上游（读 DAAS SQLite 副本），不改 DAAS 原库；生产仍为 `sha-9682109`，本轮改动随下次发布快照生效。

@@ -2,18 +2,18 @@
   "schema": "rbac-service/v1",
   "service": "research",
   "title": "投研数据/告警/看板 API",
-  "description": "投研数据系列、告警订阅与看板接口（fd-daas / workspace 面）；写操作默认拒绝。",
+  "description": "投研数据系列、告警订阅与看板接口（本地 DAAS SQLite REST façade 试点验证）；写操作默认拒绝。",
   "domain": "investment-research",
   "kind": "external",
   "owner": "investment-research",
-  "mode": "shadow",
+  "mode": "enforce",
   "rollout": {
-    "stage": "shadow",
+    "stage": "enforce",
     "since": "2026-12-25",
     "target": "enforce"
   },
   "identity": {
-    "require": false,
+    "require": true,
     "audience": "research"
   },
   "upstream": {
@@ -98,6 +98,32 @@
         "data-query",
         "alert-list",
         "dashboard-read"
+      ]
+    },
+    {
+      "id": "alert_operator",
+      "title": "告警运营",
+      "actions": [
+        "series-list",
+        "series-read",
+        "data-query",
+        "alert-list",
+        "dashboard-read",
+        "alert-subscribe",
+        "alert-unsubscribe"
+      ]
+    },
+    {
+      "id": "dashboard_editor",
+      "title": "看板编辑",
+      "actions": [
+        "series-list",
+        "series-read",
+        "data-query",
+        "alert-list",
+        "dashboard-read",
+        "dashboard-create",
+        "dashboard-update"
       ]
     },
     {

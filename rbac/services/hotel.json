@@ -100,6 +100,34 @@
       "actions": [
         "*"
       ]
+    },
+    {
+      "id": "front_desk",
+      "title": "前台",
+      "actions": [
+        "post-erp-hotel-v1-availability",
+        "get-erp-hotel-v1-availability",
+        "post-erp-hotel-v1-bookings",
+        "get-erp-hotel-v1-bookings"
+      ]
+    },
+    {
+      "id": "night_auditor",
+      "title": "夜审员",
+      "actions": [
+        "get-erp-hotel-v1-availability",
+        "get-erp-hotel-v1-bookings",
+        "post-erp-hotel-v1-night-audit"
+      ]
+    },
+    {
+      "id": "revenue_manager",
+      "title": "收益经理",
+      "actions": [
+        "post-erp-hotel-v1-availability",
+        "get-erp-hotel-v1-availability",
+        "get-erp-hotel-v1-bookings"
+      ]
     }
   ]
 }

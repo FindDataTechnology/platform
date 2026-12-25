@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 本地整套 RBAC 运行栈（本机一键跑通）
 //
-// 把 18 个 enforce 外部服务清单对应的「真实上游 + rbac-proxy」全部起在本机，
+// 把 19 个 enforce 外部服务清单对应的「真实上游 + rbac-proxy」全部起在本机，
 // 统一指向本机独立启动的 Facet 裁决点（带 RBAC_IDENTITY_SECRET，共享 tide PG 里
 // 已落库的角色策略；缺策略时按清单 plan 自动补齐），并逐个做三件运行时实证：
 //   1) 授权读 → allow + 200/3xx（x-rbac-mode=enforce）
@@ -15,9 +15,9 @@
 //   node scripts/rbac-local-stack.mjs down     # 停掉本脚本起的进程
 //
 // 端口约定（避开本机常用 3155 Facet / 8100-8146 试点端口）：
-//   上游 8202-8246；代理 3250-3267；本栈 Facet 3270。
-// 说明：research 本机无 fd-daas REST 上游（清单保持 shadow，BLOCKED(needs-environment)）；
-// acp-chat 是 Facet 宿主内建强制（rbacMiddleware），不走代理。两者不在本栈代理范围内。
+//   上游 8202-8247；代理 3250-3268；本栈 Facet 3270。
+// 说明：research 通过 scripts/rbac-research-upstream.mjs 对 DAAS SQLite 副本提供真实只读/写 REST 试点上游；
+// acp-chat 是 Facet 宿主内建强制（rbacMiddleware），不走代理，不在本栈代理范围内。
 
 import { spawn, execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -222,6 +222,13 @@ function upstreamDefs() {
       },
       probe: "http://127.0.0.1:8246/api/v1/plans",
     },
+    {
+      name: "research",
+      cwd: ROOT,
+      cmd: ["node", p(ROOT, "scripts/rbac-research-upstream.mjs"), "--db", p(STACK, "research/daas.db"), "--port", "8247"],
+      env: {},
+      probe: "http://127.0.0.1:8247/api/research/series?limit=1",
+    },
   ];
 }
 
@@ -245,6 +252,7 @@ const SERVICES = [
   { service: "paper-trading", port: 3265, upstream: "http://127.0.0.1:8244", read: "/api/v1/accounts", paperAuth: true },
   { service: "lex", port: 3266, upstream: "http://127.0.0.1:8245", read: "/api/admin/plans", headers: { "x-admin-token": "lex-admin-token" } },
   { service: "wire", port: 3267, upstream: "http://127.0.0.1:8246", read: "/api/v1/plans" },
+  { service: "research", port: 3268, upstream: "http://127.0.0.1:8247", read: "/api/research/series?limit=5" },
 ];
 
 // 只把工作树里当前确为 enforce 的外部清单纳入本地栈（未切 enforce 的不冒充 ready）。
@@ -302,7 +310,7 @@ async function waitUp(url, timeoutMs = 45000) {
 function prepData() {
   fs.rmSync(STACK, { recursive: true, force: true });
   fs.mkdirSync(LOG_DIR, { recursive: true });
-  for (const d of ["erp-data", "shop-directory", "knowledge", "juchuang", "zhengxin", "zhesi", "shilun", "file", "open-data", "edu-courses", "wanxing", "paper", "lex", "wire", "facet"]) {
+  for (const d of ["erp-data", "shop-directory", "knowledge", "juchuang", "zhengxin", "zhesi", "shilun", "file", "open-data", "edu-courses", "wanxing", "paper", "lex", "wire", "research", "facet"]) {
     fs.mkdirSync(p(STACK, d), { recursive: true });
   }
   // ERP 主数据：带一份已确认客户档案（hotel.read 的 UE 客户身份闸取实体快照）
@@ -337,6 +345,9 @@ function prepData() {
     const src = p(FD, "fd-wire/api", f);
     if (fs.existsSync(src)) fs.copyFileSync(src, p(STACK, "wire", f));
   }
+  // research：复制 DAAS 真实 SQLite 副本（隔离测试数据，不写用户 DAAS 原库）；缺库时上游脚本自动建表+种子
+  const daasDb = p(FD, "DAAS/daas.db");
+  if (fs.existsSync(daasDb)) fs.copyFileSync(daasDb, p(STACK, "research/daas.db"));
   // paper-trading：初始 schema
   const env = childEnv({ PYTHONPATH: p(FD, "fd-paper-trading/src"), DATABASE_URL: `sqlite+aiosqlite:///${p(STACK, "paper/pt.db")}` });
   const r = spawnSync(p(FD, "fd-paper-trading/.venv/bin/alembic"), ["upgrade", "head"], { cwd: p(FD, "fd-paper-trading"), env, encoding: "utf8" });
@@ -405,7 +416,9 @@ function sign(service, role) {
 
 function firstWrite(service) {
   const m = JSON.parse(fs.readFileSync(p(ROOT, "rbac/services", `${service}.json`), "utf8"));
-  const w = m.actions.find((a) => a.kind !== "read");
+  // 未授权写探针优先选真正的变更动作（create/update/delete）；call 类（如只读 POST 查询）可能属于 viewer，
+  // 只有清单里没有变更动作时才退回任意非 read 动作。
+  const w = m.actions.find((a) => ["create", "update", "delete"].includes(a.kind)) || m.actions.find((a) => a.kind !== "read");
   if (!w) return null;
   const apiPath = w.path.replace(/\{[^}]+\}/g, "pilot").replace(/:[A-Za-z0-9_]+/g, "pilot");
   return { method: w.method, path: apiPath };
@@ -447,6 +460,79 @@ async function verifyErpRoles() {
     rows.push({ name: c.name, ok, detail: `status=${res.status} verdict=${verdict}` + (ok ? "" : ` body=${text.slice(0, 120)}`) });
     if (ok) pass++; else fail++;
   }
+  return { rows, pass, fail };
+}
+
+// research 业务角色隔离实证（真实 DAAS SQLite 副本 + REST façade）：
+// viewer 只读；alert_operator 管告警不可建看板；dashboard_editor 管看板不可建告警；analyst 可查询取数。
+async function verifyResearchRoles() {
+  const base = "http://127.0.0.1:3268";
+  const json = { "content-type": "application/json" };
+  const call = (role, method, p, body) =>
+    fetch(base + p, { method, headers: { "x-rbac-identity": sign("research", role), ...(body ? json : {}) }, body: body ? JSON.stringify(body) : undefined, redirect: "manual" });
+  const rows = [];
+  let pass = 0, fail = 0;
+  const check = async (name, fn) => {
+    let ok = false, detail = "";
+    try {
+      const r = await fn();
+      ok = Boolean(r.ok);
+      detail = r.detail;
+    } catch (e) { detail = `ERR ${e.message}`; }
+    rows.push({ name, ok, detail });
+    if (ok) pass++; else fail++;
+  };
+  await check("research viewer 读系列列表", async () => {
+    const r = await call("viewer", "GET", "/api/research/series?limit=2");
+    const b = await r.json();
+    return { ok: r.status === 200 && r.headers.get("x-rbac-verdict") === "allow" && Array.isArray(b.series) && b.series.length > 0, detail: `status=${r.status} verdict=${r.headers.get("x-rbac-verdict")} series=${b.series?.length}` };
+  });
+  await check("research viewer 建告警（应拒）", async () => {
+    const r = await call("viewer", "POST", "/api/research/alerts", { name: `viewer-denied-${Date.now()}` });
+    const t = await r.text();
+    return { ok: r.status === 403 && /"code":"RBAC_DENIED"/.test(t), detail: `status=${r.status} verdict=${r.headers.get("x-rbac-verdict")}` };
+  });
+  await check("research alert_operator 订阅告警（allow 201）", async () => {
+    const name = `pilot-alert-${Date.now()}`;
+    const r = await call("alert_operator", "POST", "/api/research/alerts", { name, condition: "value > 5" });
+    const b = await r.json();
+    globalThis.__researchAlertId = b.id;
+    return { ok: r.status === 201 && r.headers.get("x-rbac-verdict") === "allow" && Number.isInteger(b.id), detail: `status=${r.status} verdict=${r.headers.get("x-rbac-verdict")} id=${b.id}` };
+  });
+  await check("research alert_operator 取消告警（allow 200）", async () => {
+    const id = globalThis.__researchAlertId;
+    const r = await call("alert_operator", "DELETE", `/api/research/alerts/${id}`);
+    const b = await r.json();
+    return { ok: r.status === 200 && r.headers.get("x-rbac-verdict") === "allow" && b.deleted === true, detail: `status=${r.status} verdict=${r.headers.get("x-rbac-verdict")}` };
+  });
+  await check("research alert_operator 建看板（越面应拒）", async () => {
+    const r = await call("alert_operator", "POST", "/api/research/dashboards", { slug: `deny-${Date.now()}`, name: "Denied" });
+    const t = await r.text();
+    return { ok: r.status === 403 && /"code":"RBAC_DENIED"/.test(t), detail: `status=${r.status} verdict=${r.headers.get("x-rbac-verdict")}` };
+  });
+  const slug = `pilot-dash-${Date.now()}`;
+  await check("research dashboard_editor 建看板（allow 201）", async () => {
+    const r = await call("dashboard_editor", "POST", "/api/research/dashboards", { slug, name: "Pilot Dashboard" });
+    const b = await r.json();
+    return { ok: r.status === 201 && r.headers.get("x-rbac-verdict") === "allow" && b.slug === slug, detail: `status=${r.status} verdict=${r.headers.get("x-rbac-verdict")} id=${b.id}` };
+  });
+  await check("research dashboard_editor 改看板（allow 200）", async () => {
+    const r = await call("dashboard_editor", "PUT", `/api/research/dashboards/${slug}`, { name: "Pilot Dashboard v2" });
+    const b = await r.json();
+    return { ok: r.status === 200 && r.headers.get("x-rbac-verdict") === "allow" && b.name === "Pilot Dashboard v2", detail: `status=${r.status} verdict=${r.headers.get("x-rbac-verdict")}` };
+  });
+  await check("research dashboard_editor 建告警（越面应拒）", async () => {
+    const r = await call("dashboard_editor", "POST", "/api/research/alerts", { name: `deny-alert-${Date.now()}` });
+    const t = await r.text();
+    return { ok: r.status === 403 && /"code":"RBAC_DENIED"/.test(t), detail: `status=${r.status} verdict=${r.headers.get("x-rbac-verdict")}` };
+  });
+  await check("research analyst 取数查询（allow 200）", async () => {
+    const list = await call("viewer", "GET", "/api/research/series?limit=1");
+    const { series } = await list.json();
+    const r = await call("analyst", "POST", "/api/research/query", { series_id: series[0].id, limit: 2 });
+    const b = await r.json();
+    return { ok: r.status === 200 && r.headers.get("x-rbac-verdict") === "allow" && b.results?.[0]?.count > 0, detail: `status=${r.status} verdict=${r.headers.get("x-rbac-verdict")} points=${b.results?.[0]?.count}` };
+  });
   return { rows, pass, fail };
 }
 
@@ -545,7 +631,11 @@ async function cmdUp() {
   console.log("\nERP 业务角色隔离：");
   for (const r of erpRoles.rows) console.log(`  ${r.ok ? "PASS" : "FAIL"}  ${r.name}  ${r.detail}`);
   console.log(`ERP_ROLE_SEPARATION ${erpRoles.pass}/${erpRoles.rows.length} passed`);
-  if (v.fail > 0 || erpRoles.fail > 0) process.exitCode = 1;
+  const researchRoles = await verifyResearchRoles();
+  console.log("\nRESEARCH 业务角色隔离：");
+  for (const r of researchRoles.rows) console.log(`  ${r.ok ? "PASS" : "FAIL"}  ${r.name}  ${r.detail}`);
+  console.log(`RESEARCH_ROLE_SEPARATION ${researchRoles.pass}/${researchRoles.rows.length} passed`);
+  if (v.fail > 0 || erpRoles.fail > 0 || researchRoles.fail > 0) process.exitCode = 1;
 }
 
 async function cmdVerify() {
@@ -554,7 +644,11 @@ async function cmdVerify() {
   console.log("\nERP 业务角色隔离：");
   for (const r of erpRoles.rows) console.log(`  ${r.ok ? "PASS" : "FAIL"}  ${r.name}  ${r.detail}`);
   console.log(`ERP_ROLE_SEPARATION ${erpRoles.pass}/${erpRoles.rows.length} passed`);
-  if (v.fail > 0 || erpRoles.fail > 0) process.exitCode = 1;
+  const researchRoles = await verifyResearchRoles();
+  console.log("\nRESEARCH 业务角色隔离：");
+  for (const r of researchRoles.rows) console.log(`  ${r.ok ? "PASS" : "FAIL"}  ${r.name}  ${r.detail}`);
+  console.log(`RESEARCH_ROLE_SEPARATION ${researchRoles.pass}/${researchRoles.rows.length} passed`);
+  if (v.fail > 0 || erpRoles.fail > 0 || researchRoles.fail > 0) process.exitCode = 1;
 }
 
 async function cmdStatus() {

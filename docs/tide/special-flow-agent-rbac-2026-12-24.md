@@ -307,3 +307,21 @@
 - 新增 `scripts/rbac-host-wire-gen.mjs`（`--check`）生成 `lib/rbac-host-routes.js` 与 `rbac/services/facet-host.json`：656 动作（345 写 + 311 读），`mode=shadow`，viewer/operator/admin；`lib/rbac-wire.js` 导出显式表并与宿主表合并（显式优先）。
 - 复跑：`node scripts/rbac-onboarding.mjs check --service facet-host` → `RBAC_ONBOARDING_CHECK OK actions=656 errors=0 warnings=0`；`node --test test/rbac-host-wire.test.mjs test/rbac-host-inventory.test.mjs test/rbac-*.test.mjs test/team-rbac-build.test.mjs` → 99 tests / 98 pass / 1 skip / 0 fail。
 - 边界：本轮进主干；生产镜像仍为 `sha-9682109`，尚不含宿主动作表，随下一次发布生效；`facet-host` 仍为 shadow，切 enforce 按既有档位推进。
+
+
+## 2026-12-25 第二十七轮：全服务真实业务角色细化 + research 解除 BLOCKED
+
+- 角色细化：17 个领域服务清单补齐真实业务角色（agriculture/restaurant/hotel/ecommerce/juchuang/knowledge/lex/open-data-control/file-service/shilun/zhengxin/zhesi/edu-lti/shop-directory/paper-trading/wanxing/wire），均保留 viewer/operator/admin 兜底，动作全部取自清单自身、无 `*`；`research` 角色细化为 viewer 5（含只读 `data-query`）/alert_operator 7/dashboard_editor 7/analyst 9/admin 1；`acp-chat` 增 reviewer 18。新增 `test/rbac-business-roles.test.mjs` 3 项契约测试。
+- 修复 `scripts/rbac-onboarding.mjs plan` 非 JSON 输出访问不存在字段导致 TypeError（改为打印 `t.resource [t.actions.join(",")]`）。
+- research 解除 BLOCKED：新增 `scripts/rbac-research-upstream.mjs`（Node 26 `node:sqlite`，只读写调用方传入的 DAAS SQLite 副本、空库自动建表+种子，9 个 REST 端点 + `/health`），`rbac/services/research.json` 切 `enforce` + `identity.require=true`；`scripts/rbac-local-stack.mjs` 统一编排 research 上游 8247/代理 3268、启动前复制 DAAS SQLite 副本，并新增 `verifyResearchRoles()`；写探针改为优先 `create/update/delete`（避免把只读 `call` 类 POST 当 viewer 未授权写）。
+- 实测：`RBAC_ONBOARDING_CHECK OK services=21 actions=1672 errors=0 warnings=18`（warn=缺 17 个扫码仓）；`node --test test/rbac-*.test.mjs test/team-rbac-build.test.mjs` → 103 tests/102 pass/1 skip/0 fail；`FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up` → `LOCAL_STACK_VERIFY 18/18 passed`、`ERP_ROLE_SEPARATION 6/6 passed`、`RESEARCH_ROLE_SEPARATION 9/9 passed`。
+- 复跑命令：
+
+```bash
+node scripts/rbac-onboarding.mjs check
+node --test test/rbac-business-roles.test.mjs test/rbac-research-upstream.test.mjs test/rbac-local-stack.test.mjs
+FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up
+```
+
+- 文档：`docs/rbac-service-onboarding.md` 6.21 + 6.17/6.2 更新；蓝图 `agent-rbac.yaml` v27 新增 `us-rbac-business-roles-all-domains`、`us-rbac-research-enforce`；`docs/fix-log.md` 加一行。
+- 边界：研究 façade 为本地试点上游（读 DAAS 副本，不改原库）；生产镜像仍为 `sha-9682109`，本轮随下次发布生效。

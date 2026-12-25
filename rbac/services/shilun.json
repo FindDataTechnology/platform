@@ -202,6 +202,52 @@
       "actions": [
         "*"
       ]
+    },
+    {
+      "id": "writer",
+      "title": "写作者",
+      "actions": [
+        "get-api-v1-proofread-rules",
+        "post-api-v1-search-works",
+        "post-api-v1-writing-projects",
+        "get-api-v1-writing-projects",
+        "post-api-v1-writing-projects-p-02dd6a",
+        "get-api-v1-writing-projects-pr-82ec0e",
+        "post-api-v1-writing-projects-p-0a2026",
+        "get-api-v1-writing-projects-pr-7bce9e",
+        "post-api-v1-writing-projects-p-28e9f6",
+        "post-api-v1-writing-projects-p-197475"
+      ]
+    },
+    {
+      "id": "document_officer",
+      "title": "公文专员",
+      "actions": [
+        "post-api-v1-gongwen-render",
+        "post-api-v1-gongwen-deliver",
+        "get-api-v1-gov-doctypes",
+        "get-api-v1-gov-template",
+        "get-api-v1-gov-samples-doc-idpath",
+        "post-api-v1-gov-draft",
+        "get-api-v1-proofread-rules",
+        "get-api-v1-writing-projects",
+        "get-api-v1-writing-projects-pr-82ec0e",
+        "get-api-v1-writing-projects-pr-7bce9e"
+      ]
+    },
+    {
+      "id": "proofreader",
+      "title": "校对员",
+      "actions": [
+        "get-api-v1-gov-doctypes",
+        "get-api-v1-gov-template",
+        "get-api-v1-gov-samples-doc-idpath",
+        "get-api-v1-proofread-rules",
+        "get-api-v1-writing-projects",
+        "get-api-v1-writing-projects-pr-82ec0e",
+        "get-api-v1-writing-projects-pr-7bce9e",
+        "post-api-v1-writing-projects-p-197475"
+      ]
     }
   ]
 }
