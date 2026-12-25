@@ -10,7 +10,7 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 4
+version: 5
 updated: 2026-12-25
 
 vision: >-
@@ -62,6 +62,8 @@ user_stories:
     status: ready
     roles: [r-team, r-human]
     domains: []
+    links:
+      changes: [zhiyu-communication-story-evidence]
     acceptance:
       - id: A1
         given: 同一用户经站内空间和某 IM 群桥分别发来消息
@@ -80,6 +82,8 @@ user_stories:
     status: ready
     roles: [r-operator]
     domains: []
+    links:
+      changes: [zhiyu-communication-story-evidence]
     acceptance:
       - id: A1
         given: 一条 IM 消息因断线重连被投递两次（同 binding + 同 message id）
@@ -123,3 +127,6 @@ history:
   - version: 4
     date: 2026-12-25
     note: 批准 us-zc-comm-surface（智语人侧场所消费交流内核投影）：add-zhiyu-agent-comm-adapter 已归档，公开 CI run 51691305837 绿，tide-regate 四检 pass + review pass；智语不承担 agent 消息账本。
+  - version: 5
+    date: 2026-12-25
+    note: us-zc-one-table、us-zc-no-duplicate 挂 story-evidence change：真实 HTTP 路由/SQLite 行为探针（同房间时间线+双渠道回复、桥断连 503/送达失败系统事件、同 binding+messageId 重放去重）。
