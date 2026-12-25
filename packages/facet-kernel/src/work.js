@@ -825,18 +825,23 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
       const prompt = typeof task?.card?.input?.prompt === "string" ? task.card.input.prompt : "";
       let session = null;
       let harnessName = name;
+      let promptPrefix = "";
+      let capabilityContext = null;
       try {
         const opened = await openSession(task);
         if (isObject(opened) && opened.session) {
           session = opened.session;
           if (typeof opened.harness === "string" && opened.harness) harnessName = opened.harness;
+          if (typeof opened.promptPrefix === "string" && opened.promptPrefix.trim()) promptPrefix = opened.promptPrefix;
+          if (isObject(opened.capabilityContext)) capabilityContext = opened.capabilityContext;
         } else {
           session = opened;
         }
         if (!session || typeof session.turn !== "function" || typeof session.stop !== "function") {
           return { success: false, output: "", facts: { harness: harnessName }, error: "openSession returned no session with turn/stop" };
         }
-        const raw = await session.turn(prompt, { taskId: task?.id ?? null });
+        const effectivePrompt = promptPrefix ? `${promptPrefix}\n\n---\n\n${prompt}` : prompt;
+        const raw = await session.turn(effectivePrompt, { taskId: task?.id ?? null });
         const result = isObject(raw) ? raw : { text: raw };
         const stopReason = result.stopReason ?? null;
         const text = typeof result.text === "string" ? result.text : result.text == null ? "" : String(result.text);
@@ -849,8 +854,15 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
         const draft = {
           success,
           output: text,
-          facts: { harness: harnessName, ...(stopReason === null ? {} : { stopReason }) },
-          evidence: { stopReason },
+          facts: {
+            harness: harnessName,
+            ...(stopReason === null ? {} : { stopReason }),
+            ...(capabilityContext ? { capabilityContext } : {}),
+          },
+          evidence: {
+            stopReason,
+            ...(capabilityContext ? { capabilityContext } : {}),
+          },
         };
         if (isObject(result.usage)) draft.usage = result.usage;
         if (!success) {

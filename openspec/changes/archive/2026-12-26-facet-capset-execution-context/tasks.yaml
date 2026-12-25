@@ -1,0 +1,74 @@
+# 机器可读任务计划 —— tasks.md 是人读投影；本轮无 token 开波次，由 MainAgent 走 Tide 特殊流程自实现自验。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-capset-execution-context
+    files:
+      - lib/capability-context.js
+      - lib/capability-context.test.mjs
+    acceptance:
+      - id: context-suite-green
+        kind: command-succeeds
+        command: node --test lib/capability-context.test.mjs
+      - id: context-wired
+        kind: command-succeeds
+        command: node -e "const fs=require('fs');const l=fs.readFileSync('lib/capability-context.js','utf8');for(const k of ['buildCapabilityContext','loadCapabilitySkill','resolveCapabilityContextPacksDir','CAPABILITY_CONTEXT_SCHEMA','DEFAULT_CAPABILITY_CONTEXT_BUDGET_CHARS'])if(!l.includes(k))throw new Error('context lib missing '+k)"
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-capset-execution-context
+    files:
+      - facet/cli/work-session.mjs
+      - packages/facet-kernel/src/work.js
+      - test/facet-work-capset-context.test.mjs
+      - docs/facet-work-nodes.md
+    acceptance:
+      - id: capset-context-suite-green
+        kind: command-succeeds
+        command: node --test test/facet-work-capset-context.test.mjs test/facet-work-session-executor.test.mjs test/facet-work-capability-set.test.mjs
+      - id: capset-context-wired
+        kind: command-succeeds
+        command: node -e "const fs=require('fs');const s=fs.readFileSync('facet/cli/work-session.mjs','utf8');for(const k of ['buildCapabilityContext','ACP_HONORS_META_SYSTEM_PROMPT','promptPrefix','capabilityContext'])if(!s.includes(k))throw new Error('work-session missing '+k);const w=fs.readFileSync('packages/facet-kernel/src/work.js','utf8');for(const k of ['promptPrefix','capabilityContext'])if(!w.includes(k))throw new Error('kernel work missing '+k);const d=fs.readFileSync('docs/facet-work-nodes.md','utf8');for(const k of ['执行面能力集上下文','FACET_WORK_CAPSET_CONTEXT=0','promptPrefix'])if(!d.includes(k))throw new Error('docs missing '+k)"
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: facet-capset-execution-context
+    needs: ["1.2"]
+    files: []
+    acceptance:
+      - id: openspec-strict-zero
+        kind: command-succeeds
+        command: openspec validate facet-capset-execution-context --strict
+      - id: spec-scenario-coverage
+        kind: command-succeeds
+        command: node -e "const fs=require('fs');const s=fs.readFileSync('openspec/changes/facet-capset-execution-context/specs/capability-assembly/spec.md','utf8');const req=(s.match(/^### Requirement:/gm)||[]).length;const sc=(s.match(/^#### Scenario:/gm)||[]).length;if(req<2)throw new Error('expected at least 2 requirements, got '+req);if(sc<req)throw new Error('every requirement needs at least 1 scenario')"
+      - id: blueprint-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs product-blueprints/facet-capability-assembly.yaml --strict
+      - id: all-capset-context-tests-green
+        kind: command-succeeds
+        command: node --test lib/capability-context.test.mjs test/facet-work-capset-context.test.mjs test/facet-work-session-executor.test.mjs facet/cli/work-commands.test.mjs test/facet-work-capability-set.test.mjs test/facet-work-engine.test.mjs test/capability-runtime-auto.test.mjs
+    cls: codeable
+
+  - id: "2.2"
+    kind: verify
+    role: tide-verifier
+    change: facet-capset-execution-context
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: spec-strict-after-archive
+        kind: command-succeeds
+        command: openspec validate capability-assembly --type spec --strict
+      - id: blueprint-strict-verify
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs product-blueprints/facet-capability-assembly.yaml --strict
+      - id: full-capset-regression-green
+        kind: command-succeeds
+        command: node --test scripts/test-facet-mobile-work.mjs lib/capability-calibration.test.mjs lib/capability-loop-tick.test.mjs lib/capability-loop.test.mjs lib/capability-context.test.mjs test/facet-work-capset-context.test.mjs scripts/test-tide-capability-loop-wire.mjs facet/cli/work-commands.test.mjs test/facet-work-capability-set.test.mjs test/facet-work-engine.test.mjs
+    cls: codeable

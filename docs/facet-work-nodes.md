@@ -210,6 +210,8 @@ Mac 侧读面：`set -a; . finddata/secrets/facet-work-pg.env; set +a; node face
 
 派单细节：选项目所在在线节点（`harness` 缺省取该节点心跳上报的 harness），生成 `run-card/1`：`requires:{kinds:["harness"],capabilities:[],project,(node?)}`、`input:{prompt, harness, requestedBy}`、`allowed_harnesses:[harness]`、`acceptance:[{id:"normal-end",kind:"command-succeeds"}]`、`cadence:{at: now+1.5s}`（一次性立即到期，节点下一拍领取）。声明前由 `assembleCapabilitiesForMobileWork` 自动装配 `card.capabilitySet`（`goal` 缺省取 prompt，可选 `role`/`profile`，权限 fail-closed；目录/档案错误 400 且不声明卡），并消费已应用的 verification-system 校准（`card.verificationCalibrations`，`llm-judged` rubric 追加校准块）。
 
+**执行面能力集上下文**：`facet work tick` 的 harness 会话若看到卡带 `capabilitySet`，会在开会话前由 `openWorkHarnessSession` 调 `buildCapabilityContext` 生成聚焦 system prompt：带 digest/目标/岗位/已选能力清单与“只用已装配能力”的执行约束，内联选中 skill 的正文（去 frontmatter，默认预算 32,000 字），不内联未选中的 skill；MCP 能力诚实列清单并注明“工具未提供时不要假装调用”，缺 packs/技能文件/超预算以明确占位说明降级。`claude`/`acp` 走 ACP `systemPrompt`；`doubao` 等忽略 ACP systemPrompt meta 的 harness 由 `createSessionHarnessExecutor` 把同一 prompt 作为 `promptPrefix` 拼在用户 prompt 前。挂载摘要 `capabilityContext` 写入 evidence/facts（不含正文）；无 `capabilitySet` 或 `FACET_WORK_CAPSET_CONTEXT=0` 时提示词与记录保持旧形状。
+
 手机页：`facet/web/public/mobile-work.html`（自包含 H5，无外部依赖）→ 构建/部署后在 facet host 上开 `/mobile-work.html`：机器卡片、项目列表（点「发任务」弹出输入框 + 机器选择）、最近任务、任务详情（输出、裁决、取消、2.5s 轮询）。
 
 Mac 本地验证起法（登录关闭 + 回环监听 = 本机 owner）：
