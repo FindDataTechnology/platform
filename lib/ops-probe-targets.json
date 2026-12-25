@@ -1,0 +1,24 @@
+{
+  "criticalNodes": [
+    { "name": "cheap-6", "host": "cheap-6", "port": 6443 },
+    { "name": "cheap-6-etcd", "host": "cheap-6", "port": 2379 }
+  ],
+  "publicEndpoints": [
+    "platform.finddatatech.cloud",
+    "facet.finddatatech.cloud",
+    "mcp.finddatatech.cloud",
+    "api.finddatatech.cloud",
+    "auth.finddatatech.cloud",
+    "auth-admin.finddatatech.cloud",
+    "paas-admin.finddatatech.cloud",
+    "agent.finddatatech.cloud",
+    "craw.finddatatech.cloud",
+    "lex.finddatatech.cloud",
+    "wire.finddatatech.cloud",
+    "lawbench.finddatatech.cloud",
+    "memory.finddatatech.cloud",
+    "serving.finddatatech.cloud",
+    "router.finddatatech.cloud",
+    "token.finddatatech.cloud"
+  ]
+}
