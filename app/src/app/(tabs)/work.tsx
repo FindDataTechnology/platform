@@ -55,6 +55,18 @@ export default function WorkChatScreen() {
 
   const [draft, setDraft] = useState("");
 
+  // Boot/wire the runtime BEFORE the voice effect below: runtime.boot() calls
+  // wireCore() synchronously, which is what gives core http() an absolute
+  // base URL. With the effects in the old order a paired launch fired
+  // http("/api/voice/status") against an unwired transport and crashed the
+  // whole work screen in "Invalid URL: /api/voice/status" (app-e2e 2026-12-25).
+  const paired = useAppStore((s) => Boolean(s.baseUrl && s.token));
+  useEffect(() => {
+    if (!paired) return;
+    bindRouter(router);
+    void runtime.boot();
+  }, [paired, router]);
+
   // Voice input (openspec: add-voice-input-mobile): hold to talk, release to
   // transcribe into the draft, slide up to cancel. The phases and every side
   // effect come from the shared machine — this screen only renders them.
@@ -70,6 +82,7 @@ export default function WorkChatScreen() {
   // muted meanwhile (one audio recorder at a time).
   const [captureActive, setCaptureActive] = useState(false);
   useEffect(() => {
+    if (!paired) return;
     let alive = true;
     http("/api/voice/status")
       .then((r) => r.json())
@@ -82,7 +95,7 @@ export default function WorkChatScreen() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [paired]);
   const voice = useExpoVoiceRecorder({
     insert: (text) => {
       const next = composeTranscript(draftRef.current, text);
@@ -101,11 +114,6 @@ export default function WorkChatScreen() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const listRef = useRef<FlatList<Turn>>(null);
-
-  useEffect(() => {
-    bindRouter(router);
-    void runtime.boot();
-  }, [router]);
 
   // Follow the stream: scroll to the newest content.
   useEffect(() => {
