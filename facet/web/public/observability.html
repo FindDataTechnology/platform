@@ -182,6 +182,16 @@
     <div class="cards" id="batchCards"></div>
     <div id="batchTrend"></div>
   </section>
+  <section>
+    <h2>能力装配自迭代闭环（L4） <span class="pill">带快照卡 <b id="cap-snaps">—</b></span>
+      <span class="pill">带快照执行 <b id="cap-execs">—</b></span>
+      <span class="pill">待批修订草稿 <b id="cap-drafts">—</b></span></h2>
+    <div class="sub">来源 <code>GET /api/capability/loop?days=7</code>（work book 的 <code>capabilitySet</code> 快照 ↔ evidence/ledger 归因 + <code>facet capability propose</code> 草稿；全部 <code>status=draft</code> 需人批准，验证体系草稿另需独立复核）</div>
+    <div class="cards" id="capCards"></div>
+    <div id="capTable"></div>
+    <div id="capProposals"></div>
+    <div class="err" id="caperr"></div>
+  </section>
 </main>
 <aside id="chatPanel" aria-label="观测助手">
   <div class="chat-head"><b>观测助手</b><span class="chat-model" id="chatModel">只读 · 基于实时快照</span><button onclick="toggleChat()">收起</button></div>
@@ -505,7 +515,42 @@ async function refreshEval() {
     $("evalerr").textContent = "";
   } catch (e) { $("evalerr").textContent = "读取 /api/tide/eval 失败：" + (e && e.message ? e.message : e); }
 }
-async function refreshAll() { await Promise.all([refreshSlots(), refreshL1(), refreshRetro(), refreshEval()]); $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 工位 5s / 运行时 15s / 收尾 30s / 评测 60s"; }
+async function refreshCapability() {
+  try {
+    const r = await fetch("api/capability/loop?days=7", { cache: "no-store" }).then((x) => x.json());
+    if (!r.ok) throw new Error(r.error + " " + (r.detail || ""));
+    const a = r.attribution || {};
+    const t = a.totals || {};
+    const caps = Array.isArray(a.capabilities) ? a.capabilities : [];
+    const proposals = Array.isArray(r.proposals?.proposals) ? r.proposals.proposals : [];
+    const passRate = (t.executions ?? 0) > 0 ? (t.pass ?? 0) / t.executions : null;
+    const dev = a.costDeviation || {};
+    const misaligned = (dev.overestimated ?? 0) + (dev.underestimated ?? 0);
+    $("cap-snaps").textContent = t.snapshots ?? "—";
+    $("cap-execs").textContent = t.executions ?? "—";
+    $("cap-drafts").textContent = r.proposals?.count ?? proposals.length;
+    $("capCards").innerHTML = [
+      card("带快照任务卡", t.snapshots ?? "—", "张"),
+      card("带快照执行", t.executions ?? "—", "次"),
+      card("验收通过率", pct(passRate), "", passRate == null ? "" : passRate < 0.7 ? "bad" : "good"),
+      card("成本偏离能力", misaligned, "个", misaligned > 0 ? "warn" : "good"),
+      card("权限排除", a.excludedReasons?.permission ?? 0, "次"),
+      card("待批修订草稿", r.proposals?.count ?? proposals.length, "个", proposals.length ? "warn" : "good"),
+    ].join("");
+    const rows = caps.map((c) => `<tr><td>${esc(c.id)}</td><td>${c.selectedCount ?? 0}</td><td>${c.executionCount ?? 0}</td><td>${pct(c.acceptancePassRate)}</td><td>${c.avgRealTokens == null ? "—" : Math.round(c.avgRealTokens)}</td><td>${c.costDeviationRatio == null ? "—" : (Number(c.costDeviationRatio) * 100).toFixed(1) + "%"}</td><td>${c.deferredNoMatchCount ?? 0} / ${c.deferredBudgetCount ?? 0} / ${c.deferredMaxOptionalCount ?? 0}</td><td>${c.excludedPermissionCount ?? 0}</td></tr>`).join("");
+    $("capTable").innerHTML = rows
+      ? `<table><thead><tr><th>能力</th><th>入选</th><th>执行</th><th>验收通过率</th><th>实测均摊 tokens</th><th>成本偏差</th><th>deferred 无匹配 / 预算 / 上限</th><th>权限排除</th></tr></thead><tbody>${rows}</tbody></table>`
+      : `<div class="empty">近 7 天没有带 capabilitySet 快照的卡或执行记录（${esc(r.root || "")} · ${esc(r.space || "")}，已扫 ${r.packs ?? 0} 个 pack）</div>`;
+    $("capProposals").innerHTML = proposals.length
+      ? `<div style="margin-top:16px;color:#8b95a5;font-size:12px">修订草稿（全部 status=draft，需人批准；「人批 + 独立复核」= 验证体系草稿）</div>` +
+        `<table><thead><tr><th>对象 / 动作</th><th>能力</th><th>标题</th><th>状态</th><th>所需审批</th></tr></thead><tbody>` +
+        proposals.map((p) => `<tr><td>${esc(p.target)}/${esc(p.action)}</td><td>${esc(p.capabilityId ?? "global")}</td><td style="text-align:left">${esc(p.title)}</td><td>${esc(p.status ?? "draft")}</td><td>${p.requiresIndependentReview ? "人批 + 独立复核" : p.requiresHumanApproval ? "人批" : "—"}</td></tr>`).join("") +
+        `</tbody></table>`
+      : `<div class="empty" style="margin-top:12px">没有待批修订草稿</div>`;
+    $("caperr").textContent = "";
+  } catch (e) { $("caperr").textContent = "读取 /api/capability/loop 失败：" + (e && e.message ? e.message : e); }
+}
+async function refreshAll() { await Promise.all([refreshSlots(), refreshL1(), refreshRetro(), refreshEval(), refreshCapability()]); $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 工位 5s / 运行时 15s / 收尾 30s / 评测 60s / 能力闭环 60s"; }
 
 // ── 观测助手：只读对话，SSE 流式 ──
 let chatOpen = false;
@@ -562,6 +607,7 @@ setInterval(refreshSlots, 5000);
 setInterval(refreshL1, 15000);
 setInterval(refreshRetro, 30000);
 setInterval(refreshEval, 60000);
+setInterval(refreshCapability, 60000);
 </script>
 </body>
 </html>

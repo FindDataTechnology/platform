@@ -1,0 +1,104 @@
+# 机器可读任务计划 —— 派发器唯一读取的任务来源；tasks.md 是本文件的人读投影。
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: facet-capset-loop-surface
+    files:
+      - lib/capability-loop.js
+      - lib/capability-loop.test.mjs
+      - facet/cli/capability-commands.mjs
+      - lib/facet-capability-collector.js
+      - lib/facet-capability-collector.test.mjs
+      - lib/facet-metrics.js
+      - lib/facet-metric-ontology.js
+      - lib/facet-metric-ontology.test.mjs
+      - lib/facet-platform-collector.test.mjs
+      - facet/cli/metrics-commands.test.mjs
+    acceptance:
+      - id: loop-and-collector-suite-green
+        kind: command-succeeds
+        command: node --test lib/capability-loop.test.mjs lib/facet-capability-collector.test.mjs lib/facet-metric-ontology.test.mjs facet/cli/metrics-commands.test.mjs lib/facet-platform-collector.test.mjs
+      - id: cli-loop-regression-green
+        kind: command-succeeds
+        command: node --test facet/cli/capability-commands.test.mjs test/capability-verify-loop.test.mjs
+      - id: capability-loop-wired-in-files
+        kind: command-succeeds
+        command: node -e "const fs=require('fs');const loop=fs.readFileSync('lib/capability-loop.js','utf8');for(const k of ['CAPABILITY_LOOP_SCHEMA','readCapabilityLoop','capabilityLoopRound','prevCapabilityLoopKeysOf'])if(!loop.includes(k))throw new Error('capability-loop missing '+k);const coll=fs.readFileSync('lib/facet-capability-collector.js','utf8');for(const k of ['capabilityLoopCollector','capability.snapshots','capability.acceptance_pass_rate','capability.proposals_draft'])if(!coll.includes(k))throw new Error('collector missing '+k);const ont=fs.readFileSync('lib/facet-metric-ontology.js','utf8');for(const k of ['capability_loop','capability.snapshots','capability.proposals_draft'])if(!ont.includes(k))throw new Error('ontology missing '+k);const met=fs.readFileSync('lib/facet-metrics.js','utf8');if(!met.includes('capabilityLoopCollector'))throw new Error('metrics not registering capability collector');const cli=fs.readFileSync('facet/cli/capability-commands.mjs','utf8');if(!cli.includes('readCapabilityLoop'))throw new Error('CLI not using shared loop lib');if(cli.includes('createWorkStore'))throw new Error('CLI still opens its own work store')"
+    cls: codeable
+
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: facet-capset-loop-surface
+    needs: ["1.1"]
+    files:
+      - facet/capability-routes.js
+      - facet/capability-routes.test.mjs
+      - facet/index.js
+      - facet/web/public/observability.html
+      - facet/observability-html.test.mjs
+    acceptance:
+      - id: route-and-dashboard-suite-green
+        kind: command-succeeds
+        command: node --test facet/capability-routes.test.mjs facet/observability-html.test.mjs
+      - id: route-and-panel-wired
+        kind: command-succeeds
+        command: node -e "const fs=require('fs');const idx=fs.readFileSync('facet/index.js','utf8');for(const k of ['registerCapabilityRoutes','registerCapabilityRoutes(app, { resolveUser })'])if(!idx.includes(k))throw new Error('index missing '+k);const rt=fs.readFileSync('facet/capability-routes.js','utf8');for(const k of ['/api/capability/loop','capability-loop-api/1','capability_loop_unreadable','Cache-Control'])if(!rt.includes(k))throw new Error('route missing '+k);const html=fs.readFileSync('facet/web/public/observability.html','utf8');for(const k of ['能力装配自迭代闭环','api/capability/loop?days=7','refreshCapability','refreshAll','capTable','capProposals'])if(!html.includes(k))throw new Error('dashboard missing '+k)"
+    cls: codeable
+
+  - id: "1.3"
+    kind: implement
+    role: tide-implementer
+    change: facet-capset-loop-surface
+    needs: ["1.1"]
+    files:
+      - scripts/tide-drive.mjs
+      - scripts/test-tide-capability-loop-wire.mjs
+    acceptance:
+      - id: capability-loop-patrol-wire-green
+        kind: command-succeeds
+        command: node --test scripts/test-tide-capability-loop-wire.mjs scripts/test-tide-eval-wire.mjs
+      - id: patrol-in-drive-present
+        kind: command-succeeds
+        command: node -e "const fs=require('fs');const s=fs.readFileSync('scripts/tide-drive.mjs','utf8');for(const k of ['CAPABILITY_LOOP_ALARM_KIND','capabilityLoopPatrol','capabilityLoopEventSql','capabilityLoopAlarmDetailOf','capability-loop 修订草稿','capability-loop patrol failed (best-effort)'])if(!s.includes(k))throw new Error('drive missing '+k)"
+    cls: codeable
+
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: facet-capset-loop-surface
+    needs: ["1.2", "1.3"]
+    files: []
+    acceptance:
+      - id: openspec-strict-zero
+        kind: command-succeeds
+        command: openspec validate facet-capset-loop-surface --strict
+      - id: spec-scenario-coverage
+        kind: command-succeeds
+        command: node -e "const fs=require('fs');const s=fs.readFileSync('openspec/changes/facet-capset-loop-surface/specs/capability-assembly/spec.md','utf8');const req=(s.match(/^### Requirement:/gm)||[]).length;const sc=(s.match(/^#### Scenario:/gm)||[]).length;if(req<5)throw new Error('expected at least 5 requirements, got '+req);if(sc<req)throw new Error('every requirement needs at least 1 scenario')"
+      - id: all-loop-surface-tests-green
+        kind: command-succeeds
+        command: node --test lib/capability-loop.test.mjs lib/facet-capability-collector.test.mjs facet/capability-routes.test.mjs facet/observability-html.test.mjs scripts/test-tide-capability-loop-wire.mjs
+    cls: codeable
+
+  - id: "2.2"
+    kind: verify
+    role: tide-verifier
+    change: facet-capset-loop-surface
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: openspec-strict-zero-verify
+        kind: command-succeeds
+        command: openspec validate facet-capset-loop-surface --strict
+      - id: real-work-book-loop-readout
+        kind: command-succeeds
+        command: node -e "import('./lib/capability-loop.js').then(m=>{const l=m.readCapabilityLoop({packsDir:'packs'});if(l.schema!=='capability-loop/1')throw new Error('bad schema '+l.schema);if(!l.attribution||!l.attribution.totals)throw new Error('missing attribution totals');if(l.packs<1)throw new Error('expected repo packs, got '+l.packs);console.log('capability loop OK backend='+l.backend+' packs='+l.packs+' snapshots='+l.attribution.totals.snapshots+' executions='+l.attribution.totals.executions+' proposals='+l.proposals.count)})"
+      - id: real-work-book-collector-six-metrics
+        kind: command-succeeds
+        command: node --input-type=module -e "import { capabilityLoopCollector } from './lib/facet-capability-collector.js'; const c=capabilityLoopCollector(); const out=c.collect({now:Date.now()}); const ids=Object.keys(out.metrics||{}); if(ids.length!==6)throw new Error('expected 6 metrics, got '+ids.length); console.log('collector OK '+ids.sort().join(','))"
+      - id: regression-green-verify
+        kind: command-succeeds
+        command: node --test test/capability-verify-loop.test.mjs test/capability-profile-runtime.test.mjs facet/cli/capability-commands.test.mjs lib/facet-metric-ontology.test.mjs
+    cls: codeable

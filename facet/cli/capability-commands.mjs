@@ -59,11 +59,9 @@ import {
   loadCapabilityProfileFile,
   loadCapabilityProfilesDir,
 } from "../../lib/capability-profiles.js";
-import { capabilityAttribution, proposeCapabilityRevisions } from "../../packages/facet-kernel/src/capability-attribution.js";
+import { readCapabilityLoop } from "../../lib/capability-loop.js";
 import { resolveCapabilitySet } from "../../packages/facet-kernel/src/capability-assembly.js";
 import { resolveCapabilityProfile } from "../../packages/facet-kernel/src/capability-profile.js";
-import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
-import { resolveWorkRoot, resolveWorkSpace } from "./work-session.mjs";
 
 export const CAPABILITY_USAGE = [
   "usage: facet capability <catalog|resolve|profile|attribute|propose> [options]",
@@ -444,68 +442,61 @@ function cmdProfile({ flags, positional, deps }) {
   throw usageError(`unknown profile action '${action}' (expected list|resolve)`);
 }
 
-// Read the work book the same way `facet work` does: same root/space/store
-// resolution, same backend switch — attribution never reads a second book.
-function readWorkBook({ flags, deps = {} }) {
-  const env = deps.env ?? process.env;
-  const root = resolveWorkRoot({ root: strFlagValue(flags, "root"), env, home: deps.home });
-  const space = resolveWorkSpace({ space: strFlagValue(flags, "space"), env });
-  const storeUrl =
-    strFlagValue(flags, "store") ??
-    (typeof env?.FACET_WORK_STORE_URL === "string" && env.FACET_WORK_STORE_URL ? env.FACET_WORK_STORE_URL : null);
-  const backend =
-    typeof env?.FACET_WORK_STORE_BACKEND === "string" && env.FACET_WORK_STORE_BACKEND
-      ? env.FACET_WORK_STORE_BACKEND
-      : storeUrl
-        ? "postgres"
-        : "auto";
-  const store = createWorkStore({ dir: path.join(root, "work"), backend, url: storeUrl });
-  try {
-    return {
-      root,
-      space,
-      backend: store.backend ?? backend,
-      tasks: store.listTasks(space),
-      evidence: store.listRecords("evidence"),
-      ledger: store.listRecords("ledger"),
-    };
-  } finally {
-    store.close?.();
-  }
-}
-
+// The loop reading itself lives in lib/capability-loop.js (shared with the
+// metrics collector, GET /api/capability/loop and the drive patrol): same
+// root/space/store resolution as `facet work`, same catalog, same kernel.
 function attributionInputs({ flags, deps }) {
-  const book = readWorkBook({ flags, deps });
+  const env = deps.env ?? process.env;
   const packsDir = flags["packs-dir"] !== undefined ? path.resolve(String(flags["packs-dir"])) : defaultPacksDir(deps);
-  let atoms = [];
-  let packs = 0;
-  let skipped = [];
-  if (packsDir && fs.existsSync(packsDir)) ({ atoms, skipped, packCount: packs } = catalogFromPacksDir(packsDir));
-  const window = {};
-  if (flags.since !== undefined) window.since = parseInstantFlag(flags.since, "--since");
-  if (flags.until !== undefined) window.until = parseInstantFlag(flags.until, "--until");
-  const attribution = capabilityAttribution({
-    tasks: book.tasks,
-    evidence: book.evidence,
-    ledger: book.ledger,
-    catalog: atoms,
-    window: Object.keys(window).length > 0 ? window : null,
+  const since = flags.since !== undefined ? parseInstantFlag(flags.since, "--since") : null;
+  const until = flags.until !== undefined ? parseInstantFlag(flags.until, "--until") : null;
+  const loop = readCapabilityLoop({
+    root: strFlagValue(flags, "root"),
+    space: strFlagValue(flags, "space"),
+    storeUrl: strFlagValue(flags, "store"),
+    packsDir,
+    since,
+    until,
+    env,
+    home: deps.home,
   });
-  return { book, packsDir, packs, skipped, attribution };
+  return loop;
 }
 
 function cmdAttribute({ flags, positional, deps }) {
   if (positional.length > 1) throw usageError(`attribute takes no positional arguments (got '${positional[1]}')`);
-  const { book, packsDir, packs, skipped, attribution } = attributionInputs({ flags, deps });
-  logOf(deps)(JSON.stringify({ ok: true, root: book.root, space: book.space, backend: book.backend, packsDir, packs, skipped, attribution }));
+  const loop = attributionInputs({ flags, deps });
+  logOf(deps)(
+    JSON.stringify({
+      ok: true,
+      root: loop.root,
+      space: loop.space,
+      backend: loop.backend,
+      packsDir: loop.packsDir,
+      packs: loop.packs,
+      skipped: loop.skipped,
+      attribution: loop.attribution,
+    }),
+  );
   return 0;
 }
 
 function cmdPropose({ flags, positional, deps }) {
   if (positional.length > 1) throw usageError(`propose takes no positional arguments (got '${positional[1]}')`);
-  const { book, packsDir, packs, skipped, attribution } = attributionInputs({ flags, deps });
-  const proposals = proposeCapabilityRevisions(attribution, { generatedAt: new Date().toISOString() });
-  logOf(deps)(JSON.stringify({ ok: true, root: book.root, space: book.space, backend: book.backend, packsDir, packs, skipped, attribution, proposals }));
+  const loop = attributionInputs({ flags, deps });
+  logOf(deps)(
+    JSON.stringify({
+      ok: true,
+      root: loop.root,
+      space: loop.space,
+      backend: loop.backend,
+      packsDir: loop.packsDir,
+      packs: loop.packs,
+      skipped: loop.skipped,
+      attribution: loop.attribution,
+      proposals: loop.proposals,
+    }),
+  );
   return 0;
 }
 
