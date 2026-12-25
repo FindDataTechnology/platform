@@ -7,21 +7,30 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DOCKERFILE = fs.readFileSync(path.join(ROOT, "Dockerfile"), "utf8");
+const DOCKERFILE_FACET = fs.readFileSync(path.join(ROOT, "Dockerfile.facet"), "utf8");
 
-test("runtime 阶段 COPY rbac/：Pod 内可复跑 rbac-onboarding 治理检查", () => {
-  const at = DOCKERFILE.indexOf(" AS runtime");
-  assert.ok(at > 0, "Dockerfile 应有 runtime 阶段");
-  const runtimeStage = DOCKERFILE.slice(at);
+function assertRuntimeCopiesRbac(source, label) {
+  const at = source.indexOf(" AS runtime");
+  assert.ok(at > 0, `${label} 应有 runtime 阶段`);
+  const runtimeStage = source.slice(at);
   assert.match(
     runtimeStage,
     /^COPY\s+[^\n]*\/app\/rbac\s+(?:\.\/)?rbac\s*$/m,
-    "runtime 阶段必须显式 COPY --from=builder /app/rbac ./rbac；否则镜像内没有 rbac/services/*.json 与 domains.json",
+    `${label} runtime 阶段必须显式 COPY --from=builder /app/rbac ./rbac；否则镜像内没有 rbac/services/*.json 与 domains.json`,
   );
   assert.doesNotMatch(
     runtimeStage,
     /^COPY\s+[^\n]*\/app\/rbac\/\s+(?:\.\/)?rbac\s*$/m,
-    "应拷贝整个 /app/rbac，而不是只拷贝单个子目录",
+    `${label} 应拷贝整个 /app/rbac，而不是只拷贝单个子目录`,
   );
+}
+
+test("runtime 阶段 COPY rbac/：Pod 内可复跑 rbac-onboarding 治理检查", () => {
+  assertRuntimeCopiesRbac(DOCKERFILE, "Dockerfile");
+});
+
+test("facet 独立镜像 runtime 阶段同样 COPY rbac/", () => {
+  assertRuntimeCopiesRbac(DOCKERFILE_FACET, "Dockerfile.facet");
 });
 
 test("rbac 资产自包含：服务清单、领域登记与接入源均可 JSON 解析", () => {
