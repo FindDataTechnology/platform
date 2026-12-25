@@ -19,7 +19,12 @@
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.finddata.platform",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        }
+      }
     },
     "android": {
       "adaptiveIcon": {

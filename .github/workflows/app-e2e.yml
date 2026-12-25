@@ -503,6 +503,32 @@ jobs:
           CODE=$(python3 -c 'import json;print(json.load(open("/tmp/app-mock/code.json"))["code"])')
           export PATH="$HOME/.maestro/bin:$PATH"
           cd app
-          maestro test -e OUTPUT_INSTANCE=http://127.0.0.1:9411 -e PAIRING_CODE="$CODE" .maestro/pairing.yaml
-          maestro test .maestro/tabs.yaml
-          maestro test .maestro/language-switch.yaml
+          # Capture UI/log evidence on failure; without it the macOS runner
+          # tears down Maestro's debug dir and pairing failures are blind.
+          fail_art() {
+            mkdir -p "$GITHUB_WORKSPACE/ios-art/maestro-tests"
+            xcrun simctl io "$DEVICE_UDID" screenshot "$GITHUB_WORKSPACE/ios-art/fail.png" || true
+            xcrun simctl spawn "$DEVICE_UDID" log show --last 4m --style compact \
+              --predicate 'eventMessage CONTAINS "[pair]" OR processImagePath CONTAINS "platform"' \
+              > "$GITHUB_WORKSPACE/ios-art/simulator.log" 2>&1 || true
+            cp -R "$HOME/.maestro/tests"/. "$GITHUB_WORKSPACE/ios-art/maestro-tests/" 2>/dev/null || true
+            cp -R /tmp/app-mock "$GITHUB_WORKSPACE/ios-art/app-mock" 2>/dev/null || true
+            cp ios/build/Build/Products/Release-iphonesimulator/*.app/Info.plist "$GITHUB_WORKSPACE/ios-art/Info.plist" 2>/dev/null || true
+          }
+          run_flow() {
+            if ! maestro test "$@"; then
+              fail_art
+              exit 1
+            fi
+          }
+          run_flow -e OUTPUT_INSTANCE=http://127.0.0.1:9411 -e PAIRING_CODE="$CODE" .maestro/pairing.yaml
+          run_flow .maestro/tabs.yaml
+          run_flow .maestro/language-switch.yaml
+      - name: Upload iOS failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-lane-logs
+          path: ios-art/
+          retention-days: 7
+          if-no-files-found: ignore
