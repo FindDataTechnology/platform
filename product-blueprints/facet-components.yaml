@@ -25,8 +25,8 @@
 #   https://ui.shadcn.com/docs/changelog/2026-07-react-aria ；npm 现版 @base-ui/react 1.10.0、shadcn 4.24.1。
 
 schema: product-blueprint/v1
-version: 3
-updated: 2026-12-25
+version: 4
+updated: 2026-12-26
 
 vision: >-
   内部所有 React/Astro 系统共用一套基于 Base UI + shadcn 约定的组件库：facet-components 与
@@ -85,7 +85,7 @@ user_stories:
     as_a: 组件库维护者
     i_want: facet-components 与 chat-kit 的颜色、圆角、字阶走同一份 token 契约，各系统只覆写语义值
     so_that: 各系统看着一致又能各自定制，不再各维护一份颜色词表
-    status: draft
+    status: ready
     roles: [r-maintainer, r-app-dev]
     acceptance:
       - id: A1
@@ -103,7 +103,7 @@ user_stories:
     as_a: 应用开发
     i_want: 从 npm 安装 @finddatatechnology/facet-components 并在 paas/web 正常 import
     so_that: 不再靠 vite alias 源码桥和手写 d.ts，版本可锁定、可升级
-    status: draft
+    status: ready
     roles: [r-app-dev, r-maintainer]
     acceptance:
       - id: A1
@@ -121,7 +121,7 @@ user_stories:
     as_a: 组件库维护者
     i_want: Dialog、Menu、Select/Combobox、Tooltip、Tabs 等交互原语由 @base-ui/react 实现
     so_that: 键盘导航、焦点管理与 ARIA 满足标准，不再手写易错弹层
-    status: draft
+    status: ready
     roles: [r-maintainer, r-agent]
     acceptance:
       - id: A1
@@ -139,7 +139,7 @@ user_stories:
     as_a: 内部系统前端开发
     i_want: 通过 components.json 的 registries 配置与 shadcn CLI（或内部等价 CLI）按需安装组件和主题
     so_that: 新系统接入与升级是一步命令，不靠人肉拷代码
-    status: draft
+    status: ready
     roles: [r-app-dev, r-agent]
     acceptance:
       - id: A1
@@ -157,7 +157,7 @@ user_stories:
     as_a: 组件库维护者
     i_want: 一份内部系统清单（路径/栈/状态/哨兵）与每个接入系统的哨兵与 design-lint 门
     so_that: 迭代能逐仓推进且可度量，不漏系统、不回退
-    status: draft
+    status: ready
     roles: [r-maintainer, r-owner]
     acceptance:
       - id: A1
@@ -175,7 +175,7 @@ user_stories:
     as_a: 系统维护者
     i_want: 有映射表、codemod 与迁移指南，且至少一个真实页面完成迁移
     so_that: 迁移不必一次性重写页面
-    status: draft
+    status: ready
     roles: [r-app-dev, r-maintainer]
     acceptance:
       - id: A1
@@ -212,7 +212,7 @@ user_stories:
     as_a: 编码智能体
     i_want: 从 capability-index.json、schema、guide 与 SKILL.md 读到与实现同版本的 API
     so_that: 生成的页面不会用错 props
-    status: draft
+    status: ready
     roles: [r-agent, r-maintainer]
     acceptance:
       - id: A1
@@ -230,7 +230,7 @@ user_stories:
     as_a: 组件库维护者
     i_want: 6 范式组件 + 6 状态原语的示例页有截图基线与 axe 扫描
     so_that: 升级 Base UI 或改 token 不破坏外观与交互
-    status: draft
+    status: ready
     roles: [r-maintainer]
     acceptance:
       - id: A1
@@ -250,3 +250,6 @@ history:
   - version: 3
     date: 2026-12-25
     note: 增补 us-fc-pilot-zhengxin（fd-zhengxin/web 首个非 paas pilot），跨仓 links.repos=[fd-zhengxin] 指向 change component-library-pilot-zhengxin。
+  - version: 4
+    date: 2026-12-26
+    note: 8 条存量组件库故事 14 场景实跑全绿，补 criteriaHash sidecar 证据并由 draft 升 ready；看板从 1/9 verified → 9/9 verified。
