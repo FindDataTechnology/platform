@@ -157,6 +157,7 @@ export default function ZhiyuRoomScreen() {
       const out = await uploadRoomAttachment({ roomId, file: { uri: asset.uri, name, mimeType: asset.mimeType ?? undefined } });
       setDrafts((prev) => applyAttachmentEvent(prev, { kind: "uploaded", key, attachment: out.attachment }));
     } catch (err) {
+      console.warn("[zhiyu-attachment] upload failed:", err);
       setDrafts((prev) => applyAttachmentEvent(prev, { kind: "failed", key, error: String((err as Error)?.message ?? err).slice(0, 120) }));
     }
   }, [roomId, t]);
@@ -294,7 +295,8 @@ export default function ZhiyuRoomScreen() {
                   color: card.tone === "error" ? palette.danger : card.tone === "warn" ? "#a15c00" : palette.ink,
                 }}
               >
-                {d.name} · {formatBytes(d.bytes)} ×
+                {d.name} · {formatBytes(d.bytes)}
+                {d.state === "failed" && d.error ? ` · ${d.error}` : ""} ×
               </Text>
             );
           })}

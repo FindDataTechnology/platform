@@ -66,6 +66,16 @@ test("the app room page calls the shared machine and this transport", async () =
   assert.match(api, /roomAttachmentPath\(opts\.roomId\)/, "and the path through the shared helper");
 });
 
+test("FormData uploads bypass expo/fetch and go through RN XHR", async () => {
+  // Expo SDK installs expo/fetch as global fetch; its FormData walker rejects
+  // the RN {uri,name,type} descriptor with "Unsupported FormDataPart
+  // implementation". XHR streams the URI through RN native networking.
+  const platform = await readFile(path.join(ROOT, "src", "lib", "platform.ts"), "utf8");
+  assert.match(platform, /init\?\.body instanceof FormData/, "detects multipart bodies in the transport");
+  assert.match(platform, /new XMLHttpRequest\(\)/, "uses RN XHR for multipart");
+  assert.match(platform, /xhr\.send\(body\)/, "and sends the FormData directly");
+});
+
 // ── the picker seam (EXPO_PUBLIC_E2E_ATTACHMENT) ────────────────────────────
 // The seam exists only because Maestro cannot drive Android's chooser. These
 // assertions keep it from becoming a second behaviour: unset ⇒ null (production
