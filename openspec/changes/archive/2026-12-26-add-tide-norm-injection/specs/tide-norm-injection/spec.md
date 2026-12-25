@@ -1,5 +1,9 @@
 # Delta: tide-norm-injection
 
+## Purpose
+
+「tide 的机制里缺一个规范的机制，包括技术规范和词汇规范——grilling 是有的， 我们的系统（CONTEXT.md 语言节 / constraints / AGENTS.md）也有，但 tide 不是默认有。」
+
 ## ADDED Requirements
 
 ### Requirement: 规范承载技能 `tide-norm-carrier` 内联声明

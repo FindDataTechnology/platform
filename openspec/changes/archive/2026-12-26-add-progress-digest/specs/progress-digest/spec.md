@@ -1,5 +1,9 @@
 # progress-digest
 
+## Purpose
+
+用户 2026-12-13 深夜点破：「需要做一个方案，让人和 ai 都能很快的理解项目的进展，现在显然做的不太好」。
+
 ## ADDED Requirements
 
 ### Requirement: 一条命令回答「进展如何」，人读版 ≤30 行
