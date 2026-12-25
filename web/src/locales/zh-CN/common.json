@@ -5538,6 +5538,7 @@
         "hint": "把一个需要长期跟进、多人多智能体参与的事项放进来：它会一直保留，消息和结论不会随空闲消失。"
       },
       "noLast": "暂无消息",
+      "unreadBadge": "未读 {{n}}",
       "meta": {
         "owner": "负责人 {{owner}}",
         "messages": "{{n}} 条消息",
@@ -5742,6 +5743,7 @@
       "filters": {
         "label": "筛选",
         "pinnedOnly": "只看置顶",
+        "unreadOnly": "只看未读",
         "clearTag": "清除标签",
         "clearFilters": "清除筛选"
       }

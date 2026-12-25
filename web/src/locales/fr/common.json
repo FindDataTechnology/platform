@@ -5538,6 +5538,7 @@
         "hint": "Placez ici un dossier à suivre sur la durée entre humains et agents : il reste présent et ses messages et conclusions n’expirent pas par inactivité."
       },
       "noLast": "Aucun message",
+      "unreadBadge": "{{n}} non lus",
       "meta": {
         "owner": "Responsable {{owner}}",
         "messages": "{{n}} messages",
@@ -5742,6 +5743,7 @@
       "filters": {
         "label": "Filtres",
         "pinnedOnly": "Épinglés seulement",
+        "unreadOnly": "Non lus seulement",
         "clearTag": "Retirer l’étiquette",
         "clearFilters": "Effacer les filtres"
       }

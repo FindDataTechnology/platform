@@ -576,6 +576,14 @@ export function ZhiyuRoomPage() {
   const isOwner = Boolean(room && me && room.ownerEmail === me.ref);
   const active = room?.status === "active";
   const isTopic = room?.kind === "topic";
+  // Topic unread cursor: the room page consumes the stream transport rather
+  // than GET /messages, so explicitly mark the topic read at the latest visible
+  // row (including rows arriving while the reader stays in the room).
+  const latestRowSeq = rows.length ? rows[rows.length - 1]!.seq : 0;
+  useEffect(() => {
+    if (!isTopic || latestRowSeq <= 0) return;
+    void jcall("POST", `/api/zhiyu/topics/${encodeURIComponent(roomId)}/read`, { seq: latestRowSeq }).catch(() => {});
+  }, [isTopic, roomId, latestRowSeq]);
   const togglePin = async (row: StreamRow, kind: "conclusion" | "important" = "conclusion") => {
     try {
       const out = await jcall<{ message: StreamRow }>(

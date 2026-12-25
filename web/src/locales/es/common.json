@@ -5538,6 +5538,7 @@
         "hint": "Coloca aquí un asunto que requiera seguimiento a largo plazo entre personas y agentes: permanece y sus mensajes y conclusiones no caducan por inactividad."
       },
       "noLast": "Sin mensajes",
+      "unreadBadge": "{{n}} sin leer",
       "meta": {
         "owner": "Responsable {{owner}}",
         "messages": "{{n}} mensajes",
@@ -5742,6 +5743,7 @@
       "filters": {
         "label": "Filtros",
         "pinnedOnly": "Solo fijados",
+        "unreadOnly": "Solo sin leer",
         "clearTag": "Quitar etiqueta",
         "clearFilters": "Limpiar filtros"
       }

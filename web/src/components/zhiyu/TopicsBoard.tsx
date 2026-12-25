@@ -31,12 +31,14 @@ interface TopicFacets {
   statuses: { all: number; open: number; resolved: number; archived: number };
   tags: Array<{ tag: string; count: number }>;
   pinned: number;
+  unread: number;
 }
 
 const EMPTY_FACETS: TopicFacets = {
   statuses: { all: 0, open: 0, resolved: 0, archived: 0 },
   tags: [],
   pinned: 0,
+  unread: 0,
 };
 
 interface Topic {
@@ -50,6 +52,7 @@ interface Topic {
   lastActivityAt: number;
   createdAt: number;
   stats: TopicStats;
+  read: { lastReadSeq: number; unreadCount: number };
   // Present only when the board search matched message bodies / conclusions.
   match?: TopicMatch;
 }
@@ -83,6 +86,7 @@ export function TopicsBoard() {
   });
   const [tag, setTag] = useState(() => new URLSearchParams(window.location.search).get("tag") ?? "");
   const [pinnedOnly, setPinnedOnly] = useState(() => new URLSearchParams(window.location.search).get("pinned") === "1");
+  const [unreadOnly, setUnreadOnly] = useState(() => new URLSearchParams(window.location.search).get("unread") === "1");
   const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
   const [facets, setFacets] = useState<TopicFacets>(EMPTY_FACETS);
   const [createOpen, setCreateOpen] = useState(false);
@@ -100,6 +104,7 @@ export function TopicsBoard() {
       if (filter !== "all") qs.set("status", filter);
       if (tag) qs.set("tag", tag);
       if (pinnedOnly) qs.set("pinned", "1");
+      if (unreadOnly) qs.set("unread", "1");
       if (query.trim()) qs.set("q", query.trim());
       const out = await jcall<{ topics: Topic[]; facets?: TopicFacets }>(
         "GET",
@@ -113,7 +118,7 @@ export function TopicsBoard() {
     } finally {
       setLoading(false);
     }
-  }, [filter, tag, pinnedOnly, query]);
+  }, [filter, tag, pinnedOnly, unreadOnly, query]);
 
   // Keep board filters shareable / restorable on browser back without adding
   // a router navigation per keystroke.
@@ -128,13 +133,15 @@ export function TopicsBoard() {
       else params.delete("tag");
       if (pinnedOnly) params.set("pinned", "1");
       else params.delete("pinned");
+      if (unreadOnly) params.set("unread", "1");
+      else params.delete("unread");
       if (query.trim()) params.set("q", query.trim());
       else params.delete("q");
       const qs = params.toString();
       window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
     }, 120);
     return () => clearTimeout(timer);
-  }, [refresh, filter, tag, pinnedOnly, query]);
+  }, [refresh, filter, tag, pinnedOnly, unreadOnly, query]);
 
   useEffect(() => {
     const onChanged = () => void refresh();
@@ -175,11 +182,12 @@ export function TopicsBoard() {
     { key: "resolved", label: t("zhiyu.topics.status.resolved") },
     { key: "archived", label: t("zhiyu.topics.status.archived") },
   ];
-  const hasActiveFilters = filter !== "all" || Boolean(tag) || pinnedOnly || Boolean(query.trim());
+  const hasActiveFilters = filter !== "all" || Boolean(tag) || pinnedOnly || unreadOnly || Boolean(query.trim());
   const clearFilters = () => {
     setFilter("all");
     setTag("");
     setPinnedOnly(false);
+    setUnreadOnly(false);
     setQuery("");
   };
 
@@ -291,6 +299,22 @@ export function TopicsBoard() {
             {t("zhiyu.topics.filters.pinnedOnly")}
             <span className="tabular-nums opacity-70">{facets.pinned}</span>
           </button>
+          <button
+            type="button"
+            aria-pressed={unreadOnly}
+            onClick={() => setUnreadOnly((v) => !v)}
+            className={`inline-flex min-h-7 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] ${
+              unreadOnly
+                ? "border-primary/60 bg-primary/10 text-primary"
+                : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+            }`}
+            data-testid="zhiyu-topics-unread-toggle"
+          >
+            {t("zhiyu.topics.filters.unreadOnly")}
+            <span className="tabular-nums opacity-70" data-testid="zhiyu-topics-unread-count">
+              {facets.unread}
+            </span>
+          </button>
         </div>
       </div>
 
@@ -349,6 +373,14 @@ export function TopicsBoard() {
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-1.5">
                       <span className="truncate text-sm font-medium text-foreground">{topic.title || topic.id}</span>
+                      {Number(topic.read?.unreadCount ?? 0) > 0 ? (
+                        <span
+                          className="rounded-full bg-primary px-1.5 py-1 text-[10px] font-medium text-primary-foreground"
+                          data-testid={`zhiyu-topic-unread-${topic.id}`}
+                        >
+                          {t("zhiyu.topics.unreadBadge", { n: topic.read.unreadCount })}
+                        </span>
+                      ) : null}
                       {(topic.tags || []).map((tag) => (
                         <span key={tag} className="rounded bg-muted px-1.5 py-1 text-[10px] text-muted-foreground">
                           #{tag}

@@ -1166,6 +1166,100 @@ await test("topic list facets: status counts, tag chips, pinned-only and q inter
   }
 });
 
+await test("topic unread: per-user read cursor, badge counts, unread filter, mark-read API and room read clears", async () => {
+  const gw = await bootGateway({ openConnectorUrl: fake.base });
+  try {
+    const a = await gw.post("/api/zhiyu/topics", { title: "未读测试 A", tags: "未读" });
+    const roomA = a.json.topic.id;
+    const b = await gw.post("/api/zhiyu/topics", { title: "未读测试 B" });
+    assert(a.status === 200 && b.status === 200, "topic create failed");
+
+    let list = await gw.get("/api/zhiyu/topics");
+    let aRow = list.json.topics.find((t) => t.id === roomA);
+    assert(aRow?.read?.unreadCount === 0 && aRow.read.lastReadSeq === 0, `fresh topic should have no unread: ${JSON.stringify(aRow?.read)}`);
+    assert(list.json.facets.unread === 0, `fresh facets.unread wrong: ${list.json.facets.unread}`);
+
+    const attached = await gw.post(`/api/zhiyu/topics/${roomA}/plugins`, {
+      name: "未读入站",
+      actionId: "slack.post_message",
+      direction: "inbound",
+      inputTemplate: {},
+    });
+    assert(attached.status === 200 && attached.json.inboundToken, "inbound plugin attach failed");
+    const token = attached.json.inboundToken;
+    const postInbound = (text, externalId) =>
+      gw.raw("POST", `/api/zhiyu/topics/inbound/${token}`, {
+        email: null,
+        body: { text, subject: text, from: "agent@example.com", externalId },
+      });
+    const in1 = await postInbound("第一封自动入站", "unread-1");
+    const in2 = await postInbound("第二封自动入站", "unread-2");
+    assert(in1.status === 200 && in2.status === 200, "inbound webhook failed");
+    const seq1 = in1.json.seq;
+    const seq2 = in2.json.seq;
+    assert(seq2 > seq1, "inbound seq should advance");
+
+    list = await gw.get("/api/zhiyu/topics");
+    aRow = list.json.topics.find((t) => t.id === roomA);
+    assert(aRow.read.unreadCount === 2 && aRow.read.lastReadSeq === 0, `agent inbounds should be unread: ${JSON.stringify(aRow.read)}`);
+    assert(list.json.facets.unread === 1, `facets.unread should count unread topics: ${list.json.facets.unread}`);
+    const unreadOnly = await gw.get("/api/zhiyu/topics?unread=1");
+    assert(unreadOnly.json.topics.length === 1 && unreadOnly.json.topics[0].id === roomA, "unread=1 filter wrong");
+    assert(unreadOnly.json.facets.unread === 1 && unreadOnly.json.facets.statuses.all === 2, "facets should ignore unread/status filters");
+
+    const own = await gw.post(`/api/zhiyu/rooms/${roomA}/messages`, { content: "负责人补充说明" });
+    assert(own.status === 200, "owner post failed");
+    const ownSeq = own.json.message.seq;
+    list = await gw.get("/api/zhiyu/topics");
+    aRow = list.json.topics.find((t) => t.id === roomA);
+    assert(aRow.read.unreadCount === 2, `own human message must not add unread: ${JSON.stringify(aRow.read)}`);
+
+    // A second user seat has an independent cursor: it sees the owner's human
+    // message too, while marking read as owner must not move the member's cursor.
+    gw.zhiyu.store.memberAdd({ roomId: roomA, kind: "user", ref: "member@x", display: "member@x", invitedBy: "owner@x" });
+    const memberList = await gw.get("/api/zhiyu/topics", "member@x");
+    const memberRow = memberList.json.topics.find((t) => t.id === roomA);
+    assert(memberRow?.read?.unreadCount === 3, `member should see 3 unread rows, got ${JSON.stringify(memberRow?.read)}`);
+
+    const partial = await gw.post(`/api/zhiyu/topics/${roomA}/read`, { seq: seq1 });
+    assert(partial.status === 200 && partial.json.markedSeq === seq1, `partial mark read failed: ${JSON.stringify(partial.json)}`);
+    assert(partial.json.read.lastReadSeq === seq1 && partial.json.read.unreadCount === 1, `partial read state wrong: ${JSON.stringify(partial.json.read)}`);
+    list = await gw.get("/api/zhiyu/topics");
+    aRow = list.json.topics.find((t) => t.id === roomA);
+    assert(aRow.read.unreadCount === 1 && aRow.read.lastReadSeq === seq1, "list should reflect partial read cursor");
+
+    const maxSeq = gw.zhiyu.store.messagesTail(roomA, 500).at(-1)?.seq ?? ownSeq;
+    const clamped = await gw.post(`/api/zhiyu/topics/${roomA}/read`, { seq: 999999 });
+    assert(clamped.status === 200 && clamped.json.markedSeq === maxSeq, `mark read should clamp to max seq ${maxSeq}: ${JSON.stringify(clamped.json)}`);
+    assert(clamped.json.read.unreadCount === 0 && clamped.json.read.lastReadSeq === maxSeq, `full read state wrong: ${JSON.stringify(clamped.json.read)}`);
+    assert((await gw.get(`/api/zhiyu/topics?unread=1`)).json.topics.length === 0, "owner unread filter should be empty after mark read");
+
+    // Owner's cursor does not affect the member's unread state.
+    const memberAfter = await gw.get("/api/zhiyu/topics", "member@x");
+    assert(memberAfter.json.topics.find((t) => t.id === roomA)?.read?.unreadCount === 3, "member cursor must stay independent");
+
+    // A new inbound makes the topic unread again; consuming the room message
+    // window (the room page's real read path) clears it automatically.
+    const in3 = await postInbound("第三封自动入站", "unread-3");
+    assert(in3.status === 200, "third inbound failed");
+    assert((await gw.get(`/api/zhiyu/topics/${roomA}`)).json.read.unreadCount === 1, "detail should report new unread");
+    const msgs = await gw.get(`/api/zhiyu/rooms/${roomA}/messages`);
+    assert(msgs.status === 200 && msgs.json.messages.some((m) => m.seq === in3.json.seq), "room messages missing inbound");
+    list = await gw.get("/api/zhiyu/topics");
+    aRow = list.json.topics.find((t) => t.id === roomA);
+    assert(aRow.read.unreadCount === 0 && aRow.read.lastReadSeq === in3.json.seq, `room read should clear unread: ${JSON.stringify(aRow.read)}`);
+
+    const badSeq = await gw.post(`/api/zhiyu/topics/${roomA}/read`, { seq: 0 });
+    assert(badSeq.status === 400, `seq=0 should 400, got ${badSeq.status}`);
+    const badType = await gw.post(`/api/zhiyu/topics/${roomA}/read`, { seq: "abc" });
+    assert(badType.status === 400, `seq=abc should 400, got ${badType.status}`);
+    const stranger = await gw.post(`/api/zhiyu/topics/${roomA}/read`, {}, "stranger@x");
+    assert(stranger.status === 404, `stranger mark read should 404, got ${stranger.status}`);
+  } finally {
+    await gw.close();
+  }
+});
+
 fake.srv.close();
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

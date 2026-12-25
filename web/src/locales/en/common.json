@@ -5538,6 +5538,7 @@
         "hint": "Put a matter that needs long-term follow-up with people and agents here: it stays around and its messages and conclusions never expire on idle."
       },
       "noLast": "No messages yet",
+      "unreadBadge": "{{n}} unread",
       "meta": {
         "owner": "Owner {{owner}}",
         "messages": "{{n}} messages",
@@ -5742,6 +5743,7 @@
       "filters": {
         "label": "Filters",
         "pinnedOnly": "Pinned only",
+        "unreadOnly": "Unread only",
         "clearTag": "Clear tag",
         "clearFilters": "Clear filters"
       }
