@@ -50,6 +50,7 @@ import { registerFleetRoutes } from "./fleets-routes.js";
 import { registerMobileDispatchRoutes } from "./mobile-dispatch-routes.js";
 import { registerMobileWorkRoutes } from "./mobile-work-routes.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
+import { sendDomainsCatalog } from "../lib/domains-catalog.js";
 import { registerSessionRoutes } from "./session-routes.js";
 import { registerAcpChatRoutes } from "./acp-chat.js";
 import { localIdentityPosture, localIdentity, registerBoardRoutes } from "./board-dispatch.js";
@@ -984,6 +985,14 @@ initSupplyCatalog(app, {
 // and the guard answers 503 rather than letting the SPA catch-all return a
 // soft 200 carrying index.html — a soft success is indistinguishable from a
 // real machine face to a crawler.
+
+// Domain solution catalog: one runtime-mounted file (DOMAINS_CATALOG_FILE)
+// serves both platform and FACET; bundled FACET dist file is the fallback.
+// Mounted before SITE_ROOT / WEB_DIST static so the runtime file always wins
+// and edits land without an image rebuild or pod restart.
+app.get("/domains.json", (_req, res) => {
+  sendDomainsCatalog(res, { fallbackFile: path.join(WEB_DIST, "domains.json") });
+});
 
 // The guard is mounted before the static handlers and the catch-all so nothing
 // below can mask a machine path. When SITE_ROOT is set, it serves the four

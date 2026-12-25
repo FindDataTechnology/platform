@@ -1,0 +1,124 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import express from "express";
+import {
+  DOMAINS_CATALOG_ENV,
+  readDomainsCatalogText,
+  resolveDomainsCatalogCandidates,
+  sendDomainsCatalog,
+} from "../lib/domains-catalog.js";
+import { registerSolutionRoutes } from "../facet/solution-routes.js";
+
+function tmpdir() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), "domains-catalog-"));
+}
+
+function writeDomains(file, domains) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ domains }));
+}
+
+async function listen(app) {
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once("listening", resolve));
+  const { port } = server.address();
+  return { server, base: `http://127.0.0.1:${port}` };
+}
+
+test("runtime catalog candidate order: DOMAINS_CATALOG_FILE before bundled fallback", () => {
+  const candidates = resolveDomainsCatalogCandidates({
+    env: { [DOMAINS_CATALOG_ENV]: "/etc/domains-catalog/domains.json" },
+    fallbackFile: "/app/web/dist/domains.json",
+  });
+  assert.deepEqual(candidates, ["/etc/domains-catalog/domains.json", "/app/web/dist/domains.json"]);
+});
+
+test("readDomainsCatalogText: runtime file wins, invalid runtime falls back, missing both returns null", () => {
+  const dir = tmpdir();
+  const fallbackFile = path.join(dir, "dist", "domains.json");
+  const runtimeFile = path.join(dir, "runtime", "domains.json");
+  writeDomains(fallbackFile, [{ id: "law-workbench", tagline: "bundled" }]);
+  writeDomains(runtimeFile, [{ id: "law-workbench", tagline: "mounted" }]);
+
+  const runtime = readDomainsCatalogText({ env: { [DOMAINS_CATALOG_ENV]: runtimeFile }, fallbackFile });
+  assert.equal(runtime.file, runtimeFile);
+  assert.equal(runtime.data.domains[0].tagline, "mounted");
+
+  fs.writeFileSync(runtimeFile, "{not json");
+  const fallback = readDomainsCatalogText({ env: { [DOMAINS_CATALOG_ENV]: runtimeFile }, fallbackFile });
+  assert.equal(fallback.file, fallbackFile);
+  assert.equal(fallback.data.domains[0].tagline, "bundled");
+
+  const none = readDomainsCatalogText({
+    env: { [DOMAINS_CATALOG_ENV]: path.join(dir, "missing.json") },
+    fallbackFile: path.join(dir, "also-missing.json"),
+  });
+  assert.equal(none, null);
+});
+
+test("GET /domains.json serves mounted file and picks up an in-place edit without restart", async () => {
+  const dir = tmpdir();
+  const fallbackFile = path.join(dir, "dist", "domains.json");
+  const runtimeFile = path.join(dir, "runtime", "domains.json");
+  writeDomains(fallbackFile, [{ id: "law-workbench", tagline: "bundled" }]);
+  writeDomains(runtimeFile, [{ id: "law-workbench", tagline: "v1" }]);
+
+  const prev = process.env[DOMAINS_CATALOG_ENV];
+  process.env[DOMAINS_CATALOG_ENV] = runtimeFile;
+  const app = express();
+  app.get("/domains.json", (_req, res) => sendDomainsCatalog(res, { fallbackFile }));
+  const { server, base } = await listen(app);
+  try {
+    let res = await fetch(`${base}/domains.json`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("cache-control"), "no-cache");
+    assert.equal((await res.json()).domains[0].tagline, "v1");
+
+    writeDomains(runtimeFile, [{ id: "law-workbench", tagline: "v2-hot" }]);
+    res = await fetch(`${base}/domains.json`);
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).domains[0].tagline, "v2-hot");
+  } finally {
+    server.close();
+    if (prev === undefined) delete process.env[DOMAINS_CATALOG_ENV];
+    else process.env[DOMAINS_CATALOG_ENV] = prev;
+  }
+});
+
+test("facet /api/solutions re-reads the mounted catalog per request", async () => {
+  const dir = tmpdir();
+  const webDist = path.join(dir, "dist");
+  const runtimeFile = path.join(dir, "runtime", "domains.json");
+  writeDomains(path.join(webDist, "domains.json"), [{ id: "alpha", tagline: "bundled" }]);
+  writeDomains(runtimeFile, [{ id: "alpha", tagline: "v1" }]);
+
+  const prev = process.env[DOMAINS_CATALOG_ENV];
+  process.env[DOMAINS_CATALOG_ENV] = runtimeFile;
+  const app = express();
+  registerSolutionRoutes(app, {
+    resolveUser: () => null,
+    dataRoot: path.join(dir, "data"),
+    webDist,
+  });
+  const { server, base } = await listen(app);
+  try {
+    let res = await fetch(`${base}/api/solutions/alpha`);
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).tagline, "v1");
+
+    writeDomains(runtimeFile, [{ id: "alpha", tagline: "v2-hot" }]);
+    res = await fetch(`${base}/api/solutions/alpha`);
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).tagline, "v2-hot");
+
+    res = await fetch(`${base}/api/solutions/missing`);
+    assert.equal(res.status, 404);
+  } finally {
+    server.close();
+    if (prev === undefined) delete process.env[DOMAINS_CATALOG_ENV];
+    else process.env[DOMAINS_CATALOG_ENV] = prev;
+  }
+});
