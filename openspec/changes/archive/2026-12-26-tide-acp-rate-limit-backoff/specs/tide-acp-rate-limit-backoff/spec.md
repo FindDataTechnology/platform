@@ -1,5 +1,9 @@
 # tide-acp-rate-limit-backoff delta
 
+## Purpose
+
+21:05:50 泵重启（PG 演练回滚后）第一拍：tide drive: 20 launch(es), 55 skip(s), free=21 一次拉起 20 条 lane；21:06–21:25 台账出现 33 次 task.settled 证据 facet: ACP Too many requests. Please try again later. (error code 710022004)，31 张卡 running → failed（failed 16→42，ready 19→50 是我逐张 tide requeue 31 张 之后才回去的）。
+
 ## ADDED Requirements
 
 ### Requirement: ACP 429 限流归为环境级并短冷却回 ready
