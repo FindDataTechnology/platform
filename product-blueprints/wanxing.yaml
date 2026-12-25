@@ -372,7 +372,7 @@ history:
     note: >-
       Runtime Plane v1 上线并通过公有云/私有化实测：run-any-ai-workload、one-plane、lease-fair、
       managed-infra、deliverable 5 条故事 draft → ready（证据：fd-wanxing@3bcb309、images run 51845511942、
-      fd-infra-deploy@07bb434d、observer/facade/web sha-3bcb309 生产实测；详见 change tasks.md 4.1–4.3）。
+      部署仓@07bb434d、observer/facade/web sha-3bcb309 生产实测；详见 change tasks.md 4.1–4.3）。
   - version: 4
     date: 2026-12-25
     note: >-
