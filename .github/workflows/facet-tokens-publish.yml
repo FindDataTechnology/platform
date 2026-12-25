@@ -1,0 +1,76 @@
+# facet-tokens publish — npm OIDC trusted publishing.
+#
+# Same shape as facet-components-publish.yml and facet-cli-publish.yml: no
+# long-lived npm token, publishing only from a `facet-tokens-v*` tag, provenance
+# when the repository is public. The package exists on npm once (bootstrap at
+# 1.0.0) and its npmjs.com settings must register this workflow as a Trusted
+# Publisher before a tag can publish.
+name: facet-tokens-publish
+
+on:
+  push:
+    branches: [main]
+    tags: ["facet-tokens-v*"]
+    paths:
+      - "packages/facet-tokens/**"
+      - "scripts/check-design-tokens.mjs"
+      - "scripts/test-design-tokens.mjs"
+      - ".github/workflows/facet-tokens-publish.yml"
+  pull_request:
+    paths:
+      - "packages/facet-tokens/**"
+      - "scripts/check-design-tokens.mjs"
+      - "scripts/test-design-tokens.mjs"
+      - ".github/workflows/facet-tokens-publish.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/facet-tokens
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # CSS-only token package has zero npm dependencies and no lockfile, so the
+      # gate runs directly on the checked-in tokens.css / tokens.json.
+      - name: Token contract, tests, package manifest
+        run: |
+          npm run check
+          npm test
+          npm pack --dry-run
+
+  publish:
+    # Tags only; a pull request runs the gates above but never publishes.
+    if: startsWith(github.ref, 'refs/tags/facet-tokens-v')
+    needs: verify
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/facet-tokens
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: "https://registry.npmjs.org"
+      # Trusted publishing needs npm >= 11.5.1 for the OIDC exchange.
+      - name: Ensure npm supports trusted publishing
+        run: npm install -g npm@^11
+      # Refuse a tag that does not match package.json.
+      - name: Tag matches package version
+        run: |
+          TAG="${GITHUB_REF#refs/tags/facet-tokens-v}"
+          PKG="$(node -p "require('./package.json').version")"
+          test "$TAG" = "$PKG" || { echo "tag $TAG != package $PKG"; exit 1; }
+      - name: Publish @finddatatechnology/facet-tokens
+        env:
+          PUBLISH_FLAGS: ${{ github.event.repository.visibility == 'public' && '--provenance' || '' }}
+        run: npm publish --access public ${{ env.PUBLISH_FLAGS }}
