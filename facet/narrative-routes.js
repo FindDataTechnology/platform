@@ -154,6 +154,7 @@ export function registerWorkNarrativeRoutes(
     if (!user) return;
     try {
       const kind = typeof req.query?.kind === "string" && req.query.kind.trim() && req.query.kind !== "all" ? req.query.kind.trim() : null;
+      const excludeKind = typeof req.query?.excludeKind === "string" && req.query.excludeKind.trim() && req.query.excludeKind !== "all" ? req.query.excludeKind.trim() : null;
       const status = typeof req.query?.status === "string" && req.query.status.trim() && req.query.status !== "all" ? req.query.status.trim() : null;
       const space = typeof req.query?.space === "string" && req.query.space.trim() ? req.query.space.trim() : null;
       const q = typeof req.query?.q === "string" && req.query.q.trim() ? req.query.q.trim() : null;
@@ -161,7 +162,9 @@ export function registerWorkNarrativeRoutes(
       const limit = Math.min(500, Math.max(1, Number(req.query?.limit) || 100));
       const reader = user.email || user.id || "owner@local";
       const payload = await withStore(async (store) => {
-        const narratives = await store.listNarratives({ kind, status, space, q, unreadOnly, reader, limit });
+        const filters = { kind, status, space, q, unreadOnly, reader, limit };
+        if (excludeKind) filters.excludeKind = excludeKind;
+        const narratives = await store.listNarratives(filters);
         const facets = await store.narrativeFacets({ reader });
         return { narratives, facets };
       });

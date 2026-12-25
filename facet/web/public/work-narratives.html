@@ -108,6 +108,7 @@
     <section class="panel">
       <div class="filters">
         <select id="f-kind">
+          <option value="non_standard" selected>工作叙事（不含标准）</option>
           <option value="all">全部类型</option>
           <option value="goal">目标 Goal Loop</option>
           <option value="change">Tide Change</option>
@@ -209,7 +210,9 @@
     }
     function filterQuery() {
       const p = new URLSearchParams();
-      const kind = $("f-kind").value; if (kind !== "all") p.set("kind", kind);
+      const kind = $("f-kind").value;
+      if (kind === "non_standard") p.set("excludeKind", "standard");
+      else if (kind !== "all") p.set("kind", kind);
       const status = $("f-status").value; if (status !== "all") p.set("status", status);
       const q = $("f-q").value.trim(); if (q) p.set("q", q);
       if ($("f-unread").checked) p.set("unread", "1");

@@ -131,6 +131,11 @@ test("catalog refresh: idempotent, content-addressed versions, history + standar
     assert.equal(alpha.events.length, 1);
     assert.equal(alpha.events[0].kind, "standard_version_discovered");
 
+    const workFeed = await narrativeStore.listNarratives({ excludeKind: "standard" });
+    assert.equal(workFeed.length, 0, "工作叙事默认可排除标准目录条目");
+    const standardFeed = await narrativeStore.listNarratives({ kind: "standard" });
+    assert.equal(standardFeed.length, 2);
+
     const narrative = await narrativeStore.getNarrative("standard:blueprint:alpha");
     assert.ok(narrative, "标准入目录写入 standard 叙事");
     assert.equal(narrative.kind, "standard");
