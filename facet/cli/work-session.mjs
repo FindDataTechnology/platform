@@ -24,7 +24,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { workError } from "../../packages/facet-kernel/src/work.js";
+import { buildCapabilityContext } from "../../lib/capability-context.js";
 import { loadHarnessConfig } from "./harness-config.mjs";
+
+// Mirrors facet.js: claude/acp honor ACP `_meta.systemPrompt.append`; other
+// harnesses (doubao verified) ignore it, so the host prepends the focused
+// capability prompt to the user prompt text instead.
+const ACP_HONORS_META_SYSTEM_PROMPT = new Set(["claude", "acp"]);
 
 // facet.js is loaded lazily: when `facet work` is reached through facet.js's
 // main interception, facet.js is still mid-evaluation (top-level await on the
@@ -355,6 +361,24 @@ export async function openWorkHarnessSession(task, opts = {}) {
   }
   const credential = await workCredentialFor(agent, { env, acp: opts.acp ?? null });
   const sessionId = `facet-work-${task?.id ?? "task"}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  // Focused capability context: when the card carries an assembled
+  // capability-set/1 snapshot, build the selected-only prompt and hand it to
+  // the ACP session (meta systemPrompt for claude/acp; promptPrefix for
+  // harnesses that ignore ACP systemPrompt meta, applied by the executor).
+  let capabilityContext = null;
+  let systemPrompt = null;
+  if (env?.FACET_WORK_CAPSET_CONTEXT !== "0") {
+    const built = buildCapabilityContext({
+      capabilitySet: task?.card?.capabilitySet,
+      packsDir: opts.packsDir ?? null,
+      env,
+      cwd,
+    });
+    if (built) {
+      capabilityContext = built.mounted;
+      systemPrompt = built.systemPrompt;
+    }
+  }
   const { openAcpSession } = await facetHelpers(opts.acp ?? null);
   const opened = await openAcpSession({
     work: cwd,
@@ -363,9 +387,18 @@ export async function openWorkHarnessSession(task, opts = {}) {
     sessionId,
     harness: agent.harness,
     agent,
+    ...(systemPrompt ? { systemPrompt } : {}),
   });
   if (!opened) {
     throw workError("NO_EXECUTOR", `no ACP agent available for harness '${agent.harness}'`);
   }
-  return { session: opened.session, harness: agent.harness, agent: opened.agent, sessionId: opened.sessionId };
+  const promptPrefix = systemPrompt && !ACP_HONORS_META_SYSTEM_PROMPT.has(agent.harness) ? systemPrompt : null;
+  return {
+    session: opened.session,
+    harness: agent.harness,
+    agent: opened.agent,
+    sessionId: opened.sessionId,
+    ...(capabilityContext ? { capabilityContext } : {}),
+    ...(promptPrefix ? { promptPrefix } : {}),
+  };
 }

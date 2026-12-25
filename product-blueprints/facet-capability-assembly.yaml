@@ -19,7 +19,7 @@
 # 注册状态：domain 名 facet-capability-assembly 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 与 stories.domains 只引用既有 id）。
 schema: product-blueprint/v1
-version: 6
+version: 7
 updated: 2026-12-26
 
 vision: >-
@@ -256,6 +256,30 @@ user_stories:
         given: 策略文件 <root>/capability-loop-policy.json（enabled/allow/by/minIntervalMs）与真实 work book 读取配置
         when: 执行 facet capability tick 或 tide-drive 巡检拍（含缺省、节流、到期、--dry-run、非法策略、失败场景）
         then: 缺省/停用不读库返回 disabled；非法策略 INVALID_LOOP_POLICY；到期读取 7 天闭环并只自动应用 allowlist 的结构化动作（recalibrate-cost/request-permission，method=auto-policy 审计），verification-system 永远 requires-independent-review 跳过；未到间隔 throttled 不读库；dry-run 不改文件不写状态；状态文件记录 lastRunAt；CLI 输出结构化结果；tide-drive 失败只 warn 不中断本拍
+  - id: us-capset-exec-context
+    title: 执行会话按能力集注入聚焦上下文
+    as_a: r-agent
+    i_want: 工作卡进入真实 harness 会话时，prompt 只装这次装配选中的能力正文与执行约束，未选中的技能不进入上下文，缺正文/MCP 工具时诚实说明
+    so_that: 装配快照不再只是结算元数据，执行模型的上下文真正围绕目标保持专注
+    status: ready
+    roles:
+      - r-agent
+      - r-owner
+      - r-operator
+    domains:
+      - facet
+    links:
+      changes:
+        - facet-capset-execution-context
+    acceptance:
+      - id: ac-capset-exec-context
+        given: 一张带 capability-set/1 快照的工作卡，packs 目录可读且同时存在选中与未选中的技能
+        when: openWorkHarnessSession 构建会话上下文并分别在 doubao 与 claude harness 下开会话
+        then: 两者都得到含 digest/目标/岗位/已选清单/执行约束的 systemPrompt，只内联选中 skill 正文（去 frontmatter、默认 32,000 字预算，未选中正文不出现）；缺 packs/缺正文/超预算用明确占位说明降级；MCP 能力诚实列清单并注明工具未提供时不要假装调用；doubao 返回同文 promptPrefix，claude 走 ACP systemPrompt 不返回 promptPrefix；无快照或 FACET_WORK_CAPSET_CONTEXT=0 保持旧行为
+      - id: ac-capset-exec-context-evidence
+        given: 执行器 openSession 返回带 promptPrefix 与 capabilityContext 摘要的会话包装
+        when: createSessionHarnessExecutor 的 turn 执行并在 work tick 结算
+        then: turn 收到 `<promptPrefix>\n\n---\n\n<prompt>`；evidence 的 evidence.capabilityContext 与 facts.capabilityContext 都带同一挂载摘要（digest/selected/skills/mcp/usedChars 等、不含技能正文）；没有 promptPrefix/capabilityContext 时 records 保持旧形状
 
 history:
   - version: 1
@@ -276,3 +300,6 @@ history:
   - version: 6
     date: 2026-12-26
     note: 把闭环接进真实运行面并自动转起来：立 change facet-capset-self-iterate——手机派单 POST /api/facet/mobile/work 自动装配 capabilitySet（goal/role/profile，权限 fail-closed，非法目录/profile 400 不落卡）并显示于详情；lib/capability-calibration.js 让已 applied 的 verification-system 校准进入新声明卡（卡字段 + llm-judged rubric 追加校准块幂等），内核校验并在结算 evidence/ledger 记 calibrationRef；lib/capability-loop-tick.js + facet capability tick + tide-drive 巡检 best-effort 实装策略文件/节流/白名单自动应用，broker 与 dispatch 读同一真实 facet_work 工作簿与能力目录。
+  - version: 7
+    date: 2026-12-26
+    note: 把装配快照真正接进执行上下文：立 change facet-capset-execution-context——lib/capability-context.js 按 capability-set/1 构建聚焦 systemPrompt（仅内联选中 skill 正文、去 frontmatter、32k 预算、缺 packs/超预算诚实降级、MCP 列清单不伪造工具）；openWorkHarnessSession 按 harness 通道传 systemPrompt 或 promptPrefix；createSessionHarnessExecutor 拼接 promptPrefix 并把挂载摘要写入 evidence/facts；FACET_WORK_CAPSET_CONTEXT=0 可关闭。
