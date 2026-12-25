@@ -138,14 +138,13 @@ export function SolutionOpsSection({
         <h3 className="mb-3 text-[1rem] font-semibold">{zh ? "方案看板（Dashboard）" : "Solution dashboards"}</h3>
         {dashboards.length === 0 ? (
           <p className="text-[0.88rem] text-muted-foreground">
-            {zh ? "该领域尚未声明业务看板。发布带 dashboards[] 的套件版本并安装后，会在看板总览出现。" : "No business dashboard declared yet. Publish a pack version with dashboards[] and install it to see it in the dashboard hub."}
+            {zh ? "该领域尚未声明业务看板。发布带 dashboards[] 的套件版本后会自动显示。" : "No business dashboard declared yet. Publish a pack version with dashboards[] to make it appear."}
           </p>
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
             {dashboards.map((board) => {
               const key = `${board.packId}:${board.id}`;
-              const installed = installedDashboards ? installedDashboards.has(key) : false;
-              const href = installed ? board.href : "#/dashboards";
+              const href = board.href || "#/dashboards";
               return (
                 <div key={key} className="flex flex-col justify-between rounded-xl border border-border p-4">
                   <div>
@@ -157,14 +156,11 @@ export function SolutionOpsSection({
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <a
                       href={href}
-                      {...(installed ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="inline-flex rounded-lg border border-primary px-3 py-1.5 text-[0.84rem] text-primary no-underline hover:bg-primary/5"
                     >
-                      {installed
-                        ? (zh ? "打开方案看板 ↗" : "Open dashboard ↗")
-                        : installedDashboards
-                          ? (zh ? "安装套件后在 #/dashboards 打开" : "Install pack, then open in #/dashboards")
-                          : (zh ? "登录后在 #/dashboards 打开" : "Sign in, then open in #/dashboards")}
+                      {zh ? "打开方案看板 ↗" : "Open dashboard ↗"}
                     </a>
                   </div>
                 </div>

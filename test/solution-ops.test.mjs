@@ -6,7 +6,12 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import express from "express";
-import { buildSolutionOps, registerSolutionRoutes } from "../facet/solution-routes.js";
+import Database from "better-sqlite3";
+import {
+  buildSolutionOps,
+  registerSolutionRoutes,
+  resolvePublishedDashboardAsset,
+} from "../facet/solution-routes.js";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "facet-solution-ops-"));
 
@@ -55,10 +60,13 @@ const packRows = [
           id: "edu-ops",
           title: "启材教育方案看板",
           description: "看评估与监控",
-          entry: "index.html",
+          entry: "boards/edu-ops/index.html",
           assetsDir: "boards/edu-ops",
           height: 760,
-          files: { "index.html": "<html></html>" },
+          files: {
+            "boards/edu-ops/index.html": "<!doctype html><h1>board</h1>",
+            "boards/edu-ops/board.js": "console.log('board');",
+          },
         },
       ],
     },
@@ -95,7 +103,10 @@ assert.equal(ops.toolkits[0].id, "lesson-kit");
 assert.deepEqual(ops.toolkits[0].mcpServers[0].allowTools, ["edu_search", "edu_overview"]);
 assert.equal(ops.dashboards.length, 1);
 assert.equal(ops.dashboards[0].id, "edu-ops");
-assert.equal(ops.dashboards[0].href, "/api/pack-dashboard/pack-teacher/edu-ops/");
+assert.equal(
+  ops.dashboards[0].href,
+  "/api/solutions/education/pack-dashboard/pack-teacher/edu-ops/"
+);
 assert.equal(ops.dashboards[0].title, "启材教育方案看板");
 assert.equal(ops.evaluation.available, true);
 assert.equal(ops.monitoring.graph.knowledge_points, 208);
@@ -147,8 +158,22 @@ fs.writeFileSync(opsFile, JSON.stringify({
 process.env.DOMAINS_CATALOG_FILE = catalogFile;
 process.env.SOLUTION_OPS_FILE = opsFile;
 
+// Seed a tiny packs registry so the route arm reads pack-declared toolkits /
+// dashboards from the same latest-published-pack lookup production uses.
+const dataRoot = path.join(tmp, "data");
+fs.mkdirSync(dataRoot, { recursive: true });
+{
+  const pdb = new Database(path.join(dataRoot, "packs.db"));
+  pdb.exec("CREATE TABLE packs (id TEXT PRIMARY KEY, visibility TEXT, unlisted INTEGER DEFAULT 0)");
+  pdb.exec("CREATE TABLE pack_versions (pack_id TEXT, version INTEGER, name TEXT, manifest TEXT, published_at INTEGER, PRIMARY KEY (pack_id, version))");
+  pdb.prepare("INSERT INTO packs (id, visibility) VALUES (?, ?)").run("pack-teacher", "public");
+  pdb.prepare("INSERT INTO pack_versions (pack_id, version, name, manifest, published_at) VALUES (?, ?, ?, ?, ?)")
+    .run("pack-teacher", 7, "启材 · 备课套件", JSON.stringify(packRows[0].manifest), 1);
+  pdb.close();
+}
+
 const app = express();
-registerSolutionRoutes(app, { resolveUser: () => null, dataRoot: path.join(tmp, "data"), webDist: path.join(tmp, "dist") });
+registerSolutionRoutes(app, { resolveUser: () => null, dataRoot, webDist: path.join(tmp, "dist") });
 const routeServer = http.createServer(app);
 await new Promise((r) => routeServer.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${routeServer.address().port}`;
@@ -160,7 +185,25 @@ const base = `http://127.0.0.1:${routeServer.address().port}`;
   assert.equal(body.available, true);
   assert.equal(body.evaluation.available, true);
   assert.equal(body.probes[0].ok, true);
+  assert.equal(body.dashboards[0].href, "/api/solutions/education/pack-dashboard/pack-teacher/edu-ops/");
   console.log("ok 3 route serves public CORS ops payload from runtime config");
+}
+{
+  const page = await fetch(`${base}/api/solutions/education/pack-dashboard/pack-teacher/edu-ops/`);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get("content-security-policy") || "", /sandbox allow-scripts/);
+  assert.match(await page.text(), /<h1>board<\/h1>/);
+  const script = await fetch(`${base}/api/solutions/education/pack-dashboard/pack-teacher/edu-ops/board.js`);
+  assert.equal(script.status, 200);
+  assert.match(script.headers.get("content-type") || "", /javascript/);
+  assert.match(await script.text(), /console\.log/);
+  const escaped = await fetch(`${base}/api/solutions/education/pack-dashboard/pack-teacher/edu-ops/..%2Fsecret`, { redirect: "manual" });
+  assert.ok([403, 404].includes(escaped.status), `escaped status ${escaped.status}`);
+  const unknownPack = await fetch(`${base}/api/solutions/education/pack-dashboard/not-bound/edu-ops/`);
+  assert.equal(unknownPack.status, 404);
+  const noDecl = await fetch(`${base}/api/solutions/education/pack-dashboard/pack-teacher/nope/`);
+  assert.equal(noDecl.status, 404);
+  console.log("ok 6 route hosts published-pack dashboard assets with sandbox CSP and 404s unbound packs");
 }
 {
   const res = await fetch(`${base}/api/solutions/no-ops/ops`);
@@ -176,9 +219,36 @@ const base = `http://127.0.0.1:${routeServer.address().port}`;
   console.log("ok 5 unknown domain 404");
 }
 
+{
+  const manifest = packRows[0].manifest;
+  const index = resolvePublishedDashboardAsset({ manifest, dashboardId: "edu-ops", urlPath: "" });
+  assert.equal(index.ok, true);
+  assert.equal(index.path, "boards/edu-ops/index.html");
+  assert.match(index.headers["Content-Security-Policy"], /sandbox allow-scripts/);
+  assert.equal(index.headers["Access-Control-Allow-Origin"], "*");
+  assert.match(index.body, /<h1>board<\/h1>/);
+  const js = resolvePublishedDashboardAsset({ manifest, dashboardId: "edu-ops", urlPath: "board.js" });
+  assert.equal(js.ok, true);
+  assert.equal(js.path, "boards/edu-ops/board.js");
+  assert.match(js.headers["Content-Type"], /javascript/);
+  const escaped = resolvePublishedDashboardAsset({ manifest, dashboardId: "edu-ops", urlPath: "../secret" });
+  assert.equal(escaped.ok, false);
+  assert.equal(escaped.status, 403);
+  const dotfile = resolvePublishedDashboardAsset({ manifest, dashboardId: "edu-ops", urlPath: ".env" });
+  assert.equal(dotfile.ok, false);
+  assert.equal(dotfile.status, 403);
+  const missing = resolvePublishedDashboardAsset({ manifest, dashboardId: "edu-ops", urlPath: "nope.html" });
+  assert.equal(missing.ok, false);
+  assert.equal(missing.status, 404);
+  const undeclared = resolvePublishedDashboardAsset({ manifest, dashboardId: "nope", urlPath: "" });
+  assert.equal(undeclared.ok, false);
+  assert.equal(undeclared.status, 404);
+  console.log("ok 6 published-pack dashboard assets: declared files only, sandbox headers, traversal refused");
+}
+
 await new Promise((r) => routeServer.close(r));
 await new Promise((r) => upstreamServer.close(r));
 delete process.env.DOMAINS_CATALOG_FILE;
 delete process.env.SOLUTION_OPS_FILE;
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log("solution-ops: 5/5");
+console.log("solution-ops: 7/7");

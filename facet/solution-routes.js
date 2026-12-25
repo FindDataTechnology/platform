@@ -15,7 +15,8 @@ import { Router } from "express";
 import { openFacetDatabase } from "../lib/facet-pg-store.js";
 import { readDomainsCatalogText } from "../lib/domains-catalog.js";
 import { normalizeToolkits } from "../lib/pack-toolkit-spec.js";
-import { normalizeDashboardDeclarations } from "../lib/pack-dashboard-spec.js";
+import { findDashboardDeclaration, normalizeDashboardDeclarations } from "../lib/pack-dashboard-spec.js";
+import { dashboardAssetHeaders, resolveDashboardAssetPath } from "./pack-dashboard-routes.js";
 
 export const SOLUTION_OPS_ENV = "SOLUTION_OPS_FILE";
 export const DEFAULT_SOLUTION_OPS_FILE = "/etc/solution-ops/solution-ops.json";
@@ -112,7 +113,7 @@ export function lookupDomainPacks(domain, packsDb) {
 }
 
 /** Project toolkit/dashboard declarations from pack manifests; no secrets/URLs. */
-export function projectPackCapabilities(packRows = []) {
+export function projectPackCapabilities(packRows = [], { domainId = "" } = {}) {
   const toolkits = [];
   const dashboards = [];
   const packs = [];
@@ -130,9 +131,15 @@ export function projectPackCapabilities(packRows = []) {
     }
     for (const decl of decls) {
       const section = decl.section || {};
-      const href = decl.legacy
-        ? `/api/pack-dashboard/${encodeURIComponent(row.packId)}/`
-        : `/api/pack-dashboard/${encodeURIComponent(row.packId)}/${encodeURIComponent(decl.id)}/`;
+      // Published-pack hosting: the domain solution page opens the board even
+      // when the pack is not materialized into this standalone FACET (install
+      // is a 壹座 surface). The route serves only files carried inline in the
+      // latest published manifest, under the same sandbox CSP.
+      const href = domainId
+        ? `/api/solutions/${encodeURIComponent(domainId)}/pack-dashboard/${encodeURIComponent(row.packId)}/${encodeURIComponent(decl.id)}/`
+        : decl.legacy
+          ? `/api/pack-dashboard/${encodeURIComponent(row.packId)}/`
+          : `/api/pack-dashboard/${encodeURIComponent(row.packId)}/${encodeURIComponent(decl.id)}/`;
       dashboards.push({
         packId: row.packId,
         packName: row.name,
@@ -156,6 +163,47 @@ export function projectPackCapabilities(packRows = []) {
     });
   }
   return { packs, toolkits, dashboards };
+}
+
+/**
+ * Resolve one asset of a published pack's declared dashboard from the inline
+ * `files` map carried in its manifest. Mirrors the installed-pack host rules:
+ * only declared files within the declared assetsDir, dotfiles/.. refused, and
+ * the exact same sandbox headers (opaque origin, CORS *).
+ */
+export function resolvePublishedDashboardAsset({ manifest, dashboardId = null, urlPath = "" } = {}) {
+  const decl = findDashboardDeclaration(manifest, dashboardId || null);
+  if (!decl) return { ok: false, status: 404, code: "dashboard_undeclared" };
+  const section = decl.section || {};
+  const files = section.files && typeof section.files === "object" && !Array.isArray(section.files)
+    ? section.files
+    : null;
+  if (!files) return { ok: false, status: 404, code: "dashboard_files_missing" };
+  const raw = typeof urlPath === "string" ? urlPath.replace(/^\/+/, "") : "";
+  const assetsDir = typeof section.assetsDir === "string" ? section.assetsDir.replace(/\/+$/, "") : "";
+  const mapped = !raw
+    ? section.entry
+    : assetsDir && (raw === assetsDir || raw.startsWith(`${assetsDir}/`))
+      ? raw
+      : assetsDir ? `${assetsDir}/${raw}` : raw;
+  const resolved = resolveDashboardAssetPath({
+    urlPath: mapped,
+    assetsDir: section.assetsDir,
+    entry: section.entry,
+  });
+  if (!resolved.ok) return resolved;
+  if (!Object.prototype.hasOwnProperty.call(files, resolved.path)) {
+    return { ok: false, status: 404, code: "dashboard_not_found" };
+  }
+  const body = files[resolved.path];
+  if (typeof body !== "string") return { ok: false, status: 404, code: "dashboard_not_found" };
+  return {
+    ok: true,
+    path: resolved.path,
+    rel: resolved.rel,
+    body,
+    headers: dashboardAssetHeaders(resolved.path),
+  };
 }
 
 async function fetchJson(url, { timeoutMs = 8000, fetchImpl = fetch } = {}) {
@@ -234,7 +282,7 @@ export async function buildSolutionOps({
   fetchImpl = fetch,
   now = Date.now(),
 } = {}) {
-  const projected = projectPackCapabilities(packRows);
+  const projected = projectPackCapabilities(packRows, { domainId });
   // Run upstream ops fetch and public probes concurrently: a cold cluster egress
   // can take 3-5s per TLS handshake, and sequential awaits made the route exceed
   // the old 3.5s/4s timeouts under startup load (2026-12-25 prod saw 6/6 aborted).
@@ -350,6 +398,34 @@ export function registerSolutionRoutes(app, { resolveUser, dataRoot, webDist }) 
       });
     }
   });
+
+  // ── GET /api/solutions/:id/pack-dashboard/:packId/:dashboardId/* ────────────
+  // Anonymous hosting for dashboards declared by a domain-bound pack's latest
+  // published manifest (`dashboards[].files`). Works without installing the pack
+  // on this standalone FACET; bytes are restricted to declared assets under the
+  // declared assetsDir and served with the same `sandbox allow-scripts` CSP.
+  const publishedDashboardHandler = (req, res) => {
+    try {
+      const domain = findDomain(loadDomains(fallbackFile), req.params.id);
+      if (!domain) return res.status(404).end();
+      const packId = String(req.params.packId ?? "");
+      const dashboardId = String(req.params.dashboardId ?? "") || null;
+      const row = lookupDomainPacks(domain, packsDb).find((p) => p.packId === packId);
+      if (!row) return res.status(404).end();
+      const asset = resolvePublishedDashboardAsset({
+        manifest: row.manifest,
+        dashboardId,
+        urlPath: req.params?.[0] ?? "",
+      });
+      if (!asset.ok) return res.status(asset.status).end();
+      for (const [name, value] of Object.entries(asset.headers)) res.setHeader(name, value);
+      res.status(200).end(Buffer.from(asset.body, "utf8"));
+    } catch {
+      res.status(500).end();
+    }
+  };
+  router.get("/:id/pack-dashboard/:packId/:dashboardId", publishedDashboardHandler);
+  router.get("/:id/pack-dashboard/:packId/:dashboardId/*", publishedDashboardHandler);
 
   // ── GET /api/solutions/:id ──────────────────────────────────────────────────
   // Anonymous read: returns domain detail by id from domains.json.
