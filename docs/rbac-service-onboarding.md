@@ -192,7 +192,7 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 | `open-data-control` | crawl-platform | external | shadow | 9（scope / edge 控制面） | `fd-open-data-mcp` 9/9 |
 | `wire` | data-intelligence | external | shadow | 285（数据集/实体/数据面/市场/管线/质量/溯源） | `fd-wire` 285/285 |
 | `edu-lti` | education | external | shadow | 3（LTI 登录/launch/深链） | `fd-industry-data` 3/3 |
-| `file-service` | artifact-studio | external | shadow | 10（上传/确认/下载/回收站/配额） | `fd-file-service` 10/10 |
+| `file-service` | artifact-studio | external | **enforce**（2026-12-25） | 10（上传/确认/下载/回收站/配额） | `fd-file-service` 10/10（FastAPI）；`identity.require=true` |
 | `acp-chat` | coding-workspace | internal | shadow | 40（24 写 + 16 读） | `facet/acp-chat.js` 40/40；运行时 `rbacMiddleware` + wire 表 |
 
 > 非 HTTP 领域不是「漏了」，而是已在 `rbac/domains.json` 写明归宿：`data-ontology` / `bench` / `marketing` / `yongyi-memory` 走 MCP 工具面（MCP RBAC 统一裁决）；`serious-social` / `facet` / `yizuo-platform` / `zhiyu-communication` / `yizuo-cluster` / `tide-orchestration` 属平台宿主面（`rbacMiddleware` / 统一交流内核 / 基础设施）；`commitment-market` / `service-desk` 本地尚无独立 HTTP 业务仓，未来起 API 前必须先补服务清单。宿主内仍可能有未入清单的独立路由，下一阶段按同一 `rbac/services/` 契约逐服务补齐。
@@ -304,6 +304,21 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
   - 无 RBAC 凭证 GET → 401 `RBAC_IDENTITY_REQUIRED`；
   - 撤销 `shilun-viewer-get-api-v1-gov-doctypes` → 下一 GET 403；重新 POST 同 ID → 下一 GET 200 allow。
 - 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory`、`knowledge`、`juchuang`、`zhengxin`、`shilun` 共 9/20。
+
+### 6.9 独立仓 enforce 试点：文件服务 fd-file-service（2026-12-25）
+
+`fd-file-service` 是带 S3 对象存储与 SQLite 元数据的 FastAPI 服务：
+
+- 真实上游：`uvicorn fd_file_service.app:app --host 127.0.0.1 --port 8128`，`FILE_DATABASE_URL=sqlite:////tmp/file-rbac-pilot/file.db`；启动时的 S3 `ensure_bucket` 指向本地 9010 S3 桩（只做建桶探活，不改变业务路径）；`rbac-proxy` 3208、独立 Facet 3172。
+- 策略落库：`plan --service file-service` 写入 24 条角色策略（viewer 5 / operator 9 / admin 10）。
+- shadow 观察：viewer GET `/files?owner=user_a` 200 allow；viewer POST `/files/upload-url` 转发且 200 + `x-rbac-verdict=deny, x-rbac-mode=shadow`（SQLite `file_assets` 真实多出 `shadow-blocked.txt` 行）；operator POST 200 allow（`shadow-allowed.txt`）；共 2 行。
+- 切 enforce 后：
+  - viewer GET files 200 allow；
+  - viewer POST upload-url → 403 `RBAC_DENIED`；再查 `file_assets` 仍 2 行、无 `enforce-blocked.txt`；
+  - operator POST upload-url → 200 allow；再查 `file_assets` 3 行、新增 `enforce-allowed.txt`；
+  - 无 RBAC 凭证 GET → 401 `RBAC_IDENTITY_REQUIRED`；
+  - 撤销 `file-service-viewer-get-files` → 下一 GET 403；重新 POST 同 ID → 下一 GET 200 allow。
+- 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory`、`knowledge`、`juchuang`、`zhengxin`、`shilun`、`file-service`（以及并行会话推进的 `zhesi`）共 10+/20。
 
 ## 7. 复跑命令
 

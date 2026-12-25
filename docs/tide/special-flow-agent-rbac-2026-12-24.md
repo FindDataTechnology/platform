@@ -236,3 +236,10 @@
 2. **策略与 shadow**：`plan` 写 39 条策略（viewer 7 / operator 16 / admin 16）；viewer GET `/api/v1/gov/doctypes` 200 allow；viewer POST `/api/v1/writing/projects` 转发且 201 + `x-rbac-verdict=deny, x-rbac-mode=shadow`（建 `shadow-blocked-sl`）；operator POST 201 allow（`shadow-allowed-sl`），共 2 个项目。
 3. **切 enforce + 实证**：viewer GET doctypes 200 allow；viewer POST project 403 `RBAC_DENIED` 且再查仍 2 条；operator POST 201（`enforce-allowed-sl`）且再查 3 条；无 RBAC 凭证 GET 401 `RBAC_IDENTITY_REQUIRED`；撤销 `shilun-viewer-get-api-v1-gov-doctypes` 下一 GET 403、恢复同 ID 下一 GET 200。
 4. **覆盖与验证**：onboarding check 20 服务 / 1016 动作 0 错，enforce 9/20；蓝图 v17 通过 strict。
+
+## 2026-12-25 第十八轮：文件服务 fd-file-service 上传签名接口完成 shadow → enforce
+
+1. **真实上游**：`fd-file-service`（FastAPI + SQLite + S3）跑在 8128，`FILE_DATABASE_URL=sqlite:////tmp/file-rbac-pilot/file.db`；启动期 `ensure_bucket` 指向本地 9010 S3 桩（仅建桶探活，不改变业务路径）；独立 Facet 3172 + `rbac-proxy` 3208。
+2. **策略与 shadow**：`plan` 写 24 条策略（viewer 5 / operator 9 / admin 10）；viewer GET `/files?owner=user_a` 200 allow；viewer POST `/files/upload-url` 转发且 200 + `x-rbac-verdict=deny, x-rbac-mode=shadow`（`file_assets` 多出 `shadow-blocked.txt`）；operator POST 200 allow（`shadow-allowed.txt`），共 2 行。
+3. **切 enforce + 实证**：viewer GET files 200 allow；viewer POST upload-url 403 `RBAC_DENIED` 且 `file_assets` 仍 2 行；operator POST 200 且 `file_assets` 3 行（`enforce-allowed.txt`）；无 RBAC 凭证 GET 401 `RBAC_IDENTITY_REQUIRED`；撤销 `file-service-viewer-get-files` 下一 GET 403、恢复同 ID 下一 GET 200。
+4. **覆盖与验证**：onboarding check 20 服务 / 1016 动作 0 错，enforce 10/20。
