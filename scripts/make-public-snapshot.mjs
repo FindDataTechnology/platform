@@ -118,6 +118,14 @@ const EXCLUDE_PATHS = new Set([
   "lib/ops-probe-targets.json",
   "openspec/specs/ops-external-probe/spec.md",
   "scripts/test-tide-ops-probe.mjs",
+  // edge-entry-redundancy / crawl render parity (2026-12-25): 内部探测脚本与规格
+  // 含生产公网 IP、集群节点名和私有仓名 fd-infra-deploy；同 registry-maintenance 一类，
+  // 不随公开快照出货。
+  "deploy/local/scheduler.py",
+  "openspec/specs/edge-entry-redundancy/spec.md",
+  "scripts/probe-crawl-render-parity.mjs",
+  "scripts/test-crawl-render-parity.mjs",
+  "scripts/test-edge-entry-probe.mjs",
   // internal ops artifacts
   "docs/vertical-packs.md", // market-registration runbook (internal registry)
   // yongyi 公开面脱敏善后（820cfc9d）：真源在私有仓，这两份仍带 tailnet/公网 IP
