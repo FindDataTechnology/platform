@@ -3,6 +3,14 @@
 appId: com.finddata.platform
 ---
 - launchApp
+# Split-mode shell: an unpaired launch intentionally lands on the local Chat
+# surface, not the pairing wall. Work is the pairing gateway — tap it first.
+- extendedWaitUntil:
+    visible:
+      id: 'mode-work'
+    timeout: 90000
+- tapOn:
+    id: 'mode-work'
 # 90s: a release cold start on the software-rendered CI emulator can take
 # well over the default assert window before the first JS frame renders.
 - extendedWaitUntil:

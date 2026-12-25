@@ -18,6 +18,13 @@
 appId: com.finddata.platform
 ---
 - launchApp
+# Unpaired cold start lands on local Chat; Work opens the pairing screen.
+- extendedWaitUntil:
+    visible:
+      id: 'mode-work'
+    timeout: 90000
+- tapOn:
+    id: 'mode-work'
 # A release cold start on the software-rendered CI emulator can take far longer
 # than the default assert window before the first JS frame renders.
 - extendedWaitUntil:
