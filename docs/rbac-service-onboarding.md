@@ -589,3 +589,12 @@ node scripts/rbac-onboarding.mjs check --service acp-chat
 - **发现并修复的 bug**：token-only 主体（合法 `rbac1.*`、无人类 user）调 `GET /api/rbac/settings|catalog|policies` 会无限挂起。根因是 `facet/rbac-routes.js` `requireUser()` 验签通过后返回 `user`（null），调用方 `if (!requireUser(req,res)) return;` 误判为失败而不响应。修复：`return user ?? true;`，并在 `test/rbac-entry-identity-routes.test.mjs` 新增严格模式合法 token 调 `GET /api/rbac/settings` 返回 200 且 `identity.require=true` 的回归断言。
 - **提交与验证**：gitee/main `cbd74628f9 fix(rbac): token principals pass requireUser and do not hang GET /api/rbac/*`；`node --test test/rbac-entry-identity-routes.test.mjs` 6/6 pass。修复已在 main，尚未进入当前生产镜像 `facet-c4522e1`（随下一次快照生效）。
 - **边界**：生产 `rbac_policies=0`、`rbac_settings=0`，严格模式下开发 agent 持有合法票仍会 default-deny（403）；需按开发角色导入策略后再开放给开发。`facet-host` 657 动作、`law-bench` 252 动作仍 shadow。
+
+### 6.28 token-only GET 修复上生产与 acp-chat 角色策略播种（2026-12-26，fix 车道）
+
+- **生产镜像**：快照 `744546d`（源 `gitee/main 76fd19cc5a`）→ facet 镜像 `facet:facet-744546d`（ccr digest `sha256:833d652777c1b1c1eac1caf84999b44c9d62414abbd17c4fa6e28b6c0e101fdf`）；部署仓提交 `bb4a6cd3` 仅滚 `all-services/prod/facet.yaml`；ArgoCD 同步后 facet 1/1 Running、公网 `/api/health` 200。
+- **严格模式修复复测（Pod 内 3200）**：入口 token 签出 admin 短票后，`GET /api/rbac/settings` 200（`require=true`）、`GET /api/rbac/catalog` 200、`GET /api/rbac/policies` 200，均 5 秒内返回，不再挂起；`POST /api/rbac/authorize` 未授权资源仍 default-deny。
+- **策略播种 CLI**：新增 `scripts/rbac-policy-seed.mjs`，通过 `POST /api/rbac/identity/sign` 以 `RBAC_ENTRY_ISSUER_TOKEN` 换 admin 短票，按 `rbac-onboarding plan --service <svc>` 幂等补齐缺失策略（已存在的 id 不再重复创建），支持 `--dry-run`；新增 `test/rbac-policy-seed.test.mjs`（stub 签票校验 principal.roleId=admin，首次 added=112 present=1，二次 added=0 present=113）。
+- **生产 acp-chat 策略**：执行 `node scripts/rbac-policy-seed.mjs --base https://facet.finddatatech.cloud --services acp-chat` → `added=112 present=1 failed=0`；复跑 `added=0 present=113 failed=0`；`GET /api/rbac/policies` 返回 113 条。
+- **生产角色裁决实证**：viewer 读 `api:acp-chat/harnesses-list` → `decision=true verdict=allow`；viewer 写 `api:acp-chat/rule-publish` → `decision=false verdict=deny`；coder 写 `api:acp-chat/rule-publish` → deny（coder 不含规则发布）；coder 写 `api:acp-chat/file-write` → `decision=true verdict=allow`。
+- **边界**：生产 `facet-host` 仍 default-deny/shadow（未导入 657 动作角色策略）；`rbac_settings=0`（使用运行时默认档）。
