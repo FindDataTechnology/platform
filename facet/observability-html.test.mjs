@@ -11,15 +11,24 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const HTML = fs.readFileSync(path.join(HERE, "web", "public", "observability.html"), "utf8");
 
-test("observability.html has the capability-loop panel with fetch, cards, table and drafts wired in", () => {
+test("observability.html has the capability-loop panel with fetch, cards, table, interactive approval and drafts wired in", () => {
   assert.match(HTML, /<section>\s*<h2>能力装配自迭代闭环（L4）/);
-  for (const id of ["cap-snaps", "cap-execs", "cap-drafts", "capCards", "capTable", "capProposals", "caperr"]) {
+  for (const id of ["cap-snaps", "cap-execs", "cap-drafts", "cap-applied", "capCards", "capTable", "capProposals", "caperr"]) {
     assert.ok(HTML.includes(`id="${id}"`), `missing #${id}`);
   }
   assert.match(HTML, /fetch\("api\/capability\/loop\?days=7", \{ cache: "no-store" \}\)/);
   assert.match(HTML, /async function refreshCapability\(\)/);
   assert.match(HTML, /refreshEval\(\), refreshCapability\(\)/);
   assert.match(HTML, /setInterval\(refreshCapability, 60000\)/);
+  // interactive approval entry: buttons → POST api/capability/revisions/{approve,reject,apply}
+  assert.match(HTML, /async function capDecision\(kind, encId\)/);
+  assert.match(HTML, /onclick="capDecision\('approve','\$\{enc\}'\)"/);
+  assert.match(HTML, /onclick="capDecision\('apply','\$\{enc\}'\)"/);
+  assert.match(HTML, /onclick="capDecision\('reject','\$\{enc\}'\)"/);
+  assert.match(HTML, /fetch\("api\/capability\/revisions\/" \+ kind/);
+  assert.match(HTML, /独立复核人（须与批准人不同/);
+  assert.match(HTML, /修订补丁 JSON/);
+  assert.match(HTML, /acceptanceGuide/);
   // honest error path: !ok throws and lands in #caperr, never silently renders zeros
   assert.match(HTML, /if \(!r\.ok\) throw new Error\(r\.error \+ " " \+ \(r\.detail \|\| ""\)\);/);
   assert.match(HTML, /caperr"\)\.textContent = "读取 \/api\/capability\/loop 失败："/);
