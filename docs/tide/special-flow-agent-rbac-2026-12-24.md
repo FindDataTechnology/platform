@@ -243,3 +243,11 @@
 2. **策略与 shadow**：`plan` 写 24 条策略（viewer 5 / operator 9 / admin 10）；viewer GET `/files?owner=user_a` 200 allow；viewer POST `/files/upload-url` 转发且 200 + `x-rbac-verdict=deny, x-rbac-mode=shadow`（`file_assets` 多出 `shadow-blocked.txt`）；operator POST 200 allow（`shadow-allowed.txt`），共 2 行。
 3. **切 enforce + 实证**：viewer GET files 200 allow；viewer POST upload-url 403 `RBAC_DENIED` 且 `file_assets` 仍 2 行；operator POST 200 且 `file_assets` 3 行（`enforce-allowed.txt`）；无 RBAC 凭证 GET 401 `RBAC_IDENTITY_REQUIRED`；撤销 `file-service-viewer-get-files` 下一 GET 403、恢复同 ID 下一 GET 200。
 4. **覆盖与验证**：onboarding check 20 服务 / 1016 动作 0 错，enforce 10/20。
+
+## 2026-12-25 第十九轮：电商店面 fd-erp-vertical-api storefront 完成 shadow → enforce
+
+1. **真实上游**：复用 `fd-erp-vertical-api`（FastAPI，8130，租户 `pilot_tenant`，共享 PG 5432 `erp_rbac_pilot`），加 `ERP_RETAIL_CHANNEL=storefront`、`ERP_MERCHANT_TOKEN=merchant-token` 打开店面；独立 Facet 3174 + `rbac-proxy` 3209。
+2. **策略与 shadow**：`plan --service ecommerce` 写 173 条角色策略；viewer GET `/shop/pilot_tenant/products` 200 allow；viewer POST `/shop/pilot_tenant/merchant/coupons` 转发且 201 + `x-rbac-verdict=deny, x-rbac-mode=shadow`（建券 `SHADOWBLK`）；operator 同写 201 allow（`SHADOWOK`）。
+3. **切 enforce + 实证**：viewer GET products 200 allow；viewer POST coupons 403 `RBAC_DENIED` 且上游券列表无 `ENFBLK`；operator POST coupons 201 allow 且列表出现 `ENFOK`（`SHADOWBLK/SHADOWOK/ENFOK`）；无 RBAC 凭证 401；撤销 `ecommerce-viewer-get-shop-tenant-products` 下一 GET 403、恢复同 ID 下一 GET 200。
+4. **两层鉴权**：店面写接口还需 `X-ERP-Merchant-Token` 通过上游商家鉴权，与 RBAC 凭证正交；漏带商家令牌时上游 401 属业务鉴权，不是 RBAC 失败。
+5. **覆盖与验证**：onboarding check 20 服务 / 1016 动作 0 错，enforce 11/20（另含并行会话的 zhesi）；蓝图 v19 通过 strict。

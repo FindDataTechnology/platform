@@ -178,7 +178,7 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 | `agriculture` | erp | external | **enforce**（2026-12-25） | 18（农业垂直） | `agriculture_face.py` 18/18；入口 `rbac-proxy`；`identity.require=true` |
 | `restaurant` | erp | external | **enforce**（2026-12-25） | 24（餐饮垂直） | `restaurant_face.py` 24/24；入口 `rbac-proxy`；`identity.require=true` |
 | `hotel` | erp | external | **enforce**（2026-12-25） | 5（酒店垂直） | `hotel_face.py` 5/5；入口 `rbac-proxy`；`identity.require=true` |
-| `ecommerce` | ecommerce | external | shadow | 74（storefront + trade） | `storefront.py`/`trade.py` 74/74；入口 `rbac-proxy` |
+| `ecommerce` | ecommerce | external | **enforce**（2026-12-25） | 74（storefront + trade） | `fd-erp-vertical-api` 74/74（FastAPI）；`identity.require=true` |
 | `shop-directory` | ecommerce | external | **enforce**（2026-12-25） | 4（商城目录） | `fd_shop_directory/app.py` 4/4；入口 `rbac-proxy`；`identity.require=true` |
 | `research` | investment-research | external | shadow | 9（系列/取数/告警/看板） | 无真实仓，scan=off；入口 `rbac-proxy` |
 | `paper-trading` | securities-trading | external | shadow | 43（账户/订单/策略/分组/行情） | `fd-paper-trading` 43/43（`prefixMode=all` 补 `/api/v1`） |
@@ -319,6 +319,22 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
   - 无 RBAC 凭证 GET → 401 `RBAC_IDENTITY_REQUIRED`；
   - 撤销 `file-service-viewer-get-files` → 下一 GET 403；重新 POST 同 ID → 下一 GET 200 allow。
 - 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory`、`knowledge`、`juchuang`、`zhengxin`、`shilun`、`file-service`（以及并行会话推进的 `zhesi`）共 10+/20。
+
+### 6.10 电商店面 enforce 试点：fd-erp-vertical-api storefront（2026-12-25）
+
+`ecommerce` 复用 ERP 真实上游的店面路由，是首个带**商家令牌二次鉴权**的 enforce 试点：
+
+- 真实上游：`ERP_TENANT_ID=pilot_tenant`、`ERP_LEDGER_DATABASE_URL=postgresql://fd@127.0.0.1:5432/erp_rbac_pilot`、`ERP_RETAIL_CHANNEL=storefront`、`ERP_MERCHANT_TOKEN=merchant-token`，`fd-erp-vertical-api serve --port 8130`；`rbac-proxy` 3209、独立 Facet 3174。
+- 策略落库：`plan --service ecommerce` 写入 173 条角色策略（viewer/operator/admin 覆盖 74 个动作）。
+- shadow 观察：viewer `GET /shop/pilot_tenant/products` 200 allow；viewer `POST /shop/pilot_tenant/merchant/coupons` 转发上游且 201 建券 `SHADOWBLK`，响应头 `x-rbac-verdict=deny, x-rbac-mode=shadow`；operator 同写 201 allow（`SHADOWOK`）。
+- 切 enforce 后：
+  - viewer GET products 200 allow；
+  - viewer POST coupons → 403 `RBAC_DENIED`；上游券列表无 `ENFBLK`；
+  - operator POST coupons → 201 allow；上游券列表出现 `ENFOK`（`SHADOWBLK/SHADOWOK/ENFOK` 三张，证明被拒请求从未到达上游）；
+  - 无 RBAC 凭证 GET → 401；
+  - 撤销 `ecommerce-viewer-get-shop-tenant-products` → 下一 GET 403；重新 POST 同 ID → 下一 GET 200 allow。
+- 注意：店面写接口还需 `X-ERP-Merchant-Token` 通过上游自身的商家鉴权，RBAC 凭证（`x-rbac-identity`）与之正交——两者同时缺失时先由 RBAC 401/403 拦住；仅缺商家令牌而上游返回 401 不是 RBAC 失败。
+- 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory`、`knowledge`、`juchuang`、`zhengxin`、`shilun`、`file-service`、`ecommerce`（以及并行会话推进的 `zhesi`）共 11+/20。
 
 ## 7. 复跑命令
 
