@@ -25,6 +25,11 @@ import os from "node:os";
 import path from "node:path";
 import { workError } from "../../packages/facet-kernel/src/work.js";
 import { buildCapabilityContext } from "../../lib/capability-context.js";
+import {
+  buildWorkMcpPlan,
+  mcpWiringPromptSection,
+  summarizeWorkMcpPlan,
+} from "./work-mcp.mjs";
 import { loadHarnessConfig } from "./harness-config.mjs";
 
 // Mirrors facet.js: claude/acp honor ACP `_meta.systemPrompt.append`; other
@@ -367,16 +372,37 @@ export async function openWorkHarnessSession(task, opts = {}) {
   // harnesses that ignore ACP systemPrompt meta, applied by the executor).
   let capabilityContext = null;
   let systemPrompt = null;
+  let mcpPlan = null;
   if (env?.FACET_WORK_CAPSET_CONTEXT !== "0") {
     const built = buildCapabilityContext({
       capabilitySet: task?.card?.capabilitySet,
       packsDir: opts.packsDir ?? null,
       env,
       cwd,
+      verificationCalibrations: task?.card?.verificationCalibrations ?? [],
     });
     if (built) {
       capabilityContext = built.mounted;
       systemPrompt = built.systemPrompt;
+      if (Array.isArray(capabilityContext.mcp) && capabilityContext.mcp.length > 0) {
+        mcpPlan = buildWorkMcpPlan({
+          capabilitySet: task.card.capabilitySet,
+          packsDir: capabilityContext.packsDir,
+          harness: agent.harness,
+          env,
+          cwd,
+          ...(Object.prototype.hasOwnProperty.call(opts, "mcpKey") ? { key: opts.mcpKey } : {}),
+          ...(opts.mcpBridge !== undefined ? { bridge: opts.mcpBridge } : {}),
+          ...(opts.mcpOperatorConfig ? { operatorConfig: opts.mcpOperatorConfig } : {}),
+          ...(opts.mcpCatalogFile ? { catalogFile: opts.mcpCatalogFile } : {}),
+        });
+        capabilityContext.mcpWiring = summarizeWorkMcpPlan(mcpPlan);
+        const wiringSection = mcpWiringPromptSection(mcpPlan);
+        if (wiringSection) {
+          systemPrompt = `${systemPrompt}\n\n${wiringSection}`;
+          capabilityContext.promptChars = systemPrompt.length;
+        }
+      }
     }
   }
   const { openAcpSession } = await facetHelpers(opts.acp ?? null);
@@ -388,6 +414,7 @@ export async function openWorkHarnessSession(task, opts = {}) {
     harness: agent.harness,
     agent,
     ...(systemPrompt ? { systemPrompt } : {}),
+    ...(mcpPlan?.rows?.length ? { mcpServers: mcpPlan.rows } : {}),
   });
   if (!opened) {
     throw workError("NO_EXECUTOR", `no ACP agent available for harness '${agent.harness}'`);

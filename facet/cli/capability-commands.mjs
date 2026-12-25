@@ -60,7 +60,8 @@ import {
   loadCapabilityProfilesDir,
 } from "../../lib/capability-profiles.js";
 import { readCapabilityLoop } from "../../lib/capability-loop.js";
-import { runCapabilityLoopTick } from "../../lib/capability-loop-tick.js";
+import { resolveLoopTickRoot, runCapabilityLoopTick } from "../../lib/capability-loop-tick.js";
+import { reconcileAppliedFiles, resolveAppliedStoreDir } from "../../lib/capability-applied-store.js";
 import {
   applyCapabilityRevision,
   approveCapabilityRevision,
@@ -75,7 +76,7 @@ import { resolveCapabilitySet } from "../../packages/facet-kernel/src/capability
 import { resolveCapabilityProfile } from "../../packages/facet-kernel/src/capability-profile.js";
 
 export const CAPABILITY_USAGE = [
-  "usage: facet capability <catalog|resolve|profile|attribute|propose|revisions|approve|reject|apply|autoapply|tick> [options]",
+  "usage: facet capability <catalog|resolve|profile|attribute|propose|revisions|approve|reject|apply|autoapply|tick|reconcile> [options]",
   "",
   "  catalog [--packs-dir <dir>] [--pack <id>] [--json]",
   "  resolve --goal <text> [--role <r>] [--require <id,id>] [--max-tokens N]",
@@ -98,6 +99,9 @@ export const CAPABILITY_USAGE = [
   "       One scheduled loop step: reads <root>/capability-loop-policy.json (disabled when absent),",
   "       auto-applies allowlisted structured drafts (recalibrate-cost, request-permission), records",
   "       throttle state. --allow overrides the policy allowlist for this run; --dry-run writes nothing.",
+  "  reconcile [--dry-run] [--profiles-dir <dir>] [work options]",
+  "       Reconcile runtime packs/ and capability-profiles/ files back to the durable applied",
+  "       snapshots in <root>/capability-applied (survives a runtime-tree sync overwriting auto-applies).",
   "",
   "common options: --packs-dir <dir>   pack directory (default: repo packs/ or FACET_PACKS_DIR)",
   "                --json              accepted explicitly (output is JSON by default)",
@@ -708,6 +712,24 @@ function cmdTick({ flags, positional, deps }) {
   return result.ok === false ? 1 : 0;
 }
 
+function cmdReconcile({ flags, positional, deps }) {
+  if (positional.length > 1) throw usageError(`reconcile takes no positional arguments (got '${positional[1]}')`);
+  const env = deps.env ?? process.env;
+  const root = resolveLoopTickRoot({ root: strFlagValue(flags, "root"), env });
+  const packsDir = flags["packs-dir"] !== undefined ? path.resolve(String(flags["packs-dir"])) : defaultPacksDir(deps);
+  const profilesDir = profilesDirFlag(flags) ?? defaultProfilesDir({ env });
+  const storeDir = resolveAppliedStoreDir({ root, env });
+  const result = reconcileAppliedFiles({
+    storeDir,
+    packsDir,
+    profilesDir,
+    dryRun: flags["dry-run"] === true,
+    env,
+  });
+  logOf(deps)(JSON.stringify({ ok: result.ok !== false, root, ...result }));
+  return result.ok === false ? 1 : 0;
+}
+
 /**
  * Entry point for `facet capability ...`. Returns the process exit code.
  * `deps` is injectable for tests: env / packsDir / profilesDir / log / logError.
@@ -743,6 +765,8 @@ export async function capabilityMain(argv = [], deps = {}) {
         return cmdAutoapply({ flags, positional, deps });
       case "tick":
         return cmdTick({ flags, positional, deps });
+      case "reconcile":
+        return cmdReconcile({ flags, positional, deps });
       default:
         throw Object.assign(new Error(`unknown capability subcommand '${sub}'`), { code: "UNKNOWN_COMMAND", exitCode: 2 });
     }
