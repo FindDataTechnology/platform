@@ -33,13 +33,13 @@ function fixtureRoot() {
   return root;
 }
 
-test("正例：真实清单自检 0 违规，计数 18=13+5、1/3/14", () => {
+test("正例：真实清单自检 0 违规，计数 18=13+5、2/2/14", () => {
   const { violations, counts } = validateInventory(real);
   assert.deepEqual(violations, []);
   assert.equal(counts.total, 18);
   assert.equal(counts.react, 13);
   assert.equal(counts.astro, 5);
-  assert.deepEqual(counts.status, { adopted: 1, pilot: 3, planned: 14 });
+  assert.deepEqual(counts.status, { adopted: 2, pilot: 2, planned: 14 });
 });
 
 test("正例：与真实工作区根对拍一致（无缺失/无多余）", () => {
