@@ -198,10 +198,10 @@ jobs:
         env:
           # The attachment flow's way past Android's system file chooser, which
           # Maestro cannot drive (`EXPO_PUBLIC_*` is inlined at build time, so
-          # it must be set HERE, not on the test step). Points at a fixture the
-          # flow pushes onto the device; production builds never set it and keep
-          # the real picker. See app/.maestro/zhiyu-attachment.yaml.
-          EXPO_PUBLIC_E2E_ATTACHMENT: /data/local/tmp/maestro-attachment.txt
+          # it must be set HERE, not on the test step). Gives the fixture name
+          # the app writes into its own cache; production builds never set it
+          # and keep the real picker. See app/.maestro/zhiyu-attachment.yaml.
+          EXPO_PUBLIC_E2E_ATTACHMENT: maestro-attachment.txt
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
       - uses: actions/upload-artifact@v4
         with:
@@ -390,12 +390,12 @@ jobs:
             # ZY_CODE was assigned on a previous line and expanded to empty.
             (cd app && ZY_CODE=$(python3 -c 'import json; objs=[json.loads(l) for l in open("/tmp/zy-mock/out.json") if l.strip().startswith("{")]; print(objs[-1]["code"])') && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 $HOME/.maestro/bin/maestro test -e OUTPUT_INSTANCE=http://10.0.2.2:9413 -e PAIRING_CODE="$ZY_CODE" .maestro/zhiyu.yaml) || { adb exec-out screencap -p > /tmp/zy-mock/fail.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/zy-mock/ui.xml >/dev/null 2>&1; adb logcat -d > /tmp/zy-mock/logcat.txt; exit 1; }
             # 6) Room attachments (openspec: zhiyu-room-attachments-and-voice):
-            #    the fixture the APK's EXPO_PUBLIC_E2E_ATTACHMENT names. Pushed
-            #    AFTER the room flow so a missing fixture cannot fail that one;
-            #    `pm clear` again because this flow pairs its own instance the
-            #    same way. Proven end-to-end: pick → upload (real RN FormData
-            #    descriptor) → server extraction → chip terminal state → send.
-            printf 'maestro attachment fixture\n' | adb shell "cat > /data/local/tmp/maestro-attachment.txt"
+            #    the seam writes the fixture into the app's own cache at pick
+            #    time, because an adb-pushed /data/local/tmp file is unreadable
+            #    to the Android app sandbox. `pm clear` again because this flow
+            #    pairs its own instance the same way. Proven end-to-end:
+            #    pick → upload (real RN FormData descriptor) → server
+            #    extraction → chip terminal state → send.
             adb shell pm clear com.finddata.platform
             (cd app && ZY_CODE=$(python3 -c 'import json; objs=[json.loads(l) for l in open("/tmp/zy-mock/out.json") if l.strip().startswith("{")]; print(objs[-1]["code"])') && MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 $HOME/.maestro/bin/maestro test -e OUTPUT_INSTANCE=http://10.0.2.2:9413 -e PAIRING_CODE="$ZY_CODE" .maestro/zhiyu-attachment.yaml) || { adb exec-out screencap -p > /tmp/zy-mock/att-fail.png; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/zy-mock/att-ui.xml >/dev/null 2>&1; adb logcat -d > /tmp/zy-mock/att-logcat.txt; exit 1; }
       - name: Upload logs on failure

@@ -9,8 +9,10 @@
 #
 # HOW the file gets in: Maestro cannot drive Android's system file chooser (it
 # is another process's UI), so the CI app build sets EXPO_PUBLIC_E2E_ATTACHMENT
-# to a bundled fixture. That swaps ONLY the picker — upload, server, card state
-# and the message row are all production's. See app/src/lib/
+# to a fixture name and app/src/lib/e2e-attachment-fixture.ts materialises that
+# file in the app's own cache (a file pushed to /data/local/tmp by adb is not
+# readable by the app sandbox). That swaps ONLY the picker — upload, server,
+# card state and the message row are all production's. See app/src/lib/
 # room-attachment-transport.ts for the seam and its unit tests.
 #
 # Runs against e2e/zhiyu-gateway-mock.mjs, which mounts the REAL room kernel.
