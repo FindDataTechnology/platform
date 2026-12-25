@@ -1,6 +1,9 @@
-# tide-memory-domains — spec delta (add-tide-memory-domains)
+# tide-memory-domains Specification
 
-## ADDED Requirements
+## Purpose
+> 以下每条外部断言都带复跑命令与真实输出；外部仓以远端 main 为准。 **真缺口：tide 六岗的 pack 没有任何 schema.key_by 声明（双端核验，远端 main）。** fleet-packs 远端 main=eb22904bd3cccf87daf15df54c5cbc0a18cb2df1 （git ls-remote origin refs/heads/main 实读）： bash gh api repos/FindDataTechnology/fleet-packs/contents/tide/tide-coding-roles/manifest.json?ref=main \ -q .
+
+## Requirements
 
 ### Requirement: tide 岗位包必须声明 dev 域的 change 索引键
 
