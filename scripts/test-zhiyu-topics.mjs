@@ -68,6 +68,20 @@ const ACTIONS = {
     requiredScopes: [],
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
+  "gmail.get_message": {
+    id: "gmail.get_message",
+    service: "gmail",
+    name: "get_message",
+    description: "Read one Gmail message by id.",
+    operationType: "read",
+    requiredScopes: ["https://www.googleapis.com/auth/gmail.readonly"],
+    inputSchema: {
+      type: "object",
+      properties: { messageId: { type: "string" } },
+      required: ["messageId"],
+      additionalProperties: false,
+    },
+  },
   "gmail.fail_test": {
     id: "gmail.fail_test",
     service: "gmail",
@@ -81,6 +95,7 @@ const ACTIONS = {
 
 async function startFakeOpenConnector() {
   const calls = [];
+  const triggerState = { events: [], replay: false, failure: null, reads: [] };
   const srv = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://127.0.0.1");
     let body = "";
@@ -116,6 +131,23 @@ async function startFakeOpenConnector() {
       const svc = url.searchParams.get("service") || "";
       return ok(Object.values(ACTIONS).filter((a) => a.service === svc));
     }
+    const trig = url.pathname.match(/^\/v1\/providers\/([^/]+)\/triggers\/([^/]+)\/execute$/);
+    if (trig) {
+      const service = decodeURIComponent(trig[1]);
+      const triggerId = decodeURIComponent(trig[2]);
+      triggerState.reads.push({ service, triggerId, body: json, alias: req.headers["x-oo-connector-alias"] ?? null });
+      if (triggerState.failure) {
+        return fail(triggerState.failure.status ?? 409, triggerState.failure.code ?? "connection_not_found", triggerState.failure.message);
+      }
+      if (json?.operation !== "read") return fail(400, "invalid_input", "only operation=read is supported by the fake");
+      const checkpoint = json?.checkpoint ?? null;
+      if (!checkpoint) return ok({ checkpoint: { historyId: "100" }, events: [] });
+      if (checkpoint.historyId === "100") return ok({ checkpoint: { historyId: "101" }, events: triggerState.events });
+      if (triggerState.replay && checkpoint.historyId === "101") {
+        return ok({ checkpoint: { historyId: "102" }, events: triggerState.events });
+      }
+      return ok({ checkpoint, events: [] });
+    }
     const m = url.pathname.match(/^\/v1\/actions\/([^/]+)$/);
     if (m) {
       const id = decodeURIComponent(m[1]);
@@ -129,25 +161,51 @@ async function startFakeOpenConnector() {
           alias: req.headers["x-oo-connector-alias"] ?? null,
         });
         if (id === "gmail.fail_test") return fail(500, "provider_error", "gmail connection is not configured");
+        if (id === "gmail.get_message") {
+          return ok({
+            id: json?.input?.messageId ?? null,
+            from: "alice@example.com",
+            to: "ops@example.com",
+            subject: `Q4 合同风险（${json?.input?.messageId ?? "?"}）`,
+            body: "合同第 3 条需要法务复核，周五前确认。",
+            snippet: "合同第 3 条需要法务复核",
+          });
+        }
         return ok({ ok: true, actionId: id, echo: json?.input ?? null });
       }
     }
     return fail(404, "not_found", `no fake route for ${req.method} ${url.pathname}`);
   });
   await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
-  return { srv, base: `http://127.0.0.1:${srv.address().port}`, calls };
+  return {
+    srv,
+    base: `http://127.0.0.1:${srv.address().port}`,
+    calls,
+    triggerState,
+    resetTrigger(events = [], replay = false) {
+      triggerState.events = events;
+      triggerState.replay = replay;
+      triggerState.failure = null;
+      triggerState.reads.length = 0;
+    },
+  };
 }
 
-async function bootGateway({ openConnectorUrl = "" } = {}) {
+async function bootGateway({ openConnectorUrl = "", callAgent = null, startTimers = false, subSweepMs = null } = {}) {
   const app = express();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "zy-topics-"));
+  const env = {
+    ...(openConnectorUrl ? { OPEN_CONNECTOR_URL: openConnectorUrl } : {}),
+    ...(subSweepMs ? { ZHIYU_TOPIC_SUB_SWEEP_MS: String(subSweepMs) } : {}),
+  };
   const zhiyu = registerZhiyuRoutes(app, {
     dataRoot: tmp,
     resolveUser: (req) => (req.headers["x-user"] ? { email: req.headers["x-user"], groups: [] } : null),
     rejectUnauthenticated: (_req, res) => res.status(401).json({ error: "auth" }),
-    env: openConnectorUrl ? { OPEN_CONNECTOR_URL: openConnectorUrl } : {},
+    env,
     ssePollMs: 50,
-    startTimers: false,
+    startTimers,
+    ...(callAgent ? { callAgent } : {}),
   });
   const srv = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
@@ -183,6 +241,37 @@ async function bootGateway({ openConnectorUrl = "" } = {}) {
 }
 
 const fake = await startFakeOpenConnector();
+
+const autoInboundBody = (overrides = {}) => ({
+  name: "Gmail 自动收件",
+  actionId: "gmail.get_message",
+  direction: "inbound",
+  inputTemplate: {},
+  config: {
+    autoInbound: {
+      triggerId: "gmail.on_message_received",
+      triggerConfig: { maxMessagesPerPoll: 5 },
+      fetchActionId: "gmail.get_message",
+      fetchInputTemplate: { messageId: "{{event.messageId}}" },
+    },
+  },
+  ...overrides,
+});
+
+async function waitFor(fn, timeoutMs = 5000, label = "condition") {
+  const start = Date.now();
+  let lastError = null;
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const value = await fn();
+      if (value) return value;
+    } catch (err) {
+      lastError = err;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 120));
+  }
+  throw new Error(`timed out waiting for ${label}${lastError ? `: ${lastError.message}` : ""}`);
+}
 
 await test("topic create/list/get/patch: durable room metadata, owner seat, tags/refs/status", async () => {
   const gw = await bootGateway({ openConnectorUrl: fake.base });
@@ -452,6 +541,230 @@ await test("inbound webhook: token auth, agent attribution, dedupe, rotate/delet
   }
 });
 
+await test("gmail auto-inbound bridge: trigger read + get_message + checkpoint + replay dedupe + failure", async () => {
+  fake.resetTrigger([
+    {
+      messageId: "m-42",
+      threadId: "t-1",
+      subject: "event subject should be replaced",
+      sender: "event@example.com",
+      snippet: "event snippet",
+    },
+  ]);
+  const gw = await bootGateway({ openConnectorUrl: fake.base });
+  try {
+    const created = await gw.post("/api/zhiyu/topics", { title: "邮箱自动入站" });
+    const roomId = created.json.topic.id;
+
+    const badOutbound = await gw.post(`/api/zhiyu/topics/${roomId}/plugins`, {
+      actionId: "gmail.get_message",
+      direction: "outbound",
+      inputTemplate: {},
+      config: { autoInbound: { triggerId: "gmail.on_message_received" } },
+    });
+    assert(badOutbound.status === 400, `autoInbound on outbound should 400, got ${badOutbound.status}`);
+    const badTrigger = await gw.post(`/api/zhiyu/topics/${roomId}/plugins`, {
+      actionId: "gmail.get_message",
+      direction: "inbound",
+      inputTemplate: {},
+      config: { autoInbound: { triggerId: "not a trigger" } },
+    });
+    assert(badTrigger.status === 400, `invalid triggerId should 400, got ${badTrigger.status}`);
+
+    const attached = await gw.post(`/api/zhiyu/topics/${roomId}/plugins`, autoInboundBody());
+    assert(attached.status === 200, `auto-inbound attach failed: ${JSON.stringify(attached.json)}`);
+    const plugin = attached.json.plugin;
+    assert(plugin.config?.autoInbound?.triggerId === "gmail.on_message_received", "autoInbound config missing");
+    assert(plugin.config.autoInbound.fetchActionId === "gmail.get_message", "fetchActionId missing");
+    assert(plugin.direction === "inbound" && attached.json.inboundToken, "inbound token missing");
+
+    const pollPath = `/api/zhiyu/topics/${roomId}/plugins/${plugin.id}/poll`;
+    const first = await gw.post(pollPath, {});
+    assert(first.status === 200 && first.json.fetched === 0 && first.json.ingested === 0, `baseline poll failed: ${JSON.stringify(first.json)}`);
+    const read0 = fake.triggerState.reads[0];
+    assert(read0?.service === "gmail" && read0?.triggerId === "gmail.on_message_received", "trigger read route wrong");
+    assert(read0.body?.operation === "read" && read0.body?.checkpoint === null, "baseline read body wrong");
+    assert(read0.body?.config?.maxMessagesPerPoll === 5, "trigger config not forwarded");
+
+    const second = await gw.post(pollPath, {});
+    assert(second.status === 200 && second.json.fetched === 1 && second.json.ingested === 1 && second.json.duplicates === 0, `event poll failed: ${JSON.stringify(second.json)}`);
+    const read1 = fake.triggerState.reads[1];
+    assert(read1.body?.checkpoint?.historyId === "100", "checkpoint not passed back");
+    const fetchCall = fake.calls.filter((c) => c.actionId === "gmail.get_message").at(-1);
+    assert(fetchCall?.input?.messageId === "m-42", "get_message input not rendered from event");
+    assert(fetchCall?.alias === null, "no alias expected");
+
+    const msgs = await gw.get(`/api/zhiyu/rooms/${roomId}/messages`);
+    const inboundRows = msgs.json.messages.filter((m) => m.meta?.source?.channel === "connector_inbound");
+    assert(inboundRows.length === 1, `expected one inbound message, got ${inboundRows.length}`);
+    const row = inboundRows[0];
+    assert(row.kind === "agent" && row.fromAgent === true, "auto-inbound row must be an agent message");
+    assert(row.content.includes("**Q4 合同风险（m-42）**") && row.content.includes("合同第 3 条需要法务复核"), `content mismatch: ${row.content}`);
+    assert(row.content.includes("周五前确认"), "body text missing");
+    assert(row.content.includes("alice@example.com") === false, "from should stay metadata, not duplicated into body");
+    assert(row.meta?.source?.from === "alice@example.com" && row.meta?.source?.externalId === "m-42", "source metadata wrong");
+    assert(row.meta?.source?.via === "trigger" && row.meta?.source?.triggerId === "gmail.on_message_received", "trigger provenance missing");
+    const sender = gw.zhiyu.store.membersOf(roomId).find((m) => m.id === row.senderMemberId);
+    assert(sender?.kind === "agent" && sender.ref === "connector:gmail", "auto-inbound sender must be connector:gmail agent seat");
+
+    // Replay the same mail on the next poll page: must dedupe by externalId and advance the cursor.
+    fake.triggerState.replay = true;
+    const third = await gw.post(pollPath, {});
+    assert(third.status === 200 && third.json.fetched === 1 && third.json.ingested === 0 && third.json.duplicates === 1, `replay poll failed: ${JSON.stringify(third.json)}`);
+    const msgsAfter = await gw.get(`/api/zhiyu/rooms/${roomId}/messages`);
+    assert(msgsAfter.json.messages.filter((m) => m.meta?.source?.channel === "connector_inbound").length === 1, "replay duplicated inbound message");
+    assert(fake.triggerState.reads[2].body?.checkpoint?.historyId === "101", "replay should resume from persisted checkpoint");
+
+    const runs = await gw.get(`/api/zhiyu/topics/${roomId}/plugins/${plugin.id}/runs`);
+    assert(runs.status === 200 && runs.json.runs.length >= 1, "runs missing for auto-inbound");
+    const triggerRun = runs.json.runs.find((r) => r.request?.via === "trigger");
+    assert(triggerRun && triggerRun.direction === "inbound" && triggerRun.status === "ok", "trigger run log wrong");
+    assert(triggerRun.request.triggerId === "gmail.on_message_received", "trigger run request missing triggerId");
+    const pluginAfter = (await gw.get(`/api/zhiyu/topics/${roomId}/plugins`)).json.plugins.find((p) => p.id === plugin.id);
+    assert(pluginAfter.lastStatus === "ok" && pluginAfter.lastDirection === "inbound", "plugin lastStatus/direction wrong after poll");
+
+    // A connector failure is recorded as a failed inbound run; manual poll surfaces the mapped status.
+    fake.triggerState.failure = { status: 409, code: "connection_not_found", message: "Connect gmail with OAuth first." };
+    const failedPoll = await gw.post(pollPath, {});
+    assert(failedPoll.status === 409 && failedPoll.json.error.includes("Connect gmail"), `failure mapping wrong: ${failedPoll.status} ${JSON.stringify(failedPoll.json)}`);
+    const runs2 = await gw.get(`/api/zhiyu/topics/${roomId}/plugins/${plugin.id}/runs`);
+    assert(runs2.json.runs[0].status === "failed" && runs2.json.runs[0].direction === "inbound", "failed inbound run not logged");
+    const pluginFailed = (await gw.get(`/api/zhiyu/topics/${roomId}/plugins`)).json.plugins.find((p) => p.id === plugin.id);
+    assert(pluginFailed.lastStatus === "failed" && pluginFailed.lastDirection === "inbound", "plugin should be failed/inbound after poll error");
+    const state = gw.zhiyu.store.pluginStateGet(plugin.id);
+    assert(state?.lastError?.includes("Connect gmail"), "poll state lastError missing");
+    assert(state?.checkpoint?.historyId === "102", `checkpoint should stay at last successful poll, got ${JSON.stringify(state?.checkpoint)}`);
+
+    // Disabled plugin cannot be polled.
+    await gw.patch(`/api/zhiyu/topics/${roomId}/plugins/${plugin.id}`, { enabled: false });
+    const disabledPoll = await gw.post(pollPath, {});
+    assert(disabledPoll.status === 409 && disabledPoll.json.error === "plugin disabled", "disabled poll should 409");
+  } finally {
+    fake.resetTrigger();
+    await gw.close();
+  }
+});
+
+await test("topic agent subscriptions: auto triage/digest via timer, directive output, cursor and self-loop guard", async () => {
+  fake.resetTrigger([{ messageId: "m-77", subject: "客户合同", sender: "alice@example.com", snippet: "合同第 3 条需要法务复核" }]);
+  const seen = [];
+  const callAgent = async (member, req) => {
+    const text = String(req?.text ?? "");
+    seen.push({ ref: member.ref, text });
+    const kind = text.includes("【话题自动摘要】") ? "摘要" : "分诊";
+    return { text: `分诊输出（${kind}）：建议结论：法务复核合同第 3 条。` };
+  };
+  const gw = await bootGateway({ openConnectorUrl: fake.base, callAgent, startTimers: true, subSweepMs: 1000 });
+  try {
+    const created = await gw.post("/api/zhiyu/topics", { title: "客户邮件分诊" });
+    const roomId = created.json.topic.id;
+
+    const inv = await gw.post(`/api/zhiyu/rooms/${roomId}/invites`, {
+      kind: "agent",
+      ref: "pack:triage",
+      display: "分诊助手",
+      onBehalfOf: "owner@x",
+    });
+    assert(inv.status === 200 && inv.json.invite?.id, `agent invite failed: ${JSON.stringify(inv.json)}`);
+    const acc = await gw.post(`/api/zhiyu/invites/${inv.json.invite.id}/accept`, {});
+    assert(acc.status === 200 && acc.json.member?.state === "active", `agent accept failed: ${JSON.stringify(acc.json)}`);
+    const agentMember = acc.json.member;
+
+    const badTarget = await gw.post(`/api/zhiyu/topics/${roomId}/subscriptions`, { targetRef: "pack:missing" });
+    assert(badTarget.status === 400, `unknown target should 400, got ${badTarget.status}`);
+    const badMode = await gw.post(`/api/zhiyu/topics/${roomId}/subscriptions`, { targetRef: "pack:triage", mode: "bogus" });
+    assert(badMode.status === 400, `bad mode should 400, got ${badMode.status}`);
+
+    const subRes = await gw.post(`/api/zhiyu/topics/${roomId}/subscriptions`, {
+      name: "邮件分诊",
+      targetRef: "pack:triage",
+      mode: "triage",
+      sources: ["inbound", "agent"],
+      instructions: "只关注合同风险",
+    });
+    assert(subRes.status === 200 && subRes.json.subscription?.id, `subscription create failed: ${JSON.stringify(subRes.json)}`);
+    const sub = subRes.json.subscription;
+    assert(sub.lastHandledSeq >= 1, `cursor should start at latest seq, got ${sub.lastHandledSeq}`);
+
+    const attached = await gw.post(`/api/zhiyu/topics/${roomId}/plugins`, autoInboundBody({ name: "Gmail 收件箱" }));
+    assert(attached.status === 200 && attached.json.inboundToken, "auto-inbound plugin attach failed");
+    const plugin = attached.json.plugin;
+    const pollPath = `/api/zhiyu/topics/${roomId}/plugins/${plugin.id}/poll`;
+    assert((await gw.post(pollPath, {})).status === 200, "baseline poll failed");
+    const polled = await gw.post(pollPath, {});
+    assert(polled.status === 200 && polled.json.ingested === 1, `inbound poll failed: ${JSON.stringify(polled.json)}`);
+
+    // Timer sweep (1s) should pick up the inbound message and dispatch a directive turn to the agent seat.
+    const reply = await waitFor(async () => {
+      const msgs = await gw.get(`/api/zhiyu/rooms/${roomId}/messages`);
+      return msgs.json.messages.find((m) => m.meta?.subscriptionId === sub.id && m.kind === "agent");
+    }, 5000, "auto triage reply");
+    assert(reply.senderMemberId === agentMember.id, "reply must come from subscribed agent seat");
+    assert(reply.content.includes("建议结论：法务复核合同第 3 条"), `reply content mismatch: ${reply.content}`);
+    assert(reply.meta?.mode === "directive" && reply.meta?.subscriptionId === sub.id, "reply meta missing subscriptionId/directive mode");
+    assert(seen.length === 1, `expected one directive call, got ${seen.length}`);
+    assert(seen[0].ref === "pack:triage", `wrong target: ${seen[0].ref}`);
+    assert(seen[0].text.includes("【话题自动分诊】") && seen[0].text.includes("补充要求：只关注合同风险"), "directive prompt missing triage/instructions");
+    assert(seen[0].text.includes("合同第 3 条需要法务复核"), "directive prompt should include the topic transcript");
+
+    const detail1 = await gw.get(`/api/zhiyu/topics/${roomId}`);
+    assert(detail1.json.subscriptions?.length === 1, "topic detail must include subscriptions");
+    const subAfter = detail1.json.subscriptions[0];
+    assert(subAfter.lastStatus === "ok" && subAfter.lastError === null, `subscription status wrong: ${JSON.stringify(subAfter)}`);
+    assert(subAfter.lastHandledSeq >= polled.json?.seq || subAfter.lastHandledSeq >= sub.lastHandledSeq, "subscription cursor did not advance");
+    const msgs1 = await gw.get(`/api/zhiyu/rooms/${roomId}/messages`);
+    const ranEvent = msgs1.json.messages.find((m) => m.meta?.event === "topic_subscription_ran");
+    assert(ranEvent && ranEvent.content.includes("已完成分诊") && ranEvent.meta?.subscriptionId === sub.id, "subscription run timeline event missing");
+
+    // The agent's own output carries meta.subscriptionId and must not trigger another loop.
+    await new Promise((resolve) => setTimeout(resolve, 1300));
+    assert(seen.length === 1, `self-loop detected: ${seen.length} directive calls`);
+
+    // Digest mode: two inbound messages trigger one summary directive (batchSize=2).
+    const patched = await gw.patch(`/api/zhiyu/topics/${roomId}/subscriptions/${sub.id}`, {
+      mode: "digest",
+      batchSize: 2,
+      windowSeconds: 3600,
+      sources: ["inbound"],
+    });
+    assert(patched.status === 200 && patched.json.subscription.mode === "digest", "digest patch failed");
+    const token = attached.json.inboundToken;
+    for (const ext of ["digest-1", "digest-2"]) {
+      const web = await gw.raw("POST", `/api/zhiyu/topics/inbound/${token}`, {
+        email: null,
+        body: { text: `邮件 ${ext} 内容`, subject: `主题 ${ext}`, externalId: ext },
+      });
+      assert(web.status === 200 && web.json.ok === true, `digest inbound ${ext} failed`);
+    }
+    const digestReply = await waitFor(async () => {
+      const msgs = await gw.get(`/api/zhiyu/rooms/${roomId}/messages`);
+      return msgs.json.messages.filter((m) => m.meta?.subscriptionId === sub.id && m.kind === "agent").length >= 2
+        ? msgs.json.messages.filter((m) => m.meta?.subscriptionId === sub.id && m.kind === "agent").at(-1)
+        : null;
+    }, 5000, "digest reply");
+    assert(digestReply.content.includes("摘要"), `digest reply wrong: ${digestReply.content}`);
+    assert(seen.length === 2, `expected second directive call for digest, got ${seen.length}`);
+    assert(seen[1].text.includes("【话题自动摘要】") && seen[1].text.includes("主题 digest-1") && seen[1].text.includes("主题 digest-2"), "digest prompt missing batch messages");
+
+    const noop = await gw.post(`/api/zhiyu/topics/${roomId}/subscriptions/${sub.id}/run`, {});
+    assert(noop.status === 200 && noop.json.triggered === false && noop.json.reason === "no_new_messages", `no-op run wrong: ${JSON.stringify(noop.json)}`);
+
+    const badPatch = await gw.patch(`/api/zhiyu/topics/${roomId}/subscriptions/${sub.id}`, { batchSize: 999 });
+    assert(badPatch.status === 400, "bad batchSize should 400");
+    const disabled = await gw.patch(`/api/zhiyu/topics/${roomId}/subscriptions/${sub.id}`, { enabled: false });
+    assert(disabled.status === 200 && disabled.json.subscription.enabled === false, "disable subscription failed");
+    const disabledRun = await gw.post(`/api/zhiyu/topics/${roomId}/subscriptions/${sub.id}/run`, {});
+    assert(disabledRun.status === 409, "disabled subscription run should 409");
+    const removed = await gw.del(`/api/zhiyu/topics/${roomId}/subscriptions/${sub.id}`);
+    assert(removed.status === 200 && removed.json.ok === true, "delete subscription failed");
+    const detailEnd = await gw.get(`/api/zhiyu/topics/${roomId}`);
+    assert(detailEnd.json.subscriptions.length === 0, "subscription still listed after delete");
+  } finally {
+    fake.resetTrigger();
+    await gw.close();
+  }
+});
+
 await test("unconfigured connector: explicit 503, catalog routes refuse cleanly, topic CRUD still works", async () => {
   const gw = await bootGateway();
   try {
@@ -467,6 +780,141 @@ await test("unconfigured connector: explicit 503, catalog routes refuse cleanly,
       inputTemplate: {},
     });
     assert(attach.status === 503 && attach.json.code === "open_connector_unconfigured", `attach should 503: ${attach.status}`);
+  } finally {
+    await gw.close();
+  }
+});
+
+await test("topic search across messages/conclusions + subscription keyword filter", async () => {
+  const seen = [];
+  const callAgent = async (member, req) => {
+    seen.push({ ref: member.ref, text: String(req?.text ?? "") });
+    return { text: "分诊输出：建议结论：合同条款完成复核。" };
+  };
+  const gw = await bootGateway({ openConnectorUrl: fake.base, callAgent });
+  try {
+    // ── Search across topic metadata, message bodies and pinned conclusions.
+    const t1 = await gw.post("/api/zhiyu/topics", {
+      title: "客户合同风险",
+      tags: "客户, 合同",
+      description: "合同第 3 条需要法务复核。",
+    });
+    const t1Id = t1.json.topic.id;
+    const extra = await gw.post(`/api/zhiyu/rooms/${t1Id}/messages`, { content: "补充：法务复核已完成，风险关闭。" });
+    assert(extra.status === 200, "extra message failed");
+    const pinnedSeq = extra.json.message.seq;
+    const pinned = await gw.post(`/api/zhiyu/topics/${t1Id}/messages/${pinnedSeq}/pin`, { pinned: true });
+    assert(pinned.status === 200 && pinned.json.message.pinned, "pin conclusion failed");
+
+    const t2 = await gw.post("/api/zhiyu/topics", { title: "周末团建安排", description: "周末去海边团建，请报名。" });
+    const t2Id = t2.json.topic.id;
+    const t3 = await gw.post("/api/zhiyu/topics", { title: "进度报告", description: "项目进度 100% 完成。" });
+    const t3Id = t3.json.topic.id;
+
+    const msgSearch = await gw.get(`/api/zhiyu/topics?q=${encodeURIComponent("法务复核")}`);
+    assert(msgSearch.status === 200, "message search failed");
+    const hit = msgSearch.json.topics.find((t) => t.id === t1Id);
+    assert(hit?.match, `expected message match, got ${JSON.stringify(hit)}`);
+    assert(hit.match.pinned === true, "pinned conclusion should win the match");
+    assert(hit.match.seq === pinnedSeq, `wrong match seq: ${hit.match.seq}`);
+    assert(hit.match.snippet.includes("法务复核"), `snippet missing hit: ${hit.match.snippet}`);
+    assert(hit.match.count === 2, `expected 2 hits, got ${hit.match.count}`);
+    assert(!msgSearch.json.topics.some((t) => t.id === t2Id), "unrelated topic must not match");
+    assert(!msgSearch.json.topics.some((t) => t.id === t3Id), "unrelated 100% topic must not match");
+
+    const conclusionSearch = await gw.get(`/api/zhiyu/topics?q=${encodeURIComponent("风险关闭")}`);
+    const conclusionHit = conclusionSearch.json.topics.find((t) => t.id === t1Id);
+    assert(conclusionHit?.match?.pinned === true && conclusionHit.match.seq === pinnedSeq, "conclusion search should surface the pinned message");
+
+    const titleSearch = await gw.get(`/api/zhiyu/topics?q=${encodeURIComponent("客户合同风险")}`);
+    assert(titleSearch.json.topics.some((t) => t.id === t1Id), "title search must still work");
+    assert(!titleSearch.json.topics.some((t) => t.id === t2Id), "title search matched unrelated");
+
+    const percentSearch = await gw.get(`/api/zhiyu/topics?q=${encodeURIComponent("100%")}`);
+    assert(percentSearch.json.topics.length === 1 && percentSearch.json.topics[0].id === t3Id, "literal 100% search failed");
+    const wildcardSearch = await gw.get(`/api/zhiyu/topics?q=${encodeURIComponent("%")}`);
+    assert(
+      wildcardSearch.json.topics.length === 1 && wildcardSearch.json.topics[0].id === t3Id,
+      `LIKE wildcard must be literal (only the 100% topic), got ${JSON.stringify(wildcardSearch.json.topics.map((t) => t.title))}`,
+    );
+
+    // ── Subscription keyword filter: unrelated inbound is skipped, a keyword hit triggers.
+    const topic = await gw.post("/api/zhiyu/topics", { title: "邮件关键词订阅" });
+    const roomId = topic.json.topic.id;
+    const inv = await gw.post(`/api/zhiyu/rooms/${roomId}/invites`, {
+      kind: "agent",
+      ref: "pack:triage",
+      display: "分诊助手",
+      onBehalfOf: "owner@x",
+    });
+    assert(inv.status === 200, "invite failed");
+    const acc = await gw.post(`/api/zhiyu/invites/${inv.json.invite.id}/accept`, {});
+    assert(acc.status === 200, "accept failed");
+
+    const tooMany = await gw.post(`/api/zhiyu/topics/${roomId}/subscriptions`, {
+      targetRef: "pack:triage",
+      keywords: Array.from({ length: 13 }, (_, i) => `kw-${i}`),
+    });
+    assert(tooMany.status === 400, `13 keywords should 400, got ${tooMany.status}`);
+    const tooLong = await gw.post(`/api/zhiyu/topics/${roomId}/subscriptions`, {
+      targetRef: "pack:triage",
+      keywords: "x".repeat(41),
+    });
+    assert(tooLong.status === 400, `long keyword should 400, got ${tooLong.status}`);
+
+    const subRes = await gw.post(`/api/zhiyu/topics/${roomId}/subscriptions`, {
+      name: "合同分诊",
+      targetRef: "pack:triage",
+      mode: "triage",
+      sources: ["inbound"],
+      keywords: "合同，法务, 合同",
+      instructions: "只关注合同",
+    });
+    assert(subRes.status === 200 && subRes.json.subscription?.id, `keyword sub create failed: ${JSON.stringify(subRes.json)}`);
+    const sub = subRes.json.subscription;
+    assert(JSON.stringify(sub.keywords) === JSON.stringify(["合同", "法务"]), `keywords normalize wrong: ${JSON.stringify(sub.keywords)}`);
+
+    const attached = await gw.post(`/api/zhiyu/topics/${roomId}/plugins`, {
+      name: "收件桥",
+      actionId: "gmail.get_message",
+      direction: "inbound",
+      inputTemplate: {},
+    });
+    assert(attached.status === 200 && attached.json.inboundToken, "inbound plugin attach failed");
+    const token = attached.json.inboundToken;
+    const postInbound = async (externalId, subject, text) => {
+      const r = await gw.raw("POST", `/api/zhiyu/topics/inbound/${token}`, {
+        email: null,
+        body: { externalId, subject, text },
+      });
+      assert(r.status === 200 && r.json.ok === true, `inbound ${externalId} failed: ${JSON.stringify(r.json)}`);
+      return r.json;
+    };
+
+    const skipped = await postInbound("kw-1", "周报更新", "本周进展一切正常。");
+    const noMatch = await gw.post(`/api/zhiyu/topics/${roomId}/subscriptions/${sub.id}/run`, {});
+    assert(noMatch.status === 200 && noMatch.json.triggered === false && noMatch.json.reason === "no_new_messages", `keyword filter should skip unrelated message: ${JSON.stringify(noMatch.json)}`);
+    assert(seen.length === 0, `unrelated message dispatched agent: ${seen.length}`);
+
+    const hitInbound = await postInbound("kw-2", "合同提醒", "合同第 3 条需要法务复核。");
+    assert(hitInbound.seq > skipped.seq, "second inbound seq should advance");
+    const triggered = await gw.post(`/api/zhiyu/topics/${roomId}/subscriptions/${sub.id}/run`, {});
+    assert(triggered.status === 200 && triggered.json.triggered === true, `keyword hit should trigger: ${JSON.stringify(triggered.json)}`);
+    assert(triggered.json.fromSeq === hitInbound.seq && triggered.json.toSeq === hitInbound.seq, `trigger range should start at keyword hit: ${JSON.stringify(triggered.json)}`);
+    const reply = await waitFor(async () => {
+      const msgs = await gw.get(`/api/zhiyu/rooms/${roomId}/messages`);
+      return msgs.json.messages.find((m) => m.meta?.subscriptionId === sub.id && m.kind === "agent");
+    }, 5000, "keyword subscription reply");
+    assert(reply.content.includes("建议结论：合同条款完成复核"), `keyword reply wrong: ${reply.content}`);
+    assert(seen.length === 1 && seen[0].text.includes("关注关键词：合同、法务"), `directive missing keyword hint: ${JSON.stringify(seen[0]?.text)}`);
+
+    const patched = await gw.patch(`/api/zhiyu/topics/${roomId}/subscriptions/${sub.id}`, { keywords: ["预算"] });
+    assert(patched.status === 200 && JSON.stringify(patched.json.subscription.keywords) === JSON.stringify(["预算"]), "keywords patch failed");
+    const badPatch = await gw.patch(`/api/zhiyu/topics/${roomId}/subscriptions/${sub.id}`, { keywords: { nope: true } });
+    assert(badPatch.status === 400, `object keywords should 400, got ${badPatch.status}`);
+    const budgetInbound = await postInbound("kw-3", "预算提醒", "预算超支需要审批。");
+    const secondRun = await gw.post(`/api/zhiyu/topics/${roomId}/subscriptions/${sub.id}/run`, {});
+    assert(secondRun.status === 200 && secondRun.json.triggered === true && secondRun.json.fromSeq === budgetInbound.seq, `patched keyword should trigger: ${JSON.stringify(secondRun.json)}`);
   } finally {
     await gw.close();
   }

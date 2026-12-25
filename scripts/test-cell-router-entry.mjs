@@ -94,16 +94,16 @@ test("unauthenticated login/config surface goes to shard 0, not 401", async () =
       },
     },
     async (base) => {
-      for (const url of ["/api/config", "/auth/login", "/healthz"]) {
+      for (const url of ["/api/config", "/auth/login", "/healthz", "/api/health"]) {
         const r = await fetch(base + url);
         assert.equal(r.status, 200, url);
       }
     },
   );
-  assert.equal(forwards.length, 3);
+  assert.equal(forwards.length, 4);
   assert.deepEqual(
     forwards.map((f) => f.target.port),
-    [A.port, A.port, A.port],
+    [A.port, A.port, A.port, A.port],
   );
 });
 

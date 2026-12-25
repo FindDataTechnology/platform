@@ -18,6 +18,8 @@
 - `zy_topic_plugins`：话题绑定的 open-connector Action / 入站 webhook（`direction = outbound | inbound | both`，`input_template`、`connection_name`、`inbound_token_hash`、`last_status`/`last_direction`/`last_error`）。
 - `zy_topic_plugin_runs`：每次出站执行/入站写入的审计（请求、响应截断、错误、方向）。
 - `zy_topic_inbound`：`(plugin_id, external_id)` 唯一，连接器/邮箱重试幂等去重。
+- `zy_topic_plugin_state`：自动入站触发器的持久化游标（`plugin_id` 主键、`checkpoint`、`last_polled_at`、`last_error`）；删除插件时级联删除。
+- `zy_topic_subscriptions`：话题智能体订阅（`room_id`、`name`、`target_ref`、`mode = triage | digest`、`sources` JSON、`batch_size`、`window_seconds`、`instructions`、`enabled`、`last_run_at`/`last_status`/`last_error`/`last_handled_seq`），带 `room_id` 与 `enabled` 索引。
 
 ## 3. 接入 open-connector-mt
 
@@ -35,6 +37,7 @@
 - `GET /v1/actions/search?q=...&limit=...` / `GET /v1/actions?service=...`
 - `GET /v1/actions/:actionId`
 - `POST /v1/actions/:actionId`（`{ input }`，可选 `x-oo-connector-alias` 指定连接名）
+- `POST /v1/providers/:service/triggers/:triggerId/execute`（`{ operation: "read", config, checkpoint }`，只读轮询触发器；可选 `x-oo-connector-alias`）
 
 本地实测的 open-connector-mt（隔离数据目录，端口 3311）提供 **1574 providers / 18359 actions**；`gmail.send_email`、`slack.post_message`、`feishu_custom_bot.send_text_message`、`netease_mail.send_email` 等 preset 均已校验存在。
 
@@ -61,6 +64,23 @@ Content-Type: application/json
 
 - 返回 `{ok, seq, duplicate}`；同一 `externalId` 重试只返回原 `seq`，不会重复写消息。
 - 消息以 `connector:<provider>` 的 agent 席位落入话题时间线，`meta.source` 记录 provider/plugin/from/subject/externalId。
+- **自动入站（触发器轮询桥接）**：`inbound` / `both` 插件的 `config.autoInbound` 声明 open-connector 触发器与取正文 Action，智语按 `ZHIYU_TOPIC_INBOUND_POLL_MS`（默认 60000ms）轮询：
+
+```json
+{
+  "autoInbound": {
+    "triggerId": "gmail.on_message_received",
+    "triggerConfig": { "maxMessagesPerPoll": 5, "readStatus": "All" },
+    "fetchActionId": "gmail.get_message",
+    "fetchInputTemplate": { "messageId": "{{event.messageId}}" }
+  }
+}
+```
+
+  - Gmail 预设（`gmail.get_message`、方向 `inbound`）在挂载时自动带上这段配置；`outbound` 插件配置 `autoInbound` 会被 400 拒绝。
+  - 轮询顺序：`triggerRead` 读取 `checkpoint` → 按 `externalId` 预判重复 → 对未重复事件用 `fetchActionId`（默认按事件渲染模板）取正文/主题/发件人 → 复用统一入站写入与幂等 → 成功后保存新 `checkpoint`；失败不推进游标并记录 failed run 与 `lastError`。
+  - 手动拉取：`POST /api/zhiyu/topics/:id/plugins/:pluginId/poll`（owner），返回 `{ok, fetched, ingested, duplicates, hasMore, triggerId}`。
+  - 真实边界：Gmail 需要先在 open-connector 控制台绑定 OAuth 连接；未绑定时本机实测该调用返回 `404 connection_not_found`（"Trigger connection not found."），智语会把它记录为 failed inbound run 与插件 `lastError`，不会伪装成功。
 
 ### 智能体插件
 
@@ -73,8 +93,8 @@ Content-Type: application/json
 话题/事项：
 
 - `POST /api/zhiyu/topics` `{title, tags?, refs?, description?}` — 创建长期话题（owner 自动入席，description 作为首条消息）
-- `GET /api/zhiyu/topics?status=open|resolved|archived|all&q=` — 列表（带消息数/结论数/插件数/最近消息）
-- `GET /api/zhiyu/topics/:id` — 详情（话题、成员、插件、结论、`isOwner`）
+- `GET /api/zhiyu/topics?status=open|resolved|archived|all&q=` — 列表（带消息数/结论数/插件数/最近消息）。`q` 同时匹配标题/标签/引用/负责人与消息正文（含置顶结论）；正文命中时每条话题带 `match: {seq, snippet, pinned, pinKind, kind, count}`，置顶结论优先于更新的普通消息，`%`/`_`/`\` 按字面匹配
+- `GET /api/zhiyu/topics/:id` — 详情（话题、成员、插件、订阅、结论、`isOwner`）
 - `PATCH /api/zhiyu/topics/:id` `{title?, status?, tags?, refs?}` — owner 修改，写 `topic_updated` 系统事件
 - `POST /api/zhiyu/topics/:id/messages/:seq/pin` `{pinned, kind?}` — owner 置顶/取消结论
 - `GET /api/zhiyu/topics/:id/conclusions`
@@ -91,14 +111,24 @@ Content-Type: application/json
 - `GET/POST /api/zhiyu/topics/:id/plugins`
 - `PATCH/DELETE /api/zhiyu/topics/:id/plugins/:pluginId`
 - `POST /api/zhiyu/topics/:id/plugins/:pluginId/run` `{seq?}` — 默认取最近一条人/智能体消息渲染模板
-- `GET /api/zhiyu/topics/:id/plugins/:pluginId/runs`
+- `GET /api/zhiyu/topics/:id/plugins/:pluginId/runs?limit=` — 单插件运行历史（方向、状态、seq、时间、错误/响应摘要）
+- `POST /api/zhiyu/topics/:id/plugins/:pluginId/poll` — 手动拉取一次自动入站触发器（无 `config.autoInbound` 返回 400，插件禁用 409）
 - `POST /api/zhiyu/topics/:id/plugins/:pluginId/inbound-token/rotate`
 - `POST /api/zhiyu/topics/inbound/:token` — token 鉴权，无人类会话
 
+话题智能体订阅（owner）：
+
+- `GET /api/zhiyu/topics/:id/subscriptions` — 列出订阅
+- `POST /api/zhiyu/topics/:id/subscriptions` — 新建（目标必须是话题内在席 `agent`/`facade` 席位；`mode=triage|digest`；`sources` 为 `human|agent|inbound` 子集；`keywords` 可选，字符串按逗号/顿号/分号/换行分隔或字符串数组，最多 12 个、每个 ≤ 40 字，服务端去重转小写；`batchSize` 1–50；`windowSeconds` 30–86400；`instructions ≤ 2000`）；游标从创建时话题最新消息开始
+- `PATCH /api/zhiyu/topics/:id/subscriptions/:subId` — 修改名称、模式、来源、关键词 `keywords`、批量参数、补充要求、启停
+- `DELETE /api/zhiyu/topics/:id/subscriptions/:subId`
+- `POST /api/zhiyu/topics/:id/subscriptions/:subId/run` — 立即运行；无新消息返回 `200 {ok:true, triggered:false, reason:"no_new_messages"}`；禁用/已在运行 409；派发失败 502
+- 后台 `sweepSubscriptions` 按 `ZHIYU_TOPIC_SUB_SWEEP_MS`（默认 8000ms）扫描启用订阅：`triage` 逐条（每批至多 20 条），`digest` 按 `batchSize` 条或 `windowSeconds` 秒批量；通过 `room-router.directiveTurn` 把指令交给目标席位，输出为带 `meta.mode="directive"`、`meta.subscriptionId` 的普通 agent 消息，并写一条 `topic_subscription_ran` 系统事件；输出消息不会被同一订阅再次消费（避免自触发）；失败不推进游标并记录 `lastStatus=failed/lastError`。配置了 `keywords` 的订阅只处理正文或 `meta.source.subject` 命中任一关键词的消息，未命中的消息不会推进游标，也不会触发智能体；派发指令会附加「关注关键词：…」。
+
 ## 5. 可见面
 
-- `/zhiyu?view=topics`（`TopicsBoard.tsx`）：话题事项列表、状态筛选、搜索、创建话题。
-- `/zhiyu/:roomId`（`ZhiyuRoomPage.tsx` + `TopicPanel.tsx`）：话题房间顶部显示状态/标签/引用/结论数、owner 可标记已解决/归档/重开；插件面板可看连接器状态、挂载/启停/运行/轮换/删除插件并复制一次性入站 URL；消息气泡支持 owner「设为结论」与结论徽标。
+- `/zhiyu?view=topics`（`TopicsBoard.tsx`）：话题事项列表、状态筛选、搜索、创建话题；搜索命中消息正文/结论时卡片展示命中标记（置顶结论优先）、`seq` 与命中次数以及高亮片段。
+- `/zhiyu/:roomId`（`ZhiyuRoomPage.tsx` + `TopicPanel.tsx`）：话题房间顶部显示状态/标签/引用/结论数、owner 可标记已解决/归档/重开；插件面板可看连接器状态、挂载/启停/运行/轮换/删除插件并复制一次性入站 URL，支持展开每个插件的运行历史、Gmail 自动收件预设与 owner「拉取新邮件」；顶栏「智能体订阅 (n)」打开 `TopicSubscriptionsPanel.tsx`：订阅列表/状态/游标/关键词/错误、立即运行、启停、删除与新建表单（含关键词输入）；消息气泡支持 owner「设为结论」与结论徽标；含「建议结论：」的智能体消息额外提供 owner 一键「采纳为结论」，直接以 conclusion 置顶（幂等，不依赖原置顶状态）。
 - 文案已同步五种 locale（`zh-CN` / `en` / `es` / `fr` / `ja`）。
 
 ## 6. 本地验证
@@ -114,6 +144,11 @@ node --test scripts/test-zhiyu-store.mjs scripts/test-zhiyu-rooms.mjs scripts/te
 npx biome check <changed files>
 cd web && npx tsc --noEmit
 
+# 环境变量（网关）
+#   OPEN_CONNECTOR_URL / OPEN_CONNECTOR_TOKEN（或 ZHIYU_OPEN_CONNECTOR_URL / OOMOL_CONNECT_TOKEN）
+#   ZHIYU_TOPIC_SUB_SWEEP_MS（订阅扫描间隔，默认 8000，最小 1000）
+#   ZHIYU_TOPIC_INBOUND_POLL_MS（自动入站轮询间隔，默认 60000，最小 5000）
+
 # 真实 open-connector-mt（隔离数据目录，示例端口 3311）
 cd ~/finddata/open-connector-mt
 HOST=127.0.0.1 PORT=3311 OOMOL_CONNECT_ORIGIN=http://127.0.0.1:3311 \
@@ -122,3 +157,34 @@ HOST=127.0.0.1 PORT=3311 OOMOL_CONNECT_ORIGIN=http://127.0.0.1:3311 \
 ```
 
 本地实测结论（2026-12-25）：真实 open-connector-mt 上创建话题 → 发消息 → 置顶结论 → 挂 `hackernews.get_top_stories` 并执行成功 → 挂 `gmail.send_email`（both）执行失败明确返回 OAuth 未连接且记录 failed run → 入站 webhook 写入 agent 消息并幂等去重 → 标记 resolved 后列表可查；Playwright 用真实 Chrome 打开 `http://127.0.0.1:3273/zhiyu?view=topics` 与话题房间，插件面板/结论/状态渲染正常。
+### 2026-12-25 第二轮本地实测（运行历史 / 智能体订阅 / Gmail 自动入站）
+
+- 单测：`node scripts/test-zhiyu-topics.mjs` → 7 passed, 0 failed（新增 Gmail 自动入站轮询与订阅/定时 sweep 两条）。
+- 真实 open-connector-mt（3311）：
+  - `GET /v1/actions/gmail.get_message` 存在，声明为按 message ID 获取并返回规范化输出；
+  - `POST /v1/providers/gmail/triggers/gmail.on_message_received/execute`（`{operation:"read", config, checkpoint:null}`）未绑定 Gmail OAuth 时返回 `{"success":false,"errorCode":"connection_not_found","message":"Trigger connection not found."}`，智语手动拉取映射为 HTTP 404 并落 failed inbound run；
+  - `gmail.send_email` / `hackernews.get_top_stories` 等既有真实链路保持可用。
+- 本地隔离网关（3273，真实 open-connector + 本地模拟智能体 `callAgent`）端到端：
+  1. 创建话题 → 邀请并接受 `pack:triage` 智能体席位 → 创建「邮件分诊」订阅（triage，来源 inbound/agent）；
+  2. 挂载 Gmail 自动收件插件 → 真实 `poll` 因未绑 OAuth 返回 404 `connection_not_found`，插件状态与运行历史记录 failed inbound；
+  3. 通过该插件的入站 webhook 投递「客户 A 邮件：合同风险 / 合同第 3 条需要法务复核，周五前确认」→ 2s 内订阅自动分诊，时间线出现带 `meta.subscriptionId` 的 agent 回复「建议结论：法务复核合同第 3 条，周五前确认。」与 `topic_subscription_ran` 系统事件，订阅游标推进到 seq 8、`lastStatus=ok`；
+  4. 再次手动运行订阅返回 `{ok:true,triggered:false,reason:"no_new_messages"}`。
+- Playwright（真实 Chrome，`/zhiyu?view=topics`）：话题卡片进入房间 → 订阅面板显示「邮件分诊」、最近成功与游标、来源标签（五语言文案正常）→ 「立即运行」提示无新消息 → 通过 UI 新建「UI 测试摘要」订阅并删除成功 → 插件面板显示自动收件徽标与「拉取新邮件」按钮，点击后提示 `Poll failed: Trigger connection not found.` → 展开运行历史可见 failed inbound 记录。
+- 边界：真实 Gmail 收件成功链路尚未验证，因为本机未绑定 Gmail OAuth；该分支由 fake connector 单测覆盖（baseline → trigger → get_message → ingest → agent 消息与 meta → checkpoint 持久化 → replay 去重）。生产未部署。
+
+
+### 2026-12-25 第三轮本地实测（全文搜索 / 建议结论一键采纳 / 订阅关键词）
+
+- 单测：`node scripts/test-zhiyu-topics.mjs` → 8 passed, 0 failed（新增第 8 条覆盖：消息正文/置顶结论搜索、置顶结论优先、`%` 按字面匹配、订阅关键词归一化/越界 400、不相关入站跳过且游标不动、关键词命中触发并带指令提示、PATCH 更新关键词后按新词过滤）。
+- SQLite 迁移：用第二轮遗留数据目录直接启动新版网关，`pragma_table_info` 幂等补 `zy_topic_subscriptions.keywords`，旧订阅返回 `keywords: []`、`lastStatus=ok`、游标 8 保持不变；新建全新数据目录也正常建表。
+- 本地隔离网关（3273，真实 open-connector-mt 3311 + 本地模拟智能体 `callAgent`）：
+  1. 新建话题「合同保函与付款节点（第三轮实测）」→ 邀请并接受 `pack:triage` → 建订阅「付款节点分诊」，`keywords: "付款, 保函"` 归一化为 `["付款","保函"]` → 挂入站插件；
+  2. 入站「团队周报 / 本周无异常」未命中关键词：等待 sweep 后订阅游标保持 5、无 `meta.subscriptionId` 的 agent 消息，手动 run 返回 `{triggered:false,reason:"no_new_messages"}`；
+  3. 入站「供应商合同付款提醒 / 请确认保函条款与付款节点…」（seq 9）命中关键词：1.5s sweep 自动触发，时间线出现带 `meta.subscriptionId` 的 agent 回复（seq 10，含「建议结论：」），订阅 `lastStatus=ok`、游标推进到 9；
+  4. `GET /api/zhiyu/topics?q=保函条款` 命中该话题，`match={seq:9,snippet:"供应商合同付款提醒 请确认保函条款…",pinned:false,kind:"agent",count:2}`；采纳后 `q=建议结论` 返回 `match={seq:10,pinned:true,pinKind:"conclusion",count:1}`。
+- Playwright（真实 Chrome，zh-CN，1440×1100）：
+  - 话题列表搜索「保函条款」显示「命中智能体消息 · seq 9 · 共 2 条命中」与片段（`/tmp/zhiyu-topics-search-match.png`）；
+  - 进入话题房间，智能体建议消息出现「采纳为结论」按钮，点击后徽标变「结论」、按钮消失；API 核对结论 `{seq:10,pinKind:"conclusion",pinnedBy:"owner@local"}`（`/tmp/zhiyu-topic-room-adopt.png` 点击前、`/tmp/zhiyu-topic-room-adopted.png` 点击后）；
+  - 订阅面板显示「关注关键词：付款 / 保函」；通过 UI 新建「UI 关键词订阅」（关键词 `风险, 逾期`）卡片显示「关注关键词：风险 / 逾期」，ConfirmDialog 确认删除后从 UI 消失（`/tmp/zhiyu-topic-subs-keywords.png`、`/tmp/zhiyu-topic-subs-keywords-created.png`）；
+  - 返回列表搜索「建议结论」显示「命中已置顶结论 · seq 10 · 共 1 条命中」（`/tmp/zhiyu-topics-search-pinned.png`）。
+- 校验：`cd web && npx tsc --noEmit` 通过；`npx biome check` 所查 6 文件无错；`node scripts/design-lint.mjs --changed` → `no new violations`；五语言 key 对等（6867/6867）；临时 vite 构建通过；所有 `scripts/test-zhiyu-*.mjs` 通过。边界不变：真实 Gmail OAuth 成功收件未验证（本机未绑定），生产未部署。

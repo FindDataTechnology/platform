@@ -18,6 +18,15 @@ interface TopicStats {
   lastMessage: { seq: number; kind: string; preview: string; createdAt: number } | null;
 }
 
+interface TopicMatch {
+  seq: number;
+  snippet: string;
+  pinned: boolean;
+  pinKind: string | null;
+  kind: "human" | "agent" | string;
+  count: number;
+}
+
 interface Topic {
   id: string;
   title: string;
@@ -29,6 +38,8 @@ interface Topic {
   lastActivityAt: number;
   createdAt: number;
   stats: TopicStats;
+  // Present only when the board search matched message bodies / conclusions.
+  match?: TopicMatch;
 }
 
 async function jcall<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -232,6 +243,26 @@ export function TopicsBoard() {
                     <span className="mt-1 block truncate text-xs text-muted-foreground">
                       {last ? last.preview : t("zhiyu.topics.noLast")}
                     </span>
+                    {topic.match ? (
+                      <span
+                        className="mt-1.5 flex flex-col gap-1 rounded-md border border-border bg-muted/40 px-2.5 py-2"
+                        data-testid={`zhiyu-topic-match-${topic.id}`}
+                      >
+                        <span className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+                          <span
+                            className={`rounded px-1.5 py-1 font-medium ${
+                              topic.match.pinned ? "bg-status-running/15 text-status-running" : "bg-muted text-muted-foreground"
+                            }`}
+                          >
+                            {topic.match.pinned
+                              ? t("zhiyu.topics.match.pinned")
+                              : t(`zhiyu.topics.match.kind.${topic.match.kind === "human" ? "human" : "agent"}`)}
+                          </span>
+                          <span>{t("zhiyu.topics.match.meta", { seq: topic.match.seq, count: topic.match.count })}</span>
+                        </span>
+                        <span className="line-clamp-2 text-xs leading-relaxed text-foreground">{topic.match.snippet}</span>
+                      </span>
+                    ) : null}
                     <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
                       <span>{t("zhiyu.topics.meta.owner", { owner: topic.ownerEmail })}</span>
                       <span>{t("zhiyu.topics.meta.messages", { n: topic.stats.messages })}</span>

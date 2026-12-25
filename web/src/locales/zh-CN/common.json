@@ -5521,7 +5521,7 @@
       "create": "新建话题/事项",
       "createTitle": "新建话题/事项",
       "createHint": "话题不会因空闲自动结束；创建后可在房间里发消息、标记结论和添加插件。",
-      "searchPlaceholder": "搜索标题、标签、引用或负责人",
+      "searchPlaceholder": "搜索标题、标签、消息正文或结论",
       "filter": {
         "all": "全部",
         "open": "进行中",
@@ -5564,7 +5564,18 @@
         "inbound": "入站",
         "both": "双向"
       },
-      "badgeConclusion": "结论",
+            "adoptConclusion": "采纳为结论",
+      "adoptingConclusion": "采纳中…",
+      "suggestedConclusion": "智能体给出了建议结论",
+      "match": {
+        "pinned": "命中已置顶结论",
+        "kind": {
+          "human": "命中消息",
+          "agent": "命中智能体消息"
+        },
+        "meta": "seq {{seq}} · 共 {{count}} 条命中"
+      },
+"badgeConclusion": "结论",
       "badgeImportant": "重要",
       "pin": "设为结论",
       "unpin": "取消结论",
@@ -5629,7 +5640,65 @@
         "templateInvalid": "模板不是合法 JSON",
         "templateObject": "模板必须是 JSON 对象",
         "runOk": "{{name}} 已执行",
-        "runFailed": "{{name}} 执行失败"
+        "runFailed": "{{name}} 执行失败",
+        "subscriptions": "智能体订阅 ({{n}})",
+        "runs": "运行记录",
+        "runsHide": "收起运行记录",
+        "runsLoading": "加载中…",
+        "runsEmpty": "还没有运行记录",
+        "runStatusOk": "成功",
+        "runStatusFailed": "失败",
+        "autoInbound": "自动收件",
+        "autoInboundHint": "创建后会自动轮询 Gmail 新邮件并写入本话题；请先在连接器控制台绑定 Gmail 账号。",
+        "pollNow": "拉取新邮件",
+        "polling": "拉取中…",
+        "pollResult": "拉取完成：事件 {{fetched}} 条，新增 {{ingested}} 条，重复 {{duplicates}} 条",
+        "pollFailed": "拉取失败",
+        "presetGmailInbound": "Gmail 自动收件",
+        "subs": {
+          "title": "智能体订阅",
+          "hint": "订阅后，新消息会以系统指令交给订阅智能体：分诊模式逐条处理，摘要模式按条数或时间批量总结；结果作为智能体消息留在本话题时间线。",
+          "empty": "还没有智能体订阅。可以先邀请智能体进入本话题，再创建订阅。",
+          "add": "新建订阅",
+          "created": "订阅已创建",
+          "create": "创建订阅",
+          "creating": "创建中…",
+          "running": "运行中…",
+          "run": "立即运行",
+          "runOk": "{{name}} 已完成（seq {{from}}–{{to}}）",
+          "noNewMessages": "没有待处理的新消息",
+          "deleteConfirm": "确认删除订阅「{{name}}」？",
+          "target": "订阅智能体：{{name}}",
+          "targetLabel": "订阅智能体",
+          "modeLabel": "处理模式",
+          "nameLabel": "订阅名称（可选）",
+          "namePlaceholder": "例如：邮件分诊",
+          "sourcesLabel": "来源：{{sources}}",
+                    "keywordsLabel": "关注关键词（可选，逗号或换行分隔）",
+          "keywordsPlaceholder": "例如：合同, 法务, 付款",
+          "keywords": "关注关键词：{{keywords}}",
+"sources": "消息来源",
+          "source": {
+            "human": "人的消息",
+            "agent": "智能体消息",
+            "inbound": "连接器入站"
+          },
+          "mode": {
+            "triage": "逐条分诊",
+            "digest": "批量摘要"
+          },
+          "cursor": "已处理到 seq {{seq}}",
+          "batchSummary": "每 {{batch}} 条或 {{window}} 分钟汇总",
+          "statusOk": "最近运行成功",
+          "statusFailed": "最近运行失败",
+          "statusNever": "尚未运行",
+          "batchLabel": "汇总条数",
+          "windowLabel": "等待秒数",
+          "instructionsLabel": "补充要求（可选）",
+          "instructionsPlaceholder": "例如：只关注合同风险，结论用「建议结论：」开头",
+          "noAgent": "本话题还没有在席智能体，请先邀请智能体进入房间。",
+          "sourcesRequired": "至少选择一种消息来源"
+        }
       },
       "pageTitle": "智语 · 话题事项"
     }

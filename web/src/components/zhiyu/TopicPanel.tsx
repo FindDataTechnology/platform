@@ -8,6 +8,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "@finddatatechnology/facet-components";
+import {
+  TopicSubscriptionsPanel,
+  type SubscriptionMember,
+  type TopicSubscription,
+} from "@/components/zhiyu/TopicSubscriptionsPanel";
 
 type TopicStatus = "open" | "resolved" | "archived";
 type Direction = "outbound" | "inbound" | "both";
@@ -30,12 +35,31 @@ interface Plugin {
   connectionName: string | null;
   direction: Direction;
   inputTemplate: Record<string, unknown> | null;
+  config?: { autoInbound?: { triggerId?: string; fetchActionId?: string } } | null;
   hasInboundToken: boolean;
   enabled: boolean;
   lastRunAt: number | null;
   lastStatus: string | null;
   lastDirection: "inbound" | "outbound" | null;
   lastError: string | null;
+}
+
+interface PluginRun {
+  id: string;
+  pluginId: string;
+  direction: "inbound" | "outbound";
+  status: string;
+  seq: number | null;
+  request: Record<string, unknown> | null;
+  response: unknown;
+  error: string | null;
+  createdAt: number;
+}
+
+interface RunsState {
+  state: "loading" | "ok" | "err";
+  runs: PluginRun[];
+  error?: string;
 }
 
 interface InputSchemaProperty {
@@ -87,13 +111,23 @@ const PRESETS = [
   { id: "slack.post_message", key: "presetSlack" },
   { id: "feishu_custom_bot.send_text_message", key: "presetFeishu" },
   { id: "netease_mail.send_email", key: "presetNetEase" },
-];
+] as const;
+
+const GMAIL_INBOUND_PRESET = { id: "gmail.get_message", key: "presetGmailInbound" } as const;
 
 const STATUS_STYLE: Record<TopicStatus, string> = {
   open: "bg-primary/12 text-primary",
   resolved: "bg-status-running/15 text-status-running",
   archived: "bg-muted text-muted-foreground",
 };
+
+function runDetail(run: PluginRun): string {
+  if (run.error) return run.error;
+  const value = run.response ?? run.request;
+  if (value === null || value === undefined) return "";
+  const text = typeof value === "string" ? value : JSON.stringify(value);
+  return text.length > 220 ? `${text.slice(0, 220)}…` : text;
+}
 
 function isEmailLike(key: string): boolean {
   return /email|recipient|^to$|replyto/i.test(key);
@@ -141,7 +175,12 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
   const [topic, setTopic] = useState<TopicMeta | null>(null);
   const [plugins, setPlugins] = useState<Plugin[]>([]);
   const [conclusions, setConclusions] = useState<Array<{ seq: number; content: string }>>([]);
+  const [members, setMembers] = useState<SubscriptionMember[]>([]);
+  const [subscriptions, setSubscriptions] = useState<TopicSubscription[]>([]);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [subsOpen, setSubsOpen] = useState(false);
+  const [runsOpen, setRunsOpen] = useState<string[]>([]);
+  const [runsByPlugin, setRunsByPlugin] = useState<Record<string, RunsState>>({});
   const [connector, setConnector] = useState<ConnectorStatus | null>(null);
   const [note, setNote] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -155,6 +194,7 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
   const [selectedAction, setSelectedAction] = useState<ConnectorAction | null>(null);
   const [pluginName, setPluginName] = useState("");
   const [direction, setDirection] = useState<Direction>("outbound");
+  const [autoInbound, setAutoInbound] = useState(false);
   const [connectionName, setConnectionName] = useState("");
   const [templateText, setTemplateText] = useState("{}");
   const [attachBusy, setAttachBusy] = useState(false);
@@ -163,13 +203,18 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
 
   const load = useCallback(async () => {
     try {
-      const out = await jcall<{ topic: TopicMeta; plugins: Plugin[]; conclusions: Array<{ seq: number; content: string }> }>(
-        "GET",
-        `/api/zhiyu/topics/${encodeURIComponent(roomId)}`,
-      );
+      const out = await jcall<{
+        topic: TopicMeta;
+        plugins: Plugin[];
+        conclusions: Array<{ seq: number; content: string }>;
+        members?: SubscriptionMember[];
+        subscriptions?: TopicSubscription[];
+      }>("GET", `/api/zhiyu/topics/${encodeURIComponent(roomId)}`);
       setTopic(out.topic);
       setPlugins(out.plugins ?? []);
       setConclusions(out.conclusions ?? []);
+      setMembers(out.members ?? []);
+      setSubscriptions(out.subscriptions ?? []);
     } catch (err) {
       setNote({ kind: "err", text: (err as Error).message });
     }
@@ -206,14 +251,23 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
     }
   };
 
-  const chooseAction = async (actionId: string) => {
+  const chooseAction = async (actionId: string, opts: { preset?: boolean; autoInboundPreset?: boolean } = {}) => {
     setPresetBusy(actionId);
     setNote(null);
     try {
       const out = await jcall<{ action: ConnectorAction }>("GET", `/api/zhiyu/connectors/actions/${encodeURIComponent(actionId)}`);
       setSelectedAction(out.action);
-      setPluginName(out.action.service ? `${out.action.service} · ${out.action.id.split(".").pop()}` : out.action.id);
-      setTemplateText(JSON.stringify(prefillTemplate(out.action), null, 2));
+      setAutoInbound(Boolean(opts.autoInboundPreset && out.action.service === "gmail"));
+      if (opts.autoInboundPreset) {
+        setPluginName(t("zhiyu.topics.panel.presetGmailInbound"));
+        setDirection("inbound");
+        setTemplateText("{}");
+      } else {
+        setPluginName(out.action.service ? `${out.action.service} · ${out.action.id.split(".").pop()}` : out.action.id);
+        setTemplateText(JSON.stringify(prefillTemplate(out.action), null, 2));
+        if (opts.preset) setDirection("outbound");
+        else if (autoInbound) setDirection("outbound");
+      }
     } catch (err) {
       setNote({ kind: "err", text: (err as Error).message });
     } finally {
@@ -256,6 +310,17 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
     setAttachBusy(true);
     setNote(null);
     try {
+      const config =
+        autoInbound && selectedAction.service === "gmail"
+          ? {
+              autoInbound: {
+                triggerId: "gmail.on_message_received",
+                triggerConfig: { maxMessagesPerPoll: 20, readStatus: "All" },
+                fetchActionId: selectedAction.id,
+                fetchInputTemplate: { messageId: "{{event.messageId}}" },
+              },
+            }
+          : undefined;
       const out = await jcall<{ plugin: Plugin; inboundToken?: string; inboundUrl?: string }>(
         "POST",
         `/api/zhiyu/topics/${encodeURIComponent(roomId)}/plugins`,
@@ -265,9 +330,11 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
           connectionName: connectionName.trim() || null,
           direction,
           inputTemplate: parsed,
+          ...(config ? { config } : {}),
         },
       );
       setPlugins((prev) => [...prev, out.plugin]);
+      await load();
       if (out.inboundToken && out.inboundUrl) {
         setMintedInbound({ pluginId: out.plugin.id, url: out.inboundUrl, token: out.inboundToken });
       }
@@ -278,6 +345,7 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
       setConnectionName("");
       setTemplateText("{}");
       setDirection("outbound");
+      setAutoInbound(false);
       setNote({ kind: "ok", text: t("zhiyu.topics.panel.attached") });
       window.dispatchEvent(new CustomEvent("zhiyu:topics-changed"));
     } catch (err) {
@@ -293,11 +361,67 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
     try {
       await jcall("POST", `/api/zhiyu/topics/${encodeURIComponent(roomId)}/plugins/${encodeURIComponent(plugin.id)}/run`, {});
       await load();
+      if (runsOpen.includes(plugin.id)) await loadRuns(plugin.id);
       setNote({ kind: "ok", text: t("zhiyu.topics.panel.runOk", { name: plugin.name }) });
       window.dispatchEvent(new CustomEvent("zhiyu:topics-changed"));
     } catch (err) {
       await load();
+      if (runsOpen.includes(plugin.id)) await loadRuns(plugin.id);
       setNote({ kind: "err", text: `${t("zhiyu.topics.panel.runFailed", { name: plugin.name })}: ${(err as Error).message}` });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const loadRuns = async (pluginId: string) => {
+    setRunsByPlugin((prev) => ({ ...prev, [pluginId]: { state: "loading", runs: prev[pluginId]?.runs ?? [] } }));
+    try {
+      const out = await jcall<{ runs: PluginRun[] }>(
+        "GET",
+        `/api/zhiyu/topics/${encodeURIComponent(roomId)}/plugins/${encodeURIComponent(pluginId)}/runs?limit=10`,
+      );
+      setRunsByPlugin((prev) => ({ ...prev, [pluginId]: { state: "ok", runs: out.runs ?? [] } }));
+    } catch (err) {
+      setRunsByPlugin((prev) => ({
+        ...prev,
+        [pluginId]: { state: "err", runs: [], error: (err as Error).message },
+      }));
+    }
+  };
+
+  const toggleRuns = (pluginId: string) => {
+    if (runsOpen.includes(pluginId)) {
+      setRunsOpen((prev) => prev.filter((x) => x !== pluginId));
+      return;
+    }
+    setRunsOpen((prev) => [...prev, pluginId]);
+    void loadRuns(pluginId);
+  };
+
+  const pollPlugin = async (plugin: Plugin) => {
+    setBusy(`poll:${plugin.id}`);
+    setNote(null);
+    try {
+      const out = await jcall<{ fetched?: number; ingested?: number; duplicates?: number }>(
+        "POST",
+        `/api/zhiyu/topics/${encodeURIComponent(roomId)}/plugins/${encodeURIComponent(plugin.id)}/poll`,
+        {},
+      );
+      await load();
+      if (runsOpen.includes(plugin.id)) await loadRuns(plugin.id);
+      setNote({
+        kind: "ok",
+        text: t("zhiyu.topics.panel.pollResult", {
+          fetched: out.fetched ?? 0,
+          ingested: out.ingested ?? 0,
+          duplicates: out.duplicates ?? 0,
+        }),
+      });
+      window.dispatchEvent(new CustomEvent("zhiyu:topics-changed"));
+    } catch (err) {
+      await load();
+      if (runsOpen.includes(plugin.id)) await loadRuns(plugin.id);
+      setNote({ kind: "err", text: `${t("zhiyu.topics.panel.pollFailed")}: ${(err as Error).message}` });
     } finally {
       setBusy(null);
     }
@@ -434,6 +558,15 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
           ) : null}
           <button
             type="button"
+            onClick={() => setSubsOpen((v) => !v)}
+            aria-expanded={subsOpen}
+            className="rounded border border-border bg-background px-2 py-1 text-[11px] text-foreground hover:bg-muted"
+            data-testid="zhiyu-topic-subs-toggle"
+          >
+            {t("zhiyu.topics.panel.subscriptions", { n: subscriptions.length })}
+          </button>
+          <button
+            type="button"
             onClick={() => setPanelOpen((v) => !v)}
             aria-expanded={panelOpen}
             className="rounded border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground hover:bg-muted"
@@ -486,6 +619,14 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
                     <span className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">
                       {t(`zhiyu.topics.direction.${plugin.direction}`)}
                     </span>
+                    {plugin.config?.autoInbound?.triggerId ? (
+                      <span
+                        className="rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary"
+                        data-testid={`zhiyu-plugin-auto-badge-${plugin.id}`}
+                      >
+                        {t("zhiyu.topics.panel.autoInbound")} · {plugin.config.autoInbound.triggerId}
+                      </span>
+                    ) : null}
                     {plugin.connectionName ? (
                       <span className="text-[10px] text-muted-foreground">
                         {t("zhiyu.topics.panel.connectionLabel", { name: plugin.connectionName })}
@@ -531,6 +672,50 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
                   ) : plugin.hasInboundToken ? (
                     <p className="mt-1 text-[10px] text-muted-foreground">{t("zhiyu.topics.panel.inboundConfigured")}</p>
                   ) : null}
+                  <div className="mt-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleRuns(plugin.id)}
+                      aria-expanded={runsOpen.includes(plugin.id)}
+                      className="inline-flex min-h-7 items-center rounded border border-border px-2 py-1 text-[10px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                      data-testid={`zhiyu-plugin-runs-toggle-${plugin.id}`}
+                    >
+                      {runsOpen.includes(plugin.id) ? t("zhiyu.topics.panel.runsHide") : t("zhiyu.topics.panel.runs")}
+                    </button>
+                  </div>
+                  {runsOpen.includes(plugin.id) ? (
+                    <div className="mt-1.5 rounded border border-border/70 bg-muted/20 p-2" data-testid={`zhiyu-plugin-runs-${plugin.id}`}>
+                      {runsByPlugin[plugin.id]?.state === "loading" ? (
+                        <p className="text-[10px] text-muted-foreground">{t("zhiyu.topics.panel.runsLoading")}</p>
+                      ) : runsByPlugin[plugin.id]?.state === "err" ? (
+                        <p className="break-words text-[10px] text-status-failed">{runsByPlugin[plugin.id]?.error}</p>
+                      ) : (runsByPlugin[plugin.id]?.runs?.length ?? 0) === 0 ? (
+                        <p className="text-[10px] text-muted-foreground">{t("zhiyu.topics.panel.runsEmpty")}</p>
+                      ) : (
+                        <ul className="space-y-1">
+                          {(runsByPlugin[plugin.id]?.runs ?? []).map((run) => (
+                            <li key={run.id} className="rounded bg-background px-1.5 py-1 text-[10px]" data-testid={`zhiyu-run-${run.id}`}>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className={`rounded px-1 py-0.5 ${
+                                    run.status === "ok" ? "bg-status-running/15 text-status-running" : "bg-status-failed/10 text-status-failed"
+                                  }`}
+                                >
+                                  {run.status === "ok" ? t("zhiyu.topics.panel.runStatusOk") : t("zhiyu.topics.panel.runStatusFailed")}
+                                </span>
+                                <span className="text-muted-foreground">{t(`zhiyu.topics.direction.${run.direction}`)}</span>
+                                {run.seq ? <span className="text-muted-foreground">seq {run.seq}</span> : null}
+                                <span className="ml-auto text-muted-foreground">{new Date(run.createdAt).toLocaleString()}</span>
+                              </div>
+                              {runDetail(run) ? (
+                                <p className={`mt-0.5 break-all ${run.error ? "text-status-failed" : "text-muted-foreground"}`}>{runDetail(run)}</p>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ) : null}
                   {isOwner ? (
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       {plugin.direction !== "inbound" ? (
@@ -542,6 +727,17 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
                           data-testid={`zhiyu-plugin-run-${plugin.id}`}
                         >
                           {busy === `run:${plugin.id}` ? t("zhiyu.topics.panel.running") : t("zhiyu.topics.panel.run")}
+                        </button>
+                      ) : null}
+                      {plugin.config?.autoInbound?.triggerId && plugin.direction !== "outbound" ? (
+                        <button
+                          type="button"
+                          disabled={busy !== null || !plugin.enabled}
+                          onClick={() => void pollPlugin(plugin)}
+                          className="inline-flex min-h-7 items-center rounded border border-primary/50 bg-primary/5 px-2 py-1 text-[11px] text-primary hover:bg-primary/10 disabled:opacity-50"
+                          data-testid={`zhiyu-plugin-poll-${plugin.id}`}
+                        >
+                          {busy === `poll:${plugin.id}` ? t("zhiyu.topics.panel.polling") : t("zhiyu.topics.panel.pollNow")}
                         </button>
                       ) : null}
                       <button
@@ -586,9 +782,9 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
                     key={preset.id}
                     type="button"
                     disabled={presetBusy !== null}
-                    onClick={() => void chooseAction(preset.id)}
+                    onClick={() => void chooseAction(preset.id, { preset: true })}
                     className={`rounded border px-2 py-1 text-[11px] disabled:opacity-50 ${
-                      selectedAction?.id === preset.id
+                      selectedAction?.id === preset.id && !autoInbound
                         ? "border-primary bg-primary/10 text-primary"
                         : "border-border text-foreground hover:bg-muted"
                     }`}
@@ -597,6 +793,19 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
                     {presetBusy === preset.id ? "…" : t(`zhiyu.topics.panel.${preset.key}`)}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  disabled={presetBusy !== null}
+                  onClick={() => void chooseAction(GMAIL_INBOUND_PRESET.id, { preset: true, autoInboundPreset: true })}
+                  className={`rounded border px-2 py-1 text-[11px] disabled:opacity-50 ${
+                    selectedAction?.id === GMAIL_INBOUND_PRESET.id && autoInbound
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border text-foreground hover:bg-muted"
+                  }`}
+                  data-testid={`zhiyu-plugin-preset-${GMAIL_INBOUND_PRESET.id}`}
+                >
+                  {presetBusy === GMAIL_INBOUND_PRESET.id ? "…" : t(`zhiyu.topics.panel.${GMAIL_INBOUND_PRESET.key}`)}
+                </button>
               </div>
               <div className="flex gap-1.5">
                 <input
@@ -646,7 +855,10 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
                     <code className="rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">{selectedAction.id}</code>
                     <button
                       type="button"
-                      onClick={() => setSelectedAction(null)}
+                      onClick={() => {
+                        setSelectedAction(null);
+                        setAutoInbound(false);
+                      }}
                       className="ml-auto text-[10px] text-muted-foreground underline"
                     >
                       {t("zhiyu.topics.panel.clear")}
@@ -654,6 +866,14 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
                   </div>
                   {selectedAction.description ? (
                     <p className="text-[11px] text-muted-foreground">{selectedAction.description}</p>
+                  ) : null}
+                  {autoInbound ? (
+                    <p
+                      className="rounded border border-primary/30 bg-primary/5 px-2 py-1 text-[11px] text-primary"
+                      data-testid="zhiyu-plugin-auto-inbound-hint"
+                    >
+                      {t("zhiyu.topics.panel.autoInboundHint")}
+                    </p>
                   ) : null}
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <label className="block space-y-1">
@@ -669,7 +889,11 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
                       <span className="text-[11px] text-muted-foreground">{t("zhiyu.topics.panel.directionLabel")}</span>
                       <select
                         value={direction}
-                        onChange={(e) => setDirection(e.target.value as Direction)}
+                        onChange={(e) => {
+                          const next = e.target.value as Direction;
+                          setDirection(next);
+                          if (next === "outbound") setAutoInbound(false);
+                        }}
                         className="h-8 w-full rounded border border-border bg-card px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         data-testid="zhiyu-plugin-direction"
                       >
@@ -721,6 +945,17 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
           ) : null}
         </div>
       ) : null}
+
+      {subsOpen ? (
+        <TopicSubscriptionsPanel
+          roomId={roomId}
+          isOwner={isOwner}
+          members={members}
+          subscriptions={subscriptions}
+          onReload={load}
+          onNote={setNote}
+        />
+      ) : null}
       <ConfirmDialog
         open={deleteTarget !== null}
         title={t("zhiyu.topics.panel.delete")}
@@ -740,6 +975,8 @@ export function TopicPanel({ roomId, isOwner, refreshKey = 0 }: { roomId: string
         }}
         onCancel={() => setDeleteTarget(null)}
         pendingLabel={t("zhiyu.topics.panel.delete")}
+        // facet-components 1.1.0 ConfirmDialog popup has z-index:auto below its z-70 overlay.
+        style={{ zIndex: 80 }}
         testId="zhiyu-plugin-delete-confirm"
       />
     </div>

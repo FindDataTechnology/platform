@@ -5521,7 +5521,7 @@
       "create": "New topic",
       "createTitle": "New topic or issue",
       "createHint": "Topics never close on idle; after creating one you can post, pin conclusions and attach plugins inside the room.",
-      "searchPlaceholder": "Search title, tags, refs or owner",
+      "searchPlaceholder": "Search title, tags, message text or conclusions",
       "filter": {
         "all": "All",
         "open": "Open",
@@ -5564,7 +5564,18 @@
         "inbound": "Inbound",
         "both": "Both"
       },
-      "badgeConclusion": "Conclusion",
+            "adoptConclusion": "Adopt as conclusion",
+      "adoptingConclusion": "Adopting…",
+      "suggestedConclusion": "Agent suggested a conclusion",
+      "match": {
+        "pinned": "Matched pinned conclusion",
+        "kind": {
+          "human": "Message match",
+          "agent": "Agent message match"
+        },
+        "meta": "seq {{seq}} · {{count}} matches"
+      },
+"badgeConclusion": "Conclusion",
       "badgeImportant": "Important",
       "pin": "Pin as conclusion",
       "unpin": "Unpin conclusion",
@@ -5629,7 +5640,65 @@
         "templateInvalid": "Template is not valid JSON",
         "templateObject": "Template must be a JSON object",
         "runOk": "{{name}} ran",
-        "runFailed": "{{name}} failed"
+        "runFailed": "{{name}} failed",
+        "subscriptions": "Agent subscriptions ({{n}})",
+        "runs": "Run history",
+        "runsHide": "Hide run history",
+        "runsLoading": "Loading…",
+        "runsEmpty": "No runs yet",
+        "runStatusOk": "ok",
+        "runStatusFailed": "failed",
+        "autoInbound": "Auto-inbound",
+        "autoInboundHint": "Polls Gmail for new messages and writes them into this topic. Bind a Gmail account in the connector console first.",
+        "pollNow": "Fetch mail now",
+        "polling": "Fetching…",
+        "pollResult": "Fetched: {{fetched}} events, {{ingested}} new, {{duplicates}} duplicates",
+        "pollFailed": "Poll failed",
+        "presetGmailInbound": "Gmail auto-inbound",
+        "subs": {
+          "title": "Agent subscriptions",
+          "hint": "New messages are handed to the subscribed agent as system directives: triage handles each message, digest batches by count or time. Output stays in this topic timeline as an agent message.",
+          "empty": "No agent subscriptions yet. Invite an agent seat into this topic first, then create one.",
+          "add": "New subscription",
+          "created": "Subscription created",
+          "create": "Create subscription",
+          "creating": "Creating…",
+          "running": "Running…",
+          "run": "Run now",
+          "runOk": "{{name}} finished (seq {{from}}–{{to}})",
+          "noNewMessages": "No new messages to process",
+          "deleteConfirm": "Delete subscription “{{name}}”?",
+          "target": "Agent: {{name}}",
+          "targetLabel": "Subscribed agent",
+          "modeLabel": "Mode",
+          "nameLabel": "Subscription name (optional)",
+          "namePlaceholder": "e.g. Mail triage",
+          "sourcesLabel": "Sources: {{sources}}",
+                    "keywordsLabel": "Watch keywords (optional, comma or newline separated)",
+          "keywordsPlaceholder": "e.g. contract, legal, payment",
+          "keywords": "Keywords: {{keywords}}",
+"sources": "Message sources",
+          "source": {
+            "human": "Human messages",
+            "agent": "Agent messages",
+            "inbound": "Connector inbound"
+          },
+          "mode": {
+            "triage": "Per-message triage",
+            "digest": "Batched digest"
+          },
+          "cursor": "Handled through seq {{seq}}",
+          "batchSummary": "Every {{batch}} messages or {{window}} minutes",
+          "statusOk": "Last run ok",
+          "statusFailed": "Last run failed",
+          "statusNever": "Not run yet",
+          "batchLabel": "Batch size",
+          "windowLabel": "Window seconds",
+          "instructionsLabel": "Extra instructions (optional)",
+          "instructionsPlaceholder": "e.g. Focus on contract risk; start conclusions with “Suggested conclusion:”",
+          "noAgent": "No active agent seat in this topic. Invite an agent into the room first.",
+          "sourcesRequired": "Select at least one message source"
+        }
       },
       "pageTitle": "Zhiyu · Topics"
     }

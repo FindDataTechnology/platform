@@ -5521,7 +5521,7 @@
       "create": "Nuevo tema",
       "createTitle": "Nuevo tema o asunto",
       "createHint": "Los temas no se cierran por inactividad; tras crearlo puedes publicar, fijar conclusiones y añadir plugins.",
-      "searchPlaceholder": "Buscar título, etiquetas, referencias o responsable",
+      "searchPlaceholder": "Buscar título, etiquetas, texto de mensajes o conclusiones",
       "filter": {
         "all": "Todos",
         "open": "Abiertos",
@@ -5564,7 +5564,18 @@
         "inbound": "Entrada",
         "both": "Ambos"
       },
-      "badgeConclusion": "Conclusión",
+            "adoptConclusion": "Adoptar como conclusión",
+      "adoptingConclusion": "Adoptando…",
+      "suggestedConclusion": "El agente propuso una conclusión",
+      "match": {
+        "pinned": "Coincide con conclusión fijada",
+        "kind": {
+          "human": "Coincide con mensaje",
+          "agent": "Coincide con mensaje del agente"
+        },
+        "meta": "seq {{seq}} · {{count}} coincidencias"
+      },
+"badgeConclusion": "Conclusión",
       "badgeImportant": "Importante",
       "pin": "Fijar como conclusión",
       "unpin": "Desfijar conclusión",
@@ -5629,7 +5640,65 @@
         "templateInvalid": "La plantilla no es JSON válido",
         "templateObject": "La plantilla debe ser un objeto JSON",
         "runOk": "{{name}} se ejecutó",
-        "runFailed": "{{name}} falló"
+        "runFailed": "{{name}} falló",
+        "subscriptions": "Suscripciones de agentes ({{n}})",
+        "runs": "Historial de ejecuciones",
+        "runsHide": "Ocultar historial",
+        "runsLoading": "Cargando…",
+        "runsEmpty": "Aún no hay ejecuciones",
+        "runStatusOk": "ok",
+        "runStatusFailed": "falló",
+        "autoInbound": "Entrada automática",
+        "autoInboundHint": "Consulta Gmail en busca de correos nuevos y los escribe en este tema. Primero vincula una cuenta de Gmail en la consola del conector.",
+        "pollNow": "Buscar correo",
+        "polling": "Buscando…",
+        "pollResult": "Consulta completada: {{fetched}} eventos, {{ingested}} nuevos, {{duplicates}} duplicados",
+        "pollFailed": "Falló la consulta",
+        "presetGmailInbound": "Gmail entrada automática",
+        "subs": {
+          "title": "Suscripciones de agentes",
+          "hint": "Los mensajes nuevos se entregan al agente suscrito como directivas del sistema: el triaje procesa cada mensaje y el resumen agrupa por cantidad o tiempo. El resultado queda como mensaje del agente en el tema.",
+          "empty": "Aún no hay suscripciones de agentes. Invita primero un agente al tema y luego crea una.",
+          "add": "Nueva suscripción",
+          "created": "Suscripción creada",
+          "create": "Crear suscripción",
+          "creating": "Creando…",
+          "running": "Ejecutando…",
+          "run": "Ejecutar ahora",
+          "runOk": "{{name}} terminó (seq {{from}}–{{to}})",
+          "noNewMessages": "No hay mensajes nuevos por procesar",
+          "deleteConfirm": "¿Eliminar la suscripción «{{name}}»?",
+          "target": "Agente: {{name}}",
+          "targetLabel": "Agente suscrito",
+          "modeLabel": "Modo",
+          "nameLabel": "Nombre de la suscripción (opcional)",
+          "namePlaceholder": "p. ej. Triaje de correo",
+          "sourcesLabel": "Fuentes: {{sources}}",
+                    "keywordsLabel": "Palabras clave (opcional, separadas por coma o salto de línea)",
+          "keywordsPlaceholder": "p. ej. contrato, legal, pago",
+          "keywords": "Palabras clave: {{keywords}}",
+"sources": "Fuentes de mensajes",
+          "source": {
+            "human": "Mensajes humanos",
+            "agent": "Mensajes de agentes",
+            "inbound": "Entrada del conector"
+          },
+          "mode": {
+            "triage": "Triaje por mensaje",
+            "digest": "Resumen por lotes"
+          },
+          "cursor": "Procesado hasta seq {{seq}}",
+          "batchSummary": "Cada {{batch}} mensajes o {{window}} minutos",
+          "statusOk": "Última ejecución correcta",
+          "statusFailed": "Última ejecución falló",
+          "statusNever": "Sin ejecutar",
+          "batchLabel": "Tamaño del lote",
+          "windowLabel": "Ventana (segundos)",
+          "instructionsLabel": "Instrucciones extra (opcional)",
+          "instructionsPlaceholder": "p. ej. Céntrate en riesgo contractual; usa «Conclusión sugerida:»",
+          "noAgent": "No hay asientos de agente activos en este tema. Invita primero un agente a la sala.",
+          "sourcesRequired": "Selecciona al menos una fuente de mensajes"
+        }
       },
       "pageTitle": "Zhiyu · Temas"
     }

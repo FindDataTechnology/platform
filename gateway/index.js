@@ -19,6 +19,7 @@ import path from "node:path";
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { verifyEmbedToken } from "../server/session.js";
+import { healthIdentity } from "../server/logto-auth.js";
 import { meetingCapability } from "../server/meeting-capability.js";
 import { applySpaHeaders, SHELL_CACHE_CONTROL } from "../lib/spa-static-headers.js";
 import { kernelSummary } from "../lib/substrate-kernel.js";
@@ -650,6 +651,14 @@ app.get("/healthz", async (_req, res) => {
     ...(unwakeable ? { unwakeable } : {}),
     ...(lane ? { browserLane: { reachable: lane.reachable, url: lane.url } } : {}),
   });
+});
+
+// Application health for edge/monitors: same shape and identity slice as the
+// cell's own /api/health (server.js), answered here before the catch-all auth
+// gate because unauthenticated probes must distinguish "platform dead" from
+// "login/IdP degraded" without a session cookie.
+app.get("/api/health", (_req, res) => {
+  res.status(200).json({ ok: true, ...healthIdentity(logtoAuth) });
 });
 
 // ── /readyz: readiness that can actually see the queue ────────────────────

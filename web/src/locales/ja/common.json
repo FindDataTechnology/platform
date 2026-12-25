@@ -5521,7 +5521,7 @@
       "create": "トピックを作成",
       "createTitle": "トピック/課題を作成",
       "createHint": "トピックはアイドルで自動終了しません。作成後はルーム内で投稿・結論のピン留め・プラグイン追加ができます。",
-      "searchPlaceholder": "タイトル・タグ・参照・担当者を検索",
+      "searchPlaceholder": "タイトル・タグ・メッセージ本文・結論を検索",
       "filter": {
         "all": "すべて",
         "open": "進行中",
@@ -5564,7 +5564,18 @@
         "inbound": "受信",
         "both": "双方向"
       },
-      "badgeConclusion": "結論",
+            "adoptConclusion": "結論として採用",
+      "adoptingConclusion": "採用中…",
+      "suggestedConclusion": "エージェントが結論を提案しています",
+      "match": {
+        "pinned": "ピン留めされた結論が一致",
+        "kind": {
+          "human": "メッセージが一致",
+          "agent": "エージェントのメッセージが一致"
+        },
+        "meta": "seq {{seq}} · {{count}} 件一致"
+      },
+"badgeConclusion": "結論",
       "badgeImportant": "重要",
       "pin": "結論としてピン留め",
       "unpin": "結論を解除",
@@ -5629,7 +5640,65 @@
         "templateInvalid": "テンプレートが有効な JSON ではありません",
         "templateObject": "テンプレートは JSON オブジェクトである必要があります",
         "runOk": "{{name}} を実行しました",
-        "runFailed": "{{name}} の実行に失敗しました"
+        "runFailed": "{{name}} の実行に失敗しました",
+        "subscriptions": "エージェント購読 ({{n}})",
+        "runs": "実行履歴",
+        "runsHide": "実行履歴を閉じる",
+        "runsLoading": "読み込み中…",
+        "runsEmpty": "実行履歴はまだありません",
+        "runStatusOk": "成功",
+        "runStatusFailed": "失敗",
+        "autoInbound": "自動受信",
+        "autoInboundHint": "作成後、Gmail の新着メールを自動でポーリングしてこの話題に書き込みます。先にコネクタコンソールで Gmail アカウントを連携してください。",
+        "pollNow": "新着メールを取得",
+        "polling": "取得中…",
+        "pollResult": "取得完了：イベント {{fetched}} 件、新規 {{ingested}} 件、重複 {{duplicates}} 件",
+        "pollFailed": "取得に失敗しました",
+        "presetGmailInbound": "Gmail 自動受信",
+        "subs": {
+          "title": "エージェント購読",
+          "hint": "新しいメッセージはシステム指令として購読エージェントに渡されます。トリアージは 1 件ずつ、ダイジェストは件数または時間でまとめて処理し、結果はエージェントのメッセージとして話題のタイムラインに残ります。",
+          "empty": "エージェント購読はまだありません。先にこの話題へエージェントを招待してから購読を作成してください。",
+          "add": "購読を追加",
+          "created": "購読を作成しました",
+          "create": "購読を作成",
+          "creating": "作成中…",
+          "running": "実行中…",
+          "run": "今すぐ実行",
+          "runOk": "{{name}} が完了しました（seq {{from}}–{{to}}）",
+          "noNewMessages": "処理する新着メッセージはありません",
+          "deleteConfirm": "購読「{{name}}」を削除しますか？",
+          "target": "購読エージェント：{{name}}",
+          "targetLabel": "購読エージェント",
+          "modeLabel": "処理モード",
+          "nameLabel": "購読名（任意）",
+          "namePlaceholder": "例：メールトリアージ",
+          "sourcesLabel": "メッセージの出どころ：{{sources}}",
+                    "keywordsLabel": "注目キーワード（任意、カンマまたは改行区切り）",
+          "keywordsPlaceholder": "例：契約, 法務, 支払い",
+          "keywords": "注目キーワード：{{keywords}}",
+"sources": "メッセージの出どころ",
+          "source": {
+            "human": "人のメッセージ",
+            "agent": "エージェントのメッセージ",
+            "inbound": "コネクタ受信"
+          },
+          "mode": {
+            "triage": "1 件ずつトリアージ",
+            "digest": "まとめて要約"
+          },
+          "cursor": "seq {{seq}} まで処理済み",
+          "batchSummary": "{{batch}} 件または {{window}} 分ごとに集約",
+          "statusOk": "直近の実行は成功",
+          "statusFailed": "直近の実行は失敗",
+          "statusNever": "未実行",
+          "batchLabel": "集約件数",
+          "windowLabel": "待機秒数",
+          "instructionsLabel": "追加指示（任意）",
+          "instructionsPlaceholder": "例：契約リスクのみに注目し、結論は「推奨結論：」で始める",
+          "noAgent": "この話題に在席中のエージェントがいません。先にルームへエージェントを招待してください。",
+          "sourcesRequired": "メッセージの来源を 1 つ以上選択してください"
+        }
       },
       "pageTitle": "智語 · トピック"
     }

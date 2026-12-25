@@ -96,6 +96,21 @@ async function jcall<T>(method: string, path: string, body?: unknown): Promise<T
   return data as T;
 }
 
+// A subscribed agent is instructed to lead its reply with 「建议结论：」 (see
+// buildSubscriptionDirective). Detect that line so the owner gets a one-click
+// "adopt as conclusion" action; tolerates Markdown bold/bullets and full-width
+// or half-width colons.
+export function extractSuggestedConclusion(content: string): string | null {
+  const text = String(content ?? "").replace(/\r\n/g, "\n");
+  const match = text.match(/建议结论(?:\*{1,2}|_{1,2}|`)?\s*[】\]]?\s*[：:]\s*([^\n]+)/);
+  if (!match) return null;
+  const line = String(match[1] ?? "")
+    .replace(/^[\s*_`>\-[\]()]+/, "")
+    .replace(/[*_`]+\s*$/, "")
+    .trim();
+  return line ? line.slice(0, 300) : null;
+}
+
 // Non-chat rows (event AND system) share one catalog with the visitor page —
 // see lib/zhiyu-events.ts for why keeping two lists silently leaked a raw
 // i18n key into a production room.
@@ -136,6 +151,7 @@ export function ZhiyuRoomPage() {
   // Room→team decision bridge: which rows are already submitted, and which is
   // in flight. Keyed by message seq (the same key the endpoint uses).
   const [decisionBusy, setDecisionBusy] = useState<number | null>(null);
+  const [adoptBusy, setAdoptBusy] = useState<number | null>(null);
   const [promoted, setPromoted] = useState<Record<number, string>>({});
   const autoSeenRef = useRef<number>(0);
   const voiceOnRef = useRef(voiceOn);
@@ -543,6 +559,36 @@ export function ZhiyuRoomPage() {
       setError(null);
     } catch (err) {
       setError((err as Error).message);
+    }
+  };
+
+  const adoptConclusion = async (row: StreamRow) => {
+    setAdoptBusy(row.seq);
+    try {
+      const out = await jcall<{ message: StreamRow }>(
+        "POST",
+        `/api/zhiyu/topics/${roomId}/messages/${row.seq}/pin`,
+        { pinned: true, kind: "conclusion" },
+      );
+      setRows((prev) =>
+        prev.map((r) =>
+          r.seq === row.seq
+            ? {
+                ...r,
+                pinned: out.message.pinned,
+                pinKind: out.message.pinKind,
+                pinnedAt: out.message.pinnedAt,
+                pinnedBy: out.message.pinnedBy,
+              }
+            : r,
+        ),
+      );
+      setTopicVersion((v) => v + 1);
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setAdoptBusy(null);
     }
   };
 
@@ -1109,6 +1155,21 @@ export function ZhiyuRoomPage() {
                           {decisionBusy === row.seq ? t("zhiyu.room.decisionSubmitting") : t("zhiyu.room.toDecision")}
                         </Button>
                       ) : null}
+                    </div>
+                  ) : null}
+                  {isTopic && isOwner && row.kind === "agent" && extractSuggestedConclusion(row.content) && !(row.pinned && row.pinKind === "conclusion") ? (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2" data-testid={`zy-suggested-conclusion-${row.seq}`}>
+                      <button
+                        type="button"
+                        data-testid={`zy-adopt-conclusion-${row.seq}`}
+                        data-state={adoptBusy === row.seq ? "loading" : "idle"}
+                        disabled={adoptBusy !== null}
+                        onClick={() => void adoptConclusion(row)}
+                        className="inline-flex min-h-7 items-center rounded-md border border-primary/40 bg-primary/10 px-2 py-1 text-xs font-medium text-primary hover:bg-primary/15 disabled:opacity-50"
+                      >
+                        {adoptBusy === row.seq ? t("zhiyu.topics.adoptingConclusion") : t("zhiyu.topics.adoptConclusion")}
+                      </button>
+                      <span className="text-[11px] text-muted-foreground">{t("zhiyu.topics.suggestedConclusion")}</span>
                     </div>
                   ) : null}
                   {isTopic && isOwner && (row.kind === "human" || row.kind === "agent") && String(row.content ?? "").trim() ? (

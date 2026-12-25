@@ -2281,8 +2281,8 @@
         "url": "https://qicai.finddatatech.cloud/"
       },
       "access": "none",
-      "intro": "教育不缺内容，缺可信来源：每条素材带许可层、可回访来源与采集时间。人可在网页检索与订阅；智能体经匿名只读 MCP 取同一份记录。商业平台只存元数据与外链，不取正文。",
-      "intro_en": "Education does not lack content; it lacks trustworthy sources. Every item carries a license tier, a re-checkable source and an ingestion time. People search and subscribe on the web; agents get the same records through the anonymous read-only MCP. Commercial platforms are catalogued as metadata plus external link only — no body text is taken.",
+      "intro": "教育不缺内容，缺可信来源：每条素材带许可层、可回访来源与采集时间。先做「目录」——人可在网页检索与订阅，智能体经匿名只读 MCP 取同一份记录；再由目录长出教学能力：启材 · 备课套件从许可目录取料备课、生成互动课堂、按学习者掌握度评测。商业平台只存元数据与外链，不取正文。",
+      "intro_en": "Education does not lack content; it lacks trustworthy sources. Every item carries a license tier, a re-checkable source and an ingestion time. The catalog comes first: people search and subscribe on the web, agents read the same records through the anonymous read-only MCP. Teaching capabilities grow out of it: the Qicai lesson-prep pack pulls licensed materials for lesson planning, generates interactive classrooms and evaluates learner mastery. Commercial platforms are catalogued as metadata plus external link only — no body text is taken.",
       "state": "surface-only",
       "externalLinkAllowed": false,
       "dossier": {
@@ -2298,8 +2298,8 @@
             "en": "People search and subscribe on the web; agents read the same records via the anonymous read-only MCP"
           },
           {
-            "zh": "商业平台只存元数据与外链，不取正文",
-            "en": "Commercial platforms are catalogued as metadata plus external link, with no body text taken"
+            "zh": "在目录之上长出教学能力：用启材 · 备课套件取料备课、生成互动课堂、按学习者掌握度评测",
+            "en": "Teaching capabilities grow out of the catalog: the Qicai lesson-prep pack plans lessons from licensed materials, runs interactive classrooms and evaluates learner mastery"
           }
         ],
         "quickstart": "在启材检索「初中物理」的许可素材，给出来源与许可层。",
@@ -2341,19 +2341,31 @@
           }
         ],
         "included": {
-          "packs": [],
-          "skills": [],
-          "mcp": [
-            "edu_search",
-            "edu_item_detail",
-            "edu_overview"
+          "packs": [
+            "启材 · 备课套件"
           ],
-          "tools": 3
+          "skills": [
+            "edu-lesson-plan",
+            "edu-quiz-rubric",
+            "edu-license-audit",
+            "edu-classroom",
+            "edu-tutor"
+          ],
+          "mcp": [
+            "edu-catalog",
+            "edu-classroom",
+            "edu-learning"
+          ],
+          "tools": null
         },
         "boundaries": [
           {
             "zh": "商业平台只存元数据与外链，不取正文",
             "en": "Commercial platforms are metadata plus external link only, no body text"
+          },
+          {
+            "zh": "无独立学生端界面与身份来源；学习者模型为合成学习者，非真人",
+            "en": "No standalone student-facing UI or identity source; the learner model is a synthetic learner, not a real person"
           },
           {
             "zh": "能力边界以实际返回与凭据为准",
@@ -2374,8 +2386,8 @@
             "a_en": "Depends on the channel; the entry is hidden without credentials"
           }
         ],
-        "distinct": "唯一每条素材带许可层、可回访来源与采集时间、且人与智能体共用同一份记录（网页检索+匿名只读 MCP）的教育素材目录。",
-        "distinct_en": "The only education material catalog where every item carries a license tier, re-checkable source and ingestion time, and both people and agents read the same records (web search + anonymous read-only MCP).",
+        "distinct": "唯一每条素材带许可层、可回访来源与采集时间、人与智能体共用同一份记录，并在目录之上长出备课、互动课堂与学习评测能力的教育素材目录。",
+        "distinct_en": "The only education material catalog where every item carries a license tier, re-checkable source and ingestion time, people and agents read the same records, and teaching — lesson prep, interactive classroom and learning evaluation — grows out of the catalog.",
         "solves": [
           {
             "step": {
@@ -2393,8 +2405,8 @@
               "en": "Commercial platform full text scraped; copyright risk uncontrolled"
             },
             "evidence": {
-              "zh": "商业平台仅存元数据与外链，不取正文（domain-catalog.json education outcomes[2]: 商业平台只存元数据与外链，不取正文）",
-              "en": "Commercial platforms stored as metadata plus external link only, no body text taken (domain-catalog.json education outcomes[2]: commercial platforms metadata plus external link only)"
+              "zh": "商业平台仅存元数据与外链，不取正文（domain-catalog.json education boundaries[0]: 商业平台只存元数据与外链，不取正文）",
+              "en": "Commercial platforms stored as metadata plus external link only, no body text taken (domain-catalog.json education boundaries[0]: commercial platforms metadata plus external link only)"
             }
           },
           {
@@ -2403,8 +2415,8 @@
               "en": "People searching web and agents calling API see different records"
             },
             "evidence": {
-              "zh": "网页检索与匿名只读 MCP 共用同一后端表，同一素材 license_tier/source_url/ingested_at 完全一致（edu_search/edu_item_detail/edu_overview MCP 工具列表可核）",
-              "en": "Web search and anonymous read-only MCP share same backend table; same item's license_tier/source_url/ingested_at identical (edu_search/edu_item_detail/edu_overview MCP tool list verifiable)"
+              "zh": "网页检索与匿名只读 MCP 共用同一后端表，同一素材 license_tier/source_url/ingested_at 完全一致（edu_search/edu_item_detail/edu_overview MCP 工具列表可核；「启材 · 备课套件」的 5 个 skill 与 edu-classroom/edu-learning MCP 建在同一份目录上）",
+              "en": "Web search and anonymous read-only MCP share same backend table; same item's license_tier/source_url/ingested_at identical (edu_search/edu_item_detail/edu_overview MCP tool list verifiable; the Qicai lesson-prep pack's 5 skills and the edu-classroom/edu-learning MCP are built on the same catalog)"
             }
           }
         ],
@@ -2474,14 +2486,14 @@
         },
         "channel_evidence": {
           "product": {
-            "verified_at": "2026-11-30",
-            "evidence": "product: qicai.finddatatech.cloud 200（2026-11-30）"
+            "verified_at": "2026-12-25",
+            "evidence": "product: qicai.finddatatech.cloud 200（2026-12-25 重验）"
           }
         }
       },
       "status": {
         "kind": "available",
-        "last_verified": "2026-11-30",
+        "last_verified": "2026-12-25",
         "time_to_try_sec": 0
       },
       "evidence": {
@@ -2493,15 +2505,27 @@
         "fresh": true
       },
       "backing": {
-        "kind": "none",
-        "packs": [],
+        "kind": "pack",
+        "packs": [
+          "启材 · 备课套件"
+        ],
         "recipe": null
       },
       "faces": [
         {
           "kind": "product",
           "url": "https://qicai.finddatatech.cloud/",
-          "verified_at": "2026-11-30"
+          "verified_at": "2026-12-25"
+        },
+        {
+          "kind": "gateway_mcp",
+          "url": "https://mcp.finddatatech.cloud/edu-catalog/mcp",
+          "verified_at": "2026-12-25"
+        },
+        {
+          "kind": "facet_pack",
+          "url": "https://facet.finddatatech.cloud/#/packs/FOiQib_-akGSs2Z7A6ptSQ",
+          "verified_at": "2026-12-25"
         }
       ],
       "distinct": {
@@ -4457,15 +4481,15 @@
       "line": "wire",
       "tagline": "统一的数据系列、告警与看板入口",
       "tagline_en": "Unified access to data series, alerts and dashboards",
-      "description": "提供 fd-daas-mcp 网关 MCP 面，支持 alerts_list_series 等只读工具，数据源覆盖 A 股、宏观、另类数据。",
-      "description_en": "Exposes fd-daas-mcp gateway MCP face with read-only tools like alerts_list_series, covering A-share, macro and alternative data.",
       "faces": [
         {
           "kind": "mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-daas-mcp/",
-          "verified_at": "2026-12-03"
+          "url": "https://mcp.finddatatech.cloud/fd-daas-mcp/mcp",
+          "verified_at": "2026-12-25"
         }
       ],
+      "description": "提供 fd-daas-mcp 网关 MCP 面，支持 alerts_list_series 等只读工具，数据源覆盖 A 股、宏观、另类数据。",
+      "description_en": "Exposes fd-daas-mcp gateway MCP face with read-only tools like alerts_list_series, covering A-share, macro and alternative data.",
       "used_by": [
         "investment-research"
       ]
@@ -4477,20 +4501,20 @@
       "line": "wire",
       "tagline": "可落地的模拟盘下单与 52 个确定性量化工具",
       "tagline_en": "Runnable paper trading and 52 deterministic quant tools",
-      "description": "fd-paper-trading 提供模拟下单、成交、持仓；fd-quant 暴露 52 个确定性计算工具（compute_sma 等），结果带计算证据。",
-      "description_en": "fd-paper-trading provides paper order, fill, position; fd-quant exposes 52 deterministic compute tools with evidence.",
       "faces": [
         {
           "kind": "site",
           "url": "https://facet.finddatatech.cloud/#/packs/DydB2cal-M9l91IMJYHshA",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-12-25"
         },
         {
           "kind": "mcp",
           "url": "https://mcp.finddatatech.cloud/virtual/quant/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-12-25"
         }
       ],
+      "description": "fd-paper-trading 提供模拟下单、成交、持仓；fd-quant 暴露 52 个确定性计算工具（compute_sma 等），结果带计算证据。",
+      "description_en": "fd-paper-trading provides paper order, fill, position; fd-quant exposes 52 deterministic compute tools with evidence.",
       "used_by": [
         "securities-trading"
       ]
@@ -4502,20 +4526,20 @@
       "line": "lex",
       "tagline": "按文书口径检索条文、决定书、指导案例，结果带 provenance",
       "tagline_en": "Retrieve statutes, decisions, guiding cases by document caliber with provenance",
-      "description": "fd-legal-search-mcp 只读 law_search 工具；fd-text-core 与 fd-lex 提供检索预设与网页入口。",
-      "description_en": "fd-legal-search-mcp read-only law_search tool; fd-text-core and fd-lex provide retrieval presets and web entry.",
       "faces": [
         {
           "kind": "mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-legal-search-mcp/",
-          "verified_at": "2026-12-03"
+          "url": "https://mcp.finddatatech.cloud/fd-legal-search-mcp/mcp",
+          "verified_at": "2026-12-25"
         },
         {
           "kind": "site",
           "url": "https://lex.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-12-25"
         }
       ],
+      "description": "fd-legal-search-mcp 只读 law_search 工具；fd-text-core 与 fd-lex 提供检索预设与网页入口。",
+      "description_en": "fd-legal-search-mcp read-only law_search tool; fd-text-core and fd-lex provide retrieval presets and web entry.",
       "used_by": [
         "serious-text"
       ]
@@ -4527,25 +4551,25 @@
       "line": "wire",
       "tagline": "按来源看信息流水位、实时源健康、政体指标与实体档案",
       "tagline_en": "Per-source stream volume, live source health, regime indicators and entity profiles",
-      "description": "fd-info 提供 stream_health；virtual/zhengxin 暴露 6 个工具（source_status、regime_timeseries 等）；政心官网为产品面。",
-      "description_en": "fd-info provides stream_health; virtual/zhengxin exposes 6 tools; Zhengxin website is the product face.",
       "faces": [
         {
           "kind": "mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-info/",
-          "verified_at": "2026-12-03"
+          "url": "https://mcp.finddatatech.cloud/fd-info/mcp",
+          "verified_at": "2026-12-25"
         },
         {
           "kind": "mcp",
           "url": "https://mcp.finddatatech.cloud/virtual/zhengxin/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-12-25"
         },
         {
           "kind": "site",
           "url": "https://zhengxin.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-12-25"
         }
       ],
+      "description": "fd-info 提供 stream_health；virtual/zhengxin 暴露 6 个工具（source_status、regime_timeseries 等）；政心官网为产品面。",
+      "description_en": "fd-info provides stream_health; virtual/zhengxin exposes 6 tools; Zhengxin website is the product face.",
       "used_by": [
         "gov-politics"
       ]
@@ -4557,15 +4581,15 @@
       "line": "lex",
       "tagline": "领域、实体、关系以可机读本体声明，主键与显示列可直接建图",
       "tagline_en": "Domains, entities, relations as machine-readable ontology; keys and display columns ready for graphing",
-      "description": "law-bench 控制台提供 domain_list、domain_units MCP 工具，实体声明含外部键、类型、层级、主键与显示列。",
-      "description_en": "law-bench console provides domain_list, domain_units MCP tools; entity declarations carry external key, kind, tier, keys and display columns.",
       "faces": [
         {
           "kind": "site",
           "url": "https://lawbench.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-12-25"
         }
       ],
+      "description": "law-bench 控制台提供 domain_list、domain_units MCP 工具，实体声明含外部键、类型、层级、主键与显示列。",
+      "description_en": "law-bench console provides domain_list, domain_units MCP tools; entity declarations carry external key, kind, tier, keys and display columns.",
       "used_by": [
         "bench",
         "data-ontology"
@@ -4578,20 +4602,20 @@
       "line": "lex",
       "tagline": "批量提交文本，按条返回情感评分，每条带来源可回查",
       "tagline_en": "Submit text in batches, get per-item sentiment scores with traceable sources",
-      "description": "fd-sentiment 暴露 list_scores 工具，批量评分结果含来源与批次号；智语官网为产品面。",
-      "description_en": "fd-sentiment exposes list_scores; batch results carry source and batch ID; Zhiyu website is product face.",
       "faces": [
         {
           "kind": "mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-sentiment/",
-          "verified_at": "2026-12-03"
+          "url": "https://mcp.finddatatech.cloud/fd-sentiment/mcp",
+          "verified_at": "2026-12-25"
         },
         {
           "kind": "site",
           "url": "https://zhiyu.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-12-25"
         }
       ],
+      "description": "fd-sentiment 暴露 list_scores 工具，批量评分结果含来源与批次号；智语官网为产品面。",
+      "description_en": "fd-sentiment exposes list_scores; batch results carry source and batch ID; Zhiyu website is product face.",
       "used_by": [
         "serious-social"
       ]
@@ -4603,15 +4627,15 @@
       "line": "wire",
       "tagline": "信号→线索→战役一条链路，境外采购招标经出口层真实取回",
       "tagline_en": "Signal→lead→campaign on one path; overseas procurement signals fetched via egress layer",
-      "description": "market-public 与 marketing-signals 服务经 fd-proxy-service 出口层抓取境外信号；营销落地页含客服台入口。",
-      "description_en": "market-public and marketing-signals fetch overseas signals via fd-proxy-service egress; marketing landing page includes support desk.",
       "faces": [
         {
           "kind": "site",
           "url": "https://marketing.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-12-25"
         }
       ],
+      "description": "market-public 与 marketing-signals 服务经 fd-proxy-service 出口层抓取境外信号；营销落地页含客服台入口。",
+      "description_en": "market-public and marketing-signals fetch overseas signals via fd-proxy-service egress; marketing landing page includes support desk.",
       "used_by": [
         "marketing"
       ]
@@ -4623,20 +4647,20 @@
       "line": "constellation",
       "tagline": "语音模型与生成服务目录，按调用计量部署，控制台可查用量结算",
       "tagline_en": "Voice model and generation service catalog, metered deployment, usage/settlement in console",
-      "description": "vaas-wanxing 暴露 models_voices 工具列出可用语音模型；萬星官网为服务目录面。",
-      "description_en": "vaas-wanxing exposes models_voices listing available voice models; Wanxing website is the service catalog face.",
       "faces": [
         {
           "kind": "mcp",
-          "url": "https://mcp.finddatatech.cloud/vaas-wanxing/",
-          "verified_at": "2026-12-03"
+          "url": "https://mcp.finddatatech.cloud/vaas-wanxing/mcp",
+          "verified_at": "2026-12-25"
         },
         {
           "kind": "site",
           "url": "https://wanxing.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-12-25"
         }
       ],
+      "description": "vaas-wanxing 暴露 models_voices 工具列出可用语音模型；萬星官网为服务目录面。",
+      "description_en": "vaas-wanxing exposes models_voices listing available voice models; Wanxing website is the service catalog face.",
       "used_by": [
         "video-creation",
         "wanxing"
@@ -4649,20 +4673,20 @@
       "line": "erp",
       "tagline": "行业无关复式账本内核 + 跨境/餐饮/仓配垂类模板，三方同口径对账",
       "tagline_en": "Industry-agnostic double-entry ledger core + cross-border/restaurant/warehousing templates, three-way reconciliation on one caliber",
-      "description": "fd-erp-ledger-mcp 提供 query_balance 等账本工具；fd-erp-vertical-api 提供行业垂类接口；ERP 官网为板块面。",
-      "description_en": "fd-erp-ledger-mcp provides query_balance and ledger tools; fd-erp-vertical-api provides vertical APIs; ERP website is the board face.",
       "faces": [
         {
           "kind": "mcp",
-          "url": "https://mcp.finddatatech.cloud/fd-erp-ledger-mcp/",
-          "verified_at": "2026-12-03"
+          "url": "https://mcp.finddatatech.cloud/fd-erp-ledger-mcp/mcp",
+          "verified_at": "2026-12-25"
         },
         {
           "kind": "site",
           "url": "https://erp.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-12-25"
         }
       ],
+      "description": "fd-erp-ledger-mcp 提供 query_balance 等账本工具；fd-erp-vertical-api 提供行业垂类接口；ERP 官网为板块面。",
+      "description_en": "fd-erp-ledger-mcp provides query_balance and ledger tools; fd-erp-vertical-api provides vertical APIs; ERP website is the board face.",
       "used_by": [
         "ecommerce",
         "erp"
@@ -4675,20 +4699,20 @@
       "line": "facet",
       "tagline": "143 个 pack 匿名可浏览，按物种分类筛选，可订阅安装进壹座或 CLI",
       "tagline_en": "143 packs anonymously browsable, filter by species/category, subscribable into Base or CLI",
-      "description": "facet-marketplace 官网匿名可浏览 143 个 pack；facet-market MCP 暴露包管理工具；/api/packs 返回完整目录。",
-      "description_en": "facet-marketplace website anonymously browses 143 packs; facet-market MCP exposes pack management tools; /api/packs returns full catalog.",
       "faces": [
         {
           "kind": "site",
           "url": "https://facet.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-12-25"
         },
         {
           "kind": "mcp",
-          "url": "https://mcp.finddatatech.cloud/facet-market/",
-          "verified_at": "2026-12-03"
+          "url": "https://mcp.finddatatech.cloud/facet-market-mcp/mcp",
+          "verified_at": "2026-12-25"
         }
       ],
+      "description": "facet-marketplace 官网匿名可浏览 143 个 pack；facet-market MCP 暴露包管理工具；/api/packs 返回完整目录。",
+      "description_en": "facet-marketplace website anonymously browses 143 packs; facet-market MCP exposes pack management tools; /api/packs returns full catalog.",
       "used_by": [
         "facet"
       ]
@@ -4700,20 +4724,20 @@
       "line": "constellation",
       "tagline": "剧本→分镜→生成提示词→真实出图→图生视频，产物带 asset_id 与 file_path",
       "tagline_en": "Script→storyboard→prompts→real images→image-to-video, outputs carry asset_id and file_path",
-      "description": "fd-juchuang-api 编排剧创分镜生成，调用 VAAS（vaas-wanxing）图生视频；真实产物 asset 与 file_path 可核。",
-      "description_en": "fd-juchuang-api orchestrates Juchuang storyboard generation, calls VAAS (vaas-wanxing) image-to-video; real output assets and file_paths are verifiable.",
       "faces": [
         {
           "kind": "site",
           "url": "https://juchuang.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-12-25"
         },
         {
           "kind": "site",
           "url": "https://juchuang.finddatatech.cloud/workbench",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-12-25"
         }
       ],
+      "description": "fd-juchuang-api 编排剧创分镜生成，调用 VAAS（vaas-wanxing）图生视频；真实产物 asset 与 file_path 可核。",
+      "description_en": "fd-juchuang-api orchestrates Juchuang storyboard generation, calls VAAS (vaas-wanxing) image-to-video; real output assets and file_paths are verifiable.",
       "used_by": [
         "video-creation"
       ]
@@ -4725,20 +4749,30 @@
       "line": "wire",
       "tagline": "跨论文、播客、课程的许可素材检索，每条带许可层与来源",
       "tagline_en": "Licensed material search across papers, podcasts and courses, each with license tier and source",
-      "description": "edu-catalog MCP 暴露 edu_search/edu_item_detail/edu_overview 只读工具，返回 license_tier、source_url、ingested_at；启材官网为检索与订阅面。",
-      "description_en": "edu-catalog MCP exposes read-only edu_search/edu_item_detail/edu_overview returning license_tier, source_url, ingested_at; the Qicai site is the search and subscribe face.",
       "faces": [
         {
           "kind": "site",
           "url": "https://qicai.finddatatech.cloud/",
-          "verified_at": "2026-12-03"
+          "verified_at": "2026-12-25"
         },
         {
           "kind": "mcp",
-          "url": "https://mcp.finddatatech.cloud/edu-catalog/",
-          "verified_at": "2026-12-03"
+          "url": "https://mcp.finddatatech.cloud/edu-catalog/mcp",
+          "verified_at": "2026-12-25"
+        },
+        {
+          "kind": "mcp",
+          "url": "https://mcp.finddatatech.cloud/edu-classroom/mcp",
+          "verified_at": "2026-12-25"
+        },
+        {
+          "kind": "mcp",
+          "url": "https://mcp.finddatatech.cloud/edu-learning/mcp",
+          "verified_at": "2026-12-25"
         }
       ],
+      "description": "edu-catalog MCP 暴露 edu_search/edu_item_detail/edu_overview 只读工具，返回 license_tier、source_url、ingested_at；启材官网为检索与订阅面。edu-classroom / edu-learning MCP 与「启材 · 备课套件」提供备课、互动课堂与学习者评测面。",
+      "description_en": "edu-catalog MCP exposes read-only edu_search/edu_item_detail/edu_overview returning license_tier, source_url, ingested_at; the Qicai site is the search and subscribe face. edu-classroom and edu-learning MCP plus the Qicai lesson-prep pack provide lesson planning, interactive classroom and learner evaluation.",
       "used_by": [
         "education"
       ]
@@ -4750,16 +4784,15 @@
       "line": "wire",
       "tagline": "按源声明即可上线的抓取运行面，每源一个调度，结果流式落库",
       "tagline_en": "A crawl runtime that goes live from a per-source manifest: one schedule per source, rows streamed into the store",
-      "description": "fd-industry-data 每源 manifest 驱动 ArgoCD 渲染独立 CronJob，industry-crawl-runner 流式写入目标存储；运行面在壹座 Base 内调度，无独立前台。",
-      "description_en": "Per-source manifests in fd-industry-data drive ArgoCD-rendered CronJobs; the runner streams rows into the target store; the runtime is scheduled inside the 壹座 Base with no standalone front door.",
       "faces": [
         {
-          "kind": "in_platform",
-          "surface": "壹座 Base",
-          "url": null,
-          "verified_at": "2026-12-03"
+          "kind": "site",
+          "url": "https://craw.finddatatech.cloud/",
+          "verified_at": "2026-12-25"
         }
       ],
+      "description": "fd-industry-data 每源 manifest 驱动 ArgoCD 渲染独立 CronJob，industry-crawl-runner 流式写入目标存储；craw 站点为运行面入口。",
+      "description_en": "Per-source manifests in fd-industry-data drive ArgoCD-rendered CronJobs; the runner streams rows into the target store; the craw site is the runtime entry.",
       "used_by": []
     },
     {
@@ -4769,8 +4802,6 @@
       "line": "base",
       "tagline": "在壹座内生成并原地修改文字、表格与幻灯片",
       "tagline_en": "Generate and edit text, sheets and slides in place inside Base",
-      "description": "文档能力在壹座工作区内提供，无独立官网；由 workspace 的文档工具读写可编辑文件。",
-      "description_en": "Document capability is delivered inside the Base workspace with no standalone site; workspace document tools read and write editable files.",
       "faces": [
         {
           "kind": "in_platform",
@@ -4779,6 +4810,8 @@
           "verified_at": "2026-12-03"
         }
       ],
+      "description": "文档能力在壹座工作区内提供，无独立官网；由 workspace 的文档工具读写可编辑文件。",
+      "description_en": "Document capability is delivered inside the Base workspace with no standalone site; workspace document tools read and write editable files.",
       "used_by": []
     },
     {
@@ -4788,8 +4821,6 @@
       "line": "base",
       "tagline": "可读写的文件工作区，agent 在此写代码、跑任务、留产物",
       "tagline_en": "A readable/writable file workspace where agents write code, run tasks and keep artifacts",
-      "description": "编码工作区在壹座内按 agent 提供，无独立入口；运行记录与产物留在 workspace。",
-      "description_en": "The coding workspace is provisioned per agent inside Base with no standalone entry; run records and artifacts stay in the workspace.",
       "faces": [
         {
           "kind": "in_platform",
@@ -4798,6 +4829,8 @@
           "verified_at": "2026-12-03"
         }
       ],
+      "description": "编码工作区在壹座内按 agent 提供，无独立入口；运行记录与产物留在 workspace。",
+      "description_en": "The coding workspace is provisioned per agent inside Base with no standalone entry; run records and artifacts stay in the workspace.",
       "used_by": []
     }
   ]

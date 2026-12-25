@@ -23,6 +23,36 @@
 # - market-annotations.json:311-314  edu-catalog 注解头：检索/详情/许可概况/订阅盯梢，
 #   「only the two subscription tools write」「empty results reported distinctly from channel failures」
 #
+# 依据（v5，2026-12-25 复核：补齐 2026-11-30 已交付的教师套件 / 互动课堂 / 课程组装 / 学习状态 /
+# 公开面真调；下列路径在部署与文档仓，均以 2026-12-25 读到的文本为准）：
+# - docs/education-presets/pack-manifests/edu-teacher-suite.json  v5 套件清单：visibility=public（:11）、
+#   5 技能 edu-lesson-plan / edu-quiz-rubric / edu-license-audit / edu-classroom / edu-tutor（:12-38）、
+#   3 个 mcpServers：edu-catalog 5 工具（:42-48）、edu-classroom 3 工具（:52-56）、edu-learning 7 工具
+#   （:59-68）；1 个智能体 edu-lesson-designer「启材备课老师」（:71-77）
+# - docs/education-presets/README.md:9 v5（2026-11-30，公开）；:45-52 v5 验收：壹座安装成功
+#   （edu-tutor / edu-learning installed），但「聚焦角色里技能清单未刷新：模型只列出 9 个 baseline 技能，
+#   没有 edu-*……平台侧未修完」；:32/:42/:52 网关 M2M 实测 5 工具真调、3 工具 tools/list=3、7 工具 kind=ok
+# - edu_classroom_mcp/server.py:55/:64/:88 三工具 classroom_material / classroom_generate / classroom_status
+# - edu_learning_mcp/server.py:59/:72/:80/:95/:112/:131/:137 七工具 learn_graph / learn_plan / learn_turn /
+#   learn_state / learn_attempt / learn_export / learn_delete
+# - docs/education/edu-learning.md  38 知识点 / 14 错因（data/limits-graph.md、limits_graph.json）、
+#   60 条锚集（data/anchors.jsonl）；掌握度只能由证据推导、无 set_mastery；合成学习者 A/B 读数
+#   pp/v1 0.4683 vs give_answer_always 0.4045；诚实边界三条；未做：学生端界面与身份来源、动作效果表标定、锚集 κ
+# - docs/education/course-assembly.md  `python -m edu_assembly.cli --store ... --topic ... --target-use ... --out`
+#   产物 course.json / license_manifest.json / course.imscc（edu_assembly/package.py:78）；check_consistency
+#   退出码 0/1/2；--target-use commercial 对 NC fail-closed；LTI 1.3 在 edu_assembly/lti/app.py:57/:79/:94
+#   （nonce 进程内 edu_assembly/lti/verify.py:62）
+# - docs/education/lms-moodle-testbed.md  Moodle 5.0.12 测试床 2026-11-30 物化 course id=2（须打
+#   $min20version 补丁才收 CC 包，stock Moodle 仍拒收；文档自述「仅测试机，不是 stock Moodle 可导入的证明」）
+# - fd-qicai-web 仓 src/pages/index.astro:21 ENDPOINT=https://qicai.finddatatech.cloud/api/mcp、:59 右栏真 MCP
+#   响应、:316 调 edu_overview；:200-250 失败文案「实时概况读取失败」「连接公开端点失败」
+#
+# 口径修正（v5，2026-12-25）：v1-v4 的 out_of_scope 第二条「不做素材之外的教学工具：不出题、不组课、
+# 不做学习进度追踪」抄自 domains.json:2318-2326 的 not_fit 文案；2026-12-25 复核发现备课套件、互动课堂、
+# 课程组装（IMSCC / LTI 1.3）、学习状态与教学策略已在启材独立线交付（上列证据），该条按「本仓不实现
+# 教学工具本体、只登记领域与入口」改写；domains.json 条目本身的 access/state/packs 口径对齐另做，
+# 本文件不改 domains.json。
+#
 # 口径冲突（记入注释、不裁决、不进入判据）：domains.json 登记三工具
 # edu_search / edu_item_detail / edu_overview（:2343-2352）且 access=none（:2283，匿名只读），
 # market-catalog.json:57-65 却只登记一个名为 `edu-catalog` 的 MCP，configTemplate 带
@@ -47,12 +77,14 @@
 # 缺口背景：openspec/changes/tide-blueprint-sweep 卡 1.1（notes/1.1-recon.md 2026-12-14）按
 # uses.domains 真覆盖口径测得 education 是无蓝图缺口域之一（16 域、9 缺口，本域在列）。
 #
-# 复验记录（2026-12-14）：
+# 复验记录（2026-12-14，v1）：
+#   node scripts/check-product-blueprint.mjs --strict product-blueprints/education.yaml
+# 复验记录（2026-12-25，v5）：
 #   node scripts/check-product-blueprint.mjs --strict product-blueprints/education.yaml
 
 schema: product-blueprint/v1
-version: 4
-updated: 2026-12-15
+version: 5
+updated: 2026-12-25
 
 vision: >-
   教师、教研团队与智能体读同一本判过许可的教育素材目录：每条素材带许可层与可回访来源，
@@ -100,11 +132,11 @@ roles:
 
 out_of_scope:
   - 不抓取商业平台正文：只存元数据与外链（web/public/domains.json:2353-2358、market-catalog.json:59），本蓝图不设计任何正文采集
-  - 不做素材之外的教学工具：不出题、不组课、不做学习进度追踪；domains.json 明确「要求平台替代专业判断的人」不在适配人群（:2318-2326）
+  - 不在本仓实现教学工具本体（v5 口径修正，2026-12-25）：备课套件、互动课堂、课程组装（IMSCC / LTI 1.3）与学习状态已在启材独立线交付（docs/education-presets/README.md v5，2026-11-30；edu_classroom_mcp / edu_assembly / edu_learning_mcp），本仓只登记领域与套件入口；domains.json:2318-2326 的「要求平台替代专业判断的人」仍不在适配人群
   - 不做通用聊天面：「只需要通用聊天的人」被列为 not_fit（web/public/domains.json:2319-2321）
   - 不在本仓实现启材产品本体：产品在 qicai.finddatatech.cloud（web/public/domains.json:2277-2282、:2500-2506），本仓只登记领域与目录入口
-  - 不承诺 MCP 匿名只读已验证：access=none（:2283）与 market-catalog.json:62-65 的 Bearer token 模板冲突未裁决，相关故事按 draft 处理
-  - 不开放订阅之外的任何写面：market-catalog.json:57-65 明示唯一写面是订阅两工具、只碰订阅表
+  - 不承诺 MCP 匿名只读已验证：access=none（:2283）与 market-catalog.json:62-65 的 Bearer token 模板冲突未裁决；2026-12-25 已修边缘链路并实测匿名 initialize 200，但目录数据面未恢复（edu_overview 返回 channel_failure），相关故事仍按 draft 处理
+  - 不开放订阅之外的任何写面（目录线）：market-catalog.json:57-65 明示目录唯一写面是订阅两工具、只碰订阅表；课堂生成与学习证据写入发生在启材独立线的 edu-classroom / edu-learning，不属于目录库
 
 uses:
   domains:
@@ -360,9 +392,160 @@ user_stories:
         when: 调用任何写入/订阅/删除类工具
         then: 明确拒绝（工具不存在或 403），数据无变化
 
+  # ── 教师套件与学习线（v5，2026-12-25 补：2026-11-30 已交付的教师套件 / 互动课堂 / 课程组装 /
+  #    学习状态 / 公开面真调，蓝图此前无故事；证据在 docs/education-presets 与
+  #    edu_classroom_mcp / edu_assembly / edu_learning_mcp）──────────────────────
+
+  - id: us-edu-teacher-suite-installable
+    title: 教师在壹座装启材教师套件 v5，5 技能 + 3 个 MCP 可见可调
+    as_a: 教师与教研团队
+    i_want: 在壹座安装公开的启材教师套件（v5），看到「启材备课老师」智能体、5 个 edu-* 技能与 3 个 MCP 连接都能直接调用
+    so_that: 一次安装就能从检索素材走到备课、出题、许可审计、课堂与辅导，不必逐个找工具
+    status: draft
+    roles: [r-teacher, r-agent]
+    domains: [education]
+    acceptance:
+      - id: acc-edu-ts-1
+        given: >-
+          套件清单 docs/education-presets/pack-manifests/edu-teacher-suite.json（visibility=public，:11）声明
+          5 技能 edu-lesson-plan / edu-quiz-rubric / edu-license-audit / edu-classroom / edu-tutor（:12-38）、
+          3 个 mcpServers（edu-catalog 5 工具 :42-48、edu-classroom 3 工具 :52-56、edu-learning 7 工具 :59-68）
+          与 1 个智能体 edu-lesson-designer「启材备课老师」（:71-77）；docs/education-presets/README.md v5
+          （2026-11-30，:45-47）记「壹座安装成功（edu-tutor installed、edu-learning installed）」
+        when: 教师在壹座安装该套件，并新建会话选中「启材备课老师」
+        then: >-
+          5 个 edu-* 技能与 3 个 MCP 出现在该会话的技能 / 工具清单里且可调。目标行为——README v5（2026-11-30，
+          :49-52）同时记「聚焦角色里技能清单未刷新：同一会话里模型只列出 9 个 baseline 技能，没有 edu-*……
+          平台侧未修完」，在拿到聚焦会话里 edu-* 技能可见的带日期回执前，本场景不可判过
+      - id: acc-edu-ts-2
+        given: >-
+          README v5（2026-11-30）记网关 M2M 实测：edu-catalog 5 工具真调 edu_overview 与 edu_search（:42）、
+          edu-classroom 3 工具 tools/list=3 且 classroom_status / classroom_material 真调 ok（:32）、
+          edu-learning 7 工具 kind=ok（:52）
+        when: 教师在会话里让「启材备课老师」按一个主题备一课
+        then: >-
+          目标行为——智能体串起 edu_search → edu_item_detail → edu-lesson-plan，交付带许可层、署名与 gaps
+          的备课包，素材未连时如实降级、不编造引用（edu-teacher-suite.json 的 edu-lesson-plan 技能）；
+          今天只有网关 M2M 层的工具回执，无带日期的壹座会话端到端回执，本场景不可判过
+
+  - id: us-edu-classroom-from-course
+    title: 选好的课一键生成课堂链接，署名与 NC 标注不丢
+    as_a: 教师与教研团队
+    i_want: 把备好的课（含素材许可与署名）交给课堂生成，拿到可分享的课堂链接，每条素材的署名与「仅非商业」标注原样跟着走
+    so_that: 课堂不是另写一份内容，许可与署名随课程进入课堂，不必重复判版权
+    status: draft
+    roles: [r-teacher]
+    domains: [education]
+    acceptance:
+      - id: acc-edu-cf-1
+        given: >-
+          edu-classroom MCP 三工具——classroom_material（edu_classroom_mcp/server.py:55）、classroom_generate（:64）、
+          classroom_status（:88）；edu-classroom 技能规定先有 course JSON（含 outline、citation、license_manifest）
+          再 classroom_material → classroom_generate → classroom_status（docs/education-presets/pack-manifests/edu-teacher-suite.json）
+        when: 教师用一门已组装课程调 classroom_material → classroom_generate → classroom_status
+        then: >-
+          目标行为——classroom_generate 返回 run_id，classroom_status 在 succeeded 时返回课堂链接（链接属当前
+          OpenMAIC 部署）；今天无带日期的端到端课堂生成回执，本场景不可判过
+      - id: acc-edu-cf-2
+        given: >-
+          课程组装产物 license_manifest.json 逐条记许可层与 aggregate.commercial_ok，NC 素材在 --target-use commercial
+          下 fail-closed 被丢（docs/education/course-assembly.md）
+        when: 同一门非商业用途课程里含 NC 素材并生成课堂
+        then: >-
+          目标行为——课堂素材逐条保留标题、来源、许可层、commercial_ok 与署名，NC 条目不因进课堂被改写成可商用；
+          今天只有技能文本里的约束（「不要把 NC 条目删掉掩饰覆盖」），无带日期的课堂产物回执，本场景不可判过
+
+  - id: us-edu-learner-mastery-state
+    title: 学生答一轮，掌握度、错因与下一步动作可读且可重放
+    as_a: 教师与教研团队
+    i_want: 学生作答一轮后看到该知识点的掌握度、错因归类与下一步教学动作，并能让同一份证据重放出同一个状态
+    so_that: 下一步教什么由证据决定，不靠印象；换个时间或换台机器复核也得到同一结论
+    status: draft
+    roles: [r-teacher, r-agent]
+    domains: [education]
+    acceptance:
+      - id: acc-edu-lm-1
+        given: >-
+          edu-learning MCP 七工具（edu_learning_mcp/server.py:59 learn_graph、:72 learn_plan、:80 learn_turn、
+          :95 learn_state、:112 learn_attempt、:131 learn_export、:137 learn_delete）；知识点图谱 38 知识点 / 14 错因
+          与 60 条锚集（edu_learning/data/limits-graph.md、limits_graph.json、anchors.jsonl）；掌握度只能由证据推导、
+          无 set_mastery 入口（docs/education/edu-learning.md）
+        when: 学生经 learn_turn / learn_attempt 作答一轮后，教师读 learn_state
+        then: >-
+          目标行为——返回该知识点由证据推导的掌握度、闭表内错因与下一步动作（策略 5 动作闭集），越界披露写审计；
+          今天只有模块单测与模块文档，无带日期的学习者端到端回执（学生端界面与身份来源未做），本场景不可判过
+      - id: acc-edu-lm-2
+        given: 同一份证据经 learn_export 导出（追加式 JSONL 证据库，docs/education/edu-learning.md）
+        when: 用同一份证据重放状态，并对照合成学习者 A/B/C 读数
+        then: >-
+          目标行为——重放必得同一掌握度状态；合成学习者（规则模拟，非真人）读数 pp/v1 0.4683 vs 负例
+          give_answer_always 0.4045 只用于证明测量能分辨好坏策略，不换算成学生成绩提升；动作效果表是假设值，
+          真实数据标定前不外推（edu-learning.md 诚实边界）
+
+  - id: us-edu-course-to-lms
+    title: 组装课导成 IMSCC 或经 LTI 1.3 挂进 LMS，进 LMS 可见
+    as_a: 教师与教研团队
+    i_want: 把一门课导出为 IMS Common Cartridge 或经 LTI 1.3 挂进学校 LMS，在 LMS 里看到课程与各节素材链接
+    so_that: 不用手工搬素材，许可清单随包走，学生直接在学校的 LMS 里上课
+    status: draft
+    roles: [r-teacher]
+    domains: [education]
+    acceptance:
+      - id: acc-edu-lms-1
+        given: >-
+          edu_assembly CLI 产出 course.json、license_manifest.json 与 course.imscc（edu_assembly/package.py:78），
+          并有 check_consistency 三方对账（docs/education/course-assembly.md）；Moodle 5.0.12 测试床 2026-11-30 把
+          course.imscc 物化为 course id=2 及各节 url 模块（docs/education/lms-moodle-testbed.md）
+        when: 把 course.imscc 导入 LMS
+        then: >-
+          目标行为——stock LMS 导入后可见课程与各节素材链接；测试床结果须打 $min20version 补丁才收 CC 包，
+          stock Moodle 仍拒收，且 Open edX 导入只有一条 CI 成功记录（run 46819440691，2026-12-02）——
+          在 stock LMS 的带日期导入回执前，本场景不可判过
+      - id: acc-edu-lms-2
+        given: >-
+          LTI 1.3 工具 edu_assembly.lti.app（edu_assembly/lti/app.py:57/:79/:94，需 EDU_COURSE_DIR 与 LTI_* 环境变量，
+          uvicorn 起在 8412 端口；nonce 存储为进程内，edu_assembly/lti/verify.py:62）
+        when: LMS 以 LTI 1.3 发起挂载并打开课程
+        then: >-
+          目标行为——课程作为 LTI 资源在 LMS 里可见并可按 launch 打开；今天无带日期的 LTI 端到端挂载回执，
+          多副本下 nonce 需外置，本场景不可判过
+
+  - id: us-edu-public-catalog-live
+    title: qicai 公开面 3 只读工具匿名真调，返回带许可层的目录概况
+    as_a: 教师与教研团队
+    i_want: 打开 qicai 公开页就能匿名调通 /api/mcp 的 3 只读工具（edu_search / edu_item_detail / edu_overview），拿到带许可层的真实返回
+    so_that: 网页与智能体读同一份目录，不用申请凭据就能先判许可层
+    status: draft
+    roles: [r-teacher, r-agent]
+    domains: [education]
+    acceptance:
+      - id: acc-edu-pub-1
+        given: >-
+          公网 https://qicai.finddatatech.cloud/api/mcp 经边缘 Caddy 改写为 /public/mcp 并轮询 5 台 Ready 节点 31909 端口
+          （2026-12-25 修复并复验；修前上游指向一台 NotReady 节点，initialize 返 502）
+        when: 匿名 POST initialize（请求头 Accept 带 application/json 与 text/event-stream）
+        then: 200 且返回 Mcp-Session-Id 头（2026-12-25 20:48 CST 实测 0.49s，200）
+      - id: acc-edu-pub-2
+        given: >-
+          同一端点与同一会话；qicai 首页右栏展示真 MCP 响应并调 edu_overview（fd-qicai-web 仓 src/pages/index.astro:21、:59、:316）
+        when: 匿名 tools/call edu_overview
+        then: >-
+          目标行为——返回按许可层分组的目录概况；2026-12-25 20:48 CST 实测 3.23s 返回 status=channel_failure、
+          reason=timeout、channel=catalog-store（目录库连接超时经 3s 连接超时折错误信封，不再挂 130s）——
+          在目录数据面恢复并拿到带许可层计数的匿名回执前，本场景不可判过
+
 
 history:
 
+  - version: 5
+    date: 2026-12-25
+    note: >-
+      补 5 条教师套件与学习线故事（teacher-suite-installable / classroom-from-course / learner-mastery-state /
+      course-to-lms / public-catalog-live），锚 2026-11-30 已交付的 v5 套件（5 技能 + 3 MCP + 1 智能体）、
+      edu-classroom 3 工具、edu-learning 7 工具与 38 知识点图谱、edu_assembly IMSCC + LTI 1.3、Moodle 测试床，
+      以及 2026-12-25 实测的 qicai 公开端点 initialize 200 与 edu_overview channel_failure（3.23s）；
+      全部按 draft 处理（无带日期的用户可见端到端回执）。out_of_scope 第二条按「本仓不实现教学工具本体」
+      改写。不写 links（尚无对应 openspec change）。
   - version: 4
     date: 2026-12-21
     note: >-

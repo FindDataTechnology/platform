@@ -90,7 +90,10 @@ export function createRouterServer({ count, executors, overrides = null, migrati
   // router would 401 the very requests that CREATE a session. Empty/missing
   // shard 0 is a 503, never a fallback to another shard (D4).
   const PUBLIC_PREFIXES = ["/auth/", "/api/mp/", "/api/auth/"];
-  const PUBLIC_EXACT = new Set(["/healthz", "/api/config"]);
+  // `/api/health` belongs here next to `/healthz`: probes carry no session
+  // cookie, and the shard-0 health handler distinguishes "platform dead" from
+  // "identity degraded" for edge/monitor readers (server.js /api/health).
+  const PUBLIC_EXACT = new Set(["/healthz", "/api/config", "/api/health"]);
   const isPublic = (url) => {
     const p = String(url || "").split("?")[0];
     return PUBLIC_EXACT.has(p) || PUBLIC_PREFIXES.some((prefix) => p.startsWith(prefix));

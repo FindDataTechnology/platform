@@ -149,9 +149,152 @@ function errorPayload(err) {
   return { status, body: { error: String(err?.message ?? err), code: err?.code ?? "internal_error" } };
 }
 
+const SUB_MODES = new Set(["triage", "digest"]);
+const SUB_SOURCES = new Set(["human", "agent", "inbound"]);
+const SUB_KEYWORDS_MAX = 12;
+const SUB_KEYWORD_MAX_CHARS = 40;
+
+function normalizeKeywords(raw) {
+  if (raw === undefined || raw === null) return { value: [] };
+  let items;
+  if (Array.isArray(raw)) items = raw;
+  else if (typeof raw === "string") items = raw.split(/[\n,，、;；]+/);
+  else return { error: "keywords must be an array or comma-separated string" };
+  const out = [];
+  for (const item of items) {
+    const key = String(item ?? "").trim();
+    if (!key) continue;
+    if (key.length > SUB_KEYWORD_MAX_CHARS) {
+      return { error: `each keyword must be at most ${SUB_KEYWORD_MAX_CHARS} characters` };
+    }
+    const lower = key.toLowerCase();
+    if (!out.includes(lower)) out.push(lower);
+    if (out.length > SUB_KEYWORDS_MAX) {
+      return { error: `keywords allow at most ${SUB_KEYWORDS_MAX} items` };
+    }
+  }
+  return { value: out };
+}
+
+// Search-hit excerpt for the topic board: plain text, centered around the
+// first case-insensitive occurrence, with ellipses when the body was trimmed.
+function buildMatchSnippet(content, q) {
+  const text = String(content ?? "")
+    .replace(/\*\*/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const needle = String(q ?? "").trim().toLowerCase();
+  const at = needle ? text.toLowerCase().indexOf(needle) : -1;
+  if (at < 0) return text.length > 140 ? `${text.slice(0, 140)}…` : text;
+  const start = Math.max(0, at - 36);
+  const end = Math.min(text.length, at + needle.length + 84);
+  return `${start > 0 ? "…" : ""}${text.slice(start, end)}${end < text.length ? "…" : ""}`;
+}
+
+function normalizeSources(raw, fallback = ["inbound", "agent"]) {
+  const arr = Array.isArray(raw)
+    ? raw
+    : typeof raw === "string"
+      ? raw.split(/[\s,，]+/)
+      : fallback;
+  const out = [];
+  for (const item of arr) {
+    const v = String(item ?? "").trim().toLowerCase();
+    if (SUB_SOURCES.has(v) && !out.includes(v)) out.push(v);
+  }
+  return out;
+}
+
+function sourceOfMessage(m) {
+  if (m.kind === "human") return "human";
+  if (m.kind === "agent") {
+    return m.meta?.source?.channel === "connector_inbound" ? "inbound" : "agent";
+  }
+  return null;
+}
+
+// `config.autoInbound` makes an inbound plugin pull a connector Trigger
+// (e.g. gmail.on_message_received), optionally fetch the full item with an
+// action (gmail.get_message), then ingest each event through the same
+// idempotent agent-seat path as the inbound webhook.
+function normalizeAutoInbound(raw, provider) {
+  if (raw === undefined) return { value: undefined };
+  if (raw === null) return { value: null };
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { error: "config.autoInbound 必须是 JSON 对象" };
+  }
+  const triggerId = String(raw.triggerId ?? `${provider}.on_message_received`).trim();
+  if (!ACTION_RE.test(triggerId)) return { error: "autoInbound.triggerId 格式应为 provider.trigger" };
+  const triggerConfig =
+    raw.triggerConfig && typeof raw.triggerConfig === "object" && !Array.isArray(raw.triggerConfig) ? raw.triggerConfig : {};
+  if (JSON.stringify(triggerConfig).length > 8000) return { error: "autoInbound.triggerConfig too large" };
+  let fetchActionId = null;
+  if (raw.fetchActionId !== undefined && raw.fetchActionId !== null && raw.fetchActionId !== "") {
+    fetchActionId = String(raw.fetchActionId).trim();
+    if (!ACTION_RE.test(fetchActionId)) return { error: "autoInbound.fetchActionId 格式应为 provider.action" };
+  } else if (raw.fetchActionId === undefined && provider === "gmail") {
+    fetchActionId = "gmail.get_message";
+  }
+  let fetchInputTemplate = null;
+  if (fetchActionId) {
+    const tpl =
+      raw.fetchInputTemplate && typeof raw.fetchInputTemplate === "object" && !Array.isArray(raw.fetchInputTemplate)
+        ? raw.fetchInputTemplate
+        : { messageId: "{{event.messageId}}" };
+    if (JSON.stringify(tpl).length > 8000) return { error: "autoInbound.fetchInputTemplate too large" };
+    fetchInputTemplate = tpl;
+  }
+  return {
+    value: {
+      triggerId,
+      triggerConfig,
+      ...(fetchActionId ? { fetchActionId, fetchInputTemplate } : {}),
+    },
+  };
+}
+
+function autoInboundOf(plugin) {
+  const auto = plugin?.config?.autoInbound;
+  return auto && typeof auto === "object" && auto.triggerId ? auto : null;
+}
+
+function buildSubscriptionDirective(sub, messages) {
+  const keywords = Array.isArray(sub.keywords) && sub.keywords.length ? `\n关注关键词：${sub.keywords.join("、")}` : "";
+  const extra = `${keywords}${sub.instructions ? `\n补充要求：${sub.instructions}` : ""}`;
+  if (sub.mode === "digest") {
+    return [
+      "【话题自动摘要】",
+      `你是本话题的订阅智能体「${sub.name || sub.target_ref}」。请基于本话题最近 ${messages.length} 条新消息（seq ${messages[0].seq}${messages.length > 1 ? `–${messages[messages.length - 1].seq}` : ""}）更新事项摘要：`,
+      "1. 当前进展；",
+      "2. 未决问题与风险；",
+      "3. 建议的下一步。",
+      "保持简洁，不要复述全文，不要问候。",
+    ].join("\n") + extra;
+  }
+  return [
+    "【话题自动分诊】",
+    `你是本话题的订阅智能体「${sub.name || sub.target_ref}」。请阅读本话题最新消息（seq ${messages.map((m) => m.seq).join(", ")}），输出简洁分诊结果：`,
+    "1. 这条消息是否与当前事项相关；",
+    "2. 若相关，判断紧急程度/影响并给出下一步建议；",
+    "3. 如果存在可沉淀的结论，用「建议结论：」开头单独一行写出。",
+    "不要重复原文，不要问候。",
+  ].join("\n") + extra;
+}
+
 export function registerZhiyuTopics(
   app,
-  { store, resolveUser, rejectUnauthenticated, env = process.env, connector = null, fetchImpl = null } = {},
+  {
+    store,
+    resolveUser,
+    rejectUnauthenticated,
+    env = process.env,
+    connector = null,
+    fetchImpl = null,
+    dispatchDirective = null,
+    startTimers = true,
+    subSweepMs = 8000,
+    inboundPollMs = 60_000,
+  } = {},
 ) {
   if (!store) throw new Error("registerZhiyuTopics requires store");
   const client =
@@ -187,6 +330,368 @@ export function registerZhiyuTopics(
   }
 
   const topicView = (room) => ({ ...room, stats: store.topicStats(room.id) });
+  const subscriptionRunning = new Set();
+  let inboundPollRunning = false;
+  let timersClosed = false;
+
+  // One ingestion path for every inbound plugin message (webhook + trigger
+  // poller): agent-seat attribution, externalId dedupe, run log, plugin status.
+  function ingestInboundMessage(pluginRow, room, payload) {
+    const text = String(payload?.text ?? "").trim();
+    if (!text) {
+      const err = new Error("text required");
+      err.status = 400;
+      throw err;
+    }
+    if (text.length > 16_000) {
+      const err = new Error("text too long");
+      err.status = 400;
+      throw err;
+    }
+    const subject = String(payload?.subject ?? "").trim().slice(0, 300);
+    const from = String(payload?.from ?? "").trim().slice(0, 200);
+    const externalId = String(payload?.externalId ?? "").trim().slice(0, 200) || null;
+    if (externalId) {
+      const existing = store.inboundGet(pluginRow.id, externalId);
+      if (existing) return { seq: existing.seq, duplicate: true };
+    }
+    const plugin = store.pluginPublic(pluginRow);
+    const member = store.memberEnsure({
+      roomId: room.id,
+      kind: "agent",
+      ref: `connector:${plugin.provider}`,
+      display: `${plugin.name || plugin.provider}（连接器插件）`,
+      historyGrant: "join_from",
+      invitedBy: `topic-plugin:${plugin.id}`,
+    });
+    const content = subject ? `**${subject}**\n\n${text}` : text;
+    const appended = store.messageAppend({
+      roomId: room.id,
+      kind: "agent",
+      senderMemberId: member.id,
+      fromAgent: 1,
+      content,
+      // No `provenance` here: that flag means "carried history" in the room
+      // UI. An inbound mail/connector post is a live agent-seat message; its
+      // source stays in meta.source for traceability.
+      clientMsgId: externalId ? `inbound:${plugin.id}:${externalId}` : null,
+      meta: {
+        source: {
+          channel: "connector_inbound",
+          provider: plugin.provider,
+          pluginId: plugin.id,
+          pluginName: plugin.name,
+          from: from || null,
+          subject: subject || null,
+          externalId,
+          ...(payload?.source && typeof payload.source === "object" ? payload.source : {}),
+        },
+      },
+    });
+    if (externalId) store.inboundAdd({ pluginId: plugin.id, externalId, roomId: room.id, seq: appended.seq });
+    store.pluginRunAdd({
+      pluginId: plugin.id,
+      roomId: room.id,
+      direction: "inbound",
+      status: "ok",
+      seq: appended.seq,
+      request: {
+        from: from || null,
+        subject: subject || null,
+        externalId,
+        chars: text.length,
+        ...(payload?.source?.via ? { via: payload.source.via, triggerId: payload.source.triggerId ?? null } : {}),
+      },
+      response: { seq: appended.seq, duplicate: Boolean(appended.duplicate) },
+    });
+    store.pluginMarkRun(plugin.id, { status: "ok", direction: "inbound" });
+    return { seq: appended.seq, duplicate: Boolean(appended.duplicate) };
+  }
+
+  function recordPollFailure(pluginRow, message, { manual = false, request = null } = {}) {
+    const prev = store.pluginStateGet(pluginRow.id)?.lastError ?? null;
+    const msg = String(message ?? "inbound poll failed").slice(0, 500);
+    store.pluginStateSet(pluginRow.id, { lastPolledAt: Date.now(), lastError: msg });
+    if (manual || prev !== msg) {
+      store.pluginRunAdd({
+        pluginId: pluginRow.id,
+        roomId: pluginRow.room_id,
+        direction: "inbound",
+        status: "failed",
+        request,
+        error: msg,
+      });
+      store.pluginMarkRun(pluginRow.id, { status: "failed", error: msg, direction: "inbound" });
+    }
+  }
+
+  async function pollInboundPlugin(pluginRow, { manual = false } = {}) {
+    const plugin = store.pluginPublic(pluginRow);
+    const auto = autoInboundOf(plugin);
+    if (!auto) {
+      const err = new Error("plugin has no config.autoInbound trigger");
+      err.status = 400;
+      err.code = "auto_inbound_not_configured";
+      throw err;
+    }
+    const room = store.roomGet(pluginRow.room_id);
+    if (!room || room.kind !== "topic") {
+      const err = new Error("topic not found");
+      err.status = 404;
+      throw err;
+    }
+    const state = store.pluginStateGet(pluginRow.id);
+    let result;
+    try {
+      result = await client.triggerRead(pluginRow.provider, auto.triggerId, {
+        config: auto.triggerConfig || {},
+        checkpoint: state?.checkpoint ?? null,
+        connectionName: pluginRow.connection_name,
+      });
+    } catch (err) {
+      recordPollFailure(pluginRow, err?.message ?? err, {
+        manual,
+        request: { triggerId: auto.triggerId, checkpoint: state?.checkpoint ?? null },
+      });
+      throw err;
+    }
+    const events = Array.isArray(result?.events) ? result.events : [];
+    let ingested = 0;
+    let duplicates = 0;
+    let failure = null;
+    for (const rawEvent of events) {
+      const ev = rawEvent && typeof rawEvent === "object" ? rawEvent : { value: rawEvent };
+      const externalId = String(ev.messageId ?? ev.id ?? ev.externalId ?? "").trim().slice(0, 200) || null;
+      if (externalId && store.inboundGet(pluginRow.id, externalId)) {
+        duplicates += 1;
+        continue;
+      }
+      let fetched = null;
+      let input = null;
+      if (auto.fetchActionId) {
+        const missing = new Set();
+        input = renderTemplate(
+          auto.fetchInputTemplate || { messageId: "{{event.messageId}}" },
+          { event: ev, provider: plugin.provider },
+          missing,
+        );
+        if (missing.size > 0) {
+          failure = `autoInbound.fetchInputTemplate 包含未知变量：${[...missing].join(", ")}`;
+          break;
+        }
+        try {
+          fetched = await client.executeAction(auto.fetchActionId, input, {
+            connectionName: pluginRow.connection_name,
+          });
+        } catch (err) {
+          failure = String(err?.message ?? err);
+          if (manual) {
+            store.pluginRunAdd({
+              pluginId: pluginRow.id,
+              roomId: room.id,
+              direction: "inbound",
+              status: "failed",
+              request: { triggerId: auto.triggerId, event: ev, fetchActionId: auto.fetchActionId, input },
+              error: failure,
+            });
+            store.pluginMarkRun(pluginRow.id, { status: "failed", error: failure, direction: "inbound" });
+          }
+          break;
+        }
+      }
+      const out = fetched && typeof fetched === "object" ? fetched : {};
+      const text = String(
+        out.body ?? out.text ?? out.message ?? out.content ?? out.snippet ?? ev.snippet ?? ev.text ?? ev.content ?? "",
+      ).trim();
+      const subject = String(out.subject ?? ev.subject ?? "").trim().slice(0, 300);
+      const from = String(out.from ?? out.sender ?? ev.sender ?? ev.from ?? "").trim().slice(0, 200);
+      if (!text && !subject) {
+        failure = "trigger event has no usable text or subject";
+        break;
+      }
+      const fallbackId = `${auto.triggerId}:${ev.messageTimestamp ?? ev.createdAt ?? JSON.stringify(ev).slice(0, 120)}`;
+      try {
+        const ingestedRow = ingestInboundMessage(pluginRow, room, {
+          text: text || "(正文为空)",
+          subject,
+          from,
+          externalId: externalId || fallbackId,
+          source: { via: "trigger", triggerId: auto.triggerId },
+        });
+        if (ingestedRow.duplicate) duplicates += 1;
+        else ingested += 1;
+      } catch (err) {
+        failure = String(err?.message ?? err);
+        break;
+      }
+    }
+    if (failure) {
+      recordPollFailure(pluginRow, failure, { manual, request: { triggerId: auto.triggerId } });
+      const err = new Error(failure);
+      err.status = 502;
+      err.code = "inbound_poll_failed";
+      throw err;
+    }
+    const checkpoint = result?.checkpoint !== undefined ? result.checkpoint : (state?.checkpoint ?? null);
+    store.pluginStateSet(pluginRow.id, { checkpoint, lastPolledAt: Date.now(), lastError: null });
+    return {
+      ok: true,
+      fetched: events.length,
+      ingested,
+      duplicates,
+      hasMore: Boolean(result?.hasMore),
+      triggerId: auto.triggerId,
+    };
+  }
+
+  async function sweepInboundPlugins() {
+    if (inboundPollRunning || !client.configured) return { checked: 0, polled: 0, failed: 0 };
+    inboundPollRunning = true;
+    let checked = 0;
+    let polled = 0;
+    let failed = 0;
+    try {
+      const rows = store.pluginsEnabledInbound().filter((row) => autoInboundOf(store.pluginPublic(row)));
+      for (const row of rows) {
+        checked += 1;
+        try {
+          await pollInboundPlugin(row, { manual: false });
+          polled += 1;
+        } catch (err) {
+          failed += 1;
+          console.warn(`[zhiyu:topics] auto-inbound poll failed for ${row.id}: ${err?.message || err}`);
+        }
+      }
+    } finally {
+      inboundPollRunning = false;
+    }
+    return { checked, polled, failed };
+  }
+
+  function subscriptionTarget(roomId, targetRef) {
+    return store
+      .membersOf(roomId)
+      .find((m) => (m.kind === "agent" || m.kind === "facade") && m.state === "active" && m.ref === targetRef) ?? null;
+  }
+
+  function pendingForSubscription(sub) {
+    const room = store.roomGet(sub.roomId);
+    if (!room || room.kind !== "topic" || room.status !== "active") return { room: null, target: null, pending: [] };
+    const target = subscriptionTarget(room.id, sub.targetRef);
+    if (!target) return { room, target: null, pending: [] };
+    const sources = new Set(Array.isArray(sub.sources) ? sub.sources : []);
+    const rows = store.messagesAfter(room.id, sub.lastHandledSeq, { limit: 500 });
+    const pending = rows.filter((m) => {
+      const kind = sourceOfMessage(m);
+      if (!kind || !sources.has(kind)) return false;
+      if (m.meta?.subscriptionId) return false;
+      // A connector seat's own inbound mail is a legitimate trigger source
+      // (e.g. subscribe connector:gmail to triage its inbox); only ordinary
+      // agent replies from the target seat are skipped as self-talk.
+      if (m.senderMemberId === target.id && kind !== "inbound") return false;
+      const keywords = Array.isArray(sub.keywords) ? sub.keywords.filter(Boolean) : [];
+      if (keywords.length) {
+        const haystack = `${m.content ?? ""} ${m.meta?.source?.subject ?? ""}`.toLowerCase();
+        if (!keywords.some((k) => haystack.includes(String(k).toLowerCase()))) return false;
+      }
+      return true;
+    });
+    return { room, target, pending };
+  }
+
+  async function runSubscriptionOnce(raw, { manual = false } = {}) {
+    const sub = store.subscriptionGet(raw.id) ?? store.subscriptionPublic(raw);
+    if (!sub) return { triggered: false, reason: "not_found" };
+    const { room, target, pending } = pendingForSubscription(sub);
+    if (!room) return { triggered: false, reason: "room_unavailable", subscription: sub };
+    if (!target) {
+      const error = "target agent seat is not active in this topic";
+      if (!manual && sub.lastStatus === "failed" && sub.lastError === error && sub.lastRunAt && Date.now() - sub.lastRunAt < 60_000) {
+        return { triggered: false, reason: "backoff", subscription: sub };
+      }
+      const updated = store.subscriptionMarkRun(sub.id, { status: "failed", error, at: Date.now() });
+      return { triggered: false, reason: "target_missing", error, subscription: updated };
+    }
+    if (pending.length === 0) return { triggered: false, reason: "no_new_messages", subscription: sub };
+    if (sub.mode === "digest" && !manual) {
+      const oldest = Number(pending[0].createdAt ?? Date.now());
+      if (pending.length < sub.batchSize && Date.now() - oldest < sub.windowSeconds * 1000) {
+        return { triggered: false, reason: "waiting_batch", subscription: sub };
+      }
+    }
+    if (!manual && sub.lastStatus === "failed" && sub.lastRunAt && Date.now() - sub.lastRunAt < 60_000) {
+      return { triggered: false, reason: "backoff", subscription: sub };
+    }
+    if (typeof dispatchDirective !== "function") {
+      const error = "agent dispatch lane not configured";
+      const updated = store.subscriptionMarkRun(sub.id, { status: "failed", error, at: Date.now() });
+      return { triggered: false, reason: "dispatch_unavailable", error, subscription: updated };
+    }
+    const batchSize = sub.mode === "digest" ? Math.max(1, sub.batchSize) : 20;
+    const batch = pending.slice(0, batchSize);
+    const directive = buildSubscriptionDirective(sub, batch);
+    try {
+      const answered = await dispatchDirective({
+        room,
+        targetRef: sub.targetRef,
+        directive,
+        meta: {
+          subscriptionId: sub.id,
+          subscriptionName: sub.name,
+          subscriptionMode: sub.mode,
+        },
+      });
+      if (!answered) throw new Error("agent did not answer");
+      const handledSeq = batch[batch.length - 1].seq;
+      const updated = store.subscriptionMarkRun(sub.id, {
+        status: "ok",
+        error: null,
+        handledSeq,
+        at: Date.now(),
+      });
+      store.messageAppend({
+        roomId: room.id,
+        kind: "system",
+        content: `🤖 ${sub.name || target.display || target.ref} 已完成${sub.mode === "digest" ? "摘要" : "分诊"}（seq ${batch[0].seq}${batch.length > 1 ? `–${batch[batch.length - 1].seq}` : ""}）`,
+        meta: {
+          event: "topic_subscription_ran",
+          subscriptionId: sub.id,
+          subscriptionName: sub.name,
+          targetRef: sub.targetRef,
+          mode: sub.mode,
+          fromSeq: batch[0].seq,
+          toSeq: batch[batch.length - 1].seq,
+        },
+      });
+      return { triggered: true, subscription: updated, fromSeq: batch[0].seq, toSeq: handledSeq };
+    } catch (err) {
+      const error = String(err?.message ?? err).slice(0, 500);
+      const updated = store.subscriptionMarkRun(sub.id, { status: "failed", error, at: Date.now() });
+      return { triggered: false, reason: "dispatch_failed", error, subscription: updated };
+    }
+  }
+
+  async function sweepSubscriptions() {
+    let checked = 0;
+    let triggered = 0;
+    let failed = 0;
+    for (const sub of store.subscriptionsEnabled()) {
+      if (subscriptionRunning.has(sub.id)) continue;
+      checked += 1;
+      subscriptionRunning.add(sub.id);
+      try {
+        const out = await runSubscriptionOnce({ id: sub.id }, { manual: false });
+        if (out.triggered) triggered += 1;
+        else if (out.reason === "dispatch_failed" || out.reason === "dispatch_unavailable" || out.reason === "target_missing") failed += 1;
+      } catch (err) {
+        failed += 1;
+        console.warn(`[zhiyu:topics] topic subscription sweep failed for ${sub.id}: ${err?.message || err}`);
+      } finally {
+        subscriptionRunning.delete(sub.id);
+      }
+    }
+    return { checked, triggered, failed };
+  }
 
   // ── Connector catalog / status (read-only proxy) ────────────────────────────
   app.get("/api/zhiyu/connectors/status", async (req, res) => {
@@ -247,64 +752,17 @@ export function registerZhiyuTopics(
     if (!room || room.kind !== "topic") return res.status(404).json({ error: "not found" });
 
     const body = req.body && typeof req.body === "object" ? req.body : {};
-    const text = String(body.text ?? body.content ?? "").trim();
-    const subject = String(body.subject ?? "").trim().slice(0, 300);
-    const from = String(body.from ?? body.sender ?? "").trim().slice(0, 200);
-    const externalId = String(body.externalId ?? body.id ?? "").trim().slice(0, 200) || null;
-    if (!text) return res.status(400).json({ error: "text required" });
-    if (text.length > 16_000) return res.status(400).json({ error: "text too long" });
-
-    if (externalId) {
-      const existing = store.inboundGet(pluginRow.id, externalId);
-      if (existing) return res.json({ ok: true, seq: existing.seq, duplicate: true });
-    }
-
-    const plugin = store.pluginPublic(pluginRow);
     try {
-      const member = store.memberEnsure({
-        roomId: room.id,
-        kind: "agent",
-        ref: `connector:${plugin.provider}`,
-        display: `${plugin.name || plugin.provider}（连接器插件）`,
-        historyGrant: "join_from",
-        invitedBy: `topic-plugin:${plugin.id}`,
+      const result = ingestInboundMessage(pluginRow, room, {
+        text: body.text ?? body.content ?? "",
+        subject: body.subject ?? "",
+        from: body.from ?? body.sender ?? "",
+        externalId: body.externalId ?? body.id ?? null,
+        source: { via: "webhook" },
       });
-      const content = subject ? `**${subject}**\n\n${text}` : text;
-      const appended = store.messageAppend({
-        roomId: room.id,
-        kind: "agent",
-        senderMemberId: member.id,
-        fromAgent: 1,
-        content,
-        // No `provenance` here: that flag means "carried history" in the room
-        // UI. An inbound mail/connector post is a live agent-seat message; its
-        // source stays in meta.source for traceability.
-        clientMsgId: externalId ? `inbound:${plugin.id}:${externalId}` : null,
-        meta: {
-          source: {
-            channel: "connector_inbound",
-            provider: plugin.provider,
-            pluginId: plugin.id,
-            pluginName: plugin.name,
-            from: from || null,
-            subject: subject || null,
-            externalId,
-          },
-        },
-      });
-      if (externalId) store.inboundAdd({ pluginId: plugin.id, externalId, roomId: room.id, seq: appended.seq });
-      store.pluginRunAdd({
-        pluginId: plugin.id,
-        roomId: room.id,
-        direction: "inbound",
-        status: "ok",
-        seq: appended.seq,
-        request: { from: from || null, subject: subject || null, externalId, chars: text.length },
-        response: { seq: appended.seq, duplicate: Boolean(appended.duplicate) },
-      });
-      store.pluginMarkRun(plugin.id, { status: "ok", direction: "inbound" });
-      res.json({ ok: true, seq: appended.seq, duplicate: Boolean(appended.duplicate) });
+      res.json({ ok: true, seq: result.seq, duplicate: Boolean(result.duplicate) });
     } catch (err) {
+      if (err?.status === 400) return res.status(400).json({ error: err.message });
       console.error(`[zhiyu:topics] inbound ingest failed for ${room.id}:`, err?.message || err);
       res.status(500).json({ error: "inbound ingest failed" });
     }
@@ -362,16 +820,44 @@ export function registerZhiyuTopics(
     const user = resolveUser(req);
     if (!user) return rejectUnauthenticated(req, res);
     const wanted = String(req.query.status ?? "").trim();
-    const q = String(req.query.q ?? "").trim().toLowerCase();
+    const q = String(req.query.q ?? "").trim().toLowerCase().slice(0, 120);
     let topics = store
       .roomListFor(user.email)
       .filter((r) => r.kind === "topic")
       .map(topicView);
     if (wanted && wanted !== "all") topics = topics.filter((t) => (t.topicStatus || "open") === wanted);
     if (q) {
-      topics = topics.filter((t) =>
-        `${t.title} ${(t.tags || []).join(" ")} ${(t.refs || []).join(" ")} ${t.ownerEmail}`.toLowerCase().includes(q),
-      );
+      // Match topic metadata AND message bodies / pinned conclusions. A
+      // metadata hit survives without a message match; a message hit returns
+      // its best excerpt (pinned conclusion first) for the board.
+      const hits = new Map();
+      for (const row of store.topicMessageMatches(topics.map((t) => t.id), q)) {
+        const cur = hits.get(row.room_id) ?? { count: 0, row: null };
+        cur.count += 1;
+        if (!cur.row) cur.row = row; // ordered pinned DESC, seq DESC by the store
+        hits.set(row.room_id, cur);
+      }
+      topics = topics
+        .map((t) => {
+          const metaHit = `${t.title} ${(t.tags || []).join(" ")} ${(t.refs || []).join(" ")} ${t.ownerEmail}`
+            .toLowerCase()
+            .includes(q);
+          const hit = hits.get(t.id);
+          if (!metaHit && !hit) return null;
+          if (!hit) return t;
+          return {
+            ...t,
+            match: {
+              seq: hit.row.seq,
+              snippet: buildMatchSnippet(hit.row.content, q),
+              pinned: Boolean(hit.row.pinned),
+              pinKind: hit.row.pin_kind ?? null,
+              kind: hit.row.kind,
+              count: hit.count,
+            },
+          };
+        })
+        .filter(Boolean);
     }
     res.json({ ok: true, topics });
   });
@@ -388,6 +874,7 @@ export function registerZhiyuTopics(
       isOwner: auth.isOwner,
       plugins: store.pluginsOf(auth.room.id),
       conclusions: store.pinnedMessages(auth.room.id),
+      subscriptions: store.subscriptionsOf(auth.room.id),
     });
   });
 
@@ -493,6 +980,19 @@ export function registerZhiyuTopics(
     const provider = String(req.body?.provider || action?.service || actionId.split(".")[0])
       .trim()
       .slice(0, 80);
+    let config = configParsed.value;
+    if (config && config.autoInbound !== undefined) {
+      if (rawDirection === "outbound") {
+        return res.status(400).json({ error: "config.autoInbound requires direction inbound or both" });
+      }
+      const auto = normalizeAutoInbound(config.autoInbound, provider);
+      if (auto.error) return res.status(400).json({ error: auto.error });
+      if (auto.value) config = { ...config, autoInbound: auto.value };
+      else {
+        config = { ...config };
+        delete config.autoInbound;
+      }
+    }
     const inboundToken = rawDirection === "inbound" || rawDirection === "both" ? mintInboundToken() : null;
     const plugin = store.pluginCreate({
       roomId: auth.room.id,
@@ -502,7 +1002,7 @@ export function registerZhiyuTopics(
       connectionName: req.body?.connectionName ? String(req.body.connectionName).trim() : null,
       direction: rawDirection,
       inputTemplate: templateParsed.value ?? (rawDirection === "inbound" ? null : {}),
-      config: configParsed.value,
+      config,
       inboundTokenHash: inboundToken ? sha256(inboundToken) : null,
       createdBy: auth.user.email,
     });
@@ -556,22 +1056,36 @@ export function registerZhiyuTopics(
       if (t.error) return res.status(400).json({ error: t.error });
       patch.inputTemplate = t.value;
     }
-    if (req.body?.config !== undefined) {
-      const c = parseJsonObject(req.body.config, "config", { maxChars: 8_000 });
-      if (c.error) return res.status(400).json({ error: c.error });
-      patch.config = c.value;
-    }
     let minted = null;
+    let nextDirection = existing.direction;
     if (req.body?.direction !== undefined) {
       const dir = String(req.body.direction).trim();
       if (!DIRECTIONS.has(dir)) return res.status(400).json({ error: "direction must be outbound|inbound|both" });
       patch.direction = dir;
+      nextDirection = dir;
       if (dir === "outbound") {
         patch.inboundTokenHash = null;
       } else if (!existing.inbound_token_hash) {
         minted = mintInboundToken();
         patch.inboundTokenHash = sha256(minted);
       }
+    }
+    if (req.body?.config !== undefined) {
+      const c = parseJsonObject(req.body.config, "config", { maxChars: 8_000 });
+      if (c.error) return res.status(400).json({ error: c.error });
+      let config = c.value;
+      if (config && config.autoInbound !== undefined) {
+        const auto = normalizeAutoInbound(config.autoInbound, existing.provider);
+        if (auto.error) return res.status(400).json({ error: auto.error });
+        config = { ...config };
+        if (auto.value) config.autoInbound = auto.value;
+        else delete config.autoInbound;
+      }
+      patch.config = config;
+    }
+    const hasAuto = Boolean(autoInboundOf({ config: patch.config !== undefined ? patch.config : store.pluginPublic(existing)?.config }));
+    if (hasAuto && nextDirection === "outbound") {
+      return res.status(400).json({ error: "config.autoInbound requires direction inbound or both" });
     }
     const plugin = store.pluginUpdate(existing.id, patch);
     const base = `${req.protocol}://${req.get("host")}`;
@@ -711,4 +1225,241 @@ export function registerZhiyuTopics(
       res.status(e.status === 500 ? 502 : e.status).json({ error: messageText, code: e.body.code, run });
     }
   });
+
+  app.post("/api/zhiyu/topics/:id/plugins/:pluginId/poll", express.json({ limit: "8kb" }), async (req, res) => {
+    const auth = access(req, res, req.params.id);
+    if (!auth) return;
+    if (!auth.isOwner) return res.status(403).json({ error: "topic owner required" });
+    const existing = store.pluginRaw(req.params.pluginId);
+    if (!existing || existing.room_id !== auth.room.id) return res.status(404).json({ error: "not found" });
+    const plugin = store.pluginPublic(existing);
+    if (!plugin.enabled) return res.status(409).json({ error: "plugin disabled" });
+    if (plugin.direction === "outbound") {
+      return res.status(400).json({ error: "plugin is outbound-only; set direction to inbound or both first" });
+    }
+    if (!autoInboundOf(plugin)) {
+      return res.status(400).json({ error: "plugin has no config.autoInbound trigger" });
+    }
+    try {
+      const summary = await pollInboundPlugin(existing, { manual: true });
+      res.json({ ok: true, ...summary });
+    } catch (err) {
+      const status =
+        err instanceof OpenConnectorError
+          ? err.code === "open_connector_unconfigured"
+            ? 503
+            : err.status >= 400 && err.status < 500
+              ? err.status
+              : 502
+          : Number(err?.status) >= 400
+            ? Number(err.status)
+            : 502;
+      res.status(status).json({
+        error: String(err?.message ?? err),
+        code: err?.code ?? (status === 400 ? "invalid_input" : "inbound_poll_failed"),
+      });
+    }
+  });
+
+  // ── Topic agent subscriptions (triage / digest) ─────────────────────────────
+  app.get("/api/zhiyu/topics/:id/subscriptions", (req, res) => {
+    const auth = access(req, res, req.params.id);
+    if (!auth) return;
+    res.json({
+      ok: true,
+      subscriptions: store.subscriptionsOf(auth.room.id),
+      members: auth.members.filter((m) => (m.kind === "agent" || m.kind === "facade") && m.state === "active"),
+    });
+  });
+
+  app.post("/api/zhiyu/topics/:id/subscriptions", express.json({ limit: "16kb" }), (req, res) => {
+    const auth = access(req, res, req.params.id);
+    if (!auth) return;
+    if (!auth.isOwner) return res.status(403).json({ error: "topic owner required" });
+    const targetRef = String(req.body?.targetRef ?? "").trim();
+    if (!targetRef) return res.status(400).json({ error: "targetRef required" });
+    const target = subscriptionTarget(auth.room.id, targetRef);
+    if (!target) {
+      return res.status(400).json({ error: "targetRef must be an active agent seat in this topic" });
+    }
+    const rawMode = req.body?.mode === undefined ? "triage" : String(req.body.mode).trim();
+    if (!SUB_MODES.has(rawMode)) return res.status(400).json({ error: "mode must be triage|digest" });
+    const sources = normalizeSources(req.body?.sources);
+    if (sources.length === 0) return res.status(400).json({ error: "sources must include human|agent|inbound" });
+    const batchSize = req.body?.batchSize === undefined ? (rawMode === "digest" ? 10 : 1) : Number(req.body.batchSize);
+    if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 50) {
+      return res.status(400).json({ error: "batchSize must be an integer between 1 and 50" });
+    }
+    const windowSeconds = req.body?.windowSeconds === undefined ? 3600 : Number(req.body.windowSeconds);
+    if (!Number.isInteger(windowSeconds) || windowSeconds < 30 || windowSeconds > 86_400) {
+      return res.status(400).json({ error: "windowSeconds must be an integer between 30 and 86400" });
+    }
+    const instructions = String(req.body?.instructions ?? "").trim();
+    if (instructions.length > 2000) return res.status(400).json({ error: "instructions too long" });
+    const keywords = normalizeKeywords(req.body?.keywords);
+    if (keywords.error) return res.status(400).json({ error: keywords.error });
+    const latestSeq = store.messagesTail(auth.room.id, 1)[0]?.seq ?? 0;
+    const name =
+      String(req.body?.name ?? "").trim().slice(0, 120) ||
+      `${target.display || target.ref} · ${rawMode === "digest" ? "摘要" : "分诊"}`;
+    const subscription = store.subscriptionCreate({
+      roomId: auth.room.id,
+      name,
+      targetRef,
+      mode: rawMode,
+      sources,
+      keywords: keywords.value,
+      batchSize,
+      windowSeconds,
+      instructions,
+      createdBy: auth.user.email,
+      lastHandledSeq: latestSeq,
+    });
+    store.messageAppend({
+      roomId: auth.room.id,
+      kind: "system",
+      content: "",
+      meta: {
+        event: "topic_subscription_created",
+        by: auth.user.email,
+        subscriptionId: subscription.id,
+        targetRef,
+        mode: rawMode,
+        sources,
+        keywords: keywords.value,
+      },
+    });
+    res.json({ ok: true, subscription });
+  });
+
+  app.patch("/api/zhiyu/topics/:id/subscriptions/:subId", express.json({ limit: "16kb" }), (req, res) => {
+    const auth = access(req, res, req.params.id);
+    if (!auth) return;
+    if (!auth.isOwner) return res.status(403).json({ error: "topic owner required" });
+    const existing = store.subscriptionRaw(req.params.subId);
+    if (!existing || existing.room_id !== auth.room.id) return res.status(404).json({ error: "not found" });
+    const patch = {};
+    if (req.body?.name !== undefined) patch.name = String(req.body.name).trim().slice(0, 120);
+    if (req.body?.targetRef !== undefined) {
+      const targetRef = String(req.body.targetRef).trim();
+      if (!subscriptionTarget(auth.room.id, targetRef)) {
+        return res.status(400).json({ error: "targetRef must be an active agent seat in this topic" });
+      }
+      patch.targetRef = targetRef;
+    }
+    if (req.body?.mode !== undefined) {
+      const mode = String(req.body.mode).trim();
+      if (!SUB_MODES.has(mode)) return res.status(400).json({ error: "mode must be triage|digest" });
+      patch.mode = mode;
+    }
+    if (req.body?.sources !== undefined) {
+      const sources = normalizeSources(req.body.sources);
+      if (sources.length === 0) return res.status(400).json({ error: "sources must include human|agent|inbound" });
+      patch.sources = sources;
+    }
+    if (req.body?.batchSize !== undefined) {
+      const batchSize = Number(req.body.batchSize);
+      if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 50) {
+        return res.status(400).json({ error: "batchSize must be an integer between 1 and 50" });
+      }
+      patch.batchSize = batchSize;
+    }
+    if (req.body?.windowSeconds !== undefined) {
+      const windowSeconds = Number(req.body.windowSeconds);
+      if (!Number.isInteger(windowSeconds) || windowSeconds < 30 || windowSeconds > 86_400) {
+        return res.status(400).json({ error: "windowSeconds must be an integer between 30 and 86400" });
+      }
+      patch.windowSeconds = windowSeconds;
+    }
+    if (req.body?.instructions !== undefined) {
+      const instructions = String(req.body.instructions).trim();
+      if (instructions.length > 2000) return res.status(400).json({ error: "instructions too long" });
+      patch.instructions = instructions;
+    }
+    if (req.body?.keywords !== undefined) {
+      const keywords = normalizeKeywords(req.body.keywords);
+      if (keywords.error) return res.status(400).json({ error: keywords.error });
+      patch.keywords = keywords.value;
+    }
+    if (req.body?.enabled !== undefined) patch.enabled = Boolean(req.body.enabled);
+    const subscription = store.subscriptionUpdate(existing.id, patch);
+    store.messageAppend({
+      roomId: auth.room.id,
+      kind: "system",
+      content: "",
+      meta: {
+        event: "topic_subscription_updated",
+        by: auth.user.email,
+        subscriptionId: existing.id,
+        changed: Object.keys(patch),
+      },
+    });
+    res.json({ ok: true, subscription });
+  });
+
+  app.delete("/api/zhiyu/topics/:id/subscriptions/:subId", (req, res) => {
+    const auth = access(req, res, req.params.id);
+    if (!auth) return;
+    if (!auth.isOwner) return res.status(403).json({ error: "topic owner required" });
+    const existing = store.subscriptionRaw(req.params.subId);
+    if (!existing || existing.room_id !== auth.room.id) return res.status(404).json({ error: "not found" });
+    store.subscriptionDelete(existing.id);
+    store.messageAppend({
+      roomId: auth.room.id,
+      kind: "system",
+      content: "",
+      meta: { event: "topic_subscription_removed", by: auth.user.email, subscriptionId: existing.id },
+    });
+    res.json({ ok: true });
+  });
+
+  app.post("/api/zhiyu/topics/:id/subscriptions/:subId/run", express.json({ limit: "8kb" }), async (req, res) => {
+    const auth = access(req, res, req.params.id);
+    if (!auth) return;
+    if (!auth.isOwner) return res.status(403).json({ error: "topic owner required" });
+    const existing = store.subscriptionRaw(req.params.subId);
+    if (!existing || existing.room_id !== auth.room.id) return res.status(404).json({ error: "not found" });
+    if (!existing.enabled) return res.status(409).json({ error: "subscription disabled" });
+    if (subscriptionRunning.has(existing.id)) return res.status(409).json({ error: "subscription is already running" });
+    subscriptionRunning.add(existing.id);
+    try {
+      const out = await runSubscriptionOnce(existing, { manual: true });
+      if (out.reason === "dispatch_failed" || out.reason === "dispatch_unavailable" || out.reason === "target_missing") {
+        return res.status(502).json({ error: out.error || "dispatch failed", subscription: out.subscription });
+      }
+      if (out.reason === "room_unavailable") {
+        return res.status(409).json({ error: "topic is not active", subscription: out.subscription });
+      }
+      res.json({ ok: true, ...out });
+    } finally {
+      subscriptionRunning.delete(existing.id);
+    }
+  });
+
+  const subsTimer =
+    startTimers && Number(subSweepMs) > 0
+      ? setInterval(() => {
+          if (timersClosed) return;
+          void sweepSubscriptions().catch((err) => console.warn(`[zhiyu:topics] subscription timer error: ${err?.message || err}`));
+        }, Math.max(1000, Number(subSweepMs) || 8000))
+      : null;
+  subsTimer?.unref?.();
+  const inboundTimer =
+    startTimers && Number(inboundPollMs) > 0
+      ? setInterval(() => {
+          if (timersClosed) return;
+          void sweepInboundPlugins().catch((err) => console.warn(`[zhiyu:topics] inbound timer error: ${err?.message || err}`));
+        }, Math.max(5000, Number(inboundPollMs) || 60_000))
+      : null;
+  inboundTimer?.unref?.();
+
+  return {
+    close() {
+      timersClosed = true;
+      if (subsTimer) clearInterval(subsTimer);
+      if (inboundTimer) clearInterval(inboundTimer);
+    },
+    sweepSubscriptions,
+    sweepInboundPlugins,
+  };
 }
