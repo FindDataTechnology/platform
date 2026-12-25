@@ -21,6 +21,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { createWorkNarrativeStore } from "../../lib/work-narrative-store.js";
 import { syncWorkNarratives } from "../../lib/work-narrative-projectors.js";
+import { runProjectionTick } from "../../lib/work-narrative-projection-runner.js";
+import { loadNarrativeContext } from "../../lib/work-narrative-context.js";
 import {
   NARRATIVE_DIGEST_KINDS,
   WorkNarrativeError,
@@ -29,7 +31,7 @@ import {
 } from "../../lib/work-narrative.js";
 
 export const NARRATIVE_USAGE = [
-  "usage: facet narrative <list|show|sync|read|digest|export> [options]",
+  "usage: facet narrative <list|show|sync|read|digest|export|context|projection> [options]",
   "",
   "  list [--kind goal|change|work|fleet_duty] [--status ...] [--space <s>] [--q <text>] [--unread] [--limit N]",
   "  show --id <narrativeId>",
@@ -38,6 +40,9 @@ export const NARRATIVE_USAGE = [
   "  read --id <narrativeId> [--seq N]",
   "  digest [--id <narrativeId>] [--kind milestone|weekly|digest] [--since 7d]",
   "  export --id <narrativeId> | export [--since 7d] [--kind weekly] [--out <file>]",
+  "  context --id <narrativeId> [--role worker|reviewer|operator|agent] [--harness <name>]",
+  "          [--token-budget N] [--profile-id <id>] [--profile-version <v>] [--tenant-id <tenant>] [--format json|md]",
+  "  projection [--limit N]",
   "",
   "common options: --url <postgres-url>  覆盖叙事 PG（默认 FACET_NARRATIVE_DATABASE_URL 或共享 TIDE_PG_* 的 facet 库）",
   "                --reader <email>      读游标身份（默认 FACET_NARRATIVE_READER 或 owner@local）",
@@ -146,7 +151,7 @@ export async function narrativeMain(argv = [], deps = {}) {
     return flags.help ? 0 : 2;
   }
   const cmd = positional[0];
-  const allowed = new Set(["list", "show", "sync", "read", "digest", "export"]);
+  const allowed = new Set(["list", "show", "sync", "read", "digest", "export", "context", "projection"]);
   if (!allowed.has(cmd)) {
     logError(JSON.stringify(formatError(Object.assign(new Error(`未知子命令：${cmd}`), { code: "USAGE" }))));
     return 2;
@@ -183,28 +188,90 @@ export async function narrativeMain(argv = [], deps = {}) {
       result = { narrative, events, digests, readInfo: { lastSeq: narrative.lastSeq, lastReadSeq: narrative.lastReadSeq, unreadCount: narrative.unreadCount } };
     } else if (cmd === "sync") {
       const effectiveTopics = flags["no-topics"] ? false : true;
-      const sync = await syncWorkNarratives({
-        narrativeStore: store,
+      const tick = await runProjectionTick({
+        store,
+        trigger: "manual",
+        syncFn: syncWorkNarratives,
         env: process.env,
-        goals: !flags["no-goals"],
-        changes: !flags["no-changes"],
-        work: !flags["no-work"],
-        fleet: !flags["no-fleet"],
-        topics: effectiveTopics,
-        goalId: flags.goal ?? null,
-        goalSpace: flags["goal-space"] ?? null,
-        changeIds: commaList(flags.change),
-        changePhases: commaList(flags["change-phases"]),
-        includeArchivedChanges: Boolean(flags["include-archived-changes"]),
-        changeLimit: parseIntFlag(flags["change-limit"], "change-limit", { min: 0, max: 500, fallback: 50 }),
-        repoRoot: path.resolve(flags.repo ?? process.cwd()),
-        workUrl: flags["work-url"] ?? null,
-        workSpace: flags["work-space"] ?? null,
-        workLimit: parseIntFlag(flags["work-limit"], "work-limit", { min: 0, max: 500, fallback: 50 }),
-        fleetDir: flags["fleet-dir"] ?? null,
-        fleetLimit: parseIntFlag(flags["fleet-limit"], "fleet-limit", { min: 0, max: 500, fallback: 40 }),
+        now: () => Date.now(),
+        syncOptions: {
+          goals: !flags["no-goals"],
+          changes: !flags["no-changes"],
+          work: !flags["no-work"],
+          fleet: !flags["no-fleet"],
+          topics: effectiveTopics,
+          goalId: flags.goal ?? null,
+          goalSpace: flags["goal-space"] ?? null,
+          changeIds: commaList(flags.change),
+          changePhases: commaList(flags["change-phases"]),
+          includeArchivedChanges: Boolean(flags["include-archived-changes"]),
+          changeLimit: parseIntFlag(flags["change-limit"], "change-limit", { min: 0, max: 500, fallback: 50 }),
+          repoRoot: path.resolve(flags.repo ?? process.cwd()),
+          workUrl: flags["work-url"] ?? null,
+          workSpace: flags["work-space"] ?? null,
+          workLimit: parseIntFlag(flags["work-limit"], "work-limit", { min: 0, max: 500, fallback: 50 }),
+          fleetDir: flags["fleet-dir"] ?? null,
+          fleetLimit: parseIntFlag(flags["fleet-limit"], "fleet-limit", { min: 0, max: 500, fallback: 40 }),
+        },
       });
-      result = { sync };
+      if (!tick.sync && tick.ok === false) {
+        throw new WorkNarrativeError("WORK_NARRATIVE_PROJECTION_FAILED", tick.lastError || "projection failed");
+      }
+      result = {
+        sync: tick.sync,
+        projection: {
+          runId: tick.runId ?? null,
+          status: tick.status ?? null,
+          ok: tick.ok ?? null,
+          startedAt: tick.startedAt ?? null,
+          finishedAt: tick.finishedAt ?? null,
+          durationMs: tick.durationMs ?? null,
+          lagMs: tick.lagMs ?? null,
+          errorCount: tick.errorCount ?? 0,
+          lastError: tick.lastError ?? null,
+          retryCount: tick.retryCount ?? 0,
+          nextRetryAt: tick.nextRetryAt ?? null,
+        },
+      };
+    } else if (cmd === "context") {
+      const id = String(flags.id ?? positional[1] ?? "").trim();
+      if (!id) throw Object.assign(new Error("缺少 --id <narrativeId>"), { code: "USAGE" });
+      const budgetRaw = flags["token-budget"] ?? flags.tokenBudget;
+      let tokenBudget;
+      if (budgetRaw !== undefined) {
+        const n = Number(budgetRaw);
+        if (!Number.isInteger(n) || n < 1 || n > 12000) {
+          throw Object.assign(new Error("--token-budget 必须是 1..12000 的整数"), { code: "USAGE" });
+        }
+        tokenBudget = n;
+      }
+      const upload = await loadNarrativeContext({
+        store,
+        narrativeId: id,
+        role: flags.role ?? null,
+        harness: flags.harness ?? null,
+        tokenBudget,
+        profileId: flags["profile-id"] ?? null,
+        profileVersion: flags["profile-version"] ?? null,
+        tenantId: flags["tenant-id"] ?? null,
+      });
+      const format = String(flags.format ?? "json").toLowerCase();
+      if (format === "md" || format === "markdown") {
+        log(upload.markdown);
+        return 0;
+      }
+      if (format !== "json") {
+        throw Object.assign(new Error("--format 必须是 json|md"), { code: "USAGE" });
+      }
+      result = { context: upload.pack, markdown: upload.markdown };
+    } else if (cmd === "projection") {
+      const limit = parseIntFlag(flags.limit, "limit", { min: 1, max: 50, fallback: 10 });
+      if (typeof store.getProjectionStatus !== "function") {
+        result = { count: 0, status: { status: "never" }, runs: [] };
+      } else {
+        const payload = await store.getProjectionStatus({ limit });
+        result = { status: payload.state, count: payload.runs.length, runs: payload.runs };
+      }
     } else if (cmd === "read") {
       const id = String(flags.id ?? positional[1] ?? "").trim();
       if (!id) throw Object.assign(new Error("缺少 --id <narrativeId>"), { code: "USAGE" });

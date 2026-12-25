@@ -955,6 +955,31 @@ test("runStewardDutyRound: a stalled ACP turn is cut at timeoutMs and cancels/st
   }
 });
 
+test("runStewardDutyRound: a stalled openSession is also bounded by the round deadline", async () => {
+  const dir = tmpDir();
+  try {
+    const started = Date.now();
+    const r = await runStewardDutyRound({
+      manifest: stewardManifest(),
+      fixture: roundFixture(),
+      harness: "fake",
+      timeoutMs: 40,
+      noWrite: true,
+      workDir: path.join(dir, "work-open-timeout"),
+      outDir: path.join(dir, "reports-open-timeout"),
+      openSession: () => new Promise(() => {}), // never opens
+    });
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed < 1000, `openSession timeout should fire promptly, took ${elapsed}ms`);
+    assert.equal(r.exitCode, 1);
+    assert.equal(r.status, "invalid");
+    assert.equal(r.chat.error, "TURN_TIMEOUT");
+    assert.match(r.errors[0], /timed out after 40ms/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // ── watch.act wiring (openspec: steward-watch-act 1.2) ───────────────────────
 const WATCH_SUGGESTED = { type: "tide-requeue", target: "abc123", reason: "pump stalled" };
 const WATCH_ISSUE = {

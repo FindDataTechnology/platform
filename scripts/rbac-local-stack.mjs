@@ -27,6 +27,8 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const FD = process.env.FD_REPOS_ROOT || path.resolve(ROOT, "..");
 const STACK = process.env.RBAC_LOCAL_STACK || "/tmp/rbac-local-stack";
+// 知验台源码仓已改名 zhiyantai-internal；旧工作区目录名仍兼容（可用 ZHIYANTAI_REPO_DIR 显式指定）。
+const ZHIYANTAI_REPO = process.env.ZHIYANTAI_REPO_DIR || [path.join(FD, "zhiyantai-internal"), path.join(FD, "law-bench-internal")].find((d) => fs.existsSync(d)) || path.join(FD, "zhiyantai-internal");
 const SECRET = process.env.RBAC_IDENTITY_SECRET || "local-rbac-identity-secret-0123456789";
 const FACET_PORT = 3270;
 const FACET_URL = `http://127.0.0.1:${FACET_PORT}`;
@@ -233,8 +235,8 @@ function upstreamDefs() {
     },
     {
       name: "zhiyantai",
-      cwd: p(FD, "law-bench-internal"),
-      cmd: [p(FD, "law-bench-internal/.venv/bin/python"), "-m", "uvicorn", "src.web.app:app", "--host", "127.0.0.1", "--port", "8248"],
+      cwd: ZHIYANTAI_REPO,
+      cmd: [p(ZHIYANTAI_REPO, ".venv/bin/python"), "-m", "uvicorn", "src.web.app:app", "--host", "127.0.0.1", "--port", "8248"],
       env: {
         database_url: process.env.ZHIYANTAI_RBAC_DSN || process.env.LAW_BENCH_RBAC_DSN || "postgresql://fd@127.0.0.1:5432/law_bench_rbac_test",
         DATABASE_URL: process.env.LAW_BENCH_RBAC_DSN || "postgresql://fd@127.0.0.1:5432/law_bench_rbac_test",
@@ -254,8 +256,8 @@ function ensureLawBenchKey() {
   }
   const dsn = process.env.LAW_BENCH_RBAC_DSN || "postgresql://fd@127.0.0.1:5432/law_bench_rbac_test";
   const code = "from src.web.auth.apikey import create_key; print(create_key('rbac-local-probe','rbac-local-stack',['content:read','content:write']))";
-  const out = execFileSync(p(FD, "law-bench-internal/.venv/bin/python"), ["-c", code], {
-    cwd: p(FD, "law-bench-internal"),
+  const out = execFileSync(p(ZHIYANTAI_REPO, ".venv/bin/python"), ["-c", code], {
+    cwd: ZHIYANTAI_REPO,
     encoding: "utf8",
     env: childEnv({ database_url: dsn, DATABASE_URL: dsn }),
   });

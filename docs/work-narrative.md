@@ -83,3 +83,27 @@ openspec validate facet-work-narrative --strict
 - 核心测试：ID 前缀、归一化、证据摘要、确定性摘要与 `[ev:]` 引用、Markdown、阅读游标、Goal 上下文。
 - PG 测试：共享 5432 临时库；四表 store CRUD/幂等/每叙事 seq/未读/摘要/删除；真实 Goal Loop 投影 + 临时 schema 智语话题幂等同步；change/work/fleet 投影与联合同步；CLI 与 Goal CLI 自动投影。
 - 路由测试：401/筛选透传/404/读取/摘要/导出/汇总/sync 透传/503/CORS。
+
+## 长期协作 P1：自动投影与智能体上下文包（2026-12-26，change `facet-collab-auto-context`）
+
+### 常驻自动投影
+
+- `lib/work-narrative-projection-runner.js`：`runProjectionTick({store, trigger, syncFn, env, now, retryBaseMs, retryMaxMs, syncOptions})` 把一次投影写成持久 run：记录 `run_id/trigger/status(starting|ok|partial|error)/started_at/finished_at/duration_ms/lag_ms/narrative_count/event_count/topic_linked/error_count/errors/retry_of/retry_count/next_retry_at/summary`；`lag_ms` = 本次 run 时间窗内新事件 `MAX(GREATEST(0, created_at - occurred_at))`，无新事件为 0。
+- 重试状态机：无错误 `ok`；部分源错误且仍有叙事投影 `partial`；同步抛错或无叙事且错误 `error`。失败持久化 `lastError/retryCount/consecutiveFailures/nextRetryAt`（退避基数默认 10s、上限 60s、指数翻倍）；下一次成功 tick 清零失败状态并写 `lastSuccessAt`。错误按源（goals/changes/work/fleet/topics/sync）隔离，不阻塞其他投影器与控制面。
+- `facet/narrative-projection-schedule.js`：broker 启动后常驻调度；默认启动后 3s 首次 tick、之后每 30s（可配置 `FACET_NARRATIVE_PROJECTION_INTERVAL_MS`，clamp 1s..600s）；`FACET_NARRATIVE_AUTO_PROJECTION=0` 可关闭；`FACET_NARRATIVE_RETRY_BASE_MS` / `FACET_NARRATIVE_RETRY_MAX_MS` 可调退避。single-flight + pending 合并；处于 `retry_wait` 且未到 `nextRetryAt` 的周期 tick 跳过，手动 `trigger()` 强制立即执行。
+- `sourceVersion/fingerprint`：投影器为叙事与事件计算确定性指纹（`fp:<sha1前16>`）和 `sourceVersion=<ISO>#<fp前8>`，事件 `meta`、话题消息 `meta` 与内容（`来源版本：… · 指纹：…`）同步携带，下游可判断版本是否推进。
+- 新表（共享 5432 facet 库）：`work_narrative_projection_runs`（每次 run 一行）与 `work_narrative_projection_state`（`state_key='global'` 单行状态）。首次自动 tick / 手动 sync / projection API 时自动建表。
+- API：`GET /api/work-narratives/projection?limit=10` 返回 `status`（`never/running/ok/partial/error` 与 `lastSuccessAt/lastError/retryCount/nextRetryAt/lagMs/...`）、`freshnessMs`、`stale`（>2×interval）、`config` 与最近 runs；PG 不可用返回 503，不伪造 0 计数。`POST /api/work-narratives/sync` 经 runner 执行并返回 `projection`；同步真正失败返回 500 `WORK_NARRATIVE_PROJECTION_FAILED`。
+- 看板 `/work-narratives`：页头状态条展示正常/运行中/部分失败/失败/never、上次成功与 freshness、投影延迟、上次运行、新叙事/事件数、自动刷新秒数、stale、上次错误、重试次数与下次重试时间；前端默认每 10s 自动轮询列表、投影状态与当前详情（`?refreshMs=` 或 `window.FACET_NARRATIVE_REFRESH_MS` 可配置，最小 2s；页面隐藏时暂停，切回立即刷新），无需手动点击同步。
+
+### 智能体上下文包（`work-narrative-context/1`）
+
+- 纯核心 `lib/work-narrative-context.js`：`buildContextPack({narrative, events, role, harness, tokenBudget, profileId, profileVersion, tenantId})` 输出字节稳定 JSON，`renderContextPackMarkdown(pack)` 输出字节稳定 Markdown。同一状态同一 profile 重复请求完全一致；`version=ctxv:<sha256前16>` 在裁剪后计算。
+- 字段：`narrativeId/narrativeKind/title/objective/stage/status/statusSummary/sourceWatermark/version/profile/nextActions/blockers/decisions/openQuestions/standards/evidence/evidenceEventIds/citations{memory,knowledge}/budget`。每个条目携带 `eventIds/refs/sourceRefs`，没有引用的事件/元数据断言不会进入包。
+- 标准只纳入非 `draft|pending|proposed|rejected|superseded|archived|deprecated` 且带 `id + version` 的项，同一 `id` 取版本字符串较大者；记忆/知识引用来自叙事 `metadata.memoryCitations/knowledgeCitations`、事件 `refs` 前缀（`memory:/mem:/fd-memory:`、`knowledge:/doc:/document:/library:`）与证据 kind/value。`profile` 未显式给出时返回 `system-default@1 / tenantId=default` 且 `profileFallback=true`。
+- 预算：默认 `tokenBudget=2400`，范围 300..12000；估算口径 `weighted_chars_v1`（ASCII 0.25 / BMP 非 ASCII 0.5 / 其他 1，向上取整），同时约束 JSON 与 Markdown，`estimatedTokens` 保守取整且 <= 预算。裁剪按以下优先级从低到高（即从右端开始弹出），文档化优先级常量 `CONTEXT_TRIM_PRIORITY` 同时写入 Markdown「预算与裁剪」：
+  `narrative > nextActions > blockers > decisions > openQuestions > standards > evidence > memoryKnowledge > evidenceRefs`
+  （`evidenceRefs` 为 `evidenceEventIds` 指针，最先裁剪；极端预算下再确定性截断 objective/statusSummary/title）。
+- 入口：`facet narrative context --id <id> [--role --harness --token-budget --profile-id --profile-version --tenant-id] [--format json|md]`、`GET /api/work-narratives/:id/context?...&format=md|json`、stdio MCP `server/work-narrative-mcp.js` 工具 `work_narrative_context` / `work_narrative_list`。不存在叙事显式返回 `WORK_NARRATIVE_NOT_FOUND`（API 404 / CLI 退出 1 / MCP `isError:true`），不返回空成功。
+- Goal Loop 注入：`buildGoalRoundWorkCard` 在 `card.input.narrativeContext` 写入紧凑引用 + 完整 pack，并在 prompt 增加「叙事上下文包引用」小节（含 `facet narrative context ...` 命令与写回要求）；`openWorkHarnessSession` 读取 `card.input.narrativeContext` 或 `card.input.narrativeId`，把上下文包段落注入 `systemPrompt`（honoring harness 走 ACP `_meta.systemPrompt.append`，其他 harness 由 `promptPrefix` 经 kernel executor 注入 turn prompt），返回 `narrativeContext` 引用；`createSessionHarnessExecutor` 把引用写入 run `facts.narrativeContext` 与 `evidence.narrativeContext`。缺失叙事在开会话前抛 `NARRATIVE_NOT_FOUND`。
+- 测试：`test/work-narrative-context.test.mjs`（纯核心/预算/确定性/工作卡）、`test/work-narrative-context-pg.test.mjs`（真实 PG 自动投影、失败退避恢复、跨 doubao-acp/doubao-cdp 接力、CLI/MCP）、`facet/work-narrative-routes.test.mjs`（projection/context/sync 失败路由）、`test/work-narrative-board-polling.test.mjs`（看板轮询静态契约）。

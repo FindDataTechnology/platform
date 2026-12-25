@@ -21,6 +21,9 @@ import {
 } from "../lib/work-narrative.js";
 import { createWorkNarrativeStore } from "../lib/work-narrative-store.js";
 import { syncWorkNarratives } from "../lib/work-narrative-projectors.js";
+import { runProjectionTick } from "../lib/work-narrative-projection-runner.js";
+import { loadNarrativeContext } from "../lib/work-narrative-context.js";
+import { resolveNarrativeProjectionConfig } from "./narrative-projection-schedule.js";
 
 export const WORK_NARRATIVE_API_SCHEMA = "work-narrative-api/1";
 
@@ -107,6 +110,8 @@ export function registerWorkNarrativeRoutes(
     "/api/work-narratives/sync",
     "/api/work-narratives/digest",
     "/api/work-narratives/digest.md",
+    "/api/work-narratives/projection",
+    "/api/work-narratives/:id/context",
     "/api/work-narratives/:id",
     "/api/work-narratives/:id/read",
     "/api/work-narratives/:id/digest",
@@ -178,32 +183,74 @@ export function registerWorkNarrativeRoutes(
     try {
       const body = req.body && typeof req.body === "object" ? req.body : {};
       const bool = (key, fallback) => (body[key] === undefined ? fallback : Boolean(body[key]));
-      const sync = await withStore(async (store) =>
-        syncFn({
-          narrativeStore: store,
+      const retryBaseMs = Number.isFinite(Number(body.retryBaseMs)) ? Number(body.retryBaseMs) : undefined;
+      const retryMaxMs = Number.isFinite(Number(body.retryMaxMs)) ? Number(body.retryMaxMs) : undefined;
+      const syncOptions = {
+        goals: bool("goals", true),
+        changes: bool("changes", true),
+        work: bool("work", true),
+        fleet: bool("fleet", true),
+        topics: body.topics === undefined ? true : body.topics,
+        goalId: body.goalId ?? null,
+        goalSpace: body.goalSpace ?? null,
+        goalStatus: body.goalStatus ?? null,
+        changeIds: Array.isArray(body.changeIds) ? body.changeIds : null,
+        changePhases: Array.isArray(body.changePhases) ? body.changePhases : null,
+        includeArchivedChanges: bool("includeArchivedChanges", false),
+        changeLimit: Number.isFinite(Number(body.changeLimit)) ? Number(body.changeLimit) : 50,
+        repoRoot: typeof body.repoRoot === "string" && body.repoRoot.trim() ? body.repoRoot.trim() : process.cwd(),
+        workUrl: body.workUrl ?? null,
+        workSpace: body.workSpace ?? null,
+        workLimit: Number.isFinite(Number(body.workLimit)) ? Number(body.workLimit) : 50,
+        fleetDir: body.fleetDir ?? null,
+        fleetLimit: Number.isFinite(Number(body.fleetLimit)) ? Number(body.fleetLimit) : 40,
+      };
+      const tick = await withStore(async (store) =>
+        runProjectionTick({
+          store,
+          trigger: "manual",
+          syncFn,
           env,
           now,
-          goals: bool("goals", true),
-          changes: bool("changes", true),
-          work: bool("work", true),
-          fleet: bool("fleet", true),
-          topics: body.topics === undefined ? true : body.topics,
-          goalId: body.goalId ?? null,
-          goalSpace: body.goalSpace ?? null,
-          goalStatus: body.goalStatus ?? null,
-          changeIds: Array.isArray(body.changeIds) ? body.changeIds : null,
-          changePhases: Array.isArray(body.changePhases) ? body.changePhases : null,
-          includeArchivedChanges: bool("includeArchivedChanges", false),
-          changeLimit: Number.isFinite(Number(body.changeLimit)) ? Number(body.changeLimit) : 50,
-          repoRoot: typeof body.repoRoot === "string" && body.repoRoot.trim() ? body.repoRoot.trim() : process.cwd(),
-          workUrl: body.workUrl ?? null,
-          workSpace: body.workSpace ?? null,
-          workLimit: Number.isFinite(Number(body.workLimit)) ? Number(body.workLimit) : 50,
-          fleetDir: body.fleetDir ?? null,
-          fleetLimit: Number.isFinite(Number(body.fleetLimit)) ? Number(body.fleetLimit) : 40,
+          ...(retryBaseMs !== undefined ? { retryBaseMs } : {}),
+          ...(retryMaxMs !== undefined ? { retryMaxMs } : {}),
+          syncOptions,
         }),
       );
-      res.json({ ok: true, schema: WORK_NARRATIVE_API_SCHEMA, sync });
+      const sync = tick.sync ?? {
+        schema: "work-narrative-sync/1",
+        goals: { count: 0, results: [], errors: [] },
+        changes: { count: 0, results: [], errors: [] },
+        work: { count: 0, results: [], errors: [] },
+        fleet: { count: 0, results: [], errors: [] },
+        topics: { enabled: false, linked: 0, errors: [] },
+        errors: tick.errors ?? [],
+      };
+      if (tick.ok === false && !tick.sync) {
+        const err = new Error(tick.lastError || "projection failed");
+        err.code = "WORK_NARRATIVE_PROJECTION_FAILED";
+        throw err;
+      }
+      res.json({
+        ok: true,
+        schema: WORK_NARRATIVE_API_SCHEMA,
+        sync,
+        projection: {
+          schema: tick.run?.runId ? "work-narrative-projection-run/1" : null,
+          runId: tick.runId ?? null,
+          status: tick.status ?? null,
+          ok: tick.ok ?? null,
+          startedAt: tick.startedAt ?? null,
+          finishedAt: tick.finishedAt ?? null,
+          durationMs: tick.durationMs ?? null,
+          lagMs: tick.lagMs ?? null,
+          errorCount: tick.errorCount ?? 0,
+          errors: tick.errors ?? [],
+          lastError: tick.lastError ?? null,
+          retryCount: tick.retryCount ?? 0,
+          nextRetryAt: tick.nextRetryAt ?? null,
+        },
+      });
     } catch (err) {
       sendError(res, err);
     }
@@ -274,6 +321,66 @@ export function registerWorkNarrativeRoutes(
       res.setHeader("Content-Type", "text/markdown; charset=utf-8");
       res.setHeader("Content-Disposition", `inline; filename="work-narratives-${kind}.md"`);
       res.send(`${lines.join("\n").trimEnd()}\n`);
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.get("/api/work-narratives/projection", async (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    try {
+      const limit = Math.min(50, Math.max(1, Number(req.query?.limit) || 10));
+      const payload = await withStore(async (store) => {
+        if (typeof store.getProjectionStatus !== "function") {
+          return { state: { status: "never", lastRunId: null, lastStartedAt: null, lastFinishedAt: null, lastSuccessAt: null, lastError: null, retryCount: 0, consecutiveFailures: 0, nextRetryAt: null, lagMs: null, narrativeCount: 0, eventCount: 0, topicLinked: 0, errorCount: 0 }, runs: [] };
+        }
+        return store.getProjectionStatus({ limit });
+      });
+      const ms = now();
+      const state = payload.state ?? {};
+      const cfg = resolveNarrativeProjectionConfig({ env });
+      res.json({
+        ok: true,
+        schema: WORK_NARRATIVE_API_SCHEMA,
+        now: ms,
+        status: state,
+        freshnessMs: state.lastSuccessAt ? Math.max(0, ms - Number(state.lastSuccessAt)) : null,
+        stale: state.lastSuccessAt ? Math.max(0, ms - Number(state.lastSuccessAt)) > cfg.intervalMs * 2 : true,
+        config: { enabled: cfg.enabled, intervalMs: cfg.intervalMs, retryBaseMs: cfg.retryBaseMs, retryMaxMs: cfg.retryMaxMs },
+        runs: payload.runs ?? [],
+      });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.get("/api/work-narratives/:id/context", async (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    try {
+      const narrativeId = String(req.params?.id ?? "").trim();
+      const format = String(req.query?.format ?? "json").toLowerCase();
+      const tokenBudgetRaw = req.query?.tokenBudget ?? req.query?.token_budget ?? null;
+      const payload = await withStore(async (store) =>
+        loadNarrativeContext({
+          store,
+          narrativeId,
+          role: req.query?.role ?? null,
+          harness: req.query?.harness ?? null,
+          tokenBudget: tokenBudgetRaw === null || tokenBudgetRaw === "" ? undefined : Number(tokenBudgetRaw),
+          profileId: req.query?.profileId ?? req.query?.profile_id ?? null,
+          profileVersion: req.query?.profileVersion ?? req.query?.profile_version ?? null,
+          tenantId: req.query?.tenantId ?? req.query?.tenant_id ?? null,
+        }),
+      );
+      if (format === "md" || format === "markdown") {
+        res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+        res.setHeader("Content-Disposition", `inline; filename="narrative-context-${narrativeId.replace(/[^A-Za-z0-9._-]+/g, "_")}.md"`);
+        res.send(payload.markdown);
+        return;
+      }
+      res.json({ ok: true, schema: WORK_NARRATIVE_API_SCHEMA, context: payload.pack, markdown: payload.markdown });
     } catch (err) {
       sendError(res, err);
     }

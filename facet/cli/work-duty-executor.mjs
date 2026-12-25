@@ -273,16 +273,31 @@ async function openDutyHarnessSession(ctx, { env = process.env, packTools = null
   const promptPrefix = typeof opened.promptPrefix === "string" && opened.promptPrefix.trim()
     ? opened.promptPrefix
     : "";
+  // Expose cancel/stop on the wrapper so the workflow's round deadline can
+  // actually tear down the underlying ACP process. Without these forwards a
+  // timed-out round returned invalid while the native ACP child kept running.
+  let stopped = false;
+  const stopOnce = async () => {
+    if (stopped) return;
+    stopped = true;
+    if (typeof opened.session.stop === "function") {
+      try { await opened.session.stop(); } catch { /* stop failures never rewrite the verdict */ }
+    }
+  };
   const session = {
     async turn(prompt, options) {
       try {
         const effectivePrompt = promptPrefix ? `${promptPrefix}\n\n---\n\n${prompt}` : prompt;
         return await opened.session.turn(effectivePrompt, options);
       } finally {
-        if (typeof opened.session.stop === "function") {
-          try { await opened.session.stop(); } catch { /* stop failures never rewrite the verdict */ }
-        }
+        await stopOnce();
       }
+    },
+    cancel(...args) {
+      try { return opened.session.cancel?.(...args); } catch { return undefined; }
+    },
+    stop() {
+      return stopOnce();
     },
   };
   return {

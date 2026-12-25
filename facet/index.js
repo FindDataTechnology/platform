@@ -94,6 +94,7 @@ import { createCdpCloudProvider } from "./browser-domain/providers/cdp.js";
 import { createRunBridgeClient } from "./run-bridge-client.js";
 import { machineSurfaceGuard } from "./machine-paths.js";
 import { startExportSchedule, plazaExportState } from "./plaza-export-schedule.js";
+import { startNarrativeProjectionSchedule } from "./narrative-projection-schedule.js";
 import { getAgentEntries as getBridgeAgentEntries, getMarketEntries as getBridgeMarketEntries } from "../registry-bridge.js";
 import { installProcessGuards } from "../gateway/process-guards.js";
 import { createPluginHost } from "./plugin-host.js";
@@ -703,6 +704,12 @@ const plazaExport = startExportSchedule({
   intervalSecs: Number(process.env.PLAZA_EXPORT_INTERVAL_SECS || 86400),
 });
 
+// Work Narrative auto projection: one run shortly after boot, then every
+// FACET_NARRATIVE_PROJECTION_INTERVAL_MS (default 30s). Runs inside the broker
+// so the narrative board stays fresh without a manual sync; failures and retry
+// state are persisted in PG and shown by GET /api/work-narratives/projection.
+const narrativeProjection = startNarrativeProjectionSchedule({ env: process.env });
+
 // Supply-domain Studio (add-supply-studio-migration W2 1.x): the creation
 // surface moves here from the 壹座 face — document store (studio-docs.db,
 // blueprint schema byte-compatible for the migration), lifecycle/validation/
@@ -1181,6 +1188,7 @@ async function shutdown(signal) {
   shuttingDown = true;
   console.log(`[facet] ${signal}: stopping`);
   plazaExport.stop();
+  narrativeProjection.stop();
   try {
     await pluginHost.close();
   } catch {

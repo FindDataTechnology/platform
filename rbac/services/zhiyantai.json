@@ -18,13 +18,13 @@
   },
   "upstream": {
     "baseUrlEnv": "ZHIYANTAI_API_URL",
-    "repo": "law-bench-internal"
+    "repo": "zhiyantai-internal"
   },
   "guard": {
     "unmatched": "deny"
   },
   "scan": {
-    "repo": "law-bench-internal",
+    "repo": "zhiyantai-internal",
     "files": [
       "src/web/app.py",
       "src/web/public_app.py",

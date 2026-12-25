@@ -301,7 +301,7 @@
       "domain": "law-workbench",
       "owner": "serious-text",
       "baseUrlEnv": "ZHIYANTAI_API_URL",
-      "repo": "law-bench-internal",
+      "repo": "zhiyantai-internal",
       "framework": "fastapi",
       "files": [
         "src/web/app.py",

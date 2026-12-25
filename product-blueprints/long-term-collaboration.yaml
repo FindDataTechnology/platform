@@ -20,7 +20,7 @@
 # 每条故事保持 status=ready 且暂不挂 change，Goal Loop 扫描即可作为自迭代候选。
 
 schema: product-blueprint/v1
-version: 1
+version: 2
 updated: 2026-12-26
 
 vision: >-
@@ -107,6 +107,9 @@ user_stories:
     roles:
       - r-operator
       - r-owner
+    links:
+      changes:
+        - facet-collab-auto-context
     acceptance:
       - id: ac-collab-auto-projection-tick
         given: 启用叙事自动投影的 Facet tick/调度进程与临时 PG 中的 Goal、change、work、fleet 夹具
@@ -126,6 +129,9 @@ user_stories:
     roles:
       - r-agent
       - r-operator
+    links:
+      changes:
+        - facet-collab-auto-context
     acceptance:
       - id: ac-collab-context-deterministic
         given: 一个含事件、决策、标准引用与记忆/知识链接的叙事，以及角色、harness 与 tokenBudget 参数
@@ -239,3 +245,6 @@ history:
   - version: 1
     date: 2026-12-26
     note: 首版：定义长期协作层蓝图（7 条 ready 故事，未挂 change，供 Goal Loop 自动扫描为自迭代候选）；配套指标口径见 docs/long-term-collaboration-metrics.md，覆盖自动投影/实时看板、智能体上下文接力、标准目录、统一审批队列、企业交互 profile、永忆/知识库联动、分代分企业指标与自迭代闭环。
+  - version: 2
+    date: 2026-12-26
+    note: 首批两条基础故事 us-collab-auto-projection 与 us-collab-context-pack 挂载 change facet-collab-auto-context 并落地实现（常驻自动投影/失败退避/看板轮询、确定性上下文包/预算裁剪/CLI-API-MCP/跨 harness 注入接力）。
