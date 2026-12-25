@@ -206,7 +206,7 @@ export function resolvePublishedDashboardAsset({ manifest, dashboardId = null, u
   };
 }
 
-async function fetchJson(url, { timeoutMs = 8000, fetchImpl = fetch } = {}) {
+async function fetchJson(url, { timeoutMs = 15000, fetchImpl = fetch } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -232,7 +232,7 @@ async function fetchJson(url, { timeoutMs = 8000, fetchImpl = fetch } = {}) {
   }
 }
 
-async function runProbes(probes = [], { fetchImpl = fetch, timeoutMs = 8000 } = {}) {
+async function runProbes(probes = [], { fetchImpl = fetch, timeoutMs = 15000 } = {}) {
   const list = Array.isArray(probes) ? probes : [];
   return Promise.all(
     list.map(async (probe) => {
@@ -285,10 +285,14 @@ export async function buildSolutionOps({
   const projected = projectPackCapabilities(packRows, { domainId });
   // Run upstream ops fetch and public probes concurrently: a cold cluster egress
   // can take 3-5s per TLS handshake, and sequential awaits made the route exceed
-  // the old 3.5s/4s timeouts under startup load (2026-12-25 prod saw 6/6 aborted).
+  // the old 3.5s/4s timeouts under startup load. A freshly restarted pod still
+  // saw qicai TLS handshakes take 8-11s on the first request (2026-12-26 prod),
+  // so default to 15s (override with config.timeoutMs) and let the dashboard's
+  // 60s auto-refresh recover any remaining transient failure.
+  const opsTimeoutMs = Number(config?.timeoutMs) > 0 ? Math.min(Number(config.timeoutMs), 30000) : 15000;
   const [upstreamResult, probes] = await Promise.all([
-    config?.opsUrl ? fetchJson(config.opsUrl, { fetchImpl }) : Promise.resolve(null),
-    config?.probes?.length ? runProbes(config.probes, { fetchImpl }) : Promise.resolve([]),
+    config?.opsUrl ? fetchJson(config.opsUrl, { fetchImpl, timeoutMs: opsTimeoutMs }) : Promise.resolve(null),
+    config?.probes?.length ? runProbes(config.probes, { fetchImpl, timeoutMs: opsTimeoutMs }) : Promise.resolve([]),
   ]);
   const upstream = upstreamResult?.ok && upstreamResult.body ? upstreamResult.body : null;
   const upstreamError = config?.opsUrl
