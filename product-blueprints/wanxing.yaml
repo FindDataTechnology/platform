@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 6
+version: 7
 updated: 2026-12-26
 
 vision: >-
@@ -317,7 +317,7 @@ user_stories:
     as_a: 消费者
     i_want: 调用某服务时可锁定版本，提供者发新版不改变已锁调用的行为
     so_that: 依赖服务的行为稳定，不被静默升级打破
-    status: draft
+    status: ready
     roles: [r-consumer, r-provider]
     domains: [wanxing]
     acceptance:
@@ -367,6 +367,24 @@ user_stories:
         then: 争议状态可见且记录不被删除，结算侧同步冻结该项
 
 history:
+  - version: 7
+    date: 2026-12-26
+    note: >-
+      Runtime Plane v4（版本锁定 + 调用方凭据）上线并生产实测：us-wx-version-pin draft → ready。
+      workload 发布不可变版本（active_version 默认 v1；POST /versions {version, entry_url} 切 active
+      并写 version_published；同 tag 不同入口 409 VERSION_ALREADY_PUBLISHED），调用方凭据 wxk_ 绑定
+      workload / caller / tenant 且可 pinned_version（原始 key 仅签发时返回一次，服务端只存 SHA-256）；
+      入口鉴权同时接受平台 token 与调用方凭据。acc-wx-vp-1：锁定 v1 的 key 在 v2 发布后仍走 v1
+      （响应头 X-Wanxing-Version=v1 + 入口响应体为 v1 上游），调用轨迹 caller_kind=workload-key、
+      version=v1、key_id 可回查。acc-wx-vp-2：仍有 active 锁定凭据时下线 v1 被拒 409 VERSION_IN_USE
+      并返回 pinned_by:[{key_id,label,key_prefix}]；吊销凭据后可下线，之后显式请求 v1 返回
+      410 VERSION_RETIRED 且入拒绝轨迹。证据：fd-wanxing@7ecfda2；images run 51856032215 绿；
+      部署仓@6473adb6；observer/facade/web sha-7ecfda2 生产实测 wx-v4-my3k7u0i：
+      pinned 200(v1) + platform 200(v2)，retire v1 pinned=409 VERSION_IN_USE，revoke 后 401
+      INVALID_CALLER_KEY，retire v1=200，v1 调用=410 VERSION_RETIRED，active v2 retire=409
+      VERSION_ACTIVE；轨迹 2 ok + 2 rejected、usage.calls_total=2/calls_rejected=2、
+      reconciliation.matches_usage=true；存量 facet-runtime/fd-mcp-gateway 合成 active_version=v1；
+      公开站 ConsoleView-CCsW2sH1.js 含「版本与凭据」；PG 旧库迁移 smoke 通过（详见 change tasks.md 4.7–4.8）。
   - version: 6
     date: 2026-12-26
     note: >-
