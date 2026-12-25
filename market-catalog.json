@@ -438,13 +438,13 @@
       "groups": []
     },
     {
-      "name": "law-bench",
+      "name": "zhiyantai",
       "displayName": "知验台",
       "description": "知验台 contract toolset: tag-driven contract generation (52 tools) — generate/evaluate Chinese contracts against rubrics, manage clauses, rubrics, prompts and tags, run self-heal pipelines, RAG clause search, and artifact download. Backend serves streamable MCP over HTTP.",
       "category": "Catalog",
       "icon": "box",
       "configTemplate": {
-        "url": "https://mcp.finddatatech.cloud/law-bench/mcp",
+        "url": "https://mcp.finddatatech.cloud/zhiyantai/mcp",
         "headers": {
           "Authorization": "Bearer <your_token>"
         }
