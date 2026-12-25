@@ -459,6 +459,45 @@ export function createZhiyuStore({ file }) {
     created_at INTEGER NOT NULL,
     PRIMARY KEY (plugin_id, external_id)
   )`);
+
+  // Poller cursor for connector triggers (Gmail `on_message_received`, etc.).
+  // The trigger config lives in `zy_topic_plugins.config.autoInbound`; the
+  // provider's opaque checkpoint is server state and lives here so editing the
+  // plugin config never rewinds or corrupts the mail cursor.
+  db.exec(`CREATE TABLE IF NOT EXISTS zy_topic_plugin_state (
+    plugin_id TEXT PRIMARY KEY,
+    checkpoint TEXT,
+    last_polled_at INTEGER,
+    last_error TEXT,
+    updated_at INTEGER NOT NULL
+  )`);
+
+  // Agent subscriptions on a long-lived topic: when new public messages match
+  // `sources`, the subscribed agent seat gets a system directive turn to
+  // triage or digest them. This is a subscription/cursor row, NOT a second
+  // obligation ledger — the actual work item is the ordinary directive turn
+  // and its agent message in the room timeline.
+  db.exec(`CREATE TABLE IF NOT EXISTS zy_topic_subscriptions (
+    id TEXT PRIMARY KEY,
+    room_id TEXT NOT NULL,
+    name TEXT NOT NULL DEFAULT '',
+    target_ref TEXT NOT NULL,
+    mode TEXT NOT NULL DEFAULT 'triage',
+    sources TEXT NOT NULL DEFAULT '["inbound","agent"]',
+    batch_size INTEGER NOT NULL DEFAULT 5,
+    window_seconds INTEGER NOT NULL DEFAULT 3600,
+    instructions TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    last_run_at INTEGER,
+    last_status TEXT,
+    last_error TEXT,
+    last_handled_seq INTEGER NOT NULL DEFAULT 0
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_zy_topic_subs_room ON zy_topic_subscriptions (room_id, created_at)`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_zy_topic_subs_enabled ON zy_topic_subscriptions (enabled)`);
   // Per-seat read position (openspec: add-caas-delivery-contract).
   //
   // WHY A SECOND TABLE and not a column on zy_room_messages: read state is
@@ -734,6 +773,7 @@ export function createZhiyuStore({ file }) {
           identityLinks: count(`SELECT COUNT(*) AS n FROM zy_identity_links`),
           topics: count(`SELECT COUNT(*) AS n FROM zy_rooms WHERE room_kind = 'topic'`),
           topicPlugins: count(`SELECT COUNT(*) AS n FROM zy_topic_plugins`),
+          topicSubscriptions: count(`SELECT COUNT(*) AS n FROM zy_topic_subscriptions`),
         },
       };
     },
@@ -2025,9 +2065,61 @@ export function createZhiyuStore({ file }) {
       const tx = db.transaction(() => {
         db.prepare(`DELETE FROM zy_topic_plugin_runs WHERE plugin_id = ?`).run(pluginId);
         db.prepare(`DELETE FROM zy_topic_inbound WHERE plugin_id = ?`).run(pluginId);
+        db.prepare(`DELETE FROM zy_topic_plugin_state WHERE plugin_id = ?`).run(pluginId);
         return db.prepare(`DELETE FROM zy_topic_plugins WHERE id = ?`).run(pluginId).changes > 0;
       });
       return tx();
+    },
+    pluginStateGet(pluginId) {
+      const r = db.prepare(`SELECT * FROM zy_topic_plugin_state WHERE plugin_id = ?`).get(String(pluginId));
+      if (!r) return null;
+      let checkpoint = null;
+      if (r.checkpoint) {
+        try {
+          checkpoint = JSON.parse(r.checkpoint);
+        } catch {
+          checkpoint = r.checkpoint;
+        }
+      }
+      return {
+        pluginId: r.plugin_id,
+        checkpoint,
+        lastPolledAt: r.last_polled_at,
+        lastError: r.last_error,
+        updatedAt: r.updated_at,
+      };
+    },
+    pluginStateSet(pluginId, { checkpoint, lastPolledAt = null, lastError = null } = {}) {
+      const existing = db.prepare(`SELECT checkpoint FROM zy_topic_plugin_state WHERE plugin_id = ?`).get(String(pluginId));
+      const checkpointJson =
+        checkpoint === undefined
+          ? (existing?.checkpoint ?? null)
+          : checkpoint === null
+            ? null
+            : typeof checkpoint === "string"
+              ? checkpoint
+              : JSON.stringify(checkpoint);
+      db.prepare(
+        `INSERT INTO zy_topic_plugin_state (plugin_id, checkpoint, last_polled_at, last_error, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(plugin_id) DO UPDATE SET
+           checkpoint = excluded.checkpoint,
+           last_polled_at = excluded.last_polled_at,
+           last_error = excluded.last_error,
+           updated_at = excluded.updated_at`,
+      ).run(
+        String(pluginId),
+        checkpointJson,
+        lastPolledAt === null || lastPolledAt === undefined ? null : Number(lastPolledAt),
+        lastError ? String(lastError).slice(0, 500) : null,
+        now(),
+      );
+      return this.pluginStateGet(pluginId);
+    },
+    pluginsEnabledInbound() {
+      return db
+        .prepare(`SELECT * FROM zy_topic_plugins WHERE enabled = 1 AND direction IN ('inbound', 'both') ORDER BY created_at ASC, rowid ASC`)
+        .all();
     },
     pluginByTokenHash(hash) {
       if (!hash) return null;
@@ -2093,6 +2185,146 @@ export function createZhiyuStore({ file }) {
         .prepare(`INSERT OR IGNORE INTO zy_topic_inbound (plugin_id, external_id, room_id, seq, created_at) VALUES (?, ?, ?, ?, ?)`)
         .run(pluginId, String(externalId), roomId, seq, now());
       return res.changes > 0;
+    },
+
+    // ── Topic agent subscriptions ───────────────────────────────────────────
+    // A subscription binds a topic to an active agent seat and a cursor
+    // (`last_handled_seq`). The sweep turns unseen public messages into one
+    // system directive turn; there is no second message/obligation ledger.
+    subscriptionCreate({
+      roomId,
+      name = "",
+      targetRef,
+      mode = "triage",
+      sources = ["inbound", "agent"],
+      batchSize = 5,
+      windowSeconds = 3600,
+      instructions = "",
+      createdBy = "",
+      lastHandledSeq = 0,
+    }) {
+      const subId = id("zys");
+      const ts = now();
+      db.prepare(
+        `INSERT INTO zy_topic_subscriptions
+          (id, room_id, name, target_ref, mode, sources, batch_size, window_seconds, instructions, enabled, created_by, created_at, updated_at, last_handled_seq)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+      ).run(
+        subId,
+        roomId,
+        String(name ?? "").trim().slice(0, 120),
+        String(targetRef ?? "").trim().slice(0, 200),
+        mode === "digest" ? "digest" : "triage",
+        JSON.stringify(Array.isArray(sources) ? sources : ["inbound", "agent"]),
+        Math.max(1, Math.min(Number(batchSize) || 5, 50)),
+        Math.max(30, Math.min(Number(windowSeconds) || 3600, 86_400)),
+        String(instructions ?? "").trim().slice(0, 2000),
+        String(createdBy ?? "").trim(),
+        ts,
+        ts,
+        Math.max(0, Number(lastHandledSeq) || 0),
+      );
+      return this.subscriptionGet(subId);
+    },
+    subscriptionRaw(subId) {
+      return db.prepare(`SELECT * FROM zy_topic_subscriptions WHERE id = ?`).get(String(subId)) || null;
+    },
+    subscriptionGet(subId) {
+      return this.subscriptionPublic(this.subscriptionRaw(subId));
+    },
+    subscriptionsOf(roomId) {
+      return db
+        .prepare(`SELECT * FROM zy_topic_subscriptions WHERE room_id = ? ORDER BY created_at ASC, rowid ASC`)
+        .all(roomId)
+        .map((r) => this.subscriptionPublic(r));
+    },
+    subscriptionsEnabled() {
+      return db
+        .prepare(`SELECT * FROM zy_topic_subscriptions WHERE enabled = 1 ORDER BY created_at ASC, rowid ASC`)
+        .all()
+        .map((r) => this.subscriptionPublic(r));
+    },
+    subscriptionUpdate(subId, patch = {}) {
+      const cur = db.prepare(`SELECT * FROM zy_topic_subscriptions WHERE id = ?`).get(String(subId));
+      if (!cur) return null;
+      const pick = (key, fallback) => (patch[key] === undefined ? fallback : patch[key]);
+      const mode = pick("mode", cur.mode) === "digest" ? "digest" : "triage";
+      const sources = pick("sources", cur.sources);
+      let sourcesJson;
+      if (Array.isArray(sources)) sourcesJson = JSON.stringify(sources);
+      else if (typeof sources === "string") {
+        try {
+          sourcesJson = JSON.stringify(JSON.parse(sources));
+        } catch {
+          sourcesJson = cur.sources;
+        }
+      } else sourcesJson = cur.sources;
+      const batchSize = Math.max(1, Math.min(Number(pick("batchSize", cur.batch_size)) || 5, 50));
+      const windowSeconds = Math.max(30, Math.min(Number(pick("windowSeconds", cur.window_seconds)) || 3600, 86_400));
+      db.prepare(
+        `UPDATE zy_topic_subscriptions
+            SET name = ?, target_ref = ?, mode = ?, sources = ?, batch_size = ?, window_seconds = ?,
+                instructions = ?, enabled = ?, updated_at = ?
+          WHERE id = ?`,
+      ).run(
+        String(pick("name", cur.name) ?? "").trim().slice(0, 120),
+        String(pick("targetRef", cur.target_ref) ?? "").trim().slice(0, 200),
+        mode,
+        sourcesJson,
+        batchSize,
+        windowSeconds,
+        String(pick("instructions", cur.instructions) ?? "").trim().slice(0, 2000),
+        patch.enabled === undefined ? cur.enabled : patch.enabled ? 1 : 0,
+        now(),
+        String(subId),
+      );
+      return this.subscriptionGet(subId);
+    },
+    subscriptionDelete(subId) {
+      return db.prepare(`DELETE FROM zy_topic_subscriptions WHERE id = ?`).run(String(subId)).changes > 0;
+    },
+    subscriptionMarkRun(subId, { status, error = null, handledSeq = null, at = null } = {}) {
+      db.prepare(
+        `UPDATE zy_topic_subscriptions
+            SET last_run_at = ?, last_status = ?, last_error = ?, last_handled_seq = ?, updated_at = ?
+          WHERE id = ?`,
+      ).run(
+        at === null || at === undefined ? now() : Number(at),
+        status ? String(status).slice(0, 32) : null,
+        error ? String(error).slice(0, 500) : null,
+        handledSeq === null || handledSeq === undefined ? db.prepare(`SELECT last_handled_seq FROM zy_topic_subscriptions WHERE id = ?`).get(String(subId))?.last_handled_seq ?? 0 : Number(handledSeq),
+        now(),
+        String(subId),
+      );
+      return this.subscriptionGet(subId);
+    },
+    subscriptionPublic(r) {
+      if (!r) return null;
+      let sources = [];
+      try {
+        sources = r.sources ? JSON.parse(r.sources) : [];
+      } catch {
+        sources = [];
+      }
+      return {
+        id: r.id,
+        roomId: r.room_id,
+        name: r.name,
+        targetRef: r.target_ref,
+        mode: r.mode === "digest" ? "digest" : "triage",
+        sources: Array.isArray(sources) ? sources : [],
+        batchSize: r.batch_size,
+        windowSeconds: r.window_seconds,
+        instructions: r.instructions,
+        enabled: Boolean(r.enabled),
+        createdBy: r.created_by,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+        lastRunAt: r.last_run_at,
+        lastStatus: r.last_status,
+        lastError: r.last_error,
+        lastHandledSeq: r.last_handled_seq,
+      };
     },
     pluginPublic(r) {
       return r

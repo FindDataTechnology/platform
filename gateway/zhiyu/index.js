@@ -2945,11 +2945,15 @@ export function registerZhiyuRoutes(app, {
   // Topics are long-lived rooms; third-party plugins (email/Slack/any
   // OpenConnector action + inbound webhook) are edge adapters around the
   // internal connector project. Provider credentials stay in OpenConnector.
-  registerZhiyuTopics(app, {
+  const topicsRuntime = registerZhiyuTopics(app, {
     store,
     resolveUser,
     rejectUnauthenticated,
     env,
+    dispatchDirective: (args) => router.directiveTurn(args),
+    startTimers,
+    subSweepMs: Number(env.ZHIYU_TOPIC_SUB_SWEEP_MS) || 8000,
+    inboundPollMs: Number(env.ZHIYU_TOPIC_INBOUND_POLL_MS) || 60_000,
   });
 
   // ── Room speech (add-room-voice-and-catalog) ──────────────────────────────
@@ -3096,6 +3100,7 @@ export function registerZhiyuRoutes(app, {
     proactiveTimers,
     sweep,
     close() {
+      topicsRuntime?.close?.();
       if (sweepTimer) clearInterval(sweepTimer);
       for (const t of proactiveTimers) clearTimeout(t);
       proactiveTimers.clear();

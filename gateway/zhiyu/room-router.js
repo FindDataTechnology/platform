@@ -318,7 +318,7 @@ export function createRoomRouter({
   // `private:<user id>` (the private window lane) — every persisted row and
   // overlay event of the turn rides THIS档, so a private exchange never
   // leaks into the shared stream by construction.
-  async function runTurn({ room, target, sender, message, mode, visibility = "shared" }) {
+  async function runTurn({ room, target, sender, message, mode, visibility = "shared", extraMeta = null }) {
     const key = `${room.id}:${target.id}`;
     const display = target.display || target.ref;
     if (inFlight.has(key)) {
@@ -433,7 +433,7 @@ export function createRoomRouter({
         visibility,
         content: trimmed,
         replyToSeq: message.seq,
-        meta: { mode, ...(knowledgeRefs.length ? { knowledgeRefs } : {}) },
+        meta: { ...(extraMeta && typeof extraMeta === "object" ? extraMeta : {}), mode, ...(knowledgeRefs.length ? { knowledgeRefs } : {}) },
       });
       // Settle the answer against the SEAT'S deployment billing key (spec:
       // 计费与配额挂钩 — speech is billed, passes and failures are not).
@@ -893,7 +893,7 @@ export function createRoomRouter({
   // cap and the broadcast rules — it is a room-level instruction, not part
   // of any member-triggered round. Directive turns ride the same in-flight
   // guard and the same honest failure events.
-  async function directiveTurn({ room, targetRef, directive }) {
+  async function directiveTurn({ room, targetRef, directive, meta = null }) {
     const fresh = store.roomGet(room.id);
     if (!fresh || fresh.status !== "active") return false;
     const target = store
@@ -906,6 +906,7 @@ export function createRoomRouter({
       sender: { ref: "system", display: "系统" },
       message: { seq: null, content: directive },
       mode: "directive",
+      extraMeta: meta,
     });
     return outcome === "answered";
   }

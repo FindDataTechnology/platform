@@ -190,5 +190,27 @@ export function createOpenConnectorClient({
         timeout,
       });
     },
+
+    // Execute a Provider Trigger's stateless `read` operation (polling
+    // triggers such as gmail.on_message_received). The provider owns the
+    // opaque checkpoint; callers persist it and pass it back on the next poll.
+    async triggerRead(service, triggerId, { config = {}, checkpoint = null, connectionName = null, timeout = 30_000 } = {}) {
+      const svc = String(service ?? "").trim();
+      const tid = String(triggerId ?? "").trim();
+      if (!/^[a-z0-9_]+$/.test(svc) || !/^[A-Za-z0-9_.-]+$/.test(tid)) {
+        throw new OpenConnectorError("trigger service/triggerId 格式不正确", { status: 400, code: "invalid_input" });
+      }
+      const headers = connectionName ? { "x-oo-connector-alias": String(connectionName).trim() } : {};
+      return request(`/v1/providers/${encodeURIComponent(svc)}/triggers/${encodeURIComponent(tid)}/execute`, {
+        method: "POST",
+        body: {
+          operation: "read",
+          config: config && typeof config === "object" && !Array.isArray(config) ? config : {},
+          checkpoint: checkpoint ?? null,
+        },
+        headers,
+        timeout,
+      });
+    },
   };
 }
