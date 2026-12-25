@@ -5,33 +5,39 @@
 #   「持续迭代」指令，过程由 AI 自己把软件细节补全；随后确认「本地多 loop
 #   几次再进 CI」并拍板「现在就做」。
 # - 既有底座：蓝图 → story → OpenSpec change → 实施/审核/验证 → 归档 → PG
-#   changes 的 Tide 生命周期；刚收口的 facet-capset-self-iterate-closure
-#   （能力聚焦上下文、MCP 真实接线、验证校准进入执行面、能力修订持久快照与对账）。
-# - 本蓝图把目标驱动循环做成 Facet 级通用控制面（不做成 Tide 私有）：v1 落
-#   lib/goal-loop.js 纯状态机 + lib/goal-loop-store.js PG 表 goal_loops /
-#   goal_rounds + lib/goal-loop-controller.js + facet goal CLI + 只读
-#   GET /api/goal/loops。Tide（或任何 pack）作为执行者上报 local/CI 事件。
+#   changes 的 Tide 生命周期；facet-capset-self-iterate-closure（能力聚焦上下文、
+#   MCP 真实接线、验证校准进入执行面、能力修订持久快照与对账）。
+# - v1（change facet-goal-loop）：Facet 级 Goal Loop 控制面——goal-loop/1 契约、
+#   证据候选排序、local_converging→ci_pending 双层轮次、PG 持久化、停机决策包、
+#   facet goal CLI 与只读 GET /api/goal/loops。
+# - v2（change facet-goal-loop-drive）：把 v1 留待后续的执行侧闭环补齐——
+#   自动 gap 扫描器（蓝图未覆盖故事 + 活跃 change 未完成任务）、Facet work
+#   执行适配器（run-card/1 + 独立本地/CI 验证事件回流 + 多轮自动派发）、
+#   facet goal scan/drive CLI、round execution 元数据 API 与 observability 只读面板。
 #
 # 注册状态：domain 名 goal-driven-self-iteration 为本蓝图私有 key；uses.domains
 # 只引用既有 facet 领域。
 
 schema: product-blueprint/v1
-version: 1
+version: 2
 updated: 2026-12-26
 
 vision: >-
   FACET 提供统一的目标驱动自迭代控制面：用户只写一次目标契约（完成定义、非目标、
-  预算、允许动作与停机规则），系统按证据给候选缺口排序，逐轮在本地多 loop 收敛
-  后再送 CI 做独立裁决；CI 红回流到本地修复，连续无进展/预算耗尽/不可逆操作自动
-  停在带决策包的 paused 状态。过程完全自治，但每一步都有持久化轮次、事件与判据，
-  人只在价值分叉与不可逆决定处介入。
+  预算、允许动作与停机规则），系统能自动从本仓蓝图故事与活跃 change 扫描带证据缺口，
+  按确定性分数选候选，派生聚焦当前候选的 Facet work 任务交给 harness 执行；执行者
+  结束不等于绿，独立本地验证命令通过后才进 CI 裁决，CI 红自动回流本地多 loop 修复，
+  连续无进展/预算耗尽/不可逆操作自动停在带决策包的 paused 状态。过程自治但每一步都有
+  持久化轮次、事件、判据与只读可见面，人只在价值分叉与不可逆决定处介入。
 
 problem: >-
   今天让 AI「持续完善」一个产品，往往靠一段长提示词或人逐轮点下一步：要么没有
   终点和优先级，变成无限 polish；要么把一堆不相关改动攒成一个大 diff 丢给 CI，
   红了说不清哪一轮引入；要么本地测试绿了但真实链路没接上、或验证由做事者自己
-  判绿。Goal Loop 需要把「目标 → 证据候选 → 排序 → 本地收敛多轮 → CI 裁决 →
-  归档/回流 → 停机决策」固化成可恢复、可审计、确定性的状态机，而不是提示词。
+  判绿。v1 已经固化了目标/候选/轮次状态机，但缺口发现仍靠人手写候选、派发仍靠
+  人手动开任务与上报事件，控制面无法自己闭环。v2 需要把「扫描缺口 → 证据候选 →
+  派生 work 任务 → 独立本地/CI 验证 → 事件回流 → 多 loop 修复/升级」接通，并让
+  执行元数据在 API 与看板上可见。
 
 outcomes:
   - id: O1
@@ -41,11 +47,17 @@ outcomes:
   - id: O3
     text: 每个候选一轮持久化 round：本地收敛支持多轮尝试，超过 maxLocalAttemptsPerRound 才暂停；本地绿后进入 ci_pending，CI 红回到 local_converging 并计入 ciRetries，超过 maxCiRetriesPerRound 暂停；CI 绿才 verified
   - id: O4
-    text: 并发 tick 至多开一个进行中的 round（PG 部分唯一索引兜底）；目标、round、事件日志与统计跨连接持久化在共享 5432 实例的 facet 库
+    text: 并发 tick 至多开一个进行中的 round（PG 部分唯一索引兜底）；目标、round、事件日志、统计与 round execution 元数据跨连接持久化在共享 5432 实例的 facet 库
   - id: O5
     text: 预算耗尽、连续无进展、本地/CI 次数耗尽、候选耗尽或人工暂停都产生结构化 goal-loop-decision/1 决策包并写入 PG；resume 取消暂停中的 round 后重开，新增候选可重新激活 completed 目标
   - id: O6
     text: 控制面有可运行的用户面：facet goal CLI 命令族与只读 GET /api/goal/loops /api/goal/loops/:goalId，匿名 401、缺 PG 503、未知目标 404，不返回零值假数据
+  - id: O7
+    text: 自动 gap 扫描能从本仓 product-blueprints 未覆盖故事与活跃 openspec/changes 未完成任务生成带证据候选（跳过 verified/已被活跃或已归档 change 承载的故事），支持 blueprint/domain/change 过滤、limit、已存在 id 去重与确定性排序，scanner 结果 schema 为 goal-loop-gaps/1
+  - id: O8
+    text: Goal Loop 能经 Facet 通用 work 内核派发与回填：每个 (round, localAttempts, ciRetries) 派生确定性 work taskId 与 run-card/1（候选聚焦 prompt、事件历史、一次性 cadence、能力集快照），drive 把独立本地/CI 命令结果转成 local_green/local_attempt_failed/ci_red/ci_green；committed 不等于绿，no_executor 不消耗尝试，未配命令停在 awaiting_verification/awaiting_ci，本地失败与 CI 红自动派生下一轮 work 任务
+  - id: O9
+    text: 驱动用户面完整可跑：facet goal scan/drive CLI 单行 JSON 输出与结构化错误；GET /api/goal/loops 与详情暴露 round execution 元数据；observability.html 增加只读 Goal Loop 面板展示目标/轮次/work/本地验证/CI 状态，读取失败显式报错不伪造零值
 
 roles:
   - id: r-owner
@@ -59,14 +71,14 @@ roles:
     wants: 本地收敛结果进入 CI 前有明确门禁，CI 是最终裁决，失败反馈能回流到下一轮本地修复
   - id: r-operator
     name: 平台运维者
-    wants: 目标、轮次、事件、暂停原因与决策持久可查，可经 CLI 或只读 API 巡检，不靠模型自述进度
+    wants: 目标、轮次、事件、暂停原因、决策与执行元数据持久可查，可经 CLI 或只读 API/看板巡检，不靠模型自述进度
 
 out_of_scope:
-  - 不做自动扫描器：v1 候选由调用方带证据写入（facet goal add-candidate / goal 契约 candidates[]），后续 change 再接蓝图/测试/日志自动发现
-  - 不直接调用 LLM 或驱动 Tide worker：v1 是 Facet 级控制面，执行由 Tide/pack 适配器上报事件（另立接线 change）
-  - 不做 token/费用计账预算：v1 预算维度是轮次、本地尝试、CI 重试与连续无进展轮数
+  - 不做跨仓/远程议题扫描器：v2 只扫描本仓 product-blueprints 与活跃 openspec/changes；远程 issue/PR/日志源后续 change 再接
+  - 驱动层本身不直接起 LLM 进程：facet goal drive 只派生 Facet work run-card 并回填独立验证事件，实际执行由 work broker / harness 完成（Tide 只是首个消费方）
+  - 不做 token/费用计账预算：当前预算维度是轮次、本地尝试、CI 重试与连续无进展轮数（execution.maxTokens 仅约束能力集快照预算）
   - 不做自动部署或不可逆操作：autonomy.allowIrreversible / allowDeploy 为 true 直接拒绝；推送开关暂不产生副作用
-  - 不做新的可编辑看板：只提供只读 JSON API；可视化在后续迭代接入
+  - 不做可编辑/写操作看板：Goal Loop 看板只读展示目标、round 与 execution 元数据，写操作仍走 CLI
   - 不引入 SQLite 回退：共享 PostgreSQL 5432 是唯一持久层，未配置 PG 必须报错
 
 uses:
@@ -148,13 +160,83 @@ user_stories:
       - id: ac-goal-resume-and-reopen
         given: 目标因 local_attempts_exhausted 等原因 paused，且存在一个 paused round
         when: 执行 facet goal resume
-        then: 目标恢复 active、清的 pauseReason/decision，暂停中的 round 置 cancelled（pauseReason=resumed）并保留事件记录，下一拍为同一候选开新 round；给 completed 目标 add-candidate 会重新激活目标
+        then: 目标恢复 active、清空 pauseReason/decision，暂停中的 round 置 cancelled（pauseReason=resumed）并保留事件记录，下一拍为同一候选开新 round；给 completed 目标 add-candidate 会重新激活目标
       - id: ac-goal-visible-read-faces
         given: broker 已挂载 Goal Loop 路由且共享 PG 可读
         when: 调用 GET /api/goal/loops?space=tide 与 GET /api/goal/loops/:goalId
         then: 返回 goal-loop-api/1（摘要/契约/rounds/stats/nextAction）；匿名 401，未知目标 404，缺 PG 503，不伪造零值数据
 
+  - id: us-goal-gap-scanner
+    title: 从蓝图故事与活跃 change 自动扫描证据候选
+    as_a: r-owner
+    i_want: 系统自动扫描本仓还没有载体 change 的蓝图故事和还没收尾的活跃 change 未完成任务，转成带文件与行证据的候选加入目标队列
+    so_that: 持续迭代不必靠人手写候选，缺口来自仓库真实状态而不是模型臆测，并能去重、按范围收敛
+    status: ready
+    roles:
+      - r-owner
+      - r-operator
+    links:
+      changes:
+        - facet-goal-loop-drive
+    acceptance:
+      - id: ac-goal-scan-evidence-and-dedupe
+        given: 一个含 product-blueprints 与 openspec/changes 的仓库，故事分 ready/draft/verified 且部分已挂活跃或已归档 change，活跃 change 的 tasks.md 有若干未勾选项
+        when: 调用 scanRepoGaps 或 facet goal scan --goal <id>
+        then: 活跃 change 生成 change:<id> 候选并带未勾选数量与未完成任务行证据；无活跃载体且未验证的故事生成 story:<blueprint>:<storyId> 候选；verified 故事、已被活跃或已归档 change 承载的故事不重复生成；目标已存在的候选 id 跳过不追加；--dry-run 返回候选但不落库
+      - id: ac-goal-scan-filters-deterministic
+        given: 同一仓库存在多个蓝图/领域与活跃 change
+        when: 传入 --blueprint/--domain/--change/--limit 或关闭蓝图/change 扫描
+        then: 只返回过滤范围内的候选并按 (value+riskReduction)/cost 确定性排序；不存在的仓库或越界 limit 返回结构化错误；scanner 输出 schema=goal-loop-gaps/1
+
+  - id: us-goal-work-adapter
+    title: 经 Facet work 派发轮次任务并回填独立验证事件
+    as_a: r-executor
+    i_want: Goal Loop 每个 (round, 本地尝试, CI 重试) 自动派生一张聚焦当前候选的 Facet work 任务卡，执行结束后由独立本地/CI 校验决定推进、回流或停机
+    so_that: 目标循环真正能自动跑起来且不把「执行者正常结束」误判为「测试绿」，本地多 loop 与 CI 红回修都能自动接上
+    status: ready
+    roles:
+      - r-executor
+      - r-verifier
+      - r-operator
+    links:
+      changes:
+        - facet-goal-loop-drive
+    acceptance:
+      - id: ac-goal-work-card-deterministic
+        given: 一个处于 local_converging 的 round 与已解析的 execution/verification 配置
+        when: buildGoalRoundWorkCard 生成 run-card/1（或 drive 首次为新 round 派发）
+        then: taskId 为 goal-<goalId>-r<round>-a<localAttempts>-c<ciRetries>；卡含一次性 cadence、deadline.seconds_max、requires.kinds 含 harness 与候选聚焦 prompt（目标/完成定义/非目标/候选证据/事件历史/CI 红提示）；packs 目录可用时携带可校验的 capability-set/1 快照（含 digest），不可用时仍产出合法卡并在 input 标注缺失原因
+      - id: ac-goal-independent-verification-events
+        given: 一个已派发 work 任务经历了 pending/committed 或未执行/放弃等终态，目标配置了或未配置独立 localCommand/ciCommand
+        when: 调用 driveGoal 回填
+        then: committed 不是绿——必须跑独立 localCommand，exit 非 0 记 local_attempt_failed 并派发下一次本地任务，exit 0 记 local_green 进 ci_pending；ciCommand exit 0 记 ci_green，非 0 记 ci_red 并在预算内派生新 ciRetries 任务（prompt 含 CI 红历史）；未配置命令停在 awaiting_verification/awaiting_ci 不消费事件；not_executed/no_executor 只报 blocked_no_executor 不消耗本地尝试；predicate_failed/abandoned/其它 not_executed 记 local_attempt_failed 且预算用尽后目标 paused
+
+  - id: us-goal-drive-surface
+    title: facet goal scan/drive CLI、执行元数据 API 与看板面板
+    as_a: r-operator
+    i_want: 用 facet goal scan/drive 一条命令发现缺口并推进一拍，在 API 与 observability 看板看到每个目标的 round 与 work/本地验证/CI 执行元数据
+    so_that: 无人值守巡检与人工排查都能基于真实持久化状态，而不是靠翻日志或模型自述
+    status: ready
+    roles:
+      - r-owner
+      - r-operator
+    links:
+      changes:
+        - facet-goal-loop-drive
+    acceptance:
+      - id: ac-goal-drive-cli-and-execution-api
+        given: 已声明目标且执行环境可用（或使用 --no-dispatch / --work-backend memory）
+        when: 调用 facet goal scan/drive 及 GET /api/goal/loops、/api/goal/loops/:goalId
+        then: CLI 输出单行 JSON（scan 含 candidates/added/dryRun/stats；drive 含 actions/openRound/goalStatus/config），非法参数退出码 2 且 stderr 结构化 JSON，--no-dispatch 不声明 work 任务并返回 awaiting_task；API 列表与详情都暴露 openRound/rounds 的 execution（workTaskId/workState/localVerify/ciVerify）
+      - id: ac-goal-dashboard-goal-panel
+        given: observability.html 通过 broker 提供只读看板
+        when: 页面刷新并请求 api/goal/loops
+        then: 页面含 Goal Loop section（目标数/活跃/暂停/已完成 pill、卡片与表格），表格展示每个目标的当前 round、workTaskId/workState、localVerify/ciVerify 状态、暂停原因与停机决策；接入 refreshAll 与 60s 定时器；读取失败在 #goalerr 显式报错而不渲染伪造零值；inline script 可编译且既有面板不回归
+
 history:
   - version: 1
     date: 2026-12-26
     note: 首版：用户定调目标驱动自迭代并确认先本地多 loop 再 CI；立 change facet-goal-loop，落 Facet 级 GOAL LOOP 控制面（goal-loop/1 契约、证据候选排序、local_converging→ci_pending 双层轮次、PG 持久化与并发单 open round、分类停机决策包、facet goal CLI、只读 GET /api/goal/loops）。
+  - version: 2
+    date: 2026-12-26
+    note: 执行侧闭环：立 change facet-goal-loop-drive，落自动 gap 扫描器（goal-loop-gaps/1）、Facet work 执行适配器（goal-loop-work/1：run-card/1 + 独立本地/CI 验证事件回流 + 能力集快照 + 自动本地/CI 重试派发）、facet goal scan/drive CLI、round execution API 字段与 observability Goal Loop 只读面板；契约新增 verification/execution，goal_rounds.execution 持久化。

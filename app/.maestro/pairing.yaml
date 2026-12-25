@@ -26,11 +26,16 @@ appId: com.finddata.platform
 # run 51831226115 iOS failed there. Tap a non-interactive label instead.
 - tapOn:
     text: '连接你的壹座|Connect to your Yizuo'
+# Let the software keyboard finish dismissing before touching the next field.
+- waitForAnimationToEnd
 - tapOn:
     id: 'code-input'
 - inputText: ${PAIRING_CODE}
 - tapOn:
     text: '连接你的壹座|Connect to your Yizuo'
+# iOS keyboard hide animation shifts the button; tapping mid-animation can miss
+# bind-button and leave the flow stuck on the pairing page.
+- waitForAnimationToEnd
 # By id, never by text: the text form matched the subtitle ("Mint a *Pair*ing
 # code…") while the real button sat below the fold (38157370263 — submit
 # never even ran, no [pair] log line).

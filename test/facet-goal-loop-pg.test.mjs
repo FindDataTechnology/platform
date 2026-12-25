@@ -18,6 +18,7 @@ import {
   deleteGoal,
   getGoalView,
   listGoalSummaries,
+  patchRoundExecution,
   recordGoalEvent,
   resumeGoal,
   tickGoal,
@@ -125,6 +126,16 @@ test("real PG: declare → ranked tick → single open round → local/CI feedba
     assert.equal(tick2.action, "wait_round");
     assert.equal(tick2.round.roundId, tick1.round.roundId);
 
+    const patched = await patchRoundExecution({
+      store,
+      goalId: "demo-goal",
+      roundId: tick1.round.roundId,
+      execution: { workTaskId: "goal-demo-r1-a1-c0", workState: "committed" },
+      now: 2150,
+    });
+    assert.equal(patched.round.execution.workTaskId, "goal-demo-r1-a1-c0");
+    assert.equal(patched.round.execution.workState, "committed");
+
     let ev = await recordGoalEvent({ store, goalId: "demo-goal", event: { type: "local_green" }, now: 2200 });
     assert.equal(ev.round.status, "ci_pending");
     assert.equal(ev.goal.status, "active");
@@ -180,6 +191,7 @@ test("real PG: declare → ranked tick → single open round → local/CI feedba
       const view = await getGoalView({ store: store2, goalId: "demo-goal", now: 3300 });
       assert.equal(view.goal.status, "completed");
       assert.equal(view.rounds.length, 3);
+      assert.equal(view.rounds[0].execution.workTaskId, "goal-demo-r1-a1-c0");
       assert.equal(view.nextAction.action, "idle");
       const summaries = await listGoalSummaries({ store: store2, space: "tide-test" });
       assert.equal(summaries.length, 1);

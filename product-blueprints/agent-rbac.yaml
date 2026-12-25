@@ -827,7 +827,7 @@ user_stories:
       - id: A3
         given: scripts/rbac-policy-seed.mjs 与 test/rbac-policy-seed.test.mjs；生产 facet-secrets 含 RBAC_ENTRY_ISSUER_TOKEN
         when: node --test test/rbac-policy-seed.test.mjs && node scripts/rbac-policy-seed.mjs --base https://facet.finddatatech.cloud --services acp-chat
-        then: "测试 1/1 pass（首次 112 added + 1 present，二次 0 added + 113 present）；生产 GET /api/rbac/policies=113 条；viewer 读 harnesses-list allow、写 rule-publish deny；coder 写 file-write allow、写 rule-publish deny"
+        then: "测试 1/1 pass（首次 112 added + 1 present，二次 0 added + 113 present）；生产 acp-chat 113 条 + facet-host 1626 条共 1739 条策略；acp-chat viewer 读 harnesses-list allow、写 rule-publish deny，coder 写 file-write allow、写 rule-publish deny；facet-host viewer 读 allow，operator 写 zhiyu-im-bridge 路由 allow、viewer 同写 deny"
 
 
 history:
@@ -932,4 +932,4 @@ history:
     note: "生产严格身份模式启用与 token-only 只读面修复（fix 车道）：platform-secrets 增 RBAC_IDENTITY_SECRET/RBAC_IDENTITY_REQUIRE=1，facet-secrets 增 RBAC_ENTRY_ISSUER_TOKEN；facet:facet-c4522e1、platform:sha-c4522e1 生产就绪，公网 health 200；签票 200、裸头/伪造票 401、合法票 authorize 200 default-deny、写路由 403 RBAC_DENIED，rbac_decisions 落三条审计 row。发现并修复 requireUser 对 token-only 主体返回 null 导致 GET /api/rbac/* 挂起，commit cbd74628f9 已在 gitee/main，严格模式回归 6/6；当前生产镜像 c4522e1 尚未含该修复。生产 rbac_policies=0，开发角色策略待导入；facet-host/law-bench 仍 shadow。新增故事 us-rbac-entry-identity-live。"
   - version: 34
     date: 2026-12-26
-    note: "token-only GET 修复上生产 + acp-chat 角色策略播种（fix + paas-release 车道）：公开快照 744546d 出 facet:facet-744546d（ccr digest sha256:833d652777c1b1c1eac1caf84999b44c9d62414abbd17c4fa6e28b6c0e101fdf），部署仓 bb4a6cd3 滚 facet.yaml，ArgoCD 同步后 facet 1/1、公网 health 200；Pod 内 GET /api/rbac/settings|catalog|policies 全部 200 不挂起（require=true）；新增 scripts/rbac-policy-seed.mjs + 单测 1/1，生产播种 acp-chat 113 条策略、复跑幂等 added=0；实证 viewer 读 allow/写 rule-publish deny、coder 写 file-write allow/写 rule-publish deny。边界：生产 facet-host 仍 default-deny、rbac_settings=0。"
+    note: "token-only GET 修复上生产 + acp-chat 角色策略播种（fix + paas-release 车道）：公开快照 744546d 出 facet:facet-744546d（ccr digest sha256:833d652777c1b1c1eac1caf84999b44c9d62414abbd17c4fa6e28b6c0e101fdf），部署仓 bb4a6cd3 滚 facet.yaml，ArgoCD 同步后 facet 1/1、公网 health 200；Pod 内 GET /api/rbac/settings|catalog|policies 全部 200 不挂起（require=true）；新增 scripts/rbac-policy-seed.mjs + 单测 1/1，生产播种 acp-chat 113 条策略、复跑幂等 added=0；实证 viewer 读 allow/写 rule-publish deny、coder 写 file-write allow/写 rule-publish deny。生产 facet-host 1626 条角色策略已播种且复跑幂等，viewer 读 allow/operator 写 allow/viewer 同写 deny；边界：rbac_settings=0、law-bench 仍 shadow。"

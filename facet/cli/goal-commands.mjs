@@ -13,6 +13,11 @@
 //   facet goal event --goal <id> --type <local_attempt_failed|local_green|ci_red|ci_green|abandon|pause> [--note <text>]
 //   facet goal pause --goal <id> [--note <text>]
 //   facet goal resume --goal <id>
+//   facet goal scan [--goal <id>] [--repo <dir>] [--blueprint <name>]
+//                   [--domain <d>] [--change <id,id>] [--limit N] [--dry-run]
+//   facet goal drive --goal <id> [--repo <dir>] [--scan] [--no-dispatch]
+//                    [--no-ci] [--local-command <cmd>] [--ci-command <cmd>]
+//                    [--space <name>] [--packs-dir <dir>] [--work-url <pg-url>]
 //
 // Output is one JSON object per line (`{ok:true,...}`); errors are structured
 // on stderr; PG is required (shared 5432 instance, database `facet`).
@@ -29,11 +34,19 @@ import {
   resumeGoal,
   tickGoal,
 } from "../../lib/goal-loop-controller.js";
+import os from "node:os";
 import { GoalLoopError, GOAL_ROUND_EVENT_TYPES } from "../../lib/goal-loop.js";
 import { createGoalLoopStore } from "../../lib/goal-loop-store.js";
+import { scanRepoGaps } from "../../lib/goal-loop-scanner.js";
+import {
+  driveGoal,
+  resolveGoalWorkConfig,
+} from "../../lib/goal-loop-work-adapter.js";
+import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
+import { createWorkEngine } from "../../packages/facet-kernel/src/work.js";
 
 export const GOAL_USAGE = [
-  "usage: facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume> [options]",
+  "usage: facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume|scan|drive> [options]",
   "",
   "  declare --file <goal.json>",
   "      声明 goal-loop/1 目标契约（目标、完成定义、非目标、预算、候选队列）。",
@@ -48,11 +61,24 @@ export const GOAL_USAGE = [
   "      记录本地收敛/CI 反馈事件（CI 红会回到 local_converging，超过预算则暂停）。",
   "  pause --goal <id> [--note <text>]",
   "  resume --goal <id>",
+  "  scan [--goal <id>] [--repo <dir>] [--blueprint <name>] [--domain <d>]",
+  "       [--change <id,id>] [--limit N] [--dry-run] [--no-blueprints] [--no-changes]",
+  "       从 product-blueprints 未覆盖故事 + 活跃 openspec/changes 未完成任务扫描带证据候选。",
+  "       带 --goal 且非 --dry-run 时自动追加到 goal 候选队列（已存在的 id 去重跳过）。",
+  "  drive --goal <id> [--repo <dir>] [--scan] [--blueprint] [--domain] [--change]",
+  "        [--space <name>] [--project <id>] [--node <id>] [--role <r>] [--packs-dir <dir>]",
+  "        [--local-command <cmd>] [--ci-command <cmd>] [--timeout-ms N]",
+  "        [--work-url <postgres-url>] [--work-dir <dir>] [--work-backend <backend>]",
+  "        [--no-dispatch] [--no-ci] [--max-steps N]",
+  "        驱动一拍：可选先扫描加候选 → tick 开 round → 派生 work 任务并回填",
+  "        独立本地/CI 验证事件；返回 actions 与最新 round/goal 状态。",
   "",
   "common options: --url <postgres-url>   覆盖 PG 目标（默认 FACET_GOAL_DATABASE_URL 或共享 TIDE_PG_* 的 facet 库）",
 ].join("\n");
 
-const BOOLEAN_FLAGS = new Set(["json", "help"]);
+const BOOLEAN_FLAGS = new Set([
+  "json", "help", "scan", "dry-run", "no-dispatch", "no-ci", "no-blueprints", "no-changes",
+]);
 
 function parseGoalArgs(argv) {
   const flags = {};
@@ -112,6 +138,111 @@ function outputJson(value, log) {
   log(JSON.stringify(value));
 }
 
+function parseIntFlag(raw, name, { min, max, fallback }) {
+  if (raw === undefined) return fallback;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < min || n > max) {
+    throw Object.assign(new Error(`--${name} 必须是 ${min}..${max} 的整数`), { code: "USAGE" });
+  }
+  return n;
+}
+
+function commaList(raw) {
+  if (raw === undefined) return null;
+  const list = String(raw).split(",").map((s) => s.trim()).filter(Boolean);
+  return list.length ? list : null;
+}
+
+async function runGoalScan({ store, flags }) {
+  const repoRoot = path.resolve(flags.repo ?? process.cwd());
+  const limit = parseIntFlag(flags.limit, "limit", { min: 0, max: 200, fallback: 20 });
+  let goalId = null;
+  let excludeIds = [];
+  if (flags.goal !== undefined) {
+    goalId = requireGoalId(flags);
+    const goal = await store.getGoal(goalId);
+    if (!goal) throw new GoalLoopError("GOAL_NOT_FOUND", `goal 不存在：${goalId}`, { goalId });
+    excludeIds = (goal.contract?.candidates ?? []).map((c) => c.id);
+  }
+  const scan = scanRepoGaps({
+    repoRoot,
+    blueprint: flags.blueprint ?? null,
+    domain: flags.domain ?? null,
+    includeChanges: commaList(flags.change),
+    scanBlueprints: !flags["no-blueprints"],
+    scanChanges: !flags["no-changes"],
+    excludeIds,
+    limit,
+  });
+  let added = 0;
+  let goalStatus = null;
+  const dryRun = Boolean(flags["dry-run"]);
+  if (goalId && !dryRun && scan.candidates.length > 0) {
+    const updated = await addGoalCandidates({ store, goalId, candidates: scan.candidates });
+    added = scan.candidates.length;
+    goalStatus = updated.goal?.status ?? null;
+  }
+  return {
+    ...scan,
+    ...(goalId ? { goalId } : {}),
+    added,
+    dryRun,
+    ...(goalId ? { goalStatus } : {}),
+  };
+}
+
+async function runGoalDrive({ store, flags }) {
+  const goalId = requireGoalId(flags);
+  const goal = await store.getGoal(goalId);
+  if (!goal) throw new GoalLoopError("GOAL_NOT_FOUND", `goal 不存在：${goalId}`, { goalId });
+  const repoRoot = path.resolve(flags.repo ?? process.cwd());
+  const driveFlags = {};
+  const mapping = [
+    ["space", "space"], ["project", "project"], ["node", "node"], ["role", "role"],
+    ["packs-dir", "packsDir"], ["local-command", "localCommand"], ["ci-command", "ciCommand"],
+    ["timeout-ms", "timeoutMs"], ["repo", "repo"],
+  ];
+  for (const [from, to] of mapping) {
+    if (flags[from] !== undefined) driveFlags[to] = flags[from];
+  }
+  // Resolve once up front so the work engine reads/declares in the same space.
+  const config = resolveGoalWorkConfig({ goal, repoRoot, flags: driveFlags, env: process.env });
+  const workUrl = flags["work-url"] ?? flags.store ?? process.env.FACET_WORK_STORE_URL ?? null;
+  const backend = flags["work-backend"] ?? (workUrl ? "postgres" : (process.env.FACET_WORK_STORE_BACKEND || "auto"));
+  const root = flags["work-root"] ?? process.env.FACET_ROOT ?? path.join(os.homedir(), ".facet");
+  const workDir = flags["work-dir"] ?? path.join(root, "work");
+  const workStore = createWorkStore({ dir: workDir, backend, url: workUrl });
+  const workEngine = createWorkEngine({ store: workStore, space: config.space, holder: "facet-goal-drive" });
+  try {
+    const scan = Boolean(flags.scan);
+    const scanOptions = {
+      blueprint: flags.blueprint ?? null,
+      domain: flags.domain ?? null,
+      changes: commaList(flags.change),
+      limit: parseIntFlag(flags["scan-limit"], "scan-limit", { min: 0, max: 200, fallback: 20 }),
+      scanBlueprints: !flags["no-blueprints"],
+      scanChanges: !flags["no-changes"],
+    };
+    const maxSteps = parseIntFlag(flags["max-steps"], "max-steps", { min: 1, max: 100, fallback: 12 });
+    const result = await driveGoal({
+      store,
+      goalId,
+      workEngine,
+      repoRoot,
+      flags: driveFlags,
+      scan,
+      scanOptions,
+      dispatch: !flags["no-dispatch"],
+      runCi: !flags["no-ci"],
+      env: process.env,
+      maxSteps,
+    });
+    return result;
+  } finally {
+    try { await workStore?.close?.(); } catch { /* best-effort close */ }
+  }
+}
+
 function formatError(err) {
   if (err instanceof GoalLoopError || err?.code) {
     return {
@@ -143,7 +274,7 @@ export async function goalMain(argv = [], deps = {}) {
     return flags.help ? 0 : 2;
   }
   const cmd = positional[0];
-  const allowedCmds = new Set(["declare", "add-candidate", "list", "show", "status", "tick", "event", "pause", "resume"]);
+  const allowedCmds = new Set(["declare", "add-candidate", "list", "show", "status", "tick", "event", "pause", "resume", "scan", "drive"]);
   if (!allowedCmds.has(cmd)) {
     logError(JSON.stringify(formatError(Object.assign(new Error(`未知子命令：${cmd}`), { code: "USAGE" }))));
     return 2;
@@ -201,6 +332,10 @@ export async function goalMain(argv = [], deps = {}) {
       result = await pauseGoal({ store, goalId: requireGoalId(flags), note: flags.note ?? null, reason: flags.reason ?? null });
     } else if (cmd === "resume") {
       result = await resumeGoal({ store, goalId: requireGoalId(flags) });
+    } else if (cmd === "scan") {
+      result = await runGoalScan({ store, flags });
+    } else if (cmd === "drive") {
+      result = await runGoalDrive({ store, flags });
     }
     outputJson({ ok: true, ...result }, log);
     return 0;

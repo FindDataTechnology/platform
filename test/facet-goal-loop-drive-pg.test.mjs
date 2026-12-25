@@ -1,0 +1,528 @@
+// Goal Loop execution adapter integration tests.
+// Real PG for the goal control plane (throwaway DB) + memory work store with
+// a fake session executor, so every step is exercised end to end without
+// consuming LLM tokens.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
+import pg from "pg";
+import { pgUrl } from "../lib/tide-pg-url.js";
+import { createGoalLoopStore } from "../lib/goal-loop-store.js";
+import { declareGoal, getGoalView } from "../lib/goal-loop-controller.js";
+import { GOAL_LOOP_SCHEMA, createGoalRecord, createRound } from "../lib/goal-loop.js";
+import { createWorkStore } from "../packages/facet-kernel/src/work-store.js";
+import { createWorkEngine, createSessionHarnessExecutor } from "../packages/facet-kernel/src/work.js";
+import {
+  GOAL_WORK_ADAPTER_SCHEMA,
+  GOAL_DRIVE_SCHEMA,
+  buildGoalRoundWorkCard,
+  driveGoal,
+  goalRoundWorkTaskId,
+  resolveGoalWorkConfig,
+} from "../lib/goal-loop-work-adapter.js";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(HERE, "..");
+const PACKS_DIR = path.join(REPO_ROOT, "packs");
+const CLI = path.join(REPO_ROOT, "facet/cli/facet.js");
+const T0 = Date.parse("2026-12-26T00:00:00.000Z");
+
+process.env.TIDE_ALLOW_PG_IN_TESTS = process.env.TIDE_ALLOW_PG_IN_TESTS || "1";
+const baseUrl = process.env.FACET_GOAL_TEST_PG_URL || pgUrl(process.env);
+let pgAvailable = Boolean(baseUrl);
+const dbName = `facet_goal_drive_test_${process.pid}_${Date.now().toString(36)}`;
+let testUrl = null;
+
+function withDatabase(url, database) {
+  const u = new URL(url);
+  u.pathname = "/" + database;
+  return u.toString();
+}
+
+if (pgAvailable) {
+  let admin = null;
+  try {
+    admin = new pg.Client({ connectionString: withDatabase(baseUrl, "postgres") });
+    await admin.connect();
+    await admin.query(`CREATE DATABASE ${dbName}`);
+    testUrl = withDatabase(baseUrl, dbName);
+    await admin.end();
+  } catch (err) {
+    pgAvailable = false;
+    if (admin) { try { await admin.end(); } catch { /* ignore */ } }
+    console.log(`[facet-goal-loop-drive] skipped: cannot create temp PG database (${err?.message || err})`);
+  }
+}
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "facet-goal-drive-"));
+
+test.after(async () => {
+  fs.rmSync(TMP, { recursive: true, force: true });
+  if (baseUrl) {
+    try {
+      const cleanup = new pg.Client({ connectionString: withDatabase(baseUrl, "postgres") });
+      await cleanup.connect();
+      await cleanup.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
+      await cleanup.end();
+    } catch { /* best-effort */ }
+  }
+});
+
+function goalContract(goalId, over = {}) {
+  return {
+    schema: GOAL_LOOP_SCHEMA,
+    goalId,
+    space: "goal-drive-test",
+    title: "按证据补全真实运行缺口",
+    objective: "facet goal loop dispatch work session capability set focus",
+    definitionOfDone: ["本地验证与 CI 独立命令均退出 0", "证据与复现命令齐全"],
+    nonGoals: ["不自动合并", "不自动部署"],
+    budget: {
+      maxRounds: 4,
+      maxLocalAttemptsPerRound: 3,
+      maxCiRetriesPerRound: 2,
+      maxNoProgressRounds: 2,
+    },
+    candidates: [
+      { id: "c-one", title: "实现真实缺口", evidence: ["runtime 500 at /api/goal/loops", "missing regression test"], value: 6, riskReduction: 4, cost: 2 },
+    ],
+    verification: { localCommand: null, ciCommand: null, timeoutMs: 600000 },
+    execution: { space: "goal-drive-test", workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+    ...over,
+  };
+}
+
+function makeWorkEngine({ capabilities = [], withExecutor = true, calls = null } = {}) {
+  const store = createWorkStore({ backend: "memory" });
+  const executors = [];
+  if (withExecutor) {
+    executors.push(createSessionHarnessExecutor({
+      name: "harness",
+      capabilities,
+      openSession: async (task) => ({
+        harness: "fake",
+        session: {
+          async turn(prompt) {
+            calls?.push({ taskId: task.id, prompt });
+            return { text: "done", stopReason: "end_turn" };
+          },
+          async stop() {},
+        },
+      }),
+    }));
+  }
+  const engine = createWorkEngine({ store, space: "goal-drive-test", holder: "drive-test", capabilities, executors });
+  return { store, engine };
+}
+
+function counterCommand(file, succeedAt) {
+  return `node -e "const fs=require('fs'); const n=(fs.existsSync('${file}')?Number(fs.readFileSync('${file}','utf8')):0)+1; fs.writeFileSync('${file}', String(n)); process.exit(n>=${succeedAt}?0:1)"`;
+}
+
+test("goal work adapter: config precedence, capability-set snapshot and card shape", () => {
+  const repo = fs.mkdtempSync(path.join(TMP, "repo-"));
+  const contract = goalContract("g-card", {
+    verification: { localCommand: "npm test", ciCommand: "npm run ci", timeoutMs: 123456 },
+    execution: {
+      space: "goal-drive-test",
+      project: "facet",
+      role: null,
+      workerCapabilities: ["macos", "node"],
+      allowedHarnesses: ["doubao-acp"],
+      maxTokens: 6000,
+      deadlineSeconds: 777,
+    },
+  });
+  const goal = createGoalRecord(contract, { now: T0 });
+  const config = resolveGoalWorkConfig({ goal, repoRoot: repo, flags: { packsDir: PACKS_DIR }, env: {} });
+  assert.equal(config.space, "goal-drive-test");
+  assert.equal(config.project, "facet");
+  assert.equal(config.repo, repo);
+  assert.equal(config.verification.localCommand, "npm test");
+  assert.equal(config.verification.ciCommand, "npm run ci");
+  assert.equal(config.verification.timeoutMs, 123456);
+  assert.equal(config.deadlineSeconds, 777);
+  assert.equal(config.maxTokens, 6000);
+  assert.ok(config.packsDirExists);
+  // Explicit CLI flags win; explicit null clears a contract command.
+  const overridden = resolveGoalWorkConfig({
+    goal,
+    repoRoot: repo,
+    flags: { localCommand: "node --test", ciCommand: null, timeoutMs: 5000, space: "flag-space" },
+    env: {},
+  });
+  assert.equal(overridden.space, "flag-space");
+  assert.equal(overridden.verification.localCommand, "node --test");
+  assert.equal(overridden.verification.ciCommand, null);
+  assert.equal(overridden.verification.timeoutMs, 5000);
+  assert.equal(overridden.project, "facet");
+
+  const candidate = goal.contract.candidates[0];
+  const round = createRound({ goal, candidate, roundNumber: 2, now: T0 });
+  round.localAttempts = 2;
+  round.ciRetries = 1;
+  round.events = [
+    { seq: 1, type: "local_attempt_failed", note: "local verification failed (exit 1)" },
+    { seq: 2, type: "ci_red", note: "CI red: unit tests failed" },
+  ];
+  assert.equal(goalRoundWorkTaskId("g-card", round), "goal-g-card-r2-a2-c1");
+  const card = buildGoalRoundWorkCard({ goal, round, config, now: T0 });
+  assert.equal(card.id, "goal-g-card-r2-a2-c1");
+  assert.equal(card.schema, "run-card/1");
+  assert.equal(card.space, "goal-drive-test");
+  assert.equal(card.input.cwd, repo);
+  assert.equal(card.input.goalLoop.schema, GOAL_WORK_ADAPTER_SCHEMA);
+  assert.equal(card.input.goalLoop.executionKey, "r2-a2-c1");
+  assert.equal(card.input.goalLoop.goalId, "g-card");
+  assert.equal(card.input.goalLoop.candidateId, "c-one");
+  assert.deepEqual(card.requires, { kinds: ["harness"], capabilities: ["macos", "node"], project: "facet" });
+  assert.deepEqual(card.allowed_harnesses, ["doubao-acp"]);
+  assert.equal(card.deadline.seconds_max, 777);
+  assert.equal(card.cadence.kind, "at");
+  assert.equal(card.cadence.at, new Date(T0 + 1000).toISOString());
+  assert.deepEqual(card.acceptance, [{ id: "session-normal-end", kind: "command-succeeds" }]);
+  assert.match(card.input.prompt, /按证据补全真实运行缺口/);
+  assert.match(card.input.prompt, /runtime 500 at \/api\/goal\/loops/);
+  assert.match(card.input.prompt, /CI 已红/);
+  assert.match(card.input.prompt, /禁止通过删除\/跳过\/放宽测试/);
+  assert.ok(card.capabilitySet, "packs catalog should produce a capability-set/1 snapshot");
+  assert.equal(card.capabilitySet.schema, "capability-set/1");
+  assert.equal(typeof card.capabilitySet.digest, "string");
+  assert.ok(Array.isArray(card.capabilitySet.selected));
+  // Without a packs dir the card is still valid, just carried without a snapshot.
+  const noPacks = buildGoalRoundWorkCard({ goal, round, config: { ...config, packsDir: path.join(repo, "missing"), packsDirExists: false }, now: T0 });
+  assert.equal(noPacks.capabilitySet, undefined);
+  assert.equal(noPacks.input.goalLoop.capabilitySetNote, "packs_dir_missing");
+});
+
+test("real PG + memory work: automatic local loop → CI retry → verified → completed", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "full-"));
+    const calls = [];
+    const { engine } = makeWorkEngine({ capabilities: ["macos"], calls });
+    const contract = goalContract("drive-full", {
+      verification: {
+        localCommand: counterCommand("local-count", 2),
+        ciCommand: counterCommand("ci-count", 2),
+        timeoutMs: 30000,
+      },
+      execution: {
+        space: "goal-drive-test",
+        workerCapabilities: ["macos"],
+        allowedHarnesses: [],
+        maxTokens: 5000,
+        deadlineSeconds: 300,
+      },
+    });
+    await declareGoal({ store, contract, now: T0 });
+
+    // Pass 1: starts round 1 and declares the first work task.
+    const d1 = await driveGoal({ store, goalId: "drive-full", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 });
+    assert.equal(d1.schema, GOAL_DRIVE_SCHEMA);
+    assert.deepEqual(d1.actions.map((a) => a.action), ["start_round", "declare_work", "waiting_work"]);
+    assert.equal(d1.actions[1].taskId, "goal-drive-full-r1-a1-c0");
+    assert.ok(d1.actions[1].capabilitySet?.digest);
+    const task1 = engine.get("goal-drive-full-r1-a1-c0");
+    assert.equal(task1.state, "pending");
+    assert.equal(task1.card.input.goalLoop.taskId, "goal-drive-full-r1-a1-c0");
+    assert.equal(d1.openRound.execution.workTaskId, "goal-drive-full-r1-a1-c0");
+
+    // Executor ends normally → committed (not yet green).
+    await engine.tick(T0 + 5000);
+    assert.equal(engine.get("goal-drive-full-r1-a1-c0").state, "committed");
+
+    // Pass 2: local verification fails once → local_attempt_failed → attempt 2 declared.
+    const d2 = await driveGoal({ store, goalId: "drive-full", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 + 6000 });
+    assert.deepEqual(d2.actions.map((a) => a.action), ["verify_local", "round_event", "declare_work", "waiting_work"]);
+    assert.equal(d2.actions[0].ok, false);
+    assert.equal(d2.actions[1].eventType, "local_attempt_failed");
+    assert.equal(d2.actions[2].taskId, "goal-drive-full-r1-a2-c0");
+    assert.equal(d2.openRound.localAttempts, 2);
+    assert.equal(d2.openRound.execution.localVerify.status, "failed");
+    assert.equal(fs.readFileSync(path.join(repo, "local-count"), "utf8"), "1");
+    await engine.tick(T0 + 11000);
+
+    // Pass 3: local passes → ci_pending; CI red once → ciRetries=1 → rework task a2-c1.
+    const d3 = await driveGoal({ store, goalId: "drive-full", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 + 12000 });
+    assert.deepEqual(d3.actions.map((a) => a.action), ["verify_local", "round_event", "verify_ci", "round_event", "declare_work", "waiting_work"]);
+    assert.equal(d3.actions[0].ok, true);
+    assert.equal(d3.actions[1].eventType, "local_green");
+    assert.equal(d3.actions[2].ok, false);
+    assert.equal(d3.actions[3].eventType, "ci_red");
+    assert.equal(d3.actions[4].taskId, "goal-drive-full-r1-a2-c1");
+    assert.equal(d3.openRound.localAttempts, 2);
+    assert.equal(d3.openRound.ciRetries, 1);
+    assert.equal(d3.openRound.execution.ciVerify.status, "failed");
+    const task3 = engine.get("goal-drive-full-r1-a2-c1");
+    assert.match(task3.card.input.prompt, /CI 已红/);
+    assert.equal(task3.card.input.goalLoop.executionKey, "r1-a2-c1");
+    await engine.tick(T0 + 17000);
+
+    // Pass 4: local green → CI green → verified → single candidate done → goal completed.
+    const d4 = await driveGoal({ store, goalId: "drive-full", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 + 18000 });
+    assert.deepEqual(d4.actions.map((a) => a.action), ["verify_local", "round_event", "verify_ci", "round_event"]);
+    assert.equal(d4.actions[0].ok, true);
+    assert.equal(d4.actions[1].eventType, "local_green");
+    assert.equal(d4.actions[2].ok, true);
+    assert.equal(d4.actions[3].eventType, "ci_green");
+    assert.equal(d4.goalStatus, "completed");
+    assert.equal(d4.openRound, null);
+    assert.equal(d4.pauseReason, "candidates_exhausted");
+    assert.equal(fs.readFileSync(path.join(repo, "local-count"), "utf8"), "3");
+    assert.equal(fs.readFileSync(path.join(repo, "ci-count"), "utf8"), "2");
+    assert.equal(calls.length, 3, "three work sessions ran (a1, a2, a2-c1)");
+    for (const call of calls) assert.ok(call.prompt.includes("完成定义"));
+
+    const view = await getGoalView({ store, goalId: "drive-full", now: T0 + 19000 });
+    assert.equal(view.goal.status, "completed");
+    assert.equal(view.rounds.length, 1);
+    assert.equal(view.rounds[0].status, "verified");
+    assert.deepEqual(view.rounds[0].events.map((e) => e.type), ["local_attempt_failed", "local_green", "ci_red", "local_green", "ci_green"]);
+    assert.equal(view.rounds[0].execution.workTaskId, "goal-drive-full-r1-a2-c1");
+  } finally {
+    await store.close?.();
+  }
+});
+
+test("real PG + memory work: awaiting_verification, blocked_no_executor and abandoned/not_executed paths", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "edges-"));
+
+    // 1) committed without localCommand → awaiting_verification, no round event.
+    const { engine: e1 } = makeWorkEngine({ capabilities: ["macos"] });
+    await declareGoal({
+      store,
+      contract: goalContract("g-wait", {
+        execution: { space: "goal-drive-test", workerCapabilities: ["macos"] },
+      }),
+      now: T0,
+    });
+    await driveGoal({ store, goalId: "g-wait", workEngine: e1, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 });
+    await e1.tick(T0 + 5000);
+    const w = await driveGoal({ store, goalId: "g-wait", workEngine: e1, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 + 6000 });
+    assert.deepEqual(w.actions.map((a) => a.action), ["awaiting_verification"]);
+    assert.equal(w.actions[0].reason, "no_local_command");
+    assert.equal(w.openRound.status, "local_converging");
+    assert.equal(w.openRound.localAttempts, 1);
+    assert.equal(w.openRound.execution.workState, "committed");
+    let view = await getGoalView({ store, goalId: "g-wait", now: T0 + 6100 });
+    assert.equal(view.rounds[0].events.length, 0);
+
+    // 2) not_executed/no_executor never consumes a local attempt.
+    const { engine: e2 } = makeWorkEngine({ capabilities: ["macos"], withExecutor: false });
+    await declareGoal({
+      store,
+      contract: goalContract("g-noexec", {
+        verification: { localCommand: "true", ciCommand: null },
+        execution: { space: "goal-drive-test", workerCapabilities: ["macos"] },
+      }),
+      now: T0,
+    });
+    await driveGoal({ store, goalId: "g-noexec", workEngine: e2, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 });
+    await e2.tick(T0 + 5000);
+    assert.equal(e2.get("goal-g-noexec-r1-a1-c0").state, "not_executed");
+    assert.equal(e2.get("goal-g-noexec-r1-a1-c0").stateReason, "no_executor");
+    const n = await driveGoal({ store, goalId: "g-noexec", workEngine: e2, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 + 6000 });
+    assert.deepEqual(n.actions.map((a) => a.action), ["blocked_no_executor"]);
+    assert.equal(n.actions[0].reason, "no_executor");
+    assert.equal(n.openRound.localAttempts, 1);
+    assert.equal(n.goalStatus, "active");
+    view = await getGoalView({ store, goalId: "g-noexec", now: T0 + 6100 });
+    assert.equal(view.rounds[0].events.length, 0);
+
+    // 3) abandoned task consumes a local attempt; exhausting the budget pauses the goal.
+    const { engine: e3 } = makeWorkEngine({ capabilities: ["macos"] });
+    await declareGoal({
+      store,
+      contract: goalContract("g-abandon", {
+        budget: { maxRounds: 2, maxLocalAttemptsPerRound: 2, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+        verification: { localCommand: "true", ciCommand: null },
+        execution: { space: "goal-drive-test", workerCapabilities: ["macos"] },
+      }),
+      now: T0,
+    });
+    await driveGoal({ store, goalId: "g-abandon", workEngine: e3, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 });
+    e3.cancel("goal-g-abandon-r1-a1-c0", { now: T0 + 100 });
+    const a1 = await driveGoal({ store, goalId: "g-abandon", workEngine: e3, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 + 200 });
+    assert.deepEqual(a1.actions.map((a) => a.action), ["round_event", "declare_work", "waiting_work"]);
+    assert.equal(a1.actions[0].eventType, "local_attempt_failed");
+    assert.equal(a1.actions[1].taskId, "goal-g-abandon-r1-a2-c0");
+    assert.equal(a1.openRound.localAttempts, 2);
+    e3.cancel("goal-g-abandon-r1-a2-c0", { now: T0 + 300 });
+    const a2 = await driveGoal({ store, goalId: "g-abandon", workEngine: e3, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 + 400 });
+    assert.deepEqual(a2.actions.map((a) => a.action), ["round_event"]);
+    assert.equal(a2.actions[0].eventType, "local_attempt_failed");
+    assert.equal(a2.goalStatus, "paused");
+    assert.equal(a2.pauseReason, "local_attempts_exhausted");
+    assert.equal(a2.openRound, null);
+
+    // 4) not_executed(guard_false) also consumes a local attempt.
+    const { engine: e4 } = makeWorkEngine({ capabilities: ["macos"] });
+    await declareGoal({
+      store,
+      contract: goalContract("g-guard", {
+        budget: { maxRounds: 2, maxLocalAttemptsPerRound: 3, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+        verification: { localCommand: "true", ciCommand: null },
+        execution: { space: "goal-drive-test", workerCapabilities: ["macos"] },
+      }),
+      now: T0,
+    });
+    await driveGoal({ store, goalId: "g-guard", workEngine: e4, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 });
+    e4.transition("goal-g-guard-r1-a1-c0", "not_executed", { now: T0 + 100, reason: "guard_false" });
+    const g = await driveGoal({ store, goalId: "g-guard", workEngine: e4, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 + 200 });
+    assert.deepEqual(g.actions.map((a) => a.action), ["round_event", "declare_work", "waiting_work"]);
+    assert.equal(g.actions[0].eventType, "local_attempt_failed");
+    assert.equal(g.openRound.localAttempts, 2);
+  } finally {
+    await store.close?.();
+  }
+});
+
+test("real PG + scan + dispatch-disabled: scan adds evidence candidates, then awaits task without work engine", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "scan-"));
+    fs.mkdirSync(path.join(repo, "product-blueprints"), { recursive: true });
+    fs.mkdirSync(path.join(repo, "openspec", "changes", "c-demo"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "product-blueprints", "demo.yaml"), `
+schema: product-blueprint/v1
+id: demo
+title: Demo
+user_stories:
+  - id: s-gap
+    title: 真实缺口故事
+    status: ready
+`);
+    fs.writeFileSync(path.join(repo, "openspec", "changes", "c-demo", "tasks.md"), "- [ ] 1.1 补测试\n- [ ] 1.2 收尾\n");
+    await declareGoal({ store, contract: goalContract("g-scan", { candidates: [] }), now: T0 });
+
+    const res = await driveGoal({
+      store,
+      goalId: "g-scan",
+      workEngine: null,
+      repoRoot: repo,
+      flags: { packsDir: PACKS_DIR },
+      scan: true,
+      scanOptions: { limit: 5 },
+      dispatch: false,
+      runCi: false,
+      now: () => T0,
+    });
+    assert.deepEqual(res.actions.map((a) => a.action), ["scan", "start_round", "awaiting_task"]);
+    assert.equal(res.actions[0].added, 2);
+    assert.deepEqual(new Set(res.actions[0].candidateIds), new Set(["change:c-demo", "story:demo:s-gap"]));
+    assert.equal(res.actions[1].candidateId, "change:c-demo");
+    assert.equal(res.actions[2].reason, "dispatch_disabled");
+    assert.equal(res.actions[2].taskId, "goal-g-scan-r1-a1-c0");
+    assert.equal(res.goalStatus, "active");
+    assert.equal(res.openRound.status, "local_converging");
+    assert.equal(res.openRound.localAttempts, 1);
+    assert.deepEqual(res.openRound.execution, {});
+
+    await assert.rejects(
+      () => driveGoal({ store, goalId: "g-scan", workEngine: null, repoRoot: repo, flags: { packsDir: PACKS_DIR }, dispatch: true, now: () => T0 + 100 }),
+      /workEngine/,
+    );
+  } finally {
+    await store.close?.();
+  }
+});
+
+test("spawned facet goal scan/drive CLI: scan adds candidates, dedupes, drive --no-dispatch starts round without work store", { skip: !pgAvailable }, async () => {
+  const repo = fs.mkdtempSync(path.join(TMP, "cli-scan-"));
+  fs.mkdirSync(path.join(repo, "product-blueprints"), { recursive: true });
+  fs.mkdirSync(path.join(repo, "openspec", "changes", "c-demo"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "product-blueprints", "demo.yaml"), `
+schema: product-blueprint/v1
+id: demo
+title: Demo
+user_stories:
+  - id: s-gap
+    title: 缺口故事
+    status: ready
+`);
+  fs.writeFileSync(path.join(repo, "openspec", "changes", "c-demo", "tasks.md"), "- [ ] 1.1 补测试\n- [ ] 1.2 收尾\n");
+  const goalFile = path.join(TMP, "cli-drive-goal.json");
+  fs.writeFileSync(goalFile, JSON.stringify(goalContract("cli-drive-goal", { candidates: [], space: "cli-drive-space", execution: { space: "cli-drive-space" } })));
+  const env = { ...process.env, FACET_GOAL_DATABASE_URL: testUrl };
+  const run = (...args) => spawnSync(process.execPath, [CLI, "goal", ...args], { cwd: REPO_ROOT, env, encoding: "utf8" });
+
+  let res = run("declare", "--file", goalFile);
+  assert.equal(res.status, 0, res.stderr);
+
+  // Repo scan without a goal: candidates returned, nothing persisted.
+  res = run("scan", "--repo", repo, "--limit", "5");
+  assert.equal(res.status, 0, res.stderr);
+  let out = JSON.parse(res.stdout.trim().split(/\r?\n/).pop());
+  assert.equal(out.ok, true);
+  assert.equal(out.schema, "goal-loop-gaps/1");
+  assert.equal(out.added, 0);
+  assert.equal(out.candidates.length, 2);
+
+  // --dry-run with goal: still excludes existing ids, does not append.
+  res = run("scan", "--goal", "cli-drive-goal", "--repo", repo, "--dry-run");
+  assert.equal(res.status, 0, res.stderr);
+  out = JSON.parse(res.stdout.trim().split(/\r?\n/).pop());
+  assert.equal(out.dryRun, true);
+  assert.equal(out.added, 0);
+  assert.equal(out.candidates.length, 2);
+
+  // Real append, then dedupe.
+  res = run("scan", "--goal", "cli-drive-goal", "--repo", repo, "--limit", "5");
+  assert.equal(res.status, 0, res.stderr);
+  out = JSON.parse(res.stdout.trim().split(/\r?\n/).pop());
+  assert.equal(out.added, 2);
+  assert.equal(out.goalStatus, "active");
+  res = run("scan", "--goal", "cli-drive-goal", "--repo", repo, "--limit", "5");
+  assert.equal(res.status, 0, res.stderr);
+  out = JSON.parse(res.stdout.trim().split(/\r?\n/).pop());
+  assert.equal(out.added, 0);
+  assert.equal(out.candidates.length, 0);
+  assert.equal(out.stats.skippedExisting, 2);
+
+  // Drive with memory work store + --no-dispatch: runs scan (no new), starts round, stops awaiting task.
+  res = run("drive", "--goal", "cli-drive-goal", "--repo", repo, "--scan", "--packs-dir", PACKS_DIR,
+    "--work-backend", "memory", "--no-dispatch", "--no-ci");
+  assert.equal(res.status, 0, res.stderr);
+  out = JSON.parse(res.stdout.trim().split(/\r?\n/).pop());
+  assert.equal(out.ok, true);
+  assert.equal(out.schema, "goal-loop-drive/1");
+  assert.deepEqual(out.actions.map((a) => a.action), ["scan", "start_round", "awaiting_task"]);
+  assert.equal(out.actions[0].added, 0);
+  assert.equal(out.actions[1].candidateId, "change:c-demo");
+  assert.equal(out.actions[2].reason, "dispatch_disabled");
+  assert.equal(out.actions[2].taskId, "goal-cli-drive-goal-r1-a1-c0");
+  assert.equal(out.goalStatus, "active");
+  assert.equal(out.openRound.status, "local_converging");
+  assert.equal(out.openRound.executionKey, undefined);
+  assert.equal(out.config.verification.localCommand, null);
+
+  // Second drive reads the open round and still awaits a task (no new round).
+  res = run("drive", "--goal", "cli-drive-goal", "--work-backend", "memory", "--no-dispatch", "--no-ci");
+  assert.equal(res.status, 0, res.stderr);
+  out = JSON.parse(res.stdout.trim().split(/\r?\n/).pop());
+  assert.deepEqual(out.actions.map((a) => a.action), ["awaiting_task"]);
+  assert.equal(out.openRound.roundId, "cli-drive-goal:r1");
+  assert.equal(out.openRound.localAttempts, 1);
+
+  // Usage errors are structured + exit 2.
+  res = run("scan", "--repo", repo, "--limit", "999");
+  assert.equal(res.status, 2);
+  assert.equal(JSON.parse(res.stderr.trim().split(/\r?\n/).pop()).error.code, "USAGE");
+  res = run("drive", "--work-backend", "memory", "--no-dispatch");
+  assert.equal(res.status, 2);
+  assert.equal(JSON.parse(res.stderr.trim().split(/\r?\n/).pop()).error.code, "USAGE");
+
+  // show reflects the persisted candidates + open round.
+  res = run("show", "--goal", "cli-drive-goal");
+  assert.equal(res.status, 0, res.stderr);
+  const shown = JSON.parse(res.stdout.trim().split(/\r?\n/).pop());
+  assert.equal(shown.goal.contract.candidates.length, 2);
+  assert.equal(shown.rounds.length, 1);
+});
