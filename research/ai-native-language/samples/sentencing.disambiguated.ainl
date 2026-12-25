@@ -1,0 +1,7 @@
+# 来源：同上；去掉内核层的方言概念/构造，显式声明单一情态与含边界口径。
+clause sentencing.range
+  text "判处三年以上十年以下有期徒刑"
+  modality obligation
+  bound bound_inclusive
+  threshold 3
+end
