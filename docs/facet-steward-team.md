@@ -151,3 +151,70 @@ node scripts/steward-duty-run.mjs --duty tide-watch --harness doubao --json
 真实轮验证（2026-12-24 00:35）：`--duty tide-watch --harness doubao` 解析到 planner，52.0s 返回契约 JSON `status=issue`（pump 心跳 78ms、18 个 slot worker、tide-run-backlog 存活均健康；但磁盘可用 2.48GiB、load15 14.65、swap 75%、openWaves 15 仅展开 6 条明细），escalate 给 steward 并给出 A–E 5 个选项、`needsUserDecision=true`，报告落盘。
 
 接线边界：本节固化「工作流 CLI + 报告」；把 pack+role 做成 `facet work` harness 执行器的内建执行器（work card `input.duty` → `planDutyRun`）另立 change；`facet work` 定时器接线后即可替代外部 cron 触发。
+
+## 5. 永忆 / 知库接线（值守的记忆）— `lib/steward-memory-bridge.js`
+
+没有这一层时，每轮值守都是「失忆」的：报告只落本地 JSON，读不到上一轮结论，判词也不进永忆。本节说明怎么接、缺什么会怎样。
+
+### 5.1 声明面（pack 维度）
+
+`packs/facet-steward-team/manifest.json` 与 `docs/fleet-templates/facet-steward-team.seed.json` 顶层声明：
+
+- `memory` 四轴（`store.home="member"`、`read.scope="own+shared"`、`read.budget=1200`、`write.authority="private"`）与 `process={distill:"on"}`；
+- `mcpServers`：`fd-memory`（`memory_query` / `memory_recent` / `memory_read_page` / `memory_overview` / `memory_handoff_list` / `memory_write_page` / `memory_handoff_begin` / `memory_handoff_accept`）、`library`（`list_library` / `search_library` / `read_document` / `fetch_document_file`）与 `zhiyu-manager`（`zhiyu_rooms_read` 等知语协作面）；
+- `toolkits`：`memory` → `fd-memory`、`library` → `library`、`zhiyu` → `zhiyu-manager`；五岗都绑定这三个 toolkit（岗位分工在 `serving.card.skills` 的 watch.* 能力里，不由 toolbox 名单分叉）。
+- 其中 `memory` 是值守轮前 recall / 轮后 record 的读写面；其余两个 toolkit 供值守会话作知库检索与知语协作使用。
+
+`read.budget` 就是轮前注入的上限：`formatMemoryContext` 按它截断并自报「已截断」。
+
+### 5.2 岗位令牌（agent 维度隔离）
+
+五个岗位各用自己的令牌，命名空间 `d/facet-steward-team/<agent>`——同一枚令牌会让五个岗位的写入混成一个身份。令牌文件 `~/.facet/steward-duty/role-tokens.json`（0600，`STEWARD_ROLE_TOKENS_PATH` 覆盖）：
+
+```json
+{
+  "pack": "facet-steward-team",
+  "roles": {
+    "planner": { "project": "d/facet-steward-team/planner", "token": "…" }
+  }
+}
+```
+
+铸造（沿用平台的 deployment 令牌面，本 change 不自动铸真令牌）：
+
+```bash
+yongyi token mint --kind deployment --namespace d/facet-steward-team/planner
+# 把返回的 token 写进上面那句 roles.planner.token，文件 0600
+```
+
+解析顺序（`resolveStewardRoleToken`）：`STEWARD_ROLE_TOKEN_<ROLE>` env → 共享令牌（**仅** `STEWARD_ALLOW_SHARED_TOKEN=1` 时，`source="shared-env"`）→ `role-tokens.json[role].token` → 都没有返回 `null`。共享租户令牌默认**不**顶替岗位身份：那是五个岗位互相串写的入口。
+
+### 5.3 一轮里的两个时点
+
+1. **轮前 recall**：`memory_query`（duty + role 关键词）+ `memory_recent`（`filter.metadata.kind="steward-duty"`，本岗自己的近几轮判词）两腿，知库经注入的 client 检索。结果压成 ≤ `read.budget` 的「已有记忆与知识（轮前检索）」段，插在只读硬约束之后、输出契约之前。
+2. **轮后 record**：报告真的落盘之后，只对 `validated && status∈{healthy,issue}` 写一条永忆页（标题含 duty/stamp，正文带 `reportPath` / summary / changes / evidence，`metadata.kind="steward-duty"` 供下一轮 recent 腿找回）。`unknown` 永不写入——unknown 不是结论。
+
+同一轮里令牌同时进 ACP 子进程 env（`YONGYI_TOKEN_<HARNESS>` + `FACET_MEMORY_TOKEN`），`facet/cli/acp-obligations.mjs` 据此挂上 `fd-memory`（http）与 `library`（stdio）两条义务 MCP 行——值守会话自己也能查记忆/知库，不必等桥喂。
+
+### 5.4 降级语义（写在报告里，不猜）
+
+报告 `steward-duty-report/1` 新增可选 `memory` 字段（不删旧字段，向后兼容）：
+
+| 情形 | `memory` 关键字段 | 值守结果 |
+|---|---|---|
+| 正常 | `wired:true, role, project, recalled:{memories,knowledge,skipped}, written:true, page` | 不变 |
+| `--no-memory` | `wired:false, reason:"disabled-by-flag"` | 不变（不 recall、不注入 env、不写） |
+| 无令牌 / 令牌文件缺 | `wired:false, reason:"no-role-token"` | 不变（照常只读值守） |
+| 永忆/知库不可达 | `wired:true, recalled.skipped:[{reason:"memory-unreachable"}]`，`written:false` + `skipped` | 不变（判词与退出码由原契约决定） |
+| 判词 `unknown` / 契约失败 | `written:false`，`skipped:[{reason:"not-recordable"}]` | 不变（不归档） |
+| `--no-write` / 落盘失败 | `written:false`，`skipped:[{reason:"report-not-persisted…"}]` | 不变 |
+
+知库轮前检索没有注入 client 时记 `skipped:[{source:"fd-knowledge",reason:"no-knowledge-client"}]`（兼容旧桥字段名）——本轮的知识访问由会话里的 `library` 工具包承担，桥不假装查过。
+
+### 5.5 验证
+
+```bash
+node --test test/steward-team-memory-wiring.test.mjs test/steward-duty-workflow.test.mjs
+```
+
+桥面（请求形状、去重、有界、门、降级）全部注入 fetch / client，离线可跑；runner 的三条降级路径用假 `facet` 二进制跑完整一轮（`--no-memory` / 无令牌 / `--memory-url http://127.0.0.1:1/mcp` 必拒连），断言判词与退出码不变。真 fd-memory / 知库的联通验证不在单测里做。

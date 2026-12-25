@@ -43,7 +43,8 @@
       "home": "member"
     },
     "read": {
-      "scope": "own+shared"
+      "scope": "own+shared",
+      "budget": 1200
     },
     "write": {
       "authority": "private"

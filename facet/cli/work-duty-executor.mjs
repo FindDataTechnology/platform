@@ -245,7 +245,10 @@ export function failureDraft(error, { stage = null, packPath = null, duty = null
  */
 async function openDutyHarnessSession(ctx, { env = process.env, packTools = null, acp = null, config = null, base = null, explicitHarness = null } = {}) {
   const opened = await openWorkHarnessSession(ctx?.task ?? null, {
-    env,
+    // Carry the round's env (including any steward role-token patch prepared
+    // for the assigned role) into the ACP session so obligation rows and the
+    // pre-turn recall point at the same memory store and identity.
+    env: { ...(env ?? {}), ...(ctx?.env ?? {}) },
     cwd: ctx?.workDir ?? null,
     cliHarness: explicitHarness,
     pack: ctx?.packPath ?? null,
