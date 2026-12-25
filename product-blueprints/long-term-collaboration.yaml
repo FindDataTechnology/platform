@@ -20,7 +20,7 @@
 # 每条故事保持 status=ready 且暂不挂 change，Goal Loop 扫描即可作为自迭代候选。
 
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: 2026-12-26
 
 vision: >-
@@ -175,6 +175,9 @@ user_stories:
       - r-owner
       - r-operator
       - r-reviewer
+    links:
+      changes:
+        - facet-collab-attention
     acceptance:
       - id: ac-collab-attention-unified
         given: 来自 Goal、Tide、fleet、标准修订与人工请求的待拍板夹具
@@ -254,3 +257,6 @@ history:
   - version: 3
     date: 2026-12-26
     note: 第三条故事 us-collab-standards-registry 挂载 change facet-collab-standards 并落地实现（标准扫描与内容寻址版本、PG 目录与不可覆盖历史、修订 propose→reject→resubmit→approve 审批、standard 叙事与审批引用事件、上下文包解析生效版本、HTTP/CLI/看板入口）。
+  - version: 4
+    date: 2026-12-26
+    note: 第四条故事 us-collab-attention-queue 挂载 change facet-collab-attention 并落地实现（统一五类待拍板来源、稳定 itemId 去重与紧迫度排序、PG 投影/动作/升级账本、批准/拒绝/指派幂等闭环并写回叙事与智语话题及 agent_messages、SLA 超时升级与生效 profile 记录、HTTP/CLI/看板 attention 视图与实时指标）。

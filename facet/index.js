@@ -86,6 +86,7 @@ import { registerCapabilityRoutes } from "./capability-routes.js";
 import { registerGoalRoutes } from "./goal-routes.js";
 import { registerWorkNarrativeRoutes } from "./narrative-routes.js";
 import { registerCollabStandardsRoutes } from "./collab-standards-routes.js";
+import { registerCollabAttentionRoutes } from "./collab-attention-routes.js";
 import { registerStewardDutyRoutes } from "./steward-duty-routes.js";
 import { registerToolkitRoutes } from "./toolkit-routes.js";
 import { createBrowserBroker, registerBrowserRoutes } from "./browser-domain/broker.js";
@@ -376,6 +377,7 @@ registerCapabilityRoutes(app, { resolveUser });
 registerGoalRoutes(app, { resolveUser });
 registerWorkNarrativeRoutes(app, { resolveUser });
 registerCollabStandardsRoutes(app, { resolveUser });
+registerCollabAttentionRoutes(app, { resolveUser });
 registerStewardDutyRoutes(app, { resolveUser });
 
 // Named toolkit discovery: one pack may declare several `manifest.toolkits[]`

@@ -91,12 +91,56 @@
     .proj-bar.warn .proj-dot { background: #d97706; }
     .proj-bar.err .proj-dot { background: var(--err); }
     .proj-error { font-weight: 600; overflow-wrap: anywhere; }
+
+    .view-tabs { display: flex; gap: 6px; align-items: center; }
+    .tab-btn { border-radius: 999px; padding: 5px 12px; }
+    .tab-btn.active { background: var(--accent-weak); border-color: #bfcffb; color: #1d4ed8; font-weight: 600; }
+    .att-top { max-width: 1480px; margin: 14px auto 0; padding: 0 22px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .att-kpis { display: flex; gap: 8px; flex-wrap: wrap; flex: 1; }
+    .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; min-width: 108px; }
+    .kpi b { display: block; font-size: 16px; line-height: 1.25; }
+    .kpi b.overdue { color: var(--err); }
+    .kpi span { font-size: 11px; color: var(--muted); }
+    .att-top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .att-profile { max-width: 1480px; margin: 6px auto 0; padding: 0 22px; color: var(--muted); font-size: 12px; }
+    .att-item .att-submeta { color: #98a2b3; font-size: 11px; margin-top: 4px; display: flex; justify-content: space-between; gap: 8px; }
+    .att-item .att-submeta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .att-badge-actionable { background: var(--ok-bg); color: var(--ok); border-color: #bfe8d5; }
+    .att-badge-readonly { background: #f2f4f7; color: #667085; border-color: #e4e7ec; }
+    .att-badge-overdue { background: var(--err-bg); color: var(--err); border-color: #f6c9c5; }
+    .att-badge-urgent { background: var(--warn-bg); color: var(--warn); border-color: #f6e1bd; }
+    .att-k-goal_decision { background: #eef2ff; color: #4338ca; border-color: #d9defe; }
+    .att-k-tide_landing_approval { background: #ecfdf3; color: #087443; border-color: #cdeedd; }
+    .att-k-fleet_escalation { background: #f4f0ff; color: #6941c6; border-color: #e4d7ff; }
+    .att-k-standard_revision { background: #fff1f3; color: #b42318; border-color: #fbd5d9; }
+    .att-k-manual_request { background: #fef7ec; color: #a15c07; border-color: #f6e1bd; }
+    .att-banner { border-radius: 10px; padding: 9px 12px; font-size: 12.5px; line-height: 1.5; margin: 10px 0 0; border: 1px solid; }
+    .att-banner.ok { background: var(--ok-bg); border-color: #bfe8d5; color: #0f6b4f; }
+    .att-banner.ro { background: var(--warn-bg); border-color: #f6e1bd; color: var(--warn); }
+    .att-form { display: grid; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); background: #fbfcfd; }
+    .att-form.hidden { display: none; }
+    .att-form input, .att-form select, .att-form textarea, .att-action-box input, .att-action-box textarea { border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 7px 8px; font-size: 13px; color: var(--text); font-family: inherit; }
+    .att-form textarea { min-height: 54px; resize: vertical; }
+    .att-action-box { border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; background: #fbfcfd; margin-top: 10px; }
+    .att-action-box textarea { width: 100%; min-height: 56px; resize: vertical; }
+    .att-action-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+    .att-action-row input { flex: 1; min-width: 180px; }
+    .btn.danger { border-color: #f6c9c5; color: var(--err); background: #fff; }
+    .btn.danger:hover { background: var(--err-bg); }
+    .att-escalation { border: 1px solid #f6e1bd; background: var(--warn-bg); color: var(--warn); border-radius: 10px; padding: 9px 11px; margin-bottom: 8px; font-size: 12.5px; line-height: 1.5; }
+    .att-action-ev { border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; margin-bottom: 8px; background: #fff; font-size: 12.5px; line-height: 1.5; }
+    .att-action-ev .att-ev-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .att-action-ev .att-ev-time { color: #98a2b3; font-size: 11.5px; margin-left: auto; }
   </style>
 </head>
 <body>
   <header>
     <h1>持续工作叙事看板</h1>
     <span class="sub">权威台账投影 · 智语话题联动 · 证据引用</span>
+    <nav class="view-tabs" aria-label="视图切换">
+      <button class="btn tab-btn active" id="tab-narratives" data-view="narratives">持续叙事</button>
+      <button class="btn tab-btn" id="tab-attention" data-view="attention">待拍板队列 <span class="badge" id="tab-att-count">0</span></button>
+    </nav>
     <span class="grow"></span>
     <button class="btn" id="btn-refresh" title="重新读取叙事列表">刷新</button>
     <button class="btn primary" id="btn-sync" title="从 Goal Loop、Tide、Facet work、fleet 值守同步并关联智语话题">同步来源</button>
@@ -104,6 +148,7 @@
     <button class="btn" id="btn-weekly" title="为窗口内有事件的叙事生成并保存周报摘要">生成周报摘要</button>
     <div class="proj-bar" id="proj-status"><span class="proj-dot"></span><span>自动投影状态加载中…</span></div>
   </header>
+  <div id="narrative-view">
   <div class="layout">
     <section class="panel">
       <div class="filters">
@@ -136,13 +181,74 @@
       <div class="empty">选择左侧一条叙事查看时间线、证据与摘要。还未同步过？点击右上角「同步来源」从权威台账投影。</div>
     </section>
   </div>
+  </div>
+  <div id="attention-view" hidden>
+    <div class="att-top">
+      <div class="att-kpis" id="att-kpis"><div class="kpi"><b>…</b><span>加载中</span></div></div>
+      <div class="att-top-actions">
+        <button class="btn" id="att-new-toggle">新建人工请求</button>
+        <button class="btn" id="att-refresh">刷新队列</button>
+      </div>
+    </div>
+    <div class="att-profile" id="att-profile-note">生效交互 profile 加载中…</div>
+    <div class="layout attention-layout">
+      <section class="panel">
+        <div class="filters">
+          <select id="att-kind">
+            <option value="all">全部来源（五类）</option>
+            <option value="goal_decision">目标决策</option>
+            <option value="tide_landing_approval">Tide 落地审批</option>
+            <option value="fleet_escalation">Fleet 值守升级</option>
+            <option value="standard_revision">标准修订</option>
+            <option value="manual_request">人工请求</option>
+          </select>
+          <select id="att-status">
+            <option value="pending" selected>待拍板</option>
+            <option value="all">全部状态</option>
+            <option value="approved">已批准</option>
+            <option value="rejected">已拒绝</option>
+            <option value="cancelled">已取消</option>
+          </select>
+          <select id="att-perm">
+            <option value="all">全部（可拍板 + 只读）</option>
+            <option value="1">仅我可拍板</option>
+            <option value="0">仅只读</option>
+          </select>
+          <input id="att-q" type="search" placeholder="搜索标题 / 来源 / itemId" />
+          <button class="btn" id="att-filter">筛选</button>
+        </div>
+        <div class="att-form hidden" id="att-new-form">
+          <div style="font-weight:600;font-size:13px">新建人工请求（进入待拍板队列，并写入叙事与智语话题）</div>
+          <input id="att-new-title" placeholder="标题（必填，如：确认发布窗口）" />
+          <textarea id="att-new-summary" placeholder="说明 / 需要拍板的具体问题"></textarea>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <input id="att-new-owner" placeholder="责任人（默认当前登录用户）" style="flex:1;min-width:160px" />
+            <select id="att-new-priority"><option value="normal">普通</option><option value="high">高</option><option value="urgent">紧急</option><option value="low">低</option></select>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button class="btn primary" id="att-new-submit">提交请求</button>
+            <button class="btn" id="att-new-cancel">取消</button>
+          </div>
+        </div>
+        <div id="att-list-error"></div>
+        <div class="list" id="att-list"><div class="empty">加载中…</div></div>
+      </section>
+      <section class="panel" id="att-detail">
+        <div class="empty">选择左侧一个待拍板项查看来源、SLA 与拍板动作。</div>
+      </section>
+    </div>
+  </div>
   <div class="toast" id="toast"></div>
   <script>
-    const state = { narratives: [], selectedId: null, detail: null, projection: null, projectionError: null, refreshMs: 10000, polling: false };
+    const state = { view: "narratives", narratives: [], selectedId: null, detail: null, projection: null, projectionError: null, refreshMs: 10000, polling: false, attention: { items: [], metrics: null, profile: null, counts: null, kinds: [], kindLabels: {}, selectedId: null, detail: null, loading: false, actionBusy: false, error: null } };
     const $ = (id) => document.getElementById(id);
     const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const STATUS = { active: "进行中", paused: "已暂停", blocked: "受阻", completed: "已完成", archived: "已归档", unknown: "未知" };
     const KIND = { goal: "目标", change: "变更", work: "工作", fleet_duty: "值守", standard: "标准" };
+    const ATT_KIND = { goal_decision: "目标决策", tide_landing_approval: "Tide 落地审批", fleet_escalation: "Fleet 值守升级", standard_revision: "标准修订", manual_request: "人工请求" };
+    const ATT_STATUS = { pending: "待拍板", approved: "已批准", rejected: "已拒绝", cancelled: "已取消" };
+    const ATT_PRIORITY = { low: "低", normal: "普通", high: "高", urgent: "紧急" };
+    const ATT_ACTION = { approve: "批准", reject: "拒绝", assign: "指派" };
     const fmtTime = (ms) => { if (!ms) return "—"; const d = new Date(Number(ms)); if (Number.isNaN(d.getTime())) return "—"; return d.toLocaleString("zh-CN", { hour12: false, month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }); };
     let toastTimer = null;
     function toast(msg) { const el = $("toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 3200); }
@@ -393,8 +499,317 @@
       } catch (e) { toast(`生成周报失败：${e.message}`); }
       finally { btn.disabled = false; }
     }
-    $("btn-refresh").addEventListener("click", () => loadList());
-    $("btn-sync").addEventListener("click", syncAll);
+    const fmtDateTime = (ms) => { if (!ms) return "—"; const d = new Date(Number(ms)); if (Number.isNaN(d.getTime())) return "—"; return d.toLocaleString("zh-CN", { hour12: false, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }); };
+    const fmtHours = (h) => { if (h === null || h === undefined || !Number.isFinite(Number(h))) return "—"; const n = Number(h); return n < 1 ? `${Math.round(n * 60)} 分钟` : `${n.toFixed(1)} h`; };
+    const fmtPercent = (r) => { if (r === null || r === undefined || !Number.isFinite(Number(r))) return "—"; return `${Math.round(Number(r) * 100)}%`; };
+    const attKindBadge = (it) => `<span class="badge kind att-k-${esc(it.kind)}">${esc(it.kindLabel || ATT_KIND[it.kind] || it.kind)}</span>`;
+    const attStatusBadge = (it) => it.status === "pending"
+      ? `<span class="badge ${it.actionable ? "att-badge-actionable" : "att-badge-readonly"}">${it.actionable ? "可拍板" : "只读"}</span>`
+      : `<span class="badge att-badge-readonly">${esc(ATT_STATUS[it.status] || it.status)}</span>`;
+    const attPermExplain = (item) => {
+      const perm = item.permission || {};
+      const reason = perm.reason || "";
+      const map = {
+        owner: "你是该事项责任人（owner）",
+        collaboration_owner: "你是协作 owner",
+        item_not_pending: "事项已结束，不再接受拍板",
+        actor_required: "未识别到当前用户",
+      };
+      if (map[reason]) return map[reason];
+      if (perm.policyId) return `命中 RBAC 策略 ${perm.policyId}`;
+      return `权限裁决：${perm.verdict || "deny"}${reason ? `（${reason}）` : "（未授权）"}`;
+    };
+    const attDeadlineText = (it) => {
+      if (!it.deadline) return "无截止";
+      const base = `截止 ${fmtDateTime(it.deadline)}`;
+      if (it.overdue) return `${base} · 已超时 ${fmtDuration(it.overdueMs)}`;
+      return `${base} · 剩余 ${fmtDuration(Number(it.deadline) - Date.now())}`;
+    };
+    function attentionQuery() {
+      const p = new URLSearchParams();
+      const kind = $("att-kind").value; if (kind !== "all") p.set("kind", kind);
+      const status = $("att-status").value; p.set("status", status === "all" ? "all" : status);
+      const perm = $("att-perm").value; if (perm === "1") p.set("actionable", "1"); else if (perm === "0") p.set("actionable", "0");
+      const q = $("att-q").value.trim(); if (q) p.set("q", q);
+      p.set("limit", "200");
+      return `?${p.toString()}`;
+    }
+    function renderAttentionMetrics() {
+      const a = state.attention;
+      const m = a.metrics || {};
+      const profile = a.profile || {};
+      const pending = m.attention_queue_pending_count ?? a.counts?.pending ?? 0;
+      const overdue = m.overdue_pending_count ?? a.counts?.overdue ?? 0;
+      const cards = [
+        ["待拍板", pending, overdue > 0 ? "overdue" : ""],
+        ["超时待拍板", overdue, overdue > 0 ? "overdue" : ""],
+        ["SLA 升级记录", m.escalated_total ?? 0, ""],
+        ["已拍板动作", m.decisions_total ?? 0, ""],
+        ["待拍板等待 p95", fmtHours(m.pending_decision_age_p95_hours), ""],
+        ["拍板耗时 p95", fmtHours(m.decision_latency_p95_hours), ""],
+        ["超时拍板率", fmtPercent(m.overdue_decision_rate), ""],
+      ];
+      const kpiEl = $("att-kpis");
+      if (kpiEl) kpiEl.innerHTML = cards.map(([label, val, cls]) => `<div class="kpi"><b class="${cls}">${esc(val)}</b><span>${esc(label)}</span></div>`).join("");
+      const noteEl = $("att-profile-note");
+      if (noteEl) {
+        const slas = profile.slaMsByKind || {};
+        const parts = Object.entries(slas).map(([k, v]) => `${ATT_KIND[k] || k} ${fmtDuration(v)}`).join(" · ");
+        noteEl.textContent = `生效交互 profile：${profile.profileId || "—"}@${profile.profileVersion || "—"}${profile.profileFallback ? "（未命中企业 profile，使用系统默认 SLA 兜底）" : "（显式指定 profile）"}${parts ? ` · SLA：${parts}` : ""} · 队列口径：pending 先按紧迫度/等待时长排序`;
+      }
+      const tabCount = $("tab-att-count");
+      if (tabCount) tabCount.textContent = String(pending);
+    }
+    function renderAttentionList() {
+      const a = state.attention;
+      const list = $("att-list");
+      $("att-list-error").innerHTML = "";
+      if (a.error) {
+        $("att-list-error").innerHTML = `<div class="error-box">${esc(a.error)}</div>`;
+        list.innerHTML = `<div class="empty">队列加载失败</div>`;
+        return;
+      }
+      if (!a.items.length) {
+        list.innerHTML = `<div class="empty">没有符合筛选条件的待拍板项。<br/><span class="muted">点击右上角「同步来源」或「刷新队列」，也可以新建一条人工请求。</span></div>`;
+        return;
+      }
+      list.innerHTML = a.items.map((it) => `
+        <div class="item att-item ${it.itemId === a.selectedId ? "active" : ""}" data-id="${esc(it.itemId)}">
+          <div class="row">
+            ${it.overdue ? `<span class="badge att-badge-overdue">超时</span>` : ""}
+            ${attKindBadge(it)}
+            ${attStatusBadge(it)}
+            ${it.priority === "urgent" || it.priority === "high" ? `<span class="badge att-badge-urgent">${esc(ATT_PRIORITY[it.priority] || it.priority)}</span>` : ""}
+            <span class="title">${esc(it.title)}</span>
+          </div>
+          <div class="summary">${esc(it.summary || "")}</div>
+          <div class="meta">
+            <span>责任人 ${esc(it.owner || "—")}${it.assignee ? ` · 指派 ${esc(it.assignee)}` : ""} · 已等待 ${fmtDuration(it.waitedMs)}</span>
+            <span>${esc(attDeadlineText(it))}</span>
+          </div>
+          <div class="att-submeta"><span>来源 ${esc(it.sourceRef || "—")}</span><span>${esc(it.narrativeId || "")}</span></div>
+        </div>`).join("");
+      for (const el of list.querySelectorAll(".att-item")) {
+        el.addEventListener("click", () => selectAttention(el.dataset.id));
+      }
+    }
+    async function loadAttention({ keepDetail = true } = {}) {
+      const a = state.attention;
+      if (a.loading) return;
+      a.loading = true;
+      try {
+        const [listRes, metricsRes] = await Promise.allSettled([
+          api(`/api/collab/attention${attentionQuery()}`),
+          api("/api/collab/attention/metrics"),
+        ]);
+        if (listRes.status !== "fulfilled") throw listRes.reason;
+        const data = listRes.value || {};
+        a.items = data.items || [];
+        a.counts = data.counts || null;
+        a.profile = data.profile || metricsRes.value?.profile || a.profile;
+        a.kinds = data.kinds || [];
+        a.kindLabels = data.kindLabels || {};
+        a.metrics = metricsRes.status === "fulfilled" ? (metricsRes.value?.metrics || null) : a.metrics;
+        a.error = null;
+        if (!keepDetail) { a.selectedId = null; a.detail = null; }
+        renderAttentionMetrics();
+        renderAttentionList();
+        if (!a.selectedId && a.items.length && window.innerWidth > 900) await selectAttention(a.items[0].itemId);
+      } catch (e) {
+        a.error = e.message;
+        renderAttentionList();
+      } finally {
+        a.loading = false;
+      }
+    }
+    async function selectAttention(id) {
+      if (!id) return;
+      const a = state.attention;
+      a.selectedId = id;
+      renderAttentionList();
+      $("att-detail").innerHTML = `<div class="empty">加载 ${esc(id)} …</div>`;
+      try {
+        const data = await api(`/api/collab/attention/${encodeURIComponent(id)}`);
+        if (a.selectedId !== id) return;
+        a.detail = data;
+        renderAttentionDetail();
+      } catch (e) {
+        $("att-detail").innerHTML = `<div class="error-box">${esc(e.message)}</div>`;
+      }
+    }
+    function renderAttentionDetail() {
+      const root = $("att-detail");
+      const d = state.attention.detail;
+      if (!d || !d.item) { root.innerHTML = `<div class="empty">选择左侧一个待拍板项查看来源、SLA 与拍板动作。</div>`; return; }
+      const it = d.item;
+      const actions = d.actions || [];
+      const escalations = d.escalations || [];
+      const events = d.events || [];
+      const canAct = it.status === "pending" && it.actionable === true;
+      const sourceLabel = { goal_decision: "打开目标叙事", tide_landing_approval: "打开 Change 叙事", fleet_escalation: "打开值守叙事", standard_revision: "打开标准叙事", manual_request: "打开请求叙事" }[it.kind] || "打开来源叙事";
+      const narrativeHref = it.narrativeUrl || `/work-narratives?narrative=${encodeURIComponent(it.narrativeId || "")}`;
+      const sourceHref = it.sourceLink || narrativeHref;
+      const topic = it.topicUrl || "";
+      root.innerHTML = `
+        <div class="detail-head">
+          <div class="row">
+            ${attKindBadge(it)}
+            ${attStatusBadge(it)}
+            ${it.overdue ? `<span class="badge att-badge-overdue">超时 ${fmtDuration(it.overdueMs)}</span>` : ""}
+            <span class="badge ${it.priority === "urgent" || it.priority === "high" ? "att-badge-urgent" : "kind"}">${esc(ATT_PRIORITY[it.priority] || it.priority)}优先级</span>
+            ${it.escalatedAt ? `<span class="badge att-badge-urgent">已升级 L${Number(it.escalationLevel || 1)} → ${esc(it.escalatedTo || "")}</span>` : ""}
+          </div>
+          <h2>${esc(it.title)}</h2>
+          <p class="detail-summary">${esc(it.summary || "")}</p>
+          <div class="att-banner ${it.actionable ? "ok" : "ro"}">${it.actionable ? "可拍板" : "只读"}：${esc(attPermExplain(it))}${it.status === "pending" ? "" : ` · 当前状态：${esc(ATT_STATUS[it.status] || it.status)}`}${it.decisionActor ? ` · 决策人 ${esc(it.decisionActor)} · ${fmtDateTime(it.decisionAt)}${it.decisionReason ? ` · 原因：${esc(it.decisionReason)}` : ""}` : ""}</div>
+          <div class="kv">
+            <span>责任人：${esc(it.owner || "—")}${it.assignee ? ` · 指派：${esc(it.assignee)}` : ""}</span>
+            <span>来源：${esc(it.sourceRef || "—")}</span>
+            <span>等待：自 ${fmtDateTime(it.waitedSince)}（${fmtDuration(it.waitedMs)}）</span>
+            <span>截止：${fmtDateTime(it.deadline)}${it.overdue ? `（已超时 ${fmtDuration(it.overdueMs)}）` : ""}</span>
+            <span>SLA：${fmtDuration(it.slaMs)} · ${esc(it.profileId || "—")}@${esc(it.profileVersion || "—")}${it.profileFallback ? "（默认兜底）" : ""}</span>
+            <span>叙事：${esc(it.narrativeId || "—")}</span>
+            ${it.agentMessageId ? `<span>agent_messages：${esc(it.agentMessageId)}</span>` : ""}
+          </div>
+          <div class="detail-actions">
+            <a class="btn primary" href="${esc(sourceHref)}" target="_self">${esc(sourceLabel)}</a>
+            ${topic ? `<a class="btn" href="${esc(topic)}" target="_blank" rel="noopener">打开智语话题 ↗</a>` : `<span class="muted" style="font-size:12px;align-self:center">智语话题未关联（同步来源后可挂载）</span>`}
+          </div>
+        </div>
+        <div class="detail-body">
+          <div class="section-title">拍板动作</div>
+          <div class="att-action-box">
+            <textarea id="att-reason" placeholder="拍板原因 / 指派说明（写入决策事件、叙事、智语话题与 agent_messages 账本）" ${canAct ? "" : "disabled"}>${esc(it.decisionReason || "")}</textarea>
+            <div class="att-action-row">
+              <input id="att-assignee" placeholder="指派给（邮箱或 agent id，如 alice@example.com）" value="${esc(it.assignee || "")}" ${canAct ? "" : "disabled"} />
+              <button class="btn primary" id="att-approve" ${canAct ? "" : "disabled"}>批准</button>
+              <button class="btn danger" id="att-reject" ${canAct ? "" : "disabled"}>拒绝</button>
+              <button class="btn" id="att-assign" ${canAct ? "" : "disabled"}>指派</button>
+            </div>
+            <div class="muted" style="font-size:12px;margin-top:6px">${canAct ? "批准/拒绝/指派都会产生带 actor、time、reason 的决策事件，并同步到叙事、智语话题与 agent_messages；重复同一动作幂等。" : `当前不可操作：${esc(attPermExplain(it))}`}</div>
+          </div>
+          <div class="section-title">SLA 升级（${escalations.length}）</div>
+          ${escalations.length ? escalations.map((e) => `<div class="att-escalation"><b>L${Number(e.level || 1)} 升级</b> · ${esc(e.profileId || "—")}@${esc(e.profileVersion || "—")} · SLA ${fmtDuration(e.slaMs)} · 超时 ${fmtDuration(e.overdueMs)} · 截止 ${fmtDateTime(e.deadlineAt)} · 升级至 ${esc(e.escalatedTo || "—")} · ${fmtDateTime(e.createdAt)}</div>`).join("") : `<div class="muted" style="font-size:12.5px">未触发 SLA 超时升级。</div>`}
+          <div class="section-title">拍板记录（${actions.length}）</div>
+          ${actions.length ? actions.map((a) => `<div class="att-action-ev"><div class="att-ev-top"><b>${esc(ATT_ACTION[a.action] || a.action)}</b><span class="badge kind">${esc(a.actor || "—")}</span>${a.target ? `<span class="badge kind">目标 ${esc(a.target)}</span>` : ""}<span class="att-ev-time">${fmtDateTime(a.createdAt)}</span></div>${a.reason ? `<div style="margin-top:4px;color:#475467">原因：${esc(a.reason)}</div>` : ""}${a.agentMessageId ? `<div class="muted" style="font-size:11.5px;margin-top:3px">agent_messages：${esc(a.agentMessageId)}</div>` : ""}</div>`).join("") : `<div class="muted" style="font-size:12.5px">还没有拍板动作记录。</div>`}
+          <div class="section-title">叙事时间线（最近 ${Math.min(events.length, 20)} / ${events.length} 个事件）</div>
+          ${events.length ? events.slice(-20).reverse().map((ev) => `<div class="ev sev-${esc(ev.severity || "info")}"><div class="ev-top"><span class="ev-title">${esc(ev.title || ev.kind)}</span><span class="badge kind">${esc(ev.kind)}</span><span class="ev-time">#${Number(ev.seq || 0)} · ${fmtTime(ev.occurredAt)}</span></div>${ev.body ? `<div class="ev-body">${esc(ev.body)}</div>` : ""}</div>`).join("") : `<div class="empty">暂无叙事事件（执行拍板动作后会自动写入）</div>`}
+        </div>`;
+      if (canAct) {
+        $("att-approve").addEventListener("click", () => runAttentionAction("approve"));
+        $("att-reject").addEventListener("click", () => runAttentionAction("reject"));
+        $("att-assign").addEventListener("click", () => runAttentionAction("assign"));
+      }
+    }
+    function setAttentionButtonsDisabled(disabled) {
+      for (const id of ["att-approve", "att-reject", "att-assign"]) {
+        const el = $(id); if (el) el.disabled = disabled;
+      }
+    }
+    async function runAttentionAction(action) {
+      const a = state.attention;
+      const it = a.detail && a.detail.item;
+      if (!it || a.actionBusy) return;
+      const reason = ($("att-reason") && $("att-reason").value.trim()) || undefined;
+      const assignee = ($("att-assignee") && $("att-assignee").value.trim()) || undefined;
+      if (action === "assign" && !assignee) { toast("请填写指派对象"); return; }
+      a.actionBusy = true;
+      setAttentionButtonsDisabled(true);
+      try {
+        const data = await api(`/api/collab/attention/${encodeURIComponent(it.itemId)}/${action}`, {
+          method: "POST",
+          body: JSON.stringify({ reason, ...(assignee ? { assignee } : {}) }),
+        });
+        toast(data.idempotent ? `重复动作已幂等忽略（${ATT_ACTION[action]}）` : `已${ATT_ACTION[action]}：${it.title || it.itemId}`);
+        await loadAttention({ keepDetail: true });
+        await selectAttention(data.item?.itemId || it.itemId);
+      } catch (e) {
+        toast(`${ATT_ACTION[action]}失败：${e.message}`);
+      } finally {
+        a.actionBusy = false;
+        setAttentionButtonsDisabled(false);
+      }
+    }
+    async function submitManualAttention() {
+      const btn = $("att-new-submit");
+      const title = $("att-new-title").value.trim();
+      if (!title) { toast("请填写人工请求标题"); return; }
+      const body = {
+        title,
+        summary: $("att-new-summary").value.trim() || undefined,
+        owner: $("att-new-owner").value.trim() || undefined,
+        priority: $("att-new-priority").value,
+      };
+      btn.disabled = true; btn.textContent = "提交中…";
+      try {
+        const data = await api("/api/collab/attention/manual", { method: "POST", body: JSON.stringify(body) });
+        toast(data.created ? "人工请求已进入待拍板队列" : "已存在相同人工请求");
+        $("att-new-title").value = ""; $("att-new-summary").value = ""; $("att-new-owner").value = "";
+        $("att-new-form").classList.add("hidden");
+        await loadAttention({ keepDetail: true });
+        if (data.item?.itemId) await selectAttention(data.item.itemId);
+      } catch (e) {
+        toast(`创建人工请求失败：${e.message}`);
+      } finally {
+        btn.disabled = false; btn.textContent = "提交请求";
+      }
+    }
+    async function syncAttention() {
+      const btn = $("btn-sync");
+      btn.disabled = true; btn.textContent = "同步待拍板…";
+      try {
+        const data = await api("/api/collab/attention/sync", { method: "POST", body: JSON.stringify({}) });
+        const s = data.sync || {};
+        const errs = (data.errors || []).length;
+        toast(`待拍板同步完成：新增 ${s.created || 0}，更新 ${s.updated || 0}，取消 ${s.cancelled || 0}，SLA 升级 ${data.escalations?.escalated || 0}${errs ? `，来源错误 ${errs} 个` : ""}`);
+        await loadAttention({ keepDetail: true });
+        if (state.attention.selectedId) await selectAttention(state.attention.selectedId);
+      } catch (e) {
+        toast(`同步待拍板失败：${e.message}`);
+      } finally {
+        btn.disabled = false; btn.textContent = "同步来源";
+      }
+    }
+    async function refreshCurrentView() {
+      if (state.view === "attention") {
+        await loadAttention({ keepDetail: true });
+        if (state.attention.selectedId) await selectAttention(state.attention.selectedId);
+      } else {
+        await loadList();
+      }
+    }
+    async function syncCurrentView() {
+      if (state.view === "attention") await syncAttention();
+      else await syncAll();
+    }
+    function setView(view, { updateUrl = true, load = true } = {}) {
+      state.view = view === "attention" ? "attention" : "narratives";
+      $("narrative-view").hidden = state.view !== "narratives";
+      $("attention-view").hidden = state.view !== "attention";
+      $("tab-narratives").classList.toggle("active", state.view === "narratives");
+      $("tab-attention").classList.toggle("active", state.view === "attention");
+      if (updateUrl) {
+        const url = new URL(location.href);
+        if (state.view === "attention") url.searchParams.set("view", "attention");
+        else url.searchParams.delete("view");
+        history.replaceState(null, "", url.pathname + url.search + (state.view === "attention" ? "" : url.hash));
+      }
+      if (load && state.view === "attention") void loadAttention({ keepDetail: true });
+    }
+    $("tab-narratives").addEventListener("click", () => setView("narratives"));
+    $("tab-attention").addEventListener("click", () => setView("attention"));
+    $("btn-refresh").addEventListener("click", () => void refreshCurrentView());
+    $("btn-sync").addEventListener("click", () => void syncCurrentView());
+    $("att-filter").addEventListener("click", () => void loadAttention({ keepDetail: true }));
+    $("att-refresh").addEventListener("click", () => { void loadAttention({ keepDetail: true }).then(() => { if (state.attention.selectedId) return selectAttention(state.attention.selectedId); }); });
+    $("att-kind").addEventListener("change", () => void loadAttention({ keepDetail: true }));
+    $("att-status").addEventListener("change", () => void loadAttention({ keepDetail: true }));
+    $("att-perm").addEventListener("change", () => void loadAttention({ keepDetail: true }));
+    $("att-q").addEventListener("keydown", (e) => { if (e.key === "Enter") void loadAttention({ keepDetail: true }); });
+    $("att-new-toggle").addEventListener("click", () => $("att-new-form").classList.toggle("hidden"));
+    $("att-new-cancel").addEventListener("click", () => $("att-new-form").classList.add("hidden"));
+    $("att-new-submit").addEventListener("click", () => void submitManualAttention());
+
     $("btn-weekly").addEventListener("click", makeWeekly);
     $("btn-filter").addEventListener("click", () => loadList());
     $("f-kind").addEventListener("change", () => loadList());
@@ -409,9 +824,12 @@
       if (document.hidden || state.polling) return;
       state.polling = true;
       try {
-        await loadList();
+        if (state.view === "attention") await loadAttention({ keepDetail: true });
+        else {
+          await loadList();
+          if (state.selectedId && state.detail) await refreshDetail();
+        }
         await loadProjection();
-        if (state.selectedId && state.detail) await refreshDetail();
       } catch { /* transient polling errors are surfaced by loadList/loadProjection */ }
       finally { state.polling = false; }
     }
@@ -421,9 +839,21 @@
       const configuredRefresh = Number(params.get("refreshMs") || window.FACET_NARRATIVE_REFRESH_MS || 0);
       if (configuredRefresh > 0) state.refreshMs = Math.max(2000, configuredRefresh);
       const hashId = decodeURIComponent(location.hash.replace(/^#/, ""));
-      await loadList({ keepDetail: false });
+      const queryNarrative = params.get("narrative") || "";
+      const initialView = params.get("view") === "attention" ? "attention" : "narratives";
+      const attStatus = params.get("status") || "";
+      if (attStatus && [...$("att-status").options].some((o) => o.value === attStatus)) $("att-status").value = attStatus;
+      const attItem = params.get("item") || "";
+      setView(initialView, { updateUrl: false, load: false });
       await loadProjection();
-      if (hashId) await selectNarrative(hashId);
+      if (initialView === "attention") {
+        await loadAttention({ keepDetail: false });
+        if (attItem) await selectAttention(attItem);
+      } else {
+        await loadList({ keepDetail: false });
+        if (queryNarrative) await selectNarrative(queryNarrative);
+        else if (hashId) await selectNarrative(hashId);
+      }
       setInterval(() => { void autoRefresh(); }, state.refreshMs);
     })();
   </script>
