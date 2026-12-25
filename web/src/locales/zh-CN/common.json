@@ -5541,7 +5541,7 @@
       "meta": {
         "owner": "负责人 {{owner}}",
         "messages": "{{n}} 条消息",
-        "conclusions": "{{n}} 条结论",
+        "conclusions": "置顶 {{n}}",
         "plugins": "{{n}} 个插件",
         "refs": "{{n}} 条引用"
       },
@@ -5564,7 +5564,7 @@
         "inbound": "入站",
         "both": "双向"
       },
-            "adoptConclusion": "采纳为结论",
+      "adoptConclusion": "采纳为结论",
       "adoptingConclusion": "采纳中…",
       "suggestedConclusion": "智能体给出了建议结论",
       "match": {
@@ -5573,9 +5573,10 @@
           "human": "命中消息",
           "agent": "命中智能体消息"
         },
-        "meta": "seq {{seq}} · 共 {{count}} 条命中"
+        "meta": "seq {{seq}} · 共 {{count}} 条命中",
+        "important": "命中重要标记"
       },
-"badgeConclusion": "结论",
+      "badgeConclusion": "结论",
       "badgeImportant": "重要",
       "pin": "设为结论",
       "unpin": "取消结论",
@@ -5588,10 +5589,10 @@
         "plugins": "插件 ({{n}})",
         "pluginsTitle": "连接器插件（open-connector）",
         "pluginsEmpty": "还没有挂插件。可以挂 Gmail 发邮件、Slack 通知，或用入站 Webhook 把邮件/第三方消息写进这个话题。",
-        "conclusionsCount": "结论 {{n}} 条",
-        "conclusionsTitle": "置顶结论",
-        "conclusionsHint": "点击结论可跳转到原消息",
-        "conclusionsEmpty": "还没有置顶结论。在消息上点击「设为结论」或「采纳为结论」。",
+        "conclusionsCount": "置顶 {{n}} 条",
+        "conclusionsTitle": "置顶与重要",
+        "conclusionsHint": "点击条目可跳转到原消息",
+        "conclusionsEmpty": "还没有置顶结论或重要标记。在消息上点击「设为结论」或「设为重要」。",
         "connector": {
           "checking": "正在检查 open-connector…",
           "unconfigured": "未配置 open-connector（OPEN_CONNECTOR_URL）",
@@ -5683,10 +5684,10 @@
           "nameLabel": "订阅名称（可选）",
           "namePlaceholder": "例如：邮件分诊",
           "sourcesLabel": "来源：{{sources}}",
-                    "keywordsLabel": "关注关键词（可选，逗号或换行分隔）",
+          "keywordsLabel": "关注关键词（可选，逗号或换行分隔）",
           "keywordsPlaceholder": "例如：合同, 法务, 付款",
           "keywords": "关注关键词：{{keywords}}",
-"sources": "消息来源",
+          "sources": "消息来源",
           "source": {
             "human": "人的消息",
             "agent": "智能体消息",
@@ -5706,10 +5707,26 @@
           "instructionsLabel": "补充要求（可选）",
           "instructionsPlaceholder": "例如：只关注合同风险，结论用「建议结论：」开头",
           "noAgent": "本话题还没有在席智能体，请先邀请智能体进入房间。",
-          "sourcesRequired": "至少选择一种消息来源"
-        }
+          "sourcesRequired": "至少选择一种消息来源",
+          "archivedPaused": "话题已归档，自动订阅已暂停；重开话题后恢复。"
+        },
+        "edit": "编辑",
+        "editTitle": "编辑话题信息",
+        "topicSaved": "话题已更新",
+        "export": "导出 Markdown",
+        "exporting": "导出中…",
+        "exported": "已导出 Markdown",
+        "saveTopic": "保存修改"
       },
-      "pageTitle": "智语 · 话题事项"
+      "pageTitle": "智语 · 话题事项",
+      "pinImportant": "设为重要",
+      "unpinImportant": "取消重要标记",
+      "filters": {
+        "label": "筛选",
+        "pinnedOnly": "只看置顶",
+        "clearTag": "清除标签",
+        "clearFilters": "清除筛选"
+      }
     }
   },
   "plugins": {

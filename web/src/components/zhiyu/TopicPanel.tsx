@@ -175,11 +175,13 @@ export function TopicPanel({
   isOwner,
   refreshKey = 0,
   onJumpToSeq,
+  onTopicUpdated,
 }: {
   roomId: string;
   isOwner: boolean;
   refreshKey?: number;
   onJumpToSeq?: (seq: number) => void;
+  onTopicUpdated?: () => void;
 }) {
   const { t } = useTranslation();
   const [topic, setTopic] = useState<TopicMeta | null>(null);
@@ -190,6 +192,11 @@ export function TopicPanel({
   const [panelOpen, setPanelOpen] = useState(false);
   const [conclusionsOpen, setConclusionsOpen] = useState(false);
   const [subsOpen, setSubsOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editTags, setEditTags] = useState("");
+  const [editRefs, setEditRefs] = useState("");
+  const [exporting, setExporting] = useState(false);
   const [runsOpen, setRunsOpen] = useState<string[]>([]);
   const [runsByPlugin, setRunsByPlugin] = useState<Record<string, RunsState>>({});
   const [connector, setConnector] = useState<ConnectorStatus | null>(null);
@@ -214,6 +221,7 @@ export function TopicPanel({
 
   const load = useCallback(async () => {
     try {
+      setNote(null);
       const out = await jcall<{
         topic: TopicMeta;
         plugins: Plugin[];
@@ -246,6 +254,75 @@ export function TopicPanel({
   useEffect(() => {
     void loadConnector();
   }, [loadConnector]);
+
+  const openEdit = () => {
+    if (!topic) return;
+    setEditTitle(topic.title || "");
+    setEditTags((topic.tags || []).join(", "));
+    setEditRefs((topic.refs || []).join(", "));
+    setEditOpen(true);
+    setNote(null);
+  };
+
+  const saveTopicMeta = async () => {
+    if (!topic) return;
+    const title = editTitle.trim();
+    if (!title) {
+      setNote({ kind: "err", text: t("zhiyu.topics.form.titleRequired") });
+      return;
+    }
+    setBusy("edit");
+    setNote(null);
+    try {
+      await jcall("PATCH", `/api/zhiyu/topics/${encodeURIComponent(roomId)}`, {
+        title,
+        tags: editTags.trim(),
+        refs: editRefs.trim(),
+      });
+      await load();
+      onTopicUpdated?.();
+      setEditOpen(false);
+      setNote({ kind: "ok", text: t("zhiyu.topics.panel.topicSaved") });
+      window.dispatchEvent(new CustomEvent("zhiyu:topics-changed"));
+    } catch (err) {
+      setNote({ kind: "err", text: (err as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const exportMarkdown = async () => {
+    if (!topic) return;
+    setExporting(true);
+    setNote(null);
+    try {
+      const res = await fetch(`/api/zhiyu/topics/${encodeURIComponent(roomId)}/export?download=1`);
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error ?? `HTTP ${res.status}`);
+      }
+      const text = await res.text();
+      const safe = String(topic.title || "topic")
+        .replace(/[\\/:*?"<>|\r\n]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 60);
+      const blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${safe || "topic"}-${roomId}.md`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      setNote({ kind: "ok", text: t("zhiyu.topics.panel.exported") });
+    } catch (err) {
+      setNote({ kind: "err", text: (err as Error).message });
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const patchStatus = async (status: TopicStatus) => {
     setBusy(`status:${status}`);
@@ -542,18 +619,28 @@ export function TopicPanel({
         </button>
         <span className="ml-auto flex flex-wrap items-center gap-1.5">
           {isOwner ? (
+            <button
+              type="button"
+              onClick={() => (editOpen ? setEditOpen(false) : openEdit())}
+              aria-expanded={editOpen}
+              className="inline-flex min-h-7 items-center rounded border border-border bg-background px-2 py-1 text-[11px] text-foreground hover:bg-muted"
+              data-testid="zhiyu-topic-edit-open"
+            >
+              {t("zhiyu.topics.panel.edit")}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            disabled={exporting}
+            onClick={() => void exportMarkdown()}
+            className="inline-flex min-h-7 items-center rounded border border-border bg-background px-2 py-1 text-[11px] text-foreground hover:bg-muted disabled:opacity-50"
+            data-testid="zhiyu-topic-export"
+          >
+            {exporting ? t("zhiyu.topics.panel.exporting") : t("zhiyu.topics.panel.export")}
+          </button>
+          {isOwner ? (
             <>
-              {status !== "resolved" ? (
-                <button
-                  type="button"
-                  disabled={busy !== null}
-                  onClick={() => void patchStatus("resolved")}
-                  className="rounded border border-border px-2 py-1 text-[11px] text-foreground hover:bg-muted disabled:opacity-50"
-                  data-testid="zhiyu-topic-resolve"
-                >
-                  {t("zhiyu.topics.panel.resolve")}
-                </button>
-              ) : (
+              {status !== "open" ? (
                 <button
                   type="button"
                   disabled={busy !== null}
@@ -562,6 +649,16 @@ export function TopicPanel({
                   data-testid="zhiyu-topic-reopen"
                 >
                   {t("zhiyu.topics.panel.reopen")}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => void patchStatus("resolved")}
+                  className="rounded border border-border px-2 py-1 text-[11px] text-foreground hover:bg-muted disabled:opacity-50"
+                  data-testid="zhiyu-topic-resolve"
+                >
+                  {t("zhiyu.topics.panel.resolve")}
                 </button>
               )}
               {status !== "archived" ? (
@@ -597,6 +694,67 @@ export function TopicPanel({
           </button>
         </span>
       </div>
+
+      {editOpen && isOwner ? (
+        <div className="mt-2 space-y-2 rounded-md border border-border bg-card p-3" data-testid="zhiyu-topic-edit-panel">
+          <div className="font-medium text-foreground">{t("zhiyu.topics.panel.editTitle")}</div>
+          <label className="block space-y-1">
+            <span className="text-[11px] text-muted-foreground">{t("zhiyu.topics.form.title")}</span>
+            <input
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              placeholder={t("zhiyu.topics.form.titlePlaceholder")}
+              className="h-8 w-full rounded border border-border bg-background px-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              data-testid="zhiyu-topic-edit-title"
+            />
+          </label>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <label className="block space-y-1">
+              <span className="text-[11px] text-muted-foreground">{t("zhiyu.topics.form.tags")}</span>
+              <input
+                value={editTags}
+                onChange={(e) => setEditTags(e.target.value)}
+                placeholder={t("zhiyu.topics.form.tagsPlaceholder")}
+                className="h-8 w-full rounded border border-border bg-background px-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                data-testid="zhiyu-topic-edit-tags"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[11px] text-muted-foreground">{t("zhiyu.topics.form.refs")}</span>
+              <input
+                value={editRefs}
+                onChange={(e) => setEditRefs(e.target.value)}
+                placeholder={t("zhiyu.topics.form.refsPlaceholder")}
+                className="h-8 w-full rounded border border-border bg-background px-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                data-testid="zhiyu-topic-edit-refs"
+              />
+            </label>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => {
+                setEditOpen(false);
+                setNote(null);
+              }}
+              className="inline-flex min-h-7 items-center rounded border border-border px-3 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+              data-testid="zhiyu-topic-edit-cancel"
+            >
+              {t("zhiyu.topics.form.cancel")}
+            </button>
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => void saveTopicMeta()}
+              className="inline-flex min-h-7 items-center rounded bg-primary px-3 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+              data-testid="zhiyu-topic-edit-save"
+            >
+              {busy === "edit" ? t("zhiyu.topics.form.submitting") : t("zhiyu.topics.panel.saveTopic")}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {note ? (
         <div className={`mt-2 rounded px-2 py-1 text-[11px] ${note.kind === "err" ? "bg-status-failed/10 text-status-failed" : "bg-status-running/10 text-status-running"}`} data-testid="zhiyu-topic-note">
@@ -1014,6 +1172,7 @@ export function TopicPanel({
           isOwner={isOwner}
           members={members}
           subscriptions={subscriptions}
+          archived={status === "archived"}
           onReload={load}
           onNote={setNote}
         />

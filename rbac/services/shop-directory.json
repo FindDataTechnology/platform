@@ -91,6 +91,25 @@
       "actions": [
         "*"
       ]
+    },
+    {
+      "id": "merchant",
+      "title": "入驻商户",
+      "actions": [
+        "get-directory-shops",
+        "get-directory-search",
+        "post-directory-shops"
+      ]
+    },
+    {
+      "id": "directory_moderator",
+      "title": "目录运营",
+      "actions": [
+        "get-directory-shops",
+        "get-directory-search",
+        "post-directory-shops",
+        "post-directory-shops-tenant-revoke"
+      ]
     }
   ]
 }

@@ -93,11 +93,12 @@ Content-Type: application/json
 话题/事项：
 
 - `POST /api/zhiyu/topics` `{title, tags?, refs?, description?}` — 创建长期话题（owner 自动入席，description 作为首条消息）
-- `GET /api/zhiyu/topics?status=open|resolved|archived|all&q=` — 列表（带消息数/结论数/插件数/最近消息）。`q` 同时匹配标题/标签/引用/负责人与消息正文（含置顶结论）；正文命中时每条话题带 `match: {seq, snippet, pinned, pinKind, kind, count}`，置顶结论优先于更新的普通消息，`%`/`_`/`\` 按字面匹配
+- `GET /api/zhiyu/topics?status=open|resolved|archived|all&q=&tag=&pinned=1` — 列表（带消息数/置顶数/插件数/最近消息）与 `facets: {statuses:{all,open,resolved,archived}, tags:[{tag,count}], pinned}`（facets 基于 `q` 过滤后的结果集、在 status/tag/pinned 过滤之前计算，供页签计数与标签 chips 使用）；`tag` 不区分大小写匹配话题标签，`pinned=1` 只返回有置顶项的话题。`q` 同时匹配标题/标签/引用/负责人与消息正文（含置顶结论）；正文命中时每条话题带 `match: {seq, snippet, pinned, pinKind, kind, count}`，置顶结论优先于更新的普通消息，`%`/`_`/`\` 按字面匹配
 - `GET /api/zhiyu/topics/:id` — 详情（话题、成员、插件、订阅、结论、`isOwner`）
-- `PATCH /api/zhiyu/topics/:id` `{title?, status?, tags?, refs?}` — owner 修改，写 `topic_updated` 系统事件
-- `POST /api/zhiyu/topics/:id/messages/:seq/pin` `{pinned, kind?}` — owner 置顶/取消结论
-- `GET /api/zhiyu/topics/:id/conclusions`
+- `PATCH /api/zhiyu/topics/:id` `{title?, status?, tags?, refs?}` — owner 修改话题标题/状态/标签/引用，写 `topic_updated` 系统事件
+- `POST /api/zhiyu/topics/:id/messages/:seq/pin` `{pinned, kind?}` — owner 置顶/取消；`kind=conclusion`（默认，结论）或 `important`（重要标记）
+- `GET /api/zhiyu/topics/:id/conclusions` — 置顶项列表（含 `pinKind`）
+- `GET /api/zhiyu/topics/:id/export` — 导出话题公开记录 Markdown：元数据（状态/负责人/标签/引用）、置顶结论与重要标记、仅人/智能体消息的时间线（系统事件不导出，私有消息不导出）；默认返回 JSON `{ok, format:"markdown", filename, markdown, stats:{messages,pinned,conclusions,important}}`，`?download=1` 以 `text/markdown` 附件下载（仅话题成员可访问，非成员 404）
 
 连接器目录：
 
@@ -123,12 +124,12 @@ Content-Type: application/json
 - `PATCH /api/zhiyu/topics/:id/subscriptions/:subId` — 修改名称、模式、来源、关键词 `keywords`、批量参数、补充要求、启停
 - `DELETE /api/zhiyu/topics/:id/subscriptions/:subId`
 - `POST /api/zhiyu/topics/:id/subscriptions/:subId/run` — 立即运行；无新消息返回 `200 {ok:true, triggered:false, reason:"no_new_messages"}`；禁用/已在运行 409；派发失败 502
-- 后台 `sweepSubscriptions` 按 `ZHIYU_TOPIC_SUB_SWEEP_MS`（默认 8000ms）扫描启用订阅：`triage` 逐条（每批至多 20 条），`digest` 按 `batchSize` 条或 `windowSeconds` 秒批量；通过 `room-router.directiveTurn` 把指令交给目标席位，输出为带 `meta.mode="directive"`、`meta.subscriptionId` 的普通 agent 消息，并写一条 `topic_subscription_ran` 系统事件；输出消息不会被同一订阅再次消费（避免自触发）；失败不推进游标并记录 `lastStatus=failed/lastError`。配置了 `keywords` 的订阅只处理正文或 `meta.source.subject` 命中任一关键词的消息，未命中的消息不会推进游标，也不会触发智能体；派发指令会附加「关注关键词：…」。
+- 后台 `sweepSubscriptions` 按 `ZHIYU_TOPIC_SUB_SWEEP_MS`（默认 8000ms）扫描启用订阅：`triage` 逐条（每批至多 20 条），`digest` 按 `batchSize` 条或 `windowSeconds` 秒批量；通过 `room-router.directiveTurn` 把指令交给目标席位，输出为带 `meta.mode="directive"`、`meta.subscriptionId` 的普通 agent 消息，并写一条 `topic_subscription_ran` 系统事件；输出消息不会被同一订阅再次消费（避免自触发）；失败不推进游标并记录 `lastStatus=failed/lastError`。配置了 `keywords` 的订阅只处理正文或 `meta.source.subject` 命中任一关键词的消息，未命中的消息不会推进游标，也不会触发智能体；派发指令会附加「关注关键词：…」。话题状态为 `archived` 时订阅自动暂停：sweep 跳过且手动 `POST .../run` 返回 `200 {ok:true, triggered:false, reason:"topic_archived"}`，不消耗智能体轮次、不推进游标也不把订阅标 failed；重开话题（`status=open`）后自动从原游标继续处理积压消息。
 
 ## 5. 可见面
 
-- `/zhiyu?view=topics`（`TopicsBoard.tsx`）：话题事项列表、状态筛选、搜索、创建话题；搜索命中消息正文/结论时卡片展示命中标记（置顶结论优先）、`seq` 与命中次数以及高亮片段；点击带 `match` 的话题卡片会带 `?seq=<命中消息 seq>` 进入房间并定位高亮。
-- `/zhiyu/:roomId`（`ZhiyuRoomPage.tsx` + `TopicPanel.tsx`）：话题房间顶部显示状态/标签/引用/结论数、owner 可标记已解决/归档/重开；点击「结论 n 条」展开置顶结论面板（结论/重要徽标、摘要、seq，点击可跳到原消息并高亮；空态有提示）；支持 `?seq=N` 深链：目标消息不在当前 tail 窗口时自动向上翻页加载更早消息，找到后滚入视口并高亮（`data-highlighted="true"`）；插件面板可看连接器状态、挂载/启停/运行/轮换/删除插件并复制一次性入站 URL，支持展开每个插件的运行历史、Gmail 自动收件预设与 owner「拉取新邮件」；顶栏「智能体订阅 (n)」打开 `TopicSubscriptionsPanel.tsx`：订阅列表/状态/游标/关键词/错误、立即运行、启停、编辑、删除与新建表单（含关键词输入；编辑复用 PATCH，可改名称/目标/模式/来源/关键词/补充要求/摘要参数，清空关键词即取消关键词过滤，取消编辑重置表单）；消息气泡支持 owner「设为结论」与结论徽标；含「建议结论：」的智能体消息额外提供 owner 一键「采纳为结论」，直接以 conclusion 置顶（幂等，不依赖原置顶状态）。
+- `/zhiyu?view=topics`（`TopicsBoard.tsx`）：话题事项列表、状态筛选（页签带计数）、搜索、创建话题；展示标签 chips（`#标签 计数`，点击过滤、可清除）与「只看置顶」开关（带数量），无结果时提供「清除筛选」；筛选/搜索写入 URL（`view=topics&status=&tag=&pinned=1&q=`），刷新或浏览器返回后自动恢复。搜索命中消息正文/结论时卡片展示命中标记（置顶结论/重要标记优先，分别显示「命中已置顶结论」/「命中重要标记」）、`seq` 与命中次数以及高亮片段；点击带 `match` 的话题卡片会带 `?seq=<命中消息 seq>` 进入房间并定位高亮。
+- `/zhiyu/:roomId`（`ZhiyuRoomPage.tsx` + `TopicPanel.tsx`）：话题房间顶部显示状态/标签/引用/置顶数；owner 可「编辑」话题标题/标签/引用（PATCH 保存后房间标题与标签即时刷新、写 `topic_updated` 事件，可取消）、标记已解决/归档/重开（已解决与已归档话题均显示「重新打开」）；归档时订阅面板显示「话题已归档，自动订阅已暂停；重开话题后恢复。」并禁用「立即运行」；展开置顶面板（结论与重要标记分徽标展示，点击条目跳到原消息并高亮；空态提示）；所有成员可点「导出 Markdown」下载完整公开记录；支持 `?seq=N` 深链：目标消息不在当前 tail 窗口时自动向上翻页加载更早消息，找到后滚入视口并高亮（`data-highlighted="true"`）；插件面板可看连接器状态、挂载/启停/运行/轮换/删除插件并复制一次性入站 URL，支持展开每个插件的运行历史、Gmail 自动收件预设与 owner「拉取新邮件」；顶栏「智能体订阅 (n)」打开 `TopicSubscriptionsPanel.tsx`：订阅列表/状态/游标/关键词/错误、立即运行、启停、编辑、删除与新建表单（含关键词输入；编辑复用 PATCH，可改名称/目标/模式/来源/关键词/补充要求/摘要参数，清空关键词即取消关键词过滤，取消编辑重置表单）；消息气泡支持 owner「设为结论」「设为重要」与对应徽标，取消置顶按类型显示「取消结论」/「取消重要标记」；含「建议结论：」的智能体消息额外提供 owner 一键「采纳为结论」，直接以 conclusion 置顶（幂等，不依赖原置顶状态）。
 - 文案已同步五种 locale（`zh-CN` / `en` / `es` / `fr` / `ja`）。
 
 ## 6. 本地验证
@@ -196,4 +197,24 @@ HOST=127.0.0.1 PORT=3311 OOMOL_CONNECT_ORIGIN=http://127.0.0.1:3311 \
   - 点击「结论 1 条」展开置顶结论面板，显示结论徽标/摘录/seq 10（`/tmp/zhiyu-topic-conclusions-panel.png`）；点击结论行后 `zy-msg-10` 高亮且在视口内（top=677/bottom=792），旧高亮清除（`/tmp/zhiyu-topic-conclusion-jump.png`）；
   - 订阅面板「付款节点分诊」显示「关注关键词：付款 / 保函」→ 点「编辑」表单标题变「编辑订阅」且预填关键词 `付款, 保函`（`/tmp/zhiyu-topic-sub-edit.png`）→ 改 `付款, 保函, 违约` 保存，提示「订阅已更新」，卡片徽标出现「违约」且 API `keywords: ["付款","保函","违约"]`（`/tmp/zhiyu-topic-sub-edit-updated.png`）→ 清空关键词保存，卡片徽标消失且 API `keywords: []` → 恢复 `付款, 保函` 保存，API 恢复 `["付款","保函"]`；点「取消编辑」后表单回到「新建订阅」且关键词输入清空；
   - 长话题「长话题定位测试（第四轮）」（217 条消息，tail 200 初始不含 seq 1）：搜索 `HT-0001` 命中 `seq 1 · 共 1 条命中`，点卡片带 `?seq=1` 进入房间，自动加载更早一页（渲染 216 条 `zy-msg-*` 行），`zy-msg-1` 高亮且在视口内（top=175/bottom=282），消息正文含 `HT-0001`（`/tmp/zhiyu-topic-long-jump.png`）；展开结论面板显示空态「还没有置顶结论。在消息上点击「设为结论」或「采纳为结论」。」。
+- 边界不变：真实 Gmail OAuth 成功收件未验证（本机未绑定），生产未部署。
+### 2026-12-25 第五轮本地实测（话题信息编辑 / 重要标记 / Markdown 导出）
+
+- 单测：`node scripts/test-zhiyu-topics.mjs` → `9 passed, 0 failed`（新增第 9 条覆盖：`kind:"important"` 置顶与 `conclusions` 返回 `pinKind`、PATCH 标题/标签/引用与 `topic_updated` 事件、搜索命中 `match.pinKind=important`、导出 JSON 与 `?download=1` 附件头/正文、非成员导出 404）。
+- Playwright（真实 Chrome，zh-CN，1440×1100，本地 3273 + 真实 open-connector-mt 3311）：
+  - 房间顶部点「编辑」预填 `title=合同保函与付款节点（第三轮实测）`、`tags=合同, 付款, 法务`、`refs=""`；改为「合同保函与付款节点（第五轮编辑实测）」+ #回款 + `doc:第五轮合同评审, change:zhiyu-topics-5` 保存后提示「话题已更新」，页面 `h1` 立即变为新标题、顶部出现 #回款 与两个引用，API 与 `topic_updated` 事件 `{changed:["title","tags","refs"]}` 一致（`/tmp/zhiyu-topic-edit-form.png`、`/tmp/zhiyu-topic-edited.png`）；点取消不落库；再通过 UI 恢复原标题/标签/空引用。
+  - 对 seq 1 点「设为重要」后徽标为「重要」、操作变为「取消重要标记」且「设为重要」按钮消失；置顶面板显示「置顶 2 条」（seq 10 结论 + seq 1 重要）（`/tmp/zhiyu-topic-important-pin.png`）；话题列表搜索「保函条款」命中 `命中重要标记 seq 1 · 共 2 条命中`（`/tmp/zhiyu-topics-important-match.png`）；验证后取消重要标记，恢复单结论状态。
+  - 点击「导出 Markdown」触发浏览器下载 `合同保函与付款节点（第三轮实测）-zy_33c3fd70efccda06f9.md`（1227 bytes），提示「已导出 Markdown」（`/tmp/zhiyu-topic-exported.png`）；导出内容含 `# 合同保函与付款节点（第三轮实测）`、`## 置顶结论（2）`（`#1 · 重要` + `#10 · 结论`）、`## 时间线`（`### #1 · owner@local（人类） · 重要` 等），不含系统事件；API `stats={messages:4,pinned:2,conclusions:1,important:1}`；留档 `/tmp/zhiyu-topic-export.md`。
+- 校验：`cd web && npx tsc --noEmit` rc=0；`npx biome check` 所查文件无错；`node scripts/locale-parity.mjs` rc=0；`node scripts/design-lint.mjs --changed` → `no new violations`；临时 vite 构建通过；全部 `scripts/test-zhiyu-*.mjs` 通过。
+- 边界不变：真实 Gmail OAuth 成功收件未验证（本机未绑定），生产未部署。
+### 2026-12-25 第六轮本地实测（话题列表筛选/计数/URL 同步 / 归档暂停订阅）
+
+- 单测：`node scripts/test-zhiyu-topics.mjs` → `10 passed, 0 failed`（订阅测试新增归档暂停断言：归档期间入站 2 封不触发 sweep、手动 run 返回 `reason:"topic_archived"`、游标不动且 `lastStatus` 仍为 `ok`，重开后从原游标续跑积压并进入 digest 批量回复；新增第 10 条覆盖 facets 状态计数/标签计数/置顶数、`tag` 大小写无关与 `status`/`pinned`/`q` 组合、facets 不受 status/tag 过滤影响且随 `q` 变化）。
+- Playwright（真实 Chrome，zh-CN，1440×1100，本地 3273 + 真实 open-connector-mt 3311）：
+  - 列表初始 `facets_counts={"all":"2","open":"2","resolved":"0","archived":"0"}`，`只看置顶 1`，标签 chips `["#付款 1","#合同 1","#法务 1"]`（`/tmp/zhiyu-topics-facets.png`）；
+  - 点击 `#合同` → 仅剩主话题、URL `?view=topics&tag=%E5%90%88%E5%90%8C`、chip `aria-pressed=true`、状态计数仍为全量 2/2（`/tmp/zhiyu-topics-tag-filter.png`）；点击话题进入后浏览器返回，URL 与过滤状态恢复 `{"tag":"合同","pressed":"true"}`；
+  - 清除标签 → 恢复 2 条；点击「只看置顶」→ 仅剩主话题且 URL `pinned=1`；再选「已解决」→ 0 条空态出现「清除筛选」（`/tmp/zhiyu-topics-empty-filter.png`），点击后回到 2 条并清空 URL 过滤参数；搜索「长话题」→ 1 条且计数随结果变 `all=1/open=1`、URL 带 `q=长话题`，清空后恢复；
+  - 主话题打开订阅面板（`zys_65401cbc066a89925b`）点「归档」→ 状态变已归档、面板出现「话题已归档，自动订阅已暂停；重开话题后恢复。」、「立即运行」按钮 disabled（`/tmp/zhiyu-topic-archived-sub.png`）；API 核对 `topicStatus=archived`，手动 run 返回 `{"triggered":false,"reason":"topic_archived"}` 且游标未变；点「重新打开」→ `open`、提示消失、运行按钮恢复可用（顺带修复了归档话题原先没有重开入口的 UI 缺口，现 `status !== "open"` 均显示重开）。
+  - `page_errors=[]`，脚本输出 `ITER6_UI_OK`。
+- 校验：`cd web && npx tsc --noEmit` rc=0；`npx biome check` 所查文件无错；`node scripts/locale-parity.mjs` rc=0；`node scripts/design-lint.mjs --changed` → `no new violations`；临时 vite 构建 `✓ built in 6.56s`；全部 `scripts/test-zhiyu-*.mjs` 通过。
 - 边界不变：真实 Gmail OAuth 成功收件未验证（本机未绑定），生产未部署。

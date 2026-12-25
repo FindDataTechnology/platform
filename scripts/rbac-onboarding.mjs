@@ -219,7 +219,7 @@ function cmdPlan(flags) {
   } else {
     console.log(`RBAC 接入计划：${plan.service} [${plan.kind}/${plan.currentMode}]`);
     console.log(`动作 ${plan.actions.length} 个，角色模板 ${templates.length} 个：`);
-    for (const t of templates) console.log(`  - ${t.id} (${t.principal.kind}:${t.principal.id}) ${t.grants.length} 条资源授权`);
+    for (const t of templates) console.log(`  - ${t.id} (${t.principal.kind}:${t.principal.id}) ${t.resource} [${t.actions.join(",")}]`);
     console.log("切换步骤：");
     for (const s of plan.rollout) console.log(`  ${s}`);
   }

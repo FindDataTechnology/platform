@@ -5541,7 +5541,7 @@
       "meta": {
         "owner": "担当 {{owner}}",
         "messages": "{{n}} 件のメッセージ",
-        "conclusions": "{{n}} 件の結論",
+        "conclusions": "ピン留め {{n}}",
         "plugins": "{{n}} 個のプラグイン",
         "refs": "{{n}} 件の参照"
       },
@@ -5564,7 +5564,7 @@
         "inbound": "受信",
         "both": "双方向"
       },
-            "adoptConclusion": "結論として採用",
+      "adoptConclusion": "結論として採用",
       "adoptingConclusion": "採用中…",
       "suggestedConclusion": "エージェントが結論を提案しています",
       "match": {
@@ -5573,9 +5573,10 @@
           "human": "メッセージが一致",
           "agent": "エージェントのメッセージが一致"
         },
-        "meta": "seq {{seq}} · {{count}} 件一致"
+        "meta": "seq {{seq}} · {{count}} 件一致",
+        "important": "重要なマークが一致"
       },
-"badgeConclusion": "結論",
+      "badgeConclusion": "結論",
       "badgeImportant": "重要",
       "pin": "結論としてピン留め",
       "unpin": "結論を解除",
@@ -5588,10 +5589,10 @@
         "plugins": "プラグイン ({{n}})",
         "pluginsTitle": "コネクタプラグイン（open-connector）",
         "pluginsEmpty": "接続済みプラグインなし。Gmail/Slack アクションを追加するか、受信 Webhook でメールや外部イベントをこのトピックに書き込めます。",
-        "conclusionsCount": "結論 {{n}} 件",
-        "conclusionsTitle": "ピン留めされた結論",
-        "conclusionsHint": "結論をクリックすると元のメッセージへ移動します",
-        "conclusionsEmpty": "ピン留めされた結論はまだありません。メッセージをピン留めするか、提案された結論を採用してください。",
+        "conclusionsCount": "ピン留め ({{n}})",
+        "conclusionsTitle": "ピン留めと重要",
+        "conclusionsHint": "項目をクリックすると元のメッセージへ移動します",
+        "conclusionsEmpty": "ピン留めされた結論や重要なマークはまだありません。メッセージの「結論としてピン留め」または「重要としてピン留め」をクリックしてください。",
         "connector": {
           "checking": "open-connector を確認中…",
           "unconfigured": "open-connector 未設定（OPEN_CONNECTOR_URL）",
@@ -5683,10 +5684,10 @@
           "nameLabel": "購読名（任意）",
           "namePlaceholder": "例：メールトリアージ",
           "sourcesLabel": "メッセージの出どころ：{{sources}}",
-                    "keywordsLabel": "注目キーワード（任意、カンマまたは改行区切り）",
+          "keywordsLabel": "注目キーワード（任意、カンマまたは改行区切り）",
           "keywordsPlaceholder": "例：契約, 法務, 支払い",
           "keywords": "注目キーワード：{{keywords}}",
-"sources": "メッセージの出どころ",
+          "sources": "メッセージの出どころ",
           "source": {
             "human": "人のメッセージ",
             "agent": "エージェントのメッセージ",
@@ -5706,10 +5707,26 @@
           "instructionsLabel": "追加指示（任意）",
           "instructionsPlaceholder": "例：契約リスクのみに注目し、結論は「推奨結論：」で始める",
           "noAgent": "この話題に在席中のエージェントがいません。先にルームへエージェントを招待してください。",
-          "sourcesRequired": "メッセージの来源を 1 つ以上選択してください"
-        }
+          "sourcesRequired": "メッセージの来源を 1 つ以上選択してください",
+          "archivedPaused": "トピックはアーカイブされています。自動サブスクリプションは一時停止中で、再開すると再開します。"
+        },
+        "edit": "編集",
+        "editTitle": "トピック情報を編集",
+        "topicSaved": "トピックを更新しました",
+        "export": "Markdown をエクスポート",
+        "exporting": "エクスポート中…",
+        "exported": "Markdown をエクスポートしました",
+        "saveTopic": "変更を保存"
       },
-      "pageTitle": "智語 · トピック"
+      "pageTitle": "智語 · トピック",
+      "pinImportant": "重要としてピン留め",
+      "unpinImportant": "重要マークを解除",
+      "filters": {
+        "label": "フィルター",
+        "pinnedOnly": "ピン留めのみ",
+        "clearTag": "タグを解除",
+        "clearFilters": "フィルターをクリア"
+      }
     }
   },
   "plugins": {

@@ -261,6 +261,88 @@
       "actions": [
         "*"
       ]
+    },
+    {
+      "id": "cashier",
+      "title": "前台收银",
+      "actions": [
+        "get-erp-restaurant-v1-recipes-product",
+        "post-erp-restaurant-v1-work-orders",
+        "get-erp-restaurant-v1-work-orders-ref",
+        "post-erp-restaurant-v1-members",
+        "get-erp-restaurant-v1-members",
+        "get-erp-restaurant-v1-members-ref",
+        "patch-erp-restaurant-v1-members-ref",
+        "post-erp-restaurant-v1-members-09e7df",
+        "get-erp-restaurant-v1-members-255313",
+        "post-erp-restaurant-v1-members-03dfee",
+        "get-erp-restaurant-v1-members-e8380f",
+        "post-erp-restaurant-v1-points-rules",
+        "get-erp-restaurant-v1-points-rules"
+      ]
+    },
+    {
+      "id": "kitchen_lead",
+      "title": "后厨主管",
+      "actions": [
+        "post-erp-restaurant-v1-recipes",
+        "get-erp-restaurant-v1-recipes-product",
+        "post-erp-restaurant-v1-work-orders",
+        "get-erp-restaurant-v1-work-orders-ref",
+        "get-erp-restaurant-v1-labor-shifts",
+        "get-erp-restaurant-v1-labor-roster",
+        "get-erp-restaurant-v1-labor-ro-eee859",
+        "get-erp-restaurant-v1-labor-hours",
+        "post-erp-restaurant-v1-procure-f3d01f"
+      ]
+    },
+    {
+      "id": "scheduler",
+      "title": "排班专员",
+      "actions": [
+        "get-erp-restaurant-v1-members",
+        "get-erp-restaurant-v1-members-ref",
+        "get-erp-restaurant-v1-members-255313",
+        "get-erp-restaurant-v1-members-e8380f",
+        "post-erp-restaurant-v1-labor-shifts",
+        "get-erp-restaurant-v1-labor-shifts",
+        "post-erp-restaurant-v1-labor-roster",
+        "get-erp-restaurant-v1-labor-roster",
+        "patch-erp-restaurant-v1-labor-74752e",
+        "post-erp-restaurant-v1-labor-r-ff88e9",
+        "get-erp-restaurant-v1-labor-ro-eee859",
+        "get-erp-restaurant-v1-labor-hours"
+      ]
+    },
+    {
+      "id": "store_manager",
+      "title": "店长",
+      "actions": [
+        "post-erp-restaurant-v1-recipes",
+        "get-erp-restaurant-v1-recipes-product",
+        "post-erp-restaurant-v1-work-orders",
+        "get-erp-restaurant-v1-work-orders-ref",
+        "post-erp-restaurant-v1-members",
+        "get-erp-restaurant-v1-members",
+        "get-erp-restaurant-v1-members-ref",
+        "patch-erp-restaurant-v1-members-ref",
+        "post-erp-restaurant-v1-members-ref-void",
+        "post-erp-restaurant-v1-members-09e7df",
+        "get-erp-restaurant-v1-members-255313",
+        "post-erp-restaurant-v1-members-03dfee",
+        "get-erp-restaurant-v1-members-e8380f",
+        "post-erp-restaurant-v1-points-rules",
+        "get-erp-restaurant-v1-points-rules",
+        "post-erp-restaurant-v1-labor-shifts",
+        "get-erp-restaurant-v1-labor-shifts",
+        "post-erp-restaurant-v1-labor-roster",
+        "get-erp-restaurant-v1-labor-roster",
+        "patch-erp-restaurant-v1-labor-74752e",
+        "post-erp-restaurant-v1-labor-r-ff88e9",
+        "get-erp-restaurant-v1-labor-ro-eee859",
+        "get-erp-restaurant-v1-labor-hours",
+        "post-erp-restaurant-v1-procure-f3d01f"
+      ]
     }
   ]
 }

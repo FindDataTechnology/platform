@@ -96,6 +96,69 @@ function lastDialogueMessage(store, roomId) {
   return null;
 }
 
+function topicExportFilename(room) {
+  const safe = String(room.title || "topic")
+    .replace(/[\\/:*?"<>|\r\n]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60);
+  return `${safe || "topic"}-${room.id}.md`;
+}
+
+// Long-term public record of one topic: metadata, pinned conclusions/important
+// marks, and the human/agent dialogue. System events stay out of the export
+// (they are operational noise, not the shared record).
+export function buildTopicExportMarkdown({ room, members = [], messages = [], now = Date.now() }) {
+  const status = room.topicStatus || "open";
+  const tags = Array.isArray(room.tags) ? room.tags : [];
+  const refs = Array.isArray(room.refs) ? room.refs : [];
+  const byId = new Map(members.map((m) => [m.id, m]));
+  const labelOf = (m) => {
+    const member = byId.get(m.senderMemberId);
+    if (member?.display) return String(member.display);
+    if (member?.ref) return String(member.ref);
+    if (m.kind === "human") return room.ownerEmail || "human";
+    return m.kind === "agent" ? "agent" : "system";
+  };
+  const dialogue = messages.filter((m) => m.kind === "human" || m.kind === "agent");
+  const pinned = messages.filter((m) => m.pinned);
+  const conclusions = pinned.filter((m) => m.pinKind !== "important");
+  const important = pinned.filter((m) => m.pinKind === "important");
+  const lines = [
+    `# ${room.title || room.id}`,
+    "",
+    `> 导出时间：${new Date(now).toISOString()}`,
+    `> 状态：${status}`,
+    `> 负责人：${room.ownerEmail || "—"}`,
+    `> 标签：${tags.length ? tags.map((t) => `#${t}`).join(" ") : "无"}`,
+    `> 引用：${refs.length ? refs.join("、") : "无"}`,
+    `> 消息：${dialogue.length} 条（结论 ${conclusions.length} · 重要 ${important.length}）`,
+    "",
+    `## 置顶结论（${pinned.length}）`,
+    "",
+  ];
+  if (!pinned.length) lines.push("_暂无置顶结论或重要标记。_", "");
+  else {
+    for (const m of pinned) {
+      const badge = m.pinKind === "important" ? "重要" : "结论";
+      lines.push(`- **#${m.seq} · ${badge} · ${labelOf(m)}**：${String(m.content ?? "").replace(/\s+/g, " ").trim() || "（无正文）"}`);
+    }
+    lines.push("");
+  }
+  lines.push("## 时间线", "");
+  if (!dialogue.length) lines.push("_暂无对话消息。_", "");
+  else {
+    for (const m of dialogue) {
+      const badge = m.pinned ? ` · ${m.pinKind === "important" ? "重要" : "结论"}` : "";
+      lines.push(`### #${m.seq} · ${labelOf(m)}（${m.kind === "agent" ? "智能体" : "人类"}）${badge} · ${new Date(Number(m.createdAt ?? now)).toISOString()}`);
+      lines.push("");
+      lines.push(String(m.content ?? "").trim() || "（无正文）");
+      lines.push("");
+    }
+  }
+  return `${lines.join("\n").trimEnd()}\n`;
+}
+
 function topicVars(store, room, message = null) {
   const conclusions = store.pinnedMessages(room.id);
   const last = message ?? lastDialogueMessage(store, room.id);
@@ -576,9 +639,13 @@ export function registerZhiyuTopics(
 
   function pendingForSubscription(sub) {
     const room = store.roomGet(sub.roomId);
-    if (!room || room.kind !== "topic" || room.status !== "active") return { room: null, target: null, pending: [] };
+    if (!room || room.kind !== "topic" || room.status !== "active") return { room: null, target: null, pending: [], archived: false };
+    // Archived topics are deliberately quiet: automatic sweeps and manual runs
+    // stop consuming agent turns without moving the cursor, so reopening the
+    // topic resumes exactly where the subscription left off.
+    if ((room.topicStatus || "open") === "archived") return { room, target: null, pending: [], archived: true };
     const target = subscriptionTarget(room.id, sub.targetRef);
-    if (!target) return { room, target: null, pending: [] };
+    if (!target) return { room, target: null, pending: [], archived: false };
     const sources = new Set(Array.isArray(sub.sources) ? sub.sources : []);
     const rows = store.messagesAfter(room.id, sub.lastHandledSeq, { limit: 500 });
     const pending = rows.filter((m) => {
@@ -596,14 +663,15 @@ export function registerZhiyuTopics(
       }
       return true;
     });
-    return { room, target, pending };
+    return { room, target, pending, archived: false };
   }
 
   async function runSubscriptionOnce(raw, { manual = false } = {}) {
     const sub = store.subscriptionGet(raw.id) ?? store.subscriptionPublic(raw);
     if (!sub) return { triggered: false, reason: "not_found" };
-    const { room, target, pending } = pendingForSubscription(sub);
+    const { room, target, pending, archived } = pendingForSubscription(sub);
     if (!room) return { triggered: false, reason: "room_unavailable", subscription: sub };
+    if (archived) return { triggered: false, reason: "topic_archived", subscription: sub };
     if (!target) {
       const error = "target agent seat is not active in this topic";
       if (!manual && sub.lastStatus === "failed" && sub.lastError === error && sub.lastRunAt && Date.now() - sub.lastRunAt < 60_000) {
@@ -821,11 +889,12 @@ export function registerZhiyuTopics(
     if (!user) return rejectUnauthenticated(req, res);
     const wanted = String(req.query.status ?? "").trim();
     const q = String(req.query.q ?? "").trim().toLowerCase().slice(0, 120);
+    const tagFilter = String(req.query.tag ?? "").trim().toLowerCase().slice(0, 80);
+    const pinnedOnly = ["1", "true", "yes"].includes(String(req.query.pinned ?? "").trim().toLowerCase());
     let topics = store
       .roomListFor(user.email)
       .filter((r) => r.kind === "topic")
       .map(topicView);
-    if (wanted && wanted !== "all") topics = topics.filter((t) => (t.topicStatus || "open") === wanted);
     if (q) {
       // Match topic metadata AND message bodies / pinned conclusions. A
       // metadata hit survives without a message match; a message hit returns
@@ -859,7 +928,29 @@ export function registerZhiyuTopics(
         })
         .filter(Boolean);
     }
-    res.json({ ok: true, topics });
+    // Facets describe the search query's result set (before status/tag/pinned
+    // filters) so tab counts and tag chips stay useful while drilling down.
+    const statuses = { all: topics.length, open: 0, resolved: 0, archived: 0 };
+    const tagCounts = new Map();
+    for (const t of topics) {
+      const st = t.topicStatus || "open";
+      if (statuses[st] !== undefined) statuses[st] += 1;
+      for (const raw of t.tags || []) {
+        const key = String(raw).toLowerCase();
+        if (!key) continue;
+        if (!tagCounts.has(key)) tagCounts.set(key, { tag: String(raw), count: 0 });
+        tagCounts.get(key).count += 1;
+      }
+    }
+    const facets = {
+      statuses,
+      tags: [...tagCounts.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag)),
+      pinned: topics.filter((t) => Number(t.stats?.pinned ?? 0) > 0).length,
+    };
+    if (wanted && wanted !== "all") topics = topics.filter((t) => (t.topicStatus || "open") === wanted);
+    if (tagFilter) topics = topics.filter((t) => (t.tags || []).some((x) => String(x).toLowerCase() === tagFilter));
+    if (pinnedOnly) topics = topics.filter((t) => Number(t.stats?.pinned ?? 0) > 0);
+    res.json({ ok: true, topics, facets });
   });
 
   app.get("/api/zhiyu/topics/:id", (req, res) => {
@@ -875,6 +966,41 @@ export function registerZhiyuTopics(
       plugins: store.pluginsOf(auth.room.id),
       conclusions: store.pinnedMessages(auth.room.id),
       subscriptions: store.subscriptionsOf(auth.room.id),
+    });
+  });
+
+  app.get("/api/zhiyu/topics/:id/export", (req, res) => {
+    const auth = access(req, res, req.params.id);
+    if (!auth) return;
+    const messages = [];
+    let after = 0;
+    for (;;) {
+      const page = store.messagesAfter(auth.room.id, after, { limit: 500 });
+      if (!page.length) break;
+      messages.push(...page);
+      after = page[page.length - 1].seq;
+      if (page.length < 500) break;
+    }
+    const markdown = buildTopicExportMarkdown({ room: auth.room, members: auth.members, messages });
+    const filename = topicExportFilename(auth.room);
+    if (String(req.query.download ?? "") === "1") {
+      res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+      const ascii = `topic-${auth.room.id}.md`;
+      res.setHeader("Content-Disposition", `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
+      return res.send(markdown);
+    }
+    const dialogue = messages.filter((m) => m.kind === "human" || m.kind === "agent");
+    res.json({
+      ok: true,
+      format: "markdown",
+      filename,
+      markdown,
+      stats: {
+        messages: dialogue.length,
+        pinned: messages.filter((m) => m.pinned).length,
+        conclusions: messages.filter((m) => m.pinned && m.pinKind !== "important").length,
+        important: messages.filter((m) => m.pinned && m.pinKind === "important").length,
+      },
     });
   });
 

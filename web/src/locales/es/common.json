@@ -5541,7 +5541,7 @@
       "meta": {
         "owner": "Responsable {{owner}}",
         "messages": "{{n}} mensajes",
-        "conclusions": "{{n}} conclusiones",
+        "conclusions": "Fijados {{n}}",
         "plugins": "{{n}} plugins",
         "refs": "{{n}} referencias"
       },
@@ -5564,7 +5564,7 @@
         "inbound": "Entrada",
         "both": "Ambos"
       },
-            "adoptConclusion": "Adoptar como conclusión",
+      "adoptConclusion": "Adoptar como conclusión",
       "adoptingConclusion": "Adoptando…",
       "suggestedConclusion": "El agente propuso una conclusión",
       "match": {
@@ -5573,9 +5573,10 @@
           "human": "Coincide con mensaje",
           "agent": "Coincide con mensaje del agente"
         },
-        "meta": "seq {{seq}} · {{count}} coincidencias"
+        "meta": "seq {{seq}} · {{count}} coincidencias",
+        "important": "Coincide con marca importante"
       },
-"badgeConclusion": "Conclusión",
+      "badgeConclusion": "Conclusión",
       "badgeImportant": "Importante",
       "pin": "Fijar como conclusión",
       "unpin": "Desfijar conclusión",
@@ -5588,10 +5589,10 @@
         "plugins": "Plugins ({{n}})",
         "pluginsTitle": "Plugins de conector (open-connector)",
         "pluginsEmpty": "Sin plugins. Conecta acciones de Gmail/Slack o usa un webhook entrante para escribir correos o eventos externos en este tema.",
-        "conclusionsCount": "{{n}} conclusiones",
-        "conclusionsTitle": "Conclusiones fijadas",
-        "conclusionsHint": "Haz clic en una conclusión para ir a su mensaje",
-        "conclusionsEmpty": "Aún no hay conclusiones fijadas. Fija un mensaje o adopta una conclusión sugerida.",
+        "conclusionsCount": "Fijados ({{n}})",
+        "conclusionsTitle": "Fijados e importantes",
+        "conclusionsHint": "Haz clic en un elemento para saltar a su mensaje",
+        "conclusionsEmpty": "Aún no hay conclusiones fijadas ni marcas importantes. Usa «Fijar como conclusión» o «Marcar como importante» en un mensaje.",
         "connector": {
           "checking": "Comprobando open-connector…",
           "unconfigured": "open-connector no configurado (OPEN_CONNECTOR_URL)",
@@ -5683,10 +5684,10 @@
           "nameLabel": "Nombre de la suscripción (opcional)",
           "namePlaceholder": "p. ej. Triaje de correo",
           "sourcesLabel": "Fuentes: {{sources}}",
-                    "keywordsLabel": "Palabras clave (opcional, separadas por coma o salto de línea)",
+          "keywordsLabel": "Palabras clave (opcional, separadas por coma o salto de línea)",
           "keywordsPlaceholder": "p. ej. contrato, legal, pago",
           "keywords": "Palabras clave: {{keywords}}",
-"sources": "Fuentes de mensajes",
+          "sources": "Fuentes de mensajes",
           "source": {
             "human": "Mensajes humanos",
             "agent": "Mensajes de agentes",
@@ -5706,10 +5707,26 @@
           "instructionsLabel": "Instrucciones extra (opcional)",
           "instructionsPlaceholder": "p. ej. Céntrate en riesgo contractual; usa «Conclusión sugerida:»",
           "noAgent": "No hay asientos de agente activos en este tema. Invita primero un agente a la sala.",
-          "sourcesRequired": "Selecciona al menos una fuente de mensajes"
-        }
+          "sourcesRequired": "Selecciona al menos una fuente de mensajes",
+          "archivedPaused": "El tema está archivado: las suscripciones automáticas están pausadas y se reanudan al reabrirlo."
+        },
+        "edit": "Editar",
+        "editTitle": "Editar información del tema",
+        "topicSaved": "Tema actualizado",
+        "export": "Exportar Markdown",
+        "exporting": "Exportando…",
+        "exported": "Markdown exportado",
+        "saveTopic": "Guardar cambios"
       },
-      "pageTitle": "Zhiyu · Temas"
+      "pageTitle": "Zhiyu · Temas",
+      "pinImportant": "Marcar como importante",
+      "unpinImportant": "Quitar marca de importante",
+      "filters": {
+        "label": "Filtros",
+        "pinnedOnly": "Solo fijados",
+        "clearTag": "Quitar etiqueta",
+        "clearFilters": "Limpiar filtros"
+      }
     }
   },
   "plugins": {

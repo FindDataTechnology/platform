@@ -749,6 +749,43 @@ await test("topic agent subscriptions: auto triage/digest via timer, directive o
     const noop = await gw.post(`/api/zhiyu/topics/${roomId}/subscriptions/${sub.id}/run`, {});
     assert(noop.status === 200 && noop.json.triggered === false && noop.json.reason === "no_new_messages", `no-op run wrong: ${JSON.stringify(noop.json)}`);
 
+    // Archived topics pause subscriptions: sweeps and manual runs do not consume
+    // turns and do not move the cursor; reopening resumes the pending backlog.
+    const beforeArchive = (await gw.get(`/api/zhiyu/topics/${roomId}`)).json.subscriptions[0];
+    const archived = await gw.patch(`/api/zhiyu/topics/${roomId}`, { status: "archived" });
+    assert(archived.status === 200 && archived.json.topic.topicStatus === "archived", "archive topic failed");
+    const archivedInbound = await gw.raw("POST", `/api/zhiyu/topics/inbound/${token}`, {
+      email: null,
+      body: { text: "归档期间到达的邮件", subject: "归档邮件 1", externalId: "archived-1" },
+    });
+    assert(archivedInbound.status === 200 && archivedInbound.json.ok === true, "archived inbound ingest failed");
+    const archivedInbound2 = await gw.raw("POST", `/api/zhiyu/topics/inbound/${token}`, {
+      email: null,
+      body: { text: "归档期间到达的第二封邮件", subject: "归档邮件 2", externalId: "archived-2" },
+    });
+    assert(archivedInbound2.status === 200 && archivedInbound2.json.ok === true, "second archived inbound ingest failed");
+    const archivedSeq = archivedInbound2.json.seq;
+    await new Promise((resolve) => setTimeout(resolve, 1300));
+    assert(seen.length === 2, `archived topic must not dispatch: ${seen.length} directive calls`);
+    const archivedManual = await gw.post(`/api/zhiyu/topics/${roomId}/subscriptions/${sub.id}/run`, {});
+    assert(archivedManual.status === 200 && archivedManual.json.triggered === false && archivedManual.json.reason === "topic_archived", `archived run wrong: ${JSON.stringify(archivedManual.json)}`);
+    const archivedSub = (await gw.get(`/api/zhiyu/topics/${roomId}`)).json.subscriptions[0];
+    assert(archivedSub.lastHandledSeq === beforeArchive.lastHandledSeq, "cursor moved while archived");
+    assert(archivedSub.lastStatus === "ok", "archived skip must not mark subscription failed");
+
+    const reopened = await gw.patch(`/api/zhiyu/topics/${roomId}`, { status: "open" });
+    assert(reopened.status === 200 && reopened.json.topic.topicStatus === "open", "reopen topic failed");
+    const resumedReply = await waitFor(async () => {
+      const msgs = await gw.get(`/api/zhiyu/rooms/${roomId}/messages`);
+      const replies = msgs.json.messages.filter((m) => m.meta?.subscriptionId === sub.id && m.kind === "agent");
+      return replies.length >= 3 ? replies.at(-1) : null;
+    }, 5000, "resumed triage reply after reopen");
+    assert(seen.length === 3, `expected directive call after reopen, got ${seen.length}`);
+    assert(seen[2].text.includes("归档期间到达的邮件"), "resumed prompt missing archived backlog");
+    assert(resumedReply.seq > archivedSeq, "reply should come after archived inbound");
+    const resumedSub = (await gw.get(`/api/zhiyu/topics/${roomId}`)).json.subscriptions[0];
+    assert(resumedSub.lastStatus === "ok" && resumedSub.lastHandledSeq >= archivedSeq, `resume cursor wrong: ${JSON.stringify(resumedSub)}`);
+
     const badPatch = await gw.patch(`/api/zhiyu/topics/${roomId}/subscriptions/${sub.id}`, { batchSize: 999 });
     assert(badPatch.status === 400, "bad batchSize should 400");
     const disabled = await gw.patch(`/api/zhiyu/topics/${roomId}/subscriptions/${sub.id}`, { enabled: false });
@@ -915,6 +952,109 @@ await test("topic search across messages/conclusions + subscription keyword filt
     const budgetInbound = await postInbound("kw-3", "预算提醒", "预算超支需要审批。");
     const secondRun = await gw.post(`/api/zhiyu/topics/${roomId}/subscriptions/${sub.id}/run`, {});
     assert(secondRun.status === 200 && secondRun.json.triggered === true && secondRun.json.fromSeq === budgetInbound.seq, `patched keyword should trigger: ${JSON.stringify(secondRun.json)}`);
+  } finally {
+    await gw.close();
+  }
+});
+
+await test("topic metadata edit + important pin + markdown export", async () => {
+  const gw = await bootGateway({ openConnectorUrl: fake.base });
+  try {
+    const created = await gw.post("/api/zhiyu/topics", {
+      title: "合同台账",
+      tags: "合同",
+      refs: "doc:1",
+      description: "背景：合同台账需要长期维护。",
+    });
+    assert(created.status === 200, `topic create failed: ${created.status}`);
+    const roomId = created.json.topic.id;
+    const posted = await gw.post(`/api/zhiyu/rooms/${roomId}/messages`, { content: "重要：周五交付合同终稿。" });
+    assert(posted.status === 200, "post failed");
+    const seq = posted.json.message.seq;
+
+    const pin = await gw.post(`/api/zhiyu/topics/${roomId}/messages/${seq}/pin`, { pinned: true, kind: "important" });
+    assert(pin.status === 200 && pin.json.message.pinned === true, "important pin failed");
+    assert(pin.json.message.pinKind === "important", `expected important pinKind, got ${pin.json.message.pinKind}`);
+    assert(pin.json.conclusions.length === 1 && pin.json.conclusions[0].pinKind === "important", "conclusions should carry important kind");
+
+    const patch = await gw.patch(`/api/zhiyu/topics/${roomId}`, {
+      title: "合同台账（第五轮）",
+      tags: "合同, 回款",
+      refs: "doc:2\nchange:zhiyu-topics-5",
+    });
+    assert(patch.status === 200, `topic patch failed: ${patch.status}`);
+    assert(patch.json.topic.title === "合同台账（第五轮）", "title edit failed");
+    assert(JSON.stringify(patch.json.topic.tags) === JSON.stringify(["合同", "回款"]), `tags edit failed: ${JSON.stringify(patch.json.topic.tags)}`);
+    assert(JSON.stringify(patch.json.topic.refs) === JSON.stringify(["doc:2", "change:zhiyu-topics-5"]), `refs edit failed: ${JSON.stringify(patch.json.topic.refs)}`);
+    const msgs = await gw.get(`/api/zhiyu/rooms/${roomId}/messages`);
+    assert(msgs.json.messages.some((m) => m.meta?.event === "topic_updated" && (m.meta?.changed || []).includes("title")), "topic_updated event missing title change");
+
+    const searched = await gw.get("/api/zhiyu/topics?q=" + encodeURIComponent("周五交付"));
+    const hit = searched.json.topics.find((t) => t.id === roomId);
+    assert(hit?.match?.pinned === true && hit.match.pinKind === "important" && hit.match.seq === seq, `important hit wrong: ${JSON.stringify(hit?.match)}`);
+
+    const exp = await fetch(`${gw.base}/api/zhiyu/topics/${roomId}/export`, { headers: { "x-user": "owner@x" } });
+    assert(exp.status === 200, `export status ${exp.status}`);
+    const expJson = await exp.json();
+    assert(expJson.ok === true && expJson.format === "markdown", "export metadata wrong");
+    assert(expJson.filename.endsWith(".md") && expJson.filename.includes("合同台账"), `filename wrong: ${expJson.filename}`);
+    assert(expJson.markdown.startsWith("# 合同台账（第五轮）"), "markdown title missing");
+    assert(expJson.markdown.includes("标签：#合同 #回款"), "markdown tags missing");
+    assert(expJson.markdown.includes("doc:2、change:zhiyu-topics-5"), "markdown refs missing");
+    assert(expJson.markdown.includes("## 置顶结论（1）") && expJson.markdown.includes("#" + seq + " · 重要") && expJson.markdown.includes("周五交付合同终稿"), "markdown pinned important missing");
+    assert(expJson.markdown.includes("## 时间线") && expJson.markdown.includes("背景：合同台账需要长期维护。"), "markdown timeline missing");
+    assert(expJson.markdown.includes("### #" + seq + " · ") && expJson.markdown.includes("（人类） · 重要"), "markdown timeline important badge missing");
+    assert(expJson.stats.pinned === 1 && expJson.stats.important === 1 && expJson.stats.conclusions === 0 && expJson.stats.messages === 2, `export stats wrong: ${JSON.stringify(expJson.stats)}`);
+
+    const dl = await fetch(`${gw.base}/api/zhiyu/topics/${roomId}/export?download=1`, { headers: { "x-user": "owner@x" } });
+    assert(dl.status === 200, `download status ${dl.status}`);
+    assert((dl.headers.get("content-type") || "").includes("text/markdown"), `download content-type wrong: ${dl.headers.get("content-type")}`);
+    const disp = dl.headers.get("content-disposition") || "";
+    assert(disp.includes("attachment;") && disp.includes(`topic-${roomId}.md`) && disp.includes("filename*=UTF-8''"), `download disposition wrong: ${disp}`);
+    const dlText = await dl.text();
+    assert(dlText.includes("## 置顶结论（1）") && dlText.includes("周五交付合同终稿"), "download body wrong");
+
+    const stranger = await fetch(`${gw.base}/api/zhiyu/topics/${roomId}/export`, { headers: { "x-user": "stranger@x" } });
+    assert(stranger.status === 404, `stranger export should 404, got ${stranger.status}`);
+  } finally {
+    await gw.close();
+  }
+});
+
+await test("topic list facets: status counts, tag chips, pinned-only and q interplay", async () => {
+  const gw = await bootGateway({ openConnectorUrl: fake.base });
+  try {
+    const t1 = await gw.post("/api/zhiyu/topics", { title: "合同回款 A", tags: "合同, 回款" });
+    const t1Msg = await gw.post(`/api/zhiyu/rooms/${t1.json.topic.id}/messages`, { content: "付款节点待确认。" });
+    await gw.post(`/api/zhiyu/topics/${t1.json.topic.id}/messages/${t1Msg.json.message.seq}/pin`, { pinned: true });
+    const t2 = await gw.post("/api/zhiyu/topics", { title: "合同盖章 B", tags: "合同" });
+    const t3 = await gw.post("/api/zhiyu/topics", { title: "合同归档 C", tags: "合同" });
+    await gw.patch(`/api/zhiyu/topics/${t3.json.topic.id}`, { status: "resolved" });
+    const t4 = await gw.post("/api/zhiyu/topics", { title: "接口联调 D", tags: "API" });
+    await gw.patch(`/api/zhiyu/topics/${t4.json.topic.id}`, { status: "archived" });
+
+    const all = await gw.get("/api/zhiyu/topics");
+    assert(all.status === 200 && all.json.topics.length === 4, "all topics wrong");
+    assert(JSON.stringify(all.json.facets.statuses) === JSON.stringify({ all: 4, open: 2, resolved: 1, archived: 1 }), `status counts wrong: ${JSON.stringify(all.json.facets.statuses)}`);
+    const tagOf = (tag) => all.json.facets.tags.find((x) => x.tag === tag);
+    assert(tagOf("合同")?.count === 3 && tagOf("回款")?.count === 1 && tagOf("API")?.count === 1, `tag facets wrong: ${JSON.stringify(all.json.facets.tags)}`);
+    assert(all.json.facets.tags[0].tag === "合同", "tags should sort by count desc");
+    assert(all.json.facets.pinned === 1, `pinned facet wrong: ${all.json.facets.pinned}`);
+
+    const resolvedTag = await gw.get("/api/zhiyu/topics?tag=" + encodeURIComponent("合同") + "&status=resolved");
+    assert(resolvedTag.json.topics.length === 1 && resolvedTag.json.topics[0].id === t3.json.topic.id, "combined status+tag filter wrong");
+    assert(resolvedTag.json.facets.statuses.all === 4 && resolvedTag.json.facets.tags.find((x) => x.tag === "合同")?.count === 3, "facets must ignore status/tag filters");
+
+    const caseTag = await gw.get("/api/zhiyu/topics?tag=api");
+    assert(caseTag.json.topics.length === 1 && caseTag.json.topics[0].id === t4.json.topic.id, "tag filter should be case-insensitive");
+
+    const pinnedOnly = await gw.get("/api/zhiyu/topics?pinned=1");
+    assert(pinnedOnly.json.topics.length === 1 && pinnedOnly.json.topics[0].id === t1.json.topic.id, "pinned-only filter wrong");
+
+    const qCombined = await gw.get("/api/zhiyu/topics?q=" + encodeURIComponent("合同") + "&tag=" + encodeURIComponent("回款"));
+    assert(qCombined.json.topics.length === 1 && qCombined.json.topics[0].id === t1.json.topic.id, "q+tag filter wrong");
+    assert(qCombined.json.facets.statuses.all === 3 && qCombined.json.facets.tags.find((x) => x.tag === "合同")?.count === 3, "facets should reflect q result set");
+    assert(t2.json.topic.id && t4.json.topic.id, "unused ids");
   } finally {
     await gw.close();
   }

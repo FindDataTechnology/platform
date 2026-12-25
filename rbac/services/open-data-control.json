@@ -130,6 +130,35 @@
       "actions": [
         "*"
       ]
+    },
+    {
+      "id": "scope_manager",
+      "title": "数据范围管理员",
+      "actions": [
+        "post-scopes",
+        "get-scopes",
+        "patch-scopes-name",
+        "delete-scopes-name"
+      ]
+    },
+    {
+      "id": "indicator_publisher",
+      "title": "指标发布者",
+      "actions": [
+        "get-scopes",
+        "post-indicators-publish",
+        "post-indicators-unpublish"
+      ]
+    },
+    {
+      "id": "edge_operator",
+      "title": "边缘节点运维",
+      "actions": [
+        "get-scopes",
+        "post-edge-pair",
+        "post-edge-observations",
+        "post-edge-revoke"
+      ]
     }
   ]
 }

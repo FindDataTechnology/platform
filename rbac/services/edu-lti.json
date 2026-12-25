@@ -80,6 +80,31 @@
       "actions": [
         "*"
       ]
+    },
+    {
+      "id": "instructor",
+      "title": "教师",
+      "actions": [
+        "get-lti-login",
+        "post-lti-launch",
+        "post-lti-deep-link"
+      ]
+    },
+    {
+      "id": "learner",
+      "title": "学习者",
+      "actions": [
+        "get-lti-login",
+        "post-lti-launch"
+      ]
+    },
+    {
+      "id": "content_author",
+      "title": "内容作者",
+      "actions": [
+        "get-lti-login",
+        "post-lti-deep-link"
+      ]
     }
   ]
 }

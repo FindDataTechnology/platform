@@ -239,6 +239,62 @@
       "actions": [
         "*"
       ]
+    },
+    {
+      "id": "researcher",
+      "title": "研究员",
+      "actions": [
+        "get-api-v1-cards-annals",
+        "get-api-v1-cards-card-id",
+        "get-api-v1-decisions-did",
+        "post-api-v1-loops-genealogy",
+        "post-api-v1-loops-impact",
+        "post-api-v1-loops-impact-file",
+        "get-api-v1-judgment-prefs",
+        "put-api-v1-judgment-prefs",
+        "post-api-v1-map-synthesize",
+        "get-api-v1-map-history",
+        "get-api-v1-map-history-version",
+        "post-api-v1-loops-locate",
+        "get-api-v1-me",
+        "post-api-v1-loops-perspectives",
+        "get-api-v1-pulse-spectrum-issue",
+        "get-api-v1-situation-export",
+        "delete-api-v1-situation-sid"
+      ]
+    },
+    {
+      "id": "card_editor",
+      "title": "卡牌编辑",
+      "actions": [
+        "get-api-v1-cards-annals",
+        "get-api-v1-cards-card-id",
+        "post-api-v1-cards-card-id-resubmit",
+        "get-api-v1-decisions-did",
+        "get-api-v1-judgment-prefs",
+        "get-api-v1-map-history",
+        "get-api-v1-map-history-version",
+        "get-api-v1-me",
+        "get-api-v1-pulse-spectrum-issue",
+        "get-api-v1-situation-export"
+      ]
+    },
+    {
+      "id": "card_reviewer",
+      "title": "卡牌审核员",
+      "actions": [
+        "get-api-v1-cards-annals",
+        "get-api-v1-cards-card-id",
+        "post-api-v1-cards-card-id-verify",
+        "post-api-v1-cards-card-id-shelve",
+        "get-api-v1-decisions-did",
+        "get-api-v1-judgment-prefs",
+        "get-api-v1-map-history",
+        "get-api-v1-map-history-version",
+        "get-api-v1-me",
+        "get-api-v1-pulse-spectrum-issue",
+        "get-api-v1-situation-export"
+      ]
     }
   ]
 }

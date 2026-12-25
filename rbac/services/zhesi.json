@@ -232,6 +232,59 @@
       "actions": [
         "*"
       ]
+    },
+    {
+      "id": "debater",
+      "title": "辩手",
+      "actions": [
+        "get-api-v1-cards-annals",
+        "get-api-v1-cards-compare",
+        "post-api-v1-cards-argdown",
+        "get-api-v1-cards-card-id",
+        "post-api-v1-cards-card-id-argument",
+        "get-api-v1-cards-card-id-argdown",
+        "post-api-v1-cards-card-id-objection",
+        "post-api-v1-cards-card-id-response",
+        "post-api-v1-cards-card-id-change",
+        "get-api-v1-contract-cards",
+        "post-api-v1-ask",
+        "post-api-v1-debate-strongest-objection",
+        "get-api-v1-synthesis-projections",
+        "get-api-v1-synthesis-tensions"
+      ]
+    },
+    {
+      "id": "synthesis_editor",
+      "title": "综合编辑",
+      "actions": [
+        "get-api-v1-cards-annals",
+        "get-api-v1-cards-compare",
+        "post-api-v1-cards-argdown",
+        "get-api-v1-cards-card-id",
+        "get-api-v1-cards-card-id-argdown",
+        "get-api-v1-contract-cards",
+        "post-api-v1-synthesis-project",
+        "get-api-v1-synthesis-projections",
+        "post-api-v1-synthesis-detect-tensions",
+        "get-api-v1-synthesis-tensions",
+        "post-api-v1-synthesis-tensions-178459",
+        "post-api-v1-synthesis-tensions-9d59d1",
+        "post-api-v1-synthesis-tensions-e2dd11"
+      ]
+    },
+    {
+      "id": "grant_operator",
+      "title": "授权管理员",
+      "actions": [
+        "get-api-v1-cards-annals",
+        "get-api-v1-cards-compare",
+        "get-api-v1-cards-card-id",
+        "get-api-v1-cards-card-id-argdown",
+        "post-api-v1-grants",
+        "get-api-v1-contract-cards",
+        "get-api-v1-synthesis-projections",
+        "get-api-v1-synthesis-tensions"
+      ]
     }
   ]
 }

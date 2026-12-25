@@ -5541,7 +5541,7 @@
       "meta": {
         "owner": "Owner {{owner}}",
         "messages": "{{n}} messages",
-        "conclusions": "{{n}} conclusions",
+        "conclusions": "Pinned {{n}}",
         "plugins": "{{n}} plugins",
         "refs": "{{n}} refs"
       },
@@ -5564,7 +5564,7 @@
         "inbound": "Inbound",
         "both": "Both"
       },
-            "adoptConclusion": "Adopt as conclusion",
+      "adoptConclusion": "Adopt as conclusion",
       "adoptingConclusion": "Adopting…",
       "suggestedConclusion": "Agent suggested a conclusion",
       "match": {
@@ -5573,9 +5573,10 @@
           "human": "Message match",
           "agent": "Agent message match"
         },
-        "meta": "seq {{seq}} · {{count}} matches"
+        "meta": "seq {{seq}} · {{count}} matches",
+        "important": "Matched important mark"
       },
-"badgeConclusion": "Conclusion",
+      "badgeConclusion": "Conclusion",
       "badgeImportant": "Important",
       "pin": "Pin as conclusion",
       "unpin": "Unpin conclusion",
@@ -5588,10 +5589,10 @@
         "plugins": "Plugins ({{n}})",
         "pluginsTitle": "Connector plugins (open-connector)",
         "pluginsEmpty": "No plugins attached. Attach Gmail/Slack actions, or use an inbound webhook to write email/third-party events into this topic.",
-        "conclusionsCount": "{{n}} conclusions",
-        "conclusionsTitle": "Pinned conclusions",
-        "conclusionsHint": "Click a conclusion to jump to its message",
-        "conclusionsEmpty": "No pinned conclusions yet. Pin a message or adopt a suggested conclusion.",
+        "conclusionsCount": "Pinned ({{n}})",
+        "conclusionsTitle": "Pinned & important",
+        "conclusionsHint": "Click an item to jump to its message",
+        "conclusionsEmpty": "No pinned conclusions or important marks yet. Use “Pin as conclusion” or “Mark as important” on a message.",
         "connector": {
           "checking": "Checking open-connector…",
           "unconfigured": "open-connector not configured (OPEN_CONNECTOR_URL)",
@@ -5683,10 +5684,10 @@
           "nameLabel": "Subscription name (optional)",
           "namePlaceholder": "e.g. Mail triage",
           "sourcesLabel": "Sources: {{sources}}",
-                    "keywordsLabel": "Watch keywords (optional, comma or newline separated)",
+          "keywordsLabel": "Watch keywords (optional, comma or newline separated)",
           "keywordsPlaceholder": "e.g. contract, legal, payment",
           "keywords": "Keywords: {{keywords}}",
-"sources": "Message sources",
+          "sources": "Message sources",
           "source": {
             "human": "Human messages",
             "agent": "Agent messages",
@@ -5706,10 +5707,26 @@
           "instructionsLabel": "Extra instructions (optional)",
           "instructionsPlaceholder": "e.g. Focus on contract risk; start conclusions with “Suggested conclusion:”",
           "noAgent": "No active agent seat in this topic. Invite an agent into the room first.",
-          "sourcesRequired": "Select at least one message source"
-        }
+          "sourcesRequired": "Select at least one message source",
+          "archivedPaused": "Topic is archived: automatic subscriptions are paused and resume after reopening."
+        },
+        "edit": "Edit",
+        "editTitle": "Edit topic info",
+        "topicSaved": "Topic updated",
+        "export": "Export Markdown",
+        "exporting": "Exporting…",
+        "exported": "Markdown exported",
+        "saveTopic": "Save changes"
       },
-      "pageTitle": "Zhiyu · Topics"
+      "pageTitle": "Zhiyu · Topics",
+      "pinImportant": "Mark as important",
+      "unpinImportant": "Remove important mark",
+      "filters": {
+        "label": "Filters",
+        "pinnedOnly": "Pinned only",
+        "clearTag": "Clear tag",
+        "clearFilters": "Clear filters"
+      }
     }
   },
   "plugins": {

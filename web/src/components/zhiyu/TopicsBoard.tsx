@@ -27,6 +27,18 @@ interface TopicMatch {
   count: number;
 }
 
+interface TopicFacets {
+  statuses: { all: number; open: number; resolved: number; archived: number };
+  tags: Array<{ tag: string; count: number }>;
+  pinned: number;
+}
+
+const EMPTY_FACETS: TopicFacets = {
+  statuses: { all: 0, open: 0, resolved: 0, archived: 0 },
+  tags: [],
+  pinned: 0,
+};
+
 interface Topic {
   id: string;
   title: string;
@@ -65,8 +77,14 @@ export function TopicsBoard() {
   const [topics, setTopics] = useState<Topic[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<"all" | TopicStatus>("all");
-  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"all" | TopicStatus>(() => {
+    const raw = new URLSearchParams(window.location.search).get("status");
+    return raw === "open" || raw === "resolved" || raw === "archived" ? raw : "all";
+  });
+  const [tag, setTag] = useState(() => new URLSearchParams(window.location.search).get("tag") ?? "");
+  const [pinnedOnly, setPinnedOnly] = useState(() => new URLSearchParams(window.location.search).get("pinned") === "1");
+  const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
+  const [facets, setFacets] = useState<TopicFacets>(EMPTY_FACETS);
   const [createOpen, setCreateOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [tags, setTags] = useState("");
@@ -80,21 +98,43 @@ export function TopicsBoard() {
     try {
       const qs = new URLSearchParams();
       if (filter !== "all") qs.set("status", filter);
+      if (tag) qs.set("tag", tag);
+      if (pinnedOnly) qs.set("pinned", "1");
       if (query.trim()) qs.set("q", query.trim());
-      const out = await jcall<{ topics: Topic[] }>("GET", `/api/zhiyu/topics${qs.toString() ? `?${qs}` : ""}`);
+      const out = await jcall<{ topics: Topic[]; facets?: TopicFacets }>(
+        "GET",
+        `/api/zhiyu/topics${qs.toString() ? `?${qs}` : ""}`,
+      );
       setTopics(out.topics);
+      setFacets(out.facets ?? EMPTY_FACETS);
       setError(null);
     } catch (err) {
       setError((err as Error).message);
     } finally {
       setLoading(false);
     }
-  }, [filter, query]);
+  }, [filter, tag, pinnedOnly, query]);
 
+  // Keep board filters shareable / restorable on browser back without adding
+  // a router navigation per keystroke.
   useEffect(() => {
-    const timer = setTimeout(() => void refresh(), 120);
+    const timer = setTimeout(() => {
+      void refresh();
+      const params = new URLSearchParams(window.location.search);
+      params.set("view", "topics");
+      if (filter === "all") params.delete("status");
+      else params.set("status", filter);
+      if (tag) params.set("tag", tag);
+      else params.delete("tag");
+      if (pinnedOnly) params.set("pinned", "1");
+      else params.delete("pinned");
+      if (query.trim()) params.set("q", query.trim());
+      else params.delete("q");
+      const qs = params.toString();
+      window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
+    }, 120);
     return () => clearTimeout(timer);
-  }, [refresh]);
+  }, [refresh, filter, tag, pinnedOnly, query]);
 
   useEffect(() => {
     const onChanged = () => void refresh();
@@ -135,6 +175,13 @@ export function TopicsBoard() {
     { key: "resolved", label: t("zhiyu.topics.status.resolved") },
     { key: "archived", label: t("zhiyu.topics.status.archived") },
   ];
+  const hasActiveFilters = filter !== "all" || Boolean(tag) || pinnedOnly || Boolean(query.trim());
+  const clearFilters = () => {
+    setFilter("all");
+    setTag("");
+    setPinnedOnly(false);
+    setQuery("");
+  };
 
   return (
     <div className="space-y-4" data-testid="zhiyu-topics-board">
@@ -186,8 +233,64 @@ export function TopicsBoard() {
               data-testid={`zhiyu-topics-filter-${f.key}`}
             >
               {f.label}
+              <span
+                className="ml-1 text-[10px] tabular-nums opacity-70"
+                data-testid={`zhiyu-topics-filter-count-${f.key}`}
+              >
+                {facets.statuses[f.key]}
+              </span>
             </button>
           ))}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center" data-testid="zhiyu-topics-facets">
+        <span className="text-[11px] text-muted-foreground">{t("zhiyu.topics.filters.label")}</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {facets.tags.map((item) => {
+            const active = tag.toLowerCase() === item.tag.toLowerCase();
+            return (
+              <button
+                key={item.tag}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setTag(active ? "" : item.tag)}
+                className={`inline-flex min-h-7 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] ${
+                  active
+                    ? "border-primary/60 bg-primary/10 text-primary"
+                    : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+                data-testid={`zhiyu-topics-tag-${item.tag}`}
+              >
+                #{item.tag}
+                <span className="tabular-nums opacity-70">{item.count}</span>
+              </button>
+            );
+          })}
+          {tag ? (
+            <button
+              type="button"
+              onClick={() => setTag("")}
+              className="inline-flex min-h-7 items-center rounded-full border border-dashed border-border px-2.5 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+              data-testid="zhiyu-topics-tag-clear"
+            >
+              {t("zhiyu.topics.filters.clearTag")}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            aria-pressed={pinnedOnly}
+            onClick={() => setPinnedOnly((v) => !v)}
+            className={`inline-flex min-h-7 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] ${
+              pinnedOnly
+                ? "border-primary/60 bg-primary/10 text-primary"
+                : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+            }`}
+            data-testid="zhiyu-topics-pinned-toggle"
+          >
+            {t("zhiyu.topics.filters.pinnedOnly")}
+            <span className="tabular-nums opacity-70">{facets.pinned}</span>
+          </button>
         </div>
       </div>
 
@@ -210,13 +313,25 @@ export function TopicsBoard() {
         <div className="rounded-lg border border-border bg-card px-4 py-10 text-center" data-testid="zhiyu-topics-empty">
           <p className="text-sm font-medium text-foreground">{t("zhiyu.topics.empty.title")}</p>
           <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-muted-foreground">{t("zhiyu.topics.empty.hint")}</p>
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            className="mt-4 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90"
-          >
-            {t("zhiyu.topics.create")}
-          </button>
+          <div className="mt-4 flex items-center justify-center gap-2">
+            {hasActiveFilters ? (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="inline-flex min-h-7 items-center rounded-md border border-border px-3 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                data-testid="zhiyu-topics-clear-filters"
+              >
+                {t("zhiyu.topics.filters.clearFilters")}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="inline-flex min-h-7 items-center rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:opacity-90"
+            >
+              {t("zhiyu.topics.create")}
+            </button>
+          </div>
         </div>
       ) : (
         <ul className="divide-y divide-border rounded-lg border border-border bg-card" data-testid="zhiyu-topics-list">
@@ -255,7 +370,9 @@ export function TopicsBoard() {
                             }`}
                           >
                             {topic.match.pinned
-                              ? t("zhiyu.topics.match.pinned")
+                              ? topic.match.pinKind === "important"
+                                ? t("zhiyu.topics.match.important")
+                                : t("zhiyu.topics.match.pinned")
                               : t(`zhiyu.topics.match.kind.${topic.match.kind === "human" ? "human" : "agent"}`)}
                           </span>
                           <span>{t("zhiyu.topics.match.meta", { seq: topic.match.seq, count: topic.match.count })}</span>

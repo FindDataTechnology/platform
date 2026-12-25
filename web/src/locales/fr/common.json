@@ -5541,7 +5541,7 @@
       "meta": {
         "owner": "Responsable {{owner}}",
         "messages": "{{n}} messages",
-        "conclusions": "{{n}} conclusions",
+        "conclusions": "Épinglés {{n}}",
         "plugins": "{{n}} plugins",
         "refs": "{{n}} références"
       },
@@ -5564,7 +5564,7 @@
         "inbound": "Entrant",
         "both": "Les deux"
       },
-            "adoptConclusion": "Adopter comme conclusion",
+      "adoptConclusion": "Adopter comme conclusion",
       "adoptingConclusion": "Adoption…",
       "suggestedConclusion": "L’agent a proposé une conclusion",
       "match": {
@@ -5573,9 +5573,10 @@
           "human": "Correspond à un message",
           "agent": "Correspond à un message de l’agent"
         },
-        "meta": "seq {{seq}} · {{count}} correspondances"
+        "meta": "seq {{seq}} · {{count}} correspondances",
+        "important": "Correspond à un marquage important"
       },
-"badgeConclusion": "Conclusion",
+      "badgeConclusion": "Conclusion",
       "badgeImportant": "Important",
       "pin": "Épingler comme conclusion",
       "unpin": "Retirer la conclusion",
@@ -5588,10 +5589,10 @@
         "plugins": "Plugins ({{n}})",
         "pluginsTitle": "Plugins connecteur (open-connector)",
         "pluginsEmpty": "Aucun plugin. Ajoutez des actions Gmail/Slack, ou utilisez un webhook entrant pour écrire e-mails et événements tiers dans ce sujet.",
-        "conclusionsCount": "{{n}} conclusions",
-        "conclusionsTitle": "Conclusions épinglées",
-        "conclusionsHint": "Cliquez sur une conclusion pour aller à son message",
-        "conclusionsEmpty": "Aucune conclusion épinglée. Épinglez un message ou adoptez une conclusion suggérée.",
+        "conclusionsCount": "Épinglés ({{n}})",
+        "conclusionsTitle": "Épinglés et importants",
+        "conclusionsHint": "Cliquez sur un élément pour accéder à son message",
+        "conclusionsEmpty": "Aucune conclusion épinglée ni marque importante. Utilisez « Épingler comme conclusion » ou « Marquer comme important » sur un message.",
         "connector": {
           "checking": "Vérification d’open-connector…",
           "unconfigured": "open-connector non configuré (OPEN_CONNECTOR_URL)",
@@ -5683,10 +5684,10 @@
           "nameLabel": "Nom de l’abonnement (facultatif)",
           "namePlaceholder": "ex. Tri des mails",
           "sourcesLabel": "Sources : {{sources}}",
-                    "keywordsLabel": "Mots-clés suivis (facultatif, séparés par virgule ou retour à la ligne)",
+          "keywordsLabel": "Mots-clés suivis (facultatif, séparés par virgule ou retour à la ligne)",
           "keywordsPlaceholder": "ex. contrat, juridique, paiement",
           "keywords": "Mots-clés : {{keywords}}",
-"sources": "Sources des messages",
+          "sources": "Sources des messages",
           "source": {
             "human": "Messages humains",
             "agent": "Messages d’agents",
@@ -5706,10 +5707,26 @@
           "instructionsLabel": "Consignes supplémentaires (facultatif)",
           "instructionsPlaceholder": "ex. Concentre-toi sur le risque contractuel ; commence les conclusions par « Conclusion suggérée : »",
           "noAgent": "Aucun siège d’agent actif dans ce sujet. Invitez d’abord un agent dans la salle.",
-          "sourcesRequired": "Choisissez au moins une source de messages"
-        }
+          "sourcesRequired": "Choisissez au moins une source de messages",
+          "archivedPaused": "Le sujet est archivé : les abonnements automatiques sont en pause et reprennent après sa réouverture."
+        },
+        "edit": "Modifier",
+        "editTitle": "Modifier les informations du sujet",
+        "topicSaved": "Sujet mis à jour",
+        "export": "Exporter en Markdown",
+        "exporting": "Exportation…",
+        "exported": "Markdown exporté",
+        "saveTopic": "Enregistrer les modifications"
       },
-      "pageTitle": "Zhiyu · Sujets"
+      "pageTitle": "Zhiyu · Sujets",
+      "pinImportant": "Marquer comme important",
+      "unpinImportant": "Retirer le marquage important",
+      "filters": {
+        "label": "Filtres",
+        "pinnedOnly": "Épinglés seulement",
+        "clearTag": "Retirer l’étiquette",
+        "clearFilters": "Effacer les filtres"
+      }
     }
   },
   "plugins": {

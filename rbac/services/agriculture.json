@@ -212,6 +212,55 @@
       "actions": [
         "*"
       ]
+    },
+    {
+      "id": "field_operator",
+      "title": "田间作业员",
+      "actions": [
+        "post-erp-agriculture-v1-operations",
+        "get-erp-agriculture-v1-operations",
+        "get-erp-agriculture-v1-operations-xlsx",
+        "get-erp-agriculture-v1-operati-e44332",
+        "patch-erp-agriculture-v1-operations-ref",
+        "post-erp-agriculture-v1-operat-c71c16",
+        "get-erp-agriculture-v1-reminders",
+        "get-erp-agriculture-v1-batches",
+        "get-erp-agriculture-v1-batches-ref-xlsx",
+        "get-erp-agriculture-v1-batches-e18694",
+        "get-erp-agriculture-v1-batches-ref"
+      ]
+    },
+    {
+      "id": "master_data_clerk",
+      "title": "主数据管理员",
+      "actions": [
+        "post-erp-agriculture-v1-master-kind",
+        "get-erp-agriculture-v1-master-kind",
+        "patch-erp-agriculture-v1-master-ref",
+        "post-erp-agriculture-v1-master-ref-void",
+        "get-erp-agriculture-v1-master-39563b"
+      ]
+    },
+    {
+      "id": "farm_manager",
+      "title": "农场场长",
+      "actions": [
+        "get-erp-agriculture-v1-master-kind",
+        "post-erp-agriculture-v1-operations",
+        "get-erp-agriculture-v1-operations",
+        "get-erp-agriculture-v1-operations-xlsx",
+        "get-erp-agriculture-v1-operati-e44332",
+        "get-erp-agriculture-v1-master-39563b",
+        "patch-erp-agriculture-v1-operations-ref",
+        "post-erp-agriculture-v1-operat-c71c16",
+        "get-erp-agriculture-v1-reminders",
+        "post-erp-agriculture-v1-batches",
+        "get-erp-agriculture-v1-batches",
+        "get-erp-agriculture-v1-batches-ref-xlsx",
+        "get-erp-agriculture-v1-batches-e18694",
+        "get-erp-agriculture-v1-batches-ref",
+        "post-erp-agriculture-v1-batche-4aef04"
+      ]
     }
   ]
 }

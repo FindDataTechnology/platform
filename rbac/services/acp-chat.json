@@ -329,6 +329,30 @@
       ]
     },
     {
+      "id": "reviewer",
+      "title": "规则审核员",
+      "actions": [
+        "harnesses-list",
+        "files-list",
+        "outcomes-list",
+        "rules-list",
+        "sessions-list",
+        "session-read",
+        "upload-content-read",
+        "workspace-tree",
+        "workspace-file-read",
+        "workspace-raw",
+        "workspace-git-status",
+        "workspace-git-branches",
+        "workspace-git-log",
+        "workspace-git-show",
+        "workspace-git-diff",
+        "session-files-list",
+        "session-create",
+        "rule-review"
+      ]
+    },
+    {
       "id": "coder",
       "title": "编码 Agent",
       "actions": [

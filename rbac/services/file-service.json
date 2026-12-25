@@ -141,6 +141,47 @@
       "actions": [
         "*"
       ]
+    },
+    {
+      "id": "uploader",
+      "title": "上传者",
+      "actions": [
+        "post-files-upload-url",
+        "post-files-file-id-confirm",
+        "get-files",
+        "get-files-trash",
+        "get-files-file-id-download-url",
+        "post-files-file-id-restore",
+        "get-quota",
+        "get-config"
+      ]
+    },
+    {
+      "id": "file_manager",
+      "title": "文件管理员",
+      "actions": [
+        "post-files-upload-url",
+        "post-files-file-id-confirm",
+        "get-files",
+        "get-files-trash",
+        "get-files-file-id-download-url",
+        "delete-files-file-id",
+        "post-files-file-id-restore",
+        "get-quota",
+        "get-config"
+      ]
+    },
+    {
+      "id": "maintenance_operator",
+      "title": "运维清理员",
+      "actions": [
+        "get-files",
+        "get-files-trash",
+        "get-files-file-id-download-url",
+        "get-quota",
+        "post-maintenance-purge",
+        "get-config"
+      ]
     }
   ]
 }
