@@ -247,7 +247,7 @@ export function TopicsBoard() {
       <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center" data-testid="zhiyu-topics-facets">
         <span className="text-[11px] text-muted-foreground">{t("zhiyu.topics.filters.label")}</span>
         <div className="flex flex-wrap items-center gap-1.5">
-          {facets.tags.map((item) => {
+          {(facets.tags ?? []).map((item) => {
             const active = tag.toLowerCase() === item.tag.toLowerCase();
             return (
               <button
