@@ -217,8 +217,9 @@ yongyi token mint --kind deployment --namespace d/facet-steward-team/planner
 校验通过且 `status=issue` 的 verdict 只要带 `escalate` 或 `needsUserDecision=true`，`runStewardDutyRound` 在轮后通过平台 `agent_messages`（`lib/steward-duty-escalation.js`）投一条 `form=alert` 给主理人收件箱：
 
 - `from = agent:facet-steward-team/<本次 assignee>`，`to = agent:facet-steward-team/steward`；
-- `refs` 带 `duty:<duty>` / `report:<报告路径>` / `task:<work task id>`（如有）；
-- `dedupeKey = steward-duty:<duty>:<问题+选项指纹>`：同一问题未结案前重复出现只累加 `occurrences`，不刷屏；
+- `refs` 带 `duty:<duty>` / `incident:<incidentKey>`（如有） / `report:<报告路径>` / `task:<work task id>`（如有）；
+- 输出契约可选 `escalate.incidentKey`（稳定事件 slug，如 `tide-pump-stopped`、`tide-host-memory-pressure`；提示词要求不含耗时/数量/日期等波动信息，同一未解决事件跨轮复用）；存在时 `dedupeKey = steward-duty:<duty>:<incidentKey 指纹>`，否则退回 `<问题+选项指纹>`——同一未结事件在措辞变化时仍只累加 `occurrences`，不刷屏；不同 `incidentKey` 保持独立；
+- 恢复闭环：校验通过的 `healthy` 轮（且无新升级）自动把该 duty 遗留的 `open/acked` 升级结案为 `resolved`（`resolvedBy=agent:facet-steward-team/steward`，只动 `steward-duty:<duty>:` 前缀），结果写入报告 `escalationResolution`（`resolved` / `ids`）；
 - 结果写入报告 `escalationDelivery`（`queued` / `created` / `merged` / `id` / `skipped`），不改变 verdict 与退出码；`unknown`/契约失败/未落盘报告不投递；`STEWARD_ESCALATION=0` 或 `--no-escalation` 可关闭；无消息存储目标时 `skipped:"no-message-store"` 降级。
 
 主理人收件箱读面：`GET /api/agent-messages?to=agent:facet-steward-team/steward`（或 `facet msg inbox --to agent:facet-steward-team/steward`）。
