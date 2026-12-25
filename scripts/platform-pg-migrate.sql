@@ -1033,10 +1033,6 @@ $fleets_audit_fn$ LANGUAGE plpgsql;
 -- CREATE TRIGGER（must be owner of function）；显式归正，避免下次干净重放再踩。
 ALTER FUNCTION fleets.fleets_audit_after_update_fn() OWNER TO platform;
 
-DROP TRIGGER IF EXISTS fleets_audit_after_update ON fleets.fleets;
-CREATE TRIGGER fleets_audit_after_update
-  AFTER UPDATE ON fleets.fleets
-  FOR EACH ROW EXECUTE FUNCTION fleets.fleets_audit_after_update_fn();
 CREATE TABLE IF NOT EXISTS fleets.fleet_runs (
   run_id TEXT PRIMARY KEY,
   fleet_id TEXT NOT NULL,
@@ -1076,6 +1072,13 @@ CREATE TABLE IF NOT EXISTS fleets.fleets (
   source_pack_id TEXT,
   source_pack_version BIGINT
 );
+-- 触发器必须在 fleets.fleets 建表之后（空库重放时表尚未存在，CREATE TRIGGER 会报
+-- relation "fleets.fleets" does not exist）。
+DROP TRIGGER IF EXISTS fleets_audit_after_update ON fleets.fleets;
+CREATE TRIGGER fleets_audit_after_update
+  AFTER UPDATE ON fleets.fleets
+  FOR EACH ROW EXECUTE FUNCTION fleets.fleets_audit_after_update_fn();
+
 CREATE TABLE IF NOT EXISTS fleets.guidance_patches (
   id TEXT PRIMARY KEY,
   fleet_id TEXT NOT NULL,
