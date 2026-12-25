@@ -16,8 +16,10 @@ import { fileURLToPath } from "node:url";
 import {
   STEWARD_TEAM_STEWARD_ADDRESS,
   buildDutyEscalationEnvelope,
+  escalationIncidentKey,
   escalationNeeded,
   recordDutyEscalation,
+  resolveDutyEscalationsOnHealthy,
 } from "../lib/steward-duty-escalation.js";
 import { openAgentMessageDb, createAgentMessageStore, resetAgentMessageDbCache } from "../lib/agent-message-store.js";
 import { formatAddress } from "../lib/agent-message.js";
@@ -88,6 +90,87 @@ test("buildDutyEscalationEnvelope: stable shape, alert obligation, deterministic
     output: { ...ISSUE, escalate: { ...ISSUE.escalate, reason: "新问题：泵心跳停了" } },
   });
   assert.notEqual(different.envelope.dedupeKey, e.dedupeKey);
+});
+
+test("incidentKey: same unresolved incident merges across drifting wording and options", () => {
+  const withIncident = (reason, options, incidentKey = "tide-pump-stopped") => ({
+    ...ISSUE,
+    summary: `${reason}（本轮快照：age=27.9h, working=0）`,
+    escalate: { to: "steward", incidentKey, reason, options },
+  });
+  const first = buildDutyEscalationEnvelope({
+    duty: "tide-watch",
+    output: withIncident("Tide 泵停摆约 27.3 小时，dispatch 未加载", ["拉起泵", "继续观察"]),
+  });
+  const second = buildDutyEscalationEnvelope({
+    duty: "tide-watch",
+    output: withIncident("Tide 泵已停摆约 27.9 小时（17/18 dead），plist 未 bootstrap", ["立即 bootstrap", "先诊断"]),
+  });
+  assert.equal(escalationIncidentKey(withIncident("x", [])), "tide-pump-stopped");
+  assert.equal(second.envelope.dedupeKey, first.envelope.dedupeKey, "stable incidentKey dominates drifting text");
+  assert.ok(first.envelope.refs.includes("incident:tide-pump-stopped"));
+  assert.match(first.envelope.body, /incident: tide-pump-stopped/);
+  assert.equal(first.summary.incidentKey, "tide-pump-stopped");
+
+  const other = buildDutyEscalationEnvelope({
+    duty: "tide-watch",
+    output: withIncident("磁盘只剩 1 GiB", ["清理"], "disk-low"),
+  });
+  assert.notEqual(other.envelope.dedupeKey, first.envelope.dedupeKey, "different incidentKey stays separate");
+});
+
+test("healthy round auto-resolves this duty's open alerts only", () => {
+  const dir = tmpDir();
+  try {
+    const { store } = sqliteStore(dir);
+    const incident = { ...ISSUE, escalate: { ...ISSUE.escalate, incidentKey: "tide-pump-stopped" } };
+    const first = recordDutyEscalation({
+      duty: "tide-watch", output: incident, reportPath: "/tmp/r1.json", now: 1_800_000_000_000, store,
+    });
+    const repeat = recordDutyEscalation({
+      duty: "tide-watch",
+      output: { ...ISSUE, summary: "age=28.1h 变了措辞", escalate: { ...incident.escalate, reason: "泵仍停摆 28.1h，dispatch 未加载" } },
+      reportPath: "/tmp/r2.json",
+      now: 1_800_000_100_000,
+      store,
+    });
+    assert.equal(repeat.id, first.id, "same incidentKey merges into one open alert");
+    assert.equal(repeat.occurrences, 2);
+
+    // A second duty's alert must survive this duty's healthy round.
+    const otherDuty = recordDutyEscalation({
+      duty: "disk-watch", output: ISSUE, reportPath: "/tmp/d1.json", now: 1_800_000_200_000, store,
+    });
+    assert.notEqual(otherDuty.id, first.id);
+
+    const resolved = resolveDutyEscalationsOnHealthy({
+      duty: "tide-watch",
+      output: { status: "healthy", summary: "泵已恢复", evidence: [{ command: "probe", result: "fresh" }], changes: [], escalate: null, needsUserDecision: false },
+      now: 1_800_000_300_000,
+      store,
+    });
+    assert.equal(resolved.ok, true);
+    assert.equal(resolved.resolved, 1);
+    assert.deepEqual(resolved.ids, [first.id]);
+    assert.equal(store.getById(first.id).state, "resolved");
+    assert.equal(store.getById(first.id).resolvedBy, STEWARD_TEAM_STEWARD_ADDRESS);
+    assert.equal(store.getById(otherDuty.id).state, "open", "other duty alert untouched");
+
+    const notHealthy = resolveDutyEscalationsOnHealthy({ duty: "tide-watch", output: ISSUE, store });
+    assert.equal(notHealthy.resolved, 0);
+    assert.equal(notHealthy.skipped, "not-healthy");
+
+    const healthyWithEscalation = resolveDutyEscalationsOnHealthy({
+      duty: "tide-watch",
+      output: { ...ISSUE, status: "healthy" },
+      store,
+    });
+    assert.equal(healthyWithEscalation.resolved, 0);
+    assert.equal(healthyWithEscalation.skipped, "escalation-requested");
+  } finally {
+    resetAgentMessageDbCache();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("recordDutyEscalation: queues into agent_messages, dedupes unresolved repeats, degrades when no store", () => {
@@ -195,6 +278,55 @@ test("runStewardDutyRound: issue verdict delivers escalation and writes it into 
     const inbox = store.listAll({});
     assert.equal(inbox.length, 1);
     assert.ok(inbox[0].body.includes(result.report), "inbox body points at the persisted report");
+  } finally {
+    resetAgentMessageDbCache();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("runStewardDutyRound: healthy round auto-resolves the duty's open alert and records it", async () => {
+  const dir = tmpDir();
+  process.env.STEWARD_ROLE_TOKENS_PATH = path.join(dir, "no-role-tokens.json");
+  try {
+    const { store } = sqliteStore(dir);
+    const queued = recordDutyEscalation({
+      duty: "tide-watch",
+      output: { ...ISSUE, escalate: { ...ISSUE.escalate, incidentKey: "disk-low" } },
+      reportPath: "/tmp/earlier-report.json",
+      now: 1_800_000_000_000,
+      store,
+    });
+    assert.equal(queued.created, true);
+    const healthy = {
+      status: "healthy",
+      summary: "磁盘余量恢复正常，18 槽位存活",
+      evidence: [{ command: "df -h /", result: "Avail 12GiB" }],
+      changes: [],
+      escalate: null,
+      needsUserDecision: false,
+    };
+    const outDir = path.join(dir, "reports");
+    const workDir = path.join(dir, "work");
+    fs.mkdirSync(workDir, { recursive: true });
+    const result = await runStewardDutyRound({
+      duty: "tide-watch",
+      manifest: PACK,
+      openSession: async () => ({
+        session: { async turn() { return { text: JSON.stringify(healthy), stopReason: "end_turn" }; } },
+      }),
+      workDir,
+      outDir,
+      noMemory: true,
+      consumeInbox: false,
+      escalationStore: store,
+      env: { STEWARD_ESCALATION: "1" },
+      now: 1_800_000_060_000,
+    });
+    assert.equal(result.status, "healthy");
+    assert.equal(result.escalationResolution.ok, true);
+    assert.equal(result.escalationResolution.resolved, 1);
+    const onDisk = JSON.parse(fs.readFileSync(result.report, "utf8"));
+    assert.equal(onDisk.escalationResolution.resolved, 1);
+    assert.equal(store.getById(queued.id).state, "resolved");
   } finally {
     resetAgentMessageDbCache();
     fs.rmSync(dir, { recursive: true, force: true });

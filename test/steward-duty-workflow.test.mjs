@@ -132,6 +132,21 @@ test("validateDutyOutput: valid contract passes; missing evidence / bad status /
   const escalateMissingReason = validateDutyOutput({ ...HEALTHY, status: "issue", escalate: { to: "steward" } });
   assert.equal(escalateMissingReason.ok, false);
 
+  const withIncident = validateDutyOutput({
+    ...HEALTHY,
+    status: "issue",
+    escalate: { to: "steward", incidentKey: "tide-pump-stopped", reason: "泵停摆", options: ["拉起"] },
+    needsUserDecision: true,
+  });
+  assert.equal(withIncident.ok, true, JSON.stringify(withIncident.errors));
+  const badIncident = validateDutyOutput({
+    ...HEALTHY,
+    status: "issue",
+    escalate: { to: "steward", incidentKey: "x".repeat(81), reason: "泵停摆" },
+    needsUserDecision: true,
+  });
+  assert.equal(badIncident.ok, false, "over-long incidentKey is a contract error");
+
   const badChanges = validateDutyOutput({ ...HEALTHY, changes: "none" });
   assert.equal(badChanges.ok, false);
 
