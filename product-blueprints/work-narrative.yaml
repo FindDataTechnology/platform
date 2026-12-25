@@ -1,0 +1,162 @@
+# 产品蓝图：work-narrative（持续工作叙事 · Facet Work Narrative）
+#
+# 依据（写文件前核对，2026-12-26）：
+# - 用户 2026-12-26 强调「我们需要一个持续工作的叙事看板，这个真的很要紧」，
+#   要求复用已经做好的智语话题/事项消息中心（不重造第二套话题系统），把 Goal Loop、
+#   Tide change/verify/CI、Facet work、fleet 值守的权威状态自动投影成可追溯叙事，
+#   并提供跨目标叙事看板与跨目标联动，直接要求 P0-P2 一次做完。
+# - 既有底座：智语长期话题（room_kind='topic'，gateway/zhiyu/*、docs/zhiyu-topics.md）、
+#   goal-loop（facet-goal-loop / facet-goal-loop-drive）、Tide change store 与
+#   verify-evidence bundle、Facet work store（packages/facet-kernel）、fleet steward
+#   duty reports（steward-duty-report/1）、共享 PostgreSQL 5432（facet 库）。
+#
+# 架构结论：不新增「话题中心/消息账本」；一条持续工作对象 = 一条叙事 = 一个智语长期
+# 话题。Work Narrative 是 Facet 通用投影层：只读权威台账，事件 append-only 且按稳定
+# eventId 幂等，摘要/未读/导出派生其上；任务义务与拍板仍归 agent_messages 账本。
+
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-26
+
+vision: >-
+  FACET 把分散在各条战线的持续工作——目标自迭代 Goal Loop、Tide change 的验证/CI/
+  落地、Facet work 任务账本、fleet 值守报告——自动投影成一条条可追溯的工作叙事。
+  每条叙事有自己的阶段、当前概要、下一步与带 eventId 证据引用的时间线，并自动绑定
+  一个智语长期话题作为人机协作场；用户可以在统一的叙事看板里跨目标筛选、看未读
+  delta、生成里程碑/周报摘要、打开对应话题与导出 Markdown/JSON，而不是去翻日志、
+  看模型自述或依赖人工汇报。
+
+problem: >-
+  持续迭代与多岗位值守已经能自动产生大量权威事实（Goal Loop 轮次与本地/CI 验证、
+  Tide change 阶段与 verify bundle、Facet work 状态与运行记录、fleet 值守报告），
+  但这些事实分散在 PG、仓库文件与报告目录里：用户不知道现在持续工作到哪了、有哪些
+  新变化、哪些需要拍板；智语话题已经能承载长期协作，但缺少一个只读、幂等、可追溯
+  的投影把权威台账稳定地喂成话题事件。若再造一套话题/消息系统，既重复又会让任务
+  义务与长期讨论分叉。
+
+outcomes:
+  - id: O1
+    text: 复用智语长期话题（room_kind='topic'）作为每条叙事的长期协作场，一条持续工作对象 = 一条叙事 = 一个智语话题；不新建第二套话题或消息账本
+  - id: O2
+    text: 叙事与事件持久化在共享 PostgreSQL 5432 的 facet 库（work_narratives / work_narrative_events / work_narrative_reads / work_narrative_digests），事件在每条叙事内连续递增 seq，按稳定 eventId 幂等 append-only
+  - id: O3
+    text: 四类权威来源自动只读投影：Goal Loop（声明/候选/轮次/work 执行/本地与 CI 验证/暂停恢复完成）、Tide change（阶段/verify-evidence bundle/落地归档）、Facet work（任务状态/运行记录/能力集快照，默认跳过 goalLoop 派生任务避免重复）、fleet 值守（steward-duty-report/1 汇总与需拍板项）
+  - id: O4
+    text: 每条叙事有确定性摘要（里程碑/周报/digest），每个要点带 [ev:<eventId>] 证据引用；窗口过滤与 digestId 不依赖调用时间，可重复生成与导出
+  - id: O5
+    text: 每读者未读 delta（lastSeq - lastReadSeq）持久化且可 markRead（指定 seq 或全部已读），列表/详情/汇总返回 unreadCount 并按 unreadOnly 过滤
+  - id: O6
+    text: 用户面完整可跑：GET/POST /api/work-narratives* 与 /work-narratives 单文件看板、facet narrative CLI（list/show/sync/read/digest/export）、observability.html 只读叙事面板；匿名 401、缺 PG 503、未知叙事 404，不返回零值假数据
+  - id: O7
+    text: Goal Loop CLI 的写命令（declare/add-candidate/tick/event/pause/resume/drive/scan --goal）成功后自动投影目标叙事；叙事同步失败只返回错误不破坏 Goal Loop 控制面，测试 runtime 不污染真实智语库
+  - id: O8
+    text: 投影与话题同步幂等可重放：重复 sync 不产生重复事件、重复话题或重复话题消息；话题标题/标签/refs/状态（completed/archived→resolved）随叙事更新，同步失败记录 topicSyncState/topicSyncError 可重试
+
+roles:
+  - id: r-owner
+    name: 用户 / 目标提出者
+    wants: 在一个叙事看板里看到所有持续工作对象现在到哪了、有哪些未读变化、下一步是什么、证据在哪里，并能一键打开对应的智语话题或导出周报
+  - id: r-operator
+    name: 平台运维者 / 值守者
+    wants: 叙事来自权威台账的只读投影且可幂等重放，同步失败可见可重试，不靠人手工维护状态
+  - id: r-agent
+    name: 协作智能体
+    wants: 在对应的智语长期话题里按事件看到目标/变更/任务/值守进展与证据引用，围绕同一对象持续协作而不丢上下文
+
+out_of_scope:
+  - 不新建第二套话题/消息/投递系统：长期话题与消息复用 gateway/zhiyu（room_kind='topic'），任务义务与拍板仍归 agent_messages 账本
+  - 不写权威台账：Work Narrative 只读 Goal Loop / tide.changes / verify bundle / Facet work / steward duty 报告，不反向改它们（除话题同步游标与阅读游标）
+  - 不做自动归档 1489 条历史 archived change：Tide 默认只投影活跃阶段，需显式 includeArchivedChanges 才纳入
+  - 不做 token/LLM 摘要生成：里程碑/周报摘要由确定性模板 + 事件证据引用生成，不调用模型
+  - 不做可编辑叙事看板：看板只读 + 同步/已读/生成摘要/导出操作，不提供自由编辑叙事或伪造事件
+  - 不引入 SQLite 回退：共享 PostgreSQL 5432 是唯一持久层，未配置 PG 明确报错
+
+uses:
+  domains:
+    - facet
+  components: []
+  capabilities: []
+
+user_stories:
+  - id: us-narrative-core-store-topic
+    title: 叙事/事件 PG 持久化、未读 delta 与智语长期话题复用
+    as_a: r-operator
+    i_want: 把每条持续工作对象存成一条叙事，事件按稳定 eventId 幂等追加且每叙事内 seq 连续，并能绑定/同步到一个智语长期话题
+    so_that: 叙事可以安全重放、未读数不被其他叙事干扰，并且长期话题只有一个来源而不是第二套消息账本
+    status: ready
+    roles:
+      - r-operator
+      - r-agent
+    links:
+      changes:
+        - facet-work-narrative
+    acceptance:
+      - id: ac-narrative-pg-idempotent-read
+        given: 共享 5432 的临时 facet 库与新建的 narrative store
+        when: upsert 叙事、追加 ev-1/ev-2（重复追加 ev-1）、按读者读取列表/未读、markRead(1) 与 markRead(null)
+        then: 重复 ev-1 返回 inserted=false 且 seq 仍为 1；ev-2 seq 为 2；未读从 2→1→0 且 unreadOnly 过滤随之变化；facets 返回 total/unread/byKind/byStatus
+      - id: ac-narrative-topic-idempotent
+        given: 注入临时 schema 的智语 store 与一个目标叙事
+        when: 首次与重复同步同一叙事事件到长期话题，并在暂停/恢复后再次同步
+        then: 只创建一个 room_kind='topic' 房间（refs 含 narrative:<id>、owner 与 agent:facet-narrative 成员），每条事件对应一条 agent 消息且事件 topicSeq 落库；重复 sync 不新增房间/消息；所有事件同步后 topicSyncState='synced'
+      - id: ac-narrative-digest-citations
+        given: 两条带 occurredAt 的事件与叙事概要
+        when: 以不同 now 生成 milestone 摘要并按窗口生成 weekly 摘要
+        then: digestId 不随 now 改变；每条要点与 citations 都带 [ev:<eventId>]；窗口外事件不进入 citations；导出 Markdown 包含概况/下一步/时间线/摘要/阅读状态
+
+  - id: us-narrative-projectors
+    title: 四类权威台账只读投影成可追溯叙事
+    as_a: r-owner
+    i_want: Goal Loop、Tide change、Facet work、fleet 值守的真实状态自动变成叙事阶段、证据与事件，并能一键联合同步
+    so_that: 我看到的进展每条都能回溯到权威台账或证据包，而不是模型自述或人工填报
+    status: ready
+    roles:
+      - r-owner
+      - r-operator
+    links:
+      changes:
+        - facet-work-narrative
+    acceptance:
+      - id: ac-projector-goal
+        given: 真实 Goal Loop PG store 中已声明目标（2 候选）、已 tick 开轮并记录 local_green 与暂停/恢复
+        when: 调用 projectGoalNarrative 并同步智语话题
+        then: 叙事类型 goal、状态随 active/paused/active 变化，事件含 goal_declared/candidate_added/round_started/local_green/goal_paused/goal_resumed；重复投影 eventsAdded=0 且话题消息数不增
+      - id: ac-projector-change-work-fleet
+        given: 临时仓库含 change tasks.md 与 verify-evidence bundle.json、含 goalLoop 与普通任务的 work store、steward-duty-report/1 报告目录
+        when: 分别调用 change/work/fleet 投影器
+        then: change 叙事阶段 verifying、摘要含任务 1/2 且证据含 verify_bundle、事件含 change_phase 与 verify_evidence；work 投影跳过 goalLoop 派生任务并把普通任务投影为 declared/state/run 事件与 capability_set 证据；fleet 汇总为一个 fleet:steward 叙事，issue 报告把状态置 blocked 并在 nextAction/证据中暴露需用户拍板；重复投影均 0 新增
+      - id: ac-sync-combined-idempotent
+        given: 已存在 goal/change/work/fleet 叙事与事件
+        when: 调用 syncWorkNarratives（可选关闭某类源与 topics）
+        then: 返回每类 count/results/errors；重复 sync 的 eventsAdded=0；topics=false 时不创建/同步话题
+
+  - id: us-narrative-surface
+    title: 叙事 API、CLI、看板与 Goal CLI 自动投影
+    as_a: r-owner
+    i_want: 通过 HTTP API、facet narrative CLI、/work-narratives 看板与 observability 面板筛选/阅读/生成摘要/导出/同步叙事，并在 goal 命令后自动看到最新叙事
+    so_that: 持续工作叙事不是库里的死数据，而是每天可以打开查看、同步和收口的可见工作面
+    status: ready
+    roles:
+      - r-owner
+      - r-operator
+    links:
+      changes:
+        - facet-work-narrative
+    acceptance:
+      - id: ac-narrative-http-api
+        given: 挂载 registerWorkNarrativeRoutes 的 broker 与已认证用户
+        when: 调用 GET /api/work-narratives（筛选/搜索/未读）、GET /:id、POST /sync、POST /:id/read、POST /:id/digest、GET /:id/export?format=md|json、POST /digest、GET /digest.md
+        then: 列表返回 reader/count/facets/topicBaseUrl/narratives（含 kindLabel/statusLabel/topicUrl）并透传过滤器；详情返回 narrative/events/digests/readInfo；同步透传结构化选项并关闭 store；导出返回正确 Content-Type/Disposition 与带 [ev:] 的内容；匿名 401 不打开 store，未知叙事 404，缺 PG 503
+      - id: ac-narrative-cli-and-goal-auto
+        given: FACET_NARRATIVE_DATABASE_URL / FACET_GOAL_DATABASE_URL 指向临时库
+        when: 执行 facet goal declare 与 facet narrative list/show/read/digest/export/sync
+        then: goal declare 输出含 narrative.narrativeId 与 eventsAdded>=2；CLI 单行 JSON 可读回/已读/生成摘要/导出 Markdown/同步 0 新增；未知叙事退出码 1 且 stderr 含 WORK_NARRATIVE_NOT_FOUND
+      - id: ac-narrative-dashboard
+        given: broker 提供 /work-narratives 页面与 /api/work-narratives
+        when: 打开看板与 observability.html
+        then: 看板展示筛选/同步/周报/叙事列表/详情/时间线/摘要/话题链接/导出；observability 叙事面板读取 /api/work-narratives 并显示计数与最近叙事，接口失败显式报错
+
+history:
+  - version: 1
+    date: 2026-12-26
+    note: 首版：立 change facet-work-narrative，复用智语长期话题建设 Facet 通用 Work Narrative 投影层（四表 PG、四类权威投影、API/CLI/看板/observability 面板、Goal CLI 自动投影），P0-P2 一次落地。

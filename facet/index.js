@@ -82,6 +82,7 @@ import { registerMypacksRoutes } from "./mypacks-routes.js";
 import { registerDashboardRoutes } from "./dashboard-routes.js";
 import { registerCapabilityRoutes } from "./capability-routes.js";
 import { registerGoalRoutes } from "./goal-routes.js";
+import { registerWorkNarrativeRoutes } from "./narrative-routes.js";
 import { registerToolkitRoutes } from "./toolkit-routes.js";
 import { createBrowserBroker, registerBrowserRoutes } from "./browser-domain/broker.js";
 import { createContextStore, createEnvelopeCrypto, createSqliteContextBackend } from "./browser-domain/context-store.js";
@@ -366,6 +367,7 @@ registerMypacksRoutes(app, { resolveUser });
 registerDashboardRoutes(app, { resolveUser });
 registerCapabilityRoutes(app, { resolveUser });
 registerGoalRoutes(app, { resolveUser });
+registerWorkNarrativeRoutes(app, { resolveUser });
 
 // Named toolkit discovery: one pack may declare several `manifest.toolkits[]`
 // bundles; this read face lists all of them for downstream team builders.
@@ -1103,6 +1105,15 @@ app.get(["/tide", "/tide/"], (req, res) => {
   res.redirect(302, `/#/tide${q}`);
 });
 
+// 持续工作叙事看板：独立静态页（无需经过 SPA 路由），与 /api/work-narratives 同源。
+app.get(["/work-narratives", "/work-narratives/", "/work-narratives.html"], (_req, res) => {
+  const distFile = path.join(WEB_DIST, "work-narratives.html");
+  res.sendFile(distFile, (err) => {
+    if (err && !res.headersSent) {
+      res.sendFile(path.join(path.dirname(fileURLToPath(import.meta.url)), "web", "public", "work-narratives.html"));
+    }
+  });
+});
 app.use(express.static(WEB_DIST, { index: "index.html" }));
 app.get(/^\/(?!api\/|auth\/).*/, (_req, res) => res.sendFile(path.join(WEB_DIST, "index.html")));
 

@@ -209,6 +209,19 @@
     <div id="goalTable"></div>
     <div class="err" id="goalerr"></div>
   </section>
+  <section>
+    <h2>持续工作叙事（Work Narrative） <span class="pill">叙事 <b id="nar-total">—</b></span>
+      <span class="pill">未读 <b id="nar-unread">—</b></span>
+      <span class="pill">目标 <b id="nar-goal">—</b></span>
+      <span class="pill">变更 <b id="nar-change">—</b></span>
+      <span class="pill">工作 <b id="nar-work">—</b></span>
+      <span class="pill">值守 <b id="nar-fleet">—</b></span>
+      <a href="/work-narratives" style="font-size:13px">打开叙事看板 →</a></h2>
+    <div class="sub">来源 <code>GET /api/work-narratives</code>（work-narrative/1：Goal Loop / Tide change+verify+CI / Facet work / fleet 值守的权威台账只读投影；每条持续工作对象对应一个智语长期话题，支持未读 delta、带证据引用的里程碑/周报摘要、筛选与导出）</div>
+    <div class="cards" id="narCards"></div>
+    <div id="narTable"></div>
+    <div class="err" id="narerr"></div>
+  </section>
 </main>
 <aside id="chatPanel" aria-label="观测助手">
   <div class="chat-head"><b>观测助手</b><span class="chat-model" id="chatModel">只读 · 基于实时快照</span><button onclick="toggleChat()">收起</button></div>
@@ -688,7 +701,38 @@ async function refreshGoals() {
     $("goalerr").textContent = "读取 /api/goal/loops 失败：" + (e && e.message ? e.message : e);
   }
 }
-async function refreshAll() { await Promise.all([refreshSlots(), refreshL1(), refreshRetro(), refreshEval(), refreshCapability(), refreshGoals()]); $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 工位 5s / 运行时 15s / 收尾 30s / 评测 60s / 能力闭环 60s / Goal Loop 60s"; }
+async function refreshNarratives() {
+  try {
+    const r = await fetch("api/work-narratives?limit=200", { cache: "no-store" }).then((x) => x.json());
+    if (!r.ok) throw new Error(r.error + " " + (r.message || ""));
+    const list = Array.isArray(r.narratives) ? r.narratives : [];
+    const f = r.facets || {};
+    const byKind = f.byKind || {};
+    $("nar-total").textContent = f.total ?? list.length;
+    $("nar-unread").textContent = f.unread ?? list.filter((n) => n.unreadCount > 0).length;
+    $("nar-goal").textContent = byKind.goal ?? 0;
+    $("nar-change").textContent = byKind.change ?? 0;
+    $("nar-work").textContent = byKind.work ?? 0;
+    $("nar-fleet").textContent = byKind.fleet_duty ?? 0;
+    $("narCards").innerHTML = [
+      card("叙事总数", f.total ?? list.length, "条"),
+      card("未读 delta", f.unread ?? 0, "条", (f.unread ?? 0) ? "warn" : "good"),
+      card("目标迭代", byKind.goal ?? 0, "条"),
+      card("活跃 / 受阻", list.filter((n) => n.status === "active").length + " / " + list.filter((n) => n.status === "blocked").length, "条"),
+    ].join("");
+    const rows = list.slice(0, 15).map((n) => {
+      const topic = n.topicUrl ? `<a href="${esc(n.topicUrl)}" target="_blank" rel="noopener">智语话题</a>` : "—";
+      return `<tr><td><b>${esc(n.narrativeId)}</b></td><td>${esc(n.kindLabel || n.kind)}</td><td>${esc(n.statusLabel || n.status)}</td><td style="text-align:left">${esc(n.title || "")}</td><td style="text-align:left;font-size:12px">${esc(n.summary || "")}</td><td>${n.unreadCount > 0 ? `<b>${n.unreadCount}</b>` : "0"}</td><td>${topic}</td></tr>`;
+    }).join("");
+    $("narTable").innerHTML = rows
+      ? `<table><thead><tr><th>叙事 ID</th><th>类型</th><th>状态</th><th>标题</th><th>当前概要</th><th>未读</th><th>长期话题</th></tr></thead><tbody>${rows}</tbody></table>`
+      : `<div class="empty">还没有叙事投影；运行 <code>facet narrative sync</code> 或打开 <a href="/work-narratives">叙事看板</a> 同步来源。</div>`;
+    $("narerr").textContent = "";
+  } catch (e) {
+    $("narerr").textContent = "读取 /api/work-narratives 失败：" + (e && e.message ? e.message : e);
+  }
+}
+async function refreshAll() { await Promise.all([refreshSlots(), refreshL1(), refreshRetro(), refreshEval(), refreshCapability(), refreshGoals(), refreshNarratives()]); $("meta").textContent = "最近刷新 " + new Date().toLocaleTimeString() + " · 工位 5s / 运行时 15s / 收尾 30s / 评测 60s / 能力闭环 60s / Goal Loop 60s / 叙事 60s"; }
 
 // ── 观测助手：只读对话，SSE 流式 ──
 let chatOpen = false;
