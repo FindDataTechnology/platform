@@ -45,4 +45,8 @@
 - [x] 3.1 归档后主 spec 与回归
   - `openspec archive facet-goal-loop-drive -y` 后 `openspec validate goal-loop --type spec --strict` → `Specification 'goal-loop' is valid`（主 spec 9 requirements）；`openspec validate facet-goal-loop-drive --strict` 不再作为归档后判据。
   - 归档后复跑全套测试：`TIDE_ALLOW_PG_IN_TESTS=1 node --test ...` → tests 33 / pass 33 / fail 0；蓝图 `--strict` → OK — 6 story(ies), version 2。
-- [ ] 3.2 运行面：提交推送 gitee main，写 PG `tide.changes` 归档行，同步 local-wt / pump-wt，重启 `cloud.finddata.facet-broker` 后用真实 HTTP `/api/goal/loops` 与 observability 页面（Goal Loop 面板）及真实 CLI `facet goal scan --dry-run` / `drive --no-dispatch --work-backend memory` 做可见面复核。
+- [x] 3.2 运行面：提交推送 gitee main，写 PG `tide.changes` 归档行，同步 local-wt / pump-wt，重启 `cloud.finddata.facet-broker` 后用真实 HTTP `/api/goal/loops` 与 observability 页面（Goal Loop 面板）及真实 CLI `facet goal scan --dry-run` / `drive --no-dispatch --work-backend memory` 做可见面复核。
+  - 已推送 gitee main：`5bba4b1a8f`（rebase 到 `a51c56fce7` 后全部 33 测试 + OpenSpec/蓝图严格校验通过；pre-push lint 修复测试未使用导入后通过）。
+  - 已同步 local-wt / pump-wt 7 个运行文件（`cmp` 全一致），并同步 local-wt `facet/web/dist/observability.html` 静态副本；`launchctl kickstart -k cloud.finddata.facet-broker` 后 `/api/health` → `{"ok":true,"service":"facet"}`。
+  - 真实运行面复核：`curl /api/goal/loops?space=...` 返回 `goal-loop-api/1`，烟测 goal 的 `openRound.execution` 含 `workTaskId=goal-smoke-goal-loop-1798229062-r1-a1-c0`、`workState=pending`、`workSpace`；`/observability.html` 返回 200 且含 `目标驱动自迭代（Goal Loop）`/`refreshGoals`/`goalTable`；`facet goal scan --repo . --blueprint goal-driven-self-iteration --limit 3` 返回真实活跃 change 候选；`facet goal drive --work-backend memory --no-ci --local-command true` 输出 `goal-loop-drive/1` 的 `start_round`/`declare_work`/`waiting_work` 与 capabilitySet digest。烟测数据已从共享 `facet` 库清理（`goal_loops` 0 行）。
+  - 已写入 PG `tide.changes`：`change_id=facet-goal-loop-drive`、`phase=archived`、`landed_sha=5bba4b1a8f...`。
