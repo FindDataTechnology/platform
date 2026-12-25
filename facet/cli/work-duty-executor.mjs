@@ -3,7 +3,8 @@
 //
 // 卡契约：requires.kinds=["harness"] + requires.capabilities=["steward-duty"]，
 // input.duty 可以是字符串 `tide-watch|tide-diagnose`，或对象
-// `{duty, pack?, harness?, fixture?, timeoutMs?, unavailable?}`。
+// `{duty, pack?, harness?, fixture?, timeoutMs?, unavailable?, act?}`。
+// `act:true` 只是运行门：仍受 act-policy.json（能力/策略/白名单）约束，默认 false 只读。
 //
 // 这个执行器不复制任何值守逻辑：采集 / `planDutyRun` 选岗 / duty prompt /
 // JSON 契约校验 / 报告落盘全在 `lib/steward-duty-workflow.js::runStewardDutyRound`
@@ -84,6 +85,8 @@ export function normalizeDutySpec(input = {}, { cwd = process.cwd() } = {}) {
   const unavailable = Array.isArray(spec.unavailable)
     ? spec.unavailable.map((x) => String(x ?? "").trim()).filter(Boolean)
     : [];
+  // openspec: steward-watch-act — 运行门必须显式 true；字符串/缺省都算关闭。
+  const act = spec.act === true || input?.act === true;
   return {
     ok: true,
     duty,
@@ -94,6 +97,7 @@ export function normalizeDutySpec(input = {}, { cwd = process.cwd() } = {}) {
     fixturePath,
     unavailable,
     timeoutMs,
+    act,
   };
 }
 
@@ -174,6 +178,7 @@ export function draftFromRound(result, { duty = null, packPath = null, manifestI
       validated,
       reportPath,
       verdictStatus: status,
+      watchAct: result?.watchAct ?? null,
       escalate: verdict?.escalate ?? null,
       needsUserDecision: verdict?.needsUserDecision ?? null,
       harness: result?.harness ?? null,
@@ -188,6 +193,7 @@ export function draftFromRound(result, { duty = null, packPath = null, manifestI
       assignee,
       verdict,
       reportPath,
+      watchAct: result?.watchAct ?? null,
       reportSchema: reportPath ? DUTY_REPORT_SCHEMA : null,
       stage: result?.stage ?? null,
       exitCode: result?.exitCode ?? null,
@@ -362,6 +368,7 @@ export function createStewardDutyExecutor({
           taskId: task?.id ?? null,
           task,
           timeoutMs: norm.timeoutMs,
+          act: norm.act,
           env: defaultEnv,
           repoRoot: specCwd,
           ...(trimmedString(home) ? { home: trimmedString(home) } : {}),

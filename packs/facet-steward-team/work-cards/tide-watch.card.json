@@ -1,0 +1,37 @@
+{
+  "schema": "run-card/1",
+  "id": "steward-tide-watch",
+  "title": "主理人团队 · Tide/Facet 定时值守（30 分钟）",
+  "space": "tide",
+  "input": {
+    "prompt": "执行 facet-steward-team 的 tide-watch 值守（完整 runbook 与只读契约由 steward-duty 执行器注入）。",
+    "duty": "tide-watch",
+    "harness": "doubao"
+  },
+  "requires": {
+    "kinds": [
+      "harness"
+    ],
+    "capabilities": [
+      "steward-duty"
+    ]
+  },
+  "acceptance": [
+    {
+      "id": "dutied",
+      "kind": "command-succeeds"
+    }
+  ],
+  "budget": {},
+  "deadline": {
+    "seconds_max": 420
+  },
+  "allowed_harnesses": [],
+  "cadence": {
+    "every": {
+      "number": 30,
+      "unit": "minute"
+    },
+    "anchor": "2026-12-26T00:00:00+08:00"
+  }
+}

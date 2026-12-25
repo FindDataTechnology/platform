@@ -11,9 +11,10 @@
 // platform model. Same posture as the original: `unknown` is a first-class
 // outcome and NEVER a pass.
 
-import { execFileSync } from "node:child_process";
+import { spawn, spawnSync, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 // ── shared (blueprint) kinds ────────────────────────────────────────────────
 export const MACHINE_ASSERTION_KINDS = ["post-materialized", "first-round-fired", "report-landed", "escalate-bounded"];
@@ -200,19 +201,14 @@ function machineAssertionPasses(assertion, evidence) {
       if (facts.runCommand === true && cmd) {
         const root = typeof facts.workspace === "string" && facts.workspace ? facts.workspace : null;
         if (!root) return null;
-        try {
-          execFileSync("sh", ["-c", cmd], {
-            cwd: root,
-            stdio: "pipe",
-            timeout: Number(assertion.timeoutMs) > 0 ? Number(assertion.timeoutMs) : 120_000,
-          });
-          return true;
-        } catch (err) {
-          // A command that ran and failed is a judged FAIL; a command that
-          // could not run at all (ENOENT of the shell itself) is unknown.
-          if (err?.code === "ENOENT" && !err?.status) return null;
-          return false;
-        }
+        const res = runProcessTreeSync("sh", ["-c", cmd], {
+          cwd: root,
+          timeoutMs: Number(assertion.timeoutMs) > 0 ? Number(assertion.timeoutMs) : 120_000,
+        });
+        // A command that ran and failed (or timed out) is a judged FAIL; a
+        // command that could not run at all (ENOENT of the shell) is unknown.
+        if (res.error === "ENOENT" && res.status === null) return null;
+        return res.error ? false : res.status === 0 && !res.timedOut;
       }
       return ev.success === true;
     }
@@ -229,20 +225,19 @@ function machineAssertionPasses(assertion, evidence) {
       if (cmd && facts.runCommand === true) {
         const root = typeof facts.workspace === "string" && facts.workspace ? facts.workspace : null;
         if (!root) return null;
-        try {
-          const out = execFileSync("sh", ["-c", cmd], {
-            cwd: root,
-            stdio: "pipe",
-            timeout: Number(assertion.timeoutMs) > 0 ? Number(assertion.timeoutMs) : 120_000,
-          });
-          return String(out ?? "").includes(needle);
-        } catch (err) {
-          if (err?.code === "ENOENT" && !err?.status) return null;
-          // 命令跑了但失败：把它的输出也拿来判（有些判据允许非零退出但仍打印 verdict）
-          const out = String(err?.stdout ?? "");
-          if (out) return out.includes(needle);
-          return false;
-        }
+        const res = runProcessTreeSync("sh", ["-c", cmd], {
+          cwd: root,
+          timeoutMs: Number(assertion.timeoutMs) > 0 ? Number(assertion.timeoutMs) : 120_000,
+        });
+        if (res.error === "ENOENT" && res.status === null) return null;
+        // 超时输出不算数：避免挂起的命令在缓冲里留下半句 verdict 被误判 pass。
+        if (res.timedOut) return false;
+        if (res.error) return false;
+        if (res.status === 0) return String(res.stdout ?? "").includes(needle);
+        // 命令跑了但失败：把它的输出也拿来判（有些判据允许非零退出但仍打印 verdict）
+        const out = String(res.stdout ?? "");
+        if (out) return out.includes(needle);
+        return false;
       }
       if (typeof ev.output !== "string") return null;
       return ev.output.includes(needle);
@@ -307,4 +302,289 @@ function readInside(root, rel) {
     } catch { /* no archive dir: honest miss */ }
   }
   return null;
+}
+
+// ── Synchronous process-tree executor (self-contained: node: builtins only) ──
+const HELPER_FLAG = "--facet-process-tree-helper";
+const IS_WIN = process.platform === "win32";
+
+function pidAlive(pid) {
+  if (!Number.isFinite(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code !== "ESRCH";
+  }
+}
+
+function processTable() {
+  try {
+    return execFileSync("ps", ["-axo", "pid=,ppid="], { encoding: "utf8", timeout: 5000 });
+  } catch {
+    return "";
+  }
+}
+
+function descendantsOf(rootPid, psOut) {
+  const root = Number(rootPid);
+  if (!Number.isFinite(root) || root <= 0) return [];
+  const byParent = new Map();
+  for (const line of String(psOut ?? "").split("\n")) {
+    const m = /^\s*(\d+)\s+(\d+)\s*$/.exec(line);
+    if (!m) continue;
+    const pid = Number(m[1]);
+    const ppid = Number(m[2]);
+    if (!Number.isFinite(pid) || !Number.isFinite(ppid)) continue;
+    if (!byParent.has(ppid)) byParent.set(ppid, []);
+    byParent.get(ppid).push(pid);
+  }
+  const out = [];
+  const seen = new Set([root]);
+  const stack = [root];
+  while (stack.length) {
+    const cur = stack.pop();
+    for (const pid of byParent.get(cur) ?? []) {
+      if (seen.has(pid)) continue;
+      seen.add(pid);
+      out.push(pid);
+      stack.push(pid);
+    }
+  }
+  return out;
+}
+
+async function runHelper() {
+  let payload;
+  try {
+    payload = JSON.parse(fs.readFileSync(0, "utf8"));
+  } catch (err) {
+    process.stdout.write(JSON.stringify({ status: null, signal: null, timedOut: false, stdout: "", stderr: "", error: `bad-helper-input: ${err?.message ?? err}` }));
+    return;
+  }
+  const command = payload?.command;
+  const args = Array.isArray(payload?.args) ? payload.args : [];
+  const opts = payload?.opts ?? {};
+  const maxBuffer = Number(opts.maxBuffer) > 0 ? Number(opts.maxBuffer) : 64 * 1024 * 1024;
+  const killGraceMs = Math.max(0, Number(opts.killGraceMs ?? 1000) || 0);
+  const timeoutMs = Number(opts.timeoutMs) > 0 ? Number(opts.timeoutMs) : 0;
+  const parentPid = process.ppid;
+  const tracked = new Set();
+  let child;
+  try {
+    child = spawn(command, args, {
+      cwd: opts.cwd || undefined,
+      env: opts.env || process.env,
+      stdio: ["ignore", "pipe", "pipe"],
+      detached: !IS_WIN,
+      windowsHide: true,
+    });
+  } catch (err) {
+    process.stdout.write(JSON.stringify({ status: null, signal: null, timedOut: false, stdout: "", stderr: "", error: err?.code ?? String(err?.message ?? err) }));
+    return;
+  }
+  if (Number.isFinite(child.pid)) tracked.add(child.pid);
+
+  let stdout = "";
+  let stderr = "";
+  let outBytes = 0;
+  let childClosed = false;
+  let childCode = null;
+  let childSignal = null;
+  let triggered = null;
+  let finished = false;
+  let graceTimer = null;
+  let deadlineTimer = null;
+  let ppidTimer = null;
+  let pollTimer = null;
+  let hardTimer = null;
+
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    if (deadlineTimer) clearTimeout(deadlineTimer);
+    if (graceTimer) clearTimeout(graceTimer);
+    if (ppidTimer) clearInterval(ppidTimer);
+    if (pollTimer) clearInterval(pollTimer);
+    if (hardTimer) clearTimeout(hardTimer);
+    const timedOut = Boolean(triggered);
+    const result = {
+      status: timedOut ? null : childCode,
+      signal: timedOut ? (childSignal || "SIGKILL") : childSignal,
+      timedOut,
+      stdout,
+      stderr,
+      error: null,
+      reason: triggered || undefined,
+    };
+    try { process.stdout.write(JSON.stringify(result)); } catch { /* parent gone */ }
+    process.exit(0);
+  };
+
+  const snapshotTree = () => {
+    if (IS_WIN || !Number.isFinite(child.pid)) return;
+    for (const pid of descendantsOf(child.pid, processTable())) tracked.add(pid);
+  };
+  const signalTree = (sig) => {
+    if (IS_WIN) {
+      try { child.kill(sig); } catch { /* gone */ }
+      return;
+    }
+    if (Number.isFinite(child.pid)) {
+      try { process.kill(-child.pid, sig); } catch { /* already gone */ }
+    }
+    for (const pid of tracked) {
+      try { process.kill(pid, sig); } catch { /* already gone */ }
+    }
+  };
+  const treeDead = () => {
+    if (!childClosed) return false;
+    if (!IS_WIN && Number.isFinite(child.pid)) {
+      try {
+        process.kill(-child.pid, 0);
+        return false;
+      } catch (err) {
+        if (err?.code !== "ESRCH") return false;
+      }
+    }
+    for (const pid of tracked) if (pidAlive(pid)) return false;
+    return true;
+  };
+
+  const trigger = (reason) => {
+    if (triggered || finished) return;
+    triggered = reason;
+    // Snapshot BEFORE signalling: once the direct child dies its descendants
+    // get reparented to PID 1 and the PPID tree is lost.
+    snapshotTree();
+    signalTree("SIGTERM");
+    graceTimer = setTimeout(() => {
+      snapshotTree();
+      signalTree("SIGKILL");
+      const deadline = Date.now() + 3000;
+      pollTimer = setInterval(() => {
+        if (treeDead() || Date.now() >= deadline) {
+          // One last sweep of the group before reporting.
+          signalTree("SIGKILL");
+          finish();
+        }
+      }, 40);
+      hardTimer = setTimeout(() => { signalTree("SIGKILL"); finish(); }, 3500);
+    }, killGraceMs);
+    // The grace timer must keep the helper alive.
+    graceTimer.ref?.();
+  };
+
+  if (!IS_WIN && Number.isFinite(child.pid)) {
+    // Parent (the caller blocked in spawnSync) death detection.
+    ppidTimer = setInterval(() => {
+      if (process.ppid !== parentPid || !pidAlive(parentPid)) trigger("parent_gone");
+    }, 100);
+  }
+  for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+    process.on(sig, () => trigger(`signal:${sig}`));
+  }
+  if (timeoutMs > 0) {
+    deadlineTimer = setTimeout(() => trigger("timeout"), timeoutMs);
+  }
+
+  child.stdout?.on("data", (buf) => {
+    const chunk = Buffer.isBuffer(buf) ? buf : Buffer.from(String(buf));
+    outBytes += chunk.length;
+    if (outBytes > maxBuffer) {
+      trigger("stdout_overflow");
+      return;
+    }
+    stdout += chunk.toString("utf8");
+  });
+  child.stderr?.on("data", (buf) => {
+    stderr += Buffer.isBuffer(buf) ? buf.toString("utf8") : String(buf);
+    if (stderr.length > maxBuffer) stderr = stderr.slice(0, maxBuffer);
+  });
+  child.on("error", (err) => {
+    const code = err?.code ?? String(err?.message ?? err);
+    if (finished) return;
+    if (!triggered) {
+      finished = true;
+      if (deadlineTimer) clearTimeout(deadlineTimer);
+      if (ppidTimer) clearInterval(ppidTimer);
+      process.stdout.write(JSON.stringify({ status: null, signal: null, timedOut: false, stdout, stderr, error: code }));
+      process.exit(0);
+    }
+  });
+  child.on("close", (code, signal) => {
+    childClosed = true;
+    childCode = code;
+    childSignal = signal;
+    if (triggered) return; // forced cleanup path finishes after grace + SIGKILL
+    finish();
+  });
+}
+
+/** Spawn `command` (sync) and clean its whole tree on timeout/cancel/parent death. */
+export function runProcessTreeSync(command, args = [], opts = {}) {
+  let argv = Array.isArray(args) ? args : [];
+  let cmd = command;
+  if (Array.isArray(command)) {
+    cmd = command[0];
+    argv = command.slice(1);
+  }
+  if (typeof cmd !== "string" || !cmd) {
+    return { ok: false, status: null, signal: null, timedOut: false, stdout: "", stderr: "", error: "ENOENT" };
+  }
+  const timeoutMs = Number(opts.timeoutMs ?? opts.timeout ?? 0) > 0 ? Number(opts.timeoutMs ?? opts.timeout) : 0;
+  const maxBuffer = Number(opts.maxBuffer) > 0 ? Number(opts.maxBuffer) : 64 * 1024 * 1024;
+  const payload = {
+    command: cmd,
+    args: argv,
+    opts: {
+      cwd: opts.cwd ?? null,
+      env: opts.env ?? process.env,
+      timeoutMs,
+      killGraceMs: opts.killGraceMs ?? 1000,
+      maxBuffer,
+    },
+  };
+  const helper = path.resolve(fileURLToPath(import.meta.url));
+  const r = spawnSync(process.execPath, [helper, HELPER_FLAG], {
+    input: JSON.stringify(payload),
+    encoding: "utf8",
+    maxBuffer: maxBuffer + 4 * 1024 * 1024,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  let parsed = null;
+  try { parsed = JSON.parse(String(r.stdout ?? "")); } catch { /* fall through */ }
+  if (!parsed || typeof parsed !== "object") {
+    return {
+      ok: false,
+      status: null,
+      signal: r.signal ?? null,
+      timedOut: false,
+      stdout: "",
+      stderr: String(r.stderr ?? ""),
+      error: r.error ? (r.error.code ?? String(r.error.message ?? r.error)) : "helper_failed",
+    };
+  }
+  const status = parsed.status ?? null;
+  const timedOut = parsed.timedOut === true;
+  const error = parsed.error ?? null;
+  return {
+    ok: !error && !timedOut && status === 0,
+    status,
+    signal: parsed.signal ?? null,
+    timedOut,
+    stdout: String(parsed.stdout ?? ""),
+    stderr: String(parsed.stderr ?? ""),
+    error,
+    ...(parsed.reason ? { reason: parsed.reason } : {}),
+  };
+}
+
+if (process.argv[2] === HELPER_FLAG) {
+  runHelper().catch((err) => {
+    try {
+      process.stdout.write(JSON.stringify({ status: null, signal: null, timedOut: false, stdout: "", stderr: "", error: String(err?.message ?? err) }));
+    } catch { /* ignore */ }
+    process.exit(0);
+  });
 }

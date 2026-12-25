@@ -83,6 +83,7 @@ import { registerDashboardRoutes } from "./dashboard-routes.js";
 import { registerCapabilityRoutes } from "./capability-routes.js";
 import { registerGoalRoutes } from "./goal-routes.js";
 import { registerWorkNarrativeRoutes } from "./narrative-routes.js";
+import { registerStewardDutyRoutes } from "./steward-duty-routes.js";
 import { registerToolkitRoutes } from "./toolkit-routes.js";
 import { createBrowserBroker, registerBrowserRoutes } from "./browser-domain/broker.js";
 import { createContextStore, createEnvelopeCrypto, createSqliteContextBackend } from "./browser-domain/context-store.js";
@@ -368,6 +369,7 @@ registerDashboardRoutes(app, { resolveUser });
 registerCapabilityRoutes(app, { resolveUser });
 registerGoalRoutes(app, { resolveUser });
 registerWorkNarrativeRoutes(app, { resolveUser });
+registerStewardDutyRoutes(app, { resolveUser });
 
 // Named toolkit discovery: one pack may declare several `manifest.toolkits[]`
 // bundles; this read face lists all of them for downstream team builders.

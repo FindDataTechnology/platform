@@ -32,7 +32,8 @@
 //        [--pack packs/facet-steward-team/manifest.json] [--fixture input.json]
 //        [--work-dir dir] [--out-dir dir] [--unavailable scout,scribe]
 //        [--timeout-ms 240000] [--plan-only] [--no-write]
-//        [--no-consume-inbox] [--no-memory] [--memory-url URL] [--json]
+//        [--no-consume-inbox] [--no-memory] [--memory-url URL]
+//        [--act] [--policy path/to/act-policy.json] [--json]
 
 import fs from "node:fs";
 import path from "node:path";
@@ -62,6 +63,9 @@ const noEscalation = flag("no-escalation");
 const memoryUrl = arg("memory-url", null);
 const workDirArg = arg("work-dir", null);
 const outDirArg = arg("out-dir", null);
+// openspec: steward-watch-act — 运行门默认关闭：不传 --act 时连策略文件都不读。
+const actMode = flag("act");
+const actPolicyPath = arg("policy", process.env.STEWARD_ACT_POLICY_PATH || null);
 
 function emit(obj, code) {
   process.stdout.write(`${JSON.stringify(obj, null, 2)}\n`);
@@ -182,6 +186,8 @@ const result = await runStewardDutyRound({
   noMemory,
   memoryUrl: memoryUrl ?? undefined,
   escalation: !noEscalation,
+  act: actMode,
+  actPolicyPath,
   timeoutMs,
   env: process.env,
   repoRoot: ROOT,
@@ -213,6 +219,7 @@ if (result.stage === "done") {
     chatOk: result.chatOk,
     chatElapsedMs: result.chatElapsedMs ?? null,
     output: result.output,
+    watchAct: result.watchAct ?? null,
     memory: result.memory ?? null,
     ...(result.escalationDelivery ? { escalationDelivery: result.escalationDelivery } : {}),
     report: result.report,

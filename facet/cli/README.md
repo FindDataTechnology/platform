@@ -162,3 +162,10 @@ WorkBuddy 5.9.3 的用户级 mcp.json 加载器暂不消费 `oauth` 块（客户
 ## 隐私
 
 CLI 只读谦面的公开市场接口（与注册处拉取技能正文用的是同一条匿名路由），不发送任何本地数据。
+## 本地看板（facet board，可选构建）
+
+发布包默认只带核心 CLI（`dist/facet.js`，解包 < 4 MiB），不含平台看板服务端与 SPA。发布形态下 `facet board` 会明确报缺 `dist/board/index.js`，不会假装启动。需要本地调试看板时显式开启：
+
+```bash
+FACET_BUILD_BOARD=1 node scripts/build-facet-cli.mjs   # 额外产出 dist/board/index.js 与 dist/board/web/
+```

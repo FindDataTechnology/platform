@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>主理人值守台</title>
+<style>
+  :root {
+    --bg: #0b1220;
+    --panel: #121c2c;
+    --panel-2: #0f1826;
+    --line: #223347;
+    --text: #e9f0f7;
+    --dim: #94a9bd;
+    --accent: #45c7b5;
+    --accent-soft: #163b3a;
+    --ok: #4ade80;
+    --warn: #fbbf24;
+    --bad: #fb7185;
+    --unknown: #94a3b8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 22px;
+    background: radial-gradient(1200px 500px at 12% -10%, #16324a 0%, transparent 55%), var(--bg);
+    color: var(--text);
+    font: 14px/1.55 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  header { border-bottom: 1px solid var(--line); padding-bottom: 16px; margin-bottom: 16px; }
+  .eyebrow { color: var(--accent); font-size: 11px; letter-spacing: 1.6px; font-weight: 700; text-transform: uppercase; }
+  h1 { margin: 4px 0 4px; font-size: 25px; letter-spacing: .5px; }
+  .sub { margin: 0 0 10px; color: var(--dim); }
+  .badges { display: flex; flex-wrap: wrap; gap: 7px; }
+  .badge { border: 1px solid var(--line); background: var(--panel-2); color: var(--dim); border-radius: 999px; padding: 2px 10px; font-size: 12px; }
+  .banner { border: 1px solid var(--line); background: var(--panel); border-radius: 9px; padding: 9px 12px; color: var(--dim); font-size: 13px; margin-bottom: 14px; }
+  .banner.err { border-color: rgba(251,113,133,.5); color: #fecdd3; background: rgba(251,113,133,.08); }
+  .banner.ok { display: none; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; min-height: 96px; }
+  .kpi .label { color: var(--dim); font-size: 12px; }
+  .kpi .value { font-size: 23px; font-weight: 700; letter-spacing: .3px; margin: 3px 0 2px; }
+  .kpi .meta { color: var(--dim); font-size: 12px; }
+  .st-healthy { color: var(--ok); } .st-issue { color: var(--bad); } .st-unknown { color: var(--unknown); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 13px 15px; margin-bottom: 14px; }
+  .panel h2 { margin: 0 0 10px; font-size: 14px; color: var(--dim); font-weight: 600; letter-spacing: .4px; }
+  .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .panel-head span { color: var(--dim); font-size: 12px; }
+  .summary { font-size: 15px; margin-bottom: 8px; color: var(--text); }
+  .kv { display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 6px 0; }
+  .chip { border: 1px solid var(--line); border-radius: 6px; padding: 1px 8px; color: var(--dim); font-size: 12px; }
+  .chip b { color: var(--text); font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; }
+  .list { margin: 0; padding: 0; list-style: none; }
+  .list li { border-top: 1px solid var(--line); padding: 8px 0; }
+  .list li:first-child { border-top: 0; padding-top: 2px; }
+  .list .title { font-weight: 600; }
+  .list .meta { color: var(--dim); font-size: 12px; margin-top: 2px; }
+  .empty { color: var(--dim); font-size: 13px; padding: 4px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; color: var(--dim); font-weight: 600; border-bottom: 1px solid var(--line); padding: 6px 6px; white-space: nowrap; }
+  td { border-bottom: 1px solid rgba(34,51,71,.65); padding: 6px 6px; vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  td.sum { max-width: 420px; color: var(--dim); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--dim); }
+  .changes { margin: 6px 0 0; padding-left: 18px; color: var(--dim); font-size: 12.5px; }
+  footer { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; color: var(--dim); font-size: 12px; }
+  button { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--line); border-radius: 7px; padding: 5px 12px; font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  @media (max-width: 620px) { body { padding: 12px; } h1 { font-size: 21px; } .summary { font-size: 14px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">FACET · 主理人团队</div>
+    <h1>主理人值守台</h1>
+    <p class="sub">Tide/Facet 30 分钟只读值守：报告、升级、调度卡与记忆闭环一屏核对。</p>
+    <div class="badges">
+      <span class="badge">每 30 分钟 · Asia/Shanghai :00/:30</span>
+      <span class="badge">facet work · steward-duty</span>
+      <span class="badge">只读值守 · 不自动修复</span>
+      <span class="badge">升级 → 主理人收件箱</span>
+    </div>
+  </header>
+
+  <div id="banner" class="banner">正在读取值守数据…</div>
+
+  <section class="kpis">
+    <div class="kpi">
+      <div class="label">最近判词</div>
+      <div class="value st-unknown" id="kpi-status">—</div>
+      <div class="meta" id="kpi-status-meta">等待报告</div>
+    </div>
+    <div class="kpi">
+      <div class="label">最近值守</div>
+      <div class="value" id="kpi-time" style="font-size:17px">—</div>
+      <div class="meta" id="kpi-age">—</div>
+    </div>
+    <div class="kpi">
+      <div class="label">近 24h 轮次 / 累计</div>
+      <div class="value" id="kpi-rounds">—</div>
+      <div class="meta" id="kpi-rounds-meta">健康 / 问题 / 未知</div>
+    </div>
+    <div class="kpi">
+      <div class="label">待处理升级</div>
+      <div class="value" id="kpi-escalations">—</div>
+      <div class="meta" id="kpi-escalations-meta">主理人收件箱</div>
+    </div>
+    <div class="kpi">
+      <div class="label">30 分钟调度卡</div>
+      <div class="value" id="kpi-card" style="font-size:18px">—</div>
+      <div class="meta" id="kpi-card-meta">共享 facet work 账本</div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>最近一轮</h2><span id="latest-time"></span></div>
+    <div class="summary" id="latest-summary">—</div>
+    <div class="kv" id="latest-meta"></div>
+    <ul class="changes" id="latest-changes"></ul>
+  </section>
+
+  <div class="grid2">
+    <section class="panel">
+      <h2>待处理升级（主理人收件箱）</h2>
+      <ul class="list" id="escalations"></ul>
+    </section>
+    <section class="panel">
+      <h2>记忆与执行</h2>
+      <ul class="list" id="memory"></ul>
+    </section>
+  </div>
+
+  <section class="panel">
+    <h2>最近值守轮次</h2>
+    <table>
+      <thead><tr><th>时间</th><th>判词</th><th>岗位</th><th>摘要</th><th>报告</th></tr></thead>
+      <tbody id="recent"></tbody>
+    </table>
+  </section>
+
+  <footer>
+    <span id="footer-meta">只读视图 · 数据来自值守报告、共享 work 账本与主理人收件箱</span>
+    <span><button id="refresh" type="button">刷新</button></span>
+  </footer>
+</div>
+<script>
+(function () {
+  var STATUS_LABEL = { healthy: "健康", issue: "有问题", unknown: "未知" };
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function fmtTime(v) {
+    if (!v) return "—";
+    var d = new Date(v);
+    if (isNaN(d.getTime())) return String(v);
+    try {
+      return new Intl.DateTimeFormat("zh-CN", {
+        timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+      }).format(d);
+    } catch (e) { return d.toLocaleString(); }
+  }
+  function fmtAge(ms) {
+    if (ms == null || !isFinite(ms)) return "—";
+    var s = Math.max(0, Math.round(ms / 1000));
+    if (s < 60) return s + " 秒前";
+    var m = Math.round(s / 60);
+    if (m < 60) return m + " 分钟前";
+    var h = Math.round(m / 60);
+    if (h < 48) return h + " 小时前";
+    return Math.round(h / 24) + " 天前";
+  }
+  function setText(id, v) { $(id).textContent = v == null ? "—" : String(v); }
+  function chip(label, value) { return '<span class="chip">' + esc(label) + ' <b>' + esc(value) + '</b></span>'; }
+  function statusClass(s) { return "st-" + (s === "healthy" || s === "issue" ? s : "unknown"); }
+  function statusText(s) { return STATUS_LABEL[s] || "未知"; }
+
+  function render(data) {
+    var latest = data.latest || null;
+    var counts = data.counts || {};
+    var status = latest && latest.status ? latest.status : "unknown";
+    $("kpi-status").className = "value " + statusClass(status);
+    setText("kpi-status", latest ? statusText(status) : "暂无报告");
+    setText("kpi-status-meta", latest
+      ? (latest.validated === true ? "契约通过" : "契约未通过") + (data.stale ? " · 报告已过期" : " · 报告新鲜")
+      : "等待第一轮值守");
+
+    setText("kpi-time", latest ? fmtTime(latest.runAt) : "—");
+    setText("kpi-age", data.stale && latest ? "已超过 2 小时未更新" : fmtAge(data.latestAgeMs));
+
+    setText("kpi-rounds", (counts.last24h != null ? counts.last24h : "—") + " / " + (counts.total != null ? counts.total : "—"));
+    setText("kpi-rounds-meta", "健康 " + (counts.healthy || 0) + " · 问题 " + (counts.issue || 0) + " · 未知 " + (counts.unknown || 0));
+
+    var live = data.escalations && data.escalations.live ? data.escalations.live : null;
+    var openCount = data.escalations && data.escalations.open != null ? data.escalations.open : 0;
+    $("kpi-escalations").className = "value " + (openCount > 0 ? "st-issue" : "st-healthy");
+    setText("kpi-escalations", openCount);
+    setText("kpi-escalations-meta", live && live.ok === false ? "收件箱读取失败" : "主理人收件箱 · 已投递 " + ((data.escalations && data.escalations.deliveredCount) || 0));
+
+    var wc = data.workCard || null;
+    var card = wc && wc.card ? wc.card : null;
+    $("kpi-card").className = "value " + (card && card.paused ? "st-unknown" : (card && card.state === "pending" ? "st-healthy" : ""));
+    setText("kpi-card", card ? (card.state || "未知") + (card.paused ? " · 已暂停" : "") : (wc && wc.skipped ? "未配置" : "未声明"));
+    setText("kpi-card-meta", card ? "下次 " + fmtTime(card.nextAt) : (wc && wc.error ? "读取失败" : "共享 facet work 账本"));
+
+    if (latest) {
+      setText("latest-time", fmtTime(latest.runAt));
+      setText("latest-summary", latest.summary || "（本轮没有 summary）");
+      var meta = [];
+      if (latest.duty) meta.push(chip("值守", latest.duty));
+      if (latest.assignee) meta.push(chip("岗位", (latest.assignee.name || latest.assignee.id || "—") + " (" + (latest.assignee.id || "—") + ")"));
+      if (latest.harness) meta.push(chip("harness", latest.harness));
+      meta.push(chip("证据", latest.evidenceCount || 0));
+      if (latest.file) meta.push(chip("报告", latest.file));
+      $("latest-meta").innerHTML = meta.join("");
+      var changes = Array.isArray(latest.changes) ? latest.changes : [];
+      $("latest-changes").innerHTML = changes.slice(0, 8).map(function (c) {
+        var t = typeof c === "string" ? c : JSON.stringify(c);
+        return "<li>" + esc(t.length > 220 ? t.slice(0, 220) + "…" : t) + "</li>";
+      }).join("");
+    } else {
+      setText("latest-time", "");
+      setText("latest-summary", "尚未发现 steward-duty-report/1 报告。值守卡首次运行后这里会出现真实判词。");
+      $("latest-meta").innerHTML = "";
+      $("latest-changes").innerHTML = "";
+    }
+
+    var escList = [];
+    if (live && live.ok !== false && Array.isArray(live.messages)) {
+      escList = live.messages.map(function (m) {
+        return '<li><div class="title">' + esc(m.title || m.id) + '</div><div class="meta">'
+          + esc((m.state || "open") + " · " + (m.priority || "normal") + " · 重复 " + (m.occurrences || 1) + " 次")
+          + (m.lastSeenAt ? " · " + esc(fmtTime(m.lastSeenAt)) : "")
+          + (m.from ? " · 来自 " + esc(m.from) : "") + '</div></li>';
+      });
+    } else if (data.escalations && Array.isArray(data.escalations.recent) && data.escalations.recent.length) {
+      escList = data.escalations.recent.map(function (e) {
+        return '<li><div class="title">' + esc(e.reason || "值守升级") + '</div><div class="meta">'
+          + esc((e.duty || "duty") + " · " + (e.state || "open") + " · 重复 " + (e.occurrences || 1) + " 次 · " + fmtTime(e.deliveredAt))
+          + '</div></li>';
+      });
+      escList.unshift('<li class="empty">收件箱实时读取不可用，以下为报告里的投递记录' + (live && live.error ? "（" + esc(live.error) + "）" : "") + '</li>');
+    } else {
+      escList = ['<li class="empty">' + (live && live.ok === false ? "收件箱读取失败：" + esc(live.error || "未知错误") : "当前没有待处理升级。") + '</li>'];
+    }
+    $("escalations").innerHTML = escList.join("");
+
+    var memRows = [];
+    var mem = latest && latest.memory ? latest.memory : null;
+    if (mem) {
+      memRows.push('<li><div class="title">' + (mem.wired ? "轮前 recall 已接线" : "轮前 recall 未接线") + '</div><div class="meta">'
+        + (mem.role ? "岗位 " + esc(mem.role) + " · " : "")
+        + (mem.recalled ? "召回记忆 " + esc(mem.recalled.memories) + " 条 / 知库 " + esc(mem.recalled.knowledge) + " 条" : "无召回统计")
+        + (mem.reason ? " · " + esc(mem.reason) : "") + '</div></li>');
+      memRows.push('<li><div class="title">轮后写回：' + (mem.written ? "已写永忆页" : "未写回") + '</div>'
+        + '<div class="meta">只有 validated 且 status∈{healthy,issue} 的报告才写回；unknown 永不归档。</div></li>');
+    } else {
+      memRows.push('<li class="empty">最近报告没有 memory 元数据（旧报告或记忆桥未接线）。</li>');
+    }
+    if (card) {
+      memRows.push('<li><div class="title">调度卡 ' + esc(card.id || "—") + '</div><div class="meta">'
+        + esc((card.state || "—") + (card.lastRunState ? " · 上次运行 " + card.lastRunState : "") + " · 已运行 " + (card.runs == null ? "—" : card.runs) + " 次"
+        + (card.lastRunAt ? " · 上次 " + fmtTime(card.lastRunAt) : "")) + '</div></li>');
+    }
+    $("memory").innerHTML = memRows.join("");
+
+    var recent = Array.isArray(data.recent) ? data.recent : [];
+    $("recent").innerHTML = recent.length ? recent.map(function (r) {
+      var st = r.status || "unknown";
+      var sum = r.summary || "—";
+      return '<tr>'
+        + '<td>' + esc(fmtTime(r.runAt)) + '</td>'
+        + '<td class="' + statusClass(st) + '">' + esc(statusText(st)) + (r.validated === true ? "" : " (未验证)") + '</td>'
+        + '<td>' + esc((r.assignee && (r.assignee.id || r.assignee.name)) || "—") + '</td>'
+        + '<td class="sum" title="' + esc(sum) + '">' + esc(sum.length > 120 ? sum.slice(0, 120) + "…" : sum) + '</td>'
+        + '<td class="mono">' + esc(r.file || "—") + '</td>'
+        + '</tr>';
+    }).join("") : '<tr><td colspan="5" class="empty">暂无值守报告。</td></tr>';
+
+    setText("footer-meta", "只读视图 · 生成于 " + fmtTime(data.generatedAt) + " · 每 30 秒自动刷新");
+  }
+
+  var loading = false;
+  function load() {
+    if (loading) return;
+    loading = true;
+    var banner = $("banner");
+    banner.className = "banner";
+    banner.textContent = "正在读取值守数据…";
+    fetch("/api/steward-duty/overview?limit=12", { cache: "no-store" })
+      .then(function (res) {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        if (!data || data.ok !== true) throw new Error((data && (data.message || data.error)) || "接口返回错误");
+        render(data);
+        banner.className = "banner ok";
+      })
+      .catch(function (err) {
+        banner.className = "banner err";
+        banner.textContent = "读取值守数据失败：" + (err && err.message ? err.message : String(err)) + "。页面保持诚实未知态，不会伪造健康读数。";
+      })
+      .finally(function () { loading = false; });
+  }
+
+  $("refresh").addEventListener("click", load);
+  load();
+  setInterval(load, 30000);
+})();
+</script>
+</body>
+</html>

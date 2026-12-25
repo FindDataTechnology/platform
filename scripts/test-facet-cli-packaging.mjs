@@ -84,12 +84,6 @@ test("tarball ships every asset the bundle reads beside itself", () => {
     "dist/schemas/capability-listing-1.schema.json",
     "dist/schemas/run-card-1.schema.json",
     "dist/schemas/evidence-bundle-1.schema.json",
-    // facet-core-package: the board host entry + the import-time assets its
-    // inlined lib/* modules resolve beside themselves (dist/board/, not dist/).
-    "dist/board/index.js",
-    "dist/board/harness-catalog.json",
-    "dist/board/runtime-profiles.json",
-    "dist/board/builtin-capabilities.json",
   ];
   for (const rel of expected) {
     assert.ok(existsSync(path.join(root, rel)), `tarball is missing ${rel}`);
@@ -100,6 +94,13 @@ test("tarball ships every asset the bundle reads beside itself", () => {
   const listing = execFileSync("tar", ["-tzf", tgzPath], { encoding: "utf8" });
   assert.ok(!/^package\/node_modules\//m.test(listing), "tarball must not ship node_modules");
   assert.ok(!existsSync(path.join(root, "lib")), "tarball must not ship the repo lib/ it cannot reach");
+  // facet-pack-slim-no-board: the default package carries core only — no board
+  // host bundle, no platform SPA, and the unpacked dist stays under 4 MiB.
+  if (process.env.FACET_BUILD_BOARD !== "1") {
+    assert.ok(!existsSync(path.join(root, "dist", "board")), "default tarball must not ship dist/board");
+    const distKb = Number(execFileSync("du", ["-sk", path.join(root, "dist")], { encoding: "utf8" }).split(/\s+/)[0]);
+    assert.ok(distKb <= 4096, `unpacked dist is ${distKb} KiB (> 4096 KiB): board assets leaked back in`);
+  }
 });
 
 test("packed tarball runs `facet version` from a clean HOME", () => {
@@ -109,6 +110,7 @@ test("packed tarball runs `facet version` from a clean HOME", () => {
   assert.equal(run.stdout.trim(), pkg.version, "shipped CLI must print the packaged version");
 });
 
+if (process.env.FACET_BUILD_BOARD === "1") {
 test("packed tarball boots the board host (GET /api/tide/tasks 200)", async () => {
   // facet-core-package: the second entry must start from the INSTALLED tree —
   // the point of shipping it is that `facet board` works on a clean machine.
@@ -149,6 +151,13 @@ test("packed tarball boots the board host (GET /api/tide/tasks 200)", async () =
   assert.equal(code, 0, `shipped board did not boot:\n${out}`);
   assert.match(out, /STATUS 200/);
 });
+} else {
+  test("packed tarball without board resources: facet board reports the prerequisite honestly", () => {
+    const run = runShipped(entry, ["board", "--port", "39999"]);
+    assert.notEqual(run.status, 0, "facet board must not pretend to start without dist/board/index.js");
+    assert.match(`${run.stdout}${run.stderr}`, /dist\/board\/index\.js|带 board 资源的完整包/);
+  });
+}
 
 test("packed tarball resolves run-card's schemas (no ENOENT before the network)", () => {
   // `publish --listing` validates through run-card, whose loadSchema reads

@@ -137,6 +137,11 @@
               "id": "watch.escalate",
               "name": "值守升级与裁决",
               "description": "接收值守升级、组织拍板并做最终汇报"
+            },
+            {
+              "id": "watch.act",
+              "name": "受控最小修复",
+              "description": "在 act 策略与 --act 双重开关下执行白名单 tide 子命令（默认 advise 只读）"
             }
           ]
         }
@@ -738,7 +743,7 @@
     {
       "name": "steward-duty",
       "description": "主理人团队值守 runbook：只读观察、结构化汇报、异常诊断、升级边界与输出形状。",
-      "content": "# 主理人团队值守\n\n值守是能力而不是岗位。任何岗位只要持有对应的值守能力，都可以承接值守任务；但只读执行、诊断、升级、记录各有边界。\n\n## 能力档位\n- watch.observe：只读采集状态与证据，不改任何状态。\n- watch.report：把采集结果整理成可核对的结构化摘要。\n- watch.diagnose：对异常做根因分析并给出 2–6 个带证据的选项。\n- watch.record：把结论、决定与经验归档进团队记忆。\n- watch.escalate：主理人接收升级、组织拍板与最终汇报。\n\n## 硬约束\n1. 默认只读：不改文件、不写台账、不执行 SQL、不 git merge、不杀进程、不跳过 gate。\n2. 读不到、命令失败或证据不足时，status 必须是 unknown，不得写成 healthy 或猜测原因。\n3. 证据必须来自真实命令输出，写出命令与关键结果片段；不要只写自然语言结论。\n4. 同一未变化的问题不要重复刷屏；只报告变化、新增问题或需要拍板的事项。\n5. 需要写操作、修复动作或越权决定时，停止并向主理人（steward）升级，不要自行执行。\n\n## 输出形状\n返回 JSON：status 为 healthy / issue / unknown 之一，附 summary、evidence 数组、changes 数组、escalate（没有则为 null）与 needsUserDecision 布尔值。"
+      "content": "# 主理人团队值守\n\n值守是能力而不是岗位。任何岗位只要持有对应的值守能力，都可以承接值守任务；但只读执行、诊断、升级、记录各有边界。\n\n## 能力档位\n- watch.observe：只读采集状态与证据，不改任何状态。\n- watch.report：把采集结果整理成可核对的结构化摘要。\n- watch.diagnose：对异常做根因分析并给出 2–6 个带证据的选项。\n- watch.record：把结论、决定与经验归档进团队记忆。\n- watch.escalate：主理人接收升级、组织拍板与最终汇报。\n- watch.act：仅 steward 持有；默认 advise 只读，只有主理人显式写策略（mode:act + allowedActions）且本轮传 --act 时，才执行闭合目录内的 tide 最小修复。\n\n## 硬约束\n1. 默认只读：不改文件、不写台账、不执行 SQL、不 git merge、不杀进程、不跳过 gate。\n2. 读不到、命令失败或证据不足时，status 必须是 unknown，不得写成 healthy 或猜测原因。\n3. 证据必须来自真实命令输出，写出命令与关键结果片段；不要只写自然语言结论。\n4. 同一未变化的问题不要重复刷屏；只报告变化、新增问题或需要拍板的事项。\n5. 默认只读：需要写操作、修复动作或越权决定时，停止并向主理人（steward）升级，不要自行执行；仅 steward 持 watch.act，且必须策略 mode:act + 本轮显式 --act 才可执行白名单 tide 子命令。\n\n## 输出形状\n返回 JSON：status 为 healthy / issue / unknown 之一，附 summary、evidence 数组、changes 数组、escalate（没有则为 null）与 needsUserDecision 布尔值。"
     }
   ]
 }

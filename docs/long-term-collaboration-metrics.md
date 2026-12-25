@@ -1,0 +1,192 @@
+# 长期协作层监控指标（Long-Term Collaboration Metrics）
+
+> 版本：`metricSchemaVersion: 1`（2026-12-26）  
+> 机器可读目录：`docs/long-term-collaboration-metrics.yaml`（`schema: collab-metric-catalog/v1`）  
+> 对应蓝图：`product-blueprints/long-term-collaboration.yaml`
+
+## 1. 定位与原则
+
+这套指标服务于 FACET「AI native、Multi-agent、Multi-harness、以天/月为单位」的长期协作层，
+不是单次任务的运营日报。它要回答三个问题：
+
+1. **协作有没有变连续**：换会话、换 harness、隔几天回来，能否不丢目标、决策、标准与证据地接着做。
+2. **长期资产有没有变厚**：标准是否版本化并被正确引用，里程碑/决策是否按权限沉淀进永忆
+   （fd-memory）与文档库，而不是散落在日志和模型上下文里。
+3. **每次改版或企业适配有没有真的变好**：按**世代（generation）**与**企业交互 profile**切分后，
+   核心指标是否改善、护栏是否回退。
+
+硬性原则：
+
+- **先定义，后埋点；没有数据就记 `null`**。任何指标不得用 0、估算值或模型自述填充缺失数据。
+- **同一口径跨世代、跨企业可比**。指标定义、窗口、分子分母与数据源进入目录并版本化；
+  口径变化必须提升 `metricSchemaVersion`，不能悄悄改公式后和历史对比。
+- **人机同源**。看板指标与智能体上下文包使用同一份叙事/决策/标准/记忆事件，不从展示层反推。
+- **企业差异是一等维度**。`profileId/profileVersion`、`tenantId` 是快照必填维度；不允许把企业
+  特定逻辑写进指标公式。跨租户汇总只在显式授权与脱敏口径下提供。
+- **护栏优先于增长**。跨租户泄露、未批准标准生效等护栏指标一旦越线，本轮迭代判定为失败，
+  无论北极星指标是否上升。
+- **北极星指标**：`north_star_continuation_success_rate`（长期任务接力成功率）。它衡量的是
+  换会话/换 harness/隔一段时间后，智能体能否凭同一套上下文继续有效推进，而不是重问背景。
+
+## 2. 必填维度
+
+所有指标快照必须携带以下维度；缺任一必填维度视为无效快照（`metric_snapshot_completeness` 记失败）。
+
+| 维度 | 示例 | 说明 |
+| --- | --- | --- |
+| `metricSchemaVersion` | `1` | 指标目录/口径版本；公式或维度变化时递增 |
+| `generation` | `g1`、`g2`、`2026-12-26.1` | 世代标识；每次蓝图/交互层改版或发布递增 |
+| `blueprintVersion` | `long-term-collaboration@1` | 对应产品蓝图版本 |
+| `gitSha` | `5f68a14752c9` | 代码版本；无发布 tag 时作为最低追踪粒度 |
+| `profileId` / `profileVersion` | `ops-concise@3` | 企业/角色交互 profile；系统默认也需有显式 id |
+| `tenantId` | `default`、`acme` | 企业/租户隔离键；如外露需脱敏或伪匿名 |
+| `harness` | `doubao-acp`、`doubao-cdp`、`all` | 执行 harness；跨 harness 接力指标按此切分 |
+| `role` | `r-agent`、`r-owner`、`all` | 协作角色 |
+| `windowStart` / `windowEnd` | ISO-8601 UTC | 统计窗口；默认日快照 + 14 天滚动健康窗 |
+
+`cohortKey` 由上述维度确定性哈希得到，用于快照去重与对比；`tenantId` 不同不得合并成同一 cohort。
+
+## 3. 指标目录
+
+状态说明：`available` 可从现有表直接计算；`partial` 有部分数据但缺少自动投影/上下文访问日志；
+`planned` 需随对应故事补齐埋点。**状态不是 0 值**，未埋点时为 `null` 并在快照中保留定义。
+
+### 3.1 连续性与新鲜度（Freshness & Continuity）
+
+| 指标 ID | 定义 / 分子分母 | 窗口 | 数据源 | 状态 |
+| --- | --- | --- | --- | --- |
+| `north_star_continuation_success_rate` | 成功接力次数 ÷ 合格接力机会数。成功 = 新会话/harness 加载 context pack 后，在不重复询问已有目标/决策/标准的前提下产生至少一条有效进展事件或完成交接，且引用可回溯 | 滚动 14 天 | context pack 访问日志、Goal/Facet work 进展事件、抽检 | planned |
+| `narrative_projection_lag_p95_seconds` | p95(`event.created_at − event.occurred_at`)；自动投影后还记录 tick 级 lag | 24 小时 | `work_narrative_events`、projection_run | partial |
+| `stale_narrative_ratio` | 超过新鲜度 SLO（默认 5 分钟，可按 profile 配置）仍未投影最新源变化的活跃叙事 ÷ 活跃叙事总数 | 窗口结束快照 | 各投影器 source watermark、`work_narratives` | planned |
+| `auto_projection_coverage_rate` | 由常驻自动投影产生的事件数 ÷ 全部投影事件数 | 24 小时 | projection_run、`work_narrative_events.source` | planned |
+| `context_pack_load_rate` | 成功加载 context pack 的合格智能体会话 ÷ 全部合格智能体会话 | 24 小时 | context pack 访问日志、work session | planned |
+| `context_budget_compliance_rate` | 裁剪后不超过配置 token 预算的 context pack 数 ÷ 全部 context pack 请求数 | 24 小时 | context pack 访问日志 | planned |
+
+### 3.2 记忆与知识（Memory & Knowledge）
+
+| 指标 ID | 定义 / 分子分母 | 窗口 | 数据源 | 状态 |
+| --- | --- | --- | --- | --- |
+| `memory_writeback_coverage_rate` | 已成功回写永忆（fd-memory）或文档库的合格 digest/决策数 ÷ 全部合格 digest/决策数 | 7 天 | `work_narrative_digests`、writeback 日志、永忆/文档库回执 | planned |
+| `memory_reuse_rate` | 至少引用 1 条永忆/知识库条目的 context pack 数 ÷ 全部已加载 context pack 数 | 14 天 | context pack 引用、记忆/知识检索日志 | planned |
+| `knowledge_citation_valid_rate` | 抽检中可解析、权限合法且未失效的引用数 ÷ 抽检引用总数 | 7 天 | 引用解析探针、永忆/文档库 | planned |
+| `memory_writeback_failure_rate` | 回写失败 job 数 ÷ 回写 job 总数 | 24 小时 | writeback 日志 | planned |
+
+### 3.3 决策与审批（Decisions）
+
+| 指标 ID | 定义 / 分子分母 | 窗口 | 数据源 | 状态 |
+| --- | --- | --- | --- | --- |
+| `attention_queue_pending_count` | 窗口结束时处于 pending 的 attention item 数 | 窗口结束快照 | attention queue、`agent_messages` 关联 | planned |
+| `pending_decision_age_p95_hours` | p95(`windowEnd − item.createdAt`)，仅 pending 项 | 窗口结束快照 | attention queue | planned |
+| `decision_latency_p95_hours` | p95(`decidedAt − createdAt`)，仅窗口内已决策项 | 7 天 | attention queue、决策事件 | planned |
+| `overdue_decision_rate` | 超过 deadline 的 pending 项 ÷ pending 项总数 | 窗口结束快照 | attention queue、交互 profile SLA | planned |
+| `decision_closeout_rate` | 已同时写入叙事事件、智语话题与 `agent_messages` 关联记录的决策数 ÷ 窗口内已决策项数 | 7 天 | 叙事事件、智语 outbox、`agent_messages` | planned |
+
+### 3.4 标准与治理（Standards & Governance）
+
+| 指标 ID | 定义 / 分子分母 | 窗口 | 数据源 | 状态 |
+| --- | --- | --- | --- | --- |
+| `standards_catalog_coverage_rate` | 已编目且有 owner、版本/哈希、适用范围的生效标准数 ÷ 发现的适用标准总数 | 窗口结束快照 | standards catalog、repo 扫描 | planned |
+| `standard_reference_resolution_rate` | 能解析到生效版本的叙事/上下文标准引用数 ÷ 全部标准引用数 | 24 小时 | `work_narrative_events`、context pack、standards catalog | planned |
+| `standard_drift_count` | 指向被取代/未批准版本的标准引用数（越低越好，目标 0） | 窗口结束快照 | standards catalog、引用扫描 | planned |
+| `standard_revision_lead_time_p95_hours` | p95(`approvedAt − proposedAt`)，窗口内已批准修订 | 30 天 | standards revision 生命周期事件 | planned |
+
+### 3.5 自迭代与交付（Self-Iteration）
+
+| 指标 ID | 定义 / 分子分母 | 窗口 | 数据源 | 状态 |
+| --- | --- | --- | --- | --- |
+| `goal_round_verified_rate` | 以 verified（含真实证据）收口的 Goal Loop 轮次 ÷ 已关闭轮次 | 14 天 | Goal Loop rounds/events、verify bundle | partial |
+| `change_verified_rate` | 通过验证并留下证据链的 change/故事数 ÷ 已关闭 change/故事数 | 14 天 | `tide.changes`、verify bundle、蓝图故事状态 | partial |
+| `iteration_rework_rate` | 验证后被退回/重开/拒绝的迭代数 ÷ 已验证迭代数 | 14 天 | change 阶段事件、审核/验收记录 | partial |
+| `time_to_verified_p95_hours` | p95(`verifiedAt − createdAt`)，窗口内达到 verified 的对象 | 14 天 | Goal/change/work 时间戳 | partial |
+| `human_intervention_rate` | 需要人工解阻或拍板才能关闭的轮次数 ÷ 已关闭轮次数 | 14 天 | Goal/change 事件、attention queue、fleet 升级 | planned |
+| `cost_per_verified_change_tokens` | 已验证 change 消耗的 token 总数 ÷ 已验证 change 数；无 token 账本时记 `null` | 14 天 | 词元账本、verify 记录 | planned |
+| `iteration_regression_rate` | 出现护栏或主指标回退的世代/企业对比次数 ÷ 全部对比次数 | 30 天 | 快照对比结果 | planned |
+
+### 3.6 信息体验与噪音（Experience & Noise）
+
+| 指标 ID | 定义 / 分子分母 | 窗口 | 数据源 | 状态 |
+| --- | --- | --- | --- | --- |
+| `unread_age_p95_hours` | p95(`windowEnd − 最旧未读事件 occurredAt`)，按活跃读者/叙事 | 窗口结束快照 | `work_narrative_reads`、`work_narrative_events` | available |
+| `notification_ack_rate` | 被打开/标记已读的通知数 ÷ 已送达通知数 | 7 天 | 智语话题/通知中心回执 | planned |
+| `notification_ack_latency_p50_minutes` | 中位数(`ackedAt − deliveredAt`)；仅已确认通知 | 7 天 | 通知回执 | planned |
+| `noise_ratio` | 被静音/标记无用或超出 profile 节奏的推送数 ÷ 已送达推送数；需显式反馈机制 | 14 天 | 通知反馈事件 | planned |
+| `profile_adoption_rate` | 使用显式非默认 profile 的活跃视图/会话数 ÷ 全部活跃视图/会话数 | 14 天 | 看板/上下文访问日志、profile 审计 | planned |
+
+### 3.7 护栏指标（Guardrails）
+
+| 指标 ID | 目标 | 数据源 | 状态 |
+| --- | --- | --- | --- |
+| `cross_tenant_leak_incidents` | 必须为 0；出现即阻断发布/迭代 | 权限测试、审计日志 | planned |
+| `unapproved_standard_effective_count` | 必须为 0；未批准修订不得出现在生效上下文 | standards catalog、context pack 测试 | planned |
+| `metric_snapshot_completeness` | 必填维度齐全且已定义指标均有值或显式 `null` 的快照数 ÷ 全部快照数 | 快照校验器 | planned |
+| `projection_error_budget_minutes` | 每 24 小时自动投影不可用或持续失败累计分钟数；超过 profile 配置阈值告警 | projection_run | planned |
+
+## 4. 世代与企业 profile 对比
+
+### 4.1 快照
+
+- 每个窗口产出 append-only 快照：`metricSchemaVersion`、全部必填维度、指标 `value`（数值或 `null`）、
+  `definitionVersion`、`computedAt`、`sourceCounts`（分子/分母/样本量）与 `dataQuality`。
+- 建议 PG 表：`collab_metric_snapshots`（唯一键 = `cohortKey + windowStart + windowEnd + metricId`），
+  同窗口重复计算必须 upsert 幂等；历史窗口只追加新版本，不覆盖跨 `metricSchemaVersion` 的旧值。
+- 每个快照必须能回答“这个数怎么来的”：返回分子、分母、窗口与数据源计数。
+
+### 4.2 对比模式
+
+- **世代对比**：同 `tenantId + profileId + windowSize` 下比较 `generation` / `gitSha` / `blueprintVersion`，
+  用于判断改版是否提升接力连续性、决策效率与标准遵从。
+- **企业 profile 对比**：同 `generation + tenantId` 下比较不同 `profileId/profileVersion` 的体验与噪音指标，
+  用于验证企业交互模式差异是否合理；跨租户的原始值不可互读，只能比较授权后的聚合/脱敏结果。
+- **改版前后对比**：同一 cohort 相邻两个窗口的滚动值对比，避免单日波动误判。
+
+### 4.3 回归判定（初值，需基线校准）
+
+- 护栏越线（`cross_tenant_leak_incidents > 0`、`unapproved_standard_effective_count > 0`、
+  `metric_snapshot_completeness < 1`）→ 立即判定本轮迭代失败，阻断发布。
+- 北极星 `north_star_continuation_success_rate` 相对基线下降超过 **5 个百分点**且连续 2 个窗口成立
+  → 标记回退，要求解释与修复。
+- `narrative_projection_lag_p95_seconds` 超过 profile 新鲜度 SLO 的 2 倍，或 `stale_narrative_ratio`
+  超过 5%，或 `overdue_decision_rate` 超过 10% → 标记体验回退。
+- 样本量小于最小阈值（初值 30 个合格样本）时只展示趋势与 `n`，不做显著性/回退判定；分母为 0 时值为 `null`。
+
+## 5. API 与看板
+
+- 只读接口（后续由 `us-collab-evolution-metrics` 落地）：
+  - `GET /api/collab-metrics?window=7d|14d|30d&generation=&profileId=&tenantId=&harness=&role=`
+  - `GET /api/collab-metrics/compare?mode=generation|profile&left=...&right=...`
+  - 返回指标目录、口径版本、定义、`value|null`、分子/分母、cohort 元数据与回退标记；未授权 cohort 返回 403 而不是删掉。
+- 看板：
+  - `observability.html` 增加长期协作指标面板：北极星趋势、六个指标族摘要、世代/profile cohort 选择器、
+    回退标记与缺失数据 `—`（对应 `null`，不显示 0）。
+  - `/work-narratives` 头部展示当前 profile、投影新鲜度与待拍板数量，并可下钻到指标面板。
+  - 接口失败必须显式报错，不能渲染成“0 指标”。
+
+## 6. 数据源与配套基础设施
+
+| 来源 | 用途 | 备注 |
+| --- | --- | --- |
+| `work_narratives` / `work_narrative_events` / `work_narrative_reads` / `work_narrative_digests` | 叙事、事件、未读、摘要 | 现有 PG 表；自动投影补充 watermark 与 projection_run |
+| `tide.changes`、verify-evidence bundle | 自迭代成功率、时间与返工 | 只在验证证据齐备时算 verified |
+| Goal Loop rounds/events、Facet work store | Goal 轮次、人工介入、工作进展 | 复用既有权威台账 |
+| `agent_messages` / attention queue / 决策事件 | 审批与决策闭环 | 不新建第二套义务账本 |
+| standards catalog / 修订事件 | 标准覆盖、漂移、修订周期 | 从蓝图/OpenSpec/约束/skills 编目，不复制正文 |
+| 永忆 fd-memory（`agent-memory-foundation`） | 长期判断、决策原因、标准沿革 | metadata 一等字段、supersede-not-delete、namespace/租户隔离；不存原文大文件 |
+| 文档库 / 知识库 | 可引用源文档与证据 | 检索带权限过滤与来源引用 |
+| 智语（zhiyu）长期话题 | 人机协作场与通知回执 | 复用现有话题，不新建消息系统 |
+| 交互 profile 审计与 context pack 访问日志 | profile 采用、预算、接力成功率 | 由 `us-collab-context-pack` / `us-collab-interaction-profiles` 补齐 |
+
+## 7. 与自迭代的关系
+
+- 蓝图故事均为 `status: ready` 且暂不挂 `links.changes`，Goal Loop 扫描会把它们变成
+  `story:long-term-collaboration:<storyId>` 候选；每条故事交付时至少挂接一组指标变化与验收证据。
+- 一轮迭代的收口格式：`storyId → changeId → verify evidence → generation → 指标前后快照与对比结论`。
+- 若指标不改善或护栏回退：该迭代不得标记 verified；回到候选取代，下一轮必须解释原因或换方案。
+- 世代递增的时机：交互层/指标口径/蓝图发生发布级变化时提升 `generation`，并保证新旧世代至少在
+  一个健康观察窗（建议 14 天）内都有可比较的快照。
+
+## 8. 口径版本管理
+
+- 修改指标公式、分母定义、窗口或必填维度 → 提升目录 `version` 与 `metricSchemaVersion`，并在
+  `docs/long-term-collaboration-metrics.yaml` 的 `history` 记录变更说明。
+- 看板与 API 必须同时展示 `metricSchemaVersion`；跨版本对比默认拒绝，除非显式请求并标注“口径不同”。
+- 新增指标先以 `planned` 加入目录，不改变既有指标 id；弃用指标保留定义并标 `deprecated`，不能删除后造成历史缺口。

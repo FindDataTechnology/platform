@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 5
+version: 6
 updated: 2026-12-26
 
 vision: >-
@@ -281,7 +281,7 @@ user_stories:
     as_a: 运维
     i_want: 按服务或调用方回查近期的调用轨迹：时间、调用方、结果状态与计量
     so_that: 账单争议与故障排查都有一手记录，不靠调用方自述
-    status: draft
+    status: ready
     roles: [r-operator]
     domains: [wanxing]
     acceptance:
@@ -367,6 +367,22 @@ user_stories:
         then: 争议状态可见且记录不被删除，结算侧同步冻结该项
 
 history:
+  - version: 6
+    date: 2026-12-26
+    note: >-
+      Runtime Plane v2 + v3 上线并生产实测：us-wx-call-trace draft → ready
+      （acc-wx-trace-1：GET /api/fleet/v1/workloads/:id/invocations 按 since/until 时间窗与
+      outcome/tenant 过滤回查 who/when/status/latency/cost，summary 为全量匹配计数并给出
+      reconciliation 与 usage.calls_total/cost 对账；acc-wx-trace-2：401 AUTH_REQUIRED、410
+      WORKLOAD_RETIRED、503 WORKLOAD_PAUSED、429 配额/限流与 501 CAPABILITY_NOT_AVAILABLE
+      均记为 outcome=rejected，无租约、不计量、带 caller/reason，不静默丢弃。控制台自助声明
+      POST /api/wanxing/v1/console/workloads 与 OpsView 时间窗/已拒绝/不计量/对账提示同批上线。
+      证据：fd-wanxing@d45031a + 7b5f143（v2）、@4259eb2（v3）；images run 51852862207 绿；
+      部署仓@3f1b8fa3；observer/facade/web sha-4259eb2 生产实测 wx-v3-live-1798235792058：
+      6 条轨迹 = 1 ok + 5 rejected（401×2/503/429/410），usage.calls_total=1、
+      calls_rejected=5、cost=$0.002，reconciliation.matches_usage=true，
+      since/until 子集各 3 条；公开站 ConsoleView-BAhp7TQw.js 含时间窗/已拒绝/对账文案；
+      详见 change tasks.md 4.4–4.5）。
   - version: 5
     date: 2026-12-26
     note: >-

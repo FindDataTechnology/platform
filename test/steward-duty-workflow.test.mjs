@@ -22,9 +22,12 @@ import {
   prepareDutyMemory,
   recordRoundMemory,
   runStewardDutyRound,
+  runWatchActForDutyRound,
   uniqueReportPath,
   validateDutyOutput,
+  watchActActorForRound,
 } from "../lib/steward-duty-workflow.js";
+import { ACT_POLICY_SCHEMA } from "../lib/steward-watch-act.js";
 import { buildDutyPrompt } from "../lib/steward-team-duty.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -915,4 +918,240 @@ test("runner memory: --no-memory / 无令牌 / 不可达三条降级路径都不
   assert.equal(offChildEnv.yongyiDoubao, null);
 
   fs.rmSync(dir, { recursive: true, force: true });
+});
+test("runStewardDutyRound: a stalled ACP turn is cut at timeoutMs and cancels/stops the session", async () => {
+  const dir = tmpDir();
+  const calls = { cancel: 0, stop: 0 };
+  try {
+    const started = Date.now();
+    const r = await runStewardDutyRound({
+      manifest: stewardManifest(),
+      fixture: roundFixture(),
+      harness: "fake",
+      timeoutMs: 40,
+      noWrite: true,
+      workDir: path.join(dir, "work-timeout"),
+      outDir: path.join(dir, "reports-timeout"),
+      openSession: async () => ({
+        session: {
+          turn() { return new Promise(() => {}); }, // never settles
+          cancel() { calls.cancel += 1; },
+          stop() { calls.stop += 1; },
+        },
+        chat: { ok: true, exitCode: 0, elapsedMs: 1, harness: "fake" },
+      }),
+    });
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed < 1000, `timeout should fire promptly, took ${elapsed}ms`);
+    assert.equal(r.exitCode, 1);
+    assert.equal(r.ok, false);
+    assert.equal(r.status, "invalid");
+    assert.equal(r.chat.error, "TURN_TIMEOUT");
+    assert.match(r.errors[0], /timed out after 40ms/);
+    assert.equal(calls.cancel, 1);
+    assert.equal(calls.stop, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ── watch.act wiring (openspec: steward-watch-act 1.2) ───────────────────────
+const WATCH_SUGGESTED = { type: "tide-requeue", target: "abc123", reason: "pump stalled" };
+const WATCH_ISSUE = {
+  status: "issue",
+  summary: "泵心跳超时",
+  evidence: [{ command: "cat pump.heartbeat", result: "age=960000ms" }],
+  changes: [],
+  escalate: { to: "steward", reason: "泵可能停摆", suggestedAction: WATCH_SUGGESTED },
+  needsUserDecision: true,
+};
+
+function writeActPolicy(dir, body) {
+  const p = path.join(dir, "act-policy.json");
+  fs.writeFileSync(p, typeof body === "string" ? body : JSON.stringify(body));
+  return p;
+}
+
+function execRecorder() {
+  const calls = [];
+  const exec = (file, argv) => {
+    calls.push({ file, argv });
+    return { ok: true, exitCode: 0, stdout: "" };
+  };
+  exec.calls = calls;
+  return exec;
+}
+
+test("validateDutyOutput: optional escalate.suggestedAction is a contract field, not a hint", () => {
+  assert.equal(validateDutyOutput(WATCH_ISSUE).ok, true);
+  assert.equal(validateDutyOutput({ ...WATCH_ISSUE, escalate: { to: "steward", reason: "x", suggestedAction: null } }).ok, true);
+  for (const bad of ["tide-requeue", [], 7]) {
+    const v = validateDutyOutput({ ...WATCH_ISSUE, escalate: { to: "steward", reason: "x", suggestedAction: bad } });
+    assert.equal(v.ok, false, `suggestedAction=${JSON.stringify(bad)} must break the contract`);
+    assert.ok(v.errors.some((e) => e.includes("escalate.suggestedAction must be null or an object")), v.errors.join("; "));
+  }
+  for (const key of ["type", "target", "reason"]) {
+    const sa = { ...WATCH_SUGGESTED, [key]: "" };
+    const v = validateDutyOutput({ ...WATCH_ISSUE, escalate: { to: "steward", reason: "x", suggestedAction: sa } });
+    assert.equal(v.ok, false, `bad suggestedAction.${key} must break the contract`);
+    assert.ok(v.errors.some((e) => e.includes(`escalate.suggestedAction.${key}`)), `missing error for ${key}: ${v.errors.join("; ")}`);
+  }
+});
+
+test("watchActActorForRound: the actor is escalate.to resolved against the manifest matrix", () => {
+  const manifest = stewardManifest();
+  assert.deepEqual(watchActActorForRound({ output: WATCH_ISSUE, manifest }), { id: "steward", capabilities: ["watch.act", "watch.escalate"] });
+  assert.deepEqual(
+    watchActActorForRound({ output: { ...WATCH_ISSUE, escalate: { to: "planner", reason: "x" } }, manifest }),
+    { id: "planner", capabilities: ["watch.observe", "watch.report"] },
+  );
+  assert.deepEqual(watchActActorForRound({ output: { ...WATCH_ISSUE, escalate: { to: "nobody", reason: "x" } }, manifest }), { id: "nobody", capabilities: [] });
+  assert.deepEqual(watchActActorForRound({ output: HEALTHY, manifest }), { id: null, capabilities: [] });
+});
+
+test("runWatchActForDutyRound: every gate short of (act+issue+valid contract+suggestion) never reads policy or execs", () => {
+  const manifest = stewardManifest();
+  const cases = [
+    { name: "--act off", args: { act: false, contractOk: true, output: WATCH_ISSUE }, reason: "act-flag-off", enabled: false },
+    { name: "contract invalid", args: { act: true, contractOk: false, output: { ...WATCH_ISSUE, evidence: [] } }, reason: "contract-invalid", enabled: true },
+    { name: "healthy", args: { act: true, contractOk: true, output: { ...HEALTHY, escalate: { to: "steward", reason: "x", suggestedAction: WATCH_SUGGESTED } } }, reason: "status-healthy", enabled: true },
+    { name: "unknown", args: { act: true, contractOk: true, output: { ...WATCH_ISSUE, status: "unknown" } }, reason: "status-unknown", enabled: true },
+    { name: "issue without suggestion", args: { act: true, contractOk: true, output: { ...WATCH_ISSUE, escalate: { to: "steward", reason: "x" } } }, reason: "no-suggested-action", enabled: true },
+  ];
+  for (const c of cases) {
+    let policyReads = 0;
+    const exec = execRecorder();
+    const out = runWatchActForDutyRound({
+      ...c.args,
+      manifest,
+      exec,
+      loadPolicy: () => { policyReads += 1; return { mode: "act", allowedActions: ["tide-requeue"], maxActionsPerRound: 1, reason: "policy-loaded" }; },
+    });
+    assert.equal(out.enabled, c.enabled, `${c.name}: enabled`);
+    assert.equal(out.mode, null, `${c.name}: policy mode must stay null when gated`);
+    assert.equal(out.reason, c.reason, `${c.name}: gate reason`);
+    assert.equal(policyReads, 0, `${c.name}: policy must not be read`);
+    assert.equal(exec.calls.length, 0, `${c.name}: exec 0 times`);
+    assert.deepEqual(out.decisions, [], `${c.name}: no decisions`);
+    assert.deepEqual(out.executed, [], `${c.name}: nothing executed`);
+  }
+});
+
+test("runWatchActForDutyRound: act + issue + whitelisted action runs exact argv; non-steward/denied stay 0", () => {
+  const manifest = stewardManifest();
+  const actPolicy = { mode: "act", allowedActions: ["tide-requeue"], maxActionsPerRound: 1, reason: "policy-loaded" };
+  const exec = execRecorder();
+  const ok = runWatchActForDutyRound({
+    output: WATCH_ISSUE,
+    contractOk: true,
+    act: true,
+    manifest,
+    exec,
+    loadPolicy: () => actPolicy,
+  });
+  assert.equal(ok.enabled, true);
+  assert.equal(ok.mode, "act");
+  assert.equal(ok.actor, "steward");
+  assert.equal(ok.decisions.length, 1);
+  assert.equal(ok.decisions[0].decision, "execute");
+  assert.equal(ok.executed.length, 1);
+  assert.equal(exec.calls.length, 1);
+  assert.equal(exec.calls[0].file, "tide");
+  assert.deepEqual(exec.calls[0].argv, ["requeue", "abc123", "--reason", "pump stalled", "--json"]);
+
+  // planner does not hold watch.act -> deny, zero exec
+  const execPlanner = execRecorder();
+  const deniedActor = runWatchActForDutyRound({
+    output: { ...WATCH_ISSUE, escalate: { ...WATCH_ISSUE.escalate, to: "planner" } },
+    contractOk: true,
+    act: true,
+    manifest,
+    exec: execPlanner,
+    loadPolicy: () => actPolicy,
+  });
+  assert.notEqual(deniedActor.decisions[0].decision, "execute");
+  assert.equal(execPlanner.calls.length, 0);
+
+  // target injection -> deny, zero exec
+  const execInject = execRecorder();
+  const deniedTarget = runWatchActForDutyRound({
+    output: { ...WATCH_ISSUE, escalate: { ...WATCH_ISSUE.escalate, suggestedAction: { ...WATCH_SUGGESTED, target: "abc; rm -rf /" } } },
+    contractOk: true,
+    act: true,
+    manifest,
+    exec: execInject,
+    loadPolicy: () => actPolicy,
+  });
+  assert.notEqual(deniedTarget.decisions[0].decision, "execute");
+  assert.equal(execInject.calls.length, 0);
+});
+
+test("runStewardDutyRound: watch.act defaults off; dry-run lands in report; bad suggestion is contract failure", async () => {
+  const dir = tmpDir();
+  try {
+    const policyPath = writeActPolicy(dir, { schema: ACT_POLICY_SCHEMA, mode: "dry-run", allowedActions: ["tide-requeue"], maxActionsPerRound: 1 });
+    const base = {
+      manifest: stewardManifest(),
+      fixture: roundFixture(),
+      harness: "fake",
+      noMemory: true,
+      consumeInbox: false,
+      escalation: false,
+      now: Date.parse("2026-12-26T06:10:00+08:00"),
+    };
+    const off = await runStewardDutyRound({
+      ...base,
+      openSession: fakeOpener({ text: JSON.stringify(WATCH_ISSUE) }),
+      workDir: path.join(dir, "w-off"),
+      outDir: path.join(dir, "r-off"),
+      actPolicyPath: policyPath,
+    });
+    assert.equal(off.exitCode, 3, "issue keeps exit 3");
+    assert.equal(off.watchAct.enabled, false);
+    assert.equal(off.watchAct.reason, "act-flag-off");
+    assert.equal(off.watchAct.mode, null);
+    assert.deepEqual(off.watchAct.executed, []);
+    const savedOff = JSON.parse(fs.readFileSync(off.report, "utf8"));
+    assert.equal(savedOff.watchAct.reason, "act-flag-off");
+
+    const on = await runStewardDutyRound({
+      ...base,
+      openSession: fakeOpener({ text: JSON.stringify(WATCH_ISSUE) }),
+      workDir: path.join(dir, "w-on"),
+      outDir: path.join(dir, "r-on"),
+      act: true,
+      actPolicyPath: policyPath,
+      now: base.now + 1000,
+    });
+    assert.equal(on.exitCode, 3, "watch.act never rewrites the verdict");
+    assert.equal(on.status, "issue");
+    assert.equal(on.watchAct.enabled, true);
+    assert.equal(on.watchAct.mode, "dry-run");
+    assert.equal(on.watchAct.actor, "steward");
+    assert.equal(on.watchAct.decisions.length, 1);
+    assert.equal(on.watchAct.decisions[0].decision, "dry-run");
+    assert.deepEqual(on.watchAct.decisions[0].argv, ["requeue", "abc123", "--reason", "pump stalled", "--json"]);
+    assert.deepEqual(on.watchAct.executed, [], "dry-run must not execute");
+    const savedOn = JSON.parse(fs.readFileSync(on.report, "utf8"));
+    assert.equal(savedOn.watchAct.mode, "dry-run");
+    assert.equal(savedOn.verdict.status, "issue");
+
+    const broken = await runStewardDutyRound({
+      ...base,
+      openSession: fakeOpener({ text: JSON.stringify({ ...WATCH_ISSUE, escalate: { ...WATCH_ISSUE.escalate, suggestedAction: { type: "tide-requeue", target: "abc123" } } }) }),
+      workDir: path.join(dir, "w-bad"),
+      outDir: path.join(dir, "r-bad"),
+      act: true,
+      actPolicyPath: policyPath,
+      now: base.now + 2000,
+    });
+    assert.equal(broken.exitCode, 1, "malformed suggestedAction is a contract failure");
+    assert.equal(broken.validated, false);
+    assert.equal(broken.status, "invalid");
+    assert.equal(broken.report, null, "contract failures write no report");
+    assert.equal(broken.watchAct.reason, "contract-invalid");
+    assert.deepEqual(broken.watchAct.executed, []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

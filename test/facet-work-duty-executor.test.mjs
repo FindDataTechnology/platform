@@ -151,6 +151,7 @@ test("A1: duty spec normalization — string form, object form, default pack, re
   assert.equal(stringForm.harness, null);
   assert.equal(stringForm.fixture, null);
   assert.equal(stringForm.timeoutMs, 240_000);
+  assert.equal(stringForm.act, false, "act defaults off (read-only)");
 
   const objectForm = normalizeDutySpec({
     duty: { duty: "tide-diagnose", pack: "./packs/x/manifest.json", harness: "acp", fixture: { a: 1 }, timeoutMs: 30_000, unavailable: ["scout", ""] },
@@ -162,6 +163,12 @@ test("A1: duty spec normalization — string form, object form, default pack, re
   assert.deepEqual(objectForm.fixture, { a: 1 });
   assert.equal(objectForm.timeoutMs, 30_000);
   assert.deepEqual(objectForm.unavailable, ["scout"]);
+  assert.equal(objectForm.act, false);
+
+  // openspec: steward-watch-act — the run gate is explicit boolean true only.
+  assert.equal(normalizeDutySpec({ duty: { duty: "tide-watch", act: true } }, { cwd }).act, true);
+  assert.equal(normalizeDutySpec({ duty: "tide-watch", act: true }, { cwd }).act, true);
+  assert.equal(normalizeDutySpec({ duty: { duty: "tide-watch", act: "true" } }, { cwd }).act, false);
 
   const missing = normalizeDutySpec({ prompt: "say ok" }, { cwd });
   assert.equal(missing.ok, false);

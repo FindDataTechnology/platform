@@ -1,0 +1,241 @@
+# 产品蓝图：long-term-collaboration（长期协作层 · Long-Term Collaboration Layer）
+#
+# 依据（写文件前核对，2026-12-26）：
+# - 用户 2026-12-26 明确：智能体持续迭代、长期任务的沟通协作与展示必须打磨得非常好；
+#   对标 Anthropic/OpenAI 内部供 agent 使用的调度、执行、审批与信息交流系统；
+#   要构建 AI native Multi-agent Multi-harness、以天/月为单位的长期协作，
+#   必须构建长期记忆、长期标准，并让所有智能体都能看到且可迭代。
+# - 用户同日要求：先确定蓝图，再通过自迭代/Goal Loop 等方式尝试实现；建立可跨世代、
+#   跨企业交互模式比较的监控指标；纳入知识库、永忆（fd-memory）等配套基础设施。
+# - 既有底座：product-blueprints/work-narrative.yaml 的 Work Narrative v1（叙事/事件 PG 表、
+#   智语长期话题复用、/work-narratives 看板、observability 面板）、Goal Loop 与
+#   goal-loop-scanner（未覆盖蓝图故事自动成为 story:<blueprint>:<storyId> 候选）、
+#   agent_messages 任务义务/拍板账本、agent-memory-foundation（永忆 fd-memory，
+#   metadata 一等字段、supersede-not-delete、namespace 隔离）、智语长期话题、文档库。
+#
+# 架构结论：长期协作层不新建第二套话题/消息/义务账本，也不替代调度/执行内核；它是在
+# 既有权威对象之上做「统一投影 + 机器可读上下文 + 版本化标准索引 + 统一 attention
+# queue + 可配置交互 profile + 记忆/知识回写检索 + 分代分企业指标」的组合层。
+# 一套事实同时服务人类看板与智能体上下文；企业差异是数据（profile）而不是代码分支。
+# 每条故事保持 status=ready 且暂不挂 change，Goal Loop 扫描即可作为自迭代候选。
+
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-26
+
+vision: >-
+  FACET 为 AI native、Multi-agent、Multi-harness 的长期协作（天、月、年）提供统一的长期
+  协作层：Goal Loop、Tide change、Facet work、fleet 值守、长期标准、拍板决策与记忆/知识
+  这些权威对象，自动投影成人类可读、实时新鲜的工作叙事，同时生成同一来源、可预算裁剪、
+  可追溯引用的智能体上下文包。任何 harness 接手同一长期任务都能拿到目标、阶段、决策、
+  标准生效版本、证据与相关记忆；任何企业或角色都能用数据配置自己的信息密度、节奏、
+  通知与升级规则；每一次改版与每一种企业交互模式都用同一套可比较的指标衡量是否真的让
+  连续协作变好，而不是凭感觉迭代。
+
+problem: >-
+  Work Narrative v1 已经能投影 Goal Loop、Tide change、Facet work 与 fleet 值守并复用智语
+  长期话题，但仍是需要手动或 Goal 命令触发的快照：看板没有常驻自动刷新与投影失败重试；
+  智能体开工时拿不到与看板同源的长期上下文，跨会话、跨 harness 接力仍靠人重复交代背景；
+  长期标准散落在产品蓝图、OpenSpec、工作区约束、skills/rubrics 中，没有统一目录、生效版本
+  与修订叙事；需要人拍板的事项散落在 Goal 决策包、Tide 合并门、fleet 升级与标准修订里，
+  没有统一 attention queue 与超时升级；企业/角色交互差异一改就要改代码；里程碑与周报没有
+  按幂等规则回写永忆与文档库，跨月仍会丢判断；最后，没有按世代（generation）、企业 profile、
+  tenant、harness、角色切分的指标，无法判断新一轮改版或某个企业适配到底有没有让协作变好。
+  若不补齐，长期协作会退化成人工翻日志、模型自述和一次性提示词。
+
+outcomes:
+  - id: O1
+    text: 常驻自动投影与实时工作驾驶舱：Goal Loop、Tide change、Facet work、fleet、标准与决策事件在源变化后按配置 tick 自动投影到叙事与智语话题，看板实时刷新，投影延迟与失败重试可见，不再依赖人手 sync
+  - id: O2
+    text: 智能体上下文包与跨 harness 接力：同一叙事同时提供人类看板视图与机器可读 context pack（CLI/API/MCP），按角色/企业 profile 与 token 预算确定性裁剪，包含目标、下一步、决策、未决问题、适用标准版本、证据与相关记忆/知识引用，开工前注入 work card/harness
+  - id: O3
+    text: 长期标准目录与版本治理：产品蓝图、OpenSpec 规范、工作区约束、skills/rubrics 统一编目为带 id、版本/内容哈希、适用范围、所有者、状态、审批引用的目录；所有叙事/上下文引用生效版本，修订走 提议→审核→生效→叙事事件
+  - id: O4
+    text: 统一审批/拍板队列：Goal 决策包、Tide 合并/落地审批、fleet 升级、标准修订、人工请求进入同一 attention queue，带来源、等待时长、责任人、截止与升级规则；拍板结果回到叙事、智语话题与既有义务/决策账本
+  - id: O5
+    text: 可配置的企业/角色交互 profile：同一套数据按企业、角色、世代配置信息密度、默认筛选、看板布局、通知渠道/节奏、静默时段、摘要周期、升级 SLA、语言与上下文预算；差异可审计、可对比，不复制代码或数据库
+  - id: O6
+    text: 长期记忆与知识库联动：已验证里程碑、周报、决策、标准版本按幂等 digestId 回写永忆（fd-memory，metadata 一等字段、supersede-not-delete）与文档库，带 provenance 与租户权限；context pack 在预算内按权限检索引用，依赖不可用显式降级
+  - id: O7
+    text: 分世代/分企业 profile 的长期协作指标：统一指标目录与快照，携带 metricSchemaVersion、generation/blueprintVersion、profileId、tenantId、harness、role 等维度，支持两代/两 profile 对比与回归告警，缺失数据显式 null
+  - id: O8
+    text: 自迭代闭环：蓝图故事保持 ready 且无载体时由 Goal Loop 扫描成为候选，按 story→change→验证证据→指标前后对比推进；每次迭代记录世代，指标不改善或护栏回退则回到候选取代而非宣称完成
+
+roles:
+  - id: r-owner
+    name: 用户 / 目标提出者
+    wants: 在一个实时看板里看到所有长期工作到哪了、哪些待拍板、下一步是什么、证据与话题在哪里，并能按自己的企业和习惯筛选信息
+  - id: r-operator
+    name: 平台运维者 / 值守者
+    wants: 投影常驻自动运行、失败可见可重试、标准与指标可复算，企业 profile 可审计，不靠人手工维护状态或编造数字
+  - id: r-agent
+    name: 协作智能体（任意 harness）
+    wants: 开工前拿到确定性、有预算、带引用与标准版本的上下文包，接力时不用重复问背景，并能把自己的进展与拍板结果写回同一叙事
+  - id: r-standard-owner
+    name: 标准 / 蓝图维护者
+    wants: 统一看到长期标准目录与生效版本，修订经过审核并留叙事，上下文里不会混入未生效草稿
+  - id: r-enterprise-admin
+    name: 企业管理员 / 交互配置者
+    wants: 为不同企业、角色与世代配置交互模式、通知节奏、升级 SLA 与数据权限，且不跨租户泄露
+  - id: r-reviewer
+    name: 审核 / 验收者
+    wants: 看到每条决策、标准修订和自迭代的完整证据链与指标对比，拒绝无证据的完成声明
+
+out_of_scope:
+  - 不新建第二套话题/消息/义务/审批账本：长期话题与消息复用 gateway/zhiyu，任务义务与拍板仍归 agent_messages 账本，长期协作层只做投影、索引、上下文与视图
+  - 不替代 Goal Loop、Tide change store、Facet work kernel、fleet 值守等权威执行/调度系统，也不做通用即时通讯/群聊平台，不找回已退役的 Mattermost
+  - 不把企业差异写成代码分支或独立部署：企业/角色交互差异只通过带版本的交互 profile 数据表达
+  - 不跨企业/跨租户共享记忆、知识或指标；跨租户汇总仅在显式授权与脱敏口径下提供
+  - 不由模型生成无证据的状态、指标或摘要：所有叙事/上下文/指标必须能回溯到权威台账、事件或可复核引用，缺失数据记 null 不记 0
+  - 不自动批准标准修订或替代人工拍板：高风险决策与标准生效仍需显式审批
+  - 不引入 SQLite 回退：共享 PostgreSQL 5432 是唯一持久层
+  - 不把仓库内声明当作运行事实；每条故事的验收必须能落到真实可见面、真实 PG 或真实 CI/证据
+
+uses:
+  domains:
+    - facet
+  components: []
+  capabilities: []
+
+user_stories:
+  - id: us-collab-auto-projection
+    title: 常驻自动投影、实时工作驾驶舱与失败重试
+    as_a: r-operator
+    i_want: 让 Goal Loop、Tide change、Facet work、fleet、标准与决策事件在源变化后按固定 tick 自动投影到工作叙事与智语话题，看板实时刷新并展示投影延迟、上次错误与重试状态
+    so_that: 长期协作对象始终新鲜，用户与智能体看到的是同一当前版本，不依赖某次手工 sync 或模型自述
+    status: ready
+    roles:
+      - r-operator
+      - r-owner
+    acceptance:
+      - id: ac-collab-auto-projection-tick
+        given: 启用叙事自动投影的 Facet tick/调度进程与临时 PG 中的 Goal、change、work、fleet 夹具
+        when: 修改任一权威对象后等待配置的投影间隔（默认不超过 60 秒，可配置）并重复 tick
+        then: 对应叙事、事件与智语话题在间隔内出现且带 sourceVersion/fingerprint；重复 tick 不产生重复事件或重复话题消息；每次投影记录 startedAt/finishedAt/lag 指标；/work-narratives 看板通过 SSE 或轮询在刷新间隔内看到新事件，无需手动点击同步
+      - id: ac-collab-projection-failure-recovery
+        given: 自动投影运行中某类投影器抛错或共享 PG 短暂不可用
+        when: 连续执行两次 tick 且第二次依赖恢复
+        then: 其他投影器与控制面不被阻塞；失败持久化 lastError/retryCount/nextRetryAt 并在看板显式展示；下一次成功 tick 重试并清除失败状态；接口不可用时不返回伪造的 0 计数
+
+  - id: us-collab-context-pack
+    title: 智能体可读上下文包与跨 harness 接力
+    as_a: r-agent
+    i_want: 开工前通过 CLI/API/MCP 获取同一叙事的确定性上下文包，按角色、企业 profile 与 token 预算裁剪出目标、阶段、下一步、阻塞、决策、未决问题、适用标准版本、证据与相关记忆/知识引用
+    so_that: 任意会话或 harness 接手同一长期任务都能连续工作，不再重复问用户背景，并引用同一套标准与证据
+    status: ready
+    roles:
+      - r-agent
+      - r-operator
+    acceptance:
+      - id: ac-collab-context-deterministic
+        given: 一个含事件、决策、标准引用与记忆/知识链接的叙事，以及角色、harness 与 tokenBudget 参数
+        when: 通过 facet narrative context（CLI/API/MCP）在两个不同时刻请求上下文包
+        then: 同一状态返回字节级稳定的 JSON/Markdown 摘要，包含 narrativeId、sourceWatermark/version、objective、stage、nextActions、decisions、openQuestions、standards（id+生效版本）、evidenceEventIds、memory/knowledge citations；裁剪严格按文档化优先级执行且不越过预算；无引用的状态断言不出现
+      - id: ac-collab-cross-harness-continuity
+        given: 同一叙事与两个不同 harness 会话（至少覆盖 doubao-acp 与 doubao-cdp 或重启后的新会话）及一个待接力任务夹具
+        when: 两个会话分别加载 context pack 后继续执行并把进展写回既有叙事/工作账本
+        then: 两者报告相同的目标、下一步与决策引用，不再向用户重复询问已有答案；work card/harness 上下文包含 narrative context 引用；不存在的叙事返回显式 NOT_FOUND 错误而不是空成功
+
+  - id: us-collab-standards-registry
+    title: 长期标准目录、生效版本引用与修订叙事
+    as_a: r-standard-owner
+    i_want: 把产品蓝图、OpenSpec 规范、工作区约束、skills/rubrics 等长期标准统一编目为带 id、版本/内容哈希、适用范围、所有者、状态与审批引用的目录，并让修订经过审核与叙事记录
+    so_that: 长期协作有稳定可追溯的标准版本，智能体引用的是生效版本，标准演进本身也进入叙事与指标
+    status: ready
+    roles:
+      - r-standard-owner
+      - r-reviewer
+      - r-agent
+    acceptance:
+      - id: ac-collab-standards-catalog-version
+        given: 仓库内 product-blueprints、openspec/specs、工作区约束与 skills/rubrics 的真实文件
+        when: 构建或刷新长期标准目录两次，其中一次修改某份标准内容
+        then: 每项标准有稳定 id、kind、version 或内容哈希、sourceRef、owner、appliesTo、status；无重复 id；未改动时刷新幂等不新增版本；内容变化生成新版本并记录变更事件，不覆盖历史版本
+      - id: ac-collab-standards-revision-approval
+        given: 针对某一生效标准的草稿修订
+        when: 依次提交、拒绝、重新提交并批准；同时构造一条未批准修订的生效引用
+        then: 生效指针只在显式批准后切换，修订与批准各产生带前后版本与审批引用的叙事事件；未批准修订不会出现在智能体 context pack 的生效标准中；缺少审批人或权限不足的批准被拒绝并给出明确错误
+
+  - id: us-collab-attention-queue
+    title: 统一审批/拍板队列与决策闭环
+    as_a: r-owner
+    i_want: 在同一个 attention queue 看到来自 Goal 决策包、Tide 合并/落地审批、fleet 升级、标准修订与人工请求的全部待拍板项，带来源、等待时长、责任人、截止/升级规则，并可直接批准、拒绝、指派
+    so_that: 需要人拍板的事项不再埋在各条时间线里，决策结果自动回到叙事、智语话题与既有义务/决策账本
+    status: ready
+    roles:
+      - r-owner
+      - r-operator
+      - r-reviewer
+    acceptance:
+      - id: ac-collab-attention-unified
+        given: 来自 Goal、Tide、fleet、标准修订与人工请求的待拍板夹具
+        when: 打开 /work-narratives 的 attention 视图并调用对应只读 API
+        then: 统一列表按稳定 itemId 去重并按紧迫度/等待时长排序，展示 kind、sourceRef、narrativeId、waitedSince、owner、deadline、status 与来源链接；每类来源均可见且可从 item 跳到对应叙事与话题；审批权限不足的项与可操作项区分展示
+      - id: ac-collab-attention-close-loop
+        given: 一个 pending 的 attention item
+        when: 执行批准、拒绝、指派，并重复执行同一动作一次；另将一项置于超时
+        then: 首次动作产生带 actor/time/reason 的决策事件，同步到叙事与智语话题并写入/关联 agent_messages 账本；item 离开 pending；重复动作幂等不产生第二条决策；超时项按生效交互 profile 的 SLA 产生升级记录与指标；无权限动作被拒绝
+
+  - id: us-collab-interaction-profiles
+    title: 企业/角色交互 profile 与可审计差异
+    as_a: r-enterprise-admin
+    i_want: 用版本化数据配置不同企业、角色、世代的看板密度与默认筛选、布局、通知渠道/节奏、静默时段、摘要周期、升级 SLA、语言与上下文预算，而不复制代码或数据库
+    so_that: 不同企业内部的信息交互模式可以各自适配且可比较，改版可通过切换/对比 profile 验证效果，不再硬编码成一套交互
+    status: ready
+    roles:
+      - r-enterprise-admin
+      - r-owner
+      - r-agent
+    acceptance:
+      - id: ac-collab-profile-same-data-diff
+        given: 同一份叙事数据与两个合法 profile（例如精简日常运维版与高管周报版），其信息密度、通知节奏、静默时段、摘要周期、升级 SLA、语言与上下文预算不同
+        when: 分别渲染 /work-narratives 看板、生成通知/摘要与 context pack
+        then: 可见字段、默认筛选、布局、通知渠道与节奏、静默时段、摘要窗口、升级 SLA、语言与上下文预算按各自 profile 生效；底层叙事数据不变；返回与审计事件均带 profileId/profileVersion
+      - id: ac-collab-profile-validation-audit
+        given: 非法 profile（未知通知渠道、非法节奏、负数或缺失 SLA、跨租户 scope）与一次合法更新
+        when: 保存或校验 profile，并在无 profile 指定时请求视图/上下文包
+        then: 非法配置按字段返回错误并保持旧生效版本不变；合法更新产生审计事件与叙事事件；缺失 profile 使用文档化的系统默认并显式标记 profileFallback=true，不静默伪装
+
+  - id: us-collab-memory-knowledge
+    title: 长期记忆与知识库回写/检索（永忆 fd-memory + 文档库）
+    as_a: r-operator
+    i_want: 把已验证里程碑、周报、决策与标准版本按 digestId 幂等回写永忆（fd-memory）与文档库，带 narrativeId/eventIds/standardVersions/tenant/as_of 等 provenance metadata，并在 context pack 与看板中按权限检索引用
+    so_that: 长期协作不止靠当前叙事窗口，跨月/跨代仍能找回决策原因、标准沿革与证据，同时不把企业私密数据带出权限边界
+    status: ready
+    roles:
+      - r-operator
+      - r-agent
+      - r-enterprise-admin
+    acceptance:
+      - id: ac-collab-memory-writeback-provenance
+        given: 已验证里程碑/摘要 digest 与配置好的永忆（fd-memory）/文档库适配器
+        when: 同一 digestId 连续执行两次回写，再修改内容生成新 digestId 回写
+        then: 每个 digestId 只产生一条记忆页/文档记录，metadata 含 narrativeId、eventIds、standardVersions、tenant、as_of、digestId；重复回写幂等；内容修订按 supersede-not-delete 关联旧页；适配器失败记录错误并可重试且不破坏叙事同步
+      - id: ac-collab-memory-retrieval-permission
+        given: 两个不同租户/profile 权限下已写入的记忆与文档库条目
+        when: 分别为两个租户的智能体请求 context pack
+        then: 仅返回本租户有权限且相关的记忆/知识引用，附稳定引用与来源；跨租户条目绝不泄露；适配器不可用时返回显式 degraded/不可用标记而不是编造记忆；检索访问记录可审计
+
+  - id: us-collab-evolution-metrics
+    title: 分世代/分企业 profile 的长期协作指标、快照与看板
+    as_a: r-operator
+    i_want: 用统一指标目录按窗口计算长期协作健康度，快照带 metricSchemaVersion、generation/blueprintVersion/gitSha、profileId、tenantId、harness、role 等维度，支持两代或两企业 profile 对比、回归告警与缺失数据显式展示
+    so_that: 每次改版与每个企业的交互差异都能用同一把尺子衡量，知道是否真的提升了接力成功率、决策效率与标准遵从，而不是凭感觉迭代
+    status: ready
+    roles:
+      - r-operator
+      - r-owner
+    acceptance:
+      - id: ac-collab-metrics-catalog-snapshot
+        given: 真实叙事、决策、标准、Goal Loop 与 Facet work 夹具，以及 docs/long-term-collaboration-metrics.yaml 指标目录（与同名 .md 口径一致）
+        when: 计算指定时间窗口与 cohort 的指标快照，并对同一窗口重复计算
+        then: 快照包含每个指标的 id、定义版本、分子/分母/窗口/数据源与值；缺失数据的值为 null 而非 0；携带 metricSchemaVersion 与全部必填维度；同一窗口重复计算幂等；计算命令/API 返回可核对的口径与来源计数
+      - id: ac-collab-metrics-compare-dashboard
+        given: 同一租户的 generation v1 与 v2 快照，以及 profile A 与 profile B 快照，其中至少一项指标回退
+        when: 调用 /api/collab-metrics 的对比能力并打开 observability.html 或 /work-narratives 指标面板
+        then: 返回逐指标 delta/趋势/cohort 元数据并按文档化规则标出回退；未授权或跨租户 cohort 被屏蔽；看板展示趋势、cohort 筛选与 null 缺失标记，接口失败显式报错；测试覆盖分母为 0 与跨租户屏蔽场景
+
+history:
+  - version: 1
+    date: 2026-12-26
+    note: 首版：定义长期协作层蓝图（7 条 ready 故事，未挂 change，供 Goal Loop 自动扫描为自迭代候选）；配套指标口径见 docs/long-term-collaboration-metrics.md，覆盖自动投影/实时看板、智能体上下文接力、标准目录、统一审批队列、企业交互 profile、永忆/知识库联动、分代分企业指标与自迭代闭环。

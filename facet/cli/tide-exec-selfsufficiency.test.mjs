@@ -233,7 +233,9 @@ test("undeclaredBundleDependencies finds external imports missing from package.j
 
 test("built bundles declare every external package they import", { skip: !existsSync(BUNDLE) }, () => {
   const pkg = JSON.parse(readFileSync(path.join(HERE, "package.json"), "utf8"));
-  for (const file of [BUNDLE, path.join(HERE, "dist", "board", "index.js")]) {
+  const built = [BUNDLE];
+  if (process.env.FACET_BUILD_BOARD === "1") built.push(path.join(HERE, "dist", "board", "index.js"));
+  for (const file of built) {
     assert.ok(existsSync(file), `missing built bundle ${file}`);
     assert.deepEqual(undeclaredBundleDependencies(readFileSync(file, "utf8"), pkg), [], `${file} imports undeclared runtime deps`);
   }
