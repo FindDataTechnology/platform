@@ -273,12 +273,21 @@ async function oneTableA2() {
   try {
     const room = await newRoomWithAgent(gw);
     const agent = gw.zhiyu.store.membersOf(room.id).find((m) => m.kind === "agent");
+    const imTrigger = gw.zhiyu.store.messageAppend({
+      roomId: room.id,
+      kind: "human",
+      senderMemberId: null,
+      content: "群里的提问",
+      visibility: "shared",
+      meta: { im: { platform: "telegram", chatKey: "-100888", senderName: "客户甲" } },
+    }).row;
     gw.zhiyu.store.messageAppend({
       roomId: room.id,
       kind: "agent",
       senderMemberId: agent.id,
       content: "群里没收到的那条回答",
       visibility: "shared",
+      replyToSeq: imTrigger.seq,
     });
     const outBot = {
       id: "bot-a2-out",

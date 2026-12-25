@@ -144,6 +144,68 @@ test("2.x subscription face: filtered, attributed, agent/system only, no meta.im
   close();
 });
 
+test("2.x-b chatKey destination routing: a bot only receives answers triggered by its own chat", async () => {
+  const { zhiyu, get, close } = await bootGateway();
+  const room = zhiyu.store.roomCreate({ title: "", ownerEmail: "owner@x" });
+  const agent = zhiyu.store.memberAdd({ roomId: room.id, kind: "agent", ref: "pk:agent", display: "接待分身" });
+  const guestA = zhiyu.store.memberAdd({ roomId: room.id, kind: "guest", ref: "im_a", display: "甲群友" });
+  const guestB = zhiyu.store.memberAdd({ roomId: room.id, kind: "guest", ref: "im_b", display: "乙群友" });
+  const userSite = zhiyu.store.memberAdd({ roomId: room.id, kind: "user", ref: "site@x", display: "站内用户" });
+
+  const humanA = zhiyu.store.messageAppend({
+    roomId: room.id, kind: "human", senderMemberId: guestA.id, content: "A 群问题",
+    meta: { im: { platform: "telegram", chatKey: "-100A", senderName: "甲群友" } },
+  }).row;
+  const humanB = zhiyu.store.messageAppend({
+    roomId: room.id, kind: "human", senderMemberId: guestB.id, content: "B 群问题",
+    meta: { im: { platform: "telegram", chatKey: "-100B", senderName: "乙群友" } },
+  }).row;
+  const humanSite = zhiyu.store.messageAppend({
+    roomId: room.id, kind: "human", senderMemberId: userSite.id, content: "站内问题",
+  }).row;
+
+  const replyA = zhiyu.store.messageAppend({
+    roomId: room.id, kind: "agent", senderMemberId: agent.id, content: "答 A 群", replyToSeq: humanA.seq,
+  }).row;
+  const replyB = zhiyu.store.messageAppend({
+    roomId: room.id, kind: "agent", senderMemberId: agent.id, content: "答 B 群", replyToSeq: humanB.seq,
+  }).row;
+  const replySite = zhiyu.store.messageAppend({
+    roomId: room.id, kind: "agent", senderMemberId: agent.id, content: "答站内", replyToSeq: humanSite.seq,
+  }).row;
+  const eventA = zhiyu.store.messageAppend({
+    roomId: room.id, kind: "event", content: "", replyToSeq: humanA.seq, meta: { event: "all_passed", targetCount: 0 },
+  }).row;
+  const eventB = zhiyu.store.messageAppend({
+    roomId: room.id, kind: "event", content: "", replyToSeq: humanB.seq, meta: { event: "pass", memberId: agent.id, display: "接待分身" },
+  }).row;
+
+  const auth = { "x-cloud-gateway-secret": TOKEN, "x-actor-email": "owner@x" };
+  const legacy = await get(`/api/zhiyu/im-bridge/rooms/${room.id}/events?after=0`, auth);
+  assert.equal(legacy.status, 200);
+  assert.deepEqual(
+    legacy.json.rows.filter((r) => r.kind === "agent").map((r) => r.content).sort(),
+    ["答 A 群", "答 B 群", "答站内"].sort(),
+    "legacy caller without chatKey keeps the whole-room stream",
+  );
+
+  const a = await get(`/api/zhiyu/im-bridge/rooms/${room.id}/events?after=0&chatKey=${encodeURIComponent("-100A")}`, auth);
+  const aContents = a.json.rows.map((r) => r.content || r.meta?.event);
+  assert.ok(aContents.includes("答 A 群") && aContents.includes("all_passed"), `A 群应收到自己的回答与事件: ${JSON.stringify(aContents)}`);
+  assert.ok(!aContents.includes("答 B 群") && !aContents.includes("答站内"), `A 群不应收到别群/站内回答: ${JSON.stringify(aContents)}`);
+  assert.ok(!a.json.rows.some((r) => [replyB.seq, replySite.seq, eventB.seq].includes(r.seq)), "A 群不应收到别群/站内回答或 B 群事件");
+  assert.ok(a.json.rows.every((r) => [replyA.seq, eventA.seq].includes(r.seq)), "只返回 A 群来源行");
+
+  const b = await get(`/api/zhiyu/im-bridge/rooms/${room.id}/events?after=0&chatKey=${encodeURIComponent("-100B")}`, auth);
+  assert.deepEqual(b.json.rows.map((r) => r.seq), [replyB.seq, eventB.seq]);
+  assert.equal(b.json.watermark, legacy.json.watermark, "过滤不改变房间水位");
+
+  const c = await get(`/api/zhiyu/im-bridge/rooms/${room.id}/events?after=0&chatKey=${encodeURIComponent("-100C")}`, auth);
+  assert.deepEqual(c.json.rows, []);
+  assert.equal(c.json.watermark, legacy.json.watermark, "无匹配时水位仍推进到房间尾");
+  close();
+});
+
 test("3.x binding face: actor's room access is truth-checked", async () => {
   const { zhiyu, get, close } = await bootGateway();
   const room = zhiyu.store.roomCreate({ title: "", ownerEmail: "alice@x" });
@@ -902,6 +964,8 @@ test("8.x an ACCOUNT-bound bot carries answers out, using the room its inbound o
   // 2) Outbound must use THAT room — not the (absent) row room id.
   await bridge.tickBot(bot);
   assert.ok(fetched.some((u) => u.includes("/rooms/zy_from_account/events")), `outbound polls the account's room; fetched=${JSON.stringify(fetched)}`);
+  const eventsUrl = fetched.find((u) => u.includes("/rooms/zy_from_account/events"));
+  assert.ok(eventsUrl.includes(`chatKey=${encodeURIComponent(key)}`), `outbound tells the gateway which chat it serves; url=${eventsUrl}`);
   assert.equal(sends.length, 1, "the answer was delivered back to the group");
   assert.equal(sends[0].chatKey, key, "delivered to the chat the inbound came from");
 });

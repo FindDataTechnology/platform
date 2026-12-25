@@ -314,7 +314,7 @@ export function createZhiyuImBridge({ db, env = process.env, fetchImpl = null, l
     let r;
     try {
       r = await doFetch(
-        `${gatewayBase()}/api/zhiyu/im-bridge/rooms/${encodeURIComponent(roomId)}/events?after=${Number(bot.zhiBridgeCursor || 0)}`,
+        `${gatewayBase()}/api/zhiyu/im-bridge/rooms/${encodeURIComponent(roomId)}/events?after=${Number(bot.zhiBridgeCursor || 0)}&chatKey=${encodeURIComponent(chatKey)}`,
         { headers: machineHeaders(actorFor(bot)) },
       );
     } catch (err) {
