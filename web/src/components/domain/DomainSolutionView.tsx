@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { packLabels, cardEvidenceState, packHref, domainTrialPrompt, readVerdict, verdictView, employerAnchorKind, capabilityUsesRows, employerReadingStale, type Domain, type DomainCapability, type Surface } from "@/lib/domainsRender";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SolutionOpsSection, type SolutionOpsPayload } from "./SolutionOpsSection";
 
 const DEMO = "https://demo.finddatatech.cloud";
 const SHOT_VERSION = "20261130";
@@ -374,6 +375,8 @@ export function DomainSolutionView({
   surface = "facet",
   trialHref,
   capabilities = [],
+  ops = null,
+  installedDashboards = null,
 }: {
   d: Domain;
   // Callers (壹座 DomainDetailPage / 谦面 DomainDetailView) pass the locale flag;
@@ -386,6 +389,10 @@ export function DomainSolutionView({
   surface?: Surface;
   trialHref?: string;
   capabilities?: DomainCapability[];
+  // 方案运行面（toolkit / dashboard / 评估 / 监控）。仅谦面详情页取数后传入；
+  // 官网与壹座不传时渲染完全不变。
+  ops?: SolutionOpsPayload | null;
+  installedDashboards?: Set<string> | null;
 }) {
   const { t, i18n } = useTranslation();
   const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
@@ -637,6 +644,8 @@ export function DomainSolutionView({
           </section>
         )}
       </div>
+
+      {ops ? <SolutionOpsSection ops={ops} zh={zh} installedDashboards={installedDashboards} /> : null}
 
       <div className="mt-10 grid gap-x-12 gap-y-9 lg:grid-cols-12">
         {dossier?.boundaries?.length ? (
