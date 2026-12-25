@@ -108,19 +108,31 @@ const EXPECTED_MCP = {
     "zhiyu_propose_update_room",
     "zhiyu_propose_end_room",
   ],
+  "fleet": [
+    "report_status",
+    "escalate",
+    "dispatch_post",
+    "decision_queue",
+    "decision_resolve",
+    "decision_escalate_to_owner",
+  ],
+  "steward": ["steward_profile_read", "steward_remember", "steward_market_search"],
 };
 
 const EXPECTED_TOOLKITS = {
   memory: ["fd-memory"],
   library: ["library"],
   zhiyu: ["zhiyu-manager"],
+  fleet: ["fleet"],
+  steward: ["steward"],
 };
 
-// All five posts carry the same declared toolkits; the role split is in the
-// skill capabilities, not in toolkit membership.
+// The role split is in skills + toolkit membership: steward runs the fleet
+// coordination surface, scout runs market search, and every post gets the
+// shared memory/library/zhiyu bundles.
 const EXPECTED_AGENT_TOOLKITS = {
-  steward: ["memory", "library", "zhiyu"],
-  scout: ["memory", "library", "zhiyu"],
+  steward: ["memory", "library", "zhiyu", "fleet", "steward"],
+  scout: ["memory", "library", "zhiyu", "steward"],
   planner: ["memory", "library", "zhiyu"],
   strategist: ["memory", "library", "zhiyu"],
   scribe: ["memory", "library", "zhiyu"],
@@ -166,10 +178,10 @@ test("A1 memory: the whole manifest and seed validate clean through the publish 
 
 // ── A2: the MCP declarations exist and every post resolves ───────────────────
 
-test("A2 mcpServers: both files declare exactly fd-memory, library and zhiyu-manager with their tool leaves", () => {
+test("A2 mcpServers: both files declare exactly the five servers with their tool leaves", () => {
   for (const [label, doc] of DOCS) {
     const byName = new Map((doc.mcpServers ?? []).map((m) => [m.registryName, m]));
-    assert.deepEqual([...byName.keys()].sort(), Object.keys(EXPECTED_MCP).sort(), `${label}: exactly the three servers`);
+    assert.deepEqual([...byName.keys()].sort(), Object.keys(EXPECTED_MCP).sort(), `${label}: exactly the five servers`);
     for (const [name, tools] of Object.entries(EXPECTED_MCP)) {
       assert.deepEqual(byName.get(name).allowTools, tools, `${label}: ${name} narrows to its leaves`);
     }

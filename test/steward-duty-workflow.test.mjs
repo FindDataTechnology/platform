@@ -61,6 +61,7 @@ function writeFixture(dir, input) {
 const NO_TOKEN_FILE = path.join(os.tmpdir(), "steward-duty-wf-no-role-tokens.json");
 process.env.STEWARD_ROLE_TOKENS_PATH = NO_TOKEN_FILE;
 process.env.STEWARD_ALLOW_SHARED_TOKEN = "";
+process.env.STEWARD_ESCALATION = "0";
 
 function runRunner(args, env = {}) {
   return spawnSync(process.execPath, [RUNNER, ...args], {
@@ -71,6 +72,7 @@ function runRunner(args, env = {}) {
       ...process.env,
       STEWARD_ROLE_TOKENS_PATH: NO_TOKEN_FILE,
       STEWARD_ALLOW_SHARED_TOKEN: "",
+      STEWARD_ESCALATION: "0",
       FACET_MEMORY_TOKEN: "",
       YONGYI_TOKEN: "",
       YONGYI_TOKEN_DOUBAO: "",

@@ -133,15 +133,19 @@ const MCP_EXPECTED = {
   "fd-memory": ["memory_query", "memory_recent", "memory_read_page", "memory_overview", "memory_handoff_list", "memory_write_page", "memory_handoff_begin", "memory_handoff_accept"],
   "library": ["list_library", "search_library", "read_document", "fetch_document_file"],
   "zhiyu-manager": ["zhiyu_rooms_read", "zhiyu_room_read", "zhiyu_notices_read", "zhiyu_propose_create_room", "zhiyu_propose_invite", "zhiyu_propose_update_room", "zhiyu_propose_end_room"],
+  "fleet": ["report_status", "escalate", "dispatch_post", "decision_queue", "decision_resolve", "decision_escalate_to_owner"],
+  "steward": ["steward_profile_read", "steward_remember", "steward_market_search"],
 };
 const TOOLKITS_EXPECTED = {
   memory: ["fd-memory"],
   library: ["library"],
   zhiyu: ["zhiyu-manager"],
+  fleet: ["fleet"],
+  steward: ["steward"],
 };
 const AGENT_TOOLKITS_EXPECTED = {
-  steward: ["memory", "library", "zhiyu"],
-  scout: ["memory", "library", "zhiyu"],
+  steward: ["memory", "library", "zhiyu", "fleet", "steward"],
+  scout: ["memory", "library", "zhiyu", "steward"],
   planner: ["memory", "library", "zhiyu"],
   strategist: ["memory", "library", "zhiyu"],
   scribe: ["memory", "library", "zhiyu"],
@@ -165,7 +169,7 @@ test("team memory declaration: legal five axes on both manifest and seed", () =>
 test("mcpServers and toolkits: five posts reference only declared servers/toolkits", () => {
   for (const [label, doc] of [["manifest", manifest], ["seed", filled]]) {
     const declared = new Map((doc.mcpServers ?? []).map((m) => [m.registryName, m]));
-    assert.deepEqual([...declared.keys()].sort(), Object.keys(MCP_EXPECTED).sort(), `${label} declares exactly the three servers`);
+    assert.deepEqual([...declared.keys()].sort(), Object.keys(MCP_EXPECTED).sort(), `${label} declares exactly the five servers`);
     for (const [name, tools] of Object.entries(MCP_EXPECTED)) {
       assert.deepEqual(declared.get(name).allowTools, tools, `${label} ${name} narrows to its tool leaves`);
     }

@@ -58,6 +58,7 @@ const planOnly = flag("plan-only");
 const noWrite = flag("no-write");
 const noConsumeInbox = flag("no-consume-inbox");
 const noMemory = flag("no-memory");
+const noEscalation = flag("no-escalation");
 const memoryUrl = arg("memory-url", null);
 const workDirArg = arg("work-dir", null);
 const outDirArg = arg("out-dir", null);
@@ -180,6 +181,7 @@ const result = await runStewardDutyRound({
   consumeInbox: !noConsumeInbox,
   noMemory,
   memoryUrl: memoryUrl ?? undefined,
+  escalation: !noEscalation,
   timeoutMs,
   env: process.env,
   repoRoot: ROOT,
@@ -212,6 +214,7 @@ if (result.stage === "done") {
     chatElapsedMs: result.chatElapsedMs ?? null,
     output: result.output,
     memory: result.memory ?? null,
+    ...(result.escalationDelivery ? { escalationDelivery: result.escalationDelivery } : {}),
     report: result.report,
     workDir: result.workDir,
     ...(result.inboxConsume ? { inboxConsume: result.inboxConsume } : {}),

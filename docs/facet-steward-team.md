@@ -162,8 +162,9 @@ node scripts/steward-duty-run.mjs --duty tide-watch --harness doubao --json
 
 - `memory` 四轴（`store.home="member"`、`read.scope="own+shared"`、`read.budget=1200`、`write.authority="private"`）与 `process={distill:"on"}`；
 - `mcpServers`：`fd-memory`（`memory_query` / `memory_recent` / `memory_read_page` / `memory_overview` / `memory_handoff_list` / `memory_write_page` / `memory_handoff_begin` / `memory_handoff_accept`）、`library`（`list_library` / `search_library` / `read_document` / `fetch_document_file`）与 `zhiyu-manager`（`zhiyu_rooms_read` 等知语协作面）；
-- `toolkits`：`memory` → `fd-memory`、`library` → `library`、`zhiyu` → `zhiyu-manager`；五岗都绑定这三个 toolkit（岗位分工在 `serving.card.skills` 的 watch.* 能力里，不由 toolbox 名单分叉）。
-- 其中 `memory` 是值守轮前 recall / 轮后 record 的读写面；其余两个 toolkit 供值守会话作知库检索与知语协作使用。
+- `toolkits`：`memory` → `fd-memory`、`library` → `library`、`zhiyu` → `zhiyu-manager`、`fleet` → `fleet`（`report_status` / `escalate` / `dispatch_post` / `decision_queue` / `decision_resolve` / `decision_escalate_to_owner`）、`steward` → `steward`（`steward_profile_read` / `steward_remember` / `steward_market_search`）；
+- 岗位绑定：五岗都有 `memory/library/zhiyu`；主理人另挂 `fleet` + `steward`（派活/升级/拍板队列与业务档案），寻队官另挂 `steward`（市场寻队与业务画像读取），计划官/军师/书记不挂 `fleet`/`steward`（岗位分工在 `serving.card.skills` 的 watch.* 能力与 toolbox 最小权限里同时收口）。
+- 其中 `memory` 是值守轮前 recall / 轮后 record 的读写面；`library`/`zhiyu` 供值守会话作知库检索与知语协作；`fleet`/`steward` 供主理人交互会话执行派活、升级、拍板与业务档案操作。
 
 `read.budget` 就是轮前注入的上限：`formatMemoryContext` 按它截断并自报「已截断」。
 
@@ -211,10 +212,22 @@ yongyi token mint --kind deployment --namespace d/facet-steward-team/planner
 
 知库轮前检索没有注入 client 时记 `skipped:[{source:"fd-knowledge",reason:"no-knowledge-client"}]`（兼容旧桥字段名）——本轮的知识访问由会话里的 `library` 工具包承担，桥不假装查过。
 
-### 5.5 验证
+### 5.5 升级闭环（escalate → 主理人收件箱）
+
+校验通过且 `status=issue` 的 verdict 只要带 `escalate` 或 `needsUserDecision=true`，`runStewardDutyRound` 在轮后通过平台 `agent_messages`（`lib/steward-duty-escalation.js`）投一条 `form=alert` 给主理人收件箱：
+
+- `from = agent:facet-steward-team/<本次 assignee>`，`to = agent:facet-steward-team/steward`；
+- `refs` 带 `duty:<duty>` / `report:<报告路径>` / `task:<work task id>`（如有）；
+- `dedupeKey = steward-duty:<duty>:<问题+选项指纹>`：同一问题未结案前重复出现只累加 `occurrences`，不刷屏；
+- 结果写入报告 `escalationDelivery`（`queued` / `created` / `merged` / `id` / `skipped`），不改变 verdict 与退出码；`unknown`/契约失败/未落盘报告不投递；`STEWARD_ESCALATION=0` 或 `--no-escalation` 可关闭；无消息存储目标时 `skipped:"no-message-store"` 降级。
+
+主理人收件箱读面：`GET /api/agent-messages?to=agent:facet-steward-team/steward`（或 `facet msg inbox --to agent:facet-steward-team/steward`）。
+
+### 5.6 验证
 
 ```bash
-node --test test/steward-team-memory-wiring.test.mjs test/steward-duty-workflow.test.mjs
+node --test test/steward-team-memory-wiring.test.mjs test/steward-duty-workflow.test.mjs test/steward-duty-escalation.test.mjs
+node scripts/test-facet-steward-team.mjs
 ```
 
-桥面（请求形状、去重、有界、门、降级）全部注入 fetch / client，离线可跑；runner 的三条降级路径用假 `facet` 二进制跑完整一轮（`--no-memory` / 无令牌 / `--memory-url http://127.0.0.1:1/mcp` 必拒连），断言判词与退出码不变。真 fd-memory / 知库的联通验证不在单测里做。
+桥面（请求形状、去重、有界、门、降级）全部注入 fetch / client，离线可跑；runner 的三条降级路径用假 `facet` 二进制跑完整一轮（`--no-memory` / 无令牌 / `--memory-url http://127.0.0.1:1/mcp` 必拒连），断言判词与退出码不变；升级投递用临时 sqlite `agent_messages` fixture 断言入箱、去重与报告字段。真 fd-memory / PG 收件箱的联通验证不在单测里做。
